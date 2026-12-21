@@ -22,6 +22,12 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PARTY PLAY REMEMBERS ITS SETTINGS (2026-12-21, branch `party-play-remember` from CE main 374ffb69, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, CE New Mods session; user: "make the party play [...] remember your settings")
+- The setup page kept the players, each player's skater, a 1-Up's round and Infinite Rounds only until the game closed. They are now
+  saved on each change with the difficulty, cutscenes and names that already were (local/mod-data/party-play-plus/storage.txt:
+  `players`, `skater1`..`skater4`, `round:<challenge>`, `endless`), with Better Party Play off too, and read when the page opens.
+  The challenge is still picked on the map each launch. Online: nothing to copy, those choices are the lobby's Host Options.
 RENDER: THE MAP'S BLENDED TRIANGLES AFTER THE SKATER AND THE BOARD (2026-12-21, branch `blend-after-skater` from CE main 50c9cdfd,
   worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user, with a picture of a parked car: "render bug still, exists car
   tires seem to skip depth checks like players board is behind the wheel and you can still see it")
