@@ -22,6 +22,17 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+RENDER: THE MAP'S BLENDED TRIANGLES AFTER THE SKATER AND THE BOARD (2026-12-21, branch `blend-after-skater` from CE main 50c9cdfd,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user, with a picture of a parked car: "render bug still, exists car
+  tires seem to skip depth checks like players board is behind the wheel and you can still see it")
+- Cause: vk_renderer.cpp drew the map's blended set (alpha mode 2, no depth write: a car's tyres with their alpha edge, glass, water)
+  inside the world pass, BEFORE the skater and the board, so a board behind a tyre was drawn over it afterwards. Now that pass is drawn
+  after the board (the world's view projection, vertex buffer and push constants restored, unculled as map.frag expects), so blended
+  surfaces cover what is behind them, as opaque ones do. The DMO ghosts and park foreground items keep their place.
+- Checked: a tick-paced still at University's spawn (follow camera, skater in view), CE main's exe against this branch's: 0 px differ.
+  ctest 265 / 265 (build\game Release).
+- NOT checked: the parked car itself (no car found near a spawn; the user checks it in game); blended surfaces in front of the skater
+  (glass, fountains, glow cards) now cover it, as they should, unseen in a picture.
 DEMOS CARRY WHO RECORDED THEM, SEALED; A PRIVATE READER (2026-12-21, branch `demo-owner-id` from CE main 3f69096e, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "make demo files include id that is sent off to servers normally get
   so we can catch people who are cheating in party play, make a local exe file drag it on gives the hwid and username ... private tool")
