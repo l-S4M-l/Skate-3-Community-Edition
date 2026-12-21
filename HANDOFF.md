@@ -33,6 +33,7 @@ RENDER: THE MAP'S BLENDED TRIANGLES AFTER THE SKATER AND THE BOARD (2026-12-21, 
   ctest 265 / 265 (build\game Release).
 - NOT checked: the parked car itself (no car found near a spawn; the user checks it in game); blended surfaces in front of the skater
   (glass, fountains, glow cards) now cover it, as they should, unseen in a picture.
+- MERGED into CE main cd500260 (user: "Merge it"; build clean, ctest 266 / 266), not pushed. Not in playtest 125727.
 DEMOS CARRY WHO RECORDED THEM, SEALED; A PRIVATE READER (2026-12-21, branch `demo-owner-id` from CE main 3f69096e, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "make demo files include id that is sent off to servers normally get
   so we can catch people who are cheating in party play, make a local exe file drag it on gives the hwid and username ... private tool")
