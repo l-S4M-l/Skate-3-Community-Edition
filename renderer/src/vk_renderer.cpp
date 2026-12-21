@@ -5081,6 +5081,63 @@ struct VulkanRenderer::Impl {
             }
         }
         const float cut = ocean_level + ocean_lift + 0.15f;
+        // ==== dry shores ==== (user 2026-12-21: caustics on a dry ditch wall by University's observatory) a crossing counts only
+        // beside the sea: the sea level is the map's ocean water's (University: its reservoir, 217.87 m), and walls at that height
+        // anywhere on the map crossed it too. The ocean's triangles at that level seen from above, on cells of 2 m or more, grown 4 m.
+        constexpr float reach = 4.f;
+        float wx0 = 1e30f, wz0 = 1e30f, wx1 = -1e30f, wz1 = -1e30f;
+        std::vector<std::array<float, 6>> water_tris;
+        const auto sea = [&](const assets::SkateVertex& v) { // the ocean, or its ocean.reflection skirt along the walls (family 32)
+            if (v.material >= data.materials.size() || std::abs(v.position[1] - ocean_level - ocean_lift) > 1.5f) return false;
+            const auto& m = data.materials[v.material];
+            return m.family == 32u || ((m.flags & visual_material_flags::water_surface) && (m.flags & visual_material_flags::water_ocean) &&
+                                       !(m.flags & visual_material_flags::water_horizon));
+        };
+        for (const auto list : {std::span(data.opaque_indices).first(data.map_opaque_count), std::span(data.blend_indices).first(data.map_blend_count)})
+            for (std::size_t t = 0; t + 2 < list.size(); t += 3) {
+                if (!sea(data.vertices[list[t]])) continue;
+                std::array<float, 6> tri{};
+                for (std::size_t k = 0; k < 3; ++k) {
+                    const float* p = data.vertices[list[t + k]].position;
+                    tri[k * 2] = p[0];
+                    tri[k * 2 + 1] = p[2];
+                    wx0 = std::min(wx0, p[0] - reach); wx1 = std::max(wx1, p[0] + reach);
+                    wz0 = std::min(wz0, p[2] - reach); wz1 = std::max(wz1, p[2] + reach);
+                }
+                water_tris.push_back(tri);
+            }
+        const float wcell = std::max(2.f, std::max(wx1 - wx0, wz1 - wz0) / 4096.f);
+        const int ww = water_tris.empty() ? 0 : static_cast<int>(std::ceil((wx1 - wx0) / wcell)), wh = water_tris.empty() ? 0 : static_cast<int>(std::ceil((wz1 - wz0) / wcell));
+        std::vector<std::uint8_t> wet(static_cast<std::size_t>(ww) * static_cast<std::size_t>(wh));
+        const auto cell_of = [&](float v, float low, int n) { return std::clamp(static_cast<int>(std::floor((v - low) / wcell)), 0, std::max(n - 1, 0)); };
+        for (const auto& q : water_tris) {
+            const auto edge = [](float ax, float az, float bx, float bz, float px, float pz) { return (bx - ax) * (pz - az) - (bz - az) * (px - ax); };
+            const int x0 = cell_of(std::min({q[0], q[2], q[4]}), wx0, ww), x1 = cell_of(std::max({q[0], q[2], q[4]}), wx0, ww);
+            const int z0 = cell_of(std::min({q[1], q[3], q[5]}), wz0, wh), z1 = cell_of(std::max({q[1], q[3], q[5]}), wz0, wh);
+            for (int z = z0; z <= z1; ++z)
+                for (int x = x0; x <= x1; ++x) {
+                    const float px = wx0 + (static_cast<float>(x) + .5f) * wcell, pz = wz0 + (static_cast<float>(z) + .5f) * wcell;
+                    const float e0 = edge(q[0], q[1], q[2], q[3], px, pz), e1 = edge(q[2], q[3], q[4], q[5], px, pz), e2 = edge(q[4], q[5], q[0], q[1], px, pz);
+                    if ((e0 >= 0.f && e1 >= 0.f && e2 >= 0.f) || (e0 <= 0.f && e1 <= 0.f && e2 <= 0.f)) wet[static_cast<std::size_t>(z * ww + x)] = 1;
+                }
+            for (int k = 0; k < 3; ++k) wet[static_cast<std::size_t>(cell_of(q[k * 2 + 1], wz0, wh) * ww + cell_of(q[k * 2], wx0, ww))] = 1; // slivers
+        }
+        for (int pass = 0, grow = static_cast<int>(std::ceil(reach / wcell)); pass < 2 && !wet.empty(); ++pass) { // grown: across, then down
+            const auto was = wet;
+            for (int z = 0; z < wh; ++z)
+                for (int x = 0; x < ww; ++x)
+                    for (int d = -grow; d <= grow && !wet[static_cast<std::size_t>(z * ww + x)]; ++d) {
+                        const int sx = pass == 0 ? x + d : x, sz = pass == 0 ? z : z + d;
+                        if (sx >= 0 && sz >= 0 && sx < ww && sz < wh && was[static_cast<std::size_t>(sz * ww + sx)]) wet[static_cast<std::size_t>(z * ww + x)] = 1;
+                    }
+        }
+        const auto beside_water = [&](float x, float z) {
+            if (wet.empty()) return true; // no ocean triangles at its level found: every crossing, as before
+            const float cx = (x - wx0) / wcell, cz = (z - wz0) / wcell;
+            return cx >= 0.f && cz >= 0.f && cx < static_cast<float>(ww) && cz < static_cast<float>(wh) &&
+                   wet[static_cast<std::size_t>(static_cast<int>(cz) * ww + static_cast<int>(cx))] != 0;
+        };
+        std::size_t dry = 0;
         struct Segment { float x0, z0, x1, z1; };
         std::vector<Segment> segments;
         float low_x = 1e30f, low_z = 1e30f, high_x = -1e30f, high_z = -1e30f;
@@ -5106,6 +5163,7 @@ struct VulkanRenderer::Impl {
                 ++hits;
             }
             if (hits < 2) continue;
+            if (!beside_water(hit[0][0], hit[0][1]) && !beside_water(hit[1][0], hit[1][1])) { ++dry; continue; }
             segments.push_back({hit[0][0], hit[0][1], hit[1][0], hit[1][1]});
             low_x = std::min({low_x, hit[0][0], hit[1][0]}); high_x = std::max({high_x, hit[0][0], hit[1][0]});
             low_z = std::min({low_z, hit[0][1], hit[1][1]}); high_z = std::max({high_z, hit[0][1], hit[1][1]});
@@ -5179,7 +5237,7 @@ struct VulkanRenderer::Impl {
         ocean_cell = cell;
         ocean_field_box = {low_x, low_z, static_cast<float>(w) * cell, static_cast<float>(h) * cell};
         ocean_has_field = true;
-        std::cout << "OCEAN_FIELD sea level " << ocean_level << " m (waterline +" << ocean_lift << "), " << segments.size() << " shore crossings, " << w << " x " << h << " cells of "
+        std::cout << "OCEAN_FIELD sea level " << ocean_level << " m (waterline +" << ocean_lift << "), " << segments.size() << " shore crossings (" << dry << " away from the water left out), " << w << " x " << h << " cells of "
                   << cell << " m from " << low_x << ',' << low_z << '\n';
     }
 
