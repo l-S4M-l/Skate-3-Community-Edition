@@ -47,7 +47,9 @@ CALPLEX BEARD: THE USER'S BEARD MODEL AS A PROPS ITEM (2026-12-21, branch `beard
 - Checked: build/game Release clean; ctest -E world_query_candidate 265 / 265; the game's pack check and the launcher's (0 warnings); hidden dev-exe runs on the
   default skater: front / side / back head shots of both genders (sent to the user), Props grid: the tile first, A wears it.
 - NOT checked: riding / animation with the beard (jaw-follow measured on the weights only), with a hat or hood, online; the Blender kit
-  add-on's SKIN weights (kit.py) would put a beard on the neck the same way (not changed). Not merged, not pushed.
+  add-on's SKIN weights (kit.py) would put a beard on the neck the same way (not changed).
+- MERGED into CE main 64691492 (user: "merge its code changes into main"; build clean, ctest 266 / 266), not pushed. The pack itself
+  (Calplex Beard.sce) is in build-dist\Distributable mods (git-ignored), not in the repo.
 DEMOS CARRY WHO RECORDED THEM, SEALED; A PRIVATE READER (2026-12-21, branch `demo-owner-id` from CE main 3f69096e, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "make demo files include id that is sent off to servers normally get
   so we can catch people who are cheating in party play, make a local exe file drag it on gives the hwid and username ... private tool")
