@@ -1001,6 +1001,28 @@ void face_colours(const fs::path& game, const std::shared_ptr<const CasSources>&
     r.save(s.record_path, s.parts);
     cac::Record back;
     check(back.load(s.record_path, s.parts) && back.colours[cac::beard_colour_slot] == "#AA3311", "the readable record keeps the beard colour");
+    // ==== marquee items ==== (user 2026-12-21: "make it so the hair on marquee can be recoloured") a colour picked tints the whole cut;
+    // a preset's name (a skater from before, the game's default) leaves it in the pro's own colours
+    const auto hair_line = [&] {
+        const auto t = s.profile_text(true);
+        const auto at = t.find("tint\tHair\t");
+        return at == std::string::npos ? std::string() : t.substr(at, t.find('\n', at) - at);
+    };
+    check(!hair_line().empty() && !hair_line().ends_with("\twhole"), "Skate 3's hair takes its colour through its own program");
+    for (const int i : s.parts.by_slot[cac::hair])
+        if (const auto& p = s.parts.parts[static_cast<std::size_t>(i)]; p.source == CosmeticSource::marquee && p.fields[cac::gender] == now.fields[cac::gender]) {
+            r.installed[cac::hair] = i;
+            check(hair_line().ends_with("\twhole"), "a marquee cut takes the hair colour picked, over the whole cut: " + hair_line());
+            s.set_colour(1, s.default_colour(1));
+            check(hair_line().empty(), "a marquee cut under a preset's name keeps its own colours");
+            break;
+        }
+    SkateTexture strands; // a black cut's map: 19 dark texels, one light strand
+    strands.width = 20;
+    strands.height = 1;
+    for (int i = 0; i < 20; ++i) for (const int v : {i == 19 ? 24 : 12, i == 19 ? 24 : 12, i == 19 ? 24 : 12, 7}) strands.rgba.push_back(static_cast<std::uint8_t>(v));
+    marquee_hair_to_grey(strands);
+    check(strands.rgba[76] == 200 && strands.rgba[0] == 100 && strands.rgba[3] == 7, "a black cut's map as a grey one a light colour shows on, its shine kept");
     fs::remove_all(dir, ec);
 }
 
