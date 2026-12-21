@@ -22,6 +22,20 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+CALPLEX BEARD: THE USER'S BEARD MODEL AS A PROPS ITEM (2026-12-21, branch `beard-prop` from CE main 6e93b6ce, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-beard-prop`, side session of the CE main session; task: "Make the beard model in ... beard model.blend a
+  prop cosmetic ... so a skater can wear it in Edit Skater"; user: "render a proper preview image make into a SCE called Calplex Beard")
+- Started fresh from CE main, not on the shelved `marquee-beard-prop` (504f2723: Chris Haslam's marquee beard in game code; this is
+  the user's own mesh, so a pack, like the CE Props). research/modding/CUSTOM_COSMETICS.md 2c "the beard".
+- Pack (outside the repo, as ce_props): `Custom textures\models\Calplex Beard.sce` + `calplex_beard_pack\`, made by
+  tools/blender/cosmetic_props.py (Blender 5.2) from the .blend + `beard_spec.json` beside it: "Calplex Beard" in Edit Skater >
+  Accessories > Props, one entry per gender. The user installs it (launcher Import SCE + tick); nothing was put in their game folder.
+- cosmetic_props.py: `"under": "Head"` weights an item only from that joint and the ones under it (the beard's hanging part was on
+  Spine3 / the shoulders: now 88-96 % Jaw). main.cpp: `--cosmetic-thumbnail-size N` (HOST diagnostic; default 256) for the 512 pack picture.
+- Checked: build/game Release clean; ctest -E world_query_candidate 265 / 265; the game's pack check and the launcher's (0 warnings); hidden dev-exe runs on the
+  default skater: front / side / back head shots of both genders (sent to the user), Props grid: the tile first, A wears it.
+- NOT checked: riding / animation with the beard (jaw-follow measured on the weights only), with a hat or hood, online; the Blender kit
+  add-on's SKIN weights (kit.py) would put a beard on the neck the same way (not changed). Not merged, not pushed.
 DEMOS CARRY WHO RECORDED THEM, SEALED; A PRIVATE READER (2026-12-21, branch `demo-owner-id` from CE main 3f69096e, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "make demo files include id that is sent off to servers normally get
   so we can catch people who are cheating in party play, make a local exe file drag it on gives the hwid and username ... private tool")

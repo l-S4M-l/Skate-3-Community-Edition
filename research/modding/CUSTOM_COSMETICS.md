@@ -467,7 +467,9 @@ image), `shortsleeve_male` 0x2c7f381700171971 (512 x 512), `jeans_male` 0x2c7f38
   cosmetic_bow_head), turns the skater -25 degrees (the retail caps: the brim to the lower left) and is framed on the whole cap
   from just above its crown, the face below. Shoes and socks turn the skater 50 degrees (the retail pair is seen from the
   front left) and fill the picture's width, the turn-ups above. All P, by eye against the retail pictures. Diagnostics:
-  `--cosmetic-thumbnail-pose CLIP`, `--cosmetic-thumbnail-head-pitch DEG`, `--cosmetic-thumbnail-turn DEG`, and
+  `--cosmetic-thumbnail-pose CLIP`, `--cosmetic-thumbnail-head-pitch DEG`, `--cosmetic-thumbnail-turn DEG`,
+  `--cosmetic-thumbnail-size N` (the picture's side, default 256; 2026-12-21, for a 512 pack picture: give a bigger
+  `--window-size` too, the crop is cut from the window), and
   `--cosmetic-thumbnail-retail NAME,...` (retail parts by their picture name `<model>_<material>` in place of the custom items:
   the same item's picture made here beside its retail one; user: "use existing textures and rerender ... to compare"). Compared
   that way (2026-11-27): the tee, a trucker and a fitted cap, straight-leg jeans, Cardiel shoes, the japan deck.
@@ -548,6 +550,26 @@ and piercings (septum ring, nose stud, ear studs, brow bar, lip ring) around the
   (each point's signed distance to the first body kept to the second, the change smoothed over the item, small pieces whole;
   measured: the chain sank 1.2 cm into the man's jeans, the ear studs floated 4 mm off his ears), flat PBR swatches from the
   objects' Principled values, info.json. 42 entries (13 items, their styles, both genders).
+- H (**the beard**, 2026-12-21; task from the CE main session: "Make the beard model in ... `Custom textures\models\beard model.blend`
+  a prop cosmetic"): the user's beard (BEARD, 560 points, full beard + moustache + sideburns, `beard_100.png` 256 x 256 with a 0 / 1
+  alpha: 11 % holes, the wispy edges; not packed in the .blend, linked from a Downloads folder: a re-export needs it there) modelled on the game's male head (head_mesh as Export Assets writes it: 1.5 mm from the rig's
+  Rostral on average). Not the shelved `marquee-beard-prop` (Chris Haslam's marquee beard in game code): a pack made by
+  cosmetic_props.py (Blender 5.2: the .blend does not open in 4.2), spec `Custom textures\models\beard_spec.json` (modelled_on
+  male, Props, head_male / head_female, skin weights), the rigs from `skate3_cosmetics_tool rig` as in the header.
+  R: skin weights from the head put the hanging part (up to 5.3 cm off the skin, below the chin) on Spine3 + the shoulders (their
+  nearest surface is the neck's base): it would stretch when the head turns. P: `"under": "Head"` (item or style): weights only from
+  the joint and the joints under it (Head, Face, Jaw, Chin, the lips, cheeks, nose ...), each point's from the nearest body surface
+  weighted over a half to them (body_under), the rest dropped and the set renormalised; an assert checks no other joint is left.
+  Measured: the lowest points 88-96 % Jaw (was Spine3 / shoulders). The texture's alpha is kept (the pack's cut-out at a half): the
+  user's Blender material shows it opaque (Alpha not linked); cut, the sideburns and the lower edge are wispy, not solid cards.
+  95 points sit up to 9.8 mm inside the head as modelled (edges tucked under the skin): left as modelled.
+  Pack (user: "render a proper preview image make into a SCE called Calplex Beard"): `Custom textures\models\Calplex Beard.sce`
+  (+ `calplex_beard_pack\`), id `calplex_beard`, item "Calplex Beard" (one entry per gender, the woman's fitted, moved up to 8.9 mm).
+  Edit Skater pictures: the game's (--cosmetic-thumbnail, 256). thumb.png: the game's at 512 (`--cosmetic-thumbnail-size 512
+  --window-size 3840,2160 --cosmetic-thumbnail-frame 0.0,0.21,1 --cosmetic-thumbnail-turn -12`). Launcher check: 0 warnings.
+  Checked hidden (dev exe, default skater, scratch profile): front / side / back head shots of both genders (frame 0.0,0.21, turn
+  0 / 90 / 180), Edit Skater > Slappy's > Accessories > Props: the tile first, named, A ticks it and the skater wears it.
+  NOT checked: riding / animation (the jaw-follow is only measured on the weights), the beard with a hat or hood, online.
 
 ## 3. Checks
 
