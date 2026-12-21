@@ -12303,26 +12303,6 @@ struct VulkanRenderer::Impl {
                     vkCmdBindVertexBuffers(cb, 0, 1, &map_vertices.buffer, &zero);
                     vkCmdBindIndexBuffer(cb, map_indices.buffer, 0, VK_INDEX_TYPE_UINT32);
                 }
-                // Camera-dependent stable far-to-near blended triangles (presentation approximation).
-                checkpoint(7);
-                if (map_blend_indices) {
-                    vkCmdBindIndexBuffer(cb, sorted_blend[frame].buffer, 0, VK_INDEX_TYPE_UINT32);
-                    const std::uint32_t plain = std::min(map_blend_additive_first, map_blend_drawn);
-                    // ==== skate 2 programs ==== the blends that write depth first, with the set's SRC_ALPHA / INV_SRC_ALPHA pipeline
-                    // that does (the DMO ghosts' pass 1: depth test and write, RGB write, as those effects' COLORWRITE RGB); without
-                    // one they draw with the rest, as before
-                    const std::uint32_t writers = dmo_ghost_blend_pipeline ? std::min(map_blend_depth_end, plain) : 0u;
-                    if (writers) { bind_map_pipeline(cb, dmo_ghost_blend_pipeline); vkCmdDrawIndexed(cb, writers, 1, 0, 0, 0); }
-                    bind_map_pipeline(cb, map_blend_pipeline);
-                    if (plain > writers) vkCmdDrawIndexed(cb, plain - writers, 1, writers, 0, 0);
-                    if (map_blend_drawn > plain) { // ==== glow cards ==== ONE / ONE, no depth write, unculled
-                        // the map pipeline set's (compile_map_pipelines): never compiled here, in a frame. Without one the cards draw
-                        // with the plain blend (still bound) rather than not at all.
-                        if (map_blend_add_pipeline) bind_map_pipeline(cb, map_blend_add_pipeline);
-                        vkCmdDrawIndexed(cb, map_blend_drawn - plain, 1, plain, 0, 0);
-                    }
-                    vkCmdBindIndexBuffer(cb, map_indices.buffer, 0, VK_INDEX_TYPE_UINT32);
-                }
                 // ==== DMO ghost ==== open-world DMOs fading with distance (`ghost` 0xEFCD14BE, DynamicPropRanges [ghost_first,
                 // highlight_first); 0x827C1188, research/park_editor/remaining.md 6.2.5): a two-pass technique, so 0x827FAF50 draws it
                 // after every single-pass key (the world): pass 0 depth only, then pass 1 blended with the usual depth test (pc.mode.w = 1:
@@ -12424,6 +12404,37 @@ struct VulkanRenderer::Impl {
                     if(actor_hair_indices) {
                         hair_passes(cb,map_push,stages,[&](){stream(actor_hair_indices, actor_hair_first);});
                     }
+                }
+            }
+            // ==== blend after the skater ==== (user 2026-12-21: "car tires seem to skip depth checks like players board is behind the wheel
+            // and you can still see it") the map's blended triangles (no depth write: a car's tyres with their alpha edge, glass, water)
+            // after the skater and the board, so they cover what is behind them; drawn before, the board behind a tyre came through it.
+            // The world's camera, vertices and push constants again; unculled (map.frag drops the culled materials' back faces).
+            if (p.show_map && map_blend_indices) {
+                std::memcpy(map_push.view_projection, push.view_projection, sizeof map_push.view_projection);
+                vkCmdBindVertexBuffers(cb, 0, 1, &map_vertices.buffer, &zero);
+                bind_map_pipeline(cb, map_blend_pipeline);
+                vkCmdPushConstants(cb, map_layout, stages, 0, sizeof map_push, &map_push);
+                vkCmdSetCullMode(cb, VK_CULL_MODE_NONE);
+                // Camera-dependent stable far-to-near blended triangles (presentation approximation).
+                checkpoint(7);
+                if (map_blend_indices) {
+                    vkCmdBindIndexBuffer(cb, sorted_blend[frame].buffer, 0, VK_INDEX_TYPE_UINT32);
+                    const std::uint32_t plain = std::min(map_blend_additive_first, map_blend_drawn);
+                    // ==== skate 2 programs ==== the blends that write depth first, with the set's SRC_ALPHA / INV_SRC_ALPHA pipeline
+                    // that does (the DMO ghosts' pass 1: depth test and write, RGB write, as those effects' COLORWRITE RGB); without
+                    // one they draw with the rest, as before
+                    const std::uint32_t writers = dmo_ghost_blend_pipeline ? std::min(map_blend_depth_end, plain) : 0u;
+                    if (writers) { bind_map_pipeline(cb, dmo_ghost_blend_pipeline); vkCmdDrawIndexed(cb, writers, 1, 0, 0, 0); }
+                    bind_map_pipeline(cb, map_blend_pipeline);
+                    if (plain > writers) vkCmdDrawIndexed(cb, plain - writers, 1, writers, 0, 0);
+                    if (map_blend_drawn > plain) { // ==== glow cards ==== ONE / ONE, no depth write, unculled
+                        // the map pipeline set's (compile_map_pipelines): never compiled here, in a frame. Without one the cards draw
+                        // with the plain blend (still bound) rather than not at all.
+                        if (map_blend_add_pipeline) bind_map_pipeline(cb, map_blend_add_pipeline);
+                        vkCmdDrawIndexed(cb, map_blend_drawn - plain, 1, plain, 0, 0);
+                    }
+                    vkCmdBindIndexBuffer(cb, map_indices.buffer, 0, VK_INDEX_TYPE_UINT32);
                 }
             }
         }
