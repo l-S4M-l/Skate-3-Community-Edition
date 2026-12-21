@@ -22,6 +22,17 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+ONLINE: ARROWS AND SCORING BOXES WITHOUT THE CAREER CATALOGUE (2026-12-21, branch `s2-boards-mq-hair-colour` from CE main 374ffb69,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "scoring boundairies for some people on online dont work
+  they work on PP tho", "Box isn't drawn", "it only happened for 2 people i know of"; no log from either)
+- The only difference found between the two draws that depends on the PC: main.cpp loaded the indicator textures (trail_textures, without
+  which draw_indicators draws nothing) only with the career's challenge catalogue up, or in a Party Play scene. A game whose catalogue did
+  not build (log: "MISSION_CATALOG retail build failed") had no arrows and no boxes online, both in Party Play. Every scene loads them now.
+- The log's `ONLINE_CHALLENGE scoring boxes drawn N` now says if the switch is on and if the textures are missing.
+- Checked: ctest 265 / 265 (build\game Release).
+- NOT checked: a round with the catalogue missing (the user's game was open: no hidden runs). NOT proven to be those two players' cause:
+  if they saw the blue arrows online it is something else, and their next log says which.
+- Not merged, not pushed.
 EDIT SKATER: THE HAIR COLOUR ON MARQUEE CUTS (2026-12-21, branch `s2-boards-mq-hair-colour` from CE main 374ffb69, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "make it so the hair on marquee can be recoloured")
 - A marquee cut's program (default_hair) has no colour input, so the Hair colour changed the brows and the beard only. Now a cut is an

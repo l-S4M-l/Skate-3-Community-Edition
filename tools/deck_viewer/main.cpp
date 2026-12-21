@@ -7133,7 +7133,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(mission_host)menu->prepare_map_images();
             // ==== missions ==== the follow trail's ribbon_spline_colour textures (visual_indicator_blue / _bg_blue) from the
             // user's miscboot.big content/textures/vitextures.rx2 (retail-direct), into the APT table the ribbon pass samples.
-            if((mission_entries_enabled||!party_play_arg.empty())&&options.game_big_dir)try{ // Party Play: its VisualIndicators use them too
+            // Every scene: Party Play's and an online round's VisualIndicators use them too. (They were loaded only with the career's
+            // challenge catalogue up: a game whose catalogue did not build had no arrows and no Scoring Boxes online, in Party Play both.)
+            if(options.game_big_dir)try{
                 const assets::BigArchive boot(*options.game_big_dir/"miscboot.big");
                 if(const auto* e=boot.find("data/content/textures/vitextures.rx2")){const auto bytes=boot.read(*e);
                     auto colour=assets::decode_rx2_texture(bytes,"visual_indicator_blue.Texture"),background=assets::decode_rx2_texture(bytes,"visual_indicator_bg_blue.Texture");
@@ -25208,7 +25210,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             static bool online_boxes_shown=false;static std::uint64_t online_boxes_read=~std::uint64_t{0};
                             if(const auto half=viewer.presented_frames()/30;half!=online_boxes_read){online_boxes_read=half;online_boxes_shown=viewer::host::PauseMenuHost::party_flag("show_boxes",false);}
                             const auto online_boxes=online_boxes_shown?online_host->spot_boxes():std::vector<assets::ArenaTriggerVolume>{};
-                            {static std::size_t online_boxes_logged=0;if(online_boxes.size()!=online_boxes_logged){online_boxes_logged=online_boxes.size();std::cout<<"ONLINE_CHALLENGE scoring boxes drawn "<<online_boxes.size()<<"\n";}}
+                            {static std::string online_boxes_logged;auto online_boxes_say=std::to_string(online_boxes.size())+(online_boxes_shown?" (Scoring Boxes on":" (Scoring Boxes off")+(trail_textures?")":", the indicator textures are missing)");
+                                if(online_boxes_say!=online_boxes_logged){online_boxes_logged=std::move(online_boxes_say);std::cout<<"ONLINE_CHALLENGE scoring boxes drawn "<<online_boxes_logged<<"\n";}}
                             if(const auto online_nodes=online_host->indicators();!online_nodes.empty()||!online_boxes.empty()||online_indicators_drawn){online_indicators_drawn=!online_nodes.empty()||!online_boxes.empty();draw_indicators(online_nodes,"ONLINE_CHALLENGE",[&](std::uint64_t online_arena_guid){auto s=online_host->arena_spline(online_arena_guid);if(s)online_test_arena=s;return s;},online_boxes);
                                 for(const auto& online_arena_line:std::exchange(online_host->log,{}))std::cout<<online_arena_line<<'\n';}
                             { // test aid (HOST): env SKATE3_ONLINE_TEST_OOB=<round tick>[:dx,dz]: once, in this game's own turn from that tick, the
