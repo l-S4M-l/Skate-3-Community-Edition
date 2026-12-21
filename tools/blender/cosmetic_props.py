@@ -26,7 +26,7 @@ The spec:
                 "surface": {"colour": [r, g, b], "roughness": 0.4, "metallic": 0.0, "image": "TEXTURE.png"},
                 "rope": false, "cloth": 0.025, "location": "ear_left", "over_clothes": false,
                 "styles": [{"id": "on", "name": "...", "objects": ["ON"], "weights": "rigid", "body": ["Rostral"],
-                            "fit": 0.04, "side": "left", "mirror": false}, ...]}]}
+                            "fit": 0.04, "side": "left", "mirror": false, "under": "Head"}, ...]}]}
 
 slot / location / rope / cloth / over_clothes go to info.json as the game reads them (docs/MODDING.md); model: the game model each gender's entry
 stands on (its skeleton binds and body shape: a head for what the head wears, so piercings follow the face sliders; jeans for the
@@ -36,6 +36,8 @@ body: the body parts (rig mesh slots: Rostral, Arm, OuterTorso, Pants, Leg) it s
 surface change is spread across the item (0: each piece moved whole). side: keep the pieces on that side only (left = the skater's
 left, +x). links: a chain of crossed link cards made real rings (links_from_cards). double_sided: every face twice, back to back (cards). mirror: the style mirrored to the other side (a brow bar for the left brow from the right one). surface: the colour image
 (a flat colour, or a texture: its alpha cuts the item out) and roughness / metallic maps beside it (_roughness, _metallic).
+under: weights only from that joint and the joints under it, each point's from the nearest body surface weighted to them (a beard
+on "Head": its hanging part follows the jaw, not the neck and chest under it). Item or style.
 """
 import json
 import math
@@ -314,10 +316,43 @@ def set_weights(obj, per_vertex):
             groups[n].add([i], w, "REPLACE")
 
 
-def weigh(obj, body, surface, mode):
+def joints_under(arm, root):
+    """The joint and every joint under it."""
+    b = arm.data.bones.get(root)
+    if b is None:
+        raise SystemExit("the rig has no joint %r" % root)
+    return {b.name} | {c.name for c in b.children_recursive}
+
+
+def body_under(body, joints):
+    """A copy of the body keeping only the points weighted over a half to `joints` (their nearest surface)."""
+    d = body.copy()
+    d.data = body.data.copy()
+    bpy.context.scene.collection.objects.link(d)
+    names = {g.index: g.name for g in d.vertex_groups}
+    bm = bmesh.new()
+    bm.from_mesh(d.data)
+    deform = bm.verts.layers.deform.verify()
+    drop = [v for v in bm.verts if sum(w for gi, w in v[deform].items() if names.get(gi) in joints) < 0.5]
+    bmesh.ops.delete(bm, geom=drop, context="VERTS")
+    bm.to_mesh(d.data)
+    bm.free()
+    return d
+
+
+def weigh(obj, body, surface, mode, joints=None):
     """rigid: one set for the whole style (the joints of the body it touches, averaged over its points within 2 cm of it); pieces:
-    one set per loose piece; skin: per point, smoothed, the pieces under 3 cm whole."""
-    near = nearest_weights(obj, body)
+    one set per loose piece; skin: per point, smoothed, the pieces under 3 cm whole. joints: only these (see `under`)."""
+    if joints:
+        src = body_under(body, joints)
+        near = []
+        for w in nearest_weights(obj, src):
+            w = {n: x for n, x in w.items() if n in joints}
+            s = sum(w.values())
+            near.append({n: x / s for n, x in w.items()} if s > 0 else {sorted(joints)[0]: 1.0})
+        bpy.data.objects.remove(src)
+    else:
+        near = nearest_weights(obj, body)
     pts = [obj.matrix_world @ v.co for v in obj.data.vertices]
     touching = [i for i, p in enumerate(pts) if abs(surface.signed(p)[0]) < 0.02] or list(range(len(pts)))
     if mode == "rigid":
@@ -531,7 +566,10 @@ def run(spec_path, female_rig, male_rig, out_dir):
                     dst_body, dst_surface = body_of(gender, parts)
                     moved = fit(obj, src_surface, dst_surface, float(style.get("fit", 0.0)))
                 body, surface = body_of(gender, parts)
-                weigh(obj, body, surface, style.get("weights", "rigid"))
+                under = style.get("under", item.get("under"))
+                joints = joints_under(arm, under) if under else None
+                weigh(obj, body, surface, style.get("weights", "rigid"), joints)
+                assert not joints or {g.name for g in obj.vertex_groups} <= joints, "weights outside %s" % under
                 bpy.context.view_layer.objects.active = obj
                 bpy.ops.object.select_all(action="DESELECT")
                 obj.select_set(True)

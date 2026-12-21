@@ -753,6 +753,7 @@ struct CosmeticPreview {
     std::vector<std::string> retail;         // HOST diagnostic: retail parts' picture names in place of the custom items
     std::optional<std::array<float,3>> frame; // HOST diagnostic: the band (top, bottom) and a scale on the picture's side
     std::optional<bool> slot_camera;         // HOST diagnostic: the slot's Edit Skater camera (true) or the standing one
+    std::uint32_t size = 256;                // HOST diagnostic (--cosmetic-thumbnail-size): the picture's side, e.g. 512 for a pack's thumb.png
 };
 static CosmeticPreview& cosmetic_preview(){static CosmeticPreview p;return p;}
 static void cosmetic_preview_log(const std::string& line){
@@ -1009,9 +1010,9 @@ static void cosmetic_preview_frame(viewer::DebugViewer& viewer){
         if(p.export_scene)cosmetic_preview_log(viewer.export_posed_obj(scene,board,!board)?"scene "+scene.filename().string():"no scene to export");
         frame.done=[path=p.out/("item"+std::to_string(p.item)+"_thumb.png"),slot=p.slot,scene](const render::Capture& image){
             auto& p=cosmetic_preview();
-            const auto picture=image.width&&image.height?cosmetic_thumbnail_image(image,slot,256):std::vector<std::uint8_t>{};
+            const auto picture=image.width&&image.height?cosmetic_thumbnail_image(image,slot,p.size):std::vector<std::uint8_t>{};
             if(picture.empty())cosmetic_preview_log("nothing drawn for "+path.filename().string());
-            else render::write_png_rgba(path,picture,256,256);
+            else render::write_png_rgba(path,picture,p.size,p.size);
             if(p.export_scene&&skate3::io::is_directory(scene)){ // the camera the picture was drawn from, and its crop
                 skate3::io::ofstream json(scene/"camera.json");
                 const auto& s=p.shot;const auto& c=p.crop;
@@ -4247,6 +4248,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             else if(arg=="--cosmetic-thumbnail-pose") cosmetic_preview().pose=argv[++i];               // HOST diagnostic: another cac_edit clip
             else if(arg=="--cosmetic-thumbnail-head-pitch") cosmetic_preview().head_pitch=std::stof(argv[++i]); // HOST diagnostic: degrees
             else if(arg=="--cosmetic-thumbnail-turn") cosmetic_preview().turn=std::stof(argv[++i]);             // HOST diagnostic: degrees
+            else if(arg=="--cosmetic-thumbnail-size") cosmetic_preview().size=static_cast<std::uint32_t>(std::clamp(std::stoi(argv[++i]),16,2048)); // HOST diagnostic: pixels
             else if(arg=="--cosmetic-thumbnail-frame"){std::array<float,3> f{};char c1=0,c2=0;std::stringstream s(argv[++i]);s>>f[0]>>c1>>f[1]>>c2>>f[2];cosmetic_preview().frame=f;} // HOST diagnostic: TOP,BOTTOM,SCALE
             else if(arg=="--cosmetic-thumbnail-camera") cosmetic_preview().slot_camera=std::string_view(argv[++i])=="slot"; // HOST diagnostic: standing | slot
             else if(arg=="--cosmetic-thumbnail-elevation") cosmetic_preview().elevation=std::stof(argv[++i]);   // HOST diagnostic: degrees
