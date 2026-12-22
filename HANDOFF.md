@@ -75,7 +75,7 @@ ONLINE: ARROWS AND SCORING BOXES WITHOUT THE CAREER CATALOGUE (2026-12-21, branc
   catalogue, `--mission-bundle none.s3mission`): CE main's exe draws that player no arrow and no box while its log says "scoring boxes
   drawn 1", this branch's draws both (pictures).
 - NOT proven to be those two players' cause: if they saw the blue arrows online it is something else, and their next log says which.
-- Not merged, not pushed.
+- MERGED into CE main e97c7317 (2026-12-22, user: "Merge it"; first build together with physics-parity: clean, ctest 266 / 266), not pushed. Not in playtest 125727.
 EDIT SKATER: THE HAIR COLOUR ON MARQUEE CUTS (2026-12-21, branch `s2-boards-mq-hair-colour` from CE main 374ffb69, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "make it so the hair on marquee can be recoloured")
 - A marquee cut's program (default_hair) has no colour input, so the Hair colour changed the brows and the beard only. Now a cut is an
@@ -87,7 +87,7 @@ EDIT SKATER: THE HAIR COLOUR ON MARQUEE CUTS (2026-12-21, branch `s2-boards-mq-h
 - Known: Big Black's "hair" is a chain, Lizard King's has a moustache and goatee: both take the colour. Pure black strands stay dark.
 - NOT checked: the colour row's left-from-the-first step, an online peer on an older build (it takes the line and tints the cut's own
   dark map).
-- Not merged, not pushed.
+- MERGED into CE main e97c7317 (2026-12-22, user: "Merge it"; first build together with physics-parity: clean, ctest 266 / 266), not pushed. Not in playtest 125727.
 RENDER: THE MAP'S BLENDED TRIANGLES AFTER THE SKATER AND THE BOARD (2026-12-21, branch `blend-after-skater` from CE main 50c9cdfd,
   worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user, with a picture of a parked car: "render bug still, exists car
   tires seem to skip depth checks like players board is behind the wheel and you can still see it")
