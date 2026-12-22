@@ -32,6 +32,16 @@ SLIDES AND POP SET-UPS READ THIS TICK'S GROUND AGAIN (2026-12-22, branch `slide-
 - Checked: ctest 268 / 268 (-E world_query_candidate); lines ps1, ps2carve, ps3carve_r46, nmpop, loop2, N1. NOT checked: by hand, online, a pop
   set-up on a slope (the flat lines do not change), old demos.
 - In playtest 563566 the old order is still there. skate 3 cpp main has the same mistake (762067f4), not fixed there.
+THE OTHER PLAYERS' TRUCKS LEAN ONLINE (2026-12-22, branch `online-trucks` from CE main ff46b563, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-custom-physics`, online sync session; user: "trucks dont animate online with the other players they just stick")
+- Two faults: this game sent its truck bones level, and it drew another player's whole board on the deck's one matrix. Both sides fixed; the
+  bones were on the wire already and the Skate 2 Rust port fills them, so no protocol or server change. research/ONLINE.md "The trucks lean".
+- An older build still sends level trucks: its players' trucks stay still until they update. A Skate 2 player's should lean at once (by the
+  Rust port's source, not run).
+- Checked: ctest 268 / 268 (-E world_query_candidate); two hidden games on the local 0.3.8 server, one carving, one spectating: the roll drawn
+  is 0.08 degrees from the rider's own on average (worst 3.6, peaks 11), stills looked at; a build without this watches a new one as before.
+- NOT checked: by hand, a Skate 2 Rust player, flips and grinds. The PB ghost's trucks stay level (its demo track keeps the deck only).
+- State: MERGED into CE main bdca579f (2026-12-22, user: "Yes, merge it"), not pushed. Not in playtest 563566.
 CUSTOM MESHES STAYS OFF AFTER A RESTART (2026-12-22, branch `custom-meshes-setting` from CE main 3817aacd, worktree
   `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user: "Fix it")
 - Mods > Other > Custom Meshes was saved to config.ini (`online_custom_meshes`) but never read back, so every start had it on. main.cpp now
