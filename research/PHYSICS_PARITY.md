@@ -11,7 +11,8 @@ nose / tail manuals, a late flip, a dark-catch bail, reverts, Driifty's N1, an o
   `--tu3-force IN` (made by `tu3_words.py make`) puts TU3's bodies back after every step, so an error never builds up: every number is ONE
   tick's error. `tu3_words.py diff` prints it. Pose errors are the skater's 24 drive parts against Skeleton12624 (`--parts-trace` WTARGETS).
 - Tick order in TU3: ProcessInput (Processed words filled) -> state selection (Exit / Enter) -> the selected state's Update -> skeleton -> step.
-  Ground and Slide Updates run pump, manual, forces and truck steering first and their reckoning after; Revert (82D43518) reckons first.
+  Ground's Update runs pump, manual, forces and truck steering first and its reckoning after. Slide (82D3A890), GroundAnimation (82D33DB8),
+  GrindTrick (82D336F8) and Revert (82D43518) reckon first (82D8C8F0), then move the skeleton, then the board.
 
 ## What differed
 
@@ -25,6 +26,7 @@ nose / tail manuals, a late flip, a dark-catch bail, reverts, Driifty's N1, an o
 | 6 | Revert: ground frame and trucks | this tick's reckoning; trucks relax to straight (82D43768 passes 0) | trucks steered for the state the tick began in | N1 0.161 -> 0.027 m/s, 1.79 -> 0.124 rad/s |
 | 7 | Tail grab out of a tweak: arm layer | held on its last frame through the 0.2 s fade (82BABDC0, r6 = 1; also 82BBCC98) | kept playing | hand 118 -> under 6 mm, board 0.62 -> 0.10 m/s |
 | 8 | Step-off after a dark landing: run-out clip | picked by the way the skater FACES (82BBA60C: PhysOutSkeleton 0 = effective root Z) | by drive frame 0 X, sideways | arms 781 -> 68 mm, body 330 -> 67 mm |
+| 9 | Slide with the balance held: manual's ground frame | this tick's reckoning (82D3A8DC, read by 82C047F0) | the previous tick's, from row 5 on (Slide was taken for Ground's order) | ps3carve_r46, slide ticks: mean 0.048 -> 0.003 m/s, 0.107 -> 0.017 rad/s; max 0.085 -> 0.011 m/s. The ground ticks after it: max 0.029 -> 0.004 m/s. A slide without balance (ps1, ps2carve) was exact and still is |
 
 Row 8's rest is drift, about 1 mm a tick over a second of free running.
 
@@ -49,6 +51,9 @@ Not bugs:
 | steerL1p, ps2carve, olnm45, nmpop, University | 0 | 0 | |
 
 "main before" is the truck-lag build of 2026-12-19, whose fixes are in CE main.
+
+With row 9 (2026-12-22, evening) N1 at 62 Hz, 8 ms changes on exactly 4 ticks, 363 and 429 .. 431: the second Nate pop 67 -> 68 ticks and the last air's
+end 428 -> 431, TU3's own numbers, so 4 -> 0. TU3 was not recorded again for this line. ps1, ps2carve, nmpop and loop2 (recorded again) do not change.
 
 ## Driifty's N1 at his own speed (60.94 Hz), pad read 0 .. 14 ms into the tick: the third pop
 

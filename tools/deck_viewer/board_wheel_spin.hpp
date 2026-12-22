@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// ==== online ==== (HOST) The other players' boards roll their wheels (user, 2026-12-09: "other clients wheels dont roll in online").
+// ==== online ==== (HOST) The other players' boards roll their wheels (user, 2026-12-09: "other clients wheels dont roll in online") and
+// lean their trucks (user, 2026-12-22: "trucks dont animate online with the other players they just stick").
 // A remote board is the retail board bundle drawn as an extra actor: seven rigid bodies (0..3 the wheels, 4 / 5 the trucks, 6 the
 // deck: DebugViewer's rigid board order), every one given the board's one matrix (online_play::to_puppet's SKATEBOARD_ROOT), so the
 // wheels never turned. The wire carries no wheel angle (online/frames.hpp: the root, the pose, the board's speed), so each wheel is
 // turned here about its own axle by how far the board moved along its length since the last drawn frame: rolling, angle += d / r.
+// The trucks' lean does come over the wire (online_play::to_puppet's trucks); the wheels go with their truck.
 // The axes come from the bundle itself (each body's bounds): the length is the axis the wheels are spread along most, up the one from
 // the wheels to the deck, the axle the third (up x forward, so a forward roll turns the bottom of the wheel backwards).
 #pragma once
@@ -22,18 +24,21 @@ using Vec3 = std::array<float, 3>;
 
 struct Rig {
     bool valid = false;
-    std::array<std::size_t, 4> wheel{0, 1, 2, 3}; // the wheels' pose slots
+    std::array<std::size_t, 4> wheel{0, 1, 2, 3}; // the wheels' pose slots: two at the front, two at the back
+    std::array<std::size_t, 2> truck{4, 5};       // the trucks': front, back
     std::array<Vec3, 4> centre{}; // the wheels' centres, model space
     Vec3 axle{}, forward{};       // unit, model space
     float radius = 0.f;           // model units
 };
 
 // From the bundle's bounds per pose slot (min x y z, max x y z: DebugViewer::extra_actor_body_bounds), the four wheels' slots and the
-// deck's (a rigid board: bodies 0..3 and 6; a skinned one: its Right_WheelFront .. Left_WheelBack and Skateboard_Root joints,
-// slots_of). Not valid for anything that is not a board with four wheel-sized parts.
-inline Rig make(const std::vector<std::array<float, 6>>& bounds, std::array<std::size_t, 4> wheels = {0, 1, 2, 3}, std::size_t deck_slot = 6) {
+// trucks' and the deck's (a rigid board: bodies 0..3, 4 / 5 and 6; a skinned one: its Right_WheelFront .. Left_WheelBack, Truck_Front /
+// Truck_Back and Skateboard_Root joints, slots_of). Not valid for anything that is not a board with four wheel-sized parts.
+inline Rig make(const std::vector<std::array<float, 6>>& bounds, std::array<std::size_t, 4> wheels = {0, 1, 2, 3}, std::array<std::size_t, 2> trucks = {4, 5},
+                std::size_t deck_slot = 6) {
     Rig rig;
     rig.wheel = wheels;
+    rig.truck = trucks;
     if (deck_slot >= bounds.size()) return rig;
     for (const auto w : wheels) if (w >= bounds.size()) return rig;
     const auto centre_of = [](const std::array<float, 6>& b) { return Vec3{(b[0] + b[3]) * .5f, (b[1] + b[4]) * .5f, (b[2] + b[5]) * .5f}; };
@@ -77,20 +82,21 @@ inline Rig make(const std::vector<std::array<float, 6>>& bounds, std::array<std:
     return rig;
 }
 
-// The wheels' and the deck's slots from the bundle's joint names (DebugViewer::extra_actor_joint_names): a rigid board's
-// "body0".."body6" (0..3, 6), else the retail board joints by name, any case (research/BOARD_RENDER_ASSETS.md). False when absent.
-inline bool slots_of(const std::vector<std::string>& names, std::array<std::size_t, 4>& wheels, std::size_t& deck_slot) {
+// The wheels', the trucks' and the deck's slots from the bundle's joint names (DebugViewer::extra_actor_joint_names): a rigid board's
+// "body0".."body6" (0..3, 4 / 5, 6), else the retail board joints by name, any case (research/BOARD_RENDER_ASSETS.md). False when absent.
+inline bool slots_of(const std::vector<std::string>& names, std::array<std::size_t, 4>& wheels, std::array<std::size_t, 2>& trucks, std::size_t& deck_slot) {
     const auto lower = [](std::string s) { for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return s; };
-    if (!names.empty() && lower(names.front()).rfind("body", 0) == 0) { wheels = {0, 1, 2, 3}; deck_slot = 6; return names.size() >= 7; }
-    const std::array<const char*, 5> want{"right_wheelfront", "left_wheelfront", "right_wheelback", "left_wheelback", "skateboard_root"};
-    std::array<std::size_t, 5> found{};
+    if (!names.empty() && lower(names.front()).rfind("body", 0) == 0) { wheels = {0, 1, 2, 3}; trucks = {4, 5}; deck_slot = 6; return names.size() >= 7; }
+    const std::array<const char*, 7> want{"right_wheelfront", "left_wheelfront", "right_wheelback", "left_wheelback", "truck_front", "truck_back", "skateboard_root"};
+    std::array<std::size_t, 7> found{};
     for (std::size_t k = 0; k < want.size(); ++k) {
         found[k] = names.size();
         for (std::size_t i = 0; i < names.size(); ++i) if (lower(names[i]) == want[k]) { found[k] = i; break; }
         if (found[k] == names.size()) return false;
     }
     wheels = {found[0], found[1], found[2], found[3]};
-    deck_slot = found[4];
+    trucks = {found[4], found[5]};
+    deck_slot = found[6];
     return true;
 }
 
@@ -127,12 +133,15 @@ inline Mat4 turn_about(const Vec3& c, const Vec3& a, float angle) {
     return m;
 }
 
-// The board bundle's palette (`slots` entries): every body on `board`, the four wheels turned by the roll since the last call. A jump
-// of more than `teleport` (world units: a respawn, a new player on the slot) turns nothing. Without a valid rig: `board` for all.
-inline std::vector<Mat4> palette(const Rig& rig, const Mat4& board, State& state, std::size_t slots, float teleport = 3.f) {
+// The board bundle's palette (`slots` entries): the deck on `board`, the trucks leaned in its space by `trucks` (front, back), the four
+// wheels on their truck, turned by the roll since the last call. A jump of more than `teleport` (world units: a respawn, a new player on
+// the slot) turns nothing. Without a valid rig: `board` for all.
+inline std::vector<Mat4> palette(const Rig& rig, const Mat4& board, const std::array<Mat4, 2>& trucks, State& state, std::size_t slots,
+                                 float teleport = 3.f) {
     std::vector<Mat4> out(slots, board);
     if (!rig.valid) { state.has_previous = false; return out; }
     for (const auto w : rig.wheel) if (w >= slots) { state.has_previous = false; return out; }
+    for (const auto t : rig.truck) if (t >= slots) { state.has_previous = false; return out; }
     const Vec3 at{board[12], board[13], board[14]};
     // the board's length in the world (its matrix may carry a scale: the roll is in model units)
     Vec3 along{};
@@ -147,7 +156,8 @@ inline std::vector<Mat4> palette(const Rig& rig, const Mat4& board, State& state
     }
     state.previous = at;
     state.has_previous = true;
-    for (std::size_t w = 0; w < 4; ++w) out[rig.wheel[w]] = multiply(board, turn_about(rig.centre[w], rig.axle, state.angle));
+    for (std::size_t t = 0; t < 2; ++t) out[rig.truck[t]] = multiply(board, trucks[t]);
+    for (std::size_t w = 0; w < 4; ++w) out[rig.wheel[w]] = multiply(out[rig.truck[w / 2]], turn_about(rig.centre[w], rig.axle, state.angle));
     return out;
 }
 
