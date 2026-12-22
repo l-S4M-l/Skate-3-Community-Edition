@@ -22,6 +22,16 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+REVIEW FOLLOW-UP (2026-12-22, branch `review-follow-up` from CE main 684d337d, worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, the "bug shi"
+  side session). Found by the reviewers while self-review-dec22 went to skate 3 cpp (cpp main 52944c6c). Not merged, not pushed.
+- A controller profile on the PC keyboard holds nothing while a chat line / name is typed, nor until its keys are let go (pad_typing, at the
+  pad read). The old check compared slot_source with "Keyboard"; it is "Keyboard, <profile>", so X pressed A and Enter pressed Start.
+- Play Mode / Call Skater after a Challenge Map trip drop --mission-inspect: he was put back at the trip's destination.
+- skate.Park: colour / style "apply to all" with a fresh piece in hand takes its Undo step.
+- A game folder with a name in another alphabet stops the start with "move the game to another folder" (prepare(), tested).
+- Checked: ctest 265 / 265; the Undo step in a hidden StartPark run of this build (the exact old colour comes back, the placed piece stays).
+- Not checked: typing with a keyboard profile, Play Mode / Call Skater after a trip.
+
 SELF-REVIEW OF THE FIRST THREE DAYS AFTER THE RELEASE (2026-12-22, branch `self-review-dec22` from CE main b0ec2a1d, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, the CE main session's "bug shi" side session; user: "just check your code and look for bugs").
   35 commits of that session read again by reviewers whose findings others tried to disprove; the ones that held are fixed.

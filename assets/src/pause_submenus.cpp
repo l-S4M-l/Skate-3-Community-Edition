@@ -3180,7 +3180,11 @@ bool ObjectQuickMenuScreen::on_input(FeInput in) { // ReceiveInput 825CFEE8
             sound(0x4CC8B818); colour_ = colour_saved_;
             if (s.restore_looks) s.restore_looks();
             sub_ = 0; queue_state(9); send_row();
-        } else if (key == 5) { sound(0x55E36C95); preview(true); confirm_all(); }
+        } else if (key == 5) {
+            sound(0x55E36C95);
+            if (s.holding && s.holding() && !model_.picked_from_park && s.snapshot) s.snapshot(); // HOST: a fresh piece in hand took no Undo step (row 0), the whole park needs one
+            preview(true); confirm_all();
+        }
         else if (n && (key == 12 || key == 13) && n > 8) { colour_ = ((colour_ + (key == 12 ? -8 : 8)) % n + n) % n; sound(key == 12 ? 0xFE21DBE9 : 0x64259AC2); preview(false); }
         else if (n && (key == 14 || key == 15)) { colour_ = ((colour_ + (key == 14 ? -1 : 1)) % n + n) % n; sound(key == 14 ? 0xB4997B49 : 0x1C45EA28); preview(false); }
         return false;
@@ -3203,7 +3207,7 @@ bool ObjectQuickMenuScreen::on_input(FeInput in) { // ReceiveInput 825CFEE8
             style_ = style_saved_;
             sub_ = 0; queue_state(9); send_row();
         } else if (key == 5) { // (never true from here: the host pops the screen on it without closed(), the "apply to all" softlock)
-            if (model_.resume_mode == 2 && s.snapshot) s.snapshot(); // HOST: the list takes no Undo step from the catalogue, the whole park needs one
+            if ((model_.resume_mode == 2 || (s.holding && s.holding() && !model_.picked_from_park)) && s.snapshot) s.snapshot(); // HOST: as Colour; from the catalogue the list took none
             if (s.apply_style) s.apply_style(style_, true);
             confirm_all();
         }
