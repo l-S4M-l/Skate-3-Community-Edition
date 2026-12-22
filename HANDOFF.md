@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 1: EVERY DECAL REPEATS (2026-12-22, branch `skate1-decal-wrap` from CE main c055666c, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user, a picture of the X Games MegaRamp: "this is meant to be a
+  strip of decals i assume something todo with your uv clipping")
+- The red strip asks for four MEGARAMP logos and drew one. Skate 3's rule (a decal is clamped unless its shader is a tileable one) ran on
+  Skate 1's materials too, except the effects that name a Wrap sampler. Skate 1's own source gives a sampler its effect does not name the
+  Wrap as well, and its disc names no clamp for a decal: research/SKATE1_WORLD.md 6.
+- world_district.cpp: no decal clamp for Rx2Layout::skate1; the per-effect exception (`decal_wrap`, `__skate1_decal_wrap`) is gone;
+  generate_world_shader.py: a Skate 1 `decal` takes the repeat sampler. 258 of the 2,277 decal materials were clamped; 74 surfaces look
+  different: that strip, rows of ripped posters, building stains, the Regs logo row, some graffiti.
+- Checked: ctest 268 / 268 (-E world_query_candidate); the loader read all three games: Skate 1 2,277 decals, none clamped; San Vanelona
+  (Skate 2) 3,118 of 3,118 and University 758 of 1,650 clamped, as their files say; the four logos calculated onto the user's picture from the
+  disc's texture and corners (the one drawn copy lines up, correlation 0.94). NOT checked: stills in the game (the user was playing), by hand.
+- State: committed on the branch, not merged, not pushed. skate 3 cpp has no Skate 1 map, nothing to port.
 SKATE 2'S THEATRE SIGNS LIGHT THE STREET (2026-12-22, branch `skate2-sign-lights` from CE main 32c3386a, worktree
   `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user, at the downtown theatre's marquee at night: "these textures
   on skate 2 can you make them give off light")

@@ -221,11 +221,6 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
         apply_detail();
         if (const auto* d = m.retail->binding("decal"); d && (d->clamp_u || d->clamp_v))
             v.flags |= visual_material_flags::decal_clamp;
-        // ==== skate 1 decal ==== the effect samples its decal with a WRAP state (assets/skate1_world.hpp Skate1MaterialRule::decal_wrap:
-        // decaldetailspeclightmap, decalground, decalspecmap ... .fxml): the decal tiles past 0..1, no clamp (user 2026-12-01: the
-        // Community Centre's mural mound drew smeared stripes).
-        if (std::any_of(m.retail->parameters.begin(), m.retail->parameters.end(), [](const auto& q) { return q.name == "__skate1_decal_wrap"; }))
-            v.flags &= ~visual_material_flags::decal_clamp;
         if (m.retail->shader.starts_with("environment.decal")) v.flags |= visual_material_flags::decal_shader;
         if (m.retail->render_flags & 4u) v.flags |= visual_material_flags::two_sided;
         if (retail_material_culls_back(m.retail->shader)) v.flags |= visual_material_flags::culls_back;
