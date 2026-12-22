@@ -219,8 +219,8 @@ Earlier runs (development):
   in its team (or rank - 1), +12; then 2 team blocks]. `FELeaderboard.GetVoipStatus` is only used online.
 - **R** Movie SetState: 1 Show(true), 2 Show(false), 3 SetupScreen, 4 / 5 RefreshAll, 6 UpdateVOIPIcons. **I** Host order:
   shown while any HUD group has HUD2.Show(group, LeaderboardHUD = 10, true): 3, 1, 5 on show; 3 again when the count or layout
-  changes; 5 whenever the data changes; 2 on hide. **P** FormatNumber groups thousands with "," (2,850); the time / distance
-  text layouts are not used by Party Play and are approximations.
+  changes; 5 whenever the data changes; 2 on hide. **P** FormatNumber groups thousands with "," (2,850); the distance
+  text layout is not used by Party Play and is an approximation (the time layout: research/ONLINE_HOM_DEATHRACE.md 7).
 - Checked (hidden, `--validation`, 0 messages; `SKATE3_PARTY_SHOT_FRAMES` screenshots): S.K.A.T.E. (title, both players, the
   SKATE strips filling as letters come, the turn marker moving), Spot Battle (rank / name / score 522 / 469, the variant line,
   the timer beside it; it stays up with the final standings beside the end options, so the earlier HOST standings message was
@@ -437,8 +437,8 @@ mark the spot once the turn runs.
   waiting players were drawn only (no collision).
 - **TU3 (R, traced 2026-11-15 on the IDB copy; side-session note party-play-skater-hit.md).** Every party skater is simulated.
   There is no skater-on-skater rule beyond the ordinary skeleton feedback: no skater OnEntityCollision (only Vehicle 82C3C150,
-  DynamicObject 82C54618, Pedestrian 82E38FB8), no message, no impulse (Processed2488 bit 21 / 944 is the COM velocity seeded at
-  a bail, the 1792 block is the AI skaters' trajectory input). SkeletonCollision 82BD4A30: a contact with another skater's riding
+  DynamicObject 82C54618, Pedestrian 82E38FB8), no message, no impulse (Processed2488 bit 21 / 944 is the on-foot walking velocity
+  a bail starts from, BAILS.md 9.2, the 1792 block is the AI skaters' trajectory input). SkeletonCollision 82BD4A30: a contact with another skater's riding
   skeleton (group 5) is |relative velocity . normal| x physics_collision SkaterSkeletonScalar (0.5) and makes the ground
   thresholds x SkaterSkaterThresholdScalar (1.5, check_ground 82D8F9E0); a wiping-out skater's ragdoll (groups 6 / 7) is the
   generic case, unscaled against the plain Wipeout_GroundSkeletonMaxContact 8.5. The native group table pairs skeletons (5-5)
@@ -675,8 +675,8 @@ Traced by a research agent on its own IDA copy (side notes party-play-hud-more.m
   without Lua; skate's setup_skate / 1up / spot_battle turn it off, skate's complete on. Its reader 0x8275F430 builds the physics
   external-input word: 0xFFFFFFF7 with a main challenge and the flag (0x4 broken-bone slow motion, 0x200 the homscoring HUD, 0x800 HoM
   stats), else 0x1C0, or 0xFFFFF7F7 out of challenges with the Game Settings "Hall of Meat mode" on. Port: `ChallengeContext::hom_visuals`
-  gates the homscoring HUD. Not done: the broken-bone slow motion (main.cpp's camera keeps `broken_bone_slowmo` off) and free skate's
-  Hall of Meat mode option.
+  gates the homscoring HUD, the broken-bone slow motion (section 17) and, since 2026-12-21, the bail's screen effect and bones x-ray
+  (ONLINE_HOM_DEATHRACE.md 9).
 - **Checked** (hidden, `--validation`, 0 messages; scratch runs_hud15 / runs_hud16): 1-Up (1up_univ_01) the bar above the leaderboard
   "Set a Score 0 / 0 pts", then "Player 1 115 / 0 pts" during the run (the leaderboard's height moves it up, as SetupDPO does); Hall of
   Meat (hom_univ_01) "THRASHER Hall of Meat 1,450" at the bottom left through each bail, hidden at the recovery (the score through

@@ -211,6 +211,78 @@ CALPLEX BEARD: THE USER'S BEARD MODEL AS A PROPS ITEM (2026-12-21, branch `beard
   add-on's SKIN weights (kit.py) would put a beard on the neck the same way (not changed).
 - MERGED into CE main 64691492 (user: "merge its code changes into main"; build clean, ctest 266 / 266), not pushed. The pack itself
   (Calplex Beard.sce) is in build-dist\Distributable mods (git-ignored), not in the repo.
+STUMBLES AND BAILS AS SKATE 3: DARK CATCHES NO LONGER TWIST THE SKATER, BAILS OUT OF A STUMBLE NO LONGER LAUNCH (2026-12-22, branch
+  `bail-physics2`, side session of Core: S3CE; user: "do a deep dive and repair on the bailing physics and the tripping when landing in a dark
+  catch like it feels like wrong and sometimes in bails your far more likely to shoot off instead of just bailing normally"). research/BAILS.md
+  section 9 has the TU3 code addresses, the recordings and the before / after tables.
+- Dark catch: a stumble's direction was measured from the board's sideways axis in animation space, so it hung on the compass direction the
+  skater rode in (clips 85-179 deg off, some turned into full bails). It is the skater's own forward now, as TU3: 3-5 deg in every direction,
+  the same as the real game on the same pad line (8 landings). The 2026-12-12 exception for dark landings (`dark_runout`) is gone.
+- Launches: a stumble steps up a ledge with its whole speed turned upward (TU3 too). When it became a bail there, the rag doll kept that
+  speed. TU3 starts such a bail within 2 m/s of the walking velocity (82D3B748 -> 82BE75B0); the port never passed that velocity on. Rise
+  1.9-2.5 m before, 0.2-0.4 now, 0.2 in TU3.
+- Also live now: the run-out's off-board launch (Update5) and its publication 82DB6E18, which the jump-out choice reads.
+- Checked: ctest -E world_query_candidate 266 / 266 plus online_play_pose run directly; wipeout_rust_tests has three recorded TU3 bails, the
+  off-board test 48 headings. Until the first on-foot tick eleven scripts match the old build tick for tick (landings, grinds, dark
+  slides, bails while riding, so their Hall of Meat scores). The user's mods change nothing.
+- NOT checked: by hand; Hall of Meat rounds bailed out of a stumble (they start slower now); TU3's bails out of grinds, plants and
+  movable objects. The Rust port has the same wrong axis.
+- State: pushed to main.
+ONLINE ASKS A PLAYER STILL CALLED "SKATER" FOR A NAME (2026-12-21, branch `online-name-prompt` rebased on da8ba46f, side session of
+  Core: S3CE; user: "add a thing that says when u go to first play online that if there name is skater it prompts them to change it")
+- Going online with no name of your own (empty, not valid, or Skater in any case) opens the game's text entry first: "Pick a name
+  other than Skater (type or D-pad)". Keyboard types it, the D-pad spells it. A saves it (config.ini online_name, as Edit Skaters'
+  Change Name) and signs in with it; an empty name or Skater keeps the prompt up. B = signed out, back at the menu with the
+  sign-in's own cancelled popup; the next online pick asks again. research/ONLINE.md "Still called "Skater"".
+- One gate, Session::sign_in (online_play.hpp): the Online Challenge Map row, a map opened signed out, and the straight-online launch
+  options. The rule is net::own_nickname (online/src/protocol.cpp). Test aid: --menu-input padbtn= takes UP / DOWN / LEFT / RIGHT.
+- Checked: build\game Release (worktree) clean; ctest -E world_query_candidate 267 / 267 (online_net has the name rule). Hidden games
+  with scratch profiles against a dead local address: typed, pad, B and again, launch with online_challenge, a 16-letter name, a
+  player called Rob (never asked), a run without popups (Skater, as before).
+- NOT checked: by hand with a real keyboard / controller; another player seeing the name on a live server (the connect line has it).
+- State: pushed to main.
+ONLINE DEATH RACE ON SKATE 3'S OWN SCRIPT, HALL OF MEAT'S RETAIL BATTLES (2026-12-21, CE main; side session of Core: S3CE; user: "i want you
+  to do a full sweep and implementation of both the hall of meet and deathrace game modes online pls ask any clarifying questiosn").
+  research/ONLINE_HOM_DEATHRACE.md has the sweep, the user's answers (retail's script; both Hall of Meat lists, retail first; retail
+  rules only; up to 8 players) and what was built.
+- Death Race: retail's 11 online races (race_univ_01..04, race_indu_01..03, race_dwtn_01_ol / 02 / 03_ol, Danny Way's) run on TU3's
+  race_shared under this port's own key, so Community Edition players only: grid, gates, places, rematch and the race times table.
+  The Skate 2-graph race stays behind `--online-skate2 ...race`.
+- Hall of Meat: with Skate 2 data the retail battles no longer leave the list; the spots shared with Skate 2 PC follow under their own
+  heading. The round scores bone + bonus, as Party Play and the HUD (it sent the bone score alone).
+- Scoring and HUD check (user: "can u pls overlook the scoring system and hud for hall of meat and deathrace pls"; section 7 of the note,
+  from TU3's code): the race's places and gaps are live and follow Skate 3's rules (leader "--", others "+gap", a finisher's time; they
+  stood at 0:00.00); race times in hundredths, DNF without one (online); all 8 players get a board row in every online mode (was 6);
+  the online Hall of Meat bail screen has its bonus rows (speed, drop, air, duration, rotation). Hall of Meat's scoring was right.
+- Death Race gates after the user's own test race ("some of the gates for the deathrace are floating"; section 8 of the note): a gate
+  now fills its trigger box as Skate 3 (and the career race here) does, in the ribbon and colour the script gives it (finish red); a
+  landed trick no longer stops the race script's handler (missing StartTick); a deleted group's gates go with it.
+- Hall of Meat's screen effect and bones x-ray (user: "u need to add the hom screen effects and the blones xray effect"; section 9 of the
+  note, from TU3's code and data): on a bail the picture goes blue with the score or the seconds, pinches at its edges and flashes red
+  when a bone breaks; the hurt bones show through the skater (white sprained, red broken) with Skate 3's sound for each. On in every
+  Hall of Meat game (online, Party Play, career, custom maps) and free skate's Hall of Meat mode; the broken-bone slow-motion camera
+  now follows the same rule online and in the career.
+- Checked: build/game Release clean on the merged tree (origin a758ca09); ctest -E world_query_candidate 267 / 267 (new:
+  online_death_race_eight, online_hall_of_meat; online_challenges_lab now plays the races too). Two hidden games on a local 0.3.8 server
+  (throwaway key): race_univ_01 to the race times table, both games on the same round ticks, places 1 / 2; hom_univ_01 three rounds, a
+  scored bail every turn, the same results on both, rematch. Both run again after the HUD fixes, screenshots looked at; the race board of
+  eight by skate3_hud_colour_check (run by hand).
+- Checked, the screen effect and the bones (2026-12-22): two-game battles for the picture; the bones, the red flash and the switch-off on a
+  replayed copy of the user's own 81,521 bail (--demo-play, SKATE3_TEST_HOM_MODE=1; the score came out the same), all 58 joints found with
+  no bind difference; --validation: only the older 3D image layerCount message; about 0.3 ms a frame. hom_bail_bonus also loads the
+  bones and finds every bone's sound record. The scripted throw (SKATE3_ONLINE_TEST_BAIL) hurts no bones, whatever its speed.
+- Fixed after the first push (d3a858e5): the bone sounds were silent. Their records' sound is in the Hall of Meat bank (HOMTrigger), which
+  the port's menu sounds did not read (pause_menu_host.hpp dispatch_sound); the bank is one of Skate 3's five sets at random now, not
+  always HOM_Set_1. Checked on the same replay with its sound recorded (--audio-out wav:): one crack, at the first bone; all five sets'
+  sounds 24..26 are audible through the same path. ctest 267 / 267.
+- Played by the user (2026-12-22, online against a test client, an 83,322 bail with the bones, the flash and the crack): "brilliant".
+- NOT checked, the same: career / Party Play / custom map bails on screen, a side by side with the console.
+- Open: the Replay Editor on a Hall of Meat demo shows the bonus rows' points beside the wrong labels (the file is right: all rows appear in
+  one frame there, one by one in play); the career's Hall of Meat challenges still have no bail score screen (main.cpp, hud_homscoring).
+- NOT checked: by hand beyond one race the user rode against a test client; more than two games at once (eight racers only in the lab); a player leaving mid-race; the list with Skate 2 data
+  (shared heading) on screen; the official server. Not drawn: the race finish camera.
+- Open: the Rust port is at 0.3.9 upstream, this client speaks 0.3.8 (not looked into).
+- State: pushed to main.
 DEMOS CARRY WHO RECORDED THEM, SEALED; A PRIVATE READER (2026-12-21, branch `demo-owner-id` from CE main 3f69096e, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "make demo files include id that is sent off to servers normally get
   so we can catch people who are cheating in party play, make a local exe file drag it on gives the hwid and username ... private tool")
@@ -1672,7 +1744,7 @@ FOOTNOTES: OLDER ENTRIES, FULL TEXT IN GIT (newest first)
 - STRETCHED LIMBS (2026-12-13) - a18c5a79 L571-591
 - SKATE 2 CHALLENGES: POINTS STOP AT THE END OF THE RUN TIMER (2026-12-13) - a18c5a79 L593-605
 - GRIP: A GIF GRIP PLAYS FROM THE GAME'S START; UNLIMITED FREES A CUSTOM LOGO ON THE GRIP (2026-12-13) - a18c5a79 L607-621
-- A DARK CATCH LANDED WITHOUT A FLICK-OUT OFTEN BAILED FULLY; NOW IT STUMBLES (2026-12-12) - a18c5a79 L623-637
+- A DARK CATCH LANDED WITHOUT A FLICK-OUT OFTEN BAILED FULLY; NOW IT STUMBLES (2026-12-12) - a18c5a79 L623-637 (its exception replaced by the real cause, 2026-12-22 entry)
 - LOAD DEMO OF ANOTHER MAP: A TRAVEL THERE AND ITS RECORDED FRAMES, NOT A FULL RELOAD AND A RE-RUN (2026-12-13) - a18c5a79 L639-654; research/DEMO_FILES.md
 - WEATHER IN REPLAYS: THE DROPS, RIPPLES AND CLOUDS FOLLOW THE TICK ON SCREEN (2026-12-13) - a18c5a79 L655-669; research/modding/WEATHER.md
 - TAS TOOLS: RIGHT-CLICK MENU WITH KEYS, NAMED MARKERS, SAVED INPUTS, RE-RUN OF THE WHOLE TAKE, CONTROLLER CAM, CTRL+SHIFT+X, AND THE BAR (?) - a18c5a79 L671-693; research/TAS.md
@@ -1917,7 +1989,7 @@ Example: `git show 8c13399c:HANDOFF.md | sed -n '87,98p'` prints the PLAYSTATION
 - ONLINE: MAIN MERGED IN (2026-11-18) - 8c13399c L1167-1175
 - SKATE 2 WORLD + THE ONLINE CHALLENGE MAP'S SKATE 2 TAB (2026-11-17) - 8c13399c L1177-1201; research/SKATE2_WORLD.md
 - ONLINE: OTHER PLAYERS' SOUND, SCORE BAR, DROPPER, NO AUTO START (2026-11-17) - 8c13399c L1202-1211; research/ONLINE.md
-- ONLINE DEATH RACE, WORK IN PROGRESS (2026-11-17) - 8c13399c L1213-1226; research/ONLINE.md; open: Death Race offered only with --online-skate2 ...race; no race finished in any run
+- ONLINE DEATH RACE, WORK IN PROGRESS (2026-11-17) - 8c13399c L1213-1226; research/ONLINE.md; the Skate 2-graph race only (TU3's own races: top entry 2026-12-21); open: offered only with --online-skate2 ...race; no race finished in any run
 - ONLINE: OTHER PLAYERS' OWN SKATERS + EDIT SKATER (2026-11-17) - 8c13399c L1227-1251; research/ONLINE.md
 - ONLINE: SPAWN STANCE + LEAVE CHALLENGE (2026-11-16) - 8c13399c L1253-1262; research/ONLINE.md
 - ONLINE TEXT CHAT + THE EVENT LOG (2026-11-16) - 8c13399c L1264-1275; research/ONLINE.md

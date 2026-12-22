@@ -38,6 +38,7 @@
 #include "demo_hud.hpp" // ==== demo files v2 ==== the HUD a demo keeps
 #include "stats_feed.hpp"
 #include "hom_bail.hpp"
+#include "hom_visuals.hpp"
 #include "retail_tu3.hpp"
 #include "skate3/anim/pose_math.hpp"
 #include "script_input.hpp"
@@ -3386,6 +3387,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         std::filesystem::path character_model="private/skater-skinned.s3skater";bool draw_character=true;
         unsigned actor_test_copies=0; // --actor-test N: diagnostic copies of the posed character (living world actor pool render check)
         static std::string online_say; /* --online-say, once per process */ static bool online_pick=false; /* --online-pick, once per process */ static bool online_browse_test=false; /* --online-browse */ static std::optional<online_challenge::Host::TurnTrick> online_turn_trick; /* --online-turn-trick PUSH:FLICK[:VOLUME] (HOST test aid) */ static bool skate_barrier_break=false; /* ==== barrier break ==== config.ini skate_barrier_break / --skate-barrier-break */ static bool skate_out_of_bounds=false; /* ==== skate out of bounds ==== config.ini skate_out_of_bounds / --skate-out-of-bounds: out-of-bounds (6) and grass (9) surfaces do nothing */ static bool no_invisible_walls=false; /* ==== no invisible walls ==== config.ini no_invisible_walls / --no-invisible-walls: the undrawn slabs at the map edges do not collide */ static bool instant_marker_teleport=false; /* ==== instant marker teleport ==== config.ini instant_marker_teleport / --instant-marker-teleport */ static bool no_board_magnetism=false; /* ==== no board magnetism ==== config.ini no_board_magnetism / --no-board-magnetism: an on-foot jump is not bent onto the board */ static bool online_shared_one_up=true; /* --online-1up-own turns it off */ static std::string online_skate2_types="all"; /* --online-skate2 skate,spot,hom|all|none: the types shared with the Skate 2 port over ITS scripts (needs the user's Skate 2 data) */ static bool online_skate2_asked=false; static std::shared_ptr<const skate3::missions::Skate2Database> online_skate2_db; online_play::Settings online_settings;online_settings.enabled=true; /* every game can go online (online_play.hpp Settings); a --hidden run is offline unless --online */ bool online_arg=false,online_trace=false; // ==== online ==== config.ini online / online_name / online_server, --online, --online-trace
+        static int online_race_gates=0; // ==== Death Race ==== --online-race-gates N (HOST test aid)
         static bool online_replay_editor=true; // ==== replay editor online ==== config.ini online_replay_editor / Mods > Other (default on)
         // ==== online ==== (user 2026-12-19: "turn off "you are spectating" text by default add it as a config only edit") the "Watching
         // <name>: B to stop, LB + B for the next" line when spectating starts: config.ini spectate_notice, off when unset
@@ -3743,6 +3745,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(std::getline(online_in,online_field,':')&&!online_field.empty())online_spec.flick=std::stoi(online_field);
                 if(std::getline(online_in,online_field,':'))online_spec.volume=online_field;
                 online_turn_trick=online_spec;continue;}
+            if(arg=="--online-race-gates"&&i+1<argc){online_race_gates=std::stoi(argv[++i]);continue;} // ==== Death Race ==== HOST test aid (online_challenge.hpp race_gate_every)
             if(arg=="--skate-out-of-bounds"){skate_out_of_bounds=true;continue;} // ==== skate out of bounds ==== (config.ini skate_out_of_bounds)
             if(arg=="--no-invisible-walls"){no_invisible_walls=true;continue;} // ==== no invisible walls ==== (config.ini no_invisible_walls)
             if(arg=="--instant-marker-teleport"){instant_marker_teleport=true;continue;} // ==== instant marker teleport ==== (config.ini instant_marker_teleport)
@@ -4453,6 +4456,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             for(const auto& c:online_db.challenges()){
                 const auto net_type=online_play::challenge_net_type(c.type);
                 if(!net_type||c.start_locator.empty())continue;
+                if(c.graph=="dummy")continue; // ==== Death Race ==== race_ind_01: a placeholder on the "dummy" graph (AvailableOnline set; retail's 11 online races leave it out)
                 std::string stem=c.world.starts_with("dist_")?c.world.substr(5):std::string();
                 // ==== skate 3 dlc ==== (user 2026-12-16: "skate 3 dlc maps are not on online") a DLC pack's game in its world (The Art
                 // Gallery, After Dark, Maloof 2010 NYC, Danny Way's) when this install has the world's map, on that map, under the keys the
@@ -4509,7 +4513,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         bool online_was_session=false; // the spot stays under its TU3 heading on the map (Session Spots) when its game is shared
                         for(const auto& online_c:online_list)if(online_c.name==g.name&&online_c.net_type==online_net)online_was_session=online_c.session_spot;
                         std::erase_if(online_list,[&](const online_play::ChallengeInfo& online_c){return online_c.name==g.name&&online_c.net_type==online_net;}); // this port's own game of the spot
-                        if(g.game_type==31)std::erase_if(online_list,[&](const online_play::ChallengeInfo& online_c){return online_c.net_type==online_net&&!online_c.skate2;}); // Hall of Meat: the shared games are other spots (type 31), this port's own (type 33) leave the list
+                        // Hall of Meat: the shared games are other spots (type 31); retail's own battles (type 33) stay, listed first (user
+                        // 2026-12-21: "both, retail first"; the Challenge Map heads the shared ones on their own: OnlineMap::shared_spots)
                         online_play::ChallengeInfo online_shared{g.name,g.key,online_net,online_stem,g.title_id};online_shared.skate2=true;online_shared.game_type=g.game_type;online_shared.session_spot=online_was_session;
                         online_list.push_back(std::move(online_shared));++online_s2_count;}
                     for(const auto& online_w:online_s2_warnings)std::cout<<"ONLINE Skate 2 games: "<<online_w<<'\n';
@@ -7247,6 +7252,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         else std::cout<<"PARTICLES texture "<<d->texture<<" ("<<d->name<<", type "<<t<<") is not in particletextures.rx2: not drawn (PROVISIONAL, TU3 draws its missing-texture asset)\n";}
                     std::cout<<"PARTICLES textures: "<<loaded<<" from miscboot.big particletextures.rx2\n";}
             }catch(const std::exception& e){std::cout<<"PARTICLES textures unavailable: "<<e.what()<<'\n';}
+            viewer.set_hom_skeleton(nullptr,~0u);
+            if(menu&&options.game_big_dir)try{ // ==== Hall of Meat ==== the bones of the x-ray (hom_visuals.hpp), read once
+                static std::optional<viewer::hom::Skeleton> hom_bones;
+                if(!hom_bones){const auto began=std::chrono::steady_clock::now();const auto big=marquee_big_path(options.game_big_dir);
+                    if(big.empty())throw std::runtime_error("no content/marquee.big");
+                    hom_bones=viewer::hom::load_skeleton(big);
+                    std::cout<<"HOM bones x-ray: "<<viewer::hom::kBoneParts.size()<<" parts, "<<hom_bones->model->vertices.size()<<" vertices, "<<hom_bones->model->indices.size()/3
+                             <<" triangles in "<<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-began).count()<<" ms\n";}
+                viewer.set_hom_skeleton(hom_bones->model,menu->add_texture(assets::SkateTexture(hom_bones->diffuse)));
+            }catch(const std::exception& e){std::cout<<"HOM bones x-ray unavailable: "<<e.what()<<'\n';}
             cigarette_smoke::texture=~0u;cigarette_smoke::retail_quads.clear();cigarette_smoke::retail_batches.clear();cigarette_smoke::shown=false;cigarette_smoke::tip.reset();
             if(menu)if(auto smoke=assets::decode_image_memory(assets::fx_art_file("cigarette_smoke.png"))){ // ==== cigarette smoke ==== the flipbook
                 // the file is a sheer mid grey (straight alpha, its median 12 / 255; grey ~99 where it is denser): a card of it vanished at
@@ -7957,6 +7972,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         if (options.game_big_dir) {
             try { hom_bonus = viewer::hom::BailBonus::load(*options.game_big_dir / "db.big"); }
             catch (const std::exception& error) { std::cerr << "HoM bail bonus unavailable: " << error.what() << '\n'; }
+        }
+        std::optional<viewer::hom::BailVisuals> hom_visuals; // its screen effect and bones x-ray (hom_visuals.hpp)
+        if (options.game_big_dir) {
+            try { hom_visuals = viewer::hom::BailVisuals::load(*options.game_big_dir / "db.big"); }
+            catch (const std::exception& error) { std::cerr << "HoM bail visuals unavailable: " << error.what() << '\n'; }
         }
         struct HomWipe { std::uint64_t tick = ~0ull; bool over = false, countdown = false, teleport = false; float response = 0.f; std::optional<bool> airborne; } hom_wipe;
         std::array<float,2> hom_gesture{}; // PhysOut Trick wipeout gesture X / Y of the latest tick (Processed2916 / 2920), the body tweaks' input
@@ -9207,10 +9227,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         bool respawn_pose_reset_pending=false;           // ==== respawn ==== ResetSkeleton on the next graph pose (the paused return at startup; teleports reset in their own tick)
         std::uint32_t wipeout_teleports=0;
         bool wipeout_wiping_out=false;                   // IsWipeout 82DB9100 after this tick's post-physics checks
-        // HOST (dark landings, 2026-12-12; offboard_controller.hpp PostInput::dark_runout): ticks since the board was last dark side up
-        // (AnimOut IsDark, Processed2484 bit 21; counted, as lab.ticks() starts again at every teleport) and whether this BipedGround
-        // run-out began within 3 ticks of it
-        std::uint32_t dark_age=1000u;bool biped_dark_runout=false;
         bool correction_pending=false;                   // Skeleton16388, left pending by the on-board state updates
         struct WipeoutView{ // this tick's reckoning / air observations, for the post-physics checks
             rf::V4 reckoning_up{},ground_normal_1216{},plane_point_496{};rf::Frame reckoning_ground=rf::kIdentity,animation_board=rf::kIdentity;
@@ -10307,9 +10323,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 break;
 #if defined(SKATE3_HAS_SKATER_DRIVES)
             case PS::BipedGround: case PS::OffBoardPushing: // ==== offboard ==== Enter 82D30808 (biped_ground.rs enter)
-                // HOST (dark landings): a run-out from a board dark side up within the last 3 ticks (PostInput::dark_runout)
-                biped_dark_runout=requested==PS::BipedGround&&dark_age<=3u;
-                if(biped_dark_runout)std::cout<<"DARK_LANDING tick "<<lab.ticks()<<": run-out from a dark board (dark "<<dark_age<<" tick(s) ago): its turn does not make it a wipeout\n";
                 if(offboard&&lab.skater()&&out){auto c=offboard_context(&out->parts);obo::enter_ground(*offboard,c);
                     // ==== retail object moving ==== Pushing::Enter 82D44300..44364: the board drop (held -> let go, 448 = 2;
                     // returning -> hidden, 448 = 3). The skeleton request 4 it precedes selects only the collision policy.
@@ -10709,6 +10722,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 const auto& oa=out.offboard;const auto af=oa.packet_flags_10932;const auto& opub=publication.offboard;
                 replace_bit(flags_2476,6,(af>>31)&1u);replace_bit(flags_2476,5,(af>>30)&1u);replace_bit(flags_2476,4,(af>>29)&1u);
                 replace_bit(flags_2488,24,(af>>22)&1u);
+                replace_bit(flags_2488,21,opub.walking_velocity_valid_164);wipeout_p.walking_velocity_944=opub.walking_velocity_144; // 82DB4A00..4A28
                 replace_bit(flags_2476,21,opub.flag_304);replace_bit(flags_2476,17,opub.scalar_32<=0.f);replace_bit(flags_2480,15,opub.flag_311);
                 replace_bit(flags_2476,16,opub.flag_315);replace_bit(flags_2476,8,opub.flag_316);replace_bit(flags_2480,1,opub.flag_318);
                 replace_bit(flags_2484,23,opub.flag_314);replace_bit(flags_2484,16,opub.flag_328);
@@ -12251,20 +12265,25 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         hom_bonus->update(hf);
                         if(hom_bonus->wiping())if(const auto bail=stats_feed.bail_result())hom_bonus->bones(bail->levels);
                         // the external-input word's bit 4 (8275F430): 0 in the front end; 0xFFFFFFF7 with a main challenge whose
-                        // ChallengeHOMManager +0x2C is set (Party Play's Hall of Meat); else the Game Settings "Hall of Meat mode"
+                        // ChallengeHOMManager +0x2C is set (every Hall of Meat challenge, 0x82568EE0: career, custom maps, Party Play,
+                        // online); else the Game Settings "Hall of Meat mode"
                         // (profile +0xB8): 0xFFFFF7F7 out of challenges (INFERRED here: no career challenge running), 0x1C0 otherwise
                         bool bit4=false;
                         if(!menu->active()){
 #if defined(SKATE3_HAS_MISSIONS)
+                            if(online_host&&online_host->running())bit4=online_host->hom_visuals_enabled();else // ==== online ====
                             if(party&&party->running())bit4=party->context().hom_visuals;else
 #endif
                             {const auto* running=mission_host?mission_host->active_mission():nullptr; // HOST: a career challenge = 0x1C0
-                             // ==== custom maps ==== a custom map's Hall of Meat box has the bail presentation on (TU3: every Hall of Meat
-                             // challenge, ChallengeHOMManager 0x82568EE0; the port's career challenges keep it off): its target is the bail's score
-                             bit4=running?custom_set.has(running->id)&&running->family=="hall_of_meats":menu->game_settings().hom_mode==1;}}
+                             bit4=running?running->family=="hall_of_meats":menu->game_settings().hom_mode==1;}}
                         const bool slowmo=bit4&&hom_bonus->broken_bone_slowmo();
                         if(slowmo&&!hom_camera_slowmo)std::cout<<"HOM broken-bone slow motion (camera WipeOut.SlowMo, shake) at tick "<<lab.ticks()<<'\n';
                         hom_camera_slowmo=slowmo&&!(realistic_now.on&&realistic_now.tune_on(skate3::Tune::no_bone_slowmo)); // (==== Realistic Mod ==== Disable Bone Breaking Slowmo)
+                        if(hom_visuals){const auto bail=hom_bonus->wiping()?stats_feed.bail_result():std::nullopt;const bool was=hom_visuals->on();
+                            hom_visuals->tick(bit4&&bail,bail?static_cast<float>(bail->score+hom_bonus->bonus()):0.f,hom_bonus->seconds(),hom_bonus->broken_bone_slowmo(),
+                                              bail?bail->levels:decltype(bail->levels){});
+                            if(const auto cue=hom_visuals->sound())menu->queue_fe_sound(*cue);
+                            if(was!=hom_visuals->on())std::cout<<"HOM bail visuals "<<(was?"off":"on")<<" at tick "<<lab.ticks()<<'\n';}
                     }
                     { // TU3's trick display update 82666BC0: when the sequence multiplier changes it posts UpdateMultiplier to the
                       // movie and, on reaching exactly x2 or x3, plays fe multiplyer_2 (1A67C3E0'088AC43D) / multiplyer_3
@@ -12654,6 +12673,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(offboard&&lab.skater()){
                 const bool was_pending=offboard->selector.core.sampling.pending_8492&&offboard->selector.completed_launch.has_value();
                 obo::consume_selector(*offboard,offboard_p);
+                obo::publish_selector(*offboard,publication.offboard); // ==== run-outs ==== 82DB6E18, before this tick's graphs
                 if(offboard_trace&&was_pending){const auto& core=offboard->selector.core;
                     std::cout<<"OFFBOARD tick "<<lab.ticks()<<" selector launch consumed: kind "<<core.launch.kind_108<<" position "<<core.launch.position_32[0]<<','<<core.launch.position_32[1]<<','<<core.launch.position_32[2]
                              <<" velocity "<<core.launch.velocity_0[0]<<','<<core.launch.velocity_0[1]<<','<<core.launch.velocity_0[2]<<" | candidates";
@@ -12714,6 +12734,25 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             {const skate3::viewer::frame_profile::Scope tick_scope(skate3::viewer::frame_profile::lab_tick);lab.tick(world);}
             if(tu3_probe.on())tu3_probe.after(lab);
             publish_motion(); // for what reads it before the next tick's ProcessInput
+#if defined(SKATE3_HAS_SKATER_DRIVES)
+            if(wipeout_trace&&lab.skater()){ // ==== bail physics ==== after the solve: the skater's mass centre, speed, spin and energy, and the contact rows that pushed hardest
+                const auto& parts=lab.skater()->state.parts;double m=0,c[3]{},v[3]{},energy=0,fastest=0;unsigned fast=0;std::array<double,26> mass{};
+                for(unsigned i=0;i<26;++i){const float inv=f(parts[i].body[31]);if(!(inv>0.f))continue;mass[i]=1.0/inv;m+=mass[i];
+                    double q2=0;for(unsigned k=0;k<3;++k){const double x=f(parts[i].body[8+k]);c[k]+=mass[i]*f(parts[i].body[4+k]);v[k]+=mass[i]*x;q2+=x*x;}
+                    energy+=0.5*mass[i]*q2;if(q2>fastest){fastest=q2;fast=i;}}
+                if(m>0){for(unsigned k=0;k<3;++k){c[k]/=m;v[k]/=m;}
+                    double l[3]{},inertia=0;for(unsigned i=0;i<26;++i){double r[3],u[3];for(unsigned k=0;k<3;++k){r[k]=f(parts[i].body[4+k])-c[k];u[k]=f(parts[i].body[8+k])-v[k];}
+                        for(unsigned k=0;k<3;++k)l[k]+=mass[i]*(r[(k+1)%3]*u[(k+2)%3]-r[(k+2)%3]*u[(k+1)%3]);inertia+=mass[i]*(r[0]*r[0]+r[1]*r[1]+r[2]*r[2])*2.0/3.0;}
+                    std::cout<<"BAIL_BODY tick "<<lab.ticks()<<" state "<<rf::state_value(state)<<" com "<<c[0]<<','<<c[1]<<','<<c[2]<<" v "<<v[0]<<','<<v[1]<<','<<v[2]
+                             <<" spin "<<(inertia>0?std::sqrt(l[0]*l[0]+l[1]*l[1]+l[2]*l[2])/inertia:0.0)<<" energy "<<energy/m+9.81*c[1]<<" fast "<<fast<<':'<<std::sqrt(fastest)<<" mass "<<m;
+                    const auto& deck=lab.body();std::cout<<" deck "<<f(deck[4])<<','<<f(deck[5])<<','<<f(deck[6])<<" v "<<f(deck[8])<<','<<f(deck[9])<<','<<f(deck[10]);
+                    const auto& solved=lab.solved_contacts();std::map<std::pair<std::size_t,std::size_t>,std::pair<double,unsigned>> pushes;
+                    for(const auto& row:solved.rows){auto& push=pushes[{row[31],row[43]}];push.first+=f(row[20]);++push.second;}
+                    std::vector<std::pair<double,std::pair<std::size_t,std::size_t>>> order;for(const auto& [ids,push]:pushes)order.push_back({std::abs(push.first),ids});std::sort(order.rbegin(),order.rend());
+                    const auto name=[&](std::size_t id){return id==solved.world_id?std::string("world"):id>=solved.actor_base&&id<solved.actor_base+26?"part"+std::to_string(id-solved.actor_base):id<7?"board"+std::to_string(id):"id"+std::to_string(id);};
+                    std::cout<<" rows "<<solved.rows.size();for(std::size_t i=0;i<order.size()&&i<6;++i)std::cout<<' '<<name(order[i].second.first)<<'/'<<name(order[i].second.second)<<'='<<pushes[order[i].second].first<<'x'<<pushes[order[i].second].second;
+                    std::cout<<'\n';}}
+#endif
 #if defined(SKATE3_HAS_MISSIONS)&&defined(SKATE3_HAS_SKATER_DRIVES)
             if(!party_ghosts.empty()&&wipeout&&lab.skater()){ // ==== Party Play ==== a hit knocks a waiting player over; the knocked ones fall (party_ghost_body.hpp)
                 const auto& ws=wipeout->s;const auto& solved=lab.solved_contacts();
@@ -12842,7 +12881,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         pt.events=&score_feed.module().events();pt.went_off_board=t.went_off_board;
                         pt.sequence_completed=t.sequence_completed;pt.sequence_points=t.sequence_points;pt.air_spin_180=score_feed.module().state().finished.air_spin_180;}}
                 if(pt.wiping_out)if(const auto bail=stats_feed.bail_result()){
-                    pt.hom_bone_score=bail->score;for(const auto level:bail->levels)if(level>=assets::BailDamageLevel::break_part)++pt.bones_broken;}
+                    pt.hom_bone_score=bail->score;for(const auto level:bail->levels)if(level>=assets::BailDamageLevel::break_part)++pt.bones_broken;
+                    // Hall of Meat: BailScoringOutData word 299 = the bone score + the bonus sum 82DADA30, as Party Play (it sent the bone
+                    // score alone while the homscoring HUD showed both; research/ONLINE_HOM_DEATHRACE.md 3)
+                    if(hom_bonus){pt.hom_bone_score=*pt.hom_bone_score+hom_bonus->bonus();party_hom_metrics=hom_bonus->metrics();}}
                 if(score_feed.loaded()){ // ==== online ==== the rest of what the facts read (online_facts_frame.hpp)
                     pt.physics=true;pt.score=&score_feed.module().state();pt.physical_state=rf::state_value(state);
                     pt.regular_stance=online_facts_regular_stance;pt.riding_fakie=online_facts_fakie;pt.riding_switch=online_facts_switch;
@@ -12862,14 +12904,18 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 }
                 online_host->sim_tick(pt);online_show_tick();
                 if(wipeout){auto online_bail_limit=online_host->running()?online_host->bail_limit_seconds():std::nullopt; // the round's wipeout limit, into the physics
-                    { // test aid (HOST): SKATE3_ONLINE_TEST_BAIL=<round tick>[:<limit seconds>] requests a wipeout (reason 16) at that tick of a round and can shorten the limit
-                        static const std::pair<long,float> online_bail_test=[]{char* e=nullptr;std::size_t n=0;std::pair<long,float> v{-1,0.f};
-                            if(_dupenv_s(&e,&n,"SKATE3_ONLINE_TEST_BAIL")==0&&e&&*e){char* online_rest=nullptr;v.first=std::strtol(e,&online_rest,10);if(online_rest&&*online_rest==':')v.second=std::strtof(online_rest+1,nullptr);}
+                    { // test aid (HOST): SKATE3_ONLINE_TEST_BAIL=<round tick>[:<limit seconds>[:<up m/s>]] requests a wipeout (reason 16) at that tick of a round and can shorten the limit (0 = keep). With <up m/s> it bails on every turn of this game's own, <round tick> ticks after the round lets the skater go, thrown up so the fall breaks bones
+                        static float online_bail_throw=0.f;static const std::pair<long,float> online_bail_test=[]{char* e=nullptr;std::size_t n=0;std::pair<long,float> v{-1,0.f};
+                            if(_dupenv_s(&e,&n,"SKATE3_ONLINE_TEST_BAIL")==0&&e&&*e){char* online_rest=nullptr;v.first=std::strtol(e,&online_rest,10);if(online_rest&&*online_rest==':')v.second=std::strtof(online_rest+1,&online_rest);if(online_rest&&*online_rest==':')online_bail_throw=std::strtof(online_rest+1,nullptr);}
                             std::free(e);return v;}();
                         static bool online_bail_done=false;static std::uint64_t online_bail_seen=0;
                         if(online_bail_test.second>0.f&&online_bail_limit)online_bail_limit=online_bail_test.second;
-                        if(online_bail_test.first>=0&&!online_bail_done&&online_host->running()&&static_cast<long>(online_host->processed())>=online_bail_test.first){online_bail_done=true;
-                            wipeout->requests.request(16,0.f);std::cout<<"ONLINE_CHALLENGE test bail requested at round tick "<<online_host->processed()<<" (lab tick "<<lab.ticks()<<")\n";}
+                        if(online_bail_test.first>=0&&online_host->running()&&(online_bail_throw>0.f?online_host->own_turn_ticks()==online_bail_test.first:!online_bail_done&&static_cast<long>(online_host->processed())>=online_bail_test.first)){online_bail_done=true;
+                            wipeout->requests.request(16,0.f);
+#if defined(SKATE3_HAS_SKATER_DRIVES)
+                            if(online_bail_throw>0.f)if(auto* online_actor=lab.skater())for(auto& part:online_actor->state.parts){part.body[9]=std::bit_cast<std::uint32_t>(online_bail_throw);part.body[43]=0;}
+#endif
+                            std::cout<<"ONLINE_CHALLENGE test bail requested at round tick "<<online_host->processed()<<" (lab tick "<<lab.ticks()<<")\n";}
                         if(wipeout->turn_bail_limited!=online_bail_seen){online_bail_seen=wipeout->turn_bail_limited;
                             std::cout<<"ONLINE_CHALLENGE wipeout ended by the round's limit at "<<wipeout->state.time<<" s (lab tick "<<lab.ticks()<<")\n";}
                     }
@@ -13576,7 +13622,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         const obo::ob::ground_lifecycle::CollisionInput collision{frame,offboard->root_velocity,o.feedback.flags.group_8,o.feedback.maximum_group_8_force};
                         obo::ob::ground_lifecycle::PostInput pi{collision,wipeout_p.flags_2484,wipeout_p.com_velocity_608,o.collision_extra_errors[0],
                                                                 o.collision_extra_errors[1],offboard->contact.kind_164};
-                        pi.dark_runout=biped_dark_runout; // HOST: a dark landing's run-out stays a stumble (PostInput::dark_runout)
                         obo::ob::ground_lifecycle::post_physics(offboard->ground,o.requests,offboard->collision_settings,pi);
                     }
                     break;
@@ -13614,11 +13659,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                              <<" pose error "<<frame.maximum_pose_error<<" closing "<<rf::length(frame.closing_velocity)<<" contacts "<<int(o.board_ground.part_contact_count)<<'\n';
                 }
                 const auto ri=wipeout_p.request_input();
-                dark_age=(ri.flags_2484&0x0020'0000u)!=0u?0u:std::min(dark_age+1u,1000u); // (dark landings: IsDark this tick)
                 wipeout_wiping_out=wpo::wo::requests_wipeout(o.requests,ri);
                 publication.state_59=(wipeout_p.flags_2468&0x0004'0000u)!=0u;
                 publication.state_65=wipeout_wiping_out;
                 publication.state_78=wpo::wo::requests_runout(o.requests,ri);
+                if(offboard&&publication.state_78)obo::launch_runout(*offboard,offboard_p); // ==== run-outs ==== 82DB7298..72E8
                 if(o.requests.reasons!=before){
                     std::cout<<"WIPEOUT tick "<<lab.ticks()<<": state "<<rf::state_value(state)<<" requests";
                     for(std::size_t r=0;r<o.requests.reasons.size();++r)if(o.requests.reasons[r]&&!before[r])std::cout<<' '<<r<<(o.requests.values[r]!=0.f?"="+std::to_string(o.requests.values[r]):"");
@@ -19073,11 +19118,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const auto& cam=viewer.camera().position;
                     std::vector<std::pair<float,party_play::Host::Indicator>> visible;
                     for(const auto& n:indicator_list){
-                        if(!n.placed||n.type!=0)continue;
+                        if(!n.placed||n.type!=0||n.box)continue;
                         const float dx=cam.x-n.at[12],dy=cam.y-n.at[13],dz=cam.z-n.at[14],d2=dx*dx+dy*dy+dz*dz;
                         if(d2<400.f*400.f)visible.push_back({d2,n});}
                     std::sort(visible.begin(),visible.end(),[](const auto& a,const auto& b){return a.first<b.first;});
                     if(visible.size()>22)visible.resize(22);
+                    for(const auto& n:indicator_list)if(n.placed&&n.box)visible.push_back({0.f,n}); // ==== Death Race ==== every gate of the group, whatever its distance
                     location_ribbon::Frame frame;
                     const auto* db=park_session::database(options.game_big_dir);
                     for(const auto& [d2,n]:visible){
@@ -19095,6 +19141,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         if(!sp->second||sp->second->control_points.empty())continue;
                         const std::array<float,3> at{n.at[12]+st->second.offset[0],n.at[13]+st->second.offset[1],n.at[14]+st->second.offset[2]};
                         float axes[3][3]{{n.at[0],n.at[1],n.at[2]},{n.at[4],n.at[5],n.at[6]},{n.at[8],n.at[9],n.at[10]}};
+                        if(n.box){ // ==== Death Race ==== a gate: the shape fills its volume's box (GetTransformMatrix 0x827AF330), as the career's below (RACE_GATES)
+                            for(std::size_t i=0;i<3;++i){const float size=sp->second->bbox_max[i]-sp->second->bbox_min[i],scale=size>1e-4f?2.f*(*n.box)[i]/size:1.f;for(float& a:axes[i])a*=scale;}
+                            const auto own=ribbon_colour_textures.find(n.colour);const bool has=own!=ribbon_colour_textures.end();
+                            frame.add(*sp->second,st->second.ribbon,axes,{n.at[12],n.at[13],n.at[14]},has?own->second.first:trail_style.colour_texture,has?own->second.second:trail_style.background_texture);
+                            static std::set<std::string> placed;if(placed.insert(n.locator+std::to_string(n.colour)).second)std::cout<<indicator_tag<<" gate "<<n.locator<<" at "<<n.at[12]<<','<<n.at[13]<<','<<n.at[14]<<" half "<<(*n.box)[0]<<','<<(*n.box)[1]<<','<<(*n.box)[2]
+                                <<" ribbon "<<std::hex<<n.ribbon_indicator<<" colour "<<n.colour<<std::dec<<(has?"":" (blue)")<<"\n";
+                            continue;}
                         if(sp->second->flags&1u){const auto fw=viewer.camera().forward();viewer::billboard_axes(axes,fw.x,fw.y,fw.z);} // SplineIndicator::Cull 0x827B1A00
                         frame.add(*sp->second,st->second.ribbon,axes,at,trail_style.colour_texture,trail_style.background_texture);
                     }
@@ -20704,10 +20757,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
 #endif
                             menu->input(in->second);}
                         else if(action=="pause")menu->toggle();
-                        else if(action.starts_with("padbtn=")){ // test aid (HOST): padbtn=<A|B|X|Y|BACK|START|LB|RB>[:frames] held as if from the pad
+                        else if(action.starts_with("padbtn=")){ // test aid (HOST): padbtn=<A|B|X|Y|BACK|START|LB|RB|UP|DOWN|LEFT|RIGHT>[:frames] held as if from the pad
                             const auto spec=action.substr(7);const auto colon_at=spec.find(':');const auto name=spec.substr(0,colon_at);
                             static const std::map<std::string,WORD,std::less<>> buttons{{"A",XINPUT_GAMEPAD_A},{"B",XINPUT_GAMEPAD_B},{"X",XINPUT_GAMEPAD_X},{"Y",XINPUT_GAMEPAD_Y},
                                 {"BACK",XINPUT_GAMEPAD_BACK},{"START",XINPUT_GAMEPAD_START},{"LB",XINPUT_GAMEPAD_LEFT_SHOULDER},{"RB",XINPUT_GAMEPAD_RIGHT_SHOULDER},
+                                {"UP",XINPUT_GAMEPAD_DPAD_UP},{"DOWN",XINPUT_GAMEPAD_DPAD_DOWN},{"LEFT",XINPUT_GAMEPAD_DPAD_LEFT},{"RIGHT",XINPUT_GAMEPAD_DPAD_RIGHT},
                                 {"LB+B",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_B)},{"LB+X",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_X)}};
                             if(const auto b=buttons.find(name);b!=buttons.end()){test_pad_buttons=b->second;test_pad_frames=colon_at==std::string::npos?3:std::max(1,std::atoi(spec.c_str()+colon_at+1));
                                 std::cout<<"MENU_INPUT "<<viewer.presented_frames()<<" pad button "<<name<<" held "<<test_pad_frames<<" frames\n";}
@@ -23037,6 +23091,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(demo_render&&render_take){static const bool frame_trace=[]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_DEMO_FRAME_TRACE")==0&&e&&*e=='1';std::free(e);return on;}();
                 if(frame_trace)std::cout<<"DEMO_FRAME video "<<render_frames<<" shows ticks "<<lab.ticks()<<" alpha "<<alpha<<'\n';} // ==== demo render ==== the next frame drawn (A/V sync checks)
             presentation_ticks+=static_cast<std::uint32_t>(steps);
+            // ==== Hall of Meat ==== the bail's picture and hurt bones (hom_visuals.hpp), never behind a menu
+            if(hom_visuals&&hom_visuals->on()&&menu&&!menu->active()){
+                viewer::DebugViewer::HomBail bail{hom_visuals->effect(),hom_visuals->flash(),{}};
+                // characters_marquee 0x10263E0D8F17DDA2 (R): the two costumes that never show bones
+                if(const auto recipe=session.active?session.recipe:character_model.stem().string();recipe!="steak"&&recipe!="dr_pepper")
+                    bail.bones.assign(hom_visuals->bones().begin(),hom_visuals->bones().end());
+                viewer.set_hom_bail(std::move(bail));
+            }else viewer.set_hom_bail(std::nullopt);
             viewer.set_presentation_clock(presentation_ticks,alpha); // TU3 WorldPresentation::Update 0x82791628 steps g_fAnimationTime by its change
             const auto deck_index=lab.full_board()?6u:0u;const auto& previous_deck=previous_board[deck_index];
             std::optional<FreeFlyCamera> frame_camera; // ==== replay editor ==== this frame's gameplay camera, recorded
@@ -23563,7 +23625,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         online_data.connected=online_s.enabled()&&online_s.connected();
                         online_data.in_session=online_s.in_game();online_data.host=online_s.is_host();
                         // Versus: Unranked in TU3's order (online_competitive_spotbattle 5, _hombattle 6, _deathrace 9, _skate 11, _1up 12).
-                        // Death Race lists only Skate 2's own races (New San Van): this port runs no TU3 race online.
+                        // Death Race: TU3's own online races (race_shared) and Skate 2's own races (New San Van).
                         namespace online_nc=online_play::net::challenge;
                         online_data.types={{"spot","ID_MAP_FILTER_CHALLENGETYPES_SPOTBATTLE","ID_MAP_HELPER_OL_COMP_SPOTBATTLE",{},online_nc::OWN_THE_SPOT},
                             {"hom","ID_MAP_FILTER_CHALLENGETYPES_HOMBATTLE","ID_MAP_HELPER_OL_COMP_HOMBATTLE",{},online_nc::HALL_OF_MEAT},
@@ -23583,7 +23645,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 continue;}
                             if(online_c.skate2_own)continue; // ==== skate 2 world ==== New San Van's rows come from its place list (below)
                             if(const int online_t=online_type_of(online_c.net_type);online_t>=0)online_data.types[static_cast<std::size_t>(online_t)].challenges.push_back(online_c.name);
-                            if(online_c.session_spot)online_data.session_spots.push_back(online_c.name);}
+                            if(online_c.session_spot)online_data.session_spots.push_back(online_c.name);
+                            if(online_c.skate2&&online_c.net_type==online_nc::HALL_OF_MEAT)online_data.shared_spots.push_back(online_c.name);}
                         online_play::each_location([&](const online_play::District& online_d,std::string_view online_l){
                             if(online_l==online_d.whole)online_data.whole.push_back({std::string(online_l),online_play::world_of(online_d.map_stem),online_play::free_skate_title(online_l)}); // ==== whole-map free skates ====
                             else if(online_l.starts_with(online_play::skate1_free_prefix))online_data.skate1_free.push_back({std::string(online_l),online_play::free_skate_title(online_l)}); // ==== Skate 1 free skates ==== a Freeskate Locations row of their own
@@ -24446,6 +24509,18 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         // test hook (HOST): SKATE3_TEST_SIGNIN_POPUP=1 shows the popups in a hidden run too (a screenshot of them)
                         static const bool online_popup_test=[]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_TEST_SIGNIN_POPUP")==0&&e&&e[0]=='1';std::free(e);return on;}();
                         const bool online_popups=(!options.hidden||online_popup_test)&&menu&&menu->has_park_popup();
+                        // ==== default name ==== (online_play.hpp sign_in) a player still called "Skater" names themself first: a new name
+                        // is saved as Edit Skaters' Change Name saves it and signs in; B leaves the player offline, as B on the popup below
+                        static bool online_name_asked=false;
+                        if(!online.name_wanted())online_name_asked=false;
+                        else if(!online_popups)online.sign_in(false);
+                        else if(!online_name_asked)online_name_asked=menu->open_online_name([fe=menu.get()](const std::string& typed){
+                            const auto name=online_play::net::own_nickname(typed);return name&&fe->rename_online&&fe->rename_online(*name);});
+                        else if(!menu->searching()){ // answered
+                            online.sign_in();
+                            if(online.name_wanted()){online.cancel_sign_in();std::cout<<"ONLINE no name given: offline until the player picks an online row\n";
+                                if(menu->active())menu->show_park_popup("ID_ONLINE_SIGNIN_CANCELLED",{"ID_COMMON_OK"},0,{},"ID_EANATION");}
+                        }
                         if(auto online_notice=online.take_sign_in_notice()){
                             std::cout<<"ONLINE EA Nation popup: "<<*online_notice<<'\n';
                             if(online_popups){online_signin->open=false;online_signin->closing=true; // takes the connecting popup's place when it is up
@@ -24468,7 +24543,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         // go in online challenge map if it fails give the popup") the Online Challenge Map row picked signed out: once
                         // the sign-in is over and its popup has closed, signed in opens the map from the crossbar; a failure or B
                         // leaves the crossbar with the EA Nation popup that says so (take_sign_in_notice above).
-                        if(online_menu_state->map_after_sign_in&&menu&&!online.signing_in()&&!online_signin->open){
+                        if(online_menu_state->map_after_sign_in&&menu&&!online.name_wanted()&&!online.signing_in()&&!online_signin->open){
                             online_menu_state->map_after_sign_in=false;
                             if(online.connected()&&menu->in_crossbar()){
                                 std::cout<<"ONLINE signed in: the Online Challenge Map opens\n";
@@ -24920,6 +24995,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         online_host->scorable=[&](int id){return score_feed.loaded()?score_feed.catalog().info(id):nullptr;};
                         online_host->teleport=[&](const party_play::Matrix& m,bool on_board){return location_teleport(m,on_board,graph?std::optional<std::uint32_t>(graph->natural_checkpoint_stance()):std::nullopt);}; // a round's teleports: the natural stance, as Party Play's (a switch ride or a bail never carries into a turn)
                         online_host->barrier_break=skate_barrier_break; // ==== barrier break ====
+                        online_host->race_gate_every=online_race_gates; // ==== Death Race ==== HOST test aid
                         std::shared_ptr<online_scenes::Playable> online_scene_table_ref; // ==== skate 2 world ==== San Vanelona's own rounds read it too
                         { // ==== online ==== the scenes a Skate 2 port game plays at a Skate 3 spot (online_scenes.hpp), from both games' miscboot.big
                             static std::shared_ptr<online_scenes::Playable> online_scene_table;
@@ -25074,6 +25150,29 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             // name, points; TU3's own headings ID_LEADERBOARD_HEADER_RANK / ID_LEADERBOARD_NAME_HEADER /
                             // ID_LEADERBOARD_HEADER_TRICK_POINTS) with Continue, closed as the 1-Up / S.K.A.T.E. results are. HOST: which TU3
                             // screen an online Spot Battle ends on is not traced (Party Play keeps its leaderboard HUD up beside the end options).
+                            // ==== Death Race ==== TU3's race_shared builds its race times table itself (build_results: ID_CHALLENGE_COMMON_RACE_TIMES,
+                            // eResultsLBType DeathRace 3, Rank / Skater / Time, each racer's status), from every racer's facts: every game of the round
+                            // holds the same table, so it is shown as the script made it (the server's board only names the order).
+                            if(menu&&!online_shown&&online_info&&online_info->net_type==online_play::net::challenge::DEATH_RACE&&!online_host->context().results.rows.empty()){
+                                const auto& online_res=online_host->context().results;
+                                assets::EndChallengeTable online_table;
+                                online_table.type=online_res.menu_type>=0?online_res.menu_type:3;online_table.group=0;
+                                online_table.title=online_res.title.empty()?std::string("ID_CHALLENGE_COMMON_RACE_TIMES"):online_res.title;
+                                online_table.columns=online_res.columns;
+                                for(const auto& online_rr:online_res.rows){
+                                    if(online_rr.values.empty()&&online_rr.name.empty())continue;
+                                    const auto online_num=[&](std::size_t k){return k<online_rr.values.size()&&online_rr.values[k].kind==party_play::V::Kind::Number?online_rr.values[k].n:0.0;};
+                                    assets::EndChallengeTable::Row r;r.place=static_cast<int>(online_num(0));r.name="#"+online_rr.name;
+                                    r.score=assets::leaderboard_hud_value(0,static_cast<int>(online_num(1)),0.f);r.number=static_cast<float>(online_num(2));r.status=online_rr.status;
+                                    // 0x8265F660 (R): BuildTimeFormatString with its hundredths; below 0 (no finish) ID_RACE_DNF
+                                    r.time=online_rr.time>=0.f?"#"+assets::HudHomScoringScreen::time_text(online_rr.time):std::string("ID_RACE_DNF");
+                                    if(online_rr.name==online.nickname())online_table.self_rank=r.place;
+                                    online_table.rows.push_back(std::move(r));}
+                                std::stable_sort(online_table.rows.begin(),online_table.rows.end(),[](const auto& a,const auto& b2){return a.place<b2.place;});
+                                online_shown=menu->open_end_challenge({assets::EndMissionOption::Continue},true,false,{std::move(online_table)});
+                                if(online_shown){online_results_open=true;online_results_until=std::chrono::steady_clock::now()+std::chrono::seconds(12);online_results_buttons=found_slot>=0?pad_state.Gamepad.wButtons:0;
+                                    std::cout<<"ONLINE_CHALLENGE race results table ("<<online_res.rows.size()<<" rows)\n";}
+                            }
                             if(menu&&!online_shown&&online_info&&(online_info->net_type==online_play::net::challenge::OWN_THE_SPOT||online_info->net_type==online_play::net::challenge::HALL_OF_MEAT)&&online_rows.size()>=2){
                                 assets::EndChallengeTable online_table;
                                 online_table.type=5;online_table.group=0;
@@ -25289,13 +25388,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 for(const auto& online_dpo_missing:online_dpo->missing()){static std::set<std::string> online_dpo_told;if(online_dpo_told.insert(online_dpo_missing).second)std::cout<<"ONLINE_CHALLENGE score bar: no native "<<online_dpo_missing<<'\n';}
                             }
                             // Hall of Meat's bail score (hud2/homscoring, Party Play's host): up from the start of the local skater's bail while the
-                            // round has the HoM visuals on, the score each tick, down when the skater recovers. PROVISIONAL as Party Play's:
-                            // the score alone (here the round's own held HoM score, what its script reads), no metric or bonus rows.
+                            // round has the HoM visuals on, the score each tick (the round's own held HoM score, what its script reads) with
+                            // the five metric / bonus rows as Party Play's, down when the skater recovers.
                             if(auto* online_hom=menu->hud_homscoring_screen()){const bool online_bailing=online_idle_tick.wipeout_state;
-                                if(online_bailing&&!online_hom->showing()&&online_host->hom_visuals_enabled()&&!online_hom_bail){online_hom->set({});online_hom->show(true);std::cout<<"ONLINE_CHALLENGE HoM score shown\n";}
+                                if(online_bailing&&!online_hom->showing()&&online_host->hom_visuals_enabled()&&!online_hom_bail){party_hom_metrics={};online_hom->set({});online_hom->show(true);std::cout<<"ONLINE_CHALLENGE HoM score shown\n";}
                                 if(online_bailing)online_hom_bail=true;
-                                else if(online_hom_bail){online_hom_bail=false;if(online_hom->showing()){online_hom->show(false);std::cout<<"ONLINE_CHALLENGE HoM score hidden ("<<online_host->hom_wipeout_score()<<")\n";}}
-                                if(online_hom->showing()){assets::HudHomScoringScreen::Data online_hom_data;online_hom_data.score=static_cast<int>(online_host->hom_wipeout_score());online_hom->set(online_hom_data);}
+                                else if(online_hom_bail){online_hom_bail=false;if(online_hom->showing()){online_hom->show(false);const auto& online_hm=party_hom_metrics;
+                                    std::cout<<"ONLINE_CHALLENGE HoM score hidden ("<<online_host->hom_wipeout_score()<<"; bonus speed "<<online_hm.scores[0]<<", drop "<<online_hm.scores[1]<<", air "<<online_hm.scores[2]<<", duration "<<online_hm.scores[3]<<", rotation "<<online_hm.scores[4]<<")\n";}}
+                                if(online_hom->showing()){online_hom->units=menu->game_settings().units;assets::HudHomScoringScreen::Data online_hom_data;online_hom_data.score=static_cast<int>(online_host->hom_wipeout_score());
+                                    for(std::size_t online_i=0;online_i<5;++online_i){online_hom_data.bonus_scores[online_i]=party_hom_metrics.scores[online_i];online_hom_data.bonus_data[online_i]=party_hom_metrics.values[online_i];}
+                                    online_hom->set(online_hom_data);}
                             }
                             // HUD2.StartCountdown: the 3-2-1-GO (hud2/hudcountdown) follows the countdown timer's whole seconds
                             if(auto* cd=menu->hud_countdown_screen()){

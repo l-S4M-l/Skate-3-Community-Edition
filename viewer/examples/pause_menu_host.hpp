@@ -1242,8 +1242,20 @@ public:
         if(!search_entry_||search_entry_->is_open()||typing()||!in_challenge_map())return false;
         search_target_=nullptr;set_search_entry(true);search_entry_->initial_text=nullptr;search_entry_->open();
         std::cout<<"ONLINE lobby code entry open\n";return true;}
+    // ==== default name ==== (online_play.hpp sign_in) the player's name online, asked for over the pause menu (opened when it is not
+    // up) before the first sign-in as "Skater". The keyboard types it; the pad as the lobby code's: up / down change the last
+    // character, right adds one, left takes it away. A gives the text to `take`: false keeps the entry up. B closes it.
+    bool open_online_name(std::function<bool(const std::string&)> take){
+        if(!search_entry_||search_entry_->is_open()||typing())return false;
+        if(!pause_fe->active())pause_fe->toggle();
+        if(!pause_fe->active())return false;
+        search_target_=nullptr;set_search_entry(false);take_name_=std::move(take);
+        search_entry_->title_id="#Pick a name other than Skater (type or D-pad)";search_entry_->max_length=assets::TeamManagementScreen::kMaxName;
+        search_entry_->valid_characters="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -_'"; // (the pad's order)
+        search_entry_->initial_text=nullptr;search_entry_->open();
+        std::cout<<"ONLINE name entry open\n";return true;}
     void set_search_entry(bool code){
-        search_is_code_=code;search_is_preset_=search_is_pack_=false;
+        search_is_code_=code;search_is_preset_=search_is_pack_=false;take_name_=nullptr;
         search_entry_->title_id=code?"#Lobby Code":"#Search";search_entry_->max_length=code?6:64;
         search_entry_->valid_characters.clear();
         for(char c=code?'0':0x20;c<(code?'9'+1:0x7f);++c)search_entry_->valid_characters+=c;}
@@ -1262,6 +1274,18 @@ public:
                     char c=digits.back();const char low=digits.size()==1?'1':'0';
                     c=key==K::up?(c>='9'?low:static_cast<char>(c+1)):(c<=low?'9':static_cast<char>(c-1));
                     search_entry_->type(c);}
+                return;}
+        }
+        if(take_name_&&key!=K::back){ // ==== default name ====
+            const std::string name=search_entry_->edit().text();const std::string& set=search_entry_->valid_characters;
+            if(key==K::select){if(!search_entry_->ready()||!take_name_(name))return;}
+            else{
+                const bool turn=key==K::up||key==K::down;
+                if(!turn&&key!=K::left&&key!=K::right)return;
+                search_entry_->key({T::Kind::end}); // the last character, wherever the keyboard left the caret
+                if(key==K::left||(turn&&!name.empty()))search_entry_->key({T::Kind::backspace});
+                if(turn&&!name.empty())search_entry_->type(set[(set.find(name.back())+(key==K::up?1:set.size()-1))%set.size()]);
+                else if(key!=K::left)search_entry_->type(name.empty()?'A':'a');
                 return;}
         }
         if((key==K::select||key==K::back)&&search_entry_->input(key))search_entry_->close();}
@@ -2866,7 +2890,7 @@ public:
             if(!pause_fe->active()){search_entry_->cancel();search_entry_->close();search_target_=nullptr;}
             else if(pressed(XINPUT_GAMEPAD_A))search_input(FeInput::select);
             else if(pressed(XINPUT_GAMEPAD_B))search_input(FeInput::back);
-            else if(search_is_code_)for(const auto d:directions)search_input(d); // ==== lobby codes ==== the digits
+            else if(search_is_code_||take_name_)for(const auto d:directions)search_input(d); // ==== lobby codes ==== the digits; ==== default name ==== the letters
         } else
         if (!tu3_editor&&pause_fe->active()&&(!replay_active()||render_over_editor_)) { // the replay editor reads the pad itself (replay_frame); not under the Render Video settings
             if (pressed(XINPUT_GAMEPAD_A)) pause_fe->input(FeInput::select);
@@ -2883,6 +2907,7 @@ public:
         if(options_)options_->free_play=crossbar_model->mode().key.starts_with("FreePlay");
         for(auto* screen:{options_,mods_})if(screen)screen->a_held=(buttons&XINPUT_GAMEPAD_A)!=0; // a host row's hold (HostSettingRow::held)
         pause_fe->update(dt);
+        hom_sound_wait-=static_cast<float>(dt);
         if(fe_engine){ // UpdateFEHudSplices once per frame: vol = level x Master output 0 / 1 (MixMap 0x40000020) x the sliders
             auto& engine=viewer::audio::rwac::AudioEngine::get();auto guard=engine.lock();
             const auto m0=mixmap_audio?mixmap_audio->level(viewer::audio::mixmap_keys::master,0):14568;
@@ -2899,7 +2924,16 @@ public:
             if(!c){std::cout<<"FE_SOUND_NO_RECORD "<<record<<'\n';return;}
             const auto id=sound_db->resolve_field(*c,0x8FCC7EF9B9208858ull),level=sound_db->resolve_field(*c,0x875BA75341DC8391ull);
             if(!id||!id->value||!level||!level->value){std::cerr<<"FE_SOUND_INVALID_RECORD "<<record<<'\n';return;}
-            const auto sample=id->value->as_int32();const float gain=level->value->as_float();if(sample<1||gain<=0.f)return;
+            const auto sample=id->value->as_int32();const float gain=level->value->as_float();if(gain<=0.f)return;
+            // ==== Hall of Meat ==== TU3 824955B8: beside its menu sound a record can have one of the Hall of Meat bank's (HOMTrigger, slot
+            // 2: the bones' cracks), not before the last one's own wait (ms) has passed
+            const auto hom=sound_db->resolve_field(*c,0x845A10052522A2FBull),wait=sound_db->resolve_field(*c,0x9DAD777AFEA4E73Cull);
+            if(const int trigger=hom&&hom->value?hom->value->as_int32():0;trigger&&fe_engine&&hom_sound_wait<=0.f){
+                hom_sound_wait=wait&&wait->value?static_cast<float>(wait->value->as_int32())*0.001f:0.f;
+                auto& engine=viewer::audio::rwac::AudioEngine::get();auto guard=engine.lock();
+                const bool queued=fe_hud.play(0,2,trigger,gain);
+                std::cout<<"FE_SOUND_PLAY "<<record<<" hall of meat sample="<<trigger<<" level="<<gain<<" engine="<<(queued?"queued":"no free slot")<<'\n';}
+            if(sample<1)return;
             const float master_gain=mixmap_audio?static_cast<float>(mixmap_audio->level(viewer::audio::mixmap_keys::master,0))/32767.f:14568.f/32767.f;
             if(fe_engine){ // PlayFEHudSplice: bank 5 (sk8_menu), the record's sound and level
                 auto& engine=viewer::audio::rwac::AudioEngine::get();auto guard=engine.lock();
@@ -3399,7 +3433,7 @@ private:
         // FE sounds play on the audio engine (rwac/fe_hud.hpp, TU3 UpdateFEHudSplices 824958F0) straight from the retail
         // sk8_menu bank (SpliceManager slot 5); the decoded WAV folder is no longer needed.
         if(sound_db&&!mute_audio&&skate3::io::is_regular_file(audio_big)){auto& engine=viewer::audio::rwac::AudioEngine::get();
-            {auto guard=engine.lock();fe_engine=engine.open_game_audio(audio_big)&&engine.splice_bank(5,"data/audio/sk8_menu.bnk");}
+            {auto guard=engine.lock();fe_engine=engine.open_game_audio(audio_big)&&engine.splice_bank(5,"data/audio/sk8_menu.bnk");if(fe_engine)engine.hom_bank();}
             if(fe_engine){engine.start_output();std::cout<<"FE_AUDIO engine bank="<<audio_big.string()<<" (sk8_menu slot 5) volume="<<audio_volume<<'\n';}
             else std::cerr<<"FE_AUDIO engine: sk8_menu bank unavailable"<<'\n';}
         else if(sound_db&&skate3::io::is_regular_file(audio_big)&&skate3::io::is_directory(o.decoded_fe_audio)){try{frontend_sound=std::make_unique<viewer::FrontendSound>(audio_big,o.decoded_fe_audio);std::cout<<"FE_AUDIO ready bank="<<audio_big.string()<<" samples="<<o.decoded_fe_audio.string()<<" volume="<<audio_volume<<'\n';}catch(const std::exception& e){std::cerr<<"FE_AUDIO unavailable: "<<e.what()<<'\n';}}else std::cout<<"FE_AUDIO unavailable: need db.big, audiofiles.big, and decoded sk8_menu WAVs"<<'\n';
@@ -4031,6 +4065,7 @@ private:
                 search_entry_=std::make_unique<assets::TextEntryPopup>(context);configure_screen(*search_entry_);
                 set_search_entry(false);
                 search_entry_->accepted=[this](const std::string& words){ // (the screen is still the one it was opened over)
+                    if(take_name_)return; // ==== default name ==== taken in search_input
                     if(search_is_code_){challenge_map_model.option_request=0;challenge_map_model.teleport_request="online:code:"+words;return;} // ==== lobby codes ====
                     if(std::exchange(search_is_preset_,false)){ // ==== Custom Selection ==== the current choices saved under the name
                         auto& q=random_picker_;
@@ -5930,6 +5965,7 @@ private:
     bool search_is_pack_=false;std::set<std::string> pack_off_; // ==== challenge maker ==== it names a pack (open_pack_name); the ones left out
     RandomPresets party_presets_,online_presets_; // ==== Custom Selection ==== the two popups' saved presets
     bool search_is_code_=false;                            // ==== lobby codes ==== it takes a lobby code (open_lobby_code)
+    std::function<bool(const std::string&)> take_name_;    // ==== default name ==== it takes the online name (open_online_name)
     assets::MenuSearch* search_target_=nullptr;            // the screen it was opened over
     ChatBox chat_;  // ==== chat box ==== the online chat at the top left (open_chat)
     std::unique_ptr<assets::TextEntryPopup> replay_name_entry_; // ==== replay names ==== Name Replay (EditorScreen::name_popup)
@@ -6528,6 +6564,7 @@ private:
     std::shared_ptr<const assets::AttribDatabase> sound_db; // shared_attrib_database (research/PERFORMANCE.md)
     std::unique_ptr<viewer::FrontendSound> frontend_sound;
     bool fe_engine=false;viewer::audio::rwac::FeHudSplices fe_hud; // FE sounds on the audio engine
+    float hom_sound_wait=0.f; // ==== Hall of Meat ==== AudioSystem +0x1A0
     std::unique_ptr<viewer::audio::MixMapRuntime> mixmap_audio;
     std::vector<std::string> native_sounds_; // queue_fe_sound: native GlobalFEPlaySound cues, played on the next frame
     // RECOVERED: TU3 names a native FE cue by the 64-bit key of its `fe` record (GlobalFEPlaySound 825DFAF0; Apt

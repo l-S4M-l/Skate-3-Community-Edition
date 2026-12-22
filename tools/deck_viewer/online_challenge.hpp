@@ -144,9 +144,15 @@ public:
             right_y = 32767;
         }
     }
+    // The simulation ticks since the round let the local skater go, -1 while it is pinned (the same test aids: SKATE3_ONLINE_TEST_BAIL).
+    int own_turn_ticks() const { return pinned_ ? -1 : unpinned_ticks_; }
     // ==== barrier break ==== config.ini skate_barrier_break: Skate 2's rule for the local skater in a S.K.A.T.E. of TU3's graph
     // (see local_frame). Set before begin().
     bool barrier_break = false;
+    // ==== Death Race ==== HOST test aid (--online-race-gates N): in run_heat the local skater is moved into the next volume of the course
+    // every N simulation ticks (each leg's gates' GateVolume in order, then its SplitTimeTriggers: the finish), so a hidden game races to
+    // the finish over the real trigger test and facts. 0 = off.
+    int race_gate_every = 0;
     std::vector<std::string> log; // ONLINE_CHALLENGE lines for stdout
     std::string error;
 
@@ -510,6 +516,17 @@ public:
                     for (int k = 0; k < 3; ++k) line += " (" + std::to_string(v.rows[k][0]) + " " + std::to_string(v.rows[k][1]) + " " + std::to_string(v.rows[k][2]) + ")";
                     log.push_back(std::move(line));
                 }
+            race_course_.clear(); // ==== Death Race ==== the test aid's course (race_gate_every): the first heat's
+            if (const auto heats = self_->field("RaceHeats"); heats && !heats->items.empty())
+                if (const auto* legs = heats->items.front().get("Legs"))
+                    for (const auto& leg : legs->items) {
+                        if (const auto* gates = leg.get("Gates"))
+                            for (const auto& gate : gates->items)
+                                if (const auto* v = gate.get("GateVolume"); v && v->kind == V::Kind::String) race_course_.push_back(v->s);
+                        if (const auto* splits = leg.get("SplitTimeTriggers"))
+                            for (const auto& v : splits->items) if (v.kind == V::Kind::String) race_course_.push_back(v.s);
+                    }
+            race_entry_ = ~0ull;
             const auto off = self_->field("SpawnOffboard");
             spawn_on_board_ = !(off && off->truthy());
             // Turn-based: S.K.A.T.E. 4, Spot Battle 53 (and Own the Spot 9), Hall of Meat 31 / 33, 1-Up 32.
@@ -740,6 +757,20 @@ public:
             if (seq > nis_delivered_) nis_log_.push_back({seq, 1, false});
             log.push_back("ONLINE_CHALLENGE scene ended here (event " + std::to_string(seq) + ")");
         }
+        if (race_gate_every > 0 && teleport && !race_course_.empty() && runtime_->state() == "run_heat") { // ==== Death Race ==== HOST test aid
+            if (race_entry_ != runtime_->state_entries()) { race_entry_ = runtime_->state_entries(); race_next_ = 0; race_clock_ = 0; }
+            if (++race_clock_ % race_gate_every == 0 && race_next_ < race_course_.size()) {
+                if (const auto it = index_.volumes.find(std::stoull(race_course_[race_next_], nullptr, 16)); it != index_.volumes.end()) {
+                    Matrix m{};
+                    m[0] = m[5] = m[10] = m[15] = 1.f;
+                    for (int k = 0; k < 3; ++k) m[static_cast<std::size_t>(12 + k)] = it->second.rows[3][k];
+                    teleport(m, true);
+                    log.push_back("ONLINE_CHALLENGE test aid: local skater into race volume " + std::to_string(race_next_ + 1) + " of " + std::to_string(race_course_.size()) +
+                                  " (0x" + race_course_[race_next_] + ")" + where(m));
+                }
+                ++race_next_;
+            }
+        }
         net::MissionFrame own = local_frame(t);
         if (sync_round_) { // at a sync point: no facts, no ticks, until the server releases it
             resume_sync();
@@ -930,19 +961,21 @@ public:
         for (const auto& [group, nodes] : indicator_groups_)
             for (const auto& [key, n] : nodes) out.push_back(n);
         // ==== Death Race ==== the gates the race graph marks (VisualIndicators.AddTriggerIndicator: a trigger volume and an
-        // eChallengeIndicators type): a ribbon at the gate volume's box, on its axes. HOST: Skate 3's own gate ribbons
-        // (ribbon_indicator racegate C9393D61F46E77BD, racegate_finish 587E2680894E82F4 for RaceFinish = 4); the Rust port
-        // draws Skate 2's ribbon of the gate record there.
+        // eChallengeIndicators type): a ribbon that fills the gate volume's box, on its axes, in the style and colour the script
+        // gives (VIPresentation::UpdateGateSplines 0x827AF4E0, as the career race draws them). HOST: a Skate 2 graph gives none:
+        // Skate 3's own (ribbon_indicator racegate C9393D61F46E77BD, racegate_finish 587E2680894E82F4 for RaceFinish = 4).
         if (context_)
             for (const auto& [group, marked] : context_->trigger_indicators)
-                for (const auto& [volume, type] : marked) {
+                for (const auto& [volume, mark] : marked) {
                     if (volume.size() != 16) continue;
                     const auto it = index_.volumes.find(std::stoull(volume, nullptr, 16));
                     if (it == index_.volumes.end()) continue;
                     Indicator n;
                     n.type = 0;
                     n.locator = volume;
-                    n.ribbon_indicator = type == 4 ? 0x587E2680894E82F4ull : 0xC9393D61F46E77BDull;
+                    n.ribbon_indicator = mark.ribbon ? mark.ribbon : mark.type == 4 ? 0x587E2680894E82F4ull : 0xC9393D61F46E77BDull;
+                    n.colour = mark.colour;
+                    n.box = it->second.half_extent;
                     for (int r = 0; r < 3; ++r)
                         for (int c = 0; c < 3; ++c) n.at[static_cast<std::size_t>(4 * r + c)] = it->second.rows[r][c];
                     for (int c = 0; c < 3; ++c) n.at[static_cast<std::size_t>(12 + c)] = it->second.rows[3][c];
@@ -1236,13 +1269,17 @@ private:
         std::string teleport_locator;
         // What the natives read of the player.
         int hom = 0, spins = 0, air_first = -1, bones = -1;
-        double sequence = 0.0;
+        double sequence = 0.0, line_start = 0.0; // line_start: Time.GetVisualGameTick as the line began (sequencecomplete's StartTick)
         bool in_air = false, almost_over = false;
         std::optional<std::pair<int, bool>> last_trick;
         std::optional<net::MissionFrame> now; // ==== online ==== its frame of the tick being run (Skate 2 natives)
     };
 
     const Seat* seat(int id) const { return id >= 0 && id < player_count() ? &seats_[static_cast<std::size_t>(id)] : nullptr; }
+    std::vector<std::string> race_course_; // ==== Death Race ==== race_gate_every's volumes, its next one, its clock, the run_heat entry
+    std::size_t race_next_ = 0;
+    int race_clock_ = 0;
+    std::uint64_t race_entry_ = ~0ull;
     // Where player `pos` of an online game stands at `locator` (the Rust port's LocationManager::online_spawn_location over
     // cLocationManager::GetSpawnLocation, sa::spawn_location): the locator's spawn point of that index; out of range the first's
     // (or the locator's) 5 m along -z per index, except that a player past the sixth without a point of its own takes the
@@ -1603,6 +1640,8 @@ private:
                         if (f.player == static_cast<std::int32_t>(voter)) f.vote = score;
                     if (const auto p = pending_votes_.find(voter); p != pending_votes_.end() && p->second == score) pending_votes_.erase(p);
                 }
+        }
+        if (skate2_graph_ || challenge_.type == 19) { // ==== Death Race ==== TU3's race manager reads the racers' positions too (tester_base)
             for (auto& s : seats_) s.now.reset();
             for (const auto& f : frames) seats_[static_cast<std::size_t>(f.player)].now = f;
         }
@@ -1617,7 +1656,9 @@ private:
         if (skate2_graph_) // voting::update (system.update: after the timers and objectives, before the effects)
             for (const auto& f : frames)
                 if (f.vote) context_->voting.update(f.player, *f.vote, f.player == local_);
-        if (skate2_graph_ && runtime_->after_timers) runtime_->after_timers(); // race::update (after voting::update, before the effects)
+        // race::update (after voting::update, before the effects). ==== Death Race ==== TU3's race_shared needs it too (its places and
+        // Race.GetRank, which its online result rows report); it does nothing while no race is tracked (every other graph).
+        if (runtime_->after_timers) runtime_->after_timers();
         fades_.update(poster());
         if (!skate2_graph_ && runtime_->state() != volume_state_) { // as Party Play: a state change resets the players' volume state
             volume_state_ = runtime_->state();
@@ -1764,7 +1805,10 @@ private:
             if (f.finished_air->landed_successfully) s.last_trick = std::make_pair(f.finished_air->first_scorable_id, true);
             post_now("aircompleted", {{"PlayerID", pid}, {"FirstScorableId", V::number(f.finished_air->first_scorable_id)}, {"Wipedout", V::number(f.finished_air->landed_successfully ? 0 : 1)}});
         }
-        if (f.sequence_begun) post_now("sequencebegin", {{"PlayerID", pid}});
+        if (f.sequence_begun) {
+            s.line_start = visual_game_tick();
+            post_now("sequencebegin", {{"PlayerID", pid}});
+        }
         if (skate2_graph_ && f.sequence_completed && !f.sequence_completed->successfully) // ==== online ==== Rust MF:381: every line
             post_now("sequencecomplete", {{"PlayerID", pid}, {"SequenceScore", V::number(static_cast<double>(f.sequence_completed->score))}, {"Wipedout", V::boolean(true)}});
         if (f.sequence_completed && f.sequence_completed->successfully) {
@@ -1772,7 +1816,7 @@ private:
             // as the queue delivers it (received()).
             s.sequence = static_cast<double>(f.finished_sequence_score ? f.finished_sequence_score : f.sequence_completed->score);
             log.push_back("ONLINE_CHALLENGE player " + std::to_string(id + 1) + " line " + std::to_string(f.sequence_completed->score));
-            post_now("sequencecomplete", {{"PlayerID", pid}, {"SequenceScore", V::number(static_cast<double>(f.sequence_completed->score))}, {"Wipedout", V::boolean(false)}});
+            post_now("sequencecomplete", {{"PlayerID", pid}, {"SequenceScore", V::number(static_cast<double>(f.sequence_completed->score))}, {"Wipedout", V::boolean(false)}, {"StartTick", V::number(s.line_start)}});
         }
         s.hom = static_cast<int>(f.hom_score);
         if (skate2_graph_) { // ==== online ==== Rust MF:401-415: once per bail, under 0.5 s to go, re-armed by wipeoutover

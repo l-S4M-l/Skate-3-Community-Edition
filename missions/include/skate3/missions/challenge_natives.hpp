@@ -112,7 +112,8 @@ struct ChallengeResults {               // FrontEnd.Results_* (the challenge res
     int players = 0;
     std::string title;
     std::vector<std::string> columns;
-    struct Row { std::string name; std::vector<ChallengeValue> values; bool ignored = false; };
+    // ==== Death Race ==== status: Results_SetPlayerStatus (ID_CHALLENG_RESULT_STATUS_WON ...); time: Results_SetPlayerTime (-1 unset)
+    struct Row { std::string name; std::vector<ChallengeValue> values; bool ignored = false; std::string status; float time = -1.f; };
     std::vector<Row> rows;
     std::vector<int> end_options;       // FrontEnd.SetEndChallengeOption (eSk8BEEndMissionOptions)
     std::string dialog;                 // OpenContinueRetryDialog / OpenPressADialog: "continue_retry" / "press_a"
@@ -159,10 +160,14 @@ struct ChallengeContext {
     SkateTrackers skate;
     ChallengeVoting voting;             // ==== online ==== a Skate 2 graph's votes
     // ==== Death Race ==== (the Skate 2 race graph) the race manager, the gates' indicators the script asked for
-    // (VisualIndicators.AddTriggerIndicator: group handle -> volume id -> VisualIndicators.eChallengeIndicators) and the fixed
+    // (VisualIndicators.AddTriggerIndicator: group handle -> volume id -> its mark) and the fixed
     // camera of ChallengeManager.SwitchChallengeCamera (the finish). The host draws the last two.
     RaceManager race;
-    std::map<int, std::map<std::string, int>> trigger_indicators;
+    // eChallengeIndicators, and the tSplineBankObject's ribbon_indicator (+8) and ribbon_spline_colour (+0x20) keys (RECOVERED
+    // 82D4F390; 0 = the script gave none, as Skate 2's graph): race_shared gives the next gate its own, the one after it
+    // RaceGateGreyRibbon, the finish RaceFinalGateRibbon.
+    struct TriggerIndicator { int type = 0; std::uint64_t ribbon = 0, colour = 0; };
+    std::map<int, std::map<std::string, TriggerIndicator>> trigger_indicators;
     int trigger_indicator_serial = 0;
     struct ChallengeCamera { bool active = false; std::string locator; int serial = 0; } challenge_camera;
     bool pause_disabled = false;        // Pause.DisablePauseMenuAndBackpack
@@ -367,10 +372,10 @@ private:
 };
 
 // The game finished a line for `player` (the ScoreModule's sequence complete): posts sequencecomplete { PlayerID, SequenceScore,
-// Wipedout }, then objectivecomplete { ObjectiveGroup, ObjectiveIndex = 0 } for each enabled objective group of that player (1-Up's
+// Wipedout, StartTick }, then objectivecomplete { ObjectiveGroup, ObjectiveIndex = 0 } for each enabled objective group of that player (1-Up's
 // objective 1up_sequence_anywhere: kind 5, predicate `return true`, completes on every finished line). INFERRED order: TU3's
 // objective manager evaluates on its own tick after the score feed.
-void challenge_sequence_complete(ChallengeRuntime&, ChallengeContext&, int player, double score, bool wipedout);
+void challenge_sequence_complete(ChallengeRuntime&, ChallengeContext&, int player, double score, bool wipedout, double start_tick = 0);
 
 // A scripted game for console runs and tests (the lab): players "Player 1".., instant teleports / effects / presentations,
 // and a script of timed events (posted as the messages the graphs handle):
@@ -428,6 +433,13 @@ public:
     void hud_clock_started() override { ++clock_starts; }
     void online_round_sync_point(ChallengeRuntime&, int, const std::string&) override { delayed_.push_back({1, {"onlinesynccomplete", ChallengeValue::table()}}); }
     int min_players_for_voting() const override { return online_mode ? 99 : 3; } // as the online host: no voting
+    // ==== Death Race ==== the lab logs what a script reports (Online.OnlineChallengeComplete's arguments, its rows as written)
+    void online_challenge_complete(ChallengeRuntime&, std::span<const ChallengeValue> arguments) override;
+    // ==== Death Race ==== a headless race is tracked from the world's origin (Race.StartRaceStats needs its start location): the
+    // racers have no positions, so their places come from the finishing order alone
+    std::optional<std::array<float, 3>> location_position(const std::string& locator) const override {
+        return locator.empty() ? std::nullopt : std::optional<std::array<float, 3>>(std::array<float, 3>{});
+    }
     // ==== online ==== the lab's --skate2: a Skate 2 graph (ChallengeGame::skate2_graph). The lab also sets the runtime's
     // skate2_rules before start (frame() sets it too). Auto-play's airs land with no spin; the copying player's line holds the
     // armed pattern's trick.
@@ -466,6 +478,7 @@ private:
     double last_hom_ = 0;     // skate2_mode: HOM.GetHOMScore
     std::string policy_state_;
     int policy_frames_ = 0, set_trick_ = 10;
+    int race_heat_ = 0, race_gates_ = 0;       // ==== Death Race ==== the heat run_heat plays (counted at each entry)
     void policy(ChallengeRuntime&);
 };
 

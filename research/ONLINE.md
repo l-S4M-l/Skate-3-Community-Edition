@@ -556,7 +556,9 @@ Skate 2 Rust port (its pause menu's row above Quit Game, `ClientMessage::LeaveCh
   scored lines 28 of 28 through complete. Port to port: 1-Up with a scored line (the score bar "110 / 0 pts", "Score Set:
   110", the letter, the round's winner).
 
-**Death Race (2026-11-17; WORK IN PROGRESS: offered only with `--online-skate2 ...race`, not by "all").** The Rust port plays
+**Death Race (2026-11-17; WORK IN PROGRESS: offered only with `--online-skate2 ...race`, not by "all"). Since 2026-12-21 the
+online list's Death Races run TU3's own `race_shared` under this port's key instead (research/ONLINE_HOM_DEATHRACE.md); this
+Skate 2-graph race stays behind the flag.** The Rust port plays
 online Death Races (net type 6, challenge type 19) by running Skate 2's race graph `r_2_2_dr_ur_02_ol` on a Skate 3 race's
 data. This port now does the same. Research: side-session notes `online-deathrace-rust.md` (the Rust side, by file and line)
 and `online-deathrace-s3.md` (this port's side).
@@ -572,7 +574,7 @@ and `online-deathrace-s3.md` (this port's side).
 - **The race manager** (`missions/include/skate3/missions/challenge_race.hpp`): the Rust port's race.rs
   (cChallengeRaceManager): legs of gate centres (a leg's SplitTimeTriggers: in Skate 3's races the finish volume alone),
   each racer's estimated time to finish = distance along the legs / 9, ranks by its sort (finished, racing, left), the
-  leaderboard rows every 30 updates. Updated once a tick after the timers (`ChallengeRuntime::after_timers`; the online host
+  leaderboard rows every 30 updates (Skate 3's own rules, where they differ: ONLINE_HOM_DEATHRACE.md 7). Updated once a tick after the timers (`ChallengeRuntime::after_timers`; the online host
   calls it after voting::update, before the effects, as system.rs orders them). HOST: plain float lengths where the Rust
   port uses its VMX stand-ins.
 - **Natives** (`challenge_natives.cpp`, "==== Death Race ===="): Race.* (11), Map.AddRaceGate / CheckPoint / Finish /
@@ -1277,6 +1279,15 @@ each with OK. No "Signed in as" line.
   Nation in the pause menu"); scripted runs still retry. A game told to go straight into an online game (`--online-challenge`,
   `--online-join`, config.ini `online_challenge`) signs in at once. HOST: the profile's Game Settings > Online Settings >
   Auto Sign-In to EA Nation is stored only.
+- Still called "Skater" (HOST, 2026-12-21, the user: "add a thing that says when u go to first play online that if there name is
+  skater it prompts them to change it"): every sign-in the player sees goes through `Session::sign_in`, the ones at launch
+  (`--online-challenge`, `--online-join`, `online_challenge`) too. A player who would be "Skater" online (no name, one the server
+  does not take, or Skater in any case: `net::own_nickname`) is asked first: `name_wanted`, `PauseMenuHost::open_online_name`,
+  the menu search's text entry over the pause menu, "Pick a name other than Skater (type or D-pad)". The pad spells as the
+  lobby code's does: up / down change the last character, right adds one, left takes it away. A keeps the entry up for a name
+  that is not the player's own, else saves it as Edit Skaters' Change Name does (`rename_online`, config.ini `online_name`)
+  and signs in. B: offline with the sign-in's own cancelled popup; the next online row asks again. A run with no popups
+  (hidden, no popup movie) signs in as Skater as before.
 - Sign out (2026-11-27, the user: "make the sign out of ea nation actually do summit"): the Options tab's `SignIn` row reads
   `ID_GAMESETTINGS_SIGNOUT` "Sign out of EA Nation" while signed in (`CrossbarFacts::online_signed_in`,
   `CrossbarMenuModel::option_name`; redrawn in place when the state changes, `CrossbarScreen::refresh_row_labels`) and is
@@ -1485,16 +1496,17 @@ ml_online.txt = the `online` map listing).
   12, Tranny 13. The RPCS3 copy's DLC set differs a little from the user's packs (it has no Mega Compound 1-Up; extra Session
   Spots such as Snow Sesh / 10.12.02).
 - **This build** (HOST): the tabs this port's servers can play, Freeskate | Versus, then this port's own Sessions and Custom Maps.
-  Versus is retail's Unranked block: Quick Match, Spot Battle, Hall Of Meat Battle, [Deathrace: only Skate 2's own races when
-  they are offered], S.K.A.T.E., 1-Up. A type: Versus Options > Quick Match, TU3's headings (Spot Battles, Session Spots, Hall of
+  Versus is retail's Unranked block: Quick Match, Spot Battle, Hall Of Meat Battle, Deathrace (TU3's races on retail's race_shared
+  since 2026-12-21, research/ONLINE_HOM_DEATHRACE.md), S.K.A.T.E., 1-Up. A type: Versus Options > Quick Match, TU3's headings (Spot Battles, Session Spots, Hall of
   Meat, Races, S.K.A.T.E., 1-Up; retail's sort, a title starting with a digit last), then **New San Van** (Skate 2's own
   challenges of that type, from the old Skate 2 tab) and, for Spot Battle, **San Van** (Skate 1's Spot Battles). Freeskate
   Locations ends with **New San Van (17)** (San Vanelona's free skates). The Skate 2 tab is gone. A spot shared with the Skate 2
   port (its game replaced by the Skate 2-script one) keeps its TU3 heading (`ChallengeInfo::session_spot` carried over).
 - **Left out, as before** (the servers have no teams, co-op, ranked play or those game types): Team and Career tabs, Versus:
-  Ranked, Street / Tranny Contests, Domination, TU3's Deathraces; and every DLC world's challenges (online travels only to the three
-  districts, San Vanelona, Skate 1's San Van and custom maps). With Skate 2 games shared (`--online-skate2 all`, the default) the
-  Hall of Meat list is the shared spots (type 31, Balcony Bailing ...), not TU3's battles (Bone Tower Bash ...), as since 2026-11-15.
+  Ranked, Street / Tranny Contests, Domination; and every DLC world's challenges (online travels only to the three
+  districts, San Vanelona, Skate 1's San Van and custom maps). Since 2026-12-21 the Hall of Meat list
+  keeps TU3's battles (Bone Tower Bash ...) first and puts the spots shared with Skate 2 (type 31, Balcony Bailing ...) under a
+  heading of their own (research/ONLINE_HOM_DEATHRACE.md); from 2026-11-15 the shared spots had replaced the battles.
 - **Skate 1 online** (`ChallengeInfo::skate1`): Skate 1's Spot Battles that Party Play runs (26 with the user's Skate_1.iso), titles
   in Title Case ("Are You Nuts?"), map Skate 1's world stem in lower case, key `challenge_wire_key("skate1_<id>")` (this port's
   own: only Community Edition players with Skate 1). Travel: the world `SanVanelonaSkate1` (main.cpp's online travel); arrival: the
