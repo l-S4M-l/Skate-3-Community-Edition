@@ -992,7 +992,6 @@ struct VulkanRenderer::Impl {
         perf_lamp_paint = 0x200,  // painted lamps left out of the glow pass while they are off
         perf_glow_box = 0x400,    // the painted glow's passes only where it is on the screen
         perf_paced = 0x800,       // at most every 1 / 150 s, not every frame: the live reflection cube a face, the scene meter
-        perf_vram = 0x1000,       // the per-frame uniforms, glow masks, draw lists and sorted blend list in mapped video memory (at start)
         perf_overlap = 0x2000     // the host builds the next frame while this one is drawn (FrameParams::inputs_taken)
     };
     static std::string perf_env(const char* name) {
@@ -2704,11 +2703,6 @@ struct VulkanRenderer::Impl {
         return make_buffer(size, usage, mapped);
     }
 
-    // ==== squeeze ==== a buffer the CPU fills every frame and the GPU reads: in mapped video memory (perf_vram)
-    Buffer make_frame_buffer(VkDeviceSize size, VkBufferUsageFlags usage) {
-        return perf_bits & perf_vram ? make_buffer_device_mapped(size, usage)
-                                     : make_buffer(size, usage, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    }
     Buffer make_buffer(VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPropertyFlags props) {
         Buffer b;
         b.size = size;
@@ -4603,11 +4597,13 @@ struct VulkanRenderer::Impl {
         // draws those two-sided pieces with this one. Both use depth-stencil 8307DDAC (the atlas caster state).
         shadow_caster_two_sided_pipeline = create_shadow_caster_pipeline(VK_CULL_MODE_NONE);
 
-        shadow_uniforms = make_frame_buffer(shadow_uniform_stride * frames_in_flight, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        shadow_uniforms = make_buffer(shadow_uniform_stride * frames_in_flight, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+                                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         check(vkMapMemory(device, shadow_uniforms.memory, 0, VK_WHOLE_SIZE, 0, &shadow_uniform_mapped), "vkMapMemory(shadow uniforms)");
         std::memset(shadow_uniform_mapped, 0, static_cast<std::size_t>(shadow_uniform_stride * frames_in_flight));
         for (std::size_t i = 0; i < glow_buffers.size(); ++i) {
-            glow_buffers[i] = make_frame_buffer(glow_lookup_bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+            glow_buffers[i] = make_buffer(glow_lookup_bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                                          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
             check(vkMapMemory(device,glow_buffers[i].memory,0,VK_WHOLE_SIZE,0,&glow_mapped[i]), "vkMapMemory(glow paint)");
         }
         upload_textures({}, false, false, &colour_lut_textures);
@@ -5727,7 +5723,8 @@ struct VulkanRenderer::Impl {
             vkUnmapMemory(device,buffer.memory);
             glow_mapped[frame] = nullptr;
             destroy(buffer);
-            buffer = make_frame_buffer(bytes,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+            buffer = make_buffer(bytes,VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                                 VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
             check(vkMapMemory(device,buffer.memory,0,VK_WHOLE_SIZE,0,&glow_mapped[frame]),"vkMapMemory(coloured glow)");
             glow_masks[frame].fill(nullptr);
             const VkDescriptorBufferInfo info{buffer.buffer,0,buffer.size};
@@ -9544,7 +9541,8 @@ struct VulkanRenderer::Impl {
         blend_triangles = build_blend_triangles(data);
         if (!blend_triangles.empty())
             for (Buffer& b : sorted_blend)
-                b = make_frame_buffer(blend_triangles.size() * 3 * sizeof(std::uint32_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+                b = make_buffer(blend_triangles.size() * 3 * sizeof(std::uint32_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+                                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
         // ==== live looks ==== room for update_visual_model after each buffer's data (VisualMapData::reserve_model_*)
         const bool live_room = data.model_material_first && data.model_texture_first && data.reserve_model_indices;
@@ -9657,7 +9655,8 @@ struct VulkanRenderer::Impl {
             const VkDeviceSize indirect_size = water_indirect_stride * sizeof(VkDrawIndexedIndirectCommand);
             const VkDeviceSize reflection_size = indirect_size * (water_patches.empty() ? 1 : 1 + max_water_reflections);
             for (std::uint32_t f = 0; f < frames_in_flight; ++f) {
-                map_indirect[f] = make_frame_buffer(indirect_size, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT);
+                map_indirect[f] = make_buffer(indirect_size, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT,
+                                              VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
                 void* mapped = nullptr;
                 check(vkMapMemory(device, map_indirect[f].memory, 0, indirect_size, 0, &mapped), "vkMapMemory(map indirect)");
                 map_indirect_mapped[f] = static_cast<VkDrawIndexedIndirectCommand*>(mapped);
@@ -10890,7 +10889,7 @@ struct VulkanRenderer::Impl {
             const VkSpecializationMapEntry entry{99, 0, sizeof(std::uint32_t)};
             const VkSpecializationInfo spec{1, &entry, sizeof never_seen, &never_seen};
             map_fragment_specialization = &spec;
-            try { destroy_map_pipeline(make_pipeline(map_vert_spv, depth_only_frag_spv, map_vertex_binding, map_vertex_attributes, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, true, false, pipeline_layout)); }
+            try { destroy_map_pipeline(make_pipeline(map_vert_spv, park_mask_frag_spv, map_vertex_binding, map_vertex_attributes, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, false, pipeline_layout, false, false)); }
             catch (...) {} // (what is wrong the set's own compile says)
             map_fragment_specialization = nullptr;
         });
