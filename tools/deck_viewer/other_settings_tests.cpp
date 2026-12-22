@@ -121,6 +121,7 @@ int main() {
         require(pc::load(fresh).verbose_log && !*pc::load(fresh).verbose_log, "the default file has verbose_log = off");
         require(pc::save_setting(fresh, "verbose_log", "on", pc::verbose_log_description) && pc::load(fresh).verbose_log == true, "verbose_log on reads back");
         require(pc::save_setting(fresh, "verbose_log", "off", pc::verbose_log_description) && pc::load(fresh).verbose_log == false, "and off again");
+        require(pc::save_setting(fresh, "shader_notice", "off", pc::shader_notice_description) && pc::load(fresh).shader_notice == false, "shader_notice off reads back");
         // ---- the Input Delay row's write-back: the [dev] line the default file has changes in place and reads back
         require(pc::load(fresh).input_delay_ms && *pc::load(fresh).input_delay_ms == 0.f, "the default file has input_delay_ms = 0");
         const std::string fresh_text = read_bytes(fresh);

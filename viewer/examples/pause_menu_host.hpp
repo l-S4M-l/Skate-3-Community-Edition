@@ -3175,8 +3175,9 @@ public:
         // ==== shader notice ==== (user 2026-12-17: "if it was just shader compilation thats fine but you need to report that to the
         // user maybe add a loading bar when shaders are compiling") while a simpler picture is up because a shader set is still
         // compiling (a first boot after an update, a first visit to a place or a setting: flat hair and skin, plain decals), the
-        // words and a bar under the FPS counter's place, moved with it; gone when the set is in. Not in a rendered video.
-        if (const float compiling = viewer.shader_compile_progress(); compiling >= 0.f && !loading_outro && !boot_black_ && !movie_overlay_ && !rendering_video) {
+        // words and a bar under the FPS counter's place, moved with it; gone when the set is in. Not in a rendered video, nor with
+        // Mods > Other > Shader Compile Notice off (user 2026-12-22: "make it so the user can toggle off the compile shader thing").
+        if (const float compiling = viewer.shader_compile_progress(); compiling >= 0.f && shader_notice() && !loading_outro && !boot_black_ && !movie_overlay_ && !rendering_video) {
             const auto first = pause_vertices.size();
             float y = options_ && options_->fps_counter() ? 54.f : 18.f;
             if (!tas_readout_.empty()) y = std::max(y, tas_readout_top_) + 22.f * static_cast<float>(tas_readout_.size());
@@ -4642,6 +4643,7 @@ private:
     // mode (the launcher's Settings > Developer passes --developer-mode): a Ctrl+C keycap and "Copy item code" at the top left (under the
     // FPS counter when it shows); for a few seconds after a copy, the code copied and the item's name.
 public:
+    static bool& shader_notice(){static bool on=true;return on;} // ==== shader notice ==== Mods > Other, config.ini shader_notice
     static bool& developer_mode(){static bool on=true;return on;} // (user 2026-12-20: always on, no setting; --developer-mode is a no-op now)
     // Ctrl+C over an item list: the highlighted item's code into `clipboard` (main.cpp, the system clipboard). True when it copied.
     bool copy_cas_item_code(const std::function<void(const std::string&)>& clipboard){

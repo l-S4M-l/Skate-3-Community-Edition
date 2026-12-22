@@ -200,7 +200,7 @@ translated program and compiles the real ones behind it, so the load no longer w
 
   On a start after the first (or after a driver that already has the shaders), the cache-only try returns the whole set in
   ~0.1 s and nothing changes. Before the frame's-set-first order the whole base came first (68.6 s) and the real look with it.
-- Measurement switch `SKATE3_SHADER_SALT=1..15`: bits no map shader reads (s3_frame_off 27-30) in every map fragment
+- Measurement switch `SKATE3_SHADER_SALT=1..15` (only 1 since section 36): bits no map shader reads (s3_frame_off 27-30) in every map fragment
   specialisation, so neither the app's nor the driver's cache has the pipelines: a cold compile without clearing
   %LOCALAPPDATA%\NVIDIA\DXCache (shared with every other game). `__GL_SHADER_DISK_CACHE=0` is not honoured on Windows.
 - Pictures (3,686,400 px; tick-paced stills at the spawn, `--script-live`): warm, the new build against b2e3e712 at frame 200:
@@ -1204,7 +1204,7 @@ what a set compiles by what a frame can run, without touching a draw loop; the p
   (map.frag s3_performance_keeps), and the first build's quick set drew University's sky white. A material that falls back
   (here and in section 31) is shaded as Performance Mode shades it: `performance_world` is set for that pixel, so the plain
   path takes its Performance Mode tone and a character its dyed plain look. Without that the trees stood out too bright.
-  SKATE3_QUICK_SET=0: none. HOST diagnostic SKATE3_HOLD_WHOLE_SET=1: the whole set is never compiled (pictures of the quick set).
+  SKATE3_QUICK_SET=0: none (section 36: none by default, `SKATE3_COMPILE_OFF=10` brings it back). HOST diagnostic SKATE3_HOLD_WHOLE_SET=1: the whole set is never compiled (pictures of the quick set).
 - **Measured** (this PC, cold as in section 31: an empty local\cache and a fresh salt each run, hidden 1440p, BelowNormal
   process, the pinned config; libraries character / world / lean in seconds):
 
@@ -1269,7 +1269,7 @@ way and it like almost doubles the frame rate".
      by the world shader alone, inside its generated switch and the S3_SKATE1_SKY / S3_SKATE2_SKY blocks): the first map of
      another game links the character library the cache already holds, where it compiled one again (14.2 s in their run, and
      12.9 s more for that map's next mask).
-  - `SKATE3_QUICK_SET=0` gives the old order (the whole base set until the own set), for a test that takes a picture in a cold
+  - (Until section 36.) `SKATE3_QUICK_SET=0` gives the old order (the whole base set until the own set), for a test that takes a picture in a cold
     run's first minute; `SKATE3_NEAREST_SET=0` keeps the quick set from drawing.
 - **Measured** (2026-12-19, nothing else running; a copy of the dev exe under a new name, because the NVIDIA driver keeps its
   own shader cache by exe name, and an emptied scratch cache; 1440p hidden, the pinned config, standing at the spawn; GPU ms =
@@ -1362,3 +1362,58 @@ and it adds like alot of debug shi we might need but also add in there shader co
   one thread came there once, from `set_up_driver`, before the sets' threads started. So the unseen value does make the pipeline new each launch.
 - Perhaps what a tester had on 2026-12-10 ("new version insta crashes and my graphics driver gives crash report now", 0xC0000005, vk_renderer.cpp
   "shader safety"): no dump from them, so not proven. Safe mode stays as it is. It is NOT an explanation for a compile that never ends (section 34).
+
+## 36. Two to three times shorter compiles (built 2026-12-22, branch `fast-compile`)
+
+User, 2026-12-22: "can you work on compile time please speed it up alot". Every part has a bit in `SKATE3_COMPILE_OFF` (hex; a set bit
+turns the part off, `ffffffff` all of them), so one build measures them all.
+
+- **Where the time went.** Every compile hands the driver the whole shader (map_world 4.3 MB) with the blocks the set leaves out still in it, behind
+  a specialisation constant: the driver reads, inlines and converts all of it before it can drop anything. A slim world with one
+  program took 4.5 s, of which the program is 0.5 s. And every cube map lookup of every program held two pasted copies of the baked
+  probes' search and relighting: more than half of what a Skate 2 set compiled, on maps that have no probes at all.
+- **1, the cutter** (`renderer/src/spirv_trim.hpp`, `trim_spirv`). Before vkCreateGraphicsPipelines the shader is cut to what its specialisation
+  constants leave: their values are followed through 32-bit integers and bools (floats never), and only the code that can still run is
+  written out again. 5 to 14 ms a shader. It changes no arithmetic that stays, and anything it cannot read comes back as it was. ctest
+  `spirv_trim` holds it on its own small shader and on the build's two map shaders.
+- **2, the probes.** Mask bits 29 (no pack loaded) and 28 (a pack, but neither Baked Cube Maps nor `host_probe_window.z`): the probe code is
+  left out. The live and the baked lookup are now one function, `s3_host_cube`: one copy a lookup, not two (map_world is 3.5 MB). The base
+  and the stand-in set never have the probes: for the seconds they draw, a baked reflection is the game's cube map.
+- **4, a thread for each of a set's shaders** (up to nine), not four for all. The PC's hardware threads and free memory (1 GB each, 4 GB left
+  over) still limit it, and they still run below the game's priority.
+- **8, a smaller stand-in**: without water, Live Reflections and weather, which arrive with the frame's own set.
+- **0x10, no quick set** (section 32). It holds the same character shader as the whole set, which now takes as long as the world's, so it came no
+  earlier. The code stays behind its bit (`SKATE3_COMPILE_OFF=10` brings it back; `SKATE3_QUICK_SET` is gone).
+- **0x20, the likely set during the load.** `local/cache/map-sets.txt` keeps the mask each map settled on first after its last load (by its program census), and
+  the last one of any map. A load starts that set at once: before, it waited for the first frames, the settings, and 90 more frames. A wrong
+  guess costs one compile in the background.
+- **Measured** (this PC, nothing cached: the exe under a new name and an empty `local\cache`; hidden 1440p, 60 fps, spawn;
+  Skate 2 on the retail sky, the preset's own was not in that folder; an update used to cost what a first start did):
+
+  | seconds from the first frame until the map has its own look | before | first start ever | a start after an update |
+  |---|---|---|---|
+  | University | 11.7 | 4.9 | 1.5 |
+  | Skate 1's San Vanelona | 12.0 | 6.5 | 2.8 (a first visit, after University) |
+  | Skate 2's San Vanelona, Moonlit Night, lamps | 17.3 | 7.3 | 2.6 |
+  | University, everything cached | 2.4 | | ready 1.3 before the first frame |
+
+  | seconds a set takes | before | now |
+  |---|---|---|
+  | stand-in (the load can wait for it: 5.5 s once, 0 now) | 8.2 to 9.5 | 1.9 to 2.1 |
+  | the frame's own set: University / Skate 1 / Skate 2 at night | 9.9 / 10.2 / 15.3 | 3.2 / 4.9 / 5.4 |
+  | the whole base set, in the background | 15.5 / 22.9 / 23.3 | 9.0 / 10.1 / 9.9 |
+
+- **Picture**: tick-paced stills, this build against CE main's: University with Live Reflections (a baked pack loaded), Baked Cube Maps and in the
+  rain, DownTown with Live Reflections, Skate 1, Skate 2 by day and by night with the lamps, Skate It's Paris and the starter park are the same
+  file, byte for byte. University on the game's cube maps and DownTown in the snow differ by 1 and 2 levels of 255 at most (there the two
+  runs drew with two different sets, both right for the frame).
+- **Frame rate**: the same (uncapped, two rounds by turns: University 1135 and 1137 fps, Skate 2 at night 667 and 690).
+- **Checked**: ctest 266 / 266; 200 random masks, programs and slim values cut and through spirv-val, none bad; `--validation` 0 messages in one run
+  with nothing cached from University to Skate 2 and back.
+- **NOT checked**: AMD, Intel, a PC with few cores or little memory (it gets the threads it had before, each with less to do); the loss
+  of the probes while the base set draws, in motion.
+- A guess for a map never seen takes the last map's mask as it is: after a map with a baked pack (University on this PC) the next map's guess
+  has the probes in it. It draws right, and the map's leaner set follows 1800 frames later (`map_variant_settle_covered`).
+- **What is left**: the character shader (3.2 to 5.4 s, now as long as the world's): its own programs and the lamp loop. A census of
+  the characters' programs, as the world has (section 31), would be the next cut.
+- `SKATE3_SHADER_SALT` is one bit now (27): the others went to the probes. For a second cold run, the exe under another new name.
