@@ -1678,7 +1678,7 @@ void test_frustum_cull() {
         v.alpha_mode = 1, v.family = 10, v.flags |= visual_material_flags::tree_animate | 256u;
         require(plain_world_material(v, row), "A tree is (its alpha test is the pre-pass's)");
         v.alpha_mode = 0, v.family = 13, v.flags &= ~(visual_material_flags::tree_animate | 256u);
-        require(plain_world_material(v, row), "Opaque glass is");
+        require(!plain_world_material(v, row), "Glass is not");
     }
     clusters[2].never_cull = true;
     cull_clusters(clusters, group_clusters(clusters), f, {}, out);

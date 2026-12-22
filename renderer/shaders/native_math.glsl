@@ -16,10 +16,10 @@
 #define s3_smax(a, b) max(a, b)
 #define s3_smin(a, b) min(a, b)
 #define s3_texel_offset(x) 0.0
-// (0 x infinity is 0 on the console, not a number here: the two functions that make an infinity from a 0 stay finite instead)
+// (0 x infinity is 0 on the console, not a number here: the three functions that make an infinity from a 0 stay finite instead)
+#define s3_rcp(x) (1.0 / (abs(x) < 1e-30 ? 1e-30 : (x)))
 #define s3_rsq(x) inversesqrt(max(x, 1e-37))
 #define s3_lg2(x) log2(max(x, 1e-37))
-#define s3_ex2(x) exp2(x)
 #define s3_whole_mask()
 #else
 #define s3_precise precise
@@ -32,8 +32,8 @@
 #define s3_smax(a, b) (a >= b) ? a : b
 #define s3_smin(a, b) (a < b) ? a : b
 #define s3_texel_offset(x) x
+#define s3_rcp(x) 1.0 / x
 #define s3_rsq(x) inversesqrt(x)
 #define s3_lg2(x) log2(x)
-#define s3_ex2(x) exp2(x)
 #define s3_whole_mask() gl_SampleMask[0] = int(4294967295u)
 #endif

@@ -49,6 +49,8 @@ frame time changes. The world library's compile time does not follow its size: 4
 | that + implicit-derivative `texture()` for the `*_grad` fetch macros | 1.83 ms (-5.8 %; 3 runs) | 1.18 ms | 0.493 ms | 102 px, <= 2 levels |
 | the world bank reads doubled (measurement) | 2.182 ms | 1.558 ms (+0.307) | | |
 
+- (2026-12-22: both rows above are in the build now, `SKATE3_PC_MATH`, PERFORMANCE.md section 24. In the slim pipelines, with the rest
+  of the shader gone, they are worth 0.11 .. 0.28 ms of a ~1 ms frame.)
 - The programs' own arithmetic is not where the time is: giving the compiler every freedom saves 2.3 %; cheaper sampling another
   3.5 %. A hand rewrite of all 86 programs cannot do much better than this (~6 % of GPU time at the default settings, less with
   the Graphics Overhaul blocks on) unless it changes what a program computes.

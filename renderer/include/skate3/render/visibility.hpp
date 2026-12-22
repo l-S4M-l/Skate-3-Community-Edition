@@ -88,8 +88,8 @@ struct DrawCluster {
     // section 17): the world pass draws it with depth EQUAL (ClusterCullOptions::split_alpha, Range::alpha)
     bool alpha_prepass = false;
     // HOST ==== squeeze ==== (research/PERFORMANCE.md section 24) its material is a plain one (visual_map.hpp plain_world_material): the
-    // slim world pipeline draws it, and unless it is alpha-tested the depth pre-pass needs no fragment shader for it
-    // (ClusterCullOptions::split_plain, Range::plain). 1, or 2 + k: of the program with the k-th slim pipeline of its own. plain_sky: the sky.
+    // slim world pipeline draws it (ClusterCullOptions::split_plain, Range::plain). 1, or 2 + k: of the program with the k-th slim pipeline
+    // of its own. plain_sky: the sky.
     std::uint8_t plain = 0;
     static constexpr std::uint8_t plain_sky = 6;
 };

@@ -159,10 +159,10 @@ def name_idioms(code):
     code = _TEXEL.sub(lambda m: f's3_texel_offset({m[0]})', code)
     code = re.sub(r'\binversesqrt\(', 's3_rsq(', code)
     code = re.sub(r'\blog2\(', 's3_lg2(', code)
-    code = re.sub(r'\bexp2\(', 's3_ex2(', code)
+    code = re.sub(r'= 1\.0 / ([^;\n]+);', r'= s3_rcp(\1);', code)
     code = re.sub(r'\bprecise ', 's3_precise ', code)
     code = re.sub(r'\bgl_SampleMask\[0\] = int\(4294967295u\);', 's3_whole_mask();', code)
-    if 'gl_SampleMask' in code or _ZERO.search(code) or _ZERO_VECTOR.search(code):
+    if 'gl_SampleMask' in code or ' 1.0 / ' in code or _ZERO.search(code) or _ZERO_VECTOR.search(code):
         raise ValueError('a console rule this pass does not know')
     return code
 
@@ -205,6 +205,7 @@ def _selfcheck():
         '        precise vec2 _6 = mix(_5, vec2(0.0), equal(spvNMin(abs(r[8].xy), abs(c[1].xy)), vec2(0.0))) + c[1].zw;',
         '        vec2 _4 = mix(_1, _2, greaterThanEqual(_2, _1)) + mix(r[1].xy, _3, lessThan(_3, r[1].xy)) + mix(_1, _2, greaterThan(_2, _1));',
         '        float _3 = (_8.z >= _8.w) ? _8.z : _8.w; float _2 = (_1 < _2) ? _3 : _2; float _1 = inversesqrt(abs(_2));',
+        '        precise float _8 = 1.0 / abs(r[0].z);',
         '        precise float _185 = 0.00146484375 / float(bitfieldExtract(s3_fetch_8_0, int(0u), int(13u)) + 1u);',
         '    gl_SampleMask[0] = int(4294967295u);',
         '        vec2 _11 = vec2(_9, _8); precise vec2 _12 = dFdxCoarse(_11); precise vec2 _13 = dFdyCoarse(_11); vec3 _14 = vec3(_9, _8, 0.0);',
@@ -214,6 +215,7 @@ def _selfcheck():
         '        s3_precise vec2 _6 = s3_z2(spvNMin(abs(r[8].xy), abs(c[1].xy)), _5) + c[1].zw;',
         '        vec2 _4 = s3_vmax(_2, _1) + s3_vmin(_3, r[1].xy) + mix(_1, _2, greaterThan(_2, _1));',
         '        float _3 = s3_smax(_8.z, _8.w); float _2 = (_1 < _2) ? _3 : _2; float _1 = s3_rsq(abs(_2));',
+        '        s3_precise float _8 = s3_rcp(abs(r[0].z));',
         '        s3_precise float _185 = s3_texel_offset(0.00146484375 / float(bitfieldExtract(s3_fetch_8_0, int(0u), int(13u)) + 1u));',
         '    s3_whole_mask();',
         '        vec2 _11 = vec2(_9, _8); s3_precise vec2 _12 = dFdxCoarse(_11); s3_precise vec2 _13 = dFdyCoarse(_11); vec3 _14 = vec3(_9, _8, 0.0);',

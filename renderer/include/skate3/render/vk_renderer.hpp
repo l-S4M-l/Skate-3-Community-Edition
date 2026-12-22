@@ -262,6 +262,10 @@ struct FrameParams {
     // ==== skate 2 exposure ==== HOST metering: the scene before the post effects, blitted (linear) to 32 x 16 and read back
     // (VulkanRenderer::scene_meter); stands for the alpha of Skate 2's delayed 32 x 16 bloom surface (PostFX::Tonemap 0x82828f68).
     bool scene_meter = false;
+    // HOST ==== squeeze ==== (research/PERFORMANCE.md section 24) called from draw_frame once it has copied the skinned vertices (board_vertices)
+    // and settled render_extent(): the host may write the next frame's while this one is still drawn. The other spans must live
+    // until draw_frame returns. Not called when nothing is drawn.
+    std::function<void()> inputs_taken;
     std::array<float, 4> skate2_fog_k1{}, skate2_fog_colour{};
     std::array<std::array<float, 4>, 2> skate2_sky{};
     // HOST (Skater XL maps; ambient_occlusion.frag): screen-space ambient occlusion as the map's HDRP profile asks for it
@@ -478,9 +482,6 @@ public:
     // ==== replay studio ==== the replay look's colour LUT (1024 x 32, the colour LUT's layout) and overlay picture; nullptr = none.
     void set_replay_fx_textures(const assets::SkateTexture* lut, const assets::SkateTexture* overlay);
     void set_colour_lut_texture(const assets::SkateTexture&);
-    // ==== skate 1 world ==== The same LUT swapped while the game runs (Skate 1 crossfades its nine cubes as the camera crosses regions):
-    // no render-target rebuild, only the LUT image and its descriptors are replaced (a device wait idle and a 128 KB upload).
-    void update_colour_lut_texture(const assets::SkateTexture&);
     // ==== colour grade toggle ==== HOST (Game Settings > Video Settings > Colour Grade): false leaves the map's colour cube out of
     // every frame (the fast uber's flag 1 and the ICE / Replay Editor uber), the LUT stays loaded so it comes back at once.
     void set_colour_grade_enabled(bool);

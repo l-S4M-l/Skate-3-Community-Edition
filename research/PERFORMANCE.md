@@ -127,6 +127,8 @@ host-visible buffer 11 %; CPU skinning (player + actors) 18 %; `cull_clusters` 8
 
 ### 4.6 Render thread (viewer)
 
+- (2026-12-22, section 24 "Overlap": frame() and the calls between two frames now wait only until the draw has copied the skinned
+  vertices, `wait_inputs`; launch_draw and whatever touches the renderer itself still join as below.)
 - `DebugViewer::Impl::RenderWorker`: a normal frame's `renderer->draw_frame` (cull, record, submit, present) runs on a persistent
   worker while the host computes the next frame. The draw reads `draw_params`, whose lists are copied at launch (UI, ribbons /
   particles, splines, gizmo, labels, debug lines, the stream change list) or change only inside frame(); frame() and every
@@ -145,7 +147,8 @@ host-visible buffer 11 %; CPU skinning (player + actors) 18 %; `cull_clusters` 8
   never showed it. Fix: no join in `load_character_swap` (load_bundles reads files alone), `join_render` ignores (and logs
   `RENDER_THREAD a join from another thread is ignored`) a call off the thread that launches the draws, and the worker stays busy
   while a job is queued. Old since the render thread (786d1120, 2026-11-19), not the join-freeze change.
-- Check (HOST diagnostic `SKATE3_RENDER_THREAD_DELAY_MS=N`: each draw waits N ms first): Swap Skater, 24 hovers 90 frames apart,
+- Check (HOST diagnostic `SKATE3_RENDER_THREAD_DELAY_MS=N`: each draw waits N ms first, since section 24 again once its inputs are
+  taken): Swap Skater, 24 hovers 90 frames apart,
   delay 20, `SKATE3_HIDDEN_UNCAPPED=1`, `max_fps 0`. Old code: the worker took the in-flight draw on every hover, 20+ draws were
   launched over a running one, `vkWaitForFences failed (VkResult -4)`, exit 1. Fixed: two runs, 24 previews each, no stolen join, no draw over a running one, exit 0.
 

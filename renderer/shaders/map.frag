@@ -209,7 +209,7 @@ const uint S3_NO_PLAIN_CHARACTERS = 1073741824u, S3_NO_PARK_CHARACTERS = 2147483
 // 1, the world (vk_renderer.cpp mp_world_slim, mp_slim_a ..): the clusters of plain materials (visual_map.hpp plain_world_material: on
 // their game's own program, lightmapped, none of the special families and flags; an alpha-tested one where the depth pre-pass did its
 // test) in a frame whose world pixels are all of one kind: the lit view, no skate park, no Performance Mode, every program they name
-// in the shader, Dynamic Lighting on or compiled out. Glass only with the signs' light compiled out (it reads the stand-in inputs).
+// in the shader, Dynamic Lighting on or compiled out.
 // 2, the sky (mp_sky): its own program alone, in the same frames.
 // 1, the characters (mp_char_slim): the materials on their game's own program without a pack item's PBR maps (visual_map.hpp
 // plain_character_material), in the same frames.
@@ -219,7 +219,7 @@ layout(constant_id = 11) const uint s3_slim = 0u;
 #else
 #define s3_plain_world false
 #endif
-bool s3_glass_family(uint family) { return (s3_plain_world || s3_class_has(S3_CLASS_NO_GLASS)) && (family == 13u || family == 16u); }
+bool s3_glass_family(uint family) { return s3_class_has(S3_CLASS_NO_GLASS) && (family == 13u || family == 16u); }
 layout(location = 3) in vec2 decal_uv;
 layout(location = 4) in vec3 world_position;
 layout(location = 5) in vec3 world_normal;
@@ -2082,7 +2082,7 @@ void main() {
     uvec4 m = materials[3u * material];
     uvec4 m2 = materials[3u * material + 1u];
     uvec4 m3 = materials[3u * material + 2u];
-    uint family = m3.x; // (the trees' and glass' tests below; the others are of no plain material)
+    uint family = m3.x;
     if (s3_slim != 0u) { // ==== squeeze ==== what these words are for a plain material (visual_map.cpp)
 #ifdef SKATE3_NATIVE_WORLD
         m.z = 0u; // (an alpha test is the pre-pass's)
@@ -2199,7 +2199,7 @@ void main() {
     // pixels needs them skips them. Any pixel that needs them runs them with its whole subgroup, exactly as before (the implicit
     // derivatives stay in uniform control flow: a quad never spans two subgroups).
     // (==== squeeze ==== glass on its own program: only the signs' light at the end of main() reads one of them, `base`)
-    const bool stand_in_inputs = !(native_world && !(!s3_plain_world && s3_on(OFF_GLOW) && pc.extra.w != 0u && s3_glass_family(family)) && s3_lit_view);
+    const bool stand_in_inputs = !(native_world && !(s3_on(OFF_GLOW) && pc.extra.w != 0u && s3_glass_family(family)) && s3_lit_view);
     // HOST mod Surface Detail (Graphics Overhaul; custom maps' surface detail, visual_material_flags::host_detail; HOST display
     // choice, not TU3): the gradients of the colour UVs over the surface (world metres -> UV), from derivatives taken in uniform
     // control flow, then parallax occlusion from the height map: detail_uv is where the colour, normal and mask are read. The

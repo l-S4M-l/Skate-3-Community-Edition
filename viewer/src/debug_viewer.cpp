@@ -1244,9 +1244,10 @@ struct DebugViewer::Impl {
     std::vector<std::function<void()>> collision_readers; // hold_collision_changes
     // ==== render thread ==== (research/PERFORMANCE.md) A normal frame's renderer->draw_frame (culling, command recording, submit,
     // present) runs on this worker while the host computes the next frame. The draw reads draw_params, whose lists are copies made
-    // at launch (UI, ribbons / particles, splines, gizmo, labels, debug lines, the stream's change list) or data only frame() writes
-    // (the skinned stream, actor views, residency), and frame() and every DebugViewer call that touches the renderer or those data
-    // wait for it first (join_render). Frames with a capture, screenshot, photo, present dump, frame-time log or the last frame draw
+    // at launch (UI, ribbons / particles, splines, gizmo, labels, debug lines, the stream's change list, actor views and looks,
+    // residency) or the skinned stream, which only frame() writes: that waits until the draw has copied it (wait_inputs, ==== squeeze ====
+    // research/PERFORMANCE.md section 24). launch_draw and every DebugViewer call that touches the renderer wait for the whole draw first
+    // (join_render). Frames with a capture, screenshot, photo, present dump, frame-time log or the last frame draw
     // on this thread as before. `presented` counts the frame at launch, and is taken back at the join if the draw reports no
     // present (swapchain recreation). SKATE3_RENDER_THREAD=0: every draw on this thread.
     struct RenderWorker {
@@ -1254,7 +1255,7 @@ struct DebugViewer::Impl {
         std::mutex m;
         std::condition_variable wake, finished;
         std::function<bool()> job;
-        bool busy = false, quit = false, result = true;
+        bool busy = false, quit = false, result = true, taken = false;
         std::exception_ptr error;
         RenderWorker() : thread([this] { run(); }) {}
         ~RenderWorker() {
@@ -1282,9 +1283,11 @@ struct DebugViewer::Impl {
             }
         }
         void submit(std::function<bool()> j) {
-            { const std::lock_guard lock(m); job = std::move(j); busy = true; }
+            { const std::lock_guard lock(m); job = std::move(j); busy = true; taken = false; }
             wake.notify_one();
         }
+        void take() { { const std::lock_guard lock(m); taken = true; } finished.notify_all(); } // (FrameParams::inputs_taken)
+        void wait_taken() { std::unique_lock lock(m); finished.wait(lock, [&] { return taken || !busy; }); }
         bool wait() { // the job's result; its exception is rethrown here
             std::unique_lock lock(m);
             finished.wait(lock, [&] { return !busy; });
@@ -1305,6 +1308,10 @@ struct DebugViewer::Impl {
     std::vector<NeonPath> draw_neon_paths;
     std::vector<LabelVertex> draw_labels;
     std::vector<std::pair<std::uint32_t, std::uint32_t>> draw_board_changes;
+    std::vector<FrameParams::ActorView> draw_actor_views;
+    std::vector<std::array<float, 12>> draw_actor_looks;
+    std::vector<std::uint8_t> draw_resident_cells;
+    std::vector<RibbonVertex> draw_overlay;
     static bool render_thread_enabled() {
         static const bool on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_RENDER_THREAD") == 0 && v && *v == '0'; std::free(v); return !off; }();
         return on;
@@ -1329,7 +1336,13 @@ struct DebugViewer::Impl {
         owner->draw_in_flight = false;
         if (!owner->render_worker->wait()) { --owner->presented; --owner->fps_frames; } // no present after all (the old count never had it)
     }
+    // until the draw in flight reads nothing of this viewer's any more; another viewer's draw, or a call off the host's thread: join_render
+    void wait_inputs() {
+        if (in_flight() == this && host_thread().load() == std::this_thread::get_id()) render_worker->wait_taken();
+        else join_render();
+    }
     void launch_draw(const FrameParams& p, std::vector<LineVertex>& tested, std::vector<LineVertex>& on_top) {
+        join_render();
         if (!render_worker) render_worker = std::make_unique<RenderWorker>();
         draw_params = p;
         draw_tested.swap(tested);
@@ -1359,12 +1372,24 @@ struct DebugViewer::Impl {
         draw_params.park_labels = draw_labels;
         draw_board_changes.assign(p.board_vertex_changes.begin(), p.board_vertex_changes.end());
         draw_params.board_vertex_changes = draw_board_changes;
+        draw_actor_views.assign(p.actor_instances.begin(), p.actor_instances.end());
+        draw_params.actor_instances = draw_actor_views;
+        draw_actor_looks.assign(p.actor_looks.begin(), p.actor_looks.end());
+        draw_params.actor_looks = draw_actor_looks;
+        draw_resident_cells.assign(p.resident_cells.begin(), p.resident_cells.end());
+        draw_params.resident_cells = draw_resident_cells;
+        draw_overlay.assign(p.scene_overlay.begin(), p.scene_overlay.end());
+        draw_params.scene_overlay = draw_overlay;
         draw_in_flight = true;
         in_flight() = this;
         host_thread() = std::this_thread::get_id();
-        // HOST diagnostic SKATE3_RENDER_THREAD_DELAY_MS=N: each draw waits N ms first (a slow GPU frame: widens any host / render
-        // thread overlap, the check of the Swap Skater device lost)
+        // HOST diagnostic SKATE3_RENDER_THREAD_DELAY_MS=N: each draw waits N ms first and again once its inputs are taken (a slow
+        // frame: widens any host / render thread overlap, the check of the Swap Skater device lost)
         static const int delay_ms = [] { char* v = nullptr; std::size_t n = 0; int ms = 0; if (_dupenv_s(&v, &n, "SKATE3_RENDER_THREAD_DELAY_MS") == 0 && v) ms = std::atoi(v); std::free(v); return std::clamp(ms, 0, 200); }();
+        draw_params.inputs_taken = [this] {
+            render_worker->take();
+            if (delay_ms) std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
+        };
         render_worker->submit([this] {
             if (delay_ms) std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
             return renderer->draw_frame(draw_params, nullptr);
@@ -1418,6 +1443,7 @@ struct DebugViewer::Impl {
         if (a <= 0.f || !(f.lens_tan > 0.f) || !(f.lens_half > 0.f) || !renderer) return 1.f;
         const float middle = ((1.f - a) * std::tan(f.lens_half) + a * f.lens_half) / f.lens_tan; // picture pixels a screen pixel spans
         if (middle > .8f) return 1.f;
+        join_render(); // (the output's size)
         render::RenderResolution r = renderer->resolution();
         const float scale = r.scale > 0.f ? r.scale : 1.f, boost = std::clamp(2.f / scale, 1.f, 2.f);
         const render::Extent output{renderer->width(), renderer->height()};
@@ -1571,6 +1597,7 @@ struct DebugViewer::Impl {
             std::cout << "STREAM_TEX offline render: cell " << *offline_stream_gave_up << " did not finish loading in 3 s; drawing on\n";
         }
         if (changes.empty()) return;
+        join_render(); // ==== render thread ====
         std::size_t in = 0, out = 0;
         for (const auto& c : changes) {
             (c.high ? in : out) += 1;
@@ -1592,7 +1619,7 @@ struct DebugViewer::Impl {
     // ==== skate 1 world ==== Skate 1's colour grade (PostFX::UpdateColourCubeBegin / GetColourCubeIndexFromViewPosition): the region the
     // world-painter colour layer paints under the camera names a cube; a change of region blends the old cube into the new one, and
     // a change that comes while a blend runs waits for it to end. The first update snaps to the camera's region. HOST: the blend is a
-    // CPU mix of the two cubes uploaded as the colour LUT (renderer->update_colour_lut_texture, at most 20 times a second).
+    // CPU mix of the two cubes copied into the colour LUT with the frame (FrameParams::colour_lut_update, at most 20 times a second).
     void update_skate1_grade(float dt, float x, float z) {
         auto& g = skate1_grade;
         if (g.cubes.empty() || !g.layer) return;
@@ -1602,9 +1629,7 @@ struct DebugViewer::Impl {
             const auto found = std::find(assets::kSkate1ColourRegions.begin(), assets::kSkate1ColourRegions.end(), *painted);
             if (found != assets::kSkate1ColourRegions.end()) region_cube = static_cast<int>(found - assets::kSkate1ColourRegions.begin());
         }
-        const auto upload = [&](const assets::SkateTexture& texture) {
-            try { renderer->update_colour_lut_texture(texture); } catch (const std::exception& e) { std::cout << "COLOUR_GRADE Skate 1 upload failed: " << e.what() << '\n'; g.active = false; }
-        };
+        const auto upload = [&](const assets::SkateTexture& texture) { params.colour_lut_update = std::make_shared<const assets::SkateTexture>(texture); };
         if (g.current < 0) { // the first frame: no blend into the picture the player has not seen
             g.current = g.target = region_cube >= 0 ? region_cube : 0;
             g.blend = 1.f;
@@ -4206,6 +4231,7 @@ struct DebugViewer::Impl {
     void resize_test_step() {
         const std::uint64_t step = presented / 15;
         if (step <= static_cast<std::uint64_t>(resize_step)) return;
+        join_render();
         resize_step = static_cast<int>(step);
         switch (resize_step) {
         case 1: window->set_client_size(640, 360); break;
@@ -4274,7 +4300,7 @@ struct DebugViewer::Impl {
 
     bool frame() {
         if (!open) return false;
-        join_render(); // ==== render thread ==== the previous frame's draw is done before anything it reads changes
+        wait_inputs(); // ==== render thread ==== the previous frame's draw reads nothing this one writes any more
         if (!window->pump()) return finish();
         // Hidden verification should not run an uncapped GPU workload while
         // the user is using the desktop. Interactive presentation is unchanged.
@@ -4294,7 +4320,7 @@ struct DebugViewer::Impl {
         const Extent internal = renderer->render_extent();
         assets::set_apt_screen(internal); // widescreen: the next UI frame the host builds lays out on this image
         if(!options.placeholder_world&&options.debug_controls)handle_pick(internal);
-        if (window->consume_resized()) renderer->resize(window->width(), window->height());
+        if (window->consume_resized()) join_render(), renderer->resize(window->width(), window->height());
         if (options.resize_test) resize_test_step();
 
         if (window->minimized() || window->width() == 0 || window->height() == 0 || !internal.width || !internal.height) {
@@ -5034,6 +5060,7 @@ struct DebugViewer::Impl {
         // the pixels that differ (culled vs unculled, and the culled repeat as the noise floor of drawing one frame twice).
         static const bool cull_probe = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_CULL_PROBE") == 0 && v && *v == '1'; std::free(v); return on; }();
         if (cull_probe && pending_screenshot && !capture.window) {
+            join_render();
             Capture culled, unculled, again, no_curtains, no_actors, all_full;
             auto full_detail = params; // ==== proxy world ==== every Pres cell in full detail, no proxy
             full_detail.proxy_world = false;
@@ -5093,6 +5120,7 @@ struct DebugViewer::Impl {
         const bool board_taken = (photo_frame && photo_params) || !presentation_held;
         struct TakeBoardChanges { Impl* v; bool taken; ~TakeBoardChanges() { if (taken) { v->board_changes.clear(); v->board_changes_all = false; } } } take_board_changes{this, board_taken};
         if (photo_frame && photo_params) { // ==== skater photo ==== its own off-screen target (TU3 RenderMan +664); nothing presented
+            join_render();
             // (photo_params without photo_frame is the Replay Editor's look for this frame: drawn and presented below)
             Capture photo;
             bool drawn = false;
@@ -5125,7 +5153,7 @@ struct DebugViewer::Impl {
             launch_draw(photo_params ? *photo_params : params, tested, on_top); // ==== render thread ====
             ++presented;
             ++fps_frames;
-        } else if (renderer->draw_frame(photo_params ? *photo_params : params, pending_screenshot || pending_capture || frame_sink || dump_presented ? &capture : nullptr)) {
+        } else if (join_render(); renderer->draw_frame(photo_params ? *photo_params : params, pending_screenshot || pending_capture || frame_sink || dump_presented ? &capture : nullptr)) {
             ++presented;
             if (dump_presented) {
                 present_dump.frames.emplace_back(presented, capture);
@@ -5583,7 +5611,7 @@ std::size_t DebugViewer::set_hat_scale(float scale) {
     if (moved) for (auto& a : I.extra_actors) a.dirty = true; // re-skin the living world's skaters from the new bind positions
     return moved;
 }
-void DebugViewer::set_extra_actor_look(std::size_t i, const std::array<float, 3>& red, const std::array<float, 3>& blue, float opacity) { impl_->join_render();
+void DebugViewer::set_extra_actor_look(std::size_t i, const std::array<float, 3>& red, const std::array<float, 3>& blue, float opacity) {
     const auto& actor = impl_->extra_actors.at(i);
     // An instance that is not drawn (no pose) leaves the bundle's shared look alone: a hidden sign-up / far pedestrian of the
     // same model wrote opacity 0 over the one on screen (user play 2026-11-20: the First Thrasher Photo photographer drew
@@ -5593,8 +5621,8 @@ void DebugViewer::set_extra_actor_look(std::size_t i, const std::array<float, 3>
     if (slot) impl_->actor_looks[slot - 1] = {red[0], red[1], red[2], 0.f, blue[0], blue[1], blue[2], 0.f, opacity, 0.f, 0.f, 0.f};
 }
 const std::vector<Mat4>& DebugViewer::extra_actor_poses(std::size_t i) const { return impl_->extra_actors.at(i).poses; }
-std::vector<std::array<float, 12>> DebugViewer::extra_actor_looks() const { impl_->join_render(); return impl_->actor_looks; }
-void DebugViewer::set_extra_actor_looks(const std::vector<std::array<float, 12>>& looks) { impl_->join_render();
+std::vector<std::array<float, 12>> DebugViewer::extra_actor_looks() const { return impl_->actor_looks; }
+void DebugViewer::set_extra_actor_looks(const std::vector<std::array<float, 12>>& looks) {
     if (looks.size() == impl_->actor_looks.size()) impl_->actor_looks = looks;
 }
 std::optional<float> DebugViewer::character_pose_min_y(const std::vector<Mat4>& poses) const {
@@ -5995,11 +6023,12 @@ void DebugViewer::set_replay_fx(std::optional<render::FrameParams::ReplayFx> fx)
 void DebugViewer::set_host_bloom(float medium, float fine) { impl_->host_bloom_medium = medium; impl_->host_bloom_fine = fine; } // ==== Realistic Mod ====
 void DebugViewer::set_host_lens(float lens_fov, float distortion, float fisheye) { impl_->host_lens = {lens_fov, distortion, fisheye}; } // ==== Realistic Mod ====
 void DebugViewer::set_replay_fx_textures(const assets::SkateTexture* lut, const assets::SkateTexture* overlay) {
+    impl_->join_render();
     if (impl_->renderer) impl_->renderer->set_replay_fx_textures(lut, overlay);
 }
 void DebugViewer::set_zombie_look(bool on) { impl_->zombie_look = on; } // ==== cheat codes ====
 void DebugViewer::set_presentation_held(bool held) { impl_->presentation_held = held; }
-float DebugViewer::render_aspect() const { impl_->join_render();
+float DebugViewer::render_aspect() const { impl_->wait_inputs();
     const auto e = impl_->renderer->render_extent();
     return e.height ? static_cast<float>(e.width) / static_cast<float>(e.height) : 16.f / 9.f;
 }

@@ -84,7 +84,7 @@ Labels: RECOVERED = read in the disc / code or run; INFERRED; PROVISIONAL = a st
   0x88 = suburbs; Z_Library, Z_Matrix, Z_Dyrdek 0x8C = danny; Z_Parkade 0x8A = park: the cube regions are the artists' own).
 - Blend: a change of the painted region starts a crossfade from the cube on show to the new one, one at a time (`UpdateColourCubeBegin`:
   WAITING -> TOGGLE -> BLENDING; a change during a blend waits). BLEND_INC is not in the source: PROVISIONAL 1 s, mixed on the CPU
-  and uploaded with `VulkanRenderer::update_colour_lut_texture` at most 20 times a second (no render-target rebuild). The first frame
+  and uploaded with `FrameParams::colour_lut_update` (in the frame's own command buffer, no GPU drain) at most 20 times a second (no render-target rebuild). The first frame
   snaps to the camera's region. Skate 3's own per-district cube (`render_locations`) is not used for this world.
 
 ## 4. Lighting (PROVISIONAL stand-in, found while checking the grade)

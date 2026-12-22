@@ -857,8 +857,8 @@ bool plain_world_material(const VisualMaterial& v, std::span<const std::uint32_t
     constexpr std::uint32_t allowed = f::decal_clamp | f::decal_shader | f::two_sided | f::native_frame | f::native_world | f::culls_back | f::skate2_lightmap |
                                       f::decal2_uv | f::tree_animate | 256u; // (256: a tree's inputs, build_visual_map)
     if (row.size() < 96 || v.alpha_mode > 1u || !v.lightmap || !(v.flags & f::native_world) || (v.flags & ~allowed) || !v.reserved[1]) return false;
-    // the families map.frag treats on their own: water, the sea's fake reflections, the sky and its cards, the HOST ones
-    if (v.family == 30u || v.family == 32u || (v.family >= 40u && v.family <= 45u)) return false;
+    // the families map.frag treats on their own: glass, water, the sea's fake reflections, the sky and its cards, the HOST ones
+    if (v.family == 13u || v.family == 16u || v.family == 30u || v.family == 32u || (v.family >= 40u && v.family <= 45u)) return false;
     // bank words: 24 the program, 25 the vertex layout (2 .. 4 skate.Park pieces, 6 .. 8, 16 and 17 water, signs, see-through), 26 = 1 a
     // DMO, 33 the lightmap's texture
     const std::uint32_t layout = row[25];
