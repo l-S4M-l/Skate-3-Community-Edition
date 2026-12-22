@@ -2515,11 +2515,16 @@ public:
         crossbar_model->facts.online_replay_editor=on;
         if(!crossbar_model->mode().variants.empty()){const std::string mode=crossbar_model->mode().key;crossbar_model->set_mode(mode);} // the rows changed
     }
-    // ==== replay editor online ==== a round is loading: the editor leaves as its quit popup's Yes does (the pause stack closes,
-    // the recording is cleared) and the game goes on into the round. False: it was not open.
+    // ==== replay editor online ==== a round is loading: the editor leaves as its quit popup's Yes does (what was open over it and
+    // the pause stack close, a demo in it gives the game's recording back) and the game goes on into the round. False: it was not open.
     bool close_replay_editor(){
         if(!replay_active())return false;
+        if(replay_naming()){replay_name_entry_->cancel();replay_name_entry_->close();}
+        if(replay_editor_.popup&&replay_editor_.popup->is_open())replay_editor_.popup->close();
+        if(replay_editor_.help&&replay_editor_.help->is_open())replay_editor_.help->close();
         pause_fe->toggle();
+        replay_editor_.recorder.restore();
+        replay_editor_.model.seconds=replay_editor_.recorder.seconds();
         std::cout<<"REPLAY_EDITOR closed by the game (an online round is loading)\n";
         return true;
     }

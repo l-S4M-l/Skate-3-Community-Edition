@@ -743,13 +743,15 @@ void StudioScreen::render_video() {
 }
 
 void StudioScreen::open_load_list() {
-    load_list_.clear();
-    std::error_code ec;
+    std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> found; // the newest first: a replay may be named anything
+    std::error_code ec, no_time;
     if (!links.edits_dir.empty() && skate3::io::is_directory(links.edits_dir, ec))
         for (skate3::io::directory_iterator it(links.edits_dir, ec), end; !ec && it != end; it.increment(ec))
-            if (it->path().extension() == ".json" || it->path().extension() == kProjectSuffix) load_list_.push_back(it->path());
-    std::sort(load_list_.begin(), load_list_.end(), [](const auto& a, const auto& b) { return a.filename() > b.filename(); });
-    if (load_list_.size() > 40) load_list_.resize(40);
+            if (it->path().extension() == ".json" || it->path().extension() == kProjectSuffix) found.emplace_back(skate3::io::last_write_time(it->path(), no_time), it->path());
+    std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    if (found.size() > 40) found.resize(40);
+    load_list_.clear();
+    for (auto& f : found) load_list_.push_back(std::move(f.second));
     popup_ = Popup::load;
     scroll_[3] = 0.f;
 }

@@ -2904,13 +2904,15 @@ static std::filesystem::path demo_skater_model(const std::string& profile,std::o
     auto built_from=out;built_from.replace_extension(".profile.txt");
     std::ostringstream have;{skate3::io::ifstream in(built_from);have<<in.rdbuf();}
     std::error_code ec;
-    if(have.str()==profile&&skate3::io::exists(out,ec)&&cas_banks_current(out)&&assets::ropa::cloth_sidecar_current(out)){cached_skater_moving_grip(profile,game_big_dir);return out;}
-    std::cout<<"DEMO skater: building the demo's skater ...\n"<<std::flush;
-    if(!open_cas_live(game_big_dir)){why="no Create-A-Skater data";return {};}
-    skate3::io::create_directories(out.parent_path(),ec);
-    if(!cas_live_skater().save(viewer::host::CasLiveSkater::parse(profile),out)){why="the build failed";return {};}
-    {skate3::io::ofstream text(built_from);text<<profile;}
-    return out;
+    try{
+        if(have.str()==profile&&skate3::io::exists(out,ec)&&cas_banks_current(out)&&assets::ropa::cloth_sidecar_current(out)){cached_skater_moving_grip(profile,game_big_dir);return out;}
+        std::cout<<"DEMO skater: building the demo's skater ...\n"<<std::flush;
+        if(!open_cas_live(game_big_dir)){why="no Create-A-Skater data";return {};}
+        skate3::io::create_directories(out.parent_path(),ec);
+        if(!cas_live_skater().save(viewer::host::CasLiveSkater::parse(profile),out)){why="the build failed";return {};}
+        {skate3::io::ofstream text(built_from);text<<profile;}
+        return out;
+    }catch(const std::exception& e){why=e.what();return {};} // (a damaged file, or one edited by hand)
 }
 // ==== Call Skater ==== the model a Call Skater row shows in the set and plays as when called (research/CALL_SKATER.md): a pro as the
 // Free Play picker names him (freeplay_row_model: built from marquee.big when loaded), or a teammate's skater built at run time from its CAC record in the
@@ -5652,6 +5654,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 catch(const std::exception& e) { std::cerr<<"Pause menu unavailable: "<<e.what()<<'\n'; }
                 loading_host=menu.get();start_preloader(); // first launch
             }
+            if(menu&&reused_menu_resources){menu->replay_editor().recorder.clear();menu->replay_editor().model.seconds=0.;} // ==== replay editor ==== the last scene's footage goes, as with a new menu (its history ticks start again here)
             if(!menu) std::cout<<"Pause menu disabled: original frontend unavailable\n";
             // ==== trick guide ==== a reused host may already show the crossbar; ==== Call Skater ==== a screen still playing its outro (Call
             // Skater leaving the set) leaves the front end closed: the crossbar opens
@@ -17686,6 +17689,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         replay::demo::File f;
                         try{f=replay::demo::read(file,true);}catch(const std::exception& e){return std::string("The ride's demo cannot be read: ")+e.what();}
                         editor_demo_file=file;editor_demo_clip=f.header.clip;editor_demo_rows=f.header.clip?f.header.clip->second:0;
+                        editor_demo_notes=history.notes();editor_demo_inputs_rows.clear(); // the editor stays on the ride: its HUD and inputs
+                        for(std::uint64_t t=0;const auto* row=history.row(t);++t)editor_demo_inputs_rows.push_back(*row);
                         auto& model=menu->replay_editor().model;model.validate=editor_demo_validate;model.view_inputs=editor_demo_inputs;
                         std::cout<<"STUDIO the ride is "<<file.string()<<" for the render\n";}
                     g_studio_render=StudioRenderAsk{edit,roots};
@@ -18298,9 +18303,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             XINPUT_STATE pad_state{};
             int found_slot=-1;
             gs::Pads frame_pads{};
-            // ==== online chat ==== the chat prompt has the keyboard this frame (it is typed over the running game): the keys are
-            // letters, so a keyboard-driven pad holds nothing and the game's own keys (exposure, the vote's 1..4, Enter) are not read.
-            const bool online_chat_keys=menu&&(menu->chat_typing()||menu->demo_name_typing()); // (==== demo names ==== Rename Demo too)
+            // ==== online chat ==== the chat prompt or a typed entry (PauseMenuHost::typing: a name, a search, a code) has the keyboard this
+            // frame: the keys are letters, so a keyboard-driven pad holds nothing (X is its A) and the game's own keys (exposure, the
+            // vote's 1..4, Enter) are not read.
+            const bool online_chat_keys=menu&&(menu->chat_typing()||menu->typing());
             if(skate3::render::verbose_log()){ // ==== verbose log ==== the log on disk every second (a game closed on a hang keeps it);
                 // every 10 s a VERBOSE line: the time of day, the frame rate, the game's ticks, the memory left
                 static auto verbose_flushed=now,verbose_since=now;static std::uint64_t verbose_frames=0;
@@ -22464,16 +22470,18 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 auto pending=std::move(*editor_demo_pending);editor_demo_pending.reset();
                 if(menu->show_in_editor(std::move(pending.frames))){
                     editor_demo_file=pending.file;editor_demo_clip=pending.header.clip;editor_demo_rows=pending.rows;editor_demo_inputs_rows=std::move(pending.inputs);editor_demo_notes=std::move(pending.notes);
+                    hud_playback_shown=true;hud_trick_play.clear(); // (the HUD of a demo shown before this one comes off the movies)
                     auto& model=menu->replay_editor().model;model.render_video=[&]{menu->open_render_settings();};model.validate=editor_demo_validate;model.view_inputs=editor_demo_inputs;
                     model.export_blend=editor_export_blend; // ==== blend export ====
                     { // ==== saved replays ==== (user 2026-12-19: "make replays save skaters") the skater it was recorded with (its header's profile),
                       // as a played demo shows him (demo_skater_model), while the editor shows it; leaving the editor puts this game's back (below)
-                        const auto& want=pending.header.profile;
                         std::string own;{auto text=character_model;text.replace_extension(".profile.txt");skate3::io::ifstream in(text);std::ostringstream s;s<<in.rdbuf();own=s.str();}
-                        if(party_play_arg.empty()&&!want.empty()&&want!=(editor_demo_skater.empty()?own:editor_demo_skater)){
-                            std::string why;const auto skater=want==own?character_model:demo_skater_model(want,options.game_big_dir,why);
-                            if(skater.empty())std::cout<<"DEMO_EDITOR the demo's skater: "<<why<<": this skater shows\n";
-                            else if(swap_drawn_skater(skater)){editor_demo_skater=want==own?std::string():want;std::cout<<"DEMO_EDITOR showing the skater "<<skater.string()<<'\n';}}}
+                        auto want=pending.header.profile.empty()?own:pending.header.profile; // (a demo that names none: this game's)
+                        if(party_play_arg.empty()&&want!=(editor_demo_skater.empty()?own:editor_demo_skater)){
+                            std::string why;auto skater=want==own?character_model:demo_skater_model(want,options.game_big_dir,why);
+                            if(skater.empty()){std::cout<<"DEMO_EDITOR the demo's skater: "<<why<<": this skater shows\n";
+                                want=own;if(!editor_demo_skater.empty())skater=character_model;} // (not the one of the demo before it)
+                            if(!skater.empty()&&swap_drawn_skater(skater)){editor_demo_skater=want==own?std::string():want;std::cout<<"DEMO_EDITOR showing the skater "<<skater.string()<<'\n';}}}
                     { // ==== demo files ==== the recorded skater's joint table, when it is not this skater's (demo_recorded_joint_names)
                         auto recorded=demo_recorded_joint_names(pending.header,options.game_big_dir);
                         const auto live=viewer.character_joint_names();
@@ -22504,6 +22512,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(!menu->open_replay_editor())std::cout<<"DEMO_EDITOR could not open (no editor movie or no recording)\n";}
                 if(demo_editor_opened&&!menu->replay_active()&&!menu->render_settings_open()&&menu->replay_editor().model.render_video){
                     menu->replay_editor().model.render_video=nullptr;menu->replay_editor().model.validate=nullptr;menu->replay_editor().model.view_inputs=nullptr;editor_demo_file.reset(); // the editor left: the live game again
+                    menu->replay_editor().joint_names.clear(); // (of another demo loaded in it)
                     menu->replay_editor().model.export_blend=nullptr; // ==== blend export ====
                     if(g_demo_return_arguments){g_demo_return_requested=true;std::cout<<"DEMO the editor was left: back to the player's own game\n";}} // (a demo loaded by re-running it: the game it was loaded from)
             }else if(menu&&editor_demo_file&&!menu->replay_active()&&!menu->render_settings_open()){ // the editor was left: this game's own recording again
@@ -25339,7 +25348,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // submissions off (Sk8AppMan+0x98 vt+0x4C 82726BF0: DataMan+0x34 mSubmissionsAllowedState = 0) until its leave; the world now
                     // ticks under it, and the pinned skater standing there is not the player's replay)
                     if(!scene_picker&&!(park_editor::hand&&park_editor::hand->active())&&!menu->object_dropper_open()&&menu->replay_wants_capture(replay_time,replay_cut)){
-                        if(!demo_render)viewer::audio::ReplaySound::get().mark(demo_tick?demo_tick-1:0); // ==== replay sound ==== this frame's tick on the recording's clock
+                        if(!demo_render)viewer::audio::ReplaySound::get().mark(demo_tick?demo_tick-1:0,std::clamp(menu->game_settings().sfx_volume,0.f,1.f)); // ==== replay sound ==== this frame's tick on the recording's clock
                         auto replay_snapshot=snapshot;
                         auto replay_camera=frame_camera;
                         if(alpha!=1.f){
@@ -26101,8 +26110,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 cigarette_smoke::show(viewer,viewer::host::PauseMenuHost::cas_session().record.smoke); // ==== cigarette smoke ==== at the replayed head
                 // ==== replay sound ==== the recorded sound at the playhead (1x forward), for this game's own recording only: its live run, or the
                 // played demo's run it recorded (a demo / replay loaded from its file keeps no sound)
-                const bool own_recording=!demo_render&&(!editor_demo_file||(demo_play_path&&*editor_demo_file==*demo_play_path));
-                if(viewer::audio::ReplaySound::get().follow(own_recording?std::optional<double>(menu->replay_editor().shown_at()):std::nullopt)){if(!replay_sound_out)replay_sound_out=std::make_unique<viewer::audio::ReplaySoundOutput>();}
+                const bool own_recording=!demo_render&&!menu->replay_editor().recorder.holds_loaded();
+                if(viewer::audio::ReplaySound::get().follow(own_recording?std::optional<double>(menu->replay_editor().shown_at()):std::nullopt,std::clamp(menu->game_settings().sfx_volume,0.f,1.f))){if(!replay_sound_out)replay_sound_out=std::make_unique<viewer::audio::ReplaySoundOutput>();}
                 else replay_sound_out.reset();
                 lw_posed=false; // the live population is drawn again on the first frame after the editor (its sim state was never touched)
             }else{replay_test_frames=0;if(replay_sound_out){viewer::audio::ReplaySound::get().follow(std::nullopt);replay_sound_out.reset();}}

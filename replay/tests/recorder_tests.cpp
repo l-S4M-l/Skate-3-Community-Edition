@@ -76,6 +76,25 @@ int main() {
     dense.capture(0.2 * step, false, snapshot, joints, camera, {});
     check(dense.size() == 2 && dense.ordered(), "sub-step and non-cut backwards frames dropped");
 
+    // A reset under a menu: its frame was not captured, so no cut arrives with the clock's restart. The recording goes on at once.
+    {
+        Recorder menu;
+        for (int t = 0; t <= 300; ++t) menu.capture(t * step, t == 0, snapshot, joints, camera, {static_cast<float>(t), 0.f, 0.f});
+        for (int t = 3; t <= 63; ++t) menu.capture(t * step, false, snapshot, joints, camera, {1000.f + static_cast<float>(t), 0.f, 0.f});
+        check(menu.size() == 301 + 61 && menu.ordered(), "a restarted clock without a cut: every frame after it kept");
+        check(menu.sample(menu.first() + 300.5 * step).hips.x == 1003.f, "and its first frame is a cut");
+    }
+    // The game running on unrecorded (online under a pause menu): one step of the recording and a cut, whatever the time it took.
+    {
+        Recorder held;
+        for (int t = 0; t <= 60; ++t) { held.stamp(static_cast<std::uint64_t>(t)); held.capture(t * step, t == 0, snapshot, joints, camera, {static_cast<float>(t), 0.f, 0.f}); }
+        for (int t = 660; t <= 720; ++t) { held.stamp(static_cast<std::uint64_t>(t)); held.capture(t * step, false, snapshot, joints, camera, {static_cast<float>(t), 0.f, 0.f}); }
+        check(held.size() == 122 && held.ordered() && std::fabs(held.seconds() - 121 * step) < 1e-6, "ten seconds nobody recorded take one step");
+        check(held.sample(held.first() + 60.5 * step).hips.x == 660.f && held.tick_at(held.first() + 60.5 * step) == 660.0, "the next frame is a cut, at its own tick");
+        held.capture(728 * step, false, snapshot, joints, camera, {728.f, 0.f, 0.f}); // a slow frame (8 ticks) is no hold
+        check(std::fabs(held.sample(held.first() + 121 * step + 4 * step).hips.x - 724.f) < 1e-2f, "a slow frame is blended as before");
+    }
+
     // tick_at (the weather's clock in a replay): the stamped history tick, blended as sample() blends; a cut is not blended.
     {
         Recorder ticks;
