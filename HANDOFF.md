@@ -22,6 +22,41 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SELF-REVIEW OF THE FIRST THREE DAYS AFTER THE RELEASE (2026-12-22, branch `self-review-dec22` from CE main b0ec2a1d, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, the CE main session's "bug shi" side session; user: "just check your code and look for bugs").
+  35 commits of that session read again by reviewers whose findings others tried to disprove; the ones that held are fixed. Not merged, not pushed.
+- Files named in another alphabet (Russian, Japanese, emoji on an English PC): path::string() throws on them. One in the maps, Custom Font,
+  gamedata or DLC folder kept the game from starting; in the demos list, or dropped on the window, it closed it. Now left out or listed;
+  use platform/include/skate3/io/plain_name.hpp (`plain_name`, `name_text`) for any name that comes from a folder a player fills.
+- Draw order (replaces the order of "THE MAP'S BLENDED TRIANGLES AFTER THE SKATER AND THE BOARD" below, which put glass and water over hair
+  edges and Skate 1's posters over a skater at their wall): solid map, props, Skate 1 decals, the characters' solid parts, map blends that
+  write depth, blends behind the skater, fading props, the characters' soft edges, blends in front of the skater, glow cards, the dropper's
+  held piece. The skater's box is known only with dynamic shadows on; without, every blend counts as behind.
+- skate.Park "apply to all" (Style, Colour): as TU3, the whole park with the WARNING question; No and B put every piece back. A picked
+  group takes the choice and survives the quick menu (INFERRED for colours); Undo with a group picked empties the group. HOST: an Undo
+  step from the catalogue too, and cancelling a piece held meanwhile keeps a confirmed choice.
+- Updates: an update asked for in the game always ends in the game again (unsigned release, failed or cancelled download); quitting does not
+  wait for GitHub; Roll back is offered and refreshed after a half-done update.
+- Return spots (Edit Skater, Quick Change, last position): the skater's own place on foot, the ground under him after a fall; no spot 1000 m
+  up when the board is far away; Challenge Map trips are saved; a spot without ground gives the map's start. Challenge Map to a custom map
+  whose file is gone stays here and says so (it closed the game).
+- Replay Editor: a pause that is not recorded (online menus, the dropper) is a cut and its sound stays in place; an online round that starts
+  under the editor closes it properly; a demo opened after another takes nothing over from it; the newest edits are listed first.
+- Demo files, TAS projects and input clips: a full disk no longer leaves a cut-off file in place of a good one. The reader in build-dist has to be built again after the merge.
+- Launcher: a hidden game that cannot start gives the page's buttons back; Cosmetic Builder does not open a pack with fields its form lacks.
+- Merging with `perf-squeeze` (dbfac590, dry run): conflicts in vk_renderer.cpp (three places) and main.cpp (a comment and its `static`).
+  Keep the order here (`characters(solid)`, `map_blend(first, end, pipeline)`, BlendParts) and give `characters` perf-squeeze's
+  `character_runs` for its opaque runs; its actor depth pre-pass and its cut loop go in as they are, above the props.
+- Checked: build without errors, ctest 265 / 265, launcher 303 and one that needs a real screen (it fails off screen on CE main too). Hidden
+  runs: a map file with a foreign name (CE main ends at once; this starts and names it in the log), a demo with one opened in the Replay
+  Editor and left again, "apply to all" with Yes and with No, the marker and the spot through Edit Skater, Quick Change's Style in place, the last
+  position on another map, on a map that is gone and with no ground under it, replay sound (as loud as CE main's, on time). The same picture as CE main at the University
+  start, DownTown, San Vanelona, Skate 1's start and a parked car; a skater before glass 6 px, a hair edge; a Skate 1
+  window sign 45 m away no longer shows over the head of a skater 1.3 m before it (4 px; from 28 m and nearer the pull is too small).
+- NOT checked: an update that fails or is cancelled end to end, a really full disk, an online round that starts under the Replay Editor, a Windows
+  account whose name has such letters, footage recorded with a Party Play pro on show (read only: it keeps the run's joint order).
+- Left as they are: a second press while the object dropper loads misses its sound; Skate 3 DLC worlds are not kept as the last position;
+  a game folder with such letters (the exe has no UTF-8 code page; the start now says so).
 RENDER: A BATCH OF SPEED-UPS, EACH ON A SWITCH: 1.7 TO 2.3 TIMES THE FRAME RATE; NVIDIA START-UP CRASH FIXED (2026-12-21 / 22, branch
   `perf-squeeze` from CE main 374ffb69, worktree `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user: "make the
   game run better squeeze all the performance try and add as much shi first then compare ... make all stuff you change togglable in so

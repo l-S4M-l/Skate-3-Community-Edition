@@ -101,6 +101,7 @@ void folder_tests() {
     const auto a = setups.add({"Skater 1", record(true, 3, 0.7f), std::nullopt});
     const auto b = setups.add({"Vert Fit", record(true, 1, 0.5f), std::nullopt});
     CHECK(a == "setup_001" && b == "setup_002");
+    std::ofstream(dir / fs::path(u8"\u043b\u0438\u043d\u0438\u044f \u30ad\u30c3\u30af \u0e01.s3setup")) << "x"; // a name no code page holds: left out, the others stay (io/plain_name.hpp)
     auto listed = setups.list();
     CHECK(listed.size() == 2 && listed[0].id == a && listed[0].name == "Skater 1" && listed[1].name == "Vert Fit");
     CHECK(SkaterSetups::next_name(listed) == "Skater 2");

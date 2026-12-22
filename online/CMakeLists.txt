@@ -11,9 +11,9 @@ if(MSVC)
 endif()
 
 # ==== demo owner ==== the moderators' reader of a demo's owner line (tools/demo_id.cpp): never shipped; its key, demo-id.key,
-# lives beside the exe and never in the repo.
+# lives beside the exe and never in the repo. It checks the demos' seals as the game does (skate3_online_release's seal key).
 add_executable(skate3_demo_id tools/demo_id.cpp)
-target_link_libraries(skate3_demo_id PRIVATE skate3_online)
+target_link_libraries(skate3_demo_id PRIVATE skate3_online_release)
 if(MSVC)
   target_compile_options(skate3_demo_id PRIVATE /W4 /WX /permissive-)
 endif()

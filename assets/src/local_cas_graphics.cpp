@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "skate3/assets/local_cas_graphics.hpp"
 #include "skate3/io/long_path.hpp"
+#include "skate3/io/plain_name.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -132,7 +133,7 @@ std::optional<StreamedCasGraphic> streamed_cas_graphic(std::string_view referenc
 std::string local_cas_graphic_problem(const std::filesystem::path& file) {
     // An MP4's sample entry names its codec (the 'stsd' box, in 'moov' at the start or the end of the file): the ones Windows
     // decodes only with a Store extension (Media Foundation has H.264 built in)
-    if (format_of(file.filename().string()) != Format::mp4) return {};
+    if (format_of(skate3::io::name_text(file.filename())) != Format::mp4) return {};
     skate3::io::ifstream in(file, std::ios::binary);
     if (!in) return {};
     std::error_code ec;

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from PyQt5.QtCore import QEasingCurve, QEvent, QObject, QPoint, QRectF, QSize, Qt, QVariantAnimation
+from typing import Callable
+
+from PyQt5.QtCore import QEasingCurve, QEvent, QObject, QPoint, QProcess, QRectF, QSize, Qt, QVariantAnimation
 from PyQt5.QtGui import QColor, QPainter, QPainterPath, QPixmap
 from PyQt5.QtWidgets import (QAbstractItemView, QAbstractScrollArea, QAbstractSlider, QAbstractSpinBox, QApplication, QCheckBox,
                              QComboBox, QFrame, QHBoxLayout, QLabel, QScrollBar, QSizePolicy, QVBoxLayout, QWidget)
@@ -113,10 +115,19 @@ def section_title(text: str) -> QLabel:
     return label
 
 
+def start_hidden_game(process: QProcess, run: object, finished: Callable[[int], None], status: QLabel) -> None:
+    """Start a page's hidden game (`run`: its command and folder); `finished(exit code)` once it has ended. One that cannot be started
+    never says finished: it ends here at once, and `status` says why."""
+    def failed(error: QProcess.ProcessError) -> None:
+        if error == QProcess.FailedToStart: finished(-1); status.setText("skate 3.exe could not be started.")
+    process.finished.connect(lambda code, _status: finished(code)); process.errorOccurred.connect(failed)
+    process.setWorkingDirectory(str(run.cwd)); process.start(run.command[0], run.command[1:])
+
+
 def filter_setting_rows(root: QWidget, query: str) -> int:
     """Settings search (user 2026-12-20: "add a search make it index everything"): under `root`, every setting row whose name,
     description, config key (its tooltip) or choices lack `query` is hidden, and so are the cards, section titles and section intros
-    left empty. Returns how many rows match; an empty query shows everything again."""
+    left empty. Returns how many rows match; an empty query shows everything again, but a row its page hid (its "unavailable" property)."""
     q = " ".join(query.split()).casefold()
     matched = 0
     for card in root.findChildren(SettingsCard):
@@ -130,7 +141,7 @@ def filter_setting_rows(root: QWidget, query: str) -> int:
             elif w.objectName() == "settingRow":
                 words = [label.text() + " " + label.toolTip() for label in w.findChildren(QLabel)]
                 words += [box.itemText(k) for box in w.findChildren(QComboBox) for k in range(box.count())]
-                hit = not q or q in " ".join(words).casefold()
+                hit = not w.property("unavailable") and (not q or q in " ".join(words).casefold())
                 w.setVisible(hit)
                 visible += hit
         card.setVisible(visible > 0)

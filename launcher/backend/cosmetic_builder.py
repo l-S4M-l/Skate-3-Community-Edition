@@ -25,6 +25,9 @@ MAP_KINDS = tuple(MAP_FIELDS)                     # normal, roughness, metallic,
 IMAGE_KINDS = ("image", *MAP_KINDS, "thumbnail")   # an item's picture slots, in the form's order
 IMAGE_LABELS = {"image": "Base colour", "normal": "Normal", "roughness": "Roughness", "metallic": "Metallic", "ao": "Ambient occlusion",
                 "emissive": "Emissive", "thumbnail": "Edit Skater picture"}
+# info.json item fields the form does not have: a pack that uses one is not opened (installed from here it would lose them)
+OTHER_FIELDS = ("character", "mesh_file", "skin_mesh_file", "wear_style", "base_under", "cloth", "rope", "slot", "location", "style_of",
+                "over_clothes")
 PROJECT_SUFFIX = ".cosmetic.json"
 PREVIEW_ANGLES = 8
 
@@ -169,6 +172,10 @@ def check(pack: BuilderPack) -> tuple[CosmeticsCheck, list[str]]:
         notes = list(result.warnings)
         if not (folder / "thumb.png").is_file():
             notes.append("No pack picture: the launcher shows a blank tile (add a thumb.png).")
+        for index, item in enumerate(pack.items):
+            if item.shading == "game" and (unused := [IMAGE_LABELS[k].lower() for k in MAP_KINDS if item.images.get(k)]):
+                notes.append(f"{item.name.strip() or item.stem(index)}: the game's own shader does not use its {', '.join(unused)} "
+                             f"map{'s' if len(unused) > 1 else ''} (Shading: PBR does).")
         return result, notes
 
 
@@ -205,6 +212,8 @@ def load_project(path: Path) -> BuilderPack:
 def open_pack(source: Path, work: Path) -> BuilderPack:
     """An existing pack (folder, .sce or .zip) as a builder project; an archive is unpacked into `work` so its images have paths."""
     if source.is_file():
+        if not zipfile.is_zipfile(source):
+            raise ValidationError(f"{source.name} is damaged or not a cosmetics pack.")
         folder = work / f"{source.stem}-{uuid.uuid4().hex[:8]}"
         with zipfile.ZipFile(source) as archive:
             for info in archive.infolist():
@@ -232,6 +241,9 @@ def open_pack(source: Path, work: Path) -> BuilderPack:
     for entry in info.get("cosmetic_data", []) or []:
         if not isinstance(entry, dict):
             continue
+        if others := [name for name in OTHER_FIELDS if name in entry]:
+            raise ValidationError(f"{entry.get('name') or 'An item'} in this pack uses {', '.join(others)}, which the Cosmetic Builder cannot "
+                                  "edit: saved from here, the pack would lose that. Edit its info.json instead.")
         images = {"image": find(str(entry.get("image_file", "")))}
         for kind, key_name in MAP_FIELDS.items():
             images[kind] = find(str(entry.get(key_name, "")))
@@ -274,6 +286,8 @@ def _game_run(pack: BuilderPack, executable: Path, item: int, work_root: Path, s
         raise ValidationError("Pick an item first.")
     single = BuilderPack(id=pack.id, name=pack.name, version=pack.version, author=pack.author, thumb=pack.thumb, items=[pack.items[item]])
     check(single)
+    for old in work_root.glob("preview-*"):  # (one run at a time, and its pictures are loaded or copied when it ends)
+        shutil.rmtree(old, ignore_errors=True)
     work = work_root / f"preview-{uuid.uuid4().hex[:10]}"
     cosmetics = work / "cosmetics"
     stage(single, cosmetics / single.pack_id)

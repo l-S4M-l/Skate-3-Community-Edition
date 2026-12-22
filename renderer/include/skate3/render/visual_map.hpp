@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <optional>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <span>
 #include <string_view>
@@ -320,13 +321,16 @@ std::array<Mat4, 7> board_skin_poses(const assets::SkaterModel::BoardRig&,
 
 // Map (not actor) blended triangles with their centres, for per-frame sorting.
 // additive: a glow card (host_family_glare / host_family_godray), drawn ONE / ONE as Skate 2 does (vk_renderer.cpp: after the rest).
-struct BlendTriangle { std::array<std::uint32_t, 3> indices; Vec3 centre; bool additive = false, depth_write = false; };
+// depth_write: visual_material_flags::blend_depth_write (Skate 2's alpha-tested blends). pulled: a Skate 1 decal (skate1_decal), which
+// map.vert moves toward the camera, 0.8 m at 30 m. reach: the farthest corner from the centre.
+struct BlendTriangle { std::array<std::uint32_t, 3> indices; Vec3 centre; bool additive = false, depth_write = false, pulled = false; float reach = 0.f; };
 std::vector<BlendTriangle> build_blend_triangles(const VisualMapData&);
-// Presentation approximation: stable far-to-near clip-W order, never a native scheduler claim. The additive triangles go last (their
-// order does not matter); *additive_first (when given) receives the index count before them. The triangles that write depth (a
-// world material's visual_material_flags::blend_depth_write: Skate 2's alpha-tested blends) go first, far to near among themselves;
-// *depth_write_end receives their index count.
+// The sorted list's parts in order, each as the index count up to its end: the pulled decals, the depth writers, the plain blends, first
+// those behind or around the skater, then those wholly nearer (all plain blends end at `plain`); the additive ones are the rest.
+struct BlendParts { std::size_t pulled = 0, writers = 0, behind = 0, plain = 0; };
+// Presentation approximation: stable far-to-near clip-W order within each part, never a native scheduler claim. skater_w: the skater's
+// clip W (not known: every plain blend counts as behind).
 std::vector<std::uint32_t> sort_blend_triangles(std::span<const BlendTriangle>, const std::array<float, 16>& view_projection,
-                                                std::size_t* additive_first = nullptr, std::size_t* depth_write_end = nullptr);
+                                                BlendParts* parts = nullptr, float skater_w = -INFINITY);
 
 } // namespace skate3::render

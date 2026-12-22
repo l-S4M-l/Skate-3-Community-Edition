@@ -50,6 +50,20 @@ def test_the_game_is_asked_and_its_report_read(tmp_path: Path) -> None:
         ae.export_run(exe, "deck", "fbx", tmp_path / "x.fbx", tmp_path / "work")
 
 
+def test_an_export_whose_game_cannot_start_ends(qtbot, tmp_path: Path, monkeypatch) -> None:
+    from PyQt5.QtWidgets import QFileDialog
+    from gui.export_assets_page import ExportAssetsPage
+    game = tmp_path / "skate 3.exe"
+    game.write_bytes(b"not a program")
+    page = ExportAssetsPage(lambda: str(game), tmp_path / "work")
+    qtbot.addWidget(page)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *_args: (str(tmp_path / "deck.glb"), ""))
+    page.item_box.setEditText("skateboard")
+    page.export()
+    qtbot.waitUntil(lambda: page.process is None, timeout=5000)
+    assert page.export_button.isEnabled() and "could not be started" in page.status.text() and not page.timer.isActive()
+
+
 def test_the_export_page_is_always_there(qtbot, services: Services) -> None:
     """User, 2026-12-20: no developer mode toggle; the tools are always in the sidebar."""
     from gui.main_window import MainWindow
