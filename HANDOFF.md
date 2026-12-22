@@ -31,7 +31,7 @@ CUSTOM MESHES STAYS OFF AFTER A RESTART (2026-12-22, branch `custom-meshes-setti
 - State: MERGED into CE main 488303d7 (2026-12-22, user: "merge it"), not pushed. Not in playtest 563566.
 PLAYTEST 563566 (2026-12-22, CE main 0e907bfc; user: "make sure everything is in main then make playtest")
 - build-dist\playtest refreshed in place (tools/make_test_folder.py), signed: build-dist\sce-release-563566.sig matches both exes. Notes since
-  v.0.4.0: build-dist\discord-563566.md (three messages). Not zipped, nothing pushed. Holds everything on main, so every "not in playtest
+  v.0.4.1 (= build 125727, main b5a03530): build-dist\discord-563566.md (two messages). Not zipped, nothing pushed. Holds everything on main, so every "not in playtest
   125727" below is in this one.
 - Checked: the launcher's tests 304 / 304 in its build; the playtest exe hidden and muted from a throwaway folder outside the repo: starts from
   the ISO alone, 900 frames at University, clean exit, the picture looked at. NOT checked: by hand, online, updating from an older build.
