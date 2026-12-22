@@ -525,7 +525,9 @@ inline void prepare(Layout& l, bool hidden = true, const fs::path& dlc_override 
         }
         std::string wrong;
         if (!skate3::io::plain_name(l.iso)) { // the game gets its path as this PC's text
-            wrong = skate3::io::name_text(l.iso.filename()) + " cannot be opened: its name or its folder has letters this PC does not use. Rename it, for example to skate3.iso.";
+            wrong = skate3::io::name_text(l.iso) + " cannot be opened: " +
+                    (skate3::io::plain_name(l.iso.filename()) ? "a folder it is in has letters in its name that this PC does not use. Move it to another folder."
+                                                              : "its name has letters this PC does not use. Rename it, for example to skate3.iso.");
         } else if (skate3::assets::identify_container(l.iso) != skate3::assets::ContainerKind::disc_image) {
             wrong = skate3::io::name_text(l.iso.filename()) + " is not an Xbox 360 disc image.";
         } else {

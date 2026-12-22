@@ -342,7 +342,7 @@ int main() {
         const auto maps = std::filesystem::temp_directory_path() / "s3pack_test_maps";
         const std::filesystem::path abroad(u8"\u043b\u30ad\u0e01");
         std::filesystem::create_directories(maps / abroad);
-        for (const auto& file : {maps / "s3pack_plain.blend", maps / (abroad.wstring() + L".blend"), maps / abroad / "s3pack_inside.blend"}) std::ofstream(file) << "x";
+        for (const auto& made : {maps / "s3pack_plain.blend", maps / (abroad.wstring() + L".blend"), maps / abroad / "s3pack_inside.blend"}) std::ofstream(made) << "x";
         const auto listed = v::find_custom_maps(maps); // (the player's own linked Skater XL folders are listed too)
         const auto has = [&](const char* name) { return std::any_of(listed.begin(), listed.end(), [&](const auto& p) { return p.filename() == name; }); };
         check(has("s3pack_plain.blend") && !has("s3pack_inside.blend"), "a map named in other alphabets is left out, the others are listed");

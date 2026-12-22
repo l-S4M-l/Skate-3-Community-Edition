@@ -627,13 +627,20 @@ static std::string g_play_mode_chosen; // ==== play mode ==== a Play Mode change
 // load the demo") a demo of another map that has its recorded frames: the game travels there as any map change does, and the map it
 // arrives on shows the demo in the editor (nothing re-run, the player's own game and skater). The demo to show on arrival:
 static std::optional<std::filesystem::path> g_demo_open_on_arrival;
-// ==== names from abroad ==== a picked demo whose name this PC cannot write: a copy with a plain name, which the editor and the copies of
-// the game that render or check it can open
+// ==== names from abroad ==== where files for the copies of the game (rendering, checking) go: the temp folder, or the working folder when the
+// Windows account's name has letters this PC's plain text lacks (their command lines are plain text)
+static std::filesystem::path hand_over_folder(){
+    auto temp=std::filesystem::temp_directory_path();
+    return skate3::io::plain_name(temp)?temp:std::filesystem::current_path();
+}
+// A picked demo whose name this PC cannot write: a copy with a plain name, which the editor and the copies of
+// the game that render or check it can open. One for each demo: the editor reads its demo's file again (Render Video, Validate).
 static std::filesystem::path plain_named_demo(const std::filesystem::path& file){
     if(skate3::io::plain_name(file))return file;
-    const auto copy=std::filesystem::temp_directory_path()/("skate3-demo-"+std::to_string(GetCurrentProcessId())+".s3demo");
-    std::error_code ec;skate3::io::copy_file(file,copy,std::filesystem::copy_options::overwrite_existing,ec);
-    return ec?file:copy;
+    const auto copy=hand_over_folder()/("skate3-demo-"+std::to_string(std::hash<std::wstring>{}(file.wstring()))+".s3demo");
+    std::error_code ec;skate3::io::remove(copy,ec); // (the last copy of a read-only demo is read-only too)
+    skate3::io::copy_file(file,copy,std::filesystem::copy_options::overwrite_existing,ec);
+    return ec?std::filesystem::path{}:copy; // (none, a full disk: "This demo cannot be read")
 }
 // The map a demo was recorded on, beside this game's `map` (a retail world by its name, read from the game's own archives; a custom map:
 // the .blend or pack of that name in the maps folder); nothing, and `why`, when it is not here.
@@ -17405,7 +17412,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(!editor_demo_file){editor_messages.push_back("No demo file is in the editor");return;}
             try{
                 const auto f=replay::demo::read(*editor_demo_file);
-                const auto folder=std::filesystem::temp_directory_path()/"Skate 3 demo inputs";
+                const auto folder=hand_over_folder()/"Skate 3 demo inputs";
                 std::error_code folder_error;skate3::io::create_directories(folder,folder_error);
                 const auto text_file=folder/(editor_demo_file->stem().string()+" inputs.txt");
                 {skate3::io::ofstream out(text_file);out<<replay::demo::inputs_text(f,editor_demo_file->filename().string());}
@@ -17442,7 +17449,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 ?skate3::viewer::custom_maps_folder().parent_path()/"videos":std::filesystem::absolute("local/videos"); // videos\ beside the maps folder (the playtest: gamedata\videos; the dev viewer: local\videos)
             std::error_code folder_error;skate3::io::create_directories(folder,folder_error);
             const auto video=replay::demo::video_path(folder,c,editor_demo_file->stem().string(),[](const std::filesystem::path& f){std::error_code e;return skate3::io::exists(f,e);});
-            const auto take_file=std::filesystem::temp_directory_path()/("skate3-render-take-"+std::to_string(GetCurrentProcessId())+".txt");
+            const auto take_file=hand_over_folder()/("skate3-render-take-"+std::to_string(GetCurrentProcessId())+".txt");
             {skate3::io::ofstream out(take_file);if(studio_ask)out<<studio_ask->edit;else out<<replay::take_text(take);}
             std::vector<std::string> extra{"--hidden","--audio-out","null","--demo-child","--demo-play",editor_demo_file->string(),
                                            "--render",std::to_string(c.width)+"x"+std::to_string(c.height),"--fps",std::to_string(c.fps),"--quality",std::to_string(c.quality),

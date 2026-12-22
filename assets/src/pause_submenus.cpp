@@ -3203,6 +3203,7 @@ bool ObjectQuickMenuScreen::on_input(FeInput in) { // ReceiveInput 825CFEE8
             style_ = style_saved_;
             sub_ = 0; queue_state(9); send_row();
         } else if (key == 5) { // (never true from here: the host pops the screen on it without closed(), the "apply to all" softlock)
+            if (model_.resume_mode == 2 && s.snapshot) s.snapshot(); // HOST: the list takes no Undo step from the catalogue, the whole park needs one
             if (s.apply_style) s.apply_style(style_, true);
             confirm_all();
         }
@@ -3226,7 +3227,10 @@ void ObjectQuickMenuScreen::confirm_all() {
     model_.sim->confirm_all(sub_ == 2, [this](bool yes) {
         if (!is_open() || !model_.sim) return;
         const auto& s = *model_.sim;
-        if (yes) { sub_ = 0; queue_state(9); send_row(); return; }
+        if (yes) { // HOST: cancelling a piece held meanwhile no longer brings back the park of its pick-up (that is the Undo step)
+            model_.picked_from_park = false;
+            sub_ = 0; queue_state(9); send_row(); return;
+        }
         if (s.restore_looks) s.restore_looks();
         if (sub_ == 4) { if (model_.resume_mode != 2) apply_style(style_); }
         else if (s.apply_tint && colour_ < static_cast<int>(s.palette.size())) {

@@ -320,6 +320,7 @@ std::string TasScreen::save(bool as_new) {
         skate3::io::ofstream out(part, std::ios::binary | std::ios::trunc);
         if (!out) return "cannot write " + path.string();
         out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        out.close(); // (a full disk shows here: the file before stays)
         if (!out) return "cannot write " + path.string();
     }
     skate3::io::rename(part, path, ec);
@@ -1576,6 +1577,7 @@ void TasScreen::save_clip(const std::string& name) {
         skate3::io::ofstream out(part, std::ios::binary | std::ios::trunc);
         const auto text = write_input_clip(c);
         out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        out.close();
         if (!out) { message("Cannot write " + path.string()); return; }
     }
     skate3::io::rename(part, path, ec);
