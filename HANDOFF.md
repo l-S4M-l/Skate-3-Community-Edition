@@ -22,6 +22,12 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PLAYTEST 563566 (2026-12-22, CE main 0e907bfc; user: "make sure everything is in main then make playtest")
+- build-dist\playtest refreshed in place (tools/make_test_folder.py), signed: build-dist\sce-release-563566.sig matches both exes. Notes since
+  v.0.4.0: build-dist\discord-563566.md (three messages). Not zipped, nothing pushed. Holds everything on main, so every "not in playtest
+  125727" below is in this one.
+- Checked: the launcher's tests 304 / 304 in its build; the playtest exe hidden and muted from a throwaway folder outside the repo: starts from
+  the ISO alone, 900 frames at University, clean exit, the picture looked at. NOT checked: by hand, online, updating from an older build.
 DRIFTY'S GITHUB MAIN aa9de6c3 MERGED (2026-12-22, CE main session; user: "make sure everything is in main then make playtest")
 - His 8 commits since our push a758ca09: online Death Race and Hall of Meat, the bail's screen effect and bones x-ray, stumbles and bails, the
   name prompt (his entries below). Conflicts: HANDOFF.md, graph_skater.cpp / .hpp and main.cpp, all "keep both"; `physics-parity` and he had made
