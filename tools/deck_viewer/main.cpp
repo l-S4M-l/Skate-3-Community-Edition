@@ -16927,6 +16927,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(clip->first>=to)return "the selection has no ticks of the take";
                 out.resize(static_cast<std::size_t>(to));}
             h.set("tas","1");h.clip=std::make_pair(clip?clip->first:std::uint64_t{0},static_cast<std::uint64_t>(out.size()));h.checks_every=60;
+            h.owner=skate3::online::seal_demo_owner({online_settings.name,skate3::online::hardware::local()}); // (this game's, not the project's or that of the demo it was started from)
             const auto file=replay::demo::History::clip_file(folder,std::filesystem::path(h.map).stem().string(),"-tas");
             std::string error;std::error_code ec;skate3::io::create_directories(folder,ec);
             if(!replay::demo::save(file,h,out,{},{},{},&error))return "the demo could not be written: "+error;

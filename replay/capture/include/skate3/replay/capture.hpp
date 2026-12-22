@@ -217,10 +217,11 @@ public:
     }
     // `time` is the game's simulation time, which restarts near 0 whenever the board is reset (a respawn, the wipeout
     // teleport, Go To Marker: DeckLab::reset clears its tick count). DataSysMan keeps recording across those (no
-    // ResetSystem), so the recording keeps its own clock: a cut that would go back in time continues one step after the
-    // last frame (offset_), and the frames stay in time order for sample()'s binary search and first() / seconds().
-    // HOST: time the game ran on unrecorded (online under a pause menu, the object dropper: kHold) is a cut too, one step long; the
-    // skater would glide from where he was left to where he is found for as long as the menu was up.
+    // ResetSystem), so the recording keeps its own clock: a cut that would go back in time continues after the last frame
+    // (offset_), and the frames stay in time order for sample()'s binary search and first() / seconds().
+    // HOST: time the game ran on unrecorded (online under a pause menu, the object dropper: kHold) is a cut too: the skater would
+    // glide from where he was left to where he is found for as long as the menu was up. After either the clock stands as many steps on
+    // as the history's ticks (stamp; one without them): Render Video places an edit's times by the ticks alone (main.cpp edit_render).
     // `extra` (optional) builds the frame's extra record; it is called only for a frame that is kept, with true for the first
     // frame after clear() (a recording that starts over).
     void capture(double time, bool cut, const render::TransformSnapshot& snapshot, const std::vector<render::Mat4>& joints,
@@ -241,8 +242,10 @@ public:
         if (!wants_capture(time, cut)) return;
         time += offset_;
         if (!samples_.empty() && (time <= samples_.back().time || time > samples_.back().time + kHold)) { // time ran backwards (a reset / reload) or on without a recording: a cut, on the recording's clock
-            offset_ += samples_.back().time + kStep - time;
-            time = samples_.back().time + kStep;
+            const Sample& last = samples_.back();
+            const double next = next_tick_ > last.tick ? last.time + kStep * static_cast<double>(next_tick_ - last.tick) : std::max(time, last.time + kStep);
+            offset_ += next - time;
+            time = next;
             cut = true;
         }
         Sample s{time, cut, snapshot, joints, camera, hips, actors()};

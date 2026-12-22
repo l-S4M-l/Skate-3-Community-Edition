@@ -98,6 +98,7 @@ void write_bundle(const std::filesystem::path& file, const Bundle& b) {
         skate3::io::ofstream out(part, std::ios::binary | std::ios::trunc);
         if (!out) throw std::runtime_error("cannot write " + file.filename().string());
         out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        out.close(); // (a full disk shows here at the latest: the old file stays)
         if (!out) throw std::runtime_error("cannot write " + file.filename().string());
     }
     std::error_code ec;
