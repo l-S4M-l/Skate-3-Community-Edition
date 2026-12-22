@@ -40,6 +40,17 @@ RENDER: SHADER COMPILES TWO TO THREE TIMES SHORTER (2026-12-22, branch `fast-com
 - Found, NOT fixed: the row above it, Custom Meshes, is saved as `online_custom_meshes` but main.cpp never reads that key back, so it is on
   again at every start.
 - State: committed on the branch, NOT merged, NOT pushed.
+REVIEW FOLLOW-UP (2026-12-22, branch `review-follow-up` from CE main 684d337d, worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, the "bug shi"
+  side session). Found by the reviewers while self-review-dec22 went to skate 3 cpp (cpp main 52944c6c).
+- State: MERGED into CE main 9a14dc21 (2026-12-22, user: "Yes" to merging it), not pushed. Not in playtest 125727.
+- A controller profile on the PC keyboard holds nothing while a chat line / name is typed, nor until its keys are let go (pad_typing, at the
+  pad read). The old check compared slot_source with "Keyboard"; it is "Keyboard, <profile>", so X pressed A and Enter pressed Start.
+- Play Mode / Call Skater after a Challenge Map trip drop --mission-inspect: he was put back at the trip's destination.
+- skate.Park: colour / style "apply to all" with a fresh piece in hand takes its Undo step.
+- A game folder with a name in another alphabet stops the start with "move the game to another folder" (prepare(), tested).
+- Checked: ctest 265 / 265; the Undo step in a hidden StartPark run of this build (the exact old colour comes back, the placed piece stays).
+- Not checked: typing with a keyboard profile, Play Mode / Call Skater after a trip.
+
 SELF-REVIEW OF THE FIRST THREE DAYS AFTER THE RELEASE (2026-12-22, branch `self-review-dec22` from CE main b0ec2a1d, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, the CE main session's "bug shi" side session; user: "just check your code and look for bugs").
   35 commits of that session read again by reviewers whose findings others tried to disprove; the ones that held are fixed.
