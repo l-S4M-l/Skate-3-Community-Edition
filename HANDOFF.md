@@ -22,6 +22,13 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+CUSTOM MESHES STAYS OFF AFTER A RESTART (2026-12-22, branch `custom-meshes-setting` from CE main 3817aacd, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user: "Fix it")
+- Mods > Other > Custom Meshes was saved to config.ini (`online_custom_meshes`) but never read back, so every start had it on. main.cpp now
+  takes it from the file at the config load; a choice made in play still wins on the next map. No other key of the file had this.
+- Checked: ctest 268 / 268; with the file saying off, the row shows On in the old build and Off in this one; the pad turns it off and it is saved.
+- NOT checked: another player's custom character online with it off after a restart.
+- State: committed on the branch, NOT merged, NOT pushed. Not in playtest 563566.
 PLAYTEST 563566 (2026-12-22, CE main 0e907bfc; user: "make sure everything is in main then make playtest")
 - build-dist\playtest refreshed in place (tools/make_test_folder.py), signed: build-dist\sce-release-563566.sig matches both exes. Notes since
   v.0.4.0: build-dist\discord-563566.md (three messages). Not zipped, nothing pushed. Holds everything on main, so every "not in playtest
@@ -53,8 +60,7 @@ RENDER: SHADER COMPILES TWO TO THREE TIMES SHORTER (2026-12-22, branch `fast-com
 - Mods > Other > Shader Compile Notice (config.ini `shader_notice`, on by default; user: "make it so the user can toggle off the compile shader
   thing"): off, the "Compiling shaders" words and bar are not drawn; the shaders compile as before. Seen: the row flipped by the pad and saved, the
   notice there and gone in a cold start; ctest 266 / 266.
-- Found, NOT fixed: the row above it, Custom Meshes, is saved as `online_custom_meshes` but main.cpp never reads that key back, so it is on
-  again at every start.
+- Found there: Custom Meshes forgot Off at every start; fixed on `custom-meshes-setting` (entry above).
 - State: MERGED into CE main b9781113 (2026-12-22, user: "Merge it"), not pushed. Not in playtest 125727. Together with review-follow-up: ctest 266 / 266,
   `--validation` 0 messages at University and after travel to Skate 2.
 REVIEW FOLLOW-UP (2026-12-22, branch `review-follow-up` from CE main 684d337d, worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, the "bug shi"
