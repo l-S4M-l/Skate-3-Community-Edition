@@ -34,6 +34,54 @@ bool fast::active() {
     static const bool hardware = cpu_has_fma3();
     return hardware && wanted().load(std::memory_order_relaxed);
 }
+bool fast::reference_build(const JointBuildOps& o) {
+    if (!active()) return false;
+    static const FeatureOps r = reference_feature_candidate();
+    const auto& x = o.feature;
+    return x.vector.add == r.vector.add && x.vector.multiply == r.vector.multiply && x.vector.fused_multiply_add == r.vector.fused_multiply_add &&
+           x.negative_multiply_subtract == r.negative_multiply_subtract && x.dot3 == r.dot3;
+}
+bool fast::add4(VectorWords& r, const VectorWords& a, const VectorWords& b) {
+    const __m128i x = load(a), y = load(b);
+    if (any_nan(x) || any_nan(y)) return false;
+    r = store(flush4(pi(_mm_add_ps(ps(flush4(x)), ps(flush4(y))))));
+    return true;
+}
+bool fast::sub4(VectorWords& r, const VectorWords& a, const VectorWords& b) { // a + (-b)
+    const __m128i x = load(a), y = _mm_xor_si128(load(b), sign4());
+    if (any_nan(x) || any_nan(y)) return false;
+    r = store(flush4(pi(_mm_add_ps(ps(flush4(x)), ps(flush4(y))))));
+    return true;
+}
+bool fast::mul4(VectorWords& r, const VectorWords& a, const VectorWords& b) {
+    const __m128i x = load(a), y = load(b);
+    if (any_nan(x) || any_nan(y)) return false;
+    r = store(flush4(pi(_mm_mul_ps(ps(flush4(x)), ps(flush4(y))))));
+    return true;
+}
+bool fast::madd4(VectorWords& r, const VectorWords& a, const VectorWords& b, const VectorWords& c) {
+    const __m128i x = load(a), y = load(b), z = load(c);
+    if (any_nan(x) || any_nan(y) || any_nan(z)) return false;
+    r = store(flush4(pi(_mm_fmadd_ps(ps(flush4(x)), ps(flush4(y)), ps(flush4(z))))));
+    return true;
+}
+bool fast::nmsub4(VectorWords& r, const VectorWords& a, const VectorWords& b, const VectorWords& c) { // -fma(a, b, -c), signs by xor as Row
+    const __m128i x = load(a), y = load(b), z = load(c);
+    if (any_nan(x) || any_nan(y) || any_nan(z)) return false;
+    const __m128 t = _mm_fmadd_ps(ps(flush4(x)), ps(flush4(y)), ps(_mm_xor_si128(flush4(z), sign4())));
+    r = store(flush4(_mm_xor_si128(pi(t), sign4())));
+    return true;
+}
+std::uint32_t fast::dot3(const VectorWords& a, const VectorWords& b) { // (p0 + p1) + (p2 + 0); anything not finite, NaN operands too: 7FC00000
+    const __m128i p = _mm_and_si128(flush4(pi(_mm_mul_ps(ps(flush4(load(a))), ps(flush4(load(b)))))), _mm_setr_epi32(-1, -1, -1, 0));
+    const __m128 s = ps(flush4(pi(_mm_hadd_ps(ps(p), ps(p)))));
+    const auto w = flush(static_cast<std::uint32_t>(_mm_cvtsi128_si32(pi(_mm_add_ss(s, _mm_movehdup_ps(s))))));
+    return (w & 0x7F800000u) == 0x7F800000u ? 0x7FC00000u : w;
+}
+VectorWords fast::perm(const VectorWords& a, const VectorWords& b, const VectorWords& c) { // a guest byte k sits at k ^ 3 in host-order words
+    const __m128i m = load(c), k = _mm_xor_si128(_mm_and_si128(m, _mm_set1_epi8(15)), _mm_set1_epi8(3));
+    return store(_mm_blendv_epi8(_mm_shuffle_epi8(load(a), k), _mm_shuffle_epi8(load(b), k), _mm_slli_epi32(m, 3))); // bit 4 of a control byte: from b
+}
 void set_reference_fast_path(bool enabled) { wanted().store(enabled, std::memory_order_relaxed); }
 bool reference_fast_path_active() { return fast::active(); }
 } // namespace skate3::research

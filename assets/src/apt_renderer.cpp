@@ -805,13 +805,12 @@ void AptPlayer::advance(AptInstance& inst) {
         else { apply_frame(inst, next); inst.frame_ = next; }
         queue_actions(inst, inst.frame_);
     }
-    std::vector<AptInstance*> children;
+    std::vector<std::pair<std::int32_t, AptInstance*>> children;
     children.reserve(inst.children_.size());
-    for (auto& [d, c] : inst.children_) children.push_back(c.get());
-    for (auto* c : children) {
-        // A frame script may have removed it in the meantime.
-        const bool alive = std::any_of(inst.children_.begin(), inst.children_.end(), [c](const auto& e) { return e.second.get() == c; });
-        if (alive) advance(*c);
+    for (auto& [d, c] : inst.children_) children.emplace_back(d, c.get());
+    for (const auto& [depth, c] : children) {
+        // A frame script may have removed it in the meantime. (A child keeps its depth for life; a scan of them all was a fifth of the main thread.)
+        if (const auto at = inst.children_.find(depth); at != inst.children_.end() && at->second.get() == c) advance(*c);
     }
 }
 

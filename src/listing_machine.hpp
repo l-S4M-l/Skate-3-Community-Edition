@@ -7,6 +7,7 @@
 // lowering is the reference for every operation (see research/JOINTS.md).
 // Nothing here is hardware-verified Xbox arithmetic.
 #include "skate3/joint_builder.hpp"
+#include "vmx_reference_fast.hpp"
 #include <array>
 #include <bit>
 #include <cstdint>
@@ -72,20 +73,21 @@ struct Machine {
     Cr cr6{};
     std::uint32_t ctr{};
     std::uint32_t (*dot4_policy)(const V&, const V&) = nullptr;
+    bool simd = fast::reference_build(o); // HOST performance: `o` is the reference backend: its lane operations four at once, bit-identical
 
     template<class F> static V lanes(F fn) { V out; for (unsigned i = 0; i < 4; ++i) out[i] = fn(i); return out; }
-    V add(const V& a, const V& b) const { return lanes([&](unsigned i) { return w32(o.feature.vector.add(f32(a[i]), f32(b[i]))); }); }
+    V add(const V& a, const V& b) const { V out; return simd && fast::add4(out, a, b) ? out : lanes([&](unsigned i) { return w32(o.feature.vector.add(f32(a[i]), f32(b[i]))); }); }
     V sub(const V& a, const V& b) const { // vsubfp: a + (-b), sign flip exact
-        return lanes([&](unsigned i) { return w32(o.feature.vector.add(f32(a[i]), f32(b[i] ^ 0x80000000u))); });
+        V out; return simd && fast::sub4(out, a, b) ? out : lanes([&](unsigned i) { return w32(o.feature.vector.add(f32(a[i]), f32(b[i] ^ 0x80000000u))); });
     }
-    V mul(const V& a, const V& b) const { return lanes([&](unsigned i) { return w32(o.feature.vector.multiply(f32(a[i]), f32(b[i]))); }); }
+    V mul(const V& a, const V& b) const { V out; return simd && fast::mul4(out, a, b) ? out : lanes([&](unsigned i) { return w32(o.feature.vector.multiply(f32(a[i]), f32(b[i]))); }); }
     V madd(const V& a, const V& b, const V& c) const { // vmaddfp/vmaddfp128/vmaddcfp128: a*b + c
-        return lanes([&](unsigned i) { return w32(o.feature.vector.fused_multiply_add(f32(a[i]), f32(b[i]), f32(c[i]))); });
+        V out; return simd && fast::madd4(out, a, b, c) ? out : lanes([&](unsigned i) { return w32(o.feature.vector.fused_multiply_add(f32(a[i]), f32(b[i]), f32(c[i]))); });
     }
     V nmsub(const V& a, const V& b, const V& c) const { // vnmsubfp(128): -(a*b - c)
-        return lanes([&](unsigned i) { return w32(o.feature.negative_multiply_subtract(f32(a[i]), f32(b[i]), f32(c[i]))); });
+        V out; return simd && fast::nmsub4(out, a, b, c) ? out : lanes([&](unsigned i) { return w32(o.feature.negative_multiply_subtract(f32(a[i]), f32(b[i]), f32(c[i]))); });
     }
-    V dot3(const V& a, const V& b) const { const auto d = o.feature.dot3(a, b); return {d, d, d, d}; }
+    V dot3(const V& a, const V& b) const { const auto d = simd ? fast::dot3(a, b) : o.feature.dot3(a, b); return {d, d, d, d}; }
     V dot4(const V& a, const V& b) const { // vmsum4fp128: explicit policy, never defaulted
         if (!dot4_policy) throw std::invalid_argument("vmsum4fp needs an explicit dot4 policy");
         const auto d = dot4_policy(a, b); return {d, d, d, d};
@@ -111,7 +113,8 @@ struct Machine {
     static V from_bytes(const std::array<std::uint8_t, 16>& b) {
         return lanes([&](unsigned i) { return std::uint32_t{b[4 * i]} << 24 | std::uint32_t{b[4 * i + 1]} << 16 | std::uint32_t{b[4 * i + 2]} << 8 | b[4 * i + 3]; });
     }
-    static V perm(const V& a, const V& b, const V& c) { // vperm: bytes of a||b chosen by c & 31
+    V perm(const V& a, const V& b, const V& c) const { // vperm: bytes of a||b chosen by c & 31
+        if (simd) return fast::perm(a, b, c);
         std::array<std::uint8_t, 16> out{};
         for (unsigned k = 0; k < 16; ++k) { const unsigned s = byte_of(c, k) & 31u; out[k] = s < 16 ? byte_of(a, s) : byte_of(b, s - 16); }
         return from_bytes(out);
