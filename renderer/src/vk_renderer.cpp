@@ -8716,6 +8716,7 @@ struct VulkanRenderer::Impl {
         auto result=vkCreatePipelineCache(device,&info,nullptr,&map_pipeline_cache);
         if(result!=VK_SUCCESS&&!data.empty()) {data.clear();info.initialDataSize=0;info.pInitialData=nullptr;result=vkCreatePipelineCache(device,&info,nullptr,&map_pipeline_cache);}
         if(result!=VK_SUCCESS)map_pipeline_cache=VK_NULL_HANDLE;
+        map_cache_on_disk=data.size();
         if(!data.empty()&&map_pipeline_cache) { // ==== shader caches ==== its time is its last use (remove_stale_map_caches keeps the newest)
             std::error_code ec;skate3::io::last_write_time(map_cache_path(),std::filesystem::file_time_type::clock::now(),ec);
         }
@@ -8724,12 +8725,14 @@ struct VulkanRenderer::Impl {
     // (==== compile slots ==== several compiles end on their own threads: one writer at a time. The driver's cache object is
     // internally synchronized, so its data is read while other compiles add to it.)
     std::mutex map_cache_save_lock;
+    std::size_t map_cache_on_disk=0; // bytes loaded or last saved. The cache only grows: the same size is the same data
     void save_map_pipeline_cache() {
         if(!map_pipeline_cache)return;
         const std::lock_guard save_lock(map_cache_save_lock);
         try {
             std::size_t size=0;
             if(vkGetPipelineCacheData(device,map_pipeline_cache,&size,nullptr)!=VK_SUCCESS)return;
+            if(size==map_cache_on_disk)return; // the finished set waits for this: ~0.5 s for 300 MB, for nothing on a start with all cached
             if(size>map_cache_limit){std::cout<<"LOADING pipeline_cache not saved: bytes="<<size<<" limit="<<map_cache_limit<<'\n';return;}
             std::vector<char> data(size);
             if(vkGetPipelineCacheData(device,map_pipeline_cache,&size,data.data())!=VK_SUCCESS)return;
@@ -8740,7 +8743,7 @@ struct VulkanRenderer::Impl {
             auto temp=destination;temp+="."+std::to_string(GetCurrentProcessId())+".tmp";
             {skate3::io::ofstream file(temp,std::ios::binary|std::ios::trunc);file.write(reinterpret_cast<const char*>(envelope.data()),24);file.write(data.data(),static_cast<std::streamsize>(size));file.close();if(!file)return;}
             if(!MoveFileExW(skate3::io::long_path(temp).c_str(),skate3::io::long_path(destination).c_str(),MOVEFILE_REPLACE_EXISTING)) {std::error_code ec;skate3::io::remove(temp,ec);}
-            else std::cout<<"LOADING pipeline_cache saved bytes="<<size<<'\n';
+            else{map_cache_on_disk=size;std::cout<<"LOADING pipeline_cache saved bytes="<<size<<'\n';}
         }catch(...){ /* Optional optimization; no gameplay dependency. */ }
     }
 

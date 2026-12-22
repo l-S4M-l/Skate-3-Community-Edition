@@ -1358,5 +1358,7 @@ and it adds like alot of debug shi we might need but also add in there shader co
   the write by the debugger, 2 of 12 launches crashed at the same instruction. With one compile alone first: one thread, 8 of 8.
 - **Fix** (vk_renderer.cpp `set_up_driver`): before the first set's threads start, one tiny pipeline compiles alone, with a value no launch
   had before in a constant its shader does not have, so no cache answers for it. About 15 ms, once a launch, and only when a compile is due.
+- **In the game** (final build under cdb, a breakpoint on the set-up, `SKATE3_SHADER_SALT` 5 and then 6 so that nothing was cached): in both launches
+  one thread came there once, from `set_up_driver`, before the sets' threads started. So the unseen value does make the pipeline new each launch.
 - Perhaps what a tester had on 2026-12-10 ("new version insta crashes and my graphics driver gives crash report now", 0xC0000005, vk_renderer.cpp
   "shader safety"): no dump from them, so not proven. Safe mode stays as it is. It is NOT an explanation for a compile that never ends (section 34).
