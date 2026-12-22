@@ -28,7 +28,7 @@ CUSTOM MESHES STAYS OFF AFTER A RESTART (2026-12-22, branch `custom-meshes-setti
   takes it from the file at the config load; a choice made in play still wins on the next map. No other key of the file had this.
 - Checked: ctest 268 / 268; with the file saying off, the row shows On in the old build and Off in this one; the pad turns it off and it is saved.
 - NOT checked: another player's custom character online with it off after a restart.
-- State: committed on the branch, NOT merged, NOT pushed. Not in playtest 563566.
+- State: MERGED into CE main 488303d7 (2026-12-22, user: "merge it"), not pushed. Not in playtest 563566.
 PLAYTEST 563566 (2026-12-22, CE main 0e907bfc; user: "make sure everything is in main then make playtest")
 - build-dist\playtest refreshed in place (tools/make_test_folder.py), signed: build-dist\sce-release-563566.sig matches both exes. Notes since
   v.0.4.0: build-dist\discord-563566.md (three messages). Not zipped, nothing pushed. Holds everything on main, so every "not in playtest
