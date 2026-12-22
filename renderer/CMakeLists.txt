@@ -195,13 +195,14 @@ set_property(GLOBAL PROPERTY SKATE3_WEATHER_SHADERS ${SKATE3_WEATHER_SHADERS})
 # translated world programs (the district, merged skate.Park objects, dropper props) and `character` with only the character programs
 # (skater, board, living-world actors, hair); map_world.vert is map.vert without the character fog output for the world pipelines.
 # Each map pipeline compiles the variant its draws need: one shader with both program sets made a cold driver compile take minutes.
-set(SKATE3_MAP_world_FLAGS -DSKATE3_MAP_SPLIT=1)
+# ==== squeeze ==== SKATE3_PC_MATH (shaders/native_math.glsl): the programs in a PC GPU's arithmetic, not the console's
+set(SKATE3_MAP_world_FLAGS -DSKATE3_MAP_SPLIT=1 -DSKATE3_PC_MATH=1)
 set(SKATE3_MAP_world_DEPENDENCY)
 if(_skate3_native_world)
   list(APPEND SKATE3_MAP_world_FLAGS -DSKATE3_NATIVE_WORLD=1 ${SKATE3_NATIVE_INCLUDE_FLAGS})
   list(APPEND SKATE3_MAP_world_DEPENDENCY "${SKATE3_NATIVE_WORLD_INC}")
 endif()
-set(SKATE3_MAP_character_FLAGS -DSKATE3_MAP_SPLIT=1)
+set(SKATE3_MAP_character_FLAGS -DSKATE3_MAP_SPLIT=1 -DSKATE3_PC_MATH=1)
 set(SKATE3_MAP_character_DEPENDENCY)
 if(_skate3_native_character)
   list(APPEND SKATE3_MAP_character_FLAGS -DSKATE3_NATIVE_CHARACTER=1 ${SKATE3_NATIVE_INCLUDE_FLAGS})
@@ -234,7 +235,7 @@ foreach(variant_shader IN ITEMS world:map.frag character:map.frag world:map.vert
     COMMAND Vulkan::glslc --target-env=vulkan1.3 -O -Werror ${_shader_format} ${SKATE3_MAP_${variant}_FLAGS}
             "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}" -o "${out}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}" ${SKATE3_MAP_${variant}_DEPENDENCY}
-            "${SKATE3_PAINT_GLSL}" ${SKATE3_FRAME_GLSL}
+            "${SKATE3_PAINT_GLSL}" ${SKATE3_FRAME_GLSL} "${CMAKE_CURRENT_SOURCE_DIR}/shaders/native_math.glsl"
     COMMENT "glslc ${shader} (${variant} variant)"
     VERBATIM)
   if(_shader_format)

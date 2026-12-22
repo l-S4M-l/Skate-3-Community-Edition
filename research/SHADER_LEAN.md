@@ -49,6 +49,8 @@ frame time changes. The world library's compile time does not follow its size: 4
 | that + implicit-derivative `texture()` for the `*_grad` fetch macros | 1.83 ms (-5.8 %; 3 runs) | 1.18 ms | 0.493 ms | 102 px, <= 2 levels |
 | the world bank reads doubled (measurement) | 2.182 ms | 1.558 ms (+0.307) | | |
 
+- (2026-12-22: both rows above are in the build now, `SKATE3_PC_MATH`, PERFORMANCE.md section 24. In the slim pipelines, with the rest
+  of the shader gone, they are worth 0.11 .. 0.28 ms of a ~1 ms frame.)
 - The programs' own arithmetic is not where the time is: giving the compiler every freedom saves 2.3 %; cheaper sampling another
   3.5 %. A hand rewrite of all 86 programs cannot do much better than this (~6 % of GPU time at the default settings, less with
   the Graphics Overhaul blocks on) unless it changes what a program computes.
@@ -1339,3 +1341,24 @@ and it adds like alot of debug shi we might need but also add in there shader co
   SHADER_COMPILE t=17.1s thread=26816 start: whole base set off=0x6000000 running=3 slots=4 free_ram_mb=37283 commit_free_mb=30694
   SHADER_COMPILE t=47.1s thread=26816 still running: [whole base set off=0x6000000 30s] free_ram_mb=34819 commit_free_mb=28148
   ```
+
+## 35. Two first compiles at once crash NVIDIA's driver (found and fixed 2026-12-22, branch `perf-squeeze`)
+
+- **Seen**: the game gone (0xC0000005 in nvoglv64.dll +0xdf84ee, driver 610.47: a read through a null pointer), on a map compile thread
+  inside vkCreateGraphicsPipelines, with four or five of them in the driver. Twice on this PC: the user's own game on 2026-12-20 20:39 and a test
+  run on 2026-12-22 (Skate 1's first visit with everything else in the cache; the same run again was fine). Windows had kept both dumps
+  (`%LOCALAPPDATA%\CrashDumps`; cdb.exe of the WinDbg Store package reads them: `.ecxr; k`, `~*k`).
+- **Cause**, read in the driver's code: each real compile asks for flags of the driver's ray tracing compiler; the first to ask loads
+  nvrtum64.dll. "Not set up yet" is tested and written with no lock, and the set-up lets go of its own lock before it is marked done: a
+  second thread that passed the test in the same moment then empties the table pointer the first one is about to call through.
+- **When**: only at a process's first real compile. A pipeline the driver has on disk (0.1 ms) does not come there, nor does a try from
+  the cache alone. So the common case is a start with everything cached, then a map or a look for the first time: several compiles start at once.
+- **Shown outside the game** (a 60-line program, eight compiles let go together; in the shared notes, `nvidia-first-compile-crash`): no crash
+  in 240 plain launches, but in 2 of 8 launches two or three threads were in the set-up; with the first thread held between the test and
+  the write by the debugger, 2 of 12 launches crashed at the same instruction. With one compile alone first: one thread, 8 of 8.
+- **Fix** (vk_renderer.cpp `set_up_driver`): before the first set's threads start, one tiny pipeline compiles alone, with a value no launch
+  had before in a constant its shader does not have, so no cache answers for it. About 15 ms, once a launch, and only when a compile is due.
+- **In the game** (final build under cdb, a breakpoint on the set-up, `SKATE3_SHADER_SALT` 5 and then 6 so that nothing was cached): in both launches
+  one thread came there once, from `set_up_driver`, before the sets' threads started. So the unseen value does make the pipeline new each launch.
+- Perhaps what a tester had on 2026-12-10 ("new version insta crashes and my graphics driver gives crash report now", 0xC0000005, vk_renderer.cpp
+  "shader safety"): no dump from them, so not proven. Safe mode stays as it is. It is NOT an explanation for a compile that never ends (section 34).

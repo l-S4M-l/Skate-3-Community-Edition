@@ -868,7 +868,7 @@ struct VulkanRenderer::Impl {
     // reject hidden pixels early; each model keeps its own index order). SKATE3_WORLD_SORT=0 draws them in index order (A / B).
     // ==== performance mode ==== a piece keeps its range's Range::prepass (a split_prepass range is all one kind) and pieces of
     // different kinds are not joined: the Performance Mode pre-pass draws the prepass ranges only.
-    struct SortPiece { float distance; std::uint32_t order, first, count; bool cull_back, prepass, full, alpha; };
+    struct SortPiece { float distance; std::uint32_t order, first, count; bool cull_back, prepass, full, alpha; std::uint8_t plain; };
     std::vector<SortPiece> sort_pieces;
     void sort_world_nearest_first(CulledRanges& visible, Vec3 eye) {
         static const bool on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_WORLD_SORT") == 0 && v && *v == '0'; std::free(v); return !off; }();
@@ -886,7 +886,7 @@ struct VulkanRenderer::Impl {
             std::uint32_t at = r.first;
             while (at < end) {
                 if (c == clusters.end() || c->first != at) { // not on a cluster boundary: keep the rest of the range whole
-                    sort_pieces.push_back({0.f, static_cast<std::uint32_t>(sort_pieces.size()), at, end - at, r.cull_back, r.prepass, r.full, r.alpha});
+                    sort_pieces.push_back({0.f, static_cast<std::uint32_t>(sort_pieces.size()), at, end - at, r.cull_back, r.prepass, r.full, r.alpha, r.plain});
                     break;
                 }
                 const std::uint32_t group = c->group;
@@ -901,9 +901,9 @@ struct VulkanRenderer::Impl {
                     }
                     piece_end = c->first + c->count;
                 }
-                if (piece_end <= at) { sort_pieces.push_back({0.f, static_cast<std::uint32_t>(sort_pieces.size()), at, end - at, r.cull_back, r.prepass, r.full, r.alpha}); break; }
+                if (piece_end <= at) { sort_pieces.push_back({0.f, static_cast<std::uint32_t>(sort_pieces.size()), at, end - at, r.cull_back, r.prepass, r.full, r.alpha, r.plain}); break; }
                 piece_end = std::min(piece_end, end);
-                sort_pieces.push_back({distance, static_cast<std::uint32_t>(sort_pieces.size()), at, piece_end - at, r.cull_back, r.prepass, r.full, r.alpha});
+                sort_pieces.push_back({distance, static_cast<std::uint32_t>(sort_pieces.size()), at, piece_end - at, r.cull_back, r.prepass, r.full, r.alpha, r.plain});
                 at = piece_end;
             }
         }
@@ -912,9 +912,9 @@ struct VulkanRenderer::Impl {
         for (const SortPiece& s : sort_pieces) {
             auto& out = visible.ranges;
             if (!out.empty() && out.back().first + out.back().count == s.first && out.back().cull_back == s.cull_back && out.back().prepass == s.prepass &&
-                out.back().full == s.full && out.back().alpha == s.alpha)
+                out.back().full == s.full && out.back().alpha == s.alpha && out.back().plain == s.plain)
                 out.back().count += s.count;
-            else out.push_back({s.first, s.count, s.cull_back, 0.f, s.prepass, s.full, s.alpha});
+            else out.push_back({s.first, s.count, s.cull_back, 0.f, s.prepass, s.full, s.alpha, s.plain});
         }
     }
     struct TimingView {
@@ -950,7 +950,11 @@ struct VulkanRenderer::Impl {
         std::sort(order.begin(), order.begin() + static_cast<std::ptrdiff_t>(marks));
         for (std::size_t k = 0; k < marks; ++k) {
             const auto [t, n] = order[k];
-            if (previous >= 0) { passes_ms[n] += static_cast<double>(t - previous_t) * static_cast<double>(limits.timestampPeriod) * 1e-6; passes_from[n] = static_cast<std::uint32_t>(previous); }
+            if (previous >= 0) {
+                const double ms = static_cast<double>(t - previous_t) * static_cast<double>(limits.timestampPeriod) * 1e-6;
+                passes_ms[n] += ms; passes_from[n] = static_cast<std::uint32_t>(previous);
+                if (sweep_tag[frame]) sweep_windows[sweep_tag[frame]].passes[n] += ms; // ==== squeeze ====
+            }
             previous = static_cast<std::int32_t>(n);
             previous_t = t;
             any = true;
@@ -967,6 +971,165 @@ struct VulkanRenderer::Impl {
         ++passes_windows;
         passes_ms.fill(0.0);
         passes_frames = 0;
+    }
+    // ==== squeeze ==== (research/PERFORMANCE.md section 24; user 2026-12-21: "make all stuff you change togglable in so you can disable
+    // them and measure difference instead of making like loads of build") that day's speed-ups, a bit each, all on.
+    // SKATE3_PERF_OFF=<hex>: these off for the run. SKATE3_PERF_SWEEP="name:off=<hex>;name:mask=<hex>;name:dir=<folder>;...": each try by
+    // turns inside one run, a window of plain frames before and after every one (SKATE3_PERF_WINDOW frames, 40), its cost against
+    // them printed as PERF_SWEEP lines (with SKATE3_GPU_TIMING=1; each pass's too with SKATE3_GPU_PASSES=1). off: those bits off; mask:
+    // these map.frag blocks out as well (s3_frame_off); dir: the map's fragment shaders from <folder>/world.spv and character.spv
+    // (SKATE3_PERF_SHADERS=<folder>: the whole run's).
+    enum PerfBit : std::uint32_t {
+        perf_slim = 1,            // the slim world pipeline for plain materials (map.frag s3_slim)
+        perf_program_slim = 2,    // the map's four largest programs a slim pipeline each
+        perf_slim_cut = 4,        // the slim ones for alpha-tested materials (trees) too
+        perf_sky = 8,             // the sky's program a pipeline of its own
+        perf_char_slim = 0x10,    // the characters' slim pipeline
+        perf_keep_depth = 0x20,   // no second depth write in the world pass for what the pre-pass wrote
+        perf_actor_depth = 0x40,  // the characters' solid triangles in the pre-pass, before the world
+        perf_group = 0x80,        // the opaque world drawn a pipeline after another, not nearest first (the pre-pass holds its depth)
+        perf_glow_cull = 0x100,   // painted glow: only what is in view, no pass at all without any
+        perf_lamp_paint = 0x200,  // painted lamps left out of the glow pass while they are off
+        perf_glow_box = 0x400,    // the painted glow's passes only where it is on the screen
+        perf_paced = 0x800,       // at most every 1 / 150 s, not every frame: the live reflection cube a face, the scene meter
+        perf_overlap = 0x2000     // the host builds the next frame while this one is drawn (FrameParams::inputs_taken)
+    };
+    static std::string perf_env(const char* name) {
+        char* v = nullptr;
+        std::size_t n = 0;
+        std::string s;
+        if (_dupenv_s(&v, &n, name) == 0 && v) s = v;
+        std::free(v);
+        return s;
+    }
+    std::uint32_t perf_bits = ~static_cast<std::uint32_t>(std::strtoul(perf_env("SKATE3_PERF_OFF").c_str(), nullptr, 16));
+    std::uint32_t perf = perf_bits; // this frame's (a sweep's try has some off)
+    struct SweepWords { std::vector<std::uint32_t> world, character; };
+    static std::shared_ptr<const SweepWords> read_sweep_words(const std::string& folder) {
+        const auto read = [&](const char* name) {
+            skate3::io::ifstream f(std::filesystem::path(folder) / name, std::ios::binary);
+            const std::string bytes((std::istreambuf_iterator<char>(f)), {});
+            if (bytes.empty() || bytes.size() % 4) throw std::runtime_error("SKATE3_PERF_SWEEP / SKATE3_PERF_SHADERS: no shader " + folder + "/" + name);
+            std::vector<std::uint32_t> words(bytes.size() / 4);
+            std::memcpy(words.data(), bytes.data(), bytes.size());
+            return words;
+        };
+        return std::make_shared<const SweepWords>(SweepWords{read("world.spv"), read("character.spv")});
+    }
+    std::shared_ptr<const SweepWords> perf_shaders = [] { const auto folder = perf_env("SKATE3_PERF_SHADERS"); return folder.empty() ? nullptr : read_sweep_words(folder); }();
+    static constexpr std::size_t set_pipelines = 24; // (mp_count)
+    struct SweepTry {
+        std::string name;
+        std::uint32_t off = 0, mask = 0;
+        std::shared_ptr<const SweepWords> words;
+        std::future<std::array<VkPipeline, set_pipelines>> pending;
+        std::array<VkPipeline, set_pipelines> set{};
+        std::array<std::uint32_t, 5> programs{}; // its per-program pipelines'
+        std::uint32_t set_off = 0; // the frame mask its set was made for (with `mask`)
+        bool own_set() const { return mask != 0u || words != nullptr; }
+        std::vector<double> gpu, wall, record; // the paired differences, ms
+        std::array<double, pass_marks> passes{}; // their sums
+    };
+    // (medians: a window's frames, a try's pairs: one stolen frame moves neither)
+    static double median(std::vector<double> v) {
+        if (v.empty()) return 0.0;
+        const auto middle = v.begin() + static_cast<std::ptrdiff_t>(v.size() / 2);
+        std::nth_element(v.begin(), middle, v.end());
+        return *middle;
+    }
+    struct SweepWindow { std::vector<double> gpu, wall, record; std::array<double, pass_marks> passes{}; };
+    std::vector<SweepTry> sweep = read_perf_sweep();
+    std::map<std::uint64_t, SweepWindow> sweep_windows; // by window number: even plain frames, odd a try's
+    std::array<std::uint64_t, 2> sweep_tag{};           // per frame slot, the window its last submit belongs to (0: none)
+    std::uint64_t sweep_window = 2;
+    std::uint32_t sweep_frame = 0;
+    int sweep_now = -1;       // this frame's try
+    bool sweep_ready = false; // every try's own set is compiled, for this frame's mask
+    SweepWindow sweep_base;   // each plain window's medians
+    std::chrono::steady_clock::time_point sweep_printed{};
+    static std::vector<SweepTry> read_perf_sweep() {
+        std::vector<SweepTry> out;
+        std::stringstream tries(perf_env("SKATE3_PERF_SWEEP"));
+        for (std::string one; std::getline(tries, one, ';');) {
+            const auto colon = one.find(':');
+            if (colon == std::string::npos) continue;
+            SweepTry t;
+            t.name = one.substr(0, colon);
+            std::stringstream settings(one.substr(colon + 1));
+            for (std::string s; std::getline(settings, s, ',');) {
+                const auto value = s.substr(s.find('=') + 1);
+                const auto hex = [&] { return static_cast<std::uint32_t>(std::strtoul(value.c_str(), nullptr, 16)); };
+                if (s.starts_with("off=")) t.off = hex();
+                else if (s.starts_with("mask=")) t.mask = hex();
+                else if (s.starts_with("dir=")) t.words = read_sweep_words(value);
+            }
+            out.push_back(std::move(t));
+        }
+        return out;
+    }
+    // At a frame's start, before its cull: its try. `interval_ms`: the frame before's wall time.
+    std::uint64_t sweep_begin(double interval_ms) {
+        static const std::uint32_t length = [] { const int n = std::atoi(perf_env("SKATE3_PERF_WINDOW").c_str()); return static_cast<std::uint32_t>(n > 8 ? n : 40); }();
+        sweep_now = -1;
+        perf = perf_bits;
+        if (sweep.empty() || !sweep_ready || !timing_pool) { sweep_frame = 0; return 0; }
+        if (++sweep_frame > length) {
+            sweep_frame = 1;
+            ++sweep_window;
+            // the try three windows back: it and the plain windows round it are complete
+            const auto at = [&](std::uint64_t w) { const auto it = sweep_windows.find(w); return it != sweep_windows.end() && !it->second.gpu.empty() && !it->second.wall.empty() ? &it->second : nullptr; };
+            if (const std::uint64_t w = sweep_window - 3; w & 1) {
+                const auto *before = at(w - 1), *mine = at(w), *after = at(w + 1);
+                if (before && mine && after) {
+                    auto& t = sweep[(w / 2) % sweep.size()];
+                    const auto paired = [&](auto&& of) { return of(*mine) - 0.5 * (of(*before) + of(*after)); };
+                    t.gpu.push_back(paired([](const SweepWindow& x) { return median(x.gpu); }));
+                    t.wall.push_back(paired([](const SweepWindow& x) { return median(x.wall); }));
+                    t.record.push_back(paired([](const SweepWindow& x) { return median(x.record); }));
+                    const auto pass = [](std::size_t k) { return [k](const SweepWindow& x) { return x.passes[k] / static_cast<double>(x.gpu.size()); }; };
+                    for (std::size_t k = 0; k < t.passes.size(); ++k) t.passes[k] += paired(pass(k)), sweep_base.passes[k] += pass(k)(*before);
+                    sweep_base.gpu.push_back(median(before->gpu)), sweep_base.wall.push_back(median(before->wall)), sweep_base.record.push_back(median(before->record));
+                }
+                sweep_windows.erase(sweep_windows.begin(), sweep_windows.lower_bound(w + 1));
+            }
+            sweep_print();
+        }
+        if (sweep_window & 1) {
+            sweep_now = static_cast<int>((sweep_window / 2) % sweep.size());
+            perf = perf_bits & ~sweep[static_cast<std::size_t>(sweep_now)].off;
+        }
+        if (sweep_frame <= 6) return 0; // (the frames in flight and the caches settle)
+        auto& w = sweep_windows[sweep_window];
+        w.wall.push_back(interval_ms), w.record.push_back(last_record_ms);
+        return sweep_window;
+    }
+    void sweep_print() {
+        const auto now = std::chrono::steady_clock::now();
+        if (now - sweep_printed < std::chrono::seconds(8) || sweep_base.gpu.empty()) return;
+        sweep_printed = now;
+        const double base = median(sweep_base.gpu), wall = median(sweep_base.wall);
+        std::printf("PERF_SWEEP plain: gpu %.3f ms, interval %.3f ms (%.1f fps), record %.3f ms, bits %x, mask %x\n", base, wall, 1000.0 / wall,
+                    median(sweep_base.record), perf_bits, frame_off);
+        for (const auto& t : sweep) {
+            if (t.gpu.size() < 2) continue;
+            const double n = static_cast<double>(t.gpu.size());
+            const auto error = [&](std::vector<double> v) { // of the median, from the median distance to it
+                const double middle = median(v);
+                for (double& x : v) x = std::abs(x - middle);
+                return 1.253 * 1.4826 * median(std::move(v)) / std::sqrt(n);
+            };
+            std::string passes;
+            for (std::size_t k = 0; k < t.passes.size(); ++k)
+                if (const double d = t.passes[k] / n; std::abs(d) >= 0.004) {
+                    char part[64];
+                    std::snprintf(part, sizeof part, " %u-%zu %+.3f(%.3f)", passes_from[k], k, d, sweep_base.passes[k] / static_cast<double>(sweep_base.gpu.size()));
+                    passes += part;
+                }
+            std::printf("PERF_SWEEP   %-22s gpu %+.3f +- %.3f ms (%+.1f %%), interval %+.3f +- %.3f ms (%+.1f %%), record %+.3f, %d pairs%s%s\n", t.name.c_str(), median(t.gpu),
+                        error(t.gpu), 100.0 * median(t.gpu) / base, median(t.wall), error(t.wall), 100.0 * median(t.wall) / wall, median(t.record), static_cast<int>(n),
+                        passes.empty() ? "" : " | passes", passes.c_str());
+        }
+        std::fflush(stdout);
     }
     double timing_frame_ms = 0.0, timing_present_ms = 0.0;
     std::uint32_t timing_frames = 0;
@@ -1053,6 +1216,7 @@ struct VulkanRenderer::Impl {
     std::mutex meter_lock;
     std::array<std::uint8_t, 2048> meter_latest{};
     std::uint64_t meter_serial = 0;
+    std::chrono::steady_clock::time_point meter_recorded{}; // ==== squeeze ====
     std::array<std::shared_ptr<const GlowPaintLayers>, frames_in_flight> glow_uploaded{};
     std::array<std::shared_ptr<const GlowLampSizes>, frames_in_flight> glow_lamps_uploaded{};
     // Glow Painter lamp textures: how lit they are this frame (the street lamps' level, map.frag host_lamp_strength), written to the
@@ -1064,8 +1228,34 @@ struct VulkanRenderer::Impl {
     std::vector<SignGlowLight> automatic_sign_lights;
     std::unordered_map<std::string, std::vector<std::uint32_t>> glow_texture_keys;
     // World index runs by source texture, with opaque and translucent runs stored separately.
-    std::vector<std::array<std::vector<IndexRun>,2>> paint_emission_ranges;
-    std::array<std::vector<std::uint32_t>,frames_in_flight> paint_emission_slots;
+    struct EmissionRun { std::uint32_t first{}, count{}; Vec3 minimum{}, maximum{}; }; // (==== squeeze ==== with its box)
+    std::vector<std::array<std::vector<EmissionRun>,2>> paint_emission_ranges;
+    std::array<std::vector<IndexRun>,2> paint_emission_drawn; // this frame's
+    // ==== squeeze ==== where they are on the screen (x0, y0, x1, y1 of 0..1): the glow's passes draw there alone
+    std::array<float,4> paint_box{0.f,0.f,1.f,1.f};
+    std::array<std::vector<std::uint32_t>,frames_in_flight> paint_emission_slots; // texture slots (bit 31: a lamp's)
+    // `seen` widened by a box's place on the screen (one that comes near the eye: the whole screen)
+    static void screen_bounds(const Mat4& m, const Vec3& low, const Vec3& high, std::array<float,4>& seen) {
+        for (int k = 0; k < 8; ++k) {
+            const float x = k & 1 ? high.x : low.x, y = k & 2 ? high.y : low.y, z = k & 4 ? high.z : low.z;
+            const float w = m[3] * x + m[7] * y + m[11] * z + m[15];
+            if (w < 0.05f) { seen = {0.f, 0.f, 1.f, 1.f}; return; }
+            const float u = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w * 0.5f + 0.5f, v = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * 0.5f + 0.5f;
+            seen = {std::min(seen[0], u), std::min(seen[1], v), std::max(seen[2], u), std::max(seen[3], v)};
+        }
+    }
+    // paint_box on a target of `size`, wider by `texels` of the quarter-size picture on each side (never empty)
+    VkRect2D paint_rect(Extent size, float texels) const {
+        const auto side = [&](float low, float high, std::uint32_t whole, std::uint32_t quarter) {
+            const float grow = texels / static_cast<float>(quarter), n = static_cast<float>(whole);
+            const auto first = static_cast<std::uint32_t>(std::clamp((low - grow) * n, 0.f, n - 1.f));
+            const auto last = static_cast<std::uint32_t>(std::ceil(std::clamp((high + grow) * n, 1.f, n)));
+            return std::pair{first, std::max(last, first + 1u) - first};
+        };
+        const auto [x, w] = side(paint_box[0], paint_box[2], size.width, bloom_sizes[0].width);
+        const auto [y, h] = side(paint_box[1], paint_box[3], size.height, bloom_sizes[0].height);
+        return {{static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)}, {w, h}};
+    }
     // Static world-shadow map (shadowWorld: the shadow manager's +36, 512 x 512 D24S8, research/SHADOWS.md 8), its caster
     // pipeline (the `default` pass of the WorldShadow effect) and the map's caster blocks (fit_world_shadow).
     VkImage world_shadow_ds = VK_NULL_HANDLE;
@@ -1300,6 +1490,8 @@ struct VulkanRenderer::Impl {
     CulledRanges reflect_visible;
     std::uint32_t reflect_face = 0, reflect_faces_done = 0; // the face drawn this frame; faces drawn since live reflections came on
     bool reflect_capture = false;                          // this frame records a face
+    bool reflect_live = false;                             // the live cube is on (==== squeeze ==== not every frame draws a face)
+    std::chrono::steady_clock::time_point reflect_face_drawn{};
     Mat4 reflect_view_projection{};
     // ==== baked reflections ==== the probes round the camera (render/reflection_probes.hpp): a BC1 array of probe_window x
     // probe_window slots x 3 layers (map binding 26; one 4 x 4 layer until a pack is set), filled a probe a frame from the pack's
@@ -1369,6 +1561,13 @@ struct VulkanRenderer::Impl {
     // buffer, row = GPU material - 1 as in that texture: map.frag reads a word as a load, where it fetched a texel a word
     // (+0.3 ms on a 1.25 ms world pass when doubled, research/SHADER_LEAN.md 3). The texture stays for map.vert / map_depth.frag.
     Buffer map_world_bank;
+    // ==== squeeze ==== the characters' input banks (a 1064 x 1 texture each: assets/src/cas_part_material.cpp) as a buffer too
+    // (map.frag character_bank), by texture slot like their textures: a swapped skater (update_visual_model) replaces its own, a
+    // recoloured one (a stream copy in its slot) is rewritten in place.
+    using CharacterWords = std::array<std::uint32_t, 192>; // a bank's head: 8 rows of words, then its inputs c0..c39 (programs read to c32)
+    struct CharacterBank { std::uint32_t row; CharacterWords words; };
+    std::map<std::uint32_t, CharacterBank> character_banks;
+    Buffer map_character_bank;
     Buffer prop_vertices, prop_indices; // object dropper props (upload_dynamic_props)
     Buffer decor_vertices, decor_indices; // ==== christmas ==== the decorations (upload_decorations)
     std::vector<DecorationPart> decor_parts; // each tree / wire with its bulbs: its index range and bounds
@@ -1389,6 +1588,7 @@ struct VulkanRenderer::Impl {
     std::uint32_t board_blend_first = 0, board_blend_indices = 0;
     // The opaque ranges above split where TU3's cull state changes (cull_runs; research/CULLING.md), drawn in order.
     std::vector<CullRun> map_opaque_runs, actor_opaque_runs, board_opaque_runs;
+    std::vector<CullRun> actor_solid_runs, board_solid_runs; // ==== squeeze ==== their triangles no pixel of which is ever cut out
     // ---- View-frustum culling of the static map (research/RENDER_CULL_LOD.md) ----
     // map_opaque_clusters: ranges of the map's opaque indices (positions in map_indices) with their world boxes, in index order;
     // map_blend_clusters: ranges of the map's blended indices (positions in VisualMapData::blend_indices = blend_triangles * 3).
@@ -1565,9 +1765,12 @@ struct VulkanRenderer::Impl {
     std::size_t map_fixed_slots=0,map_fixed_cubes=0; // 0: no fixed layout (the device limits are too small)
     enum MapPipeline : std::size_t {mp_char_opaque,mp_char_blend,mp_hair_back,mp_hair_front,mp_world_opaque,mp_world_blend,mp_foreground,
                                     mp_ghost_depth,mp_ghost_blend,mp_park_mask,mp_park_char_mark,mp_char_blend_depth,
-                                    mp_reflect,mp_depth_prepass,mp_world_blend_add,mp_world_lean,mp_count}; // HOST mod Live Reflections: mp_reflect; ==== optimize ==== / Performance Mode: mp_depth_prepass; ==== glow cards ==== mp_world_blend_add
+                                    mp_reflect,mp_depth_prepass,mp_world_blend_add,mp_world_lean,
+                                    mp_world_slim,mp_char_depth,mp_slim_a,mp_slim_b,mp_slim_c,mp_slim_d,mp_sky,mp_char_slim,mp_count}; // ==== squeeze ==== the last eight; // HOST mod Live Reflections: mp_reflect; ==== optimize ==== / Performance Mode: mp_depth_prepass; ==== glow cards ==== mp_world_blend_add
     static constexpr const char* kMapPipelineNames[mp_count] = {"char_opaque", "char_blend", "hair_back", "hair_front", "world_opaque", "world_blend",
-        "foreground", "ghost_depth", "ghost_blend", "park_mask", "park_char_mark", "char_blend_depth", "reflect", "depth_prepass", "world_blend_add", "world_lean"};
+        "foreground", "ghost_depth", "ghost_blend", "park_mask", "park_char_mark", "char_blend_depth", "reflect", "depth_prepass", "world_blend_add", "world_lean",
+        "world_slim", "char_depth", "slim_a", "slim_b", "slim_c", "slim_d", "sky", "char_slim"};
+    static_assert(mp_count == set_pipelines);
     // ==== shader log ==== (user 2026-12-20: "im getting reports from people of there shader compile just getting stuck ... add in
     // there shader compilation messages so i know what causes it") SHADER_COMPILE lines: one whole line from any thread with the
     // seconds since the first one and the thread, flushed at once, so a game closed on a compile that never ends keeps them. Always:
@@ -1639,7 +1842,7 @@ struct VulkanRenderer::Impl {
     const ProgramBits& quick_programs_for(std::uint32_t off) const { return map_quick_programs[(off & off_park_frame) ? 1 : 0]; }
     bool quick_set_on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_QUICK_SET") == 0 && v && *v == '0'; std::free(v); return !off; }();
     bool program_census_on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_PROGRAM_CENSUS") == 0 && v && *v == '0'; std::free(v); return !off; }();
-    struct MapVariant { std::uint32_t off = 0; std::array<VkPipeline, mp_count> pipelines{}; std::uint64_t used = 0; ProgramBits programs = all_programs; };
+    struct MapVariant { std::uint32_t off = 0; std::array<VkPipeline, mp_count> pipelines{}; std::uint64_t used = 0; ProgramBits programs = all_programs; std::array<std::uint32_t, 5> slim_programs{}; };
     static constexpr std::size_t map_variants_max = 4;
     std::array<VkPipeline, mp_count> map_base{};
     // ==== first boot ==== (research/SHADER_LEAN.md 9) map_base is the stand-in set (compile_map_pipelines stand_in): the start-up
@@ -1656,6 +1859,7 @@ struct VulkanRenderer::Impl {
         bool ahead = false, base = false;
         ProgramBits programs = all_programs;
         std::chrono::steady_clock::time_point started{};
+        std::array<std::uint32_t, 5> slim_programs{}; // ==== squeeze ====
     };
     std::vector<MapPending> map_pending;
     // ==== shader log ==== what still compiles, for how long, and the memory left: every 30 s, every 5 s with Verbose Logging.
@@ -1804,7 +2008,7 @@ struct VulkanRenderer::Impl {
     using PipelineLibrary = std::shared_ptr<VkPipeline_T>;
     // (words, spec): the shader and its specialisation (the lean world pipeline's differs from the set's: mp_world_lean)
     struct MapFragmentLibrary { const std::uint32_t* words = nullptr; std::shared_future<PipelineLibrary> library; const VkSpecializationInfo* spec = nullptr; };
-    static inline thread_local const std::array<MapFragmentLibrary, 3>* map_fragment_libraries = nullptr; // compile_map_pipelines' workers
+    static inline thread_local const std::vector<MapFragmentLibrary>* map_fragment_libraries = nullptr; // compile_map_pipelines' workers
     struct LinkedPipeline { PipelineLibrary fragment, rest; VkBool32 depth_write = VK_TRUE; VkCompareOp depth_compare = VK_COMPARE_OP_GREATER_OR_EQUAL; };
     std::mutex linked_lock;
     std::unordered_map<VkPipeline, LinkedPipeline> linked_pipelines;
@@ -1854,10 +2058,11 @@ struct VulkanRenderer::Impl {
         VkPipeline park_foreground{},park_mask{},park_char_mark{},ghost_depth{},ghost_blend{}; // built on the same layout
         VkPipeline reflect{}; // HOST mod Live Reflections
         VkPipeline depth_prepass{}; // ==== optimize ==== / ==== performance mode ====
+        VkPipeline char_depth{}; // ==== squeeze ====
     };
     std::map<std::pair<std::size_t,std::size_t>,RetainedMapPipelines> retained_map_pipelines;
     void destroy_retained_map_pipelines(RetainedMapPipelines& p){
-        for(auto pipeline:{p.opaque,p.blend,p.hair_back,p.hair_front,p.char_opaque,p.char_blend,p.char_blend_depth,p.park_foreground,p.park_mask,p.park_char_mark,p.ghost_depth,p.ghost_blend,p.reflect,p.depth_prepass})
+        for(auto pipeline:{p.opaque,p.blend,p.hair_back,p.hair_front,p.char_opaque,p.char_blend,p.char_blend_depth,p.park_foreground,p.park_mask,p.park_char_mark,p.ghost_depth,p.ghost_blend,p.reflect,p.depth_prepass,p.char_depth})
             destroy_map_pipeline(pipeline);
         forget_map_layout(p.layout);
         if(p.layout)vkDestroyPipelineLayout(device,p.layout,nullptr);
@@ -1868,9 +2073,23 @@ struct VulkanRenderer::Impl {
     // the map and prop buffers; char_opaque / char_blend and the hair passes from the character variant draw the actor and board ranges.
     VkPipeline map_opaque_pipeline = VK_NULL_HANDLE, map_blend_pipeline = VK_NULL_HANDLE;
     // ==== performance ==== (research/PERFORMANCE.md section 16) the set's lean world opaque pipeline (mp_world_lean: map.frag with
-    // S3_CLASS_* too), drawn for the ranges without DrawCluster::full_class when this frame's cull split them (map_opaque_split)
+    // S3_CLASS_* too), drawn for the ranges without DrawCluster::full_class
     VkPipeline map_lean_pipeline = VK_NULL_HANDLE;
-    bool map_opaque_split = false;
+    // ==== squeeze ==== (research/PERFORMANCE.md section 24) map_slim_pipeline (mp_world_slim: the lean pipeline with map.frag's s3_slim) draws the ranges
+    // of plain materials (Range::plain, map_plain_split) in the frames where what it takes for granted holds (map_slim_frame);
+    // char_depth_pipeline: the characters' depth pre-pass, no fragment shader
+    VkPipeline map_slim_pipeline = VK_NULL_HANDLE, char_depth_pipeline = VK_NULL_HANDLE;
+    bool map_plain_split = false, map_slim_frame = false;
+    // char_slim_pipeline (mp_char_slim): the same for the characters' plain materials (CullRun::plain, map_char_slim_frame)
+    VkPipeline char_slim_pipeline = VK_NULL_HANDLE;
+    bool map_char_slim_frame = false;
+    // perf_program_slim: the map's four programs with the most plain surface, and this frame's set's pipeline of each (a cluster's class
+    // 2 + k); perf_sky: [4] the sky's program (DrawCluster::plain_sky)
+    std::array<std::uint32_t, 5> map_slim_programs{};
+    std::array<VkPipeline, 5> map_slim_own{};
+    bool frame_live_light = false; // this frame's host_light.x (Dynamic Lighting)
+    std::uint32_t map_drawn_off = 0; // the mask of the set this frame draws with (0: the base set)
+    std::vector<CulledRanges::Range> group_scratch; // group_ranges
     bool map_alpha_split = false; // ==== performance ==== this frame's cull split the ranges by DrawCluster::alpha_prepass (Range::alpha)
     bool map_lean_on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_LEAN_WORLD") == 0 && v && *v == '0'; std::free(v); return !off; }();
     VkPipeline char_opaque_pipeline = VK_NULL_HANDLE, char_blend_pipeline = VK_NULL_HANDLE;
@@ -2595,6 +2814,44 @@ struct VulkanRenderer::Impl {
         }
     }
 
+    static Vec3 point_of(const assets::SkateVertex& v) { return {v.position[0], v.position[1], v.position[2]}; }
+    // ==== squeeze ==== the bank these texels are, or none (swapped: B8G8R8A8, as a stream copy holds them)
+    static std::optional<CharacterWords> character_words(std::uint32_t width, std::uint32_t height, std::span<const std::uint8_t> texels, bool swapped) {
+        CharacterWords words;
+        if (width != 1064 || height != 1 || texels.size() < sizeof words) return {};
+        std::memcpy(words.data(), texels.data(), sizeof words);
+        if (swapped) for (auto& w : words) w = (w & 0xFF00FF00u) | (w >> 16 & 0xFFu) | (w & 0xFFu) << 16;
+        if (words[8] != 0x53334e31u) return {}; // (the bank's schema)
+        return words;
+    }
+    void upload_character_banks(std::size_t slots) { // map.frag character_bank: a row number per slot, then the banks. The device is idle.
+        std::vector<std::uint32_t> words((slots + 3) / 4 * 4);
+        words.reserve(words.size() + character_banks.size() * std::tuple_size_v<CharacterWords>);
+        for (auto& [id, bank] : character_banks) {
+            words[id] = bank.row = static_cast<std::uint32_t>(words.size() / 4);
+            words.insert(words.end(), bank.words.begin(), bank.words.end());
+        }
+        upload(map_character_bank, words.data(), words.size() * sizeof(std::uint32_t), static_cast<std::uint32_t>(words.size()), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        const VkDescriptorBufferInfo info{map_character_bank.buffer, 0, VK_WHOLE_SIZE};
+        for (const VkDescriptorSet set : map_sets) {
+            if (!set) continue;
+            const VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set, 28, 0, 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, nullptr, &info, nullptr};
+            vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+        }
+    }
+    void record_character_bank(VkCommandBuffer cb, std::uint32_t row, const CharacterWords& words) { // (the frame before may still read it)
+        VkMemoryBarrier2 memory{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_NONE,
+                                VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT};
+        VkDependencyInfo dep{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        dep.memoryBarrierCount = 1;
+        dep.pMemoryBarriers = &memory;
+        vkCmdPipelineBarrier2(cb, &dep);
+        vkCmdUpdateBuffer(cb, map_character_bank.buffer, VkDeviceSize{row} * 16, sizeof words, words.data());
+        memory = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                  VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT};
+        vkCmdPipelineBarrier2(cb, &dep);
+    }
+
     void create_frames() {
         VkCommandPoolCreateInfo pool{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         pool.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
@@ -3084,7 +3341,7 @@ struct VulkanRenderer::Impl {
                     if (!fragment_library) return VK_NULL_HANDLE;
                     break;
                 }
-        VkShaderModule v = module(vs), f = fragment_library ? VK_NULL_HANDLE : module(fs);
+        VkShaderModule v = module(vs), f = fragment_library || fs.empty() ? VK_NULL_HANDLE : module(fs); // (no fs: depth alone)
         VkPipelineShaderStageCreateInfo stages[2]{};
         stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, v, "main", nullptr};
         // map.frag's s3_frame_off while compile_map_pipelines builds a variant on this thread (nullptr otherwise; a shader without
@@ -3158,7 +3415,7 @@ struct VulkanRenderer::Impl {
 
         VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
         info.pNext = &rendering;
-        info.stageCount = 2;
+        info.stageCount = fs.empty() ? 1 : 2;
         info.pStages = stages;
         info.pVertexInputState = &input;
         info.pInputAssemblyState = &assembly;
@@ -4974,18 +5231,6 @@ struct VulkanRenderer::Impl {
         // Reset internal targets to refresh all descriptors before the next draw.
         destroy_render_targets();
     }
-    // ==== skate 1 world ==== set_colour_lut without destroy_render_targets(): the six bloom sets' binding 2 is the only descriptor that holds the LUT view.
-    void update_colour_lut(const assets::SkateTexture& texture){
-        if(texture.width!=1024||texture.height!=32||texture.rgba.size()!=1024*32*4)throw std::invalid_argument("colour LUT must contain original32^3 RGB");
-        vkDeviceWaitIdle(device);for(Texture& t:colour_lut_textures)destroy_image(t.image,t.memory,t.view);upload_textures(std::span(&texture,1),false,false,&colour_lut_textures);
-        for(const VkDescriptorSet set:bloom_sets){
-            if(!set)continue;
-            const VkDescriptorImageInfo image{blur_sampler,colour_lut_textures.back().view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-            VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};write.dstSet=set;write.dstBinding=2;write.descriptorCount=1;
-            write.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;write.pImageInfo=&image;vkUpdateDescriptorSets(device,1,&write,0,nullptr);
-        }
-        write_park_post_lut(); // ==== colour grade toggle ==== the ICE uber's binding 5 too
-    }
     void set_board_occlusion(const assets::SkateTexture& texture) {
         if (!texture.width || !texture.height || texture.rgba.size() != std::size_t{texture.width} * texture.height * 4)
             throw std::invalid_argument("Vulkan: board occlusion texture has no decoded pixels");
@@ -5502,7 +5747,7 @@ struct VulkanRenderer::Impl {
             for (const auto slot : slots->second) {
                 lookup[slot] = static_cast<std::uint32_t>(layer+1) | (lamp ? 0x80000000u : 0u);
                 const auto& ranges = paint_emission_ranges[slot];
-                if (!ranges[0].empty() || !ranges[1].empty()) emission_slots.push_back(slot);
+                if (!ranges[0].empty() || !ranges[1].empty()) emission_slots.push_back(slot | (lamp ? 0x80000000u : 0u));
             }
             if (auto& resident = glow_masks[frame][layer]; resident != pixels) {
                 std::memcpy(mapped+glow_lookup_bytes+layer*sizeof(GlowMask),pixels->data(),sizeof(GlowMask));
@@ -6059,7 +6304,7 @@ struct VulkanRenderer::Impl {
                 u.host_neon_params[1] = neon_light_range;
                 u.host_neon_params[2] = neon_light_soft;
             }
-            if (reflect_capture && reflect_faces_done >= 6 && !reflect_bake) u.host_reflect[0] = 1.f; // every face drawn at least once (==== baked reflections ==== the bake's own scene keeps the game's cubes: one feature mask for the whole run)
+            if (reflect_live && reflect_faces_done >= 6 && !reflect_bake) u.host_reflect[0] = 1.f; // every face drawn at least once (==== baked reflections ==== the bake's own scene keeps the game's cubes: one feature mask for the whole run)
             u.host_water_planes[0] = static_cast<float>(water_reflection_count);
             for (std::uint32_t i = 0; i < water_reflection_count; ++i)
                 u.host_water_planes[i + 1] = water_reflections[i].height;
@@ -6109,6 +6354,7 @@ struct VulkanRenderer::Impl {
         std::copy(ocean_field_box.begin(), ocean_field_box.end(), u.host_ocean_field);
         write_weather(p, u); // ==== weather ====
         frame_off = map_frame_off(u, p.glass_response); // ==== frame feature variants ====
+        frame_live_light = u.host_light[0] != 0.f; // ==== squeeze ====
         { // HOST measurement (SKATE3_FORCE_OFF=<hex mask>): these map.frag blocks compiled out whatever the frame says (changes the
           // picture: for costing a block, research/PERFORMANCE.md section 16)
             static const std::uint32_t forced = [] { char* v = nullptr; std::size_t n = 0; std::uint32_t m = 0;
@@ -6662,9 +6908,10 @@ struct VulkanRenderer::Impl {
         constexpr auto fs = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
         constexpr auto read = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
         constexpr auto read_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, draw_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        constexpr std::uint32_t whole = VK_REMAINING_ARRAY_LAYERS; // (a 3D image's depth)
         if (!lamp_volume_now || !map_set || !map_layout) {
             if (!lamp_volume_ready) {
-                image_barrier(cb, lamp_volume_image, VK_IMAGE_ASPECT_COLOR_BIT, fs, 0, VK_IMAGE_LAYOUT_UNDEFINED, fs, read, read_layout);
+                image_barrier(cb, lamp_volume_image, VK_IMAGE_ASPECT_COLOR_BIT, fs, 0, VK_IMAGE_LAYOUT_UNDEFINED, fs, read, read_layout, whole);
                 lamp_volume_ready = true;
             }
             return;
@@ -6677,7 +6924,7 @@ struct VulkanRenderer::Impl {
         constexpr auto out = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
         constexpr auto write = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
         image_barrier(cb, lamp_volume_image, VK_IMAGE_ASPECT_COLOR_BIT, fs, lamp_volume_ready ? read : 0,
-                      lamp_volume_ready ? read_layout : VK_IMAGE_LAYOUT_UNDEFINED, out, write, draw_layout);
+                      lamp_volume_ready ? read_layout : VK_IMAGE_LAYOUT_UNDEFINED, out, write, draw_layout, whole);
         lamp_volume_ready = true;
         const VkExtent2D size{lamp_volume_boxes * lamp_volume_cells, lamp_volume_cells};
         const VkViewport viewport{0.f, 0.f, static_cast<float>(size.width), static_cast<float>(size.height), 0.f, 1.f};
@@ -6703,7 +6950,7 @@ struct VulkanRenderer::Impl {
         vkCmdSetScissor(cb, 0, 1, &scissor);
         vkCmdDraw(cb, 3, lamp_volume_layers, 0, 0);
         vkCmdEndRendering(cb);
-        image_barrier(cb, lamp_volume_image, VK_IMAGE_ASPECT_COLOR_BIT, out, write, draw_layout, fs, read, read_layout);
+        image_barrier(cb, lamp_volume_image, VK_IMAGE_ASPECT_COLOR_BIT, out, write, draw_layout, fs, read, read_layout, whole);
     }
 
     void record_world_shadow_pass(VkCommandBuffer cb) {
@@ -6803,7 +7050,7 @@ struct VulkanRenderer::Impl {
     }
 
     void bloom_pass(VkCommandBuffer cb, VkDescriptorSet source, VkImage target, VkImageView view,
-                    Extent size, const std::array<float,20>& data, bool additive = false) {
+                    Extent size, const std::array<float,20>& data, bool additive = false, const VkRect2D* area = nullptr) { // (area: the part drawn; the rest of `target` is left undefined)
         constexpr auto colour = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
         constexpr auto fs = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
         constexpr auto aspect = VK_IMAGE_ASPECT_COLOR_BIT;
@@ -6818,14 +7065,13 @@ struct VulkanRenderer::Impl {
         attachment.loadOp = additive ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         VkRenderingInfo info{VK_STRUCTURE_TYPE_RENDERING_INFO};
-        info.renderArea = {{0,0},{size.width,size.height}};
+        info.renderArea = area ? *area : VkRect2D{{0,0},{size.width,size.height}};
         info.layerCount = info.colorAttachmentCount = 1;
         info.pColorAttachments = &attachment;
         vkCmdBeginRendering(cb,&info);
         const VkViewport viewport{0.f,0.f,float(size.width),float(size.height),0.f,1.f};
-        const VkRect2D scissor{{0,0},{size.width,size.height}};
         vkCmdSetViewport(cb,0,1,&viewport);
-        vkCmdSetScissor(cb,0,1,&scissor);
+        vkCmdSetScissor(cb,0,1,&info.renderArea);
         vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_GRAPHICS,additive ? paint_bloom_pipeline : bloom_pipeline);
         vkCmdBindDescriptorSets(cb,VK_PIPELINE_BIND_POINT_GRAPHICS,bloom_layout,0,1,&source,0,nullptr);
         vkCmdPushConstants(cb,bloom_layout,VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof data,data.data());
@@ -6951,11 +7197,14 @@ struct VulkanRenderer::Impl {
         const float w = static_cast<float>(size.width), h = static_cast<float>(size.height);
         // Use the stock downsample and separable Gaussian, driven only by the authored emission.
         // Apply gain at full resolution after blurring the unclipped mask.
-        bloom_pass(cb,paint_bloom_sets[0],bloom_images[0],bloom_views[0],size,{w,h,1.f,1.f});
-        bloom_pass(cb,paint_bloom_sets[1],bloom_images[1],bloom_views[1],size,{w,h,2.f,1.f});
-        bloom_pass(cb,paint_bloom_sets[2],bloom_images[0],bloom_views[0],size,{w,h,3.f,1.f});
+        // ==== squeeze ==== a blur reaches 8 texels and its filter 1 more, so the light ends 10 round its source: each pass draws what the ones
+        // after it read, 9 texels (the last: 1) wider than the next
+        const VkRect2D shrunk = paint_rect(size,30.f), across = paint_rect(size,21.f), down = paint_rect(size,12.f), lit = paint_rect(render_size,10.f);
+        bloom_pass(cb,paint_bloom_sets[0],bloom_images[0],bloom_views[0],size,{w,h,1.f,1.f},false,&shrunk);
+        bloom_pass(cb,paint_bloom_sets[1],bloom_images[1],bloom_views[1],size,{w,h,2.f,1.f},false,&across);
+        bloom_pass(cb,paint_bloom_sets[2],bloom_images[0],bloom_views[0],size,{w,h,3.f,1.f},false,&down);
         bloom_pass(cb,paint_bloom_sets[1],colour_image,colour_view,render_size,
-                   {float(render_size.width),float(render_size.height),6.f,5.5f},true);
+                   {float(render_size.width),float(render_size.height),6.f,5.5f},true,&lit);
     }
 
     void ensure_paint_emission() {
@@ -7010,15 +7259,14 @@ struct VulkanRenderer::Impl {
         depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
         depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         VkRenderingInfo info{VK_STRUCTURE_TYPE_RENDERING_INFO};
-        info.renderArea = {{0,0},size};
+        info.renderArea = paint_rect(render_size,32.f); // (==== squeeze ==== what record_paint_bloom reads)
         info.layerCount = info.colorAttachmentCount = 1;
         info.pColorAttachments = &colour;
         info.pDepthAttachment = &depth;
         vkCmdBeginRendering(cb,&info);
         const VkViewport viewport{0.f,0.f,float(size.width),float(size.height),0.f,1.f};
-        const VkRect2D scissor{{0,0},size};
         vkCmdSetViewport(cb,0,1,&viewport);
-        vkCmdSetScissor(cb,0,1,&scissor);
+        vkCmdSetScissor(cb,0,1,&info.renderArea);
         const VkDeviceSize zero = 0;
         vkCmdBindVertexBuffers(cb,0,1,&map_vertices.buffer,&zero);
         vkCmdBindIndexBuffer(cb,map_indices.buffer,0,VK_INDEX_TYPE_UINT32);
@@ -7034,9 +7282,7 @@ struct VulkanRenderer::Impl {
         for (std::size_t kind = 0; kind < paint_emission_pipelines.size(); ++kind) {
             vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_GRAPHICS,paint_emission_pipelines[kind]);
             vkCmdPushConstants(cb,map_layout,stages,0,sizeof push,&push);
-            for (const auto slot : paint_emission_slots[frame])
-                for (const auto& run : paint_emission_ranges[slot][kind])
-                    vkCmdDrawIndexed(cb,run.count,1,run.first,0,0);
+            for (const auto& run : paint_emission_drawn[kind]) vkCmdDrawIndexed(cb,run.count,1,run.first,0,0);
         }
         vkCmdEndRendering(cb);
         image_barrier(cb,paint_emission_image,VK_IMAGE_ASPECT_COLOR_BIT,co,VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
@@ -8470,6 +8716,7 @@ struct VulkanRenderer::Impl {
         auto result=vkCreatePipelineCache(device,&info,nullptr,&map_pipeline_cache);
         if(result!=VK_SUCCESS&&!data.empty()) {data.clear();info.initialDataSize=0;info.pInitialData=nullptr;result=vkCreatePipelineCache(device,&info,nullptr,&map_pipeline_cache);}
         if(result!=VK_SUCCESS)map_pipeline_cache=VK_NULL_HANDLE;
+        map_cache_on_disk=data.size();
         if(!data.empty()&&map_pipeline_cache) { // ==== shader caches ==== its time is its last use (remove_stale_map_caches keeps the newest)
             std::error_code ec;skate3::io::last_write_time(map_cache_path(),std::filesystem::file_time_type::clock::now(),ec);
         }
@@ -8478,12 +8725,14 @@ struct VulkanRenderer::Impl {
     // (==== compile slots ==== several compiles end on their own threads: one writer at a time. The driver's cache object is
     // internally synchronized, so its data is read while other compiles add to it.)
     std::mutex map_cache_save_lock;
+    std::size_t map_cache_on_disk=0; // bytes loaded or last saved. The cache only grows: the same size is the same data
     void save_map_pipeline_cache() {
         if(!map_pipeline_cache)return;
         const std::lock_guard save_lock(map_cache_save_lock);
         try {
             std::size_t size=0;
             if(vkGetPipelineCacheData(device,map_pipeline_cache,&size,nullptr)!=VK_SUCCESS)return;
+            if(size==map_cache_on_disk)return; // the finished set waits for this: ~0.5 s for 300 MB, for nothing on a start with all cached
             if(size>map_cache_limit){std::cout<<"LOADING pipeline_cache not saved: bytes="<<size<<" limit="<<map_cache_limit<<'\n';return;}
             std::vector<char> data(size);
             if(vkGetPipelineCacheData(device,map_pipeline_cache,&size,data.data())!=VK_SUCCESS)return;
@@ -8494,7 +8743,7 @@ struct VulkanRenderer::Impl {
             auto temp=destination;temp+="."+std::to_string(GetCurrentProcessId())+".tmp";
             {skate3::io::ofstream file(temp,std::ios::binary|std::ios::trunc);file.write(reinterpret_cast<const char*>(envelope.data()),24);file.write(data.data(),static_cast<std::streamsize>(size));file.close();if(!file)return;}
             if(!MoveFileExW(skate3::io::long_path(temp).c_str(),skate3::io::long_path(destination).c_str(),MOVEFILE_REPLACE_EXISTING)) {std::error_code ec;skate3::io::remove(temp,ec);}
-            else std::cout<<"LOADING pipeline_cache saved bytes="<<size<<'\n';
+            else{map_cache_on_disk=size;std::cout<<"LOADING pipeline_cache saved bytes="<<size<<'\n';}
         }catch(...){ /* Optional optimization; no gameplay dependency. */ }
     }
 
@@ -8541,6 +8790,8 @@ struct VulkanRenderer::Impl {
         reflect_pipeline = VK_NULL_HANDLE;
         destroy_map_pipeline(depth_prepass_pipeline); // ==== optimize ==== / ==== performance mode ====
         depth_prepass_pipeline = VK_NULL_HANDLE;
+        destroy_map_pipeline(char_depth_pipeline); // ==== squeeze ====
+        char_depth_pipeline = VK_NULL_HANDLE;
         forget_map_layout(map_layout);
         if (map_layout) vkDestroyPipelineLayout(device, map_layout, nullptr);
         if (map_set_layout) vkDestroyDescriptorSetLayout(device, map_set_layout, nullptr);
@@ -8601,11 +8852,13 @@ struct VulkanRenderer::Impl {
         destroy(map_indices);
         destroy(map_materials);
         destroy(map_world_bank);
+        destroy(map_character_bank);
+        character_banks.clear();
         map_opaque_indices = map_blend_indices = map_total_opaque_indices = 0;
         actor_opaque_first = actor_opaque_indices = actor_blend_first = actor_blend_indices = actor_blend_depth_indices = 0;
         actor_opaque_casters = actor_blend_casters = 0;
         board_opaque_first = board_opaque_indices = board_blend_first = board_blend_indices = 0;
-        map_opaque_runs.clear(); actor_opaque_runs.clear(); board_opaque_runs.clear();
+        map_opaque_runs.clear(); actor_opaque_runs.clear(); board_opaque_runs.clear(); actor_solid_runs.clear(); board_solid_runs.clear();
         world_shadow_blocks.clear(); world_shadow_fits = 0; weather_occl_blocks.clear(); weather_occl = {};
         park_shadow_runs.clear(); park_shadow_top = -INFINITY; park_shadow_fits = 0;
         // ==== bug-scan ==== the dynamic-prop bookkeeping goes with its buffers (the far-shadow depth range read the old
@@ -9021,6 +9274,9 @@ struct VulkanRenderer::Impl {
         s.image = t;
         s.shown = s.wanted;
         for (auto& dirty : stream_dirty) dirty.push_back(id);
+        if (const auto bank = character_banks.find(id); bank != character_banks.end()) // ==== squeeze ====
+            if (const auto words = character_words(s.wanted->width, s.wanted->height, s.wanted->data, s.wanted->format == assets::GpuTextureFormat::b8g8r8a8))
+                record_character_bank(cb, bank->second.row, *words);
     }
     // Takes queued slots in order while `budget` lasts (at least one); returns the bytes staged.
     VkDeviceSize stream_uploads(VkCommandBuffer cb, Buffer& staging, void*& mapped, VkDeviceSize budget, bool grow) {
@@ -9034,6 +9290,7 @@ struct VulkanRenderer::Impl {
                 s.image = {};
                 s.shown = nullptr;
                 for (auto& dirty : stream_dirty) dirty.push_back(id);
+                if (const auto bank = character_banks.find(id); bank != character_banks.end()) record_character_bank(cb, bank->second.row, bank->second.words);
                 stream_queue.pop_front();
                 s.queued = false;
                 continue;
@@ -9214,8 +9471,8 @@ struct VulkanRenderer::Impl {
             // the park / ghost pipelines are built on this layout too: they go with it (bound with another map's set they would be
             // used with an incompatible descriptor set layout)
             saved={map_opaque_pipeline,map_blend_pipeline,hair_back_faces,hair_front_faces,map_layout,map_set_layout,char_opaque_pipeline,char_blend_pipeline,char_blend_depth_pipeline,
-                   park_foreground_pipeline,park_mask_pipeline,park_char_mark_pipeline,dmo_ghost_depth_pipeline,dmo_ghost_blend_pipeline,reflect_pipeline,depth_prepass_pipeline};
-            reflect_pipeline=VK_NULL_HANDLE;depth_prepass_pipeline=VK_NULL_HANDLE;
+                   park_foreground_pipeline,park_mask_pipeline,park_char_mark_pipeline,dmo_ghost_depth_pipeline,dmo_ghost_blend_pipeline,reflect_pipeline,depth_prepass_pipeline,char_depth_pipeline};
+            reflect_pipeline=VK_NULL_HANDLE;depth_prepass_pipeline=VK_NULL_HANDLE;char_depth_pipeline=VK_NULL_HANDLE;
             map_opaque_pipeline=map_blend_pipeline=hair_back_faces=hair_front_faces=char_opaque_pipeline=char_blend_pipeline=char_blend_depth_pipeline=VK_NULL_HANDLE;
             park_foreground_pipeline=park_mask_pipeline=park_char_mark_pipeline=dmo_ghost_depth_pipeline=dmo_ghost_blend_pipeline=VK_NULL_HANDLE;
             map_layout=VK_NULL_HANDLE;map_set_layout=VK_NULL_HANDLE;
@@ -9229,6 +9486,7 @@ struct VulkanRenderer::Impl {
                 char_opaque_pipeline=p.char_opaque;char_blend_pipeline=p.char_blend;char_blend_depth_pipeline=p.char_blend_depth;
                 park_foreground_pipeline=p.park_foreground;park_mask_pipeline=p.park_mask;park_char_mark_pipeline=p.park_char_mark;
                 dmo_ghost_depth_pipeline=p.ghost_depth;dmo_ghost_blend_pipeline=p.ghost_blend;reflect_pipeline=p.reflect;depth_prepass_pipeline=p.depth_prepass;
+                char_depth_pipeline=p.char_depth;
                 map_layout=p.layout;map_set_layout=p.descriptors;map_texture_capacity=slots;map_cube_capacity=cube_slots;
                 retained_map_pipelines.erase(cached);
             }
@@ -9324,8 +9582,22 @@ struct VulkanRenderer::Impl {
                 if (!slot || slot >= paint_emission_ranges.size() || m.flags & (128u | skate2_sky)) continue;
                 auto& runs = paint_emission_ranges[slot][kind];
                 const auto first = base + at;
-                if (!runs.empty() && runs.back().first + runs.back().count == first) runs.back().count += 3;
-                else runs.push_back({first,3});
+                Vec3 lo = point_of(data.vertices[world[at]]), hi = lo;
+                for (std::uint32_t k = 1; k < 3; ++k) {
+                    const Vec3 v = point_of(data.vertices[world[at+k]]);
+                    lo = {std::min(lo.x,v.x),std::min(lo.y,v.y),std::min(lo.z,v.z)};
+                    hi = {std::max(hi.x,v.x),std::max(hi.y,v.y),std::max(hi.z,v.z)};
+                }
+                if (!runs.empty() && runs.back().first + runs.back().count == first) { // ==== squeeze ==== joined while the box stays under 32 m
+                    auto& r = runs.back();
+                    const Vec3 both_lo{std::min(lo.x,r.minimum.x),std::min(lo.y,r.minimum.y),std::min(lo.z,r.minimum.z)},
+                               both_hi{std::max(hi.x,r.maximum.x),std::max(hi.y,r.maximum.y),std::max(hi.z,r.maximum.z)};
+                    if (std::max({both_hi.x-both_lo.x,both_hi.y-both_lo.y,both_hi.z-both_lo.z}) <= 32.f) {
+                        r.count += 3, r.minimum = both_lo, r.maximum = both_hi;
+                        continue;
+                    }
+                }
+                runs.push_back({first,3,lo,hi});
             }
         };
         index_emission(std::span(data.opaque_indices).first(data.map_opaque_count),0,0);
@@ -9491,6 +9763,8 @@ struct VulkanRenderer::Impl {
         }
         actor_opaque_runs = cull_runs(data, data.actor_opaque_first, data.actor_opaque_count);
         board_opaque_runs = cull_runs(data, data.board_opaque_first, data.board_opaque_count);
+        actor_solid_runs = cull_runs(data, data.actor_opaque_first, data.actor_opaque_count, 0, true);
+        board_solid_runs = cull_runs(data, data.board_opaque_first, data.board_opaque_count, 0, true);
         {
             // Map shader variants (HOST check): the map ranges are drawn with the world variant, the actor / board / hair ranges (the
             // skater model's materials, appended by build_visual_map without a world bank) with the character variant. Counts the
@@ -9578,6 +9852,47 @@ struct VulkanRenderer::Impl {
             // word 24 (`default`); in one a DMO (word 26 = 1) its word 27 (`skatepark`), a static material (word 26 = 2) word 27
             // where its effect has one, word 24 otherwise. Row r is material r + 1.
             const std::size_t bank_rows = bank.size() / row;
+            { // ==== squeeze ==== which clusters are plain (a cluster is of one material)
+                std::uint64_t plain = 0, all = 0;
+                std::size_t plain_clusters = 0;
+                double plain_area = 0.0;
+                std::map<std::uint32_t, double> area; // a program -> its plain surface, m2
+                const auto material_of = [&](const DrawCluster& c) { return data.vertices[data.opaque_indices[c.first]].material; };
+                map_slim_programs = {};
+                for (auto& c : map_opaque_clusters) {
+                    const std::uint32_t m = material_of(c);
+                    c.plain = 0;
+                    all += c.count / 3;
+                    if (m == 0u || m >= data.materials.size() || m * row > bank.size()) continue;
+                    const auto inputs = std::span(bank).subspan((m - 1) * row, row);
+                    if (c.never_cull) { // the sky dome on its own program (flag 128; Skate 1's and 2's domes have none)
+                        const auto flags = data.materials[m].flags;
+                        if (!(flags & 128u) || (flags & visual_material_flags::skate2_sky) || !inputs[24] || !data.materials[m].reserved[1]) continue;
+                        if (!map_slim_programs[4]) map_slim_programs[4] = inputs[24];
+                        if (map_slim_programs[4] == inputs[24]) c.plain = DrawCluster::plain_sky;
+                        continue;
+                    }
+                    c.plain = plain_world_material(data.materials[m], inputs) && (data.materials[m].alpha_mode == 0u || c.alpha_prepass) ? 1 : 0;
+                    if (!c.plain) continue;
+                    plain += c.count / 3, ++plain_clusters;
+                    double sum = 0.0;
+                    for (std::uint32_t i = c.first; i + 2 < c.first + c.count; i += 3) {
+                        const Vec3 a = point_of(data.vertices[data.opaque_indices[i]]), b = point_of(data.vertices[data.opaque_indices[i + 1]]), d = point_of(data.vertices[data.opaque_indices[i + 2]]);
+                        sum += 0.5 * length(cross(b - a, d - a));
+                    }
+                    area[bank[(m - 1) * row + 24]] += sum, plain_area += sum;
+                }
+                std::cout << "WORLD_PLAIN " << plain_clusters << " of " << map_opaque_clusters.size() << " clusters, " << plain << " of " << all << " opaque triangles; largest programs";
+                for (std::size_t k = 0; k < 4 && !area.empty(); ++k) {
+                    const auto most = std::max_element(area.begin(), area.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+                    std::cout << ' ' << most->first << ' ' << static_cast<int>(100.0 * most->second / std::max(plain_area, 1.0)) << " %";
+                    for (auto& c : map_opaque_clusters)
+                        if (c.plain == 1 && bank[(material_of(c) - 1) * row + 24] == most->first) c.plain = static_cast<std::uint8_t>(2 + k);
+                    map_slim_programs[k] = most->first;
+                    area.erase(most);
+                }
+                std::cout << "; sky " << map_slim_programs[4] << '\n';
+            }
             const auto program_of = [&](std::size_t r, bool park) -> std::uint32_t {
                 const std::uint32_t w24 = bank[r * row + 24], w26 = bank[r * row + 26], w27 = bank[r * row + 27];
                 return !park ? w24 : w26 == 1u ? w27 : w26 == 2u && w27 ? w27 : w24;
@@ -9654,7 +9969,7 @@ struct VulkanRenderer::Impl {
         if(!reuse_pipelines&&!adopt_prepared)map_set_layout=make_map_set_layout(slots,cube_slots);
         // one set per frame in flight (world texture streaming swaps a frame's set only after that frame's fence)
         const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, static_cast<std::uint32_t>((slots + cube_slots + map_extra_sampled_images) * frames_in_flight)},
-                                              {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 3 * frames_in_flight},
+                                              {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 4 * frames_in_flight},
                                               {VK_DESCRIPTOR_TYPE_SAMPLER, static_cast<std::uint32_t>((samplers.size() + 4) * frames_in_flight)}};
         VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         if (texture_arrays_uab) pi.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT; // ==== texture limits ====
@@ -9698,6 +10013,10 @@ struct VulkanRenderer::Impl {
                          VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, nullptr, &glow_info, nullptr};
             vkUpdateDescriptorSets(device, 6, writes, 0, nullptr);
         }
+        for (std::size_t i = 0; i < source.size(); ++i) // ==== squeeze ====
+            if (const auto words = character_words(source[i].width, source[i].height, source[i].rgba, false))
+                character_banks[static_cast<std::uint32_t>(i + 1)] = {0, *words};
+        upload_character_banks(slots);
         glow_texture_keys.clear();
         glow_uploaded.fill(nullptr);
         for (std::size_t i = 0; i < source.size() && i + 1 < glow_texture_slots; ++i)
@@ -9865,6 +10184,11 @@ struct VulkanRenderer::Impl {
             }
         }
 
+        std::erase_if(character_banks, [&](const auto& bank) { return bank.first >= first; }); // ==== squeeze ====
+        for (std::size_t i = 0; i < source.size(); ++i)
+            if (const auto words = character_words(source[i]->width, source[i]->height, source[i]->rgba, false))
+                character_banks[static_cast<std::uint32_t>(first + i)] = {0, *words};
+        upload_character_banks(map_texture_capacity);
         lap("descriptors");
         // The index lists and the materials: one staging buffer, two copies. The still vertices wait (flush_live_vertices).
         const VkDeviceSize index_bytes = u.indices.size() * sizeof(std::uint32_t), material_bytes = u.materials.size() * sizeof(VisualMaterial);
@@ -9909,6 +10233,8 @@ struct VulkanRenderer::Impl {
         board_blend_indices = u.board_blend_count;
         actor_opaque_runs = u.actor_opaque_runs;
         board_opaque_runs = u.board_opaque_runs;
+        actor_solid_runs = u.actor_solid_runs;
+        board_solid_runs = u.board_solid_runs;
         actor_instance_runs = u.actor_instances;
         actor_excluded_scene.clear();
         for (auto& t : actor_excluded_tile) t.clear();
@@ -9995,7 +10321,8 @@ struct VulkanRenderer::Impl {
             {24, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},  // ==== weather ==== the shoe print
             {25, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},  // ==== world bank ==== map_world_bank
             {26, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},  // ==== baked reflections ==== the probes
-            {27, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}}; // ==== lamp volume ====
+            {27, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},  // ==== lamp volume ====
+            {28, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}}; // ==== squeeze ==== map_character_bank
         VkDescriptorSetLayoutCreateInfo sl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
         sl.bindingCount = static_cast<std::uint32_t>(std::size(bindings));
         sl.pBindings = bindings;
@@ -10051,7 +10378,7 @@ struct VulkanRenderer::Impl {
         use_map_set(ready);
     }
     // The map pipelines draw_scene binds: the base set's or a frame feature variant's (select_map_variant).
-    void use_map_set(const std::array<VkPipeline,mp_count>& ready) {
+    void use_map_set(const std::array<VkPipeline,mp_count>& ready,const std::array<std::uint32_t,5>& slim_programs={}) {
         map_opaque_pipeline=ready[mp_world_opaque];map_blend_pipeline=ready[mp_world_blend];
         map_lean_pipeline=map_lean_on?ready[mp_world_lean]:VkPipeline{VK_NULL_HANDLE}; // ==== performance ==== (none in the base set)
         char_opaque_pipeline=ready[mp_char_opaque];char_blend_pipeline=ready[mp_char_blend];char_blend_depth_pipeline=ready[mp_char_blend_depth];
@@ -10060,6 +10387,13 @@ struct VulkanRenderer::Impl {
         dmo_ghost_depth_pipeline=ready[mp_ghost_depth];dmo_ghost_blend_pipeline=ready[mp_ghost_blend]; // ==== DMO ghost ====
         reflect_pipeline=ready[mp_reflect]; // HOST mod Live Reflections
         depth_prepass_pipeline=ready[mp_depth_prepass]; // ==== optimize ==== / ==== performance mode ====
+        map_slim_pipeline=map_lean_on?ready[mp_world_slim]:VkPipeline{VK_NULL_HANDLE}; // ==== squeeze ====
+        char_slim_pipeline=ready[mp_char_slim];
+        for(std::size_t k=0;k<map_slim_own.size();++k){ // (the set's own programs may be another map's)
+            const auto at=std::find(slim_programs.begin(),slim_programs.end(),map_slim_programs[k]);
+            map_slim_own[k]=map_slim_programs[k]&&at!=slim_programs.end()?ready[mp_slim_a+static_cast<std::size_t>(at-slim_programs.begin())]:VkPipeline{VK_NULL_HANDLE};
+        }
+        char_depth_pipeline=ready[mp_char_depth];
         // ==== glow cards ==== a variant has none of its own (compile_map_pipelines): the base set's draws them
         map_blend_add_pipeline=ready[mp_world_blend_add]?ready[mp_world_blend_add]:map_base[mp_world_blend_add];
     }
@@ -10181,7 +10515,7 @@ struct VulkanRenderer::Impl {
                         std::cout << "MAP_VARIANT off=0x" << std::hex << oldest->off << std::dec << " dropped for 0x" << std::hex << done.off << std::dec << '\n';
                         map_variants.erase(oldest);
                     }
-                    map_variants.push_back({done.off, pipelines, 0, done.programs});
+                    map_variants.push_back({done.off, pipelines, 0, done.programs, done.slim_programs});
                     std::cout << "MAP_VARIANT off=0x" << std::hex << done.off << std::dec << " ready after " << took
                               << " ms (" << map_variants.size() << " kept)" << (programs_cover(done.programs, wanted) ? "" : " [the quick set]") << '\n';
                 }
@@ -10306,7 +10640,17 @@ struct VulkanRenderer::Impl {
                     (!best || programs_missing(v.programs, census_now) < programs_missing(best->programs, census_now))) best = &v;
             if (best) best->used = map_variant_clock, using_off = best->off, nearest = &best->pipelines;
         }
-        use_map_set(found ? *found : covering ? *covering : nearest ? *nearest : map_base);
+        std::array<std::uint32_t, 5> slim_programs{}; // ==== squeeze ====
+        for (const auto& kept_set : map_variants)
+            if (&kept_set.pipelines == (found ? found : covering)) slim_programs = kept_set.slim_programs;
+        use_map_set(found ? *found : covering ? *covering : nearest ? *nearest : map_base, slim_programs);
+        map_drawn_off = using_off;
+        if (!sweep.empty() && sweep_sets(found != nullptr)) map_drawn_off = sweep[static_cast<std::size_t>(sweep_now)].set_off;
+        // ==== squeeze ==== what the slim pipelines take for granted this frame: a set with every program of the map, no Performance Mode; the
+        // world's also no skate park, and the light of the set's own block (map.frag host_dynamic: with the block in, every pixel is lit live)
+        map_char_slim_frame = (perf & perf_char_slim) && char_slim_pipeline && (found || covering) && (frame_off & 262144u) == 0u;
+        map_slim_frame = (perf & perf_slim) && map_slim_pipeline && (found || covering) && (frame_off & (off_park_frame | 262144u)) == 0u &&
+                         ((map_drawn_off & 256u) || frame_live_light);
         if (using_off != map_variant_in_use || (using_off == frame_off) != map_variant_in_use_exact || (nearest != nullptr) != map_variant_in_use_nearest) {
             map_variant_in_use = using_off;
             map_variant_in_use_exact = using_off == frame_off;
@@ -10337,9 +10681,9 @@ struct VulkanRenderer::Impl {
             // drawn with the base set (every block in: the slowest). Now every hardware thread the free memory holds (~1 GB each, 4 GB
             // left over; map_variant_workers): the whole set at once, ready after its slowest pipeline (44 s cold here, 15 workers).
             // ==== program census ==== `with`: the mask's programs alone (all of them: none passed)
-            map_pending.push_back({std::async(std::launch::async, [this, layout = map_layout, next, ahead, programs = with] {
-                                       return compile_map_pipelines(layout, next, map_variant_workers(), ahead, false, false, programs == all_programs ? nullptr : &programs); }),
-                                   next, ahead, false, with, std::chrono::steady_clock::now()});
+            map_pending.push_back({std::async(std::launch::async, [this, layout = map_layout, next, ahead, programs = with, quick = !programs_cover(with, programs_for(next)), own = map_slim_programs] {
+                                       return compile_map_pipelines(layout, next, map_variant_workers(), ahead, false, false, programs == all_programs ? nullptr : &programs, quick, nullptr, own); }),
+                                   next, ahead, false, with, std::chrono::steady_clock::now(), map_slim_programs});
             char line[200]; // ==== shader log ====
             std::snprintf(line, sizeof line, "start: %s off=0x%x programs=%d of %d frame_mask=0x%x running=%zu slots=%zu", ahead ? "set ahead (cache only)" : "set", next,
                           programs_missing(ProgramBits{}, with), programs_missing(ProgramBits{}, programs_for(next)), frame_off, map_pending.size(), map_compile_slots());
@@ -10377,6 +10721,36 @@ struct VulkanRenderer::Impl {
             map_variant_queue.pop_front();
             if (!kept(next)) { start(next, true, programs_for(next)); return; }
         }
+    }
+    // ==== squeeze ==== the sweep's tries with a set of their own (mask, dir): compiled one after another once the frame's own set draws
+    // (`own`); the sweep runs when all of them are in. True: this frame's try has one, now in use.
+    bool sweep_sets(bool own) {
+        sweep_ready = own;
+        bool compiling = false;
+        for (auto& s : sweep) {
+            if (!s.own_set()) continue;
+            if (s.pending.valid()) {
+                if (s.pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready) { compiling = true; continue; }
+                s.set = s.pending.get();
+                std::cout << "PERF_SWEEP " << s.name << ": its set is ready (off=0x" << std::hex << s.set_off << std::dec << ")\n" << std::flush;
+            }
+            if (s.set_off == (frame_off | s.mask) && s.set[mp_world_opaque]) continue;
+            sweep_ready = false;
+            if (!own || compiling || !map_pending.empty()) continue;
+            if (s.set[mp_world_opaque]) { // (made for another mask)
+                vkDeviceWaitIdle(device);
+                for (auto& pipeline : s.set) { destroy_map_pipeline(pipeline); pipeline = VK_NULL_HANDLE; }
+            }
+            s.set_off = frame_off | s.mask;
+            s.programs = map_slim_programs;
+            s.pending = std::async(std::launch::async, [this, layout = map_layout, off = s.set_off, words = s.words, programs = programs_for(frame_off), own = map_slim_programs] {
+                return compile_map_pipelines(layout, off, map_variant_workers(), false, false, false, programs == all_programs ? nullptr : &programs, false, words.get(), own); });
+            compiling = true;
+        }
+        if (compiling) sweep_ready = false;
+        if (sweep_now < 0 || !sweep_ready || !sweep[static_cast<std::size_t>(sweep_now)].own_set()) return false;
+        use_map_set(sweep[static_cast<std::size_t>(sweep_now)].set, sweep[static_cast<std::size_t>(sweep_now)].programs);
+        return true;
     }
     // ==== compile slots ==== the sets that compile at once (select_map_variant): one for every four hardware threads (a set is
     // three long driver jobs, its fragment libraries, each on one thread: compile_map_pipelines), four at most, as far as the free
@@ -10459,6 +10833,12 @@ struct VulkanRenderer::Impl {
         for (const auto& v : map_variants)
             for (const auto pipeline : v.pipelines) destroy_map_pipeline(pipeline);
         map_variants.clear();
+        for (auto& s : sweep) { // ==== squeeze ====
+            if (s.pending.valid()) try { s.set = s.pending.get(); } catch (...) {}
+            for (auto& pipeline : s.set) { destroy_map_pipeline(pipeline); pipeline = VK_NULL_HANDLE; }
+            s.set_off = 0;
+        }
+        sweep_ready = false;
         map_variant_list_read = false; // the next set compiles the remembered masks again
         map_variant_queue.clear();
     }
@@ -10500,11 +10880,31 @@ struct VulkanRenderer::Impl {
         check(r, "vkCreateGraphicsPipelines(fragment library)");
         return own_library(library);
     }
+    // ==== driver race ==== (research/SHADER_LEAN.md 35) A process's first real compile makes NVIDIA's driver load a library of its own (nvrtum64),
+    // and it lets go of its lock before that is done: a second compile starting in that moment empties the pointer the first one reads
+    // next, and the game is gone (nvoglv64.dll, 0xC0000005: the user's game 2026-12-20, a test run 2026-12-22). So before the first set's
+    // threads start one tiny compile goes alone, ~15 ms: a pipeline no launch had before, by a constant its shader does not have (one the
+    // driver finds on disk skips that set-up).
+    std::once_flag driver_set_up;
+    void set_up_driver(VkPipelineLayout pipeline_layout) {
+        std::call_once(driver_set_up, [&] {
+            const auto never_seen = std::chrono::steady_clock::now().time_since_epoch().count();
+            const VkSpecializationMapEntry entry{99, 0, sizeof(std::uint32_t)};
+            const VkSpecializationInfo spec{1, &entry, sizeof never_seen, &never_seen};
+            map_fragment_specialization = &spec;
+            try { destroy_map_pipeline(make_pipeline(map_vert_spv, park_mask_frag_spv, map_vertex_binding, map_vertex_attributes, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, false, pipeline_layout, false, false)); }
+            catch (...) {} // (what is wrong the set's own compile says)
+            map_fragment_specialization = nullptr;
+        });
+    }
     // `stand_in`: ==== first boot ==== the base set with no translated program (map.frag OFF_PROGRAMS: Performance Mode's shading)
     // but its vertex shaders, pre-pass and blocks, a few seconds cold against a minute (research/SHADER_LEAN.md 9).
     std::array<VkPipeline,mp_count> compile_map_pipelines(VkPipelineLayout pipeline_layout, std::uint32_t spec_off = 0, std::size_t workers_wanted = 0,
                                                          bool cache_only = false, bool stand_in = false, bool base_set = false,
-                                                         const ProgramBits* programs = nullptr) { // (==== program census ==== nullptr: every program)
+                                                         const ProgramBits* programs = nullptr, // (==== program census ==== nullptr: every program)
+                                                         bool quick = false, const SweepWords* words = nullptr, // ==== squeeze ==== the quick set has no slim pipeline; a sweep try's own shaders
+                                                         const std::array<std::uint32_t,5>& slim_programs = {}) { // and the programs with a slim pipeline of their own (the last: the sky's)
+        if (!words) words = perf_shaders.get();
         // (`base_set`: the base set, whose mask holds only the game bits it leaves out, map_base_want_off. `variant_off` below is 0
         // for it, as before the base set had a mask: what a variant alone has or lacks goes by it.)
         const std::uint32_t variant_off = base_set ? 0u : spec_off;
@@ -10513,6 +10913,7 @@ struct VulkanRenderer::Impl {
         struct GuardScope { std::remove_pointer_t<decltype(this)>* self; bool on; ~GuardScope() { if (on) self->shader_guard_leave(); } };
         if (!cache_only) shader_guard_enter(variant_off ? "compiling a map shader variant" : "compiling the map shaders");
         const GuardScope guard_scope{this, !cache_only};
+        if (!cache_only) set_up_driver(pipeline_layout); // (a try from the cache alone compiles nothing)
         const auto& mb = map_vertex_binding;
         const auto& ma = map_vertex_attributes;
         // Culling follows TU3's per-effect rasterizer state (research/CULLING.md). The opaque pipeline takes the cull mode per draw
@@ -10531,7 +10932,8 @@ struct VulkanRenderer::Impl {
         constexpr std::uint32_t performance_variant=262144u; // map.frag OFF_PROGRAMS
         const bool performance_set=(variant_off&performance_variant)!=0u;
         const std::span<const std::uint32_t> wv=performance_set?std::span<const std::uint32_t>(map_worldinvariant_vert_spv):std::span<const std::uint32_t>(map_world_vert_spv),
-                                             wf=map_world_frag(),cv=map_vert_spv,cf=map_character_frag();
+                                             wf=words?std::span<const std::uint32_t>(words->world):map_world_frag(),cv=map_vert_spv,
+                                             cf=words?std::span<const std::uint32_t>(words->character):map_character_frag();
         const VkSpecializationMapEntry off_entry{1, 0, sizeof(std::uint32_t)}; // map.frag constant_id 1
         // ==== per-program pipelines ==== HOST measurement (SKATE3_ONLY_PROGRAM=<program id>, research/SHADER_LEAN.md 7): every map
         // shader of the set specialised to that one world program (map.frag s3_only_program; the picture is wrong: every native
@@ -10568,7 +10970,12 @@ struct VulkanRenderer::Impl {
         // ==== performance ==== (research/PERFORMANCE.md section 16) a variant's lean world opaque pipeline: map.frag with its mask and
         // S3_CLASS_NO_WATER | _NO_SKY | _NO_GLASS (the water, sky-pixel and glass code compiled out), for the clusters whose material
         // has none of those (DrawCluster::full_class). The base set (the start-up compile) has none: its first-boot compile is as before.
-        const bool lean_set = variant_off != 0u && map_lean_on;
+        // ==== squeeze ==== (research/PERFORMANCE.md section 24) nor has a set with the slim one: that draws nearly all of what the lean one did, in
+        // a third of its compile time; nor the quick set, ready the sooner. slim_set: the lean shader with map.frag's s3_slim (constant_id
+        // 11), for plain materials (visual_map.hpp plain_world_material): no plain path for a program its set lacks, no park, no
+        // Performance Mode shading.
+        const bool slim_set = variant_off != 0u && map_lean_on && (perf_bits & perf_slim) && !quick && (variant_off & (performance_variant | off_park_frame)) == 0u;
+        const bool lean_set = variant_off != 0u && map_lean_on && !quick && !slim_set;
         const std::uint32_t lean_off = variant_off | 0x1C00000u | salt; // map.frag S3_CLASS_NO_WATER | S3_CLASS_NO_SKY | S3_CLASS_NO_GLASS
         std::array<std::uint32_t, 10> lean_words = spec_words; // (its mask, the same programs)
         lean_words[0] = lean_off;
@@ -10576,8 +10983,48 @@ struct VulkanRenderer::Impl {
         std::uint32_t lean_count = 1;
         if (programs) for (std::uint32_t k = 0; k < 8; ++k) lean_entries[lean_count++] = {3 + k, static_cast<std::uint32_t>((2 + k) * sizeof(std::uint32_t)), sizeof(std::uint32_t)};
         const VkSpecializationInfo lean_spec{lean_count, lean_entries.data(), sizeof lean_words, lean_words.data()};
+        std::array<std::uint32_t, 11> slim_words{};
+        std::copy(lean_words.begin(), lean_words.end(), slim_words.begin());
+        slim_words[10] = 1u;
+        std::array<VkSpecializationMapEntry, 10> slim_entries{};
+        std::copy(lean_entries.begin(), lean_entries.end(), slim_entries.begin());
+        slim_entries[lean_count] = {11, static_cast<std::uint32_t>(10 * sizeof(std::uint32_t)), sizeof(std::uint32_t)};
+        const VkSpecializationInfo slim_spec{lean_count + 1, slim_entries.data(), sizeof slim_words, slim_words.data()};
+        // and one for each of slim_programs: that program alone (s3_only_program, constant_id 2, and its census bit); the sky's with the sky's
+        // code (S3_CLASS_NO_SKY clear) and s3_slim 2
+        std::array<VkSpecializationMapEntry, 11> own_entries{};
+        std::copy(slim_entries.begin(), slim_entries.end(), own_entries.begin());
+        own_entries[lean_count + 1] = {2, sizeof(std::uint32_t), sizeof(std::uint32_t)};
+        std::array<std::array<std::uint32_t, 11>, 5> own_words{};
+        std::array<VkSpecializationInfo, 5> own_spec{};
+        for (std::size_t k = 0; k < own_words.size(); ++k) {
+            const bool sky = k == 4;
+            const std::uint32_t id = slim_set && programs && (perf_bits & (sky ? perf_sky : perf_program_slim)) ? slim_programs[k] : 0u;
+            if (!id) continue;
+            own_words[k][0] = slim_words[0] & ~(sky ? 0x800000u : 0u), own_words[k][1] = id, own_words[k][10] = sky ? 2u : 1u;
+            own_words[k][2 + ((id >> 5) & 7u)] = 1u << (id & 31u);
+            own_spec[k] = {lean_count + 2, own_entries.data(), sizeof own_words[k], own_words[k].data()};
+        }
+        // and the characters' (visual_map.hpp plain_character_material)
+        const bool char_slim_set = variant_off != 0u && map_lean_on && (perf_bits & perf_char_slim) && !quick && !performance_set;
+        std::array<std::uint32_t, 11> char_slim_words{};
+        std::copy(character_words.begin(), character_words.end(), char_slim_words.begin());
+        char_slim_words[10] = 1u;
+        const std::array<VkSpecializationMapEntry, 2> char_slim_entries{off_entry, slim_entries[lean_count]};
+        const VkSpecializationInfo char_slim_spec{2, char_slim_entries.data(), sizeof char_slim_words, char_slim_words.data()};
         {
             load_map_pipeline_cache();
+            // the world (or character) opaque pipeline with another specialisation than the set's (lean_spec, slim_spec), its depth states dynamic
+            const auto special=[&](const VkSpecializationInfo& spec,bool character=false){
+                const VkSpecializationInfo* const set_spec=map_fragment_specialization;
+                map_fragment_specialization=&spec;
+                VkPipeline made=VK_NULL_HANDLE;
+                map_dynamic_depth=true;
+                try{made=make_pipeline(character?cv:wv,character?cf:wf,mb,ma,VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,true,false,pipeline_layout,false,true,VK_CULL_MODE_NONE,false,map_pipeline_cache,true);}
+                catch(...){map_fragment_specialization=set_spec;map_dynamic_depth=false;throw;}
+                map_fragment_specialization=set_spec;map_dynamic_depth=false;
+                return made;
+            };
             const std::array<std::function<VkPipeline()>,mp_count> jobs{
                 [&]{return make_pipeline(cv,cf,mb,ma,VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,true,false,pipeline_layout,false,true,VK_CULL_MODE_NONE,false,map_pipeline_cache,true);},
                 [&]{return make_pipeline(cv,cf,mb,ma,VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,false,false,pipeline_layout,true,true,VK_CULL_MODE_NONE,false,map_pipeline_cache);},
@@ -10634,16 +11081,17 @@ struct VulkanRenderer::Impl {
                 [&]{return variant_off&&!pipeline_libraries?VkPipeline{VK_NULL_HANDLE}:make_pipeline(map_world_vert_spv,wf,mb,ma,VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,false,false,
                                          pipeline_layout,false,true,VK_CULL_MODE_NONE,false,map_pipeline_cache,false,true);},
                 // ==== performance ==== the lean world opaque pipeline (the world opaque pipeline's states, lean_spec)
-                [&]{
-                    if(!lean_set)return VkPipeline{VK_NULL_HANDLE};
-                    const VkSpecializationInfo* const set_spec=map_fragment_specialization;
-                    map_fragment_specialization=&lean_spec;
-                    VkPipeline made=VK_NULL_HANDLE;
-                    map_dynamic_depth=true; // (as the world opaque pipeline's)
-                    try{made=make_pipeline(wv,wf,mb,ma,VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,true,false,pipeline_layout,false,true,VK_CULL_MODE_NONE,false,map_pipeline_cache,true);}
-                    catch(...){map_fragment_specialization=set_spec;map_dynamic_depth=false;throw;}
-                    map_fragment_specialization=set_spec;map_dynamic_depth=false;
-                    return made;}};
+                [&]{return lean_set?special(lean_spec):VkPipeline{VK_NULL_HANDLE};},
+                // ==== squeeze ==== the slim one; the characters' depth pre-pass (no fragment shader)
+                [&]{return slim_set?special(slim_spec):VkPipeline{VK_NULL_HANDLE};},
+                [&]{return make_pipeline(cv,{},mb,ma,VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,true,false,pipeline_layout,false,true,VK_CULL_MODE_NONE,false,map_pipeline_cache,true,
+                                         false,VK_COMPARE_OP_GREATER_OR_EQUAL,0);},
+                [&]{return own_words[0][1]?special(own_spec[0]):VkPipeline{VK_NULL_HANDLE};},
+                [&]{return own_words[1][1]?special(own_spec[1]):VkPipeline{VK_NULL_HANDLE};},
+                [&]{return own_words[2][1]?special(own_spec[2]):VkPipeline{VK_NULL_HANDLE};},
+                [&]{return own_words[3][1]?special(own_spec[3]):VkPipeline{VK_NULL_HANDLE};},
+                [&]{return own_words[4][1]?special(own_spec[4]):VkPipeline{VK_NULL_HANDLE};},
+                [&]{return char_slim_set?special(char_slim_spec,true):VkPipeline{VK_NULL_HANDLE};}};
             std::array<VkPipeline,mp_count> result{};
             std::array<double,mp_count> took{};
             std::exception_ptr failure;
@@ -10653,25 +11101,35 @@ struct VulkanRenderer::Impl {
             // as libraries; the pipelines that use them wait for theirs and link it (make_pipeline). The pipelines with no shared
             // shader go first so a worker is never held waiting while one of them is left. A task only waits for an earlier one.
             const bool libraries=pipeline_libraries&&!get_pipeline_executables; // SKATE3_SHADER_STATS reads whole pipelines
-            const std::size_t library_tasks=libraries?(lean_set?3:2):0; // ==== performance ==== the lean world one third
-            std::array<std::promise<PipelineLibrary>,3> library_made;
-            if(!lean_set)library_made[2].set_value(PipelineLibrary{}); // (nothing waits for it)
-            const std::array<MapFragmentLibrary,3> shared_fragments{{{cf.data(),library_made[0].get_future().share(),fragment_spec},
-                                                                     {wf.data(),library_made[1].get_future().share(),fragment_spec},
-                                                                     {lean_set?wf.data():nullptr,library_made[2].get_future().share(),lean_set?&lean_spec:nullptr}}};
-            const std::array<std::span<const std::uint32_t>,3> library_words{cf,wf,wf};
-            std::array<double,3> library_took{};
+            // ==== squeeze ==== `with`: what a library is compiled with; its pipelines find it by their own specialisation (MapFragmentLibrary::spec:
+            // the same, but for the characters' ==== program census ====, compiled with none of the program words)
+            struct LibraryJob{const char* name;std::span<const std::uint32_t> words;const VkSpecializationInfo* with;std::promise<PipelineLibrary> made{};double took=0.0;};
+            std::vector<LibraryJob> library_jobs;
+            std::vector<MapFragmentLibrary> shared_fragments;
+            const auto share=[&](const char* name,std::span<const std::uint32_t> code,const VkSpecializationInfo* with,const VkSpecializationInfo* found_by){
+                library_jobs.push_back({name,code,with});
+                shared_fragments.push_back({code.data(),library_jobs.back().made.get_future().share(),found_by});
+            };
+            if(libraries){
+                share("character",cf,character_fragment_spec,fragment_spec);
+                share("world",wf,fragment_spec,fragment_spec);
+                if(lean_set)share("lean world",wf,&lean_spec,&lean_spec); // ==== performance ====
+                if(slim_set)share("slim world",wf,&slim_spec,&slim_spec);
+                if(char_slim_set)share("slim character",cf,&char_slim_spec,&char_slim_spec);
+                static constexpr const char* own_names[5]={"slim a","slim b","slim c","slim d","sky"};
+                for(std::size_t k=0;k<own_words.size();++k)if(own_words[k][1])share(own_names[k],wf,&own_spec[k],&own_spec[k]);
+            }
+            const std::size_t library_tasks=library_jobs.size();
             std::array<std::size_t,mp_count> order{};
             {
                 std::size_t n=0;
-                if(libraries)for(const std::size_t own:{std::size_t{mp_park_mask},std::size_t{mp_park_char_mark},std::size_t{mp_depth_prepass}})order[n++]=own;
+                if(libraries)for(const std::size_t own:{std::size_t{mp_park_mask},std::size_t{mp_park_char_mark},std::size_t{mp_depth_prepass},std::size_t{mp_char_depth}})order[n++]=own;
                 for(std::size_t i=0;i<mp_count;++i)if(std::find(order.begin(),order.begin()+n,i)==order.begin()+n)order[n++]=i;
             }
             // ==== shader log ==== which set a line is about
             char set_name[64];
             std::snprintf(set_name,sizeof set_name," [%s off=0x%x]",stand_in?"stand-in set":variant_off?"set":"base set",variant_off?variant_off:spec_off);
             const std::string set_tag=set_name;
-            static constexpr const char* library_names[3]={"character","world","lean world"};
             const auto worker=[&]{
                 map_fragment_specialization=fragment_spec; // this thread's make_pipeline calls (cleared below)
                 map_cache_only=cache_only;
@@ -10684,18 +11142,18 @@ struct VulkanRenderer::Impl {
                 for(std::size_t t;(t=next.fetch_add(1))<library_tasks+jobs.size();){
                     const auto began=std::chrono::steady_clock::now();
                     if(t<library_tasks){
-                        if(render::verbose_log())shader_log(std::string("library ")+library_names[t]+" begin"+set_tag+" words="+std::to_string(library_words[t].size()));
-                        if(t==0)map_fragment_specialization=character_fragment_spec; // ==== program census ==== (none of the program words)
-                        if(t==2)map_fragment_specialization=&lean_spec; // ==== performance ==== the lean world library
-                        try{library_made[t].set_value(make_fragment_library(library_words[t],pipeline_layout,map_pipeline_cache));}
-                        catch(...){library_made[t].set_exception(std::current_exception());}
+                        auto& job=library_jobs[t];
+                        if(render::verbose_log())shader_log(std::string("library ")+job.name+" begin"+set_tag+" words="+std::to_string(job.words.size()));
+                        map_fragment_specialization=job.with;
+                        try{job.made.set_value(make_fragment_library(job.words,pipeline_layout,map_pipeline_cache));}
+                        catch(...){job.made.set_exception(std::current_exception());}
                         map_fragment_specialization=fragment_spec;
-                        library_took[t]=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-began).count();
-                        if(render::verbose_log())shader_log(std::string("library ")+library_names[t]+" end"+set_tag+" ms="+std::to_string(static_cast<long long>(library_took[t]))+shader_log_memory());
+                        job.took=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-began).count();
+                        if(render::verbose_log())shader_log(std::string("library ")+job.name+" end"+set_tag+" ms="+std::to_string(static_cast<long long>(job.took))+shader_log_memory());
                         // ==== shader cache ==== (user 2026-12-18: "shader compilation doesnt save so you have to redo sometimes")
                         // a library the driver compiled (not the cache's) is on disk at once: the cache was written at the set's
                         // end alone, so a game closed while a set compiled kept none of its finished shaders
-                        if(library_took[t]>5000.0)save_map_pipeline_cache();
+                        if(job.took>5000.0)save_map_pipeline_cache();
                         continue;
                     }
                     const std::size_t i=order[t-library_tasks];
@@ -10743,15 +11201,20 @@ struct VulkanRenderer::Impl {
             }
             if(failure){for(auto pipeline:result)destroy_map_pipeline(pipeline);std::rethrow_exception(failure);}
             if(cache_only&&pipeline_cache_control){ // ==== memory ==== one missing (only a variant's glow cards are never made): none
+                const auto made_here=[&](std::size_t i){
+                    return i==mp_world_blend_add?!variant_off:i==mp_world_lean?lean_set:i==mp_world_slim?slim_set:i==mp_char_slim?char_slim_set:i<mp_slim_a||own_words[i-mp_slim_a][1]!=0u;};
                 bool missing=false;
-                for(std::size_t i=0;i<result.size();++i)if(!result[i]&&!(variant_off&&i==mp_world_blend_add)&&!(i==mp_world_lean&&!lean_set))missing=true;
+                for(std::size_t i=0;i<result.size();++i)if(!result[i]&&made_here(i))missing=true;
                 if(missing){for(auto& pipeline:result){destroy_map_pipeline(pipeline);pipeline=VK_NULL_HANDLE;}return result;}
             }
             std::cout<<(variant_off?"MAP_VARIANT":"LOADING map pipelines")<<(stand_in?" (stand-in: no translated program)":"");
             if(variant_off)std::cout<<" off=0x"<<std::hex<<variant_off<<std::dec;
             std::cout<<" workers="<<workers;
-            if(libraries)std::cout<<" fragment libraries character/world"<<(lean_set?"/lean":"")<<" ms "<<library_took[0]<<'/'<<library_took[1]
-                                 <<(lean_set?"/"+std::to_string(library_took[2]):std::string())<<" (each pipeline's time below waits for its library)";
+            if(libraries){
+                std::cout<<" fragment libraries ms";
+                for(const auto& job:library_jobs)std::cout<<' '<<job.name<<' '<<job.took;
+                std::cout<<" (each pipeline's time below waits for its library)";
+            }
             std::cout<<" ms: character opaque/blend/hair "<<took[mp_char_opaque]<<'/'<<took[mp_char_blend]<<'/'
                      <<took[mp_hair_back]<<'/'<<took[mp_hair_front]<<", world opaque/blend/foreground/ghost "<<took[mp_world_opaque]<<'/'<<took[mp_world_blend]
                      <<'/'<<took[mp_foreground]<<'/'<<took[mp_ghost_depth]<<'/'<<took[mp_ghost_blend]<<", marks "<<took[mp_park_mask]<<'/'<<took[mp_park_char_mark]
@@ -11238,7 +11701,7 @@ struct VulkanRenderer::Impl {
     }
     static void image_barrier(VkCommandBuffer cb, VkImage image, VkImageAspectFlags aspect,
                               VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access, VkImageLayout old_layout,
-                              VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access, VkImageLayout new_layout) {
+                              VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access, VkImageLayout new_layout, std::uint32_t layers = 1) {
         VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
         b.srcStageMask = src_stage;
         b.srcAccessMask = src_access;
@@ -11248,7 +11711,7 @@ struct VulkanRenderer::Impl {
         b.newLayout = new_layout;
         b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         b.image = image;
-        b.subresourceRange = {aspect, 0, 1, 0, 1};
+        b.subresourceRange = {aspect, 0, 1, 0, layers};
         VkDependencyInfo dep{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
         dep.imageMemoryBarrierCount = 1;
         dep.pImageMemoryBarriers = &b;
@@ -11295,6 +11758,44 @@ struct VulkanRenderer::Impl {
         q.park_shadow.draw = false;
         q.deck_occlusion.enabled = false;
         return draw_scene(q, capture, offscreen);
+    }
+    // Dynamic board/actor stream: this frame's fence has completed, so its
+    // host-visible buffer may be rewritten. Both the shadow casters and the
+    // scene's board pass read it.
+    void upload_board_vertices(const FrameParams& p) {
+        if (p.board_vertices.size() != model_vertex_count || model_vertex_first > INT32_MAX)
+            throw std::invalid_argument("Dynamic board vertex count/base differs from upload");
+        Buffer& buffer = board_vertices[frame];
+        const VkDeviceSize size = p.board_vertices.size_bytes();
+        if (buffer.size < size) {
+            destroy(buffer);
+            buffer = make_buffer_device_mapped(size, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+            board_stale[frame] = true;
+        }
+        void* mapped = nullptr;
+        check(vkMapMemory(device, buffer.memory, 0, size, 0, &mapped), "vkMapMemory(board)");
+        auto& pending = board_pending[frame];
+        if (board_stale[frame] || board_filled_count[frame] != p.board_vertices.size()) {
+            std::memcpy(mapped, p.board_vertices.data(), static_cast<std::size_t>(size));
+        } else { // only the ranges written since this slot was filled (merged, in order)
+            std::sort(pending.begin(), pending.end());
+            const std::size_t n = p.board_vertices.size();
+            std::size_t i = 0;
+            while (i < pending.size()) {
+                std::size_t first = pending[i].first, end = std::size_t{pending[i].first} + pending[i].second;
+                for (++i; i < pending.size() && pending[i].first <= end; ++i) end = std::max(end, std::size_t{pending[i].first} + pending[i].second);
+                end = std::min(end, n);
+                if (first < end)
+                    std::memcpy(static_cast<assets::SkateVertex*>(mapped) + first, p.board_vertices.data() + first, (end - first) * sizeof(assets::SkateVertex));
+            }
+        }
+        static const bool verify_upload = [] { char* v = nullptr; std::size_t l = 0; const bool on = _dupenv_s(&v, &l, "SKATE3_VERIFY_BOARD_UPLOAD") == 0 && v && *v == '1'; std::free(v); return on; }();
+        if (verify_upload && std::memcmp(mapped, p.board_vertices.data(), static_cast<std::size_t>(size)) != 0)
+            std::cout << "BOARD_UPLOAD_MISMATCH slot " << frame << " vertices " << p.board_vertices.size() << '\n';
+        vkUnmapMemory(device, buffer.memory);
+        pending.clear();
+        board_stale[frame] = false;
+        board_filled_count[frame] = p.board_vertices.size();
     }
     // `offscreen` (draw_offscreen): the frame is drawn into offscreen_targets at that size and read back into `capture`; the
     // swapchain is not acquired, written or presented, so the window keeps showing the last presented frame.
@@ -11363,6 +11864,12 @@ struct VulkanRenderer::Impl {
             swap_offscreen_targets();
             swap_back.r = this;
         } else ensure_render_targets(p.replay_fx.enabled ? p.replay_fx.supersample : 1.f);
+        const std::uint64_t sweep_tag_now = sweep_begin(interval_ms); // ==== squeeze ==== `perf`: this frame's speed-ups
+        read_scene_meter(); // ==== skate 2 exposure ====
+        const bool dynamic_board = p.show_board && !p.board_vertices.empty();
+        const std::int32_t board_base = dynamic_board ? -static_cast<std::int32_t>(model_vertex_first) : 0;
+        if (dynamic_board) upload_board_vertices(p);
+        if (p.inputs_taken && (perf & perf_overlap)) p.inputs_taken(); // ==== squeeze ====
         const VkExtent2D internal{render_size.width, render_size.height};
         const bool capture_window = capture && capture->window && swapchain_readable && !offscreen;
         const VkExtent2D captured = capture_window ? extent : internal;
@@ -11576,32 +12083,38 @@ struct VulkanRenderer::Impl {
             scene_options.eye = p.camera_position;
             scene_options.lod_select = map_host_islands; // (a map pack's levels of detail)
             scene_options.split_prepass = host_performance_mode(); // ==== performance mode ==== the depth pre-pass's ranges
-            scene_options.split_class = map_opaque_split = map_lean_pipeline != VK_NULL_HANDLE; // ==== performance ==== the lean world pipeline's ranges
             scene_options.split_alpha = map_alpha_split = alpha_prepass_on && !host_performance_mode(); // ==== performance ==== the alpha pre-pass's
+            // ==== squeeze ==== (with the alpha split: a plain material may be alpha-tested)
+            scene_options.split_plain = map_plain_split = map_alpha_split && (perf & perf_slim) && map_slim_pipeline;
+            scene_options.split_class = map_lean_pipeline != VK_NULL_HANDLE; // ==== performance ==== the lean world pipeline's ranges
             cull_clusters(map_opaque_clusters, map_opaque_groups, view, scene_options, map_opaque_visible);
             lap(2);
             if (!scene_options.front_to_back) sort_world_nearest_first(map_opaque_visible, p.camera_position); // ==== gpu load ==== retail islands: nearest model first
-            VkDrawIndexedIndirectCommand* commands_out = map_indirect_mapped[frame];
-            for (std::size_t r = 0; r < map_opaque_visible.ranges.size(); ++r)
-                commands_out[r] = {map_opaque_visible.ranges[r].count, 1, map_opaque_visible.ranges[r].first, 0, 0};
-        } else map_opaque_visible = {};
+        } else map_opaque_visible = {}; // (its draws are written once the frame's pipelines are known: world_kind below)
         lap(3);
         { // HOST mod Live Reflections: this frame's cube face, culled like the scene (no anti-frustums: they are the camera's)
             const bool live = live_reflections && p.show_map && map_opaque_indices && reflect_pipeline && reflect_image &&
                               reflect_indirect_mapped[frame] && map_set;
-            reflect_capture = live;
+            reflect_live = live;
+            // ==== squeeze ==== the finished cube's next face 1 / 150 s after the last at the earliest (at 360 fps the whole cube was drawn 60
+            // times a second); a captured frame always draws its own (offline renders)
+            const auto face_now = std::chrono::steady_clock::now();
+            reflect_capture = live && (!(perf & perf_paced) || capture || reflect_bake || reflect_faces_done < 6 || face_now - reflect_face_drawn >= std::chrono::microseconds(6666));
             water_reflection_count = 0;
             if (!live) reflect_faces_done = 0;
             else {
-                reflect_face = (reflect_face + 1) % 6;
-                reflect_view_projection = reflect_face_view_projection(reflect_face, p.camera_position);
                 ClusterCullOptions face_options = cull_options;
                 face_options.frustum = true;
                 face_options.anti_frustums = {};
-                cull_clusters(map_opaque_clusters, map_opaque_groups, view_frustum(reflect_view_projection, p.camera_position), face_options, reflect_visible);
                 VkDrawIndexedIndirectCommand* out = reflect_indirect_mapped[frame];
-                for (std::size_t k = 0; k < reflect_visible.ranges.size(); ++k) out[k] = {reflect_visible.ranges[k].count, 1, reflect_visible.ranges[k].first, 0, 0};
-                reflect_faces_done = std::min<std::uint32_t>(reflect_faces_done + 1, 6);
+                if (reflect_capture) {
+                    reflect_face_drawn = face_now;
+                    reflect_face = (reflect_face + 1) % 6;
+                    reflect_view_projection = reflect_face_view_projection(reflect_face, p.camera_position);
+                    cull_clusters(map_opaque_clusters, map_opaque_groups, view_frustum(reflect_view_projection, p.camera_position), face_options, reflect_visible);
+                    for (std::size_t k = 0; k < reflect_visible.ranges.size(); ++k) out[k] = {reflect_visible.ranges[k].count, 1, reflect_visible.ranges[k].first, 0, 0};
+                    reflect_faces_done = std::min<std::uint32_t>(reflect_faces_done + 1, 6);
+                }
                 // Planes consume a scene render each. Pick distinct, nearby visible waterlines;
                 // the reflected cube still covers every other water surface in the view.
                 const Vec3 eye = p.camera_position;
@@ -11674,49 +12187,7 @@ struct VulkanRenderer::Impl {
         }
         read_render_stats(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - cull_start).count(), recorded_calls,
                           recorded_items);
-        read_scene_meter(); // ==== skate 2 exposure ====
 
-        // Dynamic board/actor stream: this frame's fence has completed, so its
-        // host-visible buffer may be rewritten. Both the shadow casters and the
-        // scene's board pass read it.
-        std::int32_t board_base = 0;
-        const bool dynamic_board = p.show_board && !p.board_vertices.empty();
-        if (dynamic_board) {
-            if (p.board_vertices.size() != model_vertex_count || model_vertex_first > INT32_MAX)
-                throw std::invalid_argument("Dynamic board vertex count/base differs from upload");
-            Buffer& buffer = board_vertices[frame];
-            const VkDeviceSize size = p.board_vertices.size_bytes();
-            if (buffer.size < size) {
-                destroy(buffer);
-                buffer = make_buffer_device_mapped(size, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-                board_stale[frame] = true;
-            }
-            void* mapped = nullptr;
-            check(vkMapMemory(device, buffer.memory, 0, size, 0, &mapped), "vkMapMemory(board)");
-            auto& pending = board_pending[frame];
-            if (board_stale[frame] || board_filled_count[frame] != p.board_vertices.size()) {
-                std::memcpy(mapped, p.board_vertices.data(), static_cast<std::size_t>(size));
-            } else { // only the ranges written since this slot was filled (merged, in order)
-                std::sort(pending.begin(), pending.end());
-                const std::size_t n = p.board_vertices.size();
-                std::size_t i = 0;
-                while (i < pending.size()) {
-                    std::size_t first = pending[i].first, end = std::size_t{pending[i].first} + pending[i].second;
-                    for (++i; i < pending.size() && pending[i].first <= end; ++i) end = std::max(end, std::size_t{pending[i].first} + pending[i].second);
-                    end = std::min(end, n);
-                    if (first < end)
-                        std::memcpy(static_cast<assets::SkateVertex*>(mapped) + first, p.board_vertices.data() + first, (end - first) * sizeof(assets::SkateVertex));
-                }
-            }
-            static const bool verify_upload = [] { char* v = nullptr; std::size_t l = 0; const bool on = _dupenv_s(&v, &l, "SKATE3_VERIFY_BOARD_UPLOAD") == 0 && v && *v == '1'; std::free(v); return on; }();
-            if (verify_upload && std::memcmp(mapped, p.board_vertices.data(), static_cast<std::size_t>(size)) != 0)
-                std::cout << "BOARD_UPLOAD_MISMATCH slot " << frame << " vertices " << p.board_vertices.size() << '\n';
-            vkUnmapMemory(device, buffer.memory);
-            pending.clear();
-            board_stale[frame] = false;
-            board_filled_count[frame] = p.board_vertices.size();
-            board_base = -static_cast<std::int32_t>(model_vertex_first);
-        }
         fit_world_shadow_frame(p.world_shadow);
         fit_park_shadow_frame(p.park_shadow);
         const bool casters = p.shadows.enabled && dynamic_board && map_set;
@@ -11726,7 +12197,56 @@ struct VulkanRenderer::Impl {
         const auto lamp_shadows = write_shadow_uniform(p, lamp_casters);
         fit_god_ray_frame(p, offscreen != nullptr || offscreen_swapped); // ==== god rays ==== (after the frame's lamps are picked)
         select_map_variant(); // ==== frame feature variants ==== this frame's map pipelines
-        const bool paint_bloom = !offscreen && p.show_map && p.map_view == MapView::lit && !paint_emission_slots[frame].empty();
+        // The world's depth pre-pass (map_depth.frag, below). alpha_equal: ==== performance ==== (research/PERFORMANCE.md section 17) it writes
+        // the alpha pre-pass's clusters' depth too, so the world pass draws their ranges (Range::alpha) with depth EQUAL, no depth write and
+        // map.frag's alpha test off (push mode.y bit 31): only the fragments the pre-pass kept, the front one of each pixel, are shaded.
+        // Needs the dynamic depth states (linked or map_dynamic_depth pipelines).
+        const bool world_culled = frame_cull || map_residency_on;
+        const bool depth_prepass_drawn = depth_prepass_on && depth_prepass_pipeline && !host_performance_mode() && (frame_off & 262144u) == 0u &&
+                                         p.show_map && map_opaque_indices && p.map_view == MapView::lit;
+        const bool alpha_equal = depth_prepass_drawn && alpha_prepass_frame && map_alpha_split && world_culled &&
+                                 map_dynamic_depth_pipeline(map_opaque_pipeline) && (!map_lean_pipeline || map_dynamic_depth_pipeline(map_lean_pipeline));
+        // ==== squeeze ==== the pipeline each visible range of the opaque world draws with: 0 the lean one (==== performance ====, research/
+        // PERFORMANCE.md section 16: without DrawCluster::full_class), 1 the whole one, 2 the slim one, 3 + k the k-th large program's own,
+        // 7 the sky's
+        const bool slim = map_plain_split && map_slim_frame && p.map_view == MapView::lit;
+        const bool slim_cut = alpha_equal && (perf & perf_slim_cut);
+        const auto world_kind = [&](const CulledRanges::Range& r) {
+            if (slim && r.plain == DrawCluster::plain_sky) {
+                if (map_slim_own[4] && (perf & perf_sky)) return 7;
+            } else if (slim && r.plain && (!r.alpha || slim_cut))
+                return r.plain > 1 && map_slim_own[r.plain - 2u] && (perf & perf_program_slim) ? r.plain + 1 : 2;
+            return map_lean_pipeline && !r.full ? 0 : 1;
+        };
+        const bool grouped = depth_prepass_drawn && world_culled && (perf & perf_group);
+        if (p.show_map && map_opaque_indices) {
+            // The pre-pass holds every opaque depth, so the order no longer decides what is shaded: what draws alike together, the
+            // alpha pre-pass's ranges last (their depth compare is another).
+            if (grouped)
+                group_ranges(map_opaque_visible.ranges, group_scratch, [&](const CulledRanges::Range& r) {
+                    static constexpr std::array<std::uint32_t, 8> place{5, 6, 4, 0, 1, 2, 3, 7};
+                    return (alpha_equal && r.alpha ? 16u : 0u) + 2u * place[static_cast<std::size_t>(world_kind(r))] + (r.cull_back ? 1u : 0u);
+                });
+            VkDrawIndexedIndirectCommand* commands_out = map_indirect_mapped[frame];
+            for (std::size_t r = 0; r < map_opaque_visible.ranges.size(); ++r)
+                commands_out[r] = {map_opaque_visible.ranges[r].count, 1, map_opaque_visible.ranges[r].first, 0, 0};
+        }
+        // ==== squeeze ==== painted glow in view: without any the pass and its bloom would add nothing
+        for (auto& runs : paint_emission_drawn) runs.clear();
+        paint_box = {0.f, 0.f, 1.f, 1.f};
+        std::array<float, 4> seen{1.f, 1.f, 0.f, 0.f};
+        if (!offscreen && p.show_map && p.map_view == MapView::lit)
+            for (const auto entry : paint_emission_slots[frame]) {
+                if ((entry >> 31) && painted_lamp_glow <= 0.f && (perf & perf_lamp_paint)) continue; // a lamp, and the lamps are off (paint_emission.frag)
+                for (std::size_t kind = 0; kind < 2; ++kind)
+                    for (const auto& run : paint_emission_ranges[entry & 0x7FFFFFFFu][kind])
+                        if (!(perf & perf_glow_cull) || !frame_cull || box_in_frustum(view, run.minimum, run.maximum, 0.5f)) {
+                            paint_emission_drawn[kind].push_back({run.first, run.count});
+                            screen_bounds(p.view_projection, run.minimum, run.maximum, seen);
+                        }
+            }
+        const bool paint_bloom = !paint_emission_drawn[0].empty() || !paint_emission_drawn[1].empty();
+        if (paint_bloom && (perf & perf_glow_box)) paint_box = seen;
         if (paint_bloom) ensure_paint_emission();
 
         VkCommandBuffer cb = commands[frame];
@@ -11788,6 +12308,10 @@ struct VulkanRenderer::Impl {
             prop_vertex_updates.clear();
         }
         const double finished_gpu_ms = read_timing();
+        if (!sweep.empty()) { // ==== squeeze ==== the slot's last frame to its window
+            if (sweep_tag[frame] && finished_gpu_ms >= 0.0) sweep_windows[sweep_tag[frame]].gpu.push_back(finished_gpu_ms);
+            sweep_tag[frame] = sweep_tag_now;
+        }
         if (timing_pool) {
             vkCmdResetQueryPool(cb, timing_pool, frame * 3, 3);
             vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, timing_pool, frame * 3);
@@ -12217,20 +12741,59 @@ struct VulkanRenderer::Impl {
                     vkCmdDrawIndexed(cb, run.count, 1, run.first, vertex_offset, 0);
                 }
             };
+            // The board / actor stream's ranges without the living-world instances left out this frame (actor_excluded_scene).
+            const auto stream = [&](std::uint32_t count, std::uint32_t first) {
+                for_each_unexcluded(first, count, actor_excluded_scene, [&](std::uint32_t f, std::uint32_t n) { vkCmdDrawIndexed(cb, n, 1, f, board_base, 0); });
+            };
+            const auto stream_runs = [&](const std::vector<CullRun>& runs) {
+                for (const CullRun& run : runs) {
+                    vkCmdSetCullMode(cb, run.cull_back ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
+                    stream(run.count, run.first);
+                }
+            };
+            // ==== squeeze ==== the skater's, the board's and the other people's solid triangles first, depth alone: the world behind them is not
+            // shaded, nor is a layer of theirs under another. Not with snow lying (OFF_WEATHER_SNOW clear: map.frag buries what stands in it).
+            if ((perf & perf_actor_depth) && char_depth_pipeline && dynamic_board && p.show_map && p.map_view == MapView::lit && (frame_off & 2097152u) && !host_performance_mode()) {
+                checkpoint(24);
+                vkCmdBindVertexBuffers(cb, 0, 1, &board_vertices[frame].buffer, &zero);
+                vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, char_depth_pipeline);
+                PushConstants actor_push = map_push;
+                std::memcpy(actor_push.view_projection, p.board_view_projection.data(), sizeof actor_push.view_projection);
+                vkCmdPushConstants(cb, map_layout, stages, 0, sizeof actor_push, &actor_push);
+                if (p.board_ranges) stream_runs(board_solid_runs);
+                if (p.board_stream_includes_actor && p.actor_ranges) stream_runs(actor_solid_runs);
+                vkCmdBindVertexBuffers(cb, 0, 1, &map_vertices.buffer, &zero);
+            }
+            // ==== squeeze ==== a character's opaque runs: those of plain materials with the slim pipeline, then the others
+            const auto character_runs = [&](const std::vector<CullRun>& runs, const auto& draw) {
+                const bool slim_runs = map_char_slim_frame && p.map_view == MapView::lit;
+                for (const bool plain : {true, false}) {
+                    bool bound = false;
+                    for (const CullRun& run : runs) {
+                        if ((slim_runs && run.plain) != plain) continue;
+                        if (!bound) bind_map_pipeline(cb, plain ? char_slim_pipeline : char_opaque_pipeline);
+                        bound = true;
+                        vkCmdSetCullMode(cb, run.cull_back ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
+                        draw(run.count, run.first);
+                    }
+                }
+            };
             if (p.show_map) {
                 checkpoint(5);
                 // ==== performance mode ==== the depth pre-pass: the opaque, never-discarded clusters' depth first (in the same order and
                 // cull modes as below), so the full shading runs once per visible pixel instead of once per surface behind it. In
                 // Performance Mode this is the only pre-pass (the ==== optimize ==== one below waits for it to be off).
-                if (depth_prepass_pipeline && host_performance_mode() && map_opaque_indices && (frame_cull || map_residency_on)) {
-                    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, depth_prepass_pipeline);
-                    vkCmdPushConstants(cb, map_layout, stages, 0, sizeof map_push, &map_push);
+                // The visible ranges in their order, one indirect call per run of one key and cull mode (or per range without multi-draw
+                // indirect). key: a range's state, -1 to leave it out; set_state(key) before its draws.
+                const auto draw_visible = [&](const auto& key, const auto& set_state) {
                     const auto& ranges = map_opaque_visible.ranges;
                     const VkDeviceSize stride = sizeof(VkDrawIndexedIndirectCommand);
                     for (std::size_t r = 0; r < ranges.size();) {
-                        if (!ranges[r].prepass) { ++r; continue; }
+                        const int now = key(ranges[r]);
+                        if (now < 0) { ++r; continue; }
                         std::size_t end = r + 1;
-                        while (end < ranges.size() && ranges[end].prepass && ranges[end].cull_back == ranges[r].cull_back) ++end;
+                        while (end < ranges.size() && ranges[end].cull_back == ranges[r].cull_back && key(ranges[end]) == now) ++end;
+                        set_state(now);
                         vkCmdSetCullMode(cb, ranges[r].cull_back ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
                         if (multi_draw_indirect)
                             vkCmdDrawIndexedIndirect(cb, map_indirect[frame].buffer, r * stride, static_cast<std::uint32_t>(end - r), static_cast<std::uint32_t>(stride));
@@ -12238,88 +12801,64 @@ struct VulkanRenderer::Impl {
                             for (std::size_t k = r; k < end; ++k) vkCmdDrawIndexedIndirect(cb, map_indirect[frame].buffer, k * stride, 1, static_cast<std::uint32_t>(stride));
                         r = end;
                     }
+                };
+                if (depth_prepass_pipeline && host_performance_mode() && map_opaque_indices && world_culled) {
+                    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, depth_prepass_pipeline);
+                    vkCmdPushConstants(cb, map_layout, stages, 0, sizeof map_push, &map_push);
+                    draw_visible([](const CulledRanges::Range& r) { return r.prepass ? 0 : -1; }, [](int) {});
                 }
                 if (map_fragment_pool && !map_fragments_main_only) vkCmdBeginQuery(cb, map_fragment_pool, frame, 0);
-                // by_class (the world pass, not the depth pre-pass): ==== performance ==== the ranges without DrawCluster::full_class draw
-                // with the set's lean pipeline (map_lean_pipeline), the others with the whole one, in the same order (research/
-                // PERFORMANCE.md section 16); the whole one stays bound after it.
-                // ==== performance ==== (research/PERFORMANCE.md section 17) alpha_equal: the pre-pass below writes the alpha pre-pass's
-                // clusters' depth this frame (map_depth.frag, their runs marked with push mode.y bit 31), so the world pass draws their ranges (Range::alpha) with
-                // depth EQUAL, no depth write and map.frag's alpha test off (push mode.y bit 31): only the fragments the pre-pass kept, the
-                // front one of each pixel, are shaded. Needs the dynamic depth states (linked or map_dynamic_depth pipelines).
-                const bool depth_prepass_drawn = depth_prepass_on && depth_prepass_pipeline && !host_performance_mode() && (frame_off & 262144u) == 0u &&
-                                                 map_opaque_indices && p.map_view == MapView::lit;
-                const bool alpha_equal = depth_prepass_drawn && alpha_prepass_frame && map_alpha_split && (frame_cull || map_residency_on) &&
-                                         map_dynamic_depth_pipeline(map_opaque_pipeline) && (!map_lean_pipeline || map_dynamic_depth_pipeline(map_lean_pipeline));
-                const auto draw_world_opaque = [&](bool by_class) {
-                    if (map_opaque_indices && !frame_cull && !map_residency_on) draw_opaque(map_opaque_runs, 0);
-                    else if (map_opaque_indices) {
-                        // The visible ranges, in index order, one indirect call per run of one cull mode (or per range without
-                        // multi-draw indirect).
-                        const auto& ranges = map_opaque_visible.ranges;
-                        const bool classes = by_class && map_opaque_split && map_lean_pipeline;
-                        const bool equal = by_class && alpha_equal;
-                        // the pre-pass (not by_class): the alpha pre-pass's runs marked (push mode.y bit 31) for map_depth.frag's alpha test
-                        const bool mark = !by_class && alpha_equal;
-                        bool marked = false;
-                        const auto set_mark = [&](bool on) {
-                            if (on == marked) return;
-                            const std::uint32_t mode_y = map_push.mode[1] | (on ? 0x80000000u : 0u);
-                            vkCmdPushConstants(cb, map_layout, stages, offsetof(PushConstants, mode) + sizeof(std::uint32_t), sizeof mode_y, &mode_y);
-                            marked = on;
-                        };
-                        int bound = 1; // 0 the lean pipeline, 1 the whole one (bound by the caller)
-                        bool depth_equal = false; // this run's depth state: EQUAL, no write, map.frag's alpha test off
-                        const auto set_equal = [&](bool on) {
-                            if (on == depth_equal) return;
-                            vkCmdSetDepthCompareOp(cb, on ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_GREATER_OR_EQUAL);
-                            vkCmdSetDepthWriteEnable(cb, on ? VK_FALSE : VK_TRUE);
-                            const std::uint32_t mode_y = map_push.mode[1] | (on ? 0x80000000u : 0u);
-                            vkCmdPushConstants(cb, map_layout, stages, offsetof(PushConstants, mode) + sizeof(std::uint32_t), sizeof mode_y, &mode_y);
-                            depth_equal = on;
-                        };
-                        // with `equal` the alpha pre-pass's ranges go after all the others (the pre-pass already holds every opaque
-                        // depth, so the order no longer decides what is shaded): the depth compare changes to EQUAL once, at the end. Changed
-                        // back and forth through the front-to-back order it cost DownTown 11 % (the GPU's coarse depth cull, presumably).
-                        for (int phase = 0; phase < (equal ? 2 : 1); ++phase)
-                        for (std::size_t r = 0; r < ranges.size();) {
-                            if (equal && ranges[r].alpha != (phase == 1)) { ++r; continue; }
-                            std::size_t end = r + 1;
-                            while (end < ranges.size() && ranges[end].cull_back == ranges[r].cull_back && (!classes || ranges[end].full == ranges[r].full) &&
-                                   (!(equal || mark) || ranges[end].alpha == ranges[r].alpha)) ++end;
-                            if (classes && (ranges[r].full ? 1 : 0) != bound) {
-                                bound = ranges[r].full ? 1 : 0;
-                                bind_map_pipeline(cb, bound ? map_opaque_pipeline : map_lean_pipeline); // (its own depth states)
-                                if (depth_equal) { depth_equal = false; set_equal(true); }
-                            }
-                            if (equal) set_equal(phase == 1);
-                            if (mark) set_mark(ranges[r].alpha);
-                            vkCmdSetCullMode(cb, ranges[r].cull_back ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
-                            const VkDeviceSize stride = sizeof(VkDrawIndexedIndirectCommand);
-                            if (multi_draw_indirect)
-                                vkCmdDrawIndexedIndirect(cb, map_indirect[frame].buffer, r * stride, static_cast<std::uint32_t>(end - r), static_cast<std::uint32_t>(stride));
-                            else
-                                for (std::size_t k = r; k < end; ++k) vkCmdDrawIndexedIndirect(cb, map_indirect[frame].buffer, k * stride, 1, static_cast<std::uint32_t>(stride));
-                            r = end;
-                        }
-                        set_equal(false);
-                        set_mark(false);
-                        if (bound == 0) bind_map_pipeline(cb, map_opaque_pipeline);
-                    }
+                // Push mode.y bit 31: the pre-pass tests a cut-out's alpha (map_depth.frag); the world pass leaves it to the pre-pass (map.frag)
+                const auto push_cut = [&](bool on) {
+                    const std::uint32_t mode_y = map_push.mode[1] | (on ? 0x80000000u : 0u);
+                    vkCmdPushConstants(cb, map_layout, stages, offsetof(PushConstants, mode) + sizeof(std::uint32_t), sizeof mode_y, &mode_y);
                 };
                 // ==== optimize ==== HOST: the depth pre-pass (map_depth.frag): the nearest plain-opaque depth first, so the world
                 // pass below shades each pixel once. Same vertex shader, ranges and cull modes as the world pass. Not in Performance
                 // Mode: its set's pre-pass (depth_only.frag, above) is in this slot and must not see the clusters that discard (nor
                 // while this frame's set is still that one: frame_off's OFF_PROGRAMS bit, 262144, picks it).
                 if (depth_prepass_drawn) {
-                    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, depth_prepass_pipeline);
                     vkCmdPushConstants(cb, map_layout, stages, 0, sizeof map_push, &map_push);
-                    draw_world_opaque(false);
+                    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, depth_prepass_pipeline);
+                    if (!world_culled) draw_opaque(map_opaque_runs, 0);
+                    else {
+                        int cut = 0;
+                        draw_visible([&](const CulledRanges::Range& r) { return alpha_equal && r.alpha ? 1 : 0; },
+                                     [&](int now) { if (now != cut) push_cut((cut = now) != 0); });
+                        if (cut) push_cut(false);
+                    }
+                    checkpoint(25);
                 }
                 bind_map_pipeline(cb, map_opaque_pipeline);
                 vkCmdPushConstants(cb, map_layout, stages, 0, sizeof map_push, &map_push);
                 if (map_fragment_pool && map_fragments_main_only) vkCmdBeginQuery(cb, map_fragment_pool, frame, 0);
-                draw_world_opaque(true);
+                if (map_opaque_indices && !world_culled) draw_opaque(map_opaque_runs, 0);
+                else if (map_opaque_indices) {
+                    // With alpha_equal the alpha pre-pass's ranges go after all the others: the depth compare changes to EQUAL once, at the end.
+                    // Changed back and forth through the front-to-back order it cost DownTown 11 % (the GPU's coarse depth cull, presumably).
+                    int bound = 1;
+                    for (const bool cut : {false, true}) {
+                        if (cut && !alpha_equal) break;
+                        if (cut) { checkpoint(31); push_cut(true); bound = -1; }
+                        draw_visible([&](const CulledRanges::Range& r) { return (alpha_equal && r.alpha) == cut ? world_kind(r) : -1; }, [&](int now) {
+                            if (now == bound) return;
+                            if (grouped && !cut && now < 2 && bound > 1) checkpoint(29); // (GPU_PASSES: the slim ranges done)
+                            bound = now;
+                            // (with its own depth states)
+                            bind_map_pipeline(cb, now > 2 ? map_slim_own[static_cast<std::size_t>(now - 3)] : now == 2 ? map_slim_pipeline : now ? map_opaque_pipeline : map_lean_pipeline);
+                            if (cut) vkCmdSetDepthCompareOp(cb, VK_COMPARE_OP_EQUAL);
+                            // (the pre-pass wrote these; what it left out, a sky or a park item, writes its depth here)
+                            if (cut || (depth_prepass_drawn && now > 1 && now != 7 && (perf & perf_keep_depth))) vkCmdSetDepthWriteEnable(cb, VK_FALSE);
+                        });
+                    }
+                    if (alpha_equal) push_cut(false);
+                    if (bound != 1 || alpha_equal) bind_map_pipeline(cb, map_opaque_pipeline);
+                }
+                if (map_fragment_pool) {
+                    vkCmdEndQuery(cb, map_fragment_pool, frame);
+                    map_fragments_written[frame] = true;
+                    stats_pixels += static_cast<double>(internal.width) * internal.height;
+                }
                 const DynamicPropRanges pr = prop_ranges; // clamped to the uploaded count
                 { // HOST diagnostic (SKATE3_DMO_DRAW_TRACE=1): the props' draw counts whenever they differ from the frame before
                     static const bool trace = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_DMO_DRAW_TRACE") == 0 && v && *v != '0'; std::free(v); return on; }();
@@ -12331,11 +12870,6 @@ struct VulkanRenderer::Impl {
                                     static_cast<unsigned long long>(checkpoint_frame), now[0], now[1], now[2], now[2], now[3], now[3], now[4], now[5], now[6]);
                         last = now;
                     }
-                }
-                if (map_fragment_pool) {
-                    vkCmdEndQuery(cb, map_fragment_pool, frame);
-                    map_fragments_written[frame] = true;
-                    stats_pixels += static_cast<double>(internal.width) * internal.height;
                 }
                 checkpoint(6);
                 if (prop_indices.count && prop_vertices.count) { // object dropper props, then the map buffers again
@@ -12410,7 +12944,7 @@ struct VulkanRenderer::Impl {
                 std::memcpy(map_push.view_projection, p.skater_view_projection.data(), sizeof map_push.view_projection);
                 bind_map_pipeline(cb, char_opaque_pipeline);
                 vkCmdPushConstants(cb, map_layout, stages, 0, sizeof map_push, &map_push);
-                if (actor_opaque_indices) draw_opaque(actor_opaque_runs, 0);
+                if (actor_opaque_indices) character_runs(actor_opaque_runs, [&](std::uint32_t count, std::uint32_t first) { vkCmdDrawIndexed(cb, count, 1, first, 0, 0); });
                 if (actor_blend_indices) {
                     const std::uint32_t depth_n = char_blend_depth_pipeline ? actor_blend_depth_indices : 0u; // cac_alpha first, with depth write
                     if (depth_n) {
@@ -12430,17 +12964,7 @@ struct VulkanRenderer::Impl {
                 std::memcpy(map_push.view_projection, p.board_view_projection.data(), sizeof map_push.view_projection);
                 bind_map_pipeline(cb, char_opaque_pipeline);
                 vkCmdPushConstants(cb, map_layout, stages, 0, sizeof map_push, &map_push);
-                // The stream's ranges without the living-world instances left out this frame (actor_excluded_scene).
-                const auto stream = [&](std::uint32_t count, std::uint32_t first) {
-                    for_each_unexcluded(first, count, actor_excluded_scene, [&](std::uint32_t f, std::uint32_t n) { vkCmdDrawIndexed(cb, n, 1, f, board_base, 0); });
-                };
-                const auto stream_runs = [&](const std::vector<CullRun>& runs) {
-                    for (const CullRun& run : runs) {
-                        vkCmdSetCullMode(cb, run.cull_back ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);
-                        stream(run.count, run.first);
-                    }
-                };
-                if (board_opaque_indices && p.board_ranges) stream_runs(board_opaque_runs);
+                if (board_opaque_indices && p.board_ranges) character_runs(board_opaque_runs, stream);
                 if (board_blend_indices && p.board_ranges) {
                     bind_map_pipeline(cb, char_blend_pipeline);
                     vkCmdPushConstants(cb, map_layout, stages, 0, sizeof map_push, &map_push);
@@ -12449,7 +12973,8 @@ struct VulkanRenderer::Impl {
                 if (p.board_stream_includes_actor && p.actor_ranges && !p.board_vertices.empty()) {
                     bind_map_pipeline(cb, char_opaque_pipeline);
                     vkCmdPushConstants(cb, map_layout, stages, 0, sizeof map_push, &map_push);
-                    if (actor_opaque_indices) stream_runs(actor_opaque_runs);
+                    if (actor_opaque_indices) character_runs(actor_opaque_runs, stream);
+                    checkpoint(26);
                     if (actor_blend_indices) {
                         const std::uint32_t depth_n = char_blend_depth_pipeline ? actor_blend_depth_indices : 0u; // cac_alpha first, with depth write
                         if (depth_n) {
@@ -12459,6 +12984,7 @@ struct VulkanRenderer::Impl {
                         bind_map_pipeline(cb, char_blend_pipeline);
                         if (actor_blend_indices > depth_n) stream(actor_blend_indices - depth_n, actor_blend_first + depth_n);
                     }
+                    checkpoint(27);
                     if(actor_hair_indices) {
                         hair_passes(cb,map_push,stages,[&](){stream(actor_hair_indices, actor_hair_first);});
                     }
@@ -12902,7 +13428,13 @@ struct VulkanRenderer::Impl {
             vkCmdEndRendering(cb);
         }
         checkpoint(17);
-        if (p.scene_meter && !offscreen_swapped && p.map_view == MapView::lit) record_scene_meter(cb); // ==== skate 2 exposure ==== (not a photo's picture)
+        if (p.scene_meter && !offscreen_swapped && p.map_view == MapView::lit) { // ==== skate 2 exposure ==== (not a photo's picture)
+            const auto now = std::chrono::steady_clock::now(); // ==== squeeze ==== (its reader takes one step each 1 / 60 s)
+            if (!(perf & perf_paced) || capture || now - meter_recorded >= std::chrono::microseconds(6666)) {
+                meter_recorded = now;
+                record_scene_meter(cb);
+            }
+        }
         if (park_post) { // set 286 (park worlds): bloom, effect 0x100, effect 8, the edge pass, the full uber
             record_bloom(cb, p, false);
             record_park_postfx(cb, p, edge_pass);
@@ -13649,7 +14181,6 @@ bool VulkanRenderer::update_visual_model(VisualModelUpdate update, std::span<con
     return impl_->update_visual_model(std::move(update), textures, serials);
 }
 void VulkanRenderer::set_colour_lut_texture(const assets::SkateTexture& t){impl_->set_colour_lut(t);}
-void VulkanRenderer::update_colour_lut_texture(const assets::SkateTexture& t){impl_->update_colour_lut(t);}
 void VulkanRenderer::set_colour_grade_enabled(bool on){impl_->colour_grade_enabled=on;}
 void VulkanRenderer::set_board_occlusion_texture(const assets::SkateTexture& t) { impl_->set_board_occlusion(t); }
 void VulkanRenderer::set_vignette_texture(const assets::SkateTexture& t) { impl_->set_vignette(t); }

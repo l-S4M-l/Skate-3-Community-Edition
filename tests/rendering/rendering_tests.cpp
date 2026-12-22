@@ -1372,6 +1372,15 @@ void test_tu3_cull_state() {
     const auto actor = cull_runs(data, data.actor_opaque_first, data.actor_opaque_count);
     require(actor.size() == 2 && actor[0].first == data.actor_opaque_first && actor[0].cull_back && !actor[1].cull_back,
             "Actor runs start at the actor range");
+    { // ==== squeeze ==== a material on its own character program: a run of its own (the characters' slim pipeline)
+        auto own = data;
+        own.materials[4].flags |= visual_material_flags::dynamic_lit;
+        own.materials[4].reserved[1] = 9;
+        const auto split = cull_runs(own, data.actor_opaque_first, data.actor_opaque_count);
+        require(split.size() == 2 && split[0].plain && !split[1].plain && !actor[0].plain, "The torso's run is plain, the others' is not");
+        own.materials[4].flags |= visual_material_flags::host_pbr;
+        require(!cull_runs(own, data.actor_opaque_first, data.actor_opaque_count)[0].plain, "A pack item with its own maps is not plain");
+    }
     bool threw = false;
     try { cull_runs(data, 0, static_cast<std::uint32_t>(data.opaque_indices.size()) + 3); } catch (const std::invalid_argument&) { threw = true; }
     require(threw, "Cull runs reject a range outside the opaque indices");
@@ -1625,6 +1634,52 @@ void test_frustum_cull() {
     cull_clusters(clusters, group_clusters(clusters), f, {}, out);
     require(out.ranges.size() == 3 && out.ranges[0].count == 60 && !out.ranges[0].alpha, "Without split_alpha they merge");
     clusters[0].alpha_prepass = false;
+    // ==== squeeze ==== (research/PERFORMANCE.md section 24) split_plain: the slim pipeline's clusters are ranges of their own
+    clusters[1].plain = 1;
+    ClusterCullOptions by_plain;
+    by_plain.split_plain = true;
+    cull_clusters(clusters, group_clusters(clusters), f, by_plain, out);
+    require(out.ranges.size() == 4 && !out.ranges[0].plain && out.ranges[0].count == 30 && out.ranges[1].first == 30 && out.ranges[1].plain && !out.ranges[2].plain,
+            "split_plain: the plain cluster is its own range, in order");
+    cull_clusters(clusters, group_clusters(clusters), f, {}, out);
+    require(out.ranges.size() == 3 && out.ranges[0].count == 60 && !out.ranges[0].plain, "Without split_plain they merge");
+    clusters[0].plain = 1, clusters[1].plain = 3;
+    cull_clusters(clusters, group_clusters(clusters), f, by_plain, out);
+    require(out.ranges.size() == 4 && out.ranges[0].plain == 1 && out.ranges[1].plain == 3, "split_plain: a range a program with a pipeline of its own");
+    clusters[0].plain = clusters[1].plain = 0;
+    { // group_ranges: by bin, and inside one the order kept
+        std::vector<CulledRanges::Range> list, scratch;
+        for (const std::uint32_t first : {5u, 0u, 9u, 2u, 7u, 4u}) list.push_back({first, 3, first % 2u == 0u});
+        group_ranges(list, scratch, [](const CulledRanges::Range& r) { return r.cull_back ? 1u : 0u; });
+        std::vector<std::uint32_t> order;
+        for (const auto& r : list) order.push_back(r.first);
+        require(order == std::vector<std::uint32_t>{5, 9, 7, 0, 2, 4} && list[3].cull_back && !list[2].cull_back, "group_ranges keeps each bin's order");
+        list.clear();
+        group_ranges(list, scratch, [](const CulledRanges::Range&) { return 63u; });
+        require(list.empty(), "group_ranges: no ranges");
+    }
+    { // which materials map.frag's s3_slim build may draw
+        VisualMaterial v;
+        v.lightmap = 7;
+        v.flags = visual_material_flags::native_world | visual_material_flags::culls_back;
+        v.reserved[1] = 3;
+        std::array<std::uint32_t, 96> row{};
+        row[24] = 23644288u; // defaultenvironment
+        row[26] = 2;
+        row[33] = 9;
+        require(plain_world_material(v, row), "An opaque, lightmapped material on its own program is plain");
+        const auto refused = [&](auto change) { auto m = v; auto r = row; change(m, r); return !plain_world_material(m, r); };
+        require(refused([](auto& m, auto&) { m.alpha_mode = 2; }) && refused([](auto& m, auto&) { m.lightmap = 0; }) &&
+                refused([](auto& m, auto&) { m.flags |= visual_material_flags::water_surface; }) && refused([](auto& m, auto&) { m.flags |= visual_material_flags::uv_scroll; }) &&
+                refused([](auto& m, auto&) { m.flags &= ~visual_material_flags::native_world; }) && refused([](auto& m, auto&) { m.family = 32; }) &&
+                refused([](auto& m, auto&) { m.family = 40; }) && refused([](auto&, auto& r) { r[24] = 0; }) && refused([](auto&, auto& r) { r[25] = 7; }) &&
+                refused([](auto&, auto& r) { r[26] = 1; }) && refused([](auto&, auto& r) { r[33] = 0; }) && plain_world_material(v, row),
+                "Blended, unlit, water, scrolling, sky, prop and see-through materials are not");
+        v.alpha_mode = 1, v.family = 10, v.flags |= visual_material_flags::tree_animate | 256u;
+        require(plain_world_material(v, row), "A tree is (its alpha test is the pre-pass's)");
+        v.alpha_mode = 0, v.family = 13, v.flags &= ~(visual_material_flags::tree_animate | 256u);
+        require(!plain_world_material(v, row), "Glass is not");
+    }
     clusters[2].never_cull = true;
     cull_clusters(clusters, group_clusters(clusters), f, {}, out);
     require(out.ranges.size() == 2 && out.ranges[0].count == 120, "A never-culled cluster (the sky) stays");

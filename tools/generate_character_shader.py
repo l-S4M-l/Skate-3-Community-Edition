@@ -10,7 +10,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
-from shader_fold import fold
+from shader_fold import fold, name_idioms
 import struct
 
 # Per-frame shadow inputs (research/SHADOWS.md) come from map.frag's s3_frame
@@ -99,9 +99,11 @@ def adapt(name, meta, source, bank_meta=None):
     # tattoos (its tattoo chart, bank word 15) composited under it, so the program inks every tattoo as it inks the zone's own.
     projected_rewrites = []
     for tf, role in {t['fetch']: t['name'] for t in meta['textures']}.items():
-        if role not in ('skateparkProjectedLightmap', 'i_diffuse', 'i_decal'):
+        # ==== squeeze ==== the shadow maps have one level: s3_shadow_grad (map.frag) fetches it without the gradients
+        bridge = {'skateparkProjectedLightmap': 's3_projected', 'i_diffuse': 's3_diffuse', 'i_decal': 's3_decal', 'shadowAtlasDepth': 's3_shadow',
+                  'shadowWorld': 's3_shadow', 'shadowAtlasExponential': 's3_shadow'}.get(role)
+        if not bridge:
             continue
-        bridge = {'skateparkProjectedLightmap': 's3_projected', 'i_diffuse': 's3_diffuse', 'i_decal': 's3_decal'}[role]
         for token in dict.fromkeys(re.findall(r'\bxe_texture' + str(tf) + r'_\w+', body)):
             for op in ('grad', 'lod'):
                 old, new = f's3_texture_{op}(sampler2D({token},', f'{bridge}_{op}(sampler2D({token},'
@@ -180,7 +182,7 @@ def adapt(name, meta, source, bank_meta=None):
         index, component = divmod(tf * 6 + 2, 4)
         setup += [f'    {{ ivec2 size=textureSize(sampler2D({image},samplers[0]),0);',
                   f'      fetch[{index}][{component}]=uint(size.x-1)|(uint(size.y-1)<<13); }}']
-    code = fold('\n'.join(aliases + setup) + body + '\n    return native_out;\n}\n')
+    code = name_idioms(fold('\n'.join(aliases + setup) + body + '\n    return native_out;\n}\n'))
     code += '\n'.join('#undef ' + x.split()[1] for x in aliases) + '\n'
     declarations = '\n'.join(line for line in source.splitlines() if line.startswith('spirv_instruction('))
     proof = {'program': name, 'raw_glsl_sha256': hashlib.sha256(source.encode()).hexdigest(),
