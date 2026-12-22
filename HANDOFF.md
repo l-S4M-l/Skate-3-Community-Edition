@@ -59,7 +59,7 @@ PHYSICS PARITY WITH THE REAL GAME, ONE TICK AT A TIME (2026-12-21 / 22, branch `
   N1 at 60.94 Hz over 8 pad phases, every air on TU3's ticks 6 of 8 (main 4 of 8); ctest without world_query_candidate 264 of 264 (the long-path
   scan failed once on tu3_words.hpp, fixed and rerun alone).
 - Watch: N1 at 60.94 Hz phase 0 no longer Nate-pops (TU3 does not either); Driifty's second clip lands on 421 (main 414, his video about 400).
-- Test build for Driifty: `.TESTING BUILDS\Skate 3 Community Edition - Physics Parity`, build 936712, made BEFORE the manual frame, truck,
+- Branch, worktree and test build deleted 2026-12-22 (user's word). Test build for Driifty was build 936712, made BEFORE the manual frame, truck,
   revert, arm and run-out fixes.
 - Open: ps2carve slide-out body up to 49 mm, 1-2 mm board pose offset in the air, the off-board start line, NPC skaters' truck re-steer. Not
   checked: feel by hand, online, old demos / TAS files. In skate 3 cpp main too: 762067f4 (2026-12-22, with truck-drive-lag; 301 -> 4 ticks).
