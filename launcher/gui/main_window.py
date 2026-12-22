@@ -282,6 +282,7 @@ class MainWindow(QMainWindow):
 
     def _refresh_update_rows(self) -> None:
         previous = self.updater.previous()
+        self.rollback_row.setProperty("unavailable", previous is None)  # (the settings search leaves it hidden)
         self.rollback_row.setVisible(previous is not None)
         if previous is not None:
             self.rollback_button.setText(f"Roll back to build {previous['build_id']}" if previous.get("build_id") else "Roll back")
@@ -309,13 +310,16 @@ class MainWindow(QMainWindow):
                 else: self.offer_update(result)
             elif manual and result.status == "current":
                 QMessageBox.information(self, "Updates", f"You have the latest build: {latest}.")
-            elif manual and result.status == "unsigned":
-                QMessageBox.information(self, "Updates", f"{latest} is on GitHub but its signature (the sce-release .sig file) is not, "
-                                        "so it cannot be installed yet. Check again later.")
+            elif manual and result.status == "unsigned": self._say_unsigned(latest)
         def failed(exc: Exception) -> None:
             self.check_updates_button.setEnabled(True); self.update_status.setText(f"Could not check: {exc}")
             if manual: QMessageBox.warning(self, "Updates", str(exc))
         self._work(lambda: self.updater.check(force=manual), done, failed)
+
+    def _say_unsigned(self, latest: str) -> None:
+        self.update_status.setText(f"{latest} is on GitHub but not signed yet")
+        QMessageBox.information(self, "Updates", f"{latest} is on GitHub but its signature (the sce-release .sig file) is not, "
+                                "so it cannot be installed yet. Check again later.")
 
     def offer_update(self, result: object) -> None:
         from .update_dialog import UpdatePromptDialog
@@ -326,7 +330,10 @@ class MainWindow(QMainWindow):
     def update_and_play(self, game_pid: int = 0) -> None:
         """==== update check ==== The game's Options > Check for Updates > Yes (main.py --update-and-play PID; the game closes itself): once
         it has ended, the update with no second question (the player said yes in the game), then the game again, which starts where the
-        player was (its last-position.txt). Nothing newer: the game again as it is."""
+        player was (its last-position.txt). Nothing newer, or no update after all: the game again as it is."""
+        from .update_dialog import UpdatePromptDialog
+        self._pending_update = None  # (this launcher's own offer, waiting or on show: the player has just answered it in the game)
+        for prompt in self.findChildren(UpdatePromptDialog): prompt.reject()
         self.show_and_raise(); self.update_status.setText("Waiting for Skate 3 to close ...")
         def work() -> object:
             from backend.updater import wait_for_process
@@ -334,7 +341,9 @@ class MainWindow(QMainWindow):
             return self.updater.check(force=True)
         def done(result: object) -> None:
             if result.status in ("update", "unknown", "skipped"): self.run_update(result, play=True); return
-            self.update_status.setText(f"Up to date: {result.latest.label()}" if result.latest else "No releases on GitHub yet"); self.launch_game()
+            if result.status == "unsigned": self._say_unsigned(result.latest.label())
+            else: self.update_status.setText(f"Up to date: {result.latest.label()}" if result.latest else "No releases on GitHub yet")
+            self.launch_game()
         def failed(exc: Exception) -> None:
             self.update_status.setText(f"Could not update: {exc}"); QMessageBox.warning(self, "Updates", str(exc)); self.launch_game()
         self._work(work, done, failed)
@@ -358,6 +367,7 @@ class MainWindow(QMainWindow):
         def failed(exc: Exception) -> None:
             progress.done(0)
             if not isinstance(exc, UpdateCancelled): self._update_failed(str(exc), result.latest.page)
+            if play: self.launch_game()  # (it closed itself for the update)
         progress.show(); self._work(work, done, failed)
 
     def _update_failed(self, text: str, page: str) -> None:
@@ -369,7 +379,9 @@ class MainWindow(QMainWindow):
         """The new launcher.exe is in place: start it (it waits for this one to end; `play`: it starts the game) and quit."""
         try: self.updater.relaunch(("--play",) if play else ())
         except OSError as exc:
-            QMessageBox.warning(self, "Updated", f"The launcher was updated but could not restart itself ({exc}). Start launcher.exe again."); return
+            QMessageBox.warning(self, "Updated", f"The launcher was updated but could not restart itself ({exc}). Start launcher.exe again.")
+            if play: self.launch_game()
+            return
         # The normal close first (settings saved, the controllers page stopped), then end the process at once: Qt's teardown after
         # QApplication.quit ended this launcher with an access violation (0xC0000005) in the end-to-end test, after all the work.
         self.force_exit = True; self.close(); QTimer.singleShot(0, self._exit_for_update)
@@ -460,6 +472,7 @@ class MainWindow(QMainWindow):
         self.ui.activityList.clear()
         for event in self.services.activity.list(10): self.ui.activityList.addItem(f"{event['message']}   ·   {event['timestamp'][:16].replace('T', ' ')}")
         self.refresh_mods()
+        if self.settings_search.text(): self._search_settings(self.settings_search.text())  # (another config.ini: other tabs may hold it now)
 
     def _show_exe_path(self) -> None:
         """Home's Installation card: the game's path on one line, cut short in the middle to the card's width (all of it in the tooltip)."""
@@ -813,9 +826,11 @@ class MainWindow(QMainWindow):
     def _on_game_exit(self, code: int) -> None:
         self.show_and_raise(); self.ui.verificationLabel.setText(f"Game exited with code {code}"); self.refresh()
         if self.discord: self.discord.set_game_running(False)  # "In the launcher" again
-        if self._pending_update is not None:  # the check found an update while the game ran
-            result, self._pending_update = self._pending_update, None
-            QTimer.singleShot(500, lambda: self.offer_update(result))
+        QTimer.singleShot(500, self._offer_pending_update)
+
+    def _offer_pending_update(self) -> None:
+        result, self._pending_update = self._pending_update, None
+        if result is not None: self.offer_update(result)  # the check found an update while the game ran
 
     # ---- ==== discord ==== "In the launcher" on the player's Discord while the game is closed (backend/discord_presence.py; user,
     # 2026-12-06: "have a thing that says in launcher when the game is not open"), as the game's discord_status allows

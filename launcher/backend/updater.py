@@ -374,20 +374,19 @@ class Updater:
         if self.previous_dir.exists():
             shutil.rmtree(self.previous_dir)  # one build is kept for Roll back: the one being replaced now
         self.previous_dir.mkdir(parents=True)
-        replaced = {}
-        try:
+        launcher = self.launcher_exe or self.root / LAUNCHER_NAME
+        replaced = {name: sha256_file(path).lower() if path.is_file() else ""
+                    for name, path in ((GAME_NAME, game), (LAUNCHER_NAME, launcher)) if name in staged}
+        info = {"build_id": old_build, "files": replaced, "replaced_by": result.latest.tag}
+        try:  # (the note first: Roll back can put the game back when only the launcher could not be replaced)
+            (self.previous_dir / PREVIOUS_INFO).write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
             if GAME_NAME in staged:
-                replaced[GAME_NAME] = sha256_file(game).lower() if game.is_file() else ""
                 self._swap_in(game, staged[GAME_NAME], self.previous_dir / GAME_NAME)
                 self._stamp_game(game, result.latest.build_id)
             if LAUNCHER_NAME in staged:
-                launcher = self.launcher_exe or self.root / LAUNCHER_NAME
-                replaced[LAUNCHER_NAME] = sha256_file(launcher).lower() if launcher.is_file() else ""
                 self._swap_in(launcher, staged[LAUNCHER_NAME], self.previous_dir / LAUNCHER_NAME)
         except OSError as error:
             raise UpdateError("write", f"The update could not be written into {self.root} ({error}).") from None
-        info = {"build_id": old_build, "files": replaced, "replaced_by": result.latest.tag}
-        (self.previous_dir / PREVIOUS_INFO).write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
         log.info("Updated %s to %s (previous build %s kept)", ", ".join(staged), result.latest.label(), old_build or "unknown")
         return LAUNCHER_NAME in staged
 

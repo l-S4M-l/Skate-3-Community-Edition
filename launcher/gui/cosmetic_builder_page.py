@@ -1,4 +1,4 @@
-"""The Cosmetic Builder page (developer mode, Settings > Developer): a cosmetics pack from your images and a form, checked as
+"""The Cosmetic Builder page: a cosmetics pack from your images and a form, checked as
 the launcher checks any pack, exported as an .sce or installed here, and previewed by the game itself (backend/cosmetic_builder.py)."""
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from backend import cosmetic_builder as cb
 from backend.cosmetics import IMAGE_SUFFIXES
 from backend.errors import LauncherError
 from .controllers_page import _flow  # boxes that wrap onto the next line (the Controllers page's FlowLayout)
+from .widgets import start_hidden_game
 
 IMAGE_FILTER = "Images (*.png *.jpg *.jpeg)"
 log = logging.getLogger(__name__)
@@ -378,11 +379,10 @@ class CosmeticBuilderPage(QWidget):
         try: run = make(self.pack, Path(self.executable() or ""), self.current, self.work_root)
         except (LauncherError, OSError) as exc: self.preview_status.setText(str(exc)); return
         item = self.current
-        self.process = QProcess(self); self.process.setWorkingDirectory(str(run.cwd))
-        self.process.finished.connect(lambda code, _status: self._game_finished(run, item, code, finished))
+        self.process = QProcess(self)
         for button in (self.render_button, self.thumbnail_button): button.setEnabled(False)
         self.preview_status.setText(message)
-        self.process.start(run.command[0], run.command[1:])
+        start_hidden_game(self.process, run, lambda code: self._game_finished(run, item, code, finished), self.preview_status)
 
     def _game_finished(self, run: cb.PreviewRun, item: int, code: int, finished: Callable[[cb.PreviewRun, int, int], None]) -> None:
         self.process = None
