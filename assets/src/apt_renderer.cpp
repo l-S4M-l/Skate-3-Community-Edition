@@ -2,6 +2,7 @@
 #include "skate3/assets/apt_script.hpp"
 #include "skate3/assets/custom_fonts.hpp"
 #include "skate3/assets/hud_layout.hpp"
+#include "skate3/assets/hud_style.hpp"
 #include <algorithm>
 #include <bit>
 #include <cctype>
@@ -934,6 +935,8 @@ void AptPlayer::render(std::vector<render::UiVertex>& vertices, std::vector<rend
     const bool theme = palette.glow >= 0 && theme_movie(movie_->asset->source);
     const auto first = vertices.size();
     emit(*root_, AptMatrix{}, AptColourTransform{}, vertices, batches, palette, theme ? PaletteLayer::theme : PaletteLayer::authored);
+    if (const std::string_view source = movie_->asset->source; source.starts_with("[Skate 2]")) // ==== HUD Style ====
+        tilt_skate2_hud(source, vertices, first, script_->get_member(AptValue::of(script_->global()), "Screen_EdgeOffset").to_number());
     // ==== Movable HUD ==== a gameplay HUD movie's drawing goes where the layout puts its element (assets/hud_layout.hpp)
     if (hud_layout)
         if (const auto element = hud_element_for_movie(movie_->asset->source)) place_hud_vertices(*element, vertices, first);

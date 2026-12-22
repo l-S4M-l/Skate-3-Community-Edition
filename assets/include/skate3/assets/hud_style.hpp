@@ -8,7 +8,11 @@
 // The mod sets the game; the front end host (PauseMenuHost::update_hud_style) builds the HUD screens again from that game's own HUD
 // movies, read in place from the player's Skate 2 / Skate 1 front end (data/fe/screens.big of config.ini skate2_data / skate1_data).
 // A HUD element that game has no movie for (Skate 3's trick analyser, Skate 1's 1-Up ...) stays Skate 3's. Menus are never changed.
+#include "skate3/render/ui.hpp"
+#include <cstddef>
 #include <cstdint>
+#include <string_view>
+#include <vector>
 
 namespace skate3::assets {
 
@@ -25,5 +29,10 @@ void set_hud_style(HudGame); // the revision is bumped here when the game change
 // tree (find_skate2_data); Skate 1: skate1_data (find_skate1_data).
 bool hud_game_available(HudGame);
 const char* hud_game_name(HudGame); // "Skate 3", "Skate 2", "Skate 1"
+
+// Skate 2 draws its corner HUD pieces as panels turned 11.25 degrees in depth, their outer edge nearer (RECOVERED from its default.xex:
+// research/modding/HUD_STYLE.md, "The tilt"); its middle pieces, Skate 1's HUD and Skate 3's are flat. Turns what Skate 2's movie
+// `source` drew (the vertices from `first` on, as AptPlayer::render makes them). `edge_offset`: the Screen_EdgeOffset its host gave it.
+void tilt_skate2_hud(std::string_view source, std::vector<render::UiVertex>& vertices, std::size_t first, double edge_offset);
 
 } // namespace skate3::assets

@@ -67,6 +67,28 @@ hudthrowmes, homscoring, voting, event log, spotfound, killedit) ask for natives
   strings are Skate 2's with the value slot ("Tricks in Sequence {0:d}" / Skate 2 "Tricks in Sequence"): the slot is dropped. The
   movie drops the first character of `TrickDisplay_GetFormatDistance` (Skate 2's '#'), so that answer now starts with '#' ("58.9 ft",
   not "8.9 ft"). Context entries are entity groups ("Over: Pedestrian"; Skate 3's port shows the group name only).
+- The tilt (2026-12-22; user: "on skate 2 ui, its not like tilted like it is in retaikl"; RECOVERED from Skate 2's default.xex): Skate 2
+  draws a HUD movie through the view its row of the screen table names (0x82D6DE98, 16 bytes a row: name, movie, transition, type; the
+  switch is 0x82379AB8):
+
+  | Type | Movies | View |
+  |---|---|---|
+  | 5 Focus_Left | `trickdisplay2`, `hudabd`, `hud_online_eventlog2` | turned 11.25 degrees, the left edge nearer (0x82378290) |
+  | 6 Focus_Right | `hudobjective2`, `leaderboardhud`, `hudtutorial`, `dpo`, `hudonlinevoting` | the mirror image (0x8239F708) |
+  | 0 | `hudtimer`, `hudthrowmes`, `huddistance`, `hudcentral`, `hudcountdown`, `homscoring`, `spotfound`, `killedit`, `ownthespot` | flat |
+
+  The two views are the same code but for the angle (168.75 / 191.25 degrees): the stage is turned about its middle (640, 360), 624 stage
+  units away, and seen through the lens of 0x82315060 (x -0.84375, y 1.5; on a 4:3 screen 0x8269C4C8 has x -1.125, which is
+  `render::frame_x_scale`'s rule). A stage point x, y from the middle, s = +1 left / -1 right, is drawn at
+  `d = 624 + s sin(11.25) x`, `X = 640 + x cos(11.25) 540 / d`, `Y = 360 + y 540 / d`.
+  `tilt_skate2_hud` (assets/hud_style.cpp) does that to what AptPlayer::render drew, before Movable HUD places it, and leaves d / 624 in
+  `UiVertex::w`, with which ui.vert draws the pictures in perspective (1 everywhere else). HOST: on a screen wider than 16:9 (no console
+  was) a piece is turned where a 16:9 screen has it and then moved out by the Screen_EdgeOffset its host gave it, as its movie moved
+  itself; left as retail's rule it would lean more and more and leave a 32:9 screen.
+  Checked against an Xbox 360 playthrough (YouTube 0dGkWI5gaI0, 5:32) with the same words and numbers drawn by CE: the leaderboard's orange
+  bar slopes 2.6 / 3.3 degrees there (upper / lower edge) and 2.9 / 3.4 here, its ends within 2.5 pixels at 1080p. Skate 1 and Skate 3 draw
+  their HUD flat.
+  Not ported: Skate 2 also dips these panels when the skater lands (one offset for both views, 0x82DF10C4).
 Seen in hidden runs: free skate (ring, x1.5, SWITCH / FAKIE, score panel and LINE), Party Play 1-Up (the leaderboard with its
 S.K.A.T.E. letter strips, the throw-down score box, the red turn timer, 3-2-1, centre messages) and S.K.A.T.E. (its column, timer,
 leaderboard, "Time Expired").
@@ -98,8 +120,9 @@ Skate 1's TrickDisplayCmdTranslator ("Tricks") answered from the published state
 ## Checks
 
 - `mods_builtin` (tests/rendering/mods_check.cpp, HUD Style block): the page, Right through Skate 2 / Skate 1 / Skate 3, storage,
-  the trick display's movie and drawing for each game, a chat line in the event log for each game (2026-12-12), off / on. Skate 2's data is found up the tree; Skate 1's needs SKATE1_DATA
-  (else those checks are skipped).
+  the trick display's movie and drawing for each game (tilted in Skate 2's only), the tilt's numbers and that it looks the same on 21:9, a chat line in the
+  event log for each game (2026-12-12), off / on. Skate 2's data is found up the tree from CE main's build (a worktree's is too deep:
+  set SKATE2_DATA); Skate 1's needs SKATE1_DATA (else those checks are skipped).
 - Hidden runs (notes ce-new-mods\hs_shot.ps1; scratchpad hudstyle\run_pp.ps1): free skate tricks and Party Play 1-Up / S.K.A.T.E.
   with each game's HUD. `SKATE3_HUD_STYLE_TRACE=1` prints a foreign trick display's calls and natives; any native a Skate 2 / 1
   movie asks for that is not answered is logged once as "HUD_STYLE ... asks for ... (not answered)".
