@@ -28,6 +28,25 @@ PARTY PLAY REMEMBERS ITS SETTINGS (2026-12-21, branch `party-play-remember` from
   saved on each change with the difficulty, cutscenes and names that already were (local/mod-data/party-play-plus/storage.txt:
   `players`, `skater1`..`skater4`, `round:<challenge>`, `endless`), with Better Party Play off too, and read when the page opens.
   The challenge is still picked on the map each launch. Online: nothing to copy, those choices are the lobby's Host Options.
+- Checked: party_play_setup_units; two hidden launches (3 players, player 2 Jason Dill, Infinite Rounds on; the second opened with them).
+- State: on branch `ce-new-mods-dec21` with the two entries below; not merged.
+WATER CAUSTICS ONLY AT OPEN WATER (2026-12-22, branch `ce-new-mods-dec21`, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, CE New Mods
+  session; user, with a picture: "theres a bug with the water shader caustics show up on items that have no water around it [...] at the
+  top by observatory facing down the ditch on the wall to the left")
+- The shore field (vk_renderer.cpp build_ocean_field) took every wall crossing the sea's height as shore. University's sea level is its
+  reservoir (217.87 m), whose dam is the ditch's left wall; the Industrial's sea plane runs on under the land, and its dry dock lies at
+  sea height. Now the field finds the open sea (the plane's cells in patches bounded by the crossings, but for patches mostly under solid
+  ground), and the shore reads as far from 2.75 m behind it. No shader change. About 0.2 s more on a map load with a sea.
+- Checked: before / after stills of the ditch's pillars and the dry dock (caustics gone) and of the Industrial's seawall (kept).
+  A first try (505c055c, "within 4 m of the water") did not fix the ditch and is taken out again on this branch: do not merge
+  `water-caustics-dry`. NOT checked: Skate 1 / Skate 2 / Skate It maps; the very spot in the user's picture was not found.
+ADVANCED EDITOR: KEYED CAMERAS NO LONGER SNAP OR SHAKE (2026-12-21, branch `replay-cam-jitter` f5a793bf, same worktree and session; user:
+  "advanced replay editor, the keyframes camera movement are jittery?")
+- Follow keys turned with the hips' direction of travel, which fell back to the game camera's when the skater slowed: snaps of up to half
+  a turn. The heading (replay/studio subject_track.cpp) now counts only above 1 m/s, is held through stops and smoothed over 0.3 s each
+  way; with smoothing 0 the hips are averaged over a centred 0.2 s each way, so Orbit, Follow, Tripod and Head keys no longer copy every dip.
+- Measured on hidden runs of clip_ride: Follow's largest eye step off its line 377 -> 22.5 mm, Orbit's 31.9 -> 11.4 mm. Free keys were
+  smooth. NOT checked by eye.
 RENDER: THE MAP'S BLENDED TRIANGLES AFTER THE SKATER AND THE BOARD (2026-12-21, branch `blend-after-skater` from CE main 50c9cdfd,
   worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user, with a picture of a parked car: "render bug still, exists car
   tires seem to skip depth checks like players board is behind the wheel and you can still see it")
