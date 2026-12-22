@@ -22,6 +22,30 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+RENDER: A BATCH OF SPEED-UPS, EACH ON A SWITCH: 1.7 TO 2.3 TIMES THE FRAME RATE; NVIDIA START-UP CRASH FIXED (2026-12-21 / 22, branch
+  `perf-squeeze` from CE main 374ffb69, worktree `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user: "make the
+  game run better squeeze all the performance try and add as much shi first then compare ... make all stuff you change togglable in so
+  you can disable them and measure difference instead of making like loads of build")
+- research/PERFORMANCE.md section 24 has every part, its switch, its gain and what was dropped. In short: a slim world and character shader
+  for plain materials (map.frag `s3_slim`), pipelines of their own for a map's four largest programs and its sky, the opaque world drawn a
+  pipeline after another behind the depth pre-pass, the characters in that pre-pass, painted glow only where it is seen, the translated
+  programs in a PC GPU's arithmetic (native_math.glsl), the host building the next frame while this one draws (`wait_inputs`), Skate 1's
+  colour grade without draining the GPU.
+- Measured (1440p, hidden, uncapped, RTX 4070 Ti SUPER, this branch against CE main): Overhaul off University 643 -> 1291, DownTown 673 -> 1398,
+  Skate 2 557 -> 1101, Skate 1 587 -> 1100; Overhaul on University 518 -> 1166, DownTown 558 -> 1301, Skate 2 489 -> 974, Skate 1 505 -> 946; on,
+  street lamps lit University 352 -> 619, Skate 2 392 -> 750; on, live reflections University 502 -> 1157; on, 1280x720 University 967 -> 1645, Skate
+  1 885 -> 1496; Performance Mode University 1040 -> 1098, Skate 1 1202 -> 1310 fps.
+- The CPU, which is the limit now: the physics tick's contact rows and row builders four lanes at once (bit-identical), HUD movies no longer
+  search every sibling of every clip each step, and four small things done every frame for nothing: a tick alone costs 0.78 ms instead of 1.15.
+- The shader cache file is written only when it grew: with everything cached a map runs on its own shaders 0.8 to 1.6 s sooner.
+- Crash fixed: two shader compiles starting at once as the first of a launch could crash NVIDIA's driver (0xC0000005 in nvoglv64.dll; the user's
+  own game on 2026-12-20 and a test run here). One tiny compile now goes first, alone (`set_up_driver`, research/SHADER_LEAN.md 35).
+- Switches (HOST, environment): `SKATE3_PERF_OFF=<hex>` (3fff: all off), `SKATE3_PERF_SWEEP` (tries by turns in one run), `SKATE3_PERF_SHADERS`.
+- Checked: nine trick scripts the same tick by tick before and after the CPU part, ctest 265 of 265 (without world_query_candidate), launcher 298 of
+  298, the validation layer (0 messages, three places), pictures on / off and against CE main at 14 places and looks and in Performance Mode, Swap
+  Skater and Edit Skater with each draw held up 40 ms, the crash fix in the game under cdb twice.
+- NOT checked: AMD and Intel GPUs, PCs with few cores, a full online lobby, long play by hand.
+- State: committed on `perf-squeeze`, NOT merged, not pushed; test folder `.TESTING BUILDS\Skate 3 Community Edition - More FPS`.
 PARTY PLAY REMEMBERS ITS SETTINGS (2026-12-21, branch `party-play-remember` from CE main 374ffb69, worktree
   `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, CE New Mods session; user: "make the party play [...] remember your settings")
 - The setup page kept the players, each player's skater, a 1-Up's round and Infinite Rounds only until the game closed. They are now
