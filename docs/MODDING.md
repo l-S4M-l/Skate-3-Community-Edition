@@ -103,6 +103,7 @@ show it), **A** steps to the next value, **B** goes back.
 | Instant Marker Teleport | `instant_marker_teleport` | at once: LB + D-pad up (or Go To Marker) takes you back to your marker straight away, with no hold and no static. Still once per press, never during a challenge |
 | No Board Magnetism | `no_board_magnetism` | at once: a jump on foot is no longer pulled onto your board (the game's own landing assist); you land on it only if the jump already comes down on the deck. Y still gets you on. Offline only, not in a played demo |
 | Online Free Roam | `online_free_roam` | at once: no play area in an online free skate; rounds keep theirs |
+| Shader Compile Notice | `shader_notice` | at once: off, the "Compiling shaders" words and bar at the top left are not shown. The shaders still compile and the picture is simpler until they are in |
 | Brightness | `exposure_ev` | at once (the Up / Down keys do the same) |
 | Button Prompts | `button_prompts` | at once (Automatic, Xbox, PlayStation; from Xbox to PlayStation: next map) |
 | World Objects | `world_dmos` | next map |

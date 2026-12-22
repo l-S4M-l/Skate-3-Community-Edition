@@ -34,6 +34,11 @@ RENDER: SHADER COMPILES TWO TO THREE TIMES SHORTER (2026-12-22, branch `fast-com
 - Checked: ctest 266 / 266, `--validation` 0 messages over two map changes from nothing cached, stills of eleven places against CE main (nine the
   same file, two at most 2 levels of 255 off), the frame rate the same (University 1135 and 1137 fps, Skate 2 at night 667 and 690).
 - NOT checked: AMD, Intel, a PC with few cores or little memory.
+- Mods > Other > Shader Compile Notice (config.ini `shader_notice`, on by default; user: "make it so the user can toggle off the compile shader
+  thing"): off, the "Compiling shaders" words and bar are not drawn; the shaders compile as before. Seen: the row flipped by the pad and saved, the
+  notice there and gone in a cold start; ctest 266 / 266.
+- Found, NOT fixed: the row above it, Custom Meshes, is saved as `online_custom_meshes` but main.cpp never reads that key back, so it is on
+  again at every start.
 - State: committed on the branch, NOT merged, NOT pushed.
 SELF-REVIEW OF THE FIRST THREE DAYS AFTER THE RELEASE (2026-12-22, branch `self-review-dec22` from CE main b0ec2a1d, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, the CE main session's "bug shi" side session; user: "just check your code and look for bugs").
