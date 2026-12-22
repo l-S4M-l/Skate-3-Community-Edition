@@ -22094,17 +22094,23 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const auto district=mission_host->destination_district(request);
                     if(district!=mission_host->active_district()){
                         const auto map=mission_host->district_map(district);
-                        if(!viewer::map_available(map,options.game_big_dir))throw std::runtime_error("District map or world stream unavailable: "+district);
-                        carried_window=viewer.share_window();carried_renderer=viewer.share_renderer();
-                        next_map=MapTravelRequest{request,district,map,std::exchange(menu->mission_map_model().signup_request,false)};
-                        carried_loader=std::move(menu); // keeps the loading screen alive for the next district's load
-                        std::cout<<"MISSION_MAP loading "<<district<<" destination="<<request<<'\n';break;
+                        const bool signup=std::exchange(menu->mission_map_model().signup_request,false);
+                        if(viewer::map_available(map,options.game_big_dir)){
+                            carried_window=viewer.share_window();carried_renderer=viewer.share_renderer();
+                            next_map=MapTravelRequest{request,district,map,signup};
+                            carried_loader=std::move(menu); // keeps the loading screen alive for the next district's load
+                            std::cout<<"MISSION_MAP loading "<<district<<" destination="<<request<<'\n';break;
+                        }
+                        // a custom map's file moved or deleted while the game runs: stay here
+                        menu->toggle();demo_notice_text="That map is not in the maps folder any more";
+                        std::cout<<"MISSION_MAP no map for "<<district<<": staying here\n";
+                    }else{
+                        const auto p=mission_host->teleport_to(request);spawn={p[0],p[1],p[2]};
+                        if(const auto m=mission_host->take_teleport_matrix();!m||!location_teleport(*m))
+                            teleport_here(m?std::optional<float>(viewer::host::MissionHost::locator_yaw(*m)):std::nullopt);
+                        menu->toggle();
+                        if(std::exchange(menu->mission_map_model().signup_request,false))mission_host->map_signup(request);
                     }
-                    const auto p=mission_host->teleport_to(request);spawn={p[0],p[1],p[2]};
-                    if(const auto m=mission_host->take_teleport_matrix();!m||!location_teleport(*m))
-                        teleport_here(m?std::optional<float>(viewer::host::MissionHost::locator_yaw(*m)):std::nullopt);
-                    menu->toggle();
-                    if(std::exchange(menu->mission_map_model().signup_request,false))mission_host->map_signup(request);
                 }
                 // ==== worlds ==== a walk-in teleport the player signed up for (the `teleports` challenges: University <-> Stadium / PCU Training
                 // / skate.School, Downtown <-> Downtown park, Industrial <-> Team HQ, skate.School "Back to the top"): the exit world at the

@@ -290,6 +290,7 @@ inline bool step(std::deque<Snapshot>& from, std::deque<Snapshot>& to) {
     auto s = std::move(from.back());
     from.pop_back();
     apply(std::move(s));
+    if (hand && hand->group_selecting()) hand->begin_group_select(); // a picked group may hold pieces the step took away: it starts empty
     return true;
 }
 inline void restore_snapshot() { if (!undo.empty()) { auto s = std::move(undo.back()); undo.pop_back(); apply(std::move(s)); } }
