@@ -44,9 +44,8 @@ SELF-REVIEW OF THE FIRST THREE DAYS AFTER THE RELEASE (2026-12-22, branch `self-
   under the editor closes it properly; a demo opened after another takes nothing over from it; the newest edits are listed first.
 - Demo files, TAS projects and input clips: a full disk no longer leaves a cut-off file in place of a good one. The reader in build-dist has to be built again after the merge.
 - Launcher: a hidden game that cannot start gives the page's buttons back; Cosmetic Builder does not open a pack with fields its form lacks.
-- Merging with `perf-squeeze` (dbfac590, dry run): conflicts in vk_renderer.cpp (three places) and main.cpp (a comment and its `static`).
-  Keep the order here (`characters(solid)`, `map_blend(first, end, pipeline)`, BlendParts) and give `characters` perf-squeeze's
-  `character_runs` for its opaque runs; its actor depth pre-pass and its cut loop go in as they are, above the props.
+- With `perf-squeeze` (b5cb6bf6): this entry's draw order stays; the characters' opaque runs go through perf-squeeze's `character_runs`, and its
+  depth pre-pass of the characters and its opaque world pass stand as they were, before the props.
 - Checked: build without errors, ctest 265 / 265, launcher 303 and one that needs a real screen (it fails off screen on CE main too). Hidden
   runs: a map file with a foreign name (CE main ends at once; this starts and names it in the log), a demo with one opened in the Replay
   Editor and left again, "apply to all" with Yes and with No, the marker and the spot through Edit Skater, Quick Change's Style in place, the last

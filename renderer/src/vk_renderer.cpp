@@ -12895,9 +12895,9 @@ struct VulkanRenderer::Impl {
                 if (!p.show_map || !map_blend_indices || end <= first) return;
                 vkCmdBindVertexBuffers(cb, 0, 1, &map_vertices.buffer, &zero);
                 vkCmdBindIndexBuffer(cb, sorted_blend[frame].buffer, 0, VK_INDEX_TYPE_UINT32);
+                vkCmdSetCullMode(cb, VK_CULL_MODE_NONE); // before the bind: the blend pipelines have a fixed one
                 bind_map_pipeline(cb, pipeline);
                 vkCmdPushConstants(cb, map_layout, stages, 0, sizeof map_push, &map_push);
-                vkCmdSetCullMode(cb, VK_CULL_MODE_NONE);
                 vkCmdDrawIndexed(cb, static_cast<std::uint32_t>(end - first), 1, static_cast<std::uint32_t>(first), 0, 0);
                 vkCmdBindIndexBuffer(cb, map_indices.buffer, 0, VK_INDEX_TYPE_UINT32);
             };
