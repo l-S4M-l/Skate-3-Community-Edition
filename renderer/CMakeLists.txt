@@ -312,3 +312,13 @@ target_compile_definitions(skate3_xenos_translate PRIVATE
 if(MSVC)
   target_compile_options(skate3_xenos_translate PRIVATE /W4 /permissive- /utf-8)
 endif()
+# ==== fast compile ==== src/spirv_trim.hpp (tests/rendering/spirv_trim_tests.cpp): a small shader cut down for its constants, then this
+# build's own map shaders where it has them.
+set(_spirv_trim_test "${CMAKE_CURRENT_BINARY_DIR}/spirv_trim_test.spv")
+add_custom_command(OUTPUT "${_spirv_trim_test}"
+  COMMAND Vulkan::glslc --target-env=vulkan1.3 -O "${CMAKE_CURRENT_SOURCE_DIR}/../tests/rendering/spirv_trim_test.frag" -o "${_spirv_trim_test}"
+  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../tests/rendering/spirv_trim_test.frag"
+  VERBATIM)
+add_executable(skate3_spirv_trim_tests ../tests/rendering/spirv_trim_tests.cpp "${_spirv_trim_test}")
+target_include_directories(skate3_spirv_trim_tests PRIVATE src)
+add_test(NAME spirv_trim COMMAND skate3_spirv_trim_tests "${_spirv_trim_test}" "${SKATE3_SHADER_OUT}/map_world.frag.spv" "${SKATE3_SHADER_OUT}/map_character.frag.spv")

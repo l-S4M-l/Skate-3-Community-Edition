@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+RENDER: SHADER COMPILES TWO TO THREE TIMES SHORTER (2026-12-22, branch `fast-compile` from CE main 684d337d, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user: "can you work on compile time please speed it up alot")
+- research/SHADER_LEAN.md section 36 has every part, its bit in `SKATE3_COMPILE_OFF` and the times. In short: each shader is cut to what its set
+  can run before the driver sees it (renderer/src/spirv_trim.hpp), the baked reflection probes are compiled only on a map that has a
+  pack, a thread for each of a set's shaders, a smaller stand-in, no quick set, and a map's last set starts during its load
+  (`local/cache/map-sets.txt`).
+- From the first frame to the map's own look with nothing cached: University 11.7 -> 4.9 s, Skate 1 12.0 -> 6.5, Skate 2 at night 17.3 -> 7.3; after an
+  update 1.5 (University) and 2.6 (Skate 2); everything cached: ready before the first frame (2.4 s after it before).
+- Every player compiles once more on the first start of a build with this (the shaders changed), as with any shader change.
+- Checked: ctest 266 / 266, `--validation` 0 messages over two map changes from nothing cached, stills of eleven places against CE main (nine the
+  same file, two at most 2 levels of 255 off), the frame rate the same (University 1135 and 1137 fps, Skate 2 at night 667 and 690).
+- NOT checked: AMD, Intel, a PC with few cores or little memory.
+- State: committed on the branch, NOT merged, NOT pushed.
 SELF-REVIEW OF THE FIRST THREE DAYS AFTER THE RELEASE (2026-12-22, branch `self-review-dec22` from CE main b0ec2a1d, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, the CE main session's "bug shi" side session; user: "just check your code and look for bugs").
   35 commits of that session read again by reviewers whose findings others tried to disprove; the ones that held are fixed.
