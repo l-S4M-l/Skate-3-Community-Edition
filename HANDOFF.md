@@ -29,8 +29,8 @@ REVIEW FOLLOW-UP (2026-12-22, branch `review-follow-up` from CE main 684d337d, w
 - Play Mode / Call Skater after a Challenge Map trip drop --mission-inspect: he was put back at the trip's destination.
 - skate.Park: colour / style "apply to all" with a fresh piece in hand takes its Undo step.
 - A game folder with a name in another alphabet stops the start with "move the game to another folder" (prepare(), tested).
-- Checked: ctest 265 / 265. The Undo step and the return spot after a bail / a walk in the game on cpp, which has the same code.
-- Not checked: any of it in a CE run; typing with a keyboard profile by hand; Play Mode after a trip.
+- Checked: ctest 265 / 265; the Undo step in a hidden StartPark run of this build (the exact old colour comes back, the placed piece stays).
+- Not checked: typing with a keyboard profile, Play Mode / Call Skater after a trip.
 
 SELF-REVIEW OF THE FIRST THREE DAYS AFTER THE RELEASE (2026-12-22, branch `self-review-dec22` from CE main b0ec2a1d, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, the CE main session's "bug shi" side session; user: "just check your code and look for bugs").
