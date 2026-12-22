@@ -249,3 +249,8 @@ the street, wall and skater round it black. `modding/data/lamps/SanVanelona.txt`
 - Method: the lights were tuned without the game running. One real pair of stills (lights off / on), the camera fitted to the sign's
   outline, the map's geometry ray-cast from it, and the shader's lamp, tint and tone rules applied to the off picture: it matched the
   on picture to about 14 of 255 on average, edges in the same places, so other lists could be judged in seconds.
+- Checked in the game (the user's settings, 1440p, with and without the list): the front, the building across the plaza, the side
+  street, the courtyard, the plaza's Deco sign, and the front with God Rays on (a faint golden mist). No hard edges, no pink; the front
+  is within 2 of 255 of the preview the user said "Looks good" to, in each colour's mean.
+- Cost at the front: 1.45 -> 1.62 ms a frame (689 -> 616 fps, uncapped, RTX 4070 Ti SUPER). The first runs said 4.1 -> 4.9 ms: something
+  else had the graphics card, seen only in the run's own frame times (they fell to 1.7 ms half way). The side street is not timed yet.
