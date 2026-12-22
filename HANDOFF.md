@@ -31,7 +31,7 @@ SLIDES AND POP SET-UPS READ THIS TICK'S GROUND AGAIN (2026-12-22, branch `slide-
   rad/s; plain slides were exact and stay exact. N1 (62 Hz, 8 ms) moves on the 4 ticks that still differed from TU3. research/PHYSICS_PARITY.md row 9.
 - Checked: ctest 268 / 268 (-E world_query_candidate); lines ps1, ps2carve, ps3carve_r46, nmpop, loop2, N1. NOT checked: by hand, online, a pop
   set-up on a slope (the flat lines do not change), old demos.
-- In playtest 563566 the old order is still there. skate 3 cpp main has the same mistake (762067f4), not fixed there.
+- In playtest 563566 the old order is still there. skate 3 cpp main had the same mistake (762067f4); fixed there in f0e13de5, not pushed.
 - State: MERGED into CE main 74075cff (2026-12-22, user: "Merge it"; same tree as the tested branch), not pushed.
 THE OTHER PLAYERS' TRUCKS LEAN ONLINE (2026-12-22, branch `online-trucks` from CE main ff46b563, worktree
   `.CLAUDE WORKSPACES\skate3-ce-custom-physics`, online sync session; user: "trucks dont animate online with the other players they just stick")
