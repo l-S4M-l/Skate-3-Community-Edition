@@ -32,9 +32,9 @@ RENDER: A BATCH OF SPEED-UPS, EACH ON A SWITCH: 1.7 TO 2.3 TIMES THE FRAME RATE;
   programs in a PC GPU's arithmetic (native_math.glsl), the host building the next frame while this one draws (`wait_inputs`), Skate 1's
   colour grade without draining the GPU.
 - Measured (1440p, hidden, uncapped, RTX 4070 Ti SUPER, this branch against CE main): Overhaul off University 643 -> 1291, DownTown 673 -> 1398,
-  Skate 2 557 -> 1101, Skate 1 587 -> 1100; Overhaul on University 518 -> 1166, DownTown 558 -> 1301, Skate 2 489 -> 974, Skate 1 505 -> 946; on,
-  street lamps lit University 352 -> 619, Skate 2 392 -> 750; on, live reflections University 502 -> 1157; on, 1280x720 University 967 -> 1645, Skate
-  1 885 -> 1496; Performance Mode University 1040 -> 1098, Skate 1 1202 -> 1310 fps.
+  Skate 2 557 -> 1101, Skate 1 587 -> 1100; Overhaul on University 518 -> 1166, DownTown 558 -> 1301, Skate 2 489 -> 1029, Skate 1 505 -> 984; on,
+  street lamps lit University 352 -> 619, Skate 2 392 -> 750; on, live reflections University 502 -> 1141, Skate 2 470 -> 886; on, 1280x720
+  University 967 -> 1649, Skate 1 885 -> 1601; Performance Mode University 1040 -> 1180, Skate 1 1202 -> 1310 fps.
 - The CPU, which is the limit now: the physics tick's contact rows and row builders four lanes at once (bit-identical), HUD movies no longer
   search every sibling of every clip each step, and four small things done every frame for nothing: a tick alone costs 0.78 ms instead of 1.15.
 - The shader cache file is written only when it grew: with everything cached a map runs on its own shaders 0.8 to 1.6 s sooner.

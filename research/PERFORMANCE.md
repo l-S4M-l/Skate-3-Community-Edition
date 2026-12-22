@@ -1303,7 +1303,7 @@ a number, errors 0.003 to 0.02). "today": every part off and CE main's shaders. 
 | Skate 1, spawn | 0.985 (1015) | 2.099 (476) | 2.13 x | 0.253 | 0.056 | 0.453 | 0.019 | 0.011 | -0.021 | 0.012 | 0.039 | 0.039 | 0.139 | 0.161 |
 
 - The parts do not add up to "today": they share pixels, and today's shaders hold more than the parts can switch off.
-- The slowest 1 % of frames gain less (217..416 -> 356..523 fps): 80 of 83 of them hold a physics tick on the main thread. A frame without one is
+- The slowest 1 % of frames gain less (217..416 -> 356..513 fps): 80 of 83 of them hold a physics tick on the main thread. A frame without one is
   0.78 ms at University. "The main thread" below is what was done about it; the next limit is still the CPU.
 
 Whole frames, the final build against CE main's (frame to frame over up to 8380 frames after the load, once the map runs on its own shader set,
@@ -1317,21 +1317,20 @@ Whole frames, the final build against CE main's (frame to frame over up to 8380 
 | Overhaul off | Skate 1 | 587 (328) | 1100 (388) | 1.87 x |
 | Overhaul on | University | 518 (320) | 1166 (470) | 2.25 x |
 | Overhaul on | DownTown | 558 (322) | 1301 (487) | 2.33 x |
-| Overhaul on | Skate 2 | 489 (277) | 974 (390) + | 1.99 x |
-| Overhaul on | Skate 1 | 505 (290) | 946 (425) + | 1.87 x |
+| Overhaul on | Skate 2 | 489 (277) | 1029 (495) | 2.10 x |
+| Overhaul on | Skate 1 | 505 (290) | 984 (456) | 1.95 x |
 | on, street lamps lit | University | 352 (217) | 619 (356) | 1.76 x |
 | on, street lamps lit | Skate 2 | 392 (251) | 750 (365) | 1.91 x |
-| on, live reflections | University | 502 (306) | 1157 (465) + | 2.30 x |
-| on, 1280x720 | University | 967 (414) | 1645 (523) + | 1.70 x |
-| on, 1280x720 | Skate 1 | 885 (354) | 1496 (379) * | 1.69 x |
-| Performance Mode | University | 1040 (416) | 1098 (441) + | 1.06 x |
+| on, live reflections | University | 502 (306) | 1141 (439) | 2.27 x |
+| on, live reflections | Skate 2 | 470 (274) | 886 (363) | 1.89 x |
+| on, 1280x720 | University | 967 (414) | 1649 (510) | 1.71 x |
+| on, 1280x720 | Skate 1 | 885 (354) | 1601 (489) | 1.81 x |
+| Performance Mode | University | 1040 (416) | 1180 (513) | 1.13 x |
 | Performance Mode | Skate 1 | 1202 (409) | 1310 (450) | 1.09 x |
 
-"CE main" is its build of 2026-12-21 evening. This morning's (118ebf12, the physics parity merged) as a control, University: overhaul off 639 (297)
-  fps. *: measured with the build before the main-thread part (6da154b5): other programs were running when it was the final one's turn. +: another
-  game ran beside this run, so the real figure is a little higher.
+"CE main" is its build of 2026-12-21 evening. This morning's (118ebf12, the physics parity merged) as a control, University: overhaul off 639 (297) fps.
 
-Performance Mode gains little: it never drew most of what the batch makes cheaper. At University it is now below the look with the overhaul off (1098
+Performance Mode gains little: it never drew most of what the batch makes cheaper. At University it is now below the look with the overhaul off (1180
   against 1291); not looked into.
 
 - **The slim world shader** (map.frag `s3_slim`, constant 11). What main() works out for every pixel to tell the kinds of material apart
