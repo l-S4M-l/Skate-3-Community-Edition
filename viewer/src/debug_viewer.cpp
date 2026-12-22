@@ -5756,7 +5756,7 @@ std::optional<float> DebugViewer::character_pose_min_y(const std::vector<Mat4>& 
     for(const auto& vertex:vertices)if(!minimum||vertex.position[1]<*minimum)minimum=vertex.position[1];
     return minimum;
 }
-std::optional<float> DebugViewer::board_pose_min_y(const TransformSnapshot& snapshot) const {
+std::optional<std::array<Mat4, 7>> DebugViewer::board_body_poses(const TransformSnapshot& snapshot) const {
     if(!impl_->rigid_board)return {};
     std::array<Mat4,7> poses;
     const Mat4 identity{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
@@ -5768,7 +5768,11 @@ std::optional<float> DebugViewer::board_pose_min_y(const TransformSnapshot& snap
     }
     if(impl_->rigid_board->board_rig)poses=board_skin_poses(*impl_->rigid_board->board_rig,poses,impl_->options.board_truck_frames,impl_->options.board_truck_rest_height,impl_->board_steering,0.f,0.f);
     else for(std::size_t i=0;i<7;++i)poses[i]=multiply(poses[i],impl_->options.board_inverse_rest[i]);
-    const auto vertices=skin_rigid_vertices(*impl_->rigid_board,poses);std::optional<float> minimum;
+    return poses;
+}
+std::optional<float> DebugViewer::board_pose_min_y(const TransformSnapshot& snapshot) const {
+    const auto poses=board_body_poses(snapshot);if(!poses)return {};
+    const auto vertices=skin_rigid_vertices(*impl_->rigid_board,*poses);std::optional<float> minimum;
     for(const auto& vertex:vertices)if(!minimum||vertex.position[1]<*minimum)minimum=vertex.position[1];
     return minimum;
 }
