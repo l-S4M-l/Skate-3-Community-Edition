@@ -626,6 +626,14 @@ static std::string g_play_mode_chosen; // ==== play mode ==== a Play Mode change
 // load the demo") a demo of another map that has its recorded frames: the game travels there as any map change does, and the map it
 // arrives on shows the demo in the editor (nothing re-run, the player's own game and skater). The demo to show on arrival:
 static std::optional<std::filesystem::path> g_demo_open_on_arrival;
+// ==== names from abroad ==== a picked demo whose name this PC cannot write: a copy with a plain name, which the editor and the copies of
+// the game that render or check it can open
+static std::filesystem::path plain_named_demo(const std::filesystem::path& file){
+    if(replay::demo::plain_name(file))return file;
+    const auto copy=std::filesystem::temp_directory_path()/("skate3-demo-"+std::to_string(GetCurrentProcessId())+".s3demo");
+    std::error_code ec;skate3::io::copy_file(file,copy,std::filesystem::copy_options::overwrite_existing,ec);
+    return ec?file:copy;
+}
 // The map a demo was recorded on, beside this game's `map` (a retail world by its name, read from the game's own archives; a custom map:
 // the .blend or pack of that name in the maps folder); nothing, and `why`, when it is not here.
 static std::optional<std::filesystem::path> demo_recorded_map(const std::filesystem::path& map,const std::string& recorded,std::string& why){
@@ -17483,8 +17491,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // frames, in the Replay Editor at once (Load Demo's way, nothing of the game changes); another map's or one without frames only after
         // a question ("?..."; `recorded` starts it): then that map (a travel) or a re-run (the game loads again). "!why" when it cannot.
         // Not in an online game (the Replay Editor is off there).
-        const auto watch_demo=[&](const std::filesystem::path& file,bool confirmed,const std::string& recorded,const char* tag)->std::string{
+        const auto watch_demo=[&](const std::filesystem::path& picked,bool confirmed,const std::string& recorded,const char* tag)->std::string{
             if(online_play::Session::instance().in_game())return "!Watch demos outside an online game (the Replay Editor is off online)";
+            const auto file=plain_named_demo(picked);
             replay::demo::File f;
             try{f=replay::demo::read(file);}catch(const std::exception& e){return "!This demo cannot be read: "+std::string(e.what());}
             if(!f.track.empty()&&f.header.map==options.map.filename().string()){
@@ -17535,31 +17544,31 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(i<0){demo_folder_now.clear();return true;}
                 if(static_cast<std::size_t>(i)>=demo_listed_kind.size()||demo_listed_kind[static_cast<std::size_t>(i)]==0)return false;
                 demo_folder_now=demo_listed_kind[static_cast<std::size_t>(i)]==1?demo_listed[static_cast<std::size_t>(i)].filename():std::filesystem::path();
-                std::cout<<"DEMO_EDITOR Load Demo folder: "<<(demo_folder_now.empty()?std::string("the demos folder"):demo_folder_now.string())<<'\n';
+                std::cout<<"DEMO_EDITOR Load Demo folder: "<<(demo_folder_now.empty()?std::string("the demos folder"):replay::demo::name_text(demo_folder_now))<<'\n';
                 return true;};
             model.demo_list=[&]{
                 demo_listed.clear();demo_listed_kind.clear();std::vector<std::string> labels;
-                const auto is_demo=[](const std::filesystem::path& f){std::string ext=f.extension().string();for(auto& ch:ext)ch=static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));return ext==".s3demo";};
+                const auto is_demo=[](const std::filesystem::path& f){std::string ext=replay::demo::name_text(f.extension());for(auto& ch:ext)ch=static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));return ext==".s3demo";};
                 std::error_code dir_error;
                 if(!demo_folder_now.empty()&&!skate3::io::is_directory(demos_folder()/demo_folder_now,dir_error))demo_folder_now.clear(); // (gone: the demos folder again)
                 const auto here=demo_folder_now.empty()?demos_folder():demos_folder()/demo_folder_now;
                 if(!demo_folder_now.empty()){demo_listed.push_back(demos_folder());demo_listed_kind.push_back(2);labels.push_back("Back to all demos");}
-                else{std::vector<std::pair<std::string,std::size_t>> folders;
+                else{std::vector<std::pair<std::filesystem::path,std::size_t>> folders;
                     for(const auto& entry:skate3::io::directory_iterator(demos_folder(),dir_error)){
                         const auto d=demos_folder()/entry.path().filename();std::error_code e2;
                         if(!entry.is_directory()||is_demo(d))continue;
                         std::size_t n=0;for(const auto& inner:skate3::io::directory_iterator(d,e2))if(!inner.is_directory()&&is_demo(inner.path()))++n;
-                        if(n)folders.emplace_back(d.filename().string(),n);}
+                        if(n)folders.emplace_back(d.filename(),n);}
                     std::sort(folders.begin(),folders.end());
                     for(const auto& [name,n]:folders){demo_listed.push_back(demos_folder()/name);demo_listed_kind.push_back(1);
-                        labels.push_back(name+" folder ("+std::to_string(n)+(n==1?" demo)":" demos)"));}}
+                        labels.push_back(viewer::pb::path_text(name)+" folder ("+std::to_string(n)+(n==1?" demo)":" demos)"));}}
                 std::vector<std::pair<std::filesystem::file_time_type,std::filesystem::path>> found;std::error_code ec;
                 for(const auto& entry:skate3::io::directory_iterator(here,ec)){ // (a folder named *.s3demo is no demo: read() refuses it below)
                     const auto f=here/entry.path().filename();
                     if(!is_demo(f))continue;
                     std::error_code time_error;found.emplace_back(skate3::io::last_write_time(f,time_error),f);}
                 std::sort(found.begin(),found.end(),[](const auto& a,const auto& b){return a.first>b.first;});
-                for(const auto& [when,f]:found){std::string label=f.stem().string();
+                for(const auto& [when,f]:found){std::string label=viewer::pb::path_text(f.stem()); // (UTF-8, as the game's text is read)
                     try{const auto h=replay::demo::read(f,true).header;if(h.clip)label+=" ("+replay::demo::length_text(h.clip->second-h.clip->first)+")";
                         // ==== demo files v2 ==== what it was recorded in ("set recorded_in" / "set spot", save_clip): "Party Play: Megapark
                         // (Session Spot)", "Online: Library Exit (Spot Battle, revert map)"; nothing for free skate
@@ -17572,7 +17581,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 if(!title.empty())label+=": "+title;if(!kind.empty())label+=" ("+kind+")";}}}
                     catch(const std::exception&){continue;} // not a demo this build reads
                     demo_listed.push_back(f);demo_listed_kind.push_back(0);labels.push_back(label);}
-                std::cout<<"DEMO_EDITOR Load Demo: "<<labels.size()<<" row(s) in "<<here.string()<<'\n';
+                std::cout<<"DEMO_EDITOR Load Demo: "<<labels.size()<<" row(s) in "<<replay::demo::name_text(here)<<'\n';
                 for(std::size_t r=0;r<labels.size()&&r<8;++r)std::cout<<"DEMO_EDITOR   "<<r<<": "<<labels[r]<<'\n';
                 return labels;};
             // The pick: its recorded frames (the file's track) into the editor, in this game as it is; a demo of another map: a question,
@@ -17581,7 +17590,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             model.load_demo=[&](int i,bool reload)->std::string{
                 if(i<0||static_cast<std::size_t>(i)>=demo_listed.size())return {};
                 if(static_cast<std::size_t>(i)<demo_listed_kind.size()&&demo_listed_kind[static_cast<std::size_t>(i)]!=0)return {}; // (a folder row: open_demo_folder)
-                const auto file=demo_listed[static_cast<std::size_t>(i)];
+                const auto file=plain_named_demo(demo_listed[static_cast<std::size_t>(i)]);
                 replay::demo::File f;
                 try{f=replay::demo::read(file);}catch(const std::exception& e){editor_messages.push_back("This demo cannot be read: "+std::string(e.what()));return {};}
                 if(reload&&!f.track.empty()){if(auto problem=travel_to_demo(file,f.header);!problem.empty())editor_messages.push_back(problem);return {};}
@@ -17674,16 +17683,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     replay_listed.clear();std::vector<std::string> labels;
                     std::vector<std::pair<std::filesystem::file_time_type,std::filesystem::path>> found;std::error_code ec;
                     for(const auto& entry:skate3::io::directory_iterator(st->links.edits_dir,ec)){
-                        const auto f=st->links.edits_dir/entry.path().filename();std::string ext=f.extension().string();for(auto& ch:ext)ch=static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                        const auto f=st->links.edits_dir/entry.path().filename();std::string ext=replay::demo::name_text(f.extension());for(auto& ch:ext)ch=static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
                         if(ext!=replay::studio::kProjectSuffix)continue;
                         std::error_code time_error;found.emplace_back(skate3::io::last_write_time(f,time_error),f);}
                     std::sort(found.begin(),found.end(),[](const auto& a,const auto& b){return a.first>b.first;});
-                    for(const auto& [when,f]:found){replay_listed.push_back(f);labels.push_back(f.stem().string());}
+                    for(const auto& [when,f]:found){replay_listed.push_back(f);labels.push_back(viewer::pb::path_text(f.stem()));}
                     std::cout<<"REPLAY Load Replay: "<<labels.size()<<" saved replay(s) in "<<st->links.edits_dir.string()<<'\n';
                     return labels;};
                 model.load_replay=[&,st](int i)->std::string{
                     if(i<0||static_cast<std::size_t>(i)>=replay_listed.size())return {};
-                    std::cout<<"REPLAY Load Replay "<<replay_listed[static_cast<std::size_t>(i)].string()<<'\n';
+                    std::cout<<"REPLAY Load Replay "<<replay::demo::name_text(replay_listed[static_cast<std::size_t>(i)])<<'\n';
                     return st->open_project_file(replay_listed[static_cast<std::size_t>(i)]);};
                 st->links.open_demo=[&](const std::filesystem::path& file)->std::string{
                     replay::demo::File f;

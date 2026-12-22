@@ -14,9 +14,13 @@ namespace skate3::replay::studio {
 
 namespace {
 std::string lower_extension(const std::filesystem::path& f) {
-    auto e = f.extension().string();
+    auto e = demo::name_text(f.extension());
     for (auto& c : e) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return e;
+}
+std::string shown_name(const std::filesystem::path& f) { // UTF-8, as the game's text is read
+    const auto u = f.stem().u8string();
+    return {u.begin(), u.end()};
 }
 void add_demos(const std::filesystem::path& folder, std::vector<ReelItem>& out) {
     std::error_code ec;
@@ -28,7 +32,7 @@ void add_demos(const std::filesystem::path& folder, std::vector<ReelItem>& out) 
             const auto h = demo::read(f, true).header;
             ReelItem item;
             item.file = f;
-            item.name = f.stem().string();
+            item.name = shown_name(f);
             item.map = std::filesystem::path(h.map).stem().string();
             if (h.clip && h.clip->second > h.clip->first) item.seconds = static_cast<double>(h.clip->second - h.clip->first) / 60.0;
             item.written = skate3::io::last_write_time(f, e2);
@@ -58,7 +62,7 @@ std::vector<ReelItem> reel_list(const std::filesystem::path& demos, const std::f
             ReelItem item;
             item.demo = false;
             item.file = f;
-            item.name = f.stem().string(); // Load Replay's label (the manifest's name is the one it was saved under)
+            item.name = shown_name(f); // Load Replay's label (the manifest's name is the one it was saved under)
             item.map = std::filesystem::path(m.string("map")).stem().string();
             item.seconds = m.number("seconds", -1.0);
             item.thumb = demo::from_hex(m.string("thumb"));

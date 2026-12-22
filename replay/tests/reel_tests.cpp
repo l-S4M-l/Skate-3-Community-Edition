@@ -56,7 +56,18 @@ int main(int argc, char** argv) {
         check(read_bundle_manifest(replays / "my line.s3replay").string("map") == "Industrial.skate", "a project's manifest alone");
         write(replays / "junk.s3replay", "S3REPLAY 1\nmanifest 99999\n{");
 
-        const auto items = reel_list(demos, replays);
+        // ==== names from abroad ==== letters no single code page holds together: listed under their UTF-8 name, the others with them
+        const fs::path abroad(u8"\u043b\u0438\u043d\u0438\u044f \u30ad\u30c3\u30af \u0e01"); // Russian, Japanese, Thai
+        const auto named = [&](const fs::path& folder, const char* extension) { auto f = folder / abroad; f += extension; return f; };
+        fs::copy_file(demos / "whole-run.s3demo", named(demos, ".s3demo"));
+        fs::copy_file(replays / "my line.s3replay", named(replays, ".s3replay"));
+        at(named(demos, ".s3demo"), 60);
+        at(named(replays, ".s3replay"), 70);
+        auto items = reel_list(demos, replays);
+        const auto u = abroad.u8string();
+        check(items.size() == 6 && items[4].name == std::string(u.begin(), u.end()) && items[4].demo && items[5].name == items[4].name && !items[5].demo,
+              "a demo and a replay named in other alphabets are listed too");
+        if (items.size() == 6) items.resize(4);
         check(items.size() == 4, "four readable items (" + std::to_string(items.size()) + ")");
         if (items.size() == 4) {
             check(items[0].name == "pb-run" && items[0].demo && items[0].map == "DownTown" && items[0].seconds == 90.0, "newest: the PBs subfolder's demo");

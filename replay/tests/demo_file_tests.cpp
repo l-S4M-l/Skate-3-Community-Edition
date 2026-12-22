@@ -262,6 +262,12 @@ int main() {
         std::ofstream(dir / "cutv2.s3demo", std::ios::binary) << v2text.substr(0, v2text.find('\n', data_at) + 40);
         check(throws(dir / "cutv2.s3demo"), "a v2 file cut inside its ticks is refused");
 
+        // ==== names from abroad ==== a name this PC's code page cannot hold: its UTF-8 bytes, no throw
+        check(demo::plain_name("my line") && demo::name_text("my line") == "my line", "a plain name is itself");
+        const fs::path abroad(u8"\u043b\u0438\u043d\u0438\u044f \u30ad\u30c3\u30af \u0e01"); // Russian, Japanese, Thai
+        const auto bytes_of = abroad.u8string();
+        check(demo::name_text(abroad) == std::string(bytes_of.begin(), bytes_of.end()), "letters from three alphabets: its UTF-8 bytes");
+
         // ==== demo names ==== Rename Demo's typed name as a file name
         std::string why;
         check(demo::History::clean_name("  My Best Line  ") == std::string("My Best Line"), "a typed name keeps its words, trimmed");
