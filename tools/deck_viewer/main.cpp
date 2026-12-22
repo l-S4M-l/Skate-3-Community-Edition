@@ -1878,6 +1878,12 @@ static std::filesystem::path local_or_private(const std::filesystem::path& relat
 static std::future<std::vector<update_check::Release>> g_update_job;
 static bool g_update_go=false;
 static std::string g_update_tag;
+// (a thread, not std::async: that future waits for GitHub when the game quits, up to 26 s on a network that hangs)
+static void ask_for_updates(){
+    std::promise<std::vector<update_check::Release>> answer;g_update_job=answer.get_future();
+    std::thread([answer=std::move(answer)]()mutable{
+        try{answer.set_value(update_check::parse_releases(update_check::fetch_releases()));}catch(...){answer.set_exception(std::current_exception());}}).detach();
+}
 // ==== last position ==== (HOST; user 2026-12-03: "skating around the game doesn't save your position") Where the player last skated
 // in Port Carverton (University / Downtown / Industrial), kept beside the profile as last-position.txt: the map, and the newest respawn
 // checkpoint (82BFB1E0's recorded spot: on a surface the respawn accepts, grounded) as a position and a heading, written at most every
@@ -1886,6 +1892,7 @@ static std::string g_update_tag;
 // locator (Progression::Data 40dd4ce8, research/SAVE_CAREER.md), so this is a HOST convenience.
 struct LastPosition{std::string map;std::array<float,3> at{};float yaw=0.f;};
 static bool last_position_district(const std::filesystem::path& map){
+    if(skate3::viewer::is_custom_map(map))return false; // (a custom map may be named after a district)
     std::string s=map.stem().string();for(auto& c:s)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s=="university"||s=="downtown"||s=="industrial";
 }
@@ -1902,7 +1909,7 @@ static bool last_position_same_map(const std::filesystem::path& a,const std::fil
     std::string x=a.stem().string(),y=b.stem().string();
     for(auto& c:x)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     for(auto& c:y)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return x==y;
+    return x==y&&skate3::viewer::is_custom_map(a)==skate3::viewer::is_custom_map(b);
 }
 static std::optional<LastPosition> read_last_position(const std::filesystem::path& profile_dir){
     skate3::io::ifstream in(profile_dir/"last-position.txt");
@@ -7696,13 +7703,17 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         }
         if(spawn_override&&spawn_ground){spawn=ground(spawn);std::cout<<"WORLD arrival grounded at "<<spawn.x<<','<<spawn.y<<','<<spawn.z<<'\n';}
         // ==== last position ==== a cold start of a kept map (last_position_map) begins where the player last skated in it (read_last_position),
-        // set down on the ground like an arrival and facing the way the checkpoint did; not for test placements, scripts or scenes
-        const bool keep_last_position=!scene_picker&&!script_path&&party_play_arg.empty()&&mission_inspect.empty()&&!demo_play_path&&last_position_map(options.map); // (==== TAS / demo files ==== a played demo or a TAS run writes nothing of the player's)
+        // set down on the ground like an arrival and facing the way the checkpoint did; not for test placements, scripts or scenes. A map
+        // reached from the Challenge Map (every trip to another map: --mission-inspect fe:... / park:...) keeps its own start and is kept too
+        const bool arrived_at_location=(mission_inspect.starts_with("fe:")||mission_inspect.starts_with("park:"))&&mission_inspect!="fe:party_play";
+        const bool keep_last_position=!scene_picker&&!script_path&&party_play_arg.empty()&&(mission_inspect.empty()||arrived_at_location)&&!demo_play_path&&last_position_map(options.map); // (==== TAS / demo files ==== a played demo or a TAS run writes nothing of the player's)
         std::chrono::steady_clock::time_point last_position_written{};
-        if(keep_last_position&&!spawn_override&&!arrival)
+        if(keep_last_position&&!spawn_override&&!arrival&&mission_inspect.empty())
             if(const auto last=read_last_position(viewer::host::resolve_demo_asset(native_profile_dir));last&&last_position_same_map(last->map,options.map)){
-                spawn=ground({last->at[0],last->at[1],last->at[2]});spawn_yaw=last->yaw;
-                std::cout<<"LAST_POSITION start at "<<spawn.x<<','<<spawn.y<<','<<spawn.z<<" heading "<<last->yaw<<" deg ("<<options.map.stem().string()<<")\n";
+                if(!viewer.collision().debug_raycast({last->at[0],last->at[1]+0.75f,last->at[2]},{0.f,-1.f,0.f},500.f)) // (a custom map changed since)
+                    std::cout<<"LAST_POSITION no ground under the kept spot any more ("<<options.map.stem().string()<<"): the map's own start\n";
+                else{spawn=ground({last->at[0],last->at[1],last->at[2]});spawn_yaw=last->yaw;
+                    std::cout<<"LAST_POSITION start at "<<spawn.x<<','<<spawn.y<<','<<spawn.z<<" heading "<<last->yaw<<" deg ("<<options.map.stem().string()<<")\n";}
             }
         // ==== University start ==== (user 2026-12-03: "the university spawn is wrong it should be back a bit facing the stairs") University's own
         // spawn is its gamestart locator ftl_univ_02_challengelocator_01 (294.6, 74.1, -432.6, heading 114.5 deg; resolve_district_start), and
@@ -16392,7 +16403,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(!world_override.empty())h.set("start_world",world_override);
             // a Challenge Map arrival (--mission-inspect fe:<location> / park:<world>): the skater is dropped at the destination and
             // teleported there before the first tick; a playback arrives the same way
-            const bool arrived_at_location=(mission_inspect.starts_with("fe:")||mission_inspect.starts_with("park:"))&&mission_inspect!="fe:party_play";
             if(arrived_at_location)h.set("start_inspect",mission_inspect);
             if(spawn_ground)h.set("start_ground","1");
             if(spawn_teleport)h.set("start_teleport","1");
@@ -23413,20 +23423,21 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 menu->set_online_host_rows(online_in&&online_for_menu.challenge_option_kind()!=0,online_in&&online_for_menu.end_challenge_offered(),online_in?online_for_menu.lobby_code():0,online_for_menu.custom_physics_offered()?int(online_for_menu.custom_physics()):-1); // ==== online 0.3.6 ==== (==== custom physics ====)
                 menu->set_online_signed_in(online_for_menu.connected()); // ==== EA Nation sign-out ==== the Options tab's Sign in / Sign out row
                 { // ==== update check ==== the Check for Updates row's subtext is this build's version (its release's tag once known: the
-                  // launcher's last answer, gamedata\launcher\update-releases.json, or a check's); a check's answer in Skate 3's own popup
+                  // launcher's last answer, gamedata\launcher\data\update-releases.json, or a check's); a check's answer in Skate 3's own
+                  // popup over the crossbar (it waits for it: a map, a movie or another question may be on show when GitHub answers)
                     const std::string update_build=discord_build_id.empty()?discord_presence::build_id_from_environment():discord_build_id;
                     static bool update_cache_read=false;
                     if(!std::exchange(update_cache_read,true)&&!exposure_config.empty())
-                        if(skate3::io::ifstream in(exposure_config.parent_path()/"launcher"/"update-releases.json",std::ios::binary);in)
+                        if(skate3::io::ifstream in(exposure_config.parent_path()/"launcher"/"data"/"update-releases.json",std::ios::binary);in)
                             try{const std::string text((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());
                                 g_update_tag=update_check::decide(update_check::parse_releases(text),update_build).installed_tag;}catch(const std::exception&){}
-                    { // test aid (HOST): SKATE3_TEST_UPDATE_CHECK=1 asks once, as the row does (hidden runs cannot reach the Options tab easily)
-                        static const bool update_test=[]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_TEST_UPDATE_CHECK")==0&&e&&*e=='1';std::free(e);return on;}();
-                        static bool update_tested=false;
-                        if(update_test&&!g_update_job.valid()&&!std::exchange(update_tested,true)){g_update_job=std::async(std::launch::async,[]{return update_check::parse_releases(update_check::fetch_releases());});
-                            std::cout<<"UPDATE check: asking GitHub (test aid)\n";}}
+                    // test aid (HOST): SKATE3_TEST_UPDATE_CHECK=1 asks once, as the row does, and shows the answer anywhere (hidden runs cannot
+                    // reach the Options tab easily)
+                    static const bool update_test=[]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_TEST_UPDATE_CHECK")==0&&e&&*e=='1';std::free(e);return on;}();
+                    static bool update_tested=false;
+                    if(update_test&&!g_update_job.valid()&&!std::exchange(update_tested,true)){ask_for_updates();std::cout<<"UPDATE check: asking GitHub (test aid)\n";}
                     if(!g_update_job.valid())menu->set_version_text(update_check::version_text(update_build,g_update_tag));
-                    else if(g_update_job.wait_for(std::chrono::seconds(0))==std::future_status::ready){
+                    else if((update_tested||(menu->in_crossbar()&&!menu->pause_frontend().crossbar_popup_open()))&&g_update_job.wait_for(std::chrono::seconds(0))==std::future_status::ready){
                         std::string text;bool offer=false;
                         try{const auto o=update_check::decide(g_update_job.get(),update_build);
                             if(!o.installed_tag.empty())g_update_tag=o.installed_tag;
@@ -23434,6 +23445,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             switch(o.status){
                             case update_check::Status::none:text="There are no Community Edition releases on GitHub yet.";break;
                             case update_check::Status::current:text="You have the latest version: "+latest+".";break;
+                            case update_check::Status::not_signed:text=latest+" is on GitHub but not signed yet, so it cannot be installed. Check again later.";break;
                             default:offer=true;
                                 text=latest+" is out"+(o.status==update_check::Status::update?" (you have "+g_update_tag+")":std::string(" (this build is not a release)"))
                                     +". Update now? The game closes, the launcher updates it and starts it again where you are.";}
@@ -24646,8 +24658,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 online_menu_state->map_after_sign_in=true;
                                 if(!online.connected()&&!online.signing_in())online.sign_in();}
                             else if(online_action=="SignIn"){ // ==== update check ==== the row is Check for Updates (update_check.hpp): GitHub asked on a worker
-                                if(!g_update_job.valid()){g_update_job=std::async(std::launch::async,[]{return update_check::parse_releases(update_check::fetch_releases());});
-                                    menu->set_version_text("Checking for updates ...");std::cout<<"UPDATE check: asking GitHub\n";}}
+                                if(!g_update_job.valid()){ask_for_updates();menu->set_version_text("Checking for updates ...");std::cout<<"UPDATE check: asking GitHub\n";}}
                         }
                         if(online_menu_state->show&&!online_menu_state->open&&menu->has_park_popup()&&!menu_open){
                             online_menu_state->show=false;online_menu_state->open=true;

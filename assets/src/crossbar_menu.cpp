@@ -606,7 +606,7 @@ std::u16string CrossbarMenuModel::localize(std::string_view id) const {
     // "##text" is an untranslated literal (TU3's "##Party Play (Need Loc TODO)"); "#" is blank.
     if (id.starts_with("##")) {
         auto text = id.substr(2);
-        if (const auto note = text.find(" ("); note != std::string_view::npos) text = text.substr(0, note);
+        if (const auto note = text.find(" (Need Loc"); note != std::string_view::npos) text = text.substr(0, note); // (TU3 has the one note)
         return std::u16string(text.begin(), text.end());
     }
     if (id == "#") return {};

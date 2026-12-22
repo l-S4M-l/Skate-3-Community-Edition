@@ -20,7 +20,8 @@ int main() {
     const auto releases = parse_releases(R"([
         {"tag_name":"V.0.3.2","name":"Community Edition 0.3.2 build 280748","body":"","draft":false,"prerelease":false,"published_at":"2026-12-15T10:00:00Z"},
         {"tag_name":"V.0.3.5","name":"next","body":"","draft":true,"prerelease":false,"published_at":"2026-12-20T10:00:00Z"},
-        {"tag_name":"V.0.3.4","name":"Community Edition 0.3.4","body":"Signed: build 671478","draft":false,"prerelease":false,"published_at":"2026-12-18T10:00:00Z"},
+        {"tag_name":"V.0.3.4","name":"Community Edition 0.3.4","body":"Signed: build 671478","draft":false,"prerelease":false,"published_at":"2026-12-18T10:00:00Z",
+         "assets":[{"name":"launcher.exe"},{"name":"sce-release-671478.sig"}]},
         {"tag_name":"beta","name":"build 111111","body":"","draft":false,"prerelease":true,"published_at":"2026-12-19T10:00:00Z"}])");
     check(releases.size() == 2 && releases[0].tag == "V.0.3.4" && releases[0].build == "671478" && releases[1].build == "280748", "release list");
     check(decide(releases, "671478").status == Status::current && decide(releases, "671478").installed_tag == "V.0.3.4", "current");
@@ -28,6 +29,12 @@ int main() {
     check(old.status == Status::update && old.latest.tag == "V.0.3.4" && old.installed_tag == "V.0.3.2", "older release");
     check(decide(releases, "123456").status == Status::unknown && decide(releases, "dev").status == Status::unknown, "not a release");
     check(decide({}, "671478").status == Status::none, "no releases");
+    // a newest release whose .sig is not up yet is told, never offered (the launcher would refuse it); one signed in its notes is
+    auto unsigned_newest = releases;
+    unsigned_newest.front().is_signed = false;
+    check(decide(unsigned_newest, "280748").status == Status::not_signed && decide(unsigned_newest, "dev").status == Status::not_signed &&
+          decide(unsigned_newest, "671478").status == Status::current, "not signed yet");
+    check(parse_releases(R"([{"tag_name":"V.1","name":"build 700000","body":"<!-- sce-release-signature 1\nbuild 700000 -->"}])").front().is_signed, "signed in the notes");
     check(version_text("671478", "V.0.3.4") == "Version V.0.3.4 (build 671478)" && version_text("123456", "") == "Version: build 123456" &&
           version_text("dev", "") == "Version: development build", "version text");
     bool threw = false;
