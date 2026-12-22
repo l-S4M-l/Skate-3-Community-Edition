@@ -4,7 +4,7 @@
 #include "skate3/replay/studio/studio_screen.hpp"
 
 #include "skate3/io/long_path.hpp"
-#include "skate3/replay/demo_file.hpp" // name_text
+#include "skate3/io/plain_name.hpp"
 
 #include "theme.hpp"
 
@@ -1285,7 +1285,7 @@ void StudioScreen::draw_popup() {
             const ui::Rect row = rows.take_top(28.f);
             rows.take_top(4.f);
             const bool project = file.extension() == kProjectSuffix;
-            if (button("load-" + demo::name_text(file.filename()), row, demo::name_text(file.stem()) + (project ? "" : "  (edit only)"))) {
+            if (button("load-" + skate3::io::name_text(file.filename()), row, skate3::io::name_text(file.stem()) + (project ? "" : "  (edit only)"))) {
                 popup_ = Popup::none;
                 if (project) open_project(file);
                 else load_edit(file);

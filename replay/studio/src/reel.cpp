@@ -3,6 +3,7 @@
 #include "skate3/replay/studio/reel.hpp"
 
 #include "skate3/io/long_path.hpp"
+#include "skate3/io/plain_name.hpp"
 #include "skate3/replay/demo_file.hpp"
 #include "skate3/replay/studio/bundle.hpp"
 
@@ -14,7 +15,7 @@ namespace skate3::replay::studio {
 
 namespace {
 std::string lower_extension(const std::filesystem::path& f) {
-    auto e = demo::name_text(f.extension());
+    auto e = skate3::io::name_text(f.extension());
     for (auto& c : e) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return e;
 }

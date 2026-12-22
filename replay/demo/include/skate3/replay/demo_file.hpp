@@ -428,18 +428,6 @@ inline File read(const std::filesystem::path& path, bool header_only = false) {
     return file;
 }
 
-// ==== names from abroad ==== path::string() throws on a letter this PC's code page lacks (a demo a friend named in another alphabet).
-// Whether this PC can write the path as plain text (the copies of the game that render or check a demo get it on their command line).
-inline bool plain_name(const std::filesystem::path& p) {
-    try { (void)p.string(); return true; } catch (const std::exception&) { return false; }
-}
-// The path as text for a list, a message or a log: as this PC writes it, else its UTF-8 bytes.
-inline std::string name_text(const std::filesystem::path& p) {
-    if (plain_name(p)) return p.string();
-    const auto u = p.u8string();
-    return {u.begin(), u.end()};
-}
-
 // "1 min 23 s" for the log and the on-screen notice.
 inline std::string length_text(std::uint64_t ticks) {
     const std::uint64_t seconds = ticks / 60;

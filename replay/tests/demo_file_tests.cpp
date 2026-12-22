@@ -1,6 +1,7 @@
 // ==== demo files ==== demo_file.hpp: what is written comes back exactly (every float by its bits), a file cut short is
 // read but marked incomplete, and a damaged or foreign file is refused.
 #include "skate3/replay/demo_file.hpp"
+#include "skate3/io/plain_name.hpp"
 #include "skate3/replay/history.hpp"
 #include <algorithm>
 #include <cmath>
@@ -263,10 +264,10 @@ int main() {
         check(throws(dir / "cutv2.s3demo"), "a v2 file cut inside its ticks is refused");
 
         // ==== names from abroad ==== a name this PC's code page cannot hold: its UTF-8 bytes, no throw
-        check(demo::plain_name("my line") && demo::name_text("my line") == "my line", "a plain name is itself");
+        check(skate3::io::plain_name("my line") && skate3::io::name_text("my line") == "my line", "a plain name is itself");
         const fs::path abroad(u8"\u043b\u0438\u043d\u0438\u044f \u30ad\u30c3\u30af \u0e01"); // Russian, Japanese, Thai
         const auto bytes_of = abroad.u8string();
-        check(demo::name_text(abroad) == std::string(bytes_of.begin(), bytes_of.end()), "letters from three alphabets: its UTF-8 bytes");
+        check(skate3::io::name_text(abroad) == std::string(bytes_of.begin(), bytes_of.end()), "letters from three alphabets: its UTF-8 bytes");
 
         // ==== demo names ==== Rename Demo's typed name as a file name
         std::string why;

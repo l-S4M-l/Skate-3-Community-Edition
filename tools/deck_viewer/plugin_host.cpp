@@ -5,6 +5,7 @@
 #include "skate3/camera_sweep.hpp"
 #include "skate3/collision.hpp"
 #include "skate3/io/long_path.hpp"
+#include "skate3/io/plain_name.hpp"
 #include "skate3/replay/studio/json.hpp"
 
 #include <algorithm>
@@ -194,7 +195,7 @@ const std::vector<std::unique_ptr<Plugin>>& load(const std::vector<std::filesyst
             std::vector<std::filesystem::path> sub;
             for (skate3::io::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
                 std::error_code fe;
-                if (skate3::io::is_directory(it->path(), fe)) sub.push_back(it->path());
+                if (skate3::io::is_directory(it->path(), fe) && skate3::io::plain_name(it->path().filename())) sub.push_back(it->path());
             }
             std::sort(sub.begin(), sub.end());
             candidates.insert(candidates.end(), sub.begin(), sub.end());

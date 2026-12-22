@@ -9,6 +9,7 @@
 #include "skate3/assets/save_hooks.hpp"
 #include "skate3/assets/skater_setups.hpp"
 #include "skate3/io/long_path.hpp"
+#include "skate3/io/plain_name.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -76,7 +77,7 @@ CfssImport import_cfss(const CasDb& db, const fs::path& folder, std::string name
         folders.pop_back();
         for (skate3::io::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
             if (it->is_directory(ec) && !it->is_symlink(ec)) { folders.push_back(it->path()); continue; }
-            if (!it->is_regular_file(ec)) continue;
+            if (!it->is_regular_file(ec) || !skate3::io::plain_name(it->path())) continue;
             const auto file = lower(it->path().filename().string()), ext = lower(it->path().extension().string());
             if (file == "skater.p" && !save_dir) save_dir = it->path().parent_path();
             else if (file == "skater.png") picture = it->path();

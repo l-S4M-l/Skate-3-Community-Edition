@@ -20,6 +20,7 @@
 
 #include <skate3/assets/custom_cosmetics.hpp>
 #include <skate3/io/long_path.hpp>
+#include <skate3/io/plain_name.hpp>
 #include <skate3/render/host_sky.hpp>
 #include <skate3/replay/studio/json.hpp>
 
@@ -120,7 +121,7 @@ inline const std::optional<Pack>& load(const std::vector<std::filesystem::path>&
             std::vector<std::filesystem::path> sub;
             for (skate3::io::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
                 std::error_code fe;
-                if (skate3::io::is_directory(it->path(), fe)) sub.push_back(it->path());
+                if (skate3::io::is_directory(it->path(), fe) && skate3::io::plain_name(it->path().filename())) sub.push_back(it->path());
             }
             std::sort(sub.begin(), sub.end());
             candidates.insert(candidates.end(), sub.begin(), sub.end());

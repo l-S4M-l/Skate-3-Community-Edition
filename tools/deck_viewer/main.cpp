@@ -11,6 +11,7 @@
 // DebugViewer's public API.
 #include "skate3/deck_lab.hpp"
 #include "skate3/io/long_path.hpp"
+#include "skate3/io/plain_name.hpp"
 #include "skate3/game_files.hpp" // ==== dev setup ==== the player's own game files (research/DEV_SETUP.md)
 #include "skate3/retail_cache.hpp" // ==== dev setup ==== the stock tree and profiles the game builds from them
 #include "skate3/viewer/debug_viewer.hpp"
@@ -629,7 +630,7 @@ static std::optional<std::filesystem::path> g_demo_open_on_arrival;
 // ==== names from abroad ==== a picked demo whose name this PC cannot write: a copy with a plain name, which the editor and the copies of
 // the game that render or check it can open
 static std::filesystem::path plain_named_demo(const std::filesystem::path& file){
-    if(replay::demo::plain_name(file))return file;
+    if(skate3::io::plain_name(file))return file;
     const auto copy=std::filesystem::temp_directory_path()/("skate3-demo-"+std::to_string(GetCurrentProcessId())+".s3demo");
     std::error_code ec;skate3::io::copy_file(file,copy,std::filesystem::copy_options::overwrite_existing,ec);
     return ec?file:copy;
@@ -17544,11 +17545,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(i<0){demo_folder_now.clear();return true;}
                 if(static_cast<std::size_t>(i)>=demo_listed_kind.size()||demo_listed_kind[static_cast<std::size_t>(i)]==0)return false;
                 demo_folder_now=demo_listed_kind[static_cast<std::size_t>(i)]==1?demo_listed[static_cast<std::size_t>(i)].filename():std::filesystem::path();
-                std::cout<<"DEMO_EDITOR Load Demo folder: "<<(demo_folder_now.empty()?std::string("the demos folder"):replay::demo::name_text(demo_folder_now))<<'\n';
+                std::cout<<"DEMO_EDITOR Load Demo folder: "<<(demo_folder_now.empty()?std::string("the demos folder"):skate3::io::name_text(demo_folder_now))<<'\n';
                 return true;};
             model.demo_list=[&]{
                 demo_listed.clear();demo_listed_kind.clear();std::vector<std::string> labels;
-                const auto is_demo=[](const std::filesystem::path& f){std::string ext=replay::demo::name_text(f.extension());for(auto& ch:ext)ch=static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));return ext==".s3demo";};
+                const auto is_demo=[](const std::filesystem::path& f){std::string ext=skate3::io::name_text(f.extension());for(auto& ch:ext)ch=static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));return ext==".s3demo";};
                 std::error_code dir_error;
                 if(!demo_folder_now.empty()&&!skate3::io::is_directory(demos_folder()/demo_folder_now,dir_error))demo_folder_now.clear(); // (gone: the demos folder again)
                 const auto here=demo_folder_now.empty()?demos_folder():demos_folder()/demo_folder_now;
@@ -17581,7 +17582,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 if(!title.empty())label+=": "+title;if(!kind.empty())label+=" ("+kind+")";}}}
                     catch(const std::exception&){continue;} // not a demo this build reads
                     demo_listed.push_back(f);demo_listed_kind.push_back(0);labels.push_back(label);}
-                std::cout<<"DEMO_EDITOR Load Demo: "<<labels.size()<<" row(s) in "<<replay::demo::name_text(here)<<'\n';
+                std::cout<<"DEMO_EDITOR Load Demo: "<<labels.size()<<" row(s) in "<<skate3::io::name_text(here)<<'\n';
                 for(std::size_t r=0;r<labels.size()&&r<8;++r)std::cout<<"DEMO_EDITOR   "<<r<<": "<<labels[r]<<'\n';
                 return labels;};
             // The pick: its recorded frames (the file's track) into the editor, in this game as it is; a demo of another map: a question,
@@ -17683,7 +17684,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     replay_listed.clear();std::vector<std::string> labels;
                     std::vector<std::pair<std::filesystem::file_time_type,std::filesystem::path>> found;std::error_code ec;
                     for(const auto& entry:skate3::io::directory_iterator(st->links.edits_dir,ec)){
-                        const auto f=st->links.edits_dir/entry.path().filename();std::string ext=replay::demo::name_text(f.extension());for(auto& ch:ext)ch=static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                        const auto f=st->links.edits_dir/entry.path().filename();std::string ext=skate3::io::name_text(f.extension());for(auto& ch:ext)ch=static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
                         if(ext!=replay::studio::kProjectSuffix)continue;
                         std::error_code time_error;found.emplace_back(skate3::io::last_write_time(f,time_error),f);}
                     std::sort(found.begin(),found.end(),[](const auto& a,const auto& b){return a.first>b.first;});
@@ -17692,7 +17693,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     return labels;};
                 model.load_replay=[&,st](int i)->std::string{
                     if(i<0||static_cast<std::size_t>(i)>=replay_listed.size())return {};
-                    std::cout<<"REPLAY Load Replay "<<replay::demo::name_text(replay_listed[static_cast<std::size_t>(i)])<<'\n';
+                    std::cout<<"REPLAY Load Replay "<<skate3::io::name_text(replay_listed[static_cast<std::size_t>(i)])<<'\n';
                     return st->open_project_file(replay_listed[static_cast<std::size_t>(i)]);};
                 st->links.open_demo=[&](const std::filesystem::path& file)->std::string{
                     replay::demo::File f;
@@ -18133,9 +18134,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             }
             mouse_lock.tick();
             for (auto file = logo_drop.next_sky(); file; file = logo_drop.next_sky())
-                if (!mod_manager.file_drop(*file)) std::cout << "MOD no mod took the dropped file " << file->filename().string() << '\n';
+                if (!mod_manager.file_drop(*file)) std::cout << "MOD no mod took the dropped file " << skate3::io::name_text(file->filename()) << '\n';
             for (auto file = logo_drop.next(); file; file = logo_drop.next())
-                if (!mod_manager.file_drop(*file)) std::cout << "MOD no mod took the dropped file " << file->filename().string() << '\n';
+                if (!mod_manager.file_drop(*file)) std::cout << "MOD no mod took the dropped file " << skate3::io::name_text(file->filename()) << '\n';
             for (const auto& message : assets::host_graphics_tick()) {
                 std::cout << "HOST_SKY " << message << '\n';
                 // ==== Graphics Overhaul ==== a custom sky that can't be read says why on screen, in the game's own popup (user,

@@ -72,7 +72,7 @@
 #include "skate3/assets/object_dropper.hpp"
 #include "skate3/replay/editor_host.hpp" // ==== replay ==== the Replay Editor (replay/: take, capture, editor)
 #include "skate3/replay/controller_cam.hpp" // ==== controller cam ==== the controller over the replay
-#include "skate3/replay/demo_file.hpp" // name_text
+#include "skate3/io/plain_name.hpp"
 #include "skate3/replay/studio/reel.hpp" // ==== skate.Reel ==== My Replays: the demos and saved replays
 #include "skate3/camera_sweep.hpp"
 #include "../src/startup_fe_sound.hpp"
@@ -2189,7 +2189,7 @@ public:
     std::function<std::string(const std::filesystem::path& file,bool demo,bool confirmed)> reel_open;
     void open_reel_item(const std::filesystem::path& file,bool demo,bool confirmed){
         const auto answer=reel_open?reel_open(file,demo,confirmed):std::string("!The Replay Editor is not available here");
-        std::cout<<"SKATE_REEL open "<<(demo?"demo ":"replay ")<<replay::demo::name_text(file)<<(answer.empty()?std::string(): ": "+answer)<<'\n';
+        std::cout<<"SKATE_REEL open "<<(demo?"demo ":"replay ")<<skate3::io::name_text(file)<<(answer.empty()?std::string(): ": "+answer)<<'\n';
         if(answer.empty()){if(pause_fe->active())pause_fe->toggle();return;} // the pause stack leaves (Start's way); the editor opens alone
         const bool ask=answer.front()=='?';
         const auto text="#"+answer.substr(ask||answer.front()=='!'?1:0);
@@ -3990,8 +3990,8 @@ private:
                         std::wstring from=file.wstring();from.push_back(L'\0');
                         SHFILEOPSTRUCTW op{};op.wFunc=FO_DELETE;op.pFrom=from.c_str();op.fFlags=FOF_ALLOWUNDO|FOF_NOCONFIRMATION|FOF_SILENT|FOF_NOERRORUI;
                         const int failed=SHFileOperationW(&op);
-                        std::cout<<"SKATE_REEL deleted "<<replay::demo::name_text(file)<<(failed||op.fAnyOperationsAborted?" (failed, code "+std::to_string(failed)+")":std::string(" (to the Recycle Bin)"))<<'\n';
-                        if(failed||op.fAnyOperationsAborted)show_park_popup("#"+replay::demo::name_text(file.filename())+" could not be deleted.",{"ID_COMMON_OK"},0,nullptr,"ID_CROSSBAR_SKATEREEL_MY_REPLAYS");
+                        std::cout<<"SKATE_REEL deleted "<<skate3::io::name_text(file)<<(failed||op.fAnyOperationsAborted?" (failed, code "+std::to_string(failed)+")":std::string(" (to the Recycle Bin)"))<<'\n';
+                        if(failed||op.fAnyOperationsAborted)show_park_popup("#"+skate3::io::name_text(file.filename())+" could not be deleted.",{"ID_COMMON_OK"},0,nullptr,"ID_CROSSBAR_SKATEREEL_MY_REPLAYS");
                         else if(my_parks_&&my_parks_->is_open())my_parks_->refresh();
                     });
                 };

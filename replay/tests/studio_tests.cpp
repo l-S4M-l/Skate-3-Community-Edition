@@ -227,6 +227,7 @@ void packs(const std::filesystem::path& root) {
     write(root / "broken" / "info.json", R"({"type": "replay_fx", "presets": [{"id": "x", "look": {"wobble": 1}}]})");
     write(root / "escape" / "info.json", R"({"type": "replay_fx", "presets": [{"id": "x", "lut": "../../secret.png"}]})");
     write(root / "cosmetics" / "info.json", R"({"type": "cosmetics_texture"})");
+    write(root / std::filesystem::path(u8"\u043b\u0438\u043d\u0438\u044f \u30ad\u30c3\u30af \u0e01") / "info.json", "{}"); // a folder name no code page holds: left out
     std::vector<std::string> problems;
     const auto loaded = load_fx_packs({root}, &problems);
     CHECK(loaded.size() == 1 && loaded[0].id == "vx-pack");

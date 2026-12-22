@@ -3,6 +3,7 @@
 #include "skate3/assets/skater_setups.hpp"
 
 #include "skate3/io/long_path.hpp"
+#include "skate3/io/plain_name.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -148,7 +149,7 @@ std::vector<SkaterSetup> SkaterSetups::list(std::vector<std::string>* problems) 
     for (skate3::io::directory_iterator it(dir_, ec), end; !ec && it != end; it.increment(ec)) {
         const auto path = it->path();
         if (path.extension() != ".s3setup") continue;
-        const std::string id = path.stem().string();
+        const std::string id = skate3::io::name_text(path.stem());
         const int n = number_of(id);
         if (n < 0) continue;
         try {
@@ -178,7 +179,7 @@ std::string SkaterSetups::add(const SkaterSetupData& setup) const {
     std::error_code ec;
     if (skate3::io::is_directory(dir_, ec))
         for (skate3::io::directory_iterator it(dir_, ec), end; !ec && it != end; it.increment(ec))
-            if (it->path().extension() == ".s3setup") highest = std::max(highest, number_of(it->path().stem().string()));
+            if (it->path().extension() == ".s3setup") highest = std::max(highest, number_of(skate3::io::name_text(it->path().stem())));
     char id[32];
     std::snprintf(id, sizeof id, "setup_%03d", highest + 1);
     return write(id, setup) ? std::string(id) : std::string();

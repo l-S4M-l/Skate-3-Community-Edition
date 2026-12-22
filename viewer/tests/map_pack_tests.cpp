@@ -338,6 +338,15 @@ int main() {
         check(v::gameplay_hash_of_export(repainted) == report.gameplay, "a texture repainted: the same gameplay hash");
 
         std::error_code ec;
+        // ==== the maps folder ==== a file or a folder whose name no code page holds is left out (it kept the game from starting)
+        const auto maps = std::filesystem::temp_directory_path() / "s3pack_test_maps";
+        const std::filesystem::path abroad(u8"\u043b\u30ad\u0e01");
+        std::filesystem::create_directories(maps / abroad);
+        for (const auto& file : {maps / "s3pack_plain.blend", maps / (abroad.wstring() + L".blend"), maps / abroad / "s3pack_inside.blend"}) std::ofstream(file) << "x";
+        const auto listed = v::find_custom_maps(maps); // (the player's own linked Skater XL folders are listed too)
+        const auto has = [&](const char* name) { return std::any_of(listed.begin(), listed.end(), [&](const auto& p) { return p.filename() == name; }); };
+        check(has("s3pack_plain.blend") && !has("s3pack_inside.blend"), "a map named in other alphabets is left out, the others are listed");
+        std::filesystem::remove_all(maps, ec);
         for (const char* name : {"s3pack_test_export.s3cm", "s3pack_test.s3map", "s3pack_bad.s3map", "s3pack_test_moved.s3cm", "s3pack_test_painted.s3cm",
                                  "s3pack_again.s3map"})
             std::filesystem::remove(std::filesystem::temp_directory_path() / name, ec);

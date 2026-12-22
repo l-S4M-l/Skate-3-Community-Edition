@@ -4,6 +4,7 @@
 
 #include "skate3/assets/big_archive.hpp"
 #include "skate3/io/long_path.hpp"
+#include "skate3/io/plain_name.hpp"
 
 #include <algorithm>
 #include <array>
@@ -225,6 +226,7 @@ std::optional<Ps3Buttons> load_ps3_buttons(const std::filesystem::path& where, s
         if (files.empty()) { // a disc dump or an emulator's folder above the game: look a few levels down
             for (skate3::io::recursive_directory_iterator it(where, ec), end; !ec && it != end && files.size() < 8; it.increment(ec)) {
                 if (it.depth() >= 5) it.disable_recursion_pending();
+                if (!skate3::io::plain_name(it->path())) continue;
                 const std::string file = lower(it->path().filename().string());
                 if (file == "fedynamic.big" || file == "buttons.rps3" || file == "buttons.psg") files.push_back(it->path());
             }
