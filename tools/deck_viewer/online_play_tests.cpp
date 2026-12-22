@@ -150,7 +150,15 @@ int main(int argc, char** argv) {
         }
         const op::Mat4 board = world[static_cast<std::size_t>(rig.board)];
 
-        const std::vector<online::Bone> wire = op::to_wire(rig, skin, palette, root, board);
+        // Each truck's lean in the board's space: its pose on the board against its bind there.
+        check(rig.truck[0] >= 0 && rig.truck[1] >= 0 && rig.parents[static_cast<std::size_t>(rig.truck[0])] == rig.board && rig.parents[static_cast<std::size_t>(rig.truck[1])] == rig.board, "the trucks hang off the board");
+        check(rig.bind[static_cast<std::size_t>(rig.truck[0])].translation[2] > 0.2f && rig.bind[static_cast<std::size_t>(rig.truck[1])].translation[2] < -0.2f, "the front truck is ahead, the back one behind, as on the drawn board");
+        std::array<op::Mat4, 2> trucks{};
+        for (std::size_t k = 0; k < 2; ++k) {
+            const auto bone = static_cast<std::size_t>(rig.truck[k]);
+            trucks[k] = op::mul(op::local_matrix(local[bone]), op::inverse_affine(op::local_matrix(rig.bind[bone])));
+        }
+        const std::vector<online::Bone> wire = op::to_wire(rig, skin, palette, root, board, trucks);
         check(wire.size() == op::wire_bones, "148 bones on the wire");
         check(std::fabs(wire[1][8] - 0.03f) < 1e-4f && std::fabs(wire[1][9] - 0.84f) < 1e-4f && std::fabs(wire[1][10] + 0.02f) < 1e-4f, "the hips are in the root's space");
         check(std::fabs(wire[25][9] - 0.11f) < 1e-4f, "the board is in the root's space");
@@ -162,6 +170,16 @@ int main(int argc, char** argv) {
         const float direct_error = worst_difference(direct.palette, palette, &where);
         check(direct_error < 2e-3f, "the palette survives the wire (worst " + std::to_string(direct_error) + " at " + rig.names[where] + ")");
         check(std::fabs(direct.board[12] - board[12]) < 1e-3f && std::fabs(direct.board[13] - board[13]) < 1e-3f, "the board comes back where it was");
+
+        check(worst_difference({direct.trucks[0], direct.trucks[1]}, {trucks[0], trucks[1]}, &where) < 2e-3f, "the trucks' lean survives the wire");
+        { // the player's own skin has no truck joints: the lean goes out all the same, and level trucks go out at their bind
+            op::SkinBinding bare = skin;
+            for (const int bone : rig.truck) { bare.joint_bone[static_cast<std::size_t>(bare.bone_joint[static_cast<std::size_t>(bone)])] = -1; bare.bone_joint[static_cast<std::size_t>(bone)] = -1; }
+            const op::PuppetPose leaned = op::to_puppet(rig, skin, root, op::to_wire(rig, bare, palette, root, board, trucks));
+            const op::PuppetPose level = op::to_puppet(rig, skin, root, op::to_wire(rig, bare, palette, root, board, {op::identity(), op::identity()}));
+            check(worst_difference({leaned.trucks[0], leaned.trucks[1]}, {trucks[0], trucks[1]}, &where) < 2e-3f, "a skin without truck joints sends the lean");
+            check(worst_difference({level.trucks[0], level.trucks[1]}, {op::identity(), op::identity()}, &where) < 1e-4f, "level trucks (an older build's) come as built");
+        }
 
         { // ==== Bhop online ==== a plugin player goes out as a T-pose: the arms level and out to the sides, the rest at bind
             const std::vector<online::Bone> t = op::tpose_wire(rig);
