@@ -29,7 +29,7 @@ PARTY PLAY REMEMBERS ITS SETTINGS (2026-12-21, branch `party-play-remember` from
   `players`, `skater1`..`skater4`, `round:<challenge>`, `endless`), with Better Party Play off too, and read when the page opens.
   The challenge is still picked on the map each launch. Online: nothing to copy, those choices are the lobby's Host Options.
 - Checked: party_play_setup_units; two hidden launches (3 players, player 2 Jason Dill, Infinite Rounds on; the second opened with them).
-- State: on branch `ce-new-mods-dec21` with the two entries below; not merged.
+- State: MERGED into CE main d034b15b with the two entries below (user: "Merge all three"; build clean, ctest 265 / 265), not pushed.
 WATER CAUSTICS ONLY AT OPEN WATER (2026-12-22, branch `ce-new-mods-dec21`, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, CE New Mods
   session; user, with a picture: "theres a bug with the water shader caustics show up on items that have no water around it [...] at the
   top by observatory facing down the ditch on the wall to the left")
