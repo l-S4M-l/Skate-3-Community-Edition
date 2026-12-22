@@ -30,7 +30,7 @@ SKATE 2'S THEATRE SIGNS LIGHT THE STREET (2026-12-22, branch `skate2-sign-lights
   research/modding/STREET_LAMPS.md, last section.
 - The user approved the brightness on a calculated preview ("Looks good", after "it looks a little too bright brosk" at twice this).
 - Checked: ctest 268 / 268, with a check for the new list; before / after stills in the game at five places and with God Rays on; the
-  front costs 0.17 ms a frame (689 -> 616 fps at 1440p). NOT checked: fps on the side street, AMD / Intel cards.
+  front costs 0.20 ms a frame (705 -> 616 fps at 1440p), the side street 0.39 ms (869 -> 650). NOT checked: AMD / Intel cards.
 - State: MERGED into CE main 2adee571 (2026-12-22, user: "Merge it"), not pushed. Not in playtest 563566.
 SLIDES AND POP SET-UPS READ THIS TICK'S GROUND AGAIN (2026-12-22, branch `slide-ground-frame` from CE main ff46b563, worktree
   `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "Fix the slide")

@@ -252,5 +252,8 @@ the street, wall and skater round it black. `modding/data/lamps/SanVanelona.txt`
 - Checked in the game (the user's settings, 1440p, with and without the list): the front, the building across the plaza, the side
   street, the courtyard, the plaza's Deco sign, and the front with God Rays on (a faint golden mist). No hard edges, no pink; the front
   is within 2 of 255 of the preview the user said "Looks good" to, in each colour's mean.
-- Cost at the front: 1.45 -> 1.62 ms a frame (689 -> 616 fps, uncapped, RTX 4070 Ti SUPER). The first runs said 4.1 -> 4.9 ms: something
-  else had the graphics card, seen only in the run's own frame times (they fell to 1.7 ms half way). The side street is not timed yet.
+- Cost (uncapped, RTX 4070 Ti SUPER; without the list = the mean of a run before and one after): the front 1.42 -> 1.62 ms a frame
+  (705 -> 616 fps), the side street 1.15 -> 1.54 ms (869 -> 650 fps). The first runs said 4.1 -> 4.9 ms: something else had the
+  graphics card, seen only in the run's own frame times (they fell to 1.7 ms half way).
+- 12 lamps of size 4, further apart, give the same light within about 15 % and were no better: 0.06 ms cheaper on the side street, not at
+  the front (with fewer lamps a cell the frame keeps the loop instead of the lamp volume). The 18 stayed.
