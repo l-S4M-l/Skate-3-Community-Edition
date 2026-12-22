@@ -39,13 +39,15 @@ bool retail_material_culls_back(std::string_view name) {
     return std::find(std::begin(culled), std::end(culled), name) != std::end(culled);
 }
 
-std::vector<CullRun> cull_runs(const VisualMapData& data, std::uint32_t first, std::uint32_t count, std::uint32_t vertex_base) {
+std::vector<CullRun> cull_runs(const VisualMapData& data, std::uint32_t first, std::uint32_t count, std::uint32_t vertex_base, bool solid_only) {
     if (std::size_t{first} + count > data.opaque_indices.size() || count % 3) throw std::invalid_argument("Cull runs outside the opaque indices");
     std::vector<CullRun> runs;
     for (std::uint32_t t = first; t < first + count; t += 3) {
         const auto material = data.vertices.at(data.opaque_indices[t] - vertex_base).material;
         const bool cull = material < data.materials.size() && (data.materials[material].flags & visual_material_flags::culls_back);
-        if (runs.empty() || runs.back().cull_back != cull) runs.push_back({t, 0, cull});
+        if (solid_only && (material >= data.materials.size() || data.materials[material].alpha_mode != 0u || ((data.materials[material].flags >> 16) & 255u) != 0u)) continue;
+        const bool plain = material < data.materials.size() && plain_character_material(data.materials[material]);
+        if (runs.empty() || runs.back().cull_back != cull || runs.back().plain != plain || runs.back().first + runs.back().count != t) runs.push_back({t, 0, cull, plain});
         runs.back().count += 3;
     }
     return runs;
@@ -850,6 +852,24 @@ void finish_clusters(const VisualMapData& data, const std::vector<std::uint32_t>
 }
 } // namespace
 
+bool plain_world_material(const VisualMaterial& v, std::span<const std::uint32_t> row) {
+    namespace f = visual_material_flags;
+    constexpr std::uint32_t allowed = f::decal_clamp | f::decal_shader | f::two_sided | f::native_frame | f::native_world | f::culls_back | f::skate2_lightmap |
+                                      f::decal2_uv | f::tree_animate | 256u; // (256: a tree's inputs, build_visual_map)
+    if (row.size() < 96 || v.alpha_mode > 1u || !v.lightmap || !(v.flags & f::native_world) || (v.flags & ~allowed) || !v.reserved[1]) return false;
+    // the families map.frag treats on their own: water, the sea's fake reflections, the sky and its cards, the HOST ones
+    if (v.family == 30u || v.family == 32u || (v.family >= 40u && v.family <= 45u)) return false;
+    // bank words: 24 the program, 25 the vertex layout (2 .. 4 skate.Park pieces, 6 .. 8, 16 and 17 water, signs, see-through), 26 = 1 a
+    // DMO, 33 the lightmap's texture
+    const std::uint32_t layout = row[25];
+    return row[24] != 0u && row[33] != 0u && row[26] != 1u && !(layout >= 2u && layout <= 4u) && !(layout >= 6u && layout <= 8u) && layout != 16u && layout != 17u;
+}
+
+bool plain_character_material(const VisualMaterial& v) {
+    namespace f = visual_material_flags;
+    return (v.flags & (f::dynamic_lit | f::native_world | f::host_pbr)) == f::dynamic_lit && v.reserved[1] != 0u;
+}
+
 std::uint32_t attach_island_clusters(VisualMapData& data, std::span<const RetailIsland> islands) {
     data.opaque_clusters.clear();
     data.blend_clusters.clear();
@@ -967,13 +987,15 @@ VisualModelUpdate build_visual_model(const VisualModelBase& base, const assets::
     u.texture_first = base.textures + 1;
     u.index_first = base.indices;
     u.materials.assign(part.materials.begin() + base.materials + 1, part.materials.end());
-    const auto runs = [&](std::uint32_t first, std::uint32_t count) {
-        auto r = cull_runs(part, first, count, base.vertices);
+    const auto runs = [&](std::uint32_t first, std::uint32_t count, bool solid = false) {
+        auto r = cull_runs(part, first, count, base.vertices, solid);
         for (auto& run : r) run.first += base.indices;
         return r;
     };
     u.actor_opaque_runs = runs(part.actor_opaque_first, part.actor_opaque_count);
     u.board_opaque_runs = runs(part.board_opaque_first, part.board_opaque_count);
+    u.actor_solid_runs = runs(part.actor_opaque_first, part.actor_opaque_count, true);
+    u.board_solid_runs = runs(part.board_opaque_first, part.board_opaque_count, true);
     u.vertices = std::move(part.vertices);
     u.indices.reserve(part.opaque_indices.size() + part.blend_indices.size() + part.hair_indices.size());
     u.indices.insert(u.indices.end(), part.opaque_indices.begin(), part.opaque_indices.end());

@@ -28,7 +28,7 @@ set(SKATE3_SHADER_SOURCES
   shaders/ribbon.vert shaders/ribbon.frag shaders/ribbon_spline.frag shaders/ribbon_mark.frag shaders/ribbon_spline.vert shaders/particle.frag
   shaders/ribbon_tube.vert shaders/ribbon_tube.frag shaders/neon_path.vert
   shaders/font_label.vert shaders/font_label.frag
-  shaders/blur.vert shaders/blur.frag shaders/bloom.frag shaders/paint_emission.frag shaders/present.frag
+  shaders/blur.vert shaders/blur.frag shaders/bloom.frag shaders/paint_emission.frag shaders/present.frag shaders/shading_rate.frag
   shaders/park_mask.frag shaders/park_edge.frag shaders/blur_masked.frag shaders/fisheye.frag shaders/replay_fx.frag
   shaders/park_postfx.frag shaders/park_char_mark.frag shaders/ambient_occlusion.frag shaders/depth_of_field.frag shaders/sun_rays.frag shaders/god_rays.frag shaders/lamp_rays.frag shaders/lamp_volume.frag shaders/lamp_volume.vert shaders/map_depth.frag
   shaders/shadow_caster_alpha.vert shaders/shadow_caster_alpha.frag)
@@ -234,7 +234,7 @@ foreach(variant_shader IN ITEMS world:map.frag character:map.frag world:map.vert
     COMMAND Vulkan::glslc --target-env=vulkan1.3 -O -Werror ${_shader_format} ${SKATE3_MAP_${variant}_FLAGS}
             "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}" -o "${out}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}" ${SKATE3_MAP_${variant}_DEPENDENCY}
-            "${SKATE3_PAINT_GLSL}" ${SKATE3_FRAME_GLSL}
+            "${SKATE3_PAINT_GLSL}" ${SKATE3_FRAME_GLSL} "${CMAKE_CURRENT_SOURCE_DIR}/shaders/native_math.glsl"
     COMMENT "glslc ${shader} (${variant} variant)"
     VERBATIM)
   if(_shader_format)

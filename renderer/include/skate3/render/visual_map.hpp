@@ -127,8 +127,16 @@ inline constexpr std::uint32_t water_ocean = 1u << 29;
 inline constexpr std::uint32_t actor_slot_shift = 16;
 } // namespace visual_material_flags
 
-// One draw of an opaque index range: [first, first + count) of the uploaded index buffer, all with the same culls_back flag.
-struct CullRun { std::uint32_t first{}, count{}; bool cull_back{}; };
+// ==== squeeze ==== (research/PERFORMANCE.md section 24) a plain world material, what map.frag's s3_slim build takes for granted: drawn by its
+// game's own program with a lightmap, not blended, none of the flags, families and vertex layouts that build leaves out. An alpha-tested one is
+// only drawn by it where the depth pre-pass did its test (DrawCluster::alpha_prepass). `row`: its 96 words of the world bank.
+bool plain_world_material(const VisualMaterial&, std::span<const std::uint32_t> row);
+// The characters' (map_character.frag's s3_slim): a skater, board or actor material on its game's own program, not a pack item's PBR maps.
+bool plain_character_material(const VisualMaterial&);
+
+// One draw of an opaque index range: [first, first + count) of the uploaded index buffer, all with the same culls_back flag (plain:
+// ==== squeeze ==== and all or none of a plain_character_material).
+struct CullRun { std::uint32_t first{}, count{}; bool cull_back{}; bool plain{}; };
 
 struct VisualMapData {
     std::vector<assets::SkateVertex> vertices;
@@ -218,6 +226,7 @@ struct VisualModelUpdate {
     std::uint32_t board_opaque_first{}, board_opaque_count{};
     std::uint32_t board_blend_first{}, board_blend_count{};
     std::vector<CullRun> actor_opaque_runs, board_opaque_runs; // cull_runs of the two opaque ranges
+    std::vector<CullRun> actor_solid_runs, board_solid_runs;   // ==== squeeze ==== and with solid_only
     std::vector<std::uint32_t> skater_triangle_position;       // as VisualMapData's; attach_actor_instances reads it, then frees it
     std::vector<std::vector<IndexRun>> actor_instances;
 };
@@ -278,7 +287,8 @@ void tag_cluster_residency(const VisualMapData&, std::span<DrawCluster> opaque, 
 bool retail_material_culls_back(std::string_view attribulator_material);
 // Splits opaque_indices[first, first + count) into runs where the triangles' culls_back flag changes; draw order is unchanged.
 // vertex_base: the vertex id of data.vertices[0] (0 for a whole map; build_visual_model's part holds the model's vertices only).
-std::vector<CullRun> cull_runs(const VisualMapData&, std::uint32_t first, std::uint32_t count, std::uint32_t vertex_base = 0);
+// solid_only (==== squeeze ====): only the triangles map.frag never cuts a pixel out of (no alpha test, no look slot: its distance fade).
+std::vector<CullRun> cull_runs(const VisualMapData&, std::uint32_t first, std::uint32_t count, std::uint32_t vertex_base = 0, bool solid_only = false);
 // Presentation-only rigid skinning. Transforms map board-root bind space into
 // world space. Normals follow rotations; original UVs/topology/materials survive.
 std::vector<assets::SkateVertex> skin_rigid_vertices(const assets::SkaterModel&, std::span<const Mat4>);
