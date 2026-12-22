@@ -24,7 +24,8 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 ENTRIES, NEWEST FIRST
 PHYSICS PARITY WITH THE REAL GAME, ONE TICK AT A TIME (2026-12-21 / 22, branch `physics-parity` from CE main 374ffb69, worktree
   `.CLAUDE WORKSPACES\skate3-ce-physics-parity`, side session of the CE main session; user: "look for physics difference in TU3 compared
-  to ours as summit is still off"). NOT merged, not pushed.
+  to ours as summit is still off"). MERGED into CE main 2007d586 (2026-12-22, user: "Merge into main"; same tree as the tested branch, so not
+  rebuilt: main's dev exe is older). Not pushed, in no playtest yet.
 - Method, table of every difference and the numbers: research/PHYSICS_PARITY.md (`--tu3-words` / `--tu3-force`, tools/recomp_trace_mod/tu3_words.py).
 - Fixed: the velocity a landing tick reads; an extra ground update and stale body spin on take-off; pump / crouch in the state's Update; the
   ground frame of manual balance, heading, drag and pump (last tick's; a revert this tick's); truck steering on a state change; the arm layer
