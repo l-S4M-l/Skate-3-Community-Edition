@@ -62,7 +62,7 @@ PHYSICS PARITY WITH THE REAL GAME, ONE TICK AT A TIME (2026-12-21 / 22, branch `
 - Test build for Driifty: `.TESTING BUILDS\Skate 3 Community Edition - Physics Parity`, build 936712, made BEFORE the manual frame, truck,
   revert, arm and run-out fixes.
 - Open: ps2carve slide-out body up to 49 mm, 1-2 mm board pose offset in the air, the off-board start line, NPC skaters' truck re-steer. Not
-  checked: feel by hand, online, old demos / TAS files. Not in skate 3 cpp.
+  checked: feel by hand, online, old demos / TAS files. In skate 3 cpp main too: 762067f4 (2026-12-22, with truck-drive-lag; 301 -> 4 ticks).
 
 ONLINE: ARROWS AND SCORING BOXES WITHOUT THE CAREER CATALOGUE (2026-12-21, branch `s2-boards-mq-hair-colour` from CE main 374ffb69,
   worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "scoring boundairies for some people on online dont work
