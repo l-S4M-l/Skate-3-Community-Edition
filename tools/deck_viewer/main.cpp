@@ -15824,13 +15824,17 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                      <<" (Actor::Teleport -> Teleporting 702 -> "<<(on_board?"100":"500")<<")\n";
             return true;
         };
-        // The spot the local skater is on, for what puts him back there: the deck's pose, or his own once he has left his board (past 30 m it
-        // is hidden 1000 m above him, local_skater: Edit Skater's way back came out in the sky).
-        const auto skater_spot=[&]{
+        // The spot the local skater is on, for what puts him back there: the deck's pose; on foot his own (the board hangs from his hand); once
+        // a fall has thrown him off it, the ground under him (past 30 m the board is hidden 1000 m above him, local_skater: Edit Skater's way
+        // back came out in the sky).
+        const auto skater_spot=[&]()->std::array<std::array<float,4>,4>{
+            if(rf::state_category(state)==500u&&marker_offboard_82591E30)return marker_offboard_82591E30->transform;
             auto spot=obo::board_pose::body_matrix(lab.body());
             if(const auto who=local_skater(lab);who.away){
                 const auto at=online_play::unscaled(mat_of(roots.animation_to_world));spot[2]={at[8],at[9],at[10],0.f};
-                for(unsigned c=0;c<3;++c)spot[3][c]=who.position[c];}
+                for(unsigned c=0;c<3;++c)spot[3][c]=who.position[c];
+                const rf::V4 body{spot[3][0],spot[3][1]+.9f,spot[3][2],0.f}; // his centre of mass, over the floor he lies on (his "feet" are under it)
+                if(trajectory_world)if(const auto hit=trajectory_world->thin_line_hit(body,{body[0],body[1]-500.f,body[2],0.f}))spot[3][1]=hit->position[1]+.1f;}
             return spot;};
         if(arrival_teleport&&!location_teleport(*arrival_teleport,arrival_teleport_on_board))std::cout<<"WORLD location teleport: no game owner systems, the HOST drop stays\n";
         if(!marker_preset&&!scene_picker&&!demo_play_path&&!demo_record_path&&session.kept_marker&&last_position_same_map(session.kept_marker->map,options.map)){ // ==== session marker ==== (FreePlaySession::kept_marker)

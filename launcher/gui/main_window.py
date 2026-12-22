@@ -365,7 +365,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Updated", f"Skate 3 is now {result.latest.label()}.")
             self.verify_async(); self._refresh_update_rows(); self.update_status.setText(f"Up to date: {result.latest.label()}")
         def failed(exc: Exception) -> None:
-            progress.done(0)
+            progress.done(0); self.verify_async(); self._refresh_update_rows()  # (the game can be the new one when only the launcher failed)
             if not isinstance(exc, UpdateCancelled): self._update_failed(str(exc), result.latest.page)
             if play: self.launch_game()  # (it closed itself for the update)
         progress.show(); self._work(work, done, failed)

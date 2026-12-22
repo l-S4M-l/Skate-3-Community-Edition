@@ -77,8 +77,10 @@ def test_an_update_asked_in_the_game_always_ends_in_the_game(qtbot, services, mo
     assert window._pending_update is None and not prompt.isVisible() and prompt.choice == "later"
     window._offer_pending_update()  # the game's exit was half a second ago: nothing left to ask
     monkeypatch.setattr(window.updater, "check", lambda force=False: result())
+    monkeypatch.setattr(window.updater, "previous", lambda: {"build_id": "5"})  # a half-done update: the old game was kept
     for error in (UpdateError("offline", "no connection"), UpdateCancelled()):
         def download(*_args, error=error): raise error
         monkeypatch.setattr(window.updater, "download", download)
         window.update_and_play()
     assert len(played) == 3 and said[1:] == ["no connection"]
+    assert not window.rollback_row.isHidden() and "build 5" in window.rollback_button.text()
