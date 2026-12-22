@@ -671,35 +671,42 @@ std::vector<BlendTriangle> build_blend_triangles(const VisualMapData& data) {
             const auto& p = data.vertices[index].position;
             t.centre.x += p[0] / 3.f, t.centre.y += p[1] / 3.f, t.centre.z += p[2] / 3.f;
         }
+        for (const auto index : t.indices) {
+            const auto& p = data.vertices[index].position;
+            t.reach = std::max(t.reach, length(Vec3{p[0] - t.centre.x, p[1] - t.centre.y, p[2] - t.centre.z}));
+        }
         if (const auto m = data.vertices[t.indices[0]].material; m < data.materials.size()) {
             t.additive = data.materials[m].family == host_family_glare || data.materials[m].family == host_family_godray ||
                          data.materials[m].family == host_family_additive;
             t.depth_write = !t.additive && (data.materials[m].flags & visual_material_flags::blend_depth_write) != 0;
+            // (both bits: 29 alone is another surface's on other materials)
+            constexpr auto skate1_pull = visual_material_flags::skate1_decal | visual_material_flags::skate2_decal;
+            t.pulled = !t.additive && (data.materials[m].flags & skate1_pull) == skate1_pull;
         }
         out.push_back(t);
     }
     return out;
 }
 
-std::vector<std::uint32_t> sort_blend_triangles(std::span<const BlendTriangle> triangles, const std::array<float, 16>& vp, std::size_t* additive_first,
-                                                std::size_t* depth_write_end) {
+std::vector<std::uint32_t> sort_blend_triangles(std::span<const BlendTriangle> triangles, const std::array<float, 16>& vp, BlendParts* parts,
+                                                float skater_w) {
     // HOST performance (research/PERFORMANCE.md 19): this was a comparison sort every frame that worked the clip-space w out twice a
     // comparison (0.9 ms a frame for the 10,600 blended triangles in view at San Vanelona's spawn). The same order from one key a
-    // triangle and a stable radix sort: the class (the depth writers, the plain blend, the glow cards: additive last, and within
-    // each the depth writers first), then far to near, then the list's own order for equal depths.
+    // triangle and a stable radix sort: the class (BlendParts' order), then far to near, then the list's own order for equal depths.
     struct Key { std::uint32_t key, index; };
     thread_local std::vector<Key> keys, scratch;
     thread_local std::vector<std::uint8_t> classes;
     const std::size_t n = triangles.size();
     keys.resize(n); scratch.resize(n); classes.resize(n);
-    std::array<std::size_t, 4> in_class{};
+    std::array<std::size_t, 5> in_class{};
     for (std::size_t i = 0; i < n; ++i) {
         const BlendTriangle& t = triangles[i];
         float w = vp[3] * t.centre.x + vp[7] * t.centre.y + vp[11] * t.centre.z + vp[15]; // clip-space w of the centre (column-major, row 3)
         if (w == 0.f) w = 0.f; // (-0 and +0 are one depth)
         const std::uint32_t bits = std::bit_cast<std::uint32_t>(w);
         keys[i] = {~(bits ^ ((bits >> 31) ? 0xFFFFFFFFu : 0x80000000u)), static_cast<std::uint32_t>(i)}; // ascending key = descending w
-        ++in_class[classes[i] = static_cast<std::uint8_t>((t.additive ? 2 : 0) + (t.depth_write ? 0 : 1))];
+        ++in_class[classes[i] = t.additive ? std::uint8_t{4} : t.pulled ? std::uint8_t{0} : t.depth_write ? std::uint8_t{1}
+                                : w + t.reach < skater_w ? std::uint8_t{3} : std::uint8_t{2}];
     }
     for (unsigned shift = 0; shift < 32; shift += 11) { // 11 + 11 + 10 bits, least significant first
         std::array<std::uint32_t, 2048> count{};
@@ -709,15 +716,15 @@ std::vector<std::uint32_t> sort_blend_triangles(std::span<const BlendTriangle> t
         for (const Key& k : keys) scratch[count[(k.key >> shift) & 2047u]++] = k;
         keys.swap(scratch);
     }
-    std::array<std::size_t, 4> slot{0, in_class[0], in_class[0] + in_class[1], in_class[0] + in_class[1] + in_class[2]};
+    std::array<std::size_t, 5> slot{}; // each class's first triangle, before the loop below moves it on
+    std::partial_sum(in_class.begin(), in_class.end() - 1, slot.begin() + 1);
+    if (parts) *parts = {3 * slot[1], 3 * slot[2], 3 * slot[3], 3 * slot[4]};
     std::vector<std::uint32_t> out(n * 3);
     for (const Key& k : keys) {
         const std::size_t to = 3 * slot[classes[k.index]]++;
         const auto& indices = triangles[k.index].indices;
         out[to] = indices[0], out[to + 1] = indices[1], out[to + 2] = indices[2];
     }
-    if (additive_first) *additive_first = 3 * (in_class[0] + in_class[1]);
-    if (depth_write_end) *depth_write_end = 3 * in_class[0];
     return out;
 }
 

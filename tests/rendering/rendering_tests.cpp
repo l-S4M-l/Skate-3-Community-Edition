@@ -767,8 +767,8 @@ void test_skate1_decal_pull() {
 
 // Skate 2's glow cards (glare / godray) are added ONE / ONE in their own draw after the sorted blend list: sort_blend_triangles puts
 // them last and reports where they start; the rest keep their far-to-near order.
-// sort_blend_triangles orders by one key a triangle and a radix sort: the same list as the comparison sort it replaced (the glow
-// cards last, the depth writers first within each, far to near, equal depths in the list's order).
+// sort_blend_triangles orders by one key a triangle and a radix sort: the same list as a comparison sort (BlendParts' order, far to near
+// within each part, equal depths in the list's order).
 void test_blend_sort_matches_comparison() {
     std::array<float, 16> vp{};
     vp[3] = 0.3f; vp[7] = -0.2f; vp[11] = 0.9f; vp[15] = 1.5f;
@@ -781,28 +781,31 @@ void test_blend_sort_matches_comparison() {
         if (i % 97 == 0) t.centre = {0.f, 0.f, -1.5f / 0.9f};
         t.additive = next() % 7 == 0;
         t.depth_write = next() % 3 == 0;
+        t.pulled = next() % 11 == 0;
+        t.reach = static_cast<float>(next() % 5);
         tris.push_back(t);
     }
     std::vector<std::size_t> order(tris.size());
     for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
     const auto depth = [&](std::size_t i) { const Vec3 p = tris[i].centre; return vp[3] * p.x + vp[7] * p.y + vp[11] * p.z + vp[15]; };
-    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
-        if (tris[a].additive != tris[b].additive) return !tris[a].additive;
-        if (tris[a].depth_write != tris[b].depth_write) return tris[a].depth_write;
-        return depth(a) > depth(b);
-    });
+    constexpr float skater = 4.f;
+    const auto part = [&](std::size_t i) {
+        const auto& t = tris[i];
+        return t.additive ? 4 : t.pulled ? 0 : t.depth_write ? 1 : depth(i) + t.reach < skater ? 3 : 2;
+    };
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return part(a) != part(b) ? part(a) < part(b) : depth(a) > depth(b); });
     std::vector<std::uint32_t> expected;
-    std::size_t additive = 0, writers = 0;
+    std::array<std::size_t, 5> ends{};
     for (const auto i : order) {
-        additive += tris[i].additive ? 1u : 0u;
-        writers += tris[i].depth_write && !tris[i].additive ? 1u : 0u;
         expected.insert(expected.end(), tris[i].indices.begin(), tris[i].indices.end());
+        for (auto k = static_cast<std::size_t>(part(i)); k < ends.size(); ++k) ends[k] += 3;
     }
-    std::size_t first = 0, depth_end = 0;
-    const auto out = sort_blend_triangles(tris, vp, &first, &depth_end);
+    BlendParts parts;
+    const auto out = sort_blend_triangles(tris, vp, &parts, skater);
     require(out == expected, "The radix order of the blended triangles is the comparison sort's");
-    require(first == expected.size() - 3 * additive && depth_end == 3 * writers, "and its two boundaries are the same");
-    require(sort_blend_triangles({}, vp, &first, &depth_end).empty() && first == 0 && depth_end == 0, "An empty list sorts to an empty list");
+    require(parts.pulled == ends[0] && parts.writers == ends[1] && parts.behind == ends[2] && parts.plain == ends[3], "and its boundaries are the same");
+    require(ends[0] > 0 && ends[1] > ends[0] && ends[2] > ends[1] && ends[3] > ends[2] && ends[4] > ends[3], "(every part has triangles)");
+    require(sort_blend_triangles({}, vp, &parts).empty() && parts.pulled == 0 && parts.plain == 0, "An empty list sorts to an empty list");
 }
 
 void test_glow_cards_drawn_last() {
@@ -812,19 +815,23 @@ void test_glow_cards_drawn_last() {
     const float z[] = {5.f, 30.f, 10.f, 20.f, 1.f};
     const bool add[] = {false, true, false, true, false};
     for (std::uint32_t i = 0; i < 5; ++i) tris.push_back({{3 * i, 3 * i + 1, 3 * i + 2}, {0.f, 0.f, z[i]}, add[i]});
-    std::size_t first = 99;
-    const auto out = sort_blend_triangles(tris, vp, &first);
-    require(out.size() == 15 && first == 9, "Three blended triangles, then the two glow cards");
+    BlendParts parts;
+    const auto out = sort_blend_triangles(tris, vp, &parts);
+    require(out.size() == 15 && parts.plain == 9 && parts.behind == 9, "Three blended triangles, then the two glow cards (no skater: none in front)");
     require(out[0] == 3 * 2 && out[3] == 0 && out[6] == 3 * 4, "The blended triangles stay far to near");
     require((out[9] == 3 || out[9] == 9) && (out[12] == 3 || out[12] == 9) && out[9] != out[12], "The glow cards are the tail");
-    std::size_t none = 99;
-    (void)sort_blend_triangles(std::span<const BlendTriangle>(tris.data(), 1), vp, &none);
-    require(none == 3, "No glow card: the whole list is the blend draw");
+    (void)sort_blend_triangles(std::span<const BlendTriangle>(tris.data(), 1), vp, &parts);
+    require(parts.plain == 3, "No glow card: the whole list is the blend draw");
+    // a skater at 7 m: the tyre at 5 m and the pane at 1 m are in front, unless a corner reaches past the skater
+    (void)sort_blend_triangles(tris, vp, &parts, 7.f);
+    require(parts.behind == 3 && parts.plain == 9, "The triangle at 10 m is behind the skater, the two nearer ones in front");
+    tris[0].reach = 3.f;
+    (void)sort_blend_triangles(tris, vp, &parts, 7.f);
+    require(parts.behind == 6 && parts.plain == 9, "A triangle that reaches past the skater counts as behind");
     // the blends that write depth (Skate 2's fences and decals) lead the list, far to near among themselves
     tris[0].depth_write = tris[4].depth_write = true; // z 5 and z 1
-    std::size_t writers = 99;
-    const auto led = sort_blend_triangles(tris, vp, &first, &writers);
-    require(writers == 6 && first == 9 && led[0] == 0 && led[3] == 3 * 4 && led[6] == 3 * 2, "The depth writers first, then the plain blend");
+    const auto led = sort_blend_triangles(tris, vp, &parts);
+    require(parts.writers == 6 && parts.plain == 9 && led[0] == 0 && led[3] == 3 * 4 && led[6] == 3 * 2, "The depth writers first, then the plain blend");
     assets::SkateMap map;
     map.materials.resize(2);
     map.materials[0].retail.emplace().shader = "godray.spotlight";
