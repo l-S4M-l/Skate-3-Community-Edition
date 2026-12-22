@@ -16159,6 +16159,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         double pad_clock=0.;   // the held / plain clock: seconds since its last read
         bool pad_sim_held=true; // the last frame ran no game ticks by design (held: menus, pause, picker, debug camera)
         struct PadReadCount{std::chrono::steady_clock::time_point since{};std::uint64_t reads=0,frames=0,ticks=0;} pad_read_count; // --pad-trace
+        bool pad_typing=false; // ==== text entry ==== a keyboard-driven pad's keys belong to the text being typed
         std::uint64_t pad_reads=0;WORD pad_trace_menu_buttons=0; // --pad-trace: this scene's reads; the menus' buttons last frame (PAD_MENU)
         const bool pad_reads_per_tick=pad_poll_hz==playtest_config::default_pad_poll_hz;
         // ==== controllers ==== the pad manager polls XInput as this loop did (XInputGetState on an empty slot costs ~0.2 ms of
@@ -18372,6 +18373,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(read){
                     const double since=pad_read_at?std::chrono::duration<double>(now-*pad_read_at).count():raw_frame_seconds;
                     g_pads->poll(pad_read,since); // the mappers' smoothing and the config file check run in read time
+                    // a keyboard-driven pad holds nothing while its keys are letters (online_chat_keys), nor after it until they are let go
+                    // (Enter, which sends the text, is its Start)
+                    for(std::size_t slot=0;slot<pad_read.size();++slot)
+                        if(pad_read[slot]&&g_pads->slot_source(slot).starts_with("Keyboard")){
+                            if(online_chat_keys)pad_typing=true;else if(!pad_read[slot]->pad.buttons)pad_typing=false;
+                            if(pad_typing)pad_read[slot]->pad={};}
                     if(!clock_read)pad_clock=0.; // a tick's (or every frame's) read: the held clock counts from here
                     pad_read_at=now;++pad_reads;
                 }
@@ -18411,8 +18418,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 }
                 for(DWORD slot=0;slot<XUSER_MAX_COUNT;++slot){
                     if(!slots[slot])continue;
-                    auto g=slots[slot]->pad;
-                    if(online_chat_keys&&g_pads->slot_source(slot)=="Keyboard")g={};
+                    const auto& g=slots[slot]->pad;
                     frame_pads[slot]=gs::PadState{g.buttons,g.left_trigger,g.right_trigger,g.left_x,g.left_y,g.right_x,g.right_y,slots[slot]->subtype_7};
                     if(found_slot<0){found_slot=static_cast<int>(slot);pad_state.Gamepad=XINPUT_GAMEPAD{g.buttons,g.left_trigger,g.right_trigger,g.left_x,g.left_y,g.right_x,g.right_y};}
                 }
@@ -27049,7 +27055,7 @@ static int deck_viewer_main(int argc,char** argv){
             arrival.reset();continue;
         }
         if(!arrival->physics_mode.empty()){ // ==== pause submenus ==== Play Mode: same map, character and spot, another physics_mode
-            for(std::size_t i=3;i<arguments.size();){if(arguments[i]=="--physics-mode"||arguments[i]=="--spawn"||arguments[i]=="--menu-open"||arguments[i]=="--menu-screen"||arguments[i]=="--menu-input"){
+            for(std::size_t i=3;i<arguments.size();){if(arguments[i]=="--physics-mode"||arguments[i]=="--spawn"||arguments[i]=="--menu-open"||arguments[i]=="--menu-screen"||arguments[i]=="--menu-input"||arguments[i]=="--mission-inspect"){ // (a trip's place: its arrival is over)
                 const auto last=std::min(i+2,arguments.size());arguments.erase(arguments.begin()+i,arguments.begin()+last);}else ++i;}
             arguments.insert(arguments.end(),{"--physics-mode",arrival->physics_mode});
             if(!arrival->spawn_at.empty())arguments.insert(arguments.end(),{"--spawn",arrival->spawn_at});
@@ -27057,7 +27063,7 @@ static int deck_viewer_main(int argc,char** argv){
             arrival.reset();continue;
         }
         if(arrival->skate_with){ // ==== Call Skater ==== same map and character; the called pros and the current spot change
-            for(std::size_t i=3;i<arguments.size();){if(arguments[i]=="--lw-skate-with"||arguments[i]=="--spawn"||arguments[i]=="--menu-open"||arguments[i]=="--menu-screen"){
+            for(std::size_t i=3;i<arguments.size();){if(arguments[i]=="--lw-skate-with"||arguments[i]=="--spawn"||arguments[i]=="--menu-open"||arguments[i]=="--menu-screen"||arguments[i]=="--mission-inspect"){
                 const auto last=std::min(i+2,arguments.size());arguments.erase(arguments.begin()+i,arguments.begin()+last);}else ++i;}
             if(!arrival->skate_with_list.empty())arguments.insert(arguments.end(),{"--lw-skate-with",arrival->skate_with_list});
             if(!arrival->spawn_at.empty())arguments.insert(arguments.end(),{"--spawn",arrival->spawn_at});
@@ -27182,14 +27188,14 @@ static bool open_controller_settings(const std::filesystem::path& input_configs,
         if(!skate3::io::is_regular_file(launcher,ec))continue;
         std::wstring command=L"\""+launcher.wstring()+L"\" --controllers";
         if(!input_configs.empty())command+=L" --input-configs \""+std::filesystem::absolute(input_configs).wstring()+L"\"";
-        if(dry_run){std::cout<<"CONTROLLER_SETTINGS would open "<<launcher.string()<<" --controllers --input-configs "<<input_configs.string()<<" (dry run)\n"<<std::flush;return true;}
+        if(dry_run){std::cout<<"CONTROLLER_SETTINGS would open "<<skate3::io::name_text(launcher)<<" --controllers --input-configs "<<skate3::io::name_text(input_configs)<<" (dry run)\n"<<std::flush;return true;}
         STARTUPINFOW si{};si.cb=sizeof si;PROCESS_INFORMATION pi{};
         if(CreateProcessW(nullptr,command.data(),nullptr,nullptr,FALSE,0,nullptr,launcher.parent_path().wstring().c_str(),&si,&pi)){
             CloseHandle(pi.hThread);CloseHandle(pi.hProcess);
-            std::cout<<"CONTROLLER_SETTINGS opened the launcher's Controllers page ("<<launcher.string()<<")\n";
+            std::cout<<"CONTROLLER_SETTINGS opened the launcher's Controllers page ("<<skate3::io::name_text(launcher)<<")\n";
             return true;
         }
-        std::cout<<"CONTROLLER_SETTINGS could not start "<<launcher.string()<<" (error "<<GetLastError()<<"): the old window instead\n";
+        std::cout<<"CONTROLLER_SETTINGS could not start "<<skate3::io::name_text(launcher)<<" (error "<<GetLastError()<<"): the old window instead\n";
     }
     std::vector<std::filesystem::path> where{std::filesystem::current_path()/"skate3_controller_config.exe",
                                              playtest_layout::executable_path().parent_path()/"skate3_controller_config.exe",
@@ -27199,14 +27205,14 @@ static bool open_controller_settings(const std::filesystem::path& input_configs,
         if(!skate3::io::is_regular_file(exe,ec))continue;
         std::wstring command=L"\""+exe.wstring()+L"\"";
         if(!input_configs.empty())command+=L" --input-configs \""+std::filesystem::absolute(input_configs).wstring()+L"\"";
-        if(dry_run){std::cout<<"CONTROLLER_SETTINGS would open "<<exe.string()<<" --input-configs "<<input_configs.string()<<" (dry run)\n"<<std::flush;return true;}
+        if(dry_run){std::cout<<"CONTROLLER_SETTINGS would open "<<skate3::io::name_text(exe)<<" --input-configs "<<skate3::io::name_text(input_configs)<<" (dry run)\n"<<std::flush;return true;}
         STARTUPINFOW si{};si.cb=sizeof si;PROCESS_INFORMATION pi{};
         if(CreateProcessW(nullptr,command.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&si,&pi)){
             CloseHandle(pi.hThread);CloseHandle(pi.hProcess);
-            std::cout<<"CONTROLLER_SETTINGS opened "<<exe.string()<<" (F8)\n";
+            std::cout<<"CONTROLLER_SETTINGS opened "<<skate3::io::name_text(exe)<<" (F8)\n";
             return true;
         }
-        std::cout<<"CONTROLLER_SETTINGS could not start "<<exe.string()<<" (error "<<GetLastError()<<")\n";
+        std::cout<<"CONTROLLER_SETTINGS could not start "<<skate3::io::name_text(exe)<<" (error "<<GetLastError()<<")\n";
         return false;
     }
     std::cout<<"CONTROLLER_SETTINGS no skate3_controller_config.exe found (F8)\n";

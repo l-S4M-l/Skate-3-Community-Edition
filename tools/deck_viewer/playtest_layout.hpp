@@ -506,6 +506,9 @@ inline void prepare_files(Layout& l) {
 
 // Mounts the game files and unpacks the pack; throws with a message for the player. `hidden`: never show a window.
 inline void prepare(Layout& l, bool hidden = true, const fs::path& dlc_override = {}) {
+    if (!skate3::io::plain_name(l.gamedata)) // the game gets its folders as this PC's text: it would look for the saves and settings elsewhere
+        throw std::runtime_error("The game cannot run from this folder:\n" + skate3::io::name_text(l.gamedata.parent_path()) +
+                                 "\n\nA name in it has letters that this PC does not use. Move the game to another folder, for example C:\\Skate 3.");
     // ==== game files prompt ==== the disc image: in gamedata\, else the one remembered in gamedata\iso.txt, else asked for.
     l.iso = find_iso(l.gamedata);
     if (l.iso.empty()) {
