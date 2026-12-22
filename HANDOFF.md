@@ -24,7 +24,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 ENTRIES, NEWEST FIRST
 SELF-REVIEW OF THE FIRST THREE DAYS AFTER THE RELEASE (2026-12-22, branch `self-review-dec22` from CE main b0ec2a1d, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, the CE main session's "bug shi" side session; user: "just check your code and look for bugs").
-  35 commits of that session read again by reviewers whose findings others tried to disprove; the ones that held are fixed. Not merged, not pushed.
+  35 commits of that session read again by reviewers whose findings others tried to disprove; the ones that held are fixed.
 - Files named in another alphabet (Russian, Japanese, emoji on an English PC): path::string() throws on them. One in the maps, Custom Font,
   gamedata or DLC folder kept the game from starting; in the demos list, or dropped on the window, it closed it. Now left out or listed;
   use platform/include/skate3/io/plain_name.hpp (`plain_name`, `name_text`) for any name that comes from a folder a player fills.
@@ -46,6 +46,11 @@ SELF-REVIEW OF THE FIRST THREE DAYS AFTER THE RELEASE (2026-12-22, branch `self-
 - Launcher: a hidden game that cannot start gives the page's buttons back; Cosmetic Builder does not open a pack with fields its form lacks.
 - With `perf-squeeze` (b5cb6bf6): this entry's draw order stays; the characters' opaque runs go through perf-squeeze's `character_runs`, and its
   depth pre-pass of the characters and its opaque world pass stand as they were, before the props.
+- State: MERGED into CE main `a294f10c` + `35489e53` (2026-12-22, user: "merge it"), not pushed. Not in playtest 125727.
+- The two together: build clean, ctest 265 / 265, `--validation` 0 messages at the start of University, DownTown, San Vanelona and Skate 1's city (10
+  at University before 35489e53: the blend pipelines' cull mode was set after the bind); stills against perf-squeeze alone at University, San
+  Vanelona and Skate 1 (0 to 49 px over 8 levels) and against this branch alone at University and DownTown (125 and 190 px, in reflections and on
+  far detail); 1440p frame time at University as perf-squeeze alone (0.95 ms). NOT checked there: Performance Mode, Edit Skater, a parked car.
 - Checked: build without errors, ctest 265 / 265, launcher 303 and one that needs a real screen (it fails off screen on CE main too). Hidden
   runs: a map file with a foreign name (CE main ends at once; this starts and names it in the log), a demo with one opened in the Replay
   Editor and left again, "apply to all" with Yes and with No, the marker and the spot through Edit Skater, Quick Change's Style in place, the last
