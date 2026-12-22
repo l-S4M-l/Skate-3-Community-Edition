@@ -45,7 +45,9 @@ RENDER: A BATCH OF SPEED-UPS, EACH ON A SWITCH: 1.7 TO 2.3 TIMES THE FRAME RATE;
   298, the validation layer (0 messages, three places), pictures on / off and against CE main at 14 places and looks and in Performance Mode, Swap
   Skater and Edit Skater with each draw held up 40 ms, the crash fix in the game under cdb twice.
 - NOT checked: AMD and Intel GPUs, PCs with few cores, a full online lobby, long play by hand.
-- State: committed on `perf-squeeze`, NOT merged, not pushed; test folder `.TESTING BUILDS\Skate 3 Community Edition - More FPS`.
+- State: MERGED into CE main `b5cb6bf6` (2026-12-22, user: "Merge it"), not pushed; main's code is the tested one (dbfac590) byte for byte. Test
+  folder `.TESTING BUILDS\Skate 3 Community Edition - More FPS` (build 319275). The next build of a checkout makes the world and character
+  shaders again, and each map compiles its shaders once more on the first visit.
 PARTY PLAY REMEMBERS ITS SETTINGS (2026-12-21, branch `party-play-remember` from CE main 374ffb69, worktree
   `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, CE New Mods session; user: "make the party play [...] remember your settings")
 - The setup page kept the players, each player's skater, a 1-Up's round and Infinite Rounds only until the game closed. They are now
