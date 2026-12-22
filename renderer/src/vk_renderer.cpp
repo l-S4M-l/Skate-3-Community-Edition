@@ -2033,7 +2033,7 @@ struct VulkanRenderer::Impl {
     bool park_prev_valid = false;
     bool colour_grade_enabled = true; // ==== colour grade toggle ==== VulkanRenderer::set_colour_grade_enabled
     bool park_prev_from_tick = false; // the previous frame drew the host's tick camera (FrameParams::has_motion_previous)
-    // HOST diagnostic (SKATE3_GPU_CHECKPOINTS=1): VK_NV_device_diagnostic_checkpoints marks draw()'s passes; on a device loss the
+    // HOST diagnostic (SKATE3_GPU_CHECKPOINTS=1 or Verbose Logging): VK_NV_device_diagnostic_checkpoints marks draw()'s passes; on a device loss the
     // queue's last markers are printed (GPU_CHECKPOINT lines) to name the frame and pass that hung or faulted.
     PFN_vkCmdSetCheckpointNV cmd_set_checkpoint = nullptr;
     // HOST diagnostic (SKATE3_SHADER_STATS=1, research/PERFORMANCE.md "Shader statistics"): VK_KHR_pipeline_executable_properties,
@@ -2302,11 +2302,11 @@ struct VulkanRenderer::Impl {
             });
             if (full_screen_exclusive) device_extensions.push_back(VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME);
         }
-        bool checkpoints = false; // HOST diagnostic: SKATE3_GPU_CHECKPOINTS=1 (see cmd_set_checkpoint)
+        bool checkpoints = false; // HOST diagnostic: SKATE3_GPU_CHECKPOINTS=1 or Verbose Logging (see cmd_set_checkpoint)
         {
             char* env = nullptr;
             std::size_t env_size = 0;
-            const bool wanted = _dupenv_s(&env, &env_size, "SKATE3_GPU_CHECKPOINTS") == 0 && env && *env == '1';
+            const bool wanted = (_dupenv_s(&env, &env_size, "SKATE3_GPU_CHECKPOINTS") == 0 && env && *env == '1') || render::verbose_log(); // ==== verbose log ====
             std::free(env);
             if (wanted) {
                 std::uint32_t extension_count = 0;
@@ -11222,7 +11222,7 @@ struct VulkanRenderer::Impl {
         vkCmdPipelineBarrier2(cb, &dep);
     }
 
-    // HOST diagnostic (SKATE3_GPU_CHECKPOINTS=1): after a device loss, the last checkpoint each pipeline stage reached
+    // HOST diagnostic (SKATE3_GPU_CHECKPOINTS=1 or Verbose Logging): after a device loss, the last checkpoint each pipeline stage reached
     // (marker = draw() frame * 64 + pass, see the `checkpoint` calls in draw()).
     void report_checkpoints(const char* where) {
         if (!get_checkpoint_data) return;

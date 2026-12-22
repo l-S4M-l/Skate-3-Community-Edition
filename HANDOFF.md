@@ -22,6 +22,18 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+VERBOSE LOGGING ALSO NAMES WHAT WAS BEING DRAWN WHEN AN NVIDIA CARD IS LOST (2026-12-22, main, Core: S3CE; user: "Add it", after a
+  tester's "vkWaitForFences failed (VkResult -4)", playtest 563566, RTX 5060, driver 621.1)
+- Verbose Logging turns on the GPU markers that only SKATE3_GPU_CHECKPOINTS=1 did (vk_renderer.cpp). A lost device then ends
+  last_run.log with `GPU_CHECKPOINT` lines: the frame and the pass each stage last reached. NVIDIA only (VK_NV_device_diagnostic_checkpoints);
+  another card logs that it is missing. docs/MODDING.md, research/SHADER_LEAN.md.
+- The tester's crash: cause NOT found. The log we were given stops during the load, before the crash, with no error up to there. That
+  build already has the texture pool (e243d531) and the 1024-wide material bank (bee1e5d1). Next: the whole log, what they were
+  doing, whether it repeats, and whether it still happens with Graphics Overhaul off.
+- Checked: build/game Release clean; hidden University runs, 900 frames each: `GPU_CHECKPOINTS on` with --verbose-log, no such line
+  without, both exit 0; ctest -E world_query_candidate 267 / 267.
+- NOT checked: the lines after a real device loss (none was forced: the user was playing on this PC's card); an AMD or Intel card.
+- State: pushed to main.
 STUMBLES AND BAILS AS SKATE 3: DARK CATCHES NO LONGER TWIST THE SKATER, BAILS OUT OF A STUMBLE NO LONGER LAUNCH (2026-12-22, branch
   `bail-physics2`, side session of Core: S3CE; user: "do a deep dive and repair on the bailing physics and the tripping when landing in a dark
   catch like it feels like wrong and sometimes in bails your far more likely to shoot off instead of just bailing normally"). research/BAILS.md
