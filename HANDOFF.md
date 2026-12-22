@@ -22,6 +22,25 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+GRAPHICS OVERHAUL IN THE REPLAY EDITOR: SUN, GOD AND LAMP RAYS, DEPTH OF FIELD (2026-12-22, branch `go-replay-editor` from origin/main 835b4b77,
+  worktree .CLAUDE WORKSPACES\skate3-ce-gfx2, side session of local_64223dc8; user: "can u make it so the games graphics overhaul sun rays and
+  stuff show in the replay editor"). research/modding/ATMOSPHERE.md "In the Replay Editor".
+- Cause: the normal editor draws with Skate 3's editor post effects (ice_postfx), and four overhaul passes were left out whenever those ran:
+  Sun Rays, God Rays with the lamp shafts, Depth of Field, Ambient Occlusion. Sky, fog, lighting, shadows, lamps and season always showed; the
+  Advanced Editor and exported videos had the rays already.
+- Fix: one condition in vk_renderer.cpp (park_world_post): left out in a skate.Park world only, as in play there. So they also stay on in the
+  other frames with those post effects: Party Play and online scenes, the zombie filter, a Hall of Meat bail's picture (the rays went out for
+  the bail). Overhaul off: nothing changes.
+- Checked (hidden University runs, scratch settings): Golden Hour and Driiftys Look, play against the editor paused, playing, scrubbing, Free and
+  Advanced Tripod cameras, and play after leaving it; Depth of Field with 4x MSAA; Ambient Occlusion with a test exe that forced it on; a video
+  rendered with the command the editor starts; the overhaul off: 0 pixels different from before (paused). --validation: only the known 3D image
+  message. Cost: the same as in play (measured beside a running game only: ATMOSPHERE.md).
+- build/game Release, all targets, on 835b4b77: clean, no warnings; ctest -E world_query_candidate 267 / 267. No new test: the change is one
+  condition on the GPU passes, which no test draws.
+- NOT checked: by hand; Ambient Occlusion on a real Skater XL map; the bail, zombie and Party Play frames on screen; Render Video from the editor's
+  own menu to the end (the real pad's B / Back cancels it in a hidden run too, wait_covered reads pad 0: not changed here).
+- Open: skate.Park worlds have none of the four, in play or in the editor (as before).
+- State: pushed to main.
 VERBOSE LOGGING ALSO NAMES WHAT WAS BEING DRAWN WHEN AN NVIDIA CARD IS LOST (2026-12-22, main, Core: S3CE; user: "Add it", after a
   tester's "vkWaitForFences failed (VkResult -4)", playtest 563566, RTX 5060, driver 621.1)
 - Verbose Logging turns on the GPU markers that only SKATE3_GPU_CHECKPOINTS=1 did (vk_renderer.cpp). A lost device then ends
