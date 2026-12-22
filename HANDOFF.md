@@ -51,7 +51,8 @@ SELF-REVIEW OF THE FIRST THREE DAYS AFTER THE RELEASE (2026-12-22, branch `self-
   runs: a map file with a foreign name (CE main ends at once; this starts and names it in the log), a demo with one opened in the Replay
   Editor and left again, "apply to all" with Yes and with No, the marker and the spot through Edit Skater, Quick Change's Style in place, the last
   position on another map, on a map that is gone and with no ground under it, replay sound (as loud as CE main's, on time). The same picture as CE main at the University
-  start, DownTown, San Vanelona, Skate 1's start and a parked car; a skater before glass 6 px, a hair edge; at two Skate 1 posters the same, so the poster case (nearer the wall than the decal's pull) is by reading only.
+  start, DownTown, San Vanelona, Skate 1's start and a parked car; a skater before glass 6 px, a hair edge; a Skate 1
+  window sign 45 m away no longer shows over the head of a skater 1.3 m before it (4 px; from 28 m and nearer the pull is too small).
 - NOT checked: an update that fails or is cancelled end to end, a really full disk, an online round that starts under the Replay Editor, a Windows
   account whose name has such letters, footage recorded with a Party Play pro on show (read only: it keeps the run's joint order).
 - Left as they are: a second press while the object dropper loads misses its sound; Skate 3 DLC worlds are not kept as the last position;
