@@ -23,7 +23,8 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 
 ENTRIES, NEWEST FIRST
 REVIEW FOLLOW-UP (2026-12-22, branch `review-follow-up` from CE main 684d337d, worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, the "bug shi"
-  side session). Found by the reviewers while self-review-dec22 went to skate 3 cpp (cpp main 52944c6c). Not merged, not pushed.
+  side session). Found by the reviewers while self-review-dec22 went to skate 3 cpp (cpp main 52944c6c).
+- State: MERGED into CE main 9a14dc21 (2026-12-22, user: "Yes" to merging it), not pushed. Not in playtest 125727.
 - A controller profile on the PC keyboard holds nothing while a chat line / name is typed, nor until its keys are let go (pad_typing, at the
   pad read). The old check compared slot_source with "Keyboard"; it is "Keyboard, <profile>", so X pressed A and Enter pressed Start.
 - Play Mode / Call Skater after a Challenge Map trip drop --mission-inspect: he was put back at the trip's destination.
