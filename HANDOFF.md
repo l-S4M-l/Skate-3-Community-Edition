@@ -22,6 +22,16 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+DRIFTY'S GITHUB MAIN aa9de6c3 MERGED (2026-12-22, CE main session; user: "make sure everything is in main then make playtest")
+- His 8 commits since our push a758ca09: online Death Race and Hall of Meat, the bail's screen effect and bones x-ray, stumbles and bails, the
+  name prompt (his entries below). Conflicts: HANDOFF.md, graph_skater.cpp / .hpp and main.cpp, all "keep both"; `physics-parity` and he had made
+  the same run-out direction fix.
+- Added on top: launch_draw (viewer/src/debug_viewer.cpp) copies FrameParams::bones and bone_indices for the render thread, as every other list
+  of a frame; it drew from the vectors the next frame rewrites. A new list in FrameParams needs the same copy.
+- Checked: build clean, ctest 268 / 268 (-E world_query_candidate); a hidden bail in Hall of Meat mode (`0 launch 2 90 22`,
+  SKATE3_TEST_HOM_MODE=1) with SKATE3_RENDER_THREAD_DELAY_MS=20: score, blue picture, red flash and the broken feet drawn; `--validation` 0
+  messages there and at the start of DownTown and San Vanelona. NOT checked: an online Death Race or Hall of Meat round on the merged build.
+- State: on CE main, not pushed.
 RENDER: SHADER COMPILES TWO TO THREE TIMES SHORTER (2026-12-22, branch `fast-compile` from CE main 684d337d, worktree
   `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user: "can you work on compile time please speed it up alot")
 - research/SHADER_LEAN.md section 36 has every part, its bit in `SKATE3_COMPILE_OFF` and the times. In short: each shader is cut to what its set
