@@ -39,6 +39,30 @@ PHYSICS PARITY WITH THE REAL GAME, ONE TICK AT A TIME (2026-12-21 / 22, branch `
 - Open: ps2carve slide-out body up to 49 mm, 1-2 mm board pose offset in the air, the off-board start line, NPC skaters' truck re-steer. Not
   checked: feel by hand, online, old demos / TAS files. Not in skate 3 cpp.
 
+ONLINE: ARROWS AND SCORING BOXES WITHOUT THE CAREER CATALOGUE (2026-12-21, branch `s2-boards-mq-hair-colour` from CE main 374ffb69,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "scoring boundairies for some people on online dont work
+  they work on PP tho", "Box isn't drawn", "it only happened for 2 people i know of"; no log from either)
+- The only difference found between the two draws that depends on the PC: main.cpp loaded the indicator textures (trail_textures, without
+  which draw_indicators draws nothing) only with the career's challenge catalogue up, or in a Party Play scene. A game whose catalogue did
+  not build (log: "MISSION_CATALOG retail build failed") had no arrows and no boxes online, both in Party Play. Every scene loads them now.
+- The log's `ONLINE_CHALLENGE scoring boxes drawn N` now says if the switch is on and if the textures are missing.
+- Checked: ctest 265 / 265 (build\game Release); a two-player round on the local 0.3.8 server (ots_univ_01_ol, one player started with no
+  catalogue, `--mission-bundle none.s3mission`): CE main's exe draws that player no arrow and no box while its log says "scoring boxes
+  drawn 1", this branch's draws both (pictures).
+- NOT proven to be those two players' cause: if they saw the blue arrows online it is something else, and their next log says which.
+- Not merged, not pushed.
+EDIT SKATER: THE HAIR COLOUR ON MARQUEE CUTS (2026-12-21, branch `s2-boards-mq-hair-colour` from CE main 374ffb69, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "make it so the hair on marquee can be recoloured")
+- A marquee cut's program (default_hair) has no colour input, so the Hair colour changed the brows and the beard only. Now a cut is an
+  item tinted whole: a colour picked for it tints its map, greyed first (assets::marquee_hair_to_grey) so black hair takes a light colour.
+  A preset's name in the record is not a pick: skaters from before keep the pro's colours, unless their hair colour was a hex one.
+  Left from the first swatch brings the cut's own colours back. research/CREATE_A_SKATER.md "The Hair colour on a marquee cut".
+- Checked: foreign_cosmetics_tests (the tint line, a preset's name, the greying); the greying on all 35 cuts' maps by eye; ctest
+  265 / 265 (build\game Release); 12 cuts in the game's own skater preview, own colour + blonde, red, blue, white, dark brown (pictures).
+- Known: Big Black's "hair" is a chain, Lizard King's has a moustache and goatee: both take the colour. Pure black strands stay dark.
+- NOT checked: the colour row's left-from-the-first step, an online peer on an older build (it takes the line and tints the cut's own
+  dark map).
+- Not merged, not pushed.
 RENDER: THE MAP'S BLENDED TRIANGLES AFTER THE SKATER AND THE BOARD (2026-12-21, branch `blend-after-skater` from CE main 50c9cdfd,
   worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user, with a picture of a parked car: "render bug still, exists car
   tires seem to skip depth checks like players board is behind the wheel and you can still see it")

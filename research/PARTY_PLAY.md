@@ -1224,6 +1224,8 @@ User: "the press a to start toggle doesnt work in 1 up my guy fix that shi".
   pack's "area": "anywhere") is not outlined (scoring_boxes.hpp). Checked: hidden game on the local 0.3.7 server, ots_univ_01_ol
   (The Kink): 1 box, its outline round the kink rail; switch off: none; f_1a_02_ots_wf01_artstructure_ol (Skate 2 graph, Swiss
   Cheese Moon): 1 box drawn; each cleared at the round's end.
+  2026-12-21: the draw's textures no longer wait for the career's challenge catalogue (a game without one had no arrows or boxes
+  online); the log line adds "(Scoring Boxes on|off)" and says when the indicator textures are missing.
 - **The HUD's colour (2026-12-11, branch `hud-scoring-boxes`; user: "can u make it so the scoring boxes change colour with the
   hud").** The outline takes HUD Colours' glow swatch (what recolours the HUD's blue panels and frames), else its text swatch, else
   its own cyan (HUD Colours at Retail or switched off: as before). `scoring_boxes::hud_colour()` reads `assets::apt_hud_palette()`
