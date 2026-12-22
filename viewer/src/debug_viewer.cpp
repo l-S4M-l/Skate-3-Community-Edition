@@ -106,8 +106,12 @@ void ce_billboards(assets::SkateMap& map, bool skate1, bool skate2) {
         "0x2c70170a000d01a6", "0x3ff6922d67e7f4d1"};
     // (not obj_sign_ad_tmobileall_01_d 0x000072d803e3870a: an atlas, its posters sample parts of it; nor
     // obj_other_massbillboard_01_ad_d 0x000064f003e3870a: 32 x 64, the boards' frames)
-    static constexpr std::array<std::string_view, 4> skate2_ads{"0x000072a203e3870a", "0x000072a303e3870a", "0x000072a403e3870a",
-        "0x000072a503e3870a"}; // ad_massive_ad_h_01, v_01 .. v_03
+    // (San Vanelona's roadside boards and tall posters are plain art too, found by look 2026-12-21: each shows its whole picture)
+    static constexpr std::array<std::string_view, 19> skate2_ads{"0x000072a203e3870a", "0x000072a303e3870a", "0x000072a403e3870a",
+        "0x000072a503e3870a", // ad_massive_ad_h_01, v_01 .. v_03
+        "0x00006ee303e3870a", "0x00006ee403e3870a", "0x0000722603e3870a", "0x0000726e03e3870a", "0x0000726f03e3870a", "0x0000729e03e3870a",
+        "0x0000729f03e3870a", "0x000072a003e3870a", "0x000072a103e3870a", "0x000072a603e3870a", "0x000072b303e3870a", // the boards
+        "0x000072f503e3870a", "0x000072b203e3870a", "0x00006f5d03e3870a", "0x00006f5e03e3870a"}; // the drink's board, the posters
     static constexpr std::array<std::string_view, 2> skate1_ads{"0x00003c2503e3870a", "0x00003c2603e3870a"}; // massive_ad_records / _regs
     const std::span<const std::string_view> ads = skate1 ? std::span<const std::string_view>(skate1_ads)
                                                 : skate2 ? std::span<const std::string_view>(skate2_ads) : std::span<const std::string_view>(skate3_ads);
@@ -186,7 +190,8 @@ void ce_billboards(assets::SkateMap& map, bool skate1, bool skate2) {
         ++picked;
         if (!logo[b.ad]) {
             const auto ad = std::find_if(map.textures.begin(), map.textures.end(), [&](const auto& t) { return t.name == ads[b.ad]; });
-            const std::uint32_t w = ad->width ? ad->width : 512, h = ad->height ? ad->height : 256;
+            std::uint32_t w = ad->width ? ad->width : 512, h = ad->height ? ad->height : 256;
+            while (std::max(w, h) < 512) w *= 2, h *= 2; // (an ad's resident copy can be 64 x 32)
             auto ce = assets::letterboxed(w >= h ? *wide : *tall, w, h);
             ce.name = std::string(ads[b.ad]) + "@ce";
             ce.colour_space = ad->colour_space;

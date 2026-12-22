@@ -881,7 +881,7 @@ picker) is no longer opened. All of this is **P** (the port's own UI); the lists
 2. **One settings page** (`assets::PartyPlaySetupScreen`, party_play_setup.hpp), drawn on the user's widened Mods card
    (`assets/art/other_panel/other_panel.png`) by `PauseMenuHost::render_settings_grid` (the Mods > Other renderer, generalized):
    - left: Challenge (the event and spot; A goes back to the map), Players (2..4; Better Party Play 1..4), Better Party Play's
-     Difficulty (saved `difficulty`), Round (a 1-Up's: All Rounds or one, kept per 1-Up for the session), Cutscenes (saved
+     Difficulty (saved `difficulty`), Round (a 1-Up's: All Rounds or one, kept per 1-Up), Cutscenes (saved
      `cutscenes`), Start Party Play;
    - right: Player 1..4, each player's skater (left / right; The Legend first with the mod); a player past the count is dim and the
      cursor passes it. With Better Party Play, A on a player types the name (TextEntryPopup, saved `name1`..`name4`) and the row
@@ -893,7 +893,9 @@ picker) is no longer opened. All of this is **P** (the port's own UI); the lists
      (texture 444, pointing right; the left one is its mirror) over a 32x16 glow (443), found in the loaded movies by the sprite
      placement names (`PauseMenuHost` init, log `RETAIL_ARROWS`). Drawn chevron 18 px, 7 px off the value; the old drawn chevrons
      only when no movie has them.
-   - The picks (challenge, players, skaters, row, rounds) stay for the process: Change Settings at a party's end
+   - The players, their skaters, a 1-Up's round and Infinite Rounds are saved on each change (2026-12-21, user: "make the party play
+     [...] remember your settings") in the mod's storage, with the mod off too: `players`, `skater1`..`skater4` (recipes),
+     `round:<challenge>`, `endless`. The challenge and the row stay for the process: Change Settings at a party's end
      (`--menu-screen PartyPlay`) reopens this page with them, its B the map.
 3. Better Party Play's own page (Game Settings > Mods > Better Party Play) is one page too: Cutscenes, Difficulty, Player 1..4
    Name (no Names page). Every key is the one the mod always used (`local/mod-data/party-play-plus/storage.txt`).
@@ -1224,6 +1226,8 @@ User: "the press a to start toggle doesnt work in 1 up my guy fix that shi".
   pack's "area": "anywhere") is not outlined (scoring_boxes.hpp). Checked: hidden game on the local 0.3.7 server, ots_univ_01_ol
   (The Kink): 1 box, its outline round the kink rail; switch off: none; f_1a_02_ots_wf01_artstructure_ol (Skate 2 graph, Swiss
   Cheese Moon): 1 box drawn; each cleared at the round's end.
+  2026-12-21: the draw's textures no longer wait for the career's challenge catalogue (a game without one had no arrows or boxes
+  online); the log line adds "(Scoring Boxes on|off)" and says when the indicator textures are missing.
 - **The HUD's colour (2026-12-11, branch `hud-scoring-boxes`; user: "can u make it so the scoring boxes change colour with the
   hud").** The outline takes HUD Colours' glow swatch (what recolours the HUD's blue panels and frames), else its text swatch, else
   its own cyan (HUD Colours at Retail or switched off: as before). `scoring_boxes::hud_colour()` reads `assets::apt_hud_palette()`

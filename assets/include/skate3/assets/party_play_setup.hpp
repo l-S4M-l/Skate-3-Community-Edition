@@ -33,8 +33,10 @@ class TextEntryPopup; // pause_submenus.hpp
 //             player's name (the mod's Names, kept in its storage as name1..name4).
 //   B goes back to the map, in the same type's list on the same row. A on Start starts the party (`start`), as A on TU3's
 //   location did.
-// The lists are TU3's (load_skaters / load_locations: the host reads them from the game data). The picks (the players, their
-// skaters, the challenge, a 1-Up's round) stay for the process: Change Settings at a party's end reopens this page with them.
+// The lists are TU3's (load_skaters / load_locations: the host reads them from the game data). The settings (the players, their
+// skaters, a 1-Up's round, Infinite Rounds and the mod's own) are saved on each change and read on every open, so they last
+// between launches (user 2026-12-21). The challenge and the row stay for the process: Change Settings at a party's end reopens
+// this page with them.
 // Deterministic: nothing here reaches the simulation but the Start it hands over.
 class PartyPlaySetupScreen final : public FeScreen {
 public:
@@ -57,11 +59,16 @@ public:
     // countdown: the game's 3-2-1 before a run (off: Better Party Play removes it, as it always did); press_a: the "Press A to
     // begin" ready screen between turns (user 2026-12-05: "have a toggle for turning off the 3 2 1, and also add a toggle thats default
     // on for having the thing of pressing A to start in party play"). Keys "countdown" / "press_a" (b:0|1).
-    struct Saved { int difficulty = 0; bool cutscenes = true; std::array<std::string, 4> names; bool countdown = false, press_a = true; };
+    // players (0: never set), skaters ("skater1".."skater4", recipes), rounds ("round:<challenge>", 0 All Rounds) and endless are the
+    // page's own, kept with the mod off too.
+    struct Saved {
+        int difficulty = 0; bool cutscenes = true; std::array<std::string, 4> names; bool countdown = false, press_a = true;
+        int players = 0; std::array<std::string, 4> skaters; std::map<std::string, int> rounds; bool endless = false;
+    };
     std::function<Saved()> load_saved;
-    std::function<void(const std::string& key, int value)> save_number;              // "difficulty": 0 Easy, 1 Normal, 2 Hardcore
-    std::function<void(const std::string& key, bool value)> save_flag;               // "cutscenes", "countdown", "press_a"
-    std::function<void(const std::string& key, const std::string& value)> save_text; // "name1".."name4"; "" clears it
+    std::function<void(const std::string& key, int value)> save_number;              // "difficulty" (0 Easy, 1 Normal, 2 Hardcore), "players", "round:..."
+    std::function<void(const std::string& key, bool value)> save_flag;               // "cutscenes", "countdown", "press_a", "endless"
+    std::function<void(const std::string& key, const std::string& value)> save_text; // "name1".."name4", "skater1".."skater4"; "" clears it
     std::function<int(const std::string& challenge)> round_count;                    // a 1-Up's rounds (0: none to pick)
     static constexpr std::size_t kNameLength = 16;                                   // the mod's Names
     static constexpr std::string_view kNameCharacters =
@@ -95,7 +102,7 @@ public:
     std::vector<std::string> recipes() const;                           // the players' skaters
     std::string selected_row() const;                                   // tests / logs: "players", "player2", "start" ...
     std::vector<std::string> events;                                    // diagnostics
-    static void forget();                                               // tests: drop the picks kept for the process
+    static void forget();                                               // tests: drop the challenge and row kept for the process
 
     void open() override;
     void close() override;
@@ -117,18 +124,16 @@ private:
     int min_players() const { return party_plus ? 1 : 2; }
     int rounds() const; // the picked 1-Up's rounds (0: no Round row)
     void remember() const;
-    void restore_skaters();
+    void restore();
 
-    bool open_ = false, prepared_ = false, restored_ = false; // restored_: the skaters / players set up by an open
+    bool open_ = false, prepared_ = false;
     std::vector<std::string> skater_names_, skater_recipes_;
     std::array<std::vector<Location>, 4> locations_;
     int event_ = -1, index_ = -1;
     int players_ = 2;
     std::array<int, 4> skater_{};
     int selection_ = 1;            // into lines()
-    Saved saved_;
-    std::map<std::string, int> round_picks_; // a 1-Up's round (0 All Rounds), by challenge
-    bool endless_ = false;                   // a Spot Battle's Infinite Rounds (Better Party Play)
+    Saved saved_; // its rounds and endless are the page's own values
     std::optional<std::pair<int, std::string>> typed_; // a name typed in the popup (player, text), taken once the popup is gone
 };
 

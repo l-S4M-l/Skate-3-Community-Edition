@@ -1454,7 +1454,8 @@ struct VulkanRenderer::Impl {
     std::uint32_t ui_descriptor_count = 0; // ==== loading frames ==== the UI set's image array size (0 = no set; upload_ui_textures)
     std::vector<Texture> colour_lut_textures;
     // ==== the ocean ==== (map binding 19, map.frag ocean_shore_distance) the map's shore field: the distance (m, / 16 in R) from each
-    // cell of the sea plane to the nearest place solid geometry crosses the sea level (seawalls, pilings, banks); white = none.
+    // cell of the sea plane to the nearest place solid geometry crosses the sea level (seawalls, pilings, banks); white = none, or dry
+    // land away from open water.
     std::vector<Texture> ocean_shore_textures;
     std::vector<Texture> weather_print_textures; // the shoe print (the Weather pack's footprint.png; a white placeholder without it)
     float ocean_level = 0.f, ocean_cell = 0.f;
@@ -5390,30 +5391,87 @@ struct VulkanRenderer::Impl {
                     d = std::min(d, std::sqrt(dx * dx + dz * dz));
                 }
         }
-        const auto at = [&](int x, int z) -> float& { return dist[static_cast<std::size_t>(z) * w + x]; };
-        constexpr float diagonal = 1.41421356f;
-        for (int z = 0; z < static_cast<int>(h); ++z)
-            for (int x = 0; x < static_cast<int>(w); ++x) {
-                float v = at(x, z);
-                if (x > 0) v = std::min(v, at(x - 1, z) + 1.f);
-                if (z > 0) {
-                    v = std::min(v, at(x, z - 1) + 1.f);
-                    if (x > 0) v = std::min(v, at(x - 1, z - 1) + diagonal);
-                    if (x + 1 < static_cast<int>(w)) v = std::min(v, at(x + 1, z - 1) + diagonal);
-                }
-                at(x, z) = v;
+        // ==== open water ==== (user 2026-12-21: caustics on dry walls: the Industrial's sea plane runs on under the land, and the ditch
+        // by University's observatory starts at the reservoir's dam) the cells of open sea: the sea plane's, in patches bounded by the
+        // crossings, but for the patches mostly under solid ground.
+        enum : std::uint8_t { kSea = 1, kCovered = 2, kSeen = 4 };
+        std::vector<std::uint8_t> cells(dist.size());
+        const auto mark = [&](std::span<const std::uint32_t> list, std::uint8_t bit, const auto& wanted) {
+            for (std::size_t t = 0; t + 2 < list.size(); t += 3) {
+                const assets::SkateVertex* v[3] = {&data.vertices[list[t]], &data.vertices[list[t + 1]], &data.vertices[list[t + 2]]};
+                if (v[0]->material >= data.materials.size() || !wanted(v)) continue;
+                float x[3], z[3];
+                for (int k = 0; k < 3; ++k) { x[k] = (v[k]->position[0] - low_x) / cell - 0.5f; z[k] = (v[k]->position[2] - low_z) / cell - 0.5f; }
+                const int x0 = static_cast<int>(std::ceil(std::max(0.f, std::min({x[0], x[1], x[2]})))), x1 = static_cast<int>(std::floor(std::min(static_cast<float>(w - 1), std::max({x[0], x[1], x[2]}))));
+                const int z0 = static_cast<int>(std::ceil(std::max(0.f, std::min({z[0], z[1], z[2]})))), z1 = static_cast<int>(std::floor(std::min(static_cast<float>(h - 1), std::max({z[0], z[1], z[2]}))));
+                for (int j = z0; j <= z1; ++j)
+                    for (int i = x0; i <= x1; ++i) {
+                        const auto side = [&](int a, int b) { return (x[b] - x[a]) * (static_cast<float>(j) - z[a]) - (z[b] - z[a]) * (static_cast<float>(i) - x[a]); };
+                        const float e0 = side(0, 1), e1 = side(1, 2), e2 = side(2, 0);
+                        if ((e0 >= 0.f && e1 >= 0.f && e2 >= 0.f) || (e0 <= 0.f && e1 <= 0.f && e2 <= 0.f)) cells[static_cast<std::size_t>(j) * w + i] |= bit;
+                    }
             }
-        for (int z = static_cast<int>(h) - 1; z >= 0; --z)
-            for (int x = static_cast<int>(w) - 1; x >= 0; --x) {
-                float v = at(x, z);
-                if (x + 1 < static_cast<int>(w)) v = std::min(v, at(x + 1, z) + 1.f);
-                if (z + 1 < static_cast<int>(h)) {
-                    v = std::min(v, at(x, z + 1) + 1.f);
-                    if (x + 1 < static_cast<int>(w)) v = std::min(v, at(x + 1, z + 1) + diagonal);
-                    if (x > 0) v = std::min(v, at(x - 1, z + 1) + diagonal);
-                }
-                at(x, z) = v;
+        };
+        const auto sea = [&](const assets::SkateVertex* const* v) {
+            const auto flags = data.materials[v[0]->material].flags;
+            return (flags & visual_material_flags::water_surface) && (flags & visual_material_flags::water_ocean) && std::abs(v[0]->position[1] - ocean_level) < 1.5f;
+        };
+        mark(opaque, kSea, sea);
+        mark(std::span(data.blend_indices).first(data.map_blend_count), kSea, sea);
+        mark(opaque, kCovered, [&](const assets::SkateVertex* const* v) { return solid(v[0]->material) && std::min({v[0]->position[1], v[1]->position[1], v[2]->position[1]}) > cut; });
+        std::vector<float> inland(dist.size(), unreached); // the distance (in cells) to open sea
+        std::vector<std::size_t> patch;
+        std::size_t open_cells = 0;
+        const auto enter = [&](std::size_t i) { // a sea cell off the crossings (3/4 cell: a line of them holds the patch in)
+            if ((cells[i] & (kSea | kSeen)) == kSea && dist[i] > 0.75f) { cells[i] |= kSeen; patch.push_back(i); }
+        };
+        for (std::size_t first = 0; first < cells.size(); ++first) {
+            patch.clear();
+            enter(first);
+            std::size_t covered = 0;
+            for (std::size_t n = 0; n < patch.size(); ++n) {
+                const std::size_t i = patch[n], x = i % w;
+                covered += (cells[i] & kCovered) != 0;
+                if (x > 0) enter(i - 1);
+                if (x + 1 < w) enter(i + 1);
+                if (i >= w) enter(i - w);
+                if (i + w < cells.size()) enter(i + w);
             }
+            if (covered * 2 >= patch.size()) continue;
+            for (const auto i : patch) inland[i] = 0.f;
+            open_cells += patch.size();
+        }
+        const auto spread = [&](std::vector<float>& field) { // the chamfer passes
+            const auto at = [&](int x, int z) -> float& { return field[static_cast<std::size_t>(z) * w + x]; };
+            constexpr float diagonal = 1.41421356f;
+            for (int z = 0; z < static_cast<int>(h); ++z)
+                for (int x = 0; x < static_cast<int>(w); ++x) {
+                    float v = at(x, z);
+                    if (x > 0) v = std::min(v, at(x - 1, z) + 1.f);
+                    if (z > 0) {
+                        v = std::min(v, at(x, z - 1) + 1.f);
+                        if (x > 0) v = std::min(v, at(x - 1, z - 1) + diagonal);
+                        if (x + 1 < static_cast<int>(w)) v = std::min(v, at(x + 1, z - 1) + diagonal);
+                    }
+                    at(x, z) = v;
+                }
+            for (int z = static_cast<int>(h) - 1; z >= 0; --z)
+                for (int x = static_cast<int>(w) - 1; x >= 0; --x) {
+                    float v = at(x, z);
+                    if (x + 1 < static_cast<int>(w)) v = std::min(v, at(x + 1, z) + 1.f);
+                    if (z + 1 < static_cast<int>(h)) {
+                        v = std::min(v, at(x, z + 1) + 1.f);
+                        if (x + 1 < static_cast<int>(w)) v = std::min(v, at(x + 1, z + 1) + diagonal);
+                        if (x > 0) v = std::min(v, at(x - 1, z + 1) + diagonal);
+                    }
+                    at(x, z) = v;
+                }
+        };
+        spread(dist);
+        if (open_cells) { // behind the water's edge the shore is soon far: 1 m in as it was, no caustics (7 m) from 2.75 m in
+            spread(inland);
+            for (std::size_t i = 0; i < dist.size(); ++i) dist[i] = std::max(dist[i], (inland[i] * cell - 1.f) * 4.f / cell);
+        }
         assets::SkateTexture field;
         field.name = "ocean shore field";
         field.width = w;
@@ -5428,7 +5486,7 @@ struct VulkanRenderer::Impl {
         ocean_cell = cell;
         ocean_field_box = {low_x, low_z, static_cast<float>(w) * cell, static_cast<float>(h) * cell};
         ocean_has_field = true;
-        std::cout << "OCEAN_FIELD sea level " << ocean_level << " m (waterline +" << ocean_lift << "), " << segments.size() << " shore crossings, " << w << " x " << h << " cells of "
+        std::cout << "OCEAN_FIELD sea level " << ocean_level << " m (waterline +" << ocean_lift << "), " << segments.size() << " shore crossings, " << open_cells << " cells of open water, " << w << " x " << h << " cells of "
                   << cell << " m from " << low_x << ',' << low_z << '\n';
     }
 

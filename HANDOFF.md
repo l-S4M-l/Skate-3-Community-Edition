@@ -22,6 +22,72 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PARTY PLAY REMEMBERS ITS SETTINGS (2026-12-21, branch `party-play-remember` from CE main 374ffb69, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, CE New Mods session; user: "make the party play [...] remember your settings")
+- The setup page kept the players, each player's skater, a 1-Up's round and Infinite Rounds only until the game closed. They are now
+  saved on each change with the difficulty, cutscenes and names that already were (local/mod-data/party-play-plus/storage.txt:
+  `players`, `skater1`..`skater4`, `round:<challenge>`, `endless`), with Better Party Play off too, and read when the page opens.
+  The challenge is still picked on the map each launch. Online: nothing to copy, those choices are the lobby's Host Options.
+- Checked: party_play_setup_units; two hidden launches (3 players, player 2 Jason Dill, Infinite Rounds on; the second opened with them).
+- State: MERGED into CE main d034b15b with the two entries below (user: "Merge all three"; build clean, ctest 265 / 265), not pushed.
+WATER CAUSTICS ONLY AT OPEN WATER (2026-12-22, branch `ce-new-mods-dec21`, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, CE New Mods
+  session; user, with a picture: "theres a bug with the water shader caustics show up on items that have no water around it [...] at the
+  top by observatory facing down the ditch on the wall to the left")
+- The shore field (vk_renderer.cpp build_ocean_field) took every wall crossing the sea's height as shore. University's sea level is its
+  reservoir (217.87 m), whose dam is the ditch's left wall; the Industrial's sea plane runs on under the land, and its dry dock lies at
+  sea height. Now the field finds the open sea (the plane's cells in patches bounded by the crossings, but for patches mostly under solid
+  ground), and the shore reads as far from 2.75 m behind it. No shader change. About 0.2 s more on a map load with a sea.
+- Checked: before / after stills of the ditch's pillars and the dry dock (caustics gone) and of the Industrial's seawall (kept).
+  A first try (505c055c, "within 4 m of the water") did not fix the ditch and is taken out again on this branch: do not merge
+  `water-caustics-dry`. NOT checked: Skate 1 / Skate 2 / Skate It maps; the very spot in the user's picture was not found.
+ADVANCED EDITOR: KEYED CAMERAS NO LONGER SNAP OR SHAKE (2026-12-21, branch `replay-cam-jitter` f5a793bf, same worktree and session; user:
+  "advanced replay editor, the keyframes camera movement are jittery?")
+- Follow keys turned with the hips' direction of travel, which fell back to the game camera's when the skater slowed: snaps of up to half
+  a turn. The heading (replay/studio subject_track.cpp) now counts only above 1 m/s, is held through stops and smoothed over 0.3 s each
+  way; with smoothing 0 the hips are averaged over a centred 0.2 s each way, so Orbit, Follow, Tripod and Head keys no longer copy every dip.
+- Measured on hidden runs of clip_ride: Follow's largest eye step off its line 377 -> 22.5 mm, Orbit's 31.9 -> 11.4 mm. Free keys were
+  smooth. NOT checked by eye.
+PHYSICS PARITY WITH THE REAL GAME, ONE TICK AT A TIME (2026-12-21 / 22, branch `physics-parity` from CE main 374ffb69, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-physics-parity`, side session of the CE main session; user: "look for physics difference in TU3 compared
+  to ours as summit is still off"). MERGED into CE main 2007d586 (2026-12-22, user: "Merge into main"; same tree as the tested branch, so not
+  rebuilt: main's dev exe is older). Not pushed, in no playtest yet.
+- Method, table of every difference and the numbers: research/PHYSICS_PARITY.md (`--tu3-words` / `--tu3-force`, tools/recomp_trace_mod/tu3_words.py).
+- Fixed: the velocity a landing tick reads; an extra ground update and stale body spin on take-off; pump / crouch in the state's Update; the
+  ground frame of manual balance, heading, drag and pump (last tick's; a revert this tick's); truck steering on a state change; the arm layer
+  held through its fade (tail grab hand 118 mm off -> under 6); the run-out clip after a dark landing picked by the way the skater faces.
+- Checked: ten lines against TU3 recordings, same physics state on every tick; ten free lines, ticks in a different state 143 -> 5 (N1 137 -> 4);
+  N1 at 60.94 Hz over 8 pad phases, every air on TU3's ticks 6 of 8 (main 4 of 8); ctest without world_query_candidate 264 of 264 (the long-path
+  scan failed once on tu3_words.hpp, fixed and rerun alone).
+- Watch: N1 at 60.94 Hz phase 0 no longer Nate-pops (TU3 does not either); Driifty's second clip lands on 421 (main 414, his video about 400).
+- Test build for Driifty: `.TESTING BUILDS\Skate 3 Community Edition - Physics Parity`, build 936712, made BEFORE the manual frame, truck,
+  revert, arm and run-out fixes.
+- Open: ps2carve slide-out body up to 49 mm, 1-2 mm board pose offset in the air, the off-board start line, NPC skaters' truck re-steer. Not
+  checked: feel by hand, online, old demos / TAS files. In skate 3 cpp main too: 762067f4 (2026-12-22, with truck-drive-lag; 301 -> 4 ticks).
+
+ONLINE: ARROWS AND SCORING BOXES WITHOUT THE CAREER CATALOGUE (2026-12-21, branch `s2-boards-mq-hair-colour` from CE main 374ffb69,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "scoring boundairies for some people on online dont work
+  they work on PP tho", "Box isn't drawn", "it only happened for 2 people i know of"; no log from either)
+- The only difference found between the two draws that depends on the PC: main.cpp loaded the indicator textures (trail_textures, without
+  which draw_indicators draws nothing) only with the career's challenge catalogue up, or in a Party Play scene. A game whose catalogue did
+  not build (log: "MISSION_CATALOG retail build failed") had no arrows and no boxes online, both in Party Play. Every scene loads them now.
+- The log's `ONLINE_CHALLENGE scoring boxes drawn N` now says if the switch is on and if the textures are missing.
+- Checked: ctest 265 / 265 (build\game Release); a two-player round on the local 0.3.8 server (ots_univ_01_ol, one player started with no
+  catalogue, `--mission-bundle none.s3mission`): CE main's exe draws that player no arrow and no box while its log says "scoring boxes
+  drawn 1", this branch's draws both (pictures).
+- NOT proven to be those two players' cause: if they saw the blue arrows online it is something else, and their next log says which.
+- MERGED into CE main e97c7317 (2026-12-22, user: "Merge it"; first build together with physics-parity: clean, ctest 266 / 266), not pushed. Not in playtest 125727.
+EDIT SKATER: THE HAIR COLOUR ON MARQUEE CUTS (2026-12-21, branch `s2-boards-mq-hair-colour` from CE main 374ffb69, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "make it so the hair on marquee can be recoloured")
+- A marquee cut's program (default_hair) has no colour input, so the Hair colour changed the brows and the beard only. Now a cut is an
+  item tinted whole: a colour picked for it tints its map, greyed first (assets::marquee_hair_to_grey) so black hair takes a light colour.
+  A preset's name in the record is not a pick: skaters from before keep the pro's colours, unless their hair colour was a hex one.
+  Left from the first swatch brings the cut's own colours back. research/CREATE_A_SKATER.md "The Hair colour on a marquee cut".
+- Checked: foreign_cosmetics_tests (the tint line, a preset's name, the greying); the greying on all 35 cuts' maps by eye; ctest
+  265 / 265 (build\game Release); 12 cuts in the game's own skater preview, own colour + blonde, red, blue, white, dark brown (pictures).
+- Known: Big Black's "hair" is a chain, Lizard King's has a moustache and goatee: both take the colour. Pure black strands stay dark.
+- NOT checked: the colour row's left-from-the-first step, an online peer on an older build (it takes the line and tints the cut's own
+  dark map).
+- MERGED into CE main e97c7317 (2026-12-22, user: "Merge it"; first build together with physics-parity: clean, ctest 266 / 266), not pushed. Not in playtest 125727.
 RENDER: THE MAP'S BLENDED TRIANGLES AFTER THE SKATER AND THE BOARD (2026-12-21, branch `blend-after-skater` from CE main 50c9cdfd,
   worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user, with a picture of a parked car: "render bug still, exists car
   tires seem to skip depth checks like players board is behind the wheel and you can still see it")

@@ -364,6 +364,22 @@ void subject_track() {
     const auto s = track.subject(1.0, 0.f);
     CHECK(close(s.hips.x, 6.f) && close(s.heading, kPi * .5f, 1e-3f) && close(s.game_fov, 70.f) && close(s.head.y, .9f + .72f));
     CHECK(track.subject(1.0, .5f).hips.x < 6.f - 1.f); // half a second of lag: well behind
+
+    // keyed camera jitter (2026-12-21): a stop holds the direction of travel (the game camera behind faces the other way), the
+    // heading never jumps, and a one-frame dip of the hips barely moves the camera's skater
+    SubjectTrack stop;
+    for (int i = 0; i <= 180; ++i) {
+        SubjectFrame f;
+        f.t = i / 60.0;
+        f.hips = {std::min(static_cast<float>(i), 60.f) / 60.f * 6.f, i == 150 ? .85f : .9f, 0.f}; // +x for 1 s, then still; a dip at 2.5 s
+        f.forward = {-1.f, 0.f, 0.f};
+        stop.add(f);
+    }
+    CHECK(close(stop.subject(2.f, 0.f).heading, kPi * .5f, 1e-3f));
+    float jump = 0.f;
+    for (int i = 1; i <= 180; ++i) jump = std::max(jump, std::abs(stop.subject(i / 60.0, 0.f).heading - stop.subject((i - 1) / 60.0, 0.f).heading));
+    CHECK(jump < .05f);
+    CHECK(std::abs(stop.subject(2.5, 0.f).hips.y - .9f) < .015f); // 5 cm raw
 }
 
 void json_text() {
