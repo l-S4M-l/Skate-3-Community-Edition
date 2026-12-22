@@ -39,7 +39,8 @@ RENDER: SHADER COMPILES TWO TO THREE TIMES SHORTER (2026-12-22, branch `fast-com
   notice there and gone in a cold start; ctest 266 / 266.
 - Found, NOT fixed: the row above it, Custom Meshes, is saved as `online_custom_meshes` but main.cpp never reads that key back, so it is on
   again at every start.
-- State: committed on the branch, NOT merged, NOT pushed.
+- State: MERGED into CE main b9781113 (2026-12-22, user: "Merge it"), not pushed. Not in playtest 125727. Together with review-follow-up: ctest 266 / 266,
+  `--validation` 0 messages at University and after travel to Skate 2.
 REVIEW FOLLOW-UP (2026-12-22, branch `review-follow-up` from CE main 684d337d, worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, the "bug shi"
   side session). Found by the reviewers while self-review-dec22 went to skate 3 cpp (cpp main 52944c6c).
 - State: MERGED into CE main 9a14dc21 (2026-12-22, user: "Yes" to merging it), not pushed. Not in playtest 125727.
