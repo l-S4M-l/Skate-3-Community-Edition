@@ -3618,7 +3618,7 @@ struct DebugViewer::Impl {
                     // ==== no auto lamps ==== (user, 2026-11-30: "completely remove the auto lighter"; "get rid of all the lights on
                     // the skate 1 map" / "the skate 2 map lights"): no lamp heads are found by shape any more (find_host_lamps is not
                     // run), so a map lights only what its lamp list (modding/data/lamps, the player's Lamp Editor file), a custom map's
-                    // own lights or Glow Painter bulbs say. Skate 1 / Skate 2 maps have no list, so they have no lamps.
+                    // own lights or Glow Painter bulbs say. The Skate 1 map has no list, so no lamps.
                     if (options.custom_map && !options.custom_map->file.lights.empty()) {
                         // ==== custom maps ==== the map's own lights (LITE: each emissive object's faces' centre, each Blender point /
                         // area / spot light), with their sizes, beside any lamps found by shape. A Blender light with its settings

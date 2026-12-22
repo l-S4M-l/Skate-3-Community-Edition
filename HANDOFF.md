@@ -22,6 +22,15 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 2'S THEATRE SIGNS LIGHT THE STREET (2026-12-22, branch `skate2-sign-lights` from CE main 32c3386a, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user, at the downtown theatre's marquee at night: "these textures
+  on skate 2 can you make them give off light")
+- `modding/data/lamps/SanVanelona.txt`, new: 18 golden lamps in front of the marquee's bulb strips (front, side, courtyard) and in the
+  two tall Deco signs. Data only. They follow the street lamp settings (Street Lamps, Lamp Brightness) and can be moved in the Lamp Editor.
+  research/modding/STREET_LAMPS.md, last section.
+- The user approved the brightness on a calculated preview ("Looks good", after "it looks a little too bright brosk" at twice this).
+- Checked: ctest 268 / 268, with a check for the new list. NOT checked yet: pictures and fps in the game (they wait for the user's game to close).
+- State: not merged, not pushed.
 CUSTOM MESHES STAYS OFF AFTER A RESTART (2026-12-22, branch `custom-meshes-setting` from CE main 3817aacd, worktree
   `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user: "Fix it")
 - Mods > Other > Custom Meshes was saved to config.ini (`online_custom_meshes`) but never read back, so every start had it on. main.cpp now
