@@ -34,7 +34,8 @@ SKATE 1: EVERY DECAL REPEATS (2026-12-22, branch `skate1-decal-wrap` from CE mai
 - Checked: ctest 268 / 268 (-E world_query_candidate); the loader read all three games: Skate 1 2,277 decals, none clamped; San Vanelona
   (Skate 2) 3,118 of 3,118 and University 758 of 1,650 clamped, as their files say; the four logos calculated onto the user's picture from the
   disc's texture and corners (the one drawn copy lines up, correlation 0.94). NOT checked: stills in the game (the user was playing), by hand.
-- State: committed on the branch, not merged, not pushed. skate 3 cpp has no Skate 1 map, nothing to port.
+- State: MERGED into CE main 6277bdc1 (2026-12-22, user: "Merge it"; same tree as the tested branch), not pushed. Not in playtest 563566.
+  skate 3 cpp has no Skate 1 map, nothing to port.
 SKATE 2'S THEATRE SIGNS LIGHT THE STREET (2026-12-22, branch `skate2-sign-lights` from CE main 32c3386a, worktree
   `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user, at the downtown theatre's marquee at night: "these textures
   on skate 2 can you make them give off light")
