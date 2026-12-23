@@ -11395,9 +11395,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     fr.animation_com={f(out.com[0]),f(out.com[1]),f(out.com[2]),0.f};
                     fr.animation_toes={lanes(out.parts[15]),lanes(out.parts[19])};fr.physical_toes={lanes(rec[15]),lanes(rec[19])};
                     fr.gravity={f(profile.simulation[36])*realistic_gravity_k(),f(profile.simulation[37])*realistic_gravity_k(),f(profile.simulation[38])*realistic_gravity_k(),0.f}; // ==== Realistic Mod ==== (x 1: TU3)
-                    fr.edges=&grind->provider().primitives();
+                    fr.edges=&grind->provider().primitives();fr.velocity_608=skater_com(out)[1];
                     pl::PlantEffects fx;auto& fp=plants->footplant;const bool was_active=fp.contact_active;
-                    pl::known_air_footplant(fp,flags_2476,known_air.time_in_state_180,known_air.collision_time_196,known_air.collision_position_112,
+                    pl::known_air_footplant(fp,flags_2476,fp.settings.skate2?state_timer_1344:known_air.time_in_state_180,known_air.collision_time_196,known_air.collision_position_112,
                                             known_air.landing_normal_64,known_air.trajectory_index_216,trajectory->selector().selection()->com_trajectory,fr,fx,plant_query);
                     plant_apply(fx);
                     if(plants_trace)std::cout<<"PLANTS_FP tick "<<lab.ticks()<<" gate "<<((flags_2480>>26)&1u)<<((flags_2476>>26)&1u)<<" t "<<known_air.time_in_state_180
