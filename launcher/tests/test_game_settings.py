@@ -10,6 +10,10 @@ CONFIG = """# Skate 3 Native playtest settings. Save this file and restart the g
 max_fps = 300
 # Online speed (on / off): the game runs 3.3% faster.
 online_speed = off
+# HDR: auto = HDR while Windows' HDR is on for the screen the game is on, on = HDR whenever that screen takes it, off = the normal picture.
+hdr = auto
+# HDR white brightness (nits, 0 to 500): how bright normal white is with HDR on. 0 = Windows' own SDR content brightness.
+hdr_white = 0
 # Brightness (exposure) in stops, -3 to 3: 0 = the game's own picture.
 exposure_ev = -1
 [mods]
@@ -36,6 +40,8 @@ def test_reads_kinds_and_writes_only_the_value(tmp_path: Path) -> None:
     kinds = {s.key: (s.kind, s.choices, s.minimum, s.maximum, s.decimals) for sec in g.sections for s in sec.settings}
     assert kinds["max_fps"][0] == "number" and kinds["online_speed"][0] == "switch"
     assert kinds["exposure_ev"][:4] == ("number", [], -3.0, 3.0)
+    assert kinds["hdr"][:2] == ("choice", ["auto", "on", "off"])  # its value is a switch's word, its choices are not
+    assert kinds["hdr_white"][:4] == ("number", [], 0.0, 500.0)
     assert kinds["graphics_overhaul"][0] == "switch"
     assert kinds["button_prompts"][:2] == ("choice", ["auto", "xbox", "playstation"])
     assert kinds["speed_wobble_strength"][2:] == (0.0, 5.0, 2) and kinds["input_delay_ms"][2:4] == (0.0, 500.0)

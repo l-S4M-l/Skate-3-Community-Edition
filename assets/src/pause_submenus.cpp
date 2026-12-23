@@ -1195,6 +1195,7 @@ int OptionsScreen::row_at(int index) const {
         if (save_resolution_scale_) extra.push_back(row_resolution_scale);
         if (save_anti_aliasing_ && !aa_labels_.empty()) extra.push_back(row_anti_aliasing); // ==== anti-aliasing ====
         if (save_fov_percent_) extra.push_back(row_fov);
+        for (std::size_t k = 0; k < host.screens.size(); ++k) if (host.screens[k].in_video_settings) extra.push_back(kHostEntry + static_cast<int>(k)); // ==== hdr ====
         return i - rows.size() < extra.size() ? extra[i - rows.size()] : -1;
     }
     // HOST: Control Settings gets the mods' control rows after its own.
