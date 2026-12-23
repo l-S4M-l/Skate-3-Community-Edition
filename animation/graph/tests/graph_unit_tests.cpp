@@ -8,7 +8,9 @@
 // plus additional checks of the listing-verified operator/selection/ParseMask
 // behaviour and of the registration interface.
 #include "skate3/anim/graph_host.hpp"
+#include "skate3/anim/graph_compile.hpp"
 #include "skate3/anim/graph_intents.hpp"
+#include "skate3/anim/older_graph.hpp"
 #include <bit>
 #include <cmath>
 #include <cstdio>
@@ -705,6 +707,65 @@ void registered_graph_runs_through_named_operations() {
     require(contains(error, "behaviour `Run`: operation does not accept `param` children"), "param refusal located");
 }
 
+// ==== skate 1 / 2 physics ==== older_graph.hpp on a made-up pair: what comes from which game, and that the result binds.
+struct Node3 {
+    std::string tag, name;
+    std::vector<GraphAttribute> more;
+    std::vector<Node3> children;
+};
+std::size_t plant(StateGraph& out, const Node3& n) {
+    const auto id = out.elements.size();
+    auto attributes = n.more;
+    if (!n.name.empty()) attributes.push_back(battr(n.tag == "transition" ? "target" : "name", n.name.c_str(), 0));
+    out.elements.push_back(element(n.tag, attributes, {}));
+    for (const auto& c : n.children) {
+        const auto child = plant(out, c);
+        out.elements[id].children.push_back(child);
+    }
+    return id;
+}
+std::string outline(const StateGraph& g, std::size_t i = 0) {
+    const Attributes a(g.elements[i].attributes);
+    std::string out(a.text(g.elements[i].tag == "transition" ? "target" : "name").value_or("?"));
+    if (const auto posture = a.text("applyPosture")) out += "/" + std::string(*posture);
+    if (g.elements[i].children.empty()) return out;
+    out += "(";
+    for (const auto c : g.elements[i].children) out += outline(g, c) + " ";
+    out.back() = ')';
+    return out;
+}
+void older_states_on_the_board_inside_skate_3s_graph() {
+    const auto posture = [](const char* text) { return std::vector<GraphAttribute>{battr("applyPosture", text, *text == 't')}; };
+    StateGraph stock, older;
+    plant(stock, {"state", "Root", {}, {
+        {"state", "Dismount", {}, {{"transition", "OnBoard.Air.DroppingIn", {}, {}}}},
+        {"state", "OnBoard", {}, {
+            {"state", "Air", {}, {
+                {"transition", "Dismount", {}, {}},
+                {"behaviour", "PlayAnimation", posture("true"), {}},
+                {"behaviour", "ScoringTrick", {}, {}},
+                {"behaviour", "MonitorUnderflip", {}, {}},
+                {"behaviour", "ChooseRandomLanding", {}, {}},
+                {"state", "Underflip", {}, {}},
+                {"state", "DroppingIn", {}, {}},
+                {"state", "ToOffBoard", {}, {{"transition", "Dismount", {}, {}}}}}}}}}});
+    plant(older, {"state", "Root", {}, {
+        {"state", "OffBoard", {}, {}},
+        {"state", "OnBoard", {}, {
+            {"state", "Air", {}, {
+                {"behaviour", "PlayAnimation", {}, {}},
+                {"transition", "Dismount.Out", {}, {}},
+                {"transition", "OffBoard", {}, {}},
+                {"behaviour", "ChooseRandomSketchyLanding", {}, {}},
+                {"state", "Dismount", {}, {{"state", "Out", {}, {{"behaviour", "PlayAnimation", {}, {}}}}}},
+                {"state", "ToOffBoard", {}, {{"transition", "OffBoard", {}, {}}}}}}}}}});
+    const auto joined = with_older_on_board(stock, older);
+    require(outline(joined) == "Root(Dismount(OnBoard.Air.DroppingIn) OnBoard(Air(PlayAnimation/true BoardDismount.Out Dismount ChooseRandomLanding "
+                               "BoardDismount(Out(PlayAnimation/false)) ToOffBoard(Dismount) ScoringTrick DroppingIn)))", outline(joined));
+    (void)load_graph(joined, "joined"); // every transition has its target
+    require(contains(expect_throw<GraphError>([&] { (void)with_older_on_board(stock, {}); }, "empty graph"), "empty"), "an empty file is refused");
+}
+
 } // namespace
 
 int main() {
@@ -737,6 +798,7 @@ int main() {
         {"refuses_an_unresolved_transition_instead_of_choosing_a_fallback", refuses_an_unresolved_transition_instead_of_choosing_a_fallback},
         {"registration_lists_every_missing_name_before_construction", registration_lists_every_missing_name_before_construction},
         {"registered_graph_runs_through_named_operations", registered_graph_runs_through_named_operations},
+        {"older_states_on_the_board_inside_skate_3s_graph", older_states_on_the_board_inside_skate_3s_graph},
     };
     int failures = 0;
     for (const auto& [name, test] : tests) {

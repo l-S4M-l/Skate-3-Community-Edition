@@ -1,5 +1,6 @@
 #include "skate3/anim/skater_animation.hpp"
 #include "skate3/anim/graph_compile.hpp"
+#include "skate3/anim/older_graph.hpp"
 #include "skate3/anim/pose_math.hpp"
 #include <algorithm>
 #include <bit>
@@ -182,6 +183,15 @@ StockGraphs StockGraphs::load(const std::filesystem::path& asset_root) {
     const auto state = asset_root / "private" / "stock" / "data" / "state";
     return StockGraphs{graph::load_graph(state / "ActionGraph_OnBoard.stategraph"),
                        graph::load_graph(state / "MotionGraph_OnBoard.stategraph")};
+}
+
+StockGraphs StockGraphs::load(const std::filesystem::path& asset_root, std::span<const std::uint8_t> older_action,
+                              std::span<const std::uint8_t> older_motion) {
+    const auto state = asset_root / "private" / "stock" / "data" / "state";
+    const auto joined = [&](const char* file, std::span<const std::uint8_t> older) {
+        return graph::load_graph(graph::with_older_on_board(graph::StateGraph::load(state / file), graph::StateGraph::decode(older)), file);
+    };
+    return StockGraphs{joined("ActionGraph_OnBoard.stategraph", older_action), joined("MotionGraph_OnBoard.stategraph", older_motion)};
 }
 
 // ---------------------------------------------------------------- skater_animation.rs

@@ -7,7 +7,8 @@ add_library(skate3_anim_graph STATIC
   src/graph_runtime.cpp
   src/graph_intents.cpp
   src/graph_compile.cpp
-  src/graph_host.cpp)
+  src/graph_host.cpp
+  src/older_graph.cpp)
 target_include_directories(skate3_anim_graph PUBLIC include)
 target_compile_features(skate3_anim_graph PUBLIC cxx_std_20)
 target_link_libraries(skate3_anim_graph PUBLIC skate3_anim_common)

@@ -29,6 +29,7 @@
 #include "skate3/anim/hand_animation.hpp" // ==== hands ====
 #include "skate3/skater_body.hpp"
 #include "skate3/physics_data.hpp" // ==== skate 1 / 2 physics ====
+#include "set_graphs.hpp"           // ==== skate 1 / 2 physics ====
 #include <algorithm>
 #include <bit>
 #include <chrono>
@@ -433,7 +434,7 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
         auto source = StockAnimation::shared(paths.asset_root);
         source->start_warming();
         step("animation");
-        auto graphs = StockGraphs::load(paths.asset_root);
+        auto graphs = load_set_graphs(paths.physics_set, paths.asset_root); // ==== skate 1 / 2 physics ====
         step("graphs");
         const auto misses = input::retail_recognizer_maximum_misses;
         auto impl = std::make_unique<Impl>(source, std::move(graphs),

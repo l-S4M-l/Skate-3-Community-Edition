@@ -199,6 +199,15 @@ if(SKATE3_HAVE_GAME_FILES)
   add_test(NAME retail_stats_tu3 COMMAND skate3_retail_stats_tests "${SKATE3_RETAIL_DATA_DIR}/big" "${SKATE3_RETAIL_XEX}"
            "${SKATE3_RETAIL_XEXP}")
 endif()
+# ==== skate 1 / 2 physics ==== Skate 2's states on the board in Skate 3's graphs, from the player's own files (set_graphs.hpp).
+# From the source folder: the finder looks for "skate 2 data" in the folders above.
+add_executable(skate3_set_graphs_tests set_graphs_tests.cpp)
+target_link_libraries(skate3_set_graphs_tests PRIVATE skate3_anim_host skate3_assets)
+if(SKATE3_RETAIL_CACHE_DIR)
+  add_dependencies(skate3_set_graphs_tests skate3_retail_cache_tests)
+  add_test(NAME set_graphs COMMAND skate3_set_graphs_tests "${SKATE3_RETAIL_CACHE_DIR}/stock" "${SKATE3_RETAIL_DATA_DIR}"
+           WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+endif()
 add_executable(skate3_grain_player_tests grain_player_tests.cpp)
 add_test(NAME grain_player_runtime COMMAND skate3_grain_player_tests)
 add_executable(skate3_grain_audio_assets_tests grain_audio_assets_tests.cpp)
