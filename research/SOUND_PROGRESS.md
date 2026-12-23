@@ -101,6 +101,28 @@ the main checkout); build `skate 3 cpp\.TESTING BUILDS\builds\sounds` (VS 2022 g
 
 ## Log
 
+### 2026-12-23 - "when tabbed out of our game the audio can get jittery sounding"
+
+- Cause: the game kept 43 ms of sound queued on the device (8 blocks of 256 frames, `rwac/audio_engine.hpp`; also the Replay Editor's own
+  stream). For minutes at a time Windows (11, build 26200) takes sound from such a stream in bites of 60 ms: 8 of 8 blocks are gone at once, then
+  nothing for 17 ms, and again. Shown without the game too: a silent waveOut stream of 8 blocks lost 15 to 30 % of its time in 138 of 304
+  samples of 2.5 s; 9 and 10 blocks beside it in one each. When it does this is NOT known: it came on a quiet and on a busy PC. It was
+  only seen with the game behind another window, as that is all the samples there are.
+- Second: a program that keeps every processor busy held the output thread (ordinary priority) off for longer than any queue.
+- Fix: 85 ms (16 blocks) while another program's window is in front (`AudioOut::tabbed_out`), 43 ms as before in front, where an action's sound must
+  not come later; the queue grows and shrinks while it plays, without a gap. The output threads (engine, music, Replay Editor) run at
+  time-critical priority. Only on the real
+  device: a rendered video and `--audio-out` keep the short queue, and a render started in the game keeps the length it began with.
+- Times the main mix ran dry (University, push, ollie, grind; the real device at level 0; 600 ticks each, two rounds), before -> after:
+  @ROUNDS@. With six busy threads on the game's four processors: 115 / 188 -> 0 / 0 (the longer queue alone: 22 / 21).
+- Ruled out by measuring: Windows' coarse timer (a Sleep(1) is 15.6 ms; 1 ms waits alone still ran dry), the lock the game thread and the
+  output thread share (0.0 ms waits), the efficiency mode opt-out (it holds: control 5, state 0), sound stepped by the 30 frames a second cap
+  (recordings at 30 and at 120: no holes, the level moves alike at 30 Hz). The cap is untouched.
+- 17 more streams (the old renderers' outputs) are open and carry silence only; left as they are.
+- The log says `AUDIO_ENGINE output: N blocks, ran dry K times` when a game ends. Test: `audio_out_tests` (a device with 60 ms bites).
+- Hidden runs: `--audio-out device` with `SKATE3_OUTPUT_LEVEL=0` is the real device, silent. The real window states: the game started on a desktop
+  of its own (CreateDesktop, STARTUPINFO::lpDesktop), never on the screen and never in front.
+
 ### 2026-12-06 - footplant sounds: "our footplants sounds are wrong client side" (Community Edition, branch `online-sync`)
 
 TU3's SFXObj_OffBoard read again for plants (IDB copy `sk83_tu3-footplantsnd.i64`, dumps `symbols/footplantsnd/`; the long

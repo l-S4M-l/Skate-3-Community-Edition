@@ -551,6 +551,7 @@ add_test(NAME realistic_screen COMMAND skate3_realistic_screen_tests)
 # for WinMM: silent
 add_executable(skate3_audio_out_tests audio_out_tests.cpp)
 target_link_libraries(skate3_audio_out_tests PRIVATE skate3_debug_viewer winmm)
+target_compile_definitions(skate3_audio_out_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 if(MSVC)
   target_compile_options(skate3_audio_out_tests PRIVATE /W4 /WX /permissive-)
 endif()

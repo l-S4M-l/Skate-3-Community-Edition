@@ -26757,7 +26757,9 @@ static int deck_viewer_main(int argc,char** argv){
         char* e=nullptr;std::size_t n=0;const bool keep=_dupenv_s(&e,&n,"SKATE3_POWER_THROTTLING")==0&&e&&*e=='1';std::free(e);
         if(!keep){PROCESS_POWER_THROTTLING_STATE state{};state.Version=PROCESS_POWER_THROTTLING_CURRENT_VERSION;
             state.ControlMask=PROCESS_POWER_THROTTLING_EXECUTION_SPEED|PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;state.StateMask=0;
-            SetProcessInformation(GetCurrentProcess(),ProcessPowerThrottling,&state,sizeof state);}
+            if(!SetProcessInformation(GetCurrentProcess(),ProcessPowerThrottling,&state,sizeof state)){ // Windows 10 knows no timer part and refuses both
+                state.ControlMask=PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+                if(!SetProcessInformation(GetCurrentProcess(),ProcessPowerThrottling,&state,sizeof state))std::cout<<"POWER the opt-out of efficiency mode failed: error "<<GetLastError()<<'\n';}}
     }
     { // ==== Custom Cosmetics ==== (HOST, assets/custom_cosmetics.hpp) the cosmetics packs Edit Skater lists: local/cosmetics, or the
       // folder --cosmetics-dir names (the playtest's: `cosmetics` beside skate 3.exe, which the launcher fills); --no-cosmetics: none.
