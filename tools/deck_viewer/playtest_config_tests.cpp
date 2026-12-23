@@ -55,6 +55,15 @@ int main() {
             const auto r = pc::load(on);
             require(r.no_board_magnetism && *r.no_board_magnetism, "no_board_magnetism = on reads");
         }
+        // ==== skate 1 / 2 physics ==== not in the default file (Skate 3's); the menu's write-back reads back, another word is no choice
+        require(!config.physics_set, "default file has no physics_set");
+        {
+            const auto chosen = dir / "physics.ini";
+            write_bytes(chosen, "max_fps = 60\n");
+            require(pc::save_setting(chosen, "physics_set", "skate2", pc::physics_set_description) && pc::load(chosen).physics_set == "skate2", "physics_set = skate2 reads back");
+            write_bytes(chosen, "physics_set = skate4\n");
+            require(!pc::load(chosen).physics_set, "an unknown game is left out");
+        }
         // ==== online free roam ==== off in the default file; on reads
         require(config.online_free_roam && !*config.online_free_roam, "default file has online_free_roam = off");
         {

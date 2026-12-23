@@ -89,6 +89,7 @@ struct CrossbarFacts {
     bool online_options = false, online_end = false;
     std::uint32_t online_code = 0; // ==== lobby codes ==== the host's lobby code (0: none), Host Actions' second line
     bool online_code_copied = false; // ==== lobby codes ==== A on that line copied it (this menu opening): "- Copied"
+    int online_physics_set = -1; // ==== skate 1 / 2 physics ==== whose physics the game skates on (0 Skate 3, 1 Skate 2, 2 Skate 1): Host Actions' Physics line; -1 no such line
     int online_custom_physics = -1; // ==== custom physics ==== the game's Custom Physics: Host Actions' second line reads Disable (1) or Allow (0); -1 the server has no such option: no line
     // ==== tournament ==== Host Actions' last line, Start a Tournament (a server with them, the host in the lobby); the game is one: the
     // Tournament row (its bracket) in place of Start Challenge, which the server does itself then
@@ -138,6 +139,9 @@ public:
     int sub_option_kind() const;   // the current item's kind, -1 without sub-options
     int num_sub_options() const;
     std::u16string sub_option_name(int index) const;
+    // ==== online ==== Host Actions' lines (kind 2 in an online game), in their order: the privacy row, then those that apply (facts)
+    enum class HostAction { none, privacy, custom_physics, physics_set, lobby_code, tournament };
+    HostAction host_action(int index) const;
     void open_sub_options() { level_ = 2; sub_option_ = 0; }  // 0x8261DA58
     void close_sub_options() { level_ = 1; }
     bool move_sub_option(int delta);                            // StartHub ReceiveInput level 2: up/down wrap

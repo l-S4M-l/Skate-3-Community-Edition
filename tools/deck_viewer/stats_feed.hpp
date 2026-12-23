@@ -37,12 +37,13 @@ public:
         if (bail_damage_) bail_damage_->reset();
     }
 
-    void bail_contact(const std::array<assets::BailContactForce, 24>& contacts, bool over) {
+    // keep: false leaves the player's statistics alone (==== skate 1 / 2 physics ====); the damage is worked out all the same (Hall of Meat)
+    void bail_contact(const std::array<assets::BailContactForce, 24>& contacts, bool over, bool keep = true) {
         if (bail_recorded_) return;
         // UpdateWipeouts 82774DA0 counts the first Skeleton+599 over tick.
         if (over) {
-            stats_.add(assets::Statistic::wipeouts, 1.f);
-            if (bail_damage_) {
+            if (keep) stats_.add(assets::Statistic::wipeouts, 1.f);
+            if (keep && bail_damage_) {
                 const auto seconds = static_cast<float>(bail_frames_) * (1.f / 60.f);
                 stats_.finish_bail(bail_damage_->result(), seconds, seconds);
             }

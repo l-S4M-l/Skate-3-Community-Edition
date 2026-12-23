@@ -62,9 +62,9 @@ std::uint64_t read_u64(ByteSpan bytes, std::size_t at) {
 } // namespace
 
 ClientCore::ClientCore(std::uint64_t nonce, std::string_view nickname, std::string_view game_version, std::span<const hardware::HardwareId> hardware,
-                       const Build& build, TimePoint now, bool ask_items)
+                       const Build& build, TimePoint now, std::uint32_t ask)
     : build_(build), hello_(client_message::hello(nickname, game_version, hardware)), nonce_(nonce), next_attempt_(now), deadline_(now + connect_timeout), epoch_(now),
-      ask_items_(ask_items) {
+      ask_(ask) {
     handshake_ = Handshake::create();
     if (!handshake_) {
         state_ = State::Closed;
@@ -137,7 +137,7 @@ void ClientCore::receive(ByteSpan datagram, TimePoint now) {
         auto session = Session::client(build_, *handshake_, server, answer, connection);
         if (!session) return;
         // ==== custom items ==== the grant after the proof (asked for only; an older server sends none)
-        if (ask_items_) grant_ = items::read_grant(body.subspan(12 + KEY_BYTES + PROOF_BYTES));
+        if (ask_) grant_ = items::read_grant(body.subspan(12 + KEY_BYTES + PROOF_BYTES));
         if (grant_ && !grant_->features) grant_.reset();
         endpoint_ = std::make_unique<Endpoint>(connection, std::move(*session), now);
         endpoint_->send_reliable(hello_);
@@ -280,8 +280,8 @@ void ClientCore::update(TimePoint now) {
             next_attempt_ = now + connect_retry;
             const Key32& key = handshake_->public_key();
             Bytes connect = connect_datagram(nonce_, key, build_.connect_proof(nonce_, key));
-            if (ask_items_) { // ==== custom items ==== asked after the proof (a server without them reads up to the proof only)
-                const Bytes ask = items::connect_extension(items::FEATURE_ITEMS | items::FEATURE_TOURNAMENT);
+            if (ask_) { // ==== custom items ==== asked after the proof (a server without them reads up to the proof only)
+                const Bytes ask = items::connect_extension(ask_);
                 connect.insert(connect.end(), ask.begin(), ask.end());
             }
             outgoing_.push_back(std::move(connect));
@@ -435,17 +435,17 @@ Socket open_socket(const std::string& server, std::string& error) {
 }
 
 void run_client(const std::shared_ptr<Client::Shared>& shared, const std::string& server, const std::string& nickname, const std::string& game_version, const Build& build,
-                bool ask_items);
+                std::uint32_t ask);
 
 } // namespace
 
-Client::Client(std::string server, std::string nickname, std::string game_version, const Build& build, bool ask_items)
+Client::Client(std::string server, std::string nickname, std::string game_version, const Build& build, std::uint32_t ask)
     : shared_(std::make_shared<Shared>()) {
 #ifdef _WIN32
     shared_->wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
 #endif
-    shared_->thread = std::thread([shared = shared_, server = std::move(server), nickname = std::move(nickname), game_version = std::move(game_version), build, ask_items] {
-        run_client(shared, server, nickname, game_version, build, ask_items);
+    shared_->thread = std::thread([shared = shared_, server = std::move(server), nickname = std::move(nickname), game_version = std::move(game_version), build, ask] {
+        run_client(shared, server, nickname, game_version, build, ask);
     });
 }
 
@@ -513,7 +513,7 @@ TransportStats Client::stats() const {
 namespace {
 
 void run_client(const std::shared_ptr<Client::Shared>& shared, const std::string& server, const std::string& nickname, const std::string& game_version, const Build& build,
-                bool ask_items) {
+                std::uint32_t ask) {
     using Command = Client::Shared::Command;
 #ifdef _WIN32
     WSADATA wsa{};
@@ -562,7 +562,7 @@ void run_client(const std::shared_ptr<Client::Shared>& shared, const std::string
         nonce |= 1;
     }
     std::optional<ClientCore> core;
-    core.emplace(nonce, nickname, game_version, hardware::local(), build, Clock::now(), ask_items);
+    core.emplace(nonce, nickname, game_version, hardware::local(), build, Clock::now(), ask);
     std::array<std::uint8_t, 2048> buffer;
     std::optional<TimePoint> loading;
     TimePoint alive_sent = Clock::now();
