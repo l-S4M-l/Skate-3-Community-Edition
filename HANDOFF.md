@@ -31,7 +31,7 @@ SKATE 1 / 2 PHYSICS: THE NUMBERS (2026-12-23, branch `s12-data` from 956b9f5d, w
   one sentence for the menu. A value the older game lacks is a row of `kDecisions` with its evidence, or loading stops.
 - Skate 1 and 2 have no Easy / Normal / Hardcore: one set of numbers, so all of Skate 3's modes get it.
 - Nothing calls it yet: the hooks are in graph_skater.cpp:424 (s12-skate2) and main.cpp:3267 (s12-option).
-- Checked at de275d43: built without warnings; `physics_data` test with both real copies passed (13,615 Skate 2 and 2,597 Skate 1 values bit for bit); the
+- Checked at de275d43: the provider and its test program built without warnings (the whole game build was never finished); `physics_data` test with both real copies passed (13,615 Skate 2 and 2,597 Skate 1 values bit for bit); the
   578 files of the stock retail cache byte-identical to a build from before.
 - NOT BUILT: the commit after it (three physics_mode values settled from the older games' code; the test runs from the source folder). The full build and
   ctest were stopped part way on 2026-12-23 because the user's PC was overloaded: 197 of the 214 tests reached had passed, 16 had no program yet, and
