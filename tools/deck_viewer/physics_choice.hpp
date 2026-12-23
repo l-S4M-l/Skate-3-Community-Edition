@@ -33,8 +33,12 @@ struct Here {
         do i = (i + direction + 3) % 3; while (!can_run(static_cast<PhysicsSet>(i)));
         return static_cast<PhysicsSet>(i);
     }
-    std::string menu_note() const {
+    std::string menu_note(PhysicsSet now) const { // now: the set the row shows
         const auto two = missing(PhysicsSet::skate2), one = missing(PhysicsSet::skate1);
+        if (now != PhysicsSet::skate3) { // the older games have one set of numbers, no physics_mode (PHYSICS_THREE_GAMES_DATA.md section 2)
+            const auto rest = two + one; // (the shown set can run, so one of them at most is missing)
+            return "Easy, Normal and Hardcore skate the same on " + name(now) + " physics" + (rest.empty() ? rest : ". " + rest);
+        }
         if (two.empty() || one.empty()) return two + one;
         if (!built[1] && !built[2]) return "Skate 2 and Skate 1 physics are not in this version yet";
         if (built[1] && built[2]) return "Skate 2 and Skate 1 physics need your own game files (the launcher's settings)";

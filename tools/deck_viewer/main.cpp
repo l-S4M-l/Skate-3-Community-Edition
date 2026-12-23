@@ -6960,7 +6960,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(demo_play_path)return "A demo keeps the physics it was skated on";
                 if(!party_play_arg.empty())return "Party Play uses Skate 3 physics";
                 if(online_play::Session::instance().in_game())return "Online, the host picks the physics";
-                return physics_set_wanted()!=physics_set?"The map loads again with these physics when you close the menu":physics_here().menu_note();};
+                return physics_set_wanted()!=physics_set?"The map loads again with these physics when you close the menu":physics_here().menu_note(physics_set);};
             mod_manager.set_difficulty_rows({std::move(physics_row)});
 
         mod_manager.load_all();

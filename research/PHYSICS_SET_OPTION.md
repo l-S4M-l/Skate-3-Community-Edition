@@ -7,6 +7,8 @@ run, with the rule chosen for each part and why. The physics themselves are in `
 **State: Skate 2 and Skate 1 are marked "not in this version yet".** `physics_choice::in_this_build` (`tools/deck_viewer/physics_choice.hpp`)
 is the one switch for each. OPEN until s12-skate2's `gs::Paths` takes the set: the run's `physics_set` in `main.cpp` stops short of
 `GraphSkater::load`, so a run started with the test switch still skates on Skate 3's physics (its `PHYSICS_SET` log line says so).
+OPEN too, once s12-data's `physics_data` is merged: a set's own skater, board and camera profiles, and its `problem()` as the row's reason (a damaged
+copy counts as found today). `main.cpp` reads the profiles before it has parsed what decides the set, so that is more than a swapped call.
 
 ## The choice
 - **Game Settings > Difficulty Settings > Physics**, a new row after the screen's own (Play Mode is there), so nothing is regrouped or
@@ -31,7 +33,7 @@ the player's choice.
 ## Other settings
 | Setting | Rule | Why |
 | --- | --- | --- |
-| Easy / Normal / Hardcore | Its own setting on every set. What Skate 2 and Skate 1 do with it is theirs to say (OPEN here) | All three games have the three modes' collections |
+| Easy / Normal / Hardcore | Stays as the player set it, and skates the same in all three on Skate 2 and Skate 1; the line under the Physics row says so | Neither older game has a class `physics_mode`, only one set of numbers (`PHYSICS_THREE_GAMES_DATA.md` section 2, branch `s12-data`) |
 | Realistic Mod | Stock on Skate 2 and Skate 1; its switch stays as the player left it | It scales values read from Skate 3's stock tuning |
 | 1.0 bounce pop, speed wobble switches | As set | Recorded in the header already |
 | Plugins (First Person Bhop) | Not touched | They act from outside on whatever the skater does |

@@ -24,10 +24,14 @@ int main() {
         require(all.step(s3, 1) == s2 && all.step(s2, 1) == s1 && all.step(s1, 1) == s3 && all.step(s3, -1) == s1, "all three");
         require(only_two.step(s3, 1) == s2 && only_two.step(s2, 1) == s3 && only_two.step(s3, -1) == s2, "Skate 1 has no files: passed over");
         require(no_files.step(s3, 1) == s3 && no_files.step(s3, -1) == s3 && not_built.step(s3, 1) == s3, "nothing else can run: Skate 3 stays");
-        require(all.menu_note().empty(), "nothing missing, nothing said");
-        require(only_two.menu_note() == "Skate 1 physics need your Skate 1 game files (the launcher's settings)", "one game missing");
-        require(no_files.menu_note() == "Skate 2 and Skate 1 physics need your own game files (the launcher's settings)", "both missing");
-        require(not_built.menu_note() == "Skate 2 and Skate 1 physics are not in this version yet", "files found, physics not in the build");
+        require(all.menu_note(PhysicsSet::skate3).empty(), "nothing missing, nothing said");
+        require(only_two.menu_note(PhysicsSet::skate3) == "Skate 1 physics need your Skate 1 game files (the launcher's settings)", "one game missing");
+        require(no_files.menu_note(PhysicsSet::skate3) == "Skate 2 and Skate 1 physics need your own game files (the launcher's settings)", "both missing");
+        require(not_built.menu_note(PhysicsSet::skate3) == "Skate 2 and Skate 1 physics are not in this version yet", "files found, physics not in the build");
+
+        require(all.menu_note(s2) == "Easy, Normal and Hardcore skate the same on Skate 2 physics", "the older games have one set of numbers");
+        require(only_two.menu_note(s2) == "Easy, Normal and Hardcore skate the same on Skate 2 physics. Skate 1 physics need your Skate 1 game files (the launcher's settings)",
+                "and what is missing is still said");
 
         // a load: a file's own set, Party Play stock, an online game the session's, else the player's choice
         require(pc::for_load({}, all) == s3, "the default is Skate 3");
