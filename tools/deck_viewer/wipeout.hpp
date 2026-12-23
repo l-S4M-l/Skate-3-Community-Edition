@@ -972,6 +972,19 @@ inline void recovery_post_physics(State& s, const V& hips_velocity, const V& nec
     s.slow = hips_squared < 1.f && minimum_time;
     s.no_support_time = support_contact ? 0.f : s.no_support_time + kDt;
 }
+// Skate 2's fall has no stick response and no held pose. With these, `should_teleport` and `recovery_post_physics` are its own
+// S2 82B62EF0 and 82B63280.
+inline void enter_skate2(State& s) {
+    s.response_time = std::numeric_limits<float>::max();
+    s.slow_time = 2.f; // past response_strength's 1 s
+    s.extra_weight = 0.f;
+}
+// S2 82B63188: the teleport is asked for on the tick it is decided; Skate 3 counts two more.
+inline void manage_recovery_skate2(State& s, std::uint32_t flags_2468, std::uint32_t flags_2472, std::uint32_t flags_2484, float timestep,
+                                   const RecoverySettings& settings) {
+    manage_recovery(s, flags_2468, flags_2472, flags_2484, timestep, settings);
+    s.request_teleport = s.teleport_countdown >= 0;
+}
 
 // ============================================================ output.rs (Fill 82D3EEE8)
 // Optional fields are conditional writes, not instructions to clear the shared output.
@@ -1174,6 +1187,11 @@ inline WipeoutRoots update_roots(const F& animation_hips, const F& physical_hips
         const float predicted = std::fma(com_velocity[i], kDt, root[3][i]);
         root[3][i] = std::fma(desired[i], weight, predicted * (1.f - weight));
     }
+    return {root, inverse_rigid(root)};
+}
+// S2 829946B8: the root keeps the turn it had when the fall began and moves with the centre of mass.
+inline WipeoutRoots update_roots_skate2(F root, const V& physical_com) {
+    root[3] = physical_com;
     return {root, inverse_rigid(root)};
 }
 

@@ -1861,6 +1861,7 @@ private:
         si.skeleton = {0u, 1.f, selector_settings_.animated_board_threshold};                  // HOST: never an animated board
         si.normal_off_ground = selector_settings_.normal_off_ground;
         si.skitching_off_ground = selector_settings_.skitching_off_ground;
+        selector_.skate2 = graph_->collections().physics_set() == skate3::PhysicsSet::skate2;
         const PS next = selector_.calculate(current, si);
         if (current_class_ == 5 && !grinding_ && probe_lines_ < 40) { // diagnostic: a grind node without a grind state
             ++probe_lines_;

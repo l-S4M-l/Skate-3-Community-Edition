@@ -52,11 +52,12 @@ What this changes on the board (Skate 2 / Skate 3), from the two files:
 
 The ActionGraph is nearly the same (196 of 223 states equal). Seven gesture files (`.pat`) are the same in both games.
 
-OPEN: Skate 2's own wipeout and off-board states.
+The fall itself is Skate 2's own again (row 26), under Skate 3's bail clips. The off-board states stay Skate 3's.
 
 ## 2. Differences in the code
 
-Both functions read for every row. Numbers that come from the data files are in `research/PHYSICS_THREE_GAMES_DATA.md`, not here.
+Both functions read for every row, and a second reader who did not know my reasons tried to refute rows 1 to 25 from the listings: all stand
+(row 10's Skate 3 half was worded too widely and is corrected). Numbers that come from the data files are in `research/PHYSICS_THREE_GAMES_DATA.md`, not here.
 
 | # | Skate 2 | Skate 3 | Effect on the skating | Built |
 |---|---|---|---|---|
@@ -68,9 +69,9 @@ Both functions read for every row. Numbers that come from the data files are in 
 | 6 | The two foot forces stop on a wall by the wall time with this tick in it. 82B5FE14, 82B60494 | By the wall time of the tick before. 82D38800 | One tick | `wall_time_before_tick` in `ground_riding.hpp` |
 | 7 | Nose and tail slides: a slide that ends pushes the board off like every other slide, below 0.75 m/s. 82B65D30 | Tips the board over the edge if there is a drop under it, else pushes below 1.5 m/s, and ends a stalled one early. 82D420A0, 82D421B0, 82D40DA0 | A blunt or nose slide on a ledge ends flat instead of tipping in | `tipslide_tips_over` in `grind_state.*` |
 | 8 | What an edge is (rail, wide rail, ledge) is felt with short lines reaching **7 cm** up and down. 82AEA0E0, 82AE9C90 | **4 cm**, plus a line across just above the edge that forbids the grind if it hits something. 82C20728, 82C20C08 | Edges with a rounded or lower top count as ledges; an edge with something lying on it can be ground | `skate2_lines` in `grind_core.*` |
-| 9 | Coming down near a rail, the search covers **2 m every way**, and any rail inside the lock distance counts, also one well below the landing point or a steep one. 82B8E4F0, 82B8F088 | 2 m to the sides, **0.5 m down, 4 m up**; a rail more than 0.4 m below the natural landing, or steeper than about 64°, is left alone. 82D69C00, 82D6A840 | Skate 2 pulls the skater down onto a low rail; Skate 3 finds rails higher up | `GrindAssistLimits::skate2` in `grind_core.*`, `box_*` in `grind_game.*` |
-| 10 | On a climbing rail the landing normal keeps its lean along the rail. 82B8F858 | It is turned square to the rail. 82D6AF58 with 82C1E170 | How the board is set down on a sloped rail | `grind_landing_normal` in `grind_core.*` |
-| 11 | Scoring the landings: a rail missed near by costs by its plain distance; the surface under the landing counts for a grind too, so over ground nobody can ride the skater lands to his own up vector. 82B8D8E0, 82B8E640 | The distance is stretched when the lock is short (`GrindLockDist` of the difficulty), and a grind skips the surface test. 82D68FE8, 82D69D68 | Which way a jump is steered when a rail is close | `SelectorSettings::skate2` in `air_trajectory.*` |
+| 9 | Coming down near a rail, the search covers **2 m every way**, and any rail inside the lock distance counts, also one well below the landing point or a steep one. 82B8E4F0, 82B8F088 | 2 m to the sides, **0.5 m down, 4 m up**; a rail more than 0.4 m below the natural landing, or climbing more than about 64° from its start to its end, is left alone. 82D69C00, 82D6A840 | Skate 2 pulls the skater down onto a low rail; Skate 3 finds rails higher up | `GrindAssistLimits::skate2` in `grind_core.*`, `box_*` in `grind_game.*` |
+| 10 | On a climbing rail the landing normal keeps its lean along the rail. 82B8F858 | It is turned square to the rail when it leans the way the rail runs; the other way it keeps its lean. 82D6AF58 with 82C1E170 | How the board is set down on a sloped rail | `grind_landing_normal` in `grind_core.*` |
+| 11 | Scoring the landings: every path without a rail costs by its plain distance; the surface under the landing counts for a grind too, so over ground nobody can ride the skater lands to his own up vector. 82B8D8E0, 82B8E640 | The distance is stretched when the lock is short (`GrindLockDist` of the difficulty), and a grind skips the surface test. 82D68FE8, 82D69D68 | Which way a jump is steered when a rail is close | `SelectorSettings::skate2` in `air_trajectory.*` |
 | 12 | A fall for which no predicted path finds ground goes on as it was: the board leads. 82B5B878 | Switches to the body's own arc and says the landing is 4 seconds away. 82D346C0 | Only falls of more than 40 m or 4 s | the same flag |
 | 13 | In the air the skater's up goes to the landing normal along the **straight line** between the two. 82BA3B20 | By a part of the **angle**. 82D8DBD8 | Turning towards a steep landing starts slower: at 90 degrees 6.3 instead of 9 degrees in the first tick | `AirReckoningSettings::skate2` in `air_reckoning.hpp` |
 | 14 | The board is turned towards a rail before it lands (the last 16 frames) by yaw and roll only, the yaw about the skater's own up; the heading is read one predicted frame earlier. 82B94438, 82992658, 82B93F68 | Also pitched for slides, the yaw about the rail's normal. 82D72810 with 82D71BB0, 82BDCFB0, 82D723D0 | Slides on a sloped rail land less lined up | `Settings::skate2` in `grind_air_adjust.hpp` |
@@ -85,6 +86,8 @@ Both functions read for every row. Numbers that come from the data files are in 
 | 23 | Jumping off the board at the last moment works. 82BA2930 | Less than 0.05 s before the ground, or while the foot comes off, it is a fall. 82D8B5B0, 82D8B69C | Getting off just before the ground | same |
 | 24 | A fall may last **400** ticks (6.7 s) before the skater is put back. 82BA2380 | **300** (5 s) | Very high drops | same |
 | 25 | What the animation is told about being on the ground: in **free air** never, until the state changes; in the predicted air from the **first touch** on. 823DD034, 823DD098 | In free air after 3 ticks with a touch; in the predicted air a touch counts from the **6th tick** on. 82DE5BA0 | A board that brushes something in free air keeps its air clip; right after a pop with a wheel still down Skate 2's clips see ground for a tick or more | `FilteredState::skate2` in `graph_skater.cpp` |
+| 26 | **Falling**: until the body touches something the stick turns it, and that is all. The skater is put back after 3.5 s when he has lain still for 2.5 s. 82B62610, 82B629E8, 82B63188, 82B62EF0, 82B63280 | Bail poses with their own steering and spin, rolling on the ground, drifting, pushing off the ground with a button, holding a pose; every push and pose puts off the end. 82D3B9C8, 82D3C3F8, 82D3CB50, 82D3D660, 82D3C928, 82D3E678, 82D3EC08 | Falls are plain and shorter. No bail poses | `advance_skate2` in `wipeout_owner.hpp` |
+| 27 | A fall from landing **too fast** takes the speed into the ground from the body only; the board bounces on. The board can still not touch other skaters. 82B621C8 | Also from the board, and it stops spinning; the board of a fallen skater hits others. 82D3B5E8 with 82C03940, 82C09160 | The board flies off after a big drop | `enter`, same file |
 
 ### What Skate 2 does not have
 
@@ -152,6 +155,13 @@ Same steps in the same order; what differs is the numbers, which the data brings
 - **The board's body**: drag and turning force 82BADF78, 82BAE030, 82BADC20 / 82D9CD60, 82D9CE58, 82D9CB08; wheels 829855E0 / 82C0AA78 (round in every
   game: `WheelCapsuleLength` is 0); the springs of the trucks 829864D0, 829870D8, 82987550 / 82C0B770, 82C0C1F8, 82C0C268. Skate 2 has a second, softer
   spring whose damping follows the speed, but every place that picks one picks the hard one, which is Skate 3's (11, 10 and 0 from the data).
+- **The falling body**: loose joints, weight, friction and drag 8299AF70 / 82BE6D60 (Skate 3 also turns the new weight into place at once: one tick), how
+  strongly the pose holds it 8299F310 / 82BEB0C8, steering in the air 82B629E8 / 82D3DD40, drag when slow, the limit of 20 m/s, leaving the state 82B625D8 /
+  82D3B990. The prediction of the impact looks 2 s ahead (Skate 3: 3 s). Skate 3 starts a fall off the feet near the walking speed (82BE75B0), Skate 2 does not;
+  built with row 27.
+- **What the body touches** 8298AF98 / 82BD4A30, the ground it ignores 8298BE60, squashed between two things 8298BBC8 / 82BD5770, how far the pose is off
+  8298BFA8 / 82BD5A00, after the physics 8298DBF8 / 82BD80D8, the pose's drives 8299F680 / 82BEB488, the clip's marks 829902A8 / 82BDA0D0, the shared
+  part of all grinds 82B63808 / 82D3F4E8. One number differs only while already falling: how hard a touch counts for the sounds.
 - **Which state comes next** 82BA2178 / 82D8ADE8, every state on the board apart from rows 22 to 24: riding, slide, revert, clip on the ground, both
   air states, grinds, leaving a grind, plants; off the ground 82BA33F0 / 82D8BD50, board moved by the clip 82991CD0 / 82BDC6C8, which grind 82BA31C8 /
   82D8BB28. The states off the board are ordered differently (Skate 2 has one more, walking with the board); not used here (section 1).

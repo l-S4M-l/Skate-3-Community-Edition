@@ -5,6 +5,7 @@
 #include "wipeout_owner.hpp"
 #include "skate3/skater_profile.hpp"
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <tuple>
@@ -113,6 +114,49 @@ void skate_2_ignores_the_landing_angle_when_slow() {
     check(bails(3.f) && bails(9.f), "Skate 3 looks at the landing angle at any speed");
     s.air.landing_angle_from = 9.f;
     check(!bails(3.f) && !bails(9.f) && bails(9.01f), "Skate 2 looks at it above 9 m/s only");
+}
+
+// S2 82B63188 / 82B62EF0 / 82B63280 / 829946B8: Skate 2's end of a fall and its root.
+void skate_2_gets_up_by_the_clock_alone() {
+    const wo::RecoverySettings times{3.5f, 2.5f, 20.f, 0.5f, 0.5f, 0.5f}; // physics_wipeout: the same numbers in Skate 2 and 3
+    const auto ticks_to_teleport = [&](bool skate2) {
+        wo::State s;
+        if (skate2) wo::enter_skate2(s);
+        for (int tick = 1; tick < 2000; ++tick) {
+            s.time += wo::kDt;
+            s.over = s.time > 0.5f; // lies still from the first moment it may
+            if (skate2) wo::manage_recovery_skate2(s, 0u, 0u, 0u, wo::kDt, times);
+            else {
+                s.response_time += wo::kDt;
+                wo::manage_recovery(s, 0u, 0u, 0u, wo::kDt, times);
+            }
+            if (s.request_teleport) return tick;
+        }
+        return 0;
+    };
+    const int skate2 = ticks_to_teleport(true);
+    check(std::abs(skate2 - 240) <= 2, "3.5 s and the 0.5 s fade");
+    check(ticks_to_teleport(false) == skate2 + 2, "Skate 3 counts two ticks more");
+
+    wo::State s;
+    wo::enter_skate2(s);
+    s.time = 3.f;
+    s.extra_weight_zero_time = 1.f; // Skate 3 then stops looking at the neck
+    const wo::V still{}, moving{0.f, 0.f, 0.7f, 0.f};
+    wo::recovery_post_physics(s, still, moving, true, times);
+    check(s.over, "the neck is not looked at once the held pose is gone for half a second");
+    s.extra_weight_zero_time = 0.f; // never counted in Skate 2's update
+    wo::recovery_post_physics(s, still, moving, true, times);
+    check(!s.over && s.slow, "a moving neck keeps the fall going");
+    wo::recovery_post_physics(s, still, still, true, times);
+    check(s.over, "a still body ends it");
+
+    wo::F root = skate3::viewer::reference::kIdentity;
+    root[0] = {0.f, 0.f, -1.f, 0.f};
+    root[2] = {1.f, 0.f, 0.f, 0.f};
+    const auto r = wo::update_roots_skate2(root, {1.f, 2.f, 3.f, 1.f});
+    check(r.animation_to_world[0] == root[0] && r.animation_to_world[2] == root[2] && r.animation_to_world[3] == wo::V{1.f, 2.f, 3.f, 1.f},
+          "the root keeps its turn and follows the centre of mass");
 }
 
 // board_input_output.rs: the travel angle is folded onto the velocity side.
@@ -227,6 +271,7 @@ int main(int argc, char** argv) {
         joint_limit_floors();
         travel_angle_folds_the_forward_axis();
         skate_2_ignores_the_landing_angle_when_slow();
+        skate_2_gets_up_by_the_clock_alone();
         a_bail_from_a_ledge_keeps_two_metres_a_second_upward();
 #if defined(SKATE3_HAS_SKATER_DRIVES)
         ragdoll_inverse_mass_reaches_the_solver_word();
