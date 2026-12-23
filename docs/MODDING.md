@@ -363,7 +363,8 @@ window's. It is `performance_mode` in `config.ini` and the launcher's game setti
 - **Presets** starts with **Save New Preset**. Give the current look a name to add it to the saved list. Choose a saved name and press A on **Load Preset** to restore it. Presets store the sky, lighting, shadows, fog, bloom, foliage, water and enhancement settings. Saved fixtures and painted glow stay in the district. Presets that use an imported sky need that sky to stay in the profile.
 
 **Street lamp lists.** Since 2026-11-30 the game no longer finds street lamps by their shape: a map has only the lights its
-list, its custom-map lights or your painted bulbs give it (the Skate 1 and Skate 2 maps have no list, so no lamps). A list gives
+list, its custom-map lights or your painted bulbs give it (the Skate 1 map has no list; the Skate 2 map's list has only the lights
+of the downtown theatre's signs). A list gives
 one district its lights. The lists that come with the game are in `modding/data/lamps/<District>.txt` and are compiled into the exe;
 your own list in `local/mod-data/graphics-overhaul/lamps/` wins over them. One light per line:
 

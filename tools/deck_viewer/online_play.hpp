@@ -330,6 +330,7 @@ struct Rig {
     std::vector<int> wire;               // per bone: its wire index, or -1 (a helper bone)
     std::array<int, wire_shared> bone{}; // per shared wire index: its bone
     int hips = -1, board = -1;
+    std::array<int, 2> truck{-1, -1}; // front, back: children of the board
     // TU3's twist / helper joints (82474A80): a remote pose's are made here, as its own game makes them.
     std::optional<std::array<std::size_t, skate3::viewer::helpers::SlotCount>> slots;
     skate3::viewer::helpers::TwistRatios ratios{};
@@ -365,6 +366,7 @@ struct Rig {
         }
         rig.hips = rig.find("HIPS");
         rig.board = rig.find("SKATEBOARD_ROOT");
+        rig.truck = {rig.find("TRUCK_FRONT"), rig.find("TRUCK_BACK")};
         const auto at = [&](std::string_view name) {
             const int b = rig.find(name);
             return b < 0 ? -1 : rig.wire[static_cast<std::size_t>(b)];
@@ -441,8 +443,10 @@ struct SkinBinding {
 };
 
 // The local skater's pose for the wire: `palette` is the skin's bind-space to world matrix per joint, `root` the frame's
-// root (rigid), `board` the deck in the world. A bone the skin has no joint for stays at its bind under its parent.
-inline std::vector<net::Bone> to_wire(const Rig& rig, const SkinBinding& skin, const std::vector<Mat4>& palette, const Mat4& root, const Mat4& board) {
+// root (rigid), `board` the deck in the world, `trucks` the front and back truck's lean in the deck's space (identity: as built; the
+// Skate 2 Rust port sends its trucks' bones posed too). A bone the skin has no joint for stays at its bind under its parent.
+inline std::vector<net::Bone> to_wire(const Rig& rig, const SkinBinding& skin, const std::vector<Mat4>& palette, const Mat4& root, const Mat4& board,
+                                      const std::array<Mat4, 2>& trucks) {
     const std::size_t count = rig.names.size();
     std::vector<Mat4> world(count);
     std::vector<net::Bone> pose(wire_bones, net::Bone{1.f, 1.f, 1.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f});
@@ -453,15 +457,17 @@ inline std::vector<net::Bone> to_wire(const Rig& rig, const SkinBinding& skin, c
         const int joint = skin.bone_joint[b];
         const bool posed = joint >= 0 && static_cast<std::size_t>(joint) < palette.size();
         const bool rooted = static_cast<int>(b) == rig.hips || static_cast<int>(b) == rig.board;
+        const int truck = static_cast<int>(b) == rig.truck[0] ? 0 : static_cast<int>(b) == rig.truck[1] ? 1 : -1;
         const auto& bind = rig.bind[b];
         if (static_cast<int>(b) == rig.board) world[b] = unscaled(board);
+        else if (truck >= 0) world[b] = mul(parent, mul(trucks[static_cast<std::size_t>(truck)], local_matrix(bind)));
         else if (posed) world[b] = unscaled(mul(palette[static_cast<std::size_t>(joint)], skin.bind_world[static_cast<std::size_t>(joint)]));
         else world[b] = mul(parent, rigid(normalized({bind.rotation[0], bind.rotation[1], bind.rotation[2], bind.rotation[3]}), bind.translation[0], bind.translation[1], bind.translation[2]));
         const int wire = rig.wire[b];
         if (wire < 0) continue;
         net::Bone& out = pose[static_cast<std::size_t>(wire)];
         out = {1.f, 1.f, 1.f, 1.f, bind.rotation[0], bind.rotation[1], bind.rotation[2], bind.rotation[3], bind.translation[0], bind.translation[1], bind.translation[2], 1.f};
-        if (!rooted && !posed) continue;
+        if (!rooted && !posed && truck < 0) continue;
         const Mat4 local = mul(rooted ? root_inverse : inverse_affine(parent), world[b]);
         const Quat q = quat_of(local);
         out[4] = q.x;
@@ -545,6 +551,7 @@ struct PuppetPose {
     std::vector<Mat4> palette;
     Mat4 board = identity();
     Mat4 hips = identity();
+    std::array<Mat4, 2> trucks{identity(), identity()}; // front, back: their lean in the board's space (to_wire)
     bool board_hidden = false; // ==== Bhop online ==== the board came at scale 0 (a T-posing plugin player's): not drawn
 };
 
@@ -571,6 +578,9 @@ inline PuppetPose to_puppet(const Rig& rig, const SkinBinding& skin, const Mat4&
     }
     out.hips = world[static_cast<std::size_t>(rig.hips)];
     if (rig.board >= 0) out.board = world[static_cast<std::size_t>(rig.board)];
+    for (std::size_t k = 0; k < 2; ++k)
+        if (const int truck = rig.truck[k]; truck >= 0)
+            out.trucks[k] = mul(local_matrix(local[static_cast<std::size_t>(truck)]), inverse_affine(local_matrix(rig.bind[static_cast<std::size_t>(truck)])));
     if (rig.board >= 0 && rig.wire[static_cast<std::size_t>(rig.board)] >= 0) { // ==== Bhop online ==== (tpose_wire)
         const net::Bone& board = pose[static_cast<std::size_t>(rig.wire[static_cast<std::size_t>(rig.board)])];
         out.board_hidden = std::fabs(board[0]) < 0.25f && std::fabs(board[1]) < 0.25f && std::fabs(board[2]) < 0.25f;

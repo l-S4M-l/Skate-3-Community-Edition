@@ -38,8 +38,67 @@ RTX 50 CRASH FIX: THE SLIM CHARACTER SHADER'S TEXTURE READS (2026-12-23, branch 
   Skate 1's San Vanelona, Maloof Money Cup and MegaPark (skate.Park programs) on the trimmed shaders: 1,119 to 1,722 of 921,600 px differ, 1 to 13
   by more than 8 levels. `--validation` 0 messages at MegaPark and in Skate 1.
 - NOT checked: an RTX 50 card. This PC has an RTX 4070 Ti Super, where v.0.5.0 never crashed: an owner has to confirm it.
-- State: released code + this fix only = playtest 552564, published on GitHub as v.0.5.1 (2026-12-23). Not in CE main yet; this branch is not pushed.
+- State: released code + this fix only = playtest 552564, published on GitHub as v.0.5.1 (2026-12-23). MERGED into CE main (2026-12-23, user:
+  "Merge it"), not pushed.
 
+SKATE 1: EVERY DECAL REPEATS (2026-12-22, branch `skate1-decal-wrap` from CE main c055666c, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user, a picture of the X Games MegaRamp: "this is meant to be a
+  strip of decals i assume something todo with your uv clipping")
+- The red strip asks for four MEGARAMP logos and drew one. Skate 3's rule (a decal is clamped unless its shader is a tileable one) ran on
+  Skate 1's materials too, except the effects that name a Wrap sampler. Skate 1's own source gives a sampler its effect does not name the
+  Wrap as well, and its disc names no clamp for a decal: research/SKATE1_WORLD.md 6.
+- world_district.cpp: no decal clamp for Rx2Layout::skate1; the per-effect exception (`decal_wrap`, `__skate1_decal_wrap`) is gone;
+  generate_world_shader.py: a Skate 1 `decal` takes the repeat sampler. 258 of the 2,277 decal materials were clamped; 74 surfaces look
+  different: that strip, rows of ripped posters, building stains, the Regs logo row, some graffiti.
+- Checked: ctest 268 / 268 (-E world_query_candidate); the loader read all three games: Skate 1 2,277 decals, none clamped; San Vanelona
+  (Skate 2) 3,118 of 3,118 and University 758 of 1,650 clamped, as their files say; the four logos calculated onto the user's picture from the
+  disc's texture and corners (the one drawn copy lines up, correlation 0.94). NOT checked: stills in the game (the user was playing), by hand.
+- State: MERGED into CE main 6277bdc1 (2026-12-22, user: "Merge it"; same tree as the tested branch), not pushed. Not in playtest 563566.
+  skate 3 cpp has no Skate 1 map, nothing to port.
+SKATE 2'S THEATRE SIGNS LIGHT THE STREET (2026-12-22, branch `skate2-sign-lights` from CE main 32c3386a, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user, at the downtown theatre's marquee at night: "these textures
+  on skate 2 can you make them give off light")
+- `modding/data/lamps/SanVanelona.txt`, new: 18 golden lamps in front of the marquee's bulb strips (front, side, courtyard) and in the
+  two tall Deco signs. Data only. They follow the street lamp settings (Street Lamps, Lamp Brightness) and can be moved in the Lamp Editor.
+  research/modding/STREET_LAMPS.md, last section.
+- The user approved the brightness on a calculated preview ("Looks good", after "it looks a little too bright brosk" at twice this).
+- Checked: ctest 268 / 268, with a check for the new list; before / after stills in the game at five places and with God Rays on; the
+  front costs 0.20 ms a frame (705 -> 616 fps at 1440p), the side street 0.39 ms (869 -> 650). NOT checked: AMD / Intel cards.
+- State: MERGED into CE main 2adee571 (2026-12-22, user: "Merge it"), not pushed. Not in playtest 563566.
+SLIDES AND POP SET-UPS READ THIS TICK'S GROUND AGAIN (2026-12-22, branch `slide-ground-frame` from CE main ff46b563, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "Fix the slide")
+- `physics-parity` (2007d586, this morning) gave Slide and GroundAnimation the previous tick's ground, as for normal riding. TU3's Slide 82D3A890
+  and GroundAnimation 82D33DB8 run their reckoning before the board, so both read this tick's: the slide's manual frame and collision normal,
+  the pop set-up's drag and collision normal. Found while checking the port's code for Wispp's writeup.
+- Measured one tick at a time against new TU3 recordings: a slide with the balance held, mean board error 0.048 -> 0.003 m/s, 0.107 -> 0.017
+  rad/s; plain slides were exact and stay exact. N1 (62 Hz, 8 ms) moves on the 4 ticks that still differed from TU3. research/PHYSICS_PARITY.md row 9.
+- Checked: ctest 268 / 268 (-E world_query_candidate); lines ps1, ps2carve, ps3carve_r46, nmpop, loop2, N1. NOT checked: by hand, online, a pop
+  set-up on a slope (the flat lines do not change), old demos.
+- In playtest 563566 the old order is still there. skate 3 cpp main had the same mistake (762067f4); fixed there in f0e13de5, not pushed.
+- State: MERGED into CE main 74075cff (2026-12-22, user: "Merge it"; same tree as the tested branch), not pushed.
+THE OTHER PLAYERS' TRUCKS LEAN ONLINE (2026-12-22, branch `online-trucks` from CE main ff46b563, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-custom-physics`, online sync session; user: "trucks dont animate online with the other players they just stick")
+- Two faults: this game sent its truck bones level, and it drew another player's whole board on the deck's one matrix. Both sides fixed; the
+  bones were on the wire already and the Skate 2 Rust port fills them, so no protocol or server change. research/ONLINE.md "The trucks lean".
+- An older build still sends level trucks: its players' trucks stay still until they update. A Skate 2 player's should lean at once (by the
+  Rust port's source, not run).
+- Checked: ctest 268 / 268 (-E world_query_candidate); two hidden games on the local 0.3.8 server, one carving, one spectating: the roll drawn
+  is 0.08 degrees from the rider's own on average (worst 3.6, peaks 11), stills looked at; a build without this watches a new one as before.
+- NOT checked: by hand, a Skate 2 Rust player, flips and grinds. The PB ghost's trucks stay level (its demo track keeps the deck only).
+- State: MERGED into CE main bdca579f (2026-12-22, user: "Yes, merge it"), not pushed. Not in playtest 563566.
+CUSTOM MESHES STAYS OFF AFTER A RESTART (2026-12-22, branch `custom-meshes-setting` from CE main 3817aacd, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user: "Fix it")
+- Mods > Other > Custom Meshes was saved to config.ini (`online_custom_meshes`) but never read back, so every start had it on. main.cpp now
+  takes it from the file at the config load; a choice made in play still wins on the next map. No other key of the file had this.
+- Checked: ctest 268 / 268; with the file saying off, the row shows On in the old build and Off in this one; the pad turns it off and it is saved.
+- NOT checked: another player's custom character online with it off after a restart.
+- State: MERGED into CE main 488303d7 (2026-12-22, user: "merge it"), not pushed. Not in playtest 563566.
+PLAYTEST 563566 (2026-12-22, CE main 0e907bfc; user: "make sure everything is in main then make playtest")
+- build-dist\playtest refreshed in place (tools/make_test_folder.py), signed: build-dist\sce-release-563566.sig matches both exes. Notes since
+  v.0.4.1 (= build 125727, main b5a03530): build-dist\discord-563566.md (two messages). Not zipped, nothing pushed. Holds everything on main, so every "not in playtest
+  125727" below is in this one.
+- Checked: the launcher's tests 304 / 304 in its build; the playtest exe hidden and muted from a throwaway folder outside the repo: starts from
+  the ISO alone, 900 frames at University, clean exit, the picture looked at. NOT checked: by hand, online, updating from an older build.
 DRIFTY'S GITHUB MAIN aa9de6c3 MERGED (2026-12-22, CE main session; user: "make sure everything is in main then make playtest")
 - His 8 commits since our push a758ca09: online Death Race and Hall of Meat, the bail's screen effect and bones x-ray, stumbles and bails, the
   name prompt (his entries below). Conflicts: HANDOFF.md, graph_skater.cpp / .hpp and main.cpp, all "keep both"; `physics-parity` and he had made
@@ -65,8 +124,7 @@ RENDER: SHADER COMPILES TWO TO THREE TIMES SHORTER (2026-12-22, branch `fast-com
 - Mods > Other > Shader Compile Notice (config.ini `shader_notice`, on by default; user: "make it so the user can toggle off the compile shader
   thing"): off, the "Compiling shaders" words and bar are not drawn; the shaders compile as before. Seen: the row flipped by the pad and saved, the
   notice there and gone in a cold start; ctest 266 / 266.
-- Found, NOT fixed: the row above it, Custom Meshes, is saved as `online_custom_meshes` but main.cpp never reads that key back, so it is on
-  again at every start.
+- Found there: Custom Meshes forgot Off at every start; fixed on `custom-meshes-setting` (entry above).
 - State: MERGED into CE main b9781113 (2026-12-22, user: "Merge it"), not pushed. Not in playtest 125727. Together with review-follow-up: ctest 266 / 266,
   `--validation` 0 messages at University and after travel to Skate 2.
 REVIEW FOLLOW-UP (2026-12-22, branch `review-follow-up` from CE main 684d337d, worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, the "bug shi"

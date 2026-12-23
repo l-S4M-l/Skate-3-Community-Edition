@@ -2192,7 +2192,7 @@ round.
 ## Not done / open
 
 - How a Skate 2 Rust game DRAWS this port's skater was not seen (its capture mode cannot be used online): it takes
-  the frames and shows its default skater on them; bone frames, twist bones and the board's truck and wheel bones at
+  the frames and shows its default skater on them; bone frames, twist bones and the board's wheel bones at
   bind are INFERRED from the identical bind poses.
 - No protocol field says which physics a player uses (the Rust port's `skate3_physics` flag is local only), so
   nothing is reported.
@@ -2204,7 +2204,7 @@ round.
   cameras, the online menus and the session browser, the voting HUD, the versus results screen (sections above).
 - Against a Rust-port game: 1-Up with three or more players and a Rust player leaving mid-round were not run; the
   round screens of 2026-11-16 (the trick record, the vote, the spectating camera) were only run port to port.
-- The puppet board is the rigid retail board on the SKATEBOARD_ROOT bone (trucks and wheels do not turn).
+- The puppet board is the retail board on the SKATEBOARD_ROOT bone; its wheels roll (2026-12-09) and its trucks lean (2026-12-22), both below.
 
 ## Skate School and San Van free skates (2026-12-07, branch online-skate-school)
 
@@ -2265,7 +2265,17 @@ Checked online (two hidden clients on the local 0.3.7 server, the watcher specta
 `roll (radius 0.031887)`, the remote wheels' shading turns frame to frame. Living-world skaters and NIS boards still draw one matrix
 for the board.
 
-The other players' floor shade (same day; user: "other players online dont get AO on there on the floor n shi it renderes weird"):
+**The trucks lean (2026-12-22, CE branch `online-trucks`).** User: "trucks dont animate online with the other players they just stick". Two
+faults: `to_wire` sent Truck_Front / Truck_Back at their bind (the player's skin has no such joints), and `to_puppet` kept only the
+board's matrix, so what a Skate 2 player's game sends there was dropped too. Now `to_wire` takes each truck's lean in the deck's space,
+read from the pose this game draws its own board with (`DebugViewer::board_body_poses` = `board_skin_poses`, 82DB993C, for the tick's
+bodies), and sends the bone as the Skate 2 Rust port does (bind x tilt, the squash as its height; its skeleton_output/board.rs is the same
+worker). `PuppetPose::trucks` gives it back and `board_wheel_spin::palette` puts the truck and its two wheels on it. No protocol or server
+change. An older Community Edition build sends level trucks, so its players' trucks stay still for everyone; the deck's take-off / landing
+wobble is not sent (it never was). `SKATE3_ONLINE_FRAME_LOG=1`: `ONLINE_TRUCKS` = the rider's own roll per tick, `trucks` in `ONLINE_DRAW` =
+the roll drawn. ctest `online_play_pose`, `board_wheel_spin`.
+
+The other players' floor shade (same day as the wheels; user: "other players online dont get AO on there on the floor n shi it renderes weird"):
 the deck occlusion (map.frag s3_deck_occlusion, TU3's postfx_deck_AO) took the player's board only. The frame block now carries up to 8
 other boards' f_Deck_Matrix rows (`host_other_decks`, `host_other_deck_count`; DeckOcclusionParams::others; DebugViewer::set_other_decks,
 used for the frame they are set in and the next); main.cpp hands over the drawn puppets' boards; each shades the floor as the player's

@@ -1,0 +1,29 @@
+# Sign lights for the Skate 2 map (the user, 2026-12-22, at the downtown theatre: "these textures on skate 2 can you make them give off
+# light"): the marquee's bulb strips (textures obj_sign_marquee_01 / 02 / 03) and the two tall Deco signs light what is round them at
+# night. A strip is a row of lamps 1.4 m out from it, as strong as its lit faces' area. Their gold is a little yellower than the bulbs:
+# Dynamic Lighting tones a strong colour down (map.frag host_light_tint), and the bulbs' own orange came out pink.
+# No street lamps here: those are painted bulbs (data/glow-paint/SanVanelona.s3glow). research/modding/STREET_LAMPS.md
+# the marquee's long side, 59 m
+621.2 -40.5 592.9 3 | 0.115 0.78 1 0.060 35 0 35
+621.2 -40.5 601.3 3 | 0.115 0.78 1 0.060 35 0 35
+621.2 -40.5 609.7 3 | 0.115 0.78 1 0.060 35 0 35
+621.2 -40.5 618.0 3 | 0.115 0.78 1 0.060 35 0 35
+621.2 -40.5 626.4 3 | 0.115 0.78 1 0.060 35 0 35
+621.2 -40.5 634.8 3 | 0.115 0.78 1 0.060 35 0 35
+621.2 -40.5 643.2 3 | 0.115 0.78 1 0.060 35 0 35
+# round the corner, 22 m
+626.6 -40.5 586.9 3 | 0.115 0.78 1 0.050 35 0 35
+633.9 -40.5 586.9 3 | 0.115 0.78 1 0.050 35 0 35
+641.1 -40.5 586.9 3 | 0.115 0.78 1 0.050 35 0 35
+# the courtyard's north wall
+630.2 -41.5 703.0 3 | 0.115 0.78 1 0.015 35 0 35
+644.8 -41.5 703.0 3 | 0.115 0.78 1 0.015 35 0 35
+659.2 -41.5 703.0 3 | 0.115 0.78 1 0.015 35 0 35
+# the courtyard's east wall
+665.1 -41.5 710.0 3 | 0.115 0.78 1 0.015 35 0 35
+665.1 -41.5 726.5 3 | 0.115 0.78 1 0.015 35 0 35
+665.1 -41.5 743.0 3 | 0.115 0.78 1 0.015 35 0 35
+# the Deco sign at the plaza
+574.3 -36.0 585.7 3 | 0.115 0.78 1 0.111 35 0 35
+# the Deco sign at the courtyard
+637.3 -26.0 758.6 3 | 0.115 0.78 1 0.111 35 0 35

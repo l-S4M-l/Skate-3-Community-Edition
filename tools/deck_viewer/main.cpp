@@ -4073,6 +4073,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(config.skate_out_of_bounds)skate_out_of_bounds=*config.skate_out_of_bounds; // ==== skate out of bounds ====
                 if(config.no_invisible_walls)no_invisible_walls=*config.no_invisible_walls; // ==== no invisible walls ====
                 if(config.no_board_magnetism)no_board_magnetism=*config.no_board_magnetism; // ==== no board magnetism ====
+                if(!g_session_config.online_custom_meshes)g_session_config.online_custom_meshes=config.online_custom_meshes; // ==== full characters ==== a choice made in play wins over the file
                 if(config.shader_notice)viewer::host::PauseMenuHost::shader_notice()=*config.shader_notice; // ==== shader notice ====
                 if(config.instant_marker_teleport)instant_marker_teleport=*config.instant_marker_teleport; // ==== instant marker teleport ====
                 if(config.online_free_roam)online_free_roam=*config.online_free_roam; // ==== online free roam ====
@@ -9706,7 +9707,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             in.flags_2472=flags_2472;in.displacement_736=processed_736;in.velocity_416=std::get<0>(motion_speeds(out));
             in.forward_448=t.forward;if(!(rf::dot3(t.forward_velocity,t.forward)>0.f))for(float& lane:in.forward_448)lane=-lane;
             in.up_544={out.reckoning_up[0],out.reckoning_up[1],out.reckoning_up[2],0.f};
+            // GroundAnimation 82D33DB8 and Slide 82D3A890 run their reckoning before the board: this tick's normal.
             in.ground_normal=out.update_ground_normal;
+            if(state==PS::GroundAnimation||state==PS::SlideGround)for(unsigned i=0;i<3;++i)in.ground_normal[i]=out.reckoning_ground_normal[i];
             in.timestep_2604=lab.timestep();in.mass_2660=t.mass;
             const auto r=gr::collision_response(*collision_settings,in);
             if(r){++collision_response_calls;if(r->applied)++collision_response_applied;}
@@ -9923,7 +9926,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const auto brake=gr::braking({flags_2468,g.brake_2728,t.speed_2612,t.absolute_2616,s.surface_braking_factor,
                                           {t.horizontal_forward[0],t.horizontal_forward[1],t.horizontal_forward[2]}},s.propulsion.braking);
             const auto friction=gr::slide_friction(s.slide,{state_timer_1344,normal,velocity,t.deck_x,speed_2656,wheel_hardness_2764});
-            const float drag=gr::linear_drag({flags_2468,t.absolute_2616,balance,0.f,out.update_ground_normal[1]},s.drag);
+            const float drag=gr::linear_drag({flags_2468,t.absolute_2616,balance,0.f,out.reckoning_ground_normal[1] /* 82D34014, after its reckoning */},s.drag);
             // 82D944E8 (82D340A8, Reckoning1216): when it applies only kCollisionResponseForce (tag 15) is queued and the drag is
             // left alone; otherwise the foot / friction / brake forces and SetLinearDrag (82D340B4..4130).
             if(const auto r=skater_collision_response(out,"GroundAnimation");r&&r->applied){
@@ -9963,7 +9966,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             mi.absolute_speed=t.absolute_2616;mi.animation_noise=g.board_at_y_delta_2768;mi.timestep=lab.timestep();
             mi.braking=(flags_2468&0x2000'0000u)!=0u;mi.positive_balance_contact=(flags_2472&0x0800'0000u)!=0u;
             mi.negative_balance_contact=(flags_2472&0x0400'0000u)!=0u;mi.reversed_point_selection=(flags_2468&0x0010'0000u)!=0u;
-            const auto& frame=state==PS::RevertGround?out.reckoning_ground:out.update_ground; // Revert 82D43518 runs its reckoning before the manual, Slide after
+            const auto& frame=out.reckoning_ground; // Revert 82D43518 and Slide 82D3A890 both run their reckoning before the manual (82C047F0)
             mi.reference_x=frame[0];mi.reference_z=frame[2];mi.deck_z=t.deck_z;
             mi.velocity_frame_z=effective_anim_z_224;mi.angular_velocity_world=velocity_416;
             if(lab.full_board()){const auto trucks=lab.truck_base_translations();
@@ -18049,6 +18052,17 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const Vec3 x=render::normalize(render::cross(up,at));const Vec3 y=render::cross(at,x);
             const Mat4 online_cam{x.x,x.y,x.z,0.f, y.x,y.y,y.z,0.f, at.x,at.y,at.z,0.f, oc.position.x,oc.position.y,oc.position.z,1.f};
             online_play::Session::instance().set_local_camera(online_cam,camera_rig?camera_rig->fov_degrees():oc.fov_y*57.29578f);};
+        // The tick's trucks for the frame that goes out: each one's lean in the deck's space (front, back), as this game draws its own.
+        const auto truck_roll=[](const Mat4& lean){return std::atan2(lean[1],lean[0])*57.29578f;}; // degrees, for the frame log
+        const auto online_truck_lean=[&]{
+            std::array<Mat4,2> lean{online_play::identity(),online_play::identity()};
+            TransformSnapshot tick;const auto tick_bodies=lab.bodies();
+            for(std::size_t n=0;n<tick_bodies.size()&&n<previous_board.size();++n)
+                tick.bodies.push_back(viewer::host::interpolate_body(previous_board[n],tick_bodies[n],1.f,static_cast<std::uint32_t>(n+1),false));
+            if(const auto poses=viewer.board_body_poses(tick))
+                for(std::size_t k=0;k<2;++k)lean[k]=online_play::mul(online_play::inverse_affine((*poses)[6]),(*poses)[4+k]);
+            if(online_play::Session::motion_log())std::cout<<"ONLINE_TRUCKS lab "<<lab.ticks()<<" roll "<<truck_roll(lean[0])<<' '<<truck_roll(lean[1])<<'\n';
+            return lean;};
         // ==== online pose rate ==== (Wispp, SKATE3_ONLINE_POSE_RATE_FIX.md change 2) a drawn frame that ran two or more ticks sent only
         // its last (the draw section's send): the ticks before it never went out and the others blended across the hole (a third of the
         // ticks at 40 fps). The live tick loop sends such a tick's own frame here, from what tas_keep_tick reads there: the tick's pose
@@ -18067,7 +18081,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(camera_rig&&camera_started){FreeFlyCamera c;c.position={camera_current.position[0],camera_current.position[1],camera_current.position[2]};
                 c.yaw=camera_current.yaw;c.pitch=camera_current.pitch;c.roll=camera_current.roll;c.fov_y=camera_current.fov_y;online_set_camera(c);}
             const auto& deck_words=lab.body();
-            online.send_local(lab.ticks(),root,online_play::to_wire(online_rig,online_skin,tick_joints,root,board),
+            online.send_local(lab.ticks(),root,online_play::to_wire(online_rig,online_skin,tick_joints,root,board,online_truck_lean()),
                               {online_rig.ratios.arm,online_rig.ratios.forearm,online_rig.ratios.forearm1,online_rig.ratios.upleg},
                               std::hypot(f(deck_words[8]),f(deck_words[9]),f(deck_words[10])),reset_since_snapshot);
 #endif
@@ -23927,15 +23941,15 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             const float apart=first==g.track->frames.end()?1e9f:viewer::pb::distance(first->deck_at,g.live_at);
                             g.began_here=apart<=10.f;
                             std::cout<<"PB_GHOST "<<g.track->file.filename().string()<<(g.began_here?" began ":" is not shown: it began ")<<apart<<" m from where this run began\n";}
-                        if(!g.board_read){g.board_read=true;std::array<std::size_t,4> wheels{0,1,2,3};std::size_t deck_slot=6;
+                        if(!g.board_read){g.board_read=true;std::array<std::size_t,4> wheels{0,1,2,3};std::array<std::size_t,2> trucks{4,5};std::size_t deck_slot=6;
                             const auto board_names=viewer.extra_actor_joint_names(pb_ghost_first+1);g.board_slots=board_names.size();
-                            if(board_wheel_spin::slots_of(board_names,wheels,deck_slot))g.wheel_rig=board_wheel_spin::make(viewer.extra_actor_body_bounds(pb_ghost_first+1),wheels,deck_slot);}
+                            if(board_wheel_spin::slots_of(board_names,wheels,trucks,deck_slot))g.wheel_rig=board_wheel_spin::make(viewer.extra_actor_body_bounds(pb_ghost_first+1),wheels,trucks,deck_slot);}
                         // the frame's skater shows tick (ticks - 2 + alpha) of the history (the recording's stamp: a capture after n ticks is tick n - 1)
                         const double tick=static_cast<double>(g.track->from)+(static_cast<double>(history.ticks())-2.0+static_cast<double>(alpha))-static_cast<double>(g.live_from);
                         pb_ghost::Pose pose;
                         if(g.began_here&&g.map.front()!=-2&&(g.track->to<0||tick<static_cast<double>(g.track->to))&&pb_ghost::pose_at(*g.track,tick,g.map,pose)){
                             viewer.set_extra_actor_poses(pb_ghost_first,std::move(pose.palette)); // (the pose first: a look is kept only for a drawn instance)
-                            viewer.set_extra_actor_poses(pb_ghost_first+1,board_wheel_spin::palette(g.wheel_rig,pose.board,g.wheels,g.board_slots));
+                            viewer.set_extra_actor_poses(pb_ghost_first+1,board_wheel_spin::palette(g.wheel_rig,pose.board,{online_play::identity(),online_play::identity()},g.wheels,g.board_slots)); // (its track keeps the deck only: level trucks)
                             viewer.set_extra_actor_look(pb_ghost_first,{1.f,0.f,0.f},{0.f,0.f,1.f},.5f);
                             viewer.set_extra_actor_look(pb_ghost_first+1,{1.f,0.f,0.f},{0.f,0.f,1.f},.5f);
                             shown=true;
@@ -23996,7 +24010,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             if(!plugin_sent_online)std::cout<<"ONLINE the player is a plugin's: sent as a T-pose at "<<pbody[0]<<' '<<pbody[1]<<' '<<pbody[2]<<'\n';
                             plugin_sent_online=true;
                         }else{
-                        online.send_local(lab.ticks(),root,online_play::to_wire(online_rig,online_skin,online_send_joints,root,board),
+                        online.send_local(lab.ticks(),root,online_play::to_wire(online_rig,online_skin,online_send_joints,root,board,online_truck_lean()),
                                           {online_rig.ratios.arm,online_rig.ratios.forearm,online_rig.ratios.forearm1,online_rig.ratios.upleg},
                                           std::hypot(f(deck_words[8]),f(deck_words[9]),f(deck_words[10])),replay_cut||plugin_sent_online);
                         if(plugin_sent_online)std::cout<<"ONLINE the player is back with his skater\n";
@@ -24445,14 +24459,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         if(puppet.palette.empty())continue;
                         viewer.set_extra_actor_poses(instance,std::move(puppet.palette));
                         // ==== online ==== (HOST, user 2026-12-09: "other clients wheels dont roll in online") the board's seven bodies on its one
-                        // matrix, the wheels turned by how far it rolled (board_wheel_spin.hpp); before, every body took the board's matrix
-                        if(!online_wheel_rig_read){online_wheel_rig_read=true;std::array<std::size_t,4> online_wheels{0,1,2,3};std::size_t online_deck_slot=6;
-                            if(board_wheel_spin::slots_of(viewer.extra_actor_joint_names(instance+1),online_wheels,online_deck_slot))
-                                online_wheel_rig=board_wheel_spin::make(viewer.extra_actor_body_bounds(instance+1),online_wheels,online_deck_slot);
+                        // matrix, the wheels turned by how far it rolled and the trucks leaned as they come (board_wheel_spin.hpp); before, every body took the board's matrix
+                        if(!online_wheel_rig_read){online_wheel_rig_read=true;std::array<std::size_t,4> online_wheels{0,1,2,3};std::array<std::size_t,2> online_truck_slots{4,5};std::size_t online_deck_slot=6;
+                            if(board_wheel_spin::slots_of(viewer.extra_actor_joint_names(instance+1),online_wheels,online_truck_slots,online_deck_slot))
+                                online_wheel_rig=board_wheel_spin::make(viewer.extra_actor_body_bounds(instance+1),online_wheels,online_truck_slots,online_deck_slot);
                             std::cout<<"ONLINE remote boards' wheels: "<<(online_wheel_rig.valid?"roll (radius "+std::to_string(online_wheel_rig.radius)+")":std::string("not turned (no wheel bodies in the board)"))<<"\n";}
                         if(online_wheel_spin.size()<online_puppets)online_wheel_spin.resize(online_puppets);
                         if(puppet.board_hidden)viewer.set_extra_actor_poses(instance+1,{}); // ==== Bhop online ==== a T-posing plugin player's board (scale 0): not drawn, no floor shade
-                        else viewer.set_extra_actor_poses(instance+1,board_wheel_spin::palette(online_wheel_rig,puppet.board,online_wheel_spin[static_cast<std::size_t>(view.puppet)],online_board_slots));
+                        else viewer.set_extra_actor_poses(instance+1,board_wheel_spin::palette(online_wheel_rig,puppet.board,puppet.trucks,online_wheel_spin[static_cast<std::size_t>(view.puppet)],online_board_slots));
                         online_drawn[static_cast<std::size_t>(view.puppet)]=true;
                         if(!puppet.board_hidden)online_decks.push_back(puppet.board);
                         if(online_play::Session::motion_log()) // diagnostic SKATE3_ONLINE_FRAME_LOG: what is drawn of this player this frame, and on which clocks
@@ -24460,7 +24474,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                      <<' '<<view.name<<" moment "<<view.moment<<" root "<<view.root[12]<<' '<<view.root[13]<<' '<<view.root[14]<<" hips "<<puppet.hips[12]<<' '<<puppet.hips[13]<<' '<<puppet.hips[14]
                                      <<" board "<<puppet.board[12]<<' '<<puppet.board[13]<<' '<<puppet.board[14]
                                      <<" cam "<<(frame_camera?frame_camera->position.x:viewer.camera().position.x)<<' '<<(frame_camera?frame_camera->position.y:viewer.camera().position.y)<<' '<<(frame_camera?frame_camera->position.z:viewer.camera().position.z)
-                                     <<(online_watching&&online_is_watched(view)?" watched":"")<<std::setprecision(6)<<'\n';
+                                     <<" trucks "<<truck_roll(puppet.trucks[0])<<' '<<truck_roll(puppet.trucks[1])<<(online_watching&&online_is_watched(view)?" watched":"")<<std::setprecision(6)<<'\n';
                         if(online_trace&&viewer.presented_frames()%120==0)std::cout<<"ONLINE remote "<<view.name<<" on puppet "<<view.puppet<<": hips "<<puppet.hips[12]<<' '<<puppet.hips[13]<<' '<<puppet.hips[14]<<" board "<<puppet.board[12]<<' '<<puppet.board[13]<<' '<<puppet.board[14]<<'\n';
                         if(online_trace){ // how evenly this remote moves on screen: frames where a moving skater stood still (a playout that ran into its newest frame) and the playout's delay
                             // ... and jitter: frames whose step turned back against the one before (root, and the hips as drawn)
