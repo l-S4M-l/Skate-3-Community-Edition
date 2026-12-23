@@ -12554,6 +12554,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(wipeout&&!(game_owner&&(state==PS::Teleporting||teleport_drives_702)))toe_contact_normal_1152=wipeout->feedback.foot_normal;
                     in.toe_contact_normal=toe_contact_normal_1152;
                     in.current_contacts=foot_lines_processed;
+                    if(graph->collections().physics_set()==PhysicsSet::skate2)in.skate2_line=[&](std::size_t foot,const fik::V4& position)->std::optional<fik::V4>{ // ==== skate 1 / 2 physics ====
+                        const auto q=fik::skate2_contact_line({deck_v4(16),deck_v4(20),deck_v4(24),deck_v4(4)},board_flipped,foot,position);
+                        const auto hit=fat_line_query(world,Vec3{q.start[0],q.start[1],q.start[2]},Vec3{q.end[0],q.end[1],q.end[2]},q.radius);
+                        return hit?std::optional<fik::V4>(fik::V4{hit->position.x,hit->position.y,hit->position.z,0.f}):std::nullopt;};
                     auto targets=foot_ik->animation_targets(globals); // CalculateTargetTransforms 82BF1990
                     if(board_offset_applied)for(auto& t:targets)t=rf::compose_affine(*board_offset_applied,t); // AddOffsetTransform 82BF1C68
                     const auto drives=foot_ik->update(parts,globals,targets,roots,in);

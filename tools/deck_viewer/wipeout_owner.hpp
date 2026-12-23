@@ -1068,8 +1068,9 @@ inline void advance(Owner& o, AdvanceContext& c) {
 inline void post_physics(Owner& o, const research::SkaterAssembly& a) {
     wo::recovery_post_physics(o.state, vec_of(a.record.velocities[23]), vec_of(a.record.velocities[1]), o.feedback.flags.compliant, o.s.recovery);
 }
-// output.rs Fill 82D3EEE8.
+// output.rs Fill 82D3EEE8. Skate 2 (82373C98) measures the hips against world up, not against the ground.
 inline wo::Output fill(const Owner& o, const research::SkaterAssembly& a) {
+    if (o.s.skate2) return wo::fill_output(o.state, frame_of(a.record.pose[23]), wo::response_normal({}, {}));
     const auto normal = wo::response_normal(o.feedback.flags.compliant ? std::optional<V>(o.feedback.highest_normal) : std::nullopt,
                                             o.prediction.result.valid() ? std::optional<V>(o.prediction.result.landing_normal) : std::nullopt);
     return wo::fill_output(o.state, frame_of(a.record.pose[23]), normal);

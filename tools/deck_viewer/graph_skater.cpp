@@ -1798,6 +1798,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     gameplay.tricks_blocked_on_stairs = context.physics_set == PhysicsSet::skate2 && publication && publication->surfaces &&
                                         ref::surfaces::skate2_blocks_tricks_on_stairs(state_16, pa.balance != 0.f, publication->collision_surface_16,
                                                                                       dot3(deck_velocity, deck_velocity), deck_z[1]); // Skate 3: never
+    gameplay.slide_out_of_revert = context.physics_set == PhysicsSet::skate2;
     gameplay.moving_object = state_16 == 502;         // REF
     gameplay.moving_object_record = {offboard.anim_obj_mov_z_0, offboard.anim_obj_mov_x_4, offboard.anim_obj_force_z_8,
                                      offboard.anim_obj_force_x_12, offboard.anim_crouch_28}; // TU3 OffBoard +0..+1C

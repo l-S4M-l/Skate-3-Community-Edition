@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <span>
@@ -487,6 +488,8 @@ struct FootContact {
     V4 position{};
     float desired_offset{}, offset{};
 };
+// Skate 2 (829A45E8): the ground under the pushing foot (0 left, 1 right), given where that foot is now; see skate2_contact_line.
+using ContactLine = std::function<std::optional<V4>(std::size_t foot, const V4& position)>;
 struct ContactInput {
     std::uint32_t flags_2468{};
     std::int64_t contact_bone{};               // Processed2560 (GetBone -1 never equals a toe)
@@ -498,6 +501,7 @@ struct ContactInput {
     // Actual cached line tests Processed960 / 1008; they replace the retained
     // query only AFTER the previous query is consumed.
     std::array<std::optional<V4>, 2> current_contacts{};
+    ContactLine skate2_line{}; // Skate 2's own line instead of current_contacts; empty in Skate 3
 };
 
 namespace detail {
@@ -585,8 +589,8 @@ struct ContactState {
                     break;
                 default: break;
                 }
-                if (input.current_contacts[foot]) {
-                    contact.position = *input.current_contacts[foot];
+                if (const auto hit = input.skate2_line ? input.skate2_line(foot, frame.world[3]) : input.current_contacts[foot]) {
+                    contact.position = *hit;
                     contact.query_state = 1;
                 } else {
                     contact.query_state = 2;
@@ -946,6 +950,7 @@ struct UpdateInput {
     std::int64_t contact_bone{};
     std::array<std::int64_t, 2> foot_bones{};
     std::array<std::optional<V4>, 2> current_contacts{};
+    ContactLine skate2_line{};
 };
 
 struct FootIkState {
@@ -989,6 +994,7 @@ struct FootIkState {
         contact.inverse_board = input.inverse_contact_board;
         contact.board = input.contact_board;
         contact.current_contacts = input.current_contacts;
+        contact.skate2_line = input.skate2_line;
         contacts.update(limbs, frames, contact);
         return update_drives(limbs, frames, kLimbs, geometry, *input.original_animation, drives, input.world_to_animation,
                              settings.angle_limits);
@@ -1371,6 +1377,7 @@ struct FootIk {
         V4 hips_world_position{};         // body skeleton hips (DataIn416)
         V4 toe_contact_normal{0.f, 1.f, 0.f, 0.f}; // ==== skate3-phys ==== SkeletonCollision+1152 (kept through 702)
         std::array<std::optional<V4>, 2> current_contacts{}; // processed foot queries 960 / 1008
+        ContactLine skate2_line{};
     };
 
     // `animation`: the record's mapped volume frames; `globals`: the animation
@@ -1413,6 +1420,7 @@ struct FootIk {
         in.contact_bone = input.contact_bone;
         in.foot_bones = {static_cast<std::int64_t>(bone_indices[15]), static_cast<std::int64_t>(bone_indices[19])};
         in.current_contacts = input.current_contacts;
+        in.skate2_line = input.skate2_line;
         state.update(in, geometry, settings, drives);
         return drives;
     }
@@ -1444,6 +1452,19 @@ inline std::array<FootQuery, 2> foot_queries(const std::array<Frame, 24>& physic
         // TrajectoryQuery::evaluate(1.0) with zero gravity: position + velocity x 1.
         for (std::size_t lane = 0; lane < 4; ++lane) out[foot].end[lane] = std::fma(velocity[lane], 1.f, out[foot].start[lane]);
         out[foot].radius = bits(0x3CF5C28Fu);
+    }
+    return out;
+}
+// Skate 2, 829A45E8: beside the board, 0.28 m to the foot's own side of the deck's middle (Processed128, X and Z negated when the
+// board is flipped), from 0.3 above the foot to 0.7 below it along the deck's up.
+inline FootQuery skate2_contact_line(const Frame& deck, bool flipped, std::size_t foot, const V4& position) {
+    const float across = (foot == 0 ? 0.28f : -0.28f) * (flipped ? -1.f : 1.f);
+    float side = 0.f;
+    for (std::size_t lane = 0; lane < 3; ++lane) side += (position[lane] - deck[3][lane]) * deck[0][lane];
+    FootQuery out{};
+    for (std::size_t lane = 0; lane < 3; ++lane) {
+        out.start[lane] = position[lane] + deck[0][lane] * (across - side) + deck[1][lane] * 0.3f;
+        out.end[lane] = out.start[lane] - deck[1][lane];
     }
     return out;
 }

@@ -104,6 +104,9 @@ Both functions read for every row, and a second reader who did not know my reaso
 | 41 | The left stick reaches a fall and a footplant as it is; the fall is steered from the direction of flight. 8232F588, 82B629E8 | The stick is first turned by the camera (82898B80 to 82898D20, marked by the fill of the fall 82D3EF84 and of the footplant 82D7112C) | Pushing the stick up pushes the falling skater on along his flight, not away from the camera | `remap` in `graph_skater.cpp` |
 | 42 | Riding fakie is decided by the speed along the board (under -1 m/s at once, under -0.5 after 0.2 s), on the wheels, in a 50-50 and in a 5-0. In the air, in a trick and in the other grinds it stays as it was. 82AB45A0 | By the speed over the ground and which way it goes against the board; in the air by the flight against the board; every grind clears it. 82BB2330 | After a 180 in the air the skater still counts as he took off until he lands; out of a grind he rides away the way he really rolls | `riding_fakie.cpp` |
 | 43 | Rolling down stairs (surface 8, over 1.5 m/s, the board tilted by more than 0.2) starts no trick, except out of a manual. 82337774 to 82337814 | Never blocked: the graph still asks, but 82DE56B0 has no such test and nothing else sets the mark | No ollies and flips in the middle of a stair set | `skate2_blocks_tricks_on_stairs` in `surfaces.hpp` |
+| 44 | A powerslide may start during a revert. 82AA8C20 | Not in the revert state (102). 82BA6FE0 | Revert straight into a slide | `slide_out_of_revert` in `stock_gameplay.cpp` |
+| 45 | The pushing or braking foot looks for the ground with its own line: 0.28 m beside the middle of the board on its own side, from 0.3 above the foot to 0.7 below it, along the board's up. 829A3C40, 829A45E8 | It takes the line under the toe that everything else uses (from 0.33 above to 1.5 below, straight down, 0.03 thick). 82BEFC80 | Beside curbs and edges: whether a push is given up and how high the foot stands | `skate2_contact_line` in `foot_ik.hpp` |
+| 46 | How the body lies in a fall (its lean and twist, which pick the pose and what the stick does to it) is measured against straight up. 82373C98 | Against the ground under the fall or the ground it will hit, when that faces up. 82D3EEE8, 82D3C2B0 | Falling down a bank or stairs: another pose is mixed in. On flat ground the same | `fill` in `wipeout_owner.hpp` |
 
 ### What Skate 2 does not have
 
@@ -123,6 +126,10 @@ Skate 3's off-board clips, which stay.
 | A skater whose hips move faster than about 71 m/s is set up again (8299ACDC, `MaxVelOfHipsBeforeRespawn` 5000) | Only when a number is broken (82BE6B78) | Community Edition has neither check. It is a guard against a broken state, not skating |
 | In the air the board can be put back under the skater when it shoots off (8297A020: faster than 25 m/s, more than 5 m) | Not while only its turning is driven (82C05674) | Community Edition has no such step. The same kind of guard |
 | Online, a fallen skater also hits riding boards and other fallen skaters (82645550) | Does not (82767B38) | OPEN: online only and read by one helper only. Two players may ride on different sets, so who hits whom needs one rule for both; until then Skate 3's |
+| Holding on to a car, five functions (82B711F0, 82B6F210, 82B70CF8, 82B6FDF8, 82ABD768) | 82D4B500, 82D49580, 82D4AFB8, 82D4A0C0, 82BBC390 | Community Edition has no holding on to cars |
+| Going back to a normal body, the new weights turn into place with the next step (8299B4B0) | At once (82BE7280) | One tick after a fall or a teleport, with the body set down on its pose |
+| A skater the game steers has truck tightness 0.3 (823863D0) | 0.7 (82593640) | Community Edition's player uses their own setting, as in both games |
+| The board out of the hands (82B98298): lets go when a fall or the off-board state asks | May also let go again while it is coming back (82D75F00) | Off the board only |
 
 ## 3. Proven the same
 
@@ -208,19 +215,27 @@ Same steps in the same order; what differs is the numbers, which the data brings
 - **Skate 2's own switches** (`VerticalEnable`, `EnablePumping`, `UseJoints`, `UseComCorrectionOnPhysAirState`, `GrindLockToTipDist` 0) all stand where
   Skate 3's code always is.
 - **The skater's own setup**: how tight the trucks and how hard the wheels are is the player's choice in both games and stays theirs. The Rust port says
-  a new Skate 2 skater starts with looser trucks (0.3, Skate 3 0.7). OPEN: not read in the game itself.
+  a new Skate 2 skater starts with looser trucks (0.3, Skate 3 0.7). In the game that 0.3 is what a skater steered by the game gets (823863D0); OPEN: the first value in a new profile.
 - **Reading the sticks and buttons**: the button map and the dead zones (`config/input.cfg`, the same lines in both games), the input program 823DC188 /
   8296C350, raw and derived controller 824E3FB0, 824E42A8 / 82598FE0, 825992D8, the flick recogniser 82329370, 82329668, 825AD8A8 / 82697168, 826974A8,
   82696B18 and its seven pattern files, all 278 entries of flick to trick 82A9BE90 / 82B98F70, picking the trick 82AA40D0 / 82BA1C30 apart from row 37, the
   flick for a body flip 82AA5778, 82AA5990, 82AA5B38 / 82BA33B8, 82BA35E0, 82BA3790. Of the big list of button meanings 824E49D8 / 825999F0: riding, steering,
   hard turn, crouch, slides, manual, brake, push, kickturn, pumping, anticipation, tweaks, the board's fine turn, hand plant buttons, leaving a grind, grabbing
   the world, getting up. Only Skate 3 has the automatic push (the player's own option, so it stays).
-- **What the two graphs do and ask**: their operations and conditions, about 160 functions, compared by script (same float and vector instructions,
+- **What the two graphs do and ask**: their operations and conditions, 248 functions, compared by script (same float and vector instructions,
   constants and calls) and read wherever anything was left: turning 82AB5AF0, 82AB6598 / 82BB3830, 82BB4248, the filters of the sticks 82AB34C8,
   82AB3D68 / 82BB12C8, 82BB1B78, pushing 82AAEFD0, 82AAF128, 82AAF520 / 82BADCD0, 82BADE38, 82BAE210, sliding 82AB5088, 82AB5370 / 82BB2F60, 82BB31B0,
-  body spin 82AAC6B0 / 82BAB640, bumps 82AB24E8 / 82BB0660, the machine that runs the graphs 823D02D8, 823C7758 / 82C14248, 82C13E58. Different are row 42,
+  body spin 82AAC6B0 / 82BAB640, bumps 82AB24E8 / 82BB0660, the machine that runs the graphs 823D02D8, 823C7758 / 82C14248, 82C13E58. Different are rows 42 and 44,
   the height of a pop (82AB0BF0 / 82BAEE90: only Skate 3 lets the flick's speed raise it; off through the data, `JumpHeightOverrideEnabled`) and
   `ComVelCompare` along X or Z (82AA64D0 / 82BA3FA8), which Skate 2's graph never asks for.
 - **How fast the ground and the speed let the skater turn** 82BBD9E0 / 82DB5E10.
+- **Slides on an edge from riding** 82BA0178 / 82D889A8: 0.65, 0.06 m (squared 0.0036), 0.75 m/s, 10 ticks, the two lengths of the truck.
+- **The body and its limbs, the small functions** (screened by script, read by a helper, Skate 2 / Skate 3): 8297A268 / 82C02388, 8297AF00 / 82C013F0,
+  8297A680 / 82C02840, 82986038 / 82C0B2C8, 829A2E80 / 82BEEEB8, 829A2278 / 82BEE390, 829A1DC8 / 82BEDF08, 829A40E8 / 82BF0198, 829A50A8 / 82BF0FA8,
+  829A55B0 / 82BF1480, 829A1620 / 82BED780, 829A6018 / 82BF1F20, 82998D78 / 82BE4900, 8299EF90 / 82BEAB70, 82997EE0 / 82BE3B58, 82995D80 / 82BE1618,
+  82991DA8 / 82BDC740, 8298F070 / 82BD9028, 829A01E0 / 82BEBD28, 82BA3ED8 / 82D8E1C0, 82BA43F0 / 82D8E3E0, 82BA5A08 / 82D8EAB0, 82BA5540 / 82D8D930,
+  82B85FE0 / 82D62028, 82B88628 / 82D64218, 82B874A0 / 82D63280, 82B872B8 / 82D630D0, 82B5DF30 / 82D36880, 829A4DB0 / 82BF0D70 apart from row 32,
+  829946B8 / 82BDFA88. Skate 3 also has gates for darkslides and for sitting on the ground in the legs' part; Skate 2's trick flow never opens them.
+- **Who may pass through whom** 82359280 / 82DB5760, 82AB1BD8 / 82BAFDB8.
 - **Clips**: start, end and hand-over of a clip 82AB7340, 82AB78F8, 82ABCC60 / 82BB4B38, 82BB5188, 82BBB910. Skate 3 only adds its posture and
   two blend options.

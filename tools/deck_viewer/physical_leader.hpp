@@ -1437,6 +1437,12 @@ private:
         if (wipeout_) toe_contact_normal_ = wipeout_->feedback.foot_normal;
         in.toe_contact_normal = toe_contact_normal_;
         in.current_contacts = foot_lines_processed_;
+        if (graph_->collections().physics_set() == skate3::PhysicsSet::skate2) // ==== skate 1 / 2 physics ====
+            in.skate2_line = [&](std::size_t foot, const fik::V4& position) -> std::optional<fik::V4> {
+                const auto q = fik::skate2_contact_line({deck_v4(16), deck_v4(20), deck_v4(24), deck_v4(4)}, out.board_flipped, foot, position);
+                const auto hit = research::fat_line_query(world_, skate3::Vec3{q.start[0], q.start[1], q.start[2]}, skate3::Vec3{q.end[0], q.end[1], q.end[2]}, q.radius);
+                return hit ? std::optional<fik::V4>(fik::V4{hit->position.x, hit->position.y, hit->position.z, 0.f}) : std::nullopt;
+            };
         const auto targets = foot_ik_->animation_targets(out.pose_globals);
         const auto drives = foot_ik_->update(parts, out.pose_globals, targets, roots_, in);
         std::array<research::PoseWords, 24> w{};

@@ -739,6 +739,16 @@ void stock_slide_lifecycle(const std::filesystem::path& root, const StockCollect
         host.animation.motion_intents.insert(start, 1.0f);
         host.update(power, ctx, frame);
         check(host.slide_latch.start(right), "slide start latched" + tag);
+        motion::stock::GameplayCondition enter; // authored right, the button's side is the stance's
+        enter.kind = motion::stock::GameplayCondition::Kind::CanEnterSlide;
+        enter.right = true;
+        const auto before = host.gameplay_conditions;
+        host.gameplay_conditions = motion::stock::GameplayConditions{};
+        host.gameplay_conditions->state = 102;
+        check(!motion::stock::evaluate(enter, host), "no slide out of a revert" + tag);
+        host.gameplay_conditions->slide_out_of_revert = true;
+        check(motion::stock::evaluate(enter, host), "Skate 2: a slide out of a revert" + tag);
+        host.gameplay_conditions = before;
         host.update(turning, ctx, frame);
         check(mode_of(turning) == std::optional<std::uint32_t>(right ? 1u : 0u), "SetTurning enters the slide mode" + tag);
         check(host.slide_latch.captured_fakie() == fakie, "captured stance" + tag);

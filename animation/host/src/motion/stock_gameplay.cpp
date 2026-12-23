@@ -503,7 +503,7 @@ bool evaluate(const GameplayCondition& condition, MotionHost& host) {
     case Kind::CanEnterSlide: {
         // 82BA6FE0 rejects RevertGround 102, reverses the side for fakie, then
         // reads its start bit in the retained C84 slide packet.
-        if (p.state == 102) return false;
+        if (p.state == 102 && !p.slide_out_of_revert) return false;
         const bool fakie =
             (require(host.animation.skater_animation_flags, "CanEnterSlide requires actual SkaterAnim stance flags") &
              0x20000000u) != 0; // ISkaterAnim virtual 12 = 82B970D8, bit 29
