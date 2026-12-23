@@ -56,8 +56,8 @@ The fall itself is Skate 2's own again (row 26), under Skate 3's bail clips. The
 
 ## 2. Differences in the code
 
-Both functions read for every row, and a second reader who did not know my reasons tried to refute rows 1 to 46 from the listings: they stand
-(the wording of rows 10, 26, 28, 29 and 35 is corrected after it, and row 46 got its second half from it). Row 47 has had no second reader yet. Numbers that come from the data files are in `research/PHYSICS_THREE_GAMES_DATA.md`, not here.
+Both functions read for every row, and a second reader who did not know my reasons tried to refute all of them from the listings: they stand
+(the wording of rows 10, 26, 28, 29, 35 and 47 is corrected after it, and row 46 got its second half from it). Numbers that come from the data files are in `research/PHYSICS_THREE_GAMES_DATA.md`, not here.
 
 | # | Skate 2 | Skate 3 | Effect on the skating | Built |
 |---|---|---|---|---|
@@ -108,7 +108,7 @@ Both functions read for every row, and a second reader who did not know my reaso
 | 45 | The pushing or braking foot looks for the ground with its own line: 0.28 m beside the middle of the board on its own side, from 0.3 above the foot to 0.7 below it, along the board's up. 829A3C40, 829A45E8 | It takes the line under the toe that everything else uses (from 0.33 above to 1.5 below, straight down, 0.03 thick). 82BEFC80 | Beside curbs and edges: whether a push is given up and how high the foot stands | `skate2_contact_line` in `foot_ik.hpp`. INFERRED: what the line may hit; it is the same call (slot 68 of the line server) as the camera's line against the world, 82BDD1E0 |
 | 46 | How the body lies in a fall (its lean and twist, which pick the pose and what the stick does to it) is measured against straight up. 82373C98 | Against the ground under the fall or the ground it will hit, when that faces up. 82D3EEE8, 82D3C2B0 | Falling down a bank or stairs: another pose is mixed in. On flat ground the same | `fill` in `wipeout_owner.hpp` |
 | | It is also worked out on every tick (82394214). | Only while falling (82D3EEE8), 0 before | The clips enter a fall one tick before the physics does: they start from how the body really lies, not from 0 | `hips_angles` in `wipeout.hpp`, handed out in `main.cpp` and `physical_leader.hpp` |
-| 47 | Riding, slide, revert and the clips on the ground first work out the ground's direction and the skater's up, then place the board's target, then push the board. 82B5F63C, 82B5AD5C, 82B61908, 82B66AE8, 82B66FD0; the target 82994468 | The direction is a job that ends after the forces, so they use the last tick's. 82D38018, 82D37F38 | One tick less delay in bumping into things, drag, turning, manuals, the foot's push, pumping and the height of a pop. By Community Edition's own measure of this order in Skate 3 up to about 0.1 m/s and 0.6 rad/s in a carve | `reckoning_before_update` in `graph_skater.cpp`, `force_up` and `update_pump` in `main.cpp` |
+| 47 | **Riding** first works out the ground's direction and the skater's up (82B5F63C), then places the board's target (82994468), then pumps and pushes the board (82B5F7B8, 82B5F7C0). The foot's push (8297D118) and the height of a pop (8297DD6C) take the up of this tick in every state | Riding leaves the direction to a job that is fetched only after the forces (82D38018, 82D37F58), so they use the last tick's. The foot's push (82D931E8) and the pop (82D93618) take the up of the last tick in every state. Slide, revert and the clips on the ground work the direction out first, as in Skate 2 (82D3A8DC, 82D435F4, 82D33DF0) | One tick less delay in bumping into things, drag, turning, manuals, the foot's push, pumping and the height of a pop. By Community Edition's own measure of this order in Skate 3 up to about 0.1 m/s and 0.6 rad/s in a carve | `reckoning_before_update` in `graph_skater.cpp`, `force_up` and `update_pump` in `main.cpp` |
 
 ### What Skate 2 does not have
 
@@ -150,8 +150,8 @@ Same steps in the same order; what differs is the numbers, which the data brings
   8297E880 / 82D94190 and its nudge 82B60698 / 82D39338, manual 8297F500 / 82C047F0, bumping into things 8297B998 / 82D944E8, hang-ups 82B60870 /
   82D39510, halfpipe catches 82B60B88 / 82D39868, pinning 82B60D70 / 82D39A18, predicted board 82B5FAB8 / 82D38630. Steps only Skate 3 has here
   (the manual's brake tilt and end, pushing a slower goal in a manual, the factors of the difficulty) are off through the data.
-  Which tick's directions they read is row 47. The velocity along the ground, Processed 416, and its length are made
-  with the ground of the tick before in both.
+  Which tick's directions they read is row 47. The velocity along the ground, Processed 416, and its length are
+  made at the end of the tick before, with that tick's ground, in both (8238B290 / 82C02A80).
 - **Grinds**: picking one 82B9EDB8 / 82D875A8 (all five tests, admission 82B9FE48 / 82D886B8, the contact boxes 82AE90E8, 82AE93D0, 82AE97C8 /
   82C1FB98, 82C1FDC0, 82C20130), when one is allowed 82BA1F80 / 82D8ABD8, balance and exit lean 82B9DA18, 82B9DF28, 82B9E3B0 / 82D86318, 82D86808,
   82D86C88, engagement 82B9E6C8, 82B9E7D0 / 82D86DE8, 82D86F00, the stick 82BA1490 / 82D89F58 apart from row 34, coping 82BA2080 / 82D8ACF0, curb and surface
