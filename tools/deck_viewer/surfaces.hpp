@@ -61,8 +61,8 @@ inline std::uint32_t choose_surface(const std::array<std::uint32_t, 4>& surfaces
 
 // ---------------------------------------------------------------- ProcessInput 82DB4484..82DB4514 + SurfacePhysics 82D86018
 // The physics_mode collections' Hash_5548109D7B0CB70C (state variant +60), easy / normal /
-// hardcore / motorized / test (player_input/initial.rs, keys at 82DB1B08..1B78).
-inline constexpr std::array<const char*, 5> kStateVariantKeys{"easy", "normal", "hardcore", "motorized", "test"};
+// hardcore / easy (no Motorized) / test (player_input/initial.rs, keys at 82DB1B08..1B78).
+inline constexpr std::array<const char*, 5> kStateVariantKeys{"easy", "normal", "hardcore", "easy", "test"};
 // SurfacePhysics 82D85D08's five collection keys at +24 / +40 / +56 / +72 / +88 (surface.rs surface_key).
 inline const char* surface_key(std::uint32_t mode) {
     switch (mode) {

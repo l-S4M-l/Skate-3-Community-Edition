@@ -112,7 +112,7 @@ struct StockSettings {
         const auto graph = d.words<20>("physics_wipeout", "default", "Hash_4F08D9BAE6831524"); // PointNegGraph: 4 metadata words
         for (std::size_t i = 0; i < 8; ++i) { a.max_landing_angle.x[i] = rf::bits(graph[4 + i]); a.max_landing_angle.y[i] = rf::bits(graph[12 + i]); }
         s.requests.lean_contact_y = w("Wipeout_GroundLeanContactYThresh");
-        static constexpr std::array<const char*, 5> mode_keys{"easy", "normal", "hardcore", "motorized", "test"};
+        static constexpr std::array<const char*, 5> mode_keys{"easy", "normal", "hardcore", "easy", "test"}; // 3: no Motorized, Easy
         for (std::size_t i = 0; i < 5; ++i) {
             auto& m = s.modes[i];
             m.check_squash = d.boolean("physics_mode", mode_keys[i], "Hash_CC890A3BDCF6290A");

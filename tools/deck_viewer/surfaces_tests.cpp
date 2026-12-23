@@ -117,7 +117,11 @@ void case_s(Reader& r, Check& c, const std::array<sf::Profiles, 3>& profiles) {
     c.u("WheelDynamicFriction", r, s.wheel_material[1]);
 }
 void case_t(Reader& r, Check& c, const std::array<bool, 5>& variants) {
-    for (std::size_t i = 0; i < 5; ++i) c.word("Hash_5548109D7B0CB70C", static_cast<long>(i), r.u(), variants[i] ? 1u : 0u);
+    const std::uint32_t easy = r.u();
+    for (std::size_t i = 0; i < 5; ++i) {
+        const std::uint32_t retail = i ? r.u() : easy;
+        c.word("Hash_5548109D7B0CB70C", static_cast<long>(i), i == 3 ? easy : retail, variants[i] ? 1u : 0u); // 3: no Motorized, Easy
+    }
 }
 void case_v(Reader& r, Check& c) {
     std::array<std::uint32_t, 4> surfaces{};
@@ -248,7 +252,7 @@ int vs_rust(const std::filesystem::path& trace, const std::filesystem::path& db)
         const auto collections = skate3::anim::StockCollections::load(db);
         for (std::size_t m = 0; m < 3; ++m) profiles[m] = sf::Profiles::load(collections, sf::kStateVariantKeys[m]);
     } else {
-        std::printf("surfaces_vs_rust: db.big absent; the stock settings lines are not compared (the pipeline uses the trace's variant table)\n");
+        std::printf("surfaces_vs_rust: db.big absent; the stock settings lines are not compared\n");
     }
     std::array<bool, 5> trace_variants{};
     std::ifstream in(trace, std::ios::binary);
@@ -268,7 +272,7 @@ int vs_rust(const std::filesystem::path& trace, const std::filesystem::path& db)
         stat.name = tag;
         ++stat.cases;
         Check c{&stat, case_id};
-        if (tag == "T") { // the trace's own table for the pipeline without db.big
+        if (tag == "T") { // the trace's own table for the pipeline (it has retail's Motorized)
             Reader copy = r;
             for (auto& v : trace_variants) v = copy.u() != 0u;
         }
@@ -285,7 +289,7 @@ int vs_rust(const std::filesystem::path& trace, const std::filesystem::path& db)
         else if (tag == "W") case_w(r, c);
         else if (tag == "O") case_o(r, c);
         else if (tag == "F") case_f(r, c);
-        else if (tag == "Q") case_q(r, c, stock ? profiles[0].surface_override_enabled_60 : trace_variants);
+        else if (tag == "Q") case_q(r, c, trace_variants);
         else {
             std::printf("unknown tag %s\n", tag.c_str());
             ++parse_errors;
@@ -886,7 +890,7 @@ int main(int argc, char** argv) {
                                 g.straighten_.strength, g.straighten_.heading_time_limit, ref::bits(g.wheel_material[0]), ref::bits(g.wheel_material[1]));
                 }
                 if (m == 0)
-                    std::printf("surfaces_stock_settings: state variant override (Hash_5548109D7B0CB70C) easy %d normal %d hardcore %d motorized %d test %d\n",
+                    std::printf("surfaces_stock_settings: state variant override (Hash_5548109D7B0CB70C) easy %d normal %d hardcore %d easy (no Motorized) %d test %d\n",
                                 p.surface_override_enabled_60[0], p.surface_override_enabled_60[1], p.surface_override_enabled_60[2],
                                 p.surface_override_enabled_60[3], p.surface_override_enabled_60[4]);
             }
