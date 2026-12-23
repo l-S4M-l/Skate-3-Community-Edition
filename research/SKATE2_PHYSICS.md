@@ -92,6 +92,8 @@ Both functions read for every row, and a second reader who did not know my reaso
 | 29 | The ground's kind (smooth, rough, slow...) comes from the wheels that **touch**; no wheel down = smooth. 82983410 | A wheel in the air still has one vote for the ground under it, a touching one four. 82C08818 | The first tick of a landing rolls as on smooth ground. Very small | `wheel_contact_surfaces` in `skeleton_feedback.hpp`, the vote in `main.cpp` |
 | 30 | Every contact point of board and body with the ground goes to the solver. Buffer 82653028 and ground job 82655058 | Points of one flat patch (same two bodies, facing within 0.999, within 1 cm of one plane) are thinned to four. 82779D60, 82779E40, 82779EB0 | The deck or a fallen body lying on finely cut ground shares its weight over more points. Wheels rarely have more than four | `DeckProfile::thins_ground_contacts`, set by `skate2_deck` |
 | 31 | No contact at a closed corner of the ground mesh. 8292D550 | The contact stays, tilted, when one edge there bends outward and the other inward by 14 to 90 degrees (cosine 0.97 to 0.001). 82AD3130 -> 82AD2E00 | A ledge that runs into a wall or a bank has no contact exactly in that corner. Small | `FixupSettings::bends_disabled_corners`, set by `skate2_deck` |
+| 32 | A foot over the deck's area but under its top is lifted onto it from any depth. 829A5020 | Only from less than 0.3 m under it. 82BF0F38 | After a bail or a bad catch, feet that ended up under the board come out on top of it. On a normal ride the feet are never that deep | `SettingsPost::depth` in `foot_ik.hpp` |
+| 33 | The trick graph can get the leg ready for a one-foot footplant from 0.5 s before the foot touches until it does. 82ABE2D0 | Until 0.1 s before. 82BBD7F0 | A footplant that is found very late still gets its leg pose | `footplant_prepare_from` in `stock_gameplay.hpp`, `Footplant::publish` |
 
 ### What Skate 2 does not have
 
@@ -100,6 +102,17 @@ program or graph, so with Skate 2's trick flow (section 1) they cannot start her
 
 Turning the body half round while jumping off the board in the air (`AirDismounting`, 82BDE8F8; Skate 2's 82993A40 has no such step) belongs to
 Skate 3's off-board clips, which stay.
+
+### Different, and not built
+
+| Skate 2 | Skate 3 | Why not |
+|---|---|---|
+| With only part of the body on the drives, the bones pull twice as hard (8299F928), and the body is pushed back by its first part at half height (829960A4) | Once as hard (82BEB6F8); by an extra part (82BDA074) | Only while walking (the flag is set by 82BA8C00 / 82D913C0 alone), and walking stays Skate 3's (section 1) |
+| Jumping onto the board from the feet is given up for an obstacle more than 0.5 m over the path (82B9BC78) | More than 0.1 m (82D79948) | The same |
+| Being put somewhere else always starts riding anew (82BBF378) | Only when not riding already (82DB8DD4) | Only after a teleport; the board is set down and stands still in both |
+| A skater whose hips move faster than about 71 m/s is set up again (8299ACDC, `MaxVelOfHipsBeforeRespawn` 5000) | Only when a number is broken (82BE6B78) | Community Edition has neither check. It is a guard against a broken state, not skating |
+| In the air the board can be put back under the skater when it shoots off (8297A020: faster than 25 m/s, more than 5 m) | Not while only its turning is driven (82C05674) | Community Edition has no such step. The same kind of guard |
+| Online, a fallen skater also hits riding boards and other fallen skaters (82645550) | Does not (82767B38) | OPEN: online only and read by one helper only. Two players may ride on different sets, so who hits whom needs one rule for both; until then Skate 3's |
 
 ## 3. Proven the same
 
@@ -164,7 +177,7 @@ Same steps in the same order; what differs is the numbers, which the data brings
   82D3B990. The prediction of the impact looks 2 s ahead (Skate 3: 3 s). Skate 3 starts a fall off the feet near the walking speed (82BE75B0), Skate 2 does not;
   built with row 27.
 - **What the body touches** 8298AF98 / 82BD4A30, the ground it ignores 8298BE60, squashed between two things 8298BBC8 / 82BD5770, how far the pose is off
-  8298BFA8 / 82BD5A00, after the physics 8298DBF8 / 82BD80D8, the pose's drives 8299F680 / 82BEB488, the clip's marks 829902A8 / 82BDA0D0, the shared
+  8298BFA8 / 82BD5A00, after the physics 8298DBF8 / 82BD80D8, the pose's drives 8299F680 / 82BEB488 (on the board), the clip's marks 829902A8 / 82BDA0D0, the shared
   part of all grinds 82B63808 / 82D3F4E8. One number differs only while already falling: how hard a touch counts for the sounds.
 - **Which state comes next** 82BA2178 / 82D8ADE8, every state on the board apart from rows 22 to 24: riding, slide, revert, clip on the ground, both
   air states, grinds, leaving a grind, plants; off the ground 82BA33F0 / 82D8BD50, board moved by the clip 82991CD0 / 82BDC6C8, which grind 82BA31C8 /

@@ -8,6 +8,7 @@
 // anim::StockCollections loads from db.big.
 // Usage: skate3_plants_tests TRACE.txt DB.BIG (exit 0 "skip" when either is absent).
 #include "plants.hpp"
+#include "skate3/anim/motion/stock_gameplay.hpp"
 #include <cmath>
 #include <cstdio>
 #include <deque>
@@ -347,6 +348,18 @@ bool skate2_checks() {
     s.foot_volume_y_offset = 0.02f;
     s.request_reach = s.contact_weight = flat(1.f);
     pl::Footplant fp(s);
+    namespace gp = skate3::anim::motion::stock;
+    gp::GameplayCondition prepare;
+    prepare.kind = gp::GameplayCondition::Kind::PrepareFootplant;
+    const auto prepares = [&](float time, float from) {
+        gp::GameplayConditions now;
+        now.footplant_contact_time = time;
+        now.footplant_prepare_from = from;
+        return *gp::evaluate_physical(prepare, now);
+    };
+    check(prepares(0.f, 0.f) && prepares(0.5f, 0.f) && !prepares(0.51f, 0.f) && !prepares(fp.publish().contact_time_208, 0.f),
+          "footplant: the leg gets ready in the last 0.5 s");
+    check(!prepares(0.05f, 0.1f) && prepares(0.1f, 0.1f), "footplant: Skate 3 stops at 0.1 s");
     pl::FootplantFrame f;
     f.flags_2480 = 0x0400'0000u;
     f.up_544 = up;

@@ -706,6 +706,7 @@ struct Footplant {
     Publication publish() const {
         Publication p; // the ProcessOutput reset values (82DE53F0)
         p.state_83 = perform || flag_627;
+        if (settings.skate2) p.contact_time_208 = -1.f; // both games' real reset value (82335E8C, 82DE2FD4); only Skate 2 asks for times under 0.1
         if (hit) {
             p.contact_time_208 = contact_time;
             p.duration_212 = scalar_596;

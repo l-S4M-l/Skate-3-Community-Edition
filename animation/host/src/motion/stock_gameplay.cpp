@@ -474,7 +474,7 @@ std::optional<bool> evaluate_physical(const GameplayCondition& condition, const 
     // Factory 82BCB308 -> VT 82321070 slot 48 = 82BBD888 (Air 448 and Air 212).
     case Kind::FootPlanting: return p.footplant_active && p.footplant_duration >= 0.f;
     // 82BBD7F0, literals 820641A8 and 8209975C.
-    case Kind::PrepareFootplant: return p.footplant_contact_time >= 0.1f && p.footplant_contact_time <= 0.5f;
+    case Kind::PrepareFootplant: return p.footplant_contact_time >= p.footplant_prepare_from && p.footplant_contact_time <= 0.5f;
     case Kind::NewHandplantPosition: return (p.handplant_flags & 0x40000000u) != 0; // 82BBDB98
     case Kind::PlayHandplant: {
         // 82BBDA98 subtracts one simulation tick before the comparison.

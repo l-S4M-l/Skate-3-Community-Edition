@@ -1767,6 +1767,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     gameplay.footplant_active = plants && publication->footplant_448;
     gameplay.footplant_duration = plants ? publication->footplant_duration_212 : 0.f;
     gameplay.footplant_contact_time = plants ? publication->footplant_contact_time_208 : 0.f;
+    if (plants && I.collections->physics_set() == PhysicsSet::skate2) gameplay.footplant_prepare_from = 0.f;
     // ==== end plants ====
     gameplay.time_to_skitch = -1.f;      // REF ground update: no skitch target writes -1
     gameplay.skitch_transition_time = I.profile.skitch_transition_time; // REF

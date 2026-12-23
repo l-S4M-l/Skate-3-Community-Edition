@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -857,6 +858,7 @@ struct Settings {
 struct SettingsPost {
     float minimum_board_up{}; // physics_animation/default layout 780 (PostIKMinYAxisVal)
     float wipeout_height{}, riding_height{}; // Global212 layout 412 / 416 (FeetRelativeHeight*)
+    float depth{0.3f}; // 82BF0F38: a foot further under the deck stays there; Skate 2 (829A5020) has no such limit
 };
 
 // 82BED418 class F2BD493E -> physics_skeletonik/default; each vector keeps its
@@ -888,7 +890,8 @@ inline Settings load_settings(const anim::StockCollections& d) {
 }
 inline SettingsPost load_post_settings(const anim::StockCollections& d) {
     return {d.real("physics_animation", "default", "PostIKMinYAxisVal"), d.real("animation", "default", "FeetRelativeHeightWipeout"),
-            d.real("animation", "default", "FeetRelativeHeightOnDeck")};
+            d.real("animation", "default", "FeetRelativeHeightOnDeck"),
+            d.physics_set() == PhysicsSet::skate2 ? std::numeric_limits<float>::infinity() : 0.3f};
 }
 
 // ==== hippy ==== SkeletonIK::FillPhysOut_FeetDeckInteraction 82BF22A0 (skate-core
@@ -1094,7 +1097,7 @@ inline std::optional<V4> post_contact_target(const Frame& board, const V4& foot,
         angle = maximum - angle >= 0.f ? angle : maximum;
         height = std::fma(distance, post_contact_detail::tangent(angle), height);
     }
-    if (midpoint[1] >= height || midpoint[1] <= height - bits(0x3E99999Au)) return std::nullopt;
+    if (midpoint[1] >= height || midpoint[1] <= height - post.depth) return std::nullopt;
     V4 result = animated_board_position;
     result[1] = height;
     return transform_point(board, result);

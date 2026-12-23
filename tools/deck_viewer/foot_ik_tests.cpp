@@ -218,6 +218,11 @@ void post_physics_puts_the_contact_foot_on_the_board() {
     in.board_body_flag_868 = false;
     const auto none = ik::post_physics_update(state, air, geometry, settings, post, in);
     CHECK(!none[0] && !air.written[15]);
+    // A foot 0.4 m under the deck stays there in Skate 3 (82BF0F44); Skate 2 lifts it onto the deck from any depth.
+    const auto lifted = [&] { return ik::post_contact_target(ref::kIdentity, {0.f, -0.3f, 0.f, 0.f}, {}, {}, false, settings, post); };
+    CHECK(!lifted());
+    post.depth = std::numeric_limits<float>::infinity();
+    CHECK(lifted() && (*lifted())[1] == 0.1f);
 }
 // research/FOOT_FLOAT.md: a planted foot whose leg is a little short of the deck. The physics pose stays TU3's (no correction);
 // the pose to draw has the foot on the deck, the other foot where it was and the body lowered by the shortfall alone.

@@ -95,6 +95,7 @@ struct GameplayConditions {
     bool footplant_active{};
     float footplant_duration{};
     float footplant_contact_time{};
+    float footplant_prepare_from{0.1f}; // 820641A8; Skate 2 (82ABE324) prepares down to the contact itself, 0
     float time_to_skitch{};
     float skitch_transition_time{};
     float time_to_land{};          // PhysOutAir +184
