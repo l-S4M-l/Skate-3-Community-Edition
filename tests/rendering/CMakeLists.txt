@@ -11,6 +11,12 @@ add_executable(skate3_weather_tests weather_tests.cpp)
 target_include_directories(skate3_weather_tests PRIVATE "${SKATE3_REPO_ROOT}/renderer/include")
 add_test(NAME weather_system COMMAND skate3_weather_tests)
 
+# ==== gpu compatibility ==== render/card_limits.hpp against the limits of 28 real AMD, Intel and NVIDIA cards (gpu_cards.tsv); header only
+add_executable(skate3_gpu_card_limits_tests gpu_card_limits_tests.cpp)
+target_include_directories(skate3_gpu_card_limits_tests PRIVATE "${SKATE3_REPO_ROOT}/renderer/include")
+target_compile_definitions(skate3_gpu_card_limits_tests PRIVATE SKATE3_GPU_CARDS="${CMAKE_CURRENT_SOURCE_DIR}/gpu_cards.tsv")
+add_test(NAME gpu_card_limits COMMAND skate3_gpu_card_limits_tests)
+
 # ==== baked reflections ==== render/reflection_probes.hpp: the probe picture's mapping, cube lookup and BC1 blocks; header only.
 add_executable(skate3_reflection_probe_tests reflection_probe_tests.cpp)
 target_include_directories(skate3_reflection_probe_tests PRIVATE "${SKATE3_REPO_ROOT}/renderer/include")

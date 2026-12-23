@@ -2,6 +2,7 @@
 #include "skate3/assets/local_cas_graphics.hpp"
 #include "skate3/io/long_path.hpp"
 #include "skate3/render/png_writer.hpp"
+#include "skate3/render/card_limits.hpp" // ==== gpu compatibility ====
 #include "skate3/render/host_sky.hpp"
 #include <intrin.h> // __cpuid (==== shader log ==== the system line)
 #include "skate3/render/game_closing.hpp" // ==== closing ====
@@ -311,7 +312,6 @@ constexpr std::size_t host_max_neon = 6, host_neon_points_per = 5; // map.frag h
 constexpr float neon_light_range = 8.f, neon_light_soft = 0.6f, neon_light_strength = 7.5f; // x 2.5 after the user's first look
 // The neon paths' tubes (append_neon_path): quads round a tube, rings in each end cap.
 constexpr int neon_path_sides = 10, neon_path_cap_rings = 3;
-constexpr std::size_t map_extra_sampled_images = 17; // bindings 4..27, excluding samplers and buffers
 
 struct LampShadowFrame {
     std::array<Mat4, host_lamp_shadow_tiles> transforms{};
@@ -446,6 +446,7 @@ struct ShadowUniform {
     std::uint32_t host_lamp_far[4];       // xy: the volume's lamps a dynamic pixel takes from it, z 1 = this frame, w its share (float bits)
 };
 static_assert(sizeof(ShadowUniform) <= shadow_uniform_stride);
+static_assert(sizeof(ShadowUniform) == frame_block_bytes); // (card_limits.hpp: checked against real cards)
 // ==== weather ==== weather_fall.vert / weather_bolt.vert's block (renderer/shaders/weather.glsl, std140)
 struct WeatherUniform {
     float view_projection[16];
@@ -1566,7 +1567,7 @@ struct VulkanRenderer::Impl {
     // (map_fixed_slots textures, map_fixed_cubes cubes; the unused descriptors are white as before) serves every map that fits it, its
     // pipelines are compiled once, started when the renderer is created (prepare_map_pipelines) and kept for the renderer's life.
     // A map that does not fit takes the old per-map layout. HOST: no shader, pipeline state, draw or descriptor content changes.
-    static constexpr std::size_t map_fixed_slots_wanted=16384,map_fixed_cubes_wanted=64;
+    static constexpr std::size_t map_fixed_slots_wanted=map_texture_slots,map_fixed_cubes_wanted=map_cube_slots; // (card_limits.hpp)
     std::size_t map_fixed_slots=0,map_fixed_cubes=0; // 0: no fixed layout (the device limits are too small)
     enum MapPipeline : std::size_t {mp_char_opaque,mp_char_blend,mp_hair_back,mp_hair_front,mp_world_opaque,mp_world_blend,mp_foreground,
                                     mp_ghost_depth,mp_ghost_blend,mp_park_mask,mp_park_char_mark,mp_char_blend_depth,
@@ -1987,7 +1988,7 @@ struct VulkanRenderer::Impl {
     static constexpr std::uint32_t god_ray_size = 2048;
     static constexpr float god_ray_half = 60.f, god_ray_snap = 8.f;
     struct GodRayPush { float ivp[16]; float rows[3][4]; float b[4]; }; // b: size, stage, the packed colour and strength
-    static_assert(sizeof(GodRayPush) == 128);
+    static_assert(sizeof(GodRayPush) == push_constant_bytes); // the largest (card_limits.hpp)
     VkPipeline god_ray_pipeline = VK_NULL_HANDLE, god_ray_composite_pipeline = VK_NULL_HANDLE;
     VkImage god_ray_image = VK_NULL_HANDLE;
     VkDeviceMemory god_ray_memory = VK_NULL_HANDLE;
@@ -2275,9 +2276,9 @@ struct VulkanRenderer::Impl {
             const std::uint64_t uab = uab_images && uab_allowed ? std::min<std::uint64_t>({p12.maxPerStageDescriptorUpdateAfterBindSampledImages, p12.maxDescriptorSetUpdateAfterBindSampledImages,
                                                                              p12.maxPerStageUpdateAfterBindResources > 64 ? p12.maxPerStageUpdateAfterBindResources - 64u : 0u})
                                                  : 0;
-            const std::uint64_t fixed_layout = map_fixed_slots_wanted + map_fixed_cubes_wanted + map_extra_sampled_images;
-            texture_arrays_uab = plain < fixed_layout && uab > plain;
-            texture_array_limit = texture_arrays_uab ? uab : plain;
+            const TexturePlan plan = texture_plan(plain, uab); // (card_limits.hpp)
+            texture_arrays_uab = plan.update_after_bind;
+            texture_array_limit = plan.textures;
             texture_array_samplers = texture_arrays_uab ? std::min(p12.maxPerStageDescriptorUpdateAfterBindSamplers, p12.maxDescriptorSetUpdateAfterBindSamplers)
                                                         : std::min(limits.maxPerStageDescriptorSamplers, limits.maxDescriptorSetSamplers);
             v12.descriptorBindingSampledImageUpdateAfterBind = texture_arrays_uab ? VK_TRUE : VK_FALSE; // the device below is made with it
