@@ -350,6 +350,37 @@ void contact_force_and_auto_jump() {
     const auto none = wr::wall_ride_response(s, p, f, old);
     check(!none.active_2731 && none.tag_16_force.force_world.y == 0.f, "no wall contact record, no response");
 }
+// ==== skate 1 / 2 physics ==== S2 8297E208 against S3 82D93DF0 on the same wall.
+void skate_2_wall_ride() {
+    gr::WallRideSettings s;
+    for (std::size_t i = 0; i < 8; ++i) { s.anti_gravity_vs_time.x[i] = static_cast<float>(i); s.anti_gravity_vs_time.y[i] = 0.1f; }
+    s.max_dot_floor_wall = 0.5f; s.foot_force_time = 0.09f; s.auto_jump_height = 0.6f; s.max_time = 1.f;
+    s.velocity_time_to_consider = 0.25f; s.auto_jump_y_down_scalar = 0.5f; s.auto_jump_force = 3.f;
+    const wr::Skate2WallRide own{0.5f, 0.71f, 0.05f};
+    wr::WallRidePhysical p{{1.f, 0.f, 0.f, 0.f}, {1.f, 0.f, 0.f, 0.f}, {2.f, -8.f, 4.f, 0.f}, 8.f, -9.81f, 9.f, 0};
+    gr::GroundContactFrame f;
+    f.scalar_2752 = 0.1f;
+    const V old{9.f, 9.f, 9.f, 9.f}, deck{0.f, 1.f, 0.f, 0.f};
+    float floor_y = 0.5f;
+    const auto run = [&](bool floor) {
+        return wr::skate2_wall_ride_response(s, own, p, deck, f, old, [&](const V& a, const V& b) -> std::optional<wr::BoardProbeHit> {
+            check(a == V{0.05f, 1.f, 0.f, 0.f} && std::fabs(b[1] + 3.f) < 1e-5f, "the wall line runs 4 m down from the deck");
+            if (!floor) return std::nullopt;
+            return wr::BoardProbeHit{{0.05f, floor_y, 0.f, 0.f}, {0.f, 1.f, 0.f, 0.f}, 0u};
+        });
+    };
+    const auto held = run(false);
+    check(held.active_2731 && std::fabs(held.tag_16_force.force_world.y - 7.848f) < 1e-5f && !held.animated_board_2708 && held.vector_2688 == old,
+          "no floor below: Skate 2 still holds the board on the wall");
+    check(!wr::wall_ride_response(s, p, f, old).active_2731, "no floor below: Skate 3 does not");
+    check(run(true).animated_board_2708 && run(true).vector_2688 == V{3.f, -4.f, 4.f, 0.f}, "a fall of 8 m/s is scaled too");
+    floor_y = -2.9f; p.velocity = {0.f, 0.f, 2.f, 0.f}; p.speed = 2.f; f.scalar_2756 = 0.5f;
+    check(!run(true).animated_board_2708, "slow and high on the wall: Skate 2 stays on it");
+    f.scalar_2756 = 1.01f;
+    check(run(true).animated_board_2708, "past WallRideMaxTime it jumps");
+    p.board_normal = {0.8f, 0.6f, 0.f, 0.f};
+    check(!run(true).active_2731, "a wall past WallRideMaxWallY is ground");
+}
 // launch.rs wall_jump_selector_receives_launch_velocity_and_physical_anchors.
 void wall_jump_packet() {
     tr::SelectorSettings settings;
@@ -426,6 +457,7 @@ int main(int argc, char** argv) {
         if (argc >= 3 && std::string(argv[1]) == "--vs-rust") return vs_rust(argv[2], argc >= 4 ? argv[3] : "");
         wall_probe_gates_and_miss_retention();
         contact_force_and_auto_jump();
+        skate_2_wall_ride();
         wall_jump_packet();
         toolkit_filtered_normal();
         board_ground_other_entity_flags();

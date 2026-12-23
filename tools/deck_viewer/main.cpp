@@ -9846,7 +9846,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(riding){ // ==== wallride ==== ground_phase.rs WallRidePhysical (Processed464 / 544 / 400, toolkit mass, 2648, 2652, 2556)
                 const wr::WallRidePhysical wall{normal,up,velocity,t.mass,realistic_gravity_y() /* Processed2648 reset value (==== Realistic Mod ====) */,speed_2652,wheel_count};
                 services.wall_response=[&,wall](const gr::GroundContactFrame& frame,const rf::V4& previous){
-                    const auto r=wr::wall_ride_response(riding->wall_ride,wall,frame,previous);
+                    // ==== skate 1 / 2 physics ==== Skate 2 casts its wall line here, in the same tick
+                    const auto r=riding->skate2_wall_ride
+                        ?wr::skate2_wall_ride_response(riding->wall_ride,*riding->skate2_wall_ride,wall,t.position,frame,previous,
+                                                       [&](const rf::V4& a,const rf::V4& b){return wr::world_probe_hit(*trajectory_world,a,b);})
+                        :wr::wall_ride_response(riding->wall_ride,wall,frame,previous);
                     if(r.active_2731)++wall_contact_ticks;
                     if(r.active_2731||wallride_trace)
                         std::cout<<"WALLRIDE tick "<<lab.ticks()<<": contact "<<r.active_2731<<" probe "<<frame.flag_8084<<" | normal "<<wall.board_normal[0]<<','
