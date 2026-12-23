@@ -13712,7 +13712,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                              <<") into "<<into<<" (deck) normal "<<frame.board_contact_normal[0]<<','<<frame.board_contact_normal[1]<<','<<frame.board_contact_normal[2]
                              <<" pose error "<<frame.maximum_pose_error<<" closing "<<rf::length(frame.closing_velocity)<<" contacts "<<int(o.board_ground.part_contact_count)<<'\n';
                 }
-                const auto ri=wipeout_p.request_input();
+                const auto ri=wipeout_p.request_input(o.s.skate2);
                 wipeout_wiping_out=wpo::wo::requests_wipeout(o.requests,ri);
                 publication.state_59=(wipeout_p.flags_2468&0x0004'0000u)!=0u;
                 publication.state_65=wipeout_wiping_out;

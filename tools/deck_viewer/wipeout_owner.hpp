@@ -554,7 +554,7 @@ struct Processed {
     V walking_velocity_944{};            // the completed on-foot tick's walking velocity, read under 2488 bit 21
     V living_world_push_1520{};          // Processed+0x5F0: the takedown's unit direction (Actor ExternalPlayerImpulse), read under 2468 bit 2
     std::int32_t jump_fix_frames{};      // Player1308
-    wo::RequestInput request_input() const { return {flags_2468, flags_2476, flags_2480, flags_2484, up_544[1], category_2512}; }
+    wo::RequestInput request_input(bool skate2) const { return {flags_2468, flags_2476, flags_2480, flags_2484, up_544[1], category_2512, skate2}; }
 };
 
 // wipeout/observations.rs Frame from the completed owners.

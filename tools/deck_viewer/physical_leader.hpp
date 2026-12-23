@@ -1720,7 +1720,7 @@ private:
             const rf::V4 ground{dv[0] - n[0] * along, dv[1] - n[1] * along, dv[2] - n[2] * along, 0.f};
             o.landing_angle_2736 = wpo::wo::travel_angle(deck_forward_96_, ground, n, out.reckoning_ground[1]);
         }
-        const auto ri = wp_.request_input();
+        const auto ri = wp_.request_input(o.s.skate2);
         wants_wipeout_ = wpo::wo::requests_wipeout(o.requests, ri);
         wants_runout_ = wpo::wo::requests_runout(o.requests, ri);
         if (o.requests.reasons != before) {

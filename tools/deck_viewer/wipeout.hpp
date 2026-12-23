@@ -160,12 +160,13 @@ struct RequestInput {
     std::uint32_t flags_2468{}, flags_2476{}, flags_2480{}, flags_2484{};
     float animation_up_y{};
     std::uint32_t category{};
+    bool skate2 = false; // S2 82334668: a boardslide that stalls on a rail (10) is a fall, and the get-off button does not end a grind
 };
 // 82DB9188: count reflects individual triggers, not unique reasons.
 inline bool requests_runout(const Requests& s, const RequestInput& f) {
-    return (s.count == 1 && (s.reasons[2] || s.reasons[24] || s.reasons[10]) && (f.flags_2468 & (1u << 5)) == 0u &&
+    return (s.count == 1 && (s.reasons[2] || s.reasons[24] || (s.reasons[10] && !f.skate2)) && (f.flags_2468 & (1u << 5)) == 0u &&
             (f.flags_2476 & (1u << 26)) == 0u && std::fabs(f.animation_up_y) > bits(0x3F4F5C29u)) ||
-           ((f.flags_2484 & (1u << 12)) != 0u && f.category == 400u);
+           (!f.skate2 && (f.flags_2484 & (1u << 12)) != 0u && f.category == 400u);
 }
 // 82DB9100 first excludes runout, then combines reason OR with 2480 bit 3.
 inline bool requests_wipeout(const Requests& s, const RequestInput& f) {

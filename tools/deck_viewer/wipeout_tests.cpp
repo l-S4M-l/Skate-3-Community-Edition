@@ -69,6 +69,17 @@ void a_single_closing_request_runs_out() {
     check(wo::requests_runout(q, upright) && !wo::requests_wipeout(q, upright), "a single reason-2 request is a runout");
     q.request(2, 0.f);
     check(!wo::requests_runout(q, upright) && wo::requests_wipeout(q, upright), "the counter counts triggers, not reasons");
+    // S2 82334668 against 82DB9188: a boardslide that stalls on a rail asks with 10.
+    wo::Requests stall;
+    stall.request(10, 0.f);
+    wo::RequestInput grinding{0u, 0u, 0u, 0u, 0.99f, 400u};
+    check(wo::requests_runout(stall, grinding), "Skate 3 steps off a stalled boardslide");
+    grinding.skate2 = true;
+    check(!wo::requests_runout(stall, grinding) && wo::requests_wipeout(stall, grinding), "Skate 2 falls");
+    grinding.flags_2484 = 1u << 12;
+    check(!wo::requests_runout({}, grinding), "the get-off button does nothing in Skate 2's grind");
+    grinding.skate2 = false;
+    check(wo::requests_runout({}, grinding), "and steps off in Skate 3's");
 }
 // tests.rs: the cooldown has the native initial and teleport lifetimes; GroundAnimation checks run during it.
 void cooldown_lifetimes_and_ground_animation_extra_checks() {
