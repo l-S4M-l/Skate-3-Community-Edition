@@ -222,6 +222,7 @@ struct BonelessSettings {
                 s.curves[g].y[i] = fb(w[12 + i]);
             }
         }
+        if (d.physics_set() == PhysicsSet::skate2) s.host_forward_floor = 0.f; // Skate 2's launch 82B729C0 has no least forward speed
         return s;
     }
 };

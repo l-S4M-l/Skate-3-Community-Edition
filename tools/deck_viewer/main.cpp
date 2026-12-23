@@ -15322,7 +15322,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 plants->footplant.settings.max_descending_speed=tv(Tune::footplant_damage,st.footplant->max_descending_speed);
                 plants->footplant.settings.release_outward_speed=tv(Tune::footplant_forever,st.footplant->release_outward_speed);
                 if(t.tuned(Tune::nocomply_pop))for(auto& y:plants->boneless_settings.curves[0].y)y*=r(Tune::nocomply_pop);
-                plants->boneless_settings.host_forward_floor=tv(Tune::nocomply_speed,1.92f);}
+                plants->boneless_settings.host_forward_floor=tv(Tune::nocomply_speed,st.boneless->host_forward_floor);}
             // off-board: Gravity 2 (its gravity), Jumping Gravity, Jump Height / Forward, jog / run / sprint, the stride thresholds, the
             // hippy jump (height, gravity, the landing speed that bails) and the landing helper (BodySpinDeltaAuto)
             if(offboard){if(!st.offboard_settings){st.offboard_settings=offboard->settings;st.offboard_gravity=offboard->gravity;st.landing_settings=offboard->landing_runtime.settings;}
