@@ -1,5 +1,6 @@
 """Hidden scripted runs of the deck viewer and the per-tick record they leave (--tu3-words), for stock_gate.py and measure.py."""
-import hashlib, os, shutil, struct, subprocess, sys, time
+import ctypes, hashlib, os, re, shutil, struct, subprocess, sys, threading, time
+from ctypes import wintypes
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -13,16 +14,41 @@ class UserPlaying(Exception):
 
 
 def game_processes():
-    """(pid, command line) of every running Skate process on this PC."""
-    out = subprocess.run(["powershell", "-NoProfile", "-Command",
-                          "Get-CimInstance Win32_Process -Filter \"Name like '%skate%.exe'\" | % { \"$($_.ProcessId)`t$($_.CommandLine)\" }"],
-                         capture_output=True, text=True, check=True).stdout
-    return [tuple(line.split("\t", 1)) for line in out.splitlines() if "\t" in line]
+    """(pid, name, command line) of every running game on this PC, with the runs of the Skate 2 port's test program.
+    Asks Windows directly: a PowerShell for every check took 10 s and more on a busy PC."""
+    k, nt, found = ctypes.WinDLL("kernel32"), ctypes.WinDLL("ntdll"), []
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    k.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+    nt.NtQueryInformationProcess.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.ULONG, ctypes.c_void_p]
+    pids, used = (wintypes.DWORD * 16384)(), wintypes.DWORD()
+    if not k.K32EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(used)):
+        raise OSError("Windows does not list the running programs")
+    for pid in pids[:used.value // 4]:
+        h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            continue
+        path, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+        k.QueryFullProcessImageNameW(h, 0, path, ctypes.byref(size))
+        name = path.value.rsplit("\\", 1)[-1].lower()
+        if name in ("skate 3.exe", "skate3_deck_viewer.exe") or name.startswith("skate2_core-"):
+            text = ctypes.create_string_buffer(65552)  # ProcessCommandLineInformation: a UNICODE_STRING, then its text
+            bad = nt.NtQueryInformationProcess(h, 60, text, len(text), None)
+            # an unreadable command line has no --hidden in it, so it counts as the user's game
+            found.append((pid, name, "" if bad else text.raw[16:16 + struct.unpack_from("<H", text)[0]].decode("utf-16-le")))
+        k.CloseHandle(h)
+    return found
+
+
+def is_the_users(process):
+    """A game window somebody plays in: a real game program without --hidden (the port's test program has no window)."""
+    _, name, command = process
+    return not name.lower().startswith("skate2_core-") and "--hidden" not in command
 
 
 def running_unless_played():
     running = game_processes()
-    if any("--hidden" not in line for _, line in running):
+    if any(map(is_the_users, running)):
         raise UserPlaying("a game without --hidden is running: the user is playing, no test runs now")
     return running
 
@@ -36,7 +62,7 @@ def wait_for_slot(limit=2, patience=900):
             return
         if time.time() - began > patience:
             raise TimeoutError(f"{len(running)} hidden runs have been going for {patience} s: {running}")
-        time.sleep(2)
+        time.sleep(5)
 
 
 def sha(*parts):
@@ -61,15 +87,20 @@ def install(exe):
     return target
 
 
+starting = threading.Lock()  # two of our own starts never take the same free slot
+
+
 def watched(command, seconds, **how):
-    """Runs a command of ours; stops it when it takes too long (-1) or when the user starts a game (UserPlaying)."""
-    p = subprocess.Popen(command, stdin=subprocess.DEVNULL, stderr=subprocess.STDOUT,
-                         creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS | subprocess.CREATE_NO_WINDOW, **how)
+    """Runs a command of ours once a slot is free; stops it when it takes too long (-1) or when the user starts a game (UserPlaying)."""
+    with starting:
+        wait_for_slot()
+        p = subprocess.Popen(command, stdin=subprocess.DEVNULL, stderr=subprocess.STDOUT,
+                             creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS | subprocess.CREATE_NO_WINDOW, **how)
     began = time.time()
     try:
         while time.time() - began < seconds:
             try:
-                return p.wait(5)
+                return p.wait(10)
             except subprocess.TimeoutExpired:
                 running_unless_played()
         return -1
@@ -89,12 +120,22 @@ def run(exe, map_name, args, out, seconds=300):
                "--physics-mode", "easy", "--profile-dir", str(out / "profile"), "--career-progress-save", str(out / "career.s3host"),
                "--tu3-words", str(out / "words.bin"), "--state-hash", *map(str, args)]
     with open(out / "log.txt", "wb") as log:
-        return watched(command, seconds, cwd=Path(exe).parent, env=env, stdout=log)
+        code = watched(command, seconds, cwd=Path(exe).parent, env=env, stdout=log)
+    cut_to_script(out)
+    return code
+
+
+def cut_to_script(out):
+    """Drops the ticks after the script: they belong to the few frames shown in real time, so a busy PC makes more or fewer of them."""
+    done = re.search(r"SCRIPT_DONE ticks=\d+ \(lab ticks \d+\.\.(\d+)\)", (out / "log.txt").read_text(errors="replace"))
+    words = out / "words.bin"
+    if done and words.exists():
+        words.write_bytes(words.read_bytes()[:max((t.end for t in ticks(words) if t.tick < int(done[1])), default=0)])
 
 
 class Tick:
     """One tick of a --tu3-words file (tools/deck_viewer/tu3_words.hpp)."""
-    __slots__ = ("tick", "state", "trucks", "before", "forces", "after", "contacts", "parts")
+    __slots__ = ("tick", "state", "trucks", "before", "forces", "after", "contacts", "parts", "end")
 
     def deck(self, word):  # three floats of the deck body after the step
         return struct.unpack_from("<3f", self.after, (6 * BODY + word) * 4)
@@ -123,6 +164,7 @@ def ticks(path):
         at += parts
         if at > size:
             raise ValueError(f"{path}: cut short in tick {t.tick}")
+        t.end = at
         yield t
 
 

@@ -59,9 +59,9 @@ class Pads:
 
 
 def scaled(p):
-    """A pattern point as the raw stick that the game's own dead zone (0.25, then 1 / 0.75) turns back into that point."""
+    """A pattern point as the raw stick that the game's own dead zone (0.25, full at 0.95) turns back into that point."""
     m = math.hypot(*p)
-    r = 0.25 + 0.75 * min(m, 1.0)
+    r = 0.25 + 0.7 * min(m, 1.0)
     return p[0] / m * r, p[1] / m * r
 
 
@@ -81,7 +81,7 @@ def runs():
         p.mark(f"{n}").push()
     p.mark("roll-out").hold(2700)
     r["push-held"] = Pads().mark("held").hold(1200, buttons=A)
-    for name, x in (("carve-full", 1.0), ("carve-half", 0.625)):  # 0.625 raw = half after the dead zone
+    for name, x in (("carve-full", 1.0), ("carve-half", 0.6)):  # 0.6 raw = half after the dead zone
         r[name] = Pads().push(3).mark(name).hold(120, left=(x, 0)).hold(30)
     p = r["spin"] = Pads().push(2)  # the left stick held through a full ollie
     p.flick("Ollie", 60, left=(-1, 0)).hold(50, left=(-1, 0)).hold(120)
@@ -261,7 +261,6 @@ def trace(exe, column, name, pads):
     result = out / ("trace.tsv" if port else "words.bin")
     if (out / "done").exists():
         return result
-    ce_run.wait_for_slot()
     script = WORK / "scripts" / f"{column}-{name}" / "trace.txt"
     script.parent.mkdir(parents=True, exist_ok=True)
     script.write_text(text, newline="\n")
@@ -325,7 +324,7 @@ def selftest():
     got = measure("flips", pads, rows)
     assert abs(got["Kickflip: turned deg"] - 360) < 1e-6 and got["Kickflip: ticks from pop to catch"] == 33, got
     x, y = scaled((0, -1))
-    assert (x, y) == (0, -1) and abs(math.hypot(*scaled((0.3, 0.4))) - 0.625) < 1e-9
+    assert (x, y) == (0, -0.95) and abs(math.hypot(*scaled((0.3, 0.4))) - 0.6) < 1e-9
     for name, p in all_runs.items():
         assert p.lines and p.at < 6000, name
     print("selftest ok:", ", ".join(f"{n} {p.at}" for n, p in all_runs.items()))

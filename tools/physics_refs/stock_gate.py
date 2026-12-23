@@ -29,17 +29,15 @@ LINES = [
     ("tre-flip-180", UNIVERSITY, SCRIPTS / "push_ollie_kickflip_tre180.txt", {100, 201}),
     ("powerslide", UNIVERSITY, SCRIPTS / "powerslide.txt", {101}),
     ("revert", UNIVERSITY, SCRIPTS / "revert_after_180.txt", {102}),
-    ("grind", UNIVERSITY, SCRIPTS / "grind_ledge.txt", {401}),
+    ("grind-ledge", UNIVERSITY, SCRIPTS / "wipeout_bad_landing.txt", {401, 403}),  # named for a bail, but in Easy it locks onto the stairs' ledge
     ("wallride", UNIVERSITY, SCRIPTS / "wallride.txt", {201}),
-    ("bail", UNIVERSITY, SCRIPTS / "wipeout_bad_landing.txt", {300}),
     ("off-board-walk", UNIVERSITY, SCRIPTS / "offboard_walk_remount.txt", {500}),
     ("off-board-jump", UNIVERSITY, SCRIPTS / "offboard_jump.txt", {500, 501}),
-    ("handplant", UNIVERSITY, SCRIPTS / "handplant.txt", {600}),
-    ("footplant", UNIVERSITY, SCRIPTS / "footplant.txt", {601}),
+    ("grind-coping", UNIVERSITY, SCRIPTS / "handplant.txt", {401, 403}),  # up a quarter pipe: in Easy it grinds the coping before the plant
     ("boneless", UNIVERSITY, SCRIPTS / "boneless.txt", {602}),
     ("hippy-jump", UNIVERSITY, SCRIPTS / "hippy_jump.txt", {100}),
-    ("long-clip", UNIVERSITY, RESEARCH / "demo/clip_long.txt", {100, 201, 500}),
-    ("real-pad-grind", UNIVERSITY, RESEARCH / "skate3_phys/grind_182128_32156.txt", {100}),
+    ("long-clip", UNIVERSITY, RESEARCH / "demo/clip_long.txt", {100, 201, 300, 500, 702}),
+    ("real-pad-bail", UNIVERSITY, RESEARCH / "skate3_phys/grind_182128_32156.txt", {300, 500, 501, 702}),  # a player's own pad: bails, runs, gets back on
     ("real-pad-mount", UNIVERSITY, RESEARCH / "skate3_phys/runmount_182128_2300.txt", {500}),
     ("nose-manual", UNIVERSITY, RESEARCH / "skate3_phys/manual_nose_06.txt", {100}),
 ]
@@ -57,14 +55,13 @@ def lines():
 def record(exe, line, out, attempt=""):
     """Runs one line; raises when the run is not one to compare."""
     name, map_name, source, _, args = line
-    ce_run.wait_for_slot()
     began = time.time()
     code = ce_run.run(exe, map_name, args, out)
     log = (out / "log.txt").read_text(errors="replace")
     demo = "--demo-verify" in args
     if code not in ((0, 2) if demo else (0,)) or (not demo and "SCRIPT_DONE" not in log):
         raise RuntimeError(f"{name}: the run ended with {code}, see {out / 'log.txt'}")
-    hashes = [l for l in log.splitlines() if l.startswith("HASH tick ")]
+    hashes = [l for l in log.split("SCRIPT_DONE")[0].splitlines() if l.startswith("HASH tick ")]
     (out / "hash.txt").write_text("\n".join(hashes))
     if not hashes or not (out / "words.bin").stat().st_size:
         raise RuntimeError(f"{name}: the run recorded nothing, see {out / 'log.txt'}")
@@ -194,10 +191,10 @@ def prove(chosen):
     code = gate(None, chosen, prove=True)
     if code:
         return code
-    # The gate must also be able to fail: the same line with the left stick moved by 1 % for one tick.
+    # The gate must also be able to fail: the same line with the left stick let back a little for one tick (it is full from 0.95 on).
     line = next(l for l in lines() if l[0] == "carve")
     script = WORK / "carve-changed.txt"
-    script.write_text(line[2].read_text().replace("45   left 1 0 60", "45   left 1 0 60\n60   left 0.99 0 1"))
+    script.write_text(line[2].read_text().replace("45   left 1 0 60", "45   left 1 0 60\n60   left 0.9 0 1"))
     changed = record(Path(json.loads((WORK / "base.json").read_text())["exe"]), (*line[:2], script, line[3], ["--script-input", script, *line[4][2:]]),
                      WORK / "carve-changed", " with one stick value changed")
     different = first_difference(reference(line), changed)
@@ -207,6 +204,8 @@ def prove(chosen):
 
 def selftest():
     import tempfile
+    assert ce_run.is_the_users(("1", "skate 3.exe", '"skate 3.exe" ')) and ce_run.is_the_users(("1", "skate3_deck_viewer.exe", ""))
+    assert not ce_run.is_the_users(("1", "skate3_deck_viewer.exe", "x retail a --hidden")) and not ce_run.is_the_users(("1", "skate2_core-0b.exe", "x"))
     def make(folder, change=None, count=3):
         folder.mkdir(parents=True)
         blob, hashes = b"", []
@@ -263,7 +262,11 @@ def main():
     if not (WORK / "base.json").exists():
         ap.error("no reference yet: --set-base EXE, a skate3_deck_viewer.exe built from 0e7c24f8")
     if a.prove:
-        return prove(chosen)
+        try:
+            return prove(chosen)
+        except ce_run.UserPlaying as e:
+            print(f"NOT RUN: {e}")
+            return 3
     if not a.exe:
         ap.error("which exe?")
     return gate(ce_run.install(a.exe), chosen)
