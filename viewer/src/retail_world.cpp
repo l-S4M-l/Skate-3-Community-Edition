@@ -1,3 +1,4 @@
+#include "skate3/render/card_limits.hpp" // ==== gpu compatibility ==== the bank's size
 #include "retail_world.hpp"
 #include "skate3/io/long_path.hpp"
 #include "skate3/viewer/scene_sun.hpp"
@@ -199,7 +200,7 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std:
     const auto bank_id=static_cast<std::uint32_t>(map.textures.size()+1);
     // 96 words: 0..63 as before, 64..95 the skate.Park programs' inputs (written for those materials only).
     // 1024 wide (map.vert reads it so): at 256, Skate 2's ~44k materials made it 16.4k rows tall, past Intel's / AMD's 16384 limit.
-    constexpr std::uint32_t width=1024,words_per_material=96;
+    constexpr std::uint32_t width=render::bank_width,words_per_material=render::bank_words;
     const auto total=map.materials.size()*words_per_material;
     assets::SkateTexture bank;bank.name="__native_world_inputs";bank.width=width;
     bank.height=static_cast<std::uint32_t>((total+width-1)/width);bank.rgba.resize(std::size_t(width)*bank.height*4);
@@ -797,7 +798,7 @@ static void log_left(const assets::SkateMap& map,std::size_t i,std::string_view 
 // program): 0..3 m_params[1], 4..7 m_params[0], 8 macroOverlayUVScale, 9 macroOverlayOpacity, 10 diffuse2UVScale, 12 diffuse2,
 // 13 macrooverlay, 14 normal2 (texture ids, 0 = none), 31 'S2TR'.
 std::size_t apply_skate2_terrain(assets::SkateMap& map,const std::filesystem::path& skate2_data){
-    constexpr std::uint32_t width=1024,words_per_material=96,signature=0x53325452u; // 'S2TR' (width: apply_native_world's bank)
+    constexpr std::uint32_t width=render::bank_width,words_per_material=render::bank_words,signature=0x53325452u; // 'S2TR' (width: apply_native_world's bank)
     std::shared_ptr<const assets::AttribDatabase> vault;
     try{vault=assets::skate2_vault(skate2_data);}catch(const std::exception& e){std::cout<<"SKATE2_TERRAIN off: "<<e.what()<<'\n';return 0;}
     // the material bank: the native world's when the map has one, else a new one of the same layout

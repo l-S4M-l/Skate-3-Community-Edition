@@ -706,8 +706,11 @@ inline void message_box(const std::string& text, bool error) {
 // instead of Windows' missing-DLL box).
 inline bool vulkan_available() {
 #ifdef _WIN32
-    if (HMODULE m = LoadLibraryW(L"vulkan-1.dll")) { FreeLibrary(m); return true; }
-    return false;
+    // (vkQueueSubmit2: a loader left behind by an old driver has no Vulkan 1.3, and the first call would end the game with no message)
+    const HMODULE m = LoadLibraryW(L"vulkan-1.dll");
+    const bool works = m && GetProcAddress(m, "vkQueueSubmit2");
+    if (m) FreeLibrary(m);
+    return works;
 #else
     return true;
 #endif

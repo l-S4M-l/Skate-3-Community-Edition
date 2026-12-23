@@ -1,6 +1,6 @@
 """Synthetic adapter checks; no proprietary shader fixtures."""
 import unittest
-from generate_character_shader import adapt, make_bank, program_id, HEADER
+from generate_character_shader import adapt, early_gradients, make_bank, program_id, HEADER
 
 
 class CharacterAdapterTests(unittest.TestCase):
@@ -106,6 +106,21 @@ class CharacterAdapterTests(unittest.TestCase):
         self.assertTrue(proof['equation_roundtrip_exact'])
         self.assertIn('s3_decal_grad(sampler2D(xe_texture6_2d_u,', body)
         self.assertIn('s3_decal_grad(sampler2D(xe_texture6_2d_s,', body)
+
+    def test_reads_take_the_gradients_from_before_the_switch(self):
+        def program(write, uv, kind='texture'):
+            return (f'xe_var_registers[0] = inputs[0];\n{write}float _1 = xe_var_registers[0].{uv}.x + 0.0;\nfloat _2 = xe_var_registers[0].{uv}.y + 0.0;\n'
+                    f'vec3 _5 = vec3(_1, _2, 0.0);\nr = s3_{kind}_tex(sampler2D(a, b), _5, _3, _4);\n')
+        keep = 'vec4 _9 = xe_var_registers[0];\n_9.w = q;\nxe_var_registers[0] = _9;\n'
+        self.assertIn('s3_texture_tex(sampler2D(a, b), _5, s3_uv_dx.xy, s3_uv_dy.xy)', early_gradients('p', program(keep, 'xy')))
+        self.assertIn('s3_decal_tex(sampler2D(a, b), _5, s3_uv_dx.zw, s3_uv_dy.zw)', early_gradients('p', program('', 'zw', 'decal')))
+        self.assertIn('_5, s3_projected_dx, s3_projected_dy)', early_gradients('p', program(keep, 'zw', 'projected')))
+        with self.assertRaisesRegex(ValueError, 'the program changed'):
+            early_gradients('p', program(keep, 'zw'))
+        with self.assertRaisesRegex(ValueError, 'the program changed'):
+            early_gradients('p', program('xe_var_registers[0] = vec4(_7.x, xe_var_registers[0].y, xe_var_registers[0].z, xe_var_registers[0].w);\n', 'xy'))
+        with self.assertRaisesRegex(ValueError, 'not at one of the UVs'):
+            early_gradients('p', program('', 'xy').replace('registers[0].xy.y', 'registers[3].xy.y'))
 
     def test_banks_preserve_inputs_and_require_maps(self):
         data = {'g_charattributes_default': {'rows': []}, 'default_sh': {'rows': []},

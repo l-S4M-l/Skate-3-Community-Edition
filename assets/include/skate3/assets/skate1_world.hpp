@@ -163,17 +163,11 @@ std::optional<SkateTexture> read_skate1_photo(const std::filesystem::path& data_
 //    counter-clockwise, the clockwise (window space) triangles removed: the triangles TU3's cullmode 5 removes (research/CULLING.md),
 //    the port's culls_back. RasterizerState_Solid culls nothing (tree, decalparallaxmap, glare, ...); RasterizerState_CullMode_Back
 //    removes the counter-clockwise ones (only the ribbon effects' first pass, no world material).
-//  - decal_wrap: the effect's pass gives its `decal` texture a WRAP sampler state (`<SamplerState value="BilinearAniso8FilteredWrap"
-//    texture="decal"/>`: decaldetailspeclightmap, decalground, decalgroundlayereddiffuse, decalspecmap, decalterrain, decal2ground,
-//    decal2specmap and the stencil* ones): the decal tiles past its 0..1 coordinate. An effect that names no decal sampler
-//    (decallightmap, decalmap, decalenvironmentmap ...) leaves the port's clamp. User 2026-12-01: the Community Centre's mural mound
-//    (CCD_rampConcreteART, decal coordinate -0.15..1.15 x -1.06..2.06) drew its mural as smeared stripes with the clamp.
 //  - diffuse_scale: material_model `diffuse_scale` (1.7 for nearly every world material, through the inheritance chain): the factor
 //    of the lightmap ramp's colour in GetLightMap (common_lighting.h: lm_col = lightmapLUTTexture(lm_val) x diffuse_scale).
 struct Skate1MaterialRule {
     std::array<float, 2> uv_speed{};
     bool decal = false;
-    bool decal_wrap = false;
     std::array<float, 4> diffuse_scale{};
     std::string effect; // the first technique's effect name
     enum class Cull : std::uint8_t { unknown, none, clockwise, counter_clockwise };

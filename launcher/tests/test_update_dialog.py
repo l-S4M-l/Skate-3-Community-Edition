@@ -1,8 +1,10 @@
 """The update prompt, its progress window and the Settings rows (gui/update_dialog.py, MainWindow ==== updates ====)."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QLabel, QTextBrowser
+from PyQt5.QtWidgets import QLabel, QTextBrowser, QWidget
 
 from backend.release_signing import GAME_NAME, LAUNCHER_NAME
 from backend.updater import CheckResult, UpdateCancelled, UpdateError, parse_releases
@@ -84,3 +86,19 @@ def test_an_update_asked_in_the_game_always_ends_in_the_game(qtbot, services, mo
         window.update_and_play()
     assert len(played) == 3 and said[1:] == ["no connection"]
     assert not window.rollback_row.isHidden() and "build 5" in window.rollback_button.text()
+
+
+def test_launch_rows_keep_their_height(qtbot, services):
+    """The Updates row was squashed once the Roll back row showed (user, 2026-12-23): even in the smallest window every row of
+    Settings > Launch keeps the height it needs (the tab scrolls)."""
+    window = MainWindow(services); qtbot.addWidget(window)
+    window.setStyleSheet((Path(__file__).parents[1] / "assets" / "styles" / "main.qss").read_text(encoding="utf-8"))
+    window.setAttribute(Qt.WA_DontShowOnScreen); window.show()
+    window.rollback_row.show()
+    window.update_status.setText("This folder's build is not a GitHub release. Latest: playtest build 222222 (v.0.2.0)")
+    window.navigate(window.SETTINGS_PAGE); window.ui.settingsTabs.setCurrentIndex(1)
+    window.resize(1, 1); qtbot.wait(50)  # the smallest size the window allows
+    rows = [row for row in window.ui.settingsTabs.currentWidget().findChildren(QWidget, "settingRow") if row.isVisible()]
+    assert len(rows) == 6
+    for row in rows:
+        assert row.height() >= max(row.minimumSizeHint().height(), row.heightForWidth(row.width()))

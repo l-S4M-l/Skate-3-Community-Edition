@@ -364,6 +364,11 @@ public:
         } use(with.get());
         PuppetBoard out;
         out.parts = board_parts(r);
+        // (user 2026-12-23: "the board texture can apear skewed and missplaced on there board") on the stock board's mesh, as their own game
+        // draws it (debug_viewer rebuild_live_upload gives the stock board the picked parts' maps): a marquee deck's map
+        // (marquee_deck_texture), the grip and a deck graphic's placement are laid out for that mesh, not for the picked deck's own
+        for (auto& part : out.parts.parts)
+            if (const auto stock = stock_board_geometry(part.slot)) part = *stock;
         auto order = r.parts;
         std::sort(order.begin(), order.end(), [](const Request::Part& a, const Request::Part& b) { return a.slot < b.slot; });
         for (const auto& p : order) {
@@ -382,6 +387,13 @@ public:
 private:
     using Geometry = std::shared_ptr<const assets::CasPartGeometry>;
     static bool board_slot(std::string_view s) { return s == "SkateBoard" || s == "SkateTruck" || s == "SkateWheel"; }
+    // the stock board's part of a slot (SavedRecipeFallbackMale's: main.cpp default_board); null when the game data has none
+    Geometry stock_board_geometry(const std::string& slot) {
+        const std::string_view name = slot == "SkateBoard" ? "skateboard_stampable" : slot == "SkateTruck" ? "skatetruck" : "skatewheel";
+        for (const auto& [id, m] : cdb()->models)
+            if (m.slot == slot && m.name == name && assets::foreign_model_source(id) == assets::CosmeticSource::skate3) return geometry({slot, id, 0});
+        return nullptr;
+    }
 
     void start(Request r) { job_ = std::async(std::launch::async, [this, r = std::move(r)] { return build(r, &r); }); }
 

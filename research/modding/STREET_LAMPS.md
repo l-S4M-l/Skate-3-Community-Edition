@@ -6,7 +6,7 @@ fills it, `assets/src/skate_map.cpp`). So the lamps were found by shape at map l
 
 **2026-11-30: the detector is no longer run** (user: "completely remove the auto lighter", "get rid of all the lights on the skate 1
 map", "and get rid of the skate 2 map lights"). `viewer/src/debug_viewer.cpp` publishes the district's HostLamps with no heads, so
-a map lights only its lamp list, its custom-map lights and Glow Painter bulbs; Skate 1 / Skate 2 maps (no list) have none. The
+a map lights only its lamp list, its custom-map lights and Glow Painter bulbs; the Skate 1 map (no list) has none, the Skate 2 map only its theatre signs (last section). The
 detector below is kept for reference and `tools/deck_viewer/surfaces_tests.cpp`.
 
 ## Detector (`include/skate3/host_lamps.hpp`, `find_host_lamps`)
@@ -221,3 +221,39 @@ lights have". Local build only (GPU Limit folder), not committed.
 - Checks: skate3_mods_check (synthetic two-post map: one light per post at the bulb, size, colour; the Light button, Clear, Undo,
   LB / RB, the saved Light reloading). Not checked in game: the look of the bulbs and their light at night, how many lights a
   painted University ends up with (the 64 nearest are lit), performance of the rebuild on a big district.
+
+## Skate 2: the theatre signs light the street (2026-12-22)
+
+User, at the downtown theatre's marquee at night: "these textures on skate 2 can you make them give off light". The sign was bright,
+the street, wall and skater round it black. `modding/data/lamps/SanVanelona.txt` (data only, no code): 18 lamps.
+
+- The textures: `obj_sign_marquee_01` / `_02` (bulb columns / rows, their UVs scroll) and `_03` (the red and gold ornament), retail
+  `incandescent.*` materials: drawn at their own brightness, lighting nothing. The letter board (`_04`) is a plain material: the lamps
+  light it. The Skate 2 map uses them at the theatre only: its front (59 m along x 623 facing -x, 22 m along z 588.7 facing -z), two
+  walls of the courtyard behind it, and the two tall Deco signs.
+- A strip is a row of lamps 1.4 m out from it, about 8 m apart (15 m in the courtyard), size 3 (12 m of near field, so a row reads as
+  one light), range 35 m; a tall Deco sign, lit on every side, has one lamp inside it.
+- Strength: each strip's lit area x its texture's mean light (texels squared, as the renderer does), one global scale over all of them,
+  set by eye: twice this was "a little too bright" (user, on a preview).
+- Colour: hue 0.115, saturation 0.78, a little yellower than the bulbs (0.092 / 0.79 for the columns). Dynamic Lighting clamps a light's
+  chroma to 0.5 .. 1.6 x its brightness (map.frag `host_light_tint`), so a deep orange loses its hue: the first list, in the bulbs' own
+  mean colour (0.068 / 0.83, the ornament's red in it), lit the plaza salmon pink. The same clamp holds for every street lamp.
+- Tried first: one-sided softboxes along the top of the letter board, so nothing behind the sign is lit (lamps shine through walls; an
+  open roof is 7 to 9 m behind it). Their half space ends in a plane, and with the display's square root that end is a hard line: across
+  the ceiling next to the sign and diagonally over the next building. They also cost a full loop per pixel, where lamps go to the lamp
+  volume.
+- Painting the bulbs instead (Glow Painter) would give one lamp for each painted face, two for the whole 59 m front. DownTown's
+  automatic sign glow (`enhance_all_mart_signs`) reaches 4 to 9 m and is on by day.
+- They are street lamps to every setting: Graphics Overhaul on, Street Lamps Auto (night) or On, Lamp Brightness. Lamp Temperature
+  leaves them alone (own colour). The Lamp Editor opens with them on this map, and a player's own list replaces them.
+- Method: the lights were tuned without the game running. One real pair of stills (lights off / on), the camera fitted to the sign's
+  outline, the map's geometry ray-cast from it, and the shader's lamp, tint and tone rules applied to the off picture: it matched the
+  on picture to about 14 of 255 on average, edges in the same places, so other lists could be judged in seconds.
+- Checked in the game (the user's settings, 1440p, with and without the list): the front, the building across the plaza, the side
+  street, the courtyard, the plaza's Deco sign, and the front with God Rays on (a faint golden mist). No hard edges, no pink; the front
+  is within 2 of 255 of the preview the user said "Looks good" to, in each colour's mean.
+- Cost (uncapped, RTX 4070 Ti SUPER; without the list = the mean of a run before and one after): the front 1.42 -> 1.62 ms a frame
+  (705 -> 616 fps), the side street 1.15 -> 1.54 ms (869 -> 650 fps). The first runs said 4.1 -> 4.9 ms: something else had the
+  graphics card, seen only in the run's own frame times (they fell to 1.7 ms half way).
+- 12 lamps of size 4, further apart, give the same light within about 15 % and were no better: 0.06 ms cheaper on the side street, not at
+  the front (with fewer lamps a cell the frame keeps the loop instead of the lamp volume). The 18 stayed.

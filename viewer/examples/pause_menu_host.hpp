@@ -3270,11 +3270,18 @@ public:
         update_save_indicator(dt);
         if(compact_loading_)loading_screen->render_black_transition(pause_vertices,pause_batches);else loading_screen->render(pause_vertices,pause_batches);
         render_save_indicator();save_icon_shot_frame(viewer);
+        // ==== shader notice ==== a load that waits for shaders says so, as in play (minutes on an AMD or Intel card after an update)
+        if(const float compiling=viewer.shader_compile_progress();compiling>=0.f&&shader_notice()){
+            draw_hud_label("Compiling shaders",22.f,18.f,20.f,true);
+            draw_hud_bar(22.f,45.f,178.f,5.f,compiling);
+        }
         // ==== loading tips ==== test hooks: SKATE3_TEST_LOADING_SHOT=<png> captures the populated loading picture 15 frames after
         // the intro; with SKATE3_TEST_LOADING_HOLD=<seconds> the first load holds that long (TU3 loads take far longer) and
         // <png stem>-<second>.png is captured every second.
         static const std::string loading_shot=[]{char* e=nullptr;std::size_t n=0;std::string s;if(_dupenv_s(&e,&n,"SKATE3_TEST_LOADING_SHOT")==0&&e)s=e;std::free(e);return s;}();
         static const int loading_hold=[]{char* e=nullptr;std::size_t n=0;int s=0;if(_dupenv_s(&e,&n,"SKATE3_TEST_LOADING_HOLD")==0&&e)s=std::atoi(e);std::free(e);return s;}();
+        if(static bool shader_shot=false;!loading_shot.empty()&&!shader_shot&&viewer.shader_compile_progress()>0.f){ // ... and <png stem>-shaders.png the first notice above
+            shader_shot=true;auto p=std::filesystem::path(loading_shot);p.replace_filename(p.stem().string()+"-shaders.png");viewer.request_screenshot(p);std::cout<<"LOADING_SHOT "<<p.string()<<'\n';}
         static int after_intro=-1;static bool holding=false,held=false;static std::chrono::steady_clock::time_point hold_start;static int hold_shot=-1;
         if(!loading_shot.empty()&&loading_screen->intro_complete()){
             ++after_intro;

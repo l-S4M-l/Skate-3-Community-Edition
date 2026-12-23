@@ -347,6 +347,12 @@ int main() {
             const auto lamps = render::host_lamps();
             check(render::host_lamps_overridden() && lamps && lamps->district == "University" && lamps->heads.empty() && lamps->spots.size() == 8,
                   "University's built-in list keeps only its 8 floodlights since 2026-11-30, no lamps (" + std::to_string(lamps ? lamps->heads.size() + lamps->spots.size() : 0) + " lights)");
+            load_district("SanVanelona", 0);
+            pump();
+            const auto signs = render::host_lamps();
+            check(signs && signs->heads.size() == 18 && signs->spots.empty() &&
+                      std::all_of(signs->head_styles.begin(), signs->head_styles.end(), [](const auto& s) { return s.custom_colour && s.intensity < 1.f; }),
+                  "the Skate 2 map's built-in list: the theatre's 18 sign lights, in their own colour and strength");
             write(priv / "mod-data" / "graphics-overhaul" / "lamps" / "Nowhere.txt", "# mine\n10 20 30\n40.5 -2 7 2\n1 1 1 0 -2 0\n\nnot a light\n");
             load_district("Nowhere", 5);
             pump();
@@ -2144,7 +2150,7 @@ int main() {
         check(has(u"Clear Day"), "The just-saved preset is selected");
         press(assets::FeInput::down); // Saved Preset
         press(assets::FeInput::right);
-        check(has(u"Driftys Look"), "The selector cycles through the saved and shipped names (sorted)");
+        check(has(u"Driiftys Look"), "The selector cycles through the saved and shipped names (sorted)");
         press(assets::FeInput::left);
         check(has(u"Clear Day"), "The selector returns to the second saved name");
 

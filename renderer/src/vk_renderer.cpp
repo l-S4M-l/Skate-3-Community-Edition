@@ -2,6 +2,7 @@
 #include "skate3/assets/local_cas_graphics.hpp"
 #include "skate3/io/long_path.hpp"
 #include "skate3/render/png_writer.hpp"
+#include "skate3/render/card_limits.hpp" // ==== gpu compatibility ====
 #include "skate3/render/host_sky.hpp"
 #include <intrin.h> // __cpuid (==== shader log ==== the system line)
 #include "skate3/render/game_closing.hpp" // ==== closing ====
@@ -9,6 +10,9 @@
 #include "skate3/render/weather.hpp" // ==== weather ====
 #include "skate3/render/reflection_probes.hpp" // ==== baked reflections ====
 #include "skate3/render/shader_cache_files.hpp" // ==== shader caches ====
+#include "skate3/render/shader_safe_mode.hpp" // ==== shader safety ====
+#include "skate3/render/map_set_guard.hpp" // ==== lost card ====
+#include "skate3/render/spirv_nonuniform.hpp" // ==== non-uniform textures ====
 #if SKATE3_SEALED_SHADERS
 #include "sealed_shaders.hpp" // ==== sealed shaders ====
 #include "spirv_trim.hpp" // ==== fast compile ====
@@ -241,11 +245,23 @@ const std::uint32_t shadow_post_frag_spv[] =
     ;
 #endif
 
+// ==== shader safety ==== the running compile's file (shader_guard_enter), open so that the crash handler has one word to write and no path to
+// make (mark_compile_fault)
+HANDLE compile_guard_handle = INVALID_HANDLE_VALUE;
+
 void check(VkResult r, const char* what) {
     if (r != VK_SUCCESS) {
-        char message[256];
-        std::snprintf(message, sizeof message, "Vulkan: %s failed (VkResult %d)", what, static_cast<int>(r));
-        throw std::runtime_error(message);
+        // ==== gpu compatibility ==== the message box shows this: the three a player can do something about say what
+        const char* const help = r == VK_ERROR_DEVICE_LOST
+            ? "\n\nThe graphics card stopped answering and Windows restarted its driver. Install the latest graphics driver, take any overclock off the card, "
+              "and try lower graphics settings. If it comes back, turn on Verbose logging (launcher, Settings, Game), play until it happens and send the log."
+            : r == VK_ERROR_OUT_OF_DEVICE_MEMORY
+            ? "\n\nThe graphics card ran out of memory. Lower Resolution Scale and Anti-Aliasing (resolution_scale and msaa in config.ini), and close other "
+              "games, browsers and recording programs."
+            : r == VK_ERROR_OUT_OF_HOST_MEMORY
+            ? "\n\nThe PC ran out of memory. Close other programs and try again."
+            : "";
+        throw std::runtime_error("Vulkan: " + std::string(what) + " failed (VkResult " + std::to_string(static_cast<int>(r)) + ")" + help);
     }
 }
 
@@ -312,7 +328,6 @@ constexpr std::size_t host_max_neon = 6, host_neon_points_per = 5; // map.frag h
 constexpr float neon_light_range = 8.f, neon_light_soft = 0.6f, neon_light_strength = 7.5f; // x 2.5 after the user's first look
 // The neon paths' tubes (append_neon_path): quads round a tube, rings in each end cap.
 constexpr int neon_path_sides = 10, neon_path_cap_rings = 3;
-constexpr std::size_t map_extra_sampled_images = 17; // bindings 4..27, excluding samplers and buffers
 
 struct LampShadowFrame {
     std::array<Mat4, host_lamp_shadow_tiles> transforms{};
@@ -447,6 +462,7 @@ struct ShadowUniform {
     std::uint32_t host_lamp_far[4];       // xy: the volume's lamps a dynamic pixel takes from it, z 1 = this frame, w its share (float bits)
 };
 static_assert(sizeof(ShadowUniform) <= shadow_uniform_stride);
+static_assert(sizeof(ShadowUniform) == frame_block_bytes); // (card_limits.hpp: checked against real cards)
 // ==== weather ==== weather_fall.vert / weather_bolt.vert's block (renderer/shaders/weather.glsl, std140)
 struct WeatherUniform {
     float view_projection[16];
@@ -778,6 +794,8 @@ struct VulkanRenderer::Impl {
     VkFormat colour_format = VK_FORMAT_UNDEFINED; // swapchain (presentation only)
     VkExtent2D extent{};
     bool swapchain_dirty = false;
+    bool surface_lost = false; // ==== gpu compatibility ==== the next recreate_swapchain makes the surface again
+    int surfaces_lost = 0;
     std::vector<VkImage> images;
     std::vector<VkSemaphore> render_finished; // one per swapchain image
 
@@ -1776,7 +1794,7 @@ struct VulkanRenderer::Impl {
     // (map_fixed_slots textures, map_fixed_cubes cubes; the unused descriptors are white as before) serves every map that fits it, its
     // pipelines are compiled once, started when the renderer is created (prepare_map_pipelines) and kept for the renderer's life.
     // A map that does not fit takes the old per-map layout. HOST: no shader, pipeline state, draw or descriptor content changes.
-    static constexpr std::size_t map_fixed_slots_wanted=16384,map_fixed_cubes_wanted=64;
+    static constexpr std::size_t map_fixed_slots_wanted=map_texture_slots,map_fixed_cubes_wanted=map_cube_slots; // (card_limits.hpp)
     std::size_t map_fixed_slots=0,map_fixed_cubes=0; // 0: no fixed layout (the device limits are too small)
     enum MapPipeline : std::size_t {mp_char_opaque,mp_char_blend,mp_hair_back,mp_hair_front,mp_world_opaque,mp_world_blend,mp_foreground,
                                     mp_ghost_depth,mp_ghost_blend,mp_park_mask,mp_park_char_mark,mp_char_blend_depth,
@@ -1805,11 +1823,17 @@ struct VulkanRenderer::Impl {
         return " free_ram_mb=" + std::to_string(memory.ullAvailPhys >> 20) + " commit_free_mb=" + std::to_string(memory.ullAvailPageFile >> 20);
     }
     std::chrono::steady_clock::time_point shader_beat{}; // the last still-running line
+    // ==== gpu compatibility ==== a set's libraries and pipelines that are done, for the "Compiling shaders" bar and the log. Without
+    // libraries (AMD, Intel) a set is a dozen compiles of the whole shader, and the bar's guess from the time stood at 95 % for
+    // minutes: players took that for a compile that had stuck.
+    struct CompileSteps { std::atomic<std::uint32_t> done{0}, total{0}; };
+    static inline thread_local CompileSteps* map_compile_steps = nullptr; // the set this thread starts (compile_map_pipelines)
     struct PreparedMapPipelines {
         VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
         VkPipelineLayout layout = VK_NULL_HANDLE;
         std::future<std::array<VkPipeline, mp_count>> pending;
         std::chrono::steady_clock::time_point started{};
+        std::shared_ptr<CompileSteps> steps = std::make_shared<CompileSteps>(); // ==== gpu compatibility ====
         bool stand_in = false; // ==== first boot ==== `pending` is the stand-in set (written before it is ready)
     } prepared_map;
     // ==== closing ==== (render/game_closing.hpp) a per-map layout's compile whose load was given up (the window closed while it
@@ -1874,9 +1898,14 @@ struct VulkanRenderer::Impl {
         bool ahead = false, base = false;
         ProgramBits programs = all_programs;
         std::chrono::steady_clock::time_point started{};
+        std::shared_ptr<CompileSteps> steps; // ==== gpu compatibility ====
         std::array<std::uint32_t, 5> slim_programs{}; // ==== squeeze ====
     };
     std::vector<MapPending> map_pending;
+    // ==== gpu compatibility ==== a load waits for a compile and draws its loading screen meanwhile: those frames start no set, take none
+    // in and leave map_pending alone (select_map_variant)
+    bool map_sets_held = false;
+    struct HoldMapSets { bool& held; explicit HoldMapSets(bool& h) : held(h) { held = true; } ~HoldMapSets() { held = false; } };
     // ==== shader log ==== what still compiles, for how long, and the memory left: every 30 s, every 5 s with Verbose Logging.
     // `loading`: the compile a load waits for (not in map_pending). From the thread that waits (the render thread, the loader).
     void shader_heartbeat_now(const char* loading) {
@@ -1887,14 +1916,24 @@ struct VulkanRenderer::Impl {
         if (loading) text += std::string(" [") + loading + "]";
         for (const auto& p : map_pending) {
             char part[96];
-            std::snprintf(part, sizeof part, " [%s off=0x%x %.0fs]", p.base ? "whole base set" : p.ahead ? "set ahead" : "set", p.off,
-                          std::chrono::duration<double>(now - p.started).count());
+            std::snprintf(part, sizeof part, " [%s off=0x%x %.0fs, %u of %u done]", p.base ? "whole base set" : p.ahead ? "set ahead" : "set", p.off,
+                          std::chrono::duration<double>(now - p.started).count(), p.steps->done.load(), p.steps->total.load());
             text += part;
         }
         shader_log(text + shader_log_memory());
     }
+    // ==== gpu compatibility ==== one turn of a load's wait for a compile: the loading screen, with "Compiling shaders" and its bar once it has lasted
+    // (PauseMenuHost::tick_loading). Without libraries the first load after an update waits minutes for the stand-in set.
+    void load_wait(const std::function<void()>& progress, const char* what, const CompileSteps& steps, std::chrono::steady_clock::time_point began) {
+        const float waited = std::chrono::duration<float>(std::chrono::steady_clock::now() - began).count();
+        const float done = static_cast<float>(steps.done.load()), total = std::max(1.f, static_cast<float>(steps.total.load()));
+        map_compile_notice.store(waited < 2.f ? -1.f : std::min(std::clamp(waited / 60.f, done / total, (done + 1.f) / total), 0.95f), std::memory_order_relaxed);
+        progress();
+        shader_heartbeat_now(what);
+    }
     std::uint32_t post_effects_logged = ~0u; // the POST_EFFECTS line's last set
-    bool map_variants_failed = false;
+    std::map<std::pair<std::uint32_t, bool>, int> map_failures; // ==== gpu compatibility ==== (mask, whole base set): how often its compile failed
+    bool gave_up(std::uint32_t off, bool base) const { const auto it = map_failures.find({base ? 0u : off, base}); return it != map_failures.end() && it->second >= 2; }
     std::uint32_t frame_off = 0;  // this frame's s3_frame_off (write_shadow_uniform)
     // A mask compiles once it has held for map_variant_settle frames (the mods' settings arrive a few frames after the start: no
     // compile for the masks in between). The masks of earlier runs (map_variant_list) compile first, from the pipeline cache.
@@ -1914,6 +1953,31 @@ struct VulkanRenderer::Impl {
     std::atomic<float> map_compile_notice{-1.f};
     std::array<double, 2> map_compile_estimate_ms{60000.0, 180000.0}; // a frame's set, the whole base set
     std::uint64_t map_variant_clock = 0;  // select_map_variant calls: MapVariant::used
+    // ==== lost card ==== (map_set_guard.hpp) when the compiled set in use began to draw (map_variant_in_use), and whether the sets may
+    // be used at all: not where the card was lost right after a switch to one, with this card, driver and build of the map shaders
+    std::chrono::steady_clock::time_point map_set_switched{};
+    std::optional<bool> map_sets_usable; // (read once, at the first frame: map_sets_allowed)
+    std::filesystem::path map_set_loss_path() const { return map_cache_path().parent_path() / "map-set-lost.txt"; }
+    bool map_sets_allowed() {
+        if (!map_sets_usable) {
+            const auto lost = skate3::render::read_map_set_loss(map_set_loss_path(), map_cache_path().stem().string());
+            map_sets_usable = !lost;
+            if (lost)
+                std::cout << "MAP_VARIANT none: the graphics card was lost right after the switch to set off=0x" << std::hex << *lost << std::dec
+                          << " with this card, driver and build: the base set only (another driver or build tries again; or delete "
+                          << map_set_loss_path().generic_string() << ")\n";
+        }
+        return *map_sets_usable;
+    }
+    // A call (check_card) found the card lost: the GPU markers (report_checkpoints), then the set that had just come into use, if one had.
+    void device_lost(const char* where) {
+        report_checkpoints(where);
+        const double since = std::chrono::duration<double>(std::chrono::steady_clock::now() - map_set_switched).count();
+        if (!skate3::render::map_set_loss(map_variant_in_use, since)) return;
+        try { skate3::render::write_map_set_loss(map_set_loss_path(), map_cache_path().stem().string(), map_variant_in_use); } catch (...) {}
+        std::cout << "MAP_VARIANT the graphics card was lost at " << where << ' ' << since << " s after the switch to set off=0x" << std::hex << map_variant_in_use << std::dec
+                  << ": the next start stays on the base set" << std::endl;
+    }
     bool map_sun_lit = false;     // the map has FLAG_HOST_SUN_LIT materials: host_dynamic is not the frame's alone
     // ==== performance ==== (2026-12-11, research/PERFORMANCE.md section 16) the map's material census: a map.frag block that needs a
     // material flag no material of the map (and of a live model) has cannot run on any pixel, so map_frame_off leaves it out of the
@@ -1952,39 +2016,44 @@ struct VulkanRenderer::Impl {
     //    =0 never);
     //  - local/cache/shader-compile-running-<process id>.txt exists while the device is made and while any map pipeline compile runs
     //    (shader_guard_enter / _leave, process-wide; a closing game drops it). Found at a later start with its process gone, that game
-    //    ended inside the driver's work: local/cache/shader-safe-mode.txt is written for this GPU + driver, and while it holds (a new
+    //    ended inside the driver's work: after a crash, or twice in a row (shader_safe_mode.hpp), local/cache/shader-safe-mode.txt is written for this GPU + driver, and while it holds (a new
     //    driver tries again) the game compiles as the build before them did: no shader libraries, half the hardware threads at
     //    start-up, one for a variant. (One file a process: two games at once, or a second renderer in one, are no crash.)
     bool shader_safe_mode = false;
     static inline std::mutex shader_guard_lock;
     static inline int shader_guard_count = 0;
     static std::filesystem::path shader_cache_folder() { return std::filesystem::path("local/cache"); }
-    static std::filesystem::path shader_guard_file() {
-        return shader_cache_folder() / ("shader-compile-running-" + std::to_string(GetCurrentProcessId()) + ".txt");
-    }
-    static std::filesystem::path shader_safe_file() { return shader_cache_folder() / "shader-safe-mode.txt"; }
+    static std::filesystem::path shader_guard_file() { return compile_guard_file(shader_cache_folder(), GetCurrentProcessId()); }
     static void shader_guard_enter(const std::string& what) {
         std::lock_guard lock(shader_guard_lock);
         if (shader_guard_count++ != 0 || game_closing()) return;
         std::error_code ec;
         skate3::io::create_directories(shader_cache_folder(), ec);
-        skate3::io::ofstream file(shader_guard_file());
-        file << what << '\n';
+        { skate3::io::ofstream file(shader_guard_file()); file << what << '\n'; }
+        compile_guard_handle = CreateFileW(skate3::io::long_path(shader_guard_file()).c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
     }
-    static void shader_guard_leave() {
-        std::lock_guard lock(shader_guard_lock);
-        if (shader_guard_count > 0 && --shader_guard_count == 0) { std::error_code ec; skate3::io::remove(shader_guard_file(), ec); }
-    }
-    static void shader_guard_drop() { // the game is closing: a compile it leaves running is no crash
-        std::lock_guard lock(shader_guard_lock);
+    static void shader_guard_remove() { // (under shader_guard_lock)
+        if (compile_guard_handle != INVALID_HANDLE_VALUE) CloseHandle(compile_guard_handle);
+        compile_guard_handle = INVALID_HANDLE_VALUE;
         std::error_code ec;
         skate3::io::remove(shader_guard_file(), ec);
     }
-    // At the device pick, before anything of this start touches the driver: a guard left by a game that is gone (a fault inside the
-    // driver's work) turns safe mode on for this GPU + driver; a safe-mode file for another driver is dropped (the new driver tries
-    // the fast way).
+    static void shader_guard_leave(bool compiled = true) { // (`compiled`: not the device's creation, which every start gets through)
+        std::lock_guard lock(shader_guard_lock);
+        if (shader_guard_count > 0 && --shader_guard_count == 0) {
+            shader_guard_remove();
+            if (compiled) compile_finished(shader_cache_folder());
+        }
+    }
+    static void shader_guard_drop() { // the game is closing: a compile it leaves running is no crash
+        std::lock_guard lock(shader_guard_lock);
+        shader_guard_remove();
+    }
+    // At the device pick, before anything of this start touches the driver: a guard left by a game that is gone turns safe mode on for this
+    // GPU + driver when a crash left it, or the second in a row (shader_safe_mode.hpp); a safe-mode file for another driver is dropped (the
+    // new driver tries the fast way).
     void read_shader_safe_mode(const VkPhysicalDeviceProperties& props) {
-        const std::string key = std::to_string(props.vendorID) + "-" + std::to_string(props.deviceID) + "-" + std::to_string(props.driverVersion);
+        const std::string key = std::to_string(props.vendorID) + "-" + std::to_string(props.deviceID) + "-" + std::to_string(props.driverVersion) + " 2"; // (2: shader_safe_mode.hpp's rule)
         const auto running = [](unsigned long pid) {
             if (pid == GetCurrentProcessId()) return true;
             HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(pid));
@@ -1993,32 +2062,11 @@ struct VulkanRenderer::Impl {
             CloseHandle(process);
             return alive;
         };
-        std::error_code ec;
-        std::string what;
-        static constexpr std::string_view kPrefix = "shader-compile-running-";
-        for (const auto& entry : skate3::io::directory_iterator(shader_cache_folder(), ec)) {
-            const std::string name = entry.path().filename().string();
-            if (!name.starts_with(kPrefix) || !name.ends_with(".txt")) continue;
-            if (running(std::strtoul(name.c_str() + kPrefix.size(), nullptr, 10))) continue;
-            const auto guard = shader_cache_folder() / name;
-            { skate3::io::ifstream file(guard); std::getline(file, what); }
-            if (what.empty()) what = "the driver's work";
-            skate3::io::remove(guard, ec);
-        }
-        if (!what.empty()) {
-            skate3::io::ofstream safe(shader_safe_file());
-            safe << key << '\n' << "the game ended during: " << what << '\n';
-            std::cout << "SHADER_SAFE_MODE a game ended during \"" << what << "\": safe compiles from now on with this driver ("
-                      << shader_safe_file().generic_string() << ")\n";
-        }
-        if (skate3::io::exists(shader_safe_file(), ec)) {
-            std::string saved;
-            { skate3::io::ifstream safe(shader_safe_file()); std::getline(safe, saved); }
-            if (saved == key) shader_safe_mode = true;
-            else { skate3::io::remove(shader_safe_file(), ec); std::cout << "SHADER_SAFE_MODE dropped: another GPU or driver than the one it was for\n"; }
-        }
+        const ShaderSafeMode mode = render::read_shader_safe_mode(shader_cache_folder(), key, running);
+        shader_safe_mode = mode.on;
+        if (!mode.note.empty()) std::cout << "SHADER_SAFE_MODE " << mode.note << '\n';
         std::cout << "SHADER_SAFE_MODE " << (shader_safe_mode ? "on: no shader libraries, half the threads at start-up, one for a variant (delete "
-                                                               + shader_safe_file().generic_string() + " to try the fast way)" : std::string("off")) << '\n';
+                                                               + shader_safe_file(shader_cache_folder()).generic_string() + " to try the fast way)" : std::string("off")) << '\n';
     }
     using PipelineLibrary = std::shared_ptr<VkPipeline_T>;
     // (words, spec): the shader and its specialisation (the lean world pipeline's differs from the set's: mp_world_lean)
@@ -2065,20 +2113,18 @@ struct VulkanRenderer::Impl {
         vkCmdSetDepthWriteEnable(cb, write);
         vkCmdSetDepthCompareOp(cb, compare);
     }
+    // ==== gpu compatibility ==== a layout's whole base set. (It was the pipelines in use, which a frame's variant or the retire below
+    // then destroyed while they were kept: the next map with that layout drew with destroyed pipelines.)
     struct RetainedMapPipelines {
-        VkPipeline opaque{},blend{},hair_back{},hair_front{};
+        std::array<VkPipeline,mp_count> base{};
+        bool stand_in=false;
+        std::uint32_t off=0; // map_base_off
         VkPipelineLayout layout{};
         VkDescriptorSetLayout descriptors{};
-        VkPipeline char_opaque{},char_blend{},char_blend_depth{}; // the character variant's (map shader variants)
-        VkPipeline park_foreground{},park_mask{},park_char_mark{},ghost_depth{},ghost_blend{}; // built on the same layout
-        VkPipeline reflect{}; // HOST mod Live Reflections
-        VkPipeline depth_prepass{}; // ==== optimize ==== / ==== performance mode ====
-        VkPipeline char_depth{}; // ==== squeeze ====
     };
     std::map<std::pair<std::size_t,std::size_t>,RetainedMapPipelines> retained_map_pipelines;
     void destroy_retained_map_pipelines(RetainedMapPipelines& p){
-        for(auto pipeline:{p.opaque,p.blend,p.hair_back,p.hair_front,p.char_opaque,p.char_blend,p.char_blend_depth,p.park_foreground,p.park_mask,p.park_char_mark,p.ghost_depth,p.ghost_blend,p.reflect,p.depth_prepass,p.char_depth})
-            destroy_map_pipeline(pipeline);
+        for(auto pipeline:p.base)destroy_map_pipeline(pipeline);
         forget_map_layout(p.layout);
         if(p.layout)vkDestroyPipelineLayout(device,p.layout,nullptr);
         if(p.descriptors)vkDestroyDescriptorSetLayout(device,p.descriptors,nullptr);
@@ -2214,7 +2260,7 @@ struct VulkanRenderer::Impl {
     static constexpr std::uint32_t god_ray_size = 2048;
     static constexpr float god_ray_half = 60.f, god_ray_snap = 8.f;
     struct GodRayPush { float ivp[16]; float rows[3][4]; float b[4]; }; // b: size, stage, the packed colour and strength
-    static_assert(sizeof(GodRayPush) == 128);
+    static_assert(sizeof(GodRayPush) == push_constant_bytes); // the largest (card_limits.hpp)
     VkPipeline god_ray_pipeline = VK_NULL_HANDLE, god_ray_composite_pipeline = VK_NULL_HANDLE;
     VkImage god_ray_image = VK_NULL_HANDLE;
     VkDeviceMemory god_ray_memory = VK_NULL_HANDLE;
@@ -2260,7 +2306,7 @@ struct VulkanRenderer::Impl {
     bool park_prev_valid = false;
     bool colour_grade_enabled = true; // ==== colour grade toggle ==== VulkanRenderer::set_colour_grade_enabled
     bool park_prev_from_tick = false; // the previous frame drew the host's tick camera (FrameParams::has_motion_previous)
-    // HOST diagnostic (SKATE3_GPU_CHECKPOINTS=1): VK_NV_device_diagnostic_checkpoints marks draw()'s passes; on a device loss the
+    // HOST diagnostic (SKATE3_GPU_CHECKPOINTS=1 or Verbose Logging): VK_NV_device_diagnostic_checkpoints marks draw()'s passes; on a device loss the
     // queue's last markers are printed (GPU_CHECKPOINT lines) to name the frame and pass that hung or faulted.
     PFN_vkCmdSetCheckpointNV cmd_set_checkpoint = nullptr;
     // HOST diagnostic (SKATE3_SHADER_STATS=1, research/PERFORMANCE.md "Shader statistics"): VK_KHR_pipeline_executable_properties,
@@ -2268,6 +2314,13 @@ struct VulkanRenderer::Impl {
     PFN_vkGetPipelineExecutablePropertiesKHR get_pipeline_executables = nullptr;
     PFN_vkGetPipelineExecutableStatisticsKHR get_pipeline_statistics = nullptr;
     PFN_vkGetQueueCheckpointDataNV get_checkpoint_data = nullptr;
+    // ==== gpu compatibility ==== the same for a card without NVIDIA's markers: VK_AMD_buffer_marker writes the last pass the card has
+    // reached, and the last with everything before it done, into host memory (two words). Intel's Windows driver has neither: the pass timestamps that came back.
+    // VK_EXT_device_fault (AMD, NVIDIA), always on where the driver has it: what the driver knows about the loss.
+    PFN_vkCmdWriteBufferMarkerAMD cmd_write_marker = nullptr;
+    PFN_vkGetDeviceFaultInfoEXT get_fault_info = nullptr;
+    Buffer marker_buffer;
+    const volatile std::uint32_t* marker_words = nullptr;
     std::uint64_t checkpoint_frame = 0;
     VkDescriptorSetLayout ui_set_layout = VK_NULL_HANDLE;
     VkDescriptorPool ui_pool = VK_NULL_HANDLE;
@@ -2398,10 +2451,45 @@ struct VulkanRenderer::Impl {
             if (create) check(create(instance, &m, nullptr, &messenger), "vkCreateDebugUtilsMessengerEXT");
         }
 
+        create_surface();
+    }
+    void create_surface() {
         VkWin32SurfaceCreateInfoKHR s{VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR};
         s.hinstance = static_cast<HINSTANCE>(window.hinstance);
         s.hwnd = static_cast<HWND>(window.hwnd);
         check(vkCreateWin32SurfaceKHR(instance, &s, nullptr, &surface), "vkCreateWin32SurfaceKHR");
+    }
+
+    // ==== gpu compatibility ==== what the game cannot do without and this card does not have ("": nothing); `driver` is filled too
+    static std::string card_lacks(VkPhysicalDevice d, const VkPhysicalDeviceProperties& props, VkPhysicalDeviceDriverProperties& driver) {
+        if (props.apiVersion < VK_API_VERSION_1_3)
+            return "its driver has Vulkan " + std::to_string(VK_API_VERSION_MAJOR(props.apiVersion)) + "." + std::to_string(VK_API_VERSION_MINOR(props.apiVersion)) + ", not 1.3";
+        VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+        p2.pNext = &driver;
+        vkGetPhysicalDeviceProperties2(d, &p2);
+        VkPhysicalDeviceVulkan12Features v12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+        VkPhysicalDeviceFeatures2 has{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        has.pNext = &v12;
+        vkGetPhysicalDeviceFeatures2(d, &has);
+        if (!v12.runtimeDescriptorArray || !v12.shaderSampledImageArrayNonUniformIndexing) return "no descriptor indexing";
+        if (!has.features.samplerAnisotropy) return "no sampler anisotropy";
+        if (props.limits.maxUniformBufferRange < sizeof(ShadowUniform))
+            return "its uniform buffers are too small (maxUniformBufferRange " + std::to_string(props.limits.maxUniformBufferRange) + " < " + std::to_string(sizeof(ShadowUniform)) + ")";
+        return {};
+    }
+    static void log_card(std::size_t n, VkPhysicalDevice d, const VkPhysicalDeviceProperties& props, const VkPhysicalDeviceDriverProperties& driver, const std::string& lacking) {
+        static constexpr const char* kinds[] = {"other", "integrated", "discrete", "virtual", "cpu"};
+        VkPhysicalDeviceMemoryProperties memory;
+        vkGetPhysicalDeviceMemoryProperties(d, &memory);
+        std::ostringstream line; // (one whole line: other threads log too)
+        line << "GPU " << n << " \"" << props.deviceName << "\" " << (props.deviceType < std::size(kinds) ? kinds[props.deviceType] : "?") << std::hex << " vendor=0x"
+             << props.vendorID << " device=0x" << props.deviceID << std::dec << " driver=\"" << driver.driverName << ' ' << driver.driverInfo << "\" (" << props.driverVersion
+             << ") vulkan=" << VK_API_VERSION_MAJOR(props.apiVersion) << '.' << VK_API_VERSION_MINOR(props.apiVersion) << '.' << VK_API_VERSION_PATCH(props.apiVersion) << " memory_mb=";
+        for (std::uint32_t i = 0; i < memory.memoryHeapCount; ++i)
+            line << (i ? "+" : "") << (memory.memoryHeaps[i].size >> 20) << (memory.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT ? "(card)" : "(system)");
+        line << " max_2d=" << props.limits.maxImageDimension2D << " max_allocations=" << props.limits.maxMemoryAllocationCount
+             << (lacking.empty() ? "" : " passed over: ") << lacking << '\n';
+        std::cout << line.str() << std::flush;
     }
 
     void pick_device() {
@@ -2409,11 +2497,24 @@ struct VulkanRenderer::Impl {
         vkEnumeratePhysicalDevices(instance, &n, nullptr);
         std::vector<VkPhysicalDevice> devices(n);
         vkEnumeratePhysicalDevices(instance, &n, devices.data());
+        // ==== gpu compatibility ==== (research/GPU_COMPATIBILITY.md) SKATE3_GPU=N takes card N of the GPU lines (the first is 0). A card
+        // that lacks something the game needs is passed over for the next one, not picked and then refused; every card, and why it
+        // was passed over, is in the log and in the message when none is left.
+        const int wanted_card = [] { char* v = nullptr; std::size_t length = 0; int card = -1;
+            if (_dupenv_s(&v, &length, "SKATE3_GPU") == 0 && v && *v) card = std::atoi(v); std::free(v); return card; }();
         int best_score = -1;
-        for (VkPhysicalDevice d : devices) {
+        std::string refused;
+        for (std::size_t n_card = 0; n_card < devices.size(); ++n_card) {
+            const VkPhysicalDevice d = devices[n_card];
             VkPhysicalDeviceProperties props;
             vkGetPhysicalDeviceProperties(d, &props);
-            if (props.apiVersion < VK_API_VERSION_1_3) continue;
+            VkPhysicalDeviceDriverProperties driver{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+            const std::string lacking = card_lacks(d, props, driver);
+            log_card(n_card, d, props, driver, lacking);
+            if (!lacking.empty()) {
+                refused += std::string("\n- ") + props.deviceName + ": " + lacking;
+                continue;
+            }
             std::uint32_t qn = 0;
             vkGetPhysicalDeviceQueueFamilyProperties(d, &qn, nullptr);
             std::vector<VkQueueFamilyProperties> families(qn);
@@ -2424,9 +2525,17 @@ struct VulkanRenderer::Impl {
                 vkGetPhysicalDeviceSurfaceSupportKHR(d, i, surface, &present);
                 if ((families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && present) family = i;
             }
-            if (!family) continue;
-            const int score = props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 2
-                            : props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 1 : 0;
+            if (!family) {
+                refused += std::string("\n- ") + props.deviceName + ": it cannot show a picture in the game's window";
+                std::cout << "GPU " << n_card << " passed over: no graphics queue that can present to the window\n";
+                continue;
+            }
+            // (Mesa's Dozen, from the OpenCL and OpenGL Compatibility Pack, is Vulkan over Direct3D 12: it calls itself the same kind
+            // of card as the real driver beside it)
+            const int score = static_cast<int>(n_card) == wanted_card ? 9
+                            : driver.driverID == VK_DRIVER_ID_MESA_DOZEN ? 0
+                            : props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3
+                            : props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1;
             if (score > best_score) {
                 best_score = score;
                 physical = d;
@@ -2434,11 +2543,16 @@ struct VulkanRenderer::Impl {
                 device_name = props.deviceName;
             }
         }
-        if (!physical) throw std::runtime_error("Vulkan: no Vulkan 1.3 device with graphics+present support");
+        if (!physical)
+            throw std::runtime_error("No graphics card in this PC can run the game" + (refused.empty() ? std::string(" (Windows shows no card with a Vulkan driver).") : ":" + refused) +
+                "\n\nThe game needs Vulkan 1.3. Install the latest graphics driver from NVIDIA, AMD or Intel's own site (not the one Windows Update "
+                "installs) and try again. A card older than about 2016 (NVIDIA GTX 700, AMD R9 200, Intel 5th generation) may never have it.");
         vkGetPhysicalDeviceMemoryProperties(physical, &memory_properties);
         VkDeviceSize local_heap=0;
         for(std::uint32_t i=0;i<memory_properties.memoryHeapCount;++i)if(memory_properties.memoryHeaps[i].flags&VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)local_heap=std::max(local_heap,memory_properties.memoryHeaps[i].size);
         if(local_heap)retained_texture_limit=std::min<std::uint64_t>(retained_texture_limit,local_heap/4);
+        VkPhysicalDeviceProperties kept{};vkGetPhysicalDeviceProperties(physical,&kept); // ==== gpu compatibility ==== integrated graphics: that memory is the PC's own, half of it counted as the card's
+        if(kept.deviceType==VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)retained_texture_limit=std::min<std::uint64_t>(retained_texture_limit,std::max<std::uint64_t>(local_heap/16,256ull<<20));
 
         const float priority = 1.f;
         VkDeviceQueueCreateInfo q{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
@@ -2462,8 +2576,6 @@ struct VulkanRenderer::Impl {
         VkPhysicalDeviceFeatures2 supported{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
         supported.pNext = &v12;
         vkGetPhysicalDeviceFeatures2(physical, &supported);
-        if (!v12.runtimeDescriptorArray || !v12.shaderSampledImageArrayNonUniformIndexing || !supported.features.samplerAnisotropy)
-            throw std::runtime_error("Vulkan: device lacks descriptor indexing or sampler anisotropy");
         const bool uab_images = v12.descriptorBindingSampledImageUpdateAfterBind == VK_TRUE; // ==== texture limits ====
         shader_output_layer = v12.shaderOutputLayer == VK_TRUE; // ==== lamp volume ==== its layers in one draw (lamp_volume.vert)
         v12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
@@ -2471,9 +2583,18 @@ struct VulkanRenderer::Impl {
         v12.descriptorIndexing = VK_TRUE;
         v12.runtimeDescriptorArray = VK_TRUE;
         v12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
+        v12.separateDepthStencilLayouts = VK_TRUE; // (every 1.2 driver has it: VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL)
         v12.pNext = &v13;
         VkPhysicalDeviceFeatures2 enabled{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
         enabled.features.samplerAnisotropy = VK_TRUE;
+        enabled.features.shaderSampledImageArrayDynamicIndexing = supported.features.shaderSampledImageArrayDynamicIndexing; // (the menus' textures: a push constant's)
+        { // ==== gpu compatibility ==== SKATE3_ROBUST_BUFFERS=1 (diagnostic): a read past a buffer's end is 0, not a lost graphics card
+            char* v = nullptr; std::size_t env_length = 0;
+            const bool robust = _dupenv_s(&v, &env_length, "SKATE3_ROBUST_BUFFERS") == 0 && v && *v == '1';
+            std::free(v);
+            enabled.features.robustBufferAccess = robust ? VK_TRUE : VK_FALSE;
+            if (robust) std::cout << "ROBUST_BUFFERS on\n";
+        }
         // The culled map's visible ranges go out as one indirect call per cull mode when the device takes several draws per call;
         // otherwise one indirect call per range (research/RENDER_CULL_LOD.md).
         physical_features = supported.features;
@@ -2502,9 +2623,9 @@ struct VulkanRenderer::Impl {
             const std::uint64_t uab = uab_images && uab_allowed ? std::min<std::uint64_t>({p12.maxPerStageDescriptorUpdateAfterBindSampledImages, p12.maxDescriptorSetUpdateAfterBindSampledImages,
                                                                              p12.maxPerStageUpdateAfterBindResources > 64 ? p12.maxPerStageUpdateAfterBindResources - 64u : 0u})
                                                  : 0;
-            const std::uint64_t fixed_layout = map_fixed_slots_wanted + map_fixed_cubes_wanted + map_extra_sampled_images;
-            texture_arrays_uab = plain < fixed_layout && uab > plain;
-            texture_array_limit = texture_arrays_uab ? uab : plain;
+            const TexturePlan plan = texture_plan(plain, uab); // (card_limits.hpp)
+            texture_arrays_uab = plan.update_after_bind;
+            texture_array_limit = plan.textures;
             texture_array_samplers = texture_arrays_uab ? std::min(p12.maxPerStageDescriptorUpdateAfterBindSamplers, p12.maxDescriptorSetUpdateAfterBindSamplers)
                                                         : std::min(limits.maxPerStageDescriptorSamplers, limits.maxDescriptorSetSamplers);
             v12.descriptorBindingSampledImageUpdateAfterBind = texture_arrays_uab ? VK_TRUE : VK_FALSE; // the device below is made with it
@@ -2512,9 +2633,6 @@ struct VulkanRenderer::Impl {
                       << (!uab_allowed ? std::string("off (SKATE3_UPDATE_AFTER_BIND=0)") : uab_images ? std::to_string(uab) : std::string("unsupported"))
                       << ": " << (texture_arrays_uab ? "update-after-bind" : "plain") << " texture arrays of up to " << texture_array_limit << '\n';
         }
-        if (limits.maxUniformBufferRange < sizeof(ShadowUniform))
-            throw std::runtime_error("the GPU's uniform buffers are too small for the frame block (maxUniformBufferRange " +
-                                     std::to_string(limits.maxUniformBufferRange) + " < " + std::to_string(sizeof(ShadowUniform)) + ")");
         // Largest supported power of two not above the request, for colour and depth together.
         supported_samples_mask = (limits.framebufferColorSampleCounts & limits.framebufferDepthSampleCounts) | VK_SAMPLE_COUNT_1_BIT;
         samples = pick_samples(options.msaa_samples, supported_samples_mask);
@@ -2529,11 +2647,12 @@ struct VulkanRenderer::Impl {
             });
             if (full_screen_exclusive) device_extensions.push_back(VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME);
         }
-        bool checkpoints = false; // HOST diagnostic: SKATE3_GPU_CHECKPOINTS=1 (see cmd_set_checkpoint)
+        bool checkpoints = false; // HOST diagnostic: SKATE3_GPU_CHECKPOINTS=1 or Verbose Logging (see cmd_set_checkpoint)
+        bool buffer_markers = false; // (... on a card without them: see cmd_write_marker)
         {
             char* env = nullptr;
             std::size_t env_size = 0;
-            const bool wanted = _dupenv_s(&env, &env_size, "SKATE3_GPU_CHECKPOINTS") == 0 && env && *env == '1';
+            const bool wanted = (_dupenv_s(&env, &env_size, "SKATE3_GPU_CHECKPOINTS") == 0 && env && *env == '1') || render::verbose_log(); // ==== verbose log ====
             std::free(env);
             if (wanted) {
                 std::uint32_t extension_count = 0;
@@ -2543,8 +2662,33 @@ struct VulkanRenderer::Impl {
                 checkpoints = std::any_of(available.begin(), available.end(), [](const VkExtensionProperties& e) {
                     return std::strcmp(e.extensionName, VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME) == 0;
                 });
+                buffer_markers = !checkpoints && std::any_of(available.begin(), available.end(), [](const VkExtensionProperties& e) {
+                    return std::strcmp(e.extensionName, VK_AMD_BUFFER_MARKER_EXTENSION_NAME) == 0;
+                });
                 if (checkpoints) device_extensions.push_back(VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME);
-                std::cout << "GPU_CHECKPOINTS " << (checkpoints ? "on" : "requested, but VK_NV_device_diagnostic_checkpoints is missing") << '\n';
+                if (buffer_markers) device_extensions.push_back(VK_AMD_BUFFER_MARKER_EXTENSION_NAME);
+                std::cout << "GPU_CHECKPOINTS " << (checkpoints ? "on" : buffer_markers ? "on (buffer markers)" : "no markers in this driver: a lost card is placed by its pass times") << '\n';
+            }
+        }
+        VkPhysicalDeviceFaultFeaturesEXT fault{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT}; // ==== gpu compatibility ====
+        {
+            std::uint32_t extension_count = 0;
+            vkEnumerateDeviceExtensionProperties(physical, nullptr, &extension_count, nullptr);
+            std::vector<VkExtensionProperties> available(extension_count);
+            vkEnumerateDeviceExtensionProperties(physical, nullptr, &extension_count, available.data());
+            char* v = nullptr; std::size_t env_length = 0; // SKATE3_DEVICE_FAULT=0: not asked for (to rule it out)
+            const bool wanted = !(_dupenv_s(&v, &env_length, "SKATE3_DEVICE_FAULT") == 0 && v && *v == '0');
+            std::free(v);
+            if (wanted && std::any_of(available.begin(), available.end(), [](const VkExtensionProperties& e) { return std::strcmp(e.extensionName, VK_EXT_DEVICE_FAULT_EXTENSION_NAME) == 0; })) {
+                VkPhysicalDeviceFeatures2 have{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+                have.pNext = &fault;
+                vkGetPhysicalDeviceFeatures2(physical, &have);
+                fault.deviceFaultVendorBinary = VK_FALSE;
+                if (fault.deviceFault) {
+                    device_extensions.push_back(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
+                    fault.pNext = enabled.pNext;
+                    enabled.pNext = &fault;
+                }
             }
         }
         VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR executable_info{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR};
@@ -2646,13 +2790,23 @@ struct VulkanRenderer::Impl {
         info.ppEnabledExtensionNames = device_extensions.data();
         shader_guard_enter(std::string("creating the device") + (pipeline_libraries ? " (shader libraries on)" : "")); // ==== shader safety ====
         const VkResult device_made = vkCreateDevice(physical, &info, nullptr, &device);
-        shader_guard_leave(); // (a failure that returns is no fault in the driver)
+        shader_guard_leave(false); // (a failure that returns is no fault in the driver)
         check(device_made, "vkCreateDevice");
         vkGetDeviceQueue(device, queue_family, 0, &queue);
         if (checkpoints) {
             cmd_set_checkpoint = reinterpret_cast<PFN_vkCmdSetCheckpointNV>(vkGetDeviceProcAddr(device, "vkCmdSetCheckpointNV"));
             get_checkpoint_data = reinterpret_cast<PFN_vkGetQueueCheckpointDataNV>(vkGetDeviceProcAddr(device, "vkGetQueueCheckpointDataNV"));
             if (!cmd_set_checkpoint || !get_checkpoint_data) cmd_set_checkpoint = nullptr, get_checkpoint_data = nullptr;
+        }
+        if (fault.deviceFault) get_fault_info = reinterpret_cast<PFN_vkGetDeviceFaultInfoEXT>(vkGetDeviceProcAddr(device, "vkGetDeviceFaultInfoEXT"));
+        if (buffer_markers) {
+            marker_buffer = make_buffer(2 * sizeof(std::uint32_t), VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            void* words = nullptr;
+            check(vkMapMemory(device, marker_buffer.memory, 0, VK_WHOLE_SIZE, 0, &words), "vkMapMemory(crash markers)");
+            std::memset(words, 0, 2 * sizeof(std::uint32_t));
+            marker_words = static_cast<const volatile std::uint32_t*>(words);
+            cmd_write_marker = reinterpret_cast<PFN_vkCmdWriteBufferMarkerAMD>(vkGetDeviceProcAddr(device, "vkCmdWriteBufferMarkerAMD"));
+            if (!cmd_write_marker) marker_words = nullptr;
         }
         if (shader_stats) {
             get_pipeline_executables = reinterpret_cast<PFN_vkGetPipelineExecutablePropertiesKHR>(vkGetDeviceProcAddr(device, "vkGetPipelineExecutablePropertiesKHR"));
@@ -2690,6 +2844,40 @@ struct VulkanRenderer::Impl {
         throw std::runtime_error("Vulkan: no suitable memory type");
     }
 
+    // ==== gpu compatibility ==== the card's own memory, or, when it is full, the PC's that the card can use: slower for what lands there,
+    // but the game goes on. NVIDIA's driver pages by itself; AMD's says VK_ERROR_OUT_OF_DEVICE_MEMORY. `type`: the memory type it got.
+    VkDeviceMemory allocate_on_card(const VkMemoryRequirements& req, const char* what, std::uint32_t* type = nullptr) {
+        // (SKATE3_CARD_MEMORY_FULL_MB=N, a test aid: the card is full after N MB)
+        static const std::uint64_t full_at = [] { char* v = nullptr; std::size_t n = 0; std::uint64_t mb = 0;
+            if (_dupenv_s(&v, &n, "SKATE3_CARD_MEMORY_FULL_MB") == 0 && v) mb = std::strtoull(v, nullptr, 10); std::free(v); return mb << 20; }();
+        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        alloc.allocationSize = req.size;
+        alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        VkDeviceMemory memory = VK_NULL_HANDLE;
+        VkResult r = full_at && card_bytes_allocated + req.size > full_at ? VK_ERROR_OUT_OF_DEVICE_MEMORY : vkAllocateMemory(device, &alloc, nullptr, &memory);
+        if (r == VK_SUCCESS) card_bytes_allocated += req.size;
+        // (never a type with a flag that needs a device feature: protected, AMD's coherent / uncached)
+        constexpr VkMemoryPropertyFlags plain = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+        for (std::uint32_t i = 0; r == VK_ERROR_OUT_OF_DEVICE_MEMORY && i < memory_properties.memoryTypeCount; ++i) {
+            if (!(req.memoryTypeBits & (1u << i)) || (memory_properties.memoryTypes[i].propertyFlags & ~plain)) continue;
+            alloc.memoryTypeIndex = i;
+            r = vkAllocateMemory(device, &alloc, nullptr, &memory);
+            if (r == VK_SUCCESS) {
+                const std::uint64_t before = overflow_bytes;
+                overflow_bytes += req.size;
+                if (!before || before >> 25 != overflow_bytes >> 25) // (the first, then every 32 MB)
+                    std::cout << "GPU_MEMORY the card is full: " << what << ", " << (req.size >> 10) << " KB, is in the PC's memory (" << (overflow_bytes >> 20) << " MB in all)\n" << std::flush;
+            }
+        }
+        check(r, what);
+        ++live_allocations;
+        if (type) *type = alloc.memoryTypeIndex;
+        return memory;
+    }
+    void free_memory(VkDeviceMemory memory) { vkFreeMemory(device, memory, nullptr); --live_allocations; }
+    std::atomic<std::int64_t> live_allocations{0}; // vkAllocateMemory calls not freed: some drivers allow 4096 (the GPU_MEMORY line)
+    std::uint64_t card_bytes_allocated = 0, overflow_bytes = 0; // (all ever asked for: allocate_on_card's log and its test aid)
+
     // HOST performance (research/PERFORMANCE.md): host-written buffers the GPU reads every frame (the dynamic board / character /
     // actor vertex stream) go to device-local memory the CPU can map (ReBAR / the 256 MB BAR window) when there is one: the shadow
     // and scene passes then read them from VRAM instead of across PCIe. The same bytes either way. SKATE3_DEVICE_MAPPED=0: never.
@@ -2713,6 +2901,7 @@ struct VulkanRenderer::Impl {
                 alloc.allocationSize = req.size;
                 alloc.memoryTypeIndex = i;
                 if (vkAllocateMemory(device, &alloc, nullptr, &b.memory) != VK_SUCCESS) { b.memory = VK_NULL_HANDLE; break; } // heap full: host memory
+                ++live_allocations;
                 check(vkBindBufferMemory(device, b.buffer, b.memory, 0), "vkBindBufferMemory");
                 return b;
             }
@@ -2737,17 +2926,21 @@ struct VulkanRenderer::Impl {
                 found = found || ((req.memoryTypeBits & (1u << i)) && (memory_properties.memoryTypes[i].propertyFlags & props) == props);
             if (!found) props &= ~static_cast<VkMemoryPropertyFlags>(VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
         }
-        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        alloc.allocationSize = req.size;
-        alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, props);
-        check(vkAllocateMemory(device, &alloc, nullptr, &b.memory), "vkAllocateMemory(buffer)");
+        if (props == VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) b.memory = allocate_on_card(req, "vkAllocateMemory(buffer)"); // ==== gpu compatibility ====
+        else {
+            VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+            alloc.allocationSize = req.size;
+            alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, props);
+            check(vkAllocateMemory(device, &alloc, nullptr, &b.memory), "vkAllocateMemory(buffer)");
+            ++live_allocations;
+        }
         check(vkBindBufferMemory(device, b.buffer, b.memory, 0), "vkBindBufferMemory");
         return b;
     }
 
     void destroy(Buffer& b) {
         if (b.buffer) vkDestroyBuffer(device, b.buffer, nullptr);
-        if (b.memory) vkFreeMemory(device, b.memory, nullptr);
+        if (b.memory) free_memory(b.memory);
         b = {};
     }
 
@@ -2762,12 +2955,15 @@ struct VulkanRenderer::Impl {
         begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         vkBeginCommandBuffer(cb, &begin);
         record(cb);
+        // ==== gpu compatibility ==== what it wrote is for the frames after it (waiting for the queue makes a write available, not visible)
+        const VkMemoryBarrier written{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_MEMORY_READ_BIT};
+        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &written, 0, nullptr, 0, nullptr);
         vkEndCommandBuffer(cb);
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.commandBufferCount = 1;
         submit.pCommandBuffers = &cb;
-        check(vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE), "vkQueueSubmit(upload)");
-        check(vkQueueWaitIdle(queue), "vkQueueWaitIdle(upload)");
+        check_card(vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE), "vkQueueSubmit(upload)", false);
+        check_card(vkQueueWaitIdle(queue), "vkQueueWaitIdle(upload)", false);
         vkFreeCommandBuffers(device, command_pool, 1, &cb);
     }
 
@@ -2792,6 +2988,9 @@ struct VulkanRenderer::Impl {
             target = {};
             return;
         }
+        // ==== gpu compatibility ==== this upload replaces one that no frame has copied yet (a minimised window draws none, and each
+        // left its staging buffer here until the next frame)
+        std::erase_if(pending_copies, [&](PendingCopy& c) { const bool replaced = target.buffer && c.target == target.buffer; if (replaced) destroy(c.staging); return replaced; });
         if (!target.buffer || target.size < size) {
             if (target.buffer) retired[last_submitted].push_back(target);
             target = make_buffer(size + size / 2, usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
@@ -3068,7 +3267,7 @@ struct VulkanRenderer::Impl {
     void destroy_image(VkImage& image, VkDeviceMemory& memory, VkImageView& view) {
         if (view) vkDestroyImageView(device, view, nullptr);
         if (image) vkDestroyImage(device, image, nullptr);
-        if (memory) vkFreeMemory(device, memory, nullptr);
+        if (memory) free_memory(memory);
         view = VK_NULL_HANDLE;
         image = VK_NULL_HANDLE;
         memory = VK_NULL_HANDLE;
@@ -3105,10 +3304,7 @@ struct VulkanRenderer::Impl {
         check(vkCreateImage(device, &d, nullptr, &image), "vkCreateImage(render target)");
         VkMemoryRequirements req;
         vkGetImageMemoryRequirements(device, image, &req);
-        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        alloc.allocationSize = req.size;
-        alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        check(vkAllocateMemory(device, &alloc, nullptr, &memory), "vkAllocateMemory(render target)");
+        memory = allocate_on_card(req, "vkAllocateMemory(render target)");
         check(vkBindImageMemory(device, image, memory, 0), "vkBindImageMemory(render target)");
         VkImageViewCreateInfo v{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
         v.image = image;
@@ -3210,7 +3406,9 @@ struct VulkanRenderer::Impl {
     // Returns false when the surface currently has zero area.
     bool create_swapchain() {
         VkSurfaceCapabilitiesKHR caps;
-        check(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical, surface, &caps), "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
+        const VkResult asked = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical, surface, &caps);
+        if (asked == VK_ERROR_SURFACE_LOST_KHR) { surface_lost = true; return false; } // ==== gpu compatibility ==== made again at the next frame
+        check_card(asked, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
         VkExtent2D e = caps.currentExtent;
         if (e.width == 0xffffffffu) {
             e.width = std::clamp(requested_width, caps.minImageExtent.width, caps.maxImageExtent.width);
@@ -3222,6 +3420,7 @@ struct VulkanRenderer::Impl {
         vkGetPhysicalDeviceSurfaceFormatsKHR(physical, surface, &n, nullptr);
         std::vector<VkSurfaceFormatKHR> formats(n);
         vkGetPhysicalDeviceSurfaceFormatsKHR(physical, surface, &n, formats.data());
+        if (formats.empty()) return false;
         // UNORM swapchain: the internal image is blitted without a colour-space change.
         VkSurfaceFormatKHR chosen = formats.front();
         for (const auto& f : formats)
@@ -3298,7 +3497,11 @@ struct VulkanRenderer::Impl {
         info.clipped = VK_TRUE;
         VkSwapchainKHR old = swapchain;
         info.oldSwapchain = old;
-        check(vkCreateSwapchainKHR(device, &info, nullptr, &swapchain), "vkCreateSwapchainKHR");
+        VkSwapchainKHR made = VK_NULL_HANDLE;
+        const VkResult created = vkCreateSwapchainKHR(device, &info, nullptr, &made);
+        if (created == VK_ERROR_SURFACE_LOST_KHR) { surface_lost = true; return false; } // ==== gpu compatibility ====
+        check_card(created, "vkCreateSwapchainKHR");
+        swapchain = made;
         if (old) vkDestroySwapchainKHR(device, old, nullptr);
         extent = e;
 
@@ -3321,6 +3524,18 @@ struct VulkanRenderer::Impl {
         destroy_swapchain_resources();
         ++recreations;
         swapchain_dirty = false;
+        if (surface_lost) { // ==== gpu compatibility ==== the window's surface went (the screens changed, the driver restarted under it): a new one
+            if (++surfaces_lost <= 3) std::cout << "SURFACE lost: made again\n" << std::flush;
+            if (swapchain) vkDestroySwapchainKHR(device, swapchain, nullptr);
+            swapchain = VK_NULL_HANDLE;
+            vkDestroySurfaceKHR(instance, surface, nullptr);
+            surface = VK_NULL_HANDLE;
+            create_surface();
+            VkBool32 present = VK_FALSE; // (asked before a swapchain, as the specification wants)
+            if (vkGetPhysicalDeviceSurfaceSupportKHR(physical, queue_family, surface, &present) != VK_SUCCESS) { swapchain_dirty = true; return false; } // lost again
+            if (!present) throw std::runtime_error("Vulkan: the graphics card can no longer show a picture in the game's window (the screen changed)");
+            surface_lost = false;
+        }
         if (!create_swapchain()) {
             swapchain_dirty = true; // try again once the window has area
             return false;
@@ -3328,7 +3543,14 @@ struct VulkanRenderer::Impl {
         return true;
     }
 
+    // ==== non-uniform textures ==== (spirv_nonuniform.hpp) SKATE3_NONUNIFORM_MARKS=0 (HOST diagnostic): the words as glslang made them
+    static bool nonuniform_marks_on() {
+        static const bool on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_NONUNIFORM_MARKS") == 0 && v && *v == '0'; std::free(v); return !off; }();
+        return on;
+    }
     VkShaderModule module(std::span<const std::uint32_t> code) {
+        const std::vector<std::uint32_t> marked = nonuniform_marks_on() ? skate3::render::mark_nonuniform_samples(code) : std::vector<std::uint32_t>{};
+        if (!marked.empty()) code = marked;
         VkShaderModuleCreateInfo info{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
         info.codeSize = code.size_bytes();
         info.pCode = code.data();
@@ -4479,10 +4701,7 @@ struct VulkanRenderer::Impl {
             check(vkCreateImage(device, &d, nullptr, &lamp_volume_image), "vkCreateImage(lamp volume)");
             VkMemoryRequirements req;
             vkGetImageMemoryRequirements(device, lamp_volume_image, &req);
-            VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-            alloc.allocationSize = req.size;
-            alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-            check(vkAllocateMemory(device, &alloc, nullptr, &lamp_volume_memory), "vkAllocateMemory(lamp volume)");
+            lamp_volume_memory = allocate_on_card(req, "vkAllocateMemory(lamp volume)");
             check(vkBindImageMemory(device, lamp_volume_image, lamp_volume_memory, 0), "vkBindImageMemory(lamp volume)");
             VkImageViewCreateInfo v{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
             v.image = lamp_volume_image;
@@ -4686,10 +4905,7 @@ struct VulkanRenderer::Impl {
         check(vkCreateImage(device, &d, nullptr, &reflect_image), "vkCreateImage(reflection cube)");
         VkMemoryRequirements req;
         vkGetImageMemoryRequirements(device, reflect_image, &req);
-        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        alloc.allocationSize = req.size;
-        alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        check(vkAllocateMemory(device, &alloc, nullptr, &reflect_memory), "vkAllocateMemory(reflection cube)");
+        reflect_memory = allocate_on_card(req, "vkAllocateMemory(reflection cube)");
         check(vkBindImageMemory(device, reflect_image, reflect_memory, 0), "vkBindImageMemory(reflection cube)");
         VkImageViewCreateInfo v{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
         v.image = reflect_image;
@@ -4794,10 +5010,7 @@ struct VulkanRenderer::Impl {
         check(vkCreateImage(device, &d, nullptr, &probe_image), "vkCreateImage(reflection probes)");
         VkMemoryRequirements req;
         vkGetImageMemoryRequirements(device, probe_image, &req);
-        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        alloc.allocationSize = req.size;
-        alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        check(vkAllocateMemory(device, &alloc, nullptr, &probe_memory), "vkAllocateMemory(reflection probes)");
+        probe_memory = allocate_on_card(req, "vkAllocateMemory(reflection probes)");
         check(vkBindImageMemory(device, probe_image, probe_memory, 0), "vkBindImageMemory(reflection probes)");
         VkImageViewCreateInfo v{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
         v.image = probe_image;
@@ -6939,10 +7152,9 @@ struct VulkanRenderer::Impl {
         constexpr auto fs = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
         constexpr auto read = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
         constexpr auto read_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, draw_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        constexpr std::uint32_t whole = VK_REMAINING_ARRAY_LAYERS; // (a 3D image's depth)
         if (!lamp_volume_now || !map_set || !map_layout) {
             if (!lamp_volume_ready) {
-                image_barrier(cb, lamp_volume_image, VK_IMAGE_ASPECT_COLOR_BIT, fs, 0, VK_IMAGE_LAYOUT_UNDEFINED, fs, read, read_layout, whole);
+                whole_image_barrier(cb, lamp_volume_image, fs, 0, VK_IMAGE_LAYOUT_UNDEFINED, fs, read, read_layout);
                 lamp_volume_ready = true;
             }
             return;
@@ -6954,8 +7166,8 @@ struct VulkanRenderer::Impl {
         }
         constexpr auto out = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
         constexpr auto write = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
-        image_barrier(cb, lamp_volume_image, VK_IMAGE_ASPECT_COLOR_BIT, fs, lamp_volume_ready ? read : 0,
-                      lamp_volume_ready ? read_layout : VK_IMAGE_LAYOUT_UNDEFINED, out, write, draw_layout, whole);
+        whole_image_barrier(cb, lamp_volume_image, fs, lamp_volume_ready ? read : 0,
+                      lamp_volume_ready ? read_layout : VK_IMAGE_LAYOUT_UNDEFINED, out, write, draw_layout);
         lamp_volume_ready = true;
         const VkExtent2D size{lamp_volume_boxes * lamp_volume_cells, lamp_volume_cells};
         const VkViewport viewport{0.f, 0.f, static_cast<float>(size.width), static_cast<float>(size.height), 0.f, 1.f};
@@ -6981,7 +7193,7 @@ struct VulkanRenderer::Impl {
         vkCmdSetScissor(cb, 0, 1, &scissor);
         vkCmdDraw(cb, 3, lamp_volume_layers, 0, 0);
         vkCmdEndRendering(cb);
-        image_barrier(cb, lamp_volume_image, VK_IMAGE_ASPECT_COLOR_BIT, out, write, draw_layout, fs, read, read_layout, whole);
+        whole_image_barrier(cb, lamp_volume_image, out, write, draw_layout, fs, read, read_layout);
     }
 
     void record_world_shadow_pass(VkCommandBuffer cb) {
@@ -7547,8 +7759,8 @@ struct VulkanRenderer::Impl {
         }
         write_god_ray_descriptors();
     }
-    bool dof_on(const FrameParams& p, bool park_post) const {
-        return host_lighting().dof.on && host_lighting().dof.strength > 0.f && !park_post && !offscreen_swapped && p.map_view == MapView::lit &&
+    bool dof_on(const FrameParams& p) const {
+        return host_lighting().dof.on && host_lighting().dof.strength > 0.f && !p.park_items.editing && !offscreen_swapped && p.show_map && p.map_view == MapView::lit &&
                dof_pipeline && dof_composite_pipeline && dof_images[0] && dof_images[1] && (samples == VK_SAMPLE_COUNT_1_BIT || park_depth_image);
     }
     void record_depth_of_field(VkCommandBuffer cb, const FrameParams& p, VkExtent2D internal, bool depth_read_only) {
@@ -7587,7 +7799,7 @@ struct VulkanRenderer::Impl {
         god_rays_now = lamp_rays_now = false;
         god_ray_map.redraw = lamp_ray_map.redraw = false;
         const HostLighting l = host_lighting();
-        if (!(l.god_rays > 0.f) || offscreen || !p.show_map || p.map_view != MapView::lit || !map_set || host_performance_mode() || park_post_on(p) ||
+        if (!(l.god_rays > 0.f) || offscreen || !p.show_map || p.map_view != MapView::lit || !map_set || host_performance_mode() ||
             !god_ray_pipeline || !god_ray_composite_pipeline || !dof_images[0] || !dof_images[1] || (samples != VK_SAMPLE_COUNT_1_BIT && !park_depth_image)) return;
         // at night (a dark custom sky, the street lamps lit) the shafts come from the lamps instead
         if (l.street_lamps != 0 && l.sky && l.sky_median * l.sky_scale / 0.35f < 0.375f) return fit_lamp_rays(p, l);
@@ -7844,9 +8056,9 @@ struct VulkanRenderer::Impl {
     }
     // ==== sun rays ==== (HOST; sun_rays.frag) whether the sun is in or near the picture and shines, and the pass's numbers. The sun: where
     // the custom sky shows it (none in a night sky), else the world's own.
-    bool sun_rays_for(const FrameParams& p, bool park_post, VkExtent2D internal, HalfPostPush& push) const {
+    bool sun_rays_for(const FrameParams& p, VkExtent2D internal, HalfPostPush& push) const {
         const HostLighting l = host_lighting();
-        if (!(l.sun_rays > 0.f) || park_post || offscreen_swapped || !p.show_map || p.map_view != MapView::lit || host_performance_mode() || !rays_pipeline ||
+        if (!(l.sun_rays > 0.f) || offscreen_swapped || !p.show_map || p.map_view != MapView::lit || host_performance_mode() || !rays_pipeline ||
             !rays_composite_pipeline || !dof_images[0] || !dof_images[1] || (samples != VK_SAMPLE_COUNT_1_BIT && !park_depth_image)) return false;
         Vec3 s = p.world_shadow.sun;
         float level = 1.f; // the sky's light level, as map.frag host_sky_level
@@ -7967,8 +8179,8 @@ struct VulkanRenderer::Impl {
         for (int i = 0; i < 16; ++i) out[i] = inv[i] / det;
         return true;
     }
-    bool ao_on(const FrameParams& p, bool park_post) const {
-        return p.ambient_occlusion.intensity > 0.f && p.ambient_occlusion.radius > 0.f && !park_post && !offscreen_swapped && p.map_view == MapView::lit &&
+    bool ao_on(const FrameParams& p) const {
+        return p.ambient_occlusion.intensity > 0.f && p.ambient_occlusion.radius > 0.f && !offscreen_swapped && p.show_map && p.map_view == MapView::lit &&
                ao_pipeline && ao_multiply_pipeline && ao_images[0] && ao_images[1] && (samples == VK_SAMPLE_COUNT_1_BIT || park_depth_image) &&
                host_lighting().ambient_occlusion;
     }
@@ -8693,7 +8905,7 @@ struct VulkanRenderer::Impl {
         // UUID alone does not stop unused older shader variants filling it.
         const auto hash_words=[](std::span<const std::uint32_t> words){return cache_hash(std::span<const char>(reinterpret_cast<const char*>(words.data()),words.size()*sizeof(std::uint32_t)));};
         // Keyed by every map shader variant: the world vertex / fragment pair and the character fragment shader (map.vert is the first key).
-        std::uint64_t variants=14695981039346656037ull;
+        std::uint64_t variants=14695981039346656037ull+(nonuniform_marks_on()?1u:0u); // (the words the driver gets: module())
         for(const auto words:{std::span<const std::uint32_t>(map_world_vert_spv),map_world_frag(),map_character_frag()}){variants^=hash_words(words);variants*=1099511628211ull;}
         VkPhysicalDeviceProperties props{};vkGetPhysicalDeviceProperties(physical,&props);
         // The enabled device features are part of the driver's pipeline key: a BC-enabled device (world textures) misses every entry a
@@ -8766,14 +8978,14 @@ struct VulkanRenderer::Impl {
             if(size==map_cache_on_disk)return; // the finished set waits for this: ~0.5 s for 300 MB, for nothing on a start with all cached
             if(size>map_cache_limit){std::cout<<"LOADING pipeline_cache not saved: bytes="<<size<<" limit="<<map_cache_limit<<'\n';return;}
             std::vector<char> data(size);
-            if(vkGetPipelineCacheData(device,map_pipeline_cache,&size,data.data())!=VK_SUCCESS)return;
+            if(const VkResult got=vkGetPipelineCacheData(device,map_pipeline_cache,&size,data.data());got!=VK_SUCCESS&&got!=VK_INCOMPLETE)return; // (incomplete: another compile added to it meanwhile; what came is whole)
             data.resize(size);
             const std::array<std::uint64_t,3> envelope{0x3148434143333353ull,size,cache_hash(data)};
-            {std::error_code dir_error;skate3::io::create_directories("local/cache",dir_error);if(dir_error)return;} // ==== dev setup ==== your machine's caches: local/cache
+            {std::error_code dir_error;skate3::io::create_directories("local/cache",dir_error);if(dir_error){std::cout<<"LOADING pipeline_cache NOT saved: no folder ("<<dir_error.message()<<"): the shaders compile again at every start\n";return;}} // ==== dev setup ==== your machine's caches: local/cache
             const auto destination=map_cache_path();
             auto temp=destination;temp+="."+std::to_string(GetCurrentProcessId())+".tmp";
-            {skate3::io::ofstream file(temp,std::ios::binary|std::ios::trunc);file.write(reinterpret_cast<const char*>(envelope.data()),24);file.write(data.data(),static_cast<std::streamsize>(size));file.close();if(!file)return;}
-            if(!MoveFileExW(skate3::io::long_path(temp).c_str(),skate3::io::long_path(destination).c_str(),MOVEFILE_REPLACE_EXISTING)) {std::error_code ec;skate3::io::remove(temp,ec);}
+            {skate3::io::ofstream file(temp,std::ios::binary|std::ios::trunc);file.write(reinterpret_cast<const char*>(envelope.data()),24);file.write(data.data(),static_cast<std::streamsize>(size));file.close();if(!file){std::cout<<"LOADING pipeline_cache NOT saved: the file cannot be written (a full disk, a read-only folder, or Windows' ransomware protection): the shaders compile again at every start\n";return;}}
+            if(!MoveFileExW(skate3::io::long_path(temp).c_str(),skate3::io::long_path(destination).c_str(),MOVEFILE_REPLACE_EXISTING)) {std::cout<<"LOADING pipeline_cache NOT saved: Windows error "<<GetLastError()<<'\n';std::error_code ec;skate3::io::remove(temp,ec);}
             else{map_cache_on_disk=size;std::cout<<"LOADING pipeline_cache saved bytes="<<size<<'\n';}
         }catch(...){ /* Optional optimization; no gameplay dependency. */ }
     }
@@ -8799,7 +9011,7 @@ struct VulkanRenderer::Impl {
         }
         paint_emission_ranges.clear();
         if(!keep_pipelines){
-        retire_map_variants(); // ==== frame feature variants ==== (the members are the base set again)
+        retire_map_variants(progress); // ==== frame feature variants ==== (the members are the base set again)
         destroy_map_pipeline(map_opaque_pipeline);
         destroy_map_pipeline(map_blend_pipeline);
         destroy_map_pipeline(map_blend_add_pipeline); // ==== glow cards ==== (the base set's)
@@ -9119,11 +9331,8 @@ struct VulkanRenderer::Impl {
                     check(vkCreateImage(device, &d, nullptr, &t.image), "vkCreateImage(original texture)");
                     VkMemoryRequirements req;
                     vkGetImageMemoryRequirements(device, t.image, &req);
-                    VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-                    alloc.allocationSize = req.size;
-                    alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
                     if (pooled) pool_allocate(map_texture_pool, req, t);
-                    else check(vkAllocateMemory(device, &alloc, nullptr, &t.memory), "vkAllocateMemory(original texture)");
+                    else t.memory = allocate_on_card(req, "vkAllocateMemory(original texture)");
                     check(vkBindImageMemory(device, t.image, t.memory, t.pool_offset), "vkBindImageMemory(original texture)");
                     gpu_bytes += req.size;
                     t.allocation_bytes = req.size;
@@ -9152,11 +9361,8 @@ struct VulkanRenderer::Impl {
                 check(vkCreateImage(device, &d, nullptr, &t.image), "vkCreateImage(texture)");
                 VkMemoryRequirements req;
                 vkGetImageMemoryRequirements(device, t.image, &req);
-                VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-                alloc.allocationSize = req.size;
-                alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
                 if (pooled) pool_allocate(map_texture_pool, req, t);
-                else check(vkAllocateMemory(device, &alloc, nullptr, &t.memory), "vkAllocateMemory(texture)");
+                else t.memory = allocate_on_card(req, "vkAllocateMemory(texture)");
                 check(vkBindImageMemory(device, t.image, t.memory, t.pool_offset), "vkBindImageMemory(texture)");
                 gpu_bytes += req.size;
                 t.allocation_bytes=req.size;
@@ -9243,14 +9449,11 @@ struct VulkanRenderer::Impl {
             return false;
         };
         for (std::size_t b = 0; b < pool.size(); ++b)
-            if (pool[b].type == type && pool[b].memory && take(static_cast<std::int32_t>(b))) return true;
+            if ((pool[b].type == type || (req.memoryTypeBits & (1u << pool[b].type) && !(memory_properties.memoryTypes[pool[b].type].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))) &&
+                pool[b].memory && take(static_cast<std::int32_t>(b))) return true; // (a block that did not fit on the card: allocate_on_card)
         PoolBlock block;
         block.size = std::max<VkDeviceSize>(64ull << 20, (req.size + 0xFFFF) & ~VkDeviceSize{0xFFFF});
-        block.type = type;
-        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        alloc.allocationSize = block.size;
-        alloc.memoryTypeIndex = type;
-        check(vkAllocateMemory(device, &alloc, nullptr, &block.memory), "vkAllocateMemory(stream pool)");
+        block.memory = allocate_on_card({block.size, req.alignment, req.memoryTypeBits}, "vkAllocateMemory(stream pool)", &block.type);
         block.free.emplace(0, block.size);
         pool.push_back(std::move(block));
         std::cout << (&pool == &map_texture_pool ? "MAP_TEX" : "STREAM_TEX") << " pool block " << pool.size() << " mb=" << (pool.back().size >> 20) << '\n';
@@ -9262,7 +9465,7 @@ struct VulkanRenderer::Impl {
         if (t.pool_block >= 0) {
             pool_release(stream_pool, t);
             stream_bytes -= t.pool_size;
-        } else if (t.memory) vkFreeMemory(device, t.memory, nullptr);
+        } else if (t.memory) free_memory(t.memory);
         t = {};
     }
     void pool_release(std::vector<PoolBlock>& pool, const Texture& t) {
@@ -9272,7 +9475,7 @@ struct VulkanRenderer::Impl {
         if (it != f.begin()) { auto prev = std::prev(it); if (prev->first + prev->second == it->first) { prev->second += it->second; f.erase(it); it = prev; } }
         if (auto nx = std::next(it); nx != f.end() && it->first + it->second == nx->first) { it->second += nx->second; f.erase(nx); }
         if (&pool == &map_texture_pool && f.size() == 1 && f.begin()->first == 0 && f.begin()->second == block.size) { // emptied: back to the driver
-            vkFreeMemory(device, block.memory, nullptr);
+            free_memory(block.memory);
             block.memory = VK_NULL_HANDLE;
             f.clear();
         }
@@ -9474,6 +9677,7 @@ struct VulkanRenderer::Impl {
         const auto stage=[&](const char* next){
             const auto now=std::chrono::steady_clock::now();
             if(presentation){PROCESS_MEMORY_COUNTERS_EX pm{};pm.cb=sizeof(pm);std::cout<<"LOADING gpu phase="<<phase<<" elapsed_ms="<<std::chrono::duration<double,std::milli>(now-began).count();if(K32GetProcessMemoryInfo(GetCurrentProcess(),reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pm),sizeof(pm)))std::cout<<" private_mb="<<(pm.PrivateUsage>>20)<<" peak_working_set_mb="<<(pm.PeakWorkingSetSize>>20);std::cout<<'\n';}
+            if(std::string_view(next)=="complete")std::cout<<"GPU_MEMORY allocations="<<live_allocations.load()<<" of "<<limits.maxMemoryAllocationCount<<" the card allows\n"; // ==== gpu compatibility ====
             if(progress)progress();phase=next;began=std::chrono::steady_clock::now();
         };
         const std::size_t actual_slots = source.size() + 1;
@@ -9499,13 +9703,10 @@ struct VulkanRenderer::Impl {
         if(map_layout&&(map_texture_capacity!=slots||map_cube_capacity!=cube_slots)){
             const auto key=std::pair{map_texture_capacity,map_cube_capacity};
             auto& saved=retained_map_pipelines[key];destroy_retained_map_pipelines(saved);
-            // the park / ghost pipelines are built on this layout too: they go with it (bound with another map's set they would be
-            // used with an incompatible descriptor set layout)
-            saved={map_opaque_pipeline,map_blend_pipeline,hair_back_faces,hair_front_faces,map_layout,map_set_layout,char_opaque_pipeline,char_blend_pipeline,char_blend_depth_pipeline,
-                   park_foreground_pipeline,park_mask_pipeline,park_char_mark_pipeline,dmo_ghost_depth_pipeline,dmo_ghost_blend_pipeline,reflect_pipeline,depth_prepass_pipeline,char_depth_pipeline};
-            reflect_pipeline=VK_NULL_HANDLE;depth_prepass_pipeline=VK_NULL_HANDLE;char_depth_pipeline=VK_NULL_HANDLE;
-            map_opaque_pipeline=map_blend_pipeline=hair_back_faces=hair_front_faces=char_opaque_pipeline=char_blend_pipeline=char_blend_depth_pipeline=VK_NULL_HANDLE;
-            park_foreground_pipeline=park_mask_pipeline=park_char_mark_pipeline=dmo_ghost_depth_pipeline=dmo_ghost_blend_pipeline=VK_NULL_HANDLE;
+            drop_map_variants(progress); // (built on this layout; the device is idle)
+            saved={map_base,map_base_stand_in,map_base_off,map_layout,map_set_layout};
+            map_base={};map_base_stand_in=false;
+            use_map_set(map_base); // (none: the members are this layout's no more)
             map_layout=VK_NULL_HANDLE;map_set_layout=VK_NULL_HANDLE;
             map_texture_capacity=map_cube_capacity=0;
         }
@@ -9513,11 +9714,7 @@ struct VulkanRenderer::Impl {
             const auto cached=retained_map_pipelines.find({slots,cube_slots});
             if(cached!=retained_map_pipelines.end()){
                 const auto p=cached->second;
-                map_opaque_pipeline=p.opaque;map_blend_pipeline=p.blend;hair_back_faces=p.hair_back;hair_front_faces=p.hair_front;
-                char_opaque_pipeline=p.char_opaque;char_blend_pipeline=p.char_blend;char_blend_depth_pipeline=p.char_blend_depth;
-                park_foreground_pipeline=p.park_foreground;park_mask_pipeline=p.park_mask;park_char_mark_pipeline=p.park_char_mark;
-                dmo_ghost_depth_pipeline=p.ghost_depth;dmo_ghost_blend_pipeline=p.ghost_blend;reflect_pipeline=p.reflect;depth_prepass_pipeline=p.depth_prepass;
-                char_depth_pipeline=p.char_depth;
+                map_base=p.base;map_base_stand_in=p.stand_in;map_base_off=p.off;use_map_set(map_base);
                 map_layout=p.layout;map_set_layout=p.descriptors;map_texture_capacity=slots;map_cube_capacity=cube_slots;
                 retained_map_pipelines.erase(cached);
             }
@@ -9818,9 +10015,10 @@ struct VulkanRenderer::Impl {
         }
         map_sun_lit = std::any_of(data.materials.begin(), data.materials.end(), [](const VisualMaterial& m) { return (m.flags & visual_material_flags::host_sun_lit) != 0; });
         map_host_detail = std::any_of(data.materials.begin(), data.materials.end(), [](const VisualMaterial& m) { return (m.flags & visual_material_flags::host_detail) != 0; });
+        map_failures.clear(); // ==== gpu compatibility ==== (another map, another set)
         map_skate1_programs = data.skate1_programs; map_skate2_programs = data.skate2_programs; // ==== per-game programs ====
         map_base_want_off = (map_skate1_programs ? 0u : 1u << 25) | (map_skate2_programs ? 0u : 1u << 26); // (this map's games)
-        ensure_base_games(); // (at once: a loading-screen frame presented below already has this map's mask)
+        ensure_base_games(progress); // (at once: a loading-screen frame presented below already has this map's mask)
         { // ==== performance ==== SKATE3_ALPHA_CENSUS=1 (diagnostic): the map's triangles by alpha mode and retail family
             static const bool census = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_ALPHA_CENSUS") == 0 && v && *v == '1'; std::free(v); return on; }();
             if (census) {
@@ -9869,6 +10067,7 @@ struct VulkanRenderer::Impl {
         { // ==== world bank ==== (map_world_bank) each material's row copied out of the bank texture it names
             constexpr std::size_t row = 96;
             std::vector<std::uint32_t> bank(row);
+            std::size_t bad_numbers = 0;
             for (std::size_t m = 1; m < data.materials.size(); ++m) {
                 const std::uint32_t id = data.materials[m].reserved[1];
                 if (!id || id > source.size() || source[id - 1].name != "__native_world_inputs") continue;
@@ -9876,7 +10075,15 @@ struct VulkanRenderer::Impl {
                 if (m * row * 4 > rgba.size()) throw std::runtime_error("Vulkan: the world input bank has no row for a material that names it");
                 if (bank.size() < m * row) bank.resize(data.materials.size() * row);
                 std::memcpy(bank.data() + (m - 1) * row, rgba.data() + (m - 1) * row * 4, row * 4);
+                // ==== gpu compatibility ==== words 32..46 are texture numbers (generate_world_shader.py ROLES): one past the texture array
+                // is a read of memory that is not there, which can cost the player the graphics card
+                for (std::size_t w = (m - 1) * row + 32; w < (m - 1) * row + 47; ++w)
+                    if (bank[w] >= actual_slots) {
+                        if (!bad_numbers++) std::cout << "NATIVE_WORLD material " << m << " word " << w % row << " names texture " << bank[w] << " of " << actual_slots << ": left out\n";
+                        bank[w] = 0;
+                    }
             }
+            if (bad_numbers) std::cout << "NATIVE_WORLD texture numbers left out: " << bad_numbers << '\n';
             upload(map_world_bank, bank.data(), bank.size() * sizeof(std::uint32_t), static_cast<std::uint32_t>(bank.size()), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, progress);
             // ==== program census ==== ==== park census ==== the program each row runs, as map.frag picks it: outside a skate park
             // word 24 (`default`); in one a DMO (word 26 = 1) its word 27 (`skatepark`), a static material (word 26 = 2) word 27
@@ -10061,7 +10268,7 @@ struct VulkanRenderer::Impl {
         if(!reuse_pipelines&&!adopt_prepared)map_layout=make_map_pipeline_layout(map_set_layout);
         if(reuse_pipelines){
             std::cout<<"LOADING pipelines reused capacity="<<slots<<" cubes="<<cube_slots<<'\n';
-            ensure_base_games();
+            ensure_base_games(progress);
             start_likely_set(); // ==== fast compile ====
             stage("complete");return stats;
         }
@@ -10071,7 +10278,7 @@ struct VulkanRenderer::Impl {
             const auto waited=std::chrono::steady_clock::now();
             const bool was_ready=!prepared_map.pending.valid()||prepared_map.pending.wait_for(std::chrono::seconds(0))==std::future_status::ready;
             if(prepared_map.pending.valid()){
-                while(progress&&prepared_map.pending.wait_for(std::chrono::milliseconds(0))!=std::future_status::ready){progress();shader_heartbeat_now("the load waits for the start-up set");}
+                while(progress&&prepared_map.pending.wait_for(std::chrono::milliseconds(5))!=std::future_status::ready)load_wait(progress,"the load waits for the start-up set",*prepared_map.steps,waited);
                 const auto ready=prepared_map.pending.get();
                 adopt_map_pipelines(ready,prepared_map.stand_in);
                 map_base_off=prepared_map.stand_in?0u:map_game_bits;
@@ -10079,17 +10286,20 @@ struct VulkanRenderer::Impl {
             std::cout<<"LOADING map pipelines from the start-up compile"<<(map_base_stand_in?" (the stand-in set)":"")<<" ("<<(was_ready?"ready":"waited")<<" "
                      <<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-waited).count()<<" ms, started "
                      <<std::chrono::duration<double,std::milli>(waited-prepared_map.started).count()<<" ms before) capacity="<<slots<<" cubes="<<cube_slots<<'\n';
-            ensure_base_games();
+            ensure_base_games(progress);
             start_likely_set(); // ==== fast compile ====
             stage("complete");
             return stats;
         }
         // ==== loading times ==== a per-map layout: the start-up compile finishes first (one compile at a time loads / saves the cache)
-        while(prepared_map.pending.valid()&&prepared_map.pending.wait_for(std::chrono::milliseconds(0))!=std::future_status::ready)if(progress)progress();else prepared_map.pending.wait();
-        const auto compile=[&]{return compile_map_pipelines(map_layout,map_base_want_off,0,false,false,true);};
+        const auto waited=std::chrono::steady_clock::now();
+        while(prepared_map.pending.valid()&&prepared_map.pending.wait_for(std::chrono::milliseconds(5))!=std::future_status::ready)
+            if(progress)load_wait(progress,"the load waits for the start-up set",*prepared_map.steps,waited);else prepared_map.pending.wait();
+        const auto steps=std::make_shared<CompileSteps>(); // ==== gpu compatibility ====
+        const auto compile=[&,steps]{map_compile_steps=steps.get();return compile_map_pipelines(map_layout,map_base_want_off,0,false,false,true);};
         std::array<VkPipeline,mp_count> ready;
         if(progress){auto pending=std::async(std::launch::async,compile);
-            try{while(pending.wait_for(std::chrono::milliseconds(0))!=std::future_status::ready){progress();shader_heartbeat_now("the load waits for this map's base set");}}
+            try{while(pending.wait_for(std::chrono::milliseconds(5))!=std::future_status::ready)load_wait(progress,"the load waits for this map's base set",*steps,waited);}
             catch(...){load_compile_left=std::move(pending);throw;} // ==== closing ==== the load was given up: the compile is not waited for here
             ready=pending.get();
         }else ready=compile();
@@ -10382,14 +10592,26 @@ struct VulkanRenderer::Impl {
     // ==== per-game programs ==== (research/SHADER_LEAN.md 27) a map that needs a game's programs the base set was compiled
     // without (the first map of another game in this run): the wider set from the pipeline cache, else the stand-in set again
     // (the whole one follows behind it in select_map_variant, as at a first boot). Before the map's first frame.
-    void ensure_base_games() {
+    void ensure_base_games(const std::function<void()>& progress = {}) {
         if (map_base_stand_in || !map_base[mp_world_opaque] || !(map_base_off & ~map_base_want_off)) return;
         std::array<VkPipeline,mp_count> wider{};
         if (pipeline_cache_control) wider = compile_map_pipelines(map_layout, map_base_want_off, 0, true, false, true);
         const bool stand_in = !wider[mp_world_opaque];
-        auto old = map_base;
         if (stand_in) {
-            wider = compile_map_pipelines(map_layout, 0, 0, false, true);
+            // ==== gpu compatibility ==== on a worker, the loading screen drawn meanwhile (minutes on a card without shader libraries:
+            // Windows called the game "not responding" and the player closed it)
+            if (progress) {
+                const HoldMapSets hold(map_sets_held);
+                const auto steps = std::make_shared<CompileSteps>();
+                const auto began = std::chrono::steady_clock::now();
+                auto pending = std::async(std::launch::async, [this, layout = map_layout, steps] { map_compile_steps = steps.get(); return compile_map_pipelines(layout, 0, 0, false, true); });
+                try { while (pending.wait_for(std::chrono::milliseconds(5)) != std::future_status::ready) load_wait(progress, "the load waits for this game's stand-in set", *steps, began); }
+                catch (...) { load_compile_left = std::move(pending); throw; } // (the load was given up)
+                wider = pending.get();
+            } else wider = compile_map_pipelines(map_layout, 0, 0, false, true);
+        }
+        auto old = map_base; // (after the wait: a loading frame may have put a finished set in its place)
+        if (stand_in) {
             // The skater keeps its own programs meanwhile (the stand-in's plain shading draws hair as thin see-through strands:
             // user 2026-12-15, "when in the skate 2 map the hair is wrong"): the present base set's character pipelines stay. The
             // character shader holds no world program, so no game bit touches it. The stand-in's own go with the old world ones.
@@ -10491,9 +10713,12 @@ struct VulkanRenderer::Impl {
         // drawn with the base set (every block in: the slowest). Now every hardware thread the free memory holds (~1 GB each, 4 GB
         // left over; map_variant_workers): the whole set at once, ready after its slowest pipeline (44 s cold here, 15 workers).
         // ==== program census ==== `with`: the mask's programs alone (all of them: none passed)
-        map_pending.push_back({std::async(std::launch::async, [this, layout = map_layout, next, ahead, programs = with, quick = !programs_cover(with, programs_for(next)), own = map_slim_programs] {
-                                   return compile_map_pipelines(layout, next, map_variant_workers(), ahead, false, false, programs == all_programs ? nullptr : &programs, quick, nullptr, own); }),
-                               next, ahead, false, with, std::chrono::steady_clock::now(), map_slim_programs});
+        auto steps = std::make_shared<CompileSteps>();
+        map_pending.push_back({std::async(std::launch::async, [this, layout = map_layout, next, ahead, programs = with, quick = !programs_cover(with, programs_for(next)), own = map_slim_programs, steps,
+                                                               sets = map_base_stand_in ? map_compile_slots() : map_pending.size() + 1] { // (select_map_variant's sets_sharing)
+                                   map_compile_steps = steps.get();
+                                   return compile_map_pipelines(layout, next, map_variant_workers(sets), ahead, false, false, programs == all_programs ? nullptr : &programs, quick, nullptr, own); }),
+                               next, ahead, false, with, std::chrono::steady_clock::now(), steps, map_slim_programs});
         char line[200]; // ==== shader log ====
         std::snprintf(line, sizeof line, "start: %s off=0x%x programs=%d of %d frame_mask=0x%x running=%zu slots=%zu", ahead ? "set ahead (cache only)" : "set", next,
                       programs_missing(ProgramBits{}, with), programs_missing(ProgramBits{}, programs_for(next)), frame_off, map_pending.size(), map_compile_slots());
@@ -10514,7 +10739,7 @@ struct VulkanRenderer::Impl {
     }
     void start_likely_set() {
         map_mask_due = true;
-        if (!(compile_cuts & cut_early) || !map_base[mp_world_opaque] || map_variants_failed || map_pending.size() >= map_compile_slots()) return;
+        if (!(compile_cuts & cut_early) || !map_base[mp_world_opaque] || !map_sets_allowed() || map_pending.size() >= map_compile_slots()) return;
         if (!std::exchange(map_last_masks_read, true)) try {
             skate3::io::ifstream file(map_last_masks_path());
             for (std::uint32_t key, off; file >> std::hex >> key >> off;) map_last_masks[key] = off;
@@ -10540,7 +10765,9 @@ struct VulkanRenderer::Impl {
     // Before draw_scene records: this frame's variant when it is compiled, else the base set (and the variant's compile starts). A
     // finished compile joins the list here.
     void select_map_variant() {
-        static const bool enabled = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_MAP_VARIANTS") == 0 && v && *v == '0'; std::free(v); return !off; }();
+        if (map_sets_held) return; // ==== gpu compatibility ====
+        static const bool asked = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_MAP_VARIANTS") == 0 && v && *v == '0'; std::free(v); return !off; }();
+        const bool enabled = asked && map_sets_allowed(); // ==== lost card ====
         if (!map_base[mp_world_opaque] || !map_layout || (!enabled && !map_base_stand_in && map_pending.empty())) {
             map_compile_notice.store(-1.f, std::memory_order_relaxed); // ==== shader notice ==== (no map, or nothing to wait for)
             return;
@@ -10557,6 +10784,7 @@ struct VulkanRenderer::Impl {
             map_pending.erase(map_pending.begin() + static_cast<std::ptrdiff_t>(n));
             try {
                 const auto pipelines = done.result.get();
+                map_failures.erase({done.base ? 0u : done.off, done.base});
                 const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - done.started).count();
                 // ==== shader notice ==== (a real compile, not the cache's; not a quick set's: the whole set behind it takes longer,
                 // and its bar stood at the end for half a minute)
@@ -10620,8 +10848,10 @@ struct VulkanRenderer::Impl {
                 }
             } catch (const std::exception& e) {
                 std::cout << "MAP_VARIANT off=0x" << std::hex << done.off << std::dec << " failed: " << e.what() << " (the base pipelines stay)\n";
-                map_variants_failed = true;
-                if (done.base) map_base_stand_in = false; // the whole base set's compile: the stand-in stays the base
+                // ==== gpu compatibility ==== it is asked for once more (a PC short of memory for a moment), then that set alone is
+                // given up: the first failure used to end every later compile of the run, with the plain picture and no notice
+                // (a quick set's failure is not counted: the whole set beside it fails for the same reason)
+                if ((done.base || programs_cover(done.programs, programs_for(done.off))) && ++map_failures[{done.base ? 0u : done.off, done.base}] >= 2 && done.base) map_base_stand_in = false; // the stand-in stays the base
             }
         }
         // ==== first boot ==== the whole base set behind the stand-in, when nothing else compiles (below: after the frame's own set;
@@ -10632,11 +10862,15 @@ struct VulkanRenderer::Impl {
         if (!map_pending.empty()) shader_heartbeat_now(nullptr); // ==== shader log ====
         static const bool hold_base = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_HOLD_BASE_SET") == 0 && v && *v == '1'; std::free(v); return on; }();
         static const bool nearest_on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_NEAREST_SET") == 0 && v && *v == '0'; std::free(v); return !off; }();
+        // ==== gpu compatibility ==== the sets a new one shares the PC with: behind the stand-in, every slot fills at once
+        const auto sets_sharing = [&] { return enabled && map_base_stand_in ? map_compile_slots() : map_pending.size() + 1; };
         const auto whole_base = [&] { // (once: not while one compiles)
             if (hold_base || std::any_of(map_pending.begin(), map_pending.end(), [](const MapPending& p) { return p.base; })) return;
-            map_pending.push_back({std::async(std::launch::async, [this, layout = map_layout, off = map_base_want_off] {
-                                       return compile_map_pipelines(layout, off, map_variant_workers(), false, false, true); }),
-                                   map_base_want_off /* the games this run's maps have needed */, false, true, all_programs, std::chrono::steady_clock::now()});
+            auto steps = std::make_shared<CompileSteps>();
+            map_pending.push_back({std::async(std::launch::async, [this, layout = map_layout, off = map_base_want_off, steps, sets = sets_sharing()] {
+                                       map_compile_steps = steps.get();
+                                       return compile_map_pipelines(layout, off, map_variant_workers(sets), false, false, true); }),
+                                   map_base_want_off /* the games this run's maps have needed */, false, true, all_programs, std::chrono::steady_clock::now(), steps});
             char line[160]; // ==== shader log ====
             std::snprintf(line, sizeof line, "start: whole base set off=0x%x running=%zu slots=%zu", map_base_want_off, map_pending.size(), map_compile_slots());
             shader_log(line + shader_log_memory());
@@ -10645,7 +10879,7 @@ struct VulkanRenderer::Impl {
         // ==== shader notice ==== `simpler`: this frame draws with less than its own shaders until a set has compiled
         const auto publish_notice = [&](bool simpler) {
             float notice = -1.f;
-            if (simpler && !map_variants_failed) { // (a failed compile: nothing more is coming, the base pipelines stay)
+            if (simpler && !gave_up(frame_off, false)) { // (a failed compile: nothing more is coming, the base pipelines stay)
                 notice = 0.f;
                 // the compile whose end gives this frame its shaders: its own set's, else the whole base set's
                 const MapPending* waited = nullptr;
@@ -10654,6 +10888,11 @@ struct VulkanRenderer::Impl {
                 if (waited)
                     notice = static_cast<float>(std::min(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - waited->started).count() /
                                                          map_compile_estimate_ms[waited->base ? 1 : 0], 0.95));
+                if (waited && !pipeline_libraries) // ==== gpu compatibility ==== what is done, and at most one step of the guess
+                    if (const float total = static_cast<float>(waited->steps->total.load()); total > 0.f) {
+                        const float done = static_cast<float>(waited->steps->done.load());
+                        notice = std::min(std::clamp(notice, done / total, (done + 1.f) / total), 0.95f);
+                    }
             }
             map_compile_notice.store(notice, std::memory_order_relaxed);
         };
@@ -10753,6 +10992,7 @@ struct VulkanRenderer::Impl {
                          ((map_drawn_off & 256u) || frame_live_light);
         if (using_off != map_variant_in_use || (using_off == frame_off) != map_variant_in_use_exact || (nearest != nullptr) != map_variant_in_use_nearest) {
             map_variant_in_use = using_off;
+            map_set_switched = std::chrono::steady_clock::now(); // ==== lost card ====
             map_variant_in_use_exact = using_off == frame_off;
             map_variant_in_use_nearest = nearest != nullptr;
             std::cout << "MAP_VARIANT using off=0x" << std::hex << using_off << std::dec
@@ -10766,7 +11006,6 @@ struct VulkanRenderer::Impl {
         const bool own_compiling = !found && !covering && std::any_of(map_pending.begin(), map_pending.end(), [&](const MapPending& p) {
             return !p.base && !p.ahead && p.off == frame_off; });
         publish_notice((frame_off & 262144u) == 0u && (nearest || (!using_off && map_base_stand_in) || own_compiling));
-        if (map_variants_failed) return;
         // ==== compile slots ==== (research/SHADER_LEAN.md 31; user 2026-12-18: "it should not take as long as it does, make it use
         // like as much cpu as you got") the sets compile side by side, map_compile_slots of them, not one after another: the whole
         // base set behind the stand-in beside the frame's own set, and the set of a mask that turns up meanwhile beside both. One
@@ -10776,7 +11015,7 @@ struct VulkanRenderer::Impl {
         // this frame's own set, once its mask has settled (a full list drops the set used longest ago when this one is ready)
         const ProgramBits& census = programs_for(frame_off);
         const bool own_wanted = frame_off != 0 && !found && std::none_of(map_pending.begin(), map_pending.end(), [&](const MapPending& p) {
-            return !p.base && p.off == frame_off && programs_cover(p.programs, census); });
+            return !p.base && p.off == frame_off && programs_cover(p.programs, census); }) && !gave_up(frame_off, false);
         const bool settled = frame_off_frames >= (covering ? map_variant_settle_covered : map_variant_settle);
         // (HOST diagnostic SKATE3_HOLD_WHOLE_SET=1: the frame's whole set is never compiled, so the quick set, or the stand-in, stays in
         // use: the pictures of research/SHADER_LEAN.md 32)
@@ -10787,7 +11026,7 @@ struct VulkanRenderer::Impl {
         // ==== first visit ==== Behind the whole base set too (above): not when a kept set covers the frame, nor when a kept set of
         // this mask already holds those programs (an earlier map's).
         const ProgramBits& quick = quick_programs_for(frame_off);
-        if ((frame_off & 262144u) == 0u && frame_off != 0 && !found && !covering && settled && quick != census &&
+        if ((frame_off & 262144u) == 0u && frame_off != 0 && !found && !covering && settled && quick != census && !gave_up(frame_off, false) &&
             std::none_of(map_variants.begin(), map_variants.end(), [&](const MapVariant& v) { return v.off == frame_off && programs_missing(v.programs, quick) == 0; }) &&
             std::none_of(map_pending.begin(), map_pending.end(), [&](const MapPending& p) { return !p.base && p.off == frame_off && p.programs == quick; }) &&
             slot_free())
@@ -10827,7 +11066,7 @@ struct VulkanRenderer::Impl {
             s.set_off = frame_off | s.mask;
             s.programs = map_slim_programs;
             s.pending = std::async(std::launch::async, [this, layout = map_layout, off = s.set_off, words = s.words, programs = programs_for(frame_off), own = map_slim_programs] {
-                return compile_map_pipelines(layout, off, map_variant_workers(), false, false, false, programs == all_programs ? nullptr : &programs, false, words.get(), own); });
+                return compile_map_pipelines(layout, off, map_variant_workers(1), false, false, false, programs == all_programs ? nullptr : &programs, false, words.get(), own); });
             compiling = true;
         }
         if (compiling) sweep_ready = false;
@@ -10856,7 +11095,8 @@ struct VulkanRenderer::Impl {
     // hardware"): every hardware thread, as far as the free memory holds them (~1 GB of driver memory each while the cache misses,
     // 4 GB kept free, so a PC short of memory does not page); compile_map_pipelines runs at most one a pipeline. The threads run below
     // the game's priority. SKATE3_MAP_VARIANT_WORKERS=N overrides.
-    std::size_t map_variant_workers() const {
+    // `sets`: how many share the PC (select_map_variant's sets_sharing)
+    std::size_t map_variant_workers(std::size_t sets) const {
         std::size_t workers = shader_safe_mode ? 1 : std::max<std::size_t>(1, std::thread::hardware_concurrency()); // ==== shader safety ==== one, as before
         MEMORYSTATUSEX memory{};
         memory.dwLength = sizeof(memory);
@@ -10864,6 +11104,9 @@ struct VulkanRenderer::Impl {
             const std::uint64_t free_gb = memory.ullAvailPhys >> 30;
             workers = std::min<std::size_t>(workers, free_gb > 5 ? static_cast<std::size_t>(free_gb - 4) : 1);
         }
+        // ==== gpu compatibility ==== that is what one set may use. With libraries a set is two or three long compiles, whatever its
+        // workers; without them (AMD, Intel) every worker holds one, so the sets that run at once share the threads and the memory.
+        if (!pipeline_libraries) workers = std::max<std::size_t>(1, workers / std::max<std::size_t>(1, sets));
         { char* v = nullptr; std::size_t n = 0; if (_dupenv_s(&v, &n, "SKATE3_MAP_VARIANT_WORKERS") == 0 && v && std::atoi(v) > 0) workers = static_cast<std::size_t>(std::atoi(v)); std::free(v); }
         return std::max<std::size_t>(1, workers);
     }
@@ -10901,18 +11144,22 @@ struct VulkanRenderer::Impl {
     }
     // The variants go with their layout (destroy_visual_map without keep_pipelines; the device is idle there): a compile still
     // running is waited for, and the base set is put back in use so the caller destroys it as before.
-    void retire_map_variants() {
-        drop_map_variants();
+    void retire_map_variants(const std::function<void()>& progress = {}) {
+        drop_map_variants(progress);
         if (map_base[mp_world_opaque]) use_map_set(map_base);
         map_base = {};
         map_base_stand_in = false;
     }
     // A compile still running is waited for; every variant's pipelines are destroyed (the caller made sure the GPU is done with them).
-    void drop_map_variants() {
+    void drop_map_variants(const std::function<void()>& progress = {}) {
+        const HoldMapSets hold(map_sets_held);
         for (auto& p : map_pending) {
+            // ==== gpu compatibility ==== (minutes on a card without shader libraries: the loading screen is drawn meanwhile)
+            while (progress && p.result.wait_for(std::chrono::milliseconds(5)) != std::future_status::ready) load_wait(progress, "the load waits for a set to finish", *p.steps, p.started);
             try { for (const auto pipeline : p.result.get()) destroy_map_pipeline(pipeline); } catch (...) {}
         }
         map_pending.clear();
+        if (progress) vkDeviceWaitIdle(device); // (the loading screens drawn above)
         for (const auto& v : map_variants)
             for (const auto pipeline : v.pipelines) destroy_map_pipeline(pipeline);
         map_variants.clear();
@@ -10990,6 +11237,7 @@ struct VulkanRenderer::Impl {
         if (!words) words = perf_shaders.get();
         // (`base_set`: the base set, whose mask holds only the game bits it leaves out, map_base_want_off. `variant_off` below is 0
         // for it, as before the base set had a mask: what a variant alone has or lacks goes by it.)
+        CompileSteps* const steps=std::exchange(map_compile_steps,nullptr); // ==== gpu compatibility ==== (this set's alone)
         const std::uint32_t variant_off = base_set ? 0u : spec_off;
         // ==== shader safety ==== while this compile runs its guard is down (shader_guard_enter): a fault inside the driver's compile
         // is found at the next start. (Taking pipelines from the cache only compiles nothing.)
@@ -11218,6 +11466,7 @@ struct VulkanRenderer::Impl {
             char set_name[64];
             std::snprintf(set_name,sizeof set_name," [%s off=0x%x]",stand_in?"stand-in set":variant_off?"set":"base set",variant_off?variant_off:spec_off);
             const std::string set_tag=set_name;
+            if(steps)steps->total=static_cast<std::uint32_t>(library_tasks+jobs.size());
             const auto worker=[&]{
                 map_fragment_specialization=fragment_spec; // this thread's make_pipeline calls (cleared below)
                 map_cache_only=cache_only;
@@ -11242,12 +11491,17 @@ struct VulkanRenderer::Impl {
                         // a library the driver compiled (not the cache's) is on disk at once: the cache was written at the set's
                         // end alone, so a game closed while a set compiled kept none of its finished shaders
                         if(job.took>5000.0)save_map_pipeline_cache();
+                        if(steps)++steps->done;
                         continue;
                     }
                     const std::size_t i=order[t-library_tasks];
                     if(render::verbose_log())shader_log(std::string("pipeline ")+kMapPipelineNames[i]+" begin"+set_tag);
                     try{result[i]=jobs[i]();}catch(...){std::lock_guard lock(failure_lock);if(!failure)failure=std::current_exception();}
                     took[i]=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-began).count();
+                    // ==== gpu compatibility ==== without libraries (AMD, Intel) each of these is a compile of the whole shader: on disk at
+                    // once too, so a game closed while a set compiles does not start over
+                    if(!libraries&&took[i]>5000.0&&result[i])save_map_pipeline_cache();
+                    if(steps)++steps->done;
                     if(render::verbose_log())shader_log(std::string("pipeline ")+kMapPipelineNames[i]+" end"+set_tag+" ms="+std::to_string(static_cast<long long>(took[i]))+(result[i]?"":" (none made)"));
                 }
                 map_fragment_specialization=nullptr;
@@ -11343,7 +11597,17 @@ struct VulkanRenderer::Impl {
             std::array<VkPipeline, mp_count> ready{};
             if (boot_stand_in && pipeline_cache_control) {
                 ready = compile_map_pipelines(layout, map_game_bits, 0, true, false, true); // (Skate 3's programs: the map is not known yet)
-                if (!ready[mp_world_opaque]) prepared_map.stand_in = true, ready = compile_map_pipelines(layout, 0, 0, false, true);
+                if (!ready[mp_world_opaque]) {
+                    prepared_map.stand_in = true;
+                    map_compile_steps = prepared_map.steps.get();
+                    try { ready = compile_map_pipelines(layout, 0, 0, false, true); }
+                    catch (const std::exception& e) { // ==== gpu compatibility ==== the driver refused one (out of memory, most often): once more, one at a time
+                        shader_log(std::string("the start-up set failed (") + e.what() + "): again on one thread" + shader_log_memory());
+                        prepared_map.steps->done = 0;
+                        map_compile_steps = prepared_map.steps.get();
+                        ready = compile_map_pipelines(layout, 0, 1, false, true);
+                    }
+                }
             } else ready = compile_map_pipelines(layout, map_game_bits, 0, false, false, true);
             std::cout << "LOADING map pipelines prepared (fixed layout " << map_fixed_slots << " / " << map_fixed_cubes << ") in "
                       << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count() << " ms\n";
@@ -11803,7 +12067,7 @@ struct VulkanRenderer::Impl {
     }
     static void image_barrier(VkCommandBuffer cb, VkImage image, VkImageAspectFlags aspect,
                               VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access, VkImageLayout old_layout,
-                              VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access, VkImageLayout new_layout, std::uint32_t layers = 1) {
+                              VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access, VkImageLayout new_layout) {
         VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
         b.srcStageMask = src_stage;
         b.srcAccessMask = src_access;
@@ -11813,21 +12077,72 @@ struct VulkanRenderer::Impl {
         b.newLayout = new_layout;
         b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         b.image = image;
-        b.subresourceRange = {aspect, 0, 1, 0, layers};
+        b.subresourceRange = {aspect, 0, 1, 0, 1};
         VkDependencyInfo dep{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
         dep.imageMemoryBarrierCount = 1;
         dep.pImageMemoryBarriers = &b;
         vkCmdPipelineBarrier2(cb, &dep);
     }
 
-    // HOST diagnostic (SKATE3_GPU_CHECKPOINTS=1): after a device loss, the last checkpoint each pipeline stage reached
+    // ==== gpu compatibility ==== a lost card, in every log: where the game heard of it, how far its frames were, and what the driver
+    // says (VK_EXT_device_fault): the kind of fault and the address that was touched, or nothing of either for a card that hung.
+    void report_fault(const char* where) {
+        std::cout << "GPU_LOST at " << where << " frame=" << stream_frame_counter << " compiling_sets=" << map_pending.size() << " shader_set=0x" << std::hex << map_variant_in_use
+                  << std::dec << (map_base_stand_in ? " (stand-in base)" : "") << shader_log_memory() << '\n' << std::flush;
+        if (!get_fault_info) return;
+        VkDeviceFaultCountsEXT counts{VK_STRUCTURE_TYPE_DEVICE_FAULT_COUNTS_EXT};
+        VkDeviceFaultInfoEXT info{VK_STRUCTURE_TYPE_DEVICE_FAULT_INFO_EXT};
+        if (get_fault_info(device, &counts, nullptr) < 0) return;
+        std::vector<VkDeviceFaultAddressInfoEXT> addresses(counts.addressInfoCount);
+        std::vector<VkDeviceFaultVendorInfoEXT> vendor(counts.vendorInfoCount);
+        counts.vendorBinarySize = 0;
+        info.pAddressInfos = addresses.data();
+        info.pVendorInfos = vendor.data();
+        if (get_fault_info(device, &counts, &info) < 0) return;
+        static constexpr const char* kinds[] = {"none", "read of a bad address", "write to a bad address", "run of a bad address", "instruction pointer (unknown)",
+                                                "instruction pointer (invalid)", "instruction pointer (fault)"};
+        std::cout << "GPU_FAULT \"" << info.description << "\" addresses=" << counts.addressInfoCount << " driver_codes=" << counts.vendorInfoCount << '\n' << std::hex;
+        for (std::uint32_t i = 0; i < counts.addressInfoCount; ++i)
+            std::cout << "GPU_FAULT " << (static_cast<std::size_t>(addresses[i].addressType) < std::size(kinds) ? kinds[addresses[i].addressType] : "?") << " 0x"
+                      << addresses[i].reportedAddress << " (within 0x" << addresses[i].addressPrecision << ")\n";
+        for (std::uint32_t i = 0; i < counts.vendorInfoCount; ++i)
+            std::cout << "GPU_FAULT driver: \"" << vendor[i].description << "\" code 0x" << vendor[i].vendorFaultCode << " data 0x" << vendor[i].vendorFaultData << '\n';
+        std::cout << std::dec << std::flush;
+    }
+    // check(), with the report for a lost card. `drawing`: a frame's own call, whose loss may be the shader set's that had just come into use
+    // (device_lost's guard); an upload's is not.
+    void check_card(VkResult r, const char* what, bool drawing = true) {
+        if (r == VK_ERROR_DEVICE_LOST) drawing ? device_lost(what) : report_checkpoints(what);
+        check(r, what);
+    }
+
+    // HOST diagnostic (SKATE3_GPU_CHECKPOINTS=1 or Verbose Logging): after a device loss, the last checkpoint each pipeline stage reached
     // (marker = draw() frame * 64 + pass, see the `checkpoint` calls in draw()).
     void report_checkpoints(const char* where) {
-        if (!get_checkpoint_data) return;
+        report_fault(where); // ==== gpu compatibility ====
         static constexpr const char* names[] = {"frame begin", "shadow cascades", "world shadow", "ribbon pre-mark", "scene begin",
                                                 "map opaque", "props", "map blend", "DMO ghost", "park foreground", "skater", "board",
                                                 "collision / debug lines", "ribbons", "gizmo", "labels", "scene end (marks, edge)",
                                                 "bloom / post effects", "UI", "present", "frame end", "paint bloom", "fisheye", "FE blur"};
+        const auto name = [](std::size_t pass) { return pass < std::size(names) ? names[pass] : "?"; };
+        if (marker_words) // ==== gpu compatibility ==== (a card without NVIDIA's markers)
+            for (int i = 0; i < 2; ++i) {
+                const std::uint32_t marker = marker_words[i];
+                std::cout << "GPU_CHECKPOINT " << (i ? "everything is done before" : "the card has reached") << " frame " << marker / 64 << " pass " << marker % 64 << ' ' << name(marker % 64)
+                          << " (recording frame " << checkpoint_frame << ")\n";
+            }
+        else if (!get_checkpoint_data && passes_pool) // the passes whose timestamps never came back (Intel's Windows driver has no markers)
+            for (std::uint32_t slot = 0; slot < frames_in_flight; ++slot) {
+                std::string finished, waiting;
+                for (std::uint32_t n = 0; n < pass_marks; ++n) {
+                    if (!passes_written[slot][n]) continue;
+                    std::uint64_t t = 0;
+                    (vkGetQueryPoolResults(device, passes_pool, slot * pass_marks + n, 1, sizeof t, &t, sizeof t, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS ? finished : waiting)
+                        += std::string(" ") + std::to_string(n) + ":" + name(n);
+                }
+                std::cout << "GPU_CHECKPOINT frame slot " << slot << (slot == frame ? " (the next to record)" : "") << " reached, with everything before it done [" << finished << " ] not reached [" << waiting << " ]\n";
+            }
+        if (!get_checkpoint_data) { std::cout.flush(); return; }
         std::uint32_t count = 0;
         get_checkpoint_data(queue, &count, nullptr);
         std::vector<VkCheckpointDataNV> data(count, VkCheckpointDataNV{VK_STRUCTURE_TYPE_CHECKPOINT_DATA_NV});
@@ -11837,7 +12152,7 @@ struct VulkanRenderer::Impl {
             const auto marker = reinterpret_cast<std::uintptr_t>(data[i].pCheckpointMarker);
             const std::size_t pass = marker % 64;
             std::cout << "GPU_CHECKPOINT stage 0x" << std::hex << static_cast<std::uint32_t>(data[i].stage) << std::dec << " frame "
-                      << marker / 64 << " pass " << pass << ' ' << (pass < sizeof names / sizeof *names ? names[pass] : "?") << '\n';
+                      << marker / 64 << " pass " << pass << ' ' << name(pass) << '\n';
         }
         std::cout.flush();
     }
@@ -11923,8 +12238,7 @@ struct VulkanRenderer::Impl {
         }
         const auto budget_began = std::chrono::steady_clock::now(); // ==== gpu load ====
         const VkResult fence_waited = vkWaitForFences(device, 1, &in_flight[frame], VK_TRUE, UINT64_MAX);
-        if (fence_waited == VK_ERROR_DEVICE_LOST) report_checkpoints("vkWaitForFences");
-        check(fence_waited, "vkWaitForFences");
+        check_card(fence_waited, "vkWaitForFences");
         { // ==== gpu load ==== a GPU-bound frame (draw waited on the GPU): sample budget_ratio
             const auto waited = std::chrono::steady_clock::now() - budget_began;
             const bool display_paced = present_mode == VK_PRESENT_MODE_FIFO_KHR || present_mode == VK_PRESENT_MODE_FIFO_RELAXED_KHR; // vsync waits are not GPU work
@@ -11955,7 +12269,8 @@ struct VulkanRenderer::Impl {
             recreate_swapchain();
             return false;
         }
-        if (acquired != VK_SUBOPTIMAL_KHR) check(acquired, "vkAcquireNextImageKHR");
+        if (acquired == VK_ERROR_SURFACE_LOST_KHR) { surface_lost = swapchain_dirty = true; return false; } // ==== gpu compatibility ====
+        if (acquired != VK_SUBOPTIMAL_KHR) check_card(acquired, "vkAcquireNextImageKHR");
         const auto record_began = std::chrono::steady_clock::now(); // RENDER_STATS cpu_record_ms: this frame's CPU work up to the submit
         check(vkResetFences(device, 1, &in_flight[frame]), "vkResetFences");
 
@@ -12374,6 +12689,11 @@ struct VulkanRenderer::Impl {
         ++checkpoint_frame;
         const auto checkpoint = [&](std::uintptr_t pass) { // HOST diagnostic (report_checkpoints): marker = frame * 64 + pass
             if (cmd_set_checkpoint) cmd_set_checkpoint(cb, reinterpret_cast<const void*>(static_cast<std::uintptr_t>(checkpoint_frame * 64 + pass)));
+            if (cmd_write_marker) { // ==== gpu compatibility ====
+                const auto marker = static_cast<std::uint32_t>(checkpoint_frame * 64 + pass);
+                cmd_write_marker(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, marker_buffer.buffer, 0, marker);
+                cmd_write_marker(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, marker_buffer.buffer, sizeof marker, marker);
+            }
             if (passes_pool && pass < pass_marks) { // SKATE3_GPU_PASSES
                 vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, passes_pool, static_cast<std::uint32_t>(frame * pass_marks + pass));
                 passes_written[frame][pass] = true;
@@ -12398,11 +12718,15 @@ struct VulkanRenderer::Impl {
                 retired[frame].push_back(c.staging);
             }
             pending_copies.clear();
-            if (prop_vertices.buffer) for (const auto& [offset, bytes] : prop_vertex_updates)
+            // ==== gpu compatibility ==== in the order they were asked for: two transfers into the same bytes have none of their own
+            const VkMemoryBarrier in_order{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT};
+            if (prop_vertices.buffer) for (const auto& [offset, bytes] : prop_vertex_updates) {
+                vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &in_order, 0, nullptr, 0, nullptr);
                 for (std::size_t at = 0; at < bytes.size(); at += 65536) {
                     const auto n = std::min<std::size_t>(65536, bytes.size() - at); // vkCmdUpdateBuffer: <= 65536 bytes, multiples of 4
                     vkCmdUpdateBuffer(cb, prop_vertices.buffer, offset + at, n, bytes.data() + at);
                 }
+            }
             VkMemoryBarrier after{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
             after.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
             after.dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_INDEX_READ_BIT;
@@ -12739,10 +13063,10 @@ struct VulkanRenderer::Impl {
         // Park worlds (post-effect set 286, record_park_postfx): the post effects read the scene depth (f_depth_texture): kept when
         // single-sampled, resolved into park_depth_image when multisampled.
         const bool park_post = park_post_on(p);
-        const bool ambient_occlusion = ao_on(p, park_post); // HOST: the Skater XL maps' AO reads the depth after the pass
-        const bool depth_of_field = dof_on(p, park_post);   // HOST: so does the Graphics Overhaul's depth of field
+        const bool ambient_occlusion = ao_on(p); // HOST: the Skater XL maps' AO reads the depth after the pass
+        const bool depth_of_field = dof_on(p);   // HOST: so does the Graphics Overhaul's depth of field
         HalfPostPush rays{};
-        const bool sun_rays = sun_rays_for(p, park_post, internal, rays); // HOST: and its sun rays
+        const bool sun_rays = sun_rays_for(p, internal, rays); // HOST: and its sun rays
         // ==== weather ==== the wet ground reflects the previous frame's picture: this pass's picture and depth go into this slot's pair
         // after it (record_weather_history). Multisampled with nothing else wanting the resolved depth (the playtest's case): the
         // pass resolves its depth straight into the pair (no copy).
@@ -13395,7 +13719,8 @@ struct VulkanRenderer::Impl {
                 const VkImage scene_depth = msaa_image ? park_depth_image : depth_image;
                 image_barrier(cb, scene_depth, VK_IMAGE_ASPECT_DEPTH_BIT,
                               VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                              VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                              VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                              ambient_occlusion ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, // (as it leaves it)
                               VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                               VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
                               VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
@@ -13962,9 +14287,11 @@ struct VulkanRenderer::Impl {
         submit.pSignalSemaphoreInfos = semaphores ? signals : nullptr;
         const auto recorded_at = timing_clock::now();
         last_record_ms = timing_ms(record_began, recorded_at);
-        const VkResult submitted = vkQueueSubmit2(queue, 1, &submit, in_flight[frame]);
-        if (submitted == VK_ERROR_DEVICE_LOST) report_checkpoints("vkQueueSubmit2");
-        check(submitted, "vkQueueSubmit2");
+        VkResult submitted = vkQueueSubmit2(queue, 1, &submit, in_flight[frame]);
+        // Test aid (SKATE3_TEST_DEVICE_LOST=1): the first submit with a compiled map set in use is taken for a lost card (the card is fine)
+        static const bool test_lost = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_TEST_DEVICE_LOST") == 0 && v && *v == '1'; std::free(v); return on; }();
+        if (test_lost && map_variant_in_use) submitted = VK_ERROR_DEVICE_LOST, get_fault_info = nullptr; // (only a lost card may be asked)
+        check_card(submitted, "vkQueueSubmit2");
         ++stream_frame_counter; // world texture streaming: the retire clock (stream_frame_begin)
 
         VkPresentInfoKHR present{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
@@ -14017,10 +14344,11 @@ struct VulkanRenderer::Impl {
         const std::uint32_t submitted_frame = frame;
         frame = (frame + 1) % frames_in_flight;
         if (presented == VK_ERROR_OUT_OF_DATE_KHR || presented == VK_SUBOPTIMAL_KHR) swapchain_dirty = true;
-        else check(presented, "vkQueuePresentKHR");
+        else if (presented == VK_ERROR_SURFACE_LOST_KHR) surface_lost = swapchain_dirty = true; // ==== gpu compatibility ====
+        else check_card(presented, "vkQueuePresentKHR");
 
         if (capture) {
-            check(vkWaitForFences(device, 1, &in_flight[submitted_frame], VK_TRUE, UINT64_MAX), "vkWaitForFences(capture)");
+            check_card(vkWaitForFences(device, 1, &in_flight[submitted_frame], VK_TRUE, UINT64_MAX), "vkWaitForFences(capture)");
             void* mapped = nullptr;
             check(vkMapMemory(device, readback.memory, 0, capture_bytes, 0, &mapped), "vkMapMemory(readback)");
             capture->width = captured.width;
@@ -14069,9 +14397,9 @@ struct VulkanRenderer::Impl {
                 if (stream_staging_mapped[i]) vkUnmapMemory(device, stream_staging[i].memory);
                 destroy(stream_staging[i]);
             }
-            for (auto& b : stream_pool) if (b.memory) vkFreeMemory(device, b.memory, nullptr);
+            for (auto& b : stream_pool) if (b.memory) free_memory(b.memory);
             stream_pool.clear();
-            for (auto& b : map_texture_pool) if (b.memory) vkFreeMemory(device, b.memory, nullptr);
+            for (auto& b : map_texture_pool) if (b.memory) free_memory(b.memory);
             map_texture_pool.clear();
             for(auto& [key,pipelines]:retained_map_pipelines)destroy_retained_map_pipelines(pipelines);
             retained_map_pipelines.clear();
@@ -14132,6 +14460,7 @@ struct VulkanRenderer::Impl {
             if (timing_pool) vkDestroyQueryPool(device, timing_pool, nullptr);
             if (budget_pool) vkDestroyQueryPool(device, budget_pool, nullptr); // ==== gpu load ====
             if (passes_pool) vkDestroyQueryPool(device, passes_pool, nullptr);
+            destroy(marker_buffer); // ==== gpu compatibility ====
             if (stats_pool) vkDestroyQueryPool(device, stats_pool, nullptr);
             if (map_fragment_pool) vkDestroyQueryPool(device, map_fragment_pool, nullptr);
             if (blur_layout) vkDestroyPipelineLayout(device, blur_layout, nullptr);
@@ -14205,6 +14534,11 @@ VulkanRenderer::~VulkanRenderer() {
 }
 
 void VulkanRenderer::prepare_map_pipelines() { impl_->start_map_pipelines(); }
+
+void mark_compile_fault() noexcept { // (shader_safe_mode.hpp)
+    DWORD written = 0;
+    if (compile_guard_handle != INVALID_HANDLE_VALUE) WriteFile(compile_guard_handle, "fault\n", 6, &written, nullptr);
+}
 
 void VulkanRenderer::upload_collision(std::span<const CollisionVertex> v, const std::function<void()>& progress) {
     impl_->upload(impl_->collision, v.data(), v.size_bytes(), static_cast<std::uint32_t>(v.size()),VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,progress);

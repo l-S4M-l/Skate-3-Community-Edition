@@ -316,11 +316,7 @@ vec4 s3_native_constant(uint id,int guest){
 // the array layer (always0 for these shader fetches) is removed, not PS math.
 // (s3_<...>_tex: ==== squeeze ==== a fetch whose gradients are its own coordinate's, tools/shader_fold.py name_idioms)
 #define s3_texture_grad(image,p,dx,dy) textureGrad(image,(p).xy,dx,dy)
-#ifdef SKATE3_PC_MATH
-#define s3_texture_tex(image,p,dx,dy) texture(image,(p).xy)
-#else
 #define s3_texture_tex s3_texture_grad
-#endif
 #define s3_texture_lod(image,p,lod) textureLod(image,(p).xy,lod)
 // ==== squeeze ==== a shadow map: one level, one point (no anisotropy), so the fetch needs none of the gradients the console's had
 #define s3_shadow_grad(image,p,dx,dy) textureLod(image,(p).xy,0.0)
@@ -335,15 +331,14 @@ vec4 s3_native_constant(uint id,int guest){
 // characters' `skatepark` programs fetch it through this V flip (the world programs' s3_world_grad / _lod bridge).
 #define s3_projected_grad(image,p,dx,dy) textureGrad(image,vec2((p).x,1.0-(p).y),vec2((dx).x,-(dx).y),vec2((dy).x,-(dy).y))
 #define s3_projected_lod(image,p,lod) textureLod(image,vec2((p).x,1.0-(p).y),lod)
-#ifdef SKATE3_PC_MATH
-#define s3_projected_tex(image,p,dx,dy) texture(image,vec2((p).x,1.0-(p).y))
-#define s3_diffuse_tex(image,p,dx,dy) (texture(image,(p).xy)*s3_host_diffuse_tint)
-#define s3_decal_tex(image,p,dx,dy) s3_with_tattoos(s3_stamp_texel(texture(image,(p).xy)))
-#else
+// The programs' reads take their mip from these, which main() works out before the program switch (generate_character_shader.py
+// early_gradients). A read that finds its own mip inside the switch loses the graphics card on an RTX 50 (release v.0.5.0,
+// VkResult -4), and so do gradients taken in there.
+vec4 s3_uv_dx = vec4(0.0), s3_uv_dy = vec4(0.0); // of inputs[0]: both UVs
+vec2 s3_projected_dx = vec2(0.0), s3_projected_dy = vec2(0.0); // of the park's projected lightmap coordinate
 #define s3_projected_tex s3_projected_grad
 #define s3_diffuse_tex s3_diffuse_grad
 #define s3_decal_tex s3_decal_grad
-#endif
 // ==== hex colours ==== (HOST) the diffuse map's fetches (tools/generate_character_shader.py) times the part's whole-item tint:
 // bank word 14 (assets native_bank_tint_word: RGBA8, A 255 = on), set by main() before the program runs; white otherwise.
 vec4 s3_host_diffuse_tint = vec4(1.0);
@@ -856,7 +851,7 @@ float host_lamp_lobe(vec3 n, vec3 v, vec3 l, vec4 specular, bool native_specular
     if (specular.w <= 0.0 || spec_ndl <= 0.0) return 0.0;
     if (!native_specular) {
         const vec3 half_way = normalize(l + v);
-        const float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(v, half_way), 0.0), 5.0);
+        const float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(v, half_way), 0.0, 1.0), 5.0);
         return pow(max(dot(n, half_way), 0.0), specular.w) * 3.75 * fresnel * dot(n, l);
     }
     float lobe;
@@ -1005,7 +1000,7 @@ void host_neon_dynamic(vec3 n, vec3 g, vec3 v, vec3 p, out vec3 diffuse, out vec
             if (facing <= 0.0) continue;
             d += facing * reach;
             const vec3 half_way = normalize(l + v);
-            const float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(v, half_way), 0.0), 5.0);
+            const float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(v, half_way), 0.0, 1.0), 5.0);
             h += pow(max(dot(n, half_way), 0.0), 28.0) * 3.75 * fresnel * max(ndl, 0.0) * reach;
         }
         const vec3 c = s3_frame.host_neon_colours[a].rgb;
@@ -1980,7 +1975,7 @@ vec3 host_ocean_colour(vec3 colour, vec3 to_eye, vec3 sun, bool horizon, inout f
     const vec3 N = normalize(vec3(-s.slope.x, 1.0, -s.slope.y));
     const vec3 V = to_eye;
     const vec3 L = normalize(sun);
-    const float NdV = max(dot(N, V), 0.02);
+    const float NdV = clamp(dot(N, V), 0.02, 1.0);
     // roughness: the waves too small to draw, and a floor for the glints' width
     const float alpha_g = clamp(0.045 + 1.35 * sqrt(s.variance), 0.045, 0.28);
     const vec3 R = reflect(-V, N), flat_R = reflect(-V, vec3(0, 1, 0));
@@ -2021,7 +2016,7 @@ vec3 host_ocean_colour(vec3 colour, vec3 to_eye, vec3 sun, bool horizon, inout f
     const float D = a2 / (3.14159265 * dd * dd);
     const float k_g = alpha_g * 0.5;
     const float G = NdL / (NdL * (1.0 - k_g) + k_g) * NdV / (NdV * (1.0 - k_g) + k_g);
-    const float Fh = F0 + (1.0 - F0) * pow(1.0 - max(dot(H, V), 0.0), 5.0);
+    const float Fh = F0 + (1.0 - F0) * pow(1.0 - clamp(dot(H, V), 0.0, 1.0), 5.0);
     vec3 specular = sun_colour * (shadow * D * G * Fh / (4.0 * max(NdV, 0.12)) * 2.4 * mix(1.0, 0.35, smoothstep(0.08, 0.28, alpha_g)));
     const float glitter_cell = 0.11;
     if (s3_on(OFF_GLITTER) && (s3_frame.host_water.x & 8u) != 0u && footprint < glitter_cell * 0.9) { // Sun Glitter
@@ -2730,6 +2725,9 @@ void main() {
           s3_host_diffuse_tint=whole_tint.a>0.5?vec4(whole_tint.rgb,1.0):vec4(1.0); }
         s3_host_tattoos=s3_native_texture(m3.w,15);s3_host_tattoo_colours=s3_native_texture(m3.w,19); // ==== tattoos ==== the others' charts
         s3_host_tattoo_dx=dFdx(native_uv2);s3_host_tattoo_dy=dFdy(native_uv2);
+        s3_uv_dx=dFdx(inputs[0]);s3_uv_dy=dFdy(inputs[0]);
+        { const vec3 dx=dFdx(world_position),dy=dFdy(world_position),u=s3_frame.park_projected[0].xyz,v=s3_frame.park_projected[1].xyz;
+          s3_projected_dx=vec2(dot(u,dx),dot(v,dx));s3_projected_dy=vec2(dot(u,dy),dot(v,dy)); }
         // SkaterPresEntity / CACPresEntity::Update 0x827823D8: `skatepark` while RenderMan+0x34786 (the world's IsSkatePark, the
         // frame's park_flags.x), else `default` (research/SHADOWS.md 10, RECOVERED); an effect without one keeps its program.
 #ifdef SKATE3_NATIVE_LAMP_SPECULAR
@@ -2752,7 +2750,7 @@ void main() {
         if(stamp_zone!=0u&&stamp_zone<=5u&&s3_native_word(m3.w,13)==1u&&!s3_host_stamp_outside){
             // Native lighting can clip the decal's channels independently. Keep
             // its visible brightness and restore the imported RGB proportions.
-            const vec4 ink=texture(sampler2D(textures[nonuniformEXT(s3_native_texture(m3.w,4))],samplers[0]),inputs[0].zw);
+            const vec4 ink=textureGrad(sampler2D(textures[nonuniformEXT(s3_native_texture(m3.w,4))],samplers[0]),inputs[0].zw,s3_uv_dx.zw,s3_uv_dy.zw);
             const float ink_peak=max(ink.r,max(ink.g,ink.b));
             const float brightness=clamp(max(result.r,max(result.g,result.b)),0.0,1.0);
             if(ink_peak>0.0)result.rgb=mix(result.rgb,(ink.rgb/ink_peak)*brightness,ink.a);
@@ -2809,7 +2807,7 @@ void main() {
         const float ndv = max(dot(nn, v), 1e-4);
         const float ndl = max(dot(nn, sun_dir), 0.0);
         const vec3 h = normalize(sun_dir + v);
-        const float ndh = max(dot(nn, h), 0.0), vdh = max(dot(v, h), 0.0);
+        const float ndh = max(dot(nn, h), 0.0), vdh = clamp(dot(v, h), 0.0, 1.0);
         const float a = roughness * roughness, a2 = a * a;
         const float dd = ndh * ndh * (a2 - 1.0) + 1.0;
         const float distribution = a2 / (3.14159265 * dd * dd);
@@ -3320,7 +3318,7 @@ void main() {
         // horizon's pale colour (the haze below the horizon), so every crack read as a bright line. It fades to a dark void colour
         // from 2 to 12 degrees below the horizon: a crack seen from above is near black, the horizon itself is unchanged.
         const float void_elevation = sky_view.y / max(length(sky_view), 1e-3);
-        colour = mix(colour, vec3(0.035, 0.035, 0.04), smoothstep(-0.035, -0.2, void_elevation));
+        colour = mix(colour, vec3(0.035, 0.035, 0.04), 1.0 - smoothstep(-0.2, -0.035, void_elevation));
     }
     if (s3_on(OFF_GLOW) && s3_lit_view && s3_frame.host_glow_params.x > 0.0 && !host_emissive_material) // custom maps: the emissive objects' glow
         colour += host_emissive_halo(world_position, host_lamps_on);
@@ -3553,7 +3551,7 @@ void main() {
             if (s3_on(OFF_WEATHER_SNOW) && lying > 0.0 && up * open > 0.0) {
                 // snow: where the sky is open above an upward face, broken up by a noise as it builds (a dusting first) and as it melts
                 // (host_snow_cover; specks a few pixels wide only)
-                const float near = 1.0 - clamp(length(fwidth(world_position.xz)) * 20.0, 0.0, 1.0);
+                const float near = 1.0 - clamp(length(abs(detail_dp1.xz) + abs(detail_dp2.xz)) * 20.0, 0.0, 1.0);
                 float snow = host_snow_cover(world_position.xz, up, open, lying, near);
                 // The wheels' tracks and the footprints (vk_renderer: WeatherTracks). Heavy snow lies as a layer (user, 2026-12-05: "with
                 // heavy snow have it like be a layer thick ... riding through it your actually cutting the snow"): host_snow_layer.
@@ -3565,7 +3563,7 @@ void main() {
                 const float eye_distance = length(world_position - pc.camera_position.xyz);
                 const float depth = host_snow_layer(snow, open, wn.y, eye_distance);
                 // the print texture's mip: this pixel's size over its texels (0.11 m / its width)
-                const float print_lod = log2(max(length(fwidth(world_position.xz)), 1e-5) /
+                const float print_lod = log2(max(length(abs(detail_dp1.xz) + abs(detail_dp2.xz)), 1e-5) /
                                              (s3_frame.host_weather_print.x / float(textureSize(sampler2D(host_weather_print_map, samplers[3]), 0).x)));
                 vec2 seen = world_position.xz; // where on the snow the eye ray lands
                 float track = host_snow_cut(seen, print_lod);
@@ -3626,7 +3624,7 @@ void main() {
                     const vec2 g = (mat2(0.8, 0.6, -0.6, 0.8) * seen) * 45.0;
                     const float pick = step(0.9975, wx_hash(floor(g) + floor(to_camera.xz * 9.0)));
                     const float point = 1.0 - smoothstep(0.12, 0.42, length(fract(g) - 0.5));
-                    const float close = 1.0 - clamp(length(fwidth(world_position.xz)) * 25.0, 0.0, 1.0);
+                    const float close = 1.0 - clamp(length(abs(detail_dp1.xz) + abs(detail_dp2.xz)) * 25.0, 0.0, 1.0);
                     snow_colour = min(snow_colour * (1.0 + 0.3 * pick * point * close), vec3(1.0));
                     colour = mix(colour, snow_colour, snow);
                 }
