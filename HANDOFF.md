@@ -39,7 +39,7 @@ SKATE 2 PHYSICS: THE LOGIC AND THE HOOKS (2026-12-23, branch `s12-skate2` from 9
   and 31 (deck without balls, ground contacts) and the set's board profile are not in a game run.
 - Off the board, bails' clips and getting up stay Skate 3's (note, section 1).
 - Next, with the lock and the user's game closed: one Release build BelowNormal, `ctest`, the stock gate of `refs.md` (stock must be bit for bit), then
-  a hidden run with `--physics-set skate2`. After that delete the `.i64` copies in the session's scratch folder.
+  a hidden run with `--physics-set skate2`. The `.i64` copies of this work are deleted.
 - Stock remarks found on the way, not changed: the note's last section lists them.
 - State: committed on `s12-skate2`, not merged, not pushed.
 
