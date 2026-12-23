@@ -3577,6 +3577,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // the props, population and skater as a demo playback has them); its ticks read the pad the TAS core gives. --tas-script /
         // --tas-new-at / --tas-trace: test hooks (the editor's input, a new TAS run at a presented frame, a line a frame).
         bool tas_run_arg=false,tas_trace=false;std::string tas_script;std::optional<std::uint64_t> tas_new_at;
+        // ==== demos of v.0.5.0 and v.0.5.1 ==== the releases (builds 563566, 552564) whose slides and pop set-ups read the previous tick's
+        // ground, put right by slide-ground-frame (research/PHYSICS_PARITY.md row 9): their demos and TAS projects play as they ran.
+        // shortcut: the builds by number, another release cut from their code needs its number here.
+        const auto demo_late_slide_ground=[&]{return (demo_round_playing()||(tas_run_arg&&demo_file))
+            &&(demo_file->header.build=="563566"||demo_file->header.build=="552564");};
         // ==== demo render ==== --demo-play FILE with --render WxH / --fps N / --output FILE: the demo played into a video
         // (replay/demo video_writer.hpp). Every video frame is drawn, however long that takes: the game runs slower (or faster) than real time
         // so that the video has exactly that size and rate on any PC. --bitrate MBIT, --encoder NAME, --no-hud (the scene alone),
@@ -9731,7 +9736,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             in.up_544={out.reckoning_up[0],out.reckoning_up[1],out.reckoning_up[2],0.f};
             // GroundAnimation 82D33DB8 and Slide 82D3A890 run their reckoning before the board: this tick's normal.
             in.ground_normal=out.update_ground_normal;
-            if(state==PS::GroundAnimation||state==PS::SlideGround)for(unsigned i=0;i<3;++i)in.ground_normal[i]=out.reckoning_ground_normal[i];
+            if((state==PS::GroundAnimation||state==PS::SlideGround)&&!demo_late_slide_ground())for(unsigned i=0;i<3;++i)in.ground_normal[i]=out.reckoning_ground_normal[i];
             in.timestep_2604=lab.timestep();in.mass_2660=t.mass;
             const auto r=gr::collision_response(*collision_settings,in);
             if(r){++collision_response_calls;if(r->applied)++collision_response_applied;}
@@ -9948,7 +9953,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const auto brake=gr::braking({flags_2468,g.brake_2728,t.speed_2612,t.absolute_2616,s.surface_braking_factor,
                                           {t.horizontal_forward[0],t.horizontal_forward[1],t.horizontal_forward[2]}},s.propulsion.braking);
             const auto friction=gr::slide_friction(s.slide,{state_timer_1344,normal,velocity,t.deck_x,speed_2656,wheel_hardness_2764});
-            const float drag=gr::linear_drag({flags_2468,t.absolute_2616,balance,0.f,out.reckoning_ground_normal[1] /* 82D34014, after its reckoning */},s.drag);
+            const float drag=gr::linear_drag({flags_2468,t.absolute_2616,balance,0.f,demo_late_slide_ground()?out.update_ground_normal[1]:out.reckoning_ground_normal[1] /* 82D34014, after its reckoning */},s.drag);
             // 82D944E8 (82D340A8, Reckoning1216): when it applies only kCollisionResponseForce (tag 15) is queued and the drag is
             // left alone; otherwise the foot / friction / brake forces and SetLinearDrag (82D340B4..4130).
             if(const auto r=skater_collision_response(out,"GroundAnimation");r&&r->applied){
@@ -9988,7 +9993,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             mi.absolute_speed=t.absolute_2616;mi.animation_noise=g.board_at_y_delta_2768;mi.timestep=lab.timestep();
             mi.braking=(flags_2468&0x2000'0000u)!=0u;mi.positive_balance_contact=(flags_2472&0x0800'0000u)!=0u;
             mi.negative_balance_contact=(flags_2472&0x0400'0000u)!=0u;mi.reversed_point_selection=(flags_2468&0x0010'0000u)!=0u;
-            const auto& frame=out.reckoning_ground; // Revert 82D43518 and Slide 82D3A890 both run their reckoning before the manual (82C047F0)
+            const auto& frame=state!=PS::RevertGround&&demo_late_slide_ground()?out.update_ground:out.reckoning_ground; // Revert 82D43518 and Slide 82D3A890 both run their reckoning before the manual (82C047F0)
             mi.reference_x=frame[0];mi.reference_z=frame[2];mi.deck_z=t.deck_z;
             mi.velocity_frame_z=effective_anim_z_224;mi.angular_velocity_world=velocity_416;
             if(lab.full_board()){const auto trucks=lab.truck_base_translations();

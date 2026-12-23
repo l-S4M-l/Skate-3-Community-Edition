@@ -798,6 +798,20 @@ was skated. The file said nothing about either switch.
   mod_options.hpp): the fewest first, and the set that got furthest is added to before any other is tried, so an option that made no
   difference is not named. When no set gives the recorded run, the one that got furthest plays to the end and the verdict is its
   own. Not for a file that is "not verifiable" anyway.
+- The same two demos needed one thing more. v.0.5.0 (build 563566) and v.0.5.1 (552564, the same code with a graphics fix) are the
+  releases whose slides and pop set-ups read the previous tick's ground (PHYSICS_PARITY.md row 9, put right the evening the demos
+  were recorded); with the right order both part at tick 7019. A demo whose header names one of the two builds plays back with that
+  order (main.cpp `demo_late_slide_ground`), and so does a TAS project started on one of them; anything else has the right one.
+  Another release cut from their code needs its build number there.
+- Checked (hidden runs, 2026-12-23): both demos verify in two plays, "with No Invisible Walls on" (that switch alone is enough; whether
+  Skate Out of Bounds was on as well the files cannot tell). Two Party Play personal bests of the same evening (The Boss, 79788 and
+  142419 ticks) verify in three plays with Skate Out of Bounds; without this the first of them parts at tick 14939. Ten scripted
+  recordings with every switch off, on, together and flipped during the run: one play each, on a game with its own switches off.
+  Eight recordings of a build without the line: one to three plays (without this, four of them do not verify).
+  A render, the editor's Validate, a TAS new run (its start keeps the line) and the end notice with all three names (two lines) too.
+- Older demos do not come back with this: of 13 from v.0.4.0 and before, none verifies on the code after v.0.5.0, with or without it,
+  each from the same tick with the same checksum (0 to 239). That is the physics put right for v.0.5.0 (PHYSICS_PARITY.md); v.0.4.1
+  is from before it as well, but no demo of it was there to try.
 - Limits: a switch changed in the middle of an older run cannot be found; other settings an older file does not hold cannot either.
 
 ## To repeat
