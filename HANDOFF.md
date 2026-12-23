@@ -36,6 +36,28 @@ JITTERY SOUND WHILE TABBED OUT: FIXED (2026-12-23, branch claude/tabbed-out-audi
   and when Windows changes to 60 ms bites, so whether it can happen in front too (`last_run.log`: "AUDIO_ENGINE output: ... ran dry K times"
   tells); the Replay Editor's own sound tabbed out (same change, by reading).
 - @STATE@
+FOLIAGE SEASONS THAT DIFFER, AND SNOW ON THE WINTER TREES (2026-12-23, branch claude/foliage-seasons-9bb90d, side session of Core: S3CE; user:
+  "can u make the trees actually change with the foliage season stuff summer and spring do the same thing and i want the snow on winter
+  trees"). research/modding/FOLIAGE_SEASON.md.
+- Cause: the tint found leaves by the lit pixel's green over red, which missed most of Downtown's and Industrial's main tree, and mixed in at
+  0.66; it only looked at two tree effects, so University's hill pines and every plant of Skate 1 never changed.
+- Now: a plant is known by its texture's name (`render::plant_kind`: leafy, evergreen, wood; flag bits 16..17 of a world material, so read a look
+  slot through `visual_material_flags::look_slot`), a leaf by its own texel. Spring light yellow-green, Summer deep green, Autumn gold / orange
+  / red by place with pines, palms and most hedges green, Winter withered leaves and dark pines with snow on the upper side of leaves and
+  branches and patches on one side of the trunks. Skate It's trees too. Original and Cherry Blossom are the code they were.
+- The season code is in the shader only while one of the four is on (map.frag OFF_SEASON, bit 27 of the frame mask). `SKATE3_SHADER_SALT` had that
+  bit and moved (research/SHADER_LEAN.md).
+- Tried and left out: bare winter trees (the leaf cards have no branches painted behind the leaves).
+- Checked: build/game Release, all targets, no warnings; ctest -E world_query_candidate 270 / 270 (new: `test_foliage_season_plants` in
+  rendering_scene, every season by name in mods_builtin). Hidden runs, pictures of every season before and after: University's plaza,
+  Downtown (three spots, one at night), the plaza at night and at sunset, two spots in Skate 1, a forest in Skate 2 (its painted mountains had
+  turned white: rock is no plant now). GPU, Downtown's trees, 1440p, Original, main and this running at the same moment: 3.02 / 3.50 ms (best
+  window / median) against 3.00 / 3.66, this one still on a shader set with the season code in; the set without it has less code. Runs one
+  after the other said nothing (main alone 1.6 .. 4.3 ms: other work on the card).
+- NOT checked: by hand and in motion (the snow hangs on the texture, so it should not swim); what a season itself costs on the GPU; Winter with the
+  Weather mod's snow falling; Skate It in a picture; that Original and Cherry Blossom are the same to the pixel (by reading they are);
+  --validation; mirrors and water, the Replay Editor (the same shader); DLC maps and parks. Baked Cube Maps' pictures keep the original trees.
+- State: on main, pushed 2026-12-23.
 STREET LAMPS AUTO: OFF BY DAY (2026-12-23, branch claude/lights-auto-6cad09, side session of Core: S3CE; user: "the toggle auto for the
   lights dont work they just stay on"). research/modding/STREET_LAMPS.md, last section.
 - Cause 1: Auto's rule was a switch at one Sky Brightness step: off at -1, fully lit at -2, whatever the sky picture. Sunny Day at -2 (blue sky,

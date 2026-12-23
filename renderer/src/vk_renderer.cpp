@@ -3608,6 +3608,12 @@ struct VulkanRenderer::Impl {
     VkShaderModule module(std::span<const std::uint32_t> code) {
         const std::vector<std::uint32_t> marked = nonuniform_marks_on() ? skate3::render::mark_nonuniform_samples(code) : std::vector<std::uint32_t>{};
         if (!marked.empty()) code = marked;
+        // HOST measurement (SKATE3_SHADER_SALT=n): n in every module's generator word (SPIR-V's word 2, no meaning to a driver), so neither
+        // the app's nor the driver's shader cache has it: a cold compile without touching the driver's cache (shared with other games).
+        static const std::uint32_t salt = [] { char* v = nullptr; std::size_t n = 0; std::uint32_t s = 0;
+            if (_dupenv_s(&v, &n, "SKATE3_SHADER_SALT") == 0 && v) s = static_cast<std::uint32_t>(std::strtoul(v, nullptr, 10)); std::free(v); return s; }();
+        std::vector<std::uint32_t> salted;
+        if (salt && code.size() > 2) salted.assign(code.begin(), code.end()), salted[2] = salt, code = salted;
         VkShaderModuleCreateInfo info{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
         info.codeSize = code.size_bytes();
         info.pCode = code.data();
@@ -10977,7 +10983,7 @@ struct VulkanRenderer::Impl {
         enum : std::uint32_t {detail = 1, refinements = 2, skin = 4, lamps = 8, sky = 16, glow = 32, paint_glow = 64, atmosphere = 128,
                               dynamic = 256, water_planes = 512, live_reflect = 1024, ocean = 2048, ocean_foam = 4096, caustics = 8192,
                               glitter = 16384, whitecaps = 32768, fine_waves = 65536, crest = 131072, programs = 262144, weather = 524288,
-                              weather_wet = 1048576, weather_snow = 2097152};
+                              weather_wet = 1048576, weather_snow = 2097152, season = 134217728};
         std::uint32_t off = 0;
         if (u.host_glow_params[3] <= 0.5f || (map_census_on && !map_host_detail)) off |= detail; // host_detail: host_glow_params.w > 0.5 and a host_detail material
         if (u.host_atmos[3] <= 0.f && !glass_response) off |= refinements;   // host_scene_refinements(): host_atmos.w > 0; glass: pc.extra.w
@@ -11009,6 +11015,7 @@ struct VulkanRenderer::Impl {
         if (u.host_weather[1] <= 0.f && u.host_weather_ground[0] <= 0.f && u.host_weather_ground[1] <= 0.f && u.host_weather_extra[3] <= 0.f) off |= weather; // ==== weather ==== host_weather.y
         if (u.host_weather_ground[1] <= 0.f && u.host_weather_extra[3] <= 0.f) off |= weather_wet; // no wet ground, no puddles (map.frag OFF_WEATHER_WET)
         if (u.host_weather_ground[0] <= 0.f) off |= weather_snow;                                   // no snow lying (OFF_WEATHER_SNOW)
+        if (u.host_glow_params[2] < 1.f || u.host_glow_params[2] > 4.f) off |= season; // Foliage Season: Original, or Cherry Blossom's own few lines (OFF_SEASON)
         // ==== per-game programs ==== (research/SHADER_LEAN.md 27) map.frag S3_NO_SKATE1_PROGRAMS / S3_NO_SKATE2_PROGRAMS: a map
         // with no material on that game's own programs never runs them, so its variants do not compile them (a Skate 3 map's
         // world shader is Skate 3's programs alone, as before the other games' were added)
@@ -11587,11 +11594,6 @@ struct VulkanRenderer::Impl {
         // world material runs it). For timing the driver's compile of a one-program world shader.
         static const std::uint32_t only_program = [] { char* v = nullptr; std::size_t n = 0; std::uint32_t id = 0;
             if (_dupenv_s(&v, &n, "SKATE3_ONLY_PROGRAM") == 0 && v) id = static_cast<std::uint32_t>(std::strtoul(v, nullptr, 10)); std::free(v); return id; }();
-        // HOST measurement (SKATE3_SHADER_SALT=1): a bit no map shader reads in every fragment specialisation, so neither the
-        // app's nor the driver's shader cache has them: a cold compile without touching the driver's cache (shared with other games).
-        // (Cold again: the exe under a new name, research/SHADER_LEAN.md 33.)
-        static const std::uint32_t salt = [] { char* v = nullptr; std::size_t n = 0; std::uint32_t s = 0;
-            if (_dupenv_s(&v, &n, "SKATE3_SHADER_SALT") == 0 && v) s = (static_cast<std::uint32_t>(std::strtoul(v, nullptr, 10)) & 1u) << 27; std::free(v); return s; }();
         // ==== program census ==== constant ids 3..10 (map.frag s3_programs_0..7) after the two above, for the world shaders. The
         // character shader holds no world program: its library is compiled without them (character_fragment_spec, in the library
         // task below), so another map's census never compiles it again. (Its pipelines still find it by fragment_spec, the
@@ -11600,7 +11602,7 @@ struct VulkanRenderer::Impl {
         // nor, in the stand-in, water (0x200, 0x800 .. 0x20000), live reflections (0x400) and weather (0x380000).
         const std::uint32_t base_off = ((base_set || stand_in) && (compile_cuts & cut_probes) ? off_probes | off_probe_picture : 0u) |
                                        (stand_in && (compile_cuts & cut_stand_in) ? 0x3BFE00u : 0u);
-        std::array<std::uint32_t, 10> spec_words{spec_off | base_off | (stand_in ? performance_variant : 0u) | salt, only_program};
+        std::array<std::uint32_t, 10> spec_words{spec_off | base_off | (stand_in ? performance_variant : 0u), only_program};
         std::array<VkSpecializationMapEntry, 10> spec_entries{off_entry};
         std::uint32_t spec_count = 1;
         if (only_program) spec_entries[spec_count++] = {2, sizeof(std::uint32_t), sizeof(std::uint32_t)}; // constant_id 2: s3_only_program
@@ -11628,7 +11630,7 @@ struct VulkanRenderer::Impl {
         // Performance Mode shading.
         const bool slim_set = variant_off != 0u && map_lean_on && (perf_bits & perf_slim) && !quick && (variant_off & (performance_variant | off_park_frame)) == 0u;
         const bool lean_set = variant_off != 0u && map_lean_on && !quick && !slim_set;
-        const std::uint32_t lean_off = variant_off | 0x1C00000u | salt; // map.frag S3_CLASS_NO_WATER | S3_CLASS_NO_SKY | S3_CLASS_NO_GLASS
+        const std::uint32_t lean_off = variant_off | 0x1C00000u; // map.frag S3_CLASS_NO_WATER | S3_CLASS_NO_SKY | S3_CLASS_NO_GLASS
         std::array<std::uint32_t, 10> lean_words = spec_words; // (its mask, the same programs)
         lean_words[0] = lean_off;
         std::array<VkSpecializationMapEntry, 9> lean_entries{off_entry};

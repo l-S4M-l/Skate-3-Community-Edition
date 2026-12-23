@@ -79,6 +79,7 @@ static void engine_queue() {
         expect(out.begin_paced(), "pacing begins on the engine's stream");
         fake::in_front = true;
         expect(out.tabbed_out(), "the queue's length does not change while a render mixes");
+        expect(settles_at(0), "the engine is off the device while a render mixes");
         for (int i = 0; i < 20; ++i) out.advance(800, track);
         out.end_paced(&track);
         expect(track.size() == 20 * 800 * 2, "the engine's paced track is as long as asked");
