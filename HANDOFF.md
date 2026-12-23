@@ -67,8 +67,10 @@ ANOTHER PLAYER'S DECK KEEPS ITS PICTURE IN PLACE (2026-12-23, branch `online-boa
   Hidden games on a local server: owner and watcher side by side (a marquee deck with its own grip, a Skate 1 deck), one watcher with
   six players on different boards, players changing boards, leaving and joining late; deck pictures of every shape, a GIF, grip colours and pictures.
 - NOT checked: by hand; an MP4; pack decks, wheels and trucks; LB + B on this build; the official server.
-- Open: other players' shoes lost their picture in these runs (plain white, the owner sees the stripes), with and without this fix. A pro rides
-  the stock board on other screens.
+- Pros (branch `online-pro-board`, user: "Yes, add it"): another player's pro rides his own board, not the stock one; so does one with the same look as
+  yours (the same pro, the same created skater), which the game never built before. Checked: ctest 268 / 268, a hidden
+  game with six scratch riders (four pros, swaps between pro, created and stock). NOT checked: by hand; two real games with a pro.
+- Open: other players' shoes lost their picture in these runs (plain white, the owner sees the stripes), with and without this fix.
 - State: pushed to main.
 OTHER PLAYERS' TRUCKS TURN, EVERY BOARD'S WHEELS ROLL (2026-12-23, branch `online-board-parts`, side session of Core: S3CE; user: "the
   trucks and wheels dont move for people online when u spectate them"). research/ONLINE.md "The other players' trucks turn".

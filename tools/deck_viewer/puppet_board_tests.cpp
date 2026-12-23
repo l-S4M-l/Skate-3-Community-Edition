@@ -46,6 +46,18 @@ int main(int argc, char** argv) try {
         if (source != assets::CosmeticSource::skate3) check(!deck_map(theirs).empty() && deck_map(theirs) != deck_map(stock_parts), m.name + ": its own picture");
     }
     check(tried.size() >= 3, "Skate 3's two decks and a marquee one");
+    // a pro's own board (main.cpp character_board) goes on the same instance: the stock board's seven bodies by name, board materials only,
+    // each with a bank among the pro's own maps (DebugViewer::replace_extra_actors refuses the whole skater otherwise)
+    const assets::BigArchive marquee(data / "content/marquee.big");
+    for (const char* pro : {"benny_fairfax", "alex_chalmers", "deerman_of_darkwoods"}) {
+        const auto built = skate3::viewer::host::build_marquee_skater(marquee, pro, *live.banks());
+        if (built.board.empty()) { check(false, std::string(pro) + ": a board of his own"); continue; }
+        const auto own = skate3::viewer::host::marquee_board_model(built.board, built.board_albedo, {1.f, 1.f, 1.f, 1.f});
+        check(own.skin->joint_names == stock.skin->joint_names && own.rigid_bodies.size() == own.vertices.size(), std::string(pro) + ": the stock board's bodies");
+        check(std::all_of(own.materials.begin(), own.materials.end(), [&](const auto& m) {
+                  return m.name.starts_with("Retail_Skate") && std::any_of(built.maps.begin(), built.maps.end(), [&](const auto& x) { return x.kind == 4 && x.material == m.name; }); }),
+              std::string(pro) + ": board materials with their banks");
+    }
     std::cout << (failures ? "FAILED " : "PASS ") << checks << " puppet board checks, " << tried.size() << " deck meshes\n";
     return failures ? 1 : 0;
 } catch (const std::exception& e) { std::cerr << "FAIL " << e.what() << '\n'; return 1; }

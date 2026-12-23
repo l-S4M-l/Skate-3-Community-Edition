@@ -8265,7 +8265,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         online_play::Rig online_rig;online_play::SkinBinding online_skin;std::vector<online_play::SkinBinding> online_puppet_skins;
         struct OnlineBoard{bool read=false;std::size_t slots=0;board_wheel_spin::Rig rig;board_wheel_spin::State state;}; // ==== online ==== (board_wheel_spin.hpp) each puppet's own board: they ride different ones
         std::vector<OnlineBoard> online_boards;
-        online_looks::Board online_look_board;online_look_board.reset(online_puppets,online_local_key); // ==== online ==== which skater each puppet shows (declared after the viewer: a build in flight ends before it)
+        online_looks::Board online_look_board;online_look_board.reset(online_puppets,online_local_key=="default"?online_local_key:std::string("own")); // (the copies ride the stock board: a player with this game's own look is built too, for his board) ==== online ==== which skater each puppet shows (declared after the viewer: a build in flight ends before it)
         bool online_vote_asked=false;int online_vote_last=1; // ==== online ==== the local player's vote on the run being rated (OK until a press)
         bool online_lobby_board=false; // ==== online ==== the lobby panel is up (the leaderboard HUD outside a round)
         bool online_indicators_drawn=false; // ==== online ==== a round's VisualIndicators are up (the spot's arrows)
@@ -24227,10 +24227,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                     online_pro,online_s2,online_s2_look=std::move(online_s2_look),online_items_db=online_items_state().db,big=options.game_big_dir,online_banks,material=shared_material_maps,native=shared_native_maps,anim=anim_assets,v=&viewer]{
                                 online_looks::Built out;out.puppet=online_puppet;out.user=online_user;out.serial=online_serial;out.key=online_key;
                                 const auto began=std::chrono::steady_clock::now();
-                                const auto from_file=[&](const std::filesystem::path& model){ // a bundle with its maps, as the scene's load reads one
-                                    const auto maps=skater_material_maps(model,material,native);
-                                    auto loaded=v->load_character_swap(model,std::nullopt,maps.first,maps.second);
-                                    out.model=std::move(loaded.character);out.maps=std::move(loaded.maps);};
+                                const auto from_file=[&](const std::filesystem::path& model){ // a bundle with its maps and a pro's own board, as the scene's load reads one
+                                    const auto maps=skater_material_maps(model,material,native);const auto board=character_board(model,{});
+                                    auto loaded=v->load_character_swap(model,board.empty()?std::nullopt:std::optional(board),maps.first,maps.second);
+                                    out.model=std::move(loaded.character);out.board=std::move(loaded.board);
+                                    if(out.board)std::copy_if(loaded.maps.begin(),loaded.maps.end(),std::back_inserter(out.board_maps),[](const auto& m){return m.material.starts_with("Retail_Skate");});
+                                    out.maps=std::move(loaded.maps);};
                                 try{
                                     if(!online_text.empty()&&online_character_id){ // ==== full characters ==== its items, else the default skater (below)
                                         if(online_character.empty())out.what="the default skater (their character is not here: still coming, over the "+
@@ -24255,7 +24257,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                         out.model=std::move(built.model);out.maps=std::move(built.maps);out.shown=online_key;}
                                     else if(!online_pro.empty()){const auto model=marquee_character(online_pro,big,[&]{return online_banks?online_banks:marquee_worker_banks(big);});
                                         if(model==online_pro||!skate3::io::exists(model))throw std::runtime_error("no build of "+online_pro.stem().string());
-                                        from_file(model);out.shown=online_key;out.what="pro "+online_pro.stem().string();}
+                                        from_file(model);out.shown=online_key;out.what="pro "+online_pro.stem().string()+(out.board?" + his own board":"");}
                                 }catch(const std::exception& e){out.error=e.what();out.model.reset();out.maps.clear();}
                                 if(!out.model)try{ // the stock skater: the look is the stock one, was refused, or did not build
                                     from_file(freeplay_row_model("player",{}));out.shown="default";out.what=out.what.empty()&&out.error.empty()&&online_key=="default"?"stock skater":"stock skater (in place of its look)";
@@ -24269,7 +24271,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 // ==== custom pictures online ==== (user 2026-12-10: "Deck and grip pictures should be sent bro") the player's own
                                 // board, made as a marquee pro's is (its parts on the seven bodies, its banks: the deck graphic and the grip their
                                 // game sent, online_pictures_text), or the stock board again (online_default_text)
-                                if(out.model&&online_board_settings&&(!online_text.empty()||!online_default_text.empty()))try{
+                                if(out.model&&!out.board&&online_board_settings&&(!online_text.empty()||!online_default_text.empty()))try{
                                     const bool own=!online_text.empty();
                                     auto board=cas_live_skater().board_for_puppet(viewer::host::CasLiveSkater::parse(own?online_text:online_default_text),own?online_items_db:nullptr);
                                     out.board=viewer::host::marquee_board_model(board.parts.parts,board.parts.albedo,*online_board_settings);
