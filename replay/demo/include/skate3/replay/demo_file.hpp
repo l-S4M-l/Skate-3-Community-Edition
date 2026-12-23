@@ -56,6 +56,9 @@
 //   track lzms <raw bytes> <packed bytes> ...   (optional) the clip's presentation track (replay_track.hpp)
 //   end <ticks>
 //   seal <64 hex digits>           (an official build's live recording only: see "Seals" below)
+// Version 3 (2026-12-23, ==== skate 1 / 2 physics ====) is version 1 or 2 for a run on another game's physics ("set physics_set
+// skate2|skate1"; no such line = Skate 3's). Only such a run is written so: a build from before it says it cannot read the file
+// instead of playing it on Skate 3's physics, and every other demo's bytes stay as they were.
 // A tick in binary: a flags byte, then only what changed since the tick before (buttons, triggers, sticks, push / steer /
 // brake), the camera basis only on a tick that read it (the off-board and bail stick remap), the checksum only where kept
 // (demo_file.cpp encode_rows). Version 1 files (text ticks) are still read.
@@ -78,6 +81,7 @@ namespace skate3::replay::demo {
 
 inline constexpr int format_version = 2;      // what save() writes
 inline constexpr int text_format_version = 1; // what Writer writes (the ticks as text lines)
+inline constexpr int physics_format_version = 3; // what both write for a run with a "physics_set" line
 using Basis = std::array<std::array<float, 3>, 3>; // the camera's right, up, at
 
 struct Row {
@@ -238,7 +242,7 @@ public:
         out_.open(path, std::ios::binary);
         if (!out_) return false;
         path_ = path;
-        out_ << "S3DEMO " << text_format_version << '\n';
+        out_ << "S3DEMO " << (header.setting("physics_set") ? physics_format_version : text_format_version) << '\n';
         write_header_lines(out_, header);
         out_ << "ticks\n" << std::flush;
         return static_cast<bool>(out_);
@@ -289,8 +293,8 @@ inline File read(const std::filesystem::path& path, bool header_only = false) {
     };
     if (!next() || line.rfind("S3DEMO ", 0) != 0) throw std::runtime_error("demo file: " + path.filename().string() + " is not a demo file");
     const int version = std::stoi(line.substr(7));
-    if (version != text_format_version && version != format_version)
-        throw std::runtime_error("demo file: " + path.filename().string() + " is format " + line.substr(7) + ", this build reads " + std::to_string(text_format_version) + " and " + std::to_string(format_version));
+    if (version != text_format_version && version != format_version && version != physics_format_version)
+        throw std::runtime_error("demo file: " + path.filename().string() + " is format " + line.substr(7) + ", this build reads " + std::to_string(text_format_version) + " to " + std::to_string(physics_format_version));
     file.version = version;
     bool in_ticks = false;
     std::optional<std::pair<std::uint64_t, std::uint64_t>> packed_ticks; // v2: the "data" line's raw and packed sizes

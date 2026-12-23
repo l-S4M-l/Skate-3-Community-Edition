@@ -117,7 +117,7 @@ int main() {
         // refused
         std::ofstream(dir / "foreign.s3demo", std::ios::binary) << "# Skate 3 native pad recording\n0 pad 0 0 0 0 0 0 0\n";
         check(throws(dir / "foreign.s3demo"), "a file that is not a demo is refused");
-        std::ofstream(dir / "newer.s3demo", std::ios::binary) << "S3DEMO 3\nticks\nend 0\n";
+        std::ofstream(dir / "newer.s3demo", std::ios::binary) << "S3DEMO 4\nticks\nend 0\n";
         check(throws(dir / "newer.s3demo"), "another format version is refused");
         std::string damaged = text;
         damaged.replace(damaged.find("\nt ") + 3, 4, "zz q");
@@ -162,6 +162,20 @@ int main() {
         std::string error;
         check(demo::save(v2, clip_header, rows, events, notes, track, &error), "a v2 clip is written (" + error + ")");
         check(!fs::exists(dir / "clip.s3demo.part"), "no part file is left");
+        { // ==== skate 1 / 2 physics ==== a run on another game's physics: its line comes back, and an older build refuses the file by
+          // its format; a Skate 3 run has no line, the format it always had, and not a byte of another run's in it
+            const auto first_line = [](const fs::path& p) { std::ifstream in(p, std::ios::binary); std::string l; std::getline(in, l); return l; };
+            auto other = clip_header;
+            other.set("physics_set", "skate2");
+            const fs::path file = dir / "skate2.s3demo";
+            check(demo::save(file, other, rows, events, notes, track, &error) && first_line(file) == "S3DEMO 3", "a Skate 2 run is written as format 3");
+            const auto saved = demo::read(file);
+            check(saved.header == other && *saved.header.setting("physics_set") == "skate2" && saved.rows.size() == rows.size() && saved.track == track, "it comes back whole");
+            { demo::Writer w; w.open(file, other); w.row(rows[0]); }
+            const auto recorded = demo::read(file);
+            check(first_line(file) == "S3DEMO 3" && recorded.header == other && recorded.rows.size() == 1 && recorded.rows[0] == rows[0] && first_line(whole) == "S3DEMO 1", "so is one recorded as it is skated, a Skate 3 one as before");
+            check(first_line(v2) == "S3DEMO 2" && !demo::read(v2, true).header.setting("physics_set"), "a Skate 3 run: format 2 and no line, as before");
+        }
         const demo::File clip = demo::read(v2);
         check(clip.header == clip_header, "the v2 header comes back: clip range, checks, why it cannot be verified, the owner line");
         check(clip.rows.size() == rows.size() && clip.complete, "every tick of the history comes back, complete");
