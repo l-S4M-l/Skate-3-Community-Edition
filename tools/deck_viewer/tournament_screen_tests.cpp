@@ -58,6 +58,7 @@ int main() {
                                           {online::challenge::ONE_UP, 9, "Canal", "University"},
                                           {online::challenge::ONE_UP, 10, "Arches", "University"}};
     };
+    screen.links.rounds = [](const tn::Setting& setting) { return setting.challenge_key == 9 ? 3 : 0; };
     const auto draw = [&] {
         v.clear();
         b.clear();
@@ -147,6 +148,33 @@ int main() {
     screen.input(Action::accept);
     asked(tn::round(tn::EVERY_GROUP, {online::challenge::ONE_UP, 0, 3}), "every round best of three");
 
+    // ---- a 1-Up's rounds: all of them, or one
+    auto one_up = four();
+    one_up.settings.fill({online::challenge::ONE_UP, 9, 3, 2});
+    one_up.matches[0].setting = tn::Setting{online::challenge::ONE_UP, 9, 3, 1};
+    set(one_up, true);
+    draw();
+    click(centre(Kind::button, Screen::every_round));
+    check(screen.list_rows() == std::vector<std::string>{"Game and Place", "Best Of", "1-Up Rounds"}, "a 1-Up's settings have its rounds");
+    screen.input(Action::down);
+    screen.input(Action::down);
+    screen.input(Action::accept);
+    check(screen.list_rows() == std::vector<std::string>{"All Rounds", "Round 1 Only", "Round 2 Only", "Round 3 Only"}, "its rounds");
+    screen.input(Action::down); // from round 2, the one it has
+    screen.input(Action::accept);
+    asked(tn::round(tn::EVERY_GROUP, {online::challenge::ONE_UP, 9, 3, 3}), "every round of it at round 3");
+    draw();
+    click(centre(Kind::round, 0));
+    click(centre(Kind::row, 2));
+    click(centre(Kind::row, 0));
+    asked(tn::round(0, {online::challenge::ONE_UP, 9, 3, 0}), "all of its rounds again");
+    draw();
+    click(centre(Kind::match, 2));
+    screen.input(Action::down);
+    screen.input(Action::accept);
+    screen.input(Action::accept);
+    asked(tn::match(2, tn::Setting{online::challenge::ONE_UP, 9, 3, 2}), "a match's own best of keeps the round");
+
     // ---- the pad's own edges
     draw();
     screen.pad(0x1000, 0.f, 0.f, .016);
@@ -170,8 +198,8 @@ int main() {
     drag(centre(Kind::match, 1), centre(Kind::group, int(tn::Role::Watcher)));
     check(sent.empty(), "no one is moved once it runs");
     click(centre(Kind::match, 1));
-    check(screen.list_rows() == std::vector<std::string>{"Game and Place", "Best Of", "Give it to Cat", "Give it to Dan"}, "the match on can be given to a player");
-    click(centre(Kind::row, 3));
+    check(screen.list_rows() == std::vector<std::string>{"Game and Place", "Best Of", "1-Up Rounds", "Give it to Cat", "Give it to Dan"}, "the match on can be given to a player");
+    click(centre(Kind::row, 4));
     asked(tn::award(1, 1), "given to Dan");
     click(centre(Kind::button, Screen::hold));
     asked(tn::hold(), "Hold");

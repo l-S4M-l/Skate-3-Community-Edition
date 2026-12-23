@@ -31,11 +31,13 @@ namespace refusal {
 inline constexpr std::uint8_t OLD_GAME = 0, NOT_NOW = 1, TOO_FEW = 2, NO_CHALLENGE = 3, FULL = 4, MISSING = 5;
 }
 
-// What a match plays: the challenge (key 0 until the host picks one) and the most games (odd).
+// What a match plays: the challenge (key 0 until the host picks one), the most games (odd), and the round every round of a 1-Up starts at
+// (option::ROUND_LOCK; 0: each at its own).
 struct Setting {
     std::uint8_t challenge_type = 4; // challenge::ONE_UP
     std::uint64_t challenge_key = 0;
     std::uint8_t best_of = 1;
+    std::uint8_t round_lock = 0;
     bool operator==(const Setting&) const = default;
 };
 enum class Role : std::uint8_t { Player, Commentator, Watcher };

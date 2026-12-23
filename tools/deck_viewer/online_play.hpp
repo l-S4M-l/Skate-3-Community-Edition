@@ -1421,7 +1421,7 @@ public:
     // the infinite rounds thing too", "add infinite rounds to skate 3 maps too"; online_challenge.hpp begin), Round Lock for a
     // 1-Up with round starts; offered to the host in the lobby only (the server takes it there), not while the game moves.
     std::uint8_t challenge_option_kind() const {
-        if (!is_host() || !challenge_game() || round_busy() || moving_ || tournament_) return 0; // (==== tournament ==== its matches run under the stock options)
+        if (!is_host() || !challenge_game() || round_busy() || moving_ || tournament_) return 0; // (==== tournament ==== a match's setting has the round lock, the rest is stock)
         const ChallengeInfo* c = challenge_of(game_type_, location_);
         if (!c) return 0;
         if (game_type_ == net::challenge::OWN_THE_SPOT) return net::option::INFINITE_ROUNDS;

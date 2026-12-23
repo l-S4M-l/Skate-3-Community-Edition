@@ -1705,18 +1705,18 @@ void tournaments() {
         return out;
     };
     const Bytes state = from_hex(
-        "b00101013930000002ff05000b000000000000000003416e6e0100000000000000000003426f62020d0000000000000000024379070e0000000000000001034d6963080f"
-        "0000000000000002035761740400ff01020399000000000000000103990000000000000003039900000000000000010399000000000000000103990000000000000001"
-        "0399000000000000000103990000000000000001039900000000000000010399000000000000000103990000000000000001039900000000000000010399000000000000"
-        "00010399000000000000000103990000000000000001070000ff0000ff000000010201020100000100020000ff00010008070605040302010505ff010000ff00000601fe0000ff"
-        "00000dfefe0000ff00000dfefe0000ff0000");
+        "b00101013930000002ff05000b000000000000000003416e6e0100000000000000000003426f62020d0000000000000000024379070e0000000000000001034d6963080f0000"
+        "000000000002035761740400ff010203990000000000000001000399000000000000000300039900000000000000010003990000000000000001000399000000000000000100"
+        "03990000000000000001000399000000000000000100039900000000000000010003990000000000000001000399000000000000000100039900000000000000010003990000"
+        "0000000000010003990000000000000001000499000000000000000102070000ff0000ff000000010201020100000100020000ff0001000807060504030201050005ff010000"
+        "ff00000601fe0000ff00000dfefe0000ff00000dfefe0000ff0000");
     const auto m = decode_server_message(state);
     check(m && m->tournament, "a tournament's state");
     if (!m || !m->tournament) return;
     const t::State& s = *m->tournament;
     check(s.phase == t::Phase::Running && s.stage == t::Stage::Break && s.hold && s.remaining == 12345 && s.current == 2 && s.champion == t::NONE, "a tournament's head");
     check(s.people.size() == 5 && s.person(1)->name == "Bob" && s.person(1)->user_id == 0 && s.user(14)->role == t::Role::Commentator && !s.user(0) && !s.person(99), "its people");
-    check(s.seeds == std::vector<std::uint8_t>{0, t::NONE, 1, 2} && s.settings[1].best_of == 3 && s.settings[13].challenge_key == 0x99, "its seats and rounds");
+    check(s.seeds == std::vector<std::uint8_t>{0, t::NONE, 1, 2} && s.settings[1].best_of == 3 && s.settings[13] == t::Setting{challenge::ONE_UP, 0x99, 1, 2}, "its seats and rounds");
     check(s.matches.size() == 7 && s.matches[1].winner == 1 && s.matches[1].wins == std::array<std::uint8_t, 2>{1, 2} && s.walkover(s.matches[0]) && s.walkover(s.matches[3]) && !s.walkover(s.matches[2]), "its matches");
     check(s.playing() && s.setting(*s.playing()) == t::Setting{challenge::OWN_THE_SPOT, 0x0102030405060708u, 5} && s.setting(s.matches[4]).best_of == 1, "a match's own challenge, else its round's");
     check(s.round_name(0) == "Winners Round 1" && s.round_name(1) == "Winners Final" && s.round_name(5) == "Losers Round 1" && s.round_name(6) == "Losers Final" && s.round_name(13) == "Grand Final", "its rounds' names");
@@ -1730,7 +1730,7 @@ void tournaments() {
     const t::Setting jam{challenge::JAM, 0x99, 1};
     const std::pair<Bytes, const char*> commands[] = {
         {t::open(), "b000"}, {t::set_role(13, t::Role::Commentator), "b0010d0000000000000001"}, {t::swap(1, 2), "b0020102"}, {t::shuffle(), "b003"},
-        {t::round(t::EVERY_GROUP, jam), "b004ff03990000000000000001"}, {t::match(3, jam), "b005030103990000000000000001"}, {t::match(3, std::nullopt), "b0050300"},
+        {t::round(t::EVERY_GROUP, {challenge::ONE_UP, 0x99, 1, 2}), "b004ff0499000000000000000102"}, {t::match(3, jam), "b00503010399000000000000000100"}, {t::match(3, std::nullopt), "b0050300"},
         {t::start(), "b006"}, {t::hold(), "b007"}, {t::award(4, 1), "b0080401"}, {t::replay(), "b009"}, {t::reset(), "b00a"}};
     for (const auto& [bytes, hex] : commands) check(bytes == from_hex(hex), std::string("the command ") + hex);
 }

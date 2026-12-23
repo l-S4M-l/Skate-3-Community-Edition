@@ -71,7 +71,8 @@ public:
         std::function<void(online::Bytes)> send;                // one of the host's commands
         std::function<void(const char* cue)> sound;             // an FE sound cue
         std::function<std::vector<Place>()> places;             // asked as the list opens
-        std::function<std::string(const Setting&)> place_title; // "1-Up: <title>"
+        std::function<std::string(const Setting&)> place_title; // "1-Up: <title>", "1-Up round 2: <title>"
+        std::function<int(const Setting&)> rounds;              // the rounds its 1-Up has, each with a start of its own
     } links;
 
     // What can be pointed at, with its box on the screen as last drawn.
@@ -421,8 +422,8 @@ private:
     std::string title_of(const Setting& setting) const {
         return !setting.challenge_key ? std::string("Nothing picked") : links.place_title ? links.place_title(setting) : std::string();
     }
-    std::string what_of(const Setting& setting) const {
-        return title_of(setting) + (setting.best_of > 1 ? ", best of " + std::to_string(setting.best_of) : std::string());
+    std::string what_of(const Setting& setting) const { // (the place last: a narrow box cuts the end)
+        return (setting.best_of > 1 ? "Best of " + std::to_string(setting.best_of) + ", " : std::string()) + title_of(setting);
     }
 
     // ---- who can be moved, and where to
@@ -534,12 +535,15 @@ private:
                   else send(online::tournament::set_role(user, static_cast<Role>(row)));
               }, static_cast<int>(person.role)});
     }
-    // What a round or a match plays: its place (the game, the map, the challenge), how many games, and what else there is to do with it.
+    // What a round or a match plays: its place (the game, the map, the challenge), how many games, a 1-Up's rounds, and what else there is to
+    // do with it.
     using Done = std::function<void(const Setting&)>;
     void settings(std::string title, const Setting now, Done done, std::vector<std::pair<std::string, std::function<void()>>> more = {}) {
         std::vector<std::pair<std::string, std::string>> rows{{"Game and Place", title_of(now)}, {"Best Of", std::to_string(now.best_of)}};
+        const int rounds = now.challenge_type == online::challenge::ONE_UP && links.rounds ? std::min(links.rounds(now), static_cast<int>(online::option::MAX_ROUND_LOCK)) : 0;
+        if (rounds > 1) rows.push_back({"1-Up Rounds", round_label(now.round_lock)});
         for (const auto& [label, act] : more) rows.push_back({label, {}});
-        push({std::move(title), std::move(rows), [this, now, done = std::move(done), more = std::move(more)](int row) {
+        push({std::move(title), std::move(rows), [this, now, rounds, done = std::move(done), more = std::move(more)](int row) {
                   if (row == 0) pick_game(now, done);
                   else if (row == 1)
                       push({"Best Of", {{"1", {}}, {"3", {}}, {"5", {}}, {"7", {}}}, [this, now, done](int games) {
@@ -548,13 +552,23 @@ private:
                                 lists_.clear();
                                 done(to);
                             }, now.best_of / 2});
-                  else {
-                      const auto act = more[static_cast<std::size_t>(row - 2)].second;
+                  else if (rounds > 1 && row == 2) {
+                      std::vector<std::pair<std::string, std::string>> round_rows;
+                      for (int n = 0; n <= rounds; ++n) round_rows.push_back({round_label(n), {}});
+                      push({"1-Up Rounds", std::move(round_rows), [this, now, done](int locked) {
+                                Setting to = now;
+                                to.round_lock = static_cast<std::uint8_t>(locked);
+                                lists_.clear();
+                                done(to);
+                            }, std::min<int>(now.round_lock, rounds)});
+                  } else {
+                      const auto act = more[static_cast<std::size_t>(row - (rounds > 1 ? 3 : 2))].second;
                       lists_.clear();
                       act();
                   }
               }});
     }
+    static std::string round_label(int round) { return round ? "Round " + std::to_string(round) + " Only" : std::string("All Rounds"); }
     void pick_game(const Setting& now, const Done& done) {
         auto places = std::make_shared<std::vector<Place>>(links.places ? links.places() : std::vector<Place>());
         std::ranges::sort(*places, [](const Place& a, const Place& b) { return std::tie(a.map, a.title) < std::tie(b.map, b.title); });

@@ -16914,7 +16914,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             return out;};
         tournament_screen.links.place_title=[&](const skate3::online::tournament::Setting& setting)->std::string{
             const auto* c=online_play::Session::instance().challenge_info(setting.challenge_type,setting.challenge_key);
-            return (setting.challenge_type==online_play::net::challenge::ONE_UP?"1-Up: ":"Spot Battle: ")+(c?tournament_place(*c).title:std::string("a place you do not have"));};
+            return (setting.challenge_type!=online_play::net::challenge::ONE_UP?std::string("Spot Battle: "):setting.round_lock?"1-Up round "+std::to_string(setting.round_lock)+": ":std::string("1-Up: "))+(c?tournament_place(*c).title:std::string("a place you do not have"));};
+        tournament_screen.links.rounds=[](const skate3::online::tournament::Setting& setting){
+            const auto* c=online_play::Session::instance().challenge_info(setting.challenge_type,setting.challenge_key);return c?c->rounds:0;};
         if(!realistic_window_script.empty())realistic_screen.set_script(realistic_window_script);
         realistic_screen.links.mod_on=[&]{return mod_manager.is_running("realistic-mod");};
         realistic_screen.links.set_mod_on=[&](bool on){mod_manager.set_enabled("realistic-mod",on);};
@@ -18909,7 +18911,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             tournament_screen.update(raw_frame_seconds);
                             tournament_strip=online.tournament()&&over_game&&!in_round;
                             // test aid (HOST, hidden runs): SKATE3_TEST_TOURNAMENT="SECONDS:command,...": host (this game becomes a tournament),
-                            // every=<challenge>/<best of>, role=<name>/<0..2>, shuffle, start, open, close, up / down / left / right / a / b / x, shot=<png> (a commentator's free camera: --menu-input lstick= / rstick=)
+                            // every=<challenge>/<best of>[/<a 1-Up's round>], role=<name>/<0..2>, shuffle, start, open, close, up / down / left / right / a / b / x, shot=<png> (a commentator's free camera: --menu-input lstick= / rstick=)
                             static const std::vector<std::pair<double,std::string>> script=[]{
                                 std::vector<std::pair<double,std::string>> out;char* e=nullptr;std::size_t n=0;std::string v;
                                 if(_dupenv_s(&e,&n,"SKATE3_TEST_TOURNAMENT")==0&&e)v=e;std::free(e);
@@ -18928,7 +18930,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 else if(cmd=="close")tournament_screen.close();
                                 else if(const auto input=inputs.find(cmd);input!=inputs.end())tournament_screen.input(input->second);
                                 else if(cmd.starts_with("shot="))viewer.request_screenshot(std::filesystem::path(cmd.substr(5)));
-                                else if(head.starts_with("every=")){if(const auto* c=online.challenge_info(head.substr(6)))online.tournament_command(tn::round(tn::EVERY_GROUP,{c->net_type,c->key,static_cast<std::uint8_t>(std::atoi(tail.c_str()))}));
+                                else if(head.starts_with("every=")){if(const auto* c=online.challenge_info(head.substr(6)))online.tournament_command(tn::round(tn::EVERY_GROUP,{c->net_type,c->key,static_cast<std::uint8_t>(std::atoi(tail.c_str())),static_cast<std::uint8_t>(tail.find('/')==std::string::npos?0:std::atoi(tail.c_str()+tail.find('/')+1))}));
                                     else std::cout<<"TOURNAMENT_TEST no challenge "<<head.substr(6)<<'\n';}
                                 else if(head.starts_with("role=")&&online.tournament()){for(const auto& p:online.tournament()->people)if(p.name==head.substr(5))online.tournament_command(tn::set_role(p.user_id,static_cast<tn::Role>(std::atoi(tail.c_str()))));}
                                 std::cout<<"TOURNAMENT_TEST "<<cmd<<": the bracket is "<<(tournament_screen.is_open()?"open":"shut")<<", "<<tournament_screen.headline()[0]<<'\n';}

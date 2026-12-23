@@ -17,7 +17,8 @@ Setting read_setting(Reader& r) {
     s.challenge_type = r.u8();
     s.challenge_key = r.u64();
     s.best_of = r.u8();
-    if (s.challenge_type >= challenge::COUNT || s.best_of % 2 == 0 || s.best_of > MAX_BEST_OF) throw DecodeError("tournament setting");
+    s.round_lock = r.u8();
+    if (s.challenge_type >= challenge::COUNT || s.best_of % 2 == 0 || s.best_of > MAX_BEST_OF || s.round_lock > option::MAX_ROUND_LOCK) throw DecodeError("tournament setting");
     return s;
 }
 
@@ -25,6 +26,7 @@ void write_setting(Writer& w, const Setting& s) {
     w.u8(s.challenge_type);
     w.u64(s.challenge_key);
     w.u8(s.best_of);
+    w.u8(s.round_lock);
 }
 
 template <class E>

@@ -2907,6 +2907,9 @@ Tournament row is not in the menu and nothing of it is sent. A Skate 2 game, or 
 - `tools/deck_viewer/tournament_screen.hpp`: the bracket. Seats trade places by the mouse (drag) or the pad (A picks a name up, A puts it down); dragged
   onto Commentators or Watching the name leaves the bracket. A round's head sets the round's game and best of, a match's box its own. Shut, it leaves one
   line at the top of the screen: the match on, or what comes next.
+- A 1-Up's settings have "1-Up Rounds" too: All Rounds, or one of them (user, 2026-12-23: "On 1ups all all rounds and specific rounds"; read as the
+  lobby's Round Lock, for a bracket round or a match). It is the setting's `round_lock`: the server tells it as the usual `ChallengeOption` right before
+  the match loads, so the round host needs nothing new. Another place picked starts at All Rounds. A tournament opened in a 1-Up's lobby keeps its lock.
 - Who waits skates on the match's map. In a game of more than 8 a member is sent the two players of the match and at most five others (the server's
   blocks of six slots), so a skater's model is made at the first frame of a player and goes after 3 s without one (`give_puppet`), not at the join.
 - A commentator has no skater: watches one of the match's two (RB / LB: the other; between the matches anyone), Y flies free from there with the debug

@@ -31,6 +31,8 @@ TOURNAMENTS (2026-12-23, branch `tournament` from CE main b64334c6, worktree `.C
   Who waits skates or watches. A commentator plays no match: LB / RB change the player, Y flies free, X goes back to the player.
 - The server runs it and needs the new build (0xB0 / 0xB1, connect feature bit 1); on an older one nothing changes and nothing is offered.
 - Games: 1-Up and the Spot Battles. Best Trick and Jam are not online games of this port.
+- A 1-Up plays all of its rounds or one ("1-Up Rounds" in a bracket round's or a match's settings; user: "On 1ups all all rounds and specific
+  rounds"): the lobby's Round Lock, carried by the setting's `round_lock` byte. Server and game must both be from here on: the byte is new.
 - How it works, the screens, the test aids: research/ONLINE.md "Tournaments"; the messages: the server's docs/online/tournaments.md.
 - Shared code it touches: `DebugViewer::set_player_hidden` hides the player's body as well now (before, whoever hid the player had to clear his pose,
   and without a posed player nobody's body is drawn); the debug camera's flight is helpers (`manual_cam_*`) both cameras use.
