@@ -2072,6 +2072,7 @@ int main() {
         tap(b);
         check(assets::take_debug_camera_state() == false && !assets::lamp_editor_panel().paint_mode &&
               render::glow_paint_layers()->contains("downtown/neon-sign"), "leaving the editor keeps the glow active");
+        check(assets::host_graphics().street_lamps == 1, "leaving Glow Painter restores Street Lamps Auto");
         assets::set_debug_camera_active(false);
         load_district("Plain",0);
         pump();
@@ -2180,6 +2181,22 @@ int main() {
         check(has(u"Loaded") && fs::is_regular_file(graphics_data / "skies" / "Big Sky.exr") && assets::host_graphics().sky.ends_with("Big Sky.exr") &&
                   assets::host_graphics().dynamic_lighting && assets::host_graphics().god_rays > 0.f && assets::host_sky_status() == "ready",
               "Loading the shipped Big Sky copies its sky into skies/, turns on Dynamic Lighting and God Rays, and the EXR decodes");
+        // every shipped look leaves Street Lamps on Auto (the night ones forced On, which stayed with the next sky picked), and Auto lights
+        // the night looks only. The list once round, from Big Sky back to it; null: the two saved above
+        struct Look { const char* sky; bool night; };
+        for (const auto& look : {Look{"Bright Morning.exr", false}, Look{}, Look{}, Look{"Moonlit Night.exr", true}, Look{"Golden Hour.exr", false},
+                                 Look{"Moonlit Night.exr", true}, Look{"Overcast.exr", false}, Look{"Red Night.exr", true}, Look{"Sunny Day.exr", false}, Look{"Big Sky.exr", false}}) {
+            press(assets::FeInput::up); // Saved Preset
+            press(assets::FeInput::right);
+            press(assets::FeInput::down); // Load Preset
+            if (!look.sky) continue;
+            press(assets::FeInput::select);
+            assets::host_graphics_settle();
+            const auto lighting = render::host_lighting();
+            check(assets::host_graphics().sky.ends_with(look.sky) && assets::host_graphics().street_lamps == 1 && lighting.sky &&
+                      render::host_lamp_strength(lighting, true) == (look.night ? 1.f : 0.f),
+                  std::string("a shipped look with ") + look.sky + ": Street Lamps Auto, " + (look.night ? "lit" : "off"));
+        }
         press(assets::FeInput::up); // Saved Preset: back to Campus Night for the checks below
         press(assets::FeInput::right);
         press(assets::FeInput::right);

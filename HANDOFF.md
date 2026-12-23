@@ -22,6 +22,23 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+STREET LAMPS AUTO: OFF BY DAY (2026-12-23, branch claude/lights-auto-6cad09, side session of Core: S3CE; user: "the toggle auto for the
+  lights dont work they just stay on"). research/modding/STREET_LAMPS.md, last section.
+- Cause 1: Auto's rule was a switch at one Sky Brightness step: off at -1, fully lit at -2, whatever the sky picture. Sunny Day at -2 (blue sky,
+  sun, shadows) had the University's 64 nearest lamps lit, and London's painted lanterns.
+- Cause 2: the shipped Moonlit Night and Red Night looks set Street Lamps to On, and a sky picked after them kept it. The user's own settings
+  were Moonlit Night's, one step darker.
+- Fix: off down to -2, coming on at -3 (dusk, 0.68), fully lit from -4 down. One rule (`render/host_sky.hpp` host_lamp_dusk /
+  host_lamp_strength) where there were five copies; the shaders get the strength in host_lamp_params.y. The two looks are on Auto.
+- Not the cause: the Lamp Editor and Glow Painter put the saved mode back on closing (tested), a map change starts them off.
+- A night sky still lights the lamps on Auto, as it should: with Moonlit Night showing, Auto and On look the same.
+- Checked: build/game Release, all targets, no warnings in anything touched; ctest -E world_query_candidate 270 / 270 (new cases in
+  host_graphics_sky_files: the rule; mods_builtin: every shipped look, leaving Glow Painter). Hidden runs with --validation, 0 messages:
+  University and London (Skate It, Glow Painter lanterns) before and after, day, dusk and night, On by day, Off at night, On -> Auto from the
+  menu and from the Advanced Editor's Lamps row, both at once. The night looks look the same as before.
+- NOT checked: by hand; the skater's lamp shadows and the lamp shafts at dusk (-3) in motion. `host_night()` (neon, water, fog at dusk) keeps
+  its old numbers, so at -2 those still draw as at night.
+- State: merged into main and pushed 2026-12-23.
 INVISIBLE BUT SOLID STREET OBJECTS: FIXED (2026-12-23, branch claude/nifty-sammet-e8089f, side session of Core: S3CE; user: "alltough some
   dmos spawn in the game but invisible with collition and its rlly annoying", which maps: "Skate 3 maps"). research/WORLD_DMOS.md section 6.
 - Cause: the copy of the world used on foot and by the respawn held every street object of the map as solid, spawned or not: online on a Skate 3
