@@ -22,6 +22,26 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 1'S S.K.A.T.E. GAMES IN PARTY PLAY AND ONLINE (2026-12-23, branch `skate1-skate` from CE main 0e7c24f8, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-tournament`; online session; user: "add the skate 1 skate challenges")
+- Nine more S.K.A.T.E. games, San Van's part of the S.K.A.T.E. list on both maps, in the Game row's Skate 1 and in Select Random: Skate Plaza,
+  Financial Plaza, Matrix Plaza, Parkade, Community Center, PJ's Mansion, Elementary School, Art Gallery, X Games. Read from the player's Skate 1.
+- Skate 3's own S.K.A.T.E. rules at Skate 1's spots, with its try time (12 s, Financial Plaza 15 s), fly-through and marker. Online: only
+  Community Edition players with Skate 1 meet in them (keys of this port's own).
+- Skate Plaza and Financial Plaza have two spots and both must be ridden in the try: Skate 1's rule too. Their area boxes are not on the disc, so
+  nobody is out of bounds there.
+- Fixed with it: Skate 1's 26 Spot Battles never drew their arrow (`skate1::SpotData` lost the marker's bytes in the script). They do now.
+- Left out: Skate 1's career S.K.A.T.E. games against pros (no story here).
+- How it works: research/SKATE1_COMPETITIVE_MAPS.md "Skate 1's S.K.A.T.E. games".
+- Checked: build without warnings, ctest 272 / 272 (-E world_query_candidate); hidden Party Play at all nine (fly-through, marker, the try's
+  start), a kickflip set at eight of them, Skate Plaza's two spots too; two games on a local server in Matrix Plaza, in step through set, not
+  copied and repeated tricks; the S.K.A.T.E. list and a place's page on both maps.
+- Financial Plaza: no trick set. Five newspaper boxes stand in the straight line at the top of its stairs and the script pad cannot steer round
+  them; whether Skate 1 takes them away for its game is not known.
+- NOT checked: a real pad; a whole game to its end; three or four players.
+- Merged into CE main (2026-12-23, user: "Yes, merge it"), with main d2084db5 brought into the branch first: build without warnings, ctest
+  273 / 273 (-E world_query_candidate), hidden Party Play at Skate Plaza and Parkade again. Not pushed.
+
 DRIFTY'S GITHUB MAIN e94184e0 MERGED (2026-12-23, branch `drifty-merge-dec23b` from CE main ab2c18e0, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "then push")
 - Drifty's 26 commits since b64334c6: HDR output, foliage seasons that differ, Street Lamps Auto off by day, picked colours seen as picked, street

@@ -1368,3 +1368,9 @@ User: "the map park this that has a manual zone isnt there so idk if any other m
   boxes: manuals do not keep" when it rolled out, the same for player 2 on its turn. Park This ran too (its turn starts outside the
   box; the run's script pad does not drive a Party Play skater, so it only rolled downhill, past the box). NOT checked: a real pad
   holding a manual across the box's edge; the career Own the Spots in game.
+
+## 36. Skate 1's S.K.A.T.E. games (2026-12-23, branch `skate1-skate`)
+
+User: "add the skate 1 skate challenges". The S.K.A.T.E. list has a San Van part: Skate 1's nine, on Skate 3's own S.K.A.T.E. rules at Skate
+1's spots, with its try time (12 s, Financial Plaza 15 s), its fly-through and its marker. The Game row, Select Random and the online map have
+them too. The records, the made-up start box and what is not taken: research/SKATE1_COMPETITIVE_MAPS.md "Skate 1's S.K.A.T.E. games".

@@ -168,7 +168,7 @@ inline std::array<std::vector<sa::PartyPlaySetupScreen::Location>, 4> locations(
     } catch (const std::exception& e) {
         std::printf("PARTY_PLAY no locations from the game data: %s\n", e.what());
     }
-    skate1::append_locations(out[0]);
+    skate1::append_locations(out);
     return out;
 }
 
@@ -269,6 +269,17 @@ public:
         }
         if (why) *why = "no retail game of type " + std::to_string(custom.type) + " in db.big to run " + custom.id + " on";
         return std::nullopt;
+    }
+    // ==== Skate 1 Spot Battles ==== the retail game one of Skate 1's runs on: a Spot Battle, or custom_template's S.K.A.T.E. (its
+    // graph, not its place). Used by Party Play and by the online round host.
+    static sm::ChallengeDatabase::Challenge skate1_template(const sm::ChallengeDatabase& db, const sa::Skate1SpotBattle& battle) {
+        Custom skate;
+        skate.id = battle.id;
+        skate.type = 4;
+        const auto ch = battle.skate ? custom_template(db, skate) : db.challenge("ots_dwtn_10_ol");
+        if (!ch || ch->type != (battle.skate ? 4 : 53) || ch->graph != (battle.skate ? "skate" : "spot_battle"))
+            throw std::runtime_error("Skate 1's " + battle.id + " needs the retail " + (battle.skate ? "S.K.A.T.E." : "Spot Battle") + " graph");
+        return *ch;
     }
     // `self` with the box's own values over the record's fields.
     static std::shared_ptr<const sm::ChallengeDataProvider> custom_data(std::shared_ptr<const sm::ChallengeDataProvider> base, const Custom& custom) {
@@ -416,12 +427,11 @@ public:
             const auto base = base_challenge(challenge); // ==== Rock Blocks (Manual) ==== "<game>~manual" runs <game>
             auto ch = db_->challenge(base);
             // ==== Skate 1 Spot Battles ==== (Drifty, fix/ce-spot-battle-picker-layer 97f827a4) a "skate1_<id>" party game: Skate 1's
-            // own battle (its spot, volumes, rounds and turn time, skate1_party_play.hpp) run on the retail Spot Battle graph
+            // own battle (its spot, volumes, rounds and turn time, skate1_party_play.hpp) run on the retail Spot Battle graph, or its own
+            // S.K.A.T.E. game on the retail S.K.A.T.E. graph
             if (std::string_view(challenge).starts_with(skate1::prefix)) {
                 imported = skate1::load(std::string_view(challenge).substr(skate1::prefix.size()));
-                ch = db_->challenge("ots_dwtn_10_ol");
-                if (!ch || ch->type != 53 || ch->graph != "spot_battle")
-                    throw std::runtime_error("Imported Spot Battle needs CE's retail Spot Battle graph");
+                ch = skate1_template(*db_, *imported);
             }
             if (custom_) { // the retail game it runs on (custom_template)
                 std::string why, retail;
@@ -451,7 +461,7 @@ public:
             if (manual_variant) challenge_.name = challenge; // ==== Rock Blocks (Manual) ==== its own name (PB key, demo label)
             for (const auto& v : kManualVariants) // and both rows' titles (banner, results)
                 if (v.game == base) challenge_.title_id = manual_variant ? v.manual_title : v.revert_title;
-            skate1_observer_ = imported ? imported->observer_locator : std::string();
+            skate1_observer_ = imported && !imported->skate ? imported->observer_locator : std::string(); // (the Spot Battle's countdown only)
             skate1_scene_big_.clear();
             index_ = std::move(prepared.index);
             players_.clear();
@@ -476,8 +486,8 @@ public:
                 challenge_.title_id = skate1::title(*imported);
                 challenge_.start_locator = imported->attempt_locator;
                 challenge_.world = std::string(sa::kSkate1WorldStem);
-                log.push_back("PARTY_PLAY Skate 1 " + imported->id + ": " + std::to_string(*imported->rounds) +
-                              " rounds, " + std::to_string(*imported->time_limit) + " seconds per turn");
+                log.push_back("PARTY_PLAY Skate 1 " + imported->id + ": " + (imported->skate ? std::string("S.K.A.T.E.") : std::to_string(*imported->rounds) + " rounds") +
+                              ", " + std::to_string(*imported->time_limit) + " seconds per turn");
             }
             skate2_ = skate2_game;
             if (skate2_game) { // ==== Skate 2 Party Play ==== Skate 2's record over the TU3 game's (skate2::SpotData), its volumes and locators

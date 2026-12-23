@@ -100,7 +100,7 @@ struct ChallengeInfo {
     bool custom = false;
     std::string map_title;     // a custom map's title (the scene's s3_title, else its file name): the Custom Maps tab's header
     bool session_spot = false; // a Spot Battle (retail or a custom box) that is a Session Spot (CumulativeScoring): its own heading in the list
-    // ==== Skate 1 Spot Battles ==== one of Skate 1's own Spot Battles in San Van (skate1_party_play.hpp; `name` "skate1_<id>", map
+    // ==== Skate 1 Spot Battles ==== one of Skate 1's own Spot Battles or S.K.A.T.E. games in San Van (skate1_party_play.hpp; `name` "skate1_<id>", map
     // Skate 1's world stem in lower case, key this port's own): the round host runs the retail Spot Battle graph with the battle's own
     // data and volumes (online_challenge.hpp load_skate1), as Party Play does.
     bool skate1 = false;
