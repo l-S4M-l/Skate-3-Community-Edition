@@ -2284,6 +2284,8 @@ struct VulkanRenderer::Impl {
         VkDeviceSize local_heap=0;
         for(std::uint32_t i=0;i<memory_properties.memoryHeapCount;++i)if(memory_properties.memoryHeaps[i].flags&VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)local_heap=std::max(local_heap,memory_properties.memoryHeaps[i].size);
         if(local_heap)retained_texture_limit=std::min<std::uint64_t>(retained_texture_limit,local_heap/4);
+        VkPhysicalDeviceProperties kept{};vkGetPhysicalDeviceProperties(physical,&kept); // ==== gpu compatibility ==== integrated graphics: that memory is the PC's own, half of it counted as the card's
+        if(kept.deviceType==VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)retained_texture_limit=std::min<std::uint64_t>(retained_texture_limit,std::max<std::uint64_t>(local_heap/16,256ull<<20));
 
         const float priority = 1.f;
         VkDeviceQueueCreateInfo q{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
@@ -2575,6 +2577,40 @@ struct VulkanRenderer::Impl {
         throw std::runtime_error("Vulkan: no suitable memory type");
     }
 
+    // ==== gpu compatibility ==== the card's own memory, or, when it is full, the PC's that the card can use: slower for what lands there,
+    // but the game goes on. NVIDIA's driver pages by itself; AMD's says VK_ERROR_OUT_OF_DEVICE_MEMORY. `type`: the memory type it got.
+    VkDeviceMemory allocate_on_card(const VkMemoryRequirements& req, const char* what, std::uint32_t* type = nullptr) {
+        // (SKATE3_CARD_MEMORY_FULL_MB=N, a test aid: the card is full after N MB)
+        static const std::uint64_t full_at = [] { char* v = nullptr; std::size_t n = 0; std::uint64_t mb = 0;
+            if (_dupenv_s(&v, &n, "SKATE3_CARD_MEMORY_FULL_MB") == 0 && v) mb = std::strtoull(v, nullptr, 10); std::free(v); return mb << 20; }();
+        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        alloc.allocationSize = req.size;
+        alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        VkDeviceMemory memory = VK_NULL_HANDLE;
+        VkResult r = full_at && card_bytes_allocated + req.size > full_at ? VK_ERROR_OUT_OF_DEVICE_MEMORY : vkAllocateMemory(device, &alloc, nullptr, &memory);
+        if (r == VK_SUCCESS) card_bytes_allocated += req.size;
+        // (never a type with a flag that needs a device feature: protected, AMD's coherent / uncached)
+        constexpr VkMemoryPropertyFlags plain = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+        for (std::uint32_t i = 0; r == VK_ERROR_OUT_OF_DEVICE_MEMORY && i < memory_properties.memoryTypeCount; ++i) {
+            if (!(req.memoryTypeBits & (1u << i)) || (memory_properties.memoryTypes[i].propertyFlags & ~plain)) continue;
+            alloc.memoryTypeIndex = i;
+            r = vkAllocateMemory(device, &alloc, nullptr, &memory);
+            if (r == VK_SUCCESS) {
+                const std::uint64_t before = overflow_bytes;
+                overflow_bytes += req.size;
+                if (!before || before >> 25 != overflow_bytes >> 25) // (the first, then every 32 MB)
+                    std::cout << "GPU_MEMORY the card is full: " << what << ", " << (req.size >> 10) << " KB, is in the PC's memory (" << (overflow_bytes >> 20) << " MB in all)\n" << std::flush;
+            }
+        }
+        check(r, what);
+        ++live_allocations;
+        if (type) *type = alloc.memoryTypeIndex;
+        return memory;
+    }
+    void free_memory(VkDeviceMemory memory) { vkFreeMemory(device, memory, nullptr); --live_allocations; }
+    std::atomic<std::int64_t> live_allocations{0}; // vkAllocateMemory calls not freed: some drivers allow 4096 (the GPU_MEMORY line)
+    std::uint64_t card_bytes_allocated = 0, overflow_bytes = 0; // (all ever asked for: allocate_on_card's log and its test aid)
+
     // HOST performance (research/PERFORMANCE.md): host-written buffers the GPU reads every frame (the dynamic board / character /
     // actor vertex stream) go to device-local memory the CPU can map (ReBAR / the 256 MB BAR window) when there is one: the shadow
     // and scene passes then read them from VRAM instead of across PCIe. The same bytes either way. SKATE3_DEVICE_MAPPED=0: never.
@@ -2598,6 +2634,7 @@ struct VulkanRenderer::Impl {
                 alloc.allocationSize = req.size;
                 alloc.memoryTypeIndex = i;
                 if (vkAllocateMemory(device, &alloc, nullptr, &b.memory) != VK_SUCCESS) { b.memory = VK_NULL_HANDLE; break; } // heap full: host memory
+                ++live_allocations;
                 check(vkBindBufferMemory(device, b.buffer, b.memory, 0), "vkBindBufferMemory");
                 return b;
             }
@@ -2622,17 +2659,21 @@ struct VulkanRenderer::Impl {
                 found = found || ((req.memoryTypeBits & (1u << i)) && (memory_properties.memoryTypes[i].propertyFlags & props) == props);
             if (!found) props &= ~static_cast<VkMemoryPropertyFlags>(VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
         }
-        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        alloc.allocationSize = req.size;
-        alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, props);
-        check(vkAllocateMemory(device, &alloc, nullptr, &b.memory), "vkAllocateMemory(buffer)");
+        if (props == VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) b.memory = allocate_on_card(req, "vkAllocateMemory(buffer)"); // ==== gpu compatibility ====
+        else {
+            VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+            alloc.allocationSize = req.size;
+            alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, props);
+            check(vkAllocateMemory(device, &alloc, nullptr, &b.memory), "vkAllocateMemory(buffer)");
+            ++live_allocations;
+        }
         check(vkBindBufferMemory(device, b.buffer, b.memory, 0), "vkBindBufferMemory");
         return b;
     }
 
     void destroy(Buffer& b) {
         if (b.buffer) vkDestroyBuffer(device, b.buffer, nullptr);
-        if (b.memory) vkFreeMemory(device, b.memory, nullptr);
+        if (b.memory) free_memory(b.memory);
         b = {};
     }
 
@@ -2677,6 +2718,9 @@ struct VulkanRenderer::Impl {
             target = {};
             return;
         }
+        // ==== gpu compatibility ==== this upload replaces one that no frame has copied yet (a minimised window draws none, and each
+        // left its staging buffer here until the next frame)
+        std::erase_if(pending_copies, [&](PendingCopy& c) { const bool replaced = target.buffer && c.target == target.buffer; if (replaced) destroy(c.staging); return replaced; });
         if (!target.buffer || target.size < size) {
             if (target.buffer) retired[last_submitted].push_back(target);
             target = make_buffer(size + size / 2, usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
@@ -2915,7 +2959,7 @@ struct VulkanRenderer::Impl {
     void destroy_image(VkImage& image, VkDeviceMemory& memory, VkImageView& view) {
         if (view) vkDestroyImageView(device, view, nullptr);
         if (image) vkDestroyImage(device, image, nullptr);
-        if (memory) vkFreeMemory(device, memory, nullptr);
+        if (memory) free_memory(memory);
         view = VK_NULL_HANDLE;
         image = VK_NULL_HANDLE;
         memory = VK_NULL_HANDLE;
@@ -2952,10 +2996,7 @@ struct VulkanRenderer::Impl {
         check(vkCreateImage(device, &d, nullptr, &image), "vkCreateImage(render target)");
         VkMemoryRequirements req;
         vkGetImageMemoryRequirements(device, image, &req);
-        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        alloc.allocationSize = req.size;
-        alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        check(vkAllocateMemory(device, &alloc, nullptr, &memory), "vkAllocateMemory(render target)");
+        memory = allocate_on_card(req, "vkAllocateMemory(render target)");
         check(vkBindImageMemory(device, image, memory, 0), "vkBindImageMemory(render target)");
         VkImageViewCreateInfo v{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
         v.image = image;
@@ -4314,10 +4355,7 @@ struct VulkanRenderer::Impl {
             check(vkCreateImage(device, &d, nullptr, &lamp_volume_image), "vkCreateImage(lamp volume)");
             VkMemoryRequirements req;
             vkGetImageMemoryRequirements(device, lamp_volume_image, &req);
-            VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-            alloc.allocationSize = req.size;
-            alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-            check(vkAllocateMemory(device, &alloc, nullptr, &lamp_volume_memory), "vkAllocateMemory(lamp volume)");
+            lamp_volume_memory = allocate_on_card(req, "vkAllocateMemory(lamp volume)");
             check(vkBindImageMemory(device, lamp_volume_image, lamp_volume_memory, 0), "vkBindImageMemory(lamp volume)");
             VkImageViewCreateInfo v{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
             v.image = lamp_volume_image;
@@ -4521,10 +4559,7 @@ struct VulkanRenderer::Impl {
         check(vkCreateImage(device, &d, nullptr, &reflect_image), "vkCreateImage(reflection cube)");
         VkMemoryRequirements req;
         vkGetImageMemoryRequirements(device, reflect_image, &req);
-        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        alloc.allocationSize = req.size;
-        alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        check(vkAllocateMemory(device, &alloc, nullptr, &reflect_memory), "vkAllocateMemory(reflection cube)");
+        reflect_memory = allocate_on_card(req, "vkAllocateMemory(reflection cube)");
         check(vkBindImageMemory(device, reflect_image, reflect_memory, 0), "vkBindImageMemory(reflection cube)");
         VkImageViewCreateInfo v{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
         v.image = reflect_image;
@@ -4629,10 +4664,7 @@ struct VulkanRenderer::Impl {
         check(vkCreateImage(device, &d, nullptr, &probe_image), "vkCreateImage(reflection probes)");
         VkMemoryRequirements req;
         vkGetImageMemoryRequirements(device, probe_image, &req);
-        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        alloc.allocationSize = req.size;
-        alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        check(vkAllocateMemory(device, &alloc, nullptr, &probe_memory), "vkAllocateMemory(reflection probes)");
+        probe_memory = allocate_on_card(req, "vkAllocateMemory(reflection probes)");
         check(vkBindImageMemory(device, probe_image, probe_memory, 0), "vkBindImageMemory(reflection probes)");
         VkImageViewCreateInfo v{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
         v.image = probe_image;
@@ -8901,11 +8933,8 @@ struct VulkanRenderer::Impl {
                     check(vkCreateImage(device, &d, nullptr, &t.image), "vkCreateImage(original texture)");
                     VkMemoryRequirements req;
                     vkGetImageMemoryRequirements(device, t.image, &req);
-                    VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-                    alloc.allocationSize = req.size;
-                    alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
                     if (pooled) pool_allocate(map_texture_pool, req, t);
-                    else check(vkAllocateMemory(device, &alloc, nullptr, &t.memory), "vkAllocateMemory(original texture)");
+                    else t.memory = allocate_on_card(req, "vkAllocateMemory(original texture)");
                     check(vkBindImageMemory(device, t.image, t.memory, t.pool_offset), "vkBindImageMemory(original texture)");
                     gpu_bytes += req.size;
                     t.allocation_bytes = req.size;
@@ -8934,11 +8963,8 @@ struct VulkanRenderer::Impl {
                 check(vkCreateImage(device, &d, nullptr, &t.image), "vkCreateImage(texture)");
                 VkMemoryRequirements req;
                 vkGetImageMemoryRequirements(device, t.image, &req);
-                VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-                alloc.allocationSize = req.size;
-                alloc.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
                 if (pooled) pool_allocate(map_texture_pool, req, t);
-                else check(vkAllocateMemory(device, &alloc, nullptr, &t.memory), "vkAllocateMemory(texture)");
+                else t.memory = allocate_on_card(req, "vkAllocateMemory(texture)");
                 check(vkBindImageMemory(device, t.image, t.memory, t.pool_offset), "vkBindImageMemory(texture)");
                 gpu_bytes += req.size;
                 t.allocation_bytes=req.size;
@@ -9025,14 +9051,11 @@ struct VulkanRenderer::Impl {
             return false;
         };
         for (std::size_t b = 0; b < pool.size(); ++b)
-            if (pool[b].type == type && pool[b].memory && take(static_cast<std::int32_t>(b))) return true;
+            if ((pool[b].type == type || (req.memoryTypeBits & (1u << pool[b].type) && !(memory_properties.memoryTypes[pool[b].type].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))) &&
+                pool[b].memory && take(static_cast<std::int32_t>(b))) return true; // (a block that did not fit on the card: allocate_on_card)
         PoolBlock block;
         block.size = std::max<VkDeviceSize>(64ull << 20, (req.size + 0xFFFF) & ~VkDeviceSize{0xFFFF});
-        block.type = type;
-        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-        alloc.allocationSize = block.size;
-        alloc.memoryTypeIndex = type;
-        check(vkAllocateMemory(device, &alloc, nullptr, &block.memory), "vkAllocateMemory(stream pool)");
+        block.memory = allocate_on_card({block.size, req.alignment, req.memoryTypeBits}, "vkAllocateMemory(stream pool)", &block.type);
         block.free.emplace(0, block.size);
         pool.push_back(std::move(block));
         std::cout << (&pool == &map_texture_pool ? "MAP_TEX" : "STREAM_TEX") << " pool block " << pool.size() << " mb=" << (pool.back().size >> 20) << '\n';
@@ -9044,7 +9067,7 @@ struct VulkanRenderer::Impl {
         if (t.pool_block >= 0) {
             pool_release(stream_pool, t);
             stream_bytes -= t.pool_size;
-        } else if (t.memory) vkFreeMemory(device, t.memory, nullptr);
+        } else if (t.memory) free_memory(t.memory);
         t = {};
     }
     void pool_release(std::vector<PoolBlock>& pool, const Texture& t) {
@@ -9054,7 +9077,7 @@ struct VulkanRenderer::Impl {
         if (it != f.begin()) { auto prev = std::prev(it); if (prev->first + prev->second == it->first) { prev->second += it->second; f.erase(it); it = prev; } }
         if (auto nx = std::next(it); nx != f.end() && it->first + it->second == nx->first) { it->second += nx->second; f.erase(nx); }
         if (&pool == &map_texture_pool && f.size() == 1 && f.begin()->first == 0 && f.begin()->second == block.size) { // emptied: back to the driver
-            vkFreeMemory(device, block.memory, nullptr);
+            free_memory(block.memory);
             block.memory = VK_NULL_HANDLE;
             f.clear();
         }
@@ -9252,6 +9275,7 @@ struct VulkanRenderer::Impl {
         const auto stage=[&](const char* next){
             const auto now=std::chrono::steady_clock::now();
             if(presentation){PROCESS_MEMORY_COUNTERS_EX pm{};pm.cb=sizeof(pm);std::cout<<"LOADING gpu phase="<<phase<<" elapsed_ms="<<std::chrono::duration<double,std::milli>(now-began).count();if(K32GetProcessMemoryInfo(GetCurrentProcess(),reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pm),sizeof(pm)))std::cout<<" private_mb="<<(pm.PrivateUsage>>20)<<" peak_working_set_mb="<<(pm.PeakWorkingSetSize>>20);std::cout<<'\n';}
+            if(std::string_view(next)=="complete")std::cout<<"GPU_MEMORY allocations="<<live_allocations.load()<<" of "<<limits.maxMemoryAllocationCount<<" the card allows\n"; // ==== gpu compatibility ====
             if(progress)progress();phase=next;began=std::chrono::steady_clock::now();
         };
         const std::size_t actual_slots = source.size() + 1;
@@ -13576,9 +13600,9 @@ struct VulkanRenderer::Impl {
                 if (stream_staging_mapped[i]) vkUnmapMemory(device, stream_staging[i].memory);
                 destroy(stream_staging[i]);
             }
-            for (auto& b : stream_pool) if (b.memory) vkFreeMemory(device, b.memory, nullptr);
+            for (auto& b : stream_pool) if (b.memory) free_memory(b.memory);
             stream_pool.clear();
-            for (auto& b : map_texture_pool) if (b.memory) vkFreeMemory(device, b.memory, nullptr);
+            for (auto& b : map_texture_pool) if (b.memory) free_memory(b.memory);
             map_texture_pool.clear();
             for(auto& [key,pipelines]:retained_map_pipelines)destroy_retained_map_pipelines(pipelines);
             retained_map_pipelines.clear();
