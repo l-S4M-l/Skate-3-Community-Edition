@@ -30,6 +30,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 using namespace skate3;
 namespace fs = std::filesystem;
@@ -1615,11 +1616,14 @@ int main() {
         check(has(u"Live") && render::host_lighting().live_reflections && !render::host_lighting().baked_reflections,
               "Reflections: back to Live");
         press(assets::FeInput::down); // Foliage Season
-        for (int step = 0; step < 3; ++step) press(assets::FeInput::right);
-        check(has(u"Autumn") && render::host_lighting().foliage_season == 3 &&
-                  read(priv / "mod-data" / "graphics-overhaul" / "storage.txt").find("foliage_season\ts:autumn") != std::string::npos,
-              "Autumn reaches the renderer and persists with the Graphics Overhaul settings");
-        press(assets::FeInput::right);
+        // (map.frag host_season reads the numbers: 1 spring .. 4 winter, 5 Cherry Blossom)
+        for (const auto& [label, saved, number] : std::initializer_list<std::tuple<std::u16string_view, const char*, int>>{
+                 {u"Spring", "spring", 1}, {u"Summer", "summer", 2}, {u"Autumn", "autumn", 3}, {u"Winter", "winter", 4}}) {
+            press(assets::FeInput::right);
+            check(has(label) && render::host_lighting().foliage_season == number &&
+                      read(priv / "mod-data" / "graphics-overhaul" / "storage.txt").find(std::string("foliage_season\ts:") + saved) != std::string::npos,
+                  "Each season reaches the renderer and persists with the Graphics Overhaul settings");
+        }
         press(assets::FeInput::right);
         check(has(u"Cherry Blossom") && render::host_lighting().foliage_season == 5 &&
                   read(priv / "mod-data" / "graphics-overhaul" / "storage.txt").find("foliage_season\ts:cherry_blossom") != std::string::npos,

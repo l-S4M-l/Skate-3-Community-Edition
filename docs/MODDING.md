@@ -355,7 +355,15 @@ window's. It is `performance_mode` in `config.ini` and the launcher's game setti
     - **Live** reflects nearby scenery in water and other reflective surfaces. Ripples follow spillways and waterfalls. The two closest visible water levels can show mirrored scenery, while steep and distant water use the live environment cube. Water remains visible when surrounding scenery switches to low detail.
     - **Baked Cube Maps** draws nothing extra each frame: glass, shiny props and wet ground show pictures of the map taken ahead of time, relit by the light now, where the map has them (otherwise the game's own cube maps). The water is the game's own.
     - **Game Cube Maps** is for slower computers: the game's own cube maps everywhere, and in rain the wet ground reflects the sky alone instead of the scene. The water is the game's own.
-  - **Foliage Season** recolours retail foliage with Original, Spring, Summer, Autumn, Winter or Cherry Blossom palettes (Cherry Blossom: pale-to-mid pink canopies that vary from tree to tree; trunks keep their colour). Winter gives foliage a muted colour. The same trees and leaf animation carry through each season.
+  - **Foliage Season** changes the trees, bushes and hedges on Skate 1, 2 and 3 and Skate It maps (custom maps keep their own):
+    - **Original**: the game's own plants.
+    - **Spring**: fresh, light yellow-green leaves.
+    - **Summer**: deep, full green.
+    - **Autumn**: gold, orange and red leaves that vary from tree to tree. Pines, palms and most hedges stay green.
+    - **Winter**: snow lies on the upper side of leaves and branches and on one side of the trunks, over withered leaves and dark pines. It does not need snowy weather, and it works together with it. The ground stays as it is unless the Weather mod's snow is on.
+    - **Cherry Blossom**: pale-to-mid pink canopies that vary from tree to tree (Skate 2 and 3 maps).
+
+    Trunks keep their colour, the leaves keep moving, and no season takes the leaves off the trees.
   - **Subsurface Skin** softens the transitions from light to shadow on skin. Thin edges such as ears and fingers pick up a reddish tint from backlighting.
   - **Neon signs** keep their glow at night: the retail lit signs (every `incandescent` material: neon, backlit signs, the stadium
     ticker, video screens) are drawn at their own brightness whatever the sky, and the neon tubes of the two sign pages drawn as
