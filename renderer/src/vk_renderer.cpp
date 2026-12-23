@@ -248,7 +248,7 @@ void check(VkResult r, const char* what) {
         // ==== gpu compatibility ==== the message box shows this: the three a player can do something about say what
         const char* const help = r == VK_ERROR_DEVICE_LOST
             ? "\n\nThe graphics card stopped answering and Windows restarted its driver. Install the latest graphics driver, take any overclock off the card, "
-              "and try lower graphics settings. If it comes back, turn on Verbose Logging (launcher, Settings), play until it happens and send the log."
+              "and try lower graphics settings. If it comes back, turn on Verbose logging (launcher, Settings, Game), play until it happens and send the log."
             : r == VK_ERROR_OUT_OF_DEVICE_MEMORY
             ? "\n\nThe graphics card ran out of memory. Lower Resolution Scale and Anti-Aliasing (resolution_scale and msaa in config.ini), and close other "
               "games, browsers and recording programs."
@@ -2747,8 +2747,8 @@ struct VulkanRenderer::Impl {
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.commandBufferCount = 1;
         submit.pCommandBuffers = &cb;
-        check_card(vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE), "vkQueueSubmit(upload)");
-        check_card(vkQueueWaitIdle(queue), "vkQueueWaitIdle(upload)");
+        check_card(vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE), "vkQueueSubmit(upload)", false);
+        check_card(vkQueueWaitIdle(queue), "vkQueueWaitIdle(upload)", false);
         vkFreeCommandBuffers(device, command_pool, 1, &cb);
     }
 
@@ -9909,9 +9909,10 @@ struct VulkanRenderer::Impl {
             return stats;
         }
         // ==== loading times ==== a per-map layout: the start-up compile finishes first (one compile at a time loads / saves the cache)
-        while(prepared_map.pending.valid()&&prepared_map.pending.wait_for(std::chrono::milliseconds(0))!=std::future_status::ready)if(progress)progress();else prepared_map.pending.wait();
-        const auto steps=std::make_shared<CompileSteps>(); // ==== gpu compatibility ====
         const auto waited=std::chrono::steady_clock::now();
+        while(prepared_map.pending.valid()&&prepared_map.pending.wait_for(std::chrono::milliseconds(5))!=std::future_status::ready)
+            if(progress)load_wait(progress,"the load waits for the start-up set",*prepared_map.steps,waited);else prepared_map.pending.wait();
+        const auto steps=std::make_shared<CompileSteps>(); // ==== gpu compatibility ====
         const auto compile=[&,steps]{map_compile_steps=steps.get();return compile_map_pipelines(map_layout,map_base_want_off,0,false,false,true);};
         std::array<VkPipeline,mp_count> ready;
         if(progress){auto pending=std::async(std::launch::async,compile);
@@ -10388,9 +10389,8 @@ struct VulkanRenderer::Impl {
                 std::cout << "MAP_VARIANT off=0x" << std::hex << done.off << std::dec << " failed: " << e.what() << " (the base pipelines stay)\n";
                 // ==== gpu compatibility ==== it is asked for once more (a PC short of memory for a moment), then that set alone is
                 // given up: the first failure used to end every later compile of the run, with the plain picture and no notice
-                // (a frame's whole set and its quick one, side by side, fail for one reason: counted once)
-                const bool twin = std::any_of(map_pending.begin(), map_pending.end(), [&](const MapPending& p) { return p.base == done.base && p.off == done.off; });
-                if (!twin && ++map_failures[{done.base ? 0u : done.off, done.base}] >= 2 && done.base) map_base_stand_in = false; // the stand-in stays the base
+                // (a quick set's failure is not counted: the whole set beside it fails for the same reason)
+                if ((done.base || programs_cover(done.programs, programs_for(done.off))) && ++map_failures[{done.base ? 0u : done.off, done.base}] >= 2 && done.base) map_base_stand_in = false; // the stand-in stays the base
             }
         }
         // ==== first boot ==== the whole base set behind the stand-in, when nothing else compiles (below: after the frame's own set;
@@ -10402,7 +10402,7 @@ struct VulkanRenderer::Impl {
         static const bool hold_base = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_HOLD_BASE_SET") == 0 && v && *v == '1'; std::free(v); return on; }();
         static const bool nearest_on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_NEAREST_SET") == 0 && v && *v == '0'; std::free(v); return !off; }();
         // ==== gpu compatibility ==== the sets a new one shares the PC with: behind the stand-in, every slot fills at once
-        const auto sets_sharing = [&] { return map_base_stand_in ? map_compile_slots() : map_pending.size() + 1; };
+        const auto sets_sharing = [&] { return enabled && map_base_stand_in ? map_compile_slots() : map_pending.size() + 1; };
         const auto whole_base = [&] { // (once: not while one compiles)
             if (hold_base || std::any_of(map_pending.begin(), map_pending.end(), [](const MapPending& p) { return p.base; })) return;
             auto steps = std::make_shared<CompileSteps>();
@@ -11524,8 +11524,10 @@ struct VulkanRenderer::Impl {
             std::cout << "GPU_FAULT driver: \"" << vendor[i].description << "\" code 0x" << vendor[i].vendorFaultCode << " data 0x" << vendor[i].vendorFaultData << '\n';
         std::cout << std::dec << std::flush;
     }
-    void check_card(VkResult r, const char* what) { // check(), with device_lost's report for a lost card
-        if (r == VK_ERROR_DEVICE_LOST) device_lost(what);
+    // check(), with the report for a lost card. `drawing`: a frame's own call, whose loss may be the shader set's that had just come into use
+    // (device_lost's guard); an upload's is not.
+    void check_card(VkResult r, const char* what, bool drawing = true) {
+        if (r == VK_ERROR_DEVICE_LOST) drawing ? device_lost(what) : report_checkpoints(what);
         check(r, what);
     }
 

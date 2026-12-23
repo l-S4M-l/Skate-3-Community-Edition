@@ -34,12 +34,12 @@ A new size that depends on a map or a setting belongs there.
   - Subgroups of 64 or 32, and a texture number that differs between pixels must be marked: every one is (H2 below).
 - **Intel** (Arc A / B, Iris Xe, UHD):
   - `maxImageDimension2D` 16,384. This is what stopped San Vanelona (bee1e5d1).
-  - Integrated: 200 textures and 200 resources a stage in plain sets, 64 samplers, a million textures with update-after-bind: always that path.
-  - Integrated: one memory heap, half of the PC's, counted as the card's own: what the game keeps for later is the PC's memory (M4).
+  - UHD and Iris Xe: 200 textures and 200 resources a stage in plain sets, 64 samplers, a million textures with update-after-bind: always that path.
+  - Integrated (Arc 140V too): one memory heap, half of the PC's, counted as the card's own: what the game keeps for later is the PC's memory (M4).
   - The Windows driver has neither device fault reports nor markers: a lost card is placed by the last pass whose time came back.
-  - UHD 630 (6th to 10th generation) has Vulkan 1.3 only with a 2023 driver or later.
+  - UHD 630 (8th to 10th generation) has Vulkan 1.3 with driver 101.3111 (its report) or later.
 - **NVIDIA**: 65,536 bytes a uniform buffer is the smallest of all three (the frame block is 36,400). GTX 10 to RTX 30 without Resizable
-  BAR: a 214 MB window. GTX 700 and older have no Vulkan 1.3.
+  BAR: a 214 MB window. GTX 600 and most GTX 700 cards have no Vulkan 1.3.
 
 ## 3. Findings
 
@@ -120,8 +120,8 @@ By what each would tell us, first one first:
 
 To paste:
 
-> Looking for people with an AMD or Intel graphics card to try Skate 3 Community Edition for 15 minutes. Turn on Verbose Logging first (launcher,
-> Settings).
+> Looking for people with an AMD or Intel graphics card to try Skate 3 Community Edition for 15 minutes. Turn on Verbose logging first (launcher,
+> Settings, Game).
 > 1. Start the game, go to University and wait for "Compiling shaders" to finish. Time it, and tell me if the bar ever stops for more than 5 minutes. Don't close the game while it compiles.
 > 2. Skate for 5 minutes. Look for flickering shadows, wrong or blocky textures, black spots or missing hair.
 > 3. If you have Skate 2 set up, go to New San Van and skate for a bit.
@@ -131,5 +131,7 @@ To paste:
 > Send me: your graphics card, how long the compile took, anything that looked wrong (with a screenshot), and gamedata\last_run.log, even if everything worked.
 > If it crashes, send last_run.log BEFORE you start the game again: a new start overwrites it.
 
-For one AMD and one Arc tester who are happy to try more: the same start with the environment variable `SKATE3_PIPELINE_LIBRARIES=1` (the fast compile, which is
-off for their cards since a driver crash), and how long it takes then. If the game crashes, the next start puts it back by itself (Shader Safe Mode).
+For one AMD and one Arc tester who are happy to try more: the fast compile, which is off for their cards since a driver crash. Windows, "Edit
+environment variables for your account": add `SKATE3_PIPELINE_LIBRARIES` with the value 1, close the launcher (the icon by the clock too) and
+open it again. How long does the compile take now? If the game crashes, send the log and delete that variable: asked for by hand, it stays on whatever
+Shader Safe Mode says.
