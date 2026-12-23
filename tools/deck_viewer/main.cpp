@@ -16897,7 +16897,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // debug camera's flight, the game goes on), the buttons it hears, and what stays from the game until it is let go.
         viewer::TournamentScreen tournament_screen;
         bool tournament_wanted=false,tournament_in_round=false,tournament_strip=false;
-        std::optional<DebugCamera> caster_cam;std::string caster_watched;WORD caster_before=0xFFFF,caster_pressed=0,tournament_swallow=0;SHORT caster_test_fly=0;
+        std::optional<DebugCamera> caster_cam;std::string caster_watched;WORD caster_before=0xFFFF,caster_pressed=0,tournament_swallow=0;
         tournament_screen.links.send=[](skate3::online::Bytes command){online_play::Session::instance().tournament_command(std::move(command));};
         tournament_screen.links.sound=[&](const char* cue){if(menu)menu->play_cue(cue);};
         const auto tournament_place=[&](const online_play::ChallengeInfo& c){
@@ -18532,7 +18532,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 const WORD held=static_cast<WORD>((found_slot>=0?pad_state.Gamepad.wButtons:0)|(test_pad_frames>0?test_pad_buttons:0));
                 if(tournament_up||caster_pad){
                     if(found_slot>=0)tournament_pad=pad_state.Gamepad;
-                    tournament_pad.wButtons=held;if(caster_test_fly)tournament_pad.sThumbLY=caster_test_fly;
+                    tournament_pad.wButtons=held;
+                    const auto test_stick=[](SHORT& to,float v){if(v!=0.f)to=static_cast<SHORT>(std::clamp(v,-1.f,1.f)*32767.f);}; // --menu-input lstick= / rstick=
+                    test_stick(tournament_pad.sThumbLX,menu_test_sticks[0][0]);test_stick(tournament_pad.sThumbLY,menu_test_sticks[0][1]);test_stick(tournament_pad.sThumbRX,menu_test_sticks[1][0]);test_stick(tournament_pad.sThumbRY,menu_test_sticks[1][1]);
                     tournament_swallow=static_cast<WORD>(caster_pad?held&~XINPUT_GAMEPAD_START:held);
                     pad_state.Gamepad={};pad_state.Gamepad.wButtons=static_cast<WORD>(held&~tournament_swallow);
                     for(auto& fp:frame_pads)if(fp)*fp=gs::PadState{0,0,0,0,0,0,0,fp->subtype_7};
@@ -18907,7 +18909,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             tournament_screen.update(raw_frame_seconds);
                             tournament_strip=online.tournament()&&over_game&&!in_round;
                             // test aid (HOST, hidden runs): SKATE3_TEST_TOURNAMENT="SECONDS:command,...": host (this game becomes a tournament),
-                            // every=<challenge>/<best of>, role=<name>/<0..2>, shuffle, start, open, close, up / down / left / right / a / b / x, fly=<a commentator's left stick>, shot=<png>
+                            // every=<challenge>/<best of>, role=<name>/<0..2>, shuffle, start, open, close, up / down / left / right / a / b / x, shot=<png> (a commentator's free camera: --menu-input lstick= / rstick=)
                             static const std::vector<std::pair<double,std::string>> script=[]{
                                 std::vector<std::pair<double,std::string>> out;char* e=nullptr;std::size_t n=0;std::string v;
                                 if(_dupenv_s(&e,&n,"SKATE3_TEST_TOURNAMENT")==0&&e)v=e;std::free(e);
@@ -18924,7 +18926,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 else if(cmd=="start")online.tournament_command(tn::start());
                                 else if(cmd=="open")tournament_screen.open();
                                 else if(cmd=="close")tournament_screen.close();
-                                else if(head.starts_with("fly="))caster_test_fly=static_cast<SHORT>(std::atoi(head.c_str()+4)); // (the left stick, -32767..32767)
                                 else if(const auto input=inputs.find(cmd);input!=inputs.end())tournament_screen.input(input->second);
                                 else if(cmd.starts_with("shot="))viewer.request_screenshot(std::filesystem::path(cmd.substr(5)));
                                 else if(head.starts_with("every=")){if(const auto* c=online.challenge_info(head.substr(6)))online.tournament_command(tn::round(tn::EVERY_GROUP,{c->net_type,c->key,static_cast<std::uint8_t>(std::atoi(tail.c_str()))}));
