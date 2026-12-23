@@ -34,7 +34,7 @@ HD TEXTURES: A PACK LOCKED TO THE PLAYER'S OWN GAME FILES, UNIVERSITY SAMPLE (20
   damaged packs; the sample .sce installed, on and off through the launcher's code.
 - NOT checked: by hand, map travel, other maps, online, cards with little memory.
 - The user said yes to the whole game, world at 4x ("do 4x its a seperate pack so its chill"), at low priority while they play ("do them on low
-  proity just get through em"): 5,147 textures, started 2026-12-23 14:08. Working while they played maxed out the PC. STOPPED 17:20 at 1,616 done ("do this another
+  proity just get through em"): 5,147 textures, started 2026-12-23 14:08. Working while they played maxed out the PC. STOPPED 17:23 at 1,616 done ("do this another
   time my pc is dying"): start it again only when the user says so. About 2 h of the card are left; it runs only while `skate 3.exe` is closed: `hd-textures-work\scripts\upscale_all.ps1` (progress: `upscale_all.txt` there). Next: pack `hd4_world` and `hd2_skaters`, one .sce, install it, look at several maps.
 - State: NOT merged, not pushed. No game texture is in the repo; the work files are in `.CLAUDE WORKSPACES\hd-textures-work`.
 DRIFTY'S GITHUB MAIN f91263c9 MERGED (2026-12-23, branch `drifty-merge-dec23` from CE main 340e7dc2, worktree
