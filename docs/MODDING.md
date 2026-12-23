@@ -833,6 +833,21 @@ spare low-poly tree (about 400 triangles, 34 fairy lights), `tools/christmas/mak
 refuses a pack without the tree, a model that is not a glTF binary or a card that is not a PNG, and warns when its placements place
 nothing.
 
+## HD textures (`hd_textures`)
+
+An HD texture pack is larger copies of Skate 3's own textures: the ground, walls, objects and the skater's clothes look sharper close up.
+Install the .sce in the launcher and keep it enabled; switch it off there and the game's own textures are back at the next launch.
+
+The pictures are locked to your game: each one opens only with the texture it stands for, read from your own Skate 3 files when a map
+loads. Without those files, or with a changed one, the game uses its own texture and carries on. It needs more video memory and disk space
+than the plain game.
+
+    info.json, thumb.png
+    mod/*.s3hd                      one or more pack files (made with skate3_hd_textures and tools/hd_textures/upscale.py)
+
+At each launch the launcher puts the enabled packs into `gamedata\hd_textures` (a folder placed there by hand is left alone); a checkout's
+game takes `--hd-textures-dir DIR`. How packs are made and locked: research/modding/HD_TEXTURES.md.
+
 ## Custom Challenges
 
 Game Settings > Mods > Custom Challenges (`custom-challenges`, on by default; without a challenge pack it changes nothing). Each installed

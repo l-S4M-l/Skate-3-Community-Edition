@@ -15,6 +15,7 @@ from backend.replay_fx import REPLAY_FX_TYPE, summary_of as replay_fx_summary
 from backend.tas import TAS_TYPE
 from backend.weather import WEATHER_TYPE, weather_folder
 from backend.christmas import CHRISTMAS_TYPE, christmas_folder
+from backend.hd_textures import HD_TEXTURES_TYPE
 from backend.challenges import CHALLENGES_TYPE
 from backend.tricks import TRICKS_TYPE
 from backend.plugins import PLUGIN_TYPE
@@ -696,7 +697,9 @@ class MainWindow(QMainWindow):
                    "New flick tricks in the Community Edition game (its Trick Packs mod: Game Settings > Mods > Trick Packs)"
                    if mod.type == TRICKS_TYPE else
                    "Code in the Community Edition game: its own entry on Game Settings > Mods (signed by the Community Edition)"
-                   if mod.type == PLUGIN_TYPE else "Not supported by this launcher yet")
+                   if mod.type == PLUGIN_TYPE else
+                   "Sharper textures in the Community Edition game (opened by your own game files; from the next launch)"
+                   if mod.type == HD_TEXTURES_TYPE else "Not supported by this launcher yet")
         rows = [("Runs as", html.escape(runtime))]
         if mod.tags: rows.append(("Tags", html.escape(", ".join(mod.tags))))
         if mod.dependencies: rows.append(("Needs", html.escape(", ".join(mod.dependencies))))

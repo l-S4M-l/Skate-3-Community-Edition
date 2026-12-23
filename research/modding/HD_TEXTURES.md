@@ -1,0 +1,76 @@
+# HD textures: larger copies of the game's own, locked to the player's game files
+
+User, 2026-12-22: "MAKE A SCE, UPSCALE ALLLL GAME TEXTURES FOR SKATE 3 ONLY IF ITS GOOD WELL DO THE REST LOCK IT BEHIND THE HASH OF THE
+ISO SO IT CANT BE GOT WITHOUT IT". Community Edition only; Skate 3 only for now. Player's side: docs/MODDING.md "HD textures".
+
+## The lock
+
+A pack holds no game texture. Each picture is sealed on its own (AES-256-GCM through Windows' bcrypt: `tas/seal.hpp`, the TAS lock's file,
+as for the sealed shaders) under
+
+    SHA-256("skate 3 community edition hd textures\0" + u32 format, width, height, faces, levels + the bytes of the game's own texture)
+
+and listed by `tas::key_id` of that key, which says nothing about it. So:
+
+- The key is made from the player's own files at load time. It is stored nowhere: not in the pack, the game, the repo or the tool.
+- It is of the texture's bytes, not of the ISO file: every correct dump opens the pack, however it was packed or extracted.
+- A game texture that is missing or differs by one byte has another key: the pack has nothing under it and the game's own texture is used.
+  A damaged picture fails its seal: the same. Nothing is refused with a message box and nothing stops loading.
+- Textures under 32 x 32 are left out: so few bytes could be guessed, and they are the key.
+
+What it cannot do: anyone who owns the game can open the pictures and pass them on. No lock on a file the player must be able to open stops
+that. It keeps the pack useless to somebody without the game.
+
+## What is enlarged
+
+`skate3_hd_textures list` reads every .big (RX2 entries and the assets in the world's stream cells) in 12 s: 17,708 different textures in
+the content and DLC archives.
+
+| kind | textures | million pixels | |
+|---|---|---|---|
+| world and object colour (diffuse, decal, cut-outs) | 2,996 | see below | enlarged |
+| the skater's colour (clothes, skin, boards) | from the cas_db's channels | | enlarged |
+| baked light (lightmaps) | 5,652 | 523 | left alone |
+| normal maps | 1,645 | 98 | left alone |
+| specular and other masks, environment cubes, noise | about 1,130 | 65 | left alone |
+| small resident twins of the streamed textures | 2,760 | 7 | left alone: only seen far away |
+| far-away world (proxy archives) | 1,380 | 51 | left alone: resident, only seen far away |
+| menus, HUD, fonts | 2,391 and 3,024 linear ones | | left alone |
+
+A model made for pictures damages the data maps: normals stop being unit length, and masks and baked light get detail nobody made. The world
+keeps a small copy of each texture resident and streams the large one with the four nearest 100 m cells (WORLD_STREAMING_TEXTURES.md), so
+only the large copy is enlarged and the video memory cost stays with what is near.
+
+## The chain
+
+    skate3_hd_textures list <work> <game .big folders>                  textures.tsv: every texture once, its kind, where it is
+    python tools/hd_textures/upscale.py select <work>/textures.tsv ids.txt [--archive worldDIST_University]
+    skate3_hd_textures dump <in> ids.txt <game .big folders>            the originals as RGBA (on this PC only: never shipped)
+    python tools/hd_textures/upscale.py run <in> <out> --model X.pth    stops and resumes; waits while a game is on the screen
+    skate3_hd_textures pack <pack.s3hd> <out> <game .big folders>       BC1 (BC3 with alpha), every mip, each sealed
+
+`upscale.py`: a texture that goes on at its opposite edge is padded with that edge, so it stays seamless; the model's result is corrected so
+that its broad colour (over 8 texels) is the original's again (a model may shift colours; corrected texel by texel, the compression noise the
+model took out came back as a grain); alpha (gloss, or a cut-out's edge) is enlarged with a bicubic
+filter, never the model. 4x, at most 2048 pixels a side (a 1024 texture gets 2x).
+
+The model: PBRify's `4x-PBRify_UpscalerV4` (made for game textures; the PBRify_Remix project is CC0-1.0), through PyTorch and spandrel. Compared on 12 University
+textures (stone, wood, grass, signs, graffiti, needles, asphalt) with a bicubic copy and with PBRify's faster `RPLKSRd_V3`: the fast one takes
+0.9 s a texture and leaves a woven pattern on asphalt and concrete, V4 takes 4.4 s on an RTX card and does not. Neither runs in half precision.
+
+The pack file (`assets/include/skate3/assets/hd_textures.hpp` has the format) goes into a `.sce` as `mod/<name>.s3hd`; several files are
+read as one.
+
+## In the game
+
+`hd::best(extract_xenos_texture(...))` replaces the stored texture where a district, a world cell, a sky, a park object or the object
+dropper takes one (`world_district.cpp`, `world_texture_stream.cpp`, `park_models.cpp`, `object_dropper.cpp`), and `hd::best_rgba` the
+skater's (`cas_live_skater.hpp`), on the threads that load them. With no pack nothing is hashed. `cas_originals.cpp` compares the game's own bytes
+and is left alone. The launcher (`launcher/backend/hd_textures.py`) keeps the enabled packs in `gamedata\hd_textures`, as hard links
+where the drive allows (a pack is gigabytes), and allows 16 GiB for such a package instead of 512 MiB / 1 GiB.
+
+## Checks
+
+- ctest `hd_textures` (no game data): the right texture opens its picture; one changed byte, another shape, a damaged picture, a pack file cut
+  short, a pack deleted while playing and no pack at all give the game's own texture.
+- launcher `tests/test_hd_textures.py`; `upscale.py self-check`.
