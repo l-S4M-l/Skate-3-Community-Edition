@@ -6,6 +6,7 @@
 // gesture_mapping_data}.rs. Provenance: RECOVERED per reference; addresses
 // are the reference's citations. Independent of skate3::research (src/gesture.cpp).
 #include "skate3/anim/input/intent_map.hpp"
+#include "skate3/physics_set.hpp"
 #include <array>
 #include <cstdint>
 #include <filesystem>
