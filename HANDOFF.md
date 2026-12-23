@@ -22,32 +22,32 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
-INVISIBLE BUT SOLID STREET OBJECTS: CAUSE FOUND BY READING, NO FIX YET (2026-12-23, branch claude/nifty-sammet-e8089f, side session of Core: S3CE;
-  user: "alltough some dmos spawn in the game but invisible with collition and its rlly annoying"). Stopped at the usage limit.
-- State: no game code changed, nothing run in the game yet, nothing pushed. The user asked for no push before 14:00 on 2026-12-23.
-- Cause (code, the user's log and map data; NOT yet reproduced in a run): the world copy used on foot and by the respawn (`start_world_copy`,
-  main.cpp ~22683) holds every street object of the map that is not spawned (`!l.live`) as solid triangles. A census change only sets
-  `census_dirty`, which does not rebuild the copy. So on foot an object is solid whether or not it is spawned; the board's world has only spawned ones.
-- Where that shows near the skater:
-  1. Online on a Skate 3 map: the objects are taken away, their triangles stay. The user's log: University, "19 street objects taken away", and
-     the copy synced next holds 133732 triangles of unspawned objects. A DLC map (AGPark) in the same log: 40838.
-  2. Downtown offline: at most 49 objects are live (retail's cap), but 204 of its 800 objects have more than 49 within 90 m (110 at
-     -139.7,12.7,476.1; 86 at -132.4,48.6,-117.9). University 3 of 479 (55 at -39.3,36.1,179.3), Industrial none.
-  3. After a respawn, while the census stands still (`respawn-timer-bugs` has that one); an object deleted with the dropper, after the next copy.
-- Fix in mind: `BoardWorld::switched_off` (offboard_contacts.hpp) already filters triangles at query time for No Invisible Walls, and
-  line_candidates, its mesh walk and the thick-line path all ask it. Record each street object's triangle range with its locator id in the
-  copy (live ones too; `retail_collision_world` leaves invalid triangles out, so source indices shift) and switch a range off while its
-  locator has no live object, updated in the census turn. (respawn.hpp's query goes through line_candidates too: every mesh's frame is the identity here.)
-- Also seen: `online_hidden` in `world_dmo_census` is one static flag for all maps, so travelling to another map while online takes nothing away there.
-  In the user's log 9 objects were still live in University after AGPark.
-- Retail's full pool (TU3 826B9D58, priority from 82C4A130; not ported): priority = (e[+4] + e[+8] + e[+12]) x e[+16]. With no room, the first entry of
-  the manager's list (+25376, 20 bytes each) is evicted when the new priority is higher, else the object is not spawned. e[+12] falls with
-  distance and e[+16] depends on a view-direction test (INFERRED); the attribute names are not looked up. Without it, the fix
-  makes an unspawned Downtown object absent, not visible.
-- Not looked at yet: opacity stuck at 0, Skate It / Skate 1 / 2 collision of left-out objects, challenge hulls, object materials in pictures.
-- The user, asked which maps: "Skate 3 maps". So University, Downtown and Industrial first, Skate It last (one map in the final sweep).
-- Next: a dev-switch check (solid on foot or on the board, not live or not in the upload), runs before the fix, the fix, a test, the sweep.
-- Build: this worktree has no `.deps`; configure with `-DSKATE3_DEPS_DIR="G:/Skate 3 recomp/Skate-3-Community-Edition/.deps"`. The unchanged Release build is done (2026-12-23 07:28, exit 0): use it for the runs before the fix.
+INVISIBLE BUT SOLID STREET OBJECTS: FIXED (2026-12-23, branch claude/nifty-sammet-e8089f, side session of Core: S3CE; user: "alltough some
+  dmos spawn in the game but invisible with collition and its rlly annoying", which maps: "Skate 3 maps"). research/WORLD_DMOS.md section 6.
+- Cause: the copy of the world used on foot and by the respawn held every street object of the map as solid, spawned or not. So on foot you ran into
+  objects that are not there: online on a Skate 3 map (they are taken away, 31 of 31 near University's plaza stayed solid), and in the busiest
+  parts of Downtown offline, where more than the 49 objects retail keeps live are near (up to 45 at once). On the board it was right.
+- Fix: a street object is solid on foot only while it is spawned (`BoardWorld::StreetObject`, `show_street_objects`), switched in the census turn.
+- Retail's full pool ported with it (826B9D58, 82C4A130): with 49 live, a new object takes the place of the one with the lowest priority, from
+  the game's own data (benches, rails, ramps first, rubbish bags last, less with distance). Before, the first 49 kept their places until
+  100 m away. So at Downtown's plaza the benches around are there now and some small rubbish close by is not. PROVISIONAL: without
+  retail's camera part (an object in front of the camera counts more), as a demo does not keep the camera for every tick.
+- Also: travelling to another Skate 3 map while online now takes that map's street objects away too (one flag served every map).
+- New dev switch: `SKATE3_DMO_SOLID_CHECK=N` lists, every N frames, objects within 75 m that are solid and not drawn, or drawn and not solid.
+- Checked: build/game Release, all targets, clean; ctest -E world_query_candidate 268 / 268 (new cases in `world_dmos_census` and
+  `board_world_split_query_runs`). Hidden runs on foot, before and after: Downtown 45 -> 0 and 20 -> 0, two more Downtown places, four in
+  University, two in Industrial and AGPark 0 -> 0; pictures of a Downtown bench that was solid and not drawn, now drawn. Two teleports in
+  Downtown and a travel from University: 0. Skate It X Games: 0. The online case with a throwaway switch in the same exe (old rule 31, new rule 0).
+- Ruled out: opacity stuck at 0 (0 hits in every run), missing textures (the five objects the log names are drawn), challenge props (drawn and
+  solid from the same list; on foot they stay solid for up to a second after they go, until the next copy), Skate It (none of the 14
+  levels keeps the collision of an object it does not draw).
+- NOT checked: by hand; a real online game; a demo recorded in a busy part of Downtown on an older build (other objects are live there now,
+  so it can drift). `respawn-timer-bugs` has the census that stands still after a respawn: until it is merged, objects around the
+  new place are missing there (on foot too now, instead of invisible and solid).
+- Frame time, Downtown's plaza on foot, uncapped, two rounds in turn: 4.29 / 4.80 ms before, 4.45 / 5.43 after. The census itself went from 0.01 to
+  0.11-0.13 ms a frame on average, 3.5-3.8 ms in a frame that swaps objects (32 in 900 frames, 1 before); one 24.8 ms prop upload in one
+  round. Only where more than 49 objects are near; elsewhere the census changes as often as before. The new check costs nothing when off.
+- State: committed locally, not pushed (the user: nothing before 14:00 on 2026-12-23). Then: fetch, merge main, build, ctest, push to main.
 GRAPHICS CARD COMPATIBILITY SWEEP: AMD, INTEL, NVIDIA (2026-12-23, branch claude/modest-shamir-575fe2, side session of Core: S3CE; user:
   "swarm the game for compatibility issues for amd cards intel cards anything to avoid this type of this"). research/GPU_COMPATIBILITY.md:
   what the game needs, how the brands differ, every finding, the open ones, the testers wanted and a message to paste.
