@@ -22,6 +22,22 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+OLD PROCESSORS: 7 FPS IN PLAY ON AN I7-3770K (2026-12-23, branch `old-cpu-fma` from `merge-three-dec23` 9ca6fed3, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user, with a player's log: "bug low fps on decent ish hardware like 7fps")
+- The log (playtest 563566, i7-3770K, RTX 3060): menus at 60 fps, play at 2.5 to 8. The slow frames ran the most physics ticks a frame may (8) and took
+  up to 399 ms, about 48 ms a tick; a tick has 16.7. The graphics card, the shaders and the mods had no part in it.
+- Cause: that processor has no FMA3 instruction (Intel Core before the 4th generation of 2013, Pentium and Celeron for years after, AMD before
+  Piledriver). The solver's four-lane route asked for it and fell back to one lane at a time, each through the C library's `fmaf`, which is software there.
+- Fix: `fast::fmadd` (src/vmx_reference_fast.hpp) takes the instruction where there is one, else `once_rounded` (the same bits in SSE2); the four-lane route
+  needs SSE4.1 only. In the playtest exe the C library's `fmaf` is replaced too (end of src/vmx_reference_fast.cpp), for the hundreds of other std::fma.
+- `SKATE3_TEST_NO_FMA3=1` makes this PC act as such a processor (the C library's functions too). A tick at University that way: 12.5 ms before, 1.9 now
+  in the playtest exe; with the instruction 1.1 to 1.2, unchanged (research/PERFORMANCE.md 25).
+- Checked: ctest 270 of 270; again with SKATE3_TEST_NO_FMA3=1 (the two solver tests skip their identity checks then: the shared C library's software
+  `fmaf` differs from the instruction in NaN bits and in the sign of a zero after an underflow). Both pop research demos (28864 and 23165 ticks) verify
+  bit for bit that way, so such a PC skates and verifies the same physics.
+- NOT checked: a real processor without FMA3. The player's worst frames work out to about 7 ms a tick now.
+- State: joined with CE main 567c2701 and merged into CE main 2026-12-23 (user: "Yes, and cpp too"), not pushed. skate 3 cpp has the same fix (branch `old-cpu-fma` there).
+
 VULKAN 1.2 MODE FOR OLDER GRAPHICS CARDS (2026-12-23, branch `vulkan-1-2` from CE main 89b2923a, worktree
   `.CLAUDE WORKSPACES\skate3-ce-vulkan-1-2`, side session of the CE main session; user: "have it as a render option default vk 1.3 but
   have it so yk older pcs can play it")
