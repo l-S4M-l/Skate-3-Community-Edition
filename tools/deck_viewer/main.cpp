@@ -8229,8 +8229,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         std::optional<HelperRig> helper_rig;
         // ==== online ==== the presentation skeleton as the wire's rig, the player's skin and each puppet's against it, the
         // central messages waiting to show (online_play.hpp)
-        online_play::Rig online_rig;online_play::SkinBinding online_skin;std::vector<online_play::SkinBinding> online_puppet_skins;std::size_t online_board_slots=0;
-        board_wheel_spin::Rig online_wheel_rig;bool online_wheel_rig_read=false;std::vector<board_wheel_spin::State> online_wheel_spin; // ==== online ==== (board_wheel_spin.hpp)
+        online_play::Rig online_rig;online_play::SkinBinding online_skin;std::vector<online_play::SkinBinding> online_puppet_skins;
+        struct OnlineBoard{bool read=false;std::size_t slots=0;board_wheel_spin::Rig rig;board_wheel_spin::State state;}; // ==== online ==== (board_wheel_spin.hpp) each puppet's own board: they ride different ones
+        std::vector<OnlineBoard> online_boards;
         online_looks::Board online_look_board;online_look_board.reset(online_puppets,online_local_key); // ==== online ==== which skater each puppet shows (declared after the viewer: a build in flight ends before it)
         bool online_vote_asked=false;int online_vote_last=1; // ==== online ==== the local player's vote on the run being rated (OK until a press)
         bool online_lobby_board=false; // ==== online ==== the lobby panel is up (the leaderboard HUD outside a round)
@@ -24271,7 +24272,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 const bool online_ok=viewer.replace_extra_actors(std::move(online_swaps));
                                 for(const auto& [online_p,online_shown]:online_swapped){
                                     auto& online_slot=online_look_board.slot(static_cast<std::size_t>(online_p));online_slot.settled=true;
-                                    if(online_ok){online_slot.shown=online_shown;if(static_cast<std::size_t>(online_p)<online_puppet_skins.size())online_puppet_skins[static_cast<std::size_t>(online_p)]={};}
+                                    if(online_ok){online_slot.shown=online_shown;if(static_cast<std::size_t>(online_p)<online_puppet_skins.size()){online_puppet_skins[static_cast<std::size_t>(online_p)]={};online_boards[static_cast<std::size_t>(online_p)]={};}}
                                 }
                                 std::cout<<"ONLINE looks: "<<online_swapped.size()<<" puppet(s) "<<(online_ok?"swapped":"NOT swapped (the scene keeps no sources)")<<" in "
                                          <<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-online_began).count()<<" ms\n";
@@ -24316,27 +24317,42 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         if(online_look_board.size()&&!online_look_board.visible(static_cast<std::size_t>(view.puppet),std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()))continue; // its look is on its way
                         const std::size_t instance=online_first+2*static_cast<std::size_t>(view.puppet);
                         if(instance+1>=viewer.extra_actor_count())continue;
-                        if(online_puppet_skins.size()<online_puppets){online_puppet_skins.resize(online_puppets);online_board_slots=viewer.extra_actor_joint_names(instance+1).size();}
+                        if(online_puppet_skins.size()<online_puppets){online_puppet_skins.resize(online_puppets);online_boards.resize(online_puppets);}
                         auto& skin=online_puppet_skins[static_cast<std::size_t>(view.puppet)];
                         if(skin.joint_bone.empty())skin=online_play::SkinBinding::make(online_rig,viewer.extra_actor_joint_names(instance),viewer.extra_actor_joint_parents(instance),viewer.extra_actor_inverse_bind(instance));
                         auto puppet=online_play::to_puppet(online_rig,skin,view.root,view.pose);
                         if(puppet.palette.empty())continue;
                         viewer.set_extra_actor_poses(instance,std::move(puppet.palette));
                         // ==== online ==== (HOST, user 2026-12-09: "other clients wheels dont roll in online") the board's seven bodies on its one
-                        // matrix, the wheels turned by how far it rolled (board_wheel_spin.hpp); before, every body took the board's matrix
-                        if(!online_wheel_rig_read){online_wheel_rig_read=true;std::array<std::size_t,4> online_wheels{0,1,2,3};std::size_t online_deck_slot=6;
-                            if(board_wheel_spin::slots_of(viewer.extra_actor_joint_names(instance+1),online_wheels,online_deck_slot))
-                                online_wheel_rig=board_wheel_spin::make(viewer.extra_actor_body_bounds(instance+1),online_wheels,online_deck_slot);
-                            std::cout<<"ONLINE remote boards' wheels: "<<(online_wheel_rig.valid?"roll (radius "+std::to_string(online_wheel_rig.radius)+")":std::string("not turned (no wheel bodies in the board)"))<<"\n";}
-                        if(online_wheel_spin.size()<online_puppets)online_wheel_spin.resize(online_puppets);
+                        // matrix, the wheels turned by how far it rolled, the trucks by where its wheels stand under the deck (board_wheel_spin.hpp).
+                        // Read for each puppet and again after a swap: a board without wheel bones on one player stopped everybody's.
+                        auto& online_board=online_boards[static_cast<std::size_t>(view.puppet)];
+                        if(!online_board.read){online_board.read=true;std::array<std::size_t,4> online_wheels{0,1,2,3};std::size_t online_deck_slot=6;
+                            const auto online_joints=viewer.extra_actor_joint_names(instance+1);online_board.slots=online_joints.size();
+                            if(board_wheel_spin::slots_of(online_joints,online_wheels,online_deck_slot))
+                                online_board.rig=board_wheel_spin::make(viewer.extra_actor_body_bounds(instance+1),online_wheels,online_deck_slot);
+                            if(const auto online_bones=viewer.extra_actor_board_rig(instance+1))board_wheel_spin::set_trucks(online_board.rig,online_joints,online_bones->bind,online_bones->settings,options.board_truck_frames);
+                            std::cout<<"ONLINE the board of "<<view.name<<": wheels "<<(online_board.rig.valid?"roll (radius "+std::to_string(online_board.rig.radius)+")":std::string("not turned (no wheel bodies in the board)"))
+                                     <<", trucks "<<(online_board.rig.steers?"turn":"do not turn")<<"\n";}
+                        Mat4 online_deck_then=puppet.board;
+                        if(view.audio){const auto& online_up=view.audio->effective_transform_y;const auto& online_nose=view.audio->deck_nose_dir;
+                            online_deck_then=board_wheel_spin::deck_of_record(puppet.board,{online_up[0],online_up[1],online_up[2]},{online_nose[0],online_nose[1],online_nose[2]});}
+                        for(std::size_t online_end=0;online_end<2;++online_end){
+                            std::optional<float> online_tilt;
+                            if(view.audio){const auto& online_wa=view.audio->wheel_pos[2*online_end];const auto& online_wb=view.audio->wheel_pos[2*online_end+1];const auto& online_wd=view.audio->deck_position;
+                                if(online_wa!=online_wd&&online_wb!=online_wd) // (a wheel off the ground goes out at the deck's place: not known)
+                                    online_tilt=board_wheel_spin::truck_tilt(online_board.rig,online_end,online_deck_then,{online_wa[0],online_wa[1],online_wa[2]},{online_wb[0],online_wb[1],online_wb[2]});}
+                            // wheels up: TU3 lets the angle go at 0.983 a tick (82C040F0, TruckSteeringState)
+                            auto& online_at=online_board.state.tilt[online_end];
+                            online_at=online_tilt?*online_tilt:online_at*std::pow(.983f,static_cast<float>(frame_seconds)*60.f);}
                         if(puppet.board_hidden)viewer.set_extra_actor_poses(instance+1,{}); // ==== Bhop online ==== a T-posing plugin player's board (scale 0): not drawn, no floor shade
-                        else viewer.set_extra_actor_poses(instance+1,board_wheel_spin::palette(online_wheel_rig,puppet.board,online_wheel_spin[static_cast<std::size_t>(view.puppet)],online_board_slots));
+                        else viewer.set_extra_actor_poses(instance+1,board_wheel_spin::palette(online_board.rig,puppet.board,online_board.state,online_board.slots));
                         online_drawn[static_cast<std::size_t>(view.puppet)]=true;
                         if(!puppet.board_hidden)online_decks.push_back(puppet.board);
                         if(online_play::Session::motion_log()) // diagnostic SKATE3_ONLINE_FRAME_LOG: what is drawn of this player this frame, and on which clocks
                             std::cout<<std::setprecision(9)<<"ONLINE_DRAW "<<viewer.presented_frames()<<" clock "<<online.frame_clock()<<" wall "<<online.wall_clock()<<" ticks "<<lab.ticks()<<" alpha "<<alpha
                                      <<' '<<view.name<<" moment "<<view.moment<<" root "<<view.root[12]<<' '<<view.root[13]<<' '<<view.root[14]<<" hips "<<puppet.hips[12]<<' '<<puppet.hips[13]<<' '<<puppet.hips[14]
-                                     <<" board "<<puppet.board[12]<<' '<<puppet.board[13]<<' '<<puppet.board[14]
+                                     <<" board "<<puppet.board[12]<<' '<<puppet.board[13]<<' '<<puppet.board[14]<<" wheels "<<online_board.state.angle<<" trucks "<<online_board.state.tilt[0]<<' '<<online_board.state.tilt[1]
                                      <<" cam "<<(frame_camera?frame_camera->position.x:viewer.camera().position.x)<<' '<<(frame_camera?frame_camera->position.y:viewer.camera().position.y)<<' '<<(frame_camera?frame_camera->position.z:viewer.camera().position.z)
                                      <<(online_watching&&online_is_watched(view)?" watched":"")<<std::setprecision(6)<<'\n';
                         if(online_trace&&viewer.presented_frames()%120==0)std::cout<<"ONLINE remote "<<view.name<<" on puppet "<<view.puppet<<": hips "<<puppet.hips[12]<<' '<<puppet.hips[13]<<' '<<puppet.hips[14]<<" board "<<puppet.board[12]<<' '<<puppet.board[13]<<' '<<puppet.board[14]<<'\n';

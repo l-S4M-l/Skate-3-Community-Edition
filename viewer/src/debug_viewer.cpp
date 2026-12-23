@@ -5579,6 +5579,7 @@ std::vector<std::array<float, 6>> DebugViewer::extra_actor_body_bounds(std::size
         grow(out[model.rigid_bodies[v]], {model.vertices[v].position[0], model.vertices[v].position[1], model.vertices[v].position[2]});
     return out;
 }
+std::optional<assets::SkaterModel::BoardRig> DebugViewer::extra_actor_board_rig(std::size_t i) const { return impl_->extra_actors.at(i).model->board_rig; }
 void DebugViewer::set_extra_actor_poses(std::size_t i, std::vector<Mat4> poses) {
     auto& actor = impl_->extra_actors.at(i);
     if (poses.empty() && actor.poses.empty()) return; // still hidden: its slice already holds the collapsed vertices

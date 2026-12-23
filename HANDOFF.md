@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+OTHER PLAYERS' TRUCKS TURN, EVERY BOARD'S WHEELS ROLL (2026-12-23, branch `online-board-parts`, side session of Core: S3CE; user: "the
+  trucks and wheels dont move for people online when u spectate them"). research/ONLINE.md "The other players' trucks turn".
+- Trucks: never moved before. The watching game now works each truck's tilt out from where that player's wheels are (the audio record
+  every build already sends) with Skate 3's own formula, the one the player's own board is drawn with; the wheels go with their truck.
+- Wheels: one board's measurements were read once and used for everybody, so one player on a board without wheel bones (a custom item
+  board) stopped everyone's wheels until the next map load. Each player's board is read for itself now, again when they change it.
+  With normal boards the wheels did turn before; stock wheels are plain white, so it hardly shows.
+- Nothing on the wire changed: only the person WATCHING needs the new build. A game that sends no audio record: wheels only.
+- Checked: build/game Release clean on the merged tree (origin 86bef7d3); ctest -E world_query_candidate 267 / 267 (`board_wheel_spin`: the
+  same matrices as the player's own board for the same wheels). Hidden games on a local 0.3.8 server: five different boards at once,
+  a board changed mid-session, forwards and backwards, airs, teleports, LB + B between players, a real rider spectated, a 1-Up round.
+- NOT checked: by hand; against a Rust port player; grinds close up. Not there: the trucks' compression and the landing's deck wobble.
+- State: pushed to main. The scratch fake-rider client is in the hub's side-session notes, `online-board-parts`.
 GRAPHICS OVERHAUL IN THE REPLAY EDITOR AND PARKS: SUN, GOD AND LAMP RAYS, DEPTH OF FIELD (2026-12-23, branches `go-replay-editor`, `go-parks`,
   worktree .CLAUDE WORKSPACES\skate3-ce-gfx2, side session of local_64223dc8; user: "can u make it so the games graphics overhaul sun rays and
   stuff show in the replay editor", then "Add them to parks"). research/modding/ATMOSPHERE.md "In the Replay Editor and skate.Park worlds".

@@ -2204,7 +2204,8 @@ round.
   cameras, the online menus and the session browser, the voting HUD, the versus results screen (sections above).
 - Against a Rust-port game: 1-Up with three or more players and a Rust player leaving mid-round were not run; the
   round screens of 2026-11-16 (the trick record, the vote, the spectating camera) were only run port to port.
-- The puppet board is the rigid retail board on the SKATEBOARD_ROOT bone (trucks and wheels do not turn).
+- The puppet board rides the SKATEBOARD_ROOT bone; its wheels and trucks are worked out by the watching game ("The other players'
+  trucks turn" below). Not there: the trucks' compression and the deck wobble of a landing.
 
 ## Skate School and San Van free skates (2026-12-07, branch online-skate-school)
 
@@ -2264,6 +2265,49 @@ one its bodies 0..3 / 6. ctest `board_wheel_spin` (axes, d / r, the contact poin
 Checked online (two hidden clients on the local 0.3.7 server, the watcher spectating with SKATE3_ONLINE_TEST_SPECTATE=1):
 `roll (radius 0.031887)`, the remote wheels' shading turns frame to frame. Living-world skaters and NIS boards still draw one matrix
 for the board.
+
+**The other players' trucks turn; each board read for itself (2026-12-22, branch `online-board-parts`).** User: "the trucks and wheels
+dont move for people online when u spectate them".
+
+- The wheels, FOUND: the board's rig (slots, centres, radius) was read once, from the first puppet drawn, and used for everybody. A
+  first board whose mesh has no wheel bones (a custom item's board; the test takes a look with a deck alone) gave "not turned", and no
+  other player's wheels turned until the next map load. Not the joint names, as first suspected: a swap keeps the seven names
+  (`replace_extra_actors` refuses others). Now each puppet has its own (`OnlineBoard`), read again after its board is swapped. With a
+  stock or a normal own board the wheels already turned before; stock wheels are plain white, so it hardly shows.
+- The trucks never turned: every part but the wheels took the board's one matrix.
+- What is sent: the pose has truck and wheel bones, but this port's skaters have no such joints, so they go out at bind (`to_wire`).
+  No use. The AUDIO record has the four wheels' places (`wheel_pos`): this port sends each wheel's contact point, or the deck's place
+  while it is off the ground; the Rust port the wheels' centres. Nothing on the wire changes and every build that is out sends it.
+- TU3 (82DB993C, the pose job every skater's board goes through; `render::board_skin_poses`): a truck is drawn at TruckTiltScalar (0.9)
+  times the angle between the line through its two wheels, in the deck's space, and -X, at most TruckTiltMaxAngle (0.25 rad), about its
+  bone's X. `board_wheel_spin::truck_tilt` does the same from the record, `palette` turns the truck about its own bone and carries its
+  two wheels with it. The bones and settings are the board bundle's (`DebugViewer::extra_actor_board_rig`), the hinge the engine's.
+- The hinge, MEASURED (one hidden rider, 520 records): the axle line moves in one plane only, about an axis 33 to 35 degrees off level
+  that leans as the mesh's truck bones do (theirs is 22). That is the engine's truck frames' X, with the BACK truck's frame first;
+  `board_skin_poses` takes frame [end], which gives the same sign, all it is used for there.
+- HOST, for what a record is and a body is not: a line off the hinge's plane by more than 0.05 rad is not a turn (a wheel on an edge has
+  its contact point up to a radius off its bottom) and counts as not known, a smaller part is taken out (the record's rounding, 1/256 m:
+  0.0085 rad rms); the wheels are measured against the record's own deck axes
+  (`deck_of_record`: a watched player's pose is up to two ticks newer than its floats); a wheel off the ground in either of two samples
+  is "not known" between them (`Session::sample`). Not known: the angle goes at 0.983 a tick, as TU3's own (82C040F0).
+- A sender without an audio record: its wheels roll, its trucks stay straight.
+- The log says for each board `ONLINE the board of <name>: wheels roll (radius 0.031887), trucks turn`; SKATE3_ONLINE_FRAME_LOG's
+  ONLINE_DRAW lines have the wheel angle and the two tilts.
+- Checked on a local 0.3.8 server (throwaway key), hidden games:
+  - Before, reproduced: a rider on a deck without wheel bones, then one on a normal board: "not turned" for both.
+  - One watcher and five fake riders at once with known truck angles (a scratch client: own board, deck alone, a deck alone changed for
+    a full board at 12 s, no audio record, circles with airs and 8 m teleports; two of them forwards and backwards): trucks drawn at 0.896 to 0.901
+    of the real angle (TU3's 0.9), 0.008 to 0.012 rad rms off it; the wheels turned in every moving frame, never the wrong way; the
+    changed board's parts moved from its first frame; LB + B through four of them. Pictures of both looked at.
+  - A real rider pushing and carving, spectated: wheels turned in every moving frame; its recorded wheels give tilts of 0.86 to 0.87 of the
+    steering target, 0.007 rad rms while it rolls straight, 1 reading of 773 left out as off the hinge.
+  - 1up_univ_02, two games: the wheels turned in 366 of 366 moving frames of the other player watched and 43 of 43 beside him, the
+    trucks both ways.
+  - A real rider spectated through carves, a 180 and a respawn: wheels turned in 776 of 776 moving frames, one teleport turned nothing;
+    after a rough landing (its own steering at 0.36 to 0.38 rad) both trucks at TU3's limit, 0.25, for a few frames.
+  - ctest `board_wheel_spin`: the trucks and wheels are the matrices `render::board_skin_poses` gives the player's own board for the
+    same wheels, on a level and a leaned deck.
+- NOT checked: by hand; a Rust port player's trucks (its `wheel_pos` are the wheels' centres, by its source); grinds and landings close up.
 
 The other players' floor shade (same day; user: "other players online dont get AO on there on the floor n shi it renderes weird"):
 the deck occlusion (map.frag s3_deck_occlusion, TU3's postfx_deck_AO) took the player's board only. The frame block now carries up to 8

@@ -6,12 +6,17 @@
 // turned here about its own axle by how far the board moved along its length since the last drawn frame: rolling, angle += d / r.
 // The axes come from the bundle itself (each body's bounds): the length is the axis the wheels are spread along most, up the one from
 // the wheels to the deck, the axle the third (up x forward, so a forward roll turns the bottom of the wheel backwards).
+// The trucks (user, 2026-12-22: "the trucks and wheels dont move for people online when u spectate them"): TU3 draws a truck at the
+// tilt of the line between its two wheels, seen in the deck's space (82DB993C; render::board_skin_poses for the player's own board).
+// Another player's wheels are in its audio record (wheel_pos), so its trucks take the same tilt about the same bones here.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -26,6 +31,12 @@ struct Rig {
     std::array<Vec3, 4> centre{}; // the wheels' centres, model space
     Vec3 axle{}, forward{};       // unit, model space
     float radius = 0.f;           // model units
+    // set_trucks: the trucks' slots (front, back), their bones' places and local X axes, the engine's hinge axes (deck space), and
+    // TU3's TruckTiltScalar / TruckTiltMaxAngle
+    bool steers = false;
+    std::array<std::size_t, 2> truck{};
+    std::array<Vec3, 2> pivot{}, steer_axis{}, hinge{};
+    float tilt_scalar = 0.f, tilt_max = 0.f;
 };
 
 // From the bundle's bounds per pose slot (min x y z, max x y z: DebugViewer::extra_actor_body_bounds), the four wheels' slots and the
@@ -94,11 +105,77 @@ inline bool slots_of(const std::vector<std::string>& names, std::array<std::size
     return true;
 }
 
+// The trucks of a rig, from the board bundle's own bones (assets::SkaterModel::BoardRig: `bind` in the seven bodies' order, 4 / 5 the
+// trucks; `settings` TU3's physics_skeleton values) and the engine's truck frames (board_skin_poses' truck_frames: X is the hinge,
+// the back truck's first; MEASURED on a rider's wheels, 34 degrees off level and leaning as the bone does).
+// Left out, or a board without truck joints: the trucks ride the deck.
+inline void set_trucks(Rig& rig, const std::vector<std::string>& names, const std::array<Mat4, 7>& bind, const std::array<float, 4>& settings,
+                       const std::array<Mat4, 2>& truck_frames) {
+    const auto lower = [](std::string s) { for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return s; };
+    const bool rigid = !names.empty() && lower(names.front()).rfind("body", 0) == 0; // "body0".."body6" (slots_of)
+    const std::array<const char*, 2> want{rigid ? "body4" : "truck_front", rigid ? "body5" : "truck_back"};
+    for (std::size_t end = 0; end < 2; ++end) {
+        const auto at = std::find_if(names.begin(), names.end(), [&](const std::string& n) { return lower(n) == want[end]; });
+        const Mat4& h = truck_frames[1 - end];
+        if (at == names.end() || h[0] * h[0] + h[1] * h[1] + h[2] * h[2] < .5f) return;
+        rig.hinge[end] = {-h[0], -h[1], -h[2]}; // the way the bone's X points
+        const Mat4& b = bind[4 + end];
+        rig.truck[end] = static_cast<std::size_t>(at - names.begin());
+        rig.pivot[end] = {b[12], b[13], b[14]};
+        rig.steer_axis[end] = {b[0], b[1], b[2]};
+    }
+    rig.tilt_scalar = settings[0];
+    rig.tilt_max = settings[1];
+    rig.steers = rig.valid;
+}
+
 struct State {
     float angle = 0.f;
     bool has_previous = false;
     Vec3 previous{};
+    std::array<float, 2> tilt{}; // the trucks' (front, back), radians about steer_axis
 };
+
+// The deck of the tick the audio record's wheels are from, for truck_tilt: `board` turned to the record's own up and nose. A watched
+// player's pose is up to two ticks newer than its record's floats (Session::send_local), and wheels measured against a deck that has
+// turned on would shake the trucks in every carve. The Rust port's nose may be the travelling end: the drawn deck's side of each axis
+// is taken. Vectors that are not this deck's: `board` as it is.
+inline Mat4 deck_of_record(const Mat4& board, Vec3 up, Vec3 nose) {
+    const auto agree = [&](Vec3& v, std::size_t column) {
+        const float along = v[0] * board[column * 4] + v[1] * board[column * 4 + 1] + v[2] * board[column * 4 + 2];
+        const float length = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        if (!(std::abs(along) > .9f && length < 1.1f)) return false;
+        for (float& x : v) x /= along < 0.f ? -length : length;
+        return true;
+    };
+    if (!agree(up, 1) || !agree(nose, 2)) return board;
+    Mat4 deck = board;
+    const Vec3 side{up[1] * nose[2] - up[2] * nose[1], up[2] * nose[0] - up[0] * nose[2], up[0] * nose[1] - up[1] * nose[0]};
+    for (std::size_t r = 0; r < 3; ++r) { deck[r] = side[r]; deck[4 + r] = up[r]; deck[8 + r] = nose[r]; }
+    return deck;
+}
+
+// The tilt TU3 draws truck `end` at when its two wheels are at `a` and `b` in the world (either order; only the line between them
+// counts, so their contact points on the ground do as well as their centres). None when they are one place (a wheel not known), or when
+// the line is off the plane the truck's hinge lets it turn in by more than the record's rounding (0.0085 rad rms): that is no turn of
+// the truck but a contact point off the bottom of its wheel, on a crack or an edge. What is left along the hinge is taken out.
+inline std::optional<float> truck_tilt(const Rig& rig, std::size_t end, const Mat4& board, const Vec3& a, const Vec3& b) {
+    Vec3 axle{};
+    for (std::size_t c = 0; c < 3; ++c)
+        for (std::size_t r = 0; r < 3; ++r) axle[c] += board[c * 4 + r] * (a[r] - b[r]); // in the deck's space
+    const auto dot = [](const Vec3& u, const Vec3& v) { return u[0] * v[0] + u[1] * v[1] + u[2] * v[2]; };
+    const Vec3& hinge = rig.hinge[end];
+    const float along = dot(axle, hinge);
+    for (std::size_t k = 0; k < 3; ++k) axle[k] -= along * hinge[k];
+    const float length = std::sqrt(dot(axle, axle));
+    if (!rig.steers || !(length > .05f) || std::abs(along) > .05f * length) return std::nullopt;
+    const float side = dot(axle, rig.axle) < 0.f ? -1.f : 1.f;
+    for (float& v : axle) v *= side / length;
+    const Vec3& from = rig.axle;
+    const Vec3 turn{from[1] * axle[2] - from[2] * axle[1], from[2] * axle[0] - from[0] * axle[2], from[0] * axle[1] - from[1] * axle[0]};
+    const float angle = std::acos(std::clamp(dot(from, axle), -1.f, 1.f));
+    return std::clamp(rig.tilt_scalar * (dot(turn, hinge) < 0.f ? -angle : angle), -rig.tilt_max, rig.tilt_max);
+}
 
 inline Mat4 multiply(const Mat4& a, const Mat4& b) {
     Mat4 out{};
@@ -128,7 +205,8 @@ inline Mat4 turn_about(const Vec3& c, const Vec3& a, float angle) {
 }
 
 // The board bundle's palette (`slots` entries): every body on `board`, the four wheels turned by the roll since the last call. A jump
-// of more than `teleport` (world units: a respawn, a new player on the slot) turns nothing. Without a valid rig: `board` for all.
+// of more than `teleport` (world units: a respawn, a new player on the slot) turns nothing. The trucks at state.tilt, each with its two
+// wheels. Without a valid rig: `board` for all.
 inline std::vector<Mat4> palette(const Rig& rig, const Mat4& board, State& state, std::size_t slots, float teleport = 3.f) {
     std::vector<Mat4> out(slots, board);
     if (!rig.valid) { state.has_previous = false; return out; }
@@ -147,7 +225,13 @@ inline std::vector<Mat4> palette(const Rig& rig, const Mat4& board, State& state
     }
     state.previous = at;
     state.has_previous = true;
-    for (std::size_t w = 0; w < 4; ++w) out[rig.wheel[w]] = multiply(board, turn_about(rig.centre[w], rig.axle, state.angle));
+    if (rig.steers)
+        for (std::size_t end = 0; end < 2; ++end)
+            if (state.tilt[end] != 0.f && rig.truck[end] < slots) out[rig.truck[end]] = multiply(board, turn_about(rig.pivot[end], rig.steer_axis[end], state.tilt[end]));
+    for (std::size_t w = 0; w < 4; ++w) {
+        const Mat4& carrier = rig.steers && rig.truck[w / 2] < slots ? out[rig.truck[w / 2]] : board;
+        out[rig.wheel[w]] = multiply(carrier, turn_about(rig.centre[w], rig.axle, state.angle));
+    }
     return out;
 }
 

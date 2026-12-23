@@ -2971,6 +2971,12 @@ private:
                     unit(smooth->deck_nose_dir);
                     unit(smooth->hips_mat_y);
                     unit(smooth->ground_up_vector);
+                    // A wheel off the ground goes out at the deck's own place (main.cpp online_ar.wheel_pos). Between such a sample and one
+                    // with the wheel down the blend is a point under the deck where no wheel is: it stays "not known" there.
+                    for (const auto* sample : {sample_before, sample_after})
+                        if (const auto at = net::unflatten(sample->audio_floats, before->second.audio_words))
+                            for (std::size_t w = 0; w < 4; ++w)
+                                if (at->wheel_pos[w] == at->deck_position) smooth->wheel_pos[w] = smooth->deck_position;
                     record = std::move(smooth);
                 }
             }

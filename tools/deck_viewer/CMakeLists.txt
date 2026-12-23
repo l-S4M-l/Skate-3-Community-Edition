@@ -250,8 +250,9 @@ add_test(NAME console_filter COMMAND skate3_console_filter_tests)
 add_executable(skate3_online_boundary_tests online_boundary_tests.cpp)
 target_compile_definitions(skate3_online_boundary_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 add_test(NAME online_boundary COMMAND skate3_online_boundary_tests)
-# The other players' boards roll their wheels (board_wheel_spin.hpp): the axes from the bundle, a roll of d turns d / r.
+# The other players' boards (board_wheel_spin.hpp): a roll of d turns the wheels d / r, the trucks as the player's own board draws them.
 add_executable(skate3_board_wheel_spin_tests board_wheel_spin_tests.cpp)
+target_link_libraries(skate3_board_wheel_spin_tests PRIVATE skate3_render_scene)
 if(MSVC)
   target_compile_options(skate3_board_wheel_spin_tests PRIVATE /W4 /WX /permissive-)
 endif()
