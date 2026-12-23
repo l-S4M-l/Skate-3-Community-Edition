@@ -393,6 +393,8 @@ struct TickOutput {
     // GroundAnimation, Slide and Revert run it first and read reckoning_ground (research/PHYSICS_PARITY.md).
     std::array<std::array<float, 4>, 4> update_ground{};
     std::array<float, 4> update_ground_normal{0.f, 1.f, 0.f, 0.f}, update_up{0.f, 1.f, 0.f, 0.f};
+    // The ground normal at the end of the tick before, which Processed416 / 2656 are made with in both games.
+    std::array<float, 4> completed_ground_normal{0.f, 1.f, 0.f, 0.f};
     bool body_flipping{}; // Air 441 (air reckoning flip_active)
     bool body_flip_side{}; // Air 445 = reckoning +0x63D, BeginBodyFlip 82D8EAB0's side latched at the flip start
                            // (Processed2468 bit 7, CalculateBodyFlipSpeed 82D36038); published by 82DB70CC
@@ -656,6 +658,9 @@ public:
     void update_pumping(TickOutput& out, const std::array<float, 4>& deck_position, const std::array<float, 4>& deck_z,
                         const std::array<float, 4>& animated_board_z, bool revert, float dt);
     void reset_pumping();
+    // ==== skate 1 / 2 physics ==== Skate 2's ground Update runs its reckoning first (82B5F63C); Skate 3 leaves it to a job and copies the
+    // result back at the end (82D38018, 82D37F38). Call before the state's Update: `out.update_*` are then this tick's. Skate 3: nothing.
+    void reckoning_before_update(TickOutput& out) const;
     // The truck steering (82C040F0) again for the state selected after the graph tick: TU3's selected state runs it in its Update, the
     // graph tick ran it for the state the tick started in. ground / slide steer, any other phase relaxes the trucks to straight.
     void steer_selected_state(TickOutput& out, PhysicalPhase phase);

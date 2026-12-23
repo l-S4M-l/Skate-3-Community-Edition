@@ -56,8 +56,8 @@ The fall itself is Skate 2's own again (row 26), under Skate 3's bail clips. The
 
 ## 2. Differences in the code
 
-Both functions read for every row, and a second reader who did not know my reasons tried to refute rows 1 to 33 from the listings: they stand
-(the wording of rows 10, 26, 28 and 29 is corrected after it). Numbers that come from the data files are in `research/PHYSICS_THREE_GAMES_DATA.md`, not here.
+Both functions read for every row, and a second reader who did not know my reasons tried to refute rows 1 to 46 from the listings: they stand
+(the wording of rows 10, 26, 28, 29 and 35 is corrected after it, and row 46 got its second half from it). Row 47 has had no second reader yet. Numbers that come from the data files are in `research/PHYSICS_THREE_GAMES_DATA.md`, not here.
 
 | # | Skate 2 | Skate 3 | Effect on the skating | Built |
 |---|---|---|---|---|
@@ -95,7 +95,7 @@ Both functions read for every row, and a second reader who did not know my reaso
 | 32 | A foot over the deck's area but under its top is lifted onto it from any depth. 829A5020 | Only from less than 0.3 m under it. 82BF0F38 | After a bail or a bad catch, feet that ended up under the board come out on top of it. On a normal ride the feet are never that deep | `SettingsPost::depth` in `foot_ik.hpp` |
 | 33 | The trick graph can get the leg ready for a one-foot footplant from 0.5 s before the foot touches until it does. 82ABE2D0 | Until 0.1 s before. 82BBD7F0 | A footplant that is found very late still gets its leg pose | `footplant_prepare_from` in `stock_gameplay.hpp`, `Footplant::publish` |
 | 34 | **The stick in a 5-0**: it turns the skater one way on the front truck and the other way on the back one (and once more the other way with the board switched). 82BA1490 at 82BA1770..82BA17D0 | The same way on both. 82D89F58 | The half of all 5-0s and nosegrinds that Skate 3 turned round goes back | `Control::translation_by_truck` in `grind_core.cpp` |
-| 35 | The **right stick alone** moves along a rail. 824E6178 | Both sticks added up. 8259ACF0 | The left stick only balances | `produce_grind` in `intentions.cpp` |
+| 35 | The **right stick alone** moves along a rail. 824E6178 | Both sticks added up. 8259ACF0 | The left stick balances, and still turns the skater in a 5-0 in both games (`PhysGrindStabilityNudge`, 824E6198 / 8259AD68) | `produce_grind` in `intentions.cpp` |
 | 36 | A flick for a **front or back flip** counts whatever is held; the body flips once a grab follows within its window. 824E49D8 | Thrown away unless a grab trigger is down already, and while a push button is held. 8259B1F0 | Flick first, grab after works | `gesture_permitted` in `gesture.cpp` |
 | 37 | B or RB held changes nothing about a flick. 82AA40D0 | They mean a dark catch: a pop shuvit becomes a kickflip or heelflip, for the graph to catch dark side up. 82BA1C30, 8259AE44 | Without this a shuvit with RB held would have been a kickflip here | `produce_trick` in `intentions.cpp` |
 | 38 | **The bail pose** follows the stick from the first tick, and both **triggers** add half of their way to its up-down part. 82AB01E8, 824E51B8..824E5208 | The stick alone, and only after it was centred, a bail was asked for or 80 ticks went by. 82BC01C0, 8259BC7C | The arms and legs answer at once | `gesture_at_once` in `wipeout.cpp`, `produce_wipeout` |
@@ -103,10 +103,12 @@ Both functions read for every row, and a second reader who did not know my reaso
 | 40 | Holding the board button (Y) still counts as no input. 824E49D8 | It counts as input. 8259A6C0 | The board slows a touch earlier while Y is held. Tiny | `no_input` in `intentions.cpp` |
 | 41 | The left stick reaches a fall and a footplant as it is; the fall is steered from the direction of flight. 8232F588, 82B629E8 | The stick is first turned by the camera (82898B80 to 82898D20, marked by the fill of the fall 82D3EF84 and of the footplant 82D7112C) | Pushing the stick up pushes the falling skater on along his flight, not away from the camera | `remap` in `graph_skater.cpp` |
 | 42 | Riding fakie is decided by the speed along the board (under -1 m/s at once, under -0.5 after 0.2 s), on the wheels, in a 50-50 and in a 5-0. In the air, in a trick and in the other grinds it stays as it was. 82AB45A0 | By the speed over the ground and which way it goes against the board; in the air by the flight against the board; every grind clears it. 82BB2330 | After a 180 in the air the skater still counts as he took off until he lands; out of a grind he rides away the way he really rolls | `riding_fakie.cpp` |
-| 43 | Rolling down stairs (surface 8, over 1.5 m/s, the board tilted by more than 0.2) starts no trick, except out of a manual. 82337774 to 82337814 | Never blocked: the graph still asks, but 82DE56B0 has no such test and nothing else sets the mark | No ollies and flips in the middle of a stair set | `skate2_blocks_tricks_on_stairs` in `surfaces.hpp` |
+| 43 | Rolling down stairs (surface 8, over 1.5 m/s, the board tilted by more than 0.2) starts no trick, except out of a manual. 82337774 to 82337814 | Never blocked: the graph still asks, but 82DE56B0 has no such test and nothing else sets the mark | No ollies and flips in the middle of a stair set | `skate2_blocks_tricks_on_stairs` in `surfaces.hpp`; "in a manual" is a balance other than 0 (823946C4), the tilt that of the deck itself (8238B290) |
 | 44 | A powerslide may start during a revert. 82AA8C20 | Not in the revert state (102). 82BA6FE0 | Revert straight into a slide | `slide_out_of_revert` in `stock_gameplay.cpp` |
 | 45 | The pushing or braking foot looks for the ground with its own line: 0.28 m beside the middle of the board on its own side, from 0.3 above the foot to 0.7 below it, along the board's up. 829A3C40, 829A45E8 | It takes the line under the toe that everything else uses (from 0.33 above to 1.5 below, straight down, 0.03 thick). 82BEFC80 | Beside curbs and edges: whether a push is given up and how high the foot stands | `skate2_contact_line` in `foot_ik.hpp` |
 | 46 | How the body lies in a fall (its lean and twist, which pick the pose and what the stick does to it) is measured against straight up. 82373C98 | Against the ground under the fall or the ground it will hit, when that faces up. 82D3EEE8, 82D3C2B0 | Falling down a bank or stairs: another pose is mixed in. On flat ground the same | `fill` in `wipeout_owner.hpp` |
+| | It is also worked out on every tick (82394214). | Only while falling (82D3EEE8), 0 before | The clips enter a fall one tick before the physics does: they start from how the body really lies, not from 0 | `hips_angles` in `wipeout.hpp`, handed out in `main.cpp` and `physical_leader.hpp` |
+| 47 | Riding, slide, revert and the clips on the ground first work out the ground's direction and the skater's up, then place the board's target, then push the board. 82B5F63C, 82B5AD5C, 82B61908, 82B66AE8, 82B66FD0; the target 82994468 | The direction is a job that ends after the forces, so they use the last tick's. 82D38018, 82D37F38 | One tick less delay in bumping into things, drag, turning, manuals, the foot's push, pumping and the height of a pop. By Community Edition's own measure of this order in Skate 3 up to about 0.1 m/s and 0.6 rad/s in a carve | `reckoning_before_update` in `graph_skater.cpp`, `force_up` and `update_pump` in `main.cpp` |
 
 ### What Skate 2 does not have
 
@@ -148,9 +150,8 @@ Same steps in the same order; what differs is the numbers, which the data brings
   8297E880 / 82D94190 and its nudge 82B60698 / 82D39338, manual 8297F500 / 82C047F0, bumping into things 8297B998 / 82D944E8, hang-ups 82B60870 /
   82D39510, halfpipe catches 82B60B88 / 82D39868, pinning 82B60D70 / 82D39A18, predicted board 82B5FAB8 / 82D38630. Steps only Skate 3 has here
   (the manual's brake tilt and end, pushing a slower goal in a manual, the factors of the difficulty) are off through the data.
-- **Close, not the same**: the foot force pushes along this tick's up direction in Skate 2 (8297CEE0) and along the last tick's in Skate 3
-  (82D931E8). Not built: one tick. The deck angle that pumping reads comes from the board target the pose gives, Processed +32 in Skate 2
-  (82B5F67C) and Skeleton +15984 in Skate 3 (82D37D84); OPEN whether the two are of the same tick, so left as in Skate 3.
+  Which tick's directions they read is row 47. The velocity along the ground, Processed 416, and its length are made
+  with the ground of the tick before in both.
 - **Grinds**: picking one 82B9EDB8 / 82D875A8 (all five tests, admission 82B9FE48 / 82D886B8, the contact boxes 82AE90E8, 82AE93D0, 82AE97C8 /
   82C1FB98, 82C1FDC0, 82C20130), when one is allowed 82BA1F80 / 82D8ABD8, balance and exit lean 82B9DA18, 82B9DF28, 82B9E3B0 / 82D86318, 82D86808,
   82D86C88, engagement 82B9E6C8, 82B9E7D0 / 82D86DE8, 82D86F00, the stick 82BA1490 / 82D89F58 apart from row 34, coping 82BA2080 / 82D8ACF0, curb and surface
@@ -183,8 +184,6 @@ Same steps in the same order; what differs is the numbers, which the data brings
 - **Revert**: order of the forces 82B670F0 / 82D436E8, turning 82B671F0 / 82D43800. **The pop from the ground**: 82B5AD98 / 82D33E30 and 8297D910 /
   82D93618 (the limit on sideways speed, heights, how the pop follows the ground's curve). Only Skate 3 has a lowest pop out of a manual and a boosted
   pop; both hang on marks that Skate 2's trick flow does not set.
-- **Close, not the same**: the height still missing for a pop is measured along this tick's up in Skate 2 and the last tick's in Skate 3. Not
-  built: one tick, as with the foot force.
 - **The board's body**: drag and turning force 82BADF78, 82BAE030, 82BADC20 / 82D9CD60, 82D9CE58, 82D9CB08; wheels 829855E0 / 82C0AA78 (round in every
   game: `WheelCapsuleLength` is 0); the springs of the trucks 829864D0, 829870D8, 82987550 / 82C0B770, 82C0C1F8, 82C0C268. Skate 2 has a second, softer
   spring whose damping follows the speed, but every place that picks one picks the hard one, which is Skate 3's (11, 10 and 0 from the data).
@@ -198,8 +197,7 @@ Same steps in the same order; what differs is the numbers, which the data brings
 - **Which state comes next** 82BA2178 / 82D8ADE8, every state on the board apart from rows 22 to 24: riding, slide, revert, clip on the ground, both
   air states, grinds, leaving a grind, plants; off the ground 82BA33F0 / 82D8BD50, board moved by the clip 82991CD0 / 82BDC6C8, which grind 82BA31C8 /
   82D8BB28. The states off the board are ordered differently (Skate 2 has one more, walking with the board); not used here (section 1).
-- **Riding's up direction** 82BA46D8 / 82D8C8F0: the same steps and numbers. Skate 2 does it before the forces, Skate 3 after them; that is where the
-  one-tick remarks on the foot force and the pop come from.
+- **Riding's up direction** 82BA46D8 / 82D8C8F0: the same steps and numbers. When it runs is row 47.
 - **One tick from the outside**: reading the input 82BBC4A0 / 82DB4048 (Skate 3 adds Easy's better surfaces, off through the data), the state 82BBDCA8 /
   82DB6120, before and after the solver 82BBDC00, 82BBE378 / 82DB5FA8, 82DB6CF0, handing out the results 82394138 / 82DB6EC0, when a grind may start
   82BBD8D0 / 82DB5CF8, the special surfaces 823331D0 / 82DB8120 (Skate 3 adds water, which only its maps have), the line tests under hips and toes
@@ -249,4 +247,5 @@ Places where Community Edition's Skate 3 is not what TU3's code does. Stock has 
 2. The score of a rail for a skater holding on to a car: TU3 82D69410..82D69458 sets it to 0 and then still takes the distance penalty off;
    `air_trajectory.cpp` leaves the penalty out. No effect while there are no cars to hold on to.
 3. The time to a footplant's contact is published as 0 when nothing is hit; the games' reset value is -1 (82DE2FD4). No effect found in stock.
-4. OPEN, seen by one helper only: both games look for a wall ride in a powerslide too (82B61A70, 82D3AA9C); the viewer's slide does not.
+4. Both games look for a wall ride in a powerslide too (82B61A70, 82D3AA9C). The viewer's slide has no wall record, as its own comment says
+   (`slide_revert.hpp`), so nobody rides up a wall out of a slide, on either set.

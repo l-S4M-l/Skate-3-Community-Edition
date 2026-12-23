@@ -170,6 +170,14 @@ void skate_2_gets_up_by_the_clock_alone() {
           "the root keeps its turn and follows the centre of mass");
 }
 
+// Skeleton 496 / 500: the same body reads differently against a slope (Skate 3, 82D3F060) and against straight up (Skate 2, 823743B4).
+void the_lean_depends_on_what_it_is_measured_against() {
+    const wo::F hips = skate3::viewer::reference::kIdentity;
+    const auto up = wo::hips_angles(hips, {0.f, 1.f, 0.f, 0.f}), slope = wo::hips_angles(hips, {0.6f, 0.8f, 0.f, 0.f});
+    check(std::fabs(up[0] - 1.5707964f) < 1e-3f && std::fabs(slope[0] - 0.9272952f) < 1e-3f, "lean of an upright body: 90 degrees, 53 on a slope");
+    check(std::fabs(std::fabs(up[1]) - 3.1415927f) < 1e-3f && std::fabs(std::fabs(slope[1]) - 3.1415927f) < 1e-3f, "no twist");
+}
+
 // board_input_output.rs: the travel angle is folded onto the velocity side.
 void travel_angle_folds_the_forward_axis() {
     const wo::V up{0.f, 1.f, 0.f, 0.f};
@@ -283,6 +291,7 @@ int main(int argc, char** argv) {
         travel_angle_folds_the_forward_axis();
         skate_2_ignores_the_landing_angle_when_slow();
         skate_2_gets_up_by_the_clock_alone();
+        the_lean_depends_on_what_it_is_measured_against();
         a_bail_from_a_ledge_keeps_two_metres_a_second_upward();
 #if defined(SKATE3_HAS_SKATER_DRIVES)
         ragdoll_inverse_mass_reaches_the_solver_word();

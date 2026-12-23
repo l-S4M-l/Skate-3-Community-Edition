@@ -685,6 +685,10 @@ private:
             publication->state_59 = (flags_2468_ & 0x0004'0000u) != 0u;
             publication->state_65 = wants_wipeout_;
             publication->state_78 = wants_runout_;
+            if (const auto* actor = lab_.skater(); actor && wipeout_ && wipeout_->s.skate2) { // ==== skate 1 / 2 physics ==== as main.cpp's
+                const auto angles = wpo::wo::hips_angles(wpo::frame_of(actor->record.pose[23]), {0.f, 1.f, 0.f, 0.f});
+                publication->wipeout_hips_right_angle_496 = angles[0]; publication->wipeout_hips_up_angle_500 = angles[1];
+            }
             if (wiping_ && wipe_fill_) {
                 const auto& w = *wipe_fill_;
                 publication->wipeout_over_599 = w.over_599; publication->wipeout_collision_time_144 = w.collision_time_144;
@@ -748,6 +752,7 @@ private:
         }
         if (wipeout_) wipeout_->requests.clear_after_selection();
         if (!ground_settings_ && out.push_velocity) { const auto& v = *out.push_velocity; lab_.add_velocity({v[0], v[1], v[2]}); }
+        graph_->reckoning_before_update(out); // ==== skate 1 / 2 physics ====
         if (ground_settings_ && !air_ && !grinding_) ground_update(out);
         prepare_jump(out);
         // The HOST owner's pop (main.cpp --host-air-owner): PrepareJump opens the takeoff, `jump` launches.
@@ -998,9 +1003,10 @@ private:
         const rf::V4 normal = out.wheel_normal, velocity = deck_v4(8), angular = deck_v4(12);
         const rf::V4 ground_normal = out.update_ground_normal;
         const rf::V4 up{out.reckoning_up[0], out.reckoning_up[1], out.reckoning_up[2], 0.f};
-        const float along = rf::dot3(velocity, ground_normal);
+        const rf::V4 completed_normal = out.completed_ground_normal;
+        const float along = rf::dot3(velocity, completed_normal);
         rf::V4 velocity_416{};
-        for (unsigned i = 0; i < 3; ++i) velocity_416[i] = velocity[i] - ground_normal[i] * along;
+        for (unsigned i = 0; i < 3; ++i) velocity_416[i] = velocity[i] - completed_normal[i] * along;
         const float speed_2652 = rf::length(velocity), speed_2656 = rf::length(velocity_416);
         gr::BoardInput in{};
         in.contact = gr::GroundContactFrame{{}, {}, {}, 0u, false, time_on_ground_1352_, signed_ground_time_1356_};
@@ -1054,7 +1060,7 @@ private:
     void prepare_jump(const gs::TickOutput& out) { // Processed704: the PrepareJump tick's ground velocity, then the slope's gravity
         const auto& d = lab_.body();
         const rf::V4 v{f(d[8]), f(d[9]), f(d[10]), 0.f};
-        const rf::V4 n = out.update_ground_normal;
+        const rf::V4 n = out.completed_ground_normal;
         const rf::V4 ground = rf::sub(v, rf::scale(n, rf::dot3(v, n)));
         if (out.jump.prepare_jump) { prepared_jump_ = ground; return; }
         const float squared = rf::dot3(ground, ground), inverse = rf::inverse_length_squared(squared, 2);

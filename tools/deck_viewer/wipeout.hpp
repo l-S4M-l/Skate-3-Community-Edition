@@ -1005,12 +1005,18 @@ struct Output {
     bool teleport_countdown_68{}, request_teleport_69{};
     float hips_right_angle_496{}, hips_up_angle_500{};
 };
-inline Output fill_output(const State& s, const F& hips, const V& normal) {
+// The body's lean and twist against `normal`: Skeleton 496 and 500.
+inline std::array<float, 2> hips_angles(const F& hips, const V& normal) {
     const V right = hips[0];
     const V projected = math::sub(normal, math::scale(right, math::dot(normal, right)));
+    return {orientation::signed_angle(right, normal, {}),
+            math::wrap_angle(orientation::signed_angle(projected, hips[1], right) + bits(0x40490FDBu))};
+}
+inline Output fill_output(const State& s, const F& hips, const V& normal) {
     Output o;
-    o.hips_right_angle_496 = orientation::signed_angle(right, normal, {});
-    o.hips_up_angle_500 = math::wrap_angle(orientation::signed_angle(projected, hips[1], right) + bits(0x40490FDBu));
+    const auto angles = hips_angles(hips, normal);
+    o.hips_right_angle_496 = angles[0];
+    o.hips_up_angle_500 = angles[1];
     o.over_599 = s.over;
     o.scalar_544 = s.orientation;
     o.no_support_time_548 = s.no_support_time;

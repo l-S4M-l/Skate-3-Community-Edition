@@ -27,7 +27,7 @@ SKATE 2 PHYSICS: THE LOGIC AND THE HOOKS (2026-12-23, branch `s12-skate2` from 9
   mistakes", "keep going")
 - NOTHING OF IT IS BUILT YET: no compile, no ctest, no game run on this branch since a63c41a2. The user was playing the whole time (RULES.md of the
   coordinator), so this was reading and writing only.
-- research/SKATE2_PHYSICS.md: every place found where Skate 2's skating code does something else than Skate 3's, read in both games' listings: 46 rows
+- research/SKATE2_PHYSICS.md: every place found where Skate 2's skating code does something else than Skate 3's, read in both games' listings: 47 rows
   with both addresses, the effect and where it is built; what is different and not built, with the reason; what is proven the same.
 - Approach: Skate 3's code on Skate 2's numbers (`physics_data::load`, the player's own copy), Skate 2's own trick flow on the board
   (`set_graphs.hpp`, `animation/graph/src/older_graph.cpp`), and a small branch per row. A `GraphSkater` gets its set once in `Paths::physics_set`,

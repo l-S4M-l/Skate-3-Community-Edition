@@ -1071,6 +1071,14 @@ KnownAirReckoningFrames GraphSkater::undo_ground_reckoning() {
     return reckoning_frames(I);
 }
 
+void GraphSkater::reckoning_before_update(TickOutput& out) const {
+    const auto& I = *impl_;
+    if (I.collections->physics_set() != PhysicsSet::skate2) return;
+    out.update_ground = I.frames.ground;
+    out.update_ground_normal = I.reckoning->ground_normal;
+    out.update_up = I.reckoning->up;
+}
+
 void GraphSkater::reset_pumping() {
     impl_->pumping = {};
     impl_->pumping_in_update = true;
@@ -1459,7 +1467,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     if (I.pumping_in_update) {
     } else if (on_ground)
         I.pumping.update(I.pumping_settings, I.pumping_mode,
-                         {deck_position, update_normal, com_to_deck, 0.f,
+                         {deck_position, I.collections->physics_set() == PhysicsSet::skate2 ? reckoning.ground_normal : update_normal, com_to_deck, 0.f,
                           static_cast<std::uint8_t>(pa.player_controlled_pump ? 1 : 0)});
     // ==== slide/revert ==== REF Revert Update 82D435FC..36A0 (pumping.rs update_revert): controller
     // Update with the processed timestep 2604, the deck angle |(|angle(deck Z, Reckoning up)|) - pi/2|
@@ -2579,7 +2587,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     out.wheel_normal = I.wheel_normal;
     out.reckoning_ground = I.frames.ground;
     out.update_ground = update_ground;
-    out.update_ground_normal = update_normal;
+    out.update_ground_normal = out.completed_ground_normal = update_normal;
     out.update_up = update_up;
     out.body_flipping = I.air_state.flip_active;
     out.body_flip_side = I.air_state.flip_side;
