@@ -5,6 +5,7 @@
 #include "skate3/assets/zlib_inflate.hpp"
 #include "skate3/io/long_path.hpp"
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -129,7 +130,7 @@ void read_chunk(Reading& reading, const std::string& tag, Cursor chunk) {
             t.kind = chunk.u32();
             const auto format = chunk.u32(), levels = chunk.u32();
             if (t.width == 0 || t.height == 0 || t.width > 16384 || t.height > 16384) fail("texture " + t.name + " has a bad size");
-            if (levels == 0 || levels > 15) fail("texture " + t.name + " has a bad number of levels");
+            if (levels == 0 || levels > static_cast<std::uint32_t>(std::bit_width(std::max(t.width, t.height)))) fail("texture " + t.name + " has a bad number of levels"); // (1 x 1 is the last a graphics card takes)
             if (format == 0) { // RGBA8, level 0 only (the renderer makes its mips, as for an export's)
                 for (std::uint32_t k = 0; k < levels; ++k) {
                     const auto w = chunk.u32(), h = chunk.u32(), n = chunk.u32();
