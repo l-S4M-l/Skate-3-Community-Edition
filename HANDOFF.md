@@ -22,6 +22,31 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+TOURNAMENTS (2026-12-23, branch `tournament` from CE main b64334c6, worktree `.CLAUDE WORKSPACES\skate3-ce-tournament`; server: branch `tournament`
+  from Wispp's origin/main dbc36a2, worktree `.CLAUDE WORKSPACES\skate2-tournament`; online session; user: "a tournement mode it should allow a pre
+  lobby where host can either click a button and it will generate brackets or can do it manually with a ui onscreen where they drag the UI, host can
+  also mark comentators")
+- A host turns its game into a tournament (Host Actions, Start a Tournament): up to 32 players and the commentators, double elimination, one against
+  one, one match at a time, best of 1 to 7, the game and place per round or per match. Shuffle draws the bracket, or names are dragged (mouse or pad).
+  Who waits skates or watches. A commentator plays no match: LB / RB change the player, Y flies free, X goes back to the player.
+- Starting one needs `Tournaments.sce` (user: "add it as a sce tho that shows it cause most people don't need this"): a plugin pack whose mod only
+  shows Host Actions' row (plugins/tournaments); the code is the game's, and whoever joins needs no pack.
+- The server runs it and needs the new build (0xB0 / 0xB1, connect feature bit 1); on an older one nothing changes and nothing is offered.
+- Games: 1-Up and the Spot Battles. Best Trick and Jam are not online games of this port.
+- A 1-Up plays all of its rounds or one ("1-Up Rounds" in a bracket round's or a match's settings; user: "On 1ups all all rounds and specific
+  rounds"): the lobby's Round Lock, carried by the setting's `round_lock` byte. Server and game must both be from here on: the byte is new.
+- How it works, the screens, the test aids: research/ONLINE.md "Tournaments"; the messages: the server's docs/online/tournaments.md.
+- Shared code it touches: `DebugViewer::set_player_hidden` hides the player's body as well now (before, whoever hid the player had to clear his pose,
+  and without a posed player nobody's body is drawn); the debug camera's flight is helpers (`manual_cam_*`) both cameras use.
+- Checked (local server, hidden runs): 37 in one game with 36 bot players (the bracket, the Player List's 36 names, Host Actions' Start a Tournament);
+  13 with a commentator (LB / RB, the free camera, back to the player, the others drawn, a late joiner's match); two real games: a 1-Up tournament
+  to its champion, and a Spot Battle whose winner went on to the next match; the older servers (0.3.8.2) still take this game and its items, and
+  offer no tournament. A 1-Up locked to round 2, then a final on all rounds. Host Actions with and without the pack. ctest 272 / 272 with main
+  be2d281d merged in, the server's 18 new tests.
+- NOT checked: real players over the internet; dragging with a real mouse or pad (the screen's own test does it); Leave Challenge in a match; a
+  player who drops out and comes back in a real game (the server's tests do it). 37 in one game made the test server send 1.8 MB/s.
+- State: merged into CE main on 2026-12-23 on the user's word ("Merge it add it as a sce"), not pushed. The server's side is a pull request to
+  Wispp (skate6743/skate2-rust-port, branch `tournament` of the l-S4M-l fork); until his server has it, nothing is shown.
 OLD PROCESSORS: 7 FPS IN PLAY ON AN I7-3770K (2026-12-23, branch `old-cpu-fma` from `merge-three-dec23` 9ca6fed3, worktree
   `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user, with a player's log: "bug low fps on decent ish hardware like 7fps")
 - The log (playtest 563566, i7-3770K, RTX 3060): menus at 60 fps, play at 2.5 to 8. The slow frames ran the most physics ticks a frame may (8) and took

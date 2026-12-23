@@ -991,6 +991,12 @@ unsigned one is refused. A checkout's game reads `plugins` beside the exe (the b
     mod/plugin.dll, mod/plugin.dll.sig   the code and its signature
     mod/...                               the plugin's own files
 
+## Tournaments (`tournaments`, Tournaments.sce)
+
+For whoever hosts one, a plugin (above): with `Tournaments.sce` installed and Game Settings > Mods > Tournaments on (as it comes), Host
+Actions has "Start a Tournament" in your own online game, on a server with tournaments. Everyone else needs no mod: they join, play, comment
+and watch. The pack only shows it, the code is the game's (`research/ONLINE.md` "Tournaments").
+
 ## First Person Bhop (`first-person-bhop`, Bhop.sce)
 
 A fun mod, a plugin (above): with `Bhop.sce` installed, Game Settings > Mods > First Person Bhop. Switch it on and you leave your board and

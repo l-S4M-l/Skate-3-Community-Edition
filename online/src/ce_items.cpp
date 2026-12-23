@@ -189,11 +189,11 @@ std::optional<Grant> read_grant(ByteSpan after_proof) {
     const auto magic = r.raw(EXTENSION_MAGIC.size());
     if (!std::equal(magic.begin(), magic.end(), EXTENSION_MAGIC.begin()) || r.u8() != EXTENSION_VERSION) return std::nullopt;
     Grant g;
-    g.features = r.u32() & FEATURE_ITEMS; // only what this build knows
+    g.features = r.u32() & (FEATURE_ITEMS | FEATURE_TOURNAMENT); // only what this build knows
     g.max_item = std::min(r.u32(), MAX_ITEM);
     g.max_manifest = static_cast<std::uint32_t>(std::min<std::uint64_t>(r.u32(), MAX_MANIFEST_BYTES));
     g.chunk = std::min(r.u32(), CHUNK);
-    if (!g.max_item || !g.max_manifest || !g.chunk) g.features = 0;
+    if (!g.max_item || !g.max_manifest || !g.chunk) g.features &= ~FEATURE_ITEMS;
     return g;
 }
 

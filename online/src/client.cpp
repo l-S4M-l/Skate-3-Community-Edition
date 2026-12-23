@@ -138,7 +138,7 @@ void ClientCore::receive(ByteSpan datagram, TimePoint now) {
         if (!session) return;
         // ==== custom items ==== the grant after the proof (asked for only; an older server sends none)
         if (ask_items_) grant_ = items::read_grant(body.subspan(12 + KEY_BYTES + PROOF_BYTES));
-        if (grant_ && !grant_->items()) grant_.reset();
+        if (grant_ && !grant_->features) grant_.reset();
         endpoint_ = std::make_unique<Endpoint>(connection, std::move(*session), now);
         endpoint_->send_reliable(hello_);
         state_ = State::Connected;
@@ -169,7 +169,7 @@ void ClientCore::drain(TimePoint now) {
         }
         if (!bytes) return;
         // ==== custom items ==== on a connection granted them (on any other the tag is an unknown message, as before)
-        if (grant_ && items::is_item_message(*bytes)) {
+        if (grant_ && grant_->items() && items::is_item_message(*bytes)) {
             if (!reliable) continue; // the server sends them reliably only
             try {
                 ClientEvent event;
@@ -281,7 +281,7 @@ void ClientCore::update(TimePoint now) {
             const Key32& key = handshake_->public_key();
             Bytes connect = connect_datagram(nonce_, key, build_.connect_proof(nonce_, key));
             if (ask_items_) { // ==== custom items ==== asked after the proof (a server without them reads up to the proof only)
-                const Bytes ask = items::connect_extension(items::FEATURE_ITEMS);
+                const Bytes ask = items::connect_extension(items::FEATURE_ITEMS | items::FEATURE_TOURNAMENT);
                 connect.insert(connect.end(), ask.begin(), ask.end());
             }
             outgoing_.push_back(std::move(connect));
@@ -314,7 +314,7 @@ void ClientCore::update(TimePoint now) {
 }
 
 void ClientCore::upload_item(const items::Hash& hash, std::shared_ptr<const Bytes> data) {
-    if (!grant_ || !data || data->empty() || data->size() > grant_->max_item) return;
+    if (!grant_ || !grant_->items() || !data || data->empty() || data->size() > grant_->max_item) return;
     for (const Upload& upload : uploads_)
         if (upload.hash == hash) return; // asked again: the one going on serves it
     uploads_.push_back(Upload{hash, std::move(data), 0});

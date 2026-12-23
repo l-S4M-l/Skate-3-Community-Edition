@@ -442,7 +442,7 @@ void protocol() {
     const auto remote = decode_server_message(Bytes({18, 5, 9, 1, 0, 0, 1, 3}));
     check(remote && remote->kind == ServerMessage::Kind::RemoteFrames && remote->slot == 5 && remote->run.tick == 9 && remote->run.count == 1 && !remote->run.frame && remote->run.sample == 8u && remote->run.sample_before == 6u,
           "RemoteFrames");
-    check(!decode_server_message(Bytes({200})) && !decode_server_message(Bytes({18, 8, 5, 1, 0, 0, 0, 0})) && !decode_server_message(Bytes({3, 1})), "garbage is rejected");
+    check(!decode_server_message(Bytes({200})) && !decode_server_message(Bytes({18, 40, 5, 1, 0, 0, 0, 0})) && !decode_server_message(Bytes({3, 1})), "garbage is rejected");
     // GameJoined: game 3, slot 1, attributes, one player, phase Challenge, two participants, host 5.
     Writer w;
     w.u8(3);
@@ -1477,7 +1477,7 @@ void custom_items() {
         wrong[0] = 'X';
         check(!items::read_grant(wrong), "a grant with another magic is no grant");
         const auto high = items::read_grant(items::grant_bytes({0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu}));
-        check(high && high->features == items::FEATURE_ITEMS && high->max_item == items::MAX_ITEM && high->chunk == items::CHUNK, "a grant is held to this build's limits");
+        check(high && high->features == (items::FEATURE_ITEMS | items::FEATURE_TOURNAMENT) && high->max_item == items::MAX_ITEM && high->chunk == items::CHUNK, "a grant is held to this build's limits");
         check(items::connect_extension(items::FEATURE_ITEMS).size() == items::EXTENSION_BYTES, "the connect extension's size");
     }
 }
@@ -1534,10 +1534,19 @@ void custom_items_client() {
         TimePoint now = Clock::now();
         Bytes connect;
         auto run = start(true, std::nullopt, now, connect);
-        const Bytes ask = items::connect_extension(items::FEATURE_ITEMS);
+        const Bytes ask = items::connect_extension(items::FEATURE_ITEMS | items::FEATURE_TOURNAMENT);
         check(connect.size() == 4 + 8 + KEY_BYTES + PROOF_BYTES + ask.size() && std::equal(ask.begin(), ask.end(), connect.end() - std::ptrdiff_t(ask.size())),
               "a client asking for items adds the extension after the proof");
         check(run.core.connected() && !run.core.grant(), "an accept without a grant leaves items off");
+    }
+    {   // ==== tournament ==== a server with its item cache off grants tournaments alone: item messages stay unknown
+        TimePoint now = Clock::now();
+        Bytes connect;
+        auto run = start(true, items::Grant{items::FEATURE_TOURNAMENT, items::MAX_ITEM, 32u << 20, items::CHUNK}, now, connect);
+        check(run.core.grant() && run.core.grant()->tournaments() && !run.core.grant()->items(), "tournaments are granted without items");
+        run.server->send_reliable(items::encode_server_item_message({items::ServerItemMessage::Kind::Upload, 0, {}, sha256(text("x"))}));
+        pump(run, now, 10);
+        check(run.core.closed(), "an item message on a connection granted tournaments alone closes it");
     }
     {   // asked and granted: the grant comes with the sign-in, item messages are events, an upload goes out in order and paced
         TimePoint now = Clock::now();
@@ -1686,6 +1695,46 @@ void hardware_ids() {
     check(hello == expected, "Hello with hardware IDs");
 }
 
+// ==== tournament ==== the server's own bytes (skate2-net's encoder, branch tournament): the state's fields, the refusal and every
+// command; cut short or with a byte too many they are refused.
+void tournaments() {
+    namespace t = tournament;
+    const auto from_hex = [](std::string_view hex) {
+        Bytes out;
+        for (std::size_t i = 0; i + 1 < hex.size(); i += 2) out.push_back(std::uint8_t(std::stoi(std::string(hex.substr(i, 2)), nullptr, 16)));
+        return out;
+    };
+    const Bytes state = from_hex(
+        "b00101013930000002ff05000b000000000000000003416e6e0100000000000000000003426f62020d0000000000000000024379070e0000000000000001034d6963080f0000"
+        "000000000002035761740400ff010203990000000000000001000399000000000000000300039900000000000000010003990000000000000001000399000000000000000100"
+        "03990000000000000001000399000000000000000100039900000000000000010003990000000000000001000399000000000000000100039900000000000000010003990000"
+        "0000000000010003990000000000000001000499000000000000000102070000ff0000ff000000010201020100000100020000ff0001000807060504030201050005ff010000"
+        "ff00000601fe0000ff00000dfefe0000ff00000dfefe0000ff0000");
+    const auto m = decode_server_message(state);
+    check(m && m->tournament, "a tournament's state");
+    if (!m || !m->tournament) return;
+    const t::State& s = *m->tournament;
+    check(s.phase == t::Phase::Running && s.stage == t::Stage::Break && s.hold && s.remaining == 12345 && s.current == 2 && s.champion == t::NONE, "a tournament's head");
+    check(s.people.size() == 5 && s.person(1)->name == "Bob" && s.person(1)->user_id == 0 && s.user(14)->role == t::Role::Commentator && !s.user(0) && !s.person(99), "its people");
+    check(s.seeds == std::vector<std::uint8_t>{0, t::NONE, 1, 2} && s.settings[1].best_of == 3 && s.settings[13] == t::Setting{challenge::ONE_UP, 0x99, 1, 2}, "its seats and rounds");
+    check(s.matches.size() == 7 && s.matches[1].winner == 1 && s.matches[1].wins == std::array<std::uint8_t, 2>{1, 2} && s.walkover(s.matches[0]) && s.walkover(s.matches[3]) && !s.walkover(s.matches[2]), "its matches");
+    check(s.playing() && s.setting(*s.playing()) == t::Setting{challenge::OWN_THE_SPOT, 0x0102030405060708u, 5} && s.setting(s.matches[4]).best_of == 1, "a match's own challenge, else its round's");
+    check(s.round_name(0) == "Winners Round 1" && s.round_name(1) == "Winners Final" && s.round_name(5) == "Losers Round 1" && s.round_name(6) == "Losers Final" && s.round_name(13) == "Grand Final", "its rounds' names");
+    for (std::size_t cut = 1; cut < state.size(); ++cut) check(!decode_server_message(ByteSpan(state).first(cut)), "a state cut short is refused");
+    Bytes longer = state;
+    longer.push_back(0);
+    check(!decode_server_message(longer), "a state with a byte too many is refused");
+    const auto refused = decode_server_message(from_hex("b1050d000000000000009900000000000000"));
+    check(refused && refused->kind == ServerMessage::Kind::TournamentRefused && refused->code == t::refusal::MISSING && refused->user_id == 13 && refused->challenge_key == 0x99, "a refusal");
+    check(!decode_server_message(Bytes{0xB2}) && !decode_server_message(Bytes{33}), "a tag between is still unknown");
+    const t::Setting jam{challenge::JAM, 0x99, 1};
+    const std::pair<Bytes, const char*> commands[] = {
+        {t::open(), "b000"}, {t::set_role(13, t::Role::Commentator), "b0010d0000000000000001"}, {t::swap(1, 2), "b0020102"}, {t::shuffle(), "b003"},
+        {t::round(t::EVERY_GROUP, {challenge::ONE_UP, 0x99, 1, 2}), "b004ff0499000000000000000102"}, {t::match(3, jam), "b00503010399000000000000000100"}, {t::match(3, std::nullopt), "b0050300"},
+        {t::start(), "b006"}, {t::hold(), "b007"}, {t::award(4, 1), "b0080401"}, {t::replay(), "b009"}, {t::reset(), "b00a"}};
+    for (const auto& [bytes, hex] : commands) check(bytes == from_hex(hex), std::string("the command ") + hex);
+}
+
 int main(int argc, char** argv) {
     audio_records();
     spectate_cycle();
@@ -1703,7 +1752,7 @@ int main(int argc, char** argv) {
     hardware_ids();
     demo_owner();
     facts_scopes();
-    for (const auto& [name, test] : {std::pair<const char*, void (*)()>{"custom items", custom_items}, {"custom items client", custom_items_client}}) {
+    for (const auto& [name, test] : {std::pair<const char*, void (*)()>{"custom items", custom_items}, {"custom items client", custom_items_client}, {"tournaments", tournaments}}) {
         try { test(); } catch (const std::exception& e) { check(false, std::string(name) + " threw: " + e.what()); }
     }
     if (failures == 0) std::cout << "online_net_tests: all passed\n";

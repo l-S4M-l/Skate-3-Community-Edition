@@ -583,6 +583,9 @@ CrossbarMenuModel::CrossbarMenuModel(const CrossbarTables& tables, const AptLoca
     // icon for it"): the overlay of this session's scores. Game Settings' frame label (the Mods row's footprint) under its own icon.
     pbs_item_ = CrossbarItem{"PBs", "##PBs", {}, "##Your personal bests: every score of each session, and the demos of your runs"};
     if (settings) pbs_item_.icon = settings->icon;
+    // ==== tournament ==== the bracket, for everyone in a tournament's game
+    tournament_item_ = CrossbarItem{"Tournament", "##Tournament", {}, "##The bracket: who plays who, the results and what comes next"};
+    if (settings) tournament_item_.icon = settings->icon;
 }
 
 bool CrossbarMenuModel::set_mode(std::string_view key) {
@@ -639,6 +642,7 @@ std::vector<const CrossbarItem*> CrossbarMenuModel::rows(int menu) const {
         // own rows (Challenge Options, Edit Skaters) the host's lobby list had nine, and the crossbar movie draws eight
         // (max_subcats), so Quit Session, the ninth, could be selected but was never shown.
         if (online_tab && online_row_unported(name)) continue;
+        if (online_tab && facts.tournament && name == "OnlineStartChallenge") continue; // ==== tournament ==== the server starts its matches
         if (!leave_listed && name == "QuitSession") { out.push_back(&leave_challenge_item_); leave_listed = true; } // above Quit Session
         if (const auto* item = tables_->item(name)) out.push_back(item);
         if (facts.mods_available && name == "GameSettings") out.push_back(&mods_item_);
@@ -650,6 +654,7 @@ std::vector<const CrossbarItem*> CrossbarMenuModel::rows(int menu) const {
         out.insert(host != out.end() ? host + 1 : quit, &challenge_options_item_);
     }
     if (online_tab && facts.online_end) out.insert(out.begin(), &end_challenge_item_); // ==== online 0.3.6 ==== its first row
+    if (online_tab && facts.tournament) out.insert(out.begin(), &tournament_item_);    // ==== tournament ====
     // ==== online ==== HOST: Edit Skaters in a session's lobby. TU3's online modes have no such row (their Main tab holds
     // the career profile only); the Skate 2 Rust port added one to its online pause menu (session/online/edit_skater.rs:
     // offered while no round runs), and the user asked for it here (2026-11-16: "i cant edit skater now"). It is the
@@ -821,6 +826,8 @@ std::u16string CrossbarMenuModel::option_helper_description() const { // 0x8261E
                  : sub_option_ == 1 && facts.online_custom_physics >= 0
                      ? localize(facts.online_custom_physics > 0 ? "##Players skate with their own physics settings (Realistic Mod). A puts everyone back on stock physics"
                                                                 : "##Lets players skate with their own physics settings (Realistic Mod) instead of stock physics")
+                 : facts.tournament_offered && sub_option_ == num_sub_options() - 1 // ==== tournament ====
+                     ? localize("##A double elimination bracket for up to 32 players, one against one, a match at a time")
                      : localize("##Friends join with this code: Online Challenge Map, Sessions. A copies it");
         if (kind >= 0 && static_cast<std::size_t>(kind) < tables_->sub_option_helpers.size() && sub_option_ >= 0 && sub_option_ < 6)
             return localize(tables_->sub_option_helpers[static_cast<std::size_t>(kind)][static_cast<std::size_t>(sub_option_)]);
@@ -839,7 +846,7 @@ int CrossbarMenuModel::num_sub_options() const { // GetNumSubOptions 0x8261DB48:
     // ==== online ==== Host Actions (kind 2: Allow / Disable Challenge Proposals, Make Session Private / Public, Reset All
     // Objects). HOST: the Skate 2 port's servers have no challenge proposals and no shared object reset, which leaves the
     // privacy row; ==== custom physics ==== Allow / Disable Custom Physics under it on a server with that option.
-    if (kind == 2 && !mode_->variants.empty()) return 1 + (facts.online_custom_physics >= 0) + (facts.online_code != 0); // ==== lobby codes ==== and the lobby code
+    if (kind == 2 && !mode_->variants.empty()) return 1 + (facts.online_custom_physics >= 0) + (facts.online_code != 0) + facts.tournament_offered; // ==== lobby codes ==== and the lobby code (==== tournament ==== last)
     int n = 0;
     for (const auto& label : tables_->sub_option_labels[static_cast<std::size_t>(kind)]) if (!label.empty()) ++n;
     // Kind 0 (skate.Park) drops the last entry (Tutorial) unless the game-mode word 0x830B7AE8 is 1.
@@ -854,6 +861,7 @@ std::u16string CrossbarMenuModel::sub_option_name(int index) const { // GetSubOp
     if (kind == 4 && index == 1 && facts.manual_meter) return localize("ID_CROSSBAR_MANUAL_METER_OFF");
     if (kind == 2 && !mode_->variants.empty() && index == 1 && facts.online_custom_physics >= 0) // ==== custom physics ==== what the row does next, as the privacy row
         return localize(facts.online_custom_physics > 0 ? "##Disable Custom Physics" : "##Allow Custom Physics");
+    if (kind == 2 && !mode_->variants.empty() && facts.tournament_offered && index == num_sub_options() - 1) return localize("##Start a Tournament"); // ==== tournament ====
     if (kind == 2 && !mode_->variants.empty() && index == (facts.online_custom_physics >= 0 ? 2 : 1) && facts.online_code) // ==== lobby codes ==== A copies it (pause_menu_host.hpp)
         return localize("##Lobby Code: " + std::to_string(facts.online_code) + (facts.online_code_copied ? " - Copied" : ""));
     if (kind == 2 && !mode_->variants.empty()) // ==== online ==== the label is what the row does next
@@ -1160,7 +1168,8 @@ struct CrossbarScreen::CoreMenu final : NativeClass {
                 // The Mods tile uses the Game Settings frame's bounds and the row's own themed backing.
                 icon->goto_label(item->icon, true);
                 icon->image_override = item->name == "Mods" ? owner.mods_icon : item->name == "ChallengeOptions" ? owner.challenge_options_icon
-                                     : item->name == "PBs" ? owner.pbs_icon : std::nullopt; // ==== PB Leaderboard ====
+                                     : item->name == "PBs" ? owner.pbs_icon // ==== PB Leaderboard ====
+                                     : item->name == "Tournament" ? owner.tournament_icon : std::nullopt; // ==== tournament ====
             }
         }
         if (auto* column = at("mColumnAnim.mColumn"))

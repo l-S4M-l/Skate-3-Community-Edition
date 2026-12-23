@@ -136,6 +136,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "custom_challenge_lines.hpp"          // HOST: their leader route / race lines as the game's AI paths
 #include "mouse_lock.hpp"
 #include "realistic_screen.hpp" // ==== Realistic Mod ==== the mod's settings window
+#include "tournament_screen.hpp" // ==== tournament ==== the bracket over the game
 #include "../../viewer/src/win32_window.hpp"
 #include "marquee_skater.hpp" // ==== Free Play characters ====
 #include "living_world_data.hpp" // ==== retail direct ==== the living world's district files from the world streams
@@ -16948,6 +16949,30 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ==== Realistic Mod ==== the mod's settings window (realistic_screen.hpp): F12, or the mod page's Open Settings Window
         viewer::host::RealisticScreen realistic_screen;
         std::optional<viewer::DebugViewer::MouseInput> realistic_mouse_prev;
+        // ==== tournament ==== the bracket (tournament_screen.hpp): the pause menu's Tournament row or Tab. A commentator's own camera (Y; the
+        // debug camera's flight, the game goes on), the buttons it hears, and what stays from the game until it is let go.
+        viewer::TournamentScreen tournament_screen;
+        bool tournament_wanted=false,tournament_in_round=false,tournament_strip=false;
+        std::optional<DebugCamera> caster_cam;std::string caster_watched;WORD caster_before=0xFFFF,caster_pressed=0,tournament_swallow=0;
+        tournament_screen.links.send=[](skate3::online::Bytes command){online_play::Session::instance().tournament_command(std::move(command));};
+        tournament_screen.links.sound=[&](const char* cue){if(menu)menu->play_cue(cue);};
+        const auto tournament_place=[&](const online_play::ChallengeInfo& c){
+            std::string title=c.title_id.starts_with('#')?c.title_id.substr(1):menu?menu->localize_utf8(c.title_id):std::string();
+            if(title.empty()||title==c.title_id)title=c.name;
+            const auto* dlc=online_play::skate3_dlc_world(c.map);const auto* dlc2=assets::find_skate2_dlc_world(c.map);const auto* level=assets::find_skate_it_world(c.map);
+            std::string map=c.custom?(c.map_title.empty()?c.map:c.map_title)+" (custom map)":c.pack?c.group:c.map=="university"?"University":c.map=="downtown"?"Downtown":c.map=="industrial"?"Industrial"
+                :c.map=="skateschool"?"Skate School":c.map=="sanvanelona"?"New San Van (Skate 2)":c.map=="sanvanelonaskate1"?"San Van (Skate 1)":dlc?dlc->title:dlc2?dlc2->title+" (Skate 2)":level?std::string(level->title)+" (Skate It)":c.map;
+            return viewer::TournamentScreen::Place{c.net_type,c.key,std::move(title),std::move(map)};};
+        tournament_screen.links.places=[&]{
+            std::vector<viewer::TournamentScreen::Place> out;
+            for(const auto& c:online_play::Session::instance().challenges())
+                if((c.net_type==online_play::net::challenge::ONE_UP||c.net_type==online_play::net::challenge::OWN_THE_SPOT)&&!(c.pack&&!custom_challenges_on(mod_launcher)))out.push_back(tournament_place(c));
+            return out;};
+        tournament_screen.links.place_title=[&](const skate3::online::tournament::Setting& setting)->std::string{
+            const auto* c=online_play::Session::instance().challenge_info(setting.challenge_type,setting.challenge_key);
+            return (setting.challenge_type!=online_play::net::challenge::ONE_UP?std::string("Spot Battle: "):setting.round_lock?"1-Up round "+std::to_string(setting.round_lock)+": ":std::string("1-Up: "))+(c?tournament_place(*c).title:std::string("a place you do not have"));};
+        tournament_screen.links.rounds=[](const skate3::online::tournament::Setting& setting){
+            const auto* c=online_play::Session::instance().challenge_info(setting.challenge_type,setting.challenge_key);return c?c->rounds:0;};
         if(!realistic_window_script.empty())realistic_screen.set_script(realistic_window_script);
         realistic_screen.links.mod_on=[&]{return mod_manager.is_running("realistic-mod");};
         realistic_screen.links.set_mod_on=[&](bool on){mod_manager.set_enabled("realistic-mod",on);};
@@ -18557,6 +18582,27 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             XINPUT_GAMEPAD pb_pad{};
             const bool pb_pad_held=menu&&menu->pb_is_open()&&found_slot>=0;
             if(pb_pad_held){pb_pad=pad_state.Gamepad;pad_state.Gamepad={};for(auto& fp:frame_pads)if(fp)*fp=gs::PadState{0,0,0,0,0,0,0,fp->subtype_7};}
+            // ==== tournament ==== the bracket has the pad while it is up, a commentator's camera has it while they skate for nobody (Start still
+            // pauses). A button held as the pad goes back to the game stays from it until it is let go.
+            const bool caster=online_play::Session::instance().commentator()&&!(online_host&&online_host->running())&&!scene_picker;
+            const bool tournament_up=tournament_screen.is_open();
+            const bool caster_pad=caster&&!tournament_up&&menu&&!menu->active()&&!menu->holds_game()&&!menu->freeskate_open()&&!online_chat_keys&&!pb_pad_held&&!debug_cam&&assets::lamp_editor_panel().title.empty();
+            XINPUT_GAMEPAD tournament_pad{};
+            {
+                const WORD held=static_cast<WORD>((found_slot>=0?pad_state.Gamepad.wButtons:0)|(test_pad_frames>0?test_pad_buttons:0));
+                if(tournament_up||caster_pad){
+                    if(found_slot>=0)tournament_pad=pad_state.Gamepad;
+                    tournament_pad.wButtons=held;
+                    const auto test_stick=[](SHORT& to,float v){if(v!=0.f)to=static_cast<SHORT>(std::clamp(v,-1.f,1.f)*32767.f);}; // --menu-input lstick= / rstick=
+                    test_stick(tournament_pad.sThumbLX,menu_test_sticks[0][0]);test_stick(tournament_pad.sThumbLY,menu_test_sticks[0][1]);test_stick(tournament_pad.sThumbRX,menu_test_sticks[1][0]);test_stick(tournament_pad.sThumbRY,menu_test_sticks[1][1]);
+                    tournament_swallow=static_cast<WORD>(caster_pad?held&~XINPUT_GAMEPAD_START:held);
+                    pad_state.Gamepad={};pad_state.Gamepad.wButtons=static_cast<WORD>(held&~tournament_swallow);
+                    for(auto& fp:frame_pads)if(fp)*fp=gs::PadState{0,0,0,0,0,0,0,fp->subtype_7};
+                }else if(tournament_swallow&=held){
+                    pad_state.Gamepad.wButtons&=static_cast<WORD>(~tournament_swallow);
+                    for(auto& fp:frame_pads)if(fp)fp->buttons&=static_cast<std::uint16_t>(~tournament_swallow);
+                }
+            }
             // ==== Media Controls mod ==== LB + A plays / pauses the Windows music (the LB quick menu below sends it). While LB holds the
             // quick menu up, A is the mod's: taken out of the pad before the frame's readers see it, so the skater does not push on it.
             // Not in a menu (the Park Editor and the object dropper are menu screens: their LB + A duplicates), a challenge's modal
@@ -18581,7 +18627,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
               // until it is let go, before the frame's readers see it. Not in a round (it picks the view) or while a screen has the pad.
                 const WORD held=static_cast<WORD>((found_slot>=0?pad_state.Gamepad.wButtons:0)|(test_pad_frames>0?test_pad_buttons:0));
                 const bool allowed=online_play::Session::instance().in_game()&&!(online_host&&online_host->running())&&menu&&!menu->active()&&!menu->holds_game()&&!menu->freeskate_open()
-                    &&!online_chat_keys&&!pb_pad_held&&assets::lamp_editor_panel().title.empty()&&!debug_cam&&!(demo_file&&!demo_done)
+                    &&!online_chat_keys&&!pb_pad_held&&!tournament_up&&!caster_pad&&assets::lamp_editor_panel().title.empty()&&!debug_cam&&!(demo_file&&!demo_done)
 #if defined(SKATE3_HAS_MISSIONS)
                     &&!(mission_host&&mission_host->modal())
 #endif
@@ -18815,9 +18861,15 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(menu)menu->set_controller_bottom(tas_run&&tas_screen.is_open()&&layout==TasLayout::over_game // ==== TAS controller cam ==== above the editor
                         ?std::optional<float>((tas_screen.editor_top()-34.f)/360.f-1.f):std::nullopt);
                     assets::set_hud_lift(tas_run&&tas_screen.is_open()&&layout==TasLayout::over_game?tas_screen.editor_top():0.f); // ==== TAS HUD ==== the lower HUD above it too
-                    if(menu)menu->host_overlay=[&tas_screen,&realistic_screen,&tas_layout_now](std::vector<render::UiVertex>& v,std::vector<render::UiBatch>& b){
+                    if(menu)menu->host_overlay=[&tas_screen,&realistic_screen,&tas_layout_now,&tournament_screen,&tournament_strip,&caster_cam,&caster_watched,ui=menu.get()](std::vector<render::UiVertex>& v,std::vector<render::UiBatch>& b){
+                        if(tournament_strip||tournament_screen.is_open())if(const auto* font=ui->fe_font("Futura Std Medium")){ // ==== tournament ====
+                            viewer::host::CeListKit kit(v,b,*font,ui->ui_width());kit.grain_texture=ui->ui_grain();
+                            const auto button=[ui](std::string_view letter){return ui->button_picture(letter);};
+                            tournament_screen.render(kit,button);
+                            tournament_screen.render_strip(kit);
+                            if(online_play::Session::instance().commentator())tournament_screen.render_commentator(kit,button,caster_watched,caster_cam.has_value());}
                         if(tas_layout_now==skate3::tas::TasScreen::Layout::over_game)tas_screen.render(v,b);realistic_screen.render(v,b);}; // (==== Realistic Mod ==== its window over both)
-                    if(menu)menu->host_overlay_mouse=[&tas_screen,&realistic_screen,pb_menu=menu.get()]{return tas_screen.wants_mouse()||realistic_screen.is_open()||pb_menu->pb_is_open();}; // (==== PB Leaderboard ====)
+                    if(menu)menu->host_overlay_mouse=[&tas_screen,&realistic_screen,&tournament_screen,pb_menu=menu.get()]{return tas_screen.wants_mouse()||realistic_screen.is_open()||pb_menu->pb_is_open()||tournament_screen.is_open();}; // (==== PB Leaderboard ====, ==== tournament ====)
                     if(menu)menu->host_overlay_only=[&tas_screen,tas_run]{ // ==== TAS scrubbing ==== an earlier tick's picture, or the one held while a seek runs
                         return tas_run&&(tas_screen.view_tick().has_value()||tas_host::state().freeze!=nullptr);};
                     if(menu)menu->host_overlay_hud=[&tas_screen,tas_run]{ // ==== TAS HUD ==== a viewed tick (not a seek's held picture: the run's own
@@ -18892,9 +18944,58 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 skate3::io::remove(file,ec);
                                 std::cout<<"PB_LEADERBOARD deleted demo "<<file.string()<<(ec?" (failed: "+ec.message()+")":std::string())<<'\n';}};
                         if(auto& control=skate3::modding::pb_leaderboard_control();control.open_requested){control.open_requested=false;if(pb_on)menu->pb_open();}
-                        const bool pb_can_open=pb_on&&!menu->active()&&!menu->freeskate_open()&&!menu->typing()&&!online_chat_keys&&!tas_screen.is_open()&&!realistic_screen.typing()
+                        const bool over_game=!menu->active()&&!menu->freeskate_open()&&!menu->typing()&&!online_chat_keys&&!tas_screen.is_open()&&!realistic_screen.typing()
                             &&assets::lamp_editor_panel().title.empty()&&!assets::hud_editor_view().open&&!debug_cam&&!scene_picker&&!(demo_file&&!demo_done)&&!demo_render&&!menu->replay_active();
-                        if(viewer.key_pressed(VK_TAB)){if(menu->pb_is_open())menu->pb_close();else if(pb_can_open)menu->pb_open();}
+                        const bool pb_can_open=pb_on&&over_game;
+                        { // ==== tournament ==== its state, its keys and what the server refused; it opens by the pause menu's row, Tab, or as the
+                          // host starts one, and shuts for this player's own match
+                            auto& online=online_play::Session::instance();
+                            tournament_screen.set(online.tournament_state(),online.tournament_left(),online.user_id(),online.is_host());
+                            for(auto& why:online.take_tournament_refusals()){
+                                tournament_wanted=false;
+                                if(tournament_screen.is_open())tournament_screen.say(std::move(why));else online_notices.push_back(std::move(why));}
+                            const bool in_round=online_host!=nullptr;
+                            if(tournament_screen.is_open()&&(menu->active()||(in_round&&!tournament_in_round)))tournament_screen.close();
+                            tournament_in_round=in_round;
+                            if(tournament_wanted&&online.tournament()&&over_game){tournament_wanted=false;tournament_screen.open();}
+                            if(!online.in_game())tournament_wanted=false;
+                            WORD buttons=tournament_pad.wButtons;
+                            if(tournament_up&&!online_chat_keys){ // Enter = A (a Keyboard pad's Enter is its Start), Esc = B, the arrows
+                                if(viewer.key_down(VK_RETURN))buttons=static_cast<WORD>((buttons&~XINPUT_GAMEPAD_START)|XINPUT_GAMEPAD_A);
+                                if(viewer.key_down(VK_ESCAPE))buttons|=XINPUT_GAMEPAD_B;
+                                for(const auto& [key,bit]:std::array<std::pair<int,WORD>,4>{{{VK_UP,XINPUT_GAMEPAD_DPAD_UP},{VK_DOWN,XINPUT_GAMEPAD_DPAD_DOWN},{VK_LEFT,XINPUT_GAMEPAD_DPAD_LEFT},{VK_RIGHT,XINPUT_GAMEPAD_DPAD_RIGHT}}})
+                                    if(viewer.key_down(key))buttons|=bit;}
+                            tournament_screen.pad(buttons,static_cast<float>(tournament_pad.sThumbLX)/32767.f,static_cast<float>(tournament_pad.sThumbLY)/32767.f,raw_frame_seconds);
+                            tournament_screen.update(raw_frame_seconds);
+                            tournament_strip=online.tournament()&&over_game&&!in_round;
+                            // test aid (HOST, hidden runs): SKATE3_TEST_TOURNAMENT="SECONDS:command,...": host (this game becomes a tournament),
+                            // every=<challenge>/<best of>[/<a 1-Up's round>], role=<name>/<0..2>, shuffle, start, open, close, up / down / left / right / a / b / x, shot=<png> (a commentator's free camera: --menu-input lstick= / rstick=)
+                            static const std::vector<std::pair<double,std::string>> script=[]{
+                                std::vector<std::pair<double,std::string>> out;char* e=nullptr;std::size_t n=0;std::string v;
+                                if(_dupenv_s(&e,&n,"SKATE3_TEST_TOURNAMENT")==0&&e)v=e;std::free(e);
+                                std::stringstream in(v);std::string item;
+                                while(std::getline(in,item,','))if(const auto colon=item.find(':');colon!=std::string::npos)out.emplace_back(std::strtod(item.c_str(),nullptr),item.substr(colon+1));
+                                return out;}();
+                            static std::size_t script_next=0;static const auto script_from=std::chrono::steady_clock::now();
+                            while(script_next<script.size()&&script[script_next].first<=std::chrono::duration<double>(std::chrono::steady_clock::now()-script_from).count()){
+                                const std::string cmd=script[script_next++].second;const auto cut=cmd.find('/');const std::string head=cmd.substr(0,cut),tail=cut==std::string::npos?std::string():cmd.substr(cut+1);
+                                namespace tn=skate3::online::tournament;using A=viewer::TournamentScreen::Action;
+                                static const std::map<std::string,A> inputs{{"up",A::up},{"down",A::down},{"left",A::left},{"right",A::right},{"a",A::accept},{"b",A::back},{"x",A::options}};
+                                if(cmd=="host")online.tournament_command(tn::open());
+                                else if(cmd=="shuffle")online.tournament_command(tn::shuffle());
+                                else if(cmd=="start")online.tournament_command(tn::start());
+                                else if(cmd=="open")tournament_screen.open();
+                                else if(cmd=="close")tournament_screen.close();
+                                else if(const auto input=inputs.find(cmd);input!=inputs.end())tournament_screen.input(input->second);
+                                else if(cmd.starts_with("shot="))viewer.request_screenshot(std::filesystem::path(cmd.substr(5)));
+                                else if(head.starts_with("every=")){if(const auto* c=online.challenge_info(head.substr(6)))online.tournament_command(tn::round(tn::EVERY_GROUP,{c->net_type,c->key,static_cast<std::uint8_t>(std::atoi(tail.c_str())),static_cast<std::uint8_t>(tail.find('/')==std::string::npos?0:std::atoi(tail.c_str()+tail.find('/')+1))}));
+                                    else std::cout<<"TOURNAMENT_TEST no challenge "<<head.substr(6)<<'\n';}
+                                else if(head.starts_with("role=")&&online.tournament()){for(const auto& p:online.tournament()->people)if(p.name==head.substr(5))online.tournament_command(tn::set_role(p.user_id,static_cast<tn::Role>(std::atoi(tail.c_str()))));}
+                                std::cout<<"TOURNAMENT_TEST "<<cmd<<": the bracket is "<<(tournament_screen.is_open()?"open":"shut")<<", "<<tournament_screen.headline()[0]<<'\n';}
+                        }
+                        if(viewer.key_pressed(VK_TAB)){
+                            if(tournament_screen.is_open()||(over_game&&online_play::Session::instance().tournament()))tournament_screen.toggle(); // ==== tournament ====
+                            else if(menu->pb_is_open())menu->pb_close();else if(pb_can_open)menu->pb_open();}
                         { // test hook (hidden runs): SKATE3_TEST_PB="FRAME:command,..." at presented frames: open, sessions, close, up, down, a, b, y,
                           // shot=<png> (a picture), log (what it shows)
                             static const std::vector<std::pair<std::uint64_t,std::string>> pb_test=[]{
@@ -19033,6 +19134,33 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if (foreground && !lock) last_cursor = cursor;
                 }
                 namespace mc=viewer::manual_cam;
+                const auto load_manual_cam_tuning=[&]{
+                    if(!debug_cam_tuning&&options.game_big_dir)try{ // CameraPresentation::mDebugAttribs (ctor 8279FB38..50)
+                        const auto db_shared = assets::shared_attrib_database(*options.game_big_dir/"db.big"); const auto& db = *db_shared;
+                        if(const auto* row=db.find_collection(mc::vault_class,mc::vault_collection)){
+                            const auto value=[&](std::uint64_t key)->std::optional<float>{const auto v=db.resolve_field(*row,key);if(!v||!v->value)return std::nullopt;return v->value->as_float();};
+                            const auto v_boost=value(mc::field_boost),v_dead=value(mc::field_dead_zone),v_turn=value(mc::field_turn),v_base=value(mc::field_base);
+                            if(v_boost&&v_dead&&v_turn&&v_base)debug_cam_tuning=mc::Tuning{*v_boost,*v_dead,*v_turn,*v_base};
+                        }
+                    }catch(const std::exception& e){std::cout<<"DEBUG_CAMERA Vault unreadable: "<<e.what()<<'\n';}};
+                const auto manual_cam_frame=[](const FreeFlyCamera& c,float fov_degrees){ // the camera's matrix, its roll too
+                    const Vec3 fw=c.forward();Vec3 up{0.f,1.f,0.f};
+                    if(c.roll!=0.f){const float cr=std::cos(c.roll),sr=std::sin(c.roll);const Vec3 k=cross(fw,up);const float d=dot(fw,up)*(1.f-cr);
+                        up={up.x*cr+k.x*sr+fw.x*d,up.y*cr+k.y*sr+fw.y*d,up.z*cr+k.z*sr+fw.z*d};}
+                    return mc::from_view({c.position.x,c.position.y,c.position.z},{fw.x,fw.y,fw.z},{up.x,up.y,up.z},fov_degrees);};
+                const auto manual_cam_view=[](DebugCamera& of){ // the view the renderer draws (sub_82672178: mManualCam; GetFOVY 827A0DD8: its mFOV)
+                    const auto an=mc::angles(of.frame);auto& v=of.camera;of.previous=v;
+                    v.position={of.frame.w[0],of.frame.w[1],of.frame.w[2]};v.yaw=an.yaw;v.pitch=an.pitch;v.roll=an.roll;
+                    v.fov_y=of.frame.fov_degrees*0.017453292519943295f;};
+                const auto manual_cam_pad=[](const XINPUT_GAMEPAD& g){
+                    const auto held=[&](WORD bit){return (g.wButtons&bit)?1.f:0.f;};
+                    mc::Pad p;
+                    p.ls_ud=viewer::host::axis(g.sThumbLY,0);p.ls_lr=viewer::host::axis(g.sThumbLX,0);
+                    p.rs_ud=viewer::host::axis(g.sThumbRY,0);p.rs_lr=viewer::host::axis(g.sThumbRX,0);
+                    p.dpad_ud=held(XINPUT_GAMEPAD_DPAD_UP)-held(XINPUT_GAMEPAD_DPAD_DOWN);
+                    p.zoom=held(XINPUT_GAMEPAD_DPAD_RIGHT)-held(XINPUT_GAMEPAD_DPAD_LEFT);
+                    p.speed=static_cast<float>(g.bRightTrigger)/255.f;
+                    return p;};
                 // ==== debug camera ==== an On the Graphics Overhaul had saved for its old Debug Camera row comes over once
                 if(assets::take_carried_debug_camera_setting()&&!debug_camera_enabled)set_debug_camera(true,"the Graphics Overhaul's old setting");
                 // D-pad Left + right stick click toggles it like F2 while Control Settings > Debug Camera is on (not while a mod's editor
@@ -19058,20 +19186,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     (apply_camera_request || manual_camera_toggle)) {
                     if(debug_cam){debug_cam_fov=debug_cam->frame.fov_degrees;debug_cam.reset();std::cout<<"DEBUG_CAMERA off (F2), the skater stays\n";}
                     else{
-                        if(!debug_cam_tuning&&options.game_big_dir)try{ // CameraPresentation::mDebugAttribs (ctor 8279FB38..50)
-                            const auto db_shared = assets::shared_attrib_database(*options.game_big_dir/"db.big"); const auto& db = *db_shared;
-                            if(const auto* row=db.find_collection(mc::vault_class,mc::vault_collection)){
-                                const auto value=[&](std::uint64_t key)->std::optional<float>{const auto v=db.resolve_field(*row,key);if(!v||!v->value)return std::nullopt;return v->value->as_float();};
-                                const auto v_boost=value(mc::field_boost),v_dead=value(mc::field_dead_zone),v_turn=value(mc::field_turn),v_base=value(mc::field_base);
-                                if(v_boost&&v_dead&&v_turn&&v_base)debug_cam_tuning=mc::Tuning{*v_boost,*v_dead,*v_turn,*v_base};
-                            }
-                        }catch(const std::exception& e){std::cout<<"DEBUG_CAMERA Vault unreadable: "<<e.what()<<'\n';}
+                        load_manual_cam_tuning();
                         if(!debug_cam_tuning)std::cout<<"DEBUG_CAMERA unavailable: no Manual Cam tuning (debugmanager D7EDBD362D7D2152) in db.big\n";
                         else{ // SetManualCamMode 827A0260: the current camera matrix (its roll too); the frame keeps its own FOV
-                            const auto& c=viewer.camera();const Vec3 fw=c.forward();Vec3 up{0.f,1.f,0.f};
-                            if(c.roll!=0.f){const float cr=std::cos(c.roll),sr=std::sin(c.roll);const Vec3 k=cross(fw,up);const float d=dot(fw,up)*(1.f-cr);
-                                up={up.x*cr+k.x*sr+fw.x*d,up.y*cr+k.y*sr+fw.y*d,up.z*cr+k.z*sr+fw.z*d};}
-                            debug_cam=DebugCamera{mc::from_view({c.position.x,c.position.y,c.position.z},{fw.x,fw.y,fw.z},{up.x,up.y,up.z},debug_cam_fov),c,c,
+                            const auto& c=viewer.camera();
+                            debug_cam=DebugCamera{manual_cam_frame(c,debug_cam_fov),c,c,
                                 found_slot>=0?pad_state.Gamepad.wButtons:WORD{0}};
                             std::cout<<"DEBUG_CAMERA on at "<<c.position.x<<','<<c.position.y<<','<<c.position.z<<" (TU3 Manual Cam: fov "<<debug_cam_fov<<", Vault boost "
                                      <<debug_cam_tuning->boost<<" dead zone "<<debug_cam_tuning->dead_zone<<" turn "<<debug_cam_tuning->turn<<" base "<<debug_cam_tuning->base<<")\n";
@@ -19080,15 +19199,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 }
                 if(debug_cam){
                     const XINPUT_GAMEPAD g=found_slot>=0?pad_state.Gamepad:XINPUT_GAMEPAD{};
-                    const auto held=[&](WORD bit){return (g.wButtons&bit)?1.f:0.f;};
                     // The pad stage between XInput and cInputMap is not recovered (PROVISIONAL): raw -1..1 sticks, RT 0..1; the
                     // Manual Cam applies its own dead zone. input.cfg: ManualCamSpeed = RTrigger, ManualCamZoom = DPadR - DPadL.
-                    mc::Pad p;
-                    p.ls_ud=debug_camera_test?1.f:viewer::host::axis(g.sThumbLY,0);p.ls_lr=viewer::host::axis(g.sThumbLX,0);
-                    p.rs_ud=viewer::host::axis(g.sThumbRY,0);p.rs_lr=viewer::host::axis(g.sThumbRX,0);
-                    p.dpad_ud=held(XINPUT_GAMEPAD_DPAD_UP)-held(XINPUT_GAMEPAD_DPAD_DOWN);
-                    p.zoom=held(XINPUT_GAMEPAD_DPAD_RIGHT)-held(XINPUT_GAMEPAD_DPAD_LEFT);
-                    p.speed=debug_camera_test?.5f:static_cast<float>(g.bRightTrigger)/255.f;
+                    mc::Pad p=manual_cam_pad(g);
+                    if(debug_camera_test){p.ls_ud=1.f;p.speed=.5f;}
                     if (!light_panel.title.empty()) {
                         p.ls_ud = mod_pad.move_y; p.ls_lr = mod_pad.move_x;
                         p.rs_ud = mod_pad.look_y; p.rs_lr = mod_pad.look_x;
@@ -19107,11 +19221,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         debug_cam->frame = mc::from_view({(*at)[0],(*at)[1],(*at)[2]},{(*at)[3],(*at)[4],(*at)[5]},{0.f,1.f,0.f},debug_cam->frame.fov_degrees);
                     else if (!light_panel.modal)
                         mc::step(debug_cam->frame,p,*debug_cam_tuning,static_cast<float>(frame_seconds)*30.f,false); // INFERRED 30 Hz presentation
-                    { // the view the renderer draws (sub_82672178: mManualCam; GetFOVY 827A0DD8: its mFOV)
-                        const auto an=mc::angles(debug_cam->frame);auto& v=debug_cam->camera;debug_cam->previous=v;
-                        v.position={debug_cam->frame.w[0],debug_cam->frame.w[1],debug_cam->frame.w[2]};v.yaw=an.yaw;v.pitch=an.pitch;v.roll=an.roll;
-                        v.fov_y=debug_cam->frame.fov_degrees*0.017453292519943295f;
-                    }
+                    manual_cam_view(*debug_cam);
                     const bool b_pressed=(g.wButtons&XINPUT_GAMEPAD_B)&&!(debug_cam->previous_buttons&XINPUT_GAMEPAD_B);
                     const bool a_pressed=(g.wButtons&XINPUT_GAMEPAD_A)&&!(debug_cam->previous_buttons&XINPUT_GAMEPAD_A);
                     debug_cam->previous_buttons=g.wButtons;
@@ -19141,6 +19251,20 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(found_slot>=0)pad_state.Gamepad={}; // the frame's other readers see a neutral pad
                     for(auto& fp:frame_pads)if(fp)*fp=gs::PadState{0,0,0,0,0,0,0,fp->subtype_7};
                 }
+                // ==== tournament ==== a commentator's camera: Y takes it from the view on show or gives it back, X puts it where the watched
+                // player's is. The debug camera's flight, with the game running.
+                caster_pressed=caster_pad?static_cast<WORD>(tournament_pad.wButtons&~caster_before):WORD{0};caster_before=caster_pad?tournament_pad.wButtons:WORD{0xFFFF};
+                if(!caster)caster_cam.reset();
+                else if(caster_pressed&XINPUT_GAMEPAD_Y){
+                    load_manual_cam_tuning();
+                    if(caster_cam)caster_cam.reset();
+                    else if(debug_cam_tuning){const auto& c=viewer.camera();caster_cam=DebugCamera{manual_cam_frame(c,c.fov_y*57.29578f),c,c};}
+                    std::cout<<"ONLINE commentator: "<<(caster_cam?"free camera":"spectating")<<'\n';}
+                if(caster_cam){
+                    if((caster_pressed&XINPUT_GAMEPAD_X)&&online_spectate_camera){const auto& c=*online_spectate_camera;caster_cam=DebugCamera{manual_cam_frame(c,c.fov_y*57.29578f),c,c};}
+                    if(caster_pad)mc::step(caster_cam->frame,manual_cam_pad(tournament_pad),*debug_cam_tuning,static_cast<float>(frame_seconds)*30.f,false);
+                    manual_cam_view(*caster_cam);}
+                if(caster_pressed&(XINPUT_GAMEPAD_X|XINPUT_GAMEPAD_Y|XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_RIGHT_SHOULDER))tournament_screen.commentator_changed();
                 // Let the mod raycast from this frame's Manual Cam pose. A stick-click camera toggle takes effect next frame.
                 assets::set_debug_camera_active(debug_cam.has_value());
                 mod_manager.frame(raw_frame_seconds,mod_pad);
@@ -20700,6 +20824,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 WORD menu_buttons=found_slot>=0?pad_state.Gamepad.wButtons:0;
                 if(pb_pad_held)menu_buttons=pb_pad.wButtons; // ==== PB Leaderboard ==== the overlay's pad (the frame's readers see a neutral one)
                 if(test_pad_frames>0){menu_buttons|=test_pad_buttons;if(--test_pad_frames==0)test_pad_buttons=0;} // test aid: --menu-input padbtn=
+                menu_buttons&=static_cast<WORD>(~tournament_swallow); // ==== tournament ==== (the bracket's or the commentator's)
                 // ==== online chat ==== T in an online game opens the chat prompt (PC addition, the Skate 2 Rust port's key and rule:
                 // once the server said ChatEnabled). It is the game's keyboard stand-in over the RUNNING game, not a pause: the pad
                 // keeps playing, the keyboard types, Enter sends the line (trimmed; an empty one sends nothing), Esc cancels. The T
@@ -20790,7 +20915,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         if(viewer.key_pressed(VK_RETURN))menu_buttons|=XINPUT_GAMEPAD_A;
                         if(viewer.key_down(VK_RETURN))menu_buttons&=~XINPUT_GAMEPAD_START;
                         if(viewer.key_pressed(VK_ESCAPE))menu_buttons|=XINPUT_GAMEPAD_B;}
-                    else if(viewer.key_pressed(VK_ESCAPE)&&!menu->chat_typing()&&!menu->cas_open()&&!menu->replay_active()&&!debug_cam&&!scene_picker)
+                    else if(viewer.key_pressed(VK_ESCAPE)&&!menu->chat_typing()&&!menu->cas_open()&&!menu->replay_active()&&!debug_cam&&!scene_picker&&!tournament_up)
                         menu_buttons|=XINPUT_GAMEPAD_START;
                 }
                 if(menu_test_pad.frames>0&&--menu_test_pad.frames==0)std::cout<<"MENU_INPUT "<<viewer.presented_frames()<<" pad released\n";
@@ -21291,6 +21416,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(menu_test_wheel!=0.f){mods_wheel+=menu_test_wheel;menu_test_wheel=0.f;}
                     menu->mods_mouse(mods_pointer,mods_down,mods_wheel);
                     menu->pb_mouse(mods_pointer,mods_down,mods_wheel); // ==== PB Leaderboard ==== the overlay's rows and buttons (open only)
+                    tournament_screen.mouse(mods_pointer,mods_down,mods_wheel); // ==== tournament ==== (open only)
                     bool mouse_pad_menu=false; // ==== mouse ==== the game's own menus (menu_mouse.hpp); a challenge's start card reads the pad itself
 #if defined(SKATE3_HAS_MISSIONS)
                     mouse_pad_menu=mission_host&&mission_host->modal();
@@ -23239,6 +23365,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(online_spectate_camera){
                     viewer.set_gameplay_camera(*online_spectate_camera);viewer.set_gameplay_camera_previous(online_spectate_previous?*online_spectate_previous:*online_spectate_camera);
                     frame_camera=*online_spectate_camera;}
+                if(caster_cam){viewer.set_gameplay_camera(caster_cam->camera);viewer.set_gameplay_camera_previous(caster_cam->previous);frame_camera=caster_cam->camera;} // ==== tournament ==== a commentator's own
                 // ==== online ==== the round's scene on show: its ICE camera (hard cuts, no motion blur across them) and the take's
                 // grade, as Party Play's intro above; before the view on another player, as the Rust port's online_view has it.
                 if(online_host)if(const auto online_shot=online_show.camera()){
@@ -23405,6 +23532,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 else if(debug_cam)viewer.set_stream_focus(std::array<float,3>{debug_cam->camera.position.x,debug_cam->camera.position.y,debug_cam->camera.position.z});
                 else if(plugin_focus)viewer.set_stream_focus(*plugin_focus); // ==== plugins ==== the world streams round the player a plugin mod moves
                 else if(fixed_camera_at)viewer.set_stream_focus(std::array<float,3>{fixed_camera_at->x,fixed_camera_at->y,fixed_camera_at->z});
+                else if(caster_cam)viewer.set_stream_focus(std::array<float,3>{caster_cam->camera.position.x,caster_cam->camera.position.y,caster_cam->camera.position.z}); // ==== tournament ====
                 else if(online_spectate_focus)viewer.set_stream_focus(*online_spectate_focus); // ==== online ==== the skater being watched (the frame's before; empty again when the watching ends)
                 else{
                     // The skater (local_skater): the board while he's on it, his own body once he's away from it. With the board's
@@ -23621,6 +23749,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 menu->set_party_play_plus(party_play_plus_on(mod_launcher)); // ==== Better Party Play ====
                 if(!menu->party_round_count)menu->party_round_count=[](const std::string& c){const auto& m=party_play::one_up_round_counts();const auto it=m.find(c);return it==m.end()?0:it->second;};
                 menu->set_online_host_rows(online_in&&online_for_menu.challenge_option_kind()!=0,online_in&&online_for_menu.end_challenge_offered(),online_in?online_for_menu.lobby_code():0,online_for_menu.custom_physics_offered()?int(online_for_menu.custom_physics()):-1); // ==== online 0.3.6 ==== (==== custom physics ====)
+                menu->set_tournament_rows(mod_manager.is_running("tournaments")&&online_in&&online_for_menu.is_host()&&online_for_menu.tournaments_offered()&&!online_for_menu.tournament()&&!online_for_menu.round_busy(),online_in&&online_for_menu.tournament()); // ==== tournament ==== (starting one: Tournaments.sce, plugins/tournaments; whoever joins one needs no pack)
                 menu->set_online_signed_in(online_for_menu.connected()); // ==== EA Nation sign-out ==== the Options tab's Sign in / Sign out row
                 { // ==== update check ==== the Check for Updates row's subtext is this build's version (its release's tag once known: the
                   // launcher's last answer, gamedata\launcher\data\update-releases.json, or a check's); a check's answer in Skate 3's own
@@ -24210,19 +24339,26 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             std::cout<<"ONLINE spawn on "<<online_to->name<<'\n';
                         }else{online_notices.push_back("Can't spawn on that player right now");std::cout<<"ONLINE spawn on player: refused\n";}
                     }
+                    // ==== tournament ==== a commentator watches: one of the match's two, or anyone between the matches; RB / LB change to another
+                    if(caster&&online.tournament()){
+                        const int caster_step=caster_pressed&XINPUT_GAMEPAD_RIGHT_SHOULDER?1:caster_pressed&XINPUT_GAMEPAD_LEFT_SHOULDER?-1:0;
+                        if(const auto to=viewer::commentator_watch(*online.tournament(),online_watchable,online_free_watch,caster_step);to!=online_free_watch){
+                            online_free_watch=to;online_free_lost=0;tournament_screen.commentator_changed();}
+                    }
                     if(online_free_watch){
                         static bool online_free_b_before=true;
                         const WORD online_free_buttons=(found_slot>=0?pad_state.Gamepad.wButtons:0)|online_test_pad;
                         const bool online_free_b=(online_free_buttons&XINPUT_GAMEPAD_B)!=0;
-                        const bool online_free_stop_key=(online_free_b&&!online_free_b_before)||(!online_chat_keys&&viewer.key_pressed(VK_BACK));
+                        const bool online_free_stop_key=!caster&&((online_free_b&&!online_free_b_before)||(!online_chat_keys&&viewer.key_pressed(VK_BACK)));
                         online_free_b_before=online_free_b;
                         for(const auto& online_v:online_views)if(online_v.user_id==online_free_watch&&!online_v.pose.empty()&&online_v.camera){online_free_view=&online_v;break;}
                         online_free_lost=online_free_view?0:online_free_lost+1;
                         const char* online_free_end=online_free_stop_key?"Stopped watching":!online.in_game()?"":(online_host&&online_host->running())?"Your round started: no longer watching":online_free_lost>90?"The player you watched is gone":nullptr;
                         if(online_free_end){online_free_watch=0;online_free_view=nullptr;online_free_lost=0;
-                            if(*online_free_end)online_notices.push_back(online_free_end);std::cout<<"ONLINE spectate (free skate): ended ("<<(*online_free_end?online_free_end:"left the session")<<")\n";}
+                            if(*online_free_end&&!caster)online_notices.push_back(online_free_end);std::cout<<"ONLINE spectate (free skate): ended ("<<(*online_free_end?online_free_end:"left the session")<<")\n";}
                     }
-                    online_free_pinned=online_free_view!=nullptr;
+                    online_free_pinned=online_free_view!=nullptr||caster; // (==== tournament ==== a commentator's skater stands, unseen)
+                    caster_watched=online_free_view?online_free_view->name:std::string();
                     const bool online_watching=online_round_watching||online_free_view;
                     const auto online_is_watched=[&](const online_play::RemoteView& online_v){return (online_round_watching&&online_v.round_index==online_view_player)||(online_free_view&&online_v.user_id==online_free_watch);};
                     online_spectate_previous=online_watching?online_spectate_camera:std::nullopt;online_spectate_camera.reset();online_spectate_focus.reset();
@@ -24503,7 +24639,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             // led its camera by a frame's travel, which shook with every uneven frame time. Only while that camera is
                             // the one on show (not a scene's shot or another view set after it). SKATE3_ONLINE_LATE_CAMERA=1: as before (A/B).
                             {static const bool online_late_camera=[]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_ONLINE_LATE_CAMERA")==0&&e&&*e=='1';std::free(e);return on;}();
-                                if(!online_late_camera&&frame_camera&&online_spectate_previous&&frame_camera->position.x==online_spectate_previous->position.x&&frame_camera->position.y==online_spectate_previous->position.y
+                                if(!online_late_camera&&!caster_cam&&frame_camera&&online_spectate_previous&&frame_camera->position.x==online_spectate_previous->position.x&&frame_camera->position.y==online_spectate_previous->position.y
                                    &&frame_camera->position.z==online_spectate_previous->position.z&&frame_camera->yaw==online_spectate_previous->yaw&&frame_camera->pitch==online_spectate_previous->pitch){
                                     viewer.set_gameplay_camera(sc);viewer.set_gameplay_camera_previous(*online_spectate_previous);frame_camera=sc;}}
                             online_spectate_focus=std::array<float,3>{view.root[12],view.root[13],view.root[14]}; // the stream focus follows the watched skater (the next frame's)
@@ -24881,6 +25017,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             else if(online_action=="CopyLobbyCode"){if(const auto code=online.lobby_code())viewer.text_clipboard().set(std::to_string(code));} // ==== lobby codes ==== Host Actions' lobby code line
                             else if(online_action=="HostCustomPhysics"){if(!online.set_challenge_option(online_play::net::option::CUSTOM_PHYSICS,online.custom_physics()?0u:1u))online_notices.push_back("Only the host changes the session");} // ==== custom physics ==== Host Actions: Allow / Disable Custom Physics (the label follows the server's answer)
                             else if(online_action=="HostPrivacy"){if(!online.set_private(!online.game_private()))online_notices.push_back("Only the host changes the session");} // Host Actions: Make Session Private / Public
+                            else if(online_action=="Tournament")tournament_wanted=true; // ==== tournament ==== the bracket, once the menu is gone
+                            else if(online_action=="HostTournament"){ // Host Actions: this game becomes one, and its bracket opens
+                                online.tournament_command(online_play::net::tournament::open());tournament_wanted=true;if(menu->holds_game())menu->toggle();}
                             else if(online_action=="OnlineChallengeMap")online_notices.push_back("The Online Challenge Map needs the Challenge Map screen (the game's data)");
                             // ==== EA Nation sign-in / sign-out ==== (user, 2026-11-27: "make the sign out of ea nation actually do summit")
                             // the Options tab's row. Signed out ("Sign in to EA Nation"): signs in, the EA Nation popup over the crossbar.
@@ -25021,7 +25160,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // challenge's template Title, in a free skate the location's own Title. The round's block below drives the
                     // same movie while a round runs.
                     if(menu)if(auto* online_board=menu->hud_leaderboard_screen()){
-                        const bool online_lobby=online.in_game()&&!online_host&&!online.round_busy()&&!scene_picker; // not over Edit Skater's set
+                        const bool online_lobby=online.in_game()&&!online_host&&!online.round_busy()&&!scene_picker&&!online.tournament(); // (==== tournament ==== the bracket has the players)
+                        // not over Edit Skater's set
                         // The Coach Frank hint as the lobby is (re)entered (TU3 826E7120's tail: the host's 8270D398, a guest's
                         // 8270D258). HOST: TU3's attribute tests are not decoded, and its commonest hint (invite through the
                         // contacts menu) points at something the Skate 2 port's servers do not have, so the hints kept are the
@@ -25669,8 +25809,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         render_stream_focus=std::array<Vec3,2>{take_camera.position,hips};
                         static bool said=false;if(!said){said=true;std::cout<<"DEMO render: the editor's camera from "<<p<<" of the clip (type "<<static_cast<int>(replay::camera_type(take.camera.intervals[static_cast<std::size_t>(take.camera.at(p))].selectors))<<")\n";}}
                 }
-                if(const bool hide=assets::lamp_editor_panel().hide_player;hide!=editor_hides_player){viewer.set_player_hidden(hide||plugin_possess);editor_hides_player=hide;} // ==== challenge editor ==== the board too
-                if((park_editor::hand&&park_editor::hand->active())||plugin_possess||editor_hides_player||(g_location_photos&&!g_location_photos->current.empty()))viewer.set_character_joint_poses({}); // the editor: the skater is unspawned (==== plugins ==== a plugin mod has the player: his skater not drawn; ==== location photos ==== nor in the photos: set_player_hidden only takes his board)
+                if(const bool hide=assets::lamp_editor_panel().hide_player||caster;hide!=editor_hides_player){viewer.set_player_hidden(hide||plugin_possess);editor_hides_player=hide;} // ==== challenge editor ==== the board too
+                if((park_editor::hand&&park_editor::hand->active())||plugin_possess||assets::lamp_editor_panel().hide_player||(g_location_photos&&!g_location_photos->current.empty()))viewer.set_character_joint_poses({}); // the editor: the skater is unspawned (==== plugins ==== a plugin mod has the player: his skater not drawn; ==== location photos ==== nor in the photos: set_player_hidden only takes his board)
                 else if(!nis_player_joints.empty())viewer.set_character_joint_poses(std::move(nis_player_joints)); // ==== cutscenes ==== the player in the cast
                 else viewer.set_character_joint_poses(std::move(joints));
                 cigarette_smoke::show(viewer,viewer::host::PauseMenuHost::cas_session().record.smoke); // ==== cigarette smoke ==== (the Smoke row)
