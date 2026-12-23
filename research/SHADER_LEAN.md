@@ -1322,7 +1322,7 @@ and it adds like alot of debug shi we might need but also add in there shader co
     `pipeline <name> begin` / `end ms=`, from the compile threads; `still running:` every 5 s.
   - the frame statistics as with SKATE3_RENDER_STATS=1 and SKATE3_GPU_PASSES=1, a `VERBOSE hh:mm:ss frame= fps= tick= free_ram_mb=
     commit_free_mb=` line every 10 s, and the log flushed every second.
-  - NVIDIA only: the GPU markers as with SKATE3_GPU_CHECKPOINTS=1, so a lost device (VkResult -4) ends the log with `GPU_CHECKPOINT`
+  - (Every brand since 2026-12-23: research/GPU_COMPATIBILITY.md 4.) The GPU markers as with SKATE3_GPU_CHECKPOINTS=1, so a lost device (VkResult -4) ends the log with `GPU_CHECKPOINT`
     lines naming the frame and pass each pipeline stage last reached (2026-12-22; `GPU_CHECKPOINTS on` near the log's start).
   - Lines from the compile threads can land inside another thread's half-written line (the game's log is many threads on one
     stdout); that is why they are not always on.

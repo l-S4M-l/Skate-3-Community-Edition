@@ -22,6 +22,18 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+GRAPHICS CARD COMPATIBILITY SWEEP: AMD, INTEL, NVIDIA (2026-12-23, branch claude/modest-shamir-575fe2, side session of Core: S3CE; user:
+  "swarm the game for compatibility issues for amd cards intel cards anything to avoid this type of this"). research/GPU_COMPATIBILITY.md:
+  what the game needs, how the brands differ, every finding, the open ones, the testers wanted and a message to paste.
+- Fixed: a full AMD card no longer ends the game (what does not fit goes to the PC's memory); shader compiles without libraries (AMD, Intel)
+  share the threads and memory, keep each finished shader, try a failed set once more, and their bar counts what is done instead of
+  standing at 95 %; the game starts on Windows N; a lost window surface is made again; pipelines kept for another texture layout were
+  destroyed while kept; the Advanced Editor's look pictures were uploaded beside a frame being drawn; prop updates in order; a card is
+  checked before it is picked (`SKATE3_GPU=N`); a damaged map pack is refused; three small shader edges.
+- Logs: every card in the PC, `GPU_LOST` / `GPU_FAULT` for a lost card on any brand, `CRASH code= in <file>` for a crash in any DLL, on disk every second.
+- New: `render/card_limits.hpp` (every size the renderer asks of a card) and ctest `gpu_card_limits` against 28 real cards (`tests/rendering/gpu_cards.tsv`).
+  A size that grows with a map or a setting belongs there.
+- Checked: (being filled in)
 CHALLENGE PACKS: A 1-UP'S OWN ROUND STARTS, A DESCRIPTION AND A PICTURE; NO ROWS FOR WORLDS YOU DO NOT HAVE (2026-12-23, branch
   `challenge-pack-rounds`, side session of Core: S3CE; user: "fully revamp the carnival pack dlc 1ups and give it a name and stuff get it
   going"). docs/MODDING.md "Challenge packs", research/modding/CUSTOM_CHALLENGES.md "Round starts, text and pictures".
