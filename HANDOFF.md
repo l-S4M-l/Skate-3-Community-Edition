@@ -49,6 +49,20 @@ DRIFTY'S GITHUB MAIN f91263c9 MERGED (2026-12-23, branch `drifty-merge-dec23` fr
 - NOT checked: AMD and Intel cards, an RTX 50 card, a card that is really lost, playing by hand.
 - For everybody the first start of the next build compiles the shaders once more (Drifty's marks are a new pipeline cache name).
 - State: on CE main and GitHub.
+THE DEBUG CAMERA AND THE PARK EDITOR PUT YOU DOWN IN YOUR OWN STANCE (2026-12-23, branch `debug-cam-stance` from CE main 340e7dc2,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "spawning from debug cam puts you in goofy most times btw")
+- B / Esc in the F2 debug camera asked for foot 0, and foot 0 is goofy (1 = regular, `natural_checkpoint_stance`): a regular skater came out
+  goofy every time, a goofy one right. TU3's leftover Manual Cam passes the same 0 (827A0984), so it had been ported as it was. Now it asks
+  for the skater's own stance, as the Challenge Map, Party Play and a challenge's start do.
+- Leaving the skate.Park editor had the same 0, for the skater and for the session marker it leaves there. TU3 makes a NEW skater at that
+  point and asks for no stance (park_editor/entry_exit.md 3.6: the "FootForward 0" is only the new Actor's field), so his own there too.
+- Demos: the teleport's foot is in the file, so older ones still play back as recorded.
+- Checked: ctest 268 / 268 (-E world_query_candidate), no warnings. Hidden runs, a regular and a goofy skater, read from the push that follows
+  (A: B_PUSH_INTO regular, B_MONGO_PUSH_INTO goofy). Debug camera from riding forward, fakie, switch, on foot and on foot after a fakie landing:
+  main's code always goofy, now his own. Leaving the StartPark editor, then Go To Marker: the same, and the HUD's SWITCH sign is gone. A demo
+  with a debug camera put-down in it, recorded by main's code and by this one: each verifies on both.
+- NOT checked: with a controller. The user's own skater is goofy (it was right for them before), so it shows with a regular one.
+- State: branch only, not merged, not pushed. skate 3 cpp's main.cpp has the same three lines (12228, 16173, 16181 at f0e13de5).
 RTX 50 CRASH FIX: THE SLIM CHARACTER SHADER'S TEXTURE READS (2026-12-23, branch `rtx50-character-reads` from 0e907bfc = release v.0.5.0,
   worktree `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "FIRST MAJOR BUG fix this ... push out new playtest to github
   with only that fix")
