@@ -170,7 +170,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 74 | **In the two slide stances the flick is drawn the other way round**: Skate 1's `skater90.pat` holds the shapes of Skate 3's `skaterN90.pat` (52 of 62 within 0.3) and the other way about, while both graphs pick the stance alike. Shuvits are tighter (0.2, 0.25); five of the N90 flicks carry names nothing asks for, so they do nothing | The other way round, 78 shapes, shuvits 0.35 | Out of a nose or tail slide the thumb goes the other way. Its files are read, so it is as it was | no |
 | 75 | Late flips have 12 shapes. `skater_air.pat` | 21, nine of them looser copies | Late flips want a cleaner flick | no |
 | 76 | B or RB held changes nothing about a flick, and every recognised flick counts, a front or back flip too before the grab that starts it. 827D9900, 8241AF2C | Dark catch, filters. 82BA1C30, 8259B214..8259B758 | A flick is a flick | rows 36, 37 |
-| 79 | A **late flip** wants its own flick, the six shapes of `skater_air.pat`. Its action graph, `LateFlips` | An ordinary kickflip, heelflip, ollie or nollie flick in the air does it too. Its graph | A normal second flick in the air does nothing | OPEN |
+| 79 | A **late flip** wants its own flick, the six shapes of `skater_air.pat`. Its action graph, `LateFlips` | An ordinary kickflip, heelflip, ollie or nollie flick in the air does it too. Its graph | A normal second flick in the air does nothing | yes, its graph |
 
 ### Different in the code, the same through the numbers
 
