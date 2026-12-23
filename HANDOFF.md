@@ -38,7 +38,7 @@ RTX 50 CRASH FIX: THE SLIM CHARACTER SHADER'S TEXTURE READS (2026-12-23, branch 
   Skate 1's San Vanelona, Maloof Money Cup and MegaPark (skate.Park programs) on the trimmed shaders: 1,119 to 1,722 of 921,600 px differ, 1 to 13
   by more than 8 levels. `--validation` 0 messages at MegaPark and in Skate 1.
 - NOT checked: an RTX 50 card. This PC has an RTX 4070 Ti Super, where v.0.5.0 never crashed: an owner has to confirm it.
-- State: released code + this fix only = playtest 552564, for GitHub release v.0.5.1. Not in CE main yet.
+- State: released code + this fix only = playtest 552564, published on GitHub as v.0.5.1 (2026-12-23). Not in CE main yet; this branch is not pushed.
 
 DRIFTY'S GITHUB MAIN aa9de6c3 MERGED (2026-12-22, CE main session; user: "make sure everything is in main then make playtest")
 - His 8 commits since our push a758ca09: online Death Race and Hall of Meat, the bail's screen effect and bones x-ray, stumbles and bails, the
