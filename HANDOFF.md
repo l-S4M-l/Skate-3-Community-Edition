@@ -54,7 +54,11 @@ INVISIBLE BUT SOLID STREET OBJECTS: FIXED (2026-12-23, branch claude/nifty-samme
   0.11-0.13 ms a frame on average, 3.5-3.8 ms in a frame that swaps objects (32 in 900 frames, 1 before); one 24.8 ms prop upload in one
   round. Only where more than 49 objects are near; elsewhere the census changes as often as before. The new check costs nothing when off.
 - Open, as before: an object knocked away stays solid on foot at its old place until it is at rest.
-- State: committed locally, not pushed (the user: nothing before 14:00 on 2026-12-23). Then: fetch, merge main, build, ctest, push to main.
+- Merged with origin/main b64334c6 (4ab19573; only HANDOFF.md clashed) and checked again on the merged code: build/game Release, all targets, clean;
+  ctest -E world_query_candidate 270 / 270; main's rule against this one: University online on a local server 24 -> 0, Downtown's plaza 45 -> 0; at
+  objects that are there (bench, bike rack, barrier; walk, run, jump, grab) 12 of 12 runs identical. One grab differed at first: the PC was
+  full and the old build's first world copy landed at frame 185 instead of 0..15; three repeats of each build were identical.
+- State: committed locally, not pushed (the user: nothing before 14:00 on 2026-12-23). Then: fetch, merge main again if it moved, push to main.
 DRIFTY'S GITHUB MAIN f91263c9 MERGED (2026-12-23, branch `drifty-merge-dec23` from CE main 340e7dc2, worktree
   `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "merge driftys commits then push main")
 - Drifty's 30 commits since aa9de6c3: graphics card compatibility (AMD, Intel, a full card, a lost card), Shader Safe Mode, other players' trucks,
