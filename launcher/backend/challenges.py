@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Iterable
 
@@ -27,7 +27,6 @@ CHALLENGES_FOLDER = "challenges"  # in gamedata\ (challenges_folder), beside ska
 CHALLENGES_FILE = "mod/challenges.json"
 MAX_FILE = 16 << 20  # the game's limit (challenge_packs.hpp read)
 TYPES = {"1up", "one_up", "spot_battle", "own_the_spot", "session_spot", "manual_spot", "skate", "hall_of_meat"}  # challenge_packs.hpp type_of
-ONE_UP = {"1up", "one_up"}  # "starts": a 1-Up's round starts
 ID = re.compile(r"[a-z0-9_-]{1,64}")
 
 
@@ -70,10 +69,7 @@ def count_challenges(doc: Any) -> ChallengesCheck:
                 why = f"type {entry.get('type')} is not a Party Play game"
             elif not entry.get("world"):
                 why = "no world"
-            elif entry.get("type", "1up") in ONE_UP and "starts" in entry and not (
-                    isinstance(entry["starts"], list) and entry["starts"] and all(_spot(s) for s in entry["starts"])):
-                why = "its starts must be a list of positions, one a round"
-            elif not _spot(entry.get("start")) and not (entry.get("type", "1up") in ONE_UP and "starts" in entry):
+            elif not _spot(entry.get("start")):
                 why = "no start position"
             if why:
                 warnings.append(f"{name}: {why} (the game leaves it out)")
@@ -101,10 +97,7 @@ def check_challenges(raw: dict[str, Any], names: Iterable[str], read: Callable[[
         doc = json.loads(data.decode("utf-8-sig"))
     except (UnicodeDecodeError, ValueError) as error:
         raise ValidationError(f"{name}: not JSON the game reads ({error})") from None
-    check = count_challenges(doc)
-    entries = [e for g in doc["groups"] if isinstance(g, dict) for e in g.get("challenges") or []] + list(doc.get("worlds") or [])
-    missing = {str(e["picture"]) for e in entries if isinstance(e, dict) and e.get("picture") and f"mod/{e['picture']}".casefold() not in files}
-    return replace(check, warnings=check.warnings + tuple(f"the picture mod/{p} is not in the package" for p in sorted(missing)))
+    return count_challenges(doc)
 
 
 def challenges_folder(game_dir: Path) -> Path:

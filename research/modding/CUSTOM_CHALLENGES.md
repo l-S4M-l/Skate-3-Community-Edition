@@ -200,31 +200,6 @@ pressing escape do the same thing ... allow you to pack your challenges into a S
   ids (ModHost::maker_pack's `ids`). Pad Y on the card was not read before (its Search / Save Current hints did nothing on a pad);
   it is now, for all three.
 
-## Round starts, text and pictures (2026-12-23, branch `challenge-pack-rounds`)
-
-For a 1-Up whose three rounds start at three places (a prototype DLC's own spots). HOST.
-
-- **Before:** a pack's 1-Up ran on the first placed retail 1-Up (1up_sksc_01: five starts, five waiting spots), every one of them put at the
-  pack's one start, so its rounds could not move.
-- **`"starts"`** (challenge_packs.hpp Challenge::starts -> party_play::Host::Custom::rounds): `Host::custom_data` gives the game a
-  StartLocationRotation of its own, `<id>_startlocator_round_N`, one a start, and a WaitLocationRotation of one `<id>_waitlocator`: the
-  shape of the retail Downtown 1-Ups (1up_dwtn_01: 3 starts, 1 waiting spot). `Host::place_custom` places each by name, so Better Party
-  Play's chosen round (tweaks::with_round cuts the list to one) is at its own spot; `one_up_round_counts` gets the pack's count (the Round
-  row). Online: load_custom takes the same path; the key adds `/starts=` only when a pack has them, so every existing pack keeps its key.
-- **`"description"` / `"picture"`**: PartyPlaySetupScreen::Location and online_play ChallengeInfo carry them to both maps' rows. The
-  picture is a UI texture like a custom map's (PauseMenuHost::add_custom_map_picture, custom_picture_name(id)); a file outside the pack's
-  mod folder is refused.
-- **`"worlds"`**: a world's Locations row (the retail catalogue's map_districts: helper, description) in the pack's words, its picture by
-  PauseMenuHost::place_pictures.
-- **A world that is not installed:** Party Play listed the pack's row and A on Start did nothing ("no converted map or start"). Such rows
-  are left out now (main.cpp party_play_locations: WorldDirectory::map + map_available), as online already did.
-- **The Challenge Maker** shows none of these but keeps them when it saves or packs a challenge (ModChallenge::rounds / description /
-  picture, the file's `worlds`; Pack as .sce takes the picture files along). Round 1 follows the Start placed in the editor; Reset Options, or a
-  Start placed in another world, drops the other rounds.
-- **Older builds:** the fields are optional and unknown ones were always ignored, so an older build plays such a 1-Up with every round at
-  `start` (a pack should write `start` as well). Online the key differs by `/starts=`, so the two never meet in a round they would run
-  differently; the text and pictures are not in the key.
-
 ## Checks
 
 - `challenge_packs` (tools/deck_viewer/challenge_packs_tests.cpp): the format's rules, the folders, shared ids, the locator rows, and

@@ -14,7 +14,6 @@
 #include <cctype>
 #include <cstring>
 #include <filesystem>
-#include <map>
 #include <string>
 #include <vector>
 
@@ -40,15 +39,6 @@ inline json::Value spot_json(const std::array<float, 4>& s) {
     v.set("heading", s[3]);
     return v;
 }
-inline std::string utf8(const std::filesystem::path& p) { const auto s = p.generic_u8string(); return std::string(s.begin(), s.end()); }
-// The pack's "worlds" (challenge_packs.hpp WorldText) as its file has them; null when it has none.
-inline json::Value worlds(const std::filesystem::path& dir) {
-    try {
-        const auto doc = json::parse(cp::detail::read_text(dir / "mod" / "challenges.json", 16u << 20));
-        if (const auto* w = doc.get("worlds")) return *w;
-    } catch (const std::exception&) {}
-    return {};
-}
 } // namespace detail
 
 // The challenges saved in `dir` (none when it has no pack yet), in file order.
@@ -63,10 +53,7 @@ inline std::vector<ModChallenge> list(const std::filesystem::path& dir) {
         m.title = c.title;
         m.world = c.world;
         m.type = c.type == 32 ? "1up" : c.type == 4 ? "skate" : c.type == 33 ? "hall_of_meat" : c.session ? "session_spot" : c.manual ? "manual_spot" : "spot_battle";
-        m.start = detail::spot4(c.starts.empty() ? c.start : c.starts.front());
-        for (const auto& s : c.starts) m.rounds.push_back(detail::spot4(s));
-        m.description = c.description;
-        if (!c.picture.empty()) m.picture = detail::utf8(c.picture.lexically_relative(dir / "mod"));
+        m.start = detail::spot4(c.start);
         if (c.waits.empty()) m.waits[0] = detail::spot4(c.wait);
         for (std::size_t k = 0; k < c.waits.size() && k < m.waits.size(); ++k) m.waits[k] = detail::spot4(c.waits[k]);
         if (c.spot) m.spot = detail::spot4(*c.spot);
@@ -95,8 +82,8 @@ inline std::string id_for(const std::string& title, const std::vector<ModChallen
     }
 }
 
-// The pack file of `all` (format 1, one group: the pack's name is its header) with the pack's `worlds`.
-inline std::string file_text(const std::vector<ModChallenge>& all, const json::Value& worlds = {}) {
+// The pack file of `all` (format 1, one group: the pack's name is its header).
+inline std::string file_text(const std::vector<ModChallenge>& all) {
     auto doc = json::Value::object();
     doc.set("format", 1);
     doc.set("about", "Made in the game's Challenge Maker (Game Settings > Mods > Custom Challenges).");
@@ -110,13 +97,6 @@ inline std::string file_text(const std::vector<ModChallenge>& all, const json::V
         c.set("world", m.world);
         if (m.time_limit >= 1.0) c.set("time_limit", m.time_limit);
         c.set("start", detail::spot_json(*m.start));
-        if (!m.rounds.empty()) { // the first round is at the start the editor moves
-            auto a = json::Value::array();
-            for (std::size_t k = 0; k < m.rounds.size(); ++k) a.push(detail::spot_json(k ? m.rounds[k] : *m.start));
-            c.set("starts", std::move(a));
-        }
-        if (!m.description.empty()) c.set("description", m.description);
-        if (!m.picture.empty()) c.set("picture", m.picture);
         std::vector<std::array<float, 4>> waits; // the placed seats, in order
         for (const auto& w : m.waits) if (w) waits.push_back(*w);
         c.set("wait", detail::spot_json(waits.empty() ? *m.start : waits[0]));
@@ -140,7 +120,6 @@ inline std::string file_text(const std::vector<ModChallenge>& all, const json::V
     auto groups = json::Value::array();
     groups.push(std::move(group));
     doc.set("groups", std::move(groups));
-    if (worlds.is_array()) doc.set("worlds", worlds);
     return json::write(doc);
 }
 
@@ -171,7 +150,7 @@ inline bool write(const std::filesystem::path& dir, const std::vector<ModChallen
         info.set("description", "Challenges made in the game's Challenge Maker.");
         if (!detail::write_file(dir / "info.json", json::write(info))) return false;
     }
-    return detail::write_file(dir / "mod" / "challenges.json", file_text(all, detail::worlds(dir)));
+    return detail::write_file(dir / "mod" / "challenges.json", file_text(all));
 }
 
 // Saves `m` (a new one gets an id; an id saved before is replaced in place). Returns its id, empty when it is not saved (no name, no
@@ -227,19 +206,9 @@ inline std::filesystem::path pack_sce(const std::filesystem::path& dir, const st
     std::vector<std::uint8_t> rgba(64 * 64 * 4); // the launcher wants a thumb.png: a plain tile
     for (std::size_t i = 0; i < rgba.size(); i += 4) { rgba[i] = 40; rgba[i + 1] = 110; rgba[i + 2] = 130; rgba[i + 3] = 255; }
     const auto thumb = skate3::render::encode_png_rgba(rgba, 64, 64);
-    const std::string info_text = json::write(info), challenges_text = file_text(all, detail::worlds(dir));
-    std::map<std::string, std::string> pictures; // the pictures the packed challenges and the worlds name (cp::read: files of the pack only)
-    std::string problem;
-    if (const auto pack = cp::read(dir, problem)) {
-        const auto add = [&](const std::filesystem::path& file) {
-            if (!file.empty()) pictures[detail::utf8(file.lexically_relative(dir))] = cp::detail::read_text(file, 64u << 20);
-        };
-        for (const auto& w : pack->worlds) add(w.picture);
-        for (const auto& m : all) if (!m.picture.empty()) add(dir / "mod" / cp::detail::u8path(m.picture));
-    }
-    std::vector<std::pair<std::string, std::string_view>> entries{
+    const std::string info_text = json::write(info), challenges_text = file_text(all);
+    const std::vector<std::pair<std::string, std::string_view>> entries{
         {"info.json", info_text}, {"thumb.png", {reinterpret_cast<const char*>(thumb.data()), thumb.size()}}, {"mod/challenges.json", challenges_text}};
-    for (const auto& [path, bytes] : pictures) entries.emplace_back(path, bytes);
     // a stored (uncompressed) ZIP: each entry's local header and bytes, then the central directory and its end record
     std::string zip, central;
     const auto put = [](std::string& out, std::uint32_t v, int bytes) { for (int b = 0; b < bytes; ++b) out += static_cast<char>((v >> (8 * b)) & 0xffu); };

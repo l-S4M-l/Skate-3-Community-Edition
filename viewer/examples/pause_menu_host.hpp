@@ -678,9 +678,6 @@ public:
     static std::string custom_map_key(std::string map){
         for(auto& c:map)c=std::isalnum(static_cast<unsigned char>(c))?static_cast<char>(std::tolower(static_cast<unsigned char>(c))):'_';
         return map;}
-    static std::string custom_picture_name(const std::string& map){return "fe\\source\\images\\skatepark\\custom_"+custom_map_key(map);}
-    // ==== custom challenges ==== a Locations row ("fe:<record>") -> the picture a challenge pack gives its world ("worlds"), before the game's own
-    std::map<std::string,std::string> place_pictures;
     void add_custom_map_picture(const std::string& map,std::uint32_t pw,std::uint32_t ph,const std::vector<std::uint8_t>& rgba){
         static constexpr std::string_view folder="fe\\source\\images\\skatepark\\";
         if(!pw||!ph||rgba.size()<std::size_t(pw)*ph*4)return;
@@ -698,7 +695,7 @@ public:
             const std::size_t from=(std::size_t(std::min(ph-1,y*ph/dh))*pw+std::min(pw-1,x*pw/dw))*4,to=(std::size_t(y0+y)*w+x0+x)*4;
             for(std::size_t k=0;k<4;++k){out.rgba[to+k]=rgba[from+k];sum=(sum^rgba[from+k])*16777619u;}}
         out.name="custom_map_picture:"+map+":"+std::to_string(sum);
-        fe_images[custom_picture_name(map)]={add_texture(std::move(out)),w,h};
+        fe_images[std::string(folder)+"custom_"+custom_map_key(map)]={add_texture(std::move(out)),w,h};
     }
     bool same_ui_textures(const PauseMenuHost& other) const {
         if(pause_textures.size()!=other.pause_textures.size())return false;
@@ -1575,7 +1572,6 @@ public:
             const std::string title=at.title.empty()?"#"+at.challenge:at.title;
             Item row;row.mission_id="party:"+std::to_string(e)+":"+std::to_string(i);row.text=u16(title);row.description=u16(place.description);
             row.map_offset=place.map_offset;row.can_sign_up=false;row.options={"#Set Up Party"};
-            if(!at.image.empty())row.image=custom_picture_name(at.image); // ==== custom challenges ==== a pack challenge's picture
             return Row{sort_key(title),std::move(row)};};
         const auto part=[&](Item& category,const std::string& title,std::vector<Row> rows){ // a heading and its rows, by title
             if(rows.empty())return;
@@ -1707,7 +1703,6 @@ public:
         PartyMapPlace out;
         if(at.world=="SanVanelona")out.description="Skate 2's own spot in "+(at.world_title.empty()?std::string("New San Van"):at.world_title)+"."; // ==== Skate 2 Party Play ====
         if(at.challenge.starts_with("cc_"))out.description="From a challenge pack ("+at.world_title+"), played on the game's own rules at its spot."; // ==== custom challenges ====
-        if(!at.description.empty())out.description=at.description; // (the pack's own words)
         return out;}
     // A row picked on the Party Play map (PauseFrontEnd::party_pick): the setup page takes its challenge.
     bool take_party_pick(){
@@ -3650,7 +3645,6 @@ private:
             map_game_big_dir_=o.game_big_dir;
             challenge_map->location_image=[this](std::string_view id)->std::string{ // fe:<record> rows: the record's image field
                 if(!id.starts_with("fe:"))return {};
-                if(const auto own=place_pictures.find(std::string(id));own!=place_pictures.end())return own->second;
                 // ==== location photos ==== a generated one first (location_photo_name)
                 if(const auto own=location_photo_name(id);assets::has_image_resource("LP_"+own))return "fe\\ce\\"+own;
                 // ==== skate 1 world ==== a Skate 1 place: its photo in Skate 1's own front end (assets/skate1_world.hpp

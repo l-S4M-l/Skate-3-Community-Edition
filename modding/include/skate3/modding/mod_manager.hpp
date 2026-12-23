@@ -59,9 +59,6 @@ struct ModChallenge {
     std::array<float, 3> area_half{8.f, 6.f, 8.f};         // the spot's half sizes in metres
     bool anywhere = false;       // the spot is everywhere (as Smokey's sessions)
     double time_limit = 0.0;     // seconds a turn, 0: the retail game's own
-    // what the editor does not show but a save keeps (challenge_packs.hpp "starts", "description", "picture"):
-    std::vector<std::array<float, 4>> rounds; // a 1-Up's round starts, the first of them `start` (empty: every round at `start`)
-    std::string description, picture;         // picture: its file in the pack's mod folder
 };
 
 struct ModHost {

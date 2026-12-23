@@ -23,7 +23,6 @@ inline ::party_play::Host::Custom custom_of(const Challenge& c) {
     g.start = rows_of(c.start);
     g.wait = rows_of(c.wait);
     for (const auto& w : c.waits) g.waits.push_back(rows_of(w));
-    for (const auto& s : c.starts) g.rounds.push_back(rows_of(s));
     g.area = c.spot ? rows_of(*c.spot) : g.start;
     g.half = c.area_half;
     if (c.time_limit) g.fields.emplace_back("TimeLimit", ::party_play::V::number(*c.time_limit));
@@ -56,9 +55,6 @@ inline std::vector<std::pair<int, skate3::assets::PartyPlaySetupScreen::Location
             row.start = at;
             row.arrival_heading = c.start.heading * 3.14159265f / 180.f;
             row.world_title = c.group;
-            row.description = c.description;
-            if (!c.picture.empty()) row.image = c.id; // PauseMenuHost::custom_picture_name
-            if (!c.starts.empty()) ::party_play::one_up_round_counts()[c.id] = static_cast<int>(c.starts.size()); // Better Party Play's Round row
             out.push_back({list, std::move(row)});
         }
     return out;

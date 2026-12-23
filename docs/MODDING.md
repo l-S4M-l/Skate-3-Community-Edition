@@ -887,12 +887,6 @@ read). A checkout's game reads `challenges` beside the exe (the build puts Smoke
 - `start` / `wait`: a position in the world (metres) and a heading in degrees (0 faces +z, 90 faces +x); `wait` is optional (the start).
 - `waits`: up to four spots, each waiting player's own (player 1 at the first, ...; optional). Without it every waiting player stands
   beside `wait`. The Challenge Editor writes `wait` as the first of them too, for older builds.
-- `starts`: a 1-Up's round starts, one spot a round in turn, as the game's own 1-Ups move to another spot each round (optional; `start`
-  is then the first of them; write it too, an older build leaves a challenge without it out). The waiting spot serves every round, and Better Party Play's Round row picks one of
-  them. Without it every round starts at `start`. Only for a `1up`. An older build plays every round at `start`, and online the two builds
-  do not meet in it (the starts are part of the game's key); `description`, `picture` and `worlds` change nothing online.
-- `description`, `picture`: the text and the picture in the maps' details panel (optional). The picture is a PNG or JPEG in the pack's
-  `mod` folder (`"picture": "my_spot.jpg"`), 16:9; 1024 x 576 is plenty.
 - `time_limit`: seconds a turn (optional: the game's own for its kind).
 - `area`: the spot round the start (optional): `[x, y, z]` half sizes in metres, or `"anywhere"` (a line scores wherever it is landed and
   nothing is out of bounds, as in a 1-Up). Without it, a 16 x 12 x 16 m box. A Spot Battle's line must touch it to score; S.K.A.T.E.'s
@@ -937,15 +931,6 @@ Open Editor is the mouse and keyboard editor. Your skater is hidden and the came
 - Bottom left: Test saves it and starts Party Play with your Party Play page's players and settings. In the game, Return to Edit (bottom
   left) or Esc ends it and puts you back in the editor where you were.
 - Esc closes a popup, stops typing or cancels a drag, else goes back to the Challenge Maker page.
-
-A challenge whose world the player does not have (a DLC pack that is not installed) is not listed, in Party Play or online.
-
-`worlds` (optional, beside `groups`) gives a world's row in the Challenge Map's Locations your text and picture, for a DLC world whose own
-pack has only placeholders:
-
-```json
-"worlds": [{"world": "DIST_MyWorld", "helper": "Under the list", "description": "In the details panel", "picture": "my_world.jpg"}]
-```
 
 The launcher refuses a pack without `mod/challenges.json` or with a file that is not format-1 JSON, and warns about entries the game
 leaves out (the game's log says the same). See `research/modding/CUSTOM_CHALLENGES.md`.

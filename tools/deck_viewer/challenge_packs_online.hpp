@@ -42,14 +42,6 @@ inline std::string online_rules(const Pack& p, const Challenge& c) {
             key += at;
         }
     }
-    if (!c.starts.empty()) { // the same: only a pack with round starts gets "/starts="
-        key += "/starts=";
-        for (std::size_t k = 0; k < c.starts.size(); ++k) {
-            const auto& r = c.starts[k];
-            std::snprintf(at, sizeof at, "%s%.3f,%.3f,%.3f,%.2f", k ? ";" : "", r.position[0], r.position[1], r.position[2], r.heading);
-            key += at;
-        }
-    }
     return key;
 }
 

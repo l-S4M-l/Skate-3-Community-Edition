@@ -4618,7 +4618,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         online_play::ChallengeInfo online_c{online_ch.id,online_play::challenge_wire_key(online_ch.id+viewer::challenge_packs::online_rules(online_pk,online_ch),*online_net,&assets::attrib_hash64,false),
                             *online_net,online_st->second,"#"+online_ch.title};
                         online_c.pack=true;online_c.game_type=online_ch.type;online_c.group=online_ch.group;online_c.session_spot=online_ch.session; // (a Session Spot: CumulativeScoring, in its key too)
-                        online_c.description=online_ch.description;online_c.picture=!online_ch.picture.empty();
                         online_c.game=online_ch.world==assets::kSkate1WorldStem?1:online_ch.world==assets::kSkate2WorldStem||assets::find_skate2_dlc_world(online_st->second)?2:
                             assets::find_skate_it_world(online_ch.world)?7:3; // ==== skate it world ==== the Game row's Skate It (MissionHost::kOnlineGames 7)
                         online_list.push_back(std::move(online_c));++online_cc;}
@@ -5389,14 +5388,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 }
                 if(!custom_districts.empty())std::cout<<"CUSTOM_MAP locations: "<<custom_districts.size()<<" custom map(s) in the Challenge Map's Locations list"<<std::endl;
             }
-            // ==== custom challenges ==== the packs' "worlds": a world's Locations row in the pack's words (a DLC world whose own pack
-            // has only placeholder text); its picture below, with the challenges'
-            if(custom_challenges_on(mod_launcher))
-                for(const auto& p:viewer::challenge_packs::load(viewer::challenge_packs::roots(challenges_dirs,playtest_layout::executable_path().parent_path()),false))
-                    for(const auto& w:p.worlds)for(auto& d:catalog.map_districts){
-                        if(!viewer::host::WorldDirectory::same(d.world,w.world))continue;
-                        if(!w.helper.empty())d.helper=w.helper;
-                        if(!w.description.empty())for(auto& l:d.locations)l.description=w.description;}
             static bool reserved=false; // once, before anything points into the list: later scenes add without moving it
             if(!reserved){reserved=true;catalog.missions.reserve(catalog.missions.size()+512);}
             std::erase_if(catalog.missions,[](const skate3::missions::Mission& m){return m.id.starts_with("cm_");});
@@ -5664,16 +5655,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(menu)menu->set_called_skaters(lw_skate_with); // ==== Call Skater ==== spawned rows
 #if defined(SKATE3_HAS_MISSIONS)
             if(menu&&!menu->party_play_locations&&options.game_big_dir) // ==== Party Play ==== the setup's locations from the game data
-                menu->party_play_locations=[big=*options.game_big_dir,blender=blender_path,party_menu=menu.get(),challenge_roots=viewer::challenge_packs::roots(challenges_dirs,playtest_layout::executable_path().parent_path()),mods=mod_launcher,worlds]{auto lists=party_play::locations(big);
-                    // ==== custom challenges ==== the challenge packs' games (Smokey's Challenges ...), each in its type's list under its pack's group;
-                    // one whose world this install does not have (a DLC pack the player has not got) is left out, as online leaves it out
-                    if(custom_challenges_on(mods)){static bool logged=false;const bool log=!std::exchange(logged,true);
-                        std::map<std::string,bool> here;std::size_t missing=0;
-                        for(auto& [list,row]:viewer::challenge_packs::locations(viewer::challenge_packs::load(challenge_roots,log))){
-                            const auto [at,fresh]=here.try_emplace(row.world);
-                            if(fresh)at->second=viewer::map_available(worlds.map(row.world),big);
-                            if(at->second)lists[static_cast<std::size_t>(list)].push_back(std::move(row));else ++missing;}
-                        if(missing&&log)std::cout<<"PARTY_PLAY "<<missing<<" challenge pack games left out: their world is not installed\n";}
+                menu->party_play_locations=[big=*options.game_big_dir,blender=blender_path,party_menu=menu.get(),challenge_roots=viewer::challenge_packs::roots(challenges_dirs,playtest_layout::executable_path().parent_path()),mods=mod_launcher]{auto lists=party_play::locations(big);
+                    // ==== custom challenges ==== the challenge packs' games (Smokey's Challenges ...), each in its type's list under its pack's group
+                    if(custom_challenges_on(mods)){static bool logged=false;
+                        for(auto& [list,row]:viewer::challenge_packs::locations(viewer::challenge_packs::load(challenge_roots,!std::exchange(logged,true))))lists[static_cast<std::size_t>(list)].push_back(std::move(row));}
                     // ==== Skate 2 Party Play ==== Skate 2's own online games at San Vanelona's spots, each in its kind's list (skate2_party_play.hpp),
                     // titled from Skate 2's string tables (the localizer's last fallback; else the place's words)
                     try{party_play::skate2::append_locations(lists,[party_menu](const std::string& id){return party_menu->localize_utf8(id);});}
@@ -7110,24 +7095,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 const auto pictures=viewer::custom_map_pictures(paths); // (decoded once a run, on several threads)
                 for(std::size_t k=0;k<maps.size();++k)if(const auto& picture=pictures[k])menu->add_custom_map_picture(maps[k][0],picture->width,picture->height,picture->rgba);
             }
-#if defined(SKATE3_HAS_CHALLENGE)
-            { // ==== custom challenges ==== the challenge packs' pictures (a challenge's, a world's), decoded once a run
-                static std::map<std::filesystem::path,std::optional<assets::SkateTexture>> decoded;
-                const auto add=[&](const std::string& key,const std::filesystem::path& file){
-                    if(file.empty())return false;
-                    const auto [at,fresh]=decoded.try_emplace(file);
-                    if(fresh&&!(at->second=assets::decode_image_file(file)))std::cout<<"CHALLENGES cannot read the picture "<<file.string()<<'\n';
-                    if(at->second)menu->add_custom_map_picture(key,at->second->width,at->second->height,at->second->rgba);
-                    return at->second.has_value();};
-                menu->place_pictures.clear();
-                if(custom_challenges_on(mod_launcher))
-                    for(const auto& p:viewer::challenge_packs::load(viewer::challenge_packs::roots(challenges_dirs,playtest_layout::executable_path().parent_path()),false)){
-                        for(const auto& c:p.challenges)add(c.id,c.picture);
-                        for(const auto& w:p.worlds)if(add("cc_world_"+w.world,w.picture)&&retail_challenges)
-                            for(const auto& d:retail_challenges->catalog.map_districts)if(viewer::host::WorldDirectory::same(d.world,w.world))
-                                for(const auto& l:d.locations)menu->place_pictures[l.id]=viewer::host::PauseMenuHost::custom_picture_name("cc_world_"+w.world);}
-            }
-#endif
             // ==== button prompts ==== the PlayStation pad's pictures, decoded once and put beside the Xbox ones in every scene's
             // table: the PS3 game's own, built into the game (user, 2026-11-28: no PS3 copy needed), unless the player names a
             // PS3 copy of their own (ps3_files / --ps3-files, SKATE3_PS3_FILES). button_prompts = xbox never needs them.
@@ -23554,8 +23521,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 online_data.skate1.push_back({online_c.name,online_c.title_id.starts_with('#')?online_c.title_id.substr(1):online_c.title_id});continue;}
                             if(online_c.pack){ // ==== custom challenges online ==== in their type's list under their group, while the mod is on
                                 if(custom_challenges_on(mod_launcher))online_data.packs.push_back({online_c.name,online_c.title_id.starts_with('#')?online_c.title_id.substr(1):online_c.title_id,
-                                    online_c.group,online_c.net_type,online_c.game,online_c.session_spot,online_c.description,
-                                    online_c.picture?viewer::host::PauseMenuHost::custom_picture_name(online_c.name):std::string()});
+                                    online_c.group,online_c.net_type,online_c.game,online_c.session_spot});
                                 continue;}
                             if(online_c.skate2_own)continue; // ==== skate 2 world ==== New San Van's rows come from its place list (below)
                             if(const int online_t=online_type_of(online_c.net_type);online_t>=0)online_data.types[static_cast<std::size_t>(online_t)].challenges.push_back(online_c.name);

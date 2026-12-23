@@ -243,8 +243,6 @@ public:
     struct Custom {
         std::string id; int type = 4; sa::ParkRows area{}; std::array<float, 3> half{}; sa::ParkRows start{}, wait{};
         std::vector<sa::ParkRows> waits; // the waiting players' own spots by seat (a pack's "waits"); empty: side by side at `wait`
-        std::vector<sa::ParkRows> rounds; // a 1-Up's round starts (a pack's "starts"); empty: every round of the retail game's at `start`
-        std::string round_locator(std::size_t k) const { return id + "_startlocator_round_" + std::to_string(k + 1); }
         std::optional<sa::ParkRows> boundary; std::array<float, 3> boundary_half{};
         std::vector<std::pair<std::string, V>> fields;
         std::string title; // the box's s3_title: the game's title in the HUD (the leaderboard's Mission.GetTitle) as "#" text
@@ -274,7 +272,7 @@ public:
     }
     // `self` with the box's own values over the record's fields.
     static std::shared_ptr<const sm::ChallengeDataProvider> custom_data(std::shared_ptr<const sm::ChallengeDataProvider> base, const Custom& custom) {
-        if (custom.fields.empty() && custom.rounds.empty()) return base;
+        if (custom.fields.empty()) return base;
         struct Over final : sm::ChallengeDataProvider {
             std::shared_ptr<const sm::ChallengeDataProvider> base;
             std::vector<std::pair<std::string, V>> fields;
@@ -286,16 +284,6 @@ public:
         auto over = std::make_shared<Over>();
         over->base = std::move(base);
         over->fields = custom.fields;
-        if (!custom.rounds.empty()) { // its own rotation in place of the retail game's: a spot a round, one waiting spot (as 1up_dwtn_01's)
-            const auto locator = [](const std::string& name) { return V::table().set("Locator", V::string(name)); };
-            V starts = V::table(), waits = V::table();
-            for (std::size_t k = 0; k < custom.rounds.size(); ++k) starts.items.push_back(locator(custom.round_locator(k)));
-            starts.set("Count", V::number(static_cast<double>(custom.rounds.size())));
-            waits.items.push_back(locator(custom.id + "_waitlocator"));
-            waits.set("Count", V::number(1));
-            over->fields.emplace_back("StartLocationRotation", std::move(starts));
-            over->fields.emplace_back("WaitLocationRotation", std::move(waits));
-        }
         return over;
     }
     // The box's own values in a log line's words (" with TimeLimit 65, CumulativeScoring true"), empty when it has none.
@@ -368,10 +356,6 @@ public:
             if (taken) fields += std::string(fields.empty() ? "" : ", ") + f + " " + std::to_string(taken) + (boundary ? " (boundary)" : " (box)");
         }
         std::set<std::string> placed; // the first field that names a location decides what it is
-        for (std::size_t k = 0; k < custom.rounds.size(); ++k) { // (by name: a chosen round's record lists only its own)
-            placed.insert(custom.round_locator(k));
-            custom_location(index, custom.round_locator(k), custom.rounds[k]);
-        }
         const auto names = [&](const char* field, const sa::ParkRows& at, const std::vector<sa::ParkRows>& seats = {}) {
             const auto v = self.field(field);
             if (!v) return;
@@ -390,7 +374,6 @@ public:
         if (bounds) line += " (" + std::to_string(bounds) + " of them its boundary)";
         if (!fields.empty()) line += " [" + fields + "]";
         line += ", " + std::to_string(placed.size()) + " locations the map's start / wait markers";
-        if (!custom.rounds.empty()) line += " (" + std::to_string(custom.rounds.size()) + " round starts)";
         return {std::move(volumes), line};
     }
 

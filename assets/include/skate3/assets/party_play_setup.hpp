@@ -42,8 +42,7 @@ public:
     // stem, or "custom:" + a .blend) and start ("x,y,z"); arrival_heading (radians, Skate 1 Spot Battles) unset = the world's own;
     // world_title a custom map's title (its own, as the Locations list names it; empty for the game's worlds). session_spot: a Spot
     // Battle scored cumulatively (CumulativeScoring; a custom box of that kind), listed under Session Spots as retail's Versus does.
-    struct Location { std::string challenge, title, world, start; std::optional<float> arrival_heading; std::string world_title; bool session_spot = false;
-                      std::string description, image; }; // ==== custom challenges ==== a challenge pack's own text and picture for the map's details panel
+    struct Location { std::string challenge, title, world, start; std::optional<float> arrival_heading; std::string world_title; bool session_spot = false; };
     // A marquee skater: recipe ("mike_carroll"; "player" = The Legend, the player's own skater) and its name (a text id or "#...").
     struct Skater { std::string recipe, name_id; };
     std::function<std::vector<Skater>()> load_skaters;
