@@ -97,6 +97,28 @@ int main() {
         check(walls() == 0 && world.switched_off(ground) && !world.switched_off(0), "switch on: the slab is gone, the ground stays");
         skate3::invisible_walls_off = false;
     }
+    { // the street objects of a world copy (user 2026-12-23, invisible but solid): one that is not spawned is in no query
+        skate3::CollisionAsset street = asset;
+        street.triangles.push_back(tri({0.f, 0.f, 0.f}, {0.f, 0.f, 0.f}, {0.f, 0.f, 0.f}, 0, 901, 1)); // left out: the objects' starts move with it
+        std::vector<bw::BoardWorld::StreetObject> objects;
+        for (int k = 0; k < 2; ++k) {
+            objects.push_back({static_cast<std::uint32_t>(street.triangles.size()), 7u + static_cast<std::uint64_t>(k), {10.f * k, 0.f, 0.f}});
+            add_box(street.triangles, {10.f * k, 0.f, 0.f}, 1.f, 1.f, 1.f, 2);
+        }
+        std::size_t invalid = 0;
+        bw::BoardWorld world = bw::retail_collision_world(street, &invalid, objects);
+        const auto solid = [&](float x) { // triangles above the ground under a line through the box
+            std::size_t n = 0;
+            for (const auto i : world.line_candidates({x, 3.f, 0.f}, {x, -1.f, 0.f}, 0.1f)) n += i >= asset.triangles.size();
+            return n > 0;
+        };
+        check(invalid == 1, "the sliver is left out");
+        check(!solid(0.f) && !solid(10.f), "nothing spawned: neither object is solid");
+        world.show_street_objects([](const auto& o) { return o.id == 8u && o.at.x == 10.f; });
+        check(!solid(0.f) && solid(10.f) && !world.switched_off(0), "only the spawned object is solid, the ground always");
+        world.show_street_objects([](const auto& o) { return o.id == 7u; });
+        check(solid(0.f) && !solid(10.f), "taken away again: its place is free");
+    }
     const std::size_t static_count = asset.triangles.size();
     // the appended part: 300 boxes of a few sizes scattered over the map (DMO instances, all mesh 0 / cluster 0), then a 30 m long
     // strip of 600 triangles (a fused park: one mesh 0 / cluster 0)
