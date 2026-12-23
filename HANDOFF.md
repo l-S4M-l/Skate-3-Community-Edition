@@ -22,6 +22,31 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+EDIT SKATER: A LIST NO LONGER STANDS STILL WHILE AN ITEM LOADS (2026-12-23, branch `claude/hair-scroll-stuck-592a6d` from main d2084db5; user: a
+  list stood still on one item for a long time while scrolling). research/CREATE_A_SKATER.md "Item scrolling".
+- Cause: a Left / Right row wears each item it passes, and Edit Skater took no key until the new skater was on screen (as TU3). The items' files had
+  to wait for a busy disk: in a normal game 11 items in a row took 0.8 to 5.2 s each.
+- Fix: the keys go through, the newest pick is built next, a build that has taken 250 ms is given up for a newer one, Finish waits for the last pick.
+  Also: going back to the worn item before its neighbour's preview was in left the neighbour on show; a build that fails lets go at once (was 10 s);
+  a pack item's cloth links are packed without looking through every full octet (same lanes; not timed in the game).
+- Measured (hidden, 30 quick presses on Right, each file made 200 ms slower): before 15 steps, now 30. On the normal disk 30 steps, 30 skaters shown.
+- On a disk that slow the skater changes only when the presses stop: the ones passed by are given up. The row moves with every press.
+- Checked: build Release; ctest 273 / 273 (-E world_query_candidate) with the new `item_scroll`, which fails with the old key lock put back.
+- NOT checked: by hand with a pad; on a really slow disk (made up: `SKATE3_CAS_READ_DELAY_MS`); the item grids (Hats and so on) and Finish right after
+  a pick in the running game (Finish: only in `item_scroll`). Nothing is read ahead: on a busy disk an item still shows late.
+- State: local, not pushed when this was written.
+
+A PICKED HAIR COLOUR IS SEEN AS PICKED ON EVERY CUT (2026-12-23, same branch; the fix itself is 34afb9ca). research/modding/CUSTOM_COSMETICS.md
+  "Recolouring and hex colours".
+- Cause: since 41535ed0 the Hair slot stored every pick squared, which is right only for the game's own hair program. A Marquee cut (tinted whole) and
+  a hair with its own PBR maps take the colour as it is, so there a pick came out much too dark.
+- Fix: `cac::takes_program_tint(part)` asks the worn part; the sliders, the code row and a typed code use it (`CreateSkaterScreen::program_tint`).
+- Checked: ctest `custom_cosmetics` (new: the game's own hair, a Marquee cut, a hair with PBR maps); in Edit Skater, hidden: `#B8703A` typed for a
+  Marquee cut was a dark red before and is a copper now.
+- NOT checked: a hair with PBR maps in the running game (only the test); the sliders by hand. A colour picked for such a hair between the two commits
+  keeps its dark tint: pick it again.
+- State: as above.
+
 DRIFTY'S GITHUB MAIN e94184e0 MERGED (2026-12-23, branch `drifty-merge-dec23b` from CE main ab2c18e0, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "then push")
 - Drifty's 26 commits since b64334c6: HDR output, foliage seasons that differ, Street Lamps Auto off by day, picked colours seen as picked, street
