@@ -37,7 +37,7 @@ INVISIBLE BUT SOLID STREET OBJECTS: CAUSE FOUND BY READING, NO FIX YET (2026-12-
 - Fix in mind: `BoardWorld::switched_off` (offboard_contacts.hpp) already filters triangles at query time for No Invisible Walls, and
   line_candidates, its mesh walk and the thick-line path all ask it. Record each street object's triangle range with its locator id in the
   copy (live ones too; `retail_collision_world` leaves invalid triangles out, so source indices shift) and switch a range off while its
-  locator has no live object, updated in the census turn. respawn.hpp:216 falls back to all triangles without the filter: check it.
+  locator has no live object, updated in the census turn. (respawn.hpp's query goes through line_candidates too: every mesh's frame is the identity here.)
 - Also seen: `online_hidden` in `world_dmo_census` is one static flag for all maps, so travelling to another map while online takes nothing away there.
   In the user's log 9 objects were still live in University after AGPark.
 - Retail's full pool (TU3 826B9D58, priority from 82C4A130; not ported): priority = (e[+4] + e[+8] + e[+12]) x e[+16]. With no room, the first entry of
@@ -45,8 +45,9 @@ INVISIBLE BUT SOLID STREET OBJECTS: CAUSE FOUND BY READING, NO FIX YET (2026-12-
   distance and e[+16] depends on a view-direction test (INFERRED); the attribute names are not looked up. Without it, the fix
   makes an unspawned Downtown object absent, not visible.
 - Not looked at yet: opacity stuck at 0, Skate It / Skate 1 / 2 collision of left-out objects, challenge hulls, object materials in pictures.
+- The user, asked which maps: "Skate 3 maps". So University, Downtown and Industrial first, Skate It last (one map in the final sweep).
 - Next: a dev-switch check (solid on foot or on the board, not live or not in the upload), runs before the fix, the fix, a test, the sweep.
-- Build: this worktree has no `.deps`; configure with `-DSKATE3_DEPS_DIR="G:/Skate 3 recomp/Skate-3-Community-Edition/.deps"`. The first Release build was still running.
+- Build: this worktree has no `.deps`; configure with `-DSKATE3_DEPS_DIR="G:/Skate 3 recomp/Skate-3-Community-Edition/.deps"`. The unchanged Release build is done (2026-12-23 07:28, exit 0): use it for the runs before the fix.
 GRAPHICS CARD COMPATIBILITY SWEEP: AMD, INTEL, NVIDIA (2026-12-23, branch claude/modest-shamir-575fe2, side session of Core: S3CE; user:
   "swarm the game for compatibility issues for amd cards intel cards anything to avoid this type of this"). research/GPU_COMPATIBILITY.md:
   what the game needs, how the brands differ, every finding, the open ones, the testers wanted and a message to paste.
