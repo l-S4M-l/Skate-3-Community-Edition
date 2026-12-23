@@ -30,6 +30,9 @@ winter trees".
   Trunks and a hedge's solid sides get patches on their weather side. "Up" is the geometry's own (screen derivatives): the stored normals of the
   plaza's thin trunks point straight up and drew them white all over. The snow takes the leaf's own light
   (the lit pixel over the texel's albedo), so it works with Dynamic Lighting, at night and on the other games' scales.
+- **Cost**: compiled in only while a season 1..4 is on (`OFF_SEASON`, vk_renderer.cpp `map_frame_off`), so picking one compiles its shaders once.
+  With it compiled in and Original picked, main and this version run at the same moment were level at Downtown's trees (2560x1440: 3.02 / 3.50 ms, best
+  window / median, against 3.00 / 3.66; one after the other, on a busy card, it had read 0.5 ms slower). A season's own cost: not measured.
 - **Tried and left out: bare winter trees.** The leaf cards have no branches painted behind the leaves, so taking leaves away leaves crumbs in the
   air, and a higher alpha cut-out takes almost nothing away (the alpha is nearly on / off). A bare tree would need another texture
   (`sur_Foliage_Branch_02_D` is one) on the crown's cards.

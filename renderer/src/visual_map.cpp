@@ -47,7 +47,8 @@ Plant plant_kind(std::string_view diffuse, bool card, bool tree_effect) {
     };
     // what stands by a plant or is drawn with its effect, and the ground
     if (has({"treegrat", "treepot", "pottedplant", "treebase", "treecrack", "treedirt", "street", "planter", "sidewalk", "concrete", "brick", "door", "fence",
-             "rail", "gate", "sign", "light", "pipe", "metal", "banner", "trellis", "wiring", "crevice", "black", "tmoco", "terrain", "swatch", "shadow", "cars", "gravel", "obj_other"})) return Plant::none;
+             "rail", "gate", "sign", "light", "pipe", "metal", "banner", "trellis", "wiring", "crevice", "black", "tmoco", "terrain", "swatch", "shadow", "cars",
+             "gravel", "rock", "cliff", "obj_other"})) return Plant::none;
     if (has({"bark_", "_bark", "treebark", "poplarbark", "trunk", "palmbud", "baretree", "branch_02", "branch2"}) &&
         !has({"paperbark"})) return Plant::wood;
     const bool evergreen = has({"pine", "_fir", "spruce", "cedar", "redwood", "cypress", "palm", "banana", "yucca", "cactus", "joshua", "hedge", "ivy", "fern",

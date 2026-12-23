@@ -189,7 +189,8 @@ const uint OFF_DETAIL = 1u, OFF_REFINEMENTS = 2u, OFF_SKIN = 4u, OFF_LAMPS = 8u,
            OFF_WEATHER_WET = 1048576u, OFF_WEATHER_SNOW = 2097152u,
            // ==== fast compile ==== (research/SHADER_LEAN.md 36) the baked probes (host_probe_grid.w == 0: the map has no pack), and their
            // own picture in a program's cube lookups (neither Baked Cube Maps nor host_probe_window.z): each lookup has a copy of the code
-           OFF_PROBES = 536870912u, OFF_PROBE_PICTURE = 268435456u;
+           OFF_PROBES = 536870912u, OFF_PROBE_PICTURE = 268435456u,
+           OFF_SEASON = 134217728u; // the Foliage Season's Spring .. Winter (host_glow_params.z 1..4: host_season)
 // TU3's sky effect program (sky_defaultPS): Performance Mode keeps it, and the water's (s3_performance_keeps)
 const uint S3_SKY_PROGRAM = 1084421269u;
 // the plain path's light L (lit^2 x the exposures) brought to the programs': LIGHT x L^CONTRAST (fitted, see its use)
@@ -3050,8 +3051,8 @@ void main() {
     }
 #ifndef SKATE3_NATIVE_CHARACTER // (the actors' shader draws no plant)
     const int season = int(s3_frame.host_glow_params.z);
-    const uint plant = world_receiver && (m2.w & FLAG_COLORIZE) == 0u ? (m2.w >> 16) & 3u : 0u;
-    if (s3_lit_view && plant != 0u && season > 0 && season < 5) {
+    const uint plant = s3_on(OFF_SEASON) && world_receiver && (m2.w & FLAG_COLORIZE) == 0u ? (m2.w >> 16) & 3u : 0u;
+    if (s3_on(OFF_SEASON) && s3_lit_view && plant != 0u && season > 0 && season < 5) {
         const vec4 texel = textureGrad(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), uv, detail_du1, detail_du2);
         colour = host_season(colour, season, plant, materials[3u * material].z != 0u, texel, m.x, uv, detail_du1, detail_du2, world_position,
                              detail_dp1, detail_dp2, to_camera);
