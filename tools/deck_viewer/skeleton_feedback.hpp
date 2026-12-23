@@ -570,6 +570,7 @@ struct BoardGround {
     // by the wheel-line queries, but sourced from the actual physics reports).
     std::array<std::uint32_t, 4> wheel_audio_surfaces{};
     std::array<std::uint32_t, 3> part_audio_surfaces{};
+    std::array<std::uint32_t, 4> wheel_contact_surfaces{}; // S2 829829C0: the physics surface each touching wheel rests on, 0 = in the air
     // HOST switch (--host-board-own-contacts): the rider's own skeleton contacts count as board part contacts
     // (the reference's board_reports.rs routing, before the 82C07F38..7F4C entity test was ported).
     bool host_own_entity_contacts{};
@@ -599,6 +600,7 @@ struct BoardGround {
         valid_wheel_normals.fill(true);
         wheel_audio_surfaces = {};
         part_audio_surfaces = {};
+        wheel_contact_surfaces = {};
         float highest_y = -2.f;
         std::optional<std::size_t> highest_part;
         float minimum_projection = 1.f, maximum_projection = -1.f;
@@ -651,6 +653,7 @@ struct BoardGround {
                 contact.normal = report.normal;
                 contact.point = report.position;
                 contact.relative_velocity = report.relative_linear_velocity;
+                if (i < 4) wheel_contact_surfaces[i] = surface;
             }
             if (contact.normal[1] > highest_y) { highest_y = contact.normal[1]; highest_part = i; }
             contact.in_contact = true;

@@ -13558,7 +13558,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const auto& lines=riding->wheel_lines.physics_surfaces;
                     const bool water=(riding->ground.collision_flags&0x0200'0000u)!=0u;
                     publication.surfaces=true;
-                    publication.collision_surface_16=sfc::choose_surface(lines,contacts,water);
+                    // ==== skate 1 / 2 physics ==== S2 82983410: only the touching wheels count, no wheel down = smooth.
+                    const bool skate2_vote=graph->collections().physics_set()==PhysicsSet::skate2;
+                    publication.collision_surface_16=sfc::choose_surface(skate2_vote?riding->ground.wheel_contact_surfaces:lines,contacts,water);
                     if(publication.collision_surface_16!=last_collision_16){
                         ++surface_vote_changes;
                         std::cout<<"SURFACE tick "<<lab.ticks()<<": vote 82C08818 "<<last_collision_16<<" -> "<<publication.collision_surface_16<<" (wheel lines "
