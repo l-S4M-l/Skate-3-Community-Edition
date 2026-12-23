@@ -58,7 +58,9 @@ INVISIBLE BUT SOLID STREET OBJECTS: FIXED (2026-12-23, branch claude/nifty-samme
   ctest -E world_query_candidate 270 / 270; main's rule against this one: University online on a local server 24 -> 0, Downtown's plaza 45 -> 0; at
   objects that are there (bench, bike rack, barrier; walk, run, jump, grab) 12 of 12 runs identical. One grab differed at first: the PC was
   full and the old build's first world copy landed at frame 185 instead of 0..15; three repeats of each build were identical.
-- State: committed on its branch, not pushed. The hub chat (Core: S3CE) joins it with HDR on main, builds and tests both, and pushes at 15:23 on 2026-12-23.
+- Together with HDR (next entry), built and checked by the hub chat (Core: S3CE) on b64334c6: build/game Release, all targets, no warnings; ctest -E world_query_candidate
+  271 / 271; Downtown's plaza on foot: 0 solid and not drawn in 45 of 45 readings; University with HDR off and on, Downtown with HDR auto: --validation 0 messages, pictures right.
+- State: on main, pushed 2026-12-23 15:23 with HDR.
 HDR OUTPUT, AND WHY NVIDIA CLIPS LOOK WRONG (2026-12-23, branch claude/unruffled-wescoff-e63c19, side session of Core: S3CE; user: "i want you to
   work on full hdr support because when playing on rpcs3 all my clips would look terrible and overexposed when clipping with nvidia", "make sure
   it auto toggles on or off if user has hdr on and also calibrates itself to the users calibration already"). research/HDR_OUTPUT.md.
@@ -87,10 +89,9 @@ HDR OUTPUT, AND WHY NVIDIA CLIPS LOOK WRONG (2026-12-23, branch claude/unruffled
   code as the setting's switch); Skate 1's and Skate It's worlds, movies, the Advanced Editor's Replay FX, a fisheye, Hall of Meat's bones and Render
   Video in HDR (the last is SDR by construction); an AMD or Intel card; the launcher's window (no PyQt5 here: only its file reader was tested); an NVIDIA clip.
 - Open: a clip of the game itself (full screen, HDR off in the game) with Windows' HDR on; Auto HDR for rpcs3.exe tried off.
-- Open: the user, 2026-12-23: "that pic looks far too bright", not yet said which picture (the normal menu screenshot, or the HDR file in Photos). If the HDR
-  one: White Brightness is Windows' own there (400 nits); a lower default is one number in hdr_levels (render/hdr.hpp).
-- State: committed on the branch, not pushed. The hub chat (Core: S3CE) puts it on main with the invisible-objects fix and pushes at 15:23 on 2026-12-23 (user, there:
-  "nvm i want you to push both at 3.23"); nothing on GitHub before, no branches.
+- The user on the menu screenshot ("that pic looks far too bright"): plain Skate 3 at noon with the mods off, as bright in the build before any HDR work (42.7 % average light in
+  both). Then: "oh then dont worry as long as the hdr works as intended idc". Nothing changed for it.
+- State: on main as one commit, pushed 2026-12-23 15:23 with the invisible street objects fix (user: "nvm i want you to push both at 3.23"). Combined checks: the entry above.
 DRIFTY'S GITHUB MAIN f91263c9 MERGED (2026-12-23, branch `drifty-merge-dec23` from CE main 340e7dc2, worktree
   `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "merge driftys commits then push main")
 - Drifty's 30 commits since aa9de6c3: graphics card compatibility (AMD, Intel, a full card, a lost card), Shader Safe Mode, other players' trucks,
