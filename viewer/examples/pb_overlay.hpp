@@ -767,6 +767,7 @@ private:
         else std::snprintf(out, sizeof out, "%s %d %d", months[a.tm_mon], a.tm_mday, a.tm_year + 1900);
         return out;
     }
+public: // (==== tournament ==== its screen draws the same buttons)
     static float draw_button(CeListKit& k, const ButtonPicture& button, const std::string& letter, float bx, float by, float disc) {
         if (button)
             if (const auto pic = button(letter)) {

@@ -22,6 +22,25 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+TOURNAMENTS (2026-12-23, branch `tournament` from CE main b64334c6, worktree `.CLAUDE WORKSPACES\skate3-ce-tournament`; server: branch `tournament`
+  from Wispp's origin/main dbc36a2, worktree `.CLAUDE WORKSPACES\skate2-tournament`; online session; user: "a tournement mode it should allow a pre
+  lobby where host can either click a button and it will generate brackets or can do it manually with a ui onscreen where they drag the UI, host can
+  also mark comentators")
+- A host turns its game into a tournament (Host Actions, Start a Tournament): up to 32 players and the commentators, double elimination, one against
+  one, one match at a time, best of 1 to 7, the game and place per round or per match. Shuffle draws the bracket, or names are dragged (mouse or pad).
+  Who waits skates or watches. A commentator plays no match: LB / RB change the player, Y flies free, X goes back to the player.
+- The server runs it and needs the new build (0xB0 / 0xB1, connect feature bit 1); on an older one nothing changes and nothing is offered.
+- Games: 1-Up and the Spot Battles. Best Trick and Jam are not online games of this port.
+- How it works, the screens, the test aids: research/ONLINE.md "Tournaments"; the messages: the server's docs/online/tournaments.md.
+- Shared code it touches: `DebugViewer::set_player_hidden` hides the player's body as well now (before, whoever hid the player had to clear his pose,
+  and without a posed player nobody's body is drawn); the debug camera's flight is helpers (`manual_cam_*`) both cameras use.
+- Checked (local server, hidden runs): 37 in one game with 36 bot players (the bracket, the Player List's 36 names, Host Actions' Start a Tournament);
+  13 with a commentator (LB / RB, the free camera, back to the player, the others drawn, a late joiner's match); two real games: a 1-Up tournament
+  to its champion, and a Spot Battle whose winner went on to the next match; the older servers (0.3.8.2) still take this game and its items, and
+  offer no tournament. ctest 271 / 271, the server's 17 new tests.
+- NOT checked: real players over the internet; dragging with a real mouse or pad (the screen's own test does it); Leave Challenge in a match; a
+  player who drops out and comes back in a real game (the server's tests do it). 37 in one game made the test server send 1.8 MB/s.
+- State: committed on both branches, not merged, not pushed. It needs Wispp's server to take the server branch.
 DRIFTY'S GITHUB MAIN f91263c9 MERGED (2026-12-23, branch `drifty-merge-dec23` from CE main 340e7dc2, worktree
   `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "merge driftys commits then push main")
 - Drifty's 30 commits since aa9de6c3: graphics card compatibility (AMD, Intel, a full card, a lost card), Shader Safe Mode, other players' trucks,

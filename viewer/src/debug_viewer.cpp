@@ -4806,6 +4806,8 @@ struct DebugViewer::Impl {
                                           << (at < sk.joint_names.size() ? sk.joint_names[at] : std::to_string(at)) << ' ' << worst_now << " m from its parent (bind " << worst_bind << " m)\n";
                             }
                         }
+                        // (set_player_hidden) far under the world, as a hidden actor: without a posed body nobody else's would be drawn either
+                        if (player_hidden) for (auto& v : body) { v.position[0] = 0.f; v.position[1] = -1.0e4f; v.position[2] = 0.f; }
                     } else std::copy(character->vertices.begin(), character->vertices.end(), body.begin());
                     params.board_stream_includes_actor = body_posed;
                     params.show_skater = false;

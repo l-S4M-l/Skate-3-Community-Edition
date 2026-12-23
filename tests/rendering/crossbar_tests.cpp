@@ -190,6 +190,17 @@ void test_retail_flow() {
                 const auto pbs=std::find(rows.begin(),rows.end(),std::string("PBs")),list=std::find(rows.begin(),rows.end(),std::string("PlayerList"));
                 require(list==rows.end()||pbs==list+1,"online: PBs under the Player List");
             }
+            // ==== tournament ==== its row first and no Start Challenge, in the lobby and in a match; the host's list fits the movie's eight
+            require(tab_with(online,"Tournament")<0,"online: no Tournament row in any other game");
+            online.facts.tournament=online.facts.online_host=true;
+            for(const bool round:{false,true}){
+                online.facts.online_round=online.facts.online_leave=round;
+                const int t=tab_with(online,"Tournament");
+                require(t>=0,"a tournament: its row in the lobby and in a match");
+                const auto rows=rows_of(online,t);
+                require(rows.front()=="Tournament"&&rows.size()<=8&&rows.back()=="QuitSession","a tournament: its row leads, Quit Session is shown");
+                require(std::find(rows.begin(),rows.end(),std::string("OnlineStartChallenge"))==rows.end(),"a tournament: the server starts its matches");
+            }
         }
         // (user 2026-12-19: "make the pb leaderboard always be in the menu") every offline mode: right under Party Play, else the end of
         // the first column; never past the eight rows the movie draws

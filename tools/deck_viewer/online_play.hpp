@@ -1421,7 +1421,7 @@ public:
     // the infinite rounds thing too", "add infinite rounds to skate 3 maps too"; online_challenge.hpp begin), Round Lock for a
     // 1-Up with round starts; offered to the host in the lobby only (the server takes it there), not while the game moves.
     std::uint8_t challenge_option_kind() const {
-        if (!is_host() || !challenge_game() || round_busy() || moving_) return 0;
+        if (!is_host() || !challenge_game() || round_busy() || moving_ || tournament_) return 0; // (==== tournament ==== its matches run under the stock options)
         const ChallengeInfo* c = challenge_of(game_type_, location_);
         if (!c) return 0;
         if (game_type_ == net::challenge::OWN_THE_SPOT) return net::option::INFINITE_ROUNDS;
@@ -1456,6 +1456,25 @@ public:
         std::cout << "ONLINE challenge option " << int(option) << " asked: " << value << '\n';
         return true;
     }
+    // ==== tournament ==== (online/tournament.hpp; the server holds the bracket and runs its matches) Whether this server has them, the
+    // one this game is (nullptr: none), and the seconds left of its stage; the host's commands.
+    bool tournaments_offered() const { return in_game_ && tournaments_granted_; }
+    const net::tournament::State* tournament() const { return in_game_ ? tournament_.get() : nullptr; }
+    std::shared_ptr<const net::tournament::State> tournament_state() const { return in_game_ ? tournament_ : nullptr; }
+    double tournament_left() const { return tournament_ ? std::max(0.0, tournament_->remaining / 1000.0 - (now_ - tournament_at_)) : 0.0; }
+    bool commentator() const {
+        const auto* t = tournament();
+        const auto* person = t ? t->user(user_id_) : nullptr;
+        return person && person->role == net::tournament::Role::Commentator;
+    }
+    std::uint64_t user_id() const { return user_id_; }
+    bool tournament_command(net::Bytes command) {
+        if (!client_ || !is_host() || !tournaments_granted_) return false;
+        client_->send(std::move(command));
+        return true;
+    }
+    // Once each: what the server would not do, in words.
+    std::vector<std::string> take_tournament_refusals() { return std::exchange(tournament_refusals_, {}); }
     bool end_challenge() {
         if (!client_ || !end_challenge_offered()) return false;
         client_->send(net::client_message::game_request(net::request::END_CHALLENGE, 0));
@@ -1470,6 +1489,7 @@ public:
     bool challenge_game() const { return in_game_ && game_type_ != net::challenge::ONLINE_FREE_SKATE; }
     bool round_busy() const { return round_running_ || round_loading_; }
     const std::vector<ChallengeInfo>& challenges() const { return challenges_; }
+    const ChallengeInfo* challenge_info(std::uint8_t net_type, std::uint64_t key) const { return challenge_anywhere(net_type, key); }
     const ChallengeInfo* challenge_info(std::string_view name) const {
         for (const ChallengeInfo& c : challenges_)
             if (c.name == name) return &c;
@@ -1541,7 +1561,7 @@ public:
     // Move to Challenge: the host takes the whole game to this challenge, or to a district's free skate location (the
     // server's RequestChange; in the lobby only). Everyone follows, travelling to its district where they have to.
     bool move_game(const std::string& name) {
-        if (!client_ || !in_game_ || host_ != user_id_ || round_loading_ || round_running_ || moving_) return false;
+        if (!client_ || !in_game_ || host_ != user_id_ || round_loading_ || round_running_ || moving_ || tournament_) return false; // (==== tournament ==== its matches pick the places)
         std::uint8_t type = net::challenge::ONLINE_FREE_SKATE;
         std::uint64_t key = 0;
         if (const ChallengeInfo* challenge = challenge_info(name)) {
@@ -1638,7 +1658,7 @@ public:
     std::optional<Move> take_move() { return std::exchange(move_, std::nullopt); }
     // Start Challenge: the host starts the round now. False (with a line for the player) when it cannot start yet.
     bool start_now() {
-        if (!client_ || !in_game_ || host_ != user_id_ || game_type_ == net::challenge::ONLINE_FREE_SKATE || round_loading_ || round_running_) return false;
+        if (!client_ || !in_game_ || host_ != user_id_ || game_type_ == net::challenge::ONLINE_FREE_SKATE || round_loading_ || round_running_ || tournament_) return false;
         std::size_t ready = local_started_ ? 1 : 0;
         for (const auto& [id, remote] : remotes_) ready += remote.newest ? 1 : 0;
         if (ready < challenge_min_players(game_type_)) {
@@ -1930,7 +1950,10 @@ public:
                 for (std::size_t k = 0; k < round_users_.size(); ++k)
                     if (round_users_[k] == user_id) view.round_index = static_cast<int>(k);
             if (remote.puppet >= 0 && remote.newest && now_ - remote.last_arrival <= 3.0) sample(remote, view);
-            else remote.hud_following = false; // frames stopped for three seconds: gone until they come again
+            else {
+                remote.hud_following = false; // frames stopped for three seconds: gone until they come again
+                if (tournament_ && now_ - remote.last_arrival > 3.0) remote.puppet = view.puppet = -1; // ==== tournament ==== its puppet for another (Kind::Frame)
+            }
             views.push_back(std::move(view));
         }
         return views;
@@ -1985,7 +2008,8 @@ private:
 
     void stop() {
         client_.reset(); // tells the server and joins the thread
-        items_granted_ = false;
+        items_granted_ = tournaments_granted_ = false;
+        tournament_.reset();
         items_.new_game();
         signed_in_ = in_game_ = false;
         remotes_.clear();
@@ -2009,6 +2033,7 @@ private:
         if (client_) client_->send(net::client_message::leave_game());
         if (client_) client_->cancel_uploads(); // ==== online ==== custom items: the server ends them with the game
         items_.new_game();
+        tournament_.reset();
         in_game_ = false;
         remotes_.clear();
         looks_.clear();
@@ -2075,7 +2100,7 @@ private:
     // HOST: as the game's host, start the challenge once enough skaters are in the world (their frames arrive) and
     // nobody is still arriving. TU3's host starts it from the lobby screen, which the port does not have yet.
     void host_start() {
-        if (!client_ || !in_game_ || round_loading_ || round_running_ || host_ != user_id_ || settings_.start_seconds <= 0.0 || game_type_ == net::challenge::ONLINE_FREE_SKATE) {
+        if (!client_ || !in_game_ || round_loading_ || round_running_ || host_ != user_id_ || tournament_ || settings_.start_seconds <= 0.0 || game_type_ == net::challenge::ONLINE_FREE_SKATE) {
             start_at_ = 0.0;
             return;
         }
@@ -2233,12 +2258,14 @@ private:
 
     void arrive() {
         if (const ChallengeInfo* challenge = challenge_of(game_type_, location_)) {
-            arrival_ = std::make_pair(challenge->name, slot_);
+            arrival_ = std::make_pair(challenge->name, spawn_slot());
             return;
         }
         for (std::size_t k = 0; k < location_keys_.size(); ++k)
-            if (location_keys_[k] == location_) arrival_ = std::make_pair(location_names_[k], slot_);
+            if (location_keys_[k] == location_) arrival_ = std::make_pair(location_names_[k], spawn_slot());
     }
+    // ==== tournament ==== the places beside each other are eight; its game's slots go to 39
+    std::uint8_t spawn_slot() const { return static_cast<std::uint8_t>(slot_ % net::MAX_PLAYERS); }
 
     Remote* remote(std::uint64_t user_id) {
         const auto found = remotes_.find(user_id);
@@ -2252,6 +2279,11 @@ private:
         remote.user_id = player.user_id;
         remote.slot = player.slot;
         remote.name = player.name;
+        if (!tournament_ && attributes_.max_players <= net::MAX_PLAYERS) give_puppet(remote);
+    }
+    // ==== tournament ==== A tournament's game has more skaters than puppets, and the server sends the frames of seven at most: one is
+    // drawn on a free puppet from its first frame, until its frames stop (remote_views).
+    void give_puppet(Remote& remote) {
         std::array<bool, max_remotes> taken{};
         for (const auto& [id, other] : remotes_)
             if (other.puppet >= 0) taken[static_cast<std::size_t>(other.puppet)] = true;
@@ -2311,6 +2343,8 @@ private:
             signed_in_ = true;
             user_id_ = event.user_id;
             items_granted_ = event.grant && event.grant->items(); // ==== online ==== custom items
+            tournaments_granted_ = event.grant && event.grant->tournaments();
+            std::cout << "ONLINE tournaments: " << (tournaments_granted_ ? "this server has them" : "not on this server") << '\n';
             std::cout << "ONLINE custom items: " << (!ask_items() ? "not asked for (SKATE3_ONLINE_NO_ITEMS)" : items_granted_ ? "this server carries them" : "this server does not carry them") << '\n';
             std::cout << "ONLINE signed in as " << nickname_ << '\n'; // no line on the screen: the EA Nation popup closes
             sign_in_seen_ = false;
@@ -2374,6 +2408,7 @@ private:
                 break;
             }
             if (Remote* from = remote(event.user_id)) {
+                if (from->puppet < 0) give_puppet(*from);
                 from->last_arrival = now_;
                 const std::uint32_t tick = event.frame.tick;
                 if (from->newest && tick + 600 < *from->newest) { // its count began again
@@ -2507,6 +2542,7 @@ private:
             infinite_rounds_ = false; // ==== online 0.3.6 ==== the server says the game's options after GameJoined
             custom_physics_ = custom_physics_known_ = false;
             lobby_code_ = 0; // ==== lobby codes ==== the host hears it after this
+            tournament_.reset(); // ==== tournament ==== the server sends its state after this
             code_join_ = false;
             round_lock_ = 0;
             chat_enabled_ = false; // the server says ChatEnabled once this player's skater is in the new game's world
@@ -2573,6 +2609,7 @@ private:
                 : m.code == net::leave::KICKED_FOR_ITEMS  ? "Removed from the game: custom item data the server refused"
                                                           : "You were kicked from the game");
             in_game_ = false;
+            tournament_.reset();
             remotes_.clear();
             looks_.clear();
             reset_local();
@@ -2612,6 +2649,31 @@ private:
             lobby_code_ = m.lobby_code;
             std::cout << "ONLINE this game's lobby code: " << m.lobby_code << '\n';
             break;
+        case Kind::Tournament: { // ==== tournament ==== the whole of it, at each change
+            const auto before = std::exchange(tournament_, m.tournament);
+            tournament_at_ = now_;
+            if (!before) events_.push_back({"", "", "This lobby is a tournament: the bracket is in the pause menu, or Tab."});
+            const auto* match = tournament_->playing();
+            std::cout << "ONLINE tournament: phase " << int(tournament_->phase) << " stage " << int(tournament_->stage) << (tournament_->hold ? " held" : "") << ", "
+                      << tournament_->people.size() << " people, " << tournament_->matches.size() << " matches, current "
+                      << (match ? std::to_string(tournament_->current) + " (" + tournament_->round_name(match->group) + ", " + std::to_string(match->wins[0]) + "-" + std::to_string(match->wins[1]) + ")" : std::string("none"))
+                      << ", champion " << int(tournament_->champion) << '\n';
+            break;
+        }
+        case Kind::TournamentRefused: {
+            namespace why = net::tournament::refusal;
+            const ChallengeInfo* missing = nullptr;
+            for (const ChallengeInfo& c : challenges_)
+                if (c.key == m.challenge_key) missing = &c;
+            tournament_refusals_.push_back(m.code == why::OLD_GAME     ? "Someone here has an older version of the game: a tournament needs everyone on this one"
+                                           : m.code == why::NOT_NOW    ? "A tournament can only start from the lobby"
+                                           : m.code == why::TOO_FEW    ? "A tournament needs two players"
+                                           : m.code == why::NO_CHALLENGE ? "Pick what every round plays first"
+                                           : m.code == why::FULL       ? "The bracket is full: 32 players"
+                                                                       : name_of(m.user_id) + " does not have the place" + (missing ? " " + missing->name : std::string()) + ": pick another");
+            std::cout << "ONLINE tournament refused (" << int(m.code) << "): " << tournament_refusals_.back() << '\n';
+            break;
+        }
         case Kind::ChallengeCarry:
             carry_ = m.data;
             std::cout << "ONLINE the next challenge starts from a carried state (" << m.data.size() << " bytes)\n";
@@ -2811,7 +2873,7 @@ private:
             round_session_ = m.session;
             joining_wanted_ = false;
             if (!listed) {
-                say("A challenge started without you: watching");
+                if (!tournament_) say("A challenge started without you: watching");
                 break;
             }
             const ChallengeInfo* challenge = m.activity == 0 ? challenge_of(game_type_, location_) : nullptr;
@@ -3130,6 +3192,11 @@ private:
     net::Bytes local_look_;       // this game's own Recipe (empty until the game sets it)
     online_items::Exchange items_; // ==== online ==== custom items between players
     bool items_granted_ = false;   // the server carries them (its grant at sign-in)
+    // ==== tournament ====
+    bool tournaments_granted_ = false;
+    std::shared_ptr<const net::tournament::State> tournament_;
+    double tournament_at_ = 0.0; // when it came
+    std::vector<std::string> tournament_refusals_;
     double items_manifest_at_ = -10.0;
     double recipe_sent_at_ = -10.0;
     bool recipe_once_ = false;    // this game has had a recipe from here (a changed one may go without a frame)

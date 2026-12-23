@@ -32,7 +32,7 @@ GameAttributes read_attributes(Reader& r) {
     attributes.is_private = r.boolean();
     attributes.max_players = r.u8();
     attributes.ranked = r.boolean();
-    if (attributes.challenge_type >= challenge::COUNT || attributes.max_players == 0 || attributes.max_players > MAX_PLAYERS) throw DecodeError("game attributes out of range");
+    if (attributes.challenge_type >= challenge::COUNT || attributes.max_players == 0 || attributes.max_players > MAX_MEMBERS) throw DecodeError("game attributes out of range");
     return attributes;
 }
 
@@ -41,7 +41,7 @@ PlayerInfo read_player(Reader& r) {
     info.user_id = r.u64();
     info.slot = r.u8();
     info.name = r.string(MAX_NAME);
-    if (info.slot >= MAX_PLAYERS) throw DecodeError("slot out of range");
+    if (info.slot >= MAX_MEMBERS) throw DecodeError("slot out of range");
     return info;
 }
 
@@ -79,7 +79,7 @@ LobbyInfo read_lobby(Reader& r) {
     lobby.phase = read_phase(r);
     const std::size_t names = r.len(lobby.players); // 0.3.7 (protocol 19): the members' nicknames, at most `players`
     for (std::size_t i = 0; i < names; ++i) lobby.names.push_back(r.string(MAX_NAME));
-    if (lobby.challenge_type >= challenge::COUNT || lobby.max_players == 0 || lobby.max_players > MAX_PLAYERS || lobby.players > lobby.max_players) throw DecodeError("lobby out of range");
+    if (lobby.challenge_type >= challenge::COUNT || lobby.max_players == 0 || lobby.max_players > MAX_MEMBERS || lobby.players > lobby.max_players) throw DecodeError("lobby out of range");
     return lobby;
 }
 
@@ -145,7 +145,7 @@ EncodedRun read_run(Reader& r) {
 
 std::uint8_t read_slot(Reader& r) {
     const std::uint8_t slot = r.u8();
-    if (slot >= MAX_PLAYERS) throw DecodeError("slot out of range");
+    if (slot >= MAX_MEMBERS) throw DecodeError("slot out of range");
     return slot;
 }
 
@@ -158,7 +158,7 @@ ServerMessage decode(ByteSpan bytes) {
     Reader r(bytes);
     ServerMessage m;
     const std::uint8_t tag = r.u8();
-    if (tag > std::uint8_t(Kind::LobbyCode)) throw DecodeError("unknown server message");
+    if (tag > std::uint8_t(Kind::LobbyCode) && tag != tournament::TAG && tag != tournament::REFUSED_TAG) throw DecodeError("unknown server message");
     m.kind = static_cast<Kind>(tag);
     switch (m.kind) {
     case Kind::Welcome: m.user_id = r.u64(); break;
@@ -168,7 +168,7 @@ ServerMessage decode(ByteSpan bytes) {
         m.game = r.u32();
         m.slot = read_slot(r);
         m.attributes = read_attributes(r);
-        const std::size_t players = r.len(MAX_PLAYERS);
+        const std::size_t players = r.len(MAX_MEMBERS);
         for (std::size_t i = 0; i < players; ++i) m.players.push_back(read_player(r));
         m.phase = read_phase(r);
         const std::size_t participants = r.len(MAX_PLAYERS);
@@ -277,6 +277,12 @@ ServerMessage decode(ByteSpan bytes) {
         break;
     }
     case Kind::LobbyCode: m.lobby_code = r.u32(); break;
+    case Kind::Tournament: m.tournament = std::make_shared<const tournament::State>(tournament::read_state(r)); break;
+    case Kind::TournamentRefused:
+        m.code = r.u8();
+        m.user_id = r.u64();
+        m.challenge_key = r.u64();
+        break;
     }
     r.finish();
     return m;
