@@ -29,7 +29,7 @@ the content and DLC archives.
 | kind | textures | million pixels | |
 |---|---|---|---|
 | world and object colour (diffuse, decal, cut-outs) | 2,996 | see below | enlarged |
-| the skater's colour (clothes, skin, boards) | from the cas_db's channels | | enlarged |
+| the skaters' colour (clothes, skin, boards; diffuse and decal by the cas_db) | 2,885 | 496 | enlarged, 2x |
 | baked light (lightmaps) | 5,652 | 523 | left alone |
 | normal maps | 1,645 | 98 | left alone |
 | specular and other masks, environment cubes, noise | about 1,130 | 65 | left alone |
@@ -64,9 +64,13 @@ read as one.
 ## In the game
 
 `hd::best(extract_xenos_texture(...))` replaces the stored texture where a district, a world cell, a sky, a park object or the object
-dropper takes one (`world_district.cpp`, `world_texture_stream.cpp`, `park_models.cpp`, `object_dropper.cpp`), and `hd::best_rgba` the
-skater's (`cas_live_skater.hpp`), on the threads that load them. With no pack nothing is hashed. `cas_originals.cpp` compares the game's own bytes
-and is left alone. The launcher (`launcher/backend/hd_textures.py`) keeps the enabled packs in `gamedata\hd_textures`, as hard links
+dropper takes one (`world_district.cpp`, `world_texture_stream.cpp`, `park_models.cpp`, `object_dropper.cpp`), and where a skater's or a
+board's RGBA texture is matched to the game's stored one (`cas_originals.cpp`: the player, the pros, called and online skaters), on the
+threads that load them. So a built skater's file never changes with the packs, and its pictures stay block-compressed in video memory. A
+texture the game paints on, tints or lays together matches nothing there and stays as it is, and so do Skate 1's, Skate 2's and custom
+items and Edit Skater's preview while its menu is open. (First tried in the skater's builder, as RGBA: the 17 pros of University alone took
+1.1 GB of video memory and 5 s of loading.) The packs are opened once, at the start of `deck_viewer_main`. With no pack nothing is hashed.
+The launcher (`launcher/backend/hd_textures.py`) keeps the enabled packs in `gamedata\hd_textures`, as hard links
 where the drive allows (a pack is gigabytes), and allows 16 GiB for such a package instead of 512 MiB / 1 GiB.
 
 ## Checks

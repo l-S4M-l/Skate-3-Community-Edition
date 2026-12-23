@@ -12,7 +12,6 @@
 #include "skate3/assets/custom_cosmetics.hpp"
 #include "skate3/assets/full_character.hpp"
 #include "skate3/assets/foreign_cosmetics.hpp"
-#include "skate3/assets/hd_textures.hpp"
 #include "skate3/assets/griptape.hpp"
 #include "skate3/assets/ropa.hpp"
 #include "skate3/assets/xenos_texture.hpp"
@@ -703,11 +702,7 @@ private:
             image->name = name;
             std::cout << "CUSTOM_COSMETICS " << name << ": " << image->width << " x " << image->height << '\n';
             t = std::make_shared<assets::SkateTexture>(std::move(*image));
-        } else {
-            const auto bytes = read(assets::cas_texture_path(id));
-            t = std::make_shared<assets::SkateTexture>(assets::decode_cas_texture(bytes, name));
-            assets::hd::best_rgba(*t, bytes); // ==== HD textures ====
-        }
+        } else t = std::make_shared<assets::SkateTexture>(assets::decode_cas_texture(read(assets::cas_texture_path(id)), name));
         std::lock_guard lock(cache_mutex_);
         texture_used_[id] = cache_generation_;
         return *textures_.emplace(id, std::move(t)).first->second;

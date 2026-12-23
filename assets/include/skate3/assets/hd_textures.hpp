@@ -48,7 +48,4 @@ void open_packs(const std::filesystem::path& dir);
 // The texture to use in place of `original` (as extract_xenos_texture gives it): the pack's picture, else `original` itself. From any thread.
 std::shared_ptr<GpuTexture> best(GpuTexture original);
 
-// The same for a texture the game keeps as RGBA (decode_cas_texture's of `rx2`: the skater's clothes and skin).
-void best_rgba(SkateTexture&, std::span<const std::uint8_t> rx2);
-
 } // namespace skate3::assets::hd

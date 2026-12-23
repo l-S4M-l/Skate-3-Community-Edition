@@ -4156,7 +4156,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(arg=="--christmas-dir"&&i+1<argc){christmas_dirs.emplace_back(argv[++i]);continue;} // ==== christmas ==== the Christmas pack's folder
             if(arg=="--challenges-dir"&&i+1<argc){challenges_dirs.emplace_back(argv[++i]);continue;} // ==== custom challenges ==== a folder of challenge packs
             if(arg=="--plugins-dir"&&i+1<argc){plugin_dirs.emplace_back(argv[++i]);continue;} // ==== plugins ==== a folder of plugin mods
-            if(arg=="--hd-textures-dir"&&i+1<argc){assets::hd::open_packs(argv[++i]);continue;} // ==== HD textures ==== a folder of HD texture packs
+            if(arg=="--hd-textures-dir"&&i+1<argc){++i;continue;} // ==== HD textures ==== read at the start of deck_viewer_main
             if(arg=="--fonts-dir"&&i+1<argc){assets::set_fonts_dir(argv[++i]);continue;} // ==== Custom Font ==== the fonts folder the mod lists (playtest: gamedata\fonts)
             if(arg=="--weather-strike"&&i+1<argc){ // ==== weather ==== SECONDS[,METRES[,DEGREES]]
                 const std::string v=argv[++i];WeatherStrikeArg w;char c1=0,c2=0;std::istringstream in(v);in>>w.at;
@@ -26660,6 +26660,8 @@ static int deck_viewer_main(int argc,char** argv){
         for(int i=1;i<argc;++i){const std::string_view a=argv[i];if(a=="--no-cosmetics")dir.clear();else if(a=="--cosmetics-dir"&&i+1<argc)dir=argv[++i];}
         assets::set_custom_cosmetics_dir(dir);
     }
+    // ==== HD textures ==== a folder of HD texture packs: opened once, before anything loads
+    for(int i=1;i+1<argc;++i)if(std::string_view(argv[i])=="--hd-textures-dir")assets::hd::open_packs(argv[++i]);
     // --find-guid BIG_DIR GUID (research tool): every entry of the game's boot / load / park / missions archives and the DLC packs
     // whose bytes hold the 64-bit big-endian GUID, then exit (used to locate the skate.Park marker ribbon splines).
     // ==== cloth / hair ==== --build-skater PROFILE.txt OUT.s3skater [GAME_BIG_DIR] (test tool): builds a Create-A-Skater skater from a

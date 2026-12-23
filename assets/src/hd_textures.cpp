@@ -2,7 +2,6 @@
 // ==== HD textures ==== see hd_textures.hpp.
 #include "skate3/assets/hd_textures.hpp"
 
-#include "skate3/assets/rx2_world.hpp"
 #include "skate3/io/long_path.hpp"
 #include "skate3/io/plain_name.hpp"
 
@@ -168,19 +167,6 @@ std::shared_ptr<GpuTexture> best(GpuTexture original) {
         }
     }
     return std::make_shared<GpuTexture>(std::move(original));
-}
-
-void best_rgba(SkateTexture& t, std::span<const std::uint8_t> rx2) {
-    if (packs.empty()) return;
-    try {
-        const auto arena = parse_rx2(rx2);
-        if (arena.textures.size() != 1) return;
-        const auto g = best(extract_xenos_texture(rx2, arena.textures.front()));
-        if (g->width <= t.width || g->faces != 1) return; // the game's own: `t` has it already
-        t.rgba = decode_texture_level(*g, 0);
-        t.width = g->width;
-        t.height = g->height;
-    } catch (const std::exception&) {} // (a layout extract_xenos_texture does not read: `t` stays)
 }
 
 } // namespace skate3::assets::hd
