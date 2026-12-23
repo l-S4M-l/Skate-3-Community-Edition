@@ -218,7 +218,12 @@ For a 1-Up whose three rounds start at three places (a prototype DLC's own spots
   PauseMenuHost::place_pictures.
 - **A world that is not installed:** Party Play listed the pack's row and A on Start did nothing ("no converted map or start"). Such rows
   are left out now (main.cpp party_play_locations: WorldDirectory::map + map_available), as online already did.
-- Not done: the Challenge Maker makes one start (it neither shows nor keeps `starts`).
+- **The Challenge Maker** shows none of these but keeps them when it saves or packs a challenge (ModChallenge::rounds / description /
+  picture, the file's `worlds`; Pack as .sce takes the picture files along). Round 1 follows the Start placed in the editor; Reset Options, or a
+  Start placed in another world, drops the other rounds.
+- **Older builds:** the fields are optional and unknown ones were always ignored, so an older build plays such a 1-Up with every round at
+  `start` (a pack should write `start` as well). Online the key differs by `/starts=`, so the two never meet in a round they would run
+  differently; the text and pictures are not in the key.
 
 ## Checks
 

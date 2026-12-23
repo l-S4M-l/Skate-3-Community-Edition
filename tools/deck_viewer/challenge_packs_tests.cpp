@@ -231,6 +231,33 @@ int main(int argc, char** argv) {
                   two_zip.find("two_rail_spot_2") == std::string::npos && two_zip.find("two_gap") == std::string::npos,
               "Pack as .sce with ids: only the chosen ones");
         std::filesystem::remove(two);
+        { // a pack with what the editor does not show: round starts, a description, a picture, a world's text
+            const auto rich = root / "rich" / mk::kFolder;
+            write(rich / "info.json", R"({"id": "my-challenges", "name": "My Challenges", "type": "challenges"})");
+            write(rich / "mod" / "art" / "one.jpg", "JPEGDATA");
+            write(rich / "mod" / "challenges.json", R"({"format": 1, "groups": [{"challenges": [
+                {"id": "my_three", "title": "Three", "world": "DIST_University", "description": "Words.", "picture": "art/one.jpg",
+                 "start": {"position": [1, 0, 0]}, "starts": [{"position": [1, 0, 0]}, {"position": [2, 0, 0], "heading": 20}, {"position": [3, 0, 0]}]},
+                {"id": "my_plain", "title": "Plain", "world": "DIST_University", "start": {"position": [0, 0, 0]}}]}],
+                "worlds": [{"world": "DIST_University", "helper": "H", "picture": "art/one.jpg"}]})");
+            auto kept = mk::list(rich);
+            kept[0].title = "Three!";
+            kept[0].start = std::array<float, 4>{7.f, 0.f, 0.f, 0.f};
+            const bool saved = mk::save(rich, kept[0], why) == "my_three" && mk::remove(rich, "my_plain");
+            const auto after = cp::load({root / "rich"}, false).at(0);
+            const auto& t = after.challenges.at(0);
+            check(saved && after.challenges.size() == 1 && t.title == "Three!" && t.starts.size() == 3 && near(t.start.position[0], 7.f) &&
+                      near(t.starts[0].position[0], 7.f) && near(t.starts[1].position[0], 2.f) && near(t.starts[1].heading, 20.f) && t.description == "Words." &&
+                      std::filesystem::exists(t.picture) && after.worlds.size() == 1 && after.worlds[0].helper == "H" && !after.worlds[0].picture.empty() && after.problems.empty(),
+                  "a save keeps round starts (the first follows the placed start), description, picture and the worlds' text");
+            const auto rich_sce = mk::pack_sce(rich, "Rich", pack_why);
+            std::ifstream rich_in(rich_sce, std::ios::binary);
+            const std::string rich_zip((std::istreambuf_iterator<char>(rich_in)), std::istreambuf_iterator<char>());
+            rich_in.close();
+            check(rich_zip.find("mod/art/one.jpgJPEGDATA") != std::string::npos && rich_zip.find("\"starts\"") != std::string::npos && rich_zip.find("\"worlds\"") != std::string::npos,
+                  "Pack as .sce takes them along, the picture's file too");
+            std::filesystem::remove(rich_sce);
+        }
         check(mk::pack_sce(dir, "X", pack_why, {"my_nothing"}).empty() && !pack_why.empty(), "none of the ids saved: no .sce, and why");
         check(mk::pack_sce(mk::folder({root / "none"}), "X", pack_why).empty() && !pack_why.empty(), "nothing saved: no .sce, and why");
         std::filesystem::remove_all(root);

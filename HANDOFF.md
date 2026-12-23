@@ -36,7 +36,11 @@ CHALLENGE PACKS: A 1-UP'S OWN ROUND STARTS, A DESCRIPTION AND A PICTURE; NO ROWS
   a DLC world: Party Play with 2 and 4 players to the results (letters, bails, time up, equal scores, elimination, a winner), a chosen
   round, the travel from another map; online with two clients on a local 0.3.8 server to the results, each round at its start; without the
   DLC the challenge is listed nowhere and the hosted game is not offered. Smokey's Challenges read as before (97, same online keys).
-- NOT checked: by hand on a pad; more than two players online; the Challenge Maker neither shows nor keeps `starts`.
+- NOT checked: by hand on a pad; more than two players online.
+- The Challenge Maker keeps `starts`, `description`, `picture` and `worlds` when it saves or packs a challenge (it dropped them), and Pack as
+  .sce takes the picture files along. Fixed with it: a picture in a subfolder of the pack ("art/one.jpg") was not found in the game.
+  Checked: ctest -E world_query_candidate 268 / 268; a hidden run on Black Box Park: a made-up three-start challenge opened in the editor,
+  its time changed, saved and packed: only the time differs in the file, the .sce has the picture and passes the launcher's check.
 - State: pushed to main.
 ANOTHER PLAYER'S DECK KEEPS ITS PICTURE IN PLACE (2026-12-23, branch `online-board-mesh`, side session of Core: S3CE; user: "sometimes online
   if somone has a modified board the board texture can apear skewed and missplaced on there board", "when spectating").
