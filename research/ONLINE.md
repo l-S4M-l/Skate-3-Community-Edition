@@ -1512,6 +1512,8 @@ ml_online.txt = the `online` map listing).
   own: only Community Edition players with Skate 1). Travel: the world `SanVanelonaSkate1` (main.cpp's online travel); arrival: the
   battle's waiting locator (its Location), the slot by `spawn_location`; round host: `Host::load_skate1` = Party Play's set-up
   (the retail Spot Battle ots_dwtn_10_ol, `skate1::SpotData` over its data, `skate1::spatial`), no flythrough wait.
+  Since 2026-12-23 its nine S.K.A.T.E. games too (net type SKATE, game type 4, on the retail S.K.A.T.E. graph): San Van's part of the
+  S.K.A.T.E. list and of its Select Random. research/SKATE1_COMPETITIVE_MAPS.md "Skate 1's S.K.A.T.E. games".
 - RUN (hidden, a local skate2-server, notes `ce-online-map\online_map_run.ps1`; screenshots `ce-online-map\shots\`): the tabs,
   New San Van free skates, Spot Battle (91 = 32 + 33 New San Van + 26 San Van) with every heading, Hall Of Meat Battle (37), S.K.A.T.E.
   (19), 1-Up (10). `SKATE3_TEST_TELEPORT=600:online:skate1_mp_fp_u1_ownspot_18@0`: travel to SanVanelonaSkate1, a new game as

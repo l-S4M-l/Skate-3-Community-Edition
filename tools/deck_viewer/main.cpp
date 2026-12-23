@@ -4642,17 +4642,19 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // san van parts"): Skate 1's own Spot Battles, the ones Party Play runs (skate1_party_play.hpp: its spot, volumes, rounds and
             // turn time on the retail Spot Battle graph), as games of this port's own key (challenge_wire_key's "skate3-native/" +
             // "skate1_<id>"): only Community Edition players with Skate 1 meet in them. Map: Skate 1's world (its stem, lower case).
-            {std::size_t online_s1=0;std::string online_s1_stem(assets::kSkate1WorldStem);
+            // Its own S.K.A.T.E. games the same way, on the retail S.K.A.T.E. graph (net type SKATE, game type 4).
+            {std::size_t online_s1=0,online_s1_skate=0;std::string online_s1_stem(assets::kSkate1WorldStem);
                 for(char& online_ch:online_s1_stem)online_ch=static_cast<char>(std::tolower(static_cast<unsigned char>(online_ch)));
                 // the map's row: Skate 1's capitals in Title Case ("Are You Nuts?"), as Party Play's map (skate1_party_play.hpp map_title)
                 for(const auto& online_b:party_play::skate1::battles()){
                     if(!party_play::skate1::available(online_b))continue;
                     const std::string online_name=std::string(party_play::skate1::prefix)+online_b.id;
-                    online_play::ChallengeInfo online_c{online_name,online_play::challenge_wire_key(online_name,online_play::net::challenge::OWN_THE_SPOT,&assets::attrib_hash64,false),
-                        online_play::net::challenge::OWN_THE_SPOT,online_s1_stem,party_play::skate1::map_title(online_b)};
-                    online_c.skate1=true;online_c.game_type=53;
-                    online_list.push_back(std::move(online_c));++online_s1;}
-                if(online_s1)std::cout<<"ONLINE "<<online_s1<<" Skate 1 Spot Battles in San Van (Community Edition players with Skate 1)\n";}
+                    const auto online_net=online_b.skate?online_play::net::challenge::SKATE:online_play::net::challenge::OWN_THE_SPOT;
+                    online_play::ChallengeInfo online_c{online_name,online_play::challenge_wire_key(online_name,online_net,&assets::attrib_hash64,false),
+                        online_net,online_s1_stem,party_play::skate1::map_title(online_b)};
+                    online_c.skate1=true;online_c.game_type=online_b.skate?4:53;
+                    online_list.push_back(std::move(online_c));++(online_b.skate?online_s1_skate:online_s1);}
+                if(online_s1+online_s1_skate)std::cout<<"ONLINE "<<online_s1<<" Skate 1 Spot Battles and "<<online_s1_skate<<" S.K.A.T.E. games in San Van (Community Edition players with Skate 1)\n";}
             // ==== custom challenges online ==== (user 2026-12-10: "the smokey challenges, make em work online") every installed challenge
             // pack's games (challenge_packs.hpp) as games of this port's own key, holding the pack (id, version) and the challenge's data
             // (challenge_packs_party.hpp online_rules): only Community Edition players with the same pack meet. Map: the challenge's world's
@@ -23850,8 +23852,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         for(const auto& online_c:online_s.challenges()){
                             if(online_c.custom){ // ==== custom maps ==== their own tab (mission_host.hpp populate_online_map), not the districts'
                                 online_data.custom.push_back({online_c.name,online_c.title_id.starts_with('#')?online_c.title_id.substr(1):online_c.title_id,online_c.map,online_c.net_type,online_c.session_spot,online_c.map_title});continue;}
-                            if(online_c.skate1){ // ==== Skate 1 Spot Battles ==== the Spot Battle listing's San Van part
-                                online_data.skate1.push_back({online_c.name,online_c.title_id.starts_with('#')?online_c.title_id.substr(1):online_c.title_id});continue;}
+                            if(online_c.skate1){ // ==== Skate 1 Spot Battles ==== its type's listing's San Van part
+                                online_data.skate1.push_back({online_c.name,online_c.title_id.starts_with('#')?online_c.title_id.substr(1):online_c.title_id,online_c.net_type});continue;}
                             if(online_c.pack){ // ==== custom challenges online ==== in their type's list under their group, while the mod is on
                                 if(custom_challenges_on(mod_launcher))online_data.packs.push_back({online_c.name,online_c.title_id.starts_with('#')?online_c.title_id.substr(1):online_c.title_id,
                                     online_c.group,online_c.net_type,online_c.game,online_c.session_spot});
