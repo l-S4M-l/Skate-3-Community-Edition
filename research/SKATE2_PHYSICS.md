@@ -53,3 +53,25 @@ What this changes on the board (Skate 2 / Skate 3), from the two files:
 The ActionGraph is nearly the same (196 of 223 states equal). Seven gesture files (`.pat`) are the same in both games.
 
 OPEN: Skate 2's own wipeout and off-board states.
+
+## 2. Differences in the code
+
+Both functions read for every row. Numbers that come from the data files are in `research/PHYSICS_THREE_GAMES_DATA.md`, not here.
+
+| # | Skate 2 | Skate 3 | Effect on the skating | Built |
+|---|---|---|---|---|
+| 1 | Landing: the angle between board and travel is only looked at **above 9 m/s** along the ground (`MinSpeedBeforeCaringAboutLandingWipeout`). 82BA8518 | Looked at at any speed. 82D90D08 | Slow landings turned sideways are ridden out | `landing_angle_from` in `tools/deck_viewer/wipeout.hpp` |
+| 2 | Powerslide: the wheels push with their **whole sideways friction**. 8297C270 | Only the part of it that brakes, plus a turn from two curves. 82D925E0 | A slide also turns the skater, more the further the board is turned; Skate 3 only slows down and turns by its curves | `whole_side_friction` in `slide_revert.hpp` |
+
+## 3. Proven the same
+
+Same steps in the same order; what differs is the numbers, which the data brings.
+
+- **Bails**: ground 82BA6838 / 82D8F9E0, ground animation 82BA66D8 / 82D8F918, plants 82BA6EC0 / 82D8FDC0, body in the air 82BA70A8 / 82D8FEE8,
+  air 82BA7798 / 82D90358, sensitive 82BA7CC8 / 82D906C8, balance 82BA7DB0 / 82D907B0, grind 82BA7F68 / 82D90898, board flipped over
+  82BA8180 / 82D909B0, board acceleration 82BA8298 / 82D90AB8, vehicle 82BA8438 / 82D90C98, leaning 82BA8918 / 82D90FE8. The bad landing's
+  tests of the speed into the ground, stairs and the side of a rail too.
+- **Powerslide**: angle asked for, turning force, foot forces 8297D188 and 8297D370, order of the forces 82B61938 / 82D3A900. Skate 3's remap of
+  the stick is off through its curve (0).
+- **Clips**: start, end and hand-over of a clip 82AB7340, 82AB78F8, 82ABCC60 / 82BB4B38, 82BB5188, 82BBB910. Skate 3 only adds its posture and
+  two blend options.

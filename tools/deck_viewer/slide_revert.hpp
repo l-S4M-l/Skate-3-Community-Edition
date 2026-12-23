@@ -203,6 +203,9 @@ RevertBoardOutput revert_board(RevertState& state, const RevertSettings& s, cons
 struct SlideSettings {
     PointGraph<8> input_remap, remap_vs_speed, force_vs_angle, force_vs_speed;
     float softest_wheel_force{}, softest_wheel_spin{}, angular_force{}, force_y_offset{};
+    // ==== skate 1 / 2 physics ==== S2 8297C270 pushes with the wheels' whole sideways friction, so a slide also turns the skater. S3
+    // 82D925E0 keeps only the braking part of it and adds the turn from its two curves.
+    bool whole_side_friction = false;
 };
 struct SlideSurface {
     PointGraph<8> speed_to_force;
@@ -237,6 +240,7 @@ struct SlideStock {
         t.softest_wheel_spin = d.real("physicswheels", "default", "SoftestWheelPowerslideSpinFactor");
         t.angular_force = d.real("physics_slide", "default", "AngularForceScalar");
         t.force_y_offset = d.real("physics_slide", "default", "PowerSlideForceYOffset");
+        t.whole_side_friction = d.physics_set() == PhysicsSet::skate2; // ==== skate 1 / 2 physics ====
         s.manual_scalar = d.real("physics_manual", "default", "PowerSlideScalar");
         return s;
     }
@@ -290,6 +294,11 @@ inline gr::QueuedForce sliding_force(const SlideSettings& s, const SlideSurface&
     const float response = surface.speed_to_force.evaluate(p.absolute_speed);
     const float hardness = response > 0.f ? p.wheel_hardness : 1.f; // ble is !GT: unordered takes the 1.0 path
     const float strength = std::fma(1.f - s.softest_wheel_force, hardness, s.softest_wheel_force) * response;
+    const auto queued = [&](const V4& force) -> gr::QueuedForce {
+        const float y = dot3(force, p.velocity) < 0.f ? -s.force_y_offset : s.force_y_offset; // bge: unordered keeps the sign
+        return {9u, {force[0], force[1], force[2]}, {0.f, y, 0.f}};
+    };
+    if (s.whole_side_friction) return queued(lanes::scale(lateral, strength));
     const V4 side = lanes::normalize_safe(lanes::cross(p.normal, p.velocity));
     const V4 longitudinal = lanes::reject(lanes::scale(lateral, strength), lanes::normalize_safe(side));
     float angle = 0.f;
@@ -302,9 +311,7 @@ inline gr::QueuedForce sliding_force(const SlideSettings& s, const SlideSurface&
     const float degrees = wrapped * bits(0x42652EE1u);
     const float sign = degrees > 0.f ? 1.f : -1.f;
     const V4 angular = lanes::scale(lanes::scale(side, s.force_vs_angle.evaluate(std::fabs(degrees))), s.force_vs_speed.evaluate(p.surface_speed));
-    const V4 force = lanes::madd(angular, sign, longitudinal);
-    const float y = dot3(force, p.velocity) < 0.f ? -s.force_y_offset : s.force_y_offset; // bge: unordered keeps the sign
-    return {9u, {force[0], force[1], force[2]}, {0.f, y, 0.f}};
+    return queued(lanes::madd(angular, sign, longitudinal));
 }
 // update.rs 82D3AEC0..AF10: the strict balance branches and fsel signs of the two foot forces.
 inline float slide_front_factor(float balance) { return balance > 0.f ? 0.f : fsel(balance, 1.f, 2.f); }

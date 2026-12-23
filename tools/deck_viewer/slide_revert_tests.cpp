@@ -683,6 +683,12 @@ void unit_tests() {
         const auto negative = sr::sliding_force(s, surface, p);
         expect(near(negative.force_world.x, -5.12f, 0.00001f) && near(negative.force_world.z, -3.84f, 0.00001f), "negative sliding force");
         expect(negative.point_body.y == 0.12f, "negative sliding force height");
+        // ==== skate 1 / 2 physics ==== S2 8297C270: side x (tangent . side) x strength, all of it: 4 m/s sideways x (0.75 x 0.5 + 0.25) x 2
+        auto older = s;
+        older.whole_side_friction = true;
+        const auto whole = sr::sliding_force(older, sr::SlideSurface{curve(2.f), 0.f, 0.f}, p);
+        expect(whole.force_world.x == 5.f && whole.force_world.y == 0.f && whole.force_world.z == 0.f, "Skate 2 keeps the sideways friction");
+        expect(whole.point_body.y == -0.12f, "Skate 2 sliding force height");
     }
     // slide_yaw_past_ninety_degrees_uses_signed_ground_axis
     {
