@@ -1724,7 +1724,9 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
             }
         }
     }
-    m.landing_physical = motion::landing::Physical{animation_height, landing.spin_92, landing.landing_type_96,
+    // Skate 2 (823B1C38) has no landing grade between straight and sketchy: its graph sees Skate 3's grade 3 as straight. Scoring keeps it.
+    const bool skate2_straight = I.collections->physics_set() == PhysicsSet::skate2 && landing.landing_type_96 == 3u;
+    m.landing_physical = motion::landing::Physical{animation_height, landing.spin_92, skate2_straight ? 0u : landing.landing_type_96,
                                                    m.riding.last_good_landing_velocity};
     m.prelanding_physical = motion::air::PrelandingPhysical{
         publication && publication->air_444, // ==== wallride ==== REF Air 444 (selection wall ride; HOST false: --host-wallride)
