@@ -22,6 +22,21 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+ANOTHER PLAYER'S DECK KEEPS ITS PICTURE IN PLACE (2026-12-23, branch `online-board-mesh`, side session of Core: S3CE; user: "sometimes online
+  if somone has a modified board the board texture can apear skewed and missplaced on there board", "when spectating").
+  research/ONLINE.md "Another player's deck keeps its picture in place".
+- Cause: your own game puts the picked deck's picture on Skate 3's stock board; the watching game put it on the picked deck's own mesh, which
+  the picture is not laid out for. So it came and went with who wore what: the 53 marquee decks (the pros' boards in Edit Skater) had grip on
+  the underside and a griptape picture stretched over both sides, a Skate 1 deck its graphic turned end for end. Other decks were right.
+- Now other players' boards are the stock board with their pictures on it, as on their own screen (`CasLiveSkater::board_for_puppet`; the PB
+  ghost's board too). Nothing on the wire changed: only the person WATCHING needs the new build.
+- Checked: build/game Release clean; ctest -E world_query_candidate 268 / 268 (new: `puppet_board`, five of six deck meshes failed it before).
+  Hidden games on a local server: owner and watcher side by side (a marquee deck with its own grip, a Skate 1 deck), one watcher with
+  six players on different boards, players changing boards, leaving and joining late; deck pictures of every shape, a GIF, grip colours and pictures.
+- NOT checked: by hand; an MP4; pack decks, wheels and trucks; LB + B on this build; the official server.
+- Open: other players' shoes lost their picture in these runs (plain white, the owner sees the stripes), with and without this fix. A pro rides
+  the stock board on other screens.
+- State: pushed to main.
 OTHER PLAYERS' TRUCKS TURN, EVERY BOARD'S WHEELS ROLL (2026-12-23, branch `online-board-parts`, side session of Core: S3CE; user: "the
   trucks and wheels dont move for people online when u spectate them"). research/ONLINE.md "The other players' trucks turn".
 - Trucks: never moved before. The watching game now works each truck's tilt out from where that player's wheels are (the audio record

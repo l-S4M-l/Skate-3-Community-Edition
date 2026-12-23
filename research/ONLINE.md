@@ -2816,3 +2816,37 @@ spectate too)". HOST.
   -199.12).
 - Not checked: a real pad, the Player List row picked in the movie (its code path is the action handler's), a moving player
   (spawned where his frame on show has him), an online park.
+
+## Another player's deck keeps its picture in place (2026-12-23, branch `online-board-mesh`)
+
+User: "sometimes online if somone has a modified board the board texture can apear skewed and missplaced on there board", "when spectating".
+
+- FOUND: every skater's own game draws the STOCK board's mesh (`skateboard_stampable`, `skatetruck`, `skatewheel`) and gives it the picked
+  parts' maps (`debug_viewer rebuild_live_upload`; research/CREATE_A_SKATER.md, the decks). `CasLiveSkater::board_for_puppet` gave another
+  player's board the same maps but built it from the picked deck's OWN mesh. For a marquee character's deck the map has been laid out for
+  Skate 3's mesh (`marquee_deck_texture`), so on its own mesh the grip, the graphic and the ply landed in the wrong places, and its trucks and
+  wheels (part of that mesh) were drawn as well as the picked ones. A grip colour or picture on such a deck was wrong the same way
+  (`grip_map` paints for Skate 3's mesh).
+- Why only sometimes: it depends on the deck. MEASURED against the stock mesh (476 points): all 53 marquee decks have a mesh of their own
+  (2090 points, 1862 for two; the grip lies elsewhere on 56 % of the grip's texels). Skate 1's deck has the stock grip but its underside the
+  other way round (96 of 472 points): its graphic was turned end for end for a watcher. Skate 3's other deck and Skate 2's two have the stock
+  layout and looked right. It is the puppet's board, not the spectating: the boards beside the watched one showed it too.
+- Now `board_for_puppet` puts the look's maps on the stock mesh (`stock_board_geometry`), as the player's own game does. The Personal Best ghost's
+  board is built by the same function. Nothing on the wire changed: only the person WATCHING needs the new build.
+- Checked and right already: the picture's placement (four numbers, unchanged on the way: both games build from the same line), the 1024
+  sheet (the placement is in shares of the sheet), the kept texture images (`model_texture_serials`: a bundle's own number and index).
+- ctest `puppet_board`: every deck mesh the game data has (Skate 1 / 2 too with SKATE1_DATA / SKATE2_DATA) gives the stock mesh with its own
+  picture; on the code before, 5 of 6 meshes failed.
+- Checked, hidden games on a local server (the throwaway key; `skate2-server` from the 0.3.7 source with 0.3.8's sign-in), pictures looked at:
+  - Owner and watcher side by side, the board in the owner's hand, both sides of it. Before: a marquee deck (grip on the underside, where the
+    owner has wood) and the same with a grip colour and picture (the picture over both sides). Now the same on both screens: a marquee
+    deck with its own grip and a Skate 1 deck (green grip, both sides).
+  - One watcher and six players at once (scratch riders with real looks and picture items), from below and above: before, the two marquee decks
+    wrong and the Skate 1 graphic turned, beside three right ones; now all right. Deck pictures 4:1, 1:4, square, 2000 px, turned, small and covering the deck, a playing GIF,
+    grip colour, grip picture and GIF, Skate 1, 2 and 3 decks, a marquee deck, a stock one: none skewed, each on its own board.
+  - Players coming and going (six swaps): a deck picture changed for a marquee deck, a marquee deck with a grip picture for a stock board, a player
+    with a GIF deck gone and another in the place, one joining late: each shows its own board, nothing of the one before.
+- FOUND on the way: a hidden game in a new folder starts on the stand-in shaders (no translated character program): no deck picture, for its owner
+  either, until its own shader cache is there (~45 s). Judge deck pictures after that.
+- NOT checked: by hand; an MP4 (a GIF only); a pack's deck, wheels or trucks (the same function, not seen); LB + B between players on this build; two
+  owners on the official server. A pro still rides the stock board for other players, not his own (his look is his name alone).
