@@ -73,6 +73,29 @@ def extract_body(source):
     return body
 
 
+def early_gradients(name, code):
+    """Each read of a texture at one of the part's two UVs (or the park's projected lightmap) takes the gradients map.frag's main() works out
+    before the program switch, not its own. A read of anything else stops the build."""
+    def ahead(m):
+        if m[1] == 'projected':
+            return f's3_projected_tex({m[2]}, {m[3]}, s3_projected_dx, s3_projected_dy)'
+        at = re.search(rf'vec3 {m[3]} = vec3\((_\d+), (_\d+), 0\.0\);', code)
+        of = at and [re.search(rf' {at[k]} = xe_var_registers\[0\]\.(xy|zw)\.{axis} \+ ', code) for k, axis in ((1, 'x'), (2, 'y'))]
+        if not of or not all(of) or of[0][1] != of[1][1]:
+            raise ValueError(f'{name}: a texture read that is not at one of the UVs')
+        before = code[:of[0].start()]
+        for write in re.findall(r'xe_var_registers\[0\] = ([^;]+);', before): # (the register still holds that UV)
+            if write == 'inputs[0]':
+                continue
+            parts = re.fullmatch(r'vec4\((.+), (.+), (.+), (.+)\)', write)
+            changed = ([c for c, part in zip('xyzw', parts.groups()) if part != 'xe_var_registers[0].' + c] if parts
+                       else re.findall(rf'\b{write}\.([xyzw]) = ', before) or 'xyzw')
+            if set(changed) & set(of[0][1]):
+                raise ValueError(f'{name}: a texture read at a UV the program changed')
+        return f's3_{m[1]}_tex({m[2]}, {m[3]}, s3_uv_dx.{of[0][1]}, s3_uv_dy.{of[0][1]})'
+    return re.sub(r's3_(texture|diffuse|decal|projected)_tex\((sampler2D\(\w+, \w+\)), (_\d+), _\d+, _\d+\)', ahead, code)
+
+
 def adapt(name, meta, source, bank_meta=None):
     # bank_meta: a `skatepark` program's `default` program metadata. The material bank is laid out for the `default` program, so
     # each shared float input is read from the `default` program's register of the same name (SKATEPARK_EFFECTS above).
@@ -182,7 +205,7 @@ def adapt(name, meta, source, bank_meta=None):
         index, component = divmod(tf * 6 + 2, 4)
         setup += [f'    {{ ivec2 size=textureSize(sampler2D({image},samplers[0]),0);',
                   f'      fetch[{index}][{component}]=uint(size.x-1)|(uint(size.y-1)<<13); }}']
-    code = name_idioms(fold('\n'.join(aliases + setup) + body + '\n    return native_out;\n}\n'))
+    code = early_gradients(name, name_idioms(fold('\n'.join(aliases + setup) + body + '\n    return native_out;\n}\n')))
     code += '\n'.join('#undef ' + x.split()[1] for x in aliases) + '\n'
     declarations = '\n'.join(line for line in source.splitlines() if line.startswith('spirv_instruction('))
     proof = {'program': name, 'raw_glsl_sha256': hashlib.sha256(source.encode()).hexdigest(),
