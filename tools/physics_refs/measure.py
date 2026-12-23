@@ -7,7 +7,7 @@
   measure.py --selftest                 the measuring code on made-up traces; no game run
   --only a,b picks runs. A trace is made once per program and script and then kept (local/physics-refs/traces).
 
-Everything runs on one level street of Skate 2's own city, which both programs load from the player's files. Results are written to
+Everything runs at three spots of Skate 2's own city, which both programs load from the player's files. Results are written to
 local/physics-refs/measured/<name>.json (ignored by git). Exit 2: could not run, 3: the user is playing."""
 import argparse, concurrent.futures, json, math, os, shutil, sys
 from pathlib import Path
@@ -17,7 +17,10 @@ import ce_run
 from ce_run import WORK
 
 MAP = "SanVanelona.skate"
-STREET = (575.9, -49.404, 380.0)  # DT09, level from z 360 to 703 (BAM_Sim.loc DT09_JACK01..06); heading +z
+# Every run starts at heading +z, 0.3 m over the ground. The heights are from the viewer's --dump-tris of the collision (2026-12-23).
+ROAD = (564.8, -49.7, 365.0)  # the middle of a road in DT09: level within 4 mm and clear from z 360 to 700, 16 m between the kerbs
+KERB = (572.84, -49.7, 335.0)  # its kerb: one straight grind edge from z 350.7 to 439.2, 0.22 m over the road
+PIPE = (461.0, -37.33, 519.0)  # 15 m of flat, then a straight quarter pipe across the way: foot at z 534.1, lip at 536.5, 3.19 m up
 SETTLE = 180
 A = 0x1000
 # skater.pat of Skate 2 (raw stick, up positive) - the same strokes for every game
@@ -27,10 +30,14 @@ FLICKS = {"Ollie": [(-0.245714, -0.942857), (0.371429, 0.908571)], "Kickflip": [
           "360Flip": [(-0.965714, -0.268571), (-0.497143, -0.84), (0.211429, -0.988571), (0.908571, 0.405714)]}
 
 
+GRIND_OFFSETS = (0.5, 0.8, 1.1, 1.4, 1.7)  # closer than 0.4 the wheels scrape along the kerb
+PUMP = (55, 50)  # ticks rolled, then ticks crouched: the skater stands up as the curve begins (its foot comes about 99 ticks after the pushes)
+
+
 class Pads:
     """Raw pad lines, one state per line; both programs read this text as it is."""
 
-    def __init__(self, spawn=STREET):
+    def __init__(self, spawn=ROAD):
         self.at, self.lines, self.marks, self.spawn = 0, [], [], spawn
         self.hold(SETTLE)
 
@@ -82,36 +89,40 @@ def runs():
     p.mark("roll-out").hold(2700)
     r["push-held"] = Pads().mark("held").hold(1200, buttons=A)
     for name, x in (("carve-full", 1.0), ("carve-half", 0.6)):  # 0.6 raw = half after the dead zone
-        r[name] = Pads().push(3).mark(name).hold(120, left=(x, 0)).hold(30)
+        r[name] = Pads((ROAD[0] + 6, *ROAD[1:])).push(3).mark(name).hold(120, left=(x, 0)).hold(30)  # from the left kerb: it turns towards -x
     p = r["spin"] = Pads().push(2)  # the left stick held through a full ollie
     p.flick("Ollie", 60, left=(-1, 0)).hold(50, left=(-1, 0)).hold(120)
     r["manual"] = Pads().push(3).mark("manual").hold(900, right=(0, -0.6)).hold(60)
     r["powerslide"] = Pads().push(4).mark("slide").hold(240, left=(0.5, -0.866)).hold(60)
-    r["drop"] = Pads((STREET[0], STREET[1] + 3, STREET[2]))
+    r["drop"] = Pads((ROAD[0], ROAD[1] + 3, ROAD[2]))
     for ticks in (4, 8, 12, 16, 20, 26):  # an ollie turned further and further off straight: which landing bails
         r[f"land-{ticks}"] = Pads().push(3).flick("Ollie", 45, left=(-1, 0)).hold(ticks, left=(-1, 0)).hold(150)
+    for off in GRIND_OFFSETS:  # an ollie along the kerb, further and further to its side
+        r[f"grind-{off}"] = Pads((KERB[0] - off, *KERB[1:])).push(3).flick("Ollie", 30).hold(600)
+    r["pipe"] = Pads(PIPE).push(2).mark("rolled").hold(480)
+    r["pipe-pump"] = Pads(PIPE).push(2).mark("pumped").hold(PUMP[0]).hold(PUMP[1], right=(0, -1)).hold(480 - sum(PUMP))
     return r
 
 
 # --- one row per tick, the same for both programs ---------------------------------------------------------------------------------
 
 class Row:
-    __slots__ = ("state", "pos", "vel", "spin", "right", "up", "fwd")
+    __slots__ = ("state", "pos", "vel", "right", "up", "fwd")
 
     def __init__(self, state, *v):
         self.state = state
-        self.pos, self.vel, self.spin, self.right, self.up, self.fwd = v
+        self.pos, self.vel, self.right, self.up, self.fwd = v
 
 
 def read_ce(path):
-    return [Row(t.state, *(t.deck(w) for w in (4, 8, 12, 16, 20, 24))) for t in ce_run.ticks(path)]
+    return [Row(t.state, *(t.deck(w) for w in (4, 8, 16, 20, 24))) for t in ce_run.ticks(path)]
 
 
 def read_port(path):
     rows = []
     lines = Path(path).read_text().splitlines()
     names = lines[0].split("\t")
-    first = [names.index(n) for n in ("x", "vx", "wx", "rightx", "upx", "fwx")]
+    first = [names.index(n) for n in ("x", "vx", "rightx", "upx", "fwx")]
     for line in lines[1:]:
         if line.startswith("#"):
             print(f"{path}: {line}")
@@ -140,9 +151,15 @@ def air(rows, begin, end):
     return None
 
 
-def turned(rows, axis, i, j):
-    """Degrees turned about one of the deck's own axes over ticks i..j (60 a second)."""
-    return math.degrees(sum(dot(r.spin, getattr(r, axis)) for r in rows[i:j]) / 60)
+def turns(rows, axis, i, j):
+    """Degrees the deck turns about its own axis ("fwd" flips, "up" shuvits) in each tick of i..j, from where it points: in a trick the
+    game moves the board along an animation, and the body's spin word is about half of what the board really does."""
+    other, out = ("up" if axis == "fwd" else "fwd"), []
+    for a, b in zip(rows[i:j], rows[i + 1:j + 1]):
+        n, p, q = getattr(a, axis), getattr(a, other), getattr(b, other)
+        cross = (p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0])
+        out.append(math.degrees(math.atan2(dot(cross, n), dot(p, q) - dot(p, n) * dot(q, n))))
+    return out
 
 
 def bailed(rows, i, j):
@@ -175,12 +192,17 @@ def measure(name, pads, rows):
         for (n, at), end in zip(marks, ends):
             a = pop(n, at, end)
             if a:
-                axis = "up" if n == "PopShuvit" else "fwd"
-                rate = [abs(dot(r.spin, getattr(r, axis))) for r in rows[a[0]:a[1]]]
-                out[f"{n}: peak rate deg/s"] = math.degrees(max(rate))
-                out[f"{n}: turned deg"] = abs(turned(rows, axis, *a))
-                slow = [i for i, w in enumerate(rate) if w > max(rate) / 4]  # caught: the last tick it still turns at a quarter of its peak
-                out[f"{n}: ticks from pop to catch"] = a[0] + slow[-1] + 1 - at
+                out[f"{n}: ticks from the flick to the air"] = a[0] - at
+                for axis, what in (("fwd", "flip"), ("up", "shuvit")):
+                    turn = turns(rows, axis, at, a[1])
+                    total = sum(turn)
+                    if abs(total) < 90:
+                        continue
+                    so_far = [abs(sum(turn[:i + 1])) for i in range(len(turn))]
+                    first, last = (next(i for i, s in enumerate(so_far) if s >= f * abs(total)) for f in (0.05, 0.95))
+                    out[f"{n}: {what} turned deg"] = abs(total)
+                    out[f"{n}: {what} rate deg/s (5 to 95 %)"] = (so_far[last] - so_far[first]) * 60 / (last - first)
+                    out[f"{n}: {what} caught, ticks after the flick"] = last + 1
     elif name == "push":
         for (n, at), end in zip(marks[:-1], ends):
             out[f"speed after push {n} m/s"] = max(flat(r.vel) for r in rows[at:end])
@@ -209,9 +231,9 @@ def measure(name, pads, rows):
     elif name == "spin":
         a = pop("spin ollie", marks[0][1], len(rows))
         if a:
-            rate = [abs(r.spin[1]) for r in rows[a[0]:a[1]]]
-            out["spin: peak rate deg/s"] = math.degrees(max(rate))
-            out["spin: turned in the air deg"] = math.degrees(sum(rate) / 60)
+            turn = turns(rows, "up", *a)
+            out["spin: turned in the air deg"] = abs(sum(turn))
+            out["spin: peak rate deg/s (over 5 ticks)"] = max(abs(sum(turn[i:i + 5])) for i in range(len(turn) - 4)) * 12
     elif name == "manual":
         at = marks[0][1]
         pitch = [math.degrees(math.asin(max(-1, min(1, r.fwd[1])))) for r in rows[at:at + 900]]
@@ -245,6 +267,28 @@ def measure(name, pads, rows):
             off = abs(math.degrees(math.remainder(math.atan2(r.fwd[0], r.fwd[2]) - math.atan2(r.vel[0], r.vel[2]), math.pi)))
             out[f"{name}: deck off the travel line at landing deg"] = off  # 0 straight or backwards, 90 across
             out.setdefault(f"{name}: bailed", 0)
+    elif name.startswith("grind-"):
+        on = [i for i, r in enumerate(rows) if 400 <= r.state < 500]
+        out[f"{name.replace('grind-', 'grind, kerb ')} m aside: locks"] = int(bool(on))
+        if on and name == f"grind-{GRIND_OFFSETS[0]}":
+            i, j = on[0], next((k for k in range(on[0], len(rows)) if not 400 <= rows[k].state < 500), len(rows)) - 1
+            out["grind: state it locks in"] = rows[i].state
+            i += 15  # the landing on the edge is over
+            if j - i > 30:
+                out["grind: speed at start m/s"], out["grind: speed at end m/s"] = flat(rows[i].vel), flat(rows[j].vel)
+                out["grind: seconds"] = (j - i) / 60
+                out["grind: speed loss m/s per second"] = (flat(rows[i].vel) - flat(rows[j].vel)) * 60 / (j - i)
+    elif name.startswith("pipe"):
+        foot, n = PIPE[2] + 15.1, "pipe, " + marks[0][0]
+        up = next((i for i, r in enumerate(rows) if r.pos[2] > foot), None)
+        down = up and next((i for i in range(up + 10, len(rows)) if rows[i].pos[2] < foot), None)
+        out[f"{n}: comes back down"] = int(bool(down))
+        if down:
+            out[f"{n}: speed on the flat before m/s"] = before = flat(rows[up - 30].vel)
+            out[f"{n}: speed on the flat after m/s"] = after = max(flat(r.vel) for r in rows[down:down + 60])
+            out[f"{n}: gain m/s"] = after - before
+            out[f"{n}: highest over the flat m"] = max(r.pos[1] for r in rows[up:down]) - rows[up - 30].pos[1]
+            out[f"{n}: bailed"] = int(bailed(rows, up, down))
     return out
 
 
@@ -302,27 +346,31 @@ def selftest():
     all_runs = runs()
     # A made-up ollie: 3 m/s up under 9.8 m/s2, measured back.
     pads = all_runs["pop"]
-    rows = [Row(100, (0, 0, 0), (0, 0, 0), (0, 0, 0), *level) for _ in range(pads.at)]
+    rows = [Row(100, (0, 0, 0), (0, 0, 0), *level) for _ in range(pads.at)]
     at, y, v = pads.marks[0][1], 0.0, 3.0
     for i in range(at + 5, at + 200):
         v -= 9.8 / 60
         y += v / 60
         if y <= 0:
             break
-        rows[i] = Row(201, (0, y, 0), (0, v, 0), (0, 0, 0), *level)
+        rows[i] = Row(201, (0, y, 0), (0, v, 0), *level)
     got = measure("pop", pads, rows)
     assert abs(got["standing ollie, crouch 2: rise m"] - 9 / 19.6) < 0.03 and got["standing ollie, crouch 2: air ticks"] == i - at - 5, got
     assert got["standing ollie, crouch 10: no air"] == 1
     # A circle of 4 m at 6 m/s.
     pads = all_runs["carve-full"]
-    rows = [Row(100, (0, 0, 0), (6 * math.sin(1.5 * t / 60), 0, 6 * math.cos(1.5 * t / 60)), (0, 0, 0), *level) for t in range(pads.at)]
+    rows = [Row(100, (0, 0, 0), (6 * math.sin(1.5 * t / 60), 0, 6 * math.cos(1.5 * t / 60)), *level) for t in range(pads.at)]
     assert abs(measure("carve-full", pads, rows)["carve-full: radius m"] - 4) < 1e-6
-    # One full roll in half a second, then still.
+    # One full roll in half a second (30 ticks from the 3rd after the flick), then still.
     pads = all_runs["flips"]
     at = pads.marks[0][1]
-    rows = [Row(201 if at + 3 <= t < at + 50 else 100, (0, 0, 0), (0, 0, 0), (0, 0, 4 * math.pi if at + 3 <= t < at + 33 else 0), *level) for t in range(pads.at)]
+    def roll(t):
+        a = math.tau * min(max(t - at - 3, 0), 30) / 30
+        return (math.cos(a), math.sin(a), 0), (-math.sin(a), math.cos(a), 0), (0, 0, 1)
+    rows = [Row(201 if at + 3 <= t < at + 50 else 100, (0, 0, 0), (0, 0, 0), *roll(t)) for t in range(pads.at)]
     got = measure("flips", pads, rows)
-    assert abs(got["Kickflip: turned deg"] - 360) < 1e-6 and got["Kickflip: ticks from pop to catch"] == 33, got
+    assert abs(got["Kickflip: flip turned deg"] - 360) < 1e-6 and got["Kickflip: flip caught, ticks after the flick"] == 32, got
+    assert abs(got["Kickflip: flip rate deg/s (5 to 95 %)"] - 720) < 1e-6 and "Kickflip: shuvit turned deg" not in got, got
     x, y = scaled((0, -1))
     assert (x, y) == (0, -0.95) and abs(math.hypot(*scaled((0.3, 0.4))) - 0.6) < 1e-9
     for name, p in all_runs.items():

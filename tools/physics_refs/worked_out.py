@@ -39,16 +39,19 @@ def numbers(v, game):
     out["push: most speed added in one tick m/s"] = push.f("MaxHumanPushDV")
     out["push: no push above m/s"] = push.f("MaxPushableSpeed")
 
-    # UpdateSpeedModel (mutators.cpp:755) on level smooth ground, hands off, from 5 m/s: the speed it steers for
+    # UpdateSpeedModel (mutators.cpp:755) on level smooth ground: the speed it steers for after the last input. After 10 s without input the
+    # skater also brakes with a foot (every game; its strength is not worked out), so nothing later is printed.
     surface, friction = v.get("physics_surfaces", "smooth"), v.get("physics_friction")
-    speed, t, way = 5.0, 0.0, 0.0
-    while speed > 0.1 and t < 600:
+    speed, way = push.f("MaxPushableSpeed"), 0.0
+    for tick in range(1, 601):
         drag = surface.graph("FrictionVsSpeedNew", speed)
-        if t > friction.f("NoInputTime"):
+        if tick * DT > friction.f("NoInputTime"):
             drag += friction.graph("FrictionVsSpeed_NoInput", speed)
-        speed, t, way = max(speed - drag * DT, 0), t + DT, way + speed * DT
-    out["roll-out from 5 m/s, hands off: seconds"] = t
-    out["roll-out from 5 m/s, hands off: metres"] = way
+        speed = max(speed - drag * DT, 0)
+        way += speed * DT
+        if tick in (180, 360, 600):
+            out[f"rolling from the push limit: speed {tick // 60} s after the last input m/s"] = speed
+    out["rolling from the push limit: way in these 10 s m"] = way
     out["rolling: hands-off drag starts after s"] = friction.f("NoInputTime")
 
     # CalcManualEffect (mutators.cpp:551)
