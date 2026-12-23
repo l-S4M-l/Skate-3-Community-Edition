@@ -3117,7 +3117,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             {0, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(UiVertex, position)},
             {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(UiVertex, uv)},
             {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(UiVertex, colour)},
-            {3, 0, VK_FORMAT_R32_UINT, offsetof(UiVertex, texture)}};
+            {3, 0, VK_FORMAT_R32_UINT, offsetof(UiVertex, texture)},
+            {4, 0, VK_FORMAT_R32_SFLOAT, offsetof(UiVertex, w)}};
         const VkPipeline p = make_pipeline(ui_vert_spv, ui_frag_spv, binding, attributes, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, false, true, ui_layout, true,
                                            false, VK_CULL_MODE_NONE, false, VK_NULL_HANDLE, false, false, VK_COMPARE_OP_GREATER_OR_EQUAL,
                                            VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT, nullptr,
@@ -11894,7 +11895,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             {0, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(UiVertex, position)},
             {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(UiVertex, uv)},
             {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(UiVertex, colour)},
-            {3, 0, VK_FORMAT_R32_UINT, offsetof(UiVertex, texture)}};
+            {3, 0, VK_FORMAT_R32_UINT, offsetof(UiVertex, texture)},
+            {4, 0, VK_FORMAT_R32_SFLOAT, offsetof(UiVertex, w)}};
         ui_pipeline = make_pipeline(ui_vert_spv, ui_frag_spv, binding, attributes, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
                                     false, true, ui_layout, true, false);
         // Ribbons: scene pass (multisampled, depth attachment), depth test without depth write, both sides.

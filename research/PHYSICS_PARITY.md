@@ -30,6 +30,10 @@ nose / tail manuals, a late flip, a dark-catch bail, reverts, Driifty's N1, an o
 
 Row 8's rest is drift, about 1 mm a tick over a second of free running.
 
+Demos: v.0.5.0 and v.0.5.1 have rows 1 to 8 and not row 9, so their demos and TAS projects play back without it (DEMO_FILES.md "The Mods >
+Other switches"). Demos from before row 1 part from their recording within seconds since these changes (13 of 13 tried, v.0.4.0 and older;
+v.0.4.1 is from before row 1 too, none tried).
+
 Not bugs:
 - `BLEND_LAND` (ChooseRandomLanding, 3 clips): TU3 rolled clip 2 on both recorded landings, CE clip 1. Forcing CE to 2 brought the body from
   145 mm to under 5 mm and the arms from 285 mm to under 7 mm on both lines, so the clips and the blend are right and only the roll differs.

@@ -43,6 +43,8 @@ struct UiVertex {
     float uv[2]{};
     float colour[4]{1.f, 1.f, 1.f, 1.f};
     std::uint32_t texture{}; // zero-based in upload_ui_textures
+    float w{1.f};            // how far away, for a picture turned in depth (assets::tilt_skate2_hud); 1 = flat. `position` stays the
+                             // place on screen: w only makes the texture shrink with the distance as the shape does
 };
 
 struct UiBatch {
