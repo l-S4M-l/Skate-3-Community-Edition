@@ -106,7 +106,9 @@ launcher, a Replay Editor with video export, and a long list of quality-of-life 
 
 ### What you need
 - **Windows 10 or 11** (64-bit).
-- A **graphics card with Vulkan 1.3**.
+- A **graphics card with Vulkan 1.2** and its latest driver. With Vulkan 1.3 the game uses that; an older card (NVIDIA GeForce
+  GTX 600 / 700, AMD Radeon HD 7000 / R9 200 / R9 300 / Fury) is drawn another way, chosen by itself. The launcher's
+  **Settings > Game > Vulkan version** changes it.
 - **Your own Skate 3** for Xbox 360:
   - the disc image (`.iso`);
   - **Title Update 3**: the package `TU_12K2276_000000C000000.00000000000O3`, or its `default.xexp`. Other title

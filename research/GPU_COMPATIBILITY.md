@@ -10,7 +10,7 @@ layer pretending to be those cards.
 
 | | Needed | Without it |
 |---|---|---|
-| Vulkan | 1.3 | the card is passed over; none left: a message that names each card and why |
+| Vulkan | 1.2 (1.3 where the card has it: `render/vulkan_mode.hpp`, `src/vulkan_compat.hpp`) | the card is passed over; none left: a message that names each card and why |
 | Features | descriptor indexing (runtime arrays, non-uniform sampled images), sampler anisotropy | passed over, as above |
 | Uniform buffer | 36,400 bytes (the frame block) | passed over |
 | Texture descriptors | 16,465 a stage: plain sets, else update-after-bind ones | smaller per-map layouts; a map that needs more says so |
@@ -19,7 +19,8 @@ layer pretending to be those cards.
 | Shader libraries | NVIDIA only (an AMD driver crashed, 2026-12-10) | a dozen whole compiles a set: minutes |
 | VK_EXT_device_fault, buffer markers | crash reports only | the pass times |
 
-The numbers the renderer uses are in `renderer/include/skate3/render/card_limits.hpp`; ctest `gpu_card_limits` holds them against the 28 cards.
+The numbers the renderer uses are in `renderer/include/skate3/render/card_limits.hpp`; ctest `gpu_card_limits` holds them against the 28 cards
+and two of the old ones that have Vulkan 1.2 only (GT 730, R9 390).
 A new size that depends on a map or a setting belongs there.
 
 ## 2. By brand (what differs from the PCs the game is made on)
@@ -39,7 +40,7 @@ A new size that depends on a map or a setting belongs there.
   - The Windows driver has neither device fault reports nor markers: a lost card is placed by the last pass whose time came back.
   - UHD 630 (8th to 10th generation) has Vulkan 1.3 with driver 101.3111 (its report) or later.
 - **NVIDIA**: 65,536 bytes a uniform buffer is the smallest of all three (the frame block is 36,400). GTX 10 to RTX 30 without Resizable
-  BAR: a 214 MB window. GTX 600 and most GTX 700 cards have no Vulkan 1.3.
+  BAR: a 214 MB window. GTX 600 and most GTX 700 cards have no Vulkan 1.3: they are drawn with 1.2.
 
 ## 3. Findings
 
@@ -63,7 +64,7 @@ Sure = the code or the driver's source shows it; likely = one link is inferred; 
 | S4 texture numbers of the world bank never checked | all | a bad number reads memory that is not there | unproven (every writer is right) | fixed: checked and logged at upload |
 | D5 the window's surface lost (screens change, driver restart) | all | the game closes: `VkResult -1000000000` | sure of the code | fixed: made again |
 | D1 a card was picked before it was checked | PCs with two cards | no start although the other card could | unproven (no real pair found) | fixed; `SKATE3_GPU=N` picks one |
-| D7 an old `vulkan-1.dll` without Vulkan 1.3 | old drivers | closes with no message | sure of the code | fixed: the message |
+| D7 an old `vulkan-1.dll` without Vulkan 1.3 | old drivers | closes with no message | sure of the code | fixed: the message (now for one without 1.2) |
 | O1 no Media Foundation | Windows N, any card | "MFPlat.DLL was not found", no start | sure (the exe's import table) | fixed: only Render Video and video pictures need it |
 | M4 textures kept between maps | integrated graphics | up to 1 GB of an 8 GB PC | sure of the code | fixed: a sixteenth of the heap there, 256 MB at least |
 | M5 uploads while minimised | all | memory grows | likely | fixed |

@@ -4068,6 +4068,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(config.pad_trace)pad_trace=*config.pad_trace;
                 if(config.verbose_log)verbose_log=*config.verbose_log; // ==== verbose log ====
                 else playtest_config::save_setting(argv[i],"verbose_log","off",playtest_config::verbose_log_description); // once, so the launcher lists it (Settings > Game)
+                if(config.vulkan)options.vulkan=*render::vulkan_mode(*config.vulkan); // ==== vulkan 1.2 ====
+                else playtest_config::save_setting(argv[i],"vulkan","auto",playtest_config::vulkan_description);
                 if(config.v10_bounce_pop)v10_bounce_pop=*config.v10_bounce_pop; // ==== v10 bounce pop ====
                 if(config.clean_landings_retail)clean_landings_retail=*config.clean_landings_retail; // ==== score parity ====
                 if(config.score_multiplier)score_multiplier=*config.score_multiplier;
@@ -4192,6 +4194,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(arg=="--ps3-files"&&i+1<argc){ps3_files=argv[++i];continue;}
             if(arg=="--pad-trace"){pad_trace=true;continue;}
             if(arg=="--verbose-log"){verbose_log=true;continue;} // ==== verbose log ====
+            if(arg=="--vulkan"&&i+1<argc){ // ==== vulkan 1.2 ==== config.ini's words
+                if(const auto mode=render::vulkan_mode(argv[++i]))options.vulkan=*mode;
+                else std::cout<<"VULKAN --vulkan needs auto, vulkan_1_3 or vulkan_1_2, got \""<<argv[i]<<"\"\n";
+                continue;}
             if(arg=="--virtual-pad"&&i+1<argc){
                 std::string v=argv[++i];
                 virtual_pad_bluetooth=v.ends_with(":bt");if(virtual_pad_bluetooth)v.resize(v.size()-3);
@@ -5635,7 +5641,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             viewer::DebugViewerOptions placeholder;placeholder.width=options.width;placeholder.height=options.height;placeholder.vsync=options.vsync;
             placeholder.max_frame_rate=options.max_frame_rate; // ==== gpu load ==== the loading screen keeps the game's frame cap (it ran uncapped)
             placeholder.hidden=options.hidden; // --hidden runs travel without ever showing (or focusing) a window
-            placeholder.resolution=options.resolution;placeholder.validation=options.validation;placeholder.msaa_samples=options.msaa_samples;placeholder.max_anisotropy=options.max_anisotropy;placeholder.print_controls=false;placeholder.debug_controls=false;placeholder.title=options.title;
+            placeholder.resolution=options.resolution;placeholder.validation=options.validation;placeholder.msaa_samples=options.msaa_samples;placeholder.max_anisotropy=options.max_anisotropy;placeholder.vulkan=options.vulkan;placeholder.print_controls=false;placeholder.debug_controls=false;placeholder.title=options.title;
             placeholder.upscale=options.upscale;
             placeholder.placeholder_world=true;placeholder.hidden=options.hidden;placeholder.embed_parent_window=options.embed_parent_window;placeholder.start_borderless=options.start_borderless;placeholder.reuse_window=std::move(carried_window);
             const bool retained=static_cast<bool>(carried_renderer);placeholder.reuse_renderer=std::move(carried_renderer);

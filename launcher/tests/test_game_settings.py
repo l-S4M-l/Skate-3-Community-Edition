@@ -78,7 +78,7 @@ def test_game_tab_and_developer_tab_split_the_file(qtbot, tmp_path: Path) -> Non
     for panel in (game, dev):
         qtbot.addWidget(panel); panel.set_file(path)
     # verbose_log: an older file gets the Verbose logging switch among the game's own settings (GAME_KEYS_ADDED): Settings > Game
-    assert _keys(game) == {"max_fps", "online_speed", "exposure_ev", "button_prompts", "verbose_log"}
+    assert _keys(game) == {"max_fps", "online_speed", "exposure_ev", "button_prompts", "verbose_log", "vulkan"}
     # gpu_limit_on: an older [dev] section gets the GPU limit switch added (game_settings_panel.DEV_KEYS_ADDED)
     assert _keys(dev) == {"speed_wobble_strength", "input_delay_ms", "gpu_limit_on"}
     assert "max_fps = 300\n# Verbose logging" in path.read_text(encoding="utf-8") and path.read_text(encoding="utf-8").count("verbose_log") == 1
@@ -99,7 +99,21 @@ def test_config_only_keys_have_no_switch(qtbot, tmp_path: Path) -> None:
     assert GameSettings(path).load().find("", "road_camera").value == "off"
     game = GameSettingsPanel()
     qtbot.addWidget(game); game.set_file(path)
-    assert _keys(game) == {"max_fps", "online_speed", "exposure_ev", "button_prompts", "verbose_log"}  # (verbose_log: added to an older file, GAME_KEYS_ADDED)
+    assert _keys(game) == {"max_fps", "online_speed", "exposure_ev", "button_prompts", "verbose_log", "vulkan"}  # (verbose_log: added to an older file, GAME_KEYS_ADDED)
+
+
+def test_vulkan_version_is_a_choice(qtbot, tmp_path: Path) -> None:
+    """The Vulkan version row (added to an older file): Auto / Vulkan 1.3 / Vulkan 1.2, written as the game's own words."""
+    from PyQt5.QtWidgets import QComboBox
+    from gui.game_settings_panel import GameSettingsPanel
+    path = tmp_path / "config.ini"
+    path.write_text(CONFIG, encoding="utf-8")
+    panel = GameSettingsPanel()
+    qtbot.addWidget(panel); panel.set_file(path)
+    box = next(w for w in panel.findChildren(QComboBox) if w.findText("Vulkan 1.2") >= 0)
+    assert [box.itemText(i) for i in range(box.count())] == ["auto", "Vulkan 1.3", "Vulkan 1.2"] and box.currentText() == "auto"
+    box.setCurrentIndex(2)
+    assert GameSettings(path).load().find("", "vulkan").value == "vulkan_1_2"
 
 
 def test_names_and_lines_do_not_repeat_themselves() -> None:
