@@ -1395,6 +1395,39 @@ const Entry kEntries[] = {
 const char* const kNonFinite[] = {"HD", "SW", "GF", "SM", "SF", "PF", "SG", "AF", "BR", "LD", "PU", "PR", "AN",
                                   "HW", "GM", "MO", "FO", "CT", "TU", "SR", "LA", "AD", "GT", "FQ", "TM"};
 
+// ==== skate 1 / 2 physics ==== S2 82B5ED30 / 82B5FC68 against S3 82D37538 / 82D38800: the three steps Skate 2 does otherwise.
+bool skate_2_ground_steps() {
+    int failures = 0;
+    const auto check = [&](bool ok, const char* what) { if (!ok) { ++failures; std::printf("FAIL skate 2 ground: %s\n", what); } };
+    const V4 velocity{0.f, -3.f, 4.f, 0.f}, up{0.f, 1.f, 0.f, 0.f}, nose_down{0.f, -0.6f, 0.8f, 0.f};
+    check(std::fabs(gr::entry_target_speed(velocity, up, nose_down) - 3.2f) < 1e-5f, "Skate 3 leaves the fall out of the entry speed");
+    check(std::fabs(gr::entry_target_speed(velocity, up, nose_down, false) - 5.f) < 1e-5f, "Skate 2 keeps the whole speed along the board");
+    gr::Settings s;
+    gr::PhysicsGroundState st;
+    st.finish_entry(101u, s.straighten_after_slide);
+    check(wd(st.straighten_scale_2672) == 0x3E23D70Au, "Skate 3 straightens at 0.16 after a powerslide");
+    st.finish_entry(101u, 1.f);
+    check(st.straighten_scale_2672 == 1.f, "Skate 2 at full");
+    s.contact_force_time = 0.05f;
+    const auto foot_forces = [&](bool on_wall) {
+        gr::SpeedModelState speed;
+        gr::manual::State manual;
+        float heading_previous{};
+        gr::ForceQueue queue;
+        gr::BoardInput in{};
+        in.contact_time_2756 = 0.04f;
+        in.propulsion.timestep = 1.f / 60.f;
+        Mock mock;
+        mock.contact.active_2731 = on_wall;
+        (void)gr::update_after_steering(st, gr::Components{speed, manual, heading_previous, queue}, s, in, mock);
+        return std::any_of(queue.entries.begin(), queue.entries.begin() + static_cast<std::ptrdiff_t>(queue.count), [](const auto& e) { return e.tag == 4u; });
+    };
+    check(foot_forces(true), "Skate 3 reads the wall time of the tick before");
+    s.wall_time_before_tick = false;
+    check(!foot_forces(true) && foot_forces(false), "Skate 2 counts this tick, and none off the wall");
+    return failures == 0;
+}
+
 int run_stock(const char* db) {
     if (!std::filesystem::exists(db)) {
         std::printf("skip ground_riding_stock_settings: no %s\n", db);
@@ -1568,6 +1601,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "usage: skate3_ground_riding_tests TRACE.txt | --stock DB.BIG | --tu3-wobble DB.BIG STRETCHES.txt\n");
         return 2;
     }
+    if (!skate_2_ground_steps()) return 1;
     if (std::strcmp(argv[1], "--stock") == 0) return argc >= 3 ? run_stock(argv[2]) : 2;
     if (std::strcmp(argv[1], "--tu3-wobble") == 0) return argc >= 4 ? run_tu3_wobble(argv[2], argv[3]) : 2;
     std::ifstream file(argv[1], std::ios::binary);

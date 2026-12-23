@@ -62,6 +62,10 @@ Both functions read for every row. Numbers that come from the data files are in 
 |---|---|---|---|---|
 | 1 | Landing: the angle between board and travel is only looked at **above 9 m/s** along the ground (`MinSpeedBeforeCaringAboutLandingWipeout`). 82BA8518 | Looked at at any speed. 82D90D08 | Slow landings turned sideways are ridden out | `landing_angle_from` in `tools/deck_viewer/wipeout.hpp` |
 | 2 | Powerslide: the wheels push with their **whole sideways friction**. 8297C270 | Only the part of it that brakes, plus a turn from two curves. 82D925E0 | A slide also turns the skater, more the further the board is turned; Skate 3 only slows down and turns by its curves | `whole_side_friction` in `slide_revert.hpp` |
+| 3 | After a powerslide the board is straightened at **full** strength. 82B5ED30, 82B5FC68 | At 0.16 of it, for as long as the skater stays on the ground. 82D378C8 | The board snaps back into line after a slide instead of drifting on | `straighten_after_slide` in `ground_riding.hpp` |
+| 4 | Speed to keep at the start of riding: the plain speed along the board. 82B5ED30 | The smaller of that and the same without the fall. 82D37680 | Small: only a landing with the board tilted | `entry_speed_along_ground`, same file |
+| 5 | Wall ride: the line down the wall is cast in the same tick; the wall holds the board **also with no floor within 4 m**; the automatic jump off it only comes near the floor or after `WallRideMaxTime`; any fall speed is scaled for that jump. 8297E208 | Line from the tick before; no floor, no hold; also jumps when slower than 3 m/s after 0.1 s or within 1 s of the last wall; only falls up to 6 m/s are scaled. 82D93DF0, 82C01F10 | High walls can be ridden; a slow wall ride is not thrown off | `skate2_wall_ride_response` in `wallride.hpp` |
+| 6 | The two foot forces stop on a wall by the wall time with this tick in it. 82B5FE14, 82B60494 | By the wall time of the tick before. 82D38800 | One tick | `wall_time_before_tick` in `ground_riding.hpp` |
 
 ## 3. Proven the same
 
@@ -73,5 +77,15 @@ Same steps in the same order; what differs is the numbers, which the data brings
   tests of the speed into the ground, stairs and the side of a rail too.
 - **Powerslide**: angle asked for, turning force, foot forces 8297D188 and 8297D370, order of the forces 82B61938 / 82D3A900. Skate 3's remap of
   the stick is off through its curve (0).
+- **Riding** (the ground tick 82B5FC68 / 82D38800 and its order, enter 82B5ED30 / 82D37538 and leave 82B5F3E8 / 82D37B20 apart from rows 3 and 4):
+  steering 8297BEB0 / 82D92440, trucks 8297ED80 + 82988BD8 / 82C040F0, speed wobble 82989080 / 82C0DBE8, push 8297B7A8 / 82D948B8, brake
+  8297B360 / 82D94AE0, drag 8297B590 / 82D94A20, side friction 8297C478 / 82D92970, straightening 8297C6B0 / 82D92B60, turning 8297C8F8 /
+  82D92CF8, pumping 82BA5D68 + 82BA6150 / 82D8F228 + 82D8F470 and its force 8297D480 / 82D933D0, speed model 8297FCA8 / 82C04F68, anti-flip
+  8297E880 / 82D94190 and its nudge 82B60698 / 82D39338, manual 8297F500 / 82C047F0, bumping into things 8297B998 / 82D944E8, hang-ups 82B60870 /
+  82D39510, halfpipe catches 82B60B88 / 82D39868, pinning 82B60D70 / 82D39A18, predicted board 82B5FAB8 / 82D38630. Steps only Skate 3 has here
+  (the manual's brake tilt and end, pushing a slower goal in a manual, the factors of the difficulty) are off through the data.
+- **Close, not the same**: the foot force pushes along this tick's up direction in Skate 2 (8297CEE0) and along the last tick's in Skate 3
+  (82D931E8). Not built: one tick. The deck angle that pumping reads comes from the board target the pose gives, Processed +32 in Skate 2
+  (82B5F67C) and Skeleton +15984 in Skate 3 (82D37D84); OPEN whether the two are of the same tick, so left as in Skate 3.
 - **Clips**: start, end and hand-over of a clip 82AB7340, 82AB78F8, 82ABCC60 / 82BB4B38, 82BB5188, 82BBB910. Skate 3 only adds its posture and
   two blend options.

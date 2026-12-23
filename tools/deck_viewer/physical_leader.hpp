@@ -951,7 +951,8 @@ private:
         lab_.enter_ground();
         const auto angular = gr::entry_angular_velocity(rf::kUp, deck_v4(12));
         lab_.set_deck_angular_velocity({angular[0], angular[1], angular[2]});
-        speed_state_.target_speed = gr::entry_target_speed(deck_v4(8), rf::kUp, toolkit((flags_2468_ & 0x0010'0000u) != 0u).forward);
+        speed_state_.target_speed = gr::entry_target_speed(deck_v4(8), rf::kUp, toolkit((flags_2468_ & 0x0010'0000u) != 0u).forward,
+                                                           ground_settings_->entry_speed_along_ground);
         if (manual_state_.enter_ground(previous_category, ground_settings_->powerslide_exit)) {
             struct Bodies { research::DeckLab& lab;
                 rf::V4 linear_velocity(std::size_t part) const { const auto v = lab.part_linear_velocity(part); return {v.x, v.y, v.z, 0.f}; }

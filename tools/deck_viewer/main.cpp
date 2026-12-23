@@ -9671,7 +9671,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const rf::V4 normal=out?out->wheel_normal:rf::kUp; // Processed464 (REF BoardGround, wallride.hpp; HOST --host-wallride)
             const auto angular=gr::entry_angular_velocity(normal,motion_720()); // Processed720
             lab.set_deck_angular_velocity({angular[0],angular[1],angular[2]});
-            speed_state.target_speed=gr::entry_target_speed(deck_v4(8),normal,ground_toolkit((flags_2468&0x0010'0000u)!=0u).forward);
+            speed_state.target_speed=gr::entry_target_speed(deck_v4(8),normal,ground_toolkit((flags_2468&0x0010'0000u)!=0u).forward,s.entry_speed_along_ground);
             // SpeedWobble reset 82D376D0 and the 2640 / 2644 / pumping resets: the graph skater.
             if(manual_state.enter_ground(category_2516,s.powerslide_exit)){ // 82D376F4..7750, RemoveVelIntoGroundForManual 82D37960
                 LabBodies bodies{lab};
@@ -9698,7 +9698,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 lab.queue_force({19u,{force[0],force[1],force[2]},{0.f,(*landing_exit_force)[0],0.f}});
             }
 #endif
-            ground_state.finish_entry(state_2504);
+            ground_state.finish_entry(state_2504,s.straighten_after_slide);
         };
         // Ground Exit 82D37B20 (2640 / 2644 and the pumping reset: the graph skater). ==== wallride ==== with
         // Ground+2708 set (the wall jump), 82D37BAC..82D37C30 re-applies its velocity plus one Processed2648
