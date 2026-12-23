@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+LAUNCHER: THE SQUASHED UPDATES ROW; PAGES SCROLL INSTEAD OF SQUASHING (2026-12-23, branch `claude/gifted-faraday-900a99`, side
+  session; user: "when in the launcher settings the button to ubdate and its tabs are smushed").
+- Cause: Settings > Launch had no scroll area, so Qt squeezed the Updates row once the search box and the Roll back row made the tab
+  taller than the window. It, Home and Export Assets now scroll (`gui/widgets.py` `scroll_area`, asks only for the least height a page
+  needs, so Home's activity list shrinks first). "Check now" sits on the right like the other buttons, its result under it; setting rows
+  are 3 px tighter above and below, so Launch fits the default 1200 x 750 window at 100% without scrolling.
+- Checked: off-screen pictures of the Launch tab at smallest / 1200x750 / 1200x773 / maximised, 96 / 120 / 144 DPI (`QT_FONT_DPI`),
+  with and without Roll back, long status, search; Game, Developer and the other pages. New test in `tests/test_update_dialog.py`
+  (fails on the old code). Launcher tests, real Windows platform: 3 `test_wheel.py` tests fail, the same on the old code; off-screen
+  platform: they pass and `test_the_builder_fits_the_window_at_full_size` fails, also the same on the old code.
+- NOT checked: a built launcher.exe, or a real display set to 125% / 150%. Open (not this bug): at 125% and up in the smallest window
+  the sidebar's buttons cover part of the logo, and some Home and Cosmetic Builder texts are cut off sideways.
+- State: pushed to main; players get it with the next launcher build.
 CHALLENGE PACKS: A 1-UP'S OWN ROUND STARTS, A DESCRIPTION AND A PICTURE; NO ROWS FOR WORLDS YOU DO NOT HAVE (2026-12-23, branch
   `challenge-pack-rounds`, side session of Core: S3CE; user: "fully revamp the carnival pack dlc 1ups and give it a name and stuff get it
   going"). docs/MODDING.md "Challenge packs", research/modding/CUSTOM_CHALLENGES.md "Round starts, text and pictures".
