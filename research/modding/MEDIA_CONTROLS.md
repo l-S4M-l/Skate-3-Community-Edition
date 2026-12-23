@@ -61,7 +61,9 @@ The calls are asynchronous and answered by the other app's process, so they can 
 - `tools/deck_viewer/main.cpp`:
   - each frame: opens the connection while `media_controls().on`, closes it otherwise, prints its `MEDIA ...` lines;
   - the pad read: with LB held and no menu, Free Skate menu, chat, challenge modal, Lamp Editor or debug camera, A is
-    recorded as `media_lb_a` and taken out of the frame's pads (the skater does not push on it);
+    recorded as `media_lb_a` and taken out of the frame's pads (the skater does not push on it). Not an A meant for the skater
+    (`MusicButton`, 2026-12-23): after LB + D-pad Up (Go To Marker, Better Party Play's round again) every A is theirs until LB
+    is let go, and so is an A held for more than 0.15 s when LB goes down: they push, the music plays on;
   - the LB quick menu: the music rows show while Windows has a session; D-pad Left = previous track, D-pad Right = next
     track (the rows' own sounds; one command a press, not the rows' 12-tick repeat), LB + A edge = play / pause (fe select
     sound 0xEA167A71);

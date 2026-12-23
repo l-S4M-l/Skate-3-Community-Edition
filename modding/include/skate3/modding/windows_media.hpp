@@ -12,6 +12,7 @@
 //    call is asynchronous and may wait on another process), so the game's frame only reads a copy and queues commands.
 // main.cpp opens the connection while the mod runs. A --hidden test run opens it read-only: commands are logged, never sent,
 // so a test never pauses or skips the music of whoever is at the PC.
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -29,6 +30,21 @@ struct MediaControlsSettings {
 };
 const MediaControlsSettings& media_controls();
 void set_media_controls(const MediaControlsSettings&);
+
+// LB + A plays / pauses, but not with an A meant for the skater (user 2026-12-23: "its so easy to press teleport back and then press a too
+// early and pause your music"): after LB + D-pad Up (Go To Marker, a Party Play round again) every A is theirs until LB is let go, and an A
+// already held to push when LB goes down stays theirs. 0.15 s of slack: A a moment before LB is still one press of both.
+struct MusicButton {
+    bool went_back = false, skaters = false;
+    std::chrono::steady_clock::time_point a_up{};
+    // Every frame, with the pad as it is. True while A is the music's.
+    bool update(bool lb, bool up, bool a, std::chrono::steady_clock::time_point now) {
+        went_back = lb && (went_back || up);
+        if (!a) { a_up = now; skaters = false; }
+        else if (went_back || (!lb && now - a_up > std::chrono::milliseconds(150))) skaters = true;
+        return lb && a && !skaters;
+    }
+};
 
 namespace windows_media {
 

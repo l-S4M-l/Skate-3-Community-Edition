@@ -323,6 +323,18 @@ int main() {
         pump();
         check(!modding::media_controls().on && read(priv / "mods.txt").find("media-controls") == std::string::npos,
               "switched off again, the game's music controls are its own again");
+        { // LB + A, a tenth of a second apart: the music's, but for an A meant for the skater
+            modding::MusicButton button;
+            auto t = std::chrono::steady_clock::time_point{} + std::chrono::seconds(10);
+            const auto pad = [&](bool lb, bool up, bool a) { return button.update(lb, up, a, t += std::chrono::milliseconds(100)); };
+            check(!pad(true, false, false) && pad(true, false, true), "LB, then A: the music's");
+            check(!pad(true, true, false) && !pad(true, false, true), "LB + D-pad Up took the skater back: A is theirs");
+            check(!pad(true, false, false) && !pad(true, false, true), "and so is every A until LB is let go");
+            check(!pad(false, false, true) && !pad(true, false, true), "an A held since then stays theirs over a new LB");
+            check(!pad(false, false, false) && !pad(true, false, false) && pad(true, false, true), "LB let go and pressed again: the music's");
+            check(!pad(false, false, false) && !pad(false, false, true) && pad(true, false, true), "A a moment before LB: one press of both, the music's");
+            check(!pad(false, false, false) && !pad(false, false, true) && !pad(false, false, true) && !pad(true, false, true), "A held to push, then LB: the skater's");
+        }
         {
             const std::string got = modding::windows_media::utf8(u"Caf\x00E9 \U0001F3B5");
             std::string bytes;
