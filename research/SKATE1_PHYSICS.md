@@ -107,8 +107,8 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 29 | **Nose and tail slides** end with a push below 0.75 m/s like other slides; no tipping, no early end. 82691040, 82690578 | Tip over the edge, push below 1.5 m/s, end when stalled. 82D420A0, 82D40DA0 | Ends flat instead of tipping in | row 7 |
 | 30 | A **50-50 or 5-0 on a ledge** ends with the full push and lift, as on a rail. 82690DA0, 826915F0 | A tenth of the push and no lift. 82D41DF0, 82D428C0 | One hops clear of the ledge | no |
 | 31 | Nose and tail slides are balanced with the **right** stick. 82691090 | The left. 82D42390 | The other thumb | no |
-| 32 | Moving on the rail is the right stick alone. 82690AF8 | Both sticks added. `intentions.cpp` | The left stick only balances | yes (825FB4C8) |
-| 33 | 5-0: the right stick's turn is mirrored by the truck and the stance. 8269C1E0 | Not | From half the positions the board turns the other way | yes (82BA1770) |
+| 32 | Moving on the rail is the right stick alone. 82690AF8 | Both sticks added. `intentions.cpp` | The left stick only balances | row 35 |
+| 33 | 5-0: the right stick's turn is mirrored by the truck and the stance. 8269C1E0 | Not | From half the positions the board turns the other way | row 34 |
 | 34 | 5-0: grabbing does not hold the nose up. 8269C1E0 | `PhysGrindGrabMinHeight`. 82D89F58 | Small | OPEN |
 | 35 | The board is turned to a rail before it lands by yaw and roll only, the yaw about the skater's up. 826A2BE8, 82675E20 | Also pitched, the yaw about the rail's normal. 82D72810, 82BDCFB0 | Slides land less lined up | row 14 |
 
@@ -164,6 +164,10 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 64 | The pop is as high as the crouch and the flick make it. 827FC498 | Never lower than a part of the flick's speed. 82BAEE90 | Data (`JumpHeightOverrideEnabled`). A flick without a crouch barely leaves the ground | yes, by data |
 | 65 | A flip counts as "doing a trick" in its first part only. Its graph | For the whole flip. Its graph | Spins and the fakie test go by it | OPEN |
 | 66 | How low the body sits in a landing is set once, a little lower for a hard one. 827FE6F8 (no update), 827FF378 | The height of the touch-down is held every tick, over that. 82BB0338 | A hard landing is a bit deeper | OPEN |
+| 73 | **Out of a nose or tail slide an ordinary 360 flick turns the board half as far**: 24 of the 270 rows of the flick table 8302AB58. The flicks drawn for the slide itself are whole | A whole 360. 82B98F70 | A 360 flip out needs the slide's own flick | no |
+| 74 | The flicks of the two slide stances (`skater90.pat`, `skaterN90.pat`) are drawn the other way round, the shuvits tighter; five of the N90 ones carry names nothing asks for, so they do nothing | Its own files, 78 shapes instead of 62 | Its files are read, so it is as it was | no |
+| 75 | Late flips have 12 shapes. `skater_air.pat` | 21, nine of them looser copies | Late flips want a cleaner flick | no |
+| 76 | B or RB held changes nothing about a flick, nothing makes it an underflip, and every recognised flick counts. 827D9900, 82419F18 | Dark catch, underflip, filters. 82BA1C30, 8259B1F0 | A flick is a flick | rows 36, 37 |
 
 ### Different in the code, the same through the numbers
 
@@ -206,6 +210,8 @@ the machine code unless marked "CE": there Skate 3's side is Community Edition's
   826A1240 / 82D909B0, sensitive 826A0FC8 / 82D906C8, vehicle 826A14C8 / 82D90C98, leaning 826A1720 / 82D90FE8, body regions 82671B48 / 82BD88A0, how
   good a landing was 82646968 / 82DE61D0; apart from rows 36 to 42.
 - **Falling**: starting one 8268DF60 / 82D3B5E8, apart from rows 43 to 48.
+- **Flicks**: the recogniser 824BFE10, 824C00A0, 824C02F8 / 82697168, 826974A8, 826972B8, a flick's strength 824BFF58, its input and dead zones 824BEE10,
+  824BF0F0, 82BC3AC0, `skater.pat` and `skaterls.pat`, the other 246 rows of the table, holding a flick 827D9B68, 827D9C18 / 82BA20B0, 82BA2170.
 - **Clips**: tweaks of grabs, turning the board and height in tricks, landing data, late trick window, random sketchy landing 827F0CB0, 827FCEF0,
   827FE328, 82814BE0, 827FE9F8 / 82BAF100, 82BAFFF0, 82BB8DC8, 82BB0398.
 - **Solver**: one body's step 82B37E60 / 82AE6590 and the hard drives 82B39818 / 82AE1AE8. Skate 1 counts in ticks, Skate 3 in seconds; the result
@@ -213,7 +219,7 @@ the machine code unless marked "CE": there Skate 3's side is Community Edition's
 
 ## 5. Hooks: where it goes in
 
-Written against branch `s12-skate2` (f7c1608c). `!= skate3` means: the branch Skate 2 has is right for Skate 1 too, so the test there only has to
+Written against branch `s12-skate2` (ec3ac770). `!= skate3` means: the branch Skate 2 has is right for Skate 1 too, so the test there only has to
 change from `== PhysicsSet::skate2`. `own` = the player's own Skate 1 records, `GraphSkater::own_collections()`.
 
 | Rows | File and function | What |
@@ -252,5 +258,8 @@ change from `== PhysicsSet::skate2`. `own` = the player's own Skate 1 records, `
 | 58, 59 | `slide_revert.hpp` `whole_side_friction` | `!= skate3` |
 | 60 | `slide_revert.hpp` `slide_board` | `ground_riding::anti_flip` as a third turn of the deck, after the manual's |
 | 66 | `animation/host/src/motion/landing.cpp`, `SetLandingData` | no update for Skate 1 |
+| 73 | `animation/input/src/gesture_mapping.cpp` `select_trick` | the tricks of the row `skate1::trick_row(group, selected->gesture)` |
+| 74, 75 | `graph_skater.cpp`, where `GestureInput::load` is called | `skate1::load_gestures` on `data/state/*.pat` in Skate 1's `miscload.big` |
+| 76 | `gesture.cpp` `gesture_permitted`, `intentions.cpp` `produce_trick` | always permitted; no `DarkCatch`, no `Underflip` |
 | 65 and the graphs | `set_graphs.hpp` `load_set_graphs` | `graph_from_xml` on `data/state/*.xml` in Skate 1's `miscload.big`, `prepare_skate1`, `with_older_on_board` |
 

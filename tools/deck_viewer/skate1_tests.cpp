@@ -5,6 +5,7 @@
 #include "skate1_ground.hpp"
 #include "skate1_pumping.hpp"
 #include "skate1_turning.hpp"
+#include "skate3/anim/input/skate1_gestures.hpp"
 #include "skate1_wipeout.hpp"
 
 #include <cstdio>
@@ -241,6 +242,29 @@ void rails() {
 }
 } // namespace
 
+// The rows of Skate 1's table in which it is not Skate 3's: 6 in each of the four groups for slides, none elsewhere.
+void flicks() {
+    namespace in = skate3::anim::input;
+    int changed = 0;
+    for (std::size_t g = 0; g < 7; ++g) {
+        const auto group = static_cast<in::GestureGroup>(g);
+        const auto rows = in::gesture_mapping_table(group);
+        const auto find = [&](std::string_view name) -> const in::GestureMappingRow* { for (const auto& r : rows) if (r.gesture == name) return &r; return nullptr; };
+        for (const auto& row : rows) {
+            const auto* own = find(in::skate1::trick_row(group, row.gesture));
+            if (!own) { check(false, "a flick's row exists"); continue; }
+            changed += own->normal != row.normal;
+        }
+    }
+    check(changed == 24, "24 flicks give another trick");
+    check(in::skate1::trick_row(in::GestureGroup::Tail90, "360Flip") == "VarialKickflip", "360 flip out of a tail slide");
+    check(in::skate1::trick_row(in::GestureGroup::Tail90, "90_360Flip") == "90_360Flip", "the slide's own flick stays whole");
+    check(in::skate1::trick_row(in::GestureGroup::Square, "360Flip") == "360Flip", "360 flip on the ground");
+    int files = 0;
+    const auto input = in::skate1::load_gestures([&](std::string_view) { ++files; return std::string("global_tolerance_dist 0.4\npattern A\ncoord 0 0\ncoord 0 1\n"); }, {10, 10});
+    check(files == 5 && input.recognizers().size() == 5, "five flick files");
+}
+
 int main() {
     pumping();
     air();
@@ -248,6 +272,7 @@ int main() {
     fall();
     turning();
     rails();
+    flicks();
     std::printf(failures ? "skate 1: %d failures\n" : "skate 1: ok\n", failures);
     return failures ? 1 : 0;
 }
