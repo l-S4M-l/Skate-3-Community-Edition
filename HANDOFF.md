@@ -33,7 +33,14 @@ GRAPHICS CARD COMPATIBILITY SWEEP: AMD, INTEL, NVIDIA (2026-12-23, branch claude
 - Logs: every card in the PC, `GPU_LOST` / `GPU_FAULT` for a lost card on any brand, `CRASH code= in <file>` for a crash in any DLL, on disk every second.
 - New: `render/card_limits.hpp` (every size the renderer asks of a card) and ctest `gpu_card_limits` against 28 real cards (`tests/rendering/gpu_cards.tsv`).
   A size that grows with a map or a setting belongs there.
-- Checked: (being filled in)
+- Checked (RTX 3070 only): build/game Release, all targets, clean, no warnings; ctest -E world_query_candidate 269 / 269; two fresh reviews of the
+  changes, their points repaired. Hidden runs with Vulkan validation: University pretending to be an RX 6600, RX 580, Steam Deck (Windows driver) and
+  Arc B580 (Khronos profiles layer, their real limits, no shader libraries), San Vanelona and University (the build before) as an Intel N95: 0
+  messages; synchronization validation in play, Golden Hour, every overhaul setting at its highest with 8x MSAA, the Replay Editor and the Advanced
+  Editor: no hazard; a card pretending to be full after 700 MB; a pretended lost card; a forced crash; travel to another map and back on a per-map
+  texture layout. Pictures old against new, University (overhaul on, off) and DownTown: 0 pixels different but the shader notice's bar.
+- NOT checked: any real AMD or Intel card (none here); the RTX 50 crash (another chat's); by hand. The compile times on AMD and Intel are unknown.
+- State: pushed to main.
 RTX 50 CARDS LOST RIGHT AFTER THE SHADER SWITCH: A SAFETY NET, AND TEXTURE READS MARKED AS VULKAN WANTS (2026-12-23, branch
   `claude/sharp-torvalds-6ce5e0`, side session of Core: S3CE; user: "look into this a good friend of mine has updated his game and he
   says 'even after i reset everything up i still get this. it flashes both my screens black then everything on my desktop goes blank'").
