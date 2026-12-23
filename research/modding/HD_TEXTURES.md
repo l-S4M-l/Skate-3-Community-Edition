@@ -52,7 +52,8 @@ only the large copy is enlarged and the video memory cost stays with what is nea
 `run --while-playing 0.5` does not wait for a game to end: the card serves every other program first (the idle scheduling class) and, while a
 game is up, rests as long as it worked after each of the model's layers. The pictures are the same to the byte; a 512 texture then takes 14 s
 in place of 5. (Used for two hours on 2026-12-23: 26 million source pixels an hour and a full PC while the user played. With the card to itself:
-about 200.)
+about 280, and less than half a processor core: the model made its attention masks on the processor again for every other block, which took 8 to 17
+cores; `load_model` keeps them on the card now.)
 
 `upscale.py`: a texture that goes on at its opposite edge is padded with that edge, so it stays seamless; the model's result is corrected so
 that its broad colour (over 8 texels) is the original's again (a model may shift colours; corrected texel by texel, the compression noise the

@@ -138,6 +138,23 @@ def load_model(path: Path, share: float):
     if net.scale != 4:
         raise SystemExit(f"{path}: a {net.scale}x model, 4x expected")
     net.eval()  # (full precision: neither PBRify model supports half)
+    # The model makes the same masks (0.7 GB) on the processor again in every other block: 8 to 17 cores and a fifth of the time.
+    masks: dict[tuple[int, ...], list] = {}
+
+    def keep_masks(block) -> None:
+        make = block.calculate_mask
+
+        def kept(h: int, w: int, dtype=None) -> list:
+            key = (h, w, *block.split_size, *block.shift_size)
+            if key not in masks:
+                for old in [k for k in masks if k[:2] != key[:2]]:
+                    del masks[old]
+                masks[key] = [m.cuda() for m in make(h, w, dtype=dtype)]
+            return masks[key]
+        block.calculate_mask = kept
+    for block in net.model.modules():
+        if hasattr(block, "calculate_mask"):
+            keep_masks(block)
     began = 0.0
 
     def rest(*_) -> None:
