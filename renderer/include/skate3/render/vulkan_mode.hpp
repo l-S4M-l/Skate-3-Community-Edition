@@ -1,7 +1,7 @@
 #pragma once
 // ==== vulkan 1.2 ==== (user 2026-12-22: "have it as a render option default vk 1.3 but have it so yk older pcs can play it") Which
 // Vulkan the game draws with: config.ini `vulkan` (the launcher's Settings > Game). The rules alone, no Vulkan call:
-// src/vulkan_compat.hpp acts on them, tests/rendering/vulkan_mode_tests.cpp checks them.
+// src/vulkan_compat.hpp acts on them, tests/rendering/vulkan12_tests.cpp checks them.
 #include <algorithm>
 #include <cstdint>
 #include <optional>
@@ -44,12 +44,12 @@ inline VulkanParts pick_vulkan_parts(VulkanMode mode, std::uint32_t api, std::sp
             .cache_control = has("VK_EXT_pipeline_creation_cache_control")};
 }
 
-// The card with the highest score draws the game; under 0: it cannot. `kind`: 2 a graphics card, 1 a chip inside the processor, 0
-// another. A card with 1.3 goes before every card without it, as when the game needed 1.3; asked for 1.2, the kind alone decides
-// (an old graphics card next to a new processor's own chip).
+// The card with the highest score draws the game. `kind`: 3 a graphics card, 2 a chip inside the processor, 1 another (a program that
+// draws on the processor), 0 Mesa's Dozen. A card or chip with 1.3 goes before every one without it, as when the game needed 1.3, but
+// not a mere program before a real card that has 1.2; asked for 1.2, the kind alone decides (an old graphics card next to a new
+// processor's own chip).
 inline int vulkan_card_score(VulkanMode mode, std::uint32_t api, int kind) {
-    if (api < vulkan_api_1_2) return -1;
-    return kind + (mode != VulkanMode::v1_2 && api >= vulkan_api_1_3 ? 3 : 0);
+    return kind + (kind >= 2 && mode != VulkanMode::v1_2 && api >= vulkan_api_1_3 ? 2 : 0);
 }
 
 } // namespace skate3::render

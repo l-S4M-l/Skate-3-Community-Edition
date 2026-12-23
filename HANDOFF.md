@@ -53,13 +53,193 @@ VULKAN 1.2 MODE FOR OLDER GRAPHICS CARDS (2026-12-23, branch `vulkan-1-2` from C
   draw_scene). An auto PC with a 1.2 card plus a newer 1.3 processor chip still picks the chip: choose Vulkan 1.2 in the launcher.
 - Found, not from this branch: with pipeline libraries off (every AMD / Intel card on 1.3 too) Skate 2's lit signs are dark until the map's
   whole shader set has compiled (compile_map_pipelines: a variant makes no glow cards of its own there).
-- Merging (tried on paper with CE main b64334c6, Drifty's graphics card compatibility): conflicts in this file and in four places of
-  vk_renderer.cpp. Card list and score: keep Drifty's, but `card_lacks()` must let in what vulkan_card_score does (it refuses everything below
-  1.3 and lists 1.3 features), and a 1.3 card must still beat any 1.2 one. The "needs Vulkan 1.3 ... older than about 2016" message: 1.2.
-  separateDepthStencilLayouts: always on (Drifty's line), pNext from this branch. Not a conflict, so easy to miss: `vulkan_available()` in
-  playtest_layout.hpp asks vulkan-1.dll for vkQueueSubmit2 and would turn an old card's PC away: ask for a 1.2 function. Then run
-  `SKATE3_VULKAN_WITHOUT` and `--vulkan vulkan_1_2` again: the merged code has not been built.
-- State: committed on `vulkan-1-2`, not merged, not pushed (the user decides).
+- Joined with CE main b64334c6 (Drifty's graphics card compatibility, the RTX 50 fix): his card list, log and SKATE3_GPU stay; `card_lacks()` lets
+  in every card with 1.2; vulkan_card_score puts a card with 1.3 first, but not a mere program (Dozen, a processor driver) before a real card with
+  1.2; `vulkan_available()` asks vulkan-1.dll for vkCreateRenderPass2 (1.2) instead of vkQueueSubmit2. gpu_cards.tsv has a GT 730 and an R9 390
+  (reports 18932, 28229) and gpu_card_limits holds the game against them: everything it asks for is there.
+- Checked again on the joined code, against an exe of the hardening checkout (main + the three small merges after it): default mode 0 to 3 px on
+  the three maps, menus 0, Edit Skater 5 px; as a GT 730 0 to 2 px, Edit Skater only the "Compiling shaders" bar; every fallback alone and all at once
+  as before, no new validation message; the too-old-card message. Speed: main 526 / 536 fps, joined 527 / 537, as a GT 730 527 / 537. ctest 271 / 271.
+- State: merged into CE main on 2026-12-23 on the user's word ("Merge it"), not pushed.
+DRIFTY'S GITHUB MAIN f91263c9 MERGED (2026-12-23, branch `drifty-merge-dec23` from CE main 340e7dc2, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "merge driftys commits then push main")
+- Drifty's 30 commits since aa9de6c3: graphics card compatibility (AMD, Intel, a full card, a lost card), Shader Safe Mode, other players' trucks,
+  boards and pros, the Graphics Overhaul's rays in the Replay Editor and parks, launcher rows (entries below).
+- Built twice, once on each side, and joined:
+  - Other players' trucks. A player whose game sends the lean is drawn with it; one whose game sends level trucks (every build up to v.0.5.1) with
+    Drifty's lean from the wheels. Settled per player (`OnlineBoard::trucks_sent`); research/ONLINE.md "Both, merged".
+  - The stamp's ink read: `rtx50-character-reads`' gradients, Drifty's own pair (`stamp_dx`, `stamp_dy`) is gone.
+- What the merge needed beside the conflicts (vk_renderer.cpp):
+  - `start_likely_set` (`fast-compile`) starts nothing where `map_sets_allowed` says no (a card lost right after a switch): that set could never draw.
+  - `start_map_set` and the perf sweep take Drifty's step count and thread share (`CompileSteps`, `map_variant_workers(sets)`). `MapPending`: `steps`,
+    then `slim_programs`.
+  - Kept layouts are Drifty's whole base set (`RetainedMapPipelines::base`), which holds `char_depth` too.
+- ONLINE_DRAW lines: `trucks` is the lean drawn (degrees), `tilts` the one worked out from the wheels (radians).
+- research/SHADER_LEAN.md: Drifty's section 35 is 37 now (35 and 36 were taken), with the cause of the RTX 50 crash at its top.
+- The loading screen's "Compiling shaders" (Drifty's) follows Mods > Other > Shader Compile Notice too.
+- Checked (hidden runs, RTX 4070 Ti SUPER): build clean, ctest 270 / 270 (-E world_query_candidate), launcher tests 305 / 305; the picture at the start
+  of University, Mega Park, San Vanelona (Skate 1) and DownTown is the same as on 340e7dc2 (0 pixels differ); `--validation` at University 0 messages.
+  A lost card right after the switch (SKATE3_TEST_DEVICE_LOST=1): the note is written and the next start stays on the base set and starts no other.
+  Two games on the local 0.3.8 server, one carving, one watching: the lean drawn is the rider's own (mean 0.06 degrees off, worst 1.2);
+  with the released v.0.5.1 as the rider the lean from the wheels goes the right way on both trucks (where both are known: 1 degree off at the front, half
+  a degree at the back). Left as it is: where a lifted wheel touches down it can jump by up to 13 degrees in one frame (2 in 20 s).
+- ctest: cas_dlc_tests, mods_builtin and video_writer_tests can fail while another worktree runs its tests (one temp folder name for all): set TEMP
+  to a folder of your own for the run.
+- NOT checked: AMD and Intel cards, an RTX 50 card, a card that is really lost, playing by hand.
+- For everybody the first start of the next build compiles the shaders once more (Drifty's marks are a new pipeline cache name).
+- State: on CE main and GitHub.
+RTX 50 CRASH FIX: THE SLIM CHARACTER SHADER'S TEXTURE READS (2026-12-23, branch `rtx50-character-reads` from 0e907bfc = release v.0.5.0,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "FIRST MAJOR BUG fix this ... push out new playtest to github
+  with only that fix")
+- What players saw: v.0.5.0 loses the graphics card (VkResult -4) within a few frames of the switch from the base set to a map's trimmed
+  shaders. Logs from an RTX 5060 Ti (621.47, DownTown) and an RTX 5070 (621.24, University). A player's AI traced it to the characters' slim
+  pipeline; `SKATE3_PERF_OFF=10` (hex) turns that one off in v.0.5.0.
+- Cause: `SKATE3_PC_MATH` made the character programs' reads plain `texture()`, which finds its own mip, inside the material switch: 50 there
+  and 51 in the skate.Park switch (counted in the trimmed SPIR-V). They found that gradients taken inside the switch crash as well.
+- Fix: map.frag main() takes the gradients of both UVs and of the park's projected lightmap before the program runs (`s3_uv_dx`, `s3_uv_dy`,
+  `s3_projected_dx`, `s3_projected_dy`), and tools/generate_character_shader.py `early_gradients` hands them to all 198 reads. A read at
+  anything else, or at a UV the program has changed, stops the build. In the trimmed SPIR-V both switches now hold 0 such reads and 0 derivatives.
+- The world programs still read that way (`s3_world_tex`); nobody has reported them, and the player's card ran with them on.
+- Checked: build clean, ctest 268 / 268 (-E world_query_candidate). Old exe against new, one still each at University, DownTown, San Vanelona,
+  Skate 1's San Vanelona, Maloof Money Cup and MegaPark (skate.Park programs) on the trimmed shaders: 1,119 to 1,722 of 921,600 px differ, 1 to 13
+  by more than 8 levels. `--validation` 0 messages at MegaPark and in Skate 1.
+- NOT checked: an RTX 50 card. This PC has an RTX 4070 Ti Super, where v.0.5.0 never crashed: an owner has to confirm it.
+- State: released code + this fix only = playtest 552564, published on GitHub as v.0.5.1 (2026-12-23). MERGED into CE main (2026-12-23, user:
+  "Merge it"), not pushed.
+
+GRAPHICS CARD COMPATIBILITY SWEEP: AMD, INTEL, NVIDIA (2026-12-23, branch claude/modest-shamir-575fe2, side session of Core: S3CE; user:
+  "swarm the game for compatibility issues for amd cards intel cards anything to avoid this type of this"). research/GPU_COMPATIBILITY.md:
+  what the game needs, how the brands differ, every finding, the open ones, the testers wanted and a message to paste.
+- Fixed: a full AMD card no longer ends the game (what does not fit goes to the PC's memory); shader compiles without libraries (AMD, Intel)
+  share the threads and memory, keep each finished shader, try a failed set once more, and their bar counts what is done instead of
+  standing at 95 %; the game starts on Windows N; a lost window surface is made again; pipelines kept for another texture layout were
+  destroyed while kept; the Advanced Editor's look pictures were uploaded beside a frame being drawn; prop updates in order; a card is
+  checked before it is picked (`SKATE3_GPU=N`); a damaged map pack is refused; three small shader edges.
+- Shader Safe Mode: a game ended in Task Manager while it compiled put that card and driver on the slow compiles until the next driver. Now a crash
+  the crash handler saw turns it on at once, an ending with no trace only twice in a row; old marks are dropped once (`shader_safe_mode.hpp`,
+  ctest rendering_scene). Tried live: ended twice, crashed once.
+- An exported video's process ends when the video is written (it waited for the shader sets: 261 s, now 50 s).
+- Logs: every card in the PC, `GPU_LOST` / `GPU_FAULT` for a lost card on any brand, `CRASH code= in <file>` for a crash in any DLL, on disk every second.
+- New: `render/card_limits.hpp` (every size the renderer asks of a card) and ctest `gpu_card_limits` against 28 real cards (`tests/rendering/gpu_cards.tsv`).
+  A size that grows with a map or a setting belongs there.
+- Checked (RTX 3070 only): build/game Release, all targets, clean, no warnings; ctest -E world_query_candidate 269 / 269; two fresh reviews of the
+  changes, their points repaired. Hidden runs with Vulkan validation, 0 messages: University pretending to be an RX 6600, RX 580, RX 9070 XT, Steam
+  Deck (Windows driver), Arc B580, UHD 630 and GTX 1650 (Khronos profiles layer, their real limits, no shader libraries), San Vanelona as an Intel
+  N95 and an RX 6600; Golden Hour, every overhaul setting at its highest with 8x MSAA, rain and snow (without the Weather pack's falling
+  drops), Performance Mode, Edit Skater, the Replay Editor and the Advanced Editor, the park editor, Skate 1's map, travel to another map and
+  back on a per-map texture layout. Synchronization validation: no hazard at University in play and in both editors. A card pretending to be full
+  after 700 MB; a pretended lost card; a forced crash; a 24 s video exported with the card's encoder and the software one. Pictures old against
+  new, University (overhaul on, off) and DownTown: 0 pixels different but the shader notice's bar. GPU time, University 1440p with Golden Hour, three rounds in turn beside other chats'
+  games: 5.75 ms, 5.85 before (medians; no difference beyond the noise), 5.86 with SKATE3_DEVICE_FAULT=0.
+- NOT checked: any real AMD or Intel card (none here); the RTX 50 crash (another chat's); by hand. The compile times on AMD and Intel are unknown.
+- State: pushed to main.
+RTX 50 CARDS LOST RIGHT AFTER THE SHADER SWITCH: A SAFETY NET, AND TEXTURE READS MARKED AS VULKAN WANTS (2026-12-23, branch
+  `claude/sharp-torvalds-6ce5e0`, side session of Core: S3CE; user: "look into this a good friend of mine has updated his game and he
+  says 'even after i reset everything up i still get this. it flashes both my screens black then everything on my desktop goes blank'").
+  research/SHADER_LEAN.md section 37.
+- Two testers on playtest 563566 (RTX 5070 driver 621.24, RTX 5060 driver 621.1) lose the card (VkResult -4). The full log: the base set draws
+  fine, two or three frames after `MAP_VARIANT using off=0xb6380139` the card is gone. CAUSE NOT PROVEN.
+- First suspect: 563566 holds renderer work that is not on GitHub ("slim" world and skater pipelines, 24 pipelines a set where main has 16;
+  linked from another PC's tree on 2026-12-22). They exist only in a compiled set and draw most of the crash frame. Whoever has
+  that code: please push it or hand it over. Not the lamp volume (not in that set, not drawn by day).
+- Fixed on the way, a real mistake in every build so far: no texture read of the map shaders carried the NonUniform mark Vulkan asks for.
+  Harmless on a 3070; RTX 50 cards take texture handles another way. Marked now for every shader the game loads
+  (render/spirv_nonuniform.hpp; `SKATE3_NONUNIFORM_MARKS=0`: as before). The shaders compile once more after this update.
+- Safety net (render/map_set_guard.hpp): a card lost within 5 s of the switch to a compiled set keeps the next starts on the base set with
+  that card, driver and build, and the log says so. Deleting local/cache/map-set-lost.txt tries again.
+- For the tester now, no new build: `SKATE3_MAP_VARIANTS=0` plays on the base set; then `SKATE3_LEAN_WORLD=0` alone tells whether the slim
+  pipelines are it; `SKATE3_GPU_CHECKPOINTS=1` names the pass; Windows' `nvlddmkm` events name the fault. All read by 563566 (checked).
+- Checked on a scratch copy of 563566 (RTX 3070, the tester's settings, the same set): no crash, spirv-val clean, `--validation` with
+  synchronization and GPU-assisted checks found nothing that explains it (one old finding: the reflection cube, bound but not read).
+- Checked here: build/game Release clean; ctest -E world_query_candidate all passed on the merged tree (`rendering_scene`: the marks and the
+  guard's file). Marks off against on in one exe: the same picture, no measurable GPU time. A pretended loss (`SKATE3_TEST_DEVICE_LOST=1`)
+  ends the run as the tester's did; the next start stays on the base set, says so and exits clean.
+- NOT checked: anything on an RTX 50 card, so neither change is a confirmed fix. A real lost card (only a pretended one).
+- State: pushed to main.
+LAUNCHER: THE SQUASHED UPDATES ROW; PAGES SCROLL INSTEAD OF SQUASHING (2026-12-23, branch `claude/gifted-faraday-900a99`, side
+  session; user: "when in the launcher settings the button to ubdate and its tabs are smushed").
+- Cause: Settings > Launch had no scroll area, so Qt squeezed the Updates row once the search box and the Roll back row made the tab
+  taller than the window. It, Home and Export Assets now scroll (`gui/widgets.py` `scroll_area`, asks only for the least height a page
+  needs, so Home's activity list shrinks first). "Check now" sits on the right like the other buttons, its result under it; setting rows
+  are 3 px tighter above and below, so Launch fits the default 1200 x 750 window at 100% without scrolling.
+- Checked: off-screen pictures of the Launch tab at smallest / 1200x750 / 1200x773 / maximised, 96 / 120 / 144 DPI (`QT_FONT_DPI`),
+  with and without Roll back, long status, search; Game, Developer and the other pages. New test in `tests/test_update_dialog.py`
+  (fails on the old code). Launcher tests, real Windows platform: 3 `test_wheel.py` tests fail, the same on the old code; off-screen
+  platform: they pass and `test_the_builder_fits_the_window_at_full_size` fails, also the same on the old code.
+- NOT checked: a built launcher.exe, or a real display set to 125% / 150%. Open (not this bug): at 125% and up in the smallest window
+  the sidebar's buttons cover part of the logo, and some Home and Cosmetic Builder texts are cut off sideways.
+- State: pushed to main; players get it with the next launcher build.
+CHALLENGE PACKS: ROUND STARTS, DESCRIPTIONS AND PICTURES TAKEN OUT AGAIN (2026-12-23, side session of Core: S3CE; user: "Take them out")
+- 918c34ff and fd9e0ddb are reverted: a pack's "starts" / "description" / "picture" / "worlds", the Challenge Maker keeping them, and the
+  hiding of pack challenges whose world is not installed (such a row is listed again in Party Play, and Start does nothing). The code, its
+  tests and what was checked: those two commits. The challenge pack format and every online key are as before them.
+- State: pushed to main.
+ANOTHER PLAYER'S DECK KEEPS ITS PICTURE IN PLACE (2026-12-23, branch `online-board-mesh`, side session of Core: S3CE; user: "sometimes online
+  if somone has a modified board the board texture can apear skewed and missplaced on there board", "when spectating").
+  research/ONLINE.md "Another player's deck keeps its picture in place".
+- Cause: your own game puts the picked deck's picture on Skate 3's stock board; the watching game put it on the picked deck's own mesh, which
+  the picture is not laid out for. So it came and went with who wore what: the 53 marquee decks (the pros' boards in Edit Skater) had grip on
+  the underside and a griptape picture stretched over both sides, a Skate 1 deck its graphic turned end for end. Other decks were right.
+- Now other players' boards are the stock board with their pictures on it, as on their own screen (`CasLiveSkater::board_for_puppet`; the PB
+  ghost's board too). Nothing on the wire changed: only the person WATCHING needs the new build.
+- Checked: build/game Release clean; ctest -E world_query_candidate 268 / 268 (new: `puppet_board`, five of six deck meshes failed it before).
+  Hidden games on a local server: owner and watcher side by side (a marquee deck with its own grip, a Skate 1 deck), one watcher with
+  six players on different boards, players changing boards, leaving and joining late; deck pictures of every shape, a GIF, grip colours and pictures.
+- NOT checked: by hand; an MP4; pack decks, wheels and trucks; LB + B on this build; the official server.
+- Pros (branch `online-pro-board`, user: "Yes, add it"): another player's pro rides his own board, not the stock one; so does one with the same look as
+  yours (the same pro, the same created skater), which the game never built before. Checked: ctest 268 / 268, a hidden
+  game with six scratch riders (four pros, swaps between pro, created and stock). NOT checked: by hand; two real games with a pro.
+- Open: other players' shoes lost their picture in these runs (plain white, the owner sees the stripes), with and without this fix.
+- State: pushed to main.
+OTHER PLAYERS' TRUCKS TURN, EVERY BOARD'S WHEELS ROLL (2026-12-23, branch `online-board-parts`, side session of Core: S3CE; user: "the
+  trucks and wheels dont move for people online when u spectate them"). research/ONLINE.md "The other players' trucks turn".
+- Trucks: never moved before. The watching game now works each truck's tilt out from where that player's wheels are (the audio record
+  every build already sends) with Skate 3's own formula, the one the player's own board is drawn with; the wheels go with their truck.
+- Wheels: one board's measurements were read once and used for everybody, so one player on a board without wheel bones (a custom item
+  board) stopped everyone's wheels until the next map load. Each player's board is read for itself now, again when they change it.
+  With normal boards the wheels did turn before; stock wheels are plain white, so it hardly shows.
+- Nothing on the wire changed: only the person WATCHING needs the new build. A game that sends no audio record: wheels only.
+- Checked: build/game Release clean on the merged tree (origin 86bef7d3); ctest -E world_query_candidate 267 / 267 (`board_wheel_spin`: the
+  same matrices as the player's own board for the same wheels). Hidden games on a local 0.3.8 server: five different boards at once,
+  a board changed mid-session, forwards and backwards, airs, teleports, LB + B between players, a real rider spectated, a 1-Up round.
+- NOT checked: by hand; against a Rust port player; grinds close up. Not there: the trucks' compression and the landing's deck wobble.
+- State: pushed to main. The scratch fake-rider client is in the hub's side-session notes, `online-board-parts`.
+GRAPHICS OVERHAUL IN THE REPLAY EDITOR AND PARKS: SUN, GOD AND LAMP RAYS, DEPTH OF FIELD (2026-12-23, branches `go-replay-editor`, `go-parks`,
+  worktree .CLAUDE WORKSPACES\skate3-ce-gfx2, side session of local_64223dc8; user: "can u make it so the games graphics overhaul sun rays and
+  stuff show in the replay editor", then "Add them to parks"). research/modding/ATMOSPHERE.md "In the Replay Editor and skate.Park worlds".
+- Cause: the normal editor draws with Skate 3's editor post effects (ice_postfx), and four overhaul passes were left out whenever those ran:
+  Sun Rays, God Rays with the lamp shafts, Depth of Field, Ambient Occlusion. Sky, fog, lighting, shadows, lamps and season always showed; the
+  Advanced Editor and exported videos had the rays already.
+- Fix: that condition is gone (vk_renderer.cpp). So they also stay on in the other frames with those post effects: skate.Park worlds, Party Play
+  and online scenes, the zombie filter, a Hall of Meat bail's picture (the rays went out for the bail). The park editor itself has no Depth of
+  Field (ParkItems::editing: with no skater to focus on it blurred the place being built). Overhaul off: nothing changes.
+- Checked (hidden University runs, scratch settings): Golden Hour and Driiftys Look, play against the editor paused, playing, scrubbing, Free and
+  Advanced Tripod cameras, and play after leaving it; Depth of Field with 4x MSAA; Ambient Occlusion with a test exe that forced it on; a video
+  rendered with the command the editor starts; the overhaul off: 0 pixels different from before (paused). --validation: only the known 3D image
+  message. Cost: the same as in play (measured beside a running game only: ATMOSPHERE.md).
+- The Replay Editor part (84219b01, on 835b4b77): build/game Release, all targets, clean; ctest -E world_query_candidate 267 / 267. No new test: the change is one
+  condition on the GPU passes, which no test draws.
+- NOT checked: by hand; Ambient Occlusion on a real Skater XL map; the bail, zombie and Party Play frames on screen; Render Video from the editor's
+  own menu to the end (the real pad's B / Back cancels it in a hidden run too, wait_covered reads pad 0: not changed here).
+- Checked, the parks (hidden runs, Golden Hour, before the park editor's change): Industrial's shafts through its roof opening, play and the Replay
+  Editor the same (it had none before); Starter and Mega unchanged under their roofs; DownTown with Depth of Field and 4x MSAA, --validation:
+  only the known 3D image message.
+- The parks' part (0b409c42, pushed on "just push", its checks finished after): build/game Release, all targets, clean, no warnings; ctest -E
+  world_query_candidate 267 / 267; the park editor sharp with Depth of Field on; Industrial with the overhaul off: 0 pixels different from before,
+  in play and in the Replay Editor.
+- State: pushed to main.
+VERBOSE LOGGING ALSO NAMES WHAT WAS BEING DRAWN WHEN AN NVIDIA CARD IS LOST (2026-12-22, main, Core: S3CE; user: "Add it", after a
+  tester's "vkWaitForFences failed (VkResult -4)", playtest 563566, RTX 5060, driver 621.1)
+- Verbose Logging turns on the GPU markers that only SKATE3_GPU_CHECKPOINTS=1 did (vk_renderer.cpp). A lost device then ends
+  last_run.log with `GPU_CHECKPOINT` lines: the frame and the pass each stage last reached. NVIDIA only (VK_NV_device_diagnostic_checkpoints);
+  another card logs that it is missing. docs/MODDING.md, research/SHADER_LEAN.md.
+- The tester's crash: cause NOT found. The log we were given stops during the load, before the crash, with no error up to there. That
+  build already has the texture pool (e243d531) and the 1024-wide material bank (bee1e5d1). Next: the whole log, what they were
+  doing, whether it repeats, and whether it still happens with Graphics Overhaul off.
+- Checked: build/game Release clean; hidden University runs, 900 frames each: `GPU_CHECKPOINTS on` with --verbose-log, no such line
+  without, both exit 0; ctest -E world_query_candidate 267 / 267.
+- NOT checked: the lines after a real device loss (none was forced: the user was playing on this PC's card); an AMD or Intel card.
+- State: pushed to main.
 SKATE 1: EVERY DECAL REPEATS (2026-12-22, branch `skate1-decal-wrap` from CE main c055666c, worktree
   `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user, a picture of the X Games MegaRamp: "this is meant to be a
   strip of decals i assume something todo with your uv clipping")
@@ -521,7 +701,7 @@ of CE main; user: "look over all our netcode and wispps")
 - The findings and their reasons are in the session notes (online-security-audit-2026-12-20.md), kept out of the repo until a fixed build ships.
 - State: MERGED into CE main ac91c07b (user: "merge it"; build clean, ctest 266 / 266), not pushed. Not in playtest 125727.
 DRIFTY'S GITHUB MAIN MERGED; HIS SHIPPED GRAPHICS PRESETS LOAD (2026-12-20, CE main session, on main; user: "Merge and rebuild")
-- origin/main 87d60b45 (Drifty's 10 commits since our push 6d5fc71e: shipped sky presets + Red Night + Driftys Look, Glow Painter
+- origin/main 87d60b45 (Drifty's 10 commits since our push 6d5fc71e: shipped sky presets + Red Night + Driiftys Look, Glow Painter
   paint for Skate It / Rob's Fantasy Plaza / Parkade / Community Center / San Van, Instant Marker Teleport, the replay editor's
   retail lens + Other Fisheye row, pooled map texture memory for Intel Arc, Scoring Box walls) merged as 9998c581. Conflicts:
   HANDOFF.md (both kept); docs/MODDING.md (his Better Party Play row with Bounding Box Walls, our PB Leaderboard row without Y).
@@ -851,7 +1031,7 @@ GRAPHICS OVERHAUL: MENU TIDY, PRESETS FIRST (2026-12-21, branch `go-presets-top`
   mods_check's visible-text dump of the page is the evidence. Not checked: by hand.
 - State: committed on the branch; not pushed before 14:00 (user's word).
 
-GRAPHICS OVERHAUL: DRIFTYS LOOK PRESET (2026-12-20, branch `hdri-presets`; asked through the CE main session, user: "can u add my current
+GRAPHICS OVERHAUL: DRIIFTYS LOOK PRESET (2026-12-20, branch `hdri-presets`; asked through the CE main session, user: "can u add my current
   graphics overhaul settings as a preset"). research/modding/SKY_FILES.md "Shipped looks".
 - His gamedata mod-data storage.txt (read only) as a shipped preset; his 16k Qwantani sky is the shipped Moonlit Night.exr (same HDRI).
   Depth of Field, Surface Detail and Ambient Occlusion are not part of presets.

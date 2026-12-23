@@ -148,6 +148,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "skate3/assets/skater_setups.hpp" // ==== skater setups ==== Edit Skaters > Swap Skater
 #include "skate3/render/png_writer.hpp" // ==== skater photo ==== SKATE3_PHOTO_DUMP
 #include "skate3/render/reflection_probes.hpp" // ==== baked reflections ==== SKATE3_BAKE_REFLECTIONS
+#include "skate3/render/shader_safe_mode.hpp" // ==== shader safety ==== the crash handler marks a compile that a fault ended
 #include "skate3/render/game_closing.hpp" // ==== closing ==== the window's close ends the game without hanging
 #include "skate3/anim/animation_banks.hpp"
 #include "skate3/anim/animation_frames.hpp"
@@ -8282,9 +8283,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         std::optional<HelperRig> helper_rig;
         // ==== online ==== the presentation skeleton as the wire's rig, the player's skin and each puppet's against it, the
         // central messages waiting to show (online_play.hpp)
-        online_play::Rig online_rig;online_play::SkinBinding online_skin;std::vector<online_play::SkinBinding> online_puppet_skins;std::size_t online_board_slots=0;
-        board_wheel_spin::Rig online_wheel_rig;bool online_wheel_rig_read=false;std::vector<board_wheel_spin::State> online_wheel_spin; // ==== online ==== (board_wheel_spin.hpp)
-        online_looks::Board online_look_board;online_look_board.reset(online_puppets,online_local_key); // ==== online ==== which skater each puppet shows (declared after the viewer: a build in flight ends before it)
+        online_play::Rig online_rig;online_play::SkinBinding online_skin;std::vector<online_play::SkinBinding> online_puppet_skins;
+        struct OnlineBoard{bool read=false,trucks_sent=false;std::size_t slots=0;board_wheel_spin::Rig rig;board_wheel_spin::State state;}; // ==== online ==== (board_wheel_spin.hpp) each puppet's own board: they ride different ones
+        std::vector<OnlineBoard> online_boards;
+        online_looks::Board online_look_board;online_look_board.reset(online_puppets,online_local_key=="default"?online_local_key:std::string("own")); // (the copies ride the stock board: a player with this game's own look is built too, for his board) ==== online ==== which skater each puppet shows (declared after the viewer: a build in flight ends before it)
         bool online_vote_asked=false;int online_vote_last=1; // ==== online ==== the local player's vote on the run being rated (OK until a press)
         bool online_lobby_board=false; // ==== online ==== the lobby panel is up (the leaderboard HUD outside a round)
         bool online_indicators_drawn=false; // ==== online ==== a round's VisualIndicators are up (the spot's arrows)
@@ -18409,11 +18411,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // frame: the keys are letters, so a keyboard-driven pad holds nothing (X is its A) and the game's own keys (exposure, the
             // vote's 1..4, Enter) are not read.
             const bool online_chat_keys=menu&&(menu->chat_typing()||menu->typing());
-            if(skate3::render::verbose_log()){ // ==== verbose log ==== the log on disk every second (a game closed on a hang keeps it);
+            {static auto log_flushed=now; // the log on disk every second (a game that crashes, or is closed on a hang, keeps it)
+             if(now-log_flushed>=std::chrono::seconds(1)){log_flushed=now;std::cout.flush();}}
+            if(skate3::render::verbose_log()){ // ==== verbose log ====
                 // every 10 s a VERBOSE line: the time of day, the frame rate, the game's ticks, the memory left
-                static auto verbose_flushed=now,verbose_since=now;static std::uint64_t verbose_frames=0;
+                static auto verbose_since=now;static std::uint64_t verbose_frames=0;
                 ++verbose_frames;
-                if(now-verbose_flushed>=std::chrono::seconds(1)){verbose_flushed=now;std::cout.flush();}
                 if(const double s=std::chrono::duration<double>(now-verbose_since).count();s>=10.){
                     MEMORYSTATUSEX memory{};memory.dwLength=sizeof(memory);GlobalMemoryStatusEx(&memory);
                     SYSTEMTIME t{};GetLocalTime(&t);
@@ -24334,10 +24337,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                     online_pro,online_s2,online_s2_look=std::move(online_s2_look),online_items_db=online_items_state().db,big=options.game_big_dir,online_banks,material=shared_material_maps,native=shared_native_maps,anim=anim_assets,v=&viewer]{
                                 online_looks::Built out;out.puppet=online_puppet;out.user=online_user;out.serial=online_serial;out.key=online_key;
                                 const auto began=std::chrono::steady_clock::now();
-                                const auto from_file=[&](const std::filesystem::path& model){ // a bundle with its maps, as the scene's load reads one
-                                    const auto maps=skater_material_maps(model,material,native);
-                                    auto loaded=v->load_character_swap(model,std::nullopt,maps.first,maps.second);
-                                    out.model=std::move(loaded.character);out.maps=std::move(loaded.maps);};
+                                const auto from_file=[&](const std::filesystem::path& model){ // a bundle with its maps and a pro's own board, as the scene's load reads one
+                                    const auto maps=skater_material_maps(model,material,native);const auto board=character_board(model,{});
+                                    auto loaded=v->load_character_swap(model,board.empty()?std::nullopt:std::optional(board),maps.first,maps.second);
+                                    out.model=std::move(loaded.character);out.board=std::move(loaded.board);
+                                    if(out.board)std::copy_if(loaded.maps.begin(),loaded.maps.end(),std::back_inserter(out.board_maps),[](const auto& m){return m.material.starts_with("Retail_Skate");});
+                                    out.maps=std::move(loaded.maps);};
                                 try{
                                     if(!online_text.empty()&&online_character_id){ // ==== full characters ==== its items, else the default skater (below)
                                         if(online_character.empty())out.what="the default skater (their character is not here: still coming, over the "+
@@ -24362,7 +24367,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                         out.model=std::move(built.model);out.maps=std::move(built.maps);out.shown=online_key;}
                                     else if(!online_pro.empty()){const auto model=marquee_character(online_pro,big,[&]{return online_banks?online_banks:marquee_worker_banks(big);});
                                         if(model==online_pro||!skate3::io::exists(model))throw std::runtime_error("no build of "+online_pro.stem().string());
-                                        from_file(model);out.shown=online_key;out.what="pro "+online_pro.stem().string();}
+                                        from_file(model);out.shown=online_key;out.what="pro "+online_pro.stem().string()+(out.board?" + his own board":"");}
                                 }catch(const std::exception& e){out.error=e.what();out.model.reset();out.maps.clear();}
                                 if(!out.model)try{ // the stock skater: the look is the stock one, was refused, or did not build
                                     from_file(freeplay_row_model("player",{}));out.shown="default";out.what=out.what.empty()&&out.error.empty()&&online_key=="default"?"stock skater":"stock skater (in place of its look)";
@@ -24376,7 +24381,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 // ==== custom pictures online ==== (user 2026-12-10: "Deck and grip pictures should be sent bro") the player's own
                                 // board, made as a marquee pro's is (its parts on the seven bodies, its banks: the deck graphic and the grip their
                                 // game sent, online_pictures_text), or the stock board again (online_default_text)
-                                if(out.model&&online_board_settings&&(!online_text.empty()||!online_default_text.empty()))try{
+                                if(out.model&&!out.board&&online_board_settings&&(!online_text.empty()||!online_default_text.empty()))try{
                                     const bool own=!online_text.empty();
                                     auto board=cas_live_skater().board_for_puppet(viewer::host::CasLiveSkater::parse(own?online_text:online_default_text),own?online_items_db:nullptr);
                                     out.board=viewer::host::marquee_board_model(board.parts.parts,board.parts.albedo,*online_board_settings);
@@ -24413,7 +24418,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 const bool online_ok=viewer.replace_extra_actors(std::move(online_swaps));
                                 for(const auto& [online_p,online_shown]:online_swapped){
                                     auto& online_slot=online_look_board.slot(static_cast<std::size_t>(online_p));online_slot.settled=true;
-                                    if(online_ok){online_slot.shown=online_shown;if(static_cast<std::size_t>(online_p)<online_puppet_skins.size())online_puppet_skins[static_cast<std::size_t>(online_p)]={};}
+                                    if(online_ok){online_slot.shown=online_shown;if(static_cast<std::size_t>(online_p)<online_puppet_skins.size()){online_puppet_skins[static_cast<std::size_t>(online_p)]={};online_boards[static_cast<std::size_t>(online_p)]={};}}
                                 }
                                 std::cout<<"ONLINE looks: "<<online_swapped.size()<<" puppet(s) "<<(online_ok?"swapped":"NOT swapped (the scene keeps no sources)")<<" in "
                                          <<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-online_began).count()<<" ms\n";
@@ -24458,27 +24463,45 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         if(online_look_board.size()&&!online_look_board.visible(static_cast<std::size_t>(view.puppet),std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()))continue; // its look is on its way
                         const std::size_t instance=online_first+2*static_cast<std::size_t>(view.puppet);
                         if(instance+1>=viewer.extra_actor_count())continue;
-                        if(online_puppet_skins.size()<online_puppets){online_puppet_skins.resize(online_puppets);online_board_slots=viewer.extra_actor_joint_names(instance+1).size();}
+                        if(online_puppet_skins.size()<online_puppets){online_puppet_skins.resize(online_puppets);online_boards.resize(online_puppets);}
                         auto& skin=online_puppet_skins[static_cast<std::size_t>(view.puppet)];
                         if(skin.joint_bone.empty())skin=online_play::SkinBinding::make(online_rig,viewer.extra_actor_joint_names(instance),viewer.extra_actor_joint_parents(instance),viewer.extra_actor_inverse_bind(instance));
                         auto puppet=online_play::to_puppet(online_rig,skin,view.root,view.pose);
                         if(puppet.palette.empty())continue;
                         viewer.set_extra_actor_poses(instance,std::move(puppet.palette));
                         // ==== online ==== (HOST, user 2026-12-09: "other clients wheels dont roll in online") the board's seven bodies on its one
-                        // matrix, the wheels turned by how far it rolled and the trucks leaned as they come (board_wheel_spin.hpp); before, every body took the board's matrix
-                        if(!online_wheel_rig_read){online_wheel_rig_read=true;std::array<std::size_t,4> online_wheels{0,1,2,3};std::array<std::size_t,2> online_truck_slots{4,5};std::size_t online_deck_slot=6;
-                            if(board_wheel_spin::slots_of(viewer.extra_actor_joint_names(instance+1),online_wheels,online_truck_slots,online_deck_slot))
-                                online_wheel_rig=board_wheel_spin::make(viewer.extra_actor_body_bounds(instance+1),online_wheels,online_truck_slots,online_deck_slot);
-                            std::cout<<"ONLINE remote boards' wheels: "<<(online_wheel_rig.valid?"roll (radius "+std::to_string(online_wheel_rig.radius)+")":std::string("not turned (no wheel bodies in the board)"))<<"\n";}
-                        if(online_wheel_spin.size()<online_puppets)online_wheel_spin.resize(online_puppets);
+                        // matrix, the wheels turned by how far it rolled, the trucks as they come, else (a build that sends them level) by where its
+                        // wheels stand under the deck (board_wheel_spin.hpp).
+                        // Read for each puppet and again after a swap: a board without wheel bones on one player stopped everybody's.
+                        auto& online_board=online_boards[static_cast<std::size_t>(view.puppet)];
+                        if(!online_board.read){online_board.read=true;std::array<std::size_t,4> online_wheels{0,1,2,3};std::array<std::size_t,2> online_truck_slots{4,5};std::size_t online_deck_slot=6;
+                            const auto online_joints=viewer.extra_actor_joint_names(instance+1);online_board.slots=online_joints.size();
+                            if(board_wheel_spin::slots_of(online_joints,online_wheels,online_truck_slots,online_deck_slot))
+                                online_board.rig=board_wheel_spin::make(viewer.extra_actor_body_bounds(instance+1),online_wheels,online_truck_slots,online_deck_slot);
+                            if(const auto online_bones=viewer.extra_actor_board_rig(instance+1))board_wheel_spin::set_trucks(online_board.rig,online_joints,online_bones->bind,online_bones->settings,options.board_truck_frames);
+                            std::cout<<"ONLINE the board of "<<view.name<<": wheels "<<(online_board.rig.valid?"roll (radius "+std::to_string(online_board.rig.radius)+")":std::string("not turned (no wheel bodies in the board)"))
+                                     <<", trucks "<<(online_board.rig.steers?"turn":"do not turn")<<"\n";}
+                        Mat4 online_deck_then=puppet.board;
+                        if(view.audio){const auto& online_up=view.audio->effective_transform_y;const auto& online_nose=view.audio->deck_nose_dir;
+                            online_deck_then=board_wheel_spin::deck_of_record(puppet.board,{online_up[0],online_up[1],online_up[2]},{online_nose[0],online_nose[1],online_nose[2]});}
+                        for(std::size_t online_end=0;online_end<2;++online_end){
+                            std::optional<float> online_tilt;
+                            if(view.audio){const auto& online_wa=view.audio->wheel_pos[2*online_end];const auto& online_wb=view.audio->wheel_pos[2*online_end+1];const auto& online_wd=view.audio->deck_position;
+                                if(online_wa!=online_wd&&online_wb!=online_wd) // (a wheel off the ground goes out at the deck's place: not known)
+                                    online_tilt=board_wheel_spin::truck_tilt(online_board.rig,online_end,online_deck_then,{online_wa[0],online_wa[1],online_wa[2]},{online_wb[0],online_wb[1],online_wb[2]});}
+                            // wheels up: TU3 lets the angle go at 0.983 a tick (82C040F0, TruckSteeringState)
+                            auto& online_at=online_board.state.tilt[online_end];
+                            online_at=online_tilt?*online_tilt:online_at*std::pow(.983f,static_cast<float>(frame_seconds)*60.f);}
+                        online_board.trucks_sent|=std::abs(truck_roll(puppet.trucks[0]))>.25f||std::abs(truck_roll(puppet.trucks[1]))>.25f; // (degrees: past the wire's rounding, 0.1)
+                        if(!online_board.trucks_sent)puppet.trucks=board_wheel_spin::tilted_trucks(online_board.rig,online_board.state);
                         if(puppet.board_hidden)viewer.set_extra_actor_poses(instance+1,{}); // ==== Bhop online ==== a T-posing plugin player's board (scale 0): not drawn, no floor shade
-                        else viewer.set_extra_actor_poses(instance+1,board_wheel_spin::palette(online_wheel_rig,puppet.board,puppet.trucks,online_wheel_spin[static_cast<std::size_t>(view.puppet)],online_board_slots));
+                        else viewer.set_extra_actor_poses(instance+1,board_wheel_spin::palette(online_board.rig,puppet.board,puppet.trucks,online_board.state,online_board.slots));
                         online_drawn[static_cast<std::size_t>(view.puppet)]=true;
                         if(!puppet.board_hidden)online_decks.push_back(puppet.board);
                         if(online_play::Session::motion_log()) // diagnostic SKATE3_ONLINE_FRAME_LOG: what is drawn of this player this frame, and on which clocks
                             std::cout<<std::setprecision(9)<<"ONLINE_DRAW "<<viewer.presented_frames()<<" clock "<<online.frame_clock()<<" wall "<<online.wall_clock()<<" ticks "<<lab.ticks()<<" alpha "<<alpha
                                      <<' '<<view.name<<" moment "<<view.moment<<" root "<<view.root[12]<<' '<<view.root[13]<<' '<<view.root[14]<<" hips "<<puppet.hips[12]<<' '<<puppet.hips[13]<<' '<<puppet.hips[14]
-                                     <<" board "<<puppet.board[12]<<' '<<puppet.board[13]<<' '<<puppet.board[14]
+                                     <<" board "<<puppet.board[12]<<' '<<puppet.board[13]<<' '<<puppet.board[14]<<" wheels "<<online_board.state.angle<<" tilts "<<online_board.state.tilt[0]<<' '<<online_board.state.tilt[1]
                                      <<" cam "<<(frame_camera?frame_camera->position.x:viewer.camera().position.x)<<' '<<(frame_camera?frame_camera->position.y:viewer.camera().position.y)<<' '<<(frame_camera?frame_camera->position.z:viewer.camera().position.z)
                                      <<" trucks "<<truck_roll(puppet.trucks[0])<<' '<<truck_roll(puppet.trucks[1])<<(online_watching&&online_is_watched(view)?" watched":"")<<std::setprecision(6)<<'\n';
                         if(online_trace&&viewer.presented_frames()%120==0)std::cout<<"ONLINE remote "<<view.name<<" on puppet "<<view.puppet<<": hips "<<puppet.hips[12]<<' '<<puppet.hips[13]<<' '<<puppet.hips[14]<<" board "<<puppet.board[12]<<' '<<puppet.board[13]<<' '<<puppet.board[14]<<'\n';
@@ -26059,6 +26082,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         const auto& h=park_editor::selection_colours[1];items.highlight={h[0],h[1],h[2],0.f};
                         items.outline=park_editor::hand->validity_colouring()&&park_editor::edge_width.has_value();
                         items.outline_colour=outline_register;items.edge_pixels=park_editor::edge_width.value_or(0.f);
+                        items.editing=true;
                         items.skatepark=true; // RenderMan+0x34786: set in a park world (DebugViewer::set_world_skatepark, 8279EBA0)
                         // The FE blur (FE manager 825D8E68, its +461 request written by 0x8288DB00 = GodHand +6048 with the reset on a
                         // rising edge: per 30 Hz FE update radius +0.8 to 8, tint -15 to 90 / 85 / 81), masked by 0x8288DF10 (mailbox
@@ -26496,6 +26520,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             std::cout<<"AEMS_WHEEL_SKID summary: posts="<<wheel_skid_audio->posts()<<" releases="<<wheel_skid_audio->releases()
                      <<" pcm_active="<<wheel_skid_audio->pcm_active()<<" device_failed="<<wheel_skid_audio->output_failed()<<'\n';
         const int exit_code=render_result?*render_result:viewer.validation_messages()==0?0:5; // ==== demo render ====
+        // ==== gpu compatibility ==== an exported video is written: a shader compile still running is left to the process's end, as at a close. The
+        // Replay Editor waits for this process, and without shader libraries (AMD, Intel) a set takes minutes.
+        if(render_result&&!render_in_game)render::game_closing_requested(false);
 #if defined(SKATE3_HAS_MISSIONS)
         if(exit_code==0&&!demo_play_path)career_checkpoint.save_on_clean_exit(); // ==== demo files ==== a played demo is not the player's own session
 #endif
@@ -26892,7 +26919,22 @@ static int deck_viewer_main(int argc,char** argv){
     }
     // ==== playtest ==== F1 hides the console window run.bat opened (DebugViewer): a crash or error exit shows it again, so the
     // launcher's error message and pause are never left in a hidden window.
-    SetUnhandledExceptionFilter([](EXCEPTION_POINTERS*)->LONG{if(const HWND c=GetConsoleWindow())ShowWindow(c,SW_SHOW);return EXCEPTION_CONTINUE_SEARCH;});
+    // ==== gpu compatibility ==== and the log says what crashed and in which file (a graphics driver's DLL, an overlay's, the game's own),
+    // with the lines before it: the log is buffered, and a crash used to lose the last of them. (Not every end comes here: one that
+    // Windows or the C++ runtime forces, a damaged heap say, only leaves the log of a second before.)
+    ULONG crash_stack=65536;SetThreadStackGuarantee(&crash_stack); // (what the lines below need after a stack overflow)
+    SetUnhandledExceptionFilter([](EXCEPTION_POINTERS* crash)->LONG{
+        if(const HWND c=GetConsoleWindow())ShowWindow(c,SW_SHOW);
+        const void* const at=crash->ExceptionRecord->ExceptionAddress;
+        HMODULE module=nullptr;char file[MAX_PATH]="?";
+        if(GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,static_cast<LPCWSTR>(at),&module))GetModuleFileNameA(module,file,MAX_PATH);
+        const char* const name=std::strrchr(file,'\\')?std::strrchr(file,'\\')+1:file; // (the name alone: the path can hold the player's name)
+        std::printf("\nCRASH code=0x%08lX in %s+0x%llX thread=%lu\n",crash->ExceptionRecord->ExceptionCode,name,
+                    static_cast<unsigned long long>(static_cast<const char*>(at)-reinterpret_cast<const char*>(module)),GetCurrentThreadId());
+        std::fflush(stdout);
+        // (not the game's own code, nor an error of its own nobody caught, 0xE06D7363: the driver, if it was compiling)
+        if(module!=GetModuleHandleW(nullptr)&&crash->ExceptionRecord->ExceptionCode!=0xE06D7363)skate3::render::mark_compile_fault();
+        return EXCEPTION_CONTINUE_SEARCH;});
     FreePlaySession session;
     std::vector<std::string> arguments(argv,argv+argc);std::optional<MapTravelRequest> arrival;std::vector<std::string> saved_arguments;std::shared_ptr<void> carried_window,carried_renderer;std::unique_ptr<viewer::host::PauseMenuHost> carried_loader;
     if(const int code=demo_launch(arguments);code>=0)return code; // ==== demo files ==== a demo starts the game its own way

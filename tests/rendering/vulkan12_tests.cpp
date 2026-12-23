@@ -34,20 +34,20 @@ std::size_t count_op(const std::vector<std::uint32_t>& code, std::uint32_t op) {
 } // namespace
 
 int main(int argc, char** argv) {
-    constexpr std::uint32_t v11 = (1u << 22) | (1u << 12), v14 = (1u << 22) | (4u << 12);
+    constexpr std::uint32_t v14 = (1u << 22) | (4u << 12);
     expect(vulkan_mode("auto") == VulkanMode::automatic && vulkan_mode("vulkan_1_3") == VulkanMode::v1_3 && vulkan_mode("vulkan_1_2") == VulkanMode::v1_2 && !vulkan_mode("vulkan_1_1") && !vulkan_mode(""), "the setting's words");
     const std::string_view kepler[] = {"VK_KHR_synchronization2", "VK_EXT_extended_dynamic_state", "VK_EXT_shader_demote_to_helper_invocation", "VK_EXT_pipeline_creation_cache_control"};
     for (const VulkanMode mode : {VulkanMode::automatic, VulkanMode::v1_3}) {
         expect(pick_vulkan_parts(mode, vulkan_api_1_3, {}).core && pick_vulkan_parts(mode, v14, kepler).core, "a card with 1.3 plays with it");
         expect(!pick_vulkan_parts(mode, vulkan_api_1_2, kepler).core, "a card without 1.3 plays with 1.2");
-        expect(vulkan_card_score(mode, vulkan_api_1_3, 0) > vulkan_card_score(mode, vulkan_api_1_2, 2), "a card with 1.3 goes first");
+        expect(vulkan_card_score(mode, vulkan_api_1_3, 2) > vulkan_card_score(mode, vulkan_api_1_2, 3), "a card with 1.3 goes first");
+        expect(vulkan_card_score(mode, vulkan_api_1_3, 1) < vulkan_card_score(mode, vulkan_api_1_2, 2), "a real card with 1.2 goes before a program with 1.3");
     }
     const VulkanParts old = pick_vulkan_parts(VulkanMode::automatic, vulkan_api_1_2 + 175, kepler);
     expect(!old.core && !old.rendering && old.sync && old.dynamic_state && old.demote && old.cache_control, "each part from its own extension");
     const VulkanParts bare = pick_vulkan_parts(VulkanMode::v1_2, v14, {});
     expect(!bare.core && !bare.rendering && !bare.sync && !bare.dynamic_state && !bare.demote && !bare.cache_control, "1.2 asked for on a new card, no extension");
-    expect(vulkan_card_score(VulkanMode::v1_2, vulkan_api_1_2, 2) > vulkan_card_score(VulkanMode::v1_2, v14, 1), "1.2 asked for: the graphics card before the processor's chip");
-    expect(vulkan_card_score(VulkanMode::v1_2, v11, 2) < 0 && vulkan_card_score(VulkanMode::automatic, v11, 2) < 0, "Vulkan 1.1 cannot run it");
+    expect(vulkan_card_score(VulkanMode::v1_2, vulkan_api_1_2, 3) > vulkan_card_score(VulkanMode::v1_2, v14, 2), "1.2 asked for: the graphics card before the processor's chip");
 
     expect(stages_1_0(VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT) == (VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT) && stages_1_0(VK_PIPELINE_STAGE_2_NONE) == 0 &&
                stages_1_0(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT) == VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, "stages in Vulkan 1.0's flags");

@@ -98,7 +98,9 @@ constexpr auto frame_interval = std::chrono::microseconds(33333);
 
 struct MediaFoundation {
     HRESULT apartment = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    bool opened = (SUCCEEDED(apartment) || apartment == RPC_E_CHANGED_MODE) && SUCCEEDED(MFStartup(MF_VERSION));
+    // (Windows N without its Media Feature Pack has neither DLL, and both load on first use: tools/deck_viewer/CMakeLists.txt)
+    bool installed = LoadLibraryExW(L"mfplat.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32) && LoadLibraryExW(L"mfreadwrite.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    bool opened = installed && (SUCCEEDED(apartment) || apartment == RPC_E_CHANGED_MODE) && SUCCEEDED(MFStartup(MF_VERSION));
     ~MediaFoundation() {
         if (opened) MFShutdown();
         if (SUCCEEDED(apartment)) CoUninitialize();
