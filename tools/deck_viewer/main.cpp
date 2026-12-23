@@ -1538,6 +1538,42 @@ inline std::vector<PlacedSplines> placed_objects(const skate3::viewer::DebugView
         PlacedSplines p;p.model=placed_name_id("hull:"+group);p.rows={{{1.f,0.f,0.f,0.f},{0.f,1.f,0.f,0.f},{0.f,0.f,1.f,0.f},{0.f,0.f,0.f,1.f}}};p.rails=&hull->rails;out.push_back(p);}
     return out;
 }
+// HOST diagnostic (SKATE3_DMO_SOLID_CHECK=N: every N frames, off in normal play; the user's invisible but solid objects, 2026-12-23): each
+// street object and prop within 75 m of the camera (opaque there), its own triangles looked up in the board's and the on-foot world,
+// against whether it is in the last upload with an opacity above 0. "solid, not drawn" is the fault. Then the objects whose edges (hop up,
+// climb, grind) and grab splines are placed, against the live ones that have some (a tick behind a change).
+inline void solid_check(const skate3::viewer::DebugViewer& viewer,const std::string& map,const skate3::viewer::reference::offboard::board_world::BoardWorld* foot,const skate3::Vec3& eye,std::size_t edges,std::size_t grabs){
+    static const std::uint64_t every=[]{char* e=nullptr;std::size_t len=0;std::uint64_t v=0;if(_dupenv_s(&e,&len,"SKATE3_DMO_SOLID_CHECK")==0&&e!=nullptr)v=std::strtoull(e,nullptr,10);std::free(e);return v;}();
+    if(!every||viewer.presented_frames()%every)return;
+    struct Item{Drop at;std::size_t live=static_cast<std::size_t>(-1);};
+    std::vector<Item> items;std::set<std::uint64_t> ids;
+    if(const auto it=drops.find(map);it!=drops.end())for(std::size_t k=0;k<it->second.size();++k){items.push_back({it->second[k],k});ids.insert(it->second[k].locator);}
+    if(world_dmos::stem==map)for(const auto& l:world_dmos::locators)if(!l.name.empty()&&!ids.count(l.id)){const auto p=world_spawner::prop_of(l.name,l.rows);items.push_back({{p.name,p.at,p.yaw,p.rot,0,l.id}});}
+    std::size_t within=0,shown=0,ghost_foot=0,ghost_board=0,hollow_foot=0,hollow_board=0;std::string names;
+    for(const auto& item:items){
+        const float dx=item.at.at[0]-eye.x,dy=item.at.at[1]-eye.y,dz=item.at.at[2]-eye.z,distance=std::sqrt(dx*dx+dy*dy+dz*dz);
+        const auto o=objects.find(item.at.name);if(distance>75.f||o==objects.end())continue;
+        std::vector<skate3::Triangle> own;prop_triangles(*o->second,item.at,own);if(own.empty())continue;
+        ++within;std::size_t tried=0,on_foot=0,on_board=0;
+        const auto same=[](const auto& p,const skate3::Vec3& q){return std::fabs(p.x-q.x)+std::fabs(p.y-q.y)+std::fabs(p.z-q.z)<.02f;};
+        for(std::size_t i=0;i<own.size();i+=std::max<std::size_t>(1,own.size()/16)){const auto& t=own[i].points;++tried;
+            const float x=(t[0].x+t[1].x+t[2].x)/3.f,y=(t[0].y+t[1].y+t[2].y)/3.f,z=(t[0].z+t[1].z+t[2].z)/3.f;
+            if(foot)for(const auto k:foot->line_candidates({x,y,z},{x,y,z},.05f)){const auto& v=foot->triangles()[k].vertices;if(same(v[0],t[0])&&same(v[1],t[1])&&same(v[2],t[2])){++on_foot;break;}}
+            for(const auto k:viewer.collision().query_bounds({x-.05f,y-.05f,z-.05f},{x+.05f,y+.05f,z+.05f})){const auto& v=viewer.collision().asset().triangles[k].points;if(same(v[0],t[0])&&same(v[1],t[1])&&same(v[2],t[2])){++on_board;break;}}
+        }
+        bool drawn=false;
+        if(item.live<prop_vertex_ranges.size()&&uploaded_map==map){const auto [first,end]=prop_vertex_ranges[item.live];
+            drawn=end>first&&end<=uploaded.size()&&uploaded[first].lightmap_uv[1]!=256.f*5.f;} // mark_ghost: 256 x 5 + the opacity byte
+        const bool solid_foot=2*on_foot>tried,solid_board=2*on_board>tried;
+        shown+=drawn;ghost_foot+=solid_foot&&!drawn;ghost_board+=solid_board&&!drawn;hollow_foot+=foot&&drawn&&!solid_foot;hollow_board+=drawn&&!solid_board;
+        if(drawn!=solid_board||(foot&&drawn!=solid_foot)){char line[200];
+            std::snprintf(line,sizeof line," | %s %.1f m at %.1f,%.1f,%.1f%s%s%s%s",item.at.name.c_str(),distance,item.at.at[0],item.at.at[1],item.at.at[2],
+                item.live==static_cast<std::size_t>(-1)?" not spawned":" live",drawn?" drawn":" NOT DRAWN",solid_foot?" solid-on-foot":"",solid_board?" solid-on-board":"");names+=line;}
+    }
+    std::size_t with_grabs=0;if(const auto it=drops.find(map);it!=drops.end())for(const auto& d:it->second)if(const auto o=objects.find(d.name);o!=objects.end())with_grabs+=!o->second->grabs.empty();
+    std::cout<<"DMO_SOLID_CHECK "<<map<<" frame "<<viewer.presented_frames()<<" camera "<<eye.x<<','<<eye.y<<','<<eye.z<<": "<<within<<" objects within 75 m, "<<shown<<" drawn; solid, not drawn: "
+             <<ghost_foot<<" on foot, "<<ghost_board<<" on the board; drawn, not solid: "<<hollow_foot<<" on foot, "<<hollow_board<<" on the board; edges of "<<edges<<" / "<<placed_objects(viewer,map).size()<<" live, grabs of "<<grabs<<" / "<<with_grabs<<names<<std::endl;
+}
 inline std::vector<PlacedSplines> placed_pieces(const skate3::viewer::DebugViewer& viewer){
     std::vector<PlacedSplines> out;
     if(!park_session::live)return out;
@@ -1651,7 +1687,8 @@ inline std::vector<skate3::Triangle> resting_dynamic(const skate3::CollisionWorl
     std::vector<std::pair<std::uint32_t,std::uint32_t>> awake; // dynamic-part indices
     const auto moving=[](std::uint64_t key){const auto* b=dmo_physics::find(key);return !b||!dmo_physics::frozen(*b);};
     if(const auto it=drops.find(map);it!=drops.end())for(std::size_t k=0;k<it->second.size()&&k<drop_ranges.size();++k)
-        if(it->second[k].body&&moving(it->second[k].body)&&drop_ranges[k].second>drop_ranges[k].first)awake.push_back(drop_ranges[k]);
+        if(((world_dmos::stem==map&&world_dmos::holds(it->second[k].locator))||(it->second[k].body&&moving(it->second[k].body)))&&drop_ranges[k].second>drop_ranges[k].first)
+            awake.push_back(drop_ranges[k]); // (a street object: start_world_copy places every one, spawned or not)
     if(park_session::live)for(const auto& [serial,r]:park_session::object_ranges){const auto key=park_body|serial;const auto* b=dmo_physics::find(key);
         if((park_falling.count(serial)||(b&&!dmo_physics::frozen(*b)))&&r.second>r.first)
             awake.push_back({static_cast<std::uint32_t>(park_offset+r.first),static_cast<std::uint32_t>(park_offset+r.second)});}
@@ -6273,6 +6310,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             world_dmos::locators=world_dmos::locators_of(dmos,[&](std::uint64_t model){return world_dmo_models[model];});
                             world_dmos::stem=options.map.stem().string();
                             world_dmos::ranges=world_dmos::load_ranges(*db,"dynamicobjects");
+                            world_dmos::weights=world_dmos::load_weights(*db);
+                            for(auto& l:world_dmos::locators)if(const auto o=dropper_live::objects.find(l.name);o!=dropper_live::objects.end())
+                                l.priority=world_dmos::load_priority(*db,dmo_physics::characteristics(*db,*o->second));
                             std::size_t models=0;for(const auto& [id,n]:world_dmo_models)models+=!n.empty();
                             std::cout<<"WORLD_DMOS "<<here_world->world<<" ("<<fields->world_stream<<", "<<(report.searched.empty()?std::string("no stream"):report.searched.front())<<"): "<<dmos.size()<<" tDMOData entries, "
                                      <<world_dmos::locators.size()<<" locators, "<<models<<" of "<<world_dmo_models.size()<<" models from parkassets.big";
@@ -15963,6 +16003,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 offboard->grab_registry=obo::ob::grab_scene_game::Registry::create({},std::move(objects),{});
                             }catch(const std::exception& e){std::cout<<"DROPPER grab registry not rebuilt: "<<e.what()<<"\n";}
                                 };
+        // ==== world DMOs ==== the on-foot / respawn copy's street objects: solid there while they are on the board (spawned, drawn, not carried)
+        const auto show_street_objects=[&]{
+            auto* foot=offboard?offboard->world.get():respawn?respawn->own_world.get():nullptr;if(!foot)return;
+            std::set<std::uint64_t> solid;
+            if(const auto it=dropper_live::drops.find(options.map.stem().string());it!=dropper_live::drops.end())
+                for(std::size_t k=0;k<it->second.size()&&k<dropper_live::drop_ranges.size();++k)
+                    if(dropper_live::drop_ranges[k].second>dropper_live::drop_ranges[k].first)solid.insert(it->second[k].locator);
+            foot->show_street_objects([&](std::uint64_t id){return solid.count(id)>0;});};
         // ==== world DMOs ==== CensusMan's dynamic-object turn (world_dmos.hpp): every 4th lab tick (EvaluateCensus 826B71F0's round robin), the
         // cull then the spawn around the skater (local_skater's position / velocity, as the living world's census); a map's first evaluation is the
         // initial fill (budget 100). The live props with a world locator's id are its objects.
@@ -15982,7 +16030,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     [](char a,char b){return std::tolower(static_cast<unsigned char>(a))==std::tolower(static_cast<unsigned char>(b));});
                 const bool hide=(demo_round_playing()?demo_round_play.online:online_w.enabled()&&online_w.in_game())&&!skate2_world; // ==== round events ==== a playback: the file's
                 if(hide){
-                    if(!online_hidden){online_hidden=true;
+                    if(!online_hidden||!world_dmos::filled){online_hidden=true;world_dmos::filled=true; // (a map load clears `filled`: the next map's too)
                         auto& live=dropper_live::drops[stem];
                         std::map<std::uint64_t,world_dmos::Locator*> world_of;for(auto& l:world_dmos::locators)world_of[l.id]=&l;
                         std::size_t taken=0;
@@ -15991,6 +16039,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             live.erase(live.begin()+static_cast<std::ptrdiff_t>(k));++taken;}
                         for(auto& l:world_dmos::locators)l.live=false;
                         if(taken){dropper_live::census_rebuild=true;dropper_live::rebuild_reason="online";dropper_live::rebuild(viewer,stem,nullptr,true);dropper_live::rebuild_reason="other";dropper_live::census_rebuild=false;}
+                        show_street_objects();
                         std::cout<<"WORLD_DMOS online game on a Skate 3 map: "<<taken<<" street objects taken away until the game is left\n";}
                     return;
                 }
@@ -16011,6 +16060,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(l.live&&!has&&!l.deleted){l.deleted=true; // 828839A0 (the dropper's delete) sets flag 4: never respawned in this session
                     std::cout<<"WORLD_DMOS "<<l.name<<" locator "<<std::hex<<l.id<<std::dec<<" deleted (flag 4): not respawned this session\n";}
                 l.live=has;}
+            show_street_objects(); // (deleted or carried since)
             // the skater (local_skater), as the living world: before 2026-11-17 the board's body, which a kickout or runout leaves
             // hidden 1000 m above him once it is 30 m behind: every object was culled (3-D) and spawned again (X / Z) each turn
             const auto local=local_skater(lab);
@@ -16019,7 +16069,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const auto circle=world_dmos::at_speed(world_dmos::ranges,kmh);
             const auto centre=world_dmos::centre_of(pos,vel,circle.shift);
             const auto e=world_dmos::evaluate(world_dmos::locators,centre,circle,initial,live.size(),[&](std::size_t k){
-                const auto& p=live[object_of.at(world_dmos::locators[k].id)];return world_spawner::rows_of({p.name,p.at,p.yaw,p.rot,p.body,p.locator})[3];});
+                const auto& p=live[object_of.at(world_dmos::locators[k].id)];return world_spawner::rows_of({p.name,p.at,p.yaw,p.rot,p.body,p.locator})[3];},world_dmos::weights);
             if(world_dmos::trace&&(initial||(ticks/world_dmos::kCensusTurns)%60==0))std::cout<<"WORLD_DMOS census turn tick "<<ticks<<(initial?" (initial fill)":"")<<": centre "<<centre[0]<<','<<centre[1]<<','<<centre[2]
                 <<", "<<e.spawn.size()<<" to spawn, "<<e.cull.size()<<" to cull, "<<live.size()<<" live props, "<<dropper_live::fade_rebuilds<<" fade redraws and "<<dropper_live::fade_moves<<" in-place opacity rewrites so far\n";
             if(e.cull.empty()&&e.spawn.empty())return;
@@ -16032,6 +16082,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(world_dmos::trace)std::cout<<"WORLD_DMOS spawn "<<l.name<<" locator "<<std::hex<<l.id<<std::dec<<" at "<<l.rows[3][0]<<','<<l.rows[3][1]<<','<<l.rows[3][2]<<(l.record?" (its record)":"")<<'\n';}
             const auto began=std::chrono::steady_clock::now();
             dropper_live::census_rebuild=true;dropper_live::rebuild_reason="census";dropper_live::rebuild(viewer,stem,nullptr,true);dropper_live::rebuild_reason="other";dropper_live::census_rebuild=false;
+            show_street_objects();
             std::size_t live_world=0;for(const auto& l:world_dmos::locators)live_world+=l.live;
             std::cout<<"WORLD_DMOS census tick "<<ticks<<(initial?" (initial fill)":"")<<": +"<<e.spawn.size()<<" spawned, -"<<e.cull.size()<<" culled, "<<live_world<<" world objects live of "
                      <<world_dmos::locators.size()<<" locators, "<<live.size()<<" live props, centre "<<centre[0]<<','<<centre[1]<<','<<centre[2]<<" (outer "<<circle.outer<<" m, cull "<<circle.cull<<" m), rebuild "
@@ -22824,20 +22875,23 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             if(!copy_static||key!=copy_static_key){copy_static=std::make_shared<const std::vector<skate3::Triangle>>(in.triangles.begin(),in.triangles.begin()+static_cast<std::ptrdiff_t>(base));copy_static_key=key;}}
                         // ==== DMO physics ==== the props and the live park without the bodies that are awake (dropper_live::resting_dynamic)
                         std::vector<skate3::Triangle> dynamic=dropper_live::resting_dynamic(world,stem);
-                        // ==== world DMOs ==== the passive locators' objects where they would spawn (the census then needs no re-sync): their
-                        // model-space meshes (decoded here once) and placements; the worker places them
-                        struct Passive{std::shared_ptr<const std::vector<skate3::Triangle>> local;std::array<float,3> origin{};std::array<std::array<float,3>,3> rows{};};
+                        // ==== world DMOs ==== every street object, where it is or would spawn (the census then needs no re-sync): their
+                        // model-space meshes (decoded here once) and placements; the worker places them. Each is solid there only while it is
+                        // spawned (show_street_objects): they all were, and a skater on foot ran into objects that are not drawn (user 2026-12-23)
+                        struct Passive{std::shared_ptr<const std::vector<skate3::Triangle>> local;std::array<float,3> origin{};std::array<std::array<float,3>,3> rows{};std::uint64_t id{};};
                         std::vector<Passive> passive;
                         // (HOST, object-dropper 2026-12-04: the model-space meshes are kept across copies; a model's decoded mesh never changes,
                         // and copying each one again on every place / freeze was part of the place frame's snapshot time)
                         if(world_dmos::stem==stem){static std::map<std::string,std::shared_ptr<const std::vector<skate3::Triangle>>> meshes;
-                            for(const auto& l:world_dmos::locators)if(!l.live&&!l.name.empty())if(const auto o=dropper_live::objects.find(l.name);o!=dropper_live::objects.end()){
-                                auto& m=meshes[l.name];
-                                if(!m){std::vector<skate3::Triangle> probe;const dropper_live::Drop zero{l.name,{},0.f,std::nullopt};dropper_live::prop_triangles(*o->second,zero,probe); // decodes the cache
+                            const auto place=[&](const dropper_live::Drop& d,std::uint64_t id){const auto o=dropper_live::objects.find(d.name);if(o==dropper_live::objects.end())return;
+                                auto& m=meshes[d.name];
+                                if(!m){std::vector<skate3::Triangle> probe;const dropper_live::Drop zero{d.name,{},0.f,std::nullopt};dropper_live::prop_triangles(*o->second,zero,probe); // decodes the cache
                                     m=std::make_shared<const std::vector<skate3::Triangle>>(dropper_live::local_collision[o->second->name]);}
-                                if(m->empty())continue;
-                                const auto p=world_spawner::prop_of(l.name,l.rows);const dropper_live::Drop d{p.name,p.at,p.yaw,p.rot};
-                                passive.push_back({m,dropper_live::origin_for(*o->second,d),d.rows()});job.dmo_triangles+=m->size();}}
+                                if(m->empty())return;
+                                passive.push_back({m,dropper_live::origin_for(*o->second,d),d.rows(),id});job.dmo_triangles+=m->size();};
+                            // the spawned ones first, in the live list's order (the order the copy always had)
+                            std::set<std::uint64_t> spawned;for(const auto& d:dropper_live::drops[stem])if(world_dmos::holds(d.locator)&&spawned.insert(d.locator).second)place(d,d.locator);
+                            for(const auto& l:world_dmos::locators)if(!l.name.empty()&&!spawned.count(l.id)){const auto p=world_spawner::prop_of(l.name,l.rows);place({p.name,p.at,p.yaw,p.rot},l.id);}}
                         skate3::CollisionAsset meta;meta.name=in.name;meta.spawn=in.spawn;meta.heading=in.heading;meta.mesh_names=in.mesh_names;meta.filtered_meshes=in.filtered_meshes;
                         job.triangles=copy_static->size()+dynamic.size()+job.dmo_triangles;
                         job.snapshot_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-job.began).count();
@@ -22847,7 +22901,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             meta.triangles.reserve(statics->size()+dynamic.size()+[&]{std::size_t n=0;for(const auto& q:passive)n+=q.local->size();return n;}());
                             meta.triangles.insert(meta.triangles.end(),statics->begin(),statics->end());
                             meta.triangles.insert(meta.triangles.end(),dynamic.begin(),dynamic.end());
-                            for(const auto& q:passive){const auto& r=q.rows;const auto& at=q.origin; // dropper_live::prop_triangles: local v -> v.x r0 + v.y r1 + v.z r2 + origin
+                            std::vector<obo::ob::board_world::BoardWorld::StreetObject> street_objects;street_objects.reserve(passive.size());
+                            for(const auto& q:passive){street_objects.push_back({static_cast<std::uint32_t>(meta.triangles.size()),q.id});const auto& r=q.rows;const auto& at=q.origin; // dropper_live::prop_triangles: local v -> v.x r0 + v.y r1 + v.z r2 + origin
                                 for(auto t:*q.local){for(auto& v:t.points){const float x=v.x,y=v.y,z=v.z;
                                     v=skate3::Vec3{x*r[0][0]+y*r[1][0]+z*r[2][0]+at[0],x*r[0][1]+y*r[1][1]+z*r[2][1]+at[1],x*r[0][2]+y*r[1][2]+z*r[2][2]+at[2]};}meta.triangles.push_back(t);}}
                             // HOST (frame rate): the props', the park's and the passive world DMOs' triangles keep their models' local mesh /
@@ -22855,7 +22910,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             // geometry search tested every DMO triangle near an edge (14..20 ms a tick); compact runs instead (the same results)
                             if(!split_off)obo::ob::board_world::split_query_runs(meta.triangles,statics->size(),64,8.f);
                             std::size_t invalid=0; // HOST: park / DMO triangles 82AC75B8 rejects are left out (they took the game down)
-                            auto built=std::make_unique<obo::ob::board_world::BoardWorld>(obo::ob::board_world::retail_collision_world(meta,&invalid));
+                            auto built=std::make_unique<obo::ob::board_world::BoardWorld>(obo::ob::board_world::retail_collision_world(meta,&invalid,std::move(street_objects)));
                             if(invalid)std::printf("DROPPER board world: %zu invalid triangles left out (82AC75B8)\n",invalid);
                             return built;});
                         world_copy=std::move(job);};
@@ -22894,6 +22949,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             const auto retire=[](std::unique_ptr<obo::ob::board_world::BoardWorld> old){if(old)std::thread([w=std::move(old)]()mutable{w.reset();}).detach();};
                             if(offboard){auto old=std::exchange(offboard->world,std::move(built));attach_grind_edges(*offboard->world);if(respawn)respawn->world=offboard->world.get();retire(std::move(old));} // ==== drop-in ==== (main) level edges on the rebuilt world
                             else if(respawn&&respawn->own_world){auto old=std::exchange(respawn->own_world,std::move(built));attach_grind_edges(*respawn->own_world);respawn->world=respawn->own_world.get();retire(std::move(old));}
+                            show_street_objects();
                         }catch(const std::exception& e){std::cout<<"DROPPER board world not rebuilt: "<<e.what()<<'\n';}
                         const auto t1=std::chrono::steady_clock::now();
                         std::size_t grab_objects=0,grab_splines=0;
@@ -22902,7 +22958,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         const std::size_t live_rails=sync_park_grinds(); // ==== park grinds ====
                         const auto t3=std::chrono::steady_clock::now();
                         const auto ms=[](auto a,auto b){return std::chrono::duration<double,std::milli>(b-a).count();};
-                        std::cout<<"DROPPER worlds synced: off-board/respawn "<<job.triangles-job.dmo_triangles<<" triangles"<<(job.dmo_triangles?" + "+std::to_string(job.dmo_triangles)+" of the passive world DMOs":std::string())
+                        std::cout<<"DROPPER worlds synced: off-board/respawn "<<job.triangles-job.dmo_triangles<<" triangles"<<(job.dmo_triangles?" + "+std::to_string(job.dmo_triangles)+" of the street objects":std::string())
                                  <<" in "<<query_meshes<<" query meshes (largest "<<largest_mesh<<" triangles), "<<live_rails<<" live grind rails ("<<(grind?grind->provider().primitives().size():0)<<" grind primitives), "<<grab_objects<<" grabbable props / "<<grab_splines<<" tGrab splines | main thread: snapshot "
                                  <<job.snapshot_ms<<" ms, swap "<<ms(t0,t1)<<" ms, grab registry "<<ms(t1,t2)<<" ms, grinds "<<ms(t2,t3)<<" ms; the copy was ready "<<ms(job.began,t0)<<" ms after the change (worker)\n";
                         ++park_session::frame_cost.syncs;park_session::frame_cost.sync_ms+=park_session::elapsed_ms(t0);
@@ -26186,6 +26242,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             world_dmo_census(); // ==== world DMOs ==== (the first frame: the initial fill)
             } // (==== object dropper ==== the skate.Park editor's props step with the game's ticks now, as FE 55's: dropper-time)
             dropper_live::fade_tick(viewer,options.map.stem().string(),viewer.camera().position); // ==== DMO ghost ==== (0x827C1188)
+            dropper_live::solid_check(viewer,options.map.stem().string(),offboard?offboard->world.get():respawn?respawn->world:nullptr,viewer.camera().position,
+                grind?grind->provider().placed_object_count():0,offboard?offboard->grab_registry.objects.objects.size():0); // HOST diagnostic
             { // HOST diagnostic: SKATE3_SHOT_EVERY=N with SKATE3_SHOT_DIR=DIR saves every Nth presented frame (real-time runs; flicker hunts)
                 static const auto every=[]{char* e=nullptr;std::size_t len=0;long v=0;if(_dupenv_s(&e,&len,"SKATE3_SHOT_EVERY")==0&&e!=nullptr)v=std::atol(e);std::free(e);return v;}();
                 static const auto dir=[]{char* e=nullptr;std::size_t len=0;std::string v;if(_dupenv_s(&e,&len,"SKATE3_SHOT_DIR")==0&&e!=nullptr)v=e;std::free(e);return v;}();
