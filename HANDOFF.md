@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+HD TEXTURES: A PACK LOCKED TO THE PLAYER'S OWN GAME FILES, UNIVERSITY SAMPLE (2026-12-23, branch `hd-textures`, CE main b64334c6 merged in,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-hd-textures`, HD textures session; user: "MAKE A SCE, UPSCALE ALLLL GAME TEXTURES FOR SKATE 3 ONLY
+  IF ITS GOOD WELL DO THE REST LOCK IT BEHIND THE HASH OF THE ISO SO IT CANT BE GOT WITHOUT IT")
+- A new mod type `hd_textures`: a .sce with sealed larger copies of the game's textures. Each opens only with the bytes of the player's own copy
+  of that texture; anything else keeps the game's own. World, sky, objects, skaters and boards; colour only (normals, masks, baked light left
+  alone). Tools: `skate3_hd_textures`, `tools/hd_textures/upscale.py`. research/modding/HD_TEXTURES.md has the format, numbers and limits.
+- An owner of the game can still open the pictures and pass them on: no lock stops that.
+- Sample, University + its skaters: 2x 388 MB, +192 MB video memory; world at 4x 979 MB, +320 MB; frame time the same, loading 1 to 3 s longer.
+- Checked: ctest 271 / 271 (-E world_query_candidate) and launcher 311 / 311 on the merged build; hidden runs without a pack, 2x, 4x and with
+  damaged packs; the sample .sce installed, on and off through the launcher's code.
+- NOT checked: by hand, map travel, other maps, online, cards with little memory.
+- State: NOT merged, not pushed. Waits for the user's word on the sample; only then the whole game (about 5 h of upscaling). No game texture is
+  in the repo; the work files are in `.CLAUDE WORKSPACES\hd-textures-work`.
 DRIFTY'S GITHUB MAIN f91263c9 MERGED (2026-12-23, branch `drifty-merge-dec23` from CE main 340e7dc2, worktree
   `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "merge driftys commits then push main")
 - Drifty's 30 commits since aa9de6c3: graphics card compatibility (AMD, Intel, a full card, a lost card), Shader Safe Mode, other players' trucks,

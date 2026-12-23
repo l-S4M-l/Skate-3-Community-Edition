@@ -73,8 +73,29 @@ items and Edit Skater's preview while its menu is open. (First tried in the skat
 The launcher (`launcher/backend/hd_textures.py`) keeps the enabled packs in `gamedata\hd_textures`, as hard links
 where the drive allows (a pack is gigabytes), and allows 16 GiB for such a package instead of 512 MiB / 1 GiB.
 
+## The University sample (2026-12-23)
+
+583 textures: University's 403 and the 180 its skaters wear (skaters always 2x). Hidden runs at the map's normal spawn, 2560 x 1440, the user's
+config and skater, RTX 4070 Ti SUPER, on main b64334c6 + this branch; other sessions' games shared the card.
+
+| | .sce | video memory (peak) | gpu_ms at the spawn, median of 4 | first frame, median of 7 (fastest) |
+|---|---|---|---|---|
+| no pack | | 1245 MB | 0.853 | 12.3 s (10.6) |
+| all 2x | 388 MB | 1437 MB | 0.844 | 14.2 s (10.7) |
+| world 4x, skaters 2x | 979 MB | 1565 MB | 0.854 | 15.0 s (11.7) |
+
+The first frame varies by 6 to 17 s between runs of one kind, so its difference (1 to 3 s) is only an order of size. No "card is full" line.
+
+What is seen: grass and tree bark gain most (blades in place of a smear), joints between slabs and lettering a little; from the game's camera
+the difference is small, on the skater hardly any; 2x and 4x look nearly the same. The whole game: 2,262 world and object textures + 2,885 of
+the skaters, 863 million pixels, about 5 h on this card (University's rate); 3.2 GB at 2x, 6.2 GB with the world at 4x.
+
 ## Checks
 
 - ctest `hd_textures` (no game data): the right texture opens its picture; one changed byte, another shape, a damaged picture, a pack file cut
   short, a pack deleted while playing and no pack at all give the game's own texture.
+- In the game: a pack with a wrong byte in every picture and a second one cut in half: a log line each, the game's own textures, the video
+  memory of no pack, a clean end.
+- The 979 MB sample .sce through the launcher's own code: installed, on (hard links in `gamedata\hd_textures`), off (gone from there).
 - launcher `tests/test_hd_textures.py`; `upscale.py self-check`.
+- NOT checked: riding around by hand, map travel, other maps, online, a card with little memory, other PCs.
