@@ -132,7 +132,8 @@ def load_model(path: Path, share: float):
     from spandrel import ModelLoader
     IDLE = 0  # D3DKMT_SCHEDULINGPRIORITYCLASS_IDLE: every other program's work goes first
     ctypes.windll.gdi32.D3DKMTSetProcessSchedulingPriorityClass(ctypes.c_void_p(-1), IDLE)
-    torch.cuda.set_per_process_memory_fraction(0.4)  # (left alone it keeps 8.5 GB)
+    torch.cuda.set_per_process_memory_fraction(0.6)  # (0.4 is too little for the largest pieces on a 16 GB card)
+    torch.set_float32_matmul_precision("high")  # an eighth faster; at most 2 of 255 off
     net = ModelLoader(device="cuda").load_from_file(path)
     if net.scale != 4:
         raise SystemExit(f"{path}: a {net.scale}x model, 4x expected")
