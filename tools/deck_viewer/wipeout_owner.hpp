@@ -111,6 +111,8 @@ struct StockSettings {
         a.max_grind_speed = w("Wipeout_AirMaxSpeedIntoCollisionNearGrind");
         const auto graph = d.words<20>("physics_wipeout", "default", "Hash_4F08D9BAE6831524"); // PointNegGraph: 4 metadata words
         for (std::size_t i = 0; i < 8; ++i) { a.max_landing_angle.x[i] = rf::bits(graph[4 + i]); a.max_landing_angle.y[i] = rf::bits(graph[12 + i]); }
+        // ==== skate 1 / 2 physics ==== the curve above starts at this speed in Skate 1 and 2
+        if (d.physics_set() != PhysicsSet::skate3) a.landing_angle_from = d.own().real("physics_wipeout", "default", "MinSpeedBeforeCaringAboutLandingWipeout");
         s.requests.lean_contact_y = w("Wipeout_GroundLeanContactYThresh");
         static constexpr std::array<const char*, 5> mode_keys{"easy", "normal", "hardcore", "motorized", "test"};
         for (std::size_t i = 0; i < 5; ++i) {

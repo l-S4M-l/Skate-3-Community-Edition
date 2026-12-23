@@ -96,6 +96,25 @@ void joint_limit_floors() {
     const auto l = wo::joint_limits(0.f, 0.5f, [](float x) { return skate3::viewer::reference::grind::math::native_cos(x); });
     check(l[0] == 0.01f && l[1] == 0.5f, "swing floored at 0.01");
 }
+// ==== skate 1 / 2 physics ==== S2 82BA8518 compares the speed along the ground with MinSpeedBeforeCaringAboutLandingWipeout (9)
+// before it looks at the angle; S3 82D90D08 has no such test, so a sideways landing at walking speed is a bail there.
+void skate_2_ignores_the_landing_angle_when_slow() {
+    auto s = settings();
+    const wo::Mode mode{true, true, 7.1f, 1.f};
+    auto f = flat_frame();
+    f.board_contact = true;
+    f.landing_angle = 1.65f; // past the curve's highest limit, 1.6
+    const auto bails = [&](float speed) {
+        f.deck_velocity = {0.f, -1.f, speed, 0.f};
+        wo::Requests q;
+        wo::check_air(q, s, mode, f, false);
+        return q.reasons[5];
+    };
+    check(bails(3.f) && bails(9.f), "Skate 3 looks at the landing angle at any speed");
+    s.air.landing_angle_from = 9.f;
+    check(!bails(3.f) && !bails(9.f) && bails(9.01f), "Skate 2 looks at it above 9 m/s only");
+}
+
 // board_input_output.rs: the travel angle is folded onto the velocity side.
 void travel_angle_folds_the_forward_axis() {
     const wo::V up{0.f, 1.f, 0.f, 0.f};
@@ -207,6 +226,7 @@ int main(int argc, char** argv) {
         controller_gate();
         joint_limit_floors();
         travel_angle_folds_the_forward_axis();
+        skate_2_ignores_the_landing_angle_when_slow();
         a_bail_from_a_ledge_keeps_two_metres_a_second_upward();
 #if defined(SKATE3_HAS_SKATER_DRIVES)
         ragdoll_inverse_mass_reaches_the_solver_word();

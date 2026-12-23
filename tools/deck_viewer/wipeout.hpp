@@ -217,6 +217,8 @@ struct AirSettings {
     std::int32_t ignore_danger_frames{};
     float max_landing_speed{}, max_stairs_speed{}, max_grind_speed{};
     PointGraph<8> max_landing_angle; // Layout0 PointNegGraph, X16 / Y48
+    // ==== skate 1 / 2 physics ==== S2 82BA8518: no look at the angle up to this speed along the ground (S3 82D90D08 always looks).
+    float landing_angle_from = -1.f;
 };
 struct Settings {
     GroundSettings ground;
@@ -265,8 +267,9 @@ inline void bad_landing(Requests& state, const Settings& s, const Mode& mode, co
         const float into = -math::dot(normal, velocity);
         V tangent{};
         for (std::size_t i = 0; i < 4; ++i) tangent[i] = std::fma(normal[i], into, velocity[i]);
-        const float angle_limit = s.air.max_landing_angle.evaluate(math::length(tangent)) * mode.bad_landing_scale;
-        if (std::fabs(f.landing_angle) > angle_limit) state.request(5, 0.f);
+        const float along = math::length(tangent);
+        const float angle_limit = s.air.max_landing_angle.evaluate(along) * mode.bad_landing_scale;
+        if (along > s.air.landing_angle_from && std::fabs(f.landing_angle) > angle_limit) state.request(5, 0.f);
         const float limit = (f.board_material_flags & (1u << 31)) != 0u ? s.air.max_stairs_speed : s.air.max_landing_speed;
         if (into > limit * mode.bad_landing_scale) state.request(6, into);
     }
