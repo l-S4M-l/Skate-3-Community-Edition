@@ -2,7 +2,7 @@
 // ==== custom challenges ==== challenge_packs.hpp: a pack's challenges.json (what is read, what is left out and why), the folders a game
 // reads packs from, ids two packs share, a spot as a locator, and the Smokey's Challenges pack the build makes (its 97 Session Spots).
 // Usage: skate3_challenge_packs_tests [assets/mods/smokeys-challenges]   (exit 0 when every check holds; prints "ALL PASSED")
-#include "challenge_packs.hpp"
+#include "challenge_packs_online.hpp" // (and challenge_packs_party.hpp: a pack's challenge as the host's game)
 #include "challenge_maker.hpp"
 
 #include <cmath>
@@ -75,12 +75,53 @@ int main(int argc, char** argv) {
               "area: \"anywhere\" is wider than any world, [x, y, z] its half sizes, none the 16 x 12 x 16 m box");
         check(by["cc_untitled_group"]->group == "Pack" && by["cc_untitled_group"]->title == "untitled_group",
               "a group without a title is listed under the pack's name; a challenge without a title by its id");
+        std::vector<std::string> odd;
+        const auto rounds = cp::parse(R"({"format": 1, "groups": [{"challenges": [
+            {"id": "three", "world": "DIST_DownTown", "description": "Words.", "picture": "three.jpg",
+             "starts": [{"position": [1, 0, 0], "heading": 10}, {"position": [2, 0, 0], "heading": 20}, {"position": [3, 0, 0], "heading": 30}]},
+            {"id": "broken", "world": "DIST_DownTown", "start": {"position": [0, 0, 0]}, "starts": [{"position": [1, 0]}]},
+            {"id": "battle", "type": "spot_battle", "world": "DIST_DownTown", "start": {"position": [0, 0, 0]}, "starts": "x"}]}]})", "P", odd);
+        check(rounds.size() == 2 && odd.size() == 1 && rounds[0].starts.size() == 3 && near(rounds[0].starts[2].position[0], 3.f) &&
+                  near(rounds[0].starts[1].heading, 20.f) && near(rounds[0].start.position[0], 1.f) && rounds[0].wait.position == rounds[0].start.position &&
+                  rounds[0].description == "Words." && rounds[0].picture == "three.jpg" && rounds[1].starts.empty() && by["cc_car_park"]->starts.empty(),
+              "starts: a 1-Up's round starts in order, the first its start; one that is not a list of positions leaves the entry out; only a 1-Up's");
         std::vector<std::string> bad;
         check(cp::parse("{\"format\": 2, \"groups\": []}", "P", bad).empty() && bad.size() == 1 && cp::parse("not json", "P", bad).empty() && bad.size() == 2,
               "another format, or a file that is not JSON, gives nothing and says why");
         check(cp::type_of("one_up") == 32 && cp::type_of("skate") == 4 && cp::type_of("hall_of_meat") == 33 && cp::type_of("own_the_spot") == 53 &&
                   cp::list_of(32) == 3 && cp::list_of(53) == 0 && cp::list_of(4) == 1 && cp::list_of(33) == 2 && cp::list_of(5) == -1,
               "the types and the Party Play lists they go in (Spot Battle 0, S.K.A.T.E. 1, Hall of Meat 2, 1-Up 3)");
+    }
+    { // ---- a 1-Up's round starts in the game it runs on ----
+        namespace pp = ::party_play;
+        std::vector<std::string> none;
+        auto list = cp::parse(R"({"format": 1, "groups": [{"challenges": [{"id": "r", "world": "DIST_DownTown", "time_limit": 20,
+            "starts": [{"position": [1, 0, 0]}, {"position": [2, 0, 0]}, {"position": [3, 0, 0]}], "wait": {"position": [9, 0, 0]}}]}]})", "P", none);
+        struct Retail final : pp::sm::ChallengeDataProvider { // a retail record with five rounds of its own
+            std::optional<pp::V> field(std::string_view name) const override {
+                if (name != "StartLocationRotation" && name != "WaitLocationRotation") return std::nullopt;
+                auto v = pp::V::table();
+                for (int k = 0; k < 5; ++k) v.items.push_back(pp::V::table().set("Locator", pp::V::string(std::string(name) + std::to_string(k))));
+                return v.set("Count", pp::V::number(5));
+            }
+        };
+        const auto game = cp::custom_of(list.at(0));
+        const auto self = pp::Host::custom_data(std::make_shared<Retail>(), game);
+        const auto second = pp::tweaks::with_round(self, 32, 2); // Better Party Play's Round 2
+        skate3::assets::MissionSpatialIndex index;
+        pp::Host::place_custom(game, *second, "", index);
+        const auto at = [&](const pp::sm::ChallengeDataProvider& data, const char* field, std::size_t k) {
+            return index.locations.at(data.field(field)->items.at(k).get("Locator")->s).rows[3][0];
+        };
+        check(pp::tweaks::round_count(*self) == 3 && self->field("StartLocationRotation")->get("Count")->n == 3 && near(at(*self, "StartLocationRotation", 0), 1.f) &&
+                  near(at(*self, "StartLocationRotation", 2), 3.f) && self->field("WaitLocationRotation")->items.size() == 1 &&
+                  near(at(*self, "WaitLocationRotation", 0), 9.f) && pp::tweaks::round_count(*second) == 1 && near(at(*second, "StartLocationRotation", 0), 2.f),
+              "three starts are three rounds, each at its own spot, with one waiting spot, whatever the retail game has; a chosen round is at its spot");
+        cp::Pack pack;
+        const auto with = cp::online_rules(pack, list[0]);
+        list[0].starts.clear();
+        check(with.find("/starts=1.000,0.000,0.000,0.00;2.000") != std::string::npos && cp::online_rules(pack, list[0]).find("/starts") == std::string::npos,
+              "the online key holds the round starts; a pack without them keeps the key it had");
     }
     { // ---- a spot as a locator ----
         const auto r = cp::rows_of({{1.f, 2.f, 3.f}, 90.f});
@@ -97,10 +138,21 @@ int main(int argc, char** argv) {
         write(root / "b_second" / "info.json", R"({"id": "second", "name": "Second", "type": "challenges"})");
         write(root / "b_second" / "mod" / "challenges.json", R"({"format": 1, "groups": [{"title": "G", "challenges": [
             {"id": "shared", "world": "DIST_University", "start": {"position": [0, 0, 0]}}]}]})");
+        write(root / "e_pictures" / "info.json", R"({"id": "pictures", "type": "challenges"})");
+        write(root / "e_pictures" / "mod" / "in.jpg", "x");
+        write(root / "e_pictures" / "out.jpg", "x");
+        write(root / "e_pictures" / "mod" / "challenges.json", R"({"format": 1, "groups": [{"challenges": [
+            {"id": "in", "world": "DIST_University", "picture": "in.jpg", "start": {"position": [0, 0, 0]}},
+            {"id": "out", "world": "DIST_University", "picture": "../out.jpg", "start": {"position": [0, 0, 0]}}]}],
+            "worlds": [{"world": "DIST_Test", "helper": "H", "description": "D", "picture": "gone.jpg"}, {"helper": "no world"}]})");
         write(root / "c_weather" / "info.json", R"({"id": "weather", "type": "weather"})");
         write(root / "d_empty" / "info.json", R"({"id": "empty", "type": "challenges"})");
         const auto packs = cp::load({root}, false);
-        check(packs.size() == 3 && packs[0].name == "First" && packs[0].challenges.size() == 2 && packs[1].name == "Second" &&
+        check(packs.size() == 4 && packs[3].challenges.size() == 2 && std::filesystem::equivalent(packs[3].challenges[0].picture, root / "e_pictures" / "mod" / "in.jpg") &&
+                  packs[3].challenges[1].picture.empty() && packs[3].worlds.size() == 1 && packs[3].worlds[0].world == "DIST_Test" &&
+                  packs[3].worlds[0].helper == "H" && packs[3].worlds[0].description == "D" && packs[3].worlds[0].picture.empty() && packs[3].problems.size() == 2,
+              "pictures: a file of the pack's mod folder; one outside it, or not there, is dropped and says so; a world's own text");
+        check(packs.size() == 4 && packs[0].name == "First" && packs[0].challenges.size() == 2 && packs[1].name == "Second" &&
                   packs[1].challenges.empty() && packs[1].problems.size() == 1 && packs[2].challenges.empty() && packs[2].problems.size() == 1,
               "every challenges pack of the folder, by name: an id an earlier pack has is left out; a pack without challenges.json says so; "
               "other kinds of pack are not read");

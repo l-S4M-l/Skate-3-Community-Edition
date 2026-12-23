@@ -71,6 +71,19 @@ def test_a_package_the_game_cannot_read_is_refused(tmp_path: Path, doc, raw, mes
         inspect_package(make_challenges_sce(tmp_path / "bad.sce", doc=doc, raw=raw))
 
 
+def test_round_starts_and_pictures() -> None:
+    spot = {"position": [1, 2, 3]}
+    doc = {"format": 1, "groups": [{"challenges": [
+        {"id": "three", "world": "w", "starts": [spot, spot, spot], "picture": "three.jpg"},
+        {"id": "broken", "world": "w", "start": spot, "starts": []},
+        {"id": "battle", "type": "spot_battle", "world": "w", "starts": [spot]}]}],
+        "worlds": [{"world": "w", "picture": "gone.jpg"}]}
+    files = {"mod/challenges.json": json.dumps(doc).encode(), "mod/three.jpg": b""}
+    result = check_challenges({}, list(files), files.__getitem__)
+    assert result.challenges == 1 and len(result.warnings) == 3
+    assert "one a round" in result.warnings[0] and "no start position" in result.warnings[1] and "mod/gone.jpg" in result.warnings[2]
+
+
 def test_check_challenges_reads_the_file() -> None:
     files = {"mod/challenges.json": json.dumps(GOOD).encode()}
     assert check_challenges({}, list(files), files.__getitem__).challenges == 2

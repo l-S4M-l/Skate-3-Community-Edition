@@ -22,6 +22,22 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+CHALLENGE PACKS: A 1-UP'S OWN ROUND STARTS, A DESCRIPTION AND A PICTURE; NO ROWS FOR WORLDS YOU DO NOT HAVE (2026-12-23, branch
+  `challenge-pack-rounds`, side session of Core: S3CE; user: "fully revamp the carnival pack dlc 1ups and give it a name and stuff get it
+  going"). docs/MODDING.md "Challenge packs", research/modding/CUSTOM_CHALLENGES.md "Round starts, text and pictures".
+- `"starts"`: a pack's 1-Up moves to its next start each round, as the game's own do (it played every round at one start). Better Party
+  Play's Round row picks one. Online the same; only packs with `starts` get a new online key.
+- `"description"`, `"picture"`: shown in the details panel of Party Play's map and the Online Challenge Map. `"worlds"`: the same for a
+  world's row in the Challenge Map's Locations (a DLC world with placeholder text).
+- Party Play listed a pack's challenge whose world is not installed, and Start did nothing; it is not listed now (online already did that).
+- The carnival 1-Up itself is a local .sce on the user's PC and never goes to GitHub (the DLC is an unreleased prototype).
+- Checked: full build clean on the merged tree, ctest -E world_query_candidate 268 / 268 (`challenge_packs`: the format, pictures outside
+  the pack refused, three rounds at three spots, the online key); launcher tests/test_challenges.py. Hidden games of a three-start pack on
+  a DLC world: Party Play with 2 and 4 players to the results (letters, bails, time up, equal scores, elimination, a winner), a chosen
+  round, the travel from another map; online with two clients on a local 0.3.8 server to the results, each round at its start; without the
+  DLC the challenge is listed nowhere and the hosted game is not offered. Smokey's Challenges read as before (97, same online keys).
+- NOT checked: by hand on a pad; more than two players online; the Challenge Maker neither shows nor keeps `starts`.
+- State: pushed to main.
 ANOTHER PLAYER'S DECK KEEPS ITS PICTURE IN PLACE (2026-12-23, branch `online-board-mesh`, side session of Core: S3CE; user: "sometimes online
   if somone has a modified board the board texture can apear skewed and missplaced on there board", "when spectating").
   research/ONLINE.md "Another player's deck keeps its picture in place".
