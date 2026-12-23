@@ -119,6 +119,11 @@ Turn it on, play until the problem shows, close the game and send that file befo
 empties it). Without the switch the log still says which shader set started compiling and, every 30 seconds, which ones are
 still running (`SHADER_COMPILE` lines).
 
+**Vulkan version** is also in the launcher alone (Settings > Game; `vulkan` in `config.ini`, or `--vulkan WORD`), read when the game
+starts. `auto` uses Vulkan 1.3 on a graphics card that has it and 1.2 on an older one, `vulkan_1_3` asks for 1.3 and `vulkan_1_2`
+draws the older way on any card. The `VULKAN` lines at the top of `gamedata\last_run.log` say which one runs and, on 1.2, how
+each missing part is done.
+
 Anti-Aliasing (`msaa`: Off, 2x, 4x or 8x, only the levels your GPU takes) is in **Game Settings > Video Settings**, after
 Resolution Scale (it was on this page until 2026-12-11). It builds the next map's renderer with the level you chose, so its value
 says "(next map)" until then and the next map load takes a little longer than usual once. `--msaa N` / `--no-aa` on the command

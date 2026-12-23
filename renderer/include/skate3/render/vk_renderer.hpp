@@ -7,6 +7,7 @@
 #include "skate3/render/shadows.hpp"
 #include "skate3/render/visual_map.hpp"
 #include "skate3/render/ui.hpp"
+#include "skate3/render/vulkan_mode.hpp"
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -417,6 +418,7 @@ public:
         // HOST (replay studio, Render Video's quality): the map textures' anisotropic filtering (0 = 8x, the default), clamped to the
         // device. Read when a map's samplers are made.
         float max_anisotropy = 0.f;
+        VulkanMode vulkan = VulkanMode::automatic; // ==== vulkan 1.2 ==== (vulkan_mode.hpp)
     };
     VulkanRenderer(NativeWindow, std::uint32_t width, std::uint32_t height, Options);
     ~VulkanRenderer();

@@ -22,6 +22,44 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+VULKAN 1.2 MODE FOR OLDER GRAPHICS CARDS (2026-12-23, branch `vulkan-1-2` from CE main 89b2923a, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-vulkan-1-2`, side session of the CE main session; user: "have it as a render option default vk 1.3 but
+  have it so yk older pcs can play it")
+- For cards whose last driver stops at Vulkan 1.2: GeForce GTX 600 / 700 (Kepler), Radeon HD 7000 to R9 300 and Fury. Switch: `vulkan` =
+  auto / vulkan_1_3 / vulkan_1_2 in config.ini, launcher Settings > Game "Vulkan version", `--vulkan WORD`. auto = 1.3 where the card has it (a 1.3
+  card always goes first), else 1.2; "1.3" on a card without it also gets 1.2. README's minimum card is now Vulkan 1.2.
+- How: render/vulkan_mode.hpp picks card and parts (tested without a card). src/vulkan_compat.hpp is the renderer's base class, its functions
+  have Vulkan 1.3's names: on 1.3 the driver's own, on 1.2 the extension's, or what 1.2 always has: render passes + framebuffers, 1.0
+  barriers / submits, states left in the pipelines. All come from vkGetDeviceProcAddr: the exe imports no 1.3 function any more, so it
+  starts on an old vulkan-1.dll. The log's `VULKAN` lines say which way runs. Pipeline libraries stay off on 1.2.
+- Shaders: NOT a second set. The 1.3 files are byte for byte as before (53 compared); src/spirv_vulkan12.hpp rewrites them as they are loaded
+  (SPIR-V 1.6 to 1.5; `discard` stays demote with the extension, else ends the pixel). Saves ~11 MB and a second Weather pack.
+- Checked, RTX 4070 Ti SUPER, fixed camera at the spawn, against an exe of 89b2923a's code: default mode 0 to 3 px (1 level) on University, San
+  Vanelona (Skate 2) and Skate 1's, pause menu, profile page, Edit Skater, the user's settings, 4x MSAA. Imitated GT 730 (1.2.175) and R9 390
+  (1.2.170) (VK_LAYER_KHRONOS_profiles, from gpuinfo.org reports; R9 390 on University only): the same 0 to 4 px. Each extension hidden alone
+  and all at once (`SKATE3_VULKAN_WITHOUT="VK_KHR_dynamic_rendering ..."`): 0 px, but without extended dynamic state 0.03 to 0.6 % (leaf edges
+  and coplanar walls: the game's older leaf path). Validation with sync validation: only the PRESENT_AFTER_WRITE the old exe has too.
+- Speed (University spawn, 1440p, the user's settings, by turns, the PC not quite idle): default mode 478 to 537 fps in 8 runs (median 517, GPU
+  0.76 ms) against the old exe's 456 to 527 (508, 0.77 ms). 1.2, two runs each: 504 and 530 with extensions, 504 and 513 as a GT 730; with no
+  extension at all 214 and 231.
+- Tests: ctest 268 / 268 (without world_query_candidate); new `vulkan12` (the picker, the flags, every shader through the rewrite + spirv-val
+  vulkan1.2). Launcher 304 passed, 1 failed (test_the_builder_fits_the_window_at_full_size, offscreen: fails on CE main too).
+- NOT explained: (1) one early run on 1.2 lost the device (VK_ERROR_DEVICE_LOST at the map's second frame, nvlddmkm 153; another session's game was
+  running, and this PC logged 12 such faults in the 6 days before); none in over 150 runs since. (2) 2 of 130 stills as a GT 730 differed from
+  the rest; they were overwritten before anyone looked, the next 100 were all 0 px, also with a changed exe and with the processor busy.
+- NOT checked: any real old card (needs a tester: does it start, look right, how fast, how long the first shader compile takes), AMD at all, online,
+  Skate It, HDR / exclusive full screen on 1.2. Intel (UHD 770): one still on 1.2, 0 px to the old exe, stand-in shaders only.
+- Open: a card without extended dynamic state draws at under half speed (no culling in the rasterizer, no depth pre-pass; `shortcut:` in
+  draw_scene). An auto PC with a 1.2 card plus a newer 1.3 processor chip still picks the chip: choose Vulkan 1.2 in the launcher.
+- Found, not from this branch: with pipeline libraries off (every AMD / Intel card on 1.3 too) Skate 2's lit signs are dark until the map's
+  whole shader set has compiled (compile_map_pipelines: a variant makes no glow cards of its own there).
+- Merging (tried on paper with CE main b64334c6, Drifty's graphics card compatibility): conflicts in this file and in four places of
+  vk_renderer.cpp. Card list and score: keep Drifty's, but `card_lacks()` must let in what vulkan_card_score does (it refuses everything below
+  1.3 and lists 1.3 features), and a 1.3 card must still beat any 1.2 one. The "needs Vulkan 1.3 ... older than about 2016" message: 1.2.
+  separateDepthStencilLayouts: always on (Drifty's line), pNext from this branch. Not a conflict, so easy to miss: `vulkan_available()` in
+  playtest_layout.hpp asks vulkan-1.dll for vkQueueSubmit2 and would turn an old card's PC away: ask for a 1.2 function. Then run
+  `SKATE3_VULKAN_WITHOUT` and `--vulkan vulkan_1_2` again: the merged code has not been built.
+- State: committed on `vulkan-1-2`, not merged, not pushed (the user decides).
 SKATE 1: EVERY DECAL REPEATS (2026-12-22, branch `skate1-decal-wrap` from CE main c055666c, worktree
   `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user, a picture of the X Games MegaRamp: "this is meant to be a
   strip of decals i assume something todo with your uv clipping")
