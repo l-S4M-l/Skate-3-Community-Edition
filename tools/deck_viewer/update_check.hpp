@@ -25,7 +25,7 @@ namespace update_check {
 inline constexpr const wchar_t* kHost = L"api.github.com";
 inline constexpr const wchar_t* kPath = L"/repos/driifty/Skate-3-Community-Edition/releases?per_page=20"; // updater.py RELEASES_URL
 
-struct Release { std::string tag, build, published; };
+struct Release { std::string tag, build, published; bool is_signed = false; }; // is_signed: the launcher can install it (updater.py Release.signed)
 
 // A release's build number: "build NNNNNN" in its name, else in its notes (updater.py parse_releases).
 inline std::string build_in(std::string_view text) {
@@ -50,24 +50,29 @@ inline std::vector<Release> parse_releases(std::string_view text) {
         if (!item.is_object() || item.boolean("draft", false) || item.boolean("prerelease", false)) continue;
         auto build = build_in(item.string("name"));
         if (build.empty()) build = build_in(item.string("body"));
-        out.push_back({item.string("tag_name"), std::move(build), item.string("published_at")});
+        bool is_signed = item.string("body").find("sce-release-signature 1") != std::string::npos;
+        if (const auto* assets = item.get("assets"))
+            for (const auto& asset : assets->a) is_signed = is_signed || asset.string("name").ends_with(".sig");
+        out.push_back({item.string("tag_name"), std::move(build), item.string("published_at"), is_signed});
     }
     std::stable_sort(out.begin(), out.end(), [](const Release& a, const Release& b) { return a.published > b.published; });
     return out;
 }
 
-enum class Status { none, current, update, unknown };
+enum class Status { none, current, update, unknown, not_signed };
 struct Outcome { Status status = Status::none; Release latest; std::string installed_tag; }; // installed_tag: this build's release ("" none)
 
 // This build (its playtest number; "" / "dev": not a release) against the list: current when it is the newest's, update when it is an
-// older release's, unknown when it is none of them (a playtest or dev build: the newest is offered anyway, as the launcher's Check now).
+// older release's, unknown when it is none of them (a playtest or dev build: the newest is offered anyway, as the launcher's Check now),
+// not_signed when the newest is another one that the launcher would refuse (its .sig goes up after it).
 inline Outcome decide(const std::vector<Release>& releases, const std::string& build) {
     Outcome o;
     if (releases.empty()) return o;
     o.latest = releases.front();
     const auto mine = std::find_if(releases.begin(), releases.end(), [&](const Release& r) { return !build.empty() && r.build == build; });
     if (mine != releases.end()) o.installed_tag = mine->tag;
-    o.status = mine == releases.begin() ? Status::current : mine != releases.end() ? Status::update : Status::unknown;
+    o.status = mine == releases.begin() ? Status::current : !o.latest.is_signed ? Status::not_signed
+             : mine != releases.end() ? Status::update : Status::unknown;
     return o;
 }
 

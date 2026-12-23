@@ -127,6 +127,8 @@ host-visible buffer 11 %; CPU skinning (player + actors) 18 %; `cull_clusters` 8
 
 ### 4.6 Render thread (viewer)
 
+- (2026-12-22, section 24 "Overlap": frame() and the calls between two frames now wait only until the draw has copied the skinned
+  vertices, `wait_inputs`; launch_draw and whatever touches the renderer itself still join as below.)
 - `DebugViewer::Impl::RenderWorker`: a normal frame's `renderer->draw_frame` (cull, record, submit, present) runs on a persistent
   worker while the host computes the next frame. The draw reads `draw_params`, whose lists are copied at launch (UI, ribbons /
   particles, splines, gizmo, labels, debug lines, the stream change list) or change only inside frame(); frame() and every
@@ -145,7 +147,8 @@ host-visible buffer 11 %; CPU skinning (player + actors) 18 %; `cull_clusters` 8
   never showed it. Fix: no join in `load_character_swap` (load_bundles reads files alone), `join_render` ignores (and logs
   `RENDER_THREAD a join from another thread is ignored`) a call off the thread that launches the draws, and the worker stays busy
   while a job is queued. Old since the render thread (786d1120, 2026-11-19), not the join-freeze change.
-- Check (HOST diagnostic `SKATE3_RENDER_THREAD_DELAY_MS=N`: each draw waits N ms first): Swap Skater, 24 hovers 90 frames apart,
+- Check (HOST diagnostic `SKATE3_RENDER_THREAD_DELAY_MS=N`: each draw waits N ms first, since section 24 again once its inputs are
+  taken): Swap Skater, 24 hovers 90 frames apart,
   delay 20, `SKATE3_HIDDEN_UNCAPPED=1`, `max_fps 0`. Old code: the worker took the in-flight draw on every hover, 20+ draws were
   launched over a running one, `vkWaitForFences failed (VkResult -4)`, exit 1. Fixed: two runs, 24 previews each, no stolen join, no draw over a running one, exit 0.
 
@@ -1269,3 +1272,156 @@ player (they take the volume's far lamps when the player's share is on, and are 
   standing cost).
 - The painted glow (0.27 ms at the University spawn: nine filtered taps of 4 texels each on a painted texture's pixels), the
   halo and the head glow (~0.1 ms).
+
+## 24. A batch of speed-ups, each with its switch, measured by turns in one run (2026-12-21 / 22, branch `perf-squeeze`)
+
+User: "make the game run better squeeze all the performance try and add as much shi first then compare, dont do it 1 at a time, make
+all stuff you change togglable in so you can disable them and measure difference instead of making like loads of build".
+
+### Method: SKATE3_PERF_SWEEP
+
+- Each part of the batch is a bit of `PerfBit` (vk_renderer.cpp), all on. `SKATE3_PERF_OFF=<hex>`: those off for the run.
+- `SKATE3_PERF_SWEEP="name:off=<hex>;name:mask=<hex>;name:dir=<folder>;..."` with SKATE3_GPU_TIMING=1 (SKATE3_GPU_PASSES=1: each pass too): the
+  tries by turns inside one run, 40 frames each (SKATE3_PERF_WINDOW) with 40 plain ones between. A try's cost is its window's median against
+  the mean of the plain windows on both sides, given as the median over its pairs with its error, so drift, clocks and other programs
+  cancel. `mask`: map.frag blocks compiled out as well (s3_frame_off); `dir`: other map fragment shaders, <folder>/world.spv and
+  character.spv (both compile sets of their own first). `SKATE3_PERF_SHADERS=<folder>`: the whole run's shaders.
+- "interval" (frame to frame) is the fps counter's; "gpu" holds waits too.
+- Skate 1 / 2 maps: `SKATE3_HOLD_BASE_SET=1`, or the tries' sets wait for the whole base set (> 100 s).
+
+### What it holds
+
+Cost in ms of a frame when a part is off, at 1440p uncapped (2026-12-22, exe_r3, the user's settings with the Graphics Overhaul on; 24 to 105 pairs
+a number, errors 0.003 to 0.02). "today": every part off and CE main's shaders. "-": not tried there (or within an earlier build, in brackets).
+
+| Place | now, ms (fps) | today, ms (fps) | faster | PC arithmetic | overlap | slim world | own programs | cut-outs | sky | slim characters | depth once | characters first | grouped | glow |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| University, spawn | 0.768 (1302) | 1.911 (523) | 2.49 x | 0.238 | 0.006 | 0.494 | 0.029 | 0.122 | 0.101 | 0.038 | 0.007 | 0.042 | 0.035 | 0.084 |
+| University, crowded | 0.687 (1456) | 1.834 (545) | 2.67 x | 0.187 | 0.033 | (0.569) | 0.027 | 0.014 | 0.054 | 0.041 | 0.010 | 0.044 | (0.083) | (0.089) |
+| DownTown, spawn | 0.684 (1462) | 1.759 (569) | 2.57 x | 0.212 | 0.073 | 0.307 | 0.000 | -0.003 | 0.028 | 0.018 | 0.005 | 0.023 | 0.025 | 0.073 |
+| DownTown, crowded | 0.738 (1355) | 2.006 (499) | 2.72 x | 0.292 | 0.034 | (0.637) | 0.026 | 0.053 | 0.009 | 0.021 | 0.011 | 0.025 | (0.098) | (0.142) |
+| Skate 2, spawn | 0.901 (1110) | 2.052 (487) | 2.28 x | 0.294 | 0.027 | 0.344 | 0.061 | 0.020 | -0.001 | 0.039 | 0.021 | 0.041 | 0.100 | 0.182 |
+| Skate 2, spot B | 0.716 (1397) | 1.466 (682) | 2.05 x | 0.204 | 0.008 | (0.231) | 0.020 | -0.004 | -0.003 | 0.020 | -0.005 | 0.027 | (-0.007) | (0.159) |
+| Skate 2, spot C | 0.748 (1337) | 2.065 (484) | 2.76 x | 0.287 | 0.001 | (0.521) | 0.046 | -0.004 | -0.004 | 0.018 | 0.027 | 0.021 | (0.087) | (0.164) |
+| Skate 1, spawn | 0.985 (1015) | 2.099 (476) | 2.13 x | 0.253 | 0.056 | 0.453 | 0.019 | 0.011 | -0.021 | 0.012 | 0.039 | 0.039 | 0.139 | 0.161 |
+
+- The parts do not add up to "today": they share pixels, and today's shaders hold more than the parts can switch off.
+- The slowest 1 % of frames gain less (217..416 -> 356..513 fps): 80 of 83 of them hold a physics tick on the main thread. A frame without one is
+  0.78 ms at University. "The main thread" below is what was done about it; the next limit is still the CPU.
+
+Whole frames, the final build against CE main's (frame to frame over up to 8380 frames after the load, once the map runs on its own shader set,
+  physics ticks and all; each look and place its own run):
+
+| Look | Place | CE main, fps (slowest 1 %) | now, fps (slowest 1 %) | faster |
+|---|---|---|---|---|
+| Overhaul off | University | 643 (367) | 1291 (500) | 2.01 x |
+| Overhaul off | DownTown | 673 (362) | 1398 (489) | 2.08 x |
+| Overhaul off | Skate 2 | 557 (325) | 1101 (431) | 1.98 x |
+| Overhaul off | Skate 1 | 587 (328) | 1100 (388) | 1.87 x |
+| Overhaul on | University | 518 (320) | 1166 (470) | 2.25 x |
+| Overhaul on | DownTown | 558 (322) | 1301 (487) | 2.33 x |
+| Overhaul on | Skate 2 | 489 (277) | 1029 (495) | 2.10 x |
+| Overhaul on | Skate 1 | 505 (290) | 984 (456) | 1.95 x |
+| on, street lamps lit | University | 352 (217) | 619 (356) | 1.76 x |
+| on, street lamps lit | Skate 2 | 392 (251) | 750 (365) | 1.91 x |
+| on, live reflections | University | 502 (306) | 1141 (439) | 2.27 x |
+| on, live reflections | Skate 2 | 470 (274) | 886 (363) | 1.89 x |
+| on, 1280x720 | University | 967 (414) | 1649 (510) | 1.71 x |
+| on, 1280x720 | Skate 1 | 885 (354) | 1601 (489) | 1.81 x |
+| Performance Mode | University | 1040 (416) | 1180 (513) | 1.13 x |
+| Performance Mode | Skate 1 | 1202 (409) | 1310 (450) | 1.09 x |
+
+"CE main" is its build of 2026-12-21 evening. This morning's (118ebf12, the physics parity merged) as a control, University: overhaul off 639 (297) fps.
+
+Performance Mode gains little: it never drew most of what the batch makes cheaper. At University it is now below the look with the overhaul off (1180
+  against 1291); not looked into.
+
+- **The slim world shader** (map.frag `s3_slim`, constant 11). What main() works out for every pixel to tell the kinds of material apart
+  (water, glass, props, park pieces, custom maps, plain textures) is a constant there, so the driver leaves the code of the others out. It
+  draws the clusters whose material is plain (visual_map.cpp `plain_world_material`: on its game's own program, lightmapped, none of the
+  special families, flags and layouts), nearly all of a map; the whole shader draws the rest. A set with it has no lean pipeline
+  (section 16): that drew the same clusters slower and took three times as long to compile.
+- **Programs of their own**: the four programs with the most triangles on the map, and the sky's, each a slim pipeline with that
+  program alone.
+- **Cut-outs**: a tree's cluster too, where the depth pre-pass did its alpha test (section 17).
+- **Grouped order**: with the pre-pass holding the depth the world pass has nothing to gain from nearest first, so its ranges are
+  drawn a pipeline after another (visibility.cpp `group_ranges`): 5-8 pipeline changes for hundreds. Without a pre-pass (Performance
+  Mode) the order stays nearest first.
+- **Depth written once**: no depth write in the world pass for what the pre-pass wrote.
+- **The characters' solid triangles in the pre-pass**: the world behind the skater is not shaded any more.
+- **The characters' slim shader**, and their input banks as a buffer (binding 28) instead of a texture.
+- **Painted glow**: only the runs in view, none while there are none; painted lamps left out while they are off (they were drawn black
+  by day); its bloom only on the part of the screen it covers.
+- **Paced**: the live reflection cube a face, and Skate 2's / Skate 1's exposure meter, at most every 1 / 150 s (they ran every frame).
+- **Overlap**: the host builds the next frame while the render thread draws this one. It used to wait for the whole draw at the first
+  call that touched a list the draw read (`set_extra_actor_look`, `render_aspect`) or at frame(). Now the lists are copies made at launch, and
+  the one big one, the skinned vertices, is copied first thing in the draw, which then says so (`FrameParams::inputs_taken`); the host
+  waits only for that (`wait_inputs`). launch_draw and everything that touches the renderer still wait for the whole draw.
+- **PC arithmetic** (native_math.glsl, `SKATE3_PC_MATH`, on in the build): the translated programs multiply 0 by anything to 0, add a
+  rounding offset to each texture coordinate, take gradients by hand and may not be reordered (`precise`), as the console. Each rule costs
+  instructions and registers on every operation of every pixel and none shows on a finite value. tools/shader_fold.py `name_idioms`
+  writes the rules as macros; the three operations that make an infinity from a 0 (1 / x, 1 / sqrt x, log2 x) stay finite. Without the
+  define the programs compute as before (the reference: `mk` a set without it and give it to SKATE3_PERF_SHADERS).
+- **Skate 1's colour grade** is copied in the frame's command buffer, as Skate 2's (`colour_lut_update`): it drained the GPU up to 20
+  times a second while it blended.
+
+### The main thread (the slowest 1 % of frames, and PCs whose processor is the limit)
+
+With the GPU's part halved the slowest frames were the ones with a physics tick (1.5 ms on the main thread at University, of it lab_tick 1.0
+and graph_tick 0.33). A stack sampler (the main thread stopped ~600 times a second, names from the linker's /MAP of the same objects) on ticks
+alone and on play at 720p showed where the time goes. None of this changes a result:
+
+- **Contact rows** (contact_solver.cpp `contact_row`): 22 to 26 % of a tick, still a lane at a time through small functions. Now four lanes
+  at once with every value in a register, as the joint and drive rows (4.9; they share `fast::kernel::Row`). A NaN sends the row the old way.
+- **Row builders** (listing_machine.hpp, the transcribed joint / drive builders): 23 % of a tick. Each operation was four calls through the
+  backend's function pointers and the C library's `fmaf`; add, sub, mul, madd, nmsub, dot3 and perm now do four lanes at once (vmx_reference_fast.cpp).
+- **HUD movies** (apt_renderer.cpp `AptPlayer::advance`): 19 % of the main thread in play. Every step checked each child clip against all its
+  siblings ("still there?"); now it looks at the child's own depth.
+- **The torn-skater log** (SKIN_STRETCH, debug_viewer.cpp) measured every skater vertex twice a frame one float at a time: 8 %. Four at once; the
+  farthest vertex is looked for only when a line is written.
+- **Lookups made every frame**: the map's district (the whole world table lower-cased), its sign-up boxes' names through the C library's
+  `tolower`, the BUILD_ID variable: 4 %.
+- Measured: a tick alone (40000 idle ones, University) 1.152 -> 0.784 ms; in the nine scripts below 1.24..2.05 -> 1.01..1.51 ms (two games at once).
+  Whole frames: the table above.
+- Same results: 7.2 million solver words (joint_solver_tests) and 2.1 million builder operations and rows (joint_builder_tests, new) against the
+    per-lane backend, on random values with zeros, denormals, infinities and NaNs; and nine trick scripts through the build before this and this one
+  (flips, a ledge, a wallride, a handplant, a bail, a powerslide, a boneless, off-board): 31211 log lines with every tick's parts, contacts and
+  position, the same text. A 1440p still of both is the same file.
+- `SKATE3_SOLVER_FAST=0` still turns all the solver's four-lane work off (4.2, 4.9 and this).
+
+### Pictures
+
+Tick-paced 1440p stills of 14 places and looks (University, DownTown, Industrial, Skate 2, Skate 1, Skate It Paris and London, Mega Park, Maloof
+Money Cup, Skate School; by day, on a clear night, with the lamps on, with the overhaul off), 3.7 million pixels each:
+
+- Every part on against every part off, final build: 0 to 2518 pixels differ, by at most 2 of 255 (rounding; Skate 1 at night: 2 pixels by 6, two
+  surfaces at one depth).
+- PC arithmetic against the console's (7 places, Skate 1 and 2 at night among them): mean at most 0.07 of 255, up to 474 pixels by more than 2, 6 by more than 8.
+- The branch against CE main's own build: the same picture at 14 places and looks (mean at most 0.09 of 255; at most 1483 pixels by more than 2, 15
+  by more than 8), compared with the build that has CE main's physics (see the last trap).
+- Traps: a still whose log ends in `MAP_VARIANT using ... (the nearest kept set ...)` or `(the base set)` shows the stand-in, not the set asked
+  for (Skate 1's and 2's console-arithmetic sets take minutes the first time). And a build with other physics stands the skater a hair
+  differently, which moves the camera and so every pixel: compare stills of builds with the same physics.
+
+### Tried and dropped (their code is out)
+
+- Shading rate images (flat tiles of the world at 1 x 2 / 2 x 2): 0 to -0.02 ms, and a softer picture.
+- The plain clusters' depth without a fragment shader: 0 (the pre-pass is 0.07 ms; early depth needed the shader's kill out, which
+  the driver had done already).
+- Glass on the slim shader: 0 (too few pixels).
+- The lean pipeline beside the slim one: 0, for 24 s more compiling.
+- The uniforms, masks, draw lists and sorted indices the CPU writes each frame in mapped video memory: 0 (University 1166 / 1169 fps without it,
+  1159 / 1174 with; Skate 2 997 against 1001 / 974).
+
+### Checked
+
+- Final build (dbfac590): full build, ctest 265 of 265 (without world_query_candidate), launcher tests 298 of 298, `tools/shader_fold.py`'s self-check.
+- Vulkan validation layer, final build: University with live reflections, Skate 1, Skate 2 on a clear night: exit 0, 0 messages.
+- The overlap, with every draw held up by 2 x 20 ms (`SKATE3_RENDER_THREAD_DELAY_MS=20`): 23 skaters shown in place in Swap Skater; a shirt swap and a
+  recolour in Edit Skater with each board upload compared (`SKATE3_VERIFY_BOARD_UPLOAD=1`; it reads video memory back, so on a map each
+  frame takes 100 ms). No error, no difference, pictures as before.
+- First compile at University with nothing cached: the quick set after 10.9 s, everything after 16.7 s (CE main 18.7 and 25.8 s).
+- The shader cache file (up to 512 MB) was read back, hashed and written again before a finished set was given out, also when nothing was new: with
+  everything cached a map's sets were ready 0.85 s (the quick one) and 1.66 s (the whole one) after the map with a 505 MB file; now it is written
+  only when it grew: 0.03 and 0.07 s with 536 MB.
+- NOT checked: AMD and Intel GPUs, a PC with few cores, a full online lobby, long play by hand.

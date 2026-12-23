@@ -9,14 +9,10 @@
 namespace skate3::assets {
 
 namespace {
-// The picks kept for the process: Change Settings at a party's end loads the scene again and reopens this page with them.
+// Kept for the process: Change Settings at a party's end loads the scene again and reopens this page on them (the settings are saved).
 struct Remembered {
-    bool set = false, picks = false; // picks: the players / skaters / row were set on an open page
-    int event = -1, players = 0, selection = 1;
+    int event = -1, selection = 1;
     std::string challenge;
-    std::array<std::string, 4> recipes;
-    std::map<std::string, int> rounds;
-    bool endless = false; // ==== Better Party Play ==== a Spot Battle's Infinite Rounds
 };
 Remembered& remembered() { static Remembered r; return r; }
 // The FE cues the game's lists play (OptionsScreen's grid: next / previous value; the crossbar: A / B; menu_picker: up / down).
@@ -58,25 +54,19 @@ void PartyPlaySetupScreen::prepare() {
     std::size_t count = 0;
     for (const auto& l : locations_) count += l.size();
     events.push_back("PartyPlaySetup: " + std::to_string(skater_recipes_.size()) + " skaters, " + std::to_string(count) + " challenges");
-    // the picks of an earlier page this process (the scene was loaded again)
+    // an earlier page's challenge and row this process (the scene was loaded again)
     const auto& r = remembered();
-    if (r.set) {
-        if (r.picks) { players_ = r.players; selection_ = r.selection; }
-        round_picks_ = r.rounds;
-        endless_ = r.endless;
-        if (r.event >= 0 && r.event < 4) {
-            const auto& list = locations_[static_cast<std::size_t>(r.event)];
-            const auto it = std::find_if(list.begin(), list.end(), [&](const Location& l) { return l.challenge == r.challenge; });
-            if (it != list.end()) { event_ = r.event; index_ = static_cast<int>(it - list.begin()); }
-        }
+    selection_ = r.selection;
+    if (r.event >= 0 && r.event < 4) {
+        const auto& list = locations_[static_cast<std::size_t>(r.event)];
+        const auto it = std::find_if(list.begin(), list.end(), [&](const Location& l) { return l.challenge == r.challenge; });
+        if (it != list.end()) { event_ = r.event; index_ = static_cast<int>(it - list.begin()); }
     }
 }
 
 PartyPlaySetupScreen::Start PartyPlaySetupScreen::start_at(const Location& at) {
     prepare();
-    if (load_saved) saved_ = load_saved();
-    saved_.difficulty = std::clamp(saved_.difficulty, 0, 2);
-    restore_skaters(); // (as open: the players and their skaters picked this process)
+    restore(); // (as open)
     Start s;
     s.location = at;
     for (std::size_t e = 0; e < locations_.size(); ++e)
@@ -97,7 +87,9 @@ void PartyPlaySetupScreen::reload_locations() {
     if (event_ >= 0 && event_ < 4 && index_ >= static_cast<int>(locations_[static_cast<std::size_t>(event_)].size())) index_ = -1; // its row went
 }
 
-void PartyPlaySetupScreen::restore_skaters() {
+void PartyPlaySetupScreen::restore() {
+    if (load_saved) saved_ = load_saved();
+    saved_.difficulty = std::clamp(saved_.difficulty, 0, 2);
     // ==== Better Party Play ==== The Legend (the player's own skater, Free Play's label for it) leads the list while the mod is on
     const bool own_listed = !skater_recipes_.empty() && skater_recipes_.front() == "player";
     if (party_plus && !own_listed) {
@@ -108,15 +100,11 @@ void PartyPlaySetupScreen::restore_skaters() {
         skater_recipes_.erase(skater_recipes_.begin());
     }
     // each player's skater by recipe (the list may have changed with the mod): unknown ones go back to the first (TU3's OnEnter: 0)
-    const auto& r = remembered();
     for (std::size_t p = 0; p < skater_.size(); ++p) {
-        skater_[p] = 0;
-        if (!r.picks) continue;
-        const auto it = std::find(skater_recipes_.begin(), skater_recipes_.end(), r.recipes[p]);
-        if (it != skater_recipes_.end()) skater_[p] = static_cast<int>(it - skater_recipes_.begin());
+        const auto it = std::find(skater_recipes_.begin(), skater_recipes_.end(), saved_.skaters[p]);
+        skater_[p] = it != skater_recipes_.end() ? static_cast<int>(it - skater_recipes_.begin()) : 0;
     }
-    if (!r.picks) players_ = min_players(); // TU3's OnEnter: 2 players (Better Party Play: 1)
-    players_ = std::clamp(players_, min_players(), 4);
+    players_ = std::clamp(saved_.players, min_players(), 4); // never set: TU3's OnEnter, 2 players (Better Party Play: 1)
 }
 
 bool PartyPlaySetupScreen::choose(int event, int index) {
@@ -143,18 +131,7 @@ int PartyPlaySetupScreen::rounds() const {
 }
 
 void PartyPlaySetupScreen::remember() const {
-    auto& r = remembered();
-    r.set = true;
-    r.event = event_;
-    r.challenge = location() ? location()->challenge : std::string();
-    r.rounds = round_picks_;
-    r.endless = endless_;
-    if (!restored_) return; // the page has not been open yet: its picks are not the player's
-    r.picks = true;
-    r.players = players_;
-    r.selection = selection_;
-    for (std::size_t p = 0; p < skater_.size(); ++p)
-        r.recipes[p] = skater_recipes_.empty() ? std::string() : skater_recipes_[static_cast<std::size_t>(std::clamp(skater_[p], 0, static_cast<int>(skater_recipes_.size()) - 1))];
+    remembered() = {event_, selection_, location() ? location()->challenge : std::string()};
 }
 
 std::vector<PartyPlaySetupScreen::Line> PartyPlaySetupScreen::lines() const {
@@ -248,8 +225,8 @@ SettingsGrid PartyPlaySetupScreen::grid() const {
             break;
         }
         case Row::round: {
-            const auto it = at ? round_picks_.find(at->challenge) : round_picks_.end();
-            const int pick = it == round_picks_.end() ? 0 : std::clamp(it->second, 0, rounds());
+            const auto it = at ? saved_.rounds.find(at->challenge) : saved_.rounds.end();
+            const int pick = it == saved_.rounds.end() ? 0 : std::clamp(it->second, 0, rounds());
             cell.title = "Round";
             if (pick == 0) cell.value = "All Rounds";
             else {
@@ -262,7 +239,7 @@ SettingsGrid PartyPlaySetupScreen::grid() const {
             cell.arrows = true;
             break;
         }
-        case Row::endless: cell.title = "Infinite Rounds"; cell.value = endless_ ? "On" : "Off"; cell.arrows = true; break;
+        case Row::endless: cell.title = "Infinite Rounds"; cell.value = saved_.endless ? "On" : "Off"; cell.arrows = true; break;
         case Row::cutscenes: cell.title = "Cutscenes"; cell.value = saved_.cutscenes ? "On" : "Off"; cell.arrows = true; break;
         case Row::countdown: cell.title = "3-2-1 Countdown"; cell.value = saved_.countdown ? "On" : "Off"; cell.arrows = true; break;
         case Row::press_a: cell.title = "Press A to Start"; cell.value = saved_.press_a ? "On" : "Off"; cell.arrows = true; break;
@@ -286,10 +263,7 @@ SettingsGrid PartyPlaySetupScreen::grid() const {
 
 void PartyPlaySetupScreen::open() {
     prepare();
-    if (load_saved) saved_ = load_saved();
-    saved_.difficulty = std::clamp(saved_.difficulty, 0, 2);
-    restore_skaters();
-    restored_ = true;
+    restore();
     const auto all = lines();
     selection_ = std::clamp(selection_, 0, static_cast<int>(all.size()) - 1);
     if (!enabled(all[static_cast<std::size_t>(selection_)])) selection_ = 1; // Players
@@ -309,6 +283,7 @@ void PartyPlaySetupScreen::step(const Line& l, int direction) {
         const int next = std::clamp(players_ + direction, min_players(), 4); // no wrap, as TU3's page 0
         if (next == players_) return;
         players_ = next;
+        if (save_number) save_number("players", players_);
         break;
     }
     case Row::difficulty:
@@ -318,11 +293,15 @@ void PartyPlaySetupScreen::step(const Line& l, int direction) {
     case Row::round: {
         const auto* at = location();
         if (!at) return;
-        auto& pick = round_picks_[at->challenge];
+        auto& pick = saved_.rounds[at->challenge];
         pick = wrap(pick + direction, rounds() + 1); // All Rounds, Round 1 .. n
+        if (save_number) save_number("round:" + at->challenge, pick);
         break;
     }
-    case Row::endless: endless_ = !endless_; break;
+    case Row::endless:
+        saved_.endless = !saved_.endless;
+        if (save_flag) save_flag("endless", saved_.endless);
+        break;
     case Row::cutscenes:
         saved_.cutscenes = !saved_.cutscenes;
         if (save_flag) save_flag("cutscenes", saved_.cutscenes);
@@ -339,6 +318,7 @@ void PartyPlaySetupScreen::step(const Line& l, int direction) {
         if (!enabled(l) || skater_recipes_.empty()) return;
         auto& skater = skater_[static_cast<std::size_t>(l.player)];
         skater = wrap(skater + direction, static_cast<int>(skater_recipes_.size()));
+        if (save_text) save_text("skater" + std::to_string(l.player + 1), skater_recipes_[static_cast<std::size_t>(skater)]);
         break;
     }
     default: return;
@@ -383,9 +363,9 @@ bool PartyPlaySetupScreen::input(FeInput in) {
             s.recipes = recipes();
             if (party_plus) {
                 s.difficulty = saved_.difficulty;
-                const auto it = round_picks_.find(at->challenge);
-                s.round = rounds() >= 1 && it != round_picks_.end() ? std::clamp(it->second, 0, rounds()) : 0;
-                if (event_ == 0 && endless_) s.round = -1; // a Spot Battle's Infinite Rounds (the round choice's channel: -1)
+                const auto it = saved_.rounds.find(at->challenge);
+                s.round = rounds() >= 1 && it != saved_.rounds.end() ? std::clamp(it->second, 0, rounds()) : 0;
+                if (event_ == 0 && saved_.endless) s.round = -1; // a Spot Battle's Infinite Rounds (the round choice's channel: -1)
                 s.cutscenes = saved_.cutscenes ? 1 : 0;
             }
             remember();

@@ -2331,6 +2331,19 @@ void skate1_normal_to_skate3(SkateTexture& normal) {
     }
 }
 
+void marquee_hair_to_grey(SkateTexture& diffuse) {
+    const auto grey = [&](std::size_t i) { return (diffuse.rgba[i] * 77u + diffuse.rgba[i + 1] * 150u + diffuse.rgba[i + 2] * 29u) >> 8; };
+    std::array<std::size_t, 256> count{};
+    const std::size_t texels = diffuse.rgba.size() / 4;
+    for (std::size_t i = 0; i < texels; ++i) ++count[grey(i * 4)];
+    unsigned light = 255;
+    for (std::size_t above = count[255]; light > 1 && above * 20 < texels; above += count[--light]) {}
+    for (std::size_t i = 0; i < texels; ++i) {
+        const auto g = static_cast<std::uint8_t>(std::min(255u, grey(i * 4) * 200u / light));
+        diffuse.rgba[i * 4] = diffuse.rgba[i * 4 + 1] = diffuse.rgba[i * 4 + 2] = g;
+    }
+}
+
 void skate1_gloss_to_diffuse_alpha(SkateTexture& diffuse, const SkateTexture& specular, float gloss_scale) {
     if (!diffuse.width || !diffuse.height || !specular.width || !specular.height || specular.rgba.size() < std::size_t(specular.width) * specular.height * 4) return;
     for (std::uint32_t y = 0; y < diffuse.height; ++y)

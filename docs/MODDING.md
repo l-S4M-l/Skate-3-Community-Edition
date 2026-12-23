@@ -103,6 +103,7 @@ show it), **A** steps to the next value, **B** goes back.
 | Instant Marker Teleport | `instant_marker_teleport` | at once: LB + D-pad up (or Go To Marker) takes you back to your marker straight away, with no hold and no static. Still once per press, never during a challenge |
 | No Board Magnetism | `no_board_magnetism` | at once: a jump on foot is no longer pulled onto your board (the game's own landing assist); you land on it only if the jump already comes down on the deck. Y still gets you on. Offline only, not in a played demo |
 | Online Free Roam | `online_free_roam` | at once: no play area in an online free skate; rounds keep theirs |
+| Shader Compile Notice | `shader_notice` | at once: off, the "Compiling shaders" words and bar at the top left are not shown. The shaders still compile and the picture is simpler until they are in |
 | Brightness | `exposure_ev` | at once (the Up / Down keys do the same) |
 | Button Prompts | `button_prompts` | at once (Automatic, Xbox, PlayStation; from Xbox to PlayStation: next map) |
 | World Objects | `world_dmos` | next map |
@@ -364,7 +365,8 @@ window's. It is `performance_mode` in `config.ini` and the launcher's game setti
 - **Presets** starts with **Save New Preset**. Give the current look a name to add it to the saved list. Choose a saved name and press A on **Load Preset** to restore it. Presets store the sky, lighting, shadows, fog, bloom, foliage, water and enhancement settings. Saved fixtures and painted glow stay in the district. Presets that use an imported sky need that sky to stay in the profile.
 
 **Street lamp lists.** Since 2026-11-30 the game no longer finds street lamps by their shape: a map has only the lights its
-list, its custom-map lights or your painted bulbs give it (the Skate 1 and Skate 2 maps have no list, so no lamps). A list gives
+list, its custom-map lights or your painted bulbs give it (the Skate 1 map has no list; the Skate 2 map's list has only the lights
+of the downtown theatre's signs). A list gives
 one district its lights. The lists that come with the game are in `modding/data/lamps/<District>.txt` and are compiled into the exe;
 your own list in `local/mod-data/graphics-overhaul/lamps/` wins over them. One light per line:
 

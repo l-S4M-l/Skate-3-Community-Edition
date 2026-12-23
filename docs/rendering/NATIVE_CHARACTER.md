@@ -15,7 +15,8 @@ World/glass rendering is unchanged.
 
 `tools/generate_character_shader.py` consumes the private bundle from
 [SHADER_MATH.md](SHADER_MATH.md). It copies each SPIRV-Cross program body,
-retains precise operations, native literal bits and numeric texture support,
+keeps the console's operations by name (`tools/shader_fold.py` `name_idioms`; the build defines them as a PC GPU's, `SKATE3_PC_MATH`,
+research/PERFORMANCE.md section 24), native literal bits and numeric texture support,
 and substitutes resource identifiers/interpolators. Reversing those names must
 recover the original equation body exactly; all six actual programs pass.
 It removes the translator's host render-target alpha/format epilogue: current

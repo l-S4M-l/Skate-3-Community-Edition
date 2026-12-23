@@ -84,7 +84,7 @@ Labels: RECOVERED = read in the disc / code or run; INFERRED; PROVISIONAL = a st
   0x88 = suburbs; Z_Library, Z_Matrix, Z_Dyrdek 0x8C = danny; Z_Parkade 0x8A = park: the cube regions are the artists' own).
 - Blend: a change of the painted region starts a crossfade from the cube on show to the new one, one at a time (`UpdateColourCubeBegin`:
   WAITING -> TOGGLE -> BLENDING; a change during a blend waits). BLEND_INC is not in the source: PROVISIONAL 1 s, mixed on the CPU
-  and uploaded with `VulkanRenderer::update_colour_lut_texture` at most 20 times a second (no render-target rebuild). The first frame
+  and uploaded with `FrameParams::colour_lut_update` (in the frame's own command buffer, no GPU drain) at most 20 times a second (no render-target rebuild). The first frame
   snaps to the camera's region. Skate 3's own per-district cube (`render_locations`) is not used for this world.
 
 ## 4. Lighting (PROVISIONAL stand-in, found while checking the grade)
@@ -237,19 +237,24 @@ have weird lighting issues", a dark, flat shot at a Skate 1 pool)
   `skate3_district_check --skate1-district`). The loader knew only Skate 3's packing (the decal coordinate in TEXCOORD0's z / w) and fell
   back to the BASE coordinate, so the clamped decal showed wherever the wall's own tiling coordinate lay in 0..1: one brick-tile of it.
 - Now (assets/src/world_district.cpp, Rx2Layout::skate1): the decal coordinate is TEXCOORD2; a decal mesh without that element gets
-  D3D's default (0, 0), never the base coordinate (no stray decal rectangles). The decal stays clamped (map.frag FLAG_DECAL_CLAMP)
-  unless its effect says otherwise:
-- Wrap (RECOVERED, 2026-12-01, the user's Community Centre "nipple with a bunch of graffiti"): the effects' .fxml (big/render.big) name the
-  decal sampler `<SamplerState value="BilinearAniso8FilteredWrap" texture="decal"/>` in decaldetailspeclightmap, decaldetaillightmap,
-  decalground, decalgroundlayereddiffuse, decalspecmap, decalterrain, decal2ground, decal2specmap and the stencil* ones; decallightmap,
-  decalmap, decalenvironmentmap, decal2lightmap ... name none (left clamped). The mural mound (CCD_rampConcreteART,
+  D3D's default (0, 0), never the base coordinate (no stray decal rectangles).
+- EVERY Skate 1 decal wraps (RECOVERED). The effects' .fxml (big/render.big) name `<SamplerState value="BilinearAniso8FilteredWrap"
+  texture="decal"/>` in decaldetailspeclightmap, decaldetaillightmap, decalground, decalgroundlayereddiffuse, decalspecmap, decalterrain,
+  decal2ground, decal2specmap and their stencil* ones; decallightmap, decalmap, decalenvironmentmap, decal2lightmap ... name none, and none
+  is Wrap too: EffectParser::EndElement (0x82F39618, Skate 1's sk8/code/render/materials/materialeffects.cpp) gives each sampler of the
+  pixel program the .fxml left out `StandardBilinearFilteredWrap`. Of the disc's 188 SamplerState lines 24 name a clamp: 13 for
+  `environment`, 11 for a `textureSampler`, none for a decal. The loader's clamp was Skate 3's "not tileable" naming rule: world_district.cpp process_model skips it for
+  Rx2Layout::skate1, tools/generate_world_shader.py samples a Skate 1 `decal` with the repeat sampler. (Until 2026-12-22 only the effects
+  that name the Wrap wrapped, "none" was taken as a clamp: user, a picture of the X Games MegaRamp with one logo on its red strip, "this is
+  meant to be a strip of decals". The strip: mesh 0x93798BAB3DB87B90_16, `MegaRamp_MegaRampDecal`, effect decalenvironmentmap, decal
+  `megaramplogo` at -2..2 x 0..1: four logos. 74 surfaces changed: rows of ripped posters, building stains, the Regs logo row ...)
+  Skate 2 is not Skate 1: its decalenvironment.xml and decalterrain.xml name ADDRESSU / V CLAMP for i_decal.
+- The first wrapped one (2026-12-01, the user's Community Centre "nipple with a bunch of graffiti"): the mural mound (CCD_rampConcreteART,
   model_decaldetailspeclightmap, decal `communitycenter_mural_d`, decal coordinate -0.15..1.15 x -1.06..2.06, centre about
   (-478.9, 195.4, -1829.8)) drew its mural once with the edge texels smeared into stripes; with the wrap it tiles round the mound.
-  `Skate1MaterialRule::decal_wrap` -> `__skate1_decal_wrap` (2,261 materials) -> visual_map.cpp clears decal_clamp.
 - Lost again with Skate 1's own programs (shader rewrite, 2026-12-15; user 2026-12-18: "skate 1 these decals get fucked up royally"):
   tools/generate_world_shader.py gave every translated program's `decal` the clamp sampler (samplers[3]), so the mural and every other
-  wrapped decal smeared its edge texels into stripes again. Now a Skate 1 program's `decal` takes repeat (0) or clamp (3) by the
-  material's FLAG_DECAL_CLAMP, the flag the rule above clears. Checked: the mural mound, fixed camera (-478.9, 201, -1806) looking at
+  wrapped decal smeared its edge texels into stripes again (sampler 0, repeat, now). Checked: the mural mound, fixed camera (-478.9, 201, -1806) looking at
   its centre, before stripes all round, after the mural wraps (CE notes skate1-mural-before-after.png).
 - Dynamic Lighting on Skate 1's own programs (2026-12-18; user: "skate 1 map is extremenly dark", "lamps dont light the ground now"):
   map.frag's Dynamic Lighting block read the decoded lightmap that only the stand-in inputs fill, which Skate 1's program pixels skip:

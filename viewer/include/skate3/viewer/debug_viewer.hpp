@@ -419,6 +419,9 @@ public:
     // Presentation bounds only (e.g. placing the CAS preview on its set floor).
     std::optional<float> character_pose_min_y(const std::vector<render::Mat4>&) const;
     std::optional<float> board_pose_min_y(const render::TransformSnapshot&) const;
+    // The player's board's seven bodies (0..3 wheels, 4 / 5 trucks, 6 deck) as they are drawn for these bodies, without the deck's
+    // wobble: bind space -> world. None without a board or with a body missing.
+    std::optional<std::array<render::Mat4, 7>> board_body_poses(const render::TransformSnapshot&) const;
     // Diagnostic (deck viewer --foot-ik-trace): the drawn shoes against the drawn deck. Per shoe (left, right), the smallest height
     // in metres of its ankle-weighted and toe-weighted vertices over the deck's top surface below them; 9 = not over the deck.
     std::optional<std::array<std::array<float, 2>, 2>> sole_deck_gaps(const std::vector<render::Mat4>&, const render::TransformSnapshot&) const;

@@ -1,7 +1,7 @@
 // ==== Party Play setup ==== Units for assets::PartyPlaySetupScreen (party_play_setup.hpp): the one settings page after the Challenge
 // Map pick. The rows and their order, the cursor (dim players passed over), the values and their limits, what Start hands over, the
 // Better Party Play rows (difficulty / cutscenes saved with the mod's keys, a 1-Up's round), B and A on Challenge going back to the
-// map, and the picks a later page of the same process gets back (Change Settings).
+// map, the challenge a later page of the same process gets back (Change Settings), and the settings a later launch gets back.
 #include "skate3/assets/party_play_setup.hpp"
 
 #include <algorithm>
@@ -41,6 +41,10 @@ void wire(sa::PartyPlaySetupScreen& s, Store& store, std::optional<sa::PartyPlay
         if (const auto it = store.values.find("difficulty"); it != store.values.end()) out.difficulty = std::stoi(it->second.substr(2));
         if (const auto it = store.values.find("cutscenes"); it != store.values.end()) out.cutscenes = it->second == "b:1";
         for (int p = 0; p < 4; ++p) if (const auto it = store.values.find("name" + std::to_string(p + 1)); it != store.values.end()) out.names[static_cast<std::size_t>(p)] = it->second.substr(2);
+        for (int p = 0; p < 4; ++p) if (const auto it = store.values.find("skater" + std::to_string(p + 1)); it != store.values.end()) out.skaters[static_cast<std::size_t>(p)] = it->second.substr(2);
+        if (const auto it = store.values.find("players"); it != store.values.end()) out.players = std::stoi(it->second.substr(2));
+        if (const auto it = store.values.find("endless"); it != store.values.end()) out.endless = it->second == "b:1";
+        for (const auto& [k, v] : store.values) if (k.starts_with("round:")) out.rounds[k.substr(6)] = std::stoi(v.substr(2));
         return out;
     };
     s.save_number = [&store](const std::string& k, int v) { store.values[k] = "n:" + std::to_string(v); };
@@ -197,6 +201,43 @@ int main() {
             s.open();
             g = s.grid();
             require(!has(g, "Round") && !has(g, "Difficulty") && !has(g, "Infinite Rounds") && s.players() == 2 && cell(g, "Player 1").value == "John Rattray", "the mod off again");
+        }
+        // ---- the settings last between launches (user 2026-12-21): only the saved file is left, the challenge is picked anew
+        {
+            sa::PartyPlaySetupScreen::forget();
+            Store store;
+            std::optional<sa::PartyPlaySetupScreen::Start> started;
+            {
+                sa::PartyPlaySetupScreen s;
+                wire(s, store, started);
+                s.party_plus = true;
+                s.choose(3, 0);
+                s.open();
+                s.input(In::right); s.input(In::right);                       // 3 players
+                s.input(In::down); s.input(In::down); s.input(In::right);     // Round 1
+                while (s.selected_row() != "player2") s.input(In::down);
+                s.input(In::right); s.input(In::right);                       // Mike Carroll
+                s.choose(0, 0);
+                while (s.selected_row() != "endless") s.input(In::up);
+                s.input(In::right);
+                s.close();
+            }
+            sa::PartyPlaySetupScreen::forget();
+            sa::PartyPlaySetupScreen s;
+            wire(s, store, started);
+            s.party_plus = true;
+            s.prepare();
+            require(!s.chosen(), "a new launch has no challenge picked");
+            s.choose(3, 0);
+            s.open();
+            require(s.players() == 3 && s.recipes() == std::vector<std::string>({"player", "mike_carroll", "player"}), "the players and their skaters are remembered");
+            require(cell(s.grid(), "Round").value == "Round 1", "the 1-Up's round is remembered");
+            s.choose(0, 0);
+            require(cell(s.grid(), "Infinite Rounds").value == "On", "Infinite Rounds is remembered");
+            // a skater who is not in the list any more, and a count past the limits
+            store.values["skater2"] = "s:gone"; store.values["players"] = "n:9";
+            s.open();
+            require(s.players() == 4 && s.recipes()[1] == "player", "a saved value that no longer fits falls back");
         }
         std::cout << "party_play_setup: " << checks << " checks passed\n";
         return 0;

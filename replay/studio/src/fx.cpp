@@ -3,6 +3,7 @@
 #include "skate3/replay/studio/fx.hpp"
 
 #include "skate3/io/long_path.hpp"
+#include "skate3/io/plain_name.hpp"
 #include "skate3/replay/studio/json.hpp"
 
 #include <algorithm>
@@ -191,7 +192,7 @@ std::vector<FxPack> load_fx_packs(const std::vector<std::filesystem::path>& root
         for (skate3::io::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
             const auto folder = it->path();
             std::error_code fe;
-            if (skate3::io::is_directory(folder, fe) && skate3::io::is_regular_file(folder / "info.json", fe)) folders.push_back(folder);
+            if (skate3::io::is_directory(folder, fe) && skate3::io::plain_name(folder.filename()) && skate3::io::is_regular_file(folder / "info.json", fe)) folders.push_back(folder);
         }
         std::sort(folders.begin(), folders.end());
         for (const auto& folder : folders) {

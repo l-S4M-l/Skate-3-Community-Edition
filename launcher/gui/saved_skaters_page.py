@@ -14,6 +14,7 @@ from PyQt5.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QListView, QListW
 
 from backend import saved_skaters
 from backend.errors import LauncherError
+from .widgets import start_hidden_game
 
 
 class SavedSkatersPage(QWidget):
@@ -97,12 +98,10 @@ class SavedSkatersPage(QWidget):
         self.run = run; self.exporting = (skater, out); self.timed_out = False
         self.export_button.setEnabled(False); self.import_button.setEnabled(False); self.remove_button.setEnabled(False)
         self.status.setText(f"Exporting {skater.name} … (the game checks which cosmetics packs it uses)")
-        self.process = QProcess(self); self.process.setWorkingDirectory(str(run.cwd))
-        self.process.finished.connect(self._finished)
-        self.process.start(run.command[0], run.command[1:])
-        self.timer.start(saved_skaters.TIMEOUT_MS)
+        self.process = QProcess(self); self.timer.start(saved_skaters.TIMEOUT_MS)
+        start_hidden_game(self.process, run, self._finished, self.status)
 
-    def _finished(self, code: int, _status: object = None) -> None:
+    def _finished(self, code: int) -> None:
         self.timer.stop()
         run, exporting = self.run, self.exporting
         self.process = None; self.run = None; self.exporting = None; self.import_button.setEnabled(True)

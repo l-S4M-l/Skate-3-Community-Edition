@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // board_wheel_spin.hpp: the axes found from a board's bounds, a roll of d turns each wheel by d / r about its axle, the bottom of the
-// wheel goes backwards (it stays on the ground), a teleport turns nothing, and anything that is not a board is left as it was. The
-// trucks from the wheels' places: the same matrices as the player's own board gets from the same wheels (render::board_skin_poses).
+// wheel goes backwards (it stays on the ground), a teleport turns nothing, a truck leans with its two wheels and nothing else, and
+// anything that is not a board is left as it was. The trucks from the wheels' places: the same matrices as the player's own board
+// gets from the same wheels (render::board_skin_poses).
 #include "board_wheel_spin.hpp"
 #include "skate3/render/visual_map.hpp"
 
@@ -42,14 +43,15 @@ int main() {
     check(near(rig.radius, .026f), "the wheel radius");
 
     const Mat4 identity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    const std::array<Mat4, 2> level{identity, identity}; // trucks as built
     board_wheel_spin::State state;
-    auto first = board_wheel_spin::palette(rig, identity, state, 7);
+    auto first = board_wheel_spin::palette(rig, identity, level, state, 7);
     check(first.size() == 7 && first[0] == identity && first[6] == identity, "the first frame: nothing turned yet");
 
     // roll forward 2 mm along the length (+Z)
     Mat4 moved = identity;
     moved[14] = .002f;
-    auto rolled = board_wheel_spin::palette(rig, moved, state, 7);
+    auto rolled = board_wheel_spin::palette(rig, moved, level, state, 7);
     check(near(state.angle, .002f / .026f), "a roll of d turns d / r");
     check(rolled[6] == moved && rolled[4] == moved, "the deck and the trucks ride the board");
     const Vec3 bottom{.1f, 0.f, .3f}; // the bottom of wheel 0 in model space
@@ -64,28 +66,36 @@ int main() {
     const float before = state.angle;
     Mat4 far = moved;
     far[12] = 50.f;
-    board_wheel_spin::palette(rig, far, state, 7);
+    board_wheel_spin::palette(rig, far, level, state, 7);
     check(near(state.angle, before), "a teleport turns nothing");
+
+    // the front truck leaned a little about the board's length: its wheels go with it, the back ones and the deck do not
+    const Mat4 front_lean = board_wheel_spin::turn_about({0.f, .06f, .3f}, {0.f, 0.f, 1.f}, .25f);
+    board_wheel_spin::State leaned_state;
+    const auto leaned = board_wheel_spin::palette(rig, moved, {front_lean, identity}, leaned_state, 7);
+    check(leaned[4] == board_wheel_spin::multiply(moved, front_lean) && leaned[0] == leaned[4] && leaned[1] == leaned[4], "the front truck leans with its wheels");
+    check(leaned[5] == moved && leaned[2] == moved && leaned[3] == moved && leaned[6] == moved, "the back truck and the deck stay");
 
     // a skinned board: its joints by name (any case), the wheels' poses at their own slots
     std::array<std::size_t, 4> wheels{};
+    std::array<std::size_t, 2> trucks{};
     std::size_t deck_slot = 0;
     const std::vector<std::string> names{"Skateboard_Root", "Truck_Front", "Truck_Back", "Right_WheelFront", "Left_WheelFront",
                                          "Right_WheelBack", "Left_WheelBack"};
-    check(board_wheel_spin::slots_of(names, wheels, deck_slot) && wheels[0] == 3 && wheels[3] == 6 && deck_slot == 0, "the joints by name");
+    check(board_wheel_spin::slots_of(names, wheels, trucks, deck_slot) && wheels[0] == 3 && wheels[3] == 6 && trucks[0] == 1 && trucks[1] == 2 && deck_slot == 0, "the joints by name");
     std::vector<std::array<float, 6>> skinned(7);
     const auto rigid = board_bounds();
     skinned[0] = rigid[6]; skinned[1] = rigid[4]; skinned[2] = rigid[5];
     for (std::size_t w = 0; w < 4; ++w) skinned[3 + w] = rigid[w];
-    const auto skinned_rig = board_wheel_spin::make(skinned, wheels, deck_slot);
+    const auto skinned_rig = board_wheel_spin::make(skinned, wheels, trucks, deck_slot);
     check(skinned_rig.valid && near(skinned_rig.radius, .026f), "a skinned board's rig");
     board_wheel_spin::State skinned_state;
-    board_wheel_spin::palette(skinned_rig, identity, skinned_state, 7);
-    auto skinned_rolled = board_wheel_spin::palette(skinned_rig, moved, skinned_state, 7);
+    board_wheel_spin::palette(skinned_rig, identity, level, skinned_state, 7);
+    auto skinned_rolled = board_wheel_spin::palette(skinned_rig, moved, level, skinned_state, 7);
     check(skinned_rolled[0] == moved && !(skinned_rolled[3] == moved), "the deck rides, the wheel at slot 3 turns");
     std::vector<std::string> body_names{"body0", "body1", "body2", "body3", "body4", "body5", "body6"};
-    check(board_wheel_spin::slots_of(body_names, wheels, deck_slot) && wheels[0] == 0 && deck_slot == 6, "a rigid board's bodies");
-    check(!board_wheel_spin::slots_of({"Hips", "Spine"}, wheels, deck_slot), "not a board");
+    check(board_wheel_spin::slots_of(body_names, wheels, trucks, deck_slot) && wheels[0] == 0 && trucks[0] == 4 && deck_slot == 6, "a rigid board's bodies");
+    check(!board_wheel_spin::slots_of({"Hips", "Spine"}, wheels, trucks, deck_slot), "not a board");
 
     // the trucks: the stock board's bones (S3SKTR09's seven bind frames) and TU3's settings
     skate3::assets::SkaterModel::BoardRig bones;
@@ -153,7 +163,7 @@ int main() {
                 carve.tilt[end] = tilt.value_or(9.f);
             }
             const auto own = skate3::render::board_skin_poses(bones, bodies, engine, 0.f, {0.f, 0.f});
-            const auto theirs = board_wheel_spin::palette(steered, deck, carve, 7);
+            const auto theirs = board_wheel_spin::palette(steered, deck, board_wheel_spin::tilted_trucks(steered, carve), carve, 7);
             check(theirs[6] == deck, "the deck is where it was");
             for (const std::size_t part : {std::size_t(4), std::size_t(5)})
                 for (std::size_t k = 0; k < 16; ++k) check(near(own[part][k], theirs[part][k], 2e-3f), "a truck as the player's own board draws it");
@@ -164,12 +174,12 @@ int main() {
             // and with the truck turned they still roll about their own axle
             Mat4 on = deck;
             for (std::size_t r = 0; r < 3; ++r) on[12 + r] += .01f * deck[8 + r];
-            const auto rolling = board_wheel_spin::palette(steered, on, carve, 7);
+            const auto rolling = board_wheel_spin::palette(steered, on, board_wheel_spin::tilted_trucks(steered, carve), carve, 7);
             check(near(carve.angle, .01f / steered.radius, 1e-3f), "a turned truck's wheels roll as far");
             const Vec3 spun = transform_point(rolling[0], steered.centre[0]), hub_truck = transform_point(rolling[4], steered.centre[0]);
             for (std::size_t r = 0; r < 3; ++r) check(near(spun[r], hub_truck[r]), "about their own axle");
             for (std::size_t r = 0; r < 3; ++r) on[12 + r] -= .01f * deck[8 + r]; // back again: riding fakie turns them back
-            board_wheel_spin::palette(steered, on, carve, 7);
+            board_wheel_spin::palette(steered, on, board_wheel_spin::tilted_trucks(steered, carve), carve, 7);
             check(near(carve.angle, 0.f, 1e-3f), "backwards turns them back");
         }
     check(!board_wheel_spin::truck_tilt(steered, 0, identity, {1.f, 2.f, 3.f}, {1.f, 2.f, 3.f}), "a wheel not known: no tilt");
@@ -191,11 +201,11 @@ int main() {
     board_wheel_spin::set_trucks(single, seven, bones.bind, bones.settings, engine);
     board_wheel_spin::State single_state;
     single_state.tilt = {.1f, .1f};
-    check(!single.valid && !single.steers && board_wheel_spin::palette(single, moved, single_state, 7)[4] == moved, "a one-piece board rides its one matrix");
+    check(!single.valid && !single.steers && board_wheel_spin::palette(single, moved, board_wheel_spin::tilted_trucks(single, single_state), single_state, 7)[4] == moved, "a one-piece board rides its one matrix");
 
     // not a board: the matrix for every slot
     board_wheel_spin::State other;
-    auto none = board_wheel_spin::palette(board_wheel_spin::make({}), moved, other, 3);
+    auto none = board_wheel_spin::palette(board_wheel_spin::make({}), moved, level, other, 3);
     check(none.size() == 3 && none[0] == moved, "no rig: the board's matrix everywhere");
 
     if (failures) return EXIT_FAILURE;

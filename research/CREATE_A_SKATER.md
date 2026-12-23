@@ -871,6 +871,21 @@ to the body to get like the skate 1/2 MQ hair to always go under the hat", then 
   front and back (session notes). The picture tool now waits for a shader set to finish compiling before it takes a picture (user:
   "its cause the shader aint compiled"): before, a first run drew the hair flat and faint.
 
+## The Hair colour on a marquee cut (HOST, 2026-12-21; user: "make it so the hair on marquee can be recoloured")
+
+- Before: a marquee cut's material is the game's plain hair program (marquee_hair -> default_hair, 35 cuts; six of them its ROPA twin).
+  It has no i_modulateColor, the input Skate 3's CAS hair (cac_hair) takes its colour through, so the Hair colour, its sliders and its
+  code changed the brows and the beard and never the cut.
+- Now a marquee cut counts as an item tinted whole (create_skater.cpp whole_tint_part): a colour picked for it goes out as
+  `tint Hair <base> <highlight> whole` (bank word 14, times the whole diffuse; a preset picked is kept as its hex, as for those items).
+  The pros' maps hold their own hair colour, most of them nearly black (95th percentile of the brightness 22 .. 105 of 255, Big
+  Black's 220), so while a colour is picked CasLiveSkater greys the map with its light strands at 200
+  (`assets::marquee_hair_to_grey`): any cut takes any colour. The first colour rebuilds the skater (the map changes), later ones are
+  patched in place, as before.
+- A preset's NAME in the record (every skater from before, the game's default) is not a picked colour: the cut keeps the pro's own.
+  In the colour row its own colours are the place left of the first swatch (no swatch highlighted): left from the first swatch brings
+  them back. A skater whose hair colour was already a hex one (sliders, a code) shows it on the cut now.
+
 ## A top off: the bare torso of the skater's gender (HOST, 2026-12-03; user: "taking your shirt off when female puts the male arms on")
 
 - R (data test cas_dlc "topless"): the bare torsos (`arms_female_wholetorso_female`, `male_arms_wholetorso_male`, IsSkinned) are whole-torso

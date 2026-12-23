@@ -14,6 +14,7 @@ from PyQt5.QtWidgets import (QAbstractItemView, QFileDialog, QHBoxLayout, QHeade
 
 from backend import reel
 from backend.errors import LauncherError
+from .widgets import start_hidden_game
 
 
 THUMB = QSize(96, 54)  # the game's 320 x 180 picture, shrunk
@@ -173,11 +174,9 @@ class ReelPage(QWidget):
             self.status.setText(f"Not rendered: {exc}"); return
         self.run = run; self.rendering = entry; self.output = ""; self.cancelled = False
         self.status.setText(f"Rendering {entry.name} ({reel.RENDER_SIZE} at {reel.RENDER_FPS} fps)… the game is starting, out of sight.")
-        self.process = QProcess(self); self.process.setWorkingDirectory(str(run.cwd))
-        self.process.setProcessChannelMode(QProcess.MergedChannels)
+        self.process = QProcess(self); self.process.setProcessChannelMode(QProcess.MergedChannels)
         self.process.readyReadStandardOutput.connect(self._output)
-        self.process.finished.connect(self._finished)
-        self.process.start(run.command[0], run.command[1:])
+        start_hidden_game(self.process, run, self._finished, self.status)
         self._selection()
 
     def _output(self) -> None:
@@ -188,7 +187,7 @@ class ReelPage(QWidget):
         if done is not None and not self.cancelled: self.status.setText(f"Rendering {self.rendering.name}… {done} %")
         self.output = "\n".join(lines[-20:]) + "\n"  # (only the last lines matter)
 
-    def _finished(self, code: int, _status: object = None) -> None:
+    def _finished(self, code: int) -> None:
         self._output()
         run, entry = self.run, self.rendering
         self.process = None; self.run = None; self.rendering = None

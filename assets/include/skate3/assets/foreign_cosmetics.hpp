@@ -275,6 +275,9 @@ std::size_t add_scalp_layer(CasPartGeometry& hair, const CasPartGeometry& head, 
 // squares around an afro). nullopt when the map has no opaque texel.
 std::optional<std::array<float, 2>> skate1_scalp_uv(const SkateTexture& diffuse);
 void skate1_normal_to_skate3(SkateTexture& normal);
+// A marquee cut's diffuse map (the pro's own hair colour) as a grey one the Hair colour tints, as Skate 3's hair maps are: its light
+// strands (the 95th percentile, 22 .. 220 of 255 across the pros) at one brightness, so black hair takes a light colour. Alpha kept.
+void marquee_hair_to_grey(SkateTexture& diffuse);
 void skate1_gloss_to_diffuse_alpha(SkateTexture& diffuse, const SkateTexture& specular, float gloss_scale = 1.f);
 
 } // namespace skate3::assets

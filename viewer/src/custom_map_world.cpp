@@ -6,6 +6,7 @@
 #include "skate3/assets/game_data.hpp"
 #include "skate3/assets/skaterxl_map.hpp"
 #include "skate3/io/long_path.hpp"
+#include "skate3/io/plain_name.hpp"
 #include "skate3/park_collision.hpp"
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -27,6 +28,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <iostream>
 #include <sstream>
 
 namespace fs = std::filesystem;
@@ -200,7 +202,7 @@ std::vector<fs::path> skaterxl_map_folders() {
     std::set<std::string> seen; // a folder linked twice: listed once
     for (const auto& folder : skaterxl_linked()) {
         std::error_code ec;
-        if (!io::is_directory(folder, ec)) continue;
+        if (!io::is_directory(folder, ec) || !io::plain_name(folder)) continue;
         if (seen.insert(lower(folder.lexically_normal().string())).second) out.push_back(folder);
     }
     return out;
@@ -721,9 +723,15 @@ std::vector<fs::path> find_custom_maps(const fs::path& dir) {
         const auto ext = lower(p.extension().string());
         return std::none_of(std::begin(skip), std::end(skip), [&](const char* e) { return ext == e; });
     };
+    // the game's text cannot carry a name with letters this PC lacks: that file or folder is left out, the others are listed
+    const auto left_out = [](const fs::path& p) {
+        if (io::plain_name(p)) return false;
+        std::cout << "MAPS left out, this PC cannot write its name (rename it): " << io::name_text(p) << '\n';
+        return true;
+    };
     const auto add = [&](const fs::path& p) {
         std::error_code e;
-        if (!io::is_regular_file(p, e)) return;
+        if (!io::is_regular_file(p, e) || left_out(p)) return;
         const auto ext = lower(p.extension().string());
         if (ext == ".blend" || ext == ".s3map") { // (no \\?\ prefix: Blender is given this path)
             if (custom_map_newest(p) == p) out.push_back(io::plain_path(p)); // a .blend and its pack: the newer one
@@ -732,6 +740,7 @@ std::vector<fs::path> find_custom_maps(const fs::path& dir) {
     const auto scan = [&](const fs::path& folder) {
         for (io::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
             if (it->is_directory(ec)) {
+                if (left_out(it->path())) continue;
                 const auto name = lower(it->path().filename().string());
                 if (name == "backup" || name == "__macosx") continue;
                 std::error_code inner;

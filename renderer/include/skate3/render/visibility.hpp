@@ -87,6 +87,11 @@ struct DrawCluster {
     // HOST ==== performance ==== an alpha-tested cluster whose depth the world's pre-pass writes (map_depth.frag, research/PERFORMANCE.md
     // section 17): the world pass draws it with depth EQUAL (ClusterCullOptions::split_alpha, Range::alpha)
     bool alpha_prepass = false;
+    // HOST ==== squeeze ==== (research/PERFORMANCE.md section 24) its material is a plain one (visual_map.hpp plain_world_material): the
+    // slim world pipeline draws it (ClusterCullOptions::split_plain, Range::plain). 1, or 2 + k: of the program with the k-th slim pipeline
+    // of its own. plain_sky: the sky.
+    std::uint8_t plain = 0;
+    static constexpr std::uint8_t plain_sky = 6;
 };
 
 // A run of consecutive clusters of one retail model with the union of their boxes: TU3 tests the entity's AABB first (the scene
@@ -189,7 +194,7 @@ void for_each_unexcluded(std::uint32_t first, std::uint32_t count, std::span<con
 struct CulledRanges {
     // depth: with ClusterCullOptions::front_to_back, the squared distance from the eye to the cluster's box (0 inside it).
     // prepass: with ClusterCullOptions::split_prepass, a range of DrawCluster::depth_prepass clusters only.
-    struct Range { std::uint32_t first{}, count{}; bool cull_back{}; float depth{}; bool prepass{}; bool full{}; bool alpha{}; };
+    struct Range { std::uint32_t first{}, count{}; bool cull_back{}; float depth{}; bool prepass{}; bool full{}; bool alpha{}; std::uint8_t plain{}; };
     std::vector<Range> ranges;
     std::uint32_t visible_clusters{}, area_culled{}, curtain_culled{}, triangles{};
     std::uint32_t residency_hidden{}; // clusters left out because their cells are not resident (or their proxy is not drawn)
@@ -223,8 +228,21 @@ struct ClusterCullOptions {
     bool split_class = false;
     // HOST ==== performance ==== ranges are not joined across DrawCluster::alpha_prepass, and carry it (Range::alpha)
     bool split_alpha = false;
+    // HOST ==== squeeze ==== ranges are not joined across DrawCluster::plain, and carry it (Range::plain)
+    bool split_plain = false;
 };
 void cull_clusters(std::span<const DrawCluster>, std::span<const ClusterGroup>, const ViewFrustum&, const ClusterCullOptions&, CulledRanges& out);
+// HOST ==== squeeze ==== the ranges by `bin(range)` (0 .. 63), those of one bin in the order they were in: what draws alike is one run, so one
+// indirect draw. `scratch` keeps its storage between frames.
+template <class Bin>
+void group_ranges(std::vector<CulledRanges::Range>& ranges, std::vector<CulledRanges::Range>& scratch, Bin bin) {
+    std::array<std::uint32_t, 65> at{}; // where each bin goes on
+    for (const auto& r : ranges) ++at[bin(r) + 1u];
+    for (std::size_t k = 1; k < at.size(); ++k) at[k] += at[k - 1];
+    scratch.resize(ranges.size());
+    for (const auto& r : ranges) scratch[at[bin(r)]++] = r;
+    ranges.swap(scratch);
+}
 
 // ---- Pres cell residency and the proxy world (research/RENDER_CULL_LOD.md 1.6) ----
 // TU3 streams full-detail Pres cells around the focus (the local skater's presentation entity, Pres_LocalPlayerStreamerController

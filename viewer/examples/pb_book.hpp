@@ -206,7 +206,8 @@ public:
                         << field(r.demo) << '\t' << r.demo_from << '\t' << r.demo_to << '\t' << at << '\n';
                 }
             }
-            if (!out) return false;
+            out.close();
+            if (!out) return false; // (a full disk: the old file stays)
         }
         skate3::io::rename(temp, file_, ec);
         if (ec) {
