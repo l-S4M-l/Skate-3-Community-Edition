@@ -10,13 +10,9 @@ vec3 host_source_colour(vec3 original, vec4 temperature) {
 float host_sky_level() {
     return clamp(s3_frame.host_light.z * s3_frame.host_sky_sun.w / 0.35, 0.02, 1.0);
 }
-// HOST mod Street Lamps: how lit they are, 0..1. Auto: lit while a custom sky's light level (host_sky_level) is below dusk, fully
-// from 0.25 down, off from 0.5 up; the retail sky is day (off). On: always.
+// HOST mod Street Lamps: how lit they are, 0..1 (Off / Auto / On: render/host_sky.hpp host_lamp_strength).
 float host_lamp_strength() {
-    const float mode = s3_frame.host_lamp_params.y;
-    if (mode == 0.0 || (s3_frame.host_lamp_params.x == 0.0 && s3_frame.host_lamp_params.w == 0.0)) return 0.0;
-    if (mode == 2.0) return 1.0;
-    return s3_frame.host_sky.x != 0.0 ? 1.0 - smoothstep(0.25, 0.5, host_sky_level()) : 0.0;
+    return s3_frame.host_lamp_params.x == 0.0 && s3_frame.host_lamp_params.w == 0.0 ? 0.0 : s3_frame.host_lamp_params.y;
 }
 // How lit lamp i is: a custom map's Blender light lit day and night (host_lamp_colours bit 30, HostLampStyle::day) fully, whatever
 // the Street Lamps setting; every other lamp as the street lamps (host_lamp_strength).

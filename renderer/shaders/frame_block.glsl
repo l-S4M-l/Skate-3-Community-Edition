@@ -53,7 +53,7 @@ layout(set = 1, binding = 0, std140) uniform ShadowFrame { // set 1: the frame b
     vec4 host_sun;
     // HOST mod: the custom sky's sun irradiance (rgb, file units; 0 = no sun) and w its scale without the user exposure.
     vec4 host_sky_sun;
-    // HOST mod Street Lamps: x the lamps in host_lamps, y the mode (0 off, 1 auto, 2 on), z the brightness, w the heads in
+    // HOST mod Street Lamps: x the lamps in host_lamps, y how lit they are (0..1), z the brightness, w the heads in
     // host_lamp_heads; host_lamps: the lamps nearest the camera (xyz, w their weight: heads x distance fade); host_lamp_heads: the
     // nearest heads (xyz, w their fade) for the glow (render/host_sky.hpp, vk_renderer.cpp).
     vec4 host_lamp_params;

@@ -577,9 +577,7 @@ vec3 host_sky_tint(vec3 n) {
     const float level = mix(1.0, clamp(lum, 0.5, 1.6), 0.4);
     return sqrt(chroma * level * host_sky_level()); // the outputs are the square root of linear light
 }
-// HOST mod Street Lamps (include/skate3/host_lamps.hpp finds the heads): how lit they are, 0..1. Auto: lit while a custom sky's
-// light level (host_sky_level) is below dusk, fully from 0.25 down, off from 0.5 up; the retail sky is day (off). On: always.
-// How much it is night, 0..1: a custom sky's light level below dusk (Street Lamps' Auto); the retail sky is day.
+// How much it is night, 0..1: a custom sky's light level below dusk (the street lamps come on later: host_lamp_dusk); the retail sky is day.
 float host_night() {
     return s3_frame.host_sky.x != 0.0 ? 1.0 - smoothstep(0.25, 0.5, host_sky_level()) : 0.0;
 }
