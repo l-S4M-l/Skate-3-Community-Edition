@@ -42,8 +42,9 @@ GRAPHICS OVERHAUL IN THE REPLAY EDITOR AND PARKS: SUN, GOD AND LAMP RAYS, DEPTH 
 - Checked, the parks (hidden runs, Golden Hour, before the park editor's change): Industrial's shafts through its roof opening, play and the Replay
   Editor the same (it had none before); Starter and Mega unchanged under their roofs; DownTown with Depth of Field and 4x MSAA, --validation:
   only the known 3D image message.
-- PUSHED BEFORE ITS CHECKS ENDED (user: "just push"): the final build with ParkItems::editing, the park editor on screen with Depth of Field on, the
-  overhaul-off park comparison and the full ctest were still running.
+- The parks' part (0b409c42, pushed on "just push", its checks finished after): build/game Release, all targets, clean, no warnings; ctest -E
+  world_query_candidate 267 / 267; the park editor sharp with Depth of Field on; Industrial with the overhaul off: 0 pixels different from before,
+  in play and in the Replay Editor.
 - State: pushed to main.
 VERBOSE LOGGING ALSO NAMES WHAT WAS BEING DRAWN WHEN AN NVIDIA CARD IS LOST (2026-12-22, main, Core: S3CE; user: "Add it", after a
   tester's "vkWaitForFences failed (VkResult -4)", playtest 563566, RTX 5060, driver 621.1)
