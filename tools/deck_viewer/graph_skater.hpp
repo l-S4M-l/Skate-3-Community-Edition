@@ -12,6 +12,7 @@
 #include "skate3/anim/input/intent_map.hpp"
 #include "skate3/anim/input/gesture.hpp"
 #include "skate3/anim/sqt.hpp"
+#include "skate3/physics_set.hpp"
 #include "skate3/realistic_tuning.hpp"
 #include "skate3/deck_lab.hpp"
 #include "skate3/ollie_graph.hpp"
@@ -285,6 +286,7 @@ struct Paths {
     // AnimationProfile physics_mode (Processed2528 / packet 10928): 0 easy (default), 1 normal,
     // 2 hardcore: the player's difficulty, published as the packet's requested physics mode.
     std::size_t physics_mode = 0;
+    skate3::PhysicsSet physics_set = skate3::PhysicsSet::skate3; // ==== skate 1 / 2 physics ==== fixed for this skater's life (a map load)
 };
 // The stock physics_mode collection keys, in the 82DB1B08 order.
 inline const char* physics_mode_key(std::size_t index) {
@@ -512,6 +514,10 @@ public:
     // The db.big collections loaded for the graphs (settings of the viewer's
     // physical-player owners).
     const anim::StockCollections& collections() const;
+    // ==== skate 1 / 2 physics ==== the game this skater's physics comes from. collections() already holds that game's numbers;
+    // own_collections() is the older game's own records, for logic Skate 3 has no field for (null on skate3).
+    skate3::PhysicsSet physics_set() const;
+    const anim::StockCollections* own_collections() const;
     // ==== hands ==== the retail hand banks (SkaterLeftHand / SkaterRightHand.abin) were found and loaded;
     // side 0 left, 1 right: hand hierarchy bone names (LEFTHANDTHUMB1, ...) and parents (-1: the body hand bone).
     bool has_hands() const;
