@@ -106,11 +106,17 @@ User: "alltough some dmos spawn in the game but invisible with collition and its
   a census change needs no new copy. The board's world has the spawned ones only. Near the skater the two differ when
   (1) an online game took the street objects away, (2) the 49 object pool is full (DownTown: 204 of its 800 objects have more than 49
   within 90 m, 110 at -139.7, 12.7, 476.1; University 3 of 479; Industrial none), (3) the census stands still after a respawn, (4) an object
-  was deleted with the dropper, or knocked away and not yet at rest.
+  was deleted with the dropper. Open, as before: one that was knocked away stays solid on foot at its old place until it is at rest.
 * Fix: the copy still holds all of them, each with its triangle range and locator id (`BoardWorld::StreetObject`), and `switched_off` leaves
-  a range out of every query unless its object is spawned, solid on the board and within 0.25 m (P) of where the copy has it
-  (`show_street_objects`, in the census turn's tick, so a demo repeats it). TU3's queries see the DMOPool, which holds spawned objects only.
-* `SKATE3_DMO_SOLID_CHECK=N` (every N frames, off otherwise): every object within 75 m of the camera, drawn against solid in both worlds.
+  a range out of every query unless its object is spawned and solid on the board (`show_street_objects`, in the census turn's tick, so a demo repeats it). TU3's queries see the DMOPool, which holds spawned objects only.
+* `SKATE3_DMO_SOLID_CHECK=N` (every N frames, off otherwise): every object within 75 m of the camera, drawn against solid in both worlds, and
+  how many objects' edges and grab splines are placed against the live ones that have some.
+* What the leftover did to a skater on foot (University, 420 ticks each, the object there / taken away with the old rule / with the fix; walk, run,
+  sprint (A), jump (X), grab (RB)). Walking into an object is stopped by its body in the DMO pool, which went with the object, so a bench,
+  bike rack, barrier or vending machine that was taken away let him through before too. The copy is what he stands and steps on, lands on, and
+  what the walk looks ahead at: a missing quarter pipe deck carried him as the real one does (3.2 m from the path without it), a missing bike
+  rack moved a jump by 0.9 m, a barrier a walk by 0.6 m, a missing Downtown dumpster a run by 1.6 m, and next to any of them he walked the narrow "Thin" walk. With the fix: none of it.
+  Edges (hop up, climb, grind) and grabs always went with the object: 0 placed for 0 live.
 
 The full pool in TU3 (R unless marked; listings of 826B9D58, 82C4A130, 82C55160, 82C5B3D0, 82C528B0, 82C49DB0 with tools/ppc_listing):
 
@@ -136,6 +142,11 @@ Checked in hidden runs, the same script on foot (700 ticks, the check every 20 f
 | DownTown -132.4, 50, -121.9 | 20 -> 0 | 0 -> 0 | 1 -> 3 |
 | DownTown 213.1, 24.5, 441.8 and -249.4, 41.7, -50 | 0 -> 0 | 0 -> 0 | 25 -> 25, 7 -> 12 |
 | University: four places; Industrial: two; AGPark (DLC): its start | 0 -> 0 | 0 -> 0 | the same but 1 -> 2, 1 -> 2, 15 -> 18 |
+
+A real online game (a local server, a throwaway key, University's free skate): 24 of 24 objects around the arrival solid and not drawn before, 0 after.
+
+Objects that are there: 20 runs (trash can, bench, bike rack, barrier; the five moves each), old build against new: every camera
+position and every state, animation and physics line identical, the bike rack grabbed and dragged included.
 
 Skate It: a listing of all 14 levels' instance records finds no undrawn object whose collision stays.
 

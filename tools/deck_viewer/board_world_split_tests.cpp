@@ -102,7 +102,7 @@ int main() {
         street.triangles.push_back(tri({0.f, 0.f, 0.f}, {0.f, 0.f, 0.f}, {0.f, 0.f, 0.f}, 0, 901, 1)); // left out: the objects' starts move with it
         std::vector<bw::BoardWorld::StreetObject> objects;
         for (int k = 0; k < 2; ++k) {
-            objects.push_back({static_cast<std::uint32_t>(street.triangles.size()), 7u + static_cast<std::uint64_t>(k), {10.f * k, 0.f, 0.f}});
+            objects.push_back({static_cast<std::uint32_t>(street.triangles.size()), 7u + static_cast<std::uint64_t>(k)});
             add_box(street.triangles, {10.f * k, 0.f, 0.f}, 1.f, 1.f, 1.f, 2);
         }
         std::size_t invalid = 0;
@@ -114,9 +114,9 @@ int main() {
         };
         check(invalid == 1, "the sliver is left out");
         check(!solid(0.f) && !solid(10.f), "nothing spawned: neither object is solid");
-        world.show_street_objects([](const auto& o) { return o.id == 8u && o.at.x == 10.f; });
+        world.show_street_objects([](std::uint64_t id) { return id == 8u; });
         check(!solid(0.f) && solid(10.f) && !world.switched_off(0), "only the spawned object is solid, the ground always");
-        world.show_street_objects([](const auto& o) { return o.id == 7u; });
+        world.show_street_objects([](std::uint64_t id) { return id == 7u; });
         check(solid(0.f) && !solid(10.f), "taken away again: its place is free");
     }
     const std::size_t static_count = asset.triangles.size();

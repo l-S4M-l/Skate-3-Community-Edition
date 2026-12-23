@@ -1300,12 +1300,11 @@ public:
     struct StreetObject {
         std::uint32_t first{};
         std::uint64_t id{};
-        Vector3 at{};
         bool off{true};
     };
     void set_street_objects(std::vector<StreetObject> objects) { street_objects_ = std::move(objects); }
     template <class Spawned>
-    void show_street_objects(Spawned&& spawned) { for (StreetObject& o : street_objects_) o.off = !spawned(o); }
+    void show_street_objects(Spawned&& spawned) { for (StreetObject& o : street_objects_) o.off = !spawned(o.id); }
     // The triangles the queries leave out: a street object's that is not spawned, and (==== no invisible walls ====, HOST) a map-edge
     // wall's while the player has them switched off
     bool switched_off(std::size_t index) const {

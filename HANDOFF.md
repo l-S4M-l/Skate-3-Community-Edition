@@ -24,9 +24,12 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 ENTRIES, NEWEST FIRST
 INVISIBLE BUT SOLID STREET OBJECTS: FIXED (2026-12-23, branch claude/nifty-sammet-e8089f, side session of Core: S3CE; user: "alltough some
   dmos spawn in the game but invisible with collition and its rlly annoying", which maps: "Skate 3 maps"). research/WORLD_DMOS.md section 6.
-- Cause: the copy of the world used on foot and by the respawn held every street object of the map as solid, spawned or not. So on foot you ran into
-  objects that are not there: online on a Skate 3 map (they are taken away, 31 of 31 near University's plaza stayed solid), and in the busiest
-  parts of Downtown offline, where more than the 49 objects retail keeps live are near (up to 45 at once). On the board it was right.
+- Cause: the copy of the world used on foot and by the respawn held every street object of the map as solid, spawned or not: online on a Skate 3
+  map (they are taken away; 24 of 24 around the arrival stayed), and offline in the busiest parts of Downtown, where more than the 49 objects
+  retail keeps live are near (up to 45 at once). On the board it was right.
+- What that did on foot: you stood on, stepped onto and landed on things that are not there (a missing quarter pipe deck carried the skater like the
+  real one), and walked squeezed beside them. It was NOT a wall for a walk into a thin object: a missing bench, rack, barrier or vending machine let him
+  through before too, as an object's body does the blocking. So if the user still walks into something invisible, it is another bug: ask which.
 - Fix: a street object is solid on foot only while it is spawned (`BoardWorld::StreetObject`, `show_street_objects`), switched in the census turn.
 - Retail's full pool ported with it (826B9D58, 82C4A130): with 49 live, a new object takes the place of the one with the lowest priority, from
   the game's own data (benches, rails, ramps first, rubbish bags last, less with distance). Before, the first 49 kept their places until
@@ -34,19 +37,23 @@ INVISIBLE BUT SOLID STREET OBJECTS: FIXED (2026-12-23, branch claude/nifty-samme
   retail's camera part (an object in front of the camera counts more), as a demo does not keep the camera for every tick.
 - Also: travelling to another Skate 3 map while online now takes that map's street objects away too (one flag served every map).
 - New dev switch: `SKATE3_DMO_SOLID_CHECK=N` lists, every N frames, objects within 75 m that are solid and not drawn, or drawn and not solid.
-- Checked: build/game Release, all targets, clean; ctest -E world_query_candidate 268 / 268 (new cases in `world_dmos_census` and
+- Checked: build/game Release, all targets, clean; ctest -E world_query_candidate 269 / 269 (new cases in `world_dmos_census` and
   `board_world_split_query_runs`). Hidden runs on foot, before and after: Downtown 45 -> 0 and 20 -> 0, two more Downtown places, four in
   University, two in Industrial and AGPark 0 -> 0; pictures of a Downtown bench that was solid and not drawn, now drawn. Two teleports in
-  Downtown and a travel from University: 0. Skate It X Games: 0. The online case with a throwaway switch in the same exe (old rule 31, new rule 0).
-- Ruled out: opacity stuck at 0 (0 hits in every run), missing textures (the five objects the log names are drawn), challenge props (drawn and
+  Downtown and a travel from University: 0. Skate It X Games: 0. A real online game on a local
+  server (throwaway key): 24 -> 0. Walk, run, sprint, jump and grab at objects that are there: old build
+  against new, 20 runs (trash can, bench, bike rack, barrier), identical in every position and state.
+- Ruled out: opacity stuck at 0 (0 hits in every run), missing textures (the five objects the log names are drawn), the switch to a map's own shaders (the Downtown bench and a University bin are drawn after it), live look swaps (they never renumber the
+  objects' materials, by reading), challenge props (drawn and
   solid from the same list; on foot they stay solid for up to a second after they go, until the next copy), Skate It (none of the 14
   levels keeps the collision of an object it does not draw).
-- NOT checked: by hand; a real online game; a demo recorded in a busy part of Downtown on an older build (other objects are live there now,
+- NOT checked: by hand; the official server; a second player; a demo recorded in a busy part of Downtown on an older build (other objects are live there now,
   so it can drift). `respawn-timer-bugs` has the census that stands still after a respawn: until it is merged, objects around the
   new place are missing there (on foot too now, instead of invisible and solid).
 - Frame time, Downtown's plaza on foot, uncapped, two rounds in turn: 4.29 / 4.80 ms before, 4.45 / 5.43 after. The census itself went from 0.01 to
   0.11-0.13 ms a frame on average, 3.5-3.8 ms in a frame that swaps objects (32 in 900 frames, 1 before); one 24.8 ms prop upload in one
   round. Only where more than 49 objects are near; elsewhere the census changes as often as before. The new check costs nothing when off.
+- Open, as before: an object knocked away stays solid on foot at its old place until it is at rest.
 - State: committed locally, not pushed (the user: nothing before 14:00 on 2026-12-23). Then: fetch, merge main, build, ctest, push to main.
 GRAPHICS CARD COMPATIBILITY SWEEP: AMD, INTEL, NVIDIA (2026-12-23, branch claude/modest-shamir-575fe2, side session of Core: S3CE; user:
   "swarm the game for compatibility issues for amd cards intel cards anything to avoid this type of this"). research/GPU_COMPATIBILITY.md:
