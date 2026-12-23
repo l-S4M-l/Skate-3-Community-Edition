@@ -168,7 +168,7 @@ bool save(const std::filesystem::path& path, const Header& header, std::span<con
         part += L".part";
         {
             std::ostringstream out(std::ios::binary); // the whole file first: the seal covers every byte before its line
-            out << "S3DEMO " << format_version << '\n';
+            out << "S3DEMO " << (header.setting("physics_set") ? physics_format_version : format_version) << '\n';
             write_header_lines(out, header);
             for (const auto& t : teleports) if (t.tick < rows.size()) write_teleport(out, t);
             for (const auto& n : notes) if (n.tick < rows.size()) write_note(out, n);

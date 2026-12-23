@@ -14,6 +14,7 @@
 #include "skate3/io/plain_name.hpp"
 #include "skate3/game_files.hpp" // ==== dev setup ==== the player's own game files (research/DEV_SETUP.md)
 #include "skate3/retail_cache.hpp" // ==== dev setup ==== the stock tree and profiles the game builds from them
+#include "skate3/physics_data.hpp" // ==== skate 1 / 2 physics ==== the older games' numbers, from the player's own copy
 #include "skate3/viewer/debug_viewer.hpp"
 #include "skate3/viewer/scene_sun.hpp"
 #include <windows.h>
@@ -51,6 +52,7 @@
 #include "known_air.hpp"
 #include "grind_air_adjust.hpp"
 #include "other_settings.hpp" // ==== Game Settings > Mods > Other ==== the rows' widgets and value lists
+#include "physics_choice.hpp" // ==== skate 1 / 2 physics ==== which game's physics a run gets
 #include "playtest_config.hpp" // ==== playtest ==== config.ini (max_fps, online_speed, [dev] online_speed_percent / debug_camera)
 #include "playtest_layout.hpp" // ==== iso playtest ==== skate 3.exe + gamedata (the ISO, the DLC packages), the packed files
 static bool open_controller_settings(const std::filesystem::path& input_configs,bool dry_run=false); // ==== iso playtest ==== F8 / -controller (end of file)
@@ -630,6 +632,26 @@ static bool g_demo_return_requested=false;
 // start, in this process, with other options: that the next run is such a play, and the search they come from.
 static bool g_demo_again=false;
 static replay::demo::OptionSearch g_demo_option_search;
+// ==== skate 1 / 2 physics ==== (physics_choice.hpp, research/PHYSICS_SET_OPTION.md) what this PC can run. A game started with --physics-set
+// skate2 | skate1, the test switch, counts both as in the build; the player's own files are needed all the same.
+static bool g_physics_sets_test=false;
+static std::array<std::optional<std::string>,3> g_physics_trouble; // what is wrong with the player's copy ("" nothing): looked up once per game, as the copy itself is
+static physics_choice::Here physics_here(){
+    physics_choice::Here here;
+    if(g_physics_sets_test)here.built={true,true,true};
+    here.files={true,here.built[1]&&skate3::assets::hud_game_available(skate3::assets::HudGame::skate2),here.built[2]&&skate3::assets::hud_game_available(skate3::assets::HudGame::skate1)};
+    for(std::size_t i=1;i<here.files.size();++i)if(here.files[i]){
+        if(!g_physics_trouble[i])g_physics_trouble[i]=skate3::physics_data::problem(static_cast<PhysicsSet>(i));
+        here.trouble[i]=*g_physics_trouble[i];}
+    return here;
+}
+// Why a TAS project's run cannot be skated here, from its start's lines (tas_host::open_file); empty: it can.
+static std::string tas_physics_problem(const std::string& start){
+    std::istringstream lines(start);
+    for(std::string line;std::getline(lines,line);)if(line.starts_with("set physics_set ")){
+        const std::string set=line.substr(16);return physics_choice::file_problem(&set,physics_here());}
+    return {};
+}
 static std::string g_play_mode_chosen; // ==== play mode ==== a Play Mode changed in place: the next load's --physics-mode (the outer loop)
 // ==== demo player ==== (user 2026-12-13: Load Demo of another map "restarts the whole game ... just teleport the player to the map then
 // load the demo") a demo of another map that has its recorded frames: the game travels there as any map change does, and the map it
@@ -3253,24 +3275,24 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // cache (default local/cache/retail); --skate3-files DIR names the game files folder.
         std::optional<skate3::retail_cache::Paths> retail_cache;
         std::optional<std::filesystem::path> located_big_dir;
+        std::filesystem::path retail_cache_dir="local/cache/retail";
         {
-            std::filesystem::path cache_dir="local/cache/retail";
             std::optional<std::filesystem::path> explicit_big;
             for(int i=3;i+1<argc;++i){
                 const std::string_view a=argv[i];
                 if(a=="--skate3-files")skate3::game_files::set_root(argv[i+1]);
                 else if(a=="--game-data")explicit_big=argv[i+1];
-                else if(a=="--retail-cache")cache_dir=argv[i+1];
+                else if(a=="--retail-cache")retail_cache_dir=argv[i+1];
             }
             located_big_dir=explicit_big?explicit_big:default_game_big_dir();
             if(located_big_dir&&skate3::io::exists(*located_big_dir/"miscload.big"))
-                try{retail_cache=skate3::retail_cache::ensure(*located_big_dir,cache_dir,std::cout);viewer::host::retail_cache_root()=std::filesystem::absolute(retail_cache->root);}
+                try{retail_cache=skate3::retail_cache::ensure(*located_big_dir,retail_cache_dir,std::cout);viewer::host::retail_cache_root()=std::filesystem::absolute(retail_cache->root);}
                 catch(const std::exception& e){std::cout<<"RETAIL_CACHE unavailable: "<<e.what()<<'\n';}
         }
         const std::string_view profile_arg=argv[1];
         if(profile_arg=="retail"&&!retail_cache)
             throw std::runtime_error("PROFILE 'retail' is built from your Skate 3 files: put them in 'skate 3 files' and run SETUP.cmd (research/DEV_SETUP.md)");
-        const auto profile = read_deck_profile(profile_arg=="retail"?retail_cache->board_profile:std::filesystem::path(argv[1]));
+        auto profile = read_deck_profile(profile_arg=="retail"?retail_cache->board_profile:std::filesystem::path(argv[1]));
         viewer::DebugViewerOptions options;
         options.vsync = false; // uncapped frame rate (IMMEDIATE, else MAILBOX); --vsync caps it at the display refresh (FIFO)
         options.msaa_samples = 4; // light scene anti-aliasing; --no-aa or --msaa 1 turns it off
@@ -3439,6 +3461,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         std::filesystem::path anim_assets = retail_cache?retail_cache->stock_root:std::filesystem::path(".");
         // AnimationProfile physics_mode (Processed2528): the player's difficulty, 0 easy (default), 1 normal, 2 hardcore.
         std::size_t physics_mode=0;
+        // ==== skate 1 / 2 physics ==== the player's choice (config.ini, Difficulty Settings > Physics) and --physics-set's; the load's own is physics_set below
+        PhysicsSet physics_own=PhysicsSet::skate3;std::optional<PhysicsSet> physics_arg;
         std::optional<std::filesystem::path> anim_db;
         bool action_trace=false; // --action-trace: print the ActionGraph state path when it changes
         unsigned pos_trace=0; // --pos-trace N: print the deck position, velocity and forward every N ticks
@@ -4060,6 +4084,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // a run without a config.ini (dev / scripted runs) stays at 60 Hz unless --online-speed
                 online_speed=config.online_speed.value_or(true);
                 if(config.online_physics)online_physics=*config.online_physics; // ==== online physics ====
+                if(config.physics_set)physics_own=*physics_set_from_text(*config.physics_set); // ==== skate 1 / 2 physics ====
                 if(config.world_dmos)world_dmos::enabled=*config.world_dmos; // ==== world DMOs ==== later --world-dmos / --no-world-dmos flags override config
                 if(config.online_speed_percent)online_speed_percent=*config.online_speed_percent;
                 if(config.debug_camera)debug_camera_enabled=*config.debug_camera;
@@ -4275,6 +4300,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             else if(arg=="--career-progress-save") career_progress_path=argv[++i];
             else if(arg=="--embed-parent-window") options.embed_parent_window=static_cast<std::uintptr_t>(std::stoull(argv[++i]));
             else if(arg=="--mission-entry-input") mission_entry_inputs=argv[++i];
+            else if(arg=="--physics-set"){physics_arg=physics_set_from_text(argv[++i]);if(!physics_arg)throw std::invalid_argument("--physics-set must be skate3, skate2 or skate1");} // ==== skate 1 / 2 physics ====
             else if(arg=="--physics-mode"){const std::string m=argv[++i];physics_mode=m=="easy"?0u:m=="normal"?1u:m=="hardcore"?2u:99u;
                 if(physics_mode==99u)throw std::invalid_argument("--physics-mode must be easy, normal or hardcore");}
             else if(arg=="--camera-trace") camera_trace_every=std::stoull(argv[++i]);
@@ -4367,6 +4393,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(s.max_fps)options.max_frame_rate=*s.max_fps;
             if(s.online_speed)online_speed=*s.online_speed;
             if(s.online_physics)online_physics=*s.online_physics; // ==== online physics ====
+            if(physics_arg)physics_own=*physics_arg;if(s.physics_set)physics_own=*physics_set_from_text(*s.physics_set); // ==== skate 1 / 2 physics ====
             if(s.v10_bounce_pop)v10_bounce_pop=*s.v10_bounce_pop;
             if(s.world_dmos)world_dmos::enabled=*s.world_dmos;
             if(s.skate_barrier_break)skate_barrier_break=*s.skate_barrier_break;
@@ -4383,6 +4410,33 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(s.debug_camera)debug_camera_enabled=*s.debug_camera; // ==== debug camera ==== Control Settings > Debug Camera
             if(s.input_delay_ms)input_delay_ms=*s.input_delay_ms; // ==== input delay ==== Mods > Other > Input Delay
         }
+        // ==== skate 1 / 2 physics ==== the set this load runs on, fixed until the next one: a played demo's or TAS run's own (demo_launch's
+        // --physics-set), Party Play Skate 3's, an online game the session's, else the player's choice
+        const auto physics_set_wanted=[&]{
+            const auto& net_session=online_play::Session::instance();
+            physics_choice::Load load;load.own=physics_own;load.party=!party_play_arg.empty();
+            if(demo_play_path)load.file=physics_arg.value_or(PhysicsSet::skate3);
+            if(net_session.in_game())load.session=net_session.physics_set();
+            return physics_choice::for_load(load,physics_here());};
+        auto set_of_load=physics_set_wanted();
+        if(set_of_load!=PhysicsSet::skate3)try{ // its board, skater and camera numbers from the player's own copy (GraphSkater::load reads the rest); files named on the command line stay
+            if(!retail_cache)throw std::runtime_error(physics_choice::name(set_of_load)+" physics need the game's own Skate 3 files too");
+            const auto own=skate3::physics_data::ensure(set_of_load,*located_big_dir,retail_cache_dir,std::cout);
+            if(profile_arg=="retail"){
+                const auto twist=[&]{return profile.board?profile.board->truck_twist_angle_degrees:0.f;};const float stock_twist=twist();
+                profile=read_deck_profile(own.board_profile);
+                if(steer_degrees==stock_twist)steer_degrees=twist();
+            }
+            if(skater_profile==retail_cache->skater_profile)skater_profile=own.skater_profile;
+            if(camera_profile_path==retail_cache->camera_profile)camera_profile_path=own.camera_profile;
+        }catch(const std::exception& e){ // said in the Physics row, and not tried again until the game is closed
+            std::cout<<"PHYSICS_SET "<<to_text(set_of_load)<<" cannot be used, Skate 3's instead: "<<e.what()<<'\n';
+            g_physics_trouble[static_cast<std::size_t>(set_of_load)]=e.what();set_of_load=PhysicsSet::skate3;
+        }
+        const PhysicsSet physics_set=set_of_load;
+        const bool records_kept=physics_set==PhysicsSet::skate3; // the save's statistics and best scores are Skate 3 skating's (PHYSICS_SET_OPTION.md)
+        std::cout<<"PHYSICS_SET "<<to_text(physics_set)<<(physics_set==physics_own?std::string():" (the player's choice is "+std::string(to_text(physics_own))+")")
+            <<(physics_choice::in_this_build(physics_set)?"":" (test switch: not offered to players yet)")<<'\n';
         skate3::render::set_verbose_log(verbose_log); // ==== verbose log ==== before the renderer is made (its frame statistics follow it)
         // ==== anti-aliasing ==== a renderer carried from the last map has the level that map ran; another level is a new renderer (the
         // window stays), built with this map's request: Video Settings > Anti-Aliasing takes effect here.
@@ -4416,6 +4470,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // The character-creator set (Edit Skater, the Free Play picker, the Trick Guide's stage) is not a place of the game:
         // the session keeps the game it is in while the set is up (it says Busy from there), as the Skate 2 Rust port
         // keeps a player in the lobby under its Edit Skater.
+        online_play::Session::instance().set_physics_here(physics_here()); // ==== skate 1 / 2 physics ====
         online_play::Session::instance().configure(online_settings,options.map.stem().string(),&assets::attrib_hash64,scene_picker);
         struct OnlineLoadGuard{~OnlineLoadGuard(){online_play::Session::instance().loading();}} online_load_guard; // an early way out of this function (the frame loop's end says so itself)
         if (options.screenshot && !options.frames) options.frames = 240;
@@ -6911,6 +6966,22 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             std::vector<assets::HostSettingRow> control_rows;
             control_rows.push_back(os::toggle_row("Debug Camera",[&]{return debug_camera_enabled;},[&](bool on){set_debug_camera(on,"Control Settings");}));
             mod_manager.set_control_rows(std::move(control_rows));
+            // ==== skate 1 / 2 physics ==== Difficulty Settings > Physics, after Play Mode: only what this PC can run, and what is missing under
+            // it. The new physics come with a fresh load of this map, once the menu is closed (physics_set_wanted in the frame loop).
+            const auto physics_locked=[&]{return demo_play_path||!party_play_arg.empty()||online_play::Session::instance().in_game();};
+            assets::HostSettingRow physics_row;physics_row.title="Physics";physics_row.number=[]{return 0;};
+            physics_row.text=[&]{return physics_choice::name(physics_set_wanted());};
+            physics_row.change=[&,other_keep,physics_locked](int direction){
+                if(physics_locked())return;
+                const auto next=physics_here().step(physics_set_wanted(),direction);if(next==physics_set_wanted())return;
+                const std::string word(to_text(next));physics_own=next;g_session_config.physics_set=word;std::cout<<"PHYSICS_SET the player picks "<<word<<'\n';
+                other_keep("physics_set",word,playtest_config::physics_set_description);};
+            physics_row.description=[&]()->std::string{
+                if(demo_play_path)return "A demo keeps the physics it was skated on";
+                if(!party_play_arg.empty())return "Party Play uses Skate 3 physics";
+                if(online_play::Session::instance().in_game())return "Online, the host picks the physics";
+                return physics_set_wanted()!=physics_set?"The map loads again with these physics when you close the menu":physics_here().menu_note(physics_set);};
+            mod_manager.set_difficulty_rows({std::move(physics_row)});
 
         mod_manager.load_all();
         { // ==== demo render ==== the export settings screen (Render Video), kept for the session: opened from the Replay Editor's menu
@@ -8045,11 +8116,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // preview replacements rather than rebuilding every animation bank.
                 static std::shared_ptr<gs::GraphSkater> cas_graph;
                 static std::string cas_graph_key;
-                const auto key=std::string(argv[1])+"|"+anim_assets.string()+"|"+db.string()+"|"+skater_profile.string()+"|"+skater_rig.string()+"|"+std::string(gs::physics_mode_key(physics_mode));
+                const auto key=std::string(argv[1])+"|"+anim_assets.string()+"|"+db.string()+"|"+skater_profile.string()+"|"+skater_rig.string()+"|"+std::string(gs::physics_mode_key(physics_mode))+"|"+std::string(to_text(physics_set)); // ==== skate 1 / 2 physics ====
                 const auto began=std::chrono::steady_clock::now();
                 if(scene_picker&&cas_graph&&cas_graph_key==key){graph=cas_graph;std::cout<<"CAS_LOAD graph reused\n";}
                 else {
-                    graph=loading_work([&]{return gs::GraphSkater::load({anim_assets,db,physics_mode},*part_profile,profile,why);});
+                    graph=loading_work([&]{return gs::GraphSkater::load({anim_assets,db,physics_mode,physics_set},*part_profile,profile,why);});
                     if(graph&&!g_trick_packs.empty())graph->set_trick_pack(g_trick_packs.setup); // ==== trick packs ====
                     if(scene_picker&&graph){cas_graph=graph;cas_graph_key=key;}
                 }
@@ -8073,7 +8144,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const auto began=std::chrono::steady_clock::now();
                     // ==== loading frames ==== built on the loading worker (~140 ms: his graphs and board lab), his body with him
                     auto leader=loading_work([&]{
-                        auto made=skate3::viewer::physical_leader::Leader::create(profile,{anim_assets,db,physics_mode},*part_profile,world,pl_why);
+                        auto made=skate3::viewer::physical_leader::Leader::create(profile,{anim_assets,db,physics_mode,physics_set},*part_profile,world,pl_why);
                         if(made&&physical_skater&&skate3::io::exists(skater_rig)&&skate3::io::exists(skater_parents))made->attach_body(skater_rig,skater_parents); // ==== career story ==== his physical body
                         return made;});
                     if(leader){lw_system->set_physical_leader(leader);physical_leader=leader;
@@ -12229,7 +12300,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 hippy_trace_parts=out.parts; // ==== hippy ====
                 // ==== trick analyzer ==== GameInputManager::Update 82696030 for the UI player (before this tick's scoring):
                 if(menu)menu->trick_analyzer_input(out.right_stick_sample,out.right_stick_matches);
-                const bool record_statistics = game_owner && !scene_picker && menu && !menu->holds_game() && !menu->replay_active();
+                const bool record_statistics = records_kept && game_owner && !scene_picker && menu && !menu->holds_game() && !menu->replay_active();
                 if (record_statistics) {
                     const auto category = rf::state_category(state);
                     const auto& board = lab.body();
@@ -13642,7 +13713,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             const auto& bone = o.feedback.bones[part];
                             forces[part] = {bone.force, bone.specific_force};
                         }
-                        stats_feed.bail_contact(forces, o.state.over);
+                        stats_feed.bail_contact(forces, o.state.over, records_kept);
                     }
                 }
                 const auto ops=reference_skater_spawn_candidate();
@@ -15281,7 +15352,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                          <<" m, turned "<<(d.yaw-push_live.start_yaw)*57.29578f<<" deg, at "<<d.at[0]<<','<<d.at[1]<<','<<d.at[2]<<'\n';
                 return;
             }
-            if (pushing->grab_object && game_owner && !scene_picker && menu && !menu->holds_game() && !menu->replay_active()) {
+            if (records_kept && pushing->grab_object && game_owner && !scene_picker && menu && !menu->holds_game() && !menu->replay_active()) {
                 if (const auto& previous = push_live.stats_position) {
                     float displacement_squared = 0;
                     for (std::size_t axis = 0; axis < d.at.size(); ++axis) {
@@ -15449,7 +15520,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
 #if defined(SKATE3_HAS_MISSIONS)
                 party_on=party_on||(party&&party->running());
 #endif
-                if(!party_on){
+                if(!party_on&&physics_set==PhysicsSet::skate3){ // ==== skate 1 / 2 physics ==== the mod tunes Skate 3's physics: stock on the other two
                 if(realistic_later&&demo_tick>=realistic_later->first){realistic_cli=realistic_later->second;realistic_later.reset();} // (test switch)
                 want=realistic_cli?*realistic_cli:modding::realistic_request();}}
             if(want==realistic_now)return;
@@ -16545,6 +16616,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // a change during the run adds "realistic_changes" (realistic_sync)
                 realistic_history_changes.clear();
                 if(realistic_now.on)h.set("realistic",realistic_now.to_text());
+                if(physics_set!=PhysicsSet::skate3)h.set("physics_set",std::string(to_text(physics_set))); // ==== skate 1 / 2 physics ==== (no line = Skate 3's; a TAS run copies this header)
                 // ==== demo files v2: Party Play ==== the party as it was set up (as a TAS run's start keeps it): a playback starts the
                 // same party with the same switches, and the party's frame events (its "party_*" round events) at their ticks
                 if(!party_play_arg.empty()){
@@ -17069,7 +17141,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             return "";
         };
         tas_screen.links.open_file=[&](const std::filesystem::path& file)->std::string{
-            const auto why=tas_host::open_file(file);
+            const auto why=tas_host::open_file(file,tas_physics_problem);
             if(why.empty()){auto& ts=tas_host::state();ts.restart=true;ts.editor_open=true;ts.view.reset();tas_screen.set_session(nullptr,{});}
             return why;
         };
@@ -17200,7 +17272,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 int round=0;
                 if(c.type==32)if(const auto v=host.runtime().var("CurrentStartIndex",1);v&&v->kind==party_play::V::Kind::Number&&v->n>=1)
                     round=round_choice>0?round_choice:static_cast<int>(v->n);
-                const std::string session=round>0?key+"|round "+std::to_string(round):key;
+                const std::string session=physics_choice::record_key(round>0?key+"|round "+std::to_string(round):key,physics_set); // ==== skate 1 / 2 physics ==== a set's runs on their own
                 pb_key_now=session;
                 if(&host!=pb_watch.host){pb_watch=PbWatch{};pb_watch.host=&host;}
                 auto& rt=host.runtime();auto& ctx=host.context();
@@ -17252,6 +17324,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(title.starts_with('#'))title.erase(0,1);
                 else if(menu&&!title.empty()){const auto text=menu->localize_utf8(title);if(!text.empty()&&text!=title)title=text;}
                 if(round>0)title+=" Round "+std::to_string(round);
+                title=physics_choice::record_title(std::move(title),physics_set);
                 const char* type=c.type==53?(host.cumulative()?"Session Spot":"Spot Battle"):c.type==32?"1-Up":c.type==33||c.type==31?"Hall of Meat":c.type==9?"Own the Spot":"Challenge";
                 ++pb_watch.game_runs;
                 if(pb_trace)std::cout<<"PB_LEADERBOARD score from "<<from_what<<'\n';
@@ -17273,10 +17346,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const auto kind=online_host->context().hud.leaderboard.menu_type==4?viewer::pb::Kind::time:viewer::pb::Kind::points;
             if(kind==viewer::pb::Kind::time&&time<=0.f)return; // (a race not finished)
             if(kind==viewer::pb::Kind::points&&score<=0)return; // (no line landed: not a score, as a run's; it got a "PB 0" demo of its own)
-            const std::string key="online|"+c.name+"|"+options.map.stem().string();
+            const std::string key=physics_choice::record_key("online|"+c.name+"|"+options.map.stem().string(),physics_set); // ==== skate 1 / 2 physics ====
             std::string title=c.title_id;
             if(title.starts_with('#'))title.erase(0,1);
             else if(menu&&!title.empty()){const auto text=menu->localize_utf8(title);if(!text.empty()&&text!=title)title=text;}
+            title=physics_choice::record_title(std::move(title),physics_set);
             const char* type=kind==viewer::pb::Kind::time?"Race":c.type==53?"Spot Battle":c.type==32?"1-Up":c.type==33||c.type==31?"Hall of Meat":"Challenge";
             pb_record(viewer::pb::Session{key,title,type,options.map.filename().string(),"online",kind},online_play::Session::instance().nickname(),
                       kind==viewer::pb::Kind::points?score:0,kind==viewer::pb::Kind::time?static_cast<double>(time):0.0,pb_watch.from,history.ticks(),std::nullopt);
@@ -17565,8 +17639,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(value||flag)a.erase(a.begin()+static_cast<std::ptrdiff_t>(i),a.begin()+static_cast<std::ptrdiff_t>(std::min(a.size(),i+(value?2u:1u))));else ++i;}
             a.insert(a.end(),extra.begin(),extra.end());return a;};
         const auto editor_export_blend=[&]{g_render_to_blend=true;if(g_render_video_asked)g_render_video_asked();g_render_to_blend=false;}; // ==== blend export ==== the editor's Export to Blender
+        // ==== skate 1 / 2 physics ==== why a file's run cannot be skated again on this PC (Validate, Render Video and a re-run do that; its recorded
+        // frames show without it): the answer is said here, not lost in the copy of the game. Empty: it can.
+        const auto demo_physics_problem=[](const std::filesystem::path& file)->std::string{
+            try{return physics_choice::file_problem(replay::demo::read(file,true).header.setting("physics_set"),physics_here());}catch(const std::exception&){return {};}}; // (an unreadable file: the reader says so)
         const auto editor_demo_validate=[&]{ // Validate (the editor's menu)
             if(!editor_demo_file){editor_messages.push_back("No demo file is in the editor");return;}
+            if(auto problem=demo_physics_problem(*editor_demo_file);!problem.empty()){editor_messages.push_back("This demo cannot be checked here. "+problem);return;}
             if(validate_job){editor_messages.push_back("Already checking "+validate_file.stem().string());return;}
             validate_job=start_headless_game(headless_arguments({"--hidden","--mute-audio","--demo-child","--demo-verify",editor_demo_file->string()}));
             if(!validate_job){editor_messages.push_back("The check could not start");return;}
@@ -17586,6 +17665,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             }catch(const std::exception& e){editor_messages.push_back("This demo's inputs cannot be read: "+std::string(e.what()));}};
         g_render_video_asked=[&]{ // the export settings' Render row: the video drawn by a headless copy (the frame loop runs it)
             if(!editor_demo_file||!menu||!menu->replay_active()||!menu->replay_editor().screen){std::cout<<"DEMO render asked outside a demo's editor: nothing to render\n";return;}
+            if(auto problem=demo_physics_problem(*editor_demo_file);!problem.empty()){g_studio_render.reset();editor_messages.push_back("This demo cannot be rendered here. "+problem);return;} // ==== skate 1 / 2 physics ====
             const auto& c=g_render_choice;auto take=menu->replay_editor().screen->take();const bool to_blend=g_render_to_blend;
             const std::uint64_t first=editor_demo_clip?editor_demo_clip->first:0,last=editor_demo_clip?editor_demo_clip->second:editor_demo_rows,len=last>first?last-first:1;
             const auto at=[&](double p){return first+static_cast<std::uint64_t>(std::llround(std::clamp(p,0.0,1.0)*static_cast<double>(len)));};
@@ -17674,6 +17754,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     editor_demo_pending=EditorDemoPending{file,std::move(frames),f.header,f.rows.size(),std::move(f.rows),std::move(f.notes)};}
                 catch(const std::exception& e){return "!This demo's recorded frames cannot be read: "+std::string(e.what());}
                 return {};}
+            if(f.track.empty())if(auto problem=physics_choice::file_problem(f.header.setting("physics_set"),physics_here());!problem.empty())return "!This demo cannot be played. "+problem; // ==== skate 1 / 2 physics ====
             if(!confirmed)return f.track.empty()?"?This demo has no recorded frames (an older file). Play it by re-running it? Your game loads again."
                                                 :"?"+recorded+" "+std::filesystem::path(f.header.map).stem().string()+". Go there and watch it?";
             if(!f.track.empty()){const auto problem=travel_to_demo(file,f.header);return problem.empty()?problem:"!"+problem;} // that map, the editor on it there
@@ -17766,6 +17847,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 replay::demo::File f;
                 try{f=replay::demo::read(file);}catch(const std::exception& e){editor_messages.push_back("This demo cannot be read: "+std::string(e.what()));return {};}
                 if(reload&&!f.track.empty()){if(auto problem=travel_to_demo(file,f.header);!problem.empty())editor_messages.push_back(problem);return {};}
+                if(f.track.empty())if(auto problem=physics_choice::file_problem(f.header.setting("physics_set"),physics_here());!problem.empty()){editor_messages.push_back("This demo cannot be played. "+problem);return {};} // ==== skate 1 / 2 physics ====
                 if(!reload){
                     if(f.track.empty())return "This demo has no recorded frames (an older file). Play it by re-running it? Your game loads again.";
                     if(f.header.map!=options.map.filename().string())
@@ -20451,6 +20533,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             std::cout<<"MISSION_END_SCREEN opened by the retail state graph ("<<(dialog->won?dialog->killed?"Killed It":"Owned It":"lost")<<")"<<std::endl;
                         else std::cout<<"MISSION_END_SCREEN could not open (retail state graph dialog)"<<std::endl;}
                     for(const auto& [name,value]:challenge_bridge->take_high_scores()){ // ChallengeStatus.SetHighScore -> the save's score map
+                        if(!records_kept){std::cout<<"CAREER_SCORE "<<name<<' '<<value<<" on "<<physics_choice::name(physics_set)<<" physics: not kept\n";continue;} // ==== skate 1 / 2 physics ====
                         if(custom_set.has(name))custom_results.set_best(name,value); // ==== custom maps ==== the map's own results file
                         else career_story_store_high_score(name,value);}
                     if(const auto finished=challenge_bridge->take_finished()){ // Challenge.CompleteChallenge: 1 Owned, 2 Killed, 0 Abandoned
@@ -21934,6 +22017,26 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     MapTravelRequest request{};request.physics_mode=modes[static_cast<std::size_t>(play_mode)];request.spawn_at=at.str();
                     next_map=request;carried_loader=std::move(menu);
                     std::cout<<"PLAY_MODE "<<request.physics_mode<<" (reloading the district with --physics-mode)\n";break;
+                    }
+                }
+                // ==== skate 1 / 2 physics ==== the player picked other physics (Difficulty Settings > Physics), or the online game's differ from this
+                // load's: this map again at the skater's spot, as Play Mode's reload, once the menu is closed. Never during a challenge, nor over an
+                // editor. An online game's come at once, as its travels do, so everyone is on them before a challenge starts; they are known
+                // once the server has said them (an older server never does).
+                if(const auto& net_session=online_play::Session::instance();!scene_picker&&physics_set_wanted()!=physics_set
+                    &&(net_session.in_game()||(!menu->active()&&!menu->replay_active()&&!menu->object_dropper_open()&&!(park_editor::hand&&park_editor::hand->active())))){
+                    bool physics_wait=net_session.in_game()&&(net_session.in_round()||net_session.travel_pending()||(!net_session.physics_set_offered()&&net_session.seconds_in_game()<2.0));
+#if defined(SKATE3_HAS_MISSIONS)
+                    physics_wait=physics_wait||(mission_host&&mission_host->active_mission());
+#endif
+                    if(!physics_wait){
+                        static constexpr std::array<const char*,3> modes{"easy","normal","hardcore"};
+                        const auto spot=skater_spot();std::ostringstream at;at<<spot[3][0]<<','<<spot[3][1]<<','<<spot[3][2];
+                        std::cout<<"PHYSICS_SET "<<to_text(physics_set)<<" -> "<<to_text(physics_set_wanted())<<": loading this map again\n";
+                        carried_window=viewer.share_window();carried_renderer=viewer.share_renderer();
+                        MapTravelRequest request{};request.physics_mode=modes[std::min<std::size_t>(physics_mode,2)];request.spawn_at=at.str();
+                        request.spawn_yaw=std::to_string(std::atan2(spot[2][0],spot[2][2])*57.29578f);
+                        next_map=request;carried_loader=std::move(menu);break;
                     }
                 }
                 // ==== Create-A-Skater ==== Edit Skaters > Edit Skater (StateCAC): the window goes to the character-creator set with the player's
@@ -23777,7 +23880,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 menu->set_online_mode(online_in?(online_for_menu.challenge_game()?"ONLINE_CHALLENGE":"ONLINE_FREESKATE"):"",online_in&&online_for_menu.is_host(),online_in&&online_for_menu.round_busy(),online_for_menu.game_private(),online_in&&online_for_menu.can_leave_challenge());
                 menu->set_party_play_plus(party_play_plus_on(mod_launcher)); // ==== Better Party Play ====
                 if(!menu->party_round_count)menu->party_round_count=[](const std::string& c){const auto& m=party_play::one_up_round_counts();const auto it=m.find(c);return it==m.end()?0:it->second;};
-                menu->set_online_host_rows(online_in&&online_for_menu.challenge_option_kind()!=0,online_in&&online_for_menu.end_challenge_offered(),online_in?online_for_menu.lobby_code():0,online_for_menu.custom_physics_offered()?int(online_for_menu.custom_physics()):-1); // ==== online 0.3.6 ==== (==== custom physics ====)
+                menu->set_online_host_rows(online_in&&online_for_menu.challenge_option_kind()!=0,online_in&&online_for_menu.end_challenge_offered(),online_in?online_for_menu.lobby_code():0,online_for_menu.custom_physics_offered()?int(online_for_menu.custom_physics()):-1,
+                    // ==== skate 1 / 2 physics ==== Host Actions > Physics: in the lobby, on a server with the option, where the host has another set to pick
+                    online_for_menu.physics_set_offered()&&!online_for_menu.round_busy()&&!online_for_menu.tournament()&&physics_here().step(PhysicsSet::skate3,1)!=PhysicsSet::skate3?static_cast<int>(online_for_menu.physics_set()):-1); // ==== online 0.3.6 ==== (==== custom physics ====)
                 menu->set_tournament_rows(mod_manager.is_running("tournaments")&&online_in&&online_for_menu.is_host()&&online_for_menu.tournaments_offered()&&!online_for_menu.tournament()&&!online_for_menu.round_busy(),online_in&&online_for_menu.tournament()); // ==== tournament ==== (starting one: Tournaments.sce, plugins/tournaments; whoever joins one needs no pack)
                 menu->set_online_signed_in(online_for_menu.connected()); // ==== EA Nation sign-out ==== the Options tab's Sign in / Sign out row
                 { // ==== update check ==== the Check for Updates row's subtext is this build's version (its release's tag once known: the
@@ -24858,6 +24963,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         static bool online_physics_done=false;
                         if(!online_physics_test.empty()&&!online_physics_done&&online.in_game()&&online.seconds_in_game()>std::atof(online_physics_test.c_str())){
                             online_physics_done=true;std::cout<<"ONLINE test: custom physics "<<(online.set_challenge_option(online_play::net::option::CUSTOM_PHYSICS,1u)?"asked":"refused")<<'\n';}
+                        // ==== skate 1 / 2 physics ==== env SKATE3_ONLINE_TEST_PHYSICS_SET=<seconds>:<skate3|skate2|skate1>: the host's Host Actions > Physics that long into a game
+                        static const std::string online_set_test=[]{char* e=nullptr;std::size_t n=0;std::string v;if(_dupenv_s(&e,&n,"SKATE3_ONLINE_TEST_PHYSICS_SET")==0&&e)v=e;std::free(e);return v;}();
+                        static bool online_set_done=false;
+                        if(const auto online_colon=online_set_test.find(':');online_colon!=std::string::npos&&!online_set_done&&online.in_game()&&online.seconds_in_game()>std::atof(online_set_test.c_str())){
+                            online_set_done=true;if(const auto online_set=physics_set_from_text(online_set_test.substr(online_colon+1)))online.ask_physics_set(*online_set);}
                         // env SKATE3_ONLINE_TEST_START=<seconds>: the host's Start Challenge that long into a game
                         static const std::string online_start_test=[]{char* e=nullptr;std::size_t n=0;std::string v;if(_dupenv_s(&e,&n,"SKATE3_ONLINE_TEST_START")==0&&e)v=e;std::free(e);return v;}();
                         static bool online_start_done=false;
@@ -25045,6 +25155,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 else online_notices.push_back("Challenge Options change in the lobby");}
                             else if(online_action=="CopyLobbyCode"){if(const auto code=online.lobby_code())viewer.text_clipboard().set(std::to_string(code));} // ==== lobby codes ==== Host Actions' lobby code line
                             else if(online_action=="HostCustomPhysics"){if(!online.set_challenge_option(online_play::net::option::CUSTOM_PHYSICS,online.custom_physics()?0u:1u))online_notices.push_back("Only the host changes the session");} // ==== custom physics ==== Host Actions: Allow / Disable Custom Physics (the label follows the server's answer)
+                            else if(online_action=="HostPhysicsSet"){ // ==== skate 1 / 2 physics ==== Host Actions > Physics: the sets this PC can run
+                                std::vector<PhysicsSet> online_sets;std::vector<std::string> online_names;int online_now=0;
+                                for(const auto online_set:{PhysicsSet::skate3,PhysicsSet::skate2,PhysicsSet::skate1})if(physics_here().can_run(online_set)){
+                                    if(online_set==online.physics_set())online_now=static_cast<int>(online_sets.size());
+                                    online_sets.push_back(online_set);online_names.push_back("#"+physics_choice::name(online_set));}
+                                menu->show_park_popup("#Everyone in this session skates on the physics you pick. The map loads again for everyone.",std::move(online_names),online_now,
+                                    [online_sets](int online_i){if(online_i>=0&&online_i<static_cast<int>(online_sets.size()))online_play::Session::instance().ask_physics_set(online_sets[static_cast<std::size_t>(online_i)]);},"#Physics");}
                             else if(online_action=="HostPrivacy"){if(!online.set_private(!online.game_private()))online_notices.push_back("Only the host changes the session");} // Host Actions: Make Session Private / Public
                             else if(online_action=="Tournament")tournament_wanted=true; // ==== tournament ==== the bracket, once the menu is gone
                             else if(online_action=="HostTournament"){ // Host Actions: this game becomes one, and its bracket opens
@@ -25254,7 +25371,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         if(std::exchange(online_indicators_drawn,false))draw_indicators({},"ONLINE_CHALLENGE",{});
                         std::cout<<"ONLINE_CHALLENGE round over\n";};
                     if(scene_picker){if(!cas_scene&&online.take_round_load()){if(online_host)online_round_over();std::cout<<"ONLINE a round is loading while the character-creator set is up: this game sits it out\n";online.round_loaded(false);}} // the set's other screens: not in the district (Edit Skater is left above: the round waits for the world)
-                    else if(const auto online_load=online.take_round_load()){ // the server's loading phase: the challenge's data (seconds, so the game says Busy)
+                    else if(const auto online_load=physics_set_wanted()==physics_set?online.take_round_load():std::nullopt){ // (==== skate 1 / 2 physics ==== never a round on other physics than the session's: the reload above comes first and leaves the round)
+                        // the server's loading phase: the challenge's data (seconds, so the game says Busy)
                         if(menu)menu->close_replay_editor(); // ==== replay editor online ==== a round: the editor leaves first (not during a round)
                         if(online_host)online_round_over();
                         online_results_until={}; // the next round: the last one's results screen goes
@@ -26856,6 +26974,8 @@ static int demo_launch(std::vector<std::string>& arguments){
     if(file->empty())return refuse("no demo file was named (skate 3.exe -demo-play clip.s3demo)");
     replay::demo::Header header;
     try{header=replay::demo::read(*file,true).header;}catch(const std::exception& e){return refuse(*file+": "+e.what());}
+    const auto* physics_line=header.setting("physics_set"); // ==== skate 1 / 2 physics ==== the run's own set, or why it cannot be skated here
+    if(const auto problem=physics_choice::file_problem(physics_line,physics_here());!problem.empty())return refuse(problem);
     std::string why;const auto recorded_map=demo_recorded_map(arguments[2],header.map,why);
     if(!recorded_map)return refuse(why);
     const std::filesystem::path map=*recorded_map;
@@ -26863,13 +26983,14 @@ static int demo_launch(std::vector<std::string>& arguments){
     std::string next_inputs; // a --menu-input script runs one "|" part per scene (as a map travel's): the rest goes to the demo's scene
     for(std::size_t i=3;i+1<arguments.size();++i)if(arguments[i]=="--menu-input"){const auto bar=arguments[i+1].find('|');if(bar!=std::string::npos)next_inputs=arguments[i+1].substr(bar+1);}
     for(std::size_t i=3;i<arguments.size();){const auto& a=arguments[i];
-        const bool value=a=="--spawn"||a=="--spawn-yaw"||a=="--physics-mode"||a=="--menu-open"||a=="--menu-screen"||a=="--menu-input"||a=="--demo-record"
+        const bool value=a=="--spawn"||a=="--spawn-yaw"||a=="--physics-mode"||a=="--physics-set"||a=="--menu-open"||a=="--menu-screen"||a=="--menu-input"||a=="--demo-record"
                          ||a=="--demo-start-at"||a=="--demo-buffer-at"||a=="--mission-inspect"||a=="--mission-entry-input"||(a=="--character"&&!header.profile.empty())||a=="--lw-ai-cast"
                          ||a=="--world"||a=="--party-play"||a=="--party-physics"||a=="--party-round"||a=="--party-cutscenes"||a=="--party-flag";
         const bool flag=a=="--spawn-ground"||a=="--spawn-teleport"||a=="--living-world"||a=="--no-living-world"||a=="--saved-skater"||a=="--default-skater"
                          ||a=="--world-dmos"||a=="--no-world-dmos";
         if(value||flag)arguments.erase(arguments.begin()+static_cast<std::ptrdiff_t>(i),arguments.begin()+static_cast<std::ptrdiff_t>(std::min(arguments.size(),i+(value?2u:1u))));else ++i;}
     arguments.insert(arguments.end(),{"--physics-mode",header.physics});
+    if(physics_line)arguments.insert(arguments.end(),{"--physics-set",*physics_line});
     if(!header.spawn.empty())arguments.insert(arguments.end(),{"--spawn",header.spawn});
     if(!header.yaw.empty())arguments.insert(arguments.end(),{"--spawn-yaw",header.yaw});
     // ==== demo files v2 ==== a run that a map travel started: its arrival again
@@ -27164,15 +27285,33 @@ static int deck_viewer_main(int argc,char** argv){
         return EXCEPTION_CONTINUE_SEARCH;});
     FreePlaySession session;
     std::vector<std::string> arguments(argv,argv+argc);std::optional<MapTravelRequest> arrival;std::vector<std::string> saved_arguments;std::shared_ptr<void> carried_window,carried_renderer;std::unique_ptr<viewer::host::PauseMenuHost> carried_loader;
+    // ==== foreign cosmetics ==== the part data (Create-A-Skater's CasSources, opened once, below) reads Skate 2's and Skate 1's character data
+    // from SKATE2_DATA / SKATE1_DATA: --config's skate2_data / skate1_data are set here, before that first open (run_viewer sets them again).
+    bool safe_mode=false; // ==== last position ==== config.ini [maps] safe_mode: a start resumes only in a Skate 3 map
+    for(std::size_t i=1;i+1<arguments.size();++i)if(arguments[i]=="--config")try{
+        const auto config=playtest_config::load(arguments[i+1]);
+        if(config.safe_mode)safe_mode=*config.safe_mode;
+        if(config.skate2_data&&!config.skate2_data->empty())_putenv_s("SKATE2_DATA",config.skate2_data->c_str());
+        if(config.skate1_data&&!config.skate1_data->empty())_putenv_s("SKATE1_DATA",config.skate1_data->c_str());
+        if(config.skate_it_data&&!config.skate_it_data->empty())_putenv_s("SKATE_IT_DATA",config.skate_it_data->c_str()); // ==== skate it world ====
+        // ==== skate 2 dlc ==== the launcher keeps the player's Skate 2 packages in <gamedata>\skate2\DLC (beside this config.ini):
+        // assets::skate2_dlc_packs mounts and reads them from there (a Skate 2 disc image has no DLC beside its data folder)
+        std::error_code s2_dlc_ec;
+        if(const auto s2_dlc=std::filesystem::path(arguments[i+1]).parent_path()/"skate2"/"DLC";skate3::io::is_directory(s2_dlc,s2_dlc_ec))
+            _wputenv_s(L"SKATE2_DLC",s2_dlc.wstring().c_str());
+    }catch(const std::exception&){}
+    // ==== skate 1 / 2 physics ==== (after the data folders above: a demo's launch looks whether its game is here)
+    for(std::size_t i=1;i+1<arguments.size();++i)if(arguments[i]=="--physics-set"&&arguments[i+1]!="skate3")g_physics_sets_test=true;
     if(const int code=demo_launch(arguments);code>=0)return code; // ==== demo files ==== a demo starts the game its own way
     // ==== TAS ==== (tas_host.hpp, docs/TAS.md) the TAS folders (gamedata\ in the playtest, local\ in a dev run: tas\ holds the TAS mod's
     // key, tas-runs\ the projects), --tas-key FILE (a key file to try first), --tas-open FILE (a project: its run starts the game).
     // A TAS run = these arguments without a demo's or the TAS's own, then the project's start (a header-only demo) and --tas.
     const auto tas_strip=[](std::vector<std::string> a){
+        const bool from_demo=std::any_of(a.begin(),a.end(),[](const std::string& x){return x=="--demo-play"||x=="--demo-verify";}); // (a demo's physics set goes with it)
         for(std::size_t i=3;i<a.size();){const auto& x=a[i];
             const bool value=x=="--demo-play"||x=="--demo-verify"||x=="--demo-record"||x=="--demo-start-at"||x=="--demo-buffer-at"||x=="--render"||x=="--fps"
                              ||x=="--output"||x=="--quality"||x=="--bitrate"||x=="--encoder"||x=="--render-trim"||x=="--tas-open"||x=="--tas-new-at"
-                             ||x=="--party-play"||x=="--party-physics"||x=="--party-round"||x=="--party-cutscenes";
+                             ||x=="--party-play"||x=="--party-physics"||x=="--party-round"||x=="--party-cutscenes"||(from_demo&&x=="--physics-set");
             const bool flag=x=="--render-in-game"||x=="--no-hud"||x=="--no-sound"||x=="--startup-sequence"||x=="--tas";
             if(value||flag)a.erase(a.begin()+static_cast<std::ptrdiff_t>(i),a.begin()+static_cast<std::ptrdiff_t>(std::min(a.size(),i+(value?2u:1u))));else ++i;}
         return a;};
@@ -27200,7 +27339,7 @@ static int deck_viewer_main(int argc,char** argv){
             if(arguments[i]=="--tas-key")ts.key_places.emplace_back(std::filesystem::absolute(arguments[i+1]));
             if(arguments[i]=="--tas-open")open=std::filesystem::absolute(arguments[i+1]);}
         if(open){
-            if(const auto why=tas_host::open_file(*open);!why.empty()){std::cerr<<"TAS cannot open "<<open->string()<<": "<<why<<'\n';g_exit_problem="This TAS file cannot be opened.\n"+why;return 1;}
+            if(const auto why=tas_host::open_file(*open,tas_physics_problem);!why.empty()){std::cerr<<"TAS cannot open "<<open->string()<<": "<<why<<'\n';g_exit_problem="This TAS file cannot be opened.\n"+why;return 1;}
             ts.return_arguments=tas_strip(arguments);
             auto run=tas_arguments(arguments);
             if(!run){g_exit_problem="This TAS file's run cannot be started (its map or skater is missing).";return 1;}
@@ -27221,21 +27360,6 @@ static int deck_viewer_main(int argc,char** argv){
     }
     // ==== location photos ==== the game's own look (user 2026-12-16: "make it so the graphics overhaul is off"); not saved
     if(g_location_photos)arguments.insert(arguments.end(),{"--mod","graphics-overhaul=off"});
-    // ==== foreign cosmetics ==== the part data (Create-A-Skater's CasSources, opened once, below) reads Skate 2's and Skate 1's character data
-    // from SKATE2_DATA / SKATE1_DATA: --config's skate2_data / skate1_data are set here, before that first open (run_viewer sets them again).
-    bool safe_mode=false; // ==== last position ==== config.ini [maps] safe_mode: a start resumes only in a Skate 3 map
-    for(std::size_t i=1;i+1<arguments.size();++i)if(arguments[i]=="--config")try{
-        const auto config=playtest_config::load(arguments[i+1]);
-        if(config.safe_mode)safe_mode=*config.safe_mode;
-        if(config.skate2_data&&!config.skate2_data->empty())_putenv_s("SKATE2_DATA",config.skate2_data->c_str());
-        if(config.skate1_data&&!config.skate1_data->empty())_putenv_s("SKATE1_DATA",config.skate1_data->c_str());
-        if(config.skate_it_data&&!config.skate_it_data->empty())_putenv_s("SKATE_IT_DATA",config.skate_it_data->c_str()); // ==== skate it world ====
-        // ==== skate 2 dlc ==== the launcher keeps the player's Skate 2 packages in <gamedata>\skate2\DLC (beside this config.ini):
-        // assets::skate2_dlc_packs mounts and reads them from there (a Skate 2 disc image has no DLC beside its data folder)
-        std::error_code s2_dlc_ec;
-        if(const auto s2_dlc=std::filesystem::path(arguments[i+1]).parent_path()/"skate2"/"DLC";skate3::io::is_directory(s2_dlc,s2_dlc_ec))
-            _wputenv_s(L"SKATE2_DLC",s2_dlc.wstring().c_str());
-    }catch(const std::exception&){}
     // ==== Export Assets ==== (assets/asset_export.hpp; the launcher's Export Assets tab in developer mode) --export-asset ITEM glb|obj
     // OUT [--export-report FILE]: ITEM's model written to OUT, then exit (no window, no world). ITEM: an alias, a model name or Edit
     // Skater's item code. The result line (or why not) goes to the log and to FILE, which the launcher reads.
@@ -27409,8 +27533,9 @@ static int deck_viewer_main(int argc,char** argv){
             arguments.insert(arguments.end(),{"--physics-mode",g_play_mode_chosen});g_play_mode_chosen.clear();}
         arguments.erase(std::remove(arguments.begin()+3,arguments.end(),std::string("--spawn-teleport")),arguments.end()); // ==== teleport-respawn ==== once per walk-in arrival
         // ==== demo files ==== a recording or a playback belongs to the load it was started with: no other load takes its arguments along
+        const bool from_demo=std::any_of(arguments.begin()+3,arguments.end(),[](const std::string& a){return a=="--demo-play"||a=="--demo-verify";}); // (its physics set too: the player's own choice again)
         for(std::size_t i=3;i<arguments.size();){const auto& a=arguments[i];
-            if(a=="--demo-record"||a=="--demo-play"||a=="--demo-verify"||a=="--demo-start-at")arguments.erase(arguments.begin()+static_cast<std::ptrdiff_t>(i),arguments.begin()+static_cast<std::ptrdiff_t>(std::min(arguments.size(),i+2)));
+            if(a=="--demo-record"||a=="--demo-play"||a=="--demo-verify"||a=="--demo-start-at"||(from_demo&&a=="--physics-set"))arguments.erase(arguments.begin()+static_cast<std::ptrdiff_t>(i),arguments.begin()+static_cast<std::ptrdiff_t>(std::min(arguments.size(),i+2)));
             else if(a=="--no-living-world")arguments.erase(arguments.begin()+static_cast<std::ptrdiff_t>(i));else ++i;}
         // ==== Better Party Play ==== Edit Skater from the party's pause menu keeps the party arguments in the ones saved for the way back
         if(!arrival->party_play&&!(arrival->scene&&arrival->cas))for(std::size_t i=3;i+1<arguments.size();){if(arguments[i]=="--party-play"||arguments[i]=="--party-physics"||arguments[i]=="--party-round"||arguments[i]=="--party-cutscenes")arguments.erase(arguments.begin()+i,arguments.begin()+i+2);else ++i;} // ==== Party Play ==== only a party arrival runs the rounds
@@ -27457,6 +27582,9 @@ static int deck_viewer_main(int argc,char** argv){
                 const auto last=std::min(i+2,arguments.size());arguments.erase(arguments.begin()+i,arguments.begin()+last);}else ++i;}
             arguments.insert(arguments.end(),{"--physics-mode",arrival->physics_mode});
             if(!arrival->spawn_at.empty())arguments.insert(arguments.end(),{"--spawn",arrival->spawn_at});
+            if(!arrival->spawn_yaw.empty()){ // ==== skate 1 / 2 physics ==== (its reload keeps the heading too)
+                for(std::size_t i=3;i+1<arguments.size();){if(arguments[i]=="--spawn-yaw")arguments.erase(arguments.begin()+i,arguments.begin()+i+2);else ++i;}
+                arguments.insert(arguments.end(),{"--spawn-yaw",arrival->spawn_yaw});}
             arguments.insert(arguments.end(),{"--menu-open","0"});
             arrival.reset();continue;
         }

@@ -775,6 +775,11 @@ make a local exe file drag it on gives the hwid and username if it can get it fr
 - Limits: a custom build can leave the line out or seal anything into it (only a sealed demo is trustworthy); lose demo-id.key and
   no owner line can be read again.
 
+## The physics a run was skated on (2026-12-23, branch s12-option)
+
+`set physics_set skate2|skate1`, and the file's first line `S3DEMO 3`, for a run on another game's physics; a Skate 3 run has neither and
+its bytes are as before. Why, and what happens where that game is missing: `PHYSICS_SET_OPTION.md`.
+
 ## The Mods > Other switches a run had on (2026-12-22, branch demo-mod-options)
 
 Two demos of the same evening (a no comply backflip, a pop chain; build 563566, DownTown) came up "not verified", both from tick

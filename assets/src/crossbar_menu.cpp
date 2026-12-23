@@ -822,13 +822,15 @@ std::u16string CrossbarMenuModel::option_helper_description() const { // 0x8261E
     if (level_ == 2) {
         const int kind = sub_option_kind();
         if (kind == 2 && !mode_->variants.empty()) // ==== online ==== Host Actions: privacy, custom physics (a server with it), the lobby code (below)
-            return sub_option_ == 0 ? localize(tables_->sub_option_helpers[2][1])
-                 : sub_option_ == 1 && facts.online_custom_physics >= 0
-                     ? localize(facts.online_custom_physics > 0 ? "##Players skate with their own physics settings (Realistic Mod). A puts everyone back on stock physics"
-                                                                : "##Lets players skate with their own physics settings (Realistic Mod) instead of stock physics")
-                 : facts.tournament_offered && sub_option_ == num_sub_options() - 1 // ==== tournament ====
-                     ? localize("##A double elimination bracket for up to 32 players, one against one, a match at a time")
-                     : localize("##Friends join with this code: Online Challenge Map, Sessions. A copies it");
+            switch (host_action(sub_option_)) {
+            case HostAction::custom_physics:
+                return localize(facts.online_custom_physics > 0 ? "##Players skate with their own physics settings (Realistic Mod). A puts everyone back on stock physics"
+                                                                : "##Lets players skate with their own physics settings (Realistic Mod) instead of stock physics");
+            case HostAction::physics_set: return localize("##Which game's physics everyone in this session skates on"); // ==== skate 1 / 2 physics ====
+            case HostAction::lobby_code: return localize("##Friends join with this code: Online Challenge Map, Sessions. A copies it");
+            case HostAction::tournament: return localize("##A double elimination bracket for up to 32 players, one against one, a match at a time");
+            default: return localize(tables_->sub_option_helpers[2][1]);
+            }
         if (kind >= 0 && static_cast<std::size_t>(kind) < tables_->sub_option_helpers.size() && sub_option_ >= 0 && sub_option_ < 6)
             return localize(tables_->sub_option_helpers[static_cast<std::size_t>(kind)][static_cast<std::size_t>(sub_option_)]);
         return {};
@@ -846,7 +848,11 @@ int CrossbarMenuModel::num_sub_options() const { // GetNumSubOptions 0x8261DB48:
     // ==== online ==== Host Actions (kind 2: Allow / Disable Challenge Proposals, Make Session Private / Public, Reset All
     // Objects). HOST: the Skate 2 port's servers have no challenge proposals and no shared object reset, which leaves the
     // privacy row; ==== custom physics ==== Allow / Disable Custom Physics under it on a server with that option.
-    if (kind == 2 && !mode_->variants.empty()) return 1 + (facts.online_custom_physics >= 0) + (facts.online_code != 0) + facts.tournament_offered; // ==== lobby codes ==== and the lobby code (==== tournament ==== last)
+    if (kind == 2 && !mode_->variants.empty()) { // ==== lobby codes ==== and the lobby code (==== tournament ==== last)
+        int lines = 0;
+        while (host_action(lines) != HostAction::none) ++lines;
+        return lines;
+    }
     int n = 0;
     for (const auto& label : tables_->sub_option_labels[static_cast<std::size_t>(kind)]) if (!label.empty()) ++n;
     // Kind 0 (skate.Park) drops the last entry (Tutorial) unless the game-mode word 0x830B7AE8 is 1.
@@ -854,18 +860,25 @@ int CrossbarMenuModel::num_sub_options() const { // GetNumSubOptions 0x8261DB48:
     if (kind == 0 && mode_->key != "Career") --n;
     return n;
 }
+CrossbarMenuModel::HostAction CrossbarMenuModel::host_action(int index) const {
+    const std::pair<HostAction, bool> lines[] = {{HostAction::privacy, true}, {HostAction::custom_physics, facts.online_custom_physics >= 0}, {HostAction::physics_set, facts.online_physics_set >= 0},
+                                                 {HostAction::lobby_code, facts.online_code != 0}, {HostAction::tournament, facts.tournament_offered}};
+    for (const auto& [line, shown] : lines) if (shown && index-- == 0) return line;
+    return HostAction::none;
+}
 std::u16string CrossbarMenuModel::sub_option_name(int index) const { // GetSubOptionName 0x8261DE88
     const int kind = sub_option_kind();
     if (kind < 0 || static_cast<std::size_t>(kind) >= tables_->sub_option_labels.size() || index < 0 || index >= 6) return {};
     if (kind == 4 && index == 0 && facts.trick_analyzer) return localize("ID_CROSSBAR_TRICK_ANALYZER_OFF");
     if (kind == 4 && index == 1 && facts.manual_meter) return localize("ID_CROSSBAR_MANUAL_METER_OFF");
-    if (kind == 2 && !mode_->variants.empty() && index == 1 && facts.online_custom_physics >= 0) // ==== custom physics ==== what the row does next, as the privacy row
-        return localize(facts.online_custom_physics > 0 ? "##Disable Custom Physics" : "##Allow Custom Physics");
-    if (kind == 2 && !mode_->variants.empty() && facts.tournament_offered && index == num_sub_options() - 1) return localize("##Start a Tournament"); // ==== tournament ====
-    if (kind == 2 && !mode_->variants.empty() && index == (facts.online_custom_physics >= 0 ? 2 : 1) && facts.online_code) // ==== lobby codes ==== A copies it (pause_menu_host.hpp)
-        return localize("##Lobby Code: " + std::to_string(facts.online_code) + (facts.online_code_copied ? " - Copied" : ""));
-    if (kind == 2 && !mode_->variants.empty()) // ==== online ==== the label is what the row does next
-        return index == 0 ? localize(facts.online_private ? "ID_ONLINE_HUB_MAKE_PUBLIC_SLOT" : "ID_ONLINE_HUB_MAKE_PRIVATE_SLOT") : std::u16string();
+    if (kind == 2 && !mode_->variants.empty()) switch (host_action(index)) { // ==== online ==== the label is what the row does next
+        case HostAction::privacy: return localize(facts.online_private ? "ID_ONLINE_HUB_MAKE_PUBLIC_SLOT" : "ID_ONLINE_HUB_MAKE_PRIVATE_SLOT");
+        case HostAction::custom_physics: return localize(facts.online_custom_physics > 0 ? "##Disable Custom Physics" : "##Allow Custom Physics"); // ==== custom physics ====
+        case HostAction::physics_set: return localize(facts.online_physics_set == 1 ? "##Physics: Skate 2" : facts.online_physics_set == 2 ? "##Physics: Skate 1" : "##Physics: Skate 3"); // ==== skate 1 / 2 physics ====
+        case HostAction::lobby_code: return localize("##Lobby Code: " + std::to_string(facts.online_code) + (facts.online_code_copied ? " - Copied" : "")); // ==== lobby codes ==== A copies it (pause_menu_host.hpp)
+        case HostAction::tournament: return localize("##Start a Tournament"); // ==== tournament ====
+        case HostAction::none: return {};
+    }
     return localize(tables_->sub_option_labels[static_cast<std::size_t>(kind)][static_cast<std::size_t>(index)]);
 }
 bool CrossbarMenuModel::move_sub_option(int delta) { // StartHub ReceiveInput 0x8261B560, level 2: up/down wrap
