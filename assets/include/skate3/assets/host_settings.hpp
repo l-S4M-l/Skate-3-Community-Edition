@@ -66,6 +66,7 @@ struct HostSettingsScreen {
     // see the game when changing it") the host moves the list to the left edge at a smaller size (OptionsScreen::render_list) and
     // leaves the pause blur out while this screen is open (PauseMenuHost): the picture behind shows each change at once.
     bool side_bar = false;
+    bool in_video_settings = false; // ==== hdr ==== an entry at the end of Video Settings (user 2026-12-23: "put it in video settings"); with listed = false
     std::vector<HostSettingRow> rows;
     std::string key() const { return owner + "/" + id; }
 };

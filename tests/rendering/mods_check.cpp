@@ -30,6 +30,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 using namespace skate3;
 namespace fs = std::filesystem;
@@ -1680,11 +1681,14 @@ int main() {
         check(has(u"Live") && render::host_lighting().live_reflections && !render::host_lighting().baked_reflections,
               "Reflections: back to Live");
         press(assets::FeInput::down); // Foliage Season
-        for (int step = 0; step < 3; ++step) press(assets::FeInput::right);
-        check(has(u"Autumn") && render::host_lighting().foliage_season == 3 &&
-                  read(priv / "mod-data" / "graphics-overhaul" / "storage.txt").find("foliage_season\ts:autumn") != std::string::npos,
-              "Autumn reaches the renderer and persists with the Graphics Overhaul settings");
-        press(assets::FeInput::right);
+        // (map.frag host_season reads the numbers: 1 spring .. 4 winter, 5 Cherry Blossom)
+        for (const auto& [label, saved, number] : std::initializer_list<std::tuple<std::u16string_view, const char*, int>>{
+                 {u"Spring", "spring", 1}, {u"Summer", "summer", 2}, {u"Autumn", "autumn", 3}, {u"Winter", "winter", 4}}) {
+            press(assets::FeInput::right);
+            check(has(label) && render::host_lighting().foliage_season == number &&
+                      read(priv / "mod-data" / "graphics-overhaul" / "storage.txt").find(std::string("foliage_season\ts:") + saved) != std::string::npos,
+                  "Each season reaches the renderer and persists with the Graphics Overhaul settings");
+        }
         press(assets::FeInput::right);
         check(has(u"Cherry Blossom") && render::host_lighting().foliage_season == 5 &&
                   read(priv / "mod-data" / "graphics-overhaul" / "storage.txt").find("foliage_season\ts:cherry_blossom") != std::string::npos,
@@ -2137,6 +2141,7 @@ int main() {
         tap(b);
         check(assets::take_debug_camera_state() == false && !assets::lamp_editor_panel().paint_mode &&
               render::glow_paint_layers()->contains("downtown/neon-sign"), "leaving the editor keeps the glow active");
+        check(assets::host_graphics().street_lamps == 1, "leaving Glow Painter restores Street Lamps Auto");
         assets::set_debug_camera_active(false);
         load_district("Plain",0);
         pump();
@@ -2245,6 +2250,22 @@ int main() {
         check(has(u"Loaded") && fs::is_regular_file(graphics_data / "skies" / "Big Sky.exr") && assets::host_graphics().sky.ends_with("Big Sky.exr") &&
                   assets::host_graphics().dynamic_lighting && assets::host_graphics().god_rays > 0.f && assets::host_sky_status() == "ready",
               "Loading the shipped Big Sky copies its sky into skies/, turns on Dynamic Lighting and God Rays, and the EXR decodes");
+        // every shipped look leaves Street Lamps on Auto (the night ones forced On, which stayed with the next sky picked), and Auto lights
+        // the night looks only. The list once round, from Big Sky back to it; null: the two saved above
+        struct Look { const char* sky; bool night; };
+        for (const auto& look : {Look{"Bright Morning.exr", false}, Look{}, Look{}, Look{"Moonlit Night.exr", true}, Look{"Golden Hour.exr", false},
+                                 Look{"Moonlit Night.exr", true}, Look{"Overcast.exr", false}, Look{"Red Night.exr", true}, Look{"Sunny Day.exr", false}, Look{"Big Sky.exr", false}}) {
+            press(assets::FeInput::up); // Saved Preset
+            press(assets::FeInput::right);
+            press(assets::FeInput::down); // Load Preset
+            if (!look.sky) continue;
+            press(assets::FeInput::select);
+            assets::host_graphics_settle();
+            const auto lighting = render::host_lighting();
+            check(assets::host_graphics().sky.ends_with(look.sky) && assets::host_graphics().street_lamps == 1 && lighting.sky &&
+                      render::host_lamp_strength(lighting, true) == (look.night ? 1.f : 0.f),
+                  std::string("a shipped look with ") + look.sky + ": Street Lamps Auto, " + (look.night ? "lit" : "off"));
+        }
         press(assets::FeInput::up); // Saved Preset: back to Campus Night for the checks below
         press(assets::FeInput::right);
         press(assets::FeInput::right);

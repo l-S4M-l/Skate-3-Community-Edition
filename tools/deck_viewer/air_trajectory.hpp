@@ -107,7 +107,7 @@ struct SelectorSettings {
     std::vector<std::uint32_t> words() const;
 };
 // physics_mode <mode> GrindLockDist (air_phase/input.rs AirSettings, the
-// SelectorInput grind_lock_distance of that mode: easy/normal/hardcore/motorized/test).
+// SelectorInput grind_lock_distance of that mode: easy/normal/hardcore/test).
 float grind_lock_distance(const anim::StockCollections&, const char* mode);
 
 // ---- prediction.rs ----

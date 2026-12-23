@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 // TU3 post-effect set 286 (PostFX 0x827F4D28 when RenderMan+0x34786 = the world's IsSkatePark; the set's 0x10 bit is cleared
 // unconditionally at 0x827F4FFC, so 0x10E runs): effect 0x100 (0x827F2688, `postfx_visualfxPS`), effect 8 (0x827EE4D8:
 // `bloom_dof_motionblur_dof_dowsamplePS`, `bloom_dof_tap9dofMotionBlurPS`, `bloom_dof_tap9dofPS`) and the full uber (ApplyUber
@@ -42,8 +43,10 @@ float tu3_stencil(vec2 uv) { // the stencil byte / 255 (r.z of the D24S8-as-8888
     return texelFetch(marks, clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1), 0).r;
 }
 
+#include "hdr_math.glsl"
 void main() {
     const int stage = int(pc.target.z);
+    const bool hdr = (int(pc.target.w) & 2) != 0; // ==== hdr ==== what lies above white is kept, as in bloom.frag
     // VS o0.zw / o1: the quad's uv at the pixel centre (D3D9-style: j / W, the NDC of the pixel's centre there; HOST: Vulkan puts
     // that NDC at (j + 0.5) / W), o0.xy = uv + f_uvOffset (half a texel of the target: the texel centre = gl_FragCoord / size).
     const vec2 raw = gl_FragCoord.xy / pc.target.xy;
@@ -58,6 +61,7 @@ void main() {
         r2.z = tu3_stencil(r0.xy);                                   //  4 tfetch2D r2, tf1 (f_depth_texture): stencil byte
         r4.xyz = texture(src0, r0.xy).xyz;                           //  5 tfetch2D r4.xyz, tf0 (f_screen_texture)
         r3.xyz = texture(src1, r0.xy).xyz * u.misc.x;                //  6 tfetch2D r3.xyz, tf3 (f_bloom_texture)
+        if (hdr) r4.xyz *= hdr_highlight(max(r4.x, max(r4.y, r4.z)) * c253.z);
         r3.xyz = r4.zxy * c253.z + r3.zxy;                           //  7
         r0.y = tu3_depth(r0.xy);                                     //  8 dp3 r0.y, r2.ywx, c254.xyz
         r6.zw = u.vfx[2].yx - u.vfx[1].yx;                           //  9 add r6.zw, c2.yyyx, -c1.yyyx
@@ -343,13 +347,14 @@ void main() {
         r1.xyz = r3.xyz * r1.xyz - r0.xyz;                           // 40
         r0 = r2.z * r1 + r0;                                         // 41
         vec3 c = clamp((r0 * c5).xyz, 0.0, 1.0);                     // 42 mul oC0, r0, c5 (alpha: HOST, see above)
-        if (pc.target.w > 0.5) { // ==== colour grade toggle ==== HOST: the map's colour cube, exactly as bloom.frag's fast uber applies it
+        const vec3 over = hdr ? max((r0 * c5).xyz - 1.0, vec3(0.0)) : vec3(0.0);
+        if ((int(pc.target.w) & 1) != 0) { // ==== colour grade toggle ==== HOST: the map's colour cube, exactly as bloom.frag's fast uber applies it
             vec3 lp = clamp(vec3(c.g, 1.0 - c.r, c.b), 0.0, 1.0) * 31.0;
             float lz = floor(lp.z);
             vec2 la = vec2((lp.x + 0.5 + 32.0 * lz) / 1024.0, (lp.y + 0.5) / 32.0);
             vec2 lb = vec2((lp.x + 0.5 + 32.0 * min(lz + 1.0, 31.0)) / 1024.0, (lp.y + 0.5) / 32.0);
             c = mix(texture(colour_lut, la).rgb, texture(colour_lut, lb).rgb, fract(lp.z));
         }
-        out_colour = vec4(clamp(c, 0.0, 1.0), 1.0);
+        out_colour = vec4(clamp(c, 0.0, 1.0) + over, 1.0);
     }
 }

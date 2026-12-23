@@ -17,7 +17,8 @@ the Graphics Overhaul page kept short with submenus.
 
 ## map.frag (after the lamps' glow, before the output)
 
-- `host_night()`: 1 - smoothstep(0.25, 0.5, host_sky_level()) with a custom sky, 0 with the retail sky (as Street Lamps' Auto).
+- `host_night()`: 1 - smoothstep(0.25, 0.5, host_sky_level()) with a custom sky, 0 with the retail sky (Street Lamps' Auto had the same
+  numbers until 2026-12-23: STREET_LAMPS.md, last section).
 - Window lights: window glass on upright surfaces (|n.y| < 0.35), cells 1.8 m wide x 2.6 m high in the facade's plane, a hash of the
   cell (and its 50 m block) lights 34 % of them, a dark frame round each cell, warm (1.0, 0.78, 0.48)..(0.95, 0.9, 0.8), +0.16..0.28
   in display space x night.
@@ -175,7 +176,7 @@ A HOST display choice, the overhaul's Lighting page (with Sun Rays): God Rays (o
 ### At night: shafts under the street lamps (2026-12-16; user: "i also want the godrays to effect the lamps at night")
 
 Same toggle and strength. With Street Lamps not Off and a dark custom sky (level below 0.375; the retail sky is day) the sun's rays give
-way to lamp shafts (`fit_lamp_rays`, lamp_rays.frag): the 16 lamps nearest the camera within 45 m, fading out before they leave the set.
+way to lamp shafts (since 2026-12-23 where Auto has the lamps more than half lit, `host_lamp_dusk` > 0.5) (`fit_lamp_rays`, lamp_rays.frag): the 16 lamps nearest the camera within 45 m, fading out before they leave the set.
 The god ray image holds 4 x 4 depth tiles of 512 (140 degrees, along the lamp: down, a spotlight its own way; 10 m of the map's casters,
 leaves cut out), redrawn only when the set or the casters change. Half size, 10 steps a lamp through its cone, same blur and blend as
 above (at most 0.5). Colour: the lamps' own, else Lamp Temperature's. Lamps only of the map (no skater, props, Christmas lights).

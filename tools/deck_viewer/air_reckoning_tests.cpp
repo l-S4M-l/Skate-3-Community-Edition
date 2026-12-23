@@ -217,6 +217,7 @@ int main(int argc, char** argv) {
             Words words;
             std::string token;
             while (row >> token) words.push_back(static_cast<std::uint32_t>(std::stoul(token, nullptr, 16)));
+            if (name == "modes") { words.at(6) = words.at(0); words.at(7) = words.at(1); } // retail's Motorized: the port has Easy there
             ++settings_checked;
             const auto it = expected_settings.find(name);
             if (it == expected_settings.end() || it->second != words) {

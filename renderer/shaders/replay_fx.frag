@@ -11,7 +11,7 @@ layout(push_constant) uniform ReplayFxPush {
     vec4 balance; // x temperature, y tint, z the image's width / height, w the frame shape (width / height, 0 = the image's)
     vec4 lens;    // x fisheye, y chromatic, z vignette, w scan lines
     vec4 film;    // x grain, y time (s), z the image's height (pixels), w tan(the camera's vertical FOV / 2) (0: the plain barrel)
-    vec4 blend;   // x LUT strength, y overlay opacity, z half the picture's vertical field as seen (radians; the fisheye)
+    vec4 blend;   // x LUT strength, y overlay opacity, z half the picture's vertical field as seen (radians; the fisheye), w 1 = HDR (==== hdr ====)
 } pc;
 layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 out_colour;
@@ -87,7 +87,8 @@ void main() {
     col = (col - 0.5) * pc.colour.y + 0.5;
     const float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
     col = max(mix(vec3(luma), col, pc.colour.z), 0.0);
-    if (pc.blend.x > 0.0) col = mix(col, lut_lookup(col), clamp(pc.blend.x, 0.0, 1.0));
+    const bool hdr = pc.blend.w > 0.0; // the picture may lie above white, and stays there
+    if (pc.blend.x > 0.0) col = mix(col, lut_lookup(col) + (hdr ? max(col - 1.0, vec3(0.0)) : vec3(0.0)), clamp(pc.blend.x, 0.0, 1.0));
 
     // vignette: the corners of the frame darken
     if (pc.lens.z > 0.0) {
@@ -112,5 +113,5 @@ void main() {
         const vec4 o = texture(overlay, c / frame + 0.5);
         col = mix(col, o.rgb, o.a * clamp(pc.blend.y, 0.0, 1.0));
     }
-    out_colour = vec4(clamp(col, 0.0, 1.0), 1.0);
+    out_colour = vec4(hdr ? max(col, vec3(0.0)) : clamp(col, 0.0, 1.0), 1.0);
 }

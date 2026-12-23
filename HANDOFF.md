@@ -41,6 +41,35 @@ SKATE 1'S S.K.A.T.E. GAMES IN PARTY PLAY AND ONLINE (2026-12-23, branch `skate1-
 - NOT checked: a real pad; a whole game to its end; three or four players.
 - Not merged yet, not pushed.
 
+DRIFTY'S GITHUB MAIN e94184e0 MERGED (2026-12-23, branch `drifty-merge-dec23b` from CE main ab2c18e0, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "then push")
+- Drifty's 26 commits since b64334c6: HDR output, foliage seasons that differ, Street Lamps Auto off by day, picked colours seen as picked, street
+  objects solid on foot only while they are there, sound while tabbed out (entries below).
+- Four files clashed; both sides only added lines and both are kept: HANDOFF.md, vk_renderer.hpp (`Options`: `vulkan`, then `hdr`), debug_viewer.cpp
+  (passes both in that order), playtest_config.hpp. Everything else is Drifty's change to the line.
+- Where the two sides meet without a clash: the HDR pass calls `VulkanCompat`'s functions as every pass does, so the Vulkan 1.2 mode has it too; the
+  HUD's HDR brightness (`ui_push.pad[0]`, ui.frag) and the tilt of Skate 2's HUD (`in_w`, ui.vert) use different fields.
+- Fixed with it: three launcher tests did not expect the HDR rows that had joined their sample file (they fail on e94184e0 alone too).
+- Checked: build without warnings, ctest 273 / 273 (-E world_query_candidate), 25 recording tests on skate 3 cpp's research/private, launcher pytest 305
+  passed + test_the_builder_fits_the_window_at_full_size, which fails offscreen on main too. The joined renderer on a software Vulkan driver, validation
+  on, Skate 2's HUD in eight pictures, as 1.3 and as a 1.2 card without dynamic rendering, HDR off and asked for: 0 messages, 0 pixels different from the
+  pictures made before the merge.
+- NOT checked: the whole game (the user was playing, so no hidden run); HDR on an HDR screen in the 1.2 mode; other graphics cards.
+
+NO MOTORIZED DIFFICULTY (2026-12-23, branch `no-motorized` from CE main 0e7c24f8, worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user:
+  "remove the moterized difficulty completly from the game if the game reads the dif value for it set it just to easy")
+- Retail numbers its difficulties 0 Easy, 1 Normal, 2 Hardcore, 3 Motorized, 4 Test. Nothing in the port could pick 3 (Play Mode, Party Play and
+  --physics-mode stop at 2, online sends no difficulty, and the game starts on Easy whatever the save says), but its name, its description and its
+  physics were still loaded. Now every list by that number has Easy in place 3: the menu's texts, the pop heights (`read_deck_profile`), air,
+  grinds, surfaces, bails and `physics_mode_key`. The lists keep their five places, so 0, 1, 2 and 4 mean what they meant.
+- A saved 3 reads as Easy: `save_hooks::read_startup_profile`, and the startup viewer, which refused a save with it.
+- The word stays only where retail's own data is meant: the profile cache's raw copy of the five records (its reader puts Easy in place 3), the
+  tests on recordings of retail, research/.
+- Checked: build without warnings, ctest 272 / 272 (-E world_query_candidate), and 25 of the recording tests ctest skips in a CE worktree, run on
+  skate 3 cpp's research/private: all pass, so Easy, Normal and Hardcore did not move. The air, surfaces and bail tests expect Easy in place 3.
+  NOT run: grind_vs_rust (no University.skate here; the recording's grind numbers for Motorized equal Easy's), the startup viewer on a save with a 3
+  and the game itself (the user was playing).
+
 MUSIC PLAYS ON WHEN YOU PUSH TOO EARLY AFTER GOING BACK (2026-12-23, branch `pp-music-pause` from CE main a3fc87cd, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "can you add a minor cooldown on pausing your music after restarting cause its so easy to press
   teleport back and then press a too early and pause your music")
@@ -134,6 +163,142 @@ VULKAN 1.2 MODE FOR OLDER GRAPHICS CARDS (2026-12-23, branch `vulkan-1-2` from C
   the three maps (2 levels at most), menus 0, Edit Skater 5 px; as a GT 730 0 to 7 px, Edit Skater only the "Compiling shaders" bar; every fallback alone and all at once
   as before, no new validation message; the too-old-card message. Speed: main 526 / 536 fps, joined 527 / 537, as a GT 730 527 / 537. ctest 271 / 271.
 - State: merged into CE main on 2026-12-23 on the user's word ("Merge it"), not pushed.
+JITTERY SOUND WHILE TABBED OUT: FIXED (2026-12-23, branch claude/tabbed-out-audio-e1fa6b, worktree eloquent-swanson-f50490, side session of Core: S3CE;
+  user: "when tabbed out of our game the audio can get jittery sounding start a new chat to fix that"). research/SOUND_PROGRESS.md "2026-12-23".
+- Cause: 43 ms of sound were queued on the device, and for minutes at a time Windows takes sound in bites of 60 ms from a stream that short: 17 ms of
+  silence in every 60. A plain silent stream without the game shows it too. A busy program in front could also keep the sound thread from running.
+- Fix: 85 ms queued while another program's window is in front, 43 ms as before in front (no added delay there), switched while it plays without a
+  gap; the engine's, music's and Replay Editor's output threads run at time-critical priority. The 30 frames a second cap is untouched.
+- Also: on Windows 10 the opt-out of efficiency mode failed as a whole (it has no timer part): it asks again without that part. Not tested on Windows 10.
+- Checked on the real device with the sound at 0 (University: push, ollie, grind, music, ambience; two rounds), times the sound ran dry, before -> after:
+  visible behind another program 1 / 2 -> 0 / 0, covered 33 / 25 -> 0 / 0, minimised 10 / 28 -> 0 / 0; processor full 115 / 188 -> 0 / 0.
+  Merged with the foliage seasons (14f98828): full build 0 warnings, ctest -E world_query_candidate 271 / 271. The window states were measured before that merge, which touches no sound code.
+- NOT checked: by ear; with the game in front (no run took the focus: by the code it keeps the 43 ms, and `audio_out_tests` holds it to that); why
+  and when Windows changes to 60 ms bites, so whether it can happen in front too (`last_run.log`: "AUDIO_ENGINE output: ... ran dry K times"
+  tells); the Replay Editor's own sound tabbed out (same change, by reading).
+- State: on main, pushed 2026-12-23 (user: "push hdr and sound fix and trees now"), with the preset file renamed to driiftys-look.txt.
+FOLIAGE SEASONS THAT DIFFER, AND SNOW ON THE WINTER TREES (2026-12-23, branch claude/foliage-seasons-9bb90d, side session of Core: S3CE; user:
+  "can u make the trees actually change with the foliage season stuff summer and spring do the same thing and i want the snow on winter
+  trees"). research/modding/FOLIAGE_SEASON.md.
+- Cause: the tint found leaves by the lit pixel's green over red, which missed most of Downtown's and Industrial's main tree, and mixed in at
+  0.66; it only looked at two tree effects, so University's hill pines and every plant of Skate 1 never changed.
+- Now: a plant is known by its texture's name (`render::plant_kind`: leafy, evergreen, wood; flag bits 16..17 of a world material, so read a look
+  slot through `visual_material_flags::look_slot`), a leaf by its own texel. Spring light yellow-green, Summer deep green, Autumn gold / orange
+  / red by place with pines, palms and most hedges green, Winter withered leaves and dark pines with snow on the upper side of leaves and
+  branches and patches on one side of the trunks. Skate It's trees too. Original and Cherry Blossom are the code they were.
+- The season code is in the shader only while one of the four is on (map.frag OFF_SEASON, bit 27 of the frame mask). `SKATE3_SHADER_SALT` had that
+  bit and moved (research/SHADER_LEAN.md).
+- Tried and left out: bare winter trees (the leaf cards have no branches painted behind the leaves).
+- Checked: build/game Release, all targets, no warnings; ctest -E world_query_candidate 270 / 270 (new: `test_foliage_season_plants` in
+  rendering_scene, every season by name in mods_builtin). Hidden runs, pictures of every season before and after: University's plaza,
+  Downtown (three spots, one at night), the plaza at night and at sunset, two spots in Skate 1, a forest in Skate 2 (its painted mountains had
+  turned white: rock is no plant now). GPU, Downtown's trees, 1440p, Original, main and this running at the same moment: 3.02 / 3.50 ms (best
+  window / median) against 3.00 / 3.66, this one still on a shader set with the season code in; the set without it has less code. Runs one
+  after the other said nothing (main alone 1.6 .. 4.3 ms: other work on the card).
+- NOT checked: by hand and in motion (the snow hangs on the texture, so it should not swim); what a season itself costs on the GPU; Winter with the
+  Weather mod's snow falling; Skate It in a picture; that Original and Cherry Blossom are the same to the pixel (by reading they are);
+  --validation; mirrors and water, the Replay Editor (the same shader); DLC maps and parks. Baked Cube Maps' pictures keep the original trees.
+- State: on main, pushed 2026-12-23.
+STREET LAMPS AUTO: OFF BY DAY (2026-12-23, branch claude/lights-auto-6cad09, side session of Core: S3CE; user: "the toggle auto for the
+  lights dont work they just stay on"). research/modding/STREET_LAMPS.md, last section.
+- Cause 1: Auto's rule was a switch at one Sky Brightness step: off at -1, fully lit at -2, whatever the sky picture. Sunny Day at -2 (blue sky,
+  sun, shadows) had the University's 64 nearest lamps lit, and London's painted lanterns.
+- Cause 2: the shipped Moonlit Night and Red Night looks set Street Lamps to On, and a sky picked after them kept it. The user's own settings
+  were Moonlit Night's, one step darker.
+- Fix: off down to -2, coming on at -3 (dusk, 0.68), fully lit from -4 down. One rule (`render/host_sky.hpp` host_lamp_dusk /
+  host_lamp_strength) where there were five copies; the shaders get the strength in host_lamp_params.y. The two looks are on Auto.
+- Not the cause: the Lamp Editor and Glow Painter put the saved mode back on closing (tested), a map change starts them off.
+- A night sky still lights the lamps on Auto, as it should: with Moonlit Night showing, Auto and On look the same.
+- Checked: build/game Release, all targets, no warnings in anything touched; ctest -E world_query_candidate 270 / 270 (new cases in
+  host_graphics_sky_files: the rule; mods_builtin: every shipped look, leaving Glow Painter). Hidden runs with --validation, 0 messages:
+  University and London (Skate It, Glow Painter lanterns) before and after, day, dusk and night, On by day, Off at night, On -> Auto from the
+  menu and from the Advanced Editor's Lamps row, both at once. The night looks look the same as before.
+- NOT checked: by hand; the skater's lamp shadows and the lamp shafts at dusk (-3) in motion. `host_night()` (neon, water, fog at dusk) keeps
+  its old numbers, so at -2 those still draw as at night.
+- State: merged into main and pushed 2026-12-23.
+INVISIBLE BUT SOLID STREET OBJECTS: FIXED (2026-12-23, branch claude/nifty-sammet-e8089f, side session of Core: S3CE; user: "alltough some
+  dmos spawn in the game but invisible with collition and its rlly annoying", which maps: "Skate 3 maps"). research/WORLD_DMOS.md section 6.
+- Cause: the copy of the world used on foot and by the respawn held every street object of the map as solid, spawned or not: online on a Skate 3
+  map (they are taken away; 24 of 24 around the arrival stayed), and offline in the busiest parts of Downtown, where more than the 49 objects
+  retail keeps live are near (up to 45 at once). On the board it was right.
+- What that did on foot: you stood on, stepped onto and landed on things that are not there (a missing quarter pipe deck carried the skater like the
+  real one), and walked squeezed beside them. It was NOT a wall for a walk into a thin object: a missing bench, rack, barrier or vending machine let him
+  through before too, as an object's body does the blocking. So if the user still walks into something invisible, it is another bug: ask which.
+- Fix: a street object is solid on foot only while it is spawned (`BoardWorld::StreetObject`, `show_street_objects`), switched in the census turn.
+- Retail's full pool ported with it (826B9D58, 82C4A130): with 49 live, a new object takes the place of the one with the lowest priority, from
+  the game's own data (benches, rails, ramps first, rubbish bags last, less with distance). Before, the first 49 kept their places until
+  100 m away. So at Downtown's plaza the benches around are there now and some small rubbish close by is not. PROVISIONAL: without
+  retail's camera part (an object in front of the camera counts more), as a demo does not keep the camera for every tick.
+- Also: travelling to another Skate 3 map while online now takes that map's street objects away too (one flag served every map).
+- New dev switch: `SKATE3_DMO_SOLID_CHECK=N` lists, every N frames, objects within 75 m that are solid and not drawn, or drawn and not solid.
+- Checked: build/game Release, all targets, clean; ctest -E world_query_candidate 269 / 269 (new cases in `world_dmos_census` and
+  `board_world_split_query_runs`). Hidden runs on foot, before and after: Downtown 45 -> 0 and 20 -> 0, two more Downtown places, four in
+  University, two in Industrial and AGPark 0 -> 0; pictures of a Downtown bench that was solid and not drawn, now drawn. Two teleports in
+  Downtown and a travel from University: 0. Skate It X Games: 0. A real online game on a local
+  server (throwaway key): 24 -> 0. Walk, run, sprint, jump and grab at objects that are there: old build
+  against new, 20 runs (trash can, bench, bike rack, barrier), identical in every position and state.
+- Ruled out: opacity stuck at 0 (0 hits in every run), missing textures (the five objects the log names are drawn), the switch to a map's own shaders (the Downtown bench and a University bin are drawn after it), live look swaps (they never renumber the
+  objects' materials, by reading), challenge props (drawn and
+  solid from the same list; on foot they stay solid for up to a second after they go, until the next copy), Skate It (none of the 14
+  levels keeps the collision of an object it does not draw).
+- NOT checked: by hand; the official server; a second player; a demo recorded in a busy part of Downtown on an older build (other objects are live there now,
+  so it can drift). `respawn-timer-bugs` has the census that stands still after a respawn: until it is merged, objects around the
+  new place are missing there (on foot too now, instead of invisible and solid).
+- Frame time, Downtown's plaza on foot, uncapped, two rounds in turn: 4.29 / 4.80 ms before, 4.45 / 5.43 after. The census itself went from 0.01 to
+  0.11-0.13 ms a frame on average, 3.5-3.8 ms in a frame that swaps objects (32 in 900 frames, 1 before); one 24.8 ms prop upload in one
+  round. Only where more than 49 objects are near; elsewhere the census changes as often as before. The new check costs nothing when off.
+- Open, as before: an object knocked away stays solid on foot at its old place until it is at rest.
+- Merged with origin/main b64334c6 (4ab19573; only HANDOFF.md clashed) and checked again on the merged code: build/game Release, all targets, clean;
+  ctest -E world_query_candidate 270 / 270; main's rule against this one: University online on a local server 24 -> 0, Downtown's plaza 45 -> 0; at
+  objects that are there (bench, bike rack, barrier; walk, run, jump, grab) 12 of 12 runs identical. One grab differed at first: the PC was
+  full and the old build's first world copy landed at frame 185 instead of 0..15; three repeats of each build were identical.
+- Together with HDR (next entry), built and checked by the hub chat (Core: S3CE) on b64334c6: build/game Release, all targets, no warnings; ctest -E world_query_candidate
+  271 / 271; Downtown's plaza on foot: 0 solid and not drawn in 45 of 45 readings; University with HDR off and on, Downtown with HDR auto: --validation 0 messages, pictures right.
+- State: on main, pushed 2026-12-23 15:23 with HDR.
+HDR OUTPUT, AND WHY NVIDIA CLIPS LOOK WRONG (2026-12-23, branch claude/unruffled-wescoff-e63c19, side session of Core: S3CE; user: "i want you to
+  work on full hdr support because when playing on rpcs3 all my clips would look terrible and overexposed when clipping with nvidia", "make sure
+  it auto toggles on or off if user has hdr on and also calibrates itself to the users calibration already"). research/HDR_OUTPUT.md.
+- Game Settings > Video Settings > HDR (the last row, opens its page; user: "put it in video settings"), the launcher, config.ini `hdr` (auto by default / on / off), `hdr_white`, `hdr_peak`, `hdr_hud`; `--hdr`. Auto follows Windows' HDR
+  on the window's screen, while playing too. White is Windows' SDR brightness, the peak the player's own Windows HDR Calibration.
+- Up to white the picture is Skate 3's as before; above it shows what the last colour step (x 1.41) used to cut off. The scene and its pipelines are
+  untouched (one line of noise in map.frag, off in SDR): no new world shader variants. The passes after it have a second, 16-bit set (vk_renderer.cpp
+  `HdrPost`, `swap_hdr`), then hdr_output.frag. S4M's slim pipelines can merge over it: marks `==== hdr ====`.
+- Render Video, screenshots, thumbnails and photos are the SDR picture whatever the screen shows.
+- Clips, proven on the user's own (08:56): with Windows' HDR on, NVIDIA's desktop recording is an HDR file, an SDR game in it at 400 nits where players take 203
+  as white (overexposed), its range tag wrong besides. HDR off in the game does not help; Windows' HDR off (Win+Alt+B) should (inferred from the older
+  clips: SDR, not overexposed), and the game follows. The NVIDIA App has no SDR / HDR choice.
+- Checked (RTX 3070, driver 621.40, hidden runs): HDR off against the exe before, tick-paced stills, 0 of 921,600 pixels different: University, DownTown,
+  StartPark (parks' post effects), University with Golden Hour. A screenshot taken with HDR on: 0 different from HDR off (with Live Reflections: 1 to 2 of 255 in the glass). The 10-bit image the screen
+  gets (`SKATE3_HDR_DUMP`) against the SDR picture, below white: mean 0.3 .. 0.6 of 255, 99.9 % under 2.7 (University, Golden Hour, a park, San
+  Vanelona); where SDR is pure white, up to 778 nits. HDR switched on and off four times in play, the HDR page, the Replay Editor, 70 % resolution
+  scale: right. --validation in every HDR run: 0 messages. GPU time, University 1440p, two rounds in turn beside other chats' games: before 3.03 / 2.94 ms, HDR
+  off 2.76 / 3.02, HDR on 3.12 / 3.15. build/game Release, all targets, no warnings; ctest -E world_query_candidate 269 / 269 (new: `hdr_output`).
+- Checked on the user's screen (DXGI Desktop Duplication): an SDR and an HDR window side by side give the same light up to white (400), then the HDR one goes on past 1100.
+- Merged with main b64334c6 (S4M's slim shaders, faster compiles, the RTX 50 fix; 2026-12-23): one code conflict, bloom_pass (his smaller area and the HDR pipeline, both kept).
+  map.frag is main's and the HDR noise's two lines; the character generator is as 65c6224c left it; HDR on asks for the same shader sets as HDR off. Checked on the merged build
+  (RTX 3070): all targets clean, no warnings, ctest -E world_query_candidate 271 / 271; HDR off against a build of plain main: University, StartPark and Golden Hour 0 pixels
+  different, DownTown only the HUD ring's fade (main differs from itself there as much); HDR on right at Golden Hour and in the park, --validation 0 messages; no
+  speed difference with HDR off (research/HDR_OUTPUT.md 6). NOT checked: an RTX 50 card.
+- NOT checked: how it looks to the eye (the user judges); Windows' HDR switched or the window moved to the other screen while playing (the same
+  code as the setting's switch); Skate 1's and Skate It's worlds, movies, the Advanced Editor's Replay FX, a fisheye, Hall of Meat's bones and Render
+  Video in HDR (the last is SDR by construction); an AMD or Intel card; the launcher's window (no PyQt5 here: only its file reader was tested); an NVIDIA clip.
+- Open: a clip of the game itself (full screen, HDR off in the game) with Windows' HDR on; Auto HDR for rpcs3.exe tried off.
+- The user on the menu screenshot ("that pic looks far too bright"): plain Skate 3 at noon with the mods off, as bright in the build before any HDR work (42.7 % average light in
+  both). Then: "oh then dont worry as long as the hdr works as intended idc". Nothing changed for it.
+- State: on main as one commit, pushed 2026-12-23 15:23 with the invisible street objects fix (user: "nvm i want you to push both at 3.23"). Combined checks: the entry above.
+PICKED COLOURS ARE SEEN AS PICKED: DARK CUSTOM HAIR NO LONGER TURNS BEIGE (2026-12-23, branch dark-custom-colours, worktree
+  skate3-ce-dark-colours; user: "Do this task here: Fix dark custom hair colours turning beige"). research/modding/CUSTOM_COSMETICS.md
+  "Recolouring and hex colours".
+- Cause: a picked #RRGGBB was used as the shader's tint, and the character programs end on a square root: every picked hair, skin and masked
+  clothing colour was seen lighter than its code, and near black landed on the grey hair preset with its bright highlight.
+- Fix: only the picker translates (sliders, code row, typed code); the record keeps the tint, so saved skaters, setups, saves and online peers
+  look exactly as before. Items tinted whole (pack items, shoes, decks) were right and are unchanged.
+- The highlight of a dark hex colour keeps the picked hue (`colour_tones`): it took the nearest preset's ratio per channel, which made near
+  black olive and dark brown orange. Only saved custom colours whose old code was under #333333 change by this, to the truer highlight.
+- Checked: ctest custom_cosmetics (new: near black dark in both tones, a preset's own tint keeps its two tones); in Edit Skater, hidden.
+- Not checked: the skin and clothing sliders by eye in the game (same code path as the hair).
+- State: on main, pushed 2026-12-23 after HDR and the street objects fix. On top of those two: build/game Release, all targets, no warnings; ctest -E
+  world_query_candidate 271 / 271. In the game on the hair, man and woman: near black, dark brown, blonde, red beside the game's black and brown.
 DRIFTY'S GITHUB MAIN f91263c9 MERGED (2026-12-23, branch `drifty-merge-dec23` from CE main 340e7dc2, worktree
   `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "merge driftys commits then push main")
 - Drifty's 30 commits since aa9de6c3: graphics card compatibility (AMD, Intel, a full card, a lost card), Shader Safe Mode, other players' trucks,
