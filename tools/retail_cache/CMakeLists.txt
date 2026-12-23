@@ -59,6 +59,8 @@ if(SKATE3_HAVE_GAME_FILES)
     if(MSVC)
       target_compile_options(skate3_physics_data_tests PRIVATE /W4 /WX /permissive-)
     endif()
-    add_test(NAME physics_data COMMAND skate3_physics_data_tests "${SKATE3_RETAIL_DATA_DIR}/big" "${_cache}")
+    # from the source folder: the finder looks for "skate 2 data" in the folders above, and the build folder is too deep for it
+    add_test(NAME physics_data COMMAND skate3_physics_data_tests "${SKATE3_RETAIL_DATA_DIR}/big" "${_cache}"
+      WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
   endif()
 endif()

@@ -205,7 +205,8 @@ void with_copy(PhysicsSet set, const fs::path& big, const fs::path& cache) {
                   is("MaxAutoBodySpinSpeed", "physics_airstates", "MaxAutoBodySpinSpeed") &&
                   is("Wipeout_GroundXZAcceleration", "physics_wipeout", "Wipeout_GroundXZAcceleration") &&
                   raw(now, "physics_mode", mode, "AutoPushEnabled").at(0) == 0 && raw(now, "physics_mode", mode, "EasyBodySpins").at(0) == 0 &&
-                  raw(now, "physics_mode", mode, "WipeoutCheckForBadLanding").at(0) == 1,
+                  raw(now, "physics_mode", mode, "WipeoutCheckForBadLanding").at(0) == 1 && raw(now, "physics_mode", mode, "JumpHeightOverrideEnabled").at(0) == 0 &&
+                  raw(now, "physics_mode", mode, "Hash_F8CBC0F5FEF2240E").at(0) == 1 && real(now, "physics_mode", mode, "Hash_84CB2F459F3FC811") > 1000.f,
               who + "mode " + mode + " rides on the game's one set");
     }
     const auto curve = raw(now, "physics_wipeout", "default", "Hash_4F08D9BAE6831524"), graph = raw(own, "physics_wipeout", "default", "MaxLandingAngleForWipeoutGraph");

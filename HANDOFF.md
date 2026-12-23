@@ -22,6 +22,25 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 1 / 2 PHYSICS: THE NUMBERS (2026-12-23, branch `s12-data` from 956b9f5d, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-data`; session s12-data for the
+  skate 1 / 2 physics coordinator; user: "add skate 1 and 2 phyics make no mistakes")
+- The three games' tuning data compared, all of it: research/PHYSICS_THREE_GAMES_DATA.md (what differs, the ten that matter most, gestures, graphs,
+  animation timing, what is OPEN) with every value and every named constant in two .tsv files. Read twice by two readers: no difference.
+- `skate3::physics_data` (tools/retail_cache): `load(set, db.big)` = Skate 3's records holding the older game's numbers, read from the player's own copy
+  at run time; `ensure(...)` = the skater, board and camera profile of the set in a cache of its own (`<cache>-skate2`, `-skate1`); `problem(set)` = "" or
+  one sentence for the menu. A value the older game lacks is a row of `kDecisions` with its evidence, or loading stops.
+- Skate 1 and 2 have no Easy / Normal / Hardcore: one set of numbers, so all of Skate 3's modes get it.
+- Nothing calls it yet: the hooks are in graph_skater.cpp:424 (s12-skate2) and main.cpp:3267 (s12-option).
+- Checked at de275d43: built without warnings; `physics_data` test with both real copies passed (13,615 Skate 2 and 2,597 Skate 1 values bit for bit); the
+  578 files of the stock retail cache byte-identical to a build from before.
+- NOT BUILT: the commit after it (three physics_mode values settled from the older games' code; the test runs from the source folder). The full build and
+  ctest were stopped part way on 2026-12-23 because the user's PC was overloaded: 197 of the 214 tests reached had passed, 16 had no program yet, and
+  `physics_data` failed its six mode lines, the new test against the provider library from before the edit (16:56 against 17:16). Next: one build,
+  `ctest -R physics_data` with SKATE1_DATA set, then the whole suite.
+- NOT checked: a game run on either set (needs the hooks). OPEN: the rows of section 7 marked OPEN, above all Skate 1's air spin, turning and bail drives
+  (logic, s12-skate1), Skate 1's camera (Skate 3's for now).
+- State: committed on `s12-data`, not merged, not pushed.
+
 MUSIC PLAYS ON WHEN YOU PUSH TOO EARLY AFTER GOING BACK (2026-12-23, branch `pp-music-pause` from CE main a3fc87cd, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "can you add a minor cooldown on pausing your music after restarting cause its so easy to press
   teleport back and then press a too early and pause your music")

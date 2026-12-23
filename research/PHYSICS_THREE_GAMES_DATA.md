@@ -7,6 +7,8 @@ followed to the end. **OPEN** = not proved; nobody may fill it in by feel.
 
 - Every value: [PHYSICS_THREE_GAMES_DATA.tsv](PHYSICS_THREE_GAMES_DATA.tsv) (1,784 values: class, collection, field, 64-bit key, type, Skate 1, 2, 3).
 - Named code constants of Skate 1 and 2: [PHYSICS_THREE_GAMES_CONSTANTS.tsv](PHYSICS_THREE_GAMES_CONSTANTS.tsv) (904 constants of physics, animation, input and camera).
+- Read twice: once by a Python reader made for this, once by the port's own C++ reader. All 31,491 values the two could compare are the same, bit for bit.
+  The constants were looked up a second time by a separate search; every one agrees.
 - These tables are for reading. The game never reads them: it reads the player's own copy at run time.
 
 ## 1. The short answer
@@ -53,7 +55,7 @@ are RECOVERED, the way the older code uses them follows from the names and from 
 **Nothing: one fixed set of numbers.** Neither game has a class `physics_mode`. What Skate 3 keeps per difficulty sits in the
 older games as single values in the ordinary classes, or as constants in the code.
 
-Skate 3's own `physics_mode/default` record holds Skate 2's numbers: in every row below where Skate 2's value is known, the two are equal.
+Skate 3's own `physics_mode/default` record holds Skate 2's numbers: in every row below where both have a number, the two are equal.
 Skate 3 Normal is that record with 6 values changed: both push limits, the two wobble values, and the two for manual balance.
 
 | Skate 3 `physics_mode` field | What it does | default | Easy | Normal | Hardcore | Motorized | Skate 2 | Skate 1 | Where the older games keep it |
@@ -61,7 +63,7 @@ Skate 3 Normal is that record with 6 values changed: both push limits, the two w
 | `JumpMinHeight` | lowest pop | 1.33 | 1.71 | 1.33 | 1.21 | 1.33 | 1.33 | 1.33 | `physics_jump/default.MinHeight` RECOVERED |
 | `JumpMaxHeight` | highest pop | 1.71 | 1.71 | 1.71 | 1.71 | 1.71 | 1.71 | 1.71 | `physics_jump/default.MaxHeight` RECOVERED |
 | `Hash_BE3F74F978D777E5` | lowest pop out of a manual | 1.33 | 1.53 | 1.33 | 1.33 | 1.33 | 1.33 | 1.33 | the same `MinHeight`: the older games have one lowest pop. INFERRED |
-| `JumpHeightOverrideEnabled` | the animation may set the pop height | true | true | true | false | true | OPEN | OPEN | no such field |
+| `JumpHeightOverrideEnabled` | a fast flick of the stick may raise the pop | true | true | true | false | true | no such thing (false) | no such thing (false) | both older games' `SetTrickHeight` hands on the trick height alone; Skate 3 adds a `JumpHeightOverride` from the flick's speed RECOVERED |
 | `MaxPushDVStart` / `MaxPushDVEnd` | most speed one push adds, slow / fast | 1.5 / 1.5 | 1.5 / 1.5 | 0.6 / 0.5 | 0.5 / 0.25 | 1.5 / 1.5 | 1.5 | 1.5 | `physics_push/default.MaxHumanPushDV`, one value at all speeds RECOVERED |
 | `AutoPushEnabled` | pushes by itself | false | true | false | false | false | no such thing | no such thing | false |
 | `GrindLockDist` | how far a grind pulls you in | 0.9 | 1.35 | 0.9 | 0.15 | 0.9 | 0.9 | 0.9 | `physics_trajectory/default.GrindLockToCentreDist` (`GrindLockToTipDist` is 0) RECOVERED value |
@@ -83,8 +85,8 @@ Skate 3 Normal is that record with 6 values changed: both push limits, the two w
 | `Hash_D978550D6DB4E6F7` | how forgiving that check is | 1 | 1.5 | 1 | 1 | 1 | no such factor (1) | no such factor (1) | INFERRED |
 | `Hash_CC890A3BDCF6290A` | bail when squashed | true | false | true | true | false | always checks | on (`kWipeoutSkeletonSquashedEnabled`) | code RECOVERED |
 | `Hash_2B913C786BEFF4CD` | bail when falling upside down | true | false | true | true | true | has the limits | has the limits | `physics_wipeout/default.Wipeout_AirFallingMinUpY` -0.7, `..MaxAngle` -0.4 in all three; the older games always check. RECOVERED |
-| `Hash_84CB2F459F3FC811` | manual balance: spin speed that triggers help | 4 | 4 | 5 | 2 | 4 | OPEN | OPEN | no such field |
-| `Hash_F8CBC0F5FEF2240E` | manual correcting force | false | false | true | true | false | OPEN | OPEN | no such field |
+| `Hash_84CB2F459F3FC811` | braking in a manual: spin speed from which the correcting force works | 4 | 4 | 5 | 2 | 4 | no such force (never) | no such force (never) | both older games' manual code always hands back a correcting force of zero RECOVERED |
+| `Hash_F8CBC0F5FEF2240E` | braking in a manual: correct the board (true) or end the manual (false) | false | false | true | true | false | neither | neither | true with a speed never reached does neither; only Skate 3's motion graph has `PhysicsWantsManualExit` RECOVERED |
 | `Hash_5548109D7B0CB70C` | bad surfaces count as better ones | false | true | false | false | false | no such field | no such field | false. INFERRED |
 | `MotorEnabled` / `MotorTopSpeed` | motor | false / 0 | false / 0 | false / 0 | false / 0 | true / 90 | no such field | no such field | off |
 
@@ -721,8 +723,8 @@ Every value both games have goes over as it is. For the rest, `tools/retail_cach
 | Skate 1 | `physics_animation` | `HookSoftDmp` | worked out from the spring | S1 physicsskeletondrives.cpp HookSetLinearSoftHips |
 | Skate 1 | `physics_animation` | `ScaleQuicknessAtSpeed` | 1 | no such curve in the class (INFERRED) |
 | Skate 1 | `physics_pumping` | `PumpVsVel`, `PumpVsTime` | 1 | S1 physicspumping.cpp has no such curve |
-| Skate 1 | `physics_trajectory` | `TrajectoryMaxDrop` | never reached | S1 SetupFakeBodyPrediction is given TrajectoryMaxTime only |
-| Skate 1 | `physics_wipeout` | `Wipeout_GrindXZDeck` | never reached | S1 CheckForGrindWipeout has no such test |
+| Skate 1 | `physics_trajectory` | `TrajectoryMaxDrop` | a limit nothing reaches | S1 SetupFakeBodyPrediction is given TrajectoryMaxTime only |
+| Skate 1 | `physics_wipeout` | `Wipeout_GrindXZDeck` | a limit nothing reaches | S1 CheckForGrindWipeout has no such test |
 | Skate 1 | `physics_wipeout` | `Wipeout_GroundVehicleScalar`, `WipeoutGroundLightDMOScalar`, `WipeoutAirLightDMOScalar`, `Wipeout_GroundSkitchingScalar`, `Wipeout_GroundSkitchingScalarArms`, `DeckAccSkitchScalar` | 1 | S1 CheckForGroundWipeout / CheckForAirWipeout: only the skater and flip factors |
 | Skate 1 | `physics_wipeout` | `Wipeout_GroundSkitchingContact` | the game's own `physics_wipeout/default.Wipeout_GroundVehicleContact` | S1 CheckForVehicleWipeout: one limit |
 | Skate 1 | `physics_wipeout` | `LinearDrag` | 0 | S1 wipeoutground.cpp: linear drag only once the bail is over |
@@ -788,9 +790,6 @@ Every value both games have goes over as it is. For the rest, `tools/retail_cach
 
 | Game | Class | Fields | It gets | Why |
 |---|---|---|---|---|
-| both | `physics_mode` | `JumpHeightOverrideEnabled` | Skate 3's `physics_mode/default` | may the animation set the pop height? |
-| both | `physics_mode` | `Hash_84CB2F459F3FC811` | Skate 3's `physics_mode/default` | spin speed that starts the manual's help |
-| both | `physics_mode` | `Hash_F8CBC0F5FEF2240E` | Skate 3's `physics_mode/default` | the manual's correcting force |
 | Skate 2 | `physics_biped` | the whole class | as it is | walking, Skate 2 has no such class |
 | Skate 2 | `physics_state_offboard` | `TurnVsStickAngle`, `Hash_DF759B46440F16E9` | as it is | walking |
 | Skate 2 | `physics_state_offboard_air` | `Hash_AB0D9EAEBFC584E9` | as it is | a jump off the board |
@@ -811,7 +810,6 @@ Every value both games have goes over as it is. For the rest, `tools/retail_cach
 
 | What | Who can settle it |
 |---|---|
-| `JumpHeightOverrideEnabled`, `Hash_84CB2F459F3FC811`, `Hash_F8CBC0F5FEF2240E`: what Skate 1 and 2 do at these three points | logic sessions |
 | Skate 3's own code constants (section 4): the retail program has them without names | logic sessions, per constant |
 | Which camera Skate 1 uses: it has no `camera_shots` class | s12-skate1 |
 | The rows of section 7 marked OPEN | logic sessions |

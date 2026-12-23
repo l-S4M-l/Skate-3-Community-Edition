@@ -53,7 +53,6 @@ constexpr const char* kCameraClasses[]{"camera_shots", "camera", "camera_tracker
 
 constexpr const char *kOffBoard = "Skate 1 never leaves the board", *kNotRead = "nothing in CE reads it", *kCloth = "cloth, not skating",
     *kBailControl = "the stick in a bail is Skate 3's; the older logic leaves it off",
-    *kOneSet = "one set of numbers: Skate 3's default record holds the older games' value",
     *kLip = "Skate 1 has no hand plants, foot plants or bonelesses", *kSkitch = "Skate 1's physics has no skitching state",
     *kHippy = "Skate 1 has no hippy jump", *kNoFactor = "S1 CheckForGroundWipeout / CheckForAirWipeout: only the skater and flip factors";
 constexpr bool S2 = true, S1 = true, no = false;
@@ -90,9 +89,9 @@ constexpr Decision kDecisions[]{
     {S2, S1, "physics_mode", "Hash_1B3E9F9C836D287D", Take::mode_default, nullptr, "S1, S2 constant kBoardslideJumpVert, the same number"},
     {S2, S1, "physics_mode", "Hash_703829BD711E54DE", Take::mode_default, nullptr, "S1, S2 constant kTipslideJumpVert, the same number"},
     {S2, S1, "physics_mode", "Hash_0F2473E9125079F0", Take::mode_default, nullptr, "S1, S2 constant kTipslideJumpVert, the same number"},
-    {S2, S1, "physics_mode", "JumpHeightOverrideEnabled", Take::mode_default, nullptr, "OPEN: may the animation set the pop height?"},
-    {S2, S1, "physics_mode", "Hash_84CB2F459F3FC811", Take::mode_default, nullptr, "OPEN: spin speed that starts the manual's help"},
-    {S2, S1, "physics_mode", "Hash_F8CBC0F5FEF2240E", Take::mode_default, nullptr, "OPEN: the manual's correcting force"},
+    {S2, S1, "physics_mode", "JumpHeightOverrideEnabled", Take::zero, nullptr, "S1, S2 SetTrickHeight: the stick's speed never raises the pop"},
+    {S2, S1, "physics_mode", "Hash_84CB2F459F3FC811", Take::never, nullptr, "S1 CalcManualEffect, S2 manual effect: no correcting force at any speed"},
+    {S2, S1, "physics_mode", "Hash_F8CBC0F5FEF2240E", Take::one, nullptr, "off, Skate 3 ends the manual instead (PhysicsWantsManualExit), and the older games do not"},
     {S2, S1, "physics_mode", "MotorEnabled", Take::keep, nullptr, "Skate 3's Motorized mode stays one"},
     {S2, S1, "physics_mode", "MotorTopSpeed", Take::keep, nullptr, "Skate 3's Motorized mode stays one"},
 
