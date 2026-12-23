@@ -165,6 +165,7 @@ RuntimeSettings RuntimeSettings::load(const anim::StockCollections& data) {
     for (std::size_t m = 0; m < 5; ++m)
         for (std::size_t f = 0; f < 3; ++f)
             s.vertical[m][f] = {data.real("physics_mode", modes[m], fields[f][0]), data.real("physics_mode", modes[m], fields[f][1])};
+    s.tipslide_tips_over = data.physics_set() != PhysicsSet::skate2;
     return s;
 }
 float RuntimeSettings::vertical_jump(Family family, std::uint32_t mode, float strength) const {
@@ -476,7 +477,7 @@ GrindTickResult GrindRuntime::advance(const GrindTickInput& in, const ManagerObs
     // Common UserTriggeredExit 82D40D90 is Processed2476 bit 29; slides apply it only to ledges.
     const bool user_exit = (p.flags_2476 & 0x20000000u) != 0 && (!slide_family(family) || manager.geometry.kind_1464 == 2);
     const bool should_exit =
-        (manager.engagement.kind_1248 == 2 &&
+        (settings_.tipslide_tips_over && manager.engagement.kind_1248 == 2 &&
          ((manager.geometry.flags_1476 & 0x08000000u) != 0 || (manager.control.flags_2488 & 0x10000000u) != 0) && speed < 1.f) ||
         static_cast<std::int32_t>(manager.control.flags_1516) < 0 || user_exit || (state.updates > 60 && speed < 0.15f);
     if (state.output.substate == 1 && should_exit) state.output.substate = 2;
@@ -742,7 +743,12 @@ void GrindRuntime::involuntary_advance(const GrindTickInput& in, const ManagerOb
         break;
     case Family::Tipslide:
         clear_wheel_spin();
-        if ((manager.geometry.flags_1476 & 0x08000000u) != 0 || state.output.tipslide_97_98_99[0]) {
+        if (!settings_.tipslide_tips_over) { // Skate 2 82B65D30
+            input.speed_limit = 0.75f;
+            input.force_across = true;
+            input.enable_lift = false;
+            release(input);
+        } else if ((manager.geometry.flags_1476 & 0x08000000u) != 0 || state.output.tipslide_97_98_99[0]) {
             if (!state.output.tipslide_97_98_99[0]) {
                 board.disable_animation();
                 state.output.tipslide_97_98_99[0] = true;

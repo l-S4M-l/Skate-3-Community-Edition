@@ -66,6 +66,13 @@ Both functions read for every row. Numbers that come from the data files are in 
 | 4 | Speed to keep at the start of riding: the plain speed along the board. 82B5ED30 | The smaller of that and the same without the fall. 82D37680 | Small: only a landing with the board tilted | `entry_speed_along_ground`, same file |
 | 5 | Wall ride: the line down the wall is cast in the same tick; the wall holds the board **also with no floor within 4 m**; the automatic jump off it only comes near the floor or after `WallRideMaxTime`; any fall speed is scaled for that jump. 8297E208 | Line from the tick before; no floor, no hold; also jumps when slower than 3 m/s after 0.1 s or within 1 s of the last wall; only falls up to 6 m/s are scaled. 82D93DF0, 82C01F10 | High walls can be ridden; a slow wall ride is not thrown off | `skate2_wall_ride_response` in `wallride.hpp` |
 | 6 | The two foot forces stop on a wall by the wall time with this tick in it. 82B5FE14, 82B60494 | By the wall time of the tick before. 82D38800 | One tick | `wall_time_before_tick` in `ground_riding.hpp` |
+| 7 | Nose and tail slides: a slide that ends pushes the board off like every other slide, below 0.75 m/s. 82B65D30 | Tips the board over the edge if there is a drop under it, else pushes below 1.5 m/s, and ends a stalled one early. 82D420A0, 82D421B0, 82D40DA0 | A blunt or nose slide on a ledge ends flat instead of tipping in | `tipslide_tips_over` in `grind_state.*` |
+| 8 | What an edge is (rail, wide rail, ledge) is felt with short lines reaching **7 cm** up and down. 82AEA0E0, 82AE9C90 | **4 cm**, plus a line across just above the edge that forbids the grind if it hits something. 82C20728, 82C20C08 | Edges with a rounded or lower top count as ledges; an edge with something lying on it can be ground | `skate2_lines` in `grind_core.*` |
+
+### What Skate 2 does not have
+
+Darkslides (state 405) and grind tricks (state 202) start from two marks the trick graph sets, `IsDark` and `GrindTrick`. Neither word is in Skate 2's
+program or graph, so with Skate 2's trick flow (section 1) they cannot start here either. No code needed.
 
 ## 3. Proven the same
 
@@ -87,5 +94,16 @@ Same steps in the same order; what differs is the numbers, which the data brings
 - **Close, not the same**: the foot force pushes along this tick's up direction in Skate 2 (8297CEE0) and along the last tick's in Skate 3
   (82D931E8). Not built: one tick. The deck angle that pumping reads comes from the board target the pose gives, Processed +32 in Skate 2
   (82B5F67C) and Skeleton +15984 in Skate 3 (82D37D84); OPEN whether the two are of the same tick, so left as in Skate 3.
+- **Grinds**: picking one 82B9EDB8 / 82D875A8 (all five tests, admission 82B9FE48 / 82D886B8, the contact boxes 82AE90E8, 82AE93D0, 82AE97C8 /
+  82C1FB98, 82C1FDC0, 82C20130), when one is allowed 82BA1F80 / 82D8ABD8, balance and exit lean 82B9DA18, 82B9DF28, 82B9E3B0 / 82D86318, 82D86808,
+  82D86C88, engagement 82B9E6C8, 82B9E7D0 / 82D86DE8, 82D86F00, the stick 82BA1490 / 82D89F58, coping 82BA2080 / 82D8ACF0, curb and surface
+  82AEA960, 82AEAAA8 / 82C21410, 82C216A0, landing on one 82AEAD48 / 82C21930. In the grind: boardslide 82B655D8, 82B654E8 / 82D419A0, 82D418B8,
+  50-50 82B65AB0 / 82D41E38, 5-0 82B661C0 / 82D42808, friction 82B64118 / 82D3FD88 (Skate 3 knows one more surface, 13), alignment 82B63D98 /
+  82D3FA18, pin 82B643E8, coping 82B64328, exit lean 82B64490, trucks 82B64550, noise 82B648E8, tip stability 82B65D88 / 82D42390, the exit push
+  82B63BD0 / 82D3F850 and its numbers for the other four grinds, leaving on the stick 82B650E8, 82B65918 / 82D40D90. The pops: 2.5 for all, 2.61
+  for slides (82B650D8, 82B65980, 82B667D0), the same numbers as Skate 3's Normal.
+- **Close, not the same**: near a standstill (under 0.1 m/s) Skate 3 keeps the way the grind was going (82D87460), Skate 2 does not (82BA1E08). Not
+  built: a grind that slow ends by itself. While grinding, Skate 3 also moves the skater's parts to another collision group (82C090C0); OPEN with
+  the rest of the collision groups.
 - **Clips**: start, end and hand-over of a clip 82AB7340, 82AB78F8, 82ABCC60 / 82BB4B38, 82BB5188, 82BBB910. Skate 3 only adds its posture and
   two blend options.

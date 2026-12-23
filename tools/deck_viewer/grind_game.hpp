@@ -37,6 +37,7 @@ struct TrajectoryGrindSettings {
     GrindAssistLimits limits{};
     PointGraph<8> height{};
     float padding{}, maximum_adjust{}, velocity_scalar{}, max_angle{}, score{}, truck_distance{}, penalty_domain{};
+    bool skate2_lines = false; // InvestigationInput::skate2_lines
     static TrajectoryGrindSettings load(const anim::StockCollections& data);
     // Settings::evaluate. `nearby` is the retained 82D69D68 query result.
     trajectory::GrindEvaluation evaluate(trajectory::Prediction& prediction, bool acquire, const trajectory::TrajectoryWorld& world,
@@ -121,6 +122,7 @@ struct ManagerSettings {
     PointGraph<4> friction, slope_threshold, vertical_help, gravity_vertical, gravity_linear;
     PointGraph<8> exit_lean;
     float truck_to_wheel{}, deck_to_truck{}, test_above{}, test_below{}, max_impact{};
+    bool skate2_lines = false; // InvestigationInput::skate2_lines
     static ManagerSettings load(const anim::StockCollections& data);
 };
 // Fresh physical / animation values read by 82D8A828 and 82D8AB08.

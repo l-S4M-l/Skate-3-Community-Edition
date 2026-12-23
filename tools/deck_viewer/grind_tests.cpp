@@ -703,8 +703,82 @@ int run(const std::filesystem::path& image_path) {
 }
 } // namespace friction_checks
 
+// Skate 2's tipslide exit (82B65D30) next to Skate 3's (82D420A0), and its lines around an edge (82AE9C90). Data-free.
+namespace skate2_checks {
+int run() {
+    int failures = 0;
+    const auto expect = [&](bool ok, const char* what) { if (!ok) { std::cerr << "skate 2 grinds: " << what << '\n'; ++failures; } };
+    const Frame4 deck{V{1, 0, 0, 0}, V{0, 1, 0, 0}, V{0, 0, 1, 0}, V{0.1f, 0, 0, 1}};
+    // The board sits 0.1 m to the +X side of an edge along Z: across = direction x normal = -X, so "outward" is +X.
+    const auto leave = [&](bool tips_over, float outward_speed, std::uint32_t geometry_flags) {
+        RuntimeSettings settings;
+        settings.tipslide_tips_over = tips_over;
+        GrindRuntime runtime(settings);
+        std::vector<V> forces;
+        GrindBoard board;
+        board.apply_world_force = [&](const V& force, const V&) { forces.push_back(force); };
+        board.set_hook_transform = [](const Frame4&) {};
+        board.enable_angular_only = board.disable_animation = [] {};
+        board.set_velocity_all = [](const V&) {};
+        board.set_deck_angular_drag = [](float) {};
+        board.set_wheel_angular_drag = [](std::size_t, float) {};
+        board.set_feet_collision_disabled = [](bool) {};
+        board.request_wipeout = [](std::size_t) {};
+        ManagerProcessed processed;
+        processed.velocity_400 = {outward_speed, 0, 0, 0};
+        processed.speed_2652 = outward_speed;
+        GrindTickInput in;
+        in.deck = deck;
+        in.effective_forward = deck[2];
+        in.processed = &processed;
+        ManagerObservation manager;
+        manager.geometry.direction_1136 = {0, 0, 1, 0};
+        manager.geometry.normal_1152 = manager.geometry.target_up_1168 = manager.geometry.upmost_normal_1408 = {0, 1, 0, 0};
+        manager.geometry.kind_1464 = 1;
+        manager.geometry.flags_1476 = geometry_flags;
+        manager.control.flags_1516 = 0x80000000u; // the forced exit
+        Jumper jumper;
+        std::uint32_t flags = 0;
+        runtime.enter(402, deck, board);
+        runtime.advance(in, manager, jumper, flags, board);
+        return forces;
+    };
+    const auto pushed = [](const std::vector<V>& f) { return f.size() == 1 && f[0] == V{100.f, 0.f, 0.f, 0.f}; };
+    expect(pushed(leave(false, 0.7f, 0)), "tipslide exit pushes 100 N outward below 0.75 m/s");
+    expect(leave(false, 0.8f, 0).empty(), "and not above it");
+    expect(pushed(leave(false, 0.7f, 0x08000000u)), "it never tips over the edge");
+    expect(pushed(leave(true, 0.8f, 0)) && leave(true, 1.6f, 0).empty(), "Skate 3's limit stays 1.5 m/s");
+    const auto tipped = leave(true, 0.8f, 0x08000000u);
+    expect(tipped.size() == 1 && tipped[0][0] < 0.f, "Skate 3 still tips over: the push goes inward");
+
+    InvestigationInput input{V{0, 0, 0, 0}, V{0, 0, 2, 0}, V{0, 0, 1, 0}, V{0, 1, 1, 0}, 0.2f, true};
+    const auto lines = prepare_surface(input);
+    input.skate2_lines = false;
+    const auto stock = prepare_surface(input);
+    expect(lines && stock && lines->probes.size() == 5 && stock->probes.size() == 7, "five lines, Skate 3 seven");
+    if (lines && stock) {
+        for (const std::size_t i : {0, 1, 4})
+            expect(std::fabs(lines->probes[i].start[1] - 0.07f) < 1e-6f && std::fabs(lines->probes[i].end[1] + 0.07f) < 1e-6f &&
+                       std::fabs(stock->probes[i].start[1] - 0.04f) < 1e-6f && lines->probes[i].start[0] == stock->probes[i].start[0],
+                   "the short lines reach 7 cm, Skate 3's 4 cm");
+        for (const std::size_t i : {2, 3}) expect(lines->probes[i].start == stock->probes[i].start, "the long lines are the same");
+        // A step 5 cm under the edge: Skate 2 sees a ledge side there, Skate 3 a thin rail.
+        const ProbeQuery step = [](std::size_t i, const Probe& p) -> std::optional<ProbeHit> {
+            const float hit = (p.start[1] + 0.05f) / (p.start[1] - p.end[1]);
+            if (i != 0 || hit > 1.f) return std::nullopt;
+            return ProbeHit{hit, V{p.start[0], -0.05f, p.start[2], 0}, V{0, 1, 0, 0}, 0};
+        };
+        input.skate2_lines = true;
+        const auto older = investigate_surface(input, step).kind;
+        input.skate2_lines = false;
+        expect(older == GeometryType::FatRail && investigate_surface(input, step).kind == GeometryType::ThinRail, "a step 5 cm down");
+    }
+    return failures;
+}
+} // namespace skate2_checks
+
 int main(int argc, char** argv) {
-    if (placed_checks::run()) return 1;
+    if (placed_checks::run() || skate2_checks::run()) return 1;
     try {
         if (friction_checks::run(argc >= 5 ? std::filesystem::path(argv[4]) : std::filesystem::path())) return 1;
     } catch (const std::exception& e) {

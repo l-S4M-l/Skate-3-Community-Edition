@@ -621,7 +621,7 @@ std::optional<SurfacePlan> prepare_surface(const InvestigationInput& input) {
     const V projected = madd(direction, dot3(sub(input.reference, input.start), direction), input.start);
     const V center = sub(input.reference, sub(input.reference, projected));
     const V side = cross(up, direction);
-    const V short_up = scale(up, fb(0x3d23d70au));
+    const V short_up = scale(up, input.skate2_lines ? 0.07f : fb(0x3d23d70au));
     const V near_side = scale(side, fb(0x3db851ecu));
     const V far_side = scale(side, input.deck_center_to_truck);
     const V far_up = scale(up, input.deck_center_to_truck * fb(0x3f87ae14u));
@@ -634,6 +634,10 @@ std::optional<SurfacePlan> prepare_surface(const InvestigationInput& input) {
     plan.probes = {line(add(center, near_side), short_up, 0.f), line(sub(center, near_side), short_up, 0.f),
                    line(add(center, far_side), far_up, 0.f),    line(sub(center, far_side), far_up, 0.f),
                    line(center, short_up, 0.f),                 line(add(center, raised), near_side, fb(0x3a83126fu))};
+    if (input.skate2_lines) {
+        plan.probes.pop_back();
+        return plan;
+    }
     if (input.optional_probe) plan.probes.push_back(Probe{*input.optional_probe, add(*input.optional_probe, V{0.f, -6.f, 0.f, 0.f}), 0.f});
     return plan;
 }

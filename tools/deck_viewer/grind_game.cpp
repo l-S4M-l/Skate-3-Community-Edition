@@ -163,6 +163,7 @@ TrajectoryGrindSettings TrajectoryGrindSettings::load(const anim::StockCollectio
     s.score = t("ScoreGrind");
     s.truck_distance = data.real("physics_grinds", "default", "DeckCenterToTruck");
     s.penalty_domain = fb(data.words<20>("physics_trajectory", "default", "GrindPenaltyVsDistToGrind")[2]);
+    s.skate2_lines = data.physics_set() == PhysicsSet::skate2;
     return s;
 }
 
@@ -204,7 +205,7 @@ trajectory::GrindEvaluation TrajectoryGrindSettings::evaluate(trajectory::Predic
     l.lock_distance = lock_distance;
     while (const auto c = take_best_grind(candidates, lock_distance, height)) {
         const Primitive& edge = provider.primitives()[c->primitive];
-        const InvestigationInput query{edge.start, edge.end, c->point, std::nullopt, truck_distance};
+        const InvestigationInput query{edge.start, edge.end, c->point, std::nullopt, truck_distance, skate2_lines};
         // No submission is a real failed candidate, not an INVALID completed fallback.
         if (!prepare_surface(query)) continue;
         const GrindSurface surface =
@@ -257,6 +258,7 @@ ManagerSettings ManagerSettings::load(const anim::StockCollections& data) {
     s.test_below = f("TestDepth");
     // physics_wipeout layout 256, 82D87358; not trajectory grind speed.
     s.max_impact = data.real("physics_wipeout", "default", "Wipeout_AirMaxSpeedIntoCollisionNearGrind");
+    s.skate2_lines = data.physics_set() == PhysicsSet::skate2;
     return s;
 }
 
@@ -359,7 +361,8 @@ ManagerPending GrindInputState::pre_update(const ManagerProcessed& p, const Stat
         }
         ManagerPending::Work work;
         work.input = InvestigationInput{edge.start, edge.end, g.centre,
-                                        p.state_2508 == 402 ? std::optional<V>(context.board[3]) : std::nullopt, settings_.deck_to_truck};
+                                        p.state_2508 == 402 ? std::optional<V>(context.board[3]) : std::nullopt, settings_.deck_to_truck,
+                                        settings_.skate2_lines};
         work.plan = prepare_surface(work.input);
         pending.geometry = work;
     } else {

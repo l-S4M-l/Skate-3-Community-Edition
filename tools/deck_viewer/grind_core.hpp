@@ -181,6 +181,9 @@ struct InvestigationInput {
     V start{}, end{}, reference{};
     std::optional<V> optional_probe;
     float deck_center_to_truck{};
+    // Skate 2's lines around an edge (82AE9C90): the short ones reach 7 cm up and down instead of 4 cm, and there is neither
+    // the line across just above the edge nor the one straight down.
+    bool skate2_lines = false;
 };
 struct Probe {
     V start{}, end{};
