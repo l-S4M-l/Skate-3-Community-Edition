@@ -4,7 +4,7 @@ What Skate 1's skating code does differently from Skate 3's (TU3), and how each 
 `PHYSICS_THREE_GAMES_DATA.md`; Skate 2 is in `SKATE2_PHYSICS.md`. This note is about the logic no number can do.
 
 Addresses: **S1** = Skate 1 retail `default.xex` (base 82000000), **S3** = Skate 3 title update 3, **S2** = Skate 2 retail. RECOVERED = both
-functions read side by side in the machine code. INFERRED = one side read, the other concluded. OPEN = not proven, so not built.
+functions read side by side in the machine code; every row is that unless it says otherwise. INFERRED = one side read, the other concluded. OPEN = not proven, so not built.
 
 ## The source and how far to trust it
 
@@ -31,6 +31,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | `tools/deck_viewer/skate1_pumping.hpp` | pumping |
 | `tools/deck_viewer/skate1_wipeout.hpp` | the fall, getting back, how stiff the limbs are |
 | `animation/input/include/skate3/anim/input/skate1_turning.hpp`, `tools/deck_viewer/skate1_turning.hpp` | smoothing of the steering for the body, and its numbers |
+| `animation/input/include/skate3/anim/input/skate1_gestures.hpp` | its flick files, and what a flick turns into |
 | `animation/graph/src/xml_graph.cpp` | reads the XML form of the state graphs, the only one Skate 1 ships, and closes the ways off the board |
 
 ## 1. Differences
@@ -42,7 +43,6 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | # | Skate 1 | Skate 3 | Effect on the skating | S2 |
 |---|---|---|---|---|
 | 1 | **25 solver passes** a tick, from its data (`physics/default.RWMaxIterations`). 82626B60 stores it, the solver 82B3A438 counts by it | 50 alone, 25 online, from the program; the data field is never used. 82763E00, 82AE27D0 | Joints, drives and contacts are held half as firmly: trucks, landings and the body give more | no |
-
 | 57 | The deck is a box, two side rails and the triangles of nose and tail. 82661EA8 | Two balls more under it. 82C09290, 82C0A3E0 | The edge of a rail touches the deck itself | row 20 |
 | 69 | Every contact point goes to the solver, at most 7 per triangle and part and 80 in all. 826340B0 | A flat patch is thinned to four. 82779EB0 | The deck shares its weight over more points | row 30 |
 | 70 | No contact at a closed corner of the ground. 82B1EA40 | A tilted one at some. 82AD2E00 | Small | row 31 |
@@ -66,7 +66,6 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 8 | Wall ride as Skate 2's, and without the test whether the skater stands upright to the wall. 8265C0D0 | 82D93DF0 | Walls hold from more directions | row 5 but for that test |
 | 9 | After a powerslide the board is straightened at full strength. 8265ABB8 | At 0.16 | It snaps back into line | row 3 |
 | 10 | The feet let go on a wall by the wall time with this tick in it | The tick before | One tick | row 6 |
-
 | 62 | The speed to keep when riding starts is the plain speed along the board. 8268B970, 8265D410 | The smaller of that and the same without the fall. 82D37680 | Small | row 4 |
 | 63 | Being held in place after a teleport may start in any of the first 90 ticks. 8268D090 | Only in the first 30. 82D39A18 | Tiny | no |
 | 67 | Nothing turns the board on its own. 8268C344 to 8268C404; the number is nowhere in the executable | A small constant turning force (-0.605 about the board's up) on every tick of riding. 82D389DC | Rolling straight stays straighter, very small | no |
@@ -150,6 +149,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 56 | The crouch for a pump of its own has one height at all speeds, and very small crouches count. 82813838, 82813A7C | Height by speed, nothing below 0.005. 82BB7DA0 | Small | no |
 | 77 | Which side the skater stands turns the lean round after the filters. 828093A0 | Before them. 82DEFF68 | When it changes the lean jumps in the filters of Skate 3 and is handed over by row 53 here | no |
 | 78 | Holding Y or the right bumper counts as no input. 8241A970 | As input. 8259A6C0 | The board slows a touch earlier. Tiny | row 40, for Y |
+
 ### Powerslides
 
 | # | Skate 1 | Skate 3 | Effect | S2 |
