@@ -84,7 +84,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 17 | The heading help gives up beyond a fixed angle (`MaxHeadingAdjustAngle`). 8268A7F8 | Beyond one that depends on how upright he is. 82D360B0 | Data | row by data |
 | 18 | A pop out of a manual is as high as any other. 8265B928 | Lower on Easy. 82D93618 | Data | yes |
 | 19 | Feet and legs keep touching things in a jump towards a rail. 8268A488 | They are switched off until close to it. 82D35C58 | Legs can catch on a rail | no |
-| 20 | The free air never moves the body's parts back onto the pose. 826889D0 | Every tick. 82D34A54 | OPEN | no |
+| 20 | In a free fall the drawn body is not shifted by how far the board is from where the clip wants it. 826889D0 never sets the mark that 82678DB8 needs | It is, every tick. 82D34A54 | The picture only | no |
 
 ### Finding a grind
 
@@ -167,9 +167,10 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 65 | A flip counts as "doing a trick" in its first part only. Its graph | For the whole flip. Its graph | Spins and the fakie test go by it | OPEN |
 | 66 | How low the body sits in a landing is set once, a little lower for a hard one. 827FE6F8 (no update), 827FF378 | The height of the touch-down is held every tick, over that. 82BB0338 | A hard landing is a bit deeper | OPEN |
 | 73 | **Out of a nose or tail slide an ordinary 360 flick turns the board half as far**: 24 of the 270 rows of the flick table 8302AB58. The flicks drawn for the slide itself are whole | A whole 360. 82B98F70 | A 360 flip out needs the slide's own flick | no |
-| 74 | The flicks of the two slide stances (`skater90.pat`, `skaterN90.pat`) are drawn the other way round, the shuvits tighter; five of the N90 ones carry names nothing asks for, so they do nothing | Its own files, 78 shapes instead of 62 | Its files are read, so it is as it was | no |
+| 74 | **In the two slide stances the flick is drawn the other way round**: Skate 1's `skater90.pat` holds the shapes of Skate 3's `skaterN90.pat` (52 of 62 within 0.3) and the other way about, while both graphs pick the stance alike. Shuvits are tighter (0.2, 0.25); five of the N90 flicks carry names nothing asks for, so they do nothing | The other way round, 78 shapes, shuvits 0.35 | Out of a nose or tail slide the thumb goes the other way. Its files are read, so it is as it was | no |
 | 75 | Late flips have 12 shapes. `skater_air.pat` | 21, nine of them looser copies | Late flips want a cleaner flick | no |
-| 76 | B or RB held changes nothing about a flick, nothing makes it an underflip, and every recognised flick counts. 827D9900, 82419F18 | Dark catch, underflip, filters. 82BA1C30, 8259B1F0 | A flick is a flick | rows 36, 37 |
+| 76 | B or RB held changes nothing about a flick, and every recognised flick counts, a front or back flip too before the grab that starts it. 827D9900, 8241AF2C | Dark catch, filters. 82BA1C30, 8259B214..8259B758 | A flick is a flick | rows 36, 37 |
+| 79 | Late flips are flicked with the **left** stick only. Its action graph, `LateFlips` | The right stick's kickflip, heelflip, ollie and nollie do it too. Its graph | A second flick of the right stick in the air does nothing | OPEN |
 
 ### Different in the code, the same through the numbers
 
@@ -280,6 +281,8 @@ change from `== PhysicsSet::skate2`. `own` = the player's own Skate 1 records, `
 | 14 | `air_trajectory.cpp` `use_centre_of_mass_velocity_` | never set |
 | 15 | `physical_leader.hpp`, a known air that turns into a fall | one launch with `skate1::relaunch_velocity` |
 | 16 | `main.cpp`, the known air's block with `roots.update_known_air` | instead of that block: the board's velocity = (`skate1::followed_board(...)` - deck) / dt, then the free air's `hook_from_animation(out, true)` |
+| 20 | `main.cpp`, where `correction_pending` is set | not in the free air |
+| 4, 17, 26, 27, 61 | none | nothing to do: the provider's number, or no way to get there |
 | 19 | `known_air.hpp`, the feet's collisions before a grind | stay on |
 | 21 to 25 | `grind_core.cpp` investigator, `grind_game.cpp` `TrajectoryGrindSettings::evaluate` | the functions of `skate1_grind.hpp`; `box_*` and `skate2_lines` as Skate 2 |
 | 28, 30, 31 | `grind_state.cpp` Op::Translate, `involuntary_advance`, Op::TipStability | `geometry_kind` 2 for the slide control; no weaker push for the two truck grinds on ledges; the right stick |
@@ -300,5 +303,5 @@ change from `== PhysicsSet::skate2`. `own` = the player's own Skate 1 records, `
 | 73 | `animation/input/src/gesture_mapping.cpp` `select_trick` | the tricks of the row `skate1::trick_row(group, selected->gesture)` |
 | 74, 75 | `graph_skater.cpp`, where `GestureInput::load` is called | `skate1::load_gestures` on `data/state/*.pat` in Skate 1's `miscload.big` |
 | 76 | `gesture.cpp` `gesture_permitted`, `intentions.cpp` `produce_trick` | always permitted; no `DarkCatch`, no `Underflip` |
-| 65 and the graphs | `set_graphs.hpp` `load_set_graphs` | `graph_from_xml` on `data/state/*.xml` in Skate 1's `miscload.big`, `prepare_skate1`, `with_older_on_board` |
+| 65, 79 and the graphs | `set_graphs.hpp` `load_set_graphs` | `graph_from_xml` on `data/state/*.xml` in Skate 1's `miscload.big`, `prepare_skate1`, `with_older_on_board` |
 
