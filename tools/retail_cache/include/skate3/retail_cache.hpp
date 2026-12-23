@@ -18,6 +18,7 @@
 #pragma once
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <iosfwd>
 #include <optional>
 #include <span>
@@ -43,6 +44,13 @@ Paths paths(const std::filesystem::path& root);
 // Builds the cache from <game_big_dir>/{db.big,miscload.big} unless it is already current (a manifest of both archives'
 // sizes and times and the builder version). Safe against another process building the same cache at the same time.
 Paths ensure(const std::filesystem::path& game_big_dir, const std::filesystem::path& root, std::ostream& log);
+
+// The folder part of ensure (physics_data.cpp keeps its own folders with it): `build` fills a work folder that is swapped in as
+// `root`, unless root already holds this manifest.
+void build_folder(const std::filesystem::path& root, const std::string& manifest,
+                  const std::function<void(const std::filesystem::path& work)>& build, std::ostream& log);
+std::string stamp(const std::filesystem::path& file); // "<size> <mtime ticks>", for a manifest
+std::string version();                                // the builders' version, for a manifest
 
 // The individual builders (the old offline tools call these too).
 void extract_stock_tree(const std::filesystem::path& miscload_big, const std::filesystem::path& stock_root);

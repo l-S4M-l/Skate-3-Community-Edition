@@ -25,22 +25,28 @@ animation graphs.
 |---|---|---|---|---|---|
 | 1 | **Difficulty** | none: one set of numbers | none: one set of numbers | Easy, Normal, Hardcore | class `physics_mode` exists only in Skate 3 (section 2) |
 | 2 | **Push**: most speed one push may add | 1.5 | 1.5 | Easy 1.5, Normal 0.6 falling to 0.5, Hardcore 0.5 falling to 0.25 | `physics_push/default.MaxHumanPushDV`; Skate 3 `physics_mode.MaxPushDVStart/End` |
-| 3 | **Pumping**: strength | 6 at any speed, off from speed 12 up, no other fade | 18, times 1.97 when slow, fading from 8.8 up | 18, times 4 when slow, same fade | `physics_pumping/default` `PumpEffectFactor`, `PumpVsVel`, `PumpMaxVelocityForPumping` |
-| 4 | **Powerslide**: what half a stick gives | 0.72 | 0.72 | 0.13 | `physics_slide/default.slide_input_remap` |
+| 3 | **Pumping** | strength 6 at any speed, nothing at 12 or faster; another formula (from the curve's radius, rising and falling body both count) | strength 18, times 1.97 when slow, fading from 8.8 up; counts only a rising body | as Skate 2, but times 4 when slow | `physics_pumping/default` `PumpEffectFactor`, `PumpVsVel`, `PumpMaxVelocityForPumping`; code |
+| 4 | **Powerslide**: how the stick turns the board | straight: half a stick is half the turn | straight, as Skate 1 | when fast, after 0.5 to 1.5 seconds, half a stick gives only 0.13 of the turn; and a second sliding force by slip angle | Skate 3 `physics_slide/default` `Hash_DE162591FD9D91D7` (blend by speed) into `slide_input_remap`, `Hash_91282E2CC4252731`, `Hash_02AD93E5ABA231D2`. The older games carry `slide_input_remap` but their slide code never reads it: RECOVERED |
 | 5 | **Speed wobble** (plus up to 8 for tight trucks and a low crouch, in all three) | starts at 12, full at 22 | same as Skate 1 | Normal starts at 15, full at 33, half as strong; Easy 22, quarter; Hardcore 12, full at 30 | `physics_speed_wobble/default` `SpeedStart`, `SpeedRange`, `AmplitudeVsSpeed`; Skate 3 `physics_mode` |
 | 6 | **Turning in the air** | no `physics_bodyspin` class; heading may adjust 135 degrees | body spin curves; 90 degrees, up to 135 on steep ground | as Skate 2 plus three more spin curves | `physics_bodyspin`, `physics_airstates.MaxHeadingAdjustAngle` / `MaxHeadingAdjustVsUpY` |
-| 7 | **Board stuck to the feet** | hook strength 10, displacement 3600, no damping value | 1, 5000, damping 400 | as Skate 2 | `physics_animation/default` `SkateboardHookStrength`, `HookSoftDsp`, `HookSoftDmp` |
+| 7 | **Board stuck to the feet** | hook strength 10, spring 3600, damping 62.4 worked out in the code from the spring | 1, 5000, damping 400 | as Skate 2 | `physics_animation/default` `SkateboardHookStrength`, `HookSoftDsp`, `HookSoftDmp` |
 | 8 | **Leaving a grind** | every exit pushes sideways with force 90 to 120; blend into the air 1.5 | 50-50 and 5-0 on a ledge push with 10, on a rail 100 / 120; blend 1.5 | sideways force OPEN; blend 0.3 (1.0 for nose and tail slides) | code constants (section 4), motion graph |
 | 9 | **Pop with little stick** | 1.33 to 1.71 | 1.33 to 1.71 | Easy always 1.71, Normal 1.33 to 1.71, Hardcore 1.21 to 1.71 | `physics_jump/default` `MinHeight`, `MaxHeight`; Skate 3 `physics_mode.JumpMinHeight/JumpMaxHeight` |
 | 10 | **Tricks that exist** | 117 action states: no off board, grind grabs, finger flips, one-foots, hand plants, footplants, hippy jump, skitching | 224: has all of those | 234: also underflips, dark catch, darkslides, more late flips | action graph (section 6) |
 
-Also worth knowing: the grind magnet (`GrindLockDist`) is 0.9 in Skate 1, Skate 2 and Skate 3 Normal, 1.35 on Easy and 0.15 on Hardcore. The bail
-limit for landing sideways is nearly the same in all three (Skate 3 allows about 0.035 radians, 2 degrees, more: INFERRED from
-Skate 1 / 2's graph scaled by `MaxBoardAngleOnLanding` over `MinSpeedBeforeCaringAboutLandingWipeout` to `MaxSpeedForLandingWipeout`, against
-Skate 3's ready-made curve `Hash_4F08D9BAE6831524`).
+Also worth knowing:
 
-Units as the games store them: speeds in metres per second, angles in the unit the field's own code uses. Rows 5 (Skate 1 and 2 side) and 8 are
-INFERRED: the numbers are RECOVERED, the way the older code uses them follows from the names and from Skate 3's code.
+- The grind magnet (`GrindLockDist`) is 0.9 in Skate 1, Skate 2 and Skate 3 Normal, 1.35 on Easy and 0.15 on Hardcore.
+- Landing sideways: Skate 1 and 2 do not look at the angle at all below 9 m/s along the ground
+  (`MinSpeedBeforeCaringAboutLandingWipeout`). Above it the limit is graph(x) times a right angle, x running from 0 at 9 m/s to 1 at
+  27.77 m/s (`MaxLandingAngleForWipeoutGraph`, `MaxSpeedForLandingWipeout`; `MaxAngleForGoodLandingAtMaxSpeed` is 0). RECOVERED from both games' code.
+  Skate 3's ready-made curve `Hash_4F08D9BAE6831524` allows 2 to 3.7 degrees more, before the difficulty's own factor.
+- A body flip starts on its own after 0.8 seconds in the air in Skate 1 and 2 (`MinAirTimeForBodyFlip`); Skate 3 takes 0.8 to 1.2 by the slope
+  you will land on (`Hash_AA79C93673533C5B`). RECOVERED.
+- Braking in a manual: Skate 3 aims at a tilt of its own (`BrakeTiltAngle`), the older games keep the normal one. RECOVERED.
+
+Units as the games store them: speeds in metres per second, angles in the unit the field's own code uses. Row 8 is INFERRED: the numbers
+are RECOVERED, the way the older code uses them follows from the names and from Skate 3's code.
 
 ## 2. What Skate 1 and 2 have instead of Easy, Normal and Hardcore
 
@@ -66,17 +72,17 @@ Skate 3 Normal is that record with 6 values changed: both push limits, the two w
 | `PumpEffectFactorAbsorption` | speed lost by a bad pump | 1 | 1 | 1 | 9 | 1 | 1 | 1 | `physics_pumping/default`, same name RECOVERED |
 | `Hash_D77AFD320B6241C5` | most speed a pump adds per second | 10 | 10 | 10 | 8 | 10 | 10 | **11** | `physics_pumping/default.MaxAcceleration` RECOVERED |
 | `Hash_09D1AEE3D7D8A4A7` | most speed a pump takes per second | 0 | 0 | 0 | 8 | 0 | 0 | 0 | `physics_pumping/default.MaxDeceleration` RECOVERED |
-| `UnintentionalPumpScalar` | pump you did not ask for | 0.7 | 1 | 0.7 | 0 | 0.7 | 0.7 | no such field | `physics_pumping/default`, same name. Skate 1's pump code has no such factor, so 1 leaves it as it is. INFERRED |
+| `UnintentionalPumpScalar` | pump you did not ask for | 0.7 | 1 | 0.7 | 0 | 0.7 | 0.7 | no such field | `physics_pumping/default`, same name. Skate 1's pump code has no such factor (1). RECOVERED |
 | `Hash_77AFCE78FE1206CA` | speed where wobble starts | 12 | 22 | 15 | 12 | 25 | 12 | 12 | `physics_speed_wobble/default.SpeedStart` RECOVERED value |
 | `Hash_5B57F2CCCCEEF430` | wobble strength | 1 | 0.25 | 0.5 | 1 | 0 | no such factor (1) | no such factor (1) | INFERRED |
-| `MaxAutoBodySpinSpeed` | automatic body spin | 8 | 8 | 8 | 0.5 | 8 | 8 | no such field | `physics_airstates/default`, same name RECOVERED |
+| `MaxAutoBodySpinSpeed` | automatic body spin | 8 | 8 | 8 | 0.5 | 8 | 8 | 8 | `physics_airstates/default`, same name RECOVERED |
 | `EasyBodySpins` | spins with help | false | true | false | false | true | no such field | no such field | false. INFERRED |
 | `PerfectBodyFlips` | flips with help | false | true | false | false | false | no such field | no such field | false. INFERRED |
 | `Wipeout_GroundXZAcceleration` | bump that throws you off | 7.1 | 9 | 7.1 | 7.1 | 7.1 | 7.1 | 7.1 | `physics_wipeout/default`, same name RECOVERED |
-| `WipeoutCheckForBadLanding` | bail on a sideways landing | true | true | true | true | false | always checks | always checks | code. INFERRED |
+| `WipeoutCheckForBadLanding` | bail on a sideways landing | true | true | true | true | false | always checks | always checks | code RECOVERED |
 | `Hash_D978550D6DB4E6F7` | how forgiving that check is | 1 | 1.5 | 1 | 1 | 1 | no such factor (1) | no such factor (1) | INFERRED |
-| `Hash_CC890A3BDCF6290A` | bail when squashed | true | false | true | true | false | OPEN | on (`kWipeoutSkeletonSquashedEnabled`) | code constant |
-| `Hash_2B913C786BEFF4CD` | bail when falling upside down | true | false | true | true | true | has the limits | has the limits | `physics_wipeout/default.Wipeout_AirFallingMinUpY` -0.7, `..MaxAngle` -0.4 in all three. INFERRED |
+| `Hash_CC890A3BDCF6290A` | bail when squashed | true | false | true | true | false | always checks | on (`kWipeoutSkeletonSquashedEnabled`) | code RECOVERED |
+| `Hash_2B913C786BEFF4CD` | bail when falling upside down | true | false | true | true | true | has the limits | has the limits | `physics_wipeout/default.Wipeout_AirFallingMinUpY` -0.7, `..MaxAngle` -0.4 in all three; the older games always check. RECOVERED |
 | `Hash_84CB2F459F3FC811` | manual balance: spin speed that triggers help | 4 | 4 | 5 | 2 | 4 | OPEN | OPEN | no such field |
 | `Hash_F8CBC0F5FEF2240E` | manual correcting force | false | false | true | true | false | OPEN | OPEN | no such field |
 | `Hash_5548109D7B0CB70C` | bad surfaces count as better ones | false | true | false | false | false | no such field | no such field | false. INFERRED |
@@ -111,7 +117,7 @@ Skate 1 spells one class `physics_feetiK`; it is listed as `physics_feetik`.
 
 | Record | Skate 1 | Skate 2 | Skate 3 |
 |---|---|---|---|
-| `physics_skeleton_drives`, one body part | 24 bytes: ragdoll drive, ragdoll drive at start, collision drive, collision drive at the root, compliant, priority | 32 bytes: ragdoll at start, ragdoll, controlled, end, collision, collision at the root, compliant, priority | 36 bytes: Skate 2's with one more number after `end` (1 for every part) |
+| `physics_skeleton_drives`, one body part | 24 bytes: ragdoll drive, ragdoll drive at start, collision drive, collision drive at the root, compliant, priority | 32 bytes: ragdoll at start, ragdoll, controlled, end, collision, collision at the root, compliant, priority | 36 bytes: Skate 2's with one more number after `end`: the strength of the limbs you steer in a bail, Skate 3 only (1 for every part) |
 | `anim_motion/auto_pump.auto_pump_max_crouch` | one number, 0.95 | curve of four points | curve of four points |
 
 ## 4. Constants in the code of Skate 1 and Skate 2
@@ -675,14 +681,137 @@ attribute `applyPosture` does.
 
 ### Animation timing
 
-Comparison of the clips themselves (length of pops, flips, catches and pushes) is still running and is added here next.
+RECOVERED from the clips themselves: 1,430 clips in Skate 1, 2,902 in Skate 2, 3,324 in Skate 3. Length = (frames - 1) / frames per second.
 
-## 7. OPEN
+**Pop and flip timing is the same in all three games.** Every ollie, nollie and flip clip has the same length and the same marked windows,
+and the graph runs them in the same order with the same blends. So a plain ollie or flip does not feel different because of its animation.
+
+| Clips | Skate 1 | Skate 2 | Skate 3 |
+|---|---|---|---|
+| Ollie, nollie and flips, on the ground (`_G`) | 0.200 s | same | same |
+| `OLLIE_LOW_A` / `OLLIE_HIGH_A` | 0.467 / 0.300 s | same | same |
+| Varial heelflip (`_D`), start of its `DANGERZONE` window | 0.017 s | 0.033 s | 0.033 s |
+| Last loop of a kickflip / heelflip, high (`T_HI_*_CYC3`) | 0.867 / 0.933 s | same | 0.433 / 0.467 s |
+| Grind loops (lipslide aside) | 1.93 to 1.97 s | 2.0 s | 1.0 s |
+| Brake in a nose manual, loop (`M_NOSEBRAKE_N_0_CYC`) | 3.93 s | same | 1.47 s |
+| Landings | 0.5 s and more | same | 0.017 to 0.033 s longer |
+| Push, last step out (54 clips) | 0.3 s and more | 0.017 to 0.033 s longer | as Skate 2 |
+| Push itself, manuals, reverts, powerslides, grabs in | same | same | same |
+
+- The board leaves the ground about 0.15 seconds after the trick starts, in all three. INFERRED: the clip is 0.2 long and the graph moves on 0.05 before its end.
+- No game marks a pop or a catch in its clips. There is no ordinary catch clip either; only Skate 3's dark catch has one.
+- The longer landings and push ends are the same motion stored at 60 instead of 30 frames per second, with one more frame at the end.
+- OPEN: the exact tick of the pop; what `DANGERZONE` and `CANBRANCH` do in Skate 2 and 3's code; whether Skate 3's half-length grind loops are cut or
+  play faster (the kickflip loop is cut).
+
+## 7. A value the older game does not have: what the game gets
+
+Every value both games have goes over as it is. For the rest, `tools/retail_cache/physics_data.cpp` has one row per field, and loading stops when a field is in no row: nothing is ever made up. `physics_mode` is in section 2. S1 = read in Skate 1's source, S2 = read in the Skate 2 port.
+
+### What the older game does instead
+
+| Game | Class | Fields | It gets | Why |
+|---|---|---|---|---|
+| both | `physics_airstates` | `Hash_AA79C93673533C5B` | the game's own `physics_airstates/default.MinAirTimeForBodyFlip` | S1 knownair.cpp CalculateBodyFlipSpeed, S2 known air state: one time on every slope |
+| both | `physics_manual` | `BrakeTiltAngle` | the game's own `physics_manual/default.MaxTiltAngle` | S1 CalcManualEffect, S2 manual effect: braking keeps the angle |
+| both | `physics_slide` | `Hash_DE162591FD9D91D7` | 0 | S1 slideground.cpp, S2 slide ground: the stick turns the slide as it is |
+| both | `physics_slide` | `Hash_91282E2CC4252731`, `Hash_02AD93E5ABA231D2` | 0 | S1 toolkit.cpp, S2 slide ground: no second slide force |
+| both | `physics_wipeout` | `Hash_4F08D9BAE6831524` | built from the older game's numbers | S1 physicswipeout.cpp, S2 air bad landing |
+| Skate 1 | `physics_airstates` | `MaxHeadingAdjustVsUpY` | the game's own `physics_airstates/default.MaxHeadingAdjustAngle` | S1 knownair.cpp: one limit on every slope |
+| Skate 1 | `physics_animation` | `HookSoftDmp` | worked out from the spring | S1 physicsskeletondrives.cpp HookSetLinearSoftHips |
+| Skate 1 | `physics_animation` | `ScaleQuicknessAtSpeed` | 1 | no such curve in the class (INFERRED) |
+| Skate 1 | `physics_pumping` | `PumpVsVel`, `PumpVsTime` | 1 | S1 physicspumping.cpp has no such curve |
+| Skate 1 | `physics_trajectory` | `TrajectoryMaxDrop` | never reached | S1 SetupFakeBodyPrediction is given TrajectoryMaxTime only |
+| Skate 1 | `physics_wipeout` | `Wipeout_GrindXZDeck` | never reached | S1 CheckForGrindWipeout has no such test |
+| Skate 1 | `physics_wipeout` | `Wipeout_GroundVehicleScalar`, `WipeoutGroundLightDMOScalar`, `WipeoutAirLightDMOScalar`, `Wipeout_GroundSkitchingScalar`, `Wipeout_GroundSkitchingScalarArms`, `DeckAccSkitchScalar` | 1 | S1 CheckForGroundWipeout / CheckForAirWipeout: only the skater and flip factors |
+| Skate 1 | `physics_wipeout` | `Wipeout_GroundSkitchingContact` | the game's own `physics_wipeout/default.Wipeout_GroundVehicleContact` | S1 CheckForVehicleWipeout: one limit |
+| Skate 1 | `physics_wipeout` | `LinearDrag` | 0 | S1 wipeoutground.cpp: linear drag only once the bail is over |
+| Skate 1 | `physics_skeleton` | `SmallObjectMassThreshold` | 0 | S1 physicsskeletoncollision.cpp weighs no objects |
+| Skate 1 | `physics_deck_wobble` | the whole class | 0 | no such class: the deck does not wobble by itself |
+| Skate 1 | `physics_skeletonik` | `FootOnDeckPadding` | the game's own `physics_skeleton/default.FootOnDeckPadding` | same field, other class |
+| Skate 1 | `physics_skeletonik` | `PostIKPadding` | the game's own `physics_skeleton/default.PostIKPadding` | same field, other class |
+| Skate 1 | `physics_skeletonik` | `IKOnPadding` | the game's own `physics_skeleton/default.IKOnPadding` | same field, other class |
+| Skate 1 | `physics_skeletonik` | `IKOffPadding` | the game's own `physics_skeleton/default.IKOffPadding` | same field, other class |
+| Skate 1 | `physics_skeletonik` | `WipeoutFeetOffset` | the game's own `physics_skeleton/default.WipeoutFeetOffset` | same field, other class |
+| Skate 1 | `physics_skeletonik` | `FeetIKMaxBlendDelta` | the game's own `physics_skeleton/default.FeetIKMaxBlendDelta` | same field, other class |
+| Skate 1 | `physics_skeletonik` | `FeetIKMaxBlendDeltaOut` | the game's own `physics_skeleton/default.FeetIKMaxBlendDelta` | one rate, in and out (INFERRED) |
+| Skate 1 | `physics_skeletonik` | `IKBoneOnDeckBBox` | the game's own `physics_feetiK/postphysicsik.IKBoneOnDeckBBox` | same field, other class |
+
+### Skate 3's value stays, and it does not matter
+
+| Game | Class | Fields | It gets | Why |
+|---|---|---|---|---|
+| both | `physics_wipeout` | `Hash_472174920C68FBE3` | as it is | only off the board |
+| both | `physics_push` | `Hash_501D5581043D7D3C` | as it is | auto push only, and that is off |
+| both | `physics_wipeout_control` | the whole class | as it is | the stick in a bail is Skate 3's; the older logic leaves it off |
+| both | `physics_skeleton_drives` | 13 fields | as it is | the stick in a bail is Skate 3's; the older logic leaves it off |
+| both | `animation` | 18 fields, records it lacks | as it is | cloth, not skating |
+| Skate 2 | `physics_bodyspin` | `Hash_3974F0228331EB22`, `Hash_BEA30B5DC6AFF26A`, `Hash_D7C6855B7814D048` | as it is | EasyBodySpins' curve, and that is off |
+| Skate 2 | `physics_footplantmanager` | `Hash_8EFBEFBEA4F7E70E` | as it is | nothing in CE reads it |
+| Skate 2 | `physics_skatecontroller` | `Hash_5DD7F2ABBCFD9C78` | as it is | nothing in CE reads it |
+| Skate 2 | `camera_shots` | records it lacks | as it is | shots of things Skate 2 has not |
+| Skate 1 | `physics_biped` | the whole class | as it is | Skate 1 never leaves the board |
+| Skate 1 | `physics_state_offboard` | the whole class | as it is | Skate 1 never leaves the board |
+| Skate 1 | `physics_state_offboard_air` | the whole class | as it is | Skate 1 never leaves the board |
+| Skate 1 | `physics_state_offboard_jump` | the whole class | as it is | Skate 1 never leaves the board |
+| Skate 1 | `physics_state_offboard_pushing` | the whole class | as it is | Skate 1 never leaves the board |
+| Skate 1 | `physics_skatecontroller` | the whole class | as it is | Skate 1 never leaves the board |
+| Skate 1 | `physics_landingondeck` | the whole class | as it is | Skate 1 never leaves the board |
+| Skate 1 | `anim_moveobjects` | the whole class | as it is | Skate 1 never leaves the board |
+| Skate 1 | `physics_footplantmanager` | the whole class | as it is | Skate 1 has no hand plants, foot plants or bonelesses |
+| Skate 1 | `physics_handplantmanager` | the whole class | as it is | Skate 1 has no hand plants, foot plants or bonelesses |
+| Skate 1 | `physics_handplantpositionselector` | the whole class | as it is | Skate 1 has no hand plants, foot plants or bonelesses |
+| Skate 1 | `physics_handplanttrajectory` | the whole class | as it is | Skate 1 has no hand plants, foot plants or bonelesses |
+| Skate 1 | `physics_state_boneless` | the whole class | as it is | Skate 1 has no hand plants, foot plants or bonelesses |
+| Skate 1 | `anim_handplant` | the whole class | as it is | Skate 1 has no hand plants, foot plants or bonelesses |
+| Skate 1 | `physics_state_skitching` | the whole class | as it is | Skate 1's physics has no skitching state |
+| Skate 1 | `anim_skitching` | the whole class | as it is | Skate 1's physics has no skitching state |
+| Skate 1 | `physics_skaterik` | the whole class | as it is | nothing in CE reads it |
+| Skate 1 | `anim_wipeout` | the whole class | as it is | the stick in a bail is Skate 3's; the older logic leaves it off |
+| Skate 1 | `anim_motion` | records it lacks | as it is | finger flips, hippy flips, walking: not in Skate 1 |
+| Skate 1 | `anim_motion` | `Hash_3153BF8F1D1BD2E3`, `Hash_320F3450E99AB013`, `Hash_F2CDCA4243861327` | as it is | nothing in CE reads it |
+| Skate 1 | `anim_motion` | `Hash_E0C1407B688858AD`, `antic_length_to_hippy_height` | as it is | Skate 1 has no hippy jump |
+| Skate 1 | `anim_motion` | `offboard_preland_disttocom_vel_multiplier`, `landingondeck_disttocog` | as it is | Skate 1 never leaves the board |
+| Skate 1 | `physics_jump` | `HippyJumpMinHeight` | as it is | Skate 1 has no hippy jump |
+| Skate 1 | `physics_jump` | `Hash_7461BF1DEF2599D0` | as it is | nothing in CE reads it |
+| Skate 1 | `physics_animation` | `LandingOnDeckBLendVsTime` | as it is | Skate 1 never leaves the board |
+| Skate 1 | `physics_animation` | `Hash_67E37E9B7D679C93`, `Hash_57DE6FA1C14EE909` | as it is | nothing in CE reads it |
+| Skate 1 | `physics_airstates` | `Hash_136FA41A2878E71E`, `Hash_0E3C6CBCE1494428`, `Hash_BAC43A7A1C428AAF`, `Hash_F92BFCF1F71C9361` | as it is | nothing in CE reads it |
+| Skate 1 | `physics_feet` | `LandingOnDeckOffset`, `LandingOnDeckEffectScalar` | as it is | Skate 1 never leaves the board |
+| Skate 1 | `physics_skeleton` | `SkateRootYOffset`, `SkateRootCapsuleRadius`, `SkateRootCapsuleLength` | as it is | Skate 1 never leaves the board |
+| Skate 1 | `physics_skeleton` | `Hash_7D9DA127EDF84236` | as it is | nothing in CE reads it |
+| Skate 1 | `physics_skeleton` | `TruckTiltWobbleScalar` | as it is | scales the deck wobble, and that is 0 |
+| Skate 1 | `physics_wipeout` | `Hash_F784AC3BA4422FFD` | as it is | nothing in CE reads it |
+| Skate 1 | `physics_wipeout` | 11 fields | as it is | Skate 1 never leaves the board |
+
+### OPEN: Skate 3's value stays until somebody proves better
+
+| Game | Class | Fields | It gets | Why |
+|---|---|---|---|---|
+| both | `physics_mode` | `JumpHeightOverrideEnabled` | Skate 3's `physics_mode/default` | may the animation set the pop height? |
+| both | `physics_mode` | `Hash_84CB2F459F3FC811` | Skate 3's `physics_mode/default` | spin speed that starts the manual's help |
+| both | `physics_mode` | `Hash_F8CBC0F5FEF2240E` | Skate 3's `physics_mode/default` | the manual's correcting force |
+| Skate 2 | `physics_biped` | the whole class | as it is | walking, Skate 2 has no such class |
+| Skate 2 | `physics_state_offboard` | `TurnVsStickAngle`, `Hash_DF759B46440F16E9` | as it is | walking |
+| Skate 2 | `physics_state_offboard_air` | `Hash_AB0D9EAEBFC584E9` | as it is | a jump off the board |
+| Skate 2 | `camera_shots` | `Hash_D70C95EDC16A7DFC`, `OptionAvoidanceOverride` | as it is | camera, Skate 2 has no such setting |
+| Skate 2 | `camera_tracker` | `FastSpeedClamp`, `Hash_E2D9D0FAAB8CB7F3`, `FastAccelerationClampMax` | as it is | camera, Skate 2 has no such setting |
+| Skate 1 | `physics_bodyspin` | the whole class | as it is | Skate 1 spins by MaxSpinSpeed and BodySpinInputFilter, logic of its own |
+| Skate 1 | `inputlistener` | the whole class | as it is | stick limits, no such class |
+| Skate 1 | `anim_carving` | `slowMagMap`, `slowAngleMap`, `slowAngleOffset`, `quickMagMap`, `quickAngleMap`, `quickAngleOffset` | as it is | Skate 1 has no stick map for turning |
+| Skate 1 | `physics_feet` | `AbsorptionFootForceScalar`, `AbsorptionFootForceRearScalar` | as it is | Skate 1's states pass the factor themselves |
+| Skate 1 | `physics_trajectory` | `RequiredAngleVsHeight` | as it is | when a grind may take you by its height |
+| Skate 1 | `physics_skeleton_drives` | `root_drive_start_scalar`, `root_drive_scalar`, `root_drive_controlled_scalar`, `root_drive_end_scalar` | as it is | the bail's root drives |
+| Skate 1 | `physics_skeleton_drives` | `CollisionSoftDisp`, `CollisionSoftStrength`, `RagdollSoftDisp`, `RagdollSoftStrength` | as it is | constants in S1 physicsbonedrives.cpp |
+| Skate 1 | `physics_wipeout` | `DynamicDriveWeightVelControlled`, `DynamicDriveWeightVelCollision` | as it is | how the bail's drives fade |
+| Skate 1 | `physics_wipeout` | `TeleportMinTimeForAutoReset`, `TeleportMinTimeAfterSettlingForAutoReset`, `TeleportAutoResetFadeOutTime` | as it is | getting up by itself after a bail |
+
+
+## 8. OPEN
 
 | What | Who can settle it |
 |---|---|
 | `JumpHeightOverrideEnabled`, `Hash_84CB2F459F3FC811`, `Hash_F8CBC0F5FEF2240E`: what Skate 1 and 2 do at these three points | logic sessions |
-| `Hash_CC890A3BDCF6290A` (bail when squashed) in Skate 2 | s12-skate2 |
 | Skate 3's own code constants (section 4): the retail program has them without names | logic sessions, per constant |
 | Which camera Skate 1 uses: it has no `camera_shots` class | s12-skate1 |
-| Seven Skate 3 `physics_airstates`, `physics_bodyspin`, `physics_slide` curves the older games do not have: the code that reads them must be switched off, not fed | logic sessions |
+| The rows of section 7 marked OPEN | logic sessions |

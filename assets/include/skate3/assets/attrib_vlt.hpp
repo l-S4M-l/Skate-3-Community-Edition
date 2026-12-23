@@ -213,12 +213,16 @@ public:
     // Another collections vault over the same schema (a DLC pack's data/db/*.vlt + .bin): its collections are added, a key that
     // already exists is overridden, collections of classes the schema does not know are skipped.
     void add_collections(std::span<const std::uint8_t> vlt, std::span<const std::uint8_t> bin);
+    // ==== skate 1 / 2 physics ==== HOST: this record answers `raw` for one field from now on (the retail bytes stay as they are).
+    // Numbers, curves and records only; `raw` has as many bytes as the value it replaces. Throws for anything else.
+    void override_value(std::uint64_t class_key, std::uint64_t collection, std::uint64_t field, std::vector<std::uint8_t> raw);
 
 private:
     AttribDatabase() = default;
     std::shared_ptr<const AttribSchema> schema_; // values' AttribFieldDef pointers point into its classes
     VltVault collections_vault_;
     std::deque<VltVault> extra_vaults_; // add_collections (stable addresses: values point into them)
+    std::deque<std::vector<std::uint8_t>> override_bytes_; // override_value (stable addresses, too)
     void parse_collection_vault(const VltVault&, bool lenient);
     std::vector<AttribCollection> collections_;
     struct PairHash {

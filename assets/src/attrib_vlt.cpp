@@ -445,6 +445,17 @@ void AttribDatabase::add_collections(std::span<const std::uint8_t> vlt, std::spa
     parse_collection_vault(extra_vaults_.back(), true);
 }
 
+void AttribDatabase::override_value(std::uint64_t class_key, std::uint64_t collection, std::uint64_t field, std::vector<std::uint8_t> raw) {
+    const auto it = collection_index_.find({class_key, collection});
+    if (it == collection_index_.end()) fail("override of an unknown collection " + name(collection));
+    const auto now = resolve_field(collections_[it->second], field);
+    if (!now || now->value->array || now->value->is_text() || now->value->raw.size() != raw.size())
+        fail("override of " + name(class_key) + "/" + name(collection) + "." + name(field) + " does not fit");
+    AttribValue v = *now->value;
+    v.raw = override_bytes_.emplace_back(std::move(raw));
+    collections_[it->second].values.push_back(std::move(v)); // own(): the last value of a field wins
+}
+
 const AttribClass* AttribDatabase::find_class(std::uint64_t key) const {
     const auto it = schema_->class_index.find(key);
     return it == schema_->class_index.end() ? nullptr : &schema_->classes[it->second];
