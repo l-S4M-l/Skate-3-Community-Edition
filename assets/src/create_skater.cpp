@@ -3780,7 +3780,7 @@ std::string CreateSkaterScreen::foreign_hair_label(const Part& part) const {
 bool CreateSkaterScreen::search_list(int menu) {
     return menu == m_part_thumbs || menu == m_tattoo_thumbs || menu == m_brand_graphics || menu == m_team_graphics;
 }
-bool CreateSkaterScreen::searchable() const { return is_open() && !popup && !s_.swapping() && search_list(top()); }
+bool CreateSkaterScreen::searchable() const { return is_open() && !popup && search_list(top()); }
 std::u16string CreateSkaterScreen::search_text(int menu, int p) const {
     if (const auto* local = local_tattoo(p)) { // ==== tattoos ==== (HOST) a picture of the player's: its file name
         const auto name = local->substr(local_cas_graphic_prefix.size());
@@ -5105,10 +5105,13 @@ void CreateSkaterScreen::back() { // 0x825FC768
 }
 void CreateSkaterScreen::finish() { // Finish 0x82603290: ID_CAC_EXIT_CAC_CONFIRMATION, then save and leave
     show_popup(Popup{"ID_COMMON_WARNING_TITLE", "ID_CAC_EXIT_CAC_CONFIRMATION", {"ID_COMMON_YES", "ID_COMMON_NO"}, [this](int choice) {
-        if (choice == 0) finish_now();
+        if (choice != 0) return;
+        if (s_.swapping()) finish_waits_ = true; // (update(): the photo Finish takes is of the skater on show)
+        else finish_now();
     }});
 }
 void CreateSkaterScreen::finish_now() {
+    finish_waits_ = false;
     if (hex_popup && hex_popup->is_open()) hex_popup->close();
     if (popup_screen && popup_screen->is_open()) popup_screen->close();
     popup.reset();
@@ -5138,7 +5141,10 @@ void CreateSkaterScreen::show_popup(Popup p) { // StateManagerFrontEndBase::Open
 }
 
 bool CreateSkaterScreen::on_input(FeInput in) { // ReceiveInput 0x825FC7E8
-    if (s_.swapping()) return false; // FE+6144: a swap is pending, every key is taken
+    // TU3 takes every key while a swap is pending (FE+6144). ==== item scrolling ==== (HOST, user 2026-12-23: a list stood still on one item
+    // for seconds) an item whose files wait for a slow or busy disk takes that long to show, and each step of a selector row is a swap:
+    // the keys go through here. The record has the pick at once and the host builds the newest.
+    if (finish_waits_) return false;
     if (hex_popup && hex_popup->is_open()) { if (hex_popup->input(in)) hex_popup->close(); return false; } // ==== hex colours ==== A / B
     if (in == FeInput::back) commit_hsv();
     if (popup) {
@@ -5270,7 +5276,7 @@ void CreateSkaterScreen::update(double seconds) {
     RetailScreen::update(seconds);
     if (filter_revision_ != s_.filter_revision) { // ==== foreign cosmetics ==== (HOST) the Y filter changed: an open part list is built again
         filter_revision_ = s_.filter_revision;
-        if (is_open() && top() == m_part_thumbs && !s_.swapping()) {
+        if (is_open() && top() == m_part_thumbs) {
             auto& list = menus_[m_part_thumbs];
             list.current = list.window = 0;
             set_screen_state(m_part_thumbs);
@@ -5335,12 +5341,13 @@ void CreateSkaterScreen::update(double seconds) {
         imported_tattoo_.clear();
         show_popup(Popup{tattoo ? "#Custom Tattoos" : "#Custom Logos", description, {"ID_COMMON_OK"}, {}});
     }
+    if (finish_waits_ && !s_.swapping()) { finish_now(); return; }
     if (preview_pending_ && top() == m_part_thumbs) { // OnUpdate: preview the highlighted part after 500 ms
         preview_timer_ += seconds;
-        // the 32nd 60 Hz tick (the dT 16 sum first passes 500, cmpwi 500 at 0x825FBDD8); one shot, and dropped while a swap is
-        // pending (CASSimManager::PreviewItem)
-        if (preview_timer_ > 31.5 / 60.0) preview_pending_ = false;
-        if (preview_timer_ > 31.5 / 60.0 && !s_.swapping()) {
+        // the 32nd 60 Hz tick (the dT 16 sum first passes 500, cmpwi 500 at 0x825FBDD8); one shot. TU3 drops it while a swap is pending
+        // (CASSimManager::PreviewItem), when its list takes no key; ==== item scrolling ==== here the list has moved on: not dropped
+        if (preview_timer_ > 31.5 / 60.0) {
+            preview_pending_ = false;
             const int p = current_part_;
             // PreviewPart 0x825FEEA0: nothing to preview when the part is (a wear style of) what is worn
             int worn = -1;
