@@ -24,7 +24,8 @@
 //   set <key> <value>              the set-up the recording applied and a playback must apply again instead of its own:
 //                                  the skater's record (record, truck, wheel, custom, stance, style, animation_style,
 //                                  posture, gestures) and the host settings that change physics (v10_bounce_pop,
-//                                  speed_wobble_strength, speed_wobble_start). Floats as hex words.
+//                                  speed_wobble_strength, speed_wobble_start). Floats as hex words. mod_options <key,key|-> (since
+//                                  2026-12-22): the Mods > Other switches that were on (mod_options.hpp)
 //   profile <n>                    then n lines "| <text>": the skater's profile text (may be 0)
 //   ticks
 //   t <buttons hex> <lt> <rt> <lx> <ly> <rx> <ry> <subtype 0|1> <push> <steer> <brake> <camera> <hash hex>
@@ -45,7 +46,7 @@
 //                                  sealed to the moderators' key (online/demo_owner.hpp; read with tools/demo_id); a re-saved demo
 //                                  keeps its recorder's line
 // then the events ("e" lines: the teleports, and since 2026-12-06 the round events "e <tick> <kind> <value>": hold 1|0,
-// bail_limit <hex float>|-, round_set <challenge>|<hull,hull...> or -, bounds <place>|-, online 1|0, and a party's frame events
+// bail_limit <hex float>|-, round_set <challenge>|<hull,hull...> or -, bounds <place>|-, online 1|0, mod_options <key,key|->, and a party's frame events
 // party_start, party_ready skip|a, party_skip_nis, party_reset, party_restart_challenge, party_end_challenge, party_choice <n>;
 // the score feed's rules score_rules <manuals 0|1> <multiplier 0|1>, the spot spot <mode>|<challenge>|<kind>|<title>|<revert> or -;
 // and the HUD the run showed, hud_dpo / hud_board / hud_timer / hud_central / hud_count / hud_letters / hud_banner / hud_hom /
