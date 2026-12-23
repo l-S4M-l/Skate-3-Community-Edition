@@ -217,6 +217,42 @@ the machine code unless marked "CE": there Skate 3's side is Community Edition's
 - **Solver**: one body's step 82B37E60 / 82AE6590 and the hard drives 82B39818 / 82AE1AE8. Skate 1 counts in ticks, Skate 3 in seconds; the result
   is the same.
 
+## 3. What Skate 1 does not have, and what the same input does there
+
+Proof: none of these words is in the program or in its trick flow (`data/state/*.xml`): footplant, handplant, no-comply, boneless, fastplant, hippy jump,
+skitch, darkslide, one-foot, superman, grab world, drop-in, underflip, finger flip, run-out. The physics states are 100 to 104 on the ground, 200
+and 201 in the air, 300 for a fall, 400 to 404 for grinds and three idle ones. The button list 82419F18 never reads **Y** or the **right bumper**: on the board they do nothing at all.
+
+| Not there | The same input in Skate 1 |
+|---|---|
+| Getting off the board (Y), walking, throwing it, dropping in, running a bail out | Nothing. `MotionGraph_OffBoard.xml` is a leftover of two states; the program does not even contain its name |
+| Footplant (triggers near an edge), handplant (a grab on a lip) | The triggers crouch on the ground and grab in the air; he drops back into the ramp |
+| No-comply, boneless, fastplant | A push, an ollie, a grab: whatever the buttons are on their own |
+| Hippy jump | Nothing (Y) |
+| Darkslide, dark catch, underflip | The flick alone counts; upside down on a rail is no grind |
+| Finger flips, one-foot, superman, push tricks | The grab with its tweak; **B in a grab is the christ air** (front and back side), B with both grabs is the coffin, on the ground too |
+| Skitching, grabbing the world, pushing objects | Nothing (right bumper) |
+| Pushing by itself, a push kept for later | Nothing (row 55) |
+| Perfect flips, easy spins, the pop from a flick without a crouch | Off: numbers of the three play modes, and Skate 1 has only its own |
+
+Skate 1 does have, and Skate 3 lost or changed: own kickflips for two of its pros, tail and nose tricks two to four times over by holding the flick, christ airs
+from both sides. Four of its 270 clip names are not in Skate 3's bank; three have a near twin there (`prepare_skate1`).
+
+## 4. Open, and what will only be close
+
+**Only close**
+- **Clips**: Skate 1's graph plays Skate 3's clips of the same names. 266 of its 270 names exist there; of 1325 shared animations 155 have another length. The
+  poses are Skate 3's, so the exact path of hands and feet, and how long such a clip lasts, are too.
+- **The state of a fall in the graph** stays Skate 3's; what the body does in it is Skate 1's (rows 43 to 47).
+
+**Open** (none of them is known to change the skating)
+- The scale 8268BA5C puts on the deck's spin when he touches the ground: the part's inertia, or only the older engine's units.
+- Which way round "goofy or fakie" is applied to the stick, before the filters (82DEFF68) or after them (Skate 1): it could show for a moment when it changes.
+- 8268C2B4 measures the board's distance from its clip before the tick, Skate 3 after it: probably only the picture.
+- Whether anything leaves the deck's drag changed before he lands (Skate 3 sets it on touch-down, 82D37560).
+- Collision group 4 of the board in a grind, which Skate 1 does not set.
+- The S2 column where it says OPEN.
+
 ## 5. Hooks: where it goes in
 
 Written against branch `s12-skate2` (ec3ac770). `!= skate3` means: the branch Skate 2 has is right for Skate 1 too, so the test there only has to
