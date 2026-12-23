@@ -15,6 +15,8 @@
 #include "skate3/render/snapshot.hpp"
 #include "skate3/render/shadows.hpp"
 #include "skate3/render/shader_cache_files.hpp"
+#include "skate3/render/map_set_guard.hpp"
+#include "skate3/render/spirv_nonuniform.hpp"
 #include "skate3/render/visual_map.hpp"
 #include "../../tools/deck_viewer/host_controls.hpp"
 #include <algorithm>
@@ -640,6 +642,42 @@ void test_stale_shader_caches() {
     const auto week_old = skate3::render::stale_shader_caches({{"vulkan-map-a.cache", 0}, {"vulkan-map-b.cache", 8 * day}}, "vulkan-map-a.cache");
     require(week_old.size() == 1 && week_old[0] == "vulkan-map-b.cache", "shader caches: the other one goes once unused for a week");
     require(skate3::render::stale_shader_caches({{"vulkan-map-a.cache", 0}}, "vulkan-map-a.cache").empty(), "shader caches: the current one alone stays");
+}
+
+// ==== lost card ==== (map_set_guard.hpp) a card lost right after the switch to a compiled map shader set keeps the next starts on the
+// base set, with that card, driver and build alone
+void test_map_set_guard() {
+    using namespace skate3::render;
+    require(map_set_loss(0xb6380139u, 0.05) && map_set_loss(0xb6380139u, 2.5), "map set guard: a fault at once or after Windows' 2 s time-out counts");
+    require(!map_set_loss(0xb6380139u, 60.0), "map set guard: a card lost a minute later is not put down to the set");
+    require(!map_set_loss(0u, 0.05), "map set guard: nor one lost on the base set");
+    const auto file = std::filesystem::temp_directory_path() / "skate3-map-set-guard-test" / "map-set-lost.txt";
+    std::filesystem::remove(file);
+    require(!read_map_set_loss(file, "vulkan-map-1-2-4318-12036-7"), "map set guard: no file, nothing held");
+    write_map_set_loss(file, "vulkan-map-1-2-4318-12036-7", 0xb6380139u);
+    require(read_map_set_loss(file, "vulkan-map-1-2-4318-12036-7") == 0xb6380139u && std::filesystem::exists(file), "map set guard: held for the same card, driver and build");
+    require(!read_map_set_loss(file, "vulkan-map-1-2-4318-12036-8") && !std::filesystem::exists(file), "map set guard: another driver tries the sets again");
+    std::filesystem::remove_all(file.parent_path());
+}
+
+// ==== non-uniform textures ==== (spirv_nonuniform.hpp) the sampled image of a per-pixel texture, and the image taken back out of it, carry the
+// NonUniform decoration its image has; a uniform texture's do not
+void test_nonuniform_samples() {
+    const auto op = [](std::uint32_t code, std::uint32_t count) { return count << 16 | code; };
+    const std::vector<std::uint32_t> words{0x07230203u, 0x00010600u, 0, 100, 0,
+        op(71, 4), 10, 34, 0,          // OpDecorate %10 DescriptorSet 0
+        op(71, 3), 21, 5300,           // OpDecorate %21 NonUniform (the image)
+        op(86, 5), 1, 30, 21, 40,      // %30 = OpSampledImage %21 %40
+        op(100, 4), 2, 31, 30,         // %31 = OpImage %30
+        op(86, 5), 1, 32, 22, 40,      // %32 = OpSampledImage %22 %40: a uniform image
+        op(253, 1)};
+    const auto out = skate3::render::mark_nonuniform_samples(words);
+    const std::vector<std::uint32_t> added{op(71, 3), 30, 5300, op(71, 3), 31, 5300};
+    require(out.size() == words.size() + added.size() && std::equal(added.begin(), added.end(), out.begin() + 9) &&
+                std::equal(words.begin(), words.begin() + 9, out.begin()) && std::equal(words.begin() + 9, words.end(), out.begin() + 15),
+            "non-uniform textures: the sampled image and its image are decorated, nothing else changes");
+    require(skate3::render::mark_nonuniform_samples(out).empty(), "non-uniform textures: a module already marked stays as it is");
+    require(skate3::render::mark_nonuniform_samples(std::vector<std::uint32_t>{0x07230203u, 0, 0, 0, 0, 0u}).empty(), "non-uniform textures: words that are not SPIR-V are left alone");
 }
 
 void test_glass_materials() {
@@ -2004,6 +2042,8 @@ int main() {
         test_debug_draw_and_snapshot();
         test_university();
         test_stale_shader_caches();
+        test_map_set_guard();
+        test_nonuniform_samples();
         test_glass_materials();
         test_native_world_bindings();
         test_uv_scroll_material();

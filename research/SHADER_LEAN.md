@@ -1341,3 +1341,70 @@ and it adds like alot of debug shi we might need but also add in there shader co
   SHADER_COMPILE t=17.1s thread=26816 start: whole base set off=0x6000000 running=3 slots=4 free_ram_mb=37283 commit_free_mb=30694
   SHADER_COMPILE t=47.1s thread=26816 still running: [whole base set off=0x6000000 30s] free_ram_mb=34819 commit_free_mb=28148
   ```
+
+## 35. The card lost right after the switch to a compiled set: two RTX 50 testers (2026-12-23; cause not proven, safety net built)
+
+User: "a good friend of mine has updated his game and he says 'even after i reset everything up i still get this. it flashes both
+my screens black then everything on my desktop goes blank'". Playtest 563566. A second tester on the same build: `vkWaitForFences failed
+(VkResult -4)`, RTX 5060, driver 621.1, University, first run of a new install (their log stops at the end of the load).
+
+- **The full log (RTX 5070, driver 621.24, 4x MSAA, University by day, Graphics Overhaul on).** The base set (from the pipeline cache)
+  draws 8 s of play without fault. The frame's set `0xb6380139` compiles in 2.9 s. `MAP_VARIANT using off=0xb6380139`, two or three
+  frames later `vkQueueSubmit2 failed (VkResult -4)`, 185 frames presented in all.
+- **Most likely a fault, not a hang (INFERRED).** Two frames are in flight and each waits on its fence before it is recorded. A hung
+  card shows at that wait, after Windows' 2 s time-out. Here the submit itself failed at once.
+- **Not the lamps.** The set leaves the lamp block out (bit 8), so the lamp volume and the skater's lamp lists (PERFORMANCE.md 23) are not
+  in it, and a captured frame of the same settings has no lamp volume pass.
+- **The build has code this repository does not.** The exe was linked on 2026-12-22 16:45 UTC from another PC's tree. Its sets have 24
+  pipelines, main's 16: `world_slim`, `slim_a` .. `slim_d`, `char_slim`, `char_depth` and a sky library are new, masks use the bits 28 and
+  29, `WORLD_PLAIN 14960 of 16683 clusters` draw with the slim ones. They exist only in a compiled set, never in the base set, so they
+  first draw at the frame of the crash. They are the first suspect (INFERRED); their source was not available here.
+- **The builds.** 563566 is release v.0.5.0 (22 December; its notes: about twice the frame rate, tried on an RTX 4070 Ti Super). The release
+  before is v.0.4.1 = 125727 (20 December, from 9998c581 or b5a03530, INFERRED from the times). On GitHub the renderer changed between
+  them only by 233ad66c, fcfd72f5, 713b7bb6, 8fd0c0c1 (lamps), 620c6b47 (material bank) and d3a858e5 (Hall of Meat); the slim pipelines
+  are the rest. The launcher's Roll back swaps the two exes alone and skips the release it left, so it is a safe way back for a player.
+- **The same exe here (RTX 3070, driver 621.40, a scratch copy, the tester's settings)** picks the same set, the same clusters, and
+  draws it without fault. The user's own runs of that exe have other sets (no MSAA, a custom sky, Dynamic Lighting).
+- **A frame of that exe, captured (GFXReconstruct, two frames).** The exe trims its map shaders itself, a module a pipeline (145 KB for a
+  slim one, 2.2 MB the whole character shader), and draws most of the frame with them: 268 of 474 visible world ranges and the skater.
+  All modules pass spirv-val, the trimmed ones keep their NonUniform decorations, and the two slim ones read by hand have no loop
+  without a bound once this mask's blocks are out (again no sign of a hang).
+- **`--validation` with synchronization checks** on that set: one finding, older than the set: the reflection cube (binding 15) is in the
+  descriptor set while one of its faces is drawn. The shader does not read it there (`pc.camera_position.w`).
+- **`--validation` with GPU-assisted checks** (every descriptor index, storage and uniform buffer, vertex fetch, index and indirect buffer) on
+  that set, two minutes at the spawn: no finding. What the shaders ask for is in range, so a bad index of ours is not the likely cause.
+  With the shader sanitizer on, the base set shows a NaN going into a `max` (undefined result, not a fault), at a few pixels of one draw.
+- **A mistake of ours, fixed: texture reads without the NonUniform mark.** See below.
+- **`SKATE3_MAP_VARIANTS=0` holds in that exe**: no `MAP_VARIANT using` line, also with a remembered set in `map-sets.txt` (it is compiled
+  from the cache and never drawn). The launcher hands its environment to the game. `SKATE3_GPU_CHECKPOINTS=1` works in it too, so its
+  crash can name the pass without another build.
+- **The driver's own word**: Windows' System log, provider `nvlddmkm`, keeps the fault's kind (an address out of range, an illegal
+  instruction, a time-out). It is there after the crash, no new one is needed.
+
+**Non-uniform textures (spirv_nonuniform.hpp; vk_renderer.cpp `module`).** The map shaders pick their textures by the pixel's material, so
+one group of pixels reads several textures. Vulkan wants the sampled image of such a read decorated NonUniform (VUID-RuntimeSpirv-
+subgroupSize-10149). glslang decorates the index and the image, not the `OpSampledImage` that `sampler2D(textures[nonuniformEXT(id)],
+samplers[0])` makes, which is the one the rule names: 560 of 560 texture reads of the world shader lacked it, in every build so far.
+Without it the driver may use one pixel's texture for the whole group. NVIDIA cards since Turing take a texture handle per pixel at no
+cost (Ekstrand, "Descriptors are Hard", XDC 2025, slide 17), so nothing showed here. Blackwell (RTX 50) changed the texture
+instructions: a bound handle goes through a uniform register first (Airlie, "nvk: blackwell support", July 2025). Whether that makes the
+missing mark fatal there is not known: the base set lacks it too and draws on the RTX 5070. GLSL can add it only through an
+`OpCopyObject` of the sampled image, which SPIR-V forbids, so `module()` adds the decorations to the words of every shader it loads
+(681 in the world shader, 1 to 15 ms). The map pipeline caches have a new name: one recompile. `SKATE3_NONUNIFORM_MARKS=0` (HOST
+diagnostic): the shaders as before, so a tester with the crash can tell whether the mark matters.
+Checked on the RTX 3070, University, 4x MSAA, the same exe with the marks off and on: tick-paced stills 0 of 921,600 pixels differ (three
+stills, the compiled set); GPU ms a frame in turns 1.525 / 1.548 / 1.514 (off / on / off, medians, other games on the card: no
+difference to be seen), a fourth run (on) 1.00 once the card was free.
+
+**Safety net (map_set_guard.hpp; vk_renderer.cpp `device_lost`, `map_sets_allowed`).** The crash guard (PERFORMANCE.md "Shader safety")
+covers the compile alone: it was down again when the card was lost, so nothing learned from the crash and every start repeated it.
+Now a card lost within 5 s of the switch to a compiled set writes `local/cache/map-set-lost.txt` with the pipeline cache's name (the map
+shaders, the card, the driver) and the set. While it names the same ones the game stays on the base set and says so:
+`MAP_VARIANT none: the graphics card was lost right after the switch to set off=0x...`. Another driver or another build of the map
+shaders tries the sets again. A loss later than 5 s, or on the base set, writes nothing. Test aid: `SKATE3_TEST_DEVICE_LOST=1` takes the
+first submit with a compiled set for a lost card (the card is fine).
+
+**Next, from a tester with the crash (no new build needed: 563566 reads these).** First the `nvlddmkm` events. Then `SKATE3_MAP_VARIANTS=0`
+to play. Then `SKATE3_MAP_VARIANTS=1` with `SKATE3_LEAN_WORLD=0`: the same set without any slim pipeline (`fragment libraries ms character
+.. world ..` alone in the `MAP_VARIANT off=` line). Plays: the slim pipelines are it. Crashes: the `GPU_CHECKPOINT` lines name the pass.
+The slim pipelines' source is needed for more.
