@@ -786,6 +786,8 @@ struct VulkanRenderer::Impl {
     VkFormat colour_format = VK_FORMAT_UNDEFINED; // swapchain (presentation only)
     VkExtent2D extent{};
     bool swapchain_dirty = false;
+    bool surface_lost = false; // ==== gpu compatibility ==== the next recreate_swapchain makes the surface again
+    int surfaces_lost = 0;
     std::vector<VkImage> images;
     std::vector<VkSemaphore> render_finished; // one per swapchain image
 
@@ -2207,6 +2209,9 @@ struct VulkanRenderer::Impl {
             if (create) check(create(instance, &m, nullptr, &messenger), "vkCreateDebugUtilsMessengerEXT");
         }
 
+        create_surface();
+    }
+    void create_surface() {
         VkWin32SurfaceCreateInfoKHR s{VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR};
         s.hinstance = static_cast<HINSTANCE>(window.hinstance);
         s.hwnd = static_cast<HWND>(window.hwnd);
@@ -2708,6 +2713,9 @@ struct VulkanRenderer::Impl {
         begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         vkBeginCommandBuffer(cb, &begin);
         record(cb);
+        // ==== gpu compatibility ==== what it wrote is for the frames after it (waiting for the queue makes a write available, not visible)
+        const VkMemoryBarrier written{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_MEMORY_READ_BIT};
+        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &written, 0, nullptr, 0, nullptr);
         vkEndCommandBuffer(cb);
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.commandBufferCount = 1;
@@ -3118,7 +3126,9 @@ struct VulkanRenderer::Impl {
     // Returns false when the surface currently has zero area.
     bool create_swapchain() {
         VkSurfaceCapabilitiesKHR caps;
-        check(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical, surface, &caps), "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
+        const VkResult asked = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical, surface, &caps);
+        if (asked == VK_ERROR_SURFACE_LOST_KHR) { surface_lost = true; return false; } // ==== gpu compatibility ==== made again at the next frame
+        check_card(asked, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
         VkExtent2D e = caps.currentExtent;
         if (e.width == 0xffffffffu) {
             e.width = std::clamp(requested_width, caps.minImageExtent.width, caps.maxImageExtent.width);
@@ -3130,6 +3140,7 @@ struct VulkanRenderer::Impl {
         vkGetPhysicalDeviceSurfaceFormatsKHR(physical, surface, &n, nullptr);
         std::vector<VkSurfaceFormatKHR> formats(n);
         vkGetPhysicalDeviceSurfaceFormatsKHR(physical, surface, &n, formats.data());
+        if (formats.empty()) return false;
         // UNORM swapchain: the internal image is blitted without a colour-space change.
         VkSurfaceFormatKHR chosen = formats.front();
         for (const auto& f : formats)
@@ -3206,7 +3217,11 @@ struct VulkanRenderer::Impl {
         info.clipped = VK_TRUE;
         VkSwapchainKHR old = swapchain;
         info.oldSwapchain = old;
-        check(vkCreateSwapchainKHR(device, &info, nullptr, &swapchain), "vkCreateSwapchainKHR");
+        VkSwapchainKHR made = VK_NULL_HANDLE;
+        const VkResult created = vkCreateSwapchainKHR(device, &info, nullptr, &made);
+        if (created == VK_ERROR_SURFACE_LOST_KHR) { surface_lost = true; return false; } // ==== gpu compatibility ====
+        check_card(created, "vkCreateSwapchainKHR");
+        swapchain = made;
         if (old) vkDestroySwapchainKHR(device, old, nullptr);
         extent = e;
 
@@ -3229,6 +3244,18 @@ struct VulkanRenderer::Impl {
         destroy_swapchain_resources();
         ++recreations;
         swapchain_dirty = false;
+        if (surface_lost) { // ==== gpu compatibility ==== the window's surface went (the screens changed, the driver restarted under it): a new one
+            if (++surfaces_lost <= 3) std::cout << "SURFACE lost: made again\n" << std::flush;
+            if (swapchain) vkDestroySwapchainKHR(device, swapchain, nullptr);
+            swapchain = VK_NULL_HANDLE;
+            vkDestroySurfaceKHR(instance, surface, nullptr);
+            surface = VK_NULL_HANDLE;
+            create_surface();
+            VkBool32 present = VK_FALSE; // (asked before a swapchain, as the specification wants)
+            if (vkGetPhysicalDeviceSurfaceSupportKHR(physical, queue_family, surface, &present) != VK_SUCCESS) { swapchain_dirty = true; return false; } // lost again
+            if (!present) throw std::runtime_error("Vulkan: the graphics card can no longer show a picture in the game's window (the screen changed)");
+            surface_lost = false;
+        }
         if (!create_swapchain()) {
             swapchain_dirty = true; // try again once the window has area
             return false;
@@ -6782,7 +6809,7 @@ struct VulkanRenderer::Impl {
         constexpr auto read_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, draw_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         if (!lamp_volume_now || !map_set || !map_layout) {
             if (!lamp_volume_ready) {
-                image_barrier(cb, lamp_volume_image, VK_IMAGE_ASPECT_COLOR_BIT, fs, 0, VK_IMAGE_LAYOUT_UNDEFINED, fs, read, read_layout);
+                whole_image_barrier(cb, lamp_volume_image, fs, 0, VK_IMAGE_LAYOUT_UNDEFINED, fs, read, read_layout);
                 lamp_volume_ready = true;
             }
             return;
@@ -6794,7 +6821,7 @@ struct VulkanRenderer::Impl {
         }
         constexpr auto out = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
         constexpr auto write = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
-        image_barrier(cb, lamp_volume_image, VK_IMAGE_ASPECT_COLOR_BIT, fs, lamp_volume_ready ? read : 0,
+        whole_image_barrier(cb, lamp_volume_image, fs, lamp_volume_ready ? read : 0,
                       lamp_volume_ready ? read_layout : VK_IMAGE_LAYOUT_UNDEFINED, out, write, draw_layout);
         lamp_volume_ready = true;
         const VkExtent2D size{lamp_volume_boxes * lamp_volume_cells, lamp_volume_cells};
@@ -6821,7 +6848,7 @@ struct VulkanRenderer::Impl {
         vkCmdSetScissor(cb, 0, 1, &scissor);
         vkCmdDraw(cb, 3, lamp_volume_layers, 0, 0);
         vkCmdEndRendering(cb);
-        image_barrier(cb, lamp_volume_image, VK_IMAGE_ASPECT_COLOR_BIT, out, write, draw_layout, fs, read, read_layout);
+        whole_image_barrier(cb, lamp_volume_image, out, write, draw_layout, fs, read, read_layout);
     }
 
     void record_world_shadow_pass(VkCommandBuffer cb) {
@@ -9670,6 +9697,7 @@ struct VulkanRenderer::Impl {
         { // ==== world bank ==== (map_world_bank) each material's row copied out of the bank texture it names
             constexpr std::size_t row = 96;
             std::vector<std::uint32_t> bank(row);
+            std::size_t bad_numbers = 0;
             for (std::size_t m = 1; m < data.materials.size(); ++m) {
                 const std::uint32_t id = data.materials[m].reserved[1];
                 if (!id || id > source.size() || source[id - 1].name != "__native_world_inputs") continue;
@@ -9677,7 +9705,15 @@ struct VulkanRenderer::Impl {
                 if (m * row * 4 > rgba.size()) throw std::runtime_error("Vulkan: the world input bank has no row for a material that names it");
                 if (bank.size() < m * row) bank.resize(data.materials.size() * row);
                 std::memcpy(bank.data() + (m - 1) * row, rgba.data() + (m - 1) * row * 4, row * 4);
+                // ==== gpu compatibility ==== words 32..46 are texture numbers (generate_world_shader.py ROLES): one past the texture array
+                // is a read of memory that is not there, which can cost the player the graphics card
+                for (std::size_t w = (m - 1) * row + 32; w < (m - 1) * row + 47; ++w)
+                    if (bank[w] >= actual_slots) {
+                        if (!bad_numbers++) std::cout << "NATIVE_WORLD material " << m << " word " << w % row << " names texture " << bank[w] << " of " << actual_slots << ": left out\n";
+                        bank[w] = 0;
+                    }
             }
+            if (bad_numbers) std::cout << "NATIVE_WORLD texture numbers left out: " << bad_numbers << '\n';
             upload(map_world_bank, bank.data(), bank.size() * sizeof(std::uint32_t), static_cast<std::uint32_t>(bank.size()), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, progress);
             // ==== program census ==== ==== park census ==== the program each row runs, as map.frag picks it: outside a skate park
             // word 24 (`default`); in one a DMO (word 26 = 1) its word 27 (`skatepark`), a static material (word 26 = 2) word 27
@@ -11576,7 +11612,8 @@ struct VulkanRenderer::Impl {
             recreate_swapchain();
             return false;
         }
-        if (acquired != VK_SUBOPTIMAL_KHR) check(acquired, "vkAcquireNextImageKHR");
+        if (acquired == VK_ERROR_SURFACE_LOST_KHR) { surface_lost = swapchain_dirty = true; return false; } // ==== gpu compatibility ====
+        if (acquired != VK_SUBOPTIMAL_KHR) check_card(acquired, "vkAcquireNextImageKHR");
         const auto record_began = std::chrono::steady_clock::now(); // RENDER_STATS cpu_record_ms: this frame's CPU work up to the submit
         check(vkResetFences(device, 1, &in_flight[frame]), "vkResetFences");
 
@@ -12005,11 +12042,15 @@ struct VulkanRenderer::Impl {
                 retired[frame].push_back(c.staging);
             }
             pending_copies.clear();
-            if (prop_vertices.buffer) for (const auto& [offset, bytes] : prop_vertex_updates)
+            // ==== gpu compatibility ==== in the order they were asked for: two transfers into the same bytes have none of their own
+            const VkMemoryBarrier in_order{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT};
+            if (prop_vertices.buffer) for (const auto& [offset, bytes] : prop_vertex_updates) {
+                vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &in_order, 0, nullptr, 0, nullptr);
                 for (std::size_t at = 0; at < bytes.size(); at += 65536) {
                     const auto n = std::min<std::size_t>(65536, bytes.size() - at); // vkCmdUpdateBuffer: <= 65536 bytes, multiples of 4
                     vkCmdUpdateBuffer(cb, prop_vertices.buffer, offset + at, n, bytes.data() + at);
                 }
+            }
             VkMemoryBarrier after{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
             after.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
             after.dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_INDEX_READ_BIT;
@@ -13617,7 +13658,8 @@ struct VulkanRenderer::Impl {
         const std::uint32_t submitted_frame = frame;
         frame = (frame + 1) % frames_in_flight;
         if (presented == VK_ERROR_OUT_OF_DATE_KHR || presented == VK_SUBOPTIMAL_KHR) swapchain_dirty = true;
-        else check(presented, "vkQueuePresentKHR");
+        else if (presented == VK_ERROR_SURFACE_LOST_KHR) surface_lost = swapchain_dirty = true; // ==== gpu compatibility ====
+        else check_card(presented, "vkQueuePresentKHR");
 
         if (capture) {
             check_card(vkWaitForFences(device, 1, &in_flight[submitted_frame], VK_TRUE, UINT64_MAX), "vkWaitForFences(capture)");
