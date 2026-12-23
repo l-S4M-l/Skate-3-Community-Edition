@@ -3702,11 +3702,11 @@ struct DebugViewer::Impl {
                 throw std::runtime_error("Reused viewer window is not embedded in the requested parent");
         }
         if(options.reuse_renderer){renderer=std::static_pointer_cast<VulkanRenderer>(options.reuse_renderer);std::cout<<"LOADING renderer retained\n";
-            renderer->set_vsync(options.vsync);} // ==== vsync switch ==== the carried renderer takes this map's choice (Mods > Other)
+            renderer->set_vsync(options.vsync);renderer->set_hdr(options.hdr);} // ==== vsync switch ==== the carried renderer takes this map's choice (Mods > Other)
         else renderer = std::make_shared<VulkanRenderer>(window->native(), window->width(), window->height(),
                                                     VulkanRenderer::Options{options.validation, options.vsync, options.resolution,
                                                                             options.msaa_samples, options.upscale, options.prepare_map_pipelines,
-                                                                            options.max_anisotropy});
+                                                                            options.max_anisotropy, options.hdr});
         assets::set_apt_screen(renderer->render_extent()); // widescreen: the UI the host builds lays out on this image
         renderer->upload_collision(mesh.vertices,options.loading_tick);
         renderer->upload_lines(lines);
@@ -4948,13 +4948,14 @@ struct DebugViewer::Impl {
             static const bool trace = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_EXPOSURE_TRACE") == 0 && v; std::free(v); return on; }();
             if (trace && presented % 30 == 0) std::cout << (skate2_exposure.skate1 ? "SKATE1_EXPOSURE frame " : "SKATE2_EXPOSURE frame ") << presented << " exposure " << skate2_exposure.exposure << " luminance " << skate2_exposure.luminance << "\n";
         }
+        bool meter_frame = false; // ==== hdr ==== this frame's capture is the exposure meter's
         if (auto_exposure.enabled) { // ==== auto exposure ==== ease toward the metered goal (damping as a time constant, INFERRED)
             params.world_exposure += (auto_exposure.goal - params.world_exposure) * (1.f - std::exp(-dt / std::max(auto_exposure.damping, .01f)));
             if (!pending_capture && presented >= auto_exposure.next_sample) {
                 auto_exposure.next_sample = presented + 15;
                 const float drawn = params.world_exposure * params.user_exposure; // the meter sees the scene without the HOST user offset
                 pending_capture = [this, drawn](const Capture& c) { meter_exposure(c, drawn); };
-                auto_exposure.metering = true;
+                auto_exposure.metering = meter_frame = true;
             }
             static const bool trace = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_EXPOSURE_TRACE") == 0 && v; std::free(v); return on; }();
             if (trace && presented % 30 == 0) std::cout << "AUTO_EXPOSURE frame " << presented << " exposure " << params.world_exposure << " goal " << auto_exposure.goal << " scene " << auto_exposure.last_scene << "\n";
@@ -4966,6 +4967,7 @@ struct DebugViewer::Impl {
         Capture& capture = frame_sink ? offline_capture : local_capture;
         capture.window = options.screenshot_window && pending_screenshot && !pending_capture && !frame_sink; // the portrait pass (and a video) needs the internal image
         capture.reflect_cube = pending_capture && capture_cube; // ==== baked reflections ====
+        capture.metering = meter_frame && !pending_screenshot && !frame_sink; // ==== hdr ====
         // test aid (==== TAS tools ====): SKATE3_CAPTURE_WINDOW=1 films the presented window instead (a layout that shrinks the picture)
         static const bool capture_window_env = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_CAPTURE_WINDOW") == 0 && v && *v == '1'; std::free(v); return on; }();
         if (frame_sink && capture_window_env && !pending_capture) capture.window = true;
@@ -5923,6 +5925,11 @@ void DebugViewer::set_vsync(bool on) { // ==== vsync switch ====
     impl_->options.vsync = on;
     if (impl_->renderer) impl_->renderer->set_vsync(on);
 }
+void DebugViewer::set_hdr(const render::HdrSettings& s, bool test_squares) { // ==== hdr ====
+    impl_->options.hdr = s;
+    if (impl_->renderer) impl_->renderer->set_hdr(s, test_squares);
+}
+render::HdrState DebugViewer::hdr_state() const { return impl_->renderer ? impl_->renderer->hdr_state() : render::HdrState{}; }
 bool DebugViewer::vsync() const { return impl_->renderer ? impl_->renderer->vsync() : impl_->options.vsync; }
 void DebugViewer::set_render_resolution(const render::RenderResolution& r) { // ==== resolution ====
     impl_->options.resolution = r;

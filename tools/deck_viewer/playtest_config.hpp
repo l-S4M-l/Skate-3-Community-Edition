@@ -177,6 +177,8 @@ struct Config {
     std::optional<float> max_fps;
     std::optional<bool> vsync;                 // ==== gpu load ==== unset = on (main.cpp: never for --hidden runs)
     std::optional<bool> fullscreen;            // ==== fullscreen ==== unset = off: the window starts borderless over its monitor
+    std::optional<int> hdr;                    // ==== hdr ==== render::HdrMode; unset = auto (main.cpp: never for --hidden runs)
+    std::optional<float> hdr_white, hdr_peak, hdr_hud; // nits, nits (0 = automatic), percent
     std::optional<float> background_fps;       // ==== gpu load ==== unset = default_background_fps, 0 = off
     std::optional<float> gpu_limit;            // ==== gpu load ==== percent of the GPU's time the game may use; unset / 100 = no limit
     std::optional<bool> fps_counter;
@@ -288,6 +290,17 @@ inline constexpr const char* fullscreen_description =
 // ==== verbose log ==== (user 2026-12-20: "add verbose logging option in the settings") the key's comment, as the game writes it into an older file
 inline constexpr const char* verbose_log_description =
     "Verbose logging (on / off): on = more in gamedata\\last_run.log for a bug report: every shader as it compiles, the frame times and the memory. Turn it on, play until the problem shows, then send the log.";
+// ==== hdr ==== (render/hdr.hpp; Video Settings > HDR) the keys' comments; the launcher makes its rows from them
+inline constexpr const char* hdr_description =
+    "HDR: auto = HDR while Windows' HDR is on for the screen the game is on, on = HDR whenever that screen takes it, off = the normal picture. "
+    "While Windows' HDR is on, NVIDIA's clips look overexposed for others, whatever this says: turn Windows' HDR off (Win+Alt+B) before recording. Also in Video Settings > HDR.";
+inline constexpr const char* hdr_white_description =
+    "HDR white brightness (nits, 0 to 500): how bright normal white is with HDR on. 0 = Windows' own SDR content brightness.";
+inline constexpr const char* hdr_peak_description =
+    "HDR peak brightness (nits, 0 to 4000): the brightest highlight your screen can show. 0 = your Windows HDR Calibration, or what the screen says. Video Settings > HDR has a test picture for it.";
+inline constexpr const char* hdr_hud_description =
+    "HDR HUD brightness (percent, 25 to 100): the HUD and the menus next to the picture's white, with HDR on.";
+inline std::string format_hdr(int mode) { return mode == 0 ? "off" : mode == 1 ? "on" : "auto"; } // (render::HdrMode)
 inline constexpr const char* vsync_description =
     "VSync (on / off): on = frames wait for the monitor's refresh, so the game never runs faster than the screen shows (a 240 Hz "
     "monitor caps it at 240); off = no wait, only max_fps caps it. Also in Game Settings > Mods > Other.";
@@ -332,6 +345,18 @@ inline const char* default_text =
     "# Fullscreen (on / off): on = the game starts in windowed borderless fullscreen (its window covers the whole monitor, no\n"
     "# border); off = a normal window. Alt+Enter switches between them while playing.\n"
     "fullscreen = off\n"
+    "\n"
+    "# HDR: auto = HDR while Windows' HDR is on for the screen the game is on, on = HDR whenever that screen takes it, off = the\n"
+    "# normal picture. While Windows' HDR is on, NVIDIA's clips look overexposed for others, whatever this says: turn Windows' HDR\n"
+    "# off (Win+Alt+B) before recording. Also in Video Settings > HDR.\n"
+    "hdr = auto\n"
+    "# HDR white brightness (nits, 0 to 500): how bright normal white is with HDR on. 0 = Windows' own SDR content brightness.\n"
+    "hdr_white = 0\n"
+    "# HDR peak brightness (nits, 0 to 4000): the brightest highlight your screen can show. 0 = your Windows HDR\n"
+    "# Calibration, or what the screen says. Video Settings > HDR has a test picture for it.\n"
+    "hdr_peak = 0\n"
+    "# HDR HUD brightness (percent, 25 to 100): the HUD and the menus next to the picture's white, with HDR on.\n"
+    "hdr_hud = 100\n"
     "\n"
     "# Verbose logging (on / off): on = more in gamedata\\last_run.log for a bug report: every shader as it compiles, the\n"
     "# frame times and the memory. Turn it on, play until the problem shows, then send the log.\n"
@@ -605,6 +630,18 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "vsync") { // ==== gpu load ====
             config.vsync = parse_bool(value);
             if (!config.vsync) std::cout << "CONFIG line " << number << ": vsync needs on or off, got \"" << value << "\"\n";
+        } else if (key == "hdr") { // ==== hdr ====
+            if (value == "auto" || value == "on" || value == "off") config.hdr = value == "off" ? 0 : value == "on" ? 1 : 2;
+            else std::cout << "CONFIG line " << number << ": hdr needs auto, on or off, got \"" << value << "\"\n";
+        } else if (key == "hdr_white" || key == "hdr_peak" || key == "hdr_hud") {
+            try {
+                std::size_t used = 0;
+                const float v = std::stof(value, &used);
+                if (used != value.size() || !(v >= 0.f && v <= 10000.f)) throw std::invalid_argument(value);
+                (key == "hdr_white" ? config.hdr_white : key == "hdr_peak" ? config.hdr_peak : config.hdr_hud) = v;
+            } catch (const std::exception&) {
+                std::cout << "CONFIG line " << number << ": " << key << " needs a number, got \"" << value << "\"\n";
+            }
         } else if (key == "gpu_limit") { // ==== gpu load ====
             try {
                 std::size_t used = 0;

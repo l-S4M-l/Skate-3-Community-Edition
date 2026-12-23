@@ -3696,5 +3696,7 @@ void main() {
     // (Skate 1's and Skate 2's sky domes are marked FLAG_SKATE2_SKY, not Skate 3's sky bit)
     if (pc.mode.x == VIEW_DISTANCE)
         colour = vec3(sky_pixel || (m2.w & FLAG_SKATE2_SKY) != 0u ? 0.0 : 8.0 / (8.0 + length(world_position - pc.camera_position.xyz)));
+    // ==== hdr ==== an HDR screen shows the 8-bit scene's steps as bands: noise of one step hides them (z: 0 with HDR off)
+    if (s3_frame.host_exposure.z != 0.0) colour += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * s3_frame.host_exposure.z;
     out_colour = vec4(min(colour, vec3(1.0)), alpha);
 }

@@ -78,7 +78,7 @@ launcher, a Replay Editor with video export, and a long list of quality-of-life 
 - **Christmas** decorations across the city.
 - **HUD Style** (Skate 3, Skate 2 or Skate 1), **HUD Colours**, **Movable HUD** (Retail, Minimal, Streamer and three
   custom layouts, plus a 16:9 HUD area for wide screens) and **Custom Font**.
-- Any resolution with resolution scale, FPS cap, VSync, MSAA, FOV 70–130, colour grade and brightness options,
+- Any resolution with resolution scale, FPS cap, VSync, MSAA, FOV 70–130, HDR output, colour grade and brightness options,
   Performance Mode and an FPS counter.
 - **Media Controls**: the game's music controls drive the music app you have playing in Windows.
 

@@ -164,6 +164,7 @@ struct DebugViewerOptions {
     float skater_scale = 1.f;
     bool include_surfaceless = false;
     bool validation = false, vsync = true;
+    render::HdrSettings hdr{}; // ==== hdr ==== off unless the host asks (render/hdr.hpp)
     // HOST (loading times): a renderer this viewer creates starts compiling the map pipelines at once (VulkanRenderer::Options::
     // prepare_map_pipelines): the loading screen's placeholder renderer, kept for every later scene, has them ready for the first map.
     bool prepare_map_pipelines = true;
@@ -549,6 +550,9 @@ public:
     // ==== vsync switch ==== the renderer's present mode from the next frame on (VulkanRenderer::set_vsync).
     void set_vsync(bool on);
     bool vsync() const;
+    // ==== hdr ==== (VulkanRenderer::set_hdr / hdr_state)
+    void set_hdr(const render::HdrSettings&, bool test_squares = false);
+    render::HdrState hdr_state() const;
     // ==== resolution ==== (Video Settings > Resolution / Resolution Scale) the size the game draws at from the next frame on, kept for
     // the next maps' renderers too; and the window's own size (0 x 0 before the first swapchain).
     void set_render_resolution(const render::RenderResolution&);

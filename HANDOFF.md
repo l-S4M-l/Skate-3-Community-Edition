@@ -59,6 +59,38 @@ INVISIBLE BUT SOLID STREET OBJECTS: FIXED (2026-12-23, branch claude/nifty-samme
   objects that are there (bench, bike rack, barrier; walk, run, jump, grab) 12 of 12 runs identical. One grab differed at first: the PC was
   full and the old build's first world copy landed at frame 185 instead of 0..15; three repeats of each build were identical.
 - State: committed on its branch, not pushed. The hub chat (Core: S3CE) joins it with HDR on main, builds and tests both, and pushes at 15:23 on 2026-12-23.
+HDR OUTPUT, AND WHY NVIDIA CLIPS LOOK WRONG (2026-12-23, branch claude/unruffled-wescoff-e63c19, side session of Core: S3CE; user: "i want you to
+  work on full hdr support because when playing on rpcs3 all my clips would look terrible and overexposed when clipping with nvidia", "make sure
+  it auto toggles on or off if user has hdr on and also calibrates itself to the users calibration already"). research/HDR_OUTPUT.md.
+- Game Settings > Video Settings > HDR (the last row, opens its page; user: "put it in video settings"), the launcher, config.ini `hdr` (auto by default / on / off), `hdr_white`, `hdr_peak`, `hdr_hud`; `--hdr`. Auto follows Windows' HDR
+  on the window's screen, while playing too. White is Windows' SDR brightness, the peak the player's own Windows HDR Calibration.
+- Up to white the picture is Skate 3's as before; above it shows what the last colour step (x 1.41) used to cut off. The scene and its pipelines are
+  untouched (one line of noise in map.frag, off in SDR): no new world shader variants. The passes after it have a second, 16-bit set (vk_renderer.cpp
+  `HdrPost`, `swap_hdr`), then hdr_output.frag. S4M's slim pipelines can merge over it: marks `==== hdr ====`.
+- Render Video, screenshots, thumbnails and photos are the SDR picture whatever the screen shows.
+- Clips, proven on the user's own (08:56): with Windows' HDR on, NVIDIA's desktop recording is an HDR file, an SDR game in it at 400 nits where players take 203
+  as white (overexposed), its range tag wrong besides. HDR off in the game does not help; Windows' HDR off (Win+Alt+B) should (inferred from the older
+  clips: SDR, not overexposed), and the game follows. The NVIDIA App has no SDR / HDR choice.
+- Checked (RTX 3070, driver 621.40, hidden runs): HDR off against the exe before, tick-paced stills, 0 of 921,600 pixels different: University, DownTown,
+  StartPark (parks' post effects), University with Golden Hour. A screenshot taken with HDR on: 0 different from HDR off (with Live Reflections: 1 to 2 of 255 in the glass). The 10-bit image the screen
+  gets (`SKATE3_HDR_DUMP`) against the SDR picture, below white: mean 0.3 .. 0.6 of 255, 99.9 % under 2.7 (University, Golden Hour, a park, San
+  Vanelona); where SDR is pure white, up to 778 nits. HDR switched on and off four times in play, the HDR page, the Replay Editor, 70 % resolution
+  scale: right. --validation in every HDR run: 0 messages. GPU time, University 1440p, two rounds in turn beside other chats' games: before 3.03 / 2.94 ms, HDR
+  off 2.76 / 3.02, HDR on 3.12 / 3.15. build/game Release, all targets, no warnings; ctest -E world_query_candidate 269 / 269 (new: `hdr_output`).
+- Checked on the user's screen (DXGI Desktop Duplication): an SDR and an HDR window side by side give the same light up to white (400), then the HDR one goes on past 1100.
+- Merged with main b64334c6 (S4M's slim shaders, faster compiles, the RTX 50 fix; 2026-12-23): one code conflict, bloom_pass (his smaller area and the HDR pipeline, both kept).
+  map.frag is main's and the HDR noise's two lines; the character generator is as 65c6224c left it; HDR on asks for the same shader sets as HDR off. Checked on the merged build
+  (RTX 3070): all targets clean, no warnings, ctest -E world_query_candidate 271 / 271; HDR off against a build of plain main: University, StartPark and Golden Hour 0 pixels
+  different, DownTown only the HUD ring's fade (main differs from itself there as much); HDR on right at Golden Hour and in the park, --validation 0 messages; no
+  speed difference with HDR off (research/HDR_OUTPUT.md 6). NOT checked: an RTX 50 card.
+- NOT checked: how it looks to the eye (the user judges); Windows' HDR switched or the window moved to the other screen while playing (the same
+  code as the setting's switch); Skate 1's and Skate It's worlds, movies, the Advanced Editor's Replay FX, a fisheye, Hall of Meat's bones and Render
+  Video in HDR (the last is SDR by construction); an AMD or Intel card; the launcher's window (no PyQt5 here: only its file reader was tested); an NVIDIA clip.
+- Open: a clip of the game itself (full screen, HDR off in the game) with Windows' HDR on; Auto HDR for rpcs3.exe tried off.
+- Open: the user, 2026-12-23: "that pic looks far too bright", not yet said which picture (the normal menu screenshot, or the HDR file in Photos). If the HDR
+  one: White Brightness is Windows' own there (400 nits); a lower default is one number in hdr_levels (render/hdr.hpp).
+- State: committed on the branch, not pushed. The hub chat (Core: S3CE) puts it on main with the invisible-objects fix and pushes at 15:23 on 2026-12-23 (user, there:
+  "nvm i want you to push both at 3.23"); nothing on GitHub before, no branches.
 DRIFTY'S GITHUB MAIN f91263c9 MERGED (2026-12-23, branch `drifty-merge-dec23` from CE main 340e7dc2, worktree
   `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "merge driftys commits then push main")
 - Drifty's 30 commits since aa9de6c3: graphics card compatibility (AMD, Intel, a full card, a lost card), Shader Safe Mode, other players' trucks,

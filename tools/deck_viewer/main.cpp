@@ -50,6 +50,7 @@
 #include "physical_player.hpp"
 #include "known_air.hpp"
 #include "grind_air_adjust.hpp"
+#include "hdr_settings.hpp" // ==== hdr ====
 #include "other_settings.hpp" // ==== Game Settings > Mods > Other ==== the rows' widgets and value lists
 #include "playtest_config.hpp" // ==== playtest ==== config.ini (max_fps, online_speed, [dev] online_speed_percent / debug_camera)
 #include "playtest_layout.hpp" // ==== iso playtest ==== skate 3.exe + gamedata (the ISO, the DLC packages), the packed files
@@ -3195,6 +3196,8 @@ std::optional<bool> g_session_colour_grade; // ==== colour grade toggle ==== swi
 std::optional<bool> g_session_mods_view_icons; // ==== mods list ==== Game Settings > Mods' view (Y) switched this launch
 std::optional<bool> g_session_performance_mode; // ==== performance mode ==== the Video Settings row's choice this launch
 std::optional<int> g_session_fov_percent; // ==== field of view ==== the Video Settings row's choice this launch
+std::optional<render::HdrSettings> g_session_hdr; // ==== hdr ==== Video Settings > HDR's choices this launch
+std::optional<int> g_hdr_arg;                     // --hdr
 // ==== resolution ==== Video Settings > Resolution ("native" / "WxH") and Resolution Scale (percent) this launch, or --resolution /
 // --resolution-scale: they win over config.ini's
 std::optional<std::string> g_session_resolution;
@@ -3303,6 +3306,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             throw std::runtime_error("PROFILE 'retail' is built from your Skate 3 files: put them in 'skate 3 files' and run SETUP.cmd (research/DEV_SETUP.md)");
         const auto profile = read_deck_profile(profile_arg=="retail"?retail_cache->board_profile:std::filesystem::path(argv[1]));
         viewer::DebugViewerOptions options;
+        options.hdr.mode = render::HdrMode::automatic; // ==== hdr ==== as Windows has it for the screen, unless config.ini or --hdr says otherwise
         options.vsync = false; // uncapped frame rate (IMMEDIATE, else MAILBOX); --vsync caps it at the display refresh (FIFO)
         options.msaa_samples = 4; // light scene anti-aliasing; --no-aa or --msaa 1 turns it off
         options.map = argv[2];
@@ -4050,6 +4054,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(arg=="--camera-invert-x"){camera_invert_x=true;continue;} // ==== camera ==== the game's camera invert X option (off by default)
             if(arg=="--camera-invert-y"){camera_invert_y=true;continue;} // ==== camera ==== the game's camera invert Y option (off by default)
             if (arg == "--no-vsync") { vsync_arg = false; continue; } // ==== gpu load ==== overrides config.ini's vsync
+            if (arg == "--hdr" && i + 1 < argc) { const std::string_view mode = argv[++i]; g_hdr_arg = mode == "off" ? 0 : mode == "on" ? 1 : 2; continue; } // ==== hdr ==== off | on | auto, over config.ini's; a --hidden run is SDR without it
             if (arg == "--gpu-limit" && i + 1 < argc) { gpu_limit = std::clamp(std::stof(argv[++i]), 0.f, 100.f); continue; } // ==== gpu load ====
             if(arg=="--config"&&i+1<argc){ // ==== playtest ==== the testers' config.ini next to run.bat (playtest_config.hpp)
                 const auto config=playtest_config::load(argv[++i]);
@@ -4057,6 +4062,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // template once, so the launcher shows the 2.5 the game plays (user: "alot of people are just gonna switch the exe")
                 if(config.online_speed_percent_legacy)playtest_config::upgrade_legacy_online_speed(argv[i]);
                 if(config.max_fps)options.max_frame_rate=*config.max_fps;
+                { // ==== hdr ==== the keys are written once, so the launcher lists them
+                    namespace pc=playtest_config;auto& h=options.hdr;
+                    h.mode=static_cast<render::HdrMode>(config.hdr.value_or(2));h.white=config.hdr_white.value_or(0.f);h.peak=config.hdr_peak.value_or(0.f);h.hud=config.hdr_hud.value_or(100.f);
+                    if(!config.hdr)pc::save_setting(argv[i],"hdr","auto",pc::hdr_description);
+                    if(!config.hdr_white)pc::save_setting(argv[i],"hdr_white","0",pc::hdr_white_description);
+                    if(!config.hdr_peak)pc::save_setting(argv[i],"hdr_peak","0",pc::hdr_peak_description);
+                    if(!config.hdr_hud)pc::save_setting(argv[i],"hdr_hud","100",pc::hdr_hud_description);}
                 if(config.vsync)vsync_config=*config.vsync;                       // ==== gpu load ====
                 else playtest_config::save_setting(argv[i],"vsync","on",playtest_config::vsync_description); // ==== vsync switch ==== once, so the launcher lists it
                 // ==== fullscreen ==== (user 2026-12-19: "add fullscreen launch option in the launcher where the game always launchest windowed
@@ -4408,6 +4420,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         if (options.hidden && !hidden_audio && !audio_out_chosen) menu_options.mute_audio = true;
         options.vsync = vsync_arg ? *vsync_arg : !options.hidden && vsync_config.value_or(true); // ==== gpu load ====
         if(g_session_config.vsync)options.vsync=!options.hidden&&*g_session_config.vsync; // ==== vsync switch ==== Mods > Other's choice this launch
+        if(g_session_hdr)options.hdr=*g_session_hdr; // ==== hdr ==== Video Settings > HDR's choice this launch
+        if(g_hdr_arg)options.hdr.mode=static_cast<render::HdrMode>(*g_hdr_arg);
+        else if(options.hidden)options.hdr.mode=render::HdrMode::off;
         options.start_borderless=fullscreen_config; // ==== fullscreen ==== (a window carried over from the last map keeps its own state)
         // HOST test plumbing (2026-11-11): the user plays on this PC while tests run; a --hidden run reading XInput took their pad
         // (a test skater sprinted / accepted a challenge on its own). Hidden runs ignore real controllers unless --hidden-controller.
@@ -5177,7 +5192,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 std::cout<<"DEMO render quality: drawn at "<<options.resolution.fixed_extent.width<<'x'<<options.resolution.fixed_extent.height<<" ("<<g_render_supersample
                          <<"x supersampling), "<<g_render_blur.renders<<" render(s) a frame ("<<g_render_blur.exposures<<" exposed: motion blur), MSAA "<<options.msaa_samples
                          <<(options.max_anisotropy>0.f?", "+std::to_string(static_cast<int>(options.max_anisotropy))+"x texture filtering":std::string())<<'\n';
-            options.vsync=false;options.max_frame_rate=0.f;controller_enabled=false;
+            options.vsync=false;options.max_frame_rate=0.f;controller_enabled=false;options.hdr.mode=render::HdrMode::off; // (==== hdr ==== a video is SDR)
             if(render_no_sound)menu_options.mute_audio=true; // else the sound runs, mixed by the video's clock into the file (nothing to the speakers)
             else if(!viewer::audio::AudioOut::get().virtual_output()){menu_options.mute_audio=true;std::cout<<"DEMO render: no sound in the video (the sound goes to the speakers in this run)\n";}
             std::cout<<"DEMO render asked: "<<render_size->width<<'x'<<render_size->height<<" at "<<render_fps<<" frames a second into "<<render_out->string()<<'\n';
@@ -5653,7 +5668,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(arrival&&arrival->scene_swap)return; // retain the previous picker frame during preview replacement
             loading_host->compact_loading(scene_picker||(arrival&&(arrival->scene||arrival->leave_scene||arrival->resume_career)));
 
-            viewer::DebugViewerOptions placeholder;placeholder.width=options.width;placeholder.height=options.height;placeholder.vsync=options.vsync;
+            viewer::DebugViewerOptions placeholder;placeholder.width=options.width;placeholder.height=options.height;placeholder.vsync=options.vsync;placeholder.hdr=options.hdr;
             placeholder.max_frame_rate=options.max_frame_rate; // ==== gpu load ==== the loading screen keeps the game's frame cap (it ran uncapped)
             placeholder.hidden=options.hidden; // --hidden runs travel without ever showing (or focusing) a window
             placeholder.resolution=options.resolution;placeholder.validation=options.validation;placeholder.msaa_samples=options.msaa_samples;placeholder.max_anisotropy=options.max_anisotropy;placeholder.print_controls=false;placeholder.debug_controls=false;placeholder.title=options.title;
@@ -6940,6 +6955,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     else std::cout<<"DEMO render asked: no game to render (the settings were opened outside a played demo)\n";},listed));
                 ++registry.revision;}
         }
+        { // ==== hdr ==== Video Settings > HDR (hdr_settings.hpp), over this scene's viewer
+            auto& registry=assets::host_settings();registry.remove_owner("core:hdr");
+            registry.screens.push_back(hdr_settings::screen({[&]{return options.hdr;},[&]{return viewer.hdr_state();},
+                [&](const render::HdrSettings& s,bool squares){options.hdr=s;g_session_hdr=s;g_hdr_arg.reset();viewer.set_hdr(s,squares);},
+                [&](const char* key,const std::string& value,const char* what){std::cout<<"HDR setting "<<key<<" = "<<value<<'\n';
+                    if(!exposure_config.empty())playtest_config::save_setting(exposure_config,key,value,what);}}));
+            ++registry.revision;}
         if(!g_custom_map_error.empty()&&menu){ // ==== custom maps ==== the map that could not be shown, in the game's own popup
             menu->show_park_popup("#"+g_custom_map_error,{"ID_COMMON_OK"},0,{});
             g_custom_map_error.clear();}
