@@ -2,6 +2,7 @@
 // the Rust reference; the corpus commands feed tools/compare_joint_reference.
 #include "skate3/joint_solver.hpp"
 #include "skate3/contact_solver.hpp"
+#include "../src/vmx_reference_fast.hpp"
 #include <random>
 #include <bit>
 #include <cmath>
@@ -167,7 +168,7 @@ void write_new(const std::string& p, const std::vector<std::uint8_t>& bytes) {
 // backend calls. Random rows over normal values, zeros, denormals (flushed), infinities and NaNs (the fallback), several rows per pass
 // sharing reactions (later rows see earlier writes).
 void fast_path_identical() {
-    if (!reference_fast_path_active()) { std::cout << "fast path unavailable (no FMA3): identity check skipped\n"; return; }
+    if (!reference_fast_path_active()) { std::cout << "fast path unavailable (no SSE4.1): identity check skipped\n"; return; }
     std::mt19937_64 g(0x5EEDF00Dull);
     const auto word = [&](unsigned special_per_1000) -> std::uint32_t {
         const std::uint32_t r = static_cast<std::uint32_t>(g());
@@ -231,7 +232,12 @@ int main(int argc, char** argv) {
         if (argc != 1) { std::cerr << "Usage: skate3_joint_tests [--export-corpus NEW | --evaluate-corpus[-rust-policy] IN NEW]\n"; return 2; }
         analytic(reference_joint_candidate()); analytic(rust_policy_joint_candidate());
         drives(reference_joint_candidate()); drives(rust_policy_joint_candidate());
-        fast_path_identical();
+        if (!fast::has_fma3) std::cout << "no FMA3: the C library's own fmaf differs in NaNs and signs of zero, identity checks skipped\n";
+        else {
+            fast_path_identical();
+            fast::has_fma3 = false; // as on a processor without FMA3
+            fast_path_identical();
+        }
         std::cout << "PASS " << checks << " joint/drive-pass checks (synthetic; not Xbox captures)\n";
         return 0;
     } catch (const std::exception& e) { std::cerr << "FAIL " << e.what() << '\n'; return 1; }

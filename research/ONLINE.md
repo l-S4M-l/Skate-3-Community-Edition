@@ -2903,7 +2903,8 @@ Tournament row is not in the menu and nothing of it is sent. A Skate 2 game, or 
 
 **In a game.**
 - Pause menu, Multiplayer: "Tournament" first (the bracket), no Start Challenge. The host's Host Actions end with "Start a Tournament" while the game is
-  an ordinary one. Tab opens and shuts the bracket.
+  an ordinary one and the host has `Tournaments.sce` (user, 2026-12-23: "add it as a sce tho that shows it cause most people don't need this";
+  plugins/tournaments, docs/MODDING.md "Tournaments"). Nobody else needs the pack, and a tournament's own rows never ask for it. Tab opens and shuts the bracket.
 - `tools/deck_viewer/tournament_screen.hpp`: the bracket. Seats trade places by the mouse (drag) or the pad (A picks a name up, A puts it down); dragged
   onto Commentators or Watching the name leaves the bracket. A round's head sets the round's game and best of, a match's box its own. Shut, it leaves one
   line at the top of the screen: the match on, or what comes next.

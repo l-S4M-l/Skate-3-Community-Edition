@@ -3706,7 +3706,7 @@ struct DebugViewer::Impl {
         else renderer = std::make_shared<VulkanRenderer>(window->native(), window->width(), window->height(),
                                                     VulkanRenderer::Options{options.validation, options.vsync, options.resolution,
                                                                             options.msaa_samples, options.upscale, options.prepare_map_pipelines,
-                                                                            options.max_anisotropy});
+                                                                            options.max_anisotropy, options.vulkan});
         assets::set_apt_screen(renderer->render_extent()); // widescreen: the UI the host builds lays out on this image
         renderer->upload_collision(mesh.vertices,options.loading_tick);
         renderer->upload_lines(lines);

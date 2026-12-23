@@ -3,6 +3,7 @@
 #include "skate3/replay/demo_file.hpp"
 #include "skate3/io/plain_name.hpp"
 #include "skate3/replay/history.hpp"
+#include "skate3/replay/mod_options.hpp"
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -262,6 +263,32 @@ int main() {
         check(throws(dir / "broken.s3demo"), "damaged packed ticks are refused");
         std::ofstream(dir / "cutv2.s3demo", std::ios::binary) << v2text.substr(0, v2text.find('\n', data_at) + 40);
         check(throws(dir / "cutv2.s3demo"), "a v2 file cut inside its ticks is refused");
+
+        { // ==== demo mod options ==== the Mods > Other switches a run had on, and the search for an older file's
+            namespace mo = demo::mod_option;
+            const unsigned edge = mo::out_of_bounds | mo::no_walls;
+            bool round_trip = true;
+            for (unsigned set = 0; set < 8; ++set) round_trip = round_trip && mo::from_text(mo::text(set)) == set;
+            check(round_trip && mo::text(0) == "-" && mo::text(edge) == "skate_out_of_bounds,no_invisible_walls", "a set of options comes back from its text");
+            check(mo::from_text("moon_gravity,no_board_magnetism") == mo::no_magnetism, "an option this build does not know is left out");
+            check(mo::with_text(edge) == ", with Skate Out of Bounds, No Invisible Walls on" && mo::with_text(0).empty(), "the player reads the rows' names");
+            demo::OptionSearch plain;
+            check(plain.options() == 0 && !plain.again(500, 0) && plain.options() == 0, "a difference no option explains: no other play");
+            demo::OptionSearch both;
+            check(both.again(20939, edge) && both.options() == mo::no_walls && both.again(21059, mo::out_of_bounds) && both.options() == edge,
+                  "at a map's edge: without the wall, then with the ground past it too");
+            demo::OptionSearch ground;
+            check(ground.again(500, edge) && ground.again(500, edge) && ground.options() == mo::out_of_bounds,
+                  "a wall that was only near is not kept: the other option alone comes before both");
+            demo::OptionSearch none; // every set fails: each is played once, then the one that matched longest again, to its end
+            std::vector<unsigned> played{none.options()};
+            const auto differs = [](unsigned set) { return set == mo::no_walls ? 900u : 300u; };
+            while (none.again(differs(none.options()), 7) && played.size() < 20) played.push_back(none.options());
+            auto sets = played;
+            std::sort(sets.begin(), sets.end());
+            check(sets == std::vector<unsigned>{0, 1, 2, 2, 3, 4, 5, 6, 7} && played.back() == mo::no_walls && none.options() == mo::no_walls,
+                  "every set is played once, the best one again at the end");
+        }
 
         // ==== names from abroad ==== a name this PC's code page cannot hold: its UTF-8 bytes, no throw
         check(skate3::io::plain_name("my line") && skate3::io::name_text("my line") == "my line", "a plain name is itself");

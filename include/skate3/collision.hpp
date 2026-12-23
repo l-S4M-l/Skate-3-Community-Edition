@@ -64,6 +64,9 @@ public:
     std::optional<float> sphere_cast(Vec3 origin, Vec3 direction, float max_distance, float radius, bool include_bodies = true) const;
     // Host broadphase only. Inclusive candidates in original triangle order.
     std::vector<std::uint32_t> query_bounds(Vec3 minimum, Vec3 maximum) const;
+    // Whether an invisible wall (invisible_wall_triangles) reaches into the box round a and b, `margin` wider on every side,
+    // whatever invisible_walls_off says.
+    bool invisible_wall_near(Vec3 a, Vec3 b, float margin) const;
     // Object dropper / skate.Park (HOST): replaces the dynamic triangles appended after the static ones (indices static_count()..).
     // They get their own bounding-volume tree (rebuilt on every call), so a whole fused park fits. Copies taken from asset()
     // earlier (off-board BoardWorld, respawn) do not see them. `bodies` = [begin, end) ranges of `triangles` (indices into it,

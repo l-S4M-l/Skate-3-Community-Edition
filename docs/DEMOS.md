@@ -62,6 +62,12 @@ saying why. Not for `--demo-record`'s file.
   cumulative score, the turn timer, the leaderboard, the messages, the 3-2-1, the S.K.A.T.E. / 1-Up letters, the spot's banner,
   Hall of Meat's bail score) as they were at every moment. A played or rendered online run shows its round's HUD from the file
   (the round itself is not re-run: the other players are not in a demo); Party Play makes its own again.
+- The Mods > Other switches that change a run are in the demo too (since 2026-12-22): **Skate Out of Bounds**, **No Invisible
+  Walls** and **No Board Magnetism**, also when you switch one in the middle of the run. Playing, checking or rendering the demo uses
+  the run's switches, whatever yours are, and "verified" names the ones that were on during the clip ("Demo ended: verified, with
+  No Invisible Walls on"). A demo from an older build does not say which were on: when its playback parts from the recording where
+  one of the three matters, the game plays it again from its start with that one on, so such a demo can take several times as long
+  to check.
 - Some things cannot be re-run yet. A clip saved after one of them still plays, but says "not verifiable" and why: a career
   challenge, switching the 1.0 bounce pop (F5), changing the pedestrian / traffic / AI skater sliders or a cheat, the object
   dropper or the park editor, called pros riding along.
@@ -247,7 +253,8 @@ the HUD.
 ## What a demo holds
 
 A text file: a header (the game's build, the map, the play mode, the start spot and heading, the skater's look, and his
-set-up: truck tightness, wheel hardness, stance, style, posture, gestures, plus the game settings that change physics)
+set-up: truck tightness, wheel hardness, stance, style, posture, gestures, plus the game settings and Mods > Other switches
+that change physics)
 and a line per tick (the pad, the camera's facing for walking, the checksum), plus the teleports that were asked for
 from outside the simulation (session marker, menu). About 8 KB a second. A playback uses the file's skater and set-up,
 never the ones of the PC it plays on.
