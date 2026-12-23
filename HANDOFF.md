@@ -34,7 +34,7 @@ EDIT SKATER: A LIST NO LONGER STANDS STILL WHILE AN ITEM LOADS (2026-12-23, bran
 - Checked: build Release; ctest 273 / 273 (-E world_query_candidate) with the new `item_scroll`, which fails with the old key lock put back.
 - NOT checked: by hand with a pad; on a really slow disk (made up: `SKATE3_CAS_READ_DELAY_MS`); the item grids (Hats and so on) and Finish right after
   a pick in the running game (Finish: only in `item_scroll`). Nothing is read ahead: on a busy disk an item still shows late.
-- State: local, not pushed when this was written.
+- State: on GitHub main (2026-12-23).
 
 A PICKED HAIR COLOUR IS SEEN AS PICKED ON EVERY CUT (2026-12-23, same branch; the fix itself is 34afb9ca). research/modding/CUSTOM_COSMETICS.md
   "Recolouring and hex colours".
