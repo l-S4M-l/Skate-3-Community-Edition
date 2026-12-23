@@ -114,7 +114,7 @@ asked for from outside a tick. `end <ticks>`. About 8 KB a second. Only the inpu
   from another source in the playback process (no `--saved-skater` there, so not SKATER.P's slot), equal in every value
   the log prints (which field differed was not isolated; the gesture selections are the ones the log leaves out). Now `SkaterSetup` (main.cpp) is filled in one place, written into the header as `set` lines (`record`,
   `truck`, `wheel`, `custom`, `stance`, `style`, `animation_style`, `posture`, `gestures`, and the host settings that change
-  physics: `v10_bounce_pop`, `speed_wobble_strength`, `speed_wobble_start`), and a playback applies the header's and nothing
+  physics: `v10_bounce_pop`, `speed_wobble_strength`, `speed_wobble_start`; since 2026-12-22 `mod_options`), and a playback applies the header's and nothing
   of its own profile or config.ini. F5 (the 1.0 bounce pop) does nothing during a demo run.
 - **The off-board world copy came in by the clock.** With a copy of the user's real profile (goofy, his own set-up) the
   same script recorded twice gave two different demos (checksums equal to tick 1289, the pads equal throughout), and neither
@@ -774,6 +774,45 @@ make a local exe file drag it on gives the hwid and username if it can get it fr
   hwid-bans.json holding one of them (upper case) it said "BANNED already, under ..."
 - Limits: a custom build can leave the line out or seal anything into it (only a sealed demo is trustworthy); lose demo-id.key and
   no owner line can be read again.
+
+## The Mods > Other switches a run had on (2026-12-22, branch demo-mod-options)
+
+Two demos of the same evening (a no comply backflip, a pop chain; build 563566, DownTown) came up "not verified", both from tick
+20939, though nothing about them was edited. Found by another session: they were skated with Skate Out of Bounds and No Invisible
+Walls on, and a playback always ran with both off, so the skater hit an undrawn wall at the map's edge that was not there when it
+was skated. The file said nothing about either switch.
+
+- A run keeps them now: `set mod_options <keys>` in its header (the config.ini keys that were on, `skate_out_of_bounds`,
+  `no_invisible_walls`, `no_board_magnetism`, joined by commas; `-` none), and a round event `mod_options <keys>` on the first tick
+  that ran with others (the menu's switch; an online game, where No Board Magnetism never works and the other two only while free
+  roaming). Both say what was in force, not what the setting was.
+- `fixed_tick` reads them once, as the tick starts (main.cpp `mod_options_now`, `tick_options`): this game's own, or in a playback
+  the file's. A TAS run keeps its start's too, and a new run made from inside it takes them along.
+- "Verified" names the ones that were on during the clip ("DEMO VERIFIED: ..., with Skate Out of Bounds, No Invisible Walls on"; also
+  in Validate, the message box and the end notice): a run that had help is not shown as a plain one.
+- A file without the line (an older build's, or the export of a TAS project made with one) plays with all three off, as it always
+  did. At its first difference the game looks which of the three rules decided something in the last 600 ticks: an invisible wall
+  within 3 m of the skater, of his way in the next 2 s or of the board; an out-of-bounds or grass surface that asks for something
+  else with the switch the other way; a jump on foot that is caught by the board only with the magnet. With none of them the verdict
+  stands, as before. Else the demo plays again from its start, in the same process, with those on (`replay::demo::OptionSearch`,
+  mod_options.hpp): the fewest first, and the set that got furthest is added to before any other is tried, so an option that made no
+  difference is not named. When no set gives the recorded run, the one that got furthest plays to the end and the verdict is its
+  own. Not for a file that is "not verifiable" anyway.
+- The same two demos needed one thing more. v.0.5.0 (build 563566) and v.0.5.1 (552564, the same code with a graphics fix) are the
+  releases whose slides and pop set-ups read the previous tick's ground (PHYSICS_PARITY.md row 9, put right the evening the demos
+  were recorded); with the right order both part at tick 7019. A demo whose header names one of the two builds plays back with that
+  order (main.cpp `demo_late_slide_ground`), and so does a TAS project started on one of them; anything else has the right one.
+  Another release cut from their code needs its build number there.
+- Checked (hidden runs, 2026-12-23): both demos verify in two plays, "with No Invisible Walls on" (that switch alone is enough; whether
+  Skate Out of Bounds was on as well the files cannot tell). Two Party Play personal bests of the same evening (The Boss, 79788 and
+  142419 ticks) verify in three plays with Skate Out of Bounds; without this the first of them parts at tick 14939. Ten scripted
+  recordings with every switch off, on, together and flipped during the run: one play each, on a game with its own switches off.
+  Eight recordings of a build without the line: one to three plays (without this, four of them do not verify).
+  A render, the editor's Validate, a TAS new run (its start keeps the line) and the end notice with all three names (two lines) too.
+- Older demos do not come back with this: of 13 from v.0.4.0 and before, none verifies on the code after v.0.5.0, with or without it,
+  each from the same tick with the same checksum (0 to 239). That is the physics put right for v.0.5.0 (PHYSICS_PARITY.md); v.0.4.1
+  is from before it as well, but no demo of it was there to try.
+- Limits: a switch changed in the middle of an older run cannot be found; other settings an older file does not hold cannot either.
 
 ## To repeat
 

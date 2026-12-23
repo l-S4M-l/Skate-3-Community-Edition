@@ -82,6 +82,14 @@ std::vector<std::uint32_t> CollisionWorld::query_bounds(Vec3 low, Vec3 high) con
         std::erase_if(result,[&](std::uint32_t i){return std::binary_search(invisible_walls_.begin(),invisible_walls_.end(),i);});
     std::sort(result.begin(),result.end());return result;
 }
+bool CollisionWorld::invisible_wall_near(Vec3 a, Vec3 b, float margin) const {
+    Vec3 low=minimum(a,b),high=maximum(a,b);
+    low.x-=margin;low.y-=margin;low.z-=margin;high.x+=margin;high.y+=margin;high.z+=margin;
+    return std::any_of(invisible_walls_.begin(),invisible_walls_.end(),[&](std::uint32_t i){
+        const auto& p=asset_.triangles[i].points;
+        const auto lo=minimum(minimum(p[0],p[1]),p[2]),hi=maximum(maximum(p[0],p[1]),p[2]);
+        return !(lo.x>high.x||lo.y>high.y||lo.z>high.z||low.x>hi.x||low.y>hi.y||low.z>hi.z);});
+}
 std::vector<std::uint32_t> invisible_wall_triangles(std::span<const Triangle> triangles) {
     constexpr std::uint16_t surface = 0x300; // physics surface 6 (out of bounds), sound material 0, pattern 0
     std::vector<std::uint32_t> found, piece;  // piece: union-find parents, joined at shared corner points

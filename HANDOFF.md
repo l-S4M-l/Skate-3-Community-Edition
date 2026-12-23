@@ -215,6 +215,28 @@ SKATE 1: EVERY DECAL REPEATS (2026-12-22, branch `skate1-decal-wrap` from CE mai
   disc's texture and corners (the one drawn copy lines up, correlation 0.94). NOT checked: stills in the game (the user was playing), by hand.
 - State: MERGED into CE main 6277bdc1 (2026-12-22, user: "Merge it"; same tree as the tested branch), not pushed. Not in playtest 563566.
   skate 3 cpp has no Skate 1 map, nothing to port.
+DEMOS KEEP THE MODS > OTHER SWITCHES THAT CHANGE A RUN, AND V.0.5.0'S DEMOS ITS SLIDES (2026-12-23, branch `demo-mod-options` from CE main
+  c055666c, worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; found by the pop research session on two demos of
+  2026-12-22 that came up "not verified" from tick 20939; user there: "tell bug sesh to do it")
+- A playback always ran with Skate Out of Bounds, No Invisible Walls and No Board Magnetism off, and the file did not say they were on. Now
+  the header holds them (`set mod_options`) and a round event each change; playback, Validate and renders use the file's, and the result
+  names the ones that were on.
+- An older build's file says nothing: where its playback parts from the recording near a rule of one of the three, it plays again from its
+  start with that switch on, the fewest first. research/DEMO_FILES.md "The Mods > Other switches a run had on", with the checks.
+- v.0.5.0 (build 563566) and v.0.5.1 (552564) have the old slide order that slide-ground-frame put right, so their demos could fail on
+  the next build (the two did, from tick 7019). Their demos and TAS projects play back with their own order (main.cpp
+  `demo_late_slide_ground`, by build number: ANOTHER RELEASE CUT FROM THEIR CODE MUST BE ADDED THERE).
+- Found on the way: Party Play's waiting players were solid only in the first Party Play map after the game started (a `static` that
+  outlived its map); now in every one.
+- Checked: ctest 268 / 268 (-E world_query_candidate), no warnings, --validation 0 messages. Both demos verify, and so do two of the user's
+  personal bests of that evening (the one tried on main fails there from tick 14939); new recordings verify in one play, older ones in one
+  to three; renders, the editor's Validate, a TAS new run, the longest end notice; Party Play's map swap (the second map's waiting players:
+  solid, on main not).
+- NOT checked: with a controller; online; an official build's sealed new demo (a dev build cannot seal).
+- Tell players: demos of v.0.4.0 and older stopped verifying with v.0.5.0 (its physics fixes), not through this; 13 of 13 tried. v.0.4.1 has
+  the older physics too, none of its demos was there to try.
+- Open, not started: Barrier Break (S.K.A.T.E. in Party Play) is not in a demo either (by reading only).
+- State: branch only, not merged, not pushed.
 SKATE 2'S THEATRE SIGNS LIGHT THE STREET (2026-12-22, branch `skate2-sign-lights` from CE main 32c3386a, worktree
   `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user, at the downtown theatre's marquee at night: "these textures
   on skate 2 can you make them give off light")

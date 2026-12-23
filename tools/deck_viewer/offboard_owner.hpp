@@ -1094,6 +1094,17 @@ inline void finish_air(Owner& o, Context& c, bool require_deck_intercept = false
     ob::biped_air_game::update_finish(o.biped_air, o.controller.state, o.landing, ob::contact_toolkit::StaticScene(*o.world), landing,
                                       p.attributes.cadence_end_percent_2900, p.state_timer_2664);
 }
+// ==== demo mod options ==== whether require_deck_intercept decides this tick's catch (asked before finish_air, which runs it).
+inline bool magnet_decides(const Owner& o, const Context& c) {
+    const auto caught = [&](bool require_deck_intercept) {
+        auto manager = o.landing;
+        auto landing = landing_sources(c.p);
+        landing.require_deck_intercept = require_deck_intercept;
+        manager.assist(ob::contact_toolkit::StaticScene(*o.world), landing, ob::biped_air::recovered::State::landing_assist_limit(c.p.state_timer_2664));
+        return manager.fill().can_land_316;
+    };
+    return caught(true) != caught(false);
+}
 // post.rs 82D2FFF8 after the physical skeleton feedback: the landing manager sync, then the Air checks.
 // HOST (--host-wipeout): no observation frame / mode; only the manager is synchronized.
 inline void post_air(Owner& o, Context& c, const rf::wipeout::Frame* frame, const rf::wipeout::Mode* mode) {
