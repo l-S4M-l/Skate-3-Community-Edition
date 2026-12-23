@@ -1,0 +1,55 @@
+# Skate 2 physics on Community Edition
+
+What Skate 2's skating code does differently from Skate 3's (TU3), and how each difference is built behind `PhysicsSet::skate2`. The numbers are in
+[PHYSICS_THREE_GAMES_DATA.md](PHYSICS_THREE_GAMES_DATA.md); this note is about the logic no number can do.
+
+Addresses: **S2** = Skate 2 retail `default.xex` (10 December 2008, base 82000000), **S3** = Skate 3 title update 3. RECOVERED = both functions read
+side by side. INFERRED = one side read, the other concluded. OPEN = not proven, so not built. The Skate 2 Rust port by Wispp was used to find
+places to look at; nothing here rests on it alone.
+
+## Approach
+
+Skate 2 and Skate 3 are the same engine two years apart: most skating functions are the same code instruction for instruction. So Skate 2's physics
+here is **Skate 3's code on Skate 2's numbers, with a small branch where the two games' code differs**. A `GraphSkater` gets its set once, when it is
+loaded (`Paths::physics_set`), and never changes it. Every branch tests for the older set first, so a Skate 3 skater runs the code it always ran.
+Numbers from data files are read from the player's own Skate 2 copy. Numbers that are part of Skate 2's program (not in any data file) are named in
+the code with their address.
+
+## 1. Graphs and clips
+
+Both games drive the skater's animation with two state graphs (`ActionGraph_OnBoard`, `MotionGraph_OnBoard`): which trick follows which, when a
+trick may be left, how fast a clip plays. Question: can Community Edition run Skate 2's own graphs and clips from the player's copy?
+
+| Part | Answer | Why |
+|---|---|---|
+| Clips (`OnBoard.abin`) | **No, keep Skate 3's** | The same animation. Same 36 bones, and the clips the games share are the same moves within packing noise. Skate 3 only stores the root 0.089 higher and takes it out of the hips and board again. Skate 2's bank lacks the three posture poses the runtime needs |
+| Whole Skate 2 graphs | **No** | Getting off the board, walking and getting back on is another system in Skate 2: 184 states and its own physics states (502 to 505), none of it in Skate 3 or here |
+| Skate 2's **on-board** part | **Yes** | It uses the same operations. The one it has alone, `ChooseRandomSketchyLanding` (S2 82AB2250: a random number modulo 5), is Skate 3's `ChooseRandomLanding numlandings=5` (S3 82BB0398). Every clip it names is in Skate 3's bank |
+
+So the two files are joined when the skater is loaded (`animation/graph/src/older_graph.cpp`): Skate 3's graph, with everything below `OnBoard` taken
+from the player's Skate 2 file. Skate 3's own parts stay for getting off and on the board and for bails. What the join does:
+
+- A transition that leaves the board (Skate 2 `OffBoard...`, Skate 3 `Dismount...`) is Skate 3's, at the place where Skate 2 had its own.
+- What the scoring and Skate 3's physics need from a state (`ScoringTrick`, `IsDoingTrick`, `FootPlanting`, ...) is added to Skate 2's state.
+- Skate 3's own features are not: underflips, darkslides and dark catches, four extra late flips, the shove, the one-foot and body tweak intents,
+  the higher pop out of a manual, the push-off after a bail.
+- `DroppingIn` stays, because Skate 3's way of getting on the board leads there.
+
+What this changes on the board (Skate 2 / Skate 3), from the two files:
+
+| | Skate 2 | Skate 3 |
+|---|---|---|
+| Out of a grind into the air | blends 1.5 s | 0.3 s (1.0 s out of nose and tail slides and blunts) |
+| Kickturn | plays at 1.3, from fakie 1.25; ends with its clip | 1.15 / 1.1; may end 0.35 s before the clip does |
+| Boneless, fastplant, no-comply | clips follow each other, no blend | 0.1 s blends |
+| Two-hand grab let go | plays at 3.0 | 2.0 with a 0.05 s blend |
+| Grab held into a grind | goes on | ends |
+| Grabs with no hands or feet (Superman, Christ air) | flow into each other | not there |
+| Landing | the landing clip plays out | a crouching skater rides on after 0.2 s (0.3 spin, 0.4 sketchy) |
+| Triple flips | go on from the second turn into their own last turn | catch points in between |
+| Manual | ends on the skater's input or by losing balance | the physics can also end it |
+| Grind grabs | start at once | only when crouched enough, with blends |
+
+The ActionGraph is nearly the same (196 of 223 states equal). Seven gesture files (`.pat`) are the same in both games.
+
+OPEN: Skate 2's own wipeout and off-board states.
