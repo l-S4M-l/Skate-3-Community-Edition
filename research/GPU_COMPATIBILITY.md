@@ -56,6 +56,7 @@ Sure = the code or the driver's source shows it; likely = one link is inferred; 
 | C2b ending a "stuck" game in Task Manager puts it in Shader Safe Mode until the driver changes | all | even slower compiles | sure (it happened to a test run stopped in a compile) | **open** (section 5) |
 | C4 no picture while a Skate 1 / 2 map's first set compiles | AMD, Intel (long) | "not responding" | sure | fixed: the loading screen is drawn |
 | C5 pipelines kept for another texture layout were destroyed while kept | all; a map over 16,383 textures or 63 cube maps, or a card without the fixed layout | crash or lost card at the second map after it | sure of the code; no shipped map reaches it | fixed |
+| C9 an exported video's process waited for the shader sets still compiling | all, minutes on AMD and Intel | the Replay Editor stays at "rendering" though the video is written | sure (3.5 minutes after the video was done, on this PC) | fixed: it ends as a closing game does |
 | C7 a shader cache that cannot be written | all | "compiling shaders" at every start | sure | the log says why now |
 | S1 the replay look's pictures were uploaded beside a frame being drawn | all | crash or lost card opening the Advanced Editor | sure of the code; hidden in a normal install | fixed |
 | S2 / S5 no order between prop updates; uploads not made visible | AMD, Intel most | a prop one step behind | sure by the specification | fixed |

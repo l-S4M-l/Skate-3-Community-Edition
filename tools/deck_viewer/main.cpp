@@ -26372,6 +26372,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             std::cout<<"AEMS_WHEEL_SKID summary: posts="<<wheel_skid_audio->posts()<<" releases="<<wheel_skid_audio->releases()
                      <<" pcm_active="<<wheel_skid_audio->pcm_active()<<" device_failed="<<wheel_skid_audio->output_failed()<<'\n';
         const int exit_code=render_result?*render_result:viewer.validation_messages()==0?0:5; // ==== demo render ====
+        // ==== gpu compatibility ==== an exported video is written: a shader compile still running is left to the process's end, as at a close. The
+        // Replay Editor waits for this process, and without shader libraries (AMD, Intel) a set takes minutes.
+        if(render_result&&!render_in_game)render::game_closing_requested(false);
 #if defined(SKATE3_HAS_MISSIONS)
         if(exit_code==0&&!demo_play_path)career_checkpoint.save_on_clean_exit(); // ==== demo files ==== a played demo is not the player's own session
 #endif
