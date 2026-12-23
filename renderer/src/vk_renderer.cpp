@@ -10,6 +10,7 @@
 #include "skate3/render/weather.hpp" // ==== weather ====
 #include "skate3/render/reflection_probes.hpp" // ==== baked reflections ====
 #include "skate3/render/shader_cache_files.hpp" // ==== shader caches ====
+#include "skate3/render/shader_safe_mode.hpp" // ==== shader safety ====
 #include "skate3/render/map_set_guard.hpp" // ==== lost card ====
 #include "skate3/render/spirv_nonuniform.hpp" // ==== non-uniform textures ====
 #if SKATE3_SEALED_SHADERS
@@ -242,6 +243,10 @@ const std::uint32_t shadow_post_frag_spv[] =
 #include "shadow_post.frag.spv.inc"
     ;
 #endif
+
+// ==== shader safety ==== the running compile's file (shader_guard_enter), open so that the crash handler has one word to write and no path to
+// make (mark_compile_fault)
+HANDLE compile_guard_handle = INVALID_HANDLE_VALUE;
 
 void check(VkResult r, const char* what) {
     if (r != VK_SUCCESS) {
@@ -1797,39 +1802,44 @@ struct VulkanRenderer::Impl {
     //    =0 never);
     //  - local/cache/shader-compile-running-<process id>.txt exists while the device is made and while any map pipeline compile runs
     //    (shader_guard_enter / _leave, process-wide; a closing game drops it). Found at a later start with its process gone, that game
-    //    ended inside the driver's work: local/cache/shader-safe-mode.txt is written for this GPU + driver, and while it holds (a new
+    //    ended inside the driver's work: after a crash, or twice in a row (shader_safe_mode.hpp), local/cache/shader-safe-mode.txt is written for this GPU + driver, and while it holds (a new
     //    driver tries again) the game compiles as the build before them did: no shader libraries, half the hardware threads at
     //    start-up, one for a variant. (One file a process: two games at once, or a second renderer in one, are no crash.)
     bool shader_safe_mode = false;
     static inline std::mutex shader_guard_lock;
     static inline int shader_guard_count = 0;
     static std::filesystem::path shader_cache_folder() { return std::filesystem::path("local/cache"); }
-    static std::filesystem::path shader_guard_file() {
-        return shader_cache_folder() / ("shader-compile-running-" + std::to_string(GetCurrentProcessId()) + ".txt");
-    }
-    static std::filesystem::path shader_safe_file() { return shader_cache_folder() / "shader-safe-mode.txt"; }
+    static std::filesystem::path shader_guard_file() { return compile_guard_file(shader_cache_folder(), GetCurrentProcessId()); }
     static void shader_guard_enter(const std::string& what) {
         std::lock_guard lock(shader_guard_lock);
         if (shader_guard_count++ != 0 || game_closing()) return;
         std::error_code ec;
         skate3::io::create_directories(shader_cache_folder(), ec);
-        skate3::io::ofstream file(shader_guard_file());
-        file << what << '\n';
+        { skate3::io::ofstream file(shader_guard_file()); file << what << '\n'; }
+        compile_guard_handle = CreateFileW(skate3::io::long_path(shader_guard_file()).c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
     }
-    static void shader_guard_leave() {
-        std::lock_guard lock(shader_guard_lock);
-        if (shader_guard_count > 0 && --shader_guard_count == 0) { std::error_code ec; skate3::io::remove(shader_guard_file(), ec); }
-    }
-    static void shader_guard_drop() { // the game is closing: a compile it leaves running is no crash
-        std::lock_guard lock(shader_guard_lock);
+    static void shader_guard_remove() { // (under shader_guard_lock)
+        if (compile_guard_handle != INVALID_HANDLE_VALUE) CloseHandle(compile_guard_handle);
+        compile_guard_handle = INVALID_HANDLE_VALUE;
         std::error_code ec;
         skate3::io::remove(shader_guard_file(), ec);
     }
-    // At the device pick, before anything of this start touches the driver: a guard left by a game that is gone (a fault inside the
-    // driver's work) turns safe mode on for this GPU + driver; a safe-mode file for another driver is dropped (the new driver tries
-    // the fast way).
+    static void shader_guard_leave(bool compiled = true) { // (`compiled`: not the device's creation, which every start gets through)
+        std::lock_guard lock(shader_guard_lock);
+        if (shader_guard_count > 0 && --shader_guard_count == 0) {
+            shader_guard_remove();
+            if (compiled) compile_finished(shader_cache_folder());
+        }
+    }
+    static void shader_guard_drop() { // the game is closing: a compile it leaves running is no crash
+        std::lock_guard lock(shader_guard_lock);
+        shader_guard_remove();
+    }
+    // At the device pick, before anything of this start touches the driver: a guard left by a game that is gone turns safe mode on for this
+    // GPU + driver when a crash left it, or the second in a row (shader_safe_mode.hpp); a safe-mode file for another driver is dropped (the
+    // new driver tries the fast way).
     void read_shader_safe_mode(const VkPhysicalDeviceProperties& props) {
-        const std::string key = std::to_string(props.vendorID) + "-" + std::to_string(props.deviceID) + "-" + std::to_string(props.driverVersion);
+        const std::string key = std::to_string(props.vendorID) + "-" + std::to_string(props.deviceID) + "-" + std::to_string(props.driverVersion) + " 2"; // (2: shader_safe_mode.hpp's rule)
         const auto running = [](unsigned long pid) {
             if (pid == GetCurrentProcessId()) return true;
             HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(pid));
@@ -1838,32 +1848,11 @@ struct VulkanRenderer::Impl {
             CloseHandle(process);
             return alive;
         };
-        std::error_code ec;
-        std::string what;
-        static constexpr std::string_view kPrefix = "shader-compile-running-";
-        for (const auto& entry : skate3::io::directory_iterator(shader_cache_folder(), ec)) {
-            const std::string name = entry.path().filename().string();
-            if (!name.starts_with(kPrefix) || !name.ends_with(".txt")) continue;
-            if (running(std::strtoul(name.c_str() + kPrefix.size(), nullptr, 10))) continue;
-            const auto guard = shader_cache_folder() / name;
-            { skate3::io::ifstream file(guard); std::getline(file, what); }
-            if (what.empty()) what = "the driver's work";
-            skate3::io::remove(guard, ec);
-        }
-        if (!what.empty()) {
-            skate3::io::ofstream safe(shader_safe_file());
-            safe << key << '\n' << "the game ended during: " << what << '\n';
-            std::cout << "SHADER_SAFE_MODE a game ended during \"" << what << "\": safe compiles from now on with this driver ("
-                      << shader_safe_file().generic_string() << ")\n";
-        }
-        if (skate3::io::exists(shader_safe_file(), ec)) {
-            std::string saved;
-            { skate3::io::ifstream safe(shader_safe_file()); std::getline(safe, saved); }
-            if (saved == key) shader_safe_mode = true;
-            else { skate3::io::remove(shader_safe_file(), ec); std::cout << "SHADER_SAFE_MODE dropped: another GPU or driver than the one it was for\n"; }
-        }
+        const ShaderSafeMode mode = render::read_shader_safe_mode(shader_cache_folder(), key, running);
+        shader_safe_mode = mode.on;
+        if (!mode.note.empty()) std::cout << "SHADER_SAFE_MODE " << mode.note << '\n';
         std::cout << "SHADER_SAFE_MODE " << (shader_safe_mode ? "on: no shader libraries, half the threads at start-up, one for a variant (delete "
-                                                               + shader_safe_file().generic_string() + " to try the fast way)" : std::string("off")) << '\n';
+                                                               + shader_safe_file(shader_cache_folder()).generic_string() + " to try the fast way)" : std::string("off")) << '\n';
     }
     using PipelineLibrary = std::shared_ptr<VkPipeline_T>;
     // (words, spec): the shader and its specialisation (the lean world pipeline's differs from the set's: mp_world_lean)
@@ -2575,7 +2564,7 @@ struct VulkanRenderer::Impl {
         info.ppEnabledExtensionNames = device_extensions.data();
         shader_guard_enter(std::string("creating the device") + (pipeline_libraries ? " (shader libraries on)" : "")); // ==== shader safety ====
         const VkResult device_made = vkCreateDevice(physical, &info, nullptr, &device);
-        shader_guard_leave(); // (a failure that returns is no fault in the driver)
+        shader_guard_leave(false); // (a failure that returns is no fault in the driver)
         check(device_made, "vkCreateDevice");
         vkGetDeviceQueue(device, queue_family, 0, &queue);
         if (checkpoints) {
@@ -13885,6 +13874,11 @@ VulkanRenderer::~VulkanRenderer() {
 }
 
 void VulkanRenderer::prepare_map_pipelines() { impl_->start_map_pipelines(); }
+
+void mark_compile_fault() noexcept { // (shader_safe_mode.hpp)
+    DWORD written = 0;
+    if (compile_guard_handle != INVALID_HANDLE_VALUE) WriteFile(compile_guard_handle, "fault\n", 6, &written, nullptr);
+}
 
 void VulkanRenderer::upload_collision(std::span<const CollisionVertex> v, const std::function<void()>& progress) {
     impl_->upload(impl_->collision, v.data(), v.size_bytes(), static_cast<std::uint32_t>(v.size()),VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,progress);

@@ -16,6 +16,7 @@
 #include "skate3/render/shadows.hpp"
 #include "skate3/render/shader_cache_files.hpp"
 #include "skate3/render/map_set_guard.hpp"
+#include "skate3/render/shader_safe_mode.hpp"
 #include "skate3/render/spirv_nonuniform.hpp"
 #include "skate3/render/visual_map.hpp"
 #include "../../tools/deck_viewer/host_controls.hpp"
@@ -658,6 +659,34 @@ void test_map_set_guard() {
     require(read_map_set_loss(file, "vulkan-map-1-2-4318-12036-7") == 0xb6380139u && std::filesystem::exists(file), "map set guard: held for the same card, driver and build");
     require(!read_map_set_loss(file, "vulkan-map-1-2-4318-12036-8") && !std::filesystem::exists(file), "map set guard: another driver tries the sets again");
     std::filesystem::remove_all(file.parent_path());
+}
+
+// ==== shader safety ==== (shader_safe_mode.hpp) a game that ended inside a shader compile: a crash turns the safe compiles on at once, a game
+// closed from outside only when it happens twice in a row with the same card and driver
+void test_shader_safe_mode() {
+    using namespace skate3::render;
+    const auto folder = std::filesystem::temp_directory_path() / "skate3-shader-safe-mode-test";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    const auto gone = [](unsigned long process) { return process == 7; }; // (7 still runs)
+    const auto ended = [&](unsigned long process, bool fault) { std::ofstream(compile_guard_file(folder, process)) << "compiling the map shaders\n" << (fault ? "fault\n" : ""); };
+    require(!read_shader_safe_mode(folder, "a", gone).on, "safe mode: off with nothing left behind");
+    ended(1, false);
+    require(!read_shader_safe_mode(folder, "a", gone).on && !std::filesystem::exists(compile_guard_file(folder, 1)), "safe mode: a game closed from outside once is no crash");
+    require(!read_shader_safe_mode(folder, "a", gone).on, "safe mode: nor at the start after it");
+    compile_finished(folder);
+    ended(2, false);
+    require(!read_shader_safe_mode(folder, "a", gone).on, "safe mode: a compile that finished between: not in a row");
+    ended(3, false);
+    require(!read_shader_safe_mode(folder, "b", gone).on, "safe mode: another driver counts from one");
+    ended(4, false);
+    require(read_shader_safe_mode(folder, "b", gone).on && read_shader_safe_mode(folder, "b", gone).on, "safe mode: twice in a row: on, and it stays");
+    require(!read_shader_safe_mode(folder, "c", gone).on && !std::filesystem::exists(shader_safe_file(folder)), "safe mode: another driver tries the fast way again");
+    ended(7, true);
+    require(!read_shader_safe_mode(folder, "c", gone).on, "safe mode: a game that still runs is none");
+    ended(5, true);
+    require(read_shader_safe_mode(folder, "c", gone).on, "safe mode: a crash turns it on at once");
+    std::filesystem::remove_all(folder);
 }
 
 // ==== non-uniform textures ==== (spirv_nonuniform.hpp) the sampled image of a per-pixel texture, and the image taken back out of it, carry the
@@ -2043,6 +2072,7 @@ int main() {
         test_university();
         test_stale_shader_caches();
         test_map_set_guard();
+        test_shader_safe_mode();
         test_nonuniform_samples();
         test_glass_materials();
         test_native_world_bindings();

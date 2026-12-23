@@ -146,6 +146,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "skate3/assets/skater_setups.hpp" // ==== skater setups ==== Edit Skaters > Swap Skater
 #include "skate3/render/png_writer.hpp" // ==== skater photo ==== SKATE3_PHOTO_DUMP
 #include "skate3/render/reflection_probes.hpp" // ==== baked reflections ==== SKATE3_BAKE_REFLECTIONS
+#include "skate3/render/shader_safe_mode.hpp" // ==== shader safety ==== the crash handler marks a compile that a fault ended
 #include "skate3/render/game_closing.hpp" // ==== closing ==== the window's close ends the game without hanging
 #include "skate3/anim/animation_banks.hpp"
 #include "skate3/anim/animation_frames.hpp"
@@ -26784,6 +26785,8 @@ static int deck_viewer_main(int argc,char** argv){
         std::printf("\nCRASH code=0x%08lX in %s+0x%llX thread=%lu\n",crash->ExceptionRecord->ExceptionCode,name,
                     static_cast<unsigned long long>(static_cast<const char*>(at)-reinterpret_cast<const char*>(module)),GetCurrentThreadId());
         std::fflush(stdout);
+        // (not the game's own code, nor an error of its own nobody caught, 0xE06D7363: the driver, if it was compiling)
+        if(module!=GetModuleHandleW(nullptr)&&crash->ExceptionRecord->ExceptionCode!=0xE06D7363)skate3::render::mark_compile_fault();
         return EXCEPTION_CONTINUE_SEARCH;});
     FreePlaySession session;
     std::vector<std::string> arguments(argv,argv+argc);std::optional<MapTravelRequest> arrival;std::vector<std::string> saved_arguments;std::shared_ptr<void> carried_window,carried_renderer;std::unique_ptr<viewer::host::PauseMenuHost> carried_loader;
