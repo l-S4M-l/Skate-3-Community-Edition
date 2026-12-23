@@ -96,6 +96,7 @@ struct Part {
     bool head_mask = false;
     bool flag(Flag f) const { return flags[f] != 0 && flags[f] != missing8; }
 };
+bool takes_program_tint(const Part&); // HOST: its colour is a character program's tint (tint_colour); false: seen as picked
 // ==== cigarette smoke ==== (HOST) the Props cigarette (Dan Drehobl's marquee prop dan_drehobl__cigarette_prop, model 534d024e704b62be in
 // marquee.big's cas_db): its Edit Clothing has the Smoke row (Record::smoke)
 bool is_smoking_prop(const Part&);
@@ -662,7 +663,7 @@ private:
     mutable std::array<float, 3> hsv_{0.f, 0.f, 1.f}; // ==== hex colours ==== the sliders (hue, saturation, brightness 0..1)
     mutable int hsv_slot_ = -1;
     mutable std::string hsv_for_;    // the record colour hsv_ stands for
-    struct { int slot = -1; std::string name; std::array<float, 3> seen{}; } picked_; // the last picked colour, exact (picked_name)
+    struct { int slot = -1; std::string name; std::array<float, 3> seen{}; bool program = false; } picked_; // the last picked colour, exact (picked_name)
     bool hsv_dirty_ = false;         // moved, not yet in the record
     int hsv_ticks_ = 0;              // ticks moved since the last commit
     std::optional<std::pair<int, std::string>> typed_hex_; // slot, the accepted text (applied once the popup has closed)

@@ -1487,6 +1487,12 @@ std::array<float, 3> cac::seen_colour(const std::array<float, 3>& tint) {
     return {std::sqrt(std::max(tint[0], 0.f)), std::sqrt(std::max(tint[1], 0.f)), std::sqrt(std::max(tint[2], 0.f))};
 }
 std::array<float, 3> cac::tint_colour(const std::array<float, 3>& seen) { return {seen[0] * seen[0], seen[1] * seen[1], seen[2] * seen[2]}; }
+// An item tinted whole takes its colour before the programs square the picture, one with its own PBR maps before that shading squares it: both are
+// seen as picked.
+bool cac::takes_program_tint(const Part& p) {
+    const auto* c = custom_cosmetic_by_material(p.material);
+    return !whole_tint_part(p) && !(c && c->pbr);
+}
 std::string cac::hex_colour_name(const std::array<float, 3>& rgb) {
     char s[8];
     std::snprintf(s, sizeof s, "#%02X%02X%02X", static_cast<unsigned>(std::lround(std::clamp(rgb[0], 0.f, 1.f) * 255.f)),
@@ -4007,27 +4013,29 @@ int CreateSkaterScreen::menu_colour_slot(int menu) const {
     return -1;
 }
 // Whether a slot's colour is a tint of the character programs (seen_colour): hair, face hair, skin, and a hat / top / socks / pants with the
-// game's colour mask. An item tinted whole takes its colour before the programs square the picture: seen as picked.
+// game's colour mask, unless the part worn there is seen as picked (takes_program_tint).
 bool CreateSkaterScreen::program_tint(int slot) const {
-    if (slot >= 1 && slot <= 5) return true;
+    if (slot >= 2 && slot <= 5) return true;
     if (slot == brow_colour_slot || slot == beard_colour_slot) return true;
-    if (slot != 0 && slot != 9 && slot != 10 && slot != 12) return false;
+    if (slot != 0 && slot != 1 && slot != 9 && slot != 10 && slot != 12) return false;
     int part = current_part_ >= 0 && part_colour_slot(s_.parts.parts[static_cast<std::size_t>(current_part_)].slot) == slot ? current_part_ : -1;
     if (part < 0)
         if (const int target = colour_target(s_.parts, s_.record.installed, slot); target >= 0) part = s_.record.installed[static_cast<std::size_t>(target)];
-    return part >= 0 && !whole_tint_part(s_.parts.parts[static_cast<std::size_t>(part)]);
+    return part >= 0 ? takes_program_tint(s_.parts.parts[static_cast<std::size_t>(part)]) : slot == 1;
 }
 // A picked colour as the record keeps it. The exact pick is remembered for as long as the slot keeps it: the darkest tints have few hex steps.
 std::string CreateSkaterScreen::picked_name(int slot, const std::array<float, 3>& seen) {
-    const auto name = hex_colour_name(program_tint(slot) ? tint_colour(seen) : seen);
-    picked_ = {slot, name, seen};
+    const bool program = program_tint(slot);
+    const auto name = hex_colour_name(program ? tint_colour(seen) : seen);
+    picked_ = {slot, name, seen, program};
     return name;
 }
 // The slot's colour as it is seen (the sliders, the code row)
 std::array<float, 3> CreateSkaterScreen::colour_rgb(int slot) const {
-    if (slot >= 0 && static_cast<std::size_t>(slot) < s_.record.colours.size() && picked_.slot == slot && picked_.name == s_.record.colours[static_cast<std::size_t>(slot)]) return picked_.seen;
+    const bool program = program_tint(slot); // (another hair or hat may wear the same tint differently)
+    if (slot >= 0 && static_cast<std::size_t>(slot) < s_.record.colours.size() && picked_.slot == slot && picked_.name == s_.record.colours[static_cast<std::size_t>(slot)] && picked_.program == program) return picked_.seen;
     const auto rgb = record_rgb(slot);
-    return program_tint(slot) ? seen_colour(rgb) : rgb;
+    return program ? seen_colour(rgb) : rgb;
 }
 std::array<float, 3> CreateSkaterScreen::record_rgb(int slot) const {
     if (slot < 0 || static_cast<std::size_t>(slot) >= s_.record.colours.size()) return {1.f, 1.f, 1.f};
