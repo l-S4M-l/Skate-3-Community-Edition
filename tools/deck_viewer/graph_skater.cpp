@@ -97,6 +97,7 @@ struct FilteredState {
     std::uint32_t category{}, previous_category{};
     std::int32_t previous_physics_state{}, air_count{}, frames_since_ground_stairs{};
     bool must_change{true};
+    bool skate2{}; // ==== skate 1 / 2 physics ==== 823DCD08: free air never counts as ground, predicted air does from the first touch
     Grind cached_grind{};
     bool grinding() const { return category == 3; }
     Grind grind() const { return grinding() ? cached_grind : Grind{}; }
@@ -118,7 +119,7 @@ struct FilteredState {
         case 100: category = wall_ride_exit ? 2u : 1u; break; // ==== wallride ==== Ground316 (HOST false: --host-wallride)
         case 101: case 102: case 103: case 104: case 105: case 602: category = 1; break;
         case 201: // targeting_grind: Air+443, the selector's 9653 of the completed tick (publication; false without one)
-            category = anything_in_contact && !targeting_grind && air_count > 5 ? 1u : 2u;
+            category = anything_in_contact && !targeting_grind && (skate2 || air_count > 5) ? 1u : 2u;
             break;
         case 400: case 401: case 402: case 403: case 404: case 405:
             cached_grind = grind;
@@ -134,7 +135,7 @@ struct FilteredState {
         case 503: category = offboard_on_deck ? 1u : 6u; break;      // Ground / Offboard
         case 200: {
             const bool air_delay_passed = air_count > 3;
-            if (old == 2) category = (air_delay_passed && anything_in_contact) || must_change ? 1u : 2u;
+            if (old == 2 && !skate2) category = (air_delay_passed && anything_in_contact) || must_change ? 1u : 2u;
             else {
                 const bool may_enter_air = air_delay_passed && (old != 1 || frames_since_ground_stairs > 9);
                 category = may_enter_air || must_change ? 2u : old;
@@ -1240,6 +1241,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
             published_grind.name.words = publication->grind_name_156;
             published_grind.crouch = publication->grind_crouch_132;
         }
+        I.filtered.skate2 = I.collections->physics_set() == PhysicsSet::skate2;
         I.filtered.update(static_cast<std::int32_t>(category_12), static_cast<std::int32_t>(state_16), anything_in_contact,
                           // 82DE5BA0 (82DE5F30 lbz Air+443): ProcessOutput 82DB6EC0 copies selector 9653 there every tick
                           publication && state_16 == 201u && publication->air_443, published_grind,

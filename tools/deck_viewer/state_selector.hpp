@@ -171,6 +171,9 @@ struct StateSelector {
     // (82D5FF10) has it, without TU3's two late-dismount wipeout gates (82D8B5B0..B5DC, 82D8B69C..B6BC). Off = TU3.
     // research/V10_BOUNCE_POP.md.
     bool v10_known_air{};
+    // ==== skate 1 / 2 physics ==== Skate 2's CalcSuggestedState 82BA2178: 400 ticks in the air before the respawn, no gates for a late
+    // dismount, and a predicted landing always starts as riding (the clip's own state follows a tick later if the clip still moves the board).
+    bool skate2{};
 
     bool operator==(const StateSelector&) const = default;
 
@@ -207,7 +210,7 @@ struct StateSelector {
         skitch_exit_countdown = current == S::Skitching ? 10 : (skitch_exit_countdown > 0 ? wrapping_sub(skitch_exit_countdown, 1u) : 0);
 
         if (p.has_2468(2u) || p.has_2472(0x40000u)) return S::Teleporting;
-        if (air_frames > 300) {
+        if (air_frames > (skate2 ? 400 : 300)) {
             request_teleport = true;
             return current;
         }
@@ -377,7 +380,7 @@ private:
         if (p.has_2480(0x2000000u)) return S::FootPlant;
         // TU3 only (82D8B5B0..B5DC; absent from the 1.0 base 82D5FF10, research/V10_BOUNCE_POP.md): an off-board request
         // (OB_Air / OB_Traj) with the predicted trajectory collision under 0.05 s away wipes out instead of leaving the board.
-        if (!v10_known_air && p.trajectory_collision_time_2772 < from_bits(0x3D4CCCCDu) /* TRAJECTORY_WIPEOUT_SECONDS */ &&
+        if (!v10_known_air && !skate2 && p.trajectory_collision_time_2772 < from_bits(0x3D4CCCCDu) /* TRAJECTORY_WIPEOUT_SECONDS */ &&
             (p.has_2476(0x80u) || p.has_2476(0x8000u)))
             return S::WipeoutGround;
         // 82D8B5F0 uses the same byte load for the off-board dismount gate.
@@ -396,8 +399,8 @@ private:
         if (p.has_2472(4u)) return S::PhysicsAir;
         // TU3 only (82D8B69C..B6BC; 1.0 lands into 100 / 103 here): landing while OB_Unmounting, OB_Dismount or the
         // preceding tick's OB_Dismount (0x10000, ProcessInput 82DB4128..4138, a TU3 addition) is set wipes out.
-        if (!v10_known_air && (p.has_2480(0x40000u) || p.has_2480(0x20000u) || p.has_2480(0x10000u))) return S::WipeoutGround;
-        return !p.has_2472(0x8000u) && !p.has_2472(0x4000u) ? S::PhysicsGround : S::GroundAnimation;
+        if (!v10_known_air && !skate2 && (p.has_2480(0x40000u) || p.has_2480(0x20000u) || p.has_2480(0x10000u))) return S::WipeoutGround;
+        return skate2 || (!p.has_2472(0x8000u) && !p.has_2472(0x4000u)) ? S::PhysicsGround : S::GroundAnimation;
     }
 
     static PhysicalStateId select_grind(const StateSelectionInput& input, const FrameFacts& facts) {

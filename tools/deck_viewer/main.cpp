@@ -11210,6 +11210,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             }
             // ==== end wipeout ====
             selector.v10_known_air=v10_bounce_pop; // ==== v10 bounce pop ==== 1.0 KnownAir selection (82D5FF10) when on
+            selector.skate2=graph->collections().physics_set()==PhysicsSet::skate2; // ==== skate 1 / 2 physics ====
             PS requested=selector.calculate(state,si);
             // ==== bail physics ==== CalcSuggestedState 82D8ADE8 keeps the current state and sets selector+57 after > 300 air
             // frames (82D8B034..B04C); ProcessOutput turns it into State69 (82DB7104..7128), the next ProcessInput into Processed2472

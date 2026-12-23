@@ -81,6 +81,10 @@ Both functions read for every row. Numbers that come from the data files are in 
 | 19 | A landing that is a little off (the board up to 11.5 degrees from the way it goes) is **straight**. 823B1C38 | Straight only up to 2.9 degrees; between the two it is a grade of its own, for which no landing clip asks. 82DE61D0 | The straight landing clip plays more often. Scoring keeps Skate 3's grades | `skate2_straight` in `graph_skater.cpp` |
 | 20 | The deck is a box, two side rails and the ten triangles of nose and tail. 82983EA0 | Two balls more: 3.5 cm radius, 2 cm under the deck, 23.5 cm out. 82C09290, 82C0A3E0 | Grinds and slides: the edge touches the deck itself next to the trucks, not a ball under it. The board turns 1 to 2 % harder (the balls count in its mass) | `skate2_deck` in `skate2_deck.hpp`; `main.cpp` has to call it once the set is known there (asked of s12-option) |
 | 21 | "DangerZone" (the board is mid flip: no help towards a rail, landing by the clip, feet and legs hit the ground at any angle) comes from the clip alone. 82991228; nothing in 8298E9B0 | Also whenever the pose has the board more than 45 degrees on its side. 82BD8CB0 | Flips: Skate 2 helps towards a rail in the parts of a flip its clip leaves unmarked, also with the board on its side | `physics_set()` test in `main.cpp`, before the board offsets |
+| 22 | A landing out of the predicted air always starts as **riding**. 82BA29F8 | As the clip's own state when the landing is in the danger zone (now or the tick before). 82D8B68C | Landing a flip late: one tick of real physics on the board first | `StateSelector::skate2` in `state_selector.hpp` |
+| 23 | Jumping off the board at the last moment works. 82BA2930 | Less than 0.05 s before the ground, or while the foot comes off, it is a fall. 82D8B5B0, 82D8B69C | Getting off just before the ground | same |
+| 24 | A fall may last **400** ticks (6.7 s) before the skater is put back. 82BA2380 | **300** (5 s) | Very high drops | same |
+| 25 | What the animation is told about being on the ground: in **free air** never, until the state changes; in the predicted air from the **first touch** on. 823DD034, 823DD098 | In free air after 3 ticks with a touch; in the predicted air a touch counts from the **6th tick** on. 82DE5BA0 | A board that brushes something in free air keeps its air clip; right after a pop with a wheel still down Skate 2's clips see ground for a tick or more | `FilteredState::skate2` in `graph_skater.cpp` |
 
 ### What Skate 2 does not have
 
@@ -148,5 +152,10 @@ Same steps in the same order; what differs is the numbers, which the data brings
 - **The board's body**: drag and turning force 82BADF78, 82BAE030, 82BADC20 / 82D9CD60, 82D9CE58, 82D9CB08; wheels 829855E0 / 82C0AA78 (round in every
   game: `WheelCapsuleLength` is 0); the springs of the trucks 829864D0, 829870D8, 82987550 / 82C0B770, 82C0C1F8, 82C0C268. Skate 2 has a second, softer
   spring whose damping follows the speed, but every place that picks one picks the hard one, which is Skate 3's (11, 10 and 0 from the data).
+- **Which state comes next** 82BA2178 / 82D8ADE8, every state on the board apart from rows 22 to 24: riding, slide, revert, clip on the ground, both
+  air states, grinds, leaving a grind, plants; off the ground 82BA33F0 / 82D8BD50, board moved by the clip 82991CD0 / 82BDC6C8, which grind 82BA31C8 /
+  82D8BB28. The states off the board are ordered differently (Skate 2 has one more, walking with the board); not used here (section 1).
+- **Riding's up direction** 82BA46D8 / 82D8C8F0: the same steps and numbers. Skate 2 does it before the forces, Skate 3 after them; that is where the
+  one-tick remarks on the foot force and the pop come from.
 - **Clips**: start, end and hand-over of a clip 82AB7340, 82AB78F8, 82ABCC60 / 82BB4B38, 82BB5188, 82BBB910. Skate 3 only adds its posture and
   two blend options.
