@@ -22,6 +22,24 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+RTX 50 CRASH FIX: THE SLIM CHARACTER SHADER'S TEXTURE READS (2026-12-23, branch `rtx50-character-reads` from 0e907bfc = release v.0.5.0,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "FIRST MAJOR BUG fix this ... push out new playtest to github
+  with only that fix")
+- What players saw: v.0.5.0 loses the graphics card (VkResult -4) within a few frames of the switch from the base set to a map's trimmed
+  shaders. Logs from an RTX 5060 Ti (621.47, DownTown) and an RTX 5070 (621.24, University). A player's AI traced it to the characters' slim
+  pipeline; `SKATE3_PERF_OFF=10` (hex) turns that one off in v.0.5.0.
+- Cause: `SKATE3_PC_MATH` made the character programs' reads plain `texture()`, which finds its own mip, inside the material switch: 50 there
+  and 51 in the skate.Park switch (counted in the trimmed SPIR-V). They found that gradients taken inside the switch crash as well.
+- Fix: map.frag main() takes the gradients of both UVs and of the park's projected lightmap before the program runs (`s3_uv_dx`, `s3_uv_dy`,
+  `s3_projected_dx`, `s3_projected_dy`), and tools/generate_character_shader.py `early_gradients` hands them to all 198 reads. A read at
+  anything else, or at a UV the program has changed, stops the build. In the trimmed SPIR-V both switches now hold 0 such reads and 0 derivatives.
+- The world programs still read that way (`s3_world_tex`); nobody has reported them, and the player's card ran with them on.
+- Checked: build clean, ctest 268 / 268 (-E world_query_candidate). Old exe against new, one still each at University, DownTown, San Vanelona,
+  Skate 1's San Vanelona, Maloof Money Cup and MegaPark (skate.Park programs) on the trimmed shaders: 1,119 to 1,722 of 921,600 px differ, 1 to 13
+  by more than 8 levels. `--validation` 0 messages at MegaPark and in Skate 1.
+- NOT checked: an RTX 50 card. This PC has an RTX 4070 Ti Super, where v.0.5.0 never crashed: an owner has to confirm it.
+- State: released code + this fix only = playtest 552564, for GitHub release v.0.5.1. Not in CE main yet.
+
 DRIFTY'S GITHUB MAIN aa9de6c3 MERGED (2026-12-22, CE main session; user: "make sure everything is in main then make playtest")
 - His 8 commits since our push a758ca09: online Death Race and Hall of Meat, the bail's screen effect and bones x-ray, stumbles and bails, the
   name prompt (his entries below). Conflicts: HANDOFF.md, graph_skater.cpp / .hpp and main.cpp, all "keep both"; `physics-parity` and he had made

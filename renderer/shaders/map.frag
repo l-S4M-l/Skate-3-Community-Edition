@@ -316,11 +316,7 @@ vec4 s3_native_constant(uint id,int guest){
 // the array layer (always0 for these shader fetches) is removed, not PS math.
 // (s3_<...>_tex: ==== squeeze ==== a fetch whose gradients are its own coordinate's, tools/shader_fold.py name_idioms)
 #define s3_texture_grad(image,p,dx,dy) textureGrad(image,(p).xy,dx,dy)
-#ifdef SKATE3_PC_MATH
-#define s3_texture_tex(image,p,dx,dy) texture(image,(p).xy)
-#else
 #define s3_texture_tex s3_texture_grad
-#endif
 #define s3_texture_lod(image,p,lod) textureLod(image,(p).xy,lod)
 // ==== squeeze ==== a shadow map: one level, one point (no anisotropy), so the fetch needs none of the gradients the console's had
 #define s3_shadow_grad(image,p,dx,dy) textureLod(image,(p).xy,0.0)
@@ -335,15 +331,14 @@ vec4 s3_native_constant(uint id,int guest){
 // characters' `skatepark` programs fetch it through this V flip (the world programs' s3_world_grad / _lod bridge).
 #define s3_projected_grad(image,p,dx,dy) textureGrad(image,vec2((p).x,1.0-(p).y),vec2((dx).x,-(dx).y),vec2((dy).x,-(dy).y))
 #define s3_projected_lod(image,p,lod) textureLod(image,vec2((p).x,1.0-(p).y),lod)
-#ifdef SKATE3_PC_MATH
-#define s3_projected_tex(image,p,dx,dy) texture(image,vec2((p).x,1.0-(p).y))
-#define s3_diffuse_tex(image,p,dx,dy) (texture(image,(p).xy)*s3_host_diffuse_tint)
-#define s3_decal_tex(image,p,dx,dy) s3_with_tattoos(s3_stamp_texel(texture(image,(p).xy)))
-#else
+// The programs' reads take their mip from these, which main() works out before the program switch (generate_character_shader.py
+// early_gradients). A read that finds its own mip inside the switch loses the graphics card on an RTX 50 (release v.0.5.0,
+// VkResult -4), and so do gradients taken in there.
+vec4 s3_uv_dx = vec4(0.0), s3_uv_dy = vec4(0.0); // of inputs[0]: both UVs
+vec2 s3_projected_dx = vec2(0.0), s3_projected_dy = vec2(0.0); // of the park's projected lightmap coordinate
 #define s3_projected_tex s3_projected_grad
 #define s3_diffuse_tex s3_diffuse_grad
 #define s3_decal_tex s3_decal_grad
-#endif
 // ==== hex colours ==== (HOST) the diffuse map's fetches (tools/generate_character_shader.py) times the part's whole-item tint:
 // bank word 14 (assets native_bank_tint_word: RGBA8, A 255 = on), set by main() before the program runs; white otherwise.
 vec4 s3_host_diffuse_tint = vec4(1.0);
@@ -2730,6 +2725,9 @@ void main() {
           s3_host_diffuse_tint=whole_tint.a>0.5?vec4(whole_tint.rgb,1.0):vec4(1.0); }
         s3_host_tattoos=s3_native_texture(m3.w,15);s3_host_tattoo_colours=s3_native_texture(m3.w,19); // ==== tattoos ==== the others' charts
         s3_host_tattoo_dx=dFdx(native_uv2);s3_host_tattoo_dy=dFdy(native_uv2);
+        s3_uv_dx=dFdx(inputs[0]);s3_uv_dy=dFdy(inputs[0]);
+        { const vec3 dx=dFdx(world_position),dy=dFdy(world_position),u=s3_frame.park_projected[0].xyz,v=s3_frame.park_projected[1].xyz;
+          s3_projected_dx=vec2(dot(u,dx),dot(v,dx));s3_projected_dy=vec2(dot(u,dy),dot(v,dy)); }
         // SkaterPresEntity / CACPresEntity::Update 0x827823D8: `skatepark` while RenderMan+0x34786 (the world's IsSkatePark, the
         // frame's park_flags.x), else `default` (research/SHADOWS.md 10, RECOVERED); an effect without one keeps its program.
 #ifdef SKATE3_NATIVE_LAMP_SPECULAR
@@ -2752,7 +2750,7 @@ void main() {
         if(stamp_zone!=0u&&stamp_zone<=5u&&s3_native_word(m3.w,13)==1u&&!s3_host_stamp_outside){
             // Native lighting can clip the decal's channels independently. Keep
             // its visible brightness and restore the imported RGB proportions.
-            const vec4 ink=texture(sampler2D(textures[nonuniformEXT(s3_native_texture(m3.w,4))],samplers[0]),inputs[0].zw);
+            const vec4 ink=textureGrad(sampler2D(textures[nonuniformEXT(s3_native_texture(m3.w,4))],samplers[0]),inputs[0].zw,s3_uv_dx.zw,s3_uv_dy.zw);
             const float ink_peak=max(ink.r,max(ink.g,ink.b));
             const float brightness=clamp(max(result.r,max(result.g,result.b)),0.0,1.0);
             if(ink_peak>0.0)result.rgb=mix(result.rgb,(ink.rgb/ink_peak)*brightness,ink.a);
