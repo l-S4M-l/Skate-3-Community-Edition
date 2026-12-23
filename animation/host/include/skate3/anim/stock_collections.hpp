@@ -9,6 +9,7 @@
 // missing from a collection is looked up through its parent chain. Errors are
 // std::runtime_error with the reference's messages.
 #include "skate3/assets/attrib_vlt.hpp"
+#include "skate3/physics_set.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -28,6 +29,12 @@ public:
     // Loads skaterschema/skatercollections from db.big (assets::load_attrib_database).
     static StockCollections load(const std::filesystem::path& db_big);
     explicit StockCollections(std::shared_ptr<const assets::AttribDatabase> database);
+    // ==== skate 1 / 2 physics ==== the numbers of a set (skate3/physics_data.hpp): `database` holds them in Skate 3's records, `own`
+    // is the older game's own records. Every reader of collections knows the set this way, without another argument.
+    StockCollections(std::shared_ptr<const assets::AttribDatabase> database, PhysicsSet set, std::shared_ptr<const assets::AttribDatabase> own);
+    PhysicsSet physics_set() const { return set_; }
+    // For logic Skate 3 has no field for. Throws on skate3, which has no older records.
+    const StockCollections& own() const;
 
     struct Field {
         std::uint64_t type{};               // lookup8 hash of the reflection type name
@@ -54,6 +61,8 @@ public:
 private:
     static void decode_words(std::span<const std::uint8_t> data, std::span<std::uint32_t> out);
     std::shared_ptr<const assets::AttribDatabase> database_;
+    PhysicsSet set_ = PhysicsSet::skate3;
+    std::shared_ptr<const StockCollections> own_;
 };
 
 } // namespace skate3::anim

@@ -512,12 +512,9 @@ public:
                     const PhysicalPublication* publication = nullptr, const KnownAirReckoning* known_air = nullptr,
                     const GrindReckoningCall* grind = nullptr, const BipedReckoningCall* biped = nullptr);
     // The db.big collections loaded for the graphs (settings of the viewer's
-    // physical-player owners).
+    // physical-player owners). ==== skate 1 / 2 physics ==== they hold the numbers of the skater's set: collections().physics_set() is
+    // that game, collections().own() its own records, for logic Skate 3 has no field for.
     const anim::StockCollections& collections() const;
-    // ==== skate 1 / 2 physics ==== the game this skater's physics comes from. collections() already holds that game's numbers;
-    // own_collections() is the older game's own records, for logic Skate 3 has no field for (null on skate3).
-    skate3::PhysicsSet physics_set() const;
-    const anim::StockCollections* own_collections() const;
     // ==== hands ==== the retail hand banks (SkaterLeftHand / SkaterRightHand.abin) were found and loaded;
     // side 0 left, 1 right: hand hierarchy bone names (LEFTHANDTHUMB1, ...) and parents (-1: the body hand bone).
     bool has_hands() const;

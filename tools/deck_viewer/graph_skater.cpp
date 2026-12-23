@@ -214,8 +214,6 @@ struct GraphSkater::Impl {
     bool online_blend = false; // ==== online physics ==== set_online_blend
     std::optional<input::IntentMap> intent_override; // ==== career story ==== an AI controller's Action-graph intents for the next tick (set_intent_override)
     std::shared_ptr<const StockCollections> collections;
-    PhysicsSet physics_set = PhysicsSet::skate3;              // ==== skate 1 / 2 physics ====
-    std::unique_ptr<const StockCollections> own_collections; // the older game's own records, null on skate3
     std::shared_ptr<const StockAnimation> source;
     StockGraphs graphs;
     std::unique_ptr<SkaterAnimation> skater;
@@ -427,7 +425,7 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
         };
         // ==== skate 1 / 2 physics ==== skate3 is StockCollections::load(db_big); the older sets put their own numbers in the same records
         const auto physics_data = skate3::physics_data::load(paths.physics_set, paths.db_big);
-        auto shared_collections = std::make_shared<const StockCollections>(physics_data.values);
+        auto shared_collections = std::make_shared<const StockCollections>(physics_data.values, paths.physics_set, physics_data.own);
         step("collections");
         const StockCollections& collections = *shared_collections;
         // ==== performance ==== one set of banks per process (the AI skaters' GraphAssets share it), every clip prepared on a worker
@@ -441,8 +439,6 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
                                            input::GestureInput::load(stock / "joystick", {misses, misses}));
         step("gestures");
         impl->collections = shared_collections;
-        impl->physics_set = paths.physics_set;
-        if (physics_data.own) impl->own_collections = std::make_unique<const StockCollections>(physics_data.own);
         impl->skater = std::make_unique<SkaterAnimation>(
             source, impl->graphs, collections, motion::load_motion_settings(collections, source->metadata()), "");
         impl->skater->evaluate_initial_pose();
@@ -693,8 +689,6 @@ void GraphSkater::request_checkpoint_stance(std::uint32_t foot) { if (impl_->ska
 // ==== end respawn ====
 
 const StockCollections& GraphSkater::collections() const { return *impl_->collections; }
-PhysicsSet GraphSkater::physics_set() const { return impl_->physics_set; }
-const StockCollections* GraphSkater::own_collections() const { return impl_->own_collections.get(); }
 // ==== hands ====
 bool GraphSkater::has_hands() const { return impl_->hands.has_value(); }
 void GraphSkater::set_force_brake(bool on) { impl_->force_brake = on; }
