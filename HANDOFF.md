@@ -22,6 +22,27 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 2 PHYSICS: THE LOGIC AND THE HOOKS (2026-12-23, branch `s12-skate2` from 956b9f5d with `s12-data` taken in, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; session s12-skate2 for the skate 1 / 2 physics coordinator; user: "add skate 1 and 2 phyics make no
+  mistakes", "keep going")
+- NOTHING OF IT IS BUILT YET: no compile, no ctest, no game run on this branch since a63c41a2. The user was playing the whole time (RULES.md of the
+  coordinator), so this was reading and writing only.
+- research/SKATE2_PHYSICS.md: every place found where Skate 2's skating code does something else than Skate 3's, read in both games' listings: 46 rows
+  with both addresses, the effect and where it is built; what is different and not built, with the reason; what is proven the same.
+- Approach: Skate 3's code on Skate 2's numbers (`physics_data::load`, the player's own copy), Skate 2's own trick flow on the board
+  (`set_graphs.hpp`, `animation/graph/src/older_graph.cpp`), and a small branch per row. A `GraphSkater` gets its set once in `Paths::physics_set`,
+  default skate3. Code asks `StockCollections::physics_set()` (and `own()` for a number only the older game has); settings structs carry a flag that
+  is Skate 3's unless `load` sets it.
+- Tests written with it, not run yet: grind_tests, ground_riding_tests, slide_revert_tests, foot_ik_tests, air_reckoning_tests, plants_vs_rust,
+  set_graphs_tests, wipeout and wall ride tests, board_records_tests, deck_triangle tests, input and motion host tests.
+- Waiting on others: `physics_data::ensure` and one line `skate2_deck(profile)` in main.cpp (s12-option, asked in requests.md). Until then rows 20, 30
+  and 31 (deck without balls, ground contacts) and the set's board profile are not in a game run.
+- Off the board, bails' clips and getting up stay Skate 3's (note, section 1).
+- Next, with the lock and the user's game closed: one Release build BelowNormal, `ctest`, the stock gate of `refs.md` (stock must be bit for bit), then
+  a hidden run with `--physics-set skate2`. After that delete the `.i64` copies in the session's scratch folder.
+- Stock remarks found on the way, not changed: the note's last section lists them.
+- State: committed on `s12-skate2`, not merged, not pushed.
+
 SKATE 1 / 2 PHYSICS: THE NUMBERS (2026-12-23, branch `s12-data` from 956b9f5d, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-data`; session s12-data for the
   skate 1 / 2 physics coordinator; user: "add skate 1 and 2 phyics make no mistakes")
 - The three games' tuning data compared, all of it: research/PHYSICS_THREE_GAMES_DATA.md (what differs, the ten that matter most, gestures, graphs,

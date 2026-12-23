@@ -239,3 +239,14 @@ Same steps in the same order; what differs is the numbers, which the data brings
 - **Who may pass through whom** 82359280 / 82DB5760, 82AB1BD8 / 82BAFDB8.
 - **Clips**: start, end and hand-over of a clip 82AB7340, 82AB78F8, 82ABCC60 / 82BB4B38, 82BB5188, 82BBB910. Skate 3 only adds its posture and
   two blend options.
+
+## 4. Stock Skate 3: found on the way, not changed
+
+Places where Community Edition's Skate 3 is not what TU3's code does. Stock has to stay as it is on this branch, so these are only listed.
+
+1. The length of the board's tip in the search for a rail reads `DeckFrontEndSize` (0.13); TU3 (82D6ACE8, key 49F429AE2E66F063 at 82C00868) reads
+   `DeckBackEndSize` (0.165). Skate 2's branch reads the right one (`grind_game.cpp`).
+2. The score of a rail for a skater holding on to a car: TU3 82D69410..82D69458 sets it to 0 and then still takes the distance penalty off;
+   `air_trajectory.cpp` leaves the penalty out. No effect while there are no cars to hold on to.
+3. The time to a footplant's contact is published as 0 when nothing is hit; the games' reset value is -1 (82DE2FD4). No effect found in stock.
+4. OPEN, seen by one helper only: both games look for a wall ride in a powerslide too (82B61A70, 82D3AA9C); the viewer's slide does not.
