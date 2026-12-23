@@ -25916,6 +25916,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         const auto& h=park_editor::selection_colours[1];items.highlight={h[0],h[1],h[2],0.f};
                         items.outline=park_editor::hand->validity_colouring()&&park_editor::edge_width.has_value();
                         items.outline_colour=outline_register;items.edge_pixels=park_editor::edge_width.value_or(0.f);
+                        items.editing=true;
                         items.skatepark=true; // RenderMan+0x34786: set in a park world (DebugViewer::set_world_skatepark, 8279EBA0)
                         // The FE blur (FE manager 825D8E68, its +461 request written by 0x8288DB00 = GodHand +6048 with the reset on a
                         // rising edge: per 30 Hz FE update radius +0.8 to 8, tint -15 to 90 / 85 / 81), masked by 0x8288DF10 (mailbox

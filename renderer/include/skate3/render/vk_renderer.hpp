@@ -231,6 +231,7 @@ struct FrameParams {
     struct ParkItems {
         std::array<float, 4> highlight{}; bool outline = false; std::array<float, 4> outline_colour{}; float edge_pixels = 0.f;
         bool skatepark = false; ScreenBlur blur;
+        bool editing = false; // HOST: the park editor is open (its skater is gone: the Graphics Overhaul's depth of field stays off)
     };
     ParkItems park_items;
     // postfx_deck_AO, the retail board shadow, applied to world (non-character) pixels.

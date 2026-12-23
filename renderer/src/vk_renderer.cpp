@@ -7008,9 +7008,6 @@ struct VulkanRenderer::Impl {
         return (p.park_items.skatepark || p.ice_postfx) && p.park_postfx.loaded && park_post_pipeline && park_post_mapped && park_post_images[0] &&
                (p.bloom.enabled || p.bloom.native_output) && p.map_view == MapView::lit;
     }
-    // HOST: the Graphics Overhaul's depth passes (ambient occlusion, god / lamp / sun rays, depth of field) are left out in a park world
-    // only. The other frames with these post effects (ice_postfx: the Replay Editor, an NIS, a bail's picture) keep them, as in play.
-    bool park_world_post(const FrameParams& p) const { return p.park_items.skatepark && park_post_on(p); }
     void create_park_postfx() {
         // Depth resolve of a multisampled scene: MIN (reverse-Z: the farthest sample, so a pixel the character covers passes its
         // own depth test in the mark pass) where supported, else SAMPLE_ZERO (always supported). HOST.
@@ -7228,7 +7225,7 @@ struct VulkanRenderer::Impl {
         write_god_ray_descriptors();
     }
     bool dof_on(const FrameParams& p) const {
-        return host_lighting().dof.on && host_lighting().dof.strength > 0.f && !park_world_post(p) && !offscreen_swapped && p.show_map && p.map_view == MapView::lit &&
+        return host_lighting().dof.on && host_lighting().dof.strength > 0.f && !p.park_items.editing && !offscreen_swapped && p.show_map && p.map_view == MapView::lit &&
                dof_pipeline && dof_composite_pipeline && dof_images[0] && dof_images[1] && (samples == VK_SAMPLE_COUNT_1_BIT || park_depth_image);
     }
     void record_depth_of_field(VkCommandBuffer cb, const FrameParams& p, VkExtent2D internal, bool depth_read_only) {
@@ -7267,7 +7264,7 @@ struct VulkanRenderer::Impl {
         god_rays_now = lamp_rays_now = false;
         god_ray_map.redraw = lamp_ray_map.redraw = false;
         const HostLighting l = host_lighting();
-        if (!(l.god_rays > 0.f) || offscreen || !p.show_map || p.map_view != MapView::lit || !map_set || host_performance_mode() || park_world_post(p) ||
+        if (!(l.god_rays > 0.f) || offscreen || !p.show_map || p.map_view != MapView::lit || !map_set || host_performance_mode() ||
             !god_ray_pipeline || !god_ray_composite_pipeline || !dof_images[0] || !dof_images[1] || (samples != VK_SAMPLE_COUNT_1_BIT && !park_depth_image)) return;
         // at night (a dark custom sky, the street lamps lit) the shafts come from the lamps instead
         if (l.street_lamps != 0 && l.sky && l.sky_median * l.sky_scale / 0.35f < 0.375f) return fit_lamp_rays(p, l);
@@ -7526,7 +7523,7 @@ struct VulkanRenderer::Impl {
     // the custom sky shows it (none in a night sky), else the world's own.
     bool sun_rays_for(const FrameParams& p, VkExtent2D internal, HalfPostPush& push) const {
         const HostLighting l = host_lighting();
-        if (!(l.sun_rays > 0.f) || park_world_post(p) || offscreen_swapped || !p.show_map || p.map_view != MapView::lit || host_performance_mode() || !rays_pipeline ||
+        if (!(l.sun_rays > 0.f) || offscreen_swapped || !p.show_map || p.map_view != MapView::lit || host_performance_mode() || !rays_pipeline ||
             !rays_composite_pipeline || !dof_images[0] || !dof_images[1] || (samples != VK_SAMPLE_COUNT_1_BIT && !park_depth_image)) return false;
         Vec3 s = p.world_shadow.sun;
         float level = 1.f; // the sky's light level, as map.frag host_sky_level
@@ -7648,7 +7645,7 @@ struct VulkanRenderer::Impl {
         return true;
     }
     bool ao_on(const FrameParams& p) const {
-        return p.ambient_occlusion.intensity > 0.f && p.ambient_occlusion.radius > 0.f && !park_world_post(p) && !offscreen_swapped && p.show_map && p.map_view == MapView::lit &&
+        return p.ambient_occlusion.intensity > 0.f && p.ambient_occlusion.radius > 0.f && !offscreen_swapped && p.show_map && p.map_view == MapView::lit &&
                ao_pipeline && ao_multiply_pipeline && ao_images[0] && ao_images[1] && (samples == VK_SAMPLE_COUNT_1_BIT || park_depth_image) &&
                host_lighting().ambient_occlusion;
     }
