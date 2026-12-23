@@ -39,7 +39,8 @@ SKATE 1'S S.K.A.T.E. GAMES IN PARTY PLAY AND ONLINE (2026-12-23, branch `skate1-
 - Financial Plaza: no trick set. Five newspaper boxes stand in the straight line at the top of its stairs and the script pad cannot steer round
   them; whether Skate 1 takes them away for its game is not known.
 - NOT checked: a real pad; a whole game to its end; three or four players.
-- Not merged yet, not pushed.
+- Merged into CE main (2026-12-23, user: "Yes, merge it"), with main d2084db5 brought into the branch first: build without warnings, ctest
+  273 / 273 (-E world_query_candidate), hidden Party Play at Skate Plaza and Parkade again. Not pushed.
 
 DRIFTY'S GITHUB MAIN e94184e0 MERGED (2026-12-23, branch `drifty-merge-dec23b` from CE main ab2c18e0, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "then push")
