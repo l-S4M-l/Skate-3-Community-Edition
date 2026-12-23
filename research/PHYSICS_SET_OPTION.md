@@ -1,0 +1,105 @@
+# The physics option: Skate 3, Skate 2 or Skate 1
+
+2026-12-23, branch `s12-option`. How the player's choice (`include/skate3/physics_set.hpp`) reaches the simulation and every record of a
+run, with the rule chosen for each part and why. The physics themselves are in `SKATE2_PHYSICS.md` and `SKATE1_PHYSICS.md`; the index is
+`PHYSICS_THREE_GAMES.md`. Everything on this page is DESIGN of this port: none of the three games has such an option.
+
+**State: Skate 2 and Skate 1 are marked "not in this version yet".** `physics_choice::in_this_build` (`tools/deck_viewer/physics_choice.hpp`)
+is the one switch for each. OPEN until s12-skate2's `gs::Paths` takes the set: the run's `physics_set` in `main.cpp` stops short of
+`GraphSkater::load`, so a run started with the test switch still skates on Skate 3's physics (its `PHYSICS_SET` log line says so).
+
+## The choice
+- **Game Settings > Difficulty Settings > Physics**, a new row after the screen's own (Play Mode is there), so nothing is regrouped or
+  reordered. Left / right steps through the sets this PC can run; the line under the row says what is missing: not in this version yet, or
+  "Skate 2 physics need your Skate 2 game files (the launcher's settings)". `HostSettingsRegistry::difficulty_rows`, `HostSettingRow::description`.
+- A set can run when it is in the build and the player's own copy is found (`assets::hud_game_available`, the same `find_skate2_data` /
+  `find_skate1_data` the HUD styles use). Skate 3 always can. A saved choice that cannot run any more plays Skate 3's and stays saved.
+- `config.ini` `physics_set = skate3 | skate2 | skate1`, written when the player first picks. Not in the default file, so the launcher does
+  not list a setting that does nothing yet; once it is there the launcher shows it as a list. An unknown word is left out (Skate 3).
+- `--physics-set skate3|skate2|skate1`: the test switch, over config.ini. skate2 and skate1 also count both sets as in the build for that
+  process; the game files are needed all the same. Another word is refused.
+
+## When it takes effect
+A set belongs to a whole map load (`const PhysicsSet physics_set` in `run_viewer`), never to a tick. After a new pick the same map loads
+again at the skater's spot and heading once the pause menu is closed (Play Mode's own reload, as Party Play still uses it). It waits for
+a career challenge to end and for the replay, park and object editors to close. Why not in place, as Play Mode does since 2026-12-18: another
+game's physics are other graphs, data and state, not other values in the same fields; and one set per load gives a demo exactly one set.
+
+`physics_choice::for_load`, in this order: a played demo's or TAS run's own set; Party Play: Skate 3; in an online game: the session's; else
+the player's choice.
+
+## Other settings
+| Setting | Rule | Why |
+| --- | --- | --- |
+| Easy / Normal / Hardcore | Its own setting on every set. What Skate 2 and Skate 1 do with it is theirs to say (OPEN here) | All three games have the three modes' collections |
+| Realistic Mod | Stock on Skate 2 and Skate 1; its switch stays as the player left it | It scales values read from Skate 3's stock tuning |
+| 1.0 bounce pop, speed wobble switches | As set | Recorded in the header already |
+| Plugins (First Person Bhop) | Not touched | They act from outside on whatever the skater does |
+| TAS tools | The set is pinned in the project's start header | `new_run` copies the run's header |
+
+## Demos, TAS runs, replays
+- Header line `set physics_set skate2|skate1`. **No line = Skate 3**: every older demo stays as it is, and a Skate 3 run writes no line, so
+  its bytes do not change.
+- A run with the line is written as format 3 (`S3DEMO 3`, otherwise the same as the format it would have had). Why: an older build ignores a line it does not know
+  and would play the run on the wrong physics; it refuses another format with a plain message.
+- Known limit: a TAS project is the TAS core's own file, with the line in its start but no format of ours, so an older build opening it plays
+  it on Skate 3's.
+- A demo or TAS project whose set this PC cannot run, or does not know, is not skated: starting it, Validate, Render Video and a re-run say why
+  (`physics_choice::file_problem`). Watching the recorded frames in the editor always works: no physics run.
+- There is no "changes" line as the Realistic Mod has: the set cannot change inside a run.
+- Render Video and ghosts show the recorded run; a re-run loads on the file's set.
+
+## Records
+How it was: nothing keeps Realistic Mod or difficulty runs apart. Career statistics, challenge high scores and the PB book take them all;
+only a played demo freezes the save. That is left as it is (a follow-up, not this change), so the set's separation is new:
+- **PB book** (local rounds and online): a set's runs are a session of their own (`|skate2 physics` on the key, "(Skate 2 physics)" on the
+  title). They never rank with, replace or race the ghost of a Skate 3 PB. Skate 3 keys are unchanged.
+- **Save**: on another set the career statistics, bail contacts, moved objects and challenge high scores (custom maps' too) are not
+  written. Bail damage is still worked out: Hall of Meat scores with it. The save has one slot for each and it is the Skate 3 score.
+- **Career progress counts** on any set (Owned It / Killed It): it says the challenge was done, with no score in it.
+- The online server keeps no scores (`stats.rs` counts players and games), so nothing there needs keeping apart.
+
+## Other skaters
+Only two skaters are simulated: the player, and the physical follow leader (`physical_leader.hpp`). The leader is built with the player's
+paths, so he gets the player's set with the same field, on Skate 1 / 2 maps too. Every other pedestrian skater, online player and ghost is
+posed from recorded or animation data and has no physics to change: no cost.
+
+## Party Play
+Always Skate 3 (the user's rule for Custom Physics). The row says "Party Play uses Skate 3 physics" and cannot be stepped there; the
+player's own choice comes back after it.
+
+## Online
+Each game simulates its own skater and sends poses, so physics that differ do not break a session, they make it unfair. The rule is
+Custom Physics' host option, but strict: **everyone in a session is on the host's pick**.
+- **Host Actions > Physics: Skate 3**, after Custom Physics: a popup with the sets the host can run. Shown to the host in the lobby, on a server with
+  the option, when there is another set to pick. A tournament is always on Skate 3's (the server puts the set back as one is made). A new session is on Skate 3's whatever the host plays offline.
+- Challenge option `PHYSICS_SET` = 5 (0 to 2). Told to every joiner, 0 too, so a client knows the server has it. Lobby skate only.
+- A client says at connect which sets it can run (feature bits 4 = Skate 2, 8 = Skate 1, beside custom items). The server
+  refuses a pick that a member cannot run and tells the host the set again ("Not every player here can use Skate 2 physics."); a
+  session on another set is not listed or offered to, and its code refuses, a player who cannot run it.
+- After a change every game loads the map again at once, menu open or not, as a move to another district does. A round that loads before
+  a game is on the session's set is sat out. After the session the player's own choice loads again.
+
+| Who | What happens |
+| --- | --- |
+| A player without the game files, or an older CE build | Counts as not able: the host cannot leave Skate 3 while they are there; never offered such a session |
+| A Skate 2 port player | Able for Skate 2 only. On set 0 they skate as they always have. The port can also run Skate 3 physics and does not say which it runs: known limit |
+| An older server | Never says the option: no row, every session on Skate 3 (a player whose own choice differs reloads about 2 s after joining) |
+| A newer server with a set this build does not know | The game leaves the session and says so |
+
+Server side: branch `physics-set` of the Rust port's repository, two commits on `tournament` (7648a21), worktree
+`.CLAUDE WORKSPACES\skate2-physics-set`. Local only, not pushed: the user decides what goes to Wispp. Until a server has it, online stays on
+Skate 3.
+
+Test aid: `SKATE3_ONLINE_TEST_PHYSICS_SET=<seconds>:<skate3|skate2|skate1>`, the host's pick that long into a game.
+
+## Tests
+| Test | What it covers |
+| --- | --- |
+| `physics_choice` | Which set a load runs on, the row's steps and lines, demo refusals (missing game, not built, unknown name), PB sessions apart |
+| demo file tests | The line's round trip, format 3 against 2, a Skate 3 run without the line, an unknown format |
+| `playtest_config_exposure` | The key's write-back, an unknown word |
+| crossbar tests, mods check | Host Actions' lines in order; the Physics row and its line in the retail movie |
+| online net tests | The connect's feature bits |
+| `cargo test -p skate2-net physics_set` (server) | Told to every member and joiner, lobby only; a member who cannot run it; older CE, Skate 2 and able players |
+| launcher `test_game_settings.py` | The line the game writes shows as three named choices |
