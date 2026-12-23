@@ -619,7 +619,7 @@ What a round does to the local skater (main.cpp), now kept as round events (`rep
 
 | kind | what | recorded | applied in a playback |
 | --- | --- | --- | --- |
-| `hold 1/0` | the scripts' pin (and Party Play's held, spectating in free skate): ForceBrake + a neutral pad and no push / steer / brake | the value control_tick ran with | control_tick |
+| `hold 1/0` | the scripts' pin (and Party Play's held, spectating in free skate): ForceBrake + a neutral pad and no push / steer / brake (since 2026-12-22 A / X pass in a bail, without ForceBrake while down: an older demo with such a press plays differently) | the value control_tick ran with | control_tick |
 | `bail_limit <hex>/-` | the round's wipeout limit (wipeout_owner turn_bail_limit) | as the tick starts (the wipeout reads it before the round steps) | before the tick |
 | `round_set <challenge>/<hulls>` or `-` | a Skate 2 round's set objects (dropper props) and its hull geometry (mission hulls) | where the round's set is read | the same two places |
 | `bounds <place>/-` | the online play area: the out-of-bounds return (State69) and the respawn position filter | as the tick starts (the frame's) | before the tick (`online_bounds_load`, `RespawnOwner::play_bounds`) |

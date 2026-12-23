@@ -220,8 +220,8 @@ public:
         return context_ && context_->voting.initialized && context_->voting.in_voting && context_->voting.votee != local_;
     }
     // What a Skate 2 graph asks of the LOCAL skater's physics (the viewer applies them): pattern 0 (Skate.AddTrickTo...: the
-    // set trick's index; nullopt = off), whether manuals connect lines, whether the HoM bail effect runs, and the wipeout cap
-    // (the Rust port's TURN_BAIL_LIMIT 5.0 s for S.K.A.T.E., SPOT_BATTLE_BAIL_LIMIT 4.0 s for Spot Battle, none for HoM).
+    // set trick's index; nullopt = off), whether manuals connect lines, whether the HoM bail effect runs; and the round's
+    // wipeout cap, a Skate 2 graph's or not (bail_limit_seconds below).
     std::optional<int> trick_pattern_index() const { return trick_pattern_; }
     bool manuals_connect() const { return manuals_connect_; }
     // ==== demo files v2 ==== what kind of spot it is, for a demo's label (as party_play::Host's): the challenge's manuals rule (false =
@@ -237,8 +237,15 @@ public:
     // of it), and the user's retail capture of a Session Spot Spot Battle shows no multiplier through an 11 trick sequence.
     // HOST: the setting itself is not read; Spot Battle (53) and 1-Up (32) are off, every other type on.
     bool multiplier_active() const { return challenge_.type != 53 && challenge_.type != 9 && challenge_.type != 32; } // ==== skate 2 world ==== 9: Skate 2's own Own the Spot
+    // ==== online ==== The wipeout cap of an online round: the Rust port's TURN_BAIL_LIMIT 5.0 s for S.K.A.T.E. (4) and
+    // SPOT_BATTLE_BAIL_LIMIT 4.0 s for Spot Battle (53 Skate 3's, 9 Skate 2's own Own the Spot), none for the other types
+    // (Hall of Meat, 1-Up). That port sets it by the game's type whichever graph runs the round (online_challenge.rs:
+    // round.bail_limit from catalog::game_challenge_type(net_type), "in either physics"), so a round on Skate 3's own graph has
+    // it too. (user 2026-12-21: "after 4 or 5 seconds we force respawned if you bailed during your run, implement that into
+    // our skate 3 ce as well") Until then only a Skate 2 graph's round had it here: a Spot Battle or S.K.A.T.E. this game runs
+    // on its own graph (no Skate 2 data linked, or a game the Skate 2 port does not share) kept a bail going as long as the
+    // player made it, and held the next player's turn.
     std::optional<float> bail_limit_seconds() const {
-        if (!skate2_graph_) return std::nullopt;
         if (challenge_.type == 4) return 5.0f;
         if (challenge_.type == 53 || challenge_.type == 9) return 4.0f; // ==== skate 2 world ==== 9: Skate 2's own Own the Spot
         return std::nullopt;
@@ -359,7 +366,8 @@ public:
         }
         try {
             std::string why;
-            auto built = sm::build_skate2_online_challenge(std::move(skate2), *db_, db_big, challenge_.name, &why);
+            const std::string game(party_play::base_challenge(challenge_.name)); // ==== Rock Blocks (Manual) ==== "<game>~manual" runs <game>
+            auto built = sm::build_skate2_online_challenge(std::move(skate2), *db_, db_big, game, &why);
             if (!built) {
                 error = "no Skate 2 script for " + challenge_.name + ": " + why;
                 return false;
@@ -367,6 +375,12 @@ public:
             skate2_challenge_ = std::make_shared<sm::Skate2OnlineChallenge>(std::move(*built));
             // the runtime's skate2_rules give Skate 2's handler order: the adapter's reordering stays off
             use_skate2_challenge(sm::skate2_port_graph(*skate2_challenge_, false), skate2_challenge_->data);
+            // ==== manuals connect ==== the game's own record, as the Skate 2 port runs it (skate3.rs SET_MANUAL_AND_WALK_AS_CONNECTOR /
+            // MANUAL_WALK_CONNECT_IN_SPOT_VOLUMES): no row of this port's own over it
+            if (const auto record = db_->challenge(game)) {
+                manuals_rule_ = db_->manuals_are_connectors(*record);
+                manual_boxes_ = db_->manual_boxes(*record);
+            }
             for (const auto& w : skate2_challenge_->warnings) log.push_back("ONLINE_CHALLENGE Skate 2 graft: " + w);
             log.push_back("ONLINE_CHALLENGE " + challenge_.name + " runs Skate 2's script (template " + skate2_challenge_->template_name + ", " +
                           std::to_string(skate2_challenge_->wrappers.size()) + " script fix group(s))");
@@ -385,6 +399,7 @@ public:
     bool load_skate2_own(std::shared_ptr<const sm::Skate2Database> skate2, const std::filesystem::path& skate2_data, const std::string& challenge) {
         skate1_waiting_.clear();
         skate2_own_ = true; cut_.reset(); // ==== Skate 2 timer cut ==== (local_frame)
+        manuals_rule_.reset(); // ==== manuals connect ==== none of Skate 2's own online spots sets the rule
         manual_boxes_.clear();
         try {
             std::string why;
@@ -462,17 +477,18 @@ public:
             seats_.clear();
             seats_.resize(names.size());
             for (std::size_t i = 0; i < names.size(); ++i) seats_[i].name = names[i];
+            manuals_connect_ = manuals_rule_.value_or(true); // ==== manuals connect ==== the challenge's rule (TU3 8256C840, Skate 2 825BE5A0)
+            manual_in_ = false; // ==== manual boxes ==== the count starts at 0 (RunMainActivity)
+            // What the script hears as the challenge's type (a Skate 2 graph: its template's, as the Rust port's record holds it)
+            const int script_type = skate2_graph_ ? sm::skate2_challenge_type(challenge_.type) : challenge_.type;
             if (skate2_graph_) {
                 // The Rust port's start_online_round: a Skate 2 graph's facts go in its game type's scope (game_challenge_type
-                // of the net type: S.K.A.T.E. 4, Own the Spot 9, Hall of Meat 31), both ways.
-                const int s2_type = challenge_.type == 53 ? 9 : challenge_.type;
-                scope_ = net::FactsScope::for_challenge_type(s2_type); // (the coders take it below)
+                // of the net type: S.K.A.T.E. 4, Own the Spot 9, Hall of Meat 31, Death Race 19), both ways.
+                scope_ = net::FactsScope::for_challenge_type(script_type); // (the coders take it below)
                 trick_pattern_.reset();
-                manuals_connect_ = hom_visuals_ = true;
+                hom_visuals_ = true;
                 pending_votes_.clear();
             } else {
-                manuals_connect_ = manuals_rule_.value_or(true); // ==== manuals connect ==== the challenge's rule (TU3 8256C840)
-                manual_in_ = false; // ==== manual boxes ==== the count starts at 0 (RunMainActivity)
                 // Hall of Meat's bail visuals (its score over a bail) only in a Hall of Meat, as Party Play's context starts them (the
                 // round set them on for every TU3 game: a revert map's Spot Battle showed a Hall of Meat score on each bail, 2026-12-06)
                 hom_visuals_ = challenge_.type == 31 || challenge_.type == 33;
@@ -520,7 +536,9 @@ public:
             if (const auto heats = self_->field("RaceHeats"); heats && !heats->items.empty())
                 if (const auto* legs = heats->items.front().get("Legs"))
                     for (const auto& leg : legs->items) {
-                        if (const auto* gates = leg.get("Gates"))
+                        const auto* gates = leg.get("Gates"); // (Skate 2's leg: RandomGates)
+                        if (!gates || gates->items.empty()) gates = leg.get("RandomGates");
+                        if (gates)
                             for (const auto& gate : gates->items)
                                 if (const auto* v = gate.get("GateVolume"); v && v->kind == V::Kind::String) race_course_.push_back(v->s);
                         if (const auto* splits = leg.get("SplitTimeTriggers"))
@@ -532,12 +550,16 @@ public:
             // Turn-based: S.K.A.T.E. 4, Spot Battle 53 (and Own the Spot 9), Hall of Meat 31 / 33, 1-Up 32.
             turn_based_ = challenge_.type == 4 || challenge_.type == 9 || challenge_.type == 53 || challenge_.type == 31 || challenge_.type == 33 || challenge_.type == 32;
             one_up_ = challenge_.type == 32; // ==== CE 1-Up time limits ====
+            facts_.respawn_is_teleport = challenge_.type == 4; // ==== border tricks ==== S.K.A.T.E.: a respawn is no bail
+            // ==== skate copy ==== A S.K.A.T.E. on TU3's graph is this port's own game (the Skate 2 port never plays one), and not all
+            // its players need have Skate 2's data: every game numbers the tricks by the TU3 scorable id there.
+            if (challenge_.type == 4 && !skate2_graph_) facts_.skate2 = std::make_shared<online_facts::Skate2Tricks>();
             stalled_out_.clear();
             random_.seed(seed);
             context_ = std::make_unique<sm::ChallengeContext>();
             context_->game_mode = 5; // Challenge.GameMode.OnlineChallenge
             context_->challenge_name = challenge_.name;
-            context_->challenge_type = challenge_.type;
+            context_->challenge_type = script_type;
             // ==== online 0.3.6 ==== (start_online_round): Infinite Rounds is a Spot Battle's (Skate 2's script), Round Lock a
             // 1-Up's that runs Skate 3's own graph; a Spot Battle takes joiners in, and one loaded again for a joiner starts from
             // the carried state.
@@ -1113,7 +1135,6 @@ public:
     std::string trick_hal(int id) const override { return trick_hal_name ? trick_hal_name(id) : "##" + trick_name(id); }
     std::string trick_gesture(int id) const override { const auto g = trick_art ? trick_art(id) : std::string(); return g.empty() ? std::string("none") : g; }
     int trick_index(int id) const override { return facts_.catalog ? facts_.trick_index(id) : id; } // ==== online facts ==== GetTrickIndexFromScorableID
-    std::optional<std::pair<int, bool>> last_trick(int id) const override { return seat(id) ? seat(id)->last_trick : std::nullopt; }
     double random(double lo, double hi) override { return random_.range(static_cast<float>(lo), static_cast<float>(hi)); }
     // ==== session marker ==== SessionMarker.SetSessionMarker (0x82D4E3D8: a forced marker at the player as he stands) / ClearSessionMarker
     // (0x82D4E400), taken by main.cpp's marker step (take_marker_set / take_marker_clear)
@@ -1271,8 +1292,7 @@ private:
         int hom = 0, spins = 0, air_first = -1, bones = -1;
         double sequence = 0.0, line_start = 0.0; // line_start: Time.GetVisualGameTick as the line began (sequencecomplete's StartTick)
         bool in_air = false, almost_over = false;
-        std::optional<std::pair<int, bool>> last_trick;
-        std::optional<net::MissionFrame> now; // ==== online ==== its frame of the tick being run (Skate 2 natives)
+        std::optional<net::MissionFrame> now; // ==== online ==== its frame of the tick being run (Skate 2 natives, S.K.A.T.E.)
     };
 
     const Seat* seat(int id) const { return id >= 0 && id < player_count() ? &seats_[static_cast<std::size_t>(id)] : nullptr; }
@@ -1427,6 +1447,7 @@ private:
             // 1up_sequence_anywhere: predicate `return true`); objectivecomplete goes to the queue's tail.
             const V* wiped = fields.get("Wipedout");
             if (wiped && wiped->truthy()) return;
+            if (const V* marker = fields.get("UsedSessionMarker"); marker && marker->truthy()) return; // OnSequenceComplete: nor a line a teleport ended
             const int player = number("PlayerID");
             for (const auto& [id, group] : context_->objective_groups) {
                 if (group.player != player || !group.enabled) continue;
@@ -1641,7 +1662,9 @@ private:
                     if (const auto p = pending_votes_.find(voter); p != pending_votes_.end() && p->second == score) pending_votes_.erase(p);
                 }
         }
-        if (skate2_graph_ || challenge_.type == 19) { // ==== Death Race ==== TU3's race manager reads the racers' positions too (tester_base)
+        // The tick's frames as the seats': ==== skate copy ==== S.K.A.T.E.'s MatchedPattern reads them on either graph; ==== Death Race ====
+        // TU3's race manager reads the racers' positions too (tester_base).
+        if (skate2_graph_ || challenge_.type == 4 || challenge_.type == 19) {
             for (auto& s : seats_) s.now.reset();
             for (const auto& f : frames) seats_[static_cast<std::size_t>(f.player)].now = f;
         }
@@ -1743,12 +1766,13 @@ private:
         }
     }
     // ==== manual boxes ==== (as party_play::Host, TU3 AdjustManualConnector 8256CB60) the local player's manuals keep the combo
-    // going while its tester base is inside one of the challenge's manual boxes; leaving them turns that off (the manual ends)
+    // going while its tester base is inside one of the challenge's manual boxes; leaving them turns that off (the manual ends).
+    // A Skate 2 graph's round tests them as that port tests every volume (triggers_skate2).
     void manual_box(const net::MissionFrame& f) {
-        if (manual_boxes_.empty() || skate2_graph_ || !f.tester_valid) return;
+        if (manual_boxes_.empty() || !f.tester_valid) return;
         const bool now = std::any_of(manual_boxes_.begin(), manual_boxes_.end(), [&](const std::string& vid) {
             const auto it = index_.volumes.find(std::stoull(vid, nullptr, 16));
-            return it != index_.volumes.end() && inside(it->second, f.tester_base); });
+            return it != index_.volumes.end() && (skate2_graph_ ? tester_overlaps(it->second, f) : inside(it->second, f.tester_base)); });
         if (std::exchange(manual_in_, now) == now) return;
         manuals_connect_ = now;
         log.push_back(std::string("ONLINE_CHALLENGE @") + std::to_string(processed_) + (now ? " in a manual box: manuals keep a combo going" : " left the manual boxes: manuals do not keep"));
@@ -1800,23 +1824,26 @@ private:
         s.in_air = f.is_in_state_air;
         s.air_first = f.current_air_initial_scorable;
         if (f.is_teleport_finished) s.teleporting = false; // before the tick's update, whatever the message's place below
+        // ==== border tricks ==== UsedSessionMarker (cMsgAirCompleted +24, cMsgSequenceComplete): the player teleports on this tick.
+        // Posted as the Skate 2 Rust port posts it. S.K.A.T.E.'s and Spot Battle's scripts do not read it (the trick is set, the line
+        // counts); contest_shared's and the objectives (received()) leave such an air or line out.
+        const V marker = V::boolean(f.teleporting);
         if (f.finished_air) {
             s.spins = std::abs(f.finished_air->player_spin180_count);
-            if (f.finished_air->landed_successfully) s.last_trick = std::make_pair(f.finished_air->first_scorable_id, true);
-            post_now("aircompleted", {{"PlayerID", pid}, {"FirstScorableId", V::number(f.finished_air->first_scorable_id)}, {"Wipedout", V::number(f.finished_air->landed_successfully ? 0 : 1)}});
+            post_now("aircompleted", {{"PlayerID", pid}, {"FirstScorableId", V::number(f.finished_air->first_scorable_id)}, {"Wipedout", V::number(f.finished_air->landed_successfully ? 0 : 1)}, {"UsedSessionMarker", marker}});
         }
         if (f.sequence_begun) {
             s.line_start = visual_game_tick();
             post_now("sequencebegin", {{"PlayerID", pid}});
         }
         if (skate2_graph_ && f.sequence_completed && !f.sequence_completed->successfully) // ==== online ==== Rust MF:381: every line
-            post_now("sequencecomplete", {{"PlayerID", pid}, {"SequenceScore", V::number(static_cast<double>(f.sequence_completed->score))}, {"Wipedout", V::boolean(true)}});
+            post_now("sequencecomplete", {{"PlayerID", pid}, {"SequenceScore", V::number(static_cast<double>(f.sequence_completed->score))}, {"Wipedout", V::boolean(true)}, {"UsedSessionMarker", marker}});
         if (f.sequence_completed && f.sequence_completed->successfully) {
             // Trick.GetCompletedSequenceScore reads the frame's finished sequence score; the objectives hear the message
             // as the queue delivers it (received()).
             s.sequence = static_cast<double>(f.finished_sequence_score ? f.finished_sequence_score : f.sequence_completed->score);
             log.push_back("ONLINE_CHALLENGE player " + std::to_string(id + 1) + " line " + std::to_string(f.sequence_completed->score));
-            post_now("sequencecomplete", {{"PlayerID", pid}, {"SequenceScore", V::number(static_cast<double>(f.sequence_completed->score))}, {"Wipedout", V::boolean(false)}, {"StartTick", V::number(s.line_start)}});
+            post_now("sequencecomplete", {{"PlayerID", pid}, {"SequenceScore", V::number(static_cast<double>(f.sequence_completed->score))}, {"Wipedout", V::boolean(false)}, {"UsedSessionMarker", marker}, {"StartTick", V::number(s.line_start)}});
         }
         s.hom = static_cast<int>(f.hom_score);
         if (skate2_graph_) { // ==== online ==== Rust MF:401-415: once per bail, under 0.5 s to go, re-armed by wipeoutover

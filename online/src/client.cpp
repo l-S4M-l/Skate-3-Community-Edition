@@ -356,6 +356,7 @@ struct Client::Shared {
     };
     std::mutex mutex;
     std::vector<Command> commands;
+    Outbox queued; // Client::queue's messages, which the next Send or Tick takes along
     std::vector<ClientEvent> events;
     std::atomic<double> rtt_ms{-1.0};
     TransportStats stats;
@@ -367,6 +368,7 @@ struct Client::Shared {
     void push(Command command) {
         {
             const std::lock_guard lock(mutex);
+            if (command.kind == Command::Kind::Send || command.kind == Command::Kind::Tick) command.messages = queued.take_with(std::move(command.messages));
             commands.push_back(std::move(command));
         }
 #ifdef _WIN32
@@ -465,6 +467,11 @@ void Client::send(Bytes message) {
     command.kind = Shared::Command::Kind::Send;
     command.messages.push_back(std::move(message));
     shared_->push(std::move(command));
+}
+
+void Client::queue(Bytes message) {
+    const std::lock_guard lock(shared_->mutex);
+    shared_->queued.add(std::move(message));
 }
 
 void Client::send_tick(std::vector<Bytes> messages, std::vector<NetFrame> frames) {

@@ -4,7 +4,15 @@
 #include <array>
 namespace skate3::assets {
 struct MissionEntryModel {
-    enum class View { hidden, nearby, confirmation, dmo } view=View::hidden;
+    // ==== challenge proposals ==== online_signup: the poster of a challenge proposed in an online game (FE state 41: the poster's
+    // mState_Online_SignUp = 40, then mState_Online_SignUp_Timer = 41 every 240 ms, 82634D38; A accepts, B declines). Its
+    // controls/challenge_info runs in mMode_Online_Signup (5): no objectives, rewards or image; the description; and for
+    // Game.Online_Signup_GetCurrentMode() == 1 (accepting: another player's proposal) "Proposed by:" Game.Online_Signup_GetGamertag()
+    // and "Expires in:" Game.Online_Signup_GetCurrentTime() (825A9C18: the whole seconds left). `title` is
+    // SignUpPoster.Online_SignUp_GetTitle() (825C2248: the challenge's Title; ID_CROSSBAR_DOWNLOADABLE_CONTENT for one this
+    // game does not have), `description` Online_SignUp_GetDescription() (825C2018: its Description; ID_DLC_REQUIRED).
+    enum class View { hidden, nearby, confirmation, dmo, online_signup } view=View::hidden;
+    std::string online_gamertag;int online_seconds=0;
     // ==== object dropper ==== the object HUD (the SignUpHUD's type 1 in hud2/actionoverlay2, kActionOverlayState_DMOGrab = 4): the
     // movie's InitDMOHUD reads HUDComponents.DMO_GetParams (8265D2E0) = [cannot upright, cannot reset, a session marker is placed,
     // the object is on the marker, false] (RECOVERED, side-session notes ce-object-dropper-ida-a.md).
@@ -57,5 +65,6 @@ private:
     std::unique_ptr<Movie> overlay_,poster_;
     MissionEntryModel& model_;
     MissionEntryModel::View previous_=MissionEntryModel::View::hidden;
+    double online_clock_=0; // ==== challenge proposals ==== seconds since the online sign-up's timer was last written
 };
 }
