@@ -34,6 +34,29 @@ GRAPHICS CARD COMPATIBILITY SWEEP: AMD, INTEL, NVIDIA (2026-12-23, branch claude
 - New: `render/card_limits.hpp` (every size the renderer asks of a card) and ctest `gpu_card_limits` against 28 real cards (`tests/rendering/gpu_cards.tsv`).
   A size that grows with a map or a setting belongs there.
 - Checked: (being filled in)
+RTX 50 CARDS LOST RIGHT AFTER THE SHADER SWITCH: A SAFETY NET, AND TEXTURE READS MARKED AS VULKAN WANTS (2026-12-23, branch
+  `claude/sharp-torvalds-6ce5e0`, side session of Core: S3CE; user: "look into this a good friend of mine has updated his game and he
+  says 'even after i reset everything up i still get this. it flashes both my screens black then everything on my desktop goes blank'").
+  research/SHADER_LEAN.md section 35.
+- Two testers on playtest 563566 (RTX 5070 driver 621.24, RTX 5060 driver 621.1) lose the card (VkResult -4). The full log: the base set draws
+  fine, two or three frames after `MAP_VARIANT using off=0xb6380139` the card is gone. CAUSE NOT PROVEN.
+- First suspect: 563566 holds renderer work that is not on GitHub ("slim" world and skater pipelines, 24 pipelines a set where main has 16;
+  linked from another PC's tree on 2026-12-22). They exist only in a compiled set and draw most of the crash frame. Whoever has
+  that code: please push it or hand it over. Not the lamp volume (not in that set, not drawn by day).
+- Fixed on the way, a real mistake in every build so far: no texture read of the map shaders carried the NonUniform mark Vulkan asks for.
+  Harmless on a 3070; RTX 50 cards take texture handles another way. Marked now for every shader the game loads
+  (render/spirv_nonuniform.hpp; `SKATE3_NONUNIFORM_MARKS=0`: as before). The shaders compile once more after this update.
+- Safety net (render/map_set_guard.hpp): a card lost within 5 s of the switch to a compiled set keeps the next starts on the base set with
+  that card, driver and build, and the log says so. Deleting local/cache/map-set-lost.txt tries again.
+- For the tester now, no new build: `SKATE3_MAP_VARIANTS=0` plays on the base set; then `SKATE3_LEAN_WORLD=0` alone tells whether the slim
+  pipelines are it; `SKATE3_GPU_CHECKPOINTS=1` names the pass; Windows' `nvlddmkm` events name the fault. All read by 563566 (checked).
+- Checked on a scratch copy of 563566 (RTX 3070, the tester's settings, the same set): no crash, spirv-val clean, `--validation` with
+  synchronization and GPU-assisted checks found nothing that explains it (one old finding: the reflection cube, bound but not read).
+- Checked here: build/game Release clean; ctest -E world_query_candidate all passed on the merged tree (`rendering_scene`: the marks and the
+  guard's file). Marks off against on in one exe: the same picture, no measurable GPU time. A pretended loss (`SKATE3_TEST_DEVICE_LOST=1`)
+  ends the run as the tester's did; the next start stays on the base set, says so and exits clean.
+- NOT checked: anything on an RTX 50 card, so neither change is a confirmed fix. A real lost card (only a pretended one).
+- State: pushed to main.
 LAUNCHER: THE SQUASHED UPDATES ROW; PAGES SCROLL INSTEAD OF SQUASHING (2026-12-23, branch `claude/gifted-faraday-900a99`, side
   session; user: "when in the launcher settings the button to ubdate and its tabs are smushed").
 - Cause: Settings > Launch had no scroll area, so Qt squeezed the Updates row once the search box and the Roll back row made the tab

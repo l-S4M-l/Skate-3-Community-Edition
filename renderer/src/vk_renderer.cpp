@@ -10,6 +10,8 @@
 #include "skate3/render/weather.hpp" // ==== weather ====
 #include "skate3/render/reflection_probes.hpp" // ==== baked reflections ====
 #include "skate3/render/shader_cache_files.hpp" // ==== shader caches ====
+#include "skate3/render/map_set_guard.hpp" // ==== lost card ====
+#include "skate3/render/spirv_nonuniform.hpp" // ==== non-uniform textures ====
 #if SKATE3_SEALED_SHADERS
 #include "sealed_shaders.hpp" // ==== sealed shaders ====
 #endif
@@ -1732,6 +1734,31 @@ struct VulkanRenderer::Impl {
     std::atomic<float> map_compile_notice{-1.f};
     std::array<double, 2> map_compile_estimate_ms{60000.0, 180000.0}; // a frame's set, the whole base set
     std::uint64_t map_variant_clock = 0;  // select_map_variant calls: MapVariant::used
+    // ==== lost card ==== (map_set_guard.hpp) when the compiled set in use began to draw (map_variant_in_use), and whether the sets may
+    // be used at all: not where the card was lost right after a switch to one, with this card, driver and build of the map shaders
+    std::chrono::steady_clock::time_point map_set_switched{};
+    std::optional<bool> map_sets_usable; // (read once, at the first frame: map_sets_allowed)
+    std::filesystem::path map_set_loss_path() const { return map_cache_path().parent_path() / "map-set-lost.txt"; }
+    bool map_sets_allowed() {
+        if (!map_sets_usable) {
+            const auto lost = skate3::render::read_map_set_loss(map_set_loss_path(), map_cache_path().stem().string());
+            map_sets_usable = !lost;
+            if (lost)
+                std::cout << "MAP_VARIANT none: the graphics card was lost right after the switch to set off=0x" << std::hex << *lost << std::dec
+                          << " with this card, driver and build: the base set only (another driver or build tries again; or delete "
+                          << map_set_loss_path().generic_string() << ")\n";
+        }
+        return *map_sets_usable;
+    }
+    // A call (check_card) found the card lost: the GPU markers (report_checkpoints), then the set that had just come into use, if one had.
+    void device_lost(const char* where) {
+        report_checkpoints(where);
+        const double since = std::chrono::duration<double>(std::chrono::steady_clock::now() - map_set_switched).count();
+        if (!skate3::render::map_set_loss(map_variant_in_use, since)) return;
+        try { skate3::render::write_map_set_loss(map_set_loss_path(), map_cache_path().stem().string(), map_variant_in_use); } catch (...) {}
+        std::cout << "MAP_VARIANT the graphics card was lost at " << where << ' ' << since << " s after the switch to set off=0x" << std::hex << map_variant_in_use << std::dec
+                  << ": the next start stays on the base set" << std::endl;
+    }
     bool map_sun_lit = false;     // the map has FLAG_HOST_SUN_LIT materials: host_dynamic is not the frame's alone
     // ==== performance ==== (2026-12-11, research/PERFORMANCE.md section 16) the map's material census: a map.frag block that needs a
     // material flag no material of the map (and of a live model) has cannot run on any pixel, so map_frame_off leaves it out of the
@@ -3263,7 +3290,14 @@ struct VulkanRenderer::Impl {
         return true;
     }
 
+    // ==== non-uniform textures ==== (spirv_nonuniform.hpp) SKATE3_NONUNIFORM_MARKS=0 (HOST diagnostic): the words as glslang made them
+    static bool nonuniform_marks_on() {
+        static const bool on = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_NONUNIFORM_MARKS") == 0 && v && *v == '0'; std::free(v); return !off; }();
+        return on;
+    }
     VkShaderModule module(std::span<const std::uint32_t> code) {
+        const std::vector<std::uint32_t> marked = nonuniform_marks_on() ? skate3::render::mark_nonuniform_samples(code) : std::vector<std::uint32_t>{};
+        if (!marked.empty()) code = marked;
         VkShaderModuleCreateInfo info{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
         info.codeSize = code.size_bytes();
         info.pCode = code.data();
@@ -8561,7 +8595,7 @@ struct VulkanRenderer::Impl {
         // UUID alone does not stop unused older shader variants filling it.
         const auto hash_words=[](std::span<const std::uint32_t> words){return cache_hash(std::span<const char>(reinterpret_cast<const char*>(words.data()),words.size()*sizeof(std::uint32_t)));};
         // Keyed by every map shader variant: the world vertex / fragment pair and the character fragment shader (map.vert is the first key).
-        std::uint64_t variants=14695981039346656037ull;
+        std::uint64_t variants=14695981039346656037ull+(nonuniform_marks_on()?1u:0u); // (the words the driver gets: module())
         for(const auto words:{std::span<const std::uint32_t>(map_world_vert_spv),map_world_frag(),map_character_frag()}){variants^=hash_words(words);variants*=1099511628211ull;}
         VkPhysicalDeviceProperties props{};vkGetPhysicalDeviceProperties(physical,&props);
         // The enabled device features are part of the driver's pipeline key: a BC-enabled device (world textures) misses every entry a
@@ -10270,7 +10304,8 @@ struct VulkanRenderer::Impl {
     // finished compile joins the list here.
     void select_map_variant() {
         if (map_sets_held) return; // ==== gpu compatibility ====
-        static const bool enabled = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_MAP_VARIANTS") == 0 && v && *v == '0'; std::free(v); return !off; }();
+        static const bool asked = [] { char* v = nullptr; std::size_t n = 0; const bool off = _dupenv_s(&v, &n, "SKATE3_MAP_VARIANTS") == 0 && v && *v == '0'; std::free(v); return !off; }();
+        const bool enabled = asked && map_sets_allowed(); // ==== lost card ====
         if (!map_base[mp_world_opaque] || !map_layout || (!enabled && !map_base_stand_in && map_pending.empty())) {
             map_compile_notice.store(-1.f, std::memory_order_relaxed); // ==== shader notice ==== (no map, or nothing to wait for)
             return;
@@ -10478,6 +10513,7 @@ struct VulkanRenderer::Impl {
         use_map_set(found ? *found : covering ? *covering : nearest ? *nearest : map_base);
         if (using_off != map_variant_in_use || (using_off == frame_off) != map_variant_in_use_exact || (nearest != nullptr) != map_variant_in_use_nearest) {
             map_variant_in_use = using_off;
+            map_set_switched = std::chrono::steady_clock::now(); // ==== lost card ====
             map_variant_in_use_exact = using_off == frame_off;
             map_variant_in_use_nearest = nearest != nullptr;
             std::cout << "MAP_VARIANT using off=0x" << std::hex << using_off << std::dec
@@ -11488,8 +11524,8 @@ struct VulkanRenderer::Impl {
             std::cout << "GPU_FAULT driver: \"" << vendor[i].description << "\" code 0x" << vendor[i].vendorFaultCode << " data 0x" << vendor[i].vendorFaultData << '\n';
         std::cout << std::dec << std::flush;
     }
-    void check_card(VkResult r, const char* what) { // check(), with the report above for a lost card
-        if (r == VK_ERROR_DEVICE_LOST) report_checkpoints(what);
+    void check_card(VkResult r, const char* what) { // check(), with device_lost's report for a lost card
+        if (r == VK_ERROR_DEVICE_LOST) device_lost(what);
         check(r, what);
     }
 
@@ -11576,11 +11612,7 @@ struct VulkanRenderer::Impl {
             ++timing_intervals;
         }
         const auto budget_began = std::chrono::steady_clock::now(); // ==== gpu load ====
-        VkResult fence_waited = vkWaitForFences(device, 1, &in_flight[frame], VK_TRUE, UINT64_MAX);
-        // ==== gpu compatibility ==== SKATE3_TEST_GPU_LOST=N (test aid): frame N ends as on a lost card, for the report and the way out
-        static const std::uint64_t lost_at = [] { char* v = nullptr; std::size_t n = 0; std::uint64_t at = 0;
-            if (_dupenv_s(&v, &n, "SKATE3_TEST_GPU_LOST") == 0 && v) at = std::strtoull(v, nullptr, 10); std::free(v); return at; }();
-        if (lost_at && checkpoint_frame == lost_at) fence_waited = VK_ERROR_DEVICE_LOST, get_fault_info = nullptr; // (only a lost card may be asked)
+        const VkResult fence_waited = vkWaitForFences(device, 1, &in_flight[frame], VK_TRUE, UINT64_MAX);
         check_card(fence_waited, "vkWaitForFences");
         { // ==== gpu load ==== a GPU-bound frame (draw waited on the GPU): sample budget_ratio
             const auto waited = std::chrono::steady_clock::now() - budget_began;
@@ -13604,7 +13636,10 @@ struct VulkanRenderer::Impl {
         submit.pSignalSemaphoreInfos = semaphores ? signals : nullptr;
         const auto recorded_at = timing_clock::now();
         last_record_ms = timing_ms(record_began, recorded_at);
-        const VkResult submitted = vkQueueSubmit2(queue, 1, &submit, in_flight[frame]);
+        VkResult submitted = vkQueueSubmit2(queue, 1, &submit, in_flight[frame]);
+        // Test aid (SKATE3_TEST_DEVICE_LOST=1): the first submit with a compiled map set in use is taken for a lost card (the card is fine)
+        static const bool test_lost = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_TEST_DEVICE_LOST") == 0 && v && *v == '1'; std::free(v); return on; }();
+        if (test_lost && map_variant_in_use) submitted = VK_ERROR_DEVICE_LOST, get_fault_info = nullptr; // (only a lost card may be asked)
         check_card(submitted, "vkQueueSubmit2");
         ++stream_frame_counter; // world texture streaming: the retire clock (stream_frame_begin)
 

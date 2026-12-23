@@ -31,7 +31,7 @@ A new size that depends on a map or a setting belongs there.
   - 128 bytes of push constants on the oldest drivers and the Steam Deck's Windows driver: the game uses all 128, none to spare.
   - 4,096 memory allocations on RX 500 / Vega (their 2023-25 drivers); later ones have no limit.
   - Mapped card memory without Resizable BAR is 256 MB: only the moving vertices go there, with a way back to the PC's memory.
-  - Subgroups of 64 or 32, and a texture number that differs between pixels must be marked: every one is (see open item H2).
+  - Subgroups of 64 or 32, and a texture number that differs between pixels must be marked: every one is (H2 below).
 - **Intel** (Arc A / B, Iris Xe, UHD):
   - `maxImageDimension2D` 16,384. This is what stopped San Vanelona (bee1e5d1).
   - Integrated: 200 textures and 200 resources a stage in plain sets, 64 samplers, a million textures with update-after-bind: always that path.
@@ -68,6 +68,7 @@ Sure = the code or the driver's source shows it; likely = one link is inferred; 
 | M5 uploads while minimised | all | memory grows | likely | fixed |
 | L1 a damaged map pack with too many mip levels | all, AMD and Intel first | crash on that map | sure of the code | fixed: refused with a message |
 | H3 / H5 / H6 a mip level read inside a branch, `pow` of a rounded negative, one reversed `smoothstep` | AMD, Intel | specks at a picture's or snow's edge | likely, small | fixed, same picture on NVIDIA |
+| H2 the mark for a texture number that differs between pixels was missing from the last operand of every read | AMD, Intel | blocks of wrong textures along material edges | sure by the specification; no report | fixed by the crash chat (9335c0ad, `spirv_nonuniform.hpp`) |
 | D2 / D3 / D4 / O2 / O3 a crash or a lost card left no trace | all, only AMD and Intel owners can reproduce theirs | "it just closed" | sure | fixed: section 4 |
 
 Already handled before this sweep (checked again): D24S8 to D32S8, BC and E5B9G9R9 support, subgroup operations, update-after-bind arrays,
@@ -93,11 +94,8 @@ fullscreen, mapped memory, loops and array bounds in the shaders, derivatives af
   depth states set while drawing.
 - **C2b, Shader Safe Mode after Task Manager.** A game ended during a compile looks the same as one the driver crashed. It then compiles on one
   thread until the driver changes. The crash filter now sees real faults, so the guard file could say which it was; left to the
-  RTX 50 chat, which owns that code.
+  chat that owns the guard (`map_set_guard.hpp`, SHADER_LEAN.md).
 - **C8.** With one compile at a time (4 threads or 8 GB) the quick set comes after the whole one, so it never helps.
-- **H2, the mark for a texture number that differs between pixels.** It is on every index, but in the compiled shader the last operand lacks it,
-  which the specification asks for (Khronos' own sample says drivers take it; AMD's open compiler follows it back). `nonuniformEXT(sampler2D(...))`
-  adds it, and an extra copy instruction for each of 1,400 to 4,500 reads. To do if a tester sees blocks of wrong textures.
 - **H7.** A skater's pixel reads about 100 texels for its constants. AMD and Intel loop over the different values where NVIDIA does not:
   probably slow on the Steam Deck and integrated graphics. The world had the same and was moved to a buffer.
 - **L2.** Menu pictures, cube maps and swapped skater textures are still one allocation each. `GPU_MEMORY allocations=` says how many; RX 500 and Vega allow 4,096.
