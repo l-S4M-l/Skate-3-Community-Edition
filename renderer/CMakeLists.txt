@@ -327,3 +327,11 @@ add_custom_command(OUTPUT "${_spirv_trim_test}"
 add_executable(skate3_spirv_trim_tests ../tests/rendering/spirv_trim_tests.cpp "${_spirv_trim_test}")
 target_include_directories(skate3_spirv_trim_tests PRIVATE src)
 add_test(NAME spirv_trim COMMAND skate3_spirv_trim_tests "${_spirv_trim_test}" "${SKATE3_SHADER_OUT}/map_world.frag.spv" "${SKATE3_SHADER_OUT}/map_character.frag.spv")
+# ==== vulkan 1.2 ==== (tests/rendering/vulkan12_tests.cpp) which Vulkan a card gets, and every shader above as a Vulkan 1.2 card gets it
+find_program(SKATE3_SPIRV_VAL spirv-val HINTS "$ENV{VULKAN_SDK}/Bin")
+add_executable(skate3_vulkan12_tests ../tests/rendering/vulkan12_tests.cpp)
+target_include_directories(skate3_vulkan12_tests PRIVATE include src)
+target_link_libraries(skate3_vulkan12_tests PRIVATE Vulkan::Vulkan)
+target_compile_definitions(skate3_vulkan12_tests PRIVATE NOMINMAX)
+add_dependencies(skate3_vulkan12_tests skate3_renderer_shaders skate3_weather_shaders)
+add_test(NAME vulkan12 COMMAND skate3_vulkan12_tests "${CMAKE_CURRENT_BINARY_DIR}/vulkan12_shaders" "$<$<BOOL:${SKATE3_SPIRV_VAL}>:${SKATE3_SPIRV_VAL}>" "${SKATE3_SHADER_OUT}" "${SKATE3_WEATHER_SHADER_DIR}")

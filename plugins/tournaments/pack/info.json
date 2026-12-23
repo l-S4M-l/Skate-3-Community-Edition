@@ -1,0 +1,10 @@
+{
+  "id": "tournaments",
+  "name": "Tournaments",
+  "version": "1.0.0",
+  "type": "plugin",
+  "author": "Skate 3 Community Edition",
+  "description": "For whoever hosts one: Host Actions gets \"Start a Tournament\", which turns your online game into a double elimination bracket of up to 32 players, one against one, one match at a time. Shuffle draws the bracket, or drag the names yourself; pick the game, the place, the best of and a 1-Up's rounds for each round or match; make people commentators, who can follow a player or fly around freely. Only the host needs this mod: anyone with the same Community Edition build can join, play and watch. It needs an online server with tournaments (without one, nothing is shown).",
+  "default_on": true,
+  "tags": ["online", "tournament"]
+}

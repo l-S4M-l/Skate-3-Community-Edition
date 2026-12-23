@@ -2883,3 +2883,41 @@ User: "sometimes online if somone has a modified board the board texture can ape
 - The first build of a pro takes a few seconds (0.2 to 7 s here, on a busy PC; cached after that): as before, he is not
   drawn meanwhile, and past 8 s the slot shows a copy of this game's own skater on the stock board.
 - The Deerman's board has no wheel bones: its wheels and trucks do not turn. NOT checked: by hand; two real games with a pro.
+
+## Tournaments (2026-12-23, branch `tournament`; server: the Rust fork's branch `tournament`)
+
+User, 2026-12-23: "a tournement mode it should allow a pre lobby where host can either click a button and it will generate brackets or can do it
+manually with a ui onscreen where they drag the UI, host can also mark comentators ... switch between like spectating and going freecam around the
+player". HOST: nothing of it is in the original game.
+
+**Who does what.** The server owns the bracket and runs it: double elimination, one against one, one match at a time, up to 32 players in a game of
+40 members. It moves the game to the match's place, waits for its two players (2 minutes) and the commentators (30 seconds), starts a normal challenge
+with those two as its only participants, counts the games of a best of, forfeits who does not come. The game sends the host's commands and draws the
+state it is sent. Messages, bracket order and rules: the server's `docs/online/tournaments.md`; this side: `online/tournament.hpp`.
+
+**Older servers and games.** Asked for with the custom items at connect (feature bit 1, `items::FEATURE_TOURNAMENT`). Without the grant the
+Tournament row is not in the menu and nothing of it is sent. A Skate 2 game, or an older CE, never sees or joins a tournament's game.
+
+**Games it offers.** What this game can play online one against one: 1-Up and the Spot Battles (with them the Session Spots, Skate It's "Best Trick" /
+"Best Line" and the packs' score games). The server also takes Best Trick (2) and Jam (3); no challenge of this game has those types online.
+
+**In a game.**
+- Pause menu, Multiplayer: "Tournament" first (the bracket), no Start Challenge. The host's Host Actions end with "Start a Tournament" while the game is
+  an ordinary one and the host has `Tournaments.sce` (user, 2026-12-23: "add it as a sce tho that shows it cause most people don't need this";
+  plugins/tournaments, docs/MODDING.md "Tournaments"). Nobody else needs the pack, and a tournament's own rows never ask for it. Tab opens and shuts the bracket.
+- `tools/deck_viewer/tournament_screen.hpp`: the bracket. Seats trade places by the mouse (drag) or the pad (A picks a name up, A puts it down); dragged
+  onto Commentators or Watching the name leaves the bracket. A round's head sets the round's game and best of, a match's box its own. Shut, it leaves one
+  line at the top of the screen: the match on, or what comes next.
+- A 1-Up's settings have "1-Up Rounds" too: All Rounds, or one of them (user, 2026-12-23: "On 1ups all all rounds and specific rounds"; read as the
+  lobby's Round Lock, for a bracket round or a match). It is the setting's `round_lock`: the server tells it as the usual `ChallengeOption` right before
+  the match loads, so the round host needs nothing new. Another place picked starts at All Rounds. A tournament opened in a 1-Up's lobby keeps its lock.
+- Who waits skates on the match's map. In a game of more than 8 a member is sent the two players of the match and at most five others (the server's
+  blocks of six slots), so a skater's model is made at the first frame of a player and goes after 3 s without one (`give_puppet`), not at the join.
+- A commentator has no skater: watches one of the match's two (RB / LB: the other; between the matches anyone), Y flies free from there with the debug
+  camera's controls (`manual_cam_*`), X goes back to the player. The world streams around the camera.
+  - FOUND on the way: with no posed player skater nobody's body is drawn, only the boards (`params.board_stream_includes_actor`). So the commentator's own
+    is posed and put far under the world (`DebugViewer::set_player_hidden`), not left out.
+
+**Test aids.** `SKATE3_TEST_TOURNAMENT="SECONDS:command,..."` (the commands are in main.cpp beside it) drives a hidden game against a local server.
+Bot players: `online::Client` in a loop that plays back frames it heard. A bot must send a look (Recipe) after it joins: the server does not
+count a player without one as there, and waits 2 minutes for it. The server takes 8 connections from one address.

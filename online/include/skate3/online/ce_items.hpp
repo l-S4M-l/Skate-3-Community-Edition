@@ -28,6 +28,7 @@ namespace skate3::online::items {
 inline constexpr std::array<std::uint8_t, 4> EXTENSION_MAGIC{'S', '3', 'C', 'E'};
 inline constexpr std::uint8_t EXTENSION_VERSION = 1;
 inline constexpr std::uint32_t FEATURE_ITEMS = 1;
+inline constexpr std::uint32_t FEATURE_TOURNAMENT = 2; // ==== tournament ==== the server has them (tournament.hpp)
 inline constexpr std::size_t EXTENSION_BYTES = 9; // magic, version, features
 inline constexpr std::size_t GRANT_BYTES = 21;    // magic, version, features, max item, max manifest, chunk
 inline constexpr std::uint32_t MAX_ITEM = 8u << 20;           // the most bytes of one item
@@ -43,6 +44,7 @@ Bytes connect_extension(std::uint32_t features);
 struct Grant {
     std::uint32_t features = 0, max_item = 0, max_manifest = 0, chunk = 0;
     bool items() const { return (features & FEATURE_ITEMS) != 0; }
+    bool tournaments() const { return (features & FEATURE_TOURNAMENT) != 0; }
 };
 std::optional<Grant> read_grant(ByteSpan after_proof);
 Bytes grant_bytes(const Grant& grant); // (tests, and a local server)

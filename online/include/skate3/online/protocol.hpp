@@ -5,9 +5,11 @@
 #include "skate3/online/crypto.hpp"
 #include "skate3/online/frames.hpp"
 #include "skate3/online/hardware.hpp"
+#include "skate3/online/tournament.hpp"
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -17,6 +19,7 @@
 namespace skate3::online {
 
 inline constexpr std::size_t MAX_PLAYERS = 8;  // the most players a game holds
+inline constexpr std::size_t MAX_MEMBERS = 40; // the most a tournament's game holds (tournament.hpp): its players, commentators and watchers
 inline constexpr std::size_t MAX_LOBBIES = 64; // the most games one lobby browser listing carries
 inline constexpr std::size_t MAX_NAME = 64;    // the longest nickname in bytes
 inline constexpr std::size_t MAX_RECIPE = 128 * 1024;
@@ -299,6 +302,8 @@ struct ServerMessage {
         ChallengeJoining,   // a player waits to join the Spot Battle in play: send its state (0.3.6)
         ChallengeCarry,     // data: the state the battle about to load starts from (0.3.6)
         LobbyCode,          // lobby_code: the game's code, to its host after GameJoined / HostChanged (0.3.7)
+        Tournament = tournament::TAG, // tournament: the game's bracket as it stands (tournament.hpp)
+        TournamentRefused = tournament::REFUSED_TAG, // code (tournament::refusal), user_id, challenge_key
     };
     Kind kind = Kind::Welcome;
     std::uint64_t user_id = 0;
@@ -333,6 +338,7 @@ struct ServerMessage {
     std::vector<LobbyInfo> lobbies;
     std::uint32_t timeout = 0;
     std::uint32_t lobby_code = 0;
+    std::shared_ptr<const tournament::State> tournament;
 };
 
 // The message in `bytes`; nullopt for a malformed one.

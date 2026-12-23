@@ -324,6 +324,18 @@ int main() {
         pump();
         check(!modding::media_controls().on && read(priv / "mods.txt").find("media-controls") == std::string::npos,
               "switched off again, the game's music controls are its own again");
+        { // LB + A, a tenth of a second apart: the music's, but for an A meant for the skater
+            modding::MusicButton button;
+            auto t = std::chrono::steady_clock::time_point{} + std::chrono::seconds(10);
+            const auto pad = [&](bool lb, bool up, bool a) { return button.update(lb, up, a, t += std::chrono::milliseconds(100)); };
+            check(!pad(true, false, false) && pad(true, false, true), "LB, then A: the music's");
+            check(!pad(true, true, false) && !pad(true, false, true), "LB + D-pad Up took the skater back: A is theirs");
+            check(!pad(true, false, false) && !pad(true, false, true), "and so is every A until LB is let go");
+            check(!pad(false, false, true) && !pad(true, false, true), "an A held since then stays theirs over a new LB");
+            check(!pad(false, false, false) && !pad(true, false, false) && pad(true, false, true), "LB let go and pressed again: the music's");
+            check(!pad(false, false, false) && !pad(false, false, true) && pad(true, false, true), "A a moment before LB: one press of both, the music's");
+            check(!pad(false, false, false) && !pad(false, false, true) && !pad(false, false, true) && !pad(true, false, true), "A held to push, then LB: the skater's");
+        }
         {
             const std::string got = modding::windows_media::utf8(u"Caf\x00E9 \U0001F3B5");
             std::string bytes;
@@ -1443,7 +1455,7 @@ int main() {
         {
             const auto style_storage = [&] { return read(priv / "mod-data" / "hud-style" / "storage.txt"); };
             const auto source = [&] { auto* hud = host->trick_display_screen(); return hud ? std::string(hud->source()) : std::string(); };
-            const auto draws = [&] { // the trick display with a trick up: something drawn
+            const auto draws = [&] { // the trick display with a trick up: something drawn, tilted in Skate 2's HUD only
                 auto* hud = host->trick_display_screen();
                 if (!hud) return false;
                 assets::TrickDisplayInput in;
@@ -1455,7 +1467,8 @@ int main() {
                 std::vector<render::UiBatch> b;
                 hud->render(v, b);
                 hud->publish({});
-                return !v.empty();
+                const bool tilted = std::ranges::any_of(v, [](const render::UiVertex& x) { return x.w != 1.f; });
+                return !v.empty() && tilted == (host->hud_game() == assets::HudGame::skate2);
             };
             // the online event log (chat) with a line added: its first line holds the text and is shown (user 2026-12-12: "when person
             // switches there hud to skate 1/2 ui on they cant see chat": Skate 2's movie never kept its lines)
@@ -1494,6 +1507,50 @@ int main() {
                 std::cout << "    Skate 2 popups: " << shown << '\n';
                 return shown;
             };
+            // Skate 2's tilt (user, 2026-12-22: "its not like tilted like it is in retaikl"): stage point (x, y) of a movie, where it is drawn
+            // and how far from the eye, by the disc's own numbers (turned 11.25 degrees, 624 away). 21:9's offset (-181) moves the piece out
+            // (`side`: +1 left, -1 right) and leaves its look alone; 4:3's (136) is the movie's own place.
+            const auto tilts = [](std::string_view movie, float side, std::array<float, 2> point, std::array<float, 3> want) {
+                bool ok = true;
+                for (const float offset : {0.f, -181.f, 136.f}) {
+                    const float moved = side * std::min(offset, 0.f);
+                    std::vector<render::UiVertex> v(1);
+                    v[0].position[0] = (point[0] + moved) / 640.f - 1.f;
+                    v[0].position[1] = point[1] / 360.f - 1.f;
+                    assets::tilt_skate2_hud(movie, v, 0, offset);
+                    const float got[3]{(v[0].position[0] + 1.f) * 640.f - moved, (v[0].position[1] + 1.f) * 360.f, v[0].w * 624.f};
+                    for (int i = 0; i < 3; ++i) ok = ok && std::abs(got[i] - want[static_cast<std::size_t>(i)]) < .05f;
+                }
+                return ok;
+            };
+            check(tilts("hud2/trickdisplay2.apt", 1.f, {64.f, 36.f}, {43.74f, 18.03f, 511.63f}) &&
+                      tilts("hud2/trickdisplay2.apt", 1.f, {1216.f, 684.f}, {1054.28f, 597.60f, 736.37f}) &&
+                      tilts("hud2/hudabd.apt", 1.f, {640.f, 360.f}, {640.f, 360.f, 624.f}) &&
+                      tilts("hud2/leaderboardhud.apt", -1.f, {1216.f, 36.f}, {1236.26f, 18.03f, 511.63f}) &&
+                      tilts("hud2/dpo.apt", -1.f, {64.f, 684.f}, {225.72f, 597.60f, 736.37f}) &&
+                      tilts("hud2/hudtimer.apt", 0.f, {64.f, 36.f}, {64.f, 36.f, 624.f}),
+                  "Skate 2's tilt: left pieces turn one way, right pieces the other, its timer stays flat, the same look moved out on 21:9");
+            // the whole way: how far from the eye all that the trick display, the S.K.A.T.E. column and the score to beat draw is on a screen
+            // of that shape (the last two stay at their 16:9 place on a wider one: their host gives them the menus' offset)
+            const auto depths = [&](render::Extent shape) {
+                assets::set_apt_screen(shape);
+                host->build_hud_screens();
+                auto* hud = host->trick_display_screen();
+                auto* column = host->hud_abd_screen();
+                auto* score = host->hud_dpo_screen();
+                assets::TrickDisplayInput in;
+                in.available = true; in.localized_trick_name = "Kickflip";
+                hud->publish(in, {.new_trick = true});
+                column->show(true); column->set_set_trick({"##Kickflip", "none", 0});
+                score->set({"481", "1,250", "#Score To Beat", 0, 1}); score->show(true);
+                for (int i = 0; i < 60; ++i) { hud->update(1. / 60.); column->update(1. / 60.); score->update(1. / 60.); }
+                std::vector<render::UiVertex> v;
+                std::vector<render::UiBatch> b;
+                std::vector<float> w;
+                hud->render(v, b); column->render(v, b); score->render(v, b);
+                for (const auto& x : v) w.push_back(x.w);
+                return w;
+            };
             using G = assets::HudGame;
             check(host->hud_game() == G::skate3 && source().ends_with("hud2/trickdisplay2.apt") && !source().starts_with("[Skate") && draws() &&
                       chat_shows(),
@@ -1511,6 +1568,14 @@ int main() {
                           host->hud_central_screen() && host->hud_leaderboard_screen() && host->hud_countdown_screen() && chat_shows(),
                       "Skate 2's HUD: its trickdisplay2 runs and draws, the other HUD screens are there, its chat line is shown");
                 check(popups() == "Tricks in Sequence 5 | Over: Pedestrian", "Skate 2's big-trick popups: \"Tricks in Sequence 5\", \"Over: Pedestrian\" (not undefined)");
+                const auto screen = assets::apt_screen();
+                assets::set_apt_hud_16_9(false);
+                const auto usual = depths({1280, 720}), wide = depths({2560, 1080});
+                assets::set_apt_hud_16_9(true);
+                assets::set_apt_screen(screen);
+                host->build_hud_screens();
+                check(!usual.empty() && std::ranges::equal(usual, wide, [](float a, float b) { return std::abs(a - b) < .001f; }),
+                      "on a 21:9 screen every tilted piece looks as it does at 16:9");
             } else check(host->hud_game() == G::skate3 && has(u"Needs your Skate 2 game files"), "without Skate 2's files: Skate 3's HUD, the page says so");
             press(assets::FeInput::right);
             tick();

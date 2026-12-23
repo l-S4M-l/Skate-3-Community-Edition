@@ -1,4 +1,4 @@
-// ==== gpu compatibility ==== What the renderer asks for (render/card_limits.hpp) against 28 real AMD, Intel and NVIDIA cards
+// ==== gpu compatibility ==== What the renderer asks for (render/card_limits.hpp) against 30 real AMD, Intel and NVIDIA cards
 // (gpu_cards.tsv). No graphics card is used. A failure names the card and the limit: the size has to come down, or needs a second way.
 #include "skate3/render/card_limits.hpp"
 
@@ -33,7 +33,7 @@ int main() {
         };
         ++cards;
         if (card.at("missing") != "-") { ++failed; std::cout << "FAIL " << card.at("card") << ": no " << card.at("missing") << '\n'; }
-        if (std::stod(card.at("vulkan")) < 1.3) { ++failed; std::cout << "FAIL " << card.at("card") << ": Vulkan " << card.at("vulkan") << '\n'; }
+        if (std::stod(card.at("vulkan")) < 1.2) { ++failed; std::cout << "FAIL " << card.at("card") << ": Vulkan " << card.at("vulkan") << '\n'; }
         // The largest map known: Skate 2's San Vanelona, 43,725 materials and the visual map's copies of some (4,100 rows, 2026-12-21).
         // 175,000 materials is what the width leaves room for; a custom map past that gets the renderer's own message.
         need("the world material bank (San Vanelona)", bank_rows(43'725), limit("maxImageDimension2D"));
@@ -61,7 +61,7 @@ int main() {
         ++failed;
         std::cout << "FAIL the texture plan\n";
     }
-    if (cards < 28) { ++failed; std::cout << "FAIL only " << cards << " cards were read from " << SKATE3_GPU_CARDS << '\n'; }
+    if (cards < 30) { ++failed; std::cout << "FAIL only " << cards << " cards were read from " << SKATE3_GPU_CARDS << '\n'; }
     std::cout << cards << " cards, " << failed << " problems\n";
     return failed ? 1 : 0;
 }

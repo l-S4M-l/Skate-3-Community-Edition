@@ -90,6 +90,9 @@ struct CrossbarFacts {
     std::uint32_t online_code = 0; // ==== lobby codes ==== the host's lobby code (0: none), Host Actions' second line
     bool online_code_copied = false; // ==== lobby codes ==== A on that line copied it (this menu opening): "- Copied"
     int online_custom_physics = -1; // ==== custom physics ==== the game's Custom Physics: Host Actions' second line reads Disable (1) or Allow (0); -1 the server has no such option: no line
+    // ==== tournament ==== Host Actions' last line, Start a Tournament (a server with them, the host in the lobby); the game is one: the
+    // Tournament row (its bracket) in place of Start Challenge, which the server does itself then
+    bool tournament_offered = false, tournament = false;
     // ==== Better Party Play ==== an Infinite Rounds Spot Battle in play: "#Party Play"'s End Challenge row (user 2026-12-04: "add
     // infinite rounds ... in party play")
     bool party_end = false;
@@ -159,6 +162,7 @@ private:
     CrossbarItem challenge_options_item_, end_challenge_item_; // ==== online 0.3.6 ==== the Skate 2 Rust port's host rows
     CrossbarItem party_end_item_; // ==== Better Party Play ==== End Challenge of an Infinite Rounds battle ("PartyEndChallenge")
     CrossbarItem pbs_item_;       // ==== PB Leaderboard ==== "PBs" (its own icon: ce_pbs_icon.hpp)
+    CrossbarItem tournament_item_; // ==== tournament ==== "Tournament" (its own icon: ce_tournament_icon.hpp)
     int menu_ = 0, level_ = 1, sub_option_ = 0;
     std::vector<int> option_;
 };
@@ -198,6 +202,7 @@ public:
     std::optional<AptTextureBinding> mods_icon;
     std::optional<AptTextureBinding> challenge_options_icon; // ==== online ==== the host's Challenge Options row (ce_challenge_options_icon.hpp)
     std::optional<AptTextureBinding> pbs_icon; // ==== PB Leaderboard ==== the PBs row (ce_pbs_icon.hpp)
+    std::optional<AptTextureBinding> tournament_icon; // ==== tournament ==== (ce_tournament_icon.hpp)
     ~CrossbarScreen() override;
 
     // FE state 7 entered/left: OpenScreen + ActivateDimmer(true) / CloseScreen + ActivateDimmer(false).

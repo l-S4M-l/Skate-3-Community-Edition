@@ -20,6 +20,7 @@
 #include "ce_mods_icon.hpp"
 #include "ce_challenge_options_icon.hpp"
 #include "ce_pbs_icon.hpp" // ==== PB Leaderboard ==== the PBs row's icon
+#include "ce_tournament_icon.hpp" // ==== tournament ==== the Tournament row's icon
 #include "pb_overlay.hpp"  // ==== PB Leaderboard ==== the overlay
 #include "chat_box.hpp"    // ==== chat box ==== the online chat, CS:GO's way
 #include "menu_mouse.hpp"  // ==== mouse ==== the game's own menus by the mouse
@@ -2528,7 +2529,7 @@ public:
     // Map, Start Challenge, Player List, Quit Session ...); out of it, the mode it had before. Changed only while the pause
     // stack is closed. `mode` empty: not in an online game.
     std::string take_online_action(){if(!online_host_action_.empty())return std::exchange(online_host_action_,{});return pause_fe->take_online_action();}
-    std::string online_host_action_; // Host Actions' sub-option ("HostPrivacy", "HostCustomPhysics", "CopyLobbyCode")
+    std::string online_host_action_; // Host Actions' sub-option ("HostPrivacy", "HostCustomPhysics", "CopyLobbyCode", "HostTournament")
     // ==== EA Nation sign-in ==== whether the Online Challenge Map row may open its screen now (PauseFrontEnd::online_map_ready)
     void set_online_map_ready(std::function<bool()> ready){pause_fe->online_map_ready=std::move(ready);}
     // The Challenge Map screen is about to open (true: by the Online Challenge Map row): the host fills its listings.
@@ -2580,6 +2581,14 @@ public:
         crossbar_model->facts.online_code=code;crossbar_model->facts.online_code_copied=false; // the menu is down: "- Copied" goes
         if(crossbar_model->facts.online_options==options&&crossbar_model->facts.online_end==end)return;
         crossbar_model->facts.online_options=options;crossbar_model->facts.online_end=end;
+        if(!crossbar_model->mode().variants.empty()){const std::string mode=crossbar_model->mode().key;crossbar_model->set_mode(mode);} // the rows changed
+    }
+    // ==== tournament ==== Host Actions' Start a Tournament (offered) and the Tournament row (the game is one)
+    void set_tournament_rows(bool offered,bool on){
+        if(pause_fe->active()&&!pause_fe->closed())return;
+        crossbar_model->facts.tournament_offered=offered;
+        if(crossbar_model->facts.tournament==on)return;
+        crossbar_model->facts.tournament=on;
         if(!crossbar_model->mode().variants.empty()){const std::string mode=crossbar_model->mode().key;crossbar_model->set_mode(mode);} // the rows changed
     }
     // ==== Better Party Play ==== an Infinite Rounds Spot Battle in play: "#Party Play"'s End Challenge row (set while the menu is down)
@@ -2731,6 +2740,7 @@ public:
     // pad is its (frame(): up / down on the D-pad and the left stick, A, B, Y; Start closes it) and main.cpp keeps the pad from the skater.
     bool pb_is_open()const{return pb_.is_open();}
     PbOverlay& pb_overlay(){return pb_;}
+    void play_cue(const char* cue){native_sounds_.emplace_back(cue);} // ==== tournament ==== its screen's sounds
     void pb_open(std::string key={}){if(pause_fe->active())pause_fe->toggle();pb_.open(std::move(key));}
     void pb_open_sessions(){if(pause_fe->active())pause_fe->toggle();pb_.open_sessions();}
     void pb_close(){pb_.close();}
@@ -4318,6 +4328,7 @@ private:
         }
         crossbar->challenge_options_icon={add_texture(ce_challenge_options_icon::make_texture()),ce_challenge_options_icon::size,ce_challenge_options_icon::size};
         crossbar->pbs_icon={add_texture(ce_pbs_icon::make_texture()),ce_pbs_icon::size,ce_pbs_icon::size}; // ==== PB Leaderboard ====
+        crossbar->tournament_icon={add_texture(ce_tournament_icon::make_texture()),ce_tournament_icon::size,ce_tournament_icon::size}; // ==== tournament ====
         pb_.links.sound=[this](const char* cue){native_sounds_.emplace_back(cue);};
         {char* e=nullptr;std::size_t n=0;pb_.trace=_dupenv_s(&e,&n,"SKATE3_PB_TRACE")==0&&e&&*e=='1';std::free(e);}
         if(auto card=assets::decode_image_memory(assets::other_panel_file("other_panel.png"))){ // ==== Game Settings > Mods > Other ==== the user's card art
@@ -4436,6 +4447,7 @@ private:
         pause_fe->sub_option_selected=[this](const assets::CrossbarItem& item,int sub){
             if(item.sub_option_kind==2&&!crossbar_model->mode().variants.empty()){ // ==== online ==== Host Actions: Make Session Private / Public
                 const bool physics_line=crossbar_model->facts.online_custom_physics>=0; // ==== custom physics ==== (a server with the option)
+                if(crossbar_model->facts.tournament_offered&&sub==crossbar_model->num_sub_options()-1){online_host_action_="HostTournament";return true;} // ==== tournament ==== (main.cpp)
                 if(physics_line&&sub==1){online_host_action_="HostCustomPhysics";std::cout<<"ONLINE_HUB sub-option 1 Host Actions: custom physics\n";return true;} // (main.cpp)
                 if(sub==(physics_line?2:1)){ // ==== lobby codes ==== (user 2026-12-15) A copies the lobby code (main.cpp); the menu stays up, the line reads "- Copied"
                     online_host_action_="CopyLobbyCode";crossbar_model->facts.online_code_copied=true;
@@ -5495,6 +5507,8 @@ private:
     std::string pb_session_;
     bool pb_available_ = false;
     std::optional<std::string> pb_map_request_;
+public:
+    const std::optional<assets::AptTextureBinding>& ui_grain()const{return mod_grain_;} // ==== tournament ==== the UI kit's grain for a host screen
     // A game button's picture for the overlay's hints (button_A.Texture ...: the PlayStation set while one is shown), cut to its drawn
     // pixels as the Mods list's (lamp_glyph_bounds_)
     std::optional<std::pair<assets::AptTextureBinding, std::array<float, 4>>> button_picture(std::string_view letter) {
@@ -5516,6 +5530,7 @@ private:
             }
         return std::make_pair(asset, cached->second);
     }
+private:
     void render_pb_overlay() {
         if (!pb_.is_open()) return;
         const auto* font = fe_font("Futura Std Medium"); // (==== Custom Font ==== the player's first)

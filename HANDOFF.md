@@ -22,6 +22,128 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+DRIFTY'S GITHUB MAIN e94184e0 MERGED (2026-12-23, branch `drifty-merge-dec23b` from CE main ab2c18e0, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "then push")
+- Drifty's 26 commits since b64334c6: HDR output, foliage seasons that differ, Street Lamps Auto off by day, picked colours seen as picked, street
+  objects solid on foot only while they are there, sound while tabbed out (entries below).
+- Four files clashed; both sides only added lines and both are kept: HANDOFF.md, vk_renderer.hpp (`Options`: `vulkan`, then `hdr`), debug_viewer.cpp
+  (passes both in that order), playtest_config.hpp. Everything else is Drifty's change to the line.
+- Where the two sides meet without a clash: the HDR pass calls `VulkanCompat`'s functions as every pass does, so the Vulkan 1.2 mode has it too; the
+  HUD's HDR brightness (`ui_push.pad[0]`, ui.frag) and the tilt of Skate 2's HUD (`in_w`, ui.vert) use different fields.
+- Fixed with it: three launcher tests did not expect the HDR rows that had joined their sample file (they fail on e94184e0 alone too).
+- Checked: build without warnings, ctest 273 / 273 (-E world_query_candidate), 25 recording tests on skate 3 cpp's research/private, launcher pytest 305
+  passed + test_the_builder_fits_the_window_at_full_size, which fails offscreen on main too. The joined renderer on a software Vulkan driver, validation
+  on, Skate 2's HUD in eight pictures, as 1.3 and as a 1.2 card without dynamic rendering, HDR off and asked for: 0 messages, 0 pixels different from the
+  pictures made before the merge.
+- NOT checked: the whole game (the user was playing, so no hidden run); HDR on an HDR screen in the 1.2 mode; other graphics cards.
+
+NO MOTORIZED DIFFICULTY (2026-12-23, branch `no-motorized` from CE main 0e7c24f8, worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user:
+  "remove the moterized difficulty completly from the game if the game reads the dif value for it set it just to easy")
+- Retail numbers its difficulties 0 Easy, 1 Normal, 2 Hardcore, 3 Motorized, 4 Test. Nothing in the port could pick 3 (Play Mode, Party Play and
+  --physics-mode stop at 2, online sends no difficulty, and the game starts on Easy whatever the save says), but its name, its description and its
+  physics were still loaded. Now every list by that number has Easy in place 3: the menu's texts, the pop heights (`read_deck_profile`), air,
+  grinds, surfaces, bails and `physics_mode_key`. The lists keep their five places, so 0, 1, 2 and 4 mean what they meant.
+- A saved 3 reads as Easy: `save_hooks::read_startup_profile`, and the startup viewer, which refused a save with it.
+- The word stays only where retail's own data is meant: the profile cache's raw copy of the five records (its reader puts Easy in place 3), the
+  tests on recordings of retail, research/.
+- Checked: build without warnings, ctest 272 / 272 (-E world_query_candidate), and 25 of the recording tests ctest skips in a CE worktree, run on
+  skate 3 cpp's research/private: all pass, so Easy, Normal and Hardcore did not move. The air, surfaces and bail tests expect Easy in place 3.
+  NOT run: grind_vs_rust (no University.skate here; the recording's grind numbers for Motorized equal Easy's), the startup viewer on a save with a 3
+  and the game itself (the user was playing).
+
+MUSIC PLAYS ON WHEN YOU PUSH TOO EARLY AFTER GOING BACK (2026-12-23, branch `pp-music-pause` from CE main a3fc87cd, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "can you add a minor cooldown on pausing your music after restarting cause its so easy to press
+  teleport back and then press a too early and pause your music")
+- LB + A is the Media Controls mod's play / pause, and it took every A while LB was down. Now, after LB + D-pad Up (Better Party Play's round again,
+  Go To Marker), every A is the skater's until LB is let go: they push, the music plays on. No timer: a reset holds the skater for about a second,
+  longer than a short cooldown, and LB + A works again as soon as LB is pressed anew.
+- The same accident from the other side: an A held to push when LB goes down stays the skater's (before, LB + D-pad Up while pushing paused at
+  once). 0.15 s of slack, so LB and A pressed together still pause when A lands first.
+- `modding::MusicButton` (windows_media.hpp), asked once a frame by main.cpp's pad read; checks in tests/rendering/mods_check.cpp; the rule is in
+  research/modding/MEDIA_CONTROLS.md.
+- Checked: build without warnings, ctest 272 / 272 (-E world_query_candidate). NOT checked yet: in the game (the user was playing).
+- Merged into CE main 2026-12-23 (user: "Merge it now"), not pushed.
+
+TOURNAMENTS (2026-12-23, branch `tournament` from CE main b64334c6, worktree `.CLAUDE WORKSPACES\skate3-ce-tournament`; server: branch `tournament`
+  from Wispp's origin/main dbc36a2, worktree `.CLAUDE WORKSPACES\skate2-tournament`; online session; user: "a tournement mode it should allow a pre
+  lobby where host can either click a button and it will generate brackets or can do it manually with a ui onscreen where they drag the UI, host can
+  also mark comentators")
+- A host turns its game into a tournament (Host Actions, Start a Tournament): up to 32 players and the commentators, double elimination, one against
+  one, one match at a time, best of 1 to 7, the game and place per round or per match. Shuffle draws the bracket, or names are dragged (mouse or pad).
+  Who waits skates or watches. A commentator plays no match: LB / RB change the player, Y flies free, X goes back to the player.
+- Starting one needs `Tournaments.sce` (user: "add it as a sce tho that shows it cause most people don't need this"): a plugin pack whose mod only
+  shows Host Actions' row (plugins/tournaments); the code is the game's, and whoever joins needs no pack.
+- The server runs it and needs the new build (0xB0 / 0xB1, connect feature bit 1); on an older one nothing changes and nothing is offered.
+- Games: 1-Up and the Spot Battles. Best Trick and Jam are not online games of this port.
+- A 1-Up plays all of its rounds or one ("1-Up Rounds" in a bracket round's or a match's settings; user: "On 1ups all all rounds and specific
+  rounds"): the lobby's Round Lock, carried by the setting's `round_lock` byte. Server and game must both be from here on: the byte is new.
+- How it works, the screens, the test aids: research/ONLINE.md "Tournaments"; the messages: the server's docs/online/tournaments.md.
+- Shared code it touches: `DebugViewer::set_player_hidden` hides the player's body as well now (before, whoever hid the player had to clear his pose,
+  and without a posed player nobody's body is drawn); the debug camera's flight is helpers (`manual_cam_*`) both cameras use.
+- Checked (local server, hidden runs): 37 in one game with 36 bot players (the bracket, the Player List's 36 names, Host Actions' Start a Tournament);
+  13 with a commentator (LB / RB, the free camera, back to the player, the others drawn, a late joiner's match); two real games: a 1-Up tournament
+  to its champion, and a Spot Battle whose winner went on to the next match; the older servers (0.3.8.2) still take this game and its items, and
+  offer no tournament. A 1-Up locked to round 2, then a final on all rounds. Host Actions with and without the pack. ctest 272 / 272 with main
+  be2d281d merged in, the server's 18 new tests.
+- NOT checked: real players over the internet; dragging with a real mouse or pad (the screen's own test does it); Leave Challenge in a match; a
+  player who drops out and comes back in a real game (the server's tests do it). 37 in one game made the test server send 1.8 MB/s.
+- State: merged into CE main on 2026-12-23 on the user's word ("Merge it add it as a sce"), not pushed. The server's side is a pull request to
+  Wispp (skate6743/skate2-rust-port, branch `tournament` of the l-S4M-l fork); until his server has it, nothing is shown.
+OLD PROCESSORS: 7 FPS IN PLAY ON AN I7-3770K (2026-12-23, branch `old-cpu-fma` from `merge-three-dec23` 9ca6fed3, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user, with a player's log: "bug low fps on decent ish hardware like 7fps")
+- The log (playtest 563566, i7-3770K, RTX 3060): menus at 60 fps, play at 2.5 to 8. The slow frames ran the most physics ticks a frame may (8) and took
+  up to 399 ms, about 48 ms a tick; a tick has 16.7. The graphics card, the shaders and the mods had no part in it.
+- Cause: that processor has no FMA3 instruction (Intel Core before the 4th generation of 2013, Pentium and Celeron for years after, AMD before
+  Piledriver). The solver's four-lane route asked for it and fell back to one lane at a time, each through the C library's `fmaf`, which is software there.
+- Fix: `fast::fmadd` (src/vmx_reference_fast.hpp) takes the instruction where there is one, else `once_rounded` (the same bits in SSE2); the four-lane route
+  needs SSE4.1 only. In the playtest exe the C library's `fmaf` is replaced too (end of src/vmx_reference_fast.cpp), for the hundreds of other std::fma.
+- `SKATE3_TEST_NO_FMA3=1` makes this PC act as such a processor (the C library's functions too). A tick at University that way: 12.5 ms before, 1.9 now
+  in the playtest exe; with the instruction 1.1 to 1.2, unchanged (research/PERFORMANCE.md 25).
+- Checked: ctest 270 of 270; again with SKATE3_TEST_NO_FMA3=1 (the two solver tests skip their identity checks then: the shared C library's software
+  `fmaf` differs from the instruction in NaN bits and in the sign of a zero after an underflow). Both pop research demos (28864 and 23165 ticks) verify
+  bit for bit that way, so such a PC skates and verifies the same physics.
+- NOT checked: a real processor without FMA3. The player's worst frames work out to about 7 ms a tick now.
+- State: joined with CE main 567c2701 and merged into CE main 2026-12-23 (user: "Yes, and cpp too"), not pushed. skate 3 cpp has the same fix (branch `old-cpu-fma` there).
+
+VULKAN 1.2 MODE FOR OLDER GRAPHICS CARDS (2026-12-23, branch `vulkan-1-2` from CE main 89b2923a, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-vulkan-1-2`, side session of the CE main session; user: "have it as a render option default vk 1.3 but
+  have it so yk older pcs can play it")
+- For cards whose last driver stops at Vulkan 1.2: GeForce GTX 600 / 700 (Kepler), Radeon HD 7000 to R9 300 and Fury. Switch: `vulkan` =
+  auto / vulkan_1_3 / vulkan_1_2 in config.ini, launcher Settings > Game "Vulkan version", `--vulkan WORD`. auto = 1.3 where the card has it (a 1.3
+  card always goes first), else 1.2; "1.3" on a card without it also gets 1.2. README's minimum card is now Vulkan 1.2.
+- How: render/vulkan_mode.hpp picks card and parts (tested without a card). src/vulkan_compat.hpp is the renderer's base class, its functions
+  have Vulkan 1.3's names: on 1.3 the driver's own, on 1.2 the extension's, or what 1.2 always has: render passes + framebuffers, 1.0
+  barriers / submits, states left in the pipelines. All come from vkGetDeviceProcAddr: the exe imports no 1.3 function any more, so it
+  starts on an old vulkan-1.dll. The log's `VULKAN` lines say which way runs. Pipeline libraries stay off on 1.2.
+- Shaders: NOT a second set. The 1.3 files are byte for byte as before (53 compared); src/spirv_vulkan12.hpp rewrites them as they are loaded
+  (SPIR-V 1.6 to 1.5; `discard` stays demote with the extension, else ends the pixel). Saves ~11 MB and a second Weather pack.
+- Checked, RTX 4070 Ti SUPER, fixed camera at the spawn, against an exe of 89b2923a's code: default mode 0 to 3 px (1 level) on University, San
+  Vanelona (Skate 2) and Skate 1's, pause menu, profile page, Edit Skater, the user's settings, 4x MSAA. Imitated GT 730 (1.2.175) and R9 390
+  (1.2.170) (VK_LAYER_KHRONOS_profiles, from gpuinfo.org reports; R9 390 on University only): the same 0 to 4 px. Each extension hidden alone
+  and all at once (`SKATE3_VULKAN_WITHOUT="VK_KHR_dynamic_rendering ..."`): 0 px, but without extended dynamic state 0.03 to 0.6 % (leaf edges
+  and coplanar walls: the game's older leaf path). Validation with sync validation: only the PRESENT_AFTER_WRITE the old exe has too.
+- Speed (University spawn, 1440p, the user's settings, by turns, the PC not quite idle): default mode 478 to 537 fps in 8 runs (median 517, GPU
+  0.76 ms) against the old exe's 456 to 527 (508, 0.77 ms). 1.2, two runs each: 504 and 530 with extensions, 504 and 513 as a GT 730; with no
+  extension at all 214 and 231.
+- Tests: ctest 268 / 268 (without world_query_candidate); new `vulkan12` (the picker, the flags, every shader through the rewrite + spirv-val
+  vulkan1.2). Launcher 304 passed, 1 failed (test_the_builder_fits_the_window_at_full_size, offscreen: fails on CE main too).
+- NOT explained: (1) one early run on 1.2 lost the device (VK_ERROR_DEVICE_LOST at the map's second frame, nvlddmkm 153; another session's game was
+  running, and this PC logged 12 such faults in the 6 days before); none in over 150 runs since. (2) 2 of 130 stills as a GT 730 differed from
+  the rest; they were overwritten before anyone looked, the next 100 were all 0 px, also with a changed exe and with the processor busy.
+- NOT checked: any real old card (needs a tester: does it start, look right, how fast, how long the first shader compile takes), AMD at all, online,
+  Skate It, HDR / exclusive full screen on 1.2. Intel (UHD 770): one still on 1.2, 0 px to the old exe, stand-in shaders only.
+- Open: a card without extended dynamic state draws at under half speed (no culling in the rasterizer, no depth pre-pass; `shortcut:` in
+  draw_scene). An auto PC with a 1.2 card plus a newer 1.3 processor chip still picks the chip: choose Vulkan 1.2 in the launcher.
+- Found, not from this branch: with pipeline libraries off (every AMD / Intel card on 1.3 too) Skate 2's lit signs are dark until the map's
+  whole shader set has compiled (compile_map_pipelines: a variant makes no glow cards of its own there).
+- Joined with CE main b64334c6, then a87e6f30 (Drifty's graphics card compatibility, the RTX 50 fix, Skate 2's HUD tilt): his card list, log and SKATE3_GPU stay; `card_lacks()` lets
+  in every card with 1.2; vulkan_card_score puts a card with 1.3 first, but not a mere program (Dozen, a processor driver) before a real card with
+  1.2; `vulkan_available()` asks vulkan-1.dll for vkCreateRenderPass2 (1.2) instead of vkQueueSubmit2. gpu_cards.tsv has a GT 730 and an R9 390
+  (reports 18932, 28229) and gpu_card_limits holds the game against them: everything it asks for is there.
+- Checked again on the joined code, against an exe of the hardening checkout (main + the three small merges after it): default mode 0 to 6 px on
+  the three maps (2 levels at most), menus 0, Edit Skater 5 px; as a GT 730 0 to 7 px, Edit Skater only the "Compiling shaders" bar; every fallback alone and all at once
+  as before, no new validation message; the too-old-card message. Speed: main 526 / 536 fps, joined 527 / 537, as a GT 730 527 / 537. ctest 271 / 271.
+- State: merged into CE main on 2026-12-23 on the user's word ("Merge it"), not pushed.
 JITTERY SOUND WHILE TABBED OUT: FIXED (2026-12-23, branch claude/tabbed-out-audio-e1fa6b, worktree eloquent-swanson-f50490, side session of Core: S3CE;
   user: "when tabbed out of our game the audio can get jittery sounding start a new chat to fix that"). research/SOUND_PROGRESS.md "2026-12-23".
 - Cause: 43 ms of sound were queued on the device, and for minutes at a time Windows takes sound in bites of 60 ms from a stream that short: 17 ms of
@@ -185,6 +307,21 @@ DRIFTY'S GITHUB MAIN f91263c9 MERGED (2026-12-23, branch `drifty-merge-dec23` fr
 - NOT checked: AMD and Intel cards, an RTX 50 card, a card that is really lost, playing by hand.
 - For everybody the first start of the next build compiles the shaders once more (Drifty's marks are a new pipeline cache name).
 - State: on CE main and GitHub.
+THE DEBUG CAMERA AND THE PARK EDITOR PUT YOU DOWN IN YOUR OWN STANCE (2026-12-23, branch `debug-cam-stance` from CE main 340e7dc2,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "spawning from debug cam puts you in goofy most times btw")
+- B / Esc in the F2 debug camera asked for foot 0, and foot 0 is goofy (1 = regular, `natural_checkpoint_stance`): a regular skater came out
+  goofy every time, a goofy one right. TU3's leftover Manual Cam passes the same 0 (827A0984), so it had been ported as it was. Now it asks
+  for the skater's own stance, as the Challenge Map, Party Play and a challenge's start do.
+- Leaving the skate.Park editor had the same 0, for the skater and for the session marker it leaves there. TU3 makes a NEW skater at that
+  point and asks for no stance (park_editor/entry_exit.md 3.6: the "FootForward 0" is only the new Actor's field), so his own there too.
+- Demos: the teleport's foot is in the file, so older ones still play back as recorded.
+- Checked: ctest 268 / 268 (-E world_query_candidate), no warnings. Hidden runs, a regular and a goofy skater, read from the push that follows
+  (A: B_PUSH_INTO regular, B_MONGO_PUSH_INTO goofy). Debug camera from riding forward, fakie, switch, on foot and on foot after a fakie landing:
+  main's code always goofy, now his own. Leaving the StartPark editor, then Go To Marker: the same, and the HUD's SWITCH sign is gone. A demo
+  with a debug camera put-down in it, recorded by main's code and by this one: each verifies on both.
+- NOT checked: with a controller. The user's own skater is goofy (it was right for them before), so it shows with a regular one.
+- State: MERGED into CE main 2026-12-23 with the other two of that day's three (user: "Merge all three"; joined build: ctest 270 of 270,
+  the pop research demos, the debug camera and the Skate 2 HUD checked by hidden runs), not pushed. skate 3 cpp's main.cpp has the same three lines (12228, 16173, 16181 at f0e13de5).
 RTX 50 CRASH FIX: THE SLIM CHARACTER SHADER'S TEXTURE READS (2026-12-23, branch `rtx50-character-reads` from 0e907bfc = release v.0.5.0,
   worktree `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "FIRST MAJOR BUG fix this ... push out new playtest to github
   with only that fix")
@@ -351,6 +488,29 @@ SKATE 1: EVERY DECAL REPEATS (2026-12-22, branch `skate1-decal-wrap` from CE mai
   disc's texture and corners (the one drawn copy lines up, correlation 0.94). NOT checked: stills in the game (the user was playing), by hand.
 - State: MERGED into CE main 6277bdc1 (2026-12-22, user: "Merge it"; same tree as the tested branch), not pushed. Not in playtest 563566.
   skate 3 cpp has no Skate 1 map, nothing to port.
+DEMOS KEEP THE MODS > OTHER SWITCHES THAT CHANGE A RUN, AND V.0.5.0'S DEMOS ITS SLIDES (2026-12-23, branch `demo-mod-options` from CE main
+  c055666c, worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; found by the pop research session on two demos of
+  2026-12-22 that came up "not verified" from tick 20939; user there: "tell bug sesh to do it")
+- A playback always ran with Skate Out of Bounds, No Invisible Walls and No Board Magnetism off, and the file did not say they were on. Now
+  the header holds them (`set mod_options`) and a round event each change; playback, Validate and renders use the file's, and the result
+  names the ones that were on.
+- An older build's file says nothing: where its playback parts from the recording near a rule of one of the three, it plays again from its
+  start with that switch on, the fewest first. research/DEMO_FILES.md "The Mods > Other switches a run had on", with the checks.
+- v.0.5.0 (build 563566) and v.0.5.1 (552564) have the old slide order that slide-ground-frame put right, so their demos could fail on
+  the next build (the two did, from tick 7019). Their demos and TAS projects play back with their own order (main.cpp
+  `demo_late_slide_ground`, by build number: ANOTHER RELEASE CUT FROM THEIR CODE MUST BE ADDED THERE).
+- Found on the way: Party Play's waiting players were solid only in the first Party Play map after the game started (a `static` that
+  outlived its map); now in every one.
+- Checked: ctest 268 / 268 (-E world_query_candidate), no warnings, --validation 0 messages. Both demos verify, and so do two of the user's
+  personal bests of that evening (the one tried on main fails there from tick 14939); new recordings verify in one play, older ones in one
+  to three; renders, the editor's Validate, a TAS new run, the longest end notice; Party Play's map swap (the second map's waiting players:
+  solid, on main not).
+- NOT checked: with a controller; online; an official build's sealed new demo (a dev build cannot seal).
+- Tell players: demos of v.0.4.0 and older stopped verifying with v.0.5.0 (its physics fixes), not through this; 13 of 13 tried. v.0.4.1 has
+  the older physics too, none of its demos was there to try.
+- Open, not started: Barrier Break (S.K.A.T.E. in Party Play) is not in a demo either (by reading only).
+- State: MERGED into CE main 2026-12-23 with the other two of that day's three (user: "Merge all three"; joined build: ctest 270 of 270,
+  the pop research demos, the debug camera and the Skate 2 HUD checked by hidden runs), not pushed.
 SKATE 2'S THEATRE SIGNS LIGHT THE STREET (2026-12-22, branch `skate2-sign-lights` from CE main 32c3386a, worktree
   `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user, at the downtown theatre's marquee at night: "these textures
   on skate 2 can you make them give off light")
@@ -382,6 +542,25 @@ THE OTHER PLAYERS' TRUCKS LEAN ONLINE (2026-12-22, branch `online-trucks` from C
   is 0.08 degrees from the rider's own on average (worst 3.6, peaks 11), stills looked at; a build without this watches a new one as before.
 - NOT checked: by hand, a Skate 2 Rust player, flips and grinds. The PB ghost's trucks stay level (its demo track keeps the deck only).
 - State: MERGED into CE main bdca579f (2026-12-22, user: "Yes, merge it"), not pushed. Not in playtest 563566.
+SKATE 2'S HUD IS TILTED, AS IN SKATE 2 (2026-12-22, branch `skate2-hud-tilt` from CE main ff46b563, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug list session; user: "also on skate 2 ui, its not like tilted like it is in retaikl")
+- HUD Style > Skate 2: the trick display, the S.K.A.T.E. column and the online event log are panels turned 11.25 degrees with their left edge
+  nearer; the objective card, leaderboard, tutorial, score to beat and the vote are the mirror image. Its middle pieces, Skate 1's HUD and
+  Skate 3's stay flat. The numbers and where Skate 2's default.xex has them: research/modding/HUD_STYLE.md, "The tilt".
+- `assets::tilt_skate2_hud` (assets/hud_style.cpp) turns what AptPlayer::render drew, before Movable HUD places it. `UiVertex` has a new last member
+  `w` (how far away, 1 = flat, the default) that ui.vert uses to draw the pictures in perspective: code that makes UI vertices need not set it.
+- Checked: ctest 268 / 268 (-E world_query_candidate; mods_builtin has the numbers, tilted in Skate 2's HUD only, the same look on 21:9); drawn on the
+  processor at 16:9, 21:9 and 4:3 and looked at; against an Xbox 360 playthrough the leaderboard's bar has the same slope to 0.3 degrees and
+  the same place to 2.5 pixels at 1080p.
+- In the game (hidden, 1080p): the trick display in free skate and Party Play 1-Up's score and leaderboard looked at, `--validation` 0
+  messages; Skate 3's trick display and pause menu are pixel for pixel CE main's. NOT checked: online, a graphics card other than NVIDIA.
+- While the user plays, the real renderer can be checked without the graphics card on a software Vulkan driver (VK_DRIVER_FILES = the
+  vk_swiftshader_icd.json in Chrome's folder): it drew the same HUD pictures there, 0 validation messages.
+- Left out: Skate 2 also dips these panels when the skater lands. Seen, not touched: Skate 2's HUD has its letters in Helvetica (its
+  miscboot.big), here they are Skate 3's Futura; and in every HUD Style, on a screen wider than 16:9 with 16:9 HUD Area off, the S.K.A.T.E. column
+  and Party Play's score to beat stay at their 16:9 place (RetailScreen::global answers the menus' edge offset).
+- State: MERGED into CE main 2026-12-23 with the other two of that day's three (user: "Merge all three"; joined build: ctest 270 of 270,
+  the pop research demos, the debug camera and the Skate 2 HUD checked by hidden runs), not pushed.
 CUSTOM MESHES STAYS OFF AFTER A RESTART (2026-12-22, branch `custom-meshes-setting` from CE main 3817aacd, worktree
   `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user: "Fix it")
 - Mods > Other > Custom Meshes was saved to config.ini (`online_custom_meshes`) but never read back, so every start had it on. main.cpp now

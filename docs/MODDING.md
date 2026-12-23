@@ -101,7 +101,7 @@ show it), **A** steps to the next value, **B** goes back.
 | Skate Out of Bounds | `skate_out_of_bounds` | at once: out-of-bounds ground no longer teleports you back and grass no longer makes you bail; online only with Online Free Roam, in free skate |
 | No Invisible Walls | `no_invisible_walls` | at once: the walls you cannot see at the edges of Downtown are gone; online only with Online Free Roam, in free skate |
 | Instant Marker Teleport | `instant_marker_teleport` | at once: LB + D-pad up (or Go To Marker) takes you back to your marker straight away, with no hold and no static. Still once per press, never during a challenge |
-| No Board Magnetism | `no_board_magnetism` | at once: a jump on foot is no longer pulled onto your board (the game's own landing assist); you land on it only if the jump already comes down on the deck. Y still gets you on. Offline only, not in a played demo |
+| No Board Magnetism | `no_board_magnetism` | at once: a jump on foot is no longer pulled onto your board (the game's own landing assist); you land on it only if the jump already comes down on the deck. Y still gets you on. Offline only |
 | Online Free Roam | `online_free_roam` | at once: no play area in an online free skate; rounds keep theirs |
 | Shader Compile Notice | `shader_notice` | at once: off, the "Compiling shaders" words and bar at the top left are not shown. The shaders still compile and the picture is simpler until they are in |
 | Brightness | `exposure_ev` | at once (the Up / Down keys do the same) |
@@ -120,6 +120,11 @@ game you have to close still leaves it.
 Turn it on, play until the problem shows, close the game and send that file before you start the game again (the next start
 empties it). Without the switch the log still says which shader set started compiling and, every 30 seconds, which ones are
 still running (`SHADER_COMPILE` lines).
+
+**Vulkan version** is also in the launcher alone (Settings > Game; `vulkan` in `config.ini`, or `--vulkan WORD`), read when the game
+starts. `auto` uses Vulkan 1.3 on a graphics card that has it and 1.2 on an older one, `vulkan_1_3` asks for 1.3 and `vulkan_1_2`
+draws the older way on any card. The `VULKAN` lines at the top of `gamedata\last_run.log` say which one runs and, on 1.2, how
+each missing part is done.
 
 Anti-Aliasing (`msaa`: Off, 2x, 4x or 8x, only the levels your GPU takes) is in **Game Settings > Video Settings**, after
 Resolution Scale (it was on this page until 2026-12-11). It builds the next map's renderer with the level you chose, so its value
@@ -993,6 +998,12 @@ unsigned one is refused. A checkout's game reads `plugins` beside the exe (the b
     info.json ("type": "plugin"), thumb.png
     mod/plugin.dll, mod/plugin.dll.sig   the code and its signature
     mod/...                               the plugin's own files
+
+## Tournaments (`tournaments`, Tournaments.sce)
+
+For whoever hosts one, a plugin (above): with `Tournaments.sce` installed and Game Settings > Mods > Tournaments on (as it comes), Host
+Actions has "Start a Tournament" in your own online game, on a server with tournaments. Everyone else needs no mod: they join, play, comment
+and watch. The pack only shows it, the code is the game's (`research/ONLINE.md` "Tournaments").
 
 ## First Person Bhop (`first-person-bhop`, Bhop.sce)
 

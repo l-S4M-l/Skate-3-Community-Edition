@@ -180,6 +180,7 @@ struct DebugViewerOptions {
     render::RenderResolution resolution{};
     std::uint32_t msaa_samples = 1; // scene MSAA (1 = off), clamped to the device
     float max_anisotropy = 0.f;     // map textures' anisotropic filtering (0 = the renderer's 8x; --anisotropy)
+    render::VulkanMode vulkan = render::VulkanMode::automatic; // ==== vulkan 1.2 ==== (render/vulkan_mode.hpp; config.ini vulkan)
     render::UpscaleFilter upscale = render::UpscaleFilter::bicubic; // internal image -> larger window
     render::ColourMode colour = render::ColourMode::shaded;
     render::WireMode wire = render::WireMode::off;
