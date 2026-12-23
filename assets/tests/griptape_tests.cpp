@@ -204,8 +204,8 @@ void moving_grip() {
     set_cas_video_painter("cas-painted:grip-test", painter);
     set_cas_video_painter("not-painted:grip-test", painter);
     check(cas_video_painter("cas-painted:grip-test") == painter && !cas_video_painter("not-painted:grip-test"), "a painter is found by its name (a painted name only)");
-    for (int i = 0; i < 8; ++i) set_cas_video_painter("cas-painted:filler-" + std::to_string(i), painter);
-    check(!cas_video_painter("cas-painted:grip-test") && cas_video_painter("cas-painted:filler-7"), "only the last few painters are kept");
+    for (int i = 0; i < 20; ++i) set_cas_video_painter("cas-painted:filler-" + std::to_string(i), painter);
+    check(!cas_video_painter("cas-painted:grip-test") && cas_video_painter("cas-painted:filler-19"), "only the last few painters are kept");
     // the material maps keep a painted map's name (any kind) and a kind 9 picture's, and give every other map the usual name
     const auto dir = fs::temp_directory_path() / "skate3_moving_grip_test";
     std::error_code ec;

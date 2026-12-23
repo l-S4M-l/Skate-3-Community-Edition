@@ -22,6 +22,18 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+DROP ANY PICTURE ON ANY ITEM AS ITS TEXTURE (2026-12-23, branch `item-textures` from CE main a3fc87cd, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`;
+  CE New Mods session; user: "make it so i can drop any custom texture on any item just use the UV map for placement")
+- Edit Skater, Custom Logos on: a PNG / JPEG / GIF / MP4 dropped while an item is highlighted in a list, or its Edit Clothing or Hair is open, is stretched
+  over that item's whole UV map. The item's folds, gloss, cut-outs and logos stay; a clear part of the picture shows the item in its colour. A dropped
+  picture still joins Custom Logos too, and everywhere else in Edit Skater a drop does what it did.
+- Edit Clothing and Hair have one new row: Custom Texture (pick one from the Custom Logos grid) or, once the item has one, Remove Custom Texture. Where that makes
+  ten rows (an open jacket with styles) the Colour Code row is left out, as Brow's is.
+- It belongs to the item in all its styles, is saved with the skater and is sent online as every custom picture is (an older build shows the item plain).
+- How it works: research/CREATE_A_SKATER.md "Item textures"; players: docs/MODDING.md "Custom textures".
+- Checked: tests item_texture, item_texture_skater (hair, shoes, pants, top, deck, trucks and wheels of the default skater, built from the game data) and the
+  full ctest; a numbered grid and a clear PNG seen on that skater in a processor-drawn picture (edge to edge, letters the right way round).
+- Not checked yet: the running game (the rows, the popup, a GIF playing), online with another player.
 TOURNAMENTS (2026-12-23, branch `tournament` from CE main b64334c6, worktree `.CLAUDE WORKSPACES\skate3-ce-tournament`; server: branch `tournament`
   from Wispp's origin/main dbc36a2, worktree `.CLAUDE WORKSPACES\skate2-tournament`; online session; user: "a tournement mode it should allow a pre
   lobby where host can either click a button and it will generate brackets or can do it manually with a ui onscreen where they drag the UI, host can

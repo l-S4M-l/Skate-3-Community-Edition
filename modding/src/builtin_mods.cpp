@@ -369,7 +369,8 @@ public:
 //  * Turns on the Custom Logos picker (Edit Skater > Merchandise > Add Team Logo > Custom Logos). X deletes a graphic, Y toggles
 //    Unlimited scaling.
 //  * PNG, JPEG, GIF or MP4 files dropped on the game window while Edit Skater is open are added to Custom Logos (a GIF or an MP4
-//    plays: on a logo, a deck, a hat, a tattoo; the grip shows its first frame).
+//    plays: on a logo, a deck, a hat, a tattoo; the grip shows its first frame). Over an item in a list, Edit Clothing or Hair, the
+//    picture is that item's whole texture (assets/item_texture.hpp).
 //  * Control Settings > Mouse Lock: click in the game to keep the cursor inside it (Alt+Tab releases it).
 class CustomLogos final : public Mod {
     bool mouse_lock_ = true;
@@ -3709,7 +3710,7 @@ const std::vector<Entry>& entries() {
             make_mod<CustomFont>);
         add("custom-logos", "custom_logos", "Custom Logos", "1.1.0",
             "Your own PNG, JPEG, GIF and MP4 graphics on shirts, decks, hats and the grip: drop them on the game while Edit Skater is open, "
-            "then pick them under Custom Logos. GIFs and MP4s (H.264, or AV1 with Windows' AV1 Video Extension) play. The pictures are "
+            "then pick them under Custom Logos, or drop one while an item is highlighted to make it that item's whole texture. GIFs and MP4s (H.264, or AV1 with Windows' AV1 Video Extension) play. The pictures are "
             "tattoos too (Custom Tattoos), and other players online see them. Also adds Control Settings > Mouse Lock.",
             make_mod<CustomLogos>);
         add("graphics-overhaul", "graphics_overhaul", "Graphics Overhaul", "1.13.0",
