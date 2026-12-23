@@ -959,7 +959,7 @@ A checkout's game reads `tricks` beside the exe and `local\tricks`, or `--tricks
 
     info.json ("type": "tricks"), thumb.png
     mod/tricks.json      the tricks (format 1, below)
-    mod/<bank>.abin      the animation clips: "<TAG>_<a stock clip>", the stock clip's twin (same frame count, events and hand poses)
+    mod/<bank>.abin      the animation clips: "<TAG>_<a stock clip>", the stock clip's twin (its own frames, length, events and hand poses play)
 
 ```json
 {"format": 1, "bank": "ExampleFlip.abin", "speed": {"B_LASERFLIP_A": 0.8}, "tricks": [
@@ -967,8 +967,9 @@ A checkout's game reads `tricks` beside the exe and `local\tricks`, or `--tricks
    "pattern": [[0, 0.95], [-0.95, 0], [0, -0.95], [0.95, 0], [0, 0.95]]}]}
 ```
 
-- A game flick the pattern runs through (a circle's first quarter may be a shuvit) waits while the stick goes on along the
-  pattern: completing it is the pack's trick, letting go is the game's flick (a few frames late).
+- A game flick that starts where the pattern starts (a circle's first quarter may be a shuvit) waits while the stick goes on along the
+  pattern: completing it is the pack's trick; stopping, letting go or leaving it is the game's flick (a few ticks late). Every other
+  game flick plays on its own tick.
 - `speed` (optional): `{"B_LASERFLIP_A": 0.75}`: an animation (name prefix) plays at that rate while one of the pack's tricks plays.
 - `pattern`: the right stick's points in order, as in the game's `.pat` files (+y = the stick pulled down); the game turns them for the
   rotated stances. `tolerance`: how near the stick must pass each point (0.4 = the stock flicks').
