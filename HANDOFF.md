@@ -31,11 +31,11 @@ JITTERY SOUND WHILE TABBED OUT: FIXED (2026-12-23, branch claude/tabbed-out-audi
 - Also: on Windows 10 the opt-out of efficiency mode failed as a whole (it has no timer part): it asks again without that part. Not tested on Windows 10.
 - Checked on the real device with the sound at 0 (University: push, ollie, grind, music, ambience; two rounds), times the sound ran dry, before -> after:
   visible behind another program 1 / 2 -> 0 / 0, covered 33 / 25 -> 0 / 0, minimised 10 / 28 -> 0 / 0; processor full 115 / 188 -> 0 / 0.
-  @TESTS@
+  Merged with the foliage seasons (14f98828): full build 0 warnings, ctest -E world_query_candidate 271 / 271. The window states were measured before that merge, which touches no sound code.
 - NOT checked: by ear; with the game in front (no run took the focus: by the code it keeps the 43 ms, and `audio_out_tests` holds it to that); why
   and when Windows changes to 60 ms bites, so whether it can happen in front too (`last_run.log`: "AUDIO_ENGINE output: ... ran dry K times"
   tells); the Replay Editor's own sound tabbed out (same change, by reading).
-- @STATE@
+- State: on main, pushed 2026-12-23 (user: "push hdr and sound fix and trees now"), with the preset file renamed to driiftys-look.txt.
 FOLIAGE SEASONS THAT DIFFER, AND SNOW ON THE WINTER TREES (2026-12-23, branch claude/foliage-seasons-9bb90d, side session of Core: S3CE; user:
   "can u make the trees actually change with the foliage season stuff summer and spring do the same thing and i want the snow on winter
   trees"). research/modding/FOLIAGE_SEASON.md.
