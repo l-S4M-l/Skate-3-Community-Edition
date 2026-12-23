@@ -5619,6 +5619,7 @@ std::vector<std::array<float, 6>> DebugViewer::extra_actor_body_bounds(std::size
         grow(out[model.rigid_bodies[v]], {model.vertices[v].position[0], model.vertices[v].position[1], model.vertices[v].position[2]});
     return out;
 }
+std::optional<assets::SkaterModel::BoardRig> DebugViewer::extra_actor_board_rig(std::size_t i) const { return impl_->extra_actors.at(i).model->board_rig; }
 void DebugViewer::set_extra_actor_poses(std::size_t i, std::vector<Mat4> poses) {
     auto& actor = impl_->extra_actors.at(i);
     if (poses.empty() && actor.poses.empty()) return; // still hidden: its slice already holds the collapsed vertices
@@ -6151,7 +6152,7 @@ void DebugViewer::set_replay_fx(std::optional<render::FrameParams::ReplayFx> fx)
 void DebugViewer::set_host_bloom(float medium, float fine) { impl_->host_bloom_medium = medium; impl_->host_bloom_fine = fine; } // ==== Realistic Mod ====
 void DebugViewer::set_host_lens(float lens_fov, float distortion, float fisheye) { impl_->host_lens = {lens_fov, distortion, fisheye}; } // ==== Realistic Mod ====
 void DebugViewer::set_replay_fx_textures(const assets::SkateTexture* lut, const assets::SkateTexture* overlay) {
-    impl_->join_render();
+    impl_->join_render(); // (it uploads on this thread: the queue and the command pool are the drawing thread's until its frame is submitted)
     if (impl_->renderer) impl_->renderer->set_replay_fx_textures(lut, overlay);
 }
 void DebugViewer::set_zombie_look(bool on) { impl_->zombie_look = on; } // ==== cheat codes ====

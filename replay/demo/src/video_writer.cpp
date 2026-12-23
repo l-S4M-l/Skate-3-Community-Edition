@@ -76,6 +76,9 @@ struct MediaFoundation final : Writer::Backend {
     bool com = false, started = false;
 
     MediaFoundation(const Settings& s, std::uint32_t w, std::uint32_t h, const GUID& codec, bool allow_hardware) : width(w), height(h), fps(s.fps) {
+        // (both load on first use in the game: tools/deck_viewer/CMakeLists.txt)
+        if (!LoadLibraryExW(L"mfplat.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32) || !LoadLibraryExW(L"mfreadwrite.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32))
+            throw std::runtime_error("this Windows has no Media Foundation (a Windows N edition): install its Media Feature Pack from Settings > Optional features");
         const HRESULT apartment = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         com = SUCCEEDED(apartment);
         if (FAILED(apartment) && apartment != RPC_E_CHANGED_MODE) check(apartment, "CoInitializeEx"); // the game's thread may already have its own apartment

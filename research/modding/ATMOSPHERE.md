@@ -117,6 +117,28 @@ no AA), hidden runs, `SKATE3_GPU_PASSES` medians over 1500 frames.
 - Cost: +0.15..0.21 ms (base 4.63 -> Strength 2 4.81, 4 4.83, 7 4.84, 10 4.85; Focus Distance 4.78; Blur In Front 4.79), about 4 %.
   Strength costs nothing extra (the same taps, wider apart).
 
+## In the Replay Editor and skate.Park worlds (2026-12-22; user: "make it so the games graphics overhaul sun rays and stuff show in the replay editor")
+
+The normal Replay Editor draws with Skate 3's own editor post effects (`FrameParams::ice_postfx`, set 4414), which run on the park worlds'
+path (`park_post_on`). Four of the overhaul's passes were left out whenever that path ran: Sun Rays, God Rays (the lamp shafts too), Depth of
+Field and Ambient Occlusion. That condition is gone (vk_renderer.cpp), so every frame with those post effects keeps them: the Replay Editor, a
+Party Play or online scene, the zombie filter, a Hall of Meat bail's picture (its rays went out for the length of the bail) and, since the
+user's "Add them to parks" (2026-12-23), the skate.Park worlds in play and in the Replay Editor. Sky, fog, lighting, shadows, lamps and reflections are in the world's own shader and always showed. A replay's
+Green Screen has none of the four.
+- Parks: the park editor has no Depth of Field (`FrameParams::ParkItems::editing`): its skater is gone, so Focus Skater blurred the place being
+  built. A roof keeps the rays out (Starter, Mega); placed pieces do not (the shadow map holds the map's own geometry, as everywhere).
+  No street lamps are found in a park world (`STREET_LAMPS 0 lamp heads`, as before), so a night there has no lamp shafts.
+- Checked (hidden University runs, the frame's average red / green / blue): Golden Hour with both rays at 10, play 147 / 115 / 98, the paused
+  editor 108 / 97 / 92 before (its menu in the shot) and 148 / 116 / 98 now; Driiftys Look 49 / 37 / 28 and 50 / 37 / 28. The same playing,
+  scrubbing, from a Free and an Advanced Tripod camera, with Depth of Field and 4x MSAA; play after leaving the editor is as before it. With the
+  overhaul off the paused editor is the same picture as before the change (0 pixels different). Validation: only the known 3D image message.
+- The Ambient Occlusion needs a Skater XL map; it was checked with a test exe that forced it on in University (the depth it leaves read-only is
+  why the post effects' own depth barrier asks for its layout).
+- Exports: the Advanced Editor and Render Video's hidden copy draw without those post effects, so they had the rays already; a rendered frame matches
+  the editor now.
+- Cost: the same as in play. 2560 x 1440, both rays, on a GPU a running game was using at the same time (so 3 to 4 x the quiet figures below):
+  mark 16-17 2.9 .. 3.2 ms in the editor, 2.8 .. 2.9 in play; the frame 11.5 .. 12.1 ms in both, the editor without them 8.5 .. 8.9.
+
 ## Sun Rays (2026-12-14, branch `sun-rays`)
 
 Menu: the overhaul's Lighting page since 2026-12-14 (was Sky & Fog), with God Rays.

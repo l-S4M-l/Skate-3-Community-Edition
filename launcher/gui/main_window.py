@@ -35,7 +35,7 @@ from .mod_cards import (CARD_MIN_WIDTH, LIST_HEIGHT, ROLE_BADGE, ROLE_GROUP, ROL
                         badge_for, picture_for, tile)
 from .titlebar import TitleBar
 from .tray import TrayController
-from .widgets import SettingsCard, ToggleSwitch, filter_setting_rows, section_title, setting_row
+from .widgets import SettingsCard, ToggleSwitch, filter_setting_rows, scroll_area, section_title, setting_row
 
 MOD_FILTERS = ("all", "enabled", "builtin", "installed")  # the Mods page's All / Enabled / Built in / Installed buttons
 # ==== support ==== the launch page's orange Support us button (user, 2026-12-09) opens this in the browser
@@ -106,6 +106,7 @@ class MainWindow(QMainWindow):
         self._build_settings_tabs()
         self._add_cosmetic_builder()
         self._mod_view = "grid"; self._mod_filter = "all"; self._pictures = {}; self._configure_mods_page()
+        self._scroll_home_page()  # after the Mods page's buttons: moving a page shows (and styles) the next one
         # only the Controllers page scales itself to fit (gui/ui_scale.py); every other page and the sidebar stay full size
         self.ui_scale = 1.0; self._ui_needs = {}; self.scaler = ui_scale.WindowScaler(self.ui.controllersPage, self._base_qss)
         self._fit_timer = QTimer(self); self._fit_timer.setSingleShot(True); self._fit_timer.setInterval(40); self._fit_timer.timeout.connect(self._fit_ui_scale)
@@ -148,6 +149,11 @@ class MainWindow(QMainWindow):
         self.ui.exePathLabel.setTextFormat(Qt.PlainText); self.ui.exePathLabel.setWordWrap(False)
         self.ui.exePathLabel.setMinimumWidth(0); self.ui.exePathLabel.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.ui.exePathLabel.installEventFilter(self)
+
+    def _scroll_home_page(self) -> None:
+        """A short window: the activity list shrinks first, then the page scrolls (it overlapped itself at 125% and up)."""
+        self.ui.activityList.setMinimumHeight(60)  # so it still fits the smallest window at 100%
+        self.ui.pages.removeWidget(self.ui.homePage); self.ui.pages.insertWidget(0, scroll_area(self.ui.homePage))
 
     def _style(self) -> None:
         QDir.addSearchPath("assets", str(self.services.paths.resources / "assets"))
@@ -244,12 +250,12 @@ class MainWindow(QMainWindow):
         card = SettingsCard()
         card.add_row(setting_row("Game executable", "The Community Edition's skate 3.exe. Verify checks that it is a build this launcher supports.", exe, below=True))
         card.add_row(setting_row("Launch options", "Extra command-line options for the game. Most players leave this empty.", self.args_edit, below=True))
-        layout.addWidget(card); layout.addSpacing(10)
+        layout.addWidget(card); layout.addSpacing(2)
         layout.addWidget(section_title("Launcher"))
         card = SettingsCard(); card.add_row(setting_row("Logs", "The launcher's log files, for bug reports.", self.open_logs_button))
         self._add_update_rows(card)
         layout.addWidget(card); layout.addStretch(1)
-        tabs.addTab(launch, "Launch"); tabs.setCurrentIndex(0)
+        tabs.addTab(scroll_area(launch), "Launch"); tabs.setCurrentIndex(0)
 
     def _search_settings(self, text: str) -> None:
         tabs = self.ui.settingsTabs
@@ -274,8 +280,8 @@ class MainWindow(QMainWindow):
                                  self.auto_update_box))
         self.update_status = QLabel(""); self.update_status.setWordWrap(True)
         self.check_updates_button = QPushButton("Check now"); self.check_updates_button.clicked.connect(lambda: self.check_updates(manual=True))
-        box = QWidget(); row = QHBoxLayout(box); row.setContentsMargins(0, 0, 0, 0); row.addWidget(self.update_status, 1); row.addWidget(self.check_updates_button)
-        card.add_row(setting_row("Updates", "The launcher and the game from the Community Edition's GitHub releases.", box, below=True))
+        row = card.add_row(setting_row("Updates", "The launcher and the game from the Community Edition's GitHub releases.", self.check_updates_button))
+        row.layout().addWidget(self.update_status)  # what the check found, the row's whole width
         self.rollback_button = QPushButton("Roll back"); self.rollback_button.clicked.connect(self.roll_back_update)
         self.rollback_row = card.add_row(setting_row("Roll back", "Put back the build from before the last update.", self.rollback_button))
         self._refresh_update_rows()
@@ -411,7 +417,7 @@ class MainWindow(QMainWindow):
         self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.ui.controllersButton) + 1, self.cosmetic_builder_button)
         # ==== Export Assets ==== an Edit Skater item's model as a .glb / .obj (gui/export_assets_page.py)
         self.export_assets = ExportAssetsPage(lambda: str(self.services.settings.get("game.executable") or ""), work / "exports")
-        self.EXPORT_ASSETS_PAGE = self.ui.pages.addWidget(self.export_assets)
+        self.EXPORT_ASSETS_PAGE = self.ui.pages.addWidget(scroll_area(self.export_assets))
         self.export_assets_button = QPushButton("⇩  Export Assets")
         self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.cosmetic_builder_button) + 1, self.export_assets_button)
         # ==== CFSS Importer ==== (every player) an RPCS3 .cfss skater package as a cosmetics pack + a Swap Skater
