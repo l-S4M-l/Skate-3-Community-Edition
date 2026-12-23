@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 1 / 2 / 3 PHYSICS: THE MEASURING STICK, NOTHING RUN YET (2026-12-23, branch `s12-refs` from `skate1-2-physics` 956b9f5d, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-s12-refs`, session s12-refs; user: "add skate 1 and 2 phyics make no mistakes", "just look at the source code
+  from wispp skate 2 and tukkas skate 1 ez bro")
+- Written: `tools/physics_refs/` (`stock_gate.py` = has stock Skate 3 moved, `measure.py` = the same pad inputs in CE and in Wispp's Skate 2 port,
+  `worked_out.py` = the games' own formulas with the values in the player's own files) and `research/PHYSICS_THREE_GAMES_MEASURED.md`.
+- No emulator and no recomp build, by the user's choice: no number comes from a real Skate 1 or Skate 2 running. The doc says how strong each is.
+- Checked: the self-tests, and the worked-out table on the Skate 1 disc image and Skate 2's db.big.
+- NOT run, the user was playing: `stock_gate.py --prove`, the port's traces, the CE Skate 3 column. So the gate is unproven, the scripted lines'
+  expected states are guesses and the measured columns are empty. Grind and quarter-pipe runs have no spots yet.
+- Next, only with the user's game closed: `python tools/physics_refs/stock_gate.py --prove --only carve`, then `--prove`, then `measure.py --port`
+  and `--ce` (paths and settings: `refs.md` in the side sessions' notes folder skate12-physics), fill the doc, choose the grind and pipe spots.
+- Commits 3f77ffe5, 3225eda2 on `s12-refs`. Not merged, not pushed.
+
 MUSIC PLAYS ON WHEN YOU PUSH TOO EARLY AFTER GOING BACK (2026-12-23, branch `pp-music-pause` from CE main a3fc87cd, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "can you add a minor cooldown on pausing your music after restarting cause its so easy to press
   teleport back and then press a too early and pause your music")
