@@ -1382,14 +1382,21 @@ const Collection* nearest_colour(const AttribDb& attrib, int zone, const std::ar
 }
 // A record colour's base and highlight (Customizations::SetColourization's pair, i_modulateColor1 / 2): a cac_colour's own; a hex
 // colour's base is the colour and its highlight keeps the nearest preset's highlight / base ratio (the two-tone look the presets
-// are authored with). False for no colour.
+// are authored with). A dark tint takes that ratio as one brightness, not per channel (HOST, 2026-12-23): medium brown's 2.5 / 3 / 1 made a
+// near-black pick olive and a dark brown one orange. False for no colour.
 bool colour_tones(const AttribDb& attrib, int zone, const std::string& name, std::array<float, 3>& base, std::array<float, 3>& highlight) {
     if (const auto rgb = hex_colour(name)) {
         base = highlight = *rgb;
         if (const auto* n = nearest_colour(attrib, zone, *rgb)) {
             const auto b = field_vec(attrib, *n, kColourBase), h = field_vec(attrib, *n, kColourHighlight);
-            for (std::size_t k = 0; k < 3; ++k)
-                highlight[k] = std::clamp(b[k] > 1e-3f ? (*rgb)[k] * h[k] / b[k] : (*rgb)[k] + h[k] - b[k], 0.f, 1.f);
+            const float base_light = .2126f * b[0] + .7152f * b[1] + .0722f * b[2], high_light = .2126f * h[0] + .7152f * h[1] + .0722f * h[2];
+            // 1 = one brightness (tints up to .1, seen up to #51), 0 = per channel (from .2, seen #72)
+            const float dark = base_light > 1e-3f ? std::clamp(2.f - *std::max_element(rgb->begin(), rgb->end()) * 10.f, 0.f, 1.f) : 0.f;
+            for (std::size_t k = 0; k < 3; ++k) {
+                const float own = b[k] > 1e-3f ? (*rgb)[k] * h[k] / b[k] : (*rgb)[k] + h[k] - b[k];
+                const float even = dark > 0.f ? (*rgb)[k] * high_light / base_light : own;
+                highlight[k] = std::clamp(own + (even - own) * dark, 0.f, 1.f);
+            }
         }
         return true;
     }

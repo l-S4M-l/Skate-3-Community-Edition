@@ -668,7 +668,13 @@ int main(int argc, char** argv) {
                         return v;
                     };
                     const auto black = hair(cac::hex_colour_name(cac::tint_colour(*cac::hex_colour("#1B1512"))));
-                    check(*std::max_element(black.begin(), black.end()) < .03f, "hair colour: a picked near black is dark in both tones");
+                    check(*std::max_element(black.begin(), black.end()) < .04f, "hair colour: a picked near black is dark in both tones"); // (medium brown's highlight is .05, grey's .44)
+                    // ... and both tones keep the picked hue (medium brown's per-channel ratio made the highlight olive, a dark brown's orange)
+                    for (const auto* code : {"#1B1512", "#3D2719"}) {
+                        const auto t = hair(cac::hex_colour_name(cac::tint_colour(*cac::hex_colour(code))));
+                        check(std::abs(t[4] / t[3] - t[1] / t[0]) < .02f && std::abs(t[5] / t[3] - t[2] / t[0]) < .02f && t[3] > t[0],
+                              std::string("hair colour: ") + code + ": a brighter highlight of the same hue");
+                    }
                     const auto preset = hair("black_hair");
                     check(*std::max_element(preset.begin(), preset.end()) < .03f, "hair colour: as the black preset is");
                     const auto blond = hair("blond_hair");

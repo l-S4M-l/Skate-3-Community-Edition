@@ -127,6 +127,9 @@ An item is a retail model with the pack's image as its `diffuse` texture, added 
     picked hair, skin and masked clothing colour was lighter than its code. Now a pick is stored squared (`#1B1512` -> `#030201`) and shown by its
     root; an item tinted whole takes its colour before the squaring and stays as picked. Records, setups, saves and online peers keep the same
     tint, so no saved skater changes; the code shown for an old colour is its seen one (medium brown reads `#241A1A`, not `#050303`).
+    A hex colour's highlight borrows the nearest preset's highlight / base ratio (`colour_tones`): for a tint up to 0.1 as one brightness, from
+    0.2 per channel as before, blended in between. Per channel, `medium_brown_hair`'s 2.5 / 3 / 1 made near black olive and dark brown orange.
+    Only a saved custom colour with every channel below 0.2 (the old code under `#333333`) gets this truer highlight.
 - **Meshes** (user, 2026-11-29: "were gonna add new clothing today like skirts and a different style of shirt at least", "also
   want a off shoulder thing", then "set me up with a blender file for each ill make em and then you reweight and make em work in
   the game", "allow me to edit the torso too"). R (the game data, `skate3_cosmetics_tool list` now prints them): the female
