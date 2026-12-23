@@ -173,10 +173,9 @@ int main() try {
     }
     { // Finish's Yes while the last pick is still being built
         CasLiveSkater::read_delay_ms = 200;
-        press(FeInput::left, 1);
+        press(FeInput::right, 1); // (one not read yet)
         check(cas.swapping(), "one more pick, still being built");
-        press(FeInput::back, 10);
-        press(FeInput::back, 10);
+        for (const auto key : {FeInput::select, FeInput::back, FeInput::back}) press(key, 10); // Facial Hair (A leaves it), Body Mods, Edit Skater
         check(host->create_skater()->popup.has_value(), "Finish asks");
         host->input(FeInput::select);
         check(cas.swapping() && cas.active, "Yes waits for the last pick");
