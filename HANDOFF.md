@@ -282,6 +282,24 @@ THE OTHER PLAYERS' TRUCKS LEAN ONLINE (2026-12-22, branch `online-trucks` from C
   is 0.08 degrees from the rider's own on average (worst 3.6, peaks 11), stills looked at; a build without this watches a new one as before.
 - NOT checked: by hand, a Skate 2 Rust player, flips and grinds. The PB ghost's trucks stay level (its demo track keeps the deck only).
 - State: MERGED into CE main bdca579f (2026-12-22, user: "Yes, merge it"), not pushed. Not in playtest 563566.
+SKATE 2'S HUD IS TILTED, AS IN SKATE 2 (2026-12-22, branch `skate2-hud-tilt` from CE main ff46b563, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug list session; user: "also on skate 2 ui, its not like tilted like it is in retaikl")
+- HUD Style > Skate 2: the trick display, the S.K.A.T.E. column and the online event log are panels turned 11.25 degrees with their left edge
+  nearer; the objective card, leaderboard, tutorial, score to beat and the vote are the mirror image. Its middle pieces, Skate 1's HUD and
+  Skate 3's stay flat. The numbers and where Skate 2's default.xex has them: research/modding/HUD_STYLE.md, "The tilt".
+- `assets::tilt_skate2_hud` (assets/hud_style.cpp) turns what AptPlayer::render drew, before Movable HUD places it. `UiVertex` has a new last member
+  `w` (how far away, 1 = flat, the default) that ui.vert uses to draw the pictures in perspective: code that makes UI vertices need not set it.
+- Checked: ctest 268 / 268 (-E world_query_candidate; mods_builtin has the numbers, tilted in Skate 2's HUD only, the same look on 21:9); drawn on the
+  processor at 16:9, 21:9 and 4:3 and looked at; against an Xbox 360 playthrough the leaderboard's bar has the same slope to 0.3 degrees and
+  the same place to 2.5 pixels at 1080p.
+- In the game (hidden, 1080p): the trick display in free skate and Party Play 1-Up's score and leaderboard looked at, `--validation` 0
+  messages; Skate 3's trick display and pause menu are pixel for pixel CE main's. NOT checked: online, a graphics card other than NVIDIA.
+- While the user plays, the real renderer can be checked without the graphics card on a software Vulkan driver (VK_DRIVER_FILES = the
+  vk_swiftshader_icd.json in Chrome's folder): it drew the same HUD pictures there, 0 validation messages.
+- Left out: Skate 2 also dips these panels when the skater lands. Seen, not touched: Skate 2's HUD has its letters in Helvetica (its
+  miscboot.big), here they are Skate 3's Futura; and in every HUD Style, on a screen wider than 16:9 with 16:9 HUD Area off, the S.K.A.T.E. column
+  and Party Play's score to beat stay at their 16:9 place (RetailScreen::global answers the menus' edge offset).
+- State: not merged; needs the user's word.
 CUSTOM MESHES STAYS OFF AFTER A RESTART (2026-12-22, branch `custom-meshes-setting` from CE main 3817aacd, worktree
   `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user: "Fix it")
 - Mods > Other > Custom Meshes was saved to config.ini (`online_custom_meshes`) but never read back, so every start had it on. main.cpp now
