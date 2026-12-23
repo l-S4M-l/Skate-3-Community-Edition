@@ -22,6 +22,23 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+CUSTOM ITEMS SHADOWBAN: A MARKED PLAYER'S CUSTOM STUFF REACHES NO ONE (2026-12-23, branch `item-shadowban` from CE main 7fb99742,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-tournament`; online session; user: "allow us to mark a player to not be allowed to show custom stuff
+  like textures meshes")
+- A fifth ban on the server's moderation page, "Custom Items Shadowban": everyone else sees the player in the game's own clothes, without their
+  pack items, characters, logos, tattoos, deck and grip pictures. At once during a game, and for later joiners. The player is told nothing.
+  Like the other shadowbans it holds an address, can be lifted, and has a file (`custom-items-shadowbans.json`).
+- Server: Rust port branch `item-shadowban` (worktree `.CLAUDE WORKSPACES\skate2-item-shadowban`, from upstream d1e681a, d8338a8 + 2efa565). It
+  needs Wispp's server to run it. It merges cleanly with the tournament PR (#51).
+- Game: a pack item received earlier in the session was drawn on any player whose look named it. Now only on a player whose manifest lists it.
+  Older builds leave such an item on until restarted; what they had not received they never get.
+- How it works: research/ONLINE.md "Custom items shadowban".
+- Checked: the game builds without warnings, ctest 273 / 273 (-E world_query_candidate); server tests 202, with the tournament branch merged in 220.
+- NOT checked yet: two games on a local server (scratchpad s1\items\e2e.py), held back while the user's own game runs.
+- Upstream's code is versioned 0.3.9 now, not released yet (2026-12-23; latest release 0.3.8). Its servers will turn this game away until
+  `_online_release_default` (online/CMakeLists.txt) says 0.3.9 too.
+- Not merged, nothing pushed.
+
 SKATE 1'S S.K.A.T.E. GAMES IN PARTY PLAY AND ONLINE (2026-12-23, branch `skate1-skate` from CE main 0e7c24f8, worktree
   `.CLAUDE WORKSPACES\skate3-ce-tournament`; online session; user: "add the skate 1 skate challenges")
 - Nine more S.K.A.T.E. games, San Van's part of the S.K.A.T.E. list on both maps, in the Game row's Skate 1 and in Select Random: Skate Plaza,

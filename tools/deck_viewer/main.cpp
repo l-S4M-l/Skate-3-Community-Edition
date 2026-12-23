@@ -2492,10 +2492,15 @@ static std::string online_without_meshes(const std::string& text,const assets::C
     if(changed)std::cout<<"ONLINE look: Custom Meshes off: "<<changed<<" item(s) with a mesh of their own drawn as the game's version\n";
     return out;
 }
+// ==== custom items shadowban ==== a received item is drawn only on a player whose manifest lists it now: the server empties the manifest
+// of one its moderators shadowbanned from custom items, whose items this game may have received before.
+static bool online_item_withheld(online_play::Session& online,std::uint64_t user,std::uint64_t key){
+    return online_items_state().received.contains(key)&&!online.items().wears(user,key);
+}
 // The received items a look wears that this game has now (its key changes as they come, so its skater is built again).
-static std::string online_items_suffix(const std::string& text){
+static std::string online_items_suffix(const std::string& text,online_play::Session& online,std::uint64_t user){
     auto& s=online_items_state();std::string out;
-    for(const auto key:online_items::worn_pack_keys(text))if(s.received.contains(key))out+="+"+online_items::hex16(key);
+    for(const auto key:online_items::worn_pack_keys(text))if(s.received.contains(key)&&!online_item_withheld(online,user,key))out+="+"+online_items::hex16(key);
     return out.empty()?out:"#items"+out;
 }
 // ==== custom pictures online ==== another player's look: each stamp_png line (a picture of that player's, named as their game names it)
@@ -2694,7 +2699,7 @@ static void online_items_frame(online_play::Session& online){
 // (a prop, a belt, a piercing, a wrist item: its model only lends a shape, often the head's) is left off, any other pack item is drawn
 // as its model's retail variant. Before, such a line built its model with a material the database lacked: a prop on the head model
 // stood as a second, untextured head over the player's own (seen 2026-12-05: a white collar where a lip ring had not come yet).
-static std::string online_without_missing_items(const std::string& text,const assets::CasDb& db){
+static std::string online_without_missing_items(const std::string& text,const assets::CasDb& db,online_play::Session& online,std::uint64_t user){
     std::string out;std::size_t at=0;int dropped=0,retail=0;
     while(at<text.size()){
         const auto end=std::min(text.find('\n',at),text.size());
@@ -2704,8 +2709,8 @@ static std::string online_without_missing_items(const std::string& text,const as
             for(;;){const auto q=line.find('\t',p);f.push_back(line.substr(p,q==std::string::npos?std::string::npos:q-p));if(q==std::string::npos)break;p=q+1;}
             if(f.size()>=4){
                 const std::uint64_t model=std::strtoull(f[2].c_str(),nullptr,16),material=std::strtoull(f[3].c_str(),nullptr,16);
-                const auto m=db.models.find(model);
-                const bool missing=(assets::is_custom_cosmetic_material(material)&&!db.materials.contains(material))||(assets::is_custom_cosmetic_model(model)&&m==db.models.end());
+                const auto m=online_item_withheld(online,user,model)?db.models.end():db.models.find(model);
+                const bool missing=(assets::is_custom_cosmetic_material(material)&&(!db.materials.contains(material)||online_item_withheld(online,user,material)))||(assets::is_custom_cosmetic_model(model)&&m==db.models.end());
                 if(missing){
                     std::uint64_t variant=0;
                     if(m!=db.models.end()&&m->second.slot==f[1])
@@ -2761,13 +2766,13 @@ static std::string skate2_without_pack_items(const std::string& text,const asset
     }
     return out;
 }
-static std::string online_drawable_text(const std::string& text){
+static std::string online_drawable_text(const std::string& text,online_play::Session& online,std::uint64_t user){
     const auto db=cas_live_skater().ready()?cas_live_skater().db():nullptr;
     unsigned missing=0;
     if(db)for(const auto& p:viewer::host::CasLiveSkater::parse(text).parts)
         if(const unsigned bit=online_play::net::foreign_bit(p.asset);bit&&db->models.find(p.asset)==db->models.end())missing|=bit;
     auto out=online_play::net::profile_text_for(text,missing);
-    if(const auto items_db=online_items_state().db?online_items_state().db:db)out=online_without_missing_items(out,*items_db); // ==== online ==== custom items
+    if(const auto items_db=online_items_state().db?online_items_state().db:db)out=online_without_missing_items(out,*items_db,online,user); // ==== online ==== custom items
     if(missing)std::cout<<"ONLINE look: its items of "<<online_sources_text(missing)<<" are not set up here: "
                         <<(text.find("\nwithout\t")!=std::string::npos||text.rfind("without\t",0)==0?"drawn as its player's game draws it without them":"left out (an older sender)")<<'\n';
     return out;
@@ -24565,7 +24570,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             auto online_look=online_play::net::decode_look(*online_bytes);
                             std::string online_key=online_looks::key_of(online_look,*online_bytes);
                             if(online_look.format==online_play::net::DecodedLook::Format::Skate3&&online_look.skate3.kind==online_play::net::Skate3Look::Kind::Created){
-                                online_key+=online_items_suffix(online_look.skate3.text); // ==== online ==== the received items it wears
+                                online_key+=online_items_suffix(online_look.skate3.text,online,view.user_id); // ==== online ==== the received items it wears
                                 std::string online_pictures; // ==== custom pictures online ==== and the pictures of the player's that came
                                 online_pictures_text(online_look.skate3.text,online,view.user_id,&online_pictures,false);
                                 if(!online_pictures.empty())online_key+="#pictures"+online_pictures;
@@ -24599,7 +24604,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             const auto online_s2=online_look.format==OnlineFormat::Skate2?online_skate2_characters():nullptr;
                             std::optional<online_play::net::Skate2Look> online_s2_look;
                             if(online_s2)online_s2_look=std::move(online_look.skate2);
-                            std::string online_text_now=online_created&&cas_live_skater().ready()?online_drawable_text(online_look.skate3.text):std::string();
+                            std::string online_text_now=online_created&&cas_live_skater().ready()?online_drawable_text(online_look.skate3.text,online,view.user_id):std::string();
                             if(!online_text_now.empty())online_text_now=online_pictures_text(online_text_now,online,view.user_id); // ==== custom pictures online ====
                             if(!online_text_now.empty()&&!online_custom_meshes()) // ==== full characters ==== Custom Meshes off: the game's version of mesh items
                                 if(const auto db=online_items_state().db?online_items_state().db:cas_live_skater().db())online_text_now=online_without_meshes(online_text_now,*db);

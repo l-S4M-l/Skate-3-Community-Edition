@@ -2017,6 +2017,21 @@ this game plays as before.
   when granted, an upload in order and paced); the Rust port's `cargo test -p skate2-net` (155: the extension, every limit, a
   plain connection never sent an item message, a bad upload refused and its owner ignored, the cache).
 
+### Custom items shadowban (2026-12-23, branch item-shadowban)
+
+User: "allow us to mark a player to not be allowed to show custom stuff like textures meshes ... incase that there posting crazy" things
+"to the servers and we dont want other players loading there characters". DESIGN, this port's own: a fifth ban on the server's
+moderation panel (Rust port branch `item-shadowban`; `custom-items-shadowbans.json`, an address list like the other shadowbans).
+- **Server.** A marked player's manifest is kept, but everyone else, joiners too, gets an empty one, and a request for what it lists is
+  `ItemUnavailable`. Pack items, characters and the player's own pictures all go by the manifest, so one ban covers them. When the mark
+  comes or goes during a game the others get the manifest as it now shows, then the player's look again. The player is told nothing.
+- **This game.** Pictures and characters were already drawn only from the player's current manifest. A pack item was not: once received it
+  stayed in the database other players' skaters are built from, so a look naming it kept it for the rest of the session.
+  `online_item_withheld` (main.cpp): a received item is drawn only on a player whose manifest lists it now, and a manifest rebuilds its
+  player's skater (`Session::item_message`). An item of this game's own packs still shows on them: this player installed it.
+- **An older build of this game** against such a server: a joiner and anyone who had not received the items never gets them, pictures and
+  characters go at once; pack items it had already received stay until it is restarted.
+
 ## Protocol 20: the Skate 2 Rust port's 0.3.8, hardware IDs (2026-12-16, branch online-038)
 
 User: Wispp's server update needs a new release so players keep playing online. The 0.3.8 code (skate6743/skate2-rust-port
