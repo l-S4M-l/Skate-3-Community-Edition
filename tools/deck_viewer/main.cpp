@@ -10803,7 +10803,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // 82BD8CB0..8D2C (before the offset owners, every ProcessData): Skeleton12560 <- Skeleton12624, and
             // |X.y| of that animated board beyond 820C6AE4 (0.71) sets Processed2472 bit 15 (DangerZone) on top of
             // the graph's DangerZone attribute. --host-danger-zone: the attribute only (the previous behaviour).
-            if(!host_danger_zone&&std::fabs(f(drive_part_0[1]))>rf::bits(0x3F35C28Fu))flags_2472|=0x8000u;
+            // ==== skate 1 / 2 physics ==== Skate 2 has the attribute only (8298E9B0).
+            if(!host_danger_zone&&graph->collections().physics_set()!=PhysicsSet::skate2&&std::fabs(f(drive_part_0[1]))>rf::bits(0x3F35C28Fu))flags_2472|=0x8000u;
             const rf::Frame processed_board_64=[&]{const auto& d=lab.body();rf::Frame b{}; // Processed64..127
                 for(unsigned c=0;c<3;++c)b[c]={f(d[16+4*c]),f(d[17+4*c]),f(d[18+4*c]),0.f};
                 b[3]={f(d[4]),f(d[5]),f(d[6]),0.f};return b;}();

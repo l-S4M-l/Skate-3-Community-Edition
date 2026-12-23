@@ -79,11 +79,16 @@ Both functions read for every row. Numbers that come from the data files are in 
 | 17 | During a footplant the release point is fixed. 82B92DB0; the foot stands 2 cm off the contact on every axis (82B92488) | The stick moves the release point (82D70CE0); 2 cm along the landing normal | No steering during Skate 2's footplant | same |
 | 18 | Hand plant: the ledge is taken as found (82B85010); the way out is searched with the **whole speed** at the top (82B8AEF8); the body is not lifted with the feet (82B86680); flat ground keeps the chosen side (82B5F848) | The ledge is probed and may be refused (82D613B0); the speed along the ledge is cut to **2 m/s** (82D66318); the body rises by the feet's height over it / 3.2 or / 5 (82D625C0); flat ground forgets the side (82D38430) | Hand plants carry on along the ledge instead of coming back down where they went up | `HandplantSettings::skate2` in `plants.hpp` |
 | 19 | A landing that is a little off (the board up to 11.5 degrees from the way it goes) is **straight**. 823B1C38 | Straight only up to 2.9 degrees; between the two it is a grade of its own, for which no landing clip asks. 82DE61D0 | The straight landing clip plays more often. Scoring keeps Skate 3's grades | `skate2_straight` in `graph_skater.cpp` |
+| 20 | The deck is a box, two side rails and the ten triangles of nose and tail. 82983EA0 | Two balls more: 3.5 cm radius, 2 cm under the deck, 23.5 cm out. 82C09290, 82C0A3E0 | Grinds and slides: the edge touches the deck itself next to the trucks, not a ball under it. The board turns 1 to 2 % harder (the balls count in its mass) | `skate2_deck` in `skate2_deck.hpp`; `main.cpp` has to call it once the set is known there (asked of s12-option) |
+| 21 | "DangerZone" (the board is mid flip: no help towards a rail, landing by the clip, feet and legs hit the ground at any angle) comes from the clip alone. 82991228; nothing in 8298E9B0 | Also whenever the pose has the board more than 45 degrees on its side. 82BD8CB0 | Flips: Skate 2 helps towards a rail in the parts of a flip its clip leaves unmarked, also with the board on its side | `physics_set()` test in `main.cpp`, before the board offsets |
 
 ### What Skate 2 does not have
 
 Darkslides (state 405) and grind tricks (state 202) start from two marks the trick graph sets, `IsDark` and `GrindTrick`. Neither word is in Skate 2's
 program or graph, so with Skate 2's trick flow (section 1) they cannot start here either. No code needed.
+
+Turning the body half round while jumping off the board in the air (`AirDismounting`, 82BDE8F8; Skate 2's 82993A40 has no such step) belongs to
+Skate 3's off-board clips, which stay.
 
 ## 3. Proven the same
 
@@ -128,5 +133,20 @@ Same steps in the same order; what differs is the numbers, which the data brings
 - **Not built, off the board**: Skate 2 starts a running jump onto the board at a fixed speed (`RunMount` 5 m/s ahead and 1.6 up, `SprintMount` 7
   and 1.8; 82B5B440). Both marks come from its off-board states, which are not used here (section 1). Skate 3 instead cuts the upward speed of
   someone coming off his feet to 0.65 of it, at most 3 m/s (82D34388); that stays, since it belongs to Skate 3's off-board states.
+- **Footplant, boneless, hand plant** apart from rows 16 to 18: the boneless state 82B726A0, 82B72760, 82B728C0 / 82D4C900, 82D4C9B8, 82D4CB18; the
+  footplant state 82B72220, 82B72270, 82B72360 / 82D4C568, 82D4C5B0, 82D4C6A0, its reset 82B91410 / 82D6F440 and edges 82B919B8 / 82D6FBB0; the
+  hand plant 82B72088 / 82D4C3D8, gate 82B85BB8 / 82D61D88, clock 82B87390 / 82D631A8, up and heading 82B86D90 / 82D62C88, curve 82B86BA0, 82B86408 /
+  82D62AB0, 82D62408, arc 82B84508 / 82D608A0, choice of the landing 82B8B470 / 82D66948, hand 82B87668 / 82D633B0. INFERRED only (same length and
+  calls, not read step by step): choice of the ledge 82B88128, 82B88840, 82B89D38 / 82D63D40, 82D64420, 82D651E0.
+- **Jumping on the spot onto the board** (hippy jump) 8297D738, 82B733A8 / 82D79F00, 82D4D668: Skate 2 reads its two heights from the data, Skate 3
+  has the same two numbers in its code.
+- **Revert**: order of the forces 82B670F0 / 82D436E8, turning 82B671F0 / 82D43800. **The pop from the ground**: 82B5AD98 / 82D33E30 and 8297D910 /
+  82D93618 (the limit on sideways speed, heights, how the pop follows the ground's curve). Only Skate 3 has a lowest pop out of a manual and a boosted
+  pop; both hang on marks that Skate 2's trick flow does not set.
+- **Close, not the same**: the height still missing for a pop is measured along this tick's up in Skate 2 and the last tick's in Skate 3. Not
+  built: one tick, as with the foot force.
+- **The board's body**: drag and turning force 82BADF78, 82BAE030, 82BADC20 / 82D9CD60, 82D9CE58, 82D9CB08; wheels 829855E0 / 82C0AA78 (round in every
+  game: `WheelCapsuleLength` is 0); the springs of the trucks 829864D0, 829870D8, 82987550 / 82C0B770, 82C0C1F8, 82C0C268. Skate 2 has a second, softer
+  spring whose damping follows the speed, but every place that picks one picks the hard one, which is Skate 3's (11, 10 and 0 from the data).
 - **Clips**: start, end and hand-over of a clip 82AB7340, 82AB78F8, 82ABCC60 / 82BB4B38, 82BB5188, 82BBB910. Skate 3 only adds its posture and
   two blend options.
