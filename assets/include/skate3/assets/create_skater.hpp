@@ -47,6 +47,8 @@ std::string extra_slot_name(int slot, std::size_t k);
 // "#RRGGBB" instead of a cac_colour name: picked with Edit Skater's Colour sliders or typed.
 std::optional<std::array<float, 3>> hex_colour(std::string_view name); // "#RRGGBB" -> 0..1 RGB, else none
 std::string hex_colour_name(const std::array<float, 3>& rgb);          // 0..1 RGB -> "#RRGGBB"
+std::array<float, 3> seen_colour(const std::array<float, 3>& tint);    // a character program's tint as it is seen (its root), and
+std::array<float, 3> tint_colour(const std::array<float, 3>& seen);    // back: what a picked colour is as a tint
 constexpr int shoes_colour_slot = 13;                                  // HOST: the shoes' colour
 // ==== every item recolourable ==== (HOST, user 2026-11-28: "make retail shi recolorable too so like EVERY item be recolorable")
 // the other shop items' colours: no zone, no presets, kept in the readable record only (the profile save has 13 slots)
@@ -567,7 +569,10 @@ private:
     int shown_colour_index(int option) const; // the swatch the row highlights: -1 none (a colour no preset is, HOST)
     // ==== hex colours ==== (HOST) the Hue / Saturation / Brightness sliders and the #RRGGBB row under a menu's colour row
     int menu_colour_slot(int menu) const;          // the colour slot the menu's colour rows edit (-1: none)
-    std::array<float, 3> colour_rgb(int slot) const; // the slot's colour as RGB (a hex colour, a preset's base, the default)
+    std::array<float, 3> colour_rgb(int slot) const; // the slot's colour as it is seen: what the sliders and the code row show
+    std::array<float, 3> record_rgb(int slot) const; // the record's (a hex colour, a preset's base, the default): the tint
+    bool program_tint(int slot) const;
+    std::string picked_name(int slot, const std::array<float, 3>& seen);
     std::array<float, 3>& colour_hsv(int slot) const; // the sliders' values for the slot (kept while it is still that colour)
     bool colour_bar(const AptInstance&, const CustomControlDraw&) const; // a slider's gradient bar and knob (shape_override)
     bool mouse_sliders();                          // per tick: a press / drag on a slider's bar (true while dragging)
@@ -654,6 +659,7 @@ private:
     mutable std::array<float, 3> hsv_{0.f, 0.f, 1.f}; // ==== hex colours ==== the sliders (hue, saturation, brightness 0..1)
     mutable int hsv_slot_ = -1;
     mutable std::string hsv_for_;    // the record colour hsv_ stands for
+    struct { int slot = -1; std::string name; std::array<float, 3> seen{}; } picked_; // the last picked colour, exact (picked_name)
     bool hsv_dirty_ = false;         // moved, not yet in the record
     int hsv_ticks_ = 0;              // ticks moved since the last commit
     std::optional<std::pair<int, std::string>> typed_hex_; // slot, the accepted text (applied once the popup has closed)

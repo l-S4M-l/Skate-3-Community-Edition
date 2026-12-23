@@ -22,6 +22,15 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PICKED COLOURS ARE SEEN AS PICKED: DARK CUSTOM HAIR NO LONGER TURNS BEIGE (2026-12-23, branch dark-custom-colours, worktree
+  skate3-ce-dark-colours; user: "Do this task here: Fix dark custom hair colours turning beige"). research/modding/CUSTOM_COSMETICS.md
+  "Recolouring and hex colours".
+- Cause: a picked #RRGGBB was used as the shader's tint, and the character programs end on a square root: every picked hair, skin and masked
+  clothing colour was seen lighter than its code, and near black landed on the grey hair preset with its bright highlight.
+- Fix: only the picker translates (sliders, code row, typed code); the record keeps the tint, so saved skaters, setups, saves and online peers
+  look exactly as before. Items tinted whole (pack items, shoes, decks) were right and are unchanged.
+- Checked: ctest custom_cosmetics (new: near black dark in both tones, a preset's own tint keeps its two tones); in Edit Skater, hidden.
+- Not checked: the skin and clothing sliders by eye in the game (same code path as the hair).
 GRAPHICS CARD COMPATIBILITY SWEEP: AMD, INTEL, NVIDIA (2026-12-23, branch claude/modest-shamir-575fe2, side session of Core: S3CE; user:
   "swarm the game for compatibility issues for amd cards intel cards anything to avoid this type of this"). research/GPU_COMPATIBILITY.md:
   what the game needs, how the brands differ, every finding, the open ones, the testers wanted and a message to paste.
