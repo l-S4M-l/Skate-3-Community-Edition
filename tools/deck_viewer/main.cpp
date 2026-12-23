@@ -10840,7 +10840,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 const auto o=gaa::update(grind_air,*grind_air_settings,gp);
                 if(o.valid_48){
                     ++grind_air_adjust_ticks;
-                    board_offset.arm(gaa::skeleton_offset(o,roots.animation_to_world,roots.world_to_animation,ik_physical_board[2],board_position_12672));
+                    board_offset.arm(gaa::skeleton_offset(o,roots.animation_to_world,roots.world_to_animation,ik_physical_board[2],board_position_12672,grind_air_settings->skate2));
                 }
                 if(grind_air_trace&&grind_air.active_289){
                     const auto& g=grind_air;

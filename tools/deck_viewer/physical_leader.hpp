@@ -1387,7 +1387,7 @@ private:
                           << grind_air_.angles_2640[0] << ',' << grind_air_.angles_2640[1] << ',' << grind_air_.angles_2640[2] << std::endl;
             if (o.valid_48) {
                 const rf::V4 board_position{f(out.parts[0][12]), f(out.parts[0][13]), f(out.parts[0][14]), f(out.parts[0][15])};
-                board_offset_.arm(gaa::skeleton_offset(o, roots_.animation_to_world, roots_.world_to_animation, ik_physical_board_[2], board_position));
+                board_offset_.arm(gaa::skeleton_offset(o, roots_.animation_to_world, roots_.world_to_animation, ik_physical_board_[2], board_position, grind_air_settings_->skate2));
                 ++grind_air_ticks_;
             }
         }

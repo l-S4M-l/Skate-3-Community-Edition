@@ -318,11 +318,14 @@ struct AirReckoningSettings {
     std::array<PhysicsModeFlags, 5> modes{}; // physics_mode easy, normal, hardcore, motorized, test (82DB1B08..1B78)
     // ==== Realistic Mod ==== HOST: x the air states' body spin speed (Reckoning1572) the heading turns by; 1 = TU3 (untouched)
     float host_spin_scale{1.f};
+    // S2 82BA3B20: the up vector goes to the landing normal along the straight line between them, not by a part of the angle.
+    bool skate2{};
     // skate-game physics/air_reckoning/settings.rs (physics_reckoning 7CE1B6B581709C6F,
     // physics_bodyspin 05EC9CB03A5B2EEE).
     static AirReckoningSettings load(const anim::StockCollections& d) {
         AirReckoningSettings s;
         s.ground_normal_smoothing = floats<4>(d, "physics_reckoning", "default", "GroundNormalSmoothing");
+        s.skate2 = d.physics_set() == PhysicsSet::skate2;
         s.max_up_angle_delta = graph20(d, "physics_reckoning", "Air_MaxUpVectAngleDelta");
         s.tilt_vs_rotation = graph16(d, "physics_reckoning", "TiltVsRotAir");
         s.tilt_vs_slope = graph16(d, "physics_reckoning", "TiltVsSlopeAir");
@@ -395,7 +398,13 @@ inline void air_reckoning_update(GroundOrientation& orientation, ReckoningFrames
     V4 target = ground_normal;
     if (std::fabs(wrapped) >= bits(0x40C8F61Eu))
         target = std::fabs(old_up[1]) < bits(0x3F7D70A4u) ? V4{0.f, 1.f, 0.f, 0.f} : V4{1.f, 0.f, 0.f, 0.f};
-    const V4 candidate = normalize4(limit_angle(target, old_up, maximum));
+    V4 candidate;
+    if (settings.skate2) {
+        for (std::size_t i = 0; i < 4; ++i) candidate[i] = std::fma(old_up[i], 1.f - input.normal_blend, ground_normal[i] * input.normal_blend);
+        candidate = normalize4(candidate);
+    } else {
+        candidate = normalize4(limit_angle(target, old_up, maximum));
+    }
     const float max_delta = settings.max_up_angle_delta.evaluate(length(input.com_to_deck));
     const V4 selected = std::fabs(wrap_fraction(angle_between(candidate, old_up))) > max_delta ? limit_angle(candidate, old_up, max_delta) : candidate;
     const V4 up = normalize_safe4(selected, old_up);

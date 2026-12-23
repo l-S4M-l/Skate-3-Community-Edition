@@ -70,7 +70,10 @@ Both functions read for every row. Numbers that come from the data files are in 
 | 8 | What an edge is (rail, wide rail, ledge) is felt with short lines reaching **7 cm** up and down. 82AEA0E0, 82AE9C90 | **4 cm**, plus a line across just above the edge that forbids the grind if it hits something. 82C20728, 82C20C08 | Edges with a rounded or lower top count as ledges; an edge with something lying on it can be ground | `skate2_lines` in `grind_core.*` |
 | 9 | Coming down near a rail, the search covers **2 m every way**, and any rail inside the lock distance counts, also one well below the landing point or a steep one. 82B8E4F0, 82B8F088 | 2 m to the sides, **0.5 m down, 4 m up**; a rail more than 0.4 m below the natural landing, or steeper than about 64°, is left alone. 82D69C00, 82D6A840 | Skate 2 pulls the skater down onto a low rail; Skate 3 finds rails higher up | `GrindAssistLimits::skate2` in `grind_core.*`, `box_*` in `grind_game.*` |
 | 10 | On a climbing rail the landing normal keeps its lean along the rail. 82B8F858 | It is turned square to the rail. 82D6AF58 with 82C1E170 | How the board is set down on a sloped rail | `grind_landing_normal` in `grind_core.*` |
-| 11 | Scoring the landings: a rail missed near by costs by its plain distance; the surface under the landing counts for a grind too, so over ground nobody can ride the skater lands to his own up vector. 82B8D8E0, 82B8E640 | The distance is stretched when the lock is short (`GrindLockDist` of the difficulty), and a grind skips the surface test. 82D68FE8, 82D69D68 | Which way a jump is steered when a rail is close | `skate2_scores` in `air_trajectory.*` |
+| 11 | Scoring the landings: a rail missed near by costs by its plain distance; the surface under the landing counts for a grind too, so over ground nobody can ride the skater lands to his own up vector. 82B8D8E0, 82B8E640 | The distance is stretched when the lock is short (`GrindLockDist` of the difficulty), and a grind skips the surface test. 82D68FE8, 82D69D68 | Which way a jump is steered when a rail is close | `SelectorSettings::skate2` in `air_trajectory.*` |
+| 12 | A fall for which no predicted path finds ground goes on as it was: the board leads. 82B5B878 | Switches to the body's own arc and says the landing is 4 seconds away. 82D346C0 | Only falls of more than 40 m or 4 s | the same flag |
+| 13 | In the air the skater's up goes to the landing normal along the **straight line** between the two. 82BA3B20 | By a part of the **angle**. 82D8DBD8 | Turning towards a steep landing starts slower: at 90 degrees 6.3 instead of 9 degrees in the first tick | `AirReckoningSettings::skate2` in `air_reckoning.hpp` |
+| 14 | The board is turned towards a rail before it lands (the last 16 frames) by yaw and roll only, the yaw about the skater's own up; the heading is read one predicted frame earlier. 82B94438, 82992658, 82B93F68 | Also pitched for slides, the yaw about the rail's normal. 82D72810 with 82D71BB0, 82BDCFB0, 82D723D0 | Slides on a sloped rail land less lined up | `Settings::skate2` in `grind_air_adjust.hpp` |
 
 ### What Skate 2 does not have
 
@@ -108,5 +111,17 @@ Same steps in the same order; what differs is the numbers, which the data brings
 - **Close, not the same**: near a standstill (under 0.1 m/s) Skate 3 keeps the way the grind was going (82D87460), Skate 2 does not (82BA1E08). Not
   built: a grind that slow ends by itself. While grinding, Skate 3 also moves the skater's parts to another collision group (82C090C0); OPEN with
   the rest of the collision groups.
+- **Air**: the two air states 82B5D238, 82B5B878 / 82D35C58, 82D346C0 apart from row 12, enter and leave 82B5C758, 82B5B250, 82B5CF58 / 82D352D0,
+  82D34388, 82D35920, the landing target 82B5CB80 / 82D35508, the speed after a pop 82B5BE28 / 82D34BC0, body spin 82B95FF8 / 82D8BF58 and how
+  much of it 82B5D718 / 82D360B0, flips of the body 82BA5680, 82B5D5C8 / 82D8EC70, 82D35F40 (Skate 3's perfect flips and easy spins are off through
+  the data), the skater's axes in the air 82BA5278, 82BA4078, 82BA4650 / 82D8D688, 82D8C4F8, 82D8C868. The predictor: launch 82B8C288 / 82D67848,
+  the fan of paths 82B8BE00 / 82D67320, picking the winner 82B8D120, 82B8D570, 82B8D690 / 82D68800, 82D68C80, 82D68DA0, walls 82B8DFB8, 82B8D3D0 /
+  82D69790, 82D68AF0, vert 82B8C6D0 / 82D67D08, rails 82B8EC20, 82B8E808, 82B8E9F8, 82AE89A0 / 82D6A398, 82D69F80, 82D6A168, 82C1F310. The speed
+  at touch-down 82B5CFD0 / 82D35998. The board's turn towards a rail apart from row 14: 82B93100, 82B93248, 82B93AF0, 82B94060, 82B94188, 82B93940,
+  82B94710, 82992A60 / 82D712E0, 82D71430, 82D71F40, 82D724E8, 82D72610, 82D71D50, 82D72B40, 82BDD630.
+- **Not reached here**: Skate 3 can hold the time in the air (bit 3 of its Processed 2468; Skate 2 cannot). Nothing in Community Edition sets it.
+- **Not built, off the board**: Skate 2 starts a running jump onto the board at a fixed speed (`RunMount` 5 m/s ahead and 1.6 up, `SprintMount` 7
+  and 1.8; 82B5B440). Both marks come from its off-board states, which are not used here (section 1). Skate 3 instead cuts the upward speed of
+  someone coming off his feet to 0.65 of it, at most 3 m/s (82D34388); that stays, since it belongs to Skate 3's off-board states.
 - **Clips**: start, end and hand-over of a clip 82AB7340, 82AB78F8, 82ABCC60 / 82BB4B38, 82BB5188, 82BBB910. Skate 3 only adds its posture and
   two blend options.

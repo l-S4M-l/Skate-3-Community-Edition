@@ -6,6 +6,7 @@
 // Exits 0 (skip) when the private trace, db.big or the University package is absent.
 // Always runs the data-free park-grind and grind-friction checks first; with a fourth argument (the user's TU3 image,
 // tu3-mapped.bin) the friction check also reads TU3's own material table and constants (research/GRIND_FRICTION.md).
+#include "grind_air_adjust.hpp"
 #include "grind_state.hpp"
 #include "skate3/deck_lab.hpp"
 #include "skate3/anim/stock_collections.hpp"
@@ -812,7 +813,7 @@ int run() {
         s.trajectory_max_time = 4.f;
         s.trajectory_max_drop = 40.f;
         s.surface_unrideable_score = -200000.f;
-        s.skate2_scores = skate2;
+        s.skate2 = skate2;
         tr::SelectorInput in;
         in.gravity = {0, -9.8f, 0, 0};
         in.ground_normal = {0, 1, 0, 0};
@@ -832,6 +833,63 @@ int run() {
         return selector.selection() ? selector.selection()->landing_normal : V{};
     };
     expect(landing_normal(true) == V{1, 0, 0, 0} && landing_normal(false) == V{0, 1, 0, 0}, "the surface under a grind");
+    // Falling with no ground anywhere: after the predictions come back empty Skate 3 follows the body's arc, Skate 2 the board.
+    const CollisionWorld nothing{CollisionAsset{}};
+    const tr::TrajectoryWorld empty(nothing);
+    const auto follows_body = [&](bool skate2) {
+        tr::SelectorSettings s;
+        s.trajectory_max_time = 4.f;
+        s.trajectory_max_drop = 40.f;
+        s.trajectory_error_start = 0.25f;
+        s.trajectory_error_end = 1.2f;
+        s.skate2 = skate2;
+        tr::AirTrajectoryRuntime runtime(s);
+        tr::PhysicsAirFrame frame;
+        frame.previous_physics_state_2504 = 100;
+        frame.previous_physics_category_2516 = 100;
+        frame.frames_since_jump_correction_2576 = 1000;
+        tr::SelectorInput in;
+        in.gravity = {0, -9.8f, 0, 0};
+        in.ground_normal = in.reference_up = {0, 1, 0, 0};
+        tr::LaunchInfo info;
+        info.start_velocity = {0, 0, 4, 0};
+        info.trajectory_count = 1;
+        tr::PhysicsAirTrajectory air;
+        air.enter(frame);
+        for (int tick = 0; tick < 2; ++tick) air.advance(frame, info, in, V{0, 1, 0, 0}, runtime, empty);
+        return air.use_centre_of_mass_velocity();
+    };
+    expect(follows_body(false) && !follows_body(true), "a fall into nothing");
+    // The board turned towards a rail in the air. A 50-50 is grind type 3 in Skate 2 and 4 in Skate 3, and that number also
+    // picks the frame its heading comes from. A slide pitches the board only in Skate 3; the yaw is about the skater's up in
+    // Skate 2, about the normal of the climbing rail in Skate 3.
+    namespace ga = skate3::viewer::reference::grind_air;
+    for (const bool skate2 : {false, true}) {
+        ga::Settings s;
+        s.frames_2704 = 8;
+        s.types_0.fill({90.f, 30.f, 1.f, 1.f, 0});
+        s.types_0[4] = {0.f, 16.f, 1.f, 1.f, 2};
+        s.max_angle_delta_36 = 6.f;
+        s.skate2 = skate2;
+        ga::State g;
+        g.time_2368.fill(2.f);
+        for (std::size_t i = 0; i < g.heading_2408.size(); ++i) g.heading_2408[i] = static_cast<float>(i);
+        g.first_contact_time_2700 = 2.f;
+        ga::Processed p;
+        ga::select_grind(g, s, p);
+        expect(g.type_2680 == 4 && g.heading_2688 == (skate2 ? 3.f : 4.f), "the heading of a 50-50 in the air");
+        g.type_2680 = 3;
+        g.contact_2676 = 0;
+        p.board_64[0] = {0.98006658f, 0.19866933f, 0.f, 0.f};
+        ga::Out turn;
+        ga::update_angle(g, s, p, turn);
+        expect((turn.angles_32[2] == 0.f) == skate2, "the pitch towards a slide");
+        turn.axis_0 = {0.f, 0.6f, 0.8f, 0.f};
+        turn.angles_32 = {0.f, 1.57079633f, 0.f, 0.f};
+        const V across = ga::skeleton_offset(turn, skate3::viewer::reference::kIdentity, skate3::viewer::reference::kIdentity, V{0, 0, 1, 0}, V{}, skate2)[0];
+        const V expected = skate2 ? V{0, 0, -1, 0} : V{0, -0.6f, -0.8f, 0};
+        for (std::size_t i = 0; i < 3; ++i) expect(std::fabs(across[i] - expected[i]) < 1e-5f, "the yaw towards a climbing rail");
+    }
     return failures;
 }
 } // namespace skate2_checks
