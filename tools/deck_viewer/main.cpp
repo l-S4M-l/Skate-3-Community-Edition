@@ -18318,11 +18318,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // ==== online chat ==== the chat prompt has the keyboard this frame (it is typed over the running game): the keys are
             // letters, so a keyboard-driven pad holds nothing and the game's own keys (exposure, the vote's 1..4, Enter) are not read.
             const bool online_chat_keys=menu&&(menu->chat_typing()||menu->demo_name_typing()); // (==== demo names ==== Rename Demo too)
-            if(skate3::render::verbose_log()){ // ==== verbose log ==== the log on disk every second (a game closed on a hang keeps it);
+            {static auto log_flushed=now; // the log on disk every second (a game that crashes, or is closed on a hang, keeps it)
+             if(now-log_flushed>=std::chrono::seconds(1)){log_flushed=now;std::cout.flush();}}
+            if(skate3::render::verbose_log()){ // ==== verbose log ====
                 // every 10 s a VERBOSE line: the time of day, the frame rate, the game's ticks, the memory left
-                static auto verbose_flushed=now,verbose_since=now;static std::uint64_t verbose_frames=0;
+                static auto verbose_since=now;static std::uint64_t verbose_frames=0;
                 ++verbose_frames;
-                if(now-verbose_flushed>=std::chrono::seconds(1)){verbose_flushed=now;std::cout.flush();}
                 if(const double s=std::chrono::duration<double>(now-verbose_since).count();s>=10.){
                     MEMORYSTATUSEX memory{};memory.dwLength=sizeof(memory);GlobalMemoryStatusEx(&memory);
                     SYSTEMTIME t{};GetLocalTime(&t);
@@ -26799,7 +26800,20 @@ static int deck_viewer_main(int argc,char** argv){
     }
     // ==== playtest ==== F1 hides the console window run.bat opened (DebugViewer): a crash or error exit shows it again, so the
     // launcher's error message and pause are never left in a hidden window.
-    SetUnhandledExceptionFilter([](EXCEPTION_POINTERS*)->LONG{if(const HWND c=GetConsoleWindow())ShowWindow(c,SW_SHOW);return EXCEPTION_CONTINUE_SEARCH;});
+    // ==== gpu compatibility ==== and the log says what crashed and in which file (a graphics driver's DLL, an overlay's, the game's own),
+    // with the lines before it: the log is buffered, and a crash used to lose the last of them. (Not every end comes here: one that
+    // Windows or the C++ runtime forces, a damaged heap say, only leaves the log of a second before.)
+    ULONG crash_stack=65536;SetThreadStackGuarantee(&crash_stack); // (what the lines below need after a stack overflow)
+    SetUnhandledExceptionFilter([](EXCEPTION_POINTERS* crash)->LONG{
+        if(const HWND c=GetConsoleWindow())ShowWindow(c,SW_SHOW);
+        const void* const at=crash->ExceptionRecord->ExceptionAddress;
+        HMODULE module=nullptr;char file[MAX_PATH]="?";
+        if(GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,static_cast<LPCWSTR>(at),&module))GetModuleFileNameA(module,file,MAX_PATH);
+        const char* const name=std::strrchr(file,'\\')?std::strrchr(file,'\\')+1:file; // (the name alone: the path can hold the player's name)
+        std::printf("\nCRASH code=0x%08lX in %s+0x%llX thread=%lu\n",crash->ExceptionRecord->ExceptionCode,name,
+                    static_cast<unsigned long long>(static_cast<const char*>(at)-reinterpret_cast<const char*>(module)),GetCurrentThreadId());
+        std::fflush(stdout);
+        return EXCEPTION_CONTINUE_SEARCH;});
     FreePlaySession session;
     std::vector<std::string> arguments(argv,argv+argc);std::optional<MapTravelRequest> arrival;std::vector<std::string> saved_arguments;std::shared_ptr<void> carried_window,carried_renderer;std::unique_ptr<viewer::host::PauseMenuHost> carried_loader;
     if(const int code=demo_launch(arguments);code>=0)return code; // ==== demo files ==== a demo starts the game its own way

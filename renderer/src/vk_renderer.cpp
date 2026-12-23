@@ -243,9 +243,17 @@ const std::uint32_t shadow_post_frag_spv[] =
 
 void check(VkResult r, const char* what) {
     if (r != VK_SUCCESS) {
-        char message[256];
-        std::snprintf(message, sizeof message, "Vulkan: %s failed (VkResult %d)", what, static_cast<int>(r));
-        throw std::runtime_error(message);
+        // ==== gpu compatibility ==== the message box shows this: the three a player can do something about say what
+        const char* const help = r == VK_ERROR_DEVICE_LOST
+            ? "\n\nThe graphics card stopped answering and Windows restarted its driver. Install the latest graphics driver, take any overclock off the card, "
+              "and try lower graphics settings. If it comes back, turn on Verbose Logging (launcher, Settings), play until it happens and send the log."
+            : r == VK_ERROR_OUT_OF_DEVICE_MEMORY
+            ? "\n\nThe graphics card ran out of memory. Lower Resolution Scale and Anti-Aliasing (resolution_scale and msaa in config.ini), and close other "
+              "games, browsers and recording programs."
+            : r == VK_ERROR_OUT_OF_HOST_MEMORY
+            ? "\n\nThe PC ran out of memory. Close other programs and try again."
+            : "";
+        throw std::runtime_error("Vulkan: " + std::string(what) + " failed (VkResult " + std::to_string(static_cast<int>(r)) + ")" + help);
     }
 }
 
@@ -2042,6 +2050,13 @@ struct VulkanRenderer::Impl {
     PFN_vkGetPipelineExecutablePropertiesKHR get_pipeline_executables = nullptr;
     PFN_vkGetPipelineExecutableStatisticsKHR get_pipeline_statistics = nullptr;
     PFN_vkGetQueueCheckpointDataNV get_checkpoint_data = nullptr;
+    // ==== gpu compatibility ==== the same for a card without NVIDIA's markers: VK_AMD_buffer_marker writes the last pass the card has
+    // reached, and the last with everything before it done, into host memory (two words). Intel's Windows driver has neither: the pass timestamps that came back.
+    // VK_EXT_device_fault (AMD, NVIDIA), always on where the driver has it: what the driver knows about the loss.
+    PFN_vkCmdWriteBufferMarkerAMD cmd_write_marker = nullptr;
+    PFN_vkGetDeviceFaultInfoEXT get_fault_info = nullptr;
+    Buffer marker_buffer;
+    const volatile std::uint32_t* marker_words = nullptr;
     std::uint64_t checkpoint_frame = 0;
     VkDescriptorSetLayout ui_set_layout = VK_NULL_HANDLE;
     VkDescriptorPool ui_pool = VK_NULL_HANDLE;
@@ -2178,16 +2193,61 @@ struct VulkanRenderer::Impl {
         check(vkCreateWin32SurfaceKHR(instance, &s, nullptr, &surface), "vkCreateWin32SurfaceKHR");
     }
 
+    // ==== gpu compatibility ==== what the game cannot do without and this card does not have ("": nothing); `driver` is filled too
+    static std::string card_lacks(VkPhysicalDevice d, const VkPhysicalDeviceProperties& props, VkPhysicalDeviceDriverProperties& driver) {
+        if (props.apiVersion < VK_API_VERSION_1_3)
+            return "its driver has Vulkan " + std::to_string(VK_API_VERSION_MAJOR(props.apiVersion)) + "." + std::to_string(VK_API_VERSION_MINOR(props.apiVersion)) + ", not 1.3";
+        VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+        p2.pNext = &driver;
+        vkGetPhysicalDeviceProperties2(d, &p2);
+        VkPhysicalDeviceVulkan12Features v12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+        VkPhysicalDeviceFeatures2 has{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        has.pNext = &v12;
+        vkGetPhysicalDeviceFeatures2(d, &has);
+        if (!v12.runtimeDescriptorArray || !v12.shaderSampledImageArrayNonUniformIndexing) return "no descriptor indexing";
+        if (!has.features.samplerAnisotropy) return "no sampler anisotropy";
+        if (props.limits.maxUniformBufferRange < sizeof(ShadowUniform))
+            return "its uniform buffers are too small (maxUniformBufferRange " + std::to_string(props.limits.maxUniformBufferRange) + " < " + std::to_string(sizeof(ShadowUniform)) + ")";
+        return {};
+    }
+    static void log_card(std::size_t n, VkPhysicalDevice d, const VkPhysicalDeviceProperties& props, const VkPhysicalDeviceDriverProperties& driver, const std::string& lacking) {
+        static constexpr const char* kinds[] = {"other", "integrated", "discrete", "virtual", "cpu"};
+        VkPhysicalDeviceMemoryProperties memory;
+        vkGetPhysicalDeviceMemoryProperties(d, &memory);
+        std::ostringstream line; // (one whole line: other threads log too)
+        line << "GPU " << n << " \"" << props.deviceName << "\" " << (props.deviceType < std::size(kinds) ? kinds[props.deviceType] : "?") << std::hex << " vendor=0x"
+             << props.vendorID << " device=0x" << props.deviceID << std::dec << " driver=\"" << driver.driverName << ' ' << driver.driverInfo << "\" (" << props.driverVersion
+             << ") vulkan=" << VK_API_VERSION_MAJOR(props.apiVersion) << '.' << VK_API_VERSION_MINOR(props.apiVersion) << '.' << VK_API_VERSION_PATCH(props.apiVersion) << " memory_mb=";
+        for (std::uint32_t i = 0; i < memory.memoryHeapCount; ++i)
+            line << (i ? "+" : "") << (memory.memoryHeaps[i].size >> 20) << (memory.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT ? "(card)" : "(system)");
+        line << " max_2d=" << props.limits.maxImageDimension2D << " max_allocations=" << props.limits.maxMemoryAllocationCount
+             << (lacking.empty() ? "" : " passed over: ") << lacking << '\n';
+        std::cout << line.str() << std::flush;
+    }
+
     void pick_device() {
         std::uint32_t n = 0;
         vkEnumeratePhysicalDevices(instance, &n, nullptr);
         std::vector<VkPhysicalDevice> devices(n);
         vkEnumeratePhysicalDevices(instance, &n, devices.data());
+        // ==== gpu compatibility ==== (research/GPU_COMPATIBILITY.md) SKATE3_GPU=N takes card N of the GPU lines (the first is 0). A card
+        // that lacks something the game needs is passed over for the next one, not picked and then refused; every card, and why it
+        // was passed over, is in the log and in the message when none is left.
+        const int wanted_card = [] { char* v = nullptr; std::size_t length = 0; int card = -1;
+            if (_dupenv_s(&v, &length, "SKATE3_GPU") == 0 && v && *v) card = std::atoi(v); std::free(v); return card; }();
         int best_score = -1;
-        for (VkPhysicalDevice d : devices) {
+        std::string refused;
+        for (std::size_t n_card = 0; n_card < devices.size(); ++n_card) {
+            const VkPhysicalDevice d = devices[n_card];
             VkPhysicalDeviceProperties props;
             vkGetPhysicalDeviceProperties(d, &props);
-            if (props.apiVersion < VK_API_VERSION_1_3) continue;
+            VkPhysicalDeviceDriverProperties driver{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+            const std::string lacking = card_lacks(d, props, driver);
+            log_card(n_card, d, props, driver, lacking);
+            if (!lacking.empty()) {
+                refused += std::string("\n- ") + props.deviceName + ": " + lacking;
+                continue;
+            }
             std::uint32_t qn = 0;
             vkGetPhysicalDeviceQueueFamilyProperties(d, &qn, nullptr);
             std::vector<VkQueueFamilyProperties> families(qn);
@@ -2198,9 +2258,17 @@ struct VulkanRenderer::Impl {
                 vkGetPhysicalDeviceSurfaceSupportKHR(d, i, surface, &present);
                 if ((families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && present) family = i;
             }
-            if (!family) continue;
-            const int score = props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 2
-                            : props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 1 : 0;
+            if (!family) {
+                refused += std::string("\n- ") + props.deviceName + ": it cannot show a picture in the game's window";
+                std::cout << "GPU " << n_card << " passed over: no graphics queue that can present to the window\n";
+                continue;
+            }
+            // (Mesa's Dozen, from the OpenCL and OpenGL Compatibility Pack, is Vulkan over Direct3D 12: it calls itself the same kind
+            // of card as the real driver beside it)
+            const int score = static_cast<int>(n_card) == wanted_card ? 9
+                            : driver.driverID == VK_DRIVER_ID_MESA_DOZEN ? 0
+                            : props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3
+                            : props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1;
             if (score > best_score) {
                 best_score = score;
                 physical = d;
@@ -2208,7 +2276,10 @@ struct VulkanRenderer::Impl {
                 device_name = props.deviceName;
             }
         }
-        if (!physical) throw std::runtime_error("Vulkan: no Vulkan 1.3 device with graphics+present support");
+        if (!physical)
+            throw std::runtime_error("No graphics card in this PC can run the game" + (refused.empty() ? std::string(" (Windows shows no card with a Vulkan driver).") : ":" + refused) +
+                "\n\nThe game needs Vulkan 1.3. Install the latest graphics driver from NVIDIA, AMD or Intel's own site (not the one Windows Update "
+                "installs) and try again. A card older than about 2016 (NVIDIA GTX 700, AMD R9 200, Intel 5th generation) may never have it.");
         vkGetPhysicalDeviceMemoryProperties(physical, &memory_properties);
         VkDeviceSize local_heap=0;
         for(std::uint32_t i=0;i<memory_properties.memoryHeapCount;++i)if(memory_properties.memoryHeaps[i].flags&VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)local_heap=std::max(local_heap,memory_properties.memoryHeaps[i].size);
@@ -2236,8 +2307,6 @@ struct VulkanRenderer::Impl {
         VkPhysicalDeviceFeatures2 supported{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
         supported.pNext = &v12;
         vkGetPhysicalDeviceFeatures2(physical, &supported);
-        if (!v12.runtimeDescriptorArray || !v12.shaderSampledImageArrayNonUniformIndexing || !supported.features.samplerAnisotropy)
-            throw std::runtime_error("Vulkan: device lacks descriptor indexing or sampler anisotropy");
         const bool uab_images = v12.descriptorBindingSampledImageUpdateAfterBind == VK_TRUE; // ==== texture limits ====
         shader_output_layer = v12.shaderOutputLayer == VK_TRUE; // ==== lamp volume ==== its layers in one draw (lamp_volume.vert)
         v12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
@@ -2245,9 +2314,18 @@ struct VulkanRenderer::Impl {
         v12.descriptorIndexing = VK_TRUE;
         v12.runtimeDescriptorArray = VK_TRUE;
         v12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
+        v12.separateDepthStencilLayouts = VK_TRUE; // (every 1.2 driver has it: VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL)
         v12.pNext = &v13;
         VkPhysicalDeviceFeatures2 enabled{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
         enabled.features.samplerAnisotropy = VK_TRUE;
+        enabled.features.shaderSampledImageArrayDynamicIndexing = supported.features.shaderSampledImageArrayDynamicIndexing; // (the menus' textures: a push constant's)
+        { // ==== gpu compatibility ==== SKATE3_ROBUST_BUFFERS=1 (diagnostic): a read past a buffer's end is 0, not a lost graphics card
+            char* v = nullptr; std::size_t env_length = 0;
+            const bool robust = _dupenv_s(&v, &env_length, "SKATE3_ROBUST_BUFFERS") == 0 && v && *v == '1';
+            std::free(v);
+            enabled.features.robustBufferAccess = robust ? VK_TRUE : VK_FALSE;
+            if (robust) std::cout << "ROBUST_BUFFERS on\n";
+        }
         // The culled map's visible ranges go out as one indirect call per cull mode when the device takes several draws per call;
         // otherwise one indirect call per range (research/RENDER_CULL_LOD.md).
         physical_features = supported.features;
@@ -2286,9 +2364,6 @@ struct VulkanRenderer::Impl {
                       << (!uab_allowed ? std::string("off (SKATE3_UPDATE_AFTER_BIND=0)") : uab_images ? std::to_string(uab) : std::string("unsupported"))
                       << ": " << (texture_arrays_uab ? "update-after-bind" : "plain") << " texture arrays of up to " << texture_array_limit << '\n';
         }
-        if (limits.maxUniformBufferRange < sizeof(ShadowUniform))
-            throw std::runtime_error("the GPU's uniform buffers are too small for the frame block (maxUniformBufferRange " +
-                                     std::to_string(limits.maxUniformBufferRange) + " < " + std::to_string(sizeof(ShadowUniform)) + ")");
         // Largest supported power of two not above the request, for colour and depth together.
         supported_samples_mask = (limits.framebufferColorSampleCounts & limits.framebufferDepthSampleCounts) | VK_SAMPLE_COUNT_1_BIT;
         samples = pick_samples(options.msaa_samples, supported_samples_mask);
@@ -2304,6 +2379,7 @@ struct VulkanRenderer::Impl {
             if (full_screen_exclusive) device_extensions.push_back(VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME);
         }
         bool checkpoints = false; // HOST diagnostic: SKATE3_GPU_CHECKPOINTS=1 or Verbose Logging (see cmd_set_checkpoint)
+        bool buffer_markers = false; // (... on a card without them: see cmd_write_marker)
         {
             char* env = nullptr;
             std::size_t env_size = 0;
@@ -2317,8 +2393,33 @@ struct VulkanRenderer::Impl {
                 checkpoints = std::any_of(available.begin(), available.end(), [](const VkExtensionProperties& e) {
                     return std::strcmp(e.extensionName, VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME) == 0;
                 });
+                buffer_markers = !checkpoints && std::any_of(available.begin(), available.end(), [](const VkExtensionProperties& e) {
+                    return std::strcmp(e.extensionName, VK_AMD_BUFFER_MARKER_EXTENSION_NAME) == 0;
+                });
                 if (checkpoints) device_extensions.push_back(VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME);
-                std::cout << "GPU_CHECKPOINTS " << (checkpoints ? "on" : "requested, but VK_NV_device_diagnostic_checkpoints is missing") << '\n';
+                if (buffer_markers) device_extensions.push_back(VK_AMD_BUFFER_MARKER_EXTENSION_NAME);
+                std::cout << "GPU_CHECKPOINTS " << (checkpoints ? "on" : buffer_markers ? "on (buffer markers)" : "no markers in this driver: a lost card is placed by its pass times") << '\n';
+            }
+        }
+        VkPhysicalDeviceFaultFeaturesEXT fault{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT}; // ==== gpu compatibility ====
+        {
+            std::uint32_t extension_count = 0;
+            vkEnumerateDeviceExtensionProperties(physical, nullptr, &extension_count, nullptr);
+            std::vector<VkExtensionProperties> available(extension_count);
+            vkEnumerateDeviceExtensionProperties(physical, nullptr, &extension_count, available.data());
+            char* v = nullptr; std::size_t env_length = 0; // SKATE3_DEVICE_FAULT=0: not asked for (to rule it out)
+            const bool wanted = !(_dupenv_s(&v, &env_length, "SKATE3_DEVICE_FAULT") == 0 && v && *v == '0');
+            std::free(v);
+            if (wanted && std::any_of(available.begin(), available.end(), [](const VkExtensionProperties& e) { return std::strcmp(e.extensionName, VK_EXT_DEVICE_FAULT_EXTENSION_NAME) == 0; })) {
+                VkPhysicalDeviceFeatures2 have{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+                have.pNext = &fault;
+                vkGetPhysicalDeviceFeatures2(physical, &have);
+                fault.deviceFaultVendorBinary = VK_FALSE;
+                if (fault.deviceFault) {
+                    device_extensions.push_back(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
+                    fault.pNext = enabled.pNext;
+                    enabled.pNext = &fault;
+                }
             }
         }
         VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR executable_info{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR};
@@ -2427,6 +2528,16 @@ struct VulkanRenderer::Impl {
             cmd_set_checkpoint = reinterpret_cast<PFN_vkCmdSetCheckpointNV>(vkGetDeviceProcAddr(device, "vkCmdSetCheckpointNV"));
             get_checkpoint_data = reinterpret_cast<PFN_vkGetQueueCheckpointDataNV>(vkGetDeviceProcAddr(device, "vkGetQueueCheckpointDataNV"));
             if (!cmd_set_checkpoint || !get_checkpoint_data) cmd_set_checkpoint = nullptr, get_checkpoint_data = nullptr;
+        }
+        if (fault.deviceFault) get_fault_info = reinterpret_cast<PFN_vkGetDeviceFaultInfoEXT>(vkGetDeviceProcAddr(device, "vkGetDeviceFaultInfoEXT"));
+        if (buffer_markers) {
+            marker_buffer = make_buffer(2 * sizeof(std::uint32_t), VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            void* words = nullptr;
+            check(vkMapMemory(device, marker_buffer.memory, 0, VK_WHOLE_SIZE, 0, &words), "vkMapMemory(crash markers)");
+            std::memset(words, 0, 2 * sizeof(std::uint32_t));
+            marker_words = static_cast<const volatile std::uint32_t*>(words);
+            cmd_write_marker = reinterpret_cast<PFN_vkCmdWriteBufferMarkerAMD>(vkGetDeviceProcAddr(device, "vkCmdWriteBufferMarkerAMD"));
+            if (!cmd_write_marker) marker_words = nullptr;
         }
         if (shader_stats) {
             get_pipeline_executables = reinterpret_cast<PFN_vkGetPipelineExecutablePropertiesKHR>(vkGetDeviceProcAddr(device, "vkGetPipelineExecutablePropertiesKHR"));
@@ -2540,8 +2651,8 @@ struct VulkanRenderer::Impl {
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.commandBufferCount = 1;
         submit.pCommandBuffers = &cb;
-        check(vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE), "vkQueueSubmit(upload)");
-        check(vkQueueWaitIdle(queue), "vkQueueWaitIdle(upload)");
+        check_card(vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE), "vkQueueSubmit(upload)");
+        check_card(vkQueueWaitIdle(queue), "vkQueueWaitIdle(upload)");
         vkFreeCommandBuffers(device, command_pool, 1, &cb);
     }
 
@@ -11223,14 +11334,63 @@ struct VulkanRenderer::Impl {
         vkCmdPipelineBarrier2(cb, &dep);
     }
 
+    // ==== gpu compatibility ==== a lost card, in every log: where the game heard of it, how far its frames were, and what the driver
+    // says (VK_EXT_device_fault): the kind of fault and the address that was touched, or nothing of either for a card that hung.
+    void report_fault(const char* where) {
+        std::cout << "GPU_LOST at " << where << " frame=" << stream_frame_counter << " compiling_sets=" << map_pending.size() << " shader_set=0x" << std::hex << map_variant_in_use
+                  << std::dec << (map_base_stand_in ? " (stand-in base)" : "") << shader_log_memory() << '\n' << std::flush;
+        if (!get_fault_info) return;
+        VkDeviceFaultCountsEXT counts{VK_STRUCTURE_TYPE_DEVICE_FAULT_COUNTS_EXT};
+        VkDeviceFaultInfoEXT info{VK_STRUCTURE_TYPE_DEVICE_FAULT_INFO_EXT};
+        if (get_fault_info(device, &counts, nullptr) < 0) return;
+        std::vector<VkDeviceFaultAddressInfoEXT> addresses(counts.addressInfoCount);
+        std::vector<VkDeviceFaultVendorInfoEXT> vendor(counts.vendorInfoCount);
+        counts.vendorBinarySize = 0;
+        info.pAddressInfos = addresses.data();
+        info.pVendorInfos = vendor.data();
+        if (get_fault_info(device, &counts, &info) < 0) return;
+        static constexpr const char* kinds[] = {"none", "read of a bad address", "write to a bad address", "run of a bad address", "instruction pointer (unknown)",
+                                                "instruction pointer (invalid)", "instruction pointer (fault)"};
+        std::cout << "GPU_FAULT \"" << info.description << "\" addresses=" << counts.addressInfoCount << " driver_codes=" << counts.vendorInfoCount << '\n' << std::hex;
+        for (std::uint32_t i = 0; i < counts.addressInfoCount; ++i)
+            std::cout << "GPU_FAULT " << (static_cast<std::size_t>(addresses[i].addressType) < std::size(kinds) ? kinds[addresses[i].addressType] : "?") << " 0x"
+                      << addresses[i].reportedAddress << " (within 0x" << addresses[i].addressPrecision << ")\n";
+        for (std::uint32_t i = 0; i < counts.vendorInfoCount; ++i)
+            std::cout << "GPU_FAULT driver: \"" << vendor[i].description << "\" code 0x" << vendor[i].vendorFaultCode << " data 0x" << vendor[i].vendorFaultData << '\n';
+        std::cout << std::dec << std::flush;
+    }
+    void check_card(VkResult r, const char* what) { // check(), with the report above for a lost card
+        if (r == VK_ERROR_DEVICE_LOST) report_checkpoints(what);
+        check(r, what);
+    }
+
     // HOST diagnostic (SKATE3_GPU_CHECKPOINTS=1 or Verbose Logging): after a device loss, the last checkpoint each pipeline stage reached
     // (marker = draw() frame * 64 + pass, see the `checkpoint` calls in draw()).
     void report_checkpoints(const char* where) {
-        if (!get_checkpoint_data) return;
+        report_fault(where); // ==== gpu compatibility ====
         static constexpr const char* names[] = {"frame begin", "shadow cascades", "world shadow", "ribbon pre-mark", "scene begin",
                                                 "map opaque", "props", "map blend", "DMO ghost", "park foreground", "skater", "board",
                                                 "collision / debug lines", "ribbons", "gizmo", "labels", "scene end (marks, edge)",
                                                 "bloom / post effects", "UI", "present", "frame end", "paint bloom", "fisheye", "FE blur"};
+        const auto name = [](std::size_t pass) { return pass < std::size(names) ? names[pass] : "?"; };
+        if (marker_words) // ==== gpu compatibility ==== (a card without NVIDIA's markers)
+            for (int i = 0; i < 2; ++i) {
+                const std::uint32_t marker = marker_words[i];
+                std::cout << "GPU_CHECKPOINT " << (i ? "everything is done before" : "the card has reached") << " frame " << marker / 64 << " pass " << marker % 64 << ' ' << name(marker % 64)
+                          << " (recording frame " << checkpoint_frame << ")\n";
+            }
+        else if (!get_checkpoint_data && passes_pool) // the passes whose timestamps never came back (Intel's Windows driver has no markers)
+            for (std::uint32_t slot = 0; slot < frames_in_flight; ++slot) {
+                std::string finished, waiting;
+                for (std::uint32_t n = 0; n < pass_marks; ++n) {
+                    if (!passes_written[slot][n]) continue;
+                    std::uint64_t t = 0;
+                    (vkGetQueryPoolResults(device, passes_pool, slot * pass_marks + n, 1, sizeof t, &t, sizeof t, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS ? finished : waiting)
+                        += std::string(" ") + std::to_string(n) + ":" + name(n);
+                }
+                std::cout << "GPU_CHECKPOINT frame slot " << slot << (slot == frame ? " (the next to record)" : "") << " reached, with everything before it done [" << finished << " ] not reached [" << waiting << " ]\n";
+            }
+        if (!get_checkpoint_data) { std::cout.flush(); return; }
         std::uint32_t count = 0;
         get_checkpoint_data(queue, &count, nullptr);
         std::vector<VkCheckpointDataNV> data(count, VkCheckpointDataNV{VK_STRUCTURE_TYPE_CHECKPOINT_DATA_NV});
@@ -11240,7 +11400,7 @@ struct VulkanRenderer::Impl {
             const auto marker = reinterpret_cast<std::uintptr_t>(data[i].pCheckpointMarker);
             const std::size_t pass = marker % 64;
             std::cout << "GPU_CHECKPOINT stage 0x" << std::hex << static_cast<std::uint32_t>(data[i].stage) << std::dec << " frame "
-                      << marker / 64 << " pass " << pass << ' ' << (pass < sizeof names / sizeof *names ? names[pass] : "?") << '\n';
+                      << marker / 64 << " pass " << pass << ' ' << name(pass) << '\n';
         }
         std::cout.flush();
     }
@@ -11287,9 +11447,12 @@ struct VulkanRenderer::Impl {
             ++timing_intervals;
         }
         const auto budget_began = std::chrono::steady_clock::now(); // ==== gpu load ====
-        const VkResult fence_waited = vkWaitForFences(device, 1, &in_flight[frame], VK_TRUE, UINT64_MAX);
-        if (fence_waited == VK_ERROR_DEVICE_LOST) report_checkpoints("vkWaitForFences");
-        check(fence_waited, "vkWaitForFences");
+        VkResult fence_waited = vkWaitForFences(device, 1, &in_flight[frame], VK_TRUE, UINT64_MAX);
+        // ==== gpu compatibility ==== SKATE3_TEST_GPU_LOST=N (test aid): frame N ends as on a lost card, for the report and the way out
+        static const std::uint64_t lost_at = [] { char* v = nullptr; std::size_t n = 0; std::uint64_t at = 0;
+            if (_dupenv_s(&v, &n, "SKATE3_TEST_GPU_LOST") == 0 && v) at = std::strtoull(v, nullptr, 10); std::free(v); return at; }();
+        if (lost_at && checkpoint_frame == lost_at) fence_waited = VK_ERROR_DEVICE_LOST, get_fault_info = nullptr; // (only a lost card may be asked)
+        check_card(fence_waited, "vkWaitForFences");
         { // ==== gpu load ==== a GPU-bound frame (draw waited on the GPU): sample budget_ratio
             const auto waited = std::chrono::steady_clock::now() - budget_began;
             const bool display_paced = present_mode == VK_PRESENT_MODE_FIFO_KHR || present_mode == VK_PRESENT_MODE_FIFO_RELAXED_KHR; // vsync waits are not GPU work
@@ -11720,6 +11883,11 @@ struct VulkanRenderer::Impl {
         ++checkpoint_frame;
         const auto checkpoint = [&](std::uintptr_t pass) { // HOST diagnostic (report_checkpoints): marker = frame * 64 + pass
             if (cmd_set_checkpoint) cmd_set_checkpoint(cb, reinterpret_cast<const void*>(static_cast<std::uintptr_t>(checkpoint_frame * 64 + pass)));
+            if (cmd_write_marker) { // ==== gpu compatibility ====
+                const auto marker = static_cast<std::uint32_t>(checkpoint_frame * 64 + pass);
+                cmd_write_marker(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, marker_buffer.buffer, 0, marker);
+                cmd_write_marker(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, marker_buffer.buffer, sizeof marker, marker);
+            }
             if (passes_pool && pass < pass_marks) { // SKATE3_GPU_PASSES
                 vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, passes_pool, static_cast<std::uint32_t>(frame * pass_marks + pass));
                 passes_written[frame][pass] = true;
@@ -13303,8 +13471,7 @@ struct VulkanRenderer::Impl {
         const auto recorded_at = timing_clock::now();
         last_record_ms = timing_ms(record_began, recorded_at);
         const VkResult submitted = vkQueueSubmit2(queue, 1, &submit, in_flight[frame]);
-        if (submitted == VK_ERROR_DEVICE_LOST) report_checkpoints("vkQueueSubmit2");
-        check(submitted, "vkQueueSubmit2");
+        check_card(submitted, "vkQueueSubmit2");
         ++stream_frame_counter; // world texture streaming: the retire clock (stream_frame_begin)
 
         VkPresentInfoKHR present{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
@@ -13360,7 +13527,7 @@ struct VulkanRenderer::Impl {
         else check(presented, "vkQueuePresentKHR");
 
         if (capture) {
-            check(vkWaitForFences(device, 1, &in_flight[submitted_frame], VK_TRUE, UINT64_MAX), "vkWaitForFences(capture)");
+            check_card(vkWaitForFences(device, 1, &in_flight[submitted_frame], VK_TRUE, UINT64_MAX), "vkWaitForFences(capture)");
             void* mapped = nullptr;
             check(vkMapMemory(device, readback.memory, 0, capture_bytes, 0, &mapped), "vkMapMemory(readback)");
             capture->width = captured.width;
@@ -13472,6 +13639,7 @@ struct VulkanRenderer::Impl {
             if (timing_pool) vkDestroyQueryPool(device, timing_pool, nullptr);
             if (budget_pool) vkDestroyQueryPool(device, budget_pool, nullptr); // ==== gpu load ====
             if (passes_pool) vkDestroyQueryPool(device, passes_pool, nullptr);
+            destroy(marker_buffer); // ==== gpu compatibility ====
             if (stats_pool) vkDestroyQueryPool(device, stats_pool, nullptr);
             if (map_fragment_pool) vkDestroyQueryPool(device, map_fragment_pool, nullptr);
             if (blur_layout) vkDestroyPipelineLayout(device, blur_layout, nullptr);
