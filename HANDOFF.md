@@ -36,14 +36,12 @@ LAUNCHER: THE SQUASHED UPDATES ROW; PAGES SCROLL INSTEAD OF SQUASHING (2026-12-2
   the sidebar's buttons cover part of the logo, and some Home and Cosmetic Builder texts are cut off sideways.
 - State: pushed to main; players get it with the next launcher build.
 CHALLENGE PACKS: A 1-UP'S OWN ROUND STARTS, A DESCRIPTION AND A PICTURE; NO ROWS FOR WORLDS YOU DO NOT HAVE (2026-12-23, branch
-  `challenge-pack-rounds`, side session of Core: S3CE; user: "fully revamp the carnival pack dlc 1ups and give it a name and stuff get it
-  going"). docs/MODDING.md "Challenge packs", research/modding/CUSTOM_CHALLENGES.md "Round starts, text and pictures".
+  `challenge-pack-rounds`, side session of Core: S3CE). docs/MODDING.md "Challenge packs", research/modding/CUSTOM_CHALLENGES.md "Round starts, text and pictures".
 - `"starts"`: a pack's 1-Up moves to its next start each round, as the game's own do (it played every round at one start). Better Party
   Play's Round row picks one. Online the same; only packs with `starts` get a new online key.
 - `"description"`, `"picture"`: shown in the details panel of Party Play's map and the Online Challenge Map. `"worlds"`: the same for a
   world's row in the Challenge Map's Locations (a DLC world with placeholder text).
 - Party Play listed a pack's challenge whose world is not installed, and Start did nothing; it is not listed now (online already did that).
-- The carnival 1-Up itself is a local .sce on the user's PC and never goes to GitHub (the DLC is an unreleased prototype).
 - Checked: full build clean on the merged tree, ctest -E world_query_candidate 268 / 268 (`challenge_packs`: the format, pictures outside
   the pack refused, three rounds at three spots, the online key); launcher tests/test_challenges.py. Hidden games of a three-start pack on
   a DLC world: Party Play with 2 and 4 players to the results (letters, bails, time up, equal scores, elimination, a winner), a chosen
