@@ -103,6 +103,8 @@ PICKED COLOURS ARE SEEN AS PICKED: DARK CUSTOM HAIR NO LONGER TURNS BEIGE (2026-
   black olive and dark brown orange. Only saved custom colours whose old code was under #333333 change by this, to the truer highlight.
 - Checked: ctest custom_cosmetics (new: near black dark in both tones, a preset's own tint keeps its two tones); in Edit Skater, hidden.
 - Not checked: the skin and clothing sliders by eye in the game (same code path as the hair).
+- State: on main, pushed 2026-12-23 after HDR and the street objects fix. On top of those two: build/game Release, all targets, no warnings; ctest -E
+  world_query_candidate 271 / 271. In the game on the hair, man and woman: near black, dark brown, blonde, red beside the game's black and brown.
 DRIFTY'S GITHUB MAIN f91263c9 MERGED (2026-12-23, branch `drifty-merge-dec23` from CE main 340e7dc2, worktree
   `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "merge driftys commits then push main")
 - Drifty's 30 commits since aa9de6c3: graphics card compatibility (AMD, Intel, a full card, a lost card), Shader Safe Mode, other players' trucks,
