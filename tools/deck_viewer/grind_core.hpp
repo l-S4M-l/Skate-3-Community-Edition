@@ -306,6 +306,9 @@ struct GrindAssistLimits {
     std::array<float, 4> ledge_scalars{};
     float tip_scalar{}, maximum_adjust_angle{};
     std::array<float, 2> deck_dimensions{};
+    // S2 82B8F088: no gate on a rail below the natural landing or a steep one, no lock floor, and the penalty reads the
+    // plain distance (S2 82B8E640), so no effective lock is reported.
+    bool skate2 = false;
 };
 std::vector<std::size_t> trajectory_box_filter(const std::vector<std::size_t>& indices, const std::vector<Primitive>& primitives,
                                                const V& takeoff);
@@ -318,10 +321,11 @@ std::optional<V> admitted_displacement(const trajectory::Prediction& prediction,
                                        const Primitive& edge, const V& reference_velocity, const V& processed_592,
                                        const GrindSurfaceEvidence& surface, const GrindAssistLimits& limits,
                                        std::optional<float>& effective_lock_distance);
-V grind_landing_normal(const V& direction, const V& velocity, const V& support, float velocity_scalar, float maximum_angle_degrees);
+V grind_landing_normal(const V& direction, const V& velocity, const V& support, float velocity_scalar, float maximum_angle_degrees,
+                       bool skate2 = false); // S2 82B8F858 keeps the lean along the rail (no 82C1E170)
 void apply_admitted_target(trajectory::Prediction& prediction, const GrindTrajectoryCandidate& candidate, const V& correction,
                            const V& support_normal, const V& reference_velocity, float maximum_adjust,
-                           float landing_velocity_scalar, float landing_max_angle);
+                           float landing_velocity_scalar, float landing_max_angle, bool skate2 = false);
 
 // ---- physics/grind_forces.rs ----
 namespace forces {

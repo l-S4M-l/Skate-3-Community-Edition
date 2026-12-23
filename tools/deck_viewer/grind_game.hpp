@@ -37,7 +37,8 @@ struct TrajectoryGrindSettings {
     GrindAssistLimits limits{};
     PointGraph<8> height{};
     float padding{}, maximum_adjust{}, velocity_scalar{}, max_angle{}, score{}, truck_distance{}, penalty_domain{};
-    bool skate2_lines = false; // InvestigationInput::skate2_lines
+    // The box searched around the landing point: metres to each side, below and above (S3 82D69C00).
+    float box_side = 2.f, box_below = 0.5f, box_above = 4.f;
     static TrajectoryGrindSettings load(const anim::StockCollections& data);
     // Settings::evaluate. `nearby` is the retained 82D69D68 query result.
     trajectory::GrindEvaluation evaluate(trajectory::Prediction& prediction, bool acquire, const trajectory::TrajectoryWorld& world,

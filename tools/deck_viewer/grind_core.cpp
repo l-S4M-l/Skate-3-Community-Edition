@@ -1166,28 +1166,30 @@ V clamp_angle(const V& target, const V& reference_vector, float limit) {
     return scale(madd(cross(q, madd(reference_vector, cos, cross(q, reference_vector))), 2.f, reference_vector), t_length(target));
 }
 } // namespace
-V grind_landing_normal(const V& direction, const V& velocity, const V& support, float velocity_scalar, float maximum_angle_degrees) {
+V grind_landing_normal(const V& direction, const V& velocity, const V& support, float velocity_scalar, float maximum_angle_degrees,
+                       bool skate2) {
     const V across = sub(velocity, scale(direction, dot3(direction, velocity)));
     const V target = madd(across, -velocity_scalar, kUpV);
     const V limited = clamp_angle(target, support, maximum_angle_degrees * fb(0x3c8efa35u));
+    if (skate2) return t_normalize(limited);
     const float component = dot3(limited, t_normalize(direction));
     return t_normalize(component > 0.f ? sub(limited, scale(direction, component)) : limited);
 }
 void apply_admitted_target(trajectory::Prediction& prediction, const GrindTrajectoryCandidate& candidate, const V& correction,
                            const V& support_normal, const V& reference_velocity, float maximum_adjust,
-                           float landing_velocity_scalar, float landing_max_angle) {
+                           float landing_velocity_scalar, float landing_max_angle, bool skate2) {
     trajectory::adjust_trajectory_82d609e0(prediction.request.trajectory, candidate.frame, correction, maximum_adjust);
     prediction.result.contact_frame = candidate.frame;
     prediction.result.contact_time = static_cast<float>(candidate.frame) * kStep;
     prediction.result.contact_normal =
-        grind_landing_normal(candidate.direction, reference_velocity, support_normal, landing_velocity_scalar, landing_max_angle);
+        grind_landing_normal(candidate.direction, reference_velocity, support_normal, landing_velocity_scalar, landing_max_angle, skate2);
 }
 std::optional<V> admitted_displacement(const trajectory::Prediction& prediction, const GrindTrajectoryCandidate& candidate,
                                        const Primitive& edge, const V& reference_velocity, const V& processed_592,
                                        const GrindSurfaceEvidence& surface, const GrindAssistLimits& limits,
                                        std::optional<float>& effective_lock_distance) {
     const V natural_landing = prediction.request.trajectory.position_at(prediction.result.contact_time);
-    if (candidate.point[1] - natural_landing[1] < fb(0xbecccccdu) || candidate.direction[1] > 0.9f) return std::nullopt;
+    if (!limits.skate2 && (candidate.point[1] - natural_landing[1] < fb(0xbecccccdu) || candidate.direction[1] > 0.9f)) return std::nullopt;
     const V direction = t_normalize(sub(edge.end, edge.start));
     const V perpendicular = sub(reference_velocity, scale(direction, dot3(direction, reference_velocity)));
     if (std::fabs(perpendicular[1] * (1.f - std::fabs(direction[1]))) > limits.max_downward_speed) return std::nullopt;
@@ -1205,8 +1207,10 @@ std::optional<V> admitted_displacement(const trajectory::Prediction& prediction,
     } else {
         lock_distance = limits.lock_distance;
     }
-    lock_distance = std::fmax(lock_distance, 0.1f);
-    effective_lock_distance = lock_distance;
+    if (!limits.skate2) {
+        lock_distance = std::fmax(lock_distance, 0.1f);
+        effective_lock_distance = lock_distance;
+    }
     if (candidate.distance >= lock_distance) return std::nullopt;
     const V miss = sub(candidate.trajectory_point, edge.start);
     V correction = scale(sub(miss, scale(candidate.direction, dot3(candidate.direction, miss))), -1.f);

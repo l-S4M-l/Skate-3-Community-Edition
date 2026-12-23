@@ -773,6 +773,65 @@ int run() {
         input.skate2_lines = false;
         expect(older == GeometryType::FatRail && investigate_surface(input, step).kind == GeometryType::ThinRail, "a step 5 cm down");
     }
+
+    // The landing prediction. A rail along Z half a metre under where the jump would come down, 20 cm to the side.
+    tr::Prediction landing;
+    landing.request.trajectory.position = {0, 1, 0, 0};
+    landing.request.trajectory.velocity = {0, 0, 4, 0};
+    landing.result.contact_time = 0.f;
+    GrindTrajectoryCandidate rail;
+    rail.point = {0, 0.5f, 0, 0};
+    rail.trajectory_point = {0.2f, 0.5f, 0, 0};
+    rail.direction = {0, 0, 1, 0};
+    rail.distance = 0.2f;
+    rail.time = 0.5f;
+    GrindAssistLimits limits;
+    limits.lock_distance = 0.9f;
+    limits.max_speed_squared_rail = 64.f;
+    limits.max_downward_speed = 7.f;
+    limits.maximum_adjust_angle = 11.f;
+    const auto pull = [&](bool skate2, std::optional<float>& lock) {
+        limits.skate2 = skate2;
+        return admitted_displacement(landing, rail, Primitive{V{0, 0.5f, 0, 0}, V{0, 0.5f, 2, 0}}, V{0, 0, 4, 0}, V{}, GrindSurfaceEvidence{1, {}},
+                                     limits, lock);
+    };
+    std::optional<float> lock;
+    const auto pulled = pull(true, lock);
+    expect(pulled && std::fabs((*pulled)[0] + 0.2f) < 1e-6f && !lock, "a rail 50 cm under the landing pulls the skater in");
+    expect(!pull(false, lock), "Skate 3 leaves it alone");
+    rail.point[1] = rail.trajectory_point[1] = 1.f;
+    expect(pull(false, lock) && lock && *lock == 0.9f, "Skate 3 reports the lock distance its penalty reads");
+    // A rail climbing 3 in 5: Skate 2 lands upright on it, Skate 3 square to it.
+    const V climb{0, 0.6f, 0.8f, 0}, up{0, 1, 0, 0};
+    const V upright = grind_landing_normal(climb, V{}, up, 0.1f, 20.f, true), square = grind_landing_normal(climb, V{}, up, 0.1f, 20.f);
+    expect(std::fabs(upright[1] - 1.f) < 1e-6f && std::fabs(square[1] - 0.8f) < 1e-6f && std::fabs(square[2] + 0.6f) < 1e-6f,
+           "the landing normal on a climbing rail");
+    // A grind above ground nobody can ride (surface 6): Skate 2 takes the skater's own up vector for the landing.
+    const auto landing_normal = [](bool skate2) {
+        tr::SelectorSettings s;
+        s.trajectory_max_time = 4.f;
+        s.trajectory_max_drop = 40.f;
+        s.surface_unrideable_score = -200000.f;
+        s.skate2_scores = skate2;
+        tr::SelectorInput in;
+        in.gravity = {0, -9.8f, 0, 0};
+        in.ground_normal = {0, 1, 0, 0};
+        in.reference_up = {1, 0, 0, 0};
+        tr::LaunchInfo info;
+        info.start_velocity = {0, 0, 4, 0};
+        info.trajectory_count = 1;
+        tr::TrajectorySelector selector;
+        selector.launch(info, in, s);
+        tr::QueryResult hit = tr::QueryResult::miss();
+        hit.contact_time = 0.5f;
+        hit.contact_frame = 30;
+        hit.landing_normal = {0, 1, 0, 0};
+        hit.surface = 6u << 7;
+        const auto grind = [](tr::Prediction&, bool) { tr::GrindEvaluation e; e.score = 1000000.f; return e; };
+        selector.complete_batch({hit}, in, s, grind, [](const V&, const V&, float) { return std::optional<tr::SurfaceHit>{}; });
+        return selector.selection() ? selector.selection()->landing_normal : V{};
+    };
+    expect(landing_normal(true) == V{1, 0, 0, 0} && landing_normal(false) == V{0, 1, 0, 0}, "the surface under a grind");
     return failures;
 }
 } // namespace skate2_checks

@@ -959,6 +959,7 @@ SelectorSettings SelectorSettings::load(const anim::StockCollections& d) {
     s.vert_jump_align_max_ground_normal_y = r("VertJumpAlignMaxGroundNormalY");
     s.vert_jump_align_min_direction_y = r("VertJumpAlignMinJumpDirY");
     s.vert_jump_align_max_angle = r("VertJumpAlignMaxAngle");
+    s.skate2_scores = d.physics_set() == PhysicsSet::skate2;
     s.grind_penalty_domain = bits(d.words<20>("physics_trajectory", "default", "GrindPenaltyVsDistToGrind")[2]);
     return s;
 }
@@ -1071,9 +1072,10 @@ bool TrajectorySelector::score(std::size_t count, const SelectorInput& input, co
         c.grind = evaluation.target;
         if (acquire && evaluation.target) grind_acquired_9652_ = true; // CalculateGrindScore 82D69D38 (stays set until Launch)
         float grind_score;
-        if ((input.flags_2476 & 0x02000000u) != 0) grind_score = 0.f;
-        else if (evaluation.score != 0.f) grind_score = evaluation.score;
-        else if (input.grind_lock_distance > 0.5f || !middle)
+        const bool skitching = (input.flags_2476 & 0x02000000u) != 0;
+        if (skitching && !s.skate2_scores) grind_score = 0.f;
+        else if (evaluation.score != 0.f && !skitching) grind_score = evaluation.score;
+        else if (s.skate2_scores || input.grind_lock_distance > 0.5f || !middle)
             grind_score = s.grind_penalty_vs_distance.evaluate(evaluation.penalty_input());
         else grind_score = 0.f;
         if (grind_score <= 0.f) {
@@ -1082,7 +1084,7 @@ bool TrajectorySelector::score(std::size_t count, const SelectorInput& input, co
             if (c.wall_score < 0.f) c.prediction.result.contact_normal = kUpVector;
         }
         float surface_score = 0.f;
-        if (grind_score <= 1.f) {
+        if (s.skate2_scores || grind_score <= 1.f) {
             switch ((c.prediction.result.surface >> 7) & 31u) {
             case 6:
                 surface_score = s.surface_unrideable_score;
