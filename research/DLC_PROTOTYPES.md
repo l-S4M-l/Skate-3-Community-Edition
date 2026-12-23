@@ -12,7 +12,7 @@ output was on G: and deleted afterwards.
 ## 1. The three packs (RECOVERED, STFS headers)
 
 All three: `LIVE`, content type `00000002`, title `454108E6`, no publisher, signed with a development licence
-(`000901d41d...`, the same licence prefix as the retail-folder Carnival Pack), unlike the retail packs (`ffffffffffffffff`).
+(`000901d41d...`), unlike the retail packs (`ffffffffffffffff`).
 
 | prototype | file / date | display name / description | inner files | build (`.ver`) | retail counterpart |
 |---|---|---|---|---|---|

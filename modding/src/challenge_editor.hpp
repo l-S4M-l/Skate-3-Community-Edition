@@ -443,7 +443,11 @@ private:
     void place(ModChallenge& c, int i, Vec3 p, const ModHost& host, std::string& status) {
         Spot s{p.x, p.y, p.z, yaw_ * 57.29578f}; // facing where the camera faces
         if (i == 5) { s[1] += c.area_half[1] - 1.f; c.anywhere = false; } // the box stands on the ground (1 m under it: a skater on it is inside)
-        if (i == 0 && host.maker_world) c.world = host.maker_world();
+        if (i == 0 && host.maker_world) {
+            const auto world = host.maker_world();
+            if (world != c.world) c.rounds.clear(); // the other rounds' starts are in the world it was in
+            c.world = world;
+        }
         item(c, i) = s;
         status = item_name(i) + " placed";
         char t[64];
@@ -454,6 +458,7 @@ private:
         c.start.reset();
         c.spot.reset();
         for (auto& w : c.waits) w.reset();
+        c.rounds.clear();
         c.area_half = {8.f, 6.f, 8.f};
         c.anywhere = false;
         c.time_limit = 0.0;

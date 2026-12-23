@@ -2849,4 +2849,22 @@ User: "sometimes online if somone has a modified board the board texture can ape
 - FOUND on the way: a hidden game in a new folder starts on the stand-in shaders (no translated character program): no deck picture, for its owner
   either, until its own shader cache is there (~45 s). Judge deck pictures after that.
 - NOT checked: by hand; an MP4 (a GIF only); a pack's deck, wheels or trucks (the same function, not seen); LB + B between players on this build; two
-  owners on the official server. A pro still rides the stock board for other players, not his own (his look is his name alone).
+  owners on the official server.
+
+**A pro rides his own board on other screens too (2026-12-23, branch `online-pro-board`).** User: "Yes, add it".
+
+- A pro's look is his recipe name alone. The watching game built the pro from it (`marquee_character`) but left the stock board under him, while his
+  own game gives him the board his recipe has (`character_board`: `<recipe>.board.s3skater`, one mesh with its own trucks and wheels). The look
+  worker's `from_file` now reads that board with the skater and swaps both in; a recipe without a board keeps the stock one.
+- A next look without a board of its own takes the stock board back, as after a created skater's (`Slot::own_board`).
+- FOUND: the slots start as copies of this game's own skater on the STOCK board, and a player with the same look counted as shown already: the same pro,
+  or the same created skater, kept the stock board. Only the stock skater counts as shown now (`Board::reset` with a key no look has).
+- Nothing on the wire changed: only the person WATCHING needs the new build.
+- Checked: ctest `puppet_board` (three pros, the Deerman's one-piece board among them: the stock board's seven bodies, each board material with a bank
+  of the pro's). A hidden game on a local server, playing as Benny Fairfax, with six scratch riders: Benny Fairfax (the same pro), Chris Cole, Rob
+  Dyrdek, Terry Kennedy, a created skater, the stock skater; then four of them changed (pro to created, pro to stock, created to Koston, stock to the
+  Deerman). Every pro had his own deck, trucks and wheels, the others theirs, nothing of the look before. Koston's
+  board is the one he has in his own game (a second hidden game, the board in his hand).
+- The first build of a pro takes a few seconds (0.2 to 7 s here, on a busy PC; cached after that): as before, he is not
+  drawn meanwhile, and past 8 s the slot shows a copy of this game's own skater on the stock board.
+- The Deerman's board has no wheel bones: its wheels and trucks do not turn. NOT checked: by hand; two real games with a pro.

@@ -888,8 +888,9 @@ read). A checkout's game reads `challenges` beside the exe (the build puts Smoke
 - `waits`: up to four spots, each waiting player's own (player 1 at the first, ...; optional). Without it every waiting player stands
   beside `wait`. The Challenge Editor writes `wait` as the first of them too, for older builds.
 - `starts`: a 1-Up's round starts, one spot a round in turn, as the game's own 1-Ups move to another spot each round (optional; `start`
-  is then the first of them and may be left out). The waiting spot serves every round, and Better Party Play's Round row picks one of
-  them. Without it every round starts at `start`. Only for a `1up`; older builds play every round at `start`.
+  is then the first of them; write it too, an older build leaves a challenge without it out). The waiting spot serves every round, and Better Party Play's Round row picks one of
+  them. Without it every round starts at `start`. Only for a `1up`. An older build plays every round at `start`, and online the two builds
+  do not meet in it (the starts are part of the game's key); `description`, `picture` and `worlds` change nothing online.
 - `description`, `picture`: the text and the picture in the maps' details panel (optional). The picture is a PNG or JPEG in the pack's
   `mod` folder (`"picture": "my_spot.jpg"`), 16:9; 1024 x 576 is plenty.
 - `time_limit`: seconds a turn (optional: the game's own for its kind).

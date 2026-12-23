@@ -233,6 +233,7 @@ inline std::optional<Pack> read(const std::filesystem::path& folder, std::string
         // the pictures: files of the pack's own mod folder only
         const auto picture = [&](std::filesystem::path& file) {
             if (file.empty()) return;
+            file.make_preferred(); // (the folder may be in its \\?\ form, which takes no "/")
             std::error_code ec;
             const bool inside = !file.has_root_path() && std::none_of(file.begin(), file.end(), [](const auto& part) { return part == ".."; });
             if (inside && skate3::io::is_regular_file(folder / "mod" / file, ec)) { file = folder / "mod" / file; return; }

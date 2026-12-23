@@ -46,7 +46,7 @@ struct Built {
     std::string what;                      // for the log
     std::optional<skate3::assets::SkaterModel> model;
     std::vector<skate3::assets::MaterialMap> maps;
-    // ==== custom pictures online ==== the player's own board (a created skater's: its deck, trucks, wheels, graphic and grip), or the
+    // ==== custom pictures online ==== the player's own board (a created skater's: its deck, trucks, wheels, graphic and grip; a pro's), or the
     // stock board again (`board_stock`) for a puppet whose last look had its own; none: the board instance stays as it is
     std::optional<skate3::assets::SkaterModel> board;
     std::vector<skate3::assets::MaterialMap> board_maps;

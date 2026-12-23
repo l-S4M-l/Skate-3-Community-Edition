@@ -34,21 +34,36 @@ GRAPHICS CARD COMPATIBILITY SWEEP: AMD, INTEL, NVIDIA (2026-12-23, branch claude
 - New: `render/card_limits.hpp` (every size the renderer asks of a card) and ctest `gpu_card_limits` against 28 real cards (`tests/rendering/gpu_cards.tsv`).
   A size that grows with a map or a setting belongs there.
 - Checked: (being filled in)
+LAUNCHER: THE SQUASHED UPDATES ROW; PAGES SCROLL INSTEAD OF SQUASHING (2026-12-23, branch `claude/gifted-faraday-900a99`, side
+  session; user: "when in the launcher settings the button to ubdate and its tabs are smushed").
+- Cause: Settings > Launch had no scroll area, so Qt squeezed the Updates row once the search box and the Roll back row made the tab
+  taller than the window. It, Home and Export Assets now scroll (`gui/widgets.py` `scroll_area`, asks only for the least height a page
+  needs, so Home's activity list shrinks first). "Check now" sits on the right like the other buttons, its result under it; setting rows
+  are 3 px tighter above and below, so Launch fits the default 1200 x 750 window at 100% without scrolling.
+- Checked: off-screen pictures of the Launch tab at smallest / 1200x750 / 1200x773 / maximised, 96 / 120 / 144 DPI (`QT_FONT_DPI`),
+  with and without Roll back, long status, search; Game, Developer and the other pages. New test in `tests/test_update_dialog.py`
+  (fails on the old code). Launcher tests, real Windows platform: 3 `test_wheel.py` tests fail, the same on the old code; off-screen
+  platform: they pass and `test_the_builder_fits_the_window_at_full_size` fails, also the same on the old code.
+- NOT checked: a built launcher.exe, or a real display set to 125% / 150%. Open (not this bug): at 125% and up in the smallest window
+  the sidebar's buttons cover part of the logo, and some Home and Cosmetic Builder texts are cut off sideways.
+- State: pushed to main; players get it with the next launcher build.
 CHALLENGE PACKS: A 1-UP'S OWN ROUND STARTS, A DESCRIPTION AND A PICTURE; NO ROWS FOR WORLDS YOU DO NOT HAVE (2026-12-23, branch
-  `challenge-pack-rounds`, side session of Core: S3CE; user: "fully revamp the carnival pack dlc 1ups and give it a name and stuff get it
-  going"). docs/MODDING.md "Challenge packs", research/modding/CUSTOM_CHALLENGES.md "Round starts, text and pictures".
+  `challenge-pack-rounds`, side session of Core: S3CE). docs/MODDING.md "Challenge packs", research/modding/CUSTOM_CHALLENGES.md "Round starts, text and pictures".
 - `"starts"`: a pack's 1-Up moves to its next start each round, as the game's own do (it played every round at one start). Better Party
   Play's Round row picks one. Online the same; only packs with `starts` get a new online key.
 - `"description"`, `"picture"`: shown in the details panel of Party Play's map and the Online Challenge Map. `"worlds"`: the same for a
   world's row in the Challenge Map's Locations (a DLC world with placeholder text).
 - Party Play listed a pack's challenge whose world is not installed, and Start did nothing; it is not listed now (online already did that).
-- The carnival 1-Up itself is a local .sce on the user's PC and never goes to GitHub (the DLC is an unreleased prototype).
 - Checked: full build clean on the merged tree, ctest -E world_query_candidate 268 / 268 (`challenge_packs`: the format, pictures outside
   the pack refused, three rounds at three spots, the online key); launcher tests/test_challenges.py. Hidden games of a three-start pack on
   a DLC world: Party Play with 2 and 4 players to the results (letters, bails, time up, equal scores, elimination, a winner), a chosen
   round, the travel from another map; online with two clients on a local 0.3.8 server to the results, each round at its start; without the
   DLC the challenge is listed nowhere and the hosted game is not offered. Smokey's Challenges read as before (97, same online keys).
-- NOT checked: by hand on a pad; more than two players online; the Challenge Maker neither shows nor keeps `starts`.
+- NOT checked: by hand on a pad; more than two players online.
+- The Challenge Maker keeps `starts`, `description`, `picture` and `worlds` when it saves or packs a challenge (it dropped them), and Pack as
+  .sce takes the picture files along. Fixed with it: a picture in a subfolder of the pack ("art/one.jpg") was not found in the game.
+  Checked: ctest -E world_query_candidate 268 / 268; a hidden run on Black Box Park: a made-up three-start challenge opened in the editor,
+  its time changed, saved and packed: only the time differs in the file, the .sce has the picture and passes the launcher's check.
 - State: pushed to main.
 ANOTHER PLAYER'S DECK KEEPS ITS PICTURE IN PLACE (2026-12-23, branch `online-board-mesh`, side session of Core: S3CE; user: "sometimes online
   if somone has a modified board the board texture can apear skewed and missplaced on there board", "when spectating").
@@ -62,8 +77,10 @@ ANOTHER PLAYER'S DECK KEEPS ITS PICTURE IN PLACE (2026-12-23, branch `online-boa
   Hidden games on a local server: owner and watcher side by side (a marquee deck with its own grip, a Skate 1 deck), one watcher with
   six players on different boards, players changing boards, leaving and joining late; deck pictures of every shape, a GIF, grip colours and pictures.
 - NOT checked: by hand; an MP4; pack decks, wheels and trucks; LB + B on this build; the official server.
-- Open: other players' shoes lost their picture in these runs (plain white, the owner sees the stripes), with and without this fix. A pro rides
-  the stock board on other screens.
+- Pros (branch `online-pro-board`, user: "Yes, add it"): another player's pro rides his own board, not the stock one; so does one with the same look as
+  yours (the same pro, the same created skater), which the game never built before. Checked: ctest 268 / 268, a hidden
+  game with six scratch riders (four pros, swaps between pro, created and stock). NOT checked: by hand; two real games with a pro.
+- Open: other players' shoes lost their picture in these runs (plain white, the owner sees the stripes), with and without this fix.
 - State: pushed to main.
 OTHER PLAYERS' TRUCKS TURN, EVERY BOARD'S WHEELS ROLL (2026-12-23, branch `online-board-parts`, side session of Core: S3CE; user: "the
   trucks and wheels dont move for people online when u spectate them"). research/ONLINE.md "The other players' trucks turn".
