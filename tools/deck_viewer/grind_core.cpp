@@ -1002,6 +1002,9 @@ void Control::update(std::uint32_t kind, const V& board_forward, const V& normal
             target = sign > 0.f ? std::fmin(value, sign) : std::fmax(value, sign);
         }
         if (hanging_back) target = clamp_rs(target + sign * 0.5f, -1.f, 1.f);
+        // Skate 2 82BA1770..82BA17D0: the translation counts as it is on the front truck, reversed on the back one (the other
+        // way round with the board switched). TU3 has no such factor.
+        if (translation_by_truck && !selected) translation = -translation;
         // 82D8A238/240: round the nudge product, then fused translation.
         const float y = clamp_rs(std::fma(deadzone(translation), 0.85f, deadzone(nudge) * 0.79f), -0.85f, 0.85f);
         target_yaw = y * y * y;

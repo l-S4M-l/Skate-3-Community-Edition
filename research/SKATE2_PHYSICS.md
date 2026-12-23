@@ -56,8 +56,8 @@ The fall itself is Skate 2's own again (row 26), under Skate 3's bail clips. The
 
 ## 2. Differences in the code
 
-Both functions read for every row, and a second reader who did not know my reasons tried to refute rows 1 to 25 from the listings: all stand
-(row 10's Skate 3 half was worded too widely and is corrected). Numbers that come from the data files are in `research/PHYSICS_THREE_GAMES_DATA.md`, not here.
+Both functions read for every row, and a second reader who did not know my reasons tried to refute rows 1 to 33 from the listings: they stand
+(the wording of rows 10, 26, 28 and 29 is corrected after it). Numbers that come from the data files are in `research/PHYSICS_THREE_GAMES_DATA.md`, not here.
 
 | # | Skate 2 | Skate 3 | Effect on the skating | Built |
 |---|---|---|---|---|
@@ -86,14 +86,21 @@ Both functions read for every row, and a second reader who did not know my reaso
 | 23 | Jumping off the board at the last moment works. 82BA2930 | Less than 0.05 s before the ground, or while the foot comes off, it is a fall. 82D8B5B0, 82D8B69C | Getting off just before the ground | same |
 | 24 | A fall may last **400** ticks (6.7 s) before the skater is put back. 82BA2380 | **300** (5 s) | Very high drops | same |
 | 25 | What the animation is told about being on the ground: in **free air** never, until the state changes; in the predicted air from the **first touch** on. 823DD034, 823DD098 | In free air after 3 ticks with a touch; in the predicted air a touch counts from the **6th tick** on. 82DE5BA0 | A board that brushes something in free air keeps its air clip; right after a pop with a wheel still down Skate 2's clips see ground for a tick or more | `FilteredState::skate2` in `graph_skater.cpp` |
-| 26 | **Falling**: until the body touches something the stick turns it, and that is all. The skater is put back after 3.5 s when he has lain still for 2.5 s. 82B62610, 82B629E8, 82B63188, 82B62EF0, 82B63280 | Bail poses with their own steering and spin, rolling on the ground, drifting, pushing off the ground with a button, holding a pose; every push and pose puts off the end. 82D3B9C8, 82D3C3F8, 82D3CB50, 82D3D660, 82D3C928, 82D3E678, 82D3EC08 | Falls are plain and shorter. No bail poses | `advance_skate2` in `wipeout_owner.hpp` |
-| 27 | A fall from landing **too fast** takes the speed into the ground from the body only; the board bounces on. The board can still not touch other skaters. 82B621C8 | Also from the board, and it stops spinning; the board of a fallen skater hits others. 82D3B5E8 with 82C03940, 82C09160 | The board flies off after a big drop | `enter`, same file |
-| 28 | A boardslide that comes to a stop **on a rail** is a fall; the get-off button does nothing in a grind. 82334668 | He steps off the board in both cases. 82DB9188 | Stalling on a rail costs a bail | `RequestInput::skate2` in `wipeout.hpp` |
-| 29 | The ground's kind (smooth, rough, slow...) comes from the wheels that **touch**; no wheel down = smooth. 82983410 | A wheel in the air still has one vote for the ground under it, a touching one four. 82C08818 | The first tick of a landing rolls as on smooth ground. Very small | `wheel_contact_surfaces` in `skeleton_feedback.hpp`, the vote in `main.cpp` |
+| 26 | **Falling**: the stick turns and leans the body until it touches something. The poses the stick picks are animation only and change nothing about the fall. 82B62610, 82B629E8, 82B63188, 82B62EF0, 82B63280 | Each bail pose has its own steering and spin; rolling on the ground, drifting, pushing off the ground with a button; every push and pose puts off the end (a third timer, 82D3EAA0). 82D3B9C8, 82D3C3F8, 82D3CB50, 82D3D660, 82D3C928, 82D3E678, 82D3EC08 | Falls are plain, and end after the same 3.5 s / 2.5 s lying still, which nothing puts off | `advance_skate2` in `wipeout_owner.hpp` |
+| 27 | A fall from landing **too fast** takes the speed into the ground from the body only; the board bounces on. The board can still not touch other standing skaters. 82B621C8 | Also from the board, and it stops spinning; the board of a fallen skater hits others (offline; online that pair is off). 82D3B5E8 with 82C03940, 82C09160 | The board flies off after a big drop | `enter`, same file |
+| 28 | A boardslide that ends by itself **on a rail** (it stalls, for example) is a fall: 82B638CC, 82B65490 ask for reason 10, 82334668 knows only 2 and 24 as steps off. The get-off button does nothing in a grind: Skate 2's action graph leaves for the feet only from the ground and the air | He steps off the board in both cases. 82DB9188 | Stalling on a rail costs a bail | `RequestInput::skate2` in `wipeout.hpp` |
+| 29 | The ground's kind (smooth, rough, slow...) comes from the wheels that **touch**; no wheel down = smooth. 82983410 | A wheel in the air whose line reaches the ground still has one vote for it, a touching one four. 82C08818 | The first tick of a landing rolls as on smooth ground. Very small | `wheel_contact_surfaces` in `skeleton_feedback.hpp`, the vote in `main.cpp` |
 | 30 | Every contact point of board and body with the ground goes to the solver. Buffer 82653028 and ground job 82655058 | Points of one flat patch (same two bodies, facing within 0.999, within 1 cm of one plane) are thinned to four. 82779D60, 82779E40, 82779EB0 | The deck or a fallen body lying on finely cut ground shares its weight over more points. Wheels rarely have more than four | `DeckProfile::thins_ground_contacts`, set by `skate2_deck` |
 | 31 | No contact at a closed corner of the ground mesh. 8292D550 | The contact stays, tilted, when one edge there bends outward and the other inward by 14 to 90 degrees (cosine 0.97 to 0.001). 82AD3130 -> 82AD2E00 | A ledge that runs into a wall or a bank has no contact exactly in that corner. Small | `FixupSettings::bends_disabled_corners`, set by `skate2_deck` |
 | 32 | A foot over the deck's area but under its top is lifted onto it from any depth. 829A5020 | Only from less than 0.3 m under it. 82BF0F38 | After a bail or a bad catch, feet that ended up under the board come out on top of it. On a normal ride the feet are never that deep | `SettingsPost::depth` in `foot_ik.hpp` |
 | 33 | The trick graph can get the leg ready for a one-foot footplant from 0.5 s before the foot touches until it does. 82ABE2D0 | Until 0.1 s before. 82BBD7F0 | A footplant that is found very late still gets its leg pose | `footplant_prepare_from` in `stock_gameplay.hpp`, `Footplant::publish` |
+| 34 | **The stick in a 5-0**: it turns the skater one way on the front truck and the other way on the back one (and once more the other way with the board switched). 82BA1490 at 82BA1770..82BA17D0 | The same way on both. 82D89F58 | The half of all 5-0s and nosegrinds that Skate 3 turned round goes back | `Control::translation_by_truck` in `grind_core.cpp` |
+| 35 | The **right stick alone** moves along a rail. 824E6178 | Both sticks added up. 8259ACF0 | The left stick only balances | `produce_grind` in `intentions.cpp` |
+| 36 | A flick for a **front or back flip** counts whatever is held; the body flips once a grab follows within its window. 824E49D8 | Thrown away unless a grab trigger is down already, and while a push button is held. 8259B1F0 | Flick first, grab after works | `gesture_permitted` in `gesture.cpp` |
+| 37 | B or RB held changes nothing about a flick. 82AA40D0 | They mean a dark catch: a pop shuvit becomes a kickflip or heelflip, for the graph to catch dark side up. 82BA1C30, 8259AE44 | Without this a shuvit with RB held would have been a kickflip here | `produce_trick` in `intentions.cpp` |
+| 38 | **The bail pose** follows the stick from the first tick, and both **triggers** add half of their way to its up-down part. 82AB01E8, 824E51B8..824E5208 | The stick alone, and only after it was centred, a bail was asked for or 80 ticks went by. 82BC01C0, 8259BC7C | The arms and legs answer at once | `gesture_at_once` in `wipeout.cpp`, `produce_wipeout` |
+| 39 | A flick's strength has one scale: full up to a ratio of 1.75, none from 4.4. 823294B8 | In Hardcore 1.5 and 3.0. 826972B8 | Sloppy flicks pop as high as on Normal, in every mode | `gesture_difficulty` in `graph_skater.cpp` |
+| 40 | Holding the board button (Y) still counts as no input. 824E49D8 | It counts as input. 8259A6C0 | The board slows a touch earlier while Y is held. Tiny | `no_input` in `intentions.cpp` |
 
 ### What Skate 2 does not have
 
@@ -136,7 +143,7 @@ Same steps in the same order; what differs is the numbers, which the data brings
   (82B5F67C) and Skeleton +15984 in Skate 3 (82D37D84); OPEN whether the two are of the same tick, so left as in Skate 3.
 - **Grinds**: picking one 82B9EDB8 / 82D875A8 (all five tests, admission 82B9FE48 / 82D886B8, the contact boxes 82AE90E8, 82AE93D0, 82AE97C8 /
   82C1FB98, 82C1FDC0, 82C20130), when one is allowed 82BA1F80 / 82D8ABD8, balance and exit lean 82B9DA18, 82B9DF28, 82B9E3B0 / 82D86318, 82D86808,
-  82D86C88, engagement 82B9E6C8, 82B9E7D0 / 82D86DE8, 82D86F00, the stick 82BA1490 / 82D89F58, coping 82BA2080 / 82D8ACF0, curb and surface
+  82D86C88, engagement 82B9E6C8, 82B9E7D0 / 82D86DE8, 82D86F00, the stick 82BA1490 / 82D89F58 apart from row 34, coping 82BA2080 / 82D8ACF0, curb and surface
   82AEA960, 82AEAAA8 / 82C21410, 82C216A0, landing on one 82AEAD48 / 82C21930. In the grind: boardslide 82B655D8, 82B654E8 / 82D419A0, 82D418B8,
   50-50 82B65AB0 / 82D41E38, 5-0 82B661C0 / 82D42808, friction 82B64118 / 82D3FD88 (Skate 3 knows one more surface, 13), alignment 82B63D98 /
   82D3FA18, pin 82B643E8, coping 82B64328, exit lean 82B64490, trucks 82B64550, noise 82B648E8, tip stability 82B65D88 / 82D42390, the exit push
@@ -199,5 +206,11 @@ Same steps in the same order; what differs is the numbers, which the data brings
   Skate 3's code always is.
 - **The skater's own setup**: how tight the trucks and how hard the wheels are is the player's choice in both games and stays theirs. The Rust port says
   a new Skate 2 skater starts with looser trucks (0.3, Skate 3 0.7). OPEN: not read in the game itself.
+- **Reading the sticks and buttons**: the button map and the dead zones (`config/input.cfg`, the same lines in both games), the input program 823DC188 /
+  8296C350, raw and derived controller 824E3FB0, 824E42A8 / 82598FE0, 825992D8, the flick recogniser 82329370, 82329668, 825AD8A8 / 82697168, 826974A8,
+  82696B18 and its seven pattern files, all 278 entries of flick to trick 82A9BE90 / 82B98F70, picking the trick 82AA40D0 / 82BA1C30 apart from row 37, the
+  flick for a body flip 82AA5778, 82AA5990, 82AA5B38 / 82BA33B8, 82BA35E0, 82BA3790. Of the big list of button meanings 824E49D8 / 825999F0: riding, steering,
+  hard turn, crouch, slides, manual, brake, push, kickturn, pumping, anticipation, tweaks, the board's fine turn, hand plant buttons, leaving a grind, grabbing
+  the world, getting up. Only Skate 3 has the automatic push (the player's own option, so it stays).
 - **Clips**: start, end and hand-over of a clip 82AB7340, 82AB78F8, 82ABCC60 / 82BB4B38, 82BB5188, 82BBB910. Skate 3 only adds its posture and
   two blend options.

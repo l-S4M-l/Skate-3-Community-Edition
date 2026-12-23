@@ -14,7 +14,7 @@ add_library(skate3_anim_input STATIC
   src/turning.cpp
   src/animation_packet.cpp
   src/listener.cpp)
-target_include_directories(skate3_anim_input PUBLIC include)
+target_include_directories(skate3_anim_input PUBLIC include ../../include)  # ../../include: skate3/physics_set.hpp
 target_compile_features(skate3_anim_input PUBLIC cxx_std_20)
 target_link_libraries(skate3_anim_input PUBLIC skate3_anim_common)
 

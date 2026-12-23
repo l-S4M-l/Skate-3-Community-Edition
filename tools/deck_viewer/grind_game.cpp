@@ -262,6 +262,7 @@ ManagerSettings ManagerSettings::load(const anim::StockCollections& data) {
     // physics_wipeout layout 256, 82D87358; not trajectory grind speed.
     s.max_impact = data.real("physics_wipeout", "default", "Wipeout_AirMaxSpeedIntoCollisionNearGrind");
     s.skate2_lines = data.physics_set() == PhysicsSet::skate2;
+    s.translation_by_truck = data.physics_set() != PhysicsSet::skate3;
     return s;
 }
 

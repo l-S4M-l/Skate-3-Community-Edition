@@ -775,6 +775,19 @@ int run() {
         expect(older == GeometryType::FatRail && investigate_surface(input, step).kind == GeometryType::ThinRail, "a step 5 cm down");
     }
 
+    // The 5-0 stick: stick right turns one way on the front truck and the other way on the back one; Skate 3 one way for both.
+    const auto turned = [&](bool by_truck, bool front, bool switched) {
+        Control control;
+        control.translation_by_truck = by_truck;
+        control.update(3, V{0, 0, 1, 0}, V{0, 1, 0, 0}, front, switched, false, 1.f, 0.f, 0.f, 0.f);
+        return control.yaw;
+    };
+    const float right = turned(false, true, false);
+    expect(right > 0.f && turned(false, false, false) == right && turned(false, false, true) == right, "Skate 3's 5-0 turns with the stick");
+    expect(turned(true, true, false) == right && turned(true, false, true) == right && turned(true, false, false) == -right &&
+               turned(true, true, true) == -right,
+           "Skate 2's 5-0 turns by the truck it stands on");
+
     // The landing prediction. A rail along Z half a metre under where the jump would come down, 20 cm to the side.
     tr::Prediction landing;
     landing.request.trajectory.position = {0, 1, 0, 0};

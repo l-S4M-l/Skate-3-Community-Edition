@@ -286,6 +286,7 @@ V airborne_velocity(std::uint32_t kind, const V& direction, const V& normal, con
 // control.rs
 struct Control {
     float yaw{}, pitch{};
+    bool translation_by_truck = false; // the games before Skate 3: a 5-0 turns the other way with the stick on the back truck
     void update(std::uint32_t kind, const V& board_forward, const V& normal, bool front, bool switched, bool hanging_back,
                 float translation, float nudge, float up_down, float grab_min_height);
 };

@@ -1577,6 +1577,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // ==== offboard: the completed tick's off-board PhysOut (all zero: the reset, without the owner) ====
     const OffboardPublication offboard = publication ? publication->offboard : OffboardPublication{};
     input::ListenerContext context;
+    context.physics_set = I.collections->physics_set();
     context.timestep = dt;
     context.magnitude_held = {I.profile.magnitude_threshold, 0.f};
     context.state_502 = false; // REF PlayerControls: bumper arbitration states never set
@@ -1594,7 +1595,9 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // REF biped correction absent (biped contact inactive on board).
     // ==== offboard: REF the Biped contact correction (OffBoard 288 iff 333) of the completed tick ====
     context.offboard_observation = input::OffboardAnalogObservation{root_z, publication ? publication->offboard.biped_correction : std::nullopt};
-    context.gesture_difficulty = static_cast<std::uint32_t>(I.physics_mode); // REF AnimationProfile physics_mode index
+    // REF AnimationProfile physics_mode index. Skate 2 grades every flick by the wide limits (823294B8: 1.75 / 4.4, TU3's for
+    // Easy and Normal); it has no Hardcore.
+    context.gesture_difficulty = context.physics_set == PhysicsSet::skate2 ? 0u : static_cast<std::uint32_t>(I.physics_mode);
     context.physical_state = state_16;
     context.reverse_wipeout_control_x = false; // TU3 native (the reference's PC bail convention is off)
     context.object_move = I.profile.object_move; // ==== moving object ==== TU3 8259C4B0 (the Rust reference has no producer)
