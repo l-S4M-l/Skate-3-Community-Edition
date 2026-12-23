@@ -6324,7 +6324,7 @@ struct VulkanRenderer::Impl {
                 }
                 u.host_glow_params[0] = static_cast<float>(ng);
             }
-            // Street Lamps: lit by the setting (Auto: while a custom sky's light level is below dusk, map.frag host_lamp_strength; On:
+            // Street Lamps: lit by the setting (host_sky.hpp host_lamp_strength: Auto while a custom sky makes it dusk or night; On:
             // always). A custom map's Blender lights lit day and night (HostLampStyle::day) are sent whatever the setting and the time
             // of day; the others (every street lamp, a night-only light) only while the street lamps are lit, so a day's 64 lights are
             // the day lights (map.frag host_lamp_level: a day light at full strength, the others at the street lamps').
@@ -6332,13 +6332,9 @@ struct VulkanRenderer::Impl {
             if (host_studio_light()) // ==== Edit Skater light ==== (a day light: it is sent whatever the time of day)
                 lit_lamps = with_studio_light(lit_lamps, p.view_projection, p.camera_position, p.host_studio_target,
                                               u.host_sky[0] != 0.f ? std::clamp(l.sky_median * l.sky_scale / 0.35f, 0.02f, 1.f) : 1.f);
-            // Auto: only while map.frag host_lamp_strength() can be above zero, 1 - smoothstep(0.25, 0.5, level), level = clamp(median x
-            // scale / 0.35, 0.02, 1): zero from level 0.5 on. (Was median x scale <= 0.1751: every custom sky at Sky Brightness -1 sits at
-            // exactly 0.175 (the automatic level 0.35, halved), so every lamp was sent and shaded at strength 0 on every pixel: 2.6 ms of
-            // GPU at 1440p on an RTX 3070 for no change in the picture. The 1e-6 margin is far inside the band where smoothstep still
-            // rounds to exactly 1 (level > 0.49996), so a frame left out here has strength exactly 0 on the GPU too.)
-            const bool night_lit = l.street_lamps == 2 ||
-                                   (l.street_lamps == 1 && u.host_sky[0] != 0.f && std::clamp(l.sky_median * l.sky_scale / 0.35f, 0.02f, 1.f) < 0.5f - 1e-6f);
+            // At strength 0 no street lamp is sent (sent and shaded at 0 they cost 2.6 ms of GPU at 1440p on an RTX 3070).
+            const float lamp_strength = host_lamp_strength(l, u.host_sky[0] != 0.f);
+            const bool night_lit = lamp_strength > 0.f;
             { // HOST diagnostic (SKATE3_LAMP_STATS=1; research/PERFORMANCE.md section 23): once a lamp list, where its lamps stand
               // closest together (the lamps with the most others within 15 m, 80 m apart): the places to measure
                 static const bool stats = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_LAMP_STATS") == 0 && v && *v == '1'; std::free(v); return on; }();
@@ -6498,16 +6494,15 @@ struct VulkanRenderer::Impl {
                         if (lamp_parts_ab & 2u) for (std::size_t k = 0; k < nh; ++k) u.host_lamp_heads[k][3] = 0.f;
                     }
                 }
-                u.host_lamp_params[1] = static_cast<float>(l.street_lamps);
+                u.host_lamp_params[1] = lamp_strength;
                 u.host_lamp_params[2] = l.lamp_brightness;
-                const bool lamps_lit = l.street_lamps == 2 || (u.host_sky[0] != 0.f && l.sky_median * l.sky_scale < 0.175f);
                 if (u.host_lamp_params[0] > 0.f || u.host_lamp_params[3] > 0.f) {
                     build_lamp_grid(u, p.camera_position, p.host_skater_bounds);
                     if ((lamp_parts_ab & 8u) && ab_off) u.host_lamp_skater_at[3] = 0.f; // (HOST measurement)
                     fit_lamp_volume(u, p.camera_position, p.view_projection, p.host_skater_bounds); // ==== lamp volume ====
                     if (night_lit && l.light_bloom > 0.f) build_halo_bands(u, p);
                 }
-                if (draw_lamp_casters && (lamps_lit || (day_lamps && !night_lit)) && l.lamp_brightness > 0.f && u.host_lamp_params[0] > 0.f)
+                if (draw_lamp_casters && l.lamp_brightness > 0.f && u.host_lamp_params[0] > 0.f)
                     lamp_frame = fit_lamp_shadows(p.host_skater_bounds, u);
             }
             if (!ui_hues.empty() && ((l.neon_indicators && !p.ribbon_splines.empty()) || !p.neon_paths.empty())) {
@@ -6636,15 +6631,8 @@ struct VulkanRenderer::Impl {
             u.host_glow_params[3] = l.surface_detail ? 1.f : 0.f; // map.frag host_detail (host_atmos.w is Scene Refinements)
             std::copy(l.sun_temperature.begin(), l.sun_temperature.end(), u.host_sun_temperature);
             std::copy(l.lamp_temperature.begin(), l.lamp_temperature.end(), u.host_lamp_temperature);
-            // Painted lamp bulbs glow as lit as the street lamps (map.frag host_lamp_strength: Off 0, On 1, Auto by the custom sky's
-            // light level, 0 under the retail sky). Lamp Brightness 0 still glows, as the street lamps' heads do.
-            painted_lamp_glow = 0.f;
-            if (l.street_lamps == 2) painted_lamp_glow = 1.f;
-            else if (l.street_lamps == 1 && u.host_sky[0] != 0.f) {
-                const float level = std::clamp(u.host_light[2] * u.host_sky_sun[3] / 0.35f, 0.02f, 1.f);
-                const float t = std::clamp((level - 0.25f) / 0.25f, 0.f, 1.f);
-                painted_lamp_glow = 1.f - t * t * (3.f - 2.f * t);
-            }
+            // Painted lamp bulbs glow as lit as the street lamps. Lamp Brightness 0 still glows, as the street lamps' heads do.
+            painted_lamp_glow = lamp_strength;
         }
         u.host_ocean[0] = ocean_level; u.host_ocean[1] = ocean_has_field ? 1.f : 0.f; u.host_ocean[2] = ocean_cell; // ==== the ocean ====
         const auto& water = host_lighting().water;
@@ -7870,7 +7858,7 @@ struct VulkanRenderer::Impl {
         if (!(l.god_rays > 0.f) || offscreen || !p.show_map || p.map_view != MapView::lit || !map_set || host_performance_mode() ||
             !god_ray_pipeline || !god_ray_composite_pipeline || !dof_images[0] || !dof_images[1] || (samples != VK_SAMPLE_COUNT_1_BIT && !park_depth_image)) return;
         // at night (a dark custom sky, the street lamps lit) the shafts come from the lamps instead
-        if (l.street_lamps != 0 && l.sky && l.sky_median * l.sky_scale / 0.35f < 0.375f) return fit_lamp_rays(p, l);
+        if (l.street_lamps != 0 && l.sky && host_lamp_dusk(l) > 0.5f) return fit_lamp_rays(p, l);
         Vec3 sun = p.world_shadow.sun;
         const float len = std::sqrt(sun.x * sun.x + sun.y * sun.y + sun.z * sun.z);
         if (!(len > 0.f)) return;
@@ -10994,10 +10982,8 @@ struct VulkanRenderer::Impl {
         if (u.host_glow_params[3] <= 0.5f || (map_census_on && !map_host_detail)) off |= detail; // host_detail: host_glow_params.w > 0.5 and a host_detail material
         if (u.host_atmos[3] <= 0.f && !glass_response) off |= refinements;   // host_scene_refinements(): host_atmos.w > 0; glass: pc.extra.w
         if (u.host_atmos[1] <= 0.f) off |= skin;                              // host_skin: host_atmos.y > 0
-        // host_lamp_strength() is 0: mode (host_lamp_params.y) 0, no lights or heads, or not "on" (2) without a custom sky
-        const float lamp_mode = u.host_lamp_params[1];
-        const bool no_lamp_strength = lamp_mode == 0.f || (u.host_lamp_params[0] == 0.f && u.host_lamp_params[3] == 0.f) ||
-                                      (lamp_mode != 2.f && u.host_sky[0] == 0.f);
+        // host_lamp_strength() is 0: the strength (host_lamp_params.y) is, or no lights or heads
+        const bool no_lamp_strength = u.host_lamp_params[1] <= 0.f || (u.host_lamp_params[0] == 0.f && u.host_lamp_params[3] == 0.f);
         if (no_lamp_strength && u.host_lamp_params[0] <= 0.f && u.host_neon_params[0] <= 0.f) off |= lamps; // host_lamps_on / _lit, host_neon_on
         if (u.host_sky[0] == 0.f) off |= sky;                                 // the custom HDRI sky block: host_sky.x != 0
         if (u.host_glow_params[0] <= 0.f && u.host_glow_params[1] <= 0.f) off |= glow; // the two glow blocks: .x > 0, .y > 0
