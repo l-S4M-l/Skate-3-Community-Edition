@@ -112,8 +112,6 @@ struct ChallengeInfo {
     bool pack = false;
     std::string group;
     int game = 3;
-    std::string description; // the pack's own words for it, and whether it has a picture (the map's details panel)
-    bool picture = false;
 };
 
 // The challenge types the port runs (TU3's own graphs, as Party Play runs them) and their type on the wire; nullopt for

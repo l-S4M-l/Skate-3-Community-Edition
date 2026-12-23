@@ -17,11 +17,6 @@
 // "spot" (optional, {"position", "heading"}): the area's centre and facing when it is not round the start (the in-game Challenge Maker).
 // "waits" (optional, up to 4 spots): each waiting player's own spot, by seat (the Challenge Editor); "wait" is still written as the first,
 // for builds that read only it. Without it every waiting player stands beside "wait".
-// "starts" (optional, a 1-Up's): each round's own start in turn, as the game's own 1-Ups rotate theirs (StartLocationRotation; the one
-// waiting spot serves every round, as in Downtown's); "start" may then be left out. Without it every round starts at "start".
-// "description" and "picture" (optional; an image file beside challenges.json, 16:9): the maps' details panel.
-// "worlds" (optional, beside "groups"): [{"world", "helper", "description", "picture"}], a world's row in the Challenge Map's Locations
-// (a DLC world whose pack has only placeholder text).
 //
 // The launcher copies each enabled pack into gamedata\challenges\<id>; the playtest layout passes that folder as --challenges-dir (a
 // checkout's game: `challenges` beside the exe, where the build puts Smokey's Challenges, and local\challenges). The game reads every folder
@@ -66,21 +61,15 @@ struct Challenge {
     std::optional<double> time_limit; // seconds a turn (nullopt: the retail record's TimeLimit)
     Spot start, wait;
     std::vector<Spot> waits; // each waiting player's spot by seat ("waits", at most 4); empty: all beside `wait`
-    std::vector<Spot> starts; // a 1-Up's round starts ("starts"); empty: every round at `start`
-    std::string description;  // the maps' details text; empty: the pack's line
-    std::filesystem::path picture; // its picture (read: the file in the pack; parse: as written), empty: none
     std::array<float, 3> area_half{8.f, 6.f, 8.f}; // the spot round the start ("area"; kAnywhere: anywhere)
     std::optional<Spot> spot; // the area's centre ("spot"), nullopt: the start
 };
 // "area": "anywhere" as a box: half sizes wider than any world (the worlds' places are within a few km of their origin).
 inline constexpr std::array<float, 3> kAnywhere{20000.f, 10000.f, 20000.f};
-// A world's Locations row in the Challenge Map ("worlds"): what is set replaces the game's.
-struct WorldText { std::string world, helper, description; std::filesystem::path picture; };
 struct Pack {
     std::filesystem::path folder;
     std::string id, name, version;
     std::vector<Challenge> challenges;
-    std::vector<WorldText> worlds;
     std::vector<std::string> problems; // entries left out and why (the log says them)
 };
 
@@ -137,7 +126,6 @@ inline std::optional<std::array<float, 3>> area(const json::Value* v) {
     }
     return half;
 }
-inline std::filesystem::path u8path(const std::string& s) { return std::filesystem::path(std::u8string(s.begin(), s.end())); }
 inline bool id_ok(std::string_view id) {
     return !id.empty() && id.size() <= 64 &&
            std::all_of(id.begin(), id.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-'; });
@@ -173,14 +161,7 @@ inline std::vector<Challenge> parse(const std::string& text, const std::string& 
             ch.manual = c.string("type") == "manual_spot";
             ch.world = c.string("world");
             if (ch.world.empty()) { why("no world"); continue; }
-            auto start = detail::spot(c.get("start"));
-            if (const auto* s = c.get("starts"); s && ch.type == 32) {
-                if (s->is_array())
-                    for (const auto& r : s->a)
-                        if (const auto round = detail::spot(&r)) ch.starts.push_back(*round);
-                if (ch.starts.empty() || ch.starts.size() != s->a.size()) { why("its starts must be a list of positions, one a round"); continue; }
-                if (!start) start = ch.starts.front();
-            }
+            const auto start = detail::spot(c.get("start"));
             if (!start) { why("no start position"); continue; }
             ch.start = *start;
             if (const auto* w = c.get("waits"); w && w->is_array())
@@ -194,24 +175,10 @@ inline std::vector<Challenge> parse(const std::string& text, const std::string& 
                 if (!half) { why("its area must be \"anywhere\" or three half sizes in metres"); continue; }
                 ch.area_half = *half;
             }
-            ch.description = c.string("description");
-            ch.picture = detail::u8path(c.string("picture"));
             ch.group = group_title.empty() ? name : name + ": " + group_title;
             out.push_back(std::move(ch));
         }
     }
-    return out;
-}
-
-inline std::vector<WorldText> parse_worlds(const std::string& text) {
-    std::vector<WorldText> out;
-    try {
-        const auto doc = json::parse(text);
-        if (const auto* list = doc.is_object() ? doc.get("worlds") : nullptr; list && list->is_array())
-            for (const auto& w : list->a)
-                if (w.is_object() && !w.string("world").empty())
-                    out.push_back({w.string("world"), w.string("helper"), w.string("description"), detail::u8path(w.string("picture"))});
-    } catch (const std::exception&) {} // (parse says why)
     return out;
 }
 
@@ -227,22 +194,7 @@ inline std::optional<Pack> read(const std::filesystem::path& folder, std::string
     p.version = info.string("version");
     const auto text = detail::read_text(folder / "mod" / "challenges.json", 16u << 20);
     if (text.empty()) p.problems.push_back("no mod/challenges.json");
-    else {
-        p.challenges = parse(text, p.name, p.problems);
-        p.worlds = parse_worlds(text);
-        // the pictures: files of the pack's own mod folder only
-        const auto picture = [&](std::filesystem::path& file) {
-            if (file.empty()) return;
-            file.make_preferred(); // (the folder may be in its \\?\ form, which takes no "/")
-            std::error_code ec;
-            const bool inside = !file.has_root_path() && std::none_of(file.begin(), file.end(), [](const auto& part) { return part == ".."; });
-            if (inside && skate3::io::is_regular_file(folder / "mod" / file, ec)) { file = folder / "mod" / file; return; }
-            p.problems.push_back("the picture " + file.generic_string() + " is not in its mod folder");
-            file.clear();
-        };
-        for (auto& c : p.challenges) picture(c.picture);
-        for (auto& w : p.worlds) picture(w.picture);
-    }
+    else p.challenges = parse(text, p.name, p.problems);
     return p;
 }
 

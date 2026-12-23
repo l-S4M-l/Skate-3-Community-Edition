@@ -816,7 +816,7 @@ public:
         // challenges, make em work online"), in their type's list under their pack group's header, after the custom maps; `game` the
         // Game filter's game of its world (1 Skate 1, 2 Skate 2, 3 Skate 3), `session` a Session Spot (Smokey's Challenges: all of them,
         // under their group's own header; a group that has Spot Battles too lists them under "<group> Session Spots"). Rows "online:cc_<id>".
-        struct PackPlace{std::string name,title,group;int net_type=-1;int game=3;bool session=false;std::string description,image;}; // (the pack's own text and picture, when it has them)
+        struct PackPlace{std::string name,title,group;int net_type=-1;int game=3;bool session=false;};
         std::vector<PackPlace> packs;
     };
     // ==== game filter ==== (user 2026-12-09: "allow on the online challenge map/spot battle to do filter by game like eg filter by
@@ -1198,8 +1198,6 @@ public:
                             Item row;row.mission_id="online:"+p.name;row.text=text(p.title.empty()?p.name:p.title);
                             row.description=text(std::string(p.session?"A Session Spot":"A challenge")+" from a challenge pack ("+p.group+")"+(p.session?": every line of the turn adds up.":", played on the game's own rules at its spot.")
                                 +" Only Community Edition players with the same pack can join.");
-                            if(!p.description.empty())row.description=text(p.description+" Only Community Edition players with the same pack can join.");
-                            row.image=p.image;
                             place(row);
                             auto at=std::find_if(groups.begin(),groups.end(),[&](const Group& g){return g.title==p.group;});
                             if(at==groups.end())at=groups.insert(groups.end(),Group{p.group,{},{}});
