@@ -22,6 +22,18 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+MUSIC PLAYS ON WHEN YOU PUSH TOO EARLY AFTER GOING BACK (2026-12-23, branch `pp-music-pause` from CE main a3fc87cd, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "can you add a minor cooldown on pausing your music after restarting cause its so easy to press
+  teleport back and then press a too early and pause your music")
+- LB + A is the Media Controls mod's play / pause, and it took every A while LB was down. Now, after LB + D-pad Up (Better Party Play's round again,
+  Go To Marker), every A is the skater's until LB is let go: they push, the music plays on. No timer: a reset holds the skater for about a second,
+  longer than a short cooldown, and LB + A works again as soon as LB is pressed anew.
+- The same accident from the other side: an A held to push when LB goes down stays the skater's (before, LB + D-pad Up while pushing paused at
+  once). 0.15 s of slack, so LB and A pressed together still pause when A lands first.
+- `modding::MusicButton` (windows_media.hpp), asked once a frame by main.cpp's pad read; checks in tests/rendering/mods_check.cpp; the rule is in
+  research/modding/MEDIA_CONTROLS.md.
+- Checked: build without warnings, ctest 272 / 272 (-E world_query_candidate). NOT checked yet: in the game (the user was playing).
+
 TOURNAMENTS (2026-12-23, branch `tournament` from CE main b64334c6, worktree `.CLAUDE WORKSPACES\skate3-ce-tournament`; server: branch `tournament`
   from Wispp's origin/main dbc36a2, worktree `.CLAUDE WORKSPACES\skate2-tournament`; online session; user: "a tournement mode it should allow a pre
   lobby where host can either click a button and it will generate brackets or can do it manually with a ui onscreen where they drag the UI, host can

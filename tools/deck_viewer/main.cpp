@@ -8325,6 +8325,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // 2026-11-30: "spectating in freeplay doesnt work"): the watched player's user id (0: none), frames his view has been missing,
         // the local skater stands still meanwhile (online_free_pinned), and the players whose view can be shown (the list's row).
         std::uint64_t online_free_watch=0;int online_free_lost=0;bool online_free_pinned=false;std::set<std::uint64_t> online_watchable;
+        skate3::modding::MusicButton music_button; // ==== Media Controls mod ==== LB + A: the music's A or the skater's
         skate3::online::SpectateCombo online_spectate_combo;bool online_spectate_next=false; // LB + B: watch the next one
         skate3::online::SpectateCombo online_spawn_combo;std::uint64_t online_spawn_on=0; // LB + X (watching) / Player List: spawn on him
         WORD online_test_pad=0; // the padbtn= test aid's buttons as this frame began: every spectate check reads the same
@@ -18604,12 +18605,15 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 }
             }
             // ==== Media Controls mod ==== LB + A plays / pauses the Windows music (the LB quick menu below sends it). While LB holds the
-            // quick menu up, A is the mod's: taken out of the pad before the frame's readers see it, so the skater does not push on it.
+            // quick menu up, A is the mod's: taken out of the pad before the frame's readers see it, so the skater does not push on it
+            // (but for an A that is the skater's: after LB + D-pad Up, or held since before LB, MusicButton).
             // Not in a menu (the Park Editor and the object dropper are menu screens: their LB + A duplicates), a challenge's modal
             // screen (A answers it), the Lamp Editor (LB + A pastes a light), the debug camera, a demo playing back or a cutscene
             // (no quick menu there either, see the session marker block).
             bool media_lb_a=false;
-            if(skate3::modding::media_controls().on&&found_slot>=0&&(pad_state.Gamepad.wButtons&XINPUT_GAMEPAD_LEFT_SHOULDER)!=0&&
+            const WORD music_pad=found_slot>=0?pad_state.Gamepad.wButtons:WORD{0};
+            const bool music_a=music_button.update((music_pad&XINPUT_GAMEPAD_LEFT_SHOULDER)!=0,(music_pad&XINPUT_GAMEPAD_DPAD_UP)!=0,(music_pad&XINPUT_GAMEPAD_A)!=0,std::chrono::steady_clock::now());
+            if(skate3::modding::media_controls().on&&music_a&&
                menu&&!menu->active()&&!menu->freeskate_open()&&!online_chat_keys&&assets::lamp_editor_panel().title.empty()&&!debug_cam
                &&!(demo_file&&!demo_done)
 #if defined(SKATE3_HAS_MISSIONS)
@@ -18619,7 +18623,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                &&!(story_movie||(story_nis&&!story_nis->held)||nis_fade_out>0.)
 #endif
                ){
-                media_lb_a=(pad_state.Gamepad.wButtons&XINPUT_GAMEPAD_A)!=0;
+                media_lb_a=true;
                 pad_state.Gamepad.wButtons&=static_cast<WORD>(~XINPUT_GAMEPAD_A);
                 for(auto& fp:frame_pads)if(fp&&(fp->buttons&XINPUT_GAMEPAD_LEFT_SHOULDER))fp->buttons&=static_cast<std::uint16_t>(~XINPUT_GAMEPAD_A);
             }
