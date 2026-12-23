@@ -873,6 +873,10 @@ if(MSVC)
   # 1 MB main-thread stack a few KB short (Party Play 2026-11-15: a stack overflow, or an access violation past the guard page, while
   # loading a free-play scene). 16 MB is reserved, and committed only as it is used.
   target_link_options(skate3_deck_viewer PRIVATE /STACK:16777216)
+  # Windows N has no Media Foundation until the player installs the Media Feature Pack: only Render Video and the video pictures need
+  # it (both look for it first), so its DLLs load on first use and the game starts without them (research/GPU_COMPATIBILITY.md).
+  target_link_options(skate3_deck_viewer PRIVATE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll)
+  target_link_libraries(skate3_deck_viewer PRIVATE delayimp)
 endif()
 
 # TU3 ScoreModule port (research/SCORING_1TO1.md): rule tests on synthetic data, and TU3-derived scenarios on the user's own
