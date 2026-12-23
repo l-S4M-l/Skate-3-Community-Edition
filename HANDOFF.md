@@ -22,6 +22,18 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+LAUNCHER: PLAY NO LONGER FAILS WHILE A VIRUS SCANNER READS A FRESHLY COPIED MOD (2026-12-23, branch `launcher-sync-retry` from main 1bb0a5d1)
+- Fault: Play copies an enabled mod into a new folder and renames that folder into place. A scanner or indexer still reading one of
+  its files makes Windows refuse the rename (WinError 5), and the whole start failed. Seen once, with a mod of a few hundred files.
+- Fix: the updater's own cure (10 tries, 0.2 s apart) moved to launcher/backend/storage.py `retry`, used by the updater as before and now
+  by `sync_pack_folder` (cosmetics.py: every kind of pack the launcher copies at Play) and `ModManager.install` (mod_manager.py).
+- If the new folder still cannot go in, the old one is put back and the error is shown as before. Neither place did that: at Play the
+  old copy was deleted, at install the old mod stayed behind under its hidden backup name.
+- Checked: launcher pytest 309 passed, 1 failed (test_the_builder_fits_the_window_at_full_size, fails the same way without this change);
+  new tests in test_cosmetics.py and test_mods.py fail on the old code. A folder with a file really held open for 0.5 s: a plain rename
+  gives WinError 5, `retry` gets it through.
+- NOT checked: a built launcher.exe, a real start with a virus scanner at work. Removing a mod still renames once, without a retry.
+- State: on GitHub main (2026-12-23).
 GITHUB MAIN d2084db5 (TOURNAMENTS, VULKAN 1.2, NO MOTORIZED ...) UNDER THE ONLINE WORK BELOW (2026-12-23)
 - A three-way merge, base e94184e0: 16 files both sides had changed, both kept in each. Host Actions' lines in order: Challenge Proposals, privacy,
   Custom Physics, the lobby code, Start a Tournament (`CrossbarFacts::online_*_row()`; crossbar_tests has them all at once).
