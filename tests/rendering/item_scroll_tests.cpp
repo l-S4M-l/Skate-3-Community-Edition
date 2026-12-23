@@ -89,7 +89,7 @@ int main() try {
     // main.cpp's Edit Skater frame: a new revision is submitted, a finished build is shown
     std::uint64_t submitted = ~0ull;
     std::vector<std::string> shown; // each shown skater's key
-    std::vector<assets::SkateMaterial> materials; // the last one's
+    std::vector<assets::SkaterMaterial> materials; // the last one's
     const auto wanted = [&] { return CasLiveSkater::parse(cas.profile_text()); };
     const auto frame = [&] {
         if (cas.revision != submitted) {
