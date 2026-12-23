@@ -282,7 +282,7 @@ void DeckLab::tick(const CollisionWorld& world){
     const auto input_of=[&](std::size_t id)->const ContactBodyInput&{return id>=external_base?external_inputs.at(id-external_base):inputs.at(id);};
     const auto boxes_meet=[](const std::pair<Vec3,Vec3>& a,Vec3 low,Vec3 high){return a.first.x<=high.x&&low.x<=a.second.x&&a.first.y<=high.y&&low.y<=a.second.y&&a.first.z<=high.z&&low.z<=a.second.z;};
     WorldDispatchSettings settings;settings.world_body.contact_id=world_reaction;settings.world_body.words[7]=world_reaction;settings.world_body.words[35]=1;settings.world_material=profile_.world_material;settings.maximum_separating_distance=profile_.maximum_separation;settings.normal_threshold=profile_.normal_threshold;
-    settings.fixup={profile_.bend,profile_.epsilon,false,profile_.face_tolerance,profile_.edgeless_tolerance};
+    settings.fixup={profile_.bend,profile_.epsilon,false,profile_.face_tolerance,profile_.edgeless_tolerance,profile_.bends_disabled_corners};
     // ==== water ==== SkaterGround's surface culling table (Island sub_82767D60 -> pipeline +0x3A8 -> tester +0x2C, RECOVERED): the
     // released board (group 7) and the water ragdoll (request 10 -> EnterState 9 -> group 7) get no contacts from surface-12 (water)
     // triangles: the board sinks to the bed, the skater floats on the wipeout buoyancy (82BE3998); the
@@ -302,7 +302,7 @@ void DeckLab::tick(const CollisionWorld& world){
     // rebuilt board body (Skateboard::Reload 82C01C80 -> 82C01E68: deleted and built again; I: reached from ReloadSkateboard, IPhysical
     // +0x88, 82DB9038) would put the board after the skeleton; that caller is NOT FOUND and the port never rebuilds the board's body.
     TempContactBuffer buffer;buffer.capacity=online_?80u:std::numeric_limits<std::uint32_t>::max(); // ==== online physics ==== 80 (827642D8)
-    buffer.distance_squared_threshold=u(-1.f);buffer.allow_flush=1;buffer.deferred_reduction=1;
+    buffer.distance_squared_threshold=u(-1.f);buffer.allow_flush=1;buffer.deferred_reduction=profile_.thins_ground_contacts?1:0;
     std::uint64_t board_raw_rows=0,skater_raw_rows=0; // ==== DMO physics ==== SKATE3_GROUND_ROWS diagnostic: rows into the job's buffer before the reduction
     std::vector<ContactConstraint> constraints;last_contacts_.clear();
     const ContactSink sink=[&](std::span<const UncompiledContact> records){for(const auto& c:records){last_contacts_.push_back({xyz(load(c.words,0)),xyz(load(c.words,4)),xyz(load(c.words,8)),c.words[3],c.words[7]});ContactConstraint out;out.reaction_a=c.words[27];out.reaction_b=c.words[31];if(!build_contact_candidate(c,profile_.simulation[40],out.words,reference_contact_build_candidate()))throw std::runtime_error("Contact builder rejected deck contact");constraints.push_back(out);}};

@@ -28,6 +28,7 @@ void skate2_deck_checks(){
     check(two.children.size()==13,"Skate 2's deck has thirteen solids");
     near(f(two.inertia[0]),1.90582f,1e-5f,"Skate 2 deck pitch");near(f(two.inertia[1]),1.819414f,1e-5f,"Skate 2 deck yaw");
     near(f(two.inertia[2]),36.92842f,1e-3f,"Skate 2 deck roll");check(two.inertia[4]==p.inertia[4],"The mass stays");
+    check(p.thins_ground_contacts&&p.bends_disabled_corners&&!two.thins_ground_contacts&&!two.bends_disabled_corners,"Only Skate 2 takes every ground contact as it is");
 }
 BoardSettings fixture(){ // Synthetic dimensions/tuning; no retail tuning defaults.
     BoardSettings s;s.deck_mid_length=.6f;s.wheel_x_distance=.1f;s.truck_z_front=s.truck_z_back=-.05f;s.truck_y=-.06f;s.truck_axis_degrees=0;

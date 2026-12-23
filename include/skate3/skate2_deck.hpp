@@ -2,6 +2,8 @@
 // ==== skate 1 / 2 physics ==== Skate 2's deck. CreateTriangleDeck (S2 82983EA0) makes it of a box, two side rails and the ten triangles
 // of nose and tail. Skate 3 (82C09290 -> 82C0A3E0) adds two balls of 3.5 cm radius, 2 cm under the deck and 23.5 cm out. Every other
 // number of the deck is the same in both games.
+// How it meets the ground: Skate 3 thins the contacts of one flat patch to four (82779EB0) and keeps a contact at a corner where an
+// outer edge meets an inner one (82AD2E00). Skate 2 has neither (82653028, 82655058, 8292D550).
 #include "skate3/deck_lab.hpp"
 #include "skate3/skater_body.hpp"
 #include <algorithm>
@@ -51,6 +53,7 @@ inline void set_deck_inertia(DeckProfile& p) {
 inline DeckProfile skate2_deck(DeckProfile p) {
     std::erase_if(p.children, [](const DeckChildInput& c) { return c.local.type() == GpType::sphere; });
     set_deck_inertia(p);
+    p.thins_ground_contacts = p.bends_disabled_corners = false;
     return p;
 }
 }
