@@ -366,6 +366,8 @@ public:
     // vertex in the joint that weighs most on it): minimum x, y, z, then maximum, in its own space. A slot with no vertices has
     // minimum > maximum.
     std::vector<std::array<float, 6>> extra_actor_body_bounds(std::size_t instance) const;
+    // A board bundle's bones and pose settings (assets::SkaterModel::BoardRig), or none.
+    std::optional<assets::SkaterModel::BoardRig> extra_actor_board_rig(std::size_t instance) const;
     void set_extra_actor_poses(std::size_t instance, std::vector<render::Mat4> poses);
     // Its look: the colourise mask colours (i_colorize_red / i_colorize_blue) and the opacity. Instances of one bundle
     // share a look; the default is the identity (red, blue, opaque). Ignored while the instance has no pose (not drawn), so a

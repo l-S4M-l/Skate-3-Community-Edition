@@ -250,8 +250,9 @@ add_test(NAME console_filter COMMAND skate3_console_filter_tests)
 add_executable(skate3_online_boundary_tests online_boundary_tests.cpp)
 target_compile_definitions(skate3_online_boundary_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 add_test(NAME online_boundary COMMAND skate3_online_boundary_tests)
-# The other players' boards roll their wheels (board_wheel_spin.hpp): the axes from the bundle, a roll of d turns d / r.
+# The other players' boards (board_wheel_spin.hpp): a roll of d turns the wheels d / r, the trucks as the player's own board draws them.
 add_executable(skate3_board_wheel_spin_tests board_wheel_spin_tests.cpp)
+target_link_libraries(skate3_board_wheel_spin_tests PRIVATE skate3_render_scene)
 if(MSVC)
   target_compile_options(skate3_board_wheel_spin_tests PRIVATE /W4 /WX /permissive-)
 endif()
@@ -320,6 +321,12 @@ add_executable(skate3_marquee_skater_tests marquee_skater_tests.cpp)
 target_link_libraries(skate3_marquee_skater_tests PRIVATE skate3_assets)
 if(_cas_bank_data AND EXISTS "${_cas_bank_data}/content/marquee.big" AND EXISTS "${CMAKE_SOURCE_DIR}/private/menu/freeplay-roster.txt")
   add_test(NAME marquee_skater_tests COMMAND skate3_marquee_skater_tests "${_cas_bank_data}" "${CMAKE_SOURCE_DIR}")
+endif()
+# ==== online ==== another player's board on the stock board's mesh, whatever deck they picked (cas_live_skater.hpp board_for_puppet)
+add_executable(skate3_puppet_board_tests puppet_board_tests.cpp)
+target_link_libraries(skate3_puppet_board_tests PRIVATE skate3_assets)
+if(_cas_bank_data AND EXISTS "${_cas_bank_data}/content/marquee.big")
+  add_test(NAME puppet_board COMMAND skate3_puppet_board_tests "${_cas_bank_data}" "${CMAKE_SOURCE_DIR}")
 endif()
 add_executable(skate3_presentation_pose_tests presentation_pose_tests.cpp)
 target_link_libraries(skate3_presentation_pose_tests PRIVATE skate3_debug_viewer skate3_core)
@@ -866,6 +873,10 @@ if(MSVC)
   # 1 MB main-thread stack a few KB short (Party Play 2026-11-15: a stack overflow, or an access violation past the guard page, while
   # loading a free-play scene). 16 MB is reserved, and committed only as it is used.
   target_link_options(skate3_deck_viewer PRIVATE /STACK:16777216)
+  # Windows N has no Media Foundation until the player installs the Media Feature Pack: only Render Video and the video pictures need
+  # it (both look for it first), so its DLLs load on first use and the game starts without them (research/GPU_COMPATIBILITY.md).
+  target_link_options(skate3_deck_viewer PRIVATE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll)
+  target_link_libraries(skate3_deck_viewer PRIVATE delayimp)
 endif()
 
 # TU3 ScoreModule port (research/SCORING_1TO1.md): rule tests on synthetic data, and TU3-derived scenarios on the user's own

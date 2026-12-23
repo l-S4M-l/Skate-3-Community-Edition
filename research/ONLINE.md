@@ -2204,7 +2204,8 @@ round.
   cameras, the online menus and the session browser, the voting HUD, the versus results screen (sections above).
 - Against a Rust-port game: 1-Up with three or more players and a Rust player leaving mid-round were not run; the
   round screens of 2026-11-16 (the trick record, the vote, the spectating camera) were only run port to port.
-- The puppet board is the retail board on the SKATEBOARD_ROOT bone; its wheels roll (2026-12-09) and its trucks lean (2026-12-22), both below.
+- The puppet board is the retail board on the SKATEBOARD_ROOT bone; its wheels roll (2026-12-09) and its trucks lean (2026-12-22), both
+  below. Not there: the trucks' compression and the deck wobble of a landing.
 
 ## Skate School and San Van free skates (2026-12-07, branch online-skate-school)
 
@@ -2274,6 +2275,54 @@ worker). `PuppetPose::trucks` gives it back and `board_wheel_spin::palette` puts
 change. An older Community Edition build sends level trucks, so its players' trucks stay still for everyone; the deck's take-off / landing
 wobble is not sent (it never was). `SKATE3_ONLINE_FRAME_LOG=1`: `ONLINE_TRUCKS` = the rider's own roll per tick, `trucks` in `ONLINE_DRAW` =
 the roll drawn. ctest `online_play_pose`, `board_wheel_spin`.
+
+**Both, merged (2026-12-23).** The two ways above and below were built on the same day, each without the other. A player whose game sends
+the lean is drawn with it (exact, in the air and in grinds too); one whose game sends level trucks (every build up to v.0.5.1) is drawn
+with the lean worked out from the wheels. Which one is settled per player, at the first lean above 0.25 degrees that comes (the wire rounds a
+rotation to about 0.1), so nobody changes from one to the other while riding (`OnlineBoard::trucks_sent`, main.cpp).
+
+**The other players' trucks turn; each board read for itself (2026-12-22, branch `online-board-parts`).** User: "the trucks and wheels
+dont move for people online when u spectate them".
+
+- The wheels, FOUND: the board's rig (slots, centres, radius) was read once, from the first puppet drawn, and used for everybody. A
+  first board whose mesh has no wheel bones (a custom item's board; the test takes a look with a deck alone) gave "not turned", and no
+  other player's wheels turned until the next map load. Not the joint names, as first suspected: a swap keeps the seven names
+  (`replace_extra_actors` refuses others). Now each puppet has its own (`OnlineBoard`), read again after its board is swapped. With a
+  stock or a normal own board the wheels already turned before; stock wheels are plain white, so it hardly shows.
+- The trucks never turned: every part but the wheels took the board's one matrix.
+- What is sent: the pose has truck and wheel bones, but this port's skaters have no such joints, so they go out at bind (`to_wire`).
+  No use. The AUDIO record has the four wheels' places (`wheel_pos`): this port sends each wheel's contact point, or the deck's place
+  while it is off the ground; the Rust port the wheels' centres. Nothing on the wire changes and every build that is out sends it.
+- TU3 (82DB993C, the pose job every skater's board goes through; `render::board_skin_poses`): a truck is drawn at TruckTiltScalar (0.9)
+  times the angle between the line through its two wheels, in the deck's space, and -X, at most TruckTiltMaxAngle (0.25 rad), about its
+  bone's X. `board_wheel_spin::truck_tilt` does the same from the record, `palette` turns the truck about its own bone and carries its
+  two wheels with it. The bones and settings are the board bundle's (`DebugViewer::extra_actor_board_rig`), the hinge the engine's.
+- The hinge, MEASURED (one hidden rider, 520 records): the axle line moves in one plane only, about an axis 33 to 35 degrees off level
+  that leans as the mesh's truck bones do (theirs is 22). That is the engine's truck frames' X, with the BACK truck's frame first;
+  `board_skin_poses` takes frame [end], which gives the same sign, all it is used for there.
+- HOST, for what a record is and a body is not: a line off the hinge's plane by more than 0.05 rad is not a turn (a wheel on an edge has
+  its contact point up to a radius off its bottom) and counts as not known, a smaller part is taken out (the record's rounding, 1/256 m:
+  0.0085 rad rms); the wheels are measured against the record's own deck axes
+  (`deck_of_record`: a watched player's pose is up to two ticks newer than its floats); a wheel off the ground in either of two samples
+  is "not known" between them (`Session::sample`). Not known: the angle goes at 0.983 a tick, as TU3's own (82C040F0).
+- A sender without an audio record: its wheels roll, its trucks stay straight.
+- The log says for each board `ONLINE the board of <name>: wheels roll (radius 0.031887), trucks turn`; SKATE3_ONLINE_FRAME_LOG's
+  ONLINE_DRAW lines have the wheel angle and the two tilts.
+- Checked on a local 0.3.8 server (throwaway key), hidden games:
+  - Before, reproduced: a rider on a deck without wheel bones, then one on a normal board: "not turned" for both.
+  - One watcher and five fake riders at once with known truck angles (a scratch client: own board, deck alone, a deck alone changed for
+    a full board at 12 s, no audio record, circles with airs and 8 m teleports; two of them forwards and backwards): trucks drawn at 0.896 to 0.901
+    of the real angle (TU3's 0.9), 0.008 to 0.012 rad rms off it; the wheels turned in every moving frame, never the wrong way; the
+    changed board's parts moved from its first frame; LB + B through four of them. Pictures of both looked at.
+  - A real rider pushing and carving, spectated: wheels turned in every moving frame; its recorded wheels give tilts of 0.86 to 0.87 of the
+    steering target, 0.007 rad rms while it rolls straight, 1 reading of 773 left out as off the hinge.
+  - 1up_univ_02, two games: the wheels turned in 366 of 366 moving frames of the other player watched and 43 of 43 beside him, the
+    trucks both ways.
+  - A real rider spectated through carves, a 180 and a respawn: wheels turned in 776 of 776 moving frames, one teleport turned nothing;
+    after a rough landing (its own steering at 0.36 to 0.38 rad) both trucks at TU3's limit, 0.25, for a few frames.
+  - ctest `board_wheel_spin`: the trucks and wheels are the matrices `render::board_skin_poses` gives the player's own board for the
+    same wheels, on a level and a leaned deck.
+- NOT checked: by hand; a Rust port player's trucks (its `wheel_pos` are the wheels' centres, by its source); grinds and landings close up.
 
 The other players' floor shade (same day as the wheels; user: "other players online dont get AO on there on the floor n shi it renderes weird"):
 the deck occlusion (map.frag s3_deck_occlusion, TU3's postfx_deck_AO) took the player's board only. The frame block now carries up to 8
@@ -2782,3 +2831,55 @@ spectate too)". HOST.
   -199.12).
 - Not checked: a real pad, the Player List row picked in the movie (its code path is the action handler's), a moving player
   (spawned where his frame on show has him), an online park.
+
+## Another player's deck keeps its picture in place (2026-12-23, branch `online-board-mesh`)
+
+User: "sometimes online if somone has a modified board the board texture can apear skewed and missplaced on there board", "when spectating".
+
+- FOUND: every skater's own game draws the STOCK board's mesh (`skateboard_stampable`, `skatetruck`, `skatewheel`) and gives it the picked
+  parts' maps (`debug_viewer rebuild_live_upload`; research/CREATE_A_SKATER.md, the decks). `CasLiveSkater::board_for_puppet` gave another
+  player's board the same maps but built it from the picked deck's OWN mesh. For a marquee character's deck the map has been laid out for
+  Skate 3's mesh (`marquee_deck_texture`), so on its own mesh the grip, the graphic and the ply landed in the wrong places, and its trucks and
+  wheels (part of that mesh) were drawn as well as the picked ones. A grip colour or picture on such a deck was wrong the same way
+  (`grip_map` paints for Skate 3's mesh).
+- Why only sometimes: it depends on the deck. MEASURED against the stock mesh (476 points): all 53 marquee decks have a mesh of their own
+  (2090 points, 1862 for two; the grip lies elsewhere on 56 % of the grip's texels). Skate 1's deck has the stock grip but its underside the
+  other way round (96 of 472 points): its graphic was turned end for end for a watcher. Skate 3's other deck and Skate 2's two have the stock
+  layout and looked right. It is the puppet's board, not the spectating: the boards beside the watched one showed it too.
+- Now `board_for_puppet` puts the look's maps on the stock mesh (`stock_board_geometry`), as the player's own game does. The Personal Best ghost's
+  board is built by the same function. Nothing on the wire changed: only the person WATCHING needs the new build.
+- Checked and right already: the picture's placement (four numbers, unchanged on the way: both games build from the same line), the 1024
+  sheet (the placement is in shares of the sheet), the kept texture images (`model_texture_serials`: a bundle's own number and index).
+- ctest `puppet_board`: every deck mesh the game data has (Skate 1 / 2 too with SKATE1_DATA / SKATE2_DATA) gives the stock mesh with its own
+  picture; on the code before, 5 of 6 meshes failed.
+- Checked, hidden games on a local server (the throwaway key; `skate2-server` from the 0.3.7 source with 0.3.8's sign-in), pictures looked at:
+  - Owner and watcher side by side, the board in the owner's hand, both sides of it. Before: a marquee deck (grip on the underside, where the
+    owner has wood) and the same with a grip colour and picture (the picture over both sides). Now the same on both screens: a marquee
+    deck with its own grip and a Skate 1 deck (green grip, both sides).
+  - One watcher and six players at once (scratch riders with real looks and picture items), from below and above: before, the two marquee decks
+    wrong and the Skate 1 graphic turned, beside three right ones; now all right. Deck pictures 4:1, 1:4, square, 2000 px, turned, small and covering the deck, a playing GIF,
+    grip colour, grip picture and GIF, Skate 1, 2 and 3 decks, a marquee deck, a stock one: none skewed, each on its own board.
+  - Players coming and going (six swaps): a deck picture changed for a marquee deck, a marquee deck with a grip picture for a stock board, a player
+    with a GIF deck gone and another in the place, one joining late: each shows its own board, nothing of the one before.
+- FOUND on the way: a hidden game in a new folder starts on the stand-in shaders (no translated character program): no deck picture, for its owner
+  either, until its own shader cache is there (~45 s). Judge deck pictures after that.
+- NOT checked: by hand; an MP4 (a GIF only); a pack's deck, wheels or trucks (the same function, not seen); LB + B between players on this build; two
+  owners on the official server.
+
+**A pro rides his own board on other screens too (2026-12-23, branch `online-pro-board`).** User: "Yes, add it".
+
+- A pro's look is his recipe name alone. The watching game built the pro from it (`marquee_character`) but left the stock board under him, while his
+  own game gives him the board his recipe has (`character_board`: `<recipe>.board.s3skater`, one mesh with its own trucks and wheels). The look
+  worker's `from_file` now reads that board with the skater and swaps both in; a recipe without a board keeps the stock one.
+- A next look without a board of its own takes the stock board back, as after a created skater's (`Slot::own_board`).
+- FOUND: the slots start as copies of this game's own skater on the STOCK board, and a player with the same look counted as shown already: the same pro,
+  or the same created skater, kept the stock board. Only the stock skater counts as shown now (`Board::reset` with a key no look has).
+- Nothing on the wire changed: only the person WATCHING needs the new build.
+- Checked: ctest `puppet_board` (three pros, the Deerman's one-piece board among them: the stock board's seven bodies, each board material with a bank
+  of the pro's). A hidden game on a local server, playing as Benny Fairfax, with six scratch riders: Benny Fairfax (the same pro), Chris Cole, Rob
+  Dyrdek, Terry Kennedy, a created skater, the stock skater; then four of them changed (pro to created, pro to stock, created to Koston, stock to the
+  Deerman). Every pro had his own deck, trucks and wheels, the others theirs, nothing of the look before. Koston's
+  board is the one he has in his own game (a second hidden game, the board in his hand).
+- The first build of a pro takes a few seconds (0.2 to 7 s here, on a busy PC; cached after that): as before, he is not
+  drawn meanwhile, and past 8 s the slot shows a copy of this game's own skater on the stock board.
+- The Deerman's board has no wheel bones: its wheels and trucks do not turn. NOT checked: by hand; two real games with a pro.

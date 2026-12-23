@@ -851,7 +851,7 @@ float host_lamp_lobe(vec3 n, vec3 v, vec3 l, vec4 specular, bool native_specular
     if (specular.w <= 0.0 || spec_ndl <= 0.0) return 0.0;
     if (!native_specular) {
         const vec3 half_way = normalize(l + v);
-        const float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(v, half_way), 0.0), 5.0);
+        const float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(v, half_way), 0.0, 1.0), 5.0);
         return pow(max(dot(n, half_way), 0.0), specular.w) * 3.75 * fresnel * dot(n, l);
     }
     float lobe;
@@ -1000,7 +1000,7 @@ void host_neon_dynamic(vec3 n, vec3 g, vec3 v, vec3 p, out vec3 diffuse, out vec
             if (facing <= 0.0) continue;
             d += facing * reach;
             const vec3 half_way = normalize(l + v);
-            const float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(v, half_way), 0.0), 5.0);
+            const float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(v, half_way), 0.0, 1.0), 5.0);
             h += pow(max(dot(n, half_way), 0.0), 28.0) * 3.75 * fresnel * max(ndl, 0.0) * reach;
         }
         const vec3 c = s3_frame.host_neon_colours[a].rgb;
@@ -1975,7 +1975,7 @@ vec3 host_ocean_colour(vec3 colour, vec3 to_eye, vec3 sun, bool horizon, inout f
     const vec3 N = normalize(vec3(-s.slope.x, 1.0, -s.slope.y));
     const vec3 V = to_eye;
     const vec3 L = normalize(sun);
-    const float NdV = max(dot(N, V), 0.02);
+    const float NdV = clamp(dot(N, V), 0.02, 1.0);
     // roughness: the waves too small to draw, and a floor for the glints' width
     const float alpha_g = clamp(0.045 + 1.35 * sqrt(s.variance), 0.045, 0.28);
     const vec3 R = reflect(-V, N), flat_R = reflect(-V, vec3(0, 1, 0));
@@ -2016,7 +2016,7 @@ vec3 host_ocean_colour(vec3 colour, vec3 to_eye, vec3 sun, bool horizon, inout f
     const float D = a2 / (3.14159265 * dd * dd);
     const float k_g = alpha_g * 0.5;
     const float G = NdL / (NdL * (1.0 - k_g) + k_g) * NdV / (NdV * (1.0 - k_g) + k_g);
-    const float Fh = F0 + (1.0 - F0) * pow(1.0 - max(dot(H, V), 0.0), 5.0);
+    const float Fh = F0 + (1.0 - F0) * pow(1.0 - clamp(dot(H, V), 0.0, 1.0), 5.0);
     vec3 specular = sun_colour * (shadow * D * G * Fh / (4.0 * max(NdV, 0.12)) * 2.4 * mix(1.0, 0.35, smoothstep(0.08, 0.28, alpha_g)));
     const float glitter_cell = 0.11;
     if (s3_on(OFF_GLITTER) && (s3_frame.host_water.x & 8u) != 0u && footprint < glitter_cell * 0.9) { // Sun Glitter
@@ -2807,7 +2807,7 @@ void main() {
         const float ndv = max(dot(nn, v), 1e-4);
         const float ndl = max(dot(nn, sun_dir), 0.0);
         const vec3 h = normalize(sun_dir + v);
-        const float ndh = max(dot(nn, h), 0.0), vdh = max(dot(v, h), 0.0);
+        const float ndh = max(dot(nn, h), 0.0), vdh = clamp(dot(v, h), 0.0, 1.0);
         const float a = roughness * roughness, a2 = a * a;
         const float dd = ndh * ndh * (a2 - 1.0) + 1.0;
         const float distribution = a2 / (3.14159265 * dd * dd);
@@ -3318,7 +3318,7 @@ void main() {
         // horizon's pale colour (the haze below the horizon), so every crack read as a bright line. It fades to a dark void colour
         // from 2 to 12 degrees below the horizon: a crack seen from above is near black, the horizon itself is unchanged.
         const float void_elevation = sky_view.y / max(length(sky_view), 1e-3);
-        colour = mix(colour, vec3(0.035, 0.035, 0.04), smoothstep(-0.035, -0.2, void_elevation));
+        colour = mix(colour, vec3(0.035, 0.035, 0.04), 1.0 - smoothstep(-0.2, -0.035, void_elevation));
     }
     if (s3_on(OFF_GLOW) && s3_lit_view && s3_frame.host_glow_params.x > 0.0 && !host_emissive_material) // custom maps: the emissive objects' glow
         colour += host_emissive_halo(world_position, host_lamps_on);
@@ -3551,7 +3551,7 @@ void main() {
             if (s3_on(OFF_WEATHER_SNOW) && lying > 0.0 && up * open > 0.0) {
                 // snow: where the sky is open above an upward face, broken up by a noise as it builds (a dusting first) and as it melts
                 // (host_snow_cover; specks a few pixels wide only)
-                const float near = 1.0 - clamp(length(fwidth(world_position.xz)) * 20.0, 0.0, 1.0);
+                const float near = 1.0 - clamp(length(abs(detail_dp1.xz) + abs(detail_dp2.xz)) * 20.0, 0.0, 1.0);
                 float snow = host_snow_cover(world_position.xz, up, open, lying, near);
                 // The wheels' tracks and the footprints (vk_renderer: WeatherTracks). Heavy snow lies as a layer (user, 2026-12-05: "with
                 // heavy snow have it like be a layer thick ... riding through it your actually cutting the snow"): host_snow_layer.
@@ -3563,7 +3563,7 @@ void main() {
                 const float eye_distance = length(world_position - pc.camera_position.xyz);
                 const float depth = host_snow_layer(snow, open, wn.y, eye_distance);
                 // the print texture's mip: this pixel's size over its texels (0.11 m / its width)
-                const float print_lod = log2(max(length(fwidth(world_position.xz)), 1e-5) /
+                const float print_lod = log2(max(length(abs(detail_dp1.xz) + abs(detail_dp2.xz)), 1e-5) /
                                              (s3_frame.host_weather_print.x / float(textureSize(sampler2D(host_weather_print_map, samplers[3]), 0).x)));
                 vec2 seen = world_position.xz; // where on the snow the eye ray lands
                 float track = host_snow_cut(seen, print_lod);
@@ -3624,7 +3624,7 @@ void main() {
                     const vec2 g = (mat2(0.8, 0.6, -0.6, 0.8) * seen) * 45.0;
                     const float pick = step(0.9975, wx_hash(floor(g) + floor(to_camera.xz * 9.0)));
                     const float point = 1.0 - smoothstep(0.12, 0.42, length(fract(g) - 0.5));
-                    const float close = 1.0 - clamp(length(fwidth(world_position.xz)) * 25.0, 0.0, 1.0);
+                    const float close = 1.0 - clamp(length(abs(detail_dp1.xz) + abs(detail_dp2.xz)) * 25.0, 0.0, 1.0);
                     snow_colour = min(snow_colour * (1.0 + 0.3 * pick * point * close), vec3(1.0));
                     colour = mix(colour, snow_colour, snow);
                 }

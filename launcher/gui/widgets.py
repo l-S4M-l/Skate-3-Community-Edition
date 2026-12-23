@@ -5,7 +5,7 @@ from typing import Callable
 from PyQt5.QtCore import QEasingCurve, QEvent, QObject, QPoint, QProcess, QRectF, QSize, Qt, QVariantAnimation
 from PyQt5.QtGui import QColor, QPainter, QPainterPath, QPixmap
 from PyQt5.QtWidgets import (QAbstractItemView, QAbstractScrollArea, QAbstractSlider, QAbstractSpinBox, QApplication, QCheckBox,
-                             QComboBox, QFrame, QHBoxLayout, QLabel, QScrollBar, QSizePolicy, QVBoxLayout, QWidget)
+                             QComboBox, QFrame, QHBoxLayout, QLabel, QScrollArea, QScrollBar, QSizePolicy, QVBoxLayout, QWidget)
 
 ACCENT = QColor("#ff7400")
 
@@ -81,7 +81,7 @@ def setting_row(title: str, text: str = "", editor: QWidget | None = None, below
     row = QWidget()
     row.setObjectName("settingRow")
     outer = QVBoxLayout(row)
-    outer.setContentsMargins(16, 12, 16, 12)
+    outer.setContentsMargins(16, 9, 16, 9)
     outer.setSpacing(8)
     line = QHBoxLayout()
     line.setSpacing(18)
@@ -107,6 +107,35 @@ def setting_row(title: str, text: str = "", editor: QWidget | None = None, below
         else:
             line.addWidget(editor, 0, Qt.AlignRight | Qt.AlignVCenter)
     return row
+
+
+class _ScrollBody(QWidget):
+    """What scroll_area scrolls. A scroll area asks for the preferred height; this answers with the least the page needs at
+    that width, so its lists shrink first and it scrolls only when its rows would be squashed."""
+
+    def __init__(self, page: QWidget):
+        super().__init__()
+        self.page = page
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(page)
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 (Qt)
+        return self.page.layout().minimumHeightForWidth(width)
+
+
+def scroll_area(page: QWidget) -> QScrollArea:
+    """`page` in a scroll area (the Game tab's look, main.qss settingsScroll): in a window too small for it, it scrolls instead
+    of squashing its rows."""
+    scroll = QScrollArea()
+    scroll.setObjectName("settingsScroll")
+    scroll.setWidgetResizable(True)
+    scroll.setFrameShape(QScrollArea.NoFrame)
+    body = _ScrollBody(page)
+    scroll.setWidget(body)
+    body.setAutoFillBackground(False)  # setWidget turns it on
+    page.show()  # a page taken out of a stacked widget comes hidden
+    return scroll
 
 
 def section_title(text: str) -> QLabel:

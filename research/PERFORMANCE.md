@@ -624,6 +624,9 @@ user's RTX 4070 Ti SUPER.
   running). A closing game (the renderer's destructor with `game_closing()`) removes it, so a close in the middle of the first-start
   compile is no crash. At the next start's device pick, a guard file whose process is gone means that game ended inside the driver's
   work: `local/cache/shader-safe-mode.txt` is written with the GPU + driver (vendor-device-driverVersion) and what was running.
+  Since 2026-12-23 a guard file alone is no proof: only one the crash handler marked, or the second in a row with no finished compile
+  between, writes the safe-mode file (a player who ended a slow compile in Task Manager got the slower one until the next driver;
+  `render/shader_safe_mode.hpp`, GPU_COMPATIBILITY.md C2b).
 - **Safe mode** (while that file names this GPU + driver; another driver drops it and tries the fast way): no shader libraries, the
   start-up compile on half the hardware threads, a variant on one thread (the build before 2026-12-09). Log: `SHADER_SAFE_MODE on`.
   Deleting the file tries the fast way again.
