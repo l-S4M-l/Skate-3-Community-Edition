@@ -68,7 +68,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 10 | The feet let go on a wall by the wall time with this tick in it | The tick before | One tick | row 6 |
 
 | 62 | The speed to keep when riding starts is the plain speed along the board. 8268B970, 8265D410 | The smaller of that and the same without the fall. 82D37680 | Small | row 4 |
-| 63 | Being held in place after a teleport may start in any of the first 90 ticks. 8268D090 | Only in the first 30. 82D39A18 | Tiny | OPEN |
+| 63 | Being held in place after a teleport may start in any of the first 90 ticks. 8268D090 | Only in the first 30. 82D39A18 | Tiny | no |
 | 67 | Nothing turns the board on its own. 8268C344 to 8268C404; the number is nowhere in the executable | A small constant turning force (-0.605 about the board's up) on every tick of riding. 82D389DC | Rolling straight stays straighter, very small | no |
 | 68 | The board does not bend and tilt by itself at take-off and landing. 8268B970; its data has no such class | A short wobble, seen on the board and in the trucks. 82D3778C, 82BF2F18 | Looks only | no |
 
@@ -80,12 +80,12 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 12 | **Flips of the body** go on as long as the grab is held; no stop at one full turn. 8269F800, 8268A720 | Easy paces them to end at one turn. 82D8EC70, 82D355A4 | Front and back flips can be under- and over-rotated | in effect, through the data |
 | 13 | The skater's up goes to the landing normal on the straight line between the two. 8269DF58 | By a part of the angle. 82D8DBD8 | Turning towards a steep landing starts slower | row 13 |
 | 14 | A fall is always led by the board. 826887xx, 826889D0 | After a grind and some other states by the body's own arc, also when no path finds ground. 82D34388, 82D346C0 | Coming off a grind the board leads the body | row 12 has the second half |
-| 15 | When a planned jump turns into a fall, the next path is one line from the body's speed, 0.163 m/s less upwards and 4 % shorter. 82688868 | The usual fan | The new landing is guessed a little short | OPEN |
+| 15 | When a planned jump turns into a fall, the next path is one line from the body's speed, 0.163 m/s less upwards and 4 % shorter. 82688868 | The usual fan | The new landing is guessed a little short | no |
 | 16 | In the planned air the **board** follows the path and the skater is hung on it. 8268ABC8, 82695960 | The skater follows it and the board is hung under him. 82D36460, 82BDE600 | Small: the board keeps its line when the clip moves the body | no |
 | 17 | The heading help gives up beyond a fixed angle (`MaxHeadingAdjustAngle`). 8268A7F8 | Beyond one that depends on how upright he is. 82D360B0 | Data | row by data |
 | 18 | A pop out of a manual is as high as any other. 8265B928 | Lower on Easy. 82D93618 | Data | yes |
 | 19 | Feet and legs keep touching things in a jump towards a rail. 8268A488 | They are switched off until close to it. 82D35C58 | Legs can catch on a rail | no |
-| 20 | The free air never moves the body's parts back onto the pose. 826889D0 | Every tick. 82D34A54 | OPEN | OPEN |
+| 20 | The free air never moves the body's parts back onto the pose. 826889D0 | Every tick. 82D34A54 | OPEN | no |
 
 ### Finding a grind
 
@@ -97,7 +97,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 24 | An edge open to both sides close by is a thin rail and can be ground. 826422D8 | Impossible, refused. 82C20ED8 | Thin walls and pipes can be ground | no |
 | 25 | Help towards a rail: 2 m every way, no refusal of low or steep rails, one try at the one best edge, parallel edges up to 0.6 m apart count as one, ends reach out by a tenth of the length, the lock distance is that to the middle plus that to the tip. 82640E90, 82696910, 82696B28, 82696E80 | 0.5 m down and 4 m up, refusals, next best edge, 0.1 m, 0.1 m, one distance. 82C1F310, 82D6A168, 82D6A398, 82D6A840 | Which rail a jump is drawn to | rows 9 and 10 have part |
 | 26 | At most 20 edges near the board. 82640680 | 40 | Only in very busy spots | OPEN |
-| 27 | Grabbing something in the world does not forbid a grind. 8269CC78 | It does. 82D8AC50 | Skate 1 cannot grab the world on the board: none | OPEN |
+| 27 | Grabbing something in the world does not forbid a grind. 8269CC78 | It does. 82D8AC50 | Skate 1 cannot grab the world on the board: none | no |
 
 ### In a grind
 
@@ -109,7 +109,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 31 | Nose and tail slides are balanced with the **right** stick. 82691090 | The left. 82D42390 | The other thumb | no |
 | 32 | Moving on the rail is the right stick alone. 82690AF8 | Both sticks added. `intentions.cpp` | The left stick only balances | row 35 |
 | 33 | 5-0: the right stick's turn is mirrored by the truck and the stance. 8269C1E0 | Not | From half the positions the board turns the other way | row 34 |
-| 34 | 5-0: grabbing does not hold the nose up. 8269C1E0 | `PhysGrindGrabMinHeight`. 82D89F58 | Small | OPEN |
+| 34 | 5-0: grabbing does not hold the nose up. 8269C1E0 | `PhysGrindGrabMinHeight`. 82D89F58 | Small | no |
 | 35 | The board is turned to a rail before it lands by yaw and roll only, the yaw about the skater's up. 826A2BE8, 82675E20 | Also pitched, the yaw about the rail's normal. 82D72810, 82BDCFB0 | Slides land less lined up | row 14 |
 
 ### Landing
@@ -118,9 +118,9 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 |---|---|---|---|---|
 | 36 | **Sideways landings** are only looked at above 9 m/s (`MinSpeedBeforeCaringAboutLandingWipeout`); from there the limit falls from a right angle. 826A1500 | A curve over the whole speed, times 1.5 on Easy. 82D90EE4 | Below 9 m/s neither falls. Above it Skate 1 is 2 to 4 degrees stricter than Skate 3 on Normal and far stricter than on Easy | row 1 |
 | 37 | Too hard a hit on the ground and coming down upside down always end in a fall. 826A0B24, 8268AF00 | Not on Easy. 82D36650, 82D90544 | Data | yes, by data |
-| 38 | In the danger zone (a flip not caught yet) the ground may push the body as far as ever. 826A0A38 | Only 0.3 of it, for displacement and body contact. 82D8FAE4 | Late catches survive more | OPEN |
+| 38 | In the danger zone (a flip not caught yet) the ground may push the body as far as ever. 826A0A38 | Only 0.3 of it, for displacement and body contact. 82D8FAE4 | Late catches survive more | no |
 | 39 | Only the clip says when the danger zone is. 826756D8 | Also a pose that lies on its side. 82BD8CB0 | As Skate 2 | row 21 |
-| 40 | The board hitting something hard in a grind is no reason to fall. 826A1340 is only asked on the ground and in the air | It is. 82D90964 | Rails with something in the way | OPEN |
+| 40 | The board hitting something hard in a grind is no reason to fall. 826A1340 is only asked on the ground and in the air | It is. 82D90964 | Rails with something in the way | no |
 | 41 | Landing in a grind is measured against the ground's average direction at the board. 826A16F4 | Against the rail's. 82D90F30 | As Skate 2 | row 10 |
 | 42 | A landing up to 0.2 rad off counts as straight. 82646D84 | Several narrower kinds. 82DE65A0 | As Skate 2; which clip plays does not change in Skate 1's graph | row 19 |
 
@@ -131,7 +131,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 43 | **Nothing steers a fall.** 8268E220 fades two drives and that is all | Air control, bail poses, rolling, drift, a push off the ground. 82D3B9C8 | A bail is a bail | row 26: Skate 2 still turns in the air |
 | 44 | **No run-out**: every fall is a limp body. 826A17C8 | Some start as a run. 82DB9188 | No saving a bail on foot | no |
 | 45 | **Getting back**: the button works in the tick the body lies still (hips and neck both slow, `WipeoutOverSpeed`, after `WipeoutOverMinTime`) or after 1.6 s, at once; without the button after `TeleportMaxTime`. 8268E368, 8268E4D8 | Two ticks later, by a settling timer, and by itself 2.5 s after that. 82D3E980, 82D3EAE0 | The player decides when to go on, 6 s at most | row 27 is close, the rest rule is Skate 1's |
-| 46 | The limbs follow the bail clip with a strength that falls with the cube of the time left, from one number to another per limb. 82684468 | Four numbers per limb, mixed by contact and steering. 82BEB0C8 | The body goes limp sooner | OPEN |
+| 46 | The limbs follow the bail clip with a strength that falls with the cube of the time left, from one number to another per limb. 82684468 | Four numbers per limb, mixed by contact and steering. 82BEB0C8 | The body goes limp sooner | no |
 | 47 | **How a limp joint gives way** (bails, and riding into things): in each tick it closes `strength` of the gap and stops the rest of the joint's own movement. Drive builder 82B39BA4, 82685AD8 | A spring of 25000 or 100000 with a damping of 200, spread over many ticks. 82AE1E64, 82BECCE0 | The body bends less loosely when it touches things | no |
 | 48 | A landing that is too fast stops only the body, the board rolls on. 8268E0C4 | Both. 82D3B79C | The board runs away from a slam | row 26 |
 | 72 | Any of 23 reasons is a fall; nobody steps off instead. 826A17C8, all on in the table 8217B24C | A board that is knocked hard, a slide that stalls: he runs it out on his feet. 82DB9188 | Stalling on a rail or hitting a kerb hard costs a bail | row 28 has part |
@@ -145,9 +145,11 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 51 | How fast "fast" is: the steps come from a curve of the lean's change, at any speed, without a gate. 826505C4 | A fixed step, less with speed. 82DF0250 | Quick turns stay quick at speed | no |
 | 52 | Holding a turn is measured in the air and in tricks too. 826506A8 | Not then. 82DF0328 | Small | no |
 | 53 | After a switch between forwards and fakie the lean creeps to the new side for 40 ticks. 82809568 | It does not | The body rolls over instead of snapping | no |
-| 54 | Forwards or fakie is only decided on the ground and in two kinds of grinds; rolling slower than 0.5 m/s it takes 0.2 s, after a teleport 1 s. 82804FC8 | Also in one more state. 82BB2330 | Small | OPEN |
-| 55 | **Pushing** answers to a new press, once; no push by itself, none kept for later, and nothing holds the push or the brake back. 82419F18 | A press counts for 0.3 s, an option pushes for the player, two buttons at once cancel, some states block both. 825999F0 | Holding the button does not repeat an early press | OPEN |
-| 56 | The crouch for a pump of its own has one height at all speeds, and very small crouches count. 82813838, 82813A7C | Height by speed, nothing below 0.005. 82BB7DA0 | Small | OPEN |
+| 54 | Forwards or fakie is only decided on the ground and in two kinds of grinds; rolling slower than 0.5 m/s it takes 0.2 s, after a teleport 1 s. 82804FC8 | Also in one more state. 82BB2330 | Small | yes (82AB45A0) |
+| 55 | **Pushing** answers to a new press, once; no push by itself, none kept for later, and nothing holds the push or the brake back. 82419F18 | A press counts for 0.3 s, an option pushes for the player, two buttons at once cancel, some states block both. 825999F0 | Holding the button does not repeat an early press | no; only the push by itself is Skate 3's alone |
+| 56 | The crouch for a pump of its own has one height at all speeds, and very small crouches count. 82813838, 82813A7C | Height by speed, nothing below 0.005. 82BB7DA0 | Small | no |
+| 77 | Which side the skater stands turns the lean round after the filters. 828093A0 | Before them. 82DEFF68 | When it changes the lean jumps in the filters of Skate 3 and is handed over by row 53 here | no |
+| 78 | Holding Y or the right bumper counts as no input. 8241A970 | As input. 8259A6C0 | The board slows a touch earlier. Tiny | row 40, for Y |
 ### Powerslides
 
 | # | Skate 1 | Skate 3 | Effect | S2 |
@@ -155,7 +157,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 58 | **The sliding force** is the wheels' whole sideways friction. 8265A780 | Without its part along the slide, plus a turning force by angle and speed. 82D925E0 | A slide brakes harder and does not steer by itself | row 2 |
 | 59 | The stick is the angle: full stick is half a turn. 8268D7C8 | Reshaped with speed and time. 82D3AB40 | Data (the older curve is 0) | yes, by data |
 | 60 | **The deck is kept from tipping over in a slide too**, with the riding's own torque. 8268D7AC, added at 8268DB3C | Only while riding. 82D3A900 never calls 82D94190 | A slide over a bump stays on its wheels more often | no |
-| 61 | A slide may start in a revert. 82818798 | Not. 82BA6FE0 | Probably none: the graph has no way there | OPEN |
+| 61 | A slide may start in a revert. 82818798 | Not. 82BA6FE0 | Probably none: the graph has no way there | yes (82AA8C20) |
 
 ### Tricks
 
@@ -247,7 +249,6 @@ from both sides. Four of its 270 clip names are not in Skate 3's bank; three hav
 
 **Open** (none of them is known to change the skating)
 - The scale 8268BA5C puts on the deck's spin when he touches the ground: the part's inertia, or only the older engine's units.
-- Which way round "goofy or fakie" is applied to the stick, before the filters (82DEFF68) or after them (Skate 1): it could show for a moment when it changes.
 - 8268C2B4 measures the board's distance from its clip before the tick, Skate 3 after it: probably only the picture.
 - Whether anything leaves the deck's drag changed before he lands (Skate 3 sets it on touch-down, 82D37560).
 - Collision group 4 of the board in a grind, which Skate 1 does not set.
@@ -290,6 +291,8 @@ change from `== PhysicsSet::skate2`. `own` = the player's own Skate 1 records, `
 | 72 | `wipeout.hpp` `requests_runout` | false for Skate 1 |
 | 47 | `src/skater_drives.cpp` `enable_skater_bone_drive`, modes 3 and 4 | `skate1::soft_channel` |
 | 49 to 53 | `graph_skater.cpp`, the call of `turn_conditioner::update`; `animation/host/src/motion/riding.cpp` `execute_set_turning` | `condition_turn` with `load_turn_settings(own)`; `TurnHandOver` in place of the two maps |
+| 77 | the same call | `skate1::condition_turn` takes the stick and the lean without the side (`animation_156`); `TurnHandOver` puts it on |
+| 78 | `intentions.cpp` `no_input` | without bits 28 and 22 |
 | 54 to 56 | `animation/host/src/core/riding_fakie.cpp`, `animation/input/src/intentions.cpp` `produce_riding`, `core/crouching.cpp` | the tests of the rows |
 | 58, 59 | `slide_revert.hpp` `whole_side_friction` | `!= skate3` |
 | 60 | `slide_revert.hpp` `slide_board` | `ground_riding::anti_flip` as a third turn of the deck, after the manual's |
