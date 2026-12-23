@@ -33,8 +33,10 @@ HD TEXTURES: A PACK LOCKED TO THE PLAYER'S OWN GAME FILES, UNIVERSITY SAMPLE (20
 - Checked: ctest 271 / 271 (-E world_query_candidate) and launcher 311 / 311 on the merged build; hidden runs without a pack, 2x, 4x and with
   damaged packs; the sample .sce installed, on and off through the launcher's code.
 - NOT checked: by hand, map travel, other maps, online, cards with little memory.
-- State: NOT merged, not pushed. Waits for the user's word on the sample; only then the whole game (about 5 h of upscaling). No game texture is
-  in the repo; the work files are in `.CLAUDE WORKSPACES\hd-textures-work`.
+- The user said yes to the whole game, world at 4x ("do 4x its a seperate pack so its chill"), at low priority while they play ("do them on low
+  proity just get through em"): 5,147 textures, started 2026-12-23 14:08. It stops and resumes: `hd-textures-work\scripts\upscale_all.ps1`
+  (progress: `upscale_all.txt` there). Next: pack `hd4_world` and `hd2_skaters`, one .sce, install it, look at several maps.
+- State: NOT merged, not pushed. No game texture is in the repo; the work files are in `.CLAUDE WORKSPACES\hd-textures-work`.
 DRIFTY'S GITHUB MAIN f91263c9 MERGED (2026-12-23, branch `drifty-merge-dec23` from CE main 340e7dc2, worktree
   `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "merge driftys commits then push main")
 - Drifty's 30 commits since aa9de6c3: graphics card compatibility (AMD, Intel, a full card, a lost card), Shader Safe Mode, other players' trucks,

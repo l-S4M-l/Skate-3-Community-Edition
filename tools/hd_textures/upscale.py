@@ -1,12 +1,12 @@
 """HD texture packs: chooses the textures and enlarges them (research/modding/HD_TEXTURES.md).
 
     python upscale.py select textures.tsv ids.txt [--archive worldDIST_University]   the colour textures worth enlarging
-    python upscale.py run <in dir> <out dir> [--model file.pth] [--scale 4] [--largest 2048]
+    python upscale.py run <in dir> <out dir> [--model file.pth] [--scale 4] [--largest 2048] [--while-playing 0.5]
     python upscale.py sce <out.sce> <version> <pack.s3hd>...          the mod: assets/mods/hd_textures and the pack files
 
 `textures.tsv` and the pictures (<id>.rgba: u32 width, height, RGBA8) come from skate3_hd_textures list / dump, and its `pack` makes the
 pack file of the output folder. `run` can be stopped at any time and started again: finished pictures are skipped. It waits while a
-game is on the screen. Without --model it enlarges with a plain bicubic filter (to try the rest of the chain). With one it needs torch
+game is on the screen, or with --while-playing works that share of the time (the card always serves other programs first). Without --model it enlarges with a plain bicubic filter (to try the rest of the chain). With one it needs torch
 and spandrel.
 """
 import argparse
@@ -16,6 +16,7 @@ import gc
 import json
 import subprocess
 import sys
+import threading
 import time
 import zipfile
 from pathlib import Path
@@ -125,15 +126,33 @@ def enlarge(rgba: np.ndarray, scale: int, model) -> np.ndarray:
     return (np.concatenate((out, alpha), -1).clip(0, 1) * 255 + 0.5).astype(np.uint8)
 
 
-def load_model(path: Path):
+def load_model(path: Path, share: float):
+    """`share`: of the card's time while GAME_UP is set, with a rest after each layer, so a game never waits long."""
     import torch
     from spandrel import ModelLoader
+    IDLE = 0  # D3DKMT_SCHEDULINGPRIORITYCLASS_IDLE: every other program's work goes first
+    ctypes.windll.gdi32.D3DKMTSetProcessSchedulingPriorityClass(ctypes.c_void_p(-1), IDLE)
+    torch.cuda.set_per_process_memory_fraction(0.4)  # (left alone it keeps 8.5 GB)
     net = ModelLoader(device="cuda").load_from_file(path)
     if net.scale != 4:
         raise SystemExit(f"{path}: a {net.scale}x model, 4x expected")
     net.eval()  # (full precision: neither PBRify model supports half)
+    began = 0.0
+
+    def rest(*_) -> None:
+        nonlocal began
+        if GAME_UP.is_set():
+            torch.cuda.synchronize()
+            time.sleep((time.perf_counter() - began) * (1 / share - 1))
+            began = time.perf_counter()
+    if share:
+        for layer in net.model.modules():
+            if not any(layer.children()):
+                layer.register_forward_hook(rest)
 
     def run(image: np.ndarray) -> np.ndarray:
+        nonlocal began
+        began = time.perf_counter()
         with torch.inference_mode():
             x = torch.from_numpy(np.ascontiguousarray(image)).permute(2, 0, 1)[None].cuda()
             return net(x)[0].permute(1, 2, 0).cpu().numpy()
@@ -146,6 +165,9 @@ def release_memory() -> None:
     torch.cuda.empty_cache()
 
 
+GAME_UP = threading.Event()
+
+
 def playing() -> bool:
     """A full-screen game, or the game itself in a window."""
     state = ctypes.c_int()
@@ -156,29 +178,33 @@ def playing() -> bool:
     return "skate 3.exe" in names
 
 
-def wait_for_the_game() -> None:
-    if playing():
+def wait_for_the_game(share: float) -> None:
+    if share:
+        GAME_UP.set() if playing() else GAME_UP.clear()
+    elif playing():
         print("waiting: a game is running", flush=True)
         while playing():
             time.sleep(20)
 
 
 def run(args: argparse.Namespace) -> None:
-    BELOW_NORMAL = 0x4000
-    ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), BELOW_NORMAL)
+    IDLE_PRIORITY_CLASS = 0x40
+    ctypes.windll.kernel32.SetPriorityClass(ctypes.c_void_p(-1), IDLE_PRIORITY_CLASS)
     args.output.mkdir(parents=True, exist_ok=True)
     todo = [p for p in sorted(args.input.glob("*.rgba")) if not (args.output / p.name).exists()]
-    wait_for_the_game()
-    model = load_model(args.model) if args.model and todo else None
+    wait_for_the_game(args.while_playing)
+    model = load_model(args.model, args.while_playing) if args.model and todo else None
     checked = began = time.monotonic()
     for n, path in enumerate(todo, 1):
         if time.monotonic() - checked > 5:
-            if playing():
+            if args.while_playing:
+                wait_for_the_game(args.while_playing)
+            elif playing():
                 if model:
                     model = None  # the game gets the video memory back
                     release_memory()
-                wait_for_the_game()
-                model = load_model(args.model) if args.model else None
+                wait_for_the_game(0)
+                model = load_model(args.model, 0) if args.model else None
             checked = time.monotonic()
         rgba = read_picture(path)
         scale = args.scale
@@ -235,6 +261,7 @@ def main() -> None:
     c.add_argument("--model", type=Path)
     c.add_argument("--scale", type=int, choices=(2, 4), default=4)
     c.add_argument("--largest", type=int, default=2048)
+    c.add_argument("--while-playing", type=float, default=0, metavar="SHARE", help="0: waits (default); 0.5: works half of the time")
     c = commands.add_parser("sce")
     c.add_argument("sce", type=Path)
     c.add_argument("version")

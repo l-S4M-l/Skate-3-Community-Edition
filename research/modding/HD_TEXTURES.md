@@ -49,6 +49,10 @@ only the large copy is enlarged and the video memory cost stays with what is nea
     python tools/hd_textures/upscale.py run <in> <out> --model X.pth    stops and resumes; waits while a game is on the screen
     skate3_hd_textures pack <pack.s3hd> <out> <game .big folders>       BC1 (BC3 with alpha), every mip, each sealed
 
+`run --while-playing 0.5` does not wait for a game to end: the card serves every other program first (the idle scheduling class) and, while a
+game is up, rests as long as it worked after each of the model's layers. The pictures are the same to the byte; a 512 texture then takes 14 s
+in place of 5.
+
 `upscale.py`: a texture that goes on at its opposite edge is padded with that edge, so it stays seamless; the model's result is corrected so
 that its broad colour (over 8 texels) is the original's again (a model may shift colours; corrected texel by texel, the compression noise the
 model took out came back as a grain); alpha (gloss, or a cut-out's edge) is enlarged with a bicubic
