@@ -231,6 +231,7 @@ struct Config {
     std::optional<bool> startup_sequence;          // [dev] ==== startup sequence ==== unset = off (every build)
     std::optional<bool> gpu_limit_on;              // [dev] ==== gpu limit toggle ==== unset = on (gpu_limit applies)
     std::optional<bool> verbose_log;               // ==== verbose log ==== unset = off (render/host_sky.hpp verbose_log); not a [dev] key: the launcher's Settings > Game lists it
+    std::optional<std::string> vulkan;             // ==== vulkan 1.2 ==== "auto" / "vulkan_1_3" / "vulkan_1_2" (checked text; render/vulkan_mode.hpp), unset = auto
     std::optional<bool> last_run_window;           // [dev] ==== QOL: the last run's two seconds ==== unset = on (not in default_text)
     std::vector<std::pair<std::string, bool>> mods; // [mods] ==== mods ==== the keys the file has (mod_keys), in file order
     std::optional<std::string> blender;             // [maps] ==== custom maps ==== blender.exe (or its folder); empty = found by the game
@@ -288,6 +289,10 @@ inline constexpr const char* fullscreen_description =
 // ==== verbose log ==== (user 2026-12-20: "add verbose logging option in the settings") the key's comment, as the game writes it into an older file
 inline constexpr const char* verbose_log_description =
     "Verbose logging (on / off): on = more in gamedata\\last_run.log for a bug report: every shader as it compiles, the frame times and the memory. Turn it on, play until the problem shows, then send the log.";
+// ==== vulkan 1.2 ==== (user 2026-12-22: "have it as a render option default vk 1.3 but have it so yk older pcs can play it")
+inline constexpr const char* vulkan_description =
+    "Vulkan version: auto = 1.3 on a graphics card that has it and 1.2 on an older one, vulkan_1_3 = ask for 1.3 (a card without it still gets 1.2), "
+    "vulkan_1_2 = the way older cards are drawn, on any card. Leave it on auto unless the game does not start or picks the wrong card.";
 inline constexpr const char* vsync_description =
     "VSync (on / off): on = frames wait for the monitor's refresh, so the game never runs faster than the screen shows (a 240 Hz "
     "monitor caps it at 240); off = no wait, only max_fps caps it. Also in Game Settings > Mods > Other.";
@@ -336,6 +341,11 @@ inline const char* default_text =
     "# Verbose logging (on / off): on = more in gamedata\\last_run.log for a bug report: every shader as it compiles, the\n"
     "# frame times and the memory. Turn it on, play until the problem shows, then send the log.\n"
     "verbose_log = off\n"
+    "\n"
+    "# Vulkan version: auto = 1.3 on a graphics card that has it and 1.2 on an older one, vulkan_1_3 = ask for 1.3 (a card without\n"
+    "# it still gets 1.2), vulkan_1_2 = the way older cards are drawn, on any card. Leave it on auto unless the game does not start\n"
+    "# or picks the wrong card.\n"
+    "vulkan = auto\n"
     "\n"
     "# Resolution the game draws at: native (the window's size) or WIDTHxHEIGHT, e.g. 1920x1080; the picture is scaled to the\n"
     "# window. Also in Game Settings > Video Settings.\n"
@@ -659,6 +669,9 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "verbose_log") { // ==== verbose log ====
             config.verbose_log = parse_bool(value);
             if (!config.verbose_log) std::cout << "CONFIG line " << number << ": verbose_log needs on or off, got \"" << value << "\"\n";
+        } else if (key == "vulkan") { // ==== vulkan 1.2 ====
+            if (value == "auto" || value == "vulkan_1_3" || value == "vulkan_1_2") config.vulkan = value;
+            else std::cout << "CONFIG line " << number << ": vulkan needs auto, vulkan_1_3 or vulkan_1_2, got \"" << value << "\"\n";
         } else if (key == "gpu_limit_on") { // ==== gpu limit toggle ==== [dev]
             config.gpu_limit_on = parse_bool(value);
             if (!config.gpu_limit_on) std::cout << "CONFIG line " << number << ": gpu_limit_on needs on or off, got \"" << value << "\"\n";

@@ -21,6 +21,7 @@
 #include <windows.h>
 #include <psapi.h>
 #include <vulkan/vulkan.h>
+#include "vulkan_compat.hpp" // ==== vulkan 1.2 ====
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -774,7 +775,7 @@ const float* neon_tint() {
 }
 } // namespace
 
-struct VulkanRenderer::Impl {
+struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functions stand in for Vulkan 1.3's own)
     Options options;
     NativeWindow window;
     std::uint32_t requested_width, requested_height;
@@ -1197,7 +1198,8 @@ struct VulkanRenderer::Impl {
     std::uint32_t frame = 0;
 
     VkPipelineLayout layout = VK_NULL_HANDLE;
-    VkPipeline collision_pipeline = VK_NULL_HANDLE, lines_pipeline = VK_NULL_HANDLE;
+    VkPipeline collision_pipeline = VK_NULL_HANDLE, lines_pipeline = VK_NULL_HANDLE,
+               lines_on_top_pipeline = VK_NULL_HANDLE; // ==== vulkan 1.2 ==== (set_lines_tested)
     Buffer collision, lines, readback;
     VkPhysicalDeviceLimits limits{};
     // Per-frame debug lines: host-visible, persistently mapped, one per frame in flight.
@@ -2423,7 +2425,7 @@ struct VulkanRenderer::Impl {
         }
         VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
         app.pApplicationName = "skate3_viewer (diagnostic)";
-        app.apiVersion = VK_API_VERSION_1_3;
+        app.apiVersion = options.vulkan == VulkanMode::v1_2 ? VK_API_VERSION_1_2 : VK_API_VERSION_1_3; // ==== vulkan 1.2 ====
         VkInstanceCreateInfo info{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
         info.pApplicationInfo = &app;
         info.enabledExtensionCount = static_cast<std::uint32_t>(extensions.size());
@@ -2462,8 +2464,8 @@ struct VulkanRenderer::Impl {
 
     // ==== gpu compatibility ==== what the game cannot do without and this card does not have ("": nothing); `driver` is filled too
     static std::string card_lacks(VkPhysicalDevice d, const VkPhysicalDeviceProperties& props, VkPhysicalDeviceDriverProperties& driver) {
-        if (props.apiVersion < VK_API_VERSION_1_3)
-            return "its driver has Vulkan " + std::to_string(VK_API_VERSION_MAJOR(props.apiVersion)) + "." + std::to_string(VK_API_VERSION_MINOR(props.apiVersion)) + ", not 1.3";
+        if (props.apiVersion < vulkan_api_1_2)
+            return "its driver has Vulkan " + std::to_string(VK_API_VERSION_MAJOR(props.apiVersion)) + "." + std::to_string(VK_API_VERSION_MINOR(props.apiVersion)) + ", not 1.2";
         VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
         p2.pNext = &driver;
         vkGetPhysicalDeviceProperties2(d, &p2);
@@ -2532,10 +2534,10 @@ struct VulkanRenderer::Impl {
             }
             // (Mesa's Dozen, from the OpenCL and OpenGL Compatibility Pack, is Vulkan over Direct3D 12: it calls itself the same kind
             // of card as the real driver beside it)
-            const int score = static_cast<int>(n_card) == wanted_card ? 9
-                            : driver.driverID == VK_DRIVER_ID_MESA_DOZEN ? 0
-                            : props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3
-                            : props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1;
+            const int kind = driver.driverID == VK_DRIVER_ID_MESA_DOZEN ? 0
+                           : props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3
+                           : props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1;
+            const int score = static_cast<int>(n_card) == wanted_card ? 9 : vulkan_card_score(options.vulkan, props.apiVersion, kind); // ==== vulkan 1.2 ====
             if (score > best_score) {
                 best_score = score;
                 physical = d;
@@ -2545,8 +2547,8 @@ struct VulkanRenderer::Impl {
         }
         if (!physical)
             throw std::runtime_error("No graphics card in this PC can run the game" + (refused.empty() ? std::string(" (Windows shows no card with a Vulkan driver).") : ":" + refused) +
-                "\n\nThe game needs Vulkan 1.3. Install the latest graphics driver from NVIDIA, AMD or Intel's own site (not the one Windows Update "
-                "installs) and try again. A card older than about 2016 (NVIDIA GTX 700, AMD R9 200, Intel 5th generation) may never have it.");
+                "\n\nThe game needs Vulkan 1.2. Install the latest graphics driver from NVIDIA, AMD or Intel's own site (not the one Windows Update "
+                "installs) and try again. A card older than about 2012 may never have it.");
         vkGetPhysicalDeviceMemoryProperties(physical, &memory_properties);
         VkDeviceSize local_heap=0;
         for(std::uint32_t i=0;i<memory_properties.memoryHeapCount;++i)if(memory_properties.memoryHeaps[i].flags&VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)local_heap=std::max(local_heap,memory_properties.memoryHeaps[i].size);
@@ -2554,6 +2556,14 @@ struct VulkanRenderer::Impl {
         VkPhysicalDeviceProperties kept{};vkGetPhysicalDeviceProperties(physical,&kept); // ==== gpu compatibility ==== integrated graphics: that memory is the PC's own, half of it counted as the card's
         if(kept.deviceType==VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)retained_texture_limit=std::min<std::uint64_t>(retained_texture_limit,std::max<std::uint64_t>(local_heap/16,256ull<<20));
 
+        // ==== vulkan 1.2 ==== the card's own 1.3, or what it has instead (vulkan_compat.hpp)
+        std::vector<const char*> device_extensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+        VkPhysicalDeviceProperties chosen;
+        vkGetPhysicalDeviceProperties(physical, &chosen);
+        vulkan_parts = pick_vulkan_parts(options.vulkan, chosen.apiVersion, {});
+        std::cout << "VULKAN " << (vulkan_parts.core ? "1.3" : "1.2") << " asked " << (options.vulkan == VulkanMode::automatic ? "auto" : options.vulkan == VulkanMode::v1_3 ? "1.3" : "1.2")
+                  << ", the card has " << VK_API_VERSION_MAJOR(chosen.apiVersion) << '.' << VK_API_VERSION_MINOR(chosen.apiVersion) << '.' << VK_API_VERSION_PATCH(chosen.apiVersion) << '\n';
+        void* const older_features = vulkan_parts.core ? nullptr : choose_vulkan_1_2(physical, options.vulkan, chosen.apiVersion, device_extensions);
         const float priority = 1.f;
         VkDeviceQueueCreateInfo q{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
         q.queueFamilyIndex = queue_family;
@@ -2563,7 +2573,8 @@ struct VulkanRenderer::Impl {
         v13.dynamicRendering = VK_TRUE;
         v13.synchronization2 = VK_TRUE;
         v13.shaderDemoteToHelperInvocation = VK_TRUE; // glslc lowers `discard` to demote for vulkan1.3
-        { // ==== memory ==== pipelineCreationCacheControl: a remembered map variant compiled ahead comes from the pipeline cache or not at all
+        if (!vulkan_parts.core) pipeline_cache_control = vulkan_parts.cache_control;
+        else { // ==== memory ==== pipelineCreationCacheControl: a remembered map variant compiled ahead comes from the pipeline cache or not at all
             VkPhysicalDeviceVulkan13Features have13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
             VkPhysicalDeviceFeatures2 have{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
             have.pNext = &have13;
@@ -2584,7 +2595,7 @@ struct VulkanRenderer::Impl {
         v12.runtimeDescriptorArray = VK_TRUE;
         v12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
         v12.separateDepthStencilLayouts = VK_TRUE; // (every 1.2 driver has it: VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL)
-        v12.pNext = &v13;
+        v12.pNext = vulkan_parts.core ? &v13 : older_features; // ==== vulkan 1.2 ====
         VkPhysicalDeviceFeatures2 enabled{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
         enabled.features.samplerAnisotropy = VK_TRUE;
         enabled.features.shaderSampledImageArrayDynamicIndexing = supported.features.shaderSampledImageArrayDynamicIndexing; // (the menus' textures: a push constant's)
@@ -2636,7 +2647,6 @@ struct VulkanRenderer::Impl {
         // Largest supported power of two not above the request, for colour and depth together.
         supported_samples_mask = (limits.framebufferColorSampleCounts & limits.framebufferDepthSampleCounts) | VK_SAMPLE_COUNT_1_BIT;
         samples = pick_samples(options.msaa_samples, supported_samples_mask);
-        std::vector<const char*> device_extensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
         if (surface_capabilities2) {
             std::uint32_t extension_count = 0;
             vkEnumerateDeviceExtensionProperties(physical, nullptr, &extension_count, nullptr);
@@ -2757,6 +2767,7 @@ struct VulkanRenderer::Impl {
             };
             const char* why = nullptr;
             if (off) why = "off (SKATE3_PIPELINE_LIBRARIES=0)";
+            else if (!vulkan_parts.core) why = "off (Vulkan 1.2)"; // ==== vulkan 1.2 ==== (they need dynamic rendering and dynamic states)
             else if (!asked && shader_safe_mode) why = "off (shader safe mode)";
             else if (!asked && picked.vendorID != kNvidia) why = "off (tried on NVIDIA only; SKATE3_PIPELINE_LIBRARIES=1 to use them)";
             else if (!has(VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME) || !has(VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME)) why = "unsupported";
@@ -2792,6 +2803,7 @@ struct VulkanRenderer::Impl {
         const VkResult device_made = vkCreateDevice(physical, &info, nullptr, &device);
         shader_guard_leave(false); // (a failure that returns is no fault in the driver)
         check(device_made, "vkCreateDevice");
+        load_vulkan(device); // ==== vulkan 1.2 ====
         vkGetDeviceQueue(device, queue_family, 0, &queue);
         if (checkpoints) {
             cmd_set_checkpoint = reinterpret_cast<PFN_vkCmdSetCheckpointNV>(vkGetDeviceProcAddr(device, "vkCmdSetCheckpointNV"));
@@ -3654,9 +3666,9 @@ struct VulkanRenderer::Impl {
         colour.attachmentCount = 1;
         colour.pAttachments = &blend;
         std::vector<VkDynamicState> dynamic{VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
-        if (dynamic_depth_test) dynamic.push_back(VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE);
-        if (dynamic_cull) dynamic.push_back(VK_DYNAMIC_STATE_CULL_MODE); // core in Vulkan 1.3
-        const bool dynamic_depth = map_dynamic_depth && !fragment_library; // ==== performance ==== (a linked one has them from its library)
+        if (dynamic_depth_test && dynamic_states()) dynamic.push_back(VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE); // (==== vulkan 1.2 ==== else on: set_lines_tested)
+        if (dynamic_cull && dynamic_states()) dynamic.push_back(VK_DYNAMIC_STATE_CULL_MODE); // core in Vulkan 1.3 (else none: the fragment shader drops the back faces)
+        const bool dynamic_depth = map_dynamic_depth && !fragment_library && dynamic_states(); // ==== performance ==== (a linked one has them from its library)
         if (dynamic_depth) { dynamic.push_back(VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE); dynamic.push_back(VK_DYNAMIC_STATE_DEPTH_COMPARE_OP); } // core in 1.3
         VkPipelineDynamicStateCreateInfo dyn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
         dyn.dynamicStateCount = static_cast<std::uint32_t>(dynamic.size());
@@ -3738,6 +3750,11 @@ struct VulkanRenderer::Impl {
         return pipeline;
     }
 
+    // ==== vulkan 1.2 ==== the bound lines_pipeline's depth test; without dynamic states, the pipeline made without one
+    void set_lines_tested(VkCommandBuffer cb, bool tested) {
+        if (dynamic_states()) vkCmdSetDepthTestEnable(cb, tested ? VK_TRUE : VK_FALSE);
+        else if (!tested) vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, lines_on_top_pipeline);
+    }
     void create_pipelines() {
         VkPushConstantRange range{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushConstants)};
         VkPipelineLayoutCreateInfo l{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -3757,6 +3774,9 @@ struct VulkanRenderer::Impl {
             {1, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(LineVertex, rgba)}};
         lines_pipeline = make_pipeline(lines_vert_spv, lines_frag_spv, lb, la,
                                        VK_PRIMITIVE_TOPOLOGY_LINE_LIST, false, true);
+        if (!dynamic_states()) // ==== vulkan 1.2 ====
+            lines_on_top_pipeline = make_pipeline(lines_vert_spv, lines_frag_spv, lb, la, VK_PRIMITIVE_TOPOLOGY_LINE_LIST, false, false, VK_NULL_HANDLE, false, true,
+                                                  VK_CULL_MODE_NONE, false, VK_NULL_HANDLE, false, false, VK_COMPARE_OP_ALWAYS);
         create_blur_pipeline();
         create_bloom_pipeline();
         create_park_postfx();
@@ -4959,7 +4979,7 @@ struct VulkanRenderer::Impl {
         reflect_indirect_mapped = {};
     }
     // ==== baked reflections ==== every mip and layer of `image` from one layout to another
-    static void whole_image_barrier(VkCommandBuffer cb, VkImage image, VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access, VkImageLayout old_layout,
+    void whole_image_barrier(VkCommandBuffer cb, VkImage image, VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access, VkImageLayout old_layout,
                                     VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access, VkImageLayout new_layout) {
         VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
         b.srcStageMask = src_stage, b.srcAccessMask = src_access, b.dstStageMask = dst_stage, b.dstAccessMask = dst_access;
@@ -8913,7 +8933,7 @@ struct VulkanRenderer::Impl {
         // device without it saved, and the driver did not add the new pipelines to the shared blob (2 s per load, 2026-11-10).
         return std::filesystem::path("local/cache")/("vulkan-map-"+std::to_string(hash_words(map_vert_spv))+"-"+std::to_string(variants)+"-"+std::to_string(props.vendorID)+"-"+std::to_string(props.deviceID)+"-"+std::to_string(props.driverVersion)+(bc_supported?"-bc":"")
                                                      +(map_fixed_slots?"-L"+std::to_string(map_fixed_slots)+"x"+std::to_string(map_fixed_cubes):std::string())
-                                                     +(pipeline_libraries?"-lib":"")+".cache"); // ==== shader libraries ==== another feature set: its own file
+                                                     +(pipeline_libraries?"-lib":"")+(vulkan_parts.core?"":"-vk12")+".cache"); // ==== shader libraries ==== another feature set: its own file
     }
     // ==== shader caches ==== (shader_cache_files.hpp) the map caches of older builds / drivers and dead .tmp saves go, once a run
     // (the first load); the current file and the most recently used other one (within a week) stay. Never fails a load.
@@ -11617,7 +11637,7 @@ struct VulkanRenderer::Impl {
     }
 
     // (`from`: mip 0 is blitted from `from_image`, which is in TRANSFER_SRC_OPTIMAL, instead of copied from the staging buffer)
-    static void record_rgba_update(VkCommandBuffer cb, VkBuffer staging, VkDeviceSize offset, VkImage image,
+    void record_rgba_update(VkCommandBuffer cb, VkBuffer staging, VkDeviceSize offset, VkImage image,
                                    std::uint32_t width, std::uint32_t height, const VkImageBlit* from = nullptr, VkImage from_image = VK_NULL_HANDLE) {
             const auto levels=mip_count(width,height);
             auto barrier=[&](std::uint32_t first,std::uint32_t count,VkImageLayout old,VkImageLayout next,VkPipelineStageFlags2 ss,VkAccessFlags2 sa,VkPipelineStageFlags2 ds,VkAccessFlags2 da){
@@ -12067,7 +12087,7 @@ struct VulkanRenderer::Impl {
                                            &blends[1]);
         }
     }
-    static void image_barrier(VkCommandBuffer cb, VkImage image, VkImageAspectFlags aspect,
+    void image_barrier(VkCommandBuffer cb, VkImage image, VkImageAspectFlags aspect,
                               VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access, VkImageLayout old_layout,
                               VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access, VkImageLayout new_layout) {
         VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
@@ -12621,7 +12641,9 @@ struct VulkanRenderer::Impl {
         // map.frag's alpha test off (push mode.y bit 31): only the fragments the pre-pass kept, the front one of each pixel, are shaded.
         // Needs the dynamic depth states (linked or map_dynamic_depth pipelines).
         const bool world_culled = frame_cull || map_residency_on;
-        const bool depth_prepass_drawn = depth_prepass_on && depth_prepass_pipeline && !host_performance_mode() && (frame_off & 262144u) == 0u &&
+        // ==== vulkan 1.2 ==== not without dynamic states: neither pre-pass shader drops a solid material's back faces, whose depth would then hide what is behind.
+        // shortcut: such a card draws at under half speed, a second set of pipelines with fixed culling when a real one turns up (the 1.2 driver reports read, GT 730 and R9 390, have them)
+        const bool depth_prepass_drawn = depth_prepass_on && depth_prepass_pipeline && dynamic_states() && !host_performance_mode() && (frame_off & 262144u) == 0u &&
                                          p.show_map && map_opaque_indices && p.map_view == MapView::lit;
         const bool alpha_equal = depth_prepass_drawn && alpha_prepass_frame && map_alpha_split && world_culled &&
                                  map_dynamic_depth_pipeline(map_opaque_pipeline) && (!map_lean_pipeline || map_dynamic_depth_pipeline(map_lean_pipeline));
@@ -13181,7 +13203,7 @@ struct VulkanRenderer::Impl {
             };
             // ==== squeeze ==== the skater's, the board's and the other people's solid triangles first, depth alone: the world behind them is not
             // shaded, nor is a layer of theirs under another. Not with snow lying (OFF_WEATHER_SNOW clear: map.frag buries what stands in it).
-            if ((perf & perf_actor_depth) && char_depth_pipeline && dynamic_board && p.show_map && p.map_view == MapView::lit && (frame_off & 2097152u) && !host_performance_mode()) {
+            if ((perf & perf_actor_depth) && char_depth_pipeline && dynamic_states() /* ==== vulkan 1.2 ==== it needs culling */ && dynamic_board && p.show_map && p.map_view == MapView::lit && (frame_off & 2097152u) && !host_performance_mode()) {
                 checkpoint(24);
                 vkCmdBindVertexBuffers(cb, 0, 1, &board_vertices[frame].buffer, &zero);
                 vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, char_depth_pipeline);
@@ -13231,7 +13253,7 @@ struct VulkanRenderer::Impl {
                         r = end;
                     }
                 };
-                if (depth_prepass_pipeline && host_performance_mode() && map_opaque_indices && world_culled) {
+                if (depth_prepass_pipeline && dynamic_states() && host_performance_mode() && map_opaque_indices && world_culled) {
                     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, depth_prepass_pipeline);
                     vkCmdPushConstants(cb, map_layout, stages, 0, sizeof map_push, &map_push);
                     draw_visible([](const CulledRanges::Range& r) { return r.prepass ? 0 : -1; }, [](int) {});
@@ -13461,21 +13483,21 @@ struct VulkanRenderer::Impl {
             vkCmdPushConstants(cb, layout, stages, 0, sizeof push, &push);
             vkCmdBindVertexBuffers(cb, 0, 1, &db.buffer, &zero);
             if (!p.debug_tested.empty()) {
-                vkCmdSetDepthTestEnable(cb, VK_TRUE);
+                set_lines_tested(cb, true);
                 vkCmdDraw(cb, static_cast<std::uint32_t>(p.debug_tested.size()), 1, 0, 0);
             }
         }
         if (p.show_gizmos && lines.count) {
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, lines_pipeline);
             vkCmdPushConstants(cb, layout, stages, 0, sizeof push, &push);
-            vkCmdSetDepthTestEnable(cb, p.gizmos_on_top ? VK_FALSE : VK_TRUE);
+            set_lines_tested(cb, !p.gizmos_on_top);
             vkCmdBindVertexBuffers(cb, 0, 1, &lines.buffer, &zero);
             vkCmdDraw(cb, lines.count, 1, 0, 0);
         }
         if (!p.debug_on_top.empty()) {
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, lines_pipeline);
             vkCmdPushConstants(cb, layout, stages, 0, sizeof push, &push);
-            vkCmdSetDepthTestEnable(cb, VK_FALSE);
+            set_lines_tested(cb, false);
             vkCmdBindVertexBuffers(cb, 0, 1, &debug_lines[frame].buffer, &zero);
             vkCmdDraw(cb, static_cast<std::uint32_t>(p.debug_on_top.size()), 1,
                       static_cast<std::uint32_t>(p.debug_tested.size()), 0);
@@ -14470,6 +14492,7 @@ struct VulkanRenderer::Impl {
             if (blur_set_layout) vkDestroyDescriptorSetLayout(device, blur_set_layout, nullptr);
             if (blur_sampler) vkDestroySampler(device, blur_sampler, nullptr);
             if (lines_pipeline) vkDestroyPipeline(device, lines_pipeline, nullptr);
+            if (lines_on_top_pipeline) vkDestroyPipeline(device, lines_on_top_pipeline, nullptr);
             destroy_shadows();
             if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
             for (std::uint32_t i = 0; i < frames_in_flight; ++i) {
