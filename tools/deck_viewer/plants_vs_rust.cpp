@@ -373,6 +373,33 @@ bool skate2_checks() {
     fp.contact = {1.f, 0.f, 0.f, 0.f};
     fp.start(up, {1.f, 0.f, 0.f, 0.f});
     check(near(fp.adjusted_contact, {1.02f, 0.02f, 0.02f, 0.f}), "footplant: the offset goes on every axis");
+
+    // A hand plant with 5 m/s along the ledge at the top of the arc, then with the feet 5 m over the body.
+    for (const bool skate2 : {false, true}) {
+        pl::HandplantSettings hs;
+        hs.skate2 = skate2;
+        hs.direction_frames = 3;
+        hs.curve_half_time = hs.entry_blend = hs.rotation_time = 1.f;
+        hs.out_heading = hs.into_rotation = hs.out_rotation = flat(0.f);
+        pl::Handplant h(hs);
+        h.candidate = pl::HandplantCandidate{{}, {}, 1};
+        h.ground_query(1u << 22, 1u << 28, {}, {}, up, ahead, {});
+        check(h.direction_hint == (skate2 ? 1 : 0), "hand plant: flat ground keeps the side");
+        h.candidate = pl::HandplantCandidate{};
+        h.direction = ahead;
+        h.initial = {{}, {5.f, 4.9f, 0.f, 0.f}, pl::hp::kGravity, -1.f};
+        h.apex = pl::hp::apex_time(h.initial);
+        float speed = -1.f;
+        h.enter({}, {}, [&](const pl::QueryRequest& q) {
+            if (speed < 0.f) speed = pl::pm::length(q.trajectory.velocity);
+            return pl::QueryResult::miss();
+        });
+        check(std::fabs(speed - (skate2 ? 5.f : 2.f)) < 1e-4f, "hand plant: the speed out");
+        h.curve = {};
+        h.warped = h.apex;
+        h.elapsed = 2.f;
+        check(std::fabs(h.values(5.f, {}).com[1] - (skate2 ? 0.f : 5.f / 3.2f - 0.05f)) < 1e-5f, "hand plant: the lift with the feet");
+    }
     return good;
 }
 } // namespace

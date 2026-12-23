@@ -777,6 +777,7 @@ struct HandplantSettings {
     float apex_radius{}, apex_angle{};
     std::array<float, 3> animation{};
     float truck_distance{};
+    bool skate2{}; // 82B5F848, 82B85010, 82B8AEF8, 82B86680: the ledge is taken unchecked, the way out keeps the whole speed
     static HandplantSettings load(const anim::StockCollections& d) {
         const char* root = "Hash_55B5940075F78842";
         const char* m = "physics_handplantmanager";
@@ -800,6 +801,7 @@ struct HandplantSettings {
         };
         const auto f = [&](const char* name) { return d.real(m, "default", name); };
         HandplantSettings s;
+        s.skate2 = d.physics_set() == PhysicsSet::skate2;
         s.truck_distance = d.real("physics_grinds", "default", "DeckCenterToTruck");
         const char* windows[7] = {"Hash_FF0DE8A42210E8C0", "Hash_B90C78786ED04A7D", "Hash_DC7947C6DD03CDAA", "Hash_0ACB7AAE2662FBB2",
                                   "Hash_CF7F668AB995380D", "Hash_8348DA199CC87B7A", "Hash_F27F622CAE33BD50"};
@@ -1148,7 +1150,7 @@ struct Handplant {
         }
         if (::skate3::viewer::reference::rust_parity::handplant_hint_chain && (flags_2480 & (1u << 29)) != 0u) {
         } else if ((flags_2480 & (1u << 28)) != 0u) {
-            if (normal[1] < 0.95f) {
+            if (settings.skate2 || normal[1] < 0.95f) {
                 if (direction_hint == 0) direction_hint = candidate ? candidate->side : 0;
                 const std::int32_t side = dot(velocity, normalize(cross(kUp, normal))) > 0.f ? 1 : 2;
                 if (direction_hint == side) {
@@ -1237,8 +1239,8 @@ struct Handplant {
         const V across = scale(direction, dot(incoming, direction));
         const V tangent = sub(incoming, across);
         const V along = normalize(tangent);
-        const float speed = length(add(across, clamp_length(tangent, 2.f)));
-        if (candidate->side != 0) {
+        const float speed = settings.skate2 ? length(incoming) : length(add(across, clamp_length(tangent, 2.f)));
+        if (!settings.skate2 && candidate->side != 0) { // Skate 2 publishes no such bit
             const V expected = scale(cross(kUp, direction), candidate->side == 1 ? 1.f : -1.f);
             continuation = dot(expected, along) >= 0.f;
         }
@@ -1323,10 +1325,12 @@ struct Handplant {
         } else {
             com = hp::bezier(curve, fraction);
         }
-        const bool front = (flags & 0x2000'0000u) != 0u;
-        const float divisor = front ? 5.f : 3.2f;
-        const float offset = front ? 0.f : -0.05f;
-        com[1] += std::fmax((foot_y - physical_com[1]) / divisor + offset, 0.f);
+        if (!settings.skate2) { // Skate 2 does not lift the body with the feet
+            const bool front = (flags & 0x2000'0000u) != 0u;
+            const float divisor = front ? 5.f : 3.2f;
+            const float offset = front ? 0.f : -0.05f;
+            com[1] += std::fmax((foot_y - physical_com[1]) / divisor + offset, 0.f);
+        }
         const float b = std::fmax(1.f - elapsed * reciprocal(settings.entry_blend), 0.f);
         const V blended = madd(com, 1.f - b, scale(entry.position_at(elapsed), b));
         if (b > 0.f && fraction < 0.f) {

@@ -11561,6 +11561,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(plants){ // ==== plants ==== Ground 82D37F38: consume the candidate (grind_surface investigate / prepare), then 82D633B0
                     const bool had_launch=(plants->handplant.flags&0x8000'0000u)!=0u;
                     const auto surface_valid=[&](const pl::HandplantCandidate& c){
+                        if(plants->handplant.settings.skate2)return true;
                         const grd::InvestigationInput q{c.edge.start,c.edge.end,c.point,std::nullopt,plants->handplant.settings.truck_distance};
                         const auto surface=grd::investigate_surface(q,[&](std::size_t i,const grd::Probe& probe){return grd::surface_probe(*trajectory_world,i,probe);});
                         return grd::prepare_surface(q).has_value()&&surface.kind!=grd::GeometryType::Impossible;};
