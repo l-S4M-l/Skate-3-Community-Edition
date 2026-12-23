@@ -92,6 +92,17 @@ HDR OUTPUT, AND WHY NVIDIA CLIPS LOOK WRONG (2026-12-23, branch claude/unruffled
 - The user on the menu screenshot ("that pic looks far too bright"): plain Skate 3 at noon with the mods off, as bright in the build before any HDR work (42.7 % average light in
   both). Then: "oh then dont worry as long as the hdr works as intended idc". Nothing changed for it.
 - State: on main as one commit, pushed 2026-12-23 15:23 with the invisible street objects fix (user: "nvm i want you to push both at 3.23"). Combined checks: the entry above.
+PICKED COLOURS ARE SEEN AS PICKED: DARK CUSTOM HAIR NO LONGER TURNS BEIGE (2026-12-23, branch dark-custom-colours, worktree
+  skate3-ce-dark-colours; user: "Do this task here: Fix dark custom hair colours turning beige"). research/modding/CUSTOM_COSMETICS.md
+  "Recolouring and hex colours".
+- Cause: a picked #RRGGBB was used as the shader's tint, and the character programs end on a square root: every picked hair, skin and masked
+  clothing colour was seen lighter than its code, and near black landed on the grey hair preset with its bright highlight.
+- Fix: only the picker translates (sliders, code row, typed code); the record keeps the tint, so saved skaters, setups, saves and online peers
+  look exactly as before. Items tinted whole (pack items, shoes, decks) were right and are unchanged.
+- The highlight of a dark hex colour keeps the picked hue (`colour_tones`): it took the nearest preset's ratio per channel, which made near
+  black olive and dark brown orange. Only saved custom colours whose old code was under #333333 change by this, to the truer highlight.
+- Checked: ctest custom_cosmetics (new: near black dark in both tones, a preset's own tint keeps its two tones); in Edit Skater, hidden.
+- Not checked: the skin and clothing sliders by eye in the game (same code path as the hair).
 DRIFTY'S GITHUB MAIN f91263c9 MERGED (2026-12-23, branch `drifty-merge-dec23` from CE main 340e7dc2, worktree
   `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "merge driftys commits then push main")
 - Drifty's 30 commits since aa9de6c3: graphics card compatibility (AMD, Intel, a full card, a lost card), Shader Safe Mode, other players' trucks,
