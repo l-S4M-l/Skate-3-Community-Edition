@@ -7,7 +7,8 @@ add_library(skate3_anim_graph STATIC
   src/graph_runtime.cpp
   src/graph_intents.cpp
   src/graph_compile.cpp
-  src/graph_host.cpp)
+  src/graph_host.cpp
+  src/xml_graph.cpp)
 target_include_directories(skate3_anim_graph PUBLIC include)
 target_compile_features(skate3_anim_graph PUBLIC cxx_std_20)
 target_link_libraries(skate3_anim_graph PUBLIC skate3_anim_common)
@@ -17,6 +18,11 @@ if(BUILD_TESTING)
   add_executable(skate3_anim_graph_tests tests/graph_unit_tests.cpp)
   target_link_libraries(skate3_anim_graph_tests PRIVATE skate3_anim_graph)
   add_test(NAME anim_graph_unit COMMAND skate3_anim_graph_tests)
+
+  # ==== skate 1 / 2 physics ==== the XML form of the graphs (Skate 1 has only that one)
+  add_executable(skate3_anim_xml_graph_tests tests/xml_graph_tests.cpp)
+  target_link_libraries(skate3_anim_xml_graph_tests PRIVATE skate3_anim_graph)
+  add_test(NAME anim_xml_graph COMMAND skate3_anim_xml_graph_tests "${SKATE3_STOCK_ASSET_ROOT}")
 
   # ControllerSemantics::Tu3Generated (TemplateHC) differences D1/D2/D4/D5/D6
   # on synthetic graphs, plus the stock D2/D5/k-rule checks when the stock
