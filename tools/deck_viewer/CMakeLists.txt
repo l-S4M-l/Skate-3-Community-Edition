@@ -356,6 +356,10 @@ target_link_libraries(skate3_npc_line_replay PRIVATE skate3_assets skate3_anim_h
 add_executable(skate3_presentation_helpers_tests presentation_helpers_tests.cpp)
 target_link_libraries(skate3_presentation_helpers_tests PRIVATE skate3_anim_host)
 add_test(NAME presentation_helpers_units COMMAND skate3_presentation_helpers_tests)
+# ==== skate 1 / 2 physics ==== what only Skate 1's skating code does (skate1_*.hpp)
+add_executable(skate3_skate1_tests skate1_tests.cpp grind_core.cpp air_trajectory.cpp)
+target_link_libraries(skate3_skate1_tests PRIVATE skate3_anim_host skate3_core)
+add_test(NAME skate1_physics COMMAND skate3_skate1_tests)
 # ==== exposure ==== config.ini exposure_ev: read, clamp, and the Up / Down write-back (playtest_config.hpp).
 add_executable(skate3_playtest_config_tests playtest_config_tests.cpp)
 target_compile_features(skate3_playtest_config_tests PRIVATE cxx_std_20)
