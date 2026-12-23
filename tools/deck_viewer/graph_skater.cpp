@@ -1608,7 +1608,10 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // ==== bails ==== 82898B80..8BE0: with State75 clear the remap runs on State+83 instead (the Wipeout300 Fill,
     // 82D3EF84, and the FootPlant Fill's 626 || 627, 82D7112C), so the bail's WipeoutControlX / Y (Processed2824 /
     // 2828, read as world X / Z by 82D3C3F8 / 82D3CB50 / 82D3DD40 / 82D3E678) are camera-relative too.
-    const bool remap = graph_offboard ? !offboard.flag_304 && state_16 != 503u : publication && publication->state_83;
+    // Skate 2's PlayerUI::Update 8232F588 has no such step: a bail and a footplant get the stick as it is, so a fall is steered
+    // from the direction of flight.
+    const bool remap = graph_offboard ? !offboard.flag_304 && state_16 != 503u
+                                      : publication && publication->state_83 && context.physics_set != PhysicsSet::skate2;
     std::optional<std::array<float, 2>> offboard_axes;
     if (remap && I.camera_basis) {
         offboard_axes = input::offboard_camera_axes({actions.value(64), actions.value(65)}, *I.camera_basis);
@@ -1792,7 +1795,9 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     gameplay.landing_turning = offboard.flag_318;     // REF OffBoard 318
     gameplay.grind_contact = publication && publication->grind_contact_318_322; // REF Grinds 318 || 322 (322: reset 0)
     gameplay.wheel_contact = wheel_contact;           // REF any Collision 3296..3299 (lab wheel contacts)
-    gameplay.tricks_blocked_on_stairs = false;        // REF constant
+    gameplay.tricks_blocked_on_stairs = context.physics_set == PhysicsSet::skate2 && publication && publication->surfaces &&
+                                        ref::surfaces::skate2_blocks_tricks_on_stairs(state_16, pa.balance != 0.f, publication->collision_surface_16,
+                                                                                      dot3(deck_velocity, deck_velocity), deck_z[1]); // Skate 3: never
     gameplay.moving_object = state_16 == 502;         // REF
     gameplay.moving_object_record = {offboard.anim_obj_mov_z_0, offboard.anim_obj_mov_x_4, offboard.anim_obj_force_z_8,
                                      offboard.anim_obj_force_x_12, offboard.anim_crouch_28}; // TU3 OffBoard +0..+1C
@@ -1901,7 +1906,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     physical.feedback.pumping_acceleration = I.pumping.pump_acceleration; // REF Pumping 268
     physical.body_tilt = {I.frames.lateral_tilt[0], I.air_state.spin_speed /* REF Reckoning1572 */, category};
     physical.fakie = {category, state_16, m.flags.doing_trick, root_z /* REF effective root Z */, deck_velocity,
-                      external_velocity, ground_speed};
+                      external_velocity, ground_speed, I.collections->physics_set() == PhysicsSet::skate2, forward_speed, filtered_grind.kind};
     physical.physical_stance = {skater.packet.regular_stance, skater.packet.riding_switch};
     physical.foot_frame = motion::push::PushFootFrame{left_foot, right_foot, deck_position, deck_y, deck_z, flipped};
     physical.board_present = offboard.flag_311;          // REF OffBoard 311 ==== offboard ====

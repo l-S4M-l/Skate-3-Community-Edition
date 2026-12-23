@@ -240,6 +240,11 @@ inline std::int32_t frames_since_ground_stairs(std::int32_t previous, std::int32
     return !(physics_category == 100 && physics_surface_type == 8) ? previous + 1 : 0;
 }
 
+// Skate 2 (82337774..82337814, "No Trick On Stairs!"): rolling down stairs starts no trick. Skate 3's 82DE56B0 is without it.
+inline bool skate2_blocks_tricks_on_stairs(std::uint32_t state, bool manual, std::uint32_t surface, float deck_speed_squared, float deck_forward_y) {
+    return state == 100u && !manual && surface == 8u && deck_speed_squared > 1.5f * 1.5f && std::fabs(deck_forward_y) > 0.2f;
+}
+
 // ---------------------------------------------------------------- stock profiles (GroundProfiles / initial.rs)
 // Every ground setting of the selected physics_mode for the five surfaces (index = Processed2540 - 1)
 // and the five state variants' override byte. All from db.big through StockCollections.

@@ -22,6 +22,10 @@ struct Physical {
     // PhysOut bundle+36, used outside filtered Ground category.
     std::array<float, 4> external_velocity{};
     float ground_projected_speed{};
+    // Skate 2 (82AB45A0) reads the speed along the board (SkateboardMotion168) and the grind family instead of the above.
+    bool skate2{};
+    float forward_speed{};
+    std::int32_t grind_family{-1}; // the filtered grind's; -1 outside grinds
 };
 struct State {
     float slowly_backwards{}, after_teleport{};

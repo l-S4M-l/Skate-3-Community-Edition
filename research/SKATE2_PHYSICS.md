@@ -101,6 +101,9 @@ Both functions read for every row, and a second reader who did not know my reaso
 | 38 | **The bail pose** follows the stick from the first tick, and both **triggers** add half of their way to its up-down part. 82AB01E8, 824E51B8..824E5208 | The stick alone, and only after it was centred, a bail was asked for or 80 ticks went by. 82BC01C0, 8259BC7C | The arms and legs answer at once | `gesture_at_once` in `wipeout.cpp`, `produce_wipeout` |
 | 39 | A flick's strength has one scale: full up to a ratio of 1.75, none from 4.4. 823294B8 | In Hardcore 1.5 and 3.0. 826972B8 | Sloppy flicks pop as high as on Normal, in every mode | `gesture_difficulty` in `graph_skater.cpp` |
 | 40 | Holding the board button (Y) still counts as no input. 824E49D8 | It counts as input. 8259A6C0 | The board slows a touch earlier while Y is held. Tiny | `no_input` in `intentions.cpp` |
+| 41 | The left stick reaches a fall and a footplant as it is; the fall is steered from the direction of flight. 8232F588, 82B629E8 | The stick is first turned by the camera (82898B80 to 82898D20, marked by the fill of the fall 82D3EF84 and of the footplant 82D7112C) | Pushing the stick up pushes the falling skater on along his flight, not away from the camera | `remap` in `graph_skater.cpp` |
+| 42 | Riding fakie is decided by the speed along the board (under -1 m/s at once, under -0.5 after 0.2 s), on the wheels, in a 50-50 and in a 5-0. In the air, in a trick and in the other grinds it stays as it was. 82AB45A0 | By the speed over the ground and which way it goes against the board; in the air by the flight against the board; every grind clears it. 82BB2330 | After a 180 in the air the skater still counts as he took off until he lands; out of a grind he rides away the way he really rolls | `riding_fakie.cpp` |
+| 43 | Rolling down stairs (surface 8, over 1.5 m/s, the board tilted by more than 0.2) starts no trick, except out of a manual. 82337774 to 82337814 | Never blocked: the graph still asks, but 82DE56B0 has no such test and nothing else sets the mark | No ollies and flips in the middle of a stair set | `skate2_blocks_tricks_on_stairs` in `surfaces.hpp` |
 
 ### What Skate 2 does not have
 
@@ -212,5 +215,12 @@ Same steps in the same order; what differs is the numbers, which the data brings
   flick for a body flip 82AA5778, 82AA5990, 82AA5B38 / 82BA33B8, 82BA35E0, 82BA3790. Of the big list of button meanings 824E49D8 / 825999F0: riding, steering,
   hard turn, crouch, slides, manual, brake, push, kickturn, pumping, anticipation, tweaks, the board's fine turn, hand plant buttons, leaving a grind, grabbing
   the world, getting up. Only Skate 3 has the automatic push (the player's own option, so it stays).
+- **What the two graphs do and ask**: their operations and conditions, about 160 functions, compared by script (same float and vector instructions,
+  constants and calls) and read wherever anything was left: turning 82AB5AF0, 82AB6598 / 82BB3830, 82BB4248, the filters of the sticks 82AB34C8,
+  82AB3D68 / 82BB12C8, 82BB1B78, pushing 82AAEFD0, 82AAF128, 82AAF520 / 82BADCD0, 82BADE38, 82BAE210, sliding 82AB5088, 82AB5370 / 82BB2F60, 82BB31B0,
+  body spin 82AAC6B0 / 82BAB640, bumps 82AB24E8 / 82BB0660, the machine that runs the graphs 823D02D8, 823C7758 / 82C14248, 82C13E58. Different are row 42,
+  the height of a pop (82AB0BF0 / 82BAEE90: only Skate 3 lets the flick's speed raise it; off through the data, `JumpHeightOverrideEnabled`) and
+  `ComVelCompare` along X or Z (82AA64D0 / 82BA3FA8), which Skate 2's graph never asks for.
+- **How fast the ground and the speed let the skater turn** 82BBD9E0 / 82DB5E10.
 - **Clips**: start, end and hand-over of a clip 82AB7340, 82AB78F8, 82ABCC60 / 82BB4B38, 82BB5188, 82BBB910. Skate 3 only adds its posture and
   two blend options.

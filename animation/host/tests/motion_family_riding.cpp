@@ -373,6 +373,20 @@ void reference_trace_tests() {
         }
         t.expect(60, 0x7b72b5a3ef9289e6ull, {1u, 1u, 1u, 1u});
     }
+    { // Skate 2, 82AB45A0
+        const core::riding_fakie::Settings s{1.f, 0.5f, 0.2f, 0.f};
+        core::riding_fakie::State state{0.f, 1.f};
+        core::riding_fakie::Physical p;
+        p.skate2 = true;
+        const auto at = [&](std::uint32_t category, std::int32_t family, float speed, bool trick = false) {
+            p.category = category, p.grind_family = family, p.forward_speed = speed, p.doing_trick = trick;
+            return state.update(p, 0.125f, s);
+        };
+        check(at(1, -1, -1.5f) == true && at(1, -1, 1.5f) == false, "Skate 2 fakie: speed along the board");
+        check(at(1, -1, -0.75f) == false && at(1, -1, -0.75f) == true, "Skate 2 fakie: slowly backwards needs 0.2 s");
+        check(!at(2, -1, -5.f) && !at(1, -1, -5.f, true) && !at(3, 1, -5.f), "Skate 2 fakie: kept in the air, a trick and a slide");
+        check(at(3, 0, -5.f) == true && at(3, 3, 5.f) == false, "Skate 2 fakie: set again in a 50-50 and a 5-0");
+    }
     {
         core::bump::Settings s;
         s.scale_x_acc = 1.5f;
