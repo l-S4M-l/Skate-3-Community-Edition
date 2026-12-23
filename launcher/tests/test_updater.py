@@ -272,6 +272,29 @@ def test_signature_in_notes_and_refusals(services):
     assert not list(updater.update_dir.rglob("*.partial"))
 
 
+def test_a_half_done_update_can_be_rolled_back(services, monkeypatch):
+    exe, launcher = make_folder(services)
+    old_game = exe.read_bytes()
+    releases, files, new_game = two_releases(services, old_game)
+    updater = updater_for(services, FakeHttp(releases, files), launcher)
+    result = updater.check()
+    staged = updater.download(result)
+    swap = updater._swap_in
+
+    def no_launcher(current, new, backup):
+        if current == launcher: raise PermissionError("in use")
+        swap(current, new, backup)
+
+    monkeypatch.setattr(updater, "_swap_in", no_launcher)
+    with pytest.raises(UpdateError) as error:
+        updater.install(result, staged)
+    assert error.value.kind == "write" and exe.read_bytes() == new_game
+    monkeypatch.setattr(updater, "_swap_in", swap)
+    assert updater.previous()["present"] == [GAME_NAME]
+    updater.roll_back()
+    assert exe.read_bytes() == old_game and launcher.read_bytes() == b"old launcher"
+
+
 def test_game_running_refused_and_dev_launcher(services):
     exe, launcher = make_folder(services)
     old_game = exe.read_bytes()

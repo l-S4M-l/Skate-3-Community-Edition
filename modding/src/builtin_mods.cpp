@@ -20,6 +20,7 @@
 #include "skate3/assets/hud_style.hpp"
 #include "skate3/assets/local_cas_graphics.hpp"
 #include "skate3/io/long_path.hpp"
+#include "skate3/io/plain_name.hpp"
 #include "skate3/render/host_sky.hpp"
 #include "skate3/render/camera.hpp"
 #include <algorithm>
@@ -946,7 +947,7 @@ class GraphicsOverhaul final : public Mod {
         std::error_code ec;
         for (io::directory_iterator it(data_dir / "skies", ec), end; !ec && it != end; it.increment(ec)) {
             if (!it->is_regular_file(ec)) continue;
-            const auto ext = lower(it->path().extension().string());
+            const auto ext = lower(to_utf8(it->path().extension()));
             if (ext == ".hdr" || ext == ".exr") names.push_back(to_utf8(it->path().filename()));
         }
         std::sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) { return lower(a) < lower(b); });
@@ -3268,6 +3269,7 @@ public:
     void stop() override { assets::set_custom_font_request({}); }
     bool file_drop(const fs::path& file) override {
         if (!assets::is_font_file(file)) return false;
+        if (!io::plain_name(file.filename())) { say("font not added: give its file a name in plain letters"); return true; }
         std::error_code ec;
         io::create_directories(assets::fonts_dir(), ec);
         const auto to = assets::fonts_dir() / file.filename();
@@ -3308,7 +3310,7 @@ private:
         scanned_ = ec ? fs::file_time_type{} : time;
         fonts_.clear();
         for (io::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
-            if (!it->is_regular_file(ec) || !assets::is_font_file(it->path())) continue;
+            if (!it->is_regular_file(ec) || !assets::is_font_file(it->path()) || !io::plain_name(it->path().filename())) continue;
             const auto file = it->path().filename().string();
             auto found = family_.find(file);
             if (found == family_.end()) found = family_.emplace(file, assets::font_family_name(it->path())).first;

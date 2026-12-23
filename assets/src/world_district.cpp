@@ -755,7 +755,9 @@ ModelOut process_model(std::span<const std::uint8_t> data, std::uint64_t asset_i
                 RetailTextureBinding b;
                 b.role = role;
                 b.uv_set = (role == "lightmap" || role == "chromaticity" || role == "alpha") ? 1u : role == "decal" ? 2u : role == "decal2" ? 3u : 0u;
-                b.clamp_u = b.clamp_v = role == "lightmap" || role == "chromaticity" || (role == "decal" && !shader.starts_with("environment.decal_tileable"));
+                // Skate 1 wraps every decal: its effects name a Wrap state for `decal` or none, and none is Wrap too (research/SKATE1_WORLD.md 6)
+                b.clamp_u = b.clamp_v = role == "lightmap" || role == "chromaticity" ||
+                                        (role == "decal" && layout != Rx2Layout::skate1 && !shader.starts_with("environment.decal_tileable"));
                 r.bindings.push_back(std::move(b));
                 md.binding_names.push_back(name);
                 md.binding_guids.push_back(guid_of(role));
@@ -1531,7 +1533,7 @@ District load_skate1_district(const std::filesystem::path& data_dir, const Distr
             if (m.retail && std::find(shaders.begin(), shaders.end(), m.retail->shader) == shaders.end()) shaders.push_back(m.retail->shader);
         std::optional<Skate1LightmapRamp> ramp;
         const auto rules = read_skate1_material_rules(data_dir, shaders, &ramp);
-        std::size_t scrolling = 0, decals = 0, culled = 0, two_sided = 0, cull_unknown = 0, ramped = 0, decal_wraps = 0;
+        std::size_t scrolling = 0, decals = 0, culled = 0, two_sided = 0, cull_unknown = 0, ramped = 0;
         // ==== skate 1 lighting ==== (research/SKATE1_WORLD.md "Lighting") Skate 1 lights a lightmapped surface with
         // lightmapLUTTexture(lm_val) x diffuse_scale (common_lighting.h GetLightMap): the ramp of RenderMan::Update_LightmapLUTTexture as a
         // 32 x 1 texture, its alpha = diffuse_scale / 4 (the ramp's own alpha is 255 and unused: GetLightMap overwrites lm_col.a). One
@@ -1567,11 +1569,6 @@ District load_skate1_district(const std::filesystem::path& data_dir, const Distr
                     m.retail->parameters.push_back({"__skate1_ramp", {std::to_string(id)}});
                     ++ramped;
                 }
-            // ==== skate 1 decal ==== the effect's decal sampler wraps (Skate1MaterialRule::decal_wrap): no clamp (map.frag FLAG_DECAL_CLAMP)
-            if (rule->second.decal_wrap) {
-                m.retail->parameters.push_back({"__skate1_decal_wrap", {"1"}});
-                ++decal_wraps;
-            }
             // ==== skate 1 cull ==== the effect's rasterizer state (Skate1MaterialRule::cull): "cw" = the port's culls_back
             // (renderer/src/visual_map.cpp), "none" two-sided; "ccw" (no world effect has it) and unknown stay two-sided.
             switch (rule->second.cull) {
@@ -1595,8 +1592,7 @@ District load_skate1_district(const std::filesystem::path& data_dir, const Distr
         }
         std::string note = "Skate 1 material rules (db/skater.vlt, big/render.big effects): " + std::to_string(scrolling) + " scrolling, " +
                            std::to_string(decals) + " overlay decal materials, cull " + std::to_string(culled) + " back-face culled / " +
-                           std::to_string(two_sided) + " two-sided / " + std::to_string(cull_unknown) + " unknown (two-sided); " +
-                           std::to_string(decal_wraps) + " wrapped-decal materials; lightmap ramp " +
+                           std::to_string(two_sided) + " two-sided / " + std::to_string(cull_unknown) + " unknown (two-sided); lightmap ramp " +
                            (ramp ? "low " + std::to_string(ramp->low_level) + " med " + std::to_string(ramp->med_level) + ", " + std::to_string(ramped) +
                                        " materials in " + std::to_string(ramp_textures.size()) + " ramp texture(s);"
                                  : std::string("not in the database (the Skate 2 stand-in);"));

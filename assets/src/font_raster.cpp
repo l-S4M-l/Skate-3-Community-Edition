@@ -2,6 +2,7 @@
 // ==== Custom Font ==== a font file drawn into a bitmap atlas the game's text renderer takes (font_raster.hpp), through DirectWrite.
 #include "skate3/assets/font_raster.hpp"
 #include "skate3/io/long_path.hpp"
+#include "skate3/io/plain_name.hpp"
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -36,7 +37,7 @@ std::vector<char16_t> build_characters() {
 }
 
 std::string lower_extension(const std::filesystem::path& p) {
-    std::string e = p.extension().string();
+    std::string e = skate3::io::name_text(p.extension());
     for (auto& c : e) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return e;
 }
@@ -166,7 +167,7 @@ std::string narrow(const wchar_t* w) {
 }
 
 bool open_face(const std::filesystem::path& path, Face& out, std::string* error) {
-    const auto fail = [&](const std::string& why) { if (error) *error = path.filename().string() + ": " + why; return false; };
+    const auto fail = [&](const std::string& why) { if (error) *error = skate3::io::name_text(path.filename()) + ": " + why; return false; };
     auto bytes = read_bytes(path);
     if (bytes.size() < 12) return fail("not readable or too short");
     if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_ISOLATED, __uuidof(IDWriteFactory5), reinterpret_cast<IUnknown**>(out.factory.GetAddressOf()))))

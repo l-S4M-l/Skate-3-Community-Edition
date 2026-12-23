@@ -566,6 +566,7 @@ private:
     int integer_value(int index) const;
     int colour_slot(int option) const; // sub_82603E98
     int colour_index(int option) const;       // the preset the row steps from (a hex colour: the nearest)
+    bool tinted_whole(int option) const; // the colour row's part takes the colour over its whole image (whole_tint_part)
     int shown_colour_index(int option) const; // the swatch the row highlights: -1 none (a colour no preset is, HOST)
     // ==== hex colours ==== (HOST) the Hue / Saturation / Brightness sliders and the #RRGGBB row under a menu's colour row
     int menu_colour_slot(int menu) const;          // the colour slot the menu's colour rows edit (-1: none)

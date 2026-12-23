@@ -31,6 +31,52 @@ PICKED COLOURS ARE SEEN AS PICKED: DARK CUSTOM HAIR NO LONGER TURNS BEIGE (2026-
   look exactly as before. Items tinted whole (pack items, shoes, decks) were right and are unchanged.
 - Checked: ctest custom_cosmetics (new: near black dark in both tones, a preset's own tint keeps its two tones); in Edit Skater, hidden.
 - Not checked: the skin and clothing sliders by eye in the game (same code path as the hair).
+DRIFTY'S GITHUB MAIN f91263c9 MERGED (2026-12-23, branch `drifty-merge-dec23` from CE main 340e7dc2, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "merge driftys commits then push main")
+- Drifty's 30 commits since aa9de6c3: graphics card compatibility (AMD, Intel, a full card, a lost card), Shader Safe Mode, other players' trucks,
+  boards and pros, the Graphics Overhaul's rays in the Replay Editor and parks, launcher rows (entries below).
+- Built twice, once on each side, and joined:
+  - Other players' trucks. A player whose game sends the lean is drawn with it; one whose game sends level trucks (every build up to v.0.5.1) with
+    Drifty's lean from the wheels. Settled per player (`OnlineBoard::trucks_sent`); research/ONLINE.md "Both, merged".
+  - The stamp's ink read: `rtx50-character-reads`' gradients, Drifty's own pair (`stamp_dx`, `stamp_dy`) is gone.
+- What the merge needed beside the conflicts (vk_renderer.cpp):
+  - `start_likely_set` (`fast-compile`) starts nothing where `map_sets_allowed` says no (a card lost right after a switch): that set could never draw.
+  - `start_map_set` and the perf sweep take Drifty's step count and thread share (`CompileSteps`, `map_variant_workers(sets)`). `MapPending`: `steps`,
+    then `slim_programs`.
+  - Kept layouts are Drifty's whole base set (`RetainedMapPipelines::base`), which holds `char_depth` too.
+- ONLINE_DRAW lines: `trucks` is the lean drawn (degrees), `tilts` the one worked out from the wheels (radians).
+- research/SHADER_LEAN.md: Drifty's section 35 is 37 now (35 and 36 were taken), with the cause of the RTX 50 crash at its top.
+- The loading screen's "Compiling shaders" (Drifty's) follows Mods > Other > Shader Compile Notice too.
+- Checked (hidden runs, RTX 4070 Ti SUPER): build clean, ctest 270 / 270 (-E world_query_candidate), launcher tests 305 / 305; the picture at the start
+  of University, Mega Park, San Vanelona (Skate 1) and DownTown is the same as on 340e7dc2 (0 pixels differ); `--validation` at University 0 messages.
+  A lost card right after the switch (SKATE3_TEST_DEVICE_LOST=1): the note is written and the next start stays on the base set and starts no other.
+  Two games on the local 0.3.8 server, one carving, one watching: the lean drawn is the rider's own (mean 0.06 degrees off, worst 1.2);
+  with the released v.0.5.1 as the rider the lean from the wheels goes the right way on both trucks (where both are known: 1 degree off at the front, half
+  a degree at the back). Left as it is: where a lifted wheel touches down it can jump by up to 13 degrees in one frame (2 in 20 s).
+- ctest: cas_dlc_tests, mods_builtin and video_writer_tests can fail while another worktree runs its tests (one temp folder name for all): set TEMP
+  to a folder of your own for the run.
+- NOT checked: AMD and Intel cards, an RTX 50 card, a card that is really lost, playing by hand.
+- For everybody the first start of the next build compiles the shaders once more (Drifty's marks are a new pipeline cache name).
+- State: on CE main and GitHub.
+RTX 50 CRASH FIX: THE SLIM CHARACTER SHADER'S TEXTURE READS (2026-12-23, branch `rtx50-character-reads` from 0e907bfc = release v.0.5.0,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "FIRST MAJOR BUG fix this ... push out new playtest to github
+  with only that fix")
+- What players saw: v.0.5.0 loses the graphics card (VkResult -4) within a few frames of the switch from the base set to a map's trimmed
+  shaders. Logs from an RTX 5060 Ti (621.47, DownTown) and an RTX 5070 (621.24, University). A player's AI traced it to the characters' slim
+  pipeline; `SKATE3_PERF_OFF=10` (hex) turns that one off in v.0.5.0.
+- Cause: `SKATE3_PC_MATH` made the character programs' reads plain `texture()`, which finds its own mip, inside the material switch: 50 there
+  and 51 in the skate.Park switch (counted in the trimmed SPIR-V). They found that gradients taken inside the switch crash as well.
+- Fix: map.frag main() takes the gradients of both UVs and of the park's projected lightmap before the program runs (`s3_uv_dx`, `s3_uv_dy`,
+  `s3_projected_dx`, `s3_projected_dy`), and tools/generate_character_shader.py `early_gradients` hands them to all 198 reads. A read at
+  anything else, or at a UV the program has changed, stops the build. In the trimmed SPIR-V both switches now hold 0 such reads and 0 derivatives.
+- The world programs still read that way (`s3_world_tex`); nobody has reported them, and the player's card ran with them on.
+- Checked: build clean, ctest 268 / 268 (-E world_query_candidate). Old exe against new, one still each at University, DownTown, San Vanelona,
+  Skate 1's San Vanelona, Maloof Money Cup and MegaPark (skate.Park programs) on the trimmed shaders: 1,119 to 1,722 of 921,600 px differ, 1 to 13
+  by more than 8 levels. `--validation` 0 messages at MegaPark and in Skate 1.
+- NOT checked: an RTX 50 card. This PC has an RTX 4070 Ti Super, where v.0.5.0 never crashed: an owner has to confirm it.
+- State: released code + this fix only = playtest 552564, published on GitHub as v.0.5.1 (2026-12-23). MERGED into CE main (2026-12-23, user:
+  "Merge it"), not pushed.
+
 GRAPHICS CARD COMPATIBILITY SWEEP: AMD, INTEL, NVIDIA (2026-12-23, branch claude/modest-shamir-575fe2, side session of Core: S3CE; user:
   "swarm the game for compatibility issues for amd cards intel cards anything to avoid this type of this"). research/GPU_COMPATIBILITY.md:
   what the game needs, how the brands differ, every finding, the open ones, the testers wanted and a message to paste.
@@ -39,6 +85,10 @@ GRAPHICS CARD COMPATIBILITY SWEEP: AMD, INTEL, NVIDIA (2026-12-23, branch claude
   standing at 95 %; the game starts on Windows N; a lost window surface is made again; pipelines kept for another texture layout were
   destroyed while kept; the Advanced Editor's look pictures were uploaded beside a frame being drawn; prop updates in order; a card is
   checked before it is picked (`SKATE3_GPU=N`); a damaged map pack is refused; three small shader edges.
+- Shader Safe Mode: a game ended in Task Manager while it compiled put that card and driver on the slow compiles until the next driver. Now a crash
+  the crash handler saw turns it on at once, an ending with no trace only twice in a row; old marks are dropped once (`shader_safe_mode.hpp`,
+  ctest rendering_scene). Tried live: ended twice, crashed once.
+- An exported video's process ends when the video is written (it waited for the shader sets: 261 s, now 50 s).
 - Logs: every card in the PC, `GPU_LOST` / `GPU_FAULT` for a lost card on any brand, `CRASH code= in <file>` for a crash in any DLL, on disk every second.
 - New: `render/card_limits.hpp` (every size the renderer asks of a card) and ctest `gpu_card_limits` against 28 real cards (`tests/rendering/gpu_cards.tsv`).
   A size that grows with a map or a setting belongs there.
@@ -49,13 +99,14 @@ GRAPHICS CARD COMPATIBILITY SWEEP: AMD, INTEL, NVIDIA (2026-12-23, branch claude
   drops), Performance Mode, Edit Skater, the Replay Editor and the Advanced Editor, the park editor, Skate 1's map, travel to another map and
   back on a per-map texture layout. Synchronization validation: no hazard at University in play and in both editors. A card pretending to be full
   after 700 MB; a pretended lost card; a forced crash; a 24 s video exported with the card's encoder and the software one. Pictures old against
-  new, University (overhaul on, off) and DownTown: 0 pixels different but the shader notice's bar.
+  new, University (overhaul on, off) and DownTown: 0 pixels different but the shader notice's bar. GPU time, University 1440p with Golden Hour, three rounds in turn beside other chats'
+  games: 5.75 ms, 5.85 before (medians; no difference beyond the noise), 5.86 with SKATE3_DEVICE_FAULT=0.
 - NOT checked: any real AMD or Intel card (none here); the RTX 50 crash (another chat's); by hand. The compile times on AMD and Intel are unknown.
 - State: pushed to main.
 RTX 50 CARDS LOST RIGHT AFTER THE SHADER SWITCH: A SAFETY NET, AND TEXTURE READS MARKED AS VULKAN WANTS (2026-12-23, branch
   `claude/sharp-torvalds-6ce5e0`, side session of Core: S3CE; user: "look into this a good friend of mine has updated his game and he
   says 'even after i reset everything up i still get this. it flashes both my screens black then everything on my desktop goes blank'").
-  research/SHADER_LEAN.md section 35.
+  research/SHADER_LEAN.md section 37.
 - Two testers on playtest 563566 (RTX 5070 driver 621.24, RTX 5060 driver 621.1) lose the card (VkResult -4). The full log: the base set draws
   fine, two or three frames after `MAP_VARIANT using off=0xb6380139` the card is gone. CAUSE NOT PROVEN.
 - First suspect: 563566 holds renderer work that is not on GitHub ("slim" world and skater pipelines, 24 pipelines a set where main has 16;
@@ -159,6 +210,262 @@ VERBOSE LOGGING ALSO NAMES WHAT WAS BEING DRAWN WHEN AN NVIDIA CARD IS LOST (202
   without, both exit 0; ctest -E world_query_candidate 267 / 267.
 - NOT checked: the lines after a real device loss (none was forced: the user was playing on this PC's card); an AMD or Intel card.
 - State: pushed to main.
+SKATE 1: EVERY DECAL REPEATS (2026-12-22, branch `skate1-decal-wrap` from CE main c055666c, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user, a picture of the X Games MegaRamp: "this is meant to be a
+  strip of decals i assume something todo with your uv clipping")
+- The red strip asks for four MEGARAMP logos and drew one. Skate 3's rule (a decal is clamped unless its shader is a tileable one) ran on
+  Skate 1's materials too, except the effects that name a Wrap sampler. Skate 1's own source gives a sampler its effect does not name the
+  Wrap as well, and its disc names no clamp for a decal: research/SKATE1_WORLD.md 6.
+- world_district.cpp: no decal clamp for Rx2Layout::skate1; the per-effect exception (`decal_wrap`, `__skate1_decal_wrap`) is gone;
+  generate_world_shader.py: a Skate 1 `decal` takes the repeat sampler. 258 of the 2,277 decal materials were clamped; 74 surfaces look
+  different: that strip, rows of ripped posters, building stains, the Regs logo row, some graffiti.
+- Checked: ctest 268 / 268 (-E world_query_candidate); the loader read all three games: Skate 1 2,277 decals, none clamped; San Vanelona
+  (Skate 2) 3,118 of 3,118 and University 758 of 1,650 clamped, as their files say; the four logos calculated onto the user's picture from the
+  disc's texture and corners (the one drawn copy lines up, correlation 0.94). NOT checked: stills in the game (the user was playing), by hand.
+- State: MERGED into CE main 6277bdc1 (2026-12-22, user: "Merge it"; same tree as the tested branch), not pushed. Not in playtest 563566.
+  skate 3 cpp has no Skate 1 map, nothing to port.
+SKATE 2'S THEATRE SIGNS LIGHT THE STREET (2026-12-22, branch `skate2-sign-lights` from CE main 32c3386a, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user, at the downtown theatre's marquee at night: "these textures
+  on skate 2 can you make them give off light")
+- `modding/data/lamps/SanVanelona.txt`, new: 18 golden lamps in front of the marquee's bulb strips (front, side, courtyard) and in the
+  two tall Deco signs. Data only. They follow the street lamp settings (Street Lamps, Lamp Brightness) and can be moved in the Lamp Editor.
+  research/modding/STREET_LAMPS.md, last section.
+- The user approved the brightness on a calculated preview ("Looks good", after "it looks a little too bright brosk" at twice this).
+- Checked: ctest 268 / 268, with a check for the new list; before / after stills in the game at five places and with God Rays on; the
+  front costs 0.20 ms a frame (705 -> 616 fps at 1440p), the side street 0.39 ms (869 -> 650). NOT checked: AMD / Intel cards.
+- State: MERGED into CE main 2adee571 (2026-12-22, user: "Merge it"), not pushed. Not in playtest 563566.
+SLIDES AND POP SET-UPS READ THIS TICK'S GROUND AGAIN (2026-12-22, branch `slide-ground-frame` from CE main ff46b563, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "Fix the slide")
+- `physics-parity` (2007d586, this morning) gave Slide and GroundAnimation the previous tick's ground, as for normal riding. TU3's Slide 82D3A890
+  and GroundAnimation 82D33DB8 run their reckoning before the board, so both read this tick's: the slide's manual frame and collision normal,
+  the pop set-up's drag and collision normal. Found while checking the port's code for Wispp's writeup.
+- Measured one tick at a time against new TU3 recordings: a slide with the balance held, mean board error 0.048 -> 0.003 m/s, 0.107 -> 0.017
+  rad/s; plain slides were exact and stay exact. N1 (62 Hz, 8 ms) moves on the 4 ticks that still differed from TU3. research/PHYSICS_PARITY.md row 9.
+- Checked: ctest 268 / 268 (-E world_query_candidate); lines ps1, ps2carve, ps3carve_r46, nmpop, loop2, N1. NOT checked: by hand, online, a pop
+  set-up on a slope (the flat lines do not change), old demos.
+- In playtest 563566 the old order is still there. skate 3 cpp main had the same mistake (762067f4); fixed there in f0e13de5, not pushed.
+- State: MERGED into CE main 74075cff (2026-12-22, user: "Merge it"; same tree as the tested branch), not pushed.
+THE OTHER PLAYERS' TRUCKS LEAN ONLINE (2026-12-22, branch `online-trucks` from CE main ff46b563, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-custom-physics`, online sync session; user: "trucks dont animate online with the other players they just stick")
+- Two faults: this game sent its truck bones level, and it drew another player's whole board on the deck's one matrix. Both sides fixed; the
+  bones were on the wire already and the Skate 2 Rust port fills them, so no protocol or server change. research/ONLINE.md "The trucks lean".
+- An older build still sends level trucks: its players' trucks stay still until they update. A Skate 2 player's should lean at once (by the
+  Rust port's source, not run).
+- Checked: ctest 268 / 268 (-E world_query_candidate); two hidden games on the local 0.3.8 server, one carving, one spectating: the roll drawn
+  is 0.08 degrees from the rider's own on average (worst 3.6, peaks 11), stills looked at; a build without this watches a new one as before.
+- NOT checked: by hand, a Skate 2 Rust player, flips and grinds. The PB ghost's trucks stay level (its demo track keeps the deck only).
+- State: MERGED into CE main bdca579f (2026-12-22, user: "Yes, merge it"), not pushed. Not in playtest 563566.
+CUSTOM MESHES STAYS OFF AFTER A RESTART (2026-12-22, branch `custom-meshes-setting` from CE main 3817aacd, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user: "Fix it")
+- Mods > Other > Custom Meshes was saved to config.ini (`online_custom_meshes`) but never read back, so every start had it on. main.cpp now
+  takes it from the file at the config load; a choice made in play still wins on the next map. No other key of the file had this.
+- Checked: ctest 268 / 268; with the file saying off, the row shows On in the old build and Off in this one; the pad turns it off and it is saved.
+- NOT checked: another player's custom character online with it off after a restart.
+- State: MERGED into CE main 488303d7 (2026-12-22, user: "merge it"), not pushed. Not in playtest 563566.
+PLAYTEST 563566 (2026-12-22, CE main 0e907bfc; user: "make sure everything is in main then make playtest")
+- build-dist\playtest refreshed in place (tools/make_test_folder.py), signed: build-dist\sce-release-563566.sig matches both exes. Notes since
+  v.0.4.1 (= build 125727, main b5a03530): build-dist\discord-563566.md (two messages). Not zipped, nothing pushed. Holds everything on main, so every "not in playtest
+  125727" below is in this one.
+- Checked: the launcher's tests 304 / 304 in its build; the playtest exe hidden and muted from a throwaway folder outside the repo: starts from
+  the ISO alone, 900 frames at University, clean exit, the picture looked at. NOT checked: by hand, online, updating from an older build.
+DRIFTY'S GITHUB MAIN aa9de6c3 MERGED (2026-12-22, CE main session; user: "make sure everything is in main then make playtest")
+- His 8 commits since our push a758ca09: online Death Race and Hall of Meat, the bail's screen effect and bones x-ray, stumbles and bails, the
+  name prompt (his entries below). Conflicts: HANDOFF.md, graph_skater.cpp / .hpp and main.cpp, all "keep both"; `physics-parity` and he had made
+  the same run-out direction fix.
+- Added on top: launch_draw (viewer/src/debug_viewer.cpp) copies FrameParams::bones and bone_indices for the render thread, as every other list
+  of a frame; it drew from the vectors the next frame rewrites. A new list in FrameParams needs the same copy.
+- Checked: build clean, ctest 268 / 268 (-E world_query_candidate); a hidden bail in Hall of Meat mode (`0 launch 2 90 22`,
+  SKATE3_TEST_HOM_MODE=1) with SKATE3_RENDER_THREAD_DELAY_MS=20: score, blue picture, red flash and the broken feet drawn; `--validation` 0
+  messages there and at the start of DownTown and San Vanelona. NOT checked: an online Death Race or Hall of Meat round on the merged build.
+- State: on CE main, not pushed.
+RENDER: SHADER COMPILES TWO TO THREE TIMES SHORTER (2026-12-22, branch `fast-compile` from CE main 684d337d, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user: "can you work on compile time please speed it up alot")
+- research/SHADER_LEAN.md section 36 has every part, its bit in `SKATE3_COMPILE_OFF` and the times. In short: each shader is cut to what its set
+  can run before the driver sees it (renderer/src/spirv_trim.hpp), the baked reflection probes are compiled only on a map that has a
+  pack, a thread for each of a set's shaders, a smaller stand-in, no quick set, and a map's last set starts during its load
+  (`local/cache/map-sets.txt`).
+- From the first frame to the map's own look with nothing cached: University 11.7 -> 4.9 s, Skate 1 12.0 -> 6.5, Skate 2 at night 17.3 -> 7.3; after an
+  update 1.5 (University) and 2.6 (Skate 2); everything cached: ready before the first frame (2.4 s after it before).
+- Every player compiles once more on the first start of a build with this (the shaders changed), as with any shader change.
+- Checked: ctest 266 / 266, `--validation` 0 messages over two map changes from nothing cached, stills of eleven places against CE main (nine the
+  same file, two at most 2 levels of 255 off), the frame rate the same (University 1135 and 1137 fps, Skate 2 at night 667 and 690).
+- NOT checked: AMD, Intel, a PC with few cores or little memory.
+- Mods > Other > Shader Compile Notice (config.ini `shader_notice`, on by default; user: "make it so the user can toggle off the compile shader
+  thing"): off, the "Compiling shaders" words and bar are not drawn; the shaders compile as before. Seen: the row flipped by the pad and saved, the
+  notice there and gone in a cold start; ctest 266 / 266.
+- Found there: Custom Meshes forgot Off at every start; fixed on `custom-meshes-setting` (entry above).
+- State: MERGED into CE main b9781113 (2026-12-22, user: "Merge it"), not pushed. Not in playtest 125727. Together with review-follow-up: ctest 266 / 266,
+  `--validation` 0 messages at University and after travel to Skate 2.
+REVIEW FOLLOW-UP (2026-12-22, branch `review-follow-up` from CE main 684d337d, worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, the "bug shi"
+  side session). Found by the reviewers while self-review-dec22 went to skate 3 cpp (cpp main 52944c6c).
+- State: MERGED into CE main 9a14dc21 (2026-12-22, user: "Yes" to merging it), not pushed. Not in playtest 125727.
+- A controller profile on the PC keyboard holds nothing while a chat line / name is typed, nor until its keys are let go (pad_typing, at the
+  pad read). The old check compared slot_source with "Keyboard"; it is "Keyboard, <profile>", so X pressed A and Enter pressed Start.
+- Play Mode / Call Skater after a Challenge Map trip drop --mission-inspect: he was put back at the trip's destination.
+- skate.Park: colour / style "apply to all" with a fresh piece in hand takes its Undo step.
+- A game folder with a name in another alphabet stops the start with "move the game to another folder" (prepare(), tested).
+- Checked: ctest 265 / 265; the Undo step in a hidden StartPark run of this build (the exact old colour comes back, the placed piece stays).
+- Not checked: typing with a keyboard profile, Play Mode / Call Skater after a trip.
+
+SELF-REVIEW OF THE FIRST THREE DAYS AFTER THE RELEASE (2026-12-22, branch `self-review-dec22` from CE main b0ec2a1d, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, the CE main session's "bug shi" side session; user: "just check your code and look for bugs").
+  35 commits of that session read again by reviewers whose findings others tried to disprove; the ones that held are fixed.
+- Files named in another alphabet (Russian, Japanese, emoji on an English PC): path::string() throws on them. One in the maps, Custom Font,
+  gamedata or DLC folder kept the game from starting; in the demos list, or dropped on the window, it closed it. Now left out or listed;
+  use platform/include/skate3/io/plain_name.hpp (`plain_name`, `name_text`) for any name that comes from a folder a player fills.
+- Draw order (replaces the order of "THE MAP'S BLENDED TRIANGLES AFTER THE SKATER AND THE BOARD" below, which put glass and water over hair
+  edges and Skate 1's posters over a skater at their wall): solid map, props, Skate 1 decals, the characters' solid parts, map blends that
+  write depth, blends behind the skater, fading props, the characters' soft edges, blends in front of the skater, glow cards, the dropper's
+  held piece. The skater's box is known only with dynamic shadows on; without, every blend counts as behind.
+- skate.Park "apply to all" (Style, Colour): as TU3, the whole park with the WARNING question; No and B put every piece back. A picked
+  group takes the choice and survives the quick menu (INFERRED for colours); Undo with a group picked empties the group. HOST: an Undo
+  step from the catalogue too, and cancelling a piece held meanwhile keeps a confirmed choice.
+- Updates: an update asked for in the game always ends in the game again (unsigned release, failed or cancelled download); quitting does not
+  wait for GitHub; Roll back is offered and refreshed after a half-done update.
+- Return spots (Edit Skater, Quick Change, last position): the skater's own place on foot, the ground under him after a fall; no spot 1000 m
+  up when the board is far away; Challenge Map trips are saved; a spot without ground gives the map's start. Challenge Map to a custom map
+  whose file is gone stays here and says so (it closed the game).
+- Replay Editor: a pause that is not recorded (online menus, the dropper) is a cut and its sound stays in place; an online round that starts
+  under the editor closes it properly; a demo opened after another takes nothing over from it; the newest edits are listed first.
+- Demo files, TAS projects and input clips: a full disk no longer leaves a cut-off file in place of a good one. The reader in build-dist has to be built again after the merge.
+- Launcher: a hidden game that cannot start gives the page's buttons back; Cosmetic Builder does not open a pack with fields its form lacks.
+- With `perf-squeeze` (b5cb6bf6): this entry's draw order stays; the characters' opaque runs go through perf-squeeze's `character_runs`, and its
+  depth pre-pass of the characters and its opaque world pass stand as they were, before the props.
+- State: MERGED into CE main `a294f10c` + `35489e53` (2026-12-22, user: "merge it"), not pushed. Not in playtest 125727.
+- The two together: build clean, ctest 265 / 265, `--validation` 0 messages at the start of University, DownTown, San Vanelona and Skate 1's city (10
+  at University before 35489e53: the blend pipelines' cull mode was set after the bind); stills against perf-squeeze alone at University, San
+  Vanelona and Skate 1 (0 to 49 px over 8 levels) and against this branch alone at University and DownTown (125 and 190 px, in reflections and on
+  far detail); 1440p frame time at University as perf-squeeze alone (0.95 ms). NOT checked there: Performance Mode, Edit Skater, a parked car.
+- Checked: build without errors, ctest 265 / 265, launcher 303 and one that needs a real screen (it fails off screen on CE main too). Hidden
+  runs: a map file with a foreign name (CE main ends at once; this starts and names it in the log), a demo with one opened in the Replay
+  Editor and left again, "apply to all" with Yes and with No, the marker and the spot through Edit Skater, Quick Change's Style in place, the last
+  position on another map, on a map that is gone and with no ground under it, replay sound (as loud as CE main's, on time). The same picture as CE main at the University
+  start, DownTown, San Vanelona, Skate 1's start and a parked car; a skater before glass 6 px, a hair edge; a Skate 1
+  window sign 45 m away no longer shows over the head of a skater 1.3 m before it (4 px; from 28 m and nearer the pull is too small).
+- NOT checked: an update that fails or is cancelled end to end, a really full disk, an online round that starts under the Replay Editor, a Windows
+  account whose name has such letters, footage recorded with a Party Play pro on show (read only: it keeps the run's joint order).
+- Left as they are: a second press while the object dropper loads misses its sound; Skate 3 DLC worlds are not kept as the last position;
+  a game folder with such letters (the exe has no UTF-8 code page; the start now says so).
+RENDER: A BATCH OF SPEED-UPS, EACH ON A SWITCH: 1.7 TO 2.3 TIMES THE FRAME RATE; NVIDIA START-UP CRASH FIXED (2026-12-21 / 22, branch
+  `perf-squeeze` from CE main 374ffb69, worktree `.CLAUDE WORKSPACES\skate3-ce-shader-census`, performance bugs session; user: "make the
+  game run better squeeze all the performance try and add as much shi first then compare ... make all stuff you change togglable in so
+  you can disable them and measure difference instead of making like loads of build")
+- research/PERFORMANCE.md section 24 has every part, its switch, its gain and what was dropped. In short: a slim world and character shader
+  for plain materials (map.frag `s3_slim`), pipelines of their own for a map's four largest programs and its sky, the opaque world drawn a
+  pipeline after another behind the depth pre-pass, the characters in that pre-pass, painted glow only where it is seen, the translated
+  programs in a PC GPU's arithmetic (native_math.glsl), the host building the next frame while this one draws (`wait_inputs`), Skate 1's
+  colour grade without draining the GPU.
+- Measured (1440p, hidden, uncapped, RTX 4070 Ti SUPER, this branch against CE main): Overhaul off University 643 -> 1291, DownTown 673 -> 1398,
+  Skate 2 557 -> 1101, Skate 1 587 -> 1100; Overhaul on University 518 -> 1166, DownTown 558 -> 1301, Skate 2 489 -> 1029, Skate 1 505 -> 984; on,
+  street lamps lit University 352 -> 619, Skate 2 392 -> 750; on, live reflections University 502 -> 1141, Skate 2 470 -> 886; on, 1280x720
+  University 967 -> 1649, Skate 1 885 -> 1601; Performance Mode University 1040 -> 1180, Skate 1 1202 -> 1310 fps.
+- The CPU, which is the limit now: the physics tick's contact rows and row builders four lanes at once (bit-identical), HUD movies no longer
+  search every sibling of every clip each step, and four small things done every frame for nothing: a tick alone costs 0.78 ms instead of 1.15.
+- The shader cache file is written only when it grew: with everything cached a map runs on its own shaders 0.8 to 1.6 s sooner.
+- Crash fixed: two shader compiles starting at once as the first of a launch could crash NVIDIA's driver (0xC0000005 in nvoglv64.dll; the user's
+  own game on 2026-12-20 and a test run here). One tiny compile now goes first, alone (`set_up_driver`, research/SHADER_LEAN.md 35).
+- Switches (HOST, environment): `SKATE3_PERF_OFF=<hex>` (3fff: all off), `SKATE3_PERF_SWEEP` (tries by turns in one run), `SKATE3_PERF_SHADERS`.
+- Checked: nine trick scripts the same tick by tick before and after the CPU part, ctest 265 of 265 (without world_query_candidate), launcher 298 of
+  298, the validation layer (0 messages, three places), pictures on / off and against CE main at 14 places and looks and in Performance Mode, Swap
+  Skater and Edit Skater with each draw held up 40 ms, the crash fix in the game under cdb twice.
+- NOT checked: AMD and Intel GPUs, PCs with few cores, a full online lobby, long play by hand.
+- State: MERGED into CE main `b5cb6bf6` (2026-12-22, user: "Merge it"), not pushed; main's code is the tested one (dbfac590) byte for byte. Test
+  folder `.TESTING BUILDS\Skate 3 Community Edition - More FPS` (build 319275). The next build of a checkout makes the world and character
+  shaders again, and each map compiles its shaders once more on the first visit.
+PARTY PLAY REMEMBERS ITS SETTINGS (2026-12-21, branch `party-play-remember` from CE main 374ffb69, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, CE New Mods session; user: "make the party play [...] remember your settings")
+- The setup page kept the players, each player's skater, a 1-Up's round and Infinite Rounds only until the game closed. They are now
+  saved on each change with the difficulty, cutscenes and names that already were (local/mod-data/party-play-plus/storage.txt:
+  `players`, `skater1`..`skater4`, `round:<challenge>`, `endless`), with Better Party Play off too, and read when the page opens.
+  The challenge is still picked on the map each launch. Online: nothing to copy, those choices are the lobby's Host Options.
+- Checked: party_play_setup_units; two hidden launches (3 players, player 2 Jason Dill, Infinite Rounds on; the second opened with them).
+- State: MERGED into CE main d034b15b with the two entries below (user: "Merge all three"; build clean, ctest 265 / 265), not pushed.
+WATER CAUSTICS ONLY AT OPEN WATER (2026-12-22, branch `ce-new-mods-dec21`, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, CE New Mods
+  session; user, with a picture: "theres a bug with the water shader caustics show up on items that have no water around it [...] at the
+  top by observatory facing down the ditch on the wall to the left")
+- The shore field (vk_renderer.cpp build_ocean_field) took every wall crossing the sea's height as shore. University's sea level is its
+  reservoir (217.87 m), whose dam is the ditch's left wall; the Industrial's sea plane runs on under the land, and its dry dock lies at
+  sea height. Now the field finds the open sea (the plane's cells in patches bounded by the crossings, but for patches mostly under solid
+  ground), and the shore reads as far from 2.75 m behind it. No shader change. About 0.2 s more on a map load with a sea.
+- Checked: before / after stills of the ditch's pillars and the dry dock (caustics gone) and of the Industrial's seawall (kept).
+  A first try (505c055c, "within 4 m of the water") did not fix the ditch and is taken out again on this branch: do not merge
+  `water-caustics-dry`. NOT checked: Skate 1 / Skate 2 / Skate It maps; the very spot in the user's picture was not found.
+ADVANCED EDITOR: KEYED CAMERAS NO LONGER SNAP OR SHAKE (2026-12-21, branch `replay-cam-jitter` f5a793bf, same worktree and session; user:
+  "advanced replay editor, the keyframes camera movement are jittery?")
+- Follow keys turned with the hips' direction of travel, which fell back to the game camera's when the skater slowed: snaps of up to half
+  a turn. The heading (replay/studio subject_track.cpp) now counts only above 1 m/s, is held through stops and smoothed over 0.3 s each
+  way; with smoothing 0 the hips are averaged over a centred 0.2 s each way, so Orbit, Follow, Tripod and Head keys no longer copy every dip.
+- Measured on hidden runs of clip_ride: Follow's largest eye step off its line 377 -> 22.5 mm, Orbit's 31.9 -> 11.4 mm. Free keys were
+  smooth. NOT checked by eye.
+PHYSICS PARITY WITH THE REAL GAME, ONE TICK AT A TIME (2026-12-21 / 22, branch `physics-parity` from CE main 374ffb69, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-physics-parity`, side session of the CE main session; user: "look for physics difference in TU3 compared
+  to ours as summit is still off"). MERGED into CE main 2007d586 (2026-12-22, user: "Merge into main"; same tree as the tested branch, so not
+  rebuilt: main's dev exe is older). Not pushed, in no playtest yet.
+- Method, table of every difference and the numbers: research/PHYSICS_PARITY.md (`--tu3-words` / `--tu3-force`, tools/recomp_trace_mod/tu3_words.py).
+- Fixed: the velocity a landing tick reads; an extra ground update and stale body spin on take-off; pump / crouch in the state's Update; the
+  ground frame of manual balance, heading, drag and pump (last tick's; a revert this tick's); truck steering on a state change; the arm layer
+  held through its fade (tail grab hand 118 mm off -> under 6); the run-out clip after a dark landing picked by the way the skater faces.
+- Checked: ten lines against TU3 recordings, same physics state on every tick; ten free lines, ticks in a different state 143 -> 5 (N1 137 -> 4);
+  N1 at 60.94 Hz over 8 pad phases, every air on TU3's ticks 6 of 8 (main 4 of 8); ctest without world_query_candidate 264 of 264 (the long-path
+  scan failed once on tu3_words.hpp, fixed and rerun alone).
+- Watch: N1 at 60.94 Hz phase 0 no longer Nate-pops (TU3 does not either); Driifty's second clip lands on 421 (main 414, his video about 400).
+- Branch, worktree and test build deleted 2026-12-22 (user's word). Test build for Driifty was build 936712, made BEFORE the manual frame, truck,
+  revert, arm and run-out fixes.
+- Open: ps2carve slide-out body up to 49 mm, 1-2 mm board pose offset in the air, the off-board start line, NPC skaters' truck re-steer. Not
+  checked: feel by hand, online, old demos / TAS files. In skate 3 cpp main too: 762067f4 (2026-12-22, with truck-drive-lag; 301 -> 4 ticks).
+
+ONLINE: ARROWS AND SCORING BOXES WITHOUT THE CAREER CATALOGUE (2026-12-21, branch `s2-boards-mq-hair-colour` from CE main 374ffb69,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "scoring boundairies for some people on online dont work
+  they work on PP tho", "Box isn't drawn", "it only happened for 2 people i know of"; no log from either)
+- The only difference found between the two draws that depends on the PC: main.cpp loaded the indicator textures (trail_textures, without
+  which draw_indicators draws nothing) only with the career's challenge catalogue up, or in a Party Play scene. A game whose catalogue did
+  not build (log: "MISSION_CATALOG retail build failed") had no arrows and no boxes online, both in Party Play. Every scene loads them now.
+- The log's `ONLINE_CHALLENGE scoring boxes drawn N` now says if the switch is on and if the textures are missing.
+- Checked: ctest 265 / 265 (build\game Release); a two-player round on the local 0.3.8 server (ots_univ_01_ol, one player started with no
+  catalogue, `--mission-bundle none.s3mission`): CE main's exe draws that player no arrow and no box while its log says "scoring boxes
+  drawn 1", this branch's draws both (pictures).
+- NOT proven to be those two players' cause: if they saw the blue arrows online it is something else, and their next log says which.
+- MERGED into CE main e97c7317 (2026-12-22, user: "Merge it"; first build together with physics-parity: clean, ctest 266 / 266), not pushed. Not in playtest 125727.
+EDIT SKATER: THE HAIR COLOUR ON MARQUEE CUTS (2026-12-21, branch `s2-boards-mq-hair-colour` from CE main 374ffb69, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "make it so the hair on marquee can be recoloured")
+- A marquee cut's program (default_hair) has no colour input, so the Hair colour changed the brows and the beard only. Now a cut is an
+  item tinted whole: a colour picked for it tints its map, greyed first (assets::marquee_hair_to_grey) so black hair takes a light colour.
+  A preset's name in the record is not a pick: skaters from before keep the pro's colours, unless their hair colour was a hex one.
+  Left from the first swatch brings the cut's own colours back. research/CREATE_A_SKATER.md "The Hair colour on a marquee cut".
+- Checked: foreign_cosmetics_tests (the tint line, a preset's name, the greying); the greying on all 35 cuts' maps by eye; ctest
+  265 / 265 (build\game Release); 12 cuts in the game's own skater preview, own colour + blonde, red, blue, white, dark brown (pictures).
+- Known: Big Black's "hair" is a chain, Lizard King's has a moustache and goatee: both take the colour. Pure black strands stay dark.
+- NOT checked: the colour row's left-from-the-first step, an online peer on an older build (it takes the line and tints the cut's own
+  dark map).
+- MERGED into CE main e97c7317 (2026-12-22, user: "Merge it"; first build together with physics-parity: clean, ctest 266 / 266), not pushed. Not in playtest 125727.
+RENDER: THE MAP'S BLENDED TRIANGLES AFTER THE SKATER AND THE BOARD (2026-12-21, branch `blend-after-skater` from CE main 50c9cdfd,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user, with a picture of a parked car: "render bug still, exists car
+  tires seem to skip depth checks like players board is behind the wheel and you can still see it")
+- Cause: vk_renderer.cpp drew the map's blended set (alpha mode 2, no depth write: a car's tyres with their alpha edge, glass, water)
+  inside the world pass, BEFORE the skater and the board, so a board behind a tyre was drawn over it afterwards. Now that pass is drawn
+  after the board (the world's view projection, vertex buffer and push constants restored, unculled as map.frag expects), so blended
+  surfaces cover what is behind them, as opaque ones do. The DMO ghosts and park foreground items keep their place.
+- Checked: a tick-paced still at University's spawn (follow camera, skater in view), CE main's exe against this branch's: 0 px differ.
+  ctest 265 / 265 (build\game Release).
+- NOT checked: the parked car itself (no car found near a spawn; the user checks it in game); blended surfaces in front of the skater
+  (glass, fountains, glow cards) now cover it, as they should, unseen in a picture.
+- MERGED into CE main cd500260 (user: "Merge it"; build clean, ctest 266 / 266), not pushed. Not in playtest 125727.
+CALPLEX BEARD: THE USER'S BEARD MODEL AS A PROPS ITEM (2026-12-21, branch `beard-prop` from CE main 6e93b6ce, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-beard-prop`, side session of the CE main session; task: "Make the beard model in ... beard model.blend a
+  prop cosmetic ... so a skater can wear it in Edit Skater"; user: "render a proper preview image make into a SCE called Calplex Beard")
+- Started fresh from CE main, not on the shelved `marquee-beard-prop` (504f2723: Chris Haslam's marquee beard in game code; this is
+  the user's own mesh, so a pack, like the CE Props). research/modding/CUSTOM_COSMETICS.md 2c "the beard".
+- Pack (outside the repo, as ce_props): `Custom textures\models\Calplex Beard.sce` + `calplex_beard_pack\`, made by
+  tools/blender/cosmetic_props.py (Blender 5.2) from the .blend + `beard_spec.json` beside it: "Calplex Beard" in Edit Skater >
+  Accessories > Props, one entry per gender. The user installs it (launcher Import SCE + tick); nothing was put in their game folder.
+- cosmetic_props.py: `"under": "Head"` weights an item only from that joint and the ones under it (the beard's hanging part was on
+  Spine3 / the shoulders: now 88-96 % Jaw). main.cpp: `--cosmetic-thumbnail-size N` (HOST diagnostic; default 256) for the 512 pack picture.
+- Checked: build/game Release clean; ctest -E world_query_candidate 265 / 265; the game's pack check and the launcher's (0 warnings); hidden dev-exe runs on the
+  default skater: front / side / back head shots of both genders (sent to the user), Props grid: the tile first, A wears it.
+- NOT checked: riding / animation with the beard (jaw-follow measured on the weights only), with a hat or hood, online; the Blender kit
+  add-on's SKIN weights (kit.py) would put a beard on the neck the same way (not changed).
+- MERGED into CE main 64691492 (user: "merge its code changes into main"; build clean, ctest 266 / 266), not pushed. The pack itself
+  (Calplex Beard.sce) is in build-dist\Distributable mods (git-ignored), not in the repo.
 STUMBLES AND BAILS AS SKATE 3: DARK CATCHES NO LONGER TWIST THE SKATER, BAILS OUT OF A STUMBLE NO LONGER LAUNCH (2026-12-22, branch
   `bail-physics2`, side session of Core: S3CE; user: "do a deep dive and repair on the bailing physics and the tripping when landing in a dark
   catch like it feels like wrong and sometimes in bails your far more likely to shoot off instead of just bailing normally"). research/BAILS.md

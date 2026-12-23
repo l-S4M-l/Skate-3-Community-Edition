@@ -3,12 +3,14 @@
 // joint pass and check the physical effect); the corpus commands feed
 // tools/compare_joint_build_reference.
 #include "skate3/joint_builder.hpp"
+#include "../src/listing_machine.hpp"
 #include <bit>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -211,6 +213,62 @@ void write_new(const std::string& p, const std::vector<std::uint8_t>& bytes) {
 }
 } // namespace
 
+// HOST performance (research/PERFORMANCE.md 24): the builders' four-lane operations must give the same words as the per-lane backend calls: each
+// operation on random vectors (normal values, zeros, denormals, infinities, NaNs), then whole joint and drive rows.
+void fast_path_identical() {
+    if (!reference_fast_path_active()) { std::cout << "fast path unavailable (no FMA3): identity check skipped\n"; return; }
+    std::mt19937_64 g(0x82AE1AE8ull);
+    const auto word = [&](unsigned special_per_1000) -> std::uint32_t {
+        const auto r = static_cast<std::uint32_t>(g());
+        if (g() % 1000 < special_per_1000) {
+            switch (g() % 6) {
+            case 0: return r & 0x807FFFFFu;                       // denormal / zero
+            case 1: return r & 0x80000000u;                       // signed zero
+            case 2: return (r & 0x80000000u) | 0x7F800000u;       // infinity
+            case 3: return 0x7F800000u | (r & 0x807FFFFFu) | 1u;  // NaN
+            case 4: return 0x00800000u | (r & 0x807FFFFFu);       // smallest normals
+            default: return r;                                    // any bits
+            }
+        }
+        return (r & 0x807FFFFFu) | ((112u + (r >> 9) % 30u) << 23); // 2^-15 .. 2^14
+    };
+    const auto ops = reference_joint_build_candidate();
+    listing::Machine fast{ops}, slow{ops};
+    slow.simd = false;
+    require(fast.simd, "the reference backend takes the four-lane operations");
+    for (int trial = 0; trial < 300000; ++trial) {
+        const unsigned special = trial % 3 == 0 ? 0u : trial % 3 == 1 ? 50u : 500u;
+        VectorWords a{}, b{}, c{};
+        for (auto* v : {&a, &b, &c}) for (auto& w : *v) w = word(special);
+        if (trial % 5 == 1) { b = {u(1), u(1), u(-1), u(-1)}; c = a; }  // a product that cancels exactly: the zero's sign
+        if (trial % 5 == 2) b = a;
+        if (trial % 5 == 3) c = VectorWords{0, 0x80000000u, 0, 0x80000000u}; // + 0 and - 0
+        require(fast.add(a, b) == slow.add(a, b) && fast.add(a, c) == slow.add(a, c), "four-lane add");
+        require(fast.sub(a, b) == slow.sub(a, b) && fast.sub(c, a) == slow.sub(c, a), "four-lane sub");
+        require(fast.mul(a, b) == slow.mul(a, b), "four-lane mul");
+        require(fast.madd(a, b, c) == slow.madd(a, b, c), "four-lane madd");
+        require(fast.nmsub(a, b, c) == slow.nmsub(a, b, c), "four-lane nmsub");
+        require(fast.dot3(a, b) == slow.dot3(a, b) && fast.dot3(a, c) == slow.dot3(a, c), "four-lane dot3");
+        require(fast.perm(a, b, c) == slow.perm(a, b, c), "four-lane perm");
+    }
+    for (int trial = 0; trial < 20000; ++trial) {
+        const unsigned special = trial % 3 == 0 ? 0u : trial % 3 == 1 ? 10u : 200u;
+        const auto fill = [&](auto&... arrays) { ([&] { for (auto& w : arrays) w = word(special); }(), ...); };
+        JointBuildInputs j;
+        fill(j.joint, j.frames, j.parameters, j.body_a, j.body_b, j.context);
+        j.parameters[14] = static_cast<std::uint32_t>(g() % 6); j.parameters[15] = static_cast<std::uint32_t>(g() % 6);
+        DriveBuildInputs d;
+        fill(d.drive, d.frames, d.parameters, d.body_a, d.body_b, d.context);
+        d.parameters[3] = static_cast<std::uint32_t>(g() % 5); d.parameters[7] = static_cast<std::uint32_t>(g() % 5);
+        set_reference_fast_path(false);
+        const auto joint_slow = build_joint_row_candidate(j, ops); const auto drive_slow = build_drive_row_candidate(d, ops);
+        set_reference_fast_path(true);
+        require(build_joint_row_candidate(j, ops) == joint_slow, "joint row words identical");
+        require(build_drive_row_candidate(d, ops) == drive_slow, "drive row words identical");
+    }
+    std::cout << "four-lane builder operations and rows identical to the per-lane backend\n";
+}
+
 int main(int argc, char** argv) {
     try {
         const std::string mode = argc > 1 ? argv[1] : "";
@@ -220,6 +278,7 @@ int main(int argc, char** argv) {
         if (argc != 1) { std::cerr << "Usage: skate3_joint_build_tests [--export-corpus NEW | --evaluate-corpus[-rust-policy] IN NEW]\n"; return 2; }
         analytic(reference_joint_build_candidate(), reference_joint_candidate());
         analytic(rust_policy_joint_build_candidate(), rust_policy_joint_candidate());
+        fast_path_identical();
         std::cout << "PASS " << checks << " joint-build checks (synthetic; not Xbox captures)\n";
         return 0;
     } catch (const std::exception& e) { std::cerr << "FAIL " << e.what() << '\n'; return 1; }

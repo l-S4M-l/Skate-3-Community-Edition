@@ -8,7 +8,7 @@
 
 namespace skate3::render {
 
-// ==== non-uniform textures ==== (2026-12-23, research/SHADER_LEAN.md 35) A texture picked by a per-pixel index (textures[nonuniformEXT(id)])
+// ==== non-uniform textures ==== (2026-12-23, research/SHADER_LEAN.md 37) A texture picked by a per-pixel index (textures[nonuniformEXT(id)])
 // is read through the sampled image made of it and a sampler, and Vulkan wants the NonUniform decoration on the operand of the read:
 // that sampled image (VUID-RuntimeSpirv-subgroupSize-10149). glslang decorates the index and the image but not the OpSampledImage of
 // sampler2D(textures[..], samplers[..]), nor the OpImage a texelFetch / textureSize takes out of it: every texture read of the map

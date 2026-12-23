@@ -92,6 +92,41 @@ def test_an_example_pack_opens_with_its_maps_found_by_name(tmp_path: Path) -> No
     cb.check(opened)
 
 
+def test_a_pack_the_form_cannot_hold_is_not_opened(tmp_path: Path) -> None:
+    """A pack with its own mesh, opened and installed again, came out as a plain retexture over the installed one."""
+    folder = cb.stage(tee_pack(tmp_path), tmp_path / "meshes")
+    info = json.loads((folder / "info.json").read_text(encoding="utf-8"))
+    info["cosmetic_data"][0]["mesh_file"] = "tee.glb"
+    (folder / "info.json").write_text(json.dumps(info), encoding="utf-8")
+    with pytest.raises(ValidationError, match="Night Tee.*mesh_file"):
+        cb.open_pack(folder, tmp_path / "work")
+    (tmp_path / "broken.sce").write_bytes(b"not an archive")
+    with pytest.raises(ValidationError, match="damaged"):
+        cb.open_pack(tmp_path / "broken.sce", tmp_path / "work")
+
+
+def test_maps_the_shading_does_not_use_are_said(tmp_path: Path) -> None:
+    pack = tee_pack(tmp_path)
+    pack.items[0].shading = "game"
+    assert any("Night Tee" in note and "normal, roughness maps" in note for note in cb.check(pack)[1])
+    pack.items[0].shading = "pbr"
+    assert cb.check(pack)[1] == []
+
+
+def test_a_game_that_cannot_start_gives_the_buttons_back(qtbot, tmp_path: Path) -> None:
+    from gui.cosmetic_builder_page import CosmeticBuilderPage
+    game = tmp_path / "game" / "skate 3.exe"
+    game.parent.mkdir(); game.write_bytes(b"not a program")
+    page = CosmeticBuilderPage(lambda: str(game), lambda folder: "", tmp_path / "builder")
+    qtbot.addWidget(page)
+    page.pack = tee_pack(tmp_path); page.load_pack_into_form()
+    for _ in range(2):  # and the run before leaves no folder behind
+        page.render_preview()
+        qtbot.waitUntil(lambda: page.process is None, timeout=5000)
+        assert page.render_button.isEnabled() and "could not be started" in page.preview_status.text()
+    assert len(list((tmp_path / "builder").glob("preview-*"))) == 1
+
+
 def test_a_preview_runs_the_game_on_that_item_alone(tmp_path: Path) -> None:
     game = tmp_path / "game" / "skate 3.exe"
     game.parent.mkdir(); game.write_bytes(b"MZ")

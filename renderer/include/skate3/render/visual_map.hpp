@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <optional>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <span>
 #include <string_view>
@@ -127,8 +128,16 @@ inline constexpr std::uint32_t water_ocean = 1u << 29;
 inline constexpr std::uint32_t actor_slot_shift = 16;
 } // namespace visual_material_flags
 
-// One draw of an opaque index range: [first, first + count) of the uploaded index buffer, all with the same culls_back flag.
-struct CullRun { std::uint32_t first{}, count{}; bool cull_back{}; };
+// ==== squeeze ==== (research/PERFORMANCE.md section 24) a plain world material, what map.frag's s3_slim build takes for granted: drawn by its
+// game's own program with a lightmap, not blended, none of the flags, families and vertex layouts that build leaves out. An alpha-tested one is
+// only drawn by it where the depth pre-pass did its test (DrawCluster::alpha_prepass). `row`: its 96 words of the world bank.
+bool plain_world_material(const VisualMaterial&, std::span<const std::uint32_t> row);
+// The characters' (map_character.frag's s3_slim): a skater, board or actor material on its game's own program, not a pack item's PBR maps.
+bool plain_character_material(const VisualMaterial&);
+
+// One draw of an opaque index range: [first, first + count) of the uploaded index buffer, all with the same culls_back flag (plain:
+// ==== squeeze ==== and all or none of a plain_character_material).
+struct CullRun { std::uint32_t first{}, count{}; bool cull_back{}; bool plain{}; };
 
 struct VisualMapData {
     std::vector<assets::SkateVertex> vertices;
@@ -218,6 +227,7 @@ struct VisualModelUpdate {
     std::uint32_t board_opaque_first{}, board_opaque_count{};
     std::uint32_t board_blend_first{}, board_blend_count{};
     std::vector<CullRun> actor_opaque_runs, board_opaque_runs; // cull_runs of the two opaque ranges
+    std::vector<CullRun> actor_solid_runs, board_solid_runs;   // ==== squeeze ==== and with solid_only
     std::vector<std::uint32_t> skater_triangle_position;       // as VisualMapData's; attach_actor_instances reads it, then frees it
     std::vector<std::vector<IndexRun>> actor_instances;
 };
@@ -278,7 +288,8 @@ void tag_cluster_residency(const VisualMapData&, std::span<DrawCluster> opaque, 
 bool retail_material_culls_back(std::string_view attribulator_material);
 // Splits opaque_indices[first, first + count) into runs where the triangles' culls_back flag changes; draw order is unchanged.
 // vertex_base: the vertex id of data.vertices[0] (0 for a whole map; build_visual_model's part holds the model's vertices only).
-std::vector<CullRun> cull_runs(const VisualMapData&, std::uint32_t first, std::uint32_t count, std::uint32_t vertex_base = 0);
+// solid_only (==== squeeze ====): only the triangles map.frag never cuts a pixel out of (no alpha test, no look slot: its distance fade).
+std::vector<CullRun> cull_runs(const VisualMapData&, std::uint32_t first, std::uint32_t count, std::uint32_t vertex_base = 0, bool solid_only = false);
 // Presentation-only rigid skinning. Transforms map board-root bind space into
 // world space. Normals follow rotations; original UVs/topology/materials survive.
 std::vector<assets::SkateVertex> skin_rigid_vertices(const assets::SkaterModel&, std::span<const Mat4>);
@@ -310,13 +321,16 @@ std::array<Mat4, 7> board_skin_poses(const assets::SkaterModel::BoardRig&,
 
 // Map (not actor) blended triangles with their centres, for per-frame sorting.
 // additive: a glow card (host_family_glare / host_family_godray), drawn ONE / ONE as Skate 2 does (vk_renderer.cpp: after the rest).
-struct BlendTriangle { std::array<std::uint32_t, 3> indices; Vec3 centre; bool additive = false, depth_write = false; };
+// depth_write: visual_material_flags::blend_depth_write (Skate 2's alpha-tested blends). pulled: a Skate 1 decal (skate1_decal), which
+// map.vert moves toward the camera, 0.8 m at 30 m. reach: the farthest corner from the centre.
+struct BlendTriangle { std::array<std::uint32_t, 3> indices; Vec3 centre; bool additive = false, depth_write = false, pulled = false; float reach = 0.f; };
 std::vector<BlendTriangle> build_blend_triangles(const VisualMapData&);
-// Presentation approximation: stable far-to-near clip-W order, never a native scheduler claim. The additive triangles go last (their
-// order does not matter); *additive_first (when given) receives the index count before them. The triangles that write depth (a
-// world material's visual_material_flags::blend_depth_write: Skate 2's alpha-tested blends) go first, far to near among themselves;
-// *depth_write_end receives their index count.
+// The sorted list's parts in order, each as the index count up to its end: the pulled decals, the depth writers, the plain blends, first
+// those behind or around the skater, then those wholly nearer (all plain blends end at `plain`); the additive ones are the rest.
+struct BlendParts { std::size_t pulled = 0, writers = 0, behind = 0, plain = 0; };
+// Presentation approximation: stable far-to-near clip-W order within each part, never a native scheduler claim. skater_w: the skater's
+// clip W (not known: every plain blend counts as behind).
 std::vector<std::uint32_t> sort_blend_triangles(std::span<const BlendTriangle>, const std::array<float, 16>& view_projection,
-                                                std::size_t* additive_first = nullptr, std::size_t* depth_write_end = nullptr);
+                                                BlendParts* parts = nullptr, float skater_w = -INFINITY);
 
 } // namespace skate3::render

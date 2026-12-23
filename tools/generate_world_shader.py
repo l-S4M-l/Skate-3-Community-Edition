@@ -7,7 +7,7 @@ import json
 import re
 from pathlib import Path
 from generate_character_shader import extract_body
-from shader_fold import fold
+from shader_fold import fold, name_idioms
 
 PROGRAMS = ['defaultenvironment_defaultPS', 'baseenvironment_defaultPS',
             'decalenvironment_defaultPS', 'decalenvironment_tileable_defaultPS',
@@ -170,8 +170,10 @@ def adapt(name,meta,source,game=''):
         # ==== skate 2 programs ==== their chromaticity map too (map.frag s3_world_s2chroma_grad: Dynamic Lighting's light is not
         # coloured by the baked light's colour)
         chroma = game=='skate2_' and role=='i_chromaticity'
-        if not chroma and role not in ('shadowAtlasBlurred','shadowAtlasDepth','shadowWorld','shadowAtlasExponential','shadowTexture_CSM0','shadowTexture_World'): continue
-        bridge = 's2chroma' if chroma else 's2csm' if role=='shadowTexture_CSM0' else 'csm' if role=='shadowAtlasBlurred' else 'atlas'
+        # ==== squeeze ==== and the lightmap (bank word 33): Dynamic Lighting's white one is not worth its fetches
+        light = (SKATE1_ROLES.get(role,role) if game=='skate1_' else role)=='i_lightmap'
+        if not chroma and not light and role not in ('shadowAtlasBlurred','shadowAtlasDepth','shadowWorld','shadowAtlasExponential','shadowTexture_CSM0','shadowTexture_World'): continue
+        bridge = 's2chroma' if chroma else 'lightmap' if light else 's2csm' if role=='shadowTexture_CSM0' else 'csm' if role=='shadowAtlasBlurred' else 'atlas'
         for token in dict.fromkeys(re.findall(r'\bxe_texture'+str(tf)+r'_\w+',body)):
             for op in ('grad','lod'):
                 old=f's3_world_{op}(sampler2D({token},'
@@ -203,11 +205,7 @@ def adapt(name,meta,source,game=''):
         return f'textures[nonuniformEXT(s3_world_word(profile,material,{32+ROLES.index(role)}))]'
     def sampler(role):
         if game=='skate1_': role=SKATE1_ROLES.get(role,role) # (lightmap and its ramp clamp, as Skate 2's)
-        if game=='skate1_' and role=='i_decal':
-            # Skate 1's effect, not its program, says wrap or clamp (render.big <effect>.fxml SamplerState of `decal`: Skate1MaterialRule::
-            # decal_wrap clears the material's FLAG_DECAL_CLAMP, visual_map.cpp). One clamp for all smeared the wrapped decals' edges into
-            # stripes (user 2026-12-18: "skate 1 these decals get fucked up royally"): repeat (0) or clamp (3) by the material's flag
-            return 'samplers[nonuniformEXT((materials[3u*material+1u].w&FLAG_DECAL_CLAMP)!=0u?3u:0u)]'
+        if game=='skate1_' and role=='i_decal': return 'samplers[0]' # every Skate 1 effect wraps its decal (research/SKATE1_WORLD.md 6)
         if game:
             # Skate 2's effect files (render.big shaders\final\<effect>.xml): i_lightmap and i_chromaticity CLAMP, the rest wrap
             if role in ('i_lightmap','i_chromaticity'): return 'samplers[1]'
@@ -306,7 +304,7 @@ def adapt(name,meta,source,game=''):
         extent='uint(size.x-1)' if name=='sky_defaultPS' and role=='i_specular' else 'uint(size.x-1)|(uint(size.y-1)<<13)'
         kind='samplerCube' if (SKATE1_ROLES.get(role,role) if game=='skate1_' else role)=='i_environment' else 'sampler2D'
         setup.append(f'{{ivec2 size=textureSize({kind}({image(role)},{sampler(role)}),0);fetch[{index}][{component}]=({extent});}}')
-    return '\n'.join(x for x in source.splitlines() if x.startswith('spirv_instruction(')), fold('\n'.join(aliases+setup)+body+'\nreturn native_out;\n}\n')+'\n'.join('#undef '+a.split()[1] for a in aliases), {'program':game+name,'id':program_id((game.rstrip('_')+'/' if game else '')+name),'equation_roundtrip_exact':True,'body_sha256':hashlib.sha256(original.encode()).hexdigest()}
+    return '\n'.join(x for x in source.splitlines() if x.startswith('spirv_instruction(')), name_idioms(fold('\n'.join(aliases+setup)+body+'\nreturn native_out;\n}\n'))+'\n'.join('#undef '+a.split()[1] for a in aliases), {'program':game+name,'id':program_id((game.rstrip('_')+'/' if game else '')+name),'equation_roundtrip_exact':True,'body_sha256':hashlib.sha256(original.encode()).hexdigest()}
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('bundle',type=Path);p.add_argument('output',type=Path)

@@ -16,6 +16,7 @@
 #include "skate3/render/shadows.hpp"
 #include "skate3/render/shader_cache_files.hpp"
 #include "skate3/render/map_set_guard.hpp"
+#include "skate3/render/shader_safe_mode.hpp"
 #include "skate3/render/spirv_nonuniform.hpp"
 #include "skate3/render/visual_map.hpp"
 #include "../../tools/deck_viewer/host_controls.hpp"
@@ -660,6 +661,34 @@ void test_map_set_guard() {
     std::filesystem::remove_all(file.parent_path());
 }
 
+// ==== shader safety ==== (shader_safe_mode.hpp) a game that ended inside a shader compile: a crash turns the safe compiles on at once, a game
+// closed from outside only when it happens twice in a row with the same card and driver
+void test_shader_safe_mode() {
+    using namespace skate3::render;
+    const auto folder = std::filesystem::temp_directory_path() / "skate3-shader-safe-mode-test";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    const auto gone = [](unsigned long process) { return process == 7; }; // (7 still runs)
+    const auto ended = [&](unsigned long process, bool fault) { std::ofstream(compile_guard_file(folder, process)) << "compiling the map shaders\n" << (fault ? "fault\n" : ""); };
+    require(!read_shader_safe_mode(folder, "a", gone).on, "safe mode: off with nothing left behind");
+    ended(1, false);
+    require(!read_shader_safe_mode(folder, "a", gone).on && !std::filesystem::exists(compile_guard_file(folder, 1)), "safe mode: a game closed from outside once is no crash");
+    require(!read_shader_safe_mode(folder, "a", gone).on, "safe mode: nor at the start after it");
+    compile_finished(folder);
+    ended(2, false);
+    require(!read_shader_safe_mode(folder, "a", gone).on, "safe mode: a compile that finished between: not in a row");
+    ended(3, false);
+    require(!read_shader_safe_mode(folder, "b", gone).on, "safe mode: another driver counts from one");
+    ended(4, false);
+    require(read_shader_safe_mode(folder, "b", gone).on && read_shader_safe_mode(folder, "b", gone).on, "safe mode: twice in a row: on, and it stays");
+    require(!read_shader_safe_mode(folder, "c", gone).on && !std::filesystem::exists(shader_safe_file(folder)), "safe mode: another driver tries the fast way again");
+    ended(7, true);
+    require(!read_shader_safe_mode(folder, "c", gone).on, "safe mode: a game that still runs is none");
+    ended(5, true);
+    require(read_shader_safe_mode(folder, "c", gone).on, "safe mode: a crash turns it on at once");
+    std::filesystem::remove_all(folder);
+}
+
 // ==== non-uniform textures ==== (spirv_nonuniform.hpp) the sampled image of a per-pixel texture, and the image taken back out of it, carry the
 // NonUniform decoration its image has; a uniform texture's do not
 void test_nonuniform_samples() {
@@ -805,8 +834,8 @@ void test_skate1_decal_pull() {
 
 // Skate 2's glow cards (glare / godray) are added ONE / ONE in their own draw after the sorted blend list: sort_blend_triangles puts
 // them last and reports where they start; the rest keep their far-to-near order.
-// sort_blend_triangles orders by one key a triangle and a radix sort: the same list as the comparison sort it replaced (the glow
-// cards last, the depth writers first within each, far to near, equal depths in the list's order).
+// sort_blend_triangles orders by one key a triangle and a radix sort: the same list as a comparison sort (BlendParts' order, far to near
+// within each part, equal depths in the list's order).
 void test_blend_sort_matches_comparison() {
     std::array<float, 16> vp{};
     vp[3] = 0.3f; vp[7] = -0.2f; vp[11] = 0.9f; vp[15] = 1.5f;
@@ -819,28 +848,31 @@ void test_blend_sort_matches_comparison() {
         if (i % 97 == 0) t.centre = {0.f, 0.f, -1.5f / 0.9f};
         t.additive = next() % 7 == 0;
         t.depth_write = next() % 3 == 0;
+        t.pulled = next() % 11 == 0;
+        t.reach = static_cast<float>(next() % 5);
         tris.push_back(t);
     }
     std::vector<std::size_t> order(tris.size());
     for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
     const auto depth = [&](std::size_t i) { const Vec3 p = tris[i].centre; return vp[3] * p.x + vp[7] * p.y + vp[11] * p.z + vp[15]; };
-    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
-        if (tris[a].additive != tris[b].additive) return !tris[a].additive;
-        if (tris[a].depth_write != tris[b].depth_write) return tris[a].depth_write;
-        return depth(a) > depth(b);
-    });
+    constexpr float skater = 4.f;
+    const auto part = [&](std::size_t i) {
+        const auto& t = tris[i];
+        return t.additive ? 4 : t.pulled ? 0 : t.depth_write ? 1 : depth(i) + t.reach < skater ? 3 : 2;
+    };
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return part(a) != part(b) ? part(a) < part(b) : depth(a) > depth(b); });
     std::vector<std::uint32_t> expected;
-    std::size_t additive = 0, writers = 0;
+    std::array<std::size_t, 5> ends{};
     for (const auto i : order) {
-        additive += tris[i].additive ? 1u : 0u;
-        writers += tris[i].depth_write && !tris[i].additive ? 1u : 0u;
         expected.insert(expected.end(), tris[i].indices.begin(), tris[i].indices.end());
+        for (auto k = static_cast<std::size_t>(part(i)); k < ends.size(); ++k) ends[k] += 3;
     }
-    std::size_t first = 0, depth_end = 0;
-    const auto out = sort_blend_triangles(tris, vp, &first, &depth_end);
+    BlendParts parts;
+    const auto out = sort_blend_triangles(tris, vp, &parts, skater);
     require(out == expected, "The radix order of the blended triangles is the comparison sort's");
-    require(first == expected.size() - 3 * additive && depth_end == 3 * writers, "and its two boundaries are the same");
-    require(sort_blend_triangles({}, vp, &first, &depth_end).empty() && first == 0 && depth_end == 0, "An empty list sorts to an empty list");
+    require(parts.pulled == ends[0] && parts.writers == ends[1] && parts.behind == ends[2] && parts.plain == ends[3], "and its boundaries are the same");
+    require(ends[0] > 0 && ends[1] > ends[0] && ends[2] > ends[1] && ends[3] > ends[2] && ends[4] > ends[3], "(every part has triangles)");
+    require(sort_blend_triangles({}, vp, &parts).empty() && parts.pulled == 0 && parts.plain == 0, "An empty list sorts to an empty list");
 }
 
 void test_glow_cards_drawn_last() {
@@ -850,19 +882,23 @@ void test_glow_cards_drawn_last() {
     const float z[] = {5.f, 30.f, 10.f, 20.f, 1.f};
     const bool add[] = {false, true, false, true, false};
     for (std::uint32_t i = 0; i < 5; ++i) tris.push_back({{3 * i, 3 * i + 1, 3 * i + 2}, {0.f, 0.f, z[i]}, add[i]});
-    std::size_t first = 99;
-    const auto out = sort_blend_triangles(tris, vp, &first);
-    require(out.size() == 15 && first == 9, "Three blended triangles, then the two glow cards");
+    BlendParts parts;
+    const auto out = sort_blend_triangles(tris, vp, &parts);
+    require(out.size() == 15 && parts.plain == 9 && parts.behind == 9, "Three blended triangles, then the two glow cards (no skater: none in front)");
     require(out[0] == 3 * 2 && out[3] == 0 && out[6] == 3 * 4, "The blended triangles stay far to near");
     require((out[9] == 3 || out[9] == 9) && (out[12] == 3 || out[12] == 9) && out[9] != out[12], "The glow cards are the tail");
-    std::size_t none = 99;
-    (void)sort_blend_triangles(std::span<const BlendTriangle>(tris.data(), 1), vp, &none);
-    require(none == 3, "No glow card: the whole list is the blend draw");
+    (void)sort_blend_triangles(std::span<const BlendTriangle>(tris.data(), 1), vp, &parts);
+    require(parts.plain == 3, "No glow card: the whole list is the blend draw");
+    // a skater at 7 m: the tyre at 5 m and the pane at 1 m are in front, unless a corner reaches past the skater
+    (void)sort_blend_triangles(tris, vp, &parts, 7.f);
+    require(parts.behind == 3 && parts.plain == 9, "The triangle at 10 m is behind the skater, the two nearer ones in front");
+    tris[0].reach = 3.f;
+    (void)sort_blend_triangles(tris, vp, &parts, 7.f);
+    require(parts.behind == 6 && parts.plain == 9, "A triangle that reaches past the skater counts as behind");
     // the blends that write depth (Skate 2's fences and decals) lead the list, far to near among themselves
     tris[0].depth_write = tris[4].depth_write = true; // z 5 and z 1
-    std::size_t writers = 99;
-    const auto led = sort_blend_triangles(tris, vp, &first, &writers);
-    require(writers == 6 && first == 9 && led[0] == 0 && led[3] == 3 * 4 && led[6] == 3 * 2, "The depth writers first, then the plain blend");
+    const auto led = sort_blend_triangles(tris, vp, &parts);
+    require(parts.writers == 6 && parts.plain == 9 && led[0] == 0 && led[3] == 3 * 4 && led[6] == 3 * 2, "The depth writers first, then the plain blend");
     assets::SkateMap map;
     map.materials.resize(2);
     map.materials[0].retail.emplace().shader = "godray.spotlight";
@@ -1410,6 +1446,15 @@ void test_tu3_cull_state() {
     const auto actor = cull_runs(data, data.actor_opaque_first, data.actor_opaque_count);
     require(actor.size() == 2 && actor[0].first == data.actor_opaque_first && actor[0].cull_back && !actor[1].cull_back,
             "Actor runs start at the actor range");
+    { // ==== squeeze ==== a material on its own character program: a run of its own (the characters' slim pipeline)
+        auto own = data;
+        own.materials[4].flags |= visual_material_flags::dynamic_lit;
+        own.materials[4].reserved[1] = 9;
+        const auto split = cull_runs(own, data.actor_opaque_first, data.actor_opaque_count);
+        require(split.size() == 2 && split[0].plain && !split[1].plain && !actor[0].plain, "The torso's run is plain, the others' is not");
+        own.materials[4].flags |= visual_material_flags::host_pbr;
+        require(!cull_runs(own, data.actor_opaque_first, data.actor_opaque_count)[0].plain, "A pack item with its own maps is not plain");
+    }
     bool threw = false;
     try { cull_runs(data, 0, static_cast<std::uint32_t>(data.opaque_indices.size()) + 3); } catch (const std::invalid_argument&) { threw = true; }
     require(threw, "Cull runs reject a range outside the opaque indices");
@@ -1663,6 +1708,52 @@ void test_frustum_cull() {
     cull_clusters(clusters, group_clusters(clusters), f, {}, out);
     require(out.ranges.size() == 3 && out.ranges[0].count == 60 && !out.ranges[0].alpha, "Without split_alpha they merge");
     clusters[0].alpha_prepass = false;
+    // ==== squeeze ==== (research/PERFORMANCE.md section 24) split_plain: the slim pipeline's clusters are ranges of their own
+    clusters[1].plain = 1;
+    ClusterCullOptions by_plain;
+    by_plain.split_plain = true;
+    cull_clusters(clusters, group_clusters(clusters), f, by_plain, out);
+    require(out.ranges.size() == 4 && !out.ranges[0].plain && out.ranges[0].count == 30 && out.ranges[1].first == 30 && out.ranges[1].plain && !out.ranges[2].plain,
+            "split_plain: the plain cluster is its own range, in order");
+    cull_clusters(clusters, group_clusters(clusters), f, {}, out);
+    require(out.ranges.size() == 3 && out.ranges[0].count == 60 && !out.ranges[0].plain, "Without split_plain they merge");
+    clusters[0].plain = 1, clusters[1].plain = 3;
+    cull_clusters(clusters, group_clusters(clusters), f, by_plain, out);
+    require(out.ranges.size() == 4 && out.ranges[0].plain == 1 && out.ranges[1].plain == 3, "split_plain: a range a program with a pipeline of its own");
+    clusters[0].plain = clusters[1].plain = 0;
+    { // group_ranges: by bin, and inside one the order kept
+        std::vector<CulledRanges::Range> list, scratch;
+        for (const std::uint32_t first : {5u, 0u, 9u, 2u, 7u, 4u}) list.push_back({first, 3, first % 2u == 0u});
+        group_ranges(list, scratch, [](const CulledRanges::Range& r) { return r.cull_back ? 1u : 0u; });
+        std::vector<std::uint32_t> order;
+        for (const auto& r : list) order.push_back(r.first);
+        require(order == std::vector<std::uint32_t>{5, 9, 7, 0, 2, 4} && list[3].cull_back && !list[2].cull_back, "group_ranges keeps each bin's order");
+        list.clear();
+        group_ranges(list, scratch, [](const CulledRanges::Range&) { return 63u; });
+        require(list.empty(), "group_ranges: no ranges");
+    }
+    { // which materials map.frag's s3_slim build may draw
+        VisualMaterial v;
+        v.lightmap = 7;
+        v.flags = visual_material_flags::native_world | visual_material_flags::culls_back;
+        v.reserved[1] = 3;
+        std::array<std::uint32_t, 96> row{};
+        row[24] = 23644288u; // defaultenvironment
+        row[26] = 2;
+        row[33] = 9;
+        require(plain_world_material(v, row), "An opaque, lightmapped material on its own program is plain");
+        const auto refused = [&](auto change) { auto m = v; auto r = row; change(m, r); return !plain_world_material(m, r); };
+        require(refused([](auto& m, auto&) { m.alpha_mode = 2; }) && refused([](auto& m, auto&) { m.lightmap = 0; }) &&
+                refused([](auto& m, auto&) { m.flags |= visual_material_flags::water_surface; }) && refused([](auto& m, auto&) { m.flags |= visual_material_flags::uv_scroll; }) &&
+                refused([](auto& m, auto&) { m.flags &= ~visual_material_flags::native_world; }) && refused([](auto& m, auto&) { m.family = 32; }) &&
+                refused([](auto& m, auto&) { m.family = 40; }) && refused([](auto&, auto& r) { r[24] = 0; }) && refused([](auto&, auto& r) { r[25] = 7; }) &&
+                refused([](auto&, auto& r) { r[26] = 1; }) && refused([](auto&, auto& r) { r[33] = 0; }) && plain_world_material(v, row),
+                "Blended, unlit, water, scrolling, sky, prop and see-through materials are not");
+        v.alpha_mode = 1, v.family = 10, v.flags |= visual_material_flags::tree_animate | 256u;
+        require(plain_world_material(v, row), "A tree is (its alpha test is the pre-pass's)");
+        v.alpha_mode = 0, v.family = 13, v.flags &= ~(visual_material_flags::tree_animate | 256u);
+        require(!plain_world_material(v, row), "Glass is not");
+    }
     clusters[2].never_cull = true;
     cull_clusters(clusters, group_clusters(clusters), f, {}, out);
     require(out.ranges.size() == 2 && out.ranges[0].count == 120, "A never-culled cluster (the sky) stays");
@@ -2043,6 +2134,7 @@ int main() {
         test_university();
         test_stale_shader_caches();
         test_map_set_guard();
+        test_shader_safe_mode();
         test_nonuniform_samples();
         test_glass_materials();
         test_native_world_bindings();

@@ -184,7 +184,9 @@ bool save(const std::filesystem::path& path, const Header& header, std::span<con
             auto bytes = std::move(out).str();
             if (seal && can_seal()) bytes += "seal " + seal_of(bytes) + '\n';
             skate3::io::ofstream file(part, std::ios::binary | std::ios::trunc);
-            if (!file || !file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()))) throw std::runtime_error("cannot write " + path.string());
+            if (file) file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+            file.close(); // (a full disk shows here at the latest)
+            if (!file) throw std::runtime_error("cannot write " + path.string());
         }
         skate3::io::remove(path, ec);
         skate3::io::rename(part, path, ec); // the finished file appears whole or not at all

@@ -4,6 +4,7 @@
 #include "skate3/replay/studio/studio_screen.hpp"
 
 #include "skate3/io/long_path.hpp"
+#include "skate3/io/plain_name.hpp"
 #include "skate3/replay/studio/bundle.hpp"
 #include "theme.hpp"
 
@@ -607,15 +608,15 @@ void StudioScreen::save_edit() {
     const auto file = links.edits_dir / name;
     skate3::io::ofstream out(file, std::ios::binary);
     out << json::write(project_json(project_));
-    if (!out) { message("Could not save " + file.filename().string()); return; }
-    message("Saved " + file.filename().string());
+    if (!out) { message("Could not save " + skate3::io::name_text(file.filename())); return; }
+    message("Saved " + skate3::io::name_text(file.filename()));
 }
 
 void StudioScreen::save_project() {
     if (!links.save_project) { save_edit(); return; }
     std::filesystem::path file;
     const auto problem = write_project(&file);
-    if (problem.empty()) message("Saved " + file.filename().string() + " (the ride and the edit)", 6.0);
+    if (problem.empty()) message("Saved " + skate3::io::name_text(file.filename()) + " (the ride and the edit)", 6.0);
     else message("Project not saved: " + problem, 8.0);
 }
 
@@ -705,7 +706,7 @@ std::string StudioScreen::open_project_file(const std::filesystem::path& file) {
         if (!edit) throw std::runtime_error("it has no edit");
         auto p = project_from_json(*edit);
         // what it carries goes beside the projects: <edits>/.open/<name>/ (its packs: a pack this game has is used instead)
-        const auto dir = links.edits_dir / ".open" / file.stem();
+        const auto dir = links.edits_dir / ".open" / (skate3::io::plain_name(file.stem()) ? file.stem() : std::filesystem::path("project"));
         std::error_code ec;
         skate3::io::remove_all(dir, ec);
         for (const auto& [name, bytes] : b.files) {
@@ -725,14 +726,14 @@ std::string StudioScreen::open_project_file(const std::filesystem::path& file) {
             if (!problem.empty()) return problem;
             pending_project_ = std::move(p);
             if (const auto* take = b.file("take.txt"); take && links.open_take) links.open_take(std::string(take->begin(), take->end()));
-            message("Opening " + file.filename().string() + "...", 4.0);
+            message("Opening " + skate3::io::name_text(file.filename()) + "...", 4.0);
         } else {
             load_project(std::move(p));
-            message(file.filename().string() + " has no ride in it: its edit is on this recording", 6.0);
+            message(skate3::io::name_text(file.filename()) + " has no ride in it: its edit is on this recording", 6.0);
         }
         return {};
     } catch (const std::exception& e) {
-        return file.filename().string() + ": " + e.what();
+        return skate3::io::name_text(file.filename()) + ": " + e.what();
     }
 }
 
@@ -743,13 +744,15 @@ void StudioScreen::render_video() {
 }
 
 void StudioScreen::open_load_list() {
-    load_list_.clear();
-    std::error_code ec;
+    std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> found; // the newest first: a replay may be named anything
+    std::error_code ec, no_time;
     if (!links.edits_dir.empty() && skate3::io::is_directory(links.edits_dir, ec))
         for (skate3::io::directory_iterator it(links.edits_dir, ec), end; !ec && it != end; it.increment(ec))
-            if (it->path().extension() == ".json" || it->path().extension() == kProjectSuffix) load_list_.push_back(it->path());
-    std::sort(load_list_.begin(), load_list_.end(), [](const auto& a, const auto& b) { return a.filename() > b.filename(); });
-    if (load_list_.size() > 40) load_list_.resize(40);
+            if (it->path().extension() == ".json" || it->path().extension() == kProjectSuffix) found.emplace_back(skate3::io::last_write_time(it->path(), no_time), it->path());
+    std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    if (found.size() > 40) found.resize(40);
+    load_list_.clear();
+    for (auto& f : found) load_list_.push_back(std::move(f.second));
     popup_ = Popup::load;
     scroll_[3] = 0.f;
 }
@@ -761,9 +764,9 @@ void StudioScreen::load_edit(const std::filesystem::path& file) {
         std::ostringstream text;
         text << in.rdbuf();
         load_project(project_from_json(json::parse(text.str())));
-        message("Loaded " + file.filename().string());
+        message("Loaded " + skate3::io::name_text(file.filename()));
     } catch (const std::exception& e) {
-        message(file.filename().string() + ": " + e.what(), 6.0);
+        message(skate3::io::name_text(file.filename()) + ": " + e.what(), 6.0);
     }
 }
 

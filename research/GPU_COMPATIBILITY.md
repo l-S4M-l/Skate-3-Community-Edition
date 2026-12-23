@@ -53,7 +53,7 @@ Sure = the code or the driver's source shows it; likely = one link is inferred; 
 | C6 an error from the start-up compile | AMD, Intel, PCs short of memory | no start, every time | sure of the code | fixed: once more on one thread |
 | M3 up to 24 shader compiles at once without libraries (~1 GB each) | AMD, Intel with 16 threads or more | the PC runs out of memory, freezes | sure of the code | fixed: the sets that run at once share the threads and memory |
 | C2a a game closed while a set compiles starts it over | AMD, Intel | the same compile at every start | sure of the code | fixed: the cache is saved after each long compile |
-| C2b ending a "stuck" game in Task Manager puts it in Shader Safe Mode until the driver changes | all | even slower compiles | sure (it happened to a test run stopped in a compile) | **open** (section 5) |
+| C2b ending a "stuck" game in Task Manager puts it in Shader Safe Mode until the driver changes | all | even slower compiles | sure (it happened to test runs stopped in a compile) | fixed: a crash the game sees turns it on at once, an ending with no trace only twice in a row (`shader_safe_mode.hpp`); old marks are dropped once |
 | C4 no picture while a Skate 1 / 2 map's first set compiles | AMD, Intel (long) | "not responding" | sure | fixed: the loading screen is drawn |
 | C5 pipelines kept for another texture layout were destroyed while kept | all; a map over 16,383 textures or 63 cube maps, or a card without the fixed layout | crash or lost card at the second map after it | sure of the code; no shipped map reaches it | fixed |
 | C9 an exported video's process waited for the shader sets still compiling | all, minutes on AMD and Intel | the Replay Editor stays at "rendering" though the video is written | sure (3.5 minutes after the video was done, on this PC) | fixed: it ends as a closing game does |
@@ -93,9 +93,6 @@ fullscreen, mapped memory, loops and array bounds in the shaders, derivatives af
   needs 25 to 60 s for one. How long AMD's and Intel's compilers take has never been measured: the first thing to ask a tester. Ways
   down: libraries on for a card a tester has tried them on (`SKATE3_PIPELINE_LIBRARIES=1`), or one pipeline a shader with its blend, cull and
   depth states set while drawing.
-- **C2b, Shader Safe Mode after Task Manager.** A game ended during a compile looks the same as one the driver crashed. It then compiles on one
-  thread until the driver changes. The crash filter now sees real faults, so the guard file could say which it was; left to the
-  chat that owns the guard (`map_set_guard.hpp`, SHADER_LEAN.md).
 - **C8.** With one compile at a time (4 threads or 8 GB) the quick set comes after the whole one, so it never helps.
 - **H7.** A skater's pixel reads about 100 texels for its constants. AMD and Intel loop over the different values where NVIDIA does not:
   probably slow on the Steam Deck and integrated graphics. The world had the same and was moved to a buffer.

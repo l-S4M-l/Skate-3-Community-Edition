@@ -244,6 +244,7 @@ void test_retail_flow() {
 
     if (loc) {
         require(model.option_name(1, 0) == u"Edit Skaters" && model.option_name(6, 0) == u"Party Play", "localized rows, ##literal");
+        require(model.localize("##Version V.0.3.4 (build 671478)") == u"Version V.0.3.4 (build 671478)", "a ##literal keeps its own brackets");
         require(model.mode_title() == u"Career" && model.menu_name(0) == u"Main", "breadcrumb strings");
         require(model.option_helper_description() == u"Access challenges and locations", "selected row help");
     }

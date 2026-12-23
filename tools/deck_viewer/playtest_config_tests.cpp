@@ -45,6 +45,7 @@ int main() {
         require(config.online_speed && *config.online_speed, "default file has online_speed = on");
         require(config.online_physics && *config.online_physics, "default file has online_physics = on"); // ==== online physics ====
         require(lf(read_bytes(fresh)).find("living_world") == std::string::npos, "default text has no living_world (removed 2026-12-11)");
+        require(config.shader_notice && *config.shader_notice, "default file has shader_notice = on"); // ==== shader notice ====
         // ==== no board magnetism ==== off in the default file; on reads
         require(config.no_board_magnetism && !*config.no_board_magnetism, "default file has no_board_magnetism = off");
         require(config.instant_marker_teleport && !*config.instant_marker_teleport, "default file has instant_marker_teleport = off");

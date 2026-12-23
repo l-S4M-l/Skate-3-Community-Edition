@@ -1440,7 +1440,10 @@ bool same_custom_item(const PartDb& db, int a, int b) {
 // part its colour row tints whole (map.frag's whole-item tint: it has no colour mask of its own): a pack item, and a retail part of
 // a colour slot that is not IsColourizable (an IsColourizable one keeps the game's two-tone tint; a bare torso is skin). It starts
 // in its own colours and takes only a colour picked for it.
+// ==== marquee items ==== (HOST, user 2026-12-21: "make it so the hair on marquee can be recoloured") a marquee cut is one of these: its
+// program (default_hair) has no colour input, so the Hair colour never reached it. CasLiveSkater greys its map while a colour is picked.
 bool whole_tint_part(const Part& p) {
+    if (p.slot == hair) return p.source == CosmeticSource::marquee;
     return part_colour_slot(p.slot) >= 0 && !p.flag(is_skinned) && (custom_part(p) || !p.flag(is_colourizable));
 }
 // One item: one pack item, or one wear-style group of a slot and gender (an item's styles keep the colour picked for it)
@@ -3940,6 +3943,10 @@ int CreateSkaterScreen::colour_index(int option) const { // GetColourIndex 0x826
     }
     return 0;
 }
+bool CreateSkaterScreen::tinted_whole(int option) const {
+    const int part = option == 98 ? current_part_ : option == 66 ? s_.record.installed[hair] : -1;
+    return part >= 0 && whole_tint_part(s_.parts.parts[static_cast<std::size_t>(part)]);
+}
 // ==== hex colours ==== (HOST, user 2026-11-28: "select off the default colors when im not on it cause im scrolling left on the hue
 // and its still tryna pick a default color") The swatch the colour row highlights (GetIntegerValue; the movie puts its item<n> on
 // the selected frame, -1 selects none): the record's preset, or the preset a hex colour is exactly (a preset picked for an item
@@ -3951,8 +3958,7 @@ int CreateSkaterScreen::shown_colour_index(int option) const {
     const auto& chosen = s_.record.colours[static_cast<std::size_t>(slot)];
     if (slot == 6) return colour_index(option);
     if (!hex_colour(chosen)) {
-        const bool whole = option == 98 && current_part_ >= 0 && whole_tint_part(s_.parts.parts[static_cast<std::size_t>(current_part_)]);
-        return whole ? -1 : colour_index(option);
+        return tinted_whole(option) ? -1 : colour_index(option);
     }
     const auto colours = s_.colours_for_zone(slot);
     for (std::size_t i = 0; i < colours.size(); ++i)
@@ -4525,13 +4531,18 @@ void CreateSkaterScreen::step_value(int o, int dir) { // ReceiveInput 0x825FC7E8
             if (slot < 0 || colours.empty()) break;
             // (HOST) with no swatch highlighted (an item tinted whole in its own colours, a colour off the sliders) the first press
             // goes onto the row at the nearest swatch (the first when there is nothing to be near), not one past it
-            const int was = colour_index(o);
-            const int step = shown_colour_index(o) < 0 ? 0 : dir;
-            const int i = std::clamp(was + step, 0, static_cast<int>(colours.size()) - 1);
-            const auto& pick = colours[static_cast<std::size_t>(i)];
             // ==== hex colours ==== (HOST) a preset for an item tinted whole is kept as its colour (hex): its zone default stays a
             // real pick
-            const bool pack_item = o == 98 && current_part_ >= 0 && whole_tint_part(s_.parts.parts[static_cast<std::size_t>(current_part_)]);
+            bool pack_item = tinted_whole(o);
+            // ==== marquee items ==== a marquee cut's own colours are the place left of the first swatch (none highlighted): the hair
+            // keeps its colour from cut to cut, so wearing the cut again does not bring them back as it does for an item
+            const bool own_place = pack_item && slot == 1, own = own_place && !hex_colour(s_.record.colours[1]);
+            const int was = own ? -1 : colour_index(o);
+            const int step = !own && shown_colour_index(o) < 0 ? 0 : dir;
+            const int i = std::clamp(was + step, own_place ? -1 : 0, static_cast<int>(colours.size()) - 1);
+            if (own && i < 0) break;
+            if (i < 0) pack_item = false; // back to its own: a preset's name, which does not tint it
+            const auto& pick = colours[static_cast<std::size_t>(std::max(i, 0))];
             if (slot == 1) s_.keep_face_colours(); // ==== face hair ==== (user 2026-12-10)
             s_.set_colour(slot, pack_item ? hex_colour_name(preset_rgb(pick.base, pick.swatch)) : pick.name);
             changed();

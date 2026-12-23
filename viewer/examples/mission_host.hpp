@@ -348,7 +348,7 @@ public:
         if(const auto* m=catalog_.find(id))return m->district;
         throw std::runtime_error("Unknown map destination");
     }
-    static bool iequals(std::string_view a,std::string_view b){return a.size()==b.size()&&std::equal(a.begin(),a.end(),b.begin(),[](char x,char y){return std::tolower(static_cast<unsigned char>(x))==std::tolower(static_cast<unsigned char>(y));});}
+    static bool iequals(std::string_view a,std::string_view b){return a.size()==b.size()&&std::equal(a.begin(),a.end(),b.begin(),[](char x,char y){const auto fold=[](char c){return c>='A'&&c<='Z'?static_cast<char>(c+32):c;};return fold(x)==fold(y);});} // (ASCII names, compared by the hundred each frame)
     void set_worlds(const WorldDirectory* worlds){
         worlds_=worlds;
         if(worlds)for(const auto& w:worlds->worlds())if(w.map_info)map_info_[lower_ascii(w.world)]=*w.map_info;

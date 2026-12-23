@@ -89,6 +89,7 @@ int main() {
     check(sa::is_font_file("a.TTF") && sa::is_font_file("b.otf") && sa::is_font_file("c.ttc") && sa::is_font_file("d.woff") &&
               sa::is_font_file("e.Woff2") && sa::is_font_file("f.otc") && !sa::is_font_file("g.png") && !sa::is_font_file("h"),
           "font files are .ttf .otf .ttc .otc .woff .woff2, any case");
+    check(!sa::is_font_file(std::filesystem::path(u8"\u043b\u0438\u043d\u0438\u044f \u30ad\u30c3\u30af \u0e01.\u043b\u30ad\u0e01")), "an extension in other alphabets is no font, and no error");
 
     const auto arial = fonts / "arial.ttf";
     if (!fs::exists(arial)) {

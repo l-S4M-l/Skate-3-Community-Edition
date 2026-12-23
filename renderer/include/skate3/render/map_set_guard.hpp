@@ -14,7 +14,7 @@ namespace skate3::render {
 
 // ==== lost card ==== (2026-12-23, two testers on RTX 50 cards: the picture went black and the game ended with VkResult -4 within a few
 // frames of the first frame drawn with a compiled map shader set, at every start; the base set before it had drawn without fault.
-// research/SHADER_LEAN.md 35) The crash guard (vk_renderer.cpp shader_guard_enter) covers the compile alone. When the card is
+// research/SHADER_LEAN.md 37) The crash guard (vk_renderer.cpp shader_guard_enter) covers the compile alone. When the card is
 // lost within kMapSetLossSeconds of the switch to a compiled set, local/cache/map-set-lost.txt keeps `key` (the pipeline cache's name:
 // map shaders, card, driver, features) and the set; while it names the same key the game stays on the base set, as SKATE3_MAP_VARIANTS=0
 // does. Another driver or another build of the map shaders has another key and tries the sets again (the file goes).

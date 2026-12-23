@@ -10,6 +10,7 @@ from PyQt5.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QPushButton, QVBox
 
 from backend import cfss
 from backend.errors import LauncherError
+from .widgets import start_hidden_game
 
 
 class CfssImporterPage(QWidget):
@@ -46,12 +47,10 @@ class CfssImporterPage(QWidget):
             self.status.setText(str(exc)); return
         self.run = run; self.timed_out = False; self.import_button.setEnabled(False)
         self.status.setText(f"Importing {path.name} …")
-        self.process = QProcess(self); self.process.setWorkingDirectory(str(run.cwd))
-        self.process.finished.connect(self._finished)
-        self.process.start(run.command[0], run.command[1:])
-        self.timer.start(cfss.TIMEOUT_MS)
+        self.process = QProcess(self); self.timer.start(cfss.TIMEOUT_MS)
+        start_hidden_game(self.process, run, self._finished, self.status)
 
-    def _finished(self, code: int, _status: object = None) -> None:
+    def _finished(self, code: int) -> None:
         self.timer.stop()
         run = self.run; self.process = None; self.import_button.setEnabled(True)
         if run is None: return

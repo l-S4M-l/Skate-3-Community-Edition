@@ -127,7 +127,10 @@ public:
             } else if (f[0] == "tint" && f.size() >= 4) {
                 auto& t = r.tints[f[1]];
                 for (int k = 0; k < 2; ++k) sscanf_s(f[2 + k].c_str(), "%f,%f,%f", &t[k][0], &t[k][1], &t[k][2]);
-                if (f.size() >= 5 && f[4] == "whole") r.whole[f[1]] = true; // ==== hex colours ==== (CasSession's profile text)
+                if (f.size() >= 5 && f[4] == "whole") {
+                    r.whole[f[1]] = true; // ==== hex colours ==== (CasSession's profile text)
+                    if (f[1] == "Hair") shape << "HairWhole\n"; // ==== marquee items ==== its map is greyed (material()): a rebuild
+                }
                 key << line << '\n';
             } else if ((f[0] == "stamp" && f.size() >= 8) || (f[0] == "stamp_png" && f.size() >= 10)) {
                 Request::Stamp read{hex(f[2]), {std::stof(f[3]), std::stof(f[4]), std::stof(f[5]), std::stof(f[6])}, std::stoi(f[7]), {}, {}};
@@ -840,6 +843,9 @@ private:
             for (const float v : s.placement) key << ' ' << v;
             if (!s.local_png.empty()) key << '\t' << s.local_png << '\t' << s.file_revision;
         }
+        // ==== marquee items ==== (HOST) a marquee cut in a colour picked for it: its map greyed
+        const bool greyed = p.slot == "Hair" && r.whole.contains(p.slot) && assets::foreign_model_source(p.asset) == assets::CosmeticSource::marquee;
+        if (greyed) key << " grey";
         const auto extras = r.tattoos.find(p.slot); // ==== tattoos ==== (HOST) the zone's other tattoos: the part's tattoo chart
         if (extras != r.tattoos.end())
             for (const auto& t : extras->second) {
@@ -882,6 +888,7 @@ private:
             try { in.face_overlay = face_hair_.apply(*cdb(), p.asset, p.material, r.face, [&](std::uint64_t id) { return texture(id, "face"); }, in.textures); }
             catch (const std::exception& e) { std::cout << "CAS face hair: " << e.what() << '\n'; }
         }
+        if (greyed) for (auto& [channel, t] : in.textures) if (channel == "diffuse") assets::marquee_hair_to_grey(t);
         // ==== marquee items ==== a marquee deck's atlas (deck, trucks and wheels of one mesh) laid out as Skate 3's deck map for the board
         // the skater rides (Skate 3's deck mesh; assets::marquee_deck_texture), its normal map Skate 3's deck's (the atlas's is laid out for
         // the marquee mesh). The board's own trucks and wheels stay the ones picked.
