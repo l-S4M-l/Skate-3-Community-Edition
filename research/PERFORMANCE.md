@@ -1440,9 +1440,10 @@ One tick at University's spawn, hidden, Easy, `SKATE3_FRAME_PROFILE=1` (`ticks` 
 | no FMA3, before (`SKATE3_SOLVER_FAST=0` too) | 12.5 |
 | no FMA3, four-lane route with the sum rounded to odd | 2.45 |
 | ... and the rounding only where it can show (`once_rounded`) | 2.04 |
-| ... and `fmaf` replaced for every other std::fma (the playtest exe) | 1.60 |
+| ... and `fmaf` replaced for every other std::fma (tried in the `game` build) | 1.60 |
+| the playtest exe itself, no FMA3 / FMA3 | 1.9 / 1.2 |
 
-The player's 48 ms against 12.5 here is a factor of 3.8, so about 6 ms a tick there now (worked out, not measured on such a PC).
+The player's 48 ms against 12.5 here is a factor of 3.8, so about 7 ms a tick there now (worked out, not measured on such a PC).
 
 - `once_rounded`: the product of two floats is exact in double. The sum is not, and rounding it to double and then to float gives another float than one
   rounding only if the double lies exactly half way between two floats, or below the smallest normal float. Those cases (rare) go through `sum_to_odd`:

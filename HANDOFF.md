@@ -30,9 +30,13 @@ OLD PROCESSORS: 7 FPS IN PLAY ON AN I7-3770K (2026-12-23, branch `old-cpu-fma` f
   Piledriver). The solver's four-lane route asked for it and fell back to one lane at a time, each through the C library's `fmaf`, which is software there.
 - Fix: `fast::fmadd` (src/vmx_reference_fast.hpp) takes the instruction where there is one, else `once_rounded` (the same bits in SSE2); the four-lane route
   needs SSE4.1 only. In the playtest exe the C library's `fmaf` is replaced too (end of src/vmx_reference_fast.cpp), for the hundreds of other std::fma.
-- `SKATE3_TEST_NO_FMA3=1` makes this PC act as such a processor (the C library's functions too). A tick at University that way: 12.5 ms before, 1.6 now;
-  with the instruction 1.1, unchanged (research/PERFORMANCE.md 25).
-@@CHECKED@@
+- `SKATE3_TEST_NO_FMA3=1` makes this PC act as such a processor (the C library's functions too). A tick at University that way: 12.5 ms before, 1.9 now
+  in the playtest exe; with the instruction 1.1 to 1.2, unchanged (research/PERFORMANCE.md 25).
+- Checked: ctest 270 of 270; again with SKATE3_TEST_NO_FMA3=1 (the two solver tests skip their identity checks then: the shared C library's software
+  `fmaf` differs from the instruction in NaN bits and in the sign of a zero after an underflow). Both pop research demos (28864 and 23165 ticks) verify
+  bit for bit that way, so such a PC skates and verifies the same physics.
+- NOT checked: a real processor without FMA3. The player's worst frames work out to about 7 ms a tick now.
+- State: branch only, not merged, not pushed. skate 3 cpp has the same solver code and the same fault.
 
 DRIFTY'S GITHUB MAIN f91263c9 MERGED (2026-12-23, branch `drifty-merge-dec23` from CE main 340e7dc2, worktree
   `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "merge driftys commits then push main")
