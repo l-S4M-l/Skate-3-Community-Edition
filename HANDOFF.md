@@ -22,6 +22,20 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+NO MOTORIZED DIFFICULTY (2026-12-23, branch `no-motorized` from CE main 0e7c24f8, worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user:
+  "remove the moterized difficulty completly from the game if the game reads the dif value for it set it just to easy")
+- Retail numbers its difficulties 0 Easy, 1 Normal, 2 Hardcore, 3 Motorized, 4 Test. Nothing in the port could pick 3 (Play Mode, Party Play and
+  --physics-mode stop at 2, online sends no difficulty, and the game starts on Easy whatever the save says), but its name, its description and its
+  physics were still loaded. Now every list by that number has Easy in place 3: the menu's texts, the pop heights (`read_deck_profile`), air,
+  grinds, surfaces, bails and `physics_mode_key`. The lists keep their five places, so 0, 1, 2 and 4 mean what they meant.
+- A saved 3 reads as Easy: `save_hooks::read_startup_profile`, and the startup viewer, which refused a save with it.
+- The word stays only where retail's own data is meant: the profile cache's raw copy of the five records (its reader puts Easy in place 3), the
+  tests on recordings of retail, research/.
+- Checked: build without warnings, ctest 272 / 272 (-E world_query_candidate), and 25 of the recording tests ctest skips in a CE worktree, run on
+  skate 3 cpp's research/private: all pass, so Easy, Normal and Hardcore did not move. The air, surfaces and bail tests expect Easy in place 3.
+  NOT run: grind_vs_rust (no University.skate here; the recording's grind numbers for Motorized equal Easy's), the startup viewer on a save with a 3
+  and the game itself (the user was playing).
+
 MUSIC PLAYS ON WHEN YOU PUSH TOO EARLY AFTER GOING BACK (2026-12-23, branch `pp-music-pause` from CE main a3fc87cd, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "can you add a minor cooldown on pausing your music after restarting cause its so easy to press
   teleport back and then press a too early and pause your music")

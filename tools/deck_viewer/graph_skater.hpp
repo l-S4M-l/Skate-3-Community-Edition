@@ -286,9 +286,9 @@ struct Paths {
     // 2 hardcore: the player's difficulty, published as the packet's requested physics mode.
     std::size_t physics_mode = 0;
 };
-// The stock physics_mode collection keys, in the 82DB1B08 order.
+// The stock physics_mode collection keys, in the 82DB1B08 order; 3, retail's Motorized, is not in the port: Easy.
 inline const char* physics_mode_key(std::size_t index) {
-    static const char* keys[5] = {"easy", "normal", "hardcore", "motorized", "test"};
+    static const char* keys[5] = {"easy", "normal", "hardcore", "easy", "test"};
     return keys[index < 5 ? index : 1];
 }
 
