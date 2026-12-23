@@ -143,8 +143,7 @@ Same steps in the same order; what differs is the numbers, which the data brings
   82B63BD0 / 82D3F850 and its numbers for the other four grinds, leaving on the stick 82B650E8, 82B65918 / 82D40D90. The pops: 2.5 for all, 2.61
   for slides (82B650D8, 82B65980, 82B667D0), the same numbers as Skate 3's Normal.
 - **Close, not the same**: near a standstill (under 0.1 m/s) Skate 3 keeps the way the grind was going (82D87460), Skate 2 does not (82BA1E08). Not
-  built: a grind that slow ends by itself. While grinding, Skate 3 also moves the skater's parts to another collision group (82C090C0); OPEN with
-  the rest of the collision groups.
+  built: a grind that slow ends by itself.
 - **Air**: the two air states 82B5D238, 82B5B878 / 82D35C58, 82D346C0 apart from row 12, enter and leave 82B5C758, 82B5B250, 82B5CF58 / 82D352D0,
   82D34388, 82D35920, the landing target 82B5CB80 / 82D35508, the speed after a pop 82B5BE28 / 82D34BC0, body spin 82B95FF8 / 82D8BF58 and how
   much of it 82B5D718 / 82D360B0, flips of the body 82BA5680, 82B5D5C8 / 82D8EC70, 82D35F40 (Skate 3's perfect flips and easy spins are off through
@@ -160,8 +159,8 @@ Same steps in the same order; what differs is the numbers, which the data brings
 - **Footplant, boneless, hand plant** apart from rows 16 to 18: the boneless state 82B726A0, 82B72760, 82B728C0 / 82D4C900, 82D4C9B8, 82D4CB18; the
   footplant state 82B72220, 82B72270, 82B72360 / 82D4C568, 82D4C5B0, 82D4C6A0, its reset 82B91410 / 82D6F440 and edges 82B919B8 / 82D6FBB0; the
   hand plant 82B72088 / 82D4C3D8, gate 82B85BB8 / 82D61D88, clock 82B87390 / 82D631A8, up and heading 82B86D90 / 82D62C88, curve 82B86BA0, 82B86408 /
-  82D62AB0, 82D62408, arc 82B84508 / 82D608A0, choice of the landing 82B8B470 / 82D66948, hand 82B87668 / 82D633B0. INFERRED only (same length and
-  calls, not read step by step): choice of the ledge 82B88128, 82B88840, 82B89D38 / 82D63D40, 82D64420, 82D651E0.
+  82D62AB0, 82D62408, arc 82B84508 / 82D608A0, choice of the landing 82B8B470 / 82D66948, hand 82B87668 / 82D633B0, choice of the ledge
+  82B88128, 82B88840, 82B89D38 / 82D63D40, 82D64420, 82D651E0.
 - **Jumping on the spot onto the board** (hippy jump) 8297D738, 82B733A8 / 82D79F00, 82D4D668: Skate 2 reads its two heights from the data, Skate 3
   has the same two numbers in its code.
 - **Revert**: order of the forces 82B670F0 / 82D436E8, turning 82B671F0 / 82D43800. **The pop from the ground**: 82B5AD98 / 82D33E30 and 8297D910 /
@@ -184,5 +183,21 @@ Same steps in the same order; what differs is the numbers, which the data brings
   82D8BB28. The states off the board are ordered differently (Skate 2 has one more, walking with the board); not used here (section 1).
 - **Riding's up direction** 82BA46D8 / 82D8C8F0: the same steps and numbers. Skate 2 does it before the forces, Skate 3 after them; that is where the
   one-tick remarks on the foot force and the pop come from.
+- **One tick from the outside**: reading the input 82BBC4A0 / 82DB4048 (Skate 3 adds Easy's better surfaces, off through the data), the state 82BBDCA8 /
+  82DB6120, before and after the solver 82BBDC00, 82BBE378 / 82DB5FA8, 82DB6CF0, handing out the results 82394138 / 82DB6EC0, when a grind may start
+  82BBD8D0 / 82DB5CF8, the special surfaces 823331D0 / 82DB8120 (Skate 3 adds water, which only its maps have), the line tests under hips and toes
+  82BBDF38 / 82DB63C0, the guard against flickering between grinds 82BA1CB8 / 82D8A828.
+- **The solver**: building the rows 82938E08, 8293BA00 / 82AE10C8, 82AE3BC8, solving them 8293A548, 8293AED0 / 82AE27D0, 82AE30F0, 50 passes for one
+  player and 25 online 823ACFB8 / 82763E00, 1/60 s, who can touch whom for one player 82644080 / 82765EF0, contact points 82654260 / 8277B720, the edges
+  of the ground's triangles 8292CFE0, 8292D398 / 82AD2860, 82AD2CB0.
+- **The board as a body**: wheels, trucks, joints, hook 82983860, 82985018, 82987550, 829855E0, 829883B0, 82988790 / 82C08C28, 82C0A6F8, 82C0C268,
+  82C0AA78, 82C0CF60, 82C0D330, following the pose 8297F410, 82980478, 82980718, 829799C8 / 82C04708, 82C056B0, 82C05988, 82C01878, after the physics
+  829829C0 / 82C07D20 apart from row 29, the turn asked for per tick 82981D80, 82982340 / 82C07000, 82C075B8.
+- **Hands and feet on the board**: how they come and go 829A2AE8 / 82BEEC00, joint limits 82999CA8, 82999DA8 / 82BE58A8, 82BE59A8, which body parts touch
+  each other 8299C6E8, 8299CBE8 / 82BE82C0, 82BE8728.
+- **Skate 2's own switches** (`VerticalEnable`, `EnablePumping`, `UseJoints`, `UseComCorrectionOnPhysAirState`, `GrindLockToTipDist` 0) all stand where
+  Skate 3's code always is.
+- **The skater's own setup**: how tight the trucks and how hard the wheels are is the player's choice in both games and stays theirs. The Rust port says
+  a new Skate 2 skater starts with looser trucks (0.3, Skate 3 0.7). OPEN: not read in the game itself.
 - **Clips**: start, end and hand-over of a clip 82AB7340, 82AB78F8, 82ABCC60 / 82BB4B38, 82BB5188, 82BBB910. Skate 3 only adds its posture and
   two blend options.
