@@ -153,6 +153,7 @@ int main() {
         mm.on_choice([&](const modding::ModInfo& m) { choices.emplace_back(m.id, m.enabled); });
         // ==== debug camera ==== the game's own Control Settings > Debug Camera (main.cpp set_control_rows), mods or not
         bool game_debug_camera = false;
+        int game_physics = 0; // ==== skate 1 / 2 physics ==== the game's own Difficulty Settings > Physics (main.cpp set_difficulty_rows)
         {
             assets::HostSettingRow row;
             row.title = "Debug Camera";
@@ -160,6 +161,11 @@ int main() {
             row.number = [] { return 0; };
             row.change = [&](int) { game_debug_camera = !game_debug_camera; };
             mm.set_control_rows({row});
+            row.title = "Physics";
+            row.text = [&] { return std::string(game_physics ? "Skate 2" : "Skate 3"); };
+            row.change = [&](int) { game_physics = !game_physics; };
+            row.description = [] { return std::string("Skate 1 physics need your Skate 1 game files"); };
+            mm.set_difficulty_rows({row});
         }
         mm.load_all();
         for (const auto& line : mm.take_log()) std::cout << "    " << line << '\n';
@@ -2254,6 +2260,17 @@ int main() {
         write(root / "drop" / "logo.png", "not really a png");
         check(mm.file_drop(root / "drop" / "logo.png") && imported_logos.empty(), "a PNG outside Edit Skater is taken by Custom Logos but not imported");
         check(!mm.file_drop(root / "drop" / "notes.txt"), "a file no mod wants is left alone");
+
+        // ==== skate 1 / 2 physics ==== Difficulty Settings > Physics: the game's own row, after Play Mode, with its line under it
+        open_entry(0);
+        print_shown("in Difficulty Settings");
+        check(has(u"Physics") && has(u"Skate 3") && game_physics == 0, "Difficulty Settings has the Physics row");
+        for (int k = 0; k < 6 && !game_physics; ++k) { press(assets::FeInput::down); press(assets::FeInput::right); }
+        tick(10);
+        print_shown("on the Physics row");
+        check(game_physics == 1 && has(u"Skate 2") && has(u"Skate 1 physics need your Skate 1 game files"), "right on Physics picks the next one, and its line says what is missing");
+        press(assets::FeInput::left);
+        check(game_physics == 0, "left puts it back");
 
         // ==== debug camera ==== Control Settings > Debug Camera is the game's own row (user, 2026-12-03: "make it so you don't need the
         // graphics mod on when you want to debug cam"); its D-pad Left + right stick click is main.cpp's (manual_cam_tests)

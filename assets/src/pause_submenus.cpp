@@ -843,9 +843,10 @@ enum SettingsRowId {
     row_resolution = 106, row_resolution_scale = 107, // HOST ==== resolution ==== after Performance Mode (with a setter)
     row_anti_aliasing = 108, // HOST ==== anti-aliasing ==== after Resolution Scale (with a setter)
     // HOST rows (not in TU3's table): the mod system's settings (host_settings.hpp). Entries opening a mod screen (after Video
-    // Settings) 2000 + screen, Control Settings rows 3000 + row, a mod screen's rows 10000 + 100 x screen + row.
+    // Settings) 2000 + screen, Control Settings rows 3000 + row, Difficulty Settings rows 4000 + row, a mod screen's rows 10000 +
+    // 100 x screen + row.
     };
-constexpr int kHostScreen = 1000, kHostEntry = 2000, kHostControl = 3000, kHostRow = 10000;
+constexpr int kDifficultyScreen = 2, kHostScreen = 1000, kHostEntry = 2000, kHostControl = 3000, kHostDifficulty = 4000, kHostRow = 10000;
 constexpr std::array<const char*, 5> kDifficulty{"ID_GAMESETTINGS_DIFFICULTY_EASY", "ID_GAMESETTINGS_DIFFICULTY_NORMAL", "ID_GAMESETTINGS_DIFFICULTY_HARDCORE",
                                                  "ID_GAMESETTINGS_DIFFICULTY_MOTORIZED", "ID_GAMESETTINGS_DIFFICULTY_TEST"};
 const char* on_off(bool v) { return v ? "ID_COMMON_ON" : "ID_COMMON_OFF"; }
@@ -1200,6 +1201,8 @@ int OptionsScreen::row_at(int index) const {
     // HOST: Control Settings gets the mods' control rows after its own.
     if (screen.title.find("CONTROL") != std::string::npos && i >= rows.size())
         return i - rows.size() < host.control_rows.size() ? kHostControl + static_cast<int>(i - rows.size()) : -1;
+    if (screen_ == kDifficultyScreen && i >= rows.size()) // ==== skate 1 / 2 physics ==== the Physics row, after its own
+        return i - rows.size() < host.difficulty_rows.size() ? kHostDifficulty + static_cast<int>(i - rows.size()) : -1;
     // HOST: a list with the Video Settings entry gets one entry per mod screen right after it.
     const auto video = std::find(rows.begin(), rows.end(), row_video_settings);
     if (video == rows.end()) return at(i);
@@ -1254,7 +1257,11 @@ const HostSettingRow* OptionsScreen::host_row_of(int row) const {
         const auto k = static_cast<std::size_t>((row - kHostRow) / 100), r = static_cast<std::size_t>((row - kHostRow) % 100);
         return k < host.screens.size() && r < host.screens[k].rows.size() ? &host.screens[k].rows[r] : nullptr;
     }
-    if (row >= kHostControl && row < kHostRow) {
+    if (row >= kHostDifficulty && row < kHostRow) {
+        const auto k = static_cast<std::size_t>(row - kHostDifficulty);
+        return k < host.difficulty_rows.size() ? &host.difficulty_rows[k].row : nullptr;
+    }
+    if (row >= kHostControl && row < kHostDifficulty) {
         const auto k = static_cast<std::size_t>(row - kHostControl);
         return k < host.control_rows.size() ? &host.control_rows[k].row : nullptr;
     }
@@ -1535,6 +1542,7 @@ std::optional<AptValue> OptionsScreen::native(std::string_view object, std::stri
         if (method == "GameSettings_GetStringValue") {
             return text(literal_utf16(r->text ? r->text() : std::string()));
         }
+        if (method == "GameSettings_GetValueDescription" && r->description) return text(literal_utf16(r->description()));
         if (method == "GameSettings_GetValueDescription" || method == "GameSettings_GetButtonHelpTextA") return AptValue::of("#");
         if (method == "OnMenuGetItemEnabled") return AptValue::of(!r->label); // a label row: greyed out, skipped
     }
@@ -1580,7 +1588,7 @@ std::optional<AptValue> OptionsScreen::native(std::string_view object, std::stri
     if (method == "OnMenuSelect") { // 0x8260D290
         int next = -1;
         switch (row) {
-        case row_difficulty_settings: next = 2; break;
+        case row_difficulty_settings: next = kDifficultyScreen; break;
         case row_audio_settings: next = 3; break;
         case row_video_settings: next = free_play ? 6 : 4; break; // offline: career 4, free skate 6
         case row_control_settings: next = 9; break;

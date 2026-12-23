@@ -4,7 +4,7 @@
 // HOST (mod system, docs/MODDING.md): Game Settings screens and rows added at run time. OptionsScreen (pause_submenus.cpp) shows each
 // `listed` screen as an entry after Video Settings in the Game Settings list (the mod system lists one: Mods), a row with `opens`
 // as a retail `option` row that opens that screen (Mods > a mod's own screen), other rows with the retail `selector` / `slider`
-// widgets, and each control row after Control Settings' own rows. Changed on the main thread only, and never from inside a row's
+// widgets, each control row after Control Settings' own rows and each difficulty row after Difficulty Settings' own. Changed on the main thread only, and never from inside a row's
 // callbacks (the menu is running one): ModManager rebuilds it between frames.
 #include <cstdint>
 #include <functional>
@@ -25,6 +25,7 @@ struct HostSettingRow {
     std::function<std::string()> text;     // selector: the shown value
     std::function<int()> number;           // slider: 0..10
     std::function<void(int direction)> change; // left (-1) / right (+1)
+    std::function<std::string()> description; // ==== skate 1 / 2 physics ==== the line about the value (Play Mode's); unset: none
     // HOST (Community Edition): an `option` row that acts on A and shows no value ("Render", ...).
     std::function<void()> activate;
     // HOST: A on a selector row steps it like Right does (an On / Off row: A toggles it)
@@ -73,6 +74,7 @@ struct HostSettingsRegistry {
     std::vector<HostSettingsScreen> screens;
     struct ControlRow { std::string owner; HostSettingRow row; };
     std::vector<ControlRow> control_rows;
+    std::vector<ControlRow> difficulty_rows; // ==== skate 1 / 2 physics ==== the game's own Physics row, after Play Mode's
     std::uint64_t revision = 0; // bumped on every change: an open menu redraws its rows
     // bumped when a row's shown value changed by itself (the Weather mod's Random Weather): an open menu shows the new values and
     // keeps its cursor where it is (a `revision` bump starts the list again)

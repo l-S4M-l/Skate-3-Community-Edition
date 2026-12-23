@@ -241,8 +241,8 @@ inline S3TasPad row_of(const Pad& p) {
     return r;
 }
 
-// Reads a .s3tas into a fresh session. "" = loaded.
-inline std::string open_file(const std::filesystem::path& file) {
+// Reads a .s3tas into a fresh session. "" = loaded. problem: why its run cannot be skated here, from the start's lines ("": it can).
+inline std::string open_file(const std::filesystem::path& file, std::string (*problem)(const std::string& start)) {
     auto& s = state();
     auto session = make_session();
     if (!session) return s.unavailable;
@@ -251,6 +251,7 @@ inline std::string open_file(const std::filesystem::path& file) {
     std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
     std::string error;
     if (!session->load(bytes, &error)) return file.filename().string() + ": " + error;
+    if (auto why = problem(session->start()); !why.empty()) return why;
     s.session = std::move(session);
     s.file = file;
     clear_views();

@@ -47,6 +47,8 @@ inline constexpr std::uint8_t INFINITE_ROUNDS = 1; // Spot Battle: no last round
 inline constexpr std::uint8_t ROUND_LOCK = 2;      // 1-Up: every round at the start of this round (1..), 0 off
 inline constexpr std::uint32_t MAX_ROUND_LOCK = 32;
 inline constexpr std::uint8_t CUSTOM_PHYSICS = 3; // any game, any phase (the Rust port's server from branch custom-physics): the host lets players skate with their own physics settings (Realistic Mod), 0 off, 1 on; told to every joiner, off too
+inline constexpr std::uint8_t PHYSICS_SET = 5; // (4 is the server's challenge proposals) any game, set in lobby skate (the server's branch physics-set): whose physics every member skates on, a skate3::PhysicsSet's number; told to every joiner, 0 too.
+// The server keeps a game on 1 or 2 to the players whose connect said they can run it (items::FEATURE_SKATE2_PHYSICS, FEATURE_SKATE1_PHYSICS) and tells a host whose pick a member cannot run the set the game still has
 }
 // GameReset's reset type.
 namespace reset {

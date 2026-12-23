@@ -22,6 +22,27 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+THE PHYSICS OPTION: SKATE 3, SKATE 2 OR SKATE 1 (2026-12-23, branch `s12-option` from `skate1-2-physics` 956b9f5d, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-s12-option`; user: "add skate 1 and 2 phyics make no mistakes")
+- The player's choice, from the menu to every record of a run. NOT ON for players: Skate 2 and Skate 1 say "not in this version yet"
+  (`physics_choice::in_this_build`, one switch each). Joined with the numbers on `skate1-2-physics` (NOT BUILT yet): the set reaches the
+  simulation; the older games' logic is still to come. Rules, reasons and tests: research/PHYSICS_SET_OPTION.md.
+- Game Settings > Difficulty Settings > Physics; `physics_set` in config.ini; `--physics-set` is the test switch. One set per map load: a new
+  pick loads the map again at the skater's spot once the menu is closed.
+- Demos: `set physics_set` and format 3 for a run on another set; a Skate 3 run's bytes are as before. A missing game or an unknown set is said.
+- Records: PBs of another set are sessions of their own; career statistics and high scores are not written on it. Party Play: Skate 3 always.
+- Online: the host picks (Host Actions > Physics) and everyone skates on it; needs the server's option PHYSICS_SET, local branch `physics-set` of the
+  Rust port (two commits on `tournament`, worktree `.CLAUDE WORKSPACES\skate2-physics-set`). NOT pushed: the user decides what goes to Wispp.
+- NOT BUILT as a whole: the one full build was stopped before it reached the game (the PC was needed), and reading then found an error it
+  would have stopped at (fixed). ctest has not run.
+- Checked before the last edits: `skate3_physics_choice_tests` 24 checks, `skate3_playtest_config_tests` 152 checks; launcher pytest 306 passed, 1 failed
+  (`test_the_builder_fits_the_window_at_full_size`, as before this: offscreen window size); server `cargo test -p skate2-net` 215 passed, then the
+  tournament fix with only the 3 `physics_set` tests run again, passed. Two rounds of review by reading, every confirmed finding fixed.
+- NOT checked: in the game (the user was playing): the row on screen, the reload, an online session against a local server.
+- Follow-ups, there before this: Realistic Mod and difficulty runs share PBs and statistics with stock ones; F9 starts again on the Play Mode of the
+  start after a change in place; the follow leader keeps the load's Play Mode after such a change.
+- State: committed UNBUILT on `s12-option`, not merged, not pushed. Next: build, ctest (-E world_query_candidate), the whole server suite.
+
 SKATE 1 / 2 PHYSICS: THE NUMBERS (2026-12-23, branch `s12-data` from 956b9f5d, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-data`; session s12-data for the
   skate 1 / 2 physics coordinator; user: "add skate 1 and 2 phyics make no mistakes")
 - The three games' tuning data compared, all of it: research/PHYSICS_THREE_GAMES_DATA.md (what differs, the ten that matter most, gestures, graphs,
@@ -30,7 +51,7 @@ SKATE 1 / 2 PHYSICS: THE NUMBERS (2026-12-23, branch `s12-data` from 956b9f5d, w
   at run time; `ensure(...)` = the skater, board and camera profile of the set in a cache of its own (`<cache>-skate2`, `-skate1`); `problem(set)` = "" or
   one sentence for the menu. A value the older game lacks is a row of `kDecisions` with its evidence, or loading stops.
 - Skate 1 and 2 have no Easy / Normal / Hardcore: one set of numbers, so all of Skate 3's modes get it.
-- Nothing calls it yet: the hooks are in graph_skater.cpp:424 (s12-skate2) and main.cpp:3267 (s12-option).
+- Called by GraphSkater::load and, for the profiles, by main.cpp right after the settings (joined on `skate1-2-physics`).
 - Checked at de275d43: the provider and its test program built without warnings (the whole game build was never finished); `physics_data` test with both real copies passed (13,615 Skate 2 and 2,597 Skate 1 values bit for bit); the
   578 files of the stock retail cache byte-identical to a build from before.
 - NOT BUILT: the commit after it (three physics_mode values settled from the older games' code; the test runs from the source folder). The full build and

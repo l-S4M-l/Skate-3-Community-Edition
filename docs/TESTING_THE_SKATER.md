@@ -67,7 +67,8 @@ game.
   flick. The pop measures the skater's height from the ground under the
   wheels, as the game does (it used to measure from the deck centre and popped
   too high): about 2.4 m/s for a quick flick, 3.4-3.5 m/s for a full crouch on
-  flat ground. `--physics-mode easy|normal|hardcore` picks another mode.
+  flat ground. `--physics-mode easy|normal|hardcore` picks another mode, `--physics-set
+  skate3|skate2|skate1` another game's physics (`research/PHYSICS_SET_OPTION.md`).
 
 ## Setup (Windows x64)
 

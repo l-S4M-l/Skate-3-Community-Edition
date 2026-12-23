@@ -159,6 +159,7 @@ public:
     // The game's own Control Settings rows (Debug Camera, main.cpp): listed before the running mods' rows, with every mod off too.
     // Call before load_all.
     void set_control_rows(std::vector<assets::HostSettingRow> rows);
+    void set_difficulty_rows(std::vector<assets::HostSettingRow> rows); // ==== skate 1 / 2 physics ==== the same for Difficulty Settings (Physics)
     // ==== plugins ==== a mod from an installed pack (above). Call before load_all; a second one with the same id is ignored.
     void add_pack_mod(PackMod);
     // Starts every mod that is switched on and registers Game Settings > Mods.

@@ -116,6 +116,22 @@ def test_vulkan_version_is_a_choice(qtbot, tmp_path: Path) -> None:
     assert GameSettings(path).load().find("", "vulkan").value == "vulkan_1_2"
 
 
+def test_physics_the_game_wrote_is_a_choice(qtbot, tmp_path: Path) -> None:
+    """physics_set as the game's own menu writes it (tools/deck_viewer/playtest_config.hpp physics_set_description): three named choices."""
+    import re
+    from PyQt5.QtWidgets import QComboBox
+    from gui.game_settings_panel import GameSettingsPanel
+    source = (Path(__file__).resolve().parents[2] / "tools/deck_viewer/playtest_config.hpp").read_text(encoding="utf-8")
+    text = "".join(re.findall(r'"([^"]*)"', re.search(r"physics_set_description =(.*?);", source, re.S).group(1)))
+    path = tmp_path / "config.ini"
+    path.write_text(f"# {text}\nphysics_set = skate2\n\n" + CONFIG, encoding="utf-8")
+    setting = GameSettings(path).load().find("", "physics_set")
+    assert (setting.kind, setting.choices) == ("choice", ["skate3", "skate2", "skate1"])
+    panel = GameSettingsPanel()
+    qtbot.addWidget(panel); panel.set_file(path)
+    assert any(w.currentText() == "Skate 2" for w in panel.findChildren(QComboBox))
+
+
 def test_names_and_lines_do_not_repeat_themselves() -> None:
     from backend.game_settings import Setting
     from gui.game_settings_panel import _title_and_text

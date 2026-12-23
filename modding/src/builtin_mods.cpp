@@ -3820,6 +3820,7 @@ struct ModManager::Impl {
     std::vector<std::pair<std::string, bool>> pending; // switches made in the menu, applied at the next frame
     std::vector<assets::HostSettingRow> other_rows;    // ==== Game Settings > Mods > Other ==== the game's own settings (set_other_rows)
     std::vector<assets::HostSettingRow> control_rows;  // the game's own Control Settings rows, before the mods' (set_control_rows)
+    std::vector<assets::HostSettingRow> difficulty_rows; // the game's own Difficulty Settings rows (set_difficulty_rows)
     std::vector<PackMod> packs;                        // ==== plugins ==== mods from installed packs (add_pack_mod)
 
     ModInfo* info(const std::string& id) {
@@ -3902,6 +3903,8 @@ struct ModManager::Impl {
         reg.screens.clear();
         reg.control_rows.clear();
         for (const auto& row : control_rows) reg.control_rows.push_back({"core:controls", row}); // the game's own, mods or not
+        reg.difficulty_rows.clear();
+        for (const auto& row : difficulty_rows) reg.difficulty_rows.push_back({"core:difficulty", row});
         assets::HostSettingsScreen list;
         list.owner = "core:mods";
         list.id = "mods";
@@ -4083,12 +4086,14 @@ ModManager::~ModManager() {
     auto& reg = assets::host_settings();
     reg.screens.clear();
     reg.control_rows.clear();
+    reg.difficulty_rows.clear();
     ++reg.revision;
 }
 void ModManager::set_host(ModHost host) { impl_->game.host = std::move(host); }
 void ModManager::set_launcher_choice(const std::string& id, bool enabled) { impl_->launcher[id] = enabled; }
 void ModManager::set_other_rows(std::vector<assets::HostSettingRow> rows) { impl_->other_rows = std::move(rows); }
 void ModManager::set_control_rows(std::vector<assets::HostSettingRow> rows) { impl_->control_rows = std::move(rows); }
+void ModManager::set_difficulty_rows(std::vector<assets::HostSettingRow> rows) { impl_->difficulty_rows = std::move(rows); }
 void ModManager::on_choice(std::function<void(const ModInfo&)> saved) { impl_->on_choice = std::move(saved); }
 void ModManager::add_pack_mod(PackMod pack) {
     if (pack.info.id.empty() || impl_->info(pack.info.id)) return;

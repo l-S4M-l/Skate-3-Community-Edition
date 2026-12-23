@@ -180,6 +180,21 @@ void test_retail_flow() {
             const auto rows=rows_of(party,t);const auto exit=std::find(rows.begin(),rows.end(),std::string("ExitPartyPlay"));
             require(exit!=rows.begin()&&*(exit-1)=="PBs","#Party Play: PBs right above Exit Party Play");
         }
+        // ==== skate 1 / 2 physics ==== Host Actions' lines keep their order whichever apply: privacy, custom physics, physics, lobby code, tournament
+        if(tables.mode("ONLINE_CHALLENGE")){
+            using Line=CrossbarMenuModel::HostAction;
+            CrossbarMenuModel host(tables,loc.get(),"ONLINE_CHALLENGE");
+            const auto lines=[&]{std::vector<Line> out;for(int i=0;host.host_action(i)!=Line::none;++i)out.push_back(host.host_action(i));return out;};
+            require(lines()==std::vector<Line>{Line::privacy},"Host Actions: privacy alone on an older server");
+            host.facts.online_custom_physics=0;host.facts.online_code=123456;host.facts.tournament_offered=true;
+            require(lines()==std::vector<Line>{Line::privacy,Line::custom_physics,Line::lobby_code,Line::tournament},"Host Actions: no Physics line without another set to pick");
+            host.facts.online_physics_set=1;
+            require(lines()==std::vector<Line>{Line::privacy,Line::custom_physics,Line::physics_set,Line::lobby_code,Line::tournament},"Host Actions: the Physics line after Custom Physics");
+            host.facts.online_host=true;bool found=false;
+            for(int t=0;t<host.num_menus()&&!found;++t,host.move_menu(1))for(int r=0;r<host.num_options(host.current_menu_index())&&!found;++r){
+                if(host.sub_option_kind()==2)found=true;else host.move_option(1);}
+            require(found&&host.num_sub_options()==5&&host.sub_option_name(2)==u"Physics: Skate 2","Host Actions: the Physics line says whose physics the session has");
+        }
         for(const char* key:{"ONLINE_FREESKATE","ONLINE_CHALLENGE"})if(tables.mode(key)){
             CrossbarMenuModel online(tables,loc.get(),key);online.facts.pbs_available=true;
             for(const bool round:{false,true}){
