@@ -114,7 +114,7 @@ the main checkout); build `skate 3 cpp\.TESTING BUILDS\builds\sounds` (VS 2022 g
   time-critical priority. Only on the real
   device: a rendered video and `--audio-out` keep the short queue, and a render started in the game keeps the length it began with.
 - Times the main mix ran dry (University, push, ollie, grind; the real device at level 0; 600 ticks each, two rounds), before -> after:
-  @ROUNDS@. With six busy threads on the game's four processors: 115 / 188 -> 0 / 0 (the longer queue alone: 22 / 21).
+  window visible behind another program 1 / 2 -> 0 / 0, covered 33 / 25 -> 0 / 0, minimised 10 / 28 -> 0 / 0. With six busy threads on the game's four processors: 115 / 188 -> 0 / 0 (the longer queue alone: 22 / 21).
 - Ruled out by measuring: Windows' coarse timer (a Sleep(1) is 15.6 ms; 1 ms waits alone still ran dry), the lock the game thread and the
   output thread share (0.0 ms waits), the efficiency mode opt-out (it holds: control 5, state 0), sound stepped by the 30 frames a second cap
   (recordings at 30 and at 120: no holes, the level moves alike at 30 Hz). The cap is untouched.

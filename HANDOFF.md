@@ -22,6 +22,20 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+JITTERY SOUND WHILE TABBED OUT: FIXED (2026-12-23, branch claude/tabbed-out-audio-e1fa6b, worktree eloquent-swanson-f50490, side session of Core: S3CE;
+  user: "when tabbed out of our game the audio can get jittery sounding start a new chat to fix that"). research/SOUND_PROGRESS.md "2026-12-23".
+- Cause: 43 ms of sound were queued on the device, and for minutes at a time Windows takes sound in bites of 60 ms from a stream that short: 17 ms of
+  silence in every 60. A plain silent stream without the game shows it too. A busy program in front could also keep the sound thread from running.
+- Fix: 85 ms queued while another program's window is in front, 43 ms as before in front (no added delay there), switched while it plays without a
+  gap; the engine's, music's and Replay Editor's output threads run at time-critical priority. The 30 frames a second cap is untouched.
+- Also: on Windows 10 the opt-out of efficiency mode failed as a whole (it has no timer part): it asks again without that part. Not tested on Windows 10.
+- Checked on the real device with the sound at 0 (University: push, ollie, grind, music, ambience; two rounds), times the sound ran dry, before -> after:
+  visible behind another program 1 / 2 -> 0 / 0, covered 33 / 25 -> 0 / 0, minimised 10 / 28 -> 0 / 0; processor full 115 / 188 -> 0 / 0.
+  @TESTS@
+- NOT checked: by ear; with the game in front (no run took the focus: by the code it keeps the 43 ms, and `audio_out_tests` holds it to that); why
+  and when Windows changes to 60 ms bites, so whether it can happen in front too (`last_run.log`: "AUDIO_ENGINE output: ... ran dry K times"
+  tells); the Replay Editor's own sound tabbed out (same change, by reading).
+- @STATE@
 STREET LAMPS AUTO: OFF BY DAY (2026-12-23, branch claude/lights-auto-6cad09, side session of Core: S3CE; user: "the toggle auto for the
   lights dont work they just stay on"). research/modding/STREET_LAMPS.md, last section.
 - Cause 1: Auto's rule was a switch at one Sky Brightness step: off at -1, fully lit at -2, whatever the sky picture. Sunny Day at -2 (blue sky,
