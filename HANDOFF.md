@@ -22,6 +22,16 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 1 PHYSICS, LOGIC AND COMPARISON (2026-12-23, branch `s12-skate1`, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-skate1`; user: "add skate 1 and 2
+  phyics make no mistakes", "start again, only a few helpers at a time"; the coordinating session merges)
+- `research/SKATE1_PHYSICS.md`: every difference found so far with both addresses, what is proven the same, what Skate 1 does not have and what the same
+  button does there, what is open, and section 5 = where each piece goes in once Skate 2's hooks are merged.
+- New files only: `tools/deck_viewer/skate1_*.hpp`, `animation/input/include/skate3/anim/input/skate1_*.hpp`, `animation/graph/*/xml_graph.*` (Skate 1's
+  trick flow is XML). Nothing in the game calls them yet, so Skate 3 is untouched. Values come from the player's own copy; the few numbers in the
+  code are constants of Skate 1's program, each with its address.
+- Tests: `skate1_physics`, `anim_xml_graph`. NOT BUILT YET (the user was playing); no test has run, nothing was tried in the game.
+- Not merged, not pushed.
+
 MUSIC PLAYS ON WHEN YOU PUSH TOO EARLY AFTER GOING BACK (2026-12-23, branch `pp-music-pause` from CE main a3fc87cd, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "can you add a minor cooldown on pausing your music after restarting cause its so easy to press
   teleport back and then press a too early and pause your music")
