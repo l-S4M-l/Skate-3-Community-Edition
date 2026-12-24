@@ -31,6 +31,10 @@ bool native_collision_groups_allow(unsigned a,unsigned b,bool online){
         default:break;}
     return (row&(1u<<b))!=0;
 }
+bool skate1_collision_groups_allow(unsigned a,unsigned b,bool online){
+    const auto skater=[](unsigned group){return group>=4&&group<=7;};
+    return !(online&&skater(a)&&skater(b))&&native_collision_groups_allow(a,b,online);
+}
 SkaterAssembly::SkaterAssembly(SkaterProfile p,SkaterRigPose r,SkaterJointTopology t,const PoseWords& spawn,const SimulationWords& simulation,SkaterSelfCulling culling)
     :self_culling(culling),profile_(std::move(p)),rig_(std::move(r)),topology_(std::move(t)){
     definition=build_skater_body(profile_,reference_query_candidate());

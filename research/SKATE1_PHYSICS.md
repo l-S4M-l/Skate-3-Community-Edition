@@ -1,6 +1,7 @@
 # Skate 1 physics on Community Edition
 
-**Built, tested and run in the game** (branch `s12-skate1`, 5f2fc43e, 2026-12-24): rows 1 to 100 but for those section 5 names as not built. What was
+**Built, tested and run in the game** (branch `s12-skate1`, 5f2fc43e, 2026-12-24): rows 1 to 100 but for those section 5 names as not built. Rows 101 to 104
+are built and tested alone, not yet run in the game. What was
 measured is in section 7.
 
 What Skate 1's skating code does differently from Skate 3's (TU3), and how each difference is built behind `PhysicsSet::skate1`. The numbers are in
@@ -54,6 +55,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 99 | **Friction works across and along the arm** from the body's middle to the contact, from 1 cm of arm on; under a wheel, where the arm is upright, along the world's X and Z. 826340B0 (82634480..82634654), 8262B5C4, 82B3F618, 8263D720 | Across and along the way the contact slides. 8277C5D8's writer (`generate_world_contact_candidate`) | Friction is a box, not a circle: a slide holds a little differently by its direction | no (its rewritten source; its machine code not read) |
 | 100 | **A force turns the board a sixth as hard**: the turning is taken from force / the deck's mass (6 kg), not from the force. Every queued force 826593B0 (82659490, 826594B4, 82659584) and every force of a grind or a hang-up 8265C9A8 | From the force itself. 82C03718 (82C0387C), 82C03F98 | Foot forces, pushes, grinds and a bump at a wall tip and turn the board far less for the same force. It is why Skate 1's bump acts 26 cm under the deck (`ForceYOffset` -0.26) and the later games' 5 cm: 0.26 / 6 = 0.043 | no: like Skate 3 (its rewritten source says so in words) |
 | 101 | **The ground is looked for further ahead.** A part's search box goes 3 cm further down (82632D08, data 82191158) and a triangle in it counts up to 8 cm further than the part gets this tick, for the wheels, for the skater, and for trucks and deck too unless he rides (100) or has fallen (300). 82633980..826339D4, 82633B90, 82666950 | Box grown by a twentieth, 5 cm for all. 82777E70, 82DC45D8 | A wheel that hovers a finger's breadth over the ground and is pressed down by its truck stops at the ground in the same tick instead of the next one. Only a contact that pushed counts as touching, in both games (82B38D08, 82629C30) | OPEN |
+| 104 | **Online, skaters pass through each other**: no board or body touches another one, nor a fallen skater his own board; his own arms, legs and head still hit each other. Group table 82627E50, network part 82628D48; own parts 82681750, 82681C60, without a network test. Alone: the same pairs as in Skate 3 | A riding skater hits nobody who rides or lies, but fallen skaters and boards hit each other, and a skater his own board; his own parts do not touch. 827679B4, 82BE848C, 82BE88F4 | Only in a fall in an online game | OPEN |
 | 70 | No contact at a closed corner of the ground. 82B1EA40 | A tilted one at some. 82AD2E00 | Small | row 31 |
 | 71 | The ground's kind comes from the wheels that touch, one vote each. 82661330 | A wheel close to the ground has a vote too. 82C08818 | Very small | row 29 |
 | 80 | **The body has no weight while he is on the board**: every tick takes gravity off all 24 parts. 82675DC4..E08, 826802B0, 82B37E60 | Of each part 1 / (120 * its mass in kg) of it is taken off, so nearly all stays. 82BDCB58, 82BE7788 | The body follows its clip without sagging and does not press on the board through its joints; the board's own share of him is in the forces of rows 5 and 6 | OPEN |
@@ -261,6 +263,15 @@ the machine code unless marked "CE": there Skate 3's side is Community Edition's
 - **Every push has the rule of row 100**: the only two places that take a force with an arm are 826593B0 (its records come from 826882A8, 82688C88, 8268C288, 8268C988, 8268D5E8,
   826902B0, 826926D8 through 8265C930) and 8265C9A8 (8268CD5C, 8268E4B4, the grinds 8268EF54..8268F77C, 82690BF0, 82691214, 82691DC4). Wheels and trucks get no push by hand;
   contacts, joints and drives use the true inertia (82B41918).
+- **What speed a push goes for**: 827F6CE0, called by 827F6C50, with both feet's tables and the choice between them.
+- **The heading in a powerslide**: which way 82416A68 / 82595930, how hard it turns 8265ADD0 (called at 8268C6A8) / 82D92CF8.
+- **Landing data and flags, read again in the machine code**: 827FE328 / 82BAFFF0, 827FE6F8 with 827FF378; the flags "waits for the pop" 827F20D0, "lands" 827F2260 and "does a trick"
+  827F23F0 are set where the part begins and cleared where it ends (827F2120, 827F22B0, 827F2440); time to land 82818DA8, kind of landing 828191A0, tilt 82816C40.
+- **The help in the air before a grind**: 826A19B0 with its frames 826A1F10, points 826A1B60, angles 826A22E8, 826A2BE8, roll 826A2100, contact point 826A25A0, choice 826A27E8,
+  826A28D8, offset 826A2A28. Skate 3 has two more reasons to switch it off (a foot plant, 2468 bit 3); nothing in Community Edition sets them for this set.
+- **Collision groups**: the board has 4 from its creation on (82661A64), also in a fall and in a grind, so Skate 3's "4" at a grind's start changes nothing. The body has 6 when riding
+  (826801A4) and 7 in a fall (8267FE70), where ours has 5 and 6: alone in a game the pairs that collide are the same ones (82627E50, island mode 3). One class makes the player,
+  the computer's skaters and the ghost (82413500, called by 82419180, 824192A8, 824A7170). The parts of one body that collide: 82681750, 82681C60 / 82BE82C0, 82BE8728.
 
 ## 3. What Skate 1 does not have, and what the same input does there
 
@@ -298,11 +309,9 @@ from both sides. Four of its 270 clip names are not in Skate 3's bank; three hav
 
 **Open** (none of them is known to change the skating)
 - 8268C2B4 measures the board's distance from its clip before the tick, Skate 3 after it: probably only the picture.
-- Read by one reader as the same, in the decompiled text only, and not again in the machine code (rows 100 to 103 were of this kind): what speed a push goes for
-  (`SetCoefs`); landing data and the landing and trick flags; the frames of a grind; the heading in a powerslide.
 - How far ahead two bodies look for each other (only in a fall). Two capsules: the larger of the generator's constant, both speeds added up, and both spins times half their size, each
   within the body's own limits (82B434D8, 82B43638, asked for by 8262BD18); any other two shapes are moved along the tick until they meet (82B40090). Ours is Skate 3's fixed 10 cm.
-- Collision group 4 of the board in a grind, which Skate 1 does not set.
+- What else Skate 1 does differently in an online game (Skate 3 takes at most 80 contacts there, for one). Only the group table was read.
 - Skate 3 hands out a damped acceleration of the body (82DE576C..57A4) that Skate 1 does not have; who reads it is not traced.
 - The S2 column where it says OPEN.
 
@@ -317,6 +326,7 @@ or carries a value that is Skate 3's unless a `load` sets it. `own()` = the play
 | 96 to 99 | `DeckProfile::skate1_solver`, set in `main.cpp`; the places marked in `DeckLab::tick`; `generate_world_contact_candidate` `friction_by_arm` | Tests: `board_records_tests` `contact_order_checks`, `world_contacts_tests`; the props' own contacts (`dmo_physics.hpp`) keep Skate 3's friction directions |
 | 100 | `DeckLab::turn_scale()`, used by `apply_deck_forces` and `add_deck_world_force` | Test: `board_records_tests` `contact_order_checks` |
 | 101 | `swept_volume_box`, `DeckLab::ground_reach`; `DeckLab::set_settled` from `main.cpp` and `physical_leader.hpp` before every tick | Test: `board_records_tests` `contact_order_checks`. Between two bodies the reach is still Skate 3's (section 4) |
+| 104 | `skate1_collision_groups_allow` (`src/skater_assembly.cpp`), used in `DeckLab::tick`; own parts there too | Test: `skater_solve_tests`: the table, and a fallen skater on his board, alone and online |
 | 57, 69, 70, 71 | `main.cpp`, `skate2_deck(...)` around the set's profile; `skate2_vote` | `!= skate3` |
 | 80 | `SkaterAssembly::take_off_gravity`, called where the skater is placed (`main.cpp`, `physical_leader.hpp`) | |
 | 2, 3 | `main.cpp` `selector.skate2`, `physical_leader.hpp` `selector_.skate2` | `!= skate3` |
@@ -392,6 +402,10 @@ An interpreter runs the retail functions on random inputs next to the C++ (`rese
 | Turning by a force (row 100), 826593B0 and 8265C9A8 | 20,000 decks, 1 to 4 forces | 8e-6 of the value at most (Skate 1 counts in ticks, we in seconds); up to 9 times too much without the row |
 | The board's whole report on what it touches (rows 71, 102, 103), 82660A20 with 82661330 | 2,280,259 | equal to the bit; 361,517 differ with Skate 3's rule |
 | The search box (row 101), 82632D08 | 20,000 shapes in motion | 5e-7 m at most; Skate 3's box is up to 7 cm off |
+| What speed a push goes for, 827F6CE0 | 180,000 | equal to the bit |
+| Turning in a powerslide, 8265ADD0 | 240,000 | the same rule; one ten-thousandth of the value at most (Skate 1 inverts the matrix the long way) |
+| The help in the air before a grind, 826A19B0 | 85,357 ticks, 67,681 with help | the same choice every time, 0.0002 at most |
+| Collision groups and own parts (row 104), 82627E50, 82681750, 82681C60, 826645E0 | every pair, all four island modes | alone: the same skater pairs; online: row 104; own parts and board parts: 0 differ |
 | One whole tick of the board (contact, joint and drive rows, 25 passes, body step) on 180 recorded ticks | deck's place, speed, turn | 1.5e-5 at most, with rows 98 and 99; 0.04 without |
 
 `skate1_tests` holds the first four (but the foot forces) as one number each over many inputs.
@@ -423,6 +437,11 @@ line to look for is `PHYSICS_SET skate1`; with an unusable copy the game skates 
 | Pipe, rolled: in and out m/s | 4.05, 5.98 | 5.17, 7.64 | |
 | Pipe, pumped: in and out m/s | 4.05, 5.97 | 5.17, 7.66 | |
 
+- **The pumped pipe: the pump works, the script hides it.** On the way up he stands up as the curve begins and gets 0.38 m/s from it: 0.84 m high instead of 0.73 m. On the way back he
+  stands up by himself in both runs, and that gives 2.52 m/s after the pumped way up and 3.04 m/s after the rolled one, so both end at the same speed. (Then he keeps his speed for exactly
+  3 s after the last touch of the stick, `physics_friction.NoInputTime`, so later on the flat the pumped run is the faster one.) The script lets go of the stick 16 ticks before the
+  foot; by Skate 1's rule (rise per tick times speed / radius of the curve) 8 ticks before it gives half as much again. On the Skate 2 set it lets go 20 ticks after the foot, too late
+  to count. Better: let go 8 ticks before the foot (ticks 113, 77 on the two sets) and compare the height, not the speed at the end. Not run yet.
 - **None of the 24 runs falls** (5f2fc43e). The kerbs 0.5 and 1.7 m aside are touched but not locked onto.
 - The first held push is 4.38 m/s by Skate 1's own clip (`ANIMATION_DECODER.md`); it speeds up evenly, as the clip does.
 - The same input gives the Skate 1 set less speed in the carve, grind and pipe runs (slower first pushes), so those rows do not compare the games at one speed.

@@ -369,23 +369,25 @@ void DeckLab::tick(const CollisionWorld& world){
             const ContactMaterialWords material{o.gt(ma.static_friction,mb.static_friction)?ma.static_friction:mb.static_friction,o.gt(ma.dynamic_friction,mb.dynamic_friction)?ma.dynamic_friction:mb.dynamic_friction,o.gt(mb.restitution,ma.restitution)?ma.restitution:mb.restitution};
             for(unsigned n=0;n<result.native_return;++n){const auto contact=generate_world_contact_candidate(load(record.words,12+8*n),load(record.words,16+8*n),load(record.words,8),input_of(ia),input_of(ib),material,0,q.feature,profile_.skate1_solver);sink(std::span(&contact,1));}
         };
+        const auto groups_allow=[&](unsigned a,unsigned b){return profile_.skate1_solver?skate1_collision_groups_allow(a,b,online_):native_collision_groups_allow(a,b,online_);};
         // Normal riding assembly groups4/5 exclude all own-board/skater pairs.
         // Keep the gate before narrowphase; posture/IK owns the deck relation.
         // The wipeout's board group 7 and ragdoll group 6 / 7 collide.
         // ==== offboard: 8277A6C0 then culls each primitive pair with the skater part's Part92 group (equal to the
         // assembly group outside the Biped policy) ====
-        if(native_collision_groups_allow(board_group_,skater_->assembly_group,online_))for(std::size_t a=0;a<gps.size();++a)for(unsigned b=0;b<26;++b)if(skater_->collision_enabled(b)&&native_collision_groups_allow(board_group_,skater_->pair_group(b),online_))pair(gps[a],actor_gps[b],bindings[a],actor_base+b,moving[a].material,skater_->material(b));
+        if(groups_allow(board_group_,skater_->assembly_group))for(std::size_t a=0;a<gps.size();++a)for(unsigned b=0;b<26;++b)if(skater_->collision_enabled(b)&&groups_allow(board_group_,skater_->pair_group(b)))pair(gps[a],actor_gps[b],bindings[a],actor_base+b,moving[a].material,skater_->material(b));
         // Native publication is directed; do not coalesce symmetric pairs.
-        for(unsigned a=0;a<26;++a)for(unsigned b=0;b<26;++b)if(a!=b&&!online_&&!skater_->self_culling[a][b]&&skater_->collision_enabled(a)&&skater_->collision_enabled(b))pair(actor_gps[a],actor_gps[b],actor_base+a,actor_base+b,skater_->material(a),skater_->material(b));
+        // ==== skate 1 physics ==== 82681750, 82681C60 have no network test: the body's own parts collide online too
+        for(unsigned a=0;a<26;++a)for(unsigned b=0;b<26;++b)if(a!=b&&(!online_||profile_.skate1_solver)&&!skater_->self_culling[a][b]&&skater_->collision_enabled(a)&&skater_->collision_enabled(b))pair(actor_gps[a],actor_gps[b],actor_base+a,actor_base+b,skater_->material(a),skater_->material(b));
         // ==== living world ==== the board volumes and the skater parts against the external capsules (gated by the
         // native group table; the board volume's world query box, each part's bounds plus the separation)
         if(!external_.empty()){std::array<std::pair<Vec3,Vec3>,26> part_boxes{};
             for(unsigned b=0;b<26;++b){float lo[3]{},hi[3]{};for(unsigned k=0;k<3;++k){V axis{};axis[k]=one;const auto bounds=project_gp(actor_gps[b],axis,true,q);const auto margin=o.add(actor_gps[b].fatness(),profile_.maximum_separation);
                     lo[k]=f(o.sub(bounds.min[0],margin));hi[k]=f(o.add(bounds.max[0],margin));}part_boxes[b]={{lo[0],lo[1],lo[2]},{hi[0],hi[1],hi[2]}};}
             for(std::size_t k=0;k<external_.size();++k){const auto& e=external_[k];const auto id=external_base+k;
-                if(native_collision_groups_allow(board_group_,e.group,online_))for(std::size_t a=0;a<gps.size();++a)
+                if(groups_allow(board_group_,e.group))for(std::size_t a=0;a<gps.size();++a)
                     if(boxes_meet(external_boxes[k],xyz(moving[a].query_box.minimum),xyz(moving[a].query_box.maximum)))pair(gps[a],external_gps[k],bindings[a],id,moving[a].material,profile_.world_material);
-                for(unsigned b=0;b<26;++b)if(skater_->collision_enabled(b)&&native_collision_groups_allow(skater_->pair_group(b),e.group,online_)&&boxes_meet(external_boxes[k],part_boxes[b].first,part_boxes[b].second))
+                for(unsigned b=0;b<26;++b)if(skater_->collision_enabled(b)&&groups_allow(skater_->pair_group(b),e.group)&&boxes_meet(external_boxes[k],part_boxes[b].first,part_boxes[b].second))
                     pair(actor_gps[b],external_gps[k],actor_base+b,id,skater_->material(b),profile_.world_material);}
         }
     }
