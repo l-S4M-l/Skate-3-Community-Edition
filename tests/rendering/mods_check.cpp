@@ -439,6 +439,46 @@ int main() {
                 std::cout << "ok Skate 2 location photos\n";
             } else std::cout << "Skate 2 location photos not checked (no Skate 2 data)\n";
         }
+        { // ==== replay editor ==== (user 2026-12-24: "make this shi just go left and right to toggle on and off i dont need no submenu") its menu
+          // on the game's popup movie: a value changes where it stands, and the movie shows it with the highlight still on that row
+            auto& replay = host->replay_editor();
+            check(replay.screen && replay.popup, "the Replay Editor and its popup loaded");
+            auto& editor = *replay.screen;
+            bool hud = true;
+            replay.model.seconds = 10.;
+            replay.model.hud = [&] { return hud; };
+            replay.model.set_hud = [&](bool on) { hud = on; };
+            const auto push = [&](std::uint16_t button) {
+                for (int i = 0; i < 24; ++i) { editor.pad({.buttons = i == 0 ? button : std::uint16_t{0}}, 1. / 60.); editor.update(1. / 60.); }
+            };
+            const auto lit = [&](std::u16string_view row) { // (the highlighted row's words are drawn again for its glow)
+                std::vector<std::u16string> t;
+                texts(replay.popup->player()->root(), t);
+                return std::count(t.begin(), t.end(), row) > 1;
+            };
+            editor.open();
+            for (int i = 0; i < 3; ++i) push(0);
+            push(editor.skate_create ? 0x4000 : 0x2000); // X (the stock editor: B)
+            check(replay.popup->is_open() && lit(u"Advanced Editor"), "its menu opens on the first row");
+            push(0x0002);
+            check(lit(u"HUD: On"), "D-pad down: HUD: On");
+            push(0x0008);
+            check(!hud && lit(u"HUD: Off") && !lit(u"Advanced Editor"), "right: HUD: Off, with the highlight still on it");
+            push(0x0004);
+            check(hud && lit(u"HUD: On"), "left: HUD: On again");
+            push(0x0002);
+            push(0x1000);
+            check(replay.other_fisheye && lit(u"Other Fisheye: On"), "down and A: Other Fisheye: On");
+            push(0x0002);
+            check(lit(u"Fisheye Border: On"), "which brings the Fisheye Border row below it");
+            push(0x2000);
+            check(!replay.popup->is_open(), "B closes the menu");
+            editor.close();
+            for (int i = 0; i < 60; ++i) editor.update(1. / 60.);
+            replay.other_fisheye = false;
+            replay.model.hud = nullptr;
+            replay.model.set_hud = nullptr;
+        }
         auto* options = host->options_screen();
         options->free_play = true;
         auto tick = [&](int n = 45) { for (int i = 0; i < n; ++i) host->update_for_test(1. / 60.); };

@@ -340,6 +340,13 @@ All HOST (the retail rules are kept where these do not reach); branch `replay-ed
   takes them from the playhead, so it is put on each head in turn) when LB is pressed / let go and when a saved take opens.
 - "Estimated Video Length": the trimmed clip's playing time with its slow motion, in seconds ("6.77 seconds"; TU3 shows the
   rounded whole seconds alone). `footage_seconds` (whole, for IsEncodedLengthValid <= 60) is unchanged.
+- The menu's rows with a value (Controller, HUD, Other Fisheye, Fisheye Border) change in place since 2026-12-24 (user: "make this shi
+  just go left and right to toggle on and off i dont need no submenu"; before, A opened a popup for each): left / right step the value
+  and A counts as right, with core_nav_left / core_nav_right, as the settings rows (HOST; TU3's popup movie ignores left / right).
+  `ConfirmPopup::change` tells the owner the row and the step; the owner puts the new words in `options`; the popup then calls the
+  movie's own Refresh (SetState 0) and puts the highlight back with the picker's SetValue + Update, because Refresh builds the list anew
+  on its first row. `EditorScreen::value_rows` is the list. Other Fisheye brings and takes the Fisheye Border row while the menu is up, so
+  the game's own rows (Exit; Skate.Create: Replay Mode and the two resets) are picked counted from the end.
 - Save Replay / Load Replay (the editor menu, after Advanced Editor): .s3replay files with the ride, this take (take.txt) and the
   Advanced Editor's edit; Load Replay reopens one with its take (heads, cameras) as the edit timeline. Section 6 "saved replays".
 - Name Replay (2026-12-19, user: "being able to name replays like you can demos"): Save Replay writes replay-<date>_<time>.s3replay,

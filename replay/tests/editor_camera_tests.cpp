@@ -271,6 +271,80 @@ void check_sounds(bool create) {
     heard("D-pad down with 100 clips: no more markers", down, {error});
     expect(editor.take().camera.count() == 100, "no marker over the limit");
 }
+// HOST (user 2026-12-24: "make this shi just go left and right to toggle on and off i dont need no submenu"): the X menu's rows with a value
+// step in place (ConfirmPopup::change): the menu stays up on its new words, and its plain rows and the game's own last rows work as before.
+void check_menu_values(bool create) {
+    const auto movie = test_movie();
+    replay::EditorModel model;
+    model.seconds = 10.0;
+    int controller = 0, advanced = 0;
+    bool hud = true, other = false, border = true;
+    std::string problem; // what set_controller_cam has to say
+    model.open_advanced = [&] { ++advanced; };
+    model.controller_cam = [&] { return controller; };
+    model.set_controller_cam = [&](int pick) { if (problem.empty()) controller = pick; return problem; };
+    model.hud = [&] { return hud; };
+    model.set_hud = [&](bool on) { hud = on; };
+    model.other_fisheye = [&] { return other; };
+    model.set_other_fisheye = [&](bool on) { other = on; };
+    model.fisheye_border = [&] { return border; };
+    model.set_fisheye_border = [&](bool on) { border = on; };
+    assets::ConfirmPopup popup(movie);
+    replay::EditorScreen editor(movie, model, create);
+    editor.popup_screen = &popup;
+    editor.open();
+    for (int i = 0; i < 10; ++i) editor.pad({}, 0.1);
+    const auto open_menu = [&] {
+        const std::uint16_t button = create ? 0x4000 : 0x2000;
+        editor.pad({.buttons = button}, 0.1);
+        editor.pad({}, 0.1);
+        expect(popup.is_open() && popup.change, "X (stock: B) opens the menu");
+    };
+    using Rows = std::vector<std::string>;
+    const Rows own = create ? Rows{"ID_REPLAY_EDITOR_REPLAY_MODE", "ID_REPLAY_EDITOR_RESET_TIMELINE_CURRENT_CHANNEL", "ID_REPLAY_EDITOR_RESET_TIMELINE"} : Rows{"#Exit"};
+    const auto shows = [&](Rows values, std::string what) {
+        values.insert(values.begin(), "#Advanced Editor");
+        values.insert(values.end(), own.begin(), own.end());
+        expect(popup.is_open(), "the menu stays up");
+        if (popup.options == values) return;
+        what += create ? " (Skate.Create), shown:" : " (stock), shown:";
+        for (const auto& row : popup.options) what += " " + row;
+        throw std::runtime_error(what);
+    };
+    const auto step = [&](int row, int by) { const auto change = popup.change; return change(row, by); };
+    const auto pick = [&](int row) {
+        const auto chosen = popup.chosen;
+        popup.close();
+        popup.update(1.0);
+        chosen(row);
+    };
+    open_menu();
+    shows({"#Controller: Off", "#HUD: On", "#Other Fisheye: Off"}, "as it opens");
+    expect(!step(0, 1) && !step(static_cast<int>(popup.options.size()) - 1, 1) && advanced == 0, "a plain row has no value to step");
+    expect(step(2, 1) && !hud, "right on HUD: off");
+    shows({"#Controller: Off", "#HUD: Off", "#Other Fisheye: Off"}, "HUD off");
+    expect(step(2, 1) && hud && step(2, -1) && !hud && step(2, -1) && hud, "left and right both turn it over, every time");
+    shows({"#Controller: Off", "#HUD: On", "#Other Fisheye: Off"}, "HUD on again");
+    expect(step(1, 1) && controller == 1 && step(1, 1) && controller == 2 && step(1, 1) && controller == 0, "right on Controller: Xbox, PlayStation, Off");
+    expect(step(1, -1) && controller == 2, "left from Off: PlayStation");
+    shows({"#Controller: PlayStation", "#HUD: On", "#Other Fisheye: Off"}, "Controller");
+    expect(step(3, 1) && other, "Other Fisheye on");
+    shows({"#Controller: PlayStation", "#HUD: On", "#Other Fisheye: On", "#Fisheye Border: On"}, "its border row comes with it");
+    expect(step(4, -1) && !border && step(3, -1) && !other, "the border off, then Other Fisheye off");
+    shows({"#Controller: PlayStation", "#HUD: On", "#Other Fisheye: Off"}, "the border row leaves with it");
+    expect(step(3, 1) && !step(5, 1), "the game's own rows move down by one and stay plain");
+    pick(static_cast<int>(popup.options.size()) - 1);
+    expect(popup.is_open() && !popup.change && popup.description == (create ? "ID_REPLAY_EDITOR_RESET_TIMELINE_CONFRIM" : "ID_REPLAY_EDITOR_QUIT"),
+           "the last row is still the game's own");
+    pick(0);
+    if (!popup.is_open()) open_menu(); // (Reset Timeline's No goes back to the menu itself)
+    pick(0);
+    expect(advanced == 1 && !popup.is_open(), "the first row still opens the Advanced Editor");
+    open_menu();
+    problem = "No controller to show";
+    expect(step(1, 1) && controller == 2 && popup.is_open() && !popup.change, "a value that cannot be set");
+    expect(popup.options == Rows{"ID_COMMON_OK"} && popup.description == "#No controller to show", "says so in the menu's place");
+}
 } // namespace
 
 int main() {
@@ -282,6 +356,8 @@ int main() {
         check_dpad_jumps();
         check_sounds(true);
         check_sounds(false);
+        check_menu_values(true);
+        check_menu_values(false);
         return 0;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "Replay camera regression: %s\n", e.what());

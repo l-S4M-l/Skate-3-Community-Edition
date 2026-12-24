@@ -2763,6 +2763,7 @@ void CasSession::set_colour(int colour_slot, const std::string& name) {
 ConfirmPopup::ConfirmPopup(std::shared_ptr<const AptMovieContext> movie) : RetailScreen(std::move(movie), "CasPopup", {"Popup"}) {}
 void ConfirmPopup::on_open() {
     armed_ = shown_ = false;
+    row_ = 0;
     queue_state(0);
 }
 // The movie hides its clip and plays its dim ramp (intro, frames 1..23) before ScreenManager.IntroComplete. Retail shows the popup
@@ -2784,6 +2785,16 @@ bool ConfirmPopup::on_input(FeInput in) {
         if (!cancelable) return false;
         auto c = chosen; if (c) c(-1); return true;
     }
+    const int step = in == FeInput::left ? -1 : in == FeInput::right || in == FeInput::select ? 1 : 0;
+    if (const auto c = change; step && c && c(row_, step)) { // (a copy: the owner may put another popup up)
+        play_sound(step > 0 ? "FE sound 0x1C45EA28" : "FE sound 0xB4997B49"); // core_nav_right / core_nav_left, as the settings rows
+        if (!ready()) return false; // another popup is up in its place
+        const AptValue row[]{AptValue::of(row_)}; // the movie's Refresh builds the list anew, on its first row
+        set_state(0);
+        call_on("mcPanel.mMenuPicker", "SetValue", row);
+        call_on("mcPanel.mMenuPicker", "Update");
+        return false;
+    }
     if (in == FeInput::select) armed_ = true; // the picker also reports OnMenuSelect while it is built: only A picks
     update_input(key_of(in));
     return false;
@@ -2797,6 +2808,7 @@ std::optional<AptValue> ConfirmPopup::native(std::string_view object, std::strin
         if (c) c(i);
         return AptValue{};
     }
+    if (object == "Game" && method == "OnMenuHilight") { row_ = args.size() > 1 ? static_cast<int>(args[1].to_number()) : 0; return AptValue{}; }
     if (object != "Popup") return std::nullopt;
     if (method == "GetDescription") return AptValue::of(description);
     if (method == "GetNumOptions") return AptValue::of(static_cast<int>(options.size()));

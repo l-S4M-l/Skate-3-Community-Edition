@@ -124,6 +124,9 @@ In a demo's editor the menu also has:
   and end marked, and a summary per button (presses, the shortest hold, the shortest gap between two presses), for
   moderators looking for macros. The file is in your temp folder ("Skate 3 demo inputs"); Save As keeps it.
 
+In the Replay Editor's menu, left and right (or A) change the rows that show a value, such as HUD and Controller below, without
+leaving the menu.
+
 Every Replay Editor's menu (a demo's or your own game's) also has **HUD: On / Off**: the game's HUD over the replay as it was at the
 moment on screen (scrubbing too): the trick display with its score, and in a challenge the score bar (a Session Spot's
 cumulative score), timer, leaderboard and the rest. On by default; Off for clean footage. It is the HUD of the run the editor

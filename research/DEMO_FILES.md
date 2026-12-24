@@ -585,8 +585,8 @@ viewer, allow the user to toggle between ps and Xbox controller", then "Pull fro
   the editor's screens. The inputs: main.cpp each frame before the menu's frame: in the editor the row of
   `EditorHost::shown_tick()` (the history tick of the sample at the playhead, `Recorder::sample` now carries it) from the
   demo in the editor (its rows) or this run's `History::row`; in a headless render the demo's last tick (the HUD's timing).
-- The editor's menu row "Controller: <skin>" opens Off / Xbox / PlayStation (`EditorModel::controller_cam` /
-  `set_controller_cam`). Render Video passes `--render-controller xbox|ps`;
+- The editor's menu row "Controller: <skin>" steps Off / Xbox / PlayStation in place (`EditorModel::controller_cam` /
+  `set_controller_cam`; research/REPLAY_EDITOR.md section 7, "The menu's rows with a value"). Render Video passes `--render-controller xbox|ps`;
   with the HUD off the UI layer is kept but holds the controller only (`set_controller_only`). Test hook:
   `SKATE3_TEST_CONTROLLER=xbox|ps` turns it on as soon as an editor is open.
 

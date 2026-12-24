@@ -165,8 +165,7 @@ private:
     void quit_popup();                        // ID_REPLAY_EDITOR_QUIT No / Yes (callback 0x82616798)
     void demo_list_popup(int page);           // HOST: Load Demo, the demo files a page at a time
     void replay_list_popup(int page);         // HOST: Load Replay, the saved replays a page at a time
-    void controller_popup();                  // HOST: Controller (Off / Xbox / PlayStation)
-    void on_off_popup(const std::string& name, bool now, std::function<void(bool)> set); // HOST: HUD / Fisheye Border (Off / On)
+    std::vector<std::pair<std::string, std::function<void(int step)>>> value_rows(); // HOST: the menu's rows with a value (Controller, HUD, ...)
     void reset_channels(bool all);            // 0x82C7F728: every key deleted, one fresh interval (the current channel / all)
     void apply_channel(bool soft);            // 0x82507438 Skate.Create branch: the current channel's value at the cursor
     void set_mode(int mode);                  // ReplayEditorBackEnd::SetCurrentEditorMode 0x82508930
@@ -175,7 +174,8 @@ private:
     void return_to_timeline();                // 0x82615648
     void show_hide_ui(bool shown);            // 0x82615560
     void show_cursor(bool shown);             // 0x826155E8
-    void open_popup(std::vector<std::string> options, std::string description, std::function<void(int)> chosen, bool cancelable);
+    void open_popup(std::vector<std::string> options, std::string description, std::function<void(int)> chosen, bool cancelable,
+                    std::function<bool(int row, int step)> change = {}); // change: ConfirmPopup::change
     void open_help();
     // backend / controller
     int over_marker() const;                  // IsOverMarker 0x82508D88: 0 none, 1 clip, 2 key

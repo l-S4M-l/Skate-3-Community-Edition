@@ -911,7 +911,8 @@ void EditorScreen::return_to_timeline() { // 0x82615648 (INFERRED: the mode the 
 }
 void EditorScreen::show_hide_ui(bool shown) { ui_visible_ = shown; movie_state(shown ? kShowEditor : kHideEditor); } // 0x82615560
 void EditorScreen::show_cursor(bool shown) { movie_state(shown ? kShowCursor : kHideCursor); }                      // 0x826155E8
-void EditorScreen::open_popup(std::vector<std::string> options, std::string description, std::function<void(int)> chosen, bool cancelable) {
+void EditorScreen::open_popup(std::vector<std::string> options, std::string description, std::function<void(int)> chosen, bool cancelable,
+                              std::function<bool(int row, int step)> change) {
     trigger_v_ = start_v_ = end_v_ = 0.f; // a popup zeroes every velocity (OnUpdate 82610F18)
     cursor_v_ = 0.0;
     cam_a_ = cam_b_ = cam_c_ = cam_height_ = free_d_ = free_e_ = free_f_ = free_g_ = zoom_delta_ = 0.f;
@@ -920,6 +921,7 @@ void EditorScreen::open_popup(std::vector<std::string> options, std::string desc
     popup_screen->options = std::move(options);
     popup_screen->cancelable = cancelable;
     popup_screen->chosen = std::move(chosen);
+    popup_screen->change = std::move(change);
     popup_screen->open();
 }
 void EditorScreen::show_marker_limit() { // 0x82613598
@@ -1279,24 +1281,32 @@ void EditorScreen::replay_list_popup(int page) { // HOST: Load Replay (EditorMod
         } else if (pages > 1) replay_list_popup(page + 1);
     }, true);
 }
-void EditorScreen::controller_popup() { // HOST: the controller cam (EditorModel::controller_cam / set_controller_cam)
-    const int now = model_.controller_cam ? model_.controller_cam() : 0;
-    static constexpr const char* kNames[3]{"Off", "Xbox", "PlayStation"};
-    std::vector<std::string> options;
-    for (int i = 0; i < 3; ++i) options.push_back(std::string("#") + kNames[i] + (i == now ? "  (on)" : ""));
-    open_popup(std::move(options), "#Controller Cam", [this](int picked) {
-        if (picked < 0 || picked > 2 || !model_.set_controller_cam) return;
-        events.push_back(std::string("ReplayEditor: Controller ") + kNames[picked]);
-        const std::string line = model_.set_controller_cam(picked);
-        if (!line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
-    }, true);
-}
-void EditorScreen::on_off_popup(const std::string& name, bool now, std::function<void(bool)> set) { // HOST: HUD / Other Fisheye / Fisheye Border
-    open_popup({std::string("#Off") + (now ? "" : "  (current)"), std::string("#On") + (now ? "  (current)" : "")}, "#" + name, [this, name, set](int picked) {
-        if (picked < 0 || picked > 1 || !set) return;
-        events.push_back("ReplayEditor: " + name + (picked ? " On" : " Off"));
-        set(picked == 1);
-    }, true);
+// HOST: the menu's rows with a value, stepped in place (user 2026-12-24: "make this shi just go left and right to toggle on and off i dont need no
+// submenu"; before, A opened a popup for each)
+std::vector<std::pair<std::string, std::function<void(int step)>>> EditorScreen::value_rows() {
+    std::vector<std::pair<std::string, std::function<void(int)>>> rows;
+    if (model_.controller_cam && model_.set_controller_cam) { // the controller cam
+        static constexpr const char* kNames[3]{"Off", "Xbox", "PlayStation"};
+        const int now = std::clamp(model_.controller_cam(), 0, 2);
+        rows.emplace_back(std::string("#Controller: ") + kNames[now], [this, now](int step) {
+            const int next = (now + step + 3) % 3;
+            events.push_back(std::string("ReplayEditor: Controller ") + kNames[next]);
+            const std::string line = model_.set_controller_cam(next);
+            if (!line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
+        });
+    }
+    const auto on_off = [&](const char* name, const std::function<bool()>& now, const std::function<void(bool)>& set) {
+        if (!now || !set) return;
+        rows.emplace_back(std::string("#") + name + (now() ? ": On" : ": Off"), [this, name, on = !now(), set](int) {
+            events.push_back(std::string("ReplayEditor: ") + name + (on ? " On" : " Off"));
+            set(on);
+        });
+    };
+    on_off("HUD", model_.hud, model_.set_hud);
+    on_off("Other Fisheye", model_.other_fisheye, model_.set_other_fisheye);
+    if (!model_.other_fisheye || model_.other_fisheye()) // (only the CE fisheye has a border)
+        on_off("Fisheye Border", model_.fisheye_border, model_.set_fisheye_border);
+    return rows;
 }
 void EditorScreen::editor_menu() { // 0x82614F38 (title ID_REPLAYEDITOR_TITLE, description "#", cancellable, callback 0x82616270)
     // Option ids (dword_830672C0; labels 0x8302732C..): 1 Upload / 2 Save Replay need a signed-in saved profile (CanSaveMedia; the
@@ -1327,37 +1337,32 @@ void EditorScreen::editor_menu() { // 0x82614F38 (title ID_REPLAYEDITOR_TITLE, d
     if (model_.demo_list && model_.load_demo) host.emplace_back("#Load Demo", [this] { if (model_.open_demo_folder) model_.open_demo_folder(-1); demo_list_popup(0); });
     if (model_.validate) host.emplace_back("#Validate", [this] { events.push_back("ReplayEditor: Validate"); model_.validate(); });
     if (model_.view_inputs) host.emplace_back("#View Inputs", [this] { events.push_back("ReplayEditor: View Inputs"); model_.view_inputs(); });
-    if (model_.controller_cam && model_.set_controller_cam) {
-        static constexpr const char* kNames[3]{"Off", "Xbox", "PlayStation"};
-        const int now = std::clamp(model_.controller_cam(), 0, 2);
-        host.emplace_back(std::string("#Controller: ") + kNames[now], [this] { controller_popup(); });
-    }
-    if (model_.hud && model_.set_hud) host.emplace_back(std::string("#HUD: ") + (model_.hud() ? "On" : "Off"), [this] { on_off_popup("HUD", model_.hud(), model_.set_hud); });
-    if (model_.other_fisheye && model_.set_other_fisheye)
-        host.emplace_back(std::string("#Other Fisheye: ") + (model_.other_fisheye() ? "On" : "Off"),
-                          [this] { on_off_popup("Other Fisheye", model_.other_fisheye(), model_.set_other_fisheye); });
-    if (model_.fisheye_border && model_.set_fisheye_border && (!model_.other_fisheye || model_.other_fisheye())) // (only the CE fisheye has one)
-        host.emplace_back(std::string("#Fisheye Border: ") + (model_.fisheye_border() ? "On" : "Off"),
-                          [this] { on_off_popup("Fisheye Border", model_.fisheye_border(), model_.set_fisheye_border); });
-    const int shift = static_cast<int>(host.size());
-    if (!skate_create && host.empty()) { quit_popup(); return; }
-    if (!skate_create) {
-        std::vector<std::string> rows;
-        for (const auto& h : host) rows.push_back(h.first);
-        rows.push_back("#Exit");
-        open_popup(std::move(rows), "#", [this, host, shift](int option) {
-            if (option >= 0 && option < shift) host[static_cast<std::size_t>(option)].second();
-            else if (option == shift) quit_popup();
-        }, true);
-        return;
-    }
-    std::vector<std::string> options{"ID_REPLAY_EDITOR_REPLAY_MODE", "ID_REPLAY_EDITOR_RESET_TIMELINE_CURRENT_CHANNEL", "ID_REPLAY_EDITOR_RESET_TIMELINE"};
-    for (int i = shift; i-- > 0;) options.insert(options.begin(), host[static_cast<std::size_t>(i)].first);
-    open_popup(std::move(options), "#", [this, shift, host](int picked) {
-        if (picked >= 0 && picked < shift) { host[static_cast<std::size_t>(picked)].second(); return; }
-        const int option = picked < 0 ? picked : picked - shift;
-        switch (option) {
-        case 0: // 4: the Replay Mode popup (callback 0x82615728: each pick flips its flag and posts it to the renderer)
+    const int first = static_cast<int>(host.size()); // the rows with a value start here; the game's own are the last ones
+    std::vector<std::string> options, own{"#Exit"};
+    if (skate_create) own = {"ID_REPLAY_EDITOR_REPLAY_MODE", "ID_REPLAY_EDITOR_RESET_TIMELINE_CURRENT_CHANNEL", "ID_REPLAY_EDITOR_RESET_TIMELINE"};
+    for (const auto& h : host) options.push_back(h.first);
+    for (const auto& v : value_rows()) options.push_back(v.first);
+    if (!skate_create && options.empty()) { quit_popup(); return; }
+    options.insert(options.end(), own.begin(), own.end());
+    const auto change = [this, first, own](int row, int step) {
+        const auto rows = value_rows();
+        if (row < first || row - first >= static_cast<int>(rows.size())) return false;
+        rows[static_cast<std::size_t>(row - first)].second(step);
+        if (!popup_screen->change) return true; // it could not be done: its message is up in the menu's place
+        auto& shown = popup_screen->options;
+        shown.resize(static_cast<std::size_t>(first));
+        for (const auto& v : value_rows()) shown.push_back(v.first); // (Other Fisheye brings the Fisheye Border row)
+        shown.insert(shown.end(), own.begin(), own.end());
+        return true;
+    };
+    const int total = static_cast<int>(options.size());
+    open_popup(std::move(options), "#", [this, first, host, total](int picked) {
+        if (picked < 0) return; // cancelled: +168 = -1, nothing else
+        if (picked < first) { host[static_cast<std::size_t>(picked)].second(); return; }
+        const int from_end = (popup_screen ? static_cast<int>(popup_screen->options.size()) : total) - picked;
+        if (!skate_create) { if (from_end == 1) quit_popup(); return; }
+        switch (from_end) {
+        case 3: // 4: the Replay Mode popup (callback 0x82615728: each pick flips its flag and posts it to the renderer)
             open_popup({"ID_REPLAY_EDITOR_REPLAY_MODE_GREENSCREEN", "ID_REPLAY_EDITOR_REPLAY_MODE_PLAYER_VISIBLE", "ID_REPLAY_EDITOR_REPLAY_MODE_SKATERS_VISIBLE"},
                        "ID_REPLAY_EDITOR_REPLAY_MODE", [this](int pick) {
                 if (pick < 0 || pick > 2) return;
@@ -1367,8 +1372,8 @@ void EditorScreen::editor_menu() { // 0x82614F38 (title ID_REPLAYEDITOR_TITLE, d
                 events.push_back(std::string("ReplayEditor: Replay Mode ") + kNames[pick] + (flag ? " on" : " off"));
             }, true);
             return;
-        case 1: case 2: { // 5 / 6: confirm, No reopens the menu (0x82615F40 / 0x82615FA0), Yes resets (0x82C7F728)
-            const bool all = option == 2;
+        case 2: case 1: { // 5 / 6: confirm, No reopens the menu (0x82615F40 / 0x82615FA0), Yes resets (0x82C7F728)
+            const bool all = from_end == 1;
             open_popup({"ID_COMMON_NO", "ID_COMMON_YES"},
                        all ? "ID_REPLAY_EDITOR_RESET_TIMELINE_CONFRIM" : "ID_REPLAY_EDITOR_RESET_TIMELINE_CURRENT_CHANNEL_CONFIRM",
                        [this, all](int yes) {
@@ -1377,9 +1382,9 @@ void EditorScreen::editor_menu() { // 0x82614F38 (title ID_REPLAYEDITOR_TITLE, d
             }, false);
             return;
         }
-        default: return; // cancelled (-1): +168 = -1, nothing else
+        default: return;
         }
-    }, true);
+    }, true, change);
 }
 void EditorScreen::reset_channels(bool all) { // 0x82C7F728
     // Each key of the channel is deleted (ICELITETake::Delete per key), then at parameter 0 ICELITETake::Insert(soft) and the
