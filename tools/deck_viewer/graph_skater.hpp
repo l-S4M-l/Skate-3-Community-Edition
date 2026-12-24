@@ -523,6 +523,11 @@ public:
     // tick; false = the local player's 0.01. main.cpp sets it each tick (a played demo by its online_blend note).
     void set_online_blend(bool on);
     bool online_blend() const;
+    // The action graph gets the real time since the last input (Player1348 / Processed2748), so a skater brakes by himself after 10 s
+    // without any (ActionGraphIncludes/onboardgeneral.xml NoInputBrake). false: 0, as before 2026-12-24; main.cpp sets that for a
+    // played demo without the idle_brake note.
+    void set_idle_brake(bool on);
+    bool idle_brake() const;
     // ==== score parity ==== the landing grade the scoring module reads (out.landing_*; research/SCORE_PARITY_CLIPS.md
     // "Round 3"). true (default): graded on the first ground tick AFTER the touchdown tick, with that tick's deck velocity,
     // deck forward and contact normal and the touchdown tick's air spin, which matches the retail recording's touchdowns

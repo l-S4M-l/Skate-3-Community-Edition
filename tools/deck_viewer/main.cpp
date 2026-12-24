@@ -3572,6 +3572,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             bool online=false; // in an online game: no street props on a Skate 3 map, no career challenges (the game's, not a round's)
             bool online_physics=false; // ==== online physics ==== the tick ran TU3's network-game physics (DeckLab::set_online)
             bool online_blend=false; // ==== online physics ==== the 0.1 animation blend cut-off (GraphSkater::set_online_blend); demos before 2026-12-19 have no note: 0.01
+            bool idle_brake=false; // the brake after 10 s without input (GraphSkater::set_idle_brake); demos before 2026-12-24 have no note: none
             // the score feed's rules ("<manuals connect> <multiplier>", "1 0": a re-run's trick display banks and multiplies as the run's
             // did; "" = not in the file, this game's own) and the spot ("<mode>|<challenge>|<kind>|<title>|<rules>", demo_spot_text;
             // nothing is done with it: Load Demo's list says what the run was)
@@ -12897,6 +12898,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
 #endif
              lab.set_online(demo_round_playing()?demo_round_play.online_physics:online_physics&&(online_play::Session::instance().in_game()||party_physics));
              if(graph)graph->set_online_blend(demo_round_playing()?demo_round_play.online_blend:lab.online());} // ==== online physics ==== the blend cut-off with it; a demo by its note
+            if(graph)graph->set_idle_brake(!demo_round_playing()||demo_round_play.idle_brake);
             skate3::invisible_walls_off=(tick_options&replay::demo::mod_option::no_walls)!=0; // ==== no invisible walls ==== (Mods > Other); online only free roaming
             {static bool online_physics_shown=false;
              if(lab.online()!=online_physics_shown){online_physics_shown=lab.online();
@@ -16913,6 +16915,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             round_now.online=online_play::Session::instance().in_game(); // (the frame's: the props' census after the tick reads the same)
             round_now.online_physics=lab.online(); // ==== online physics ==== what the tick ran with
             round_now.online_blend=graph&&graph->online_blend();
+            round_now.idle_brake=graph&&graph->idle_brake();
             round_now.options=tick_options; // ==== demo mod options ====
             round_now.rules=demo_round_tick_rules;round_now.spot=demo_spot_text();
             if(score_feed.loaded())hud_tape_rec.trick(score_feed.hud_record(),[&](std::string kind,std::string value){history.note(replay::demo::Note{demo_tick,std::move(kind),std::move(value)});}); // ==== the HUD a demo keeps ====
@@ -16921,6 +16924,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(round_now.online!=demo_round_noted.online)note("online",round_now.online?"1":"0");
                 if(round_now.online_physics!=demo_round_noted.online_physics)note("online_physics",round_now.online_physics?"1":"0");
                 if(round_now.online_blend!=demo_round_noted.online_blend)note("online_blend",round_now.online_blend?"1":"0");
+                if(round_now.idle_brake!=demo_round_noted.idle_brake)note("idle_brake",round_now.idle_brake?"1":"0");
                 if(round_now.options!=demo_round_noted.options)note("mod_options",replay::demo::mod_option::text(round_now.options)); // ==== demo mod options ====
                 if(round_now.hold!=demo_round_noted.hold)note("hold",round_now.hold?"1":"0");
                 if(round_now.bail_limit!=demo_round_noted.bail_limit)note("bail_limit",round_now.bail_limit);
@@ -16989,6 +16993,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     else if(n.kind=="online")demo_round_play.online=n.value=="1";
                     else if(n.kind=="online_physics")demo_round_play.online_physics=n.value=="1"; // ==== online physics ====
                     else if(n.kind=="online_blend")demo_round_play.online_blend=n.value=="1";
+                    else if(n.kind=="idle_brake")demo_round_play.idle_brake=n.value=="1";
                     else if(n.kind=="mod_options")demo_round_play.options=replay::demo::mod_option::from_text(n.value); // ==== demo mod options ====
                     else if(n.kind=="bail_limit")demo_round_play.bail_limit=n.value.empty()?"-":n.value;
                     else if(n.kind=="round_set"){const auto bar=n.value.find('|');
