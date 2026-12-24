@@ -153,6 +153,14 @@ void prepare_skate1(StateGraph& stock, StateGraph& older) {
         for (const auto c : stock.elements[id].children) self(self, c);
     };
     walk(walk, static_cast<std::size_t>(board - stock.elements.begin()));
+    // What still leads from his feet into board states Skate 1 has not. Nothing reaches these two any more, and the game switches a
+    // transition without a target off (82C16FF0).
+    for (auto& e : stock.elements)
+        std::erase_if(e.children, [&](std::size_t c) {
+            auto& t = stock.elements[c];
+            const auto* to = t.tag == "transition" ? text(t, "target") : nullptr;
+            return to && (*to == "OnBoard.InAir.TransToOffBoardAir" || *to == "OnBoard.LandingOnBoard");
+        });
     // The state of a fall stays Skate 3's; how fast its pose follows the body is written in Skate 1's.
     const auto fall = [&](StateGraph& g) {
         return std::ranges::find_if(g.elements, [&](GraphElement& e) { return e.tag == "behaviour" && is(e, "name", {"Wipeout"}); });

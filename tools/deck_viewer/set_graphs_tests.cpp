@@ -90,7 +90,7 @@ int main(int argc, char** argv) {
                     ++failures;
                     std::printf("FAIL no code for Skate 1's %s\n", name.c_str());
                 }
-        }
+        } else std::printf("SKIP Skate 1's graphs: no copy (SKATE1_DATA)\n");
         std::printf("set graphs: %zu motion states (Skate 3 %zu), %zu action states (Skate 3 %zu)\n", motion.binding.states.size(),
                     stock.motion.binding.states.size(), skate2.action.binding.states.size(), stock.action.binding.states.size());
     } catch (const std::exception& e) {
