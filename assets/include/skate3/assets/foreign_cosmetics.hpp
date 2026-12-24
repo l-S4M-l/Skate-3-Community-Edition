@@ -27,6 +27,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace skate3::assets {
@@ -59,6 +60,16 @@ struct ForeignCas {
     // <recipe>/<slot>/ (the model's path_dir), its textures data/content/marquee/texture/ (CasSources::read looks there for a texture
     // Skate 3's createacharacter.big does not hold)
     std::shared_ptr<const BigArchive> archive;
+    bool marquee = false;                        // ==== marquee items ==== a game's marquee characters' items (archive is its marquee.big)
+    // ==== marquee items of Skate 2 / Skate 1 ==== their part files are named under `prefix` ("data/s2mq/" for data/content/marquee/) and
+    // their textures carry ids of their own (`textures`: that id -> the path in archive or big), so nothing clashes with Skate 3's files
+    // of the same names
+    std::string prefix;
+    std::unordered_map<std::uint64_t, std::string> textures;
+    // ==== marquee items ==== Skate 2's / Skate 1's cloth: its game's ropa2.big, and its effects' ids here (the r2b's own key under
+    // the game's marker, foreign_model_id) -> their paths there (ropa::Store::effect reads them)
+    std::shared_ptr<const BigArchive> cloth;
+    std::unordered_map<std::uint64_t, std::string> cloth_keys;
     std::shared_ptr<const Skate2Big> thumbnails; // Skate 2's data/fe/cas.big (item pictures); none for Skate 1
     std::vector<std::uint64_t> models;           // the models offered as parts, merged ids, file order
     std::string summary;                         // one log line
@@ -110,8 +121,25 @@ std::string foreign_item_name(std::string_view model, std::string_view variant);
 // item (a pro in stock jeans): left out. Body skins (heads, arms, legs, eyes, eye shadow), the skeleton character and the scene props of
 // the z_ recipes are not offered. A part's model name becomes "<character>_<part>" (the picture's name; marquee_item_name its words).
 // `read_skate3`: a file of Skate 3's own archives (the arm / leg cuts measured). Not set up (no marquee.big): nullopt, logged.
+// `source` skate2 / skate1: that game's marquee.big (user 2026-12-24), `game_big` its createacharacter.big (textures the two share). Their
+// models keep that game's marker (a player without it, or an older build, takes them as that game's items) and carry the attribute
+// "Marquee" as Skate 3's do; their material and texture ids are their own. Skate 2 has the same recipe layout; Skate 1's characters wear
+// one welded "Leg" outfit, offered as its pants, shoes and hat ("MarqueePiece", cut_marquee_piece) and, where a cap is welded to a haircut,
+// its two meshes apart ("MarqueeMesh"). The parts already offered elsewhere are left out (marquee_repeats.hpp).
 std::optional<ForeignCas> open_marquee_cas(CasDb& into, const std::filesystem::path& marquee_big,
-                                           const std::function<std::optional<std::vector<std::uint8_t>>(const std::string&)>& read_skate3);
+                                           const std::function<std::optional<std::vector<std::uint8_t>>(const std::string&)>& read_skate3,
+                                           CosmeticSource source = CosmeticSource::marquee, std::shared_ptr<const Skate2Big> game_big = {});
+// A piece of a Skate 1 outfit mesh ("pants", "shoes", "hat"): its connected pieces of that kind kept, everything else (arms, neck,
+// undershirts) taken out, the vertices packed. Told apart by where they sit: shoes end below 16 cm, hats start above 1.5 m, pants reach
+// within 25 cm of the middle and end at the waist (a shorts piece sewn to a top is cut at 1.1 m). Returns the triangles kept.
+std::size_t cut_marquee_piece(CasPartGeometry& geometry, std::string_view piece);
+// A part of `model` from its file (`bytes`): the one mesh of it the model names ("MarqueeMesh"), cut to its piece ("MarqueePiece").
+// Throws as read_cas_part_geometry does.
+// A Skate 2 / Skate 1 marquee part of `f` with cloth: its model_key made its effect's id there (f.cloth_keys). Skate 2's key is the
+// model header's id, as Skate 3's; a Skate 1 part file has no such header: its key is the first 8-aligned value in its first 4 KB
+// that names an effect.
+void marquee_cloth_key(const ForeignCas& f, std::span<const std::uint8_t> bytes, CasPartGeometry& geometry);
+CasPartGeometry read_model_geometry(std::span<const std::uint8_t> bytes, const CasDbModel& model, std::string_view slot, bool hair_uv2 = true);
 // "eric_koston_eric_koston_shirt" -> "Eric Koston Shirt", "cuz_can_popcan" -> "Cuz Pop Can", "ai_skater_03_shirt" -> "Skater 3 Shirt"
 std::string marquee_item_name(std::string_view model_name);
 // A marquee board's map laid out for Skate 3's deck. A marquee board is one mesh (deck, trucks, wheels) on one atlas (grip, graphic, ply,

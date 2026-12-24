@@ -21,6 +21,9 @@ assets/art/marquee_cas_icons (resources MQ_<name>; Skate 3 has no pictures for t
 small items (props, rings, wrist items, the pendant, glasses) are pictured alone: --only-slots Equipment,Accessory,Jewellery,
 WristItem,Glasses (SKATE3_CAS_ONLY_SLOTS: the skater is built of those slots only).
 
+Skate 2's and Skate 1's marquee items go in the same folder, their names with "s2_" / "s1_" in front (<prefix>_s2_worn.txt and so
+on, written by the same run when the tests get the Skate 2 / Skate 1 files; add --skate2-data / --skate1-data).
+
     python tools/render_skate1_icons.py --set marquee --names <prefix>_worn.txt
     python tools/render_skate1_icons.py --set marquee --names <prefix>_alone.txt --only-slots Equipment,Accessory,Jewellery,WristItem,Glasses
 """

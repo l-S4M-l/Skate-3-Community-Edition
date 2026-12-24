@@ -91,6 +91,9 @@ struct Part {
     // ==== foreign cosmetics ==== (HOST) where the part comes from: Skate 3's data, the player's Skate 2 / Skate 1, a custom pack. The
     // Y filter shows and hides the lists by it (CasSession::shown).
     CosmeticSource source = CosmeticSource::skate3;
+    // ==== marquee items ==== one a marquee character wears: Skate 3's (source marquee), Skate 2's or Skate 1's (source that game, so a
+    // player without it gets the slot's default; the Y filter's Marquee row and the game's row both show it)
+    bool marquee = false;
     // ==== marquee items ==== (HOST, 2026-12-07) a mask among the props (the Deerman's balaclava: an Equipment model with a MarqueeHead,
     // foreign_cosmetics.cpp): it covers the whole head, so the built skater wears no hair with it (corrected_record)
     bool head_mask = false;

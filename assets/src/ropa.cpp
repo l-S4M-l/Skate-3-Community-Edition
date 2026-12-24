@@ -4,6 +4,7 @@
 #include "skate3/assets/big_archive.hpp"
 #include "skate3/assets/cas_sources.hpp"
 #include "skate3/assets/create_skater.hpp"
+#include "skate3/assets/foreign_cosmetics.hpp"
 #include "skate3/io/long_path.hpp"
 
 #include <algorithm>
@@ -475,6 +476,18 @@ Store::~Store() = default;
 std::shared_ptr<const EffectData> Store::effect(std::uint64_t key) {
     std::lock_guard lock(impl_->mutex);
     if (const auto it = impl_->effects.find(key); it != impl_->effects.end()) return it->second;
+    // ==== marquee items ==== a Skate 2 / Skate 1 marquee part's effect, in its own game's ropa2.big (ForeignCas::cloth_keys)
+    if (const auto source = foreign_model_source(key); source == CosmeticSource::skate2 || source == CosmeticSource::skate1)
+        if (const auto sources = cas_sources())
+            for (const auto& f : sources->foreign)
+                if (const auto at = f.cloth_keys.find(key); f.source == source && at != f.cloth_keys.end()) {
+                    std::shared_ptr<const EffectData> own;
+                    try {
+                        if (const BigEntry* e = f.cloth->find(at->second)) own = std::make_shared<const EffectData>(parse_r2b(f.cloth->read(*e), key));
+                    } catch (const std::exception& ex) { std::cout << "ROPA: " << at->second << ": " << ex.what() << '\n'; }
+                    impl_->effects.emplace(key, own);
+                    return own;
+                }
     if (!impl_->big_tried) {
         impl_->big_tried = true;
         if (impl_->miscload.empty()) impl_->miscload = find_cas_game_file("big/miscload.big");

@@ -997,7 +997,14 @@ static void cosmetic_preview_frame(viewer::DebugViewer& viewer){
             part=cas.parts.find(hex(c.model),hex(c.material));name=c.name;slot=c.slot;what=c.model_name+(c.pbr?" (PBR)":"");
         }else{
             name=p.retail[p.item];
-            for(const auto& q:cas.parts.parts)if(q.thumbnail.size()>name.size()&&q.thumbnail.ends_with("/"+name)){part=&q;break;}
+            // ==== marquee items ==== "s2_<name>" / "s1_<name>": Skate 2's / Skate 1's marquee item of that picture name
+            using Source=assets::CosmeticSource;
+            const Source game=name.starts_with("s2_")?Source::skate2:name.starts_with("s1_")?Source::skate1:Source::marquee;
+            const std::string tail="/"+(game==Source::marquee?name:name.substr(3));
+            for(const auto& q:cas.parts.parts){
+                if(game==Source::marquee?q.marquee&&q.source!=Source::marquee:!q.marquee||q.source!=game)continue;
+                if(q.thumbnail.size()>=tail.size()&&q.thumbnail.ends_with(tail)){part=&q;break;}
+            }
             if(part){slot=assets::cac::slot_name(part->slot);what="retail "+part->thumbnail;}
         }
         if(!part||!cas.dress_new_player(static_cast<int>(part-cas.parts.parts.data()))){
@@ -8796,8 +8803,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         // ==== foreign cosmetics ==== no Skate 2 game has Skate 1's files (one it lacks and it shows its default skater):
                         // Skate 1 items go as their slots' default parts, the skater corrected again (CasSession::record_text_without). A
                         // Skate 2 item goes as it is: its part files are the Skate 2 game's own (same cas_db paths and arena ids).
-                        // ==== marquee items ==== nor Skate 3's marquee characters' (mask 2 | 4)
-                        if(online_record)if(auto online_no_s1=viewer::host::PauseMenuHost::cas_session().record_text_without(*online_record,6)){
+                        // ==== marquee items ==== nor any marquee characters' (mask 2 | 4 | 8: Skate 2's marquee items are not among its Create-A-Skater files)
+                        if(online_record)if(auto online_no_s1=viewer::host::PauseMenuHost::cas_session().record_text_without(*online_record,6|8)){
                             online_text=std::move(*online_no_s1);
                             std::cout<<"ONLINE Skate 2 look: its Skate 1 and marquee items as their slots' default parts (no Skate 2 game has their files)\n";}
                         if(const auto online_src=online_record?assets::cas_sources():nullptr;online_src&&online_src->db){const auto& online_db=online_src->db; // ==== online ==== custom items
