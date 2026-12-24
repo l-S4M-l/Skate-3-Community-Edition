@@ -30,12 +30,16 @@ THE GROUND UNDER A CAR PARK SHOWED THROUGH ITS ROAD PAINT (2026-12-24, branch `d
   skipped them; since the performance batch (35b5a607, in v.0.5.0 and v.0.5.1) the world pass writes no depth for what the pre-pass writes.
 - Not only with the overhaul off: the same patch shows with it on, also with the user's own settings. It depends on the camera.
 - Only an actor's material has a look slot now (`look_slot`, map_depth.frag, map.frag).
-- The same line is about the PB ghost too: since Foliage Season's flag bits (43e5fa8c, in no release) an actor's slots 1 to 3 without a colour
-  mask read as none, so the ghost was drawn solid, not see-through.
+- The PB ghost is see-through again; it had two faults. Since Foliage Season's flag bits (43e5fa8c, in no release) an actor's slots 1 to 3 without
+  a colour mask read as none: a solid ghost. And since 35b5a607 a skater swap in place picked the solid triangles for the characters' depth
+  pre-pass before the materials had their slots, so what you saw through the ghost was black (by the code in v.0.5.0 and v.0.5.1 too).
+  `build_visual_model` gets the slots now (`look_flags`), so after such a swap other people are left out of that pre-pass, as after a load.
 - The map shaders compile once more after this. skate 3 cpp has neither fault (no pre-pass, no plant bits).
 - Checked: 0 warnings, 274 of 274 tests (without `world_query_candidate`, Malwarebytes). Hidden stills of DownTown.skate, `--fixed-camera
   333.3,79,44 335.8,67,35.6` (the user's third picture) and two more: the patch before, all of CAUTION after, no other pixel differs, with the
   overhaul off, on and on with the user's settings. The old code with only that speed-up off (`SKATE3_PERF_OFF=20`) gives the new picture to the bit.
+- The ghost, a hidden Party Play 1-Up round: black dots while only the first fault was fixed; with that pre-pass off (`SKATE3_PERF_OFF=40`) the pool
+  shows through it, which is what `look_flags` does for it with the pre-pass on (test_visual_model_update).
 
 NO BALD SPOT IN A CAP'S OPENING (2026-12-24, branch `hat-bald-spot` from CE main 7fb99742, worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`;
   user, a picture of a trucker cap over a Skate 1 cut from behind: "make it not have bold spot")

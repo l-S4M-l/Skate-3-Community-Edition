@@ -240,7 +240,8 @@ struct VisualModelUpdate {
     std::vector<std::uint32_t> skater_triangle_position;       // as VisualMapData's; attach_actor_instances reads it, then frees it
     std::vector<std::vector<IndexRun>> actor_instances;
 };
-VisualModelUpdate build_visual_model(const VisualModelBase&, const assets::SkaterModel&);
+// look_flags: per model material, the actors' flag bits (look slot, colorize). Here, not on the result's materials: the solid runs go by them.
+VisualModelUpdate build_visual_model(const VisualModelBase&, const assets::SkaterModel&, std::span<const std::uint32_t> look_flags = {});
 
 // One TU3 Optimesh island of a district (research/RENDER_CULL_LOD.md): a contiguous run of the converted map's source triangles with
 // the retail island box (tRModelData +0x38) and area float4 (+0x3C), from the sidecar tools/maps/prepare_world_islands.py writes.
