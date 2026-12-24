@@ -1,5 +1,5 @@
 """Hidden scripted runs of the deck viewer and the per-tick record they leave (--tu3-words), for stock_gate.py and measure.py."""
-import ctypes, hashlib, os, re, shutil, struct, subprocess, sys, threading, time
+import ctypes, glob, hashlib, os, re, shutil, struct, subprocess, sys, threading, time
 from ctypes import wintypes
 from pathlib import Path
 
@@ -11,6 +11,11 @@ WORD_NAMES = {4: "position", 8: "velocity", 12: "spin", 16: "right", 20: "up", 2
 
 PLAYED = ("skate 3.exe", "skate3_deck_viewer.exe")  # started without --hidden, one of these is the user's game
 TESTS = ("skate3_pop_lab.exe", "skate3.exe")  # test programs only: the pop runner, and the real game in unattended runs
+# CE_RUN_WHILE_PLAYING=1, only on the user's own word: one run at a time next to their game, on the Intel chip, few compile threads.
+BESIDE = os.environ.get("CE_RUN_WHILE_PLAYING") == "1"
+INTEL = r"C:\Windows\System32\DriverStore\FileRepository\iigd_dch.inf_amd64_*\igvk64.json"
+SMALL = {"SKATE3_MAP_PIPELINE_WORKERS": "2", "SKATE3_MAP_VARIANT_WORKERS": "1", "SKATE3_COMPILE_SLOTS": "1", "VK_LOADER_LAYERS_DISABLE": "~implicit~"}
+FLOOR = 1.5  # GB of commit memory that a run beside the user's game always leaves free
 
 
 class UserPlaying(Exception):
@@ -52,6 +57,8 @@ def is_the_users(process):
 
 def running_unless_played():
     running = game_processes()
+    if BESIDE:
+        return [p for p in running if not is_the_users(p)]
     if any(map(is_the_users, running)):
         raise UserPlaying("a game without --hidden is running: the user is playing, no test runs now")
     return running
@@ -65,7 +72,7 @@ def free_commit_gb():
     return status[4] / 2**30
 
 
-def wait_for_slot(limit=2, patience=3600, need=10):
+def wait_for_slot(limit=1 if BESIDE else 2, patience=6 * 3600 if BESIDE else 3600, need=6.5 if BESIDE else 10):
     """No test run while the user plays; at most `limit` hidden runs on the whole PC, each started with `need` GB of commit memory free."""
     began = time.time()
     while True:
@@ -105,22 +112,34 @@ starting = threading.Lock()  # two of our own starts never take the same free sl
 
 def watched(command, seconds, **how):
     """Runs a command of ours once a slot is free; stops it when it takes too long (-1) or when the user starts a game (UserPlaying)."""
+    if BESIDE:
+        how["env"] = {**(how.get("env") or os.environ), **SMALL, "VK_DRIVER_FILES": glob.glob(INTEL)[0]}
     with starting:
         wait_for_slot()
         p = subprocess.Popen(command, stdin=subprocess.DEVNULL, stderr=subprocess.STDOUT,
                              creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS | subprocess.CREATE_NO_WINDOW, **how)
-    began = time.time()
+    began, lowest = time.time(), 99
     try:
         while time.time() - began < seconds:
             try:
-                return p.wait(10)
+                return p.wait(0.25 if BESIDE else 10)
             except subprocess.TimeoutExpired:
-                running_unless_played()
-        return -1
+                lowest = free_commit_gb()
+                if BESIDE and lowest < FLOOR:
+                    break
+                if not BESIDE:
+                    running_unless_played()
+        else:
+            return -1
     finally:
         if p.poll() is None:
             p.kill()
             p.wait()
+    print(f"stopped a run after {time.time() - began:.0f} s, only {lowest:.1f} GB of commit memory was left; again when there is room", flush=True)
+    if how.get("stdout"):
+        how["stdout"].seek(0)
+        how["stdout"].truncate()
+    return watched(command, seconds, **how)
 
 
 def run(exe, map_name, args, out, seconds=300):
