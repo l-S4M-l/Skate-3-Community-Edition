@@ -438,6 +438,16 @@ int main(int argc, char** argv) {
             check(c && cac::hex_colour_name(*c) == "#3A7F21", "hex colour: back to #3A7F21");
             check(!cac::hex_colour("red_clothing") && !cac::hex_colour("#12345") && !cac::hex_colour("#12345G") && !cac::hex_colour(""),
                   "hex colour: a preset name, a short code and a bad digit are not hex colours");
+            // a picked colour as a character program's tint: seen as picked (the programs end on a square root), within a hex step of the tint
+            for (const auto* code : {"#000000", "#1B1512", "#3D2719", "#A01818", "#D9B36C", "#FFFFFF"}) {
+                const auto seen = *cac::hex_colour(code);
+                const auto kept = cac::hex_colour(cac::hex_colour_name(cac::tint_colour(seen)));
+                bool near = kept.has_value();
+                for (std::size_t k = 0; near && k < 3; ++k) near = std::abs((*kept)[k] - seen[k] * seen[k]) <= .5f / 255.f + 1e-6f;
+                check(near, std::string("picked colour: ") + code + " is kept as its square, the tint");
+            }
+            const auto grey = cac::seen_colour({.1f, .1f, .1f}); // (grey_hair's base)
+            check(grey[0] > .31f && grey[0] < .32f, "picked colour: the grey preset's tint is seen as mid grey, not near black");
         }
         // ---- 2. the game data
         const auto cac = game / "content" / "createacharacter.big";
@@ -636,6 +646,63 @@ int main(int argc, char** argv) {
                 fs::remove(stamp);
                 write_text(profile, "select\tOuterTorso\t" + hex16(skate1_top) + '\t' + hex16(base_id) + "\n");
                 check(!custom_cosmetics_build_current(skater), "stamp: none, and the profile names a Skate 1 item: built before the stamps");
+            }
+            { // ==== hex colours ==== (2026-12-23) a near-black picked hair colour: a dark tint with a dark highlight (it was the grey preset's)
+                CasSession s;
+                s.sources = sources;
+                s.recipe_db = sources->db;
+                s.db_big = game / "big" / "db.big";
+                s.data_dir = tmp / "hair_data";
+                s.record_path = tmp / "hair_profile" / "record.txt";
+                if (s.ensure_loaded()) {
+                    const auto hair = [&](const std::string& colour) {
+                        s.new_player(true);
+                        s.set_colour(1, colour);
+                        const auto text = s.profile_text();
+                        std::array<float, 6> v{};
+                        const auto at = text.find("tint\tHair\t");
+                        check(at != std::string::npos, "hair colour " + colour + ": a tint line");
+                        if (at == std::string::npos) return v;
+                        const char* p = text.c_str() + at + 10;
+                        for (auto& x : v) { char* end = nullptr; x = std::strtof(p, &end); p = end + 1; } // "b,b,b<tab>h,h,h"
+                        return v;
+                    };
+                    const auto black = hair(cac::hex_colour_name(cac::tint_colour(*cac::hex_colour("#1B1512"))));
+                    check(*std::max_element(black.begin(), black.end()) < .04f, "hair colour: a picked near black is dark in both tones"); // (medium brown's highlight is .05, grey's .44)
+                    // ... and both tones keep the picked hue (medium brown's per-channel ratio made the highlight olive, a dark brown's orange)
+                    for (const auto* code : {"#1B1512", "#3D2719"}) {
+                        const auto t = hair(cac::hex_colour_name(cac::tint_colour(*cac::hex_colour(code))));
+                        check(std::abs(t[4] / t[3] - t[1] / t[0]) < .02f && std::abs(t[5] / t[3] - t[2] / t[0]) < .02f && t[3] > t[0],
+                              std::string("hair colour: ") + code + ": a brighter highlight of the same hue");
+                    }
+                    const auto preset = hair("black_hair");
+                    check(*std::max_element(preset.begin(), preset.end()) < .03f, "hair colour: as the black preset is");
+                    const auto blond = hair("blond_hair");
+                    const auto as_hex = hair(cac::hex_colour_name({blond[0], blond[1], blond[2]}));
+                    bool same = true;
+                    for (std::size_t k = 0; k < 6; ++k) same = same && std::abs(blond[k] - as_hex[k]) < .006f;
+                    check(same, "hair colour: a preset's own tint as a hex colour keeps its two tones");
+                    // which hair takes a pick as the programs' tint: the game's own; not a marquee cut (tinted whole) or one with its own PBR maps
+                    const auto cut = [&](CosmeticSource from) {
+                        const auto& hairs = s.parts.by_slot[cac::hair];
+                        const auto i = std::find_if(hairs.begin(), hairs.end(), [&](int k) { return s.parts.parts[static_cast<std::size_t>(k)].source == from; });
+                        return i == hairs.end() ? nullptr : &s.parts.parts[static_cast<std::size_t>(*i)];
+                    };
+                    const auto* own = cut(CosmeticSource::skate3);
+                    const auto* marquee = cut(CosmeticSource::marquee);
+                    check(own && cac::takes_program_tint(*own), "hair colour: the game's own hair takes the tint");
+                    check(marquee && !cac::takes_program_tint(*marquee), "hair colour: a marquee cut is seen as picked");
+                    const auto shaded = std::find_if(s.parts.parts.begin(), s.parts.parts.end(), [](const cac::Part& p) {
+                        const auto* c = custom_cosmetic_by_material(p.material);
+                        return c && c->pbr;
+                    });
+                    check(shaded != s.parts.parts.end(), "hair colour: a part with its own PBR maps");
+                    if (own && shaded != s.parts.parts.end()) {
+                        auto model = *own;
+                        model.material = shaded->material;
+                        check(!cac::takes_program_tint(model), "hair colour: a hair with its own PBR maps is seen as picked");
+                    }
+                }
             }
             { // ==== Custom Cosmetics meshes ==== (user 2026-12-03: "the skin exposed on the crop tops don't allow custom tattoos on the
               // stomach/back area") a woman in a shaped top (the crop wear style) with an upper tattoo: the skin it leaves bare takes it

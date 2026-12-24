@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <iostream>
+#include <span>
 #include <thread>
 
 namespace skate3::viewer::audio {
@@ -19,7 +20,8 @@ public:
     ReplaySoundOutput& operator=(const ReplaySoundOutput&) = delete;
 
 private:
-    static constexpr std::size_t kFrames = 512, kBuffers = ReplaySound::kOutAhead / kFrames;
+    // In front the queue is kOutAhead; tabbed out twice that (rwac/audio_engine.hpp kBuffers says why): 43 ms late then, inside what follow() leaves alone.
+    static constexpr std::size_t kFrames = 512, kBuffersInFront = ReplaySound::kOutAhead / kFrames, kBuffers = kBuffersInFront * 2;
     std::atomic_bool running_{true};
     std::thread thread_;
 
@@ -37,8 +39,9 @@ private:
             if (s3_waveOutPrepareHeader(out, &b.header, sizeof(b.header)) != MMSYSERR_NOERROR) running_ = false;
             b.header.dwFlags |= WHDR_DONE; // (written on the first pass)
         }
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); // (as the audio engine's output thread)
         while (running_) {
-            for (auto& b : buffers) {
+            for (auto& b : std::span(buffers).first(AudioOut::get().tabbed_out() ? kBuffers : kBuffersInFront)) {
                 if (!(b.header.dwFlags & WHDR_DONE)) continue;
                 ReplaySound::get().pull(b.pcm.data(), kFrames);
                 if (s3_waveOutWrite(out, &b.header, sizeof(b.header)) != MMSYSERR_NOERROR) { running_ = false; break; }

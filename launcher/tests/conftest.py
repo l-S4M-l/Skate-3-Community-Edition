@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import base64
 import json
+import os
+import time
 import zipfile
 from pathlib import Path
+from typing import Callable
 
 import pytest
 
@@ -15,6 +18,19 @@ PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4
 @pytest.fixture
 def services(tmp_path: Path) -> Services:
     return Services.create(tmp_path)
+
+
+@pytest.fixture
+def hold_renames(monkeypatch) -> Callable:
+    """hold_renames(held): a rename is refused, as while a virus scanner reads a file, whenever held(source) says so; no real waits."""
+    def hold(held: Callable[[Path], bool]) -> None:
+        real = os.replace
+        def replace(source, target):
+            if held(Path(source)): raise PermissionError(13, "Access is denied", str(source))
+            real(source, target)
+        monkeypatch.setattr(os, "replace", replace)
+        monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    return hold
 
 
 def make_sce(path: Path, mod_id: str = "test_mod", version: str = "1.0.0", dependencies: list[str] | None = None, conflicts: list[str] | None = None, unsafe: str | None = None) -> Path:

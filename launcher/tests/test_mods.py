@@ -47,6 +47,15 @@ def test_failed_replacement_preserves_old(services, tmp_path: Path, monkeypatch)
     assert (services.paths.mods / "test_mod" / "info.json").exists()
 
 
+def test_a_replacement_that_stays_held_preserves_old(services, tmp_path: Path, hold_renames) -> None:
+    services.mods.install(make_sce(tmp_path / "one.sce"))
+    two = make_sce(tmp_path / "two.sce", version="2.0.0")
+    hold_renames(lambda source: source.parent.name.startswith("sce-"))  # the freshly unpacked folder
+    with pytest.raises(PermissionError): services.mods.install(two, replace=True)
+    assert '"1.0.0"' in (services.paths.mods / "test_mod" / "info.json").read_text(encoding="utf-8")
+    assert services.mods.get("test_mod").version == "1.0.0"
+
+
 def test_dependencies_conflicts_and_cycle(services, tmp_path: Path) -> None:
     for file, mod_id, deps, conflicts in [
         ("base.sce", "base_mod", [], []), ("addon.sce", "addon_mod", ["base_mod>=1"], []), ("other.sce", "other_mod", [], ["base_mod"]),

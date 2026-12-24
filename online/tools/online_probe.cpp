@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     std::printf("server %s, build %s%s, version %s, as %s\n", server.c_str(), build.id().c_str(), build.is_development() ? " (development: no release key)" : "", version.c_str(), name.c_str());
-    Client client(server, name, version, build, false);
+    Client client(server, name, version, build, false, fallback_build());
     const auto start = std::chrono::steady_clock::now();
     auto last_busy = start;
     bool signed_in = false, in_game = false, done = false, chat_sent = false;
@@ -116,6 +116,7 @@ int main(int argc, char** argv) {
             switch (event.kind) {
             case ClientEvent::Kind::SignedIn:
                 signed_in = true;
+                if (event.fallback) std::printf("on a server of the previous release\n");
                 self = event.user_id;
                 result = 0;
                 std::printf("signed in: user %016llx\n", static_cast<unsigned long long>(self));

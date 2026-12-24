@@ -561,6 +561,7 @@ add_test(NAME realistic_screen COMMAND skate3_realistic_screen_tests)
 # for WinMM: silent
 add_executable(skate3_audio_out_tests audio_out_tests.cpp)
 target_link_libraries(skate3_audio_out_tests PRIVATE skate3_debug_viewer winmm)
+target_compile_definitions(skate3_audio_out_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 if(MSVC)
   target_compile_options(skate3_audio_out_tests PRIVATE /W4 /WX /permissive-)
 endif()
@@ -938,6 +939,8 @@ add_custom_command(TARGET skate3_deck_viewer POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/modding/data/glow-paint"
           "$<TARGET_FILE_DIR:skate3_deck_viewer>/mods/graphics-overhaul/glow-paint")
 # Its shipped presets and their skies (modding/data/graphics-overhaul): mods/graphics-overhaul/looks, the same fallback.
+# The folder is made anew: a preset renamed or removed since the last build would stay beside its new file.
 add_custom_command(TARGET skate3_deck_viewer POST_BUILD
+  COMMAND "${CMAKE_COMMAND}" -E rm -rf "$<TARGET_FILE_DIR:skate3_deck_viewer>/mods/graphics-overhaul/looks"
   COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/modding/data/graphics-overhaul"
           "$<TARGET_FILE_DIR:skate3_deck_viewer>/mods/graphics-overhaul/looks")

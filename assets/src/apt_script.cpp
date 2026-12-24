@@ -482,6 +482,7 @@ AptValue AptScript::clip_property(AptInstance& i, const std::string& name, bool&
             // the field's own string (the id or the '#' literal it was given), not the words drawn for it: AptInstance::field_string
             if (name == "text" || name == "htmlText") return AptValue::of(i.field_string() ? *i.field_string() : utf8(i.read_back_text()));
             if (name == "textWidth") return AptValue::of(static_cast<double>(i.text_width()));
+            if (name == "length") return AptValue::of(static_cast<double>(utf16(i.field_string() ? *i.field_string() : utf8(i.read_back_text())).size())); // TextField.length (challenge_info: the online sign-up shows its description when it is over 2)
             if (name == "textHeight") return AptValue::of(static_cast<double>(i.text_height()));
             if (name == "autoSize") return AptValue::of(std::string(i.auto_size()));
             if (name == "wordWrap") return AptValue::of(i.word_wrap());

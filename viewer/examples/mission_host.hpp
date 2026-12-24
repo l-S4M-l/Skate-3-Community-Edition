@@ -763,15 +763,19 @@ public:
     // Row ids (ChallengeMapModel::teleport_request): "online:solo", "online:free:<location collection>", "online:quick",
     // "online:quick:<type>", "online:<challenge>", "online:join:<game>", "online:code"; ChallengeMapModel::option_request is the details
     // panel's choice (Join Public Game 0 / Create Private Game 1 out of a session; Move to Challenge for the session's host).
+    // ==== challenge proposals ==== and Propose while the session takes proposals: the host's second choice, another member's only one.
     struct OnlineMap{
         bool connected=false,in_session=false,host=false;
+        // ==== challenge proposals ==== the session takes challenge proposals now (online_play.hpp Session::propose_offered: its
+        // server has them and its challenge is not on): the places' Propose
+        bool propose=false;
         // Versus: Unranked rows, in TU3's order; net_type: Sk8::Net::ChallengeType (Spot Battle 0, 1-Up 4, S.K.A.T.E. 5, Death Race 6,
         // Hall of Meat 7), how the other worlds' places find their type
         struct Type{std::string id,label,helper;std::vector<std::string> challenges;int net_type=-1;};
         std::vector<Type> types;
         std::vector<std::string> session_spots; // the retail Spot Battles that are Session Spots (CumulativeScoring): their own heading
-        // Hall of Meat: the spots shared with the Skate 2 port over its script (type 31, online_play ChallengeInfo::skate2), listed under a
-        // heading of their own after retail's battles (user 2026-12-21: both, retail first; research/ONLINE_HOM_DEATHRACE.md)
+        // Hall of Meat: Skate 3's spots of it (type 31), played over the Skate 2 port's script (online_play ChallengeInfo::skate2), listed under
+        // a heading of their own after retail's battles (user 2026-12-21: both, retail first; research/ONLINE_HOM_DEATHRACE.md)
         std::vector<std::string> shared_spots;
         struct Location{std::string name,world;}; // a district's freeskate_* collection
         std::vector<Location> free_skate;
@@ -787,8 +791,9 @@ public:
         struct Skate2Place{std::string name,title,area;int net_type=-1;std::string world;};
         std::vector<Skate2Place> skate2;
         // ==== Skate 1 Spot Battles ==== San Van: Skate 1's own Spot Battles (skate1_party_play.hpp) as online games between Community
-        // Edition players, the San Van part of the Spot Battle listing. Rows "online:<name>" ("skate1_<id>").
-        struct Skate1Place{std::string name,title;};
+        // Edition players, the San Van part of the Spot Battle listing, and its S.K.A.T.E. games, of the S.K.A.T.E. listing. Rows
+        // "online:<name>" ("skate1_<id>").
+        struct Skate1Place{std::string name,title;int net_type=-1;};
         std::vector<Skate1Place> skate1;
         std::vector<Skate1Place> skate1_free; // ==== Skate 1 free skates ==== San Van's free skate locations ("skate1_free_<id>"), rows "online:free:<name>"
         // ==== custom maps ==== every custom map's Party Play / online boxes (online_play.hpp ChallengeInfo::custom), listed in their
@@ -874,10 +879,14 @@ public:
             if(!line.empty()||lines.empty())lines.push_back(line);
             return lines;};
         // a place the player can open a game at: out of a session Join Public Game / Create Private Game; in one, the host's Move to Challenge
+        // ==== challenge proposals ==== and Propose, as TU3's Online Challenge Map words its buttons in a session (826422F8: the
+        // host's button 0 ID_ONLINE_MOVE_TO_CHALLENGE and button 1 ID_ONLINE_SIGNUP_PROPOSE, another member's button 0 Propose).
+        // Without proposals (an older server, or the session's challenge is on) a member who is not the host has no choice, as before.
         const auto place=[&](Item& row){
             row.can_sign_up=false;
             if(!online.in_session)row.options={"ID_UNRANKED_GAME_TYPE_JOIN","ID_UNRANKED_GAME_TYPE_CREATE"};
-            else if(online.host)row.options={"ID_ONLINE_MOVE_TO_CHALLENGE"};
+            else if(online.host){row.options={"ID_ONLINE_MOVE_TO_CHALLENGE"};if(online.propose)row.options.push_back("ID_ONLINE_SIGNUP_PROPOSE");}
+            else if(online.propose)row.options={"ID_ONLINE_SIGNUP_PROPOSE"};
             else row.can_travel=false; // TU3: only the host moves the session
         };
         const auto first_row=[](assets::ChallengeMapModel::Listing& listing){
@@ -1097,10 +1106,10 @@ public:
                          random_places.push_back({name,kind(std::find(online.session_spots.begin(),online.session_spots.end(),name)!=online.session_spots.end()),"Skate 3",title});}
                      // (==== skate 2 session spots ==== Skate 2's spot games are Session Spots, as the list heads them)
                      if(online.skate2_available)for(const auto& p:online.skate2)if(p.net_type==type.net_type&&p.net_type!=8)random_places.push_back({p.name,kind(true),"Skate 2",p.title});
-                     if(spot)for(const auto& p:online.skate1)random_places.push_back({p.name,kind(false),"Skate 1",p.title});
+                     for(const auto& p:online.skate1)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(false),"Skate 1",p.title});
                      for(const auto& p:online.custom)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),"Custom Maps",p.title.empty()?p.name:p.title});
                      for(const auto& p:online.packs)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),pack_filter(p.group)==7?"Skate It":"Challenge Packs",p.title.empty()?p.name:p.title});}
-                    const bool random_row=!random_places.empty()&&(!online.in_session||online.host);
+                    const bool random_row=!random_places.empty()&&(!online.in_session||online.host||online.propose); // ==== challenge proposals ==== (a member's: Propose)
                     if(!online.in_session||random_row||filtering){
                         category.children.push_back(header("ID_MAP_HEADER_VERSUS_OPTIONS"));
                         if(!online.in_session)category.children.push_back(command("quick:"+type.id,"ID_MAP_COMMAND_QUICKMATCH","ID_MAPCOMMAND_HELPER_VERSUS_TYPE_QUICK"));
@@ -1155,11 +1164,12 @@ public:
                         std::stable_sort(dlc_parts.begin(),dlc_parts.end(),[&](const auto& a,const auto& b){return by_title(text(a.first),text(b.first));});
                         if(shown(2))for(auto& [dlc_title,dlc_rows]:dlc_parts)part(category,dlc_title+s2_heading,std::move(dlc_rows));
                     }
-                    if(type.id=="spot"){ // ==== Skate 1 Spot Battles ==== San Van: Skate 1's own Spot Battles
+                    { // ==== Skate 1 Spot Battles ==== San Van: Skate 1's own Spot Battles and S.K.A.T.E. games
                         std::vector<Item> skate1_rows;
                         for(const auto& p:online.skate1){
+                            if(p.net_type!=type.net_type)continue;
                             Item row;row.mission_id="online:"+p.name;row.text=text(p.title);
-                            row.description=text("San Van (Skate 1). Skate 1's own Spot Battle at this spot: only Community Edition players with Skate 1 can join.");
+                            row.description=text("San Van (Skate 1). Skate 1's own challenge at this spot: only Community Edition players with Skate 1 can join.");
                             place(row);skate1_rows.push_back(std::move(row));
                         }
                         places_all+=skate1_rows.size();

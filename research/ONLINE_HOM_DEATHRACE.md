@@ -61,6 +61,10 @@ DEATH_RACE 6 with min players 1 (`online_play.hpp`), and the Challenge Map's Dea
 - **Retail rules only**: no CE extras. The Hall of Meat score is bone + bonus online too.
 - **Up to 8 players.** Players past a race's grid size start from shared spots.
 
+Since 2026-12-23 (release 0.3.9) both modes are also shared with the Skate 2 port when the user's Skate 2 data is there: the type-33
+battles and the races then run Skate 2's scripts under the retail key, in place of this port's own games of TU3's graphs (which
+stay as they are without that data). research/ONLINE.md "Revert maps, Hall of Meat battles and Death Races shared with the Skate 2 port".
+
 ## 5. What was built (2026-12-21)
 
 - **Race records (missions/src/challenge_data.cpp)**: the `tRace*Definition` types are RefSpecs to records. Each one reads as a table of

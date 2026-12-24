@@ -315,7 +315,7 @@ struct AirReckoningSettings {
     PointGraph<8> max_up_angle_delta, tilt_vs_rotation, tilt_vs_slope;
     BodySpinSettings body_spin;
     BodyFlipSettings body_flip;
-    std::array<PhysicsModeFlags, 5> modes{}; // physics_mode easy, normal, hardcore, motorized, test (82DB1B08..1B78)
+    std::array<PhysicsModeFlags, 5> modes{}; // physics_mode easy, normal, hardcore, easy (no Motorized), test (82DB1B08..1B78)
     // ==== Realistic Mod ==== HOST: x the air states' body spin speed (Reckoning1572) the heading turns by; 1 = TU3 (untouched)
     float host_spin_scale{1.f};
     // skate-game physics/air_reckoning/settings.rs (physics_reckoning 7CE1B6B581709C6F,
@@ -337,7 +337,7 @@ struct AirReckoningSettings {
         s.body_flip.maximum_speed = d.real("physics_reckoning", "default", "FlipMaxSpeed");
         s.body_flip.spin_scale = d.real("physics_reckoning", "default", "FlipBodySpinScalar");
         s.body_flip.missing_attribute_value = 0.f; // all three are mandatory in this loader
-        const char* modes[5] = {"easy", "normal", "hardcore", "motorized", "test"};
+        const char* modes[5] = {"easy", "normal", "hardcore", "easy", "test"};
         for (std::size_t i = 0; i < 5; ++i)
             s.modes[i] = {d.boolean("physics_mode", modes[i], "EasyBodySpins"), d.boolean("physics_mode", modes[i], "PerfectBodyFlips")};
         return s;

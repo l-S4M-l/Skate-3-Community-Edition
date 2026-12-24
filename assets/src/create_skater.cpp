@@ -1387,14 +1387,21 @@ const Collection* nearest_colour(const AttribDb& attrib, int zone, const std::ar
 }
 // A record colour's base and highlight (Customizations::SetColourization's pair, i_modulateColor1 / 2): a cac_colour's own; a hex
 // colour's base is the colour and its highlight keeps the nearest preset's highlight / base ratio (the two-tone look the presets
-// are authored with). False for no colour.
+// are authored with). A dark tint takes that ratio as one brightness, not per channel (HOST, 2026-12-23): medium brown's 2.5 / 3 / 1 made a
+// near-black pick olive and a dark brown one orange. False for no colour.
 bool colour_tones(const AttribDb& attrib, int zone, const std::string& name, std::array<float, 3>& base, std::array<float, 3>& highlight) {
     if (const auto rgb = hex_colour(name)) {
         base = highlight = *rgb;
         if (const auto* n = nearest_colour(attrib, zone, *rgb)) {
             const auto b = field_vec(attrib, *n, kColourBase), h = field_vec(attrib, *n, kColourHighlight);
-            for (std::size_t k = 0; k < 3; ++k)
-                highlight[k] = std::clamp(b[k] > 1e-3f ? (*rgb)[k] * h[k] / b[k] : (*rgb)[k] + h[k] - b[k], 0.f, 1.f);
+            const float base_light = .2126f * b[0] + .7152f * b[1] + .0722f * b[2], high_light = .2126f * h[0] + .7152f * h[1] + .0722f * h[2];
+            // 1 = one brightness (tints up to .1, seen up to #51), 0 = per channel (from .2, seen #72)
+            const float dark = base_light > 1e-3f ? std::clamp(2.f - *std::max_element(rgb->begin(), rgb->end()) * 10.f, 0.f, 1.f) : 0.f;
+            for (std::size_t k = 0; k < 3; ++k) {
+                const float own = b[k] > 1e-3f ? (*rgb)[k] * h[k] / b[k] : (*rgb)[k] + h[k] - b[k];
+                const float even = dark > 0.f ? (*rgb)[k] * high_light / base_light : own;
+                highlight[k] = std::clamp(own + (even - own) * dark, 0.f, 1.f);
+            }
         }
         return true;
     }
@@ -1494,6 +1501,20 @@ std::optional<std::array<float, 3>> cac::hex_colour(std::string_view name) {
         rgb[k] = static_cast<float>(v) / 255.f;
     }
     return rgb;
+}
+// ==== hex colours ==== (HOST, 2026-12-23: a near-black custom hair colour came out beige) the picker shows colours as they are seen, a record's hex
+// colour is the tint itself. The character programs (cac_hair, cac_cloth, cac_face, skin) square the picture, multiply it with the tint
+// (i_modulateColor1) and end on a square root, so a tint x is seen as its root: #1B1512 used as the tint was seen as #534944, and it is the grey
+// preset's tint to a hair (its bright highlight came with it). The record keeps the tint: saved skaters, setups and online peers look the same.
+std::array<float, 3> cac::seen_colour(const std::array<float, 3>& tint) {
+    return {std::sqrt(std::max(tint[0], 0.f)), std::sqrt(std::max(tint[1], 0.f)), std::sqrt(std::max(tint[2], 0.f))};
+}
+std::array<float, 3> cac::tint_colour(const std::array<float, 3>& seen) { return {seen[0] * seen[0], seen[1] * seen[1], seen[2] * seen[2]}; }
+// An item tinted whole takes its colour before the programs square the picture, one with its own PBR maps before that shading squares it: both are
+// seen as picked.
+bool cac::takes_program_tint(const Part& p) {
+    const auto* c = custom_cosmetic_by_material(p.material);
+    return !whole_tint_part(p) && !(c && c->pbr);
 }
 std::string cac::hex_colour_name(const std::array<float, 3>& rgb) {
     char s[8];
@@ -3849,7 +3870,7 @@ std::string CreateSkaterScreen::foreign_hair_label(const Part& part) const {
 bool CreateSkaterScreen::search_list(int menu) {
     return menu == m_part_thumbs || menu == m_tattoo_thumbs || menu == m_brand_graphics || menu == m_team_graphics;
 }
-bool CreateSkaterScreen::searchable() const { return is_open() && !popup && !s_.swapping() && search_list(top()); }
+bool CreateSkaterScreen::searchable() const { return is_open() && !popup && search_list(top()); }
 std::u16string CreateSkaterScreen::search_text(int menu, int p) const {
     if (const auto* local = local_tattoo(p)) { // ==== tattoos ==== (HOST) a picture of the player's: its file name
         const auto name = local->substr(local_cas_graphic_prefix.size());
@@ -4075,10 +4096,35 @@ int CreateSkaterScreen::menu_colour_slot(int menu) const {
         if (o >= 0 && std::string_view(kOptions[o].type) == "color") return colour_slot(o);
     return -1;
 }
+// Whether a slot's colour is a tint of the character programs (seen_colour): hair, face hair, skin, and a hat / top / socks / pants with the
+// game's colour mask, unless the part worn there is seen as picked (takes_program_tint).
+bool CreateSkaterScreen::program_tint(int slot) const {
+    if (slot >= 2 && slot <= 5) return true;
+    if (slot == brow_colour_slot || slot == beard_colour_slot) return true;
+    if (slot != 0 && slot != 1 && slot != 9 && slot != 10 && slot != 12) return false;
+    int part = current_part_ >= 0 && part_colour_slot(s_.parts.parts[static_cast<std::size_t>(current_part_)].slot) == slot ? current_part_ : -1;
+    if (part < 0)
+        if (const int target = colour_target(s_.parts, s_.record.installed, slot); target >= 0) part = s_.record.installed[static_cast<std::size_t>(target)];
+    return part >= 0 ? takes_program_tint(s_.parts.parts[static_cast<std::size_t>(part)]) : slot == 1;
+}
+// A picked colour as the record keeps it. The exact pick is remembered for as long as the slot keeps it: the darkest tints have few hex steps.
+std::string CreateSkaterScreen::picked_name(int slot, const std::array<float, 3>& seen) {
+    const bool program = program_tint(slot);
+    const auto name = hex_colour_name(program ? tint_colour(seen) : seen);
+    picked_ = {slot, name, seen, program};
+    return name;
+}
+// The slot's colour as it is seen (the sliders, the code row)
 std::array<float, 3> CreateSkaterScreen::colour_rgb(int slot) const {
+    const bool program = program_tint(slot); // (another hair or hat may wear the same tint differently)
+    if (slot >= 0 && static_cast<std::size_t>(slot) < s_.record.colours.size() && picked_.slot == slot && picked_.name == s_.record.colours[static_cast<std::size_t>(slot)] && picked_.program == program) return picked_.seen;
+    const auto rgb = record_rgb(slot);
+    return program ? seen_colour(rgb) : rgb;
+}
+std::array<float, 3> CreateSkaterScreen::record_rgb(int slot) const {
     if (slot < 0 || static_cast<std::size_t>(slot) >= s_.record.colours.size()) return {1.f, 1.f, 1.f};
     const auto& name = s_.record.colours[static_cast<std::size_t>(slot)];
-    if ((slot == brow_colour_slot || slot == beard_colour_slot) && name.empty()) return colour_rgb(1); // ==== face hair ==== the hair's until one is picked
+    if ((slot == brow_colour_slot || slot == beard_colour_slot) && name.empty()) return record_rgb(1); // ==== face hair ==== the hair's until one is picked
     if (const auto rgb = hex_colour(name)) return *rgb;
     if (slot == grip_colour_slot) return {.8f, .16f, .16f}; // ==== griptape ==== none picked: where the sliders start (any of them shows at once)
     std::string preset = name;
@@ -4102,7 +4148,7 @@ void CreateSkaterScreen::commit_hsv() {
     if (!hsv_dirty_ || hsv_slot_ < 0) return;
     hsv_dirty_ = false;
     hsv_ticks_ = 0;
-    const auto name = hex_colour_name(hsv_to_rgb(hsv_));
+    const auto name = picked_name(hsv_slot_, hsv_to_rgb(hsv_));
     hsv_for_ = name; // the hue stays where the slider left it (a grey has none of its own)
     if (s_.record.colours[static_cast<std::size_t>(hsv_slot_)] == name) return;
     if (hsv_slot_ == 1) s_.keep_face_colours(); // ==== face hair ==== (user 2026-12-10)
@@ -5161,10 +5207,13 @@ void CreateSkaterScreen::back() { // 0x825FC768
 }
 void CreateSkaterScreen::finish() { // Finish 0x82603290: ID_CAC_EXIT_CAC_CONFIRMATION, then save and leave
     show_popup(Popup{"ID_COMMON_WARNING_TITLE", "ID_CAC_EXIT_CAC_CONFIRMATION", {"ID_COMMON_YES", "ID_COMMON_NO"}, [this](int choice) {
-        if (choice == 0) finish_now();
+        if (choice != 0) return;
+        if (s_.swapping()) finish_waits_ = true; // (update(): the photo Finish takes is of the skater on show)
+        else finish_now();
     }});
 }
 void CreateSkaterScreen::finish_now() {
+    finish_waits_ = false;
     if (hex_popup && hex_popup->is_open()) hex_popup->close();
     if (popup_screen && popup_screen->is_open()) popup_screen->close();
     popup.reset();
@@ -5194,7 +5243,10 @@ void CreateSkaterScreen::show_popup(Popup p) { // StateManagerFrontEndBase::Open
 }
 
 bool CreateSkaterScreen::on_input(FeInput in) { // ReceiveInput 0x825FC7E8
-    if (s_.swapping()) return false; // FE+6144: a swap is pending, every key is taken
+    // TU3 takes every key while a swap is pending (FE+6144). ==== item scrolling ==== (HOST, user 2026-12-23: a list stood still on one item
+    // for seconds) an item whose files wait for a slow or busy disk takes that long to show, and each step of a selector row is a swap:
+    // the keys go through here. The record has the pick at once and the host builds the newest.
+    if (finish_waits_) return false;
     if (hex_popup && hex_popup->is_open()) { if (hex_popup->input(in)) hex_popup->close(); return false; } // ==== hex colours ==== A / B
     if (in == FeInput::back) commit_hsv();
     if (popup) {
@@ -5322,7 +5374,7 @@ void CreateSkaterScreen::update(double seconds) {
     RetailScreen::update(seconds);
     if (filter_revision_ != s_.filter_revision) { // ==== foreign cosmetics ==== (HOST) the Y filter changed: an open part list is built again
         filter_revision_ = s_.filter_revision;
-        if (is_open() && top() == m_part_thumbs && !s_.swapping()) {
+        if (is_open() && top() == m_part_thumbs) {
             auto& list = menus_[m_part_thumbs];
             list.current = list.window = 0;
             set_screen_state(m_part_thumbs);
@@ -5341,7 +5393,7 @@ void CreateSkaterScreen::update(double seconds) {
         text.erase(std::remove(text.begin(), text.end(), '#'), text.end());
         if (text.size() == 3) text = std::string{text[0], text[0], text[1], text[1], text[2], text[2]}; // #RGB
         if (const auto rgb = hex_colour("#" + text); rgb && slot >= 0) {
-            const auto name = hex_colour_name(*rgb);
+            const auto name = picked_name(slot, *rgb);
             hsv_dirty_ = false;
             hsv_slot_ = -1; // the sliders follow the typed colour
             if (s_.record.colours[static_cast<std::size_t>(slot)] != name) {
@@ -5389,12 +5441,13 @@ void CreateSkaterScreen::update(double seconds) {
         textured_item_.clear();
         show_popup(Popup{title, description, {"ID_COMMON_OK"}, {}});
     }
+    if (finish_waits_ && !s_.swapping()) { finish_now(); return; }
     if (preview_pending_ && top() == m_part_thumbs) { // OnUpdate: preview the highlighted part after 500 ms
         preview_timer_ += seconds;
-        // the 32nd 60 Hz tick (the dT 16 sum first passes 500, cmpwi 500 at 0x825FBDD8); one shot, and dropped while a swap is
-        // pending (CASSimManager::PreviewItem)
-        if (preview_timer_ > 31.5 / 60.0) preview_pending_ = false;
-        if (preview_timer_ > 31.5 / 60.0 && !s_.swapping()) {
+        // the 32nd 60 Hz tick (the dT 16 sum first passes 500, cmpwi 500 at 0x825FBDD8); one shot. TU3 drops it while a swap is pending
+        // (CASSimManager::PreviewItem), when its list takes no key; ==== item scrolling ==== here the list has moved on: not dropped
+        if (preview_timer_ > 31.5 / 60.0) {
+            preview_pending_ = false;
             const int p = current_part_;
             // PreviewPart 0x825FEEA0: nothing to preview when the part is (a wear style of) what is worn
             int worn = -1;

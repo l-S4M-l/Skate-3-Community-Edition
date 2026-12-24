@@ -117,6 +117,14 @@ std::size_t GestureRecognizer::progress() const {
     return most;
 }
 
+bool GestureRecognizer::begins_like(std::array<float, 2> first) const {
+    for (std::size_t i = 0; i < nodes_.size(); ++i)
+        if (nodes_[i].active && !nodes_[i].complete && nodes_[i].next >= 2 &&
+            distance_squared(patterns_[i].points.front(), first) <= patterns_[i].tolerance_squared)
+            return true;
+    return false;
+}
+
 // ---- gesture_patterns.rs ----------------------------------------------------
 namespace {
 // Rust str::split_whitespace: Unicode White_Space code points.
@@ -342,8 +350,12 @@ GestureInput GestureInput::load(const std::filesystem::path& joystick_dir, std::
 
 void GestureInput::set_pack(PackGestures pack) {
     pack_recognizers_.clear();
-    for (auto& patterns : pack.patterns)
-        if (!patterns.empty()) pack_recognizers_.emplace_back(std::move(patterns));
+    pack_files_.clear();
+    for (std::size_t file = 0; file < pack.patterns.size(); ++file)
+        if (!pack.patterns[file].empty()) {
+            pack_recognizers_.emplace_back(std::move(pack.patterns[file]));
+            pack_files_.push_back(file);
+        }
     pack_publish_as_ = std::move(pack.publish_as);
     pack_flick_ = false;
     pack_waiting_.clear();
@@ -419,6 +431,12 @@ std::vector<GestureEvent> GestureInput::publish(std::array<std::array<float, 2>,
         const bool under_way = stick == 1 && pack_on && !pack_completed &&
                                std::any_of(pack_recognizers_.begin(), pack_recognizers_.end(),
                                            [](const GestureRecognizer& r) { return r.progress() >= 2; });
+        if (stick == 1 && pack_on) { // ==== trick packs ==== a stick that stops on the rim is not going round: 3 degrees a tick at least
+            const auto &now = samples[1], &last = pack_last_sample_;
+            const float turned = std::fabs(std::atan2(now[0] * last[1] - now[1] * last[0], now[0] * last[0] + now[1] * last[1]));
+            pack_still_ = turned < 0.0523599f ? pack_still_ + 1 : 0;
+            pack_last_sample_ = now;
+        }
         std::size_t file = 0;
         for (auto& [owner, recognizer] : recognizers_) {
             const bool stock_flicks = file++ < 3; // skater.pat, skater90.pat, skaterN90.pat
@@ -429,7 +447,14 @@ std::vector<GestureEvent> GestureInput::publish(std::array<std::array<float, 2>,
                 // The listener retains only these four hold-capable events.
                 if (name == "Kickflip" || name == "Heelflip" || name == "N_Kickflip" || name == "N_Heelflip")
                     held_pattern_ = name;
-                if (under_way && stock_flicks) { // ==== trick packs ==== wait: the stick may go on round the pack's circle
+                // ==== trick packs ==== wait: the stick may go on round the pack's circle. Only a flick that starts where the circle
+                // does (a pop shuvit): a laserflip or a 360 flip sweeps in from the side and never waits.
+                // Each stock file against the pack's circles for that file: the other files hold the circles turned by 90 degrees.
+                const auto first = recognizer.patterns()[result->pattern].points.front();
+                bool begins = false;
+                for (std::size_t k = 0; k < pack_recognizers_.size(); ++k)
+                    begins = begins || (pack_files_[k] == file - 1 && pack_recognizers_[k].begins_like(first));
+                if (under_way && stock_flicks && begins) {
                     pack_waiting_.push_back({stick, name, result->strength});
                     continue;
                 }
@@ -440,7 +465,7 @@ std::vector<GestureEvent> GestureInput::publish(std::array<std::array<float, 2>,
             const bool off_rim = std::hypot(samples[1][0], samples[1][1]) < 0.5f;
             if (pack_completed) {
                 pack_waiting_.clear();
-            } else if (off_rim || !under_way) {
+            } else if (off_rim || !under_way || pack_still_ >= 2) {
                 events.insert(events.begin(), pack_waiting_.begin(), pack_waiting_.end());
                 for (auto& i : pack_events) i += pack_waiting_.size();
                 pack_waiting_.clear();

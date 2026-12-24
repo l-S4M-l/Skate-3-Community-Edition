@@ -47,6 +47,8 @@ std::string extra_slot_name(int slot, std::size_t k);
 // "#RRGGBB" instead of a cac_colour name: picked with Edit Skater's Colour sliders or typed.
 std::optional<std::array<float, 3>> hex_colour(std::string_view name); // "#RRGGBB" -> 0..1 RGB, else none
 std::string hex_colour_name(const std::array<float, 3>& rgb);          // 0..1 RGB -> "#RRGGBB"
+std::array<float, 3> seen_colour(const std::array<float, 3>& tint);    // a character program's tint as it is seen (its root), and
+std::array<float, 3> tint_colour(const std::array<float, 3>& seen);    // back: what a picked colour is as a tint
 constexpr int shoes_colour_slot = 13;                                  // HOST: the shoes' colour
 // ==== every item recolourable ==== (HOST, user 2026-11-28: "make retail shi recolorable too so like EVERY item be recolorable")
 // the other shop items' colours: no zone, no presets, kept in the readable record only (the profile save has 13 slots)
@@ -97,6 +99,7 @@ struct Part {
     bool head_mask = false;
     bool flag(Flag f) const { return flags[f] != 0 && flags[f] != missing8; }
 };
+bool takes_program_tint(const Part&); // HOST: its colour is a character program's tint (tint_colour); false: seen as picked
 // ==== cigarette smoke ==== (HOST) the Props cigarette (Dan Drehobl's marquee prop dan_drehobl__cigarette_prop, model 534d024e704b62be in
 // marquee.big's cas_db): its Edit Clothing has the Smoke row (Record::smoke)
 bool is_smoking_prop(const Part&);
@@ -316,7 +319,8 @@ struct CasSession {
     bool set_source(CosmeticSource source, bool on);
     // FrontEndState_CaC+6144 (the pending swap op, set by WearPart / RemovePart / SetColourForZone ..., cleared by FECASCallback
     // 0x825FAAF0 once the new skater is displayed): until then ReceiveInput takes every key, OnUpdate skips the turn / morph /
-    // adjust rows and a preview fire is dropped. The host reports the revision on screen.
+    // adjust rows and a preview fire is dropped. The host reports the revision on screen. ==== item scrolling ==== (HOST) here only
+    // the sliders, the typed colours and Finish wait for it: the keys go through and previews fire (CreateSkaterScreen::on_input).
     std::uint64_t swap_revision = 0, shown_revision = 0;
     bool swapping() const { return swap_revision > shown_revision; }
     std::vector<const cac::Collection*> brands; // FrontEndState_CaC+6128: the leaf sponsor collections by key (ctor GetCollections)
@@ -571,7 +575,10 @@ private:
     int shown_colour_index(int option) const; // the swatch the row highlights: -1 none (a colour no preset is, HOST)
     // ==== hex colours ==== (HOST) the Hue / Saturation / Brightness sliders and the #RRGGBB row under a menu's colour row
     int menu_colour_slot(int menu) const;          // the colour slot the menu's colour rows edit (-1: none)
-    std::array<float, 3> colour_rgb(int slot) const; // the slot's colour as RGB (a hex colour, a preset's base, the default)
+    std::array<float, 3> colour_rgb(int slot) const; // the slot's colour as it is seen: what the sliders and the code row show
+    std::array<float, 3> record_rgb(int slot) const; // the record's (a hex colour, a preset's base, the default): the tint
+    bool program_tint(int slot) const;
+    std::string picked_name(int slot, const std::array<float, 3>& seen);
     std::array<float, 3>& colour_hsv(int slot) const; // the sliders' values for the slot (kept while it is still that colour)
     bool colour_bar(const AptInstance&, const CustomControlDraw&) const; // a slider's gradient bar and knob (shape_override)
     bool mouse_sliders();                          // per tick: a press / drag on a slider's bar (true while dragging)
@@ -660,10 +667,12 @@ private:
     std::vector<int>& gesture_list_ = s_.fe.gesture_list;
     int& preset_ = s_.fe.preset;
     bool preview_pending_ = false; double preview_timer_ = 0.0; // +7232 / +7236
+    bool finish_waits_ = false; // ==== item scrolling ==== Finish's Yes, given while the last pick is still being built
     bool morph_sound_ = false;       // +6785
     mutable std::array<float, 3> hsv_{0.f, 0.f, 1.f}; // ==== hex colours ==== the sliders (hue, saturation, brightness 0..1)
     mutable int hsv_slot_ = -1;
     mutable std::string hsv_for_;    // the record colour hsv_ stands for
+    struct { int slot = -1; std::string name; std::array<float, 3> seen{}; bool program = false; } picked_; // the last picked colour, exact (picked_name)
     bool hsv_dirty_ = false;         // moved, not yet in the record
     int hsv_ticks_ = 0;              // ticks moved since the last commit
     std::optional<std::pair<int, std::string>> typed_hex_; // slot, the accepted text (applied once the popup has closed)

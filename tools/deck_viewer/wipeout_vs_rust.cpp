@@ -782,7 +782,12 @@ int wipeout_vs_rust(const std::filesystem::path& trace, const std::filesystem::p
         while (row >> hex) words.push_back(static_cast<std::uint32_t>(std::stoul(hex, nullptr, 16)));
         try {
             if (tag == "S") {
-                if (stock) compare(totals["settings"], tag, number, words, settings_words(*stock));
+                if (stock) {
+                    Writer head; // then 4 words a difficulty
+                    write_settings(head, stock->requests);
+                    for (std::size_t i = head.w.size(); i < head.w.size() + 4; ++i) words.at(i + 12) = words.at(i); // retail's Motorized: the port has Easy there
+                    compare(totals["settings"], tag, number, words, settings_words(*stock));
+                }
             } else if (tag == "RQ") {
                 const auto actual = replay_rq(Words(words.begin(), words.end() - 34 - 34 - 5 - 2));
                 compare(totals["requests"], tag, number, Words(words.end() - static_cast<std::ptrdiff_t>(actual.size()), words.end()), actual);

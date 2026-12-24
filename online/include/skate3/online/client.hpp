@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace skate3::online {
@@ -47,6 +48,7 @@ struct ClientEvent {
     ServerMessage message;
     NetFrame frame;
     bool run_end = false;
+    bool fallback = false; // SignedIn: on a server of the previous release (Client's fallback)
     std::optional<items::Grant> grant; // SignedIn: the custom items the server carries (none: an older server, or turned off)
     items::ServerItemMessage item;
 };
@@ -115,17 +117,37 @@ private:
     void send_uploads(TimePoint now);
 };
 
+// Reliable messages that wait for the next thing sent and go before it, in the order they came.
+class Outbox {
+public:
+    void add(Bytes message) { waiting_.push_back(std::move(message)); }
+    bool empty() const { return waiting_.empty(); }
+    // The waiting messages, then `messages`; nothing waits any more.
+    std::vector<Bytes> take_with(std::vector<Bytes> messages) {
+        if (waiting_.empty()) return messages;
+        for (Bytes& message : messages) waiting_.push_back(std::move(message));
+        return std::exchange(waiting_, {});
+    }
+
+private:
+    std::vector<Bytes> waiting_;
+};
+
 // A connection to the dedicated server on its own thread.
 class Client {
 public:
     // Starts connecting to `server` ("host:port", or a host at the default port) as `nickname`.
     // ask_items: ask for custom items at connect (ClientCore).
-    Client(std::string server, std::string nickname, std::string game_version, const Build& build, bool ask_items = false);
+    Client(std::string server, std::string nickname, std::string game_version, const Build& build, bool ask_items = false,
+           std::optional<Build> fallback = std::nullopt);
     ~Client(); // tells the server and joins the thread
     Client(const Client&) = delete;
     Client& operator=(const Client&) = delete;
 
     void send(Bytes message); // an encoded client message, reliable
+    // A reliable message that goes with the next send or send_tick, ahead of it (a tick's facts, which share the
+    // datagram of the run of replay frames after them).
+    void queue(Bytes message);
     // Reliable messages, then a run of replay frames: one datagram where they fit.
     void send_tick(std::vector<Bytes> messages, std::vector<NetFrame> frames);
     // Whether the game is loading: meanwhile the thread says Busy for it whenever the game has said nothing for a

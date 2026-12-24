@@ -39,6 +39,26 @@ bool retail_material_culls_back(std::string_view name) {
     return std::find(std::begin(culled), std::end(culled), name) != std::end(culled);
 }
 
+Plant plant_kind(std::string_view diffuse, bool card, bool tree_effect) {
+    std::string name(diffuse);
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const auto has = [&](std::initializer_list<std::string_view> words) {
+        return std::any_of(words.begin(), words.end(), [&](std::string_view w) { return name.find(w) != std::string::npos; });
+    };
+    // what stands by a plant or is drawn with its effect, and the ground
+    if (has({"treegrat", "treepot", "pottedplant", "treebase", "treecrack", "treedirt", "street", "planter", "sidewalk", "concrete", "brick", "door", "fence",
+             "rail", "gate", "sign", "light", "pipe", "metal", "banner", "trellis", "wiring", "crevice", "black", "tmoco", "terrain", "swatch", "shadow", "cars",
+             "gravel", "rock", "cliff", "obj_other"})) return Plant::none;
+    if (has({"bark_", "_bark", "treebark", "poplarbark", "trunk", "palmbud", "baretree", "branch_02", "branch2"}) &&
+        !has({"paperbark"})) return Plant::wood;
+    const bool evergreen = has({"pine", "_fir", "spruce", "cedar", "redwood", "cypress", "palm", "banana", "yucca", "cactus", "joshua", "hedge", "ivy", "fern",
+                                "birdparadise", "treewall", "treeline", "longtree_01", "longtree_02", "mediumtree", "shrubpot", "grndcvr", "eucalyptus"});
+    const bool leafy = has({"foliage", "tree", "leaf", "leaves", "bush", "shrub", "oak_", "elm_", "willow", "poplar", "spring", "bougain", "mangrove"}) || (card && has({"grass"}));
+    if (!evergreen && !leafy) return tree_effect ? Plant::leafy : Plant::none; // (an unnamed texture on a tree effect)
+    if (!card && !has({"hedge", "bush"})) return has({"tree", "oak_", "elm_", "willow", "leafy", "paperbark", "schinus"}) ? Plant::wood : Plant::none;
+    return evergreen ? Plant::evergreen : Plant::leafy;
+}
+
 std::vector<CullRun> cull_runs(const VisualMapData& data, std::uint32_t first, std::uint32_t count, std::uint32_t vertex_base, bool solid_only) {
     if (std::size_t{first} + count > data.opaque_indices.size() || count % 3) throw std::invalid_argument("Cull runs outside the opaque indices");
     std::vector<CullRun> runs;
@@ -210,6 +230,9 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
             if (m.host_mask_layout == 1) v.reserved[0] |= visual_material_flags::host_detail_graph_mask; // reserved[0]'s top bit
         };
         apply_detail();
+        // ==== foliage season ==== a Skate It material (no retail block; its texture is named by its guid) keeps its author's name
+        if (!m.retail && !m.host_dynamic_lit && m.textures[0] && m.textures[0] <= map.textures.size() && map.textures[m.textures[0] - 1].name.starts_with("0x"))
+            v.flags |= static_cast<std::uint32_t>(plant_kind(m.name, v.alpha_mode != 0u, false)) << visual_material_flags::plant_shift;
         if (!m.retail) continue;
         const auto texture = [&](std::string_view role) {
             const auto* b = m.retail->binding(role);
@@ -262,6 +285,15 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
                         [](const auto& parameter) { return parameter.name == "__world_water_horizon"; }))
             v.flags |= visual_material_flags::water_surface | visual_material_flags::water_horizon | visual_material_flags::water_ocean;
         v.family = m.retail->family;
+        // ==== foliage season ==== what it grows (map.frag host_season)
+        if (!(v.flags & (visual_material_flags::dynamic_lit | visual_material_flags::colorize))) {
+            std::string_view name;
+            for (const std::string_view role : {"transparent", "diffuse"}) // (the diffuse wins)
+                for (const auto& p : m.retail->parameters)
+                    if (p.name == role && !p.values.empty() && !p.values.front().empty()) name = p.values.front();
+            const bool tree_effect = v.family == 9u || v.family == 10u;
+            v.flags |= static_cast<std::uint32_t>(plant_kind(name, tree_effect || v.alpha_mode != 0u, tree_effect)) << visual_material_flags::plant_shift;
+        }
         // REFERENCE state: Skate 2 simple_materials.wgsl foliage_colour; S3 native state pending.
         if(v.family==9u||v.family==10u||m.retail->shader=="environmentsimple.alphatest")v.alpha_cutoff=30.f/255.f;
         if(m.native_world_params){v.reserved[1]=m.native_world_params;v.flags|=visual_material_flags::native_world;if(v.family==40u)v.flags|=128u;if(v.family==9u||v.family==10u)v.flags|=256u;}
@@ -847,7 +879,7 @@ void finish_clusters(const VisualMapData& data, const std::vector<std::uint32_t>
             c.alpha_prepass = !c.never_cull && v.alpha_mode == 1u && v.family != host_family_glare && v.family != host_family_godray &&
                               (v.flags & (visual_material_flags::water_surface | 128u | visual_material_flags::skate2_sky | visual_material_flags::skate2_decal |
                                           visual_material_flags::dynamic_lit | visual_material_flags::hair_passes | visual_material_flags::host_detail)) == 0u &&
-                              ((v.flags >> 16) & 255u) == 0u && (!native || (m < data.native_diffuse_alpha.size() && data.native_diffuse_alpha[m] != 0u));
+                              visual_material_flags::look_slot(v.flags) == 0u && (!native || (m < data.native_diffuse_alpha.size() && data.native_diffuse_alpha[m] != 0u));
         } else c.full_class = true;
     }
     std::sort(clusters.begin(), clusters.end(), [](const DrawCluster& a, const DrawCluster& b) { return a.first < b.first; });
@@ -857,7 +889,7 @@ void finish_clusters(const VisualMapData& data, const std::vector<std::uint32_t>
 bool plain_world_material(const VisualMaterial& v, std::span<const std::uint32_t> row) {
     namespace f = visual_material_flags;
     constexpr std::uint32_t allowed = f::decal_clamp | f::decal_shader | f::two_sided | f::native_frame | f::native_world | f::culls_back | f::skate2_lightmap |
-                                      f::decal2_uv | f::tree_animate | 256u; // (256: a tree's inputs, build_visual_map)
+                                      f::decal2_uv | f::tree_animate | f::plant_mask | 256u; // (256: a tree's inputs, build_visual_map)
     if (row.size() < 96 || v.alpha_mode > 1u || !v.lightmap || !(v.flags & f::native_world) || (v.flags & ~allowed) || !v.reserved[1]) return false;
     // the families map.frag treats on their own: glass, water, the sea's fake reflections, the sky and its cards, the HOST ones
     if (v.family == 13u || v.family == 16u || v.family == 30u || v.family == 32u || (v.family >= 40u && v.family <= 45u)) return false;

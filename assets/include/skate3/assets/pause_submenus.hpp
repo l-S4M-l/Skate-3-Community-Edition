@@ -646,7 +646,7 @@ public:
     // ==== online chat ==== title_id may be a literal ("#Lobby Chat": the text after '#', not localized).
     void cancel() { done_ = true; } // the owner takes the prompt down: no more keys, nothing accepted
     bool entering() const { return RetailScreen::is_open() && !done_; } // false once A / B has been taken (the outro)
-    void type(char c) { key(TextKey{TextKey::Kind::character, c}); }
+    void type(char32_t c) { key(TextKey{TextKey::Kind::character, c}); }
     // One typed key (a character, an editing key, a clipboard key): ignored unless entering().
     void key(const TextKey&, const TextClipboard& = {});
     const TextEdit& edit() const { return edit_; }
