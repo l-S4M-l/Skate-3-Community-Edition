@@ -8926,6 +8926,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // the graphs as 100/200 with the ballistic time-to-land).
         enum class Air{ground,takeoff,air,grind,wipeout,plant,biped,grind_trick} air=Air::ground; // grind: the grind states 400..405 / 701; wipeout: WipeoutGround 300; ==== plants ==== plant: 600..602; ==== offboard ==== biped: 500 / 502
         bool camera_force_reset=false;
+        bool camera_start_clean=false; // ==== demo start ==== with a clean teleport's camera reset: what the reset leaves
         std::uint64_t launch_tick=0,takeoff_tick=0;float launch_y=0.f,air_max_y=0.f,best_rise=0.f;
         std::string last_state,last_tree,last_attributes,last_intents;
         std::string last_action_state;
@@ -11295,7 +11296,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(respawn_deck)drop_at(*respawn_deck);else drop();
                     graph->reset_host_trackers();camera_force_reset=true;
                     if(std::exchange(teleport_clean,false)){tp_diag::shown=0; // ==== demo start ==== nothing of the run before it is left
-                        graph->start_clean();if(camera_rig)camera_rig->restart_shake();
+                        graph->start_clean();camera_start_clean=true;
                         if(tp_diag::mask()&8u){prepared_jump={};deck_wobble={};deck_wobble_sample={};ground_history={};time_without_wheels_7692=0.f;time_since_input_1348=0.f;speed_state={};
                             live_up_544={0.f,1.f,0.f};wheel_line_up=processed_up_544={0.f,1.f,0.f,0.f}; // (this tick's end hands them to the next: the old spot's slope)
                             slide_state={};revert_state={};known_air={};grind_air={};landing_adjust={};physics_air={};ground_state={};ground_state.human_player_2724=true;manual_state={};}
@@ -15920,6 +15921,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 camera_rig->set_host_shake(t.on&&t.tune_on(Tune::no_speed_fx)?0.f:t.tune_ratio(Tune::shake_mult),t.tune_ratio(Tune::shake_speed),
                                            t.tune_ratio(Tune::offboard_v_speed),t.tune_ratio(Tune::far_cam));
                 camera_rig->set_host_orbit(t.tune_ratio(Tune::offboard_h_speed));}
+            if(std::exchange(camera_start_clean,false))camera_rig->start_clean();
             camera_rig->update(s,static_cast<float>(lab.timestep()));camera_current=camera_rig->view();
             camera_current.fov_y=playtest_config::scaled_fov(camera_current.fov_y,g_session_fov_percent.value_or(fov_percent));
             if(realistic_now.on&&realistic_now.camera_fov!=1.f)camera_current.fov_y=std::min(2.f*std::atan(std::tan(camera_current.fov_y*0.5f)*realistic_now.camera_fov),2.96f); // ==== Realistic Mod ==== field of view (as scaled_fov: the tangent scaled) // ==== field of view ==== Video Settings (100 = TU3)
@@ -16501,6 +16503,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             else if(pad_reads_per_tick)std::cout<<"PAD_POLL once per game tick, as TU3 (the game timer's rate: 60 a second, 61.5 with online_speed; the same clock while the game is held) (config.ini [dev] pad_poll_hz 60)\n";
             else std::cout<<"PAD_POLL "<<pad_poll_hz<<" reads a second on a plain clock (config.ini [dev] pad_poll_hz)\n";
         }
+        double demo_unseen_seconds=0.; // ==== demo start ==== the ticks a frame ran unseen just before a clip, for the HUD's clock
         double accumulator = session.active?lab.timestep():0.0; // publish a gameplay pose before revealing a newly entered Free Play session
         // ==== run end at real time ==== the local run's end timer counts (was / held at 60 Hz), and its ticks and seconds for the log
         bool run_end_was=false,run_end_hold=false;double run_end_seconds=0.;auto run_end_tick=lab.ticks();
@@ -16974,7 +16977,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             round_now.bounds=online_bounds_active?online_bounds_name:std::string();
             if(std::exchange(demo_start_unnoted,false)){ // ==== demo start ==== (before the tick: a round's teleport is the next tick's)
                 for(const auto& [id,rows]:demo_props_now()){auto& noted=demo_props_noted[id];float off=0.f;
-                    for(std::size_t r=0;r<4;++r)for(std::size_t k=0;k<3;++k)off=std::max(off,std::fabs(rows[r][k]-noted[r][k]));
+                    for(std::size_t line=0;line<4;++line)for(std::size_t k=0;k<3;++k)off=std::max(off,std::fabs(rows[line][k]-noted[line][k]));
                     if(off<1e-4f)continue; // (0.1 mm: a street object's rows change in the last bits as it comes and goes)
                     noted=rows;history.note(replay::demo::Note{demo_tick,"start_prop",demo_prop_place(id,rows,' ')});}
                 history.note(replay::demo::Note{demo_tick,"start","1"});}
@@ -18156,7 +18159,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         }
         auto previous = std::chrono::steady_clock::now();
         if(preloader){loading_host->report_loading();preloader.reset();loading_host=nullptr;}
-        if(showed_loading&&menu&&menu->has_loading_screen()&&!demo_started_at){menu->begin_loading_outro();menu->frame(viewer,0,0.0);} // ==== demo start ==== (its clip begins before the screen is gone: cut)
+        if(showed_loading&&menu&&menu->has_loading_screen()&&!demo_render){menu->begin_loading_outro();menu->frame(viewer,0,0.0);} // (a render: the run-up is a few frames long, the screen was still going when its clip began)
         unsigned transition_frames=0;double transition_max_ms=0.;
         std::vector<BodyTransform> scene_board_rest;
         if(scene_picker){const auto bodies=lab.bodies();for(std::size_t n=0;n<bodies.size();++n)scene_board_rest.push_back(viewer::host::interpolate_body(bodies[n],bodies[n],1.f,static_cast<std::uint32_t>(n+1),true));}
@@ -21724,7 +21727,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(mods_wheel!=0.f)menu->chat_box().scroll(mods_wheel>0.f?3:-3); // ==== chat box ==== its history (open only)
                 }
                 if(assets::hud_editor_has_pad())menu_buttons=0; // ==== Movable HUD ==== the layout editor has the pad (Start does not pause over it)
-                {const skate3::viewer::frame_profile::Scope profile_hud(skate3::viewer::frame_profile::hud);menu->frame(viewer,menu_buttons,options.screenshot?1.0/60.0:frame_seconds);} // HOST diagnostic scope
+                {const skate3::viewer::frame_profile::Scope profile_hud(skate3::viewer::frame_profile::hud);menu->frame(viewer,menu_buttons,options.screenshot?1.0/60.0:frame_seconds+std::exchange(demo_unseen_seconds,0.));} // HOST diagnostic scope
                 if(pad_trace){ // ==== pad poll rate ==== each button press the menus got (their `pressed`: down now, up last frame)
                     if(const WORD pressed=static_cast<WORD>(menu_buttons&~pad_trace_menu_buttons))
                         std::cout<<"PAD_MENU frame "<<viewer.presented_frames()<<" read "<<pad_reads<<" pressed 0x"<<std::hex<<pressed<<std::dec
@@ -22994,14 +22997,17 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // ==== demo files ==== playback: the recorded rows feed the ticks, at game speed
                 // --demo-verify: the same playback with nothing to watch, so as many ticks a frame as there are
                 const std::uint64_t clip_start=demo_file->header.clip?demo_file->header.clip->first:0; // ==== demo files v2 ==== before it: unseen, fast
-                while ((demo_verify || demo_tick < clip_start || accumulator >= step) && steps < (demo_verify || demo_tick < clip_start ? 600 : 8) && !demo_hold && !g_demo_again) {
+                // ==== demo start ==== the last 5 s of it half a second a frame, and the HUD is told: its movies go by frames, so the trick text of
+                // the run-up was still up when the clip began (not in Party Play: its screens wait on that clock)
+                const auto near_clip=[&]{return !demo_verify&&demo_tick<clip_start&&demo_tick+replay::demo::start_settle>=clip_start&&party_play_arg.empty();};
+                while ((demo_verify || demo_tick < clip_start || accumulator >= step) && steps < (near_clip() ? 30 : demo_verify || demo_tick < clip_start ? 600 : 8) && !demo_hold && !g_demo_again) {
 #if defined(SKATE3_HAS_MISSIONS)
                     if(const auto* due=demo_party_pending()){ // ==== demo files v2: Party Play ==== the frame applies the party's event before this tick
                         const bool can=menu&&!party_play_arg.empty()&&options.game_big_dir&&(due->kind=="party_start"?!party:party&&party->running());
                         if(can)break;
                         std::cout<<"DEMO party event tick "<<demo_tick<<": "<<due->kind<<" not applied (no party to take it)\n";++demo_next_party_note;continue;}
 #endif
-                    const bool before_clip=demo_tick<clip_start;
+                    const bool before_clip=demo_tick<clip_start;if(near_clip())demo_unseen_seconds+=step;
                     if(!demo_played_tick()){demo_done=true;demo_report();demo_notice_text=!demo_unverifiable().empty()?"Demo ended: not verifiable":demo_first_difference?"Demo ended: not verified"
                         :"Demo ended: verified"+replay::demo::mod_option::with_text(demo_options_ran)+(demo_seal_warning.empty()?"":", but not sealed");break;}
 #if defined(SKATE3_HAS_SKATER_DRIVES)

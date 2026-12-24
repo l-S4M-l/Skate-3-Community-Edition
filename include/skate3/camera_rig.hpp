@@ -192,7 +192,9 @@ public:
     // speed (the right stick off the board), x the distance at speed (blended in from 10 to 20 m/s). 1 = TU3.
     void set_host_shake(float amplitude, float frequency, float free_cam_elevation, float far);
     void set_host_orbit(float rate); // x the off-board orbit's turn rate (the right stick; 1 = TU3)
-    void restart_shake(); // ==== demo start ==== the shake's clock back at 0 (a camera reset leaves it running)
+    // ==== demo start ==== what a camera reset leaves of the run before it, as at the map load: the shake's clock, the wall avoidance's
+    // trail and its queries' turns
+    void start_clean();
     const CameraView& view() const { return view_; }
     const std::array<CamVec, 3>& basis() const { return basis_; } // right, up, at (camera frame, before the viewer's yaw/pitch/roll split)
     float fov_degrees() const { return fov_degrees_; }
