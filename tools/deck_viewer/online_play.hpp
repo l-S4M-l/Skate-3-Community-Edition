@@ -2464,6 +2464,7 @@ private:
             if (m.user_id != user_id_) {
                 std::cout << "ONLINE custom items of " << name_of(m.user_id) << ": " << m.items.size() << '\n';
                 items_.manifest(m.user_id, m.items);
+                refresh_look(m.user_id); // ==== custom items shadowban ==== the items it lists no longer, or ones already here
             }
             break;
         case K::Upload:

@@ -37,6 +37,28 @@ NO BALD SPOT IN A CAP'S OPENING (2026-12-24, branch `hat-bald-spot` from CE main
   cloth the head pokes through.
 - NOT checked: riding with it, online, the user's own skater.
 
+CUSTOM ITEMS SHADOWBAN: A MARKED PLAYER'S CUSTOM STUFF REACHES NO ONE (2026-12-23, branch `item-shadowban` from CE main 7fb99742,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-tournament`; online session; user: "allow us to mark a player to not be allowed to show custom stuff
+  like textures meshes")
+- A fifth ban on the server's moderation page, "Custom Items Shadowban": everyone else sees the player in the game's own clothes, without their
+  pack items, characters, logos, tattoos, deck and grip pictures. At once during a game, and for later joiners. The player is told nothing.
+  Like the other shadowbans it holds an address, can be lifted, and has a file (`custom-items-shadowbans.json`).
+- Server: Rust port branch `item-shadowban` (worktree `.CLAUDE WORKSPACES\skate2-item-shadowban`, from upstream d1e681a, d8338a8 + 2efa565). It
+  needs Wispp's server to run it. It merges cleanly with the tournament PR (#51).
+- Game: a pack item received earlier in the session was drawn on any player whose look named it. Now only on a player whose manifest lists it.
+  Older builds leave such an item on until restarted; what they had not received they never get.
+- How it works: research/ONLINE.md "Custom items shadowban".
+- Checked: the game builds without warnings, ctest 273 / 273 (-E world_query_candidate); server tests 202, with the tournament branch merged in 220.
+- Checked with two hidden games on a local server (the branch's code built as 0.3.8, the release this game signs in to), one player in pack items
+  with meshes of their own and pictures on arms and deck: marked on the moderation page, the watcher's game rebuilt that skater without them
+  (15,070 vertices and 2 pictures to 7,412 and none); lifted, all of it came back. The page was looked at.
+- NOT checked: pictures of the marked skater (one before the mark only; scratchpad s1\items\e2e.py takes them), a full custom character, two
+  players at different addresses (both test games share 127.0.0.1, so both were marked), an older build of this game.
+- Upstream's code is versioned 0.3.9 now, not released yet (2026-12-23; latest release 0.3.8). Its servers will turn this game away until
+  `_online_release_default` (online/CMakeLists.txt) says 0.3.9 too.
+- Merged into CE main (2026-12-24, user: "Merge and pr"); main had not moved, so the merged code is the tested code. Not pushed.
+- The server part is pushed to the fork and open to Wispp as https://github.com/skate6743/skate2-rust-port/pull/52.
+
 SKATE 1'S S.K.A.T.E. GAMES IN PARTY PLAY AND ONLINE (2026-12-23, branch `skate1-skate` from CE main 0e7c24f8, worktree
   `.CLAUDE WORKSPACES\skate3-ce-tournament`; online session; user: "add the skate 1 skate challenges")
 - Nine more S.K.A.T.E. games, San Van's part of the S.K.A.T.E. list on both maps, in the Game row's Skate 1 and in Select Random: Skate Plaza,
