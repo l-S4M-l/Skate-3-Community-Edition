@@ -41,7 +41,8 @@ CUSTOM ITEMS SHADOWBAN: A MARKED PLAYER'S CUSTOM STUFF REACHES NO ONE (2026-12-2
   players at different addresses (both test games share 127.0.0.1, so both were marked), an older build of this game.
 - Upstream's code is versioned 0.3.9 now, not released yet (2026-12-23; latest release 0.3.8). Its servers will turn this game away until
   `_online_release_default` (online/CMakeLists.txt) says 0.3.9 too.
-- Not merged, nothing pushed.
+- Merged into CE main (2026-12-24, user: "Merge and pr"); main had not moved, so the merged code is the tested code. Not pushed.
+- The server part is pushed to the fork and open to Wispp as https://github.com/skate6743/skate2-rust-port/pull/52.
 
 SKATE 1'S S.K.A.T.E. GAMES IN PARTY PLAY AND ONLINE (2026-12-23, branch `skate1-skate` from CE main 0e7c24f8, worktree
   `.CLAUDE WORKSPACES\skate3-ce-tournament`; online session; user: "add the skate 1 skate challenges")
