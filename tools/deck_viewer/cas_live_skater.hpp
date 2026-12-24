@@ -398,6 +398,9 @@ public:
     // slow or busy disk
     static inline std::atomic<int> read_delay_ms = [] { char* e = nullptr; std::size_t n = 0; const int v = _dupenv_s(&e, &n, "SKATE3_CAS_READ_DELAY_MS") == 0 && e ? std::atoi(e) : 0; std::free(e); return v; }();
 
+    // ==== waists ==== (waist_fit_tests) builds with the shapes alone, no pictures
+    static inline bool shapes_only = false;
+
 private:
     using Geometry = std::shared_ptr<const assets::CasPartGeometry>;
     static bool board_slot(std::string_view s) { return s == "SkateBoard" || s == "SkateTruck" || s == "SkateWheel"; }
@@ -1250,7 +1253,7 @@ private:
                 continue;
             }
             outdated();
-            try {
+            if (!shapes_only) try {
                 const auto m = material(r, p, *g);
                 const auto first = maps.size();
                 maps.insert(maps.end(), m->maps.begin(), m->maps.end());

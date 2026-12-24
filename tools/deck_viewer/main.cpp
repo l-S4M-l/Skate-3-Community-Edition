@@ -987,7 +987,9 @@ static void cosmetic_preview_frame(viewer::DebugViewer& viewer){
     if(!p.dressed){
         // the item: a custom one, or (--cosmetic-thumbnail-retail) a retail part by its Edit Skater picture name, <model>_<material>
         // (fe/cas/<gender>/<slot>/<name>.rx2), so the picture can be set beside the retail one of the same item
-        const assets::cac::Part* part=nullptr;std::string name,slot,what;
+        const assets::cac::Part* part=nullptr;std::string name,slot,what;std::vector<std::string> worn;
+        const auto coded=[&](const std::string& code){const auto colon=code.find(":0x");
+            return code.starts_with("0x")&&colon!=std::string::npos?cas.parts.find(code.substr(2,colon-2),code.substr(colon+3)):nullptr;};
         if(p.retail.empty()&&p.item>=items.size()){
             const auto& m=styles[p.item-items.size()];
             for(const auto& q:cas.parts.parts)if(q.model==hex(m.model)){part=&q;break;}
@@ -996,12 +998,27 @@ static void cosmetic_preview_frame(viewer::DebugViewer& viewer){
             const auto& c=items[p.item];
             part=cas.parts.find(hex(c.model),hex(c.material));name=c.name;slot=c.slot;what=c.model_name+(c.pbr?" (PBR)":"");
         }else{
+            // ==== waists ==== "<item>+<item>..@<turn>/<height>/<pose>": dressed in more than one, seen from there (degrees), in that clip. An item
+            // may also be its code, 0x<model>:0x<variant>, and "bare" a bare torso
             name=p.retail[p.item];
+            if(const auto at=name.find('@');at!=std::string::npos){
+                std::stringstream view(name.substr(at+1));std::string cell;
+                if(std::getline(view,cell,'/')&&!cell.empty())p.turn=std::strtof(cell.c_str(),nullptr);
+                if(std::getline(view,cell,'/')&&!cell.empty())p.elevation=std::strtof(cell.c_str(),nullptr);
+                p.pose=std::getline(view,cell,'/')?cell:std::string();
+                name.resize(at);
+            }
+            if(const auto plus=name.find('+');plus!=std::string::npos){
+                std::stringstream more(name.substr(plus+1));
+                for(std::string w;std::getline(more,w,'+');)worn.push_back(w);
+                name.resize(plus);
+            }
             // ==== marquee items ==== "s2_<name>" / "s1_<name>": Skate 2's / Skate 1's marquee item of that picture name
             using Source=assets::CosmeticSource;
             const Source game=name.starts_with("s2_")?Source::skate2:name.starts_with("s1_")?Source::skate1:Source::marquee;
             const std::string tail="/"+(game==Source::marquee?name:name.substr(3));
-            for(const auto& q:cas.parts.parts){
+            part=coded(name);
+            if(!part)for(const auto& q:cas.parts.parts){
                 if(game==Source::marquee?q.marquee&&q.source!=Source::marquee:!q.marquee||q.source!=game)continue;
                 if(q.thumbnail.size()>=tail.size()&&q.thumbnail.ends_with(tail)){part=&q;break;}
             }
@@ -1023,6 +1040,11 @@ static void cosmetic_preview_frame(viewer::DebugViewer& viewer){
             char* e=nullptr;std::size_t n=0;
             if(_dupenv_s(&e,&n,"SKATE3_PREVIEW_BODY")==0&&e&&*e){cas.set_body(std::string_view(e)=="skate1"?assets::CosmeticSource::skate1:assets::CosmeticSource::skate2);++cas.revision;}
             std::free(e);
+        }
+        for(const auto& w:worn){ // ==== waists ==== what else it is worn with (above)
+            if(w=="bare"){cas.record=cas.built();if(!cas.bare_torso())cosmetic_preview_log("no bare torso");}
+            else if(const auto* q=coded(w)){cas.record.installed[static_cast<std::size_t>(q->slot)]=static_cast<int>(q-cas.parts.parts.data());++cas.revision;}
+            else cosmetic_preview_log("no item "+w);
         }
         { // HOST diagnostic SKATE3_PREVIEW_HAIR_COLOUR=#RRGGBB: the new skater's hair colour (==== hair depth ==== checks on a dyed cut)
             char* e=nullptr;std::size_t n=0;
