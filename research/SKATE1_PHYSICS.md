@@ -167,7 +167,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 53 | After a switch between forwards and fakie the lean creeps to the new side for 40 ticks. 82809568 | It does not | The body rolls over instead of snapping | no |
 | 54 | Forwards or fakie is only decided on the ground and in two kinds of grinds; rolling slower than 0.5 m/s it takes 0.2 s, after a teleport 1 s. 82804FC8 | Also in one more state. 82BB2330 | Small | yes (82AB45A0) |
 | 55 | **Pushing** answers to a new press, once; no push by itself, none kept for later, and nothing holds the push or the brake back. 82419F18 | A press counts for 0.3 s, an option pushes for the player, two buttons at once cancel, some states block both. 825999F0 | Holding the button does not repeat an early press | no; only the push by itself is Skate 3's alone |
-| 95 | **How fast a push is** comes from how far the clip's root moves in a tick. 82673780 | The same code (82BDA0D0), but its clips are packed finer | In Skate 2 the same gap makes a held first push about 1 m/s weaker than with Skate 3's clips; Skate 1's is not known. NOT BUILT, section 4 | row 48 |
+| 95 | **How fast a push is** comes from how far the clip's root moves in a tick. 82673780 | The same code (82BDA0D0), but the packing of its clips bends the root's way | Skate 1 does not pack the root: its push speeds up by the same amount every frame. The end speed is nearly the same. `ANIMATION_DECODER.md`, "Skate 1's clips" | row 48 |
 | 56 | The crouch for a pump of its own has one height at all speeds, and very small crouches count. 82813838, 82813A7C | Height by speed, nothing below 0.005. 82BB7DA0 | Small | no |
 | 77 | Which side the skater stands turns the lean round after the filters. 828093A0 | Before them. 82DEFF68 | When it changes the lean jumps in the filters of Skate 3 and is handed over by row 53 here | no |
 | 78 | Holding Y or the right bumper counts as no input. 8241A970 | As input. 8259A6C0 | The board slows a touch earlier. Tiny | row 40, for Y |
@@ -282,8 +282,6 @@ from both sides. Four of its 270 clip names are not in Skate 3's bank; three hav
 
 **Open, and it changes the skating**
 - **The board turns by itself** (row 67). Skate 1's own solver does the same on the same ticks (section 7). OPEN only: no run of the real game to compare a whole ride with.
-- **The root of the push clips** (row 95). Skate 1 packs every clip with a codec it calls 3. The VBR decoder that reads Skate 2's and Skate 3's refuses all 865 clips
-  the games share at equal length, so Skate 1's needs a decoder read from its own code. Until then its pushes run on Skate 3's roots.
 
 **Open** (none of them is known to change the skating)
 - The scale 8268BA5C puts on the deck's spin when he touches the ground: the part's inertia, or only the older engine's units.
@@ -350,7 +348,7 @@ follows the order of its own map data, which Community Edition's grind data does
 same push and CE has nothing that asks for it in either game. Left on stock because Skate 1 has no such thing: plants, the stick in a bail pose, the get-off button.
 
 Braking after 10 s without input is in Skate 1's action graph too (`NoInputBrake`: over 10.0 s, starts above 5.0, ends below 0.5) and it counts the time as
-Skate 2 does (8262F2C0): `graph_skater.cpp` `time_since_last_input` is `!= skate3`.
+Skate 2 does (8262F2C0). All three games do it: `GraphSkater::set_idle_brake`, for every set.
 
 ## 6. Noticed in Community Edition, not changed
 
