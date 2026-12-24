@@ -2654,7 +2654,7 @@ private:
             }
             std::cout << "ONLINE challenge option " << int(m.code) << " = " << m.value << '\n';
             if (m.code == net::option::PHYSICS_SET && in_game_) { // ==== skate 1 / 2 physics ====
-                const auto set = static_cast<PhysicsSet>(std::min<std::uint32_t>(m.value, 3)); // (3: a set this build does not know, which can_run refuses)
+                const auto set = static_cast<PhysicsSet>(std::min<std::uint64_t>(m.value, 3)); // (3: a set this build does not know, which can_run refuses)
                 const auto asked = std::exchange(physics_set_asked_, std::nullopt);
                 if (!physics_here_.can_run(set)) { // the server lets no such player in: never skate on other physics than the rest
                     say("That game uses physics this game cannot run");
