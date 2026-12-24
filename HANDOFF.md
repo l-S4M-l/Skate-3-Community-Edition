@@ -22,6 +22,15 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PLAYTEST 303110 (2026-12-24, CE main 4548460a; user: "make a playtest that can run on 3.9 and current like we did before")
+- build-dist\playtest refreshed in place, signed (build-dist\sce-release-303110.sig). Notes since v.0.5.1: build-dist\discord-303110.md (two
+  messages). Not zipped, nothing pushed. Holds everything on main, the game side of tournaments and the Custom Items Shadowban too.
+- It joins servers built as 0.3.9 or 0.3.8 and no other version: a server released as 0.3.10 needs a new build.
+- Build 335803 of the same morning is BAD, do not hand it out: a 0.3.8 server refused it. build/playtest's CMake cache still held the last
+  switch-over's fallback 0.3.7; the fallback is no cache entry any more (4548460a).
+- Checked: launcher tests 310 / 310; the exe holds both releases' build secrets. With 335803, which differs only in the fallback: two games in
+  one Library Exit game on a local 0.3.9 server, the round loaded on both. NOT checked: 303110 itself in a running game, an older build
+  and this one together on a 0.3.8 server, the accented chat line there, by hand, the official server.
 ONE BUILD FOR THE 0.3.8 AND THE 0.3.9 SERVER (2026-12-24, branch `online-039` from CE main aac24e6b, worktree
   `.CLAUDE WORKSPACES\skate3-ce-tournament`; online session; user: "pulldown wispps new code in 3.9 and then make a playtest that can run on
   3.9 and current like we did before"). research/ONLINE.md "The switch-over build".
@@ -35,7 +44,8 @@ ONE BUILD FOR THE 0.3.8 AND THE 0.3.9 SERVER (2026-12-24, branch `online-039` fr
 - The build copies Graphics Overhaul's shipped looks into an emptied folder: `driftys-look.txt`, renamed in dd661e5c, stayed beside its new
   file and `mods_builtin` failed in every build folder older than that.
 - Checked: ctest (273 of 274, then `mods_builtin` and the online tests again after that fix, all pass). `skate3_online_probe` against local
-  servers: 0.3.9 signs in at once, 0.3.8 on the second try. NOT checked: two games together (the user was playing), the official server.
+  servers: 0.3.9 signs in at once, 0.3.8 on the second try. In games: the playtest entry above.
+- State: MERGED into CE main 98c91c60, with 4548460a on top (2026-12-24), not pushed.
 CUSTOM ITEMS SHADOWBAN: A MARKED PLAYER'S CUSTOM STUFF REACHES NO ONE (2026-12-23, branch `item-shadowban` from CE main 7fb99742,
   worktree `.CLAUDE WORKSPACES\skate3-ce-tournament`; online session; user: "allow us to mark a player to not be allowed to show custom stuff
   like textures meshes")
