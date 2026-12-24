@@ -1053,6 +1053,7 @@ void EditorScreen::timeline_key(int k) { // ProcessEditTimeLineInput 0x82612C28 
             instant_ = false;
             set_mode(kEditTimeline);
             movie_state(kMainEditMode);
+            play_sound("FE sound 0xDFFAA0FE"); // editor_a_button
             marker_ = -1;
             refresh_cursor();
         } else if (k == 18 || k == 19) { // D-pad left / right, on the press: the key jumps (no markers yet, so the clip's start / end)

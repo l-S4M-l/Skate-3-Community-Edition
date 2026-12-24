@@ -162,7 +162,9 @@ void check_dpad_jumps() {
     expect(editor.audio_cues == std::vector<std::string>{"FE sound 0xD7C5D294", "FE sound 0x6845CADE"}, "each jump has the game's sound");
     expect(editor.take().camera.count() == 1, "the jumps do not wake the instant replay's follow camera");
 
+    editor.audio_cues.clear();
     press(0x1000); // A: the edit timeline
+    expect(editor.audio_cues == std::vector<std::string>{"FE sound 0xDFFAA0FE"}, "instant replay: A has the game's sound");
     const double marker = scrub_back();
     press(0x0002); // a clip marker there
     expect(editor.take().camera.count() == 2, "a clip marker was set");

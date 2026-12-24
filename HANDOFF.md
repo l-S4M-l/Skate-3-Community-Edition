@@ -35,7 +35,8 @@ REPLAY EDITOR: D-PAD LEFT / RIGHT GO TO THE CLIP'S START / END (2026-12-24, bran
 - They only worked in the edit timeline (after A). The instant replay the editor opens on ignored them, or got the follow camera; the game
   jumps there too (0x82613988 cases 18 / 19): previous / next marker, which with no markers is the clip's start / end, with its two sounds.
 - The Advanced Editor's D-pad went between keys only and did nothing without any; the trim's start and end are stops now.
-- While a replay plays the D-pad does nothing, as in the game. skate 3 cpp has the same gap (assets/src/replay_editor.cpp), not fixed there yet.
+- A on that screen was silent (user: "Add it"; branch `replay-a-sound`): the game plays editor_a_button there (0xDFFAA0FE, 0x82613988 case 2).
+- While a replay plays the D-pad does nothing, as in the game. skate 3 cpp has the same fix (6fda4078).
 - Checked: `replay_editor_camera_tests` (check_dpad_jumps) fails on the old code and passes now, built from these files alone.
 - NOT checked: a full build and test run, the buttons in a running game.
 PLAYTEST 931377 (2026-12-24, CE main c3f339c2; user, about custom textures: "hurry up do it and then tell main to rebuild playtest ASAP").
