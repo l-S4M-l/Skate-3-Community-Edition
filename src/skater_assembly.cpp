@@ -69,6 +69,7 @@ void SkaterAssembly::update_extra_followers(){
     }
 }
 void SkaterAssembly::update_animation(const std::array<PoseWords,24>& pose,bool partial,std::uint32_t weight){update_skater_drives(drives,pose,partial,weight,reference_skater_spawn_candidate());}
+void SkaterAssembly::take_off_gravity(){for(unsigned i=0;i<24;++i){auto& b=state.parts[i].body;b[36]=b[37]=b[38]=b[43]=0;}}
 std::array<PoseWords,24> SkaterAssembly::mapped_bind_pose()const{
     const auto ops=reference_skater_spawn_candidate();const auto machine=listing::Machine{ops.vector};std::array<PoseWords,24> pose;
     for(unsigned i=0;i<24;++i)pose[i]=skater_frames::compose(machine,rig_.parts[i],physics_bone_frame(profile_.bones[i],ops));return pose;

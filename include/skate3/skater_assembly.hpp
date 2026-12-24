@@ -32,6 +32,9 @@ public:
     //82BE18B8 after target publication; centered extra capsules only.
     void update_extra_followers();
     void update_animation(const std::array<PoseWords,24>&,bool partial,std::uint32_t collision_weight);
+    // ==== skate 1 physics ==== On the board Skate 1 takes gravity off all 24 body parts for the coming step (82675DC4..E08, 826802B0);
+    // Skate 3 (82BDCB58) only 1/120 of it per unit of inverse mass, not ported. No other force acts on them.
+    void take_off_gravity();
     std::array<GpInstance,26> volumes()const;
     bool collision_enabled(unsigned part)const;
     // Per-part collision suppression requested by a physical state (grind

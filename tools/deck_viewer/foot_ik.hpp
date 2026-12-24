@@ -501,7 +501,7 @@ struct ContactInput {
     // Actual cached line tests Processed960 / 1008; they replace the retained
     // query only AFTER the previous query is consumed.
     std::array<std::optional<V4>, 2> current_contacts{};
-    ContactLine skate2_line{}; // Skate 2's own line instead of current_contacts; empty in Skate 3
+    ContactLine skate2_line{}; // Skate 2's own line instead of current_contacts, and Skate 1's (8267C1B8); empty in Skate 3
 };
 
 namespace detail {
@@ -814,7 +814,8 @@ inline std::optional<V4> solve_drives(std::size_t end_part, const V4& offset, fl
 inline std::array<bool, 4> update_drives(const std::array<LimbStatus, 4>& statuses, std::array<LimbFrames, 4>& frames,
                                          const std::array<LimbBinding, 4>& bindings, const Geometry& geometry,
                                          const std::array<Frame, 24>& original_animation, std::array<Frame, 24>& drives,
-                                         const Frame& world_to_animation, const AngleLimits& limits) {
+                                         const Frame& world_to_animation, const AngleLimits& limits,
+                                         const std::array<float, 2>& reach = {bits(0x3F4CCCCDu), 1.f}) {
     using namespace drive_detail;
     std::array<bool, 4> updated{};
     for (std::size_t limb = 0; limb < 4; ++limb) {
@@ -829,7 +830,7 @@ inline std::array<bool, 4> update_drives(const std::array<LimbStatus, 4>& status
         const V4 offset = subtract(endpoint, original_animation[driven][3]);
         // 82BF01DC..1F4: maximum root-to-target distances passed through f1
         // into 82BD41B0, not animation blend weights.
-        const float maximum_distance = limb < 2 ? bits(0x3F4CCCCDu) : 1.f;
+        const float maximum_distance = reach[limb < 2 ? 0 : 1];
         if (const auto residual = solve_drives(driven, offset, maximum_distance, geometry, original_animation, drives, limits)) {
             drives[binding.part] = target;
             add_translation(drives[binding.part], *residual);
@@ -857,12 +858,14 @@ struct Settings {
     // 82BED418 physicsdeck hashes EE1FD008 / 1DCB828B / 932190E7.
     float deck_half_width{}, deck_half_length{}, deck_total_half_length{};
     float deck_front_angle_degrees{}; // physicsdeck DeckFrontEndAngle (F9B732CA), authored degrees
+    // How far from the hip / shoulder a foot / hand is asked to be at most (82BF01DC..1F4, 82BD41B0).
+    std::array<float, 2> reach{bits(0x3F4CCCCDu), 1.f};
 };
 // post_contact.rs SettingsPost.
 struct SettingsPost {
     float minimum_board_up{}; // physics_animation/default layout 780 (PostIKMinYAxisVal)
     float wipeout_height{}, riding_height{}; // Global212 layout 412 / 416 (FeetRelativeHeight*)
-    float depth{0.3f}; // 82BF0F38: a foot further under the deck stays there; Skate 2 (829A5020) has no such limit
+    float depth{0.3f}; // 82BF0F38: a foot further under the deck stays there; Skate 2 (829A5020) and Skate 1 (82670E60) have no such limit
 };
 
 // 82BED418 class F2BD493E -> physics_skeletonik/default; each vector keeps its
@@ -890,12 +893,13 @@ inline Settings load_settings(const anim::StockCollections& d) {
     // FrontEndSize here; the deck collider's fan loop uses BackEndSize (distinct parameters).
     s.deck_total_half_length = d.real("physicsdeck", "default", "DeckFrontEndSize") + half_length;
     s.deck_front_angle_degrees = d.real("physicsdeck", "default", "DeckFrontEndAngle");
+    if (d.physics_set() == PhysicsSet::skate1) s.reach.fill(std::numeric_limits<float>::infinity()); // Skate 1 asks for the point as it is (8267C328, 82671128)
     return s;
 }
 inline SettingsPost load_post_settings(const anim::StockCollections& d) {
     return {d.real("physics_animation", "default", "PostIKMinYAxisVal"), d.real("animation", "default", "FeetRelativeHeightWipeout"),
             d.real("animation", "default", "FeetRelativeHeightOnDeck"),
-            d.physics_set() == PhysicsSet::skate2 ? std::numeric_limits<float>::infinity() : 0.3f};
+            d.physics_set() != PhysicsSet::skate3 ? std::numeric_limits<float>::infinity() : 0.3f};
 }
 
 // ==== hippy ==== SkeletonIK::FillPhysOut_FeetDeckInteraction 82BF22A0 (skate-core
@@ -997,7 +1001,7 @@ struct FootIkState {
         contact.skate2_line = input.skate2_line;
         contacts.update(limbs, frames, contact);
         return update_drives(limbs, frames, kLimbs, geometry, *input.original_animation, drives, input.world_to_animation,
-                             settings.angle_limits);
+                             settings.angle_limits, settings.reach);
     }
 };
 

@@ -125,6 +125,7 @@ struct FeedbackSettings {
     float small_object_mass{}, ground_plane_max_distance{}, ground_plane_max_angle{}, skater_scalar{}, ai_scalar{};
     V groin_offset{}, face_offset{};
     float groin_radius{}, face_radius{};
+    bool skate1 = false; // 8266B370: a part's own speed counts the same in a fall as on the board
 };
 struct ContactBody {
     std::uint32_t state_flags{};
@@ -258,7 +259,7 @@ public:
             const float weighted_force = vec::length(vec::scale(report.solved_vector, factor)) * (*in.part_weights)[part];
             const V part_velocity = (*in.velocities)[part];
             V own_velocity{};
-            if (in.ragdoll) own_velocity = vec::scale(vec::add(in.com_velocity, part_velocity), 0.5f);
+            if (in.ragdoll && !settings.skate1) own_velocity = vec::scale(vec::add(in.com_velocity, part_velocity), 0.5f);
             else if (in.offboard || in.entering_offboard) { own_velocity = in.com_velocity; own_velocity[1] = 0.f; }
             else own_velocity = vec::clamp_length(vec::scale(direction, vec::dot(part_velocity, direction)), reference_speed);
             const ContactBody& other = report.side_a ? report.body_b : report.body_a;

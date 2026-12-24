@@ -349,7 +349,7 @@ std::vector<std::uint8_t> deck_seed() {
     return out;
 }
 
-void write_board_profile(const AttribDatabase& db, std::vector<std::uint8_t> seed, const fs::path& out, std::ostream* log) {
+void write_board_profile(const AttribDatabase& db, std::vector<std::uint8_t> seed, const fs::path& out, std::ostream* log, bool skate1) {
     using namespace skate3::research;
     const auto value = [&](const char* cls, const char* name) -> const AttribValue& {
         const auto* c = db.find_collection(cls, "default");
@@ -390,7 +390,8 @@ void write_board_profile(const AttribDatabase& db, std::vector<std::uint8_t> see
     // Solver iterations = Simulation+176, written by 82763E00: 50 for owner mode 3, else 25. Callers 8275DF14..30 pass mode 3
     // when the owner byte +16 is 0 (the state observed live); the constructor 82AE4A30 default is also 50. RWMaxIterations is
     // never read into +176.
-    const std::uint32_t iterations = 50;
+    const std::uint32_t iterations = skate1 ? value("physics", "RWMaxIterations").as_u32() : 50;
+    if (iterations == 0 || iterations > 1000) throw std::runtime_error("Bad attribute physics.RWMaxIterations");
     for (unsigned j = 0; j < 4; ++j) bytes[bytes.size() - 4 + j] = static_cast<char>((iterations >> (j * 8)) & 255);
     // Physics/default layout +0x20 recovered in TRIANGLE_FEATURES.md.
     const auto tolerance = value("physics", "TriangleEdgeCullingTolerance").as_u32();

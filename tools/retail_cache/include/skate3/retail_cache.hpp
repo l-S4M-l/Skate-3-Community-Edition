@@ -60,8 +60,9 @@ void write_skater_profile(const assets::AttribDatabase& db, const std::string& p
 void write_skater_rig(const std::filesystem::path& stock_root, const std::string& phys_tpose, const std::filesystem::path& rig_out,
                       const std::filesystem::path& parents_out);
 std::vector<std::uint8_t> deck_seed();  // S3DECK01 bytes
+// `skate1`: the solver passes of a tick are the data's, as Skate 1 counts them (82626B60, 82B3A438); Skate 3's are the program's.
 void write_board_profile(const assets::AttribDatabase& db, std::vector<std::uint8_t> deck_seed, const std::filesystem::path& out,
-                         std::ostream* log = nullptr);
+                         std::ostream* log = nullptr, bool skate1 = false);
 void write_camera_profile(assets::AttribDatabase& db, const std::filesystem::path& out, std::ostream* log = nullptr);
 // group|recipe|label|initial|regular|collection per characters_marquee record whose parent is pro_skaters ("pro") or ip ("other"),
 // with a recipe and Hash_95E4332C22316FF9 set (inherited fields resolved), sorted by recipe: what export_freeplay_roster.py wrote.

@@ -32,7 +32,7 @@ using Bytes = std::vector<std::uint8_t>;
 
 namespace {
 // Bump when an older set's numbers land differently, so its cached profiles are rebuilt.
-constexpr const char* kVersion = "physics-data 1";
+constexpr const char* kVersion = "physics-data 2";
 constexpr float kNever = 1.0e6f; // far above any speed (m/s) or drop (m) the game has, small enough to square
 
 // The classes the skating reads (section 5 of the research file). Camera: Skate 2 only, Skate 1's camera has no camera_shots at all.
@@ -484,7 +484,7 @@ retail_cache::Paths ensure(PhysicsSet set, const fs::path& game_big_dir, const f
         auto db = overlay(set, db_big, *old.db);
         skate3::io::ifstream tpose(stock.phys_tpose, std::ios::binary); // Skate 3's skater and rig, on the older game's numbers
         retail_cache::write_skater_profile(db, std::string(std::istreambuf_iterator<char>(tpose), {}), p.skater_profile);
-        retail_cache::write_board_profile(db, retail_cache::deck_seed(), p.board_profile);
+        retail_cache::write_board_profile(db, retail_cache::deck_seed(), p.board_profile, nullptr, set == PhysicsSet::skate1);
         retail_cache::write_camera_profile(db, p.camera_profile);
     }, log);
     const auto p = retail_cache::paths(own);
