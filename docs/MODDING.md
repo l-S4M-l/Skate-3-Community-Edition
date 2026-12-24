@@ -842,8 +842,8 @@ An HD texture pack is larger copies of Skate 3's own textures: the ground, walls
 Install the .sce in the launcher and keep it enabled; switch it off there and the game's own textures are back at the next launch.
 
 The pictures are locked to your game: each one opens only with the texture it stands for, read from your own Skate 3 files when a map
-loads. Without those files, or with a changed one, the game uses its own texture and carries on. It needs more video memory and disk space
-than the plain game.
+loads. Without those files, or with a changed one, the game uses its own texture and carries on. The whole game's pack takes 7.2 GB of disk
+space and up to 0.9 GB more video memory than the plain game.
 
     info.json, thumb.png
     mod/*.s3hd                      one or more pack files (made with skate3_hd_textures and tools/hd_textures/upscale.py)

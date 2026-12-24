@@ -60,6 +60,11 @@ that its broad colour (over 8 texels) is the original's again (a model may shift
 model took out came back as a grain); alpha (gloss, or a cut-out's edge) is enlarged with a bicubic
 filter, never the model. 4x, at most 2048 pixels a side (a 1024 texture gets 2x).
 
+Every finished picture was shrunk back and compared with the original (2026-12-24): typically 1.4 of 255 off a texel, broad colour under 1. The
+model had smoothed strong grain too (asphalt, gravel, rough walls: up to 20 of 255), and such ground looks flat from a distance, so `with_grain`
+puts back what is missing where that is over 4 of 255 on average: 620 pictures, from 7.1 off to 3.9. Three pictures of soft edges (lights, a
+patch, hair on skin) came out with hard ones and are left to the game (`SOFT`).
+
 The model: PBRify's `4x-PBRify_UpscalerV4` (made for game textures; the PBRify_Remix project is CC0-1.0), through PyTorch and spandrel. Compared on 12 University
 textures (stone, wood, grass, signs, graffiti, needles, asphalt) with a bicubic copy and with PBRify's faster `RPLKSRd_V3`: the fast one takes
 0.9 s a texture and leaves a woven pattern on asphalt and concrete, V4 takes 4.4 s on an RTX card and does not. Neither runs in half precision.
@@ -96,6 +101,31 @@ What is seen: grass and tree bark gain most (blades in place of a smear), joints
 the difference is small, on the skater hardly any; 2x and 4x look nearly the same. The whole game: 2,262 world and object textures + 2,885 of
 the skaters, 863 million pixels, about 5 h on this card (University's rate); 3.2 GB at 2x, 6.2 GB with the world at 4x.
 
+## The whole game (2026-12-24)
+
+`HD Textures.sce` 1.0.0: 5,144 textures, 7,171 MB (world 4x: 2,262 in 4,602 MB; skaters 2x: 2,882 in 2,570 MB). The launcher's
+own code installs it in under a minute. Hidden uncapped runs at each map's normal spawn, 2560 x 1440, the user's config and skater, RTX 4070 Ti
+SUPER, build b64334c6 + this branch, one run each, before the grain was put back (the sizes are the same):
+
+| map | video memory (peak), without / with | fps, without / with | first frame, without / with |
+|---|---|---|---|
+| University | 1274 / 1914 MB | 872 / 911 | 16.0 (first run of the day) / 12.3 s |
+| DownTown | 1315 / 2083 MB | 930 / 932 | 12.5 / 13.5 s |
+| Industrial | 1183 / 2079 MB | 886 / 913 | 12.5 / 12.3 s |
+| StartPark | 785 / 1361 MB | 733 / 792 | 10.5 / 10.5 s |
+| MegaPark | 785 / 1361 MB | 756 / 750 | 10.7 / 10.6 s |
+| MaloofMoneyCup | 813 / 1261 MB | 1043 / 1067 | 10.3 / 10.3 s |
+| DLC_DW_MegaCompund | 929 / 1441 MB | 925 / 925 | 10.8 / 10.9 s |
+| AGPark | 944 / 1456 MB | 1024 / 1006 | 11.2 / 11.7 s |
+
+So 450 to 900 MB more video memory and no difference in fps (the differences are other programs on the PC). Every run ended clean, no "card is
+full" line; the stills keep their colours and show no seams.
+
+A scripted 40 s ride (`research/demo/clip_ride.txt`), twice each by turns: University 518 and 546 fps without, 520 with; DownTown 569 and 569
+without, 545 and 563 with. The longest stalls are the same with and without (they are in the game's own ticks, `host_ms`). The four nearest
+100 m cells load in the background in up to 0.3 s in place of 0.05 s; the small resident copies are on the screen until then. (One University
+ride with the pack is not counted: 278 fps while four other processes of this work used the disk and the processor.)
+
 ## Checks
 
 - ctest `hd_textures` (no game data): the right texture opens its picture; one changed byte, another shape, a damaged picture, a pack file cut
@@ -104,4 +134,5 @@ the skaters, 863 million pixels, about 5 h on this card (University's rate); 3.2
   memory of no pack, a clean end.
 - The 979 MB sample .sce through the launcher's own code: installed, on (hard links in `gamedata\hd_textures`), off (gone from there).
 - launcher `tests/test_hd_textures.py`; `upscale.py self-check`.
-- NOT checked: riding around by hand, map travel, other maps, online, a card with little memory, other PCs.
+- The whole pack (2026-12-24): eight maps, two scripted rides, the .sce installed, on and off through the launcher's own code.
+- NOT checked: riding around by hand, travel between maps, online, a card with little memory (it needs up to 0.9 GB more), a slow disk, other PCs.

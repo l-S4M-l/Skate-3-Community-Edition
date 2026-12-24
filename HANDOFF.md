@@ -22,21 +22,24 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
-HD TEXTURES: A PACK LOCKED TO THE PLAYER'S OWN GAME FILES, UNIVERSITY SAMPLE (2026-12-23, branch `hd-textures`, CE main b64334c6 merged in,
+HD TEXTURES: A PACK LOCKED TO THE PLAYER'S OWN GAME FILES, THE WHOLE GAME (2026-12-24, branch `hd-textures`, CE main b64334c6 merged in,
   worktree `.CLAUDE WORKSPACES\skate3-ce-hd-textures`, HD textures session; user: "MAKE A SCE, UPSCALE ALLLL GAME TEXTURES FOR SKATE 3 ONLY
   IF ITS GOOD WELL DO THE REST LOCK IT BEHIND THE HASH OF THE ISO SO IT CANT BE GOT WITHOUT IT")
 - A new mod type `hd_textures`: a .sce with sealed larger copies of the game's textures. Each opens only with the bytes of the player's own copy
   of that texture; anything else keeps the game's own. World, sky, objects, skaters and boards; colour only (normals, masks, baked light left
   alone). Tools: `skate3_hd_textures`, `tools/hd_textures/upscale.py`. research/modding/HD_TEXTURES.md has the format, numbers and limits.
 - An owner of the game can still open the pictures and pass them on: no lock stops that.
-- Sample, University + its skaters: 2x 388 MB, +192 MB video memory; world at 4x 979 MB, +320 MB; frame time the same, loading 1 to 3 s longer.
-- Checked: ctest 271 / 271 (-E world_query_candidate) and launcher 311 / 311 on the merged build; hidden runs without a pack, 2x, 4x and with
-  damaged packs; the sample .sce installed, on and off through the launcher's code.
-- NOT checked: by hand, map travel, other maps, online, cards with little memory.
-- The user said yes to the whole game, world at 4x ("do 4x its a seperate pack so its chill"), at low priority while they play ("do them on low
-  proity just get through em"): 5,147 textures, started 2026-12-23 14:08. Working while they played maxed out the PC, so it runs only when the user says so, and never beside their game. 2026-12-24 09:00:
-  the world is done (2,262), 1,005 of the skaters' 2,885; about one hour of the card is left. Resume with
-  `hd-textures-work\scripts\upscale_all.ps1 -Minutes N` (progress: `upscale_all.txt` there). Next: pack `hd4_world` and `hd2_skaters`, one .sce, install it, look at several maps.
+- The whole game is done (user: "do 4x its a seperate pack so its chill"): `hd-textures-work\HD Textures.sce` 1.0.0, 5,144 textures, 7.2 GB, world 4x,
+  skaters 2x. On eight maps 450 to 900 MB more video memory and the same fps; riding costs 1 to 3 % at most.
+- Every picture was compared with the original: strong grain (asphalt, gravel) that the model had smoothed is put back (620), three pictures of soft
+  edges are left to the game.
+- Checked: ctest 271 / 271 (-E world_query_candidate) and launcher 311 / 311 on the merged build b64334c6 (since then only the Python tool and docs
+  changed: its self-check passes); hidden runs on eight maps, two scripted rides, damaged packs; the .sce installed, on and off through the
+  launcher's code.
+- NOT checked: by hand, travel between maps, online, cards with little memory, a slow disk, other PCs.
+- The upscaler never runs beside the user's game (it maxed out their PC on 2026-12-23).
+- Next, on the user's word: merge the current CE main in, build and test, then into main. The .sce only opens in a build with this branch. One file
+  of a GitHub release may have at most 2 GB, so the pack would have to be split or go elsewhere.
 - State: NOT merged, not pushed. No game texture is in the repo; the work files are in `.CLAUDE WORKSPACES\hd-textures-work`.
 DRIFTY'S GITHUB MAIN f91263c9 MERGED (2026-12-23, branch `drifty-merge-dec23` from CE main 340e7dc2, worktree
   `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, CE main session; user: "merge driftys commits then push main")

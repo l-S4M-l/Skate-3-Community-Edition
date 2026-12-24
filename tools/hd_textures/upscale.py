@@ -26,6 +26,7 @@ from PIL import Image
 COLOUR = {"diffuse", "decal", "decal2", "transparent", "alpha", "macrooverlay"}
 # Not colour: a model made for pictures damages them (normals stop being unit length, masks and baked light get invented detail).
 DATA = {"lightmap", "normal", "normal2", "specular", "environment", "noise", "blurmask", "detail"}
+SOFT = {"3aec13f1f17788e2", "23d37e0857e41e01", "77e8e712fb542a98"}  # soft lights, a soft patch, hair on skin: the model makes hard edges
 PAD = 16
 TILE = 560  # (a 512 texture and its padding in one piece)
 
@@ -50,7 +51,7 @@ def select(rows: list[dict[str, str]], archive: str = "") -> list[str]:
         if named(row) and all(largest[n] > size(row) for n in named(row)):
             continue
         out.append(row["id"])
-    return out
+    return [i for i in out if i not in SOFT]
 
 
 def read_picture(path: Path) -> np.ndarray:
@@ -98,6 +99,15 @@ def reduced(image: np.ndarray, factor: int) -> np.ndarray:
     return image.reshape(h, factor, w, factor, -1).mean((1, 3))
 
 
+def with_grain(rgb: np.ndarray, out: np.ndarray) -> np.ndarray:
+    """float32 0..1. The model smooths strong grain (asphalt, gravel, rough walls) too, and the ground then looks flat from a distance: what
+    `out` lost of it is put back. Under 4 of 255 on average it is compression noise and stays out."""
+    scale, wrap = out.shape[0] // rgb.shape[0], (tiles(rgb * 255, 0), tiles(rgb * 255, 1))
+    lost = padded(rgb - reduced(out, scale), wrap)
+    strength = np.clip((np.abs(lost).mean() * 255 - 4) / 4, 0, 1)
+    return out + strength * bicubic(lost, scale)[PAD * scale:-PAD * scale, PAD * scale:-PAD * scale] if strength else out
+
+
 def enlarge(rgba: np.ndarray, scale: int, model) -> np.ndarray:
     """`model`: float32 h, w, 3 (0..1) -> 4 x as large; None: bicubic. Alpha (gloss, or a cut-out's edge) is always bicubic."""
     wrap = (tiles(rgba[..., :3], 0), tiles(rgba[..., :3], 1))
@@ -120,7 +130,7 @@ def enlarge(rgba: np.ndarray, scale: int, model) -> np.ndarray:
         # small ones are the compression noise it took out.
         off = padded(rgba[..., :3].astype(np.float32) / 255 - reduced(out, scale), wrap)
         broad = resized(off, off.shape[1] // 8, off.shape[0] // 8, Image.Resampling.BOX)
-        out = out + resized(broad, off.shape[1] * scale, off.shape[0] * scale)[cut, cut]
+        out = with_grain(rgba[..., :3].astype(np.float32) / 255, out + resized(broad, off.shape[1] * scale, off.shape[0] * scale)[cut, cut])
     alpha = bicubic(big[..., 3:], scale)[cut, cut] if (rgba[..., 3] != 255).any() else np.ones_like(out[..., :1])
     return (np.concatenate((out, alpha), -1).clip(0, 1) * 255 + 0.5).astype(np.uint8)
 
@@ -272,6 +282,9 @@ def self_check() -> None:
             assert np.abs(reduced(big.astype(np.float32), scale * 8) - reduced(floor.astype(np.float32), 8)).mean() < 2, (model, scale)
             rolled = enlarge(np.roll(floor, 8, (0, 1)), scale, model)  # no seam: where the picture is cut does not matter
             assert np.abs(rolled.astype(int) - np.roll(big, 8 * scale, (0, 1))).max() <= 1
+    rough = rng.integers(0, 256, (64, 64, 4), np.uint8)
+    flat = enlarge(rough, 4, lambda x: nearest(x) * 0 + 0.5)  # a model that takes all of the grain out: most of it is back
+    assert np.abs(reduced(flat[..., :3].astype(np.float32), 4) - rough[..., :3]).mean() < 0.4 * np.abs(rough[..., :3] - 127.5).mean()
     row = {"id": "a", "width": "512", "height": "512", "faces": "1", "levels": "10", "roles": "diffuse", "bigs": "worldA.big", "names": "0x1"}
     rows = [row, row | {"id": "twin", "width": "64", "height": "64"}, row | {"id": "normal", "roles": "normal", "names": "0x2"},
             row | {"id": "far", "bigs": "proxyA.big", "names": "0x3"}, row | {"id": "b", "bigs": "worldB.big", "names": "0x4"}]
