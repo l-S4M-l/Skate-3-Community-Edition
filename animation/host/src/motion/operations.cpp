@@ -67,7 +67,9 @@ std::optional<MotionOperation> MotionFactory::create(graph::OperationKind kind, 
             if (!reset) throw std::runtime_error("Invalid reset operation");
             operation = op::ResetAnimation{*reset};
         } else if (name == "MatchTwistAndLean") operation = offboard::parse_twist_lean(a);
-        else if (name == "Wipeout") operation = op::Wipeout{wipeout::Operation::Wipeout};
+        else if (name == "Wipeout") operation = op::Wipeout{
+                wipeout::Operation::Wipeout,
+                {std::bit_cast<float>(a.float_bits("blendLean", 0x3DCCCCCDu)), std::bit_cast<float>(a.float_bits("blendTwist", 0x3DCCCCCDu))}};
         else if (name == "EnableWipeoutGestures") operation = op::Wipeout{wipeout::Operation::EnableGestures};
         else if (name == "FilterMotionGraphIntent") operation = filter::parse(a);
         else if (name == "ToggleBoard") operation = op::ToggleBoard{};

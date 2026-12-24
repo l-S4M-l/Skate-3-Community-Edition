@@ -80,6 +80,17 @@ int main(int argc, char** argv) {
                 ++failures;
                 std::printf("FAIL no code for %s\n", name.c_str());
             }
+        if (assets::find_skate1_data()) {
+            const auto skate1 = viewer::load_set_graphs(PhysicsSet::skate1, root);
+            for (const char* gone : {"OnBoard.DarkSlideTrick", "OnBoard.InAir.DarkLateflip", "OnBoard.OnGroundDark"}) check(!state(skate1.motion, gone), gone);
+            check(state(skate1.motion, "WipeOut").has_value(), "Skate 1 falls in Skate 3's state");
+            check(number(skate1.motion, "WipeOut", "Wipeout", "blendLean") == 0.075f, "and follows the body as fast as its own");
+            for (const auto& name : unknown(skate1))
+                if (std::ranges::find(before, name) == before.end()) {
+                    ++failures;
+                    std::printf("FAIL no code for Skate 1's %s\n", name.c_str());
+                }
+        }
         std::printf("set graphs: %zu motion states (Skate 3 %zu), %zu action states (Skate 3 %zu)\n", motion.binding.states.size(),
                     stock.motion.binding.states.size(), skate2.action.binding.states.size(), stock.action.binding.states.size());
     } catch (const std::exception& e) {

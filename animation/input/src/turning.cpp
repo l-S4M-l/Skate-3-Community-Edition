@@ -201,7 +201,8 @@ void update(State& state, SlideLatch& slide_latch, const Physical& physical, std
     (void)settings.remaps[1].apply({physical.field_36, physical.field_56});
     const float complement = 1.0f - physical.field_52;
     float target = -std::fma(a[0], physical.field_52, b[0] * complement);
-    const float direction = -std::fma(a[1], physical.field_52, b[1] * complement);
+    float direction = -std::fma(a[1], physical.field_52, b[1] * complement);
+    if (physical.own_turn) target = (*physical.own_turn)[0], direction = (*physical.own_turn)[1];
     const std::uint32_t old_0 = latch[1];
     const std::uint32_t old_1 = latch[3];
     latch[1] &= ~0x2000'0000u;

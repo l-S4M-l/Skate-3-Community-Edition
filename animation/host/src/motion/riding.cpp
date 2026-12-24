@@ -237,8 +237,17 @@ void State::enter() {
 
 void execute_set_turning(MotionHost& host, const std::array<AttributeName, 5>& names, turning::State& state,
                          const Frame& frame, Phase phase) {
+    // ==== skate 1 / 2 physics ==== Skate 1's conditioned stick, for its hand-over (828092A0, 828093A0)
+    const auto own_turning = [&] {
+        const auto& t = host.physical->turning;
+        return input::skate1::Turning{t.field_32, t.field_36, 0.0f, t.field_52, t.field_56, t.field_60};
+    };
     if (phase == begin_phase) {
         state.enter();
+        if (host.settings.turning && host.settings.turning->skate1 && host.physical) {
+            const std::uint32_t flags = host.animation.skater_animation_flags.value_or(0u);
+            state.hand_over.begin(own_turning(), (flags & 0x2000'0000u) != 0, (flags & 0x4000'0000u) != 0);
+        }
     } else if (phase == update_phase) {
         const auto& physical = require(host.physical, "SetTurning requires actual PhysOutAnimation and stance outputs");
         const turning::Intents intents{host.animation.motion_intent("FakieTurn"), host.animation.motion_intent("LeftSlide"),
@@ -249,8 +258,10 @@ void execute_set_turning(MotionHost& host, const std::array<AttributeName, 5>& n
             require(host.animation.skater_animation_flags, "SetTurning requires actual animation stance flags");
         const auto& settings = require(host.settings.turning, "SetTurning requires anim_carving/default turning settings");
         input::set_turning::State native{state.elapsed, state.smoothed, state.mode};
+        auto turning = physical.turning;
+        if (settings.skate1) turning.own_turn = state.hand_over.update(own_turning(), (flags & 0x2000'0000u) != 0, (flags & 0x4000'0000u) != 0);
         input::set_turning::update(
-            native, host.slide_latch, physical.turning, {(flags & 0x2000'0000u) != 0, (flags & 0x4000'0000u) != 0},
+            native, host.slide_latch, turning, {(flags & 0x2000'0000u) != 0, (flags & 0x4000'0000u) != 0},
             frame.dt, settings, intents, [&](turning::Attribute attribute, float value) {
                 std::optional<std::size_t> index;
                 switch (attribute) {
@@ -509,6 +520,7 @@ turning::Settings load_turning_settings(const StockCollections& data) {
     settings.maximum_delta = real("clamp_curr_lean");
     // Global 332 is anim_motion/power_slide, layout 1680.
     settings.override_turn = data.real("anim_motion", "power_slide", "slide_turn_value");
+    settings.skate1 = data.physics_set() == PhysicsSet::skate1;
     return settings;
 }
 
@@ -526,6 +538,7 @@ crouching::Settings load_crouching_settings(const StockCollections& data) {
     settings.input_blend = c("crouch_blend_input");
     settings.pump_vertical_speed = c("pump_maxspeed_yaxis");
     settings.maximum_crouch_from_deck = c("MaxCrouchFromDeckAngle");
+    settings.small_input_counts = data.physics_set() == PhysicsSet::skate1;
     settings.skateboard_damping = c("absorption_skateboard_damping");
     settings.maximum_force = c("absorption_maxforce");
     settings.maximum_ground_force = c("absorption_ground_maxforce");

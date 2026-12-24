@@ -153,6 +153,12 @@ void prepare_skate1(StateGraph& stock, StateGraph& older) {
         for (const auto c : stock.elements[id].children) self(self, c);
     };
     walk(walk, static_cast<std::size_t>(board - stock.elements.begin()));
+    // The state of a fall stays Skate 3's; how fast its pose follows the body is written in Skate 1's.
+    const auto fall = [&](StateGraph& g) {
+        return std::ranges::find_if(g.elements, [&](GraphElement& e) { return e.tag == "behaviour" && is(e, "name", {"Wipeout"}); });
+    };
+    if (const auto to = fall(stock), from = fall(older); to != stock.elements.end() && from != older.elements.end())
+        std::ranges::copy_if(from->attributes, std::back_inserter(to->attributes), [](const GraphAttribute& a) { return a.name.starts_with("blend"); });
     for (auto& e : older.elements) {
         if (e.tag != "behaviour") continue;
         if (auto* name = text(e, "name"); name && *name == "EndPumping") *name = "DisallowPumping"; // 827F15F0, S3 82BAC640

@@ -106,7 +106,9 @@ std::span<const GestureMappingRow> gesture_mapping_table(GestureGroup group);
 // in ascending order and chain order within a bucket, first present key wins.
 // The bucket count/hash (82BC0D90/82BC1BE8) and the table contents are
 // RECOVERED per reference.
-std::optional<std::string_view> select_trick(GestureGroup group, const IntentMap& action_intents, bool mirrored);
+// ==== skate 1 / 2 physics ==== Skate 1: the trick of the row skate1::trick_row (skate1_gestures.hpp).
+std::optional<std::string_view> select_trick(GestureGroup group, const IntentMap& action_intents, bool mirrored,
+                                             PhysicsSet set = PhysicsSet::skate3);
 // ==== cheat codes ==== HOST (CE, the "shxsta" cheat, assets/cheat_codes.hpp; user, 2026-12-09: "randomise the flip rotations"): when
 // `chosen` is one of the ten board flips (Kickflip, Heelflip, the varials, Hardflip / InwardHeelflip, 360Flip / Laserflip and the 360
 // hard / inward flips), one of those ten picked by `random` with the same nollie prefix ("N_" or none): a random flip direction (kick
@@ -131,7 +133,7 @@ public:
     // name, AG "Underflip" prefixes "U_"; Kickflip/Heelflip/N_Kickflip/
     // N_Heelflip get their Hold successor. No selection writes nothing.
     std::vector<MotionIntentWrite> begin(GestureGroup group, std::optional<std::string_view> override_name,
-                                         const IntentMap& action_intents, bool mirrored);
+                                         const IntentMap& action_intents, bool mirrored, PhysicsSet set = PhysicsSet::skate3);
     // The first update retains the launch intent; later updates swap it for
     // the successor (when there is one).
     std::vector<MotionIntentWrite> update();

@@ -4,6 +4,7 @@ namespace skate3::anim::motion {
 
 MotionSettings load_motion_settings(const StockCollections& data, const AnimationMetadata& metadata) {
     MotionSettings settings;
+    settings.physics_set = data.physics_set();
     settings.pushing = push::load_pushing_settings(data, metadata);
     settings.grind = grind::load_grind_settings(data);
     settings.wipeout = wipeout::load_wipeout_settings(data);

@@ -4,6 +4,8 @@
 // gesture_mapping_data.rs (TU3 82B98F70 records, all 270 map inserts);
 // each row is (gesture key, normal intent, mirrored intent, dark-catch category).
 #include "skate3/anim/input/gesture.hpp"
+#include "skate3/anim/input/skate1_gestures.hpp"
+#include <algorithm>
 #include <stdexcept>
 
 namespace skate3::anim::input {
@@ -370,7 +372,7 @@ std::span<const GestureMappingRow> gesture_mapping_table(GestureGroup group) {
     return tables.at(static_cast<std::size_t>(group));
 }
 
-std::optional<std::string_view> select_trick(GestureGroup group, const IntentMap& intents, bool mirrored) {
+std::optional<std::string_view> select_trick(GestureGroup group, const IntentMap& intents, bool mirrored, PhysicsSet set) {
     const auto rows = gesture_mapping_table(group);
     const GestureMappingRow* selected = nullptr;
     std::size_t bucket = SIZE_MAX;
@@ -384,6 +386,10 @@ std::optional<std::string_view> select_trick(GestureGroup group, const IntentMap
         }
     }
     if (!selected) return std::nullopt;
+    if (set == PhysicsSet::skate1) {
+        const auto row = std::ranges::find(rows, skate1::trick_row(group, selected->gesture), &GestureMappingRow::gesture);
+        if (row != rows.end()) selected = &*row;
+    }
     const bool mirror = mirrored && !intents.contains("DontMirrorTrick");
     if (intents.contains("DarkCatch") && selected->dark_catch_category != 0) {
         const std::uint32_t category = selected->dark_catch_category;
@@ -408,8 +414,8 @@ std::optional<std::string_view> random_flip_trick(std::string_view chosen, std::
 }
 
 std::vector<MotionIntentWrite> TrickFromGesture::begin(GestureGroup group, std::optional<std::string_view> override_name,
-                                                       const IntentMap& action_intents, bool mirrored) {
-    const auto chosen = select_trick(group, action_intents, mirrored);
+                                                       const IntentMap& action_intents, bool mirrored, PhysicsSet set) {
+    const auto chosen = select_trick(group, action_intents, mirrored, set);
     if (!chosen) return {};
     std::string name(override_name ? *override_name : *chosen);
     if (action_intents.contains("Underflip")) name = "U_" + name;

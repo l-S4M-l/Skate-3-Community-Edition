@@ -94,7 +94,7 @@ Settings load_wipeout_settings(const StockCollections& data) {
 }
 
 // Original 82BBFF88 / 82BC01C0; graph ownership is ours, filter order is stock.
-void execute(MotionHost& host, BehaviorId behavior, Operation operation, Phase phase) {
+void execute(MotionHost& host, BehaviorId behavior, Operation operation, Phase phase, const std::array<float, 2>& blend) {
     if (operation == Operation::EnableGestures) {
         // 82BC07A8 / 07F8; Update 82B61BB8 is empty.
         if (phase != update_phase) host.wipeout_controls.gestures_enabled = phase == begin_phase;
@@ -105,6 +105,21 @@ void execute(MotionHost& host, BehaviorId behavior, Operation operation, Phase p
     auto* state = std::get_if<State>(&host.instances[behavior]);
     if (!state) throw std::runtime_error("Wipeout operation/instance mismatch");
     const Physical physical = require(host.wipeout_physical, "Wipeout requires completed physical outputs");
+    if (host.settings.physics_set == PhysicsSet::skate1) { // Skate 1's Wipeout, Begin and Update (827FAF50): no limits, no gestures
+        const bool mirrored =
+            (require(host.animation.skater_animation_flags, "Wipeout requires animation stance") & 0x40000000u) != 0;
+        const float lean = physical.hips_right_angle_496, twist = mirrored ? -physical.hips_up_angle_500 : physical.hips_up_angle_500;
+        if (phase == begin_phase) {
+            state->lean = lean;
+            state->twist = twist;
+            return;
+        }
+        state->lean = (1.0f - blend[0]) * state->lean + blend[0] * lean;
+        state->twist = (1.0f - blend[1]) * state->twist + blend[1] * twist;
+        set(host.animation, "Lean", state->lean);
+        set(host.animation, "Twist", positive_turn(state->twist)); // HOST: Skate 3's pose tree counts from 0 to a full turn
+        return;
+    }
     if (phase == begin_phase) {
         const bool mirrored =
             (require(host.animation.skater_animation_flags, "Wipeout requires animation stance") & 0x40000000u) != 0;

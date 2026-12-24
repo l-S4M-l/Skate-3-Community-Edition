@@ -24,6 +24,7 @@ struct Settings {
         pump_vertical_speed{}, maximum_crouch_from_deck{}, skateboard_damping{}, maximum_force{},
         maximum_ground_force{}, absorption_factor{};
     AutoPumpSettings auto_pump;
+    bool small_input_counts = false; // Skate 1 (82813A7C); Skate 3 drops what is below 0.005
 };
 // Resolved physical publication fields. Offsets stay explicit until the
 // producer's domain identity is verified; callers must publish actual values.

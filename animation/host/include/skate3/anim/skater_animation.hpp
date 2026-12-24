@@ -13,6 +13,7 @@
 #include "skate3/anim/pose_evaluator.hpp"
 #include "skate3/anim/stock_animation.hpp"
 #include "skate3/anim/stock_collections.hpp"
+#include "skate3/anim/xml_graph.hpp"
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -126,6 +127,8 @@ struct StockGraphs {
     // files of the same names.
     static StockGraphs load(const std::filesystem::path& asset_root, std::span<const std::uint8_t> older_action,
                             std::span<const std::uint8_t> older_motion);
+    // Skate 1 has its graphs as XML (graph/xml_graph.hpp).
+    static StockGraphs load(const std::filesystem::path& asset_root, const graph::ReadGraphText& skate1);
 };
 
 // The part of physical_feedback.rs PhysicalFeedback the actor publishes.

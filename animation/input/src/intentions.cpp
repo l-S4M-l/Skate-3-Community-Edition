@@ -10,7 +10,11 @@ constexpr float pi = bits(0x40490fdb);
 
 // ---- riding_intentions.rs ---------------------------------------------------
 std::vector<Intent> produce_riding(const DerivedControllerInput& controller, std::uint32_t actor_flags,
-                                   PushPreferences preferences) {
+                                   PushPreferences preferences, PhysicsSet set) {
+    if (set == PhysicsSet::skate1) {
+        actor_flags &= ~((1u << 6) | (1u << 7) | (1u << 11));
+        preferences.automatic_push_enabled = false;
+    }
     const auto& words = controller.words();
     const std::uint32_t previous = words[6];
     const std::uint32_t current = words[13];
@@ -18,7 +22,7 @@ std::vector<Intent> produce_riding(const DerivedControllerInput& controller, std
     const bool allowed = (actor_flags & (1u << 11)) == 0;
     const auto held = [&](unsigned bit) { return (current & (1u << bit)) != 0 && allowed; };
     const auto is_new = [&](unsigned bit, std::size_t timer) {
-        return held(bit) && ((previous & (1u << bit)) == 0 || bits(words[timer]) < bits(0x3e99999a) /* 0.3 */);
+        return held(bit) && ((previous & (1u << bit)) == 0 || (set != PhysicsSet::skate1 && bits(words[timer]) < bits(0x3e99999a) /* 0.3 */));
     };
     bool right = held(21);
     bool left_push = held(23);
@@ -115,10 +119,11 @@ bool no_input(const DerivedControllerInput& controller, bool pushing, bool air_r
     const auto& words = controller.words();
     const auto held = [&](unsigned bit) { return (words[13] & (1u << bit)) != 0; };
     // Skate 2's list (Fill 824E49D8) has no board toggle.
-    const bool toggle = set != PhysicsSet::skate2 && !air_reckoning_active && !held(29) && held(22);
+    const bool toggle = set == PhysicsSet::skate3 && !air_reckoning_active && !held(29) && held(22);
+    const bool bumper = set != PhysicsSet::skate1 && held(28); // nor has Skate 1's (8241A970) the right bumper
     return !(axis(controller, 7) != 0.0f || axis(controller, 8) != 0.0f || axis(controller, 9) != 0.0f ||
              axis(controller, 10) != 0.0f || held(20) || pushing || axis(controller, 11) == 1.0f ||
-             axis(controller, 12) == 1.0f || axis(controller, 11) > 0.0f || axis(controller, 12) > 0.0f || held(28) || toggle);
+             axis(controller, 12) == 1.0f || axis(controller, 11) > 0.0f || axis(controller, 12) > 0.0f || bumper || toggle);
 }
 
 // ---- steering_intentions.rs -------------------------------------------------
@@ -185,8 +190,8 @@ std::vector<Intent> produce_trick(const DerivedControllerInput& controller, std:
     // (r24, 8259A57C..A5DC: B rose or RB rose), so pressing RB while B is held is a new catch.
     constexpr std::uint32_t b_button = 1u << 20, rb_button = 1u << 28;
     const auto rose = [&](std::uint32_t bit) { return (current_flags & bit) != 0 && (previous_flags & bit) == 0; };
-    // Skate 2 has neither name; published, B or RB held would turn its shuvits into kickflips (select_trick, 82BA1C30).
-    if (set == PhysicsSet::skate2) {
+    // Skate 1 and 2 have neither name; published, B or RB held would turn its shuvits into kickflips (select_trick, 82BA1C30).
+    if (set != PhysicsSet::skate3) {
     } else if (rust_reference) {
         constexpr std::uint32_t dark_flags = b_button | rb_button;
         if ((current_flags & dark_flags) != 0) emit("DarkCatch", 1.0f);

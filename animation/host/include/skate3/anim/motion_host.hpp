@@ -16,6 +16,7 @@
 #include "skate3/anim/motion/instances.hpp"
 #include "skate3/anim/motion/operations.hpp"
 #include "skate3/anim/motion/outputs.hpp"
+#include "skate3/physics_set.hpp"
 #include <functional>
 #include <map>
 #include <memory>
@@ -39,6 +40,7 @@ struct MotionPhysical {
 // load_motion_settings fills every entry; an empty entry (hand-built hosts in
 // tests) is an absent producer and the consuming family throws.
 struct MotionSettings {
+    PhysicsSet physics_set{};
     std::optional<push::PushingSettings> pushing;
     std::optional<grind::Settings> grind;
     std::optional<wipeout::Settings> wipeout;

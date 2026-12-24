@@ -32,11 +32,12 @@ struct PushPreferences {
 
 // Push, brake, body-spin, kick-turn, steering, crouch, powerslide and world
 // grab (825999F0). `actor_flags` is actor+1908.
+// ==== skate 1 / 2 physics ==== Skate 1 (82419F18): only a new press is a new push, no push by itself, no actor flag holds push or brake back
 std::vector<Intent> produce_riding(const DerivedControllerInput& controller, std::uint32_t actor_flags,
-                                   PushPreferences preferences);
+                                   PushPreferences preferences, PhysicsSet set = PhysicsSet::skate3);
 
 // TU3 Fill 8259A6C0..A75C (NoInput, emitted 8259ADC8): true when nothing is held / deflected. `pushing` is any final
-// NewPush or Pushing intent; `air_reckoning_active` is PhysOut bundle+8 byte452. Skate 2 does not count the board toggle.
+// NewPush or Pushing intent; `air_reckoning_active` is PhysOut bundle+8 byte452. Skate 2 does not count the board toggle, Skate 1 nor the right bumper.
 bool no_input(const DerivedControllerInput& controller, bool pushing, bool air_reckoning_active,
               PhysicsSet set = PhysicsSet::skate3);
 

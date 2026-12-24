@@ -130,6 +130,7 @@ public:
     // empty (the default, and always for the living world / online / a playback) = TU3. The last swap, (selected, begun), for the
     // host's log; the host clears it.
     std::optional<std::uint32_t> host_random_flip;
+    PhysicsSet physics_set{}; // ==== skate 1 / 2 physics ==== whose flick table (from_graph takes the collections')
     std::optional<std::pair<std::string, std::string>> host_random_flip_picked;
     // ==== trick packs ==== HOST (docs/MODDING.md "Trick packs"): while `host_pack_pending` > 0 (the host sets it when the gesture layer
     // published a pack flick, and counts it down), the next gesture trick whose selection (the mapping, mirroring included) is one of

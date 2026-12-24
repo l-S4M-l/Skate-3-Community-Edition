@@ -66,6 +66,7 @@ Settings load_wipeout_settings(const StockCollections& data);
 
 // MotionHost::execute_wipeout (motion_wipeout_execute.rs). Settings are
 // required only where the reference reads them (Update with gestures enabled).
-void execute(MotionHost& host, BehaviorId behavior, Operation operation, Phase phase);
+// `blend`: lean, twist; only Skate 1 reads it.
+void execute(MotionHost& host, BehaviorId behavior, Operation operation, Phase phase, const std::array<float, 2>& blend);
 
 } // namespace skate3::anim::motion::wipeout

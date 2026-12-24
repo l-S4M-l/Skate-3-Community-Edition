@@ -78,7 +78,7 @@ Output State::update(const Physical& p, const Intents& intents, float dt, const 
         crouch = maximum(crouch, input::bits(0x3ecccccdu));
     const float blend = unit(s.input_blend);
     filtered_input = std::fma(maximum(crouch, auto_fraction), blend, (1.0f - blend) * filtered_input);
-    if (std::fabs(filtered_input) < input::bits(0x3ba3d70au)) filtered_input = 0.0f;
+    if (!s.small_input_counts && std::fabs(filtered_input) < input::bits(0x3ba3d70au)) filtered_input = 0.0f;
     float delta = s.absorption_factor * absorption;
     if (crouch > 0.0f || auto_fraction > 0.0f || (player_pumping && fraction > p.minimum_crouch_528)) {
         player_pumping = true;

@@ -70,7 +70,9 @@ input::BodyFlipSettings ActionHost::body_flip_settings_from(const StockCollectio
 }
 
 ActionHost ActionHost::from_graph(const graph::LoadedGraph& graph, const StockCollections& data) {
-    return from_graph(graph, body_flip_settings_from(data));
+    auto host = from_graph(graph, body_flip_settings_from(data));
+    host.physics_set = data.physics_set();
+    return host;
 }
 
 ActionHost::ActionHost(std::vector<ActionInstance> instances_, graph::OperationRemap remap)
@@ -225,7 +227,7 @@ void ActionHost::begin(graph::BehaviorId behavior, const graph::Context&, const 
                 if (!host_clip_tag->empty() && action_intents.contains("Underflip")) return;
                 host_clip_tag->clear();
                 if (host_pack_pending > 0 && !trick->override_name)
-                    if (const auto chosen = input::select_trick(trick->group, action_intents, stance->second))
+                    if (const auto chosen = input::select_trick(trick->group, action_intents, stance->second, physics_set))
                         if (const auto it = host_pack_flicks.find(*chosen); it != host_pack_flicks.end()) {
                             override_name = it->second.route;
                             *host_clip_tag = it->second.tag;
@@ -237,7 +239,7 @@ void ActionHost::begin(graph::BehaviorId behavior, const graph::Context&, const 
             if (pack) {
             } else if (trick->override_name) override_name = *trick->override_name;
             else if (host_random_flip && !action_intents.contains("DarkCatch") && !action_intents.contains("Underflip"))
-                if (const auto chosen = input::select_trick(trick->group, action_intents, stance->second)) // HOST (CE): shxsta
+                if (const auto chosen = input::select_trick(trick->group, action_intents, stance->second, physics_set)) // HOST (CE): shxsta
                     if (const auto random = input::random_flip_trick(*chosen, *host_random_flip)) {
                         override_name = *random;
                         host_random_flip_picked = std::pair<std::string, std::string>{std::string(*chosen), std::string(*random)};
@@ -245,9 +247,9 @@ void ActionHost::begin(graph::BehaviorId behavior, const graph::Context&, const 
             if (pack && action_intents.contains("Underflip")) { // ==== trick packs ==== the pack trick itself, never its underflip
                 auto plain = action_intents;
                 plain.remove("Underflip");
-                apply_writes(trick_handlers_.at(behavior).begin(trick->group, override_name, plain, stance->second));
+                apply_writes(trick_handlers_.at(behavior).begin(trick->group, override_name, plain, stance->second, physics_set));
             } else
-                apply_writes(trick_handlers_.at(behavior).begin(trick->group, override_name, action_intents, stance->second));
+                apply_writes(trick_handlers_.at(behavior).begin(trick->group, override_name, action_intents, stance->second, physics_set));
         } else {
             errors.push("CreateTrickIntentFromGesture requires published skater stance");
         }

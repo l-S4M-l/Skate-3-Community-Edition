@@ -40,7 +40,10 @@ struct FakieHeadChannel {};
 struct BodySpin {};
 struct ClearTrickAttr {};
 struct SetBumpCoefficients { AttributeName x{}, y{}; }; // X default BumpX, Y default BumpY
-struct Wipeout { wipeout::Operation operation{}; };
+struct Wipeout {
+    wipeout::Operation operation{};
+    std::array<float, 2> blend{0.1f, 0.1f}; // only Skate 1's graph has them: blendLean, blendTwist (0.1: its constructor's default)
+};
 struct CharacterGesture {};
 struct EndGesture {};
 struct ResetAnimation { offboard::ResetOperation operation{}; };

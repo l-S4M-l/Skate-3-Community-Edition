@@ -350,6 +350,7 @@ void GestureInput::set_pack(PackGestures pack) {
 }
 
 bool gesture_permitted(std::string_view name, std::uint32_t flags, std::uint32_t state, const IntentMap& ag, PhysicsSet set) {
+    if (set == PhysicsSet::skate1) return true; // 8241AF2C hands every recognised flick on
     const auto bit = [&](unsigned n) { return (flags & (1u << n)) != 0; };
     const auto member = [&](std::initializer_list<std::string_view> names) {
         return std::any_of(names.begin(), names.end(), [&](std::string_view n) { return ascii_iequal(n, name); });

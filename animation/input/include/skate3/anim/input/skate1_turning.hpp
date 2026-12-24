@@ -73,6 +73,11 @@ inline Turning condition_turn(TurnState& s, const TurnInput& in, const TurnSetti
 struct TurnHandOver {
     float ticks = 40.f, held{};
     bool fakie{};
+    void begin(const Turning& t, bool now_fakie, bool mirrored) { // 828092A0
+        ticks = 40.f;
+        held = mirrored ? t.turn : -t.turn;
+        fakie = now_fakie;
+    }
     // `mirrored`: the stance flag that turns SetTurning's slide side round (its stance.second).
     std::array<float, 2> update(const Turning& t, bool now_fakie, bool mirrored) {
         const float side = mirrored ? 1.f : -1.f;

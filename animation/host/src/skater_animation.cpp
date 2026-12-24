@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <stdexcept>
 #include <string>
 
@@ -185,13 +186,30 @@ StockGraphs StockGraphs::load(const std::filesystem::path& asset_root) {
                        graph::load_graph(state / "MotionGraph_OnBoard.stategraph")};
 }
 
+// `older(name, stock)`: the older game's graph of that name; it may change Skate 3's first.
+static StockGraphs joined_graphs(const std::filesystem::path& asset_root,
+                                 const std::function<graph::StateGraph(const std::string&, graph::StateGraph&)>& older) {
+    const auto state = asset_root / "private" / "stock" / "data" / "state";
+    const auto joined = [&](const std::string& name) {
+        const auto file = name + ".stategraph";
+        auto stock = graph::StateGraph::load(state / file);
+        const auto other = older(name, stock);
+        return graph::load_graph(graph::with_older_on_board(stock, other), file);
+    };
+    return StockGraphs{joined("ActionGraph_OnBoard"), joined("MotionGraph_OnBoard")};
+}
 StockGraphs StockGraphs::load(const std::filesystem::path& asset_root, std::span<const std::uint8_t> older_action,
                               std::span<const std::uint8_t> older_motion) {
-    const auto state = asset_root / "private" / "stock" / "data" / "state";
-    const auto joined = [&](const char* file, std::span<const std::uint8_t> older) {
-        return graph::load_graph(graph::with_older_on_board(graph::StateGraph::load(state / file), graph::StateGraph::decode(older)), file);
-    };
-    return StockGraphs{joined("ActionGraph_OnBoard.stategraph", older_action), joined("MotionGraph_OnBoard.stategraph", older_motion)};
+    return joined_graphs(asset_root, [&](const std::string& name, graph::StateGraph&) {
+        return graph::StateGraph::decode(name.starts_with("Action") ? older_action : older_motion);
+    });
+}
+StockGraphs StockGraphs::load(const std::filesystem::path& asset_root, const graph::ReadGraphText& skate1) {
+    return joined_graphs(asset_root, [&](const std::string& name, graph::StateGraph& stock) {
+        auto older = graph::graph_from_xml(name + ".xml", skate1);
+        graph::prepare_skate1(stock, older);
+        return older;
+    });
 }
 
 // ---------------------------------------------------------------- skater_animation.rs

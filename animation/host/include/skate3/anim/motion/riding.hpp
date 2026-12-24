@@ -22,6 +22,7 @@
 #include "skate3/anim/core/pumping_channel.hpp"
 #include "skate3/anim/core/riding_fakie.hpp"
 #include "skate3/anim/graph_intents.hpp"
+#include "skate3/anim/input/skate1_turning.hpp"
 #include "skate3/anim/input/turning.hpp"
 #include "skate3/anim/motion/common.hpp"
 #include <variant>
@@ -131,6 +132,7 @@ struct State {
     float elapsed{};
     float smoothed{};
     std::uint32_t mode{2};
+    input::skate1::TurnHandOver hand_over; // ==== skate 1 / 2 physics ==== Skate 1's instance words +16 to +24
     void enter(); // 82BB3810
 };
 } // namespace turning

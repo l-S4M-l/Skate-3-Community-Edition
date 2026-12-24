@@ -15,7 +15,7 @@ TickIntents InputListener::tick(ActionMap& map, const ListenerContext& context) 
         out.action_intents.insert(intent.name, intent.value);
         out.published.push_back({std::string(intent.name), intent.value});
     };
-    for (const auto& i : produce_riding(controller_, context.actor_flags, context.preferences)) publish(i);
+    for (const auto& i : produce_riding(controller_, context.actor_flags, context.preferences, context.physics_set)) publish(i);
     for (const auto& i : produce_manual(controller_, context.actor_flags)) publish(i);
     for (const auto& i : produce_gameplay_gestures(controller_)) publish(i);
     for (Intent i : produce_wipeout(controller_, context.actor_flags, context.physical_capabilities_204, context.physics_set)) {

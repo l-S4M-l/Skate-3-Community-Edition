@@ -90,10 +90,12 @@ struct Settings {
     PointGraph<8> speed_tuck, blend;
     float speed_threshold{}, maximum_delta{};
     float override_turn{}; // global collection slot 332, layout 1680
+    bool skate1{}; // ==== skate 1 / 2 physics ==== no stick maps: `Physical::own_turn` (skate1_turning.hpp TurnHandOver)
 };
 // Resolved physical output bundle+56 and bundle+4 inputs (offset names).
 struct Physical {
     float field_32{}, field_36{}, field_52{}, field_56{}, field_60{}, body_168{};
+    std::optional<std::array<float, 2>> own_turn; // ==== skate 1 / 2 physics ==== angle and direction in place of the two maps' result
 };
 struct Intents {
     std::optional<float> fakie_turn;
