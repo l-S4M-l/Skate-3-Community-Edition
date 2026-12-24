@@ -509,6 +509,7 @@ public:
         std::array<float, 2> window_size{};
     };
     MouseInput mouse_input() const;
+    std::optional<std::array<float, 2>> ui_point(float x, float y) const; // a window client pixel in MouseInput::pointer's units
     // ==== TAS tools ==== (HOST, docs/TAS.md) "Beside": the game picture shown in `game_area` of the window (0..1: x0, y0, x1, y1; its
     // aspect kept, the rest cleared to `clear`) and `ui` drawn over the whole window at its resolution (clip space of the window);
     // nullopt: the picture fills the window as before. Kept until changed. mouse_input's pointer follows the picture.

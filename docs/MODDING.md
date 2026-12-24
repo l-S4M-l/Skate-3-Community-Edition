@@ -496,8 +496,8 @@ the Y filter. `skate3_cosmetics_tool template <code> OUT.png` writes that item's
 `skate3_cosmetics_tool list <text or id>` names it, its gender and its variants (marquee items always, Skate 2 / Skate 1 ones when
 those games are set up).
 
-<a id="custom-textures"></a>**A texture on one item, without a pack.** With Custom Logos on, highlight an item in Edit Skater (or open its Edit Clothing, or Hair)
-and drop a PNG, JPEG, GIF or MP4 on the game window: the picture is stretched over the item's whole UV map, so nothing has to be
+<a id="custom-textures"></a>**A texture on one item, without a pack.** With Custom Logos on, drop a PNG, JPEG, GIF or MP4 on an item in one of Edit Skater's
+lists (beside the thumbnails: on the highlighted one), or on the window while its Edit Clothing or Hair is open: the picture is stretched over the item's whole UV map, so nothing has to be
 placed. Its folds, shine, cut-outs and logos stay, and where the picture is clear the item shows, in its colour. Edit Clothing > Custom Texture
 picks one that is already in Custom Logos; Remove Custom Texture gives the item its own back. The picture belongs to the item in all its
 styles, is saved with the skater, and goes to other Community Edition players online. Export Assets (below) writes the texture

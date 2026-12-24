@@ -817,7 +817,7 @@ private:
         const auto worn = r.textures.find(p.slot); // ==== item textures ==== (m is painted with it)
         if (worn != r.textures.end()) key << ' ' << worn->second.picture << ' ' << worn->second.file_revision;
         std::lock_guard lock(grip_mutex_);
-        if (grip_map_ && grip_key_ == key.str()) return {map->kind, grip_map_};
+        if (grip_map_ && grip_key_ == key.str() && (!assets::is_cas_painted_video(grip_map_->name) || assets::cas_video_painter(grip_map_->name))) return {map->kind, grip_map_};
         const auto w = assets::grip_map_side(map->texture.width), h = assets::grip_map_side(map->texture.height);
         if (grip_texels_.width != w || grip_texels_.height != h) grip_texels_ = assets::deck_grip_texels(*deck->geometry, w, h);
         const bool own = r.grip.graphic && !r.grip.graphic->local_png.empty();
@@ -926,7 +926,6 @@ private:
         if (map != made->maps.end()) {
             const auto base = map - made->maps.begin();
             map->texture = paint(plain->maps[static_cast<std::size_t>(base)].texture);
-            if (made->albedo.width) { auto was = std::move(made->albedo.name); made->albedo = map->texture; made->albedo.name = std::move(was); }
             if (plays && sheet->width) { // each frame painted as this one is (as the grip's: grip_map)
                 auto painter = std::make_shared<assets::CasVideoPainter>();
                 painter->source = t.picture;
@@ -938,7 +937,8 @@ private:
                 assets::set_cas_video_painter(name, std::move(painter));
                 map->texture.name = name;
             }
-        } else if (made->albedo.width) made->albedo = paint(plain->albedo); // (a part on the approximate shading)
+        }
+        if (made->albedo.width) made->albedo = paint(plain->albedo); // the approximate shading's (a hair's alpha is its cut-out there)
         std::lock_guard lock(cache_mutex_);
         texture_sheet_ = {file, std::move(sheet)};
         textured_[p.slot] = {plain, made, key.str()};

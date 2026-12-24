@@ -5899,15 +5899,18 @@ DebugViewer::MouseInput DebugViewer::mouse_input() const {
     in.look_dy = impl_->host_look_dy;
     in.window_size = {static_cast<float>(impl_->window->width()), static_cast<float>(impl_->window->height())}; // ==== TAS tools ====
     if (m.inside && in.focused) in.window_pointer = std::array<float, 2>{static_cast<float>(m.x), static_cast<float>(m.y)};
-    const auto internal = impl_->renderer->render_extent();
-    if (m.inside && in.focused && internal.width && internal.height) {
-        // the window pixel -> the drawn image (bars excluded) -> UI units (720 high, the image's width at that scale)
-        if (const auto px = output_to_internal(static_cast<float>(m.x), static_cast<float>(m.y), impl_->renderer->presented_rect(), internal)) {
-            const float s = 720.f / static_cast<float>(internal.height);
-            in.pointer = std::array<float, 2>{px->first * s, px->second * s};
-        }
-    }
+    if (m.inside && in.focused) in.pointer = ui_point(static_cast<float>(m.x), static_cast<float>(m.y));
     return in;
+}
+std::optional<std::array<float, 2>> DebugViewer::ui_point(float x, float y) const {
+    if (!impl_->renderer) return std::nullopt;
+    const auto internal = impl_->renderer->render_extent();
+    if (!internal.width || !internal.height) return std::nullopt;
+    // the window pixel -> the drawn image (bars excluded) -> UI units (720 high, the image's width at that scale)
+    const auto px = output_to_internal(x, y, impl_->renderer->presented_rect(), internal);
+    if (!px) return std::nullopt;
+    const float s = 720.f / static_cast<float>(internal.height);
+    return std::array<float, 2>{px->first * s, px->second * s};
 }
 bool DebugViewer::key_pressed(int vk) const { return impl_->window->key_pressed(vk); }
 bool DebugViewer::key_down(int vk) const { return impl_->window->key_down(vk); }

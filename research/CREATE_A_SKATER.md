@@ -1225,7 +1225,11 @@ freeze it for a set amount of time like a cooldown"):**
 
 - `cac::item_texture_slot` (27, one of the host colour slots, so it is saved, undone and swapped as they are) lists item = picture
   (`item_texture.hpp`, 64 at most). An entry holds for every wear style of the item (`same_item`) and for a T-shirt worn as an undershirt.
-  It stays with the item through a gender switch (`keep_board`).
+  It stays with the item through a gender switch (`keep_board`). It also holds for the part the game wears in the item's place
+  (`same_textured_item`): the worn twin of a shoe or wheel (`game_twin`, going into the game) and a haircut's cut under a hat.
+- Which item a drop goes on (`texture_target`): the list's highlighted one, on Remove Item the one worn there. A drag from Explorer moves no
+  cursor in the game's window, so `CustomLogoDrop` keeps the drop's point as the menu's pointer for 0.25 s before the file is taken: the
+  highlight goes to the thumbnail it was dropped on, as under the mouse.
 - `record_profile_text` writes one line for each worn part: `stamp_png\tTexture_<slot>\t<material>\t<width>\t<height>\t0\t0\t0\t<picture>\t<revision>`.
   A build that does not know it takes it for a stamp of a slot there is none of; its picture is sent online as every stamp_png line's is.
   The reader drops it when the slot's part has another material (a receiver without Skate 1 draws a substitute there). The list itself is

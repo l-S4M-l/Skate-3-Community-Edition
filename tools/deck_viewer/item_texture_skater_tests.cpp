@@ -81,6 +81,21 @@ int main(int argc, char** argv) try {
     check(build(plain).maps.size() == before.maps.size() && base(build(plain), "Pants")->rgba == base(before, "Pants")->rgba, "taken off: the item's own texture");
     const auto other = build(plain + "stamp_png\tTexture_Pants\t0000000000000001\t64\t64\t0\t0\t0\tlocal-png:half.png\t1\n");
     check(base(other, "Pants")->rgba == base(before, "Pants")->rgba, "a line for another material changes nothing");
+    // a moving picture: the top's map is a painted video, each frame over the whole map; and on the grip, still there after newer painters
+    assets::StreamedCasGraphic frames;
+    frames.frames = {std::make_shared<const assets::SkateTexture>(picture), std::make_shared<const assets::SkateTexture>(picture)};
+    frames.frame_ms = 40;
+    assets::set_streamed_cas_graphic("itemframes.gif", frames);
+    const auto painter = [&](const CasLiveSkater::Built& b, const char* slot) { const auto* t = base(b, slot); return t && assets::is_cas_painted_video(t->name) ? assets::cas_video_painter(t->name) : nullptr; };
+    const std::string moving = plain + "stamp_png\tTexture_OuterTorso\t0000129b03e38817\t64\t64\t0\t0\t0\tnet-png:itemframes.gif\t1\n" +
+                               "stamp_png\tGripGraphic\t0\t0\t0\t0\t1\t0\tnet-png:itemframes.gif\t1\n";
+    const auto plays = build(moving);
+    const auto top = painter(plays, "OuterTorso"), grip = painter(plays, "SkateBoard");
+    const auto frame = top ? top->paint(picture) : assets::SkateTexture{};
+    check(top && grip && halves(&frame), "a moving picture plays, each frame over the whole map");
+    if (top) for (int i = 0; i < 20; ++i) assets::set_cas_video_painter("cas-painted:filler-" + std::to_string(i), top);
+    const auto again = build(moving);
+    check(painter(again, "OuterTorso") && painter(again, "SkateBoard"), "they still play after many newer ones");
     fs::current_path(home);
     fs::remove_all(dir, ec);
     std::cout << (failures ? "FAILED\n" : "ALL PASSED\n");

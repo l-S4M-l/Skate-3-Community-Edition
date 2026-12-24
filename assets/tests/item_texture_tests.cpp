@@ -81,6 +81,22 @@ void session(const fs::path& game) {
     s.record.colours[cac::item_texture_slot] = item_textures_text({{tee.model, tee.material, "local-png:wide.png"}, {"1", "2", "local-png:wide.png"}});
     const auto text = s.profile_text(true);
     check(text.find(line) != std::string::npos && text.find("Texture_") == text.rfind("Texture_"), "the worn item's picture and its size, only the worn one's");
+    // the game itself wears other parts for some items (a worn shoe, deck and wheel, the cut under a hat): the picture goes with the item
+    std::vector<ItemTexture> all;
+    for (const int slot : {cac::hair, cac::feet, cac::skate_board, cac::skate_truck, cac::skate_wheel, cac::pants}) {
+        const auto& p = s.parts.parts[static_cast<std::size_t>(s.record.installed[static_cast<std::size_t>(slot)])];
+        all.push_back({p.model, p.material, "local-png:wide.png"});
+    }
+    s.record.colours[cac::item_texture_slot] = item_textures_text(all);
+    for (const char* slot : {"Hair", "Feet", "SkateBoard", "SkateTruck", "SkateWheel", "Pants"})
+        check(s.profile_text(true).find(std::string("stamp_png\tTexture_") + slot + '\t') != std::string::npos && s.profile_text(false).find(std::string("stamp_png\tTexture_") + slot + '\t') != std::string::npos,
+              (std::string(slot) + ": in Edit Skater and in the game").c_str());
+    const int deck = s.record.installed[cac::skate_board];
+    for (const char* colour : {"#ff0000", "#0000ff"}) s.set_colour(11, colour);
+    const auto presets = s.colours_for_zone(11);
+    s.set_colour(11, presets.back().name);
+    check(presets.size() > 1 && s.record.installed[cac::skate_board] != deck && s.profile_text(true).find("stamp_png\tTexture_SkateBoard\t") != std::string::npos, "the colour deck keeps it in another colour");
+    s.record.colours[cac::item_texture_slot] = item_textures_text({{tee.model, tee.material, "local-png:wide.png"}, {"1", "2", "local-png:wide.png"}});
     check(text.find("colour\t27\t") == std::string::npos, "the list itself is not in the text (its length is limited online)");
     s.record.save(s.record_path, s.parts);
     cac::Record back;

@@ -24,8 +24,8 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 ENTRIES, NEWEST FIRST
 DROP ANY PICTURE ON ANY ITEM AS ITS TEXTURE (2026-12-23, branch `item-textures` from CE main a3fc87cd, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`;
   CE New Mods session; user: "make it so i can drop any custom texture on any item just use the UV map for placement")
-- Edit Skater, Custom Logos on: a PNG / JPEG / GIF / MP4 dropped while an item is highlighted in a list, or its Edit Clothing or Hair is open, is stretched
-  over that item's whole UV map. The item's folds, gloss, cut-outs and logos stay; a clear part of the picture shows the item in its colour. A dropped
+- Edit Skater, Custom Logos on: a PNG / JPEG / GIF / MP4 dropped on an item of a list (its thumbnail, else the highlighted one; on Remove Item the one worn),
+  or while its Edit Clothing or Hair is open, is stretched over that item's whole UV map. The item's folds, gloss, cut-outs and logos stay; a clear part of the picture shows the item in its colour. A dropped
   picture still joins Custom Logos too, and everywhere else in Edit Skater a drop does what it did.
 - Edit Clothing and Hair have one new row: Custom Texture (pick one from the Custom Logos grid) or, once the item has one, Remove Custom Texture. Where that makes
   ten rows (an open jacket with styles) the Colour Code row is left out, as Brow's is.

@@ -1460,12 +1460,22 @@ bool same_item(const PartDb& db, int a, int b) {
     const auto g = db.wear_style_group(x);
     return g != missing16 && x.slot == y.slot && x.fields[gender] == y.fields[gender] && g == db.wear_style_group(y);
 }
-// ==== item textures ==== (HOST) the entry of an item (any of its wear styles; an undershirt is the T-shirt it shows), or the list's end
+// ==== item textures ==== (HOST) parts one picture is for: an item, the worn twin of a shoe, deck or wheel the game itself puts on, the cut
+// of a haircut under a hat
+bool same_textured_item(const PartDb& db, int a, int b) {
+    if (a < 0 || b < 0) return false;
+    const Assembler twins{db};
+    a = twins.game_twin(a, false), b = twins.game_twin(b, false);
+    const auto &x = db.parts[static_cast<std::size_t>(a)], &y = db.parts[static_cast<std::size_t>(b)];
+    if (x.slot == hair && y.slot == hair && x.fields[hair_style] != missing16 && x.fields[hair_style] == y.fields[hair_style] && x.fields[gender] == y.fields[gender]) return true;
+    return same_item(db, a, b);
+}
+// the entry of an item (any of its wear styles; an undershirt is the T-shirt it shows), or the list's end
 std::vector<ItemTexture>::iterator item_texture(const PartDb& db, std::vector<ItemTexture>& list, int part) {
     if (part >= 0) if (const Part* tee = db.undershirt_source(db.parts[static_cast<std::size_t>(part)])) part = tee->index;
     return std::find_if(list.begin(), list.end(), [&](const ItemTexture& t) {
         const Part* p = db.find(t.model, t.material);
-        return p && same_item(db, p->index, part);
+        return p && same_textured_item(db, p->index, part);
     });
 }
 } // namespace
@@ -2838,9 +2848,18 @@ void CreateSkaterScreen::local_graphic_imported(std::string_view reference) {
     if (std::find(stack_.begin(), stack_.end(), m_tattoo_categories) != stack_.end()) imported_tattoo_ = reference;
     import_popup_delay_ = .15; // group the filenames from one Explorer drop
 }
-// ==== item textures ==== (HOST) an item list's highlighted item, or the one Edit Clothing / Hair edits
+// the highlighted item of an item list, else (on Remove Item) the one worn there; the bare body is no item
+int CreateSkaterScreen::highlighted_or_worn() const {
+    if (current_part_ >= 0) return current_part_;
+    if (picking_undershirt()) return worn_undershirt_tee();
+    for (int sl = 0; sl < slot_count; ++sl)
+        if (filter_slot(part_filter_, sl) && !(sl == outer_torso && s_.record.topless))
+            if (const auto w = s_.record.worn(sl); !w.empty() && w.front() != bare_pants_part()) return w.front();
+    return -1;
+}
+// ==== item textures ==== (HOST) an item list's item, or the one Edit Clothing / Hair edits
 int CreateSkaterScreen::texture_target() const {
-    return top() == m_part_thumbs || top() == m_wear_styles || top() == m_hair ? std::max(current_part_, -1) : -1;
+    return top() == m_part_thumbs ? highlighted_or_worn() : top() == m_wear_styles || top() == m_hair ? current_part_ : -1;
 }
 bool CreateSkaterScreen::for_item_texture() const {
     if (top() != m_custom_logos || stack_.size() < 2 || current_part_ < 0) return false;
@@ -4478,7 +4497,7 @@ void CreateSkaterScreen::step_value(int o, int dir) { // ReceiveInput 0x825FC7E8
     case 55: r.stance = r.stance == 0 ? 1 : 0; changed(false); break;
     case 130: r.smoke = !r.smoke; changed(false); break; // ==== cigarette smoke ==== (HOST) On / Off (the model stays as built)
     case 63: cycle_list(false, -1); break;                 // skin tone (SetSkinNormal)
-    case 65: cycle_list(true, hair); break;                // hair style (bald removes the hair)
+    case 65: cycle_list(true, hair); set_screen_state(top()); break; // hair style (bald removes the hair); its Custom Texture row follows
     case 67: case 80: cycle_list(false, -1); break;        // facial hair / brow style: another head
     case 122: { // ==== body base ==== (HOST) the next game with a body for the skater (Skate 3, Skate 2, Skate 1), wrapping
         const auto bodies = s_.body_sources();
@@ -5223,11 +5242,7 @@ bool CreateSkaterScreen::on_input(FeInput in) { // ReceiveInput 0x825FC7E8
         return false;
     }
     if (in == FeInput::option && multi_list()) { // ==== multi-select ==== (HOST) X: Edit Clothing (the slot's colour) for the highlighted item, else a worn one
-        int target = current_part_;
-        if (target < 0)
-            for (int sl = 0; sl < slot_count && target < 0; ++sl)
-                if (filter_slot(part_filter_, sl)) { const auto w = s_.record.worn(sl); if (!w.empty()) target = w.front(); }
-        if (target >= 0) { current_part_ = target; push(m_wear_styles); }
+        if (const int target = highlighted_or_worn(); target >= 0) { current_part_ = target; push(m_wear_styles); }
         return false;
     }
     if (in == FeInput::back) {

@@ -626,7 +626,8 @@ private:
     void select_tattoo(int index);                    // ==== tattoos ==== (HOST) A in a tattoo list: on / off, several at once
     void local_graphics_changed();
     // ==== item textures ==== (HOST, item_texture.hpp) a picture as an item's whole texture
-    int texture_target() const;      // the item a picture dropped now goes on (-1: none, it joins Custom Logos)
+    int highlighted_or_worn() const; // on an item list (below 0: neither)
+    int texture_target() const;      // the item a picture dropped now goes on (below 0: none, it joins Custom Logos)
     bool for_item_texture() const;   // Custom Logos was opened from an item's Custom Texture row
     int texture_row() const;         // current_part_'s row: 133 Custom Texture, 134 Remove Custom Texture, 0 none
     void set_item_texture(int part, std::string_view picture); // empty: its own texture again
