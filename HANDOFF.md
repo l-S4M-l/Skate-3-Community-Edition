@@ -22,6 +22,14 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+THE SKATER BRAKES BY HIMSELF AFTER 10 S WITHOUT INPUT (2026-12-24, branch `idle-brake` from CE main 479a526d, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-s12-physics`; Skate 1 / 2 physics session, which found it; user, asked whether stock Skate 3 should do it: "Yes, like retail")
+- The game's action graph brakes a skater whose last input is more than 10 s ago (ActionGraphIncludes/onboardgeneral.xml NoInputBrake,
+  `TimeSinceLastInput` over 10.0). The viewer always gave it 0. Now GraphSkater counts the time (the NoInput bit, the rule of main.cpp's
+  time_since_input_1348) and hands it over.
+- Demos: a recording notes `idle_brake 1`; a playback goes by that note only, so older demos play as they were recorded.
+- Mission leaders are not touched: their intents replace the pad's, NoInput with them.
+- NOT built, not run yet. Not merged, not pushed.
 CUSTOM ITEMS SHADOWBAN: A MARKED PLAYER'S CUSTOM STUFF REACHES NO ONE (2026-12-23, branch `item-shadowban` from CE main 7fb99742,
   worktree `.CLAUDE WORKSPACES\skate3-ce-tournament`; online session; user: "allow us to mark a player to not be allowed to show custom stuff
   like textures meshes")

@@ -2357,7 +2357,7 @@ family reads its publication and throws on an absent producer.
 | conditions.speeds.speed / forward_speed | REF | \|v - n(v.n)\| with the reckoning ground normal / v . effective Z | SkateboardMotion 164 / 168 |
 | conditions.speeds.speed_and_slope | REF | 82DB5E10 with physics_heading curves; wheel normal Y (BoardGround; HOST with `--host-wallride`) | SkateboardMotion 192 |
 | conditions.physical_state.category / grinding / grind_name | REF | FilteredState 82DE5BA0 over the published state / filtered grinding / filtered grind name text; its stairs counter reads Collision+16 (the wheel surface vote, see Surfaces; `--host-surfaces`: HOST surface 0, the counter always advances) | filtered output |
-| conditions.time_since_last_input | HOST | 0 | Processed2748 (bit 2472.23 has no producer; the reference also publishes 0) |
+| conditions.time_since_last_input | REF | seconds of NoInput (Processed2472 bit 23) up to the completed tick; 0 for a played demo without the `idle_brake` note | Player1348 / Processed2748 |
 | conditions.mirrored / riding_fakie | REF | actor stance | 82BA4C30 / 82BA4C78 |
 | conditions.push_brake.ground_axis_y | REF | Ground80 Y: BoardGround 82C07D20 wheel normal of the completed tick (wheel contacts and line queries, `wallride.hpp`); `--host-wallride`: the mean lab wheel contact normal (HOST) | Ground80 |
 | conditions.push_brake.skeleton_disables_push_brake | REF | SkeletonIK3185 support failure of the completed tick's IK update (`foot_ik.hpp`); `--host-foot-ik`: false (HOST) | foot IK owner |

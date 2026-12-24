@@ -91,20 +91,26 @@ int main(int argc, char** argv) {
 
             AnimationPhysical physical{};
             physical.conditions.speeds.emplace();
-            physical.conditions.speeds->speed = 3.f;
-            physical.conditions.speeds->forward_speed = 3.f;
+            // The last ticks: at 8 m/s, his last input more than 10 s ago, so he brakes by himself (onboardgeneral.xml NoInputBrake).
+            const bool idle = tick >= ticks - 30;
+            physical.conditions.speeds->speed = physical.conditions.speeds->forward_speed = idle ? 8.f : 3.f;
             physical.conditions.physical_state.emplace();
             physical.conditions.physical_state->category = 1;
             physical.body_tilt.filtered_category = 1;
             physical.fakie.category = 1;
             physical.fakie.grind_state = 100;
-            physical.conditions.time_since_last_input = 0.f;
+            physical.conditions.time_since_last_input = idle ? 10.1f : 9.9f;
             physical.conditions.mirrored = skater.state.mirrored();
             physical.conditions.riding_fakie = skater.state.fakie();
             physical.conditions.push_brake.emplace();
             physical.board_present = true;
 
             skater.advance(graphs, std::bit_cast<float>(0x3c888889u), intents, physical, reset);
+
+            bool braking = false;
+            for (auto at = skater.action_controller.frame.current; at; at = graphs.action.binding.states[*at].parent)
+                braking |= graphs.action.binding.states[*at].name == "NoInputBrake";
+            if (tick == ticks - 1 ? !braking : braking && !idle) throw std::runtime_error("NoInputBrake at tick " + std::to_string(tick));
 
             const auto& frame = skater.motion_controller.frame;
             const std::string state = frame.current ? graphs.motion.binding.states[*frame.current].name : "(none)";

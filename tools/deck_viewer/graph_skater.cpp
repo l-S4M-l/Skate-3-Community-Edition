@@ -210,6 +210,7 @@ struct Profile {
 struct GraphSkater::Impl {
     bool force_brake = false; // ==== Party Play ==== set_force_brake
     bool online_blend = false; // ==== online physics ==== set_online_blend
+    bool idle_brake = true;    // set_idle_brake
     std::optional<input::IntentMap> intent_override; // ==== career story ==== an AI controller's Action-graph intents for the next tick (set_intent_override)
     std::shared_ptr<const StockCollections> collections;
     std::shared_ptr<const StockAnimation> source;
@@ -351,6 +352,7 @@ struct GraphSkater::Impl {
         float physical_body_spin{}; // Processed2812: PhysBodySpin (82BDB970)
         bool carving{}, player_controlled_pump{}, coffin{};
     } processed;
+    float time_since_input{}; // Player1348 (published as Processed2748): seconds of NoInput up to and with the completed tick
     // Previous evaluated pose (animation record com_to_deck_world).
     std::optional<std::array<research::PoseWords, 24>> previous_parts;
     research::VectorWords previous_com{};
@@ -690,6 +692,8 @@ bool GraphSkater::has_hands() const { return impl_->hands.has_value(); }
 void GraphSkater::set_force_brake(bool on) { impl_->force_brake = on; }
 void GraphSkater::set_online_blend(bool on) { impl_->online_blend = on; }
 bool GraphSkater::online_blend() const { return impl_->online_blend; }
+void GraphSkater::set_idle_brake(bool on) { impl_->idle_brake = on; }
+bool GraphSkater::idle_brake() const { return impl_->idle_brake; }
 void GraphSkater::set_landing_grade_next_tick(bool on) { impl_->landing_grade_next_tick = on; } // ==== score parity ====
 const std::vector<std::string>& GraphSkater::hand_bone_names(std::size_t side) const {
     return (side == 0 ? impl_->hands->left() : impl_->hands->right()).bone_names;
@@ -1871,7 +1875,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     I.heading_adjust_factor = I.speed_and_slope.calculate(I.wheel_normal[1], forward_speed); // Processed2740 (82DB5E10)
     conditions.speeds = motion::SpeedInputs{ground_speed, forward_speed, I.heading_adjust_factor};
     conditions.physical_state = motion::PhysicalStateInputs{category, grinding, grinding ? attribute_text(filtered_grind.name) : ""};
-    conditions.time_since_last_input = 0.f; // HOST Processed2748 (bit 2472.23 has no producer; reference value 0)
+    conditions.time_since_last_input = I.idle_brake ? I.time_since_input : 0.f; // Processed2748 (set_idle_brake)
     conditions.mirrored = mirrored;
     conditions.riding_fakie = fakie;
     conditions.push_brake = motion::PushBrakeInputs{I.wheel_normal[1] /* REF Ground80 (BoardGround; HOST --host-wallride) */,
@@ -2467,6 +2471,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     out.regular_stance = skater.packet.regular_stance; // ==== trick analyzer ====
     out.riding_switch = skater.packet.riding_switch; // ==== scoring ==== stance for the Score2 takeoff/landing scales and the HUD
     out.push_contact = I.processed.push_contact;
+    I.time_since_input = (I.processed.flags_2472 & 0x0080'0000u) != 0u ? I.time_since_input + dt : 0.f;
     // REF truck steering for this tick's physics (steering.hpp). PhysicsGround runs
     // SteeringTilt 82D92440 on the animation's Turn / HardTurn / Balance with the
     // BoardToolkit control sign; GroundAnimation (the viewer's takeoff) and the air
