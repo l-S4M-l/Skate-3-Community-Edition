@@ -5,7 +5,6 @@
 //   known_air_spin   8268A7F8 CalculateBodySpinSpeed: no stick = turn to where the skater will roll after landing
 //   follow_spin      8269F748 UpdateBodySpin, called by the air reckoning 8269DF58
 //   relaunch_velocity 82688868: where the path of a fall that began as a planned jump starts again
-//   followed_board   8268ABC8 with 82695960: in the known air the board follows the path; the skater is then placed over it as in a fall
 // The spin goes into air_reckoning_update as `target_spin` with `direct_spin` set.
 #include "known_air.hpp"
 
@@ -71,6 +70,14 @@ inline float known_air_spin(const BodySpinSettings& s, const ref::known_air::Sta
     return std::fabs(speed) > std::fabs(target) ? target * 0.75f : target;
 }
 
+// Skate 1's rule in the known air of the player and of the other skaters; nothing on the other sets.
+inline void use_spin_rule(ref::known_air::Settings& settings, const anim::StockCollections& d) {
+    if (d.physics_set() != PhysicsSet::skate1) return;
+    settings.own_spin = [own = BodySpinSettings::load(d.own())](const ref::known_air::State& air, const ref::known_air::Frame& f, const ref::known_air::ReckoningFields& r) {
+        return known_air_spin(own, air, r, f.body_spin_input_2640, (f.flags_2468 & 0x0010'0000u) != 0u, f.delta_time_2604);
+    };
+}
+
 // The skater's turning speed this tick. `state_timer`: how long the physics state has run (S1 processed 1460, Skate 3's Processed2664).
 inline float follow_spin(const BodySpinSettings& s, float speed, float target, float state_timer) {
     using ref::known_air::detail::select;
@@ -87,19 +94,6 @@ inline ref::V4 relaunch_velocity(const ref::V4& centre_of_mass_velocity) {
     out[1] += -0.163333341f;
     for (float& lane : out) lane *= 0.959999979f;
     return out;
-}
-
-// Where the board must be this tick. `air` after its index went up; `com_to_deck`: the clip's centre of mass minus the deck, of the last
-// tick (S1 skeleton 10752, Skate 3's Processed752). The caller sets the board's velocity to (this - deck) / dt before the skater is placed.
-inline ref::V4 followed_board(const ref::known_air::State& air, float blend_away_time, const ref::trajectory::Trajectory& com_path, const ref::V4& com_to_deck) {
-    using ref::known_air::detail::select;
-    const float left = (blend_away_time - air.time_in_state_180) / blend_away_time;
-    const float low = select(-left, 0.f, left);
-    const float weight = select(1.f - low, low, 1.f);
-    const float t = static_cast<float>(std::max(air.trajectory_index_216, 1)) * 0.0166666675f;
-    ref::V4 board = ref::known_air::detail::trajectory_position(com_path, t);
-    for (std::size_t i = 0; i < 4; ++i) board[i] = air.trajectory_follow_offset_144[i] * weight + (board[i] - com_to_deck[i]);
-    return board;
 }
 
 } // namespace skate3::viewer::skate1

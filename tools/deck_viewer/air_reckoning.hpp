@@ -325,7 +325,7 @@ struct AirReckoningSettings {
     static AirReckoningSettings load(const anim::StockCollections& d) {
         AirReckoningSettings s;
         s.ground_normal_smoothing = floats<4>(d, "physics_reckoning", "default", "GroundNormalSmoothing");
-        s.skate2 = d.physics_set() == PhysicsSet::skate2;
+        s.skate2 = d.physics_set() != PhysicsSet::skate3; // Skate 1: 8269DF58
         s.max_up_angle_delta = graph20(d, "physics_reckoning", "Air_MaxUpVectAngleDelta");
         s.tilt_vs_rotation = graph16(d, "physics_reckoning", "TiltVsRotAir");
         s.tilt_vs_slope = graph16(d, "physics_reckoning", "TiltVsSlopeAir");

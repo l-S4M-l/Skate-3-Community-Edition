@@ -104,7 +104,9 @@ struct SelectorSettings {
     float grind_penalty_domain{};
     // S2 82B8D8E0: the surface under a landing counts for a grind too, and a path without a rail always takes
     // the grind penalty. S2 82B5B878: a fall no predicted path finds ground for is not switched to the body's own arc.
+    // Skate 1 does all three as well (82695E48, 82695DB8, 826889D0).
     bool skate2 = false;
+    float landing_normal_radius{}; // Skate 1's GroundSampleRadius (826957A0); 0: the path's own radius
     static SelectorSettings load(const anim::StockCollections&);
     // Every value in load order (graphs x then y), for the reference comparison.
     std::vector<std::uint32_t> words() const;
@@ -126,6 +128,7 @@ struct Trajectory {
 struct QueryRequest {
     Trajectory trajectory{};
     float radius{}, start_error{}, end_error{};
+    float landing_normal_radius{}; // SelectorSettings::landing_normal_radius
 };
 struct QueryResult {
     V4 contact_position{};
@@ -198,7 +201,7 @@ public:
     // position = geometry.position (the wall probe's BoardProbeHit point, wallride.hpp).
     struct ThinLineHit { float fraction{}; V4 normal{}; std::uint32_t surface{}; V4 position{}; };
     std::optional<ThinLineHit> thin_line_hit(const V4& start, const V4& end) const;
-    std::vector<std::array<V4, 3>> nearby(const V4& center, float radius) const;
+    std::vector<std::array<V4, 3>> nearby(const V4& center, float radius, std::size_t most = 64) const;
     QueryResult query(const QueryRequest& request) const; // 82E099A0
     const CollisionWorld& world() const { return *world_; }
 private:
@@ -355,6 +358,7 @@ struct PhysicsAirFrame {
     float delta_time_2604{};
     float gravity_y_2648{};
     float state_timer_2664{};
+    bool skate1{}; // ==== skate 1 / 2 physics ====
 };
 // air_phase/input.rs launch_info(): the PhysicsAir GetLaunchInfo fill.
 LaunchInfo physics_air_launch_info(const Frame& reckoning_system, const Frame& reckoning_inverse_system,
@@ -396,6 +400,7 @@ private:
     std::int32_t trajectory_query_countdown_{};
     V4 landing_normal_{0.f, 1.f, 0.f, 0.f};
     bool use_centre_of_mass_velocity_{};
+    bool fell_from_known_air_{}; // ==== skate 1 / 2 physics ==== Skate 1 only (82688778)
     ComTrajectory centre_of_mass_trajectory_{};
     std::optional<LaunchInfo> last_launch_info_;
 };

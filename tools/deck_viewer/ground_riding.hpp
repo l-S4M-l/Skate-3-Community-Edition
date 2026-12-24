@@ -138,6 +138,7 @@ struct Settings {
     float procedural_noise_scale{}, procedural_noise_frequency{};
     Gains powerslide{}, manual{};
     float maximum_tilt_degrees{}, maximum_angle_error{}, derivative_limit{}, brake_tilt_degrees{}, animation_noise_scale{};
+    bool halve_on_one_pair = true; // not in Skate 1 (row 7)
     static Settings load(const anim::StockCollections& d) {
         const auto f = [&](const char* n) { return d.real("physics_manual", "default", n); };
         Settings s;
@@ -246,7 +247,7 @@ Effect calculate(State& state, const Settings& s, const Mode& mode, const Input&
         const float weighted_error = error * bits(0x3D4CCCCDu);
         state.filtered_angle_error = std::fma(state.filtered_angle_error, bits(0x3F733333u), weighted_error);
         const float derivative = clamp_symmetric((angle_change * started) * gains.derivative, s.derivative_limit);
-        const float wheel_scale = in.positive_balance_contact != in.negative_balance_contact ? 0.5f : 1.f;
+        const float wheel_scale = s.halve_on_one_pair && in.positive_balance_contact != in.negative_balance_contact ? 0.5f : 1.f;
         const bool wrong_contact = (!in.positive_balance_contact && in.balance > 0.f) || (!in.negative_balance_contact && in.balance < 0.f);
         if (wrong_contact) {
             state.angular_correction = (s.torque_bleed_without_contact * state.angular_correction) * wheel_scale;
@@ -738,14 +739,19 @@ bool manage_halfpipe_wheel_catches(const HalfpipeWheelCatchInput& in, S& service
     services.apply_wheel_catch_displacement(services.wheel_catch_displacement());
     return true;
 }
-struct PinningInput { std::uint32_t flags_2488{}; std::int32_t frames_since_teleport_2584{}; std::uint32_t flags_2472{}; };
+struct PinningInput {
+    std::uint32_t flags_2488{};
+    std::int32_t frames_since_teleport_2584{};
+    std::uint32_t flags_2472{};
+    std::int32_t may_start_before{30}; // Skate 1: any of the 90 ticks (8268D090)
+};
 template <class S>
 void consider_pinning(PhysicsGroundState& st, const PinningInput& in, S& services) { // 82D39A18
     // 82D39A30 lbz 0x9B8 + clrlwi 31: the low bit of Processed2488's big-endian high byte = word bit 24 (0x01000000,
     // the off-board packet bit main.cpp publishes with replace_bit(flags_2488, 24, ...)), not bit 0.
     if ((in.flags_2488 & (::skate3::viewer::reference::rust_parity::pinning_exit_bit0 ? 1u : 0x0100'0000u)) != 0u) { st.pinning_2727 = false; st.was_pinning_2728 = false; return; }
     if (st.human_player_2724 && in.frames_since_teleport_2584 < 90) {
-        const bool eligible = st.was_pinning_2728 || in.frames_since_teleport_2584 < 30;
+        const bool eligible = st.was_pinning_2728 || in.frames_since_teleport_2584 < in.may_start_before;
         const bool controls_seen = in.frames_since_teleport_2584 > 0 && (in.flags_2472 & 0x0080'0000u) == 0u;
         st.controls_latched_2725 = st.controls_latched_2725 || controls_seen;
         if (eligible && st.captured_position_valid_2726 && !st.controls_latched_2725) {
@@ -875,6 +881,7 @@ struct Settings {
     float straighten_after_slide = bits(0x3E23D70Au); // 82D378C8: the straightening's share after a powerslide; S2 82B5ED30: whole
     bool entry_speed_along_ground = true;             // 82D37680: the smaller of two speeds at the entry; S2 82B5ED30: the plain one
     bool wall_time_before_tick = true;                // 82D38800 reads the wall time of the tick before; S2 82B5FE14 adds this tick first
+    bool body_torque = true;                          // 82D389DC; not in Skate 1 (8268C344..C404)
     std::array<std::uint32_t, 3> wheel_material{}; // static, dynamic friction, restitution words
     float foot_force_offset{}, absorption_front{}, absorption_rear{}, surface_braking_factor{};
     float wobble_activation{}, wobble_amplitude{};
@@ -981,11 +988,12 @@ struct Settings {
         s.collision_duration = f("physics_collision", "CollisionTorqueMaxTime");
         s.collision_scale = f("physics_collision", "CollisionTorqueFadeoff");
         s.contact_force_time = f("physics_feet", "MaxTimeWallRidingForFootForce");
-        if (d.physics_set() == PhysicsSet::skate2) {
+        if (d.physics_set() != PhysicsSet::skate3) { // S1 8265ABB8, 8268B970, 8268C288
             s.straighten_after_slide = 1.f;
             s.entry_speed_along_ground = false;
             s.wall_time_before_tick = false;
         }
+        s.body_torque = s.manual_.halve_on_one_pair = d.physics_set() != PhysicsSet::skate1;
         s.wheel_material = {std::bit_cast<std::uint32_t>(s_("WheelStaticFriction")), std::bit_cast<std::uint32_t>(s_("WheelDynamicFriction")),
                             std::bit_cast<std::uint32_t>(f("physicswheels", "WheelRestitution"))};
         s.wobble_activation = m("Hash_77AFCE78FE1206CA");
@@ -1082,6 +1090,7 @@ struct GroundForceFrame {
     float argument_1_2752{}, processed_2776{}, processed_2780{}, previous_state_scalar_56{};
     float ground_scalar_1216{}, ground_scalar_1232{}, ground_scalar_1236{}, ground_scalar_1240{}, balance_2720{}, surface_speed_2656{};
     V4 axis_384{}, velocity_400{}, axis_544{};
+    std::optional<std::array<std::array<float, 8>, 2>> own{}; // ==== skate 1 / 2 physics ==== Skate 1's own two forces (skate1_ground.hpp)
 };
 struct BoardInput {
     GroundContactFrame contact{};
@@ -1124,6 +1133,7 @@ struct BoardResult {
 inline float first_balance_selector(float value) { return value <= 0.f ? (value >= -0.f ? 1.f : 2.f) : 0.f; }
 inline float second_balance_selector(float value) { const float nonnegative = value <= 0.f ? 1.f : 2.f; return value >= -0.f ? nonnegative : 0.f; }
 inline std::pair<std::array<float, 8>, std::array<float, 8>> ground_forces(const GroundForceSettings& s, const GroundForceFrame& fr) {
+    if (fr.own) return {(*fr.own)[0], (*fr.own)[1]};
     float side_scalar = 0.f;
     if (fr.processed_2776 == 0.f || fr.processed_2780 < 0.f) {
         const float value = fr.ground_scalar_1232 * fr.previous_state_scalar_56;
@@ -1169,7 +1179,7 @@ BoardResult update_after_steering(PhysicsGroundState& st, Components c, const Se
     st.flag_2708 = contact.animated_board_2708;
     st.flag_2720 = false;
     if (!s.wall_time_before_tick) in.contact_time_2756 = contact.active_2731 ? std::fmax(in.contact_time_2756, 0.f) + in.propulsion.timestep : 0.f;
-    sv.update_body_accumulator();
+    if (s.body_torque) sv.update_body_accumulator();
     if (st.flag_2708) {
         sv.animated(st.vector_2688);
         st.flag_2720 = true;

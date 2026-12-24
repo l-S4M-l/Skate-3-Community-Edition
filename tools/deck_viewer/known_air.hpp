@@ -30,6 +30,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <stdexcept>
@@ -38,6 +39,9 @@
 namespace skate3::viewer::reference::known_air {
 
 // ---- data.rs ----
+struct State;
+struct Frame;
+struct ReckoningFields;
 struct Settings {
     PointGraph<8> max_heading_adjust_vs_up_y_160, landing_speed_scalar_vs_ground_normal_y_240,
         flip_start_collision_time_vs_normal_y; // Hash_AA79C93673533C5B
@@ -47,6 +51,8 @@ struct Settings {
     // ==== Realistic Mod ==== HOST: false = no automatic heading spin to the landing heading (the body turns only as the stick
     // spins it: Air Auto-Align off). true = TU3.
     bool host_auto_heading{true};
+    // ==== skate 1 / 2 physics ==== Skate 1's rule in place of calculate_body_spin_speed (skate1_air.hpp use_spin_rule); empty = Skate 3's
+    std::function<float(const State&, const Frame&, const ReckoningFields&)> own_spin;
     // skate-game physics/known_air/settings.rs load.
     static Settings load(const anim::StockCollections& d) {
         const char* c = "physics_airstates";
@@ -292,6 +298,7 @@ inline float calculate_body_flip_speed(State& s, const Frame& f, const Settings&
 }
 inline float calculate_body_spin_speed(const State& s, const Frame& f, const Settings& settings, const ModeSettings& mode,
                                        const ReckoningFields& r) {
+    if (settings.own_spin) return settings.own_spin(s, f, r);
     using namespace math;
     const float kDegreesToRadians = bits(0x3C8EFA35u), kRadiansToDegrees = bits(0x42652EE1u), kEpsilon = bits(0x3A83126Fu),
                 kPi = bits(0x40490FDBu), kAlignmentDelay = bits(0x3D03126Fu), kAutoSpinScale = bits(0x3F99999Au),

@@ -191,7 +191,9 @@ inline gr::WallRideSettings load_wall_ride_settings(const anim::StockCollections
 struct Skate2WallRide {
     float max_wall_y{}, min_up_dot{}, off_wall{};
     static Skate2WallRide load(const anim::StockCollections& d) {
-        return {d.own().real("physics_feet", "default", "WallRideMaxWallY"), d.own().real("physics_feet", "default", "Hash_19C804C3E3E2B566"),
+        // Skate 1 does not ask how he stands to the wall (8265C0D0): no dot is below -1.
+        return {d.own().real("physics_feet", "default", "WallRideMaxWallY"),
+                d.physics_set() == PhysicsSet::skate1 ? -2.f : d.own().real("physics_feet", "default", "Hash_19C804C3E3E2B566"),
                 d.own().real("physics_trajectory", "default", "WallRideTestDist")};
     }
 };
@@ -323,7 +325,7 @@ struct RidingOutputs {
     static RidingOutputs load(const anim::StockCollections& d) {
         RidingOutputs o;
         o.wall_ride = load_wall_ride_settings(d);
-        if (d.physics_set() == PhysicsSet::skate2) o.skate2_wall_ride = Skate2WallRide::load(d);
+        if (d.physics_set() != PhysicsSet::skate3) o.skate2_wall_ride = Skate2WallRide::load(d);
         o.maximum_ground_angle_degrees = d.real("physics_reckoning", "default", "MaxAllowedGroundNormalFromUp");
         return o;
     }

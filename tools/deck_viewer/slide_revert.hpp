@@ -240,7 +240,7 @@ struct SlideStock {
         t.softest_wheel_spin = d.real("physicswheels", "default", "SoftestWheelPowerslideSpinFactor");
         t.angular_force = d.real("physics_slide", "default", "AngularForceScalar");
         t.force_y_offset = d.real("physics_slide", "default", "PowerSlideForceYOffset");
-        t.whole_side_friction = d.physics_set() == PhysicsSet::skate2; // ==== skate 1 / 2 physics ====
+        t.whole_side_friction = d.physics_set() != PhysicsSet::skate3; // S1 8265A780
         s.manual_scalar = d.real("physics_manual", "default", "PowerSlideScalar");
         return s;
     }
@@ -353,6 +353,7 @@ SlideBoardOutput slide_board(const SlideStock& stock, const SlideSurface& surfac
     };
     out.front = gr::ground_force(force_settings, common(f.ground_scalar_1216, 0.f, slide_front_factor(balance)));
     out.rear = gr::ground_force(force_settings, common(-f.ground_scalar_1240, f.ground_scalar_1236 * 0.f, slide_rear_factor(balance)));
+    if (f.own) { out.front = (*f.own)[0]; out.rear = (*f.own)[1]; }
     out.sliding = sliding_force(stock.settings, surface, in.slide);
     return out;
 }

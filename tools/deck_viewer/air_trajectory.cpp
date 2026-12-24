@@ -1,6 +1,7 @@
 // TU3 air trajectory selector port; provenance and policy in air_trajectory.hpp.
 #include "air_trajectory.hpp"
 #include "rust_parity.hpp"
+#include "skate1_air.hpp" // ==== skate 1 / 2 physics ====
 #include "skate3/anim/input/native_math.hpp"
 #include "skate3/assets/attrib_vlt.hpp"
 #include <algorithm>
@@ -539,7 +540,7 @@ LaunchBatch make_batch(const LaunchInfo& info, const SelectorInput& input, const
     batch.requests.reserve(batch.velocities.size());
     for (const V4& velocity : batch.velocities)
         batch.requests.push_back(QueryRequest{Trajectory{madd(velocity, info.timestep, origin), velocity, input.gravity, duration},
-                                              s.trajectory_radius, s.trajectory_error_start, s.trajectory_error_end});
+                                              s.trajectory_radius, s.trajectory_error_start, s.trajectory_error_end, s.landing_normal_radius});
     batch.origin = origin;
     batch.board_position = board_position;
     batch.com_displacement = com_displacement;
@@ -592,13 +593,13 @@ std::pair<float, std::int32_t> time_at_contact(const QueryRequest& request, cons
     // 82F4E948 is ceiling.
     return {time, to_i32(std::ceil(reciprocal(kStep) * time))};
 }
-// 82771018, using at most 64 triangles retained by 82772028 in world order.
-V4 average_landing_normal(const std::vector<std::array<V4, 3>>& triangles, const V4& velocity) {
+// 82771018, using at most 64 triangles retained by 82772028 in world order. Skate 1 (826212F8) takes every triangle and stops at 200 normals it keeps.
+V4 average_landing_normal(const std::vector<std::array<V4, 3>>& triangles, const V4& velocity, std::size_t most = 64) {
     std::vector<V4> accepted;
     accepted.reserve(64);
     V4 most_up = kZero;
     float highest = -1.f;
-    const std::size_t n = std::min<std::size_t>(triangles.size(), 64);
+    const std::size_t n = std::min<std::size_t>(triangles.size(), most);
     for (std::size_t i = 0; i < n; ++i) {
         const auto& triangle = triangles[i];
         V4 normal = cross(sub(triangle[1], triangle[0]), sub(triangle[2], triangle[0]));
@@ -611,6 +612,7 @@ V4 average_landing_normal(const std::vector<std::array<V4, 3>>& triangles, const
                 most_up = normal;
             }
             accepted.push_back(normal);
+            if (accepted.size() == 200) break; // never with 64 triangles
         }
     }
     if (accepted.empty()) return kUpVector;
@@ -729,12 +731,13 @@ QueryResult query_trajectory(const QueryRequest& request, const LineQuery& line,
                 std::fabs(delta[2]) > word(0x37800000u)) {
                 if (const std::optional<SurfaceHit> hit = line(start, end, request.radius)) {
                     const auto [contact_time, contact_frame] = time_at_contact(request, hit->position, time);
-                    const auto triangles = nearby(hit->position, request.radius);
+                    const bool skate1 = request.landing_normal_radius > 0.f;
+                    const auto triangles = nearby(hit->position, skate1 ? request.landing_normal_radius : request.radius);
                     const V4 velocity = trajectory.velocity_at(static_cast<float>(contact_frame) * kStep);
                     QueryResult r;
                     r.contact_position = hit->position;
                     r.contact_normal = hit->normal;
-                    r.landing_normal = average_landing_normal(triangles, velocity);
+                    r.landing_normal = average_landing_normal(triangles, velocity, skate1 ? triangles.size() : 64);
                     r.contact_time = contact_time;
                     r.contact_frame = contact_frame;
                     r.contact_transform = hit->transform;
@@ -889,7 +892,7 @@ std::optional<TrajectoryWorld::ThinLineHit> TrajectoryWorld::thin_line_hit(const
     }
     return nearest;
 }
-std::vector<std::array<V4, 3>> TrajectoryWorld::nearby(const V4& center, float radius) const {
+std::vector<std::array<V4, 3>> TrajectoryWorld::nearby(const V4& center, float radius, std::size_t most) const {
     if (!std::isfinite(radius) || radius < 0.f) throw std::runtime_error("Invalid nearby-trajectory triangle radius");
     V4 minimum{}, maximum{};
     for (int i = 0; i < 4; ++i) { minimum[i] = center[i] - radius; maximum[i] = center[i] + radius; }
@@ -901,7 +904,7 @@ std::vector<std::array<V4, 3>> TrajectoryWorld::nearby(const V4& center, float r
         const std::array<V4, 3> vertices{lanes(p[0]), lanes(p[1]), lanes(p[2])};
         if (triangle_box(vertices, minimum, maximum)) {
             out.push_back(vertices);
-            if (out.size() == 64) break;
+            if (out.size() == most) break;
         }
     }
     return out;
@@ -909,7 +912,7 @@ std::vector<std::array<V4, 3>> TrajectoryWorld::nearby(const V4& center, float r
 QueryResult TrajectoryWorld::query(const QueryRequest& request) const {
     return query_trajectory(
         request, [this](const V4& s, const V4& e, float r) { return line(s, e, r); },
-        [this](const V4& c, float r) { return nearby(c, r); });
+        [&](const V4& c, float r) { return nearby(c, r, request.landing_normal_radius > 0.f ? std::numeric_limits<std::size_t>::max() : 64); });
 }
 
 // ---- settings.rs ----
@@ -959,7 +962,11 @@ SelectorSettings SelectorSettings::load(const anim::StockCollections& d) {
     s.vert_jump_align_max_ground_normal_y = r("VertJumpAlignMaxGroundNormalY");
     s.vert_jump_align_min_direction_y = r("VertJumpAlignMinJumpDirY");
     s.vert_jump_align_max_angle = r("VertJumpAlignMaxAngle");
-    s.skate2 = d.physics_set() == PhysicsSet::skate2;
+    s.skate2 = d.physics_set() != PhysicsSet::skate3;
+    if (d.physics_set() == PhysicsSet::skate1) {
+        s.trajectory_error_end = s.trajectory_error_start; // 82694F98, 82694FA4: one error along the whole path
+        s.landing_normal_radius = d.own().real("physics_trajectory", "default", "GroundSampleRadius");
+    }
     s.grind_penalty_domain = bits(d.words<20>("physics_trajectory", "default", "GrindPenaltyVsDistToGrind")[2]);
     return s;
 }
@@ -1366,6 +1373,9 @@ void PhysicsAirTrajectory::enter(const PhysicsAirFrame& frame) {
         const std::int32_t p = frame.previous_physics_state_2504;
         use_com = !(p == 100 || p == 103 || p == 201);
     }
+    // ==== skate 1 / 2 physics ==== Skate 1: the board always leads (826889D0).
+    use_com = use_com && !frame.skate1;
+    fell_from_known_air_ = frame.skate1 && frame.previous_physics_state_2504 == 201;
     use_centre_of_mass_velocity_ = use_com;
     if (use_com) {
         V4 velocity = frame.trajectory_velocity_608;
@@ -1386,6 +1396,9 @@ bool PhysicsAirTrajectory::advance(const PhysicsAirFrame& frame, const LaunchInf
         LaunchInfo info = base_info;
         if (frame.frames_since_jump_correction_2576 < 12) {
             info.start_velocity = calculate_velocity_from_jump(frame, frame.frames_since_jump_correction_2576);
+        } else if (fell_from_known_air_) {
+            info.start_velocity = skate1::relaunch_velocity(frame.trajectory_velocity_608);
+            info.trajectory_count = 1;
         } else if (use_centre_of_mass_velocity_) {
             // COM helper 82D34570 repeats Fill, then offsets start/board and narrows the cone.
             const V4 velocity = centre_of_mass_trajectory_.velocity;
