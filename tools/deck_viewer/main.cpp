@@ -10,7 +10,6 @@
 // targets as explicit HOST TEST input. The renderer is used only through
 // DebugViewer's public API.
 #include "skate3/deck_lab.hpp"
-#include "skate3/skate2_deck.hpp" // ==== skate 1 / 2 physics ====
 #include "skate3/io/long_path.hpp"
 #include "skate3/io/plain_name.hpp"
 #include "skate3/game_files.hpp" // ==== dev setup ==== the player's own game files (research/DEV_SETUP.md)
