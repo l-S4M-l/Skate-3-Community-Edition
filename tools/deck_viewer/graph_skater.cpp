@@ -387,6 +387,7 @@ struct GraphSkater::Impl {
         float physical_body_spin{}; // Processed2812: PhysBodySpin (82BDB970)
         bool carving{}, player_controlled_pump{}, coffin{};
     } processed;
+    float time_since_input{}; // ==== skate 1 / 2 physics ==== seconds of NoInput up to and with the completed tick
     // Previous evaluated pose (animation record com_to_deck_world).
     std::optional<std::array<research::PoseWords, 24>> previous_parts;
     research::VectorWords previous_com{};
@@ -482,6 +483,7 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
         impl->collections = shared_collections;
         impl->skater = std::make_unique<SkaterAnimation>(
             source, impl->graphs, collections, motion::load_motion_settings(collections, source->metadata()), "");
+        impl->skater->evaluator.roots = load_set_roots(paths.physics_set, source->metadata()); // ==== skate 1 / 2 physics ====
         impl->skater->evaluate_initial_pose();
         step("skater");
         // ==== hands ==== Simulation::InitAnimation 82858810 loads both hand banks with the body's.
@@ -1944,7 +1946,9 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     I.heading_adjust_factor = I.speed_and_slope.calculate(I.wheel_normal[1], forward_speed); // Processed2740 (82DB5E10)
     conditions.speeds = motion::SpeedInputs{ground_speed, forward_speed, I.heading_adjust_factor};
     conditions.physical_state = motion::PhysicalStateInputs{category, grinding, grinding ? attribute_text(filtered_grind.name) : ""};
-    conditions.time_since_last_input = 0.f; // HOST Processed2748 (bit 2472.23 has no producer; reference value 0)
+    // Processed2748 (S2 82394CCC): the action graph brakes a roller after 10 s without input (NoInputBrake, in Skate 1's graph too). HOST:
+    // Skate 3's set still gets 0.
+    conditions.time_since_last_input = I.collections->physics_set() != PhysicsSet::skate3 ? I.time_since_input : 0.f;
     conditions.mirrored = mirrored;
     conditions.riding_fakie = fakie;
     conditions.push_brake = motion::PushBrakeInputs{I.wheel_normal[1] /* REF Ground80 (BoardGround; HOST --host-wallride) */,
@@ -2540,6 +2544,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     out.regular_stance = skater.packet.regular_stance; // ==== trick analyzer ====
     out.riding_switch = skater.packet.riding_switch; // ==== scoring ==== stance for the Score2 takeoff/landing scales and the HUD
     out.push_contact = I.processed.push_contact;
+    I.time_since_input = (I.processed.flags_2472 & 0x0080'0000u) != 0u ? I.time_since_input + dt : 0.f;
     // REF truck steering for this tick's physics (steering.hpp). PhysicsGround runs
     // SteeringTilt 82D92440 on the animation's Turn / HardTurn / Balance with the
     // BoardToolkit control sign; GroundAnimation (the viewer's takeoff) and the air
