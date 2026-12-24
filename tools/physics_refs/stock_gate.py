@@ -206,6 +206,7 @@ def selftest():
     import tempfile
     assert ce_run.is_the_users(("1", "skate 3.exe", '"skate 3.exe" ')) and ce_run.is_the_users(("1", "skate3_deck_viewer.exe", ""))
     assert not ce_run.is_the_users(("1", "skate3_deck_viewer.exe", "x retail a --hidden")) and not ce_run.is_the_users(("1", "skate2_core-0b.exe", "x"))
+    assert not ce_run.is_the_users(("1", "skate3_pop_lab.exe", "x")) and not ce_run.is_the_users(("1", "skate3.exe", "x --headless=true"))
     def make(folder, change=None, count=3):
         folder.mkdir(parents=True)
         blob, hashes = b"", []

@@ -9,6 +9,10 @@ BODY, PART = 44, 16
 WORD_NAMES = {4: "position", 8: "velocity", 12: "spin", 16: "right", 20: "up", 24: "forward"}
 
 
+PLAYED = ("skate 3.exe", "skate3_deck_viewer.exe")  # started without --hidden, one of these is the user's game
+TESTS = ("skate3_pop_lab.exe", "skate3.exe")  # test programs only: the pop runner, and the real game in unattended runs
+
+
 class UserPlaying(Exception):
     pass
 
@@ -31,7 +35,7 @@ def game_processes():
         path, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
         k.QueryFullProcessImageNameW(h, 0, path, ctypes.byref(size))
         name = path.value.rsplit("\\", 1)[-1].lower()
-        if name in ("skate 3.exe", "skate3_deck_viewer.exe") or name.startswith("skate2_core-"):
+        if name in PLAYED + TESTS or name.startswith("skate2_core-"):
             text = ctypes.create_string_buffer(65552)  # ProcessCommandLineInformation: a UNICODE_STRING, then its text
             bad = nt.NtQueryInformationProcess(h, 60, text, len(text), None)
             # an unreadable command line has no --hidden in it, so it counts as the user's game
@@ -41,9 +45,9 @@ def game_processes():
 
 
 def is_the_users(process):
-    """A game window somebody plays in: a real game program without --hidden (the port's test program has no window)."""
+    """A game window somebody plays in: a real game program without --hidden (the test programs have no window)."""
     _, name, command = process
-    return not name.lower().startswith("skate2_core-") and "--hidden" not in command
+    return name.lower() in PLAYED and "--hidden" not in command
 
 
 def running_unless_played():
@@ -53,15 +57,24 @@ def running_unless_played():
     return running
 
 
-def wait_for_slot(limit=2, patience=900):
-    """No test run while the user plays; at most `limit` hidden runs on the whole PC."""
+def free_commit_gb():
+    """What Windows can still promise to programs. At 0 every program can crash, the user's game too."""
+    status = (ctypes.c_ulonglong * 8)(64)  # MEMORYSTATUSEX: its size, then the page file's free bytes at 4
+    if not ctypes.WinDLL("kernel32").GlobalMemoryStatusEx(status):
+        raise OSError("Windows does not say how much memory is free")
+    return status[4] / 2**30
+
+
+def wait_for_slot(limit=2, patience=3600, need=10):
+    """No test run while the user plays; at most `limit` hidden runs on the whole PC, each started with `need` GB of commit memory free."""
     began = time.time()
     while True:
         running = running_unless_played()
-        if len(running) < limit:
+        free = free_commit_gb()
+        if len(running) < limit and free >= need:
             return
         if time.time() - began > patience:
-            raise TimeoutError(f"{len(running)} hidden runs have been going for {patience} s: {running}")
+            raise TimeoutError(f"{len(running)} hidden runs and {free:.1f} GB of free commit memory after {patience} s: {running}")
         time.sleep(5)
 
 
