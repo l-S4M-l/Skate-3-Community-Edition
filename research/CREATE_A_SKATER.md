@@ -1325,5 +1325,9 @@ nothing waits for it any more. The swap itself
   leg / one shoe) and which way right and up run there, so the sticks move the picture as seen; `place_item_texture` paints it (mip chain
   from `grip_picture`). The map is enlarged to 2048 (1024 for the board, for a moving picture and while the sticks move it,
   `FeState::grip_still`); a move repaints the shown map in place (`CasLiveSkater::retinted`), no rebuild.
+- A move is one step a tick and paints the picture alone: `placed_under` keeps the item's map without it (one per map size), and
+  `patch_character_maps` knows where every part's base map is (`character_maps`; before 2026-12-24 the deck's only, so each step on any
+  other item rebuilt the skater, user: "why does it stutter when moving it"). Intel UHD 770, 1280x720, a tee: a frame with a step
+  35.6 -> 16.4 ms, one without 15.4; the painting itself about 0.6 ms (7 ms for the first step and for the sharp map after it).
 - Limits: it lies on the UV map, so a seam cuts it and it goes on wherever the map goes on; one leg / one shoe gets it,
   both where they share the map.

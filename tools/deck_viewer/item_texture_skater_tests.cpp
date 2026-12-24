@@ -101,6 +101,9 @@ int main(int argc, char** argv) try {
     const auto moved = live.retinted(CasLiveSkater::parse(placed("0.0000\t0.5000\t0.2500\t0.0000")));
     check(moved && std::any_of(moved->begin(), moved->end(), [&](const auto& m) { return m.material == "Retail_OuterTorso" && m.kind == 5 && m.image && partly(m.image.get()); }),
           "a new placement repaints the top's map without a rebuild");
+    const auto same = build(placed("0.0000\t0.5000\t0.2500\t0.0000")); // (the fast way paints the picture alone over the kept map)
+    check(moved && std::any_of(moved->begin(), moved->end(), [&](const auto& m) { const auto* t = base(same, "OuterTorso"); return m.material == "Retail_OuterTorso" && m.image && t && m.image->rgba == t->rgba; }),
+          "moved, the top's map is the one a rebuild makes");
     const auto sources = assets::cas_sources();
     const auto model = sources->db->models.find(0xa3a732c5dd7e7e2cull);
     const auto bytes = model != sources->db->models.end() ? sources->read(assets::cas_model_path(model->second)) : std::nullopt;
