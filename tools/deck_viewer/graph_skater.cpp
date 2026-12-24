@@ -8,7 +8,6 @@
 //        (labelled at each assignment; the README table names the producer).
 // No field is left unpublished: the families throw on absent producers.
 // Physics state is only read (const DeckLab&).
-#include "tp_diag.hpp" // TRIAL-DIAG
 #include "graph_skater.hpp"
 #include "skate3/io/long_path.hpp"
 #include "air_reckoning.hpp"
@@ -520,182 +519,50 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
 #endif
 }
 
-// TRIAL-DIAG
-void GraphSkater::diag(unsigned k) const {
-    auto& I = *impl_;
-    TPD(k, I.landing_quality);
-    TPD(k, I.score_landing);
-    TPD(k, I.score_touchdown);
-    TPD(k, I.score_landing_pending);
-    TPD(k, I.score_landing_wait);
-    TPD(k, I.score_landing_spin);
-    TPD(k, I.height_override);
-    TPD(k, I.filtered);
-    TPD(k, I.wheel_normal);
-    TPD(k, I.overall_normal);
-    TPD(k, I.takeoff_plane_y);
-    TPD(k, I.plane_valid);
-    TPD(k, I.reckoning);
-    TPD(k, I.frames);
-    TPD(k, I.truck_steering);
-    TPD(k, I.steering_push_scalar);
-    TPD(k, I.steering_damped_turn);
-    TPD(k, I.steering_phase);
-    TPD(k, I.steering_in);
-    TPD(k, I.steering_before);
-    TPD(k, I.wobble);
-    TPD(k, I.wobble_strength);
-    TPD(k, I.realistic_after_grind);
-    TPD(k, I.realistic_offboard_now);
-    TPD(k, I.realistic_flick_strength);
-    TPD(k, I.realistic_trick_rate);
-    TPD(k, I.previous_board_at_y);
-    TPD(k, I.heading_adjust_factor);
-    TPD(k, I.slide_steering_push);
-    TPD(k, I.slide_damped_turn);
-    TPD(k, I.body_spin);
-    TPD(k, I.air_state);
-    TPD(k, I.air_time);
-    TPD(k, I.last_com_to_deck);
-    TPD(k, I.dynamic_normal);
-    TPD(k, I.previous_velocities);
-    TPD(k, I.deck_impact_ring);
-    TPD(k, I.deck_impact_at);
-    TPD(k, I.previous_ground_speed);
-    TPD(k, I.turn_state);
-    TPD(k, I.pumping);
-    TPD(k, I.prepared_jump_controls);
-    TPD(k, I.com_filter);
-    TPD(k, I.previous_lateral_tilt);
-    TPD(k, I.skeleton_root);
-    TPD(k, I.previous_offboard_2484);
-    TPD(k, I.shove_hit);
-    TPD(k, I.manual_on_board);
-    TPD(k, I.processed);
-    TPD(k, I.previous_parts);
-    TPD(k, I.previous_com);
-    TPD(k, I.previous_phase);
-    TPD(k, I.foot_ik);
-    TPD(k, I.board_ground);
-    TPD(k, I.camera_basis);
-    TPD(k, I.plant_reckoning);
-    TPD(k, I.before_ground_update);
-    TPD(k, I.physics_air_applied);
-    TPD(k, I.entry_ground);
-    TPD(k, I.grind_trick_rotation);
-    TPD(k, I.previous_offboard_2480);
-    auto& m = I.skater->motion;
-    TPD(k, m.condition_random);
-    TPD(k, m.manual_exit);
-    TPD(k, m.deck_yaw_pitch);
-    TPD(k, m.riding_conditions);
-    TPD(k, m.native_physical);
-    TPD(k, m.prelanding_physical);
-    TPD(k, m.air_leg_physical);
-    TPD(k, m.gesture_physical);
-    TPD(k, m.gesture_publication);
-    TPD(k, m.toggle_board_physical);
-    TPD(k, m.runout_physical);
-    TPD(k, m.grind_physical);
-    TPD(k, m.grind_conditions);
-    TPD(k, m.shove_physical);
-    TPD(k, m.hand_services);
-    TPD(k, m.slide_latch);
-    TPD(k, m.is_power_sliding);
-    TPD(k, m.score_packet);
-    TPD(k, m.trick_requests);
-    TPD(k, m.trick_height_settings);
-    TPD(k, m.action_controls);
-    TPD(k, m.turning_output);
-    TPD(k, m.graph_effects);
-    TPD(k, m.time_tags);
-    TPD(k, m.physical);
-    TPD(k, m.offboard_cadence_phase);
-    TPD(k, m.offboard_locomotion_state);
-    TPD(k, m.ground_slope_type);
-    TPD(k, m.biped_ground_thin);
-    TPD(k, m.animation_phase);
-    TPD(k, m.moving_object_coefficients);
-    TPD(k, m.push_state);
-    TPD(k, m.applying_body_tilt);
-    TPD(k, m.crouching_physical);
-    TPD(k, m.body_tilt_physical);
-    TPD(k, m.hold_fakie);
-    TPD(k, m.fakie_physical);
-    TPD(k, m.physical_stance);
-    TPD(k, m.flags);
-    TPD(k, m.landing_physical);
-    TPD(k, m.wipeout_physical);
-    TPD(k, m.wipeout_controls);
-    TPD(k, m.pumping_acceleration);
-    TPD(k, m.bump_acceleration);
-    TPD(k, m.allow_pumping);
-    TPD(k, m.riding);
-    TPD(k, m.next_instance);
-    TPD(k, m.condition_inputs);
-    TPD(k, m.gameplay_conditions);
-    TPD(k, m.animation.skater_animation_flags); TPD(k, m.animation.grab_type); TPD(k, m.animation.air_dismount_revert_frames);
-    TPD(k, m.animation.natural_stance); TPD(k, m.animation.relative_stance); TPD(k, m.animation.requested_stance); TPD(k, m.animation.posture);
-    TPD(k, m.animation.property());
-    TPD(k, I.skater->state.flags); TPD(k, I.skater->state.phase); TPD(k, I.skater->state.publication); TPD(k, I.skater->host_trick_rate);
-    const auto intents = [&](const char* n, const auto& map) { std::printf("TPD %u %s", k, n); for (const auto& [key, value] : map.values()) std::printf(" %x%x=%x", key[0], key[1], std::bit_cast<std::uint32_t>(value)); std::printf("\n"); };
-    intents("motion_intents", m.animation.motion_intents); intents("filtered_intents", m.animation.filtered_intents); intents("m.action_intents", m.action_intents);
-    const auto controller = [&](const char* n, const auto& c) { std::printf("TPD %u %s current %d", k, n, c.frame.current ? static_cast<int>(*c.frame.current) : -1);
-        for (const auto& a : c.active) std::printf(" %u", static_cast<unsigned>(a.behavior)); std::printf("\n"); };
-    controller("action_controller", I.skater->action_controller); controller("motion_controller", I.skater->motion_controller);
-    std::printf("TPD %u tree %s time %x len %x\n", k, m.animation.current_name() ? m.animation.current_name()->c_str() : "-", m.animation.current() ? std::bit_cast<std::uint32_t>(m.animation.current_time()) : 0u, m.animation.current() ? std::bit_cast<std::uint32_t>(m.animation.current_length()) : 0u);
-    std::printf("TPD %u pose", k); for (const auto& c : I.skater->pose_commands) std::printf(" [%d %s %x %x %x]", static_cast<int>(c.kind), c.name.c_str(), std::bit_cast<std::uint32_t>(c.time), std::bit_cast<std::uint32_t>(c.previous_time), std::bit_cast<std::uint32_t>(c.weight)); std::printf("\n");
-    { std::size_t i = 0; for (const auto& a : m.animation.tree_attributes()) { char n[32]; std::snprintf(n, sizeof n, "attribute%zu", i++); tp_diag::field(k, n, a); } i = 0; for (const auto& a : m.animation.motion_attributes) { char n[32]; std::snprintf(n, sizeof n, "mg_attribute%zu", i++); tp_diag::field(k, n, a); } }
-}
 void GraphSkater::start_clean() {
     auto& I = *impl_;
-    const unsigned w = tp_diag::mask();
-    if (w & 1u) {
-        I.score_landing = I.score_touchdown = {};
-        I.score_landing_pending = false;
-        I.score_landing_wait = 0;
-        I.score_landing_spin = 0.f;
-        I.time_since_input = 0.f;
-        I.takeoff_plane_y = 0.f;
-        if (I.reckoning) I.reckoning.emplace(I.orientation_settings);
-        I.frames = {};
-        I.truck_steering = {};
-        I.steering_phase = PhysicalPhase::ground;
-        I.steering_in = {};
-        I.previous_board_at_y = I.heading_adjust_factor = 0.f;
-        I.slide_steering_push = 1.f;
-        I.slide_damped_turn = 0.f;
-        I.body_spin = {};
-        I.air_state = {};
-        I.air_time = 0.f;
-        I.last_com_to_deck = {};
-        I.dynamic_normal = {};
-        I.deck_impact_ring = {};
-        I.deck_impact_at = 0;
-        I.previous_ground_speed = 0.f;
-        I.turn_state = {};
-        I.prepared_jump_controls = {};
-        I.physics_air_applied = false;
-        I.entry_ground.reset();
-        I.before_ground_update.reset();
-        I.realistic_after_grind = false;
-    }
+    I.score_landing = I.score_touchdown = {};
+    I.score_landing_pending = false;
+    I.score_landing_wait = 0;
+    I.score_landing_spin = 0.f;
+    I.time_since_input = 0.f;
+    I.takeoff_plane_y = 0.f;
+    if (I.reckoning) I.reckoning.emplace(I.orientation_settings);
+    I.frames = {};
+    I.truck_steering = {};
+    I.steering_phase = PhysicalPhase::ground;
+    I.steering_in = {};
+    I.previous_board_at_y = I.heading_adjust_factor = 0.f;
+    I.slide_steering_push = 1.f;
+    I.slide_damped_turn = 0.f;
+    I.body_spin = {};
+    I.air_state = {};
+    I.air_time = 0.f;
+    I.last_com_to_deck = {};
+    I.dynamic_normal = {};
+    I.deck_impact_ring = {};
+    I.deck_impact_at = 0;
+    I.previous_ground_speed = 0.f;
+    I.turn_state = {};
+    I.prepared_jump_controls = {};
+    I.physics_air_applied = false;
+    I.entry_ground.reset();
+    I.before_ground_update.reset();
+    I.realistic_after_grind = false;
     auto& m = I.skater->motion;
-    if (w & 2u) m.condition_random = {};
-    if (w & 4u) {
-        const float since = m.riding.time_since_teleport;
-        m.riding = {};
-        m.riding.time_since_teleport = since;
-        m.push_state = motion::push::PushState{};
-        m.slide_latch = {};
-        m.score_packet = {};
-        m.trick_requests = {};
-        m.applying_body_tilt = false;
-        m.moving_object_coefficients = {};
-        m.wipeout_controls = {};
-        m.time_tags.reset();
-        m.manual_exit.reset();
-    }
+    m.condition_random = {};
+    const float since = m.riding.time_since_teleport;
+    m.riding = {};
+    m.riding.time_since_teleport = since;
+    m.push_state = motion::push::PushState{};
+    m.slide_latch = {};
+    m.score_packet = {};
+    m.trick_requests = {};
+    m.applying_body_tilt = false;
+    m.moving_object_coefficients = {};
+    m.wipeout_controls = {};
+    m.time_tags.reset();
+    m.manual_exit.reset();
 }
 
 void GraphSkater::reset_host_trackers() {

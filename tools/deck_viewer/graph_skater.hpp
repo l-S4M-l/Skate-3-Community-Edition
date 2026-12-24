@@ -608,7 +608,6 @@ public:
     // is not ported); only the HOST trackers (filtered state, time-to-land
     // plane, ground normal) restart.
     void reset_host_trackers();
-    void diag(unsigned k) const; // TRIAL-DIAG
     // ==== demo start ==== HOST (Community Edition): what the skater still carries after a teleport's own resets (filters, timers, the graph's
     // random numbers) goes back to a freshly loaded skater's, so that a demo can be re-run from this teleport on.
     void start_clean();

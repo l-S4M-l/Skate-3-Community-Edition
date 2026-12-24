@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+A RENDER STARTS FROM THE LAST TELEPORT (2026-12-24, branch `demo-start-at-teleport` from CE main a754223d, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-demo-teleport`; user: "ye build a trial i will say still keep all inputs from start for validation but this
+  more for renders so rending doesnt takkkkeee agees yk")
+- A demo notes each teleport a run can start again from; that teleport wipes what the skating before it left behind. A render begins at the
+  last one at least 5 s before the clip, compares every tick with the recording and goes back to the whole run by itself if one differs.
+  Validate is still the whole run. A clip five minutes into a run: 15 to 18 s instead of 39 to 47 s (rough, the graphics card was busy).
+- The wipe also happens in play: the grinds' wobble and a few animation picks start their random numbers over at a marker return.
+- Every render: no loading screen in its first frames, no trick text left over from before the clip (not Party Play).
+- The whole run as before: demos without the marks (recorded before this), Party Play, pedestrians / traffic on, a prop still moving, a
+  placed prop or park piece that moved, a bail in the clip that goes back to a spot from before the teleport.
+- Checked: `demo_file_tests`; 19 clips of six recordings start short as recorded, all six verify from the load (research/DEMO_FILES.md "A
+  render starts from the last teleport"). NOT checked: hand plants, Skate 1 / 2 / It and custom maps, a real session of the user's, the full
+  ctest run. Not merged, not pushed.
 THE HDR PAGE WENT WHEN A MOD WAS SWITCHED (2026-12-24, branch `settings-pages-kept` from CE main 63fdcfcc; user: "how did you remove hdr
   wtf?? the option is gone")
 - `ModManager::register_mods_screen` emptied the whole settings registry and put back only the mods' pages: after a mod's switch or a preset saved,
