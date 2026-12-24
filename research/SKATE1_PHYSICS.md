@@ -1,6 +1,7 @@
 # Skate 1 physics on Community Edition
 
-**Built, not compiled yet** (branch `s12-skate1`): rows 1 to 91 but for those section 5 names as not built. No test, no comparison run and no game run yet.
+**Built, tested and run in the game** (branch `s12-skate1`, 2026-12-24): rows 1 to 95 but for those section 5 names as not built. What was measured, and the one
+thing a player will notice that is not settled (the board turns by itself, row 67), is in section 7.
 
 What Skate 1's skating code does differently from Skate 3's (TU3), and how each difference is built behind `PhysicsSet::skate1`. The numbers are in
 `PHYSICS_THREE_GAMES_DATA.md`; Skate 2 is in `SKATE2_PHYSICS.md`. This note is about the logic no number can do.
@@ -71,7 +72,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 10 | The feet let go on a wall by the wall time with this tick in it | The tick before | One tick | row 6 |
 | 62 | The speed to keep when riding starts is the plain speed along the board. 8268B970, 8265D410 | The smaller of that and the same without the fall. 82D37680 | Small | row 4 |
 | 63 | Being held in place after a teleport may start in any of the first 90 ticks. 8268D090 | Only in the first 30. 82D39A18 | Tiny | no |
-| 67 | Nothing turns the board on its own. 8268C344 to 8268C404; the number is nowhere in the executable | A small constant turning force (-0.605 about the board's up) on every tick of riding. 82D389DC | Rolling straight stays straighter, very small | no |
+| 67 | Nothing turns the board on its own. 8268C344 to 8268C404; the number is nowhere in the executable | A small constant turning force (-0.605 about the board's up) on every tick of riding. 82D389DC | **Not small**: without it the board turns to the right by itself, about 1 degree a second. OPEN whether the real Skate 1 does, section 7 | no |
 | 68 | The board does not bend and tilt by itself at a landing. 8268B970; its data has no such class | A short wobble at a landing, seen on the board and in the trucks. 82D3778C, 82BF2F18 | Looks only | no |
 | 81 | The pushing or braking foot looks for the ground with its own line. 8267C1B8, called at 8267BB10 | It takes the line under the toe that everything else uses | The foot finds the ground beside the board | row 45 |
 | 82 | A foot that ended up under the deck is lifted onto it from any depth. 82670E60 | From less than 0.3 m. 82BF0D70, 82BF0F38 | After a bad catch | row 32 |
@@ -162,6 +163,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 53 | After a switch between forwards and fakie the lean creeps to the new side for 40 ticks. 82809568 | It does not | The body rolls over instead of snapping | no |
 | 54 | Forwards or fakie is only decided on the ground and in two kinds of grinds; rolling slower than 0.5 m/s it takes 0.2 s, after a teleport 1 s. 82804FC8 | Also in one more state. 82BB2330 | Small | yes (82AB45A0) |
 | 55 | **Pushing** answers to a new press, once; no push by itself, none kept for later, and nothing holds the push or the brake back. 82419F18 | A press counts for 0.3 s, an option pushes for the player, two buttons at once cancel, some states block both. 825999F0 | Holding the button does not repeat an early press | no; only the push by itself is Skate 3's alone |
+| 95 | **How fast a push is** comes from how far the clip's root moves in a tick. 82673780 | The same code (82BDA0D0), but its clips are packed finer | In Skate 2 the same gap makes a held first push about 1 m/s weaker than with Skate 3's clips; Skate 1's is not known. NOT BUILT, section 4 | row 48 |
 | 56 | The crouch for a pump of its own has one height at all speeds, and very small crouches count. 82813838, 82813A7C | Height by speed, nothing below 0.005. 82BB7DA0 | Small | no |
 | 77 | Which side the skater stands turns the lean round after the filters. 828093A0 | Before them. 82DEFF68 | When it changes the lean jumps in the filters of Skate 3 and is handed over by row 53 here | no |
 | 78 | Holding Y or the right bumper counts as no input. 8241A970 | As input. 8259A6C0 | The board slows a touch earlier. Tiny | row 40, for Y |
@@ -273,6 +275,11 @@ from both sides. Four of its 270 clip names are not in Skate 3's bank; three hav
   `W_PREPCON_*` that Skate 3's bank lacks; its bracing pose is shown instead, all the way. The row's shares are read from Skate 1's `wipeout.xml`.
 - **The other skaters** (`physical_leader.hpp`) have Skate 1's ground, air spin and fall, but in the planned air they still hang the board under the body (row 16).
 
+**Open, and it changes the skating**
+- **The board turns by itself** (row 67). Section 7 has the measurement and what is missing for a proof.
+- **The root of the push clips** (row 95). Skate 1 packs every clip with a codec it calls 3. The VBR decoder that reads Skate 2's and Skate 3's refuses all 865 clips
+  the games share at equal length, so Skate 1's needs a decoder read from its own code. Until then its pushes run on Skate 3's roots.
+
 **Open** (none of them is known to change the skating)
 - The scale 8268BA5C puts on the deck's spin when he touches the ground: the part's inertia, or only the older engine's units.
 - 8268C2B4 measures the board's distance from its clip before the tick, Skate 3 after it: probably only the picture.
@@ -336,8 +343,8 @@ follows the order of its own map data, which Community Edition's grind data does
 27 (nothing to grab). For the first 21 ticks of some falls Skate 1 also pushes the deck (8268E478, asked for by 8268E1D0); Skate 3 has the
 same push and CE has nothing that asks for it in either game. Left on stock because Skate 1 has no such thing: plants, the stick in a bail pose, the get-off button.
 
-**To be proven when it is built**: `skate1_tests` compares pumping, turning in the air and steering by one number over many inputs with Skate 1's own code run in an
-emulator (`research/private/s12s1/emu`, not in the repo); the three numbers are still 0 there, so that test fails until they are filled in.
+Braking after 10 s without input is in Skate 1's action graph too (`NoInputBrake`: over 10.0 s, starts above 5.0, ends below 0.5) and it counts the time as
+Skate 2 does (8262F2C0): `graph_skater.cpp` `time_since_last_input` is `!= skate3`.
 
 ## 6. Noticed in Community Edition, not changed
 
@@ -345,3 +352,81 @@ emulator (`research/private/s12s1/emu`, not in the repo); the three numbers are 
 - In a planned jump Skate 3 marks the body for the picture's correction only in the first 0.06 s; CE leaves it on.
 - Skate 3 ends one hand's channel when a flick ends; CE both.
 - Skate 3 takes a small part of gravity off the body on the board (row 80); CE none.
+
+## 7. Proven and measured (2026-12-24)
+
+### Beside Skate 1's own machine code
+
+An interpreter runs the retail functions on random inputs next to the C++ (`research/private/s12s1/emu`, not in the repo).
+
+| What | Values | Result |
+|---|---|---|
+| Foot forces (row 5) | 1,200,000 | equal to the bit |
+| Pumping (row 6) | 144,000 | equal to the bit |
+| Steering (rows 49 to 53) | 288,000 | equal to the bit |
+| Turning in the air (row 11) | 180,000 | equal to the bit |
+| Finding a rail (rows 21 to 25) | 608,578 | 364 differ, by 7e-7 at most |
+| The board on its planned path (row 16) | 360,000 | 10,810 differ in the last bits, 0.0004 m/s at most; the sum is code shared with Skate 3 |
+| Bone lines and the foot on the deck (rows 83, 92) | 279,582 | 13 further off than 2e-5, 9e-5 at most, close to right angles |
+| Soft drive of a falling limb (row 47) | 800 rows of the solver | every word of the drive scaled as in the hard drive, both games' units |
+
+`skate1_tests` holds the first four (but the foot forces) as one number each over many inputs.
+
+### Tests
+
+277 of 278 with the disc image as `SKATE1_DATA`. `online_places_retail` fails, as on builds without this work. **An earlier 277 of 278 was worthless for Skate 1**:
+`SKATE1_DATA` pointed at the folder `skate 1 data`, which holds one archive and no database, and the tests skip Skate 1 then. With the disc its graphs did not
+load at all (two ways from the feet to the board had lost their target, `prepare_skate1`). `set_graphs` now says when it skips. In a game run the
+line to look for is `PHYSICS_SET skate1`; with an unusable copy the game skates on Skate 3's and says so there.
+
+### In the game
+
+`measure.py` of `s12-refs`, 24 pad runs, hidden, Easy. No run of the real Skate 1 exists to compare with, only its formulas and numbers.
+
+| | Skate 1 set | Skate 2 set | Skate 3 |
+|---|---|---|---|
+| Standing ollie, 2 ticks of crouch: rise m | 0.43 | 0.42 | 0.80 |
+| Standing ollie, 60 ticks: rise m | 1.16 | 1.16 | 1.16 |
+| Full left in an ollie: turned deg, fastest deg/s | 286, 502 | 275, 477 | 271, 480 |
+| Carve, full stick: radius m | 4.55 | 3.98 | 4.06 |
+| Carve, half stick: radius m | 24.3 | 17.2 | 17.1 |
+| Manual: held s, angle deg | 14.6, 14.9 | 14.6, 14.9 | 14.5, 14.9 |
+| Roll-out from 8.5 m/s: s, m | 31.8, 111 | 31.8, 111 | 31.8, 111 |
+
+- 502 deg/s in an ollie is what Skate 1's own curve gives (501).
+- A press during a push is lost (row 55): of five presses 70 ticks apart the fourth did nothing.
+
+### OPEN: the board turns by itself
+
+With no stick at all it turns right: 0.34 deg/s standing, 0.88 deg/s while pushing, about 1.3 deg/s on the flat before a pipe. Skate 2's set: 0.00 and 0.05.
+Single Skate 1 parts switched off, same script:
+
+| Off | standing deg/s | pushing deg/s |
+|---|---|---|
+| nothing | 0.34 | 0.88 |
+| row 67 (Skate 3's constant force put back) | -0.09 | 0.11 |
+| row 1 (50 passes) | 0.13 | 0.45 |
+| foot forces; limb drives; no weight; foot placement | 0.34 | 0.83 to 0.88 |
+
+- So the solver leaves a small turn over, more with fewer passes, and Skate 3's constant force takes it away. Skate 2's code calls that force `kApplyFakeTorque`.
+- RECOVERED: Skate 1 has no such force (read again, 8268C344..8268C404), and its solver pass is the same with 25 rounds. INFERRED: the real Skate 1 drifts too, and
+  the force was added in Skate 2 against it.
+- Missing for a proof: the order in which Skate 1 hands the contacts of the four wheels to the solver. A solver with few passes depends on that order, so it may well
+  decide the side and the size of the drift (INFERRED, not tried).
+
+### The four falls of the 24 runs
+
+All have reason 3 (the deck more than 1.1 rad from where it should be). Skate 1's own check, 826A1240, is the same rule. In each the board rides at an angle, its
+sideways motion stops at one x, and 4 to 8 ticks later the deck has tipped. INFERRED: it hits something at its side; what stands there was not looked up.
+
+| Run | Stops at x | Riding at | With Skate 3's constant force put back |
+|---|---|---|---|
+| kerb 0.8 m aside | 572.7, the kerb | 4 deg | not repeated |
+| flips, after the 360 flip | 575.6, beyond the kerb | 26 deg | falls again, at the kerb (572.5), 19 deg |
+| pipe rolled, pipe pumped | 457.8 in both | 35 and 26 deg | not repeated |
+
+- So the drift is not the whole cause in the flips run. OPEN: there the pop shuvit before it leaves the board about 10 deg less turned than on the other two sets, with
+  or without the force (its turn: 168 deg, 166 with the force; Skate 2 set 186, Skate 3 153). Not traced.
+- The speeds in the pipe (gain 1.36 rolled, 2.04 pumped; Skate 2 set 2.45 and 2.58) belong to a crooked ride and cannot be used to judge the pumping.
+- The grind 0.5 m from the kerb, with the force put back: 1.77 s, Skate 2 set 2.07. Without it: too short to measure.
+- OPEN: the fastest upward speed in a kickflip is 5.7 m/s (3.8 on both other sets) at the same rise (1.18 and 1.15 m). Not traced.
