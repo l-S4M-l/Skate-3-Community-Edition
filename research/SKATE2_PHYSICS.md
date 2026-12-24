@@ -110,7 +110,8 @@ Both functions read for every row, and a second reader who did not know my reaso
 | 46 | How the body lies in a fall (its lean and twist, which pick the pose and what the stick does to it) is measured against straight up. 82373C98 | Against the ground under the fall or the ground it will hit, when that faces up. 82D3EEE8, 82D3C2B0 | Falling down a bank or stairs: another pose is mixed in. On flat ground the same | `fill` in `wipeout_owner.hpp` |
 | | It is also worked out on every tick (82394214). | Only while falling (82D3EEE8), 0 before | The clips enter a fall one tick before the physics does: they start from how the body really lies, not from 0 | `hips_angles` in `wipeout.hpp`, handed out in `main.cpp` and `physical_leader.hpp` |
 | 47 | **Riding** first works out the ground's direction and the skater's up (82B5F63C), then places the board's target (82994468), then pumps and pushes the board (82B5F7B8, 82B5F7C0). The foot's push (8297D118) and the height of a pop (8297DD6C) take the up of this tick in every state | Riding leaves the direction to a job that is fetched only after the forces (82D38018, 82D37F58), so they use the last tick's. The foot's push (82D931E8) and the pop (82D93618) take the up of the last tick in every state. Slide, revert and the clips on the ground work the direction out first, as in Skate 2 (82D3A8DC, 82D435F4, 82D33DF0) | One tick less delay in bumping into things, drag, turning, manuals, the foot's push, pumping and the height of a pop. By Community Edition's own measure of this order in Skate 3 up to about 0.1 m/s and 0.6 rad/s in a carve | `reckoning_before_update` in `graph_skater.cpp`, `force_up` and `update_pump` in `main.cpp` |
-| 48 | **The push** takes its goal speed from how far the clip's root moves in a tick (8299098C to 82990A38, used in 8297B7A8). Skate 2 packed the clips coarser: in the slow hard push the root starts at once (0.89 m/s in the first frame) and is even | The same code (82BDA0D0, 82D948B8) and the same animation (length, range and scale are equal), packed finer: the root starts slowly (0.10 m/s) and peaks later and higher (3.6 against 2.3 m/s) | The foot grips at once and a first held push gains about 1 m/s less | `load_set_roots` in `set_graphs.hpp`, `PoseEvaluator::roots`. All 1,534 clips of equal length in both games; no push clip has another length. NOT BUILT yet |
+| 48 | **The push** takes its goal speed from how far the clip's root moves in a tick (8299098C to 82990A38, used in 8297B7A8). Skate 2 packed the clips coarser: in the slow hard push the root starts at once (0.89 m/s in the first frame) and is even | The same code (82BDA0D0, 82D948B8) and the same animation (length, range and scale are equal), packed finer: the root starts slowly (0.10 m/s) and peaks later and higher (3.6 against 2.3 m/s) | The foot grips at once and a first held push gains about 1 m/s less | `load_set_roots` in `set_graphs.hpp`, `PoseEvaluator::roots`. All 1,534 clips of equal length in both games; no push clip has another length. Built and measured on 206721c9: first held push 3.67 m/s, the port's 3.67 |
+| 49 | **How far the body is from the board**, in the world (`mComToDeckWorldAnim`; 829A0380), is this tick's clip pose turned with the **skater's own frame** of the tick before (8298EDD4 hands over `Skeleton+0x2D40` `mAnimToBoardPos` = heading x `Reckoning+0x60` `mTransform`, written by 82994830 from the state's Update, 82994490). The ground reckoning (82BA4730), the pump (82B5F79C) and the paths in the air read it | The same code (82BEBF88, called at 82BD8D98 with +11856, the same matrix). Community Edition's Skate 3 turns the pose of the tick before with the **physical board** instead; section 4 | On a wall the board tilts first and the skater follows late. Fed with the board's tilt, he was told he already leaned and stayed upright longer: 7 degrees less than in the port 20 ticks up a quarter pipe. His weight then sits over the front wheels, the back wheels lift, the board stays 3 to 5 degrees flatter and he rides higher | `record_com_to_deck` and the second run of the ground reckoning in `graph_skater.cpp`; `lean_up_a_wall` in `set_graphs_tests.cpp`. NOT BUILT yet |
 
 ### What Skate 2 does not have
 
@@ -252,6 +253,9 @@ Places where Community Edition's Skate 3 is not what TU3's code does. Stock has 
 4. Both games look for a wall ride in a powerslide too (82B61A70, 82D3AA9C). The viewer's slide has no wall record, as its own comment says
    (`slide_revert.hpp`), so nobody rides up a wall out of a slide, on either set.
 
+5. How far the body is from the board (row 49): `graph_skater.cpp` turns last tick's clip pose with the physical board (its comment says HOST), TU3 this
+   tick's pose with the skeleton root (82BD8D98, +11856). So a stock skater leans into walls and transitions late too. Not measured on stock.
+
 ## 5. Measured in the game (2026-12-24, build of 618a7656)
 
 24 short pad runs of `tools/physics_refs/measure.py` (branch `s12-refs`) on San Vanelona's road, kerb and quarter pipe, with `--physics-set skate2`.
@@ -280,15 +284,15 @@ kept traces with one version of the tool (the saved Skate 3 and port tables are 
 
 | What | Skate 2 set | Port | Cause |
 |---|---|---|---|
-| Speed after push 1, 2, 3 (one press each) | 2.83, 4.77, 7.16 m/s | 3.05, 5.18, 7.32 | Row 48, found after this run and built in since: Skate 2's own clip. Not measured again yet |
-| Push held: first push; time to 95 % | 4.71 m/s; 1.63 s | 3.67 m/s; 2.58 s | Row 48. The Skate 3 set: 4.90 m/s, 1.63 s |
+| Speed after push 1, 2, 3 (one press each) | 2.83, 4.77, 7.16 m/s; 3.17, 5.26, 7.35 on 206721c9 | 3.05, 5.18, 7.32 | Row 48 was most of it. The rest (0.12, 0.08, 0.03) is OPEN, below |
+| Push held: first push; time to 95 % | 4.71 m/s; 1.63 s; first push 3.67 on 206721c9 | 3.67 m/s; 2.58 s | Row 48. The Skate 3 set: 4.90 m/s, 1.63 s |
 | Carve, half stick: turn | 24.4 deg/s | 27.9 | The skater's gear, not the physics: truck tightness 0.7 here (the skater's own), 0.3 in the port. `SteeringScalar_TightTrucks` 0.7 makes that 0.79 against 0.91 = 1.152 times; 24.4 becomes 28.2 |
 | Carve, full stick: radius | 3.98 m | 3.74 m | Mostly the same: the deck leans 16.1 deg here, 18.1 in the port |
-| Quarter pipe, pumped: height | 1.58 m | 1.43 m | OPEN, and not the push: both arrive at 5.16 and 5.17 m/s. It starts while he stands up, 20 to 36 ticks up the wall. Next: one run each with the pump printed, below |
-| Quarter pipe, rolled: height | 1.35 m | 1.31 m | OPEN, and not the push: the same arrival speeds |
+| Quarter pipe, pumped: height | 1.58 m; 1.53 on 206721c9 | 1.43 m | Row 49, found after both runs: not the pump, the skater leans in late. Not measured again yet |
+| Quarter pipe, rolled: height | 1.35 m; 1.34 on 206721c9 | 1.31 m | Row 49, as above |
 | Drop from 3.2 m: ticks, fastest fall | 44, 10.33 m/s | 46, 10.54 | INFERRED: the two programs start the fall differently; the Skate 3 set gives the same numbers as the Skate 2 set |
 | Fastest upward speed in a quick ollie, kickflip, shuvit | 2.12, 3.84, 4.44 m/s | 2.04, 3.94, 4.53 | OPEN. One tick's peak; the rise itself matches |
-| Kerb grind: speed at the start | 6.84 m/s | 6.73 m/s | Less than half is the pushes (0.05 of 0.11 m/s is there before the pop); the rest comes in the air and on landing: OPEN |
+| Kerb grind: speed at the start | 6.84 m/s; 6.78 on 206721c9 | 6.73 m/s | 0.03 of the 0.05 left is there after the three pushes (7.35 against 7.32); the rest is OPEN |
 
 ### The first held push, tick by tick
 
@@ -308,6 +312,30 @@ and push are the code of Skate 3 (82E89770, 82E891D8, 82E88C58, 82D178D8). Betwe
 (82B53EBC to 82B53EE8). Only the file differs.
 
 Skate 1's push has the same cause and its own clips now too: ANIMATION_DECODER.md, "Skate 1's clips".
+
+### One press: the last two ticks
+
+A press of 6 ticks gives a mix of the hard and the soft push clip. Up to the sixth tick of the foot on the ground both programs agree: fitted with the model above, the
+share of the hard clip is 0.35 here and 0.38 in the port (holding one tick longer would move it by 0.1 or more), and the curves (`anim_motion/pushing`) and the speeds
+written on the push clips (`HStr_Vel_B`, `LStr_Vel_B`, `Vel_E`) are equal in both games' files. So it is not the button and not the data. The port then gains 0.60 and 1.45 m/s
+in the last two ticks, where this clip hands over to the next (1.45 is the most a tick may give, so only the 0.60 can differ). Ours before row 48 gained 0.22, 0 and 1.13, one
+tick later; after row 48 only the sums are known. OPEN: needs a kept run of `push` on a build with row 48, tick by tick.
+
+### The quarter pipe: the skater leans in late (row 49)
+
+He never leaves the ground: he turns round at 1.4 to 1.5 m on a wall of 3.2 m, so the lip, the pop, the leg spring and the body in the air play no part. The rolled ride
+has the same fault, so it is not the pump either. The first value that differs is the skater's up (pumped, degrees from upright, by ticks after the foot):
+
+| Tick | 6 | 10 | 16 | 20 | 24 |
+|---|---|---|---|---|---|
+| Skate 2 set | 1.5 | 1.6 | 3.8 | 6.7 | 13.5 |
+| Port | 2.5 | 4.3 | 10.1 | 14.2 | 18.7 |
+| The port's ride through our reckoning, body turned with the board | 1.3 | 1.5 | 4.5 | 8.4 | 14.7 |
+| The same, body turned with the skater (row 49) | 1.3 | 2.7 | 8.0 | 13.5 | 20.2 |
+
+The port's row is read from its skeleton's place under the board, good to a few degrees. The last two rows are a calculation, not a run: only the reckoning, with the wall's
+facets, the board and its speed from the port's kept ride and our body height. From tick 28 to 44 the last row is 1.5 to 5 degrees ahead of the port and the one before it
+nearly equal, so only a run can show what is left of the height. From there on: back wheels 107 mm off the wall against 62 (rolled 91 against 26), the board 3 to 5 degrees flatter.
 
 ### The pumped quarter pipe: what the next run must print
 

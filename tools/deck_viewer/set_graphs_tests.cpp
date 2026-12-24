@@ -2,7 +2,9 @@
 // ==== skate 1 / 2 physics ==== The joined Skate 2 graphs from the player's own files (set_graphs.hpp): they bind, every transition has
 // a target, both hosts know every operation on the board, and a few of Skate 2's own values are there. Skips without the files.
 // Usage: skate3_set_graphs_tests ASSET_ROOT GAME_DATA_DIR
+#include "riding_reference.hpp"
 #include "set_graphs.hpp"
+#include "skate1_ground.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -99,6 +101,27 @@ std::string rolling_state(const std::shared_ptr<const StockAnimation>& source, c
         path = graphs.action.binding.states[*at].name + "." + path;
     return path;
 }
+// Up a wall that gets 2 degrees steeper every tick, at 5 m/s, the body straight over the board: how far the skater leans (degrees) after 20 ticks.
+// `skater`: the body's place over the board turns with the skater's own frame of the tick before (Skate 2 829A0380), else with the deck.
+float lean_up_a_wall(const StockCollections& data, bool skater) {
+    namespace ref = viewer::reference;
+    const auto settings = ref::GroundOrientationSettings::load(data);
+    ref::GroundOrientation reckoning(settings);
+    ref::ReckoningFrames frames;
+    for (int tick = 1; tick <= 20; ++tick) {
+        const float angle = 0.0349066f * static_cast<float>(tick);
+        ref::GroundOrientationInput in;
+        in.ground_normal = in.dynamic_up = in.board_up = {0.f, std::cos(angle), -std::sin(angle), 0.f};
+        in.board_forward = in.effective_board_forward = frames.heading = {0.f, std::sin(angle), std::cos(angle), 0.f};
+        in.com_to_deck = skater ? viewer::skate1::com_to_deck(frames.system, {0.f, 0.8f, 0.f, 0.f}, {}) : ref::scale(in.board_up, 0.8f);
+        in.speed = in.deck_angle_curve_input = 5.f;
+        in.wheel_contact_count = 4;
+        in.previous_reckoning_right = frames.system[0];
+        reckoning.update(settings, in);
+        frames.calculate_transform(reckoning.up, reckoning.ground_normal);
+    }
+    return std::atan2(-reckoning.up[2], reckoning.up[1]) * 57.29578f;
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -160,6 +183,8 @@ int main(int argc, char** argv) {
         };
         check(other_bones_stay(older_first), "the other bones stay");
         check(std::abs(step(older, 0.f, 8.f)[0].translation[2] - step(plain, 0.f, 8.f)[0].translation[2]) < 0.02f, "the push is as long as before");
+        const float with_skater = lean_up_a_wall(collections, true), with_deck = lean_up_a_wall(collections, false);
+        check(with_skater > with_deck + 2.f && with_skater < 40.f, "the skater leans into a wall sooner by his own frame than by the deck's");
         // Ten seconds without input: he brakes by himself.
         const auto before_ten = rolling_state(source, skate2, collections, 9.9f), after_ten = rolling_state(source, skate2, collections, 10.1f);
         check(before_ten.find(".OnBoard.") != std::string::npos, before_ten.c_str());
