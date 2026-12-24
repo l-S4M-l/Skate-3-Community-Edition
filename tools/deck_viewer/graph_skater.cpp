@@ -20,6 +20,7 @@
 #include "offboard_controller.hpp" // ==== offboard ==== ground_reckoning (82D8E3E0 Biped caller), physics_reckoning settings
 #include "surfaces.hpp" // ==== surfaces ==== the FilteredState stairs counter
 #include "grind_trick.hpp" // ==== grind trick ==== rotate_heading (82D33884..38E4)
+#include "skate3/anim/input/skate1_gestures.hpp"
 #include "skate3/anim/input/turning.hpp"
 #include "skate3/anim/action/conditions.hpp"
 #include "skate3/anim/core/landing_quality.hpp"
@@ -30,6 +31,9 @@
 #include "skate3/skater_body.hpp"
 #include "skate3/physics_data.hpp" // ==== skate 1 / 2 physics ====
 #include "set_graphs.hpp"           // ==== skate 1 / 2 physics ====
+#include "skate1_air.hpp"
+#include "skate1_pumping.hpp"
+#include "skate1_turning.hpp"
 #include <algorithm>
 #include <bit>
 #include <chrono>
@@ -97,7 +101,7 @@ struct FilteredState {
     std::uint32_t category{}, previous_category{};
     std::int32_t previous_physics_state{}, air_count{}, frames_since_ground_stairs{};
     bool must_change{true};
-    bool skate2{}; // ==== skate 1 / 2 physics ==== 823DCD08: free air never counts as ground, predicted air does from the first touch
+    bool skate2{}; // ==== skate 1 / 2 physics ==== 823DCD08, Skate 1 82645F28: free air never counts as ground, predicted air does from the first touch
     Grind cached_grind{};
     bool grinding() const { return category == 3; }
     Grind grind() const { return grinding() ? cached_grind : Grind{}; }
@@ -320,6 +324,7 @@ struct GraphSkater::Impl {
     // adds Processed2604 after each state update, so the two are equal in the air.
     float air_time{};
     V4 last_com_to_deck{}; // ==== nate pop ==== this graph tick's Processed752 (the in-update KnownAir reckoning reads it)
+    bool last_com_to_deck_valid{}; // false on the first tick and after a reset
     ref::DynamicNormalSettings dynamic_normal_settings;
     ref::BoardDynamicNormal dynamic_normal;
     std::array<V4, 7> previous_velocities{}; // CollisionInfo 82C082B8 history
@@ -332,6 +337,34 @@ struct GraphSkater::Impl {
     ref::PumpingSettings pumping_settings;
     ref::PumpingMode pumping_mode;
     ref::PumpingState pumping;
+    // ==== skate 1 / 2 physics ==== Skate 1's own rules (skate1_*.hpp, research/SKATE1_PHYSICS.md); empty on the other two sets
+    struct Skate1 {
+        skate1::PumpingSettings pumping_settings;
+        skate1::BodySpinSettings spin;
+        input::skate1::TurnSettings turn_settings;
+        skate1::Pumping pumping;
+        input::skate1::TurnState turn_state;
+        // 826501E0 in the order of Skate 3's output. It knows no stance: SetTurning puts the side on (TurnHandOver).
+        input::turn_conditioner::Output conditioned_turn(const input::skate1::TurnInput& in) {
+            const auto t = input::skate1::condition_turn(turn_state, in, turn_settings);
+            return {t.turn, t.target, t.stick, t.turn, t.stick, t.quickness, t.direction, t.holding};
+        }
+    };
+    std::optional<Skate1> skate1;
+    void clear_pumping() {
+        pumping = {};
+        if (skate1) skate1->pumping = {};
+    }
+    // `forward_velocity`: Processed432, the board's velocity along itself. dt: Skate 3's ground pump counts by its own 1 / 60.
+    void pump(const ref::PumpingSample& sample, const V4& forward_velocity, std::optional<float> dt = std::nullopt) {
+        const float step = dt.value_or(ref::bits(0x3C888889u));
+        if (skate1) {
+            skate1->pumping.update(skate1->pumping_settings, sample, forward_velocity, step);
+            pumping = skate1->pumping.state;
+        } else {
+            pumping.update(pumping_settings, pumping_mode, sample, step);
+        }
+    }
     // ==== pulldowns ==== the PrepareJump control cache Skeleton16488 / 16492 (zeroed once by the skeleton constructor,
     // 82BD7A54..7A98; never reset afterwards) and physics_jump AdjustOnPrepare (the global 208 layout byte 452).
     std::array<float, 2> prepared_jump_controls{};
@@ -436,8 +469,15 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
         auto graphs = load_set_graphs(paths.physics_set, paths.asset_root); // ==== skate 1 / 2 physics ====
         step("graphs");
         const auto misses = input::retail_recognizer_maximum_misses;
-        auto impl = std::make_unique<Impl>(source, std::move(graphs),
-                                           input::GestureInput::load(stock / "joystick", {misses, misses}));
+        const auto gestures = [&] {
+            if (paths.physics_set != PhysicsSet::skate1) return input::GestureInput::load(stock / "joystick", {misses, misses});
+            return input::skate1::load_gestures([read = skate1_states()](std::string_view name) {
+                auto text = read(std::string(name));
+                if (!text) throw std::runtime_error("Your copy of Skate 1 is damaged or incomplete (no " + std::string(name) + ").");
+                return std::move(*text);
+            }, {misses, misses});
+        };
+        auto impl = std::make_unique<Impl>(source, std::move(graphs), gestures());
         step("gestures");
         impl->collections = shared_collections;
         impl->skater = std::make_unique<SkaterAnimation>(
@@ -480,6 +520,9 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
                                collections.real("anim_motion", "bumps", "min_bump_mag")};
         impl->turn_settings = load_turn_settings(collections);
         impl->pumping_settings = ref::PumpingSettings::load(collections);
+        if (collections.physics_set() == PhysicsSet::skate1)
+            impl->skate1.emplace(Impl::Skate1{skate1::PumpingSettings::load(collections.own()), skate1::BodySpinSettings::load(collections.own()),
+                                              skate1::load_turn_settings(collections.own()), {}, {}});
         impl->physics_mode = paths.physics_mode; // AnimationProfile physics_mode (Processed2528)
         impl->pumping_mode = ref::PumpingMode::load(collections, physics_mode_key(paths.physics_mode));
         impl->push_limits = ref::PushLimits::load(collections, physics_mode_key(paths.physics_mode));
@@ -538,8 +581,10 @@ void GraphSkater::reset_host_trackers() {
         r.ground_blend = 0.f;
     }
     impl_->turn_state.reset_history();
+    if (impl_->skate1) impl_->skate1->turn_state = {};
+    impl_->last_com_to_deck_valid = false;
     impl_->previous_lateral_tilt = {};
-    impl_->pumping = {};
+    impl_->clear_pumping();
     impl_->com_filter = {};
     // reset_board_state 82C06048/60/64: deck tilt and truck targets cleared;
     // activation timers 8364/8368 are not written.
@@ -894,7 +939,8 @@ void GraphSkater::run_known_air_reckoning(Impl& I, const KnownAirReckoning& call
     // Stance: Processed2468 bit 20.
     in.grind_adjusted_body_spin = 0.f;
     in.additive_spin = false;
-    in.direct_spin = false;
+    in.direct_spin = I.skate1.has_value(); // Skate 1 has no controller for it (8269F748)
+    if (I.skate1) in.target_spin = skate1::follow_spin(I.skate1->spin, I.air_state.spin_speed, call.body_spin_speed, call.state_timer);
     in.reverse_stance = flipped;
     in.easy_body_spins = I.air_settings.modes[I.physics_mode].easy_body_spins; // the selected physics_mode
     in.perfect_body_flips = I.air_settings.modes[I.physics_mode].perfect_body_flips;
@@ -966,7 +1012,8 @@ void GraphSkater::run_physics_air_reckoning(Impl& I, const std::optional<std::ar
     // Stance: Processed2468 bit 20.
     in.grind_adjusted_body_spin = 0.f;
     in.additive_spin = false;
-    in.direct_spin = false;
+    in.direct_spin = I.skate1.has_value(); // the target above is Skate 1's too (82688BE8)
+    if (I.skate1) in.target_spin = skate1::follow_spin(I.skate1->spin, I.air_state.spin_speed, air.target_spin, state_timer);
     in.reverse_stance = flipped;
     in.easy_body_spins = I.air_settings.modes[I.physics_mode].easy_body_spins; // the selected physics_mode
     in.perfect_body_flips = I.air_settings.modes[I.physics_mode].perfect_body_flips;
@@ -1073,28 +1120,27 @@ KnownAirReckoningFrames GraphSkater::undo_ground_reckoning() {
 
 void GraphSkater::reckoning_before_update(TickOutput& out) const {
     const auto& I = *impl_;
-    if (I.collections->physics_set() != PhysicsSet::skate2) return;
+    if (I.collections->physics_set() == PhysicsSet::skate3) return;
     out.update_ground = I.frames.ground;
     out.update_ground_normal = I.reckoning->ground_normal;
     out.update_up = I.reckoning->up;
 }
 
 void GraphSkater::reset_pumping() {
-    impl_->pumping = {};
+    impl_->clear_pumping();
     impl_->pumping_in_update = true;
 }
 
 void GraphSkater::update_pumping(TickOutput& out, const std::array<float, 4>& deck_position, const std::array<float, 4>& deck_z,
-                                 const std::array<float, 4>& animated_board_z, bool revert, float dt) {
+                                 const std::array<float, 4>& animated_board_z, const std::array<float, 4>& forward_velocity, bool revert, float dt) {
     auto& I = *impl_;
     I.pumping_in_update = true;
     if (revert) {
         // The timestep 2604, the deck angle |(|angle(deck Z, Reckoning up)|) - pi/2| (0 with a Balance), Processed2472 bit 16.
-        I.pumping.update(I.pumping_settings, I.pumping_mode,
-                         {deck_position, I.reckoning->ground_normal, I.last_com_to_deck,
-                          ref::slide_revert::revert_pumping_deck_angle(I.processed.balance, deck_z, I.reckoning->up),
-                          static_cast<std::uint8_t>((I.processed.flags_2472 >> 16) & 1u)},
-                         dt);
+        I.pump({deck_position, I.reckoning->ground_normal, I.last_com_to_deck,
+                ref::slide_revert::revert_pumping_deck_angle(I.processed.balance, deck_z, I.reckoning->up),
+                static_cast<std::uint8_t>((I.processed.flags_2472 >> 16) & 1u)},
+               forward_velocity, dt);
     } else {
         // 82D37D34..7E54: a deck pitched further than the animated board (a nose manual, or its drop) crouches the skater by the difference.
         float deck_angle = 0.f;
@@ -1102,9 +1148,9 @@ void GraphSkater::update_pumping(TickOutput& out, const std::array<float, 4>& de
             const auto pitch = [&](const V4& z) { return ref::wrap_fraction(ref::signed_angle(z, out.update_up, out.update_ground[0] /* Reckoning752 */)); };
             deck_angle = std::fabs(pitch(deck_z) - pitch(animated_board_z));
         }
-        I.pumping.update(I.pumping_settings, I.pumping_mode,
-                         {deck_position, out.update_ground_normal, I.last_com_to_deck, deck_angle,
-                          static_cast<std::uint8_t>(I.processed.player_controlled_pump ? 1 : 0)});
+        I.pump({deck_position, out.update_ground_normal, I.last_com_to_deck, deck_angle,
+                static_cast<std::uint8_t>(I.processed.player_controlled_pump ? 1 : 0)},
+               forward_velocity);
     }
     out.pump_acceleration = out.ground.pump_acceleration = I.pumping.pump_acceleration;
     out.ground.pumping_absorption_56 = I.pumping.absorption;
@@ -1249,7 +1295,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
             published_grind.name.words = publication->grind_name_156;
             published_grind.crouch = publication->grind_crouch_132;
         }
-        I.filtered.skate2 = I.collections->physics_set() == PhysicsSet::skate2;
+        I.filtered.skate2 = I.collections->physics_set() != PhysicsSet::skate3;
         I.filtered.update(static_cast<std::int32_t>(category_12), static_cast<std::int32_t>(state_16), anything_in_contact,
                           // 82DE5BA0 (82DE5F30 lbz Air+443): ProcessOutput 82DB6EC0 copies selector 9653 there every tick
                           publication && state_16 == 201u && publication->air_443, published_grind,
@@ -1307,7 +1353,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // BodySpin ground caller, GroundOrientation 82D8C8F0, CalculateTransform /
     // DynamicLean / Tilt; the animated takeoff included) and PhysicsAir
     // (advance 82D346C0 -> Reckoning::UpdateAirStates 82D8DBD8, air_reckoning.hpp).
-    if (!I.pumping_in_update && on_ground != was_ground) I.pumping = {}; // Ground Enter 82D378DC / Exit 82D37B58
+    if (!I.pumping_in_update && on_ground != was_ground) I.clear_pumping(); // Ground Enter 82D378DC / Exit 82D37B58
     I.enter_steering(phase);
     // ==== slide/revert ==== Slide Enter clears the spin pair (Reckoning 1568 / 1572), and so does Ground Enter 82D37538 after a
     // slide or a revert.
@@ -1320,6 +1366,8 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // The grind Update keeps it (UpdateGrindStates has no ResetSpin); Ground
     // Enter after a grind resets it, Nonspecific Enter 82D42D80 resets it.
     if ((on_ground || grinding_phase || wipeout_phase) && I.previous_phase == PhysicalPhase::air) I.air_state.reset_spin();
+    const V4 com_to_deck_change = I.previous_parts && I.last_com_to_deck_valid ? sub(com_to_deck, I.last_com_to_deck) : V4{};
+    I.last_com_to_deck_valid = I.previous_parts.has_value();
     I.last_com_to_deck = com_to_deck; // ==== nate pop ====
     if (on_ground && I.previous_phase == PhysicalPhase::grind) I.air_state.reset_spin();
     if (grind && grind->reset_spin) I.air_state.reset_spin();
@@ -1466,25 +1514,24 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // REF Pumping 82D8F228 without update_pumping (the NPC skaters). HOST deck angle 0.
     if (I.pumping_in_update) {
     } else if (on_ground)
-        I.pumping.update(I.pumping_settings, I.pumping_mode,
-                         {deck_position, I.collections->physics_set() == PhysicsSet::skate2 ? reckoning.ground_normal : update_normal, com_to_deck, 0.f,
-                          static_cast<std::uint8_t>(pa.player_controlled_pump ? 1 : 0)});
+        I.pump({deck_position, I.collections->physics_set() != PhysicsSet::skate3 ? reckoning.ground_normal : update_normal, com_to_deck, 0.f,
+                static_cast<std::uint8_t>(pa.player_controlled_pump ? 1 : 0)},
+               scale(deck_z, dot3(deck_velocity, deck_z)));
     // ==== slide/revert ==== REF Revert Update 82D435FC..36A0 (pumping.rs update_revert): controller
     // Update with the processed timestep 2604, the deck angle |(|angle(deck Z, Reckoning up)|) - pi/2|
     // (0 with a Balance) and Processed2472 bit 16 as the intentional byte (no reference producer sets
     // that bit). SlideGround runs no pumping update.
     else if (revert_phase)
-        I.pumping.update(I.pumping_settings, I.pumping_mode,
-                         {deck_position, reckoning.ground_normal, com_to_deck,
-                          ref::slide_revert::revert_pumping_deck_angle(pa.balance /* Processed2720 */, deck_z, reckoning.up),
-                          static_cast<std::uint8_t>((pa.flags_2472 >> 16) & 1u)},
-                         dt);
+        I.pump({deck_position, reckoning.ground_normal, com_to_deck,
+                ref::slide_revert::revert_pumping_deck_angle(pa.balance /* Processed2720 */, deck_z, reckoning.up),
+                static_cast<std::uint8_t>((pa.flags_2472 >> 16) & 1u)},
+               scale(deck_z, dot3(deck_velocity, deck_z)), dt);
     // REF physical_feedback.rs 82DB7A38..7A54: dot(system position - board position, system up).
     const float animation_height = dot3(sub(com, deck_position), up);
     // REF turn conditioner 82DEFF38 (input module port, physics_animation settings).
     const std::uint32_t flags_2468 = (flipped ? 0x0010'0000u : 0u) | (pa.carving ? 0x8000'0000u : 0u);
     const float lean = (flags_2468 & 0x0010'0000u) ? I.frames.target_lean_angle : -I.frames.target_lean_angle;
-    const auto conditioned = input::turn_conditioner::update(
+    const auto conditioned = I.skate1 ? I.skate1->conditioned_turn({speed_160, I.wobble.amplitude() * I.wobble_strength, lean, pa.turn}) : input::turn_conditioner::update(
         I.turn_state,
         {speed_160, I.wobble.amplitude() * I.wobble_strength /* REF SpeedWobble+36 of the completed physics tick (HOST x [dev] strength, 1 = TU3) */, lean, pa.turn,
          static_cast<std::uint8_t>((flags_2468 >> 31) & 1u), static_cast<std::uint8_t>(skater.packet.mirrored ? 1 : 0)},
@@ -1604,8 +1651,8 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // ==== offboard: REF the Biped contact correction (OffBoard 288 iff 333) of the completed tick ====
     context.offboard_observation = input::OffboardAnalogObservation{root_z, publication ? publication->offboard.biped_correction : std::nullopt};
     // REF AnimationProfile physics_mode index. Skate 2 grades every flick by the wide limits (823294B8: 1.75 / 4.4, TU3's for
-    // Easy and Normal); it has no Hardcore.
-    context.gesture_difficulty = context.physics_set == PhysicsSet::skate2 ? 0u : static_cast<std::uint32_t>(I.physics_mode);
+    // Easy and Normal); it has no Hardcore. Skate 1 the same (824BFF58).
+    context.gesture_difficulty = context.physics_set != PhysicsSet::skate3 ? 0u : static_cast<std::uint32_t>(I.physics_mode);
     context.physical_state = state_16;
     context.reverse_wipeout_control_x = false; // TU3 native (the reference's PC bail convention is off)
     context.object_move = I.profile.object_move; // ==== moving object ==== TU3 8259C4B0 (the Rust reference has no producer)
@@ -1740,8 +1787,8 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
             }
         }
     }
-    // Skate 2 (823B1C38) has no landing grade between straight and sketchy: its graph sees Skate 3's grade 3 as straight. Scoring keeps it.
-    const bool skate2_straight = I.collections->physics_set() == PhysicsSet::skate2 && landing.landing_type_96 == 3u;
+    // Skate 2 (823B1C38) and Skate 1 (82646D84) have no landing grade between straight and sketchy: its graph sees Skate 3's grade 3 as straight. Scoring keeps it.
+    const bool skate2_straight = I.collections->physics_set() != PhysicsSet::skate3 && landing.landing_type_96 == 3u;
     m.landing_physical = motion::landing::Physical{animation_height, landing.spin_92, skate2_straight ? 0u : landing.landing_type_96,
                                                    m.riding.last_good_landing_velocity};
     m.prelanding_physical = motion::air::PrelandingPhysical{
@@ -1803,10 +1850,10 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     gameplay.landing_turning = offboard.flag_318;     // REF OffBoard 318
     gameplay.grind_contact = publication && publication->grind_contact_318_322; // REF Grinds 318 || 322 (322: reset 0)
     gameplay.wheel_contact = wheel_contact;           // REF any Collision 3296..3299 (lab wheel contacts)
-    gameplay.tricks_blocked_on_stairs = context.physics_set == PhysicsSet::skate2 && publication && publication->surfaces &&
+    gameplay.tricks_blocked_on_stairs = context.physics_set != PhysicsSet::skate3 /* Skate 1: 82646E48 */ && publication && publication->surfaces &&
                                         ref::surfaces::skate2_blocks_tricks_on_stairs(state_16, pa.balance != 0.f, publication->collision_surface_16,
                                                                                       dot3(deck_velocity, deck_velocity), deck_z[1]); // Skate 3: never
-    gameplay.slide_out_of_revert = context.physics_set == PhysicsSet::skate2;
+    gameplay.slide_out_of_revert = context.physics_set != PhysicsSet::skate3; // Skate 1: 82818798
     gameplay.moving_object = state_16 == 502;         // REF
     gameplay.moving_object_record = {offboard.anim_obj_mov_z_0, offboard.anim_obj_mov_x_4, offboard.anim_obj_force_z_8,
                                      offboard.anim_obj_force_x_12, offboard.anim_crouch_28}; // TU3 OffBoard +0..+1C
@@ -1915,7 +1962,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     physical.feedback.pumping_acceleration = I.pumping.pump_acceleration; // REF Pumping 268
     physical.body_tilt = {I.frames.lateral_tilt[0], I.air_state.spin_speed /* REF Reckoning1572 */, category};
     physical.fakie = {category, state_16, m.flags.doing_trick, root_z /* REF effective root Z */, deck_velocity,
-                      external_velocity, ground_speed, I.collections->physics_set() == PhysicsSet::skate2, forward_speed, filtered_grind.kind};
+                      external_velocity, ground_speed, I.collections->physics_set() != PhysicsSet::skate3, forward_speed, filtered_grind.kind};
     physical.physical_stance = {skater.packet.regular_stance, skater.packet.riding_switch};
     physical.foot_frame = motion::push::PushFootFrame{left_foot, right_foot, deck_position, deck_y, deck_z, flipped};
     physical.board_present = offboard.flag_311;          // REF OffBoard 311 ==== offboard ====
@@ -2256,7 +2303,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
             else if (a.name == kGrindTranslation) out.grind_translation_2796 = value;
             else if (a.name == kGrindNudge) out.grind_stability_nudge_2800 = value;
             else if (a.name == kGrindUpDown) out.grind_up_down_2804 = value;
-            else if (a.name == kGrindGrabMin) out.grind_grab_min_height_2808 = value;
+            else if (a.name == kGrindGrabMin && !I.skate1 /* 8269C1E0 knows no such height */) out.grind_grab_min_height_2808 = value;
             // ==== wipeout attribute subset ====
             if (a.name == kWipeout) out.wipeout_flags_2468 |= 0x0004'0000u;
             else if (a.name == kControlledWipeout) out.wipeout_flags_2472 |= 0x0008'0000u;
@@ -2589,6 +2636,8 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     out.update_ground = update_ground;
     out.update_ground_normal = out.completed_ground_normal = update_normal;
     out.update_up = update_up;
+    out.com_to_deck = com_to_deck;
+    out.com_to_deck_change = com_to_deck_change;
     out.body_flipping = I.air_state.flip_active;
     out.body_flip_side = I.air_state.flip_side;
     out.flip_requested_speed = I.air_state.flip_requested_speed; // ==== wipeout: the air check's flip request ====

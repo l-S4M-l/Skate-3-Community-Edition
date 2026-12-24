@@ -10,6 +10,7 @@
 // targets as explicit HOST TEST input. The renderer is used only through
 // DebugViewer's public API.
 #include "skate3/deck_lab.hpp"
+#include "skate3/skate2_deck.hpp" // ==== skate 1 / 2 physics ====
 #include "skate3/io/long_path.hpp"
 #include "skate3/io/plain_name.hpp"
 #include "skate3/game_files.hpp" // ==== dev setup ==== the player's own game files (research/DEV_SETUP.md)
@@ -72,6 +73,8 @@ static bool open_controller_settings(const std::filesystem::path& input_configs,
 #include "board_offset_owners.hpp" // UpdateOffboardAdjust / UpdateLandingOnSkateboardAdjust / UpdateLandingAdjust
 #include "foot_ik.hpp"
 #include "ground_riding.hpp"
+#include "skate1_air.hpp"    // ==== skate 1 / 2 physics ====
+#include "skate1_ground.hpp" // ==== skate 1 / 2 physics ====
 #include "grind_owner.hpp"
 #include "wipeout_owner.hpp" // ==== wipeout ====
 #include "wallride.hpp" // ==== wallride ====
@@ -4424,7 +4427,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const auto own=skate3::physics_data::ensure(set_of_load,*located_big_dir,retail_cache_dir,std::cout);
             if(profile_arg=="retail"){
                 const auto twist=[&]{return profile.board?profile.board->truck_twist_angle_degrees:0.f;};const float stock_twist=twist();
-                profile=read_deck_profile(own.board_profile);
+                profile=skate2_deck(read_deck_profile(own.board_profile)); // Skate 1's deck is the same
                 if(steer_degrees==stock_twist)steer_degrees=twist();
             }
             if(skater_profile==retail_cache->skater_profile)skater_profile=own.skater_profile;
@@ -9089,6 +9092,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             wipeout->board_ground.host_own_entity_contacts=host_board_own_contacts; // --host-board-own-contacts
             {char* e=nullptr;std::size_t n=0;if(_dupenv_s(&e,&n,"SKATE3_TEST_OWN_CLOSING")==0&&e&&*e=='0'){wipeout->board_ground.test_skip_own_entity_closing=true;std::cout<<"WIPEOUT test: the rider's own records give no closing velocity (SKATE3_TEST_OWN_CLOSING=0)\n";}std::free(e);} // ==== nate pop ==== HOST test switch
             wpo::verify_normal_limits(*wipeout,*lab.skater());
+            if(wipeout->s.skate1)lab.skater()->drives.settings.skate1_tick=lab.timestep(); // ==== skate 1 / 2 physics ==== S1 82685AD8
             const auto& ws=wipeout->s;
             std::cout<<"WIPEOUT owner: requests (MaxSpeedIntoGround "<<ws.requests.air.max_landing_speed<<" m/s, MaxAngularDeckError "
                      <<ws.requests.ground.max_deck_error<<" rad, GroundMaxSquash "<<ws.requests.ground.max_squash<<", bad landing "
@@ -9361,7 +9365,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         namespace ka=rf::known_air;
         ka::State known_air;
         std::optional<ka::Settings> known_air_settings;ka::ModeSettings known_air_mode{};
-        if(game_owner){known_air_settings=ka::Settings::load(graph->collections());known_air_mode=ka::ModeSettings::load(graph->collections(),gs::physics_mode_key(physics_mode));}
+        if(game_owner){known_air_settings=ka::Settings::load(graph->collections());known_air_mode=ka::ModeSettings::load(graph->collections(),gs::physics_mode_key(physics_mode));
+            skate3::viewer::skate1::use_spin_rule(*known_air_settings,graph->collections());} // ==== skate 1 / 2 physics ====
         gs::KnownAirReckoning known_air_call;bool known_air_call_pending=false;
         // ==== nate pop ==== Processed544 (the up vector the board physics reads) is the reckoning up at the END of the previous
         // tick. MEASURED in the real game (block recording 2026-11-22): Processed +544 is constant through all ten phases of a
@@ -9542,6 +9547,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             fr.delta_time_2604=lab.timestep();
             fr.gravity_y_2648=realistic_gravity_y(); // ==== Realistic Mod ==== (TU3: the typed word) // Processed2648 reset value
             fr.state_timer_2664=state_timer_1344;
+            fr.skate1=graph&&graph->collections().physics_set()==PhysicsSet::skate1; // ==== skate 1 / 2 physics ====
             return fr;
         };
         // air_phase/input.rs launch_info(): GetLaunchInfo for this tick.
@@ -9799,9 +9805,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             rf::V4 ground{};for(unsigned i=0;i<3;++i)ground[i]=v[i]-n[i]*along;
             return std::tuple<rf::V4,float,float>{ground,rf::length(v),rf::length(ground)};};
         // ==== skate 1 / 2 physics ==== The up of the two foot forces and of the height a pop still has to give: Processed544, the tick before
-        // (82D931E8, 82D93618). Skate 2 takes this tick's from the Reckoning (8297D118, 8297DD6C).
+        // (82D931E8, 82D93618). Skate 2 takes this tick's from the Reckoning (8297D118, 8297DD6C), Skate 1 too (8265B390, 8265B928).
         const auto force_up=[&](const gs::TickOutput& out,const rf::V4& processed_544){
-            return graph->collections().physics_set()==PhysicsSet::skate2?out.update_up:processed_544;};
+            return graph->collections().physics_set()!=PhysicsSet::skate3?out.update_up:processed_544;};
+        // Skate 1's own two foot forces (skate1_ground.hpp); empty on the other sets. `rising`: only riding has the part of the body.
+        std::optional<skate3::viewer::skate1::FootForceSettings> skate1_feet;
+        if(graph&&graph->collections().physics_set()==PhysicsSet::skate1)skate1_feet=skate3::viewer::skate1::FootForceSettings::load(graph->collections().own());
+        const auto own_feet=[&](const gs::TickOutput& out,float time_on_ground,float speed_2656,bool rising)->std::optional<std::array<std::array<float,8>,2>>{
+            if(!skate1_feet)return std::nullopt;
+            return skate3::viewer::skate1::foot_forces(*skate1_feet,{time_on_ground,out.ground.balance_2720,speed_2656,(flags_2472&0x0400'0000u)!=0u,(flags_2472&0x0800'0000u)!=0u,
+                                                                out.update_up,rising?out.com_to_deck_change:rf::V4{}});};
         // ==== collision response ==== 82D944E8 (ground_riding.hpp collision_response) on this tick's Processed values: the
         // skeleton collision publication (Processed2472 bit 17 / 736, ProcessData below), Processed416 (motion_speeds),
         // Processed448 (the BoardToolkit travel direction: effective deck Z x the travel sign; INFERRED source, the reference's
@@ -9890,7 +9903,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                            s.surface_braking_factor};
             in.ground_force_={time_on_ground_1352,0.f /* 2776: no reference writer */,0.f /* 2780 */,g.pumping_absorption_56,
                               s.foot_force_offset,s.absorption_front,s.absorption_rear,s.foot_force_offset,g.balance_2720,speed_2656,
-                              t.transverse_up,velocity,force_up(out,up)};
+                              t.transverse_up,velocity,force_up(out,up),own_feet(out,time_on_ground_1352,speed_2656,true)};
             in.speed_model_={flags_2468,flags_2476,wheel_count,static_cast<std::int32_t>(spin_frames_1324),dt,t.speed_2612,speed_2652,speed_2656,
                              g.spin_2672,g.balance_2720,time_since_input_1348,0.f,t.forward,t.forward,velocity_416,normal,t.forward,t.mass};
             in.slide_friction_={0.f,normal,velocity,t.deck_x,speed_2656,wheel_hardness_2764};
@@ -9915,7 +9928,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             in.anti_flip_nudge={speed_2652,t.deck_z};
             in.hang_up={0u /* Processed1516: no grind edges */,speed_2652,t.deck_y[1],false /* Processed832 has no producer */};
             in.halfpipe_wheel_catch={0u,speed_2652,t.deck_x[1],t.deck_y[1],rf::dot3(t.deck_y,t.position) /* edge point 1232 = 0 */};
-            in.pinning={flags_2488,static_cast<std::int32_t>(frames_since_teleport),flags_2472};
+            in.pinning={flags_2488,static_cast<std::int32_t>(frames_since_teleport),flags_2472,skate1_feet?90:30};
             GroundServices services{lab,surface_wheel_material,dt,t.position,t.deck_y,t.deck_z,wipeout?&wipeout->requests:nullptr};
             services.collision=[&](const rf::V4&){return skater_collision_response(out,"PhysicsGround");}; // Reckoning1216 = in.ground_vector_1216
             if(riding){ // ==== wallride ==== ground_phase.rs WallRidePhysical (Processed464 / 544 / 400, toolkit mass, 2648, 2652, 2556)
@@ -10037,8 +10050,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const float rear_scale=balance>=-0.f?(balance<=0.f?1.f:2.f):0.f;
             const auto foot=[&](float offset,float absorption,float amount){
                 return gr::ground_force(s.force,{1.f,offset,absorption,amount,balance,speed_2656,t.transverse_up,velocity,force_up(out,up)});};
-            const auto front=foot(s.foot_force_offset,0.f,front_scale);
-            const auto rear=foot(-s.foot_force_offset,s.absorption_rear*0.f,rear_scale);
+            const auto own=own_feet(out,1.f,speed_2656,false); // ==== skate 1 / 2 physics ==== S1 826883E4
+            const auto front=own?(*own)[0]:foot(s.foot_force_offset,0.f,front_scale);
+            const auto rear=own?(*own)[1]:foot(-s.foot_force_offset,s.absorption_rear*0.f,rear_scale);
             const auto brake=gr::braking({flags_2468,g.brake_2728,t.speed_2612,t.absolute_2616,s.surface_braking_factor,
                                           {t.horizontal_forward[0],t.horizontal_forward[1],t.horizontal_forward[2]}},s.propulsion.braking);
             const auto friction=gr::slide_friction(s.slide,{state_timer_1344,normal,velocity,t.deck_x,speed_2656,wheel_hardness_2764});
@@ -10129,13 +10143,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             in.slide={velocity,normal,t.deck_x,t.forward /* BoardToolkit effective[2] */,t.forward /* BoardToolkit forward */,angular,
                       t.absolute_2616,speed_2656,out.slide_2732 /* Processed2732 */,state_timer_1344 /* Processed2664 */,wheel_hardness_2764};
             in.force={time_on_ground_1352,0.f /* 2776 */,0.f /* 2780 */,g.pumping_absorption_56,s.foot_force_offset,s.absorption_front,
-                      s.absorption_rear,s.foot_force_offset,g.balance_2720,speed_2656,t.transverse_up,velocity,force_up(out,up)};
+                      s.absorption_rear,s.foot_force_offset,g.balance_2720,speed_2656,t.transverse_up,velocity,force_up(out,up),
+                      own_feet(out,time_on_ground_1352,speed_2656,false)}; // S1 8268D6A0
             // HOST: no BoardProbes wall-contact record -> 82D93DF0's reset response (contact frame 2756 = 0 is not read).
             const gr::GroundContactResponse response{};
             slide_state.wall_riding=response.active_2731; // response.animated_board_2708 false: no wall launch 82D3AB10
             const auto o=sr::slide_board(stock,surface,s.force,s.manual_,s.manual_mode,manual_state,in,slide_angle);
             lab.apply_angular_displacement({o.angular[0],o.angular[1],o.angular[2]});             // 82C075B8
             lab.apply_angular_displacement({o.manual_scaled[0],o.manual_scaled[1],o.manual_scaled[2]});
+            if(skate1_feet){ // ==== skate 1 / 2 physics ==== Skate 1 keeps the deck from tipping over in a slide too (8268D7AC, 8268DB3C)
+                const auto v=gr::anti_flip(s.anti_flip_,{flags_2468,g.balance_2720,t.deck_z,t.deck_x,up});lab.apply_angular_displacement({v[0],v[1],v[2]});}
             // 82D944E8 (82D3AF98, Reckoning1216): when it applies only the tag-15 force; otherwise tags 4, 5, 16 and 9.
             const auto queue=[&](std::uint32_t tag,const std::array<float,8>& v){lab.queue_force({tag,{v[0],v[1],v[2]},{v[4],v[5],v[6]}});};
             if(const auto r=skater_collision_response(out,"SlideGround");r&&r->applied){
@@ -10163,10 +10180,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         };
         rf::V4 animated_board_15984{0.f,0.f,1.f,0.f}; // Skeleton15984: root x animation board Z, left by the last skeleton update
         const auto update_pump=[&](const gs::TickOutput& out){
-            // ==== skate 1 / 2 physics ==== Skate 2 places the board's target before it pumps (82994468, then Processed32), so it is this tick's.
-            const bool placed=graph&&graph->collections().physics_set()==PhysicsSet::skate2;
+            // ==== skate 1 / 2 physics ==== Skate 2 places the board's target before it pumps (82994468, then Processed32), so it is this
+            // tick's; Skate 1 too (82676D48, then 826A00F8).
+            const bool placed=graph&&graph->collections().physics_set()!=PhysicsSet::skate3;
             if(graph)graph->update_pumping(const_cast<gs::TickOutput&>(out),deck_v4(4),deck_v4(24),placed?roots.animated_board_target(frame_of(drive_part_0))[2]:animated_board_15984,
-                                           state==PS::RevertGround,lab.timestep());};
+                                           ground_toolkit((flags_2468&0x0010'0000u)!=0u).forward_velocity,state==PS::RevertGround,lab.timestep());};
         const auto revert_update=[&](const gs::TickOutput& out){ // Update 82D43518 (board part)
             update_pump(out);
             const auto& s=*ground_settings;const auto& settings=slide_revert->revert;const float dt=lab.timestep();
@@ -10560,7 +10578,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             state_sequence+=(state_sequence.empty()?"":" ")+std::to_string(rf::state_value(requested));
             if(teleport)return;
             trick_sequence+=(trick_sequence.empty()?"":"->")+std::to_string(rf::state_value(requested));
-            if(requested==PS::PhysicsGround&&rf::state_category(old)==200) // GroundState::enter, category 2516 == 200
+            if(requested==PS::PhysicsGround&&rf::state_category(old)==200&&!(graph&&graph->collections().physics_set()==PhysicsSet::skate1)) // GroundState::enter, category 2516 == 200; not in Skate 1 (8268B970)
                 {const bool reverse=((flags_2468>>20)^(flags_2476>>2))&1u;deck_wobble.trigger(true,reverse);
                  std::cout<<"DECK_WOBBLE landing at tick "<<lab.ticks()<<(reverse?" (reversed)":"")<<'\n';}
             if(old==PS::PhysicsGround&&requested==PS::GroundAnimation){
@@ -10881,8 +10899,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // 82BD8CB0..8D2C (before the offset owners, every ProcessData): Skeleton12560 <- Skeleton12624, and
             // |X.y| of that animated board beyond 820C6AE4 (0.71) sets Processed2472 bit 15 (DangerZone) on top of
             // the graph's DangerZone attribute. --host-danger-zone: the attribute only (the previous behaviour).
-            // ==== skate 1 / 2 physics ==== Skate 2 has the attribute only (8298E9B0).
-            if(!host_danger_zone&&graph->collections().physics_set()!=PhysicsSet::skate2&&std::fabs(f(drive_part_0[1]))>rf::bits(0x3F35C28Fu))flags_2472|=0x8000u;
+            // ==== skate 1 / 2 physics ==== Skate 2 has the attribute only (8298E9B0), Skate 1 too (826756D8).
+            if(!host_danger_zone&&graph->collections().physics_set()==PhysicsSet::skate3&&std::fabs(f(drive_part_0[1]))>rf::bits(0x3F35C28Fu))flags_2472|=0x8000u;
             const rf::Frame processed_board_64=[&]{const auto& d=lab.body();rf::Frame b{}; // Processed64..127
                 for(unsigned c=0;c<3;++c)b[c]={f(d[16+4*c]),f(d[17+4*c]),f(d[18+4*c]),0.f};
                 b[3]={f(d[4]),f(d[5]),f(d[6]),0.f};return b;}();
@@ -11288,7 +11306,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             }
             // ==== end wipeout ====
             selector.v10_known_air=v10_bounce_pop; // ==== v10 bounce pop ==== 1.0 KnownAir selection (82D5FF10) when on
-            selector.skate2=graph->collections().physics_set()==PhysicsSet::skate2; // ==== skate 1 / 2 physics ====
+            selector.skate2=graph->collections().physics_set()!=PhysicsSet::skate3; // ==== skate 1 / 2 physics ==== S1 8269D020
             PS requested=selector.calculate(state,si);
             // ==== bail physics ==== CalcSuggestedState 82D8ADE8 keeps the current state and sets selector+57 after > 300 air
             // frames (82D8B034..B04C); ProcessOutput turns it into State69 (82DB7104..7128), the next ProcessInput into Processed2472
@@ -11493,7 +11511,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 const auto call=ka::update(known_air,known_frame(out),*known_air_settings,known_air_mode,fields,
                                            ka::SelectionView::of(trajectory->selector()),f(lab.body()[5]),skater_com(out)[0]);
                 if(!known_air_call_pending)known_air_call=gs::KnownAirReckoning{};
-                known_air_call.update=true;known_air_call.begin_flip=call.begin_flip;known_air_call.landing_normal=call.landing_normal;
+                known_air_call.update=true;known_air_call.state_timer=state_timer_1344;known_air_call.begin_flip=call.begin_flip;known_air_call.landing_normal=call.landing_normal;
                 known_air_call.alignment_weight=call.alignment_weight;known_air_call.body_spin_speed=call.body_spin_speed;
                 known_air_call.body_flip_speed=call.body_flip_speed;known_air_call_pending=true;
                 // ==== nate pop ==== TU3 order (KnownAir Update 82D35C58: CalculateBodyFlipSpeed 82D35C9C -> BeginBodyFlip,
@@ -11509,7 +11527,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // 82D35D38..5E10: targeting a grind, activated and this tick's GrindAirAdjust+290 -> SkeletonController
                 // slots 3152..3160 / 3168..3176 (parts 15..17 / 19..21, as the foot plant 82D70350): count 2 (+8188..),
                 // pending +8224, collision bit 0 of +92 cleared; re-enabled by the plants' SkeletonCollision countdown.
-                if(known_air.targeting_grind_213&&known_air.grind_air_adjust_activated_212&&grind_air.adjusting_290){
+                // ==== skate 1 / 2 physics ==== not in Skate 1 (8268A488)
+                if(graph->collections().physics_set()!=PhysicsSet::skate1&&known_air.targeting_grind_213&&known_air.grind_air_adjust_activated_212&&grind_air.adjusting_290){
 #if defined(SKATE3_HAS_SKATER_DRIVES)
                     if(plants&&lab.skater())for(const unsigned part:{15u,16u,17u,19u,20u,21u}){
                         plants->disable_count[part]=2u;plants->pending_reenable=true;lab.skater()->collision_disabled[part]=true;}
@@ -11522,7 +11541,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // prediction (82BDE748); the BoardAnimation physics-error blend 82C041C0 runs (blend_board fast).
                 // The air dismount revert (AirDismounting: packet 10932 bit 28, frames 10800) turns the heading
                 // below. The air reckoning frame is this graph tick's.
-                if(!skater_on_deck){
+                if(graph->collections().physics_set()==PhysicsSet::skate1){ // ==== skate 1 / 2 physics ==== 8268ABC8: the board goes to where the path
+                    // has it under the body, and the skater is hung on it as in a fall (82676B28)
+                    const auto target=rf::sub(known_air.target_com_position_160,out.com_to_deck);
+                    const auto velocity=rf::target_velocity(target,deck_v4(4),dt);
+                    lab.set_linear_velocity({velocity[0],velocity[1],velocity[2]});
+                    roots.supplied_prediction=target;update_roots(out,false);
+                    world_pose=hook_from_animation(out,true);
+                } else if(!skater_on_deck){
                     // 82BDE8F4..9D0: AnimOut 10932 bit 28 (AirDismounting) turns the heading by pi / AnimOut 10800 a tick,
                     // positive under Processed2476 bit 2.
                     const bool revert=(out.offboard.packet_flags_10932&0x1000'0000u)!=0u;
@@ -12036,6 +12062,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     ac.animation_to_world_input=roots.animation_to_world;
                     ac.first_tick_drive_frames=[&]{std::array<rf::Frame,24> r{};const auto w=foot_ik_drive_words();
                         for(unsigned i=0;i<24;++i)r[i]=wpo::frame_of(w?(*w)[i]:out.parts[i]);return r;};
+                    ac.root_on_board=[&]{update_roots(out,false);};
                     wpo::advance(*wipeout,ac);
                     wipeout_drive_frames=ac.drive_frames;
                     if(graph)graph->set_skeleton_root(roots.animation_to_world);
@@ -12634,7 +12661,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(wipeout&&!(game_owner&&(state==PS::Teleporting||teleport_drives_702)))toe_contact_normal_1152=wipeout->feedback.foot_normal;
                     in.toe_contact_normal=toe_contact_normal_1152;
                     in.current_contacts=foot_lines_processed;
-                    if(graph->collections().physics_set()==PhysicsSet::skate2)in.skate2_line=[&](std::size_t foot,const fik::V4& position)->std::optional<fik::V4>{ // ==== skate 1 / 2 physics ====
+                    if(graph->collections().physics_set()!=PhysicsSet::skate3)in.skate2_line=[&](std::size_t foot,const fik::V4& position)->std::optional<fik::V4>{ // ==== skate 1 / 2 physics ====
                         const auto q=fik::skate2_contact_line({deck_v4(16),deck_v4(20),deck_v4(24),deck_v4(4)},board_flipped,foot,position);
                         const auto hit=fat_line_query(world,Vec3{q.start[0],q.start[1],q.start[2]},Vec3{q.end[0],q.end[1],q.end[2]},q.radius);
                         return hit?std::optional<fik::V4>(fik::V4{hit->position.x,hit->position.y,hit->position.z,0.f}):std::nullopt;};
@@ -12668,6 +12695,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(plants){for(unsigned i=0;i<24;++i)plants->drive_frames[i]=wpo::frame_of(drive_words?(*drive_words)[i]:out.parts[i]);plants->drive_frames_valid=true;} // ==== plants ==== Skeleton12624
                 const auto hips=target_clip_skater(lab,frame,skater_on_deck?nullptr:&carrier,drive_words?&*drive_words:nullptr,
                                                    wipeout&&!host_no_partial_request?std::bit_cast<std::uint32_t>(wipeout->feedback.drive_weight):0x3f800000u); // ==== nate pop ====
+                if(graph->collections().physics_set()==skate3::PhysicsSet::skate1)lab.skater()->take_off_gravity(); // ==== skate 1 physics ====
                 if(hips&&air!=Air::ground){const auto b=words_basis(*hips);if(lab.ticks()==takeoff_tick)target_takeoff=b;target_max_turn=std::max(target_max_turn,turn(target_takeoff,b));}
 #endif
             };
@@ -13642,8 +13670,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const auto& lines=riding->wheel_lines.physics_surfaces;
                     const bool water=(riding->ground.collision_flags&0x0200'0000u)!=0u;
                     publication.surfaces=true;
-                    // ==== skate 1 / 2 physics ==== S2 82983410: only the touching wheels count, no wheel down = smooth.
-                    const bool skate2_vote=graph->collections().physics_set()==PhysicsSet::skate2;
+                    // ==== skate 1 / 2 physics ==== S2 82983410, S1 82661330: only the touching wheels count, no wheel down = smooth.
+                    const bool skate2_vote=graph->collections().physics_set()!=PhysicsSet::skate3;
                     publication.collision_surface_16=sfc::choose_surface(skate2_vote?riding->ground.wheel_contact_surfaces:lines,contacts,water);
                     if(publication.collision_surface_16!=last_collision_16){
                         ++surface_vote_changes;
@@ -13798,7 +13826,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                              <<") into "<<into<<" (deck) normal "<<frame.board_contact_normal[0]<<','<<frame.board_contact_normal[1]<<','<<frame.board_contact_normal[2]
                              <<" pose error "<<frame.maximum_pose_error<<" closing "<<rf::length(frame.closing_velocity)<<" contacts "<<int(o.board_ground.part_contact_count)<<'\n';
                 }
-                const auto ri=wipeout_p.request_input(o.s.skate2);
+                const auto ri=wipeout_p.request_input(o.s);
                 wipeout_wiping_out=wpo::wo::requests_wipeout(o.requests,ri);
                 publication.state_59=(wipeout_p.flags_2468&0x0004'0000u)!=0u;
                 publication.state_65=wipeout_wiping_out;
@@ -13815,10 +13843,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                              <<" | count "<<o.requests.count<<" 2468b5 "<<((ri.flags_2468>>5)&1u)<<" flip "<<((ri.flags_2476>>26)&1u)<<" up.y "<<ri.animation_up_y<<'\n';
                 }
                 if(o.s.skate2){ // ==== skate 1 / 2 physics ==== S2 82373C98 has the lean and twist on every tick: the clips enter a fall one tick before it
-                    const auto angles=wpo::wo::hips_angles(wpo::frame_of(actor.record.pose[23]),{0.f,1.f,0.f,0.f});
+                    const auto angles=wpo::wo::hips_angles(wpo::frame_of(actor.record.pose[23]),wpo::older_hips_up(o.s,v.ground_normal_1216)); // S1 82677A98 too
                     publication.wipeout_hips_right_angle_496=angles[0];publication.wipeout_hips_up_angle_500=angles[1];}
                 if(state==PS::WipeoutGround){ // Fill 82D3EEE8 (state 300)
-                    const auto w=wpo::fill(o,actor);
+                    const auto w=wpo::fill(o,actor,v.ground_normal_1216);
                     { // ==== Party Play ==== for the HoM bail bonus (82DAF1D8): Skeleton +599 / +580, State +68 / +69, and airborne = no bone on
                       // the world with normal.y > 0.33 (S2 bone order: bones 0..22 = parts 1..23, 23 = part 1's and 24 = part 23's specific
                       // contact; INFERRED: a contact this tick = a force above 0)
@@ -13838,7 +13866,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     wipeout_teleport_pending=w.request_teleport_69;
                     wipeout_reset_armed_604=w.teleport_pending_604; // ==== session marker ==== IsSafeToUseSessionMarker reads it
                 }
-                correction_pending=correction_pending||(state!=PS::WipeoutGround&&state!=PS::Teleporting&&!is_plant(state)&&!is_offboard(state)); // the on-board updates leave Skeleton16388 pending (==== plants: not the plant updates ====)
+                correction_pending=correction_pending||(state!=PS::WipeoutGround&&state!=PS::Teleporting&&!is_plant(state)&&!is_offboard(state)
+                    &&!(state==PS::PhysicsAir&&graph&&graph->collections().physics_set()==PhysicsSet::skate1)); // ==== skate 1 / 2 physics ==== S1 826889D0 | // the on-board updates leave Skeleton16388 pending (==== plants: not the plant updates ====)
             }
 #endif
             // ==== end wipeout ====

@@ -37,6 +37,8 @@
 #include "wipeout_owner.hpp"
 #include "foot_ik.hpp"
 #include "known_air.hpp"
+#include "skate1_air.hpp"    // ==== skate 1 / 2 physics ====
+#include "skate1_ground.hpp" // ==== skate 1 / 2 physics ====
 #include "grind_air_adjust.hpp"
 #include "skate3/camera_sweep.hpp"
 #include "skate3/animation_pose.hpp"
@@ -147,6 +149,7 @@ public:
             for (unsigned i = 0; i < 24; ++i) { bones.names[i] = prof.bones[i].name; bones.limit_words[i] = {prof.bones[i].words[21], prof.bones[i].words[20]}; }
             wipeout_.emplace(wpo::StockSettings::load(graph_->collections(), bones));
             wpo::verify_normal_limits(*wipeout_, *lab_.skater());
+            if (wipeout_->s.skate1) lab_.skater()->drives.settings.skate1_tick = lab_.timestep(); // ==== skate 1 / 2 physics ==== S1 82685AD8
             if (!trajectory_world_) trajectory_world_ = std::make_unique<tr::TrajectoryWorld>(world_);
             std::cout << "PHYSICAL_LEADER bails: the game's wipeout owner (ragdoll, bail rules, recovery)" << std::endl;
             try { // main.cpp 4733: the skeleton IK 82BDCA38 + PostWipeoutCheck's passes on his skeleton
@@ -306,6 +309,7 @@ private:
         board_animation_settings_ = rf::BoardAnimationSettings::load(graph_->collections());
         try { // KnownAir 201 (the AI path's trajectory): its spin / alignment settings (main.cpp 5252)
             known_air_settings_ = ka::Settings::load(graph_->collections());
+            skate1::use_spin_rule(*known_air_settings_, graph_->collections()); // ==== skate 1 / 2 physics ====
             known_air_mode_ = ka::ModeSettings::load(graph_->collections(), gs::physics_mode_key(physics_mode_));
             grind_air_settings_ = gaa::Settings::load(graph_->collections()); // GrindAirAdjust Settings 82D72B40
         } catch (const std::exception& e) { std::cout << "PHYSICAL_LEADER KnownAir settings unavailable (" << e.what() << ")" << std::endl; }
@@ -320,6 +324,7 @@ private:
         // The game's ground owner (the player's settings: physics_ground of the mode, the smooth surface; DeckForceYOffset).
         try {
             ground_settings_ = gr::Settings::load(graph_->collections(), gs::physics_mode_key(physics_mode_), "smooth");
+            if (graph_->collections().physics_set() == skate3::PhysicsSet::skate1) skate1_feet_ = skate1::FootForceSettings::load(graph_->collections().own());
             lab_.set_force_point_y_offset(ground_settings_->force_point_y_offset);
             wheel_material_ = {ground_settings_->wheel_material[0], ground_settings_->wheel_material[1], ground_settings_->wheel_material[2]};
             ground_state_.human_player_2724 = false; // ctor 82D37358: an AI actor
@@ -686,7 +691,9 @@ private:
             publication->state_65 = wants_wipeout_;
             publication->state_78 = wants_runout_;
             if (const auto* actor = lab_.skater(); actor && wipeout_ && wipeout_->s.skate2) { // ==== skate 1 / 2 physics ==== as main.cpp's
-                const auto angles = wpo::wo::hips_angles(wpo::frame_of(actor->record.pose[23]), {0.f, 1.f, 0.f, 0.f});
+                const auto& ground = last_.reckoning_ground_normal;
+                const auto angles = wpo::wo::hips_angles(wpo::frame_of(actor->record.pose[23]),
+                                                         wpo::older_hips_up(wipeout_->s, {ground[0], ground[1], ground[2], 0.f}));
                 publication->wipeout_hips_right_angle_496 = angles[0]; publication->wipeout_hips_up_angle_500 = angles[1];
             }
             if (wiping_ && wipe_fill_) {
@@ -1015,7 +1022,10 @@ private:
                          {t.forward[0], t.forward[1], t.forward[2]}, {t.horizontal_forward[0], t.horizontal_forward[1], t.horizontal_forward[2]},
                          s.surface_braking_factor};
         in.ground_force_ = {time_on_ground_1352_, 0.f, 0.f, g.pumping_absorption_56, s.foot_force_offset, s.absorption_front, s.absorption_rear,
-                            s.foot_force_offset, g.balance_2720, speed_2656, t.transverse_up, velocity, up};
+                            s.foot_force_offset, g.balance_2720, speed_2656, t.transverse_up, velocity, graph_->collections().physics_set() != skate3::PhysicsSet::skate3 ? rf::V4(out.update_up) : up};
+        if (skate1_feet_) // ==== skate 1 / 2 physics ====
+            in.ground_force_.own = skate1::foot_forces(*skate1_feet_, {time_on_ground_1352_, g.balance_2720, speed_2656, (flags_2472_ & 0x0400'0000u) != 0u,
+                                                                      (flags_2472_ & 0x0800'0000u) != 0u, out.update_up, out.com_to_deck_change});
         in.speed_model_ = {flags_2468_, flags_2476_, wheel_count_, static_cast<std::int32_t>(spin_frames_1324_), dt, t.speed_2612, speed_2652, speed_2656,
                            g.spin_2672, g.balance_2720, time_since_input_1348_, 0.f, t.forward, t.forward, velocity_416, normal, t.forward, t.mass};
         in.slide_friction_ = {0.f, normal, velocity, t.deck_x, speed_2656, kWheelHardness};
@@ -1214,6 +1224,7 @@ private:
         }
         const auto drives = foot_ik_drive_words(out);
         actor->update_animation(drives ? *drives : out.parts, false, 0x3f800000u);
+        if (graph_->collections().physics_set() == PhysicsSet::skate1) actor->take_off_gravity();
         actor->set_targets({pose[23], carrier, com, com});
         for (unsigned i = 0; i < 24; ++i) drive_frames_[i] = wpo::frame_of(drives ? (*drives)[i] : out.parts[i]);
 #else
@@ -1358,6 +1369,7 @@ private:
         r.body_spin_angle_1568 = last_.air_spin_angle;
         gs::KnownAirReckoning call{};
         call.update = true;
+        call.state_timer = s.time_in_state_180; // ==== skate 1 / 2 physics ====
         call.landing_normal = s.landing_normal_64;
         call.body_spin_speed = ka::calculate_body_spin_speed(s, f, *known_air_settings_, *known_air_mode_, r);
         call.body_flip_speed = 0.f;
@@ -1443,7 +1455,7 @@ private:
         if (wipeout_) toe_contact_normal_ = wipeout_->feedback.foot_normal;
         in.toe_contact_normal = toe_contact_normal_;
         in.current_contacts = foot_lines_processed_;
-        if (graph_->collections().physics_set() == skate3::PhysicsSet::skate2) // ==== skate 1 / 2 physics ====
+        if (graph_->collections().physics_set() != skate3::PhysicsSet::skate3) // ==== skate 1 / 2 physics ====
             in.skate2_line = [&](std::size_t foot, const fik::V4& position) -> std::optional<fik::V4> {
                 const auto q = fik::skate2_contact_line({deck_v4(16), deck_v4(20), deck_v4(24), deck_v4(4)}, out.board_flipped, foot, position);
                 const auto hit = research::fat_line_query(world_, skate3::Vec3{q.start[0], q.start[1], q.start[2]}, skate3::Vec3{q.end[0], q.end[1], q.end[2]}, q.radius);
@@ -1648,6 +1660,7 @@ private:
             ac.gravity = {f(sim[36]), f(sim[37]), f(sim[38]), 0.f};
             for (unsigned i = 0; i < 24; ++i) ac.animation_parts[i] = wpo::frame_of(out.parts[i]);
             ac.animation_to_world_input = roots_.animation_to_world;
+            ac.root_on_board = [&] { update_roots(out, false); };
             wpo::advance(*wipeout_, ac);
             drive_frames_ = ac.drive_frames;
             graph_->set_skeleton_root(roots_.animation_to_world);
@@ -1732,7 +1745,7 @@ private:
             const rf::V4 ground{dv[0] - n[0] * along, dv[1] - n[1] * along, dv[2] - n[2] * along, 0.f};
             o.landing_angle_2736 = wpo::wo::travel_angle(deck_forward_96_, ground, n, out.reckoning_ground[1]);
         }
-        const auto ri = wp_.request_input(o.s.skate2);
+        const auto ri = wp_.request_input(o.s);
         wants_wipeout_ = wpo::wo::requests_wipeout(o.requests, ri);
         wants_runout_ = wpo::wo::requests_runout(o.requests, ri);
         if (o.requests.reasons != before) {
@@ -1741,7 +1754,7 @@ private:
             std::cout << " | IsWipeout " << wants_wipeout_ << " landing angle " << frame.landing_angle << " pose error " << frame.maximum_pose_error << std::endl;
         }
         if (wiping_) { // Fill 82D3EEE8
-            wipe_fill_ = wpo::fill(o, actor);
+            wipe_fill_ = wpo::fill(o, actor, ci.ground_normal_1216);
             if (wipe_fill_->request_teleport_69 && !teleport_pending_)
                 std::cout << "PHYSICAL_LEADER recovery requests the teleport after " << o.state.time << " s" << std::endl;
             teleport_pending_ = wipe_fill_->request_teleport_69;
@@ -1873,7 +1886,7 @@ private:
         si.skeleton = {0u, 1.f, selector_settings_.animated_board_threshold};                  // HOST: never an animated board
         si.normal_off_ground = selector_settings_.normal_off_ground;
         si.skitching_off_ground = selector_settings_.skitching_off_ground;
-        selector_.skate2 = graph_->collections().physics_set() == skate3::PhysicsSet::skate2;
+        selector_.skate2 = graph_->collections().physics_set() != skate3::PhysicsSet::skate3;
         const PS next = selector_.calculate(current, si);
         if (current_class_ == 5 && !grinding_ && probe_lines_ < 40) { // diagnostic: a grind node without a grind state
             ++probe_lines_;
@@ -2149,6 +2162,7 @@ private:
     // the ground owner (main.cpp ground_state / manual_state / speed_state and the ProcessInput words it reads)
     static constexpr float kWheelHardness = 0.7f; // Processed2764 without a CAS record (0x3F333333)
     std::optional<gr::Settings> ground_settings_;
+    std::optional<skate1::FootForceSettings> skate1_feet_; // ==== skate 1 / 2 physics ====
     research::ContactMaterialWords wheel_material_{};
     gr::PhysicsGroundState ground_state_;
     gr::manual::State manual_state_;

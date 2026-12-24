@@ -258,6 +258,7 @@ struct KnownAirReckoning {
     std::optional<bool> begin_flip; // side
     std::array<float, 4> landing_normal{};
     float alignment_weight{}, body_spin_speed{}, body_flip_speed{};
+    float state_timer{}; // ==== skate 1 / 2 physics ==== Processed2664 (Skate 1's spin follows by it)
     // ==== nate pop ==== already run by apply_known_air_reckoning inside the KnownAir update (TU3's order, 82D35C58): the
     // graph tick does not repeat it.
     bool applied{};
@@ -393,6 +394,7 @@ struct TickOutput {
     // GroundAnimation, Slide and Revert run it first and read reckoning_ground (research/PHYSICS_PARITY.md).
     std::array<std::array<float, 4>, 4> update_ground{};
     std::array<float, 4> update_ground_normal{0.f, 1.f, 0.f, 0.f}, update_up{0.f, 1.f, 0.f, 0.f};
+    std::array<float, 4> com_to_deck{}, com_to_deck_change{}; // ==== skate 1 / 2 physics ==== Processed752, and less the tick before's (0 after a reset)
     // The ground normal at the end of the tick before, which Processed416 / 2656 are made with in both games.
     std::array<float, 4> completed_ground_normal{0.f, 1.f, 0.f, 0.f};
     bool body_flipping{}; // Air 441 (air reckoning flip_active)
@@ -656,9 +658,9 @@ public:
     // Ground Enter / Exit (82D378DC / 82D37B58). Fills this tick's pump values in `out`; the next graph tick reads the crouch. From the
     // first call the graph tick no longer runs it itself. animated_board_z: Skeleton15984, the last tick's root x animation board Z.
     void update_pumping(TickOutput& out, const std::array<float, 4>& deck_position, const std::array<float, 4>& deck_z,
-                        const std::array<float, 4>& animated_board_z, bool revert, float dt);
+                        const std::array<float, 4>& animated_board_z, const std::array<float, 4>& forward_velocity /* Processed432 */, bool revert, float dt);
     void reset_pumping();
-    // ==== skate 1 / 2 physics ==== Skate 2's ground Update runs its reckoning first (82B5F63C); Skate 3 leaves it to a job and copies the
+    // ==== skate 1 / 2 physics ==== The older games' ground Update runs its reckoning first (Skate 2 82B5F63C, Skate 1 8268BF78); Skate 3 leaves it to a job and copies the
     // result back at the end (82D38018, 82D37F38). Call before the state's Update: `out.update_*` are then this tick's. Skate 3: nothing.
     void reckoning_before_update(TickOutput& out) const;
     // The truck steering (82C040F0) again for the state selected after the graph tick: TU3's selected state runs it in its Update, the
