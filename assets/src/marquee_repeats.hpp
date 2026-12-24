@@ -44,15 +44,18 @@ constexpr std::string_view kSkate1Repeats[]{
     "tutorial_skater__t_shirt",
 };
 // Tops open over a bare chest, or with wide armholes: worn over Skate 3's undershirt
-constexpr std::string_view kOpenTops[]{"slappy__shirt", "lucas_puig__shirt", "alex_chalmers__windbreaker", "ip_seb__hoodie", "jerry_hsu__cardigan", "ip_fabio__jersey", "ip_eric__shirt"};
+constexpr std::string_view kOpenTops[]{"alex_chalmers__windbreaker", "ip_seb__hoodie", "jerry_hsu__cardigan", "ip_fabio__jersey", "ip_eric__shirt"};
 // Left out because they look wrong on another skater (user 2026-12-24: every item photographed from the front, side and back)
 struct LeftOut {
     std::string_view item, why;
 };
 constexpr LeftOut kSkate2LeftOut[]{
     {"chris_haslam__hair_mesh", "only a beard"},
+    {"chris_cole__hair_mesh", "gaps between its strands"},
     {"darren_navarette__hair", "made to sit under a hat: bald on top without it"},
     {"eric_koston__eric_koston_tshirt", "only the collar of the tee under his shirt"},
+    {"freeway__shirt", "the tee inside comes through the vest at the side"},
+    {"slappy__shirt", "its hood is up, made over his beanie: any hair comes through it"},
     {"john_cardiel__hair_mesh", "made to sit under a hat: bald on top without it"},
     {"tutorial_male__hair_hat", "made to sit under a hat: bald on top without it"},
 };

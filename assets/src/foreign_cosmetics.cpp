@@ -2421,7 +2421,7 @@ HairUnderHatFit fit_hair_under_hat(CasPartGeometry& hair, const CasPartGeometry&
 }
 
 namespace {
-// ==== marquee items ==== a head's scalp: above a line from the forehead's hairline (4 - 5 cm under the crown) over the ears to the nape
+// ==== marquee items ==== a head's scalp: above a line from the forehead's hairline (3 cm under the crown) over the ears to the nape
 // (faces look along +z)
 struct Scalp {
     const std::vector<SkateVertex>& v;
@@ -2435,7 +2435,10 @@ struct Scalp {
         centre = mul(centre, 1.f / static_cast<float>(std::max<std::size_t>(1, crown)));
     }
     V3 at(std::size_t i) const { return {v[i].position[0], v[i].position[1], v[i].position[2]}; }
-    bool above(const V3& p, float more) const { return p[1] > top - (0.105f - 0.6f * std::clamp(p[2] - centre[2], -0.1f, 0.1f)) - more; }
+    bool above(const V3& p, float more) const {
+        const float forward = std::clamp(p[2] - centre[2], -0.1f, 0.1f);
+        return p[1] > top - (0.105f - (forward > 0.f ? 0.85f : 0.6f) * forward) - more;
+    }
     V3 outward(const V3& a, const V3& b, const V3& c) const { // the triangle's normal, away from the centre; zero for a sliver
         const V3 n = cross(sub(b, a), sub(c, a));
         const float len = std::sqrt(dot(n, n));
@@ -2616,7 +2619,21 @@ std::size_t add_scalp_layer(CasPartGeometry& hair, const CasPartGeometry& head, 
     // the scalp's triangles, and those the cut covers
     const std::size_t count = hi.size() / 3;
     std::vector<char> under(count, 0), on_scalp(count, 0);
+    // (only the skull, which moves with the HEAD joint alone: the forehead and temples move with the face, and came through the layer)
+    std::vector<char> skull(hv.size(), 1);
+    if (const auto& s = head.model.skin; s && s->joints.size() == hv.size() && s->weights.size() == hv.size())
+        for (std::size_t i = 0; i < hv.size(); ++i) {
+            float own = 0.f;
+            for (std::size_t k = 0; k < 4; ++k) {
+                const auto j = s->joints[i][k];
+                if (j < s->joint_names.size() && s->joint_names[j].size() == 4 && (s->joint_names[j][0] | 32) == 'h' && (s->joint_names[j][1] | 32) == 'e' &&
+                    (s->joint_names[j][2] | 32) == 'a' && (s->joint_names[j][3] | 32) == 'd')
+                    own += s->weights[i][k];
+            }
+            skull[i] = own > 0.98f;
+        }
     for (std::size_t t = 0; t < count; ++t) {
+        if (!skull[hi[t * 3]] || !skull[hi[t * 3 + 1]] || !skull[hi[t * 3 + 2]]) continue;
         const V3 a = scalp.at(hi[t * 3]), b = scalp.at(hi[t * 3 + 1]), c = scalp.at(hi[t * 3 + 2]);
         const V3 mid = mul(add(add(a, b), c), 1.f / 3.f), n = scalp.outward(a, b, c);
         if (!scalp.above(mid, 0.f) || dot(n, n) < 0.5f) continue;
@@ -2650,6 +2667,18 @@ std::size_t add_scalp_layer(CasPartGeometry& hair, const CasPartGeometry& head, 
                     if (!seen[o]) { seen[o] = 1; bare.push_back(o); }
             }
         if (!rim) for (const auto t : bare) under[t] = 1;
+    }
+    // at the front and the sides it ends two rows of triangles behind the scalp's rim: on the hairline its edge showed under the strands
+    std::vector<char> at_rim(hv.size(), 0);
+    for (const auto& [pair, both] : edges)
+        if (both.size() < 2 && scalp.at(pair.first)[2] > scalp.centre[2] - 0.03f) at_rim[pair.first] = at_rim[pair.second] = 1;
+    for (int row = 0; row < 2; ++row) {
+        const auto before = at_rim;
+        for (std::size_t t = 0; t < count; ++t) {
+            if (!on_scalp[t] || (!before[hi[t * 3]] && !before[hi[t * 3 + 1]] && !before[hi[t * 3 + 2]])) continue;
+            under[t] = 0;
+            for (std::size_t k = 0; k < 3; ++k) at_rim[hi[t * 3 + k]] = 1;
+        }
     }
     for (std::size_t t = 0; t < count; ++t) {
         if (!under[t]) continue;
