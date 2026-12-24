@@ -89,11 +89,11 @@ PoseCommand deferred_command_inputs(PoseCommand command) {
     return command;
 }
 
-Sqt PoseEvaluator::sample_bone(const ClipSamples& clip, float time, std::size_t bone) const {
+Sqt PoseEvaluator::sample_bone(const ClipSamples& clip, float time, std::size_t bone, KeySampling sampling) const {
     const auto selection = select_frames(time, std::bit_cast<float>(clip.fps_bits), clip.frames.size(), true, 0.f);
     const Sqt first = sqt_from_words(clip.frames[selection.first][bone]);
     const Sqt second = sqt_from_words(clip.frames[selection.second][bone]);
-    Sqt sample = sampling_ == KeySampling::VbrBlockBoundary ? sample_key_vbr(first, second, selection) : sample_key(first, second, selection);
+    Sqt sample = sampling == KeySampling::VbrBlockBoundary ? sample_key_vbr(first, second, selection) : sample_key(first, second, selection);
     sample.translation[3] = std::bit_cast<float>(clip.channel_weights.at(bone));
     return sample;
 }
@@ -103,7 +103,7 @@ Pose PoseEvaluator::sample_clip(const ClipSamples& clip, float time) const {
     const std::size_t bones = clip.frames[0].size();
     if (clip.channel_weights.size() != bones) throw std::runtime_error("Clip channel weights differ from bone count");
     Pose pose(bones);
-    for (std::size_t b = 0; b < bones; ++b) pose[b] = sample_bone(clip, time, b);
+    for (std::size_t b = 0; b < bones; ++b) pose[b] = sample_bone(clip, time, b, sampling_);
     return pose;
 }
 
@@ -147,12 +147,14 @@ Pose PoseEvaluator::evaluate(std::span<const PoseCommand> commands) const {
             Pose pose = sample_clip(clip, command.time);
             if (source_.has_trajectory()) {
                 const ClipSamples* root = &clip;
+                KeySampling keys = sampling_;
                 if (roots)
-                    if (const auto it = roots->find(command.name); it != roots->end()) {
+                    if (const auto it = roots->clips.find(command.name); it != roots->clips.end()) {
                         root = &it->second;
-                        pose[0] = sample_bone(*root, command.time, 0);
+                        keys = roots->sampling;
+                        pose[0] = sample_bone(*root, command.time, 0, keys);
                     }
-                const Sqt previous = sample_bone(*root, command.previous_time, 0);
+                const Sqt previous = sample_bone(*root, command.previous_time, 0, keys);
                 LoopTransform loop;
                 for (std::size_t i = 0; i < 4; ++i) loop.rotation[i] = std::bit_cast<float>(root->loop_rotation_bits[i]);
                 for (std::size_t i = 0; i < 3; ++i) loop.translation[i] = std::bit_cast<float>(root->loop_translation_bits[i]);

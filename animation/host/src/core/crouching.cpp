@@ -1,6 +1,8 @@
 // skate-core animation/crouching.rs (TU3 82BB7DA0 / 82BB8818).
 #include "skate3/anim/core/crouching.hpp"
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 
 namespace skate3::anim::core::crouching {
 namespace {
@@ -10,6 +12,22 @@ float bound(float v, float lo, float hi) { return minimum(hi, maximum(lo, v)); }
 float nonnegative(float v) { return -v >= 0.0f ? 0.0f : v; }
 float unit(float v) { return minimum(1.0f, nonnegative(v)); }
 } // namespace
+
+bool trace_pump() {
+    static const bool on = [] {
+#ifdef _MSC_VER
+        char* e = nullptr;
+        std::size_t n = 0;
+        const bool v = _dupenv_s(&e, &n, "SKATE3_TRACE_PUMP") == 0 && e && *e == '1';
+        std::free(e);
+        return v;
+#else
+        const char* e = std::getenv("SKATE3_TRACE_PUMP");
+        return e && *e == '1';
+#endif
+    }();
+    return on;
+}
 
 State State::begin(const Physical& physical, const Settings& settings) {
     const float maximum_height = settings.maximum_height.evaluate(physical.body_164);
@@ -99,8 +117,13 @@ Output State::update(const Physical& p, const Intents& intents, float dt, const 
     if (from_deck > fraction) fraction = from_deck;
     const float height_ratio = unit(std::fma(-s.maximum_ratio, fraction, 1.0f));
     const float maximum_height = s.maximum_height.evaluate(p.body_164);
-    return Output{std::fma(maximum_height - s.minimum_height, height_ratio, s.minimum_height), new_auto_pump,
-                  player_controlled_pump};
+    const Output out{std::fma(maximum_height - s.minimum_height, height_ratio, s.minimum_height), new_auto_pump, player_controlled_pump};
+    if (trace_pump())
+        std::printf("vert crouch: crouch=%.9g delta=%.9g minimum=%.9g absorption=%.9g ground=%.9g deck=%.9g auto=%.9g mode=%u player=%.9g "
+                    "controlled=%s surface_speed=%.9g disttocog=%.9g body_com_to_deck=%.9g\n",
+                    fraction, delta_fraction, p.minimum_crouch_528, -p.force_516, -p.ground_force_520, from_deck, auto_fraction, auto_state, crouch,
+                    player_pumping ? "true" : "false", p.body_164, out.height, p.animation_height_72);
+    return out;
 }
 
 } // namespace skate3::anim::core::crouching

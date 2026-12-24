@@ -366,6 +366,14 @@ struct GraphSkater::Impl {
         } else {
             pumping.update(pumping_settings, pumping_mode, sample, step);
         }
+        if (anim::core::crouching::trace_pump())
+            std::printf("vert pump: normal=[%.9g, %.9g, %.9g] deck_angle=%.9g deck_y=%.9g valid=%s height=%.9g smooth_dh=%.9g pump_time=%.9g pump=%.9g "
+                        "accel=%.9g angular=%.9g absorption=%.9g ground_absorption=%.9g min_crouch=%.9g deck_absorption=%.9g last_normal_y=%.9g "
+                        "com_to_deck=[%.9g, %.9g, %.9g]\n",
+                        sample.normal[0], sample.normal[1], sample.normal[2], sample.deck_angle, sample.position[1], pumping.record_valid ? "true" : "false",
+                        pumping.previous_height, pumping.smoothed_height_change, pumping.pumping_time, pumping.pumping, pumping.pump_acceleration,
+                        pumping.angular_speed, pumping.absorption, pumping.ground_normal_absorption, pumping.minimum_crouch, pumping.deck_angle_absorption,
+                        pumping.previous_normal[1], sample.com_to_deck_world[0], sample.com_to_deck_world[1], sample.com_to_deck_world[2]);
     }
     // ==== pulldowns ==== the PrepareJump control cache Skeleton16488 / 16492 (zeroed once by the skeleton constructor,
     // 82BD7A54..7A98; never reset afterwards) and physics_jump AdjustOnPrepare (the global 208 layout byte 452).
