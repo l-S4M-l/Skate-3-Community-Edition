@@ -43,6 +43,8 @@ constexpr std::string_view kSkate1Repeats[]{
     "pj_ladd__t_shirt", "rhyan_gallant__t_shirt", "rob_dyrdek__t_shirt", "tutorial_skater__pants", "tutorial_skater__skateboard",
     "tutorial_skater__t_shirt",
 };
+// Tops open over a bare chest, or with wide armholes: worn over Skate 3's undershirt
+constexpr std::string_view kOpenTops[]{"slappy__shirt", "lucas_puig__shirt", "alex_chalmers__windbreaker", "ip_seb__hoodie", "jerry_hsu__cardigan", "ip_fabio__jersey", "ip_eric__shirt"};
 // Left out because they look wrong on another skater (user 2026-12-24: every item photographed from the front, side and back)
 struct LeftOut {
     std::string_view item, why;
@@ -56,6 +58,7 @@ constexpr LeftOut kSkate2LeftOut[]{
 };
 // (Skate 1 painted most of its pros' hair on their own heads: the hair mesh alone is a fringe, or a see-through cap)
 constexpr LeftOut kSkate1LeftOut[]{
+    {"a_hero_skater__hair", "bald without its own head"},
     {"alex_chalmers__hair", "see-through without its own head"},
     {"ali_boulala__hair", "made to sit under a hat: bald on top without it"},
     {"ambient_skater_12__hair", "a bare forehead"},
@@ -76,6 +79,9 @@ constexpr LeftOut kSkate1LeftOut[]{
     {"pat_duffy__hair", "bald without its own head"},
     {"paul_rodriguez__hair", "bald without its own head"},
     {"tutorial_skater__hair", "bald without its own head"},
+    {"ambient_skater_06__skateboard", "a face's picture on it"},
+    {"big_black__pants", "cut for his own size: it stands off any other waist"},
+    {"big_black__t_shirt", "cut for his own size: its neck is wider than any other's shoulders"},
     {"ip_sammy__pants", "its waist comes through every top"},
 };
 } // namespace skate3::assets

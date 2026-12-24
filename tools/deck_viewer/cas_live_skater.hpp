@@ -583,27 +583,6 @@ private:
                         for (int k = 0; k < 3; ++k) g->model.vertices[v].position[k] -= w * t.position[v][k];
             std::cout << "CAS Skate 1 body " << p.slot << " " << model->second.name << ": " << n << " targets from Skate 3's " << (reference ? reference_name : "(none)") << '\n';
         }
-        // ==== foreign cosmetics ==== HOST diagnostic SKATE3_SKATE1_SCALP=1: a Skate 1 cut's scalp layer on Skate 3's head
-        // (assets::add_scalp_layer), on a texel of solid strands in its own diffuse map (skate1_scalp_uv). OFF by default (2026-12-01): built
-        // here from the bare head_mesh, it drew as dark fragments across the forehead (partly inside the head the skater wears, in the strands'
-        // shadow), worse than the band it was for; the layer would have to be made when the skater is put together, from the head worn.
-        static const bool scalp = [] { char* e = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&e, &n, "SKATE3_SKATE1_SCALP") == 0 && e && *e == '1'; std::free(e); return on; }();
-        if (scalp && assets::foreign_model_source(p.asset) == assets::CosmeticSource::skate1 && p.slot == "Hair")
-            if (const auto* head = skate3_head()) {
-                std::optional<std::array<float, 2>> solid;
-                if (const auto m = cdb()->materials.find(p.material); m != cdb()->materials.end())
-                    for (const auto& [channel, id] : m->second.textures)
-                        if (channel == "diffuse") {
-                            try { solid = assets::skate1_scalp_uv(texture(id, "Retail_" + p.slot + "_" + channel)); }
-                            catch (const std::exception& e) { std::cout << "CAS Skate 1 hair " << model->second.name << ": no scalp layer (" << e.what() << ")\n"; }
-                            break;
-                        }
-                if (solid) {
-                    const auto n = assets::add_scalp_layer(*g, *head, *solid);
-                    std::cout << "CAS Skate 1 hair " << model->second.name << ": a scalp layer of " << n << " triangles on uv " << (*solid)[0] << ", "
-                              << (*solid)[1] << '\n';
-                }
-            }
         // ==== foreign cosmetics ==== A Skate 1 pants / belt takes Skate 3's body-shape targets (it has none Skate 3 drives: transfer_morphs),
         // so it changes with the Body Shape slider as the Skate 3 body under it does
         const bool female_part = model->second.attribute("Gender") == "female";
@@ -639,6 +618,11 @@ private:
                           << r.average * 1000.f << " mm on average\n";
             }
         }
+        // ==== marquee items ==== (2026-12-24) Skate 2's / Skate 1's low-worn trousers: the belly gaped under Skate 3's shirts
+        if (marquee && source != assets::CosmeticSource::marquee && p.slot == "Pants" && !skate1_body)
+            if (const auto* reference = pants_body(p.female))
+                if (const float up = assets::raise_waist(*g, *reference); up > 0.f)
+                    std::cout << "CAS marquee Pants " << model->second.name << ": the waist raised " << up * 1000.f << " mm to Skate 3's\n";
         // ==== marquee items ==== (user 2026-12-02: "shorts knees clip", Jason Dill's ripped shorts) men's marquee shorts kept outside
         // Skate 3's legs of the cut they ask for, layers moving together (assets::fit_garment_layered): the knee came through the frayed
         // hem. (Cut away under the shorts instead, the shorts showed holes there: they bent inside out at the knee, see below.)
@@ -680,9 +664,12 @@ private:
             static const bool no_reweight = [] { char* e = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&e, &n, "SKATE3_NO_REWEIGHT") == 0 && e && *e == '1'; std::free(e); return on; }();
             if (!body.empty()) {
                 // ==== marquee items ==== a marquee top carries its character's own tee inside it: fitted with its layers moving together.
-                // Three of Skate 2's are one plain tee, where that way's averaging left the back of the jeans showing through
+                // Three of Skate 2's (and Skate 1's Haslam's) are one plain tee, where that way's averaging left the back of the jeans showing through
                 const auto& top = model->second.name;
-                const bool layered = marquee && top != "ai_skater_03__shirt" && top != "ai_skater_04__shirt" && top != "ai_skater_05__shirt";
+                const bool one_layer = source == assets::CosmeticSource::skate2   ? top == "ai_skater_03__shirt" || top == "ai_skater_04__shirt" || top == "ai_skater_05__shirt"
+                                       : source == assets::CosmeticSource::skate1 ? top == "chris_haslam__t_shirt"
+                                                                                  : false;
+                const bool layered = marquee && !one_layer;
                 const auto fit = no_fit ? assets::GarmentFit{}
                                         : layered ? assets::fit_garment_layered(*g, body) : assets::fit_garment(*g, body);
                 std::vector<const assets::CasPartGeometry*> skin;
@@ -695,6 +682,14 @@ private:
                           << "; " << reweighted << " points take the body's skin weights)\n";
             }
         }
+        // ==== marquee items ==== (2026-12-24) on a Skate 1 body Skate 2's and Skate 1's marquee tops sit as they are, but the skater's trousers
+        // are Skate 3's (or another item's): the jeans came through the back of a tee. Kept outside a pair of them
+        if (marquee && source != assets::CosmeticSource::marquee && p.slot == "OuterTorso" && !skate1_skin && skate1_body)
+            if (const auto* legs = pants_body(false)) {
+                const std::array<const assets::CasPartGeometry*, 1> body{legs};
+                const auto fit = assets::fit_garment(*g, body);
+                std::cout << "CAS marquee OuterTorso " << model->second.name << ": kept outside the trousers on Skate 1's body (" << fit.base << " points)\n";
+            }
         static const bool trace = [] { char* e = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&e, &n, "SKATE3_CAS_TRACE") == 0 && e; std::free(e); return on; }();
         if (trace) { // diagnostic (SKATE3_CAS_TRACE=1): what a part's model and material hold
             std::ostringstream o;
@@ -1034,7 +1029,6 @@ private:
                         for (std::size_t i = 0; i + 3 < diffuse.rgba.size(); i += 4)
                             diffuse.rgba[i + 3] = static_cast<std::uint8_t>(diffuse.rgba[i + 3] * cut_out[i / 4] / 255u);
                     }
-                    // (the scalp layer samples a texel of solid strands of this map as it is: assets::skate1_scalp_uv in geometry())
                     in.textures.emplace_back("alpha", std::move(mask));
                 }
             } else {
@@ -1053,6 +1047,11 @@ private:
             if (const auto deck = skate3_deck(); deck && deck->geometry)
                 for (auto& [channel, t] : in.textures) {
                     if (channel == "diffuse") {
+                        auto laid = assets::marquee_deck_texture(t, g, *deck->geometry);
+                        laid.name = t.name;
+                        t = std::move(laid);
+                    } else if ((channel == "specular" || channel == "detail") && assets::foreign_model_source(p.asset) != assets::CosmeticSource::marquee && t.width > 1) {
+                        // (Skate 1's boards have these on the same atlas: left as it was, its trucks and wheels lay over the graphic)
                         auto laid = assets::marquee_deck_texture(t, g, *deck->geometry);
                         laid.name = t.name;
                         t = std::move(laid);
@@ -1476,8 +1475,12 @@ private:
             };
             const auto hair = slot_at("Hair"), hat = slot_at("Hat"), head = slot_at("Rostral");
             const auto hat_model = hat >= 0 ? cdb()->models.find(raw_part[static_cast<std::size_t>(hat)]->asset) : cdb()->models.end();
+            // (2026-12-24: and any hair under a Skate 2 / Skate 1 marquee hat: Skate 3's hat hair came through the back of their bands)
+            const auto hat_from = hat >= 0 ? assets::foreign_model_source(raw_part[static_cast<std::size_t>(hat)]->asset) : assets::CosmeticSource::skate3;
+            const bool their_hat = hat >= 0 && is_marquee(raw_part[static_cast<std::size_t>(hat)]->asset) &&
+                                   (hat_from == assets::CosmeticSource::skate2 || hat_from == assets::CosmeticSource::skate1);
             if (hair >= 0 && hat_model != cdb()->models.end() && hat_model->second.attribute("RequiresHairModelType") == "hat" &&
-                is_marquee(raw_part[static_cast<std::size_t>(hair)]->asset)) {
+                (their_hat || is_marquee(raw_part[static_cast<std::size_t>(hair)]->asset))) {
                 const auto i = static_cast<std::size_t>(hair);
                 const auto& h = *raw_part[i];
                 const auto& c = *raw_part[static_cast<std::size_t>(hat)];
@@ -1492,7 +1495,7 @@ private:
                 if (!fitted) {
                     auto copy = std::make_shared<assets::CasPartGeometry>(*raw[i]);
                     static const int edge = [] { char* e = nullptr; std::size_t n = 0; int v = 3; if (_dupenv_s(&e, &n, "SKATE3_HAT_HAIR_EDGE") == 0 && e && *e) v = std::atoi(e); std::free(e); return v; }(); // HOST diagnostic: the band's fade, bins
-                    const auto fit = assets::fit_hair_under_hat(*copy, *raw[static_cast<std::size_t>(hat)], head >= 0 ? raw[static_cast<std::size_t>(head)] : nullptr, 0.004f, edge);
+                    const auto fit = assets::fit_hair_under_hat(*copy, *raw[static_cast<std::size_t>(hat)], head >= 0 ? raw[static_cast<std::size_t>(head)] : nullptr, 0.004f, their_hat ? 1 : edge);
                     std::cout << "CAS marquee Hair under " << hat_model->second.name << ": " << fit.moved << " of " << copy->model.vertices.size()
                               << " points pressed in (" << fit.largest * 1000.f << " mm at most; outside the hat " << fit.outside_before << " -> "
                               << fit.outside_after << ", " << fit.covered_bins << " bins covered)\n";
@@ -1502,6 +1505,89 @@ private:
                 }
                 raw[i] = fitted.get();
                 parts[i] = fitted;
+            }
+        }
+        // ==== marquee items ==== (HOST, 2026-12-24) trousers over the shoes they are worn with, where either is a Skate 2 / Skate 1 marquee
+        // item: the heels came through the hems (assets::hem_over_shoes), by trousers + shoes
+        if (raw_part.size() == raw.size()) {
+            std::ptrdiff_t legs = -1, feet = -1;
+            for (std::size_t i = 0; i < raw.size(); ++i) {
+                if (raw_part[i]->slot == "Pants") legs = static_cast<std::ptrdiff_t>(i);
+                else if (raw_part[i]->slot == "Feet") feet = static_cast<std::ptrdiff_t>(i);
+            }
+            const auto theirs = [&](std::ptrdiff_t i) {
+                const auto from = assets::foreign_model_source(raw_part[static_cast<std::size_t>(i)]->asset);
+                return (from == assets::CosmeticSource::skate2 || from == assets::CosmeticSource::skate1) && is_marquee(raw_part[static_cast<std::size_t>(i)]->asset);
+            };
+            if (legs >= 0 && feet >= 0 && (theirs(legs) || theirs(feet))) {
+                const auto i = static_cast<std::size_t>(legs);
+                const auto &a = *raw_part[i], &b = *raw_part[static_cast<std::size_t>(feet)];
+                const auto key = "hem " + std::to_string(a.asset) + ' ' + std::to_string(a.material) + ' ' + std::to_string(b.asset) + (a.female ? " female" : "") +
+                                 " body" + std::to_string(static_cast<int>(a.body));
+                Geometry fitted;
+                {
+                    std::lock_guard lock(cache_mutex_);
+                    if (const auto it = arms_trimmed_.find(key); it != arms_trimmed_.end()) fitted = it->second;
+                }
+                if (!fitted) {
+                    auto copy = std::make_shared<assets::CasPartGeometry>(*raw[i]);
+                    const auto moved = assets::hem_over_shoes(*copy, *raw[static_cast<std::size_t>(feet)]);
+                    std::cout << "CAS marquee hem: " << moved << " points of the trousers kept outside the shoes\n";
+                    fitted = copy;
+                    std::lock_guard lock(cache_mutex_);
+                    arms_trimmed_.emplace(key, fitted);
+                }
+                raw[i] = fitted.get();
+                parts[i] = fitted;
+            }
+        }
+        // ==== marquee items ==== (HOST, 2026-12-24) a Skate 2 / Skate 1 marquee cut on the head it is worn on: those games painted hair on
+        // the pro's own scalp under the strands; here the skin came through them. The strands lifted off the scalp and a scalp in the cut's
+        // own hair put under them (assets::lift_hair_off_scalp / add_scalp_layer), by hair + head + the hat it is pressed under.
+        // HOST diagnostic SKATE3_NO_SCALP=1: without it (A/B pictures)
+        static const bool no_scalp = [] { char* e = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&e, &n, "SKATE3_NO_SCALP") == 0 && e && *e == '1'; std::free(e); return on; }();
+        if (raw_part.size() == raw.size() && !no_scalp) {
+            const Request::Part *hair = nullptr, *head = nullptr, *hat = nullptr;
+            std::size_t at = 0, on = 0;
+            for (std::size_t i = 0; i < raw.size(); ++i) {
+                if (raw_part[i]->slot == "Hair") hair = raw_part[i], at = i;
+                else if (raw_part[i]->slot == "Rostral") head = raw_part[i], on = i;
+                else if (raw_part[i]->slot == "Hat") hat = raw_part[i];
+            }
+            const auto from = hair ? assets::foreign_model_source(hair->asset) : assets::CosmeticSource::skate3;
+            if (hair && head && is_marquee(hair->asset) && (from == assets::CosmeticSource::skate2 || from == assets::CosmeticSource::skate1)) {
+                const auto key = "scalp " + std::to_string(hair->asset) + ' ' + std::to_string(hair->material) + (hair->female ? " female" : "") + " body" +
+                                 std::to_string(static_cast<int>(hair->body)) + " head " + std::to_string(head->asset) +
+                                 (hat ? " hat " + std::to_string(hat->asset) + ' ' + std::to_string(hat->material) : std::string());
+                Geometry fitted;
+                {
+                    std::lock_guard lock(cache_mutex_);
+                    if (const auto it = arms_trimmed_.find(key); it != arms_trimmed_.end()) fitted = it->second;
+                }
+                if (!fitted) {
+                    auto copy = std::make_shared<assets::CasPartGeometry>(*raw[at]);
+                    const auto worn = at_defaults(*raw[on]);
+                    const auto lifted = assets::lift_hair_off_scalp(*copy, worn);
+                    std::size_t layer = 0;
+                    const auto model = cdb()->models.find(hair->asset);
+                    // (cornrows show the skin between their rows)
+                    if (model != cdb()->models.end() && model->second.name != "ai_skater_03__hair") try {
+                        const assets::SkateTexture *diffuse = nullptr, *alpha = nullptr;
+                        if (const auto m = cdb()->materials.find(hair->material); m != cdb()->materials.end())
+                            for (const auto& [channel, id] : m->second.textures) {
+                                if (channel == "diffuse" || (channel == "transparency" && !diffuse)) diffuse = &texture(id, "Retail_Hair_" + channel);
+                                else if (channel == "alpha") alpha = &texture(id, "Retail_Hair_" + channel);
+                            }
+                        if (const auto patch = diffuse ? assets::hair_scalp_patch(*diffuse, alpha, 0.8f) : std::nullopt) layer = assets::add_scalp_layer(*copy, *raw[on], worn, *patch);
+                    } catch (const std::exception& e) { std::cout << "CAS marquee Hair: no scalp under it (" << e.what() << ")\n"; }
+                    std::cout << "CAS marquee Hair " << (model != cdb()->models.end() ? model->second.name : std::string()) << ": " << lifted
+                              << " points lifted off the scalp, " << layer << " triangles of scalp in its own hair under it\n";
+                    fitted = copy;
+                    std::lock_guard lock(cache_mutex_);
+                    arms_trimmed_.emplace(key, fitted);
+                }
+                raw[at] = fitted.get();
+                parts[at] = fitted;
             }
         }
         // ==== Custom Cosmetics meshes ==== (HOST, user 2026-11-29: "could you add the short shorts that skate 3 already has otherwise
@@ -1606,6 +1692,9 @@ private:
         }
         if (puppet && raw.empty()) throw std::runtime_error("none of its parts could be read");
         if (puppet) std::fill(ropa.begin(), ropa.end(), std::uint8_t{0});
+        // ==== cloth / hair ==== the cloth effects read here, on the worker: the first frame with the skater read, unpacked and parsed them
+        for (std::size_t i = 0; i < raw.size() && i < ropa.size(); ++i)
+            if (ropa[i] && raw[i]->model_key) assets::ropa::Store::process().effect(raw[i]->model_key);
         Built out{assets::compose_cas_skater(raw, r.morphs, {}, ropa), std::move(maps), r.key, r.revision};
         for (auto& m : out.model.materials)
             if (std::find(masked.begin(), masked.end(), m.name) != masked.end()) { m.alpha_mode = 1; m.alpha_cutoff = .5f; }
@@ -1790,14 +1879,16 @@ private:
         if (head_worn_[k]) return head_worn_[k].get();
         const auto* head = skate3_head(female);
         if (!head) return nullptr;
-        auto worn = std::make_shared<assets::CasPartGeometry>(*head);
+        head_worn_[k] = std::make_shared<assets::CasPartGeometry>(at_defaults(*head));
+        return head_worn_[k].get();
+    }
+    static assets::CasPartGeometry at_defaults(assets::CasPartGeometry head) { // its face targets at the sliders' defaults
         const assets::CasMorphValues neutral;
-        for (const auto& t : worn->morphs)
-            if (const float w = assets::cas_morph_weight(t.name, neutral); w != 0.f && t.position.size() == worn->model.vertices.size())
+        for (const auto& t : head.morphs)
+            if (const float w = assets::cas_morph_weight(t.name, neutral); w != 0.f && t.position.size() == head.model.vertices.size())
                 for (std::size_t v = 0; v < t.position.size(); ++v)
-                    for (int a = 0; a < 3; ++a) worn->model.vertices[v].position[a] += w * t.position[v][a];
-        head_worn_[k] = worn;
-        return worn.get();
+                    for (int a = 0; a < 3; ++a) head.model.vertices[v].position[a] += w * t.position[v][a];
+        return head;
     }
     // ==== marquee items ==== a marquee character's own head (its recipe's Rostral part, the item's MarqueeHead), moved onto Skate 3's
     // skeleton of that gender as its items are (marquee_rebind): the surface its hats and hair were made over; nullptr without one

@@ -287,21 +287,29 @@ std::size_t transfer_skin_weights(CasPartGeometry& top, std::span<const CasPartG
 // (barycentric), as "fat_from_<reference>" / "thin_from_<reference>". A top takes Skate 3's undershirt's, pants and belts a pair of
 // Skate 3 pants'. Returns how many targets were made.
 std::size_t transfer_morphs(CasPartGeometry& part, const CasPartGeometry& reference, std::string_view reference_name);
-// Skate 1's hair is strand cards only: Skate 1 blended them (their density adds up) over a hairline painted on its own head. Skate 3
-// cuts hair at a threshold over a bare head, so where the strands thin out (the front) the forehead showed (user 2026-12-01: a scalp
-// layer, "if it's closer to the game"). The layer is `head`'s own scalp under the hair: each head triangle above the ears whose outward
-// ray meets a card within `reach` (Skate 1's fringes stand 3-6 cm off the head) or with a hair point within 2 cm (then one pass: gaps
-// between covered neighbours filled, lone specks dropped), copied `lift` out along the head's normals, both UV sets on `solid_uv`
-// (skate1_scalp_uv: solid hair in the cut's own map), skinned as the nearest hair point. A first version copied the cards lying on the
-// head instead: the front, where the cards stand off it, stayed bare. The strands draw over it; the Color row colours it. Returns
-// triangles added.
-std::size_t add_scalp_layer(CasPartGeometry& hair, const CasPartGeometry& head, std::array<float, 2> solid_uv, float lift = 0.0025f,
-                            float reach = 0.08f);
-// The texel a Skate 1 cut's scalp layer samples, from its diffuse map as the disc has it (the alpha is the cut-out): the middle of the
-// map's largest patch of opaque strands (alpha >= 200 all round, so it stays solid down the mips the patch survives), of those the one
-// whose grey is nearest the opaque strands' mean. The map is not changed (a corner painted solid showed on the cards that use it: dark
-// squares around an afro). nullopt when the map has no opaque texel.
-std::optional<std::array<float, 2>> skate1_scalp_uv(const SkateTexture& diffuse);
+// ==== marquee items ==== (2026-12-24) Skate 2's / Skate 1's low-worn trousers under Skate 3's shirts, which end higher than their own did: the
+// waist brought up to `reference`'s (a pair of Skate 3's), front and back, the cloth under it stretched over the hips. Returns how far.
+float raise_waist(CasPartGeometry& pants, const CasPartGeometry& reference);
+// The back of a trouser leg's hem kept outside the shoe worn under it (heels came through). Bind pose. Returns the points moved.
+std::size_t hem_over_shoes(CasPartGeometry& pants, const CasPartGeometry& shoes);
+// ==== marquee items ==== (2026-12-24) the scalp under a Skate 2 / Skate 1 marquee cut. Those games painted the hair on each pro's own
+// scalp and laid the strands on it: on Skate 3's bare head the skin came through the strands at the crown and between them.
+// lift_hair_off_scalp: hair points inside the scalp, or less than 5 mm off it, brought 2.5 - 5 mm outside (their order kept). `head`: the
+// head as worn (its face targets at their weights). Returns how many moved.
+std::size_t lift_hair_off_scalp(CasPartGeometry& hair, const CasPartGeometry& head);
+// A patch of solid strands in a cut's own map: its middle and how far it reaches (UV). `alpha`: the cut-out map (its red), else the
+// diffuse map's alpha. The map's largest patch of opaque strands, of those the spot whose grey is nearest `shade` x the strands' mean
+// (the roots are darker than the lengths). nullopt when the map has no opaque texel.
+struct ScalpPatch {
+    std::array<float, 2> uv{}, reach{};
+};
+std::optional<ScalpPatch> hair_scalp_patch(const SkateTexture& diffuse, const SkateTexture* alpha = nullptr, float shade = 1.f);
+// The layer: `head`'s own scalp (above a line from the forehead's hairline over the ears to the nape) where the cut covers it (a ray out
+// of the head meets a card within `reach`, or a hair point lies within 2 cm; holes inside filled, lone specks dropped), copied `lift`
+// out, wearing `patch`, skinned to the head and following its targets by name. `worn`: that head at its targets' weights, to measure on.
+// It is part of the cut, so the hair colour colours it, and never part of its cloth. Returns triangles added.
+std::size_t add_scalp_layer(CasPartGeometry& hair, const CasPartGeometry& head, const CasPartGeometry& worn, const ScalpPatch& patch,
+                            float lift = 0.0012f, float reach = 0.05f);
 void skate1_normal_to_skate3(SkateTexture& normal);
 // A marquee cut's diffuse map (the pro's own hair colour) as a grey one the Hair colour tints, as Skate 3's hair maps are: its light
 // strands (the 95th percentile, 22 .. 220 of 255 across the pros) at one brightness, so black hair takes a light colour. Alpha kept.

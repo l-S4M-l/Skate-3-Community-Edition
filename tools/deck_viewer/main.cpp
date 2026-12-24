@@ -2433,12 +2433,17 @@ static std::string online_sources_text(unsigned mask){
 static std::string online_without_lines(const std::string& text,const std::function<std::string(unsigned)>& without){
     unsigned used=0;
     for(const auto& p:viewer::host::CasLiveSkater::parse(text).parts)used|=online_play::net::foreign_bit(p.asset)|online_play::net::foreign_bit(p.material);
-    std::string out;
+    std::string out,hair; // ==== marquee items ==== a marquee cut wears its own colour (no tint line): the stand-in haircut's, once
+    const bool own_hair=text.find("tint\tHair\t")==std::string::npos;
     for(unsigned mask=1;mask<=7;++mask){ // ==== marquee items ==== bit 4: the marquee items
         if((mask&used)!=mask)continue;
         std::istringstream in(without(mask));
-        for(std::string line;std::getline(in,line);)if(line.rfind("select\t",0)==0)out+="without\t"+std::to_string(mask)+'\t'+line.substr(7)+'\n';
+        for(std::string line;std::getline(in,line);){
+            if(line.rfind("select\t",0)==0)out+="without\t"+std::to_string(mask)+'\t'+line.substr(7)+'\n';
+            else if(own_hair&&line.rfind("tint\tHair\t",0)==0)hair=line+'\n';
+        }
     }
+    out+=hair;
     if(used)std::cout<<"ONLINE look: the created skater wears items of "<<online_sources_text(used)
                      <<"; it goes with how it is drawn without them ("<<std::count(out.begin(),out.end(),'\n')<<" lines)\n";
     return out;
@@ -3026,12 +3031,17 @@ static std::filesystem::path demo_skater_model(const std::string& profile,std::o
     std::ostringstream have;{skate3::io::ifstream in(built_from);have<<in.rdbuf();}
     std::error_code ec;
     try{
-        if(have.str()==profile&&skate3::io::exists(out,ec)&&cas_banks_current(out)&&assets::ropa::cloth_sidecar_current(out)){cached_skater_moving_grip(profile,game_big_dir);return out;}
+        // ==== foreign cosmetics ==== an item of a game (or a pack) that is not set up here: the slot's default item, as a saved skater
+        std::string drawn=profile;
+        if(const auto parsed=viewer::host::CasLiveSkater::parse(profile);std::any_of(parsed.parts.begin(),parsed.parts.end(),[](const auto& p){
+               return (online_play::net::foreign_bit(p.asset)|online_play::net::foreign_bit(p.material))!=0||assets::is_custom_cosmetic_material(p.material)||assets::is_custom_cosmetic_model(p.asset);}))
+            if(auto& cas=viewer::host::PauseMenuHost::cas_session();cas.ensure_loaded())drawn=cas.profile_text_here(profile);
+        if(have.str()==drawn&&skate3::io::exists(out,ec)&&cas_banks_current(out)&&assets::ropa::cloth_sidecar_current(out)){cached_skater_moving_grip(drawn,game_big_dir);return out;}
         std::cout<<"DEMO skater: building the demo's skater ...\n"<<std::flush;
         if(!open_cas_live(game_big_dir)){why="no Create-A-Skater data";return {};}
         skate3::io::create_directories(out.parent_path(),ec);
-        if(!cas_live_skater().save(viewer::host::CasLiveSkater::parse(profile),out)){why="the build failed";return {};}
-        {skate3::io::ofstream text(built_from);text<<profile;}
+        if(!cas_live_skater().save(viewer::host::CasLiveSkater::parse(drawn),out)){why="the build failed";return {};}
+        {skate3::io::ofstream text(built_from);text<<drawn;}
         return out;
     }catch(const std::exception& e){why=e.what();return {};} // (a damaged file, or one edited by hand)
 }

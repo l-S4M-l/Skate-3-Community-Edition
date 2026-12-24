@@ -304,7 +304,7 @@ std::size_t PartDb::add_foreign_parts(const CasDb& db, std::span<const std::uint
                 Part p;
                 p.slot = slot;
                 p.source = source;
-                p.marquee = !value("Marquee").empty(); // ==== marquee items ====
+                p.marquee = p.marquee_model = !value("Marquee").empty(); // ==== marquee items ====
                 // (Skate 2's / Skate 1's marquee items: styles of their own, found only among themselves)
                 const std::string prefix = !p.marquee || source == CosmeticSource::marquee ? game_prefix : source == CosmeticSource::skate1 ? "mq1:" : "mq2:";
                 p.model = hex16_id(asset);
@@ -338,9 +338,9 @@ std::size_t PartDb::add_foreign_parts(const CasDb& db, std::span<const std::uint
                         // a wear-style group of the part's own game. ==== Skate 1 cuts ==== (user 2026-12-19: "if the asset shares the same
                         // texture make it just be different options") Skate 1's tops and pants group by the picture's name: its loose, tight
                         // and long tee (cargo shorts' hip and low cut) give each picture a material and texture of their own, named alike
-                        if (p.marquee && source != CosmeticSource::marquee) v.clear(); // (each its own item: their picture names repeat)
+                        if (p.marquee && source != CosmeticSource::marquee) v = m.slot == "Hat" ? m.name : std::string(); // (each its own item: their picture names repeat)
                         else if (source == CosmeticSource::skate1) v = m.slot == "OuterTorso" || m.slot == "Pants" ? variant : std::string();
-                        if (v.empty() && m.slot == "Hat" && !(p.marquee && source != CosmeticSource::marquee)) v = variant; // hats group by their picture (GetWearStyleGroupID)
+                        if (v.empty() && m.slot == "Hat") v = variant; // hats group by their picture (GetWearStyleGroupID)
                         if (!v.empty()) v = prefix + v;
                         break;
                     }
@@ -1187,7 +1187,7 @@ struct Assembler {
             // ==== marquee items ==== (HOST, user 2026-12-21: "the skate 1/2 MQ hair to always go under the hat") a marquee cut has no hat
             // cut (GetHairModelByStyle's fallback put the first hair on); it stays, and the live skater presses it in under the hat
             // (cas_live_skater, assets::fit_hair_under_hat)
-            const bool marquee_cut = cur && cur->marquee;
+            const bool marquee_cut = cur && cur->marquee_model;
             if (hair_needed == 1 && cur && !hat_hair(cur) && !marquee_cut) {
                 const Part* h = part(pl[hat]);
                 const auto model = h && h->slot == hat ? h->fields[requires_hair_model_type] : id("none");
@@ -1598,6 +1598,11 @@ bool cac::record_to_save(const Record& r, CacRecordData& d, const PartDb& db, co
     std::array<bool, slot_count> part_changed{};
     for (std::size_t s = 0; s < slot_count; ++s) {
         if (r.installed[s] == before.installed[s]) continue;
+        // ==== foreign cosmetics ==== (HOST) an item of a game or a pack that is not set up now, its stand-in still worn: the save keeps it
+        if (const auto& saved = d.installed[s]; before.installed[s] < 0 && saved.valid() && r.male == before.male &&
+            (foreign_model_source(saved.model) != CosmeticSource::skate3 || is_custom_cosmetic_material(saved.material) || is_custom_cosmetic_model(saved.model)) &&
+            r.installed[s] == Assembler{db}.default_part(static_cast<int>(s), r.male))
+            continue;
         part_changed[s] = look = true;
         d.installed[s] = part_id(db, r.installed[s]);
         auto& owned = d.owned[s];
@@ -1754,7 +1759,7 @@ bool CasSession::load_closet() {
     // a body part its file names that this run has not (a pack switched off) takes that gender's default part
     const Assembler a{parts};
     int filled = 0;
-    for (const int s : {arm, feet, hair, organ, rostral})
+    for (const int s : {arm, feet, hair, organ, rostral, pants, outer_torso})
         if (o.installed[static_cast<std::size_t>(s)] < 0)
             if (const int d = a.default_part(s, other); d >= 0) { o.installed[static_cast<std::size_t>(s)] = d; ++filled; }
     std::cout << "CAS_CLOSET the " << (other ? "male" : "female") << " outfit kept from an earlier visit (" << file.generic_string() << ")"
@@ -2243,7 +2248,7 @@ int default_unloaded_foreign(const PartDb& parts, const CacRecordData& data, Rec
 bool without_sources(const PartDb& parts, const AttribDb& attrib, Record& r, unsigned missing) {
     // (bit 8: every game's marquee items, for a player of the Skate 2 port, who has that game's Create-A-Skater items only)
     const auto lacks = [&](const Part& p) {
-        return (missing & (foreign_source_bit(foreign_model_source(std::strtoull(p.model.c_str(), nullptr, 16))) | (p.marquee ? 8u : 0u))) != 0;
+        return (missing & (foreign_source_bit(foreign_model_source(std::strtoull(p.model.c_str(), nullptr, 16))) | (p.marquee_model ? 8u : 0u))) != 0;
     };
     const auto gone = [&](int i) {
         if (i < 0) return false;
@@ -2268,7 +2273,10 @@ bool without_sources(const PartDb& parts, const AttribDb& attrib, Record& r, uns
         if (gone(r.installed[static_cast<std::size_t>(s)])) {
             const auto& p = parts.parts[static_cast<std::size_t>(r.installed[static_cast<std::size_t>(s)])];
             if (s == organ || s == arm || s == leg || (s == outer_torso && p.flag(is_skinned))) { changed = true; continue; } // ==== body base ==== Correct
-            r.installed[static_cast<std::size_t>(s)] = Assembler{parts}.default_part(s, r.male);
+            if (multi_slot(s) && !extras.empty()) { // ==== multi-select ==== the next one worn beside it takes its place
+                r.installed[static_cast<std::size_t>(s)] = extras.front();
+                extras.erase(extras.begin());
+            } else r.installed[static_cast<std::size_t>(s)] = Assembler{parts}.default_part(s, r.male);
             changed = true;
         }
     }
@@ -2425,6 +2433,43 @@ std::optional<std::string> CasSession::record_text(const CacRecordData& data, co
     default_unloaded_foreign(parts, data, r); // ==== foreign cosmetics ====
     apply_host_overlay(r, parts, attrib, host); // ==== skater setups ==== (HOST) the stacked items and shop-item colours the save cannot hold
     return record_profile_text(parts, attrib, corrected_record(parts, attrib, std::move(r), true));
+}
+std::string CasSession::profile_text_here(const std::string& text) const {
+    if (!loaded) return text;
+    Record r;
+    r.installed.fill(-1);
+    r.male = text.find("male\t0") != 0 && text.find("\nmale\t0") == std::string::npos;
+    bool missing = false;
+    std::istringstream in(text);
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const auto c = split(line, '\t');
+        if (c.size() != 4 || c[0] != "select") continue;
+        const auto* p = parts.find(c[2], c[3]);
+        const auto under = c[1].find('_'); // "Accessory_1": worn beside the slot's first
+        const auto s = std::find(kSlotNames.begin(), kSlotNames.end(), c[1].substr(0, under)) - kSlotNames.begin();
+        if (s >= slot_count) continue;
+        missing = missing || !p;
+        auto& first = r.installed[static_cast<std::size_t>(s)];
+        if (p && first >= 0) r.extras[static_cast<std::size_t>(s)].push_back(p->index);
+        else if (p) first = p->index;
+        else if (under == std::string::npos && !multi_slot(static_cast<int>(s))) first = Assembler{parts}.default_part(static_cast<int>(s), r.male);
+    }
+    if (!missing) return text;
+    r = corrected_record(parts, attrib, std::move(r), true);
+    std::string out;
+    for (int s = 0; s < slot_count; ++s) {
+        const auto worn = r.worn(s);
+        for (std::size_t k = 0; k < worn.size(); ++k) {
+            const auto& p = parts.parts[static_cast<std::size_t>(worn[k])];
+            out += "select\t" + (k == 0 ? std::string(slot_name(s)) : extra_slot_name(s, k)) + '\t' + p.model + '\t' + p.material + '\n';
+        }
+    }
+    std::istringstream again(text);
+    for (std::string line; std::getline(again, line);)
+        if (line.rfind("select\t", 0) != 0) out += line + '\n';
+    std::cout << "CAS_RECORD a skater with items that are not set up here: their slots' default parts instead\n";
+    return out;
 }
 std::string CasSession::saved_host_text() const { return loaded ? host_overlay_text(parts, read_text(record_path)) : std::string(); }
 std::string CasSession::profile_text_without(unsigned missing) const {

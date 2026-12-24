@@ -770,7 +770,7 @@ void synthetic() {
         quad(-0.04f, 0.04f, 1.50f); // below the ears
         const auto vertices = cut.model.vertices.size();
         const auto indices = cut.model.indices.size();
-        const auto added = add_scalp_layer(cut, head, {0.25f, 0.75f});
+        const auto added = add_scalp_layer(cut, head, head, {{0.25f, 0.75f}, {0.f, 0.f}}, 0.0025f);
         bool on_head = added == 32 && cut.model.vertices.size() == vertices + 25 && cut.model.indices.size() == indices + 96;
         for (std::size_t i = vertices; on_head && i < cut.model.vertices.size(); ++i) {
             const auto& v = cut.model.vertices[i];
@@ -807,13 +807,38 @@ void synthetic() {
             }
         strands.rgba[(0 * 16 + 0) * 4 + 3] = 255; // a lone opaque texel at the corner: too thin
         const auto before = strands.rgba;
-        const auto uv = skate1_scalp_uv(strands);
-        check(uv && (*uv)[0] == 11.5f / 16.f && (*uv)[1] == 4.5f / 16.f && strands.rgba == before,
-              "skate1_scalp_uv: the middle of the opaque patch, not its bright strand nor a lone texel; the map as it was");
+        const auto uv = hair_scalp_patch(strands);
+        check(uv && uv->uv[0] == 11.5f / 16.f && uv->uv[1] == 4.5f / 16.f && uv->reach[0] == 1.f / 16.f && strands.rgba == before,
+              "hair_scalp_patch: the middle of the opaque patch, not its bright strand nor a lone texel; the map as it was");
         SkateTexture clear;
         clear.width = clear.height = 4;
         clear.rgba.assign(4 * 4 * 4, 0);
-        check(!skate1_scalp_uv(clear), "skate1_scalp_uv: a map with no opaque texel has none");
+        check(!hair_scalp_patch(clear), "hair_scalp_patch: a map with no opaque texel has none");
+        check(!hair_scalp_patch(strands, &clear), "hair_scalp_patch: a cut-out map decides, not the diffuse map's alpha");
+    }
+    { // ---- low-worn trousers brought up to the reference's waist, their hems where they were; a hem kept behind the heel under it
+        CasPartGeometry pants, reference, shoes;
+        for (const float z : {-0.1f, 0.1f}) { corner(reference, 0.f, 1.01f, z); corner(pants, 0.f, 0.93f, z); corner(pants, 0.1f, 0.05f, z); }
+        check(std::abs(raise_waist(pants, reference) - 0.08f) < 1e-4f && std::abs(pants.model.vertices[0].position[1] - 1.01f) < 1e-4f &&
+                  pants.model.vertices[1].position[1] == 0.05f && raise_waist(pants, reference) == 0.f,
+              "raise_waist: the waist up 8 cm, the hem as it was; then nothing left to raise");
+        CasPartGeometry leg;
+        for (const float z : {-0.05f, 0.05f}) { corner(leg, 0.1f, 0.10f, z); corner(leg, 0.1f, 0.05f, z); }
+        for (const float z : {-0.08f, 0.15f}) { corner(shoes, 0.1f, 0.10f, z); corner(shoes, 0.1f, 0.05f, z); corner(shoes, 0.1f, 0.f, z); }
+        const auto out = hem_over_shoes(leg, shoes);
+        check(out == 2 && leg.model.vertices[1].position[2] < -0.08f && leg.model.vertices[3].position[2] == 0.05f,
+              "hem_over_shoes: the back of the hem goes behind the heel, its front stays on the shoe");
+    }
+    { // ---- strands in the scalp, or close on it, come out of it in their order; those further off stay
+        CasPartGeometry head, cut;
+        corner(head, -0.1f, 1.75f, -0.1f); corner(head, 0.1f, 1.75f, -0.1f); corner(head, 0.1f, 1.75f, 0.1f); corner(head, -0.1f, 1.75f, 0.1f);
+        corner(head, 0.f, 1.64f, 0.f); // (the crown's middle lower than its top)
+        head.model.indices = {0, 1, 2, 0, 2, 3};
+        for (const float y : {1.74f, 1.751f, 1.80f}) corner(cut, 0.01f, y, 0.02f);
+        const auto lifted = lift_hair_off_scalp(cut, head);
+        const auto& v = cut.model.vertices;
+        check(lifted == 2 && v[0].position[1] >= 1.7525f - 1e-5f && v[0].position[1] < v[1].position[1] && v[1].position[1] < 1.7551f && v[2].position[1] == 1.80f,
+              "lift_hair_off_scalp: a point 1 cm inside and one 1 mm off come out 2.5 - 5 mm in their order, one 5 cm off stays");
     }
     { // ---- body-shape targets taken from a reference: the closest point's offsets, interpolated
         CasPartGeometry shaped;

@@ -456,7 +456,7 @@ void Effect::smooth_rope(std::span<const Driver> drivers) {
 struct Store::Impl {
     std::filesystem::path miscload, db;
     std::mutex mutex;
-    std::unique_ptr<BigArchive> big;
+    std::shared_ptr<const BigArchive> big;
     bool big_tried = false, tuning_tried = false;
     std::unordered_map<std::uint64_t, std::shared_ptr<const EffectData>> effects;
     std::optional<Tuning> tuning;
@@ -474,37 +474,40 @@ Store::Store(std::filesystem::path miscload_big, std::filesystem::path db_big) :
 Store::~Store() = default;
 
 std::shared_ptr<const EffectData> Store::effect(std::uint64_t key) {
-    std::lock_guard lock(impl_->mutex);
-    if (const auto it = impl_->effects.find(key); it != impl_->effects.end()) return it->second;
+    {
+        std::lock_guard lock(impl_->mutex);
+        if (const auto it = impl_->effects.find(key); it != impl_->effects.end()) return it->second;
+    }
+    // read and parsed outside the lock: the frame takes it every frame (tuning), and a worker reads an effect before the frame asks for
+    // it (CasLiveSkater::build). Two readers of one effect: the first one in stays.
+    std::shared_ptr<const BigArchive> big;
+    std::string path;
     // ==== marquee items ==== a Skate 2 / Skate 1 marquee part's effect, in its own game's ropa2.big (ForeignCas::cloth_keys)
     if (const auto source = foreign_model_source(key); source == CosmeticSource::skate2 || source == CosmeticSource::skate1)
         if (const auto sources = cas_sources())
             for (const auto& f : sources->foreign)
-                if (const auto at = f.cloth_keys.find(key); f.source == source && at != f.cloth_keys.end()) {
-                    std::shared_ptr<const EffectData> own;
-                    try {
-                        if (const BigEntry* e = f.cloth->find(at->second)) own = std::make_shared<const EffectData>(parse_r2b(f.cloth->read(*e), key));
-                    } catch (const std::exception& ex) { std::cout << "ROPA: " << at->second << ": " << ex.what() << '\n'; }
-                    impl_->effects.emplace(key, own);
-                    return own;
-                }
-    if (!impl_->big_tried) {
-        impl_->big_tried = true;
-        if (impl_->miscload.empty()) impl_->miscload = find_cas_game_file("big/miscload.big");
-        try {
-            if (!impl_->miscload.empty()) impl_->big = std::make_unique<BigArchive>(impl_->miscload);
-        } catch (const std::exception& e) { std::cout << "ROPA: miscload.big unreadable: " << e.what() << '\n'; }
-        if (!impl_->big) std::cout << "ROPA: no big/miscload.big; skaters keep rigid clothes and hair\n";
+                if (const auto at = f.cloth_keys.find(key); f.source == source && at != f.cloth_keys.end()) { big = f.cloth; path = at->second; break; }
+    if (!big) {
+        std::lock_guard lock(impl_->mutex);
+        if (!impl_->big_tried) {
+            impl_->big_tried = true;
+            if (impl_->miscload.empty()) impl_->miscload = find_cas_game_file("big/miscload.big");
+            try {
+                if (!impl_->miscload.empty()) impl_->big = std::make_shared<const BigArchive>(impl_->miscload);
+            } catch (const std::exception& e) { std::cout << "ROPA: miscload.big unreadable: " << e.what() << '\n'; }
+            if (!impl_->big) std::cout << "ROPA: no big/miscload.big; skaters keep rigid clothes and hair\n";
+        }
+        big = impl_->big;
+        path = r2b_path(key);
     }
     std::shared_ptr<const EffectData> out;
-    if (impl_->big) {
-        if (const BigEntry* e = impl_->big->find(r2b_path(key))) {
-            try { out = std::make_shared<const EffectData>(parse_r2b(impl_->big->read(*e), key)); }
-            catch (const std::exception& ex) { std::cout << "ROPA: " << r2b_path(key) << ": " << ex.what() << '\n'; }
+    if (big)
+        if (const BigEntry* e = big->find(path)) {
+            try { out = std::make_shared<const EffectData>(parse_r2b(big->read(*e), key)); }
+            catch (const std::exception& ex) { std::cout << "ROPA: " << path << ": " << ex.what() << '\n'; }
         }
-    }
-    impl_->effects.emplace(key, out);
-    return out;
+    std::lock_guard lock(impl_->mutex);
+    return impl_->effects.emplace(key, std::move(out)).first->second;
 }
 
 void Store::put(std::shared_ptr<const EffectData> data) {
