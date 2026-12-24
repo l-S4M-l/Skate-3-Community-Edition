@@ -1093,6 +1093,8 @@ void remote_looks() {
             const std::string grip = "select\tSkateBoard\t1\t2\ntint\tGripColour\t0.2,0.4,0.6\t0.2,0.4,0.6\ntint\tGripGraphic_00000c4c03e38817\t1,2,0\t0,0,0\n";
             const std::string grip_picture = "stamp_png\tGripGraphic\t0\t0\t1\t0\t0\t0\tlocal-png:mine.png\tmedia5:1:2\n";
             check(checked_profile_text(grip + grip_picture, &why) == grip + grip_picture && why.empty(), "a griptape's lines");
+            const std::string item_picture = "stamp_png\tTexture_OuterTorso\t00000c4c03e38817\t0.5000\t2.0000\t-0.2500\t1.0000\t1\tlocal-png:mine.png\tmedia5:1:2\n";
+            check(checked_profile_text(grip + item_picture) == grip + item_picture, "a picture placed on an item (CasSession::profile_text)");
             // ==== custom pictures online ==== a picture line is kept only when every field reads; else it is dropped, not a refusal
             for (const char* moving : {"local-png:clip.mp4", "local-png:Spin 2.GIF", "local-png:a-b_c.jpeg"}) {
                 const std::string line = std::string("stamp_png\tOuterTorso\t00000c4c03e38817\t0\t1\t-1\t-1\t1\t") + moving + "\tmedia5:10:20\n";

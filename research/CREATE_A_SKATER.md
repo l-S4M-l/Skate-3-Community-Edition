@@ -1295,13 +1295,17 @@ nothing waits for it any more. The swap itself
 ## Item textures (HOST, 2026-12-23; user: "make it so i can drop any custom texture on any item just use the UV map for placement")
 
 - `cac::item_texture_slot` (27, one of the host colour slots, so it is saved, undone and swapped as they are) lists item = picture
-  (`item_texture.hpp`, 64 at most). An entry holds for every wear style of the item (`same_item`) and for a T-shirt worn as an undershirt.
+  (`item_texture.hpp`, 64 at most): `model:material=picture` over the whole UV square (as builds up to
+  playtest 148180 wrote) or `model:material:turn,size,right,up=picture` placed. An entry holds for every wear style of the item (`same_item`) and for a T-shirt worn as an undershirt.
   It stays with the item through a gender switch (`keep_board`). It also holds for the part the game wears in the item's place
   (`same_textured_item`): the worn twin of a shoe or wheel (`game_twin`, going into the game) and a haircut's cut under a hat.
 - Which item a drop goes on (`texture_target`): the list's highlighted one, on Remove Item the one worn there. A drag from Explorer moves no
   cursor in the game's window, so `CustomLogoDrop` keeps the drop's point as the menu's pointer for 0.25 s before the file is taken: the
   highlight goes to the thumbnail it was dropped on, as under the mouse.
-- `record_profile_text` writes one line for each worn part: `stamp_png\tTexture_<slot>\t<material>\t<width>\t<height>\t0\t0\t0\t<picture>\t<revision>`.
+- `record_profile_text` writes one line for each worn part: `stamp_png\tTexture_<slot>\t<material>\t<turn>\t<size>\t<right>\t<up>\t1\t<picture>\t<revision>`,
+  or `<width>\t<height>\t0\t0\t0` in those five cells for one over the whole item. Every receiver takes only single numbers and one digit
+  there (`online::checked_profile_text`) and drops the line otherwise. Older builds show the item plain for a placed one;
+  playtest 148180 too, except one turned past a radian at size 1 or more, which it stretches over the whole item.
   A build that does not know it takes it for a stamp of a slot there is none of; its picture is sent online as every stamp_png line's is.
   The reader drops it when the slot's part has another material (a receiver without Skate 1 draws a substitute there). The list itself is
   not in the text (SKATE3_LOOK_TEXT).
@@ -1312,3 +1316,14 @@ nothing waits for it any more. The swap itself
   picture leaves clear. The bank's first tone is then white (`bank_tint`).
 - A GIF or MP4 plays as the moving grip does (`CasVideoPainter`, the last 16 kept). A moving deck texture goes on playing under a still
   grip; under a moving grip it is its first frame.
+- On top of the item's texture, not instead of it (2026-12-24; user: "why does it just swap the texture ... move it around the exisiting
+  texture"). A drop or a pick starts it on the item's front at half the item's size and opens Adjust Graphic at once (a list item not
+  worn is put on first; no popup): right stick moves, left stick up / down sizes, LB / RB turn, A keeps, B Change Graphic (Custom Logos),
+  Y Reset, X whole item / placed. Edit Clothing and Hair: Custom Texture, or Adjust + Remove Custom Texture; with more than nine rows
+  Colour Code goes first, then the colour presets row.
+- `item_texture_frame` finds the front middle on the UV map from the item's mesh (the surface seen from the front; a deck from below; one
+  leg / one shoe) and which way right and up run there, so the sticks move the picture as seen; `place_item_texture` paints it (mip chain
+  from `grip_picture`). The map is enlarged to 2048 (1024 for the board, for a moving picture and while the sticks move it,
+  `FeState::grip_still`); a move repaints the shown map in place (`CasLiveSkater::retinted`), no rebuild.
+- Limits: it lies on the UV map, so a seam cuts it and it goes on wherever the map goes on; one leg / one shoe gets it,
+  both where they share the map.

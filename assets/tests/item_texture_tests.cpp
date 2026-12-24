@@ -4,11 +4,13 @@
 #include "skate3/assets/cas_sources.hpp"
 #include "skate3/assets/create_skater.hpp"
 #include "skate3/assets/custom_cosmetics.hpp"
+#include "skate3/assets/griptape.hpp"
 #include "skate3/assets/item_texture.hpp"
 #include "skate3/assets/local_cas_graphics.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <limits>
 
 namespace fs = std::filesystem;
 using namespace skate3::assets;
@@ -45,6 +47,11 @@ void text() {
     for (std::size_t i = 0; i < item_textures_kept + 5; ++i) many.push_back({std::to_string(i), "1", "local-png:a.png"});
     const auto kept = parse_item_textures(item_textures_text(many));
     check(kept.size() == item_textures_kept && kept.front().model == "5", "the oldest go past the limit");
+    const std::vector<ItemTexture> placed{{"1", "2", "local-png:a.png", ItemTexturePlacement{.5f, 2.f, -.25f, 1.f}}};
+    check(parse_item_textures(item_textures_text(placed)) == placed, "a placed entry reads back");
+    check(parse_item_textures("1:2:0,1,x,0=local-png:a.png").empty() && !parse_item_texture_placement("0"), "a broken placement is left out, 0 is none");
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    check(checked_item_texture_placement({nan, 1e9f, nan, -1e9f}) == ItemTexturePlacement{0.f, 50.f, 0.f, -50.f}, "a placement is brought into its limits");
 }
 void paint() {
     const auto map = make(32, 32, [](std::uint32_t x, std::uint32_t) { return Rgba{200, 100, 50, std::uint8_t(x < 16 ? 40 : 90)}; });
@@ -63,6 +70,25 @@ void paint() {
               near(at(paint_item_texture(map, sheet, 128, 64, dye, true), .9, .9), {50, 100, 0, 90}) &&
               near(at(paint_item_texture(map, sheet, 128, 64, dye, false), .1, .1), {255, 0, 0, 40}), "the item's colour is on the item, not on the picture");
     check(near(at(paint_item_texture(map, {}, 0, 0, dye, true), .5, .5), {50, 100, 0, 90}), "no picture: the item in its colour");
+    check(near(at(paint_item_texture(map, {}, 0, 0, std::array<float, 3>{1.f, 4.f, 2.25f}, false), .5, .5), {200, 200, 75, 90}), "a colour brighter than white (the white preset)");
+    const auto base = make(64, 64, [](std::uint32_t x, std::uint32_t) { return Rgba{200, 100, 50, std::uint8_t(x < 32 ? 40 : 90)}; });
+    const auto picture = grip_picture(make(64, 64, [](std::uint32_t x, std::uint32_t) { return x < 32 ? red : blue; }));
+    const auto put = [&](const ItemTexturePlacement& p) { return place_item_texture(base, picture, p, {{.5f, .5f}, {.5f, 0.f, 0.f, -.5f}}); };
+    const auto is = [](const SkateTexture& t, double u, double v, const Rgba& c) { const auto got = at(t, u, v); return near(got, {c[0], c[1], c[2], got[3]}); };
+    const Rgba own{200, 100, 50, 255};
+    const auto start = put(item_texture_start);
+    bool kept = start.rgba.size() == base.rgba.size();
+    for (std::size_t i = 0; kept && i < start.rgba.size(); ++i) {
+        const std::size_t x = i / 4 % 64, y = i / 4 / 64;
+        if (i % 4 == 3 || x < 15 || x > 48 || y < 15 || y > 48) kept = start.rgba[i] == base.rgba[i];
+    }
+    check(kept && is(start, .35, .35, red) && is(start, .35, .65, red) && is(start, .65, .5, blue), "placed: in its box only, the map's alpha kept");
+    const auto right = put({0.f, 1.f, .5f, 0.f}), up = put({0.f, 1.f, 0.f, .5f});
+    check(is(right, .65, .5, red) && is(right, .85, .5, blue) && is(right, .35, .5, own), "moved right");
+    check(is(up, .35, .25, red) && is(up, .35, .65, own), "moved up: to smaller v");
+    const auto half = put({0.f, .5f, 0.f, 0.f}), turned = put({1.5707963f, 1.f, 0.f, 0.f});
+    check(is(half, .44, .5, red) && is(half, .56, .5, blue) && is(half, .3, .5, own) && is(half, .5, .3, own), "half the size");
+    check(is(turned, .5, .65, red) && is(turned, .5, .35, blue), "turned counter-clockwise: left goes down");
 }
 void session(const fs::path& game) {
     const auto big = game / "content" / "createacharacter.big";
@@ -81,6 +107,10 @@ void session(const fs::path& game) {
     s.record.colours[cac::item_texture_slot] = item_textures_text({{tee.model, tee.material, "local-png:wide.png"}, {"1", "2", "local-png:wide.png"}});
     const auto text = s.profile_text(true);
     check(text.find(line) != std::string::npos && text.find("Texture_") == text.rfind("Texture_"), "the worn item's picture and its size, only the worn one's");
+    const ItemTexturePlacement moved{.5f, 2.f, -.25f, 1.f};
+    s.record.colours[cac::item_texture_slot] = item_textures_text({{tee.model, tee.material, "local-png:wide.png", moved}});
+    check(s.profile_text(true).find("stamp_png\tTexture_OuterTorso\t" + tee.material + "\t0.5000\t2.0000\t-0.2500\t1.0000\t1\tlocal-png:wide.png\t") != std::string::npos,
+          "a placed picture: its placement in the line");
     // the game itself wears other parts for some items (a worn shoe, deck and wheel, the cut under a hat): the picture goes with the item
     std::vector<ItemTexture> all;
     for (const int slot : {cac::hair, cac::feet, cac::skate_board, cac::skate_truck, cac::skate_wheel, cac::pants}) {

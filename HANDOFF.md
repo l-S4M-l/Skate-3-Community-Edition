@@ -22,6 +22,18 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+ITEM PICTURES ARE PLACED ON THE ITEM, AS ON THE CUSTOM TEES (2026-12-24, branch `item-textures`, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`;
+  CE New Mods session; user: "why does it just swap the texture i mean like how you can with the customizable tshirts on where you can move it around
+  the exisiting texture")
+- A picture on an item now goes on top of its own texture, on the front at half size, and Adjust Graphic opens at once (sticks move / size, LB / RB
+  turn, X whole item / placed). No popup. Edit Clothing and Hair: Adjust Custom Texture and Remove Custom Texture once there is one.
+- Entry: `model:material=picture` (whole) or `model:material:turn,size,right,up=picture`; older builds show the item plain online (148180: one turned past a radian at size 1 or more over the whole item).
+- Limits: cut at UV seams; one leg / one shoe gets it, both where they share the map. How: research/CREATE_A_SKATER.md "Item textures".
+- An item colour brighter than white (the white preset) is no longer cut at 1 where the picture is painted: a white tee went grey under one (148180 too).
+- Checked: ctest 277 / 277; hidden runs on the Intel chip: a white tee (move, size, turn, cover, place, reset, the rows, the grid), beanie, pants, plaid
+  shirt, hockey jersey, a Marquee pro's tee, shoes, deck, a GIF; the look line passes `online::checked_profile_text`.
+- NOT checked: online with another player, a real drag from Explorer (the runs hand the game a file), save and reopen, hair, trucks, wheels, Skate 1 / 2 items.
+- A second picture dropped while Adjust is open only joins Custom Logos (B Change Graphic picks it).
 PLAYTEST 148180 (2026-12-24, CE main e76dad64; user: "make sure everything finished is in main merge any upstream shi then rebuild
   playtest just update the notes dont write new ones"). Replaces 303110, which never went out.
 - build-dist\playtest refreshed in place, signed (build-dist\sce-release-148180.sig). Notes since v.0.5.1: build-dist\discord-148180.md (two
@@ -81,7 +93,11 @@ DROP ANY PICTURE ON ANY ITEM AS ITS TEXTURE (2026-12-23, branch `item-textures` 
 - How it works: research/CREATE_A_SKATER.md "Item textures"; players: docs/MODDING.md "Custom textures".
 - Checked: tests item_texture, item_texture_skater (hair, shoes, pants, top, deck, trucks and wheels of the default skater, built from the game data) and the
   full ctest; a numbered grid and a clear PNG seen on that skater in a processor-drawn picture (edge to edge, letters the right way round).
-- Not checked yet: the running game (the rows, the popup, a GIF playing), online with another player.
+- Seen in the running game with the first version (d3bace53, hidden runs): top, pants, shoes, deck, trucks and wheels covered edge to edge, the popup, a GIF
+  playing on a tee, the Remove Custom Texture row. The fixes after it (887928aa: hats, hair, the thumbnail dropped on, shoes and wheels in the game) have the
+  tests only, not the running game.
+- NOT checked: online with another player, a real drag from Explorer (the runs hand the game a pointer and a file), save and reopen.
+- State: MERGED into CE main e76dad64 (2026-12-24), ctest 277 / 277 there, in playtest 148180. Not pushed.
 PLAYTEST 303110 (2026-12-24, CE main 4548460a; user: "make a playtest that can run on 3.9 and current like we did before")
 - build-dist\playtest refreshed in place, signed (build-dist\sce-release-303110.sig). Notes since v.0.5.1: build-dist\discord-303110.md (two
   messages). Not zipped, nothing pushed. Holds everything on main, the game side of tournaments and the Custom Items Shadowban too.
