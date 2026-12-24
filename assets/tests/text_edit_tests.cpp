@@ -32,7 +32,7 @@ int main() {
     code.valid_characters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',.?!@#$*()\"/_ -";
     type(code, "Zo%Mb^ie~_!");
     check(code.text() == "ZoMbie_!", "owner set");
-    check(!code.type('\0') && !code.type('\n') && !code.type(static_cast<char>(0xE9)), "control / non-ASCII refused");
+    check(!code.type('\0') && !code.type('\n') && !code.type(U'\u00e9') && !code.type(U'\U0001f600'), "control / non-ASCII refused");
 
     // Caret: Home / End / Left / Right; typing and Backspace / Delete act at the caret.
     TextEdit c;
@@ -92,6 +92,21 @@ int main() {
     check(t.text() == "abcd" && t.caret() == 4, "set cut to the limit");
     t.set("");
     check(t.display() == "|", "empty: the caret alone");
+
+    // An owner's letters past ASCII (the online chat): one character each to the limit, the caret and the clipboard.
+    TextEdit l;
+    l.max_length = 5;
+    l.valid_letters = U"\u00e4\u00f6";
+    check(l.type('y') && l.type(U'\u00f6') && l.type('t') && l.type(U'\u00e4') && !l.type(U'\u00e5') && l.text() == "y\xC3\xB6t\xC3\xA4" && l.caret() == 6, "letters typed");
+    check(l.apply(key(K::left)) && l.caret() == 4 && l.apply(key(K::left)) && l.apply(key(K::left)) && l.caret() == 1 && l.display() == "y|\xC3\xB6t\xC3\xA4",
+          "left over whole letters");
+    check(l.apply(key(K::right, true)) && l.selected() == "\xC3\xB6" && l.apply(key(K::del)) && l.text() == "yt\xC3\xA4" && l.caret() == 1, "a letter selected and deleted");
+    check(l.apply(key(K::end)) && l.apply(key(K::backspace)) && l.text() == "yt" && l.caret() == 2, "backspace takes a whole letter");
+    board = "\xC3\xA4\xC3\xA5\xD1\x8F\xF0\x9F\x98\x80\xC3\xB6\xC3\xB6\xC3\xB6";
+    check(l.apply(key(K::paste), clip) && l.text() == "yt\xC3\xA4\xC3\xB6\xC3\xB6" && l.caret() == 8, "paste: the letters taken, up to the limit in characters");
+    check(!l.type('x') && !l.type(U'\u00e4'), "five characters: full");
+    l.set("\xC3\xA4\xC3\xA4\xC3\xA4\xC3\xA4\xC3\xA4\xC3\xA4");
+    check(l.text().size() == 10, "set cut to the limit in characters");
 
     if (g_failures) { std::cerr << g_failures << " text_edit test(s) failed\n"; return 1; }
     std::cout << "text_edit tests passed\n";

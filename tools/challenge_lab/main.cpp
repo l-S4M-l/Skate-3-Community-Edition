@@ -127,7 +127,7 @@ int main(int argc, char** argv) {
         }
         ChallengeDatabase db(argv[1], dlc);
         for (const auto& w : db.warnings()) std::cout << "WARNING " << w << '\n';
-        // ==== online ==== --skate2 <Skate 2 db.big>: the challenge the Rust port runs for a Skate 3 game of type 4 / 53 / 31
+        // ==== online ==== --skate2 <Skate 2 db.big>: the challenge the Rust port runs for a Skate 3 game of type 4 / 53 / 31 / 33 / 19
         // (skate2_challenge.hpp); --skate2-games lists the offered games, --skate2-all builds and loads every one.
         if (!skate2_db.empty() || skate2_games) {
             const std::filesystem::path db_big = argv[1];
@@ -194,7 +194,7 @@ int main(int argc, char** argv) {
                 ChallengeContext ctx;
                 ctx.game_mode = game_mode;
                 ctx.challenge_name = c->skate3.name;
-                ctx.challenge_type = c->skate3.type;
+                ctx.challenge_type = skate2_challenge_type(c->skate3.type);
                 game.context = &ctx;
                 register_challenge_natives(rt, game, ctx);
                 rt.trace_calls = trace;

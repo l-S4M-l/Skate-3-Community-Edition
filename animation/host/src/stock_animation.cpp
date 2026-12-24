@@ -26,6 +26,14 @@ std::string upper(std::string_view text) {
     return out;
 }
 
+ClipNode clip_node(const ClipMetadata& source) {
+    std::vector<PlaybackClipAttribute> attributes;
+    for (const auto& a : source.attributes)
+        attributes.push_back({encode_name(a.name), a.type_id, as_float(a.begin_bits), as_float(a.end_bits), a.payload_words});
+    return ClipNode{source.name, PlaybackClip(as_float(source.frames_bits), as_float(source.fps_bits), as_float(source.base_speed_bits),
+                                              source.flags_word, std::move(attributes))};
+}
+
 PlaybackTree build(const AnimationMetadata& metadata, const std::string& name,
                    std::span<const std::pair<AttributeName, AttributeName>> construction, std::vector<std::string>& parents) {
     const auto key = upper(name);
@@ -39,12 +47,7 @@ PlaybackTree build(const AnimationMetadata& metadata, const std::string& name,
     const auto record = metadata.tree(name);
     PlaybackTree result;
     if (const auto* clip = std::get_if<const ClipMetadata*>(&record)) {
-        const auto& source = **clip;
-        std::vector<PlaybackClipAttribute> attributes;
-        for (const auto& a : source.attributes)
-            attributes.push_back({encode_name(a.name), a.type_id, as_float(a.begin_bits), as_float(a.end_bits), a.payload_words});
-        result = PlaybackTree{ClipNode{source.name, PlaybackClip(as_float(source.frames_bits), as_float(source.fps_bits),
-                                                                  as_float(source.base_speed_bits), source.flags_word, std::move(attributes))}};
+        result = PlaybackTree{clip_node(**clip)};
     } else if (const auto* space = std::get_if<const BlendSpaceMetadata*>(&record)) {
         const auto& source = **space;
         std::vector<AttributeName> parameters;
@@ -138,7 +141,7 @@ void use_twin_clips(PlaybackTree& tree, std::string_view tag, const AnimationMet
         const AnimationMetadata& metadata;
         void operator()(ClipNode& c) const {
             std::string twin = std::string(tag) + "_" + c.name;
-            if (twin.size() <= 36 && metadata.source_for(twin)) c.name = std::move(twin);
+            if (twin.size() <= 36 && metadata.source_for(twin)) c = clip_node(metadata.clip(twin)); // its own events and length too
         }
         void operator()(PhaseBlend& b) const { for (auto& child : b.children) std::visit(*this, child.node); }
         void operator()(BlendSpace& b) const { for (auto& child : b.children) std::visit(*this, child.node); }

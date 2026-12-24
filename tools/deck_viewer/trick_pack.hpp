@@ -145,7 +145,9 @@ inline std::string relabel(const Packs& packs, std::string_view tag, std::string
     if (route.starts_with("N_")) route.erase(0, 2);
     std::string lower;
     for (const char c : it->second.route) lower += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    if (!collection.starts_with(lower)) return label;
+    // a nollie flip out of fakie or switch is scored in the plain trick's collection ("laserflip"), and the other way round
+    const auto plain = [](std::string_view name) { return name.starts_with("n_") ? name.substr(2) : name; };
+    if (!plain(collection).starts_with(plain(lower))) return label;
     for (const std::string from : {route.substr(0, route.find("flip")) + " Flip", route}) // "Laser Flip", "Laserflip"; "Kickflip"
         if (const auto at = label.find(from); at != std::string::npos) return label.replace(at, from.size(), it->second.word);
     return label;

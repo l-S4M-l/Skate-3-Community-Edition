@@ -139,6 +139,60 @@ int main(int argc, char** argv) {
         CHECK(rolling == 300.f); // full points, as the real game at a damped ~4.0-4.1 with the raw under 4
         CHECK(slow == 60.f);     // x AirFromStationaryBonusScale 0.2
     }
+    { // ==== border tricks ==== (user, 2026-12-22: in S.K.A.T.E. "fly out to the border so it gets sent from the out of bounds teleport
+      // reset"; the port posted a bail and dropped the trick) Teleporting 702 out of a flip: the module's teleport collector ends the
+      // air as landed, and only the teleport itself (the first tick after 702) resets the scoring. A physics respawn (an out-of-bounds
+      // floor, a long fall over 300 air frames: State 69) ends the same air wiped out. The graph's category follows 702 a tick later.
+        struct Result { int airs = 0, landed = 0, first = -1, wipeout_pulses = 0; bool career_landing = false, wiping_out = false, reset_after = false; };
+        enum class Case { border, floor, long_fall };
+        const auto teleport_out = [&](Case what) {
+            ScoreFeed feed;
+            feed.load(db, image, nullptr);
+            Rider r(feed);
+            Result result;
+            const auto step = [&](std::uint32_t physical, std::uint32_t filtered, bool requested) {
+                r.frame.physical_state = physical; r.out.filtered_category = filtered; r.frame.requested_teleport = requested;
+                r.tick();
+                const auto& s = feed.module().state();
+                if (const auto& air = s.online.air_finished) {
+                    ++result.airs; result.landed += air->landed_successfully;
+                    result.first = air->first;
+                }
+                result.wipeout_pulses += s.hud.just_entered_wipeout;
+                result.career_landing |= feed.telemetry().air_finished || feed.telemetry().sequence_completed;
+                result.wiping_out |= feed.telemetry().wiping_out;
+            };
+            r.trick(nullptr); r.ground(30);
+            r.trick("N_360HARDFLIP"); r.ground(6); r.air(20);
+            CHECK(feed.module().state().in_sequence);
+            if (what == Case::long_fall) step(201, 2, true); // State 69 on the fall's own tick, before 702
+            step(702, 2, what != Case::border);
+            r.trick(nullptr); // the graph is in its teleport motion from here: no ScoringTrick
+            step(702, 5, what != Case::border);
+            r.frame.wheels_in_contact = 4;
+            step(100, 1, false); // the first tick after the teleport
+            const auto& s = feed.module().state();
+            result.reset_after = !s.in_sequence && s.hud_points == 0 && s.collector == scoring::CollectorState::ground;
+            for (int i = 0; i < 10; ++i) step(100, 1, false);
+            return result;
+        };
+        ScoreFeed names;
+        names.load(db, image, nullptr);
+        const int flip = names.catalog().find("n_360hardflip");
+        const struct { Case what; const char* name; int landed, pulses; } expected[] = {
+            {Case::border, "the online border", 1, 0}, {Case::floor, "an out-of-bounds floor", 0, 1}, {Case::long_fall, "a long fall", 0, 1}};
+        for (const auto& e : expected) {
+            const Result r = teleport_out(e.what);
+            std::printf("teleported out of a 360 hardflip by %s: %d air(s) ended, %d landed, first trick %d (%d), wipeout pulses %d\n", e.name, r.airs, r.landed, r.first, flip, r.wipeout_pulses);
+            CHECK(r.airs == 1);
+            CHECK(r.landed == e.landed);
+            CHECK(r.first == flip);
+            CHECK(r.wipeout_pulses == e.pulses);
+            CHECK(!r.career_landing); // no landing for the career, statistics or Party Play
+            CHECK(!r.wiping_out);
+            CHECK(r.reset_after);
+        }
+    }
     std::printf(failures ? "score feed: %d failure(s)\n" : "score feed: all passed\n", failures);
     return failures ? 1 : 0;
 }

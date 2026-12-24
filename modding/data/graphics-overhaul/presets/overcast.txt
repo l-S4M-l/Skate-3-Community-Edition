@@ -8,8 +8,8 @@ fog_start	n:40
 fog_tint	n:1
 foliage_season	s:original
 format	n:1
-god_ray_strength	n:5
-god_rays	b:0
+god_ray_strength	n:4
+god_rays	b:1
 lamp_brightness	n:5
 lamp_colour_hue	n:-1
 lamp_colour_saturation	n:1

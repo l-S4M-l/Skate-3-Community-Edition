@@ -66,7 +66,8 @@ launcher, a Replay Editor with video export, and a long list of quality-of-life 
   colour, 24 more facial hair styles.
 - Switching gender keeps the other gender's outfit.
 - **Custom Logos**: your own PNG, JPEG, GIF or MP4 pictures (GIFs and MP4s play) on your clothes, deck and grip, and
-  as tattoos. Other CE players online see them, and see you riding your own board.
+  as tattoos. Other CE players online see them, and see you riding your own board. Drop a picture on an item in Edit Skater
+  and it becomes that item's whole texture.
 - **Custom cosmetics packs** (`.sce`) with full PBR materials, made with the Blender add-on and the launcher's Cosmetic
   Builder. See [docs/COSMETIC_KIT.md](docs/COSMETIC_KIT.md).
 

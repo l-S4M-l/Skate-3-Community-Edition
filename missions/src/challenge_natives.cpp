@@ -551,11 +551,11 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
             const auto& d = c.skate.already_done[static_cast<std::size_t>(i)];
             if (d.trick == trick && d.spin == item.spin) return {boolean(false)}; // already been done
         }
-        if (const auto t = g.last_trick(player)) item.flag = t->second;
         c.skate.current = (c.skate.current + 1) % limit;
         if (static_cast<int>(c.skate.already_done.size()) <= c.skate.current) c.skate.already_done.resize(static_cast<std::size_t>(c.skate.current) + 1);
         c.skate.already_done[static_cast<std::size_t>(c.skate.current)] = item;
         c.skate.set = item; // the set trick the followers copy (+272)
+        g.trick_pattern(true, trick); // ==== skate copy ==== 0x8256CFA4: the slot's pattern (one EXACT_TRICK item) goes to the scoring as pattern 0
         return {boolean(true)};
     });
     add("Skate", "UpdateAttemptItem", [&c, &g](ChallengeRuntime&, Args a) -> Out { // 0x82848278: the attempt (+228..+268)
@@ -564,9 +564,7 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
             c.skate.attempt = SkateTrackers::Item{geti(a, 0), geti(a, 1), air ? air->first : -1, air && air->second};
             return {};
         }
-        SkateTrackers::Item item{geti(a, 0), geti(a, 1), g.completed_air_180s(geti(a, 1)), false}; // the attempt's spin count, as the list's
-        if (const auto t = g.last_trick(geti(a, 1))) item.flag = t->second;
-        c.skate.attempt = item;
+        c.skate.attempt = SkateTrackers::Item{geti(a, 0), geti(a, 1), g.completed_air_180s(geti(a, 1)), false}; // the attempt's spin count, as the list's
         return {};
     });
     add("Skate", "MatchedPattern", [&c, &g](ChallengeRuntime&, Args a) -> Out { // 0x82847C08
@@ -579,14 +577,17 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
             const auto& current = c.skate.ring[static_cast<std::size_t>(std::clamp(c.skate.ring_index, 0, 4))];
             return {boolean(g.pattern_matched(player) && current.spin == (air ? air->first : 0))};
         }
-        // TU3: the player's current trick (+9840, absolute value) equals the set item's trick (+36 of the current ABD row) and the
-        // flip-in flags (+5764 / +5767 gated by +14626 / +14629) are set. INFERRED: last_trick() gives the scorable id and flag.
-        const auto t = g.last_trick(geti(a, 0));
-        const bool ok = t && t->second && c.skate.set && std::abs(t->first) == c.skate.set->trick;
-        return {boolean(ok)};
+        // ==== skate copy ==== TU3, RECOVERED: Skate 2's rule. Pattern 0 matched on the player's scoring output (finished +5764
+        // while a sequence completes, +14626; current +5767 while in one, +14629) and the finished air's |half turns| (+9840, what
+        // Trick.GetCompletedAir180Count reads) equal to the current ABD row's (+36).
+        const int player = geti(a, 0);
+        if (!g.has_frame(player)) return {boolean(false)};
+        const auto row = static_cast<std::size_t>(std::max(c.skate.current, 0));
+        const int spin = row < c.skate.already_done.size() ? c.skate.already_done[row].spin : 0;
+        return {boolean(g.pattern_matched(player) && std::abs(spin) == std::abs(g.completed_air_180s(player)))};
     });
-    add("Skate", "ChallengeCompleted", [&g](ChallengeRuntime&, Args) -> Out { // 0x8283D650 (a debug flag)
-        if (g.skate2_graph()) g.trick_pattern(false, -1); // ==== online ==== Skate 2: DeactivateTrickPattern(0)
+    add("Skate", "ChallengeCompleted", [&g](ChallengeRuntime&, Args) -> Out { // 0x8283D650: 0x8307DF7C, pattern 0's off flag (read at 0x8275F580)
+        g.trick_pattern(false, -1); // ==== online ==== DeactivateTrickPattern(0), both games
         return {};
     });
     add("Skate", "StartSkatePath", none);     // 0x82847FB8: AI pros only
@@ -1064,11 +1065,6 @@ void HeadlessPartyGame::play_highlights(ChallengeRuntime&, int) { delayed_.push_
 int HeadlessPartyGame::hom_score(int id) const { const auto it = hom_.find(id); return it == hom_.end() ? 0 : it->second; }
 int HeadlessPartyGame::trick_type(int scorable) const { return scorable >= 100 ? 1 : 2; } // lab: < 100 flip tricks, else air
 std::string HeadlessPartyGame::trick_name(int scorable) const { return "trick" + std::to_string(scorable); }
-std::optional<std::pair<int, bool>> HeadlessPartyGame::last_trick(int id) const {
-    const auto it = last_trick_.find(id);
-    if (it == last_trick_.end()) return std::nullopt;
-    return it->second;
-}
 double HeadlessPartyGame::random(double lo, double hi) {
     seed_ = seed_ * 1664525u + 1013904223u;
     return lo + (hi - lo) * ((seed_ >> 8) / 16777216.0);
@@ -1105,9 +1101,9 @@ void HeadlessPartyGame::policy(ChallengeRuntime& rt) {
         rt.post(msg, m);
     };
     const double skill_score = 5000.0 - 1500.0 * p;
-    // ==== Death Race ==== TU3's race_shared (not the Skate 2 graph's, which the lab ends by its time limit): every racer rides
-    // the heat's gates in order, then its legs' split triggers (the finish), player 0 fastest; each gate entered, then left.
-    if (st == "run_heat" && !skate2_mode && context && context->challenge_type == 19) {
+    // ==== Death Race ==== TU3's race_shared or Skate 2's race graph: every racer rides the heat's gates in order, then its legs'
+    // split triggers (the finish), player 0 fastest; each gate entered, then left.
+    if (st == "run_heat" && context && context->challenge_type == 19) {
         if (f == 1) {
             ++race_heat_;
             race_gates_ = 0; // the gates marked as the heat starts, each with the ribbon the script gave it
@@ -1118,7 +1114,9 @@ void HeadlessPartyGame::policy(ChallengeRuntime& rt) {
         if (const auto heats = self ? self->field("RaceHeats") : std::nullopt; heats && race_heat_ >= 1 && race_heat_ <= static_cast<int>(heats->items.size()))
             if (const auto* legs = heats->items[static_cast<std::size_t>(race_heat_ - 1)].get("Legs"))
                 for (const auto& leg : legs->items) {
-                    if (const auto* gates = leg.get("Gates"))
+                    const auto* gates = leg.get("Gates"); // (Skate 2's leg: RandomGates)
+                    if (!gates || gates->items.empty()) gates = leg.get("RandomGates");
+                    if (gates)
                         for (const auto& gate : gates->items)
                             if (const auto* v = gate.get("GateVolume"); v && v->kind == V::Kind::String) course.push_back(v->s);
                     if (const auto* splits = leg.get("SplitTimeTriggers"))

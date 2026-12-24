@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <type_traits>
 
 namespace skate3::replay::studio {
 
@@ -16,6 +17,36 @@ constexpr std::array<const char*, 3> kModeIds{"game", "off", "on"};
 int clamp_kelvin(double k) {
     const int v = static_cast<int>(std::lround(k));
     return v <= 0 ? 0 : std::clamp(v, 2000, 12000);
+}
+
+// Every field of the extras with its key and range (one list for both ways).
+template <class Extras, class F>
+void each_extra(Extras& x, F&& f) {
+    f("baked_reflections", x.baked_reflections, 0.0, 1.0);
+    f("lamp_hue", x.lamp_hue, -1.0, .9999);
+    f("lamp_saturation", x.lamp_saturation, 0.0, 1.0);
+    f("lamp_value", x.lamp_value, 0.0, 1.0);
+    f("fog_density", x.fog_density, .1, 5.0);
+    f("fog_start", x.fog_start, 0.0, 500.0);
+    f("fog_brightness", x.fog_brightness, 0.0, 2.0);
+    f("fog_tint", x.fog_tint, 0.0, 7.0);
+    f("sun_rays", x.sun_rays, 0.0, 2.0);
+    f("god_rays", x.god_rays, 0.0, 2.0);
+    f("dof", x.dof, 0.0, 1.0);
+    f("dof_focus", x.dof_focus, 0.0, 1.0);
+    f("dof_distance", x.dof_distance, 1.0, 200.0);
+    f("dof_strength", x.dof_strength, .15, 1.5);
+    f("dof_range", x.dof_range, 0.0, 50.0);
+    f("dof_in_front", x.dof_in_front, 0.0, 1.0);
+    f("water_shader", x.water_shader, 0.0, 1.0);
+    f("water_ocean", x.water_ocean, 0.0, 1.0);
+    f("water_reflection_detail", x.water_reflection_detail, 0.0, 3.0);
+    f("water_fine_waves", x.water_fine_waves, 0.0, 1.0);
+    f("water_shore_foam", x.water_shore_foam, 0.0, 1.0);
+    f("water_caustics", x.water_caustics, 0.0, 1.0);
+    f("water_glitter", x.water_glitter, 0.0, 1.0);
+    f("water_whitecaps", x.water_whitecaps, 0.0, 1.0);
+    f("water_crest_light", x.water_crest_light, 0.0, 1.0);
 }
 
 // sRGB <-> linear for 8-bit values (the video's frames are sRGB)
@@ -78,6 +109,10 @@ json::Value graphics_json(const Graphics& g) {
     o.set("fog", s.fog);
     o.set("light_bloom", s.light_bloom);
     o.set("foliage_season", s.foliage_season);
+    if (s.more) {
+        auto& m = o.set("more", json::Value::object());
+        each_extra(*s.more, [&](const char* key, const auto& v, double, double) { m.set(key, v); });
+    }
     const auto& q = g.quality;
     auto& r = root.set("render", json::Value::object());
     r.set("supersample", q.supersample);
@@ -116,6 +151,18 @@ Graphics graphics_from_json(const json::Value& root) {
         s.fog = std::clamp(static_cast<int>(std::lround(o->number("fog", d.fog))), 0, 3);
         s.light_bloom = std::clamp(static_cast<float>(o->number("light_bloom", d.light_bloom)), 0.f, 2.f);
         s.foliage_season = std::clamp(static_cast<int>(std::lround(o->number("foliage_season", 0.0))), 0, 5);
+        if (const auto* m = o->get("more"); m && m->is_object()) {
+            s.more.emplace();
+            each_extra(*s.more, [&](const char* key, auto& v, double low, double high) {
+                using V = std::remove_reference_t<decltype(v)>;
+                if constexpr (std::is_same_v<V, bool>) v = m->boolean(key, v);
+                else {
+                    const double n = std::clamp(m->number(key, static_cast<double>(v)), low, high);
+                    if constexpr (std::is_same_v<V, int>) v = static_cast<int>(std::lround(n));
+                    else v = static_cast<float>(n);
+                }
+            });
+        }
     }
     if (const auto* r = root.get("render"); r && r->is_object()) {
         auto& q = g.quality;

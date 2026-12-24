@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Original hud2/hudonlinevoting APT script API (see hud_skate.hpp). The movie draws everything.
+// Original hud2/hudonlinevoting, hud2/hud_online_eventlog2 and hud2/hud_freeskateactivity_overlay APT script API (see
+// hud_skate.hpp). The movies draw everything.
 #include "skate3/assets/hud_skate.hpp"
 #include "skate3/assets/apt_script.hpp"
 #include <algorithm>
@@ -145,6 +146,73 @@ AptValue HudEventLogScreen::invoke(const AptValue& object, std::string_view meth
             for (const auto& e : entries_) { items.push_back(AptValue::of(e.text)); items.push_back(AptValue::of(e.state)); }
             return AptValue::of(AptScript::make_array(std::move(items)));
         }
+    }
+    missing_.insert(object.text + "." + std::string(method));
+    return {};
+}
+
+// ---------------------------------------------------------------- hud2/hud_freeskateactivity_overlay
+HudProposalScreen::HudProposalScreen(std::shared_ptr<const AptMovieContext> movie) : movie_(std::move(movie)) {
+    if (!movie_) throw std::runtime_error("Original hud_freeskateactivity_overlay movie missing");
+    player_ = std::make_unique<AptPlayer>(movie_, this);
+    player_->flush_actions();
+    // the controller is the root's `screen` (screen = new hud_freeskateactivity_overlay(this)); OnLoaded's second argument here.
+    // Its constructor registers and runs Initialise, which hides the root until the first Show.
+    if (const auto controller = player_->variable(player_->root(), "screen"); !controller.is_undefined()) screen_ = controller;
+    if (screen_.is_undefined()) throw std::runtime_error("Original hud_freeskateactivity_overlay controller missing");
+}
+HudProposalScreen::~HudProposalScreen() = default;
+void HudProposalScreen::state(int n) {
+    const AptValue args[] = {AptValue::of(n)};
+    player_->call_method(screen_, "SetState", args);
+    player_->flush_actions();
+}
+void HudProposalScreen::show(std::string text, bool sign_up) {
+    text_ = std::move(text);
+    sign_up_ = sign_up;
+    shown_ = used_ = true;
+    timer_clock_ = 0.;
+    state(sign_up ? 1 : 5); // the component's Show
+    state(3);               // its first Update: the texts, then the timer
+}
+void HudProposalScreen::set_sign_up(bool sign_up) {
+    if (!shown_ || sign_up == sign_up_) return;
+    sign_up_ = sign_up;
+    if (sign_up) { state(1); return; } // (the prompt back: its intro again)
+    const AptValue args[] = {AptValue::of(false)};
+    player_->call_method(screen_, "UpdateHiddenMovieClips", args); // mSignup hidden, mProposed left up: no intro again
+    player_->flush_actions();
+}
+void HudProposalScreen::set_seconds(int seconds) { seconds_ = std::max(0, seconds); }
+void HudProposalScreen::hide() {
+    if (!shown_) return;
+    shown_ = false;
+    state(2);
+}
+void HudProposalScreen::update(double seconds) {
+    const auto step = std::max(1u, player_->milliseconds_per_frame()) / 1000.;
+    clock_ += std::max(0., seconds);
+    for (int n = 0; clock_ >= step && n < 16; ++n) { clock_ -= step; player_->advance(); }
+    if (!shown_) return;
+    timer_clock_ += std::max(0., seconds);
+    if (timer_clock_ >= .24) { // the component's Update: the timer every 240 ms
+        timer_clock_ = 0.;
+        state(4);
+    }
+}
+// The movie hides its root until the first Show; after a Hide the bar is hidden and the prompt has faded out.
+void HudProposalScreen::render(std::vector<render::UiVertex>& v, std::vector<render::UiBatch>& b) const { if (used_) player_->render(v, b); }
+AptValue HudProposalScreen::global(std::string_view name) {
+    for (const char* object : {"ScreenManager", "HUDComponents"})
+        if (name == object) return AptValue::path("_global." + std::string(name));
+    if (name == "Screen_EdgeOffset") return AptValue::of(apt_hud_edge_offset());
+    return {};
+}
+AptValue HudProposalScreen::invoke(const AptValue& object, std::string_view method, std::span<const AptValue> args) {
+    if (object.text == "_global.ScreenManager" && method == "OnLoaded") { if (args.size() > 1) screen_ = args[1]; return {}; }
+    if (object.text == "_global.HUDComponents") {
+        if (method == "FreeskateActivityOverlay_GetData") return AptValue::of(text_);
+        if (method == "FreeskateActivityOverlay_GetTime") return AptValue::of(seconds_);
     }
     missing_.insert(object.text + "." + std::string(method));
     return {};

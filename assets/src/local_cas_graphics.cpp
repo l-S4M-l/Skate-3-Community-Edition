@@ -105,7 +105,7 @@ void set_streamed_cas_graphic(std::string_view name, StreamedCasGraphic graphic)
 namespace {
 std::mutex g_painter_mutex;
 std::vector<std::pair<std::string, std::shared_ptr<const CasVideoPainter>>> g_painters;
-constexpr std::size_t kPaintersKept = 6;
+constexpr std::size_t kPaintersKept = 16; // (==== item textures ==== a painter per moving item, not only the grip's)
 }
 bool is_cas_painted_video(std::string_view name) { return name.starts_with(cas_painted_video_prefix); }
 bool plays_as_cas_video(std::string_view name) { return is_cas_painted_video(name) || is_local_cas_video(name); }
@@ -192,6 +192,35 @@ std::string local_cas_graphic_revision(std::string_view reference) {
     const auto size = skate3::io::file_size(path, ec);
     // Invalidate models cached with the smaller decals.
     return ec ? "missing" : "media5:" + std::to_string(size) + ":" + std::to_string(time.time_since_epoch().count());
+}
+
+// ==== item textures ==== (asked at every profile text: the last answers are kept by revision)
+std::optional<std::array<std::uint32_t, 2>> local_cas_graphic_size(std::string_view reference) {
+    const auto path = local_cas_graphic_path(reference);
+    if (path.empty()) return std::nullopt;
+    using Size = std::optional<std::array<std::uint32_t, 2>>;
+    static std::mutex mutex;
+    static std::map<std::string, std::pair<std::string, Size>, std::less<>> known;
+    std::lock_guard lock(mutex);
+    auto revision = local_cas_graphic_revision(reference);
+    if (const auto it = known.find(reference); it != known.end() && it->second.first == revision) return it->second.second;
+    Size size;
+    if (moving(format_of(reference))) size = local_cas_video_size(path);
+#ifdef _WIN32
+    else {
+        const ComApartment apartment;
+        Microsoft::WRL::ComPtr<IWICImagingFactory> factory;
+        Microsoft::WRL::ComPtr<IWICBitmapDecoder> decoder;
+        Microsoft::WRL::ComPtr<IWICBitmapFrameDecode> frame;
+        UINT w = 0, h = 0;
+        if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(factory.GetAddressOf()))) &&
+            SUCCEEDED(factory->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &decoder)) &&
+            SUCCEEDED(decoder->GetFrame(0, &frame)) && SUCCEEDED(frame->GetSize(&w, &h)) && w && h)
+            size = std::array<std::uint32_t, 2>{w, h};
+    }
+#endif
+    known.insert_or_assign(std::string(reference), std::pair(std::move(revision), size));
+    return size;
 }
 
 #ifdef _WIN32

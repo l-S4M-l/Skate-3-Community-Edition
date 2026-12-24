@@ -682,6 +682,26 @@ int main(int argc, char** argv) {
                     bool same = true;
                     for (std::size_t k = 0; k < 6; ++k) same = same && std::abs(blond[k] - as_hex[k]) < .006f;
                     check(same, "hair colour: a preset's own tint as a hex colour keeps its two tones");
+                    // which hair takes a pick as the programs' tint: the game's own; not a marquee cut (tinted whole) or one with its own PBR maps
+                    const auto cut = [&](CosmeticSource from) {
+                        const auto& hairs = s.parts.by_slot[cac::hair];
+                        const auto i = std::find_if(hairs.begin(), hairs.end(), [&](int k) { return s.parts.parts[static_cast<std::size_t>(k)].source == from; });
+                        return i == hairs.end() ? nullptr : &s.parts.parts[static_cast<std::size_t>(*i)];
+                    };
+                    const auto* own = cut(CosmeticSource::skate3);
+                    const auto* marquee = cut(CosmeticSource::marquee);
+                    check(own && cac::takes_program_tint(*own), "hair colour: the game's own hair takes the tint");
+                    check(marquee && !cac::takes_program_tint(*marquee), "hair colour: a marquee cut is seen as picked");
+                    const auto shaded = std::find_if(s.parts.parts.begin(), s.parts.parts.end(), [](const cac::Part& p) {
+                        const auto* c = custom_cosmetic_by_material(p.material);
+                        return c && c->pbr;
+                    });
+                    check(shaded != s.parts.parts.end(), "hair colour: a part with its own PBR maps");
+                    if (own && shaded != s.parts.parts.end()) {
+                        auto model = *own;
+                        model.material = shaded->material;
+                        check(!cac::takes_program_tint(model), "hair colour: a hair with its own PBR maps is seen as picked");
+                    }
                 }
             }
             { // ==== Custom Cosmetics meshes ==== (user 2026-12-03: "the skin exposed on the crop tops don't allow custom tattoos on the

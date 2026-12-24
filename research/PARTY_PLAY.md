@@ -126,7 +126,7 @@ Party Play / Change Settings.
 
 ### S.K.A.T.E. (skate, type 4)
 Leader sets a trick inside `SpotVolumes` within the time limit (fail: out of bounds, repeated trick, bail, time); the follower must
-copy it (`wait_for_copy`, compared by the trick's scorable id); a miss gives a letter; five letters eliminates; last player wins.
+copy it (`wait_for_copy`: the same trick with the same spin, ONLINE.md "Copying the set trick"); a miss gives a letter; five letters eliminates; last player wins.
 Central messages: Set the trick, Player N is the leader, Trick set!, Copy the trick, Repeated Trick!, Tricked out of bounds, Bailed!
 
 ### Hall of Meat (hall_of_meat, type 33)

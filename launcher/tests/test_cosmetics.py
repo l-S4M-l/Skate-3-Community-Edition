@@ -341,6 +341,29 @@ def test_uninstalling_removes_it_from_the_game(services: Services, tmp_path: Pat
     assert not (game.parent / "cosmetics" / "my_decks").exists()
 
 
+def test_a_new_pack_held_for_a_moment_is_still_copied(services: Services, tmp_path: Path, hold_renames) -> None:
+    _enable(services, tmp_path)
+    refusals = iter([True, True])
+    hold_renames(lambda source: next(refusals, False))
+    assert sync_cosmetics(tmp_path / "game", services.paths.mods, [("my_decks", "1.0.0")]).copied == ("my_decks",)
+    assert next(refusals, None) is None  # both were met
+    assert (tmp_path / "game" / "cosmetics" / "my_decks" / "mod" / "deck.png").read_bytes() == PNG
+
+
+@pytest.mark.parametrize("held", ["", ".stage-"], ids=["every_rename", "the_new_pack"])
+def test_a_pack_that_stays_held_leaves_the_old_one(services: Services, tmp_path: Path, hold_renames, held: str) -> None:
+    _enable(services, tmp_path)
+    sync_cosmetics(tmp_path / "game", services.paths.mods, [("my_decks", "1.0.0")])
+    _enable(services, tmp_path, version="1.1.0")
+    hold_renames(lambda source: held in source.name)
+    with pytest.raises(PermissionError):
+        sync_cosmetics(tmp_path / "game", services.paths.mods, [("my_decks", "1.1.0")])
+    pack = tmp_path / "game" / "cosmetics" / "my_decks"
+    assert json.loads((pack / MANAGED_MARKER).read_text(encoding="utf-8"))["version"] == "1.0.0"
+    assert (pack / "mod" / "deck.png").read_bytes() == PNG
+    assert [p.name for p in pack.parent.iterdir()] == ["my_decks"]  # no stage or old folder left for the game to read
+
+
 def test_sync_with_nothing_enabled_makes_no_folder(tmp_path: Path) -> None:
     assert sync_cosmetics(tmp_path, tmp_path / "mods", []).staged == ()
     assert not (tmp_path / "cosmetics").exists()

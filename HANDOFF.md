@@ -22,6 +22,90 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PLAYTEST 148180 (2026-12-24, CE main e76dad64; user: "make sure everything finished is in main merge any upstream shi then rebuild
+  playtest just update the notes dont write new ones"). Replaces 303110, which never went out.
+- build-dist\playtest refreshed in place, signed (build-dist\sce-release-148180.sig). Notes since v.0.5.1: build-dist\discord-148180.md (two
+  messages, 303110's text with the additions). Not zipped, nothing pushed.
+- New against 303110: GitHub main 4ff49a74 (Drifty: replay sound at any speed, Graphics Overhaul in the Advanced Editor, skate.Feed's
+  changelog), `hat-bald-spot`, `item-textures`, `idle-brake`, `decal-see-through`. Only HANDOFF.md clashed.
+- It joins servers built as 0.3.9 or 0.3.8 and no other version, as 303110 did.
+- Checked: ctest 277 of 277 on the same commit, launcher tests 310 of 310, the .sig against both exes, both releases' build secrets in the
+  exe. The sign-in probe of that build against local servers: 0.3.9 at once, 0.3.8 on the
+  second try.
+- NOT checked: this exe in a running game (the user was playing), custom textures and the PB ghost in the game (the user wanted the build
+  now), two games together, the official server.
+THE GROUND UNDER A CAR PARK SHOWED THROUGH ITS ROAD PAINT (2026-12-24, branch `decal-see-through` from CE main 88eccd2d, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user, three pictures of DownTown's car park: "bug with decals thell render decals under them it only
+  happens with graphics overhaul off"; then "its fixed merge it")
+- The game's four `environment.decal2` pieces (a ground with two decals: DownTown's car park 2, Industrial's GiVeR Fest slab 2) had no depth,
+  so whatever lies under them and is drawn later painted over them. The depth pre-pass took their `decal2_uv` bit for an actor's look slot and
+  skipped them; since the performance batch (35b5a607, in v.0.5.0 and v.0.5.1) the world pass writes no depth for what the pre-pass writes.
+- Not only with the overhaul off: the same patch shows with it on, also with the user's own settings. It depends on the camera.
+- Only an actor's material has a look slot now (`look_slot`, map_depth.frag, map.frag).
+- The PB ghost is see-through again; it had two faults. Since Foliage Season's flag bits (43e5fa8c, in no release) an actor's slots 1 to 3 without
+  a colour mask read as none: a solid ghost. And since 35b5a607 a skater swap in place picked the solid triangles for the characters' depth
+  pre-pass before the materials had their slots, so what you saw through the ghost was black (by the code in v.0.5.0 and v.0.5.1 too).
+  `build_visual_model` gets the slots now (`look_flags`), so after such a swap other people are left out of that pre-pass, as after a load.
+- The map shaders compile once more after this. skate 3 cpp has neither fault (no pre-pass, no plant bits).
+- Checked: 0 warnings, 274 of 274 tests (without `world_query_candidate`, Malwarebytes). Hidden stills of DownTown.skate, `--fixed-camera
+  333.3,79,44 335.8,67,35.6` (the user's third picture) and two more: the patch before, all of CAUTION after, no other pixel differs, with the
+  overhaul off, on and on with the user's settings. The old code with only that speed-up off (`SKATE3_PERF_OFF=20`) gives the new picture to the bit.
+- The ghost, a hidden Party Play 1-Up round: black dots while only the first fault was fixed; with that pre-pass off (`SKATE3_PERF_OFF=40`) the pool
+  shows through it, which is what `look_flags` does for it with the pre-pass on (test_visual_model_update).
+
+NO BALD SPOT IN A CAP'S OPENING (2026-12-24, branch `hat-bald-spot` from CE main 7fb99742, worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`;
+  user, a picture of a trucker cap over a Skate 1 cut from behind: "make it not have bold spot")
+- Skate 1's hat cuts now reach over a snapback's opening, and the pros' cuts are no longer pulled into the head there by the cap's lining
+  (`assets::fit_hair_under_hat`). Under such a hat the scalp is painted in the hair's colour, as Skate 3 does for most of its own cuts.
+- Saved skaters that wear another game's item are built once more (`foreign_cosmetics_build_version` 6).
+- How it works: research/CREATE_A_SKATER.md "No bare skin in a cap's opening".
+- Checked: build without warnings, ctest 273 / 273 (-E world_query_candidate); foreign_cosmetics_tests also with Skate 1's and Skate 2's data, which
+  ctest does not give it. In the game (the cosmetic picture tool, the exe before and this one): Skate 1's messy shaggy, clean short and long curly and a
+  pro's cut under the trucker cap from behind: skin in the opening before, hair after, no strand through the crown from the sides (long curly: mostly
+  painted scalp, its strands end lower). A woman's cap with a pro's cut: hair instead of a brown patch. The cap worn backwards: the forehead as before,
+  with a hairline at the opening's top.
+- Drawn without the game (the skater's own builder and a script): all 43 Skate 1 and pros' cuts under that cap, nine of them in the six ways to wear
+  it, and every hat of the four games with one Skate 1 cut and one pro's cut, old against new. Only caps with an opening changed, and a few whose
+  cloth the head pokes through.
+- Joined with main 479a526d (the custom items shadowban; only HANDOFF.md clashed): ctest 273 / 273 again, the same picture to the pixel.
+- NOT checked: riding with it, online, the user's own skater.
+
+DROP ANY PICTURE ON ANY ITEM AS ITS TEXTURE (2026-12-23, branch `item-textures` from CE main a3fc87cd, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`;
+  CE New Mods session; user: "make it so i can drop any custom texture on any item just use the UV map for placement")
+- Edit Skater, Custom Logos on: a PNG / JPEG / GIF / MP4 dropped on an item of a list (its thumbnail, else the highlighted one; on Remove Item the one worn),
+  or while its Edit Clothing or Hair is open, is stretched over that item's whole UV map. The item's folds, gloss, cut-outs and logos stay; a clear part of the picture shows the item in its colour. A dropped
+  picture still joins Custom Logos too, and everywhere else in Edit Skater a drop does what it did.
+- Edit Clothing and Hair have one new row: Custom Texture (pick one from the Custom Logos grid) or, once the item has one, Remove Custom Texture. Where that makes
+  ten rows (an open jacket with styles) the Colour Code row is left out, as Brow's is.
+- It belongs to the item in all its styles, is saved with the skater and is sent online as every custom picture is (an older build shows the item plain).
+- How it works: research/CREATE_A_SKATER.md "Item textures"; players: docs/MODDING.md "Custom textures".
+- Checked: tests item_texture, item_texture_skater (hair, shoes, pants, top, deck, trucks and wheels of the default skater, built from the game data) and the
+  full ctest; a numbered grid and a clear PNG seen on that skater in a processor-drawn picture (edge to edge, letters the right way round).
+- Not checked yet: the running game (the rows, the popup, a GIF playing), online with another player.
+PLAYTEST 303110 (2026-12-24, CE main 4548460a; user: "make a playtest that can run on 3.9 and current like we did before")
+- build-dist\playtest refreshed in place, signed (build-dist\sce-release-303110.sig). Notes since v.0.5.1: build-dist\discord-303110.md (two
+  messages). Not zipped, nothing pushed. Holds everything on main, the game side of tournaments and the Custom Items Shadowban too.
+- It joins servers built as 0.3.9 or 0.3.8 and no other version: a server released as 0.3.10 needs a new build.
+- Build 335803 of the same morning is BAD, do not hand it out: a 0.3.8 server refused it. build/playtest's CMake cache still held the last
+  switch-over's fallback 0.3.7; the fallback is no cache entry any more (4548460a).
+- Checked: launcher tests 310 / 310; the exe holds both releases' build secrets. With 335803, which differs only in the fallback: two games in
+  one Library Exit game on a local 0.3.9 server, the round loaded on both. NOT checked: 303110 itself in a running game, an older build
+  and this one together on a 0.3.8 server, the accented chat line there, by hand, the official server.
+ONE BUILD FOR THE 0.3.8 AND THE 0.3.9 SERVER (2026-12-24, branch `online-039` from CE main aac24e6b, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-tournament`; online session; user: "pulldown wispps new code in 3.9 and then make a playtest that can run on
+  3.9 and current like we did before"). research/ONLINE.md "The switch-over build".
+- GitHub main 9ec98a5e merged first (6e3c68e8): Wispp's own 0.3.9 port (99a5d7da, his entries below) and Drifty's commits around it. Only
+  HANDOFF.md clashed. The Skate 2 port's 0.3.9 physics fixes were all here already (`physics-parity`, `truck-drive-lag`), nothing to port.
+- The build signs in as 0.3.9 and, refused there (refuse::BUILD), once more as 0.3.8. The protocol number is 20 in both.
+- On a 0.3.8 server it offers what v.0.5.1 does (`challenges_before_039`): there the revert spots, the Hall of Meat battles and the Death
+  Races stay this port's own games and Skate 2's own races are not offered. 0.3.9's shared ones would meet older builds that score a
+  revert spot as a manual map. And chat takes plain letters only: a 0.3.8 server drops a player who sends an accented one.
+- THIS BUILD ONLY: remove every line that names SKATE3_ONLINE_FALLBACK_RELEASE_VERSION once the official server runs 0.3.9.
+- The build copies Graphics Overhaul's shipped looks into an emptied folder: `driftys-look.txt`, renamed in dd661e5c, stayed beside its new
+  file and `mods_builtin` failed in every build folder older than that.
+- Checked: ctest (273 of 274, then `mods_builtin` and the online tests again after that fix, all pass). `skate3_online_probe` against local
+  servers: 0.3.9 signs in at once, 0.3.8 on the second try. In games: the playtest entry above.
+- State: MERGED into CE main 98c91c60, with 4548460a on top (2026-12-24), not pushed.
 THE SKATER BRAKES BY HIMSELF AFTER 10 S WITHOUT INPUT (2026-12-24, branch `idle-brake` from CE main 479a526d, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-physics`; Skate 1 / 2 physics session, which found it; user, asked whether stock Skate 3 should do it: "Yes, like retail")
 - The game's action graph brakes a skater whose last input is more than 10 s ago (ActionGraphIncludes/onboardgeneral.xml NoInputBrake,
@@ -29,7 +113,13 @@ THE SKATER BRAKES BY HIMSELF AFTER 10 S WITHOUT INPUT (2026-12-24, branch `idle-
   time_since_input_1348) and hands it over.
 - Demos: a recording notes `idle_brake 1`; a playback goes by that note only, so older demos play as they were recorded.
 - Mission leaders are not touched: their intents replace the pad's, NoInput with them.
-- NOT built, not run yet. Not merged, not pushed.
+- He brakes only if he still rolls faster than 5 m/s then (noinputbrake.xml StartBrake); slower, he rolls on as before.
+- Checked on b66b9e80 (Release build without errors or warnings), beside a build of CE main 479a526d. Held push, then no input: bit for bit the same up to 10.00 s
+  after the last input, then 5.15 -> 0.08 m/s in 2 s (479a526d: 4.31). A slow roll (2.96 m/s at most): no difference. Demos with 20 s without input, recorded in real time:
+  the old build's verifies on the new one (1742 ticks), so does the new one's; the new one's on the old build differs from tick 1020 (the 10 s). `stock_gate.py`
+  (branch `s12-refs`): 21 of 21 lines the same, every tick, 3 real demos from November with them. anim_skater_animation_smoke has the 9.9 s / 10.1 s test.
+- NOT checked: the whole ctest suite on this branch, by a player, online, Party Play, career missions.
+- State: not merged, not pushed.
 SKATE 1'S PUSH ON ITS OWN CLIPS, AND A TRACE FOR THE PUMP: WRITTEN, NOT BUILT (2026-12-24, branch `s12-skate2` on `s12-skate1` 97d86cae, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; user: "add skate 1 and 2 phyics make no mistakes"; the coordinating session merges)
 - Skate 1's clips (codec 3) are decoded for the root, so its pushes no longer run on Skate 3's roots: `skate1_root_keys`, `load_set_roots` in `set_graphs.hpp`,
@@ -142,8 +232,10 @@ CUSTOM ITEMS SHADOWBAN: A MARKED PLAYER'S CUSTOM STUFF REACHES NO ONE (2026-12-2
 - Checked with two hidden games on a local server (the branch's code built as 0.3.8, the release this game signs in to), one player in pack items
   with meshes of their own and pictures on arms and deck: marked on the moderation page, the watcher's game rebuilt that skater without them
   (15,070 vertices and 2 pictures to 7,412 and none); lifted, all of it came back. The page was looked at.
-- NOT checked: pictures of the marked skater (one before the mark only; scratchpad s1\items\e2e.py takes them), a full custom character, two
-  players at different addresses (both test games share 127.0.0.1, so both were marked), an older build of this game.
+- Pictures of it looked at (2026-12-24): custom tee, headphones, arm and deck pictures; marked, the game's own blue tee, bare arms and a plain
+  deck; lifted, everything back.
+- NOT checked: a full custom character, two players at different addresses (both test games share 127.0.0.1, so both were marked), an older
+  build of this game.
 - Upstream's code is versioned 0.3.9 now, not released yet (2026-12-23; latest release 0.3.8). Its servers will turn this game away until
   `_online_release_default` (online/CMakeLists.txt) says 0.3.9 too.
 - Merged into CE main (2026-12-24, user: "Merge and pr"); main had not moved, so the merged code is the tested code. Not pushed.
@@ -168,6 +260,239 @@ SKATE 1'S S.K.A.T.E. GAMES IN PARTY PLAY AND ONLINE (2026-12-23, branch `skate1-
 - NOT checked: a real pad; a whole game to its end; three or four players.
 - Merged into CE main (2026-12-23, user: "Yes, merge it"), with main d2084db5 brought into the branch first: build without warnings, ctest
   273 / 273 (-E world_query_candidate), hidden Party Play at Skate Plaza and Parkade again. Not pushed.
+SKATE.FEED SHOWS THE NEWEST UPDATE'S CHANGELOG (2026-12-24, branch `claude/skate-feed-changelog-24e767` from main 9ec98a5e; user: "this
+  should show the changelog for the newest update"). docs/rendering/PAUSE_MENU.md "skate.Feed".
+- Career > skate.Feed did nothing (TU3: EA's web page). It opens the retail `main/webkit` frame now with the newest release's version, date
+  and notes where the web view was. viewer/examples/skate_feed.hpp (text to lines, page, screen), tools/deck_viewer/update_check.hpp
+  (`Feed`: the newest notes, the kept copy, the date), main.cpp (one request for the row and Check for Updates), pause_menu_host.hpp.
+- Asked only when the page opens (so the launcher's Automatic updates switch needs no reading), once a run, on Check for Updates' worker.
+  Kept beside the profile (`skate-feed.txt`) for a start with no internet.
+- FOUND ON THE WAY, FIXED: Check for Updates said "development build" / "this build is not a release" in every build made here since
+  2026-12-23. MSVC 19.51 (14.51.36231) compiles `static const std::string x = c ? f() : y;` as a move of x onto itself, which empties it
+  (seen in the exe's code). The build number is read once into `discord_build_id` now. No other line in the repo has that form; do
+  not write a new one. Whether the GitHub releases (built on S4M's PC) have the fault is not known.
+- Checked: Release, all targets, no warnings; ctest 274/274; hidden runs, validation clean: a short changelog, the longest one (v.0.4.0) to
+  its end by D-pad, arrow keys, wheel and RB, offline with nothing kept, offline with the kept copy, an older build, odd text at
+  2560 x 1080, one real answer from GitHub, B / Esc / right button / a click on B Back; Check for Updates with an answer and without.
+- NOT checked: a real pad in the hand (the stick goes the way of every other menu), a packed playtest build, the PlayStation button picture.
+- State: on GitHub main (2026-12-24; user: "Yes, push it"), merged with the replay work (66221551): 0 warnings, ctest 275 / 275. In no playtest yet.
+REPLAYS: SOUND AT ANY SPEED, IN QUICK EXPORT AND IN LOADED FILES; EVERY OVERHAUL SETTING IN THE ADVANCED EDITOR (2026-12-24, branch
+  `claude/replay-sound-graphics-35f889` from main 9ec98a5e, worktree hair-scroll-stuck-592a6d; user: "can u also make it so sound and all of the
+  graphics overhaul things work in replay"). research/REPLAY_STUDIO.md sections 7, 8 and 10.
+- Before: sound only for the game's own ride at 1x; slow motion, Quick Export and loaded files silent. The overhaul already showed everywhere,
+  but the Advanced Editor's Graphics tab knew nothing of rays, fog look, water, Depth of Field, picked lamp colour, baked reflections, presets
+  (with Overhaul On they stayed the game's).
+- Sound: both editors play it at their own speed (slow motion slower and deeper; scrub, pause, reverse silent). Quick Export writes it into the
+  video. A saved replay carries its ride's sound (`sound.xph`, 6 to 9 MB a minute; an older game ignores it). A demo file or an older replay gets
+  it from a hidden copy that re-runs the ride (20 to 24 s for a 16 s ride, up to 3.4 GB; minutes when the clip is late in a long session): not
+  for a file marked unverifiable, nor with less than 6 GB of memory free.
+- Graphics tab: those settings and a Preset row (shipped and the player's own), in the edit file as "more"; an edit without it loads as before.
+- Measured (hidden University runs at 30 frames a second, WAVs and the videos' audio): slow motion 25 % matches the live ride 4 x stretched, 0.96
+  to 0.98 (the old build: silence). Landings in a Quick Export are heard 20 to 54 ms after the picture, the same before and after a slow part.
+  A replay saved and opened in a fresh game exports with its own sound. Day (Golden Hour) and night (Driiftys Look): play, both
+  editors, Quick Export and Render Video the same look (average difference to play 0.03 to 4.9 of 255, cameras lined up).
+- Checked: build/game Release, all targets, no warnings; ctest -E world_query_candidate 274 / 274, with new checks in replay_sound_tests,
+  replay_studio_tests, demo_file_tests and mods_builtin.
+- NOT checked: by ear, with a pad, at the player's own frame rate, online, a ride whose re-run differs, a PC with little memory; the water rows'
+  effect on a picture; Render Video from its button (its command line was used). Quick Export has no music or ambience (Render Video has).
+- Seen, older, not changed: a game closed during Quick Export leaves an .mp4 that does not open; the normal editor's stick ring can show in the
+  Advanced Editor with its panels hidden; the normal editor's first three frames show placeholder text.
+- State: on GitHub main (2026-12-24; user, asked whether to try a test build first: "nah i trust u push"). In no playtest yet.
+SEVEN MORE GRAPHICS OVERHAUL PRESETS, GOD RAYS IN ALL, NO SUN RAYS (2026-12-24, branch `claude/more-presets-6c6a60` from main bc98ee5d; user: "make some more presets for the graphics overhaul also get rid of sun rays and keep on godrays", "like keep sunrays but dont use any of them in the presets")
+- New: Misty Dawn, Summer Haze, Autumn Evening, Winter Day, Cherry Blossom, Blue Hour, Purple Night (four new skies, 4.6 MB). All fifteen
+  have God Rays on and Sun Rays off; Sun Rays itself is unchanged. No preset-format change. Table: research/modding/SKY_FILES.md.
+- The old eight: Sunny Day, Bright Morning and Overcast got God Rays; Golden Hour 9 and Big Sky 8 in place of their Sun Rays (the sunset
+  glow Sun Rays gave is gone: God Rays cannot make it). Driiftys Look: only Sun Rays off.
+- Checked: ctest mods_builtin loads all fifteen from the menu (sky decodes, God Rays on, Sun Rays off, lamps lit only at night); full suite 274/274 three runs, build with no warnings
+  (mods_builtin failed once in an earlier run: its temp folder is shared with other chats' test runs); hidden pictures at three spots on University and Downtown and
+  towards the sun. Graphics card time at
+  2560 x 1440, one spot: Purple Night (dearest) 8.9 ms, Red Night 8.8, Sunny Day 4.8; the extra is mostly the lit lamps.
+- NOT checked: other maps, by hand with a pad, a packed playtest build, moving footage.
+- State: on GitHub main (2026-12-24; user: "also yea sure push").
+LAUNCHER: PLAY NO LONGER FAILS WHILE A VIRUS SCANNER READS A FRESHLY COPIED MOD (2026-12-23, branch `launcher-sync-retry` from main 1bb0a5d1)
+- Fault: Play copies an enabled mod into a new folder and renames that folder into place. A scanner or indexer still reading one of
+  its files makes Windows refuse the rename (WinError 5), and the whole start failed. Seen once, with a mod of a few hundred files.
+- Fix: the updater's own cure (10 tries, 0.2 s apart) moved to launcher/backend/storage.py `retry`, used by the updater as before and now
+  by `sync_pack_folder` (cosmetics.py: every kind of pack the launcher copies at Play) and `ModManager.install` (mod_manager.py).
+- If the new folder still cannot go in, the old one is put back and the error is shown as before. Neither place did that: at Play the
+  old copy was deleted, at install the old mod stayed behind under its hidden backup name.
+- Checked: launcher pytest 309 passed, 1 failed (test_the_builder_fits_the_window_at_full_size, fails the same way without this change);
+  new tests in test_cosmetics.py and test_mods.py fail on the old code. A folder with a file really held open for 0.5 s: a plain rename
+  gives WinError 5, `retry` gets it through.
+- NOT checked: a built launcher.exe, a real start with a virus scanner at work. Removing a mod still renames once, without a retry.
+- State: on GitHub main (2026-12-23).
+GITHUB MAIN d2084db5 (TOURNAMENTS, VULKAN 1.2, NO MOTORIZED ...) UNDER THE ONLINE WORK BELOW (2026-12-23)
+- A three-way merge, base e94184e0: 16 files both sides had changed, both kept in each. Host Actions' lines in order: Challenge Proposals, privacy,
+  Custom Physics, the lobby code, Start a Tournament (`CrossbarFacts::online_*_row()`; crossbar_tests has them all at once).
+- Where the two meet: a tournament's game offers no Propose, no proposals line and no Enter Challenge, as it has no Move to Challenge or Start
+  Challenge (the server picks its places and runs its matches).
+- Checked: Release, all targets: ctest 276 / 277 (freeskate_options_authored_ui needs an exported roster file this PC lacks); challenge_lab
+  `--skate2-all` 84 games, 0 failed; race_univ_01 with the Skate 2 port on a local 0.3.9 server to its times.
+- NOT checked: a tournament (that server has none: its row stays away); the Vulkan 1.2 mode.
+A ROUND'S FACTS GO WITH THE REPLAY FRAMES, AS THE SKATE 2 PORT SENDS THEM (2026-12-23, on top of the entry below; user: "see if skate 3
+  community edition now roughly matches what we had in skate 2 rewrite regarding these sendrate scenarios"). research/ONLINE.md, top list.
+- The rates already matched: 20 runs a second in the lobby, waiting and watching, 30 while playing, every tick a sample while others
+  watch. Only the facts differed: one packet a tick beside the runs. They wait for the run now (`Client::queue`, `Outbox`,
+  `Session::send_round_tick`). Protocol and release version unchanged.
+- Files: online/include/skate3/online/client.hpp, online/src/client.cpp, online/tests/online_net_tests.cpp (`outbox`),
+  tools/deck_viewer/online_play.hpp, main.cpp (one line after the frame's facts).
+- Checked: main a97c3e67 with every entry above b64334c6's here on top, Release, all targets: ctest 274 / 275 (freeskate_options_authored_ui
+  needs an exported roster file this PC lacks); challenge_lab `--skate2-all` 84 games, 0 failed. Rounds with the Skate 2 port on a local
+  0.3.9 server, hidden, every script state compared by tick: race_univ_01 to its times, 15 / 15 (the server took 63 packets a second
+  from the two racing players together); hom_univ_01 with this game's bails to its results, 29 / 29, the same final score in both.
+- NOT checked: a pause in the middle of a turn (the facts then go alone after 0.04 s).
+REVERT MAPS, HALL OF MEAT BATTLES AND DEATH RACES SHARED WITH THE SKATE 2 PORT; RELEASE 0.3.9 (2026-12-23, on top of the entry below;
+  user: Library Exit and the spots like it, Hall of Meat and the Death Races must be crossplay; "make sure skate 2 rewrite and skate 3 ce
+  locally work on that server version"). research/ONLINE.md "Revert maps, Hall of Meat battles and Death Races shared ...".
+- The Skate 2 port's 0.3.9 runs a Skate 3 Spot Battle by its record's manuals rule and manual boxes, and offers the type-33 battles. With the
+  user's Skate 2 data this game now shares all of them and the Death Races under the retail key, on Skate 2's scripts; without that
+  data its own games stay as they were. A player with the data and one without no longer meet in these modes.
+- Release version 0.3.9 (online/CMakeLists.txt): this build joins 0.3.9 servers only, so ship it when the official server is on 0.3.9.
+- Chat takes accented letters (user: "add ä and ö to chats on both"): online::CHAT_LETTERS, the Skate 2 port's list; research/ONLINE.md
+  "Accented letters". TextKey::character is a char32_t now, and TextEdit moves and deletes by whole UTF-8 characters.
+- Rock Blocks: the shared game takes the "(Manual)" row (its record lets manuals connect in the whole spot); "(Revert)" stays this port's own.
+- Files: missions skate2_challenge.hpp / .cpp (type 33, the rule, `skate2_challenge_type`), challenge_natives.cpp (the lab rides Skate 2's race
+  too); tools/deck_viewer online_challenge.hpp, online_play.hpp, main.cpp; viewer/examples/mission_host.hpp; tools/challenge_lab;
+  online/CMakeLists.txt.
+- Checked: challenge_lab `--skate2 ... --skate2-all`: 84 games, 0 failed; hom_univ_01, race_univ_01 (12 gates to the finish) and ots_univ_04_ol
+  (Library Exit) played headless to their results.
+- Built on b64334c6 (Release, all targets): ctest 273 / 274 (freeskate_options_authored_ui needs an exported roster file this PC lacks).
+- Rounds between the two games on a local 0.3.9 server, hidden, every script state compared by tick: ots_univ_04_ol (Library Exit) to its
+  results, 29 / 29; race_univ_01 to its times, 15 / 15; hom_univ_01, 22 / 22, stopped before its results. Accented chat both ways, seen
+  on screen in both.
+- NOT checked: a scored line in a revert spot; a scoring bail by the Skate 2 player in a Hall of Meat battle; one of Skate 2's own San
+  Vanelona races in the game (the lab runs them).
+PROPOSALS, ENTER CHALLENGE, BAIL LIMIT, BORDER TRICKS, S.K.A.T.E. COPY AND A / X RESPAWN PUT ON MAIN b64334c6 (2026-12-23; written on v0.4.1
+  87d60b45 from 2026-12-21 on, the six entries below; user: "integrate our fixes to their latest repo there ... without overwriting
+  their changes")
+- A three-way merge of the 30 files those entries changed, base 87d60b45: 14 places both sides had changed, both kept in each.
+- Host Actions' lines: Challenge Proposals, privacy, Custom Physics, the lobby code; each only where the server has it. The hosts read the
+  lines' indices from `CrossbarFacts::online_*_row()`.
+- `online_challenge.hpp`: a round keeps the tick's frames for S.K.A.T.E. (type 4, the copy) and for Death Race (type 19); sequencecomplete carries both
+  UsedSessionMarker and StartTick.
+- `crossbar_tests.cpp`: Host Actions with proposals, privacy, Custom Physics and the code at once.
+- `assets/src/apt_script.cpp`: a text field answers `length`. The sign-up poster's own test, run for the first time, found its description
+  missing: controls/challenge_info shows it only while `mDescription.labelText.length > 2`, and the script runtime knew no such member.
+- Checked (scratch build of this tree, MSVC 19.44 Release): the game links with no error; online_net, asset_loading (crossbar_tests on the
+  retail menus: Enter Challenge and the Host Actions lines), mission_entry_authored_ui (the sign-up poster), challenge_map_panel,
+  score_feed_goofy_dark_catch, online_challenges_lab, online_death_race_eight, online_hall_of_meat, online_one_up_turn, online_one_up_join,
+  party_play_*, online_places*, online_boundary, online_trigger_overlap, wipeout_*, scoring_* and challenge_run_tests pass. The menu tests skip or
+  are not built without work/retail-ui (fedynamic.big's fe/source files and miscboot.big's English texts).
+- The built game and the Skate 2 port signed in to one local server and shared a lobby; proposals were made in it.
+- From the user's test of it (Skate 2 port against this game, 2026-12-23): the vote lasts 15 s (`VOTE_MS`; the server's own time must be
+  15 s too, the Skate 2 port's `challenge_proposal::TIME`), and the central line "<name> proposed a Challenge." is gone, as it stood on the
+  bar's prompt; another player's vote goes to the event log while the prompt is up. Checked:
+  online_net passes; built the same evening and seen by the user; full ctest 272 of 273 (freeskate_options_authored_ui lacks an exported
+  roster file on that PC).
+- NOT checked: the bail limit, the A / X respawn, the border tricks and the copy fix in a round between real games; the `length` fix in the
+  running game (its test only). The entries below say what each had not checked when it was written: the game is built now and their test
+  blocks have run.
+ONLINE + PARTY PLAY: A / X RESPAWNS DURING A ROUND'S BAIL (2026-12-22, no branch: written in the same source copy, handed over as a
+  patch on top of the entry below; user: "in spot battles after bailing we can press A to respawn ... without having to wait the 4 to 5
+  seconds, so can you do that on skate 3 ce as well"). research/ONLINE.md "A / X ends a bail while the round holds the skater".
+- TU3's Spot Battle graph pins the skater as soon as he bails; the hold blanked A / X and ForceBrake kept the ActionGraph from
+  forwarding them. In a bail both buttons now pass, and the brake is off while one is down. Nothing changes for a bail without a press.
+- File: tools/deck_viewer main.cpp (control_tick's hold).
+- Checked in parts: the round host with an ordinary bail (ots_univ_01_ol pins 2 ticks into it, f_1a_01_ots_pj01_books at its end; both
+  end the run with the bail); the stock ActionGraph_OnBoard through skate3_anim_action_reference_tests --trace (pinned: no
+  WipeOutRecover; brake off for one tick with the press: forwarded, from riding and from walking); manage_recovery (respawn 1.05 s to
+  1.65 s into a bail with an early press, 4.05 s to 4.55 s without). clang++ -fsyntax-only of main.cpp: only the known
+  collision_audio_output.hpp:1356.
+- NOT checked: the game was not built or run, so the press in a real round is unseen. An older demo with A / X pressed in a pinned bail
+  plays differently from there on.
+ONLINE + PARTY PLAY: COPYING THE SET TRICK IN S.K.A.T.E. (2026-12-22, no branch: written in the same source copy, handed over as a
+  patch on top of the entry below; user: "if it's a GENUINE BUG then fix it yes"). research/ONLINE.md "Copying the set trick on Skate
+  3's own graph".
+- With Skate 2's data linked, a S.K.A.T.E. on TU3's own graph never accepted a copy. Skate.MatchedPattern was an INFERRED guess; it is
+  now TU3's (0x82847C08): the set trick's pattern matched and the same spin. Party Play uses it too, so a copy without the set trick's
+  spin no longer counts there. Those rounds number tricks by TU3's ids for every player, with Skate 2 data or without.
+- Every CE player needs this build to play such a S.K.A.T.E. together. Games shared with the Skate 2 port are unchanged.
+- Files: missions challenge_natives.hpp / .cpp (the unused `last_trick` is gone); tools/deck_viewer online_challenge.hpp,
+  party_play_host.hpp, main.cpp.
+- Checked: two round hosts over each other's facts with the TU3 scoring module (a scratch rig, kept with the patch). The code before this
+  refused a clean copy as soon as Skate 2's data was linked (2 of 2 challenges), and the two consoles disagreed when only one had it.
+  Now, with the data on both, on neither and on either one: same trick and spin = copied, another trick, another spin or a bail = not, and
+  both consoles agree every time. A copy flown to the border counts. Skate 2's own graph gives the same answers as before. Party Play:
+  same, other trick, other spin, both with the spin. score_feed_tests, skate3_party_tweaks_tests and skate3_challenge_lab (Party Play
+  S.K.A.T.E., Spot Battle, Hall of Meat, 1-Up; --party-all 2 --online: 72 of 72 finish; --skate2-all: 0 of 68 fail) pass.
+- NOT checked: main.cpp only went through clang's syntax check (its one error is in collision_audio_output.hpp, not touched). The game was
+  not built or started and no real online game was played.
+ONLINE: TRICKS FLOWN OUT OF THE PLAY AREA IN S.K.A.T.E. (2026-12-22, no branch: written in a source copy without git, handed over as a
+  patch; user: "i can set tricks out of bounds in games of skate ... on the skate 3 ce i get a "Bailed" message without trick setting",
+  "you are fixing it in the CE codebase then now"). research/ONLINE.md "Tricks flown out of the play area".
+- The online border is a plain teleport to every round (it posted a bail); the ScoreModule resets when the teleport lands (it reset on
+  entering 702 and dropped the air); a floor or a long fall ends the air wiped out and is no bail in S.K.A.T.E. (both originals' scripts
+  skip IsAPhysicsTeleport), still one in every other game; aircompleted / sequencecomplete carry UsedSessionMarker.
+- Files: tools/deck_viewer main.cpp, score_feed.hpp, online_facts_frame.hpp, online_challenge.hpp, party_play_host.hpp; test
+  score_feed_tests.cpp (three teleports out of a flip).
+- Checked (scratch build, MSVC 19.44 Release, only the scoring / round code, on the owned db.big + TU3 image): skate3_score_feed_tests
+  all passed, and its new block fails with the reset put back on entering 702. Two round hosts over each other's facts, the skater
+  driven in main.cpp's tick order, on Skate 2's script (m_4a_01_skate_carroll_koston_ol) and Skate 3's (skate_univ_01, skate_dwtn_01):
+  out through the border the trick is set and copied (before: "failed because of wipeout"); a floor or a long fall sets nothing, is no
+  bail, the turn runs on to its timer. Spot Battles (ots_univ_01_ol, f_1a_01_ots_pj01_books): the border's line counts, no bail.
+  clang++ -fsyntax-only of main.cpp: only the known collision_audio_output.hpp:1356.
+- NOT checked: the game itself was not built or run (main.cpp's part of it: the border, the floor and the long fall in a real round),
+  Party Play's S.K.A.T.E. respawn, a game against the Skate 2 port.
+ONLINE: CHALLENGE PROPOSALS (2026-12-21, no branch: written in a source copy without git, handed over as a patch; user: "create a
+  challenge proposal logic for game and server ... over half of players agree ... proposal timer should be 10 seconds ... you MUST
+  add a host action ... for Enabling proposals and disabling them"). research/ONLINE.md "Challenge proposals".
+- A member proposes a challenge or free skate location from the Online Challenge Map (Propose: the host's second choice, another
+  member's only one; Select Random too), the members vote on TU3's proposal bar and sign-up poster (D-pad up, A accept, B
+  decline, 10 s; 15 s since 2026-12-23), more than half must accept, the host's Host Actions line allows / disables proposals. The server side is the
+  Skate 2 Rust port's (its docs/online/challenge-proposals.md); the wire is client message 28 / server message 33 and
+  ChallengeOption 4, no protocol number change, shown only on a server that has it.
+- Files: online/ protocol.hpp + protocol.cpp + online_net_tests.cpp; tools/deck_viewer online_play.hpp (the session) and main.cpp
+  (the map's Propose, popups, bar / poster feed and input, Host Actions, "Proposal Passed!"); assets hud_skate (HudProposalScreen),
+  mission_entry (View::online_signup), crossbar_menu (Host Actions' first line); viewer/examples pause_menu_host.hpp and
+  mission_host.hpp; tests crossbar_tests.cpp and mission_entry_tests.cpp.
+- Checked: clang++ -fsyntax-only on every changed .cpp and on main.cpp with the build's feature defines (no error in main.cpp or a
+  changed header; its one error is collision_audio_output.hpp:1356, a clang-only rule in an untouched header). That parse also
+  showed `TIME_MS` is a Windows SDK macro, hence `VOTE_MS`. The Enter Challenge entry's main.cpp lines parse in it too.
+- NOT checked: nothing was compiled by MSVC, linked or run; none of the new test blocks has run. Open: the build, ctest, and two-
+  and three-game runs against a server with proposals. The HOST differences are listed in the research section.
+ONLINE: THE TURN'S BAIL LIMIT ON SKATE 3'S OWN GRAPH (2026-12-21, same source copy; user: "after 4 or 5 seconds we force respawned
+  if you bailed during your run, implement that into our skate 3 ce as well"). research/ONLINE.md "The turn's bail limit".
+- `online_challenge.hpp Host::bail_limit_seconds` gave the limit (S.K.A.T.E. 5 s, Spot Battle 4 s) to a Skate 2 graph's round only;
+  it is the game type's on either graph now, as the Skate 2 port sets it. One condition removed; the wipeout's own rule
+  (`wipeout_owner.hpp`, after manage_recovery) is unchanged.
+- NOT checked: not built, not run (a kept-going bail in a Skate 3 graph Spot Battle ending at 4 s has not been seen).
+ONLINE: ENTER CHALLENGE ROW (2026-12-21, no branch: written in a source copy without git, handed over as a patch; user: "if you find
+  that it's missing make the topmost button in the menus on skate 3 ce Enter Challenge", "could use the same icon as the Start
+  Challenge button"). research/ONLINE.md "Enter Challenge" (under the host's rows).
+- The Rust port's 0.3.7 pause row was missing here: `client_message::enter_challenge()` (26) existed and nothing sent it. Added: the
+  session's state (left the challenge / asked to enter / the game's phase / all complete), `Session::enter_challenge_offered` and
+  `enter_challenge`, the crossbar row (first in the Multiplayer column, Start Challenge's icon, closes the menu, no question), its
+  fact and setter, the main.cpp action, and a `crossbar_tests.cpp` block.
+- Checked: clang++ -fsyntax-only (C++20, the repo's include folders) passes on crossbar_menu.cpp, challenge_map.cpp, crossbar_tests.cpp,
+  online_play.hpp and pause_menu_host.hpp. main.cpp's two added lines were not compiled.
+- NOT checked: nothing was built or run (no build directory in that copy). Open: build, ctest, and a two-game run (leave a Spot
+  Battle, Enter Challenge, play from the next turn). Seen while reading, not changed: a host who left the battle still has the
+  Start Challenge row, which the server ignores while the battle plays.
+
+EDIT SKATER: A LIST NO LONGER STANDS STILL WHILE AN ITEM LOADS (2026-12-23, branch `claude/hair-scroll-stuck-592a6d` from main d2084db5; user: a
+  list stood still on one item for a long time while scrolling). research/CREATE_A_SKATER.md "Item scrolling".
+- Cause: a Left / Right row wears each item it passes, and Edit Skater took no key until the new skater was on screen (as TU3). The items' files had
+  to wait for a busy disk: in a normal game 11 items in a row took 0.8 to 5.2 s each.
+- Fix: the keys go through, the newest pick is built next, a build that has taken 250 ms is given up for a newer one, Finish waits for the last pick.
+  Also: going back to the worn item before its neighbour's preview was in left the neighbour on show; a build that fails lets go at once (was 10 s);
+  a pack item's cloth links are packed without looking through every full octet (same lanes; not timed in the game).
+- Measured (hidden, 30 quick presses on Right, each file made 200 ms slower): before 15 steps, now 30. On the normal disk 30 steps, 30 skaters shown.
+- On a disk that slow the skater changes only when the presses stop: the ones passed by are given up. The row moves with every press.
+- Checked: build Release; ctest 273 / 273 (-E world_query_candidate) with the new `item_scroll`, which fails with the old key lock put back.
+- NOT checked: by hand with a pad; on a really slow disk (made up: `SKATE3_CAS_READ_DELAY_MS`); the item grids (Hats and so on) and Finish right after
+  a pick in the running game (Finish: only in `item_scroll`). Nothing is read ahead: on a busy disk an item still shows late.
+- State: on GitHub main (2026-12-23).
+
+A PICKED HAIR COLOUR IS SEEN AS PICKED ON EVERY CUT (2026-12-23, same branch; the fix itself is 34afb9ca). research/modding/CUSTOM_COSMETICS.md
+  "Recolouring and hex colours".
+- Cause: since 41535ed0 the Hair slot stored every pick squared, which is right only for the game's own hair program. A Marquee cut (tinted whole) and
+  a hair with its own PBR maps take the colour as it is, so there a pick came out much too dark.
+- Fix: `cac::takes_program_tint(part)` asks the worn part; the sliders, the code row and a typed code use it (`CreateSkaterScreen::program_tint`).
+- Checked: ctest `custom_cosmetics` (new: the game's own hair, a Marquee cut, a hair with PBR maps); in Edit Skater, hidden: `#B8703A` typed for a
+  Marquee cut was a dark red before and is a copper now.
+- NOT checked: a hair with PBR maps in the running game (only the test); the sliders by hand. A colour picked for such a hair between the two commits
+  keeps its dark tint: pick it again.
+- State: as above.
 
 DRIFTY'S GITHUB MAIN e94184e0 MERGED (2026-12-23, branch `drifty-merge-dec23b` from CE main ab2c18e0, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "then push")
@@ -989,7 +1314,7 @@ ONLINE DEATH RACE ON SKATE 3'S OWN SCRIPT, HALL OF MEAT'S RETAIL BATTLES (2026-1
   one frame there, one by one in play); the career's Hall of Meat challenges still have no bail score screen (main.cpp, hud_homscoring).
 - NOT checked: by hand beyond one race the user rode against a test client; more than two games at once (eight racers only in the lab); a player leaving mid-race; the list with Skate 2 data
   (shared heading) on screen; the official server. Not drawn: the race finish camera.
-- Open: the Rust port is at 0.3.9 upstream, this client speaks 0.3.8 (not looked into).
+- The Rust port is at 0.3.9 upstream; this client speaks it since 2026-12-23 (first entry).
 - State: pushed to main.
 DEMOS CARRY WHO RECORDED THEM, SEALED; A PRIVATE READER (2026-12-21, branch `demo-owner-id` from CE main 3f69096e, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, bug shi session; user: "make demo files include id that is sent off to servers normally get

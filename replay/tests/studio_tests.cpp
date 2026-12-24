@@ -417,6 +417,20 @@ void graphics() {
     p.graphics.quality = {3, 8, 16, 12, 270.f};
     const auto back = project_from_json(json::parse(json::write(project_json(p))));
     CHECK(back.graphics == p.graphics);
+    // the settings the tab got later (2026-12-24): an edit file from before them (the one above) says nothing about them, and still does not
+    // once it is saved again; an edit that has them keeps every one
+    CHECK(!back.graphics.settings.more && json::write(project_json(p)).find("\"more\"") == std::string::npos);
+    {
+        OverhaulExtras x{true, .6f, .5f, .4f, 1.5f, 20.f, .3f, 3, .4f, 1.8f, true, 1, 25.f, .9f, 8.f, true, false, false, 1, false, false, false, false, false, false};
+        auto newer = p;
+        newer.graphics.settings.more = x;
+        CHECK(project_from_json(json::parse(json::write(project_json(newer)))).graphics == newer.graphics);
+        newer.graphics.settings.more = OverhaulExtras{};
+        CHECK(project_from_json(json::parse(json::write(project_json(newer)))).graphics == newer.graphics);
+        const auto odd = graphics_from_json(json::parse(R"({"overhaul": "on", "settings": {"more": {"god_rays": 9, "fog_tint": 40, "lamp_hue": 3, "dof_distance": -4, "water_reflection_detail": 8}}})"));
+        CHECK(odd.settings.more && close(odd.settings.more->god_rays, 2.f) && odd.settings.more->fog_tint == 7 && odd.settings.more->lamp_hue < 1.f);
+        CHECK(odd.settings.more && close(odd.settings.more->dof_distance, 1.f) && odd.settings.more->water_reflection_detail == 3 && odd.settings.more->sun_rays == 0.f);
+    }
     // out of range values come back clamped
     auto g = graphics_from_json(json::parse(R"({"overhaul": "off", "settings": {"sky_rotation": -90, "sky_brightness": 9, "fog": 7,
         "sun_kelvin": 900, "lamp_kelvin": 50000, "light_bloom": 5}, "render": {"supersample": 9, "msaa": 3, "anisotropy": 4,

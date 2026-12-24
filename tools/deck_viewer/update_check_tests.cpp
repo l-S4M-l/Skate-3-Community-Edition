@@ -37,6 +37,19 @@ int main() {
     check(parse_releases(R"([{"tag_name":"V.1","name":"build 700000","body":"<!-- sce-release-signature 1\nbuild 700000 -->"}])").front().is_signed, "signed in the notes");
     check(version_text("671478", "V.0.3.4") == "Version V.0.3.4 (build 671478)" && version_text("123456", "") == "Version: build 123456" &&
           version_text("dev", "") == "Version: development build", "version text");
+    // ==== skate.Feed ==== the newest release's notes, kept and read back; only a player on an older release counts as older
+    const auto noted = parse_releases(R"([
+        {"tag_name":"v.0.5.1","name":"build 552564","body":"**One**\r\n- two\n","published_at":"2026-12-23T07:57:50Z"},
+        {"tag_name":"v.0.5.0","name":"build 563566","body":"old","published_at":"2026-12-22T18:56:27Z"},
+        {"tag_name":"v.0.4.1","name":"no number","body":"","published_at":"2026-12-20T21:05:23Z"}])");
+    const auto feed = feed_of(noted);
+    check(feed.tag == "v.0.5.1" && feed.notes == "**One**\r\n- two\n" && feed.older == std::vector<std::string>{"563566"}, "the newest release's notes");
+    const auto kept = read_feed(write_feed(feed));
+    check(kept && kept->tag == feed.tag && kept->published == feed.published && kept->notes == feed.notes && kept->older == feed.older, "kept and read back");
+    check(!read_feed("") && !read_feed("something else\na\nb\nc\nd") && !read_feed("skate-feed 1\nv.1\n"), "not a kept copy");
+    check(is_older(feed, "563566") && !is_older(feed, "552564") && !is_older(feed, "111111") && !is_older(feed, "dev") && !is_older(feed, ""), "older build");
+    check(date_text(feed.published) == "23 December 2026" && date_text("2026-01-05") == "5 January 2026" && date_text("2026-13-05").empty() &&
+          date_text("").empty() && date_text("yesterday!").empty(), "date");
     bool threw = false;
     try { (void)parse_releases("not json"); } catch (const std::exception&) { threw = true; }
     check(threw, "a broken answer throws");

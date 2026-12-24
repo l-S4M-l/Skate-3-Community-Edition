@@ -667,7 +667,7 @@ void RealisticScreen::apply_script(rui::Input& in) {
         } else if (what == "drag" && v.size() >= 5) script_drags_.push_back({v[0], v[1], v[2], v[3], f, f + static_cast<std::uint64_t>(std::max(1.f, v[4]))});
         else if (what == "move" && v.size() >= 2) script_pointer_ = std::array<float, 2>{v[0], v[1]};
         else if (what == "wheel" && !v.empty()) in.wheel += v[0];
-        else if (what == "type") { for (const char c : arg) keys_.push_back({assets::TextKey::Kind::character, c}); }
+        else if (what == "type") { for (const char c : arg) keys_.push_back({assets::TextKey::Kind::character, static_cast<char32_t>(c)}); }
         else if (what == "key") {
             int vk = 0;
             std::string k = arg;

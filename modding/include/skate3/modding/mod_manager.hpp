@@ -9,6 +9,7 @@
 //  - in the game: Game Settings > Mods > <mod> > Enabled (saved in local/mods.txt, and written back to the launcher's config.ini).
 // Everything runs on the main thread: construct it once the front end exists, call frame() once a frame and file_drop() for each
 // file dropped on the window.
+#include "skate3/assets/host_graphics.hpp"
 #include "skate3/assets/host_settings.hpp"
 #include "skate3/modding/christmas.hpp"
 #include <array>
@@ -138,6 +139,12 @@ struct PackMod {
     std::vector<PackModSetting> settings;
     std::function<void(const std::string& key, int index)> changed; // each setting's pick: when the mod starts and on every change
 };
+
+// ==== replay studio ==== Graphics Overhaul's presets for the Advanced Editor's Graphics tab, the mod running or not: their names (the
+// player's own and the shipped ones, sorted) and one laid over `look` (what a preset does not hold stays: Depth of Field, Surface Detail,
+// Ambient Occlusion). "" = done, else why not. A shipped preset's sky is copied into the mod's skies folder, as Load Preset does.
+std::vector<std::string> graphics_presets(const std::filesystem::path& data_dir = "local");
+std::string graphics_preset(const std::string& name, assets::HostGraphics& look, const std::filesystem::path& data_dir = "local");
 
 class ModManager {
 public:

@@ -15,11 +15,12 @@ static void check(bool ok, const char* what) {
 }
 
 int main() {
-    // a font of printable ASCII, every character 10 units wide at the chat's size
+    // a font of printable ASCII and the letters to U+00FF, every character 10 units wide at the chat's size
     assets::AptFontBinding font;
     font.metrics.line_height = ChatBox::kSize;
     font.metrics.ascent = 15.f;
-    for (int c = 0x20; c < 0x7f; ++c) {
+    for (int c = 0x20; c < 0x100; ++c) {
+        if (c >= 0x7f && c < 0xc0) continue;
         font.metrics.glyphs[c] = assets::AptGlyph{8.f, 12.f, 0.f, 0.f, 10.f, 0.f, -12.f};
         font.metrics.character_map[static_cast<std::uint16_t>(c)] = c;
     }
@@ -34,6 +35,11 @@ int main() {
     check(long_word.size() == 3 && long_word[0] == "Ann: xxxxx" && long_word[1] == std::string(10, 'x') && long_word[2] == std::string(10, 'x'),
           "a word wider than a row goes on from the name's row, broken where each row ends");
     check(ChatBox::wrap(kit, "", 100.f).size() == 1, "an empty line is one row");
+    std::string letters;
+    for (int i = 0; i < 25; ++i) letters += "\xC3\xA4";
+    const auto letter_rows = ChatBox::wrap(kit, "Ann: " + letters, 100.f);
+    check(letter_rows.size() == 3 && letter_rows[0] == "Ann: " + letters.substr(0, 10) && letter_rows[1] == letters.substr(0, 20) && letter_rows[2] == letters.substr(0, 20),
+          "a word of letters past ASCII breaks between them");
 
     ChatBox chat;
     std::vector<std::string> sent;
@@ -49,6 +55,26 @@ int main() {
     chat.type(' ');
     chat.accept();
     check(sent.size() == 1, "a blank line only closes");
+    chat.open();
+    chat.type(U'\u00e4');
+    chat.accept();
+    check(sent.size() == 1, "no letter past ASCII before the host names them");
+    chat.letters(U"\u00e4\u00f6");
+    chat.open();
+    for (char32_t c : std::u32string(U"y\u00f6t\u00e4\u00e5")) chat.type(c);
+    chat.accept();
+    check(sent.size() == 2 && sent.back() == "y\xC3\xB6t\xC3\xA4", "the named letters are sent as UTF-8");
+    chat.open();
+    for (int i = 0; i < 230; ++i) { chat.type(i % 2 ? U'\u00f6' : U'\u00e4'); if (i % 50 == 0) chat.render(kit, false); }
+    chat.key({assets::TextKey::Kind::select_all});
+    chat.type('x');
+    chat.render(kit, false);
+    chat.key({assets::TextKey::Kind::paste}, {[&] { return letters; }, {}});
+    chat.render(kit, false);
+    chat.accept();
+    check(sent.size() == 3 && sent.back() == "x" + letters, "a line wider than the box, replaced and pasted into");
+    v.clear();
+    b.clear();
 
     for (int i = 0; i < 250; ++i) chat.add("Ann", "line " + std::to_string(i), 0, false);
     check(chat.lines() == ChatBox::kHistory && chat.describe().find("line 249") != std::string::npos && chat.describe().find("line 49]") == std::string::npos,

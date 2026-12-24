@@ -93,7 +93,7 @@ struct Driver {
     }
     void type(const std::string& text) {
         std::vector<assets::TextKey> keys;
-        for (const char c : text) keys.push_back({assets::TextKey::Kind::character, c, false});
+        for (const char c : text) keys.push_back({assets::TextKey::Kind::character, static_cast<char32_t>(c), false});
         s.text_keys(std::move(keys), {});
         frame();
     }

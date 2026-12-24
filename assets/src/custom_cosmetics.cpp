@@ -1234,8 +1234,8 @@ constexpr int custom_cosmetics_build_version = 4;
 // night, a top fitted per Body Shape end over the undershirt, arms and jeans (fit_garment) instead of padded for the fattest. 4: same
 // night, the fit's check from the body's side (an arm between a sleeve's points) and a Skate 2 top brought from Skate 2's body onto
 // Skate 3's first (retarget_garment: its women's shoulders). 5: same night, the fit no longer pushes points past the rim of an open
-// body piece (on_open_edge: the women's pointy shoulders).
-constexpr int foreign_cosmetics_build_version = 5;
+// body piece (on_open_edge: the women's pointy shoulders). 6: 2026-12-24, no bare skin in a cap's opening (fit_hair_under_hat).
+constexpr int foreign_cosmetics_build_version = 6;
 bool is_foreign_item(std::uint64_t id) { return foreign_model_source(id) != CosmeticSource::skate3; }
 // ==== full characters ==== the rules that build a character's skater (full_character.cpp): a change rebuilds the saved skaters
 constexpr int full_character_build_version = 1;
@@ -2439,29 +2439,28 @@ bool attach_custom_cosmetic_cloth(CasPartGeometry& g, std::uint64_t key, float s
             if (pairs.insert({a, b}).second) ++joins;
         }
     }
+    // each pair into the first octet with a free lane and neither particle in it. Only the octets not yet full are looked at (a handful):
+    // over all of them this was most of a cloth item's first load (90 of 150 ms at 8,000 pairs, growing with their square)
+    std::vector<std::size_t> open;
     for (const auto& [a, b] : pairs) {
         float d2 = 0;
         for (std::size_t k = 0; k < 3; ++k) { const float d = rest[static_cast<std::size_t>(a)][k] - rest[static_cast<std::size_t>(b)][k]; d2 += d * d; }
         const float len = std::sqrt(d2);
-        bool placed = false;
-        for (auto& o : e->distance) {
-            int free = -1;
-            bool clash = false;
-            for (int l = 0; l < 8; ++l) {
-                if (o.a[static_cast<std::size_t>(l)] < 0) { if (free < 0) free = l; continue; }
-                if (o.a[static_cast<std::size_t>(l)] == a || o.a[static_cast<std::size_t>(l)] == b || o.b[static_cast<std::size_t>(l)] == a ||
-                    o.b[static_cast<std::size_t>(l)] == b) { clash = true; break; }
-            }
-            if (clash || free < 0) continue;
-            const auto l = static_cast<std::size_t>(free);
-            o.a[l] = static_cast<std::int16_t>(a), o.b[l] = static_cast<std::int16_t>(b), o.lo[l] = len, o.hi[l] = len;
-            placed = true;
-            break;
+        auto at = std::find_if(open.begin(), open.end(), [&, a = a, b = b](std::size_t i) {
+            const auto& o = e->distance[i];
+            for (std::size_t l = 0; l < 8; ++l)
+                if (o.a[l] >= 0 && (o.a[l] == a || o.a[l] == b || o.b[l] == a || o.b[l] == b)) return false;
+            return true;
+        });
+        if (at == open.end()) {
+            at = open.insert(at, e->distance.size());
+            e->distance.emplace_back();
         }
-        if (!placed) {
-            auto& o = e->distance.emplace_back();
-            o.a[0] = static_cast<std::int16_t>(a), o.b[0] = static_cast<std::int16_t>(b), o.lo[0] = len, o.hi[0] = len;
-        }
+        auto& o = e->distance[*at];
+        std::size_t l = 0;
+        while (o.a[l] >= 0) ++l;
+        o.a[l] = static_cast<std::int16_t>(a), o.b[l] = static_cast<std::int16_t>(b), o.lo[l] = len, o.hi[l] = len;
+        if (l == 7) open.erase(at);
     }
     e->header[0] = static_cast<std::uint32_t>(rest.size());
     e->header[4] = static_cast<std::uint32_t>(pairs.size());

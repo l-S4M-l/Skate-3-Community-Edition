@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -25,7 +26,7 @@ namespace update_check {
 inline constexpr const wchar_t* kHost = L"api.github.com";
 inline constexpr const wchar_t* kPath = L"/repos/driifty/Skate-3-Community-Edition/releases?per_page=20"; // updater.py RELEASES_URL
 
-struct Release { std::string tag, build, published; bool is_signed = false; }; // is_signed: the launcher can install it (updater.py Release.signed)
+struct Release { std::string tag, build, published; bool is_signed = false; std::string notes; }; // is_signed: the launcher can install it (updater.py Release.signed)
 
 // A release's build number: "build NNNNNN" in its name, else in its notes (updater.py parse_releases).
 inline std::string build_in(std::string_view text) {
@@ -53,7 +54,7 @@ inline std::vector<Release> parse_releases(std::string_view text) {
         bool is_signed = item.string("body").find("sce-release-signature 1") != std::string::npos;
         if (const auto* assets = item.get("assets"))
             for (const auto& asset : assets->a) is_signed = is_signed || asset.string("name").ends_with(".sig");
-        out.push_back({item.string("tag_name"), std::move(build), item.string("published_at"), is_signed});
+        out.push_back({item.string("tag_name"), std::move(build), item.string("published_at"), is_signed, item.string("body")});
     }
     std::stable_sort(out.begin(), out.end(), [](const Release& a, const Release& b) { return a.published > b.published; });
     return out;
@@ -74,6 +75,48 @@ inline Outcome decide(const std::vector<Release>& releases, const std::string& b
     o.status = mine == releases.begin() ? Status::current : !o.latest.is_signed ? Status::not_signed
              : mine != releases.end() ? Status::update : Status::unknown;
     return o;
+}
+
+// ==== skate.Feed ==== the newest release as the page shows it and keeps it for a start with no internet, and the older releases'
+// build numbers (a player on one of them is told; a build of nobody's release is not)
+struct Feed { std::string tag, published, notes; std::vector<std::string> older; };
+inline Feed feed_of(const std::vector<Release>& releases) { // newest first, not empty
+    Feed feed{releases.front().tag, releases.front().published, releases.front().notes.substr(0, 64000), {}};
+    for (std::size_t i = 1; i < releases.size(); ++i)
+        if (!releases[i].build.empty() && releases[i].build != releases.front().build) feed.older.push_back(releases[i].build);
+    return feed;
+}
+inline bool is_older(const Feed& feed, const std::string& build) { return std::find(feed.older.begin(), feed.older.end(), build) != feed.older.end(); }
+// The kept copy: a header line, the tag, the date, the older builds, then the notes as they are.
+inline std::string write_feed(const Feed& feed) {
+    std::string out = "skate-feed 1\n" + feed.tag + "\n" + feed.published + "\n";
+    for (const auto& build : feed.older) out += build + " ";
+    return out + "\n" + feed.notes;
+}
+inline std::optional<Feed> read_feed(std::string_view text) {
+    std::string_view lines[4];
+    for (auto& line : lines) {
+        const auto end = text.find('\n');
+        if (end == std::string_view::npos) return std::nullopt;
+        line = text.substr(0, end);
+        text.remove_prefix(end + 1);
+    }
+    if (lines[0] != "skate-feed 1") return std::nullopt;
+    Feed feed{std::string(lines[1]), std::string(lines[2]), std::string(text.substr(0, 64000)), {}};
+    for (std::size_t at = 0, end; (end = lines[3].find(' ', at)) != std::string_view::npos; at = end + 1) feed.older.emplace_back(lines[3].substr(at, end - at));
+    return feed;
+}
+// "2026-12-23T07:57:50Z" as "23 December 2026"; "" when it is not a date.
+inline std::string date_text(std::string_view published) {
+    static constexpr const char* months[12]{"January", "February", "March", "April", "May", "June",
+                                            "July", "August", "September", "October", "November", "December"};
+    if (published.size() < 10 || published[4] != '-' || published[7] != '-') return {};
+    for (const int i : {0, 1, 2, 3, 5, 6, 8, 9})
+        if (!std::isdigit(static_cast<unsigned char>(published[static_cast<std::size_t>(i)]))) return {};
+    const auto two = [&](std::size_t at) { return (published[at] - '0') * 10 + published[at + 1] - '0'; };
+    const int month = two(5), day = two(8);
+    if (month < 1 || month > 12 || day < 1 || day > 31) return {};
+    return std::to_string(day) + " " + months[month - 1] + " " + std::string(published.substr(0, 4));
 }
 
 // The row's helper text: "Version V.0.3.4 (build 671478)" when this build is a release, else its build number.

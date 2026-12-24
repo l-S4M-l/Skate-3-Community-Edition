@@ -63,7 +63,10 @@ constexpr int glasses_colour_slot = 14, wrist_colour_slot = 15, truck_colour_slo
               grip_colour_slot = 24, grip_graphic_slot = 25,
               // ==== face hair ==== (HOST, user 2026-12-10: "the eyebrow and beard thing are meant to be seperate from the hair in color")
               // the beard's own colour (empty: the hair's, TU3): the game's beards and the new styles alike
-              beard_colour_slot = 26, colour_slot_count = 27;
+              beard_colour_slot = 26,
+              // ==== item textures ==== (HOST, item_texture.hpp) which items wear a picture of the player's (no colour: item_textures_text, an
+              // item's own whether it is worn or not)
+              item_texture_slot = 27, colour_slot_count = 28;
 // The u8 fields after ComponentType (CACPart +36..+68, CACPart::SetUp 0x82DDE1B8); 1 set, 0 clear, 0xFF missing.
 enum Flag : int { is_colourizable, is_default, is_default_wear_style, is_layered_type, is_logoable, is_necklace_removed, is_skinned,
                   is_tattoo_viewing_choice, is_used_in_game, flag_count };
@@ -96,6 +99,7 @@ struct Part {
     bool head_mask = false;
     bool flag(Flag f) const { return flags[f] != 0 && flags[f] != missing8; }
 };
+bool takes_program_tint(const Part&); // HOST: its colour is a character program's tint (tint_colour); false: seen as picked
 // ==== cigarette smoke ==== (HOST) the Props cigarette (Dan Drehobl's marquee prop dan_drehobl__cigarette_prop, model 534d024e704b62be in
 // marquee.big's cas_db): its Edit Clothing has the Smoke row (Record::smoke)
 bool is_smoking_prop(const Part&);
@@ -315,7 +319,8 @@ struct CasSession {
     bool set_source(CosmeticSource source, bool on);
     // FrontEndState_CaC+6144 (the pending swap op, set by WearPart / RemovePart / SetColourForZone ..., cleared by FECASCallback
     // 0x825FAAF0 once the new skater is displayed): until then ReceiveInput takes every key, OnUpdate skips the turn / morph /
-    // adjust rows and a preview fire is dropped. The host reports the revision on screen.
+    // adjust rows and a preview fire is dropped. The host reports the revision on screen. ==== item scrolling ==== (HOST) here only
+    // the sliders, the typed colours and Finish wait for it: the keys go through and previews fire (CreateSkaterScreen::on_input).
     std::uint64_t swap_revision = 0, shown_revision = 0;
     bool swapping() const { return swap_revision > shown_revision; }
     std::vector<const cac::Collection*> brands; // FrontEndState_CaC+6128: the leaf sponsor collections by key (ctor GetCollections)
@@ -627,6 +632,12 @@ private:
     float grip_rotation_ = 0.f; // the skater's turn before the griptape menu turned them round
     void select_tattoo(int index);                    // ==== tattoos ==== (HOST) A in a tattoo list: on / off, several at once
     void local_graphics_changed();
+    // ==== item textures ==== (HOST, item_texture.hpp) a picture as an item's whole texture
+    int highlighted_or_worn() const; // on an item list (below 0: neither)
+    int texture_target() const;      // the item a picture dropped now goes on (below 0: none, it joins Custom Logos)
+    bool for_item_texture() const;   // Custom Logos was opened from an item's Custom Texture row
+    int texture_row() const;         // current_part_'s row: 133 Custom Texture, 134 Remove Custom Texture, 0 none
+    void set_item_texture(int part, std::string_view picture); // empty: its own texture again
     void toggle_logo_scaling();
     void update_logo_footer();
     int adjust_zone(int menu) const;  // the zone slot an adjust screen (7 / 8 / 34 / 35 / 36) edits, -1 for other menus
@@ -656,11 +667,12 @@ private:
     std::vector<int>& gesture_list_ = s_.fe.gesture_list;
     int& preset_ = s_.fe.preset;
     bool preview_pending_ = false; double preview_timer_ = 0.0; // +7232 / +7236
+    bool finish_waits_ = false; // ==== item scrolling ==== Finish's Yes, given while the last pick is still being built
     bool morph_sound_ = false;       // +6785
     mutable std::array<float, 3> hsv_{0.f, 0.f, 1.f}; // ==== hex colours ==== the sliders (hue, saturation, brightness 0..1)
     mutable int hsv_slot_ = -1;
     mutable std::string hsv_for_;    // the record colour hsv_ stands for
-    struct { int slot = -1; std::string name; std::array<float, 3> seen{}; } picked_; // the last picked colour, exact (picked_name)
+    struct { int slot = -1; std::string name; std::array<float, 3> seen{}; bool program = false; } picked_; // the last picked colour, exact (picked_name)
     bool hsv_dirty_ = false;         // moved, not yet in the record
     int hsv_ticks_ = 0;              // ticks moved since the last commit
     std::optional<std::pair<int, std::string>> typed_hex_; // slot, the accepted text (applied once the popup has closed)
@@ -686,6 +698,7 @@ private:
     std::size_t imported_logo_count_ = 0;
     double import_popup_delay_ = 0.0;
     std::string last_imported_logo_;
+    std::string textured_item_; // ==== item textures ==== (HOST) the name of the item the picture just dropped went on
     std::string imported_tattoo_; // ==== tattoos ==== (HOST) the picture just dropped in the tattoo screens (its local-png reference)
 };
 

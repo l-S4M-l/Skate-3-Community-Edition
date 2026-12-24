@@ -2,6 +2,7 @@
 #pragma once
 
 #include "skate3/assets/skate_map.hpp"
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -29,6 +30,8 @@ bool is_local_cas_video(std::string_view reference);
 std::filesystem::path local_cas_graphic_path(std::string_view reference);
 std::vector<std::string> local_cas_graphics();
 std::string local_cas_graphic_revision(std::string_view reference);
+// ==== item textures ==== a picture of the player's own width and height (a sheet of it is square); none for a missing or damaged file
+std::optional<std::array<std::uint32_t, 2>> local_cas_graphic_size(std::string_view reference);
 std::optional<SkateTexture> load_local_cas_graphic(std::string_view reference,
                                                     std::uint32_t width = 0, std::uint32_t height = 0);
 std::optional<std::string> import_local_cas_graphic(const std::filesystem::path& picked);
@@ -79,6 +82,7 @@ std::shared_ptr<const CasVideoPainter> cas_video_painter(std::string_view name);
 
 // Windows video decoding runs on a worker. Only the latest frame is kept. (An MP4 by Media Foundation, a GIF by WIC.)
 std::optional<SkateTexture> local_cas_video_poster(const std::filesystem::path&, std::uint32_t width, std::uint32_t height);
+std::optional<std::array<std::uint32_t, 2>> local_cas_video_size(const std::filesystem::path&); // ==== item textures ====
 class LocalCasVideo {
 public:
     LocalCasVideo(std::string reference, std::uint32_t width, std::uint32_t height);

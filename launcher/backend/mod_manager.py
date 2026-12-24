@@ -19,7 +19,7 @@ from .mod_validator import inspect_package, safe_extract, validate_metadata
 from .models import ModMetadata
 from .paths import AppPaths
 from .profile_manager import ProfileManager
-from .storage import atomic_write_json, read_json
+from .storage import atomic_write_json, read_json, retry
 
 
 class ModManager:
@@ -61,17 +61,17 @@ class ModManager:
                 safe_extract(package, staged)
                 validate_metadata(json.loads((staged / "info.json").read_text(encoding="utf-8")))
                 if target.exists():
-                    os.replace(target, backup)
-                os.replace(staged, target)
+                    retry(os.replace, target, backup)
+                retry(os.replace, staged, target)
                 registry = self._registry()
                 registry.setdefault("mods", {})[metadata.id] = metadata.to_dict()
                 atomic_write_json(self.registry_path, registry)
                 if backup.exists():
                     shutil.rmtree(backup)
             except Exception:
-                if target.exists() and backup.exists():
+                if backup.exists():
                     shutil.rmtree(target, ignore_errors=True)
-                    os.replace(backup, target)
+                    retry(os.replace, backup, target)
                 raise
             finally:
                 shutil.rmtree(staging_root, ignore_errors=True)

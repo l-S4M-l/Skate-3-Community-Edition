@@ -2443,17 +2443,15 @@ struct DebugViewer::Impl {
         bool updated = false;
         if (!whole_upload && live_upload_base && live_upload_base->materials == live_map->materials.size() && live_upload_base->textures == live_map->textures.size() &&
             live_upload_base->vertices == live_map->geometry.vertices.size()) {
-            auto update = build_visual_model(*live_upload_base, merged);
+            std::vector<std::uint32_t> look_flags(merged.materials.size());
+            for (const auto& bundle : actor_gpu)
+                for (std::size_t k = 0; k < bundle.colorize.size(); ++k)
+                    look_flags[bundle.first + k] = bundle.slot << render::visual_material_flags::actor_slot_shift |
+                                                   (bundle.slot && bundle.colorize[k] ? render::visual_material_flags::colorize : 0u);
+            auto update = build_visual_model(*live_upload_base, merged, look_flags);
             lap("lists");
-            if (!extra_actors.empty()) {
-                attach_actor_instances(update, merged, actor_first, actor_count);
-                for (const auto& bundle : actor_gpu) // (update.materials[0] is GPU material map count + 1)
-                    for (std::size_t k = 0; k < bundle.colorize.size(); ++k) {
-                        auto& m = update.materials[bundle.first + k];
-                        m.flags |= bundle.slot << render::visual_material_flags::actor_slot_shift;
-                        if (bundle.slot && bundle.colorize[k]) m.flags |= render::visual_material_flags::colorize;
-                    }
-            } else update.skater_triangle_position = {};
+            if (!extra_actors.empty()) attach_actor_instances(update, merged, actor_first, actor_count);
+            else update.skater_triangle_position = {};
             lap("instances");
             std::vector<const assets::SkateTexture*> model_textures;
             model_textures.reserve(model_texture_count);
@@ -5901,15 +5899,18 @@ DebugViewer::MouseInput DebugViewer::mouse_input() const {
     in.look_dy = impl_->host_look_dy;
     in.window_size = {static_cast<float>(impl_->window->width()), static_cast<float>(impl_->window->height())}; // ==== TAS tools ====
     if (m.inside && in.focused) in.window_pointer = std::array<float, 2>{static_cast<float>(m.x), static_cast<float>(m.y)};
-    const auto internal = impl_->renderer->render_extent();
-    if (m.inside && in.focused && internal.width && internal.height) {
-        // the window pixel -> the drawn image (bars excluded) -> UI units (720 high, the image's width at that scale)
-        if (const auto px = output_to_internal(static_cast<float>(m.x), static_cast<float>(m.y), impl_->renderer->presented_rect(), internal)) {
-            const float s = 720.f / static_cast<float>(internal.height);
-            in.pointer = std::array<float, 2>{px->first * s, px->second * s};
-        }
-    }
+    if (m.inside && in.focused) in.pointer = ui_point(static_cast<float>(m.x), static_cast<float>(m.y));
     return in;
+}
+std::optional<std::array<float, 2>> DebugViewer::ui_point(float x, float y) const {
+    if (!impl_->renderer) return std::nullopt;
+    const auto internal = impl_->renderer->render_extent();
+    if (!internal.width || !internal.height) return std::nullopt;
+    // the window pixel -> the drawn image (bars excluded) -> UI units (720 high, the image's width at that scale)
+    const auto px = output_to_internal(x, y, impl_->renderer->presented_rect(), internal);
+    if (!px) return std::nullopt;
+    const float s = 720.f / static_cast<float>(internal.height);
+    return std::array<float, 2>{px->first * s, px->second * s};
 }
 bool DebugViewer::key_pressed(int vk) const { return impl_->window->key_pressed(vk); }
 bool DebugViewer::key_down(int vk) const { return impl_->window->key_down(vk); }

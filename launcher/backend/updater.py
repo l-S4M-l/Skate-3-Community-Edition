@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Callable
 
 from .release_signing import GAME_NAME, LAUNCHER_NAME, RELEASE_PUBLIC_KEY, SIGNED_FILES, parse_signature, verify_signature
+from .storage import retry
 from .verification import read_pack_build, sha256_file, verify_executable, write_build_stamp
 
 log = logging.getLogger(__name__)
@@ -196,17 +197,6 @@ def in_use(path: Path) -> bool:
         return True
 
 
-def _retry(function: Callable, *args, attempts: int = 10, delay: float = 0.2):
-    """Antivirus scanners hold a fresh exe for a moment: try a rename again before giving up."""
-    for attempt in range(attempts):
-        try:
-            return function(*args)
-        except PermissionError:
-            if attempt == attempts - 1:
-                raise
-            time.sleep(delay)
-
-
 def wait_for_process(pid: int, timeout: float = 15.0) -> None:
     """Wait until process `pid` (the launcher that started this one) has ended."""
     if os.name != "nt" or pid <= 0:
@@ -357,9 +347,9 @@ class Updater:
     def _swap_in(self, current: Path, new: Path, backup: Path) -> None:
         backup.parent.mkdir(parents=True, exist_ok=True)
         if current.exists():
-            _retry(os.replace, current, backup)
+            retry(os.replace, current, backup)
         try:
-            _retry(os.replace, new, current)
+            retry(os.replace, new, current)
         except OSError:
             if backup.exists() and not current.exists():
                 os.replace(backup, current)
@@ -444,8 +434,8 @@ class Updater:
                 current = (self.launcher_exe or self.root / LAUNCHER_NAME) if name == LAUNCHER_NAME else game
                 now[name] = sha256_file(current).lower() if current.is_file() else ""
                 if current.exists():
-                    _retry(os.replace, current, swap / name)
-                _retry(os.replace, self.previous_dir / name, current)
+                    retry(os.replace, current, swap / name)
+                retry(os.replace, self.previous_dir / name, current)
                 os.replace(swap / name, self.previous_dir / name)
             if GAME_NAME in info["present"]:
                 write_build_stamp(game, read_pack_build(game) or str(info.get("build_id", "")))

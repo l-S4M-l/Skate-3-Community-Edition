@@ -33,6 +33,21 @@ int main(){try{
     model.view=assets::MissionEntryModel::View::nearby;tick();check(contains(u"Mission Entry Test"),"Decline did not return to signup prompt");
     model.view=assets::MissionEntryModel::View::confirmation;tick();check(contains(u"Second objective test"),"Reopening poster lost data");
     model.view=assets::MissionEntryModel::View::hidden;tick();vertices.clear();batches.clear();screen->render(vertices,batches);check(vertices.empty(),"Accepted poster did not finish its authored outro");
+    { // ==== challenge proposals ==== the online sign-up poster (TU3 FE state 41): the poster movie in mState_Online_SignUp, its header and
+      // text from the model (SignUpPoster.Online_SignUp_GetTitle / GetDescription), "Proposed by:" the proposer, no objectives
+        const std::string career_title=model.title,career_description=model.description;
+        model.title="Proposed Place Test";model.description="Proposed description test";model.online_gamertag="ProposerTest";model.online_seconds=7;
+        model.view=assets::MissionEntryModel::View::online_signup;tick();
+        check(contains(u"Proposed Place Test"),"Online sign-up poster header missing");
+        check(contains(u"Proposed description test"),"Online sign-up poster description missing");
+        check(contains(u"ProposerTest"),"Online sign-up poster does not name the proposer");
+        check(!contains(u"First objective test"),"Online sign-up poster lists the career sign-up's objectives");
+        std::vector<render::UiVertex> online_vertices;std::vector<render::UiBatch> online_batches;screen->render(online_vertices,online_batches);
+        check(online_vertices.size()>100&&!online_batches.empty(),"Online sign-up poster geometry empty");
+        model.view=assets::MissionEntryModel::View::hidden;tick();online_vertices.clear();online_batches.clear();screen->render(online_vertices,online_batches);
+        check(online_vertices.empty(),"Online sign-up poster did not finish its authored outro");
+        model.title=career_title;model.description=career_description;model.online_gamertag.clear();model.online_seconds=0;
+    }
     auto& map_model=resources->mission_map_model();assets::ChallengeMapModel::Item row;row.text=u"First map mission";row.mission_id="first";row.can_sign_up=true;row.description=u"Map description test";row.objectives={u"Map objective test"};map_model.items.push_back(row);
     row.text=u"Second map mission";row.mission_id="second";row.description=u"Second map description";map_model.items.push_back(row);map_model.super_categories={u"ID_CHALLENGE_MAP_ACTIVE_CHALLENGES"};
     map_model.super_categories.push_back(u"ID_MAP_OWN_THE_SPOT");map_model.listings.resize(2);map_model.listings[0].items=map_model.items;

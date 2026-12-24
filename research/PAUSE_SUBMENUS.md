@@ -282,7 +282,7 @@ the 49-entry table at 0x83027558 (row action jump table 0x8261BD24). Each row on
 | SoloFreeskate, SoloFreeskateOptions, ResumeCareer (SinglePlayer) | yes | Free Play: excluded by the task (already implemented) |
 | PartyPlay (SinglePlayer, Career) | yes | done: the four setup pages; A takes you to the challenge's spot |
 | RestartChallenge, ExitPartyPlay (#Party Play mode) | yes | only exist inside party rounds (GM_PartyPlay challenges): challenge runtime |
-| SkateFeed (SinglePlayer) | no | 0x8261C644 gates on the online check 0x825DF898 (popup 82) and opens the `skatefeed` web content |
+| SkateFeed (SinglePlayer) | yes, HOST | 0x8261C644 gates on the online check 0x825DF898 (popup 82) and opens the `skatefeed` web content; the port shows the newest release's notes on the `main/webkit` frame (docs/rendering/PAUSE_MENU.md, 2026-12-24) |
 | OnlineChallengeMap, OnlineTeam (kind 5), SkateProfileOnline, Contacts (kind 1), XBLPartyInvite (kind 6), Leaderboards (Multiplayer) | no | online |
 | ReplayEditor (Create) | yes | done |
 | SkateReel (Create, kind 3) | My Replays / My Photos yes, Community no | done: My Replays lists the demos and saved replays (2026-12-19, replay/studio reel.hpp; docs/DEMOS.md "skate.Reel"); My Photos empty (no photos saved) |

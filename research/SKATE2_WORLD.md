@@ -238,7 +238,7 @@ Before: San Vanelona had no grade (load_retail_colour_lut asks University's `cc_
   BAM_Sim.loc, with the transform.
 - `online_play::districts` has a fourth district `sanvanelona` with Skate 2's 17 free skates (freeskate_training left out: its
   locator is only in the training world); `district_available` keeps it out of Content / listings / travel without the world.
-- Skate 2's own S.K.A.T.E., Own the Spot and Hall of Meat (Death Race only with `--online-skate2 ...race`) join the online list
+- Skate 2's own S.K.A.T.E., Own the Spot, Hall of Meat and (since 2026-12-23) Death Race join the online list
   as `ChallengeInfo{map "sanvanelona", skate2_own}` with the retail key: the Rust port's players meet them.
 - The Online Challenge Map has a "Skate 2" tab (last): Freeskate, then a category a type, rows by area (the location's
   Category), titles from Skate 2's own English strings (miscboot.big LANGUAGE_English_Global_skate2ng.BIN, the localizer's last

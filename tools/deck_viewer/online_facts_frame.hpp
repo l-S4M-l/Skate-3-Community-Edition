@@ -277,6 +277,9 @@ class FrameBuilder {
 public:
     std::shared_ptr<Skate2Tricks> skate2 = std::make_shared<Skate2Tricks>();
     const sc::ScorableCatalog* catalog = nullptr; // the TU3 scorable table (score feed)
+    // ==== border tricks ==== S.K.A.T.E. (type 4): a physics respawn stays the physics teleport it is (IsAPhysicsTeleport), which
+    // both games' scripts leave out of the attempt; every other game keeps the HOST rule below, a respawn is a bail.
+    bool respawn_is_teleport = false;
 
     // A script teleport of the local skater was requested (the move went to the physics): is_teleport_finished waits
     // for the Teleport state it causes to end (S3P completed_teleport), or 30 ticks when none shows.
@@ -347,14 +350,17 @@ public:
         f.is_grabbing_object = t.grabbing_object;
 
         // The wipeout (WipeoutState and the TU3 WipeoutScorer's bail-in-progress rule).
-        f.physics_requested_teleport = t.wipeout_state && t.wipeout_request_teleport;
+        const bool bail_teleport = t.wipeout_state && t.wipeout_request_teleport;
+        f.physics_requested_teleport = bail_teleport || (respawn_is_teleport && t.physics_respawn && filtered != FilteredState::wipeout);
         // HOST: a physics respawn (Tick::physics_respawn: an out-of-bounds floor or a long fall, Teleporting 702 with no wipeout)
         // is a bail for the round: wiping out while it lasts, a wipeout pulse when it starts, wipeoutover when it ends.
-        const bool respawn_started = t.physics_respawn && !was_respawn_;
-        was_respawn_ = t.physics_respawn;
-        f.wiping_out = (s ? filtered == FilteredState::wipeout : t.wiping_out) || t.physics_respawn;
-        const bool wiping = (s ? filtered == FilteredState::wipeout && !(t.wipeout_state && t.wipeout_countdown) && !f.physics_requested_teleport : t.wiping_out)
-                            || t.physics_respawn;
+        // Not in S.K.A.T.E. (respawn_is_teleport): there the module's own pulse goes out, marked as a physics teleport.
+        const bool respawn = t.physics_respawn && !respawn_is_teleport;
+        const bool respawn_started = respawn && !was_respawn_;
+        was_respawn_ = respawn;
+        f.wiping_out = (s ? filtered == FilteredState::wipeout : t.wiping_out) || respawn;
+        const bool wiping = (s ? filtered == FilteredState::wipeout && !(t.wipeout_state && t.wipeout_countdown) && !bail_teleport : t.wiping_out)
+                            || respawn;
         f.hom_bail_in_progress = wiping;
         f.hom_bail_completed = was_wiping_ && !wiping;
         was_wiping_ = wiping;

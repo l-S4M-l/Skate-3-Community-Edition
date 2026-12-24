@@ -130,6 +130,12 @@ An item is a retail model with the pack's image as its `diffuse` texture, added 
     A hex colour's highlight borrows the nearest preset's highlight / base ratio (`colour_tones`): for a tint up to 0.1 as one brightness, from
     0.2 per channel as before, blended in between. Per channel, `medium_brown_hair`'s 2.5 / 3 / 1 made near black olive and dark brown orange.
     Only a saved custom colour with every channel below 0.2 (the old code under `#333333`) gets this truer highlight.
+  - Which of the two a slot is depends on the part worn there (2026-12-23, `cac::takes_program_tint`): a part tinted whole (a Marquee cut, a
+    graphic tee, a pack item) and a pack item with its own PBR maps (1b) take the colour as picked, everything else on the character programs
+    takes its square. Until then the Hair slot always stored the square, so a pick on a Marquee cut or on a hair with PBR maps was much too dark
+    (`#B8703A`, a copper, was a dark red). The exact pick is remembered together with which of the two it was. The record keeps ONE tint
+    per slot: going from a cut of one kind to one of the other with a picked colour on keeps the tint, so the seen colour and the code
+    shown change with it. A colour picked for such a hair since 41535ed0 stays as dark as it was stored: pick it again.
 - **Meshes** (user, 2026-11-29: "were gonna add new clothing today like skirts and a different style of shirt at least", "also
   want a off shoulder thing", then "set me up with a blender file for each ill make em and then you reweight and make em work in
   the game", "allow me to edit the torso too"). R (the game data, `skate3_cosmetics_tool list` now prints them): the female

@@ -147,7 +147,7 @@ When the reworked physics lands, replace only the HOST stand-ins below. Neither 
   - Fix: the gates now run before `StartNewManual`, so a rejected manual never exists.
   - Test: `scoring_retail_vault` checks that a slow manual outside a combo awards nothing.
   - Found with `--score-trace` on `wipeout_bad_landing.txt`.
-- **Respawn reset:** entering Teleporting 702 resets the ScoreModule (S2 PhysOut reset → `Scoring2.SetResetValues`; INFERRED).
+- **Respawn reset:** the teleport resets the ScoreModule (S2 PhysOut reset → `Scoring2.SetResetValues`; INFERRED), on the first tick after Teleporting 702. Until 2026-12-22 it was on entering 702, which dropped the air the skater teleported out of (`ONLINE.md` "Tricks flown out of the play area").
 - **Not done:** the hippy-flip bonus (states `Hash_1CA631042D292121` = 4 × BaseScore). It needs an "is hippy flipping" signal, which the published offboard attributes don't identify. Hippy-jump tricks themselves score through their scorable ids.
 - **After the fix:** CTest scoring 2/2 pass. Scripts score as follows:
 

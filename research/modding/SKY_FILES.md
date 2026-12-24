@@ -75,9 +75,9 @@ Checked against OpenEXR's own decode (Blender 5.2 reading the files):
 
 ## Shipped looks (2026-12-20)
 
-User: "make some graphics overhaul presets to ship using the hdris i got in my downloads". Six built-in presets in
-`modding/data/graphics-overhaul/presets/*.txt` (the same format 1 files Save New Preset writes), each with its sky in `skies/`:
-2048 x 1024 half-float `.exr`, DWAA (~0.9-1.7 MB each; Red Night 1024 x 512 ZIP 1.3 MB; 7.8 MB in all) averaged down by OpenCV INTER_AREA from Poly Haven's 4k-16k `.hdr`
+User: "make some graphics overhaul presets to ship using the hdris i got in my downloads". Fifteen built-in presets now (six at
+first) in `modding/data/graphics-overhaul/presets/*.txt` (the same format 1 files Save New Preset writes), their skies in `skies/`:
+2048 x 1024 half-float `.exr`, DWAA (~0.6-1.7 MB each; Red Night 1024 x 512 ZIP 1.3 MB; 12.4 MB in all, 4.6 MB of it added 2026-12-24) averaged down by OpenCV INTER_AREA from Poly Haven's 4k-16k `.hdr`
 (values clipped at 65000 for half; the clear sun of Sunny Day peaked at 71 509 after averaging). Credits:
 `docs/licenses/PolyHaven-HDRIs-CC0.txt` (copied as `CREDITS.txt` beside them).
 
@@ -91,20 +91,45 @@ User: "make some graphics overhaul presets to ship using the hdris i got in my d
 - The Presets page lists the player's own first; a shipped one whose name the player already used is hidden. Loading a shipped look
   copies its sky into `local/mod-data/graphics-overhaul/skies` (import_sky), so the Sky row lists it after; a player's file of the
   same name is used as is.
-- Tuning (University spawn, hidden 1280 x 720 shots): every look turns on Dynamic Lighting (the sun's direction comes from the sky).
-  | Preset | Sky (Poly Haven) | Rotation | Brightness | Other |
-  | --- | --- | --- | --- | --- |
-  | Sunny Day | kloofendal_48d_partly_cloudy_puresky | 0 | auto | Sun Rays 4, light fog |
-  | Golden Hour | belfast_sunset_puresky | 180 (sun in view at spawn) | -1 | Sun 3500 K, Sun Rays 7, God Rays 5, medium smog fog, bloom 6 |
-  | Overcast | overcast_soil_puresky | 0 | auto | medium grey fog from 40 m, density 130 % |
-  | Moonlit Night | qwantani_night_puresky | 0 | -5 | Street Lamps on (6), bloom 7, God Rays 4 (lamp shafts), night-blue fog 40 % |
-  | Red Night (2026-12-20, user: "a red night preset where all the lights are red and the sky is dark as fuck", "more red") | Red Night.exr: qwantani_night tinted red (B 0.05, G 0.06 of the luminance), 1024 x 512, 1.3 MB | 0 | -6 | lamps on at 10 in red (hue 0), bloom 6, heavy fog in the sky's colour (density 160 %, from 10 m), God Rays 6. The grey sky with red lamps and red fog stayed grey-pink (the ambient is the sky's): the red sky is what turns it red |
-  | Driiftys Look (2026-12-20, user: "can u add my current graphics overhaul settings as a preset") | Moonlit Night.exr (his sky was the 16k qwantani_night_puresky, the same HDRI) | 0 | -7 | his storage.txt as is: autumn foliage, heavy fog (density 250 %, from 10 m), lamps auto at 7, 2500 K, bloom 7, Sun Rays 7, God Rays 7. Not in a preset (the format leaves them out): his Depth of Field (on, 50 m, strength 2, range 32), Surface Detail and Ambient Occlusion. The name has no apostrophe: preset names are letters, digits and spaces |
-  | Big Sky | wasteland_clouds_puresky | 90 (side-lit) | -1 | Sun Rays 6, God Rays 6, blue fog |
-  | Bright Morning | kloppenheim_06_puresky | 90 | -1 | Sun Rays 5, light fog from 100 m |
-  At rotation 0 / 180 Big Sky's and Bright Morning's low sun washed the view out white; Moonlit Night at -2 read as grey day.
-- Left out: the three hdri-skies.com files (751, 763, 809): their free licence's redistribution terms could not be confirmed. Poly Haven
-  files with ground in them (moonless_golf, satara_night, minedump_flats) and the rest (citrus_orchard_road, kloppenheim_07) not used.
-- ctest mods_builtin: a fresh profile lists the shipped looks; loading Big Sky copies its sky, turns on Dynamic Lighting and God Rays,
-  and the EXR decodes (host_sky_status ready).
-- Not checked: other maps, by hand with a pad, a packed playtest build (the packed path is the glow paint's, unchanged).
+- 2026-12-24, user: "make some more presets for the graphics overhaul also get rid of sun rays and keep on godrays", then
+  "like keep sunrays but dont use any of them in the presets". Every shipped preset has God Rays on and Sun Rays off; the Sun
+  Rays setting itself is unchanged. Seven new ones. No preset-format change: every key needed was already there.
+- Every look turns on Dynamic Lighting (the sun's direction comes from the sky) and leaves Street Lamps on Auto. "Sun" is the
+  sun temperature (blank: the sky's own). God is God Rays' strength.
+  | Preset | Sky | Rot | Bright | Sun | God | Fog | Other |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Sunny Day | Sunny Day | 0 | 0 | | 7 | light | |
+  | Bright Morning | Bright Morning | 90 | -1 | | 7 | light 80 % from 100 m | |
+  | Big Sky | Big Sky (side-lit) | 90 | -1 | | 8 | light blue | |
+  | Overcast | Overcast | 0 | 0 | | 4 | medium grey 130 % from 40 m | |
+  | Golden Hour | Golden Hour (sun in view at spawn) | 180 | -1 | 3500 K | 9 | medium smog | bloom 6 |
+  | Misty Dawn | Misty Dawn | 345 | -1 | 4500 K | 8 | medium 200 % from 10 m | bloom 6 |
+  | Summer Haze | Sunny Day | 300 | -1 | 4500 K | 8 | medium smog 200 % from 10 m | summer foliage, bloom 7 |
+  | Autumn Evening | Autumn Evening | 150 | -1 | 3500 K | 7 | medium smog 90 % from 50 m | autumn foliage, bloom 6 |
+  | Cherry Blossom | Sunny Day | 0 | 0 | 5500 K | 6 | light 60 % from 80 m | cherry blossom foliage, bloom 6 |
+  | Winter Day | Big Sky | 300 | 0 | 8000 K | 5 | light grey from 30 m, fog brightness 120 % | winter foliage (snow), bloom 6 |
+  | Moonlit Night | Moonlit Night | 0 | -5 | | 4 | medium night blue | lamps 6, bloom 7 |
+  | Blue Hour | Blue Hour | 0 | -3 | | 7 | medium night blue 90 % from 30 m | lamps 5 at 3000 K, bloom 7 |
+  | Purple Night | Purple Night | 0 | -5 | | 7 | heavy purple from 20 m | lamps 6 purple (hue 0.74, sat 0.85), bloom 7 |
+  | Red Night | Red Night | 0 | -6 | | 6 | heavy, sky colour, 160 % from 10 m | lamps 10 red (hue 0), bloom 6 |
+  | Driiftys Look | Moonlit Night | 0 | -7 | | 7 | heavy 250 % from 10 m | autumn foliage, lamps 7 at 2500 K, bloom 7 |
+  Red Night (2026-12-20, user: "a red night preset where all the lights are red and the sky is dark as fuck", "more red"): a
+  grey sky with red lamps and red fog stayed grey-pink (the ambient is the sky's), the red sky is what turns it red. Driiftys
+  Look (2026-12-20, user: "can u add my current graphics overhaul settings as a preset") is the user's storage.txt as is (his sky
+  was the 16k qwantani_night_puresky); only Sun Rays was switched off since. Its Depth of Field, Surface Detail and Ambient
+  Occlusion are not in a preset. Names are letters, digits and spaces.
+- Skies added: Misty Dawn = citrus_orchard_road_puresky, Autumn Evening = citrus_orchard_puresky, Blue Hour =
+  kloppenheim_07_puresky tinted (luminance x (0.22, 0.45, 1.15)), Purple Night = qwantani_night_puresky tinted (luminance x
+  (0.55, 0.22, 1.0), made from the shipped Moonlit Night.exr). Same way as above: 2048 x 1024, DWAA from Blender.
+- God Rays are not Sun Rays: they march the sun's shadow map for 50 m, so they give soft shafts and haze near the skater and no
+  glow across the sky. Golden Hour (was Sun Rays 7) and Big Sky (6) lost that glow; more God Rays strength only partly makes up
+  for it. At 9-10 on the day looks nothing washed out.
+- Judging the new ones: a teal night blew out white and was dropped for Purple Night; a tinted or rotated sky made Cherry
+  Blossom washed out or purple, so it uses the plain Sunny Day sky.
+- Left out: the three hdri-skies.com files (751, 763, 809): their free licence's redistribution terms could not be confirmed. Poly
+  Haven files with ground in them (moonless_golf, satara_night, minedump_flats) not used.
+- ctest mods_builtin: a fresh profile lists the shipped looks; every one loads from the menu, copies its sky, decodes
+  (host_sky_status ready), has Dynamic Lighting and God Rays on, Sun Rays off, lamps on Auto (lit only at night); every file in
+  `presets/` is in that list.
+- Not checked: maps other than University and Downtown, by hand with a pad, a packed playtest build (the packed path is the glow
+  paint's, unchanged).

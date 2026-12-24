@@ -183,9 +183,20 @@ if(WIN32 AND SKATE3_BUILD_DECK_VIEWER) # skate3_modding is built with the deck v
   if(SKATE3_HAVE_GAME_FILES)
     # Graphics Overhaul's shipped looks next to the exe (as the deck viewer's copy; the check loads one)
     add_custom_command(TARGET skate3_mods_check POST_BUILD
+      COMMAND "${CMAKE_COMMAND}" -E rm -rf "$<TARGET_FILE_DIR:skate3_mods_check>/mods/graphics-overhaul/looks"
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_LIST_DIR}/../../modding/data/graphics-overhaul"
               "$<TARGET_FILE_DIR:skate3_mods_check>/mods/graphics-overhaul/looks")
     add_test(NAME mods_builtin COMMAND skate3_mods_check)
+  endif()
+  # ==== item scrolling ==== Edit Skater's Hair row with its real movie and the live builder, on a made-up slow disk
+  add_executable(skate3_item_scroll_tests item_scroll_tests.cpp)
+  target_link_libraries(skate3_item_scroll_tests PRIVATE skate3_modding skate3_assets skate3_debug_viewer skate3_replay_editor Xinput winmm)
+  target_compile_definitions(skate3_item_scroll_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+  if(MSVC)
+    target_compile_options(skate3_item_scroll_tests PRIVATE /bigobj)
+  endif()
+  if(SKATE3_HAVE_GAME_FILES)
+    add_test(NAME item_scroll COMMAND skate3_item_scroll_tests)
   endif()
 endif()
 # RenderWare Audio Core and the EA middleware on it: a C++ port of Wispp's skate2-audio (research/AUDIO_CORE_PORT.md).

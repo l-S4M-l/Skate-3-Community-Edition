@@ -263,7 +263,7 @@ public:
             }
             skate3::viewer::audio::ReplaySound::get().feed(this, voices.data(), FRAME_SAMPLES, 2, "rwac_voices");
         }
-        for (auto& [id, source] : host_sources_) source(std::span<float>(mix));
+        if (!voices_only) for (auto& [id, source] : host_sources_) source(std::span<float>(mix));
         const float gain = std::bit_cast<float>(0x3f34fdf4u);
         for (std::size_t i = 0; i < FRAME_SAMPLES; ++i) {
             const float* f = mix.data() + i * 6; // FL FR C LFE SL SR
@@ -277,6 +277,8 @@ public:
     // engine lock is taken. Caller holds lock().
     void set_host_source(std::uint32_t id, std::function<void(std::span<float>)> fn) { host_sources_[id] = std::move(fn); }
     void clear_host_source(std::uint32_t id) { host_sources_.erase(id); }
+    // ==== replay sound ==== a copy that re-runs a ride for its sound alone (--render-sound): what the live recording holds, no ambience.
+    inline static bool voices_only = false; // set at start
 
 private:
     std::atomic<bool> world_open_{true};

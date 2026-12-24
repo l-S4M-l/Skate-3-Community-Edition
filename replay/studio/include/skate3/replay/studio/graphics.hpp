@@ -12,10 +12,28 @@
 #include "skate3/replay/studio/json.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace skate3::replay::studio {
+
+// The settings the overhaul got after the Graphics tab was made (2026-12-24), in the same units. Defaults: the mod's own.
+struct OverhaulExtras {
+    bool baked_reflections = false;  // with live reflections off: the baked cube maps (off: the game's own)
+    float lamp_hue = -1.f, lamp_saturation = 1.f, lamp_value = 1.f; // the lamps' picked colour; hue < 0 = none (their temperature)
+    float fog_density = 1.f, fog_start = 60.f, fog_brightness = 1.f; // x the fog's own, metres, x its own
+    int fog_tint = 0;                // render::host_fog_tints
+    float sun_rays = 0.f, god_rays = 0.f; // 0 off .. 2
+    bool dof = false;
+    int dof_focus = 0;               // 0 the skater, 1 dof_distance
+    float dof_distance = 10.f, dof_strength = .6f, dof_range = 4.f; // metres, 0.15..1.5, metres
+    bool dof_in_front = false;
+    bool water_shader = true, water_ocean = true;
+    int water_reflection_detail = 2; // 0 low .. 3 ultra
+    bool water_fine_waves = true, water_shore_foam = true, water_caustics = true, water_glitter = true, water_whitecaps = true, water_crest_light = true;
+    bool operator==(const OverhaulExtras&) const = default;
+};
 
 // The Graphics Overhaul's settings (assets::HostGraphics without the debug camera and the mouse lock). Defaults: the mod's own.
 struct OverhaulSettings {
@@ -37,6 +55,7 @@ struct OverhaulSettings {
     int fog = 1;                     // 0 off, 1 light, 2 medium, 3 heavy
     float light_bloom = 1.f;         // 0..2
     int foliage_season = 0;          // 0 original, 1 spring, 2 summer, 3 autumn, 4 winter, 5 cherry blossom
+    std::optional<OverhaulExtras> more; // none (an edit from before 2026-12-24): these stay the game's own, as they did
     bool operator==(const OverhaulSettings&) const = default;
 };
 

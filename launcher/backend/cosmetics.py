@@ -19,6 +19,7 @@ from typing import Any, Callable, Iterable
 
 from .errors import ValidationError
 from .game_folder import gamedata_of
+from .storage import retry
 
 COSMETICS_TYPE = "cosmetics_texture"
 COSMETICS_FOLDER = "cosmetics"          # in gamedata\ (cosmetics_folder), beside skate 3.exe in an older folder
@@ -564,8 +565,13 @@ def sync_pack_folder(target: Path, mods_root: Path, enabled: Iterable[tuple[str,
                  "note": "Managed by the Skate 3 Community Edition launcher: it is replaced or removed at the next launch."},
                 indent=2) + "\n", encoding="utf-8")
             if destination.exists():
-                os.replace(destination, old)
-            os.replace(stage, destination)
+                retry(os.replace, destination, old)
+            try:
+                retry(os.replace, stage, destination)
+            except OSError:
+                if old.exists():
+                    retry(os.replace, old, destination)
+                raise
         finally:
             shutil.rmtree(stage, ignore_errors=True)
             shutil.rmtree(old, ignore_errors=True)
