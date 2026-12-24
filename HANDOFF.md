@@ -22,6 +22,20 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+LIGHTS ON SKATE 2'S BILLBOARDS NO LONGER TURN INTO WHITE SPLATS IN SNOW (2026-12-24, branch `claude/snow-on-glows-7a0dfc` from main
+  2a1ab563, worktree snow-on-glows-7a0dfc; user, with a picture with the Overhaul on and one with it off: "neeed a new chat for a fix to this
+  2nd pic is overhaull off"). research/SHADER_LEAN.md 38, research/modding/WEATHER.md "Light cards take no weather".
+- Cause: the Overhaul's steps in map.frag took Skate 2's flares (HOST family 43) for ground: the flare's quad lies flat, face up. Snow, rain
+  water, lightning and fog added their light to its whole spiky outline, and the night sky dimmed the light itself.
+- Fix: one rule, `glow_card` (41, 42, 43 and Skate 1's flares, new family 46): no weather, shade, live light or night tint, and fog only
+  takes their light away. So at night New San Van's and Skate 1's flares are bright again (Skate 1's had nearly gone out).
+- Checked: before / after stills in clear, snow, heavy snow, rain, lightning, fog and night, sent to the user; Overhaul off 0 pixels
+  differ (New San Van, Skate 1); all targets built, no compiler warnings; ctest 275 / 275; validation clean; no GPU cost to be seen.
+- TRAP: a build made on this PC has none of Skate 1's and Skate 2's shader programs, and this fault does not show without them. Configure
+  with `-DSKATE2_RENDER_BIG=<skate 2 data>/big/render.big -DSKATE1_RENDER_BIG=<skate 1>/big/render.big` for work on those two worlds.
+- NOT checked: the user's own billboard (another one of the same kind was used), online, HDR, DLC Parkade's four flares (the pack is not here),
+  Skate It in a picture (it has no such materials), Skate 1's flares under open sky in snow (all those looked at hang under a roof).
+- State: committed on the local branch, NOT pushed (waiting for the user's word). In no playtest yet.
 SAVE DEMO IN THE REGULAR REPLAY EDITOR (2026-12-24, same branch and worktree as Quick Export below, a commit of its own; user:
   "can u also add a save demo button under save replay"). docs/DEMOS.md "Save Demo".
 - A row under Save Replay: the whole recording as `<map>-<date>-<time>.s3demo` in the demos folder (the bytes Save Replay packs;

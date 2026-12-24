@@ -51,6 +51,9 @@ inline constexpr std::uint32_t host_family_skate_it_water = 44u;
 // ==== skate it world ==== a Skate It video screen (a material whose albedo is "__video_screen": the jumbotron): map.frag takes the post
 // gain back from the frame before, so it shows as the Wii's EFB copy does
 inline constexpr std::uint32_t host_family_skate_it_screen = 45u;
+// ==== glow cards ==== Skate 1's flares and light cones (effects glare / lightcone): light as 41 .. 43 are, but blended by their alpha
+// (its effects' SRC_ALPHA / INV_SRC_ALPHA, in the sorted blend list); shaded by their own programs
+inline constexpr std::uint32_t host_family_light_card = 46u;
 
 namespace visual_material_flags {
 inline constexpr std::uint32_t decal_clamp = 1u << 0;   // INFERRED by the Rust writer (non-tileable decals)
