@@ -22,6 +22,20 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+ONE BUILD FOR THE 0.3.8 AND THE 0.3.9 SERVER (2026-12-24, branch `online-039` from CE main aac24e6b, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-tournament`; online session; user: "pulldown wispps new code in 3.9 and then make a playtest that can run on
+  3.9 and current like we did before"). research/ONLINE.md "The switch-over build".
+- GitHub main 9ec98a5e merged first (6e3c68e8): Wispp's own 0.3.9 port (99a5d7da, his entries below) and Drifty's commits around it. Only
+  HANDOFF.md clashed. The Skate 2 port's 0.3.9 physics fixes were all here already (`physics-parity`, `truck-drive-lag`), nothing to port.
+- The build signs in as 0.3.9 and, refused there (refuse::BUILD), once more as 0.3.8. The protocol number is 20 in both.
+- On a 0.3.8 server it offers what v.0.5.1 does (`challenges_before_039`): there the revert spots, the Hall of Meat battles and the Death
+  Races stay this port's own games and Skate 2's own races are not offered. 0.3.9's shared ones would meet older builds that score a
+  revert spot as a manual map. And chat takes plain letters only: a 0.3.8 server drops a player who sends an accented one.
+- THIS BUILD ONLY: remove every line that names SKATE3_ONLINE_FALLBACK_RELEASE_VERSION once the official server runs 0.3.9.
+- The build copies Graphics Overhaul's shipped looks into an emptied folder: `driftys-look.txt`, renamed in dd661e5c, stayed beside its new
+  file and `mods_builtin` failed in every build folder older than that.
+- Checked: ctest (273 of 274, then `mods_builtin` and the online tests again after that fix, all pass). `skate3_online_probe` against local
+  servers: 0.3.9 signs in at once, 0.3.8 on the second try. NOT checked: two games together (the user was playing), the official server.
 CUSTOM ITEMS SHADOWBAN: A MARKED PLAYER'S CUSTOM STUFF REACHES NO ONE (2026-12-23, branch `item-shadowban` from CE main 7fb99742,
   worktree `.CLAUDE WORKSPACES\skate3-ce-tournament`; online session; user: "allow us to mark a player to not be allowed to show custom stuff
   like textures meshes")

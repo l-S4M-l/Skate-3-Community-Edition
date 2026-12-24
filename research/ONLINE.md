@@ -1914,6 +1914,17 @@ Also since the merge:
   (collisions 683 + 763), pop + L4, Class_Flips per trick part, inverted catches 1163 / 1159, Treatments.abk samples 17 / 16
   (Skate 2's pre-land whoosh), the flick-out scrape 97, catches 1115 / 1112, the wheel hit, L4 land.
 
+## The switch-over build: 0.3.9 and 0.3.8 servers (2026-12-24)
+
+One build for the time around the official server's update, as 02b932cc was for 0.3.7 -> 0.3.8. Both releases speak protocol 20, so only the build
+secret differs: a server refuses the other release's with `refuse::BUILD`, and `run_client` then connects once more with 0.3.8's
+(`fallback_build`, `ClientEvent::fallback` on the sign-in). The section below rests on "0.3.8 and 0.3.9 builds never share a server"; this build
+breaks that, so on a 0.3.8 server the session swaps two things (`Session::old_server`):
+- its challenge list, before it tells the server its content: `challenges_before_039`, v.0.5.1's keys for the revert spots, the Hall of
+  Meat battles and the Death Races;
+- its chat letters: none past ASCII (a 0.3.8 server drops the connection that sends one).
+Proposals and Custom Physics need nothing: a server without them never says their option. Remove it all with 0.3.8.
+
 ## Revert maps, Hall of Meat battles and Death Races shared with the Skate 2 port (2026-12-23, release 0.3.9)
 
 User: Library Exit and the spots like it, Hall of Meat and the Death Races must be playable between both games.

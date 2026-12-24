@@ -4567,6 +4567,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // ==== online ==== the games the Skate 2 port offers over SKATE 2's scripts (missions/skate2_challenge.hpp, the Rust port's
             // filters): with the user's Skate 2 data and the type switched on they take the retail key, in place of this port's own
             // game of the same spot, and the round host runs the grafted Skate 2 graph (both ports' players meet in them).
+            const auto online_own_list=online_list;std::vector<std::string> online_revert_spots; // for a 0.3.8 server (challenges_before_039)
             if(!online_skate2_types.empty()&&online_skate2_types!="none")try{
                 const auto online_s2_big=online_facts::Skate2Tricks::find_db_big();
                 if(!online_s2_big)std::cout<<"ONLINE no Skate 2 data found (config.ini skate2_data = the folder holding data/db/db.big, or a \"skate 2 data\" folder beside the game's): S.K.A.T.E., Spot Battle, Hall of Meat and Death Race are games of this port's own, not shared with Skate 2 port players"<<(online_skate2_asked?" (--online-skate2 needs it)":"")<<"\n";
@@ -4585,7 +4586,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         // base game's other plain Spot Battles: a landed trick banks at its landing even into a manual) runs by that rule in
                         // both games since the Skate 2 port's 0.3.9 (it took them for manual maps until then, so they were kept apart here).
                         if(g.game_type==53)if(const auto online_rec=online_db.challenge(g.name))if(const auto online_rule=online_db.manuals_are_connectors(*online_rec);online_rule&&!*online_rule)
-                            online_revert_shared+=(online_revert_shared.empty()?"":", ")+g.name;
+                            {online_revert_shared+=(online_revert_shared.empty()?"":", ")+g.name;online_revert_spots.push_back(g.name);}
                         // ==== Rock Blocks (Manual) ==== the retail record lets manuals connect in the whole spot, so the shared game stands in the
                         // "(Manual)" row's place; the "(Revert)" row is this port's own and stays
                         const auto online_variant=std::find_if(party_play::kManualVariants.begin(),party_play::kManualVariants.end(),[&](const auto& online_v){return g.game_type==53&&online_v.game==g.name;});
@@ -4743,7 +4744,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(online_cc||online_cc_missing)std::cout<<"ONLINE "<<online_cc<<" challenge pack games (Community Edition players with the same pack)"
                     <<(online_cc_missing?", "+std::to_string(online_cc_missing)+" left out: their world's map is not installed":std::string())<<'\n';}
             std::cout<<"ONLINE "<<online_list.size()<<" challenges playable online (from the game's challenge bank)\n";
-            online_play::Session::instance().set_challenges(std::move(online_list));
+            auto online_before=online_play::challenges_before_039(online_list,online_own_list,online_revert_spots);
+            online_play::Session::instance().set_challenges(std::move(online_list),std::move(online_before));
         }catch(const std::exception& e){std::cout<<"ONLINE no online challenges: "<<e.what()<<'\n';}
 #endif
         // ==== worlds ==== every world and its map (viewer/examples/world_directory.hpp): the folder next to this map, every map folder
@@ -20941,7 +20943,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // it; with SKATE3_ONLINE_SHOTS=<dir> a PNG of the prompt (chat_prompt.png) and of the event log after it (chat_view.png).
                 {
                     auto& online_chat=online_play::Session::instance();
-                    if(!menu->chat_accepted)menu->chat_box().letters(skate3::online::CHAT_LETTERS);
                     if(!menu->chat_accepted)menu->chat_accepted=[](const std::string& online_typed){
                         const auto online_first_char=online_typed.find_first_not_of(' ');
                         if(online_first_char==std::string::npos)return;
@@ -20963,6 +20964,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             if(!online_chat_shots.empty())viewer.request_screenshot(std::filesystem::path(online_chat_shots)/"chat_view.png");
                             std::cout<<"ONLINE chat test done: "<<menu->chat_box().lines()<<" line(s) in the chat box:"<<menu->chat_box().describe()<<'\n';online_chat_test_step=3;}
                     }
+                    if(online_chat_open_now)menu->chat_box().letters(online_chat.chat_letters());
                     if(online_chat_open_now&&online_chat.enabled()&&online_chat.chat_enabled()&&!menu->active()&&!menu->freeskate_open()&&!menu->typing()&&!debug_cam&&!scene_picker)
                         if(menu->open_chat())std::cout<<"ONLINE chat prompt open\n";
                 }
