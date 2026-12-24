@@ -123,6 +123,7 @@ struct FixupSettings {
     // 82FD55F8 is the edgeless-triangle threshold that 8275D610 can overwrite.
     std::uint32_t face_tolerance{};
     std::uint32_t edgeless_face_tolerance{};
+    bool bends_disabled_corners{true}; // 82AD2E00; Skate 2 (8292D550) drops every contact at such a corner
 };
 struct ContactPairWords { VectorWords a{}, b{}; };
 

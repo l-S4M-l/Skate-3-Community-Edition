@@ -74,14 +74,10 @@ struct WallLineInput {
     V deck_position{};     // Processed112 (BoardToolkit deck[3], the input-phase deck translation)
     float time{};          // Processed2752 (time on ground)
 };
-// 82C01F10: endpoints 208 / 224 cleared every call, byte 291 enabled only for these gates.
-inline std::optional<WallLine> wall_probe(const WallLineInput& in) {
-    if (!(in.state == 100u || in.state == 101u) || !(std::fabs(in.contact_normal[1]) < 0.5f) ||
-        !(dot3(in.skater_up, in.contact_normal) > bits(0x3F35C28Fu)) || !(in.time > bits(0x3C23D70Au)))
-        return std::nullopt;
-    const V& n = in.contact_normal;
-    const V start{std::fma(n[0], 0.05f, in.deck_position[0]), std::fma(n[1], 0.05f, in.deck_position[1]),
-                  std::fma(n[2], 0.05f, in.deck_position[2]), 0.f};
+// 4 m down the wall from a point off the deck.
+inline WallLine wall_line(const V& n, const V& deck_position, float off_wall) {
+    const V start{std::fma(n[0], off_wall, deck_position[0]), std::fma(n[1], off_wall, deck_position[1]),
+                  std::fma(n[2], off_wall, deck_position[2]), 0.f};
     const V first = cross(V{0.f, 1.f, 0.f, 0.f}, V{n[0], n[1], n[2], 0.f});
     V down = cross(first, V{n[0], n[1], n[2], 0.f});
     const float squared = dot3(down, down);
@@ -89,6 +85,13 @@ inline std::optional<WallLine> wall_probe(const WallLineInput& in) {
     const float magnitude = squared == 0.f ? 0.f : squared * inverse;
     down = magnitude > bits(0x358637BDu) ? V{down[0] * inverse, down[1] * inverse, down[2] * inverse, 0.f} : V{};
     return WallLine{start, {std::fma(down[0], 4.f, start[0]), std::fma(down[1], 4.f, start[1]), std::fma(down[2], 4.f, start[2]), 0.f}};
+}
+// 82C01F10: endpoints 208 / 224 cleared every call, byte 291 enabled only for these gates.
+inline std::optional<WallLine> wall_probe(const WallLineInput& in) {
+    if (!(in.state == 100u || in.state == 101u) || !(std::fabs(in.contact_normal[1]) < 0.5f) ||
+        !(dot3(in.skater_up, in.contact_normal) > bits(0x3F35C28Fu)) || !(in.time > bits(0x3C23D70Au)))
+        return std::nullopt;
+    return wall_line(in.contact_normal, in.deck_position, 0.05f);
 }
 
 // ============================================================ riding_outputs/probes.rs (wall half)
@@ -179,6 +182,42 @@ inline gr::WallRideSettings load_wall_ride_settings(const anim::StockCollections
     s.auto_jump_y_down_scalar = feet("WallRideAutoJumpYDownScalar");
     s.auto_jump_force = feet("WallRideAutoJumpForce");
     return s;
+}
+
+// ============================================================ ==== skate 1 / 2 physics ==== Skate 2 8297E208
+// Skate 2's wall ride (RECOVERED from the listing). Against 82D93DF0: the wall line is cast here, in the same tick; the wall holds the
+// board up also when that line finds no floor within 4 m; the auto jump has no second way in (just off the wall, slower than 3 m/s); and
+// any fall speed along the wall is scaled for it, not only up to 6 m/s. `frame` brings the two times only.
+struct Skate2WallRide {
+    float max_wall_y{}, min_up_dot{}, off_wall{};
+    static Skate2WallRide load(const anim::StockCollections& d) {
+        return {d.own().real("physics_feet", "default", "WallRideMaxWallY"), d.own().real("physics_feet", "default", "Hash_19C804C3E3E2B566"),
+                d.own().real("physics_trajectory", "default", "WallRideTestDist")};
+    }
+};
+template <class ThinLineQuery>
+gr::GroundContactResponse skate2_wall_ride_response(const gr::WallRideSettings& s, const Skate2WallRide& own, const WallRidePhysical& p,
+                                                    const V& deck_position, const gr::GroundContactFrame& frame, const V& previous_velocity,
+                                                    ThinLineQuery&& query) {
+    gr::GroundContactResponse r;
+    r.vector_2688 = previous_velocity;
+    if (!(std::fabs(p.board_normal[1]) < own.max_wall_y) || !(dot3(p.up, p.board_normal) > own.min_up_dot)) return r;
+    const float on_ground = frame.scalar_2752, on_wall = std::fmax(frame.scalar_2756, 0.f); // state +176, 0 while off the wall
+    r.active_2731 = true;
+    r.tag_16_force.force_world = {0.f, -((s.anti_gravity_vs_time.evaluate(on_ground) * p.board_mass) * p.gravity), 0.f};
+    if (!((on_ground > 0.01f && p.contact_count > 0) || on_ground > s.foot_force_time)) return r;
+    const WallLine line = wall_line(p.board_normal, deck_position, own.off_wall);
+    const auto floor = query(line.start, line.end);
+    if (!floor) return r;
+    const float height = std::fma(p.velocity[1], s.velocity_time_to_consider, std::fabs(floor->point[1] - line.start[1]));
+    if (!(dot3(floor->normal, p.board_normal) < s.max_dot_floor_wall && (height < s.auto_jump_height || on_wall > s.max_time))) return r;
+    r.animated_board_2708 = true;
+    const float into_normal = dot3(p.board_normal, p.velocity);
+    V tangent{};
+    for (std::size_t i = 0; i < 4; ++i) tangent[i] = p.velocity[i] - p.board_normal[i] * into_normal;
+    if (tangent[1] < 0.f) tangent[1] *= s.auto_jump_y_down_scalar;
+    for (std::size_t i = 0; i < 4; ++i) r.vector_2688[i] = std::fma(p.board_normal[i], s.auto_jump_force, tangent[i]);
+    return r;
 }
 
 // ============================================================ launch.rs / ground_exit.rs
@@ -279,10 +318,12 @@ struct RidingOutputs {
     WallProbe probe;                    // the sixth query
     V retained_normal_192{0.f, 1.f, 0.f, 0.f}; // SkateboardReset 82C05F50 clears 192..208, sets 196 = 1
     gr::WallRideSettings wall_ride;
+    std::optional<Skate2WallRide> skate2_wall_ride; // ==== skate 1 / 2 physics ==== set only with Skate 2's numbers
     float maximum_ground_angle_degrees{}; // physics_reckoning MaxAllowedGroundNormalFromUp
     static RidingOutputs load(const anim::StockCollections& d) {
         RidingOutputs o;
         o.wall_ride = load_wall_ride_settings(d);
+        if (d.physics_set() == PhysicsSet::skate2) o.skate2_wall_ride = Skate2WallRide::load(d);
         o.maximum_ground_angle_degrees = d.real("physics_reckoning", "default", "MaxAllowedGroundNormalFromUp");
         return o;
     }

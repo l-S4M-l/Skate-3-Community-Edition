@@ -25,6 +25,7 @@ namespace skate3::anim::input {
 
 // Explicit per-tick host inputs; nothing is defaulted from evidence-free values.
 struct ListenerContext {
+    PhysicsSet physics_set = PhysicsSet::skate3; // whose Fill: TU3 825999F0 or Skate 2 824E49D8
     float timestep{};                       // actor timestep (Derived timers)
     MagnitudeHeldSettings magnitude_held;   // inputlistener 1F3C1C1C68AF4C23
     bool state_502{}, state_104{};          // bumper arbitration states

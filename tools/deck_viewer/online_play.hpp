@@ -24,6 +24,7 @@
 #include "skate3/assets/skate_it_world.hpp" // ==== skate it world ==== world_of
 #include "online_hud_record.hpp"
 #include "online_items.hpp" // ==== online ==== custom items between players
+#include "physics_choice.hpp" // ==== skate 1 / 2 physics ==== the session's physics set
 #include "skate3/render/camera.hpp"
 #include "presentation_helpers.hpp"
 
@@ -52,6 +53,7 @@ namespace online_play {
 
 namespace net = skate3::online;
 using Mat4 = skate3::render::Mat4;
+using skate3::PhysicsSet;
 
 inline constexpr std::size_t max_remotes = net::MAX_PLAYERS - 1; // the other players of a full game
 
@@ -1402,6 +1404,17 @@ public:
     // the current server version and will just show up when the server updates and allows it").
     bool custom_physics() const { return in_game_ && custom_physics_; }
     bool custom_physics_offered() const { return in_game_ && custom_physics_known_; }
+    // ==== skate 1 / 2 physics ==== (research/PHYSICS_SET_OPTION.md) whose physics everyone in this game skates on: the host's Host Actions >
+    // Physics, Skate 3's until it is changed. The server keeps a game on another set to the players whose connect said they can run it. One
+    // without the option never says a set: Skate 3's, and no such line (as Custom Physics).
+    PhysicsSet physics_set() const { return in_game_ ? physics_set_ : PhysicsSet::skate3; }
+    bool physics_set_offered() const { return in_game_ && physics_set_known_; }
+    // What this PC can run, told at the next connect (before configure).
+    void set_physics_here(const physics_choice::Here& here) { physics_here_ = here; }
+    // The host picks; the server's ChallengeOption answers: the new set to everyone, or the one the game still has to the host alone.
+    void ask_physics_set(PhysicsSet set) {
+        if (set != physics_set() && set_challenge_option(net::option::PHYSICS_SET, static_cast<std::uint32_t>(set))) physics_set_asked_ = set;
+    }
     bool challenge_ended() const { return challenge_ended_; }
     // For the round host (main.cpp): a player waits to join the Spot Battle in play, the host ended the challenge, the
     // state the battle about to load starts from, the round's user ids by player index.
@@ -1914,7 +1927,7 @@ public:
     // ==== online ==== custom items between players (online_items.hpp): the game sets its own items and what it has, and takes what came.
     online_items::Exchange& items() { return items_; }
     bool items_granted() const { return items_granted_; }
-    // SKATE3_ONLINE_NO_ITEMS=1 does not ask the server for them (a connection as every build's before them).
+    // SKATE3_ONLINE_NO_ITEMS=1 asks the server for nothing (a connection as every build's before them).
     static bool ask_items() {
         static const bool no = [] { char* e = nullptr; std::size_t n = 0; const bool v = _dupenv_s(&e, &n, "SKATE3_ONLINE_NO_ITEMS") == 0 && e && *e == '1'; std::free(e); return v; }();
         return !no;
@@ -2000,7 +2013,9 @@ private:
         server_ = settings_.server.empty() ? std::string(net::default_server()) : settings_.server;
         const net::Build build = net::release_build();
         std::cout << "ONLINE connecting to " << server_ << " as " << nickname_ << " (build " << build.id() << (build.is_development() ? ", no release key: a release server will refuse it" : "") << ")\n";
-        client_ = std::make_unique<net::Client>(server_, nickname_, std::string(net::game_version()), build, ask_items());
+        client_ = std::make_unique<net::Client>(server_, nickname_, std::string(net::game_version()), build,
+            !ask_items() ? 0u : net::items::FEATURE_ITEMS | net::items::FEATURE_TOURNAMENT // ==== skate 1 / 2 physics ==== and which this PC can run
+                | (physics_here_.can_run(PhysicsSet::skate2) ? net::items::FEATURE_SKATE2_PHYSICS : 0u) | (physics_here_.can_run(PhysicsSet::skate1) ? net::items::FEATURE_SKATE1_PHYSICS : 0u));
         items_granted_ = false;
         signed_in_ = in_game_ = false;
         list_requested_ = joined_requested_ = false;
@@ -2541,6 +2556,9 @@ private:
             items_manifest_at_ = -10.0;
             infinite_rounds_ = false; // ==== online 0.3.6 ==== the server says the game's options after GameJoined
             custom_physics_ = custom_physics_known_ = false;
+            physics_set_ = PhysicsSet::skate3; // ==== skate 1 / 2 physics ====
+            physics_set_known_ = false;
+            physics_set_asked_.reset();
             lobby_code_ = 0; // ==== lobby codes ==== the host hears it after this
             tournament_.reset(); // ==== tournament ==== the server sends its state after this
             code_join_ = false;
@@ -2635,6 +2653,19 @@ private:
                 custom_physics_known_ = true;
             }
             std::cout << "ONLINE challenge option " << int(m.code) << " = " << m.value << '\n';
+            if (m.code == net::option::PHYSICS_SET && in_game_) { // ==== skate 1 / 2 physics ====
+                const auto set = static_cast<PhysicsSet>(std::min<std::uint32_t>(m.value, 3)); // (3: a set this build does not know, which can_run refuses)
+                const auto asked = std::exchange(physics_set_asked_, std::nullopt);
+                if (!physics_here_.can_run(set)) { // the server lets no such player in: never skate on other physics than the rest
+                    say("That game uses physics this game cannot run");
+                    leave_game();
+                    break;
+                }
+                if (set != physics_set_) events_.push_back({"", "", "Everyone in this session skates on " + physics_choice::name(set) + " physics."});
+                else if (asked && *asked != set) events_.push_back({"", "", "Not every player here can use " + physics_choice::name(*asked) + " physics."});
+                physics_set_ = set;
+                physics_set_known_ = true;
+            }
             break;
         case Kind::ChallengeEnded:
             challenge_ended_ = challenge_end_event_ = true;
@@ -3214,6 +3245,10 @@ private:
     std::optional<std::string> sign_in_notice_;
     bool infinite_rounds_ = false, challenge_ended_ = false, joining_wanted_ = false; // 0.3.6 (ChallengeOption / Ended / Joining)
     std::uint32_t round_lock_ = 0;
+    PhysicsSet physics_set_ = PhysicsSet::skate3; // ==== skate 1 / 2 physics ==== ChallengeOption PHYSICS_SET (known: the server has the option), what the host asked for
+    bool physics_set_known_ = false;
+    std::optional<PhysicsSet> physics_set_asked_;
+    physics_choice::Here physics_here_;
     bool custom_physics_ = false, custom_physics_known_ = false; // ==== custom physics ==== ChallengeOption CUSTOM_PHYSICS (known: the server has the option)
     std::vector<std::uint8_t> carry_; // ChallengeCarry: the state the next Spot Battle loads with
     bool challenge_end_event_ = false;

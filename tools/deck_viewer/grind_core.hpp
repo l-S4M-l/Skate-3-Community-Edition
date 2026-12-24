@@ -181,6 +181,9 @@ struct InvestigationInput {
     V start{}, end{}, reference{};
     std::optional<V> optional_probe;
     float deck_center_to_truck{};
+    // Skate 2's lines around an edge (82AE9C90): the short ones reach 7 cm up and down instead of 4 cm, and there is neither
+    // the line across just above the edge nor the one straight down.
+    bool skate2_lines = false;
 };
 struct Probe {
     V start{}, end{};
@@ -283,6 +286,7 @@ V airborne_velocity(std::uint32_t kind, const V& direction, const V& normal, con
 // control.rs
 struct Control {
     float yaw{}, pitch{};
+    bool translation_by_truck = false; // the games before Skate 3: a 5-0 turns the other way with the stick on the back truck
     void update(std::uint32_t kind, const V& board_forward, const V& normal, bool front, bool switched, bool hanging_back,
                 float translation, float nudge, float up_down, float grab_min_height);
 };
@@ -303,6 +307,9 @@ struct GrindAssistLimits {
     std::array<float, 4> ledge_scalars{};
     float tip_scalar{}, maximum_adjust_angle{};
     std::array<float, 2> deck_dimensions{};
+    // S2 82B8F088: no gate on a rail below the natural landing or a steep one, no lock floor, and the penalty reads the
+    // plain distance (S2 82B8E640), so no effective lock is reported.
+    bool skate2 = false;
 };
 std::vector<std::size_t> trajectory_box_filter(const std::vector<std::size_t>& indices, const std::vector<Primitive>& primitives,
                                                const V& takeoff);
@@ -315,10 +322,11 @@ std::optional<V> admitted_displacement(const trajectory::Prediction& prediction,
                                        const Primitive& edge, const V& reference_velocity, const V& processed_592,
                                        const GrindSurfaceEvidence& surface, const GrindAssistLimits& limits,
                                        std::optional<float>& effective_lock_distance);
-V grind_landing_normal(const V& direction, const V& velocity, const V& support, float velocity_scalar, float maximum_angle_degrees);
+V grind_landing_normal(const V& direction, const V& velocity, const V& support, float velocity_scalar, float maximum_angle_degrees,
+                       bool skate2 = false); // S2 82B8F858 keeps the lean along the rail (no 82C1E170)
 void apply_admitted_target(trajectory::Prediction& prediction, const GrindTrajectoryCandidate& candidate, const V& correction,
                            const V& support_normal, const V& reference_velocity, float maximum_adjust,
-                           float landing_velocity_scalar, float landing_max_angle);
+                           float landing_velocity_scalar, float landing_max_angle, bool skate2 = false);
 
 // ---- physics/grind_forces.rs ----
 namespace forces {

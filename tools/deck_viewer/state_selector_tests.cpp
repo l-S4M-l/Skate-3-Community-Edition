@@ -117,6 +117,24 @@ void selector_tests() {
         frame.processed.flags_2476 = 0x80u;
         frame.processed.trajectory_collision_time_2772 = 0.04f;
         expect(s.calculate(State::KnownAir, frame), State::WipeoutGround, "known air dismount before landing");
+        s.skate2 = true;
+        expect(s.calculate(State::KnownAir, frame), State::BipedAir, "Skate 2: known air dismount before landing");
+    }
+    { // ==== skate 1 / 2 physics ==== Skate 2's 82BA2178: the landing 82BA29F8 and the ticks in the air 82BA2380
+        StateSelector s;
+        auto frame = input(200);
+        frame.processed.flags_2468 = 0x10000u;
+        frame.processed.flags_2472 = 0x8000u;
+        frame.processed.state_timer_2664 = 0.05f;
+        expect(s.calculate(State::KnownAir, frame), State::GroundAnimation, "landing in the danger zone");
+        s.skate2 = true;
+        expect(s.calculate(State::KnownAir, frame), State::PhysicsGround, "Skate 2: landing in the danger zone");
+        frame.processed.flags_2468 = frame.processed.flags_2472 = 0u;
+        s.air_frames = 399;
+        (void)s.calculate(State::PhysicsAir, frame);
+        require(!s.request_teleport, "Skate 2: 400 ticks in the air");
+        (void)s.calculate(State::PhysicsAir, frame);
+        require(s.request_teleport, "Skate 2: 401 ticks in the air");
     }
     { // physics_air_collision_resolves_before_the_grind_candidate_path
         StateSelector s;

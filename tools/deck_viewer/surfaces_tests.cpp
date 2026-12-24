@@ -452,6 +452,14 @@ void unit_tests() {
     expect(sf::choose_surface({14, 14, 15, 0}, {true, true, true, true}, false) == 1u, "14 / 15 never win");
     expect(sf::choose_surface({0, 0, 0, 0}, {true, true, true, true}, false) == 1u, "no hit -> smooth");
     expect(sf::choose_surface({2, 2, 2, 2}, {true, true, true, true}, true) == 12u, "water flag");
+    // S2 82983410 is the same vote over the touching wheels' own surfaces (0 = in the air): rough ground under a lifted board does not count.
+    expect(sf::choose_surface({2, 2, 2, 2}, {false, false, false, false}, false) == 2u, "Skate 3 keeps the ground below");
+    expect(sf::choose_surface({0, 0, 0, 0}, {false, false, false, false}, false) == 1u, "Skate 2: smooth");
+    expect(sf::skate2_blocks_tricks_on_stairs(100u, false, 8u, 4.f, -0.5f), "Skate 2: no trick on stairs");
+    expect(!sf::skate2_blocks_tricks_on_stairs(100u, true, 8u, 4.f, -0.5f) && !sf::skate2_blocks_tricks_on_stairs(200u, false, 8u, 4.f, -0.5f) &&
+               !sf::skate2_blocks_tricks_on_stairs(100u, false, 1u, 4.f, -0.5f) && !sf::skate2_blocks_tricks_on_stairs(100u, false, 8u, 2.f, -0.5f) &&
+               !sf::skate2_blocks_tricks_on_stairs(100u, false, 8u, 4.f, 0.1f),
+           "Skate 2: tricks in a manual, in the air, off the stairs, slowly and on a landing");
     // publish_physical_outputs: replace_byte uses the byte's low bit.
     expect(sf::publish_physical_outputs(0xFFFF'FFFFu, 2, 1.f).flags_2488 == 0xBFFF'FFFFu, "replace_byte low bit");
     expect(sf::publish_physical_outputs(0u, 1, 1.f).flags_2488 == 0x4000'0000u, "replace_byte set");

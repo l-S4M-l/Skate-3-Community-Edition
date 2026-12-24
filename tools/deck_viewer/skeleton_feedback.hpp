@@ -176,6 +176,7 @@ struct SpecificContact {
 struct ContactFlags {
     bool material_6{}, noncompliant{}, compliant{} /* 4070 */, recovering{}, group_8{}, nonboard{}, ragdoll{}, conflicting{},
         impaled{}, has_impulse{} /* 4077 */, foot_board{}, material_10{}, material_11{}, material_12{}, any{};
+    bool world{}; // S2 8298AF98 mHitWorld (Skate 2's fall): the counted contacts that are not a vehicle, a pedestrian or the board
 };
 
 class CollisionFeedback {
@@ -269,7 +270,7 @@ public:
                 force *= in.ai_collision_scalar ? settings.ai_scalar : settings.skater_scalar;
                 maximum_skater_force = maximum(maximum_skater_force, force);
                 if (report.other_entity) other_skater = *report.other_entity;
-                flags.nonboard = true;
+                flags.nonboard = flags.world = true;
                 break;
             case 8:
                 flags.group_8 = true;
@@ -281,7 +282,7 @@ public:
                 flags.nonboard = true;
                 break;
             case 4: break;
-            default: flags.nonboard = true; break;
+            default: flags.nonboard = flags.world = true; break;
             }
             if (part > 0) {
                 record_force(report, is_specific, relative, force, weighted_force);
@@ -569,6 +570,7 @@ struct BoardGround {
     // by the wheel-line queries, but sourced from the actual physics reports).
     std::array<std::uint32_t, 4> wheel_audio_surfaces{};
     std::array<std::uint32_t, 3> part_audio_surfaces{};
+    std::array<std::uint32_t, 4> wheel_contact_surfaces{}; // S2 829829C0: the physics surface each touching wheel rests on, 0 = in the air
     // HOST switch (--host-board-own-contacts): the rider's own skeleton contacts count as board part contacts
     // (the reference's board_reports.rs routing, before the 82C07F38..7F4C entity test was ported).
     bool host_own_entity_contacts{};
@@ -598,6 +600,7 @@ struct BoardGround {
         valid_wheel_normals.fill(true);
         wheel_audio_surfaces = {};
         part_audio_surfaces = {};
+        wheel_contact_surfaces = {};
         float highest_y = -2.f;
         std::optional<std::size_t> highest_part;
         float minimum_projection = 1.f, maximum_projection = -1.f;
@@ -650,6 +653,7 @@ struct BoardGround {
                 contact.normal = report.normal;
                 contact.point = report.position;
                 contact.relative_velocity = report.relative_linear_velocity;
+                if (i < 4) wheel_contact_surfaces[i] = surface;
             }
             if (contact.normal[1] > highest_y) { highest_y = contact.normal[1]; highest_part = i; }
             contact.in_contact = true;

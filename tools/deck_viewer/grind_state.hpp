@@ -93,6 +93,9 @@ struct RuntimeSettings {
     PointGraph<8> tilt_vs_rotation{}, tilt_vs_slope{};
     float animated_board_threshold{};
     std::array<std::array<std::array<float, 2>, 3>, 5> vertical{}; // mode, jump group, [low, high]
+    // Skate 3 lets a tipslide on a ledge tip over the edge (82D420A0, 82D421B0) and ends it early when it stalls (the first
+    // test of 82D40DA0). Skate 2 has neither: 82B65D30 pushes the board off like the other slides do.
+    bool tipslide_tips_over = true;
     // ==== Realistic Mod ==== Krinsher's grind tunables on the PLAYER's grind (realistic_tuning.hpp; 1 = TU3, the arithmetic untouched)
     struct HostTuning {
         float friction = 1.f;      // x the friction ops' strengths (50 / 40 / 40 on a 50-50 ...): "Grind friction 2"

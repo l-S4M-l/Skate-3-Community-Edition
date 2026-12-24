@@ -111,10 +111,11 @@ std::vector<Intent> produce_riding(const DerivedControllerInput& controller, std
 // without bit 29, off a locked air trajectory). `pushing` = any final NewPush / Pushing after the automatic push and the
 // simultaneous-push suppression. The graph attaches it as the `NoInput` attribute (Processed2472 bit 23), which runs the
 // coasting friction's no-input timer (physics_friction NoInputTime / FrictionVsSpeed_NoInput).
-bool no_input(const DerivedControllerInput& controller, bool pushing, bool air_reckoning_active) {
+bool no_input(const DerivedControllerInput& controller, bool pushing, bool air_reckoning_active, PhysicsSet set) {
     const auto& words = controller.words();
     const auto held = [&](unsigned bit) { return (words[13] & (1u << bit)) != 0; };
-    const bool toggle = !air_reckoning_active && !held(29) && held(22);
+    // Skate 2's list (Fill 824E49D8) has no board toggle.
+    const bool toggle = set != PhysicsSet::skate2 && !air_reckoning_active && !held(29) && held(22);
     return !(axis(controller, 7) != 0.0f || axis(controller, 8) != 0.0f || axis(controller, 9) != 0.0f ||
              axis(controller, 10) != 0.0f || held(20) || pushing || axis(controller, 11) == 1.0f ||
              axis(controller, 12) == 1.0f || axis(controller, 11) > 0.0f || axis(controller, 12) > 0.0f || held(28) || toggle);
@@ -151,7 +152,8 @@ SteeringIntentions produce_steering(std::array<float, 2> left, std::uint32_t act
 }
 
 // ---- trick_intentions.rs ----------------------------------------------------
-std::vector<Intent> produce_trick(const DerivedControllerInput& controller, std::uint32_t actor_flags, bool rust_reference) {
+std::vector<Intent> produce_trick(const DerivedControllerInput& controller, std::uint32_t actor_flags, bool rust_reference,
+                                  PhysicsSet set) {
     const auto& words = controller.words();
     const float left_trigger = bits(words[11]);
     const float right_trigger = bits(words[12]);
@@ -183,7 +185,9 @@ std::vector<Intent> produce_trick(const DerivedControllerInput& controller, std:
     // (r24, 8259A57C..A5DC: B rose or RB rose), so pressing RB while B is held is a new catch.
     constexpr std::uint32_t b_button = 1u << 20, rb_button = 1u << 28;
     const auto rose = [&](std::uint32_t bit) { return (current_flags & bit) != 0 && (previous_flags & bit) == 0; };
-    if (rust_reference) {
+    // Skate 2 has neither name; published, B or RB held would turn its shuvits into kickflips (select_trick, 82BA1C30).
+    if (set == PhysicsSet::skate2) {
+    } else if (rust_reference) {
         constexpr std::uint32_t dark_flags = b_button | rb_button;
         if ((current_flags & dark_flags) != 0) emit("DarkCatch", 1.0f);
         if ((current_flags & dark_flags) != 0 && (previous_flags & dark_flags) == 0) emit("NewDarkCatch", 1.0f);
@@ -273,12 +277,12 @@ std::vector<Intent> produce_gameplay_gestures(const DerivedControllerInput& cont
 }
 
 // ---- grind_intentions.rs ----------------------------------------------------
-std::vector<Intent> produce_grind(const DerivedControllerInput& controller) {
+std::vector<Intent> produce_grind(const DerivedControllerInput& controller, PhysicsSet set) {
     const float left_x = axis(controller, 7);
     const float right_x = axis(controller, 9);
     const float right_y = axis(controller, 10);
-    // Skate 3 adds both X axes (Skate 2 825FB4C8 uses right X alone).
-    const float sum = left_x + right_x;
+    // Skate 3 adds both X axes; Skate 2 (retail 824E6178..824E6194) uses right X alone.
+    const float sum = set == PhysicsSet::skate3 ? left_x + right_x : right_x;
     const float lower = -1.0f - sum >= 0.0f ? -1.0f : sum;
     const float translation = 1.0f - lower >= 0.0f ? lower : 1.0f;
     std::vector<Intent> out;
@@ -290,7 +294,7 @@ std::vector<Intent> produce_grind(const DerivedControllerInput& controller) {
 
 // ---- wipeout_intentions.rs --------------------------------------------------
 std::vector<Intent> produce_wipeout(const DerivedControllerInput& controller, std::uint32_t actor_flags_1908,
-                                    std::uint32_t physical_flags_204) {
+                                    std::uint32_t physical_flags_204, PhysicsSet set) {
     const auto& words = controller.words();
     const std::uint32_t old_buttons = words[6];
     const std::uint32_t buttons = words[13];
@@ -304,7 +308,13 @@ std::vector<Intent> produce_wipeout(const DerivedControllerInput& controller, st
     // 8259BC7C..BCEC: both names always exist, including disabled zeros.
     const bool gesture = (physical_flags_204 & 0x80u) != 0;
     output.push_back({"WipeoutGestureX", gesture ? value(9) : 0.0f});
-    output.push_back({"WipeoutGestureY", gesture ? value(10) : 0.0f});
+    float gesture_y = gesture ? value(10) : 0.0f;
+    if (set == PhysicsSet::skate2) { // 824E51B8..824E5208: half of both triggers on top of right Y, clamped
+        const float sum = std::fma(value(11) + value(12), 0.5f, value(10));
+        const float lower = -1.0f - sum >= 0.0f ? -1.0f : sum;
+        gesture_y = 1.0f - lower >= 0.0f ? lower : 1.0f;
+    }
+    output.push_back({"WipeoutGestureY", gesture_y});
     const bool control = (physical_flags_204 & 0x100u) != 0;
     const float x = control ? value(7) : 0.0f;
     const float y = control ? value(8) : 0.0f;

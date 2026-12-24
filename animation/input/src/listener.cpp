@@ -18,19 +18,19 @@ TickIntents InputListener::tick(ActionMap& map, const ListenerContext& context) 
     for (const auto& i : produce_riding(controller_, context.actor_flags, context.preferences)) publish(i);
     for (const auto& i : produce_manual(controller_, context.actor_flags)) publish(i);
     for (const auto& i : produce_gameplay_gestures(controller_)) publish(i);
-    for (Intent i : produce_wipeout(controller_, context.actor_flags, context.physical_capabilities_204)) {
+    for (Intent i : produce_wipeout(controller_, context.actor_flags, context.physical_capabilities_204, context.physics_set)) {
         if (context.reverse_wipeout_control_x && i.name == "WipeoutControlX") i.value = -i.value;
         publish(i);
     }
     for (const auto& i : produce_anticipation(controller_)) publish(i);
-    for (const auto& i : produce_trick(controller_, context.actor_flags, rust_reference_trick_)) publish(i);
+    for (const auto& i : produce_trick(controller_, context.actor_flags, rust_reference_trick_, context.physics_set)) publish(i);
     if (gestures_) {
         const auto& words = controller_.words();
         const std::array<std::array<float, 2>, 2> axes{{{bits(words[7]), bits(words[8])}, {bits(words[9]), bits(words[10])}}};
         out.gestures = gestures_->publish(axes, context.gesture_difficulty, context.actor_flags, context.physical_state,
-                                          out.action_intents, out.published);
+                                          out.action_intents, out.published, context.physics_set);
     }
-    for (const auto& i : produce_grind(controller_)) publish(i);
+    for (const auto& i : produce_grind(controller_, context.physics_set)) publish(i);
     if (context.offboard_observation)
         for (const auto& i : produce_offboard_analog(controller_, *context.offboard_observation)) publish(i);
     for (const auto& i : produce_offboard_discrete(controller_, context.actor_flags, context.air_reckoning_active,
@@ -38,7 +38,7 @@ TickIntents InputListener::tick(ActionMap& map, const ListenerContext& context) 
         publish(i);
     // ==== skate3-phys ==== NoInput after every producer (Skate 2 port's Skate 3 animation_phase.rs; TU3 8259ADC8).
     const bool pushing = out.action_intents.contains("NewPush") || out.action_intents.contains("Pushing");
-    if (no_input(controller_, pushing, context.air_reckoning_active)) publish({"NoInput", 1.0f});
+    if (no_input(controller_, pushing, context.air_reckoning_active, context.physics_set)) publish({"NoInput", 1.0f});
     return out;
 }
 

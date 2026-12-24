@@ -29,6 +29,8 @@ struct DeckProfile {
     std::uint32_t iterations{};
     std::optional<BoardSettings> board;
     std::optional<BoardJumpData> jump;
+    // ==== skate 1 / 2 physics ==== how contacts with the ground are made; not in the profile file, see skate2_deck
+    bool thins_ground_contacts{true}, bends_disabled_corners{true};
 };
 DeckProfile read_deck_profile(const std::filesystem::path&);
 // AddWorldForce 82C03F98 arithmetic on one body's words (skate-core

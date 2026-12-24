@@ -115,6 +115,9 @@ struct Settings {
     std::array<GrindType, 7> types_0{};     // 0 / 3 boardslide (centre), 1 nose tip, 2 tail tip, 4 50-50, 5 / 6 5-0
     std::array<V4, 5> contact_points_1072{}; // deck-local: centre, nose tip, front truck, back truck, tail tip
     float stomp_4{}, max_offset_12{}, max_offset_delta_16{}, max_angle_delta_36{};
+    // S2 82B93F68, 82B94438, 82992658: no pitch, the yaw about the skater's own up, no darkslide type, so every type (and
+    // with it the frame its heading is read from) is one lower than here.
+    bool skate2{};
     static Settings load(const anim::StockCollections& d) {
         const auto air = [&](const char* name) { return d.real("physics_grinds_air", "default", name); };
         Settings s;
@@ -147,6 +150,7 @@ struct Settings {
         s.max_offset_12 = air("MaxOffsetDist");
         s.max_offset_delta_16 = air("MaxOffsetDeltaPerFrame");
         s.max_angle_delta_36 = air("MaxAngleDeltaPerFrame");
+        s.skate2 = d.physics_set() == PhysicsSet::skate2;
         return s;
     }
 };
@@ -316,7 +320,7 @@ inline void select_grind(State& s, const Settings& st, const Processed& p) {
         if (type == 3 && (s.previous_type_2684 == 1 || s.previous_type_2684 == 2) && within_range(s, st, s.previous_type_2684))
             type = s.previous_type_2684;
         const GrindType& g = st.types_0[static_cast<std::size_t>(type)];
-        const float heading = s.heading_2408[static_cast<std::size_t>(type)];
+        const float heading = s.heading_2408[static_cast<std::size_t>(st.skate2 ? type - 1 : type)];
         if (!s.selected_2672 || !(s.distance_2388[static_cast<std::size_t>(g.contact_16)] >= s.distance_2388[static_cast<std::size_t>(s.contact_2676)])) {
             s.selected_2672 = true;
             s.heading_2688 = heading;
@@ -403,7 +407,7 @@ inline void update_angle(State& s, const Settings& st, const Processed& p, Out& 
     s.angle_delta_2624[0] = clamp(s.angle_delta_2624[0] + roll / time, maximum_radians);
     // 82D72A84 calls 82D71BB0 and drops it; the slide types (0 / 3 / 1 / 2) call it again for the Z delta.
     const auto type = s.type_2680;
-    s.angle_delta_2624[2] = type == 0 || type == 3 || type == 1 || type == 2 ? deck_pitch(s, p) / time : 0.f;
+    s.angle_delta_2624[2] = !st.skate2 && (type == 0 || type == 3 || type == 1 || type == 2) ? deck_pitch(s, p) / time : 0.f;
     s.angles_2640 = add4(s.angles_2640, s.angle_delta_2624);
     out.angles_32 = s.angles_2640;
     out.valid_48 = true;
@@ -442,19 +446,24 @@ inline Out update(State& s, const Settings& st, const Processed& p) {
 // Two discarded XMVectorSinCos calls (82BDD034 / 82BDD048) are omitted; 82BDD5FC..D610 writes the translation's y
 // back to itself (the out struct at r1+208 now holds the translation).
 inline Frame skeleton_offset(const Out& out, const Frame& animation_to_world, const Frame& world_to_animation,
-                             const V4& physical_board_z_12528, const V4& board_position_12672) {
+                             const V4& physical_board_z_12528, const V4& board_position_12672, bool skate2 = false) {
     using namespace detail;
     const V4& rail = out.axis_0;
     const V4 across = unit_unchecked(cross(kUp, rail));
     const V4 normal = unit_unchecked(cross(rail, across));
     const auto [sy, cy] = sin_cos(out.angles_32[1]);
-    const auto ry = axis_angle_rows(normal, sy, cy);
+    const auto ry = axis_angle_rows(skate2 ? kUp : normal, sy, cy);
     const auto [sx, cx] = sin_cos(out.angles_32[0]);
     const auto rx = axis_angle_rows(rail, sx, cx);
     const auto [sz, cz] = sin_cos(out.angles_32[2]);
     const auto rs = axis_angle_rows(physical_board_z_12528, sz, cz);
     std::array<V4, 3> x{};
     for (std::size_t i = 0; i < 3; ++i) {
+        if (skate2) { // the yaw comes last, in animation space
+            const V4 rolled = row_times(animation_to_world[i], rx[0], rx[1], rx[2]);
+            x[i] = row_times(row_times(rolled, world_to_animation[0], world_to_animation[1], world_to_animation[2]), ry[0], ry[1], ry[2]);
+            continue;
+        }
         const V4 pr = row_times(animation_to_world[i], rs[0], rs[1], rs[2]);
         const V4 q = row_times(pr, rx[0], rx[1], rx[2]);
         const V4 w = row_times(q, ry[0], ry[1], ry[2]);

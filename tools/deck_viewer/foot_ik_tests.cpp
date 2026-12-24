@@ -97,6 +97,27 @@ void foot_queries_affect_the_following_update_and_loss_sets_support_history() {
     CHECK(contacts.support_failed);
 }
 
+// Skate 2, 829A3C40 / 829A45E8: the foot's own line replaces the toe line, 0.28 m beside the board, 0.3 above to 0.7 below the foot.
+void skate2_foot_has_its_own_line() {
+    ik::Frame deck = ik::kIdentity;
+    deck[3] = {10.f, 1.f, 5.f, 0.f};
+    const auto q = ik::skate2_contact_line(deck, false, 1, V4{10.1f, 1.2f, 5.5f, 0.f});
+    CHECK(distance(q.start, V4{9.72f, 1.5f, 5.5f, 0.f}) < 1e-5f);
+    CHECK(distance(q.end, V4{9.72f, 0.5f, 5.5f, 0.f}) < 1e-5f);
+    CHECK(std::fabs(ik::skate2_contact_line(deck, true, 1, V4{10.1f, 1.2f, 5.5f, 0.f}).start[0] - 10.28f) < 1e-5f);
+    ik::ContactState contacts;
+    std::array<ik::LimbStatus, 4> statuses{};
+    statuses[0].mode = ik::Mode::on_deck;
+    std::array<ik::LimbFrames, 4> frames{};
+    ik::ContactInput in;
+    in.contact_bone = 10;
+    in.foot_bones = {10, 20};
+    in.current_contacts = {V4{}, V4{}};
+    in.skate2_line = [](std::size_t foot, const V4&) { return foot == 0 ? std::nullopt : std::optional<V4>(V4{}); };
+    contacts.update(statuses, frames, in);
+    CHECK(contacts.feet[0].query_state == 2);
+}
+
 // post_contact.rs original_tangent_rational_spans_both_constructor_quadrants:
 // mathematical values test reduction and operand order (not hardware parity).
 void original_tangent_rational_spans_both_constructor_quadrants() {
@@ -218,6 +239,11 @@ void post_physics_puts_the_contact_foot_on_the_board() {
     in.board_body_flag_868 = false;
     const auto none = ik::post_physics_update(state, air, geometry, settings, post, in);
     CHECK(!none[0] && !air.written[15]);
+    // A foot 0.4 m under the deck stays there in Skate 3 (82BF0F44); Skate 2 lifts it onto the deck from any depth.
+    const auto lifted = [&] { return ik::post_contact_target(ref::kIdentity, {0.f, -0.3f, 0.f, 0.f}, {}, {}, false, settings, post); };
+    CHECK(!lifted());
+    post.depth = std::numeric_limits<float>::infinity();
+    CHECK(lifted() && (*lifted())[1] == 0.1f);
 }
 // research/FOOT_FLOAT.md: a planted foot whose leg is a little short of the deck. The physics pose stays TU3's (no correction);
 // the pose to draw has the foot on the deck, the other foot where it was and the body lowered by the shortfall alone.
@@ -385,6 +411,7 @@ int main(int argc, char** argv) {
     frame_interpolation_uses_rotation_and_translation_at_the_same_weight();
     reachable_two_bone_target_keeps_both_segment_lengths();
     foot_queries_affect_the_following_update_and_loss_sets_support_history();
+    skate2_foot_has_its_own_line();
     original_tangent_rational_spans_both_constructor_quadrants();
     mode_machine_follows_the_native_transitions();
     drive_stage_moves_the_chain_end_and_keeps_segment_lengths();

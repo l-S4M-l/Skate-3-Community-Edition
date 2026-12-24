@@ -35,6 +35,8 @@ struct State {
 struct Settings {
     float threshold{}, twist_velocity{}, twist_acceleration{}, lean_velocity{}, twist_blend{}, lean_blend{},
         gesture_y_blend{}, gesture_x_blend{};
+    // Skate 2 (82AB01E8) blends the stick into the pose from the first tick; Skate 3 waits until the stick was centred.
+    bool gesture_at_once = false;
 };
 
 struct Physical {

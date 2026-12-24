@@ -9,6 +9,7 @@ endif()
 if(NOT TARGET skate3_anim_host)
   message(FATAL_ERROR "SKATE3_BUILD_DECK_VIEWER needs SKATE3_BUILD_ANIMATION=ON (skate3_anim_host, the graph-driven skater)")
 endif()
+include_directories("${CMAKE_SOURCE_DIR}/include") # skate3/physics_set.hpp, which the tests of the headers here read too
 # air_trajectory.cpp: the trajectory selector / PhysicsAir / KnownAir owners the
 # viewer's state selection runs (state_selector.hpp, physical_player.hpp).
 # grind_*.cpp: the static grind edge provider, the grind leaves, the grind
@@ -199,6 +200,15 @@ if(SKATE3_HAVE_GAME_FILES)
   add_test(NAME retail_stats_tu3 COMMAND skate3_retail_stats_tests "${SKATE3_RETAIL_DATA_DIR}/big" "${SKATE3_RETAIL_XEX}"
            "${SKATE3_RETAIL_XEXP}")
 endif()
+# ==== skate 1 / 2 physics ==== Skate 2's states on the board in Skate 3's graphs, from the player's own files (set_graphs.hpp).
+# From the source folder: the finder looks for "skate 2 data" in the folders above.
+add_executable(skate3_set_graphs_tests set_graphs_tests.cpp)
+target_link_libraries(skate3_set_graphs_tests PRIVATE skate3_anim_host skate3_assets)
+if(SKATE3_RETAIL_CACHE_DIR)
+  add_dependencies(skate3_set_graphs_tests skate3_retail_cache_tests)
+  add_test(NAME set_graphs COMMAND skate3_set_graphs_tests "${SKATE3_RETAIL_CACHE_DIR}/stock" "${SKATE3_RETAIL_DATA_DIR}"
+           WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+endif()
 add_executable(skate3_grain_player_tests grain_player_tests.cpp)
 add_test(NAME grain_player_runtime COMMAND skate3_grain_player_tests)
 add_executable(skate3_grain_audio_assets_tests grain_audio_assets_tests.cpp)
@@ -369,6 +379,10 @@ add_executable(skate3_other_settings_tests other_settings_tests.cpp)
 target_compile_features(skate3_other_settings_tests PRIVATE cxx_std_20)
 target_link_libraries(skate3_other_settings_tests PRIVATE skate3_assets)
 add_test(NAME other_settings COMMAND skate3_other_settings_tests)
+# ==== skate 1 / 2 physics ==== which game's physics a run gets, and what is said when it cannot (physics_choice.hpp).
+add_executable(skate3_physics_choice_tests physics_choice_tests.cpp)
+target_compile_features(skate3_physics_choice_tests PRIVATE cxx_std_20)
+add_test(NAME physics_choice COMMAND skate3_physics_choice_tests)
 # ==== Party Play setup ==== the one settings page after the Challenge Map pick (assets party_play_setup.hpp): rows, cursor, limits,
 # Start, Better Party Play's saved keys, the picks kept for Change Settings.
 # ==== custom challenges ==== challenge_packs.hpp: the packs' challenges.json, their folders, and the Smokey's Challenges pack's 97 sessions

@@ -102,6 +102,9 @@ struct SelectorSettings {
     // skate-game air_trajectory/grind.rs Settings::penalty_domain
     // (GrindPenaltyVsDistToGrind word 2), consumed by GrindEvaluation::penalty_input.
     float grind_penalty_domain{};
+    // S2 82B8D8E0: the surface under a landing counts for a grind too, and a path without a rail always takes
+    // the grind penalty. S2 82B5B878: a fall no predicted path finds ground for is not switched to the body's own arc.
+    bool skate2 = false;
     static SelectorSettings load(const anim::StockCollections&);
     // Every value in load order (graphs x then y), for the reference comparison.
     std::vector<std::uint32_t> words() const;

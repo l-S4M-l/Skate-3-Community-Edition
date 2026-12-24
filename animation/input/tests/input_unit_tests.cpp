@@ -436,6 +436,38 @@ void grind() {
     check(grind_values(0.5f, 0.0f, 0.0f)[1] == Intent{"PhysGrindTranslation", 0.5f}, "left-only translation (S3, not S2)");
 }
 
+// ---- Skate 2's Fill 824E49D8 ----
+void skate2() {
+    constexpr auto s2 = skate3::PhysicsSet::skate2;
+    Words w{};
+    w[7] = word(0.25f);
+    w[9] = word(0.5f);
+    check(*find(produce_grind(derived(w), s2), "PhysGrindTranslation") == Intent{"PhysGrindTranslation", 0.5f},
+          "824E6178: the right stick alone moves along the rail");
+    const auto pose = [&](float left, float right, float stick) { // bail pose: 824E51B8..824E5208
+        Words p{};
+        p[11] = word(left);
+        p[12] = word(right);
+        p[10] = word(stick);
+        return find(produce_wipeout(derived(p), 0, 0x1C0u, s2), "WipeoutGestureY")->value;
+    };
+    check(pose(1.0f, 0.0f, 0.0f) == 0.5f && pose(0.5f, 0.5f, -0.25f) == 0.25f && pose(1.0f, 1.0f, 0.5f) == 1.0f &&
+              pose(0.0f, 0.0f, -1.0f) == -1.0f,
+          "the triggers move the bail pose");
+    Words y{};
+    y[13] = 1u << 22;
+    check(no_input(derived(y), false, false, s2) && !no_input(derived(y), false, false), "a held board toggle is no input");
+    Words b{};
+    b[13] = (1u << 20) | (1u << 28);
+    const auto held = produce_trick(derived(b), 0, false, s2);
+    check(!has(held, "DarkCatch") && !has(held, "NewDarkCatch") && has(held, "Dismount") && has(held, "GrabWorld"), "no dark catch");
+    IntentMap pushing;
+    pushing.insert("LeftPush", 1.0f);
+    check(gesture_permitted("FrontFlip", 0, 100, pushing, s2) && !gesture_permitted("FrontFlip", 0, 100, pushing) &&
+              !gesture_permitted("BackFlip", 0, 100, IntentMap{}),
+          "a flip flick needs no grab yet, and a push does not stop it");
+}
+
 // ---- offboard_intentions/tests.rs ----
 std::vector<Intent> ob(const Words& w, std::uint32_t flags, bool blocked) {
     return produce_offboard_discrete(derived(w), flags, blocked);
@@ -970,6 +1002,7 @@ int main() {
     steering();
     riding();
     grind();
+    skate2();
     offboard();
     object_move();
     gameplay_map();

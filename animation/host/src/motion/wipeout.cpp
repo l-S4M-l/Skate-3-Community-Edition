@@ -89,6 +89,7 @@ Settings load_wipeout_settings(const StockCollections& data) {
     settings.lean_blend = f("blend_lean");
     settings.gesture_y_blend = f("blend_gesture_y");
     settings.gesture_x_blend = f("blend_gesture_x");
+    settings.gesture_at_once = data.physics_set() == PhysicsSet::skate2;
     return settings;
 }
 
@@ -151,6 +152,7 @@ void execute(MotionHost& host, BehaviorId behavior, Operation operation, Phase p
         const std::optional<float> y = gesture ? std::optional<float>((*gesture)[1]) : std::nullopt;
         const float xv = x.value_or(0.0f);
         const float yv = y.value_or(0.0f);
+        if (s.gesture_at_once) state->released = true;
         if (!state->released && x && y && std::fabs(xv) < 0.1f && std::fabs(yv) < 0.1f) state->released = true;
         if (state->released) {
             state->gesture[0] = (1.0f - s.gesture_x_blend) * state->gesture[0] + xv * s.gesture_x_blend;

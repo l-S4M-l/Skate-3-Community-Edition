@@ -666,8 +666,8 @@ struct PhysicsGroundState {
         word_2560 = 0; word_2564 = 0; flag_2708 = false; controls_latched_2725 = false; captured_position_valid_2726 = false;
         was_pinning_2728 = false; flag_2731 = false; manual_correction_2732 = false; manual_opposition_2733 = false;
     }
-    void finish_entry(std::uint32_t previous_state) {
-        straighten_scale_2672 = previous_state == 101u ? bits(0x3E23D70Au) : 1.f;
+    void finish_entry(std::uint32_t previous_state, float after_slide = bits(0x3E23D70Au)) {
+        straighten_scale_2672 = previous_state == 101u ? after_slide : 1.f;
         steering_push_scalar_2640 = 1.f; steering_damped_turn_2644 = 0.f; elapsed_2648 = 0.f; collision_countdown_2652 = 0.f;
         vector_2592 = {}; vector_2608 = {}; anti_flip_torque_2624 = {};
         hang_detection_frames_2740 = 0; hang_force_frames_2744 = 0; hung_wipeout_frames_2748 = 0; anti_flip_nudge_frames_2752 = 0;
@@ -789,7 +789,8 @@ inline V4 entry_angular_velocity(const V4& normal, const V4& angular) { // 82D37
     const float speed = dot3(normal, angular);
     return {normal[0] * speed, normal[1] * speed, normal[2] * speed, 0.f};
 }
-inline float entry_target_speed(const V4& velocity, const V4& normal, const V4& forward) {
+inline float entry_target_speed(const V4& velocity, const V4& normal, const V4& forward, bool along_ground = true) {
+    if (!along_ground) return std::fabs(dot3(velocity, forward));
     const float along_normal = dot3(velocity, normal);
     V4 tangent{};
     for (std::size_t i = 0; i < 4; ++i) tangent[i] = velocity[i] - normal[i] * along_normal;
@@ -870,6 +871,10 @@ struct Settings {
     manual::Mode manual_mode;
     LinearDragSettings drag;
     float collision_duration{}, collision_scale{}, contact_force_time{};
+    // ==== skate 1 / 2 physics ==== three steps of Skate 3's ground tick that Skate 2 does otherwise (research/SKATE2_PHYSICS.md 2):
+    float straighten_after_slide = bits(0x3E23D70Au); // 82D378C8: the straightening's share after a powerslide; S2 82B5ED30: whole
+    bool entry_speed_along_ground = true;             // 82D37680: the smaller of two speeds at the entry; S2 82B5ED30: the plain one
+    bool wall_time_before_tick = true;                // 82D38800 reads the wall time of the tick before; S2 82B5FE14 adds this tick first
     std::array<std::uint32_t, 3> wheel_material{}; // static, dynamic friction, restitution words
     float foot_force_offset{}, absorption_front{}, absorption_rear{}, surface_braking_factor{};
     float wobble_activation{}, wobble_amplitude{};
@@ -976,6 +981,11 @@ struct Settings {
         s.collision_duration = f("physics_collision", "CollisionTorqueMaxTime");
         s.collision_scale = f("physics_collision", "CollisionTorqueFadeoff");
         s.contact_force_time = f("physics_feet", "MaxTimeWallRidingForFootForce");
+        if (d.physics_set() == PhysicsSet::skate2) {
+            s.straighten_after_slide = 1.f;
+            s.entry_speed_along_ground = false;
+            s.wall_time_before_tick = false;
+        }
         s.wheel_material = {std::bit_cast<std::uint32_t>(s_("WheelStaticFriction")), std::bit_cast<std::uint32_t>(s_("WheelDynamicFriction")),
                             std::bit_cast<std::uint32_t>(f("physicswheels", "WheelRestitution"))};
         s.wobble_activation = m("Hash_77AFCE78FE1206CA");
@@ -1158,6 +1168,7 @@ BoardResult update_after_steering(PhysicsGroundState& st, Components c, const Se
     st.scalar_2704 = contact.scalar_2704;
     st.flag_2708 = contact.animated_board_2708;
     st.flag_2720 = false;
+    if (!s.wall_time_before_tick) in.contact_time_2756 = contact.active_2731 ? std::fmax(in.contact_time_2756, 0.f) + in.propulsion.timestep : 0.f;
     sv.update_body_accumulator();
     if (st.flag_2708) {
         sv.animated(st.vector_2688);

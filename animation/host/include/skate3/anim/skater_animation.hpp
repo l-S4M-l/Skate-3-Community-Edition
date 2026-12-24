@@ -122,6 +122,10 @@ struct StockGraphs {
     graph::LoadedGraph action, motion;
     // <asset root>/private/stock/data/state/{ActionGraph,MotionGraph}_OnBoard.stategraph
     static StockGraphs load(const std::filesystem::path& asset_root);
+    // ==== skate 1 / 2 physics ==== the same with an older game's states on the board (graph/older_graph.hpp), from that game's two
+    // files of the same names.
+    static StockGraphs load(const std::filesystem::path& asset_root, std::span<const std::uint8_t> older_action,
+                            std::span<const std::uint8_t> older_motion);
 };
 
 // The part of physical_feedback.rs PhysicalFeedback the actor publishes.

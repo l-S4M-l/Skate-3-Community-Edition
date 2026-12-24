@@ -685,6 +685,10 @@ private:
             publication->state_59 = (flags_2468_ & 0x0004'0000u) != 0u;
             publication->state_65 = wants_wipeout_;
             publication->state_78 = wants_runout_;
+            if (const auto* actor = lab_.skater(); actor && wipeout_ && wipeout_->s.skate2) { // ==== skate 1 / 2 physics ==== as main.cpp's
+                const auto angles = wpo::wo::hips_angles(wpo::frame_of(actor->record.pose[23]), {0.f, 1.f, 0.f, 0.f});
+                publication->wipeout_hips_right_angle_496 = angles[0]; publication->wipeout_hips_up_angle_500 = angles[1];
+            }
             if (wiping_ && wipe_fill_) {
                 const auto& w = *wipe_fill_;
                 publication->wipeout_over_599 = w.over_599; publication->wipeout_collision_time_144 = w.collision_time_144;
@@ -748,6 +752,7 @@ private:
         }
         if (wipeout_) wipeout_->requests.clear_after_selection();
         if (!ground_settings_ && out.push_velocity) { const auto& v = *out.push_velocity; lab_.add_velocity({v[0], v[1], v[2]}); }
+        graph_->reckoning_before_update(out); // ==== skate 1 / 2 physics ====
         if (ground_settings_ && !air_ && !grinding_) ground_update(out);
         prepare_jump(out);
         // The HOST owner's pop (main.cpp --host-air-owner): PrepareJump opens the takeoff, `jump` launches.
@@ -951,7 +956,8 @@ private:
         lab_.enter_ground();
         const auto angular = gr::entry_angular_velocity(rf::kUp, deck_v4(12));
         lab_.set_deck_angular_velocity({angular[0], angular[1], angular[2]});
-        speed_state_.target_speed = gr::entry_target_speed(deck_v4(8), rf::kUp, toolkit((flags_2468_ & 0x0010'0000u) != 0u).forward);
+        speed_state_.target_speed = gr::entry_target_speed(deck_v4(8), rf::kUp, toolkit((flags_2468_ & 0x0010'0000u) != 0u).forward,
+                                                           ground_settings_->entry_speed_along_ground);
         if (manual_state_.enter_ground(previous_category, ground_settings_->powerslide_exit)) {
             struct Bodies { research::DeckLab& lab;
                 rf::V4 linear_velocity(std::size_t part) const { const auto v = lab.part_linear_velocity(part); return {v.x, v.y, v.z, 0.f}; }
@@ -997,9 +1003,10 @@ private:
         const rf::V4 normal = out.wheel_normal, velocity = deck_v4(8), angular = deck_v4(12);
         const rf::V4 ground_normal = out.update_ground_normal;
         const rf::V4 up{out.reckoning_up[0], out.reckoning_up[1], out.reckoning_up[2], 0.f};
-        const float along = rf::dot3(velocity, ground_normal);
+        const rf::V4 completed_normal = out.completed_ground_normal;
+        const float along = rf::dot3(velocity, completed_normal);
         rf::V4 velocity_416{};
-        for (unsigned i = 0; i < 3; ++i) velocity_416[i] = velocity[i] - ground_normal[i] * along;
+        for (unsigned i = 0; i < 3; ++i) velocity_416[i] = velocity[i] - completed_normal[i] * along;
         const float speed_2652 = rf::length(velocity), speed_2656 = rf::length(velocity_416);
         gr::BoardInput in{};
         in.contact = gr::GroundContactFrame{{}, {}, {}, 0u, false, time_on_ground_1352_, signed_ground_time_1356_};
@@ -1053,7 +1060,7 @@ private:
     void prepare_jump(const gs::TickOutput& out) { // Processed704: the PrepareJump tick's ground velocity, then the slope's gravity
         const auto& d = lab_.body();
         const rf::V4 v{f(d[8]), f(d[9]), f(d[10]), 0.f};
-        const rf::V4 n = out.update_ground_normal;
+        const rf::V4 n = out.completed_ground_normal;
         const rf::V4 ground = rf::sub(v, rf::scale(n, rf::dot3(v, n)));
         if (out.jump.prepare_jump) { prepared_jump_ = ground; return; }
         const float squared = rf::dot3(ground, ground), inverse = rf::inverse_length_squared(squared, 2);
@@ -1386,7 +1393,7 @@ private:
                           << grind_air_.angles_2640[0] << ',' << grind_air_.angles_2640[1] << ',' << grind_air_.angles_2640[2] << std::endl;
             if (o.valid_48) {
                 const rf::V4 board_position{f(out.parts[0][12]), f(out.parts[0][13]), f(out.parts[0][14]), f(out.parts[0][15])};
-                board_offset_.arm(gaa::skeleton_offset(o, roots_.animation_to_world, roots_.world_to_animation, ik_physical_board_[2], board_position));
+                board_offset_.arm(gaa::skeleton_offset(o, roots_.animation_to_world, roots_.world_to_animation, ik_physical_board_[2], board_position, grind_air_settings_->skate2));
                 ++grind_air_ticks_;
             }
         }
@@ -1436,6 +1443,12 @@ private:
         if (wipeout_) toe_contact_normal_ = wipeout_->feedback.foot_normal;
         in.toe_contact_normal = toe_contact_normal_;
         in.current_contacts = foot_lines_processed_;
+        if (graph_->collections().physics_set() == skate3::PhysicsSet::skate2) // ==== skate 1 / 2 physics ====
+            in.skate2_line = [&](std::size_t foot, const fik::V4& position) -> std::optional<fik::V4> {
+                const auto q = fik::skate2_contact_line({deck_v4(16), deck_v4(20), deck_v4(24), deck_v4(4)}, out.board_flipped, foot, position);
+                const auto hit = research::fat_line_query(world_, skate3::Vec3{q.start[0], q.start[1], q.start[2]}, skate3::Vec3{q.end[0], q.end[1], q.end[2]}, q.radius);
+                return hit ? std::optional<fik::V4>(fik::V4{hit->position.x, hit->position.y, hit->position.z, 0.f}) : std::nullopt;
+            };
         const auto targets = foot_ik_->animation_targets(out.pose_globals);
         const auto drives = foot_ik_->update(parts, out.pose_globals, targets, roots_, in);
         std::array<research::PoseWords, 24> w{};
@@ -1719,7 +1732,7 @@ private:
             const rf::V4 ground{dv[0] - n[0] * along, dv[1] - n[1] * along, dv[2] - n[2] * along, 0.f};
             o.landing_angle_2736 = wpo::wo::travel_angle(deck_forward_96_, ground, n, out.reckoning_ground[1]);
         }
-        const auto ri = wp_.request_input();
+        const auto ri = wp_.request_input(o.s.skate2);
         wants_wipeout_ = wpo::wo::requests_wipeout(o.requests, ri);
         wants_runout_ = wpo::wo::requests_runout(o.requests, ri);
         if (o.requests.reasons != before) {
@@ -1860,6 +1873,7 @@ private:
         si.skeleton = {0u, 1.f, selector_settings_.animated_board_threshold};                  // HOST: never an animated board
         si.normal_off_ground = selector_settings_.normal_off_ground;
         si.skitching_off_ground = selector_settings_.skitching_off_ground;
+        selector_.skate2 = graph_->collections().physics_set() == skate3::PhysicsSet::skate2;
         const PS next = selector_.calculate(current, si);
         if (current_class_ == 5 && !grinding_ && probe_lines_ < 40) { // diagnostic: a grind node without a grind state
             ++probe_lines_;

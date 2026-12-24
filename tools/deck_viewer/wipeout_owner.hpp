@@ -44,6 +44,7 @@ struct BoneInputs {
 
 // ============================================================ stock settings
 struct StockSettings {
+    bool skate2 = false;                  // Skate 2's fall (S2 82B621C8, 82B62610): `advance_skate2`
     wo::Settings requests;                // physics_wipeout/default (wipeout/settings.rs)
     std::array<wo::Mode, 5> modes{};      // physics_mode easy..test
     wo::GrindPostSettings grind_post;     // physics_wipeout layout 164..212
@@ -71,6 +72,7 @@ struct StockSettings {
     static StockSettings load(const anim::StockCollections& d, const BoneInputs& bones) {
         StockSettings s;
         const auto w = [&](const char* name) { return d.real("physics_wipeout", "default", name); };
+        s.skate2 = d.physics_set() == PhysicsSet::skate2;
         auto& g = s.requests.ground;
         g.vehicle_scalar = w("Wipeout_GroundVehicleScalar");
         g.vehicle_contact = w("Wipeout_GroundVehicleContact");
@@ -111,6 +113,8 @@ struct StockSettings {
         a.max_grind_speed = w("Wipeout_AirMaxSpeedIntoCollisionNearGrind");
         const auto graph = d.words<20>("physics_wipeout", "default", "Hash_4F08D9BAE6831524"); // PointNegGraph: 4 metadata words
         for (std::size_t i = 0; i < 8; ++i) { a.max_landing_angle.x[i] = rf::bits(graph[4 + i]); a.max_landing_angle.y[i] = rf::bits(graph[12 + i]); }
+        // ==== skate 1 / 2 physics ==== the curve above starts at this speed in Skate 1 and 2
+        if (d.physics_set() != PhysicsSet::skate3) a.landing_angle_from = d.own().real("physics_wipeout", "default", "MinSpeedBeforeCaringAboutLandingWipeout");
         s.requests.lean_contact_y = w("Wipeout_GroundLeanContactYThresh");
         static constexpr std::array<const char*, 5> mode_keys{"easy", "normal", "hardcore", "motorized", "test"};
         for (std::size_t i = 0; i < 5; ++i) {
@@ -234,7 +238,7 @@ struct Prediction {
     struct Pending { tr::QueryResult result; tr::Trajectory trajectory; bool surface_query{}; };
     std::optional<Pending> pending;
     void reset() { pending.reset(); result = tr::QueryResult::miss(); }
-    void advance(wo::State& state, const tr::TrajectoryWorld& world, const V& com_position, const V& gravity) {
+    void advance(wo::State& state, const tr::TrajectoryWorld& world, const V& com_position, const V& gravity, float horizon = 3.f) {
         if (pending) {
             const Pending p = *pending;
             pending.reset();
@@ -246,7 +250,7 @@ struct Prediction {
                 state.imminent_surface_twelve = (p.result.surface & 0xF80u) == 0x600u && p.result.contact_time < 0.1f;
                 state.predicted_position = p.trajectory.position_at(p.result.contact_time);
             } else {
-                state.predicted_position = p.trajectory.position_at(3.f); // the miss branch preserves 832 and 573
+                state.predicted_position = p.trajectory.position_at(horizon); // the miss branch preserves 832 and 573
             }
         }
         const bool surface_query = state.below_surface;
@@ -258,7 +262,7 @@ struct Prediction {
             request.trajectory = {position, {0.f, -0.2f, 0.f, 0.f}, {}, 1.f};
             request.radius = 0.01f;
         } else {
-            request.trajectory = {com_position, state.velocity, gravity, 3.f};
+            request.trajectory = {com_position, state.velocity, gravity, horizon};
             request.radius = 0.3f;
         }
         request.start_error = request.end_error = 1.f;
@@ -550,7 +554,7 @@ struct Processed {
     V walking_velocity_944{};            // the completed on-foot tick's walking velocity, read under 2488 bit 21
     V living_world_push_1520{};          // Processed+0x5F0: the takedown's unit direction (Actor ExternalPlayerImpulse), read under 2468 bit 2
     std::int32_t jump_fix_frames{};      // Player1308
-    wo::RequestInput request_input() const { return {flags_2468, flags_2476, flags_2480, flags_2484, up_544[1], category_2512}; }
+    wo::RequestInput request_input(bool skate2) const { return {flags_2468, flags_2476, flags_2480, flags_2484, up_544[1], category_2512, skate2}; }
 };
 
 // wipeout/observations.rs Frame from the completed owners.
@@ -804,7 +808,7 @@ inline void enter(Owner& o, EnterContext& c) {
     o.contact.reset();
     o.prediction.reset();
     o.board_wiping_out = true;
-    lab.set_collision_group(7);
+    if (!o.s.skate2) lab.set_collision_group(7); // S2 82B621C8: the board stays in its riding group
     lab.set_angular_drag(6, 0.f); // deck angular drag
     const fb::ContactMaterial board{o.s.board_friction, o.s.board_friction, o.s.board_restitution};
     lab.set_board_material_override(material_words(board));
@@ -819,7 +823,7 @@ inline void enter(Owner& o, EnterContext& c) {
     auto sk = read_skeleton(a);
     // 82D3B748..B768: a bail out of the on-foot state starts within 2 m/s of the walking velocity, so the speed of a step up a ledge
     // (up to the full running speed, straight up) does not throw the body.
-    if ((p.flags_2488 & 0x0020'0000u) != 0u) wo::body::blend_velocity(sk, p.walking_velocity_944);
+    if (!o.s.skate2 && (p.flags_2488 & 0x0020'0000u) != 0u) wo::body::blend_velocity(sk, p.walking_velocity_944);
     // HOST: the 1792 interaction probe (Processed1856 / 1880, the AI skaters' input) has no producer in the viewer.
     // 82D3B7CC..82D3B830: Processed2468 bit 2, a living-world takedown (TakeDownTargetableSuccess -> Actor sub_82592390: Actor+0x770
     // bit 30 and the unit vector pedestrian -> skater -> AnimOutPhysIn+0x2900 / +0x28F0 -> ProcessAnimOut 82DB5C50): part 12
@@ -829,16 +833,17 @@ inline void enter(Owner& o, EnterContext& c) {
     if (o.requests.reasons[6]) { // a landing too fast into the ground
         const V normal = p.up_544;
         wo::body::remove_normal_velocity(sk, normal);
-        for (std::size_t i = 0; i < lab.bodies().size(); ++i) {
+        for (std::size_t i = 0; !o.s.skate2 && i < lab.bodies().size(); ++i) { // S2 82B623C8: the board keeps its speed and spin
             const auto v3 = lab.part_linear_velocity(i);
             const V v{v3.x, v3.y, v3.z, 0.f};
             const V next = wo::math::sub(v, wo::math::scale(normal, wo::math::dot(normal, v)));
             lab.set_part_linear_velocity(i, {next[0], next[1], next[2]});
         }
-        lab.set_deck_angular_velocity({0.f, 0.f, 0.f});
+        if (!o.s.skate2) lab.set_deck_angular_velocity({0.f, 0.f, 0.f});
     }
     wo::body::limit_velocity(sk, 20.f);
-    o.state.special_surface = (p.flags_2488 & 0x4000'0000u) != 0u; // ==== surfaces ==== REF Collision3481 (never set with --host-surfaces)
+    if (o.s.skate2) wo::enter_skate2(o.state);
+    o.state.special_surface = !o.s.skate2 && (p.flags_2488 & 0x4000'0000u) != 0u; // ==== surfaces ==== REF Collision3481 (never set with --host-surfaces)
     o.state.surface_height = p.collision_scalar_2924;
     write_skeleton(a, sk);
     ragdoll_request(o, a, o.state.special_surface ? 10u : 8u);
@@ -887,8 +892,9 @@ inline void update_skeleton(Owner& o, AdvanceContext& c, const wo::WeightOutput&
     const auto& p = c.p;
     auto& roots = *c.roots;
     roots.initialize_heading = false;
-    const auto r = wo::update_roots(c.animation_parts[23], frame_of(a.record.pose[23]), vec_of(a.record.velocities[23]), c.physical_com,
-                                    p.com_velocity_608, p.state_timer_2664);
+    const auto r = o.s.skate2 ? wo::update_roots_skate2(roots.animation_to_world, c.physical_com)
+                              : wo::update_roots(c.animation_parts[23], frame_of(a.record.pose[23]), vec_of(a.record.velocities[23]),
+                                                 c.physical_com, p.com_velocity_608, p.state_timer_2664);
     roots.animation_to_world = r.animation_to_world;
     roots.world_to_animation = r.world_to_animation;
     // 82BDFAC8: the retained velocity skips 82BE1618 and its nested 82BE18B8.
@@ -943,8 +949,49 @@ inline void update_contact(Owner& o, research::SkaterAssembly& a, wo::Skeleton& 
         sk = read_skeleton(a);
     }
 }
+// The settling drag of a slow body that touches something.
+inline void settle(const Owner& o, wo::Skeleton& sk, bool contact) {
+    const auto& s = o.state;
+    float drag = s.slow && contact ? (s.over ? wo::math::clamp(s.settled_time * 0.15f + 0.05f, 0.f, 0.5f) : 0.05f) : 0.f;
+    if (o.s.host_drag_scale != 1.f) drag = wo::math::clamp(drag * o.s.host_drag_scale, 0.f, 1.f); // ==== Realistic Mod ==== "Ragdoll Damping"
+    wo::body::set_wipeout_drag(sk, drag);
+}
+// ==== online ==== The Skate 2 port's rule for an online turn (its skate3 wipeout_states/update.rs, after manage_recovery): the
+// wipeout ends by the round's limit at the latest, however long Hall of Meat moves keep the body responding, so a bail
+// cannot hold the next player's turn. The reset then runs its usual fade.
+inline void limit_online_turn(Owner& o) {
+    auto& s = o.state;
+    if (o.turn_bail_limit && !s.prevent_manual && !s.teleport_pending && s.time > *o.turn_bail_limit) {
+        s.teleport_pending = true;
+        s.time_until_teleport = o.s.recovery.fade_time;
+        ++o.turn_bail_limited;
+    }
+}
+// Skate 2's whole WipeoutGround update, S2 82B62610: in the air the stick turns the body, and that is all. None of Skate 3's bail
+// poses, rolling, push off the ground, drift, slow steering or water.
+inline void advance_skate2(Owner& o, AdvanceContext& c) {
+    auto& a = *c.actor;
+    const auto& p = c.p;
+    auto& s = o.state;
+    const bool contact = o.feedback.flags.world;
+    auto sk = read_skeleton(a);
+    s.velocity = p.com_velocity_608;
+    settle(o, sk, contact);
+    s.time += p.timestep_2604;
+    const bool steered = !o.s.host_no_forces && wo::control_air(s, sk, c.physical_com, p.wipeout_control_2824, contact);
+    const auto weight = wo::update_weights(s, o.s.weights, contact, steered, p.flags_2472, {});
+    write_skeleton(a, sk);
+    set_angular_root(o, a, weight.target_weight);
+    update_skeleton(o, c, weight);
+    if (s.move_board && s.board_move_frames < 21u)
+        throw std::logic_error("HOST: the wipeout board offset force needs a MoveBoard producer (S2 Processed2248 bit 13)");
+    wo::manage_recovery_skate2(s, p.flags_2468, p.flags_2472, p.flags_2484, p.timestep_2604, o.s.recovery);
+    limit_online_turn(o);
+    o.prediction.advance(s, *c.world, p.com_position_592, c.gravity, 2.f);
+}
 // update.rs: the complete Wipeout300 update order 82D3B9C8.
 inline void advance(Owner& o, AdvanceContext& c) {
+    if (o.s.skate2) return advance_skate2(o, c);
     auto& a = *c.actor;
     const auto& p = c.p;
     auto& s = o.state;
@@ -971,9 +1018,7 @@ inline void advance(Owner& o, AdvanceContext& c) {
     const auto& gesture = p.wipeout_gesture_2916;
     if (!s.below_surface) {
         update_contact(o, a, sk, contact, velocity, effective[2], controls);
-        float drag = s.slow && contact ? (s.over ? wo::math::clamp(s.settled_time * 0.15f + 0.05f, 0.f, 0.5f) : 0.05f) : 0.f;
-        if (o.s.host_drag_scale != 1.f) drag = wo::math::clamp(drag * o.s.host_drag_scale, 0.f, 1.f); // ==== Realistic Mod ==== "Ragdoll Damping"
-        wo::body::set_wipeout_drag(sk, drag);
+        settle(o, sk, contact);
     }
     s.time += wo::kDt;
     s.response_time += wo::kDt;
@@ -1016,22 +1061,16 @@ inline void advance(Owner& o, AdvanceContext& c) {
     if (s.move_board && s.board_move_frames < 21u)
         throw std::logic_error("HOST: the wipeout board offset force needs a MoveBoard producer (Processed2472 bit 11)");
     wo::manage_recovery(s, p.flags_2468, p.flags_2472, p.flags_2484, p.timestep_2604, o.s.recovery);
-    // ==== online ==== The Skate 2 port's rule for an online turn (its skate3 wipeout_states/update.rs, after manage_recovery): the
-    // wipeout ends by the round's limit at the latest, however long Hall of Meat moves keep the body responding, so a bail
-    // cannot hold the next player's turn. The reset then runs its usual fade.
-    if (o.turn_bail_limit && !s.prevent_manual && !s.teleport_pending && s.time > *o.turn_bail_limit) {
-        s.teleport_pending = true;
-        s.time_until_teleport = o.s.recovery.fade_time;
-        ++o.turn_bail_limited;
-    }
+    limit_online_turn(o);
     o.prediction.advance(s, *c.world, position, c.gravity);
 }
 // lifecycle.rs post_physics (82D3ED30).
 inline void post_physics(Owner& o, const research::SkaterAssembly& a) {
     wo::recovery_post_physics(o.state, vec_of(a.record.velocities[23]), vec_of(a.record.velocities[1]), o.feedback.flags.compliant, o.s.recovery);
 }
-// output.rs Fill 82D3EEE8.
+// output.rs Fill 82D3EEE8. Skate 2 (82373C98) measures the hips against world up, not against the ground.
 inline wo::Output fill(const Owner& o, const research::SkaterAssembly& a) {
+    if (o.s.skate2) return wo::fill_output(o.state, frame_of(a.record.pose[23]), wo::response_normal({}, {}));
     const auto normal = wo::response_normal(o.feedback.flags.compliant ? std::optional<V>(o.feedback.highest_normal) : std::nullopt,
                                             o.prediction.result.valid() ? std::optional<V>(o.prediction.result.landing_normal) : std::nullopt);
     return wo::fill_output(o.state, frame_of(a.record.pose[23]), normal);

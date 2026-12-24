@@ -126,6 +126,12 @@ void test_bail_damage(const std::filesystem::path& db, const StatsDefinitions& d
     feed.bail_contact({}, true);
     check(live_stats.value(Statistic::wipeouts) == 1.f && live_stats.value(Statistic::head_hits) == 1.f,
           "a settled wipeout was recorded twice");
+    // ==== skate 1 / 2 physics ==== a bail that is not kept: its damage counts (Hall of Meat), the statistics stay
+    feed.begin_bail();
+    feed.bail_contact(contacts, false, false);
+    feed.bail_contact({}, true, false);
+    check(feed.bail_result() && feed.bail_result()->score > 0 && live_stats.value(Statistic::wipeouts) == 1.f && live_stats.value(Statistic::head_hits) == 1.f,
+          "a bail on another game's physics reached the statistics, or lost its damage");
 }
 
 struct ScratchProfile {

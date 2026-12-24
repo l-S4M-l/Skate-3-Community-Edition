@@ -50,7 +50,7 @@ GAME_KEYS_ADDED = [("verbose_log", "off", ("Verbose logging (on / off): on = mor
                                        "it still gets 1.2), vulkan_1_2 = the way older cards are drawn, on any card. Leave it on auto unless the game does not start",
                                        "or picks the wrong card."),
                     ("verbose_log", "fullscreen", "vsync", "max_fps"))]
-CHOICE_NAMES = {"vulkan_1_3": "Vulkan 1.3", "vulkan_1_2": "Vulkan 1.2"}  # what a choice shows, where its config.ini word reads badly
+CHOICE_NAMES = {"vulkan_1_3": "Vulkan 1.3", "vulkan_1_2": "Vulkan 1.2", "skate3": "Skate 3", "skate2": "Skate 2", "skate1": "Skate 1"}  # what a choice shows, where its config.ini word reads badly
 
 
 # Keys of older builds' config.ini that have no switch any more: every game goes online when the player picks something online.

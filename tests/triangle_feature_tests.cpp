@@ -199,6 +199,13 @@ void fixup(FeatureOps ops) {
         float x = f(r.trace.toward[0]) - d * f(along[0]), y = f(r.trace.toward[1]) - d * f(along[1]), z = f(r.trace.toward[2]) - d * f(along[2]);
         const float l = std::sqrt(x * x + y * y + z * z); x /= l; y /= l; z /= l;
         require(near3(r.trace.bend_direction, x, y, z, 5e-4f) && same3(n, r.trace.bend_direction), "Disabled-vertex bend direction");
+        auto skate2 = settings(); // S2 8292D550: the same corner has no contact
+        skate2.bends_disabled_corners = false;
+        n = tilt(down, out_v0, 30);
+        r = fix_up_triangle_candidate(disabled, n, none, false, skate2, ops);
+        require(!r.accepted && r.trace.path == FixupPath::vertex_one_sided_disabled_reject, "Skate 2 drops the disabled vertex");
+        n = tilt(down, out_v0, 30);
+        require(fix_up_triangle_candidate(all_convex, n, none, false, skate2, ops).accepted, "Skate 2 keeps the open vertex");
         const auto both = build_world_gp_triangle(right_triangle({0x62, 0x02, 0x22}), tu3_words::crt_normal_threshold, ops);
         n = tilt(down, out_v0, 30);
         require(!fix_up_triangle_candidate(both, n, none, false, settings(), ops).accepted, "Disabled vertex between two convex edges rejected");

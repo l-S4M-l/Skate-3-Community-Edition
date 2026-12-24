@@ -148,7 +148,10 @@ TrajectoryGrindSettings TrajectoryGrindSettings::load(const anim::StockCollectio
                               t("GrindLockLedgeLowSideScalar")};
     s.limits.tip_scalar = t("GrindTipScalar");
     s.limits.maximum_adjust_angle = t("GrindAdjustMaxAngle");
-    s.limits.deck_dimensions = {data.real("physicsdeck", "default", "DeckMidLength"), data.real("physicsdeck", "default", "DeckFrontEndSize")};
+    s.limits.skate2 = data.physics_set() == PhysicsSet::skate2;
+    // S2 82B8F4E4 reads DeckBackEndSize. (So does TU3, 82D6ACE8 -> key 49F429AE2E66F063; stock is kept as it was.)
+    s.limits.deck_dimensions = {data.real("physicsdeck", "default", "DeckMidLength"),
+                                data.real("physicsdeck", "default", s.limits.skate2 ? "DeckBackEndSize" : "DeckFrontEndSize")};
     const auto field = data.field("physics_trajectory", "default", "RequiredAngleVsHeight");
     if (field.type != assets::attrib_hash64("Sk8::PointNegGraphData8")) fail("Wrong stock graph type physics_trajectory/RequiredAngleVsHeight");
     const auto words = data.words<20>("physics_trajectory", "default", "RequiredAngleVsHeight");
@@ -163,6 +166,7 @@ TrajectoryGrindSettings TrajectoryGrindSettings::load(const anim::StockCollectio
     s.score = t("ScoreGrind");
     s.truck_distance = data.real("physics_grinds", "default", "DeckCenterToTruck");
     s.penalty_domain = fb(data.words<20>("physics_trajectory", "default", "GrindPenaltyVsDistToGrind")[2]);
+    if (s.limits.skate2) s.box_side = s.box_below = s.box_above = t("GrindDetectionRadius"); // S2 82B8E4F0
     return s;
 }
 
@@ -175,8 +179,8 @@ trajectory::GrindEvaluation TrajectoryGrindSettings::evaluate(trajectory::Predic
     if (acquire) {
         std::array<float, 3> min{}, max{};
         for (int i = 0; i < 3; ++i) {
-            min[i] = collision_position[i] - (i == 1 ? 0.5f : 2.f);
-            max[i] = collision_position[i] + (i == 1 ? 4.f : 2.f);
+            min[i] = collision_position[i] - (i == 1 ? box_below : box_side);
+            max[i] = collision_position[i] + (i == 1 ? box_above : box_side);
         }
         const auto indices = provider.query(min, max);
         nearby = trajectory_box_filter(indices, provider.primitives(), context.board_position);
@@ -204,7 +208,7 @@ trajectory::GrindEvaluation TrajectoryGrindSettings::evaluate(trajectory::Predic
     l.lock_distance = lock_distance;
     while (const auto c = take_best_grind(candidates, lock_distance, height)) {
         const Primitive& edge = provider.primitives()[c->primitive];
-        const InvestigationInput query{edge.start, edge.end, c->point, std::nullopt, truck_distance};
+        const InvestigationInput query{edge.start, edge.end, c->point, std::nullopt, truck_distance, limits.skate2};
         // No submission is a real failed candidate, not an INVALID completed fallback.
         if (!prepare_surface(query)) continue;
         const GrindSurface surface =
@@ -217,7 +221,7 @@ trajectory::GrindEvaluation TrajectoryGrindSettings::evaluate(trajectory::Predic
                                                  l, result.effective_lock_distance);
         if (!delta) continue;
         const V original_velocity = prediction.request.trajectory.velocity;
-        apply_admitted_target(prediction, *c, *delta, support, original_velocity, maximum_adjust, velocity_scalar, max_angle);
+        apply_admitted_target(prediction, *c, *delta, support, original_velocity, maximum_adjust, velocity_scalar, max_angle, limits.skate2);
         V vertical = cross(cross(c->direction, V{0.f, 1.f, 0.f, 0.f}), c->direction);
         if (vertical[1] < 0.f) vertical = scale(vertical, -1.f);
         vertical = g_length_square(g_dot(vertical, vertical)) > fb(0x358637bdu) ? g_unit(vertical) : V{0.f, 1.f, 0.f, 0.f};
@@ -257,6 +261,8 @@ ManagerSettings ManagerSettings::load(const anim::StockCollections& data) {
     s.test_below = f("TestDepth");
     // physics_wipeout layout 256, 82D87358; not trajectory grind speed.
     s.max_impact = data.real("physics_wipeout", "default", "Wipeout_AirMaxSpeedIntoCollisionNearGrind");
+    s.skate2_lines = data.physics_set() == PhysicsSet::skate2;
+    s.translation_by_truck = data.physics_set() != PhysicsSet::skate3;
     return s;
 }
 
@@ -359,7 +365,8 @@ ManagerPending GrindInputState::pre_update(const ManagerProcessed& p, const Stat
         }
         ManagerPending::Work work;
         work.input = InvestigationInput{edge.start, edge.end, g.centre,
-                                        p.state_2508 == 402 ? std::optional<V>(context.board[3]) : std::nullopt, settings_.deck_to_truck};
+                                        p.state_2508 == 402 ? std::optional<V>(context.board[3]) : std::nullopt, settings_.deck_to_truck,
+                                        settings_.skate2_lines};
         work.plan = prepare_surface(work.input);
         pending.geometry = work;
     } else {

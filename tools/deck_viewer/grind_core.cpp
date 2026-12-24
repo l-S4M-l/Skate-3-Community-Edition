@@ -621,7 +621,7 @@ std::optional<SurfacePlan> prepare_surface(const InvestigationInput& input) {
     const V projected = madd(direction, dot3(sub(input.reference, input.start), direction), input.start);
     const V center = sub(input.reference, sub(input.reference, projected));
     const V side = cross(up, direction);
-    const V short_up = scale(up, fb(0x3d23d70au));
+    const V short_up = scale(up, input.skate2_lines ? 0.07f : fb(0x3d23d70au));
     const V near_side = scale(side, fb(0x3db851ecu));
     const V far_side = scale(side, input.deck_center_to_truck);
     const V far_up = scale(up, input.deck_center_to_truck * fb(0x3f87ae14u));
@@ -634,6 +634,10 @@ std::optional<SurfacePlan> prepare_surface(const InvestigationInput& input) {
     plan.probes = {line(add(center, near_side), short_up, 0.f), line(sub(center, near_side), short_up, 0.f),
                    line(add(center, far_side), far_up, 0.f),    line(sub(center, far_side), far_up, 0.f),
                    line(center, short_up, 0.f),                 line(add(center, raised), near_side, fb(0x3a83126fu))};
+    if (input.skate2_lines) {
+        plan.probes.pop_back();
+        return plan;
+    }
     if (input.optional_probe) plan.probes.push_back(Probe{*input.optional_probe, add(*input.optional_probe, V{0.f, -6.f, 0.f, 0.f}), 0.f});
     return plan;
 }
@@ -998,6 +1002,9 @@ void Control::update(std::uint32_t kind, const V& board_forward, const V& normal
             target = sign > 0.f ? std::fmin(value, sign) : std::fmax(value, sign);
         }
         if (hanging_back) target = clamp_rs(target + sign * 0.5f, -1.f, 1.f);
+        // Skate 2 82BA1770..82BA17D0: the translation counts as it is on the front truck, reversed on the back one (the other
+        // way round with the board switched). TU3 has no such factor.
+        if (translation_by_truck && !selected) translation = -translation;
         // 82D8A238/240: round the nudge product, then fused translation.
         const float y = clamp_rs(std::fma(deadzone(translation), 0.85f, deadzone(nudge) * 0.79f), -0.85f, 0.85f);
         target_yaw = y * y * y;
@@ -1162,28 +1169,30 @@ V clamp_angle(const V& target, const V& reference_vector, float limit) {
     return scale(madd(cross(q, madd(reference_vector, cos, cross(q, reference_vector))), 2.f, reference_vector), t_length(target));
 }
 } // namespace
-V grind_landing_normal(const V& direction, const V& velocity, const V& support, float velocity_scalar, float maximum_angle_degrees) {
+V grind_landing_normal(const V& direction, const V& velocity, const V& support, float velocity_scalar, float maximum_angle_degrees,
+                       bool skate2) {
     const V across = sub(velocity, scale(direction, dot3(direction, velocity)));
     const V target = madd(across, -velocity_scalar, kUpV);
     const V limited = clamp_angle(target, support, maximum_angle_degrees * fb(0x3c8efa35u));
+    if (skate2) return t_normalize(limited);
     const float component = dot3(limited, t_normalize(direction));
     return t_normalize(component > 0.f ? sub(limited, scale(direction, component)) : limited);
 }
 void apply_admitted_target(trajectory::Prediction& prediction, const GrindTrajectoryCandidate& candidate, const V& correction,
                            const V& support_normal, const V& reference_velocity, float maximum_adjust,
-                           float landing_velocity_scalar, float landing_max_angle) {
+                           float landing_velocity_scalar, float landing_max_angle, bool skate2) {
     trajectory::adjust_trajectory_82d609e0(prediction.request.trajectory, candidate.frame, correction, maximum_adjust);
     prediction.result.contact_frame = candidate.frame;
     prediction.result.contact_time = static_cast<float>(candidate.frame) * kStep;
     prediction.result.contact_normal =
-        grind_landing_normal(candidate.direction, reference_velocity, support_normal, landing_velocity_scalar, landing_max_angle);
+        grind_landing_normal(candidate.direction, reference_velocity, support_normal, landing_velocity_scalar, landing_max_angle, skate2);
 }
 std::optional<V> admitted_displacement(const trajectory::Prediction& prediction, const GrindTrajectoryCandidate& candidate,
                                        const Primitive& edge, const V& reference_velocity, const V& processed_592,
                                        const GrindSurfaceEvidence& surface, const GrindAssistLimits& limits,
                                        std::optional<float>& effective_lock_distance) {
     const V natural_landing = prediction.request.trajectory.position_at(prediction.result.contact_time);
-    if (candidate.point[1] - natural_landing[1] < fb(0xbecccccdu) || candidate.direction[1] > 0.9f) return std::nullopt;
+    if (!limits.skate2 && (candidate.point[1] - natural_landing[1] < fb(0xbecccccdu) || candidate.direction[1] > 0.9f)) return std::nullopt;
     const V direction = t_normalize(sub(edge.end, edge.start));
     const V perpendicular = sub(reference_velocity, scale(direction, dot3(direction, reference_velocity)));
     if (std::fabs(perpendicular[1] * (1.f - std::fabs(direction[1]))) > limits.max_downward_speed) return std::nullopt;
@@ -1201,8 +1210,10 @@ std::optional<V> admitted_displacement(const trajectory::Prediction& prediction,
     } else {
         lock_distance = limits.lock_distance;
     }
-    lock_distance = std::fmax(lock_distance, 0.1f);
-    effective_lock_distance = lock_distance;
+    if (!limits.skate2) {
+        lock_distance = std::fmax(lock_distance, 0.1f);
+        effective_lock_distance = lock_distance;
+    }
     if (candidate.distance >= lock_distance) return std::nullopt;
     const V miss = sub(candidate.trajectory_point, edge.start);
     V correction = scale(sub(miss, scale(candidate.direction, dot3(candidate.direction, miss))), -1.f);

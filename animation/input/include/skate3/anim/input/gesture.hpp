@@ -6,6 +6,7 @@
 // gesture_mapping_data}.rs. Provenance: RECOVERED per reference; addresses
 // are the reference's citations. Independent of skate3::research (src/gesture.cpp).
 #include "skate3/anim/input/intent_map.hpp"
+#include "skate3/physics_set.hpp"
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -186,7 +187,7 @@ public:
     // Returns every recognition (permitted or not) for diagnostics.
     std::vector<GestureEvent> publish(std::array<std::array<float, 2>, 2> axes, std::uint32_t difficulty,
                                       std::uint32_t flags, std::uint32_t physical_state, IntentMap& ag,
-                                      std::vector<PublishedIntent>& published);
+                                      std::vector<PublishedIntent>& published, PhysicsSet set = PhysicsSet::skate3);
 
     const std::vector<std::pair<unsigned, GestureRecognizer>>& recognizers() const { return recognizers_; }
     // ==== trick packs ==== HOST (docs/MODDING.md "Trick packs"): a trick pack's flicks. `patterns[k]` go beside stock file k (0 skater.pat,
@@ -221,6 +222,8 @@ private:
 };
 
 // gesture_input.rs `permitted`: actor/state gates on a recognised name.
-bool gesture_permitted(std::string_view name, std::uint32_t flags, std::uint32_t physical_state, const IntentMap& ag);
+// Skate 2 (Fill 824E49D8) publishes a front or back flip flick whatever is held.
+bool gesture_permitted(std::string_view name, std::uint32_t flags, std::uint32_t physical_state, const IntentMap& ag,
+                       PhysicsSet set = PhysicsSet::skate3);
 
 } // namespace skate3::anim::input

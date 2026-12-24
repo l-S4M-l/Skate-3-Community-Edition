@@ -75,11 +75,11 @@ bool one_sided_edge(const Ops& op, const GpTriangle& t, bool convex, std::uint32
 }
 
 // 82AD2E00. `a` = first native adjacency (edges[2-first]), `b` = second.
-bool one_sided_vertex(const Ops& op, const GpTriangle& t, bool disabled, const Feature& a, const Feature& b,
+bool one_sided_vertex(const Ops& op, const GpTriangle& t, bool disabled, bool bends, const Feature& a, const Feature& b,
                       V& normal, std::span<ContactPairWords> pairs, bool reverse, FixupTrace& trace) {
     const V toward = reverse ? negate(normal) : normal;
     const auto projection = op.dot(toward, t.normal);
-    if (op.gt(projection, zero) && disabled) {
+    if (op.gt(projection, zero) && disabled && bends) {
         trace.path = FixupPath::vertex_one_sided_disabled_reject;
         if (a.convex == b.convex) return false;
         const Feature& kept = a.convex ? b : a;      // cosine of the non-convex edge
@@ -263,7 +263,7 @@ FixupResult fix_up_triangle_candidate(const GpTriangle& t, V& normal, std::span<
             return finish(one_sided_edge(op, t, convex(edge), projection, c[static_cast<unsigned>(edge)], s,
                                          normal, pairs, reverse, toward, trace) ? 1u : 0u);
         const bool disabled = (flags & (triangle_flags::vertex_disabled_0 << vertex)) && !s.is_object;
-        return finish(one_sided_vertex(op, t, disabled, adjacency(vertex, 0), adjacency(vertex, 1),
+        return finish(one_sided_vertex(op, t, disabled, s.bends_disabled_corners, adjacency(vertex, 0), adjacency(vertex, 1),
                                        normal, pairs, reverse, trace) ? 1u : 0u);
     }
     if (region == TriangleRegion::face) { trace.path = FixupPath::face_two_sided; return finish(1); }

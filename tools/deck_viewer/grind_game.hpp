@@ -37,6 +37,8 @@ struct TrajectoryGrindSettings {
     GrindAssistLimits limits{};
     PointGraph<8> height{};
     float padding{}, maximum_adjust{}, velocity_scalar{}, max_angle{}, score{}, truck_distance{}, penalty_domain{};
+    // The box searched around the landing point: metres to each side, below and above (S3 82D69C00).
+    float box_side = 2.f, box_below = 0.5f, box_above = 4.f;
     static TrajectoryGrindSettings load(const anim::StockCollections& data);
     // Settings::evaluate. `nearby` is the retained 82D69D68 query result.
     trajectory::GrindEvaluation evaluate(trajectory::Prediction& prediction, bool acquire, const trajectory::TrajectoryWorld& world,
@@ -121,6 +123,8 @@ struct ManagerSettings {
     PointGraph<4> friction, slope_threshold, vertical_help, gravity_vertical, gravity_linear;
     PointGraph<8> exit_lean;
     float truck_to_wheel{}, deck_to_truck{}, test_above{}, test_below{}, max_impact{};
+    bool skate2_lines = false;         // InvestigationInput::skate2_lines
+    bool translation_by_truck = false; // Control::translation_by_truck
     static ManagerSettings load(const anim::StockCollections& data);
 };
 // Fresh physical / animation values read by 82D8A828 and 82D8AB08.
@@ -153,7 +157,9 @@ struct ManagerPostResult {
 
 class GrindInputState {
 public:
-    explicit GrindInputState(ManagerSettings settings) : settings_(std::move(settings)) {}
+    explicit GrindInputState(ManagerSettings settings) : settings_(std::move(settings)) {
+        control.translation_by_truck = settings_.translation_by_truck;
+    }
     // 82D8A828: permission -> bounded static query -> materials -> investigator ->
     // directed tangent -> previous velocity -> friction -> geometry probes.
     ManagerPending pre_update(const ManagerProcessed& p, const StaticProvider& provider, const ManagerContext& context,

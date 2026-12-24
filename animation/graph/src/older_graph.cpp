@@ -1,0 +1,174 @@
+// ==== skate 1 / 2 physics ==== see older_graph.hpp. Which parts stay Skate 3's and why: research/SKATE2_PHYSICS.md section 1.
+#include "skate3/anim/older_graph.hpp"
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <initializer_list>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+
+namespace skate3::anim::graph {
+namespace {
+
+bool is(const GraphElement& e, std::string_view tag) { return key_hash(e.tag) == key_hash(tag); }
+// Attributes::text without building its map: the first record of a name wins there too. "" when there is none.
+std::string_view text(const GraphElement& e, std::string_view key) {
+    const auto at = std::ranges::find(e.attributes, key_hash(key), [](const GraphAttribute& a) { return key_hash(a.name); });
+    return at == e.attributes.end() ? std::string_view{} : std::string_view(at->text);
+}
+bool one_of(std::string_view value, std::initializer_list<std::string_view> list) { return std::ranges::find(list, value) != list.end(); }
+
+void set(GraphElement& e, std::string_view key, std::string value, float number = 0.0f, bool flag = false) {
+    const auto at = std::ranges::find(e.attributes, key_hash(key), [](const GraphAttribute& a) { return key_hash(a.name); });
+    auto& a = at != e.attributes.end() ? *at : e.attributes.emplace_back();
+    a = {std::string(key), std::move(value), std::bit_cast<std::uint32_t>(number), static_cast<std::uint8_t>(flag)};
+}
+
+// The first name of a transition's target says where it leads: these leave the board, in Skate 3 and in Skate 2.
+bool leaves_board(const GraphElement& transition, bool stock) {
+    const auto target = text(transition, "target");
+    const auto first = target.substr(0, target.find('.'));
+    return stock ? one_of(first, {"Dismount", "OffBoard"}) : one_of(first, {"OffBoard", "Motion"});
+}
+
+// Skate 2 calls the way between two no-hands airs "Dismount", which Skate 3 has as a state of the whole graph.
+void rename_dismount(GraphElement& e, std::string_view key) {
+    const std::string path(text(e, key));
+    std::string out;
+    for (std::size_t from = 0; from <= path.size();) {
+        const auto end = std::min(path.find('.', from), path.size());
+        const auto name = path.substr(from, end - from);
+        if (from) out += '.';
+        out += name == "Dismount" ? "BoardDismount" : name;
+        from = end + 1;
+    }
+    if (out != path) set(e, key, out);
+}
+
+// States that are part of getting off or on the board, so Skate 3's whole.
+bool stays_stock(std::string_view state) { return one_of(state, {"ToOffBoard", "DroppingIn"}); }
+
+// Behaviours for things the older games do not have, or (the last one) do in their own graph.
+bool skate3_only(const GraphElement& behaviour) {
+    const auto name = text(behaviour, "name");
+    return one_of(name, {"MonitorUnderflip", "Shove", "CreateMGIntentFromAGIntent", "ChooseRandomLanding"}) ||
+           (name == "CreateAttribute" && text(behaviour, "attName") == "TrickFromManual") ||
+           (name == "AttachIntent" && one_of(text(behaviour, "attr"), {"BodyAdjustX", "BodyAdjustZ", "OneFootIntent", "InManualZone"}));
+}
+
+struct Join {
+    const StateGraph& stock;
+    const StateGraph& older;
+    StateGraph out;
+
+    std::size_t add(const GraphElement& e) {
+        out.elements.push_back({e.source_offset, e.tag, e.attributes, {}});
+        return out.elements.size() - 1;
+    }
+    void child(std::size_t parent, std::size_t id) { out.elements[parent].children.push_back(id); }
+
+    std::size_t copy(const StateGraph& from, std::size_t i) {
+        const auto id = add(from.elements[i]);
+        for (const auto c : from.elements[i].children) child(id, copy(from, c));
+        return id;
+    }
+
+    static std::optional<std::size_t> find(const StateGraph& graph, std::optional<std::size_t> parent, std::string_view tag, std::string_view name) {
+        if (parent)
+            for (const auto c : graph.elements[*parent].children)
+                if (is(graph.elements[c], tag) && text(graph.elements[c], "name") == name) return c;
+        return std::nullopt;
+    }
+
+    std::size_t behaviour(std::size_t o, std::optional<std::size_t> s) {
+        const auto id = copy(older, o);
+        auto& e = out.elements[id];
+        const auto name = text(older.elements[o], "name");
+        if (name == "ChooseRandomSketchyLanding") { // S2 82AB2250 takes a random number modulo 5
+            set(e, "name", "ChooseRandomLanding");
+            set(e, "numlandings", "5", 5.0f);
+        } else if (name == "PlayAnimation") {
+            // Postures are Skate 3's: a state both games have keeps Skate 3's answer, one only the older game has gets none.
+            const auto play = find(stock, s, "behaviour", name);
+            if (!play) set(e, "applyPosture", "false");
+            else if (const auto* a = Attributes(stock.elements[*play].attributes).get("applyPosture")) set(e, "applyPosture", a->text, 0.0f, a->boolean_byte != 0);
+        }
+        return id;
+    }
+
+    std::size_t on_board(std::size_t o, std::optional<std::size_t> s) {
+        const auto id = add(older.elements[o]);
+        rename_dismount(out.elements[id], "name");
+        bool left = false;
+        const auto leave = [&] {
+            if (s && !left)
+                for (const auto c : stock.elements[*s].children)
+                    if (is(stock.elements[c], "transition") && leaves_board(stock.elements[c], true)) child(id, copy(stock, c));
+            left = true;
+        };
+        for (const auto c : older.elements[o].children) {
+            const auto& e = older.elements[c];
+            if (is(e, "state")) {
+                const auto name = text(e, "name");
+                const auto same = find(stock, s, "state", name);
+                child(id, same && stays_stock(name) ? copy(stock, *same) : on_board(c, same));
+            } else if (is(e, "transition") && leaves_board(e, false)) {
+                leave();
+            } else if (is(e, "transition")) {
+                const auto t = copy(older, c);
+                rename_dismount(out.elements[t], "target");
+                child(id, t);
+            } else {
+                child(id, is(e, "behaviour") ? behaviour(c, s) : copy(older, c));
+            }
+        }
+        leave();
+        if (!s) return id;
+        const auto same_operation = [&](const GraphElement& e) {
+            return std::ranges::any_of(older.elements[o].children, [&](std::size_t c) {
+                const auto& x = older.elements[c];
+                return is(x, "behaviour") && std::ranges::all_of(std::array{"name", "attName", "attr", "intent"},
+                                                                 [&](const char* key) { return text(x, key) == text(e, key); });
+            });
+        };
+        for (const auto c : stock.elements[*s].children) {
+            const auto& e = stock.elements[c];
+            const auto name = text(e, "name");
+            if (is(e, "behaviour") ? name != "PlayAnimation" && !skate3_only(e) && !same_operation(e)
+                                   : is(e, "state") && stays_stock(name) && !find(older, o, "state", name))
+                child(id, copy(stock, c));
+        }
+        return id;
+    }
+
+    // Skate 3's graph down to its OnBoard state.
+    std::size_t whole(std::size_t i, std::size_t stock_root, std::size_t older_root) {
+        if (i == stock_root) return on_board(older_root, stock_root);
+        const auto id = add(stock.elements[i]);
+        for (const auto c : stock.elements[i].children) child(id, whole(c, stock_root, older_root));
+        return id;
+    }
+};
+
+std::size_t on_board_root(const StateGraph& graph) {
+    if (graph.elements.empty()) throw GraphError("a graph is empty");
+    // MotionGraph: OnBoard. ActionGraph: OnBoardGeneral.OnBoard.
+    const auto found = Join::find(graph, 0, "state", "OnBoard");
+    const auto inner = found ? found : Join::find(graph, Join::find(graph, 0, "state", "OnBoardGeneral"), "state", "OnBoard");
+    if (!inner) throw GraphError("a graph has no OnBoard state");
+    return *inner;
+}
+
+} // namespace
+
+StateGraph with_older_on_board(const StateGraph& stock, const StateGraph& older) {
+    Join join{stock, older, {}};
+    join.out.elements.reserve(stock.elements.size());
+    (void)join.whole(0, on_board_root(stock), on_board_root(older));
+    return std::move(join.out);
+}
+
+} // namespace skate3::anim::graph

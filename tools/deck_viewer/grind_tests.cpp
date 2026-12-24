@@ -6,6 +6,7 @@
 // Exits 0 (skip) when the private trace, db.big or the University package is absent.
 // Always runs the data-free park-grind and grind-friction checks first; with a fourth argument (the user's TU3 image,
 // tu3-mapped.bin) the friction check also reads TU3's own material table and constants (research/GRIND_FRICTION.md).
+#include "grind_air_adjust.hpp"
 #include "grind_state.hpp"
 #include "skate3/deck_lab.hpp"
 #include "skate3/anim/stock_collections.hpp"
@@ -703,8 +704,211 @@ int run(const std::filesystem::path& image_path) {
 }
 } // namespace friction_checks
 
+// Skate 2's tipslide exit (82B65D30) next to Skate 3's (82D420A0), and its lines around an edge (82AE9C90). Data-free.
+namespace skate2_checks {
+int run() {
+    int failures = 0;
+    const auto expect = [&](bool ok, const char* what) { if (!ok) { std::cerr << "skate 2 grinds: " << what << '\n'; ++failures; } };
+    const Frame4 deck{V{1, 0, 0, 0}, V{0, 1, 0, 0}, V{0, 0, 1, 0}, V{0.1f, 0, 0, 1}};
+    // The board sits 0.1 m to the +X side of an edge along Z: across = direction x normal = -X, so "outward" is +X.
+    const auto leave = [&](bool tips_over, float outward_speed, std::uint32_t geometry_flags) {
+        RuntimeSettings settings;
+        settings.tipslide_tips_over = tips_over;
+        GrindRuntime runtime(settings);
+        std::vector<V> forces;
+        GrindBoard board;
+        board.apply_world_force = [&](const V& force, const V&) { forces.push_back(force); };
+        board.set_hook_transform = [](const Frame4&) {};
+        board.enable_angular_only = board.disable_animation = [] {};
+        board.set_velocity_all = [](const V&) {};
+        board.set_deck_angular_drag = [](float) {};
+        board.set_wheel_angular_drag = [](std::size_t, float) {};
+        board.set_feet_collision_disabled = [](bool) {};
+        board.request_wipeout = [](std::size_t) {};
+        ManagerProcessed processed;
+        processed.velocity_400 = {outward_speed, 0, 0, 0};
+        processed.speed_2652 = outward_speed;
+        GrindTickInput in;
+        in.deck = deck;
+        in.effective_forward = deck[2];
+        in.processed = &processed;
+        ManagerObservation manager;
+        manager.geometry.direction_1136 = {0, 0, 1, 0};
+        manager.geometry.normal_1152 = manager.geometry.target_up_1168 = manager.geometry.upmost_normal_1408 = {0, 1, 0, 0};
+        manager.geometry.kind_1464 = 1;
+        manager.geometry.flags_1476 = geometry_flags;
+        manager.control.flags_1516 = 0x80000000u; // the forced exit
+        Jumper jumper;
+        std::uint32_t flags = 0;
+        runtime.enter(402, deck, board);
+        runtime.advance(in, manager, jumper, flags, board);
+        return forces;
+    };
+    const auto pushed = [](const std::vector<V>& f) { return f.size() == 1 && f[0] == V{100.f, 0.f, 0.f, 0.f}; };
+    expect(pushed(leave(false, 0.7f, 0)), "tipslide exit pushes 100 N outward below 0.75 m/s");
+    expect(leave(false, 0.8f, 0).empty(), "and not above it");
+    expect(pushed(leave(false, 0.7f, 0x08000000u)), "it never tips over the edge");
+    expect(pushed(leave(true, 0.8f, 0)) && leave(true, 1.6f, 0).empty(), "Skate 3's limit stays 1.5 m/s");
+    const auto tipped = leave(true, 0.8f, 0x08000000u);
+    expect(tipped.size() == 1 && tipped[0][0] < 0.f, "Skate 3 still tips over: the push goes inward");
+
+    InvestigationInput input{V{0, 0, 0, 0}, V{0, 0, 2, 0}, V{0, 0, 1, 0}, V{0, 1, 1, 0}, 0.2f, true};
+    const auto lines = prepare_surface(input);
+    input.skate2_lines = false;
+    const auto stock = prepare_surface(input);
+    expect(lines && stock && lines->probes.size() == 5 && stock->probes.size() == 7, "five lines, Skate 3 seven");
+    if (lines && stock) {
+        for (const std::size_t i : {0, 1, 4})
+            expect(std::fabs(lines->probes[i].start[1] - 0.07f) < 1e-6f && std::fabs(lines->probes[i].end[1] + 0.07f) < 1e-6f &&
+                       std::fabs(stock->probes[i].start[1] - 0.04f) < 1e-6f && lines->probes[i].start[0] == stock->probes[i].start[0],
+                   "the short lines reach 7 cm, Skate 3's 4 cm");
+        for (const std::size_t i : {2, 3}) expect(lines->probes[i].start == stock->probes[i].start, "the long lines are the same");
+        // A step 5 cm under the edge: Skate 2 sees a ledge side there, Skate 3 a thin rail.
+        const ProbeQuery step = [](std::size_t i, const Probe& p) -> std::optional<ProbeHit> {
+            const float hit = (p.start[1] + 0.05f) / (p.start[1] - p.end[1]);
+            if (i != 0 || hit > 1.f) return std::nullopt;
+            return ProbeHit{hit, V{p.start[0], -0.05f, p.start[2], 0}, V{0, 1, 0, 0}, 0};
+        };
+        input.skate2_lines = true;
+        const auto older = investigate_surface(input, step).kind;
+        input.skate2_lines = false;
+        expect(older == GeometryType::FatRail && investigate_surface(input, step).kind == GeometryType::ThinRail, "a step 5 cm down");
+    }
+
+    // The 5-0 stick: stick right turns one way on the front truck and the other way on the back one; Skate 3 one way for both.
+    const auto turned = [&](bool by_truck, bool front, bool switched) {
+        Control control;
+        control.translation_by_truck = by_truck;
+        control.update(3, V{0, 0, 1, 0}, V{0, 1, 0, 0}, front, switched, false, 1.f, 0.f, 0.f, 0.f);
+        return control.yaw;
+    };
+    const float right = turned(false, true, false);
+    expect(right > 0.f && turned(false, false, false) == right && turned(false, false, true) == right, "Skate 3's 5-0 turns with the stick");
+    expect(turned(true, true, false) == right && turned(true, false, true) == right && turned(true, false, false) == -right &&
+               turned(true, true, true) == -right,
+           "Skate 2's 5-0 turns by the truck it stands on");
+
+    // The landing prediction. A rail along Z half a metre under where the jump would come down, 20 cm to the side.
+    tr::Prediction landing;
+    landing.request.trajectory.position = {0, 1, 0, 0};
+    landing.request.trajectory.velocity = {0, 0, 4, 0};
+    landing.result.contact_time = 0.f;
+    GrindTrajectoryCandidate rail;
+    rail.point = {0, 0.5f, 0, 0};
+    rail.trajectory_point = {0.2f, 0.5f, 0, 0};
+    rail.direction = {0, 0, 1, 0};
+    rail.distance = 0.2f;
+    rail.time = 0.5f;
+    GrindAssistLimits limits;
+    limits.lock_distance = 0.9f;
+    limits.max_speed_squared_rail = 64.f;
+    limits.max_downward_speed = 7.f;
+    limits.maximum_adjust_angle = 11.f;
+    const auto pull = [&](bool skate2, std::optional<float>& lock) {
+        limits.skate2 = skate2;
+        return admitted_displacement(landing, rail, Primitive{V{0, 0.5f, 0, 0}, V{0, 0.5f, 2, 0}}, V{0, 0, 4, 0}, V{}, GrindSurfaceEvidence{1, {}},
+                                     limits, lock);
+    };
+    std::optional<float> lock;
+    const auto pulled = pull(true, lock);
+    expect(pulled && std::fabs((*pulled)[0] + 0.2f) < 1e-6f && !lock, "a rail 50 cm under the landing pulls the skater in");
+    expect(!pull(false, lock), "Skate 3 leaves it alone");
+    rail.point[1] = rail.trajectory_point[1] = 1.f;
+    expect(pull(false, lock) && lock && *lock == 0.9f, "Skate 3 reports the lock distance its penalty reads");
+    // A rail climbing 3 in 5: Skate 2 lands upright on it, Skate 3 square to it.
+    const V climb{0, 0.6f, 0.8f, 0}, up{0, 1, 0, 0};
+    const V upright = grind_landing_normal(climb, V{}, up, 0.1f, 20.f, true), square = grind_landing_normal(climb, V{}, up, 0.1f, 20.f);
+    expect(std::fabs(upright[1] - 1.f) < 1e-6f && std::fabs(square[1] - 0.8f) < 1e-6f && std::fabs(square[2] + 0.6f) < 1e-6f,
+           "the landing normal on a climbing rail");
+    // A grind above ground nobody can ride (surface 6): Skate 2 takes the skater's own up vector for the landing.
+    const auto landing_normal = [](bool skate2) {
+        tr::SelectorSettings s;
+        s.trajectory_max_time = 4.f;
+        s.trajectory_max_drop = 40.f;
+        s.surface_unrideable_score = -200000.f;
+        s.skate2 = skate2;
+        tr::SelectorInput in;
+        in.gravity = {0, -9.8f, 0, 0};
+        in.ground_normal = {0, 1, 0, 0};
+        in.reference_up = {1, 0, 0, 0};
+        tr::LaunchInfo info;
+        info.start_velocity = {0, 0, 4, 0};
+        info.trajectory_count = 1;
+        tr::TrajectorySelector selector;
+        selector.launch(info, in, s);
+        tr::QueryResult hit = tr::QueryResult::miss();
+        hit.contact_time = 0.5f;
+        hit.contact_frame = 30;
+        hit.landing_normal = {0, 1, 0, 0};
+        hit.surface = 6u << 7;
+        const auto grind = [](tr::Prediction&, bool) { tr::GrindEvaluation e; e.score = 1000000.f; return e; };
+        selector.complete_batch({hit}, in, s, grind, [](const V&, const V&, float) { return std::optional<tr::SurfaceHit>{}; });
+        return selector.selection() ? selector.selection()->landing_normal : V{};
+    };
+    expect(landing_normal(true) == V{1, 0, 0, 0} && landing_normal(false) == V{0, 1, 0, 0}, "the surface under a grind");
+    // Falling with no ground anywhere: after the predictions come back empty Skate 3 follows the body's arc, Skate 2 the board.
+    const CollisionWorld nothing{CollisionAsset{}};
+    const tr::TrajectoryWorld empty(nothing);
+    const auto follows_body = [&](bool skate2) {
+        tr::SelectorSettings s;
+        s.trajectory_max_time = 4.f;
+        s.trajectory_max_drop = 40.f;
+        s.trajectory_error_start = 0.25f;
+        s.trajectory_error_end = 1.2f;
+        s.skate2 = skate2;
+        tr::AirTrajectoryRuntime runtime(s);
+        tr::PhysicsAirFrame frame;
+        frame.previous_physics_state_2504 = 100;
+        frame.previous_physics_category_2516 = 100;
+        frame.frames_since_jump_correction_2576 = 1000;
+        tr::SelectorInput in;
+        in.gravity = {0, -9.8f, 0, 0};
+        in.ground_normal = in.reference_up = {0, 1, 0, 0};
+        tr::LaunchInfo info;
+        info.start_velocity = {0, 0, 4, 0};
+        info.trajectory_count = 1;
+        tr::PhysicsAirTrajectory air;
+        air.enter(frame);
+        for (int tick = 0; tick < 2; ++tick) air.advance(frame, info, in, V{0, 1, 0, 0}, runtime, empty);
+        return air.use_centre_of_mass_velocity();
+    };
+    expect(follows_body(false) && !follows_body(true), "a fall into nothing");
+    // The board turned towards a rail in the air. A 50-50 is grind type 3 in Skate 2 and 4 in Skate 3, and that number also
+    // picks the frame its heading comes from. A slide pitches the board only in Skate 3; the yaw is about the skater's up in
+    // Skate 2, about the normal of the climbing rail in Skate 3.
+    namespace ga = skate3::viewer::reference::grind_air;
+    for (const bool skate2 : {false, true}) {
+        ga::Settings s;
+        s.frames_2704 = 8;
+        s.types_0.fill({90.f, 30.f, 1.f, 1.f, 0});
+        s.types_0[4] = {0.f, 16.f, 1.f, 1.f, 2};
+        s.max_angle_delta_36 = 6.f;
+        s.skate2 = skate2;
+        ga::State g;
+        g.time_2368.fill(2.f);
+        for (std::size_t i = 0; i < g.heading_2408.size(); ++i) g.heading_2408[i] = static_cast<float>(i);
+        g.first_contact_time_2700 = 2.f;
+        ga::Processed p;
+        ga::select_grind(g, s, p);
+        expect(g.type_2680 == 4 && g.heading_2688 == (skate2 ? 3.f : 4.f), "the heading of a 50-50 in the air");
+        g.type_2680 = 3;
+        g.contact_2676 = 0;
+        p.board_64[0] = {0.98006658f, 0.19866933f, 0.f, 0.f};
+        ga::Out turn;
+        ga::update_angle(g, s, p, turn);
+        expect((turn.angles_32[2] == 0.f) == skate2, "the pitch towards a slide");
+        turn.axis_0 = {0.f, 0.6f, 0.8f, 0.f};
+        turn.angles_32 = {0.f, 1.57079633f, 0.f, 0.f};
+        const V across = ga::skeleton_offset(turn, skate3::viewer::reference::kIdentity, skate3::viewer::reference::kIdentity, V{0, 0, 1, 0}, V{}, skate2)[0];
+        const V expected = skate2 ? V{0, 0, -1, 0} : V{0, -0.6f, -0.8f, 0};
+        for (std::size_t i = 0; i < 3; ++i) expect(std::fabs(across[i] - expected[i]) < 1e-5f, "the yaw towards a climbing rail");
+    }
+    return failures;
+}
+} // namespace skate2_checks
+
 int main(int argc, char** argv) {
-    if (placed_checks::run()) return 1;
+    if (placed_checks::run() || skate2_checks::run()) return 1;
     try {
         if (friction_checks::run(argc >= 5 ? std::filesystem::path(argv[4]) : std::filesystem::path())) return 1;
     } catch (const std::exception& e) {

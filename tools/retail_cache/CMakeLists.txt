@@ -1,7 +1,7 @@
 # ==== dev setup ==== The files the game builds itself from the player's retail db.big / miscload.big (skate3/retail_cache.hpp,
 # research/DEV_SETUP.md): the stock animation tree, the skater / board / camera profiles. The game builds them at startup
 # into local/cache/retail; the build makes the same set into the build folder for the tests.
-add_library(skate3_retail_cache STATIC retail_cache.cpp)
+add_library(skate3_retail_cache STATIC retail_cache.cpp physics_data.cpp)
 target_include_directories(skate3_retail_cache PUBLIC include)
 target_link_libraries(skate3_retail_cache PUBLIC skate3_assets skate3_core skate3_anim_data skate3_anim_playback)
 target_compile_features(skate3_retail_cache PUBLIC cxx_std_20)
@@ -51,4 +51,16 @@ if(SKATE3_HAVE_GAME_FILES)
   list(APPEND _outputs "${_cache}/ollie.s3clips" "${_cache}/ollie.s3pose")
   add_custom_target(skate3_retail_cache_tests ALL DEPENDS ${_outputs})
   set(SKATE3_RETAIL_CACHE_DIR "${_cache}" PARENT_SCOPE)
+  # ==== skate 1 / 2 physics ==== the older games' numbers (skate3/physics_data.hpp); SKATE2_DATA / SKATE1_DATA name the copies
+  if(BUILD_TESTING)
+    add_executable(skate3_physics_data_tests tests/physics_data_tests.cpp)
+    target_link_libraries(skate3_physics_data_tests PRIVATE skate3_retail_cache)
+    add_dependencies(skate3_physics_data_tests skate3_retail_cache_tests)
+    if(MSVC)
+      target_compile_options(skate3_physics_data_tests PRIVATE /W4 /WX /permissive-)
+    endif()
+    # from the source folder: the finder looks for "skate 2 data" in the folders above, and the build folder is too deep for it
+    add_test(NAME physics_data COMMAND skate3_physics_data_tests "${SKATE3_RETAIL_DATA_DIR}/big" "${_cache}"
+      WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+  endif()
 endif()

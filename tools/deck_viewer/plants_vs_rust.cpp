@@ -8,6 +8,8 @@
 // anim::StockCollections loads from db.big.
 // Usage: skate3_plants_tests TRACE.txt DB.BIG (exit 0 "skip" when either is absent).
 #include "plants.hpp"
+#include "skate3/anim/motion/stock_gameplay.hpp"
+#include <cmath>
 #include <cstdio>
 #include <deque>
 #include <filesystem>
@@ -314,6 +316,105 @@ pl::HandplantSkeleton read_skeleton(Reader& r) {
     return sk;
 }
 
+
+// Skate 2's own steps, worked out by hand from 82B729C0, 82B5D238, 82B91540, 82B91E58 and 82B92488: a body falling at 1 m/s
+// with one toe off the deck and the ground 0.15 s away.
+bool skate2_checks() {
+    bool good = true;
+    const auto check = [&](bool ok, const char* what) {
+        if (!ok) std::fprintf(stderr, "FAILED: Skate 2 %s\n", what);
+        good &= ok;
+    };
+    const auto near = [](const V& a, const V& b) {
+        return std::fabs(a[0] - b[0]) < 1e-5f && std::fabs(a[1] - b[1]) < 1e-5f && std::fabs(a[2] - b[2]) < 1e-5f;
+    };
+    const auto flat = [](float y) {
+        pl::Graph<8> g;
+        for (std::size_t i = 0; i < 8; ++i) g.x[i] = static_cast<float>(i), g.y[i] = y;
+        return g;
+    };
+    const V up{0.f, 1.f, 0.f, 0.f}, ahead{0.f, 0.f, 1.f, 0.f};
+    pl::BonelessSettings jump;
+    jump.curves.fill(flat(0.f));
+    check(near(pl::boneless_launch(jump, {}, up, {}, {}, ahead, {}).velocity, {0.f, 0.f, 1.92f, 0.f}), "boneless: Skate 3's least speed");
+    jump.host_forward_floor = 0.f;
+    check(near(pl::boneless_launch(jump, {}, up, {}, {}, ahead, {}).velocity, {}), "boneless: no least speed");
+
+    pl::FootplantSettings s;
+    s.skate2 = true;
+    s.deck_bounds = {0.23f, 0.06f, 0.4f, 0.f};
+    s.deck_bounds_y_offset = 0.04f;
+    s.leg_length_on_landing = 0.88f;
+    s.foot_volume_y_offset = 0.02f;
+    s.request_reach = s.contact_weight = flat(1.f);
+    pl::Footplant fp(s);
+    namespace gp = skate3::anim::motion::stock;
+    gp::GameplayCondition prepare;
+    prepare.kind = gp::GameplayCondition::Kind::PrepareFootplant;
+    const auto prepares = [&](float time, float from) {
+        gp::GameplayConditions now;
+        now.footplant_contact_time = time;
+        now.footplant_prepare_from = from;
+        return *gp::evaluate_physical(prepare, now);
+    };
+    check(prepares(0.f, 0.f) && prepares(0.5f, 0.f) && !prepares(0.51f, 0.f) && !prepares(fp.publish().contact_time_208, 0.f),
+          "footplant: the leg gets ready in the last 0.5 s");
+    check(!prepares(0.05f, 0.1f) && prepares(0.1f, 0.1f), "footplant: Skate 3 stops at 0.1 s");
+    pl::FootplantFrame f;
+    f.flags_2480 = 0x0400'0000u;
+    f.up_544 = up;
+    f.board_com = f.animation_com = up;
+    f.animation_toes = f.physical_toes = {V{0.5f, 0.5f, 0.f, 0.f}, V{}};
+    f.velocity_608 = {0.f, -1.f, 0.f, 0.f};
+    V asked{};
+    const pl::WorldQuery query = [&](const pl::QueryRequest& q) {
+        asked = q.trajectory.position;
+        auto hit = pl::QueryResult::miss();
+        hit.contact_time = 0.15f;
+        return hit;
+    };
+    pl::PlantEffects fx;
+    const auto tick = [&](float time) { return pl::known_air_footplant(fp, 0u, time, 1.f, {}, up, 0, {}, f, fx, query); };
+    check(!tick(0.3f) && tick(0.31f), "footplant: starts after 0.3 s");
+    check(near(asked, {0.f, 1.f - 0.88f - 2.f / 60.f, 0.f, 0.f}), "footplant: the path starts under the body");
+    tick(0.33f);
+    check(fx.targets.size() == 1 && near(fx.targets[0].position, {0.f, 1.f - std::sqrt(0.5f), 0.f, 0.f}) && fx.disables.size() == 3,
+          "footplant: the foot goes out by itself");
+    f.physical_toes = {};
+    tick(0.35f);
+    check(!fp.contact_active && !fp.enabled, "footplant: a foot on the deck ends the search");
+    fp.contact = {1.f, 0.f, 0.f, 0.f};
+    fp.start(up, {1.f, 0.f, 0.f, 0.f});
+    check(near(fp.adjusted_contact, {1.02f, 0.02f, 0.02f, 0.f}), "footplant: the offset goes on every axis");
+
+    // A hand plant with 5 m/s along the ledge at the top of the arc, then with the feet 5 m over the body.
+    for (const bool skate2 : {false, true}) {
+        pl::HandplantSettings hs;
+        hs.skate2 = skate2;
+        hs.direction_frames = 3;
+        hs.curve_half_time = hs.entry_blend = hs.rotation_time = 1.f;
+        hs.out_heading = hs.into_rotation = hs.out_rotation = flat(0.f);
+        pl::Handplant h(hs);
+        h.candidate = pl::HandplantCandidate{{}, {}, 1};
+        h.ground_query(1u << 22, 1u << 28, {}, {}, up, ahead, {});
+        check(h.direction_hint == (skate2 ? 1 : 0), "hand plant: flat ground keeps the side");
+        h.candidate = pl::HandplantCandidate{};
+        h.direction = ahead;
+        h.initial = {{}, {5.f, 4.9f, 0.f, 0.f}, pl::hp::kGravity, -1.f};
+        h.apex = pl::hp::apex_time(h.initial);
+        float speed = -1.f;
+        h.enter({}, {}, [&](const pl::QueryRequest& q) {
+            if (speed < 0.f) speed = pl::pm::length(q.trajectory.velocity);
+            return pl::QueryResult::miss();
+        });
+        check(std::fabs(speed - (skate2 ? 5.f : 2.f)) < 1e-4f, "hand plant: the speed out");
+        h.curve = {};
+        h.warped = h.apex;
+        h.elapsed = 2.f;
+        check(std::fabs(h.values(5.f, {}).com[1] - (skate2 ? 0.f : 5.f / 3.2f - 0.05f)) < 1e-5f, "hand plant: the lift with the feet");
+    }
+    return good;
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -321,6 +422,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "usage: skate3_plants_tests TRACE.txt DB.BIG\n");
         return 2;
     }
+    if (!skate2_checks()) return 1;
     const std::filesystem::path trace = argv[1], db = argv[2];
     // ==== bug-scan ==== the recording predates the TU3 FootPlant height re-read (82D6FCEC) and the HandPlant hint
     // structure (82D38520..860C); see rust_parity.hpp.

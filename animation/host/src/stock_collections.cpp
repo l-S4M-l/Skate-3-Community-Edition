@@ -48,6 +48,18 @@ StockCollections::StockCollections(std::shared_ptr<const assets::AttribDatabase>
     if (!database_) throw std::invalid_argument("StockCollections: null database");
 }
 
+StockCollections::StockCollections(std::shared_ptr<const assets::AttribDatabase> database, PhysicsSet set,
+                                   std::shared_ptr<const assets::AttribDatabase> own)
+    : StockCollections(std::move(database)) {
+    set_ = set;
+    if (own) own_ = std::make_shared<const StockCollections>(std::move(own));
+}
+
+const StockCollections& StockCollections::own() const {
+    if (!own_) throw std::logic_error("StockCollections: Skate 3 has no older records");
+    return *own_;
+}
+
 StockCollections::Field StockCollections::field(std::string_view class_name, std::string_view key,
                                                 std::string_view name) const {
     const std::uint64_t class_id = numeric_name(class_name);

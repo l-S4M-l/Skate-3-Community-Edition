@@ -28,6 +28,8 @@
 #include "skate3/anim/skater_animation.hpp"
 #include "skate3/anim/hand_animation.hpp" // ==== hands ====
 #include "skate3/skater_body.hpp"
+#include "skate3/physics_data.hpp" // ==== skate 1 / 2 physics ====
+#include "set_graphs.hpp"           // ==== skate 1 / 2 physics ====
 #include <algorithm>
 #include <bit>
 #include <chrono>
@@ -95,6 +97,7 @@ struct FilteredState {
     std::uint32_t category{}, previous_category{};
     std::int32_t previous_physics_state{}, air_count{}, frames_since_ground_stairs{};
     bool must_change{true};
+    bool skate2{}; // ==== skate 1 / 2 physics ==== 823DCD08: free air never counts as ground, predicted air does from the first touch
     Grind cached_grind{};
     bool grinding() const { return category == 3; }
     Grind grind() const { return grinding() ? cached_grind : Grind{}; }
@@ -116,7 +119,7 @@ struct FilteredState {
         case 100: category = wall_ride_exit ? 2u : 1u; break; // ==== wallride ==== Ground316 (HOST false: --host-wallride)
         case 101: case 102: case 103: case 104: case 105: case 602: category = 1; break;
         case 201: // targeting_grind: Air+443, the selector's 9653 of the completed tick (publication; false without one)
-            category = anything_in_contact && !targeting_grind && air_count > 5 ? 1u : 2u;
+            category = anything_in_contact && !targeting_grind && (skate2 || air_count > 5) ? 1u : 2u;
             break;
         case 400: case 401: case 402: case 403: case 404: case 405:
             cached_grind = grind;
@@ -132,7 +135,7 @@ struct FilteredState {
         case 503: category = offboard_on_deck ? 1u : 6u; break;      // Ground / Offboard
         case 200: {
             const bool air_delay_passed = air_count > 3;
-            if (old == 2) category = (air_delay_passed && anything_in_contact) || must_change ? 1u : 2u;
+            if (old == 2 && !skate2) category = (air_delay_passed && anything_in_contact) || must_change ? 1u : 2u;
             else {
                 const bool may_enter_air = air_delay_passed && (old != 1 || frames_since_ground_stairs > 9);
                 category = may_enter_air || must_change ? 2u : old;
@@ -421,14 +424,16 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
             steps << ' ' << name << '=' << std::chrono::duration<double, std::milli>(now - mark).count();
             mark = now;
         };
-        auto shared_collections = std::make_shared<const StockCollections>(StockCollections::load(paths.db_big));
+        // ==== skate 1 / 2 physics ==== skate3 is StockCollections::load(db_big); the older sets put their own numbers in the same records
+        const auto physics_data = skate3::physics_data::load(paths.physics_set, paths.db_big);
+        auto shared_collections = std::make_shared<const StockCollections>(physics_data.values, paths.physics_set, physics_data.own);
         step("collections");
         const StockCollections& collections = *shared_collections;
         // ==== performance ==== one set of banks per process (the AI skaters' GraphAssets share it), every clip prepared on a worker
         auto source = StockAnimation::shared(paths.asset_root);
         source->start_warming();
         step("animation");
-        auto graphs = StockGraphs::load(paths.asset_root);
+        auto graphs = load_set_graphs(paths.physics_set, paths.asset_root); // ==== skate 1 / 2 physics ====
         step("graphs");
         const auto misses = input::retail_recognizer_maximum_misses;
         auto impl = std::make_unique<Impl>(source, std::move(graphs),
@@ -1066,6 +1071,14 @@ KnownAirReckoningFrames GraphSkater::undo_ground_reckoning() {
     return reckoning_frames(I);
 }
 
+void GraphSkater::reckoning_before_update(TickOutput& out) const {
+    const auto& I = *impl_;
+    if (I.collections->physics_set() != PhysicsSet::skate2) return;
+    out.update_ground = I.frames.ground;
+    out.update_ground_normal = I.reckoning->ground_normal;
+    out.update_up = I.reckoning->up;
+}
+
 void GraphSkater::reset_pumping() {
     impl_->pumping = {};
     impl_->pumping_in_update = true;
@@ -1236,6 +1249,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
             published_grind.name.words = publication->grind_name_156;
             published_grind.crouch = publication->grind_crouch_132;
         }
+        I.filtered.skate2 = I.collections->physics_set() == PhysicsSet::skate2;
         I.filtered.update(static_cast<std::int32_t>(category_12), static_cast<std::int32_t>(state_16), anything_in_contact,
                           // 82DE5BA0 (82DE5F30 lbz Air+443): ProcessOutput 82DB6EC0 copies selector 9653 there every tick
                           publication && state_16 == 201u && publication->air_443, published_grind,
@@ -1453,7 +1467,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     if (I.pumping_in_update) {
     } else if (on_ground)
         I.pumping.update(I.pumping_settings, I.pumping_mode,
-                         {deck_position, update_normal, com_to_deck, 0.f,
+                         {deck_position, I.collections->physics_set() == PhysicsSet::skate2 ? reckoning.ground_normal : update_normal, com_to_deck, 0.f,
                           static_cast<std::uint8_t>(pa.player_controlled_pump ? 1 : 0)});
     // ==== slide/revert ==== REF Revert Update 82D435FC..36A0 (pumping.rs update_revert): controller
     // Update with the processed timestep 2604, the deck angle |(|angle(deck Z, Reckoning up)|) - pi/2|
@@ -1571,6 +1585,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // ==== offboard: the completed tick's off-board PhysOut (all zero: the reset, without the owner) ====
     const OffboardPublication offboard = publication ? publication->offboard : OffboardPublication{};
     input::ListenerContext context;
+    context.physics_set = I.collections->physics_set();
     context.timestep = dt;
     context.magnitude_held = {I.profile.magnitude_threshold, 0.f};
     context.state_502 = false; // REF PlayerControls: bumper arbitration states never set
@@ -1588,7 +1603,9 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // REF biped correction absent (biped contact inactive on board).
     // ==== offboard: REF the Biped contact correction (OffBoard 288 iff 333) of the completed tick ====
     context.offboard_observation = input::OffboardAnalogObservation{root_z, publication ? publication->offboard.biped_correction : std::nullopt};
-    context.gesture_difficulty = static_cast<std::uint32_t>(I.physics_mode); // REF AnimationProfile physics_mode index
+    // REF AnimationProfile physics_mode index. Skate 2 grades every flick by the wide limits (823294B8: 1.75 / 4.4, TU3's for
+    // Easy and Normal); it has no Hardcore.
+    context.gesture_difficulty = context.physics_set == PhysicsSet::skate2 ? 0u : static_cast<std::uint32_t>(I.physics_mode);
     context.physical_state = state_16;
     context.reverse_wipeout_control_x = false; // TU3 native (the reference's PC bail convention is off)
     context.object_move = I.profile.object_move; // ==== moving object ==== TU3 8259C4B0 (the Rust reference has no producer)
@@ -1599,7 +1616,10 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // ==== bails ==== 82898B80..8BE0: with State75 clear the remap runs on State+83 instead (the Wipeout300 Fill,
     // 82D3EF84, and the FootPlant Fill's 626 || 627, 82D7112C), so the bail's WipeoutControlX / Y (Processed2824 /
     // 2828, read as world X / Z by 82D3C3F8 / 82D3CB50 / 82D3DD40 / 82D3E678) are camera-relative too.
-    const bool remap = graph_offboard ? !offboard.flag_304 && state_16 != 503u : publication && publication->state_83;
+    // Skate 2's PlayerUI::Update 8232F588 has no such step: a bail and a footplant get the stick as it is, so a fall is steered
+    // from the direction of flight.
+    const bool remap = graph_offboard ? !offboard.flag_304 && state_16 != 503u
+                                      : publication && publication->state_83 && context.physics_set != PhysicsSet::skate2;
     std::optional<std::array<float, 2>> offboard_axes;
     if (remap && I.camera_basis) {
         offboard_axes = input::offboard_camera_axes({actions.value(64), actions.value(65)}, *I.camera_basis);
@@ -1720,7 +1740,9 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
             }
         }
     }
-    m.landing_physical = motion::landing::Physical{animation_height, landing.spin_92, landing.landing_type_96,
+    // Skate 2 (823B1C38) has no landing grade between straight and sketchy: its graph sees Skate 3's grade 3 as straight. Scoring keeps it.
+    const bool skate2_straight = I.collections->physics_set() == PhysicsSet::skate2 && landing.landing_type_96 == 3u;
+    m.landing_physical = motion::landing::Physical{animation_height, landing.spin_92, skate2_straight ? 0u : landing.landing_type_96,
                                                    m.riding.last_good_landing_velocity};
     m.prelanding_physical = motion::air::PrelandingPhysical{
         publication && publication->air_444, // ==== wallride ==== REF Air 444 (selection wall ride; HOST false: --host-wallride)
@@ -1759,6 +1781,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     gameplay.footplant_active = plants && publication->footplant_448;
     gameplay.footplant_duration = plants ? publication->footplant_duration_212 : 0.f;
     gameplay.footplant_contact_time = plants ? publication->footplant_contact_time_208 : 0.f;
+    if (plants && I.collections->physics_set() == PhysicsSet::skate2) gameplay.footplant_prepare_from = 0.f;
     // ==== end plants ====
     gameplay.time_to_skitch = -1.f;      // REF ground update: no skitch target writes -1
     gameplay.skitch_transition_time = I.profile.skitch_transition_time; // REF
@@ -1780,7 +1803,10 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     gameplay.landing_turning = offboard.flag_318;     // REF OffBoard 318
     gameplay.grind_contact = publication && publication->grind_contact_318_322; // REF Grinds 318 || 322 (322: reset 0)
     gameplay.wheel_contact = wheel_contact;           // REF any Collision 3296..3299 (lab wheel contacts)
-    gameplay.tricks_blocked_on_stairs = false;        // REF constant
+    gameplay.tricks_blocked_on_stairs = context.physics_set == PhysicsSet::skate2 && publication && publication->surfaces &&
+                                        ref::surfaces::skate2_blocks_tricks_on_stairs(state_16, pa.balance != 0.f, publication->collision_surface_16,
+                                                                                      dot3(deck_velocity, deck_velocity), deck_z[1]); // Skate 3: never
+    gameplay.slide_out_of_revert = context.physics_set == PhysicsSet::skate2;
     gameplay.moving_object = state_16 == 502;         // REF
     gameplay.moving_object_record = {offboard.anim_obj_mov_z_0, offboard.anim_obj_mov_x_4, offboard.anim_obj_force_z_8,
                                      offboard.anim_obj_force_x_12, offboard.anim_crouch_28}; // TU3 OffBoard +0..+1C
@@ -1889,7 +1915,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     physical.feedback.pumping_acceleration = I.pumping.pump_acceleration; // REF Pumping 268
     physical.body_tilt = {I.frames.lateral_tilt[0], I.air_state.spin_speed /* REF Reckoning1572 */, category};
     physical.fakie = {category, state_16, m.flags.doing_trick, root_z /* REF effective root Z */, deck_velocity,
-                      external_velocity, ground_speed};
+                      external_velocity, ground_speed, I.collections->physics_set() == PhysicsSet::skate2, forward_speed, filtered_grind.kind};
     physical.physical_stance = {skater.packet.regular_stance, skater.packet.riding_switch};
     physical.foot_frame = motion::push::PushFootFrame{left_foot, right_foot, deck_position, deck_y, deck_z, flipped};
     physical.board_present = offboard.flag_311;          // REF OffBoard 311 ==== offboard ====
@@ -2561,7 +2587,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     out.wheel_normal = I.wheel_normal;
     out.reckoning_ground = I.frames.ground;
     out.update_ground = update_ground;
-    out.update_ground_normal = update_normal;
+    out.update_ground_normal = out.completed_ground_normal = update_normal;
     out.update_up = update_up;
     out.body_flipping = I.air_state.flip_active;
     out.body_flip_side = I.air_state.flip_side;

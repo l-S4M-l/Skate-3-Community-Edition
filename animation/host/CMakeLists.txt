@@ -1,7 +1,7 @@
 # Graph host: stock-bank bridge, MotionGraph/ActionGraph operations and the
 # per-tick skater animation driver (research/ANIMATION_GRAPH.md).
 add_library(skate3_anim_host STATIC src/stock_animation.cpp)
-target_include_directories(skate3_anim_host PUBLIC include)
+target_include_directories(skate3_anim_host PUBLIC include ../../include) # ../../include: skate3/physics_set.hpp
 target_link_libraries(skate3_anim_host PUBLIC skate3_anim_data skate3_anim_playback)
 
 # MotionGraph host (graph_host/motion*.rs port): family execution in src/motion/.

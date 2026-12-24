@@ -189,6 +189,22 @@ int main(int argc, char** argv) {
         tu3.orientation.ground_blend = 0.5f;
         ref::air_reckoning_plant(tu3.orientation, tu3.frames, tu3.spin, tu3.air, world.air, {0.f, 1.f, 0.f, 0.f}, {0.f, 0.f, 1.f, 0.f}, false);
         if (tu3.orientation.ground_blend != 0.f) { std::puts("FAIL TU3 82D8E234: plant update keeps the ground blend"); ++tu3_failures; }
+        // One tick at blend 0.1 towards a landing 90 degrees away: a tenth of the angle in Skate 3, of the straight line in Skate 2.
+        for (const bool skate2 : {false, true}) {
+            Sim sim(world);
+            auto s = world.air;
+            s.skate2 = skate2;
+            s.ground_normal_smoothing = {1.f, 0.f, 0.f, 0.f};
+            s.max_up_angle_delta.y.fill(10.f);
+            a.landing_normal = {1.f, 0.f, 0.f, 0.f};
+            a.normal_blend = 0.1f;
+            ref::air_reckoning_update(sim.orientation, sim.frames, sim.spin, sim.air, s, a);
+            const float turned = std::atan2(sim.orientation.up[0], sim.orientation.up[1]);
+            if (std::fabs(turned - (skate2 ? 0.110657f : 0.157080f)) > 1e-5f) {
+                std::printf("FAIL %s: the up vector turned %f in the air\n", skate2 ? "S2 82BA3B20" : "TU3 82D8DBD8", turned);
+                ++tu3_failures;
+            }
+        }
     }
     ref::rust_parity::keep_ground_blend_in_air = true;
     const auto expected_settings = settings_words(world);

@@ -74,13 +74,6 @@ std::string lower(std::string s) {
     for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s;
 }
-// "<size> <mtime ticks>" of an input archive, for the cache manifest.
-std::string stamp(const fs::path& p) {
-    std::error_code ec;
-    const auto size = skate3::io::file_size(p, ec);
-    const auto time = skate3::io::last_write_time(p, ec).time_since_epoch().count();
-    return std::to_string(size) + " " + std::to_string(time);
-}
 // Raw layout: each in-layout field's big-endian bytes at its own offset, appended as words (shared by the skater and board
 // profiles; nothing is renamed).
 template <class Append>
@@ -124,6 +117,14 @@ std::vector<std::string> tpose_bone_names(const std::string& text) {
     return bones;
 }
 } // namespace
+
+std::string version() { return kVersion; }
+std::string stamp(const fs::path& p) {
+    std::error_code ec;
+    const auto size = skate3::io::file_size(p, ec);
+    const auto time = skate3::io::last_write_time(p, ec).time_since_epoch().count();
+    return std::to_string(size) + " " + std::to_string(time);
+}
 
 Paths paths(const fs::path& root) {
     Paths p;
@@ -474,19 +475,15 @@ bool write_water(std::span<const std::uint8_t> image, const fs::path& out) {
     return true;
 }
 
-Paths ensure(const fs::path& game_big_dir, const fs::path& root, std::ostream& log) {
-    const auto misc = game_big_dir / "miscload.big", db_big = game_big_dir / "db.big";
-    if (!skate3::io::is_regular_file(misc) || !skate3::io::is_regular_file(db_big))
-        throw std::runtime_error("the game files have no " + (game_big_dir / "{db,miscload}.big").string() + " (run SETUP.cmd)");
-    const std::string manifest = std::string(kVersion) + "\nmiscload " + stamp(misc) + "\ndb " + stamp(db_big) + "\n";
+void build_folder(const fs::path& root, const std::string& manifest, const std::function<void(const fs::path& work)>& build, std::ostream& log) {
     const auto current = [&](const fs::path& dir) {
         std::error_code ec;
         return skate3::io::is_regular_file(dir / "manifest.txt", ec) && read_text(dir / "manifest.txt") == manifest;
     };
-    if (current(root)) return paths(root);
+    if (current(root)) return;
 
     const auto started = std::chrono::steady_clock::now();
-    log << "RETAIL_CACHE building " << root.string() << " from " << game_big_dir.string() << '\n';
+    log << "RETAIL_CACHE building " << root.string() << '\n';
     // Build into a folder of our own, then swap it in: two game instances starting at once each build, one wins.
     const auto tid = std::hash<std::thread::id>{}(std::this_thread::get_id());
     const auto stamp_now = std::chrono::steady_clock::now().time_since_epoch().count();
@@ -494,24 +491,7 @@ Paths ensure(const fs::path& game_big_dir, const fs::path& root, std::ostream& l
     skate3::io::remove_all(work);
     skate3::io::create_directories(work);
     try {
-        const auto p = paths(work);
-        extract_stock_tree(misc, p.stock_root);
-        const auto onboard_path = p.stock_root / "private/stock/data/anim/OnBoard.abin";
-        std::vector<std::uint8_t> onboard;
-        {
-            skate3::io::ifstream f(onboard_path, std::ios::binary);
-            onboard.assign(std::istreambuf_iterator<char>(f), {});
-        }
-        const auto tpose = phys_tpose_text(onboard);
-        write_text(p.phys_tpose, tpose);
-        auto db = assets::load_attrib_database(db_big);
-        write_skater_profile(db, tpose, p.skater_profile);
-        write_skater_rig(p.stock_root, tpose, p.skater_rig, p.skater_parents);
-        auto seed = deck_seed();
-        write_bytes(p.deck_seed, std::span<const char>(reinterpret_cast<const char*>(seed.data()), seed.size()));
-        write_board_profile(db, std::move(seed), p.board_profile);
-        write_camera_profile(db, p.camera_profile);
-        write_text(p.freeplay_roster, freeplay_roster_text(db));
+        build(work);
         write_text(work / "manifest.txt", manifest);
     } catch (...) {
         std::error_code ec;
@@ -531,6 +511,32 @@ Paths ensure(const fs::path& game_big_dir, const fs::path& root, std::ostream& l
     if (!current(root)) throw std::runtime_error("could not install the retail cache at " + root.string());
     log << "RETAIL_CACHE built in "
         << std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() << " s\n";
+}
+
+Paths ensure(const fs::path& game_big_dir, const fs::path& root, std::ostream& log) {
+    const auto misc = game_big_dir / "miscload.big", db_big = game_big_dir / "db.big";
+    if (!skate3::io::is_regular_file(misc) || !skate3::io::is_regular_file(db_big))
+        throw std::runtime_error("the game files have no " + (game_big_dir / "{db,miscload}.big").string() + " (run SETUP.cmd)");
+    build_folder(root, std::string(kVersion) + "\nmiscload " + stamp(misc) + "\ndb " + stamp(db_big) + "\n", [&](const fs::path& work) {
+        const auto p = paths(work);
+        extract_stock_tree(misc, p.stock_root);
+        const auto onboard_path = p.stock_root / "private/stock/data/anim/OnBoard.abin";
+        std::vector<std::uint8_t> onboard;
+        {
+            skate3::io::ifstream f(onboard_path, std::ios::binary);
+            onboard.assign(std::istreambuf_iterator<char>(f), {});
+        }
+        const auto tpose = phys_tpose_text(onboard);
+        write_text(p.phys_tpose, tpose);
+        auto db = assets::load_attrib_database(db_big);
+        write_skater_profile(db, tpose, p.skater_profile);
+        write_skater_rig(p.stock_root, tpose, p.skater_rig, p.skater_parents);
+        auto seed = deck_seed();
+        write_bytes(p.deck_seed, std::span<const char>(reinterpret_cast<const char*>(seed.data()), seed.size()));
+        write_board_profile(db, std::move(seed), p.board_profile);
+        write_camera_profile(db, p.camera_profile);
+        write_text(p.freeplay_roster, freeplay_roster_text(db));
+    }, log);
     return paths(root);
 }
 

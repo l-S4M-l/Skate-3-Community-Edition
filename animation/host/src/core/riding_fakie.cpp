@@ -22,6 +22,21 @@ std::optional<bool> State::update(const Physical& physical, float dt, const Sett
         slowly_backwards = 0.0f;
         return false;
     }
+    if (physical.skate2) {
+        // 82AB45A0: on the wheels, in a 50-50 (0) and in a 5-0 (3); anywhere else, in the air too, the stance stays as it was.
+        const bool rolling = (physical.category == 1 && !physical.doing_trick) ||
+                             (physical.category == 3 && (physical.grind_family == 0 || physical.grind_family == 3));
+        if (!rolling || physical.forward_speed >= -settings.low_speed) {
+            slowly_backwards = 0.0f;
+            return rolling ? std::optional(false) : std::nullopt;
+        }
+        if (physical.forward_speed < -settings.high_speed) {
+            slowly_backwards = 0.0f;
+            return true;
+        }
+        slowly_backwards += dt;
+        return slowly_backwards > settings.slowly_backwards_seconds;
+    }
     const bool riding = physical.category == 1 || physical.category == 2;
     const bool allowed = (riding || (physical.category == 6 && physical.grind_state == 503)) && !physical.doing_trick;
     if (!allowed) {

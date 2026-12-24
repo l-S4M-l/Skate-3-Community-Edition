@@ -1,0 +1,905 @@
+section	name	title	skate1	skate2	skate1 source file
+Animation_BlendCullThresh	kSkaterHighBlendCullThresh	Skater High BlendCullThresh	- (no such constant)	0.1	
+Animation_BlendCullThresh	kSkaterLowBlendCullThresh	Skater Low BlendCullThresh	- (no such constant)	0.01	
+Animation_Gestures	kEnableDebugGestures	Enable Debug Gestures	- (no such constant)	false	
+Animation_Locomotion_Collision	kALC_HardDriveDisp	Hard Drive Disp	- (no such constant)	1	
+Animation_Locomotion_Collision	kALC_HardDriveStr	Hard Drive Str	- (no such constant)	10	
+Animation_Locomotion_Collision	kAdditionalAngleAway	AdditionalAngleDegs	- (no such constant)	0.0	
+Animation_Locomotion_Collision	kJumpMaxStepHeight	Jump Max Height	- (no such constant)	1.2	
+Animation_Locomotion_Collision	kMaxTimeToAvoidCollision	Time To Avoid Collision	- (no such constant)	0.17	
+Animation_Locomotion_Collision	kOBCOLL_DebugSpreadAngleMax	Spread Angle Max	- (no such constant)	25.0	
+Animation_Locomotion_Collision	kOBCOLL_DebugSpreadAngleMin	Spread Angle Min	- (no such constant)	5.0	
+Animation_Locomotion_Collision	kOBCOLL_DisplacementBlend	Displacement Blend	- (no such constant)	0.9	
+Animation_Locomotion_Collision	kOBCOLL_MaxAutoStartTurnAngle	Max Angle to start	- (no such constant)	60.0	
+Animation_Locomotion_Collision	kOBCOLL_MaxAutoStartTurnAngleAir	Max Angle to start Air	- (no such constant)	15.0	
+Animation_Locomotion_Collision	kOBCOLL_MaxTurnAngleDegs	Max Turn Per Frame Degs	- (no such constant)	2.5	
+Animation_Locomotion_Collision	kOBCOLL_MinDisp	Min Disp	- (no such constant)	0.005	
+Animation_Locomotion_Collision	kOB_MaxCollisionDisp	Max displacment	- (no such constant)	0.03	
+Animation_Locomotion_Collision	kOffboardDriveScalar	OB Drive Scalar	- (no such constant)	2	
+Animation_Locomotion_Collision	kRunMaxStepHeight	Run Max Height	- (no such constant)	0.6	
+Animation_Locomotion_Collision	kSA_UseWorldYForNormal	UseWorldY Normal	- (no such constant)	false	
+Animation_Locomotion	k2ndDegreEqRatio	k2ndDegreEqRatio	- (no such constant)	1.0	
+Animation_Locomotion	kAutoJumpTresh	Auto Jump down Tresh	- (no such constant)	0.7	
+Animation_Locomotion	kBezierInfluencePercentage	Bezier Influence Percentage	- (no such constant)	0.33	
+Animation_Locomotion	kCorrectionAngleSign	kCorrectionAngleSign	- (no such constant)	-1	
+Animation_Locomotion	kCorrectionTurnSign	kCorrectionTurnSign	- (no such constant)	1.0	
+Animation_Locomotion	kDisplayLocomotionDebug	Display Debug Info	- (no such constant)	false	
+Animation_Locomotion	kDistTresh4Oscil	kDistTresh4Oscil	- (no such constant)	0.3	
+Animation_Locomotion	kEnableJumpHeightAdjust	Enable Jump COM Height Adjust	- (no such constant)	true	
+Animation_Locomotion	kEnableLocomotionFutureAssert	Enable Future ASSERT	- (no such constant)	true	
+Animation_Locomotion	kInclineAngle	Incline angle	- (no such constant)	4.5	
+Animation_Locomotion	kInclineMaxSlopeDown	Incline max slope DOWN	- (no such constant)	0.3	
+Animation_Locomotion	kInclineMaxSlopeUp	Incline max slope UP	- (no such constant)	0.5	
+Animation_Locomotion	kInclineSlopeTresh	Incline Slope Tresh	- (no such constant)	0.07	
+Animation_Locomotion	kJumpCloseToLanding	Jump Close to Landing Time	- (no such constant)	0.3	
+Animation_Locomotion	kJumpHeight	Jump Height	- (no such constant)	1.7	
+Animation_Locomotion	kJumpStairsTresh	kJumpStairsTresh	- (no such constant)	1.2	
+Animation_Locomotion	kLand1FTTresh	Land 1FT Speed Tresh	- (no such constant)	2.85	
+Animation_Locomotion	kLand2FTTresh	Land 2FT Speed Tresh	- (no such constant)	4.5	
+Animation_Locomotion	kLocColl_DebugDraw	General Debug Draw	- (no such constant)	false	
+Animation_Locomotion	kLocoWipeoutDelta	Wipeout distance delta	- (no such constant)	0.7	
+Animation_Locomotion	kLocomotionMinApexHeight	Min Apex Height	- (no such constant)	0.1	
+Animation_Locomotion	kLocomotionStartYOffset	Base Start Y Offset	- (no such constant)	0.5	
+Animation_Locomotion	kMaxAccel	Max Acceleration per Frame	- (no such constant)	0.2	
+Animation_Locomotion	kMaxDecel	Max Deceleration	- (no such constant)	0.15	
+Animation_Locomotion	kMaxDecelStepRatio	kMaxDecelStepRatio	- (no such constant)	0.3	
+Animation_Locomotion	kMaxDecelStop	Max Deceleration Stop Now	- (no such constant)	1.0	
+Animation_Locomotion	kMinTimeInAirToWipeOut	kMinTimeInAirToWipeOut	- (no such constant)	0.8	
+Animation_Locomotion	kShoeOffset	Shoe Offset size	- (no such constant)	0.015	
+Animation_Locomotion	kSkaterAnimMaxRawTime	Max Raw Time	- (no such constant)	0.02	
+Animation_Locomotion	kSkel_SpeedScalarOnEnterLoc	SpeedScalar on LocEnter	- (no such constant)	1.0	
+Animation_Locomotion	kStairsSlopeTresh	Stairs Slope Tresh	- (no such constant)	0.15	
+Animation_Locomotion	kTimeRatio	kTimeRatio	- (no such constant)	0.75	
+Animation_Locomotion	kTimeToLandToWipeout	kTimeToLandToWipeout	- (no such constant)	1.4	
+Animation_Locomotion	kTwoFootLandingImpactThreshold	Impact for 2-Foot Landing From Offboard Air	- (no such constant)	0.9	
+Animation_Locomotion	kUseSprintButton	Use Sprint Button	- (no such constant)	true	
+Animation_Locomotion	zInclineTresh	Z Incline Tresh	- (no such constant)	2.3	
+Animation_Locomotion	zStairsTresh	Z Stairs Tresh	- (no such constant)	1.7	
+Animation_MovingObjects	kMOAngleMaxDelta	Angle Max Delta per Tick	- (no such constant)	2.0	
+Animation_MovingObjects	kMOCrouchMaxDelta	Crouch Max Delta	- (no such constant)	0.03	
+Animation_MovingObjects	kMORawSpeedMax	Raw Speed Max	- (no such constant)	2.5	
+Animation_MovingObjects	kMOSpeedMaxDelta	Speed Max Delta	- (no such constant)	0.03	
+Animation_MovingObjects	kMOStrengthMaxDelta	Strength Max Delta	- (no such constant)	0.01	
+Animation_RetrieveBoard	kMaxDropBoardPlayOutFrames	Max DropBoard Out Frames	- (no such constant)	30.0	
+Animation_RetrieveBoard	kMaxRetrieveBoardBlendFrames	Blend Frames	- (no such constant)	15.0	
+Animation_RetrieveBoard	kMaxRetrieveBoardBlendOutFrames	Blend Frames	- (no such constant)	10.0	
+Animation_RetrieveBoard	kMaxRetrieveBoardPlayOutFrames	Max RetrieveBoard Out Frames	- (no such constant)	10.0	
+Animation_RetrieveBoard	kMaxRetrieveBoardYawChange	Max Yaw Change	- (no such constant)	5.0	
+Animation_Skater_BodyTilt	kSetTilt	Hard Code Tilt	- (no such constant)	false	
+Animation_Skater_BodyTilt	kTiltX	TiltX	- (no such constant)	0.0	
+Animation_Skater_BodyTilt	kUseTilt	Use Body Tilt	- (no such constant)	true	
+Animation_Skater_Carving	kUseAngleMap	Draw Angle Maps	- (no such constant)	true	
+Animation_Skater_Carving	kUseAngleOffset	Use Angle Offsets	- (no such constant)	true	
+Animation_Skater_Carving	kUseMagMap	Use Mag Maps	- (no such constant)	true	
+Animation_Skater_InAir	kEnableLandingOnBoardBodySpin	Enable Landing On Board Body Spin	- (no such constant)	true	
+Animation_Skater_InAir	kLandingImpactMaxBlendDelta	OBLanding Impact Max Blend Delta	- (no such constant)	0.05	
+Animation_Skater_InAir	kLandingImpactMinBlendDelta	OBLanding Impact Min Blend Delta	- (no such constant)	0.02	
+Animation_Skater_InAir	kLandingLandPoseBlendDelta	OBLanding Land Pose Blend Delta	- (no such constant)	0.04	
+Animation_Skater_InAir	kLandingTimeToBlendToLandPose	OBLanding Time to Blend to Land Pose	- (no such constant)	0.2	
+Animation_Skater_InAir	kLandingTimeToBlendToTwoFoot	OBLanding Time to Blend to Two Foot	- (no such constant)	0.5	
+Animation_Skater_InAir	kLandingTimeToWaitToBlendToTwoFoot	OBLanding Time to Wait to Blend to Two Foot	- (no such constant)	0.5	
+Animation_Skater_InAir	kLandingVelocityTwoFootThreshold	OBLanding Velocity Two Foot Threshold	- (no such constant)	5.0	
+Animation_Skater_InAir	kLegAdjustCustomPreLandHack	Custom Preland Earlier	- (no such constant)	0.06	
+Animation_Skater_InAir	kLegAdjustDown	Enable Leg Adjust Down	- (no such constant)	true	
+Animation_Skater_InAir	kLegAdjustPreLand	Enable Leg Adjust PreLand	- (no such constant)	true	
+Animation_Skater_InAir	kLegAdjustUp	Enable Leg Adjust Up	- (no such constant)	true	
+Animation_Skater_InAir	kLegAdjustUseCustomPreLandHack	Use Custom Preland Hack	- (no such constant)	true	
+Animation_Skater_InAir	kOffBoardAirPrelandTime	OffBoard Air Preland Time	- (no such constant)	1.2	
+Animation_Skater_InAir	kShowSkaterInAirDebugText	Debug Text	- (no such constant)	false	
+Animation_Skater_Pumping	kUsePumping	Use Pumping	- (no such constant)	true	
+Animation_Skater	kAllowHolding	Allow Push Holding	- (no such constant)	true	
+Animation_Skater	kCapDvAtTopSpeed	Cap push acc. at top speed	- (no such constant)	false	
+Animation_Skater	kGestureMappingDebug	Gesture Mapping Debug	- (no such constant)	false	
+Animation_Skater	kMongoPushToAnticThresh	MongoPush to Antic thresh	- (no such constant)	-0.5	
+Animation_Skater	kShowGrindControlFade	Show Grind Control Fade	- (no such constant)	false	
+Animation_Skater	kShowGrindCrouchText	Show Grind Crouch Text	- (no such constant)	false	
+Animation_Skater	kUseBump	Use Bump	- (no such constant)	true	
+Animation_Skater	kUseDebugAnimationsMode	Debug Animations Mode	- (no such constant)	false	
+Animation_Skater	kUsePhysInducedGrindCrouch	Use Phys Induced Grind Crouch	- (no such constant)	true	
+Animation_Skitching	kSkitchDrawDebugInfo	kSkitchDrawDebugInfo	- (no such constant)	false	
+Animation_Skitching	kSkitchMaxAbsorbSpeedDelta	Max Absorb Speed Delta	- (no such constant)	0.04	
+Animation_Skitching	kSkitchMaxCrouchDelta	Max Crouch Delta	- (no such constant)	0.02	
+Animation_Skitching	kbSkitchEnterDebugDisplay	Skitch Enter Debug Display	- (no such constant)	false	
+Animation_Skitching	kbSkitchShimmyDebugDisplay	Skitch Shimmy Debug Display	- (no such constant)	false	
+Animation_Slowdown	kSlowMotionScale	Slow Motion On Trick Scale	- (no such constant)	1.0	
+Animation_Tricks_FootPlants	kFootPlantTimeToLandThreshold	Time to land threshold	- (no such constant)	0.5	
+Animation_Wipeouts	kDebugWipeoutConditions	Debug Wipeout Conditions	- (no such constant)	false	
+Animation	cv_EnableBlendspaceJobs	Enable blendspace job use	- (no such constant)	true	
+Animation	cv_EnableBlendspacePrint	Enable blendspace print info	- (no such constant)	false	
+Animation	cv_IndividualFullbindpose	Individual full(on)/facial(off) bindpose	- (no such constant)	false	
+Animation	cv_NoFaceAnimation	Face in Bindpose	- (no such constant)	false	
+Animation	cv_NoHandAnimation	Hands in BindPose	- (no such constant)	false	
+Animation	kShowAnimationSkeleton	Show Animation Skeleton	false	- (no such constant)	physics/skeleton/physicsskeleton.cpp
+Animation	kShowCollisionSkeleton	Show Collision Skeleton	false	- (no such constant)	physics/skeleton/physicsskeleton.cpp
+Animation	kShowDangerZone	ShowDangerZone	false	false	physics/skeleton/physicsskeleton.cpp
+Animation	kUseBlendSpaceOptimizations	kUseBlendSpaceOptimizations	- (no such constant)	true	
+Animation	kUseJobsForSkaterAnimUpdate	Use Jobs for Skater Anim Update	- (no such constant)	true	
+Animation	kUseSlicingProjection3	Use Slicing Projection Technique 3Dim	- (no such constant)	true	
+Animation	kUseSlicingProjectionN	Use Slicing Projection Technique nDim	- (no such constant)	true	
+Animation	kUseSprintButtonInput	Use Sprint Button Input	- (no such constant)	true	
+Animation	kUseVBR	Use VBR Codec	- (no such constant)	true	
+Animation	kbDrawTrickHeightDebugInfo	kbDrawTrickHeightDebugInfo	- (no such constant)	false	
+Animation	kbSlideDebugDisplay	Slide Debug Display	- (no such constant)	false	
+Camera_Avoidance	kActorSearchRadius	Actor search radius	- (no such constant)	10.0	
+Camera_Avoidance	kbAvoidanceElevationEnabled	Avoidance elevation enabled	false	false	camera/controllers/game/Rig.cpp
+Camera_Avoidance	kbEnableCollisionAvoidance	Enable collision avoidance	true	true	camera/controllers/game/Rig.cpp
+Camera_Avoidance	kbInterleaveAvoidance	Interleave avoidance	true	true	camera/controllers/game/Rig.cpp
+Camera_Avoidance	kbPedestrianAvoidance	Pedestrian avoidance	true	true	camera/controllers/game/pathevaluator.cpp
+Camera_Avoidance	kbSkaterAvoidance	Skater avoidance	- (no such constant)	true	
+Camera_Avoidance	kbVehicleAvoidance	Vehicle avoidance	true	- (no such constant)	camera/controllers/game/pathevaluator.cpp
+Camera_Dynamics_Settings	kInsignificantGrindSpeed	Insignificant grind speed	0.3	0.3	camera/controllers/game/globalconditiondata.cpp
+Camera_Dynamics_Settings	kInsignificantSpeed	Insignificant speed	0.15	0.15	camera/controllers/game/Rig.cpp
+Camera_Dynamics	kbElevationAccClamp	Elevation acceleration clamping	true	true	camera/controllers/game/Rig.cpp
+Camera_Dynamics	kbElevationSmoothing	Elevation smoothing	true	true	camera/controllers/game/Rig.cpp
+Camera_Dynamics	kbElevationSpeedClamp	Elevation speed clamping	true	true	camera/controllers/game/Rig.cpp
+Camera_Dynamics	kbHeadingAccClamp	Heading acceleration clamping	true	true	camera/controllers/game/Rig.cpp
+Camera_Dynamics	kbHeadingSmoothing	Heading smoothing	true	true	camera/controllers/game/Rig.cpp
+Camera_Dynamics	kbHeadingSpeedClamp	Heading speed clamping	true	true	camera/controllers/game/Rig.cpp
+Camera_Dynamics	kbPitchAccClamp	Pitch acceleration clamping	true	true	camera/controllers/game/Rig.cpp
+Camera_Dynamics	kbPitchSmoothing	Pitch smoothing	true	true	camera/controllers/game/Rig.cpp
+Camera_Dynamics	kbPitchSpeedClamp	Pitch speed clamping	false	false	camera/controllers/game/Rig.cpp
+Camera_Dynamics	kbYawAccClamp	Yaw acceleration clamping	true	true	camera/controllers/game/Rig.cpp
+Camera_Dynamics	kbYawSmoothing	Yaw smoothing	true	true	camera/controllers/game/Rig.cpp
+Camera_Dynamics	kbYawSpeedClamp	Yaw speed clamping	false	false	camera/controllers/game/Rig.cpp
+Camera	kCameraNotReadyDuration	Camera not ready duration	30	- (no such constant)	camera/controllers/game/GameCameraController.cpp
+Camera	kbDisableReplayGameCameras	Disable replay cameras	false	- (no such constant)	camera/CameraManager.cpp
+Camera	kbEnableMultithreadedCamera	Enable multithreaded camera	true	- (no such constant)	camera/CameraManager.cpp
+Camera	kbHeavyweightHardCutForAllCameras	Do heavyweight hard cut checking for all cameras	false	false	camera/controllers/game/Rig.cpp
+Camera	kbPickValidReplayCameraOnly	Pick from valid replay cameras only	true	- (no such constant)	camera/CameraManager.cpp
+Controller_Animation_Skater	kDistComToBoard	Set Dist COM to Board	- (no such constant)	0.65	
+Controller_KickTurn	kKickTurnSmoothing	Smoothing	- (no such constant)	0.5	
+Controller	kNewPushAllowance	New Push Allowance Time	- (no such constant)	0.3	
+Controller	kNewToggleOffboardAllowance	New Toggle Offboard Allowance Time	- (no such constant)	0.03	
+Controller	kTimeToConsiderWipeout	Time to consider wipeout	- (no such constant)	0.2	
+Controller	kUseAutoPump	Enable AutoPump	- (no such constant)	true	
+Controller	kUseReleaseForWipeout	Also use release for wipeout	- (no such constant)	false	
+Controller	kUseTriggersForExplicitWipeout	Use triggers for explicit wipeout	- (no such constant)	true	
+Input_Hardware_Vibrataion_360	kHighFreqOffset	High Wireless Freq Offset	- (no such constant)	0.05	
+Input_Hardware_Vibrataion_360	kHighFreqScale	High Wireless Freq Scale	- (no such constant)	1.05	
+Input_Hardware_Vibrataion_360	kLowFreqOffset	Low Wireless Freq Offset	- (no such constant)	-0.02	
+Input_Hardware_Vibrataion_360	kLowFreqScale	Low Wireless Freq Scale	- (no such constant)	1.2	
+Input_Hardware_Vibrataion_Test	kInputDecay	Decay	0.0	- (no such constant)	input/vibration.cpp
+Input_Hardware_Vibrataion_Test	kInputHigh	High Freq	0.0	- (no such constant)	input/vibration.cpp
+Input_Hardware_Vibrataion_Test	kInputLow	Low Freq	0.0	- (no such constant)	input/vibration.cpp
+Input_Hardware	kInputEnableVibration	Enable Vibration	true	- (no such constant)	input/vibration.cpp
+Input	kDebugSessionTeleport	Always Allow Immediate Teleport	- (no such constant)	false	
+Input	kDisplayGestureDebug	Display Gestures Info	false	- (no such constant)	input/Recognizer.cpp
+Input	kDisplayLeftStickGestures	Display Left Stick Gesture	false	false	input/gameinputman.cpp
+Input	kDisplayLeftStickInput	Display Left Stick Input	false	false	input/gameinputman.cpp
+Input	kDisplayRightStickGestures	Display Right Stick Gesture	false	false	input/gameinputman.cpp
+Input	kDisplayRightStickInput	Display Right Stick Input	false	false	input/gameinputman.cpp
+Input	kFastestGestureRatio	Fastest Ratio	1.75	1.75	input/Recognizer.cpp
+Input	kInputHistoryDeadZone	Dead Zone	- (no such constant)	0.1	
+Input	kMaxDistanceForMaxTimeUseSessionMarkerHeld	Max Distance For Max Time Use Session Marker Held	- (no such constant)	1000.0	
+Input	kMaxError	Maximum Error	0.15	0.15	input/Recognizer.cpp
+Input	kMaxTimeUseSessionMarkerHeld	Max Time Use Session Marker Held	- (no such constant)	1.0	
+Input	kMinDistanceForMinTimeUseSessionMarkerHeld	Min Distance For Min Time Use Session Marker Held	- (no such constant)	100.0	
+Input	kMinDistanceForTeleport	Min Distance for Teleport	- (no such constant)	0.5	
+Input	kMinError	Minimum Error	0.15	0.15	input/Recognizer.cpp
+Input	kMinTimeUseSessionMarkerHeld	Min Time Use Session Marker Held	- (no such constant)	0.2	
+Input	kOutputOnlyFinishedPatterns	Output only finished Patterns	true	- (no such constant)	input/Recognizer.cpp
+Input	kRemapGestureRatio	Remap Ratio	0.5	- (no such constant)	input/Recognizer.cpp
+Input	kSlowestGestureRatio	Slowest Ratio	4.4	4.4	input/Recognizer.cpp
+Input	kSqInputDeltaRequiredForTimeIncrement	Square Delta for Time Increment	0.05	- (no such constant)	input/Recognizer.cpp
+Physics_Animation	kDrawCarveInfo	Draw Carve Info	false	false	physics/output/conditioners/animconditioner.cpp
+Physics_Animation	kDrawTiltInfo	Draw Tilt Info	false	false	physics/output/conditioners/animconditioner.cpp
+Physics_Animation	kUseXYZCentreOfMass	Use XYZ Centre Of Mass	true	true	physics/skeleton/physicsskeletonstate.cpp
+Physics_Cheats	kBouncyRagdollCheat	Bouncy Ragdoll	- (no such constant)	false	
+Physics_Cheats	kBouncyRagdollCheatRestitution	Bouncy Ragdoll Amount	- (no such constant)	0.99	
+Physics_Cheats	kSKC_GrabCheat	Board Retrieval Fun	- (no such constant)	false	
+Physics_Cheats	kSpeedCheatSpeed	Speed Cheat Speed (kph)	- (no such constant)	90.0	
+Physics_Cheats	kWipeoutDisableAllWipeouts	Disable ALL wipeouts 	- (no such constant)	false	
+Physics_Collision_Pipelines	kRunDmoDmoCollisionPipeline	Run DMO DMO Collision Pipeline	- (no such constant)	true	
+Physics_Collision_Pipelines	kRunDmoGroundCollisionPipeline	Run DMO Ground Collision Pipeline	- (no such constant)	true	
+Physics_Collision_Pipelines	kRunDmoVehicleCollisionPipeline	Run DMO Vehicle Collision Pipeline	- (no such constant)	true	
+Physics_Collision_Pipelines	kRunSkaterDmoCollisionPipeline	Run Skater DMO Collision Pipeline	- (no such constant)	true	
+Physics_Collision_Pipelines	kRunSkaterVehicleCollisionPipeline	Run Skater Vehicle Collision Pipeline	- (no such constant)	true	
+Physics_Collision	kAssemblyBBoxDownwardPadding	Assembly Downward padding	1.0	- (no such constant)	physics/optimizedcollision_shared.cpp
+Physics_Collision	kConcaveOpacity	Concave Opacity	0.5	- (no such constant)	physics/physicsisland.cpp
+Physics_Collision	kContactGeneratorPadding	Contact Generator Padding	0.05	- (no such constant)	physics/optimizedcollision_shared.cpp
+Physics_Collision	kContactGeneratorVelocityPadding	Max Velocity Padding	0.5	- (no such constant)	physics/physicsisland.cpp
+Physics_Collision	kContactGeneratorWheelPadding	Contact Generator Wheel Padding	0.08	- (no such constant)	physics/optimizedcollision_shared.cpp
+Physics_Collision	kConvexOpacity	Convex Opacity	0.5	- (no such constant)	physics/physicsisland.cpp
+Physics_Collision	kConvexityEpsilon	Convexity Epsilon	0.01	- (no such constant)	physics/optimizedcollision_shared.cpp
+Physics_Collision	kDrawALLCacheOverride	Draw ALL Triangles Override	false	- (no such constant)	physics/physicsisland.cpp
+Physics_Collision	kDrawIntersections	Draw Intersections	false	- (no such constant)	physics/optimizedcollision_shared.cpp
+Physics_Collision	kDrawNormalOverlaps	Draw Normal Overlaps	false	- (no such constant)	physics/physicsisland.cpp
+Physics_Collision	kDrawOnlineWorldUpdate	Draw Online World Update	false	- (no such constant)	physics/physicsisland.cpp
+Physics_Collision	kDrawPreupdateAssembly	Draw Preupdate Assembly	false	- (no such constant)	physics/physicsisland.cpp
+Physics_Collision	kDrawTriangleCache	Draw Triangle Cache	false	- (no such constant)	physics/physicsisland.cpp
+Physics_Collision	kEdgeCosBendNormalThreshold	Edge Cos Bend Normal Threshold	0.999	- (no such constant)	physics/physicsisland.cpp
+Physics_Collision	kEnableReactionForceAssert	Enable Reaction Force Assert	false	- (no such constant)	physics/physicsisland.cpp
+Physics_Collision	kOptimizationGPCollisionPipelineEnabled	GP Collision Pipeline	true	- (no such constant)	physics/physicsisland.cpp
+Physics_Collision	kOptimizeSkaterSkaterCollisions	Optimize Skater-Skater Collisions	false	- (no such constant)	physics/physicsisland.cpp
+Physics_Collision	kPartBBoxDownwardPadding	Part Downward padding	0.03	- (no such constant)	physics/optimizedcollision_shared.cpp
+Physics_Collision	kPreferredAssembly	Preferred Assembly	0	- (no such constant)	physics/physicsisland.cpp
+Physics_Collision	kRunCollisionAgain	Run Collision Again	false	- (no such constant)	physics/physicsisland.cpp
+Physics_Collision	kRunCollisionMP	Run Collision Multithreaded	true	- (no such constant)	physics/physicsisland.cpp
+Physics_Collision	kWriteCollisionMetrics	Collision Metrics	false	- (no such constant)	physics/physicsisland.cpp
+Physics_Collision	kbDrawGroundNormalTris	Draw Ground Normal Tris 	false	- (no such constant)	physics/physicsworld.cpp
+Physics_Collision	kbPrintContactSurfaceInfo	Print Contact Surface Info	false	- (no such constant)	physics/optimizedcollision_shared.cpp
+Physics_Conditioners_Grinds	kDeckTiltForUp	Deck Tilt For Up	-0.1	-0.1	physics/output/conditioners/grindconditioner.cpp
+Physics_Conditioners_Grinds	kMinApproachNonGrindFrames	Min Approach Non Grind Frames	30	- (no such constant)	physics/output/conditioners/grindconditioner.cpp
+Physics_Conditioners_Grinds	kMinChromosomeEqualityFrames	Chromosome Equality Frames	0	- (no such constant)	physics/output/conditioners/grindconditioner.cpp
+Physics_Conditioners_Grinds	kMinChromosomeEqualityFrames_Scoring	Chromosome Equality Frames (scoring)	12	- (no such constant)	physics/output/conditioners/grindconditioner.cpp
+Physics_Conditioners_Physics	kMaxStairTrickDeckNoseUp	Max Stair Trick Deck Nose Up	0.2	0.2	physics/output/conditioners/physicsconditioner.cpp
+Physics_Conditioners_Physics	kMinStairTrickSpeed	Min Stair Trick Speed	1.5	1.5	physics/output/conditioners/physicsconditioner.cpp
+Physics_Contacts	kDoHackFlipBadPairs	Flip Bad Pairs	true	- (no such constant)	physics/physicsisland.cpp
+Physics_Dmo	kIgnoreVolumeEnableFlag	Ignore Volume Enabled Flag	- (no such constant)	true	
+Physics_GrindDetector_5_O	k5_OContactDist	5_O Contact Dist	0.13	0.13	physics/systems/grindinvestigator.cpp
+Physics_GrindDetector_5_O	k5_OLeanForward	5_O Lean Forward	0.68	0.68	physics/systems/grindinvestigator.cpp
+Physics_GrindDetector_5_O	kAnimWeightGroundFrames	Anim Weight Ground Frames	30	- (no such constant)	physics/systems/grindinvestigator.cpp
+Physics_GrindDetector_5_O	kMaxCos_5_O	Max Cos 5_O	0.906	0.906	physics/systems/grindinvestigator.cpp
+Physics_GrindDetector_5_O	kMaxDipFor_5_O	Max Dip For 5_O	0.707	- (no such constant)	physics/systems/grindinvestigator.cpp
+Physics_GrindDetector_5_O	kMaxTiltFor_5_O	Max Tilt For 5_O	0.46	0.46	physics/systems/grindinvestigator.cpp
+Physics_GrindDetector	kAboveEntryAngle	Above Entry Angle Deg	17.0	17.0	physics/systems/grindinvestigator.cpp
+Physics_GrindDetector	kAirEntryAngle	Air Entry Angle Deg	30.0	- (no such constant)	physics/systems/grindinvestigator.cpp
+Physics_GrindDetector	kChangeEntryAngle	Change Entry Angle Deg	24.0	24.0	physics/systems/grindinvestigator.cpp
+Physics_GrindDetector	kGDBelowVert	Below Vert	0.1	- (no such constant)	physics/systems/grindinvestigator.cpp
+Physics_GrindDetector	kGDCopingVert	Coping Vert	0.94	- (no such constant)	physics/systems/grindinvestigator.cpp
+Physics_GrindDetector	kGDMinSpeedForAcuteAngle	Min Speed For Acute Angle	0.8	- (no such constant)	physics/systems/grindinvestigator.cpp
+Physics_GrindDetector	kMaxAirDV	Max Air DV	3.2	- (no such constant)	physics/systems/grindinvestigator.cpp
+Physics_GrindDetector	kMaxCopingDV0	Max Coping DV 0	5.2	5.2	physics/systems/grindinvestigator.cpp
+Physics_GrindDetector	kMaxCopingDV1	Max Coping DV 1	2.8	2.8	physics/systems/grindinvestigator.cpp
+Physics_GrindDetector	kSpamGrindEntryAngle	kSpamGrindEntryAngle	false	false	physics/systems/grindinvestigator.cpp
+Physics_GrindDetector	kStayEntryAngle	Stay Entry Angle Deg	90.0	90.0	physics/systems/grindinvestigator.cpp
+Physics_GrindInvestigator	k5_OBadAngle	5_O Bad Angle Deg	10.0	- (no such constant)	physics/systems/grindinvestigator.cpp
+Physics_GrindInvestigator	kGrindExitFrames	Grind Exit Frames	70	- (no such constant)	physics/systems/grindinvestigator.cpp
+Physics_GrindInvestigator	kGroundToBoardslideFrames	Ground To Boardslide Frames	10	- (no such constant)	physics/systems/grindinvestigator.cpp
+Physics_GrindInvestigator	kGroundToBoardslideSpeed	Ground To Boardslide Speed	0.8	0.8	physics/systems/grindinvestigator.cpp
+Physics_GrindInvestigator	kHorizontalGrindAvoidSpeed	Horizontal Grind Avoid Speed	3.5	3.5	physics/systems/grindinvestigator.cpp
+Physics_GrindInvestigator	kLooseEndRiseThresh	Loose End Rise Thresh	0.19	0.19	physics/systems/grindinvestigator.cpp
+Physics_GrindInvestigator	kMinNonGroundStairFrames	Min Non-Ground Stair Frames	20	- (no such constant)	physics/systems/grindinvestigator.cpp
+Physics_Grinds_Balance	kCommonNormalSmoothness	Common Normal Smoothness	0.97	- (no such constant)	physics/systems/grindbalance.cpp
+Physics_Grinds_Balance	kControlExitFrames	Exit Control Frames	20	- (no such constant)	physics/systems/grindbalance.cpp
+Physics_Grinds_Balance	kCopingExitStartTime	Coping Exit Start Time	0.1	0.1	physics/systems/grindbalance.cpp
+Physics_Grinds_Balance	kCurbExitStartTime	Curb Exit Start Time	2.0	2.0	physics/systems/grindbalance.cpp
+Physics_Grinds_Balance	kExitControlThresh	Exit Control Thresh	0.85	- (no such constant)	physics/systems/grindbalance.cpp
+Physics_Grinds_Balance	kFairlySteepExitStartTime	Fairly Steep Exit Start Time	0.8	0.8	physics/systems/grindbalance.cpp
+Physics_Grinds_Balance	kForceExitNormalThresh	Force Exit Normal Thresh	-0.1	-0.1	physics/systems/grindbalance.cpp
+Physics_Grinds_Balance	kForceExitRideOutTiltDeg	Force Exit Ride Out Tilt Deg	15.0	15.0	physics/systems/grindbalance.cpp
+Physics_Grinds_Balance	kForceExitRollOutTiltDeg	Force Exit Roll Out Tilt Deg	28.0	28.0	physics/systems/grindbalance.cpp
+Physics_Grinds_Balance	kForceExitTestDown	Force Exit Test Down	5.0	5.0	physics/systems/grindbalance.cpp
+Physics_Grinds_Balance	kForceExitTestOut	Force Exit Test Out	0.1	0.1	physics/systems/grindbalance.cpp
+Physics_Grinds_Balance	kLeanMinNonGrindFrames	Lean Min Non Grind Frames	20	- (no such constant)	physics/systems/grindbalance.cpp
+Physics_Grinds_Balance	kMaxBalanceAngleDeg	Max Balance Difference from Deck [deg]	14.0	14.0	physics/systems/grindbalance.cpp
+Physics_Grinds_Balance	kNormalSmoothness	Normal Smoothness	0.925	0.925	physics/systems/grindbalance.cpp
+Physics_Grinds_Balance	kTipslideNormalSmoothness	Tipslide Normal Smoothness	0.85	0.85	physics/systems/grindbalance.cpp
+Physics_Grinds_Balance	kUpVectorSmoothness	Up Vector Smoothness	0.8	0.8	physics/systems/grindbalance.cpp
+Physics_Grinds_Control	k5_OGrabGrindHoldUpMultiplier	5_O Grab Grind Hold Up Multiplier	- (no such constant)	10.0	
+Physics_Grinds_Control	k5_OGravity	Gravity Control Strength	0.71	0.71	physics/systems/grindcontrols.cpp
+Physics_Grinds_Control	k5_OMaxDeckDown	Deck Down Control Limit	-0.25	-0.25	physics/systems/grindcontrols.cpp
+Physics_Grinds_Control	k5_OMaxDeckUp	Deck Up Control Limit	0.26	0.26	physics/systems/grindcontrols.cpp
+Physics_Grinds_Control	k5_OPryOffOffset	5_O Pry Off Offset	0.5	0.5	physics/systems/grindcontrols.cpp
+Physics_Grinds_Control	kBoardControlLRDeckControl	Board Control LR Deck Control	0.85	0.85	physics/systems/grindcontrols.cpp
+Physics_Grinds_Control	kBodyTwistLRDeckControl	Body Twist LR Deck Control	0.79	0.79	physics/systems/grindcontrols.cpp
+Physics_Grinds_Control	kDeckControlLRDeadzone	Board Control LR Deadzone	0.25	0.25	physics/systems/grindcontrols.cpp
+Physics_Grinds_Control	kFlipTruckGrindControl	Truck Grind Control Flip	false	false	physics/systems/grindcontrols.cpp
+Physics_Grinds_Control	kTruckGrindControlClampedSmoothness	Truck Grind Control Clamped Smoothness	0.76	0.76	physics/systems/grindcontrols.cpp
+Physics_Grinds_Control	kTruckGrindControlSmoothness	Truck Grind Control Smoothness	0.91	0.91	physics/systems/grindcontrols.cpp
+Physics_Grinds_Coping	kMinCopingVert	Min Coping Vert	0.85	0.85	physics/systems/grindmanager.cpp
+Physics_Grinds_Engagement	kMaxDropInSpeed	Max Drop In Speed	1.45	1.45	physics/systems/grindengagement.cpp
+Physics_Grinds_Jumping	kBackslashSideJump	Backslash Side Jump	0.1093	0.1093	physics/systems/grindexits.cpp
+Physics_Grinds_Jumping	kBoardslideJumpVert	boardslide Jump Vertical	2.61	2.61	physics/states/grind_boardslide.cpp
+Physics_Grinds_Jumping	kGrindCommonJumpSide	Jump Side Control	1.8	1.8	physics/systems/grindexits.cpp
+Physics_Grinds_Jumping	kGrindCommonJumpVert	Jump Vertical	2.5	2.5	physics/states/grind_common.cpp
+Physics_Grinds_Jumping	kGrindCommonJumpVertScalar	Jump Vert Global Scalar	1.03	1.03	physics/systems/grindexits.cpp
+Physics_Grinds_Jumping	kJumpEnergyCost	Jump Energy Cost	0.6	0.6	physics/systems/grindexits.cpp
+Physics_Grinds_Jumping	kJumpEnergyMinGrind	Jump Energy Min Grind	0.15	- (no such constant)	physics/systems/grindexits.cpp
+Physics_Grinds_Jumping	kJumpEnergyRegeneration	Jump Energy Regeneration	0.0035	0.0035	physics/systems/grindexits.cpp
+Physics_Grinds_Jumping	kJumpNormalVertFraction	Jump Normal Vert Fraction	0.5	0.5	physics/systems/grindexits.cpp
+Physics_Grinds_Jumping	kMinSideJumpLowEnergy	Min Side Jump Low Energy	0.42	0.42	physics/systems/grindexits.cpp
+Physics_Grinds_Jumping	kSideJumpEnergy	Side Jump Energy	0.31	0.31	physics/systems/grindexits.cpp
+Physics_Grinds_Jumping	kTipslideJumpVert	tipslide Jump Vertical	2.61	2.61	physics/states/grind_tipslide.cpp
+Physics_Grinds_Jumping	kTipslideSideJump	Tipslide Side Jump	0.291	0.291	physics/systems/grindexits.cpp
+Physics_Grinds_Jumping	kTrajSelectorAvoidGrindFrames	Traj Selector Avoid Grind Frames	10	- (no such constant)	physics/systems/grindexits.cpp
+Physics_Grinds_Pairs	kMaxPairDist	Max Pair Dist	0.6	0.1	physics/collision/grinddata.cpp
+Physics_Grinds_Pairs	kMaxPairDistY	Max Pair DistY	- (no such constant)	0.02	
+Physics_Grinds_Pairs	kMinPairDist	Min Pair Dist	0.01	0.01	physics/collision/grinddata.cpp
+Physics_Grinds	kDeckFlickerScore	Deck Grind Flicker Score	50	- (no such constant)	physics/systems/grindmanager.cpp
+Physics_Grinds	kDisplayPhysOutGrinds	Display PhysOut_Grinds	false	false	physics/states/grind_common.cpp
+Physics_Grinds	kEnableUsualGrinds	kEnableUsualGrinds	- (no such constant)	true	
+Physics_Grinds	kGrindSkewWipeoutFraction	Grind Skew Wipeout Fraction	0.75	- (no such constant)	physics/systems/grindengagement.cpp
+Physics_Grinds	kHorizontalGrindWipeoutSpeed	Horizontal Grind Wipeout Speed	7.0	7.0	physics/systems/grindengagement.cpp
+Physics_Grinds	kOffBalanceGrindThresh	Off Balance Grind Thresh	0.5	0.5	physics/systems/grindengagement.cpp
+Physics_Grinds	kRenderGrindLandingUp	Show Grind Landing Up	false	false	physics/systems/physicstrajectoryselector.cpp
+Physics_Grinds	kRenderGrindLandings	Show Grind Landings	false	false	physics/systems/physicstrajectoryselector.cpp
+Physics_Grinds	kStateFlickerAvoidGrindFrames	State Flicker Avoid Grind Frames	90	- (no such constant)	physics/systems/grindmanager.cpp
+Physics_Grinds	kTipslideGrabFrames	Tipslide Grab Frames	8	- (no such constant)	physics/systems/grindengagement.cpp
+Physics_Grinds	kTipslideGrabSlow	Tipslide Grab Slow	1.8	1.8	physics/systems/grindengagement.cpp
+Physics_Grinds	kTooMuchFlickerThresh	Too Much Flicker Thresh	151	- (no such constant)	physics/systems/grindmanager.cpp
+Physics_Grinds	kTruckFlickerScore	Truck Grind Flicker Score	20	- (no such constant)	physics/systems/grindmanager.cpp
+Physics_Grinds	kbGrindConditionerDebugDraw	kbGrindConditionerDebugDraw	- (no such constant)	false	
+Physics_Hacks	kApplyFakeTorque	Apply Fake Torque	- (no such constant)	true	
+Physics_Hacks	kFakeTorqueValue	Fake Torque Value	- (no such constant)	-6.05	
+Physics_HandPlant_PositionSelector	kHPS_DrawPrimitives	Draw Primitives	- (no such constant)	false	
+Physics_HandPlant_PositionSelector	kHPS_MinDotWithHorizPlane	Min Dot With X	- (no such constant)	0.71	
+Physics_HandPlant_PositionSelector	kHandPlantHalfBoxX	Half Box X	- (no such constant)	2.0	
+Physics_HandPlant_PositionSelector	kHandPlantHalfBoxY	Half Box Y	- (no such constant)	4.0	
+Physics_HandPlant_PositionSelector	kHandPlantHalfBoxZ	Half Box Z	- (no such constant)	2.0	
+Physics_HandPlant_PositionSelector	kHandPlantPosDisplayDebug	Display Debug	- (no such constant)	false	
+Physics_HandPlant	kFramesOfControlVector	Frames for Control	- (no such constant)	6.0	
+Physics_HandPlant	kHandPlantApexUpBlend	Apex Up Blend	- (no such constant)	1.0	
+Physics_HandPlant	kHandPlantDisplayDebug	Display Manager Debug	- (no such constant)	false	
+Physics_HandPlant	kHandPlantGroundNormalY	Ground Normal Y	- (no such constant)	0.55	
+Physics_HandPlant	kHandPlantMaxArmLength	IK Max Arm Length	- (no such constant)	0.65	
+Physics_HandPlant	kHandPlantStateDisplayDebug	Display State Debug	- (no such constant)	false	
+Physics_HandPlant	kHandPlantUseIk	Use Ik	- (no such constant)	true	
+Physics_HandPlant	kMinTimeFromApexToGround	Min Time To Ground	- (no such constant)	0.5	
+Physics_Jumping	kSpewJumpStuff	spew jump stuff	false	false	physics/physicalplayer.cpp
+Physics_Landing	kBodySpinThresh	Body Spin Thresh	0.1	0.1	physics/output/conditioners/physicsconditioner.cpp
+Physics_Landing	kForceSpinThresh	Force Spin Thresh	0.3	0.3	physics/output/conditioners/physicsconditioner.cpp
+Physics_Landing	kHiBodySpin	Hi Body Spin	7.0	7	physics/output/conditioners/physicsconditioner.cpp
+Physics_Landing	kHiSideSpeed	Hi Side Speed	10.0	10	physics/output/conditioners/physicsconditioner.cpp
+Physics_Landing	kLoBodySpin	Lo Body Spin	0.1	0.1	physics/output/conditioners/physicsconditioner.cpp
+Physics_Landing	kLoSideSpeed	Lo Side Speed	0.1	0.1	physics/output/conditioners/physicsconditioner.cpp
+Physics_Landing	kSideSpeedThresh	Side Speed Thresh	2.0	- (no such constant)	physics/output/conditioners/physicsconditioner.cpp
+Physics_Landing	kStraightAngleThresh	Straight Angle Thresh	0.2	0.2	physics/output/conditioners/physicsconditioner.cpp
+Physics_Landing	kStraightSpeedThresh	Straight Speed Thresh	2.0	2	physics/output/conditioners/physicsconditioner.cpp
+Physics_Manual	kManualForceMaxFramesSpinningTheSameWay	max spin frames	30	- (no such constant)	physics/skateboard/mutators.cpp
+Physics_Manual	kShowManualInfo	Draw Manual Info	false	false	physics/skateboard/mutators.cpp
+Physics_Manual	kShowVelRemoval	Show Vel Removal	false	false	physics/states/physicsground.cpp
+Physics_Manual	kWrongWheelScalar	Wrong Wheel Scalar	- (no such constant)	0.5	
+Physics_OffBoard_StepSelector	kAcceptableDistFromDest	kAcceptableDistFromDest	- (no such constant)	0.15	
+Physics_OffBoard_StepSelector	kAdditionalGapFromVertTri	Additional Dist From Vert	- (no such constant)	0.1	
+Physics_OffBoard_StepSelector	kCosSpreadAngle	kCosSpreadAngle	- (no such constant)	0.98	
+Physics_OffBoard_StepSelector	kDistToDeathJumpDown	Death Jump To Contact Dist	- (no such constant)	2	
+Physics_OffBoard_StepSelector	kGeomAnalyzerMinBadY	Geom MinBadY	- (no such constant)	-0.01	
+Physics_OffBoard_StepSelector	kGrindAddedDistTest	kGrindaddedDistRatio	- (no such constant)	1.1	
+Physics_OffBoard_StepSelector	kGrindBoxHalfSize	kGrindBoxHalfSize	- (no such constant)	2	
+Physics_OffBoard_StepSelector	kGrindLowStepHeight	kGrindLowStepHeight	- (no such constant)	0.15	
+Physics_OffBoard_StepSelector	kGrindVerticalSinAngle	kGrindVerticalSinAngle	- (no such constant)	0.8	
+Physics_OffBoard_StepSelector	kHeightMargin	kHeightMargin	- (no such constant)	0.05	
+Physics_OffBoard_StepSelector	kMinDistToSamePoint	kMinDistToSamePoint	- (no such constant)	0.05	
+Physics_OffBoard_StepSelector	kReduceSpeedAcceptRatio	kReduceSpeedAcceptRatio	- (no such constant)	0.7	
+Physics_OffBoard_StepSelector	kSSNormYThreshold	Norm Y Threshold	- (no such constant)	0.8	
+Physics_OffBoard_StepSelector	kSSStepRadius	Step Radius	- (no such constant)	0.08	
+Physics_OffBoard_StepSelector	kSSTestHeight	Test Height	- (no such constant)	1	
+Physics_OffBoard_StepSelector	kSSTestRadius	Test Radius	- (no such constant)	0.2	
+Physics_OffBoard_StepSelector	kSSTrajMaxTime	Traj Max Time	- (no such constant)	2	
+Physics_OffBoard_StepSelector	kSSTrajectoryRadius	Trajectory Radius	- (no such constant)	0.05	
+Physics_OffBoard_StepSelector	kVertMinYTriangleNormal	Min Y for a vert tri	- (no such constant)	0.3	
+Physics_OffBoard	kbDisplayBadTriangleInfo	Display Bad Triangle Info	- (no such constant)	false	
+Physics_Physout_DampedComBlend	kDampedComBlend	Damped Com Blend	- (no such constant)	0.05	
+Physics_Physout_DampedComBlend	kDampedComBlendY	Damped Com Blend Y	- (no such constant)	0.03	
+Physics_Physout_DampedComBlend	kDampedComDraw	Damped Com Draw	- (no such constant)	false	
+Physics_Physout_DampedComBlend	kDampedComErrorBlend	Damped Com Error Blend	- (no such constant)	0.08	
+Physics_Physout_DampedComBlend	kDampedComErrorIterBlend	Error Iteration Blend	- (no such constant)	0.05	
+Physics_Physout_DampedComBlend	kDampedComVelBlend	Damped ComVel Blend	- (no such constant)	0.05	
+Physics_Physout_DampedComBlend	kDampedComVelBlendY	Damped ComVel Blend Y	- (no such constant)	0.03	
+Physics_Pumping	kDrawDeckAngleCompression	Draw Deck Angle Compression	false	false	physics/systems/physicspumping.cpp
+Physics_Pumping	kDrawNewPump	Draw New Pump	- (no such constant)	false	
+Physics_Pumping	kTimeToConsiderPumpingMode	Player Pumping Extra Time	- (no such constant)	0.5	
+Physics_Reckoning_BodySpin	kBodySpinBlend	BodySpin Blend	- (no such constant)	1.0	
+Physics_Reckoning_BodySpin	kBodySpinDerivativeScalar	BodySpin Derivative	- (no such constant)	1.5	
+Physics_Reckoning_BodySpin	kBodySpinInputBlend	Input Blend	- (no such constant)	0.2	
+Physics_Reckoning_BodySpin	kBodySpinInputFade	Input Fade	- (no such constant)	0.96	
+Physics_Reckoning_BodySpin	kDerivativeThreshold	Derivative Threshold	- (no such constant)	0.1	
+Physics_Reckoning_BodySpin	kMaxAutoSpinMag	Max Auto Spin	- (no such constant)	2.0	
+Physics_Reckoning_BodySpin	kMaxBodySpinSpeedToForceAutoAdjust	Spinspeed for autoalways	- (no such constant)	0.02	
+Physics_Reckoning	kShowBodyTiltInfo	Show BodyTilt Info	false	false	physics/systems/physicsreckoning.cpp
+Physics_Reckoning	kShowCoffinInfo	Show Coffin Info	false	false	physics/systems/physicsreckoning.cpp
+Physics_Reckoning	kShowReckoningInfo	Show Reckoning Info	false	false	physics/systems/physicsreckoning.cpp
+Physics_Simulation	kEnableFreezing	Enable Freezing	- (no such constant)	true	
+Physics_Skateboard_Controller	kSKC_HandDriveDisp	Hand Drive Dsp	- (no such constant)	5.0	
+Physics_Skateboard_Controller	kSKC_HandDriveStr	Hand Drive Str	- (no such constant)	5.0	
+Physics_Skateboard_Controller	kSKC_UseHandDrives	Use Hand Drives	- (no such constant)	true	
+Physics_Skateboard_Controller	kSKC_UseSoftHook	Use Hook Soft	- (no such constant)	true	
+Physics_Skateboard_Drives	kSkateboardLinSoftDriveDisp	Linear Soft Disp	- (no such constant)	5000.0	
+Physics_Skateboard_Drives	kSkateboardLinSoftDriveStr	Linear Soft Str	- (no such constant)	0.5	
+Physics_Skateboard_Drives	kSkateboardSoftDriveDisp	SoftDrive Disp	- (no such constant)	20000.0	
+Physics_Skateboard_Drives	kSkateboardSoftDriveStr	SoftDrive Str	- (no such constant)	10.0	
+Physics_Skateboard	kDotToStopPush	Stop push DP	-0.75	-0.75	physics/states/physicsground.cpp
+Physics_Skateboard	kDrawAbsorptionCalc	Draw Absorption Calc	- (no such constant)	false	
+Physics_Skateboard	kDrawAntiFlipTorque	Draw Anti Flip Torque	false	false	physics/skateboard/toolkit.cpp
+Physics_Skateboard	kDrawGroundTorque	Draw Ground Torque Info	false	- (no such constant)	physics/skateboard/toolkit.cpp
+Physics_Skateboard	kDrawJump	Draw Jump Info	false	false	physics/skateboard/toolkit.cpp
+Physics_Skateboard	kDrawLandingInfo	Draw Landing Info	false	false	physics/states/knownair.cpp
+Physics_Skateboard	kDrawPumpForceIntention	Draw Pump Force Intention	- (no such constant)	false	
+Physics_Skateboard	kDrawSBJoints	Draw Joints	false	false	physics/states/physicsground.cpp
+Physics_Skateboard	kDrawVertTurning	Draw Vert Turning Info	false	false	physics/skateboard/toolkit.cpp
+Physics_Skateboard	kDrawVertTurningInput	Draw Vert Turning Input	false	false	physics/physicalplayer.cpp
+Physics_Skateboard	kDrawWallRide	Draw Wall Ride Info	false	false	physics/skateboard/toolkit.cpp
+Physics_Skateboard	kFreeSkateboardAngularDamping	Free Skateboard Intertia	- (no such constant)	0.25	
+Physics_Skateboard	kFreeSkateboardWheelInertia	Free wheel inertia	- (no such constant)	0.04	
+Physics_Skateboard	kGroundMaxCosAngleDelta	Cos of max angle change	0.935	0.935	physics/skateboard/toolkit.cpp
+Physics_Skateboard	kGroundProportionalBlend	Blend to extreme ground normal	0.1	0.1	physics/skateboard/toolkit.cpp
+Physics_Skateboard	kMaxJumpError	 MaxJumpVelError	- (no such constant)	7.0	
+Physics_Skateboard	kMinDPWithZToBeConsideredDeckEnd	DP Skateboard Contact	0.92	0.92	physics/skateboard/physicsskateboardbody.cpp
+Physics_Skateboard	kSetAngularVel	Set Angular Velocity	false	- (no such constant)	physics/skateboard/mutators.cpp
+Physics_Skateboard	kSkateboard_LineDistToUseNormal	Line Dist For GNormal	- (no such constant)	0.07	
+Physics_Skateboard	kbDrawJumpDebugInfo	kbDrawJumpDebugInfo	- (no such constant)	false	
+Physics_Skateboard	kbDrawKnownAirDebugInfo	kbDrawKnownAirDebugInfo	- (no such constant)	false	
+Physics_Skateboard	kbDrawNudgeDebugInfo	kbDrawNudgeDebugInfo	- (no such constant)	false	
+Physics_Skeleton_Collision	kAllowAnyContact	Allow Any Contact	false	false	physics/skeleton/physicsskeletoncollision.cpp
+Physics_Skeleton_Collision	kDebugAlwayCollide	Always COLLIDE	false	false	physics/skeleton/physicsskeletoncollision.cpp
+Physics_Skeleton_Collision	kDrawAudioCollisionInfo	Draw Audio Info	false	false	physics/skeleton/physicsskeletoncollision.cpp
+Physics_Skeleton_Collision	kDrawBodyPartCollision	Draw Body Part Info	false	false	physics/skeleton/physicsskeletoncollision.cpp
+Physics_Skeleton_Collision	kDrawCollisionUpdate	Draw Collision Update	false	false	physics/skeleton/physicsskeletoncollision.cpp
+Physics_Skeleton_Collision	kSCDistToBeOnSamePlane	A Dist to be same plane	- (no such constant)	0.03	
+Physics_Skeleton_Collision	kSCDotValueToBeOpposing	A Dot To Be Opposing	- (no such constant)	-0.99	
+Physics_Skeleton_Collision	kSCMaxDistOffBoard	GroundPlane max OB	- (no such constant)	0.3	
+Physics_Skeleton_Collision	kShowGroundPlane	Draw Groundplane Info	false	false	physics/skeleton/physicsskeletoncollision.cpp
+Physics_Skeleton_Collision	kSmallObjectForceScalarHack	Small DMO force scalar	- (no such constant)	0.5	
+Physics_Skeleton_Hat	kEnableHatCollision	Enable Hat Collision	true	- (no such constant)	physics/skeleton/physicsskeletonbody.cpp
+Physics_Skeleton_HeadAdjust	kDebugForceLookAt	Debug Force Look At	false	false	physics/systems/headtracking.cpp
+Physics_Skeleton_HeadAdjust	kDrawHeadAdjustInfo	Draw Head Adjust Info	false	false	physics/systems/headtracking.cpp
+Physics_Skeleton_HeadAdjust	kDrawHeadAdjustLines	Draw Head Adjust Lines	false	- (no such constant)	physics/systems/headtracking.cpp
+Physics_Skeleton_HeadAdjust	kFractionalHeadAdjust	FractionalHeadAdjust	- (no such constant)	0.2	
+Physics_Skeleton_HeadAdjust	kFractionalSpineAdjust	FractionalSpineAdjust	- (no such constant)	0.6	
+Physics_Skeleton_HeadAdjust	kHeadTrackingClampIdeal	Clamp Ideal	- (no such constant)	true	
+Physics_Skeleton_HeadAdjust	kHeadTrackingLargestUpAngle	Largest angle to look down	- (no such constant)	45	
+Physics_Skeleton_HeadAdjust	kHeadTrackingMaxAngleToLookAtTargetXYZ	Max Angle To TargetXYZ	- (no such constant)	60	
+Physics_Skeleton_IK	kDOPrePhysIK	AA Do Pre Phys IK	- (no such constant)	true	
+Physics_Skeleton_IK	kDoNewPostPhysicsIK	Do New PP IK	- (no such constant)	true	
+Physics_Skeleton_IK	kDrawFeetOnDeckIK	Draw Feet On Deck Info	false	false	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton_IK	kDrawNewPostPhysicsIK	Draw New PP IK	- (no such constant)	false	
+Physics_Skeleton_IK	kDrawPostFeetIK	Draw Post FeetIK Info	false	false	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton_IK	kDrawPostPhysIK	Draw Post Physics	false	false	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton_IK	kDrawPreFeetIK	Draw Pre FeetIK Info	false	false	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton_IK	kEXIK_MaxAngle	Max Ground Angle	- (no such constant)	0.71	
+Physics_Skeleton_IK	kMaxIKLocalDelta	Max IK Local Delta	- (no such constant)	0.025	
+Physics_Skeleton_IK	kMaxIKOffsetLength	Max IK Offset Length	- (no such constant)	0.7	
+Physics_Skeleton_IK	kMaxLengthTestArm	AA Max Length Arm IK	- (no such constant)	1	
+Physics_Skeleton_IK	kMaxLengthTestLeg	AA Max Length Leg IK	- (no such constant)	0.8	
+Physics_Skeleton_IK	kMaxNormalAngleDelta	Max Norm Blend Delta	- (no such constant)	0.1	
+Physics_Skeleton_IK	kTargetNormalBlendSpeed	Target Norm Blend Speed	- (no such constant)	0.2	
+Physics_Skeleton_IK	kToeContactThreshold	NormalY to abort push	0.7	0.7	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton	kAddSkateboardErrorToSkeleton	Add Skateboard Error	true	- (no such constant)	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton	kCollisionPushFraction	Collision repulsion fraction	- (no such constant)	0.2	
+Physics_Skeleton	kDebugLandingAdjust	Show Landing Adjust Debug	false	false	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton	kDebugUsephyscogland	Use phys com on landing	- (no such constant)	false	
+Physics_Skeleton	kDoWipeoutCameraRootMtxBlend	CAMERA wipeout MTX Blend	- (no such constant)	false	
+Physics_Skeleton	kDrawCentreOfMass	Draw Centre Of Mass	false	- (no such constant)	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton	kDrawContactInfo	Draw Contact Info	false	false	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton	kDrawIKContactDebug	Draw Feet IK Contact Offset Debug	false	false	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton	kDrawSkateboardError	Draw SkateboardError	false	false	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton	kDrawSkeletonCollisionWipeout	Draw Skeleton Collision Wipeout	false	false	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton	kDrawSkeletonLegContacts	Draw HookToHips	false	- (no such constant)	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton	kEnableIKContactOffset	Enable IK Contact Offset	true	true	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton	kFollowAnimInRagdoll	Follow Anim in Ragdoll	- (no such constant)	false	
+Physics_Skeleton	kHeightOffsetY	Height offset Y	- (no such constant)	-0.8	
+Physics_Skeleton	kLandingAdjustFirstFrameHack	Landing Adjust first frame hack	0.015	0.015	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton	kLandingAdjustFramesToBlendAwayOffset	Frames to blend away offset	15.0	15	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton	kMaxIKContactOffset	Max IK Contact Offset	0.3	0.3	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton	kMaxIKContactPenetrationOffset	Max IK Contact Penetration Offset	0.3	0.3	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton	kMaxProxyYDist	Max Proxy Y Adjust	- (no such constant)	0.3	
+Physics_Skeleton	kMaxSkeletonDisp	Max Allowable Skel Disp	- (no such constant)	0.01	
+Physics_Skeleton	kPSK_DrawHookToHips	Draw HookToHips	- (no such constant)	false	
+Physics_Skeleton	kPS_ScaleHookToHipsY	Scale Y Disp	- (no such constant)	0.5	
+Physics_Skeleton	kPS_UseNormalsForProxyOffset	Use Coll Normals	- (no such constant)	false	
+Physics_Skeleton	kSB_UseRagdollJointLimits	Use Ragdoll Joint Limits	- (no such constant)	true	
+Physics_Skeleton	kSidewaysOffset	Sideways Contact Offset	0.28	0.28	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton	kSidewaysOffsetDraw	Draw Sideways Contact Offset	false	false	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton	kSkeletonDisplayTrajectoryNode	Draw TrajectoryNode	- (no such constant)	false	
+Physics_Skeleton	kSkeletonOB_CoreCollideWithLW	Core Collide with LW	- (no such constant)	true	
+Physics_Skeleton	kSkeletonOB_HaveBodyCollision	Have Body Collision	- (no such constant)	true	
+Physics_Skeleton	kSkeletonOB_UseLightDMOGroup	Use LightDMO Group	- (no such constant)	true	
+Physics_Skeleton	kSoftDamping	Soft Damping	- (no such constant)	200	
+Physics_Skeleton	kUpdatePoseBuffer	Update Pose Buffer	true	true	physics/skeleton/physicsskeleton.cpp
+Physics_Skeleton	kZeroTrajectoryTransform	Zero Trajectory	- (no such constant)	false	
+Physics_Solver	kMultithreadedSolver	Multithreaded Solver	true	- (no such constant)	physics/physicsisland.cpp
+Physics_Solver	kWriteSolverMetrics	Write Solver Metrics	false	- (no such constant)	physics/physicsisland.cpp
+Physics_SpeedConservation	kSpeedConservationDebugDisplay	Draw Debug Info	false	false	physics/skateboard/mutators.cpp
+Physics_States_5050	k5050CenterForce	Center Force	800.0	800.0	physics/states/grind_5050.cpp
+Physics_States_5050	k5050CenterToTruck	Center To Truck	0.234	- (no such constant)	physics/states/grind_5050.cpp
+Physics_States_5050	k5050ContactDist	Contact Dist	0.13	0.13	physics/systems/grindinvestigator.cpp
+Physics_States_5050	k5050ControlEpsilon	5050 Control Epsilon	0.12	0.12	physics/states/grind_5050.cpp
+Physics_States_5050	k5050ControlMatBlend	5050 Control Mat Blend	0.1	0.1	physics/states/grind_5050.cpp
+Physics_States_5050	k5050ControlStrength	5050 Control Strength	0.68	0.68	physics/states/grind_5050.cpp
+Physics_States_5050	k5050ExitLift	Exit Lift	- (no such constant)	0.0	
+Physics_States_5050	k5050ExitLift_Rail	Exit Lift - Rail	- (no such constant)	125.0	
+Physics_States_5050	k5050ExitNudgeForce	Exit Nudge Force	100.0	10.0	physics/states/grind_5050.cpp
+Physics_States_5050	k5050ExitNudgeForce_Rail	Exit Nudge Force - Rail	- (no such constant)	100.0	
+Physics_States_5050	k5050ExitNudgeSpeed	Exit Nudge Speed	1.0	1.0	physics/states/grind_5050.cpp
+Physics_States_5050	k5050Friction_FatRail	Friction Fat Rail	40.0	40.0	physics/states/grind_5050.cpp
+Physics_States_5050	k5050Friction_Ledge	Friction Ledge	40.0	40.0	physics/states/grind_5050.cpp
+Physics_States_5050	k5050Friction_ThinRail	Friction Thin Rail	50.0	50.0	physics/states/grind_5050.cpp
+Physics_States_5050	k5050MaxSeparation	Max Separation	0.1	0.1	physics/systems/grindinvestigator.cpp
+Physics_States_5050	k5050MaxSteer	Max Steer	0.9	0.9	physics/systems/grindinvestigator.cpp
+Physics_States_5050	k5050Noise	Noise	0.07	- (no such constant)	physics/states/grind_5050.cpp
+Physics_States_5050	k5050SideJumpScalar	Side Jump Scalar	0.5	0.5	physics/states/grind_5050.cpp
+Physics_States_5050	k5050TruckDown	Truck Down	0.07	0.07	physics/states/grind_5050.cpp
+Physics_States_5050	kAirEngagement5050	Air Engagement Stickyness	0.4	0.4	physics/systems/grindengagement.cpp
+Physics_States_5050	kGroundEngagement5050	Ground Engagement Stickyness	0.2	0.2	physics/systems/grindengagement.cpp
+Physics_States_5_O	kAirEngagement5_O	Air Engagement Stickyness	0.4	0.4	physics/systems/grindengagement.cpp
+Physics_States_5_O	kGroundEngagement5_O	Ground Engagement Stickyness	0.2	0.2	physics/systems/grindengagement.cpp
+Physics_States_5o	k5_OCenterForce	Center Force	3000.0	3000.0	physics/states/grind_5_o.cpp
+Physics_States_5o	k5_OCenterToTruck	Center To Truck	0.234	0.234	physics/states/grind_5_o.cpp
+Physics_States_5o	k5_OControlStrength	Control Strength	0.68	0.68	physics/states/grind_5_o.cpp
+Physics_States_5o	k5_OExitLift	Exit Lift	- (no such constant)	0.0	
+Physics_States_5o	k5_OExitLift_Rail	Exit Lift - Rail	- (no such constant)	125.0	
+Physics_States_5o	k5_OExitNudgeForce	Exit Nudge Force	120.0	10.0	physics/states/grind_5_o.cpp
+Physics_States_5o	k5_OExitNudgeForce_Rail	Exit Nudge Force - Rail	- (no such constant)	120.0	
+Physics_States_5o	k5_OExitNudgeSpeed	Exit Nudge Speed	0.9	0.9	physics/states/grind_5_o.cpp
+Physics_States_5o	k5_OFriction_FatRail	Friction Fat Rail	40.0	40.0	physics/states/grind_5_o.cpp
+Physics_States_5o	k5_OFriction_Ledge	Friction Ledge	40.0	40.0	physics/states/grind_5_o.cpp
+Physics_States_5o	k5_OFriction_ThinRail	Friction Thin Rail	50.0	50.0	physics/states/grind_5_o.cpp
+Physics_States_5o	k5_OMatBlend	Mat Blend	0.1	0.1	physics/states/grind_5_o.cpp
+Physics_States_5o	k5_OMinDecksideSideness	Min Deckside Sideness	0.23	0.23	physics/states/grind_5_o.cpp
+Physics_States_5o	k5_ONoise	Noise	0.09	0.09	physics/states/grind_5_o.cpp
+Physics_States_5o	k5_OSideJumpScalar	Side Jump Scalar	0.5	0.5	physics/states/grind_5_o.cpp
+Physics_States_5o	k5_OTruckDown	Truck Down	0.07	0.07	physics/states/grind_5_o.cpp
+Physics_States_Backslash	kAirEngagementBackslash	Air Engagement Stickyness	0.8	0.8	physics/systems/grindengagement.cpp
+Physics_States_Backslash	kBackslashCenterForce	Center Force	3000.0	3000.0	physics/states/grind_backslash.cpp
+Physics_States_Backslash	kBackslashDeckToGrindPoint	Deck Center To Grind Point	0.39	0.39	physics/states/grind_backslash.cpp
+Physics_States_Backslash	kBackslashExitLift	Exit Lift	- (no such constant)	125.0	
+Physics_States_Backslash	kBackslashExitNudgeForce	Exit Nudge Force	100.0	100.0	physics/states/grind_backslash.cpp
+Physics_States_Backslash	kBackslashExitNudgeSpeed	Exit Nudge Speed	0.75	0.75	physics/states/grind_backslash.cpp
+Physics_States_Backslash	kBackslashFriction_FatRail	Friction Fat Rail	80.0	80.0	physics/states/grind_backslash.cpp
+Physics_States_Backslash	kBackslashFriction_Ledge	Friction Ledge	80.0	80.0	physics/states/grind_backslash.cpp
+Physics_States_Backslash	kBackslashFriction_ThinRail	Friction Thin Rail	70.0	70.0	physics/states/grind_backslash.cpp
+Physics_States_Backslash	kBackslashGrindPointDown	Grind Point Down	0.025	0.025	physics/states/grind_backslash.cpp
+Physics_States_Backslash	kBackslashMatBlend	Backslash Mat Blend	0.1	0.1	physics/states/grind_backslash.cpp
+Physics_States_Backslash	kBackslashNoise	Noise	0.09	0.09	physics/states/grind_backslash.cpp
+Physics_States_Backslash	kBackslashSideJumpScalar	Side Jump Scalar	0.9	0.9	physics/states/grind_backslash.cpp
+Physics_States_Backslash	kBackslashTiltAngleDeg	Backslash Tilt (deg)	42.0	42.0	physics/states/grind_backslash.cpp
+Physics_States_Backslash	kGroundEngagementBackslash	Ground Engagement Stickyness	0.2	0.2	physics/systems/grindengagement.cpp
+Physics_States_Boardslide	kAirEngagementBoardslide	Air Engagement Stickyness	0.2	0.2	physics/systems/grindengagement.cpp
+Physics_States_Boardslide	kBoardslideExitLift	Exit Lift	- (no such constant)	125.0	
+Physics_States_Boardslide	kBoardslideExitNudgeForce	Exit Nudge Force	90.0	90.0	physics/states/grind_boardslide.cpp
+Physics_States_Boardslide	kBoardslideExitNudgeSpeed	Exit Nudge Speed	0.75	0.75	physics/states/grind_boardslide.cpp
+Physics_States_Boardslide	kBoardslideFriction_FatRail	Friction Fat Rail	55.0	55.0	physics/states/grind_boardslide.cpp
+Physics_States_Boardslide	kBoardslideFriction_Ledge	Friction Ledge	60.0	60.0	physics/states/grind_boardslide.cpp
+Physics_States_Boardslide	kBoardslideFriction_ThinRail	Friction Thin Rail	55.0	55.0	physics/states/grind_boardslide.cpp
+Physics_States_Boardslide	kBoardslideMatBlend	Boardslide Mat Blend	0.1	0.1	physics/states/grind_boardslide.cpp
+Physics_States_Boardslide	kBoardslideNoise	Noise	0.09	0.09	physics/states/grind_boardslide.cpp
+Physics_States_Boardslide	kBoardslideSideJumpScalar	Side Jump Scalar	0.9	0.9	physics/states/grind_boardslide.cpp
+Physics_States_Boardslide	kBoardslideTranslationForce	Translation Control	25.0	25.0	physics/states/grind_boardslide.cpp
+Physics_States_Boardslide	kBoardslideWipeoutDeckSpeed	Wipeout Deck Speed	136.0	136.0	physics/states/grind_boardslide.cpp
+Physics_States_Boardslide	kContactDist_Boardslide	Contact Dist	0.058	0.06	physics/systems/grindinvestigator.cpp
+Physics_States_Boardslide	kGroundEngagementBoardslide	Ground Engagement Stickyness	0.1	0.1	physics/systems/grindengagement.cpp
+Physics_States_Boardslide	kMinBoardslideDeckTilt	Min Boardslide Deck Tilt	0.65	0.65	physics/systems/grindinvestigator.cpp
+Physics_States_Boardslide	kMinGrindSpeedBoardslide	Min Grind Speed	0.75	0.75	physics/systems/grindinvestigator.cpp
+Physics_States_Boardslide	kPrepareJumpClearance	Prepare Jump Clearance	0.12	0.12	physics/states/grind_boardslide.cpp
+Physics_States_Boardslide	kPrepareJumpForce	Prepare Jump Force	201.0	201.0	physics/states/grind_boardslide.cpp
+Physics_States_Boardslide	kShowTruckAvoid	Show Truck Avoid	- (no such constant)	false	
+Physics_States_Boardslide	kTruckAvoidForce	Truck Avoid Force	- (no such constant)	10.0	
+Physics_States_Boardslide	kTruckClearance	Truck Clearance	- (no such constant)	0.16	
+Physics_States_Boardslide	kVelDampingScalar	Vel Damping Force	- (no such constant)	20.0	
+Physics_States_Boneless	kDebugUseRawBonePos	kDebugUseRawBonePos	- (no such constant)	true	
+Physics_States_Boneless	kDoJump	Do Jump	- (no such constant)	true	
+Physics_States_Boneless	kMaxJumpErrorBoneless	 MaxJumpVelErrorBoneless	- (no such constant)	10.0	
+Physics_States_Boneless	kTrajPosDelta	kTrajPosDelta	- (no such constant)	0.25	
+Physics_States_FootPlant_consts	kCOMVelLegScalar	kCOMVelLegScalar	- (no such constant)	1.0	
+Physics_States_FootPlant_consts	kFPM_MaxOffsetDelta	kFPM_MaxOffsetDelta	- (no such constant)	0.15	
+Physics_States_FootPlant_consts	kFPM_TimeToLandToDisableFootCollision	Time to disable collision	- (no such constant)	0.2	
+Physics_States_FootPlant_consts	kFPYFootOffset	kFPYFootOffset	- (no such constant)	0.0	
+Physics_States_FootPlant_consts	kFP_GrindBoxSize	Grind Box Size	- (no such constant)	2.0	
+Physics_States_FootPlant_consts	kFP_MaxDistBelowCollisionForGrind	Grind Max Dist below coll	- (no such constant)	0.03	
+Physics_States_FootPlant_consts	kFP_MaxDistToAdjustFootPlant	Max Foot Adjust	- (no such constant)	0.25	
+Physics_States_FootPlant_consts	kFP_MaxTimeToStart	Max Time To Start	- (no such constant)	0.3	
+Physics_States_FootPlant_consts	kFP_MinTimeAfterStart	Min Time After Start	- (no such constant)	0.0	
+Physics_States_FootPlant_consts	kFP_MinTimeToStart	Min Time To Start	- (no such constant)	0.11	
+Physics_States_FootPlant_consts	kFootPlantTrajError	kFootPlantTrajError	- (no such constant)	1.0	
+Physics_States_FootPlant_consts	kFootPlantTrajMaxTime	kFootPlantTrajMaxTime	- (no such constant)	1.0	
+Physics_States_FootPlant_consts	kFootPlantTrajRadius	kFootPlantTrajRadius	- (no such constant)	0.04	
+Physics_States_FootPlant_consts	kIKBlendInMaxTimeToLand	kIKBlendInMaxTimeToLand	- (no such constant)	0.3	
+Physics_States_FootPlant_consts	kIKBlendInSpeed	kIKBlendInSpeed	- (no such constant)	0.12	
+Physics_States_FootPlant_consts	kMaxEntryAngleDegrees	kMaxEntryAngleDegrees	- (no such constant)	35.0	
+Physics_States_FootPlant_consts	kTrajStartTestTimeAdjust	kTrajStartTestTimeAdjust	- (no such constant)	2.0	
+Physics_States_FootPlant_consts	kYTrajectoryOffset	kYTrajectoryOffset	- (no such constant)	0.2	
+Physics_States_FootPlant	kDebugDrawFootPlant	Debug Draw	- (no such constant)	false	
+Physics_States_FootPlant	kIKFootPrepare	IK foot before landing	- (no such constant)	true	
+Physics_States_GrindCommon	kAlignmentForceDamping	Alignment Force Damping	0.133	0.133	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kAngularDamping	Angular Damping	0.06	0.06	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kAngularWheelDamping	Angular Wheel Damping	0.5	0.5	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kCoarseCurbParam	Coarse curb param	0.65	0.65	physics/collision/grindgeometry.cpp
+Physics_States_GrindCommon	kCopingSupportForce	Coping Support Force	120.0	120.0	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kCurbFrictionScalar	Curb Friction Scalar	1.9	1.9	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kExitAssistForce	Exit Assist Force	65.0	65.0	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kFineGeometryDepth	Fine Geometry Depth	0.07	0.07	physics/collision/grindgeometry.cpp
+Physics_States_GrindCommon	kFineGeometryDist	Fine Geometry Distance	0.09	0.09	physics/collision/grindgeometry.cpp
+Physics_States_GrindCommon	kGrindCommonExitLift	Exit Lift	125.0	- (no such constant)	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kGrindCommonExitSpeed	Exit Speed	0.15	0.15	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kGrindCommonFrictionScalar	General Friction Scalar	0.48	0.48	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kGrindCrouchScalar	Crouch Scalar	0.4	0.4	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kGrindFriction_Rough	Friction Rough	1.7	1.7	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kGrindFriction_Slippery	Friction Slippery	0.6	0.6	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kGrindFriction_Slow	Friction Slow	2.6	2.6	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kGrindFriction_Smooth	Friction Smooth	1.3	1.3	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kGrindFriction_Unrideable	Friction Unrideable	5.0	5.0	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kGrindFriction_VerySlow	Friction VerySlow	4.0	4.0	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kGrindReckoningSmoothnessInGrind	Reckoning Smoothness In Grind	0.7	0.7	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kGrindReckoningSmoothnessOnExit	Reckoning Smoothness On Exit	0.9	0.9	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kMaxInvExitFrames	Max Inv. Exit Frames	35	- (no such constant)	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kMinGrindFrames	Min Grind Frames	60	- (no such constant)	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kNoiseFullSpeed	Noise Full Speed	2.0	2.0	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kNoiseScalar	Noise Scalar	0.06	0.06	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kPinForce	Pin Force	40.0	40.0	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kPrecontactPhysicsDriveStrength	Precontact Physics Drive Strength	0.005	- (no such constant)	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kTestHeightHeuristic	Grind Collision Test Height Heuristic	1.06	1.06	physics/collision/grindgeometry.cpp
+Physics_States_GrindCommon	kTruckControlCompensationForce	Truck Control Compensation Force	600.0	600.0	physics/states/grind_common.cpp
+Physics_States_GrindCommon	kWheelClearAngleDeg	Wheel Clearance landing angle [deg]	16.0	16.0	physics/collision/grindgeometry.cpp
+Physics_States_Grinds_Geometry	kAvgCurbHeight	Avg Curb Height	0.22	0.22	physics/collision/grindgeometry.cpp
+Physics_States_Grinds_Geometry	kCurbHeightRange	Curb Height Range	0.02	0.02	physics/collision/grindgeometry.cpp
+Physics_States_Grinds_Geometry	kCurbHighSideRange	Curb High Side Range	0.035	0.035	physics/collision/grindgeometry.cpp
+Physics_States_Grinds_Geometry	kCurbNormalLikeness	Curb Normal Likeness	0.99	0.99	physics/collision/grindgeometry.cpp
+Physics_States_HandPlant_Traj	kDistFromGrindToStartTrajectories	Dist to Start traj	- (no such constant)	0.1	
+Physics_States_HandPlant_Traj	kHPTS_AngleDelta	Angle Delta	- (no such constant)	0.24	
+Physics_States_HandPlant_Traj	kHPTS_LandingOffset	LandingOffset	- (no such constant)	0.56	
+Physics_States_HandPlant_Traj	kHPTS_MinDistToLanding	MinYDistTOLand	- (no such constant)	0.5	
+Physics_States_HandPlant	kHP_UpVectorBlend	UpVectorBlend	- (no such constant)	1.0	
+Physics_States_HandPlant	kHP_UpVectorMaxDelta	UpVectorMaxDelta	- (no such constant)	1.0	
+Physics_States_HandPlant	kbHP_TRAJ_SELECTOR_DebugDraw	Debug Draw 	- (no such constant)	false	
+Physics_States_LandingOnDeck	kLOD_AngleTransitionTime	Transition Time	- (no such constant)	0.28	
+Physics_States_LandingOnDeck	kLOD_EnableSpin	Enable Spin	- (no such constant)	true	
+Physics_States_LandingOnDeck	kLOD_MaxTimeAdjustProp	Max time adjust prop	- (no such constant)	1.3	
+Physics_States_LandingOnDeck	kLOD_MinDotFotFeetIK	Min Dot For IK	- (no such constant)	0.97	
+Physics_States_LandingOnDeck	kLOD_MinTimeAdjustProp	Min time adjust prop	- (no such constant)	0.75	
+Physics_States_LandingOnDeck	kLOD_MinTimeToJumpOnDeck	Min time to land on deck	- (no such constant)	0.4	
+Physics_States_LandingOnDeck	kLOD_TimeForLandingWipeOut	T ForLandingWipeO	- (no such constant)	0.07	
+Physics_States_LandingOnDeck	kLOD_TimeToEnableIk	Time to Enable IK	- (no such constant)	0.2	
+Physics_States_LandingOnDeck	kLOD_TrajError	TrajError	- (no such constant)	0.5	
+Physics_States_LandingOnDeck	kLOD_TrajOffSetY	kTrajOffSetY	- (no such constant)	0.1	
+Physics_States_LandingOnDeck	kLOD_TrajRadius	kTrajRadius	- (no such constant)	0.3	
+Physics_States_LandingOnDeck	kLOD_ZeroY	Zero Y	- (no such constant)	true	
+Physics_States_LandingOnDeck	kMaxLandOnBoardAssist	Max Land on Board assist	- (no such constant)	2.0	
+Physics_States_LandingOnDeck	kMaxLandingError	Max Landing Error	- (no such constant)	0.5	
+Physics_States_LandingOnDeck	kMaxLandingErrorAI	Max Landing Error (AI)	- (no such constant)	0.55	
+Physics_States_LandingOnDeck	kOffboardAirMaxLandOnBoardAssist	Offboard Air Max Land on Board assist	- (no such constant)	0.5	
+Physics_States_LandingOnDeck	kOffboardJumpMaxLandOnBoardAssist	OBJump Air Max Land on Board assist	- (no such constant)	0.5	
+Physics_States_LandingOnDeck	kOffboardStandingJumpMaxLandOnBoardAssist	OBJump Jump Max Land on Board assist	- (no such constant)	1.75	
+Physics_States_LandingOnDeck	kStandingJumpMaxLandOnBoardAssist	Standing Jump Max Land on Board assist	- (no such constant)	1.0	
+Physics_States_LandingOnDeck	kUseAccurateIKError	Use AC IK Error	- (no such constant)	true	
+Physics_States_LandingOnDeck	kbLOD_DeckYOffset	deck Y offet	- (no such constant)	-0.15	
+Physics_States_LandingOnDeck	kbLOD_EnableFeetIK	Enable Feet IK	- (no such constant)	true	
+Physics_States_LandingOnDeck	kbLOD_NegateY	NegateY	- (no such constant)	true	
+Physics_States_LandingOnDeck	kbLOD_ShowLandingAdjust	Show Landing Adjust	- (no such constant)	false	
+Physics_States_LandingOnDeck	kbLOD_State_DebugDraw	Debug Draw State	- (no such constant)	false	
+Physics_States_LandingOnDeck	kbLOD_WipeoutTime	wipeout time to land	- (no such constant)	0.02	
+Physics_States_LandingOnDeck	kbLandingOnDeck_DebugDraw	Debug Draw	- (no such constant)	false	
+Physics_States_LandingOnDeck	kbLandingOnDeck_DebugDrawTraj	Debug Draw Traj Test	- (no such constant)	false	
+Physics_States_Nonspecific	kDoCollisionResponse	Do Collision Response	- (no such constant)	true	
+Physics_States_Nonspecific	kDoWipeoutsTest	Do Wipeout Test	- (no such constant)	true	
+Physics_States_Nonspecific	kNonspecificReckoningSmoothness	Reckoning Smoothness	0.98	0.98	physics/states/nonspecific.cpp
+Physics_States_Nonspecific	kNonspecificSideJumpScalar	Side Jump Scalar	0.7	0.7	physics/states/nonspecific.cpp
+Physics_States_OffBoard_Pushing	kEnableEmergencyExit	Enable Emergency Exit	- (no such constant)	true	
+Physics_States_OffBoard_Pushing	kEnableOffBoardPushingWipeouts	Enable Wipeouts	- (no such constant)	true	
+Physics_States_OffBoard_Pushing	kEnableOffBoardWipeouts	Enable OB wipeout	- (no such constant)	true	
+Physics_States_OffBoard_Pushing	kEnableRepushingTimeLimit	Enable Repushing Time Limit	- (no such constant)	true	
+Physics_States_OffBoard_Pushing	kEnableRepushingTimeLimitOnExit	Enable Repushing Time Limit On Exit	- (no such constant)	true	
+Physics_States_OffBoard_Pushing	kGrabSplineLineTestRadius	Grab Spline Line Test Thickness (m)	- (no such constant)	0.2	
+Physics_States_OffBoard_Pushing	kGrabSplineLineTestVerticalOffset	Grab Spline Line Test Vertical Offset (m)	- (no such constant)	0.0	
+Physics_States_OffBoard_Pushing	kMOVOBJ_ApproxSpeedBlend	Approx Speed Blend	- (no such constant)	0.15	
+Physics_States_OffBoard_Pushing	kMOVOBJ_CollisionBlendIn	Collision Blend In	- (no such constant)	0.5	
+Physics_States_OffBoard_Pushing	kMOVOBJ_CollisionBlendOut	Collision Blend Out	- (no such constant)	0.95	
+Physics_States_OffBoard_Pushing	kMOVOBJ_Crouch_Scalar	Crouch scalar	- (no such constant)	0.1	
+Physics_States_OffBoard_Pushing	kMOVOBJ_Crouch_Scalar_Initial	Initial Crouch scalar	- (no such constant)	0.5	
+Physics_States_OffBoard_Pushing	kMOVOBJ_ForceSmoothing	Force Smoothing	- (no such constant)	0.1	
+Physics_States_OffBoard_Pushing	kMOVOBJ_HandsLevelToBeginIKBlend	Time To Start IK Hands Blend	- (no such constant)	0.1	
+Physics_States_OffBoard_Pushing	kMOVOBJ_HandsZOffset	Hands Z Offset	- (no such constant)	0.125	
+Physics_States_OffBoard_Pushing	kMOVOBJ_MaxHeightAboveGround	Max Height Above Ground	- (no such constant)	0.025	
+Physics_States_OffBoard_Pushing	kMOVOBJ_MinHookToHips	MinHook2HipsForCollisionReaction	- (no such constant)	0.005	
+Physics_States_OffBoard_Pushing	kMOVOBJ_MinHookToHipsForExit	MinHook2HipsForExit	- (no such constant)	0.2	
+Physics_States_OffBoard_Pushing	kMOVOBJ_NoSpeedTimeout	No Effects From Speed Timeout	- (no such constant)	0.1	
+Physics_States_OffBoard_Pushing	kMOVOBJ_worldPositionMinBlend	Min World Position Blend	- (no such constant)	0.1	
+Physics_States_OffBoard_Pushing	kMOVOBJ_worldPositionMinDelta	Min World Position Delta	- (no such constant)	0.01	
+Physics_States_OffBoard_Pushing	kMaxJerkPerFrame	Max jerk per frame	- (no such constant)	4	
+Physics_States_OffBoard_Pushing	kOBP_CollisionVelScalar	coll vel scalar	- (no such constant)	0.5	
+Physics_States_OffBoard_Pushing	kOBP_EnableCollResponse	Enable Coll Response	- (no such constant)	true	
+Physics_States_OffBoard_Pushing	kOBP_MaxTimePartialRagdoll	Max Time Ragdoll	- (no such constant)	0.4	
+Physics_States_OffBoard_Pushing	kOBPushingDebugDraw	Debug Draw	- (no such constant)	false	
+Physics_States_OffBoard_Pushing	kPushFromTurnScalar	pushfromturnscalar	- (no such constant)	-0.25	
+Physics_States_OffBoard_Pushing	kPushingMaxArmLengthForIK	Max Arm Length	- (no such constant)	0.65	
+Physics_States_OffBoard_Pushing	kStayInState	Stay In State	- (no such constant)	false	
+Physics_States_OffBoard	kDoCOMVelBlendOut	Do Com blendout	- (no such constant)	true	
+Physics_States_OffBoard	kDrawOffBoardAirSkeleton	Show Air Skeleton	- (no such constant)	false	
+Physics_States_OffBoard	kDrawOffBoardGrab	Show Grabbing	- (no such constant)	false	
+Physics_States_OffBoard	kOB_DebugCollResponseA	Debug Coll Response A	- (no such constant)	false	
+Physics_States_OffBoard	kOB_GroundMaxDelta	Ground Max Delta	- (no such constant)	0.04	
+Physics_States_OffBoard	kOB_GroundPropBlend	Ground Pos Blend	- (no such constant)	0.2	
+Physics_States_OffBoard	kOB_MaxJumpDistance	Jump Distance	- (no such constant)	1.0	
+Physics_States_OffBoard	kOB_MaxLandingSpeedForBlend	Max Landing Speed Blend	- (no such constant)	10.0	
+Physics_States_OffBoard	kOB_MaxSkeletonDisp	Max Allowable Skel Disp	- (no such constant)	0.01	
+Physics_States_OffBoard	kOB_MinJumpDistance	Min Jump Distance	- (no such constant)	0.75	
+Physics_States_OffBoard	kOB_MinTrajW	Min Traj	- (no such constant)	0.005	
+Physics_States_OffBoard	kOB_MinUpVectorY	Min Up Vect Y	- (no such constant)	0.9	
+Physics_States_OffBoard	kOffBoardDrawInteractableObjectLineTests	Draw Interactable Object Detection Line Tests	- (no such constant)	false	
+Physics_States_OffBoard	kOffBoardInteractableObjectLineTestDistance	Interactable Object Detection Line Test Distance	- (no such constant)	2.0	
+Physics_States_OffBoard	kOffBoardInteractableObjectLineTestFatness	Interactable Object Detection Line Test Fatness	- (no such constant)	0.2	
+Physics_States_OffBoard	kOffBoardInteractableObjectLineTestsMaxHeight	Interactable Object Detection Line Test Max Height	- (no such constant)	1.8	
+Physics_States_OffboardAir	kJumpForwardDistance	Jump Forward Modifier	- (no such constant)	1.0	
+Physics_States_OffboardAir	kMinTimeInAirForRunoff	Min time in state	- (no such constant)	0.1	
+Physics_States_OffboardAir	kMinTimeInStateForSkateboardWipeout	Min t for deck wipe o	- (no such constant)	0.1	
+Physics_States_OffboardAir	kOBA_BoardPosDelta	kOBA_BoardPosDelta	- (no such constant)	-0.8	
+Physics_States_OffboardAir	kOBA_TrajPosDelta	kOBA_TrajPosDelta	- (no such constant)	-0.65	
+Physics_States_OffboardAir	kOBAir_MinUpVectorY	Min Up Vect Y	- (no such constant)	0.9	
+Physics_States_OffboardAir	kOB_AIR_TrajectoryMaxErrorEnd	TrajectoryMaxErrorEnd	- (no such constant)	1.2	
+Physics_States_OffboardAir	kOB_AIR_TrajectoryMaxErrorStart	TrajectoryMaxErrorStart	- (no such constant)	0.25	
+Physics_States_OffboardAir	kOB_AIR_TrajectoryMaxTime	TrajectoryMaxTime	- (no such constant)	2.0	
+Physics_States_OffboardAir	kOB_Debug_Traj_Fail	Debug Traj Fail	- (no such constant)	false	
+Physics_States_OffboardAir	kOffBoarAirYSpeedForWipeout	YSpeed Wipeout	- (no such constant)	-10.0	
+Physics_States_OffboardAir	kRunOutMaxAngleForLocomotion	Max Angle Locomotion	- (no such constant)	10.0	
+Physics_States_OffboardAir	kRunOutMinAngleForWipeout	MinAngle Wipeout	- (no such constant)	55.0	
+Physics_States_OffboardAir	kRunOutMinAngleForWipeoutAir	Angle Air Wipeout	- (no such constant)	120.0	
+Physics_States_OffboardAir	kRunoutProportionalAngle	Proportional Angle	- (no such constant)	0.2	
+Physics_States_OffboardAir	kRunoutTimeToLandScalar	TimeToLand Scalar	- (no such constant)	0.5	
+Physics_States_OffboardAir	kRunoutTransitionTime	Runout Trans time	- (no such constant)	0.2	
+Physics_States_OffboardAir	kRunoutUpwardVelocityNudge	Runout Upward Nudge	- (no such constant)	2.8	
+Physics_States_OffboardAir	kRunoutZXVelocityReduction	Runout ZX Scalar	- (no such constant)	0.9	
+Physics_States_OffboardAir	kTrajectoryConeAngleScalar	ConeAngleScalar	- (no such constant)	0.4	
+Physics_States_OffboardAir	kbOB_AIR_DebugDraw	Debug Draw Trajectories	- (no such constant)	false	
+Physics_States_PhysicsAir	kJumpVelMinYError	Physics Air Jump MaxErrorY	-3.0	-3.0	physics/states/physicsair.cpp
+Physics_States_PhysicsAir	kKnownAirPhysAirDamping	Physics known air damping	0.96	- (no such constant)	physics/states/physicsair.cpp
+Physics_States_PhysicsAir	kPhysicsAirJumpFixFrames	Physics Air Jump Fix Frames	12	- (no such constant)	physics/states/physicsair.cpp
+Physics_States_PhysicsAir	kPhysicsAirJumpFixMaxError	Physics Air Jump Fix Max Error	3.0	3.0	physics/states/physicsair.cpp
+Physics_States_PhysicsAir	kPhysicsAirMountLaunchTrajMaxChange	Mount Launch Traj Max Change	- (no such constant)	4.0	
+Physics_States_PhysicsAir	kbDrawPhysicsAirDebugInfo	kbDrawPhysicsAirDebugInfo	- (no such constant)	false	
+Physics_States_PhysicsGround	kAntiFlipNudge	Anti Flip Nudge	50.0	50.0	physics/states/physicsground.cpp
+Physics_States_PhysicsGround	kAntiFlipNudgeMaxDeckSpeed	Anti Flip Nudge Max Deck Speed	1.1	1.1	physics/states/physicsground.cpp
+Physics_States_PhysicsGround	kDrawGrabbableObjectTest	Grabable Object Draw	- (no such constant)	false	
+Physics_States_PhysicsGround	kHangFrames	Hang Frames	20	- (no such constant)	physics/states/physicsground.cpp
+Physics_States_PhysicsGround	kHangPulseFrames	Hang Pulse Frames	10	- (no such constant)	physics/states/physicsground.cpp
+Physics_States_PhysicsGround	kHangSkewForce	Hang Skew Force	50.0	- (no such constant)	physics/states/physicsground.cpp
+Physics_States_PhysicsGround	kHangSpeedThresh	Hang Speed Thresh	1.1	- (no such constant)	physics/states/physicsground.cpp
+Physics_States_PhysicsGround	kHangTiltThresh	Hang Tilt Thresh	0.9	- (no such constant)	physics/states/physicsground.cpp
+Physics_States_PhysicsGround	kHangUpForce	Hang Up Force	160.0	- (no such constant)	physics/states/physicsground.cpp
+Physics_States_PhysicsGround	kHungUpWipeoutFrames	Hung Up Wipeout Frames	20	- (no such constant)	physics/states/physicsground.cpp
+Physics_States_PhysicsGround	kMaxGroundPinFrames	Max Ground Pin Frames	90	- (no such constant)	physics/states/physicsground.cpp
+Physics_States_PhysicsGround	kMinAntiFlipFrames	Min Anti Flip Frames	12	- (no such constant)	physics/states/physicsground.cpp
+Physics_States_PhysicsGround	kMinWheelCatchDeckSpeed	Min Wheel Catch Deck Speed	3.0	- (no such constant)	physics/states/physicsground.cpp
+Physics_States_PhysicsGround	kWheelCatchDistToDeck	Wheel Catch Dist To Deck	0.11	- (no such constant)	physics/states/physicsground.cpp
+Physics_States_PhysicsGround	kWheelCatchTorque	Wheel Catch Torque	0.007	- (no such constant)	physics/states/physicsground.cpp
+Physics_States_PhysicsGround	kWheelCatchXY	Wheel Catch X Y	0.57	- (no such constant)	physics/states/physicsground.cpp
+Physics_States_PhysicsGround	kWheelCatchYY	Wheel Catch Y Y	0.12	- (no such constant)	physics/states/physicsground.cpp
+Physics_States_Revert	kDebugDisplay	Show Debug Display	false	- (no such constant)	physics/states/revertground.cpp
+Physics_States_Skitching	kDeckBlendAmount	Deck Blend Amount	- (no such constant)	0.25	
+Physics_States_Skitching	kDeckMaxOffsetDelta	Deck Offset Delta 	- (no such constant)	10.0	
+Physics_States_Skitching	kEnableCentrifugalAcceleration	Enable Centrifugal Acceleration	- (no such constant)	true	
+Physics_States_Skitching	kEnableFakeFollowPointPhysics	Enable Fake FollowPoint Physics	- (no such constant)	true	
+Physics_States_Skitching	kForceSkitchStick	Force Skitch Stick	- (no such constant)	false	
+Physics_States_Skitching	kMinDeckOffsetAngle	Min Deck Offset 	- (no such constant)	2.0	
+Physics_States_Skitching	kSearchRadius	Search Radius	- (no such constant)	5.0	
+Physics_States_Skitching	kSkitchCrouchSpringScalar	Crouch spring scalar	- (no such constant)	0.1	
+Physics_States_Skitching	kSkitchDebugHandSpeed	Debug Hand Speed	- (no such constant)	0.0	
+Physics_States_Skitching	kSkitchEnableIK	Enable IK	- (no such constant)	true	
+Physics_States_Skitching	kSkitchForceLeftHand	ForceLeftHand	- (no such constant)	false	
+Physics_States_Skitching	kSkitchForceRightHand	ForceRightHand	- (no such constant)	false	
+Physics_States_Skitching	kSkitchMaxEntryAngle	 kSkitchMaxEntryAngle	- (no such constant)	60.0	
+Physics_States_Skitching	kSkitchMaxHorizontalEntryAngle	 kSkitchMaxHorizontalEntryAngle	- (no such constant)	40.0	
+Physics_States_Skitching	kSkitchMinApproachSpeed	SkitchMinApproachSpeed	- (no such constant)	0.5	
+Physics_States_Skitching	kSkitchMinTurnForExit	Min Turn For Exit	- (no such constant)	0.5	
+Physics_States_Skitching	kSkitchingAllowManuals	Allow Manuals	- (no such constant)	true	
+Physics_States_Skitching	kSkitchingApplySpeedWobble	Apply Speed Wobble	- (no such constant)	true	
+Physics_States_Skitching	kSkitchingApplyStandardTilt	Apply Standard Tilt	- (no such constant)	true	
+Physics_States_Skitching	kSkitchingUseBetterSteerForceNormals	Use Better Steer/Force	- (no such constant)	false	
+Physics_States_Skitching	kSkitchingUseTorque	Use Torque to Autosteer Skater	- (no such constant)	true	
+Physics_States_Skitching	kStickHandSlowDownEffect	Stick Slow Down	- (no such constant)	1.0	
+Physics_States_Skitching	kTimeToAvoidVehicleAfterSkitching	TimeToAvoidVehicle	- (no such constant)	2	
+Physics_States_StateChanger	kDisableSkitching	kDisableSkitching	- (no such constant)	false	
+Physics_States_StateChanger	kFallThroughWorldResetFrames	Fall Through World Reset Frames	400	- (no such constant)	physics/systems/statechanger.cpp
+Physics_States_StateChanger	kGrindJumpAirFrames	Grind Jump Air Frames	10	- (no such constant)	physics/systems/statechanger.cpp
+Physics_States_StateChanger	kMaxGrindIllegalFrames	MaxGrindIllegalFrames	20	- (no such constant)	physics/physicalplayer.cpp
+Physics_States_StateChanger	kNonspecificCollExitFrames	Nonspecific Coll Exit Frames	60	- (no such constant)	physics/systems/statechanger.cpp
+Physics_States_StateChanger	kNonspecificCollFreeStickyFrames	Nonspecific Coll Sticky Frames	2	- (no such constant)	physics/systems/statechanger.cpp
+Physics_States_StateChanger	kNonspecificToGroundNearGrindFrames	Nonspecific To Ground Near Grind Frames	10	- (no such constant)	physics/systems/statechanger.cpp
+Physics_States_StateChanger	kStateChangerMinTimeInAir	Min Time In Air	0.08	0.08	physics/systems/statechanger.cpp
+Physics_States_StateChanger	kTimeForKnownAirWarning	Time For Known Air Warning	0.04	0.04	physics/systems/statechanger.cpp
+Physics_States_StateChanger	kbShowStateChangerDebugWarnings	kbShowStateChangerDebugWarnings	- (no such constant)	false	
+Physics_States_Tipslide	kAirEngagementTipslide	Air Engagement Stickyness	0.8	0.8	physics/systems/grindengagement.cpp
+Physics_States_Tipslide	kContactDist_Tipslide	Contact Dist	0.05	0.06	physics/systems/grindinvestigator.cpp
+Physics_States_Tipslide	kGroundEngagementTipslide	Ground Engagement Stickyness	0.4	0.4	physics/systems/grindengagement.cpp
+Physics_States_Tipslide	kMinDeckDZTipslideDropIn	Min DeckDZ Tipslide Drop In	0.0	0.0	physics/systems/grindinvestigator.cpp
+Physics_States_Tipslide	kMinSpeedWeightIgnore	Min Speed Weight Ignore	3.0	3.0	physics/systems/grindinvestigator.cpp
+Physics_States_Tipslide	kTipslideExitLift	Exit Lift	- (no such constant)	125.0	
+Physics_States_Tipslide	kTipslideExitNudgeForce	Exit Nudge Force	100.0	100.0	physics/states/grind_tipslide.cpp
+Physics_States_Tipslide	kTipslideExitNudgeSpeed	Exit Nudge Speed	0.75	0.75	physics/states/grind_tipslide.cpp
+Physics_States_Tipslide	kTipslideFriction_FatRail	Friction Fat Rail	60.0	60.0	physics/states/grind_tipslide.cpp
+Physics_States_Tipslide	kTipslideFriction_Ledge	Friction Ledge	60.0	60.0	physics/states/grind_tipslide.cpp
+Physics_States_Tipslide	kTipslideFriction_ThinRail	Friction Thin Rail	60.0	60.0	physics/states/grind_tipslide.cpp
+Physics_States_Tipslide	kTipslideGrabNudgeForce	Grab Nudge Force	39.0	39.0	physics/states/grind_tipslide.cpp
+Physics_States_Tipslide	kTipslideMatBlend	Tipslide Mat Blend	0.1	0.1	physics/states/grind_tipslide.cpp
+Physics_States_Tipslide	kTipslideNoise	Noise	0.09	0.09	physics/states/grind_tipslide.cpp
+Physics_States_Tipslide	kTipslideSideJumpScalar	Side Jump Scalar	0.5	0.5	physics/states/grind_tipslide.cpp
+Physics_States_Tipslide	kTipslideStabilityNudgeForce	Stability Nudge Force	37.0	37.0	physics/states/grind_tipslide.cpp
+Physics_States_Tipslide	kTipslideTiltAngleDeg	Tipslide Tilt (deg)	20.0	20.0	physics/states/grind_tipslide.cpp
+Physics_Surfaces	kShowSurfaceType	Show Surface Type	true	- (no such constant)	physics/systems/surfacephysics.cpp
+Physics_Systems_Mount	kBoardMountAirTestAngularThreshold	Board Mount Air Angular Threshold	- (no such constant)	40.0	
+Physics_Systems_Mount	kBoardMountAirTestLinearThreshold	Board Mount Air Linear Threshold	- (no such constant)	0.3	
+Physics_Systems_Mount	kBoardMountTestAngularThreshold	Board Mount Angular Threshold	- (no such constant)	25.0	
+Physics_Systems_Mount	kBoardMountTestLinearThreshold	Board Mount Linear Threshold	- (no such constant)	0.2	
+Physics_Systems_OBJumpingTest	kOBJT_DebugDraw	Debug Draw	- (no such constant)	false	
+Physics_Systems_OBJumpingTest	kOBJT_DebugTestBadTraj	Force Bad Traj	- (no such constant)	false	
+Physics_Systems_OBJumpingTest	kOBJT_MaxJumpDist	Absolute Max Jump Dist	- (no such constant)	2.0	
+Physics_Systems_OBJumpingTest	kOBJT_MaxJumpDown	Max Jump Down Dist	- (no such constant)	5.0	
+Physics_Systems_OBJumpingTest	kOBJT_MaxJumpHeight	Max Jump Up Height	- (no such constant)	1.0	
+Physics_Systems_OBJumpingTest	kOBJT_MinDistFromTopOfWall	Min dist from edge	- (no such constant)	0.1	
+Physics_Systems_OBJumpingTest	kOBJT_MinDistFromWall	Min dist from wall	- (no such constant)	0.3	
+Physics_Systems_OBJumpingTest	kOBJT_MinGroundNormalY	MinGroundNormalY	- (no such constant)	0.71	
+Physics_Systems_OBJumpingTest	kOBJT_TestRadius	Line Test Radius	- (no such constant)	0.165	
+Physics_Systems_OBLocationTest	kOBLT_LineLength	Line Length	- (no such constant)	0.55	
+Physics_Systems_OBLocationTest	kOBLT_MinNormalDotTurn	MinDotTurn	- (no such constant)	-0.9	
+Physics_Systems_OBLocationTest	kOBLT_MinYNormalTest	MinYNormalTest	- (no such constant)	0.3	
+Physics_Systems_OBLocationTest	kOBLT_StartHeight	Line Start Height	- (no such constant)	0.7	
+Physics_Systems_OBLocationTest	kOBLT_TestRadius	Line Test Radius	- (no such constant)	0.165	
+Physics_Systems_OBLocationTest	kOBLT_TrajEndHeight	TrajEndHeight	- (no such constant)	0.5	
+Physics_Systems_OBLocationTest	kOBLT_TrajEndLength	TrajLength	- (no such constant)	0.8	
+Physics_Systems_OBLocationTest	kOBLT_TrajStartHeight	TrajStartHeight	- (no such constant)	1.5	
+Physics_Systems_OBLocationTest	kOBLT_TurnSpeed	Turn Speed	- (no such constant)	2.0	
+Physics_Systems_OffboardIK	kEnableOffBoardFeetIK	Enable FeetIK	- (no such constant)	true	
+Physics_Systems_OffboardIK	kFeetLineTestRadius	LineTestRadius	- (no such constant)	0.03	
+Physics_Systems_OffboardIK	kHeightAboveGroundFootTest	HeightAboveGroundFootTest	- (no such constant)	0.18	
+Physics_Systems_OffboardIK	kHeightAboveGroundToWipeout	Height Above Ground To Wipeout	- (no such constant)	1.0	
+Physics_Systems_OffboardIK	kOBIK_IKBlendVal	IK BlendVal	- (no such constant)	0.4	
+Physics_Systems_OffboardIK	kOBIK_IKMaxDist	IK MaxDist	- (no such constant)	0.08	
+Physics_Systems_OffboardIK	kOBIK_IKMaxYDistUp	IK MaxYDist	- (no such constant)	0.4	
+Physics_Systems_OffboardIK	kOBIK_IKMaxYFootNormal	IK MaxYFootNormal	- (no such constant)	0.9	
+Physics_Systems_OffboardIK	kOBIK_IKMaxYLiftUp	IK MaxYLift	- (no such constant)	0.08	
+Physics_Systems_OffboardIK	kOBIK_MinTrajValue	Min Traj Val	- (no such constant)	0.01	
+Physics_Systems_OffboardIK	kOBIK_SpeedAwayFromBadFoot	Speed Away From Bad Foot	- (no such constant)	0.005	
+Physics_Systems_OffboardIK	kOBIK_TimeToBlendOutFixedFootPos	Fixed Foot BlendOut Time	- (no such constant)	0.1	
+Physics_Systems_OffboardIK	kOB_IK_MaxFeetYDist	Max Y IK Dist	- (no such constant)	0.3	
+Physics_Systems_OffboardIK	kSlopeEffectScalar	Slope Effect Scalar	- (no such constant)	0.2	
+Physics_Systems_OffboardIK	kYHeightToBeOffGround	kYHeightToBeOffGround	- (no such constant)	0.09	
+Physics_Systems_OffboardIK	kYMinHeightToBeOffGround	Foot Thickness	- (no such constant)	0.02	
+Physics_Systems_OffboardIK	kYNormalValueToWipeout	Y Normal To Wipeout	- (no such constant)	0.6	
+Physics_Systems_SurfaceQuery	kSurfaceQueryRadius	kSurfaceQueryRadius	- (no such constant)	0.01	
+Physics_Systems_Wobble	kDebugDrawWobble	Debug Draw Wobble	- (no such constant)	false	
+Physics_Teleport	kDrawCollisionStatusUpdate	Draw Collision Status	false	- (no such constant)	physics/physicalplayer.cpp
+Physics_Teleport	kFramesForTeleportCountdown	Frames To Stay in state	10	- (no such constant)	physics/systems/statechanger.cpp
+Physics_Teleport	kLWTestRadius	LW Test Radius	0.4	0.6	physics/physicalplayer.cpp
+Physics_Trajectory	kAirAlignFrames	Align Frames	3.0	3.0	physics/states/knownair.cpp
+Physics_Trajectory	kBodySpinAgainstSpeedScalar	Scalar applied if going wrong way	0.005	0.005	physics/states/knownair.cpp
+Physics_Trajectory	kFakieAlignAngle	Fakie Align Angle	45.0	45.0	physics/states/knownair.cpp
+Physics_Trajectory	kMinAirTimeToFootPlant	MinAirTimeToFootPlant	- (no such constant)	0.3	
+Physics_Trajectory	kSelectCentralTrajectory	No Trajectory Help	false	false	physics/systems/physicstrajectoryselector.cpp
+Physics_Trajectory	kShowAITrajInfo	Show AI Traj Info	false	- (no such constant)	physics/systems/physicstrajectoryselector.cpp
+Physics_Trajectory	kShowGrindInfo	Show Grind Info	- (no such constant)	false	
+Physics_Trajectory	kShowNormalCalculation	Show Normal Info	false	- (no such constant)	physics/systems/physicstrajectoryselector.cpp
+Physics_Trajectory	kShowRawTrajectory	Show Raw Trajectory	false	false	physics/systems/physicstrajectoryselector.cpp
+Physics_Trajectory	kShowTrajectories	Show Trajectories	false	false	physics/systems/physicstrajectoryselector.cpp
+Physics_Trajectory	kShowTrajectorySelect	Show Trajectory Info	false	false	physics/systems/physicstrajectoryselector.cpp
+Physics_Trajectory	kShowWallInfo	Show Wall Info	false	false	physics/systems/physicstrajectoryselector.cpp
+Physics_Trajectory	kbDebugDraw	Debug Draw	false	false	physics/systems/physicstrajectoryselector.cpp
+Physics_Wipeouts	kDrawUpsideWipeout	Draw Upside Down Wipeout	false	false	physics/states/knownair.cpp
+Physics_Wipeouts	kWipeoutAirToHardGrindEnabled	Air To Hard Grind	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutBadAngleLandingEnabled	Bad Angle Landing	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutBadSkateboardEnabled	Bad Skateboard	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutBoardslideStopOnRailEnabled	Boardslide Stop On Rail	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutBodyFlipEnabled	Upside down no grabbing	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutDeckAccelerationEnabled	Planar Deck Acceleration	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutDeckFlippedEnabled	Deck Flipped	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutDeckOpposingContactsEnabled	Deck Opposing Contacts	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutDisplayDebugInfo	Display Debug Info 	false	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutFailureToInvExitEnabled	Auto Exit Failure	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutHardGrindEngagementEnabled	Hard Grind Engagement	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutHardHorizontalGrindEnabled	Hard Horizontal Grind	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutHeavyLandingEnabled	Landed Too Hard	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutHungUpOnRailEnabled	Hung Up On Rail	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutLeaningContactEnabled	Skeleton Leaning Contact	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutOffBalanceEnabled	Off Balance	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutOffBalanceGrindEnabled	Off Balance Grind	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutOffboardEnabled	Offboard Enabled	- (no such constant)	true	
+Physics_Wipeouts	kWipeoutOpposingContactsEnabled	Skeleton Opposing contacts	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutSensitiveSkeletonCollEnabled	Sensitive Skeleton	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutSkeletonContactEnabled	Skeleton Contact	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutSkeletonDisplacementEnabled	Skeleton Displacment	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutSkeletonSquashedEnabled	Skeleton Squashed	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutUpsideDownFallingEnabled	Upside down falling	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeouts	kWipeoutVehicleCollisionEnabled	Hit Vehicle	true	- (no such constant)	physics/systems/physicswipeout.cpp
+Physics_Wipeout	kMaxAISkaterBailDurationInSeconds	Max AI Skater Bail Duration In Seconds	- (no such constant)	8.0	
+Physics_Wipeout	kMaxSkeletonPartVelocity	Max Skeleton Part Velocity	20.0	20.0	physics/states/wipeoutground.cpp
+Physics_Wipeout	kMaxWipeoutImpulseFrames	Max Wipeout Impulse Frames	21	- (no such constant)	physics/states/wipeoutground.cpp
+Physics_Wipeout	kMinControlToStopAutoTwist	Min Control for no autotwist	- (no such constant)	0.5	
+Physics_Wipeout	kMinTimeToBeImpaledForTeleport	Max Time To Be Impaled	- (no such constant)	0.5	
+Physics_Wipeout	kMinUserWipeoutRecoverSec	Min User Wipeout Recover Sec	1.6	1.6	physics/states/wipeoutground.cpp
+Physics_Wipeout	kUpVelocityScaleLower	Lower Body Scale vel Up 	0.0	0.0	physics/states/wipeoutground.cpp
+Physics_Wipeout	kUpVelocityScaleUpper	UpperBody Scale vel Up	0.1	0.1	physics/states/wipeoutground.cpp
+Physics_Wipeout	kWO_DragStart	Drag when slow	- (no such constant)	0.05	
+Physics_Wipeout	kWO_MaxDrag	Max Drag	- (no such constant)	0.5	
+Physics_Wipeout	kWO_TimeToFadeInDrag	TimeToFadeInDrag	- (no such constant)	3.0	
+Physics_Wipeout	kWipeAutoYAxisScalar	Auto Y Scalar	- (no such constant)	0.5	
+Physics_Wipeout	kWipeAutoZAxisScalar	Auto Z Scalar	- (no such constant)	0.5	
+Physics_Wipeout	kWipeControlMaxAngleRotX	MaxAngleRotX	- (no such constant)	8.0	
+Physics_Wipeout	kWipeControlMaxAngleRotY	MaxAngleRotY	- (no such constant)	8.0	
+Physics_Wipeout	kWipeControlMaxTorque	Max Torque	- (no such constant)	0.5	
+Physics_Wipeout	kWipeoutDebugDisplay	Debug Display	- (no such constant)	false	
+Physics_Wipeout	kWipeoutTorqueForce	TorqueForceScalar	- (no such constant)	2.4	
+Physics_Wipeout	kWipeout_SlowSpeed	SlowSpeed	- (no such constant)	1.0	
+Physics	kEnableUpdate0	kEnableUpdate0	false	- (no such constant)	physics/physicsworld.cpp
+Physics	kEnableUsualGrinds	kEnableUsualGrinds	true	- (no such constant)	physics/systems/grindmanager.cpp
+Physics	kFixSkateboardInAir	Fix Skateboard In Air	false	- (no such constant)	physics/states/knownair.cpp
+Physics	kRunLineTestsAsJobs	Run Line Tests As Jobs 	false	- (no such constant)	physics/physicsworld.cpp
+Physics	kbDrawBoundaries	Draw Challenge Boundy Volumes	false	- (no such constant)	physics/physicsworld.cpp
+Physics	kbFixClustedMeshFlags	Fixup Clustered mesh Flags	false	- (no such constant)	physics/physicsworld.cpp

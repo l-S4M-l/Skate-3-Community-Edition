@@ -85,5 +85,7 @@ struct LoadedGraph {
 // path for decode/binding failures and "Invalid runtime graph <path>: ..." for
 // compile failures.
 LoadedGraph load_graph(const std::filesystem::path& path);
+// The same for a graph already decoded (or joined, older_graph.hpp); `name` stands for the path in the message.
+LoadedGraph load_graph(StateGraph source, const std::string& name);
 
 } // namespace skate3::anim::graph

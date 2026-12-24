@@ -349,7 +349,7 @@ void GestureInput::set_pack(PackGestures pack) {
     pack_waiting_.clear();
 }
 
-bool gesture_permitted(std::string_view name, std::uint32_t flags, std::uint32_t state, const IntentMap& ag) {
+bool gesture_permitted(std::string_view name, std::uint32_t flags, std::uint32_t state, const IntentMap& ag, PhysicsSet set) {
     const auto bit = [&](unsigned n) { return (flags & (1u << n)) != 0; };
     const auto member = [&](std::initializer_list<std::string_view> names) {
         return std::any_of(names.begin(), names.end(), [&](std::string_view n) { return ascii_iequal(n, name); });
@@ -358,7 +358,7 @@ bool gesture_permitted(std::string_view name, std::uint32_t flags, std::uint32_t
     if (bit(4) && (state == 200 || state == 201 ||
                    member({"L_F_Kickflip", "L_B_Kickflip", "L_F_Heelflip", "L_B_Heelflip", "L_FS_Shuvit", "L_BS_Shuvit"})))
         return false;
-    if (member({"FrontFlip", "BackFlip"}) &&
+    if (set != PhysicsSet::skate2 && member({"FrontFlip", "BackFlip"}) &&
         (!(ag.contains("RightAirGrab") || ag.contains("LeftAirGrab")) || ag.contains("LeftPush") ||
          ag.contains("RightPush") || bit(3)))
         return false;
@@ -371,7 +371,7 @@ bool gesture_permitted(std::string_view name, std::uint32_t flags, std::uint32_t
 
 std::vector<GestureEvent> GestureInput::publish(std::array<std::array<float, 2>, 2> axes, std::uint32_t difficulty,
                                                 std::uint32_t flags, std::uint32_t physical_state, IntentMap& ag,
-                                                std::vector<PublishedIntent>& published) {
+                                                std::vector<PublishedIntent>& published, PhysicsSet set) {
     // Native manager negates mapped Y; component deadzone 0.1 from 820641A8
     // (82F75F60), separate from cInputMap's own deadzones.
     // ==== skate3-phys ==== the 1/127 steps measured here (recomp trace watch gesture_rx / ry, recordings
@@ -453,7 +453,7 @@ std::vector<GestureEvent> GestureInput::publish(std::array<std::array<float, 2>,
     }
     for (std::size_t i = 0; i < events.size(); ++i) {
         const auto& event = events[i];
-        if (!gesture_permitted(event.name, flags, physical_state, ag)) continue;
+        if (!gesture_permitted(event.name, flags, physical_state, ag, set)) continue;
         if (std::find(pack_events.begin(), pack_events.end(), i) != pack_events.end()) pack_flick_ = true;
         ag.insert("Trick", 1.0f);
         ag.insert(event.name, 1.0f);

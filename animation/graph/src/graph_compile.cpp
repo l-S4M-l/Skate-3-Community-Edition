@@ -169,14 +169,16 @@ CompiledGraph CompiledGraph::from_binding(const Binding& binding, const StateGra
     return result;
 }
 
-LoadedGraph load_graph(const std::filesystem::path& path) {
+LoadedGraph load_graph(const std::filesystem::path& path) { return load_graph(StateGraph::load(path), path.string()); }
+
+LoadedGraph load_graph(StateGraph source, const std::string& name) {
     LoadedGraph graph;
-    graph.source = StateGraph::load(path);
+    graph.source = std::move(source);
     graph.binding = Binding::from_graph(graph.source);
     try {
         graph.runtime = CompiledGraph::from_binding(graph.binding, graph.source);
     } catch (const GraphCompileError& error) {
-        throw GraphError("Invalid runtime graph " + path.string() + ": " + error.what());
+        throw GraphError("Invalid runtime graph " + name + ": " + error.what());
     }
     return graph;
 }

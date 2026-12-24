@@ -115,6 +115,7 @@
 // reported (CONFIG lines) and ignored.
 #include <algorithm>
 #include "skate3/io/long_path.hpp"
+#include "skate3/physics_set.hpp"
 #include <array>
 #include <cctype>
 #include <cmath>
@@ -217,6 +218,7 @@ struct Config {
     std::optional<bool> instant_marker_teleport;   // ==== instant marker teleport ==== Go To Marker with no hold and no static
     std::optional<bool> shader_notice;             // ==== shader notice ==== unset = on
     std::optional<bool> no_board_magnetism;        // ==== no board magnetism ==== an on-foot jump is not bent onto the board
+    std::optional<std::string> physics_set;        // ==== skate 1 / 2 physics ==== "skate3" / "skate2" / "skate1" (checked text), unset = skate3
     std::optional<bool> online_free_roam;          // ==== online free roam ==== no play area in an online free skate
     std::optional<bool> online_replay_editor;      // ==== replay editor online ==== the Replay Editor in online free roam (never during a round)
     std::optional<bool> spectate_notice;           // ==== online ==== the "Watching <name>" line when spectating starts (config only; unset = off)
@@ -275,6 +277,10 @@ inline constexpr const char* shader_notice_description =
     "Shader notice (on / off): the \"Compiling shaders\" words and bar at the top left while a map's shaders compile. Off hides them; the shaders still compile.";
 inline constexpr const char* no_board_magnetism_description =
     "No board magnetism (on / off): a jump on foot is no longer pulled onto your board; you land on it only if the jump already comes down on the deck. Y still gets you on (the board comes to your hands). Offline only.";
+// ==== skate 1 / 2 physics ==== written when the player first picks one (not in default_text: no key = Skate 3)
+inline constexpr const char* physics_set_description =
+    "Physics: skate3 = this game's own, skate2 = Skate 2's, skate1 = Skate 1's (each needs your own copy of that game, below). Also in "
+    "Game Settings > Difficulty Settings > Physics. Party Play always plays Skate 3's, an online game what its host picked.";
 inline constexpr const char* online_physics_description =
     "Online physics (on / off): in an online game or Party Play your skater uses the real game's online physics: fewer solver "
     "passes, your own arms and legs never hit each other, skaters pass through each other, and off your board you pass through a "
@@ -712,6 +718,9 @@ inline Config load(const std::filesystem::path& path) {
             if (value == "icons") config.mods_view_icons = true;
             else if (value == "list") config.mods_view_icons = false;
             else std::cout << "CONFIG line " << number << ": mods_view needs list or icons, got \"" << value << "\"\n";
+        } else if (key == "physics_set") { // ==== skate 1 / 2 physics ====
+            if (skate3::physics_set_from_text(value)) config.physics_set = value;
+            else std::cout << "CONFIG line " << number << ": physics_set needs skate3, skate2 or skate1, got \"" << value << "\"\n";
         } else if (key == "online_physics") { // ==== online physics ====
             config.online_physics = parse_bool(value);
             if (!config.online_physics) std::cout << "CONFIG line " << number << ": online_physics needs on or off, got \"" << value << "\"\n";

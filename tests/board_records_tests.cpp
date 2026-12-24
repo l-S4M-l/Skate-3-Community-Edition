@@ -1,5 +1,6 @@
 #include "skate3/board_records.hpp"
 #include "skate3/deck_lab.hpp"
+#include "skate3/skate2_deck.hpp"
 #include <bit>
 #include <cmath>
 #include <fstream>
@@ -13,6 +14,22 @@ void check(bool x,const char* why){++checks;if(!x)throw std::runtime_error(why);
 float f(std::uint32_t w){return std::bit_cast<float>(w);}
 std::uint32_t u(float x){return std::bit_cast<std::uint32_t>(x);}
 void near(float a,float b,float e,const char* why){check(std::abs(a-b)<=e,why);}
+// ==== skate 1 / 2 physics ==== the mass sum gives Skate 3's own words for Skate 3's deck; Skate 2's has no balls and turns a little harder.
+void skate2_deck_checks(){
+    constexpr std::uint32_t seed[]{
+#include "../tools/retail_cache/deck_seed.inc"
+    };
+    DeckProfile p;std::size_t n=0;for(auto& w:p.inertia)w=seed[n++];n+=p.simulation.size()+3;
+    for(auto left=seed[n++];left;--left){DeckChildInput c;c.enabled=seed[n++]!=0;for(auto& w:c.local.words)w=seed[n++];p.children.push_back(c);}
+    check(p.children.size()==15,"Skate 3's deck has fifteen solids");
+    auto same=p;set_deck_inertia(same);
+    for(std::size_t i:{0u,1u,2u,5u})near(f(same.inertia[i]),f(p.inertia[i]),f(p.inertia[i])*1e-6f,"The mass sum gives the profile's inertia");
+    const auto two=skate2_deck(p);
+    check(two.children.size()==13,"Skate 2's deck has thirteen solids");
+    near(f(two.inertia[0]),1.90582f,1e-5f,"Skate 2 deck pitch");near(f(two.inertia[1]),1.819414f,1e-5f,"Skate 2 deck yaw");
+    near(f(two.inertia[2]),36.92842f,1e-3f,"Skate 2 deck roll");check(two.inertia[4]==p.inertia[4],"The mass stays");
+    check(p.thins_ground_contacts&&p.bends_disabled_corners&&!two.thins_ground_contacts&&!two.bends_disabled_corners,"Only Skate 2 takes every ground contact as it is");
+}
 BoardSettings fixture(){ // Synthetic dimensions/tuning; no retail tuning defaults.
     BoardSettings s;s.deck_mid_length=.6f;s.wheel_x_distance=.1f;s.truck_z_front=s.truck_z_back=-.05f;s.truck_y=-.06f;s.truck_axis_degrees=0;
     s.truck_twist_velocity_degrees=60;s.truck_twist_angle_degrees=15;s.wheel_swing_velocity_degrees=1000;
@@ -63,6 +80,6 @@ int main(int argc,char** argv){try{
         const auto ops=std::string(argv[4])=="rust"?rust_policy_board_record_candidate():reference_board_record_candidate();
         while(in.read(reinterpret_cast<char*>(w.data()),sizeof(w)))records(out,build_board_records(unpack_board_settings(w),ops));if(!in.eof()||in.gcount())throw std::runtime_error("Truncated board corpus");out.flush();return out?0:1;
     }
-    if(argc==3&&std::string(argv[1])=="--smoke")smoke(argv[2]);else if(argc==1){analytic(reference_board_record_candidate());analytic(rust_policy_board_record_candidate());}else return 2;
+    if(argc==3&&std::string(argv[1])=="--smoke")smoke(argv[2]);else if(argc==1){skate2_deck_checks();analytic(reference_board_record_candidate());analytic(rust_policy_board_record_candidate());}else return 2;
     std::cout<<"PASS "<<checks<<" board record/assembly checks [candidate; not Xbox captures]\n";
 }catch(const std::exception& e){std::cerr<<"FAIL "<<e.what()<<'\n';return 1;}}

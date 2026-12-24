@@ -222,6 +222,7 @@ struct BonelessSettings {
                 s.curves[g].y[i] = fb(w[12 + i]);
             }
         }
+        if (d.physics_set() == PhysicsSet::skate2) s.host_forward_floor = 0.f; // Skate 2's launch 82B729C0 has no least forward speed
         return s;
     }
 };
@@ -268,9 +269,22 @@ struct FootplantSettings {
     Graph<8> radial_speed_scale{};
     float max_horizontal_speed{}, max_descending_speed{}, release_outward_speed{}, end_handle{}, end_angle{}, end_leg_length{},
         start_handle{}, min_duration{}, max_duration{};
+    // Skate 2's footplant (82B5D238, 82B91540, 82B91E58, 82B92488, 82B92DB0) and the two curves over the contact time only it reads.
+    bool skate2{};
+    Graph<8> request_reach{}, contact_weight{};
     static FootplantSettings load(const anim::StockCollections& d) {
         const char* c = "physics_footplantmanager";
         FootplantSettings s;
+        if (d.physics_set() == PhysicsSet::skate2) {
+            s.skate2 = true;
+            const auto reach = d.words<20>(c, "default", "Hash_CA25595717AEAF32"), weight = d.words<20>(c, "default", "Hash_164B0A6D1BFD0A02");
+            for (std::size_t i = 0; i < 8; ++i) {
+                s.request_reach.x[i] = fb(reach[4 + i]);
+                s.request_reach.y[i] = fb(reach[12 + i]);
+                s.contact_weight.x[i] = fb(weight[4 + i]);
+                s.contact_weight.y[i] = fb(weight[12 + i]);
+            }
+        }
         const auto bb = d.words<4>(c, "default", "DeckBB");
         for (std::size_t i = 0; i < 4; ++i) s.deck_bounds[i] = fb(bb[i]);
         s.max_leg_angle_error = d.real(c, "default", "MaxLegAngleError");
@@ -372,6 +386,7 @@ struct FootplantFrame {
     std::array<V, 2> physical_toes{};  // physical record parts 15 / 19 translations
     V gravity{};                // simulation gravity acceleration
     const std::vector<Primitive>* edges{}; // the static grind provider primitives
+    V velocity_608{};           // Processed608, the physical COM's velocity (Skate 2 only)
 };
 
 struct Footplant {
@@ -424,8 +439,9 @@ struct Footplant {
                 if (lower[i] > p[i] || p[i] > upper[i]) return true;
             return false;
         };
-        physical_com = madd(input.trajectory.velocity, kStep, f.board_com);
-        animation_com = madd(input.trajectory.velocity, kStep, point(f.animation_to_world, f.animation_com));
+        const float ahead = settings.skate2 ? 0.f : kStep; // Skate 2 takes both centres of mass where they are (82B91CE8, 82B91D4C)
+        physical_com = madd(input.trajectory.velocity, ahead, f.board_com);
+        animation_com = madd(input.trajectory.velocity, ahead, point(f.animation_to_world, f.animation_com));
         std::size_t side = 0;
         if (outside(board[0])) side = 0;
         else if (outside(board[1])) side = 1;
@@ -477,10 +493,12 @@ struct Footplant {
             if (contact_active) {
                 requested = requested || (f.flags_2480 & (1u << 23)) != 0u;
                 active_elapsed += kStep;
-                update_pose(input, f, fx);
+                if (settings.skate2) skate2_pose(f, fx);
+                else update_pose(input, f, fx);
             }
         }
         current_up = f.up_544;
+        if (settings.skate2) skate2_request(f);
         const Trajectory submitted{request.position, request.velocity, f.gravity, 1.f};
         result = query(QueryRequest{submitted, fb(0x3D23D70Au), 1.f, 1.f});
         completed_trajectory = submitted;
@@ -531,13 +549,56 @@ struct Footplant {
             }
         }
     }
+    // Skate 2's 82B91E58: the leg goes from the way the body falls to the contact as it comes near, and the foot goes out
+    // whenever the contact is near (Skate 3 waits for the FootPlanting clip).
+    void skate2_pose(const FootplantFrame& f, PlantEffects& fx) {
+        using namespace pm;
+        const V down = scale(current_up, -1.f);
+        const float cone = 35.f * fb(0x3C8EFA35u);
+        const V future = madd(V{0.f, -9.8f, 0.f, 0.f}, contact_time, f.velocity_608);
+        launch_direction = normalize(limit_angle(sub(normalize(future), current_up), down, cone));
+        launch_valid = true;
+        const V to_contact = normalize(limit_angle(sub(contact, f.board_com), down, cone));
+        const float weight = settings.contact_weight.evaluate(contact_time);
+        const V direction = normalize(madd(to_contact, weight, scale(launch_direction, 1.f - weight)));
+        if (contact_time < 0.3f) {
+            const F& inverse = f.world_to_animation;
+            aim_foot(madd(rotate(inverse, direction), length(sub(selected_world, animation_com)), point(inverse, animation_com)), fx);
+        }
+        perform = hit && !(contact_time > 0.017f) && settings.max_leg_angle_error * fb(0x3C8EFA35u) > leg_angle(direction);
+        if (contact_time < 0.2f) free_foot(fx);
+    }
+    // Skate 2's 82B91540: the searched path starts at the reach of the leg and follows the body's own velocity.
+    void skate2_request(const FootplantFrame& f) {
+        using namespace pm;
+        if (!launch_valid) launch_direction = {0.f, -1.f, 0.f, 0.f};
+        const float reach = hit ? settings.request_reach.evaluate(contact_time) : 1.f;
+        const V foot = madd(madd(launch_direction, settings.leg_length_on_landing, f.board_com), reach, scale(selected_record, 1.f - reach));
+        request = Trajectory{madd(scale(f.velocity_608, kStep), 2.f, foot), f.velocity_608, f.gravity, -1.f};
+    }
+    // The angle between the wanted and the present leg direction, wrapped to half a turn.
+    float leg_angle(const V& direction) const {
+        const float turns = trig::acos(pm::dot(direction, leg_direction)) * fb(0x3E22F983u);
+        const float fraction = turns - std::floor(turns);
+        return (fraction - (fraction > 0.5f ? 1.f : 0.f)) * fb(0x40C90FDBu);
+    }
+    void aim_foot(V target, PlantEffects& fx) {
+        using namespace pm;
+        if (lock_valid) target = add(locked_target, clamp_length(sub(target, locked_target), 0.15f));
+        locked_target = target;
+        lock_valid = true;
+        fx.targets.push_back({selected_toe == std::optional<std::size_t>{15u} ? 0u : 1u, false, target, target_blend});
+        target_blend = clamp01(target_blend + 0.12f);
+    }
+    void free_foot(PlantEffects& fx) const {
+        for (const std::size_t part : selected_toe == std::optional<std::size_t>{15u} ? std::array<std::size_t, 3>{15, 16, 17}
+                                                                                      : std::array<std::size_t, 3>{19, 20, 21})
+            fx.disables.push_back({part, 2u});
+    }
     // 82D70070: the local foot target and the temporary collision disables.
     void update_pose(const FootplantInput& input, const FootplantFrame& f, PlantEffects& fx) {
         using namespace pm;
-        const float angle = trig::acos(dot(launch_direction, leg_direction));
-        const float turns = angle * fb(0x3E22F983u);
-        const float fraction = turns - std::floor(turns);
-        const float wrapped = (fraction - (fraction > 0.5f ? 1.f : 0.f)) * fb(0x40C90FDBu);
+        const float wrapped = leg_angle(launch_direction);
         if (requested && candidate && contact_time < 0.3f) {
             const float contact_length = length(sub(adjusted_contact, animation_com));
             const float leg_length = length(sub(selected_world, animation_com));
@@ -546,16 +607,8 @@ struct Footplant {
             const V com = point(inverse, animation_com);
             const V velocity = rotate(inverse, scale(input.trajectory.velocity, -kStep));
             const V direction = rotate(inverse, launch_direction);
-            V target = madd(direction, distance, add(com, velocity));
-            if (lock_valid) target = add(locked_target, clamp_length(sub(target, locked_target), 0.15f));
-            locked_target = target;
-            lock_valid = true;
-            const std::size_t side = selected_toe == std::optional<std::size_t>{15u} ? 0u : 1u;
-            fx.targets.push_back({side, false, target, target_blend});
-            target_blend = clamp01(target_blend + 0.12f);
-            if (contact_time < 0.2f)
-                for (const std::size_t part : side == 0 ? std::array<std::size_t, 3>{15, 16, 17} : std::array<std::size_t, 3>{19, 20, 21})
-                    fx.disables.push_back({part, 2u});
+            aim_foot(madd(direction, distance, add(com, velocity)), fx);
+            if (contact_time < 0.2f) free_foot(fx);
         }
         if (requested) {
             perform = hit && !(contact_time > 0.017f) && settings.max_leg_angle_error * fb(0x3C8EFA35u) > wrapped;
@@ -572,6 +625,8 @@ struct Footplant {
         perform = false;
         scalar_600 = 0.f;
         flag_627 = true;
+        if (settings.skate2) // 82B92564 adds the offset to every axis of the contact, not along a normal
+            for (std::size_t i = 0; i < 4; ++i) adjusted_contact[i] = contact[i] + settings.foot_volume_y_offset;
         const V plant = adjusted_contact;
         vectors_352_368[1] = plant;
         const V offset = sub(com, plant);
@@ -629,7 +684,7 @@ struct Footplant {
         using namespace pm;
         scalar_600 += kStep;
         const float t = scalar_600 / scalar_596;
-        adjust(t, body_adjust);
+        if (!settings.skate2) adjust(t, body_adjust); // Skate 2 cannot move the release point (82B92DB0)
         const float u = 1.f - t;
         GroundStep s;
         s.position = madd(curve[3], t * t * t,
@@ -651,6 +706,7 @@ struct Footplant {
     Publication publish() const {
         Publication p; // the ProcessOutput reset values (82DE53F0)
         p.state_83 = perform || flag_627;
+        if (settings.skate2) p.contact_time_208 = -1.f; // both games' real reset value (82335E8C, 82DE2FD4); only Skate 2 asks for times under 0.1
         if (hit) {
             p.contact_time_208 = contact_time;
             p.duration_212 = scalar_596;
@@ -684,17 +740,26 @@ inline void shift_footplant_trajectory(Trajectory& t, std::int32_t index) {
     t.velocity = source.velocity_at(time);
 }
 // skate-core air/known/footplant.rs 82D36728: the gate and the three update calls.
-// Returns false when it reset the footplants instead.
+// Returns false when it reset the footplants instead. Skate 2 (82B5D238): the gate's time is Processed2664, over 0.3 s, and
+// only a toe that is off the deck keeps the search.
 inline bool known_air_footplant(Footplant& fp, std::uint32_t flags_2476, float time_in_state_180, float collision_time_196,
                                 const V& collision_position_112, const V& landing_normal_64, std::int32_t trajectory_index_216,
                                 const Trajectory& selector_trajectory_2704, const FootplantFrame& frame, PlantEffects& fx,
                                 const WorldQuery& query) {
-    if ((frame.flags_2480 & 0x0400'0000u) == 0u || (flags_2476 & 0x0400'0000u) != 0u || time_in_state_180 <= fb(0x3DCCCCCDu)) {
+    if ((frame.flags_2480 & 0x0400'0000u) == 0u || (flags_2476 & 0x0400'0000u) != 0u || time_in_state_180 <= (fp.settings.skate2 ? 0.3f : fb(0x3DCCCCCDu))) {
         fp.reset();
         return false;
     }
     FootplantInput input{selector_trajectory_2704, collision_time_196 - time_in_state_180, collision_position_112, landing_normal_64};
     shift_footplant_trajectory(input.trajectory, trajectory_index_216);
+    if (fp.settings.skate2) {
+        fp.launch_valid = false;
+        fp.update_candidate(input, frame);
+        if (fp.candidate) fp.consume_and_submit(input, frame, fx, query);
+        else fp.hit = fp.enabled = false;
+        if (!fp.hit) fp.reset();
+        return true;
+    }
     fp.update_candidate(input, frame);
     fp.update_launch(input);
     fp.consume_and_submit(input, frame, fx, query);
@@ -713,6 +778,7 @@ struct HandplantSettings {
     float apex_radius{}, apex_angle{};
     std::array<float, 3> animation{};
     float truck_distance{};
+    bool skate2{}; // 82B5F848, 82B85010, 82B8AEF8, 82B86680: the ledge is taken unchecked, the way out keeps the whole speed
     static HandplantSettings load(const anim::StockCollections& d) {
         const char* root = "Hash_55B5940075F78842";
         const char* m = "physics_handplantmanager";
@@ -736,6 +802,7 @@ struct HandplantSettings {
         };
         const auto f = [&](const char* name) { return d.real(m, "default", name); };
         HandplantSettings s;
+        s.skate2 = d.physics_set() == PhysicsSet::skate2;
         s.truck_distance = d.real("physics_grinds", "default", "DeckCenterToTruck");
         const char* windows[7] = {"Hash_FF0DE8A42210E8C0", "Hash_B90C78786ED04A7D", "Hash_DC7947C6DD03CDAA", "Hash_0ACB7AAE2662FBB2",
                                   "Hash_CF7F668AB995380D", "Hash_8348DA199CC87B7A", "Hash_F27F622CAE33BD50"};
@@ -1084,7 +1151,7 @@ struct Handplant {
         }
         if (::skate3::viewer::reference::rust_parity::handplant_hint_chain && (flags_2480 & (1u << 29)) != 0u) {
         } else if ((flags_2480 & (1u << 28)) != 0u) {
-            if (normal[1] < 0.95f) {
+            if (settings.skate2 || normal[1] < 0.95f) {
                 if (direction_hint == 0) direction_hint = candidate ? candidate->side : 0;
                 const std::int32_t side = dot(velocity, normalize(cross(kUp, normal))) > 0.f ? 1 : 2;
                 if (direction_hint == side) {
@@ -1173,8 +1240,8 @@ struct Handplant {
         const V across = scale(direction, dot(incoming, direction));
         const V tangent = sub(incoming, across);
         const V along = normalize(tangent);
-        const float speed = length(add(across, clamp_length(tangent, 2.f)));
-        if (candidate->side != 0) {
+        const float speed = settings.skate2 ? length(incoming) : length(add(across, clamp_length(tangent, 2.f)));
+        if (!settings.skate2 && candidate->side != 0) { // Skate 2 publishes no such bit
             const V expected = scale(cross(kUp, direction), candidate->side == 1 ? 1.f : -1.f);
             continuation = dot(expected, along) >= 0.f;
         }
@@ -1259,10 +1326,12 @@ struct Handplant {
         } else {
             com = hp::bezier(curve, fraction);
         }
-        const bool front = (flags & 0x2000'0000u) != 0u;
-        const float divisor = front ? 5.f : 3.2f;
-        const float offset = front ? 0.f : -0.05f;
-        com[1] += std::fmax((foot_y - physical_com[1]) / divisor + offset, 0.f);
+        if (!settings.skate2) { // Skate 2 does not lift the body with the feet
+            const bool front = (flags & 0x2000'0000u) != 0u;
+            const float divisor = front ? 5.f : 3.2f;
+            const float offset = front ? 0.f : -0.05f;
+            com[1] += std::fmax((foot_y - physical_com[1]) / divisor + offset, 0.f);
+        }
         const float b = std::fmax(1.f - elapsed * reciprocal(settings.entry_blend), 0.f);
         const V blended = madd(com, 1.f - b, scale(entry.position_at(elapsed), b));
         if (b > 0.f && fraction < 0.f) {

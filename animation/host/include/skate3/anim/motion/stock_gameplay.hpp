@@ -95,6 +95,7 @@ struct GameplayConditions {
     bool footplant_active{};
     float footplant_duration{};
     float footplant_contact_time{};
+    float footplant_prepare_from{0.1f}; // 820641A8; Skate 2 (82ABE324) prepares down to the contact itself, 0
     float time_to_skitch{};
     float skitch_transition_time{};
     float time_to_land{};          // PhysOutAir +184
@@ -116,6 +117,7 @@ struct GameplayConditions {
     bool trucks_or_deck_contact{};
     bool moving_object{};
     bool tricks_blocked_on_stairs{};
+    bool slide_out_of_revert{}; // Skate 2 (82AA8C20): a slide may start during a revert
     // PhysOut OffBoard +0x48 (Pushing FillPhysOut 82D46FD0): read by MovingObject Update and IsMovingObject.
     moving_object::Physical moving_object_record{};
 };

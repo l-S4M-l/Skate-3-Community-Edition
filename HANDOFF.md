@@ -31,6 +31,67 @@ SKATE 1 PHYSICS, LOGIC AND COMPARISON (2026-12-23, branch `s12-skate1`, worktree
   code are constants of Skate 1's program, each with its address.
 - Tests: `skate1_physics`, `anim_xml_graph`. NOT BUILT YET (the user was playing); no test has run, nothing was tried in the game.
 - Not merged, not pushed.
+SKATE 2 PHYSICS: THE LOGIC AND THE HOOKS (2026-12-23, branch `s12-skate2` from 956b9f5d with `s12-data` taken in, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; session s12-skate2 for the skate 1 / 2 physics coordinator; user: "add skate 1 and 2 phyics make no
+  mistakes", "keep going")
+- NOTHING OF IT IS BUILT YET: no compile, no ctest, no game run on this branch since a63c41a2. The user was playing the whole time (RULES.md of the
+  coordinator), so this was reading and writing only.
+- research/SKATE2_PHYSICS.md: every place found where Skate 2's skating code does something else than Skate 3's, read in both games' listings: 47 rows
+  with both addresses, the effect and where it is built; what is different and not built, with the reason; what is proven the same.
+- Approach: Skate 3's code on Skate 2's numbers (`physics_data::load`, the player's own copy), Skate 2's own trick flow on the board
+  (`set_graphs.hpp`, `animation/graph/src/older_graph.cpp`), and a small branch per row. A `GraphSkater` gets its set once in `Paths::physics_set`,
+  default skate3. Code asks `StockCollections::physics_set()` (and `own()` for a number only the older game has); settings structs carry a flag that
+  is Skate 3's unless `load` sets it.
+- Tests written with it, not run yet: grind_tests, ground_riding_tests, slide_revert_tests, foot_ik_tests, air_reckoning_tests, plants_vs_rust,
+  set_graphs_tests, wipeout and wall ride tests, board_records_tests, deck_triangle tests, input and motion host tests.
+- `skate1-2-physics` 57dd8b63 (the option and the numbers) is merged in, so `--physics-set skate2` reaches the simulation. Still missing: one line in
+  main.cpp, `skate2_deck(...)` around the set's board profile (asked in requests.md; the coordinator owns main.cpp now). Until then rows 20, 30 and 31
+  (deck without balls, ground contacts) are not in a game run.
+- Off the board, bails' clips and getting up stay Skate 3's (note, section 1).
+- Next, with the lock and the user's game closed: one Release build BelowNormal, `ctest`, the stock gate of `refs.md` (stock must be bit for bit), then
+  a hidden run with `--physics-set skate2`. The `.i64` copies of this work are deleted.
+- Stock remarks found on the way, not changed: the note's last section lists them.
+- State: committed on `s12-skate2`, not pushed.
+
+THE PHYSICS OPTION: SKATE 3, SKATE 2 OR SKATE 1 (2026-12-23, branch `s12-option` from `skate1-2-physics` 956b9f5d, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-s12-option`; user: "add skate 1 and 2 phyics make no mistakes")
+- The player's choice, from the menu to every record of a run. NOT ON for players: Skate 2 and Skate 1 say "not in this version yet"
+  (`physics_choice::in_this_build`, one switch each). Joined with the numbers on `skate1-2-physics` (NOT BUILT yet): the set reaches the
+  simulation; the older games' logic is still to come. Rules, reasons and tests: research/PHYSICS_SET_OPTION.md.
+- Game Settings > Difficulty Settings > Physics; `physics_set` in config.ini; `--physics-set` is the test switch. One set per map load: a new
+  pick loads the map again at the skater's spot once the menu is closed.
+- Demos: `set physics_set` and format 3 for a run on another set; a Skate 3 run's bytes are as before. A missing game or an unknown set is said.
+- Records: PBs of another set are sessions of their own; career statistics and high scores are not written on it. Party Play: Skate 3 always.
+- Online: the host picks (Host Actions > Physics) and everyone skates on it; needs the server's option PHYSICS_SET, local branch `physics-set` of the
+  Rust port (two commits on `tournament`, worktree `.CLAUDE WORKSPACES\skate2-physics-set`). NOT pushed: the user decides what goes to Wispp.
+- NOT BUILT as a whole: the one full build was stopped before it reached the game (the PC was needed), and reading then found an error it
+  would have stopped at (fixed). ctest has not run.
+- Checked before the last edits: `skate3_physics_choice_tests` 24 checks, `skate3_playtest_config_tests` 152 checks; launcher pytest 306 passed, 1 failed
+  (`test_the_builder_fits_the_window_at_full_size`, as before this: offscreen window size); server `cargo test -p skate2-net` 215 passed, then the
+  tournament fix with only the 3 `physics_set` tests run again, passed. Two rounds of review by reading, every confirmed finding fixed.
+- NOT checked: in the game (the user was playing): the row on screen, the reload, an online session against a local server.
+- Follow-ups, there before this: Realistic Mod and difficulty runs share PBs and statistics with stock ones; F9 starts again on the Play Mode of the
+  start after a change in place; the follow leader keeps the load's Play Mode after such a change.
+- State: committed UNBUILT on `s12-option`, not merged, not pushed. Next: build, ctest (-E world_query_candidate), the whole server suite.
+
+SKATE 1 / 2 PHYSICS: THE NUMBERS (2026-12-23, branch `s12-data` from 956b9f5d, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-data`; session s12-data for the
+  skate 1 / 2 physics coordinator; user: "add skate 1 and 2 phyics make no mistakes")
+- The three games' tuning data compared, all of it: research/PHYSICS_THREE_GAMES_DATA.md (what differs, the ten that matter most, gestures, graphs,
+  animation timing, what is OPEN) with every value and every named constant in two .tsv files. Read twice by two readers: no difference.
+- `skate3::physics_data` (tools/retail_cache): `load(set, db.big)` = Skate 3's records holding the older game's numbers, read from the player's own copy
+  at run time; `ensure(...)` = the skater, board and camera profile of the set in a cache of its own (`<cache>-skate2`, `-skate1`); `problem(set)` = "" or
+  one sentence for the menu. A value the older game lacks is a row of `kDecisions` with its evidence, or loading stops.
+- Skate 1 and 2 have no Easy / Normal / Hardcore: one set of numbers, so all of Skate 3's modes get it.
+- Called by GraphSkater::load and, for the profiles, by main.cpp right after the settings (joined on `skate1-2-physics`).
+- Checked at de275d43: the provider and its test program built without warnings (the whole game build was never finished); `physics_data` test with both real copies passed (13,615 Skate 2 and 2,597 Skate 1 values bit for bit); the
+  578 files of the stock retail cache byte-identical to a build from before.
+- NOT BUILT: the commit after it (three physics_mode values settled from the older games' code; the test runs from the source folder). The full build and
+  ctest were stopped part way on 2026-12-23 because the user's PC was overloaded: 197 of the 214 tests reached had passed, 16 had no program yet, and
+  `physics_data` failed its six mode lines, the new test against the provider library from before the edit (16:56 against 17:16). Next: one build,
+  `ctest -R physics_data` with SKATE1_DATA set, then the whole suite.
+- NOT checked: a game run on either set (needs the hooks). OPEN: the rows of section 7 marked OPEN, above all Skate 1's air spin, turning and bail drives
+  (logic, s12-skate1), Skate 1's camera (Skate 3's for now).
+- State: committed on `s12-data`, not merged, not pushed.
 
 MUSIC PLAYS ON WHEN YOU PUSH TOO EARLY AFTER GOING BACK (2026-12-23, branch `pp-music-pause` from CE main a3fc87cd, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "can you add a minor cooldown on pausing your music after restarting cause its so easy to press

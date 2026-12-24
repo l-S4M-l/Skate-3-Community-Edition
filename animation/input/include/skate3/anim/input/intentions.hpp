@@ -7,6 +7,7 @@
 // Provenance: RECOVERED per reference (addresses cited at each producer).
 #include "skate3/anim/input/controller.hpp"
 #include "skate3/anim/input/native_math.hpp"
+#include "skate3/physics_set.hpp"
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -35,8 +36,9 @@ std::vector<Intent> produce_riding(const DerivedControllerInput& controller, std
                                    PushPreferences preferences);
 
 // TU3 Fill 8259A6C0..A75C (NoInput, emitted 8259ADC8): true when nothing is held / deflected. `pushing` is any final
-// NewPush or Pushing intent; `air_reckoning_active` is PhysOut bundle+8 byte452.
-bool no_input(const DerivedControllerInput& controller, bool pushing, bool air_reckoning_active);
+// NewPush or Pushing intent; `air_reckoning_active` is PhysOut bundle+8 byte452. Skate 2 does not count the board toggle.
+bool no_input(const DerivedControllerInput& controller, bool pushing, bool air_reckoning_active,
+              PhysicsSet set = PhysicsSet::skate3);
 
 // steering_intentions.rs: local Turn/HardTurn/HardTurnCrouch dataflow of
 // 825999F0. Absence is retained: native never emits a zero Turn.
@@ -50,8 +52,9 @@ SteeringIntentions produce_steering(std::array<float, 2> left, std::uint32_t act
 // GrabWorld and hand-plant inputs (825FB4C8/825999F0 lineage).
 // `actor_flags` is actor+1908 (bit 4 suppresses DarkCatch / NewDarkCatch, 8259AE50).
 // `rust_reference` reproduces the Rust reference's rules for the parity harness only (see InputListener).
+// Skate 2 has no dark catch: the two names are not published.
 std::vector<Intent> produce_trick(const DerivedControllerInput& controller, std::uint32_t actor_flags = 0,
-                                  bool rust_reference = false);
+                                  bool rust_reference = false, PhysicsSet set = PhysicsSet::skate3);
 
 // anticipation_intentions.rs: AnticMag/AnticAngle (82599AD0..9C4C,
 // emissions 8259AD0C..AD40); no actor gate.
@@ -69,12 +72,12 @@ std::vector<Intent> produce_manual(const DerivedControllerInput& controller, std
 // value 1.0 from 8231A844.
 std::vector<Intent> produce_gameplay_gestures(const DerivedControllerInput& controller);
 
-// grind_intentions.rs: emissions 8259ACF0..8259AD94 (Skate 3 sums both X axes).
-std::vector<Intent> produce_grind(const DerivedControllerInput& controller);
+// grind_intentions.rs: emissions 8259ACF0..8259AD94 (Skate 3 sums both X axes, the older games take the right one).
+std::vector<Intent> produce_grind(const DerivedControllerInput& controller, PhysicsSet set = PhysicsSet::skate3);
 
-// wipeout_intentions.rs: helper 8259BC28 called at 8259AA6C.
+// wipeout_intentions.rs: helper 8259BC28 called at 8259AA6C. In Skate 2 the triggers move the bail pose too.
 std::vector<Intent> produce_wipeout(const DerivedControllerInput& controller, std::uint32_t actor_flags_1908,
-                                    std::uint32_t physical_flags_204);
+                                    std::uint32_t physical_flags_204, PhysicsSet set = PhysicsSet::skate3);
 
 // The object-pushing stick curves of inputlistener/default (RECOVERED keys, read by 8259C4B0 through the input listener's
 // attribute collection; the Skate 2 port's OBJECT_ROTATE / OBJECT_X / OBJECT_Z). A missing collection or key reads TU3's

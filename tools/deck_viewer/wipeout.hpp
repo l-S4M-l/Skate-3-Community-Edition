@@ -160,12 +160,13 @@ struct RequestInput {
     std::uint32_t flags_2468{}, flags_2476{}, flags_2480{}, flags_2484{};
     float animation_up_y{};
     std::uint32_t category{};
+    bool skate2 = false; // S2 82334668: a boardslide that stalls on a rail (10) is a fall, and the get-off button does not end a grind
 };
 // 82DB9188: count reflects individual triggers, not unique reasons.
 inline bool requests_runout(const Requests& s, const RequestInput& f) {
-    return (s.count == 1 && (s.reasons[2] || s.reasons[24] || s.reasons[10]) && (f.flags_2468 & (1u << 5)) == 0u &&
+    return (s.count == 1 && (s.reasons[2] || s.reasons[24] || (s.reasons[10] && !f.skate2)) && (f.flags_2468 & (1u << 5)) == 0u &&
             (f.flags_2476 & (1u << 26)) == 0u && std::fabs(f.animation_up_y) > bits(0x3F4F5C29u)) ||
-           ((f.flags_2484 & (1u << 12)) != 0u && f.category == 400u);
+           (!f.skate2 && (f.flags_2484 & (1u << 12)) != 0u && f.category == 400u);
 }
 // 82DB9100 first excludes runout, then combines reason OR with 2480 bit 3.
 inline bool requests_wipeout(const Requests& s, const RequestInput& f) {
@@ -217,6 +218,8 @@ struct AirSettings {
     std::int32_t ignore_danger_frames{};
     float max_landing_speed{}, max_stairs_speed{}, max_grind_speed{};
     PointGraph<8> max_landing_angle; // Layout0 PointNegGraph, X16 / Y48
+    // ==== skate 1 / 2 physics ==== S2 82BA8518: no look at the angle up to this speed along the ground (S3 82D90D08 always looks).
+    float landing_angle_from = -1.f;
 };
 struct Settings {
     GroundSettings ground;
@@ -265,8 +268,9 @@ inline void bad_landing(Requests& state, const Settings& s, const Mode& mode, co
         const float into = -math::dot(normal, velocity);
         V tangent{};
         for (std::size_t i = 0; i < 4; ++i) tangent[i] = std::fma(normal[i], into, velocity[i]);
-        const float angle_limit = s.air.max_landing_angle.evaluate(math::length(tangent)) * mode.bad_landing_scale;
-        if (std::fabs(f.landing_angle) > angle_limit) state.request(5, 0.f);
+        const float along = math::length(tangent);
+        const float angle_limit = s.air.max_landing_angle.evaluate(along) * mode.bad_landing_scale;
+        if (along > s.air.landing_angle_from && std::fabs(f.landing_angle) > angle_limit) state.request(5, 0.f);
         const float limit = (f.board_material_flags & (1u << 31)) != 0u ? s.air.max_stairs_speed : s.air.max_landing_speed;
         if (into > limit * mode.bad_landing_scale) state.request(6, into);
     }
@@ -969,6 +973,19 @@ inline void recovery_post_physics(State& s, const V& hips_velocity, const V& nec
     s.slow = hips_squared < 1.f && minimum_time;
     s.no_support_time = support_contact ? 0.f : s.no_support_time + kDt;
 }
+// Skate 2's fall has no stick response and no held pose. With these, `should_teleport` and `recovery_post_physics` are its own
+// S2 82B62EF0 and 82B63280.
+inline void enter_skate2(State& s) {
+    s.response_time = std::numeric_limits<float>::max();
+    s.slow_time = 2.f; // past response_strength's 1 s
+    s.extra_weight = 0.f;
+}
+// S2 82B63188: the teleport is asked for on the tick it is decided; Skate 3 counts two more.
+inline void manage_recovery_skate2(State& s, std::uint32_t flags_2468, std::uint32_t flags_2472, std::uint32_t flags_2484, float timestep,
+                                   const RecoverySettings& settings) {
+    manage_recovery(s, flags_2468, flags_2472, flags_2484, timestep, settings);
+    s.request_teleport = s.teleport_countdown >= 0;
+}
 
 // ============================================================ output.rs (Fill 82D3EEE8)
 // Optional fields are conditional writes, not instructions to clear the shared output.
@@ -988,12 +1005,18 @@ struct Output {
     bool teleport_countdown_68{}, request_teleport_69{};
     float hips_right_angle_496{}, hips_up_angle_500{};
 };
-inline Output fill_output(const State& s, const F& hips, const V& normal) {
+// The body's lean and twist against `normal`: Skeleton 496 and 500.
+inline std::array<float, 2> hips_angles(const F& hips, const V& normal) {
     const V right = hips[0];
     const V projected = math::sub(normal, math::scale(right, math::dot(normal, right)));
+    return {orientation::signed_angle(right, normal, {}),
+            math::wrap_angle(orientation::signed_angle(projected, hips[1], right) + bits(0x40490FDBu))};
+}
+inline Output fill_output(const State& s, const F& hips, const V& normal) {
     Output o;
-    o.hips_right_angle_496 = orientation::signed_angle(right, normal, {});
-    o.hips_up_angle_500 = math::wrap_angle(orientation::signed_angle(projected, hips[1], right) + bits(0x40490FDBu));
+    const auto angles = hips_angles(hips, normal);
+    o.hips_right_angle_496 = angles[0];
+    o.hips_up_angle_500 = angles[1];
     o.over_599 = s.over;
     o.scalar_544 = s.orientation;
     o.no_support_time_548 = s.no_support_time;
@@ -1171,6 +1194,11 @@ inline WipeoutRoots update_roots(const F& animation_hips, const F& physical_hips
         const float predicted = std::fma(com_velocity[i], kDt, root[3][i]);
         root[3][i] = std::fma(desired[i], weight, predicted * (1.f - weight));
     }
+    return {root, inverse_rigid(root)};
+}
+// S2 829946B8: the root keeps the turn it had when the fall began and moves with the centre of mass.
+inline WipeoutRoots update_roots_skate2(F root, const V& physical_com) {
+    root[3] = physical_com;
     return {root, inverse_rigid(root)};
 }
 
