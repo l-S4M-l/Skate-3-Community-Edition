@@ -11,6 +11,7 @@ from .christmas import CHRISTMAS_TYPE, sync_christmas
 from .challenges import CHALLENGES_TYPE, sync_challenges
 from .tricks import TRICKS_TYPE, sync_tricks
 from .plugins import PLUGIN_TYPE, sync_plugins
+from .hd_textures import HD_TEXTURES_TYPE, sync_hd_textures
 from .mod_manager import ModManager
 from .paths import AppPaths
 from .profile_manager import ProfileManager
@@ -62,6 +63,11 @@ class RuntimePreparation:
     plugins_copied: tuple[str, ...] = ()
     plugins_blocked: tuple[str, ...] = ()
     plugins_refused: tuple[str, ...] = ()
+    # ==== HD textures ==== (backend/hd_textures.py) the enabled HD texture packs now in the game's hd_textures folder, those copied this
+    # launch, and enabled ones whose folder there is the player's own.
+    hd_textures_mods: tuple[str, ...] = ()
+    hd_textures_copied: tuple[str, ...] = ()
+    hd_textures_blocked: tuple[str, ...] = ()
 
 
 class RuntimeManager:
@@ -102,6 +108,9 @@ class RuntimeManager:
         # its plugin mods: the enabled plugin packs (signed code) copied into the plugins folder beside the exe
         plugin_packs = [(m, installed[m].version) for m in profile.enabled_mods if m in installed and installed[m].type == PLUGIN_TYPE]
         plugins, refused = sync_plugins(game_dir, self.paths.mods, plugin_packs)
+        # its HD texture packs: the enabled hd_textures mods put into the hd_textures folder
+        hd_packs = [(m, installed[m].version) for m in profile.enabled_mods if m in installed and installed[m].type == HD_TEXTURES_TYPE]
+        hd = sync_hd_textures(game_dir, self.paths.mods, hd_packs)
         return RuntimePreparation(profile.id, cosmetic_mods=synced.staged, cosmetics_copied=synced.copied, cosmetics_blocked=synced.blocked,
                                   replay_fx_mods=fx.staged, replay_fx_copied=fx.copied, replay_fx_blocked=fx.blocked,
                                   tas_mods=tas.staged, tas_copied=tas.copied, tas_blocked=tas.blocked,
@@ -110,4 +119,5 @@ class RuntimeManager:
                                   challenges_mods=challenges.staged, challenges_copied=challenges.copied, challenges_blocked=challenges.blocked,
                                   tricks_mods=tricks.staged, tricks_copied=tricks.copied, tricks_blocked=tricks.blocked,
                                   plugin_mods=plugins.staged, plugins_copied=plugins.copied, plugins_blocked=plugins.blocked,
-                                  plugins_refused=refused)
+                                  plugins_refused=refused,
+                                  hd_textures_mods=hd.staged, hd_textures_copied=hd.copied, hd_textures_blocked=hd.blocked)

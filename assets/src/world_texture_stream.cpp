@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // See world_texture_stream.hpp (TU3 addresses there and in research/WORLD_STREAMING_TEXTURES.md).
 #include "skate3/assets/world_texture_stream.hpp"
+#include "skate3/assets/hd_textures.hpp"
 #include "skate3/assets/world_district.hpp"
 
 #include <algorithm>
@@ -92,7 +93,7 @@ struct WorldTextureStream::Impl {
                 std::string key = converter_texture_name(data, e.asset_id, k);
                 const auto own = resident.find(key);
                 if (own == resident.end()) continue;
-                auto g = std::make_shared<GpuTexture>(extract_xenos_texture(data, arena.textures[k]));
+                auto g = hd::best(extract_xenos_texture(data, arena.textures[k]));
                 if (g->faces != own->second->faces) continue;
                 if (options.flip_rows) flip_texture_rows(*g);
                 r.textures.emplace_back(std::move(key), std::move(g));
@@ -397,7 +398,7 @@ std::shared_ptr<const GpuTexture> read_high_texture(WorldArchive& world, std::st
             const Rx2Arena arena = parse_rx2(data);
             for (std::size_t k = 0; k < arena.textures.size(); ++k) {
                 if (converter_texture_name(data, e.asset_id, k) != key) continue;
-                auto g = std::make_shared<GpuTexture>(extract_xenos_texture(data, arena.textures[k]));
+                auto g = hd::best(extract_xenos_texture(data, arena.textures[k]));
                 if (flip_rows) flip_texture_rows(*g);
                 return g;
             }

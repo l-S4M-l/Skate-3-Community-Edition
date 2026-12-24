@@ -22,6 +22,24 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+HD TEXTURES: A PACK LOCKED TO THE PLAYER'S OWN GAME FILES, THE WHOLE GAME (2026-12-24, branch `hd-textures`, CE main e4687b9d merged in,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-hd-textures`, HD textures session; user: "MAKE A SCE, UPSCALE ALLLL GAME TEXTURES FOR SKATE 3 ONLY
+  IF ITS GOOD WELL DO THE REST LOCK IT BEHIND THE HASH OF THE ISO SO IT CANT BE GOT WITHOUT IT")
+- A new mod type `hd_textures`: a .sce with sealed larger copies of the game's textures. Each opens only with the bytes of the player's own copy
+  of that texture; anything else keeps the game's own. World, sky, objects, skaters and boards; colour only (normals, masks, baked light left
+  alone). Tools: `skate3_hd_textures`, `tools/hd_textures/upscale.py`. research/modding/HD_TEXTURES.md has the format, numbers and limits.
+- An owner of the game can still open the pictures and pass them on: no lock stops that.
+- The whole game is done (user: "do 4x its a seperate pack so its chill"): `HD Textures.sce` 1.0.0 (in build-dist\Distributable mods, git-ignored), 5,144
+  textures, 7.2 GB, world 4x, skaters 2x. On eight maps 450 to 900 MB more video memory and the same fps; riding costs about 2 to 3 %.
+- Every picture was compared with the original: strong grain (asphalt, gravel) that the model had smoothed is put back (620), three pictures of soft
+  edges are left to the game.
+- Checked: ctest 278 / 278 (-E world_query_candidate) and launcher 316 / 316 on the merged build (with main a754223d; e4687b9d came in after and touches none of the same code), and hidden runs of it without a pack, with
+  the whole one and with damaged ones; on b64334c6 eight maps and two scripted rides; the .sce installed, on and off through the launcher's code.
+- NOT checked: by hand, travel between maps, online, cards with little memory, a slow disk, other PCs.
+- The upscaler never runs beside the user's game (it maxed out their PC on 2026-12-23).
+- The .sce only opens in a game and launcher from this main or later (not in v.0.5.1 or playtest 931377). One file of a GitHub release may have at
+  most 2 GB, so the pack would have to be split or go elsewhere.
+- State: merged into CE main 2026-12-24 (user: "Merge it"), not pushed. No game texture is in the repo; the work files are in `.CLAUDE WORKSPACES\hd-textures-work`.
 ITEM PICTURES MOVE SMOOTHLY (2026-12-24, branch `item-textures`, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`; CE New Mods session; user:
   "it works but its pretty like skippy like why does it stutter when moving it")
 - Every step rebuilt the whole skater, on every item but the deck: `patch_character_maps` only knew where the deck's base map was. It knows every
