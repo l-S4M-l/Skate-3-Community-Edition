@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "skate3/assets/create_skater.hpp"
 #include "skate3/replay/editor_screen.hpp"
+#include "skate3/replay/studio/bundle.hpp"
 #include "skate3/replay/studio/studio_screen.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <stdexcept>
 
 using namespace skate3;
@@ -345,6 +348,82 @@ void check_menu_values(bool create) {
     expect(step(1, 1) && controller == 2 && popup.is_open() && !popup.change, "a value that cannot be set");
     expect(popup.options == Rows{"ID_COMMON_OK"} && popup.description == "#No controller to show", "says so in the menu's place");
 }
+// HOST (user 2026-12-24: "cant open a replay from a different location like you can"): Load Replay of another map's replay asks first, as Load Demo;
+// Yes asks the game to go there, No does nothing; what the game has to say is shown.
+void check_load_replay() {
+    const auto movie = test_movie();
+    replay::EditorModel model;
+    model.seconds = 10.0;
+    std::string asked, refusal;
+    model.replay_list = [] { return std::vector<std::string>{"here", "elsewhere"}; };
+    model.load_replay = [&](int index, bool go) -> std::string {
+        asked += std::to_string(index) + (go ? " go;" : ";");
+        return index == 0 ? "" : go ? refusal : "?This replay was recorded on Industrial. Go there and watch it?";
+    };
+    assets::ConfirmPopup popup(movie);
+    replay::EditorScreen editor(movie, model, true);
+    editor.popup_screen = &popup;
+    editor.open();
+    for (int i = 0; i < 10; ++i) editor.pad({}, 0.1);
+    const auto pick = [&](int row) {
+        const auto chosen = popup.chosen;
+        popup.close();
+        popup.update(1.0);
+        chosen(row);
+    };
+    const auto load = [&](int replay) {
+        editor.pad({.buttons = 0x4000}, 0.1);
+        editor.pad({}, 0.1);
+        const auto row = std::find(popup.options.begin(), popup.options.end(), "#Load Replay");
+        expect(popup.is_open() && row != popup.options.end(), "X opens the menu, with Load Replay in it");
+        pick(static_cast<int>(row - popup.options.begin()));
+        expect(popup.is_open() && popup.options.size() == 2, "the saved replays are listed");
+        asked.clear();
+        pick(replay);
+    };
+    const std::vector<std::string> no_yes{"ID_COMMON_NO", "ID_COMMON_YES"};
+    load(0);
+    expect(!popup.is_open() && asked == "0;", "this map's opens without a question");
+    load(1);
+    expect(popup.is_open() && popup.options == no_yes && popup.description == "#This replay was recorded on Industrial. Go there and watch it?", "another map's asks first");
+    pick(0);
+    expect(!popup.is_open() && asked == "1;", "No: nothing more");
+    load(1);
+    pick(1);
+    expect(!popup.is_open() && asked == "1;1 go;", "Yes: the game goes there");
+    refusal = "This replay's map (Industrial) is not installed";
+    load(1);
+    pick(1);
+    expect(popup.is_open() && popup.options == std::vector<std::string>{"ID_COMMON_OK"} && popup.description == "#" + refusal, "or says why it cannot");
+
+    // the Advanced Editor's list (Ctrl+O, a click on the replay) asks the same, and Enter goes there
+    const auto folder = std::filesystem::temp_directory_path() / "skate3_editor_load_replay";
+    std::filesystem::create_directories(folder);
+    replay::studio::Bundle saved;
+    saved.manifest = replay::studio::json::Value::object();
+    saved.manifest.set("format", "skate3-replay-project");
+    saved.manifest.set("edit", replay::studio::project_json(replay::studio::Project{}));
+    saved.files.emplace_back("clip.s3demo", std::vector<std::uint8_t>{'x'});
+    replay::studio::write_bundle(folder / "elsewhere.s3replay", saved);
+    replay::studio::StudioScreen studio;
+    studio.set_recording(1, 10.0);
+    studio.open();
+    std::filesystem::path gone;
+    studio.links.edits_dir = folder;
+    studio.links.open_demo = [](const std::filesystem::path&) { return std::string("?This replay was recorded on Industrial. Go there and watch it?"); };
+    studio.links.travel = [&](const std::filesystem::path& file) { gone = file; return std::string(); };
+    replay::studio::ui::Input list, press, release, enter;
+    list.ctrl = list.pressed['O'] = true;
+    press.pointer = release.pointer = {640.f, 188.f}; // (the list's first row)
+    press.left = press.left_pressed = release.left_released = true;
+    enter.pressed[0x0D] = true;
+    studio.frame(enter, {}, 1.0 / 60.0);
+    for (const auto* input : {&list, &press, &release}) studio.frame(*input, {}, 1.0 / 60.0);
+    expect(gone.empty(), "Advanced Editor: another map's replay asks first");
+    studio.frame(enter, {}, 1.0 / 60.0);
+    std::filesystem::remove_all(folder);
+    expect(gone.filename() == "elsewhere.s3replay", "Advanced Editor: Enter goes there");
+}
 } // namespace
 
 int main() {
@@ -358,6 +437,7 @@ int main() {
         check_sounds(false);
         check_menu_values(true);
         check_menu_values(false);
+        check_load_replay();
         return 0;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "Replay camera regression: %s\n", e.what());

@@ -81,7 +81,8 @@ struct EditorModel {
     std::function<void()> open_advanced;
     // HOST (user, 2026-11-30: "save replay files"; TU3's own Save Replay needs a signed-in profile, CanSaveMedia): "Save Replay" writes
     // the ride, this take and the Advanced Editor's edit into one .s3replay in the replays folder (a line for the player back);
-    // "Load Replay" lists them (labels, newest first) and opens one ("" = it opens: its ride loads, then its take; else why not).
+    // "Load Replay" lists them (labels, newest first) and opens one ("" = it opens: its ride loads, then its take; "?question" = another
+    // map's: Yes asks again with `go`, which travels there and opens it; else why not).
     // The Advanced Editor's Ctrl+S / Ctrl+O use the same files.
     std::function<std::string()> save_replay;
     // HOST (user 2026-12-19: "being able to name replays like you can demos"): Save Replay sets `saved_replay` to the file's name
@@ -89,7 +90,7 @@ struct EditorModel {
     std::string saved_replay;
     std::function<std::string(const std::string& typed)> rename_replay;
     std::function<std::vector<std::string>()> replay_list;
-    std::function<std::string(int index)> load_replay;
+    std::function<std::string(int index, bool go)> load_replay;
 };
 
 // Pad state as cXenonPadDevice reads it (wButtons bits, triggers 0..255, sticks -32768..32767).

@@ -166,9 +166,13 @@ F9's first frame (the moment you start the clip), the moment you press F10 (the 
 moment an auto-saved PB is saved, and the Replay Editor's picture when you Save Replay (that one frame shows no HUD on screen). It is
 kept in the file (a demo's `thumb` line, a saved replay's manifest), 320 x 180, about 15 KB. The panel
 under them shows the map (Location), the date it was saved (Uploaded) and "Demo" or "Replay" with the length (Tags). **A** opens
-it: a demo as Load Demo does (this map's in the Replay Editor at once; another map's after "Go there and watch it?"), a saved
-replay as Load Replay does (this map's only). **Y** deletes it after the game's question (to the Recycle Bin). Each one is listed
+it in the Replay Editor: this map's at once, another map's after "Go there and watch it?" (the game travels there first), as Load Demo
+and Load Replay in the editor's menu do. **X** deletes it after the game's question (to the Recycle Bin). Each one is listed
 by its file's name, so a replay named in Name Replay (after Save Replay) or renamed in the launcher shows that name, as Load Replay does.
+
+**Sound**: a demo saved since 2026-12-24 holds what its clip sounded like, as a saved replay does, so it plays with sound at once
+(about 2 MB a minute; no music). An older demo, and an F9 clip longer than 5 minutes, gets its sound from a copy of the game that
+plays the ride again out of sight: that takes from 20 seconds to minutes. Older versions of the game open the new files as before.
 
 **In the launcher**: the **Reel** page (sidebar) lists the same demos and saved replays with their pictures (the red dot in the
 corner of a demo's), map, length and date. For the one picked:

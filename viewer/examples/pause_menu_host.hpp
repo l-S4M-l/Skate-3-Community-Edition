@@ -1106,12 +1106,13 @@ public:
             park_popup_wait_ms_=wait.after_ms;park_popup_elapsed_=wait.elapsed;
             // ==== skate.Park editor ==== over the TU3 editor (FE state 53 / 55, or its quick menu) the popup is an overlay: the
             // editor's movie stays under it and is the current screen again after the choice, with no pause menu in between (TU3:
-            // StateManagerFrontEnd's popup list over the state, E+52 / S+52 = 1 until the callback). Elsewhere (Save Park, My Parks)
-            // it replaces the screen as before. ==== Party Play ==== over the crossbar (a "#Party Play" row's confirmation) it is TU3's
-            // popup over the crossbar state: the crossbar stays drawn under it and is current again after the choice.
+            // StateManagerFrontEnd's popup list over the state, E+52 / S+52 = 1 until the callback). So it is over every other screen (My
+            // Replays, My Parks, a settings page): replaced by the popup, one stayed open without the pad and held the game (2026-12-24).
+            // ==== Party Play ==== over the crossbar (a "#Party Play" row's confirmation) it is TU3's popup over the crossbar state: the
+            // crossbar stays drawn under it and is current again after the choice.
             if(pause_fe->in_crossbar()&&pause_fe->push_crossbar_popup("ParkPopup")){}
             else if(over_map&&pause_fe->push_map_popup("ParkPopup")){} // ==== challenge proposals ==== (false unless the map is the current state)
-            else if(!((park_editor_on_top()||park_editor_under_overlay())&&pause_fe->push_overlay("ParkPopup")))pause_fe->open_screen("ParkPopup");
+            else if(!pause_fe->push_overlay("ParkPopup"))pause_fe->open_screen("ParkPopup"); // (no screen up: from play)
             std::cout<<"PARK_POPUP "<<description<<(wait.cancelable?" (B cancels)":"")<<'\n';
         });
     }
@@ -2755,7 +2756,7 @@ public:
     }
     std::string crossbar_rows_logged_;
     bool crossbar_tables_logged_=false;
-    void update_for_test(double seconds){update_custom_fonts();update_hud_style();update_hud_edge();pause_fe->update(seconds);update_name_box_preview(seconds);}
+    void update_for_test(double seconds){run_deferred();update_custom_fonts();update_hud_style();update_hud_edge();pause_fe->update(seconds);update_name_box_preview(seconds);}
     // test hook (mods_check): one frame of the now-playing card alone, as render() draws it (==== Movable HUD ==== its place)
     void now_playing_frame_for_test(double seconds,std::vector<render::UiVertex>& v,std::vector<render::UiBatch>& b){
         if(chyron){chyron->update(seconds);chyron->render(v,b);}}
@@ -2877,7 +2878,7 @@ public:
         if(update_hud_style())upload(viewer); // ==== HUD Style ==== another game's HUD (its textures into the UI table)
         if(update_hud_edge())upload(viewer); // ==== 16:9 HUD Area ==== switched: the HUD screens built again
         update_mod_icons(viewer); // ==== mods list ==== the entries' icons (uploads when new ones were made)
-        if(!deferred_.empty()){auto run=std::move(deferred_);deferred_.clear();for(auto& f:run)f();}
+        run_deferred();
         if(party_setup_)for(const auto& line:std::exchange(party_setup_->events,{}))std::cout<<"PARTY_PLAY "<<line<<'\n'; // ==== Party Play setup ====
         if(park_popup_elapsed_&&park_popup_&&pause_fe->current_screen()==park_popup_.get()){ // PopupWait::elapsed (the owner closes it)
             park_popup_wait_ms_-=dt*1000.0;
@@ -6101,6 +6102,7 @@ private:
     bool catalog_is_park_=false;                          // the dropper catalogue holds the park worlds' (terrain + DMO) items
     bool lt_down=false,rt_down=false;                     // the triggers as the editor last saw them (LT 10 / 54, RT 7 / 51)
     std::vector<std::function<void()>> deferred_;         // run at the next frame (a popup chained from another popup's choice)
+    void run_deferred(){if(deferred_.empty())return;auto run=std::move(deferred_);deferred_.clear();for(auto& f:run)f();}
     int park_popups_queued_=0;                            // show_park_popup calls whose popup has not opened yet (open_object_dropper waits)
     double park_popup_wait_ms_=-1.0;                      // PopupWait::after_ms left while the popup is shown
     std::function<void()> park_popup_elapsed_;            // PopupWait::elapsed (cleared when the popup is chosen / cancelled)

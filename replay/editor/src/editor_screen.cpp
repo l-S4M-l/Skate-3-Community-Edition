@@ -1276,8 +1276,12 @@ void EditorScreen::replay_list_popup(int page) { // HOST: Load Replay (EditorMod
         if (picked < shown) {
             const int index = first + picked;
             events.push_back("ReplayEditor: Load Replay " + std::to_string(index));
-            const std::string problem = model_.load_replay ? model_.load_replay(index) : std::string();
-            if (!problem.empty()) open_popup({"ID_COMMON_OK"}, "#" + problem, nullptr, false);
+            const auto load = [this, index](bool go) { return model_.load_replay ? model_.load_replay(index, go) : std::string(); };
+            const auto say = [this](const std::string& problem) { if (!problem.empty()) open_popup({"ID_COMMON_OK"}, "#" + problem, nullptr, false); };
+            const std::string answer = load(false);
+            if (answer.starts_with('?'))
+                open_popup({"ID_COMMON_NO", "ID_COMMON_YES"}, "#" + answer.substr(1), [load, say](int yes) { if (yes == 1) say(load(true)); }, true);
+            else say(answer);
         } else if (pages > 1) replay_list_popup(page + 1);
     }, true);
 }

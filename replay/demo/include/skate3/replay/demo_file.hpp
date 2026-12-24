@@ -54,6 +54,8 @@
 // packed with LZMS (Windows' Compression API):
 //   data lzms <raw bytes> <packed bytes>, a newline, the packed bytes, a newline
 //   track lzms <raw bytes> <packed bytes> ...   (optional) the clip's presentation track (replay_track.hpp)
+//   sound <bytes>                  (since 2026-12-24, optional) what the clip sounded like, as the game packs it (main.cpp demo_sound_bytes), in one
+//                                  line (one_line below): older builds skip it
 //   end <ticks>
 //   seal <64 hex digits>           (an official build's live recording only: see "Seals" below)
 // A tick in binary: a flags byte, then only what changed since the tick before (buttons, triggers, sticks, push / steer /
@@ -137,6 +139,7 @@ struct File {
     bool complete = false; // the "end" line was there
     std::vector<std::uint8_t> track; // v2: the clip's presentation track (unpacked), empty when the file has none
     int version = format_version;    // the file's format (1: text ticks, every row with its camera basis)
+    std::vector<std::uint8_t> sound; // v2: what the clip sounded like (main.cpp demo_sound_bytes), empty when the file has none
 };
 
 // ==== skate.Reel ==== bytes as lowercase hex and back (the header's thumb, a saved replay's manifest "thumb"); bad text: empty.
@@ -154,6 +157,28 @@ inline std::vector<std::uint8_t> from_hex(std::string_view text) {
         const int hi = nibble(text[2 * i]), lo = nibble(text[2 * i + 1]);
         if (hi < 0 || lo < 0) return {};
         out[i] = static_cast<std::uint8_t>(hi << 4 | lo);
+    }
+    return out;
+}
+
+// Bytes as one line of the file (a newline, a return and a backslash as \n, \r and \\; 1 % longer), so that a build that does not know the line
+// skips it whole; and back.
+inline std::string one_line(std::span<const std::uint8_t> bytes) {
+    std::string out;
+    out.reserve(bytes.size() + bytes.size() / 32);
+    for (const auto b : bytes) {
+        if (b == '\n' || b == '\r' || b == '\\') out += '\\';
+        out += b == '\n' ? 'n' : b == '\r' ? 'r' : static_cast<char>(b);
+    }
+    return out;
+}
+inline std::vector<std::uint8_t> from_one_line(std::string_view text) {
+    std::vector<std::uint8_t> out;
+    out.reserve(text.size());
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const bool escaped = text[i] == '\\' && i + 1 < text.size();
+        const char c = text[escaped ? ++i : i];
+        out.push_back(static_cast<std::uint8_t>(escaped && c == 'n' ? '\n' : escaped && c == 'r' ? '\r' : c));
     }
     return out;
 }
@@ -189,9 +214,10 @@ std::vector<std::uint8_t> pack(std::span<const std::uint8_t> raw, bool fast = fa
 std::vector<std::uint8_t> unpack(std::span<const std::uint8_t> packed, std::size_t raw_size, bool fast = false);
 // A v2 file: the header (its clip, checks and unverifiable lines included), the events before the last row, the ticks, the
 // presentation track (may be empty). Written to <path>.part and renamed: a file appears whole or not at all.
-// `seal`: end it with the seal line (only when this build has the key).
+// `seal`: end it with the seal line (only when this build has the key). `sound`: File::sound (may be empty).
 bool save(const std::filesystem::path& path, const Header& header, std::span<const Row> rows, std::span<const Teleport> teleports,
-          std::span<const Note> notes, std::span<const std::uint8_t> track, std::string* error = nullptr, bool seal = false);
+          std::span<const Note> notes, std::span<const std::uint8_t> track, std::string* error = nullptr, bool seal = false,
+          std::span<const std::uint8_t> sound = {});
 
 // ==== seals ==== (user 2026-12-17: "they should be sealed, with checksums so if someone makes a custom build it cant be verified on
 // ours") An official build ends a run it recorded live with "seal <hex>": HMAC-SHA256 of every byte before that line, keyed with
@@ -357,6 +383,10 @@ inline File read(const std::filesystem::path& path, bool header_only = false) {
             sizes >> algorithm >> raw_size >> packed_size;
             if (!sizes || algorithm != "lzms") fail(number, "the presentation track is packed in a way this build does not read");
             file.track = read_blob(raw_size, packed_size);
+            continue;
+        }
+        if (line.rfind("sound ", 0) == 0) {
+            file.sound = from_one_line(std::string_view(line).substr(6));
             continue;
         }
         if (line.empty()) continue;

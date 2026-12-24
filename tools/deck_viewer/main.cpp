@@ -636,18 +636,30 @@ struct ReplaySoundJob{
         for(const char* part:{"",".part-video",".part-sound.wav",".log"}){auto f=video;f+=part;skate3::io::remove(f,e);}}
 };
 // A saved replay's own sound: "sound.xph" beside its clip in the project (the size unpacked, then ReplaySoundTrack::save packed fast).
-static std::vector<std::uint8_t> replay_sound_bytes(const viewer::audio::ReplaySoundTrack& track){
-    std::ostringstream out(std::ios::binary);track.save(out);const auto raw=out.str();const std::uint64_t size=raw.size();
+static std::vector<std::uint8_t> replay_sound_bytes(const viewer::audio::ReplaySoundTrack& track,bool four_bit=false){
+    std::ostringstream out(std::ios::binary);track.save(out,four_bit);const auto raw=out.str();const std::uint64_t size=raw.size();
     const auto packed=skate3::replay::demo::pack({reinterpret_cast<const std::uint8_t*>(raw.data()),raw.size()},true);
     std::vector<std::uint8_t> bytes(sizeof size);std::memcpy(bytes.data(),&size,sizeof size);bytes.insert(bytes.end(),packed.begin(),packed.end());return bytes;}
-static std::optional<viewer::audio::ReplaySoundTrack> replay_sound_of(const std::filesystem::path& clip){
-    if(clip.filename()!="clip.s3demo")return std::nullopt; // (not a project's, unpacked)
-    skate3::io::ifstream in(clip.parent_path()/"sound.xph",std::ios::binary);std::uint64_t size=0;
-    if(!in||!in.read(reinterpret_cast<char*>(&size),sizeof size)||size>viewer::audio::ReplaySoundTrack::kMaxFrames*5)return std::nullopt;
-    std::ostringstream rest;rest<<in.rdbuf();const auto packed=rest.str();
-    try{const auto raw=skate3::replay::demo::unpack({reinterpret_cast<const std::uint8_t*>(packed.data()),packed.size()},static_cast<std::size_t>(size),true);
+static std::optional<viewer::audio::ReplaySoundTrack> replay_sound_from(std::span<const std::uint8_t> bytes){
+    std::uint64_t size=0;if(bytes.size()<sizeof size)return std::nullopt;
+    std::memcpy(&size,bytes.data(),sizeof size);if(size>viewer::audio::ReplaySoundTrack::kMaxFrames*5)return std::nullopt;
+    try{const auto raw=skate3::replay::demo::unpack(bytes.subspan(sizeof size),static_cast<std::size_t>(size),true);
         std::istringstream sound(std::string(raw.begin(),raw.end()),std::ios::binary);return viewer::audio::ReplaySoundTrack::load(sound);}
     catch(const std::exception& e){std::cout<<"REPLAY_SOUND the replay's own sound is damaged: "<<e.what()<<'\n';return std::nullopt;}}
+static std::optional<viewer::audio::ReplaySoundTrack> replay_sound_of(const std::filesystem::path& clip){
+    if(clip.filename()!="clip.s3demo")return std::nullopt; // (not a project's, unpacked)
+    skate3::io::ifstream in(clip.parent_path()/"sound.xph",std::ios::binary);std::ostringstream all;all<<in.rdbuf();const auto bytes=all.str();
+    return replay_sound_from({reinterpret_cast<const std::uint8_t*>(bytes.data()),bytes.size()});}
+// A demo file's own (user 2026-12-24: "can you PLLLEASASE pack the sound into the replays"), its "sound" line: what this game's recorded frames sounded
+// like, if its recording still reaches back to the first of them (5 minutes; else, as for an older demo, a re-run has it all), and packed small.
+static std::optional<viewer::audio::ReplaySoundTrack> own_ride_sound(const std::vector<replay::Sample>& frames){
+    if(frames.size()<2)return std::nullopt;
+    auto sound=viewer::audio::ReplaySound::get().cut(frames.front().tick,frames.back().tick,false);
+    if(sound&&!sound->clock_at(static_cast<double>(frames.front().tick)))sound.reset();
+    return sound;}
+static std::vector<std::uint8_t> demo_sound_bytes(const std::optional<viewer::audio::ReplaySoundTrack>& sound){
+    try{if(sound)return replay_sound_bytes(*sound,true);}catch(const std::exception&){} // (it does not pack: the demo is saved without)
+    return {};}
 static skate3::replay::demo::RenderChoice g_render_choice; // the export settings, kept for the session
 static std::function<void()> g_render_video_asked;         // the Render row: the running game's handler (none: nothing to render)
 static bool g_render_to_blend=false; // ==== blend export ==== the next render asked is the editor's Export to Blender (the video and its scene)
@@ -664,8 +676,9 @@ static replay::demo::OptionSearch g_demo_option_search;
 static std::string g_play_mode_chosen; // ==== play mode ==== a Play Mode changed in place: the next load's --physics-mode (the outer loop)
 // ==== demo player ==== (user 2026-12-13: Load Demo of another map "restarts the whole game ... just teleport the player to the map then
 // load the demo") a demo of another map that has its recorded frames: the game travels there as any map change does, and the map it
-// arrives on shows the demo in the editor (nothing re-run, the player's own game and skater). The demo to show on arrival:
+// arrives on shows the demo in the editor (nothing re-run, the player's own game and skater). The demo (or saved replay) to show on arrival:
 static std::optional<std::filesystem::path> g_demo_open_on_arrival;
+static bool saved_replay_file(const std::filesystem::path& file){return _wcsicmp(file.extension().c_str(),L".s3replay")==0;}
 // ==== names from abroad ==== where files for the copies of the game (rendering, checking) go: the temp folder, or the working folder when the
 // Windows account's name has letters this PC's plain text lacks (their command lines are plain text)
 static std::filesystem::path hand_over_folder(){
@@ -5874,9 +5887,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         assets::save_icon::set_central(true);assets::save_icon::notify_write();assets::save_icon::set_central(false);
                     }catch(const std::exception& e){std::cerr<<"CHEAT profile save failed: "<<e.what()<<'\n';}
                 }
-                // OpenPopup: one option, A closes it. TU3's popup sits over the Extras state and closing it shows Extras again; the
-                // port's FE stack has no overlay (the popup replaces the screen), so its choice reopens Extras.
-                host->show_park_popup(outcome.text,{outcome.option},0,[host](int){if(!host->open_screen("Extras"))std::cout<<"CHEAT Extras not reopened\n";},outcome.title);
+                // OpenPopup: one option, A closes it. The popup sits over the Extras state and closing it shows Extras again.
+                host->show_park_popup(outcome.text,{outcome.option},0,{},outcome.title);
             };
             if(menu)menu->set_pb_state(pb_leaderboard_on(mod_launcher),{}); // ==== PB Leaderboard ==== (a map opened now lists its PBs; each frame sets it after)
             // ==== Better Party Play ==== before Change Settings' setup page opens below (player report 2026-12-16: it opened with the mod
@@ -17452,8 +17464,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(file.empty())file=replay::demo::History::clip_file(demos_folder(),options.map.stem().string(),suffix);
             // ==== demo player ==== the clip's recorded frames (the editor's recording of these ticks) as the file's track: the Replay
             // Editor plays it at once (Load Demo). Not while the editor shows something else (the recording is not the game's then).
-            std::vector<std::uint8_t> track;std::size_t track_frames=0;
-            if(auto* const host=menu?menu.get():carried_loader.get();host&&!host->replay_active()){const auto frames=host->replay_editor().recorder.range(from,to);track_frames=frames.size();if(frames.size()>=2)track=replay::encode_track(frames);}
+            std::vector<std::uint8_t> track;std::size_t track_frames=0;std::optional<viewer::audio::ReplaySoundTrack> sound; // ==== replay sound ==== and what they sounded like
+            if(auto* const host=menu?menu.get():carried_loader.get();host&&!host->replay_active()){const auto frames=host->replay_editor().recorder.range(from,to);track_frames=frames.size();if(frames.size()>=2)track=replay::encode_track(frames);
+                sound=own_ride_sound(frames);}
             auto copy=history.copy_clip(from,to);
             if(!copy){std::cout<<"DEMO not saved: no such clip in this run's history\n";return std::nullopt;}
             { // ==== demo files v2 ==== what the clip was recorded in, for Load Demo's list: "set recorded_in" party / online / career / free and
@@ -17472,12 +17485,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 g_pb_scene_demos.push_back({file,from,to});bool linked=false;
                 for(const auto& r:pb_scene_runs)linked=pb_link(r,g_pb_scene_demos.back())||linked;
                 if(linked)viewer::pb::book().save();}
-            std::cout<<"DEMO track: "<<track_frames<<" recorded frame(s) of the clip's "<<(to-from)<<" ticks, "<<track.size()<<" bytes before packing; writing "<<file.string()<<'\n';
-            pending_saves.push_back({std::async(std::launch::async,[copy=std::move(*copy),file,track=std::move(track),frame]() mutable{
+            std::cout<<"DEMO track: "<<track_frames<<" recorded frame(s) of the clip's "<<(to-from)<<" ticks, "<<track.size()<<" bytes before packing, "<<(sound?"with their sound":"no sound")<<"; writing "<<file.string()<<'\n';
+            pending_saves.push_back({std::async(std::launch::async,[copy=std::move(*copy),file,track=std::move(track),sound=std::move(sound),frame]() mutable{
                 // ==== skate.Reel ==== the clip's picture once its frame is drawn (3 s at most: a run that ends waits for this worker)
                 if(frame.valid()&&frame.wait_for(std::chrono::seconds(3))==std::future_status::ready)
                     try{copy.header.thumb=reel_thumbnail(frame.get());}catch(const std::exception&){} // (no frame came: no picture)
-                return replay::demo::History::write_clip(copy,file,track);}),file,from,to,std::move(done),named_here,top_left});
+                return replay::demo::History::write_clip(copy,file,track,demo_sound_bytes(sound));}),file,from,to,std::move(done),named_here,top_left});
             return file;};
         // ==== PB Leaderboard ==== once a frame after the runs' watch: Auto Save PB Demos' clip, and the PB ghost's track (the session played
         // now: its best run with a demo, read on a worker once its file is written; the mod page's switch read twice a second)
@@ -17663,7 +17676,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // own run): what Render Video and Validate work on
         std::optional<std::filesystem::path> editor_demo_file;std::optional<std::pair<std::uint64_t,std::uint64_t>> editor_demo_clip;std::uint64_t editor_demo_rows=0;
         std::vector<replay::demo::Row> editor_demo_inputs_rows; // ==== controller cam ==== the inputs of the demo in the editor (its rows)
-        struct EditorDemoPending{std::filesystem::path file;std::vector<replay::Sample> frames;replay::demo::Header header;std::uint64_t rows=0;std::vector<replay::demo::Row> inputs;std::vector<replay::demo::Note> notes;};
+        struct EditorDemoPending{std::filesystem::path file;std::vector<replay::Sample> frames;replay::demo::Header header;std::uint64_t rows=0;std::vector<replay::demo::Row> inputs;std::vector<replay::demo::Note> notes;std::vector<std::uint8_t> sound;};
         std::vector<replay::demo::Note> editor_demo_notes; // ==== the HUD a demo keeps ==== the notes of the demo in the editor (its HUD)
         std::optional<EditorDemoPending> editor_demo_pending; // taken by the frame loop (not inside the editor's own input)
         std::unique_ptr<viewer::audio::ReplaySoundOutput> replay_sound_out; // ==== replay sound ==== up while the editor is
@@ -17817,13 +17830,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ==== demo player ==== a demo of another map with its recorded frames (Load Demo, the PB list): that map, as any travel (the frame
         // loop ends with it below); the map it arrives on opens the editor on the demo (g_demo_open_on_arrival). Empty, or why not.
         std::optional<MapTravelRequest> demo_travel;
-        const auto travel_to_demo=[&](const std::filesystem::path& file,const replay::demo::Header& header)->std::string{
+        const auto travel_to_demo=[&](const std::filesystem::path& file,const replay::demo::Header& header)->std::string{ // `file`: the demo, or the saved replay with it
             if(online_play::Session::instance().in_game())return "Watch demos of another map outside an online game";
+            const std::string it=saved_replay_file(file)?"This replay":"This demo";
             std::string why;const auto map=demo_recorded_map(options.map,header.map,why);
-            if(!map)return "This demo cannot be shown: "+why;
+            if(!map)return it+" cannot be shown: "+why;
             MapTravelRequest travel{};travel.map=*map;
             if(viewer::is_custom_map(*map))travel.park=true; // ==== custom maps ==== as New Park > Custom Maps: its own spawn
-            else if(!viewer::map_available(*map,options.game_big_dir))return "This demo's map ("+std::filesystem::path(header.map).stem().string()+") is not installed";
+            else if(!viewer::map_available(*map,options.game_big_dir))return it+"'s map ("+std::filesystem::path(header.map).stem().string()+") is not installed";
             else if(const auto* world=header.setting("start_world"))travel.world=*world; // ==== worlds ==== the variant it was recorded in
             g_demo_open_on_arrival=file;demo_travel=std::move(travel);
             std::cout<<"DEMO load asked in the editor: "<<file.string()<<" (recorded on "<<header.map<<": travelling there to show it)"<<std::endl;
@@ -17840,7 +17854,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(!f.track.empty()&&f.header.map==options.map.filename().string()){
                 try{auto frames=replay::decode_track(f.track);
                     std::cout<<tag<<" demo into the editor: "<<file.string()<<" ("<<frames.size()<<" recorded frames)\n";
-                    editor_demo_pending=EditorDemoPending{file,std::move(frames),f.header,f.rows.size(),std::move(f.rows),std::move(f.notes)};}
+                    editor_demo_pending=EditorDemoPending{file,std::move(frames),f.header,f.rows.size(),std::move(f.rows),std::move(f.notes),std::move(f.sound)};}
                 catch(const std::exception& e){return "!This demo's recorded frames cannot be read: "+std::string(e.what());}
                 return {};}
             if(!confirmed)return f.track.empty()?"?This demo has no recorded frames (an older file). Play it by re-running it? Your game loads again."
@@ -17849,6 +17863,19 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             g_demo_load_request=file;demo_load_requested=true;
             std::cout<<tag<<" demo re-run: "<<file.string()<<std::endl;
             return {};};
+        // ==== saved replays ==== one picked in My Replays, Load Replay or the Advanced Editor: this map's opens at once, another map's as a demo's
+        // (user 2026-12-24: "like cant open a replay from a different location like you can"): "?question", and `confirmed` travels there, where it
+        // opens. "!why" when it cannot.
+        std::optional<replay::demo::Header> replay_elsewhere; // the ride's header when it is another map's (links.open_demo)
+        const auto open_replay=[&](const std::filesystem::path& file,bool confirmed)->std::string{
+            if(online_play::Session::instance().in_game())return "!Open replays outside an online game (the Replay Editor is off online)";
+            auto* st=menu->replay_editor().studio.get();
+            if(!st)return "!Saved replays cannot be opened here";
+            auto answer=st->open_project_file(file);
+            if(answer.starts_with('?')){
+                if(!confirmed)return answer;
+                answer=travel_to_demo(file,*replay_elsewhere);}
+            return answer.empty()?answer:"!"+answer;};
         std::vector<int> demo_listed_kind;std::filesystem::path demo_folder_now; // ==== PB Leaderboard ==== Load Demo's rows (0 a demo, 1 a folder, 2 back) and folder
         std::vector<std::filesystem::path> replay_listed; // ==== replay studio ==== Load Replay's files (the editor menu)
         std::filesystem::path replay_saved; // ==== replay names ==== the file Save Replay wrote last (Name Replay renames it)
@@ -17856,15 +17883,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         if(menu&&!demo_verify&&!demo_render){ // ==== demo player ==== Load Demo (the Replay Editor's menu): the demos folder, newest first
             auto& model=menu->replay_editor().model;
             // ==== skate.Reel ==== My Replays: the demos folder (its demos and saved replays are listed there), and an item picked: a demo as the
-            // PB list's (watch_demo), a saved replay as Load Replay (the Replay Editor on its ride, this map's only)
+            // PB list's (watch_demo), a saved replay as Load Replay (open_replay)
             menu->reel_demos_folder=demos_folder;
             menu->reel_open=[&](const std::filesystem::path& file,bool demo,bool confirmed)->std::string{
-                if(demo)return watch_demo(file,confirmed,"This demo was recorded on","SKATE_REEL");
-                if(online_play::Session::instance().in_game())return "!Open replays outside an online game (the Replay Editor is off online)";
-                auto* st=menu->replay_editor().studio.get();
-                if(!st)return "!Saved replays cannot be opened here";
-                const auto problem=st->open_project_file(file);
-                return problem.empty()?problem:"!"+problem;};
+                return demo?watch_demo(file,confirmed,"This demo was recorded on","SKATE_REEL"):open_replay(file,confirmed);};
             model.take_message=[&]{if(editor_messages.empty())return std::string();auto line=std::move(editor_messages.front());editor_messages.pop_front();return line;};
             // ==== controller cam ==== the editor's "Controller" row: Off / Xbox / PlayStation over the replay (and into Render Video)
             model.controller_cam=[&]{return static_cast<int>(menu->controller_skin());};
@@ -17941,7 +17963,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         return "This demo was recorded on "+std::filesystem::path(f.header.map).stem().string()+". Go there and watch it?";
                     try{auto frames=replay::decode_track(f.track);
                         std::cout<<"DEMO load asked in the editor: "<<file.string()<<" ("<<frames.size()<<" recorded frames, in this game)\n";
-                        editor_demo_pending=EditorDemoPending{file,std::move(frames),f.header,f.rows.size(),std::move(f.rows),std::move(f.notes)};}
+                        editor_demo_pending=EditorDemoPending{file,std::move(frames),f.header,f.rows.size(),std::move(f.rows),std::move(f.notes),std::move(f.sound)};}
                     catch(const std::exception& e){editor_messages.push_back("This demo's recorded frames cannot be read: "+std::string(e.what()));}
                     return {};}
                 g_demo_load_request=file;demo_load_requested=true; // the frame loop ends here; the main loop plays it (the game loads again)
@@ -17961,7 +17983,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(to<=from+1)return "the recording has no history ticks";
                     const auto frames=rec.range(from,to);
                     const auto track=frames.size()>=2?replay::encode_track(frames):std::vector<std::uint8_t>{};
-                    const auto saved=history.save(from,to,file,track);
+                    const auto saved=history.save(from,to,file,track,demo_sound_bytes(own_ride_sound(frames)));
                     if(!saved.ok)return "the clip could not be written: "+saved.error;
                     std::cout<<"STUDIO the ride (ticks "<<from<<" to "<<to<<", "<<frames.size()<<" recorded frames) written to "<<file.string()<<'\n';
                     return {};};
@@ -18044,18 +18066,20 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     for(const auto& [when,f]:found){replay_listed.push_back(f);labels.push_back(viewer::pb::path_text(f.stem()));}
                     std::cout<<"REPLAY Load Replay: "<<labels.size()<<" saved replay(s) in "<<st->links.edits_dir.string()<<'\n';
                     return labels;};
-                model.load_replay=[&,st](int i)->std::string{
+                model.load_replay=[&](int i,bool go)->std::string{
                     if(i<0||static_cast<std::size_t>(i)>=replay_listed.size())return {};
-                    std::cout<<"REPLAY Load Replay "<<skate3::io::name_text(replay_listed[static_cast<std::size_t>(i)])<<'\n';
-                    return st->open_project_file(replay_listed[static_cast<std::size_t>(i)]);};
+                    std::cout<<"REPLAY Load Replay "<<skate3::io::name_text(replay_listed[static_cast<std::size_t>(i)])<<(go?" (go there)":"")<<'\n';
+                    const auto answer=open_replay(replay_listed[static_cast<std::size_t>(i)],go);return answer.starts_with('!')?answer.substr(1):answer;};
+                st->links.travel=[&](const std::filesystem::path& file)->std::string{const auto answer=open_replay(file,true);return answer.empty()?answer:answer.substr(1);};
                 st->links.open_demo=[&](const std::filesystem::path& file)->std::string{
                     replay::demo::File f;
-                    try{f=replay::demo::read(file);}catch(const std::exception& e){return "Its ride cannot be read: "+std::string(e.what());}
+                    try{f=replay::demo::read(file,true); // (its header alone first: another map's is asked about at once)
+                        if(std::string why;demo_recorded_map(options.map,f.header.map,why)!=options.map){
+                            replay_elsewhere=f.header;return "?This replay was recorded on "+std::filesystem::path(f.header.map).stem().string()+". Go there and watch it?";}
+                        f=replay::demo::read(file);}catch(const std::exception& e){return "Its ride cannot be read: "+std::string(e.what());}
                     if(f.track.empty())return "Its ride has no recorded frames";
-                    if(f.header.map!=options.map.filename().string())
-                        return "This project was recorded on "+std::filesystem::path(f.header.map).stem().string()+": go there first (Free Skate > Locations), then open it";
                     try{auto frames=replay::decode_track(f.track);
-                        editor_demo_pending=EditorDemoPending{file,std::move(frames),f.header,f.rows.size(),std::move(f.rows),std::move(f.notes)};}
+                        editor_demo_pending=EditorDemoPending{file,std::move(frames),f.header,f.rows.size(),std::move(f.rows),std::move(f.notes),std::move(f.sound)};}
                     catch(const std::exception& e){return "Its recorded frames cannot be read: "+std::string(e.what());}
                     std::cout<<"STUDIO project ride: "<<file.string()<<'\n';
                     return {};};
@@ -23036,11 +23060,15 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 const auto file=*std::exchange(g_demo_open_on_arrival,std::nullopt);
                 replay::demo::File f;
                 std::string why;
-                try{f=replay::demo::read(file);
+                try{if(saved_replay_file(file)){ // ==== saved replays ==== opened as on its own map: its ride, edit, take and sound
+                        if(const auto answer=open_replay(file,false);!answer.empty())throw std::runtime_error(answer.substr(1));
+                        std::cout<<"DEMO arrived on "<<options.map.filename().string()<<" for the replay "<<skate3::io::name_text(file)<<'\n';
+                    }else{
+                    f=replay::demo::read(file);
                     if(demo_recorded_map(options.map,f.header.map,why)!=options.map)throw std::runtime_error("this is not its map ("+f.header.map+")"); // (the travel did not get there)
                     auto frames=replay::decode_track(f.track);
                     std::cout<<"DEMO arrived on "<<options.map.filename().string()<<" for "<<file.string()<<" ("<<frames.size()<<" recorded frames)\n";
-                    editor_demo_pending=EditorDemoPending{file,std::move(frames),f.header,f.rows.size(),std::move(f.rows),std::move(f.notes)};}
+                    editor_demo_pending=EditorDemoPending{file,std::move(frames),f.header,f.rows.size(),std::move(f.rows),std::move(f.notes),std::move(f.sound)};}}
                 catch(const std::exception& e){std::cout<<"DEMO arrived, the demo cannot be shown: "<<e.what()<<'\n';}}
             if(tas_host::state().restart||tas_host::state().leave){ // ==== TAS ==== the TAS run starts again (or the player's own game): the main loop
                 auto& ts=tas_host::state();
@@ -23052,7 +23080,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 auto pending=std::move(*editor_demo_pending);editor_demo_pending.reset();
                 if(menu->show_in_editor(std::move(pending.frames))){
                     { // ==== replay sound ==== the one saved with it, else from a re-run, where that can be the same ride
-                        auto sound=replay_sound_of(pending.file);const auto& why=pending.header.unverifiable;
+                        auto sound=replay_sound_of(pending.file);const auto& why=pending.header.unverifiable;if(!sound)sound=replay_sound_from(pending.sound);
                         replay_sound_job.reset();replay_sound_for=pending.file;replay_sound_wanted=!sound&&!menu_options.mute_audio&&why.empty();
                         std::cout<<"REPLAY_SOUND "<<pending.file.string()<<": "<<(sound?"saved with it":replay_sound_wanted?"from a re-run":why.empty()?"none (muted)":"none ("+why+")")<<'\n';
                         if(!sound&&!why.empty()&&menu->replay_editor().studio_active())editor_messages.push_back("No sound: this ride cannot be played again for it ("+why+")");
@@ -27032,7 +27060,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             model.save_replay=nullptr;model.replay_list=nullptr;model.load_replay=nullptr;model.rename_replay=nullptr; // ==== replay studio ==== (they hold this run's locals)
             last_menu->reel_demos_folder=nullptr;last_menu->reel_open=nullptr; // ==== skate.Reel ==== (so do these)
             last_menu->replay_editor().export_sound=nullptr;viewer::audio::ReplaySound::get().set_loaded(std::nullopt);
-            if(auto* st=last_menu->replay_editor().studio.get()){st->links.sound_pending=nullptr;st->links.save_project=nullptr;st->links.open_demo=nullptr;st->links.render_video=nullptr;st->links.normal_take=nullptr;st->links.open_take=nullptr;}}
+            if(auto* st=last_menu->replay_editor().studio.get()){st->links.sound_pending=nullptr;st->links.save_project=nullptr;st->links.open_demo=nullptr;st->links.travel=nullptr;st->links.render_video=nullptr;st->links.normal_take=nullptr;st->links.open_take=nullptr;}}
         if(validate_job){TerminateProcess(validate_job->process,1);close_headless(*validate_job);validate_job.reset();} // ==== demo validate ==== a check still running goes with the run
         if(pb_auto_demo){pb_auto_demo->to=std::min(pb_auto_demo->to,history.ticks());pb_after_frame();} // ==== PB Leaderboard ==== a PB demo still in its tail: what there is
         if(history.on()&&history.clip_from()){ // ==== demo files v2 ==== the run ends with a clip open (F9 not pressed again, --demo-record): it is saved

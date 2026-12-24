@@ -887,6 +887,22 @@ re-run of everything before the clip (the shxsta file: 181636 ticks).
   A file with no track (an older one, or a re-cut like the shxsta one) still re-runs as before. The PB list's watch does the same.
 - Loaded from a re-run demo's game, the travel starts from the player's own arguments; online it is refused (the online session's map).
 - Test hook: `SKATE3_TEST_LOAD_DEMO_YES=1` answers Load Demo's question Yes (with `SKATE3_TEST_LOAD_DEMO=N`).
+- Since 2026-12-24 (branch reel-replays; user: "like cant open a replay from a different location like you can") a saved replay of another map
+  goes the same way (main.cpp `open_replay`), from My Replays, Load Replay and the Advanced Editor's list: `links.open_demo` answers
+  "?question" when `demo_recorded_map` is not this map, Yes hands the .s3replay itself to `travel_to_demo`, and the map it arrives on opens
+  it as its own (ride, edit, take, sound).
+
+### The clip's sound (2026-12-24, branch reel-replays; user: "can you PLLLEASASE pack the sound into the replays")
+
+- `sound <bytes>`, one line between the track and `end` (`one_line`: newline, return and backslash escaped, 1 % longer), under the seal like
+  every byte before it. A build older than it skips the line: checked with v.0.5.1's own reader (65c6224c), everything else the same.
+- The bytes: the size unpacked, then XPRESS over `ReplaySoundTrack::save` with 4 bits a sample (IMA ADPCM, replay_sound.hpp `Adpcm`): the
+  marks (history tick, place, SFX slider) and the samples. A real two-minute ride: 12.4 MB as `sound.xph` keeps it, 3.6 MB so, the error 32 dB
+  under the sound; the whole demo 22.2 -> 25.9 MB.
+- Written with every clip that has recorded frames (F9, F10, auto-saved PBs, a saved replay's own clip, so the launcher's Export Demo has it
+  too) out of the recording's last 5 min 10 s (`own_ride_sound`). A clip that starts before that, or was all silence, has none.
+- Read (`replay_sound_from`): a saved replay's `sound.xph` first, then the demo's own line, else the re-run as before
+  (REPLAY_STUDIO.md 10). A demo marked unverifiable had no sound at all until now.
 
 ### Render Video: no FPS counter or now-playing card; the replayed timer was see-through (2026-12-15, branch render-hud from CE main d66f67ef)
 

@@ -22,6 +22,7 @@
 #include "skate3/modding/windows_media.hpp"
 #include "skate3/render/host_sky.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -478,6 +479,71 @@ int main() {
             replay.other_fisheye = false;
             replay.model.hud = nullptr;
             replay.model.set_hud = nullptr;
+        }
+        { // ==== skate.Reel ==== (user 2026-12-24: "it will just softlock you in the skate.reel") a message or a question over My Replays: its
+          // answer gives the list back with the pad, and leaving the list leaves the menu
+            const auto folder = std::filesystem::temp_directory_path() / "skate3_mods_check_reel";
+            std::error_code folder_error;
+            std::filesystem::remove_all(folder, folder_error);
+            std::filesystem::create_directories(folder);
+            const auto file_of = [&](const char* name, int newer) { // (the newest is listed first)
+                const auto file = folder / (std::string(name) + ".s3demo");
+                std::ofstream(file, std::ios::binary) << "S3DEMO 2\nmap Industrial.skate\nclip 0 600\nticks\n";
+                std::filesystem::last_write_time(file, std::filesystem::file_time_type::clock::now() + std::chrono::minutes(newer));
+            };
+            file_of("first", 2);
+            file_of("second", 1);
+            if (auto* studio = host->replay_editor().studio.get()) studio->links.edits_dir = folder;
+            host->reel_demos_folder = [&] { return folder; };
+            std::string answer, asked;
+            host->reel_open = [&](const std::filesystem::path& file, bool, bool confirmed) {
+                asked = file.stem().string() + (confirmed ? ", yes" : "");
+                return confirmed ? std::string() : answer;
+            };
+            auto& menu = host->pause_frontend();
+            const auto steps = [&](int n) { for (int i = 0; i < n; ++i) host->update_for_test(1. / 60.); };
+            const auto push = [&](assets::FeInput in) { host->input(in); steps(60); };
+            const auto message = [&]() -> std::string { // the popup in front, "" when the list is
+                const auto* popup = dynamic_cast<const assets::ChoicePopup*>(menu.current_screen());
+                return popup ? popup->description_id : std::string();
+            };
+            const auto listed = [&] { return dynamic_cast<const assets::CommonBrowserScreen*>(menu.current_screen()) != nullptr; };
+            const auto open_reel = [&] {
+                assets::CrossbarItem row;
+                row.sub_option_kind = 3;
+                menu.sub_option_selected(row, 0);
+                steps(120);
+            };
+            open_reel();
+            check(listed(), "My Replays opens");
+            answer = "!It cannot be opened";
+            push(assets::FeInput::select);
+            check(asked == "first" && message() == "#It cannot be opened", "A on the first item says why it does not open");
+            push(assets::FeInput::select);
+            check(listed(), "OK: the list again");
+            push(assets::FeInput::right);
+            answer = "?Go there and watch it?";
+            push(assets::FeInput::select);
+            check(asked == "second" && message() == "#Go there and watch it?", "which still takes the pad: the second item asks");
+            push(assets::FeInput::down);
+            push(assets::FeInput::select);
+            check(listed() && asked == "second", "No: the list again, on the same item");
+            push(assets::FeInput::option);
+            check(message() == "ID_MEMCARD_PROMPT_DELETE_REPLAY", "X asks before it deletes");
+            push(assets::FeInput::select);
+            check(listed() && std::filesystem::exists(folder / "second.s3demo"), "No: the list again, the file still there");
+            push(assets::FeInput::select);
+            push(assets::FeInput::select);
+            steps(240);
+            check(asked == "second, yes" && !host->active(), "Yes: it opens, and nothing of the menu keeps the game paused");
+            open_reel();
+            push(assets::FeInput::back);
+            push(assets::FeInput::back);
+            steps(240);
+            check(!host->active(), "B twice leaves the menu");
+            host->reel_demos_folder = nullptr;
+            host->reel_open = nullptr;
+            std::filesystem::remove_all(folder, folder_error);
         }
         auto* options = host->options_screen();
         options->free_play = true;

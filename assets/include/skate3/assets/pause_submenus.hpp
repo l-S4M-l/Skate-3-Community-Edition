@@ -557,7 +557,7 @@ private:
 // player's demos and saved replays (replay/studio reel.hpp), newest first, each a card picture (no screenshot: its name, map and
 // length, a red dot before a demo's name) and retail's info panel filled (TU3 0x826265F8 leaves a local replay's blank: its [16]
 // true skips UpdateItemInfo's fields; here Uploaded = the date, Location = the map, Tags = Demo / Replay and the length); A opens
-// it (TU3: LoadReplay, no question), Y deletes it (ID_MEMCARD_PROMPT_DELETE_REPLAY [NO, YES]). My Photos stays empty (no photos).
+// it (TU3: LoadReplay, no question), X deletes it (ID_MEMCARD_PROMPT_DELETE_REPLAY [NO, YES]). My Photos stays empty (no photos).
 class CommonBrowserScreen final : public RetailScreen {
 public:
     explicit CommonBrowserScreen(std::shared_ptr<const AptMovieContext>);
