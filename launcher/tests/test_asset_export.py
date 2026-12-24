@@ -28,6 +28,7 @@ def test_items_are_aliases_or_codes() -> None:
             ae.normalise_item(bad)
     assert ae.file_name("0x534db85e61ad51b2:0x000023f003e38817", "glb") == "0x534db85e61ad51b2.glb"
     assert ae.file_name("cigarette", "obj") == "cigarette.obj"
+    assert ae.file_name("cigarette", "png") == "cigarette.png"
 
 
 def test_the_game_is_asked_and_its_report_read(tmp_path: Path) -> None:

@@ -1,7 +1,7 @@
 """Export Assets (developer mode, user 2026-12-02: "when enabling dev mode add another tab in launcher, its called export assets it
 takes either the aliased shi or these code 0x534db85e61ad51b2:0x000023f003e38817 and gives you the model as either a glb or obj let
 them pick"): an Edit Skater item's model written out by the game itself, read from the player's own game data
-(skate 3.exe --export-asset ITEM glb|obj OUT --export-report FILE; assets/asset_export.hpp). ITEM: an alias (MODEL_ALIASES), a model
+(skate 3.exe --export-asset ITEM glb|obj|png OUT --export-report FILE; assets/asset_export.hpp). ITEM: an alias (MODEL_ALIASES), a model
 name or the item code Edit Skater's Ctrl+C copies in developer mode, 0x<model>:0x<variant> (the variant optional)."""
 from __future__ import annotations
 
@@ -14,8 +14,9 @@ from backend.cosmetics import MODEL_ALIASES
 from backend.errors import ValidationError
 
 FORMATS: dict[str, str] = {
-    "glb": "GLB (glTF binary, texture inside)",
+    "glb": "GLB (+ the texture .png)",
     "obj": "OBJ (+ .mtl and the texture .png)",
+    "png": "PNG (just the texture)",
 }
 CODE = re.compile(r"^0x[0-9a-f]{1,16}(:0x[0-9a-f]{1,16})?$")
 TIMEOUT_MS = 180_000  # the game opens its part data (and Skate 1 / 2's when set up) and exits
@@ -48,7 +49,7 @@ def file_name(item: str, fmt: str) -> str:
 class ExportRun:
     command: list[str]
     cwd: Path
-    out: Path      # the .glb / .obj
+    out: Path      # the .glb / .obj / .png
     report: Path   # the game's result line ("exported ..." / "failed: ...")
 
 

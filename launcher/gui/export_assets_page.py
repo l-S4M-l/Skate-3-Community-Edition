@@ -1,5 +1,5 @@
 """The Export Assets page: an Edit Skater item's model, by its alias or its item code, written
-out by the game as a .glb or an .obj (backend/asset_export.py)."""
+out by the game as a .glb or an .obj, or just its texture as a .png (backend/asset_export.py)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -45,7 +45,7 @@ class ExportAssetsPage(QWidget):
         card.add_row(setting_row("Alias or item code", "Pick an alias, or paste the code Edit Skater copies with Ctrl+C "
                                  "(0x<model>:0x<variant>; the variant picks the texture). A Skate 1 / Skate 2 item needs that "
                                  "game set up.", self.item_box, below=True))
-        card.add_row(setting_row("Format", "GLB keeps the texture inside the file; OBJ writes an .mtl and a .png beside it.", self.format_box))
+        card.add_row(setting_row("Format", "GLB and OBJ write the texture as a .png beside the model; PNG writes just the texture.", self.format_box))
         layout.addWidget(card); layout.addSpacing(6)
         buttons = QHBoxLayout(); buttons.addWidget(self.export_button); buttons.addWidget(self.open_button); buttons.addStretch(1)
         layout.addLayout(buttons)
@@ -61,8 +61,8 @@ class ExportAssetsPage(QWidget):
         except LauncherError as exc:
             self.status.setText(str(exc)); return
         name = ae.file_name(item, fmt)
-        filters = "GLB models (*.glb)" if fmt == "glb" else "OBJ models (*.obj)"
-        path, _ = QFileDialog.getSaveFileName(self, "Export the model", str(self.last_folder / name), filters)
+        filters = {"glb": "GLB models (*.glb)", "obj": "OBJ models (*.obj)", "png": "PNG images (*.png)"}[fmt]
+        path, _ = QFileDialog.getSaveFileName(self, "Export the item", str(self.last_folder / name), filters)
         if not path: return
         self.last_folder = Path(path).parent
         try:

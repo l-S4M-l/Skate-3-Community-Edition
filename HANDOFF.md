@@ -54,6 +54,34 @@ SKATE 1 PHYSICS: BUILT, TESTED AND MEASURED; ONE FAULT FOUND AND CORRECTED (2026
 - `SKATE1_DATA` must be the disc image. The folder `skate 1 data` has no database: tests skip Skate 1 with it and a game run is on Skate 3's physics.
 - State: up to 5f2fc43e merged into `skate1-2-physics` (206721c9, all three sets on); rows 101 to 103 in its 7d6e2149, which is merged back in here; rows 104 to 106 committed on `s12-skate1`, not
   merged, not pushed.
+A RENDER STARTS FROM THE LAST TELEPORT (2026-12-24, branch `demo-start-at-teleport` from CE main a754223d, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-demo-teleport`; user: "ye build a trial i will say still keep all inputs from start for validation but this
+  more for renders so rending doesnt takkkkeee agees yk")
+- A demo notes each teleport a run can start again from; that teleport wipes what the skating before it left behind. A render begins at the
+  last one at least 5 s before the clip, compares every tick with the recording and goes back to the whole run by itself if one differs.
+  Validate is still the whole run. A clip five minutes into a run: 15 to 18 s instead of 39 to 47 s (rough, the graphics card was busy).
+- The wipe also happens in play: the grinds' wobble and a few animation picks start their random numbers over at a marker return.
+- Every render: no loading screen in its first frames, no trick text left over from before the clip (not Party Play).
+- The whole run as before: demos without the marks (recorded before this), Party Play, pedestrians / traffic on, a prop still moving, a
+  placed prop or park piece that moved, a bail in the clip that goes back to a spot from before the teleport.
+- Checked: `demo_file_tests`; 19 clips of six recordings start short as recorded, all six verify from the load (research/DEMO_FILES.md "A
+  render starts from the last teleport"). NOT checked: hand plants, Skate 1 / 2 / It and custom maps, a real session of the user's, the full
+  ctest run.
+- State: merged into CE main 2026-12-24 (user: "Merge it"), not pushed.
+EXPORT ASSETS WRITES THE TEXTURE TOO, WITHOUT ITS SHINE (2026-12-24, branch `export-texture` from CE main 14028fe9, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-replay-cam`; CE New Mods session; user: "make it so i can export just the texture of a asset along side the
+  glb strip the alpha from the image too so its clean")
+- The launcher's Export Assets: GLB now puts `<name>_diffuse.png` beside the model (as OBJ did), and a third format, PNG, writes just the texture
+  (`--export-asset ITEM png OUT`). The picture inside the .glb is the same one.
+- The alpha of the game's diffuse maps is the item's shine: written opaque. Cut-outs have a map of their own ("alpha"), except Skate 1's hair,
+  which names its diffuse "transparency": it keeps its alpha, and so do pack images (their maker's own).
+- A picture that cannot be written is an error now; it used to leave the model without a texture and say nothing.
+- Checked: ctest 278 / 278 (-E world_query_candidate); launcher pytest 315 passed (the window-size test, which fails offscreen on main too, left
+  out); real exports by the built game of an arm part, glasses, hair, a hat, a deck, shoes, the backpack and a Skate 1 afro: the .png beside,
+  the .png alone and the picture in the .glb are the same, and the colour is the game's own byte for byte.
+- An item the game colours itself (hair, plain caps) comes out grey, as before: its colour is not in the texture.
+- NOT checked: by hand in the launcher window, a pack image, the .glb opened in Blender.
+- State: merged into CE main 2026-12-24 (user: "Merge it"), not pushed.
 HD TEXTURES: A PACK LOCKED TO THE PLAYER'S OWN GAME FILES, THE WHOLE GAME (2026-12-24, branch `hd-textures`, CE main e4687b9d merged in,
   worktree `.CLAUDE WORKSPACES\skate3-ce-hd-textures`, HD textures session; user: "MAKE A SCE, UPSCALE ALLLL GAME TEXTURES FOR SKATE 3 ONLY
   IF ITS GOOD WELL DO THE REST LOCK IT BEHIND THE HASH OF THE ISO SO IT CANT BE GOT WITHOUT IT")
