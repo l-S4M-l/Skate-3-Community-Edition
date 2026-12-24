@@ -307,7 +307,8 @@ void DeckLab::tick(const CollisionWorld& world){
     // AddSkaterBody(skeleton, 4, 0) at 82BE50A8); the worker 8277C5D8 walks a job's SerialisedAssemblies (6032 bytes) upwards. Only a
     // rebuilt board body (Skateboard::Reload 82C01C80 -> 82C01E68: deleted and built again; I: reached from ReloadSkateboard, IPhysical
     // +0x88, 82DB9038) would put the board after the skeleton; that caller is NOT FOUND and the port never rebuilds the board's body.
-    TempContactBuffer buffer;buffer.capacity=online_?80u:std::numeric_limits<std::uint32_t>::max(); // ==== online physics ==== 80 (827642D8)
+    const bool limited=online_||profile_.skate1_solver; // ==== skate 1 physics ==== 82634420, 82634700: 80 for the board and 80 for the body, alone in a game too
+    TempContactBuffer buffer;buffer.capacity=limited?80u:std::numeric_limits<std::uint32_t>::max(); // ==== online physics ==== 80 (827642D8)
     buffer.distance_squared_threshold=u(-1.f);buffer.allow_flush=1;buffer.deferred_reduction=profile_.thins_ground_contacts?1:0;
     std::uint64_t board_raw_rows=0,skater_raw_rows=0; // ==== DMO physics ==== SKATE3_GROUND_ROWS diagnostic: rows into the job's buffer before the reduction
     std::vector<ContactConstraint> constraints;last_contacts_.clear();
@@ -317,7 +318,7 @@ void DeckLab::tick(const CollisionWorld& world){
     // triangle-major, then original child order within that body.
     const auto meet=[&](std::span<const WorldMovingVolume> volumes){
         const auto dispatch=dispatch_world_triangles_candidate(triangles,volumes,inputs,settings,buffer,sink,q);board_raw_rows+=dispatch.published;
-        if(dispatch.buffer_exhausted&&!online_)throw std::runtime_error("Board contact buffer exhausted");}; // ==== online physics ==== online a full buffer drops the rest
+        if(dispatch.buffer_exhausted&&!limited)throw std::runtime_error("Board contact buffer exhausted");}; // ==== online physics ==== online a full buffer drops the rest
     for(std::size_t i=0;i<body_count_;++i){std::vector<WorldMovingVolume> body_volumes;
         for(const auto& volume:moving)if(volume.body==i)body_volumes.push_back(volume);
         if(!profile_.skate1_solver)meet(body_volumes);
@@ -335,6 +336,7 @@ void DeckLab::tick(const CollisionWorld& world){
         const auto actor_gps=skater_->volumes();
         auto actor_settings=settings;actor_settings.fixup.edge_cos_bend_normal_threshold=u(-1.f); //82BE5094
         auto& actor_buffer=buffer; // ==== DMO physics ==== the same job's buffer as the board's (SkaterGround assembliesPerJob 2, above)
+        if(profile_.skate1_solver){buffer.flush(sink,q.feature);buffer.flushed=buffer.full=0;} // ==== skate 1 physics ==== 82633868: one assembly is one job
         // ==== offboard-gestures ==== TU3 culls the assembly group (8277AF90) and then each part's own group (8277BD40..BD7C,
         // body+212) against the world's group 0, so the biped policy's legs (17) / torso (18) never touch the world: standing
         // off board only the arms / head (5) can. With the assembly group alone the standing feet touched the ground; under
@@ -350,7 +352,7 @@ void DeckLab::tick(const CollisionWorld& world){
             v.query_box=host_volume_box?host_box(v.gp):swept_volume_box(v.gp,skater_->state.parts[i].body,q,profile_.skate1_solver); // ==== skate3-phys ==== 82777E70 (was the HOST radius + 0.5 m box)
             std::vector<WorldTriangleInput> actor_triangles;for(const auto index:world.query_bounds(xyz(v.query_box.minimum),xyz(v.query_box.maximum))){if(pool_&&pool_->owns_triangle(index))continue; // ==== DMO physics ====
                 const auto& t=world.asset().triangles[index];actor_triangles.push_back({triangle_gp_instance(build_world_gp_triangle(t,profile_.normal_threshold,q.feature),index),t.surface});}
-            const auto result=dispatch_world_triangles_candidate(actor_triangles,std::span(&v,1),inputs,actor_settings,actor_buffer,sink,q);skater_raw_rows+=result.published;if(result.buffer_exhausted&&!online_)throw std::runtime_error("Skater world contact buffer exhausted");
+            const auto result=dispatch_world_triangles_candidate(actor_triangles,std::span(&v,1),inputs,actor_settings,actor_buffer,sink,q);skater_raw_rows+=result.published;if(result.buffer_exhausted&&!limited)throw std::runtime_error("Skater world contact buffer exhausted");
             if(debug_actor_world_contacts&&result.published>0){const auto& w=v.gp.words; // ==== skate3-phys ==== diagnostic
                 std::printf("ACTOR_WORLD tick %llu part %u type %u center %.4f %.4f %.4f axis %.4f %.4f %.4f half %.4f radius %.4f published %llu\n",static_cast<unsigned long long>(ticks_),i,w[36],
                     f(w[0]),f(w[1]),f(w[2]),f(w[16]),f(w[17]),f(w[18]),f(w[28]),f(w[32]),static_cast<unsigned long long>(result.published));
@@ -369,23 +371,25 @@ void DeckLab::tick(const CollisionWorld& world){
             const ContactMaterialWords material{o.gt(ma.static_friction,mb.static_friction)?ma.static_friction:mb.static_friction,o.gt(ma.dynamic_friction,mb.dynamic_friction)?ma.dynamic_friction:mb.dynamic_friction,o.gt(mb.restitution,ma.restitution)?ma.restitution:mb.restitution};
             for(unsigned n=0;n<result.native_return;++n){const auto contact=generate_world_contact_candidate(load(record.words,12+8*n),load(record.words,16+8*n),load(record.words,8),input_of(ia),input_of(ib),material,0,q.feature,profile_.skate1_solver);sink(std::span(&contact,1));}
         };
+        const auto groups_allow=[&](unsigned a,unsigned b){return profile_.skate1_solver?skate1_collision_groups_allow(a,b,online_):native_collision_groups_allow(a,b,online_);};
         // Normal riding assembly groups4/5 exclude all own-board/skater pairs.
         // Keep the gate before narrowphase; posture/IK owns the deck relation.
         // The wipeout's board group 7 and ragdoll group 6 / 7 collide.
         // ==== offboard: 8277A6C0 then culls each primitive pair with the skater part's Part92 group (equal to the
         // assembly group outside the Biped policy) ====
-        if(native_collision_groups_allow(board_group_,skater_->assembly_group,online_))for(std::size_t a=0;a<gps.size();++a)for(unsigned b=0;b<26;++b)if(skater_->collision_enabled(b)&&native_collision_groups_allow(board_group_,skater_->pair_group(b),online_))pair(gps[a],actor_gps[b],bindings[a],actor_base+b,moving[a].material,skater_->material(b));
+        if(groups_allow(board_group_,skater_->assembly_group))for(std::size_t a=0;a<gps.size();++a)for(unsigned b=0;b<26;++b)if(skater_->collision_enabled(b)&&groups_allow(board_group_,skater_->pair_group(b)))pair(gps[a],actor_gps[b],bindings[a],actor_base+b,moving[a].material,skater_->material(b));
         // Native publication is directed; do not coalesce symmetric pairs.
-        for(unsigned a=0;a<26;++a)for(unsigned b=0;b<26;++b)if(a!=b&&!online_&&!skater_->self_culling[a][b]&&skater_->collision_enabled(a)&&skater_->collision_enabled(b))pair(actor_gps[a],actor_gps[b],actor_base+a,actor_base+b,skater_->material(a),skater_->material(b));
+        // ==== skate 1 physics ==== 82681750, 82681C60 have no network test: the body's own parts collide online too. 82B46BF8: each pair once, the lower part first
+        for(unsigned a=0;a<26;++a)for(unsigned b=0;b<26;++b)if((profile_.skate1_solver?a<b:a!=b&&!online_)&&!skater_->self_culling[a][b]&&skater_->collision_enabled(a)&&skater_->collision_enabled(b))pair(actor_gps[a],actor_gps[b],actor_base+a,actor_base+b,skater_->material(a),skater_->material(b));
         // ==== living world ==== the board volumes and the skater parts against the external capsules (gated by the
         // native group table; the board volume's world query box, each part's bounds plus the separation)
         if(!external_.empty()){std::array<std::pair<Vec3,Vec3>,26> part_boxes{};
             for(unsigned b=0;b<26;++b){float lo[3]{},hi[3]{};for(unsigned k=0;k<3;++k){V axis{};axis[k]=one;const auto bounds=project_gp(actor_gps[b],axis,true,q);const auto margin=o.add(actor_gps[b].fatness(),profile_.maximum_separation);
                     lo[k]=f(o.sub(bounds.min[0],margin));hi[k]=f(o.add(bounds.max[0],margin));}part_boxes[b]={{lo[0],lo[1],lo[2]},{hi[0],hi[1],hi[2]}};}
             for(std::size_t k=0;k<external_.size();++k){const auto& e=external_[k];const auto id=external_base+k;
-                if(native_collision_groups_allow(board_group_,e.group,online_))for(std::size_t a=0;a<gps.size();++a)
+                if(groups_allow(board_group_,e.group))for(std::size_t a=0;a<gps.size();++a)
                     if(boxes_meet(external_boxes[k],xyz(moving[a].query_box.minimum),xyz(moving[a].query_box.maximum)))pair(gps[a],external_gps[k],bindings[a],id,moving[a].material,profile_.world_material);
-                for(unsigned b=0;b<26;++b)if(skater_->collision_enabled(b)&&native_collision_groups_allow(skater_->pair_group(b),e.group,online_)&&boxes_meet(external_boxes[k],part_boxes[b].first,part_boxes[b].second))
+                for(unsigned b=0;b<26;++b)if(skater_->collision_enabled(b)&&groups_allow(skater_->pair_group(b),e.group)&&boxes_meet(external_boxes[k],part_boxes[b].first,part_boxes[b].second))
                     pair(actor_gps[b],external_gps[k],actor_base+b,id,skater_->material(b),profile_.world_material);}
         }
     }

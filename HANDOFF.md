@@ -33,7 +33,7 @@ SKATE 2 PHYSICS: THE SKATER LEANED INTO WALLS TOO LATE; CORRECTED, NOT BUILT (20
 - State: committed on `s12-skate2`, not merged, not pushed.
 SKATE 1 PHYSICS: BUILT, TESTED AND MEASURED; ONE FAULT FOUND AND CORRECTED (2026-12-24, branch `s12-skate1`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate1`; user: "add skate 1 and 2 phyics make no mistakes"; the coordinating session merges)
-- `research/SKATE1_PHYSICS.md`: 100 rows where Skate 1's skating code does something else than Skate 3's, with both addresses; section 5 where each is built, section 7 what
+- `research/SKATE1_PHYSICS.md`: 106 rows where Skate 1's skating code does something else than Skate 3's, with both addresses; section 5 where each is built, section 7 what
   is proven and measured, section 4 what is open or only close. CE main 63fdcfcc and `s12-skate2` with Skate 1's own push clips are merged in.
 - The fault (row 100, 5f2fc43e): Skate 1 turns the board by force / mass, ours turned it by the force, six times too much on its 6 kg deck. A bump at a wall threw the board
   over and he fell. Equal to Skate 1's machine code on 20,000 cases now; Skate 2 and 3 have the other rule and are unchanged.
@@ -43,10 +43,17 @@ SKATE 1 PHYSICS: BUILT, TESTED AND MEASURED; ONE FAULT FOUND AND CORRECTED (2026
 - Skipped by themselves in the suite, so not a pass: `grind_vs_rust`, `skate_it_world`, `rwac_global_effects`, `rwac_sampledata`, `jpeg_tests` and parts of the tests that need
   private world records or extracted Create-a-Skater files. None of them is about the older games' physics.
 - NOT checked: a player; online with it; other maps than University and San Vanelona; the real Skate 1 beside it (no recording exists).
-- OPEN: he turns 0.24 deg/s standing still with no stick (Skate 1's own solver does it too on recorded ticks); some rules were read once only (section 4).
+- After that every rule that had been read only once, in the decompiled text, was read again in Skate 1's machine code and run beside ours where it is arithmetic. Six more
+  differences, built with their tests: 101 the ground is looked for further ahead (7c34a98a), 102 and 103 what the board reports about the ground (7ddd0c6c), 104 online no
+  skater touches another one, nor a fallen one his own board, 105 at most 80 ground contacts for the board and 80 for the body, 106 two parts of the body that touch push
+  each other once a tick, not twice. The rest is the same (section 2, numbers in section 7).
+- NOT checked for rows 101 to 106: no full build, no ctest, no gate and no game run (the user was playing). Their tests were compiled alone and pass; `main.cpp` compiles.
+- The pumped pipe that gains nothing: the pump works (0.11 m higher), the script's timing and the way back hide it (section 7). A better script is written, not run.
+- OPEN: he turns 0.24 deg/s standing still with no stick (Skate 1's own solver does it too on recorded ticks); section 4.
 - Only close: poses and trick clips are Skate 3's (pushes run on Skate 1's own), the fall pose, the other skaters' planned air.
 - `SKATE1_DATA` must be the disc image. The folder `skate 1 data` has no database: tests skip Skate 1 with it and a game run is on Skate 3's physics.
-- State: committed on `s12-skate1`, not merged, not pushed. Still OFF for players: `physics_choice::in_this_build`.
+- State: up to 5f2fc43e merged into `skate1-2-physics` (206721c9, all three sets on); rows 101 to 103 in its 7d6e2149, which is merged back in here; rows 104 to 106 committed on `s12-skate1`, not
+  merged, not pushed.
 HD TEXTURES: A PACK LOCKED TO THE PLAYER'S OWN GAME FILES, THE WHOLE GAME (2026-12-24, branch `hd-textures`, CE main e4687b9d merged in,
   worktree `.CLAUDE WORKSPACES\skate3-ce-hd-textures`, HD textures session; user: "MAKE A SCE, UPSCALE ALLLL GAME TEXTURES FOR SKATE 3 ONLY
   IF ITS GOOD WELL DO THE REST LOCK IT BEHIND THE HASH OF THE ISO SO IT CANT BE GOT WITHOUT IT")
