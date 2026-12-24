@@ -2074,10 +2074,10 @@ static bool open_cas_live(const std::optional<std::filesystem::path>& game_big_d
     cas_live.default_profile=[game_big_dir](bool female){return default_recipe_text(game_big_dir,female);};
     return cas_live.ready();
 }
-// ==== moving grip ==== a skater played from its cached build: its GIF grip's painter (CasLiveSkater::register_moving_grip)
-static void cached_skater_moving_grip(const std::string& text,const std::optional<std::filesystem::path>& game_big_dir){
+// ==== moving grip ==== a skater played from its cached build: the painters of its GIF grip and item textures (CasLiveSkater::register_moving_maps)
+static void cached_skater_moving_maps(const std::string& text,const std::optional<std::filesystem::path>& game_big_dir){
     const auto r=viewer::host::CasLiveSkater::parse(text);
-    if(viewer::host::CasLiveSkater::plays_moving_grip(r)&&open_cas_live(game_big_dir))cas_live_skater().register_moving_grip(r);
+    if(viewer::host::CasLiveSkater::plays_moving_map(r)&&open_cas_live(game_big_dir))cas_live_skater().register_moving_maps(r);
 }
 // ==== demo files ==== (user 2026-12-06: Load Demo of a Party Play run drew the skater as pink shards) The joint table a demo's
 // recorded frames are posed in: a frame keeps the skater's joint matrices in the recording game's own order, and the Replay Editor
@@ -3016,7 +3016,7 @@ static std::filesystem::path demo_skater_model(const std::string& profile,std::o
     std::ostringstream have;{skate3::io::ifstream in(built_from);have<<in.rdbuf();}
     std::error_code ec;
     try{
-        if(have.str()==profile&&skate3::io::exists(out,ec)&&cas_banks_current(out)&&assets::ropa::cloth_sidecar_current(out)){cached_skater_moving_grip(profile,game_big_dir);return out;}
+        if(have.str()==profile&&skate3::io::exists(out,ec)&&cas_banks_current(out)&&assets::ropa::cloth_sidecar_current(out)){cached_skater_moving_maps(profile,game_big_dir);return out;}
         std::cout<<"DEMO skater: building the demo's skater ...\n"<<std::flush;
         if(!open_cas_live(game_big_dir)){why="no Create-A-Skater data";return {};}
         skate3::io::create_directories(out.parent_path(),ec);
@@ -3044,7 +3044,7 @@ static std::filesystem::path call_skater_model(const std::string& recipe,int tea
     std::uint64_t h=0xCBF29CE484222325ull;for(const unsigned char c:*text){h^=c;h*=0x100000001B3ull;} // FNV-1a 64 of the profile text
     std::ostringstream name;name<<recipe<<'_'<<std::hex<<std::setw(16)<<std::setfill('0')<<h<<".s3skater";
     const auto out=std::filesystem::path("private/cas/teammates")/name.str();
-    if(skate3::io::exists(out,ec)&&cas_banks_current(out)&&assets::ropa::cloth_sidecar_current(out)){cached_skater_moving_grip(*text,game_big_dir);call_skater_models()[recipe]=out;return out;}
+    if(skate3::io::exists(out,ec)&&cas_banks_current(out)&&assets::ropa::cloth_sidecar_current(out)){cached_skater_moving_maps(*text,game_big_dir);call_skater_models()[recipe]=out;return out;}
     if(!open_cas_live(game_big_dir))return {};
     skate3::io::create_directories(out.parent_path(),ec);
     const auto began=std::chrono::steady_clock::now();
@@ -3069,7 +3069,7 @@ static std::filesystem::path skater_setup_model(const std::filesystem::path& dir
     std::uint64_t h=0xCBF29CE484222325ull;for(const unsigned char c:*text){h^=c;h*=0x100000001B3ull;}
     std::ostringstream name;name<<"setup_"<<std::hex<<std::setw(16)<<std::setfill('0')<<h<<".s3skater";
     const auto out=std::filesystem::path("local/skater-setup-models")/name.str(); // a cache of built models: no game data
-    if(skate3::io::exists(out,ec)&&cas_banks_current(out)&&assets::ropa::cloth_sidecar_current(out)){cached_skater_moving_grip(*text,game_big_dir);return out;}
+    if(skate3::io::exists(out,ec)&&cas_banks_current(out)&&assets::ropa::cloth_sidecar_current(out)){cached_skater_moving_maps(*text,game_big_dir);return out;}
     if(!open_cas_live(game_big_dir))return {};
     skate3::io::create_directories(out.parent_path(),ec);
     const auto began=std::chrono::steady_clock::now();
@@ -21624,7 +21624,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                   // the window's cursor, or the scripted one (--menu-input mouse=x/y/down, the window 0..1), in UI units (720 high)
                     std::optional<std::array<float,2>> mods_pointer;bool mods_down=false,mods_right=false;float mods_wheel=0.f;
                     if(menu_test_mouse){mods_pointer=std::array{(*menu_test_mouse)[0]*menu->ui_width(),(*menu_test_mouse)[1]*720.f};mods_down=(*menu_test_mouse)[2]>0.f&&(*menu_test_mouse)[2]<1.5f;mods_right=(*menu_test_mouse)[2]>=1.5f;} // (down 2: the right button)
-                    else if(!options.hidden){const auto mouse=viewer.mouse_input();mods_pointer=mouse.pointer;mods_down=mouse.left;mods_right=mouse.right;mods_wheel=mouse.wheel;}
+                    else if(!options.hidden){const auto mouse=viewer.mouse_input();mods_pointer=mouse.pointer;mods_down=mouse.left;mods_right=mouse.right;mods_wheel=mouse.wheel;
+                        if(const auto at=logo_drop.pointer())mods_pointer=viewer.ui_point((*at)[0],(*at)[1]);} // ==== item textures ==== a picture just dropped there
                     if(menu_test_wheel!=0.f){mods_wheel+=menu_test_wheel;menu_test_wheel=0.f;}
                     menu->mods_mouse(mods_pointer,mods_down,mods_wheel);
                     menu->pb_mouse(mods_pointer,mods_down,mods_wheel); // ==== PB Leaderboard ==== the overlay's rows and buttons (open only)
@@ -27200,7 +27201,7 @@ static std::optional<std::filesystem::path> launch_player_skater(const std::vect
     std::ostringstream have;{skate3::io::ifstream in(built_from);have<<in.rdbuf();}
     std::error_code ec;
     if(have.str()==want&&skate3::io::exists(custom,ec)&&cas_banks_current(custom)&&assets::ropa::cloth_sidecar_current(custom)){ // ==== cloth / hair ==== built with its ROPA sidecar
-        cached_skater_moving_grip(want,game_big_dir);
+        cached_skater_moving_maps(want,game_big_dir);
         std::cout<<"CAS_SAVE playing the saved skater ("<<custom.string()<<")\n";return std::filesystem::absolute(custom);}
     std::cout<<"CAS_SAVE building the saved skater ...\n"<<std::flush;
     if(!open_cas_live(game_big_dir))return std::nullopt;

@@ -39,6 +39,18 @@ NO BALD SPOT IN A CAP'S OPENING (2026-12-24, branch `hat-bald-spot` from CE main
 - Joined with main 479a526d (the custom items shadowban; only HANDOFF.md clashed): ctest 273 / 273 again, the same picture to the pixel.
 - NOT checked: riding with it, online, the user's own skater.
 
+DROP ANY PICTURE ON ANY ITEM AS ITS TEXTURE (2026-12-23, branch `item-textures` from CE main a3fc87cd, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`;
+  CE New Mods session; user: "make it so i can drop any custom texture on any item just use the UV map for placement")
+- Edit Skater, Custom Logos on: a PNG / JPEG / GIF / MP4 dropped on an item of a list (its thumbnail, else the highlighted one; on Remove Item the one worn),
+  or while its Edit Clothing or Hair is open, is stretched over that item's whole UV map. The item's folds, gloss, cut-outs and logos stay; a clear part of the picture shows the item in its colour. A dropped
+  picture still joins Custom Logos too, and everywhere else in Edit Skater a drop does what it did.
+- Edit Clothing and Hair have one new row: Custom Texture (pick one from the Custom Logos grid) or, once the item has one, Remove Custom Texture. Where that makes
+  ten rows (an open jacket with styles) the Colour Code row is left out, as Brow's is.
+- It belongs to the item in all its styles, is saved with the skater and is sent online as every custom picture is (an older build shows the item plain).
+- How it works: research/CREATE_A_SKATER.md "Item textures"; players: docs/MODDING.md "Custom textures".
+- Checked: tests item_texture, item_texture_skater (hair, shoes, pants, top, deck, trucks and wheels of the default skater, built from the game data) and the
+  full ctest; a numbered grid and a clear PNG seen on that skater in a processor-drawn picture (edge to edge, letters the right way round).
+- Not checked yet: the running game (the rows, the popup, a GIF playing), online with another player.
 PLAYTEST 303110 (2026-12-24, CE main 4548460a; user: "make a playtest that can run on 3.9 and current like we did before")
 - build-dist\playtest refreshed in place, signed (build-dist\sce-release-303110.sig). Notes since v.0.5.1: build-dist\discord-303110.md (two
   messages). Not zipped, nothing pushed. Holds everything on main, the game side of tournaments and the Custom Items Shadowban too.

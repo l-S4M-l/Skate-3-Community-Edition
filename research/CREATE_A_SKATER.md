@@ -1291,3 +1291,24 @@ faster than a skater could be built: the row and its name moved with every press
 **Not done:** an item is not read ahead of time, so on a busy disk it still shows late (and quick presses pass items that never show); only
 nothing waits for it any more. The swap itself
 (13 to 25 ms on the game thread, "Item switch frame" above) is unchanged. The disc image is read through one handle, one read at a time.
+
+## Item textures (HOST, 2026-12-23; user: "make it so i can drop any custom texture on any item just use the UV map for placement")
+
+- `cac::item_texture_slot` (27, one of the host colour slots, so it is saved, undone and swapped as they are) lists item = picture
+  (`item_texture.hpp`, 64 at most). An entry holds for every wear style of the item (`same_item`) and for a T-shirt worn as an undershirt.
+  It stays with the item through a gender switch (`keep_board`). It also holds for the part the game wears in the item's place
+  (`same_textured_item`): the worn twin of a shoe or wheel (`game_twin`, going into the game) and a haircut's cut under a hat.
+- Which item a drop goes on (`texture_target`): the list's highlighted one, on Remove Item the one worn there. A drag from Explorer moves no
+  cursor in the game's window, so `CustomLogoDrop` keeps the drop's point as the menu's pointer for 0.25 s before the file is taken: the
+  highlight goes to the thumbnail it was dropped on, as under the mouse.
+- `record_profile_text` writes one line for each worn part: `stamp_png\tTexture_<slot>\t<material>\t<width>\t<height>\t0\t0\t0\t<picture>\t<revision>`.
+  A build that does not know it takes it for a stamp of a slot there is none of; its picture is sent online as every stamp_png line's is.
+  The reader drops it when the slot's part has another material (a receiver without Skate 1 draws a substitute there). The list itself is
+  not in the text (SKATE3_LOOK_TEXT).
+- `CasLiveSkater::textured_material` paints the picture over the part's diffuse map (kind 5; a PBR pack item's base colour, kind 12). The
+  sheet `load_local_cas_graphic` gives is fitted with a clear border, so the picture's own size tells where in it the picture lies.
+- The cloth, hair and alpha programs square the map and multiply it by i_modulateColor1, and read its alpha as gloss (cloth): the alpha stays the
+  item's, and the item's colour is painted into the map (its square root; a whole-item tint as it is) so it colours only what the
+  picture leaves clear. The bank's first tone is then white (`bank_tint`).
+- A GIF or MP4 plays as the moving grip does (`CasVideoPainter`, the last 16 kept). A moving deck texture goes on playing under a still
+  grip; under a moving grip it is its first frame.
