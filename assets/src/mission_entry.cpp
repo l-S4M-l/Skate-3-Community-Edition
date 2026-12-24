@@ -49,6 +49,15 @@ struct MissionEntryScreen::Movie : AptHost {
             if(method=="OutroComplete"){closing=false;return {};}
         }
         if(object.text=="_global.Audio")return {}; // Existing FE sound playback remains absent.
+        // ==== challenge proposals ==== the online sign-up (mission_entry.hpp View::online_signup): the proposed challenge's title
+        // and description, no objectives (so OnlineInitObjectives is not run), not an activity (825A9C98: the freeskate type is
+        // none), the accepting mode, who proposed it and the seconds left
+        if(method=="Online_SignUp_GetTitle")return AptValue::of(model.title);
+        if(method=="Online_SignUp_GetDescription")return AptValue::of(model.description);
+        if(method=="Online_SignUp_IsObjectivesEnabled"||method=="Online_Signup_IsActivity")return AptValue::of(false);
+        if(method=="Online_Signup_GetCurrentMode")return AptValue::of(1); // challenge_info.mOnlineSignupAcceptingMode
+        if(method=="Online_Signup_GetGamertag")return AptValue::of(model.online_gamertag);
+        if(method=="Online_Signup_GetCurrentTime")return AptValue::of(std::max(0,model.online_seconds));
         if(method=="GetSignUpTitle"||method=="SignUp_GetChallengeTitle"||method=="SignUpHUD_GetChallengeName")return AptValue::of(model.title);
         if(method=="GetSignUpDescription")return AptValue::of(model.description);
         if(method=="CanSignUpToChallenge")return AptValue::of(model.can_accept);
@@ -90,6 +99,12 @@ struct MissionEntryScreen::Movie : AptHost {
         if(object.text=="_global.FELanguage"&&method=="GetLocalizedFormatNumberString")return AptValue::of(std::to_string(static_cast<int>(arg(0).to_number())));
         missing.insert(object.text+"."+std::string(method));return {};
     }
+    // ==== challenge proposals ==== the online sign-up's "Expires in:" (SetState(41) = mState_Online_SignUp_Timer:
+    // challenge_info.UpdateOnlineSignUpTimer), once the poster stands in state 40
+    void online_timer(){
+        if(is_overlay||!ready||closing||state!=40)return;
+        const AptValue args[]={AptValue::of(41)};player->call_method(screen,"SetState",args);player->flush_actions();
+    }
     void update(double seconds,int requested){
         const double dt=std::max(1u,player->milliseconds_per_frame())/1000.0;clock+=seconds;
         for(int n=0;clock>=dt&&n<16;++n){clock-=dt;player->advance();}
@@ -126,14 +141,18 @@ AptPlayer* MissionEntryScreen::poster_player() const{return poster_->player.get(
 AptPlayer* MissionEntryScreen::overlay_player() const{return overlay_->player.get();}
 void MissionEntryScreen::update(double seconds){
     const auto view=model_.view;
-    if(view==MissionEntryModel::View::confirmation&&previous_!=view)poster_->restart();
-    if(previous_==MissionEntryModel::View::confirmation&&view!=previous_){poster_->closing=true;poster_->player->root().goto_label("outro",true);poster_->player->flush_actions();}
+    // ==== challenge proposals ==== the poster is up for a sign-up (confirmation) and for a proposed challenge (online_signup)
+    const auto poster_view=[](MissionEntryModel::View v){return v==MissionEntryModel::View::confirmation||v==MissionEntryModel::View::online_signup;};
+    if(poster_view(view)&&previous_!=view)poster_->restart();
+    if(poster_view(previous_)&&!poster_view(view)){poster_->closing=true;poster_->player->root().goto_label("outro",true);poster_->player->flush_actions();}
     overlay_->update(seconds,view==MissionEntryModel::View::nearby?1:view==MissionEntryModel::View::dmo?4:0); // 4 = kActionOverlayState_DMOGrab
-    if(view==MissionEntryModel::View::confirmation||poster_->closing)poster_->update(seconds,model_.picking?30:20); // 30 = mState_Teammate_Selection
+    if(poster_view(view)||poster_->closing)poster_->update(seconds,view==MissionEntryModel::View::online_signup?40:model_.picking?30:20); // 40 = mState_Online_SignUp, 30 = mState_Teammate_Selection
+    if(view==MissionEntryModel::View::online_signup){online_clock_+=seconds;if(online_clock_>=.24){online_clock_=0;poster_->online_timer();}} // FE state 41's update (82634D38)
+    else online_clock_=0;
     previous_=view;
 }
 void MissionEntryScreen::render(std::vector<render::UiVertex>& vertices,std::vector<render::UiBatch>& batches)const{
-    if(model_.view==MissionEntryModel::View::confirmation||poster_->closing)poster_->player->render(vertices,batches);
+    if(model_.view==MissionEntryModel::View::confirmation||model_.view==MissionEntryModel::View::online_signup||poster_->closing)poster_->player->render(vertices,batches);
     else if(model_.view==MissionEntryModel::View::nearby||model_.view==MissionEntryModel::View::dmo)overlay_->player->render(vertices,batches);
 }
 std::vector<std::u16string> MissionEntryScreen::visible_texts()const{
@@ -143,7 +162,7 @@ std::vector<std::u16string> MissionEntryScreen::visible_texts()const{
         if(visible&&clip.is_text())out.push_back(clip.text());
         clip.for_each_child([&](const AptInstance& child){self(self,child,visible);});
     };
-    if(model_.view==MissionEntryModel::View::confirmation||poster_->closing)collect(collect,poster_->player->root(),true);
+    if(model_.view==MissionEntryModel::View::confirmation||model_.view==MissionEntryModel::View::online_signup||poster_->closing)collect(collect,poster_->player->root(),true);
     else if(model_.view==MissionEntryModel::View::nearby||model_.view==MissionEntryModel::View::dmo)collect(collect,overlay_->player->root(),true);
     return out;
 }

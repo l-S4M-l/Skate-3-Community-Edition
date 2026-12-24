@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// ==== online ==== The challenge a Skate 2 port console runs for a Skate 3 online game of type S.K.A.T.E. (4), Spot Battle (53)
-// or Hall of Meat (31), built at run time from the user's two installs (Skate 2's data\db\db.big, Skate 3's db.big): SKATE 2's
+// ==== online ==== The challenge a Skate 2 port console runs for a Skate 3 online game of type S.K.A.T.E. (4), Spot Battle (53),
+// Hall of Meat (31, its battles 33) or Death Race (19), built at run time from the user's two installs (Skate 2's data\db\db.big, Skate 3's db.big): SKATE 2's
 // state graph of a template challenge out of ChallengeCore.vlt, with the Skate 3 game's data grafted into the template's records
 // and the Rust port's script fixes, exactly as the Skate 2 Rust port builds it (skate2-core src/skate3/skate3.rs
 // graft_online_challenges / ONLINE_GRAFTS, challenge/attrib_db.rs graft + Attribute lookup, challenge/runtime.rs
@@ -48,12 +48,16 @@ private:
     int dlc_vaults_ = 0;
 };
 
-// The Skate 3 game types the Rust port grafts onto a Skate 2 template (this file: the three that run a Skate 2 graph).
+// The Skate 3 game types the Rust port grafts onto a Skate 2 template (this file: those that run a Skate 2 graph).
 struct Skate2OnlineTemplate {
-    int game_type;          // Skate 3 eChallengeTypes: 4, 53, 31
-    int net_type;           // the wire challenge_type: 5, 0, 7
+    int game_type;          // Skate 3 eChallengeTypes: 4, 53, 31, 33, 19
+    int net_type;           // the wire challenge_type: 5, 0, 7, 7, 6
     const char* template_name;
 };
+// The Skate 2 eChallengeTypes a grafted game runs as (its template's; the Rust port's net_challenge_type): what the script asks
+// (Challenge.GetChallengeType: Skate 2's setup compares it with HallOfMeat) and what picks the facts' scope. Spot Battle 53 is Own the
+// Spot 9, a Hall of Meat battle 33 is Hall of Meat 31.
+constexpr int skate2_challenge_type(int game_type) { return game_type == 53 ? 9 : game_type == 33 ? 31 : game_type; }
 
 // One field of a built record, for listings.
 struct Skate2FieldReport {
@@ -87,7 +91,7 @@ struct Skate2OnlineChallenge {
 // Builds the challenge the Rust port runs for the Skate 3 game `skate3_challenge_name`. `skate3_db_big` is the db.big the
 // ChallengeDatabase was opened from (its challenge_local_data_framework.vlt names the shared local records). `has_english_title`
 // decides the Title graft (Skate 3's Title id when it has non-empty English text, else the global TemplateTitle id); without it
-// the game's own Title is taken. nullopt and `error` when the game is not one of the three types or a record is missing
+// the game's own Title is taken. nullopt and `error` when the game is not one of the types above or a record is missing
 // (the Rust port then leaves the game out of the menus).
 std::optional<Skate2OnlineChallenge> build_skate2_online_challenge(std::shared_ptr<const Skate2Database> skate2, const ChallengeDatabase& skate3,
                                                                    const std::filesystem::path& skate3_db_big, std::string_view skate3_challenge_name,
@@ -95,20 +99,20 @@ std::optional<Skate2OnlineChallenge> build_skate2_online_challenge(std::shared_p
                                                                    const std::function<bool(std::string_view title_id)>& has_english_title = {});
 
 // A Skate 3 game the Rust port offers online over a Skate 2 script (skate3.rs online_spots and the local-data retain), for the
-// grafted types: S.K.A.T.E. 4, Spot Battle 53, Hall of Meat 31 (the hom_challenge games: hom_*_sp, hom_indu_03 ...; Skate 3's
-// type 33 hall_of_meat games are not offered) and Death Race 19 (listed; not built here).
+// grafted types: S.K.A.T.E. 4, Spot Battle 53, Hall of Meat 31 (the hom_challenge games: hom_*_sp, hom_indu_03 ...) and 33 (Skate 3's
+// battles: hom_univ_01, hom_indu_01_ol ...; that port offers them since 0.3.9) and Death Race 19.
 struct Skate2OnlineGame {
     std::string name;          // the Skate 3 challenge (challenges.Name)
     std::uint64_t key{};       // the wire key: Attrib::StringHash64(name), the challenges collection key
-    int game_type = -1;        // Skate 3 eChallengeTypes 4 / 53 / 31 / 19
-    int net_type = -1;         // wire challenge_type 5 / 0 / 7 / 6
+    int game_type = -1;        // Skate 3 eChallengeTypes 4 / 53 / 31 / 33 / 19
+    int net_type = -1;         // wire challenge_type 5 / 0 / 7 / 7 / 6
     std::string location;      // global data Location (a global locator of the district)
     std::string district;      // the district stream whose global_locators hold it: DIST_University / DIST_DownTown / DIST_Industrial
     std::string title_id;      // global data Title
-    bool buildable = false;    // build_skate2_online_challenge supports the type (4, 53, 31)
+    bool buildable = false;    // build_skate2_online_challenge supports the type
 };
 // Filters, in the Rust port's order: a LEAF challenges collection; its GlobalData resolves; global Online is true; ChallengeType
-// in ONLINE_GAME_TYPES (only the four above here); global Location is a locator of one of the three districts' own
+// in ONLINE_GAME_TYPES (only the five above here); global Location is a locator of one of the three districts' own
 // global_locators (<data>/content/global_locators/<group>/<stream>/*.rx2; parks, skate school, DLC excluded); Title not "###...";
 // data/db/challenge_local_data/<Name>.vlt is in db.big. One per key, sorted by name (the Rust port sorts by English title).
 std::vector<Skate2OnlineGame> skate2_online_games(const ChallengeDatabase& skate3, const std::filesystem::path& skate3_db_big,

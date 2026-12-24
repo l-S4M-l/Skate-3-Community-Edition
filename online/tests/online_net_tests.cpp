@@ -425,6 +425,14 @@ void protocol() {
     for (const char* name : {"", "   ", "Skater", "skater", "SKATER", "  sKaTeR ", "Rob!", "---"}) check(!own_nickname(name), std::string("not the player's own nickname: ") + name);
     check(own_nickname("Skater1") == "Skater1" && own_nickname("The Skater") == "The Skater" && own_nickname(" Rob  ") == "Rob" && own_nickname("Rob") == "Rob", "the player's own nickname, the spaces around it off");
     check(valid_chat("hi") && valid_chat(std::string(CHAT_CHARACTERS, 'x')) && !valid_chat(std::string(CHAT_CHARACTERS + 1, 'x')) && !valid_chat("") && !valid_chat(" hi") && !valid_chat("hi\nthere"), "chat lines");
+    {   // The letters past ASCII, as protocol.rs takes them: two bytes and one character each.
+        std::string longest;
+        for (std::size_t i = 0; i < CHAT_CHARACTERS; ++i) longest += "\xC3\xA4";
+        check(valid_chat("hyv\xC3\xA4\xC3\xA4 y\xC3\xB6t\xC3\xA4") && valid_chat(longest) && !valid_chat(longest + "x"), "chat letters");
+        for (const char* line : {"sm\xC3\xA5", "\xC3\x97", "\xD1\x8F", "a\xCC\x88", "\xF0\x9F\x98\x80", "\xC2\xA0hi", "hi\x7F", "hi\xC3", "\xC3hi", "\xE4", "\xA4"})
+            check(!valid_chat(line), std::string("not a chat line: ") + line);
+        check(CHAT_LETTERS.size() == 45, "the letters of protocol.rs CHAT_LETTERS");
+    }
     // Messages as the Rust port encodes them (protocol.rs).
     check(client_message::hello("Rob", "v1") == Bytes({0, 3, 'R', 'o', 'b', 2, 'v', '1', 0}), "Hello (protocol 20: no hardware IDs = a count of 0)");
     check(client_message::game_request(request::KICK_PLAYER, 77) == Bytes({5, 4, 77, 0, 0, 0, 0, 0, 0, 0}), "GameRequest");
@@ -632,6 +640,28 @@ void protocol_19() {
     check(std::string(server_message_name(ServerMessage::Kind::LobbyCode)) == "LobbyCode", "LobbyCode's name");
     check(client_message::enter_challenge() == Bytes{26}, "Enter Challenge is client message 26");
     check(client_message::join_by_code(482'913) == Bytes{27, 0x61, 0x5e, 0x07, 0x00}, "Join By Code is client message 27: the code");
+    // Challenge proposals (PC port addition): client message 28 and server message 33, as skate2-net's protocol.rs codes them.
+    check(client_message::challenge_proposal(challenge_proposal::READY, 0, 0, 0) == Bytes{28, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+          "a challenge proposal's READY is client message 28");
+    check(client_message::challenge_proposal(challenge_proposal::ACCEPT, 7, challenge::SKATE, 0x34) == Bytes{28, 1, 7, 0, 0, 0, 5, 0x34, 0, 0, 0, 0, 0, 0, 0},
+          "a vote names the proposal: kind, id, type, key");
+    const Bytes proposed_wire{33, 2, 3, 0, 0, 0, 5, 0x34, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0x98, 0x3a, 0, 0};
+    const auto proposed = decode_server_message(proposed_wire);
+    check(proposed && proposed->kind == ServerMessage::Kind::ChallengeProposal && proposed->code == challenge_proposal::BROADCAST && proposed->proposal == 3 &&
+              proposed->challenge_type == challenge::SKATE && proposed->challenge_key == 0x34 && proposed->user_id == 6 && proposed->value == challenge_proposal::VOTE_MS,
+          "ChallengeProposal is server message 33: kind, id, type, key, user, value");
+    for (const std::uint8_t kind : {challenge_proposal::PROPOSE, challenge_proposal::READY}) {
+        Bytes wrong = proposed_wire;
+        wrong[1] = kind;
+        check(!decode_server_message(wrong), "the server sends no PROPOSE and no READY");
+    }
+    Bytes wrong_type = proposed_wire;
+    wrong_type[6] = challenge::COUNT;
+    check(!decode_server_message(wrong_type), "a proposal of no challenge type is malformed");
+    Bytes short_wire = proposed_wire;
+    short_wire.pop_back();
+    check(!decode_server_message(short_wire), "a cut ChallengeProposal is malformed");
+    check(std::string(server_message_name(ServerMessage::Kind::ChallengeProposal)) == "ChallengeProposal", "ChallengeProposal's name");
     check(lobby_code::valid(100'000) && lobby_code::valid(999'999) && !lobby_code::valid(99'999) && !lobby_code::valid(1'000'000), "lobby codes are six digits");
     check(play_now::REFUSED == 5 && play_now::TOO_MANY_TRIES == 6 && play_now::BUSY == 7 && leave::KICKED_FOR_ITEMS == 12, "the new codes");
 }
@@ -1695,6 +1725,19 @@ void hardware_ids() {
     check(hello == expected, "Hello with hardware IDs");
 }
 
+// A tick's facts wait for the run of replay frames, and never fall behind what the game says after them.
+void outbox() {
+    const auto message = [](std::uint8_t kind) { return Bytes{kind}; };
+    Outbox out;
+    check(out.empty() && out.take_with({message(9)}) == std::vector<Bytes>{message(9)}, "with nothing waiting a message goes alone");
+    out.add(message(1));
+    out.add(message(2));
+    check(!out.empty() && out.take_with({message(3), message(4)}) == std::vector<Bytes>{message(1), message(2), message(3), message(4)}, "what waits goes first, in order");
+    check(out.empty() && out.take_with({}).empty(), "and once");
+    out.add(message(5));
+    check(out.take_with({}) == std::vector<Bytes>{message(5)}, "a tick without messages takes it too");
+}
+
 // ==== tournament ==== the server's own bytes (skate2-net's encoder, branch tournament): the state's fields, the refusal and every
 // command; cut short or with a byte too many they are refused.
 void tournaments() {
@@ -1736,6 +1779,7 @@ void tournaments() {
 }
 
 int main(int argc, char** argv) {
+    outbox();
     audio_records();
     spectate_cycle();
     remote_looks();

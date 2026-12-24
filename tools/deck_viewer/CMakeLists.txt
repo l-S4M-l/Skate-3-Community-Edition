@@ -933,6 +933,8 @@ add_custom_command(TARGET skate3_deck_viewer POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/modding/data/glow-paint"
           "$<TARGET_FILE_DIR:skate3_deck_viewer>/mods/graphics-overhaul/glow-paint")
 # Its shipped presets and their skies (modding/data/graphics-overhaul): mods/graphics-overhaul/looks, the same fallback.
+# The folder is made anew: a preset renamed or removed since the last build would stay beside its new file.
 add_custom_command(TARGET skate3_deck_viewer POST_BUILD
+  COMMAND "${CMAKE_COMMAND}" -E rm -rf "$<TARGET_FILE_DIR:skate3_deck_viewer>/mods/graphics-overhaul/looks"
   COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/modding/data/graphics-overhaul"
           "$<TARGET_FILE_DIR:skate3_deck_viewer>/mods/graphics-overhaul/looks")

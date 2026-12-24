@@ -242,8 +242,6 @@ public:
     virtual std::string trick_hal(int scorable) const { return trick_name(scorable); }
     virtual std::string trick_gesture(int scorable) const { (void)scorable; return "none"; }
     virtual int trick_index(int scorable) const = 0;           // TrickScoringSettings::LookupTrick
-    // The player's current trick for Skate.MatchedPattern / UpdateAttemptItem: scorable id (+9840) and flip-in flags.
-    virtual std::optional<std::pair<int, bool>> last_trick(int id) const = 0;
     virtual double random(double lo, double hi) = 0;            // Sk8::IRandom::GetRandom
     virtual void session_marker(bool set) = 0;
     virtual void reset_dmos() = 0;
@@ -284,7 +282,7 @@ public:
     // Sk8::Score::HasPatternMatched(frame, 0): in_sequence ? current[0] || (sequence_completed && finished[0]) : the latter.
     virtual bool pattern_matched(int) const { return false; }
     // The physics' trick pattern 0 (scoring.patterns): armed with one EXACT_TRICK item by AddTrickToAlreadyBeenDoneList,
-    // off with Skate.ChallengeCompleted. Every simulated skater (here: the local one) matches its lines against it.
+    // off with Skate.ChallengeCompleted, on either game's graph. Every simulated skater (here: the local one) matches its lines against it.
     virtual void trick_pattern(bool /*active*/, int /*trick_index*/) {}
     // ChallengeManager.SetManualsAreConnectors(on, player): that player's row (its scoring's manual connector rule; the game
     // applies the local skater's).
@@ -419,7 +417,6 @@ public:
     int trick_type(int scorable) const override;
     std::string trick_name(int scorable) const override;
     int trick_index(int scorable) const override { return scorable; }
-    std::optional<std::pair<int, bool>> last_trick(int id) const override;
     double random(double lo, double hi) override;
     void session_marker(bool) override {}
     void reset_dmos() override {}
