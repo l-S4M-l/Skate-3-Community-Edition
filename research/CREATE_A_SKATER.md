@@ -1314,6 +1314,9 @@ nothing waits for it any more. The swap itself
 - The cloth, hair and alpha programs square the map and multiply it by i_modulateColor1, and read its alpha as gloss (cloth): the alpha stays the
   item's, and the item's colour is painted into the map (its square root; a whole-item tint as it is) so it colours only what the
   picture leaves clear. The bank's first tone is then white (`bank_tint`).
+- Hair (cac_hair): colour = (light * i_modulateColor1 + strand highlight * i_modulateColor2) * map squared, so the colour painted into the
+  map would dim the highlight too, most of what dark hair shows: `bank_tint` divides the second tone by the first. `item_texture_frame`
+  aims at 80 % of a cut's height; at half of it the front is the face and the nearest hair the back of the cut (so on 74 of 76 cuts).
 - A GIF or MP4 plays as the moving grip does (`CasVideoPainter`, the last 16 kept). A moving deck texture goes on playing under a still
   grip; under a moving grip it is its first frame.
 - On top of the item's texture, not instead of it (2026-12-24; user: "why does it just swap the texture ... move it around the exisiting
@@ -1325,5 +1328,9 @@ nothing waits for it any more. The swap itself
   leg / one shoe) and which way right and up run there, so the sticks move the picture as seen; `place_item_texture` paints it (mip chain
   from `grip_picture`). The map is enlarged to 2048 (1024 for the board, for a moving picture and while the sticks move it,
   `FeState::grip_still`); a move repaints the shown map in place (`CasLiveSkater::retinted`), no rebuild.
+- A move is one step a tick and paints the picture alone: `placed_under` keeps the item's map without it (one per map size), and
+  `patch_character_maps` knows where every part's base map is (`character_maps`; before 2026-12-24 the deck's only, so each step on any
+  other item rebuilt the skater, user: "why does it stutter when moving it"). Intel UHD 770, 1280x720, a tee: a frame with a step
+  35.6 -> 16.4 ms, one without 15.4; the painting itself about 0.6 ms (7 ms for the first step and for the sharp map after it).
 - Limits: it lies on the UV map, so a seam cuts it and it goes on wherever the map goes on; one leg / one shoe gets it,
   both where they share the map.

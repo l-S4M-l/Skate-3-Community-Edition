@@ -41,6 +41,19 @@ HD TEXTURES: A PACK LOCKED TO THE PLAYER'S OWN GAME FILES, THE WHOLE GAME (2026-
 - Next, on the user's word: merge the current CE main in, build and test, then into main. The .sce only opens in a build with this branch. One file
   of a GitHub release may have at most 2 GB, so the pack would have to be split or go elsewhere.
 - State: NOT merged, not pushed. No game texture is in the repo; the work files are in `.CLAUDE WORKSPACES\hd-textures-work`.
+ITEM PICTURES MOVE SMOOTHLY (2026-12-24, branch `item-textures`, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`; CE New Mods session; user:
+  "it works but its pretty like skippy like why does it stutter when moving it")
+- Every step rebuilt the whole skater, on every item but the deck: `patch_character_maps` only knew where the deck's base map was. It knows every
+  part's now. A step comes every tick (was every second one) and paints the picture alone over the kept map. How: research/CREATE_A_SKATER.md.
+- A tee on the Intel chip, 1280x720, other builds running: a frame with a step 35.6 -> 16.4 ms, one without 15.4; 235 steps where there were 67.
+- Playtest 931377 still stutters.
+- Checked: ctest 277 / 277 with CE main a754223d in; hidden runs: tee and deck timed old against new; save and reopen (placed, and a skater saved by
+  148180), trucks, wheels, two Skate 2 tees, a Skate 1 tee, a drop on a thumbnail that is not highlighted.
+- One 82 ms frame on the first move after the start, not on later ones; not the painting. Left alone.
+- Hair, broken in 931377: the picture started on the BACK of nearly every cut (at mid height the front is the face), and dark hair went near
+  black (the hair program multiplies the highlight by the map as well, so the painted colour counted twice). Both fixed. Seen in hidden runs:
+  the short cut, Slicked Back, Mohawk, Emo Long; moved, sized, X Cover, style switched and back. ctest 277 / 277.
+- NOT checked: hair cuts under a hat (it starts on their back, all that shows is back and sides), Skate 1 / 2 hair, online with a second player.
 THE HDR PAGE WENT WHEN A MOD WAS SWITCHED (2026-12-24, branch `settings-pages-kept` from CE main 63fdcfcc; user: "how did you remove hdr
   wtf?? the option is gone")
 - `ModManager::register_mods_screen` emptied the whole settings registry and put back only the mods' pages: after a mod's switch or a preset saved,
@@ -73,7 +86,7 @@ ITEM PICTURES ARE PLACED ON THE ITEM, AS ON THE CUSTOM TEES (2026-12-24, branch 
 - An item colour brighter than white (the white preset) is no longer cut at 1 where the picture is painted: a white tee went grey under one (148180 too).
 - Checked: ctest 277 / 277; hidden runs on the Intel chip: a white tee (move, size, turn, cover, place, reset, the rows, the grid), beanie, pants, plaid
   shirt, hockey jersey, a Marquee pro's tee, shoes, deck, a GIF; the look line passes `online::checked_profile_text`.
-- NOT checked: online with another player, a real drag from Explorer (the runs hand the game a file), save and reopen, hair, trucks, wheels, Skate 1 / 2 items.
+- NOT checked: online with another player, a real drag from Explorer (the runs hand the game a file). The rest: the entry above.
 - A second picture dropped while Adjust is open only joins Custom Logos (B Change Graphic picks it).
 PLAYTEST 148180 (2026-12-24, CE main e76dad64; user: "make sure everything finished is in main merge any upstream shi then rebuild
   playtest just update the notes dont write new ones"). Replaces 303110, which never went out.
