@@ -359,6 +359,22 @@ int main(int argc, char** argv) try {
         check(!wrapper, "the Freeskate tab has no Skate 3 DLC list");
         check(maloof && zen && maloof < zen, "each Skate 3 DLC world is a list of its own, sorted by title");
     }
+    { // On a 0.3.8 server the games 0.3.9 began to share are this port's own again; everything else stays as it is.
+        namespace nc = op::net::challenge;
+        const auto game = [](const char* name, std::uint64_t key, std::uint8_t net_type, int game_type, bool skate2, bool skate2_own = false) {
+            op::ChallengeInfo c{name, key, net_type};
+            c.game_type = game_type, c.skate2 = skate2, c.skate2_own = skate2_own;
+            return c;
+        };
+        const std::vector<op::ChallengeInfo> own{game("revert", 1, nc::OWN_THE_SPOT, 0, false), game("manual", 2, nc::OWN_THE_SPOT, 0, false), game("battle", 3, nc::HALL_OF_MEAT, 0, false),
+                                                 game("race", 4, nc::DEATH_RACE, 0, false), game("one_up", 5, nc::ONE_UP, 0, false)};
+        const std::vector<op::ChallengeInfo> now{game("revert", 11, nc::OWN_THE_SPOT, 53, true), game("manual", 12, nc::OWN_THE_SPOT, 53, true), game("battle", 13, nc::HALL_OF_MEAT, 33, true),
+                                                 game("spot", 16, nc::HALL_OF_MEAT, 31, true), game("race", 14, nc::DEATH_RACE, 19, true), game("one_up", 5, nc::ONE_UP, 0, false),
+                                                 game("s2_race", 17, nc::DEATH_RACE, 19, false, true), game("s2_skate", 18, nc::SKATE, 4, false, true)};
+        std::vector<std::uint64_t> before;
+        for (const auto& c : op::challenges_before_039(now, own, {"revert"})) before.push_back(c.key);
+        check(before == std::vector<std::uint64_t>{1, 12, 3, 16, 4, 5, 18}, "a 0.3.8 server's challenges");
+    }
     if (!failures) std::cout << "online_places_tests: all passed (" << places << " locations, " << skate1 << " of Skate 1)\n";
     return failures ? 1 : 0;
 } catch (const std::exception& error) {

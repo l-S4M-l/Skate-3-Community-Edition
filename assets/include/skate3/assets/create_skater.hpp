@@ -96,6 +96,7 @@ struct Part {
     bool head_mask = false;
     bool flag(Flag f) const { return flags[f] != 0 && flags[f] != missing8; }
 };
+bool takes_program_tint(const Part&); // HOST: its colour is a character program's tint (tint_colour); false: seen as picked
 // ==== cigarette smoke ==== (HOST) the Props cigarette (Dan Drehobl's marquee prop dan_drehobl__cigarette_prop, model 534d024e704b62be in
 // marquee.big's cas_db): its Edit Clothing has the Smoke row (Record::smoke)
 bool is_smoking_prop(const Part&);
@@ -315,7 +316,8 @@ struct CasSession {
     bool set_source(CosmeticSource source, bool on);
     // FrontEndState_CaC+6144 (the pending swap op, set by WearPart / RemovePart / SetColourForZone ..., cleared by FECASCallback
     // 0x825FAAF0 once the new skater is displayed): until then ReceiveInput takes every key, OnUpdate skips the turn / morph /
-    // adjust rows and a preview fire is dropped. The host reports the revision on screen.
+    // adjust rows and a preview fire is dropped. The host reports the revision on screen. ==== item scrolling ==== (HOST) here only
+    // the sliders, the typed colours and Finish wait for it: the keys go through and previews fire (CreateSkaterScreen::on_input).
     std::uint64_t swap_revision = 0, shown_revision = 0;
     bool swapping() const { return swap_revision > shown_revision; }
     std::vector<const cac::Collection*> brands; // FrontEndState_CaC+6128: the leaf sponsor collections by key (ctor GetCollections)
@@ -656,11 +658,12 @@ private:
     std::vector<int>& gesture_list_ = s_.fe.gesture_list;
     int& preset_ = s_.fe.preset;
     bool preview_pending_ = false; double preview_timer_ = 0.0; // +7232 / +7236
+    bool finish_waits_ = false; // ==== item scrolling ==== Finish's Yes, given while the last pick is still being built
     bool morph_sound_ = false;       // +6785
     mutable std::array<float, 3> hsv_{0.f, 0.f, 1.f}; // ==== hex colours ==== the sliders (hue, saturation, brightness 0..1)
     mutable int hsv_slot_ = -1;
     mutable std::string hsv_for_;    // the record colour hsv_ stands for
-    struct { int slot = -1; std::string name; std::array<float, 3> seen{}; } picked_; // the last picked colour, exact (picked_name)
+    struct { int slot = -1; std::string name; std::array<float, 3> seen{}; bool program = false; } picked_; // the last picked colour, exact (picked_name)
     bool hsv_dirty_ = false;         // moved, not yet in the record
     int hsv_ticks_ = 0;              // ticks moved since the last commit
     std::optional<std::pair<int, std::string>> typed_hex_; // slot, the accepted text (applied once the popup has closed)

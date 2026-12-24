@@ -202,6 +202,66 @@ void test_retail_flow() {
                 require(std::find(rows.begin(),rows.end(),std::string("OnlineStartChallenge"))==rows.end(),"a tournament: the server starts its matches");
             }
         }
+        // ==== online 0.3.7 ==== Enter Challenge: the Multiplayer column's first row (above End Challenge and PBs) while the game offers
+        // it, with Start Challenge's icon, the quit row still within the movie's eight rows; no such row otherwise
+        for(const char* key:{"ONLINE_FREESKATE","ONLINE_CHALLENGE"})if(tables.mode(key)){
+            CrossbarMenuModel online(tables,loc.get(),key);
+            require(tab_with(online,"EnterChallenge")<0,"online: no Enter Challenge row unless the game offers it");
+            for(const bool host:{false,true})for(const bool end:{false,true})for(const bool pbs:{false,true}){
+                online.facts.online_host=host;online.facts.online_end=end;online.facts.pbs_available=pbs;online.facts.online_enter=true;
+                const int t=tab_with(online,"EnterChallenge");
+                require(t>=0,"online: an Enter Challenge row while the game offers it");
+                const auto rows=rows_of(online,t);
+                require(rows.front()=="EnterChallenge"&&std::count(rows.begin(),rows.end(),std::string("EnterChallenge"))==1,"online: Enter Challenge is the column's first row, once");
+                require(!end||(rows.size()>1&&rows[1]=="EndChallenge"),"online: End Challenge right under Enter Challenge");
+                require(online.item_enabled(0,t)&&online.option_name(0,t)==u"Enter Challenge","online: the Enter Challenge row reads so and can be picked");
+                if(const auto* start=tables.item("OnlineStartChallenge"))require(online.option_item(0,t)->icon==start->icon,"online: Enter Challenge has Start Challenge's icon");
+                const auto quit=std::find_if(rows.rbegin(),rows.rend(),[](const std::string& n){return n=="QuitSession"||n=="LeaveChallenge";});
+                require(quit==rows.rend()||static_cast<std::size_t>(rows.rend()-quit-1)<8,"online: the quit row is within the movie's eight rows under Enter Challenge");
+                online.facts.online_enter=false;
+                require(tab_with(online,"EnterChallenge")<0,"online: the Enter Challenge row goes with the offer");
+            }
+            std::cout<<"crossbar "<<key<<": Enter Challenge leads the Multiplayer column while offered\n";
+        }
+        // ==== challenge proposals ==== Host Actions' lines (kind 2): TU3's Allow / Disable Challenge Proposals first while the game's
+        // server has proposals (the line reads what A does next), then the privacy line, Custom Physics (a server with it), the lobby code; the lines' indices
+        // are the facts' (the host's sub_option_selected reads the same)
+        for(const char* key:{"ONLINE_FREESKATE","ONLINE_CHALLENGE"})if(tables.mode(key)){
+            CrossbarMenuModel online(tables,loc.get(),key);online.facts.online_host=true;
+            const int t=tab_with(online,"HostOptions");
+            require(t>=0,"online: the host has a Host Actions row");
+            for(const int step:{1,-1})for(int i=0;i<online.num_menus()&&online.current_menu_index()!=t;++i)online.move_menu(step);
+            for(const int step:{1,-1})for(int i=0;i<online.num_options(t)&&!(online.current_item()&&online.current_item()->name=="HostOptions");++i)online.move_option(step);
+            require(online.current_item()&&online.current_item()->name=="HostOptions"&&online.sub_option_kind()==2,"online: Host Actions has the host options (kind 2)");
+            require(online.facts.online_proposals_row()==-1&&online.facts.online_privacy_row()==0&&online.facts.online_code_row()==-1,"online: without proposals or a code Host Actions is the privacy line");
+            require(online.num_sub_options()==1&&online.sub_option_name(0)==online.localize("ID_ONLINE_HUB_MAKE_PRIVATE_SLOT"),"online: the privacy line alone on a server without proposals");
+            online.facts.online_proposals=1;
+            require(online.num_sub_options()==2&&online.sub_option_name(0)==online.localize("ID_CROSSBAR_DENY_PROPOSALS")&&online.sub_option_name(1)==online.localize("ID_ONLINE_HUB_MAKE_PRIVATE_SLOT"),
+                    "online: proposals allowed: Disable Challenge Proposals, then the privacy line");
+            online.facts.online_proposals=2;online.facts.online_private=true;online.facts.online_code=123456;
+            require(online.facts.online_proposals_row()==0&&online.facts.online_privacy_row()==1&&online.facts.online_code_row()==2,"online: proposals, privacy, lobby code in that order");
+            require(online.num_sub_options()==3&&online.sub_option_name(0)==online.localize("ID_CROSSBAR_ALLOW_PROPOSALS")&&online.sub_option_name(1)==online.localize("ID_ONLINE_HUB_MAKE_PUBLIC_SLOT")
+                    &&online.sub_option_name(2).find(u"123456")!=std::u16string::npos,"online: proposals off: Allow Challenge Proposals, Make Session Public, the lobby code");
+            require(!online.sub_option_name(0).empty()&&online.sub_option_name(0)!=online.sub_option_name(1),"online: the proposals line has a label of its own");
+            online.facts.online_proposals=0;
+            require(online.facts.online_privacy_row()==0&&online.facts.online_code_row()==1&&online.num_sub_options()==2&&online.sub_option_name(1).find(u"123456")!=std::u16string::npos,
+                    "online: without proposals the lobby code is the second line, as before");
+            online.facts.online_custom_physics=0; // ==== custom physics ==== under the privacy line, with the proposals line and without
+            require(online.facts.online_physics_row()==1&&online.facts.online_code_row()==2&&online.num_sub_options()==3&&online.sub_option_name(1)==u"Allow Custom Physics"
+                    &&online.sub_option_name(2).find(u"123456")!=std::u16string::npos,"online: privacy, Custom Physics, the lobby code");
+            online.facts.online_proposals=1;online.facts.online_custom_physics=1;
+            require(online.facts.online_proposals_row()==0&&online.facts.online_privacy_row()==1&&online.facts.online_physics_row()==2&&online.facts.online_code_row()==3
+                    &&online.num_sub_options()==4&&online.sub_option_name(0)==online.localize("ID_CROSSBAR_DENY_PROPOSALS")&&online.sub_option_name(1)==online.localize("ID_ONLINE_HUB_MAKE_PUBLIC_SLOT")
+                    &&online.sub_option_name(2)==u"Disable Custom Physics"&&online.sub_option_name(3).find(u"123456")!=std::u16string::npos,
+                    "online: proposals, privacy, Custom Physics, the lobby code");
+            require(online.facts.online_tournament_row()==-1,"online: no Start a Tournament unless the game offers it");
+            online.facts.tournament_offered=true; // ==== tournament ==== the last line, whatever is above it
+            require(online.facts.online_tournament_row()==4&&online.num_sub_options()==5&&online.sub_option_name(4)==u"Start a Tournament"&&online.sub_option_name(3).find(u"123456")!=std::u16string::npos,
+                    "online: Start a Tournament under the lobby code");
+            online.facts.online_proposals=0;online.facts.online_custom_physics=-1;online.facts.online_code=0;
+            require(online.facts.online_tournament_row()==1&&online.num_sub_options()==2&&online.sub_option_name(1)==u"Start a Tournament","online: Start a Tournament under the privacy line alone");
+            std::cout<<"crossbar "<<key<<": Host Actions lists the proposals line first while the server has proposals\n";
+        }
         // (user 2026-12-19: "make the pb leaderboard always be in the menu") every offline mode: right under Party Play, else the end of
         // the first column; never past the eight rows the movie draws
         for(const char* key:{"Career","CareerPark","FreePlay","FreePlayPark"})if(tables.mode(key)){

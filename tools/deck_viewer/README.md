@@ -2772,10 +2772,10 @@ presets On Screen Help. Menu data comes from `python tools/menus/export_menu_dat
   challenge's game and plays its rounds (the challenge runs on every game from each player's own facts; whoever made the
   game's host starts it with Multiplayer > Start Challenge; test aid `--online-start SECONDS` starts it that long after a
   second skater arrives). 1-Up games are shared with the Skate 2 PC
-  port's players (run against that game: every state change on the same tick). S.K.A.T.E., Spot Battle and Hall of Meat
-  are shared too when the user's Skate 2 data is found (config.ini `skate2_data`, or a `skate 2 data` folder beside the
+  port's players (run against that game: every state change on the same tick). S.K.A.T.E., Spot Battle, Hall of Meat
+  and Death Race are shared too when the user's Skate 2 data is found (config.ini `skate2_data`, or a `skate 2 data` folder beside the
   game's): that port runs SKATE 2's scripts for them, and so does this one then (`missions/skate2_challenge.*`,
-  `--online-skate2 <skate,spot,hom|all|none>`, default all; whole games tick for tick against the real Rust game); without
+  `--online-skate2 <skate,spot,hom,race|all|none>`, default all; whole games tick for tick against the real Rust game); without
   the data they are games between players of this port. In an online game the pause menu is TU3's online crossbar mode
   (Online Challenge Map on the Challenge Map screen, Start Challenge, Player List, Host Actions > Make Session Private /
   Public, Quit Session = offline again, still signed in). In a lobby the HUD is TU3's: the "Challenge Lobby" / "Freeskate"
@@ -2790,8 +2790,8 @@ presets On Screen Help. Menu data comes from `python tools/menus/export_menu_dat
   TU3's versus results screen. Player List is TU3's screen (the host: Kick, Make Host); Quit Session leaves at once.
   Test aids: env `SKATE3_ONLINE_SHOTS=<dir>` + `SKATE3_ONLINE_SHOT_EVERY=<frames>` takes PNGs through a round, env
   `SKATE3_ONLINE_VOTE=<0..3>` votes that on every run, env `SKATE3_ONLINE_TEST_PRIVATE=<seconds>` / `SKATE3_ONLINE_TEST_MOVE=<seconds>:<challenge>`
-  make the host turn the session private / move it, `--online-skate2 skate,spot,hom,race` also offers the Death Races (work in
-  progress: "all" leaves them out), env `SKATE3_ONLINE_TEST_LEAVE=<round tick>` leaves the round through the
+  make the host turn the session private / move it, `--online-skate2 race` offers the shared Death Races
+  alone, `--online-race-gates N` rides a race's course, env `SKATE3_ONLINE_TEST_LEAVE=<round tick>` leaves the round through the
   pause menu's Leave Challenge row from that tick, env `SKATE3_ONLINE_TEST_CHAT=<line>` types that line through the chat
   prompt (T in the game) and sends it (`SKATE3_ONLINE_TEST_CHAT_WAIT` seconds after the chat is enabled, default 3; PNGs
   chat_prompt / chat_view / chat_heard in `SKATE3_ONLINE_SHOTS`), env `SKATE3_ONLINE_TEST_BURST=<ms>` delivers the other players' frames in

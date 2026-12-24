@@ -891,10 +891,12 @@ void PauseFrontEnd::input(FeInput input) {
                 // (user 2026-12-01: "when like canceling the quit overlay it removes the darkening thing").
                 online_action_=item->name;
                 events.push_back("FE online action "+item->name+" (asks first)");
-            } else if(item->name=="OnlineChallengeMap"||item->name=="OnlineStartChallenge"||item->name=="Tournament"|| // (==== tournament ==== its screen over the game)
+            } else if(item->name=="OnlineChallengeMap"||item->name=="OnlineStartChallenge"||item->name=="EnterChallenge"||
+                      item->name=="Tournament"|| // (==== tournament ==== its screen over the game)
                       (item->name=="PlayerList"&&!(screens_.contains("PlayerList")&&player_list_ready&&player_list_ready()))){
                 // ==== online ==== the online modes' Multiplayer rows the host acts on: the menu closes (Start Challenge; the
-                // Player List alone in the session, whose popup is the host's).
+                // Player List alone in the session, whose popup is the host's). ==== online 0.3.7 ==== Enter Challenge too: it asks
+                // nothing first and closes the menu, as the Rust port's (ui/pause_menu.rs).
                 online_action_=item->name;crossbar_.close();state_=State::closed;
                 events.push_back("FE online action "+item->name);
             } else if (item->name == "PartyPlay" && open_party_map()) { // ==== Party Play setup ==== the map, then the one settings page
