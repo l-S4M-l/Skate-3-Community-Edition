@@ -85,6 +85,7 @@ constexpr LeftOut kSkate1LeftOut[]{
     {"ambient_skater_06__skateboard", "a face's picture on it"},
     {"big_black__pants", "cut for his own size: it stands off any other waist"},
     {"big_black__t_shirt", "cut for his own size: its neck is wider than any other's shoulders"},
+    {"ip_sammy__hair", "made to hang under her cap: torn without it"},
     {"ip_sammy__pants", "its waist comes through every top"},
 };
 } // namespace skate3::assets
