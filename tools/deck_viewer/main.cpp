@@ -17983,7 +17983,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(to<=from+1)return "the recording has no history ticks";
                     const auto frames=rec.range(from,to);
                     const auto track=frames.size()>=2?replay::encode_track(frames):std::vector<std::uint8_t>{};
-                    const auto saved=history.save(from,to,file,track,demo_sound_bytes(own_ride_sound(frames)));
+                    const auto saved=history.save(from,to,file,track,demo_sound_bytes(own_ride_sound(frames))); // (its sound too: the launcher's Export Demo takes this clip out of a saved replay)
                     if(!saved.ok)return "the clip could not be written: "+saved.error;
                     std::cout<<"STUDIO the ride (ticks "<<from<<" to "<<to<<", "<<frames.size()<<" recorded frames) written to "<<file.string()<<'\n';
                     return {};};
