@@ -32,7 +32,7 @@ GameAttributes read_attributes(Reader& r) {
     attributes.is_private = r.boolean();
     attributes.max_players = r.u8();
     attributes.ranked = r.boolean();
-    if (attributes.challenge_type >= challenge::COUNT || attributes.max_players == 0 || attributes.max_players > MAX_PLAYERS) throw DecodeError("game attributes out of range");
+    if (attributes.challenge_type >= challenge::COUNT || attributes.max_players == 0 || attributes.max_players > MAX_MEMBERS) throw DecodeError("game attributes out of range");
     return attributes;
 }
 
@@ -41,7 +41,7 @@ PlayerInfo read_player(Reader& r) {
     info.user_id = r.u64();
     info.slot = r.u8();
     info.name = r.string(MAX_NAME);
-    if (info.slot >= MAX_PLAYERS) throw DecodeError("slot out of range");
+    if (info.slot >= MAX_MEMBERS) throw DecodeError("slot out of range");
     return info;
 }
 
@@ -79,7 +79,7 @@ LobbyInfo read_lobby(Reader& r) {
     lobby.phase = read_phase(r);
     const std::size_t names = r.len(lobby.players); // 0.3.7 (protocol 19): the members' nicknames, at most `players`
     for (std::size_t i = 0; i < names; ++i) lobby.names.push_back(r.string(MAX_NAME));
-    if (lobby.challenge_type >= challenge::COUNT || lobby.max_players == 0 || lobby.max_players > MAX_PLAYERS || lobby.players > lobby.max_players) throw DecodeError("lobby out of range");
+    if (lobby.challenge_type >= challenge::COUNT || lobby.max_players == 0 || lobby.max_players > MAX_MEMBERS || lobby.players > lobby.max_players) throw DecodeError("lobby out of range");
     return lobby;
 }
 
@@ -145,7 +145,7 @@ EncodedRun read_run(Reader& r) {
 
 std::uint8_t read_slot(Reader& r) {
     const std::uint8_t slot = r.u8();
-    if (slot >= MAX_PLAYERS) throw DecodeError("slot out of range");
+    if (slot >= MAX_MEMBERS) throw DecodeError("slot out of range");
     return slot;
 }
 
@@ -158,7 +158,7 @@ ServerMessage decode(ByteSpan bytes) {
     Reader r(bytes);
     ServerMessage m;
     const std::uint8_t tag = r.u8();
-    if (tag > std::uint8_t(Kind::LobbyCode)) throw DecodeError("unknown server message");
+    if (tag > std::uint8_t(Kind::ChallengeProposal) && tag != tournament::TAG && tag != tournament::REFUSED_TAG) throw DecodeError("unknown server message");
     m.kind = static_cast<Kind>(tag);
     switch (m.kind) {
     case Kind::Welcome: m.user_id = r.u64(); break;
@@ -168,7 +168,7 @@ ServerMessage decode(ByteSpan bytes) {
         m.game = r.u32();
         m.slot = read_slot(r);
         m.attributes = read_attributes(r);
-        const std::size_t players = r.len(MAX_PLAYERS);
+        const std::size_t players = r.len(MAX_MEMBERS);
         for (std::size_t i = 0; i < players; ++i) m.players.push_back(read_player(r));
         m.phase = read_phase(r);
         const std::size_t participants = r.len(MAX_PLAYERS);
@@ -249,7 +249,7 @@ ServerMessage decode(ByteSpan bytes) {
     case Kind::ChatEnabled: break;
     case Kind::Chat:
         m.user_id = r.u64();
-        m.text = r.string(CHAT_CHARACTERS);
+        m.text = r.string(CHAT_CHARACTERS * 2); // a letter past ASCII is two bytes
         break;
     case Kind::Lobbies: {
         const std::size_t count = r.len(MAX_LOBBIES);
@@ -277,6 +277,22 @@ ServerMessage decode(ByteSpan bytes) {
         break;
     }
     case Kind::LobbyCode: m.lobby_code = r.u32(); break;
+    case Kind::ChallengeProposal:
+        m.code = r.u8();
+        if (m.code < challenge_proposal::ACCEPT || m.code > challenge_proposal::REFUSED) throw DecodeError("challenge proposal type");
+        m.proposal = r.u32();
+        m.challenge_type = r.u8();
+        if (m.challenge_type >= challenge::COUNT) throw DecodeError("challenge type");
+        m.challenge_key = r.u64();
+        m.user_id = r.u64();
+        m.value = r.u32();
+        break;
+    case Kind::Tournament: m.tournament = std::make_shared<const tournament::State>(tournament::read_state(r)); break;
+    case Kind::TournamentRefused:
+        m.code = r.u8();
+        m.user_id = r.u64();
+        m.challenge_key = r.u64();
+        break;
     }
     r.finish();
     return m;
@@ -304,9 +320,16 @@ std::optional<std::string> own_nickname(std::string_view typed) {
 }
 
 bool valid_chat(std::string_view text) {
-    if (text.empty() || text.size() > CHAT_CHARACTERS) return false;
-    if (text.front() == ' ' || text.back() == ' ') return false;
-    return std::all_of(text.begin(), text.end(), [](char c) { return c >= ' ' && c <= '~'; });
+    if (text.empty() || text.front() == ' ' || text.back() == ' ') return false;
+    std::size_t characters = 0;
+    for (std::size_t i = 0; i < text.size(); ++i, ++characters) {
+        if (text[i] >= ' ' && text[i] <= '~') continue;
+        // CHAT_LETTERS are all in U+00C0..U+00FF: 0xC3 and one more byte in UTF-8
+        if (static_cast<unsigned char>(text[i]) != 0xC3 || ++i == text.size()) return false;
+        const auto low = static_cast<unsigned char>(text[i]);
+        if ((low & 0xC0) != 0x80 || CHAT_LETTERS.find(static_cast<char32_t>(0xC0 | (low & 0x3F))) == std::u32string_view::npos) return false;
+    }
+    return characters <= CHAT_CHARACTERS;
 }
 
 namespace client_message {
@@ -503,6 +526,16 @@ Bytes join_by_code(std::uint32_t code) {
     Writer w;
     w.u8(27);
     w.u32(code);
+    return w.take();
+}
+
+Bytes challenge_proposal(std::uint8_t kind, std::uint32_t id, std::uint8_t challenge_type, std::uint64_t challenge_key) {
+    Writer w;
+    w.u8(28);
+    w.u8(kind);
+    w.u32(id);
+    w.u8(challenge_type);
+    w.u64(challenge_key);
     return w.take();
 }
 
@@ -729,7 +762,7 @@ const char* server_message_name(ServerMessage::Kind kind) {
                                             "PlayerLeave", "Recipe",       "GameReset",          "SyncPoint",    "AllPlayersComplete", "FinalResults",  "GameTimer",
                                             "ExitPostChallenge", "GameChange", "Kicked",         "Facts",        "RemoteFrames",   "FrameAck",          "Pong",
                                             "Vote",       "ChatEnabled",   "Chat",               "Lobbies",      "ChallengeLeave", "GameProposal",      "HostChanged",
-                                            "ChallengeOption", "ChallengeEnded", "ChallengeJoining", "ChallengeCarry", "LobbyCode"};
+                                            "ChallengeOption", "ChallengeEnded", "ChallengeJoining", "ChallengeCarry", "LobbyCode",      "ChallengeProposal"};
     const std::size_t index = static_cast<std::size_t>(kind);
     return index < std::size(names) ? names[index] : "?";
 }

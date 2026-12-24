@@ -13,10 +13,12 @@
 #include "skate3/assets/full_character.hpp"
 #include "skate3/assets/foreign_cosmetics.hpp"
 #include "skate3/assets/griptape.hpp"
+#include "skate3/assets/item_texture.hpp"
 #include "skate3/assets/ropa.hpp"
 #include "skate3/assets/xenos_texture.hpp"
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
@@ -32,6 +34,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace skate3::viewer::host {
@@ -63,6 +66,13 @@ public:
         // ==== Custom Cosmetics meshes ==== (HOST) a top with its own shape: the bare torso whose uncovered skin shows (by slot)
         struct Skin { std::uint64_t asset = 0, material = 0; };
         std::map<std::string, Skin> skins;
+        // ==== item textures ==== (HOST, item_texture.hpp) by slot: the picture on the part, and its own size
+        struct Texture {
+            std::uint64_t material = 0; std::string picture, file_revision; std::uint32_t width = 0, height = 0;
+            std::optional<assets::ItemTexturePlacement> placement; // none: over the whole map
+            bool operator==(const Texture&) const = default;
+        };
+        std::map<std::string, Texture> textures;
         // ==== full characters ==== (HOST, full_character.hpp) the "character" line: the skater is that character's glb (0: none). The
         // parts stay listed: the board is built from them, and the character's look falls back to them where it cannot be built.
         std::uint64_t character = 0;
@@ -124,6 +134,11 @@ public:
                 key << line << '\n';
                 if (!gripped) shape << "Grip\n";
                 gripped = true;
+            } else if (f[0] == "stamp_png" && f.size() >= 10 && f[1].starts_with("Texture_")) { // ==== item textures ====
+                const auto side = [&](std::size_t k) { return static_cast<std::uint32_t>(std::clamp(std::strtol(f[k].c_str(), nullptr, 10), 0l, 65535l)); };
+                const auto placement = f[7] == "1" ? assets::parse_item_texture_placement(f[3] + ',' + f[4] + ',' + f[5] + ',' + f[6]) : std::nullopt;
+                r.textures[f[1].substr(8)] = {hex(f[2]), f[8], f[9], side(3), side(4), placement};
+                key << line << '\n'; shape << f[1] << ' ' << f[2] << ' ' << f[8] << ' ' << f[9] << '\n'; // (moved: painted again in place, retinted)
             } else if (f[0] == "tint" && f.size() >= 4) {
                 auto& t = r.tints[f[1]];
                 for (int k = 0; k < 2; ++k) sscanf_s(f[2 + k].c_str(), "%f,%f,%f", &t[k][0], &t[k][1], &t[k][2]);
@@ -154,11 +169,16 @@ public:
         auto body = assets::CosmeticSource::skate3;
         for (const auto& p : r.parts) if (p.slot == "Rostral") body = assets::foreign_model_source(p.asset);
         for (auto& p : r.parts) { p.body = body; p.female = !r.male; }
+        // ==== item textures ==== only on the part it was made for (online, a part this game lacks is drawn as another one)
+        std::erase_if(r.textures, [&](const auto& t) {
+            return (!t.second.placement && (!t.second.width || !t.second.height)) ||
+                   std::none_of(r.parts.begin(), r.parts.end(), [&](const Request::Part& p) { return p.slot == t.first && p.material == t.second.material; });
+        });
         r.key = key.str();
         r.shape_key = shape.str();
         return r;
     }
-    struct Built { assets::SkaterModel model; std::vector<assets::MaterialMap> maps; std::string key; std::uint64_t revision = 0; };
+    struct Built { assets::SkaterModel model; std::vector<assets::MaterialMap> maps; std::string key; std::uint64_t revision = 0; bool failed = false; };
 
     // createacharacter: the game's data/content/createacharacter.big; game_data: a data folder holding big/db.big and
     // big/shaders_final.big (the bank inputs); repo_private: the checkout's private/.
@@ -194,21 +214,29 @@ public:
     bool busy() const { return job_.valid(); }
     std::shared_ptr<const assets::CasDb> db() const { return db_; } // ==== saves ==== Edit Skater's recipe rebuild (CasSession::recipe_db)
 
-    // A whole build on the worker thread (parts read once, then cached). The latest request wins: one still waiting is replaced.
+    // A whole build on the worker thread (parts read once, then cached). The latest request wins: one still waiting is replaced, and
+    // ==== item scrolling ==== a running one that is slow is given up for it (outdated()).
     void submit(Request r) {
         if (!ready()) return;
-        if (job_.valid()) { pending_ = std::move(r); return; }
+        if (job_.valid()) { pending_ = std::move(r); newer_waits_ = true; return; }
         start(std::move(r));
     }
     std::optional<Built> take() {
         if (!job_.valid() || job_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return std::nullopt;
         std::optional<Built> out;
-        try { out = job_.get(); } catch (const std::exception& e) { std::cout << "CAS build failed: " << e.what() << '\n'; }
+        try { out = job_.get(); }
+        catch (const Outdated&) { std::cout << "CAS revision " << job_revision_ << " given up for a newer one\n"; }
+        catch (const std::exception& e) {
+            std::cout << "CAS build failed: " << e.what() << '\n';
+            out.emplace().revision = job_revision_; // (the skater on show stays; nothing waits for this one)
+            out->failed = true;
+        }
         if (pending_) { auto next = std::move(*pending_); pending_.reset(); start(std::move(next)); }
         return out;
     }
     // The shown skater's positions for new morph values; nothing when `r` changes more than the morphs.
     std::optional<std::vector<std::array<float, 3>>> morphed(const Request& r) {
+        if (busy()) return std::nullopt; // ==== item scrolling ==== (what the running build brings would land over it and stay)
         std::lock_guard lock(shown_mutex_);
         if (!shown_ || shown_key_ != r.key) return std::nullopt;
         std::vector<const assets::CasPartGeometry*> parts;
@@ -234,6 +262,22 @@ public:
         for (const auto& p : r.parts) {
             const auto tint = tint_of(r, p.slot);
             const bool whole = tint && r.whole.contains(p.slot);
+            // ==== item textures ==== the painted map carries the item's colour: painted again in place; one that plays keeps its map's name
+            // through a rebuild only (as a moving grip below)
+            const auto texture = r.textures.find(p.slot);
+            const auto shown = shown_request_->textures.find(p.slot);
+            const bool stilled = texture != r.textures.end() && texture->second.placement && r.grip_still != shown_request_->grip_still;
+            const bool dyed = texture != r.textures.end() && (stilled || tint != tint_of(*shown_request_, p.slot) || shown == shown_request_->textures.end() || !(texture->second == shown->second));
+            if (texture != r.textures.end() && assets::is_local_cas_video(texture->second.picture) && !(r.grip_still && shown_request_->grip_still) &&
+                (dyed || r.grip_still != shown_request_->grip_still || (p.slot == "SkateBoard" && !(r.grip == shown_request_->grip))))
+                return std::nullopt;
+            if (dyed && !(p.slot == "SkateBoard" && !r.grip.empty())) { // (under a grip: grip_map paints both)
+                std::shared_ptr<const assets::CasPartMaterial> m;
+                try { m = material(r, p, *geometry(p)); } catch (const std::exception&) { return std::nullopt; }
+                const auto map = std::find_if(m->maps.begin(), m->maps.end(), base_map);
+                if (map == m->maps.end()) return std::nullopt;
+                out.push_back({"Retail_" + p.slot, map->kind, {}, std::shared_ptr<const assets::SkateTexture>(m, &map->texture)});
+            }
             // ==== moving grip ==== a grip with a moving picture plays from its painted map's own name (grip_map), which only a rebuild
             // gives the shown map (an in-place image patch is a still over it): a change to such a grip, or to the deck's colour under it,
             // rebuilds; so does starting or stopping play. One held still (grip_still, while Adjust Graphic moves it) repaints in place.
@@ -242,7 +286,7 @@ public:
                 (plays != played || !(r.grip == shown_request_->grip) || tint != tint_of(*shown_request_, p.slot)))
                 return std::nullopt;
             if (p.slot == "SkateBoard" && !r.grip.empty()) { // ==== griptape ==== the painted map carries the grip's and the deck's colours
-                if (r.grip == shown_request_->grip && tint == tint_of(*shown_request_, p.slot)) continue;
+                if (r.grip == shown_request_->grip && !dyed && tint == tint_of(*shown_request_, p.slot)) continue;
                 try {
                     auto [kind, image] = grip_map(r, p, *geometry(p));
                     if (!image) return std::nullopt;
@@ -253,7 +297,7 @@ public:
             if (tint == tint_of(*shown_request_, p.slot) && whole == (tint && shown_request_->whole.contains(p.slot))) continue;
             Geometry g;
             try { g = geometry(p); } catch (const std::exception&) { return std::nullopt; }
-            auto patch = tint_patch(p, *g, tint, whole);
+            auto patch = tint_patch(p, *g, bank_tint(r, p.slot), whole);
             if (!patch) return std::nullopt;
             out.push_back(std::move(*patch));
         }
@@ -277,6 +321,7 @@ public:
         shown_request_->tints = r.tints;
         shown_request_->whole = r.whole;
         shown_request_->grip = r.grip;
+        shown_request_->textures = r.textures;
         shown_request_->grip_still = r.grip_still;
         shown_request_->key = shown_key_ = r.key;
         return out;
@@ -318,12 +363,19 @@ public:
     // ==== moving grip ==== (user 2026-12-13: "after loading into a game after setting your griptape to a gif it doesnt actually start
     // updating, until youve actually gone into edit skater and back out") a skater played from its cached build has its grip's painted
     // video named in its maps, but only a build registers that name's painter (grip_map): this registers it without building the rest.
-    static bool plays_moving_grip(const Request& r) { return plays_grip(r); }
-    void register_moving_grip(const Request& r) {
-        if (!ready() || !plays_grip(r)) return;
+    // (==== item textures ==== and its moving textures', the same way: material)
+    static bool plays_moving_map(const Request& r) {
+        return plays_grip(r) || std::any_of(r.textures.begin(), r.textures.end(), [](const auto& t) { return assets::is_local_cas_video(t.second.picture); });
+    }
+    void register_moving_maps(const Request& r) {
+        if (!ready() || !plays_moving_map(r)) return;
         for (const auto& p : r.parts)
-            if (p.slot == "SkateBoard") try { grip_map(r, p, *geometry(p)); } catch (const std::exception& e) {
-                std::cout << "CAS_GRIP moving picture not registered: " << e.what() << '\n';
+            if (r.textures.contains(p.slot) || (p.slot == "SkateBoard" && plays_grip(r))) try {
+                const auto g = geometry(p);
+                if (p.slot == "SkateBoard" && !r.grip.empty()) grip_map(r, p, *g);
+                else material(r, p, *g);
+            } catch (const std::exception& e) {
+                std::cout << "CAS moving picture on " << p.slot << " not registered: " << e.what() << '\n';
             }
     }
 
@@ -384,6 +436,10 @@ public:
         return out;
     }
 
+    // HOST diagnostic SKATE3_CAS_READ_DELAY_MS=<ms> (and item_scroll_tests): each file a part is read from takes that much longer, as on a
+    // slow or busy disk
+    static inline std::atomic<int> read_delay_ms = [] { char* e = nullptr; std::size_t n = 0; const int v = _dupenv_s(&e, &n, "SKATE3_CAS_READ_DELAY_MS") == 0 && e ? std::atoi(e) : 0; std::free(e); return v; }();
+
 private:
     using Geometry = std::shared_ptr<const assets::CasPartGeometry>;
     static bool board_slot(std::string_view s) { return s == "SkateBoard" || s == "SkateTruck" || s == "SkateWheel"; }
@@ -395,9 +451,26 @@ private:
         return nullptr;
     }
 
-    void start(Request r) { job_ = std::async(std::launch::async, [this, r = std::move(r)] { return build(r, &r); }); }
+    void start(Request r) {
+        newer_waits_ = false;
+        job_revision_ = r.revision;
+        job_ = std::async(std::launch::async, [this, r = std::move(r)] {
+            give_up_after_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
+            struct Clear { ~Clear() { give_up_after_.reset(); } } clear;
+            return build(r, &r);
+        });
+    }
+    // ==== item scrolling ==== (HOST, user 2026-12-23: a list stood still on one item for seconds) between two of a build's parts or
+    // pictures: given up when a newer skater is asked for and this one has already taken a quarter of a second (its files wait for a slow
+    // or busy disk). What it read stays cached, and a quick build is always shown, so the skater keeps changing while a direction is
+    // held. No std::exception: the per-part handlers let it through.
+    struct Outdated {};
+    static inline thread_local std::optional<std::chrono::steady_clock::time_point> give_up_after_; // set on the worker of start()
+    void outdated() const { if (newer_waits_ && give_up_after_ && std::chrono::steady_clock::now() > *give_up_after_) throw Outdated{}; }
 
+    static void wait_for_disk() { if (const int ms = read_delay_ms; ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
     std::vector<std::uint8_t> read(const std::string& path) {
+        wait_for_disk();
         auto bytes = sources_->read(path); // the base big first, then the DLC packs (dlcbig:)
         if (!bytes) throw std::runtime_error("neither createacharacter.big nor a DLC pack has " + path);
         return std::move(*bytes);
@@ -429,6 +502,7 @@ private:
                 std::lock_guard lock(cache_mutex_);
                 for (const auto& [k, g] : geometry_) bones.push_back(g.get());
             }
+            wait_for_disk();
             auto g = std::make_shared<assets::CasPartGeometry>(style ? assets::build_custom_cosmetic_geometry(style->mesh, style->name, *base, bones, true)
                                                                      : assets::build_custom_cosmetic_geometry(*own, *base, bones));
             // ==== cloth ==== (HOST) a pack mesh with "cloth": the game's ROPA cloth, its effect built from the mesh
@@ -701,6 +775,7 @@ private:
         }
         std::shared_ptr<assets::SkateTexture> t;
         if (assets::is_custom_cosmetic_texture(id)) { // ==== Custom Cosmetics ==== (HOST) a pack item's image (custom_cosmetics.hpp)
+            wait_for_disk();
             auto image = assets::load_custom_cosmetic_texture(id);
             if (!image) throw std::runtime_error("the custom cosmetic image for texture " + std::to_string(id) + " cannot be read");
             // the game's shading reads the diffuse alpha as gloss: the retail variant's (copy_custom_cosmetic_gloss), not the image's
@@ -724,6 +799,15 @@ private:
         const auto t = r.tints.find(slot);
         return t == r.tints.end() ? Tint{} : Tint{t->second};
     }
+    // ==== item textures ==== the tint left to the bank: a painted map carries the part's colour itself (its second tone stays)
+    static Tint bank_tint(const Request& r, const std::string& slot) {
+        auto t = tint_of(r, slot);
+        if (!t || !r.textures.contains(slot)) return t;
+        if (r.whole.contains(slot)) return std::nullopt;
+        (*t)[0] = {1.f, 1.f, 1.f};
+        return t;
+    }
+    static bool base_map(const assets::MaterialMap& m) { return m.kind == 5 || m.kind == 12; } // the diffuse map, or a PBR pack item's base colour
     // ==== hex colours ==== (HOST) the words a part's tint sets: a PBR pack item's strip word 5, else its bank's (cas_part_tint_words).
     // Nothing when the part's program is unknown.
     std::optional<assets::MaterialMapPatch> tint_patch(const Request::Part& p, const assets::CasPartGeometry& g, const Tint& tint, bool whole) const {
@@ -738,7 +822,7 @@ private:
     // untinted, so a new colour costs no material build (and no copy of the item's images per colour).
     void apply_tint(const Request& r, const Request::Part& p, const assets::CasPartGeometry& g, std::vector<assets::MaterialMap>& maps,
                     std::size_t first, assets::SkateTexture* albedo) {
-        const auto tint = tint_of(r, p.slot);
+        const auto tint = bank_tint(r, p.slot);
         if (p.slot == "SkateBoard" && !r.grip.empty()) // ==== griptape ==== the deck's colour is in the painted map (the bank's tint word stays off)
             if (const auto [kind, image] = grip_map(r, p, g); image) {
                 for (std::size_t i = first; i < maps.size(); ++i)
@@ -760,7 +844,7 @@ private:
     // and picture painted on it, in the deck's colour; null without one to paint on. The last one and its texels are kept.
     std::pair<std::uint32_t, std::shared_ptr<const assets::SkateTexture>> grip_map(const Request& r, const Request::Part& p, const assets::CasPartGeometry& g) {
         const auto m = material(r, p, g);
-        const auto map = std::find_if(m->maps.begin(), m->maps.end(), [](const assets::MaterialMap& x) { return x.kind == 5 || x.kind == 12; });
+        const auto map = std::find_if(m->maps.begin(), m->maps.end(), base_map);
         const auto deck = map == m->maps.end() ? std::nullopt : skate3_deck();
         if (!deck || !deck->geometry) return {};
         const auto tint = tint_of(r, p.slot);
@@ -771,8 +855,11 @@ private:
         if (r.grip.graphic) key << ' ' << assets::grip_graphic_text(*r.grip.graphic) << ' ' << r.grip.file_revision;
         const bool plays = plays_grip(r);
         if (plays) key << " plays"; // ==== moving grip ==== (the still of a held one is another map)
+        const auto worn = r.textures.find(p.slot); // ==== item textures ==== (m is painted with it)
+        const auto placed = worn != r.textures.end() && worn->second.placement ? assets::item_texture_placement_text(*worn->second.placement) : std::string();
+        if (worn != r.textures.end()) key << ' ' << worn->second.picture << ' ' << worn->second.file_revision << ' ' << placed;
         std::lock_guard lock(grip_mutex_);
-        if (grip_map_ && grip_key_ == key.str()) return {map->kind, grip_map_};
+        if (grip_map_ && grip_key_ == key.str() && (!assets::is_cas_painted_video(grip_map_->name) || assets::cas_video_painter(grip_map_->name))) return {map->kind, grip_map_};
         const auto w = assets::grip_map_side(map->texture.width), h = assets::grip_map_side(map->texture.height);
         if (grip_texels_.width != w || grip_texels_.height != h) grip_texels_ = assets::deck_grip_texels(*deck->geometry, w, h);
         const bool own = r.grip.graphic && !r.grip.graphic->local_png.empty();
@@ -791,36 +878,49 @@ private:
                 std::cout << "CAS_GRIP graphic " << name << (grip_picture_.empty() ? " unavailable\n" : " loaded\n");
             }
         }
-        const auto deck_tint = tint ? std::optional((*tint)[0]) : std::nullopt;
+        const auto dye = bank_tint(r, p.slot);
+        const auto deck_tint = dye ? std::optional((*dye)[0]) : std::nullopt;
         auto painted = assets::paint_griptape(map->texture, grip_texels_, r.grip, grip_picture_, deck_tint);
         // ==== moving grip ==== (user 2026-12-12: "on your board both the bottom at the griptape still dont move when its a gif/video") a
         // moving picture's grip: the map is registered as a painted video (local_cas_graphics.hpp) under a name made from the look (the
         // same in every run, so the saved skater's maps find it again once the skater is built), each frame of the picture painted over
         // the deck's map as this still is
-        if (plays && grip_picture_w_ && grip_picture_h_) {
+        // ==== item textures ==== a deck texture that plays goes on playing under a still grip: its frames with the grip painted over each
+        // shortcut: under a moving grip it is its first frame, one map plays one picture
+        const auto under = assets::is_cas_painted_video(map->texture.name) ? assets::cas_video_painter(map->texture.name) : nullptr;
+        const bool grip_moves = plays && grip_picture_w_ && grip_picture_h_;
+        if (grip_moves || under) {
             std::ostringstream stable; // (key above without the material's address)
             stable << p.material << ' ' << map->kind << ' ' << map->texture.width << 'x' << map->texture.height;
             if (tint) for (const float v : (*tint)[0]) stable << ' ' << v;
             if (r.grip.colour) for (const float v : *r.grip.colour) stable << " c" << v;
-            stable << ' ' << assets::grip_graphic_text(*r.grip.graphic) << ' ' << r.grip.file_revision;
-            std::uint64_t hash = 14695981039346656037ull; // FNV-1a
-            for (const unsigned char c : stable.str()) hash = (hash ^ c) * 1099511628211ull;
-            char hex[17];
-            std::snprintf(hex, sizeof hex, "%016llx", static_cast<unsigned long long>(hash));
+            if (r.grip.graphic) stable << ' ' << assets::grip_graphic_text(*r.grip.graphic) << ' ' << r.grip.file_revision;
+            if (worn != r.textures.end()) stable << ' ' << worn->second.picture << ' ' << worn->second.file_revision << ' ' << placed;
             auto painter = std::make_shared<assets::CasVideoPainter>();
-            painter->source = r.grip.graphic->local_png;
-            painter->width = grip_picture_w_;
-            painter->height = grip_picture_h_;
+            painter->source = grip_moves ? r.grip.graphic->local_png : under->source;
+            painter->width = grip_moves ? grip_picture_w_ : under->width;
+            painter->height = grip_moves ? grip_picture_h_ : under->height;
             painter->paint = [base = map->texture, texels = grip_texels_, look = r.grip, deck_tint](const assets::SkateTexture& frame) {
                 return assets::paint_griptape(base, texels, look, assets::grip_picture(frame), deck_tint);
             };
-            painted.name = std::string(assets::cas_painted_video_prefix) + "grip-" + hex;
+            if (!grip_moves)
+                painter->paint = [under, texels = grip_texels_, look = r.grip, picture = grip_picture_, deck_tint](const assets::SkateTexture& frame) {
+                    return assets::paint_griptape(under->paint(frame), texels, look, picture, deck_tint);
+                };
+            painted.name = painted_name("grip-", stable.str());
+            std::cout << "CAS_GRIP moving picture " << painter->source << " plays on the deck as " << painted.name << '\n';
             assets::set_cas_video_painter(painted.name, std::move(painter));
-            std::cout << "CAS_GRIP moving picture " << r.grip.graphic->local_png << " plays on the grip as " << painted.name << '\n';
         }
         grip_map_ = std::make_shared<const assets::SkateTexture>(std::move(painted));
         grip_key_ = key.str();
         return {map->kind, grip_map_};
+    }
+    static std::string painted_name(std::string_view what, const std::string& look) { // a painted video's name: the same look, the same name in every run
+        std::uint64_t hash = 14695981039346656037ull; // FNV-1a
+        for (const unsigned char c : look) hash = (hash ^ c) * 1099511628211ull;
+        char hex[17];
+        std::snprintf(hex, sizeof hex, "%016llx", static_cast<unsigned long long>(hash));
+        return std::string(assets::cas_painted_video_prefix) + std::string(what) + hex;
     }
     static bool moving_grip(const assets::GripLook& g) { // ==== moving grip ==== a picture of the player's (or another player's) that moves
         return g.graphic && !g.graphic->local_png.empty() && assets::is_local_cas_video(g.graphic->local_png);
@@ -832,7 +932,81 @@ private:
     std::string grip_key_, grip_picture_name_;
     std::vector<assets::SkateTexture> grip_picture_;
     std::shared_ptr<const assets::SkateTexture> grip_map_;
+    // ==== item textures ==== (HOST, item_texture.hpp) the part's material with the player's picture painted on its base map, in the part's colour
+    // (bank_tint keeps it off the bank). The last one of each slot is kept: a dragged colour slider makes one after another.
+    struct Textured { std::shared_ptr<const assets::CasPartMaterial> plain, made; std::string key; };
+    std::map<std::string, Textured> textured_;
+    std::pair<std::string, std::shared_ptr<const assets::SkateTexture>> texture_sheet_; // the last picture read
+    std::pair<std::string, std::shared_ptr<const std::vector<assets::SkateTexture>>> texture_levels_; // and its grip_picture
+    std::shared_ptr<const assets::CasPartMaterial> textured_material(const Request& r, const Request::Part& p, const assets::CasPartGeometry& g,
+                                                                     const Request::Texture& t) {
+        Request bare = r;
+        bare.textures.clear();
+        const auto plain = material(bare, p, g);
+        const auto tint = tint_of(r, p.slot);
+        const auto dye = tint ? std::optional((*tint)[0]) : std::nullopt;
+        const bool whole = r.whole.contains(p.slot), moving = assets::is_local_cas_video(t.picture), plays = moving && !r.grip_still;
+        // a placed picture gets a map with room for its detail; a smaller one for what is painted often (moved, playing) and under the grip
+        const std::uint32_t side = !t.placement ? 0u : r.grip_still || moving || board_slot(p.slot) ? 1024u : 2048u;
+        const auto file = t.picture + '\t' + t.file_revision;
+        std::ostringstream key;
+        key << p.slot << ' ' << p.asset << ' ' << p.material << ' ' << file << ' ' << t.width << 'x' << t.height << (whole ? " whole" : "");
+        if (dye) for (const float v : *dye) key << ' ' << v;
+        if (t.placement) key << " at " << assets::item_texture_placement_text(*t.placement) << ' ' << side;
+        if (moving && !plays) key << " still";
+        const auto name = painted_name("texture-", key.str());
+        std::shared_ptr<const std::vector<assets::SkateTexture>> levels;
+        std::shared_ptr<const assets::SkateTexture> sheet;
+        {
+            std::lock_guard lock(cache_mutex_);
+            if (const auto had = textured_.find(p.slot); had != textured_.end() && had->second.plain == plain && had->second.key == key.str() &&
+                                                         (!plays || assets::cas_video_painter(name))) return had->second.made;
+            if (texture_sheet_.first == file) sheet = texture_sheet_.second;
+            if (texture_levels_.first == file) levels = texture_levels_.second;
+        }
+        if (!sheet) {
+            auto read = assets::load_local_cas_graphic(t.picture);
+            std::cout << "CAS_TEXTURE " << p.slot << (read ? " loaded " : " unavailable: ") << t.picture << '\n';
+            sheet = std::make_shared<const assets::SkateTexture>(read ? std::move(*read) : assets::SkateTexture{}); // (none: the item in its colour)
+        }
+        if (t.placement && !levels) levels = std::make_shared<const std::vector<assets::SkateTexture>>(assets::grip_picture(*sheet));
+        // (every skater rides the stock board's mesh: the front is that one's)
+        const auto stock = t.placement && board_slot(p.slot) ? stock_board_geometry(p.slot) : nullptr;
+        const auto front = t.placement ? assets::item_texture_frame(stock ? *stock : g) : assets::ItemTextureFrame{};
+        const auto paint = [&](const assets::SkateTexture& map, std::uint32_t enlarged) {
+            if (!t.placement) return assets::paint_item_texture(map, *sheet, t.width, t.height, dye, whole);
+            return assets::place_item_texture(assets::paint_item_texture(map, {}, 0, 0, dye, whole, enlarged), *levels, *t.placement, front);
+        };
+        auto made = std::make_shared<assets::CasPartMaterial>(*plain);
+        const auto map = std::find_if(made->maps.begin(), made->maps.end(), base_map);
+        if (map != made->maps.end()) {
+            const auto base = map - made->maps.begin();
+            map->texture = paint(plain->maps[static_cast<std::size_t>(base)].texture, side);
+            if (plays && sheet->width) { // each frame painted as this one is (as the grip's: grip_map)
+                auto painter = std::make_shared<assets::CasVideoPainter>();
+                painter->source = t.picture;
+                painter->width = sheet->width;
+                painter->height = sheet->height;
+                painter->paint = [plain, base, w = t.width, h = t.height, dye, whole](const assets::SkateTexture& frame) {
+                    return assets::paint_item_texture(plain->maps[static_cast<std::size_t>(base)].texture, frame, w, h, dye, whole);
+                };
+                if (t.placement)
+                    painter->paint = [under = assets::paint_item_texture(plain->maps[static_cast<std::size_t>(base)].texture, {}, 0, 0, dye, whole, side), at = *t.placement, front](const assets::SkateTexture& frame) {
+                        return assets::place_item_texture(under, assets::grip_picture(frame), at, front);
+                    };
+                assets::set_cas_video_painter(name, std::move(painter));
+                map->texture.name = name;
+            }
+        }
+        if (made->albedo.width) made->albedo = paint(plain->albedo, 0); // the approximate shading's (a hair's alpha is its cut-out there)
+        std::lock_guard lock(cache_mutex_);
+        texture_sheet_ = {file, std::move(sheet)};
+        if (levels) texture_levels_ = {file, std::move(levels)};
+        textured_[p.slot] = {plain, made, key.str()};
+        return made;
+    }
     std::shared_ptr<const assets::CasPartMaterial> material(const Request& r, const Request::Part& p, const assets::CasPartGeometry& g) {
+        if (const auto t = r.textures.find(p.slot); t != r.textures.end()) return textured_material(r, p, g, t->second); // ==== item textures ====
         // untinted (apply_tint gives a build its part's colour)
         std::ostringstream key;
         key << p.slot << ' ' << p.material << ' ' << g.shader_variant;
@@ -873,6 +1047,7 @@ private:
         // (CasSession's profile text gives it no zone default)
         const auto* custom = assets::custom_cosmetic_by_material(p.material);
         if (custom && custom->pbr) {
+            wait_for_disk();
             auto built = std::make_shared<const assets::CasPartMaterial>(assets::build_custom_cosmetic_pbr_material(*custom, p.slot));
             std::lock_guard lock(cache_mutex_);
             material_used_[key.str()] = cache_generation_;
@@ -883,7 +1058,10 @@ private:
         assets::CasPartMaterialInput in;
         in.slot = p.slot;
         in.shader_variant = g.shader_variant;
-        for (const auto& [channel, id] : m->second.textures) in.textures.emplace_back(channel, texture(id, "Retail_" + p.slot + "_" + channel));
+        for (const auto& [channel, id] : m->second.textures) {
+            outdated();
+            in.textures.emplace_back(channel, texture(id, "Retail_" + p.slot + "_" + channel));
+        }
         if (face) {
             try { in.face_overlay = face_hair_.apply(*cdb(), p.asset, p.material, r.face, [&](std::uint64_t id) { return texture(id, "face"); }, in.textures); }
             catch (const std::exception& e) { std::cout << "CAS face hair: " << e.what() << '\n'; }
@@ -1164,6 +1342,7 @@ private:
                 return std::find(only_slots.begin(), only_slots.end(), base) == only_slots.end();
             });
         for (const auto& p : order) {
+            outdated();
             if (board_slot(p.slot)) { // not part of the skinned skater (glb_to_skater skips Retail_Skate*), but the board draws with
                 // these banks outside the set (the saved .native.s3matx carries them, as part_profiles did)
                 if (puppet) continue; // ==== online ==== a puppet rides the shared board
@@ -1190,6 +1369,7 @@ private:
                 std::cout << "CAS part " << p.slot << " (model " << std::hex << p.asset << std::dec << ") left out" << (puppet ? " of a puppet: " : ": ") << e.what() << '\n';
                 continue;
             }
+            outdated();
             try {
                 const auto m = material(r, p, *g);
                 const auto first = maps.size();
@@ -1401,7 +1581,8 @@ private:
         }
         // ==== marquee items ==== (HOST, user 2026-12-21: "the skate 1/2 MQ hair to always go under the hat") a marquee cut under a hat
         // that asks for hat hair (CasSession's Correct keeps it: it has no hat cut) pressed in under the hat as fitted
-        // (assets::fit_hair_under_hat), by hair + hat + head. HOST diagnostic SKATE3_NO_HAT_HAIR_FIT=1: the cut as it is (A/B pictures)
+        // (assets::fit_hair_under_hat), by hair + hat + head; Skate 1's hat cut drawn up over a cap's opening (user 2026-12-23). HOST
+        // diagnostic SKATE3_NO_HAT_HAIR_FIT=1: the cut as it is (A/B pictures)
         static const bool no_hat_hair_fit = [] { char* e = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&e, &n, "SKATE3_NO_HAT_HAIR_FIT") == 0 && e && *e == '1'; std::free(e); return on; }();
         if (raw_part.size() == raw.size() && !no_hat_hair_fit) {
             const auto slot_at = [&](const char* slot) {
@@ -1410,8 +1591,9 @@ private:
             };
             const auto hair = slot_at("Hair"), hat = slot_at("Hat"), head = slot_at("Rostral");
             const auto hat_model = hat >= 0 ? cdb()->models.find(raw_part[static_cast<std::size_t>(hat)]->asset) : cdb()->models.end();
-            if (hair >= 0 && hat_model != cdb()->models.end() && hat_model->second.attribute("RequiresHairModelType") == "hat" &&
-                assets::foreign_model_source(raw_part[static_cast<std::size_t>(hair)]->asset) == assets::CosmeticSource::marquee) {
+            const auto cut = hair >= 0 ? assets::foreign_model_source(raw_part[static_cast<std::size_t>(hair)]->asset) : assets::CosmeticSource::skate3;
+            if (hat_model != cdb()->models.end() && hat_model->second.attribute("RequiresHairModelType") == "hat" &&
+                (cut == assets::CosmeticSource::marquee || cut == assets::CosmeticSource::skate1)) {
                 const auto i = static_cast<std::size_t>(hair);
                 const auto& h = *raw_part[i];
                 const auto& c = *raw_part[static_cast<std::size_t>(hat)];
@@ -1426,9 +1608,9 @@ private:
                 if (!fitted) {
                     auto copy = std::make_shared<assets::CasPartGeometry>(*raw[i]);
                     static const int edge = [] { char* e = nullptr; std::size_t n = 0; int v = 3; if (_dupenv_s(&e, &n, "SKATE3_HAT_HAIR_EDGE") == 0 && e && *e) v = std::atoi(e); std::free(e); return v; }(); // HOST diagnostic: the band's fade, bins
-                    const auto fit = assets::fit_hair_under_hat(*copy, *raw[static_cast<std::size_t>(hat)], head >= 0 ? raw[static_cast<std::size_t>(head)] : nullptr, 0.004f, edge);
-                    std::cout << "CAS marquee Hair under " << hat_model->second.name << ": " << fit.moved << " of " << copy->model.vertices.size()
-                              << " points pressed in (" << fit.largest * 1000.f << " mm at most; outside the hat " << fit.outside_before << " -> "
+                    const auto fit = assets::fit_hair_under_hat(*copy, *raw[static_cast<std::size_t>(hat)], head >= 0 ? raw[static_cast<std::size_t>(head)] : nullptr, 0.004f, edge, cut == assets::CosmeticSource::skate1);
+                    std::cout << "CAS " << (cut == assets::CosmeticSource::skate1 ? "Skate 1" : "marquee") << " Hair under " << hat_model->second.name << ": " << fit.moved << " of "
+                              << copy->model.vertices.size() << " points moved (" << fit.largest * 1000.f << " mm at most; outside the hat " << fit.outside_before << " -> "
                               << fit.outside_after << ", " << fit.covered_bins << " bins covered)\n";
                     fitted = copy;
                     std::lock_guard lock(cache_mutex_);
@@ -2067,13 +2249,15 @@ private:
         undershirt_body_[k] = found;
         return found.get();
     }
-    std::future<Built> job_;
+    std::atomic<bool> newer_waits_ = false; // ==== item scrolling ==== pending_ holds a request (the worker's outdated() asks)
+    std::uint64_t job_revision_ = 0;
     std::optional<Request> pending_;
     std::mutex shown_mutex_;
     std::optional<assets::SkaterModel> shown_;
     std::vector<Geometry> shown_parts_;
     std::string shown_key_;
     std::optional<Request> shown_request_;
+    std::future<Built> job_; // (last: its destructor waits for the worker, which uses the members above)
 };
 
 } // namespace skate3::viewer::host

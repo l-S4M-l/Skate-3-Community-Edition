@@ -1,5 +1,6 @@
 // ==== Game Settings > Mods > Other ==== Units for other_settings.hpp (the page's widgets, value lists and labels) and config.ini's msaa
 // key (read, bad values, the write-back the Anti-Aliasing row does, read back as the next map does).
+#include "hdr_settings.hpp"
 #include "other_settings.hpp"
 #include "playtest_config.hpp"
 #include <algorithm>
@@ -40,6 +41,37 @@ int main() {
         require(os::msaa_label(1) == "Off" && os::msaa_label(4) == "4x", "msaa labels");
         require(os::msaa_level(4, 8) == 4 && os::msaa_level(6, 8) == 4 && os::msaa_level(16, 8) == 8 && os::msaa_level(8, 4) == 4 &&
                 os::msaa_level(0, 8) == 1 && os::msaa_level(2, 1) == 1, "msaa_level: power of two, capped by the GPU and 8");
+
+        { // ---- ==== hdr ==== Video Settings > HDR: every row steps the running game and config.ini together
+            using namespace skate3::render;
+            HdrSettings now;
+            HdrState state{false, {true, 400.f, 1000.f}, {}};
+            bool squares = false;
+            std::string kept;
+            const auto page = hdr_settings::screen({[&] { return now; }, [&] { return state; }, [&](const HdrSettings& s, bool test) { now = s; squares = test; },
+                                                    [&](const char* key, const std::string& value, const char* what) { kept = std::string(key) + "=" + value; require(what && *what, "a comment for the file"); }});
+            require(page.side_bar && page.in_video_settings && !page.listed && page.rows.size() == 6 && page.rows[0].text() == "Off", "the page opens with HDR off");
+            page.rows[0].change(-1);
+            require(now.mode == HdrMode::automatic && kept == "hdr=auto" && page.rows[0].text() == "Auto (Off)", "HDR: Auto");
+            state.on = true;
+            require(page.rows[0].text() == "Auto (On)", "Auto says that it is on");
+            require(page.rows[1].text() == "Windows (400 nits)" && page.rows[2].text() == "Windows (1000 nits)" && page.rows[3].text() == "100%", "the automatic levels are named");
+            page.rows[1].change(-1);
+            require(now.white == 380.f && kept == "hdr_white=380" && !squares && page.rows[1].text() == "380 nits", "White Brightness: a small step from Windows' own");
+            page.rows[1].change(1);
+            require(now.white == 0.f && kept == "hdr_white=0" && page.rows[1].text() == "Windows (400 nits)", "and back to it");
+            page.rows[2].change(-1);
+            require(now.peak == 950.f && kept == "hdr_peak=950" && squares, "Peak Brightness shows the test squares");
+            state.screen.peak = 5300.f; // a calibration above the list: its own entry comes last
+            now.peak = 0.f;
+            require(page.rows[2].text() == "Windows (5300 nits)", "the player's Windows HDR Calibration");
+            page.rows[2].change(-1);
+            require(now.peak == 2000.f, "a step down from it");
+            now.peak = 950.f;
+            page.rows[3].change(-1);
+            require(now.hud == 95.f && kept == "hdr_hud=95" && now.white == 0.f && now.peak == 950.f, "HUD Brightness; the rest stays");
+            require(page.rows[4].label && page.rows[5].label, "two notes");
+        }
 
         // ---- brightness: the Up / Down grid
         const auto steps = os::exposure_steps();
@@ -122,6 +154,10 @@ int main() {
         require(pc::save_setting(fresh, "verbose_log", "on", pc::verbose_log_description) && pc::load(fresh).verbose_log == true, "verbose_log on reads back");
         require(pc::save_setting(fresh, "verbose_log", "off", pc::verbose_log_description) && pc::load(fresh).verbose_log == false, "and off again");
         require(pc::save_setting(fresh, "shader_notice", "off", pc::shader_notice_description) && pc::load(fresh).shader_notice == false, "shader_notice off reads back");
+        // ---- ==== vulkan 1.2 ==== the default file has it on auto; an unknown word is no choice
+        require(pc::load(fresh).vulkan == "auto", "the default file has vulkan = auto");
+        require(pc::save_setting(fresh, "vulkan", "vulkan_1_2", pc::vulkan_description) && pc::load(fresh).vulkan == "vulkan_1_2", "vulkan_1_2 reads back");
+        require(pc::save_setting(fresh, "vulkan", "1.2", pc::vulkan_description) && !pc::load(fresh).vulkan, "another word is left out");
         // ---- the Input Delay row's write-back: the [dev] line the default file has changes in place and reads back
         require(pc::load(fresh).input_delay_ms && *pc::load(fresh).input_delay_ms == 0.f, "the default file has input_delay_ms = 0");
         const std::string fresh_text = read_bytes(fresh);

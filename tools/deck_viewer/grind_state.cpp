@@ -158,7 +158,7 @@ RuntimeSettings RuntimeSettings::load(const anim::StockCollections& data) {
     s.tilt_vs_rotation = graph("TiltVsRotGround");
     s.tilt_vs_slope = graph("TiltVsSlopeGround");
     s.animated_board_threshold = data.real("physics_animation", "default", "MaxDeckZAxisYForAnimatedDeck");
-    const char* modes[5] = {"easy", "normal", "hardcore", "motorized", "test"};
+    const char* modes[5] = {"easy", "normal", "hardcore", "easy", "test"}; // 3: no Motorized, Easy
     const char* fields[3][2] = {{"Hash_3097A69281990652", "Hash_FA4CDBAE0DFD1FAD"},
                                 {"Hash_B2B1170AFFC8AC69", "Hash_1B3E9F9C836D287D"},
                                 {"Hash_703829BD711E54DE", "Hash_F2473E9125079F0"}};

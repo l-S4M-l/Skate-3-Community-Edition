@@ -1047,13 +1047,18 @@ void EditorScreen::timeline_key(int k) { // ProcessEditTimeLineInput 0x82612C28 
     case 6: end_orbit(); if (mode_ != kPlay) set_mode(kPlay); movie_state(kStartPlaybackReplay); return; // RB: play
     default: break;
     }
-    if (mode_ == kInstantReplay) { // INFERRED (0x82613988): A leaves the instant replay for the edit timeline
+    if (mode_ == kInstantReplay) { // 0x82613988: A leaves the instant replay for the edit timeline
         if (k == 2) {
             end_orbit();
             instant_ = false;
             set_mode(kEditTimeline);
             movie_state(kMainEditMode);
             marker_ = -1;
+            refresh_cursor();
+        } else if (k == 18 || k == 19) { // D-pad left / right, on the press: the key jumps (no markers yet, so the clip's start / end)
+            end_orbit();
+            play_sound(k == 18 ? "FE sound 0xD7C5D294" : "FE sound 0x6845CADE"); // editor_left_marker / editor_right_marker
+            jump_key(k == 18 ? -1 : 1);
             refresh_cursor();
         }
         return;
@@ -1447,12 +1452,15 @@ void EditorScreen::pad(const Pad& p, double seconds) {
     if (zoom_delta_ != 0.f && mode_ >= kEditOrbitCam && mode_ <= kEditFreeCam) { zoom(static_cast<float>(zoom_delta_ * ticks)); movie_state(kUpdateZoom); }
     update_cameras(frames);
     if (mode_ == kPlay) { // ICELITEAuthor::AdvanceAnimation 0x82C85950: param += mSimTime / Length * dT, mSimTime = clamp(TIME_SCALE * 0.01, 0.01, 1)
-        const float sim = std::clamp(take_.time.value(take_.param).scale * 0.01f, 0.01f, 1.f);
-        take_.param = std::min(take_.param + sim / take_.length * seconds, take_.end_head);
+        take_.param = std::min(take_.param + play_speed() / take_.length * seconds, take_.end_head);
         refresh_cursor();
         const auto frame = [&](double q) { return static_cast<int>(q * take_.length * 30.0 + 0.0005); };
         if (frame(take_.param) >= frame(take_.end_head)) { camera_edit_active_ = false; return_to_timeline(); } // OnUpdate mode 1
     }
+}
+
+double EditorScreen::play_speed() const {
+    return mode_ == kPlay ? std::clamp(take_.time.value(take_.param).scale * 0.01f, 0.01f, 1.f) : 0.f;
 }
 
 void EditorScreen::hold_buttons(const Pad& p) {

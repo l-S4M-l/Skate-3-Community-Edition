@@ -16,8 +16,8 @@ carry over.
 | Clean Replays | `clean-replays` | `clean_replays` | Hides the Show LS prompt and the optional FPS counter while the replay controls are hidden. Click the left stick again to show the controls. |
 | Custom Challenges | `custom-challenges` | `custom_challenges` | The challenges of the challenge packs you install (a `challenges` .sce in the launcher, e.g. `Smokeys Challenges.sce`: the comp menu's sessions by Smokey and Wispp) in SinglePlayer > Party Play, each pack's games under its name, played on the game's own rules at their spots with their turn times. Off: Party Play lists only the game's own challenges. See [Custom Challenges](#custom-challenges). |
 | Custom Font | `custom-font` | `custom_font` | Any font for the game's text: menus, the HUD, popups and the names over skaters. Drop a `.ttf`, `.otf`, `.ttc`, `.otc`, `.woff` or `.woff2` file on the game window (it is copied into the fonts folder and becomes the body font) or put it in `gamedata\fonts`. Its page picks a Body Font, a Title Font (the big headings: Same as Body, Game Font or another font) and the HUD and menu text sizes (50 % to 150 %). With the Game Font and 100 % it changes nothing. See [Custom Font](#custom-font). |
-| Custom Logos | `custom-logos` | `custom_logos` | Your own PNG, JPEG, GIF and MP4 graphics in Edit Skater (Merchandise > Add Team Logo > Custom Logos): drop them on the game window while Edit Skater is open. GIFs and MP4s play (an AV1 MP4 needs Windows' free AV1 Video Extension); the grip and a zone's extra tattoos show their first frame. The pictures are also tattoos (Body Modification > Upper / Lower Body Tattoo > Custom Tattoos; a picture dropped there opens that list), and other Community Edition players online see them on your clothes, tattoos, deck and grip (sent as custom items; other players ride their own board). Adds Control Settings > Mouse Lock. |
-| Graphics Overhaul | `graphics-overhaul` | `graphics_overhaul` | Dynamic lighting and shadows, live reflections (with a real sea at the harbours: waves, sun glitter, foam along the walls and round the pilings, light rippling on the pier's underside), skin that scatters light, challenge arrows as glowing neon tubes, custom HDRI skies (drop an `.hdr` or `.exr` on the window), street lamps that light up at night with a lamp and spotlight editor, fog and light bloom. Its Water page can turn its water off entirely (Water Shader) for the game's own. Its Presets page comes with eight looks built in (Sunny Day, Golden Hour, Overcast, Moonlit Night, Red Night, Big Sky, Bright Morning, Driiftys Look: Poly Haven CC0 skies, credits in `docs/licenses/PolyHaven-HDRIs-CC0.txt`); loading one copies its sky into your skies folder. |
+| Custom Logos | `custom-logos` | `custom_logos` | Your own PNG, JPEG, GIF and MP4 graphics in Edit Skater (Merchandise > Add Team Logo > Custom Logos): drop them on the game window while Edit Skater is open. GIFs and MP4s play (an AV1 MP4 needs Windows' free AV1 Video Extension); the grip and a zone's extra tattoos show their first frame. The pictures are also tattoos (Body Modification > Upper / Lower Body Tattoo > Custom Tattoos; a picture dropped there opens that list), and other Community Edition players online see them on your clothes, tattoos, deck and grip (sent as custom items; other players ride their own board). A picture dropped while an item list, Edit Clothing or Hair is open goes on that item, where you place it ([Custom textures](#custom-textures)). Adds Control Settings > Mouse Lock. |
+| Graphics Overhaul | `graphics-overhaul` | `graphics_overhaul` | Dynamic lighting and shadows, live reflections (with a real sea at the harbours: waves, sun glitter, foam along the walls and round the pilings, light rippling on the pier's underside), skin that scatters light, challenge arrows as glowing neon tubes, custom HDRI skies (drop an `.hdr` or `.exr` on the window), street lamps that light up at night with a lamp and spotlight editor, fog and light bloom. Its Water page can turn its water off entirely (Water Shader) for the game's own. Its Presets page comes with fifteen looks built in: by day Sunny Day, Bright Morning, Big Sky, Overcast, Golden Hour, Misty Dawn (soft mist), Summer Haze (warm and hazy), Autumn Evening, Cherry Blossom (pink trees under a blue sky) and Winter Day (snow on the trees); by night Moonlit Night, Red Night, Purple Night, Blue Hour (deep blue sky, warm lamps) and Driiftys Look. All of them use God Rays and leave Sun Rays off; Sun Rays is still its own setting on the Light Rays page. The skies are Poly Haven CC0 (credits in `docs/licenses/PolyHaven-HDRIs-CC0.txt`); loading a look copies its sky into your skies folder. |
 | HUD Colours | `hud-colours` | `hud_colours` | Customizes HUD and menu text colour, glow colour, and glow strength. Pause-menu icons and trick metric strips use the glow swatch, and so do the SWITCH / FAKIE word beside the trick-score badge, the arrows either side of a setting's value and the segments of the sliders (Audio Settings, Edit Skater's Trucks and Wheels). The Mods > Other page follows both swatches too (its text, glow and arrows). The blue challenge arrows and race markers in the world take the glow colour (or the text colour when only that is picked). The online and Party Play HUD (the leaderboard's frame, the score-to-beat bars, the S.K.A.T.E. panels), the Hall of Meat bail score and the replay editor (its button chips, bottom bar and playhead) turn their blue artwork into the glow colour; player and team colours, button pictures and the replay editor's camera colours stay as they are. Press A on HUD Text Colour or HUD Glow Colour to type a hex code (#RRGGBB or #RGB) instead of a preset; Left / Right still step the presets. **Online Name Colour Boxes** opens a page with Player 1 to Player 8 (the online lobby's eight slots) and, beside it, the online leaderboard with all eight players: each player's colour box beside their name is Retail (the game's colour), Transparent (no box) or a colour (A types a hex code), shown on the leaderboard as you change it. Only on your screen, online only (Party Play keeps the game's colours). |
 | HUD Style | `hud-style` | `hud_style` | Skate 3's, Skate 2's or Skate 1's HUD while you skate (Game Settings > Mods > HUD Options > HUD Style, the HUD row). Skate 2's and Skate 1's are read from your own Skate 2 / Skate 1 game files (`skate2_data` / `skate1_data` in the launcher's settings); the pause menu and every other menu stay Skate 3's. With Skate 3 picked it changes nothing. See [HUD Style](#hud-style). |
 | Media Controls | `media-controls` | `media_controls` | Off by default. The game's music controls play your own music: whatever plays in Windows (Spotify, a browser, any app your keyboard's media keys reach). In the LB quick menu, D-pad Left goes back a track and D-pad Right skips to the next, and LB + A plays or pauses. The now-playing popup shows the Windows track. Its rows: Now Playing (what Windows plays), Game Music (the game's own soundtrack: Muted, When Paused, On) and Now Playing Popup. See below. |
@@ -101,7 +101,7 @@ show it), **A** steps to the next value, **B** goes back.
 | Skate Out of Bounds | `skate_out_of_bounds` | at once: out-of-bounds ground no longer teleports you back and grass no longer makes you bail; online only with Online Free Roam, in free skate |
 | No Invisible Walls | `no_invisible_walls` | at once: the walls you cannot see at the edges of Downtown are gone; online only with Online Free Roam, in free skate |
 | Instant Marker Teleport | `instant_marker_teleport` | at once: LB + D-pad up (or Go To Marker) takes you back to your marker straight away, with no hold and no static. Still once per press, never during a challenge |
-| No Board Magnetism | `no_board_magnetism` | at once: a jump on foot is no longer pulled onto your board (the game's own landing assist); you land on it only if the jump already comes down on the deck. Y still gets you on. Offline only, not in a played demo |
+| No Board Magnetism | `no_board_magnetism` | at once: a jump on foot is no longer pulled onto your board (the game's own landing assist); you land on it only if the jump already comes down on the deck. Y still gets you on. Offline only |
 | Online Free Roam | `online_free_roam` | at once: no play area in an online free skate; rounds keep theirs |
 | Shader Compile Notice | `shader_notice` | at once: off, the "Compiling shaders" words and bar at the top left are not shown. The shaders still compile and the picture is simpler until they are in |
 | Brightness | `exposure_ev` | at once (the Up / Down keys do the same) |
@@ -120,6 +120,11 @@ game you have to close still leaves it.
 Turn it on, play until the problem shows, close the game and send that file before you start the game again (the next start
 empties it). Without the switch the log still says which shader set started compiling and, every 30 seconds, which ones are
 still running (`SHADER_COMPILE` lines).
+
+**Vulkan version** is also in the launcher alone (Settings > Game; `vulkan` in `config.ini`, or `--vulkan WORD`), read when the game
+starts. `auto` uses Vulkan 1.3 on a graphics card that has it and 1.2 on an older one, `vulkan_1_3` asks for 1.3 and `vulkan_1_2`
+draws the older way on any card. The `VULKAN` lines at the top of `gamedata\last_run.log` say which one runs and, on 1.2, how
+each missing part is done.
 
 Anti-Aliasing (`msaa`: Off, 2x, 4x or 8x, only the levels your GPU takes) is in **Game Settings > Video Settings**, after
 Resolution Scale (it was on this page until 2026-12-11). It builds the next map's renderer with the level you chose, so its value
@@ -318,7 +323,7 @@ window's. It is `performance_mode` in `config.ini` and the launcher's game setti
 
 - **Lighting & Shadows** holds Dynamic Lighting, Dynamic Shadows, Sun Temperature, Street Lamps, Lamp Brightness, Lamp Temperature and Light Bloom.
   - Dynamic Lighting lights the scene from the active sun and sky. Turn it on to see Sun Temperature on terrain with baked lightmaps.
-  - Street Lamps can be Auto, On or Off. Auto turns them on under a dark custom sky. Lamp Brightness sets their output and Lamp Temperature sets their colour, including the glow. Hold A on Lamp Temperature to pick any colour for every lamp instead (the Lamp Editor's colour page: Apply keeps it, Use Kelvin goes back to the Kelvin, Cancel leaves it as it was); the row then reads Custom Colour, and left/right go back to the Kelvin steps. The colour is saved beside the Kelvin as `lamp_colour_hue`, `lamp_colour_saturation` and `lamp_colour_value` (a hue below 0, or none saved, uses the Kelvin). Light Bloom controls the halos around lamps and neon markers.
+  - Street Lamps can be Auto, On or Off. Auto lights them at dusk and at night: under a custom sky, once Sky Brightness makes it dark. A sky picture as bright as a day's (all the shipped ones but Red Night, whose picture is dark itself) leaves them off down to two steps below automatic (60 % on the row), brings them on at three (50 %) and lights them fully from four (40 %); under the game's own sky they stay off. Painted lamp bulbs follow the same setting. The shipped night looks (Moonlit Night, Red Night, Driiftys Look) use Auto too. Lamp Brightness sets their output and Lamp Temperature sets their colour, including the glow. Hold A on Lamp Temperature to pick any colour for every lamp instead (the Lamp Editor's colour page: Apply keeps it, Use Kelvin goes back to the Kelvin, Cancel leaves it as it was); the row then reads Custom Colour, and left/right go back to the Kelvin steps. The colour is saved beside the Kelvin as `lamp_colour_hue`, `lamp_colour_saturation` and `lamp_colour_value` (a hue below 0, or none saved, uses the Kelvin). Light Bloom controls the halos around lamps and neon markers.
   - Both temperatures go from 2000 K to 12000 K in 500 K steps and offer the original colour as Default. [Colour temperature approximation](https://tannerhelland.com/2012/09/18/convert-temperature-rgb-algorithm-code.html)
 - **Sky & Fog** holds Sky, Sky Lighting, Sky Rotation, Sky Brightness and Fog (the weather is its own mod since 2026-12-05: [Weather](#weather)).
   - Sky lists Retail and the panoramas you imported. It accepts `.hdr` and scanline `.exr` with no compression or RLE, ZIP, ZIPS, PIZ, DWAA or DWAB. The game shrinks panoramas over 8192 x 4096 while loading. A file it cannot read falls back to the retail sky, says why in a popup and logs `HOST_SKY ... could not be read`.
@@ -355,7 +360,15 @@ window's. It is `performance_mode` in `config.ini` and the launcher's game setti
     - **Live** reflects nearby scenery in water and other reflective surfaces. Ripples follow spillways and waterfalls. The two closest visible water levels can show mirrored scenery, while steep and distant water use the live environment cube. Water remains visible when surrounding scenery switches to low detail.
     - **Baked Cube Maps** draws nothing extra each frame: glass, shiny props and wet ground show pictures of the map taken ahead of time, relit by the light now, where the map has them (otherwise the game's own cube maps). The water is the game's own.
     - **Game Cube Maps** is for slower computers: the game's own cube maps everywhere, and in rain the wet ground reflects the sky alone instead of the scene. The water is the game's own.
-  - **Foliage Season** recolours retail foliage with Original, Spring, Summer, Autumn, Winter or Cherry Blossom palettes (Cherry Blossom: pale-to-mid pink canopies that vary from tree to tree; trunks keep their colour). Winter gives foliage a muted colour. The same trees and leaf animation carry through each season.
+  - **Foliage Season** changes the trees, bushes and hedges on Skate 1, 2 and 3 and Skate It maps (custom maps keep their own):
+    - **Original**: the game's own plants.
+    - **Spring**: fresh, light yellow-green leaves.
+    - **Summer**: deep, full green.
+    - **Autumn**: gold, orange and red leaves that vary from tree to tree. Pines, palms and most hedges stay green.
+    - **Winter**: snow lies on the upper side of leaves and branches and on one side of the trunks, over withered leaves and dark pines. It does not need snowy weather, and it works together with it. The ground stays as it is unless the Weather mod's snow is on.
+    - **Cherry Blossom**: pale-to-mid pink canopies that vary from tree to tree (Skate 2 and 3 maps).
+
+    Trunks keep their colour, the leaves keep moving, and no season takes the leaves off the trees.
   - **Subsurface Skin** softens the transitions from light to shadow on skin. Thin edges such as ears and fingers pick up a reddish tint from backlighting.
   - **Neon signs** keep their glow at night: the retail lit signs (every `incandescent` material: neon, backlit signs, the stadium
     ticker, video screens) are drawn at their own brightness whatever the sky, and the neon tubes of the two sign pages drawn as
@@ -490,6 +503,17 @@ Edit Skater). A pack item on one of those is fitted to the skater as the item it
 the Y filter. `skate3_cosmetics_tool template <code> OUT.png` writes that item's own texture to paint over (its layout), and
 `skate3_cosmetics_tool list <text or id>` names it, its gender and its variants (marquee items always, Skate 2 / Skate 1 ones when
 those games are set up).
+
+<a id="custom-textures"></a>**A picture on one item, without a pack.** With Custom Logos on, drop a PNG, JPEG, GIF or MP4 on an item in one of Edit Skater's
+lists (beside the thumbnails: on the highlighted one), or on the window while its Edit Clothing or Hair is open. The picture goes on top of
+the item's own texture, on its front at half its size, and Adjust Graphic opens (an item you are not wearing is put on first): right
+stick moves it, left stick up / down sizes it, LB / RB turn it, A keeps it, B picks another graphic, Y resets, and X switches between
+covering the whole item and placing it. The item's folds, shine, cut-outs and logos stay, and where the picture is clear the item shows.
+Edit Clothing and Hair have Custom Texture to pick one already in Custom Logos, then Adjust Custom Texture and Remove Custom Texture. The
+picture sits on the item's texture layout, so at a seam it is cut and goes on elsewhere, and it goes on one leg or one shoe
+(on both where they share that layout). It belongs to the item in all its styles, is saved with the skater, and goes to other Community Edition players online (they need a
+build with this in it). Export Assets (below) writes the texture to paint
+over.
 
 **Export Assets.** In the launcher's sidebar: type an alias (`skateboard`,
 `cigarette`, `backpack` ...) or paste an item code, pick GLB or OBJ, and Export... asks where to save it. The game writes the item's
@@ -961,7 +985,7 @@ A checkout's game reads `tricks` beside the exe and `local\tricks`, or `--tricks
 
     info.json ("type": "tricks"), thumb.png
     mod/tricks.json      the tricks (format 1, below)
-    mod/<bank>.abin      the animation clips: "<TAG>_<a stock clip>", the stock clip's twin (same frame count, events and hand poses)
+    mod/<bank>.abin      the animation clips: "<TAG>_<a stock clip>", the stock clip's twin (its own frames, length, events and hand poses play)
 
 ```json
 {"format": 1, "bank": "ExampleFlip.abin", "speed": {"B_LASERFLIP_A": 0.8}, "tricks": [
@@ -969,8 +993,9 @@ A checkout's game reads `tricks` beside the exe and `local\tricks`, or `--tricks
    "pattern": [[0, 0.95], [-0.95, 0], [0, -0.95], [0.95, 0], [0, 0.95]]}]}
 ```
 
-- A game flick the pattern runs through (a circle's first quarter may be a shuvit) waits while the stick goes on along the
-  pattern: completing it is the pack's trick, letting go is the game's flick (a few frames late).
+- A game flick that starts where the pattern starts (a circle's first quarter may be a shuvit) waits while the stick goes on along the
+  pattern: completing it is the pack's trick; stopping, letting go or leaving it is the game's flick (a few ticks late). Every other
+  game flick plays on its own tick.
 - `speed` (optional): `{"B_LASERFLIP_A": 0.75}`: an animation (name prefix) plays at that rate while one of the pack's tricks plays.
 - `pattern`: the right stick's points in order, as in the game's `.pat` files (+y = the stick pulled down); the game turns them for the
   rotated stances. `tolerance`: how near the stick must pass each point (0.4 = the stock flicks').
@@ -1000,6 +1025,12 @@ unsigned one is refused. A checkout's game reads `plugins` beside the exe (the b
     info.json ("type": "plugin"), thumb.png
     mod/plugin.dll, mod/plugin.dll.sig   the code and its signature
     mod/...                               the plugin's own files
+
+## Tournaments (`tournaments`, Tournaments.sce)
+
+For whoever hosts one, a plugin (above): with `Tournaments.sce` installed and Game Settings > Mods > Tournaments on (as it comes), Host
+Actions has "Start a Tournament" in your own online game, on a server with tournaments. Everyone else needs no mod: they join, play, comment
+and watch. The pack only shows it, the code is the game's (`research/ONLINE.md` "Tournaments").
 
 ## First Person Bhop (`first-person-bhop`, Bhop.sce)
 

@@ -2357,7 +2357,7 @@ family reads its publication and throws on an absent producer.
 | conditions.speeds.speed / forward_speed | REF | \|v - n(v.n)\| with the reckoning ground normal / v . effective Z | SkateboardMotion 164 / 168 |
 | conditions.speeds.speed_and_slope | REF | 82DB5E10 with physics_heading curves; wheel normal Y (BoardGround; HOST with `--host-wallride`) | SkateboardMotion 192 |
 | conditions.physical_state.category / grinding / grind_name | REF | FilteredState 82DE5BA0 over the published state / filtered grinding / filtered grind name text; its stairs counter reads Collision+16 (the wheel surface vote, see Surfaces; `--host-surfaces`: HOST surface 0, the counter always advances) | filtered output |
-| conditions.time_since_last_input | HOST | 0 | Processed2748 (bit 2472.23 has no producer; the reference also publishes 0) |
+| conditions.time_since_last_input | REF | seconds of NoInput (Processed2472 bit 23) up to the completed tick; 0 for a played demo without the `idle_brake` note | Player1348 / Processed2748 |
 | conditions.mirrored / riding_fakie | REF | actor stance | 82BA4C30 / 82BA4C78 |
 | conditions.push_brake.ground_axis_y | REF | Ground80 Y: BoardGround 82C07D20 wheel normal of the completed tick (wheel contacts and line queries, `wallride.hpp`); `--host-wallride`: the mean lab wheel contact normal (HOST) | Ground80 |
 | conditions.push_brake.skeleton_disables_push_brake | REF | SkeletonIK3185 support failure of the completed tick's IK update (`foot_ik.hpp`); `--host-foot-ik`: false (HOST) | foot IK owner |
@@ -2772,10 +2772,10 @@ presets On Screen Help. Menu data comes from `python tools/menus/export_menu_dat
   challenge's game and plays its rounds (the challenge runs on every game from each player's own facts; whoever made the
   game's host starts it with Multiplayer > Start Challenge; test aid `--online-start SECONDS` starts it that long after a
   second skater arrives). 1-Up games are shared with the Skate 2 PC
-  port's players (run against that game: every state change on the same tick). S.K.A.T.E., Spot Battle and Hall of Meat
-  are shared too when the user's Skate 2 data is found (config.ini `skate2_data`, or a `skate 2 data` folder beside the
+  port's players (run against that game: every state change on the same tick). S.K.A.T.E., Spot Battle, Hall of Meat
+  and Death Race are shared too when the user's Skate 2 data is found (config.ini `skate2_data`, or a `skate 2 data` folder beside the
   game's): that port runs SKATE 2's scripts for them, and so does this one then (`missions/skate2_challenge.*`,
-  `--online-skate2 <skate,spot,hom|all|none>`, default all; whole games tick for tick against the real Rust game); without
+  `--online-skate2 <skate,spot,hom,race|all|none>`, default all; whole games tick for tick against the real Rust game); without
   the data they are games between players of this port. In an online game the pause menu is TU3's online crossbar mode
   (Online Challenge Map on the Challenge Map screen, Start Challenge, Player List, Host Actions > Make Session Private /
   Public, Quit Session = offline again, still signed in). In a lobby the HUD is TU3's: the "Challenge Lobby" / "Freeskate"
@@ -2790,8 +2790,8 @@ presets On Screen Help. Menu data comes from `python tools/menus/export_menu_dat
   TU3's versus results screen. Player List is TU3's screen (the host: Kick, Make Host); Quit Session leaves at once.
   Test aids: env `SKATE3_ONLINE_SHOTS=<dir>` + `SKATE3_ONLINE_SHOT_EVERY=<frames>` takes PNGs through a round, env
   `SKATE3_ONLINE_VOTE=<0..3>` votes that on every run, env `SKATE3_ONLINE_TEST_PRIVATE=<seconds>` / `SKATE3_ONLINE_TEST_MOVE=<seconds>:<challenge>`
-  make the host turn the session private / move it, `--online-skate2 skate,spot,hom,race` also offers the Death Races (work in
-  progress: "all" leaves them out), env `SKATE3_ONLINE_TEST_LEAVE=<round tick>` leaves the round through the
+  make the host turn the session private / move it, `--online-skate2 race` offers the shared Death Races
+  alone, `--online-race-gates N` rides a race's course, env `SKATE3_ONLINE_TEST_LEAVE=<round tick>` leaves the round through the
   pause menu's Leave Challenge row from that tick, env `SKATE3_ONLINE_TEST_CHAT=<line>` types that line through the chat
   prompt (T in the game) and sends it (`SKATE3_ONLINE_TEST_CHAT_WAIT` seconds after the chat is enabled, default 3; PNGs
   chat_prompt / chat_view / chat_heard in `SKATE3_ONLINE_SHOTS`), env `SKATE3_ONLINE_TEST_BURST=<ms>` delivers the other players' frames in

@@ -62,6 +62,13 @@ resize. Composition runs after MSAA resolve and before FE blur/UI. --no-bloom
 keeps final1.41 while excluding bloom from the result. Bloom resources remain
 valid in that comparison mode. No fake sun flare or bloom painted into textures.
 
+## HDR output (2026-12-23)
+
+HOST, off by default. `scene x 1.41 + bloom` goes up to 1.406 and the output cuts it off at 1. With HDR on, that step
+(bloom.frag stage 5, park_postfx.frag stages 0 and 4) keeps what lies above white in a 16-bit image, the passes after it
+run on that, and hdr_output.frag makes the HDR10 signal. Everything up to white is the same picture. The scene, its
+pipelines and every step before stay as they are; with HDR off nothing here runs. research/HDR_OUTPUT.md.
+
 ## Colour LUT selection
 
 The location/database requests colour_cube/default = cc_financial.rgb, which

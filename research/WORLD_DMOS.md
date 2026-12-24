@@ -56,7 +56,8 @@ the source of the world stream's `userdata` 0x80 (immediate cull on stream-out).
 | the spawned object | a live prop (`dropper_live::Drop`, locator = the id) at the locator's transform: a body in the DMO pool (asleep, `physics_tick`), drawn with the distance fade (0x827C1188: opaque to 75 m, transparent at 90 m), solid, grindable (park grinds' placed objects), grabbable / pushable off-board | R; P (asleep at spawn) |
 | the cull | the prop removed; its locator keeps the object's last transform | I (no cell streaming in the port: TU3's persistence record does the same when the cell streams in again) |
 | flag 4 (the dropper's delete) | a locator whose object left the live list without a cull: not respawned this session | R (flag); I (detected by absence) |
-| priority / overlap / eviction (826B9D58) | not ported | P |
+| priority / eviction with the pool full (826BA4B4..826BA55C) | `world_dmos::evaluate` with `priority_index` (section 6), 2026-12-23 | R; P (no view factor) |
+| the overlap rule (82C49EB0, 826BA570..826BA6A4) | not ported | P |
 | the world copies (off-board / respawn BoardWorld) | built with every passive locator's object at its transform too, so a census change needs no re-sync (only the grab registry: `dropper_live::census_dirty`); a freeze elsewhere re-syncs as before | P (HOST copies) |
 | saving | the profile save rewrites a record of a live object or of a culled one with a record (`world_spawner::persist`); new records for moved objects are not added | R (rewrite); P (no new records: priority / safety / world fields of a new record NF) |
 | skate.Park worlds | not loaded (their DMOs come from the park; TU3's RegDMOArena `& 4` path) | R |
@@ -93,9 +94,61 @@ Log lines: `WORLD_DMOS <world> (...): N tDMOData entries, L locators, M of K mod
 
 * The 8 models only in the worlddmo.big packs (32 instances in DownTown / Industrial): the packs' Pres assets bundle several models
   (vertex / index buffers per model, research/DMO_BLENDER_EXPORT.md); decoding a bundle into the dropper's object is not done.
-* 826B9D58's priority / overlap rules and the full-pool eviction; new persistence records (AddLocatorToPersistence's safety /
+* 826B9D58's overlap rule and the priority index's view factor (section 6); new persistence records (AddLocatorToPersistence's safety /
   priority test and the record's world field).
 * Mission DMOs (`content/missions.big` streams) and the DLC worlds' streams: the reader handles any WorldStream, not run on DLC maps.
+
+## 6. Invisible but solid objects, and the full pool (2026-12-23)
+
+User: "alltough some dmos spawn in the game but invisible with collition and its rlly annoying", on Skate 3 maps.
+
+* Cause (HOST): the on-foot / respawn world copy (`start_world_copy`) placed every locator's object as solid triangles, spawned or not, so that
+  a census change needs no new copy. The board's world has the spawned ones only. Near the skater the two differ when
+  (1) an online game took the street objects away, (2) the 49 object pool is full (DownTown: 204 of its 800 objects have more than 49
+  within 90 m, 110 at -139.7, 12.7, 476.1; University 3 of 479; Industrial none), (3) the census stands still after a respawn, (4) an object
+  was deleted with the dropper. Open, as before: one that was knocked away stays solid on foot at its old place until it is at rest.
+* Fix: the copy still holds all of them, each with its triangle range and locator id (`BoardWorld::StreetObject`), and `switched_off` leaves
+  a range out of every query unless its object is spawned and solid on the board (`show_street_objects`, in the census turn's tick, so a demo repeats it). TU3's queries see the DMOPool, which holds spawned objects only.
+* `SKATE3_DMO_SOLID_CHECK=N` (every N frames, off otherwise): every object within 75 m of the camera, drawn against solid in both worlds, and
+  how many objects' edges and grab splines are placed against the live ones that have some.
+* What the leftover did to a skater on foot (University, 420 ticks each, the object there / taken away with the old rule / with the fix; walk, run,
+  sprint (A), jump (X), grab (RB)). Walking into an object is stopped by its body in the DMO pool, which went with the object, so a bench,
+  bike rack, barrier or vending machine that was taken away let him through before too. The copy is what he stands and steps on, lands on, and
+  what the walk looks ahead at: a missing quarter pipe deck carried him as the real one does (3.2 m from the path without it), a missing bike
+  rack moved a jump by 0.9 m, a barrier a walk by 0.6 m, a missing Downtown dumpster a run by 1.6 m, and next to any of them he walked the narrow "Thin" walk. With the fix: none of it.
+  Edges (hop up, climb, grind) and grabs always went with the object: 0 placed for 0 live.
+
+The full pool in TU3 (R unless marked; listings of 826B9D58, 82C4A130, 82C55160, 82C5B3D0, 82C528B0, 82C49DB0 with tools/ppc_listing):
+
+* Pool full = 49 - (manager +49036) <= live count. Then the locator's index must be strictly higher than the first entry of the heap at the
+  dynamic object manager's +25376 (20-byte entries {object id, a, b, c, v}, lowest first; an object joins in OnSpawnComplete 82C52718,
+  its entry is renewed every update 82C49958, it leaves in OnCullRequested 82C528B0): that object is culled, else the locator is skipped.
+* Index = (a + b + c) x v, the same for a locator (82C4A130) and a live object (vtable +144 = 82C55160). Weights: `livingworld/dynamicobjects`.
+  a = 250 (16ADB1DBA4AA77D1) x the model's priority x f, 2^31 when it is -1 or the object has no locator (a dropped prop);
+  b = -300 (C891B78CB013B593) x safety x f (1 without a persistence record); c = -450 (ABD7EA6B3B93846E) x metres / (f x v^2);
+  v = 2.5 (74FE9111054663C9) when the object is in front of the camera, else 1; f = 2 (883771F11981A45D) for locator flag 0x10 or an
+  object in use (I), else 1. Metres from `LivingWorld::Manager` vtable +124, the local skater; the camera's position and direction from +132 / +136 (I).
+* The model's priority: characteristics +208 (1A3FB63DFDAE0C4F) -> `livingworld_dynamicobject_priority` 52BD74D46C494CB7: neverkeep 0,
+  lowpriority 1 (rubbish bags), default 100, mediumpriority 200 (bins, newspaper boxes, kegs), highpriority 450 (benches, rails, ramps, dumpsters), keepalways -1.
+  So a rail 90 m away stays before a rubbish bag at the skater's feet.
+* Port: v = 1 and f = 1 (P). The census runs in a demo's ticks and a demo keeps the camera only for the ticks that read it. One turn evicts
+  one object per locator that wins, and the new one takes its place in the same turn (HOST: TU3's spawn fails until the cull has run).
+
+Checked in hidden runs, the same script on foot (700 ticks, the check every 20 frames), before -> after, the most objects solid on foot and not drawn:
+
+| place | on foot | on the board | census changes in the run |
+|---|---|---|---|
+| DownTown -139.7, 13.5, 470.5 | 45 -> 0 (mean 37.5 -> 0) | 0 -> 0 | 1 -> 32 |
+| DownTown -132.4, 50, -121.9 | 20 -> 0 | 0 -> 0 | 1 -> 3 |
+| DownTown 213.1, 24.5, 441.8 and -249.4, 41.7, -50 | 0 -> 0 | 0 -> 0 | 25 -> 25, 7 -> 12 |
+| University: four places; Industrial: two; AGPark (DLC): its start | 0 -> 0 | 0 -> 0 | the same but 1 -> 2, 1 -> 2, 15 -> 18 |
+
+A real online game (a local server, a throwaway key, University's free skate): 24 of 24 objects around the arrival solid and not drawn before, 0 after.
+
+Objects that are there: 20 runs (trash can, bench, bike rack, barrier; the five moves each), old build against new: every camera
+position and every state, animation and physics line identical, the bike rack grabbed and dragged included.
+
+Skate It: a listing of all 14 levels' instance records finds no undrawn object whose collision stays.
 
 ---
 

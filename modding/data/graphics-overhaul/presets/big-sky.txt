@@ -8,7 +8,7 @@ fog_start	n:60
 fog_tint	n:2
 foliage_season	s:original
 format	n:1
-god_ray_strength	n:6
+god_ray_strength	n:8
 god_rays	b:1
 lamp_brightness	n:5
 lamp_colour_hue	n:-1
@@ -26,7 +26,7 @@ sky_rotation	n:90
 street_lamps	s:auto
 subsurface_skin	b:1
 sun_ray_strength	n:6
-sun_rays	b:1
+sun_rays	b:0
 sun_temperature_kelvin	n:0
 water_caustics	b:1
 water_crest_light	b:1

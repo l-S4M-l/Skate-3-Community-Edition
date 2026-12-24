@@ -369,7 +369,8 @@ public:
 //  * Turns on the Custom Logos picker (Edit Skater > Merchandise > Add Team Logo > Custom Logos). X deletes a graphic, Y toggles
 //    Unlimited scaling.
 //  * PNG, JPEG, GIF or MP4 files dropped on the game window while Edit Skater is open are added to Custom Logos (a GIF or an MP4
-//    plays: on a logo, a deck, a hat, a tattoo; the grip shows its first frame).
+//    plays: on a logo, a deck, a hat, a tattoo; the grip shows its first frame). Over an item in a list, Edit Clothing or Hair, the
+//    picture is that item's whole texture (assets/item_texture.hpp).
 //  * Control Settings > Mouse Lock: click in the game to keep the cursor inside it (Alt+Tab releases it).
 class CustomLogos final : public Mod {
     bool mouse_lock_ = true;
@@ -830,17 +831,10 @@ class GraphicsOverhaul final : public Mod {
         }
     }
 
-    void load_preset() {
-        if (selected_preset_ >= presets_.size()) return;
-        Storage preset;
-        preset.file = presets_[selected_preset_].file;
+    // Reads and checks a preset file, its sky put into skies/ (`sky`: its name there). "" = usable, else why not.
+    std::string open_preset(Storage& preset, fs::path& sky) const {
         preset.load();
-        if (preset.values.empty()) {
-            read_presets(preset.file);
-            preset_status_ = "Read failed";
-            refresh_preset_menu();
-            return;
-        }
+        if (preset.values.empty()) return "Read failed";
         Storage expected;
         write_appearance(expected);
         if (preset.number("format", 0.0) != 1.0 ||
@@ -848,10 +842,9 @@ class GraphicsOverhaul final : public Mod {
                 return entry.first == "water_shader" || entry.first.rfind("fog_", 0) == 0 || entry.first.rfind("sun_ray", 0) == 0 || entry.first.rfind("god_ray", 0) == 0 || preset.find(entry.first, entry.second.front()) != nullptr ||
                        (entry.first == "reflections" && preset.find("live_reflections", 'b') != nullptr); // a preset from before the three sources (read_appearance maps it)
             })) {
-            preset_status_ = "Invalid preset";
-            return;
+            return "Invalid preset";
         }
-        auto sky = from_utf8(preset.text("sky", ""));
+        sky = from_utf8(preset.text("sky", ""));
         std::error_code ec;
         if (!sky.empty() && !io::is_regular_file(data_dir / "skies" / sky, ec) && sky == sky.filename() && !shipped_looks().empty()) {
             // a shipped preset's sky is copied into skies/ (then the Sky row has it too); a player's own file of that name is used as it is
@@ -862,7 +855,44 @@ class GraphicsOverhaul final : public Mod {
         }
         if (!sky.empty() && (sky != sky.filename() || !assets::is_custom_sky_file(sky) ||
                              !io::is_regular_file(data_dir / "skies" / sky, ec))) {
-            preset_status_ = "Sky missing";
+            return "Sky missing";
+        }
+        return {};
+    }
+
+public:
+    // ==== replay studio ==== (graphics_presets / graphics_preset, mod_manager.hpp: on a mod object that was never started)
+    std::vector<std::string> preset_names() {
+        read_presets();
+        std::vector<std::string> names;
+        for (const auto& p : presets_) names.push_back(p.name);
+        return names;
+    }
+    std::string lay_preset(const std::string& name, assets::HostGraphics& g) {
+        read_presets();
+        const auto found = std::find_if(presets_.begin(), presets_.end(), [&](const SavedPreset& p) { return p.name == name; });
+        if (found == presets_.end()) return "Not found";
+        Storage preset;
+        preset.file = found->file;
+        fs::path sky;
+        if (auto why = open_preset(preset, sky); !why.empty()) return why;
+        read_appearance(preset);
+        if (!sky.empty()) cfg_.sky = to_utf8(sky);
+        auto look = looks(g);
+        look.surface_detail = g.surface_detail; look.ambient_occlusion = g.ambient_occlusion; look.dof = g.dof; look.debug_camera = g.debug_camera;
+        g = std::move(look);
+        return {};
+    }
+
+private:
+    void load_preset() {
+        if (selected_preset_ >= presets_.size()) return;
+        Storage preset;
+        preset.file = presets_[selected_preset_].file;
+        fs::path sky;
+        if (auto why = open_preset(preset, sky); !why.empty()) {
+            preset_status_ = std::move(why);
+            if (preset.values.empty()) { read_presets(preset.file); refresh_preset_menu(); }
             return;
         }
         const auto previous = cfg_;
@@ -887,8 +917,9 @@ class GraphicsOverhaul final : public Mod {
         for (std::size_t i = 0; i < N; ++i) if (value == names[i]) return static_cast<int>(i);
         return fallback;
     }
-    void apply() const {
-        auto g = assets::host_graphics();
+    void apply() const { assets::set_host_graphics(looks(assets::host_graphics())); }
+    // `g` with these settings on it
+    assets::HostGraphics looks(assets::HostGraphics g) const {
         g.dynamic_lighting = cfg_.lighting;
         g.dynamic_shadows = cfg_.shadows;
         g.sky_lighting = cfg_.sky_lighting;
@@ -938,7 +969,7 @@ class GraphicsOverhaul final : public Mod {
         g.sky_rotation = static_cast<int>(std::lround(cfg_.rotation));
         g.sky_brightness = std::clamp(static_cast<int>(std::lround(cfg_.brightness)), -10, 4);
         g.debug_camera = cfg_.lamp_editor; // the Lamp Editor / Glow Painter fly the debug camera (Debug Camera itself is the game's: main.cpp)
-        assets::set_host_graphics(g);
+        return g;
     }
 
     // ---- skies: the .hdr / .exr files in the mod's data folder
@@ -3709,7 +3740,7 @@ const std::vector<Entry>& entries() {
             make_mod<CustomFont>);
         add("custom-logos", "custom_logos", "Custom Logos", "1.1.0",
             "Your own PNG, JPEG, GIF and MP4 graphics on shirts, decks, hats and the grip: drop them on the game while Edit Skater is open, "
-            "then pick them under Custom Logos. GIFs and MP4s (H.264, or AV1 with Windows' AV1 Video Extension) play. The pictures are "
+            "then pick them under Custom Logos, or drop one while an item is highlighted to make it that item's whole texture. GIFs and MP4s (H.264, or AV1 with Windows' AV1 Video Extension) play. The pictures are "
             "tattoos too (Custom Tattoos), and other players online see them. Also adds Control Settings > Mouse Lock.",
             make_mod<CustomLogos>);
         add("graphics-overhaul", "graphics_overhaul", "Graphics Overhaul", "1.13.0",
@@ -3899,7 +3930,7 @@ struct ModManager::Impl {
     void register_mods_screen() {
         game.settings_changed = false;
         auto& reg = assets::host_settings();
-        reg.screens.clear();
+        std::erase_if(reg.screens, [](const auto& s) { return s.owner == "core:mods"; }); // the game's own pages stay (HDR, Render Video)
         reg.control_rows.clear();
         for (const auto& row : control_rows) reg.control_rows.push_back({"core:controls", row}); // the game's own, mods or not
         assets::HostSettingsScreen list;
@@ -4055,11 +4086,22 @@ struct ModManager::Impl {
                 }
             }
         }
-        reg.screens.push_back(std::move(list));
-        for (auto& s : screens) reg.screens.push_back(std::move(s));
+        screens.insert(screens.begin(), std::move(list));
+        reg.screens.insert(reg.screens.begin(), std::make_move_iterator(screens.begin()), std::make_move_iterator(screens.end()));
         ++reg.revision;
     }
 };
+
+std::vector<std::string> graphics_presets(const fs::path& data_dir) {
+    GraphicsOverhaul mod;
+    mod.data_dir = data_dir / "mod-data" / "graphics-overhaul";
+    return mod.preset_names();
+}
+std::string graphics_preset(const std::string& name, assets::HostGraphics& look, const fs::path& data_dir) {
+    GraphicsOverhaul mod;
+    mod.data_dir = data_dir / "mod-data" / "graphics-overhaul";
+    return mod.lay_preset(name, look);
+}
 
 ModManager::ModManager(fs::path data_dir) : impl_(std::make_unique<Impl>()) {
     impl_->data_dir = std::move(data_dir);

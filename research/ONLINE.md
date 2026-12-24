@@ -28,6 +28,11 @@ receiver.
   HKDF-SHA256 session keys salted with it, ChaCha20-Poly1305 on every datagram after the handshake (8 clear bytes, a
   4-byte counter, the body, a 16-byte tag; replay window 128). The primitives are written out (no crypto library) and
   checked against RFC 6234 / 4231 / 5869 / 8439 / 7748 vectors in the test.
+- **Facts and replay frames share a datagram** (2026-12-23, the Rust port's `queue` / `send_run`): a challenge tick's facts wait in
+  the client's `Outbox` for the run of replay frames that ends in the same displayed frame (`Session::send_round_tick`). Before, each
+  tick's facts went out by themselves next to the runs: up to 90 packets a second on this player's turn, where 30 runs carry
+  them now. Anything else the game says takes the waiting facts along ahead of itself, so their order never changes, and facts no
+  run follows (a paused game, a loading screen) go alone after 0.04 s. Nothing on the wire changed.
 - **Transport** (`transport.cpp`): UDP datagrams of at most 1200 bytes; a reliable channel (cumulative acks, resends,
   fragments of 1000 bytes) and an unreliable one (the frames).
 - **Frames** (`frames.cpp`, `range.cpp`): each tick quantized, coded against frames the receiver acknowledged with the
@@ -293,7 +298,7 @@ model as it opens (`MissionHost::populate_online_map`, the career's listings aga
   menu), `--menu-input` for the real screens.
   The row `online:find:<collection>` joins the listed public session at that spot or location and never makes one
   (it looks every 3 s for two minutes); `--online-say "TEXT"` sends one line to the text chat five seconds into the
-  first game joined (`Session::send_chat`; the server takes 1 to 200 printable ASCII characters).
+  first game joined (`Session::send_chat`; plain ASCII from the command line).
 - RUN 2026-11-15, hidden, local Rust server: offline start (signed in, no game); pause > right > A opens the map with
   Freeskate / Versus / Sessions (screens checked against the video); Create Private Game at `ots_univ_01_ol`, Move to
   Challenge to `skate_univ_01` (same district), to `skate_dwtn_02` (Downtown: travel, the same game) and to
@@ -430,6 +435,21 @@ components in TU3 (the component numbers, the trick display switch and the lette
   the limit shortened to 1.5 s a requested wipeout is ended by it at 1.52 s and the reset follows at 2.05 s; under the
   real 5 s a plain fall recovers by itself at 5.1 s (its own recovery was pending before the limit), so the limit only
   acts on a bail that is kept going. NOT seen: such a kept-going bail.
+  2026-12-21 (user: "after 4 or 5 seconds we force respawned if you bailed during your run, implement that into our skate 3
+  ce as well"): `Host::bail_limit_seconds` gave the number to a Skate 2 graph's round only, so a S.K.A.T.E. or Spot Battle
+  this game runs on Skate 3's own graph (no Skate 2 data linked, or a game the Skate 2 port does not share) had no limit.
+  The Skate 2 port sets it by the game's type whichever graph runs the round (`online_challenge.rs`: `round.bail_limit`
+  from `catalog::game_challenge_type(net_type)`), and so does this now: type 4 5 s, types 53 and 9 4 s, on either graph;
+  Hall of Meat and 1-Up none, as there. Not built, not run.
+- **A / X ends a bail while the round holds the skater (2026-12-22).** Both games respawn a bailed skater on A or X once he has settled
+  or after 1.6 s, an earlier press remembered (BAILS.md section 4). In a Spot Battle on Skate 2's graph that worked: it pins the
+  skater when the bail is over. TU3's graph (ots_univ_01_ol) pins him 2 ticks into the bail and ends the run when the bail ends, so
+  the player waited out the whole bail. Two things stopped the button: the hold blanked every button but the D-pad, and the
+  ActionGraph sits in Action/OnBoardGeneral/ForceBrake, which does not forward WipeOutRecover (Action/OnBoardGeneral/OnBoard does).
+  Now, in state 300, A and X stay in the held pad and the ForceBrake intent is left out on the ticks one of them is down. Not during a
+  cutscene or under a menu / end screen. Party Play's hold is the same code. This is an ADDITION: TU3 fills the pad of a pinned skater
+  on the board (Actor::GenerateActionGraphIntents 82594310 skips it only when State75, off board, is set too: byte +0x4B at 825943C4),
+  but still adds ForceBrake, so there the press goes nowhere.
 - Not done: the trick record's context list, a name for a Skate 2 trick this game has no collection for (shown as
   "Trick <index>"), the metric and bonus rows of Hall of Meat's score.
 
@@ -494,8 +514,14 @@ exisiting like popup message thing like skate 2 does").**
   RUNNING game: not a pause state (`active()` stays false, the HUD stays up, the skater keeps its pad). Enter sends the line
   trimmed (an empty one sends nothing), Esc cancels, a pause state opening takes it down, leaving the game too. While it types:
   a keyboard-driven pad (RPCS3 keyboard config) holds nothing, and the game's own keys (exposure arrows, the vote's 1..4, the
-  results' Enter) are not read. The server's limits are the prompt's: 1 to 200 printable ASCII characters; the server DROPS a
-  connection that sends any other line, so only a trimmed line that `net::valid_chat` passes is sent.
+  results' Enter) are not read. The server's limits are the prompt's: 1 to 200 characters, printable ASCII or an accented letter
+  (since 0.3.9, below); the server DROPS a connection that sends any other line, so only a trimmed line that `net::valid_chat`
+  passes is sent.
+- **Accented letters (2026-12-23, release 0.3.9; user: "add ä and ö to chats on both")**: `online::CHAT_LETTERS`, the 45 letters
+  of U+00C0..U+00FF that both Skate 2's `helvetica_presto` and Skate 3's `futuraheavy` have a glyph for (ä ö ü ß é è ñ ç and
+  the like, not å or ø), the same list as the Skate 2 port's `protocol.rs`. A line is UTF-8 and counts characters, not bytes.
+  `assets::TextEdit::valid_letters` takes them in the chat box only: every name, code and search entry stays ASCII. The server's
+  word list reads an accented letter as the plain one.
   The popup is drawn exactly as the cheat code's, its own dimmer included. (A first version drew the dimmer at a third and
   put a dark band behind the rows, with a character count under the line; the user, 2026-11-17: "its got like the weird box
   overlay just use the normal text input thing were using for the cheat codes".)
@@ -556,9 +582,9 @@ Skate 2 Rust port (its pause menu's row above Quit Game, `ClientMessage::LeaveCh
   scored lines 28 of 28 through complete. Port to port: 1-Up with a scored line (the score bar "110 / 0 pts", "Score Set:
   110", the letter, the round's winner).
 
-**Death Race (2026-11-17; WORK IN PROGRESS: offered only with `--online-skate2 ...race`, not by "all"). Since 2026-12-21 the
-online list's Death Races run TU3's own `race_shared` under this port's key instead (research/ONLINE_HOM_DEATHRACE.md); this
-Skate 2-graph race stays behind the flag.** The Rust port plays
+**Death Race (2026-11-17; since 2026-12-23 offered by "all": with the Skate 2 data the online list's Skate 3 races are the ones
+shared with the Skate 2 port; without it they run TU3's own `race_shared` under this port's key, research/ONLINE_HOM_DEATHRACE.md).**
+The Rust port plays
 online Death Races (net type 6, challenge type 19) by running Skate 2's race graph `r_2_2_dr_ur_02_ol` on a Skate 3 race's
 data. This port now does the same. Research: side-session notes `online-deathrace-rust.md` (the Rust side, by file and line)
 and `online-deathrace-s3.md` (this port's side).
@@ -666,8 +692,8 @@ script on the same data, built at run time from the user's own two installs (not
   environment variable `SKATE2_DATA`) or a `skate 2 data` folder beside the game's folders. Without it nothing changes:
   the three types stay games of this port's own (TU3's graphs, this port's own keys).
 - With the data, the shared games are in the list under the retail key, in place of this port's own game of the same
-  spot (Hall of Meat: the type 31 games in place of the type 33 ones). That is the default since each type ran a whole
-  game tick for tick against the real Rust game (below); `--online-skate2 <skate,spot,hom|all|none>` narrows it or
+  spot. That is the default since each type ran a whole
+  game tick for tick against the real Rust game (below); `--online-skate2 <skate,spot,hom,race|all|none>` narrows it or
   turns it off (`none`: this port's own games of TU3's graphs). A round that diverges would stall the other players,
   and those are real players on the live server: after any change to the script path, run the Rust game as a peer
   again before shipping it.
@@ -1065,13 +1091,73 @@ HOST port (`tools/deck_viewer/online_boundary.hpp`, unit test `online_boundary`)
 place changes (`ONLINE_BOUNDARY <place>: play area of N points, x .., z ..`), active while this game's skater plays (not while it
 waits through another player's turn): the static (`round_oob_static`, logged `ROUND_OOB static on / off (peak)`), the respawn's
 breadcrumb gate (`rf::respawn::Scene::location`, 82BFBB48, which was always true), and outside the area the out-of-bounds
-surface's teleport (State69) to the last breadcrumb (`ONLINE_BOUNDARY tick N: outside ...`), which a round counts as that respawn
-(round 2's rule). Guard: sent back twice within 3 s and still outside (a breadcrumb from before the area was known), it waits
+surface's teleport (State69) to the last breadcrumb (`ONLINE_BOUNDARY tick N: outside ...`). Until 2026-12-22 a round counted it as
+that respawn, a bail (round 2's rule); it is a plain teleport now ("Tricks flown out of the play area" below). Guard: sent back twice within 3 s and still outside (a breadcrumb from before the area was known), it waits
 until the skater is inside again. Test aid `SKATE3_ONLINE_TEST_OOB=<round tick>[:dx,dz | :bounds]`.
 **Checked** (scratchpad duo_flips.ps1, Megapark ots_univ_10_ol, area x 203..496, z -795..-513): bnd1, put at x 493.5 (2.5 m
 inside): the static at 0.5; bnd4, put 20 m outside the corner (204, -795): the next tick "outside ots_univ_10_ol ... back to the
 last breadcrumb", the deck at the start (343.5, -729.1), the turn ended as a respawn. Online free skate is held to its location's
 area too (freeskate_university_central.xml etc.), as in Skate 2; not run.
+
+### Tricks flown out of the play area (2026-12-22)
+
+User: "just like on real game i can set tricks out of bounds in games of skate ... we speedglitch in trick area, then fly out to the
+border so it gets sent from the out of bounds teleport reset, but on the skate 3 ce i get a "Bailed" message without trick setting".
+
+What the originals do (RECOVERED from the scripts' bytecode, Skate 2's db.big and Skate 3's `challenge_stategraph/skate.bin`, the same
+handlers in both):
+- The setter's and the copier's `wipeout` handlers (`h_1709A16926A05CF8`, `h_AE92165D15970DE9`) act only when `IsAPhysicsTeleport` is
+  false. A respawn is no bail in S.K.A.T.E.
+- The setter's `aircompleted` handler (`h_A2D6C334FA8F1051`) sets the trick when `Wipedout ~= 1`, `OkToScore`, a first scorable of type
+  Flip or Air and every spot volume entered. It does not read `UsedSessionMarker`; nor do both
+  games' Spot Battle handlers (`h_01A10F679F02A963`, only `Wipedout`). Skate 3's `contest_shared.bin` handlers do and skip.
+
+Two faults here, both fixed:
+- The border went through the out-of-bounds surface's State69, so the round took it as a physics respawn: `wipeout` with
+  `IsAPhysicsTeleport` false, "Bailed". Now it is not a respawn to any round (`border_teleport` in main.cpp).
+- `ScoreFeed::input` reset the ScoreModule on entering Teleporting 702, so the air was dropped and no `aircompleted` went out. Now it
+  resets on the first tick after 702 (the Skate 2 Rust port: once the player has been moved); in 702 the module's teleport collector
+  ends the air as landed.
+
+With them:
+- A real physics respawn (an out-of-bounds floor, over 300 air frames) hands the module State 69 (`ScoreFrame::requested_teleport`, the
+  input `select_collector` already had): the air ends wiped out and sets nothing. It is held until the teleport lands, because the
+  graph's category enters 702 one tick after the state.
+- In S.K.A.T.E. (type 4, online and Party Play) that respawn posts `wipeout` with `IsAPhysicsTeleport` true, which the script leaves out.
+  Every other game keeps round 2's HOST rule: a floor or a long fall is a bail.
+- `aircompleted` and `sequencecomplete` carry `UsedSessionMarker` (the frame's teleporting flag, as the Rust port posts it); the
+  objectives (1-Up) skip such a line.
+- In a Spot Battle the border ends the line and the line counts, and the run goes on (before: a bail that ended the turn). The Rust port
+  does the same (`module_output.rs`: only a wipeout spoils a sequence). A session marker cannot do it: it is refused in a round.
+- The career, the statistics and Party Play see nothing of what a teleport cuts off, as before.
+- No protocol change: both flags were already in the shared facts.
+
+### Copying the set trick on Skate 3's own graph (2026-12-22)
+
+A S.K.A.T.E. on TU3's graph (a custom map, a challenge pack, a game the Skate 2 port does not share) answered "trick not copied" to a
+clean copy whenever the player had Skate 2's data linked.
+
+`Skate.MatchedPattern` had been INFERRED as "the player's current trick is the set trick". RECOVERED from the TU3 image, it is Skate 2's
+rule, instruction for instruction:
+- 0x82847C08: (pattern 0 of the finished sequence, output +0x1684, while one completes, +0x3922; or of the current one, +0x1687, while in
+  one, +0x3925) and |output +0x2670| == the current already-done row's +0x24. +0x2670 is the finished air's half turns, what
+  `Trick.GetCompletedAir180Count` 0x8283DA20 reads; it was taken for a trick id.
+- `AddTrickToAlreadyBeenDoneList` 0x8256CE20 stores trick, half turns and switched start in the row, and sends the row's pattern (one
+  EXACT_TRICK item) to the scoring (0x830C7030, flag 0x8307DE7C; read by 0x8275F57C). `ChallengeCompleted` 0x8283D650 raises the off flag
+  (0x8307DF7C).
+
+So a copy needs the set trick AND its spin. What was wrong here, all fixed:
+- `MatchedPattern` compared a scorable id with a trick index. They are the same number only without Skate 2's tables.
+- The spin was never compared: a plain kickflip copied a 180 kickflip, online and in Party Play.
+- On TU3's graph the set trick was never given to the matcher. `trick_pattern` now goes out on either graph; Party Play has the same
+  `pattern_input` as the online host, and the matcher takes its trick numbering when it is armed.
+- The online host kept each player's frame for the natives only on Skate 2's graph; a S.K.A.T.E. now has it on either.
+- In one round, a player with Skate 2's data sent that port's scorable ids and a player without it TU3's, so the two games read different
+  tricks from the same air. A S.K.A.T.E. on TU3's graph uses TU3's ids for everyone (`Host::begin`): only this port plays those. Every
+  other round keeps its numbering.
+
+**Every CE player needs this build to play a S.K.A.T.E. on Skate 3's own graph together:** an older build never arms the pattern, so a
+copy it lands counts there and not here. Games shared with the Skate 2 port are unchanged. No protocol change.
 
 ## Our skater in a Skate 2 game (2026-11-29, branch bug-testing)
 
@@ -1324,6 +1410,22 @@ spot-battle-infinite-rounds / spot-battle-joining / one-up-round-lock):
 - The host's rows (crossbar, Multiplayer tab): **Challenge Options** in the lobby (a popup: Infinite Rounds Off / On for a
   Spot Battle, Round Lock Off / Round 1..N for a 1-Up, N its round starts) and **End Challenge**, the first row while an
   Infinite Rounds battle plays (No / Yes, opening on No). HOST: Quit Session's icon, as Leave Challenge.
+- **Enter Challenge** (2026-12-21; the Rust port's 0.3.7 row, `ui/pause_menu.rs`, its
+  `docs/evidence/spot-battle-enter-challenge-2026-12-05.md`; TU3 has none): the Multiplayer column's first row, above End
+  Challenge and PBs, for a player who left the Spot Battle that still plays (Leave Challenge, or the server took it out)
+  and waits in its lobby. A asks nothing, closes the menu, sends client message 26 and logs "You will enter the challenge
+  at its next turn."; the battle then loads again with the player in it, as for one who joins the game during it
+  (ChallengeJoining, the participants' Carry, GameReset(LoadChallenge) listing the player). Offered while all of these hold
+  (`Session::enter_challenge_offered`, the Rust port's `OnlineGame::enter_offered`): a Spot Battle game; this game left
+  the challenge and has not asked yet; it is in no round, at the game's place and not on the character-creator set; the
+  challenge loads or plays (GameReset LoadChallenge / Challenge), its host has not ended it and AllPlayersComplete has not
+  come; the map has the challenge. The state follows the server's (`Game::left_challenge`): set by this game's own Leave
+  Challenge and by ChallengeLeave naming it, cleared by a GameReset that lists it or by LobbySkate. The server checks the
+  same (`Server::enter_challenge`) and ignores any other request. HOST: Start Challenge's icon (user, 2026-12-21).
+  `crossbar_menu.cpp` (`enter_challenge_item_`, `facts.online_enter`), `challenge_map.cpp`, `pause_menu_host.hpp`
+  (`set_online_enter_row`), `online_play.hpp`, main.cpp ("EnterChallenge"). Test: `crossbar_tests.cpp` (the row leads the
+  column while offered, Start Challenge's icon, the quit row within the eight slots). Syntax-checked only (clang++
+  -fsyntax-only, all but main.cpp's two lines): NOT built and NOT run yet.
 - A battle loaded again for a joiner comes with no lobby in between, so the replaced round's events (its Ended) were still
   queued when the new round's host was made, and ended it ("cannot start ...: not loaded"): `take_round_load` drops them
   (main.cpp ends the old host itself before it makes the new one).
@@ -1512,6 +1614,8 @@ ml_online.txt = the `online` map listing).
   own: only Community Edition players with Skate 1). Travel: the world `SanVanelonaSkate1` (main.cpp's online travel); arrival: the
   battle's waiting locator (its Location), the slot by `spawn_location`; round host: `Host::load_skate1` = Party Play's set-up
   (the retail Spot Battle ots_dwtn_10_ol, `skate1::SpotData` over its data, `skate1::spatial`), no flythrough wait.
+  Since 2026-12-23 its nine S.K.A.T.E. games too (net type SKATE, game type 4, on the retail S.K.A.T.E. graph): San Van's part of the
+  S.K.A.T.E. list and of its Select Random. research/SKATE1_COMPETITIVE_MAPS.md "Skate 1's S.K.A.T.E. games".
 - RUN (hidden, a local skate2-server, notes `ce-online-map\online_map_run.ps1`; screenshots `ce-online-map\shots\`): the tabs,
   New San Van free skates, Spot Battle (91 = 32 + 33 New San Van + 26 San Van) with every heading, Hall Of Meat Battle (37), S.K.A.T.E.
   (19), 1-Up (10). `SKATE3_TEST_TELEPORT=600:online:skate1_mp_fp_u1_ownspot_18@0`: travel to SanVanelonaSkate1, a new game as
@@ -1810,7 +1914,37 @@ Also since the merge:
   (collisions 683 + 763), pop + L4, Class_Flips per trick part, inverted catches 1163 / 1159, Treatments.abk samples 17 / 16
   (Skate 2's pre-land whoosh), the flick-out scrape 97, catches 1115 / 1112, the wheel hit, L4 land.
 
-## Revert maps stay Community Edition only (2026-12-06, branch online-revert-maps)
+## The switch-over build: 0.3.9 and 0.3.8 servers (2026-12-24)
+
+One build for the time around the official server's update, as 02b932cc was for 0.3.7 -> 0.3.8. Both releases speak protocol 20, so only the build
+secret differs: a server refuses the other release's with `refuse::BUILD`, and `run_client` then connects once more with 0.3.8's
+(`fallback_build`, `ClientEvent::fallback` on the sign-in). The section below rests on "0.3.8 and 0.3.9 builds never share a server"; this build
+breaks that, so on a 0.3.8 server the session swaps two things (`Session::old_server`):
+- its challenge list, before it tells the server its content: `challenges_before_039`, v.0.5.1's keys for the revert spots, the Hall of
+  Meat battles and the Death Races;
+- its chat letters: none past ASCII (a 0.3.8 server drops the connection that sends one).
+Proposals and Custom Physics need nothing: a server without them never says their option. Remove it all with 0.3.8.
+
+## Revert maps, Hall of Meat battles and Death Races shared with the Skate 2 port (2026-12-23, release 0.3.9)
+
+User: Library Exit and the spots like it, Hall of Meat and the Death Races must be playable between both games.
+
+- **The rule.** The Skate 2 port's 0.3.9 runs a Skate 3 Spot Battle by its own record: `SetManualAndWalkAsConnector` (off in 15
+  games) and `ManualWalkConnectInSpotVolumes`, the boxes manuals connect in while the rule is off (Skate 2 has the same manager:
+  825BE5A0 / 825BE458, ids compared by all 64 bits, 825B405C). Until 0.3.8 it took every Skate 3 spot for a manual map, so the revert
+  maps were kept under this port's own key (the next section). 0.3.8 and 0.3.9 builds never share a server: no old build meets these.
+- **Here** the shared challenge carries the record's rule (`skate2_challenge.cpp`, global data) and the round takes the rule and the
+  boxes from the retail record (`online_challenge.hpp` load_skate2 / manual_box). All 84 games of the types are shared under the retail key.
+- **Hall of Meat battles (type 33)** run Skate 2's Hall of Meat script (`ol_hom_20_svm05_megacompound`) with their own start and waiting
+  spots and Skate 3's turn time (15 s for most, read through the framework records). The script asks for the challenge's type and compares it
+  with HallOfMeat, so a shared round answers with Skate 2's type (`skate2_challenge_type`: 33 as 31, 53 as 9), which also picks the facts' scope.
+- **Death Races** run Skate 2's race script with the Skate 3 course.
+- **Rock Blocks**: its record lets manuals connect in the whole spot, so the shared game takes the "Rock Blocks (Manual)" row; "Rock Blocks
+  (Revert)" stays this port's own game.
+- **Without the Skate 2 data** nothing changes: this port's own games of TU3's graphs under its own keys. A player with the data and one
+  without no longer meet in these three modes.
+
+## Revert maps stay Community Edition only (2026-12-06, branch online-revert-maps; superseded by the section above)
 
 User: Wispp's Skate 2 port keeps Library Exit and the spots like it as manual maps; "force it to be revert map and mark it as a
 different map code or whatever so the skate 2 client cant see and so only skate 3 to skate 3 can see it". A "revert map" is the
@@ -1916,7 +2050,7 @@ the host told its lobby code, the second client's listing decoded and joined (HA
   the current server version and will just show up when the server updates and allows it": the line shows only once the server has
   said the option's state (`Session::custom_physics_offered`); an upstream server never does, so there is no line and play is stock. The same branch adds the moderation panel's Client column: Skate 3 for a connection whose connect asked
   for the custom items extension (only this port does), else Skate 2.
-- HOST: Host Actions' second line on such a server, Allow Custom Physics / Disable Custom Physics (what it does next, as the privacy
+- HOST: Host Actions' line under the privacy line on such a server, Allow Custom Physics / Disable Custom Physics (what it does next, as the privacy
   line), then the lobby code line (`CrossbarFacts::online_custom_physics`: -1 no line, 0, 1). A sends the option (main.cpp `HostCustomPhysics`) and closes the menu; the label follows the server's answer
   (`CrossbarFacts::online_custom_physics`, set while the menu is down). Every member's event log reads "The host has allowed custom
   physics." / "The host has turned custom physics off."
@@ -2014,6 +2148,21 @@ this game plays as before.
   read back exactly; `custom_items_client`: the connect without / with the ask, no grant from an older server, item messages only
   when granted, an upload in order and paced); the Rust port's `cargo test -p skate2-net` (155: the extension, every limit, a
   plain connection never sent an item message, a bad upload refused and its owner ignored, the cache).
+
+### Custom items shadowban (2026-12-23, branch item-shadowban)
+
+User: "allow us to mark a player to not be allowed to show custom stuff like textures meshes ... incase that there posting crazy" things
+"to the servers and we dont want other players loading there characters". DESIGN, this port's own: a fifth ban on the server's
+moderation panel (Rust port branch `item-shadowban`; `custom-items-shadowbans.json`, an address list like the other shadowbans).
+- **Server.** A marked player's manifest is kept, but everyone else, joiners too, gets an empty one, and a request for what it lists is
+  `ItemUnavailable`. Pack items, characters and the player's own pictures all go by the manifest, so one ban covers them. When the mark
+  comes or goes during a game the others get the manifest as it now shows, then the player's look again. The player is told nothing.
+- **This game.** Pictures and characters were already drawn only from the player's current manifest. A pack item was not: once received it
+  stayed in the database other players' skaters are built from, so a look naming it kept it for the rest of the session.
+  `online_item_withheld` (main.cpp): a received item is drawn only on a player whose manifest lists it now, and a manifest rebuilds its
+  player's skater (`Session::item_message`). An item of this game's own packs still shows on them: this player installed it.
+- **An older build of this game** against such a server: a joiner and anyone who had not received the items never gets them, pictures and
+  characters go at once; pack items it had already received stay until it is restarted.
 
 ## Protocol 20: the Skate 2 Rust port's 0.3.8, hardware IDs (2026-12-16, branch online-038)
 
@@ -2883,3 +3032,159 @@ User: "sometimes online if somone has a modified board the board texture can ape
 - The first build of a pro takes a few seconds (0.2 to 7 s here, on a busy PC; cached after that): as before, he is not
   drawn meanwhile, and past 8 s the slot shows a copy of this game's own skater on the stock board.
 - The Deerman's board has no wheel bones: its wheels and trucks do not turn. NOT checked: by hand; two real games with a pro.
+
+## Challenge proposals (2026-12-21, no branch: written in a source copy without git)
+
+User: "create a challenge proposal logic for game and server ... in 2 player lobby obviously the one other person has to accept
+the proposal for the map switch to go through, but in 3 or more player lobbies, long as over half of players agree to accept the
+proposal, it should switch ... proposal timer should be 10 seconds and only 1 challenge at a time can currently be proposed ...
+you MUST add a host action ... for Enabling proposals and disabling them". A member of an online game proposes a challenge or a
+free skate location from the Online Challenge Map, the game's members vote, and the server moves the game when more than half
+accept. The messages are a PC port addition (TU3's own game server did this with Message_GameProposal; the Skate 2 Rust port's
+`docs/online/challenge-proposals.md` has the server's rules); what the game shows is TU3's. Nothing here was built or run.
+
+**The wire** (protocol.hpp `challenge_proposal`, `option::PROPOSALS`; no protocol number change)
+
+- After GameJoined the server tells each joiner whether the host allows proposals: `ChallengeOption {option::PROPOSALS (4), 0 | 1}`
+  (on by default), and everyone again when the host changes it. A server that never says it has no proposals: nothing of the
+  feature shows (`Session::proposals_supported`).
+- The game answers the first one it hears in each game with client message 28 `ChallengeProposal {READY}`. The server sends
+  its message 33 `ChallengeProposal {kind, id, challenge_type, challenge_key, user_id, value}` to no connection that has not
+  sent one of these (an older build cannot decode it: an unknown message is fatal).
+- The host's switch: `GameRequest {SET_CHALLENGE_OPTION (33), option::PROPOSALS | setting << 8}`, in any phase of an unranked
+  game. Turned off, an open proposal ends (OVERRIDDEN).
+- `PROPOSE` (challenge type and key, id 0) is answered with `BROADCAST` to every voter (the proposal's id, the proposer's user
+  id, `value` the milliseconds left: `VOTE_MS` 15 000) or with `REFUSED` to the proposer alone (`value` a `refusal`). The
+  voters are the game's members when it is made; the proposer accepts by proposing. `ACCEPT` / `DECLINE` name the id; the
+  server relays each to the voters with the voter's user id. A vote stands.
+- It passes once more than half of the voters accepted (two players: the other one; three: two; four: three), and the game
+  then changes as on the host's Move to Challenge (the ordinary GameChange; no message says "passed"). It ends without
+  passing with `TIMEOUT` (the 15 s ran out, the proposer left, or too many declined or left for it to pass) or `OVERRIDDEN`
+  (the host's own Move to Challenge or Start Challenge, or proposals turned off).
+- One proposal is open in a game at a time (a freeskate activity's proposal counts). The server refuses, in this order:
+  `IN_CHALLENGE` (the game is out of lobby skate), `DISABLED`, `MOVING` (a change is counting down), `BUSY`, `INVALID` (a
+  ranked game, no key, a proposer not in the game's world or without the place), `ALREADY_THERE`, `TOO_SOON` (the member's
+  last proposal the server took is under `SPACING_MS` 20 s old), `TOO_FEW_VOTERS` (no more than half of the voters have the place).
+- `VOTE_MS` is not named TIME_MS: that is a Windows SDK macro (mmsyscom.h), which main.cpp's includes bring in before this header.
+
+**The session** (`online_play.hpp`, "challenge proposals")
+
+- `proposals_supported`, `proposals_allowed`, `proposals_toggle_offered` (the host of an unranked game on a server with
+  proposals), `set_proposals`.
+- `propose_offered`: in an unranked game on such a server while the game's challenge is not on (GameReset LoadChallenge /
+  Challenge) and no round loads or runs. A player who waits in the pre-game lobby while the challenge plays has no Propose,
+  and the server would refuse one (`IN_CHALLENGE`).
+- `propose(place)`: says first what the server would refuse (the game's own place, then proposals off, the game moving, a
+  proposal open, one made under 20 s ago), each a notice and nothing sent; else sends PROPOSE.
+- `proposal()` (id, place, title, proposer, local, voted, deadline; `known()` false for a place this build does not have),
+  `proposal_seconds`, `proposal_vote_open`, `vote_proposal(accept)` (an accept of an unknown place is not sent).
+- `take_proposal_notices` (the refusals' popups), `take_proposal_centrals` (the central messages), and event log lines
+  through `take_events`. `Move::proposal`: the GameChange was the open proposal passing.
+- Cleared on leaving or losing the game, on a kick, on joining another, when the challenge starts, and 5 s past its deadline
+  if the server's end never came.
+
+**What the game shows** (RECOVERED from TU3 unless marked)
+
+- **Online Challenge Map.** In a session TU3 words a place's buttons (826422F8): the host's 0 `ID_ONLINE_MOVE_TO_CHALLENGE`
+  and 1 `ID_ONLINE_SIGNUP_PROPOSE` ("Propose"), another member's 0 Propose (`mission_host.hpp OnlineMap::propose`). Select
+  Random has the same choices. Propose (82643960): the game's own place is popup 0x67, proposals turned off is popup 0xB0,
+  both over the map, which stays; else it proposes and the map closes (82643A48). The server's refusals are popups 177
+  (`ID_ONLINE_CANNOT_PROPOSE_BUSY`) and 178 (`ID_ONLINE_SESSION_MOVING`) wherever they find the game (826E8878). All of
+  them, and 0x64 below: title `ID_EANATION`, one option `ID_COMMON_OK`, not cancellable (gPopupTemplate 83028050, 56 bytes an
+  entry). `PauseMenuHost::show_park_popup`'s new `over_map` opens one over the map (`PauseFrontEnd::push_map_popup`).
+- **The proposal bar** (`assets::HudProposalScreen`, hud2/hud_freeskateactivity_overlay; TU3's HUD group
+  "onlinefreeskateactivityoverlay", component vtable 82305EB8). Its line is `ID_ONLINE_OVERLAY_CHALLENGE_PROPOSED` for a
+  challenge (8266A008), its time the whole seconds left (FreeskateActivityOverlay_GetTime 82663538; the movie's SetState(4)
+  every 240 ms, 82669C70). Another player's proposal (mode 1) shows the D-pad up prompt (SetState(1)); the proposer's own
+  shows the bar alone (SetState(5)). It shows only while no front-end screen is up (82669B00) and hides the group
+  "onlinehuds" while it does (82669B30: the event log and the tutorial box; here the chat's lines too, which stand where
+  the event log stood). Always Skate 3's own movie, whatever the HUD Style mod.
+- **The sign-up poster** (D-pad up, 82669DC0: FE state 41). `assets::MissionEntryScreen` in a new view `online_signup`, a
+  second instance with a model of its own beside the career's: the poster movie's mState_Online_SignUp (40), then
+  mState_Online_SignUp_Timer (41) every 240 ms (82634D38). Header and text are the challenge's Title and Description
+  (SignUpPoster.Online_SignUp_GetTitle 825C2248 / GetDescription 825C2018), or `ID_CROSSBAR_DOWNLOADABLE_CONTENT` and
+  `ID_DLC_REQUIRED` for a place this game does not have; "Proposed by:" the proposer, "Expires in:" the seconds
+  (Game.Online_Signup_GetCurrentTime 825A9C18). A accepts, B declines (82634E00); accepting a place this game does not have
+  is popup 0x64 (`ID_DLC_REQUIRED`) and nothing is sent (82634BE8). The state pops when the proposal ends (826EA258). Not
+  with LB held (the quick menu has D-pad up), under a menu or while the chat types; Start does nothing under it; the
+  skater's pad is neutral under it and until the button that closed it is let go.
+- **Central messages** (826EA0B8): `ID_ONLINE_OVERLAY_CHALLENGE_PROPOSED` to the proposer, `ID_ONLINE_EVENT_PROPOSAL_ACCEPTED` for each
+  accept. TU3's `ID_ONLINE_EVENT_CHALLENGE_PROPOSED` ("{0:s} proposed a Challenge.") to the others is not shown (HOST below).
+- **Event log** (here the chat box's grey lines): `ID_EVENTLOG_PROPOSAL_PASSED` in place of
+  `ID_ONLINE_EVENT_CHANGED_SETTINGS` when the game's change was the proposal passing (826E8878);
+  `ID_EVENTLOG_PROPOSAL_FAILURE_1` and `_2` when it ends unpassed; `ID_EVENTLOG_PROPOSAL_OVERRIDDEN`;
+  `ID_ONLINE_EVENT_HOST_ALLOWS_PROPOSALS` / `ID_ONLINE_EVENT_HOST_DISABLES_PROPOSALS` when the host switches.
+- **Host Actions** (crossbar kind 2): TU3's sub-option 0 is the first line again, `ID_CROSSBAR_ALLOW_PROPOSALS` /
+  `ID_CROSSBAR_DENY_PROPOSALS` (GetSubOptionName 8261DE88: the line reads what A does next), helper
+  `ID_CROSSBAR_HOST_OPTION_PROPOSAL_HELPER_TEXT` (the table at 83027A00; Skate 3's strings have no text for it, nor for the
+  privacy line's). Then the privacy line, Custom Physics on a server with it, and the lobby code (`CrossbarFacts::online_proposals`
+  and its `online_*_row()` indices; action "HostProposals"). No such line on a server without proposals, or in a ranked game.
+
+**HOST differences**
+
+- A vote is final and a decline is sent (TU3's accept sent a message, its decline none, and the bar kept asking). After a
+  vote the bar stays, without its prompt, until the proposal ends.
+- The central line stands where the bar's own prompt does. So "<name> proposed a Challenge." is left out (user 2026-12-23: the prompt
+  says it, the poster names the proposer), and another player's vote is an event log line while this game's prompt is up.
+- This protocol's own refusals are worded here, in the same popup: "Too few players in this session can accept that
+  challenge.", "You proposed a challenge a moment ago. Please try again later.", "That challenge cannot be proposed.". A
+  decline's central message is "<name> has declined the proposal." (TU3 has no string for one).
+- The poster's title and description are the Online Challenge Map row's of that place (the map's listings of every game,
+  read once a proposal: main.cpp, `OnlineSignUp`), falling back to the session's title.
+- A voter on the character-creator set, or in a menu for the whole fifteen seconds, sees no bar and so does not vote; the server
+  counts that player among the voters all the same. A player who joins while a proposal is open is not one of its voters and
+  hears nothing of it; if it passes, the log line is the host's ("The Host has changed the game settings.").
+- Without the popup movie (a hidden run, no game data) the refusals are central messages; without the poster movie the bar
+  shows no prompt and the game cannot vote.
+
+**Test aids** (HOST, env): `SKATE3_ONLINE_TEST_PROPOSE=<seconds>:<place>` proposes that place once, that long into a game;
+`SKATE3_ONLINE_TEST_VOTE=accept|decline` votes a second after a proposal opens; `SKATE3_ONLINE_TEST_PROPOSALS=<seconds>:<0|1>`
+is the host's Disable / Allow, once.
+
+**Checked:** clang++ -fsyntax-only (C++20, the repo's include folders) on protocol.cpp, online_net_tests.cpp, hud_skate.cpp,
+mission_entry.cpp, crossbar_menu.cpp, crossbar_tests.cpp, mission_entry_tests.cpp, and on main.cpp with the build's feature
+defines (SKATE3_HAS_MISSIONS, _CHALLENGE, _SKATER_DRIVES and its five companions, UNICODE, WIN32_LEAN_AND_MEAN): no error
+in main.cpp or in a header changed here. That parse's one error is in collision_audio_output.hpp (line 1356, a default
+member initializer rule clang has and MSVC does not), which this work did not touch; without WIN32_LEAN_AND_MEAN the
+Windows `small` macro breaks three more untouched headers. **NOT checked:** nothing was compiled by MSVC, linked or run: no ctest (the new
+blocks in online_net_tests.cpp, crossbar_tests.cpp and mission_entry_tests.cpp have never run), no game, no server. Open: the
+build, ctest, and a run of two and of three games against a server with proposals (propose, accept, decline, the time
+running out, the host's switch, Start Challenge during a proposal, a place one game does not have).
+
+## Tournaments (2026-12-23, branch `tournament`; server: the Rust fork's branch `tournament`)
+
+User, 2026-12-23: "a tournement mode it should allow a pre lobby where host can either click a button and it will generate brackets or can do it
+manually with a ui onscreen where they drag the UI, host can also mark comentators ... switch between like spectating and going freecam around the
+player". HOST: nothing of it is in the original game.
+
+**Who does what.** The server owns the bracket and runs it: double elimination, one against one, one match at a time, up to 32 players in a game of
+40 members. It moves the game to the match's place, waits for its two players (2 minutes) and the commentators (30 seconds), starts a normal challenge
+with those two as its only participants, counts the games of a best of, forfeits who does not come. The game sends the host's commands and draws the
+state it is sent. Messages, bracket order and rules: the server's `docs/online/tournaments.md`; this side: `online/tournament.hpp`.
+
+**Older servers and games.** Asked for with the custom items at connect (feature bit 1, `items::FEATURE_TOURNAMENT`). Without the grant the
+Tournament row is not in the menu and nothing of it is sent. A Skate 2 game, or an older CE, never sees or joins a tournament's game.
+
+**Games it offers.** What this game can play online one against one: 1-Up and the Spot Battles (with them the Session Spots, Skate It's "Best Trick" /
+"Best Line" and the packs' score games). The server also takes Best Trick (2) and Jam (3); no challenge of this game has those types online.
+
+**In a game.**
+- Pause menu, Multiplayer: "Tournament" first (the bracket), no Start Challenge. The host's Host Actions end with "Start a Tournament" while the game is
+  an ordinary one and the host has `Tournaments.sce` (user, 2026-12-23: "add it as a sce tho that shows it cause most people don't need this";
+  plugins/tournaments, docs/MODDING.md "Tournaments"). Nobody else needs the pack, and a tournament's own rows never ask for it. Tab opens and shuts the bracket.
+- `tools/deck_viewer/tournament_screen.hpp`: the bracket. Seats trade places by the mouse (drag) or the pad (A picks a name up, A puts it down); dragged
+  onto Commentators or Watching the name leaves the bracket. A round's head sets the round's game and best of, a match's box its own. Shut, it leaves one
+  line at the top of the screen: the match on, or what comes next.
+- A 1-Up's settings have "1-Up Rounds" too: All Rounds, or one of them (user, 2026-12-23: "On 1ups all all rounds and specific rounds"; read as the
+  lobby's Round Lock, for a bracket round or a match). It is the setting's `round_lock`: the server tells it as the usual `ChallengeOption` right before
+  the match loads, so the round host needs nothing new. Another place picked starts at All Rounds. A tournament opened in a 1-Up's lobby keeps its lock.
+- Who waits skates on the match's map. In a game of more than 8 a member is sent the two players of the match and at most five others (the server's
+  blocks of six slots), so a skater's model is made at the first frame of a player and goes after 3 s without one (`give_puppet`), not at the join.
+- A commentator has no skater: watches one of the match's two (RB / LB: the other; between the matches anyone), Y flies free from there with the debug
+  camera's controls (`manual_cam_*`), X goes back to the player. The world streams around the camera.
+  - FOUND on the way: with no posed player skater nobody's body is drawn, only the boards (`params.board_stream_includes_actor`). So the commentator's own
+    is posed and put far under the world (`DebugViewer::set_player_hidden`), not left out.
+
+**Test aids.** `SKATE3_TEST_TOURNAMENT="SECONDS:command,..."` (the commands are in main.cpp beside it) drives a hidden game against a local server.
+Bot players: `online::Client` in a loop that plays back frames it heard. A bot must send a look (Recipe) after it joins: the server does not
+count a player without one as there, and waits 2 minutes for it. The server takes 8 connections from one address.

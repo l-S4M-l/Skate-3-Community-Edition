@@ -1347,8 +1347,12 @@ Performance Mode gains little: it never drew most of what the batch makes cheape
 - **Grouped order**: with the pre-pass holding the depth the world pass has nothing to gain from nearest first, so its ranges are
   drawn a pipeline after another (visibility.cpp `group_ranges`): 5-8 pipeline changes for hundreds. Without a pre-pass (Performance
   Mode) the order stays nearest first.
-- **Depth written once**: no depth write in the world pass for what the pre-pass wrote.
-- **The characters' solid triangles in the pre-pass**: the world behind the skater is not shaded any more.
+- **Depth written once**: no depth write in the world pass for what the pre-pass wrote. So the pre-pass (map_depth.frag) must write every
+  material `plain_world_material` takes: one it skips has no depth at all, and what lies under it, drawn later, shows through. That was
+  `environment.decal2` until 2026-12-24 (DownTown's car park, Industrial's GiVeR Fest slab): its `decal2_uv` bit was read as an actor's
+  look slot (`visual_material_flags::look_slot`). To see whether a hole in the world is this one: `SKATE3_PERF_OFF=20` fills it.
+- **The characters' solid triangles in the pre-pass**: the world behind the skater is not shaded any more. Not an actor with a look slot:
+  its pixels can fade out, and a hole with no world behind it is black. A swap in place gives `build_visual_model` the slots first (`look_flags`).
 - **The characters' slim shader**, and their input banks as a buffer (binding 28) instead of a texture.
 - **Painted glow**: only the runs in view, none while there are none; painted lamps left out while they are off (they were drawn black
   by day); its bloom only on the part of the screen it covers.
@@ -1425,3 +1429,30 @@ Money Cup, Skate School; by day, on a clear night, with the lamps on, with the o
   everything cached a map's sets were ready 0.85 s (the quick one) and 1.66 s (the whole one) after the map with a 505 MB file; now it is written
   only when it grew: 0.03 and 0.07 s with 536 MB.
 - NOT checked: AMD and Intel GPUs, a PC with few cores, a full online lobby, long play by hand.
+
+## 25. Processors without FMA3 (2026-12-23, branch `old-cpu-fma`)
+
+A player with an i7-3770K had 2.5 to 8 fps in play and 60 in the menus. Every fast solver path (4.2, 24) asked for FMA3; without it the passes went back to
+the per-lane backend calls, and the C library's `fmaf` is software on such a processor. `SKATE3_TEST_NO_FMA3=1` gives the same on any PC: the solver's
+own flag off and `_set_FMA3_enable(0)`, so the C library's sin, cos, pow and the rest take their older forms as well.
+
+One tick at University's spawn, hidden, Easy, `SKATE3_FRAME_PROFILE=1` (`ticks` over the ticks in it), i7-14700K, ms:
+
+| | ms a tick |
+|---|---|
+| FMA3 (unchanged by this) | 1.07 |
+| no FMA3, before (`SKATE3_SOLVER_FAST=0` too) | 12.5 |
+| no FMA3, four-lane route with the sum rounded to odd | 2.45 |
+| ... and the rounding only where it can show (`once_rounded`) | 2.04 |
+| ... and `fmaf` replaced for every other std::fma (tried in the `game` build) | 1.60 |
+| the playtest exe itself, no FMA3 / FMA3 | 1.9 / 1.2 |
+
+The player's 48 ms against 12.5 here is a factor of 3.8, so about 7 ms a tick there now (worked out, not measured on such a PC).
+
+- `once_rounded`: the product of two floats is exact in double. The sum is not, and rounding it to double and then to float gives another float than one
+  rounding only if the double lies exactly half way between two floats, or below the smallest normal float. Those cases (rare) go through `sum_to_odd`:
+  what the sum lost is worked out exactly, and an inexact sum with an even last bit moves one step towards it. 2.7 ns for four against 0.4 with the
+  instruction and 90 for four software `fmaf`.
+- Same bits: `once_rounded_identical` (tests/joint_builder_tests.cpp) holds it against the instruction (random bits, near cancellations, all pairs and
+  triples of special values), `fast_path_identical` runs both ways; aside, 98 million more with exact ties and values near the smallest.
+- `fmaf` can only be replaced in the playtest exe (the C library built in); the preset `game` (shared C library) keeps the slow one: 2.04.

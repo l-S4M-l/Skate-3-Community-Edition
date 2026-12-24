@@ -11,7 +11,7 @@ add_executable(skate3_weather_tests weather_tests.cpp)
 target_include_directories(skate3_weather_tests PRIVATE "${SKATE3_REPO_ROOT}/renderer/include")
 add_test(NAME weather_system COMMAND skate3_weather_tests)
 
-# ==== gpu compatibility ==== render/card_limits.hpp against the limits of 28 real AMD, Intel and NVIDIA cards (gpu_cards.tsv); header only
+# ==== gpu compatibility ==== render/card_limits.hpp against the limits of 30 real AMD, Intel and NVIDIA cards (gpu_cards.tsv); header only
 add_executable(skate3_gpu_card_limits_tests gpu_card_limits_tests.cpp)
 target_include_directories(skate3_gpu_card_limits_tests PRIVATE "${SKATE3_REPO_ROOT}/renderer/include")
 target_compile_definitions(skate3_gpu_card_limits_tests PRIVATE SKATE3_GPU_CARDS="${CMAKE_CURRENT_SOURCE_DIR}/gpu_cards.tsv")
@@ -191,9 +191,20 @@ if(WIN32 AND SKATE3_BUILD_DECK_VIEWER) # skate3_modding is built with the deck v
   if(SKATE3_HAVE_GAME_FILES)
     # Graphics Overhaul's shipped looks next to the exe (as the deck viewer's copy; the check loads one)
     add_custom_command(TARGET skate3_mods_check POST_BUILD
+      COMMAND "${CMAKE_COMMAND}" -E rm -rf "$<TARGET_FILE_DIR:skate3_mods_check>/mods/graphics-overhaul/looks"
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_LIST_DIR}/../../modding/data/graphics-overhaul"
               "$<TARGET_FILE_DIR:skate3_mods_check>/mods/graphics-overhaul/looks")
     add_test(NAME mods_builtin COMMAND skate3_mods_check)
+  endif()
+  # ==== item scrolling ==== Edit Skater's Hair row with its real movie and the live builder, on a made-up slow disk
+  add_executable(skate3_item_scroll_tests item_scroll_tests.cpp)
+  target_link_libraries(skate3_item_scroll_tests PRIVATE skate3_modding skate3_assets skate3_debug_viewer skate3_replay_editor Xinput winmm)
+  target_compile_definitions(skate3_item_scroll_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+  if(MSVC)
+    target_compile_options(skate3_item_scroll_tests PRIVATE /bigobj)
+  endif()
+  if(SKATE3_HAVE_GAME_FILES)
+    add_test(NAME item_scroll COMMAND skate3_item_scroll_tests)
   endif()
 endif()
 # RenderWare Audio Core and the EA middleware on it: a C++ port of Wispp's skate2-audio (research/AUDIO_CORE_PORT.md).
@@ -209,3 +220,8 @@ foreach(rwac_test plugins1 plugins2 splicer nicotine aems global_effects sampled
   target_link_libraries(skate3_rwac_${rwac_test}_tests PRIVATE skate3_assets)
   add_test(NAME rwac_${rwac_test} COMMAND skate3_rwac_${rwac_test}_tests)
 endforeach()
+
+# ==== hdr ==== render/hdr.hpp (levels, the screen's format) and the shaders' colour maths, compiled as C++ from hdr_math.glsl; no GPU
+add_executable(skate3_hdr_tests hdr_tests.cpp)
+target_include_directories(skate3_hdr_tests PRIVATE "${SKATE3_REPO_ROOT}/renderer/include")
+add_test(NAME hdr_output COMMAND skate3_hdr_tests)

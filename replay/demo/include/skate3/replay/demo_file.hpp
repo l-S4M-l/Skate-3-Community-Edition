@@ -24,7 +24,8 @@
 //   set <key> <value>              the set-up the recording applied and a playback must apply again instead of its own:
 //                                  the skater's record (record, truck, wheel, custom, stance, style, animation_style,
 //                                  posture, gestures) and the host settings that change physics (v10_bounce_pop,
-//                                  speed_wobble_strength, speed_wobble_start). Floats as hex words.
+//                                  speed_wobble_strength, speed_wobble_start). Floats as hex words. mod_options <key,key|-> (since
+//                                  2026-12-22): the Mods > Other switches that were on (mod_options.hpp)
 //   profile <n>                    then n lines "| <text>": the skater's profile text (may be 0)
 //   ticks
 //   t <buttons hex> <lt> <rt> <lx> <ly> <rx> <ry> <subtype 0|1> <push> <steer> <brake> <camera> <hash hex>
@@ -45,7 +46,7 @@
 //                                  sealed to the moderators' key (online/demo_owner.hpp; read with tools/demo_id); a re-saved demo
 //                                  keeps its recorder's line
 // then the events ("e" lines: the teleports, and since 2026-12-06 the round events "e <tick> <kind> <value>": hold 1|0,
-// bail_limit <hex float>|-, round_set <challenge>|<hull,hull...> or -, bounds <place>|-, online 1|0, and a party's frame events
+// bail_limit <hex float>|-, round_set <challenge>|<hull,hull...> or -, bounds <place>|-, online 1|0, mod_options <key,key|->, and a party's frame events
 // party_start, party_ready skip|a, party_skip_nis, party_reset, party_restart_challenge, party_end_challenge, party_choice <n>;
 // the score feed's rules score_rules <manuals 0|1> <multiplier 0|1>, the spot spot <mode>|<challenge>|<kind>|<title>|<revert> or -;
 // and the HUD the run showed, hud_dpo / hud_board / hud_timer / hud_central / hud_count / hud_letters / hud_banner / hud_hom /
@@ -183,8 +184,9 @@ inline void write_teleport(std::ostream& out, const Teleport& t);
 // demo_file.cpp: the ticks' binary form (only what changed), LZMS packing (Windows' Compression API), and a whole v2 file.
 std::vector<std::uint8_t> encode_rows(std::span<const Row> rows, const std::optional<std::pair<std::uint64_t, std::uint64_t>>& clip, std::uint64_t checks_every);
 std::vector<Row> decode_rows(std::span<const std::uint8_t> raw);
-std::vector<std::uint8_t> pack(std::span<const std::uint8_t> raw);
-std::vector<std::uint8_t> unpack(std::span<const std::uint8_t> packed, std::size_t raw_size);
+// `fast`: XPRESS with Huffman instead of LZMS, for a saved replay's sound (two minutes, 23 MB: 13 MB in 0.1 s; LZMS 11 MB in 5 s).
+std::vector<std::uint8_t> pack(std::span<const std::uint8_t> raw, bool fast = false);
+std::vector<std::uint8_t> unpack(std::span<const std::uint8_t> packed, std::size_t raw_size, bool fast = false);
 // A v2 file: the header (its clip, checks and unverifiable lines included), the events before the last row, the ticks, the
 // presentation track (may be empty). Written to <path>.part and renamed: a file appears whole or not at all.
 // `seal`: end it with the seal line (only when this build has the key).

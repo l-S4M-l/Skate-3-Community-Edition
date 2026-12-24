@@ -10,6 +10,10 @@ CONFIG = """# Skate 3 Native playtest settings. Save this file and restart the g
 max_fps = 300
 # Online speed (on / off): the game runs 3.3% faster.
 online_speed = off
+# HDR: auto = HDR while Windows' HDR is on for the screen the game is on, on = HDR whenever that screen takes it, off = the normal picture.
+hdr = auto
+# HDR white brightness (nits, 0 to 500): how bright normal white is with HDR on. 0 = Windows' own SDR content brightness.
+hdr_white = 0
 # Brightness (exposure) in stops, -3 to 3: 0 = the game's own picture.
 exposure_ev = -1
 [mods]
@@ -36,6 +40,8 @@ def test_reads_kinds_and_writes_only_the_value(tmp_path: Path) -> None:
     kinds = {s.key: (s.kind, s.choices, s.minimum, s.maximum, s.decimals) for sec in g.sections for s in sec.settings}
     assert kinds["max_fps"][0] == "number" and kinds["online_speed"][0] == "switch"
     assert kinds["exposure_ev"][:4] == ("number", [], -3.0, 3.0)
+    assert kinds["hdr"][:2] == ("choice", ["auto", "on", "off"])  # its value is a switch's word, its choices are not
+    assert kinds["hdr_white"][:4] == ("number", [], 0.0, 500.0)
     assert kinds["graphics_overhaul"][0] == "switch"
     assert kinds["button_prompts"][:2] == ("choice", ["auto", "xbox", "playstation"])
     assert kinds["speed_wobble_strength"][2:] == (0.0, 5.0, 2) and kinds["input_delay_ms"][2:4] == (0.0, 500.0)
@@ -78,7 +84,7 @@ def test_game_tab_and_developer_tab_split_the_file(qtbot, tmp_path: Path) -> Non
     for panel in (game, dev):
         qtbot.addWidget(panel); panel.set_file(path)
     # verbose_log: an older file gets the Verbose logging switch among the game's own settings (GAME_KEYS_ADDED): Settings > Game
-    assert _keys(game) == {"max_fps", "online_speed", "exposure_ev", "button_prompts", "verbose_log"}
+    assert _keys(game) == {"max_fps", "online_speed", "hdr", "hdr_white", "exposure_ev", "button_prompts", "verbose_log", "vulkan"}
     # gpu_limit_on: an older [dev] section gets the GPU limit switch added (game_settings_panel.DEV_KEYS_ADDED)
     assert _keys(dev) == {"speed_wobble_strength", "input_delay_ms", "gpu_limit_on"}
     assert "max_fps = 300\n# Verbose logging" in path.read_text(encoding="utf-8") and path.read_text(encoding="utf-8").count("verbose_log") == 1
@@ -99,7 +105,21 @@ def test_config_only_keys_have_no_switch(qtbot, tmp_path: Path) -> None:
     assert GameSettings(path).load().find("", "road_camera").value == "off"
     game = GameSettingsPanel()
     qtbot.addWidget(game); game.set_file(path)
-    assert _keys(game) == {"max_fps", "online_speed", "exposure_ev", "button_prompts", "verbose_log"}  # (verbose_log: added to an older file, GAME_KEYS_ADDED)
+    assert _keys(game) == {"max_fps", "online_speed", "hdr", "hdr_white", "exposure_ev", "button_prompts", "verbose_log", "vulkan"}  # (verbose_log: added to an older file, GAME_KEYS_ADDED)
+
+
+def test_vulkan_version_is_a_choice(qtbot, tmp_path: Path) -> None:
+    """The Vulkan version row (added to an older file): Auto / Vulkan 1.3 / Vulkan 1.2, written as the game's own words."""
+    from PyQt5.QtWidgets import QComboBox
+    from gui.game_settings_panel import GameSettingsPanel
+    path = tmp_path / "config.ini"
+    path.write_text(CONFIG, encoding="utf-8")
+    panel = GameSettingsPanel()
+    qtbot.addWidget(panel); panel.set_file(path)
+    box = next(w for w in panel.findChildren(QComboBox) if w.findText("Vulkan 1.2") >= 0)
+    assert [box.itemText(i) for i in range(box.count())] == ["auto", "Vulkan 1.3", "Vulkan 1.2"] and box.currentText() == "auto"
+    box.setCurrentIndex(2)
+    assert GameSettings(path).load().find("", "vulkan").value == "vulkan_1_2"
 
 
 def test_names_and_lines_do_not_repeat_themselves() -> None:
@@ -133,7 +153,7 @@ def test_settings_search_hides_what_does_not_match(qtbot, tmp_path: Path) -> Non
     assert filter_setting_rows(panel, "no such setting") == 0 and not shown()
     panel.search = "brightness"
     panel._reload()
-    assert shown() == {"exposure_ev"}
+    assert shown() == {"exposure_ev", "hdr_white"}
     assert filter_setting_rows(panel, "") == len(everything) and shown() == everything
 
 

@@ -129,6 +129,8 @@ ground control does not read it, and control_air returns at once with contact. R
   the last riding heading if the ground checks pass, else breadcrumbs). No engine fade (cMsgWipeoutAlmostOver is sent
   for a Lua / HUD consumer, OPEN).
 - The port matches all of this (`wipeout.hpp:918-1014`, `wipeout_owner.hpp`, `respawn.hpp`).
+- ADDED (2026-12-22): the manual reset also works while an online round or Party Play pins the skater (ONLINE.md, "A / X ends a bail
+  while the round holds the skater").
 
 ## 5. The bail camera
 

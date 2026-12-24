@@ -167,6 +167,7 @@ int main() {
             invisible_walls_off = true;
             require(open(1) && blocked(-1) && !listed(),"Switch on: the invisible wall is gone, the other stays");
             require(map.debug_raycast({0,5,0},{0,-1,0},20,false).has_value(),"Switch on: the out-of-bounds floor stays");
+            require(map.invisible_wall_near({14,5,0},{10,5,0},1) && !map.invisible_wall_near({-13,0,0},{8,5,0},1),"Only a box the invisible wall reaches into finds it, switched off too");
             invisible_walls_off = false;
             require(blocked(1),"Switch off again: the wall is back");
         }

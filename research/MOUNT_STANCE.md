@@ -180,7 +180,7 @@ What pulls the skater onto the board when off it (this port, Easy):
 - The hippy jump 100 -> 503 is on the board, not a way on. Not touched.
 - HOST: none active. The old Regular Board Catch mod (cb8e4af2, removed 4f8f316d) left `require_deck_intercept` in the assist.
 
-Toggle on (`no_board_magnetism`, `--no-board-magnetism`, off online and in a played demo): `finish_air` passes
+Toggle on (`no_board_magnetism`, `--no-board-magnetism`, off online; a played demo uses its run's): `finish_air` passes
 `require_deck_intercept`, so the catch is allowed only when the jump's OWN arc already comes down on the deck (its crossing of the
 deck's landing plane within 0.5 m / 0.55 m of the deck point, the retail 503 tolerance); otherwise no catch, the skater lands
 on foot. Off = retail (the flag is false and the assist runs unchanged). Unit test: ctest `offboard_deck_catch`.

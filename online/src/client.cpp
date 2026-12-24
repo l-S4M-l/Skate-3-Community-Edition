@@ -138,7 +138,7 @@ void ClientCore::receive(ByteSpan datagram, TimePoint now) {
         if (!session) return;
         // ==== custom items ==== the grant after the proof (asked for only; an older server sends none)
         if (ask_items_) grant_ = items::read_grant(body.subspan(12 + KEY_BYTES + PROOF_BYTES));
-        if (grant_ && !grant_->items()) grant_.reset();
+        if (grant_ && !grant_->features) grant_.reset();
         endpoint_ = std::make_unique<Endpoint>(connection, std::move(*session), now);
         endpoint_->send_reliable(hello_);
         state_ = State::Connected;
@@ -169,7 +169,7 @@ void ClientCore::drain(TimePoint now) {
         }
         if (!bytes) return;
         // ==== custom items ==== on a connection granted them (on any other the tag is an unknown message, as before)
-        if (grant_ && items::is_item_message(*bytes)) {
+        if (grant_ && grant_->items() && items::is_item_message(*bytes)) {
             if (!reliable) continue; // the server sends them reliably only
             try {
                 ClientEvent event;
@@ -281,7 +281,7 @@ void ClientCore::update(TimePoint now) {
             const Key32& key = handshake_->public_key();
             Bytes connect = connect_datagram(nonce_, key, build_.connect_proof(nonce_, key));
             if (ask_items_) { // ==== custom items ==== asked after the proof (a server without them reads up to the proof only)
-                const Bytes ask = items::connect_extension(items::FEATURE_ITEMS);
+                const Bytes ask = items::connect_extension(items::FEATURE_ITEMS | items::FEATURE_TOURNAMENT);
                 connect.insert(connect.end(), ask.begin(), ask.end());
             }
             outgoing_.push_back(std::move(connect));
@@ -314,7 +314,7 @@ void ClientCore::update(TimePoint now) {
 }
 
 void ClientCore::upload_item(const items::Hash& hash, std::shared_ptr<const Bytes> data) {
-    if (!grant_ || !data || data->empty() || data->size() > grant_->max_item) return;
+    if (!grant_ || !grant_->items() || !data || data->empty() || data->size() > grant_->max_item) return;
     for (const Upload& upload : uploads_)
         if (upload.hash == hash) return; // asked again: the one going on serves it
     uploads_.push_back(Upload{hash, std::move(data), 0});
@@ -356,6 +356,7 @@ struct Client::Shared {
     };
     std::mutex mutex;
     std::vector<Command> commands;
+    Outbox queued; // Client::queue's messages, which the next Send or Tick takes along
     std::vector<ClientEvent> events;
     std::atomic<double> rtt_ms{-1.0};
     TransportStats stats;
@@ -367,6 +368,7 @@ struct Client::Shared {
     void push(Command command) {
         {
             const std::lock_guard lock(mutex);
+            if (command.kind == Command::Kind::Send || command.kind == Command::Kind::Tick) command.messages = queued.take_with(std::move(command.messages));
             commands.push_back(std::move(command));
         }
 #ifdef _WIN32
@@ -435,17 +437,18 @@ Socket open_socket(const std::string& server, std::string& error) {
 }
 
 void run_client(const std::shared_ptr<Client::Shared>& shared, const std::string& server, const std::string& nickname, const std::string& game_version, const Build& build,
-                bool ask_items);
+                bool ask_items, std::optional<Build> fallback);
 
 } // namespace
 
-Client::Client(std::string server, std::string nickname, std::string game_version, const Build& build, bool ask_items)
+Client::Client(std::string server, std::string nickname, std::string game_version, const Build& build, bool ask_items, std::optional<Build> fallback)
     : shared_(std::make_shared<Shared>()) {
 #ifdef _WIN32
     shared_->wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
 #endif
-    shared_->thread = std::thread([shared = shared_, server = std::move(server), nickname = std::move(nickname), game_version = std::move(game_version), build, ask_items] {
-        run_client(shared, server, nickname, game_version, build, ask_items);
+    shared_->thread = std::thread([shared = shared_, server = std::move(server), nickname = std::move(nickname), game_version = std::move(game_version), build, ask_items,
+                                  fallback] {
+        run_client(shared, server, nickname, game_version, build, ask_items, fallback);
     });
 }
 
@@ -465,6 +468,11 @@ void Client::send(Bytes message) {
     command.kind = Shared::Command::Kind::Send;
     command.messages.push_back(std::move(message));
     shared_->push(std::move(command));
+}
+
+void Client::queue(Bytes message) {
+    const std::lock_guard lock(shared_->mutex);
+    shared_->queued.add(std::move(message));
 }
 
 void Client::send_tick(std::vector<Bytes> messages, std::vector<NetFrame> frames) {
@@ -513,7 +521,7 @@ TransportStats Client::stats() const {
 namespace {
 
 void run_client(const std::shared_ptr<Client::Shared>& shared, const std::string& server, const std::string& nickname, const std::string& game_version, const Build& build,
-                bool ask_items) {
+                bool ask_items, std::optional<Build> fallback) {
     using Command = Client::Shared::Command;
 #ifdef _WIN32
     WSADATA wsa{};
@@ -566,7 +574,7 @@ void run_client(const std::shared_ptr<Client::Shared>& shared, const std::string
     std::array<std::uint8_t, 2048> buffer;
     std::optional<TimePoint> loading;
     TimePoint alive_sent = Clock::now();
-    bool shutdown = false;
+    bool shutdown = false, fell_back = false;
     while (!shutdown) {
         std::vector<Command> commands;
         {
@@ -626,6 +634,17 @@ void run_client(const std::shared_ptr<Client::Shared>& shared, const std::string
         core->update(Clock::now());
         for (const Bytes& datagram : core->take_outgoing()) ::send(socket, reinterpret_cast<const char*>(datagram.data()), static_cast<int>(datagram.size()), 0);
         auto events = core->take_events();
+        // A 0.3.8 server refuses this release's build before anything is signed in: connect once more as that release.
+        // shortcut: the 0.3.8 -> 0.3.9 switch-over build only (user 2026-12-24); remove with SKATE3_ONLINE_FALLBACK_RELEASE_VERSION.
+        if (fallback && core->closed() && std::any_of(events.begin(), events.end(), [](const ClientEvent& e) {
+                return e.kind == ClientEvent::Kind::Disconnected && e.disconnect.kind == Disconnect::Kind::Refused && e.disconnect.code == refuse::BUILD;
+            })) {
+            core.emplace(nonce + 2, nickname, game_version, hardware::local(), *fallback, Clock::now(), ask_items);
+            fallback.reset();
+            fell_back = true;
+            continue;
+        }
+        for (ClientEvent& event : events) event.fallback = fell_back;
         {
             const std::lock_guard lock(shared->mutex);
             for (ClientEvent& event : events) shared->events.push_back(std::move(event));

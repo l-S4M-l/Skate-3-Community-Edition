@@ -195,6 +195,7 @@ void StudioScreen::set_recording(std::uint64_t id, double seconds) {
         const bool edited = !project_.camera.empty() || !project_.look.empty() || !project_.fx.empty() || !project_.speed.empty() || !project_.shake.empty();
         if (edited) last_project_ = project_;
         project_ = Project{};
+        export_silent_ok_ = false;
         if (pending_project_) { // an opened project's clip is the recording now: its edit
             project_ = std::move(*pending_project_);
             pending_project_.reset();
@@ -566,7 +567,13 @@ void StudioScreen::toggle_preset(const FxPreset& p) {
 std::optional<ExportSettings> StudioScreen::take_export_start() { return std::exchange(export_start_, std::nullopt); }
 
 void StudioScreen::begin_export() {
+    popup_ = Popup::none; // (a refusal's line shows with no popup over it)
     if (project_.out_point() - project_.in_point() < .1) { message("The trim is too short to export"); return; }
+    if (links.sound_pending && links.sound_pending() && !std::exchange(export_silent_ok_, true)) {
+        message("This replay's sound is still being made. Export again now for a video without it, or wait until it says ready.", 7.0);
+        return;
+    }
+    export_silent_ok_ = false;
     std::error_code ec;
     if (!links.videos_dir.empty()) skate3::io::create_directories(links.videos_dir, ec);
     const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
@@ -996,10 +1003,12 @@ void StudioScreen::handle_pad(const PadState& pad, double seconds) {
     if (pressed(kStart)) popup_ = Popup::help;
     if (pressed(kY)) ui_hidden_ = !ui_hidden_;
     if (pressed(kX)) set_mode(static_cast<CamMode>((static_cast<int>(live_dirty_ ? live_.mode : mode_) + 1) % 6));
-    if (pressed(kDpadLeft) || pressed(kDpadRight)) { // previous / next key
+    if (pressed(kDpadLeft) || pressed(kDpadRight)) { // previous / next key, the clip's start and end among them
         const int d = pressed(kDpadRight) ? 1 : -1;
+        auto stops = all_keys();
+        for (const double end : {project_.in_point(), project_.out_point()}) stops.emplace_back(end, 0u);
         double best = d > 0 ? 1e30 : -1e30;
-        for (const auto& [t, id] : all_keys()) {
+        for (const auto& [t, id] : stops) {
             if (d > 0 && t > t_ + 1e-4 && t < best) best = t;
             if (d < 0 && t < t_ - 1e-4 && t > best) best = t;
         }

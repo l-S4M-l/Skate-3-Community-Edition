@@ -2,10 +2,13 @@
 // 256-frame buffers queued (as the game's streams), the game's frames marked at 60 Hz. Checked: the sound at a tick's place is the
 // block rendered at that tick's time (within 15 ms, once the queue has settled); the blocks go in back to back however unevenly they
 // are written; a hold stops the clock and drops what is written meanwhile, and the sound after any number of them is in its place; a
-// new scene's history starts it afresh; outside the recording reads silence; the pace and the slider a tick was recorded at.
+// new scene's history starts it afresh; outside the recording reads silence; the pace and the slider a tick was recorded at. A loaded
+// ride's sound: through its file and back, played at the editor's speed (slow motion slower and deeper), silent when the editor stands,
+// and Quick Export's sound track, each sound at its video frame.
 #include "../../viewer/src/replay_sound.hpp"
 
 #include <cstdio>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -97,6 +100,141 @@ int main() {
         rec.read(from, 1.0, 0.5f, half, 1);
         rec.read(from, 1.0, 0.f, none, 1);
         expect(std::abs(half[0] * 2 - all[0]) <= 1 && none[0] == 0 && none[1] == 0, "the gain is on it");
+    }
+    {   // a loaded ride: 10 s of a 1 kHz tone, ticks 100..700, one click in the silence at tick 550 (the tone stops at 500)
+        audio::ReplaySoundTrack made(48000u * 12u);
+        std::vector<std::int16_t> frame(800 * 2);
+        for (std::uint64_t n = 0; n <= 600; ++n) {
+            for (std::size_t i = 0; i < 800; ++i)
+                frame[i * 2] = frame[i * 2 + 1] = n == 450 && i < 8 ? 20000 : n < 400 ? static_cast<std::int16_t>(std::lround(8000.0 * std::sin(6.283185307179586 * static_cast<double>(n * 800 + i) / 48.0))) : std::int16_t{0};
+            made.mark_at(100 + n, static_cast<double>(n * 800), 1.f);
+            made.append(frame.data(), 800);
+        }
+        std::stringstream file(std::ios::in | std::ios::out | std::ios::binary);
+        made.save(file);
+        expect(static_cast<bool>(file), "the ride's sound is written");
+        const auto bytes = file.str();
+        std::istringstream cut(bytes.substr(0, bytes.size() - 5), std::ios::binary);
+        expect(!audio::ReplaySoundTrack::load(cut), "a file cut short is refused");
+        auto back = audio::ReplaySoundTrack::load(file);
+        expect(back && back->clock_at(400.0) == made.clock_at(400.0), "and read back, its ticks in place");
+        if (!back) return 1;
+        // the part of it a saved replay carries: ticks 200..300, each sound still at its tick; a file with its marks out of order is refused
+        const auto piece = made.cut(200, 300);
+        expect(piece && piece->clock_at(200.0) == 0.0 && !piece->clock_at(199.0) && !piece->clock_at(301.0) && piece->clock_at(300.0) == 80000.0, "a cut holds its own ticks, from its own start");
+        if (piece) {
+            std::int16_t from_whole[64]{}, from_piece[64]{};
+            made.read(*made.clock_at(250.0), 1.0, 1.f, from_whole, 32);
+            piece->read(*piece->clock_at(250.0), 1.0, 1.f, from_piece, 32);
+            expect(std::equal(std::begin(from_whole), std::end(from_whole), std::begin(from_piece)), "and sounds the same at a tick");
+        }
+        expect(!made.cut(5000, 6000) && !audio::ReplaySoundTrack().cut(0, 100), "no sound there, no cut");
+        auto wrong = bytes;
+        std::swap_ranges(wrong.begin() + 16, wrong.begin() + 24, wrong.begin() + 36); // the first two marks' ticks
+        std::istringstream mixed(wrong, std::ios::binary);
+        expect(!audio::ReplaySoundTrack::load(mixed), "marks out of order are refused");
+        auto& sound = audio::ReplaySound::get();
+        const auto rises = [](const std::vector<std::int16_t>& v) { int n = 0; for (std::size_t i = 2; i < v.size(); i += 2) n += v[i - 2] < 0 && v[i] >= 0; return n; };
+        const auto loud = [](const std::vector<std::int16_t>& v) { for (const auto s : v) if (s) return true; return false; };
+        std::vector<std::int16_t> out(4800 * 2); // 0.1 s
+        sound.follow(200.0, 1.0, true);
+        sound.pull(out.data(), 4800);
+        expect(!loud(out), "a loaded ride without its sound yet is silent");
+        sound.set_loaded(std::move(back));
+        for (const auto [speed, hz] : {std::pair{1.0, 1000}, std::pair{0.5, 500}, std::pair{0.1, 100}, std::pair{2.0, 2000}}) {
+            sound.follow(200.0 + speed, speed, true);
+            sound.pull(out.data(), 4800);
+            expect(std::abs(rises(out) * 10 - hz) <= 20, "at " + std::to_string(speed) + " x the 1000 Hz tone is heard at " + std::to_string(hz) + " Hz (got " + std::to_string(rises(out) * 10) + ")");
+        }
+        sound.follow(210.0, 0.0, true);
+        sound.pull(out.data(), 4800);
+        expect(!loud(out), "paused or scrubbing: silence");
+        sound.follow(211.0, 1.0, true);
+        sound.follow(211.0, 1.0, true);
+        sound.pull(out.data(), 4800);
+        expect(!loud(out), "playing but held where it is (a popup): silence");
+        sound.follow(212.0, 1.0, false);
+        sound.pull(out.data(), 4800);
+        expect(!loud(out), "the game's own recording does not play the loaded ride's sound");
+        // Quick Export at 24, 30 and 60 frames a second, as recorded and at a quarter: the click is at its tick's time in the video, the tone steady
+        sound.follow(std::nullopt, 0.0, true);
+        for (const int fps : {24, 30, 60})
+            for (const double speed : {1.0, 0.25}) {
+                std::vector<std::int16_t> video;
+                bool heard = true;
+                double playhead = 440.0;
+                for (std::uint64_t n = 0; playhead < 600.0; ++n, playhead += 60.0 * speed / fps) {
+                    const auto f = static_cast<std::uint64_t>(fps);
+                    std::vector<std::int16_t> part(static_cast<std::size_t>((n + 1) * 48000 / f - n * 48000 / f) * 2);
+                    heard &= sound.between(playhead, playhead + 60.0 * speed / fps, 1.f, part.data(), part.size() / 2);
+                    video.insert(video.end(), part.begin(), part.end());
+                }
+                std::size_t click = 0;
+                while (click * 2 < video.size() && video[click * 2] < 9000) ++click;
+                const double at = static_cast<double>(click) / 48000.0, want = (550.0 - 440.0) / 60.0 / speed;
+                const std::string what = std::to_string(fps) + " fps, " + std::to_string(speed) + " x";
+                expect(heard && std::abs(at - want) < 0.002, "exported at " + what + ": the click is at " + std::to_string(want) + " s (got " + std::to_string(at) + ")");
+                video.resize(static_cast<std::size_t>(48000.0 * 0.9) * 2);
+                expect(std::abs(rises(video) / 0.9 - 1000.0 * speed) < 6.0, "exported at " + what + ": a steady tone (" + std::to_string(rises(video) / 0.9) + " Hz)");
+            }
+        std::int16_t none[4]{1, 1, 1, 1};
+        expect(!sound.between(5000.0, 5001.0, 1.f, none, 2) && none[0] == 0 && none[3] == 0, "outside the recording an export is silent, and says so");
+        sound.set_loaded(std::nullopt);
+        // a ride as a PC records it: the first 4 s run 2 % slow, every mark is up to 8 ms off (its frame's), a click each second. Exported at
+        // 1 x, 0.25 x from tick 300 to 360, 1 x: every click is within 8 ms of its tick's place in the video, and the tone never jumps
+        audio::ReplaySoundTrack rough(48000u * 20u);
+        std::vector<std::int16_t> ride(48000u * 18u * 2u);
+        const auto true_at = [](double t) { return t < 240.0 ? 4000.0 + t * 816.0 : 4000.0 + 240.0 * 816.0 + (t - 240.0) * 800.0; };
+        for (std::size_t i = 0; i < ride.size(); ++i) ride[i] = static_cast<std::int16_t>(std::lround(3000.0 * std::sin(6.283185307179586 * 200.0 * static_cast<double>(i / 2) / 48000.0)));
+        for (int second = 1; second < 14; ++second)
+            for (int i = 0; i < 8; ++i) ride[static_cast<std::size_t>(true_at(second * 60.0) + i) * 2] = 20000;
+        rough.append(ride.data(), ride.size() / 2);
+        for (std::uint64_t t = 0; t < 900; ++t) rough.mark_at(t, true_at(static_cast<double>(t)) + static_cast<double>((t * 7919) % 769) - 384.0, 1.f);
+        sound.set_loaded(std::move(rough));
+        sound.follow(std::nullopt, 0.0, true);
+        std::vector<std::int16_t> clip;
+        std::vector<double> expected; // where each second's click belongs in the video (samples)
+        double at_tick = 30.0;
+        for (std::uint64_t n = 0; at_tick < 780.0; ++n) {
+            const double next = at_tick + (at_tick >= 300.0 && at_tick < 360.0 ? 0.25 : 1.0);
+            if (std::fmod(at_tick, 60.0) == 0.0) expected.push_back(static_cast<double>(n) * 800.0);
+            std::vector<std::int16_t> lr1(1600);
+            expect(sound.between(at_tick, next, 1.f, lr1.data(), 800), "tick " + std::to_string(at_tick) + " is exported");
+            clip.insert(clip.end(), lr1.begin(), lr1.end());
+            at_tick = next;
+        }
+        std::vector<double> clicks;
+        int jumps = 0;
+        for (std::size_t i = 1; i < clip.size() / 2; ++i) {
+            if (clip[i * 2] > 9000 && (clicks.empty() || static_cast<double>(i) - clicks.back() > 4000.0)) clicks.push_back(static_cast<double>(i));
+            jumps += std::abs(clip[i * 2 + 1] - clip[i * 2 - 1]) > 120; // (the right side has the tone alone: 79 a sample at most)
+        }
+        expect(clicks.size() == expected.size(), "every click is in the video (" + std::to_string(clicks.size()) + " of " + std::to_string(expected.size()) + ")");
+        for (std::size_t i = 0; i < clicks.size() && i < expected.size(); ++i)
+            expect(std::abs(clicks[i] - expected[i]) < 384.0 * (expected[i] >= 270.0 * 800.0 && expected[i] < 510.0 * 800.0 ? 4.0 : 1.0),
+                   "click " + std::to_string(i) + " is at its picture (" + std::to_string((clicks[i] - expected[i]) / 48.0) + " ms off)");
+        expect(jumps == 0, "no jump in the tone, at the speed changes neither (" + std::to_string(jumps) + ")");
+        // the editor's own stream after a stall of 60 ms (under what is put right at once): in step again within seconds, no jump
+        audio::ReplaySoundTrack counted(48000u * 20u);
+        std::vector<std::int16_t> places(48000u * 19u * 2u);
+        for (std::size_t i = 0; i < places.size(); ++i) places[i] = static_cast<std::int16_t>(i / 2 / 32); // (its place / 32)
+        counted.append(places.data(), places.size() / 2);
+        for (std::uint64_t t = 0; t < 1100; ++t) counted.mark_at(t, static_cast<double>(t) * 800.0, 1.f);
+        sound.set_loaded(std::move(counted));
+        std::vector<std::int16_t> block(1600);
+        double off = 0.0, most = 0.0;
+        int leaps = 0;
+        std::int16_t last_place = 0;
+        for (int f = 0; f < 900; ++f) {
+            sound.follow(100.0 + f, 1.0, true);
+            if (f >= 60 && f < 64) continue; // the stall: four frames nothing is pulled
+            sound.pull(block.data(), 800);
+            off = (static_cast<double>(block[0]) * 32.0 - (100.0 + f) * 800.0 - static_cast<double>(audio::ReplaySound::kOutAhead)) / 48.0;
+            if (f >= 64) { most = (std::max)(most, std::abs(off)); leaps += std::abs(block[0] - last_place) > 30; }
+            last_place = block[0];
+        }
+        expect(most > 40.0 && std::abs(off) < 5.0 && leaps == 0, "a stall's " + std::to_string(most) + " ms go away without a jump (" + std::to_string(off) + " ms left, " + std::to_string(leaps) + " jumps)");
+        sound.set_loaded(std::nullopt);
     }
     if (failures == 0) std::printf("replay_sound_tests: all passed\n");
     return failures == 0 ? 0 : 1;

@@ -887,11 +887,15 @@ public:
     }
     std::vector<net::Bytes> take_requests() { return std::exchange(requests_, {}); }
     std::vector<Ready> take_ready() { return std::exchange(ready_, {}); }
+    // Whether a player's last manifest lists an item of this key.
+    bool wears(std::uint64_t user, std::uint64_t key) const {
+        const auto it = wearing_.find(user);
+        return it != wearing_.end() && std::any_of(it->second.begin(), it->second.end(), [&](const items::ItemRef& r) { return r.key == key; });
+    }
     // The players wearing an item of this key.
     std::vector<std::uint64_t> wearers(std::uint64_t key) const {
         std::vector<std::uint64_t> users;
-        for (const auto& [user, refs] : wearing_)
-            for (const auto& r : refs) if (r.key == key) { users.push_back(user); break; }
+        for (const auto& [user, refs] : wearing_) if (wears(user, key)) users.push_back(user);
         return users;
     }
     void mark_failed(const items::Hash& hash) { failed_.insert(hash); done_.erase(hash); }

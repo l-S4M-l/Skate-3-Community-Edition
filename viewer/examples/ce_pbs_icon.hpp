@@ -60,19 +60,19 @@ inline bool in_symbol(float u, float v) {
 }
 
 // The symbol's coverage of a pixel, 0..1 (4 x 4 samples).
-inline float symbol_cover(std::uint32_t x, std::uint32_t y) {
+inline float symbol_cover(std::uint32_t x, std::uint32_t y, bool (*symbol)(float, float)) {
     constexpr int samples = 4;
     int hit = 0;
     for (int sy = 0; sy < samples; ++sy)
         for (int sx = 0; sx < samples; ++sx)
-            if (in_symbol((static_cast<float>(x) + (static_cast<float>(sx) + 0.5f) / samples) / size,
-                          (static_cast<float>(y) + (static_cast<float>(sy) + 0.5f) / samples) / size))
+            if (symbol((static_cast<float>(x) + (static_cast<float>(sx) + 0.5f) / samples) / size,
+                       (static_cast<float>(y) + (static_cast<float>(sy) + 0.5f) / samples) / size))
                 ++hit;
     return static_cast<float>(hit) / (samples * samples);
 }
 
-inline assets::SkateTexture make_texture() {
-    assets::SkateTexture icon{"ce:pbs-icon", size, size};
+inline assets::SkateTexture make_texture(const char* name = "ce:pbs-icon", bool (*symbol)(float, float) = in_symbol) {
+    assets::SkateTexture icon{name, size, size};
     icon.rgba.resize(size * size * 4);
     for (std::uint32_t y = 0; y < size; ++y)
         for (std::uint32_t x = 0; x < size; ++x) {
@@ -81,7 +81,7 @@ inline assets::SkateTexture make_texture() {
             icon.rgba[out] = 28;
             icon.rgba[out + 1] = 44;
             icon.rgba[out + 2] = 53;
-            icon.rgba[out + 3] = static_cast<std::uint8_t>(std::lround(255.f * tile * (1.f - symbol_cover(x, y))));
+            icon.rgba[out + 3] = static_cast<std::uint8_t>(std::lround(255.f * tile * (1.f - symbol_cover(x, y, symbol))));
         }
     return icon;
 }

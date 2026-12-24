@@ -425,6 +425,14 @@ void protocol() {
     for (const char* name : {"", "   ", "Skater", "skater", "SKATER", "  sKaTeR ", "Rob!", "---"}) check(!own_nickname(name), std::string("not the player's own nickname: ") + name);
     check(own_nickname("Skater1") == "Skater1" && own_nickname("The Skater") == "The Skater" && own_nickname(" Rob  ") == "Rob" && own_nickname("Rob") == "Rob", "the player's own nickname, the spaces around it off");
     check(valid_chat("hi") && valid_chat(std::string(CHAT_CHARACTERS, 'x')) && !valid_chat(std::string(CHAT_CHARACTERS + 1, 'x')) && !valid_chat("") && !valid_chat(" hi") && !valid_chat("hi\nthere"), "chat lines");
+    {   // The letters past ASCII, as protocol.rs takes them: two bytes and one character each.
+        std::string longest;
+        for (std::size_t i = 0; i < CHAT_CHARACTERS; ++i) longest += "\xC3\xA4";
+        check(valid_chat("hyv\xC3\xA4\xC3\xA4 y\xC3\xB6t\xC3\xA4") && valid_chat(longest) && !valid_chat(longest + "x"), "chat letters");
+        for (const char* line : {"sm\xC3\xA5", "\xC3\x97", "\xD1\x8F", "a\xCC\x88", "\xF0\x9F\x98\x80", "\xC2\xA0hi", "hi\x7F", "hi\xC3", "\xC3hi", "\xE4", "\xA4"})
+            check(!valid_chat(line), std::string("not a chat line: ") + line);
+        check(CHAT_LETTERS.size() == 45, "the letters of protocol.rs CHAT_LETTERS");
+    }
     // Messages as the Rust port encodes them (protocol.rs).
     check(client_message::hello("Rob", "v1") == Bytes({0, 3, 'R', 'o', 'b', 2, 'v', '1', 0}), "Hello (protocol 20: no hardware IDs = a count of 0)");
     check(client_message::game_request(request::KICK_PLAYER, 77) == Bytes({5, 4, 77, 0, 0, 0, 0, 0, 0, 0}), "GameRequest");
@@ -442,7 +450,7 @@ void protocol() {
     const auto remote = decode_server_message(Bytes({18, 5, 9, 1, 0, 0, 1, 3}));
     check(remote && remote->kind == ServerMessage::Kind::RemoteFrames && remote->slot == 5 && remote->run.tick == 9 && remote->run.count == 1 && !remote->run.frame && remote->run.sample == 8u && remote->run.sample_before == 6u,
           "RemoteFrames");
-    check(!decode_server_message(Bytes({200})) && !decode_server_message(Bytes({18, 8, 5, 1, 0, 0, 0, 0})) && !decode_server_message(Bytes({3, 1})), "garbage is rejected");
+    check(!decode_server_message(Bytes({200})) && !decode_server_message(Bytes({18, 40, 5, 1, 0, 0, 0, 0})) && !decode_server_message(Bytes({3, 1})), "garbage is rejected");
     // GameJoined: game 3, slot 1, attributes, one player, phase Challenge, two participants, host 5.
     Writer w;
     w.u8(3);
@@ -632,6 +640,28 @@ void protocol_19() {
     check(std::string(server_message_name(ServerMessage::Kind::LobbyCode)) == "LobbyCode", "LobbyCode's name");
     check(client_message::enter_challenge() == Bytes{26}, "Enter Challenge is client message 26");
     check(client_message::join_by_code(482'913) == Bytes{27, 0x61, 0x5e, 0x07, 0x00}, "Join By Code is client message 27: the code");
+    // Challenge proposals (PC port addition): client message 28 and server message 33, as skate2-net's protocol.rs codes them.
+    check(client_message::challenge_proposal(challenge_proposal::READY, 0, 0, 0) == Bytes{28, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+          "a challenge proposal's READY is client message 28");
+    check(client_message::challenge_proposal(challenge_proposal::ACCEPT, 7, challenge::SKATE, 0x34) == Bytes{28, 1, 7, 0, 0, 0, 5, 0x34, 0, 0, 0, 0, 0, 0, 0},
+          "a vote names the proposal: kind, id, type, key");
+    const Bytes proposed_wire{33, 2, 3, 0, 0, 0, 5, 0x34, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0x98, 0x3a, 0, 0};
+    const auto proposed = decode_server_message(proposed_wire);
+    check(proposed && proposed->kind == ServerMessage::Kind::ChallengeProposal && proposed->code == challenge_proposal::BROADCAST && proposed->proposal == 3 &&
+              proposed->challenge_type == challenge::SKATE && proposed->challenge_key == 0x34 && proposed->user_id == 6 && proposed->value == challenge_proposal::VOTE_MS,
+          "ChallengeProposal is server message 33: kind, id, type, key, user, value");
+    for (const std::uint8_t kind : {challenge_proposal::PROPOSE, challenge_proposal::READY}) {
+        Bytes wrong = proposed_wire;
+        wrong[1] = kind;
+        check(!decode_server_message(wrong), "the server sends no PROPOSE and no READY");
+    }
+    Bytes wrong_type = proposed_wire;
+    wrong_type[6] = challenge::COUNT;
+    check(!decode_server_message(wrong_type), "a proposal of no challenge type is malformed");
+    Bytes short_wire = proposed_wire;
+    short_wire.pop_back();
+    check(!decode_server_message(short_wire), "a cut ChallengeProposal is malformed");
+    check(std::string(server_message_name(ServerMessage::Kind::ChallengeProposal)) == "ChallengeProposal", "ChallengeProposal's name");
     check(lobby_code::valid(100'000) && lobby_code::valid(999'999) && !lobby_code::valid(99'999) && !lobby_code::valid(1'000'000), "lobby codes are six digits");
     check(play_now::REFUSED == 5 && play_now::TOO_MANY_TRIES == 6 && play_now::BUSY == 7 && leave::KICKED_FOR_ITEMS == 12, "the new codes");
 }
@@ -1063,6 +1093,8 @@ void remote_looks() {
             const std::string grip = "select\tSkateBoard\t1\t2\ntint\tGripColour\t0.2,0.4,0.6\t0.2,0.4,0.6\ntint\tGripGraphic_00000c4c03e38817\t1,2,0\t0,0,0\n";
             const std::string grip_picture = "stamp_png\tGripGraphic\t0\t0\t1\t0\t0\t0\tlocal-png:mine.png\tmedia5:1:2\n";
             check(checked_profile_text(grip + grip_picture, &why) == grip + grip_picture && why.empty(), "a griptape's lines");
+            const std::string item_picture = "stamp_png\tTexture_OuterTorso\t00000c4c03e38817\t0.5000\t2.0000\t-0.2500\t1.0000\t1\tlocal-png:mine.png\tmedia5:1:2\n";
+            check(checked_profile_text(grip + item_picture) == grip + item_picture, "a picture placed on an item (CasSession::profile_text)");
             // ==== custom pictures online ==== a picture line is kept only when every field reads; else it is dropped, not a refusal
             for (const char* moving : {"local-png:clip.mp4", "local-png:Spin 2.GIF", "local-png:a-b_c.jpeg"}) {
                 const std::string line = std::string("stamp_png\tOuterTorso\t00000c4c03e38817\t0\t1\t-1\t-1\t1\t") + moving + "\tmedia5:10:20\n";
@@ -1477,7 +1509,7 @@ void custom_items() {
         wrong[0] = 'X';
         check(!items::read_grant(wrong), "a grant with another magic is no grant");
         const auto high = items::read_grant(items::grant_bytes({0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu}));
-        check(high && high->features == items::FEATURE_ITEMS && high->max_item == items::MAX_ITEM && high->chunk == items::CHUNK, "a grant is held to this build's limits");
+        check(high && high->features == (items::FEATURE_ITEMS | items::FEATURE_TOURNAMENT) && high->max_item == items::MAX_ITEM && high->chunk == items::CHUNK, "a grant is held to this build's limits");
         check(items::connect_extension(items::FEATURE_ITEMS).size() == items::EXTENSION_BYTES, "the connect extension's size");
     }
 }
@@ -1534,10 +1566,19 @@ void custom_items_client() {
         TimePoint now = Clock::now();
         Bytes connect;
         auto run = start(true, std::nullopt, now, connect);
-        const Bytes ask = items::connect_extension(items::FEATURE_ITEMS);
+        const Bytes ask = items::connect_extension(items::FEATURE_ITEMS | items::FEATURE_TOURNAMENT);
         check(connect.size() == 4 + 8 + KEY_BYTES + PROOF_BYTES + ask.size() && std::equal(ask.begin(), ask.end(), connect.end() - std::ptrdiff_t(ask.size())),
               "a client asking for items adds the extension after the proof");
         check(run.core.connected() && !run.core.grant(), "an accept without a grant leaves items off");
+    }
+    {   // ==== tournament ==== a server with its item cache off grants tournaments alone: item messages stay unknown
+        TimePoint now = Clock::now();
+        Bytes connect;
+        auto run = start(true, items::Grant{items::FEATURE_TOURNAMENT, items::MAX_ITEM, 32u << 20, items::CHUNK}, now, connect);
+        check(run.core.grant() && run.core.grant()->tournaments() && !run.core.grant()->items(), "tournaments are granted without items");
+        run.server->send_reliable(items::encode_server_item_message({items::ServerItemMessage::Kind::Upload, 0, {}, sha256(text("x"))}));
+        pump(run, now, 10);
+        check(run.core.closed(), "an item message on a connection granted tournaments alone closes it");
     }
     {   // asked and granted: the grant comes with the sign-in, item messages are events, an upload goes out in order and paced
         TimePoint now = Clock::now();
@@ -1686,7 +1727,61 @@ void hardware_ids() {
     check(hello == expected, "Hello with hardware IDs");
 }
 
+// A tick's facts wait for the run of replay frames, and never fall behind what the game says after them.
+void outbox() {
+    const auto message = [](std::uint8_t kind) { return Bytes{kind}; };
+    Outbox out;
+    check(out.empty() && out.take_with({message(9)}) == std::vector<Bytes>{message(9)}, "with nothing waiting a message goes alone");
+    out.add(message(1));
+    out.add(message(2));
+    check(!out.empty() && out.take_with({message(3), message(4)}) == std::vector<Bytes>{message(1), message(2), message(3), message(4)}, "what waits goes first, in order");
+    check(out.empty() && out.take_with({}).empty(), "and once");
+    out.add(message(5));
+    check(out.take_with({}) == std::vector<Bytes>{message(5)}, "a tick without messages takes it too");
+}
+
+// ==== tournament ==== the server's own bytes (skate2-net's encoder, branch tournament): the state's fields, the refusal and every
+// command; cut short or with a byte too many they are refused.
+void tournaments() {
+    namespace t = tournament;
+    const auto from_hex = [](std::string_view hex) {
+        Bytes out;
+        for (std::size_t i = 0; i + 1 < hex.size(); i += 2) out.push_back(std::uint8_t(std::stoi(std::string(hex.substr(i, 2)), nullptr, 16)));
+        return out;
+    };
+    const Bytes state = from_hex(
+        "b00101013930000002ff05000b000000000000000003416e6e0100000000000000000003426f62020d0000000000000000024379070e0000000000000001034d6963080f0000"
+        "000000000002035761740400ff010203990000000000000001000399000000000000000300039900000000000000010003990000000000000001000399000000000000000100"
+        "03990000000000000001000399000000000000000100039900000000000000010003990000000000000001000399000000000000000100039900000000000000010003990000"
+        "0000000000010003990000000000000001000499000000000000000102070000ff0000ff000000010201020100000100020000ff0001000807060504030201050005ff010000"
+        "ff00000601fe0000ff00000dfefe0000ff00000dfefe0000ff0000");
+    const auto m = decode_server_message(state);
+    check(m && m->tournament, "a tournament's state");
+    if (!m || !m->tournament) return;
+    const t::State& s = *m->tournament;
+    check(s.phase == t::Phase::Running && s.stage == t::Stage::Break && s.hold && s.remaining == 12345 && s.current == 2 && s.champion == t::NONE, "a tournament's head");
+    check(s.people.size() == 5 && s.person(1)->name == "Bob" && s.person(1)->user_id == 0 && s.user(14)->role == t::Role::Commentator && !s.user(0) && !s.person(99), "its people");
+    check(s.seeds == std::vector<std::uint8_t>{0, t::NONE, 1, 2} && s.settings[1].best_of == 3 && s.settings[13] == t::Setting{challenge::ONE_UP, 0x99, 1, 2}, "its seats and rounds");
+    check(s.matches.size() == 7 && s.matches[1].winner == 1 && s.matches[1].wins == std::array<std::uint8_t, 2>{1, 2} && s.walkover(s.matches[0]) && s.walkover(s.matches[3]) && !s.walkover(s.matches[2]), "its matches");
+    check(s.playing() && s.setting(*s.playing()) == t::Setting{challenge::OWN_THE_SPOT, 0x0102030405060708u, 5} && s.setting(s.matches[4]).best_of == 1, "a match's own challenge, else its round's");
+    check(s.round_name(0) == "Winners Round 1" && s.round_name(1) == "Winners Final" && s.round_name(5) == "Losers Round 1" && s.round_name(6) == "Losers Final" && s.round_name(13) == "Grand Final", "its rounds' names");
+    for (std::size_t cut = 1; cut < state.size(); ++cut) check(!decode_server_message(ByteSpan(state).first(cut)), "a state cut short is refused");
+    Bytes longer = state;
+    longer.push_back(0);
+    check(!decode_server_message(longer), "a state with a byte too many is refused");
+    const auto refused = decode_server_message(from_hex("b1050d000000000000009900000000000000"));
+    check(refused && refused->kind == ServerMessage::Kind::TournamentRefused && refused->code == t::refusal::MISSING && refused->user_id == 13 && refused->challenge_key == 0x99, "a refusal");
+    check(!decode_server_message(Bytes{0xB2}) && !decode_server_message(Bytes{33}), "a tag between is still unknown");
+    const t::Setting jam{challenge::JAM, 0x99, 1};
+    const std::pair<Bytes, const char*> commands[] = {
+        {t::open(), "b000"}, {t::set_role(13, t::Role::Commentator), "b0010d0000000000000001"}, {t::swap(1, 2), "b0020102"}, {t::shuffle(), "b003"},
+        {t::round(t::EVERY_GROUP, {challenge::ONE_UP, 0x99, 1, 2}), "b004ff0499000000000000000102"}, {t::match(3, jam), "b00503010399000000000000000100"}, {t::match(3, std::nullopt), "b0050300"},
+        {t::start(), "b006"}, {t::hold(), "b007"}, {t::award(4, 1), "b0080401"}, {t::replay(), "b009"}, {t::reset(), "b00a"}};
+    for (const auto& [bytes, hex] : commands) check(bytes == from_hex(hex), std::string("the command ") + hex);
+}
+
 int main(int argc, char** argv) {
+    outbox();
     audio_records();
     spectate_cycle();
     remote_looks();
@@ -1703,7 +1798,7 @@ int main(int argc, char** argv) {
     hardware_ids();
     demo_owner();
     facts_scopes();
-    for (const auto& [name, test] : {std::pair<const char*, void (*)()>{"custom items", custom_items}, {"custom items client", custom_items_client}}) {
+    for (const auto& [name, test] : {std::pair<const char*, void (*)()>{"custom items", custom_items}, {"custom items client", custom_items_client}, {"tournaments", tournaments}}) {
         try { test(); } catch (const std::exception& e) { check(false, std::string(name) + " threw: " + e.what()); }
     }
     if (failures == 0) std::cout << "online_net_tests: all passed\n";

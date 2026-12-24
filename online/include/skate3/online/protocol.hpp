@@ -5,9 +5,11 @@
 #include "skate3/online/crypto.hpp"
 #include "skate3/online/frames.hpp"
 #include "skate3/online/hardware.hpp"
+#include "skate3/online/tournament.hpp"
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -17,6 +19,7 @@
 namespace skate3::online {
 
 inline constexpr std::size_t MAX_PLAYERS = 8;  // the most players a game holds
+inline constexpr std::size_t MAX_MEMBERS = 40; // the most a tournament's game holds (tournament.hpp): its players, commentators and watchers
 inline constexpr std::size_t MAX_LOBBIES = 64; // the most games one lobby browser listing carries
 inline constexpr std::size_t MAX_NAME = 64;    // the longest nickname in bytes
 inline constexpr std::size_t MAX_RECIPE = 128 * 1024;
@@ -25,6 +28,11 @@ inline constexpr std::size_t MAX_CONTENT = 4096;
 inline constexpr std::size_t MAX_PRESENTED = 15;
 inline constexpr std::size_t NICKNAME_CHARACTERS = 16; // where the game's nickname prompt stops
 inline constexpr std::size_t CHAT_CHARACTERS = 200;    // where the game's chat prompt stops
+// The letters past ASCII a chat line may hold (the Skate 2 port's protocol.rs CHAT_LETTERS, the same list): those both Skate 2's
+// and Skate 3's text fonts draw (neither helvetica_presto nor futuraheavy has an a with a ring).
+inline constexpr std::u32string_view CHAT_LETTERS =
+    U"\u00c0\u00c1\u00c2\u00c4\u00c7\u00c8\u00c9\u00ca\u00cb\u00cc\u00cd\u00ce\u00cf\u00d1\u00d2\u00d3\u00d4\u00d6\u00d9\u00da\u00db\u00dc\u00df"
+    U"\u00e0\u00e1\u00e2\u00e4\u00e7\u00e8\u00e9\u00ea\u00eb\u00ec\u00ed\u00ee\u00ef\u00f1\u00f2\u00f3\u00f4\u00f6\u00f9\u00fa\u00fb\u00fc";
 inline constexpr std::size_t MAX_CARRY = 512;          // the most bytes a Spot Battle's carried state takes (Carry)
 
 // Sk8::Net::ChallengeType.
@@ -44,6 +52,10 @@ inline constexpr std::uint8_t INFINITE_ROUNDS = 1; // Spot Battle: no last round
 inline constexpr std::uint8_t ROUND_LOCK = 2;      // 1-Up: every round at the start of this round (1..), 0 off
 inline constexpr std::uint32_t MAX_ROUND_LOCK = 32;
 inline constexpr std::uint8_t CUSTOM_PHYSICS = 3; // any game, any phase (the Rust port's server from branch custom-physics): the host lets players skate with their own physics settings (Realistic Mod), 0 off, 1 on; told to every joiner, off too
+// Challenge proposals (PC port addition, after Skate 3's Online Challenge Map): whether the host lets the game's members
+// propose challenges (0 off, 1 on; on in a new game). A server that has proposals tells it to each member as it joins,
+// after GameJoined, and to every member when the host sets it, which it may in any phase.
+inline constexpr std::uint8_t PROPOSALS = 4;
 }
 // GameReset's reset type.
 namespace reset {
@@ -52,6 +64,35 @@ inline constexpr std::uint8_t LOBBY_SKATE = 0, LOAD_CHALLENGE = 1, CHALLENGE = 2
 // Message_GameProposal::ProposalType: a freeskate activity proposed in an online free skate.
 namespace proposal {
 inline constexpr std::uint8_t PROPOSE = 0, ACCEPT = 1, BROADCAST = 2, TIMEOUT = 3, MISSED = 4;
+}
+// A challenge proposed to an online game's members (PC port addition; client message 28, ServerMessage ChallengeProposal), as
+// TU3's Online Challenge Map proposes one. Kinds 0..4 are its Message_GameProposal::ProposalType. The game sends PROPOSE,
+// ACCEPT, DECLINE and READY; the server sends ACCEPT..REFUSED. One proposal is open in a game at a time; its voters are the
+// game's members when it is made, its proposer accepts by proposing, and the game changes (GameChange) once more than half
+// of the voters have accepted. A vote stands and names the proposal's id.
+namespace challenge_proposal {
+inline constexpr std::uint8_t PROPOSE = 0;    // game: proposes challenge_type / challenge_key (id 0)
+inline constexpr std::uint8_t ACCEPT = 1;     // game: accepts proposal `id`; server: user_id accepted, to every voter
+inline constexpr std::uint8_t BROADCAST = 2;  // server: the proposal to each voter: id, proposer (user_id), milliseconds left (value)
+inline constexpr std::uint8_t TIMEOUT = 3;    // server: it ended unpassed (time, proposer left, could no longer pass)
+inline constexpr std::uint8_t OVERRIDDEN = 4; // server: the host ended it (its own change, Start Challenge, proposals disabled)
+inline constexpr std::uint8_t DECLINE = 5;    // game: declines proposal `id`; server: user_id declined, to every voter
+inline constexpr std::uint8_t REFUSED = 6;    // server, to the proposer alone: nothing was proposed, value = refusal::*
+// game: this build takes challenge proposals, said in each game it joins once the server has told it option::PROPOSALS. The
+// server sends ChallengeProposal, which an older build cannot decode, to no other connection.
+inline constexpr std::uint8_t READY = 7;
+inline constexpr std::uint32_t VOTE_MS = 15'000;    // how long the voters have (not TIME_MS: a Windows SDK macro, mmsyscom.h)
+inline constexpr std::uint32_t SPACING_MS = 20'000; // from a member's proposal to the next the server takes from it
+namespace refusal {
+inline constexpr std::uint8_t BUSY = 0;           // another proposal is open (TU3's GameChangeBusy 0)
+inline constexpr std::uint8_t MOVING = 1;         // the game is about to change challenge (TU3's GameChangeBusy 1)
+inline constexpr std::uint8_t DISABLED = 2;       // the host has turned proposals off
+inline constexpr std::uint8_t IN_CHALLENGE = 3;   // the game is out of lobby skate
+inline constexpr std::uint8_t ALREADY_THERE = 4;  // the game is at that challenge
+inline constexpr std::uint8_t TOO_FEW_VOTERS = 5; // no more than half of the voters could accept it
+inline constexpr std::uint8_t TOO_SOON = 6;       // the member's last proposal is too recent
+inline constexpr std::uint8_t INVALID = 7;        // not a proposal the game makes
+}
 }
 // Sk8::Net::TimerType of GameTimer.
 namespace timer {
@@ -90,8 +131,8 @@ bool valid_nickname(std::string_view nickname);
 // own: a valid one other than that, in any case. nullopt: the player has not named themself (the game asks, online_play.hpp).
 inline constexpr std::string_view DEFAULT_NICKNAME = "Skater";
 std::optional<std::string> own_nickname(std::string_view typed);
-// Whether a chat line is one the game's chat prompt sends: 1 to 200 printable ASCII characters, no space at either
-// end. The server drops a connection that sends any other.
+// Whether a chat line (UTF-8) is one the game's chat prompt sends: 1 to 200 characters, each printable ASCII or one of
+// CHAT_LETTERS, no space at either end. The server drops a connection that sends any other.
 bool valid_chat(std::string_view text);
 
 struct GameAttributes {
@@ -209,6 +250,8 @@ Bytes carry(std::uint32_t session, ByteSpan data);
 // the Online options' Join By Code (the game with that lobby code; else PlayNowResult says why).
 Bytes enter_challenge();
 Bytes join_by_code(std::uint32_t code);
+// Challenge proposals (PC port addition): challenge_proposal::PROPOSE (id 0), ACCEPT / DECLINE (the proposal's id) or READY.
+Bytes challenge_proposal(std::uint8_t kind, std::uint32_t id, std::uint8_t challenge_type, std::uint64_t challenge_key);
 } // namespace client_message
 
 // A Spot Battle's state carried to a player who joins it in play (0.3.6, online_challenge.rs encode_carry / decode_carry,
@@ -299,6 +342,9 @@ struct ServerMessage {
         ChallengeJoining,   // a player waits to join the Spot Battle in play: send its state (0.3.6)
         ChallengeCarry,     // data: the state the battle about to load starts from (0.3.6)
         LobbyCode,          // lobby_code: the game's code, to its host after GameJoined / HostChanged (0.3.7)
+        ChallengeProposal,  // code (challenge_proposal::*), proposal, challenge_type, challenge_key, user_id, value
+        Tournament = tournament::TAG, // tournament: the game's bracket as it stands (tournament.hpp)
+        TournamentRefused = tournament::REFUSED_TAG, // code (tournament::refusal), user_id, challenge_key
     };
     Kind kind = Kind::Welcome;
     std::uint64_t user_id = 0;
@@ -333,6 +379,8 @@ struct ServerMessage {
     std::vector<LobbyInfo> lobbies;
     std::uint32_t timeout = 0;
     std::uint32_t lobby_code = 0;
+    std::uint32_t proposal = 0; // ChallengeProposal: which of the game's proposals it is
+    std::shared_ptr<const tournament::State> tournament;
 };
 
 // The message in `bytes`; nullopt for a malformed one.

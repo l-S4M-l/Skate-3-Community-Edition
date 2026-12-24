@@ -164,6 +164,7 @@ struct DebugViewerOptions {
     float skater_scale = 1.f;
     bool include_surfaceless = false;
     bool validation = false, vsync = true;
+    render::HdrSettings hdr{}; // ==== hdr ==== off unless the host asks (render/hdr.hpp)
     // HOST (loading times): a renderer this viewer creates starts compiling the map pipelines at once (VulkanRenderer::Options::
     // prepare_map_pipelines): the loading screen's placeholder renderer, kept for every later scene, has them ready for the first map.
     bool prepare_map_pipelines = true;
@@ -179,6 +180,7 @@ struct DebugViewerOptions {
     render::RenderResolution resolution{};
     std::uint32_t msaa_samples = 1; // scene MSAA (1 = off), clamped to the device
     float max_anisotropy = 0.f;     // map textures' anisotropic filtering (0 = the renderer's 8x; --anisotropy)
+    render::VulkanMode vulkan = render::VulkanMode::automatic; // ==== vulkan 1.2 ==== (render/vulkan_mode.hpp; config.ini vulkan)
     render::UpscaleFilter upscale = render::UpscaleFilter::bicubic; // internal image -> larger window
     render::ColourMode colour = render::ColourMode::shaded;
     render::WireMode wire = render::WireMode::off;
@@ -508,6 +510,7 @@ public:
         std::array<float, 2> window_size{};
     };
     MouseInput mouse_input() const;
+    std::optional<std::array<float, 2>> ui_point(float x, float y) const; // a window client pixel in MouseInput::pointer's units
     // ==== TAS tools ==== (HOST, docs/TAS.md) "Beside": the game picture shown in `game_area` of the window (0..1: x0, y0, x1, y1; its
     // aspect kept, the rest cleared to `clear`) and `ui` drawn over the whole window at its resolution (clip space of the window);
     // nullopt: the picture fills the window as before. Kept until changed. mouse_input's pointer follows the picture.
@@ -549,6 +552,9 @@ public:
     // ==== vsync switch ==== the renderer's present mode from the next frame on (VulkanRenderer::set_vsync).
     void set_vsync(bool on);
     bool vsync() const;
+    // ==== hdr ==== (VulkanRenderer::set_hdr / hdr_state)
+    void set_hdr(const render::HdrSettings&, bool test_squares = false);
+    render::HdrState hdr_state() const;
     // ==== resolution ==== (Video Settings > Resolution / Resolution Scale) the size the game draws at from the next frame on, kept for
     // the next maps' renderers too; and the window's own size (0 x 0 before the first swapchain).
     void set_render_resolution(const render::RenderResolution&);

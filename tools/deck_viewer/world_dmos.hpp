@@ -15,11 +15,18 @@
 //    826B9D58: FindNear(centre.xz, outer, max 256) nearest first, skip the ones nearer than inner (not on the initial fill), skip a
 //    locator that is disabled (0x80 clear), already has an object (+0x94) or was deleted by the object dropper (flag 4), and spawn
 //    until the budget runs out (49 a call, 100 on the initial fill); SpawnDynamicObject 826B8830 fails at >= 49 live objects;
+//  * with the pool full (826BA4B4..) the locator's priority index (GeneratePriorityIndexForLocator 82C4A130) is compared with the
+//    lowest live object's (its own 82C55160; the manager's heap +25376, lowest first): strictly higher = that object is culled for it,
+//    else it is not spawned. The index = (250 x the model's priority - 300 x safety - 450 x metres to the skater / v^2) x v, the three
+//    weights and v from livingworld/dynamicobjects, the priority from the model's characteristics (`priority_index`);
 //  * the spawn takes the locator's current transform and model (ModelMan keyed on the Instance_DMO +0x68 arena id = tDMOData
 //    +0x70; the same id names the model's own 0x<id>.rx2 in content/parkassets.big, which the port loads).
 // INFERRED / PROVISIONAL (research/WORLD_DMOS.md "open"):
 //  * PROVISIONAL: the overlap test of 826B9D58 (BuildModelOverlapIDList: a lower-priority overlapping DMO / vehicle culled, a
-//    higher one blocks the spawn) and the full-pool eviction by GeneratePriorityIndexForLocator priority are not ported;
+//    higher one blocks the spawn) is not ported;
+//  * PROVISIONAL: the priority index without its view factor v (2.5 in front of the camera, else 1): the census runs in a demo's ticks,
+//    which do not carry the camera. The safety is 1 for every object (82C4A130's value without a persistence record);
+//  * INFERRED: an object spawned this turn is not evicted in it (OnSpawnComplete 82C52718 puts it on the heap);
 //  * PROVISIONAL: a spawned object's body starts asleep (the BodyState CreateLivingWorldCollision 82C52A10 passes on was not
 //    found; an authored DMO at rest freezes within 2 ticks either way, 82DC3130);
 //  * INFERRED: the port loads the whole map, so the cells never stream out: a culled object's locator keeps the object's last
@@ -50,7 +57,9 @@ struct Locator {
     bool live = false;               // its object is spawned (attached; out of the passive tree)
     bool record = false;             // a persistence record of this id gave the transform
     bool deleted = false;            // flag 4 (the object dropper deleted its object)
+    int priority = 0;                // its model's livingworld_dynamicobject_priority (-1 = keepalways, 0 = neverkeep .. 450 = high)
 };
+struct Weights { float priority = 0.f, safety = 0.f, distance = 0.f; }; // livingworld/dynamicobjects 16ADB1DBA4AA77D1 / C891B78CB013B593 / ABD7EA6B3B93846E
 struct Circle { float inner = 0.f, outer = 0.f, cull = 0.f, shift = 0.f, speed = 0.f; };
 struct Ranges { Circle low, high; bool ready = false; };
 
@@ -59,6 +68,7 @@ inline bool trace = false;                        // --world-dmo-trace: one line
 inline std::vector<Locator> locators;             // this map's streamed locators
 inline std::string stem;                          // the map they belong to
 inline Ranges ranges;                             // livingworld_census_ranges/dynamicobjects
+inline Weights weights;                           // livingworld/dynamicobjects
 inline bool filled = false;                       // the initial fill ran
 inline std::uint64_t next_tick = 0;               // the first lab tick not yet looked at
 inline constexpr std::size_t kLiveCap = 49;        // SpawnDynamicObject 826B8830: liveCount >= 0x31 fails
@@ -103,13 +113,47 @@ inline float distance_xz(const std::array<float, 3>& a, const std::array<float, 
     return std::sqrt(dx * dx + dz * dz);
 }
 
+// The spawn priority's data: the weights, and a model's priority from its characteristics collection (layout +208: a
+// livingworld_dynamicobject_priority reference; none = 0, Attrib's null record).
+inline Weights load_weights(const sa::AttribDatabase& db) {
+    const auto* c = db.find_collection("livingworld", "dynamicobjects");
+    const auto value = [&](std::uint64_t field) {
+        const auto f = c ? db.resolve_field(*c, field) : std::nullopt;
+        if (!f || !f->value || f->value->raw.size() < 4) return 0.f;
+        const auto* b = f->value->raw.data();
+        return std::bit_cast<float>(std::uint32_t(b[0]) << 24 | std::uint32_t(b[1]) << 16 | std::uint32_t(b[2]) << 8 | b[3]);
+    };
+    return {value(0x16ADB1DBA4AA77D1ull), value(0xC891B78CB013B593ull), value(0xABD7EA6B3B93846Eull)};
+}
+inline int load_priority(const sa::AttribDatabase& db, const sa::AttribCollection* characteristics) {
+    const auto ref = characteristics ? db.resolve_field(*characteristics, 0x1A3FB63DFDAE0C4Full) : std::nullopt;
+    if (!ref || !ref->value || ref->value->raw.size() < 8) return 0;
+    std::uint64_t key = 0;
+    for (std::size_t k = 0; k < 8; ++k) key = key << 8 | ref->value->raw[k];
+    const auto* c = db.find_collection(sa::attrib_hash64("livingworld_dynamicobject_priority"), key);
+    const auto f = c ? db.resolve_field(*c, 0x52BD74D46C494CB7ull) : std::nullopt;
+    if (!f || !f->value || f->value->raw.size() < 4) return 0;
+    const auto* b = f->value->raw.data();
+    return static_cast<std::int32_t>(std::uint32_t(b[0]) << 24 | std::uint32_t(b[1]) << 16 | std::uint32_t(b[2]) << 8 | b[3]);
+}
+inline float priority_index(int priority, const std::array<float, 3>& at, const std::array<float, 3>& skater, const Weights& w) {
+    if (priority == -1) return 2147483648.f; // flt_822F8F84: never the lowest
+    const float dx = at[0] - skater[0], dy = at[1] - skater[1], dz = at[2] - skater[2];
+    return w.priority * static_cast<float>(priority) - w.safety - w.distance * std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+// Whether `id` is one of this map's street objects.
+inline bool holds(std::uint64_t id) {
+    return id != 0 && std::any_of(locators.begin(), locators.end(), [id](const Locator& l) { return l.id == id; });
+}
+
 // One evaluation: the locators to cull (live, census-managed, outside the cull circle: d^2 - cull^2 >= 0 as 826BAD98 compares; the
 // distance taken in 3-D from the object's position is INFERRED from a garbled decompile; `object_at` gives the position) and to spawn (passive, within the outer circle in X / Z, nearest first, up to the budget and the live
-// cap). `live_objects` = every live dynamic object (census-managed or not: the pool cap counts them all).
+// cap; at the cap a higher priority index takes the lowest live object's place). `live_objects` = every live dynamic object (census-managed
+// or not: the pool cap counts them all, only the street objects give way).
 struct Evaluation { std::vector<std::size_t> cull, spawn; };
 template <class ObjectAt>
 Evaluation evaluate(std::span<const Locator> locators, const std::array<float, 3>& centre, const Circle& c, bool initial, std::size_t live_objects,
-                    ObjectAt&& object_at) {
+                    ObjectAt&& object_at, const Weights& w = {}) {
     Evaluation e;
     const float cull2 = c.cull * c.cull;
     for (std::size_t k = 0; k < locators.size(); ++k) {
@@ -128,12 +172,23 @@ Evaluation evaluate(std::span<const Locator> locators, const std::array<float, 3
     }
     std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     if (found.size() > kFindNear) found.resize(kFindNear);
+    std::vector<std::pair<float, std::size_t>> lowest; // the pool's heap: the live objects by priority index, lowest first
+    if (live + found.size() > kLiveCap)
+        for (std::size_t k = 0; k < locators.size(); ++k)
+            if (locators[k].live && std::find(e.cull.begin(), e.cull.end(), k) == e.cull.end())
+                lowest.push_back({priority_index(locators[k].priority, object_at(k), centre, w), k});
+    std::stable_sort(lowest.begin(), lowest.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::size_t evicted = 0;
     int budget = initial ? kInitialBudget : kBudget;
     for (const auto& [d, k] : found) {
         if (budget <= 0) break;
         if (!initial && d < c.inner) continue;
         if (locators[k].deleted) continue;
-        if (live >= kLiveCap) break; // SpawnDynamicObject refuses: the rest stay passive
+        if (live >= kLiveCap) { // full: SpawnDynamicObject refuses, unless the lowest live object gives way (826BA51C: strictly higher)
+            if (evicted == lowest.size() || !(priority_index(locators[k].priority, locators[k].rows[3], centre, w) > lowest[evicted].first)) continue;
+            e.cull.push_back(lowest[evicted++].second);
+            --live;
+        }
         e.spawn.push_back(k);
         ++live;
         --budget;
