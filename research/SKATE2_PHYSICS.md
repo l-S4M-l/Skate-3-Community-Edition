@@ -249,3 +249,57 @@ Places where Community Edition's Skate 3 is not what TU3's code does. Stock has 
 3. The time to a footplant's contact is published as 0 when nothing is hit; the games' reset value is -1 (82DE2FD4). No effect found in stock.
 4. Both games look for a wall ride in a powerslide too (82B61A70, 82D3AA9C). The viewer's slide has no wall record, as its own comment says
    (`slide_revert.hpp`), so nobody rides up a wall out of a slide, on either set.
+
+## 5. Measured in the game (2026-12-24, build of 618a7656)
+
+24 short pad runs of `tools/physics_refs/measure.py` (branch `s12-refs`) on San Vanelona's road, kerb and quarter pipe, with `--physics-set skate2`.
+**The reference is Wispp's Skate 2 port, not the game itself**: every "port" number below rests on it. All three columns are worked out again from the
+kept traces with one version of the tool (the saved Skate 3 and port tables are from an older one and count shuvits differently).
+146 values: 116 within 1 % or one tick of the port, 30 further off.
+
+### Matches the port
+
+| What | Skate 3 set | Skate 2 set | Port |
+|---|---|---|---|
+| Ollie after a 2 tick crouch, standing: rise | 0.800 m | 0.420 m | 0.418 m |
+| the same, rolling | 0.800 m | 0.420 m | 0.418 m |
+| Ollie after a 10 tick crouch: rise | 1.012 m | 0.874 m | 0.874 m |
+| Ollie after 20 to 60 ticks: rise | 1.156 to 1.160 m | the same | within 0.001 m |
+| Powerslide, 5 s from 8.5 m/s: way | 11.22 m | 10.72 m | 10.70 m |
+| Ollie turned further and further: board off the travel line at landing (6 runs, none bails) | 11.7 to 71.7 deg | 11.1 to 72.9 deg | within 0.3 deg |
+| Manual: ticks to lift, angle, time held | 28, 14.93 deg, 14.53 s | 27, 14.91 deg, 14.55 s | 27, 14.92 deg, 14.55 s |
+| Kickflip, heelflip, shuvit, 360 flip: rise, ticks to the air, ticks in the air, catch | as Skate 2 | - | within 0.0005 m, 0 ticks; the board's path within about 1 deg |
+| Top speed by pushing; rolling out, first 9 s | 8.50 m/s | 8.50 m/s | within 0.02; 0.003 m/s |
+| Quarter pipe, rolled: speed gained | not measured | 2.454 m/s | 2.458 m/s |
+| Kerb grind from 0.5 m: state, time | 401, 2.05 s | 401, 2.07 s | 401, 2.05 s |
+| Reach of a grind, from where the board really pops | not measured | locks at 0.85 m, not at 1.10 m | locks at 0.79 m, not at 1.11 m |
+
+### Only close
+
+| What | Skate 2 set | Port | Cause |
+|---|---|---|---|
+| Speed after push 1, 2, 3 (one press each) | 2.83, 4.77, 7.16 m/s | 3.05, 5.18, 7.32 | OPEN. The port's foot grips at full strength one tick earlier. The Skate 3 set has the same shape against the port, so it is not one of the rows above |
+| Push held: first push; time to 95 % | 4.71 m/s; 1.63 s | 3.67 m/s; 2.58 s | OPEN, the same. The Skate 3 set: 4.90 m/s, 1.63 s |
+| Carve, half stick: turn | 24.4 deg/s | 27.9 | The skater's gear, not the physics: truck tightness 0.7 here (the skater's own), 0.3 in the port. `SteeringScalar_TightTrucks` 0.7 makes that 0.79 against 0.91 = 1.152 times; 24.4 becomes 28.2 |
+| Carve, full stick: radius | 3.98 m | 3.74 m | Mostly the same: the deck leans 16.1 deg here, 18.1 in the port |
+| Quarter pipe, pumped: height | 1.58 m | 1.43 m | OPEN. The speed gained is 2 % less here |
+| Quarter pipe, rolled: height | 1.35 m | 1.31 m | OPEN |
+| Drop from 3.2 m: ticks, fastest fall | 44, 10.33 m/s | 46, 10.54 | INFERRED: the two programs start the fall differently; the Skate 3 set gives the same numbers as the Skate 2 set |
+| Fastest upward speed in a quick ollie, kickflip, shuvit | 2.12, 3.84, 4.44 m/s | 2.04, 3.94, 4.53 | OPEN. One tick's peak; the rise itself matches |
+| Kerb grind: speed at the start | 6.84 m/s | 6.73 m/s | It follows from the pushes before it |
+
+### Not the same: braking by himself after 10 seconds
+
+Both games' trick graphs brake a rolling skater after 10 s without input (`NoInputBrake`: `TimeSinceLastInput` over 10). The port does (last button at tick
+466, brake at 1066, stopped 10.75 s into the roll-out). Community Edition never does, **on stock Skate 3 either** (31.8 s): `graph_skater.cpp` hands
+the graph a fixed 0 (`conditions.time_since_last_input`, "has no producer"), though `main.cpp` counts the time by now (`time_since_input_1348`). Not
+changed: it would change stock Skate 3.
+
+### Not measured
+
+Falls, footplants, boneless, hand plants, wall rides, reverts, slides, 5-0s and nosegrinds, grabs, body flips, fakie, stairs, feet under the board,
+closed corners: rows 1, 3 to 8, 10 to 19, 21 to 28 and 31 to 46 rest on the two listings and on the unit tests, not on a run next to the port. Row 47 (order of the
+riding tick) is in every run above but has no test of its own. Skate 1: not measured here, its logic is not on this branch.
+
+A Skate 2 or Skate 1 run on the long test clip pops twice where stock pops once (4 ticks air, 1 ground, 2 pop). That is no fault: the board is 8 cm further
+right there and scrapes a ledge, and stock Skate 3 started 8 cm further right does exactly the same.
