@@ -158,6 +158,10 @@ set now.
   surface's darker lines show faintly through; a few faint, round ice glints (a share of the snow's own light, so not bright dots on
   night snow; up close only) that twinkle with the view. Its edges while it builds or melts: noises on turned axes (fbm, no square
   cells) with a wide edge, and up close a part-cover is fine specks of snow, not a see-through veil (2026-12-05: "very blocky" before).
+- **Light cards take no weather** (2026-12-24, user: floodlights on a New San Van billboard as solid white splats in snow). Flares, light
+  shafts and added signs (map.frag `glow_card`: HOST families 41 / 42 / 43 and Skate 1's 46) are light, not a surface: the whole weather
+  block skips them, and the haze takes their light away instead of adding its grey. The game's flare quads lie flat, face up (the vertex
+  program turns them to the camera), so snow and rain water had taken them for ground. research/SHADER_LEAN.md 38.
 - **Wheel tracks in snow** (render/weather.hpp WeatherTracks, map binding 23): main.cpp reads the player's board each frame (the physics
   lab's four wheel bodies, the riding outputs' solved wheel contacts, the deck's velocity; read only) into HostWeatherFrame::wheels.
   While snow lies, the renderer marks each wheel on the ground: the line from where it was to where it is, 5 cm wide, in a 2048 x 2048

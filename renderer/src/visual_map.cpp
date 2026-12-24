@@ -374,6 +374,10 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
         // ==== skate 2 programs ==== the incandescent variants' render states (viewer/src/retail_world.cpp apply_skate2_programs set
         // alpha_mode / alpha_cutoff): ONE / ONE with the glow cards, and the decals' depth pull
         if (m.skate2_additive) v.family = host_family_additive;
+        // ==== glow cards ==== Skate 1's flares and light cones: light too, blended by their alpha
+        if (const auto* effect = m.retail->parameter("__skate1_effect"); v.alpha_mode == 2u && effect && !effect->values.empty() &&
+                                                                         (effect->values.front() == "glare" || effect->values.front() == "lightcone"))
+            v.family = host_family_light_card;
         // ==== per-game programs ==== whose programs this map needs (a Skate 1 material carries the reader's __skate1_effect)
         if (m.skate2_program) (m.retail->parameter("__skate1_effect") ? out.skate1_programs : out.skate2_programs) = true;
         if (m.retail->parameter("__skate1_sky")) out.skate1_programs = true;
@@ -892,7 +896,7 @@ bool plain_world_material(const VisualMaterial& v, std::span<const std::uint32_t
                                       f::decal2_uv | f::tree_animate | f::plant_mask | 256u; // (256: a tree's inputs, build_visual_map)
     if (row.size() < 96 || v.alpha_mode > 1u || !v.lightmap || !(v.flags & f::native_world) || (v.flags & ~allowed) || !v.reserved[1]) return false;
     // the families map.frag treats on their own: glass, water, the sea's fake reflections, the sky and its cards, the HOST ones
-    if (v.family == 13u || v.family == 16u || v.family == 30u || v.family == 32u || (v.family >= 40u && v.family <= 45u)) return false;
+    if (v.family == 13u || v.family == 16u || v.family == 30u || v.family == 32u || (v.family >= 40u && v.family <= 46u)) return false;
     // bank words: 24 the program, 25 the vertex layout (2 .. 4 skate.Park pieces, 6 .. 8, 16 and 17 water, signs, see-through), 26 = 1 a
     // DMO, 33 the lightmap's texture
     const std::uint32_t layout = row[25];
