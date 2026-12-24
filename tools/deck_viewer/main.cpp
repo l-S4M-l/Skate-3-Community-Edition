@@ -17691,7 +17691,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(!menu||(!menu->replay_active()&&!menu->render_settings_open())){replay_sound_job.reset();replay_sound_for.reset();replay_sound_wanted=false;viewer::audio::ReplaySound::get().set_loaded(std::nullopt);return;}
             if(!replay_sound_wanted)return;
             if(render_job||validate_job){replay_sound_job.reset();return;}
-            const auto say=[&](const char* line){if(menu->replay_editor().studio_active())editor_messages.push_back(line);}; // (a line in the Advanced Editor; in the normal one it would be a popup)
+            const auto say=[&](const char* line){ // (a line in the Advanced Editor; in the normal one it would be a popup: there only after its Quick Export asked)
+                if(menu->replay_editor().studio_active()||(menu->replay_editor().screen&&menu->replay_editor().screen->told_sound_pending()))editor_messages.push_back(line);};
             if(!replay_sound_job){
                 // shortcut: a second game takes about 3.6 GB (research/PERFORMANCE.md 12); with less than 6 GB free the ride stays silent
                 MEMORYSTATUSEX memory{};memory.dwLength=sizeof memory;
@@ -17932,6 +17933,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 std::cout<<"DEMO load asked in the editor (re-run): "<<file.string()<<std::endl;return {};};
             menu->replay_editor().export_sound=[&](double from,double to,std::int16_t* lr,std::size_t frames){ // ==== replay sound ==== Quick Export
                 return viewer::audio::ReplaySound::get().between(from,to,std::clamp(menu->game_settings().sfx_volume,0.f,1.f),lr,frames);};
+            menu->replay_editor().sound_pending=[&]{return replay_sound_wanted;}; // ==== quick export ==== (the regular editor's)
             if(auto* st=menu->replay_editor().studio.get()){ // ==== replay studio ==== the Advanced Editor's projects and its Render Video
                 // the ride as a demo clip in `file`: the demo the editor shows, else this run's history over the recording's ticks (with the
                 // recorded frames as its track, so the clip opens in an editor at once)
@@ -18769,7 +18771,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 }
             }
             // ==== mouse ==== a click on a screen that reads the pad itself (PauseMenuHost::menu_mouse: a challenge's start card, results ...)
-            if(menu)if(const WORD mouse_pad=menu->take_mouse_pad();mouse_pad&&found_slot>=0){
+            if(menu&&(found_slot>=0||!menu->replay_active()))if(const WORD mouse_pad=menu->take_mouse_pad();mouse_pad&&found_slot>=0){ // (no pad in the replay editor: replay_frame takes it)
                 pad_state.Gamepad.wButtons|=mouse_pad;if(frame_pads[static_cast<std::size_t>(found_slot)])frame_pads[static_cast<std::size_t>(found_slot)]->buttons|=mouse_pad;}
             // ==== PB Leaderboard ==== (user, 2026-12-11: "when your in the leaderboard lock the player controls") while the overlay is up the
             // pad is the list's: kept here for it (the menu host gets it as its buttons and left stick) and taken from the frame's other readers
@@ -27014,7 +27016,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             model.hud=nullptr;model.set_hud=nullptr;last_menu->set_demo_playing(false); // ==== the HUD a demo keeps ====
             model.save_replay=nullptr;model.replay_list=nullptr;model.load_replay=nullptr;model.rename_replay=nullptr; // ==== replay studio ==== (they hold this run's locals)
             last_menu->reel_demos_folder=nullptr;last_menu->reel_open=nullptr; // ==== skate.Reel ==== (so do these)
-            last_menu->replay_editor().export_sound=nullptr;viewer::audio::ReplaySound::get().set_loaded(std::nullopt);
+            last_menu->replay_editor().abort_export(); // ==== quick export ==== the game closed under an export (either editor): no half file
+            last_menu->replay_editor().export_sound=nullptr;last_menu->replay_editor().sound_pending=nullptr;viewer::audio::ReplaySound::get().set_loaded(std::nullopt);
             if(auto* st=last_menu->replay_editor().studio.get()){st->links.sound_pending=nullptr;st->links.save_project=nullptr;st->links.open_demo=nullptr;st->links.render_video=nullptr;st->links.normal_take=nullptr;st->links.open_take=nullptr;}}
         if(validate_job){TerminateProcess(validate_job->process,1);close_headless(*validate_job);validate_job.reset();} // ==== demo validate ==== a check still running goes with the run
         if(pb_auto_demo){pb_auto_demo->to=std::min(pb_auto_demo->to,history.ticks());pb_after_frame();} // ==== PB Leaderboard ==== a PB demo still in its tail: what there is

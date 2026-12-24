@@ -476,6 +476,7 @@ protected:
     std::optional<AptValue> native(std::string_view object, std::string_view method, std::span<const AptValue> args) override;
 private:
     bool armed_ = false, shown_ = false;
+    float nudged_ = 0.f; // where the bottom frame was put under a long list
 };
 
 class TextEntryPopup; // pause_submenus.hpp

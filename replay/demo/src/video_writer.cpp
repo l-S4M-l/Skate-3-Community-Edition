@@ -538,7 +538,8 @@ Writer::Writer(const Settings& s) : file_(s.file) {
     if (backend_->has_sound) name_ += ", sound AAC 192 kbit/s";
 }
 
-Writer::~Writer() = default;
+// A writer dropped without close() (the game closed during an export or a render): the half file would not open, so it goes.
+Writer::~Writer() { abandon(); }
 
 bool Writer::has_sound() const { return backend_ && backend_->has_sound; }
 

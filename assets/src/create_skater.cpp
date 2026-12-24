@@ -2732,6 +2732,11 @@ void ConfirmPopup::update(double seconds) {
         shown_ = true;
     }
     RetailScreen::update(seconds);
+    // HOST: the movie's frame grows 2 units a row less than its rows do: past 12 (the replay editor's menu on a loaded demo has 16)
+    // the last row met the buttons, so the bottom frame and its buttons go down by that.
+    if (options.size() > 12) if (auto* p = player()) if (auto* bottom = p->root().find("mcPanel.mFrameBottom")) {
+        if (bottom->y() != nudged_) { nudged_ = bottom->y() + 2.f * static_cast<float>(options.size() - 12); bottom->set_y(nudged_); }
+    }
 }
 bool ConfirmPopup::on_input(FeInput in) {
     if (in == FeInput::back) {

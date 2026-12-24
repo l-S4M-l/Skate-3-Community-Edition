@@ -131,6 +131,12 @@ shows: a demo's from its file, your own game's from this map's run (with a Party
 round's HUD stays as it is now). A demo played from the start (not Load Demo's recorded frames) follows it too while it plays.
 Render Video has its own HUD switch.
 
+Every Replay Editor's menu also has **Quick Export**: the clip between the two heads, played once inside the game and written
+into `videos\` as an .mp4, as you see it when you play it (your cameras, speeds, shake and effects; the HUD and the controller
+as their switches say; no menus), with the ride's sound. Pick 30 or 60 frames a second (and Normal or High quality); the screen
+shows how far it is, **B** / **Esc** cancels, and at the end it says the file's name. Slow motion is real extra frames. A
+replay loaded from a file may still be making its sound: the editor says so, and picking again exports without it.
+
 Every Replay Editor's menu also has **Controller: Off / Xbox / PlayStation**, the controller cam: a
 controller in the bottom right corner showing what was pressed at the moment on screen (buttons and bumpers light up,
 triggers fill in, sticks move), like a streamer's GamePad Viewer overlay. Render Video puts it into the video too (also with

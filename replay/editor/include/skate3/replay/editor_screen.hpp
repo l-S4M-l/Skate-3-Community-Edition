@@ -44,6 +44,11 @@ struct EditorModel {
     // HOST (Community Edition): set while the editor shows a played demo: the editor menu offers "Render Video" (the export
     // settings, then the clip rendered into a video with the take's trim and cameras).
     std::function<void()> render_video;
+    // HOST (user, 2026-12-24: "add quick export to the regular replay editor"): "Quick Export" writes the clip as this editor
+    // plays it into a video. quick_export starts it at `fps` / `quality` ("" = it starts, else why not); sound_pending: a loaded
+    // ride's sound is still being made (an export now would be silent).
+    std::function<std::string(int fps, int quality)> quick_export;
+    std::function<bool()> sound_pending;
     // HOST (Community Edition): "Export to Blender" (set with render_video): the clip rendered as Render Video's settings say, with its
     // Blender scene (research/DEMO_BLEND_EXPORT.md: the camera, the drawn world, the skater) beside the video.
     std::function<void()> export_blend;
@@ -136,6 +141,19 @@ public:
     const Take& take() const { return take_; }
     int mode() const { return mode_; }
     double play_speed() const; // how fast it plays now (1 = as recorded, the take's slow motion less); 0 = it does not
+    // ==== quick export ==== (HOST) the clip as RB plays it, trim start to trim end, one video frame at a time: take().param is
+    // the frame to show. The host draws and writes them (editor_host.hpp). While it runs the pad only cancels (B) and this
+    // screen is not drawn.
+    bool exporting() const { return export_fps_ > 0; }
+    bool export_ready() const { return exporting() && !export_lead_; } // this frame goes into the video
+    bool export_complete() const { return export_complete_; }
+    bool export_cancelled() const { return export_cancelled_; }
+    double export_next_param() const; // the playhead one video frame on
+    double export_progress() const;   // 0..1 of the trim
+    double export_step() const { return exporting() ? 1.0 / export_fps_ : 0.0; } // a video frame's seconds
+    // The host closed the file (or gave up): the playhead goes back where it was, `line` in a popup ("" = none).
+    void end_export(const std::string& line);
+    bool told_sound_pending() const { return export_silent_ok_; }
     int channel_tab() const { return tab_; }                           // BE+620 (Skate.Create; 0 = Camera otherwise)
     // Replay Mode (menu id 4, popup callback 0x82615728): [0] green screen, [1] player visible, [2] skaters visible. Each pick posts
     // the flag flipped (Hermes 0x6BD9CB5A / 0xF81BE84E / 0x02217C9B, handlers 0x8279EBD8 / 0x8279EC38 / 0x8279EC98 store it in RenderMan).
@@ -166,6 +184,10 @@ private:
     void demo_list_popup(int page);           // HOST: Load Demo, the demo files a page at a time
     void replay_list_popup(int page);         // HOST: Load Replay, the saved replays a page at a time
     void controller_popup();                  // HOST: Controller (Off / Xbox / PlayStation)
+    void export_popup();                      // HOST: Quick Export (30 fps / 60 fps / Quality / Cancel)
+    void start_export(int fps);
+    bool can_export() const;                  // there is a clip to write
+    double speed_at(double param) const;      // the take's speed there as playback goes (0.01..1)
     void on_off_popup(const std::string& name, bool now, std::function<void(bool)> set); // HOST: HUD / Fisheye Border (Off / On)
     void reset_channels(bool all);            // 0x82C7F728: every key deleted, one fresh interval (the current channel / all)
     void apply_channel(bool soft);            // 0x82507438 Skate.Create branch: the current channel's value at the cursor
@@ -261,6 +283,12 @@ private:
     const CameraSelectors& edit_selectors() const;
     void show_marker_limit();
     std::string name_line_; // HOST: the line shown once Name Replay closes (the save's, else the rename's)
+    // ==== quick export ==== the last frame rate and quality picked, for as long as the game runs (0 fps: none yet)
+    inline static int export_last_fps_ = 0, export_quality_ = 0;
+    int export_fps_ = 0; // > 0 while exporting
+    bool export_lead_ = false, export_complete_ = false, export_cancelled_ = false;
+    bool export_silent_ok_ = false; // told that the sound is still being made: the next pick exports without it
+    double export_back_ = 0.0;      // the playhead to go back to
     // pad
     Pad previous_{};
     double tick_clock_ = 0.0, camera_clock_ = 0.0;

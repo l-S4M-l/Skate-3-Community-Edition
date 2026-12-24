@@ -70,6 +70,9 @@ struct ExportSettings {
     int quality = 0; // 1..100 (0: the writer's default)
     std::filesystem::path file;
 };
+// Where the next Quick Export goes (both editors): replay-<date>.mp4 in `videos_dir` ("videos" when empty; made here), never over
+// a video that is there already.
+std::filesystem::path export_file(const std::filesystem::path& videos_dir);
 
 class StudioScreen final : public assets::FeScreen {
 public:
