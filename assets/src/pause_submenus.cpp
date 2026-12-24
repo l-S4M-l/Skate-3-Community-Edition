@@ -1413,7 +1413,8 @@ bool OptionsScreen::on_input(FeInput in) {
                 change(row, 1);
                 return false;
             }
-        if (row == row_difficulty && (in == FeInput::select || in == FeInput::up || in == FeInput::down)) return false; // Play Mode swallows them
+        // Play Mode swallows them: it is retail's only row there. ==== skate 1 / 2 physics ==== up and down reach the Physics row under it
+        if (row == row_difficulty && (in == FeInput::select || (host_settings().difficulty_rows.empty() && (in == FeInput::up || in == FeInput::down)))) return false;
         update_input(key_of(in));
         return false;
     }

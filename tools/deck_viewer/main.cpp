@@ -16,6 +16,7 @@
 #include "skate3/game_files.hpp" // ==== dev setup ==== the player's own game files (research/DEV_SETUP.md)
 #include "skate3/retail_cache.hpp" // ==== dev setup ==== the stock tree and profiles the game builds from them
 #include "skate3/physics_data.hpp" // ==== skate 1 / 2 physics ==== the older games' numbers, from the player's own copy
+#include "skate3/skate2_deck.hpp" // ==== skate 1 / 2 physics ==== the older games' deck
 #include "skate3/viewer/debug_viewer.hpp"
 #include "skate3/viewer/scene_sun.hpp"
 #include <windows.h>
@@ -4427,7 +4428,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const auto own=skate3::physics_data::ensure(set_of_load,*located_big_dir,retail_cache_dir,std::cout);
             if(profile_arg=="retail"){
                 const auto twist=[&]{return profile.board?profile.board->truck_twist_angle_degrees:0.f;};const float stock_twist=twist();
-                profile=skate2_deck(read_deck_profile(own.board_profile)); // Skate 1's deck is the same
+                profile=skate2_deck(read_deck_profile(own.board_profile)); // (Skate 1's deck too: no balls under it, 82661EA8)
                 if(steer_degrees==stock_twist)steer_degrees=twist();
             }
             if(skater_profile==retail_cache->skater_profile)skater_profile=own.skater_profile;
