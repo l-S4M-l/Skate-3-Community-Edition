@@ -111,7 +111,7 @@ def render(args, names):
             os.makedirs(os.path.join(run, 'profile'))
             os.makedirs(os.path.join(run, 'out'))
             command = [args.exe, 'retail', 'private/cas/CreateSkater.skate', '--physical-skater', '--hidden', '--mute-audio',
-                       '--no-controller', '--window-size', '1920,1080', '--config', config,
+                       '--no-controller', '--no-online', '--no-discord', '--no-living-world', '--window-size', '1920,1080', '--config', config,
                        '--profile-dir', os.path.join(run, 'profile'), '--career-progress-save', os.path.join(run, 'profile'),
                        '--cosmetic-thumbnail-retail', ','.join(shown), '--cosmetic-thumbnail', os.path.join(run, 'out')]
             began = time.time()

@@ -1019,6 +1019,11 @@ static void cosmetic_preview_frame(viewer::DebugViewer& viewer){
                 cas.new_player(std::string_view(e)!="female");cas.record.installed[static_cast<std::size_t>(part->slot)]=index;++cas.revision;}
             std::free(e);
         }
+        { // HOST diagnostic SKATE3_PREVIEW_BODY=skate2|skate1: the part on that game's body (the Body row)
+            char* e=nullptr;std::size_t n=0;
+            if(_dupenv_s(&e,&n,"SKATE3_PREVIEW_BODY")==0&&e&&*e){cas.set_body(std::string_view(e)=="skate1"?assets::CosmeticSource::skate1:assets::CosmeticSource::skate2);++cas.revision;}
+            std::free(e);
+        }
         { // HOST diagnostic SKATE3_PREVIEW_HAIR_COLOUR=#RRGGBB: the new skater's hair colour (==== hair depth ==== checks on a dyed cut)
             char* e=nullptr;std::size_t n=0;
             if(_dupenv_s(&e,&n,"SKATE3_PREVIEW_HAIR_COLOUR")==0&&e&&*e){cas.set_colour(1,e);++cas.revision;}
@@ -2427,7 +2432,7 @@ static std::string online_sources_text(unsigned mask){
 }
 static std::string online_without_lines(const std::string& text,const std::function<std::string(unsigned)>& without){
     unsigned used=0;
-    for(const auto& p:viewer::host::CasLiveSkater::parse(text).parts)used|=online_play::net::foreign_bit(p.asset);
+    for(const auto& p:viewer::host::CasLiveSkater::parse(text).parts)used|=online_play::net::foreign_bit(p.asset)|online_play::net::foreign_bit(p.material);
     std::string out;
     for(unsigned mask=1;mask<=7;++mask){ // ==== marquee items ==== bit 4: the marquee items
         if((mask&used)!=mask)continue;
@@ -2815,8 +2820,11 @@ static std::string skate2_without_pack_items(const std::string& text,const asset
 static std::string online_drawable_text(const std::string& text){
     const auto db=cas_live_skater().ready()?cas_live_skater().db():nullptr;
     unsigned missing=0;
-    if(db)for(const auto& p:viewer::host::CasLiveSkater::parse(text).parts)
+    if(db)for(const auto& p:viewer::host::CasLiveSkater::parse(text).parts){
         if(const unsigned bit=online_play::net::foreign_bit(p.asset);bit&&db->models.find(p.asset)==db->models.end())missing|=bit;
+        // ==== undershirt ==== Skate 3's undershirt showing another game's marquee tee: that material is the other game's
+        if(const unsigned bit=online_play::net::foreign_bit(p.material);bit&&db->materials.find(p.material)==db->materials.end())missing|=bit;
+    }
     auto out=online_play::net::profile_text_for(text,missing);
     if(const auto items_db=online_items_state().db?online_items_state().db:db)out=online_without_missing_items(out,*items_db); // ==== online ==== custom items
     if(missing)std::cout<<"ONLINE look: its items of "<<online_sources_text(missing)<<" are not set up here: "

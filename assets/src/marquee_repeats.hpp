@@ -35,15 +35,13 @@ constexpr std::string_view kSkate2Repeats[]{
     "seb_prop__seb_shoes", "seb_prop__seb_sweater", "seb_prop__skateboard", "slappy_prop__hat", "slappy_prop__pants", "slappy_prop__shirt",
     "slappy_prop__shoes", "slappy_prop__skateboard", "terry_kennedy__terry_kennedy_pendant",
 };
-// 19 items
+// 17 items, by the names Skate 1's items are offered under ("t_shirt", "hoodie", "skateboard", not the recipe's part name). Terry
+// Kennedy's tee is offered: one of its two pictures is Skate 1's own, the other is not known to be.
 constexpr std::string_view kSkate1Repeats[]{
-    "a_hero_skater__hero_loose02_slvs_nko_lod", "chris_cole__tshirt_loose02_slvs_nko_ccole_lod", "danny_way__tshirt_loose_slvs_nko_dannyway_lod",
-    "ip_joel__tshirt_long_slvs_ip_joel_lod", "ip_mike1__hoodie_down_pky_zpx_mike_lod", "ip_slappy__slappy_skateboard_lod",
-    "ip_slappy__ss_button_ip_slappy_lod", "jerry_hsu__shoes", "john_rattray__john_rattray_skateboard_lod",
-    "photographer_mike__hoodie_down_pky_zpx_mike_lod", "photographer_mike__pants", "pj_ladd__tshirt_long_slvs_nko_pj_lod",
-    "rhyan_gallant__tshirt_long_ryangallant_lod", "rob_dyrdek__tshirt_long_robdrydek_lod", "terry_kennedy__tshirt_terryk_slvs_nko_lod",
-    "tutorial_skater__hero_loose02_slvs_nko_lod", "tutorial_skater__pants", "tutorial_skater__tutorial_skater_skateboard_lod",
-    "tutorial_skater__tutorial_skater_skull_lod",
+    "a_hero_skater__t_shirt", "chris_cole__t_shirt", "danny_way__t_shirt", "ip_joel__t_shirt", "ip_mike1__hoodie", "ip_slappy__shirt",
+    "ip_slappy__skateboard", "jerry_hsu__shoes", "john_rattray__skateboard", "photographer_mike__hoodie", "photographer_mike__pants",
+    "pj_ladd__t_shirt", "rhyan_gallant__t_shirt", "rob_dyrdek__t_shirt", "tutorial_skater__pants", "tutorial_skater__skateboard",
+    "tutorial_skater__t_shirt",
 };
 // Left out because they look wrong on another skater (user 2026-12-24: every item photographed from the front, side and back)
 struct LeftOut {

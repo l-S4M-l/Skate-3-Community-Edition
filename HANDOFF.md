@@ -22,6 +22,12 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+MARQUEE ITEMS OF SKATE 2 AND SKATE 1 IN EDIT SKATER (2026-12-24, branch `claude/marquee-s1-s2-8cdaf8` from main 2a1ab563, worktree
+  marquee-s1-s2-8cdaf8, side session; user: "with the skate 2 skate 2 dlc and the skate 1 stuff could u also port there marquee items
+  into the game pls"). research/CREATE_A_SKATER.md "Marquee items of Skate 2 and Skate 1", research/MARQUEE_SKATE2_SKATE1.md.
+- 153 items from Skate 2 and 133 from Skate 1, badges MQ2 / MQ1, built from the player's own `marquee.big`; the Skate 2 DLC
+  holds none. Left out by name with a logged reason (mostly Skate 1 haircuts painted on the pro's own head).
+- State: committed on the local branch, NOT pushed (driifty's rule: push only on their word).
 SAVE DEMO IN THE REGULAR REPLAY EDITOR (2026-12-24, same branch and worktree as Quick Export below, a commit of its own; user:
   "can u also add a save demo button under save replay"). docs/DEMOS.md "Save Demo".
 - A row under Save Replay: the whole recording as `<map>-<date>-<time>.s3demo` in the demos folder (the bytes Save Replay packs;

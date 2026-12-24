@@ -686,7 +686,9 @@ std::optional<ForeignCas> open_marquee_cas(CasDb& into, const std::filesystem::p
                 for (const auto& [left, why] : left_out)
                     if (left == item) { std::cout << "MARQUEE_CAS " << item << " left out: " << why << '\n'; ++odd; return; }
                 CasDbModel m = from;
-                m.asset_id = skate3 ? foreign_model_id(source, from.asset_id) : own_id(from.asset_id, name + "/" + comp + "/" + part + (piece ? piece : mesh >= 0 ? "mesh" : ""));
+                // (a mesh or a piece of a file has an id of its own: a cap and a haircut share one Skate 1 file)
+                const auto of_file = piece ? std::string(piece) : mesh >= 0 ? "mesh" + std::to_string(mesh) : std::string();
+                m.asset_id = skate3 ? foreign_model_id(source, from.asset_id) : own_id(from.asset_id, name + "/" + comp + "/" + part + of_file);
                 if (into.models.contains(m.asset_id)) { ++same; return; }
                 m.path_dir = (skate3 ? std::string("data/content/marquee/") : f.prefix) + "model/" + name + "/" + comp;
                 m.slot = slot;

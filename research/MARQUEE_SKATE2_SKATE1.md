@@ -1,4 +1,4 @@
-# Skate 2 and Skate 1 marquee items: what is in the files
+# Skate 2 and Skate 1 marquee items: what is in the files, and what Edit Skater takes
 
 Step 1 of adding them to Edit Skater (2026-12-24, branch claude/marquee-s1-s2-8cdaf8). Names and counts only, no game
 data. Found with `skate3_foreign_cosmetics_tests` and `SKATE3_MARQUEE_OTHERS=<out.txt>` (arguments: Skate 3 game
@@ -19,22 +19,24 @@ count within 10 %, box within 3 cm).
   colour. Left out: eyelashes and beards (not items in Edit Skater), the posed cutscene hand, the undershirts inside
   the outfits.
 
-## Counts
+## Counts in Edit Skater (after the looks-wrong and broken ones were left out)
 | | Skate 2 | Skate 2 DLC | Skate 1 |
 |---|---|---|---|
-| characters | 46 | 0 | 44 |
-| tops | 28 | 0 | about 20 |
-| pants | 28 | 0 | about 30 |
-| shoes | 32 | 0 | about 31 |
-| hats | 12 | 0 | about 9 |
-| hair | 12 | 0 | about 25 |
+| tops | 27 | 0 | 20 |
+| pants | 28 | 0 | 27 |
+| shoes | 32 | 0 | 29 |
+| hats | 10 | 0 | 11 |
+| hair | 9 | 0 | 8 |
 | glasses, wrist, rings, necklaces | 7 | 0 | 0 |
 | props | 3 | 0 | 0 |
-| boards (deck, trucks and wheels as one item) | 37 | 0 | about 38 |
-| **new items** | **159** | **0** | **about 153** |
-| already there, not listed twice | 140 | 0 | 16 |
+| boards (deck, trucks and wheels as one item) | 37 | 0 | 38 |
+| **items** | **153** | **0** | **133** |
+| already there, not listed twice | 141 | 0 | 18 |
+| left out: looks wrong on another skater | 5 | 0 | 21 |
+| left out: broken in the file | 0 | 0 | 4 |
 
-The Skate 1 figures are counts of pieces before they are tried on; broken ones are dropped later.
+The lists of what was left out and why are `kSkate2LeftOut` / `kSkate1LeftOut` in `assets/src/marquee_repeats.hpp` (the game
+logs each one). Broken: the pants and shoes of Skate 1's Eric and Mike have only one side.
 
 ## Per character (part names as the recipes have them)
 ### Skate 2

@@ -125,7 +125,7 @@ std::uint16_t PartDb::intern(const std::string& v) {
 void PartDb::add(Part p) {
     // ==== foreign cosmetics ==== a custom pack's item (the Y filter's "Custom Cosmetics"), also one made on a Skate 2 / Skate 1 / marquee
     // model (user 2026-12-02: "allow any of the skate 1-2 or marquee available with the right code"): its part is a copy of that model's
-    if (is_custom_cosmetic_material(hex64(p.material)) || is_custom_cosmetic_model(hex64(p.model))) p.source = CosmeticSource::custom;
+    if (is_custom_cosmetic_material(hex64(p.material)) || is_custom_cosmetic_model(hex64(p.model))) p.source = CosmeticSource::custom, p.marquee = false;
     p.index = static_cast<int>(parts.size());
     by_slot[static_cast<std::size_t>(p.slot)].push_back(p.index);
     by_id_[p.model + ':' + p.material] = p.index;
@@ -2241,11 +2241,15 @@ int default_unloaded_foreign(const PartDb& parts, const CacRecordData& data, Rec
 // ==== foreign cosmetics ==== (HOST) `r` (corrected) with the parts of the sources in `missing` changed for their slot's default part
 // and corrected again; false when it wears none of them (CasSession::profile_text_without)
 bool without_sources(const PartDb& parts, const AttribDb& attrib, Record& r, unsigned missing) {
+    // (bit 8: every game's marquee items, for a player of the Skate 2 port, who has that game's Create-A-Skater items only)
+    const auto lacks = [&](const Part& p) {
+        return (missing & (foreign_source_bit(foreign_model_source(std::strtoull(p.model.c_str(), nullptr, 16))) | (p.marquee ? 8u : 0u))) != 0;
+    };
     const auto gone = [&](int i) {
         if (i < 0) return false;
         const auto& p = parts.parts[static_cast<std::size_t>(i)];
-        // (bit 8: every game's marquee items, for a player of the Skate 2 port, who has that game's Create-A-Skater items only)
-        return (missing & (foreign_source_bit(foreign_model_source(std::strtoull(p.model.c_str(), nullptr, 16))) | (p.marquee ? 8u : 0u))) != 0;
+        const auto* tee = parts.undershirt_source(p); // ==== undershirt ==== another game's tee's picture on Skate 3's undershirt
+        return lacks(p) || (tee && lacks(*tee));
     };
     bool changed = false;
     // ==== body base ==== a body of a game that is missing: the nearest Skate 3 head; its arms, legs, eyes and bare torso follow it in
