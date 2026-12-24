@@ -46,6 +46,11 @@ void contact_order_checks(){
         for(std::size_t i=1;i<all.size();++i)count+=(all[i].b.y<-.001f)!=(all[i-1].b.y<-.001f);
         return count;};
     check(switches(false)==1,"Skate 3 takes the contacts triangle by triangle");check(switches(true)>1,"Skate 1 takes them part by part");
+    const auto reach=[&](float slope,bool skate1,bool settled){ // 82632D08, 82633980: the highest the deck may hang over the ground and still have contacts with it, in mm
+        CollisionAsset asset;Triangle t;t.points={Vec3{-9,-9*slope,-9},Vec3{0,0,9},Vec3{9,9*slope,-9}};asset.triangles={t};const CollisionWorld world(std::move(asset));auto q=p;q.skate1_solver=skate1;
+        int highest=-1;for(int mm=0;mm<300;++mm){DeckLab lab(q);lab.set_settled(settled);lab.reset({0,mm*.001f+.1f*slope,0});lab.tick(world);if(!lab.last_contacts().empty())highest=mm;}return highest;};
+    near(float(reach(0,true,true)-reach(0,false,true)),29,1.f,"Skate 1 looks 3 cm further down for the ground");
+    near(float(reach(1,true,false)-reach(1,true,true)),42,1.f,"In the air Skate 1's deck looks 8 cm ahead, not 5");check(reach(1,true,true)==reach(1,false,false),"Riding it looks as far as Skate 3's");
     const auto roll=[&](bool skate1,bool queued){ // 826593B0, 8265C9A8: a push 26 cm under a deck in the air
         CollisionAsset asset;Triangle t;t.points={Vec3{-9,-50,-9},Vec3{0,-50,9},Vec3{9,-50,-9}};asset.triangles={t};const CollisionWorld world(std::move(asset));auto q=p;q.skate1_solver=skate1;DeckLab lab(q);
         lab.reset({0,0,0});if(queued)lab.queue_force({15u,{40.f,0,0},{0,-.26f,0}});else lab.add_deck_world_force({40.f,0,0},{0,-.26f,0});lab.tick(world);return f(lab.body()[14]);};

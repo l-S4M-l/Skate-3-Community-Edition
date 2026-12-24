@@ -103,6 +103,8 @@ public:
     // the native table (native_collision_groups_allow) gates board/skater pairs with both.
     void set_collision_group(std::uint32_t group){board_group_=group;}
     std::uint32_t collision_group()const{return board_group_;}
+    // ==== skate 1 physics ==== 82666950: riding (100) or fallen (300), when trucks and deck look less far ahead for the ground; Skate 3 has no such rule.
+    void set_settled(bool settled){settled_=settled;}
     // ==== online physics ==== (user 2026-12-11; config.ini online_physics, Mods > Other > Online Physics) TU3's network-game rules,
     // on while the player is in an online game: Step_UpdatePrePhysics1 82763E00 solves with 25 passes (50 only in the offline island
     // mode 3, the profile's iterations); the skater's parts never collide with each other (825910D0 / 825910E0 set the flag for a
@@ -293,6 +295,7 @@ private:
     bool drag_saved_{};
     bool grind_materials_{};
     std::uint32_t board_group_{4};
+    bool settled_{true}; // ==== skate 1 physics ====
     bool online_{}; // ==== online physics ==== set_online
     std::optional<ContactMaterialWords> board_material_override_;
     SolvedContacts solved_;
@@ -312,6 +315,7 @@ private:
     ContactMaterialWords standard_wheel_material_{};
     void apply_deck_forces();
     float turn_scale()const;
+    std::uint32_t ground_reach(bool far)const;
 };
 // The body services behind the DeckLab APIs, on raw body words (exposed for the
 // Rust-reference test): 82C03718/82C037DC queue consumer (records in order,

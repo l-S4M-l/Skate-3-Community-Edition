@@ -53,6 +53,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 98 | **A drive corrects half of what is left in a pass**: its answer to every push is multiplied by 0.5, for trucks, hook and limbs alike. 82B39900, 82B3A350, 82B3A360 | All of it. 82AE1AE8 | With the 25 passes of row 1 trucks and body settle more softly; the board turns by itself less than without it | no (its rewritten source; its machine code not read) |
 | 99 | **Friction works across and along the arm** from the body's middle to the contact, from 1 cm of arm on; under a wheel, where the arm is upright, along the world's X and Z. 826340B0 (82634480..82634654), 8262B5C4, 82B3F618, 8263D720 | Across and along the way the contact slides. 8277C5D8's writer (`generate_world_contact_candidate`) | Friction is a box, not a circle: a slide holds a little differently by its direction | no (its rewritten source; its machine code not read) |
 | 100 | **A force turns the board a sixth as hard**: the turning is taken from force / the deck's mass (6 kg), not from the force. Every queued force 826593B0 (82659490, 826594B4, 82659584) and every force of a grind or a hang-up 8265C9A8 | From the force itself. 82C03718 (82C0387C), 82C03F98 | Foot forces, pushes, grinds and a bump at a wall tip and turn the board far less for the same force. It is why Skate 1's bump acts 26 cm under the deck (`ForceYOffset` -0.26) and the later games' 5 cm: 0.26 / 6 = 0.043 | no: like Skate 3 (its rewritten source says so in words) |
+| 101 | **The ground is looked for further ahead.** A part's search box goes 3 cm further down (82632D08, data 82191158) and a triangle in it counts up to 8 cm further than the part gets this tick, for the wheels, for the skater, and for trucks and deck too unless he rides (100) or has fallen (300). 82633980..826339D4, 82633B90, 82666950 | Box grown by a twentieth, 5 cm for all. 82777E70, 82DC45D8 | A wheel that hovers a finger's breadth over the ground and is pressed down by its truck stops at the ground in the same tick instead of the next one. Only a contact that pushed counts as touching, in both games (82B38D08, 82629C30) | OPEN |
 | 70 | No contact at a closed corner of the ground. 82B1EA40 | A tilted one at some. 82AD2E00 | Small | row 31 |
 | 71 | The ground's kind comes from the wheels that touch, one vote each. 82661330 | A wheel close to the ground has a vote too. 82C08818 | Very small | row 29 |
 | 80 | **The body has no weight while he is on the board**: every tick takes gravity off all 24 parts. 82675DC4..E08, 826802B0, 82B37E60 | Of each part 1 / (120 * its mass in kg) of it is taken off, so nearly all stays. 82BDCB58, 82BE7788 | The body follows its clip without sagging and does not press on the board through its joints; the board's own share of him is in the forces of rows 5 and 6 | OPEN |
@@ -290,6 +291,8 @@ from both sides. Four of its 270 clip names are not in Skate 3's bank; three hav
 - Whether anything leaves the deck's drag changed before he lands (Skate 3 sets it on touch-down, 82D37560).
 - Read by one reader as the same, in the decompiled text only, and not again in the machine code (row 100 was one of these): how two materials combine; what speed a push goes for
   (`SetCoefs`); landing data and the landing and trick flags; the frames of a grind; the heading in a powerslide.
+- How far ahead two bodies look for each other (only in a fall). Two capsules: the larger of the generator's constant, both speeds added up, and both spins times half their size, each
+  within the body's own limits (82B434D8, 82B43638, asked for by 8262BD18); any other two shapes are moved along the tick until they meet (82B40090). Ours is Skate 3's fixed 10 cm.
 - Collision group 4 of the board in a grind, which Skate 1 does not set.
 - Some states of a grind or a landing leave nose and tail without collision for a few frames after a jump (8265CCD0); when exactly is not read.
 - Skate 3 hands out a damped acceleration of the body (82DE576C..57A4) that Skate 1 does not have; who reads it is not traced.
@@ -307,6 +310,7 @@ or carries a value that is Skate 3's unless a `load` sets it. `own()` = the play
 | 1 | `tools/retail_cache/retail_cache.cpp` `write_board_profile` | Skate 1's profile gets the passes of its data; `DeckLab::solver_passes()` is 25 alone and online |
 | 96 to 99 | `DeckProfile::skate1_solver`, set in `main.cpp`; the places marked in `DeckLab::tick`; `generate_world_contact_candidate` `friction_by_arm` | Tests: `board_records_tests` `contact_order_checks`, `world_contacts_tests`; the props' own contacts (`dmo_physics.hpp`) keep Skate 3's friction directions |
 | 100 | `DeckLab::turn_scale()`, used by `apply_deck_forces` and `add_deck_world_force` | Test: `board_records_tests` `contact_order_checks` |
+| 101 | `swept_volume_box`, `DeckLab::ground_reach`; `DeckLab::set_settled` from `main.cpp` and `physical_leader.hpp` before every tick | Test: `board_records_tests` `contact_order_checks`. Between two bodies the reach is still Skate 3's (section 4) |
 | 57, 69, 70, 71 | `main.cpp`, `skate2_deck(...)` around the set's profile; `skate2_vote` | `!= skate3` |
 | 80 | `SkaterAssembly::take_off_gravity`, called where the skater is placed (`main.cpp`, `physical_leader.hpp`) | |
 | 2, 3 | `main.cpp` `selector.skate2`, `physical_leader.hpp` `selector_.skate2` | `!= skate3` |
@@ -379,6 +383,7 @@ An interpreter runs the retail functions on random inputs next to the C++ (`rese
 | Soft drive of a falling limb (row 47) | 800 rows of the solver | every word of the drive scaled as in the hard drive, both games' units and row 98's half |
 | Contact record (row 99), 8262B498 | 1,160,000 | equal to the bit |
 | Turning by a force (row 100), 826593B0 and 8265C9A8 | 20,000 decks, 1 to 4 forces | 8e-6 of the value at most (Skate 1 counts in ticks, we in seconds); up to 9 times too much without the row |
+| The search box (row 101), 82632D08 | 20,000 shapes in motion | 5e-7 m at most; Skate 3's box is up to 7 cm off |
 | One whole tick of the board (contact, joint and drive rows, 25 passes, body step) on 180 recorded ticks | deck's place, speed, turn | 1.5e-5 at most, with rows 98 and 99; 0.04 without |
 
 `skate1_tests` holds the first four (but the foot forces) as one number each over many inputs.

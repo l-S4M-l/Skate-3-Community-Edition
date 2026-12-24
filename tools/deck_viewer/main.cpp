@@ -13030,6 +13030,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                          <<(online_physics_shown?", no self-collision, the online group table, at most 80 ground contacts":"")
                          <<(graph&&graph->online_blend()?", the 0.1 animation blend cut-off":"")<<'\n';}}
             if(tu3_probe.on())tu3_probe.before(lab,rf::state_value(state),truck_targets_applied);
+            lab.set_settled(state==rf::PhysicalStateId::PhysicsGround||state==rf::PhysicalStateId::WipeoutGround); // ==== skate 1 physics ==== 82666950
             {const skate3::viewer::frame_profile::Scope tick_scope(skate3::viewer::frame_profile::lab_tick);lab.tick(world);}
             if(tu3_probe.on())tu3_probe.after(lab);
             publish_motion(); // for what reads it before the next tick's ProcessInput
