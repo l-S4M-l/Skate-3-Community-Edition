@@ -40,6 +40,9 @@ SKATE 1 PHYSICS: BUILT, TESTED, RUN IN THE GAME; ONE THING OPEN THAT PLAYERS NOT
 - Only close: clips and fall pose are Skate 3's; pushes run on Skate 3's clip roots (Skate 1's codec 3 has no decoder yet); the other skaters' planned air.
 - The viewer exe in this worktree's build folder has temporary test switches in it (`S1OFF`, never committed): build again before using it.
 - When `idle-brake` (b66b9e80) comes in, the brake after 10 s is for every set: the test `!= skate3` at `time_since_last_input` in `graph_skater.cpp` goes.
+- NOT BUILT YET, after b9aa024a: row 96 (the deck's contacts part by part, `DeckProfile::contacts_by_part`) and its test in `board_records_tests.cpp`. Next, once
+  `claude-heavy.lock` is free and the user's game is closed: build, suite, `stock_gate.py` (reference: CE main 479a526d), a 41 s hidden run each on skate1 and skate2,
+  then the grind-0.8, pipe and pipe-pump runs again.
 - State: committed on `s12-skate1`, not merged, not pushed. Still OFF for players: `physics_choice::in_this_build`.
 SKATE 2 PHYSICS: BUILT, TESTED AND MEASURED (2026-12-24, branch `s12-skate2` from 956b9f5d with `s12-data` and `skate1-2-physics` 57dd8b63 taken
   in, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; session s12-skate2 for the skate 1 / 2 physics coordinator; user: "add skate 1 and 2

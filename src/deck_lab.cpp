@@ -310,10 +310,13 @@ void DeckLab::tick(const CollisionWorld& world){
     // Ground worker 8277C5D8 walks the 6032-byte body records before dispatching
     // their triangle/volume tables. Retain body order; each dispatch remains
     // triangle-major, then original child order within that body.
+    const auto meet=[&](std::span<const WorldMovingVolume> volumes){
+        const auto dispatch=dispatch_world_triangles_candidate(triangles,volumes,inputs,settings,buffer,sink,q);board_raw_rows+=dispatch.published;
+        if(dispatch.buffer_exhausted&&!online_)throw std::runtime_error("Board contact buffer exhausted");}; // ==== online physics ==== online a full buffer drops the rest
     for(std::size_t i=0;i<body_count_;++i){std::vector<WorldMovingVolume> body_volumes;
         for(const auto& volume:moving)if(volume.body==i)body_volumes.push_back(volume);
-        const auto dispatch=dispatch_world_triangles_candidate(triangles,body_volumes,inputs,settings,buffer,sink,q);board_raw_rows+=dispatch.published;
-        if(dispatch.buffer_exhausted&&!online_)throw std::runtime_error("Board contact buffer exhausted");} // ==== online physics ==== online a full buffer drops the rest
+        if(!profile_.contacts_by_part)meet(body_volumes);
+        else for(const auto& volume:body_volumes)meet({&volume,1});} // ==== skate 1 physics ====
     std::size_t ground_end=0;bool ground_flushed=false; // ==== DMO physics ==== the end of the SkaterGround pipeline's rows (the SkaterDmo rows follow them)
     const auto flush_ground=[&]{ // the end of the SkaterGround job: its last batch (8277C5D8's final flush)
         buffer.flush(sink,q.feature);ground_end=constraints.size();ground_flushed=true;

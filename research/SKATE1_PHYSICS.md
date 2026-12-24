@@ -1,6 +1,6 @@
 # Skate 1 physics on Community Edition
 
-**Built, tested and run in the game** (branch `s12-skate1`, 2026-12-24): rows 1 to 95 but for those section 5 names as not built. What was measured, and the one
+**Built, tested and run in the game** (branch `s12-skate1`, 2026-12-24): rows 1 to 96 but for those section 5 names as not built. What was measured, and the one
 thing a player will notice that is not settled (the board turns by itself, row 67), is in section 7.
 
 What Skate 1's skating code does differently from Skate 3's (TU3), and how each difference is built behind `PhysicsSet::skate1`. The numbers are in
@@ -47,7 +47,9 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 |---|---|---|---|---|
 | 1 | **25 solver passes** a tick, from its data (`physics/default.RWMaxIterations`). 82626B60 stores it, the solver 82B3A438 counts by it | 50 alone, 25 online, from the program; the data field is never used. 82763E00, 82AE27D0 | Joints, drives and contacts are held half as firmly: trucks, landings and the body give more | no |
 | 57 | The deck is a box, two side rails and the triangles of nose and tail. 82661EA8 | Two balls more under it. 82C09290, 82C0A3E0 | The edge of a rail touches the deck itself | row 20 |
-| 69 | Every contact point goes to the solver, at most 7 per triangle and part and 80 per collision job. 826340B0, 8262C7D8. That nothing thins them later is likely, not proven | A flat patch is thinned to four. 82779EB0 | The deck shares its weight over more points | row 30 |
+| 69 | Every contact point goes to the solver, at most 7 per triangle and part and 80 per collision job. 826340B0, 8262C7D8; 82632F80 hands all of them to the solver, in the order they were found | A flat patch is thinned to four. 82779EB0 | The deck shares its weight over more points | row 30 |
+| 96 | **The deck's contacts go to the solver part by part**: each part with every triangle. 82633258, 826340B0 | Each triangle with every part. 8277C5D8 | Only where the deck lies on more than one triangle; a wheel is one part, so riding is the same | OPEN |
+| 97 | Contacts between two bodies come before those with the ground. 8262C7D8: 8262BAE0, then 82632F80 | After them (INFERRED, `deck_lab.cpp`) | Only in a fall: riding, the board and the skater's parts do not touch. NOT BUILT, the order of the pairs is not read | OPEN |
 | 70 | No contact at a closed corner of the ground. 82B1EA40 | A tilted one at some. 82AD2E00 | Small | row 31 |
 | 71 | The ground's kind comes from the wheels that touch, one vote each. 82661330 | A wheel close to the ground has a vote too. 82C08818 | Very small | row 29 |
 | 80 | **The body has no weight while he is on the board**: every tick takes gravity off all 24 parts. 82675DC4..E08, 826802B0, 82B37E60 | Of each part 1 / (120 * its mass in kg) of it is taken off, so nearly all stays. 82BDCB58, 82BE7788 | The body follows its clip without sagging and does not press on the board through its joints; the board's own share of him is in the forces of rows 5 and 6 | OPEN |
@@ -299,6 +301,7 @@ or carries a value that is Skate 3's unless a `load` sets it. `own()` = the play
 | Rows | File and function | What |
 |---|---|---|
 | 1 | `tools/retail_cache/retail_cache.cpp` `write_board_profile` | Skate 1's profile gets the passes of its data; `DeckLab::solver_passes()` is 25 alone and online |
+| 96 | `DeckProfile::contacts_by_part`, set in `main.cpp`; the loop in `DeckLab::tick` | Test: `board_records_tests` `contact_order_checks` |
 | 57, 69, 70, 71 | `main.cpp`, `skate2_deck(...)` around the set's profile; `skate2_vote` | `!= skate3` |
 | 80 | `SkaterAssembly::take_off_gravity`, called where the skater is placed (`main.cpp`, `physical_leader.hpp`) | |
 | 2, 3 | `main.cpp` `selector.skate2`, `physical_leader.hpp` `selector_.skate2` | `!= skate3` |
@@ -411,8 +414,10 @@ Single Skate 1 parts switched off, same script:
 - So the solver leaves a small turn over, more with fewer passes, and Skate 3's constant force takes it away. Skate 2's code calls that force `kApplyFakeTorque`.
 - RECOVERED: Skate 1 has no such force (read again, 8268C344..8268C404), and its solver pass is the same with 25 rounds. INFERRED: the real Skate 1 drifts too, and
   the force was added in Skate 2 against it.
-- Missing for a proof: the order in which Skate 1 hands the contacts of the four wheels to the solver. A solver with few passes depends on that order, so it may well
-  decide the side and the size of the drift (INFERRED, not tried).
+- Read since (RECOVERED), all as in our build, so nothing found speaks against the drift: one step of 1/60 s a tick (`PhysicsUpdateFrequency` is 1, 82626B60 loops by it);
+  the wheels are bodies 0 to 3 (82663D00) with the same sides and joints in the same order (82665380); their contacts are found in that order (82633868, 826340B0) and
+  reach the solver in it (82632F80).
+- Not compared: the order of the board's drives, and putting a body at rest to sleep (`FreezingEnergy`), which could stop the drift while standing.
 
 ### The four falls of the 24 runs
 

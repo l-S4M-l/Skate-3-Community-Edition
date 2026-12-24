@@ -30,6 +30,24 @@ void skate2_deck_checks(){
     near(f(two.inertia[2]),36.92842f,1e-3f,"Skate 2 deck roll");check(two.inertia[4]==p.inertia[4],"The mass stays");
     check(p.thins_ground_contacts&&p.bends_disabled_corners&&!two.thins_ground_contacts&&!two.bends_disabled_corners,"Only Skate 2 takes every ground contact as it is");
 }
+// ==== skate 1 physics ==== two triangles 2 mm apart in height under a flat deck: Skate 3 finishes one, then the other; Skate 1 goes from part to part.
+void contact_order_checks(){
+    constexpr std::uint32_t seed[]{
+#include "../tools/retail_cache/deck_seed.inc"
+    };
+    DeckProfile p;std::size_t n=0;for(auto& w:p.inertia)w=seed[n++];for(auto& w:p.simulation)w=seed[n++];n+=3;
+    for(auto left=seed[n++];left;--left){DeckChildInput c;c.enabled=seed[n++]!=0;for(auto& w:c.local.words)w=seed[n++];p.children.push_back(c);}
+    for(auto* w:{&p.padding,&p.maximum_separation,&p.normal_threshold,&p.bend,&p.epsilon,&p.face_tolerance,&p.edgeless_tolerance})*w=seed[n++];
+    p.iterations=1;p.thins_ground_contacts=false;
+    const auto switches=[&](bool by_part){
+        CollisionAsset asset;Triangle a,b;a.points={Vec3{0,0,-9},Vec3{-9,0,0},Vec3{0,0,9}};b.points={Vec3{0,-.002f,9},Vec3{9,-.002f,0},Vec3{0,-.002f,-9}};
+        asset.triangles={a,b};const CollisionWorld world(std::move(asset));auto q=p;q.contacts_by_part=by_part;DeckLab lab(q);
+        float low=0;for(const auto& c:q.children)low=std::min(low,f(c.local.words[1]));
+        lab.reset({0,.05f-low,0});lab.tick(world);const auto& all=lab.last_contacts();unsigned count=0;
+        for(std::size_t i=1;i<all.size();++i)count+=(std::min(all[i].a.y,all[i].b.y)<-.001f)!=(std::min(all[i-1].a.y,all[i-1].b.y)<-.001f);
+        return count;};
+    check(switches(false)==1,"Skate 3 takes the contacts triangle by triangle");check(switches(true)>1,"Skate 1 takes them part by part");
+}
 BoardSettings fixture(){ // Synthetic dimensions/tuning; no retail tuning defaults.
     BoardSettings s;s.deck_mid_length=.6f;s.wheel_x_distance=.1f;s.truck_z_front=s.truck_z_back=-.05f;s.truck_y=-.06f;s.truck_axis_degrees=0;
     s.truck_twist_velocity_degrees=60;s.truck_twist_angle_degrees=15;s.wheel_swing_velocity_degrees=1000;
@@ -80,6 +98,6 @@ int main(int argc,char** argv){try{
         const auto ops=std::string(argv[4])=="rust"?rust_policy_board_record_candidate():reference_board_record_candidate();
         while(in.read(reinterpret_cast<char*>(w.data()),sizeof(w)))records(out,build_board_records(unpack_board_settings(w),ops));if(!in.eof()||in.gcount())throw std::runtime_error("Truncated board corpus");out.flush();return out?0:1;
     }
-    if(argc==3&&std::string(argv[1])=="--smoke")smoke(argv[2]);else if(argc==1){skate2_deck_checks();analytic(reference_board_record_candidate());analytic(rust_policy_board_record_candidate());}else return 2;
+    if(argc==3&&std::string(argv[1])=="--smoke")smoke(argv[2]);else if(argc==1){skate2_deck_checks();contact_order_checks();analytic(reference_board_record_candidate());analytic(rust_policy_board_record_candidate());}else return 2;
     std::cout<<"PASS "<<checks<<" board record/assembly checks [candidate; not Xbox captures]\n";
 }catch(const std::exception& e){std::cerr<<"FAIL "<<e.what()<<'\n';return 1;}}
