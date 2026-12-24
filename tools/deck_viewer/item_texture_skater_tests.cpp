@@ -4,6 +4,7 @@
 // Usage: skate3_item_texture_skater_tests <game data folder (big/, content/)> <repo root>
 #include "skate3/io/long_path.hpp"
 #include "cas_live_skater.hpp"
+#include "skate3/assets/item_texture.hpp"
 #include <iostream>
 #include <thread>
 
@@ -81,6 +82,30 @@ int main(int argc, char** argv) try {
     check(build(plain).maps.size() == before.maps.size() && base(build(plain), "Pants")->rgba == base(before, "Pants")->rgba, "taken off: the item's own texture");
     const auto other = build(plain + "stamp_png\tTexture_Pants\t0000000000000001\t64\t64\t0\t0\t0\tlocal-png:half.png\t1\n");
     check(base(other, "Pants")->rgba == base(before, "Pants")->rgba, "a line for another material changes nothing");
+    // placed: over part of the item's own texture, the right way round; moved, it is painted again in place
+    const auto placed = [&](const char* top) {
+        return plain + "stamp_png\tTexture_OuterTorso\t0000129b03e38817\t" + top + "\t1\tlocal-png:half.png\t1\n" +
+               "stamp_png\tTexture_SkateBoard\t000044e603e38817\t0.0000\t1.0000\t0.0000\t0.0000\t1\tlocal-png:half.png\t1\n";
+    };
+    const auto partly = [](const assets::SkateTexture* t) { // some of it red, some blue, most of it neither
+        if (!t) return false;
+        std::size_t red = 0, blue = 0;
+        for (std::size_t i = 0; i < t->rgba.size(); i += 4) {
+            red += t->rgba[i] > 200 && t->rgba[i + 1] < 60 && t->rgba[i + 2] < 60;
+            blue += t->rgba[i + 2] > 200 && t->rgba[i] < 60 && t->rgba[i + 1] < 60;
+        }
+        return red > 100 && blue > 100 && red + blue < t->rgba.size() / 8; // (under half the texels)
+    };
+    const auto put = build(placed("0.0000\t1.0000\t0.0000\t0.0000"));
+    check(partly(base(put, "OuterTorso")) && partly(base(put, "SkateBoard")), "placed: over part of the map only");
+    const auto moved = live.retinted(CasLiveSkater::parse(placed("0.0000\t0.5000\t0.2500\t0.0000")));
+    check(moved && std::any_of(moved->begin(), moved->end(), [&](const auto& m) { return m.material == "Retail_OuterTorso" && m.kind == 5 && m.image && partly(m.image.get()); }),
+          "a new placement repaints the top's map without a rebuild");
+    const auto sources = assets::cas_sources();
+    const auto model = sources->db->models.find(0xa3a732c5dd7e7e2cull);
+    const auto bytes = model != sources->db->models.end() ? sources->read(assets::cas_model_path(model->second)) : std::nullopt;
+    const auto frame_of_top = bytes ? assets::item_texture_frame(assets::read_cas_part_geometry(*bytes, "OuterTorso")) : assets::ItemTextureFrame{{}, {}};
+    check(frame_of_top.step[0] > 0 && frame_of_top.step[3] < 0, "a tee's picture is the right way round");
     // a moving picture: the top's map is a painted video, each frame over the whole map; and on the grip, still there after newer painters
     assets::StreamedCasGraphic frames;
     frames.frames = {std::make_shared<const assets::SkateTexture>(picture), std::make_shared<const assets::SkateTexture>(picture)};

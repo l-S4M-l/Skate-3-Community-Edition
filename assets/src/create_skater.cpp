@@ -818,8 +818,9 @@ constexpr OptionDef kOptions[] = {
     {"#Colour", nullptr, -1, f_none, "color", 0, 0, 0}, // 132 HOST
     // ==== item textures ==== (HOST, user 2026-12-23: "make it so i can drop any custom texture on any item") Edit Clothing and Hair: the
     // Custom Logos grid to pick the item's texture from (a picture dropped on the window goes on at once), or its own texture back
-    {"#Custom Texture", "#Your own picture over the whole item", 37, f_none, "option", 0, 0, 0},  // 133 HOST
+    {"#Custom Texture", "#Your own picture on the item", 37, f_none, "option", 0, 0, 0},          // 133 HOST
     {"#Remove Custom Texture", "#The item's own texture again", -1, f_none, "option", 0, 0, 0},   // 134 HOST
+    {"#Adjust Custom Texture", "#Move, size and turn your picture", 41, f_none, "option", 0, 0, 0}, // 135 HOST
 };
 constexpr int kOptionCount = static_cast<int>(std::size(kOptions));
 struct MenuDef { const char* name; const char* title; int layout, shop, a_text, b_type; std::vector<int> options; };
@@ -869,13 +870,14 @@ const std::array<MenuDef, CasSession::FeState::menu_count> kMenus{{
     {"Griptape", "#Griptape", 3, 1, 2, 2, {127, 116, 117, 118, 119, 128, 129}}, // ==== griptape ==== (HOST)
     {"GripGraphicAdjust", "ID_CAC_GRAPHIC_ADJUST", 4, 1, 2, 3, {}},
     {"CharacterThumbnails", "#Characters", 6, 2, 1, 2, {}}, // ==== full characters ==== (HOST) the Custom Logos grid's layout, in Body Mods
+    {"ItemTextureAdjust", "ID_CAC_GRAPHIC_ADJUST", 4, 1, 2, 3, {}}, // ==== item textures ==== (HOST)
 }};
 enum MenuId : int {
     m_shops, m_slappys, m_accessories, m_skateboards, m_tattoo_upper, m_tattoo_lower, m_tattoo_categories, m_tattoo_upper_adjust,
     m_tattoo_lower_adjust, m_piercings, m_part_thumbs, m_tattoo_thumbs, m_graphic_categories, m_brand_graphics, m_team_graphics,
     m_main, m_style, m_body_mods, m_skin, m_body_shape, m_hair, m_facial_hair, m_face_mod, m_eyes, m_brow, m_nose, m_jaw, m_mouth,
     m_chin, m_presets, m_wear_styles, m_filters, m_brand_filters, m_shirt_location, m_shirt_adjust, m_board_adjust, m_hat_adjust,
-    m_custom_logos, m_griptape, m_grip_adjust, m_characters};
+    m_custom_logos, m_griptape, m_grip_adjust, m_characters, m_texture_adjust};
 constexpr int kCharactersOption = 131; // ==== full characters ==== (HOST) Body Mods > Characters
 constexpr std::uint64_t kStanding = 0xAD454A0ECD0E2EDFull; // cac_camera / cac_body "standing"
 constexpr std::uint64_t kTopsCamera = 0x1CDBC33D837B77BFull; // the cac_camera of the T-Shirts .. Sweaters lists (kOptions 5..9)
@@ -2563,16 +2565,19 @@ std::string record_profile_text(const PartDb& parts, const AttribDb& attrib, con
         }
     }
     // ==== item textures ==== (HOST) each worn item's picture: the part's material (a reader leaves another part of the slot alone), the
-    // picture's own size where a stamp has its placement
+    // placement where a stamp has its own and a 1, or for one over the whole item its size and a 0 (online::checked_profile_text)
     if (auto textures = parse_item_textures(r.colours[item_texture_slot]); !textures.empty())
         for (int s = 0; s < slot_count; ++s) {
             const auto worn = r.worn(s);
             for (std::size_t k = 0; k < worn.size(); ++k) {
                 const auto t = item_texture(parts, textures, worn[k]);
                 if (t == textures.end()) continue;
-                if (const auto size = local_cas_graphic_size(t->picture))
-                    out << "stamp_png\tTexture_" << (k ? extra_slot_name(s, k) : std::string(slot_name(s))) << '\t' << parts.parts[static_cast<std::size_t>(worn[k])].material
-                        << '\t' << (*size)[0] << '\t' << (*size)[1] << "\t0\t0\t0\t" << t->picture << '\t' << local_cas_graphic_revision(t->picture) << '\n';
+                const auto size = local_cas_graphic_size(t->picture);
+                if (!size) continue;
+                std::string at = t->placement ? item_texture_placement_text(*t->placement) + ",1" : std::to_string((*size)[0]) + ',' + std::to_string((*size)[1]) + ",0,0,0";
+                std::replace(at.begin(), at.end(), ',', '\t');
+                out << "stamp_png\tTexture_" << (k ? extra_slot_name(s, k) : std::string(slot_name(s))) << '\t' << parts.parts[static_cast<std::size_t>(worn[k])].material
+                    << '\t' << at << '\t' << t->picture << '\t' << local_cas_graphic_revision(t->picture) << '\n';
             }
         }
     // ==== face hair ==== (HOST, face_hair.hpp) the brows' own colour and a facial hair style beyond the game's, on Skate 3's heads. Written
@@ -2862,8 +2867,7 @@ void CreateSkaterScreen::local_graphic_imported(std::string_view reference) {
     last_imported_logo_ = reference.substr(local_cas_graphic_prefix.size());
     if (const int item = texture_target(); item >= 0) { // ==== item textures ====
         set_item_texture(item, reference);
-        textured_item_ = item_name(item);
-        refresh_local_graphics_ = true; // the row: Remove Custom Texture
+        textured_part_ = item;
     }
     // ==== tattoos ==== (HOST, user 2026-12-03: "while on tattoo editor ... drag a png in and it then be a tattoo you can use that shows up
     // in the list") dropped in the tattoo screens it is one of the Custom Tattoos (the same pictures as Custom Logos); a moving one too
@@ -2888,21 +2892,49 @@ int CreateSkaterScreen::texture_target() const {
 bool CreateSkaterScreen::for_item_texture() const {
     if (top() != m_custom_logos || stack_.size() < 2 || current_part_ < 0) return false;
     const int under = stack_[stack_.size() - 2];
-    return under == m_wear_styles || under == m_hair;
+    return under == m_wear_styles || under == m_hair || under == m_part_thumbs;
 }
 int CreateSkaterScreen::texture_row() const {
     if (current_part_ < 0) return 0;
     auto list = parse_item_textures(s_.record.colours[item_texture_slot]);
     return item_texture(s_.parts, list, current_part_) != list.end() ? 134 : local_cas_graphics_enabled() ? 133 : 0;
 }
+void CreateSkaterScreen::add_texture_rows(std::vector<int>& options) const {
+    const int row = texture_row();
+    if (row == 134) options.push_back(135);
+    if (row) options.push_back(row);
+    for (const int spare : {119, 98}) if (options.size() > 9) std::erase(options, spare); // (nine rows fit: the Colour Code goes first, as Brow's)
+}
 void CreateSkaterScreen::set_item_texture(int part, std::string_view picture) {
     auto& kept = s_.record.colours[item_texture_slot];
     auto list = parse_item_textures(kept);
-    if (const auto had = item_texture(s_.parts, list, part); had != list.end()) list.erase(had);
+    auto placement = item_texture_start; // (another picture goes where the last one was, as a deck's or a hat's)
+    if (const auto had = item_texture(s_.parts, list, part); had != list.end()) {
+        if (had->placement) placement = *had->placement;
+        list.erase(had);
+    }
     const auto& p = s_.parts.parts[static_cast<std::size_t>(part)];
-    if (!picture.empty()) list.push_back({p.model, p.material, std::string(picture)});
+    if (!picture.empty()) list.push_back({p.model, p.material, std::string(picture), placement});
     kept = item_textures_text(list);
     changed();
+}
+void CreateSkaterScreen::open_texture_adjust(int part) {
+    const int menu = top();
+    if (menu != m_part_thumbs && menu != m_wear_styles && menu != m_hair) return;
+    if (menu == m_part_thumbs && picking_undershirt()) { // it stays the list's preview, under the top
+        s_.preview = undershirt_preview(part);
+        changed();
+    } else if (menu == m_part_thumbs) { // as A on it: worn, with Edit Clothing to come back to
+        const auto worn = s_.record.worn(s_.parts.parts[static_cast<std::size_t>(part)].slot);
+        const auto on = std::find_if(worn.begin(), worn.end(), [&](int w) { return same_textured_item(s_.parts, w, part); });
+        if (on != worn.end()) part = *on;
+        else if (multi_list()) toggle_worn(part);
+        else wear(part);
+        current_part_ = part;
+        push(m_wear_styles);
+    }
+    current_part_ = part;
+    push(m_texture_adjust);
 }
 void CreateSkaterScreen::delete_highlighted_logo() {
     if (!is_open() || top() != m_custom_logos || popup || s_.swapping()) return;
@@ -2947,12 +2979,20 @@ void CreateSkaterScreen::update_logo_footer() {
     // ==== foreign cosmetics ==== (HOST) a part list shows Y Filter when it holds items of more than one source
     const bool filter = top() == m_part_thumbs && !picking_undershirt() && open_filter && (list_sources_.count() > 1 || banner_ == 0); // ==== both genders ==== Merchandise always
     const bool tattoo = top() == m_tattoo_thumbs; // ==== tattoos ==== (HOST) A Toggle, X Adjust
-    if (top() != m_custom_logos && !multi && !filter && !tattoo) {
+    int placing = 0; // ==== item textures ==== (HOST) X covers the whole item, or places the picture again
+    if (top() == m_texture_adjust) {
+        auto list = parse_item_textures(s_.record.colours[item_texture_slot]);
+        const auto it = item_texture(s_.parts, list, current_part_);
+        placing = it == list.end() || it->placement ? 1 : 2;
+    }
+    if (top() != m_custom_logos && !multi && !filter && !tattoo && !placing) {
+        logo_buttons_placing_ = 0;
         logo_buttons_shown_ = false; logo_buttons_stale_ = false; logo_buttons_multi_ = false; logo_buttons_filter_ = false; logo_buttons_tattoo_ = false;
         return;
     }
     if (logo_buttons_shown_ && !logo_buttons_stale_ && logo_buttons_unlimited_ == s_.fe.unlimited_logo_scaling && logo_buttons_multi_ == multi &&
-        logo_buttons_filter_ == filter && logo_buttons_tattoo_ == tattoo) return;
+        logo_buttons_filter_ == filter && logo_buttons_tattoo_ == tattoo && logo_buttons_placing_ == placing) return;
+    logo_buttons_placing_ = placing;
     logo_buttons_stale_ = false;
     // The strip is createskater's mCreateSkater.panel (UpdateButtonHelp: ClearButtonItems, AddButtonItem("B", text),
     // AddButtonItem("A", text), RefreshButtonHelp). Rebuild it the same way and append X and Y after A, the order retail's
@@ -2968,7 +3008,7 @@ void CreateSkaterScreen::update_logo_footer() {
         panel = search(search, root);
     }
     if (!panel) return;
-    const auto& m = kMenus[tattoo ? m_tattoo_thumbs : multi || filter ? m_part_thumbs : m_custom_logos];
+    const auto& m = kMenus[tattoo ? m_tattoo_thumbs : multi || filter ? m_part_thumbs : placing ? m_texture_adjust : m_custom_logos];
     const char* b_text = m.b_type == 1 ? "ID_CAC_EXIT" : m.b_type == 2 ? "ID_COMMON_BACK" : m.b_type == 3 ? "ID_CAC_CHANGE_GRAPHIC" : "#";
     const char* a_text = multi || tattoo ? "#Toggle" : m.a_text == 1 ? "ID_COMMON_SELECT" : m.a_text == 2 ? "ID_COMMON_ACCEPT" : "#";
     const auto item = [&](const char* button, std::string text) {
@@ -2979,6 +3019,8 @@ void CreateSkaterScreen::update_logo_footer() {
     if (std::string_view(b_text) != "#") item("B", b_text);
     if (std::string_view(a_text) != "#") item("A", a_text);
     if (tattoo) item("X", "#Adjust");
+    else if (placing)
+        item("X", placing == 1 ? "#Cover" : "#Place"); // (a word: the panel has no room for more)
     else if (multi) item("X", "#Colour");
     else if (!filter) {
         item("X", "#Delete");
@@ -3585,8 +3627,7 @@ void CreateSkaterScreen::set_screen_state(int menu) { // SetScreenState 0x82600A
         if (cur && cur->slot == outer_torso && installed(outer_torso) >= 0 && wants_undershirt(db.parts[static_cast<std::size_t>(installed(outer_torso))]))
             options.push_back(120);
         if (cur && is_smoking_prop(*cur)) options.push_back(130); // ==== cigarette smoke ==== (HOST) the Smoke row, last
-        if (const int row = texture_row()) options.push_back(row); // ==== item textures ====
-        if (options.size() > 9) std::erase(options, 119); // (nine rows fit: an open jacket's go without the Colour Code, as Brow's)
+        add_texture_rows(options); // ==== item textures ====
         break;
     }
     case m_part_thumbs: {
@@ -3716,7 +3757,9 @@ void CreateSkaterScreen::set_screen_state(int menu) { // SetScreenState 0x82600A
         update_parts_list();
         if (s_.record.male) parts_.insert(parts_.begin(), kRemove); // bald
         options = kMenus[m_hair].options;
-        if (const int row = texture_row()) options.insert(options.end() - 1, row); // ==== item textures ==== above Undo
+        options.pop_back(); // ==== item textures ==== above Undo
+        add_texture_rows(options);
+        options.push_back(96);
         const auto at = std::find(parts_.begin(), parts_.end(), current_part_);
         selector_index_ = at == parts_.end() ? 0 : static_cast<int>(at - parts_.begin());
         break;
@@ -4948,6 +4991,47 @@ void CreateSkaterScreen::adjust_grip_graphic(float turn, float size, float along
     place_grip_graphic(*grip_edit_);
     if (!moving) grip_edit_.reset();
 }
+void CreateSkaterScreen::adjust_item_texture(float turn, float size, float right, float up) { // (as adjust_grip_graphic)
+    const bool moving = turn != 0.f || size != 0.f || right != 0.f || up != 0.f;
+    if (!moving && grip_ticks_ == 0) return;
+    auto list = parse_item_textures(s_.record.colours[item_texture_slot]);
+    const auto it = item_texture(s_.parts, list, current_part_);
+    if (it == list.end()) return;
+    if (!texture_edit_) texture_edit_ = it->placement.value_or(item_texture_start);
+    if (moving) { s_.fe.grip_still = true; grip_still_ticks_ = kGripStillTicks; } // painted small and still while it moves
+    auto& p = *texture_edit_;
+    p = checked_item_texture_placement({p[0] + turn, p[1] * std::exp(size), p[2] + right, p[3] + up});
+    if (moving && ++grip_ticks_ < kGripAdjustTicks) return;
+    if (s_.swapping()) return;
+    grip_ticks_ = 0;
+    it->placement = p;
+    s_.record.colours[item_texture_slot] = item_textures_text(list);
+    changed();
+    if (!moving) texture_edit_.reset();
+}
+void CreateSkaterScreen::texture_adjust_input(FeInput in) {
+    auto& kept = s_.record.colours[item_texture_slot];
+    auto list = parse_item_textures(kept);
+    const bool held = std::exchange(s_.fe.grip_still, false); // (sharp, or playing, again at once)
+    grip_still_ticks_ = grip_ticks_ = 0;
+    if (const auto it = item_texture(s_.parts, list, current_part_); it != list.end()) {
+        if (texture_edit_) it->placement = texture_edit_;
+        if (in == FeInput::legend) it->placement = item_texture_start;
+        else if (in == FeInput::option) {
+            const auto was = it->placement;
+            it->placement = was ? std::nullopt : std::optional(texture_placed_.value_or(item_texture_start));
+            texture_placed_ = was;
+        }
+    }
+    texture_edit_.reset();
+    if (auto text = item_textures_text(list); held || text != kept) { kept = std::move(text); changed(); }
+    if (in != FeInput::select && in != FeInput::back) return;
+    texture_placed_.reset();
+    stack_.pop_back();
+    if (in == FeInput::select) { if (top() == m_custom_logos) stack_.pop_back(); }
+    else if (top() != m_custom_logos) stack_.push_back(m_custom_logos);
+    set_screen_state(top());
+}
 void CreateSkaterScreen::leave_griptape() {
     s_.camera_key = kStanding;
     s_.rotation = grip_rotation_;
@@ -4987,7 +5071,7 @@ void CreateSkaterScreen::select_thumbnail(int index) { // CAC_OnThumbnailSelect 
                 return;
             }
             set_item_texture(current_part_, *local);
-            pop();
+            push(m_texture_adjust);
             return;
         }
         if (for_griptape()) { // ==== griptape ====
@@ -5277,6 +5361,10 @@ bool CreateSkaterScreen::on_input(FeInput in) { // ReceiveInput 0x825FC7E8
         else if (in == FeInput::back) back();
         return false;
     }
+    if (menu == m_texture_adjust && (in == FeInput::select || in == FeInput::back || in == FeInput::legend || in == FeInput::option)) { // ==== item textures ====
+        texture_adjust_input(in);
+        return false;
+    }
     if (const int zone = adjust_zone(menu); zone >= 0) { // the graphic / tattoo adjust screens (ReceiveInput keys 2, 4, 5)
         if (in == FeInput::select) { // A keeps it: Merchandise, or Body Mods with the shirt / pants back on
             // ==== tattoos ==== (HOST) a tattoo goes back to its list instead, for the next one (the clothes come back on leaving the
@@ -5341,6 +5429,11 @@ void CreateSkaterScreen::analog(float left_x, float dpad_x, float left_trigger, 
     if (menu == m_grip_adjust) { // ==== griptape ==== the same sticks; the board stands on its tail: up on the screen is along it
         const auto held = [](float v) { return std::abs(v) > .01f ? v : 0.f; };
         adjust_grip_graphic(held(shoulders) * -.02f, held(left_y) * .025f, held(right_y) * -.035f, held(right_x) * -.02f);
+        return;
+    }
+    if (menu == m_texture_adjust) { // ==== item textures ==== the same sticks, as the item is seen from its front
+        const auto held = [](float v) { return std::abs(v) > .01f ? v : 0.f; };
+        adjust_item_texture(held(shoulders) * .02f, held(left_y) * .025f, held(right_x) * .03f, held(right_y) * .03f);
         return;
     }
     if (const int zone = adjust_zone(menu); zone >= 0) { // the adjust screens, per frame without dT: LB - RB rotate, L-stick Y
@@ -5435,14 +5528,14 @@ void CreateSkaterScreen::update(double seconds) {
     if (imported_logo_count_ && (import_popup_delay_ -= seconds) <= 0.0 && !popup && !s_.swapping()) {
         const bool tattoo = !imported_tattoo_.empty();
         const char* list = tattoo ? "Custom Tattoos" : "Custom Logos";
-        const auto description = !textured_item_.empty() ? "#" + last_imported_logo_ + " is now the texture of " + textured_item_ + "." : imported_logo_count_ == 1
+        const auto description = imported_logo_count_ == 1
             ? "#Added " + last_imported_logo_ + " to " + list + "."
             : "#Added " + std::to_string(imported_logo_count_) + (tattoo ? " pictures to " : " graphics to ") + list + ".";
-        const char* title = !textured_item_.empty() ? "#Custom Texture" : tattoo ? "#Custom Tattoos" : "#Custom Logos";
+        const char* title = tattoo ? "#Custom Tattoos" : "#Custom Logos";
         imported_logo_count_ = 0;
         imported_tattoo_.clear();
-        textured_item_.clear();
-        show_popup(Popup{title, description, {"ID_COMMON_OK"}, {}});
+        if (const int item = std::exchange(textured_part_, -1); item >= 0) open_texture_adjust(item); // ==== item textures ====
+        else show_popup(Popup{title, description, {"ID_COMMON_OK"}, {}});
     }
     if (finish_waits_ && !s_.swapping()) { finish_now(); return; }
     if (preview_pending_ && top() == m_part_thumbs) { // OnUpdate: preview the highlighted part after 500 ms
