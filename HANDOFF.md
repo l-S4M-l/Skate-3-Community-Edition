@@ -31,10 +31,12 @@ NO BALD SPOT IN A CAP'S OPENING (2026-12-24, branch `hat-bald-spot` from CE main
 - Checked: build without warnings, ctest 273 / 273 (-E world_query_candidate); foreign_cosmetics_tests also with Skate 1's and Skate 2's data, which
   ctest does not give it. In the game (the cosmetic picture tool, the exe before and this one): Skate 1's messy shaggy, clean short and long curly and a
   pro's cut under the trucker cap from behind: skin in the opening before, hair after, no strand through the crown from the sides (long curly: mostly
-  painted scalp, its strands end lower).
+  painted scalp, its strands end lower). A woman's cap with a pro's cut: hair instead of a brown patch. The cap worn backwards: the forehead as before,
+  with a hairline at the opening's top.
 - Drawn without the game (the skater's own builder and a script): all 43 Skate 1 and pros' cuts under that cap, nine of them in the six ways to wear
   it, and every hat of the four games with one Skate 1 cut and one pro's cut, old against new. Only caps with an opening changed, and a few whose
   cloth the head pokes through.
+- Joined with main 479a526d (the custom items shadowban; only HANDOFF.md clashed): ctest 273 / 273 again, the same picture to the pixel.
 - NOT checked: riding with it, online, the user's own skater.
 
 CUSTOM ITEMS SHADOWBAN: A MARKED PLAYER'S CUSTOM STUFF REACHES NO ONE (2026-12-23, branch `item-shadowban` from CE main 7fb99742,
