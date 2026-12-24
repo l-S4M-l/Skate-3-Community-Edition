@@ -1189,7 +1189,7 @@ inline std::map<std::string,std::vector<skate3::Triangle>> local_collision; // d
 inline std::vector<skate3::Triangle> load_dynamic;                 // the viewer's load-time dynamic triangles (layout / --drop-object)
 inline std::set<std::string> loaded_stems;  // maps whose saved props were read into `drops` this process
 inline bool dirty=false;
-inline bool moved_since_load=false; // ==== demo start ==== a prop is not where this run's start had it (a demo of it re-runs from the load)
+inline bool moved_since_load=false; // ==== demo start ==== a placed prop or a park piece is not where this run's start had it (a street object's place is noted)
 inline bool reset_happened=false;
 inline bool census_rebuild=false; // ==== world DMOs ==== the census is rebuilding: the world copies need no re-sync (they hold every world DMO), only the grab registry
 inline bool census_dirty=false;
@@ -1763,7 +1763,7 @@ inline void physics_tick(skate3::viewer::DebugViewer& viewer,const std::string& 
     // per-body scan of the live list below were two O(n^2) passes every frame)
     std::unordered_set<std::uint64_t> pooled;pooled.reserve(dmo_physics::bodies.size()*2+1);for(const auto& b:dmo_physics::bodies)pooled.insert(b.key);
     for(std::size_t k=0;k<live.size();++k){auto& d=live[k];
-        if(dragging&&*dragging==k&&!drag_in_pool){if(d.body){dmo_physics::remove(d.body);synced_rows.erase(d.body);placed_moves.erase(d.body);d.body=0;membership=true;}continue;} // carried (HOST) / pushed by the stand-in: out of the pool until let go
+        if(dragging&&*dragging==k&&!drag_in_pool){moved_since_load=moved_since_load||!d.locator;if(d.body){dmo_physics::remove(d.body);synced_rows.erase(d.body);placed_moves.erase(d.body);d.body=0;membership=true;}continue;} // carried (HOST) / pushed by the stand-in: out of the pool until let go
         if(d.body&&!dmo_physics::find(d.body)){ // a falling prop without a body (a release, a reload): it goes on from where it is
             const world_spawner::Prop p{d.name,d.at,d.yaw,d.rot,d.body};
             if(const auto* s=shape(d.name)){dmo_physics::add(d.body,d.name,world_spawner::rows_of(p),*s);membership=true;}else d.body=0;}
@@ -1800,18 +1800,18 @@ inline void physics_tick(skate3::viewer::DebugViewer& viewer,const std::string& 
         const auto it=synced_rows.find(key);if(it==synced_rows.end())return true;float d=0.f;
         for(std::size_t r=0;r<4;++r)for(std::size_t k=0;k<3;++k)d=std::max(d,std::fabs(it->second[r][k]-rows[r][k]));return d>.005f;};
     for(const auto& e:std::exchange(dmo_physics::events,{})){ // frozen (FreezeIfNecessary) or reset bodies
-        const bool shifted=moved(e.key,e.rows);moved_any=true;moved_since_load=moved_since_load||shifted;
+        const bool shifted=moved(e.key,e.rows);moved_any=true;
         if(shifted){sync=true;synced_rows[e.key]=e.rows;}
-        if(e.key&park_body){const auto serial=static_cast<std::uint32_t>(e.key&0xFFFFFFFFu);
+        if(e.key&park_body){const auto serial=static_cast<std::uint32_t>(e.key&0xFFFFFFFFu);moved_since_load=moved_since_load||shifted;
             if(auto* o=park_session::park.object(serial))o->rows=e.rows;
             if(park_falling.erase(serial)>0||shifted){park_changed=true;sync=true;}moved_objects.push_back(serial);continue;}
-        for(std::size_t k=0;k<live.size();++k)if(live[k].body==e.key){follow(live[k],e.rows);layout=layout||shifted;moved_props.push_back(k);}
+        for(std::size_t k=0;k<live.size();++k)if(live[k].body==e.key){follow(live[k],e.rows);layout=layout||shifted;moved_since_load=moved_since_load||(shifted&&!live[k].locator);moved_props.push_back(k);}
     }
     for(const auto& b:dmo_physics::bodies){ // the moving props follow their bodies (a park object's ParkState rows: Save Park writes them)
         if(dmo_physics::frozen(b))continue;moved_any=true;
-        const auto rows=dmo_physics::rows_of(b);moved_since_load=moved_since_load||moved(b.key,rows);
-        if(b.key&park_body){if(auto* o=park_owner(b.key)){o->rows=rows;moved_objects.push_back(o->serial);}continue;}
-        for(std::size_t k=0;k<live.size();++k)if(live[k].body==b.key){follow(live[k],rows);moved_props.push_back(k);}
+        const auto rows=dmo_physics::rows_of(b);
+        if(b.key&park_body){moved_since_load=moved_since_load||moved(b.key,rows);if(auto* o=park_owner(b.key)){o->rows=rows;moved_objects.push_back(o->serial);}continue;}
+        for(std::size_t k=0;k<live.size();++k)if(live[k].body==b.key){follow(live[k],rows);moved_since_load=moved_since_load||(!live[k].locator&&moved(b.key,rows));moved_props.push_back(k);}
     }
     static const long line_trace=[]{char* e=nullptr;std::size_t len=0;long v=0;if(_dupenv_s(&e,&len,"SKATE3_DMO_LINE")==0&&e!=nullptr)v=std::atol(e);std::free(e);return v;}(); // diagnostic
     for(const auto& b:dmo_physics::bodies){ // the line-query triangles where each moved body is now
@@ -7170,7 +7170,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 d.locator=std::stoull(f[5],nullptr,16);dropper_live::drops[stem].push_back(d);}
                             else if(f.size()==3&&f[0]=="record"){const auto r=split(f[2],',');if(r.size()!=12)continue;assets::ParkRows rows{};
                                 for(std::size_t k=0;k<12;++k)rows[k/3][k%3]=word(r[k]);demo_records[std::stoull(f[1],nullptr,16)]=rows;}}
-                        std::cout<<"DEMO props from the demo: "<<header.world.size()<<" line(s)\n";}
+                        std::cout<<"DEMO props from the demo: "<<header.world.size()<<" line(s)\n";
+                        if(demo_render&&!g_demo_from_load&&!tp_diag::env("SKATE3_TP_LONG")){ // ==== demo start ==== a render from a teleport: the street objects where the run had left them by then
+                            const auto file=replay::demo::read(*demo_play_path);
+                            if(const auto start=replay::demo::clean_start(file))for(const auto& [id,place]:replay::demo::start_props(file,*start)){
+                                const auto r=split(place,',');if(r.size()!=12)continue;assets::ParkRows rows{};const auto locator=std::stoull(id,nullptr,16);
+                                for(std::size_t k=0;k<12;++k)rows[k/3][k%3]=word(r[k]);demo_records[locator]=rows;
+                                std::erase_if(dropper_live::drops[stem],[&](const dropper_live::Drop& d){return d.locator==locator;}); // (the header's place for it)
+                                std::cout<<"DEMO moved prop "<<id<<" at "<<rows[3][0]<<','<<rows[3][1]<<','<<rows[3][2]<<'\n';}}}
                     catch(const std::exception& e){std::cout<<"DEMO props not read: "<<e.what()<<'\n';}
                 }
                 if(!dropper_live::demo_mode&&!scene_picker&&!(here_world&&here_world->skate_park))
@@ -11288,7 +11295,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(respawn_deck)drop_at(*respawn_deck);else drop();
                     graph->reset_host_trackers();camera_force_reset=true;
                     if(std::exchange(teleport_clean,false)){tp_diag::shown=0; // ==== demo start ==== nothing of the run before it is left
-                        graph->start_clean();
+                        graph->start_clean();if(camera_rig)camera_rig->restart_shake();
                         if(tp_diag::mask()&8u){prepared_jump={};deck_wobble={};deck_wobble_sample={};ground_history={};time_without_wheels_7692=0.f;time_since_input_1348=0.f;speed_state={};
                             live_up_544={0.f,1.f,0.f};wheel_line_up=processed_up_544={0.f,1.f,0.f,0.f}; // (this tick's end hands them to the next: the old spot's slope)
                             slide_state={};revert_state={};known_air={};grind_air={};landing_adjust={};physics_air={};ground_state={};ground_state.human_player_2724=true;manual_state={};}
@@ -15950,6 +15957,20 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // a recording keeps it with the tick it was asked before, and playback injects it there (the marker itself is evaluated once
         // per rendered frame from the raw pad, so re-running the pad alone would not put it on the same tick)
         bool demo_start_unnoted=false; // ==== demo start ==== the next recorded tick takes a clean teleport: its "start" event
+        // where every street object of this map is (the ones about where they are now, the rest where they come back), and the places the
+        // run's events and header have so far; one as text: its locator id and rows, the header's "record" line and the "start_prop" event
+        std::map<std::uint64_t,assets::ParkRows> demo_props_noted;
+        const auto demo_props_now=[&]{
+            std::map<std::uint64_t,assets::ParkRows> out;const auto stem=options.map.stem().string();
+            if(world_dmos::stem!=stem)return out;
+            for(const auto& l:world_dmos::locators)out[l.id]=l.rows;
+            if(const auto it=dropper_live::drops.find(stem);it!=dropper_live::drops.end())for(const auto& d:it->second)
+                if(d.locator)if(const auto l=out.find(d.locator);l!=out.end())l->second=world_spawner::rows_of({d.name,d.at,d.yaw,d.rot,d.body,d.locator});
+            return out;};
+        const auto demo_prop_place=[](std::uint64_t id,const assets::ParkRows& rows,char gap){
+            char word[24];std::snprintf(word,sizeof word,"%llx",static_cast<unsigned long long>(id));std::string text=word;text+=gap;
+            for(std::size_t r=0;r<4;++r)for(std::size_t k=0;k<3;++k){std::snprintf(word,sizeof word,"%s%08x",r+k?",":"",replay::demo::bits(rows[r][k]));text+=word;}
+            return text;};
         const auto demo_note_teleport=[&]{
             if(!history.on()||!respawn||!respawn->reply)return;
             // ==== round events ==== asked DURING a recorded tick (an online / Party Play round's teleport: its host steps inside the
@@ -15959,10 +15980,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             for(unsigned col=0;col<4;++col)for(unsigned k=0;k<4;++k)e.transform[4*col+k]=c.transform[col][k];
             e.stance=c.stance;e.offboard=c.offboard;e.score=c.score;e.on_board=manual_on_board.value_or(false);
             history.note(e);
-            // ==== demo start ==== a render can begin here (demo_recorded_tick notes it). Not with pedestrians or traffic about, in a party or once
-            // a prop was moved: those would not be where the run had them.
-            // shortcut: one moved prop ends it for this map load; note where the moved props are when renders on maps with props stay slow
-            teleport_clean=!history.header().living_world&&!dropper_live::moved_since_load;
+            // ==== demo start ==== a render can begin here (demo_recorded_tick notes it, and where the street objects he knocked about are). Not
+            // with pedestrians or traffic about, in a party, with a prop on the move or in his hands, or once a placed prop or a park piece moved.
+            teleport_clean=!history.header().living_world&&!history.tainted()&&!dropper_live::moved_since_load&&!dropper_live::dragging
+                &&std::all_of(dmo_physics::bodies.begin(),dmo_physics::bodies.end(),[](const auto& b){return dmo_physics::frozen(b);});
 #if defined(SKATE3_HAS_MISSIONS)
             teleport_clean=teleport_clean&&!(party&&party->running());
 #endif
@@ -16743,16 +16764,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         std::string line="prop\t"+d.name+"\t"+hex(d.at[0])+","+hex(d.at[1])+","+hex(d.at[2])+"\t"+hex(d.yaw)+"\t";
                         if(d.rot){for(std::size_t r=0;r<3;++r)for(std::size_t k=0;k<3;++k)line+=(r+k?",":"")+hex((*d.rot)[r][k]);}else line+="-";
                         char loc[24];std::snprintf(loc,sizeof loc,"\t%llx",static_cast<unsigned long long>(d.locator));line+=loc;h.world.push_back(line);}
-                if(world_dmos::stem==stem)for(const auto& l:world_dmos::locators)if(l.record){
-                    char id[24];std::snprintf(id,sizeof id,"record\t%llx\t",static_cast<unsigned long long>(l.id));std::string line=id;
-                    for(std::size_t r=0;r<4;++r)for(std::size_t k=0;k<3;++k)line+=(r+k?",":"")+hex(l.rows[r][k]);
-                    h.world.push_back(line);}
+                if(world_dmos::stem==stem)for(const auto& l:world_dmos::locators)if(l.record)h.world.push_back("record\t"+demo_prop_place(l.id,l.rows,'\t'));
             }
             // ==== demo owner ==== (user 2026-12-21: "make demo files include id that is sent off to servers normally get so we can catch
             // people who are cheating in party play") who recorded the run, sealed to the moderators' key: the online name and this
             // machine's hardware IDs, read only by tools/demo_id; every clip of the run carries it, and a re-saved demo keeps its own
             h.owner=skate3::online::seal_demo_owner({online_settings.name,skate3::online::hardware::local()});
-            dropper_live::moved_since_load=false; // ==== demo start ====
+            dropper_live::moved_since_load=false;demo_props_noted=demo_props_now(); // ==== demo start ====
             history.begin(std::move(h),history_seal);history_lw_start=lw_settings_now();history_v10_start=v10_bounce_pop;history_quick_change_start=quick_change_applied;history_physics_start=physics_mode;
             demo_round_noted=DemoRound{}; // ==== round events ==== a new run notes from a free skater with nothing of a round's
             demo_round_noted.options=mod_options_now(); // (the header's)
@@ -16954,7 +16972,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // steps; the play area is the frame's)
             DemoRound round_now;round_now.bail_limit=demo_round_bail_text(wipeout?wipeout->turn_bail_limit:std::optional<float>{});
             round_now.bounds=online_bounds_active?online_bounds_name:std::string();
-            if(std::exchange(demo_start_unnoted,false))history.note(replay::demo::Note{demo_tick,"start","1"}); // ==== demo start ==== (before the tick: a round's teleport is the next tick's)
+            if(std::exchange(demo_start_unnoted,false)){ // ==== demo start ==== (before the tick: a round's teleport is the next tick's)
+                for(const auto& [id,rows]:demo_props_now()){auto& noted=demo_props_noted[id];float off=0.f;
+                    for(std::size_t r=0;r<4;++r)for(std::size_t k=0;k<3;++k)off=std::max(off,std::fabs(rows[r][k]-noted[r][k]));
+                    if(off<1e-4f)continue; // (0.1 mm: a street object's rows change in the last bits as it comes and goes)
+                    noted=rows;history.note(replay::demo::Note{demo_tick,"start_prop",demo_prop_place(id,rows,' ')});}
+                history.note(replay::demo::Note{demo_tick,"start","1"});}
             demo_ticking=true;run();demo_ticking=false;
             round_now.hold=demo_round_tick_hold;round_now.set=demo_round_tick_set;round_now.hulls=demo_round_tick_hulls; // what it ran with
             round_now.online=online_play::Session::instance().in_game(); // (the frame's: the props' census after the tick reads the same)
@@ -17060,6 +17083,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(!demo_file->header.clip||demo_tick>=demo_file->header.clip->first)demo_options_ran|=tick_options; // ==== demo mod options ====
             const bool compared=r.checked&&(!demo_started_at||demo_tick>=demo_file->header.clip->first); // ==== demo start ==== (what the video shows; he is still settling before)
             if(tp_diag::on()&&demo_started_at&&r.checked)std::printf("TPH %llu %d\n",static_cast<unsigned long long>(demo_tick-*demo_started_at),demo_checksum()==r.hash?1:0); // TRIAL-DIAG
+            if(tp_diag::on()&&demo_file->header.clip&&demo_tick>=demo_file->header.clip->first)std::printf("TPC %llu %.6f %.6f %.6f %.6f %.6f %.6f\n",static_cast<unsigned long long>(demo_tick),camera_current.position[0],camera_current.position[1],camera_current.position[2],camera_current.yaw,camera_current.pitch,camera_current.fov_y); // TRIAL-DIAG
             if(compared)++demo_checked;
             if(const auto h=demo_checksum();compared&&h!=r.hash&&!demo_first_difference){demo_first_difference=demo_tick;
                 if(demo_started_at)std::cout<<"DEMO render from the teleport comes out otherwise at tick "<<demo_tick<<": again from the map load\n"<<std::flush; // ==== demo start ==== (no "DEMO differs": the run that counts is the next)
@@ -17109,7 +17133,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(!demo_file->teleports.empty())std::cout<<"DEMO note: "<<demo_file->teleports.size()<<" teleport(s) asked for from outside the simulation (marker / menu / camera)\n";
             std::cout<<std::flush;
         };
-        static constexpr std::uint64_t demo_start_warm=60; // ==== demo start ==== the pad's second before the teleport: held buttons and flicks under way
         if(demo_play_path){ // the file was checked at launch (deck_viewer_main); the rows feed the ticks from the first one
             demo_file=replay::demo::read(*demo_play_path);
             {const auto seal=replay::demo::check_seal(*demo_play_path);const auto why=replay::demo::seal_problem(seal); // ==== demo seals ====
@@ -17136,8 +17159,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 <<" (the ticks before it run unseen)\n";
             std::cout<<"DEMO play "<<demo_play_path->string()<<": "<<demo_file->rows.size()<<" ticks ("<<replay::demo::length_text(demo_file->rows.size())<<"), build "
                      <<demo_file->header.build<<", map "<<demo_file->header.map<<", "<<demo_file->header.physics<<", "<<demo_file->teleports.size()<<" teleport(s)\n";
-            if(const auto start=replay::demo::clean_start(*demo_file);!std::exchange(g_demo_from_load,false)&&demo_render&&start&&*start>demo_start_warm&&!tp_diag::env("SKATE3_TP_LONG")){ // ==== demo start ====
-                demo_started_at=start;demo_tick=*start-demo_start_warm;presentation_ticks=static_cast<std::uint32_t>(demo_tick);
+            if(const auto start=replay::demo::clean_start(*demo_file);!std::exchange(g_demo_from_load,false)&&demo_render&&start&&!tp_diag::env("SKATE3_TP_LONG")){ // ==== demo start ====
+                demo_started_at=start;demo_tick=*start-replay::demo::start_warm;presentation_ticks=static_cast<std::uint32_t>(demo_tick);
                 std::cout<<"DEMO render begins at the teleport at tick "<<*start<<", "<<replay::demo::length_text(demo_file->header.clip->first-*start)<<" before the clip (the run-up is "
                          <<replay::demo::length_text(demo_file->header.clip->first)<<")\n";}
             demo_notice_text=tas_run_arg?std::string():g_demo_notice_next.empty()?std::string("Playing demo"):std::exchange(g_demo_notice_next,std::string()); // (a render's result first)
@@ -18133,7 +18156,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         }
         auto previous = std::chrono::steady_clock::now();
         if(preloader){loading_host->report_loading();preloader.reset();loading_host=nullptr;}
-        if(showed_loading&&menu&&menu->has_loading_screen()){menu->begin_loading_outro();menu->frame(viewer,0,0.0);}
+        if(showed_loading&&menu&&menu->has_loading_screen()&&!demo_started_at){menu->begin_loading_outro();menu->frame(viewer,0,0.0);} // ==== demo start ==== (its clip begins before the screen is gone: cut)
         unsigned transition_frames=0;double transition_max_ms=0.;
         std::vector<BodyTransform> scene_board_rest;
         if(scene_picker){const auto bodies=lab.bodies();for(std::size_t n=0;n<bodies.size();++n)scene_board_rest.push_back(viewer::host::interpolate_body(bodies[n],bodies[n],1.f,static_cast<std::uint32_t>(n+1),true));}

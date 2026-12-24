@@ -655,6 +655,7 @@ void GraphSkater::start_clean() {
         I.score_landing_pending = false;
         I.score_landing_wait = 0;
         I.score_landing_spin = 0.f;
+        I.time_since_input = 0.f;
         I.takeoff_plane_y = 0.f;
         if (I.reckoning) I.reckoning.emplace(I.orientation_settings);
         I.frames = {};

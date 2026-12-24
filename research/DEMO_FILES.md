@@ -814,6 +814,31 @@ was skated. The file said nothing about either switch.
   is from before it as well, but no demo of it was there to try.
 - Limits: a switch changed in the middle of an older run cannot be found; other settings an older file does not hold cannot either.
 
+## A render starts from the last teleport (2026-12-24, branch demo-start-at-teleport)
+
+The user: "we could make it so the teleport marks something down that lets the demo recorder know then when rendering we start from
+the last teleport", with every input kept from the start for the check. A demo re-runs from the map load, so a clip ten minutes into
+a run cost ten minutes of simulation before its first frame.
+
+- **The mark**: a teleport asked for from outside the simulation (session marker, menu, a round's) is noted as `e <tick> start 1`
+  when the run can start again there, and that teleport then wipes what the skater's earlier skating left behind (main.cpp, the
+  Teleporting 702 placement; `GraphSkater::start_clean`): the reckoning, the steering, manual and air helpers, the idle timers, the
+  old spot's slope, the random picks of the motion graph, the camera shake's clock. The recording does it live and every playback does
+  it at the same tick, so Validate (still the whole run from the load) sees the same run. An older build skips the event.
+- **The moved props**: before the mark, `e <tick> start_prop <locator id> <12 float words>` for every street object that is not where
+  the last mark (or the header) had it. The short start puts them there as the header's `record` lines do.
+- **No mark** when what is around the skater could not be put back: pedestrians or traffic on, a party, a prop still on the move or in
+  his hands, a placed prop or a skate.Park piece that moved, a run that is already "not verifiable".
+- **The short start** (`replay::demo::clean_start`, renders only): the last mark at least 5 s before the clip (the trick text of the run
+  before the teleport is gone by then), from one second of pad earlier (held buttons and flicks under way); round events up to there
+  are put in at once, and the loading screen is cut.
+- **The check**: every tick of the clip is compared with the recording. One that differs ends the attempt ("DEMO render from the
+  teleport comes out otherwise at tick N: again from the map load") and the same process renders from the load as before. So a file
+  whose short start does not work costs time, not a wrong video. The camera is not in the checksum (it never was).
+- Left alone: the respawn spots (32) outlive a teleport, as in the game, so a bail in the clip that goes back to a spot from before the
+  teleport differs and takes the long way.
+@@CHECKED@@
+
 ## To repeat
 
 ```
