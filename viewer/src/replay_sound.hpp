@@ -7,9 +7,9 @@
 // playhead's place (at the recorded ticks' own pace: Online Speed runs 61.5 a second, the editor plays 60; times the editor's speed,
 // so slow motion is slower and deeper; at the volume the SFX slider has now); the held game's world voices are gated off meanwhile
 // (main.cpp set_world_open). Music and the world ambience are not recorded (the engine's host sources): they play on live.
-// A demo / saved replay loaded from its file (2026-12-24): files keep no sound, so a headless copy re-runs the ride (as Render Video
-// does) and hands over what it sounded like (save / load, --render-sound): the editor plays that one instead. Quick Export takes its
-// sound track from the same places (between). HOST: scrubbing and reverse are silent.
+// A saved replay (2026-12-24) carries its ride's sound (cut / save / load); a demo file and an older replay hold none, so a headless
+// copy re-runs the ride (as Render Video does) and hands over what it sounded like (--render-sound). The editor plays that one instead.
+// Quick Export takes its sound track from the same places (between). HOST: scrubbing and reverse are silent.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -34,6 +34,7 @@ public:
     // shortcut: 5 min 10 s of stereo PCM16 (~60 MB once the game records) whatever the footage's length (2 min unless an F9 clip
     // runs); size it from the recorder's capacity if the memory matters.
     static constexpr std::size_t kSpan = 48000u * 310u;
+    static constexpr std::uint64_t kMaxFrames = 48000ull * 3600; // the longest a file may hold (an hour, 691 MB)
     explicit ReplaySoundTrack(std::size_t span = kSpan) : span_(span) {}
 
     // A captured replay frame of history tick `tick` at `now`, with the SFX slider at `sfx`.
@@ -69,7 +70,20 @@ public:
     // end so far.
     void append(const std::int16_t* lr, std::size_t frames) { write(hi_, lr, frames, 2); }
     void mark_at(std::uint64_t tick, double at, float sfx) { if (marks_.empty() || tick > marks_.back().tick) marks_.push_back({tick, at, sfx}); }
-    // A whole recording to and from a file: a re-run's, handed to the game that asked for it (the same build: no version kept).
+    // The part of the recording from history tick `from` to `to` as one of its own; none where there is no sound.
+    std::optional<ReplaySoundTrack> cut(std::uint64_t from, std::uint64_t to) const {
+        const auto a = std::lower_bound(marks_.begin(), marks_.end(), from, [](const Mark& m, std::uint64_t t) { return m.tick < t; });
+        const auto b = std::upper_bound(marks_.begin(), marks_.end(), to, [](std::uint64_t t, const Mark& m) { return t < m.tick; });
+        if (ring_.empty() || b - a < 2) return std::nullopt;
+        const double start = std::floor(a->at);
+        std::vector<std::int16_t> pcm(static_cast<std::size_t>((b - 1)->at - start + kRate / 60.0) * 2);
+        read(start, 1.0, 1.f, pcm.data(), pcm.size() / 2);
+        ReplaySoundTrack out(pcm.size() / 2);
+        out.append(pcm.data(), pcm.size() / 2);
+        for (auto m = a; m != b; ++m) out.marks_.push_back({m->tick, m->at - start, m->sfx});
+        return out;
+    }
+    // A whole recording to and from a file. What is read may be a stranger's: everything in it is checked.
     void save(std::ostream& out) const {
         const auto put = [&](const auto& v) { out.write(reinterpret_cast<const char*>(&v), sizeof v); };
         const std::uint64_t marks = marks_.size(), frames = static_cast<std::uint64_t>(hi_);
@@ -82,11 +96,12 @@ public:
     static std::optional<ReplaySoundTrack> load(std::istream& in) {
         std::uint64_t marks = 0, frames = 0;
         const auto get = [&](auto& v) { return static_cast<bool>(in.read(reinterpret_cast<char*>(&v), sizeof v)); };
-        if (!get(marks) || !get(frames) || marks < 2 || frames == 0 || marks > 10'000'000 || frames > 48000ull * 7200) return std::nullopt;
+        if (!get(marks) || !get(frames) || marks < 2 || frames == 0 || marks > 10'000'000 || frames > kMaxFrames) return std::nullopt;
         ReplaySoundTrack t(static_cast<std::size_t>(frames));
         for (std::uint64_t i = 0; i < marks; ++i) {
             Mark m{};
-            if (!get(m.tick) || !get(m.at) || !get(m.sfx)) return std::nullopt;
+            if (!get(m.tick) || !get(m.at) || !get(m.sfx) || !(m.at >= (i ? t.marks_.back().at : 0.0) && m.at <= static_cast<double>(frames) + kRate) ||
+                (i && m.tick <= t.marks_.back().tick) || !(m.sfx >= 0.f && m.sfx <= 1.f)) return std::nullopt;
             t.marks_.push_back(m);
         }
         t.ring_.resize(static_cast<std::size_t>(frames) * 2);
@@ -181,6 +196,11 @@ public:
     void mark(std::uint64_t tick, float sfx) { std::lock_guard lock(mutex_); track_.mark(tick, seconds(), sfx); }
     // A loaded demo's / replay's own sound (its re-run's), none until it is there and once the editor is on this game's recording again.
     void set_loaded(std::optional<ReplaySoundTrack> track) { std::lock_guard lock(mutex_); loaded_ = std::move(track); playing_ = false; export_read_.reset(); }
+    // The shown ride's sound to save with it (`loaded`: a loaded file's, as follow).
+    std::optional<ReplaySoundTrack> cut(std::uint64_t from, std::uint64_t to, bool loaded) const {
+        std::lock_guard lock(mutex_);
+        return loaded ? loaded_ ? loaded_->cut(from, to) : std::nullopt : track_.cut(from, to);
+    }
     // The main loop, every frame: the editor's playhead (history tick), else none; the speed it plays at (1 = as recorded; 0: it does not
     // play); whether it shows a loaded file; the SFX slider now. True while the output should be there (the editor is up).
     bool follow(std::optional<double> tick, double speed = 0.0, bool loaded = false, float sfx = 1.f) {
@@ -219,7 +239,7 @@ public:
     }
 
 private:
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
     ReplaySoundTrack track_;                 // this game's own recording
     std::optional<ReplaySoundTrack> loaded_; // a loaded file's
     bool show_loaded_{};

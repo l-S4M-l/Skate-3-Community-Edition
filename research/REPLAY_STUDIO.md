@@ -201,11 +201,16 @@ the whole edit (not keyed), saved in the edit (`"graphics"` in the edit JSON, `s
   clock, each frame's history tick marked on it. Music and the world ambience are not in it: they play on live in the editor.
 - Both editors play it while they play, at their speed (`EditorHost::play_speed`: the take's Speed clips, the Advanced Editor's speed track,
   5 to 400 %): slow motion is slower and deeper, as a tape. Paused, scrubbed, reversed: silent (HOST choice).
-- A demo or saved replay loaded from its file: files hold no sound, so a hidden copy of the game re-runs the ride (the way Render Video
-  does, 320 x 180, below normal priority) and writes what it sounded like with each tick's place (`--render-sound FILE`, voices only). The
-  editor takes it over when the copy ends; until then the ride is silent. Leaving the editor, another file, Render Video or Validate stop the
-  copy (it starts again after the last two). No file format changed: old demos and replays get sound too. A ride that does not re-run as it
-  was recorded sounds as its re-run (as its Render Video does).
+- A saved replay (.s3replay) carries its ride's sound: `sound.xph`, the ring's part of it without loss, packed by Windows' fast XPRESS
+  (about 6 MB a minute, 0.1 s for two minutes; 11.5 MB a minute unpacked). It is there at once and is the ride's own. An older game opens
+  such a file as before and ignores it.
+- A demo file and a replay saved before 2026-12-24 hold no sound: a hidden copy of the game re-runs the ride (the way Render Video does,
+  320 x 180, below normal priority) and writes what it sounded like with each tick's place (`--render-sound FILE`, voices only). The editor
+  takes it over when the copy ends; until then the ride is silent, and the first Quick Export press says so (the second one exports without).
+  Saving the replay again keeps it. The copy runs every tick from the map load, so a clip from late in a long session takes minutes. No copy:
+  a file marked unverifiable (its re-run is another ride), less than 6 GB of free memory. A re-run that differs from the recording is used,
+  with a line saying it may not match. Leaving the editor, another file, Render Video or Validate stop the copy (it starts again after the
+  last two).
 - Quick Export: each video frame takes the sound between its own playhead and the next one's (`ReplaySound::between`), so the speed track's
   slow motion is in it. No music or ambience (Render Video has them, and there slow motion keeps each sound's own pitch: the game
   itself runs slower).

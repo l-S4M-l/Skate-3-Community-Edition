@@ -187,7 +187,7 @@ public:
             studio->links.exit = [this] { exit_ = true; };
             studio->links.normal_editor = [this] { to_normal_ = true; };
             studio->links.host_message = [this]() -> std::string { return model.take_message ? model.take_message() : std::string(); };
-            studio->links.game_overhaul = [this] { return studio_play::overhaul_settings_of(graphics_.game()); };
+            studio->links.game_overhaul = [this] { return studio_play::game_overhaul_settings(graphics_.game()); };
         }
     }
     // ==== replay studio ==== the Advanced Editor on this recording even while it is closed (Save Replay from the normal editor saves

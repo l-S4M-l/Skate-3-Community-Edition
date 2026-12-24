@@ -119,6 +119,20 @@ int main() {
         auto back = audio::ReplaySoundTrack::load(file);
         expect(back && back->clock_at(400.0) == made.clock_at(400.0), "and read back, its ticks in place");
         if (!back) return 1;
+        // the part of it a saved replay carries: ticks 200..300, each sound still at its tick; a file with its marks out of order is refused
+        const auto piece = made.cut(200, 300);
+        expect(piece && piece->clock_at(200.0) == 0.0 && !piece->clock_at(199.0) && !piece->clock_at(301.0) && piece->clock_at(300.0) == 80000.0, "a cut holds its own ticks, from its own start");
+        if (piece) {
+            std::int16_t from_whole[64]{}, from_piece[64]{};
+            made.read(*made.clock_at(250.0), 1.0, 1.f, from_whole, 32);
+            piece->read(*piece->clock_at(250.0), 1.0, 1.f, from_piece, 32);
+            expect(std::equal(std::begin(from_whole), std::end(from_whole), std::begin(from_piece)), "and sounds the same at a tick");
+        }
+        expect(!made.cut(5000, 6000) && !audio::ReplaySoundTrack().cut(0, 100), "no sound there, no cut");
+        auto wrong = bytes;
+        std::swap_ranges(wrong.begin() + 16, wrong.begin() + 24, wrong.begin() + 36); // the first two marks' ticks
+        std::istringstream mixed(wrong, std::ios::binary);
+        expect(!audio::ReplaySoundTrack::load(mixed), "marks out of order are refused");
         auto& sound = audio::ReplaySound::get();
         const auto rises = [](const std::vector<std::int16_t>& v) { int n = 0; for (std::size_t i = 2; i < v.size(); i += 2) n += v[i - 2] < 0 && v[i] >= 0; return n; };
         const auto loud = [](const std::vector<std::int16_t>& v) { for (const auto s : v) if (s) return true; return false; };

@@ -79,15 +79,10 @@ inline assets::HostGraphics host_graphics_for(const studio::Graphics& g, assets:
     }
     return h;
 }
-// The game's settings as an edit's (the Graphics tab's "On" starts from them).
+// Engine settings as an edit's.
 inline studio::OverhaulSettings overhaul_settings_of(const assets::HostGraphics& h) {
     studio::OverhaulSettings s;
     s.more.emplace();
-    { // the overhaul is off in the game: the mod's own defaults
-        auto off = host_graphics_for({studio::OverhaulMode::off, {}, {}}, h);
-        off.weather = h.weather; off.weather_intensity = h.weather_intensity; off.weather_wetness = h.weather_wetness; off.weather_off = h.weather_off;
-        if (off == h) return s;
-    }
     s.dynamic_lighting = h.dynamic_lighting; s.dynamic_shadows = h.dynamic_shadows; s.sky_lighting = h.sky_lighting;
     s.live_reflections = h.live_reflections; s.subsurface_skin = h.subsurface_skin; s.surface_detail = h.surface_detail;
     s.ambient_occlusion = h.ambient_occlusion; s.neon_indicators = h.neon_indicators; s.scene_refinements = h.scene_refinements;
@@ -106,6 +101,15 @@ inline studio::OverhaulSettings overhaul_settings_of(const assets::HostGraphics&
     x.water_fine_waves = h.water_fine_waves; x.water_shore_foam = h.water_shore_foam; x.water_caustics = h.water_caustics;
     x.water_glitter = h.water_glitter; x.water_whitecaps = h.water_whitecaps; x.water_crest_light = h.water_crest_light;
     return s;
+}
+// The game's own as an edit's (the Graphics tab's "On" starts from them); with the overhaul off in the game: the mod's defaults.
+inline studio::OverhaulSettings game_overhaul_settings(const assets::HostGraphics& h) {
+    auto off = host_graphics_for({studio::OverhaulMode::off, {}, {}}, h);
+    off.weather = h.weather; off.weather_intensity = h.weather_intensity; off.weather_wetness = h.weather_wetness; off.weather_off = h.weather_off;
+    if (!(off == h)) return overhaul_settings_of(h);
+    studio::OverhaulSettings defaults;
+    defaults.more.emplace();
+    return defaults;
 }
 // Holds an edit's Graphics Overhaul over the game's while it shows (the editor's picture, a render's frames) and gives the game its
 // own back afterwards.

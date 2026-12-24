@@ -240,6 +240,7 @@ private:
     ExportSettings export_settings_;
     std::optional<ExportSettings> export_start_;
     bool exporting_ = false, export_complete_ = false, export_cancel_ = false;
+    bool export_silent_ok_ = false; // told that the sound is still being made: the next press exports without it
     double export_t_ = 0.0;
     std::uint64_t export_frames_ = 0;
     void begin_export();

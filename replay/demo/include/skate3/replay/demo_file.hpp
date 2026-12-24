@@ -184,8 +184,9 @@ inline void write_teleport(std::ostream& out, const Teleport& t);
 // demo_file.cpp: the ticks' binary form (only what changed), LZMS packing (Windows' Compression API), and a whole v2 file.
 std::vector<std::uint8_t> encode_rows(std::span<const Row> rows, const std::optional<std::pair<std::uint64_t, std::uint64_t>>& clip, std::uint64_t checks_every);
 std::vector<Row> decode_rows(std::span<const std::uint8_t> raw);
-std::vector<std::uint8_t> pack(std::span<const std::uint8_t> raw);
-std::vector<std::uint8_t> unpack(std::span<const std::uint8_t> packed, std::size_t raw_size);
+// `fast`: XPRESS with Huffman instead of LZMS, for a saved replay's sound (two minutes, 23 MB: 13 MB in 0.1 s; LZMS 11 MB in 5 s).
+std::vector<std::uint8_t> pack(std::span<const std::uint8_t> raw, bool fast = false);
+std::vector<std::uint8_t> unpack(std::span<const std::uint8_t> packed, std::size_t raw_size, bool fast = false);
 // A v2 file: the header (its clip, checks and unverifiable lines included), the events before the last row, the ticks, the
 // presentation track (may be empty). Written to <path>.part and renamed: a file appears whole or not at all.
 // `seal`: end it with the seal line (only when this build has the key).
