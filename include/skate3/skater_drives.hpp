@@ -13,6 +13,7 @@ struct SkaterDriveSettings {
     bool enabled{};
     std::array<std::uint32_t,2> strength{};
     std::array<std::array<std::uint32_t,2>,24> collision_strength{};
+    float skate1_tick{}; // above 0: modes 3 and 4 give way as in Skate 1 (skate1_drives.hpp); the length of a tick
 };
 SkaterDriveSettings skater_drive_settings(const SkaterProfile&, const SkaterSpawnOps&);
 struct SkaterBoneDriveDynamics {

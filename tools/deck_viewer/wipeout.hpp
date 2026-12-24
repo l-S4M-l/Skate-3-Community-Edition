@@ -161,9 +161,11 @@ struct RequestInput {
     float animation_up_y{};
     std::uint32_t category{};
     bool skate2 = false; // S2 82334668: a boardslide that stalls on a rail (10) is a fall, and the get-off button does not end a grind
+    bool skate1 = false; // S1 826A17C8: any reason is a fall, nobody runs it out
 };
 // 82DB9188: count reflects individual triggers, not unique reasons.
 inline bool requests_runout(const Requests& s, const RequestInput& f) {
+    if (f.skate1) return false;
     return (s.count == 1 && (s.reasons[2] || s.reasons[24] || (s.reasons[10] && !f.skate2)) && (f.flags_2468 & (1u << 5)) == 0u &&
             (f.flags_2476 & (1u << 26)) == 0u && std::fabs(f.animation_up_y) > bits(0x3F4F5C29u)) ||
            (!f.skate2 && (f.flags_2484 & (1u << 12)) != 0u && f.category == 400u);
@@ -225,6 +227,7 @@ struct Settings {
     GroundSettings ground;
     AirSettings air;
     float lean_contact_y{};
+    bool skate1 = false; // S1 826A0A38: a flip not caught yet does not lower what the body bears on the ground
 };
 
 namespace detail {
@@ -283,7 +286,7 @@ inline void check_ground(Requests& state, const Settings& s, const Mode& mode, c
     if (state.cooldown > 0.f) { state.cooldown -= f.timestep; return; }
     const auto& g = s.ground;
     const float vehicle = f.group_8 ? g.vehicle_scalar : 1.f;
-    const float trick = (f.flags_2472 & (1u << 15)) != 0u ? bits(0x3E99999Au) : 1.f;
+    const float trick = !s.skate1 && (f.flags_2472 & (1u << 15)) != 0u ? bits(0x3E99999Au) : 1.f;
     const float skitch = (f.flags_2476 & 8u) != 0u ? g.skitch_scalar : 1.f;
     const float arms = (f.flags_2476 & 8u) != 0u ? g.skitch_arms_scalar : 1.f;
     const float skater = (f.flags_2472 & (1u << 28)) == 0u && f.maximum_skater_force > 0.f ? g.skater_scalar : 1.f;

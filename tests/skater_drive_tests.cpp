@@ -17,6 +17,9 @@ SkaterDriveSettings settings(){SkaterDriveSettings s;s.enabled=true;s.strength={
     s.transition={0,u(4),0,u(10),u(100),0,0,u(4),0,u(10),u(100),0};s.transition_calls=u(15);return s;}
 void dynamics(){
     const auto ops=reference_skater_spawn_candidate();const auto s=settings();SkaterBoneDriveDynamics d;
+    {auto first=s;first.skate1_tick=1.f/60.f;SkaterBoneDriveDynamics a,b; // Skate 1: only a limb that gives way has its own drive
+        for(auto mode:{0u,1u,2u,5u}){a.mode=b.mode=mode;enable_skater_bone_drive(a,0,u(.75f),s,ops);enable_skater_bone_drive(b,0,u(.75f),first,ops);require(a.channels==b.channels,"Skate 1 holds a limb as Skate 3");}
+        b.mode=4;enable_skater_bone_drive(b,0,u(.75f),first,ops);require(b.channels[0][3]==0&&b.channels[0][7]==0,"A limp limb gets Skate 1's soft drive");}
     for(auto mode:{0u,1u,2u,3u,4u,5u}){d.mode=mode;enable_skater_bone_drive(d,0,u(.75f),s,ops);require(d.channels[0][3]==(mode==3||mode==4?1u:2u),"Native drive type selector");}
     d={};d.mode=2;enable_skater_bone_drive(d,0,one,s,ops);require(d.channels[0][0]==0&&d.channels[0][2]==0&&d.channels[0][3]==2,"Constructor LOCAL mode2 has zero linear response");
     d.mode=3;enable_skater_bone_drive(d,0,u(.5f),s,ops);require(f(d.channels[0][4])==3&&f(d.channels[0][5])==200,"Collision angular spring and native damping");

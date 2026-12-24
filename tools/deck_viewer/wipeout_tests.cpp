@@ -80,6 +80,8 @@ void a_single_closing_request_runs_out() {
     check(!wo::requests_runout({}, grinding), "the get-off button does nothing in Skate 2's grind");
     grinding.skate2 = false;
     check(wo::requests_runout({}, grinding), "and steps off in Skate 3's");
+    grinding.skate1 = true;
+    check(!wo::requests_runout({}, grinding) && !wo::requests_runout(stall, grinding) && wo::requests_wipeout(stall, grinding), "Skate 1 knows no running it out");
 }
 // tests.rs: the cooldown has the native initial and teleport lifetimes; GroundAnimation checks run during it.
 void cooldown_lifetimes_and_ground_animation_extra_checks() {

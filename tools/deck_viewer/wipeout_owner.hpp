@@ -7,6 +7,7 @@
 // the live-skater word transfers and the update order of the reference owners.
 // HOST items (no producer in the viewer) are marked HOST where they are read.
 #include "wipeout.hpp"
+#include "skate1_wipeout.hpp"
 #include "skeleton_feedback.hpp"
 #include "air_trajectory.hpp"
 #include "foot_ik.hpp"
@@ -44,7 +45,8 @@ struct BoneInputs {
 
 // ============================================================ stock settings
 struct StockSettings {
-    bool skate2 = false;                  // Skate 2's fall (S2 82B621C8, 82B62610): `advance_skate2`
+    bool skate2 = false;                  // Skate 2's fall (S2 82B621C8, 82B62610): `advance_skate2`; Skate 1's starts the same way (S1 8268DF60)
+    bool skate1 = false;                  // and goes on as `advance_skate1` (S1 8268E220)
     wo::Settings requests;                // physics_wipeout/default (wipeout/settings.rs)
     std::array<wo::Mode, 5> modes{};      // physics_mode easy..test
     wo::GrindPostSettings grind_post;     // physics_wipeout layout 164..212
@@ -72,7 +74,8 @@ struct StockSettings {
     static StockSettings load(const anim::StockCollections& d, const BoneInputs& bones) {
         StockSettings s;
         const auto w = [&](const char* name) { return d.real("physics_wipeout", "default", name); };
-        s.skate2 = d.physics_set() == PhysicsSet::skate2;
+        s.skate2 = d.physics_set() != PhysicsSet::skate3;
+        s.skate1 = s.requests.skate1 = d.physics_set() == PhysicsSet::skate1;
         auto& g = s.requests.ground;
         g.vehicle_scalar = w("Wipeout_GroundVehicleScalar");
         g.vehicle_contact = w("Wipeout_GroundVehicleContact");
@@ -215,7 +218,8 @@ struct StockSettings {
         };
         auto& fs = s.feedback;
         fs.response = {c("Hash_FBF5CD7734E8AE5A"), c("Hash_AD7ECC44569EBEF9"), c("Hash_06C10E1F5E1B4730"), c("Hash_1430BD50F0A33475")};
-        fs.small_object_mass = d.real("physics_skeleton", "default", "SmallObjectMassThreshold");
+        fs.skate1 = s.skate1;
+        fs.small_object_mass = s.skate1 ? 0.f : d.real("physics_skeleton", "default", "SmallObjectMassThreshold"); // Skate 1 asks for no mass (8266B370)
         fs.ground_plane_max_distance = c("GroundPlaneMaxDist");
         fs.ground_plane_max_angle = c("GroundPlaneMaxAngle");
         fs.skater_scalar = c("SkaterSkeletonScalar");
@@ -554,7 +558,9 @@ struct Processed {
     V walking_velocity_944{};            // the completed on-foot tick's walking velocity, read under 2488 bit 21
     V living_world_push_1520{};          // Processed+0x5F0: the takedown's unit direction (Actor ExternalPlayerImpulse), read under 2468 bit 2
     std::int32_t jump_fix_frames{};      // Player1308
-    wo::RequestInput request_input(bool skate2) const { return {flags_2468, flags_2476, flags_2480, flags_2484, up_544[1], category_2512, skate2}; }
+    wo::RequestInput request_input(const StockSettings& s) const {
+        return {flags_2468, flags_2476, flags_2480, flags_2484, up_544[1], category_2512, s.skate2, s.skate1};
+    }
 };
 
 // wipeout/observations.rs Frame from the completed owners.
@@ -790,7 +796,15 @@ inline void set_target_drive(research::SkaterAssembly& a, std::size_t offset, co
     a.drives.target_parameters[0][offset + 3] = 1u; // RetailDriveType::SoftDrive
 }
 inline void set_linear_root(const Owner& o, research::SkaterAssembly& a, float weight) { set_target_drive(a, 0, wo::linear_root(o.s.drives, weight)); }
-inline void set_angular_root(const Owner& o, research::SkaterAssembly& a, float weight) { set_target_drive(a, 4, wo::angular_root(o.s.drives, weight)); }
+inline void set_angular_root(const Owner& o, research::SkaterAssembly& a, float weight) {
+    if (o.s.skate1) { // S1 826849A0: the same soft drive as the limbs', its spring (HookSoftDsp) is 3600
+        if (o.s.drives.hook_spring != 3600.f) throw std::runtime_error("Skate 1's hook spring is not 3600");
+        const auto drive = skate1::soft_drive(weight, wo::kDt, o.s.drives.hook_strength);
+        std::copy(drive.begin(), drive.end(), a.drives.target_parameters[0].begin() + 4);
+        return;
+    }
+    set_target_drive(a, 4, wo::angular_root(o.s.drives, weight));
+}
 
 struct EnterContext {
     research::DeckLab* lab{};
@@ -884,15 +898,22 @@ struct AdvanceContext {
     std::array<Frame, 24> animation_parts{}; // the mapped animation volumes (record / Skeleton12624 from ProcessData)
     Frame animation_to_world_input = rf::kIdentity; // the root at ProcessInput (control_ground)
     std::function<std::array<Frame, 24>()> first_tick_drive_frames; // GeneralUpdate IK at Processed2664 == 0
+    std::function<void()> root_on_board;    // Skate 1: `roots` as while riding (82676FA8 calls UpdateRootTransforms 826770D0)
     std::array<Frame, 24> drive_frames{};   // out: the frames the drives consumed (Skeleton12624)
 };
+inline wo::RagdollStrengths drive_strengths(const Owner& o, const Processed& p, const wo::WeightOutput& weight) {
+    return wo::ragdoll_strengths(o.s.drives, {weight.start, weight.end, weight.controlled, (p.flags_2484 & 0x20u) != 0u ? weight.extra : 0.f,
+                                              (p.flags_2484 & 0x10u) != 0u ? weight.extra : 0.f});
+}
 // Skeleton::UpdateWipeout 82BDFA88 on the live owners.
-inline void update_skeleton(Owner& o, AdvanceContext& c, const wo::WeightOutput& weight) {
+inline void update_skeleton(Owner& o, AdvanceContext& c, const wo::RagdollStrengths& strengths) {
     auto& a = *c.actor;
     const auto& p = c.p;
     auto& roots = *c.roots;
     roots.initialize_heading = false;
-    const auto r = o.s.skate2 ? wo::update_roots_skate2(roots.animation_to_world, c.physical_com)
+    if (o.s.skate1) c.root_on_board();
+    const auto r = o.s.skate1   ? wo::WipeoutRoots{roots.animation_to_world, roots.world_to_animation}
+                   : o.s.skate2 ? wo::update_roots_skate2(roots.animation_to_world, c.physical_com)
                               : wo::update_roots(c.animation_parts[23], frame_of(a.record.pose[23]), vec_of(a.record.velocities[23]),
                                                  c.physical_com, p.com_velocity_608, p.state_timer_2664);
     roots.animation_to_world = r.animation_to_world;
@@ -907,9 +928,6 @@ inline void update_skeleton(Owner& o, AdvanceContext& c, const wo::WeightOutput&
     o.com_lift.update(r.animation_to_world, c.physical_com, 0.f);
     c.drive_frames = p.state_timer_2664 == 0.f && c.first_tick_drive_frames ? c.first_tick_drive_frames() : c.animation_parts;
     // UpdateRagdoll 82BEB0C8 on the animation-volume buffer.
-    const auto strengths = wo::ragdoll_strengths(o.s.drives, {weight.start, weight.end, weight.controlled,
-                                                              (p.flags_2484 & 0x20u) != 0u ? weight.extra : 0.f,
-                                                              (p.flags_2484 & 0x10u) != 0u ? weight.extra : 0.f});
     const auto ops = research::reference_skater_spawn_candidate();
     std::array<research::PoseWords, 24> pose{}, inverses{};
     for (std::size_t part = 0; part < 24; ++part) pose[part] = words_of(c.drive_frames[part]);
@@ -967,6 +985,18 @@ inline void limit_online_turn(Owner& o) {
         ++o.turn_bail_limited;
     }
 }
+// Skate 1's whole WipeoutGround update, S1 8268E220: the drives to the root and to the bail clip fade out. The stick does nothing.
+inline void advance_skate1(Owner& o, AdvanceContext& c) {
+    auto& s = o.state;
+    s.velocity = c.p.com_velocity_608;
+    s.time += c.p.timestep_2604;
+    s.predicted_time = 0.f; // HOST: Skate 1 has one pose for a fall (W_PREPCON); Skate 3's bracing pose, shown just before the ground, is its nearest
+    set_angular_root(o, *c.actor, skate1::time_left(o.s.weights.remove_target_time, s.time));
+    update_skeleton(o, c, skate1::fall_strengths(o.s.drives, o.s.weights.remove_drives_time, s.time));
+    skate1::manage_recovery(s, c.p.flags_2468, c.p.flags_2472, o.s.recovery);
+    limit_online_turn(o);
+    s.request_teleport |= s.teleport_pending; // ==== online ==== the round's limit; Skate 1 has no fade to wait for
+}
 // Skate 2's whole WipeoutGround update, S2 82B62610: in the air the stick turns the body, and that is all. None of Skate 3's bail
 // poses, rolling, push off the ground, drift, slow steering or water.
 inline void advance_skate2(Owner& o, AdvanceContext& c) {
@@ -982,7 +1012,7 @@ inline void advance_skate2(Owner& o, AdvanceContext& c) {
     const auto weight = wo::update_weights(s, o.s.weights, contact, steered, p.flags_2472, {});
     write_skeleton(a, sk);
     set_angular_root(o, a, weight.target_weight);
-    update_skeleton(o, c, weight);
+    update_skeleton(o, c, drive_strengths(o, p, weight));
     if (s.move_board && s.board_move_frames < 21u)
         throw std::logic_error("HOST: the wipeout board offset force needs a MoveBoard producer (S2 Processed2248 bit 13)");
     wo::manage_recovery_skate2(s, p.flags_2468, p.flags_2472, p.flags_2484, p.timestep_2604, o.s.recovery);
@@ -991,6 +1021,7 @@ inline void advance_skate2(Owner& o, AdvanceContext& c) {
 }
 // update.rs: the complete Wipeout300 update order 82D3B9C8.
 inline void advance(Owner& o, AdvanceContext& c) {
+    if (o.s.skate1) return advance_skate1(o, c);
     if (o.s.skate2) return advance_skate2(o, c);
     auto& a = *c.actor;
     const auto& p = c.p;
@@ -1057,7 +1088,7 @@ inline void advance(Owner& o, AdvanceContext& c) {
     write_skeleton(a, sk);
     // ground steering update(0, SteeringTiltBlending): the graph skater's wipeout phase (truck targets zeroed at Enter).
     set_angular_root(o, a, weight.target_weight);
-    update_skeleton(o, c, weight);
+    update_skeleton(o, c, drive_strengths(o, p, weight));
     if (s.move_board && s.board_move_frames < 21u)
         throw std::logic_error("HOST: the wipeout board offset force needs a MoveBoard producer (Processed2472 bit 11)");
     wo::manage_recovery(s, p.flags_2468, p.flags_2472, p.flags_2484, p.timestep_2604, o.s.recovery);
@@ -1068,9 +1099,12 @@ inline void advance(Owner& o, AdvanceContext& c) {
 inline void post_physics(Owner& o, const research::SkaterAssembly& a) {
     wo::recovery_post_physics(o.state, vec_of(a.record.velocities[23]), vec_of(a.record.velocities[1]), o.feedback.flags.compliant, o.s.recovery);
 }
-// output.rs Fill 82D3EEE8. Skate 2 (82373C98) measures the hips against world up, not against the ground.
-inline wo::Output fill(const Owner& o, const research::SkaterAssembly& a) {
-    if (o.s.skate2) return wo::fill_output(o.state, frame_of(a.record.pose[23]), wo::response_normal({}, {}));
+// What the older games measure the hips against, in and out of a fall: Skate 2 (82373C98) world up, Skate 1 (82677EC8, 82677F20) the
+// ground direction of its reckoning, which a fall leaves as it was.
+inline V older_hips_up(const StockSettings& s, const V& ground_normal_1216) { return s.skate1 ? ground_normal_1216 : V{0.f, 1.f, 0.f, 0.f}; }
+// output.rs Fill 82D3EEE8.
+inline wo::Output fill(const Owner& o, const research::SkaterAssembly& a, const V& ground_normal_1216) {
+    if (o.s.skate2) return wo::fill_output(o.state, frame_of(a.record.pose[23]), older_hips_up(o.s, ground_normal_1216));
     const auto normal = wo::response_normal(o.feedback.flags.compliant ? std::optional<V>(o.feedback.highest_normal) : std::nullopt,
                                             o.prediction.result.valid() ? std::optional<V>(o.prediction.result.landing_normal) : std::nullopt);
     return wo::fill_output(o.state, frame_of(a.record.pose[23]), normal);

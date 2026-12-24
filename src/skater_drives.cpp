@@ -1,4 +1,5 @@
 #include "skate3/skater_drives.hpp"
+#include "skate3/skate1_drives.hpp"
 #include "skater_frames.hpp"
 #include <stdexcept>
 
@@ -54,6 +55,7 @@ void enable_skater_bone_drive(SkaterBoneDriveDynamics& d,unsigned channel,std::u
     if(d.mode>5)return; // 82BECCE4/E8, no state writes
     const auto m=machine(ops);const auto& a=s.animation[channel];
     if(d.mode!=5)d.transition_active=false;
+    if(s.skate1_tick>0.f&&(d.mode==3||d.mode==4)){d.channels[channel]=skate1::soft_channel(d.mode,f(strength),s.skate1_tick);return;}
     Params linear,angular;
     switch(d.mode){
     case 0:angular=hard(m.fmuls(a[3],frequency),m.fmuls(a[2],frequency_squared));linear=hard(m.fmuls(a[1],frequency),m.fmuls(a[0],frequency_squared));break;

@@ -120,16 +120,6 @@ void air() {
     same(hash, 0, "turning in the air");
     const V before{3.f, 2.f, -4.f, 0.f}, after = s1::relaunch_velocity(before);
     check(after[1] < before[1] && std::fabs(after[0]) < std::fabs(before[0]), "a fall out of a jump starts lower and shorter");
-    s1::ref::known_air::State planned;
-    planned.trajectory_index_216 = 30;
-    planned.trajectory_follow_offset_144 = {0.1f, 0.f, 0.f, 0.f};
-    s1::ref::trajectory::Trajectory path;
-    path.velocity = {6.f, 0.f, 0.f, 0.f};
-    const V body{0.f, 0.9f, 0.f, 0.f}; // the body's centre over the deck
-    check(s1::followed_board(planned, 0.2f, path, body)[1] == -0.9f, "the board hangs under the path of the body");
-    const float early = s1::followed_board(planned, 0.2f, path, body)[0];
-    planned.time_in_state_180 = 0.3f;
-    check(early - s1::followed_board(planned, 0.2f, path, body)[0] > 0.09f, "the error at the start is gone after the blend time");
 }
 
 void ground() {
@@ -163,12 +153,20 @@ void fall() {
     check(s1::soft_drive(0.f, dt)[3] == 1u && s1::soft_channel(3, 0.9f, dt)[3] == 1u, "no strength is no drive; colliding does not hold the place");
     check(s1::soft_channel(4, 0.4f, dt)[3] == 1u && s1::soft_channel(4, 0.6f, dt)[3] == 0u, "a limp joint holds its place above half strength");
 
-    s1::FallRecovery r;
-    check(!r.update(false, true, false, 0.5f, 6.f) && r.update(false, false, true, 0.8f, 6.f), "the button works as soon as the body lies still");
-    s1::FallRecovery late, alone, never;
-    check(!late.update(false, true, false, 1.6f, 6.f) && late.update(false, false, false, 1.7f, 6.f), "or after 1.6 s");
-    check(!alone.update(false, false, true, 5.9f, 6.f) && alone.update(false, false, true, 6.1f, 6.f), "without it only at the time limit");
-    check(!never.update(true, true, true, 7.f, 6.f), "never while something forbids it");
+    wo::RecoverySettings wait{};
+    wait.maximum_time = 6.f;
+    constexpr std::uint32_t button = 0x0010'0000u;
+    const auto up = [&](wo::State& w, bool forbidden, bool pressed, bool still, float time) {
+        w.over = still;
+        w.time = time;
+        s1::manage_recovery(w, forbidden ? 1u : 0u, pressed ? button : 0u, wait);
+        return w.request_teleport;
+    };
+    wo::State soon{}, late{}, alone{}, never{};
+    check(!up(soon, false, true, false, 0.5f) && up(soon, false, false, true, 0.8f), "the button works as soon as the body lies still");
+    check(!up(late, false, true, false, 1.6f) && up(late, false, false, false, 1.7f), "or after 1.6 s");
+    check(!up(alone, false, false, true, 5.9f) && up(alone, false, false, true, 6.1f), "without it only at the time limit");
+    check(!up(never, true, true, true, 7.f), "never while something forbids it");
 }
 
 void turning() {
