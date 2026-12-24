@@ -122,7 +122,7 @@ So 450 to 900 MB more video memory and no difference in fps (the differences are
 full" line; the stills keep their colours and show no seams.
 
 A scripted 40 s ride (`research/demo/clip_ride.txt`), twice each by turns: University 518 and 546 fps without, 520 with; DownTown 569 and 569
-without, 545 and 563 with. The longest stalls are the same with and without (they are in the game's own ticks, `host_ms`). The four nearest
+without, 545 and 563 with: about 2 to 3 %. The longest stalls are the same with and without (they are in the game's own ticks, `host_ms`). The four nearest
 100 m cells load in the background in up to 0.3 s in place of 0.05 s; the small resident copies are on the screen until then. (One University
 ride with the pack is not counted: 278 fps while four other processes of this work used the disk and the processor.)
 
