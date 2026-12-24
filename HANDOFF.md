@@ -22,6 +22,18 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 1'S PUSH ON ITS OWN CLIPS, AND A TRACE FOR THE PUMP: WRITTEN, NOT BUILT (2026-12-24, branch `s12-skate2` on `s12-skate1` 97d86cae, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; user: "add skate 1 and 2 phyics make no mistakes"; the coordinating session merges)
+- Skate 1's clips (codec 3) are decoded for the root, so its pushes no longer run on Skate 3's roots: `skate1_root_keys`, `load_set_roots` in `set_graphs.hpp`,
+  `ClipRoots::sampling` in `pose_evaluator.hpp`. Format, proof and what changes: research/ANIMATION_DECODER.md, "Skate 1's clips". This closes row 95 and the open
+  point in section 7 of research/SKATE1_PHYSICS.md (s12-skate1's file, not edited here).
+- `SKATE3_TRACE_PUMP=1` prints the crouch and the pump per tick, line for line like the Skate 2 port. How to read them: research/SKATE2_PHYSICS.md section 5.
+  `tools/physics_refs/ce_run.py` (branch `s12-refs`) takes every `SKATE3_` variable away from a run, so it must let this one through first.
+- Checked without a build of the repo (the user was playing): the root's step equals Skate 1's own machine code on all 865 clips; the changed files compile alone with the
+  project's flags; `set_graphs_tests.cpp`, compiled alone, passes with all three games.
+- NOT checked: any game run. After the build: ctest `set_graphs` (with `SKATE1_DATA` = the disc image, `SKATE2_DATA`), the stock gate, `measure.py --set skate1 --only
+  push,push-held`, then `pipe-pump` on skate2 and on the port with the traces on. Expected on skate1: first held push 0.23 0.76 1.36 1.97 2.57 3.17 3.78 4.38 m/s.
+- State: committed on `s12-skate2`, not merged, not pushed.
 SKATE 1 PHYSICS: BUILT, TESTED, RUN IN THE GAME; ONE THING OPEN THAT PLAYERS NOTICE (2026-12-24, branch `s12-skate1`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate1`; user: "add skate 1 and 2 phyics make no mistakes", "start again, only a few helpers at a time"; the coordinating
   session merges)

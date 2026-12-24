@@ -284,7 +284,7 @@ kept traces with one version of the tool (the saved Skate 3 and port tables are 
 | Push held: first push; time to 95 % | 4.71 m/s; 1.63 s | 3.67 m/s; 2.58 s | Row 48. The Skate 3 set: 4.90 m/s, 1.63 s |
 | Carve, half stick: turn | 24.4 deg/s | 27.9 | The skater's gear, not the physics: truck tightness 0.7 here (the skater's own), 0.3 in the port. `SteeringScalar_TightTrucks` 0.7 makes that 0.79 against 0.91 = 1.152 times; 24.4 becomes 28.2 |
 | Carve, full stick: radius | 3.98 m | 3.74 m | Mostly the same: the deck leans 16.1 deg here, 18.1 in the port |
-| Quarter pipe, pumped: height | 1.58 m | 1.43 m | OPEN, and not the push: both arrive at 5.16 and 5.17 m/s. It starts while he stands up, 20 to 36 ticks up the wall. Next: the height of his centre of mass over the board, tick by tick (the pump's only input that is not in the traces) |
+| Quarter pipe, pumped: height | 1.58 m | 1.43 m | OPEN, and not the push: both arrive at 5.16 and 5.17 m/s. It starts while he stands up, 20 to 36 ticks up the wall. Next: one run each with the pump printed, below |
 | Quarter pipe, rolled: height | 1.35 m | 1.31 m | OPEN, and not the push: the same arrival speeds |
 | Drop from 3.2 m: ticks, fastest fall | 44, 10.33 m/s | 46, 10.54 | INFERRED: the two programs start the fall differently; the Skate 3 set gives the same numbers as the Skate 2 set |
 | Fastest upward speed in a quick ollie, kickflip, shuvit | 2.12, 3.84, 4.44 m/s | 2.04, 3.94, 4.53 | OPEN. One tick's peak; the rise itself matches |
@@ -304,14 +304,35 @@ Speed in m/s after each tick from 211 on, the first with the foot down. State, t
 
 "Worked out" has two free numbers (the share of the hard clip and the part of a frame it starts at), fitted on Community Edition's row only and then used for
 the port's. So the port is right here, and Skate 2's own code says the same: unpacking (82C1ACD0, tables 82C1A7E0 and 82C1A380), step of the root (82B49AE0)
-and push are the code of Skate 3 (82E89770, 82E891D8, 82E88C58, 82D178D8). Only the file differs.
+and push are the code of Skate 3 (82E89770, 82E891D8, 82E88C58, 82D178D8). Between two blocks of eight frames both take the later key and do not blend
+(82B53EBC to 82B53EE8). Only the file differs.
+
+Skate 1's push has the same cause and its own clips now too: ANIMATION_DECODER.md, "Skate 1's clips".
+
+### The pumped quarter pipe: what the next run must print
+
+`SKATE3_TRACE_PUMP=1` (here) and `SKATE2_TRACE_VERT=1` (the port) print the same two lines per tick with the same names, so one run of `pipe-pump` each is
+enough. `vert crouch` is how far he wants to bend his knees, `vert pump` what the board gets out of it. The pump only runs on the ground: line the two logs up by
+`deck_y` on the flat before the pipe, then find the first tick from the foot of the pipe on where a value differs, in this order:
+
+| First to differ | Then the cause is |
+|---|---|
+| `absorption`, `ground`, `minimum`, `deck`, `player` or `surface_speed` of `vert crouch` | What goes into the crouch: that value's own source |
+| `crouch` or `disttocog` with the same inputs | The crouch itself (82BB7DA0 in Skate 3) |
+| `body_com_to_deck` with the same `disttocog` the tick before | The pose: which clips are blended for that height |
+| `height` with the same `body_com_to_deck` | The ground's direction (`normal`), so the order of the tick, row 47 |
+| `pump`, `angular` or `accel` with the same `height` | The pump's curves or the turn of the ground |
+| Nothing | Not the pump: what happens to the board after it |
+
+`disttocog` is the height the crouch asks for, `body_com_to_deck` the one the animation has, `height` the same measured along the ground's normal: the pump's
+input. `com_to_deck` at the end of `vert pump` is only here (the port's value of that name in `vert reckoning` has length 1).
 
 ### Not the same: braking by himself after 10 seconds
 
 Both games' trick graphs brake a rolling skater after 10 s without input (`NoInputBrake`: `TimeSinceLastInput` over 10). The port does (last button at tick
 466, brake at 1066, stopped 10.75 s into the roll-out). Community Edition never does, **on stock Skate 3 either** (31.8 s): `graph_skater.cpp` hands
 the graph a fixed 0. Since then the Skate 2 set gets the real time (S2 82394CCC, read in 82AA39C8; `time_since_input` in `graph_skater.cpp`; NOT BUILT yet).
-Stock Skate 3 keeps the 0 until the user decides.
+For stock Skate 3 the user has said yes; that is on the branch `idle-brake`, not here.
 
 ### Not measured
 

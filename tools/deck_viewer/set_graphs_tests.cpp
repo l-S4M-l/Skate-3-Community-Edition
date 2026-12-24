@@ -142,7 +142,7 @@ int main(int argc, char** argv) {
         // The clips' root motion: a push of Skate 2 starts along another curve and ends in the same place; nothing else of a pose changes.
         check(!viewer::load_set_roots(PhysicsSet::skate3, source->metadata()), "skate3 keeps its clips' own root");
         const auto roots = viewer::load_set_roots(PhysicsSet::skate2, source->metadata());
-        check(roots && roots->size() > 1000, "Skate 2's roots");
+        check(roots && roots->clips.size() > 1000, "Skate 2's roots");
         PoseEvaluator plain(*source), older(*source);
         older.roots = roots;
         const auto step = [&](const PoseEvaluator& e, float from, float to) {
@@ -154,9 +154,11 @@ int main(int argc, char** argv) {
         };
         const auto stock_first = step(plain, 0.f, 1.f), older_first = step(older, 0.f, 1.f);
         check(older_first[0].translation[2] > 4.f * stock_first[0].translation[2], "the push starts at once");
-        check(std::equal(older_first.begin() + 1, older_first.end(), stock_first.begin() + 1,
-                         [](const Sqt& a, const Sqt& b) { return a.rotation == b.rotation && a.translation == b.translation && a.scale == b.scale; }),
-              "the other bones stay");
+        const auto other_bones_stay = [&](const Pose& pose) {
+            return std::equal(pose.begin() + 1, pose.end(), stock_first.begin() + 1,
+                              [](const Sqt& a, const Sqt& b) { return a.rotation == b.rotation && a.translation == b.translation && a.scale == b.scale; });
+        };
+        check(other_bones_stay(older_first), "the other bones stay");
         check(std::abs(step(older, 0.f, 8.f)[0].translation[2] - step(plain, 0.f, 8.f)[0].translation[2]) < 0.02f, "the push is as long as before");
         // Ten seconds without input: he brakes by himself.
         const auto before_ten = rolling_state(source, skate2, collections, 9.9f), after_ten = rolling_state(source, skate2, collections, 10.1f);
@@ -174,6 +176,21 @@ int main(int argc, char** argv) {
                 }
             const auto brakes = rolling_state(source, skate1, collections, 10.1f);
             check(brakes.find(".NoInputBrake.") != std::string::npos, brakes.c_str());
+
+            // Its roots: this push speeds up by the same amount every frame; the packing of the later games bent it.
+            const auto first_roots = viewer::load_set_roots(PhysicsSet::skate1, source->metadata());
+            check(first_roots && first_roots->clips.size() > 800, "Skate 1's roots");
+            PoseEvaluator first(*source);
+            first.roots = first_roots;
+            const auto way = [&](const PoseEvaluator& e, float from, float to) { return step(e, from, to)[0].translation[2]; };
+            const float gain = way(first, 1.f, 2.f) - way(first, 0.f, 1.f);
+            for (float f = 2.f; f < 8.f; ++f)
+                check(gain > 0.f && std::abs(way(first, f, f + 1.f) - way(first, f - 1.f, f) - gain) < 1e-4f, "Skate 1's push speeds up evenly");
+            check(way(plain, 5.f, 6.f) < way(plain, 4.f, 5.f), "Skate 3's does not");
+            check(other_bones_stay(step(first, 0.f, 1.f)), "the other bones stay with Skate 1's roots");
+            check(std::abs(way(first, 0.f, 8.f) - way(plain, 0.f, 8.f)) < 0.02f, "Skate 1's push is as long");
+            // 7 to 8 is the edge of a block of the later games' packing, which holds the second key; Skate 1 blends there too.
+            check(way(first, 7.f, 8.f) > 0.01f && std::abs(2.f * way(first, 7.f, 7.5f) - way(first, 7.f, 8.f)) < 1e-4f, "Skate 1 blends every two frames");
         } else std::printf("SKIP Skate 1's graphs: no copy (SKATE1_DATA)\n");
         std::printf("set graphs: %zu motion states (Skate 3 %zu), %zu action states (Skate 3 %zu)\n", motion.binding.states.size(),
                     stock.motion.binding.states.size(), skate2.action.binding.states.size(), stock.action.binding.states.size());

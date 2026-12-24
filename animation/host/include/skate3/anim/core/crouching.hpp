@@ -53,4 +53,8 @@ struct State {
     Output update(const Physical& p, const Intents& intents, float dt, const Settings& s);
 };
 
+// HOST diagnostic, SKATE3_TRACE_PUMP=1: each update prints "vert crouch: ..." and each pump of a GraphSkater "vert pump: ...", with the names
+// and order of the Skate 2 Rust port's SKATE2_TRACE_VERT=1, so the two logs compare line by line (research/SKATE2_PHYSICS.md section 5).
+bool trace_pump();
+
 } // namespace skate3::anim::core::crouching

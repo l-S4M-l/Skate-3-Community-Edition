@@ -17,9 +17,6 @@ struct ClipSamples {
     std::array<std::uint32_t, 3> loop_translation_bits{};
 };
 
-// ==== skate 1 / 2 physics ==== Bone 0 (the root) alone of a bank's clips, by the clip's name there.
-using ClipRoots = std::map<std::string, ClipSamples, std::less<>>;
-
 class FrameSource {
 public:
     virtual ~FrameSource() = default;
@@ -36,6 +33,12 @@ public:
 // native decodes the second frame for both keys. VbrBlockBoundary is therefore
 // the native behaviour; Decoded reproduces the Rust reference's evaluator.
 enum class KeySampling { Decoded, VbrBlockBoundary };
+
+// ==== skate 1 / 2 physics ==== Bone 0 (the root) alone of a bank's clips, by the clip's name there, and how that game blends two keys.
+struct ClipRoots {
+    std::map<std::string, ClipSamples, std::less<>> clips;
+    KeySampling sampling{KeySampling::VbrBlockBoundary};
+};
 
 // How the ACS receives the command inputs (research/ANIMATION_GRAPH.md, "TU3
 // interpreter check of the pose path"). Immediate passes the float clip times
@@ -68,7 +71,7 @@ public:
     // ==== skate 1 / 2 physics ==== null (stock): a clip moves its root by its own keys. Else the clips named here by these.
     std::shared_ptr<const ClipRoots> roots;
 private:
-    Sqt sample_bone(const ClipSamples&, float time, std::size_t bone) const;
+    Sqt sample_bone(const ClipSamples&, float time, std::size_t bone, KeySampling sampling) const;
     const FrameSource& source_;
     KeySampling sampling_;
     CommandEncoding encoding_;
