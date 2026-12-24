@@ -289,7 +289,7 @@ void DeckLab::tick(const CollisionWorld& world){
     // triangles: the board sinks to the bed, the skater floats on the wipeout buoyancy (82BE3998); the
     // riding board (4) and the skater's other groups still land on the water and raise 82DB8120's wipeout / water flag. The island's
     // group table (InitCullingTable) is applied as the native_collision_groups_allow prefilters.
-    settings.surface_exclusions=&native_surface_culling_table();
+    settings.surface_exclusions=&native_surface_culling_table();settings.friction_by_arm=profile_.skate1_solver; // ==== skate 1 physics ====
     // ==== DMO physics ==== SkaterGround (InitWorld 82764FE8, Params at 827654A8..827654B4: assembliesPerJob 2, allowMultipleContactWrites
     // (Params +4 -> pipeline +0x390 -> job +0x2C -> TempContactBuffer +0x328C, Run 82777390 / worker 8277C68C) 1, applyObjectFixes 0; the
     // 0.0 stored at 82765540 is the SkaterSkater AssemblyAssembly pipeline's additionalPadding, not this flag) is ONE TempContactBuffer
@@ -315,8 +315,8 @@ void DeckLab::tick(const CollisionWorld& world){
         if(dispatch.buffer_exhausted&&!online_)throw std::runtime_error("Board contact buffer exhausted");}; // ==== online physics ==== online a full buffer drops the rest
     for(std::size_t i=0;i<body_count_;++i){std::vector<WorldMovingVolume> body_volumes;
         for(const auto& volume:moving)if(volume.body==i)body_volumes.push_back(volume);
-        if(!profile_.contacts_by_part)meet(body_volumes);
-        else for(const auto& volume:body_volumes)meet({&volume,1});} // ==== skate 1 physics ====
+        if(!profile_.skate1_solver)meet(body_volumes);
+        else for(const auto& volume:body_volumes)meet({&volume,1});} // ==== skate 1 physics ==== 826340B0: each part meets every triangle
     std::size_t ground_end=0;bool ground_flushed=false; // ==== DMO physics ==== the end of the SkaterGround pipeline's rows (the SkaterDmo rows follow them)
     const auto flush_ground=[&]{ // the end of the SkaterGround job: its last batch (8277C5D8's final flush)
         buffer.flush(sink,q.feature);ground_end=constraints.size();ground_flushed=true;
@@ -362,7 +362,7 @@ void DeckLab::tick(const CollisionWorld& world){
             PairQueryRecord record;GpFeatureScratch scratch;const auto limit=o.add(o.add(profile_.padding,profile_.padding),0);
             const auto result=primitive_pair_query_candidate(a,b,limit,settings.fixup,profile_.normal_threshold,record,q,&scratch);
             const ContactMaterialWords material{o.gt(ma.static_friction,mb.static_friction)?ma.static_friction:mb.static_friction,o.gt(ma.dynamic_friction,mb.dynamic_friction)?ma.dynamic_friction:mb.dynamic_friction,o.gt(mb.restitution,ma.restitution)?ma.restitution:mb.restitution};
-            for(unsigned n=0;n<result.native_return;++n){const auto contact=generate_world_contact_candidate(load(record.words,12+8*n),load(record.words,16+8*n),load(record.words,8),input_of(ia),input_of(ib),material,0,q.feature);sink(std::span(&contact,1));}
+            for(unsigned n=0;n<result.native_return;++n){const auto contact=generate_world_contact_candidate(load(record.words,12+8*n),load(record.words,16+8*n),load(record.words,8),input_of(ia),input_of(ib),material,0,q.feature,profile_.skate1_solver);sink(std::span(&contact,1));}
         };
         // Normal riding assembly groups4/5 exclude all own-board/skater pairs.
         // Keep the gate before narrowphase; posture/IK owns the deck relation.
@@ -467,6 +467,7 @@ void DeckLab::tick(const CollisionWorld& world){
 #endif
     }
 #endif
+    if(profile_.skate1_solver)for(auto& d:drives)for(unsigned k=16;k<48;++k)d.words[k]=u(.5f*f(d.words[k])); // ==== skate 1 physics ==== 82B39900, 82B3A350: a drive corrects half of what is left in a pass
     std::vector<ReactionWords> reactions(world_index+1+external_.size()+pool_size);last_solve_={constraints.size(),joints.size(),drives.size(),reactions.size()};
     for(const auto& c:constraints)for(const auto [own,other]:{std::pair{c.reaction_a,c.reaction_b},std::pair{c.reaction_b,c.reaction_a}}) // ==== living world ====
         if(own>=external_base&&own<external_base+external_.size()){auto& t=external_touches_.at(own-external_base);if(other<body_count_)t.board=true;else if(other>=actor_base&&other<actor_base+26)t.skater=true;}

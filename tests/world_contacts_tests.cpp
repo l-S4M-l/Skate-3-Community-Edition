@@ -59,6 +59,14 @@ void analytic(){
     check(f(contact.words[20])==-1&&std::fabs(f(contact.words[14])+1)<.002f&&std::fabs(f(contact.words[16])+1)<.002f,"Point velocity B minus A and tangent orientation");
     put(ba.words,8,v(0,0,0));contact=generate_world_contact_candidate(v(0,0,0),v(0,0,0),v(0,1,0),ba,bb,{},0,ops);
     check(std::fabs(f(contact.words[12])-1)<.002f&&std::fabs(f(contact.words[18])+1)<.002f,"Native X projection fallback at zero relative velocity");
+    // ==== skate 1 physics ==== the friction directions come from the arm, whatever the sliding speed: a wheel's runs along the normal and gets the fixed X
+    put(ba.words,8,v(1,0,2));contact=generate_world_contact_candidate(v(0,-.03f,0),v(0,-.03f,0),v(0,1,0),ba,bb,{},0,ops,true);
+    check(std::fabs(f(contact.words[16])-1)<.002f&&std::fabs(f(contact.words[14])-1)<.002f&&f(contact.words[20])==-1,"Skate 1: fixed friction directions under a wheel");
+    contact=generate_world_contact_candidate(v(.1f,-.03f,0),v(.1f,-.03f,0),v(0,1,0),ba,bb,{},0,ops,true);
+    check(std::fabs(f(contact.words[18])+1)<.002f&&std::fabs(f(contact.words[12])-1)<.002f,"Skate 1: friction across and along the arm");
+    ba.words[35]=1;put(bb.words,4,v(0,0,.1f));contact=generate_world_contact_candidate(v(0,0,0),v(0,0,0),v(0,1,0),ba,bb,{},0,ops,true);
+    check(std::fabs(f(contact.words[16])+1)<.002f,"Skate 1: the arm of the other body when the first cannot move");
+    ba.words[35]=4;put(ba.words,8,v(0,0,0));put(bb.words,4,v(0,0,0));
     Triangle t;t.points={Vec3{0,0,0},Vec3{0,0,4},Vec3{4,0,0}};t.has_edges=true;t.edges={0x20,0x20,0x20};t.one_sided=true;
     WorldTriangleInput tri{triangle_gp_instance(build_world_gp_triangle(t,tu3_words::crt_normal_threshold,ops),0),static_cast<std::uint16_t>(5|(9<<7))};
     WorldMovingVolume vol;vol.gp=sphere_gp_instance(v(1,.45f,1,1),u(.5f),0,0);vol.native_type=1;vol.query_box={v(0,-1,0),v(2,2,2)};

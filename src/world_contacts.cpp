@@ -162,7 +162,7 @@ void TempContactBuffer::flush(const ContactSink& sink,FeatureOps backend){
     sink(std::span(records.data(),count));flushed+=count;count=0;
 }
 UncompiledContact generate_world_contact_candidate(const V& a,const V& b,const V& normal,
-    const ContactBodyInput& body_a,const ContactBodyInput& body_b,ContactMaterialWords material,std::uint32_t tag,FeatureOps backend){
+    const ContactBodyInput& body_a,const ContactBodyInput& body_b,ContactMaterialWords material,std::uint32_t tag,FeatureOps backend,bool friction_by_arm){
     validate(backend);
     const Ops op{backend};UncompiledContact record;auto& w=record.words;
     const auto point_rate=[&](const ContactBodyInput& body,const V& point){
@@ -174,12 +174,16 @@ UncompiledContact generate_world_contact_candidate(const V& a,const V& b,const V
         return result;
     };
     const auto relative=op.vsub(point_rate(body_b,b),point_rate(body_a,a));
-    V tangent{};
-    for(unsigned k=0;k<3;++k){const auto y=(k+1)%3,z=(k+2)%3;
+    V tangent{};std::uint32_t least=0x00800000;
+    if(friction_by_arm){ // ==== skate 1 physics ==== 82634480..82634654 (8262B5C4, 82B3F618 alike): across the arm of the body that can move, from 1 cm on
+        const bool a_moves=(body_a.words[35]&4)!=0;const auto arm=op.vsub(a_moves?a:b,load((a_moves?body_a:body_b).words.data()+4));least=0x38D1B717;
+        for(unsigned k=0;k<3;++k){const auto y=(k+1)%3,z=(k+2)%3;
+            tangent[k]=op.madd(arm[z],normal[y],op.nmsub(arm[y],normal[z],0));}
+    }else for(unsigned k=0;k<3;++k){const auto y=(k+1)%3,z=(k+2)%3;
         tangent[k]=op.madd(relative[y],normal[z],op.nmsub(relative[z],normal[y],0));}
     const auto squared=op.madd(tangent[2],tangent[2],op.madd(tangent[1],tangent[1],op.madd(tangent[0],tangent[0],0)));
     std::uint32_t length=squared;
-    if(!op.ge(squared,0x00800000)){
+    if(!op.ge(squared,least)){
         V x{},z{};
         for(unsigned k=0;k<3;++k){x[k]=op.nmsub(normal[k],normal[0],k==0?one:0);z[k]=op.nmsub(normal[k],normal[2],k==2?one:0);}
         if(op.ge(op.nmsub(normal[0],normal[0],half),0x80000000u)){tangent=x;length=x[0];}
@@ -189,9 +193,10 @@ UncompiledContact generate_world_contact_candidate(const V& a,const V& b,const V
     V t0{},t1{};
     for(unsigned k=0;k<3;++k){const auto y=(k+1)%3,z=(k+2)%3;
         t0[k]=op.madd(tangent[k],inverse,0);
-        const auto cross=op.nmsub(tangent[y],normal[z],op.madd(tangent[z],normal[y],0));
+        const auto cross=friction_by_arm?op.nmsub(tangent[z],normal[y],op.madd(tangent[y],normal[z],0)):op.nmsub(tangent[y],normal[z],op.madd(tangent[z],normal[y],0));
         t1[k]=op.madd(cross,inverse,0);
     }
+    if(friction_by_arm)std::swap(t0,t1);
     store(w.data(),a);store(w.data()+4,b);store(w.data()+8,normal);
     store(w.data()+12,t0);store(w.data()+16,t1);store(w.data()+20,relative);
     w[3]=body_a.contact_id;w[7]=body_b.contact_id;w[11]=material.restitution;
@@ -288,7 +293,7 @@ WorldDispatchResult dispatch_world_triangles_candidate(std::span<const WorldTria
                 const auto slot=buffer.allocate(sink,backend.feature);
                 if(!slot){result.buffer_exhausted=true;return result;}
                 buffer.records[*slot]=generate_world_contact_candidate(load(pairs.words.data()+12+8*i),load(pairs.words.data()+16+8*i),
-                    load(pairs.words.data()+8),body,settings.world_body,material,(volume.tag<<16)|triangle.packed_surface,backend.feature);
+                    load(pairs.words.data()+8),body,settings.world_body,material,(volume.tag<<16)|triangle.packed_surface,backend.feature,settings.friction_by_arm);
                 if(buffer.last_is_duplicate(backend.feature)){--buffer.count;++result.duplicate;}
                 else ++result.published;
             }

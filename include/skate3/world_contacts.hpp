@@ -26,7 +26,8 @@ struct ContactBodyInput { BodyWords words{}; std::uint32_t contact_id{}; };
 struct ContactMaterialWords { std::uint32_t static_friction{}, dynamic_friction{}, restitution{}; };
 UncompiledContact generate_world_contact_candidate(const VectorWords& a, const VectorWords& b,
     const VectorWords& normal_b_to_a, const ContactBodyInput&, const ContactBodyInput&,
-    ContactMaterialWords, std::uint32_t tag, FeatureOps);
+    ContactMaterialWords, std::uint32_t tag, FeatureOps,
+    bool friction_by_arm = false); // ==== skate 1 physics ==== its friction directions (826340B0), not the sliding speed's
 
 // The native table stores stride at +4 and bit words at +12. Indices use
 // wrapping 32-bit multiply/add. Missing host storage throws instead of reading
@@ -59,6 +60,7 @@ struct WorldDispatchSettings {
     FixupSettings fixup;
     const WorldExclusionTable* group_exclusions{};
     const WorldExclusionTable* surface_exclusions{};
+    bool friction_by_arm{}; // ==== skate 1 physics ====
 };
 struct WorldDispatchResult {
     std::uint64_t visited{}, filtered{}, box_rejected{}, queried{}, accepted_pairs{}, published{}, duplicate{};

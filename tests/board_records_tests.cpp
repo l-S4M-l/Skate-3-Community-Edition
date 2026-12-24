@@ -38,13 +38,12 @@ void contact_order_checks(){
     DeckProfile p;std::size_t n=0;for(auto& w:p.inertia)w=seed[n++];for(auto& w:p.simulation)w=seed[n++];n+=3;
     for(auto left=seed[n++];left;--left){DeckChildInput c;c.enabled=seed[n++]!=0;for(auto& w:c.local.words)w=seed[n++];p.children.push_back(c);}
     for(auto* w:{&p.padding,&p.maximum_separation,&p.normal_threshold,&p.bend,&p.epsilon,&p.face_tolerance,&p.edgeless_tolerance})*w=seed[n++];
-    p.iterations=1;p.thins_ground_contacts=false;
+    p=skate2_deck(p);p.iterations=1;
     const auto switches=[&](bool by_part){
         CollisionAsset asset;Triangle a,b;a.points={Vec3{0,0,-9},Vec3{-9,0,0},Vec3{0,0,9}};b.points={Vec3{0,-.002f,9},Vec3{9,-.002f,0},Vec3{0,-.002f,-9}};
-        asset.triangles={a,b};const CollisionWorld world(std::move(asset));auto q=p;q.contacts_by_part=by_part;DeckLab lab(q);
-        float low=0;for(const auto& c:q.children)low=std::min(low,f(c.local.words[1]));
-        lab.reset({0,.05f-low,0});lab.tick(world);const auto& all=lab.last_contacts();unsigned count=0;
-        for(std::size_t i=1;i<all.size();++i)count+=(std::min(all[i].a.y,all[i].b.y)<-.001f)!=(std::min(all[i-1].a.y,all[i-1].b.y)<-.001f);
+        asset.triangles={a,b};const CollisionWorld world(std::move(asset));auto q=p;q.skate1_solver=by_part;DeckLab lab(q);
+        lab.reset({0,.006f,0});lab.tick(world);const auto& all=lab.last_contacts();unsigned count=0; // its skin of 7.5 mm reaches both
+        for(std::size_t i=1;i<all.size();++i)count+=(all[i].b.y<-.001f)!=(all[i-1].b.y<-.001f);
         return count;};
     check(switches(false)==1,"Skate 3 takes the contacts triangle by triangle");check(switches(true)>1,"Skate 1 takes them part by part");
 }

@@ -4482,7 +4482,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(profile_arg=="retail"){
                 const auto twist=[&]{return profile.board?profile.board->truck_twist_angle_degrees:0.f;};const float stock_twist=twist();
                 profile=skate2_deck(read_deck_profile(own.board_profile)); // (Skate 1's deck too: no balls under it, 82661EA8)
-                profile.contacts_by_part=set_of_load==PhysicsSet::skate1; // 826340B0
+                profile.skate1_solver=set_of_load==PhysicsSet::skate1;
                 if(steer_degrees==stock_twist)steer_degrees=twist();
             }
             if(skater_profile==retail_cache->skater_profile)skater_profile=own.skater_profile;
