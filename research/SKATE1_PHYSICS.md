@@ -1,7 +1,7 @@
 # Skate 1 physics on Community Edition
 
-**Built, tested and run in the game** (branch `s12-skate1`, 2026-12-24): rows 1 to 96 but for those section 5 names as not built. Rows 96 to 99
-and the board's way in a jump (section 7, "Two mistakes of ours") are written since and **not built yet**. What was measured is in section 7.
+**Built, tested and run in the game** (branch `s12-skate1`, 5f2fc43e, 2026-12-24): rows 1 to 100 but for those section 5 names as not built. What was
+measured is in section 7.
 
 What Skate 1's skating code does differently from Skate 3's (TU3), and how each difference is built behind `PhysicsSet::skate1`. The numbers are in
 `PHYSICS_THREE_GAMES_DATA.md`; Skate 2 is in `SKATE2_PHYSICS.md`. This note is about the logic no number can do.
@@ -288,6 +288,8 @@ from both sides. Four of its 270 clip names are not in Skate 3's bank; three hav
 - The scale 8268BA5C puts on the deck's spin when he touches the ground: the part's inertia, or only the older engine's units.
 - 8268C2B4 measures the board's distance from its clip before the tick, Skate 3 after it: probably only the picture.
 - Whether anything leaves the deck's drag changed before he lands (Skate 3 sets it on touch-down, 82D37560).
+- Read by one reader as the same, in the decompiled text only, and not again in the machine code (row 100 was one of these): how two materials combine; what speed a push goes for
+  (`SetCoefs`); landing data and the landing and trick flags; the frames of a grind; the heading in a powerslide.
 - Collision group 4 of the board in a grind, which Skate 1 does not set.
 - Some states of a grind or a landing leave nose and tail without collision for a few frames after a jump (8265CCD0); when exactly is not read.
 - Skate 3 hands out a damped acceleration of the body (82DE576C..57A4) that Skate 1 does not have; who reads it is not traced.
@@ -383,7 +385,7 @@ An interpreter runs the retail functions on random inputs next to the C++ (`rese
 
 ### Tests
 
-277 of 278 with the disc image as `SKATE1_DATA`. `online_places_retail` fails, as on builds without this work. **An earlier 277 of 278 was worthless for Skate 1**:
+283 of 283 with the disc image as `SKATE1_DATA`, on 5f2fc43e (`online_places_retail` too, main fixed it). **An early 277 of 278 was worthless for Skate 1**:
 `SKATE1_DATA` pointed at the folder `skate 1 data`, which holds one archive and no database, and the tests skip Skate 1 then. With the disc its graphs did not
 load at all (two ways from the feet to the board had lost their target, `prepare_skate1`). `set_graphs` now says when it skips. In a game run the
 line to look for is `PHYSICS_SET skate1`; with an unusable copy the game skates on Skate 3's and says so there.
@@ -394,20 +396,30 @@ line to look for is `PHYSICS_SET skate1`; with an unusable copy the game skates 
 
 | | Skate 1 set | Skate 2 set | Skate 3 |
 |---|---|---|---|
-| Standing ollie, 2 ticks of crouch: rise m | 0.43 | 0.42 | 0.80 |
+| Standing ollie, 2 ticks of crouch: rise m | 0.41 | 0.42 | 0.80 |
 | Standing ollie, 60 ticks: rise m | 1.16 | 1.16 | 1.16 |
-| Full left in an ollie: turned deg, fastest deg/s | 286, 502 | 275, 477 | 271, 480 |
-| Carve, full stick: radius m | 4.55 | 3.98 | 4.06 |
-| Carve, half stick: radius m | 24.3 | 17.2 | 17.1 |
+| Kickflip: rise m, up m/s, flip deg/s | 1.15, 3.9, 893 | 1.15, 3.8, 896 | 1.15, 3.8, 895 |
+| Pop shuvit: turned deg | 186 | 186 | 153 |
+| Full left in an ollie: turned deg, fastest deg/s | 285, 502 | 275, 477 | 271, 480 |
+| First held push: speed at its end m/s | 4.43 | 3.67 | |
+| Carve, full stick: radius m (speed m/s) | 4.25 (5.8) | 3.98 (7.2) | 4.06 (7.2) |
+| Carve, half stick: radius m (speed m/s) | 22.1 (5.9) | 17.2 (7.3) | 17.1 (7.3) |
 | Manual: held s, angle deg | 14.6, 14.9 | 14.6, 14.9 | 14.5, 14.9 |
-| Roll-out from 8.5 m/s: s, m | 31.8, 111 | 31.8, 111 | 31.8, 111 |
+| Hands off from 8.5 m/s: s, m (he brakes after 10 s) | 10.8, 68 | 10.8, 68 | |
+| Grind on a kerb: m/s lost per s (from m/s) | 2.80 (5.6) | 3.15 (6.8) | 3.18 (6.8) |
+| Pipe, rolled: in and out m/s | 4.05, 5.98 | 5.17, 7.64 | |
+| Pipe, pumped: in and out m/s | 4.05, 5.97 | 5.17, 7.66 | |
 
+- **None of the 24 runs falls** (5f2fc43e). The kerbs 0.5 and 1.7 m aside are touched but not locked onto.
+- The first held push is 4.38 m/s by Skate 1's own clip (`ANIMATION_DECODER.md`); it speeds up evenly, as the clip does.
+- The same input gives the Skate 1 set less speed in the carve, grind and pipe runs (slower first pushes), so those rows do not compare the games at one speed.
 - 502 deg/s in an ollie is what Skate 1's own curve gives (501).
-- A press during a push is lost (row 55): of five presses 70 ticks apart the fourth did nothing.
+- Five presses 70 ticks apart: 2.0, 3.7, 5.2, 7.3, 8.5 m/s, each one a push. On Skate 3's clips the fourth was lost (row 55: a press during a push does not count).
 
 ### The board turns by itself, and so it does on Skate 1's own code
 
-With no stick at all it turns right: 0.34 deg/s standing, 0.88 deg/s while pushing, about 1.3 deg/s on the flat before a pipe. Skate 2's set: 0.00 and 0.05.
+With no stick at all it turns right 0.24 deg/s standing (Skate 2's set 0.00). While pushing it now goes straight, 0.03 deg/s; before rows 96 to 100 it was
+0.88 there and 0.34 standing. What follows was measured before those rows.
 Single Skate 1 parts switched off, same script:
 
 | Off | standing deg/s | pushing deg/s |
@@ -436,7 +448,7 @@ Single Skate 1 parts switched off, same script:
 - So Skate 1's own code turns the same way. A fifth to a third of the turn we measured was ours: the first row that differed was the front truck's drive (row 98).
   "On its own" keeps the recorded contact points of each tick; it is not a ride in the real game.
 
-### Two mistakes of ours in every jump (found 2026-12-24, corrected, NOT BUILT)
+### Two mistakes of ours in every jump (found and corrected 2026-12-24)
 
 Skate 1 hangs the board on the path at the clip's distance from body to board (row 16). That distance was one clip pose old and turned with the physical board. Skate 1 turns
 this tick's pose with the skeleton root of the tick before (826853D8, called at 8262FC7C). Only the Skate 1 set used the value for the board. What it did, from the flips run:
@@ -446,20 +458,19 @@ this tick's pose with the skeleton root of the tick before (826853D8, called at 
 - **Pop shuvit, 10 deg short**: the board turns as far under him as on the other sets; he turns 14 deg himself. On the first tick in the air (745) the board was pulled
   back at 2.7 m/s instead of on at 5.2, touched the ground 3 ticks longer, and the touch sent him for one tick (748) into the free fall, which took the board's sideways
   speed of that tick, 1.48 m/s, for the whole jump. The air spin then turned him into it.
-- The falls below come after jumps of the same kind. INFERRED: part of them goes with it; the next measured run shows it.
+- After it (c3cfda80): kickflip 3.9 m/s up, pop shuvit 186 deg, no fall after the 360 flip.
 
-### The four falls of the 24 runs
+### The falls: a bump at a wall threw the board over (found and corrected 2026-12-24)
 
-All have reason 3 (the deck more than 1.1 rad from where it should be). Skate 1's own check, 826A1240, is the same rule. In each the board rides at an angle, its
-sideways motion stops at one x, and 4 to 8 ticks later the deck has tipped. INFERRED: it hits something at its side; what stands there was not looked up.
+Four of the first 24 runs, two after the jumps were corrected (kerb 0.5 and 1.7 m aside) and three of four falls in a 41 s ride ended the same way: a part of him
+touches a wall or kerb, the bump (tag 15, `CalcCollisionForce` 8265A128) pushes the board with 700 to 1700 N for a tick or two, the board rolls 20 to 60 degrees
+a tick, and 1 to 3 ticks after the last bump he falls with reason 3 (the deck more than 1.1 rad from where it should be, 826A1240).
 
-| Run | Stops at x | Riding at | With Skate 3's constant force put back |
-|---|---|---|---|
-| kerb 0.8 m aside | 572.7, the kerb | 4 deg | not repeated |
-| flips, after the 360 flip | 575.6, beyond the kerb | 26 deg | falls again, at the kerb (572.5), 19 deg |
-| pipe rolled, pipe pumped | 457.8 in both | 35 and 26 deg | not repeated |
-
-- So the drift is not the whole cause in the flips run: the pop shuvit before it sends him off at an angle (above).
-- The speeds in the pipe (gain 1.36 rolled, 2.04 pumped; Skate 2 set 2.45 and 2.58) belong to a crooked ride and cannot be used to judge the pumping.
-- The grind 0.5 m from the kerb, with the force put back: 1.77 s, Skate 2 set 2.07. Without it: too short to measure.
-- Kickflip and pop shuvit: traced, see above.
+- Skate 1 pushes 26 cm under the deck (`physics_collision.ForceYOffset`), the later games 5 cm. Its formula for the push is Skate 3's.
+- What was wrong: the board took the full force on that lever. Skate 1 takes force / mass (row 100), a sixth of it.
+- After it: the same bumps come at the same ticks (403; 576 and 577), and he stays on. No fall in 24 runs.
+- The 41 s ride (`research/demo/clip_long.txt`) has two falls left of four, 316 ticks on the ground instead of 1151; on the Skate 2 set, which rides another line, none:
+  - tick 402: he flies into something, 6.8 m/s before and 3.8 after (reasons 0 and 2, the blow to a body part);
+  - tick 1565: he pushes at 3.3 m/s into a fence. The bar stops the pushing foot, first from this side, then from the other, and a part of the body ends 0.610 m from its pose
+    where 0.6 is allowed (reason 18). Read for it and the same as Skate 3's: which parts count and how the distance is taken (826786F0, 82685360), which contacts count (82629C30,
+    8266B370) and the direction of the bump (8266BDF0). The limit is Skate 1's own. Whether he falls there in the real game too: OPEN, no run of it exists.

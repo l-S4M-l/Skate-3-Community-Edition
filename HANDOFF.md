@@ -22,6 +22,22 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 1 PHYSICS: BUILT, TESTED AND MEASURED; ONE FAULT FOUND AND CORRECTED (2026-12-24, branch `s12-skate1`, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-s12-skate1`; user: "add skate 1 and 2 phyics make no mistakes"; the coordinating session merges)
+- `research/SKATE1_PHYSICS.md`: 100 rows where Skate 1's skating code does something else than Skate 3's, with both addresses; section 5 where each is built, section 7 what
+  is proven and measured, section 4 what is open or only close. CE main 63fdcfcc and `s12-skate2` with Skate 1's own push clips are merged in.
+- The fault (row 100, 5f2fc43e): Skate 1 turns the board by force / mass, ours turned it by the force, six times too much on its 6 kg deck. A bump at a wall threw the board
+  over and he fell. Equal to Skate 1's machine code on 20,000 cases now; Skate 2 and 3 have the other rule and are unchanged.
+- Checked on 5f2fc43e: full Release build without errors or warnings; ctest 283 of 283 with `SKATE1_DATA` = the disc image and `SKATE2_DATA`; `stock_gate.py` against CE main
+  479a526d 21 of 21 (Skate 3 bit for bit; run on the Intel chip, which was first proven equal to the RTX on two scripts); 24 hidden pad runs on skate1, no fall; a 41 s ride on
+  skate1 (two falls, both explained in section 7) and on skate2 (none). On c3cfda80, which has the same Skate 2 code: `push`, `push-held`, `pipe`, `pipe-pump`, `grind-0.5` on skate2.
+- Skipped by themselves in the suite, so not a pass: `grind_vs_rust`, `skate_it_world`, `rwac_global_effects`, `rwac_sampledata`, `jpeg_tests` and parts of the tests that need
+  private world records or extracted Create-a-Skater files. None of them is about the older games' physics.
+- NOT checked: a player; online with it; other maps than University and San Vanelona; the real Skate 1 beside it (no recording exists).
+- OPEN: he turns 0.24 deg/s standing still with no stick (Skate 1's own solver does it too on recorded ticks); some rules were read once only (section 4).
+- Only close: poses and trick clips are Skate 3's (pushes run on Skate 1's own), the fall pose, the other skaters' planned air.
+- `SKATE1_DATA` must be the disc image. The folder `skate 1 data` has no database: tests skip Skate 1 with it and a game run is on Skate 3's physics.
+- State: committed on `s12-skate1`, not merged, not pushed. Still OFF for players: `physics_choice::in_this_build`.
 PLAYTEST 931377 (2026-12-24, CE main c3f339c2; user, about custom textures: "hurry up do it and then tell main to rebuild playtest ASAP").
   Replaces 148180 (entry below), from which it differs only by the item pictures' placement.
 - build-dist\playtest refreshed in place, signed (build-dist\sce-release-931377.sig). Notes since v.0.5.1: build-dist\discord-931377.md (two
@@ -154,28 +170,6 @@ SKATE 1'S PUSH ON ITS OWN CLIPS, AND A TRACE FOR THE PUMP: WRITTEN, NOT BUILT (2
 - NOT checked: any game run. After the build: ctest `set_graphs` (with `SKATE1_DATA` = the disc image, `SKATE2_DATA`), the stock gate, `measure.py --set skate1 --only
   push,push-held`, then `pipe-pump` on skate2 and on the port with the traces on. Expected on skate1: first held push 0.23 0.76 1.36 1.97 2.57 3.17 3.78 4.38 m/s.
 - State: committed on `s12-skate2`, not merged, not pushed.
-SKATE 1 PHYSICS: THE DRIFT IS SKATE 1'S OWN; FOUR THINGS WRITTEN SINCE THE LAST BUILD, NOT BUILT (2026-12-24, branch `s12-skate1`, worktree
-  `.CLAUDE WORKSPACES\skate3-ce-s12-skate1`; user: "add skate 1 and 2 phyics make no mistakes", "start again, only a few helpers at a time"; the coordinating
-  session merges)
-- The board turns by itself on Skate 1's own machine code too: recorded ticks put through its solver give 0.116 deg/s standing and 0.408 rolling, ours now the same to
-  1.5e-5 (section 7). A fifth to a third of what was measured in the game was ours: Skate 1 halves every drive (row 98). Skate 3's constant force stays out.
-- NOT BUILT: rows 96 to 99 (one switch, `DeckProfile::skate1_solver`) and the board's way in a jump (`GraphSkater::record_com_to_deck`), a mistake of ours that made the
-  board jump aside in flips and sent the pop shuvit off at an angle. Checked without the build: `world_contacts_tests`, `board_records_tests`, `skate1_tests` compiled on
-  their own and pass; `main.cpp` and `graph_skater.cpp` pass the compiler's syntax check.
-- NEXT, on the coordinator's word: build, suite with both older games, `stock_gate.py` (reference: CE main 479a526d), a 41 s hidden run each on skate1 and skate2, then all 24
-  skate1 runs again (falls, pop shuvit, kickflip, pipe).
-- `research/SKATE1_PHYSICS.md`: 99 rows where Skate 1's skating code does something else than Skate 3's, with both addresses; section 5 where each is built,
-  section 7 what is proven and measured.
-- CE main 479a526d and `s12-skate2` 2d5a252f are merged in. A test is `!= skate3` only where Skate 1's own code was read; its own rules are in
-  `tools/deck_viewer/skate1_*.hpp`, `include/skate3/skate1_drives.hpp`, `animation/input/include/skate3/anim/input/skate1_*.hpp`, `animation/graph/src/xml_graph.cpp`.
-- Checked on 62f04659: Release build without warnings; ctest 277 of 278 with the disc image as `SKATE1_DATA` (`online_places_retail` fails without this work too); foot
-  forces, pumping, steering and air spin equal to the bit with Skate 1's own machine code. On 4ccc2520: 24 hidden pad runs, all on `PHYSICS_SET skate1`.
-- `SKATE1_DATA` must be the disc image. The folder `skate 1 data` has no database: tests skip Skate 1 with it and a game run is on Skate 3's physics.
-- NOT checked: the stock gate (waits for the reference exe of main); a player; online; the pipe with the board going straight; the falls without the drift (the user began to play); Skate 2's runs after 2d5a252f.
-- Only close: clips and fall pose are Skate 3's; pushes run on Skate 3's clip roots (Skate 1's codec 3 has no decoder yet); the other skaters' planned air.
-- The viewer exe in this worktree's build folder has temporary test switches in it (`S1OFF`, never committed): build again before using it.
-- When `idle-brake` (b66b9e80) comes in, the brake after 10 s is for every set: the test `!= skate3` at `time_since_last_input` in `graph_skater.cpp` goes.
-- State: committed on `s12-skate1`, not merged, not pushed. Still OFF for players: `physics_choice::in_this_build`.
 SKATE 2 PHYSICS: BUILT, TESTED AND MEASURED (2026-12-24, branch `s12-skate2` from 956b9f5d with `s12-data` and `skate1-2-physics` 57dd8b63 taken
   in, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; session s12-skate2 for the skate 1 / 2 physics coordinator; user: "add skate 1 and 2
   phyics make no mistakes", "keep going")
