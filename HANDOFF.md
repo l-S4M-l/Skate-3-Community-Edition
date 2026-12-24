@@ -22,6 +22,17 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SEVEN MORE GRAPHICS OVERHAUL PRESETS, GOD RAYS IN ALL, NO SUN RAYS (2026-12-24, branch `claude/more-presets-6c6a60` from main bc98ee5d; user: "make some more presets for the graphics overhaul also get rid of sun rays and keep on godrays", "like keep sunrays but dont use any of them in the presets")
+- New: Misty Dawn, Summer Haze, Autumn Evening, Winter Day, Cherry Blossom, Blue Hour, Purple Night (four new skies, 4.6 MB). All fifteen
+  have God Rays on and Sun Rays off; Sun Rays itself is unchanged. No preset-format change. Table: research/modding/SKY_FILES.md.
+- The old eight: Sunny Day, Bright Morning and Overcast got God Rays; Golden Hour 9 and Big Sky 8 in place of their Sun Rays (the sunset
+  glow Sun Rays gave is gone: God Rays cannot make it). Driiftys Look: only Sun Rays off.
+- Checked: ctest mods_builtin loads all fifteen from the menu (sky decodes, God Rays on, Sun Rays off, lamps lit only at night); full suite 274/274 three runs, build with no warnings
+  (mods_builtin failed once in an earlier run: its temp folder is shared with other chats' test runs); hidden pictures at three spots on University and Downtown and
+  towards the sun. Graphics card time at
+  2560 x 1440, one spot: Purple Night (dearest) 8.9 ms, Red Night 8.8, Sunny Day 4.8; the extra is mostly the lit lamps.
+- NOT checked: other maps, by hand with a pad, a packed playtest build, moving footage.
+- State: on GitHub main (2026-12-24; user: "also yea sure push").
 LAUNCHER: PLAY NO LONGER FAILS WHILE A VIRUS SCANNER READS A FRESHLY COPIED MOD (2026-12-23, branch `launcher-sync-retry` from main 1bb0a5d1)
 - Fault: Play copies an enabled mod into a new folder and renames that folder into place. A scanner or indexer still reading one of
   its files makes Windows refuse the rename (WinError 5), and the whole start failed. Seen once, with a mod of a few hundred files.

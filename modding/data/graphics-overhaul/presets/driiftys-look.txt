@@ -26,7 +26,7 @@ sky_rotation	n:0
 street_lamps	s:auto
 subsurface_skin	b:1
 sun_ray_strength	n:7
-sun_rays	b:1
+sun_rays	b:0
 sun_temperature_kelvin	n:0
 water_caustics	b:1
 water_crest_light	b:1
