@@ -66,6 +66,26 @@ Scripted buttons: `up down left right start a b x y lb rb`. In play: A select, B
 - **Incomplete:** the listings. Tabs, challenge rows, map icons and the cursor come from the MapListing Lua script, the attribute database and the career save, none of which the renderer runs yet, so the panel is empty and no icons are drawn. challenge_info / teammate select are reachable only through listings. Native FE sound cues are recorded as hashes and not played.
 - **Not tested:** online challenge map, skatepark maps (`IsUsingDefaultMap` false), PS3 button swaps.
 
+## skate.Feed (Career > skate.Feed; Community Edition, 2026-12-24)
+
+TU3 opened EA's web page here (0x8261C644: the online check 0x825DF898, popup 82, then the `skatefeed` web content). The port
+shows the newest Community Edition release's notes instead.
+
+- Frame: the retail `main/webkit` movie (its loading art and sides; `FEWebkitScreenMode_*` from TU3's table 0x8302675C:
+  Loading, LoadingDone, HideSides, ShowSides; `Game.Webkit_IsSkateFeed` true).
+- Page: where the web view was (810 x 612, 54 from the top), in that page's own colours (`data/webkit/Content/skate3.css`,
+  `page_background.png`: #1d2f48 fading to #0f1723), the game's Futura (U+00AB is its "skate." logo) and its B button picture.
+  `viewer/examples/skate_feed.hpp`; ctest `skate_feed_units`.
+- Text: the release body as headings, bullets and lines. No Markdown marks, no comments (so never the signature block), only
+  characters the game's font has; length and line count capped.
+- Controls: up / down (stick, D-pad, arrow keys, mouse wheel) two lines, LB / RB (Q / E) a page; B, Esc, the right button or a
+  click on "B Back" returns to the row.
+- The request is Check for Updates' own (`tools/deck_viewer/update_check.hpp`, the release list; nothing of the player's goes
+  out), made when the page opens, once a run, on a worker thread. The newest release is kept in `skate-feed.txt` beside the
+  profile and shown when GitHub does not answer.
+- A player whose build is an older release gets "You have build X. Update in the launcher."; a build of no release does not.
+- Test aid: `SKATE3_TEST_RELEASES=<file>` answers in GitHub's place from a saved API answer (a missing file = no internet).
+
 ## Status against the Career > Main reference (`G:\Skate 3 recomp\how the menu should look.png`)
 
 The reference is a TU3 capture with a purple colour mod applied (the user confirmed this). The original colours are kept: the decoded icon and plate art is steel-blue/grey.

@@ -89,6 +89,44 @@ SKATE 1'S S.K.A.T.E. GAMES IN PARTY PLAY AND ONLINE (2026-12-23, branch `skate1-
 - NOT checked: a real pad; a whole game to its end; three or four players.
 - Merged into CE main (2026-12-23, user: "Yes, merge it"), with main d2084db5 brought into the branch first: build without warnings, ctest
   273 / 273 (-E world_query_candidate), hidden Party Play at Skate Plaza and Parkade again. Not pushed.
+SKATE.FEED SHOWS THE NEWEST UPDATE'S CHANGELOG (2026-12-24, branch `claude/skate-feed-changelog-24e767` from main 9ec98a5e; user: "this
+  should show the changelog for the newest update"). docs/rendering/PAUSE_MENU.md "skate.Feed".
+- Career > skate.Feed did nothing (TU3: EA's web page). It opens the retail `main/webkit` frame now with the newest release's version, date
+  and notes where the web view was. viewer/examples/skate_feed.hpp (text to lines, page, screen), tools/deck_viewer/update_check.hpp
+  (`Feed`: the newest notes, the kept copy, the date), main.cpp (one request for the row and Check for Updates), pause_menu_host.hpp.
+- Asked only when the page opens (so the launcher's Automatic updates switch needs no reading), once a run, on Check for Updates' worker.
+  Kept beside the profile (`skate-feed.txt`) for a start with no internet.
+- FOUND ON THE WAY, FIXED: Check for Updates said "development build" / "this build is not a release" in every build made here since
+  2026-12-23. MSVC 19.51 (14.51.36231) compiles `static const std::string x = c ? f() : y;` as a move of x onto itself, which empties it
+  (seen in the exe's code). The build number is read once into `discord_build_id` now. No other line in the repo has that form; do
+  not write a new one. Whether the GitHub releases (built on S4M's PC) have the fault is not known.
+- Checked: Release, all targets, no warnings; ctest 274/274; hidden runs, validation clean: a short changelog, the longest one (v.0.4.0) to
+  its end by D-pad, arrow keys, wheel and RB, offline with nothing kept, offline with the kept copy, an older build, odd text at
+  2560 x 1080, one real answer from GitHub, B / Esc / right button / a click on B Back; Check for Updates with an answer and without.
+- NOT checked: a real pad in the hand (the stick goes the way of every other menu), a packed playtest build, the PlayStation button picture.
+- State: on GitHub main (2026-12-24; user: "Yes, push it"), merged with the replay work (66221551): 0 warnings, ctest 275 / 275. In no playtest yet.
+REPLAYS: SOUND AT ANY SPEED, IN QUICK EXPORT AND IN LOADED FILES; EVERY OVERHAUL SETTING IN THE ADVANCED EDITOR (2026-12-24, branch
+  `claude/replay-sound-graphics-35f889` from main 9ec98a5e, worktree hair-scroll-stuck-592a6d; user: "can u also make it so sound and all of the
+  graphics overhaul things work in replay"). research/REPLAY_STUDIO.md sections 7, 8 and 10.
+- Before: sound only for the game's own ride at 1x; slow motion, Quick Export and loaded files silent. The overhaul already showed everywhere,
+  but the Advanced Editor's Graphics tab knew nothing of rays, fog look, water, Depth of Field, picked lamp colour, baked reflections, presets
+  (with Overhaul On they stayed the game's).
+- Sound: both editors play it at their own speed (slow motion slower and deeper; scrub, pause, reverse silent). Quick Export writes it into the
+  video. A saved replay carries its ride's sound (`sound.xph`, 6 to 9 MB a minute; an older game ignores it). A demo file or an older replay gets
+  it from a hidden copy that re-runs the ride (20 to 24 s for a 16 s ride, up to 3.4 GB; minutes when the clip is late in a long session): not
+  for a file marked unverifiable, nor with less than 6 GB of memory free.
+- Graphics tab: those settings and a Preset row (shipped and the player's own), in the edit file as "more"; an edit without it loads as before.
+- Measured (hidden University runs at 30 frames a second, WAVs and the videos' audio): slow motion 25 % matches the live ride 4 x stretched, 0.96
+  to 0.98 (the old build: silence). Landings in a Quick Export are heard 20 to 54 ms after the picture, the same before and after a slow part.
+  A replay saved and opened in a fresh game exports with its own sound. Day (Golden Hour) and night (Driiftys Look): play, both
+  editors, Quick Export and Render Video the same look (average difference to play 0.03 to 4.9 of 255, cameras lined up).
+- Checked: build/game Release, all targets, no warnings; ctest -E world_query_candidate 274 / 274, with new checks in replay_sound_tests,
+  replay_studio_tests, demo_file_tests and mods_builtin.
+- NOT checked: by ear, with a pad, at the player's own frame rate, online, a ride whose re-run differs, a PC with little memory; the water rows'
+  effect on a picture; Render Video from its button (its command line was used). Quick Export has no music or ambience (Render Video has).
+- Seen, older, not changed: a game closed during Quick Export leaves an .mp4 that does not open; the normal editor's stick ring can show in the
+  Advanced Editor with its panels hidden; the normal editor's first three frames show placeholder text.
+- State: on GitHub main (2026-12-24; user, asked whether to try a test build first: "nah i trust u push"). In no playtest yet.
 SEVEN MORE GRAPHICS OVERHAUL PRESETS, GOD RAYS IN ALL, NO SUN RAYS (2026-12-24, branch `claude/more-presets-6c6a60` from main bc98ee5d; user: "make some more presets for the graphics overhaul also get rid of sun rays and keep on godrays", "like keep sunrays but dont use any of them in the presets")
 - New: Misty Dawn, Summer Haze, Autumn Evening, Winter Day, Cherry Blossom, Blue Hour, Purple Night (four new skies, 4.6 MB). All fifteen
   have God Rays on and Sun Rays off; Sun Rays itself is unchanged. No preset-format change. Table: research/modding/SKY_FILES.md.

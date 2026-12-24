@@ -254,6 +254,7 @@ int main() {
         std::cout << "  an hour of a still pad: " << quiet_raw.size() << " bytes raw, " << quiet_packed.size() << " packed\n";
         check(quiet_raw.size() < 216000 * 2 + 7200 * 8 + 3600 * 8 + 64 && quiet_packed.size() < quiet_raw.size(), "an hour of a still pad is small");
         check(demo::unpack(quiet_packed, quiet_raw.size()) == quiet_raw, "LZMS round trip");
+        check(demo::unpack(demo::pack(quiet_raw, true), quiet_raw.size(), true) == quiet_raw, "the fast packing's round trip (a saved replay's sound)");
         std::string v2text;
         { std::ifstream in(v2, std::ios::binary); v2text.assign(std::istreambuf_iterator<char>(in), {}); }
         std::string broken = v2text;

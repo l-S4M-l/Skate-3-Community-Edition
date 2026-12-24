@@ -1447,12 +1447,15 @@ void EditorScreen::pad(const Pad& p, double seconds) {
     if (zoom_delta_ != 0.f && mode_ >= kEditOrbitCam && mode_ <= kEditFreeCam) { zoom(static_cast<float>(zoom_delta_ * ticks)); movie_state(kUpdateZoom); }
     update_cameras(frames);
     if (mode_ == kPlay) { // ICELITEAuthor::AdvanceAnimation 0x82C85950: param += mSimTime / Length * dT, mSimTime = clamp(TIME_SCALE * 0.01, 0.01, 1)
-        const float sim = std::clamp(take_.time.value(take_.param).scale * 0.01f, 0.01f, 1.f);
-        take_.param = std::min(take_.param + sim / take_.length * seconds, take_.end_head);
+        take_.param = std::min(take_.param + play_speed() / take_.length * seconds, take_.end_head);
         refresh_cursor();
         const auto frame = [&](double q) { return static_cast<int>(q * take_.length * 30.0 + 0.0005); };
         if (frame(take_.param) >= frame(take_.end_head)) { camera_edit_active_ = false; return_to_timeline(); } // OnUpdate mode 1
     }
+}
+
+double EditorScreen::play_speed() const {
+    return mode_ == kPlay ? std::clamp(take_.time.value(take_.param).scale * 0.01f, 0.01f, 1.f) : 0.f;
 }
 
 void EditorScreen::hold_buttons(const Pad& p) {

@@ -96,7 +96,7 @@ separate mechanisms; the crossbar currently leaves its dimmer off by default.
 | Offline profile | OfflineProfile mapping and owned profile movie | Exact dispatch and stats/personal-best/progression data |
 | Free Play | FreeSkateOption mapping and owned options movie | Exact dispatch, state-dependent rows and traffic/pedestrian/AI setters |
 | Call Skater | Candidate team/skater assets | Actual frontend route and roster/mode provider |
-| skate.Feed | Crossbar row | Verified action/movie/service path |
+| skate.Feed | The newest release's notes on the retail `main/webkit` frame (docs/rendering/PAUSE_MENU.md) | TU3's web feed itself (EA's servers) |
 | Party Play | Registry mapping | Movie absent from the four inspected frontend archives; dispatch still unverified |
 
 Only Challenge Map is routed by the current crossbar select implementation;
