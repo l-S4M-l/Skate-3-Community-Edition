@@ -202,6 +202,53 @@ void drive_stage_moves_the_chain_end_and_keeps_segment_lengths() {
     const V4 knee = ref::transform_point(drives[13], ref::transform_point(ref::inverse_rigid(original[13]), original[14][3]));
     CHECK(std::fabs(distance(original[13][3], knee) - distance(original[13][3], original[14][3])) < 1e-5f);
 }
+// Skate 1: the foot goes where the board has it, also when the leg is too short, and the leg's bones take the shortest turn.
+void skate1_puts_the_foot_on_the_board_out_of_reach() {
+    const auto map = ik::drive_detail::shortest_mapping({1.f, 2.f, 3.f, 0.f}, {1.f, 3.f, 3.f, 0.f}, {0.f, 1.f, 0.f, 0.f}, {0.6f, 1.8f, 0.f, 0.f});
+    CHECK(distance(ref::transform_point(map, {1.f, 2.f, 3.f, 0.f}), {0.f, 1.f, 0.f, 0.f}) < 5e-6f);
+    CHECK(distance(ref::transform_point(map, {1.f, 3.f, 3.f, 0.f}), {0.6f, 1.8f, 0.f, 0.f}) < 5e-6f);
+    CHECK(distance(map[2], {0.f, 0.f, 1.f, 0.f}) < 5e-6f); // about the axis across both lines
+    CHECK(ik::drive_detail::shortest_mapping({}, {0.f, 1.f, 0.f, 0.f}, {5.f, 0.f, 0.f, 0.f}, {5.f, 1.f, 0.f, 0.f}) == ref::kIdentity); // no turn: no move
+
+    const auto geometry = leg_geometry();
+    std::array<Frame, 24> original{};
+    for (auto& f : original) f = ref::kIdentity;
+    original[13][3] = {0.f, 0.9f, 0.f, 0.f};
+    original[14][3] = {0.f, 0.5f, 0.05f, 0.f};
+    original[16][3] = {0.f, 0.1f, 0.f, 0.f};
+    original[15][3] = {0.f, 0.05f, 0.1f, 0.f};
+    std::array<ik::LimbStatus, 4> statuses{};
+    statuses[0].mode = ik::Mode::on_deck;
+    for (const bool skate1 : {false, true}) {
+        auto drives = original;
+        std::array<ik::LimbFrames, 4> frames{};
+        frames[0].world = original[15];
+        frames[0].parent_world = original[16];
+        frames[0].parent_world[3] = {0.3f, -0.6f, 0.f, 0.f}; // 1.5 m from the hip, the leg is 0.8 m long
+        const auto updated = ik::update_drives(statuses, frames, ik::kLimbs, geometry, original, drives, ref::kIdentity, ik::AngleLimits{0.f, 180.f}, skate1);
+        CHECK(updated[0]);
+        CHECK((distance(drives[16][3], {0.3f, -0.6f, 0.f, 0.f}) < 1e-6f) == skate1);
+        CHECK((distance(frames[0].world[3], original[15][3]) < 1e-6f) == skate1);
+    }
+
+    ik::Settings settings;
+    ik::PostPhysicsInput in;
+    in.state_id = 100;
+    in.category_id = 100;
+    for (const bool skate1 : {false, true}) {
+        settings.skate1 = skate1;
+        ik::FootIkState state;
+        state.frames[0].within_contact_bounds = true;
+        state.frames[0].board[3] = {0.f, -0.6f, 0.05f, 0.f};
+        state.frames[0].parent_board[3] = {0.f, -0.6f, 0.f, 0.f};
+        ik::PhysicalPose body;
+        body.pose = original;
+        const auto updated = ik::post_physics_update(state, body, geometry, settings, ik::SettingsPost{0.5f, 0.f, 0.1f}, in);
+        CHECK(updated[0] == skate1 && body.written[15] == skate1 && body.written[16] == skate1);
+        CHECK(!body.written[13] && !body.written[14]); // the leg stays
+        CHECK(body.out_of_reach[0] == !skate1);
+    }
+}
 void post_physics_puts_the_contact_foot_on_the_board() {
     const auto geometry = leg_geometry();
     ik::FootIkState state;
@@ -415,6 +462,7 @@ int main(int argc, char** argv) {
     original_tangent_rational_spans_both_constructor_quadrants();
     mode_machine_follows_the_native_transitions();
     drive_stage_moves_the_chain_end_and_keeps_segment_lengths();
+    skate1_puts_the_foot_on_the_board_out_of_reach();
     post_physics_puts_the_contact_foot_on_the_board();
     a_planted_foot_out_of_reach_is_drawn_on_the_deck();
     feet_deck_box_follows_82BF22A0();

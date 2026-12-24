@@ -75,7 +75,9 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 68 | The board does not bend and tilt by itself at a landing. 8268B970; its data has no such class | A short wobble at a landing, seen on the board and in the trucks. 82D3778C, 82BF2F18 | Looks only | no |
 | 81 | The pushing or braking foot looks for the ground with its own line. 8267C1B8, called at 8267BB10 | It takes the line under the toe that everything else uses | The foot finds the ground beside the board | row 45 |
 | 82 | A foot that ended up under the deck is lifted onto it from any depth. 82670E60 | From less than 0.3 m. 82BF0D70, 82BF0F38 | After a bad catch | row 32 |
-| 83 | A foot or hand is asked to be where the board has it, however far. 8267C328, 82671128 | At most 0.8 and 1.0 m from hip and shoulder. 82BF0198, 82BF1074 | Only when the board is far from the body. Small | OPEN |
+| 83 | **A foot or hand is put where the board has it, also when the leg or arm does not get there**, before and after the physics. 8267C328 and 82671128; 82670984, 82670CA4, 82670D9C (the solver's answer is not looked at) | It is asked for at most 0.8 and 1.0 m from hip and shoulder and moved by what is missing; after the physics it stays where it is. 82BF0198, 82BF0FA8, 82BF0A08, 82BF0BA8, 82BF0D38 | Feet stay on the deck when the legs are stretched | OPEN |
+| 92 | The bones of a leg or arm take the shortest turn from their old line to the new one; a turn of 0.001 or less moves the bone not at all. 82671838 | They turn about the knee's own axis, 82BF1F20, and are made square again | The knee points a little elsewhere when a foot moves sideways | OPEN |
+| 93 | A foot lifted out of the deck takes the leg the whole way with it, also sideways, 82670D94; and a foot with its own place on the ground gets no correction after the physics, 826704F8 | Only along the board's up, 82BF0B98; a pass of its own, 82BEDC10 | Small | OPEN |
 
 ### Leaving the ground and the air
 
@@ -141,6 +143,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 44 | **No run-out**: every fall is a limp body. 826A17C8 | Some start as a run. 82DB9188 | No saving a bail on foot | no |
 | 45 | **Getting back**: the button works in the tick the body lies still (hips and neck both slow, `WipeoutOverSpeed`, after `WipeoutOverMinTime`) or after 1.6 s, at once; without the button after `TeleportMaxTime`. 8268E368, 8268E4D8 | Two ticks later, by a settling timer, and by itself 2.5 s after that. 82D3E980, 82D3EAE0 | The player decides when to go on, 6 s at most | row 27 is close, the rest rule is Skate 1's |
 | 88 | **The body is held by the board's place while it goes limp**: its root is computed as when riding, and the drive to it is the same soft one as the limbs' and fades with the time left. 82676FA8, 826770D0, 826849A0 | By the hips, with a spring. 82BDFA88 | At the start of a bail he stays by the board | no: by the centre of mass |
+| 94 | The push of somebody who knocks him over comes after the speed limit of 20 m/s. 8268E114..8268E180 | Before it. 82D3B7CC | He can fly off a little faster | OPEN |
 | 89 | The pose of a fall follows the body's lean and twist by 0.075 a tick each (`blendLean`, `blendTwist` in its graph), without limits; both are measured against the ground direction of the last riding tick, on every tick. 827FAF50, 82677A98 | Limits, gestures and another direction. 82D3EEE8, 82D3C2B0 | Poses only | row 46: straight up |
 | 46 | The limbs follow the bail clip with a strength that falls with the cube of the time left, from one number to another per limb. 82684468 | Four numbers per limb, mixed by contact and steering. 82BEB0C8 | The body goes limp sooner | no |
 | 47 | **How a limp joint gives way** (bails, and riding into things): in each tick it closes `strength` of the gap and stops the rest of the joint's own movement. Drive builder 82B39BA4, 82685AD8 | A spring of 25000 or 100000 with a damping of 200, spread over many ticks. 82AE1E64, 82BECCE0 | The body bends less loosely when it touches things | no |
@@ -299,7 +302,8 @@ or carries a value that is Skate 3's unless a `load` sets it. `own()` = the play
 | 9, 10, 62 | `ground_riding.hpp` `Settings::load` | `!= skate3` |
 | 63 | `ground_riding.hpp` `PinningInput::may_start_before` | 90 |
 | 68 | `main.cpp`, where riding begins | no `deck_wobble` |
-| 81, 82, 83 | `foot_ik.hpp` `skate2_line`, `SettingsPost::depth`, `Settings::reach` | the first two `!= skate3` |
+| 81, 82 | `foot_ik.hpp` `skate2_line`, `SettingsPost::depth` | `!= skate3` |
+| 83, 92, 93 | `foot_ik.hpp` `Settings::skate1`: `shortest_mapping`, `solve_drives`, `solve_physical`, `feet` | |
 | 11 | `skate1_air.hpp` `use_spin_rule`, `follow_spin` in `graph_skater.cpp` | through `known_air.hpp` `own_spin` |
 | 12, 18, 37, 40, 59, 64 | none | the provider's numbers do it |
 | 13, 35 | `air_reckoning.hpp`, `grind_air_adjust.hpp` | `!= skate3` |
@@ -313,7 +317,7 @@ or carries a value that is Skate 3's unless a `load` sets it. `own()` = the play
 | 34 | `graph_skater.cpp`, the grab's least height | left at 0 |
 | 36, 39 | `wipeout.hpp` `landing_angle_from`; `main.cpp`, the danger zone from the pose | `!= skate3` |
 | 38, 72, 44 | `wipeout.hpp` `Settings::skate1`, `RequestInput::skate1` | |
-| 43, 45, 46, 48, 88 | `wipeout_owner.hpp` `advance_skate1`, `set_angular_root`; entering as Skate 2 | |
+| 43, 45, 46, 48, 88, 94 | `wipeout_owner.hpp` `advance_skate1`, `set_angular_root`; entering as Skate 2 | |
 | 47 | `src/skater_drives.cpp` | `soft_channel` when `skate1_tick` is set |
 | 89 | `animation/host/src/motion/wipeout.cpp`, `older_hips_up`, `prepare_skate1` | |
 | 90 | `skeleton_feedback.hpp` `FeedbackSettings::skate1` | |
@@ -329,7 +333,8 @@ or carries a value that is Skate 3's unless a `load` sets it. `own()` = the play
 
 **Not built**: row 4 (Skate 1 has no way there), 17 (data), 26 (Skate 3's 40 edges stay: which 20 Skate 1 keeps
 follows the order of its own map data, which Community Edition's grind data does not have) and
-27 (nothing to grab). Left on stock because Skate 1 has no such thing: plants, the stick in a bail pose, the get-off button.
+27 (nothing to grab). For the first 21 ticks of some falls Skate 1 also pushes the deck (8268E478, asked for by 8268E1D0); Skate 3 has the
+same push and CE has nothing that asks for it in either game. Left on stock because Skate 1 has no such thing: plants, the stick in a bail pose, the get-off button.
 
 **To be proven when it is built**: `skate1_tests` compares pumping, turning in the air and steering by one number over many inputs with Skate 1's own code run in an
 emulator (`research/private/s12s1/emu`, not in the repo); the three numbers are still 0 there, so that test fails until they are filled in.

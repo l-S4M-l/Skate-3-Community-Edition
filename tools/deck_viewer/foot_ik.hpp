@@ -770,6 +770,25 @@ inline std::optional<Frame> line_mapping(const V4& start, const V4& end, const V
     if (!target) return std::nullopt;
     return compose_affine(*target, inverse_rigid(*original));
 }
+// ==== skate 1 / 2 physics ==== Skate 1's 82671838: the shortest turn from the old line to the new one, without a common normal; a
+// turn of 0.001 or less moves nothing at all. Its angle is an arcsine (8239F7A8); the sine and cosine of that angle are taken directly.
+inline Frame shortest_mapping(const V4& start, const V4& end, const V4& new_start, const V4& new_end) {
+    const V4 across = cross(normalize_safe(subtract(end, start)), normalize_safe(subtract(new_end, new_start)));
+    const float sine = length(across);
+    if (sine <= 0.001f) return kIdentity;
+    const float cosine = std::sqrt(std::fmax(0.f, 1.f - sine * sine));
+    Frame map = kIdentity;
+    for (std::size_t row = 0; row < 3; ++row) {
+        V4 axis{};
+        axis[row] = 1.f;
+        const V4 turned = cross(across, axis);
+        for (std::size_t lane = 0; lane < 3; ++lane)
+            map[row][lane] = cosine * axis[lane] + turned[lane] + across[lane] * across[row] / (1.f + cosine);
+    }
+    const V4 moved = transform_point(map, start);
+    for (std::size_t lane = 0; lane < 3; ++lane) map[3][lane] = new_start[lane] - moved[lane];
+    return map;
+}
 // 82BD41B0: scalar division after the two-refinement length (not limit_length).
 inline V4 clamp_point(const V4& point, const V4& origin, float maximum) {
     const V4 delta = subtract(point, origin);
@@ -783,7 +802,7 @@ inline void add_translation(Frame& frame, const V4& offset) {
 }
 // 82BF0FA8, from the original animation joint centres onto the mutable volume frames.
 inline std::optional<V4> solve_drives(std::size_t end_part, const V4& offset, float maximum_distance, const Geometry& geometry,
-                                      const std::array<Frame, 24>& original, std::array<Frame, 24>& drives, const AngleLimits& limits) {
+                                      const std::array<Frame, 24>& original, std::array<Frame, 24>& drives, const AngleLimits& limits, bool skate1) {
     if (geometry.parents[end_part] < 0) return std::nullopt;
     const auto middle_part = static_cast<std::size_t>(geometry.parents[end_part]);
     if (geometry.parents[middle_part] < 0) return std::nullopt;
@@ -791,9 +810,14 @@ inline std::optional<V4> solve_drives(std::size_t end_part, const V4& offset, fl
     const V4 root = original[root_part][3], middle = original[middle_part][3], end = original[end_part][3];
     V4 requested{};
     for (std::size_t i = 0; i < 4; ++i) requested[i] = end[i] + offset[i];
-    V4 target = clamp_point(requested, root, maximum_distance);
+    V4 target = skate1 ? requested : clamp_point(requested, root, maximum_distance);
     V4 solved_middle{};
     if (two_bone_solve(root, middle, end, solved_middle, target, limits, true, 2) == SolveResult::invalid) return std::nullopt;
+    if (skate1) { // 82671128
+        drives[root_part] = compose_affine(shortest_mapping(root, middle, root, solved_middle), drives[root_part]);
+        drives[middle_part] = compose_affine(shortest_mapping(end, middle, target, solved_middle), drives[middle_part]);
+        return V4{};
+    }
     const V4 residual = subtract(target, requested);
     const V4 original_normal = cross(subtract(root, middle), subtract(end, middle));
     const V4 solved_normal = cross(subtract(root, solved_middle), subtract(target, solved_middle));
@@ -815,7 +839,7 @@ inline std::array<bool, 4> update_drives(const std::array<LimbStatus, 4>& status
                                          const std::array<LimbBinding, 4>& bindings, const Geometry& geometry,
                                          const std::array<Frame, 24>& original_animation, std::array<Frame, 24>& drives,
                                          const Frame& world_to_animation, const AngleLimits& limits,
-                                         const std::array<float, 2>& reach = {bits(0x3F4CCCCDu), 1.f}) {
+                                         bool skate1 = false) {
     using namespace drive_detail;
     std::array<bool, 4> updated{};
     for (std::size_t limb = 0; limb < 4; ++limb) {
@@ -830,8 +854,10 @@ inline std::array<bool, 4> update_drives(const std::array<LimbStatus, 4>& status
         const V4 offset = subtract(endpoint, original_animation[driven][3]);
         // 82BF01DC..1F4: maximum root-to-target distances passed through f1
         // into 82BD41B0, not animation blend weights.
-        const float maximum_distance = reach[limb < 2 ? 0 : 1];
-        if (const auto residual = solve_drives(driven, offset, maximum_distance, geometry, original_animation, drives, limits)) {
+        const float maximum_distance = limb < 2 ? bits(0x3F4CCCCDu) : 1.f;
+        auto residual = solve_drives(driven, offset, maximum_distance, geometry, original_animation, drives, limits, skate1);
+        if (skate1) residual = V4{}; // 8267C328: the foot or hand is put where the board has it, whether the limb gets there or not
+        if (residual) {
             drives[binding.part] = target;
             add_translation(drives[binding.part], *residual);
             // The same delta goes onto the retained world targets (82BF0458);
@@ -858,8 +884,7 @@ struct Settings {
     // 82BED418 physicsdeck hashes EE1FD008 / 1DCB828B / 932190E7.
     float deck_half_width{}, deck_half_length{}, deck_total_half_length{};
     float deck_front_angle_degrees{}; // physicsdeck DeckFrontEndAngle (F9B732CA), authored degrees
-    // How far from the hip / shoulder a foot / hand is asked to be at most (82BF01DC..1F4, 82BD41B0).
-    std::array<float, 2> reach{bits(0x3F4CCCCDu), 1.f};
+    bool skate1{}; // ==== skate 1 / 2 physics ==== its limbs: 8267C328, 82671128, 82671418, 826709C0, 82670808
 };
 // post_contact.rs SettingsPost.
 struct SettingsPost {
@@ -893,7 +918,7 @@ inline Settings load_settings(const anim::StockCollections& d) {
     // FrontEndSize here; the deck collider's fan loop uses BackEndSize (distinct parameters).
     s.deck_total_half_length = d.real("physicsdeck", "default", "DeckFrontEndSize") + half_length;
     s.deck_front_angle_degrees = d.real("physicsdeck", "default", "DeckFrontEndAngle");
-    if (d.physics_set() == PhysicsSet::skate1) s.reach.fill(std::numeric_limits<float>::infinity()); // Skate 1 asks for the point as it is (8267C328, 82671128)
+    s.skate1 = d.physics_set() == PhysicsSet::skate1;
     return s;
 }
 inline SettingsPost load_post_settings(const anim::StockCollections& d) {
@@ -1001,7 +1026,7 @@ struct FootIkState {
         contact.skate2_line = input.skate2_line;
         contacts.update(limbs, frames, contact);
         return update_drives(limbs, frames, kLimbs, geometry, *input.original_animation, drives, input.world_to_animation,
-                             settings.angle_limits, settings.reach);
+                             settings.angle_limits, settings.skate1);
     }
 };
 
@@ -1023,7 +1048,7 @@ struct PhysicalPose {
 };
 
 // SolvePhysical 82BF1480: physical joint centres, not drive targets.
-inline bool solve_physical(PhysicalPose& body, const Geometry& geometry, std::size_t end_part, const V4& offset) {
+inline bool solve_physical(PhysicalPose& body, const Geometry& geometry, std::size_t end_part, const V4& offset, bool skate1 = false) {
     using namespace drive_detail;
     if (geometry.parents[end_part] < 0) return false;
     const auto middle_part = static_cast<std::size_t>(geometry.parents[end_part]);
@@ -1037,6 +1062,11 @@ inline bool solve_physical(PhysicalPose& body, const Geometry& geometry, std::si
     // Literal 0 and 180, no original-angle override and recursion budget 1;
     // the extended and invalid paths both reject.
     if (two_bone_solve(root, middle, end, solved_middle, target, AngleLimits{0.f, 180.f}, false, 1) != SolveResult::solved) return false;
+    if (skate1) { // 82671418
+        body.set_part_transform(middle_part, compose_affine(shortest_mapping(end, middle, target, solved_middle), body.pose[middle_part]));
+        body.set_part_transform(root_part, compose_affine(shortest_mapping(root, middle, root, solved_middle), body.pose[root_part]));
+        return true;
+    }
     const V4 original_normal = cross(subtract(root, middle), subtract(end, middle));
     const V4 solved_normal = cross(subtract(root, solved_middle), subtract(target, solved_middle));
     V4 sum{};
@@ -1149,20 +1179,21 @@ inline void feet(FootIkState& state, PhysicalPose& body, const Geometry& geometr
             frames.world = compose_affine(input.board, frames.board);
             frames.parent_world = compose_affine(input.board, frames.parent_board);
             const V4 offset = subtract(frames.parent_world[3], body.pose[adjacent][3]);
-            if (solve_physical(body, geometry, adjacent, offset)) {
+            if (solve_physical(body, geometry, adjacent, offset, settings.skate1) || settings.skate1) { // (82670CA4 does not look at the answer)
                 body.set_part_transform(binding.part, frames.world);
                 body.set_part_transform(adjacent, frames.parent_world);
                 updated[limb] = true;
             } else body.out_of_reach[limb] = true;
-        } else if (!state.limbs[limb].external_target_set) {
+        } else if (!state.limbs[limb].external_target_set || settings.skate1) {
             Frame foot = body.pose[binding.part];
             if (dot3(foot[1], up) <= 0.f) continue;
             const auto target = post_contact_target(effective_board, foot[3], body.pose[adjacent][3], state.limbs[limb].part_position,
                                                     input.wipeout, settings, post);
             if (!target) continue;
             const float distance = dot3(up, subtract(*target, foot[3]));
-            const V4 offset{up[0] * distance, up[1] * distance, up[2] * distance, up[3] * distance};
-            if (solve_physical(body, geometry, adjacent, offset)) {
+            const V4 offset = settings.skate1 ? subtract(*target, foot[3]) // 82670D94: the whole way, also sideways
+                                              : V4{up[0] * distance, up[1] * distance, up[2] * distance, up[3] * distance};
+            if (solve_physical(body, geometry, adjacent, offset, settings.skate1) || settings.skate1) {
                 foot[3] = *target;
                 body.set_part_transform(binding.part, foot);
                 Frame adjacent_frame = body.pose[adjacent];
@@ -1202,7 +1233,7 @@ inline std::array<bool, 4> post_physics_update(FootIkState& state, PhysicalPose&
             for (unsigned attempt = 0; attempt < attempts; ++attempt, weight *= 0.5f) {
                 const Frame target = carry_grab ? board_blend(body.pose[part], deck_target, weight) : deck_target;
                 const V4 offset = subtract(target[3], body.pose[part][3]);
-                if (!solve_physical(body, geometry, part, offset)) continue;
+                if (!solve_physical(body, geometry, part, offset, settings.skate1) && !(settings.skate1 && air_contact)) continue; // (nor does 82670984)
                 frames.world = target;
                 body.set_part_transform(part, target);
                 updated[limb] = true;
@@ -1211,9 +1242,9 @@ inline std::array<bool, 4> post_physics_update(FootIkState& state, PhysicalPose&
         }
     }
     state.landing_grab = {updated[2], updated[3]};
-    // The external-target pass always runs, including state 702.
+    // The external-target pass always runs, including state 702. Skate 1 has none (826704F8).
     for (std::size_t limb = 0; limb < 2; ++limb) {
-        if (state.limbs[limb].external_blend <= 0.f) continue;
+        if (state.limbs[limb].external_blend <= 0.f || settings.skate1) continue;
         const auto& binding = kLimbs[limb];
         const auto adjacent = static_cast<std::size_t>(binding.parent_part);
         const V4 offset = subtract(state.frames[limb].parent_world[3], body.pose[adjacent][3]);

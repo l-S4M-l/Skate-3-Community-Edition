@@ -102,7 +102,7 @@ void air() {
         s1::ref::known_air::ReckoningFields r;
         const auto up = [] {
             const V v{real(-0.8f, 0.8f), 1.f, real(-0.8f, 0.8f), 0.f};
-            return s1::ref::known_air::math::normalize(v);
+            return s1::ref::normalize(v);
         };
         a.time_in_state_180 = real(0.f, 2.f);
         a.collision_time_196 = a.time_in_state_180 + real(-0.1f, 1.5f);

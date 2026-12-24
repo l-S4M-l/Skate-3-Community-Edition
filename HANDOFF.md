@@ -25,7 +25,7 @@ ENTRIES, NEWEST FIRST
 SKATE 1 PHYSICS: THE LOGIC AND THE HOOKS (2026-12-24, branch `s12-skate1`, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-skate1`; user: "add skate 1 and 2
   phyics make no mistakes", "start again, only a few helpers at a time"; the coordinating session merges)
 - NOTHING OF IT IS BUILT YET: no compile, no ctest, no game run. Reading and writing only (RULES.md of the coordinator).
-- `research/SKATE1_PHYSICS.md`: 91 rows where Skate 1's skating code does something else than Skate 3's, with both addresses, each read a second time by
+- `research/SKATE1_PHYSICS.md`: 94 rows where Skate 1's skating code does something else than Skate 3's, with both addresses, each read a second time by
   someone trying to refute it; what is proven the same; what Skate 1 does not have and what the same button does there; what is only close or open.
   Section 5 = where each row is built and the four that are not.
 - `s12-skate2` (ec3ac770 and the merge d6fc446e: numbers, option, Skate 2's hooks) is in. A test is `!= skate3` only where Skate 1's own code was read; its

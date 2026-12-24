@@ -843,7 +843,8 @@ inline void enter(Owner& o, EnterContext& c) {
     // bit 30 and the unit vector pedestrian -> skater -> AnimOutPhysIn+0x2900 / +0x28F0 -> ProcessAnimOut 82DB5C50): part 12
     // (PART_SPINE2) is displaced by that direction x physics_wipeout LivingWorldPushForce (0.01). Its producer is the zombie
     // takedown (tools/deck_viewer/living_world_system.hpp zombie_chase).
-    if ((p.flags_2468 & 4u) != 0u) sk.apply_part_displacement(12, wo::math::scale(p.living_world_push_1520, o.s.push_force));
+    const auto pushed = [&] { if ((p.flags_2468 & 4u) != 0u) sk.apply_part_displacement(12, wo::math::scale(p.living_world_push_1520, o.s.push_force)); };
+    if (!o.s.skate1) pushed();
     if (o.requests.reasons[6]) { // a landing too fast into the ground
         const V normal = p.up_544;
         wo::body::remove_normal_velocity(sk, normal);
@@ -856,6 +857,7 @@ inline void enter(Owner& o, EnterContext& c) {
         if (!o.s.skate2) lab.set_deck_angular_velocity({0.f, 0.f, 0.f});
     }
     wo::body::limit_velocity(sk, 20.f);
+    if (o.s.skate1) pushed(); // S1 8268E138: after the limit
     if (o.s.skate2) wo::enter_skate2(o.state);
     o.state.special_surface = !o.s.skate2 && (p.flags_2488 & 0x4000'0000u) != 0u; // ==== surfaces ==== REF Collision3481 (never set with --host-surfaces)
     o.state.surface_height = p.collision_scalar_2924;
