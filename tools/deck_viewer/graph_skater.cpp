@@ -519,6 +519,52 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
 #endif
 }
 
+void GraphSkater::start_clean() {
+    auto& I = *impl_;
+    I.score_landing = I.score_touchdown = {};
+    I.score_landing_pending = false;
+    I.score_landing_wait = 0;
+    I.score_landing_spin = 0.f;
+    I.time_since_input = 0.f;
+    I.takeoff_plane_y = 0.f;
+    if (I.reckoning) I.reckoning.emplace(I.orientation_settings);
+    I.frames = {};
+    I.truck_steering = {};
+    I.steering_phase = PhysicalPhase::ground;
+    I.steering_in = {};
+    I.previous_board_at_y = I.heading_adjust_factor = 0.f;
+    I.slide_steering_push = 1.f;
+    I.slide_damped_turn = 0.f;
+    I.body_spin = {};
+    I.air_state = {};
+    I.air_time = 0.f;
+    I.last_com_to_deck = {};
+    I.dynamic_normal = {};
+    I.deck_impact_ring = {};
+    I.deck_impact_at = 0;
+    I.previous_ground_speed = 0.f;
+    I.turn_state = {};
+    I.prepared_jump_controls = {};
+    I.physics_air_applied = false;
+    I.entry_ground.reset();
+    I.before_ground_update.reset();
+    I.realistic_after_grind = false;
+    auto& m = I.skater->motion;
+    m.condition_random = {};
+    const float since = m.riding.time_since_teleport;
+    m.riding = {};
+    m.riding.time_since_teleport = since;
+    m.push_state = motion::push::PushState{};
+    m.slide_latch = {};
+    m.score_packet = {};
+    m.trick_requests = {};
+    m.applying_body_tilt = false;
+    m.moving_object_coefficients = {};
+    m.wipeout_controls = {};
+    m.time_tags.reset();
+    m.manual_exit.reset();
+}
+
 void GraphSkater::reset_host_trackers() {
     impl_->filtered = {};
     impl_->landing_quality = {};

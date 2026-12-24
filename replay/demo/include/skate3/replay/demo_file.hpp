@@ -67,6 +67,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <optional>
 #include <span>
 #include <sstream>
@@ -141,6 +142,28 @@ struct File {
     int version = format_version;    // the file's format (1: text ticks, every row with its camera basis)
     std::vector<std::uint8_t> sound; // v2: what the clip sounded like (main.cpp demo_sound_bytes), empty when the file has none
 };
+
+// ==== demo start ==== (user 2026-12-24: "when rendering we start from the last teleport") the tick a render can begin from instead of the
+// map load: the last teleport with a "start" event (the game wiped what the run before it left behind) that has `start_settle` ticks to
+// put the skater down and let the trick text of the run before it go before the clip. nullopt: none, the whole run-up it is.
+constexpr std::uint64_t start_warm = 60;    // the pad's second before the teleport: held buttons and flicks under way
+constexpr std::uint64_t start_settle = 300;
+inline std::optional<std::uint64_t> clean_start(const File& file) {
+    std::optional<std::uint64_t> at;
+    if (file.header.clip)
+        for (const auto& n : file.notes)
+            if (n.kind == "start" && n.tick > start_warm && n.tick + start_settle <= file.header.clip->first) at = n.tick;
+    return at;
+}
+// The street props the run had moved by a start: locator id -> its place, as the header's "record" lines write them (a "start_prop"
+// event before the start's own for each one moved since the last start).
+inline std::map<std::string, std::string> start_props(const File& file, std::uint64_t start) {
+    std::map<std::string, std::string> out;
+    for (const auto& n : file.notes)
+        if (n.kind == "start_prop" && n.tick <= start)
+            if (const auto space = n.value.find(' '); space != std::string::npos) out[n.value.substr(0, space)] = n.value.substr(space + 1);
+    return out;
+}
 
 // ==== skate.Reel ==== bytes as lowercase hex and back (the header's thumb, a saved replay's manifest "thumb"); bad text: empty.
 inline std::string to_hex(std::span<const std::uint8_t> bytes) {

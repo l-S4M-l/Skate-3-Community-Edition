@@ -77,6 +77,24 @@ public:
         evaluator_->lock_distance = lock_distance;
     }
 
+    // ==== demo start ==== HOST (Community Edition): nothing of the grinds before it is left (their random numbers too), as at the map
+    // load; the rails and the settings stay. Only while no grind is active, after the tick's post_update.
+    void start_clean() {
+        manager_ = gr::GrindInputState(manager_.settings());
+        runtime_ = gr::GrindRuntime(runtime_.settings());
+        chromosome_ = {};
+        camera_ = {};
+        evaluator_->nearby.clear();
+        evaluator_->context = {};
+        processed = {};
+        context = {};
+        pending_.reset();
+        observation_.reset();
+        output_ = {};
+        call_.reset();
+        reset_spin_ = entry_tick_ = false;
+    }
+
     // ---- ProcessInput: PreUpdate 82D8A828 ----
     gr::ManagerProcessed processed{};
     gr::ManagerContext context{};

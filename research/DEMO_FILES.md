@@ -814,6 +814,43 @@ was skated. The file said nothing about either switch.
   is from before it as well, but no demo of it was there to try.
 - Limits: a switch changed in the middle of an older run cannot be found; other settings an older file does not hold cannot either.
 
+## A render starts from the last teleport (2026-12-24, branch demo-start-at-teleport)
+
+The user: "we could make it so the teleport marks something down that lets the demo recorder know then when rendering we start from
+the last teleport", with every input kept from the start for the check. A demo re-runs from the map load, so a clip ten minutes into
+a run cost ten minutes of simulation before its first frame.
+
+- **The mark**: a teleport asked for from outside the simulation (session marker, menu, a round's) is noted as `e <tick> start 1`
+  when the run can start again there, and that teleport then wipes what the skater's earlier skating left behind (main.cpp, the
+  Teleporting 702 placement; `GraphSkater::start_clean`, `ViewerGrind::start_clean`, `CameraRig::start_clean`): the reckoning, the
+  steering, manual, air and grind helpers, the idle timers, the old spot's slope, the random numbers of the motion graph (a coin for
+  some picks) and of the grinds (their small wobble), the camera shake's clock and the wall avoidance's trail. The recording does it live and every playback does
+  it at the same tick, so Validate (still the whole run from the load) sees the same run. An older build skips the event.
+- **The moved props**: before the mark, `e <tick> start_prop <locator id> <12 float words>` for every street object that is not where
+  the last mark (or the header) had it. The short start puts them there as the header's `record` lines do.
+- **No mark** when what is around the skater could not be put back: pedestrians or traffic on, a party, a prop still on the move or in
+  his hands, a placed prop or a skate.Park piece that moved, a run that is already "not verifiable".
+- **The short start** (`replay::demo::clean_start`, renders only): the last mark at least 5 s before the clip (the trick text of the run
+  before the teleport is gone by then), from one second of pad earlier (held buttons and flicks under way); round events up to there
+  are put in at once.
+- **Every render** (short or whole): the loading screen is cut (its last frames were in a clip that begins soon after the load), and
+  the last 5 s before the clip run half a second a frame with the HUD told so: the trick text of the run-up was still fading in the
+  clip's first second, because the HUD only saw a few frames of the run-up. Not in Party Play (its screens wait on that clock).
+- **The check**: every tick of the clip is compared with the recording. One that differs ends the attempt ("DEMO render from the
+  teleport comes out otherwise at tick N: again from the map load") and the same process renders from the load as before. So a file
+  whose short start does not work costs time, not a wrong video. The camera is not in the checksum (it never was).
+- Left alone: the respawn spots (32) outlive a teleport, as in the game, so a bail in the clip that goes back to a spot from before the
+  teleport differs and takes the long way.
+- Checked (hidden runs, Easy, University, 2026-12-24): 19 clips of six recordings start short with every compared tick as recorded: a
+  marker return, one five minutes into a run (a knocked street object put back), an online round with a grind and a bail, a Challenge
+  Map trip on the board and one on foot, and 14 marker returns of a run that does a manual, a grind, a boneless, a foot plant, a
+  powerslide, getting off / on, a bail, a revert and more before each of them. Every recording verifies from the load. A copy without
+  marks renders the whole run as before. The videos against a whole render: camera within 0.03 mm (map trip on foot: 2 mm), pictures
+  the same but for moving scenery. The five minute one took 15 to 18 s in all instead of 39 to 47 s (the graphics card was busy).
+- How the next leftover would show: "comes out otherwise" in a render's log. Record a run with the move before AND after a marker
+  return, compare the per-tick state after the mark in a render and a Validate; the online clip above found the grinds that way.
+- Not tried: hand plants, Skate 1 / 2 / It maps, custom maps, a clip in Party Play (the whole run, by design).
+
 ## To repeat
 
 ```

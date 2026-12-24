@@ -224,6 +224,12 @@ in VLC and imports into video editors; Windows' own player wants the "HEVC Video
 `ffmpeg.exe` beside `skate 3.exe` or on PATH, `--encoder ffmpeg` writes H.264 (libx264) at any size and rate, into
 whatever container the file's name ends in; with neither Windows encoder able to take a size and rate, `auto` uses it too.
 
+**The run before the clip.** The game skates the whole run up to the clip before the first frame, out of sight. When you went to
+your session marker (or another teleport) at least 5 seconds before the clip, the video starts from there instead, so a clip
+ten minutes into a session no longer waits for those ten minutes. The game compares every moment of the clip with the recording
+and goes back to the whole run by itself if anything is different. Validate always checks the whole run. It works for demos
+recorded since this was added, not in Party Play and not with pedestrians or traffic on.
+
 The colours are BT.709, limited range, tagged in the file. The sound is AAC, 48 kHz stereo, 192 kbit/s (with
 `--encoder ffmpeg`, ffmpeg's AAC is added when the picture is finished).
 

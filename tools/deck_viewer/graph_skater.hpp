@@ -608,6 +608,9 @@ public:
     // is not ported); only the HOST trackers (filtered state, time-to-land
     // plane, ground normal) restart.
     void reset_host_trackers();
+    // ==== demo start ==== HOST (Community Edition): what the skater still carries after a teleport's own resets (filters, timers, the graph's
+    // random numbers) goes back to a freshly loaded skater's, so that a demo can be re-run from this teleport on.
+    void start_clean();
     // ==== teleport-respawn ==== ResetSystems 82DB92D0's reckoning part, run by TeleportPlayerNow 82DB8998 (82DB8D38) after
     // Skateboard::TeleportReset placed the board: Reckoning::Reset 82D8C3A8 (+1136 / 1152 / 1168 / 1216 = J, +1184 / 1248 / 1264 = 0,
     // the spin pair 1568..1580 = 0; the filters keep their history), then the board root part's transform re-seeds it

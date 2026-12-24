@@ -311,6 +311,19 @@ int main() {
                   "every set is played once, the best one again at the end");
         }
 
+        { // ==== demo start ==== the last marked teleport that leaves the skater time to land before the clip
+            demo::File f;
+            f.notes = {{40, "start", "1"}, {100, "start_prop", "a 1,2"}, {100, "start", "1"}, {100, "hold", "1"}, {500, "start_prop", "b 3"}, {500, "start", "1"},
+                       {900, "start_prop", "a 4"}, {900, "start", "1"}, {2000, "start", "1"}};
+            check(!demo::clean_start(f), "no clip: a render starts from the load");
+            const auto from = [&](std::uint64_t first) { f.header.clip = std::make_pair(first, std::uint64_t{3000}); return demo::clean_start(f); };
+            check(from(1300) == 900u && from(1200) == 900u && from(1199) == 500u, "the last start with 5 s before the clip");
+            check(!from(399) && from(400) == 100u, "none early enough, or none with a second of pad before it: from the load");
+            using Props = std::map<std::string, std::string>;
+            check(demo::start_props(f, 40).empty() && demo::start_props(f, 500) == Props{{"a", "1,2"}, {"b", "3"}} && demo::start_props(f, 900) == Props{{"a", "4"}, {"b", "3"}},
+                  "a start's moved props: where each was last");
+        }
+
         // ==== names from abroad ==== a name this PC's code page cannot hold: its UTF-8 bytes, no throw
         check(skate3::io::plain_name("my line") && skate3::io::name_text("my line") == "my line", "a plain name is itself");
         const fs::path abroad(u8"\u043b\u0438\u043d\u0438\u044f \u30ad\u30c3\u30af \u0e01"); // Russian, Japanese, Thai
