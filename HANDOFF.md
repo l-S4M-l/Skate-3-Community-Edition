@@ -29,7 +29,13 @@ THE SKATER BRAKES BY HIMSELF AFTER 10 S WITHOUT INPUT (2026-12-24, branch `idle-
   time_since_input_1348) and hands it over.
 - Demos: a recording notes `idle_brake 1`; a playback goes by that note only, so older demos play as they were recorded.
 - Mission leaders are not touched: their intents replace the pad's, NoInput with them.
-- NOT built, not run yet. Not merged, not pushed.
+- He brakes only if he still rolls faster than 5 m/s then (noinputbrake.xml StartBrake); slower, he rolls on as before.
+- Checked on b66b9e80 (Release build without errors or warnings), beside a build of CE main 479a526d. Held push, then no input: bit for bit the same up to 10.00 s
+  after the last input, then 5.15 -> 0.08 m/s in 2 s (479a526d: 4.31). A slow roll (2.96 m/s at most): no difference. Demos with 20 s without input, recorded in real time:
+  the old build's verifies on the new one (1742 ticks), so does the new one's; the new one's on the old build differs from tick 1020 (the 10 s). `stock_gate.py`
+  (branch `s12-refs`): 21 of 21 lines the same, every tick, 3 real demos from November with them. anim_skater_animation_smoke has the 9.9 s / 10.1 s test.
+- NOT checked: the whole ctest suite on this branch, by a player, online, Party Play, career missions.
+- State: not merged, not pushed.
 CUSTOM ITEMS SHADOWBAN: A MARKED PLAYER'S CUSTOM STUFF REACHES NO ONE (2026-12-23, branch `item-shadowban` from CE main 7fb99742,
   worktree `.CLAUDE WORKSPACES\skate3-ce-tournament`; online session; user: "allow us to mark a player to not be allowed to show custom stuff
   like textures meshes")
