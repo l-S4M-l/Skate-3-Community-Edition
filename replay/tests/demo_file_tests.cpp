@@ -291,6 +291,15 @@ int main() {
                   "every set is played once, the best one again at the end");
         }
 
+        { // ==== demo start ==== the last marked teleport that leaves the skater time to land before the clip
+            demo::File f;
+            f.notes = {{100, "start", "1"}, {100, "hold", "1"}, {500, "start", "1"}, {900, "start", "1"}, {2000, "start", "1"}};
+            check(!demo::clean_start(f), "no clip: a render starts from the load");
+            const auto from = [&](std::uint64_t first) { f.header.clip = std::make_pair(first, std::uint64_t{3000}); return demo::clean_start(f); };
+            check(from(1000) == 900u && from(930) == 900u && from(929) == 500u, "the last start with 30 ticks before the clip");
+            check(!from(129) && from(130) == 100u, "none early enough: from the load");
+        }
+
         // ==== names from abroad ==== a name this PC's code page cannot hold: its UTF-8 bytes, no throw
         check(skate3::io::plain_name("my line") && skate3::io::name_text("my line") == "my line", "a plain name is itself");
         const fs::path abroad(u8"\u043b\u0438\u043d\u0438\u044f \u30ad\u30c3\u30af \u0e01"); // Russian, Japanese, Thai

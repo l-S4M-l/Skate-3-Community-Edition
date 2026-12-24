@@ -139,6 +139,18 @@ struct File {
     int version = format_version;    // the file's format (1: text ticks, every row with its camera basis)
 };
 
+// ==== demo start ==== (user 2026-12-24: "when rendering we start from the last teleport") the tick a render can begin from instead of the
+// map load: the last teleport with a "start" event (the game wiped what the run before it left behind) that has `start_settle` ticks to
+// put the skater down before the clip. nullopt: none, the whole run-up it is.
+constexpr std::uint64_t start_settle = 30;
+inline std::optional<std::uint64_t> clean_start(const File& file) {
+    std::optional<std::uint64_t> at;
+    if (file.header.clip)
+        for (const auto& n : file.notes)
+            if (n.kind == "start" && n.tick + start_settle <= file.header.clip->first) at = n.tick;
+    return at;
+}
+
 // ==== skate.Reel ==== bytes as lowercase hex and back (the header's thumb, a saved replay's manifest "thumb"); bad text: empty.
 inline std::string to_hex(std::span<const std::uint8_t> bytes) {
     static constexpr char digits[] = "0123456789abcdef";

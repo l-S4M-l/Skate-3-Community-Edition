@@ -31,6 +31,7 @@
 #include "skate3/assets/fx_art.hpp"          // ==== cigarette smoke ==== the smoke flipbook built into the game
 #include "skate3/assets/ropa.hpp" // ==== cloth / hair ==== the ROPA sidecars of the built skaters
 #include "../../viewer/src/character_scene_lighting.hpp"
+#include "tp_diag.hpp" // TRIAL-DIAG
 #include "graph_skater.hpp"
 #include "tu3_words.hpp"
 #include "trick_feed.hpp"
@@ -660,6 +661,7 @@ static bool g_demo_return_requested=false;
 // start, in this process, with other options: that the next run is such a play, and the search they come from.
 static bool g_demo_again=false;
 static replay::demo::OptionSearch g_demo_option_search;
+static bool g_demo_from_load=false; // ==== demo start ==== a render that began at a teleport came out otherwise: the next play begins at the map load
 static std::string g_play_mode_chosen; // ==== play mode ==== a Play Mode changed in place: the next load's --physics-mode (the outer loop)
 // ==== demo player ==== (user 2026-12-13: Load Demo of another map "restarts the whole game ... just teleport the player to the map then
 // load the demo") a demo of another map that has its recorded frames: the game travels there as any map change does, and the map it
@@ -1187,6 +1189,7 @@ inline std::map<std::string,std::vector<skate3::Triangle>> local_collision; // d
 inline std::vector<skate3::Triangle> load_dynamic;                 // the viewer's load-time dynamic triangles (layout / --drop-object)
 inline std::set<std::string> loaded_stems;  // maps whose saved props were read into `drops` this process
 inline bool dirty=false;
+inline bool moved_since_load=false; // ==== demo start ==== a prop is not where this run's start had it (a demo of it re-runs from the load)
 inline bool reset_happened=false;
 inline bool census_rebuild=false; // ==== world DMOs ==== the census is rebuilding: the world copies need no re-sync (they hold every world DMO), only the grab registry
 inline bool census_dirty=false;
@@ -1797,7 +1800,7 @@ inline void physics_tick(skate3::viewer::DebugViewer& viewer,const std::string& 
         const auto it=synced_rows.find(key);if(it==synced_rows.end())return true;float d=0.f;
         for(std::size_t r=0;r<4;++r)for(std::size_t k=0;k<3;++k)d=std::max(d,std::fabs(it->second[r][k]-rows[r][k]));return d>.005f;};
     for(const auto& e:std::exchange(dmo_physics::events,{})){ // frozen (FreezeIfNecessary) or reset bodies
-        const bool shifted=moved(e.key,e.rows);moved_any=true;
+        const bool shifted=moved(e.key,e.rows);moved_any=true;moved_since_load=moved_since_load||shifted;
         if(shifted){sync=true;synced_rows[e.key]=e.rows;}
         if(e.key&park_body){const auto serial=static_cast<std::uint32_t>(e.key&0xFFFFFFFFu);
             if(auto* o=park_session::park.object(serial))o->rows=e.rows;
@@ -1806,7 +1809,7 @@ inline void physics_tick(skate3::viewer::DebugViewer& viewer,const std::string& 
     }
     for(const auto& b:dmo_physics::bodies){ // the moving props follow their bodies (a park object's ParkState rows: Save Park writes them)
         if(dmo_physics::frozen(b))continue;moved_any=true;
-        const auto rows=dmo_physics::rows_of(b);
+        const auto rows=dmo_physics::rows_of(b);moved_since_load=moved_since_load||moved(b.key,rows);
         if(b.key&park_body){if(auto* o=park_owner(b.key)){o->rows=rows;moved_objects.push_back(o->serial);}continue;}
         for(std::size_t k=0;k<live.size();++k)if(live[k].body==b.key){follow(live[k],rows);moved_props.push_back(k);}
     }
@@ -9383,6 +9386,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         bool wipeout_reset_armed_604=false;              // PhysOut Skeleton+604: the Wipeout300 Fill's copy of the armed auto reset (82D3EFBC)
         wpo::Teleport teleport_702;                      // Teleporting 702 (wipeout recovery only)
         bool teleport_reply_pending=false;               // HOST checkpoint reply -> next input's Processed2468 bit 1
+        bool teleport_clean=false; // ==== demo start ==== the teleport on its way starts the run afresh (its "start" event: a render can begin there)
         bool teleport_output_ready=false;                // 702 published its next state: the next input resets
         bool respawn_pose_reset_pending=false;           // ==== respawn ==== ResetSkeleton on the next graph pose (the paused return at startup; teleports reset in their own tick)
         std::uint32_t wipeout_teleports=0;
@@ -11283,6 +11287,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     teleport_player_state();lab.restore_linear_drag();
                     if(respawn_deck)drop_at(*respawn_deck);else drop();
                     graph->reset_host_trackers();camera_force_reset=true;
+                    if(std::exchange(teleport_clean,false)){tp_diag::shown=0; // ==== demo start ==== nothing of the run before it is left
+                        graph->start_clean();
+                        if(tp_diag::mask()&8u){prepared_jump={};deck_wobble={};deck_wobble_sample={};ground_history={};time_without_wheels_7692=0.f;published_up_544.reset();speed_state={};
+                            slide_state={};revert_state={};known_air={};grind_air={};landing_adjust={};physics_air={};ground_state={};ground_state.human_player_2724=true;manual_state={};}
+                    }
                     if(respawn_deck){
                         // ==== teleport-respawn ==== TeleportPlayerNow 82DB8998 after Skateboard::TeleportReset placed the board and
                         // 82BE3508 (82DB8D30) reset the board offset: ResetSystems 82DB92D0 (82DB8D38) re-seeds the Reckoning from the
@@ -12836,6 +12845,30 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
 #endif
         const auto fixed_tick=[&]{
             capture_previous();
+            // TRIAL-DIAG
+            if(tp_diag::on()&&graph&&tp_diag::shown<101&&(++tp_diag::shown<5||tp_diag::shown==41||tp_diag::shown==101)){const unsigned k=tp_diag::shown-1;std::printf("TPD_AT %u tick %llu\n",k,static_cast<unsigned long long>(lab.ticks()));
+                TPD(k,air);TPD(k,score_wheel_count);TPD(k,known_air_call_pending);TPD(k,board_offset);TPD(k,board_offset_applied);TPD(k,wallride_in);
+                TPD(k,deck_wobble);TPD(k,deck_wobble_sample);TPD(k,wipeout_view);TPD(k,foot_lines_processed);TPD(k,foot_lines_player);TPD(k,part_offset);
+                TPD(k,previous_part_offset);TPD(k,record_offset);TPD(k,flags_2488);TPD(k,category_2516);TPD(k,time_since_input_1348);TPD(k,heading_previous_284);
+                TPD(k,speed_state);TPD(k,slide_state);TPD(k,landing_adjust);TPD(k,live_up_544);TPD(k,published_up_544);TPD(k,grind_prepare_jump_439);
+                TPD(k,toe_contact_normal_1152);TPD(k,feet_in_deck_box);TPD(k,ik_physical_board);TPD(k,drive_part_0);TPD(k,processed_2664);TPD(k,board_flipped);
+                TPD(k,graph_anticipation);TPD(k,graph_pushing);TPD(k,camera_live_up);TPD(k,camera_look);TPD(k,prepared_jump);TPD(k,roots);
+                TPD(k,board_animation);TPD(k,wheel_line_up);TPD(k,offboard_p);TPD(k,biped_call);TPD(k,offboard_lines);TPD(k,offboard_restore_roots);
+                TPD(k,offboard_roots_before);TPD(k,manual_on_board);TPD(k,wipeout_p);TPD(k,wipeout_drive_frames);TPD(k,wipeout_deck_forward_96);TPD(k,wipeout_reference_velocity);
+                TPD(k,wipeout_teleport_pending);TPD(k,air_teleport_69);TPD(k,wipeout_reset_armed_604);TPD(k,teleport_702);TPD(k,teleport_reply_pending);TPD(k,teleport_output_ready);
+                TPD(k,respawn_pose_reset_pending);TPD(k,wipeout_wiping_out);TPD(k,correction_pending);TPD(k,revert_state);TPD(k,revert_active_66);TPD(k,state);
+                TPD(k,selector);TPD(k,post);TPD(k,ground_history);TPD(k,physics_air);TPD(k,known_air);TPD(k,known_air_call);
+                TPD(k,grind_air);TPD(k,grind_trick_root_11920);TPD(k,animation_com_10960);TPD(k,publication);TPD(k,grind_riding_fakie);TPD(k,camera_mirrored);
+                TPD(k,camera_fakie);TPD(k,flags_2468);TPD(k,flags_2472);TPD(k,flags_2476);TPD(k,flags_2480);TPD(k,flags_2484);
+                TPD(k,processed_736);TPD(k,state_2504);TPD(k,state_timer_1344);TPD(k,skeleton_mode_16420);TPD(k,time_without_wheels_7692);TPD(k,frames_since_teleport);
+                TPD(k,launched_442);TPD(k,processed_up_544);TPD(k,processed_576);TPD(k,wall_selection_logged);TPD(k,surface_wheel_material);TPD(k,processed_2540);
+                TPD(k,processed_2924);TPD(k,last_collision_16);TPD(k,ground_state);TPD(k,manual_state);TPD(k,previous_spin_1360);TPD(k,signed_ground_time_1356);
+                TPD(k,time_on_ground_1352);TPD(k,spin_frames_1324);TPD(k,ground_animation_jump);TPD(k,last_ground);TPD(k,effective_anim_z_224);TPD(k,grind_board);
+                TPD(k,truck_targets_applied);
+                if(foot_ik)TPD(k,foot_ik->state);if(wipeout){TPD(k,wipeout->state);TPD(k,wipeout->requests);TPD(k,wipeout->feedback);}if(plants){TPD(k,plants->drive_frames);}
+                for(std::size_t i=0;i<lab.bodies().size();++i)tp_diag::field(k,("board"+std::to_string(i)).c_str(),lab.board_body(i));
+                if(const auto* a=lab.skater()){for(std::size_t i=0;i<a->state.parts.size();++i)tp_diag::field(k,("part"+std::to_string(i)).c_str(),a->state.parts[i]);TPD(k,a->com);TPD(k,a->record);TPD(k,a->drives.targets);}
+                graph->diag(k);}
             tick_options=mod_options_now(); // ==== demo mod options ====
 #if defined(SKATE3_HAS_SKATER_DRIVES)
             // ==== offboard ==== 8285A0D0 -> Player slot 16 82DB3C78: the off-board AirSelector consumes its completed
@@ -15915,6 +15948,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ==== demo files ==== a teleport asked for from outside a tick (the session marker, a menu's "go there", the debug camera):
         // a recording keeps it with the tick it was asked before, and playback injects it there (the marker itself is evaluated once
         // per rendered frame from the raw pad, so re-running the pad alone would not put it on the same tick)
+        bool demo_start_unnoted=false; // ==== demo start ==== the next recorded tick takes a clean teleport: its "start" event
         const auto demo_note_teleport=[&]{
             if(!history.on()||!respawn||!respawn->reply)return;
             // ==== round events ==== asked DURING a recorded tick (an online / Party Play round's teleport: its host steps inside the
@@ -15924,6 +15958,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             for(unsigned col=0;col<4;++col)for(unsigned k=0;k<4;++k)e.transform[4*col+k]=c.transform[col][k];
             e.stance=c.stance;e.offboard=c.offboard;e.score=c.score;e.on_board=manual_on_board.value_or(false);
             history.note(e);
+            // ==== demo start ==== a render can begin here (demo_recorded_tick notes it). Not with pedestrians or traffic about, in a party or once
+            // a prop was moved: those would not be where the run had them.
+            // shortcut: one moved prop ends it for this map load; note where the moved props are when renders on maps with props stay slow
+            teleport_clean=!history.header().living_world&&!dropper_live::moved_since_load;
+#if defined(SKATE3_HAS_MISSIONS)
+            teleport_clean=teleport_clean&&!(party&&party->running());
+#endif
+            demo_start_unnoted=teleport_clean;
         };
         // ==== session marker ==== HOST (user 2026-12-02: "the set marker when spawn in online is great but it sets it at the start of
         // every challenge too, remove it setting anndd disable both set and teleport buttons when in a challenge and clear the marker if
@@ -16709,6 +16751,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // people who are cheating in party play") who recorded the run, sealed to the moderators' key: the online name and this
             // machine's hardware IDs, read only by tools/demo_id; every clip of the run carries it, and a re-saved demo keeps its own
             h.owner=skate3::online::seal_demo_owner({online_settings.name,skate3::online::hardware::local()});
+            dropper_live::moved_since_load=false; // ==== demo start ====
             history.begin(std::move(h),history_seal);history_lw_start=lw_settings_now();history_v10_start=v10_bounce_pop;history_quick_change_start=quick_change_applied;history_physics_start=physics_mode;
             demo_round_noted=DemoRound{}; // ==== round events ==== a new run notes from a free skater with nothing of a round's
             demo_round_noted.options=mod_options_now(); // (the header's)
@@ -16910,6 +16953,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // steps; the play area is the frame's)
             DemoRound round_now;round_now.bail_limit=demo_round_bail_text(wipeout?wipeout->turn_bail_limit:std::optional<float>{});
             round_now.bounds=online_bounds_active?online_bounds_name:std::string();
+            if(std::exchange(demo_start_unnoted,false))history.note(replay::demo::Note{demo_tick,"start","1"}); // ==== demo start ==== (before the tick: a round's teleport is the next tick's)
             demo_ticking=true;run();demo_ticking=false;
             round_now.hold=demo_round_tick_hold;round_now.set=demo_round_tick_set;round_now.hulls=demo_round_tick_hulls; // what it ran with
             round_now.online=online_play::Session::instance().in_game(); // (the frame's: the props' census after the tick reads the same)
@@ -16970,6 +17014,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // user that it was before seals and so could be suspicous"); make Seal::none a problem once the old demos are gone.
         std::string demo_seal_problem,demo_seal_warning;
         const auto demo_unverifiable=[&]()->const std::string&{return demo_file->header.unverifiable.empty()?demo_seal_problem:demo_file->header.unverifiable;};
+        std::optional<std::uint64_t> demo_started_at; // ==== demo start ==== a render that began at this teleport, not at the map load
         bool demo_round_applied=false; // a playback has put a round's values in: they go when its rows end
         const auto demo_played_tick=[&]()->bool{
             if(!demo_file||demo_tick>=demo_file->rows.size()){
@@ -16985,6 +17030,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 rsp::Candidate c{};for(unsigned col=0;col<4;++col)for(unsigned k=0;k<4;++k)c.transform[col][k]=e.transform[4*col+k];
                 c.stance=e.stance;c.offboard=e.offboard;c.score=e.score;
                 graph->request_checkpoint_stance(e.stance);respawn->reply=c;teleport_reply_pending=true;manual_on_board=e.on_board;
+                teleport_clean=std::any_of(demo_file->notes.begin(),demo_file->notes.end(),[&](const auto& n){return n.kind=="start"&&n.tick==e.tick;})&&!(demo_started_at&&tp_diag::env("SKATE3_TP_SPOIL")); // ==== demo start ====
             }
             if(demo_next_note<demo_file->notes.size()&&demo_file->notes[demo_next_note].tick<=demo_tick){ // ==== round events ====
                 while(demo_next_note<demo_file->notes.size()&&demo_file->notes[demo_next_note].tick<=demo_tick){
@@ -17011,10 +17057,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(graph&&(r.camera||demo_file->version<2))graph->set_camera_basis(r.camera); // v2: only a tick that read it has one (v1: every row)
             control_tick(r.push,r.steer,r.brake);camera_tick(r.push,r.steer);
             if(!demo_file->header.clip||demo_tick>=demo_file->header.clip->first)demo_options_ran|=tick_options; // ==== demo mod options ====
-            if(r.checked)++demo_checked;
-            if(const auto h=demo_checksum();r.checked&&h!=r.hash&&!demo_first_difference){demo_first_difference=demo_tick;
+            const bool compared=r.checked&&(!demo_started_at||demo_tick>=demo_file->header.clip->first); // ==== demo start ==== (what the video shows; he is still settling before)
+            if(tp_diag::on()&&demo_started_at&&r.checked)std::printf("TPH %llu %d\n",static_cast<unsigned long long>(demo_tick-*demo_started_at),demo_checksum()==r.hash?1:0); // TRIAL-DIAG
+            if(compared)++demo_checked;
+            if(const auto h=demo_checksum();compared&&h!=r.hash&&!demo_first_difference){demo_first_difference=demo_tick;
                 std::cout<<"DEMO differs from tick "<<demo_tick<<" (recorded "<<std::hex<<r.hash<<", this run "<<h<<std::dec<<")\n";
-                if(!demo_options_kept&&demo_unverifiable().empty()){ // ==== demo mod options ==== an older file: again with the ones whose rule decided something in the last 10 s?
+                if(demo_started_at){g_demo_from_load=g_demo_again=true; // ==== demo start ==== this teleport was not all of it
+                    std::cout<<"DEMO render begins again from the map load\n"<<std::flush;}
+                else if(!demo_options_kept&&demo_unverifiable().empty()){ // ==== demo mod options ==== an older file: again with the ones whose rule decided something in the last 10 s?
                     unsigned acted=0;for(const auto& [option,tick]:demo_option_acted)if(tick+600>demo_tick)acted|=option;
                     g_demo_again=g_demo_option_search.again(demo_tick,acted);
                     if(g_demo_again){const auto with=replay::demo::mod_option::with_text(g_demo_option_search.options());g_demo_notice_next="Playing demo"+with;
@@ -17043,6 +17093,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         };
         const auto demo_report=[&]{
             const auto n=demo_file->rows.size();
+            if(demo_started_at&&!demo_first_difference){ // ==== demo start ==== (a render, not a check of the run)
+                std::cout<<"DEMO RENDERED from the teleport at tick "<<*demo_started_at<<": "<<demo_checked<<" checksums compared, all as recorded\n"<<std::flush;return;}
             if(!demo_unverifiable().empty())std::cout<<"DEMO NOT VERIFIABLE: "<<demo_unverifiable()<<(demo_file->header.unverifiable.empty()?"":" (a re-run from the load cannot repeat it)")<<'\n';
             const auto with=replay::demo::mod_option::with_text(demo_options_ran); // ==== demo mod options ==== a run that had them on is not a plain one
             if(demo_first_difference)std::cout<<"DEMO NOT VERIFIED: this run differs from the recording from tick "<<*demo_first_difference<<" of "<<n<<" ("
@@ -17056,6 +17108,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(!demo_file->teleports.empty())std::cout<<"DEMO note: "<<demo_file->teleports.size()<<" teleport(s) asked for from outside the simulation (marker / menu / camera)\n";
             std::cout<<std::flush;
         };
+        static constexpr std::uint64_t demo_start_warm=60; // ==== demo start ==== the pad's second before the teleport: held buttons and flicks under way
         if(demo_play_path){ // the file was checked at launch (deck_viewer_main); the rows feed the ticks from the first one
             demo_file=replay::demo::read(*demo_play_path);
             {const auto seal=replay::demo::check_seal(*demo_play_path);const auto why=replay::demo::seal_problem(seal); // ==== demo seals ====
@@ -17082,6 +17135,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 <<" (the ticks before it run unseen)\n";
             std::cout<<"DEMO play "<<demo_play_path->string()<<": "<<demo_file->rows.size()<<" ticks ("<<replay::demo::length_text(demo_file->rows.size())<<"), build "
                      <<demo_file->header.build<<", map "<<demo_file->header.map<<", "<<demo_file->header.physics<<", "<<demo_file->teleports.size()<<" teleport(s)\n";
+            if(const auto start=replay::demo::clean_start(*demo_file);!std::exchange(g_demo_from_load,false)&&demo_render&&start&&*start>demo_start_warm&&!tp_diag::env("SKATE3_TP_LONG")){ // ==== demo start ====
+                demo_started_at=start;demo_tick=*start-demo_start_warm;presentation_ticks=static_cast<std::uint32_t>(demo_tick);
+                std::cout<<"DEMO render begins at the teleport at tick "<<*start<<", "<<replay::demo::length_text(demo_file->header.clip->first-*start)<<" before the clip (the run-up is "
+                         <<replay::demo::length_text(demo_file->header.clip->first)<<")\n";}
             demo_notice_text=tas_run_arg?std::string():g_demo_notice_next.empty()?std::string("Playing demo"):std::exchange(g_demo_notice_next,std::string()); // (a render's result first)
         }else if(demo_record_path){
             std::cout<<"DEMO recording the whole run into "<<demo_record_path->string()<<" (written when the run ends)\n";
