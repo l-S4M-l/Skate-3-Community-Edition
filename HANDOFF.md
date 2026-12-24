@@ -22,6 +22,13 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+THE HDR PAGE WENT WHEN A MOD WAS SWITCHED (2026-12-24, branch `settings-pages-kept` from CE main 63fdcfcc; user: "how did you remove hdr
+  wtf?? the option is gone")
+- `ModManager::register_mods_screen` emptied the whole settings registry and put back only the mods' pages: after a mod's switch or a preset saved,
+  loaded or deleted, Video Settings > HDR and the Render Video settings were gone until the next world load. It now takes out only its own
+  (`core:mods`). A page the game adds itself keeps its place after the mods'.
+- In playtests 303110, 148180 and 931377 too. HDR itself and its config.ini lines were never touched.
+- Checked: `mods_builtin` has the case (fails on the old code), ctest 277 of 277. NOT checked: by hand in the game.
 PLAYTEST 931377 (2026-12-24, CE main c3f339c2; user, about custom textures: "hurry up do it and then tell main to rebuild playtest ASAP").
   Replaces 148180 (entry below), from which it differs only by the item pictures' placement.
 - build-dist\playtest refreshed in place, signed (build-dist\sce-release-931377.sig). Notes since v.0.5.1: build-dist\discord-931377.md (two
