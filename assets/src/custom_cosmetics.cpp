@@ -1234,8 +1234,8 @@ constexpr int custom_cosmetics_build_version = 4;
 // night, a top fitted per Body Shape end over the undershirt, arms and jeans (fit_garment) instead of padded for the fattest. 4: same
 // night, the fit's check from the body's side (an arm between a sleeve's points) and a Skate 2 top brought from Skate 2's body onto
 // Skate 3's first (retarget_garment: its women's shoulders). 5: same night, the fit no longer pushes points past the rim of an open
-// body piece (on_open_edge: the women's pointy shoulders).
-constexpr int foreign_cosmetics_build_version = 5;
+// body piece (on_open_edge: the women's pointy shoulders). 6: 2026-12-24, no bare skin in a cap's opening (fit_hair_under_hat).
+constexpr int foreign_cosmetics_build_version = 6;
 bool is_foreign_item(std::uint64_t id) { return foreign_model_source(id) != CosmeticSource::skate3; }
 // ==== full characters ==== the rules that build a character's skater (full_character.cpp): a change rebuilds the saved skaters
 constexpr int full_character_build_version = 1;

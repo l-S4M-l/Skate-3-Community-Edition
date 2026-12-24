@@ -1195,7 +1195,10 @@ struct Assembler {
         }
         if (const Part* r = part(pl[rostral])) { // CorrectRostral 0x825406E0
             const Part* h = part(pl[hair]);
-            const auto hl_style = h ? h->fields[requires_hairline_shadow_style] : id("0");
+            // (HOST, user 2026-12-23: "make it not have bold spot") under a hat another game's cut lies on the painted scalp, as 18 of
+            // Skate 3's 22 men's hat cuts do: a snapback's opening showed bare skin between its strands
+            const bool painted = hair_needed == 1 && h && (h->source == CosmeticSource::skate1 || h->source == CosmeticSource::marquee);
+            const auto hl_style = painted ? id("1") : h ? h->fields[requires_hairline_shadow_style] : id("0");
             const bool ignore = r->fields[gender] == id("female") && !h;
             const int n = find_rostral(r->fields[gender], tone, hl_style, hair_colour, r->fields[facial_hair_style], r->fields[eyebrow_style], ignore,
                                        r->fields[facial_hair_colour]);
