@@ -807,6 +807,7 @@ private:
             }
         } else if (!air_ || grinding_) flight_.reset();
         capture_com_before();
+        lab_.set_settled(mapped() == PS::PhysicsGround || mapped() == PS::WipeoutGround); // ==== skate 1 physics ==== 82666950
         lab_.tick(world_);
         wipeout_post_physics(out);
         foot_ik_post_physics();
@@ -1667,6 +1668,7 @@ private:
             graph_->set_skeleton_root(roots_.animation_to_world);
             end_line_tests();
             capture_com_before();
+            lab_.set_settled(true);
             lab_.tick(world_);
             wipeout_post_physics(out);
             foot_ik_post_physics();

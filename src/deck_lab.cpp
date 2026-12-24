@@ -27,7 +27,8 @@ V vec(Vec3 v,float w=0){return {u(v.x),u(v.y),u(v.z),u(w)};}
 // Replaces the HOST box (shape bounds +- (radius + MaximumSeparatingDistance 0.5 m)), which let triangles up to
 // ~0.6 m away into the pair query: its speculative contacts (points inside the volume, a few cm "deep") are what
 // stopped the board at the bent end of the University handrails (research/SKATE3_PHYS_REPORT.md G7).
-WorldQueryBox swept_volume_box(const GpInstance& gp,const BodyWords& body,QueryOps q){
+// ==== skate 1 physics ==== Skate 1's box (82632D08) is not grown and reaches 3 cm (data 82191158) further down.
+WorldQueryBox swept_volume_box(const GpInstance& gp,const BodyWords& body,QueryOps q,bool skate1){
     const float dt=std::bit_cast<float>(0x3C888889u),fat=f(gp.fatness());
     std::array<float,3> lo{},hi{};
     for(unsigned k=0;k<3;++k){V axis{};axis[k]=u(1.f);const auto b=project_gp(gp,axis,true,q);lo[k]=f(b.min[0])-fat;hi[k]=f(b.max[0])+fat;}
@@ -40,8 +41,8 @@ WorldQueryBox swept_volume_box(const GpInstance& gp,const BodyWords& body,QueryO
     const auto angular=step(12,40),linear=step(8,36);
     const float pad=extent_pad*std::min(std::sqrt(angular[0]*angular[0]+angular[1]*angular[1]+angular[2]*angular[2]),1.f);
     WorldQueryBox box;
-    for(unsigned k=0;k<3;++k){float mn=lo[k]-pad,mx=hi[k]+pad;mn=std::min(mn,mn+linear[k]);mx=std::max(mx,mx+linear[k]);
-        const float c=(mx+mn)*.5f,h=(mx-c)*1.05f;box.minimum[k]=u(c-h);box.maximum[k]=u(c+h);}
+    for(unsigned k=0;k<3;++k){float mn=lo[k]-pad-(skate1&&k==1?.03f:0.f),mx=hi[k]+pad;mn=std::min(mn,mn+linear[k]);mx=std::max(mx,mx+linear[k]);
+        const float c=(mx+mn)*.5f,h=(mx-c)*(skate1?1.f:1.05f);box.minimum[k]=u(c-h);box.maximum[k]=u(c+h);}
     return box;
 }
 }
@@ -108,6 +109,8 @@ void accumulate_world_force(BodyWords& body,std::uint32_t inverse_mass_word,Vec3
     body[43]=0; // cool_down
 }
 // ==== skate 1 physics ==== 826593B0 and 8265C9A8 take the lever of force / mass, not of the force: on a 6 kg deck a force turns it a sixth as hard.
+// ==== skate 1 physics ==== 82633980..826339D4: 0.08 m (data 8211DA34) for the wheels, the skater and a board neither ridden nor fallen from; else, and always in Skate 3, the profile's 0.05.
+std::uint32_t DeckLab::ground_reach(bool far)const{return profile_.skate1_solver&&far?u(.08f):profile_.padding;}
 float DeckLab::turn_scale()const{return profile_.skate1_solver?f(inertias_[deck_index_][4]):1.f;}
 void DeckLab::add_deck_world_force(Vec3 force,Vec3 point){accumulate_world_force(bodies_[deck_index_],inertias_[deck_index_][4],force,point,turn_scale());}
 void DeckLab::set_angular_drag(std::size_t index,float drag){if(index>=body_count_)throw std::out_of_range("Board body");inertias_[index][9]=u(drag);}
@@ -248,10 +251,10 @@ void DeckLab::tick(const CollisionWorld& world){
     if(bindings.size()!=gps.size())throw std::logic_error("Volume/body binding mismatch");
     std::size_t volume_index=0;
     std::vector<WorldMovingVolume> moving;float inf=std::numeric_limits<float>::infinity();Vec3 low{inf,inf,inf},high{-inf,-inf,-inf};
-    for(const auto& gp:gps){WorldMovingVolume v;v.gp=gp;v.native_type=static_cast<std::uint32_t>(gp.type());v.group=board_group_;v.eligible=1;v.body=bindings.at(volume_index++);v.material=v.body==deck_index_?profile_.material:board_->parts[v.body].material;v.padding=profile_.padding;
+    for(const auto& gp:gps){WorldMovingVolume v;v.gp=gp;v.native_type=static_cast<std::uint32_t>(gp.type());v.group=board_group_;v.eligible=1;v.body=bindings.at(volume_index++);v.material=v.body==deck_index_?profile_.material:board_->parts[v.body].material;v.padding=ground_reach((board_&&v.body<4)||!settled_);
         if(grind_materials_)v.material=ContactMaterialWords{0,0,0}; // 82D89EA8 grind triplets (Board+8316 / 8328 / 8340): all 0.0 (Init 82C09084..90A4)
         if(board_material_override_)v.material=*board_material_override_; // wipeout Enter 82D3B5E8: SkateboardFriction / Restitution
-        v.query_box=host_volume_box?host_box(gp):swept_volume_box(gp,bodies_[v.body],q); // ==== skate3-phys ==== 82777E70 (was the HOST radius + 0.5 m box)
+        v.query_box=host_volume_box?host_box(gp):swept_volume_box(gp,bodies_[v.body],q,profile_.skate1_solver); // ==== skate3-phys ==== 82777E70 (was the HOST radius + 0.5 m box)
         const auto a=xyz(v.query_box.minimum),b=xyz(v.query_box.maximum);low={std::min(low.x,a.x),std::min(low.y,a.y),std::min(low.z,a.z)};high={std::max(high.x,b.x),std::max(high.y,b.y),std::max(high.z,b.z)};moving.push_back(v);
     }
     // ==== offboard: every board volume may be disabled (possession hide / retrieval): no board world query ====
@@ -343,8 +346,8 @@ void DeckLab::tick(const CollisionWorld& world){
         // the normal policy at the mount.
         for(unsigned i=0;i<26;++i){if(!skater_->collision_enabled(i)||!native_collision_groups_allow(skater_->assembly_group,0,online_)
                                        ||!native_collision_groups_allow(skater_->pair_group(i),0,online_))continue;
-            WorldMovingVolume v;v.gp=actor_gps[i];v.body=actor_base+i;v.native_type=static_cast<std::uint32_t>(v.gp.type());v.eligible=1;v.group=skater_->pair_group(i);v.padding=profile_.padding;v.material=skater_->material(i); // ==== water ==== the part's group (entry +0xD4) indexes the surface culling table
-            v.query_box=host_volume_box?host_box(v.gp):swept_volume_box(v.gp,skater_->state.parts[i].body,q); // ==== skate3-phys ==== 82777E70 (was the HOST radius + 0.5 m box)
+            WorldMovingVolume v;v.gp=actor_gps[i];v.body=actor_base+i;v.native_type=static_cast<std::uint32_t>(v.gp.type());v.eligible=1;v.group=skater_->pair_group(i);v.padding=ground_reach(true);v.material=skater_->material(i); // ==== water ==== the part's group (entry +0xD4) indexes the surface culling table
+            v.query_box=host_volume_box?host_box(v.gp):swept_volume_box(v.gp,skater_->state.parts[i].body,q,profile_.skate1_solver); // ==== skate3-phys ==== 82777E70 (was the HOST radius + 0.5 m box)
             std::vector<WorldTriangleInput> actor_triangles;for(const auto index:world.query_bounds(xyz(v.query_box.minimum),xyz(v.query_box.maximum))){if(pool_&&pool_->owns_triangle(index))continue; // ==== DMO physics ====
                 const auto& t=world.asset().triangles[index];actor_triangles.push_back({triangle_gp_instance(build_world_gp_triangle(t,profile_.normal_threshold,q.feature),index),t.surface});}
             const auto result=dispatch_world_triangles_candidate(actor_triangles,std::span(&v,1),inputs,actor_settings,actor_buffer,sink,q);skater_raw_rows+=result.published;if(result.buffer_exhausted&&!online_)throw std::runtime_error("Skater world contact buffer exhausted");
@@ -399,8 +402,8 @@ void DeckLab::tick(const CollisionWorld& world){
 #if defined(SKATE3_HAS_SKATER_DRIVES)
         if(skater_){skater_group=skater_->assembly_group;const auto actor_gps=skater_->volumes();
             for(unsigned i=0;i<26;++i){if(!skater_->collision_enabled(i))continue;WorldMovingVolume v;v.gp=actor_gps[i];v.body=actor_base+i;v.native_type=static_cast<std::uint32_t>(v.gp.type());v.eligible=1;
-                v.group=skater_->pair_group(i);v.padding=profile_.padding;v.material=skater_->material(i);
-                v.query_box=host_volume_box?host_box(v.gp):swept_volume_box(v.gp,skater_->state.parts[i].body,q);skater_volumes.push_back(v);}}
+                v.group=skater_->pair_group(i);v.padding=ground_reach(true);v.material=skater_->material(i);
+                v.query_box=host_volume_box?host_box(v.gp):swept_volume_box(v.gp,skater_->state.parts[i].body,q,profile_.skate1_solver);skater_volumes.push_back(v);}}
 #endif
         const PoolTick pool_tick{world,inputs,moving,skater_volumes,board_group_,skater_group,static_cast<std::uint32_t>(pool_base),static_cast<std::uint32_t>(world_index),q,profile_,online_};
         const auto rows=pool_->contacts(pool_tick);

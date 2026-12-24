@@ -53,6 +53,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 98 | **A drive corrects half of what is left in a pass**: its answer to every push is multiplied by 0.5, for trucks, hook and limbs alike. 82B39900, 82B3A350, 82B3A360 | All of it. 82AE1AE8 | With the 25 passes of row 1 trucks and body settle more softly; the board turns by itself less than without it | no (its rewritten source; its machine code not read) |
 | 99 | **Friction works across and along the arm** from the body's middle to the contact, from 1 cm of arm on; under a wheel, where the arm is upright, along the world's X and Z. 826340B0 (82634480..82634654), 8262B5C4, 82B3F618, 8263D720 | Across and along the way the contact slides. 8277C5D8's writer (`generate_world_contact_candidate`) | Friction is a box, not a circle: a slide holds a little differently by its direction | no (its rewritten source; its machine code not read) |
 | 100 | **A force turns the board a sixth as hard**: the turning is taken from force / the deck's mass (6 kg), not from the force. Every queued force 826593B0 (82659490, 826594B4, 82659584) and every force of a grind or a hang-up 8265C9A8 | From the force itself. 82C03718 (82C0387C), 82C03F98 | Foot forces, pushes, grinds and a bump at a wall tip and turn the board far less for the same force. It is why Skate 1's bump acts 26 cm under the deck (`ForceYOffset` -0.26) and the later games' 5 cm: 0.26 / 6 = 0.043 | no: like Skate 3 (its rewritten source says so in words) |
+| 101 | **The ground is looked for further ahead.** A part's search box goes 3 cm further down (82632D08, data 82191158) and a triangle in it counts up to 8 cm further than the part gets this tick, for the wheels, for the skater, and for trucks and deck too unless he rides (100) or has fallen (300). 82633980..826339D4, 82633B90, 82666950 | Box grown by a twentieth, 5 cm for all. 82777E70, 82DC45D8 | A wheel that hovers a finger's breadth over the ground and is pressed down by its truck stops at the ground in the same tick instead of the next one. Only a contact that pushed counts as touching, in both games (82B38D08, 82629C30) | OPEN |
 | 70 | No contact at a closed corner of the ground. 82B1EA40 | A tilted one at some. 82AD2E00 | Small | row 31 |
 | 71 | The ground's kind comes from the wheels that touch, one vote each. 82661330 | A wheel close to the ground has a vote too. 82C08818 | Very small | row 29 |
 | 80 | **The body has no weight while he is on the board**: every tick takes gravity off all 24 parts. 82675DC4..E08, 826802B0, 82B37E60 | Of each part 1 / (120 * its mass in kg) of it is taken off, so nearly all stays. 82BDCB58, 82BE7788 | The body follows its clip without sagging and does not press on the board through its joints; the board's own share of him is in the forces of rows 5 and 6 | OPEN |
@@ -79,6 +80,8 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 63 | Being held in place after a teleport may start in any of the first 90 ticks. 8268D090 | Only in the first 30. 82D39A18 | Tiny | no |
 | 67 | Nothing turns the board on its own. 8268C344 to 8268C404; the number is nowhere in the executable | A small constant turning force (-0.605 about the board's up) on every tick of riding. 82D389DC | **Not small**: without it the board turns to the right by itself, about 1 degree a second. OPEN whether the real Skate 1 does, section 7 | no |
 | 68 | The board does not bend and tilt by itself at a landing. 8268B970; its data has no such class | A short wobble at a landing, seen on the board and in the trucks. 82D3778C, 82BF2F18 | Looks only | no |
+| 102 | **The ground's slope under the board is that of the wheels that touch**. 82660A20 (826610BC..8266112C) | Of every wheel up to 7 cm over the ground, once one touches. 82C08240..82C0829C, 82C08634 | On curbs, edges and into a bank he leans to the wheel that stands on it, not to the middle of all four | no ("829829C0 as Skate 3's", its notes) |
+| 103 | A wheel on the ground rolls freely, in a fall too (826610C4..82661150); a limb lying on the board counts as the board touching something (no test for his own body in 82660A20); the kind of ground of a part is that of its flattest contact (82660D44..82660DE4) | In a fall such a wheel is braked (2.4 a second); his own body does not count (82C07F30..7F4C); the kind is that of the last contact | Only in a fall; the board rolls away further | no |
 | 81 | The pushing or braking foot looks for the ground with its own line. 8267C1B8, called at 8267BB10 | It takes the line under the toe that everything else uses | The foot finds the ground beside the board | row 45 |
 | 82 | A foot that ended up under the deck is lifted onto it from any depth. 82670E60 | From less than 0.3 m. 82BF0D70, 82BF0F38 | After a bad catch | row 32 |
 | 83 | **A foot or hand is put where the board has it, also when the leg or arm does not get there**, before and after the physics. 8267C328 and 82671128; 82670984, 82670CA4, 82670D9C (the solver's answer is not looked at) | It is asked for at most 0.8 and 1.0 m from hip and shoulder and moved by what is missing; after the physics it stays where it is. 82BF0198, 82BF0FA8, 82BF0A08, 82BF0BA8, 82BF0D38 | Feet stay on the deck when the legs are stretched | OPEN |
@@ -249,6 +252,15 @@ the machine code unless marked "CE": there Skate 3's side is Community Edition's
 - **Solver**: one body's step 82B37E60 / 82AE6590, joints 82B3B1E8 / 82AE3BC8, and the drives 82B39818 / 82AE1AE8 but for row 98. Skate 1 counts in ticks,
   Skate 3 in seconds; the result is the same. Joints and drives are solved in the order they were made (82B3DAA0, 82B3AF78, 82B39348): six joints, truck front,
   truck rear, hook, as ours. The board never falls asleep: 82660A20 wakes all its parts every tick (82B355E8), like 82C07D6C.
+- **Contacts and drag, read again in the machine code**: two materials make one by the larger grip and the smaller bounce 826341AC..82634210, 8262B8A0..8262B924;
+  only a contact that pushed is reported 82B38D08, 82629C30; two parts pushing against each other 82660BE0..82660F08, limit 826A0A10..A28 without a factor, as Skate 3's
+  82D8F918 for a clip on the ground (its 2 and 0.5 belong to a state Skate 1 lacks); the deck's spin at touch-down 8268BA40..BA84 / 82D37634..7658 (the factor is the tick,
+  82B3C7BC..7D8); the deck's drag changes only in a grind (0.06 a tick = Skate 3's 3.6 a second, 8268E8E4 / 82D3F3C8) and in a fall, and both put it back when they end
+  (8268E9B8, 8268E204), so nothing of it is left at a landing; nose and tail always collide: 8265CCD0 is asked for only if `FramesToDisableEndCollision` is above 0
+  (82688CC4, 8268ADC8), so the grind's start (8268E890) switches on what is on.
+- **Every push has the rule of row 100**: the only two places that take a force with an arm are 826593B0 (its records come from 826882A8, 82688C88, 8268C288, 8268C988, 8268D5E8,
+  826902B0, 826926D8 through 8265C930) and 8265C9A8 (8268CD5C, 8268E4B4, the grinds 8268EF54..8268F77C, 82690BF0, 82691214, 82691DC4). Wheels and trucks get no push by hand;
+  contacts, joints and drives use the true inertia (82B41918).
 
 ## 3. What Skate 1 does not have, and what the same input does there
 
@@ -285,16 +297,13 @@ from both sides. Four of its 270 clip names are not in Skate 3's bank; three hav
 - **The board turns by itself** (row 67). Skate 1's own solver does the same on the same ticks (section 7). OPEN only: no run of the real game to compare a whole ride with.
 
 **Open** (none of them is known to change the skating)
-- The scale 8268BA5C puts on the deck's spin when he touches the ground: the part's inertia, or only the older engine's units.
 - 8268C2B4 measures the board's distance from its clip before the tick, Skate 3 after it: probably only the picture.
-- Whether anything leaves the deck's drag changed before he lands (Skate 3 sets it on touch-down, 82D37560).
-- Read by one reader as the same, in the decompiled text only, and not again in the machine code (row 100 was one of these): how two materials combine; what speed a push goes for
+- Read by one reader as the same, in the decompiled text only, and not again in the machine code (rows 100 to 103 were of this kind): what speed a push goes for
   (`SetCoefs`); landing data and the landing and trick flags; the frames of a grind; the heading in a powerslide.
+- How far ahead two bodies look for each other (only in a fall). Two capsules: the larger of the generator's constant, both speeds added up, and both spins times half their size, each
+  within the body's own limits (82B434D8, 82B43638, asked for by 8262BD18); any other two shapes are moved along the tick until they meet (82B40090). Ours is Skate 3's fixed 10 cm.
 - Collision group 4 of the board in a grind, which Skate 1 does not set.
-- Some states of a grind or a landing leave nose and tail without collision for a few frames after a jump (8265CCD0); when exactly is not read.
 - Skate 3 hands out a damped acceleration of the body (82DE576C..57A4) that Skate 1 does not have; who reads it is not traced.
-- Skate 1 switches the deck's collision on when a grind begins (8268E860, 8265CC78); whether it can be off there in Skate 3 is not read.
-- How hard a contact between two parts pushing against each other counts at a landing (land-16 of the reading notes).
 - The S2 column where it says OPEN.
 
 ## 5. Where it is built
@@ -307,12 +316,14 @@ or carries a value that is Skate 3's unless a `load` sets it. `own()` = the play
 | 1 | `tools/retail_cache/retail_cache.cpp` `write_board_profile` | Skate 1's profile gets the passes of its data; `DeckLab::solver_passes()` is 25 alone and online |
 | 96 to 99 | `DeckProfile::skate1_solver`, set in `main.cpp`; the places marked in `DeckLab::tick`; `generate_world_contact_candidate` `friction_by_arm` | Tests: `board_records_tests` `contact_order_checks`, `world_contacts_tests`; the props' own contacts (`dmo_physics.hpp`) keep Skate 3's friction directions |
 | 100 | `DeckLab::turn_scale()`, used by `apply_deck_forces` and `add_deck_world_force` | Test: `board_records_tests` `contact_order_checks` |
+| 101 | `swept_volume_box`, `DeckLab::ground_reach`; `DeckLab::set_settled` from `main.cpp` and `physical_leader.hpp` before every tick | Test: `board_records_tests` `contact_order_checks`. Between two bodies the reach is still Skate 3's (section 4) |
 | 57, 69, 70, 71 | `main.cpp`, `skate2_deck(...)` around the set's profile; `skate2_vote` | `!= skate3` |
 | 80 | `SkaterAssembly::take_off_gravity`, called where the skater is placed (`main.cpp`, `physical_leader.hpp`) | |
 | 2, 3 | `main.cpp` `selector.skate2`, `physical_leader.hpp` `selector_.skate2` | `!= skate3` |
 | 5 | `main.cpp` `own_feet`, `ground_riding.hpp` `GroundForceFrame::own`, `slide_revert.hpp` | `skate1::foot_forces`; the body's part only when riding (8268C628; not 8268D6A0, 826883E4) |
 | 6 | `graph_skater.cpp` `Impl::pump` | `skate1::Pumping`; the board's target is placed first, as in Skate 2 |
 | 7, 67 | `ground_riding.hpp` `halve_on_one_pair`, `body_torque` | |
+| 102, 103 | `skeleton_feedback.hpp` `BoardGround::skate1`, set by `RidingOutputs::load` and `wipeout_owner::Owner` | Test: `wallride_tests` `board_ground_skate1` |
 | 8 | `wallride.hpp` | `!= skate3`; no test of how he stands |
 | 9, 10, 62 | `ground_riding.hpp` `Settings::load` | `!= skate3` |
 | 63 | `ground_riding.hpp` `PinningInput::may_start_before` | 90 |
@@ -379,6 +390,8 @@ An interpreter runs the retail functions on random inputs next to the C++ (`rese
 | Soft drive of a falling limb (row 47) | 800 rows of the solver | every word of the drive scaled as in the hard drive, both games' units and row 98's half |
 | Contact record (row 99), 8262B498 | 1,160,000 | equal to the bit |
 | Turning by a force (row 100), 826593B0 and 8265C9A8 | 20,000 decks, 1 to 4 forces | 8e-6 of the value at most (Skate 1 counts in ticks, we in seconds); up to 9 times too much without the row |
+| The board's whole report on what it touches (rows 71, 102, 103), 82660A20 with 82661330 | 2,280,259 | equal to the bit; 361,517 differ with Skate 3's rule |
+| The search box (row 101), 82632D08 | 20,000 shapes in motion | 5e-7 m at most; Skate 3's box is up to 7 cm off |
 | One whole tick of the board (contact, joint and drive rows, 25 passes, body step) on 180 recorded ticks | deck's place, speed, turn | 1.5e-5 at most, with rows 98 and 99; 0.04 without |
 
 `skate1_tests` holds the first four (but the foot forces) as one number each over many inputs.

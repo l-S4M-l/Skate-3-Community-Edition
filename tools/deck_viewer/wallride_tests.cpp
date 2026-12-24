@@ -430,6 +430,26 @@ void board_ground_other_entity_flags() {
     check(flags(report(4, {}), true, true) == 0u, "group 4 (another board) is not ported");
 }
 
+// ==== skate 1 physics ==== 82660A20: one wheel on a slope, the others 1 cm over flat ground, a limb on the deck, in a fall.
+void board_ground_skate1() {
+    namespace fb = rf::feedback;
+    fb::WheelLineState lines{};
+    lines.distances.fill(.01f);
+    fb::BoardContactReport wheel, limb;
+    wheel.normal = {.6f, .8f, 0.f, 0.f};
+    limb.part = 6;
+    limb.normal = {0.f, 1.f, 0.f, 0.f};
+    limb.own_entity = true;
+    fb::BoardGround one, three;
+    one.skate1 = true;
+    for (auto* g : {&one, &three}) g->update({wheel, limb}, lines, {0.f, 1.f, 0.f, 0.f}, 60.f, true);
+    check(std::abs(one.wheel_normal[0] - .6f) < 1e-6f, "Skate 1: only the wheel that touches makes the ground's normal");
+    check(three.wheel_normal[0] < .3f, "Skate 3: wheels close to the ground count too");
+    check(one.wheel_angular_drag[0] == 0.f && three.wheel_angular_drag[0] > 2.f && one.wheel_angular_drag[1] == three.wheel_angular_drag[1],
+          "Skate 1: a wheel on the ground rolls freely in a fall");
+    check(one.parts[6].in_contact && !three.parts[6].in_contact, "Skate 1: a limb on the board counts as the ground");
+}
+
 int stock(const std::filesystem::path& db) {
     if (!std::filesystem::exists(db)) {
         std::printf("SKIP: db.big absent\n");
@@ -461,6 +481,7 @@ int main(int argc, char** argv) {
         wall_jump_packet();
         toolkit_filtered_normal();
         board_ground_other_entity_flags();
+        board_ground_skate1();
     } catch (const std::exception& e) {
         std::fprintf(stderr, "ERROR: %s\n", e.what());
         return 1;
