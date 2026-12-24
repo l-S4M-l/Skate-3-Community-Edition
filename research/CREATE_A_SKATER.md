@@ -621,7 +621,8 @@ other game's `createacharacter.big` is read in place (an extracted folder or the
   fitted shoulder line equals the reshaped one ("INFO FITSTEP"), and "INFO ARM" moved by one point on two tops (both fewer). This covers Skate 3's neck flap, the pale patches at the collar,
   the jeans' back pockets through a Skate 2 tee's hem. Skate 1 tops ask for no undershirt (user: "just turn off the undershirt it doesnt need it").
   `add_scalp_layer` (OFF by default; HOST diagnostic `SKATE3_SKATE1_SCALP=1`): Skate 1 drew sparse strand cards over a hairline painted on its heads;
-  Skate 3's head has none, so a band of forehead shows under a Skate 1 cut. NOT SOLVED: every version below drew as dark fragments or slivers across
+  Skate 3's head has none, so a band of forehead shows under a Skate 1 cut (not under a hat since 2026-12-24: "No bare skin in a cap's opening"
+  below). NOT SOLVED: every version below drew as dark fragments or slivers across
   the forehead in the game (hidden-run close-ups, 2026-12-01), worse than the band, so the band stays. The layer is made per hair model from the bare
   `head_mesh`; the head the skater wears (its face sliders, the head variant) is not that, and the layer sits in the strands' shadow. Next: make it
   when the skater is put together (`CasLiveSkater::build`), from the head worn, morphed. The last version:
@@ -870,6 +871,26 @@ to the body to get like the skate 1/2 MQ hair to always go under the hat", then 
   fitted cap, backward cap, New Era, beanies, bucket hat, helmet, fedora, five panel, castro cap, a Skate 2 cap and three marquee hats,
   front and back (session notes). The picture tool now waits for a shader set to finish compiling before it takes a picture (user:
   "its cause the shader aint compiled"): before, a first run drew the hair flat and faint.
+
+### No bare skin in a cap's opening (HOST, 2026-12-24; user, a picture of Skate 3's trucker cap over Skate 1's messy shaggy from behind:
+"make it not have bold spot")
+
+- Two causes. Skate 1's hat cuts end below the top of a snapback's opening (its own caps sit lower) and ask for a head without the painted
+  scalp. The pros' cuts were pulled into the skull there: the cap's lining crosses the opening up to 2.5 cm inside the head, and the fit took it
+  for the hat's inside.
+- The opening (`fit_hair_under_hat`): the bins of a column between the hat's strap and its crown with none of the hat outside the head, 50 degrees
+  either side of straight back and up to 40 degrees over level. That is a turned cap's too, and not a helmet's gaps at the ears, the forehead in
+  a cap worn backwards or a dent in a felt hat's crown.
+- A pro's cut: within three bins of the opening it keeps 2 mm off the skull, under the crown's outside less 3 mm. Elsewhere the fit is as it was.
+- Skate 1's hat cut (`hat_cut`) is not pressed: in each column of the opening its top four bins (20 degrees) are drawn up along the skull until
+  its edge is two bins past the opening's, as far off the skull as it was but 3 mm inside the crown. The columns next to the opening go with it and
+  fade out over three more. Under a hat without an opening nothing moves.
+- The painted scalp (create_skater.cpp CorrectRostral): under a hat that asks for hat hair a Skate 1 or a pro's cut takes the head with the hairline
+  shadow in the hair's colour, as 18 of Skate 3's 22 men's hat cuts do. Only for the skater as built: the record keeps its own head, so with the hat
+  off it is as before.
+- `foreign_cosmetics_build_version` 6: a saved skater, setup or teammate wearing another game's item is built once more.
+- Known: on some pros' caps (Koston, Kalis, Marc Johnson, Ryan Smith), Skate 1's billed beanie and the corners of its adjustable cap the head itself
+  pokes through the cloth. Those spots are now hair-coloured instead of skin, not gone.
 
 ## The Hair colour on a marquee cut (HOST, 2026-12-21; user: "make it so the hair on marquee can be recoloured")
 

@@ -1440,7 +1440,8 @@ private:
         }
         // ==== marquee items ==== (HOST, user 2026-12-21: "the skate 1/2 MQ hair to always go under the hat") a marquee cut under a hat
         // that asks for hat hair (CasSession's Correct keeps it: it has no hat cut) pressed in under the hat as fitted
-        // (assets::fit_hair_under_hat), by hair + hat + head. HOST diagnostic SKATE3_NO_HAT_HAIR_FIT=1: the cut as it is (A/B pictures)
+        // (assets::fit_hair_under_hat), by hair + hat + head; Skate 1's hat cut drawn up over a cap's opening (user 2026-12-23). HOST
+        // diagnostic SKATE3_NO_HAT_HAIR_FIT=1: the cut as it is (A/B pictures)
         static const bool no_hat_hair_fit = [] { char* e = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&e, &n, "SKATE3_NO_HAT_HAIR_FIT") == 0 && e && *e == '1'; std::free(e); return on; }();
         if (raw_part.size() == raw.size() && !no_hat_hair_fit) {
             const auto slot_at = [&](const char* slot) {
@@ -1449,8 +1450,9 @@ private:
             };
             const auto hair = slot_at("Hair"), hat = slot_at("Hat"), head = slot_at("Rostral");
             const auto hat_model = hat >= 0 ? cdb()->models.find(raw_part[static_cast<std::size_t>(hat)]->asset) : cdb()->models.end();
-            if (hair >= 0 && hat_model != cdb()->models.end() && hat_model->second.attribute("RequiresHairModelType") == "hat" &&
-                assets::foreign_model_source(raw_part[static_cast<std::size_t>(hair)]->asset) == assets::CosmeticSource::marquee) {
+            const auto cut = hair >= 0 ? assets::foreign_model_source(raw_part[static_cast<std::size_t>(hair)]->asset) : assets::CosmeticSource::skate3;
+            if (hat_model != cdb()->models.end() && hat_model->second.attribute("RequiresHairModelType") == "hat" &&
+                (cut == assets::CosmeticSource::marquee || cut == assets::CosmeticSource::skate1)) {
                 const auto i = static_cast<std::size_t>(hair);
                 const auto& h = *raw_part[i];
                 const auto& c = *raw_part[static_cast<std::size_t>(hat)];
@@ -1465,9 +1467,9 @@ private:
                 if (!fitted) {
                     auto copy = std::make_shared<assets::CasPartGeometry>(*raw[i]);
                     static const int edge = [] { char* e = nullptr; std::size_t n = 0; int v = 3; if (_dupenv_s(&e, &n, "SKATE3_HAT_HAIR_EDGE") == 0 && e && *e) v = std::atoi(e); std::free(e); return v; }(); // HOST diagnostic: the band's fade, bins
-                    const auto fit = assets::fit_hair_under_hat(*copy, *raw[static_cast<std::size_t>(hat)], head >= 0 ? raw[static_cast<std::size_t>(head)] : nullptr, 0.004f, edge);
-                    std::cout << "CAS marquee Hair under " << hat_model->second.name << ": " << fit.moved << " of " << copy->model.vertices.size()
-                              << " points pressed in (" << fit.largest * 1000.f << " mm at most; outside the hat " << fit.outside_before << " -> "
+                    const auto fit = assets::fit_hair_under_hat(*copy, *raw[static_cast<std::size_t>(hat)], head >= 0 ? raw[static_cast<std::size_t>(head)] : nullptr, 0.004f, edge, cut == assets::CosmeticSource::skate1);
+                    std::cout << "CAS " << (cut == assets::CosmeticSource::skate1 ? "Skate 1" : "marquee") << " Hair under " << hat_model->second.name << ": " << fit.moved << " of "
+                              << copy->model.vertices.size() << " points moved (" << fit.largest * 1000.f << " mm at most; outside the hat " << fit.outside_before << " -> "
                               << fit.outside_after << ", " << fit.covered_bins << " bins covered)\n";
                     fitted = copy;
                     std::lock_guard lock(cache_mutex_);

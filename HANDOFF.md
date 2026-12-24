@@ -22,6 +22,23 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+NO BALD SPOT IN A CAP'S OPENING (2026-12-24, branch `hat-bald-spot` from CE main 7fb99742, worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`;
+  user, a picture of a trucker cap over a Skate 1 cut from behind: "make it not have bold spot")
+- Skate 1's hat cuts now reach over a snapback's opening, and the pros' cuts are no longer pulled into the head there by the cap's lining
+  (`assets::fit_hair_under_hat`). Under such a hat the scalp is painted in the hair's colour, as Skate 3 does for most of its own cuts.
+- Saved skaters that wear another game's item are built once more (`foreign_cosmetics_build_version` 6).
+- How it works: research/CREATE_A_SKATER.md "No bare skin in a cap's opening".
+- Checked: build without warnings, ctest 273 / 273 (-E world_query_candidate); foreign_cosmetics_tests also with Skate 1's and Skate 2's data, which
+  ctest does not give it. In the game (the cosmetic picture tool, the exe before and this one): Skate 1's messy shaggy, clean short and long curly and a
+  pro's cut under the trucker cap from behind: skin in the opening before, hair after, no strand through the crown from the sides (long curly: mostly
+  painted scalp, its strands end lower). A woman's cap with a pro's cut: hair instead of a brown patch. The cap worn backwards: the forehead as before,
+  with a hairline at the opening's top.
+- Drawn without the game (the skater's own builder and a script): all 43 Skate 1 and pros' cuts under that cap, nine of them in the six ways to wear
+  it, and every hat of the four games with one Skate 1 cut and one pro's cut, old against new. Only caps with an opening changed, and a few whose
+  cloth the head pokes through.
+- Joined with main 479a526d (the custom items shadowban; only HANDOFF.md clashed): ctest 273 / 273 again, the same picture to the pixel.
+- NOT checked: riding with it, online, the user's own skater.
+
 PLAYTEST 303110 (2026-12-24, CE main 4548460a; user: "make a playtest that can run on 3.9 and current like we did before")
 - build-dist\playtest refreshed in place, signed (build-dist\sce-release-303110.sig). Notes since v.0.5.1: build-dist\discord-303110.md (two
   messages). Not zipped, nothing pushed. Holds everything on main, the game side of tournaments and the Custom Items Shadowban too.
