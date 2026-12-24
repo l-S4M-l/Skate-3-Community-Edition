@@ -34,7 +34,11 @@ CUSTOM ITEMS SHADOWBAN: A MARKED PLAYER'S CUSTOM STUFF REACHES NO ONE (2026-12-2
   Older builds leave such an item on until restarted; what they had not received they never get.
 - How it works: research/ONLINE.md "Custom items shadowban".
 - Checked: the game builds without warnings, ctest 273 / 273 (-E world_query_candidate); server tests 202, with the tournament branch merged in 220.
-- NOT checked yet: two games on a local server (scratchpad s1\items\e2e.py), held back while the user's own game runs.
+- Checked with two hidden games on a local server (the branch's code built as 0.3.8, the release this game signs in to), one player in pack items
+  with meshes of their own and pictures on arms and deck: marked on the moderation page, the watcher's game rebuilt that skater without them
+  (15,070 vertices and 2 pictures to 7,412 and none); lifted, all of it came back. The page was looked at.
+- NOT checked: pictures of the marked skater (one before the mark only; scratchpad s1\items\e2e.py takes them), a full custom character, two
+  players at different addresses (both test games share 127.0.0.1, so both were marked), an older build of this game.
 - Upstream's code is versioned 0.3.9 now, not released yet (2026-12-23; latest release 0.3.8). Its servers will turn this game away until
   `_online_release_default` (online/CMakeLists.txt) says 0.3.9 too.
 - Not merged, nothing pushed.
