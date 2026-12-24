@@ -37,7 +37,29 @@ SKATE.FEED SHOWS THE NEWEST UPDATE'S CHANGELOG (2026-12-24, branch `claude/skate
   its end by D-pad, arrow keys, wheel and RB, offline with nothing kept, offline with the kept copy, an older build, odd text at
   2560 x 1080, one real answer from GitHub, B / Esc / right button / a click on B Back; Check for Updates with an answer and without.
 - NOT checked: a real pad in the hand (the stick goes the way of every other menu), a packed playtest build, the PlayStation button picture.
-- State: local branch only, NOT pushed (the user has to say so).
+- State: on GitHub main (2026-12-24; user: "Yes, push it"), merged with the replay work (66221551): 0 warnings, ctest 275 / 275. In no playtest yet.
+REPLAYS: SOUND AT ANY SPEED, IN QUICK EXPORT AND IN LOADED FILES; EVERY OVERHAUL SETTING IN THE ADVANCED EDITOR (2026-12-24, branch
+  `claude/replay-sound-graphics-35f889` from main 9ec98a5e, worktree hair-scroll-stuck-592a6d; user: "can u also make it so sound and all of the
+  graphics overhaul things work in replay"). research/REPLAY_STUDIO.md sections 7, 8 and 10.
+- Before: sound only for the game's own ride at 1x; slow motion, Quick Export and loaded files silent. The overhaul already showed everywhere,
+  but the Advanced Editor's Graphics tab knew nothing of rays, fog look, water, Depth of Field, picked lamp colour, baked reflections, presets
+  (with Overhaul On they stayed the game's).
+- Sound: both editors play it at their own speed (slow motion slower and deeper; scrub, pause, reverse silent). Quick Export writes it into the
+  video. A saved replay carries its ride's sound (`sound.xph`, 6 to 9 MB a minute; an older game ignores it). A demo file or an older replay gets
+  it from a hidden copy that re-runs the ride (20 to 24 s for a 16 s ride, up to 3.4 GB; minutes when the clip is late in a long session): not
+  for a file marked unverifiable, nor with less than 6 GB of memory free.
+- Graphics tab: those settings and a Preset row (shipped and the player's own), in the edit file as "more"; an edit without it loads as before.
+- Measured (hidden University runs at 30 frames a second, WAVs and the videos' audio): slow motion 25 % matches the live ride 4 x stretched, 0.96
+  to 0.98 (the old build: silence). Landings in a Quick Export are heard 20 to 54 ms after the picture, the same before and after a slow part.
+  A replay saved and opened in a fresh game exports with its own sound. Day (Golden Hour) and night (Driiftys Look): play, both
+  editors, Quick Export and Render Video the same look (average difference to play 0.03 to 4.9 of 255, cameras lined up).
+- Checked: build/game Release, all targets, no warnings; ctest -E world_query_candidate 274 / 274, with new checks in replay_sound_tests,
+  replay_studio_tests, demo_file_tests and mods_builtin.
+- NOT checked: by ear, with a pad, at the player's own frame rate, online, a ride whose re-run differs, a PC with little memory; the water rows'
+  effect on a picture; Render Video from its button (its command line was used). Quick Export has no music or ambience (Render Video has).
+- Seen, older, not changed: a game closed during Quick Export leaves an .mp4 that does not open; the normal editor's stick ring can show in the
+  Advanced Editor with its panels hidden; the normal editor's first three frames show placeholder text.
+- State: on GitHub main (2026-12-24; user, asked whether to try a test build first: "nah i trust u push"). In no playtest yet.
 SEVEN MORE GRAPHICS OVERHAUL PRESETS, GOD RAYS IN ALL, NO SUN RAYS (2026-12-24, branch `claude/more-presets-6c6a60` from main bc98ee5d; user: "make some more presets for the graphics overhaul also get rid of sun rays and keep on godrays", "like keep sunrays but dont use any of them in the presets")
 - New: Misty Dawn, Summer Haze, Autumn Evening, Winter Day, Cherry Blossom, Blue Hour, Purple Night (four new skies, 4.6 MB). All fifteen
   have God Rays on and Sun Rays off; Sun Rays itself is unchanged. No preset-format change. Table: research/modding/SKY_FILES.md.

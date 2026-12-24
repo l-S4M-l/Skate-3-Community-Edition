@@ -17,6 +17,7 @@
 #include "skate3/assets/local_cas_graphics.hpp"
 #include "skate3/assets/mod_icons.hpp"
 #include "skate3/modding/mod_manager.hpp"
+#include "skate3/replay/studio_play.hpp" // ==== replay studio ==== the Graphics tab
 #include "skate3/modding/realistic_mod.hpp"
 #include "skate3/modding/windows_media.hpp"
 #include "skate3/render/host_sky.hpp"
@@ -2271,6 +2272,22 @@ int main() {
             check(g.dynamic_lighting && g.god_rays > 0.f && g.sun_rays == 0.f && g.street_lamps == 1 &&
                       render::host_lamp_strength(lighting, true) == (look.night ? 1.f : 0.f),
                   name + ": Dynamic Lighting and God Rays on, Sun Rays off, Street Lamps Auto, " + (look.night ? "lit" : "off"));
+            // ==== replay studio ==== the Advanced Editor's Graphics tab: the same preset picked there is the same look, every setting of it,
+            // whatever the game itself shows; an edit from before the newer settings leaves those the game's
+            namespace play = replay::studio_play;
+            using replay::studio::OverhaulMode;
+            assets::HostGraphics laid = g, plain;
+            laid.sky.clear(); laid.fog = 0; laid.god_rays = 0.f; laid.dynamic_lighting = false; laid.fog_look = {}; laid.sun_temperature_kelvin = 9000;
+            check(modding::graphics_preset(name, laid, priv).empty() && laid == g, name + ": the Replay Editor's preset is the menu's, setting for setting");
+            const auto edit = play::overhaul_settings_of(g);
+            plain.mouse_lock = g.mouse_lock; plain.weather = g.weather; plain.weather_intensity = g.weather_intensity; plain.weather_wetness = g.weather_wetness;
+            plain.weather_fade = g.weather_fade; plain.weather_mod_off = g.weather_mod_off; plain.weather_off = true;
+            check(play::host_graphics_for({OverhaulMode::on, edit, {}}, plain) == g, name + ": an edit with it shows all of it over a game without the overhaul");
+            auto older = edit;
+            older.more.reset();
+            const auto with_older = play::host_graphics_for({OverhaulMode::on, older, {}}, plain);
+            check(with_older.god_rays == plain.god_rays && with_older.fog_look == plain.fog_look && with_older.dof == plain.dof && with_older.weather_off && with_older.sky == g.sky,
+                  name + ": an older edit keeps the game's rays, fog look and depth of field");
             press(assets::FeInput::up); // Saved Preset
         }
         {   // none shipped that the list above leaves out
@@ -2284,6 +2301,11 @@ int main() {
                 ++files;
             }
             check(files == std::size(kLooks), "every shipped preset is in the list checked above");
+            const auto names = modding::graphics_presets(priv);
+            check(names.size() == files + 2 && std::find(names.begin(), names.end(), "Campus Night") != names.end() && std::find(names.begin(), names.end(), "Golden Hour") != names.end(),
+                  "the Replay Editor lists the player's own two presets and every shipped one");
+            assets::HostGraphics untouched;
+            check(!modding::graphics_preset("No Such Look", untouched, priv).empty() && untouched == assets::HostGraphics{}, "an unknown preset changes nothing");
         }
         pick_preset(u"Campus Night"); // back to it for the checks below
         press(assets::FeInput::down); // Load Preset
