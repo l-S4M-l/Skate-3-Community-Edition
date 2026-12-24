@@ -49,7 +49,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 69 | Every contact point goes to the solver, at most 7 per triangle and part and 80 per collision job. 826340B0, 8262C7D8. That nothing thins them later is likely, not proven | A flat patch is thinned to four. 82779EB0 | The deck shares its weight over more points | row 30 |
 | 70 | No contact at a closed corner of the ground. 82B1EA40 | A tilted one at some. 82AD2E00 | Small | row 31 |
 | 71 | The ground's kind comes from the wheels that touch, one vote each. 82661330 | A wheel close to the ground has a vote too. 82C08818 | Very small | row 29 |
-| 80 | **The body has no weight while he is on the board**: every tick takes gravity off all 24 parts. 82675DC4..E08, 826802B0, 82B37E60 | Under one percent of it is taken off. 82BDCB58, 82BE7788 | The body follows its clip without sagging and does not press on the board through its joints; the board's own share of him is in the forces of rows 5 and 6 | OPEN |
+| 80 | **The body has no weight while he is on the board**: every tick takes gravity off all 24 parts. 82675DC4..E08, 826802B0, 82B37E60 | Of each part 1 / (120 * its mass in kg) of it is taken off, so nearly all stays. 82BDCB58, 82BE7788 | The body follows its clip without sagging and does not press on the board through its joints; the board's own share of him is in the forces of rows 5 and 6 | OPEN |
 
 ### Which state comes next
 
@@ -140,7 +140,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 43 | **Nothing steers a fall.** 8268E220 fades two drives and that is all | Air control, bail poses, rolling, drift, a push off the ground. 82D3B9C8 | A bail is a bail | row 26: Skate 2 still turns in the air |
 | 44 | **No run-out**: every fall is a limp body. 826A17C8 | Some start as a run. 82DB9188 | No saving a bail on foot | no |
 | 45 | **Getting back**: the button works in the tick the body lies still (hips and neck both slow, `WipeoutOverSpeed`, after `WipeoutOverMinTime`) or after 1.6 s, at once; without the button after `TeleportMaxTime`. 8268E368, 8268E4D8 | Two ticks later, by a settling timer, and by itself 2.5 s after that. 82D3E980, 82D3EAE0 | The player decides when to go on, 6 s at most | row 27 is close, the rest rule is Skate 1's |
-| 88 | **The body is held by the board's place while it goes limp**: its root is computed as when riding, and the drive to it is the same soft one as the limbs' and fades with the cube of the time left. 82676FA8, 826770D0, 826849A0 | By the hips, with a spring. 82BDFA88 | At the start of a bail he stays by the board | no: by the centre of mass |
+| 88 | **The body is held by the board's place while it goes limp**: its root is computed as when riding, and the drive to it is the same soft one as the limbs' and fades with the time left. 82676FA8, 826770D0, 826849A0 | By the hips, with a spring. 82BDFA88 | At the start of a bail he stays by the board | no: by the centre of mass |
 | 89 | The pose of a fall follows the body's lean and twist by 0.075 a tick each (`blendLean`, `blendTwist` in its graph), without limits; both are measured against the ground direction of the last riding tick, on every tick. 827FAF50, 82677A98 | Limits, gestures and another direction. 82D3EEE8, 82D3C2B0 | Poses only | row 46: straight up |
 | 46 | The limbs follow the bail clip with a strength that falls with the cube of the time left, from one number to another per limb. 82684468 | Four numbers per limb, mixed by contact and steering. 82BEB0C8 | The body goes limp sooner | no |
 | 47 | **How a limp joint gives way** (bails, and riding into things): in each tick it closes `strength` of the gap and stops the rest of the joint's own movement. Drive builder 82B39BA4, 82685AD8 | A spring of 25000 or 100000 with a damping of 200, spread over many ticks. 82AE1E64, 82BECCE0 | The body bends less loosely when it touches things | no |
@@ -339,4 +339,4 @@ emulator (`research/private/s12s1/emu`, not in the repo); the three numbers are 
 - Skate 3's "avoid grinds" mark sets the score to 0 **and** adds the penalty (82D69400..945C); CE returns 0 without the penalty.
 - In a planned jump Skate 3 marks the body for the picture's correction only in the first 0.06 s; CE leaves it on.
 - Skate 3 ends one hand's channel when a flick ends; CE both.
-- Skate 3 takes under one percent of gravity off the body on the board (row 80); CE none.
+- Skate 3 takes a small part of gravity off the body on the board (row 80); CE none.
