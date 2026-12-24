@@ -560,7 +560,7 @@ public:
     // fakie board axis and the off-board analog input; before the first root
     // they fall back to the effective deck (HOST).
     void set_skeleton_root(const std::array<std::array<float, 4>, 4>& animation_to_world);
-    // ==== skate 1 physics ==== UpdateAnimRecord 826853D8 (skate1::com_to_deck), before this tick's root update; nothing on the other sets.
+    // ==== skate 1 / 2 physics ==== UpdateAnimRecord 826853D8, Skate 2 829A0380 (skate1::com_to_deck), before this tick's root update; nothing on Skate 3's set.
     void record_com_to_deck(TickOutput& out, const std::array<float, 4>& com, const research::PoseWords& board);
     // ==== shove ==== (user 2026-11-21: RB off board hits a pedestrian with the board in hand, pushes him without) TU3's shove probe
     // (PhysicalPlayerHiLOD 82DB3CE8 -> 82D7A440 / 82D7A670 / 82D7A770, research bugfix-nov20b-rbhit.md): while state flag 86 holds

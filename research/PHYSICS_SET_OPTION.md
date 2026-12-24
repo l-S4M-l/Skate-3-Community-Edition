@@ -88,9 +88,10 @@ Custom Physics' host option, but strict: **everyone in a session is on the host'
 | A Skate 2 port player | Able for Skate 2 only. On set 0 they skate as they always have. The port can also run Skate 3 physics and does not say which it runs: known limit |
 | An older server | Never says the option: no row, every session on Skate 3 (a player whose own choice differs reloads about 2 s after joining) |
 | A newer server with a set this build does not know | The game leaves the session and says so |
+| A player whose own files turn out unusable as the map loads (his cache cannot be written, ...) | The same: he leaves, he does not stay on Skate 3's |
 
-Server side: branch `physics-set` of the Rust port's repository, two commits on `tournament` (7648a21), worktree
-`.CLAUDE WORKSPACES\skate2-physics-set`. Local only, not pushed: the user decides what goes to Wispp. Until a server has it, online stays on
+Server side: branch `physics-set` of the Rust port's repository, two commits on `tournament` (7648a21) and the released 0.3.9 (d1e681a)
+merged in (944aa8c), worktree `.CLAUDE WORKSPACES\skate2-physics-set`. Local only, not pushed: the user decides what goes to Wispp. Until a server has it, online stays on
 Skate 3.
 
 Test aid: `SKATE3_ONLINE_TEST_PHYSICS_SET=<seconds>:<skate3|skate2|skate1>`, the host's pick that long into a game.
