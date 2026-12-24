@@ -191,6 +191,86 @@ void check_dpad_jumps() {
     tap(0x1000); // a camera key
     expect(tap(kLeft) == 2.0 && tap(kRight) == 5.0 && tap(kRight) == 8.0, "Advanced Editor: a key is a stop on the way");
 }
+// (user 2026-12-24: "Add them all") the sounds TU3's replay editor plays on its buttons (GlobalFEPlaySound in 0x826127B8, 0x82612C28,
+// 0x82613988, 0x82613650, 0x82612038 / 0x82612328, 0x82613ED8, 0x82508930): what each press plays, with Skate.Create and without.
+void check_sounds(bool create) {
+    const auto movie = test_movie();
+    replay::EditorModel model;
+    model.seconds = 10.0;
+    SpyScreen help(movie);
+    replay::EditorScreen editor(movie, model, create); // (no popup movie: a question answers itself with Yes)
+    editor.help_screen = &help;
+    editor.open();
+    using Cues = std::vector<std::string>;
+    const std::string transport = "FE sound 0x966C1795", beginning = "FE sound 0x2278DF32", l3 = "FE sound 0xF61571A2", help_cue = "FE sound 0xD713694E";
+    const std::string editor_a = "FE sound 0xDFFAA0FE", edit_clip = "FE sound 0xEA314C92", edit_commit = "FE sound 0x4D7CCC1F";
+    const std::string down_marker = "FE sound 0x0CEBD1E8", up_marker = "FE sound 0xEF922B96", error = "FE sound 0x2F2CAED4";
+    const std::string core_a = "FE sound 0xEA167A71", core_b = "FE sound 0x4CC8B818", core_x = "FE sound 0x55E36C95", core_y = "FE sound 0xC23E714F";
+    const std::string nav_up = "FE sound 0xFE21DBE9", nav_down = "FE sound 0x64259AC2", nav_left = "FE sound 0xB4997B49", nav_right = "FE sound 0x1C45EA28";
+    constexpr std::uint16_t up = 0x0001, down = 0x0002, left = 0x0004, right = 0x0008, start = 0x0010, l3_button = 0x0040, rb = 0x0200, a = 0x1000, b = 0x2000,
+                            x = 0x4000, y = 0x8000;
+    const auto heard = [&](std::string what, std::uint16_t button, const Cues& wanted) {
+        editor.audio_cues.clear();
+        editor.pad({.buttons = button}, 0.1);
+        if (help.is_open()) { help.close(); help.update(1.0); }
+        editor.pad({}, 0.1);
+        if (editor.audio_cues == wanted) return;
+        what += create ? " (Skate.Create), heard:" : " (stock), heard:";
+        for (const auto& cue : editor.audio_cues) what += " " + cue;
+        throw std::runtime_error(what);
+    };
+    for (int i = 0; i < 10; ++i) editor.pad({}, 0.1);
+    heard("RB at the clip's end: play from the start", rb, {transport, beginning});
+    heard("L3 while it plays: hide", l3_button, {l3});
+    heard("L3 while it plays: show", l3_button, {l3});
+    heard("RB: pause", rb, {transport});
+    heard("L3 while nothing plays is silent, as in the game", l3_button, {});
+    heard("L3 again", l3_button, {});
+    heard("Start: the help", start, {help_cue});
+    heard("A: the edit timeline", a, {editor_a});
+    heard("D-pad up away from a marker", up, {error});
+    heard("D-pad down: a marker", down, {down_marker});
+    heard("D-pad up on the marker: delete it", up, {up_marker});
+    heard("RB: play", rb, {transport});
+    editor.audio_cues.clear();
+    for (int i = 0; i < 120; ++i) editor.pad({}, 0.1);
+    expect(editor.audio_cues == Cues{transport}, "the clip's end stops the replay with its sound");
+    for (int i = 0; i < 15; ++i) editor.pad({.left_trigger = 255}, 0.1);
+    for (int i = 0; i < 5; ++i) editor.pad({}, 0.1);
+    if (create) {
+        heard("Y: the Speed tab", y, {core_y});
+        heard("A: the Speed panel", a, {edit_clip});
+        heard("D-pad left: slower", left, {nav_left});
+        heard("D-pad right: faster", right, {nav_right});
+        heard("D-pad down", down, {nav_down});
+        heard("D-pad up", up, {nav_up});
+        heard("X: Create Key", x, {core_x});
+        for (int tab = 0; tab < 6; ++tab) heard("Y: on to the Camera tab", y, {core_y});
+    } else heard("Y without Skate.Create does nothing", y, {});
+    heard("A: the panel", a, {edit_clip});
+    heard("B: back", b, {core_b});
+    heard("A: the panel again", a, {edit_clip});
+    heard("Start in the panel", start, {core_a, help_cue});
+    if (create) heard("D-pad left on a camera row: nothing to change", left, {});
+    else {
+        for (int i = 0; i < 3; ++i) heard("D-pad up, round to Shake", up, {nav_up});
+        heard("A on Shake does nothing", a, {});
+        heard("D-pad left on Shake", left, {nav_left});
+        heard("D-pad right on Shake", right, {nav_right});
+        for (int i = 0; i < 3; ++i) heard("D-pad down, back to the camera", down, {nav_down});
+    }
+    heard("A: edit the camera", a, {core_a});
+    heard("Start while a camera is edited", start, {core_a, help_cue});
+    heard("A: keep the camera", a, {edit_commit});
+
+    replay::Take full = editor.take();
+    for (int i = 1; i < 100; ++i) full.camera.insert(i * 0.01, true, 1.0 / 300.0);
+    full.param = 0.505;
+    editor.load_take(full);
+    editor.restart_take();
+    heard("D-pad down with 100 clips: no more markers", down, {error});
+    expect(editor.take().camera.count() == 100, "no marker over the limit");
+}
 } // namespace
 
 int main() {
@@ -200,6 +280,8 @@ int main() {
         check_stick_in_popups();
         check_trigger_scrub();
         check_dpad_jumps();
+        check_sounds(true);
+        check_sounds(false);
         return 0;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "Replay camera regression: %s\n", e.what());
