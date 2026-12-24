@@ -618,6 +618,18 @@ static std::vector<std::string> headless_lines(HeadlessGame& g){
 static void close_headless(HeadlessGame& g){
     for(HANDLE* h:{&g.process,&g.out,&g.in})if(*h){CloseHandle(*h);*h=nullptr;}
 }
+// ==== replay sound ==== the sound of a demo / saved replay loaded from its file: a headless copy re-runs the ride as a small video nobody
+// sees and writes what it sounded like (--render-sound; viewer/src/replay_sound.hpp). It ends with this, and its files go.
+static std::optional<std::filesystem::path> g_render_sound; // in the copy: where the sound goes
+struct ReplaySoundJob{
+    HeadlessGame copy;std::filesystem::path sound,video;std::string failure;
+    ReplaySoundJob(HeadlessGame c,std::filesystem::path s,std::filesystem::path v):copy(std::move(c)),sound(std::move(s)),video(std::move(v)){}
+    ReplaySoundJob(const ReplaySoundJob&)=delete;ReplaySoundJob& operator=(const ReplaySoundJob&)=delete;
+    ~ReplaySoundJob(){
+        if(WaitForSingleObject(copy.process,0)==WAIT_TIMEOUT){TerminateProcess(copy.process,1);WaitForSingleObject(copy.process,5000);}
+        close_headless(copy);std::error_code e;skate3::io::remove(sound,e);
+        for(const char* part:{"",".part-video",".part-sound.wav",".log"}){auto f=video;f+=part;skate3::io::remove(f,e);}}
+};
 static skate3::replay::demo::RenderChoice g_render_choice; // the export settings, kept for the session
 static std::function<void()> g_render_video_asked;         // the Render row: the running game's handler (none: nothing to render)
 static bool g_render_to_blend=false; // ==== blend export ==== the next render asked is the editor's Export to Blender (the video and its scene)
@@ -3894,6 +3906,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 skate3::io::ifstream in(edit_file,std::ios::binary);std::ostringstream text;text<<in.rdbuf();
                 if(in&&!text.str().empty())g_render_edit=text.str();
                 std::cout<<"DEMO render edit "<<edit_file.string()<<(g_render_edit?"":" (not read)")<<'\n';continue;}
+            if(arg=="--render-sound"&&i+1<argc){g_render_sound=argv[++i];viewer::audio::rwac::AudioEngine::voices_only=true;continue;} // ==== replay sound ====
             if(arg=="--render-fx-dir"&&i+1<argc){g_render_fx_dirs.emplace_back(argv[++i]);continue;}
             if(arg=="--render-supersample"&&i+1<argc){g_render_supersample=std::clamp(std::stoi(argv[++i]),1,4);continue;} // ==== replay studio ====
             if(arg=="--render-fisheye-border-off"){g_render_fisheye_border=false;continue;}
@@ -17524,16 +17537,20 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ==== demo render ==== the sound: paced mixing has begun; the samples owed for the frames taken (mixed once this pass's
         // audio update has run: render_sound_take); one frame's samples
         bool render_paced=false;std::uint64_t render_sound_owed=0;std::vector<std::int16_t> render_pcm;
+        std::optional<viewer::audio::ReplaySoundTrack> render_sound_track; // ==== replay sound ==== --render-sound
+        if(demo_render&&g_render_sound)render_sound_track.emplace(static_cast<std::size_t>((render_expected/std::max(render_fps,1u)+10)*replay::video::sound_rate));
         const auto render_sound_take=[&]{
             if(!render_paced||!render_sound_owed||!render_video||render_failed)return;
             try{render_pcm.clear();viewer::audio::AudioOut::get().advance(static_cast<std::size_t>(std::exchange(render_sound_owed,0)),render_pcm);
-                if(!render_pcm.empty())render_video->sound(render_pcm.data(),render_pcm.size()/2);}
+                if(!render_pcm.empty())render_video->sound(render_pcm.data(),render_pcm.size()/2);
+                if(render_sound_track)render_sound_track->append(render_pcm.data(),render_pcm.size()/2);}
             catch(const std::exception& e){render_failed=true;render_problem=e.what();}};
         const auto render_sound_end=[&](bool keep){ // ==== demo render ==== the sound's tail (the producers' queues, the game held) into the file, or dropped
             if(keep)render_sound_take();
             if(!std::exchange(render_paced,false))return;
             render_pcm.clear();viewer::audio::AudioOut::get().end_paced(keep?&render_pcm:nullptr);
-            if(keep&&render_video&&!render_pcm.empty())render_video->sound(render_pcm.data(),render_pcm.size()/2);};
+            if(keep&&render_video&&!render_pcm.empty())render_video->sound(render_pcm.data(),render_pcm.size()/2);
+            if(keep&&render_sound_track)render_sound_track->append(render_pcm.data(),render_pcm.size()/2);};
         // test aid: SKATE3_CAPTURE_VIDEO=<file.mp4> puts what this run draws into a video (the demo render's offline mode and writer:
         // a fixed 1/30 s a frame, so the video plays at game speed however slowly a hidden run draws; no sound). A later scene of the
         // same process (a map travel) writes <file>-2.mp4, -3 ...
@@ -17578,6 +17595,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                  <<(render_video->sound_note().empty()?std::string():", no sound: "+render_video->sound_note())<<'\n'<<std::flush;
                     }
                     render_video->frame(c.rgba.data(),c.width,c.height);++render_frames;
+                    if(render_sound_track)render_sound_track->mark_at(demo_tick?demo_tick-1:0,static_cast<double>((render_frames-1)*replay::video::sound_rate/render_fps),menu?std::clamp(menu->game_settings().sfx_volume,0.f,1.f):1.f);
                     if(export_blend_dir)viewer.blend_export_frame(); // ==== blend export ==== this video frame's camera, drawn world and skater
                     // this frame's sound: its samples by the frame count (no drift). They are mixed later in this pass
                     // (render_sound_take): what the ticks before this frame queued starts at the audio engine's frame update
@@ -17600,7 +17618,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         struct EditorDemoPending{std::filesystem::path file;std::vector<replay::Sample> frames;replay::demo::Header header;std::uint64_t rows=0;std::vector<replay::demo::Row> inputs;std::vector<replay::demo::Note> notes;};
         std::vector<replay::demo::Note> editor_demo_notes; // ==== the HUD a demo keeps ==== the notes of the demo in the editor (its HUD)
         std::optional<EditorDemoPending> editor_demo_pending; // taken by the frame loop (not inside the editor's own input)
-        std::unique_ptr<viewer::audio::ReplaySoundOutput> replay_sound_out; // ==== replay sound ==== up while the editor shows this game's own recording
+        std::unique_ptr<viewer::audio::ReplaySoundOutput> replay_sound_out; // ==== replay sound ==== up while the editor is
+        std::optional<std::filesystem::path> replay_sound_for;bool replay_sound_wanted=false; // the loaded file in the editor; its sound is still to come
+        std::unique_ptr<ReplaySoundJob> replay_sound_job;                                     // the copy that makes it
         std::string editor_demo_skater; // ==== saved replays ==== the profile of the demo's skater drawn in place of the player's ("": the player's)
         // ==== saved replays ==== a skater's model in place of the drawn one, as the picker swaps (DebugViewer::replace_character: the scene
         // keeps its live data only with the online slots or Party Play); false when it could not
@@ -17632,6 +17652,34 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 ||x=="--script-realtime"||x=="--script-live"||x=="--replay-trace"||x=="--render-fisheye-border-off";
                 if(value||flag)a.erase(a.begin()+static_cast<std::ptrdiff_t>(i),a.begin()+static_cast<std::ptrdiff_t>(std::min(a.size(),i+(value?2u:1u))));else ++i;}
             a.insert(a.end(),extra.begin(),extra.end());return a;};
+        // ==== replay sound ==== every frame: the copy that makes a loaded file's sound, started, read and its result taken over; gone once the
+        // editor is off that file. Render Video and the check have the PC for themselves: it starts again after them.
+        const auto update_replay_sound=[&]{
+            if(!replay_sound_for)return;
+            if(!menu||(!menu->replay_active()&&!menu->render_settings_open())){replay_sound_job.reset();replay_sound_for.reset();replay_sound_wanted=false;viewer::audio::ReplaySound::get().set_loaded(std::nullopt);return;}
+            if(!replay_sound_wanted)return;
+            if(render_job||validate_job){replay_sound_job.reset();return;}
+            const auto say=[&](const char* line){if(menu->replay_editor().studio_active())editor_messages.push_back(line);}; // (a line in the Advanced Editor; in the normal one it would be a popup)
+            if(!replay_sound_job){
+                const auto base=hand_over_folder()/("skate3-replay-sound-"+std::to_string(GetCurrentProcessId()));auto sound=base,video=base;sound+=".pcm";video+=".mp4";
+                auto copy=start_headless_game(headless_arguments({"--hidden","--audio-out","null","--demo-child","--demo-play",replay_sound_for->string(),"--render","320x180","--fps","60",
+                    "--quality","1","--encoder","software","--no-hud","--output",video.string(),"--render-sound",sound.string()}));
+                if(!copy){replay_sound_wanted=false;say("This replay's sound could not be made");return;}
+                SetPriorityClass(copy->process,BELOW_NORMAL_PRIORITY_CLASS); // (the editor in front stays smooth)
+                replay_sound_job=std::make_unique<ReplaySoundJob>(std::move(*copy),sound,video);
+                return;}
+            auto& job=*replay_sound_job;
+            const bool ended=WaitForSingleObject(job.copy.process,0)!=WAIT_TIMEOUT;
+            for(const auto& line:headless_lines(job.copy)){
+                if(line.rfind("DEMO",0)==0&&line.rfind("DEMO rendering",0)!=0)std::cout<<"REPLAY_SOUND| "<<line<<'\n';
+                if(line.rfind("DEMO render failed",0)==0)job.failure=line;}
+            if(!ended)return;
+            std::optional<viewer::audio::ReplaySoundTrack> track;
+            {skate3::io::ifstream in(job.sound,std::ios::binary);if(in)track=viewer::audio::ReplaySoundTrack::load(in);}
+            std::cout<<"REPLAY_SOUND "<<replay_sound_for->string()<<": "<<(track?"its sound is in the editor":"no sound came back")<<(job.failure.empty()?"":" (")<<job.failure<<(job.failure.empty()?"":")")<<std::endl;
+            say(track?"This replay's sound is ready":"This replay's sound could not be made");
+            replay_sound_job.reset();replay_sound_wanted=false;
+            if(track)viewer::audio::ReplaySound::get().set_loaded(std::move(track));};
         const auto editor_export_blend=[&]{g_render_to_blend=true;if(g_render_video_asked)g_render_video_asked();g_render_to_blend=false;}; // ==== blend export ==== the editor's Export to Blender
         const auto editor_demo_validate=[&]{ // Validate (the editor's menu)
             if(!editor_demo_file){editor_messages.push_back("No demo file is in the editor");return;}
@@ -17845,6 +17893,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     return {};}
                 g_demo_load_request=file;demo_load_requested=true; // the frame loop ends here; the main loop plays it (the game loads again)
                 std::cout<<"DEMO load asked in the editor (re-run): "<<file.string()<<std::endl;return {};};
+            menu->replay_editor().export_sound=[&](double from,double to,bool first,std::int16_t* lr,std::size_t frames){ // ==== replay sound ==== Quick Export
+                return viewer::audio::ReplaySound::get().between(from,to,first,std::clamp(menu->game_settings().sfx_volume,0.f,1.f),lr,frames);};
             if(auto* st=menu->replay_editor().studio.get()){ // ==== replay studio ==== the Advanced Editor's projects and its Render Video
                 // the ride as a demo clip in `file`: the demo the editor shows, else this run's history over the recording's ticks (with the
                 // recorded frames as its track, so the clip opens in an editor at once)
@@ -17886,6 +17936,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     return {};};
                 // ==== replay studio ==== saved replays (user, 2026-11-30: "save replay files"): the normal editor's take rides in a project
                 // ("take.txt"), and the normal editor's menu saves / opens the same .s3replay files (Save Replay / Load Replay)
+                st->links.sound_pending=[&]{return replay_sound_wanted;}; // ==== replay sound ====
+                st->links.overhaul_presets=[]{return skate3::modding::graphics_presets();}; // the Graphics tab's presets (Graphics Overhaul's)
+                st->links.overhaul_preset=[](const std::string& name,replay::studio::OverhaulSettings& s)->std::string{
+                    auto look=replay::studio_play::host_graphics_for({replay::studio::OverhaulMode::on,s,{}},assets::host_graphics());
+                    auto why=skate3::modding::graphics_preset(name,look);
+                    if(why.empty())s=replay::studio_play::overhaul_settings_of(look);
+                    return why;};
                 st->links.normal_take=[&]()->std::string{auto* sc=menu->replay_editor().screen;return sc?replay::take_text(sc->take()):std::string();};
                 st->links.open_take=[&](const std::string& text){auto* sc=menu->replay_editor().screen;if(!sc)return;
                     auto take=replay::take_from_text(text);
@@ -18276,6 +18333,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     background_next=std::max(background_next+period,now);
                 }else background_next={};
             }
+            update_replay_sound(); // ==== replay sound ====
             if(render_job&&menu){ // ==== demo render ==== the headless copy draws the video; this game waits as it is, behind the black screen
                 auto job=std::move(*render_job);render_job.reset();
                 menu->close_render_settings();
@@ -18334,6 +18392,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     render_sound_end(true);
                     const bool sound=render_video->has_sound();const std::uint64_t sound_frames=render_video->sound_frames();
                     render_video->close();
+                    if(render_sound_track){skate3::io::ofstream out(*g_render_sound,std::ios::binary|std::ios::trunc);render_sound_track->save(out);out.close();
+                        if(!out)throw std::runtime_error("the ride's sound could not be written");}
                     if(sound&&render_video->sound_note().empty())std::cout<<"DEMO render sound: "<<sound_frames<<" frames ("<<static_cast<double>(sound_frames)/replay::video::sound_rate<<" s) for "
                                                                       <<static_cast<double>(render_frames)/render_fps<<" s of picture\n";
                     else if(!render_video->sound_note().empty())std::cout<<"DEMO render: no sound: "<<render_video->sound_note()<<'\n';
@@ -21655,7 +21715,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         was_active=active;
                     }
 #endif
-                    music_system->update(static_cast<float>(frame_seconds),level);
+                    music_system->update(static_cast<float>(frame_seconds),g_render_sound?0:level); // (==== replay sound ==== the ride alone: the editor's own music plays on)
                     // MusicSystem per-frame hook 8249A7E8: a new song in the player state (7) with the FE music volume above
                     // 0.05 raises the now-playing popup (Chyron::Display). Free-skate (state 4) songs: not seen in the code read.
                     // (not a song the Media Controls mod keeps silent: the popup is the Windows track's then)
@@ -22721,7 +22781,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(menu)menu->set_plugin_overlay(plugin_view&&!held?plugin_hud:std::string(),plugin_view&&!held&&plugin_crosshair);
             // ==== pause ==== the world sounds go quiet while the game is held (the MixMap Pause object's gate, AudioEngine::set_world_open);
             // the Replay Editor plays its own sound (TU3: IsInReplay keeps the Pause object off)
-            if(viewer::audio::rwac::AudioEngine::enabled())viewer::audio::rwac::AudioEngine::get().set_world_open((!held||(menu&&menu->replay_active()&&!replay_sound_out))&&!(render_cover&&!render_paced)); // (==== replay sound ==== the editor on the game's own recording plays it: the held world goes quiet) // (==== demo render ==== a render in the game: quiet until its sound goes into the video)
+            if(viewer::audio::rwac::AudioEngine::enabled())viewer::audio::rwac::AudioEngine::get().set_world_open((!held||(menu&&menu->replay_active()&&!replay_sound_out))&&!(render_cover&&!render_paced)); // (==== replay sound ==== the editor plays its recording's: the held world goes quiet) // (==== demo render ==== a render in the game: quiet until its sound goes into the video)
             if(viewer::audio::rwac::AudioEngine::enabled()&&viewer.presented_frames()==120){ // ==== stuck sounds ==== the scene's own sounds 2 s in (the last scene's released ones are gone)
                 auto& e=viewer::audio::rwac::AudioEngine::get();std::size_t live=0;{auto guard=e.lock();live=e.aems.instance_count();}
                 std::cout<<"AUDIO_ENGINE 2 s into the scene: "<<live<<" AEMS instances live\n";}
@@ -22933,6 +22993,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(menu&&editor_demo_pending){ // ==== demo player ==== a demo's recorded frames into the editor (Load Demo), this game as it is
                 auto pending=std::move(*editor_demo_pending);editor_demo_pending.reset();
                 if(menu->show_in_editor(std::move(pending.frames))){
+                    viewer::audio::ReplaySound::get().set_loaded(std::nullopt);replay_sound_job.reset();replay_sound_for=pending.file;replay_sound_wanted=!menu_options.mute_audio; // ==== replay sound ====
                     editor_demo_file=pending.file;editor_demo_clip=pending.header.clip;editor_demo_rows=pending.rows;editor_demo_inputs_rows=std::move(pending.inputs);editor_demo_notes=std::move(pending.notes);
                     hud_playback_shown=true;hud_trick_play.clear(); // (the HUD of a demo shown before this one comes off the movies)
                     auto& model=menu->replay_editor().model;model.render_video=[&]{menu->open_render_settings();};model.validate=editor_demo_validate;model.view_inputs=editor_demo_inputs;
@@ -26747,10 +26808,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 menu->replay_frame(viewer,test?replay_test_pad:pad_state.Gamepad,test||found_slot>=0,options.screenshot?1.0/60.0:frame_seconds);
                 menu->replay_editor().extras=nullptr;
                 cigarette_smoke::show(viewer,viewer::host::PauseMenuHost::cas_session().record.smoke); // ==== cigarette smoke ==== at the replayed head
-                // ==== replay sound ==== the recorded sound at the playhead (1x forward), for this game's own recording only: its live run, or the
-                // played demo's run it recorded (a demo / replay loaded from its file keeps no sound)
-                const bool own_recording=!demo_render&&!menu->replay_editor().recorder.holds_loaded();
-                if(viewer::audio::ReplaySound::get().follow(own_recording?std::optional<double>(menu->replay_editor().shown_at()):std::nullopt,std::clamp(menu->game_settings().sfx_volume,0.f,1.f))){if(!replay_sound_out)replay_sound_out=std::make_unique<viewer::audio::ReplaySoundOutput>();}
+                // ==== replay sound ==== the recorded sound at the playhead while it plays, at its speed: this game's own recording, or a loaded
+                // file's (update_replay_sound; silence until it is there)
+                auto& editor=menu->replay_editor();
+                if(viewer::audio::ReplaySound::get().follow(demo_render?std::nullopt:std::optional<double>(editor.shown_at()),editor.play_speed(),editor.recorder.holds_loaded(),std::clamp(menu->game_settings().sfx_volume,0.f,1.f))){if(!replay_sound_out)replay_sound_out=std::make_unique<viewer::audio::ReplaySoundOutput>();}
                 else replay_sound_out.reset();
                 lw_posed=false; // the live population is drawn again on the first frame after the editor (its sim state was never touched)
             }else{replay_test_frames=0;if(replay_sound_out){viewer::audio::ReplaySound::get().follow(std::nullopt);replay_sound_out.reset();}}
@@ -26873,7 +26934,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             model.hud=nullptr;model.set_hud=nullptr;last_menu->set_demo_playing(false); // ==== the HUD a demo keeps ====
             model.save_replay=nullptr;model.replay_list=nullptr;model.load_replay=nullptr;model.rename_replay=nullptr; // ==== replay studio ==== (they hold this run's locals)
             last_menu->reel_demos_folder=nullptr;last_menu->reel_open=nullptr; // ==== skate.Reel ==== (so do these)
-            if(auto* st=last_menu->replay_editor().studio.get()){st->links.save_project=nullptr;st->links.open_demo=nullptr;st->links.render_video=nullptr;st->links.normal_take=nullptr;st->links.open_take=nullptr;}}
+            last_menu->replay_editor().export_sound=nullptr;viewer::audio::ReplaySound::get().set_loaded(std::nullopt);
+            if(auto* st=last_menu->replay_editor().studio.get()){st->links.sound_pending=nullptr;st->links.save_project=nullptr;st->links.open_demo=nullptr;st->links.render_video=nullptr;st->links.normal_take=nullptr;st->links.open_take=nullptr;}}
         if(validate_job){TerminateProcess(validate_job->process,1);close_headless(*validate_job);validate_job.reset();} // ==== demo validate ==== a check still running goes with the run
         if(pb_auto_demo){pb_auto_demo->to=std::min(pb_auto_demo->to,history.ticks());pb_after_frame();} // ==== PB Leaderboard ==== a PB demo still in its tail: what there is
         if(history.on()&&history.clip_from()){ // ==== demo files v2 ==== the run ends with a clip open (F9 not pressed again, --demo-record): it is saved

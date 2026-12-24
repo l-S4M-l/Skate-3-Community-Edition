@@ -26,6 +26,7 @@
 
 namespace skate3::replay::studio_play {
 
+static_assert(render::host_fog_tint_count == 8, "the Graphics tab's Fog Colour row (studio_view.cpp) and graphics.cpp's fog_tint range name them");
 // ---- the edit's Graphics Overhaul (studio::Graphics) as the engine's settings. `base`: the game's own (what the edit does not set,
 // the debug camera and the mouse lock, stays). Off is the retail look (as the mod switched off: modding/src/builtin_mods.cpp).
 inline assets::HostGraphics host_graphics_for(const studio::Graphics& g, assets::HostGraphics base) {
@@ -65,12 +66,28 @@ inline assets::HostGraphics host_graphics_for(const studio::Graphics& g, assets:
     }
     h.sky_rotation = s.sky_rotation;
     h.sky_brightness = std::clamp(s.sky_brightness, -10, 4);
+    if (const auto& x = s.more) { // (an older edit has none of these: they stay the game's own)
+        h.baked_reflections = x->baked_reflections && !s.live_reflections;
+        h.lamp_hue = x->lamp_hue; h.lamp_saturation = x->lamp_saturation; h.lamp_value = x->lamp_value;
+        h.fog_look = {x->fog_density, x->fog_start, x->fog_brightness, std::clamp(x->fog_tint, 0, render::host_fog_tint_count - 1)};
+        h.sun_rays = x->sun_rays; h.god_rays = x->god_rays;
+        h.dof = {x->dof, x->dof_focus, x->dof_distance, x->dof_strength, x->dof_range, x->dof_in_front};
+        h.water_shader = x->water_shader; h.water_ocean = x->water_ocean; h.water_reflection_detail = x->water_reflection_detail;
+        h.water_fine_waves = x->water_fine_waves; h.water_shore_foam = x->water_shore_foam; h.water_caustics = x->water_caustics;
+        h.water_glitter = x->water_glitter; h.water_whitecaps = x->water_whitecaps; h.water_crest_light = x->water_crest_light;
+        h.weather_off = false; // the overhaul is on: the Weather mod draws (as the mod's own apply)
+    }
     return h;
 }
 // The game's settings as an edit's (the Graphics tab's "On" starts from them).
 inline studio::OverhaulSettings overhaul_settings_of(const assets::HostGraphics& h) {
     studio::OverhaulSettings s;
-    if (h == assets::HostGraphics{}) return s; // the retail look: the mod's own defaults
+    s.more.emplace();
+    { // the overhaul is off in the game: the mod's own defaults
+        auto off = host_graphics_for({studio::OverhaulMode::off, {}, {}}, h);
+        off.weather = h.weather; off.weather_intensity = h.weather_intensity; off.weather_wetness = h.weather_wetness; off.weather_off = h.weather_off;
+        if (off == h) return s;
+    }
     s.dynamic_lighting = h.dynamic_lighting; s.dynamic_shadows = h.dynamic_shadows; s.sky_lighting = h.sky_lighting;
     s.live_reflections = h.live_reflections; s.subsurface_skin = h.subsurface_skin; s.surface_detail = h.surface_detail;
     s.ambient_occlusion = h.ambient_occlusion; s.neon_indicators = h.neon_indicators; s.scene_refinements = h.scene_refinements;
@@ -78,6 +95,16 @@ inline studio::OverhaulSettings overhaul_settings_of(const assets::HostGraphics&
     s.street_lamps = h.street_lamps; s.lamp_brightness = h.lamp_brightness;
     s.sun_kelvin = h.sun_temperature_kelvin; s.lamp_kelvin = h.lamp_temperature_kelvin;
     s.fog = h.fog; s.light_bloom = h.light_bloom; s.foliage_season = h.foliage_season;
+    auto& x = *s.more;
+    x.baked_reflections = h.baked_reflections;
+    x.lamp_hue = h.lamp_hue; x.lamp_saturation = h.lamp_saturation; x.lamp_value = h.lamp_value;
+    x.fog_density = h.fog_look.density; x.fog_start = h.fog_look.start; x.fog_brightness = h.fog_look.brightness; x.fog_tint = h.fog_look.tint;
+    x.sun_rays = h.sun_rays; x.god_rays = h.god_rays;
+    x.dof = h.dof.on; x.dof_focus = h.dof.focus; x.dof_distance = h.dof.distance; x.dof_strength = h.dof.strength; x.dof_range = h.dof.range;
+    x.dof_in_front = h.dof.in_front;
+    x.water_shader = h.water_shader; x.water_ocean = h.water_ocean; x.water_reflection_detail = h.water_reflection_detail;
+    x.water_fine_waves = h.water_fine_waves; x.water_shore_foam = h.water_shore_foam; x.water_caustics = h.water_caustics;
+    x.water_glitter = h.water_glitter; x.water_whitecaps = h.water_whitecaps; x.water_crest_light = h.water_crest_light;
     return s;
 }
 // Holds an edit's Graphics Overhaul over the game's while it shows (the editor's picture, a render's frames) and gives the game its

@@ -567,6 +567,7 @@ std::optional<ExportSettings> StudioScreen::take_export_start() { return std::ex
 
 void StudioScreen::begin_export() {
     if (project_.out_point() - project_.in_point() < .1) { message("The trim is too short to export"); return; }
+    if (links.sound_pending && links.sound_pending()) { message("This replay's sound is still being made: export again when it says ready", 5.0); return; }
     std::error_code ec;
     if (!links.videos_dir.empty()) skate3::io::create_directories(links.videos_dir, ec);
     const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());

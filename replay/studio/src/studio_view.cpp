@@ -450,11 +450,48 @@ void StudioScreen::inspector_graphics(ui::Rect& r) {
     else if (g.overhaul == OverhaulMode::off) note("The retail look: no overhaul in this edit.", theme::text_dim);
     else {
         auto& s = g.settings;
+        // the newer settings: an edit from before them follows the game's until one is changed here (then it has them all)
+        const auto game_extras = [&] { return links.game_overhaul ? links.game_overhaul().more.value_or(OverhaulExtras{}) : OverhaulExtras{}; };
+        OverhaulExtras x = s.more ? *s.more : game_extras();
+        const OverhaulExtras x_before = x;
+        const auto amount = [&](std::string_view id, std::string_view label, float& value, float min, float max, float step, float neutral, std::string_view format) {
+            float v = value;
+            if (slider(id, r.take_top(theme::row), label, v, min, max, step, neutral, format)) { slid(); value = v; }
+            r.take_top(4.f);
+        };
         r.take_top(4.f);
+        if (links.overhaul_presets && links.overhaul_preset) {
+            section(r, "PRESET");
+            if (presets_.empty() || clock_ - skies_scanned_ > 3.0) presets_ = links.overhaul_presets();
+            ui::Rect row = r.take_top(theme::row);
+            r.take_top(4.f);
+            const auto count = static_cast<int>(presets_.size());
+            const auto step_preset = [&](int by) {
+                const auto found = std::find(presets_.begin(), presets_.end(), preset_name_);
+                const int from = found == presets_.end() ? (by > 0 ? -1 : 0) : static_cast<int>(found - presets_.begin());
+                const auto& name = presets_[static_cast<std::size_t>(((from + by) % count + count) % count)];
+                auto look = s;
+                if (const auto why = links.overhaul_preset(name, look); !why.empty()) message(name + ": " + why);
+                else { edit(); s = look; x = s.more.value_or(x); preset_look_ = s; }
+                preset_name_ = name;
+            };
+            const bool is_it = !preset_name_.empty() && s == preset_look_;
+            if (button("gfx-preset-prev", row.take_left(28.f), "<", false, count > 0)) step_preset(-1);
+            if (button("gfx-preset-next", row.take_right(28.f), ">", false, count > 0)) step_preset(1);
+            canvas_.text_fit(is_it ? std::string_view(preset_name_) : std::string_view("Custom"), row.x + row.w * .5f, row.y + (row.h - theme::text_size) * .5f, theme::text_size,
+                             row.w - 8.f, is_it ? theme::text : theme::text_dim, ui::Align::centre);
+        }
         section(r, "LIGHTING");
         toggles("gfx-light", "Dynamic Lighting", s.dynamic_lighting, "Dynamic Shadows", &s.dynamic_shadows);
-        toggles("gfx-refl", "Live Reflections", s.live_reflections, "Ambient Occlusion", &s.ambient_occlusion);
+        const int reflections = s.live_reflections ? 0 : x.baked_reflections ? 1 : 2;
+        if (const int pick = choices("gfx-refl", "Reflections", {"Live", "Baked", "Game's"}, reflections); pick >= 0 && pick != reflections) {
+            edit();
+            s.live_reflections = pick == 0;
+            x.baked_reflections = pick == 1;
+        }
         kelvin("gfx-sunk", "Sun Colour", s.sun_kelvin);
+        amount("gfx-sunrays", "Sun Rays", x.sun_rays, 0.f, 2.f, .2f, 0.f, x.sun_rays <= 0.f ? "Off" : "%.1f");
+        amount("gfx-godrays", "God Rays", x.god_rays, 0.f, 2.f, .2f, 0.f, x.god_rays <= 0.f ? "Off" : "%.1f");
         section(r, "SKY");
         if (clock_ - skies_scanned_ > 3.0) { // the mod's skies folder (a sky dropped on the window lands there)
             skies_scanned_ = clock_;
@@ -505,26 +542,58 @@ void StudioScreen::inspector_graphics(ui::Rect& r) {
         if (slider("gfx-lampb", r.take_top(theme::row), "Lamp Brightness", lamp, 0.f, 4.f, .1f, 1.f, "%.1f x")) { slid(); s.lamp_brightness = lamp; }
         r.take_top(4.f);
         kelvin("gfx-lampk", "Lamp Colour", s.lamp_kelvin);
+        amount("gfx-lamphue", "Picked Colour", x.lamp_hue, -.02f, .98f, .02f, -.02f, x.lamp_hue < 0.f ? "None" : "%.2f");
+        if (x.lamp_hue >= 0.f) {
+            amount("gfx-lampsat", "Its Saturation", x.lamp_saturation, 0.f, 1.f, .05f, 1.f, "%.2f");
+            amount("gfx-lampval", "Its Brightness", x.lamp_value, 0.f, 1.f, .05f, 1.f, "%.2f");
+        }
         if (slider("gfx-bloom", r.take_top(theme::row), "Light Bloom", bloom, 0.f, 2.f, .1f, 1.f, "%.1f")) { slid(); s.light_bloom = bloom; }
         r.take_top(4.f);
         section(r, "ATMOSPHERE");
         if (const int pick = choices("gfx-fog", "Fog", {"Off", "Light", "Medium", "Heavy"}, s.fog); pick >= 0 && pick != s.fog) { edit(); s.fog = pick; }
+        if (s.fog != 0) {
+            amount("gfx-fogd", "Fog Density", x.fog_density, .25f, 3.f, .05f, 1.f, "%.2f x");
+            amount("gfx-fogs", "Fog Start", x.fog_start, 0.f, 200.f, 5.f, 60.f, "%.0f m");
+            amount("gfx-fogb", "Fog Brightness", x.fog_brightness, 0.f, 2.f, .05f, 1.f, "%.2f x");
+            // render::host_fog_tints, in order (studio_play.hpp checks their number)
+            if (const int pick = choices("gfx-fogt", "Fog Colour", {"Sky", "Grey", "Blue", "Night", "Purple", "Smog", "Green", "Red"}, x.fog_tint); pick >= 0 && pick != x.fog_tint) { edit(); x.fog_tint = pick; }
+        }
         if (const int pick = choices("gfx-season", "Foliage Season", {"Original", "Spring", "Summer", "Autumn", "Winter", "Cherry Blossom"}, s.foliage_season);
             pick >= 0 && pick != s.foliage_season) { edit(); s.foliage_season = pick; }
+        section(r, "DEPTH OF FIELD");
+        toggles("gfx-dof", "Depth of Field", x.dof, "Blur In Front", x.dof ? &x.dof_in_front : nullptr);
+        if (x.dof) {
+            if (const int pick = choices("gfx-doff", "Focus", {"Skater", "Distance"}, x.dof_focus); pick >= 0 && pick != x.dof_focus) { edit(); x.dof_focus = pick; }
+            if (x.dof_focus == 1) amount("gfx-dofd", "Focus Distance", x.dof_distance, 1.f, 100.f, 1.f, 10.f, "%.0f m");
+            amount("gfx-dofs", "Blur Strength", x.dof_strength, .15f, 1.5f, .15f, .6f, "%.2f");
+            amount("gfx-dofr", "Sharp Range", x.dof_range, 0.f, 32.f, 1.f, 4.f, "%.0f m");
+        }
+        section(r, "WATER");
+        toggles("gfx-water", "Water Shader", x.water_shader, "Ocean", x.water_shader ? &x.water_ocean : nullptr);
+        if (x.water_shader) {
+            if (const int pick = choices("gfx-waterd", "Reflection Detail", {"Low", "Medium", "High", "Ultra"}, x.water_reflection_detail); pick >= 0 && pick != x.water_reflection_detail) { edit(); x.water_reflection_detail = pick; }
+            toggles("gfx-water1", "Fine Waves", x.water_fine_waves, "Shore Foam", &x.water_shore_foam);
+            toggles("gfx-water2", "Caustics", x.water_caustics, "Sun Glitter", &x.water_glitter);
+            toggles("gfx-water3", "Whitecaps", x.water_whitecaps, "Crest Light", &x.water_crest_light);
+        }
         section(r, "DETAIL");
+        toggles("gfx-ao", "Ambient Occlusion", s.ambient_occlusion, "", nullptr);
         toggles("gfx-skin", "Subsurface Skin", s.subsurface_skin, "Surface Detail", &s.surface_detail);
         toggles("gfx-neon", "Neon Indicators", s.neon_indicators, "Scene Refinements", &s.scene_refinements);
+        if (!(x == x_before)) s.more = x;
         {
             ui::Rect row = r.take_top(theme::row);
             r.take_top(4.f);
             const float w = (row.w - 4.f) / 2.f;
+            OverhaulSettings defaults;
+            defaults.more.emplace();
             if (button("gfx-fromgame", row.take_left(w), "From the Game", false, static_cast<bool>(links.game_overhaul))) {
                 edit();
                 s = links.game_overhaul();
                 message("The game's Graphics Overhaul settings copied into this edit");
             }
             row.take_left(4.f);
-            if (button("gfx-defaults", row, "Mod Defaults", false, !(s == OverhaulSettings{}))) { edit(); s = OverhaulSettings{}; }
+            if (button("gfx-defaults", row, "Mod Defaults", false, !(s == defaults))) { edit(); s = defaults; }
         }
     }
 
@@ -1223,10 +1292,10 @@ void StudioScreen::draw_popup() {
     }
     case Popup::export_settings: {
         ui::Rect r = box(480.f, 250.f);
-        canvas_.text("Quick Export (no sound; Render Video has it)", r.x, r.y, theme::title_text, theme::text);
+        canvas_.text("Quick Export", r.x, r.y, theme::title_text, theme::text);
         r.take_top(30.f);
         canvas_.text("The trim (" + theme::clock(project_.in_point()) + " to " + theme::clock(project_.out_point()) + ", plays " +
-                         theme::clock(play_length(project_)) + ") as an .mp4, without sound.",
+                         theme::clock(play_length(project_)) + ") as an .mp4, with the ride's sound.",
                      r.x, r.y, theme::small_text, theme::text_dim);
         r.take_top(26.f);
         {
@@ -1324,7 +1393,7 @@ void StudioScreen::draw_popup() {
             {"Ctrl+C / V / D", "copy / paste at the playhead / duplicate"},
             {"Ctrl+A", "select everything"},
             {"Ctrl+S / O", "save / open a project (the ride and the edit)"},
-            {"Ctrl+R / E / N", "render video (with sound) / quick export / new edit"},
+            {"Ctrl+R / E / N", "render video / quick export / new edit"},
             {"L / G / P", "loop / snapping (Ctrl: none) / the camera path"},
             {"- / = / 0", "zoom the timeline out / in / fit the trim"},
             {"R", "ripple: the timeline is the trimmed clip, shifting as you trim (off: the whole recording)"},
