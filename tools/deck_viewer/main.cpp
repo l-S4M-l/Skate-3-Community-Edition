@@ -11289,7 +11289,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     graph->reset_host_trackers();camera_force_reset=true;
                     if(std::exchange(teleport_clean,false)){tp_diag::shown=0; // ==== demo start ==== nothing of the run before it is left
                         graph->start_clean();
-                        if(tp_diag::mask()&8u){prepared_jump={};deck_wobble={};deck_wobble_sample={};ground_history={};time_without_wheels_7692=0.f;published_up_544.reset();speed_state={};
+                        if(tp_diag::mask()&8u){prepared_jump={};deck_wobble={};deck_wobble_sample={};ground_history={};time_without_wheels_7692=0.f;time_since_input_1348=0.f;published_up_544.reset();speed_state={};
                             slide_state={};revert_state={};known_air={};grind_air={};landing_adjust={};physics_air={};ground_state={};ground_state.human_player_2724=true;manual_state={};}
                     }
                     if(respawn_deck){
@@ -17061,9 +17061,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(tp_diag::on()&&demo_started_at&&r.checked)std::printf("TPH %llu %d\n",static_cast<unsigned long long>(demo_tick-*demo_started_at),demo_checksum()==r.hash?1:0); // TRIAL-DIAG
             if(compared)++demo_checked;
             if(const auto h=demo_checksum();compared&&h!=r.hash&&!demo_first_difference){demo_first_difference=demo_tick;
-                std::cout<<"DEMO differs from tick "<<demo_tick<<" (recorded "<<std::hex<<r.hash<<", this run "<<h<<std::dec<<")\n";
-                if(demo_started_at){g_demo_from_load=g_demo_again=true; // ==== demo start ==== this teleport was not all of it
-                    std::cout<<"DEMO render begins again from the map load\n"<<std::flush;}
+                if(demo_started_at)std::cout<<"DEMO render from the teleport comes out otherwise at tick "<<demo_tick<<": again from the map load\n"<<std::flush; // ==== demo start ==== (no "DEMO differs": the run that counts is the next)
+                else std::cout<<"DEMO differs from tick "<<demo_tick<<" (recorded "<<std::hex<<r.hash<<", this run "<<h<<std::dec<<")\n";
+                if(demo_started_at)g_demo_from_load=g_demo_again=true;
                 else if(!demo_options_kept&&demo_unverifiable().empty()){ // ==== demo mod options ==== an older file: again with the ones whose rule decided something in the last 10 s?
                     unsigned acted=0;for(const auto& [option,tick]:demo_option_acted)if(tick+600>demo_tick)acted|=option;
                     g_demo_again=g_demo_option_search.again(demo_tick,acted);
