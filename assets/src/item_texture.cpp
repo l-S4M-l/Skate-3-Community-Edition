@@ -145,9 +145,10 @@ ItemTextureFrame item_texture_frame(const CasPartGeometry& part) {
         if (std::abs(f.area) > 1e-10f) faces.push_back(f);
     }
     if (faces.empty()) return {};
-    // the middle of what is seen: of one leg or shoe of a pair, a top's a little over its middle (the chest)
+    // the middle of what is seen: of one leg or shoe of a pair, a top's a little over its middle (the chest), a hair's over the face (its middle
+    // is the face: through it, the back of the hair)
     const float wide = (hi[0] - lo[0]) * (pair ? .5f : 1.f), high = hi[1] - lo[1], unit = .5f * std::min(wide, high);
-    const P2 aim{pair ? hi[0] - .5f * wide : lo[0] + .5f * wide, lo[1] + (part.slot == "OuterTorso" ? .6f : .5f) * high};
+    const P2 aim{pair ? hi[0] - .5f * wide : lo[0] + .5f * wide, lo[1] + (part.slot == "OuterTorso" ? .6f : part.slot == "Hair" ? .8f : .5f) * high};
     const Face* front = nullptr; // the nearest face to who looks there; none there: the closest one beside it
     float best = -INFINITY;
     P2 at{};
