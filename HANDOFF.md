@@ -25,9 +25,20 @@ ENTRIES, NEWEST FIRST
 MARQUEE ITEMS OF SKATE 2 AND SKATE 1 IN EDIT SKATER (2026-12-24, branch `claude/marquee-s1-s2-8cdaf8` from main 2a1ab563, worktree
   marquee-s1-s2-8cdaf8, side session; user: "with the skate 2 skate 2 dlc and the skate 1 stuff could u also port there marquee items
   into the game pls"). research/CREATE_A_SKATER.md "Marquee items of Skate 2 and Skate 1", research/MARQUEE_SKATE2_SKATE1.md.
-- 154 items from Skate 2 and 129 from Skate 1, badges MQ2 / MQ1, built from the player's own `marquee.big`; the Skate 2 DLC
-  holds none. Left out by name with a logged reason (mostly Skate 1 haircuts painted on the pro's own head).
+- 151 items from Skate 2 and 129 from Skate 1, badges MQ2 / MQ1, built at run time from the player's own `marquee.big` on Skate 3's marquee
+  code; the Skate 2 DLC holds no characters. Y filter: shown with the game's row and the Marquee row on. 33 left out by name with the
+  reason in the log (`assets/src/marquee_repeats.hpp`), mostly Skate 1 haircuts painted on the pro's own head.
+- They are fitted: hair off the scalp with a scalp of its own under it, hats over any hair, waists, hems, open tops, Skate 1 boards' maps.
+- Fixed with it, older than these items: a demo opened without a game's files showed a skater without torso or legs; Quick Change wiped the
+  saved item of a game that is off; two rings sent a Skate 2 port player the default skater; cloth effects were read on the frame thread.
+- Checked: every item photographed and looked at (four sides; on a woman; on the Skate 1 and Skate 2 bodies), rides and crashes with five
+  outfits with the validation layer, tests with and without the Skate 1 / 2 files.
+- NOT checked: a second PC online (v.0.5.1, the Skate 2 port, a player without the files: by code and unit tests only); side by side with the
+  original games; a real controller.
+- Known: a held camera or keys cut into the board when it is carried in the same hand (Skate 3's own props do too); tall shoes' tongues lie
+  on the trousers; Skate 3's own marquee haircuts still show the scalp, and its marquee clothes do not move.
 - State: committed on the local branch, NOT pushed (driifty's rule: push only on their word).
+
 SAVE DEMO IN THE REGULAR REPLAY EDITOR (2026-12-24, same branch and worktree as Quick Export below, a commit of its own; user:
   "can u also add a save demo button under save replay"). docs/DEMOS.md "Save Demo".
 - A row under Save Replay: the whole recording as `<map>-<date>-<time>.s3demo` in the demos folder (the bytes Save Replay packs;

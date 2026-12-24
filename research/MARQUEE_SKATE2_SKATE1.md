@@ -22,17 +22,17 @@ count within 10 %, box within 3 cm).
 ## Counts in Edit Skater (after the looks-wrong and broken ones were left out)
 | | Skate 2 | Skate 2 DLC | Skate 1 |
 |---|---|---|---|
-| tops | 27 | 0 | 19 |
+| tops | 25 | 0 | 19 |
 | pants | 28 | 0 | 26 |
 | shoes | 32 | 0 | 29 |
 | hats | 10 | 0 | 11 |
-| hair | 9 | 0 | 7 |
+| hair | 8 | 0 | 7 |
 | glasses, wrist, rings, necklaces | 8 | 0 | 0 |
 | props | 3 | 0 | 0 |
 | boards (deck, trucks and wheels as one item) | 37 | 0 | 37 |
-| **items** | **154** | **0** | **129** |
+| **items** | **151** | **0** | **129** |
 | already there, not listed twice | 140 | 0 | 18 |
-| left out: looks wrong on another skater | 5 | 0 | 25 |
+| left out: looks wrong on another skater | 8 | 0 | 25 |
 | left out: broken in the file | 0 | 0 | 4 |
 
 The lists of what was left out and why are `kSkate2LeftOut` / `kSkate1LeftOut` in `assets/src/marquee_repeats.hpp` (the game
