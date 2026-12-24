@@ -22,6 +22,21 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+THE GROUND UNDER A CAR PARK SHOWED THROUGH ITS ROAD PAINT (2026-12-24, branch `decal-see-through` from CE main 88eccd2d, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user, three pictures of DownTown's car park: "bug with decals thell render decals under them it only
+  happens with graphics overhaul off"; then "its fixed merge it")
+- The game's four `environment.decal2` pieces (a ground with two decals: DownTown's car park 2, Industrial's GiVeR Fest slab 2) had no depth,
+  so whatever lies under them and is drawn later painted over them. The depth pre-pass took their `decal2_uv` bit for an actor's look slot and
+  skipped them; since the performance batch (35b5a607, in v.0.5.0 and v.0.5.1) the world pass writes no depth for what the pre-pass writes.
+- Not only with the overhaul off: the same patch shows with it on, also with the user's own settings. It depends on the camera.
+- Only an actor's material has a look slot now (`look_slot`, map_depth.frag, map.frag).
+- The same line is about the PB ghost too: since Foliage Season's flag bits (43e5fa8c, in no release) an actor's slots 1 to 3 without a colour
+  mask read as none, so the ghost was drawn solid, not see-through.
+- The map shaders compile once more after this. skate 3 cpp has neither fault (no pre-pass, no plant bits).
+- Checked: 0 warnings, 274 of 274 tests (without `world_query_candidate`, Malwarebytes). Hidden stills of DownTown.skate, `--fixed-camera
+  333.3,79,44 335.8,67,35.6` (the user's third picture) and two more: the patch before, all of CAUTION after, no other pixel differs, with the
+  overhaul off, on and on with the user's settings. The old code with only that speed-up off (`SKATE3_PERF_OFF=20`) gives the new picture to the bit.
+
 NO BALD SPOT IN A CAP'S OPENING (2026-12-24, branch `hat-bald-spot` from CE main 7fb99742, worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`;
   user, a picture of a trucker cap over a Skate 1 cut from behind: "make it not have bold spot")
 - Skate 1's hat cuts now reach over a snapback's opening, and the pros' cuts are no longer pulled into the head there by the cap's lining

@@ -990,7 +990,8 @@ void test_foliage_season_plants() {
     namespace f=visual_material_flags;
     require((data.materials[1].flags&f::plant_mask)==1u<<f::plant_shift&&(data.materials[2].flags&f::plant_mask)==0u,"The material carries its plant");
     require((data.materials[3].flags&f::plant_mask)==1u<<f::plant_shift&&(data.materials[4].flags&f::plant_mask)==0u,"Skate It's named plants count, a custom map's do not");
-    require(f::look_slot(data.materials[1].flags)==0u&&f::look_slot(f::colorize|3u<<f::actor_slot_shift)==3u,"A plant is not an actor's look slot");
+    require(f::look_slot(data.materials[1].flags)==0u&&f::look_slot(f::decal2_uv)==0u&&f::look_slot(f::host_neon_page)==0u,"A world material's plant, second decal and neon page are no look slot");
+    require(f::look_slot(f::colorize|3u<<f::actor_slot_shift)==3u&&f::look_slot(f::dynamic_lit|1u<<f::actor_slot_shift)==1u,"An actor's look slot, colourised or not");
 }
 // RECOVERED rule of Sk8::WorldPresentation::Update 0x82791628 (render::world_presentation_step).
 void test_world_presentation_step() {
@@ -1777,6 +1778,11 @@ void test_frustum_cull() {
                 refused([](auto& m, auto&) { m.family = 40; }) && refused([](auto&, auto& r) { r[24] = 0; }) && refused([](auto&, auto& r) { r[25] = 7; }) &&
                 refused([](auto&, auto& r) { r[26] = 1; }) && refused([](auto&, auto& r) { r[33] = 0; }) && plain_world_material(v, row),
                 "Blended, unlit, water, scrolling, sky, prop and see-through materials are not");
+        for (std::uint32_t bit = 0; bit < 32; ++bit) { // the world pass writes no depth for a plain material: the pre-pass must (map_depth.frag)
+            auto m = v;
+            m.flags |= 1u << bit;
+            require(!plain_world_material(m, row) || visual_material_flags::look_slot(m.flags) == 0u, "A plain material has no look slot");
+        }
         v.alpha_mode = 1, v.family = 10, v.flags |= visual_material_flags::tree_animate | 256u;
         require(plain_world_material(v, row), "A tree is (its alpha test is the pre-pass's)");
         v.alpha_mode = 0, v.family = 13, v.flags &= ~(visual_material_flags::tree_animate | 256u);
