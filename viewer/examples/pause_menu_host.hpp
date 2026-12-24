@@ -4559,7 +4559,7 @@ private:
                     online_host_action_="CopyLobbyCode";crossbar_model->facts.online_code_copied=true;
                     if(crossbar&&crossbar->is_open())crossbar->refresh_row_labels();
                     return false;}
-                online_host_action_=line==Host::custom_physics?"HostCustomPhysics":line==Host::physics_set?"HostPhysicsSet":line==Host::tournament?"HostTournament":"HostPrivacy"; // ==== custom physics ==== ==== skate 1 / 2 physics ==== ==== tournament ====
+                online_host_action_="HostPrivacy";
                 std::cout<<"ONLINE_HUB sub-option "<<sub<<" Host Actions: "<<online_host_action_<<'\n';return true;
             }
             if(item.sub_option_kind==0){ // skate.Park (0x8261E564): 0 New Park pushes ParkSetup (state 58); 1 My Parks a browser of saved parks
