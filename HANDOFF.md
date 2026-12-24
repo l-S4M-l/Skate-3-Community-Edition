@@ -31,7 +31,10 @@ ITEM PICTURES MOVE SMOOTHLY (2026-12-24, branch `item-textures`, worktree `.CLAU
 - Checked: ctest 277 / 277 with CE main a754223d in; hidden runs: tee and deck timed old against new; save and reopen (placed, and a skater saved by
   148180), trucks, wheels, two Skate 2 tees, a Skate 1 tee, a drop on a thumbnail that is not highlighted.
 - One 82 ms frame on the first move after the start, not on later ones; not the painting. Left alone.
-- OPEN: hair. The picture does not show on it and the hair goes darker (Emo Long); 931377 and 148180 too.
+- Hair, broken in 931377: the picture started on the BACK of nearly every cut (at mid height the front is the face), and dark hair went near
+  black (the hair program multiplies the highlight by the map as well, so the painted colour counted twice). Both fixed. Seen in hidden runs:
+  the short cut, Slicked Back, Mohawk, Emo Long; moved, sized, X Cover, style switched and back. ctest 277 / 277.
+- NOT checked: hair cuts under a hat (it starts on their back, all that shows is back and sides), Skate 1 / 2 hair, online with a second player.
 THE HDR PAGE WENT WHEN A MOD WAS SWITCHED (2026-12-24, branch `settings-pages-kept` from CE main 63fdcfcc; user: "how did you remove hdr
   wtf?? the option is gone")
 - `ModManager::register_mods_screen` emptied the whole settings registry and put back only the mods' pages: after a mod's switch or a preset saved,

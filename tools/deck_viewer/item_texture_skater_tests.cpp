@@ -5,6 +5,7 @@
 #include "skate3/io/long_path.hpp"
 #include "cas_live_skater.hpp"
 #include "skate3/assets/item_texture.hpp"
+#include <cstring>
 #include <iostream>
 #include <thread>
 
@@ -109,6 +110,29 @@ int main(int argc, char** argv) try {
     const auto bytes = model != sources->db->models.end() ? sources->read(assets::cas_model_path(model->second)) : std::nullopt;
     const auto frame_of_top = bytes ? assets::item_texture_frame(assets::read_cas_part_geometry(*bytes, "OuterTorso")) : assets::ItemTextureFrame{{}, {}};
     check(frame_of_top.step[0] > 0 && frame_of_top.step[3] < 0, "a tee's picture is the right way round");
+    // hair: its program lights with bank rows 16 (the colour) and 17 (the highlight), both times the map squared. What the picture leaves free keeps both
+    const std::string hair = plain + "select\tHair\tbab72a34fa64163b\t00000c4c03e38817\ntint\tHair\t0.08,0.04,0.02\t0.1,0.06,0.04\n";
+    const auto lit = [&](const CasLiveSkater::Built& b, std::uint32_t row) {
+        std::array<double, 3> out{};
+        const auto* map = base(b, "Hair");
+        const auto bank = std::find_if(b.maps.begin(), b.maps.end(), [](const auto& m) { return m.kind == 4 && m.material == "Retail_Hair"; });
+        if (!map || bank == b.maps.end()) return out;
+        for (std::size_t c = 0; c < 3; ++c) {
+            float colour{};
+            std::memcpy(&colour, &bank->texture.rgba[(32 + row * 4 + c) * 4], 4);
+            for (std::size_t i = c; i < map->rgba.size(); i += 4) out[c] += double(map->rgba[i]) * map->rgba[i] * colour;
+            out[c] /= double(map->rgba.size());
+        }
+        return out;
+    };
+    const auto combed = build(hair), painted = build(hair + "stamp_png\tTexture_Hair\t00000c4c03e38817\t0.0000\t1.0000\t50.0000\t0.0000\t1\tlocal-png:half.png\t1\n");
+    for (const std::uint32_t row : {16u, 17u}) {
+        const auto was = lit(combed, row), is = lit(painted, row);
+        for (std::size_t c = 0; c < 3; ++c) check(was[c] > 0 && std::abs(is[c] / was[c] - 1) < .15, "hair keeps its colour and its highlight round a picture");
+    }
+    const auto cut = sources->db->models.find(0xbab72a34fa64163bull);
+    const auto hair_bytes = cut != sources->db->models.end() ? sources->read(assets::cas_model_path(cut->second)) : std::nullopt;
+    check(hair_bytes && assets::item_texture_frame(assets::read_cas_part_geometry(*hair_bytes, "Hair")).at[1] < .3f, "hair's picture starts at its front, not its back"); // (its back is at .7)
     // a moving picture: the top's map is a painted video, each frame over the whole map; and on the grip, still there after newer painters
     assets::StreamedCasGraphic frames;
     frames.frames = {std::make_shared<const assets::SkateTexture>(picture), std::make_shared<const assets::SkateTexture>(picture)};

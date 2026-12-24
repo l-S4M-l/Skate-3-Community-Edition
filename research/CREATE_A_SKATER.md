@@ -1314,6 +1314,9 @@ nothing waits for it any more. The swap itself
 - The cloth, hair and alpha programs square the map and multiply it by i_modulateColor1, and read its alpha as gloss (cloth): the alpha stays the
   item's, and the item's colour is painted into the map (its square root; a whole-item tint as it is) so it colours only what the
   picture leaves clear. The bank's first tone is then white (`bank_tint`).
+- Hair (cac_hair): colour = (light * i_modulateColor1 + strand highlight * i_modulateColor2) * map squared, so the colour painted into the
+  map would dim the highlight too, most of what dark hair shows: `bank_tint` divides the second tone by the first. `item_texture_frame`
+  aims at 80 % of a cut's height; at half of it the front is the face and the nearest hair the back of the cut (so on 74 of 76 cuts).
 - A GIF or MP4 plays as the moving grip does (`CasVideoPainter`, the last 16 kept). A moving deck texture goes on playing under a still
   grip; under a moving grip it is its first frame.
 - On top of the item's texture, not instead of it (2026-12-24; user: "why does it just swap the texture ... move it around the exisiting

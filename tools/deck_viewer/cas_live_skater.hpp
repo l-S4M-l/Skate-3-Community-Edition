@@ -813,6 +813,8 @@ private:
         auto t = tint_of(r, slot);
         if (!t || !r.textures.contains(slot)) return t;
         if (r.whole.contains(slot)) return std::nullopt;
+        if (slot == "Hair") // its program multiplies the highlight (the second tone) by the map as well: the colour painted there is taken out of it
+            for (std::size_t k = 0; k < 3; ++k) (*t)[1][k] /= std::max((*t)[0][k], .004f);
         (*t)[0] = {1.f, 1.f, 1.f};
         return t;
     }
