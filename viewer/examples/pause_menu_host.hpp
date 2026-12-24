@@ -23,6 +23,7 @@
 #include "ce_tournament_icon.hpp" // ==== tournament ==== the Tournament row's icon
 #include "pb_overlay.hpp"  // ==== PB Leaderboard ==== the overlay
 #include "chat_box.hpp"    // ==== chat box ==== the online chat, CS:GO's way
+#include "skate_feed.hpp"  // ==== skate.Feed ==== the newest release's notes
 #include "menu_mouse.hpp"  // ==== mouse ==== the game's own menus by the mouse
 #include "skate3/assets/other_panel_art.hpp" // ==== Game Settings > Mods > Other ==== the card's art
 #include "skate3/assets/party_play_setup.hpp" // ==== Party Play setup ==== the map pick and the one settings page
@@ -2720,6 +2721,8 @@ public:
     static void party_save(const std::string& key,int value){party_store(key,"n:"+std::to_string(value));}
     bool in_spawn_skater()const{return pause_fe->in_spawn_skater();}
     bool in_crossbar()const{return pause_fe->in_crossbar();}
+    // ==== skate.Feed ==== the Career row's page while it is up (main.cpp fills it), else nullptr
+    SkateFeedPage* skate_feed_page()const{return skate_feed_&&skate_feed_->is_open()?&skate_feed_->page:nullptr;}
     void open_spawn_picker(){pause_fe->open_spawn_picker();}
     void toggle() { pause_fe->toggle(); }
     // ==== pause menu ==== HOST test aid SKATE3_CROSSBAR_ROWS=1: each time the crossbar opens (or its mode changes while open), its mode,
@@ -3810,6 +3813,7 @@ private:
                 {"MusicPlayer","source/screens/musicplayer/musicplayertest"},{"Extras","source/screens/main/extras"},
                 {"SkateProfileOffline","source/screens/profile/offline_skateProfile"},{"MyCareerTeam","source/screens/TeamSkater_Selection/team_management"},
                 {"ReplayEditor",replay_movie},{"EnterSkatePark","source/screens/skatepark/parksetup"},
+                {"SkateFeed","source/screens/main/webkit"}, // ==== skate.Feed ==== the retail web page's frame, our notes in it
                 {"PlayerList","source/screens/online/friends"}}){ // ==== online ==== the Player List (FE state 57's movie)
             const auto context=load_movie(movie);
             if(!context){std::cerr<<"Missing FE movie "<<movie<<" ("<<row<<")\n";continue;}
@@ -3832,6 +3836,16 @@ private:
                     screen=std::move(profile);
                 }
                 else if(name=="Extras"){auto extras=std::make_unique<assets::ExtrasScreen>(context);extras_=extras.get();screen=std::move(extras);}
+                else if(name=="SkateFeed"){auto feed=std::make_unique<SkateFeedScreen>(context);skate_feed_=feed.get(); // ==== skate.Feed ====
+                    feed->paint=[this](std::vector<render::UiVertex>& v,std::vector<render::UiBatch>& b){
+                        const auto* font=fe_font("Futura Std Medium"); // (==== Custom Font ==== the player's first)
+                        if(!font)return;
+                        CeListKit kit(v,b,*font,ui_width());
+                        skate_feed_->page.render(kit,[this](std::string_view letter){return button_picture(letter);});
+                        const auto back=skate_feed_->page.back_box(); // ==== mouse ==== a click on "B Back"
+                        const auto picture=button_picture("B");
+                        note_host_drawn("skatefeed.mButton0",1,back[0],back[1],back[2],back[3],picture?picture->first.slot:0u);};
+                    screen=std::move(feed);}
                 else if(name=="MyCareerTeam"){auto team=std::make_unique<assets::TeamManagementScreen>(context);team_=team.get();screen=std::move(team);}
                 else if(name=="ReplayEditor"){auto editor=std::make_unique<replay::EditorScreen>(context,replay_editor_.model,skate_create);replay_editor_.screen=editor.get();screen=std::move(editor);}
                 else screen=std::make_unique<assets::RetailScreen>(context,row,std::vector<std::string>{});
@@ -6530,6 +6544,7 @@ private:
     // ==== retail arrows ==== the retail option rows' arrow bitmaps (mArrowleft / mArrowright) and their glow, for the settings grids
     std::optional<assets::AptTextureBinding> retail_arrow_left_, retail_arrow_right_, retail_arrow_glow_;
     std::unique_ptr<assets::TextEntryPopup> mods_entry_;
+    SkateFeedScreen* skate_feed_=nullptr; // ==== skate.Feed ====
     std::unique_ptr<assets::TextEntryPopup> cas_hex_entry_; // ==== hex colours ==== Edit Skater's typed colour code
     assets::GameSettings settings_;
     bool trace_screens_=false,goofy_=false;

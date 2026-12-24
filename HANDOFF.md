@@ -22,6 +22,22 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE.FEED SHOWS THE NEWEST UPDATE'S CHANGELOG (2026-12-24, branch `claude/skate-feed-changelog-24e767` from main 9ec98a5e; user: "this
+  should show the changelog for the newest update"). docs/rendering/PAUSE_MENU.md "skate.Feed".
+- Career > skate.Feed did nothing (TU3: EA's web page). It opens the retail `main/webkit` frame now with the newest release's version, date
+  and notes where the web view was. viewer/examples/skate_feed.hpp (text to lines, page, screen), tools/deck_viewer/update_check.hpp
+  (`Feed`: the newest notes, the kept copy, the date), main.cpp (one request for the row and Check for Updates), pause_menu_host.hpp.
+- Asked only when the page opens (so the launcher's Automatic updates switch needs no reading), once a run, on Check for Updates' worker.
+  Kept beside the profile (`skate-feed.txt`) for a start with no internet.
+- FOUND ON THE WAY, FIXED: Check for Updates said "development build" / "this build is not a release" in every build made here since
+  2026-12-23. MSVC 19.51 (14.51.36231) compiles `static const std::string x = c ? f() : y;` as a move of x onto itself, which empties it
+  (seen in the exe's code). The build number is read once into `discord_build_id` now. No other line in the repo has that form; do
+  not write a new one. Whether the GitHub releases (built on S4M's PC) have the fault is not known.
+- Checked: Release, all targets, no warnings; ctest 274/274; hidden runs, validation clean: a short changelog, the longest one (v.0.4.0) to
+  its end by D-pad, arrow keys, wheel and RB, offline with nothing kept, offline with the kept copy, an older build, odd text at
+  2560 x 1080, one real answer from GitHub, B / Esc / right button / a click on B Back; Check for Updates with an answer and without.
+- NOT checked: a real pad in the hand (the stick goes the way of every other menu), a packed playtest build, the PlayStation button picture.
+- State: local branch only, NOT pushed (the user has to say so).
 SEVEN MORE GRAPHICS OVERHAUL PRESETS, GOD RAYS IN ALL, NO SUN RAYS (2026-12-24, branch `claude/more-presets-6c6a60` from main bc98ee5d; user: "make some more presets for the graphics overhaul also get rid of sun rays and keep on godrays", "like keep sunrays but dont use any of them in the presets")
 - New: Misty Dawn, Summer Haze, Autumn Evening, Winter Day, Cherry Blossom, Blue Hour, Purple Night (four new skies, 4.6 MB). All fifteen
   have God Rays on and Sun Rays off; Sun Rays itself is unchanged. No preset-format change. Table: research/modding/SKY_FILES.md.

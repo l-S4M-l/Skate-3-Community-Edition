@@ -147,7 +147,7 @@ public:
 
     // A line in rows no wider than `room`, broken at its spaces; a word wider than a row goes on from the row it starts in, broken
     // where each row ends.
-    static std::vector<std::string> wrap(const CeListKit& k, const std::string& s, float room) {
+    static std::vector<std::string> wrap(const CeListKit& k, const std::string& s, float room, float size = kSize) { // (==== skate.Feed ==== its sizes)
         std::vector<std::string> rows;
         std::string row;
         for (std::size_t i = 0; i < s.size();) {
@@ -156,11 +156,11 @@ public:
             std::string word = s.substr(i, j - i);
             i = j + 1;
             std::string longer = row.empty() ? word : row + ' ' + word;
-            if (k.advance(longer, kSize) <= room) { row = std::move(longer); continue; }
-            if (k.advance(word, kSize) <= room) { rows.push_back(std::exchange(row, std::move(word))); continue; }
-            while (TextEdit::next(longer, 0) < longer.size() && k.advance(longer, kSize) > room) {
+            if (k.advance(longer, size) <= room) { row = std::move(longer); continue; }
+            if (k.advance(word, size) <= room) { rows.push_back(std::exchange(row, std::move(word))); continue; }
+            while (TextEdit::next(longer, 0) < longer.size() && k.advance(longer, size) > room) {
                 std::size_t n = TextEdit::next(longer, 0);
-                for (std::size_t m; (m = TextEdit::next(longer, n)) < longer.size() && k.advance(std::string_view(longer).substr(0, m), kSize) <= room;) n = m;
+                for (std::size_t m; (m = TextEdit::next(longer, n)) < longer.size() && k.advance(std::string_view(longer).substr(0, m), size) <= room;) n = m;
                 rows.push_back(longer.substr(0, n));
                 longer.erase(0, longer[n] == ' ' && n + 1 < longer.size() ? n + 1 : n);
             }

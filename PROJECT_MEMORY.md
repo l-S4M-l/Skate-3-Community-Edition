@@ -121,6 +121,8 @@ See `research/SKATE2_REFERENCE.md` for the inspected source map and limitations.
 - Never hide a mismatch with an invented fix: no guessed physics changes to fix render poses, no axis flip or height constant for the ollie
   COM (compose RIG_TPOSE first), no invented normalization or anchor offsets for the initial joint separation. Native arithmetic stays
   native (fused ops); Rust's split subtraction is an explicit differential policy, not something to force a match with.
+- MSVC 19.51 empties `static const std::string x = c ? f() : y;` (it moves x onto itself; found 2026-12-24, HANDOFF "SKATE.FEED"): never
+  start a function's static object from a `?:` that mixes a call's result and a variable.
 - IDA symbol types drift: trust code offsets over symbol layouts (AudioPresentation::SkaterData is 544 bytes in TU3, the type says 512).
 - TU3 candidate provenance is unresolved (base media ID `1488D4E4` vs update reference `5C087C2C`, plus the post-loader signature warning):
   matching reconstructed outputs are candidate evidence, not Xbox verification.

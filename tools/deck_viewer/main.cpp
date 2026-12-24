@@ -1940,11 +1940,26 @@ static std::filesystem::path local_or_private(const std::filesystem::path& relat
 static std::future<std::vector<update_check::Release>> g_update_job;
 static bool g_update_go=false;
 static std::string g_update_tag;
+// ==== skate.Feed ==== one request serves the row and the page: its answer (or why not), whether the row waits to show it, and the
+// newest release's notes (this run's answer, else the copy kept beside the profile)
+static std::optional<std::vector<update_check::Release>> g_update_answer;
+static std::string g_update_error;
+static bool g_update_popup=false,g_feed_fresh=false;
+static std::optional<update_check::Feed> g_feed;
 // (a thread, not std::async: that future waits for GitHub when the game quits, up to 26 s on a network that hangs)
 static void ask_for_updates(){
     std::promise<std::vector<update_check::Release>> answer;g_update_job=answer.get_future();
     std::thread([answer=std::move(answer)]()mutable{
-        try{answer.set_value(update_check::parse_releases(update_check::fetch_releases()));}catch(...){answer.set_exception(std::current_exception());}}).detach();
+        try{
+            // test aid (HOST): SKATE3_TEST_RELEASES=<file> answers from that file in GitHub's place (no file: no internet)
+            char* test=nullptr;std::size_t n=0;std::string text;
+            if(_dupenv_s(&test,&n,"SKATE3_TEST_RELEASES")==0&&test){
+                const std::filesystem::path file(test);std::free(test);
+                skate3::io::ifstream in(file,std::ios::binary);
+                if(!in)throw std::runtime_error("no internet connection (test)");
+                text.assign(std::istreambuf_iterator<char>(in),std::istreambuf_iterator<char>());
+            }else text=update_check::fetch_releases();
+            answer.set_value(update_check::parse_releases(text));}catch(...){answer.set_exception(std::current_exception());}}).detach();
 }
 // ==== last position ==== (HOST; user 2026-12-03: "skating around the game doesn't save your position") Where the player last skated
 // in Port Carverton (University / Downtown / Industrial), kept beside the profile as last-position.txt: the map, and the newest respawn
@@ -4452,8 +4467,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         if (options.hidden && !hidden_controller) controller_enabled = false;
         // ==== discord ==== HOST: the Discord status, once per process (map travel runs this again; the status stays up). A --hidden
         // (scripted) run never sets it unless --discord: tests must not show up on the user's Discord profile.
-        discord_presence::start_once(discord_arg?*discord_arg:!options.hidden&&discord_config.value_or(true),
-                                     discord_build_id.empty()?discord_presence::build_id_from_environment():discord_build_id);
+        if(discord_build_id.empty())discord_build_id=discord_presence::build_id_from_environment();
+        discord_presence::start_once(discord_arg?*discord_arg:!options.hidden&&discord_config.value_or(true),discord_build_id);
         // ==== online ==== HOST: the connection is the process's (map travel runs this again and keeps it). A --hidden (scripted)
         // run stays offline unless --online asks for it: tests must not show up on the server.
         if(online_arg)online_settings.enabled=true;else if(options.hidden)online_settings.enabled=false;
@@ -16582,7 +16597,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             hud_tape_rec=demo_hud::Recorder{}; // ==== the HUD a demo keeps ==== a new run starts with nothing shown
             static constexpr std::array<const char*,3> modes{"easy","normal","hardcore"};
             replay::demo::Header h;
-            h.build=discord_build_id.empty()?discord_presence::build_id_from_environment():discord_build_id;if(h.build.empty())h.build="dev";
+            h.build=discord_build_id;if(h.build.empty())h.build="dev";
             h.map=options.map.filename().string();h.physics=physics_mode<3?modes[physics_mode]:"easy";h.living_world=lw_enabled&&!lw_called_only;h.spawn=spawn_text;h.yaw=spawn_yaw_text;
             { // the set-up this run applied: a playback applies it again, whatever its own profile and config.ini say
                 const auto setup_hex=[](float value){char hex_text[16];std::snprintf(hex_text,sizeof hex_text,"%08x",replay::demo::bits(value));return std::string(hex_text);};
@@ -23916,7 +23931,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 { // ==== update check ==== the Check for Updates row's subtext is this build's version (its release's tag once known: the
                   // launcher's last answer, gamedata\launcher\data\update-releases.json, or a check's); a check's answer in Skate 3's own
                   // popup over the crossbar (it waits for it: a map, a movie or another question may be on show when GitHub answers)
-                    static const std::string update_build=discord_build_id.empty()?discord_presence::build_id_from_environment():discord_build_id;
+                    const std::string& update_build=discord_build_id; // (not a static made with ?: here: MSVC 19.51 moves it onto itself, which empties it)
                     static bool update_cache_read=false;
                     if(!std::exchange(update_cache_read,true)&&!exposure_config.empty())
                         if(skate3::io::ifstream in(exposure_config.parent_path()/"launcher"/"data"/"update-releases.json",std::ios::binary);in)
@@ -23926,11 +23941,44 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // reach the Options tab easily)
                     static const bool update_test=[]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_TEST_UPDATE_CHECK")==0&&e&&*e=='1';std::free(e);return on;}();
                     static bool update_tested=false;
-                    if(update_test&&!g_update_job.valid()&&!std::exchange(update_tested,true)){ask_for_updates();std::cout<<"UPDATE check: asking GitHub (test aid)\n";}
-                    if(!g_update_job.valid())menu->set_version_text(update_check::version_text(update_build,g_update_tag));
-                    else if((update_tested||(menu->in_crossbar()&&!menu->pause_frontend().crossbar_popup_open()))&&g_update_job.wait_for(std::chrono::seconds(0))==std::future_status::ready){
+                    if(update_test&&!g_update_job.valid()&&!std::exchange(update_tested,true)){ask_for_updates();g_update_popup=true;std::cout<<"UPDATE check: asking GitHub (test aid)\n";}
+                    // ==== skate.Feed ==== the answer is taken as it comes, whoever asked; the notes are kept for a start with no internet
+                    const auto feed_file=[&]{return viewer::host::resolve_demo_asset(native_profile_dir)/"skate-feed.txt";};
+                    bool feed_news=false;
+                    if(g_update_job.valid()&&g_update_job.wait_for(std::chrono::seconds(0))==std::future_status::ready){
+                        g_update_answer.reset();g_update_error.clear();feed_news=true;
+                        try{g_update_answer=g_update_job.get();}catch(const std::exception& e){g_update_error=e.what();std::cout<<"UPDATE check failed: "<<e.what()<<'\n';}
+                        if(g_update_answer&&!g_update_answer->empty()){
+                            g_feed=update_check::feed_of(*g_update_answer);g_feed_fresh=true;
+                            const auto file=feed_file();std::error_code ec;skate3::io::create_directories(file.parent_path(),ec);
+                            skate3::io::ofstream out(file,std::ios::binary|std::ios::trunc);out<<update_check::write_feed(*g_feed);
+                        }
+                    }
+                    // ==== skate.Feed ==== the page asks as it opens (never before: nothing goes out until the player looks), and shows
+                    // the kept copy until GitHub answers, and after when it does not
+                    static bool feed_was_open=false;
+                    auto* const feed_page=menu->skate_feed_page();
+                    if(const bool was=std::exchange(feed_was_open,feed_page!=nullptr);feed_page&&!was){
+                        if(!g_feed)if(skate3::io::ifstream in(feed_file(),std::ios::binary);in)
+                            g_feed=update_check::read_feed(std::string((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>()));
+                        if(!g_feed_fresh&&!g_update_job.valid()){ask_for_updates();std::cout<<"SKATE_FEED asking GitHub\n";}
+                        feed_news=true;
+                    }
+                    if(feed_page&&feed_news){
+                        if(g_feed){
+                            const auto date=update_check::date_text(g_feed->published);
+                            feed_page->show(g_feed->tag+(date.empty()?std::string():"  -  "+date),
+                                            update_check::is_older(*g_feed,update_build)?"You have build "+update_build+". Update in the launcher.":std::string(),
+                                            viewer::host::feed_lines(g_feed->notes));
+                        }else feed_page->message(g_update_job.valid()?"Loading ...":g_update_answer?"There are no Community Edition releases on GitHub yet."
+                                                                     :"skate.Feed needs an internet connection to load the news.");
+                        std::cout<<"SKATE_FEED "<<(g_feed?g_feed_fresh?"new":"kept":"nothing")<<" "<<(g_feed?g_feed->tag:std::string())<<'\n';
+                    }
+                    if(!(g_update_popup&&g_update_job.valid()))menu->set_version_text(update_check::version_text(update_build,g_update_tag));
+                    if(g_update_popup&&!g_update_job.valid()&&(update_tested||(menu->in_crossbar()&&!menu->pause_frontend().crossbar_popup_open()))){
+                        g_update_popup=false;
                         std::string text;bool offer=false;
-                        try{const auto o=update_check::decide(g_update_job.get(),update_build);
+                        if(g_update_answer){const auto o=update_check::decide(*g_update_answer,update_build);
                             if(!o.installed_tag.empty())g_update_tag=o.installed_tag;
                             const std::string latest=o.latest.tag+(o.latest.build.empty()?std::string():" (build "+o.latest.build+")");
                             switch(o.status){
@@ -23941,7 +23989,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 text=latest+" is out"+(o.status==update_check::Status::update?" (you have "+g_update_tag+")":std::string(" (this build is not a release)"))
                                     +". Update now? The game closes, the launcher updates it and starts it again where you are.";}
                             std::cout<<"UPDATE check: "<<text<<'\n';
-                        }catch(const std::exception& e){text=std::string("Could not check for updates: ")+e.what();std::cout<<"UPDATE check failed: "<<e.what()<<'\n';}
+                        }else text="Could not check for updates: "+g_update_error;
                         menu->set_version_text(update_check::version_text(update_build,g_update_tag));
                         if(offer)menu->show_park_popup("#"+text,{"ID_COMMON_NO","ID_COMMON_YES"},0,[](int yes){if(yes==1)g_update_go=true;},"#Check for Updates",assets::PopupWait{true});
                         else menu->show_park_popup("#"+text,{"ID_COMMON_OK"},0,nullptr,"#Check for Updates");
@@ -25270,7 +25318,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 online_menu_state->map_after_sign_in=true;
                                 if(!online.connected()&&!online.signing_in())online.sign_in();}
                             else if(online_action=="SignIn"){ // ==== update check ==== the row is Check for Updates (update_check.hpp): GitHub asked on a worker
-                                if(!g_update_job.valid()){ask_for_updates();menu->set_version_text("Checking for updates ...");std::cout<<"UPDATE check: asking GitHub\n";}}
+                                if(!g_update_job.valid()){ask_for_updates();std::cout<<"UPDATE check: asking GitHub\n";}
+                                g_update_popup=true;menu->set_version_text("Checking for updates ...");}
                         }
                         if(online_menu_state->show&&!online_menu_state->open&&menu->has_park_popup()&&!menu_open){
                             online_menu_state->show=false;online_menu_state->open=true;
