@@ -22,14 +22,17 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
-SKATE 1 PHYSICS: BUILT, TESTED, RUN IN THE GAME; ONE THING OPEN THAT PLAYERS NOTICE (2026-12-24, branch `s12-skate1`, worktree
+SKATE 1 PHYSICS: THE DRIFT IS SKATE 1'S OWN; FOUR THINGS WRITTEN SINCE THE LAST BUILD, NOT BUILT (2026-12-24, branch `s12-skate1`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate1`; user: "add skate 1 and 2 phyics make no mistakes", "start again, only a few helpers at a time"; the coordinating
   session merges)
-- OPEN, needs a decision: on the Skate 1 set the board turns right by itself, about 1 degree a second. Cause measured: Skate 1 runs half the solver passes and lacks the
-  small constant force with which Skate 2 and 3 cancel that turn. Both are RECOVERED; that the real Skate 1 drifts is INFERRED. Not corrected, nothing invented.
-- OPEN too (section 7): 4 of the 24 runs end in a fall, the board riding at an angle into something at its side; the drift explains part of it. The pop shuvit turns about
-  10 degrees less than on the other sets, not traced. The pumping in a pipe is therefore not judged in the game (its formula is equal to the bit).
-- `research/SKATE1_PHYSICS.md`: 95 rows where Skate 1's skating code does something else than Skate 3's, with both addresses; section 5 where each is built,
+- The board turns by itself on Skate 1's own machine code too: recorded ticks put through its solver give 0.116 deg/s standing and 0.408 rolling, ours now the same to
+  1.5e-5 (section 7). A fifth to a third of what was measured in the game was ours: Skate 1 halves every drive (row 98). Skate 3's constant force stays out.
+- NOT BUILT: rows 96 to 99 (one switch, `DeckProfile::skate1_solver`) and the board's way in a jump (`GraphSkater::record_com_to_deck`), a mistake of ours that made the
+  board jump aside in flips and sent the pop shuvit off at an angle. Checked without the build: `world_contacts_tests`, `board_records_tests`, `skate1_tests` compiled on
+  their own and pass; `main.cpp` and `graph_skater.cpp` pass the compiler's syntax check.
+- NEXT, on the coordinator's word: build, suite with both older games, `stock_gate.py` (reference: CE main 479a526d), a 41 s hidden run each on skate1 and skate2, then all 24
+  skate1 runs again (falls, pop shuvit, kickflip, pipe).
+- `research/SKATE1_PHYSICS.md`: 99 rows where Skate 1's skating code does something else than Skate 3's, with both addresses; section 5 where each is built,
   section 7 what is proven and measured.
 - CE main 479a526d and `s12-skate2` 2d5a252f are merged in. A test is `!= skate3` only where Skate 1's own code was read; its own rules are in
   `tools/deck_viewer/skate1_*.hpp`, `include/skate3/skate1_drives.hpp`, `animation/input/include/skate3/anim/input/skate1_*.hpp`, `animation/graph/src/xml_graph.cpp`.
@@ -40,9 +43,6 @@ SKATE 1 PHYSICS: BUILT, TESTED, RUN IN THE GAME; ONE THING OPEN THAT PLAYERS NOT
 - Only close: clips and fall pose are Skate 3's; pushes run on Skate 3's clip roots (Skate 1's codec 3 has no decoder yet); the other skaters' planned air.
 - The viewer exe in this worktree's build folder has temporary test switches in it (`S1OFF`, never committed): build again before using it.
 - When `idle-brake` (b66b9e80) comes in, the brake after 10 s is for every set: the test `!= skate3` at `time_since_last_input` in `graph_skater.cpp` goes.
-- NOT BUILT YET, after b9aa024a: row 96 (the deck's contacts part by part, `DeckProfile::contacts_by_part`) and its test in `board_records_tests.cpp`. Next, once
-  `claude-heavy.lock` is free and the user's game is closed: build, suite, `stock_gate.py` (reference: CE main 479a526d), a 41 s hidden run each on skate1 and skate2,
-  then the grind-0.8, pipe and pipe-pump runs again.
 - State: committed on `s12-skate1`, not merged, not pushed. Still OFF for players: `physics_choice::in_this_build`.
 SKATE 2 PHYSICS: BUILT, TESTED AND MEASURED (2026-12-24, branch `s12-skate2` from 956b9f5d with `s12-data` and `skate1-2-physics` 57dd8b63 taken
   in, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; session s12-skate2 for the skate 1 / 2 physics coordinator; user: "add skate 1 and 2

@@ -1,7 +1,7 @@
 # Skate 1 physics on Community Edition
 
-**Built, tested and run in the game** (branch `s12-skate1`, 2026-12-24): rows 1 to 96 but for those section 5 names as not built. What was measured, and the one
-thing a player will notice that is not settled (the board turns by itself, row 67), is in section 7.
+**Built, tested and run in the game** (branch `s12-skate1`, 2026-12-24): rows 1 to 96 but for those section 5 names as not built. Rows 96 to 99
+and the board's way in a jump (section 7, "Two mistakes of ours") are written since and **not built yet**. What was measured is in section 7.
 
 What Skate 1's skating code does differently from Skate 3's (TU3), and how each difference is built behind `PhysicsSet::skate1`. The numbers are in
 `PHYSICS_THREE_GAMES_DATA.md`; Skate 2 is in `SKATE2_PHYSICS.md`. This note is about the logic no number can do.
@@ -49,7 +49,9 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 57 | The deck is a box, two side rails and the triangles of nose and tail. 82661EA8 | Two balls more under it. 82C09290, 82C0A3E0 | The edge of a rail touches the deck itself | row 20 |
 | 69 | Every contact point goes to the solver, at most 7 per triangle and part and 80 per collision job. 826340B0, 8262C7D8; 82632F80 hands all of them to the solver, in the order they were found | A flat patch is thinned to four. 82779EB0 | The deck shares its weight over more points | row 30 |
 | 96 | **The deck's contacts go to the solver part by part**: each part with every triangle. 82633258, 826340B0 | Each triangle with every part. 8277C5D8 | Only where the deck lies on more than one triangle; a wheel is one part, so riding is the same | OPEN |
-| 97 | Contacts between two bodies come before those with the ground. 8262C7D8: 8262BAE0, then 82632F80 | After them (INFERRED, `deck_lab.cpp`) | Only in a fall: riding, the board and the skater's parts do not touch. NOT BUILT, the order of the pairs is not read | OPEN |
+| 97 | Contacts between two bodies come before those with the ground. 8262C7D8: 8262BAE0, then 82632F80 | After them (INFERRED, `deck_lab.cpp`) | Only in a fall: riding, the board and the skater's parts do not touch. The order of the pairs among themselves is not read | OPEN |
+| 98 | **A drive corrects half of what is left in a pass**: its answer to every push is multiplied by 0.5, for trucks, hook and limbs alike. 82B39900, 82B3A350, 82B3A360 | All of it. 82AE1AE8 | With the 25 passes of row 1 trucks and body settle more softly; the board turns by itself less than without it | no (its rewritten source; its machine code not read) |
+| 99 | **Friction works across and along the arm** from the body's middle to the contact, from 1 cm of arm on; under a wheel, where the arm is upright, along the world's X and Z. 826340B0 (82634480..82634654), 8262B5C4, 82B3F618, 8263D720 | Across and along the way the contact slides. 8277C5D8's writer (`generate_world_contact_candidate`) | Friction is a box, not a circle: a slide holds a little differently by its direction | no (its rewritten source; its machine code not read) |
 | 70 | No contact at a closed corner of the ground. 82B1EA40 | A tilted one at some. 82AD2E00 | Small | row 31 |
 | 71 | The ground's kind comes from the wheels that touch, one vote each. 82661330 | A wheel close to the ground has a vote too. 82C08818 | Very small | row 29 |
 | 80 | **The body has no weight while he is on the board**: every tick takes gravity off all 24 parts. 82675DC4..E08, 826802B0, 82B37E60 | Of each part 1 / (120 * its mass in kg) of it is taken off, so nearly all stays. 82BDCB58, 82BE7788 | The body follows its clip without sagging and does not press on the board through its joints; the board's own share of him is in the forces of rows 5 and 6 | OPEN |
@@ -243,8 +245,9 @@ the machine code unless marked "CE": there Skate 3's side is Community Edition's
   824BF0F0, 82BC3AC0, `skater.pat` and `skaterls.pat`, the other 246 rows of the table, holding a flick 827D9B68, 827D9C18 / 82BA20B0, 82BA2170.
 - **Clips**: tweaks of grabs, turning the board and height in tricks, landing data, late trick window, random sketchy landing 827F0CB0, 827FCEF0,
   827FE328, 82814BE0, 827FE9F8 / 82BAF100, 82BAFFF0, 82BB8DC8, 82BB0398.
-- **Solver**: one body's step 82B37E60 / 82AE6590 and the hard drives 82B39818 / 82AE1AE8. Skate 1 counts in ticks, Skate 3 in seconds; the result
-  is the same.
+- **Solver**: one body's step 82B37E60 / 82AE6590, joints 82B3B1E8 / 82AE3BC8, and the drives 82B39818 / 82AE1AE8 but for row 98. Skate 1 counts in ticks,
+  Skate 3 in seconds; the result is the same. Joints and drives are solved in the order they were made (82B3DAA0, 82B3AF78, 82B39348): six joints, truck front,
+  truck rear, hook, as ours. The board never falls asleep: 82660A20 wakes all its parts every tick (82B355E8), like 82C07D6C.
 
 ## 3. What Skate 1 does not have, and what the same input does there
 
@@ -278,7 +281,7 @@ from both sides. Four of its 270 clip names are not in Skate 3's bank; three hav
 - **The other skaters** (`physical_leader.hpp`) have Skate 1's ground, air spin and fall, but in the planned air they still hang the board under the body (row 16).
 
 **Open, and it changes the skating**
-- **The board turns by itself** (row 67). Section 7 has the measurement and what is missing for a proof.
+- **The board turns by itself** (row 67). Skate 1's own solver does the same on the same ticks (section 7). OPEN only: no run of the real game to compare a whole ride with.
 - **The root of the push clips** (row 95). Skate 1 packs every clip with a codec it calls 3. The VBR decoder that reads Skate 2's and Skate 3's refuses all 865 clips
   the games share at equal length, so Skate 1's needs a decoder read from its own code. Until then its pushes run on Skate 3's roots.
 
@@ -301,7 +304,7 @@ or carries a value that is Skate 3's unless a `load` sets it. `own()` = the play
 | Rows | File and function | What |
 |---|---|---|
 | 1 | `tools/retail_cache/retail_cache.cpp` `write_board_profile` | Skate 1's profile gets the passes of its data; `DeckLab::solver_passes()` is 25 alone and online |
-| 96 | `DeckProfile::contacts_by_part`, set in `main.cpp`; the loop in `DeckLab::tick` | Test: `board_records_tests` `contact_order_checks` |
+| 96 to 99 | `DeckProfile::skate1_solver`, set in `main.cpp`; the places marked in `DeckLab::tick`; `generate_world_contact_candidate` `friction_by_arm` | Tests: `board_records_tests` `contact_order_checks`, `world_contacts_tests`; the props' own contacts (`dmo_physics.hpp`) keep Skate 3's friction directions |
 | 57, 69, 70, 71 | `main.cpp`, `skate2_deck(...)` around the set's profile; `skate2_vote` | `!= skate3` |
 | 80 | `SkaterAssembly::take_off_gravity`, called where the skater is placed (`main.cpp`, `physical_leader.hpp`) | |
 | 2, 3 | `main.cpp` `selector.skate2`, `physical_leader.hpp` `selector_.skate2` | `!= skate3` |
@@ -318,7 +321,7 @@ or carries a value that is Skate 3's unless a `load` sets it. `own()` = the play
 | 12, 18, 37, 40, 59, 64 | none | the provider's numbers do it |
 | 13, 35 | `air_reckoning.hpp`, `grind_air_adjust.hpp` | `!= skate3` |
 | 14, 15, 85 | `air_trajectory.cpp` | `PhysicsAirFrame::skate1`, `relaunch_velocity`, `landing_normal_radius` |
-| 16, 19, 20 | `main.cpp`, the known air's block; `correction_pending` | |
+| 16, 19, 20 | `main.cpp`, the known air's block; `correction_pending` | the way from body to board: `skate1::com_to_deck`, `GraphSkater::record_com_to_deck` |
 | 84, 91, 42 | `graph_skater.cpp` `filtered.skate2`, `tricks_blocked_on_stairs`, `skate2_straight` | `!= skate3` |
 | 21 to 25, 86 | `grind_core.cpp`, `grind_game.cpp` | the functions of `skate1_grind.hpp` |
 | 28, 30, 31, 87 | `grind_state.cpp` `RuntimeSettings::skate1` | |
@@ -371,7 +374,9 @@ An interpreter runs the retail functions on random inputs next to the C++ (`rese
 | Finding a rail (rows 21 to 25) | 608,578 | 364 differ, by 7e-7 at most |
 | The board on its planned path (row 16) | 360,000 | 10,810 differ in the last bits, 0.0004 m/s at most; the sum is code shared with Skate 3 |
 | Bone lines and the foot on the deck (rows 83, 92) | 279,582 | 13 further off than 2e-5, 9e-5 at most, close to right angles |
-| Soft drive of a falling limb (row 47) | 800 rows of the solver | every word of the drive scaled as in the hard drive, both games' units |
+| Soft drive of a falling limb (row 47) | 800 rows of the solver | every word of the drive scaled as in the hard drive, both games' units and row 98's half |
+| Contact record (row 99), 8262B498 | 1,160,000 | equal to the bit |
+| One whole tick of the board (contact, joint and drive rows, 25 passes, body step) on 180 recorded ticks | deck's place, speed, turn | 1.5e-5 at most, with rows 98 and 99; 0.04 without |
 
 `skate1_tests` holds the first four (but the foot forces) as one number each over many inputs.
 
@@ -399,7 +404,7 @@ line to look for is `PHYSICS_SET skate1`; with an unusable copy the game skates 
 - 502 deg/s in an ollie is what Skate 1's own curve gives (501).
 - A press during a push is lost (row 55): of five presses 70 ticks apart the fourth did nothing.
 
-### OPEN: the board turns by itself
+### The board turns by itself, and so it does on Skate 1's own code
 
 With no stick at all it turns right: 0.34 deg/s standing, 0.88 deg/s while pushing, about 1.3 deg/s on the flat before a pipe. Skate 2's set: 0.00 and 0.05.
 Single Skate 1 parts switched off, same script:
@@ -417,7 +422,30 @@ Single Skate 1 parts switched off, same script:
 - Read since (RECOVERED), all as in our build, so nothing found speaks against the drift: one step of 1/60 s a tick (`PhysicsUpdateFrequency` is 1, 82626B60 loops by it);
   the wheels are bodies 0 to 3 (82663D00) with the same sides and joints in the same order (82665380); their contacts are found in that order (82633868, 826340B0) and
   reach the solver in it (82632F80).
-- Not compared: the order of the board's drives, and putting a body at rest to sleep (`FreezingEnergy`), which could stop the drift while standing.
+- PROVEN by running (2026-12-24): recorded ticks of our board (contacts, bodies, queued forces) were put through Skate 1's machine code in the interpreter: contact rows
+  82B387F0, joint rows 82B3B1E8, drive rows 82B39818, 25 passes of 82B3A438, body step 82B37E60. Our own rebuild of the same ticks equals the record bit for bit.
+
+| deg/s the deck turns | the build measured above | Skate 1's own code | ours with rows 98 and 99 |
+|---|---|---|---|
+| standing, mean of 120 ticks | 0.185 | 0.116 | 0.116 |
+| rolling, mean of 60 ticks | 0.488 | 0.408 | 0.408 |
+| standing, 120 ticks on its own | 0.40 | 0.27 | 0.28 |
+| rolling, 60 ticks on its own | 0.87 | 0.69 | 0.69 |
+
+- So Skate 1's own code turns the same way. A fifth to a third of the turn we measured was ours: the first row that differed was the front truck's drive (row 98).
+  "On its own" keeps the recorded contact points of each tick; it is not a ride in the real game.
+
+### Two mistakes of ours in every jump (found 2026-12-24, corrected, NOT BUILT)
+
+Skate 1 hangs the board on the path at the clip's distance from body to board (row 16). That distance was one clip pose old and turned with the physical board. Skate 1 turns
+this tick's pose with the skeleton root of the tick before (826853D8, called at 8262FC7C). Only the Skate 1 set used the value for the board. What it did, from the flips run:
+
+- **Kickflip, 5.7 m/s upwards** (3.8 on the other sets): tick 370, one tick. The clip turned the board 21 deg in tick 369 instead of 13, and the board jumped 12 cm aside
+  (7.2 m/s, then 12.0 back). Over the kickflip and the heelflip the error follows the board's roll of the tick before (correlation 0.95 and 0.92).
+- **Pop shuvit, 10 deg short**: the board turns as far under him as on the other sets; he turns 14 deg himself. On the first tick in the air (745) the board was pulled
+  back at 2.7 m/s instead of on at 5.2, touched the ground 3 ticks longer, and the touch sent him for one tick (748) into the free fall, which took the board's sideways
+  speed of that tick, 1.48 m/s, for the whole jump. The air spin then turned him into it.
+- The falls below come after jumps of the same kind. INFERRED: part of them goes with it; the next measured run shows it.
 
 ### The four falls of the 24 runs
 
@@ -430,8 +458,7 @@ sideways motion stops at one x, and 4 to 8 ticks later the deck has tipped. INFE
 | flips, after the 360 flip | 575.6, beyond the kerb | 26 deg | falls again, at the kerb (572.5), 19 deg |
 | pipe rolled, pipe pumped | 457.8 in both | 35 and 26 deg | not repeated |
 
-- So the drift is not the whole cause in the flips run. OPEN: there the pop shuvit before it leaves the board about 10 deg less turned than on the other two sets, with
-  or without the force (its turn: 168 deg, 166 with the force; Skate 2 set 186, Skate 3 153). Not traced.
+- So the drift is not the whole cause in the flips run: the pop shuvit before it sends him off at an angle (above).
 - The speeds in the pipe (gain 1.36 rolled, 2.04 pumped; Skate 2 set 2.45 and 2.58) belong to a crooked ride and cannot be used to judge the pumping.
 - The grind 0.5 m from the kerb, with the force put back: 1.77 s, Skate 2 set 2.07. Without it: too short to measure.
-- OPEN: the fastest upward speed in a kickflip is 5.7 m/s (3.8 on both other sets) at the same rise (1.18 and 1.15 m). Not traced.
+- Kickflip and pop shuvit: traced, see above.
