@@ -743,6 +743,7 @@ private:
         if (teleport_tick) std::cout << "PHYSICAL_LEADER teleport tick: graph " << out.tree << std::endl;
         if (reset_body_pending_) { update_roots(out, true); reset_skater_to_animation(out); reset_body_pending_ = false; }
         process_input(out);
+        graph_->record_com_to_deck(out, {f(out.com[0]), f(out.com[1]), f(out.com[2]), 0.f}, out.parts[0]); // ==== skate 1 physics ====
         if (wipeout_) {
             flags_2468_ |= out.wipeout_flags_2468; flags_2472_ |= out.wipeout_flags_2472; flags_2484_ = out.wipeout_flags_2484;
             if (teleport_pending_) flags_2472_ |= 0x0004'0000u;

@@ -11060,6 +11060,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 animation_com_10960=bo::animation_com([&](std::size_t i){const auto& w=i==0?drive_part_0:out.parts[i];
                     return rf::V4{f(w[12]),f(w[13]),f(w[14]),f(w[15])};},std::span<const float,24>(weights));
             }
+            if(graph)graph->record_com_to_deck(const_cast<gs::TickOutput&>(out),board_offset_owner?rf::V4{animation_com_10960[0],animation_com_10960[1],animation_com_10960[2],0.f}
+                                                   :rf::V4{f(out.com[0]),f(out.com[1]),f(out.com[2]),0.f},drive_part_0); // ==== skate 1 physics ==== 8262FC7C
             // ==== collision response ==== ProcessData 82BD8E54..8E88 (after UpdateAnimRecord): Processed2472 bit 17 <-
             // SkeletonCollision+4070 (rlwimi; a compliant skater part in contact with the world in the completed tick's
             // SkeletonCollision Update 82BD4A30) and, while +4077 (has impulse), Processed736 <- Skeleton16272 (the normal

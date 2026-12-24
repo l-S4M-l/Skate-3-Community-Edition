@@ -32,6 +32,7 @@
 #include "skate3/physics_data.hpp" // ==== skate 1 / 2 physics ====
 #include "set_graphs.hpp"           // ==== skate 1 / 2 physics ====
 #include "skate1_air.hpp"
+#include "skate1_ground.hpp"
 #include "skate1_pumping.hpp"
 #include "skate1_turning.hpp"
 #include <algorithm>
@@ -325,6 +326,7 @@ struct GraphSkater::Impl {
     float air_time{};
     V4 last_com_to_deck{}; // ==== nate pop ==== this graph tick's Processed752 (the in-update KnownAir reckoning reads it)
     bool last_com_to_deck_valid{}; // false on the first tick and after a reset
+    std::optional<V4> recorded_com_to_deck; // ==== skate 1 physics ==== record_com_to_deck's; empty after a reset
     ref::DynamicNormalSettings dynamic_normal_settings;
     ref::BoardDynamicNormal dynamic_normal;
     std::array<V4, 7> previous_velocities{}; // CollisionInfo 82C082B8 history
@@ -585,6 +587,7 @@ void GraphSkater::reset_host_trackers() {
     impl_->turn_state.reset_history();
     if (impl_->skate1) impl_->skate1->turn_state = {};
     impl_->last_com_to_deck_valid = false;
+    impl_->recorded_com_to_deck.reset();
     impl_->previous_lateral_tilt = {};
     impl_->clear_pumping();
     impl_->com_filter = {};
@@ -772,6 +775,14 @@ std::array<research::PoseWords, 24> GraphSkater::part_physics_frames() const { r
 
 void GraphSkater::set_skeleton_root(const std::array<std::array<float, 4>, 4>& animation_to_world) {
     impl_->skeleton_root = animation_to_world;
+}
+void GraphSkater::record_com_to_deck(TickOutput& out, const std::array<float, 4>& com, const research::PoseWords& board) { // ==== skate 1 physics ====
+    auto& I = *impl_;
+    if (!I.skate1 || !I.skeleton_root) return;
+    const V4 now = skate1::com_to_deck(*I.skeleton_root, com, {f(board[12]), f(board[13]), f(board[14]), 0.f});
+    out.com_to_deck_change = I.recorded_com_to_deck ? sub(now, *I.recorded_com_to_deck) : V4{};
+    out.com_to_deck = I.last_com_to_deck = now;
+    I.recorded_com_to_deck = now;
 }
 std::optional<GraphSkater::ShoveHit> GraphSkater::take_shove_hit() { return std::exchange(impl_->shove_hit, std::nullopt); }
 void GraphSkater::set_foot_ik(std::optional<FootIkObservation> observation) { impl_->foot_ik = observation; }
@@ -1345,6 +1356,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
                          local[0] * f(b[4]) + local[1] * f(b[5]) + local[2] * f(b[6]),
                          local[0] * f(b[8]) + local[1] * f(b[9]) + local[2] * f(b[10]), 0.f};
         com_to_deck = ref::add(ref::add(scale(deck_x, in_part[0]), scale(deck_y, in_part[1])), scale(deck_z, in_part[2]));
+        if (I.recorded_com_to_deck) com_to_deck = *I.recorded_com_to_deck; // ==== skate 1 physics ====
         // Board-only mode: the animation COM placed on the deck by the same carrier (HOST).
         if (!physical_com) com = ref::add(deck_position, com_to_deck);
     }

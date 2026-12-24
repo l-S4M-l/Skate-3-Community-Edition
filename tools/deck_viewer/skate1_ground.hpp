@@ -4,9 +4,17 @@
 // comes from the body is how fast the body rises off the board in the clip, only for a foot whose wheels are off the ground (Skate 3: the
 // absorption of the pump, always).
 #include "ground_riding.hpp"
+#include "skeleton_root.hpp"
 
 namespace skate3::viewer::skate1 {
 namespace ref = skate3::viewer::reference;
+
+// SkeletonState::UpdateAnimRecord 826853D8: how far the clip's body is from its board, in the world, by this tick's clip pose and the
+// skeleton root of the tick before (Skeleton+13088). How the physical board lies plays no part: a flipping board must not swing it.
+inline ref::V4 com_to_deck(const ref::Frame& root, const ref::V4& com, const ref::V4& board) {
+    const ref::V4 a = ref::transform_point(root, com), b = ref::transform_point(root, board);
+    return {a[0] - b[0], a[1] - b[1], a[2] - b[2], 0.f};
+}
 
 struct FootForceSettings {
     float offset{}, landing_time{}, landing_force{}, riding_force{}, body_scalar{};
