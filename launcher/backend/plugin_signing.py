@@ -21,6 +21,11 @@ from .release_signing import RELEASE_PUBLIC_KEY
 
 PLUGIN_SIGNATURE_HEADER = "sce-plugin-signature 1"
 TRUSTED_KEY = RELEASE_PUBLIC_KEY  # the key plugins must be signed with (tests put a throwaway one here)
+# Plugin makers whose own key is good for plugins too: public key (hex) -> who. Only plugins: an update of the game or the launcher is
+# checked against RELEASE_PUBLIC_KEY alone (backend/updater.py). Taking a line out refuses that maker's plugins again from the next launch.
+PLUGIN_MAKER_KEYS: dict[str, str] = {
+    "dbfc9e4b05d0a9ad9c6bad448ed9ed045358030b8203aec104326866d128f2c3": "Swaytic (Native Redux)",
+}
 _SIGNATURE = re.compile(r"^sce-plugin-signature 1[ \t]*\r?\n[ \t]*([A-Za-z0-9_.-]{1,64}) ([0-9a-fA-F]{64})[ \t]*\r?\n"
                         r"[ \t]*sig ([A-Za-z0-9+/=]{80,100})[ \t\r\n]*$")
 
@@ -37,7 +42,7 @@ def format_plugin_signature(dll: bytes, seed: bytes, name: str = "plugin.dll") -
 
 def check_plugin_signature(dll: bytes, signature_text: bytes | str | None, name: str = "plugin.dll",
                            public_hex: str | None = None) -> str | None:
-    """None when `signature_text` is a good signature of exactly these bytes by the release key, else why not (a sentence)."""
+    """None when `signature_text` is a good signature of exactly these bytes by the release key or a plugin maker's, else why not (a sentence)."""
     if signature_text is None:
         return "it is not signed (no mod/plugin.dll.sig)"
     if isinstance(signature_text, bytes):
@@ -56,6 +61,7 @@ def check_plugin_signature(dll: bytes, signature_text: bytes | str | None, name:
         raw = base64.b64decode(match.group(3), validate=True)
     except (binascii.Error, ValueError):
         return "its signature is not base64"
-    if len(raw) != 64 or not ed25519.verify(bytes.fromhex(public_hex or TRUSTED_KEY), plugin_message(name, match.group(2)), raw):
+    keys = (public_hex,) if public_hex else (TRUSTED_KEY, *PLUGIN_MAKER_KEYS)
+    if len(raw) != 64 or not any(ed25519.verify(bytes.fromhex(key), plugin_message(name, match.group(2)), raw) for key in keys):
         return "its signature is not the Community Edition release key's"
     return None

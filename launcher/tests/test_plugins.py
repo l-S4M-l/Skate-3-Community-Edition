@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from backend import ed25519, plugin_signing
+from backend import ed25519, plugin_signing, release_signing
 from backend.cosmetics import MANAGED_MARKER
 from backend.errors import ValidationError
 from backend.mod_validator import inspect_package
@@ -123,3 +123,24 @@ def test_a_launch_copies_only_signed_enabled_plugins(tmp_path: Path) -> None:
     # disabled again: the launcher's copy goes
     synced, refused = sync_plugins(game, mods, [])
     assert synced.staged == () and not copied.exists()
+
+
+def test_a_plugin_makers_key_is_good_for_plugins_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    maker = ed25519.public_key(OTHER_SEED).hex()
+    package = make_plugin_sce(tmp_path / "Maker.sce", seed=OTHER_SEED)
+    with pytest.raises(ValidationError, match="not the Community Edition release key"):
+        inspect_package(package)
+    monkeypatch.setattr(plugin_signing, "PLUGIN_MAKER_KEYS", {maker: "a maker"})
+    assert inspect_package(package).warnings == []
+    assert check_plugin_signature(fake_dll(body=b"other"), format_plugin_signature(fake_dll(), OTHER_SEED)) is not None  # these exact bytes only
+    assert inspect_package(make_plugin_sce(tmp_path / "Release.sce")).warnings == []  # the release key as before
+    # an update of the game signed by a maker is refused: the updater knows the release key alone
+    hashes = {name: "0" * 64 for name in release_signing.SIGNED_FILES}
+    update = release_signing.parse_signature(release_signing.format_signature("1", hashes, OTHER_SEED))
+    assert update is not None and release_signing.verify_signature(update, maker) and not release_signing.verify_signature(update)
+
+
+def test_the_plugin_makers_keys_are_keys() -> None:
+    for key, who in plugin_signing.PLUGIN_MAKER_KEYS.items():
+        assert len(bytes.fromhex(key)) == 32 and ed25519._decompress(bytes.fromhex(key)) is not None and who
+        assert key != release_signing.RELEASE_PUBLIC_KEY

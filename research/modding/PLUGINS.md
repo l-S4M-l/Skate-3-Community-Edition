@@ -23,7 +23,9 @@ the exe (the build copies each plugin's pack there) and `local\plugins`.
 ## Signed code only
 
 A plugin runs with the player's rights, and packs are shared between players, so the launcher only installs and copies a plugin whose DLL
-is signed with the Community Edition release key (the same Ed25519 key as release builds: launcher/backend/release_signing.py).
+is signed with the Community Edition release key (the same Ed25519 key as release builds: launcher/backend/release_signing.py), or with the
+own key of a plugin maker listed in `PLUGIN_MAKER_KEYS` (launcher/backend/plugin_signing.py: public keys only). A maker's key is good for
+plugins alone: an update of the game or the launcher needs the release key. Taking the line out refuses that maker's plugins again.
 `mod/plugin.dll.sig`:
 
     sce-plugin-signature 1
