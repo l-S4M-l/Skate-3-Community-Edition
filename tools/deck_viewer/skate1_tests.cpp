@@ -83,7 +83,7 @@ void pumping() {
     check(ride(30.f, 6.f, 0.01f, nullptr) == 0.f && ride(-4.f, 6.f, 0.01f, nullptr) == 0.f, "nearly flat ground and a hump give nothing");
     Hash hash;
     for (int k = 0; k < 200; ++k) ride(real(1.f, 22.f), real(1.f, 11.f), real(-0.03f, 0.03f), &hash);
-    same(hash, 0, "pumping");
+    same(hash, 0x69fa048e64327582ull, "pumping");
 }
 
 void air() {
@@ -117,7 +117,7 @@ void air() {
         hash(target);
         hash(s1::follow_spin(s, r.body_spin_speed_1572, target, a.time_in_state_180));
     }
-    same(hash, 0, "turning in the air");
+    same(hash, 0x06487156887079acull, "turning in the air");
     const V before{3.f, 2.f, -4.f, 0.f}, after = s1::relaunch_velocity(before);
     check(after[1] < before[1] && std::fabs(after[0]) < std::fabs(before[0]), "a fall out of a jump starts lower and shorter");
 }
@@ -201,7 +201,7 @@ void turning() {
         const auto t = in1::condition_turn(state, {real(0.f, 18.f), k % 3 ? 0.f : real(0.f, 1.f), stick * 0.8f, stick}, s);
         for (const float f : {t.turn, t.target, t.stick, t.quickness, t.direction, t.holding}) hash(f);
     }
-    same(hash, 0, "steering");
+    same(hash, 0x4ef877ec114f3382ull, "steering");
 
     in1::TurnHandOver over;
     in1::Turning t;
