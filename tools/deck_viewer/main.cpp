@@ -11289,7 +11289,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     graph->reset_host_trackers();camera_force_reset=true;
                     if(std::exchange(teleport_clean,false)){tp_diag::shown=0; // ==== demo start ==== nothing of the run before it is left
                         graph->start_clean();
-                        if(tp_diag::mask()&8u){prepared_jump={};deck_wobble={};deck_wobble_sample={};ground_history={};time_without_wheels_7692=0.f;time_since_input_1348=0.f;published_up_544.reset();speed_state={};
+                        if(tp_diag::mask()&8u){prepared_jump={};deck_wobble={};deck_wobble_sample={};ground_history={};time_without_wheels_7692=0.f;time_since_input_1348=0.f;speed_state={};
+                            live_up_544={0.f,1.f,0.f};wheel_line_up=processed_up_544={0.f,1.f,0.f,0.f}; // (this tick's end hands them to the next: the old spot's slope)
                             slide_state={};revert_state={};known_air={};grind_air={};landing_adjust={};physics_air={};ground_state={};ground_state.human_player_2724=true;manual_state={};}
                     }
                     if(respawn_deck){
