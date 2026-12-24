@@ -317,7 +317,7 @@ void DeckLab::tick(const CollisionWorld& world){
         for(const auto& volume:moving)if(volume.body==i)body_volumes.push_back(volume);
         if(!profile_.skate1_solver)meet(body_volumes);
         else for(const auto& volume:body_volumes)meet({&volume,1});} // ==== skate 1 physics ==== 826340B0: each part meets every triangle
-    std::size_t ground_end=0;bool ground_flushed=false; // ==== DMO physics ==== the end of the SkaterGround pipeline's rows (the SkaterDmo rows follow them)
+    std::size_t ground_begin=0,ground_end=0;bool ground_flushed=false; // ==== DMO physics ==== the end of the SkaterGround pipeline's rows (the SkaterDmo rows follow them)
     const auto flush_ground=[&]{ // the end of the SkaterGround job: its last batch (8277C5D8's final flush)
         buffer.flush(sink,q.feature);ground_end=constraints.size();ground_flushed=true;
         static const bool trace=[]{char* e=nullptr;std::size_t len=0;const bool on=_dupenv_s(&e,&len,"SKATE3_GROUND_ROWS")==0&&e!=nullptr;std::free(e);return on;}();static std::uint64_t most=0,most_tick=0,over=0;
@@ -431,7 +431,7 @@ void DeckLab::tick(const CollisionWorld& world){
             ordered.insert(ordered.end(),skater_dmo.begin(),skater_dmo.end());ordered_debug.insert(ordered_debug.end(),skater_debug.begin(),skater_debug.end());
             ordered.insert(ordered.end(),constraints.begin()+static_cast<std::ptrdiff_t>(ground_end),constraints.end());
             ordered_debug.insert(ordered_debug.end(),last_contacts_.begin()+static_cast<std::ptrdiff_t>(ground_end),last_contacts_.end());
-            constraints=std::move(ordered);last_contacts_=std::move(ordered_debug);}
+            constraints=std::move(ordered);last_contacts_=std::move(ordered_debug);ground_begin=front.size();ground_end+=ground_begin;}
     }
     std::vector<JointConstraint> joints;std::vector<DriveConstraint> drives;
     if(board_){
@@ -467,6 +467,9 @@ void DeckLab::tick(const CollisionWorld& world){
 #endif
     }
 #endif
+    if(profile_.skate1_solver){ // ==== skate 1 physics ==== 8262C7D8: what bodies do to each other (8262BAE0) comes before the ground (82632F80); INFERRED for props
+        const auto ground_last=[&](auto& rows){const auto at=[&](std::size_t n){return rows.begin()+static_cast<std::ptrdiff_t>(n);};std::rotate(at(ground_begin),at(ground_end),rows.end());};
+        ground_last(constraints);ground_last(last_contacts_);}
     if(profile_.skate1_solver)for(auto& d:drives)for(unsigned k=16;k<48;++k)d.words[k]=u(.5f*f(d.words[k])); // ==== skate 1 physics ==== 82B39900, 82B3A350: a drive corrects half of what is left in a pass
     std::vector<ReactionWords> reactions(world_index+1+external_.size()+pool_size);last_solve_={constraints.size(),joints.size(),drives.size(),reactions.size()};
     for(const auto& c:constraints)for(const auto [own,other]:{std::pair{c.reaction_a,c.reaction_b},std::pair{c.reaction_b,c.reaction_a}}) // ==== living world ====
