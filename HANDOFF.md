@@ -37,7 +37,7 @@ SAVE DEMO IN THE REGULAR REPLAY EDITOR (2026-12-24, same branch and worktree as 
   loaded `.s3replay`, sharing a saved file with another PC. Saved files have no skate.Reel picture and no "Online" / "Party Play"
   label in Load Demo (F9 / F10 add those in `save_clip`).
 - To push Save Demo WITHOUT Quick Export: branch `claude/save-demo-alone-7d8f30` (one commit on 4ff49a74; game and replay tests only).
-- Committed locally, NOT pushed, NOT merged: waits for the user.
+- State: on GitHub main (2026-12-24; user: "Yes, push both"). ctest 274 / 274 on this version. In no playtest yet.
 
 QUICK EXPORT IN THE REGULAR REPLAY EDITOR (2026-12-24, branch `claude/quick-export-normal-7d8f30` from main 4ff49a74, worktree
   quick-export-normal-7d8f30; user: "add quick export to the regular replay editor"). research/REPLAY_STUDIO.md section 8.
@@ -52,7 +52,7 @@ QUICK EXPORT IN THE REGULAR REPLAY EDITOR (2026-12-24, branch `claude/quick-expo
 - NOT checked: a real controller, a real window or anyone listening to the sound; 60 fps to the end from the regular editor;
   a loaded replay or demo; a controller overlay or filters in the video; playback's sound against the video's by ear.
 - Seen, not changed: after scrubbing back, the editor's own HUD stacks the trick name (no export involved; the videos are clean).
-- Committed locally, NOT pushed, NOT merged: waits for the user.
+- State: on GitHub main (2026-12-24; user: "Yes, push both"). ctest 274 / 274 on this version. In no playtest yet.
 
 SKATE.FEED SHOWS THE NEWEST UPDATE'S CHANGELOG (2026-12-24, branch `claude/skate-feed-changelog-24e767` from main 9ec98a5e; user: "this
   should show the changelog for the newest update"). docs/rendering/PAUSE_MENU.md "skate.Feed".
