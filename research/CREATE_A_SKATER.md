@@ -885,6 +885,9 @@ to the body to get like the skate 1/2 MQ hair to always go under the hat", then 
 - A preset's NAME in the record (every skater from before, the game's default) is not a picked colour: the cut keeps the pro's own.
   In the colour row its own colours are the place left of the first swatch (no swatch highlighted): left from the first swatch brings
   them back. A skater whose hair colour was already a hex one (sliders, a code) shows it on the cut now.
+- Seen as picked (2026-12-23): between 41535ed0 and this fix a colour picked for a cut was stored squared, as the game's own hair program needs
+  it. The cut takes it before the picture is squared, so it came out much too dark and too red. `cac::takes_program_tint` asks the worn hair
+  (research/modding/CUSTOM_COSMETICS.md "Recolouring and hex colours").
 
 ## A top off: the bare torso of the skater's gender (HOST, 2026-12-03; user: "taking your shirt off when female puts the male arms on")
 
@@ -1220,3 +1223,50 @@ freeze it for a set amount of time like a cooldown"):**
   (arms_female_shoulderdown_female).
 - Not checked: hats / glasses on the other head shape, the other gender's pants and shorts (they bring that gender's legs, retail's
   GetLegForPants), shoes, by hand with a pad, online (other players build the same parts from the profile text: unseen).
+
+## Item scrolling: a list no longer waits for the skater (HOST, 2026-12-23; user: a list stood still on one item for a long time)
+
+**What it was (MEASURED, the log of a normal game).** A selector row (Left / Right on a Style row) wears each item it passes, and a worn
+item is a swap: TU3 takes every key until the new skater shows (FE+6144, `CasSession::swapping()`). The build waited for its files. 339
+builds: median 28 ms, 90 % under 295 ms, but 22 over half a second, 11 of them in a row at 0.8 to 5.2 s, 24 s in all (Marquee items: each
+reads its model, its character's head and three or four pictures from the disc image). The disk was busy with other programs at the
+time: music segments of the same image took up to 1.3 s in the same stretch. For all of that the row took no key.
+
+**First load of a pack item with its own mesh, by step** (quiet disk, 1024 x 1024 colour and normal, 512 x 512 roughness, 3,500 points,
+cloth): .glb + geometry + cloth 96 ms, the three PNGs to maps 41 ms, put together 13 ms; on the game thread the upload of its 3 textures
+14 ms. Without cloth the first step is 12 ms: nearly all of it was the packing of the cloth's distance links into octets, which looked
+through every octet for every link.
+
+**Now:**
+- `CreateSkaterScreen::on_input` takes keys during a swap. The record has the pick at once, so the row, its text and the lists move on;
+  the host builds the newest pick next (`CasLiveSkater::pending_`, as before for previews). The sliders, the adjust screens, a typed
+  colour and deleting a logo still wait for the swap.
+- A preview is no longer dropped while a swap is pending (TU3 drops it, but its list takes no key then), and the Y filter and the search
+  work during one.
+- Finish's Yes waits for the last pick (`finish_waits_`): the photo Finish takes is of the skater on show.
+- A running build is given up for a newer request once it has taken 250 ms (`CasLiveSkater::outdated`, asked between two parts or
+  pictures). What it read stays cached. A quicker one is always finished and shown, so the skater keeps changing while a direction is held.
+- `morphed()` answers nothing while a build runs. Going back to the worn item before its neighbour's preview was in took the "same parts,
+  only the shape" path, and the preview then landed on top and stayed.
+- A build that fails as a whole releases the swap at once (it was the 10 s safety in main.cpp). A single unreadable part is left out with
+  a log line, as before.
+- `attach_custom_cosmetic_cloth` looks only at the octets that are not full. The same lanes in the same order (compared with a copy of
+  both versions on a real mesh's 5,000 links and on random ones; the time in the game was not measured).
+
+**After (MEASURED, hidden runs, 1280 x 720, capped at 60; 30 taps on Right 12 frames apart; before = the same code without the fix):**
+| disk | code | presses | steps taken | skaters shown | one build, median / slowest 10 % / max |
+|---|---|---|---|---|---|
+| 200 ms more per file | before | 30 | 15 | 15 | 531 / 573 / 741 ms |
+| 200 ms more per file | now | 30 | 30 | 1, the last (26 given up) | 837 ms (the last one) |
+| normal | now | 30 | 30 | 30 | 51 / 204 / 374 ms |
+
+The runs were not made back to back (other programs were running), so compare the steps, not the milliseconds. On the slow disk the presses came
+faster than a skater could be built: the row and its name moved with every press, the skater changed when the presses stopped.
+
+- Test: `item_scroll` (tests/rendering/item_scroll_tests.cpp): the real movie and the live builder, no window, a made-up slow disk.
+  With TU3's key lock put back in `on_input` it fails at the first check (five quick presses, five steps).
+- HOST diagnostic: `SKATE3_CAS_READ_DELAY_MS=<ms>` makes each part file take that much longer.
+
+**Not done:** an item is not read ahead of time, so on a busy disk it still shows late (and quick presses pass items that never show); only
+nothing waits for it any more. The swap itself
+(13 to 25 ms on the game thread, "Item switch frame" above) is unchanged. The disc image is read through one handle, one read at a time.

@@ -1487,6 +1487,12 @@ std::array<float, 3> cac::seen_colour(const std::array<float, 3>& tint) {
     return {std::sqrt(std::max(tint[0], 0.f)), std::sqrt(std::max(tint[1], 0.f)), std::sqrt(std::max(tint[2], 0.f))};
 }
 std::array<float, 3> cac::tint_colour(const std::array<float, 3>& seen) { return {seen[0] * seen[0], seen[1] * seen[1], seen[2] * seen[2]}; }
+// An item tinted whole takes its colour before the programs square the picture, one with its own PBR maps before that shading squares it: both are
+// seen as picked.
+bool cac::takes_program_tint(const Part& p) {
+    const auto* c = custom_cosmetic_by_material(p.material);
+    return !whole_tint_part(p) && !(c && c->pbr);
+}
 std::string cac::hex_colour_name(const std::array<float, 3>& rgb) {
     char s[8];
     std::snprintf(s, sizeof s, "#%02X%02X%02X", static_cast<unsigned>(std::lround(std::clamp(rgb[0], 0.f, 1.f) * 255.f)),
@@ -3780,7 +3786,7 @@ std::string CreateSkaterScreen::foreign_hair_label(const Part& part) const {
 bool CreateSkaterScreen::search_list(int menu) {
     return menu == m_part_thumbs || menu == m_tattoo_thumbs || menu == m_brand_graphics || menu == m_team_graphics;
 }
-bool CreateSkaterScreen::searchable() const { return is_open() && !popup && !s_.swapping() && search_list(top()); }
+bool CreateSkaterScreen::searchable() const { return is_open() && !popup && search_list(top()); }
 std::u16string CreateSkaterScreen::search_text(int menu, int p) const {
     if (const auto* local = local_tattoo(p)) { // ==== tattoos ==== (HOST) a picture of the player's: its file name
         const auto name = local->substr(local_cas_graphic_prefix.size());
@@ -4007,27 +4013,29 @@ int CreateSkaterScreen::menu_colour_slot(int menu) const {
     return -1;
 }
 // Whether a slot's colour is a tint of the character programs (seen_colour): hair, face hair, skin, and a hat / top / socks / pants with the
-// game's colour mask. An item tinted whole takes its colour before the programs square the picture: seen as picked.
+// game's colour mask, unless the part worn there is seen as picked (takes_program_tint).
 bool CreateSkaterScreen::program_tint(int slot) const {
-    if (slot >= 1 && slot <= 5) return true;
+    if (slot >= 2 && slot <= 5) return true;
     if (slot == brow_colour_slot || slot == beard_colour_slot) return true;
-    if (slot != 0 && slot != 9 && slot != 10 && slot != 12) return false;
+    if (slot != 0 && slot != 1 && slot != 9 && slot != 10 && slot != 12) return false;
     int part = current_part_ >= 0 && part_colour_slot(s_.parts.parts[static_cast<std::size_t>(current_part_)].slot) == slot ? current_part_ : -1;
     if (part < 0)
         if (const int target = colour_target(s_.parts, s_.record.installed, slot); target >= 0) part = s_.record.installed[static_cast<std::size_t>(target)];
-    return part >= 0 && !whole_tint_part(s_.parts.parts[static_cast<std::size_t>(part)]);
+    return part >= 0 ? takes_program_tint(s_.parts.parts[static_cast<std::size_t>(part)]) : slot == 1;
 }
 // A picked colour as the record keeps it. The exact pick is remembered for as long as the slot keeps it: the darkest tints have few hex steps.
 std::string CreateSkaterScreen::picked_name(int slot, const std::array<float, 3>& seen) {
-    const auto name = hex_colour_name(program_tint(slot) ? tint_colour(seen) : seen);
-    picked_ = {slot, name, seen};
+    const bool program = program_tint(slot);
+    const auto name = hex_colour_name(program ? tint_colour(seen) : seen);
+    picked_ = {slot, name, seen, program};
     return name;
 }
 // The slot's colour as it is seen (the sliders, the code row)
 std::array<float, 3> CreateSkaterScreen::colour_rgb(int slot) const {
-    if (slot >= 0 && static_cast<std::size_t>(slot) < s_.record.colours.size() && picked_.slot == slot && picked_.name == s_.record.colours[static_cast<std::size_t>(slot)]) return picked_.seen;
+    const bool program = program_tint(slot); // (another hair or hat may wear the same tint differently)
+    if (slot >= 0 && static_cast<std::size_t>(slot) < s_.record.colours.size() && picked_.slot == slot && picked_.name == s_.record.colours[static_cast<std::size_t>(slot)] && picked_.program == program) return picked_.seen;
     const auto rgb = record_rgb(slot);
-    return program_tint(slot) ? seen_colour(rgb) : rgb;
+    return program ? seen_colour(rgb) : rgb;
 }
 std::array<float, 3> CreateSkaterScreen::record_rgb(int slot) const {
     if (slot < 0 || static_cast<std::size_t>(slot) >= s_.record.colours.size()) return {1.f, 1.f, 1.f};
@@ -5105,10 +5113,13 @@ void CreateSkaterScreen::back() { // 0x825FC768
 }
 void CreateSkaterScreen::finish() { // Finish 0x82603290: ID_CAC_EXIT_CAC_CONFIRMATION, then save and leave
     show_popup(Popup{"ID_COMMON_WARNING_TITLE", "ID_CAC_EXIT_CAC_CONFIRMATION", {"ID_COMMON_YES", "ID_COMMON_NO"}, [this](int choice) {
-        if (choice == 0) finish_now();
+        if (choice != 0) return;
+        if (s_.swapping()) finish_waits_ = true; // (update(): the photo Finish takes is of the skater on show)
+        else finish_now();
     }});
 }
 void CreateSkaterScreen::finish_now() {
+    finish_waits_ = false;
     if (hex_popup && hex_popup->is_open()) hex_popup->close();
     if (popup_screen && popup_screen->is_open()) popup_screen->close();
     popup.reset();
@@ -5138,7 +5149,10 @@ void CreateSkaterScreen::show_popup(Popup p) { // StateManagerFrontEndBase::Open
 }
 
 bool CreateSkaterScreen::on_input(FeInput in) { // ReceiveInput 0x825FC7E8
-    if (s_.swapping()) return false; // FE+6144: a swap is pending, every key is taken
+    // TU3 takes every key while a swap is pending (FE+6144). ==== item scrolling ==== (HOST, user 2026-12-23: a list stood still on one item
+    // for seconds) an item whose files wait for a slow or busy disk takes that long to show, and each step of a selector row is a swap:
+    // the keys go through here. The record has the pick at once and the host builds the newest.
+    if (finish_waits_) return false;
     if (hex_popup && hex_popup->is_open()) { if (hex_popup->input(in)) hex_popup->close(); return false; } // ==== hex colours ==== A / B
     if (in == FeInput::back) commit_hsv();
     if (popup) {
@@ -5270,7 +5284,7 @@ void CreateSkaterScreen::update(double seconds) {
     RetailScreen::update(seconds);
     if (filter_revision_ != s_.filter_revision) { // ==== foreign cosmetics ==== (HOST) the Y filter changed: an open part list is built again
         filter_revision_ = s_.filter_revision;
-        if (is_open() && top() == m_part_thumbs && !s_.swapping()) {
+        if (is_open() && top() == m_part_thumbs) {
             auto& list = menus_[m_part_thumbs];
             list.current = list.window = 0;
             set_screen_state(m_part_thumbs);
@@ -5335,12 +5349,13 @@ void CreateSkaterScreen::update(double seconds) {
         imported_tattoo_.clear();
         show_popup(Popup{tattoo ? "#Custom Tattoos" : "#Custom Logos", description, {"ID_COMMON_OK"}, {}});
     }
+    if (finish_waits_ && !s_.swapping()) { finish_now(); return; }
     if (preview_pending_ && top() == m_part_thumbs) { // OnUpdate: preview the highlighted part after 500 ms
         preview_timer_ += seconds;
-        // the 32nd 60 Hz tick (the dT 16 sum first passes 500, cmpwi 500 at 0x825FBDD8); one shot, and dropped while a swap is
-        // pending (CASSimManager::PreviewItem)
-        if (preview_timer_ > 31.5 / 60.0) preview_pending_ = false;
-        if (preview_timer_ > 31.5 / 60.0 && !s_.swapping()) {
+        // the 32nd 60 Hz tick (the dT 16 sum first passes 500, cmpwi 500 at 0x825FBDD8); one shot. TU3 drops it while a swap is pending
+        // (CASSimManager::PreviewItem), when its list takes no key; ==== item scrolling ==== here the list has moved on: not dropped
+        if (preview_timer_ > 31.5 / 60.0) {
+            preview_pending_ = false;
             const int p = current_part_;
             // PreviewPart 0x825FEEA0: nothing to preview when the part is (a wear style of) what is worn
             int worn = -1;

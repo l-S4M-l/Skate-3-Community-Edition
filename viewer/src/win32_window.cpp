@@ -307,9 +307,9 @@ long long Win32Window::handle(void* window, unsigned message, unsigned long long
         if (message == WM_SYSKEYUP) break;
         return 0;
     case WM_CHAR:
-        if (text_keys_enabled_) { // a text entry is up: the character goes to its queue (ASCII: the names and codes are byte strings)
-            if (wparam >= 0x20 && wparam < 0x7f && text_keys_.size() < 1024)
-                text_keys_.push_back({assets::TextKey::Kind::character, static_cast<char>(wparam), false});
+        if (text_keys_enabled_) { // a text entry is up: the character goes to its queue (TextEdit takes the ones its owner does)
+            if (wparam >= 0x20 && wparam != 0x7f && text_keys_.size() < 1024)
+                text_keys_.push_back({assets::TextKey::Kind::character, static_cast<char32_t>(wparam), false});
             return 0;
         }
         if (wparam >= 0x20 && wparam != 0x7f && text_input_.size() < 1024)

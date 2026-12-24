@@ -17,6 +17,7 @@
 #include "skate3/assets/xenos_texture.hpp"
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
@@ -32,6 +33,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace skate3::viewer::host {
@@ -158,7 +160,7 @@ public:
         r.shape_key = shape.str();
         return r;
     }
-    struct Built { assets::SkaterModel model; std::vector<assets::MaterialMap> maps; std::string key; std::uint64_t revision = 0; };
+    struct Built { assets::SkaterModel model; std::vector<assets::MaterialMap> maps; std::string key; std::uint64_t revision = 0; bool failed = false; };
 
     // createacharacter: the game's data/content/createacharacter.big; game_data: a data folder holding big/db.big and
     // big/shaders_final.big (the bank inputs); repo_private: the checkout's private/.
@@ -194,21 +196,29 @@ public:
     bool busy() const { return job_.valid(); }
     std::shared_ptr<const assets::CasDb> db() const { return db_; } // ==== saves ==== Edit Skater's recipe rebuild (CasSession::recipe_db)
 
-    // A whole build on the worker thread (parts read once, then cached). The latest request wins: one still waiting is replaced.
+    // A whole build on the worker thread (parts read once, then cached). The latest request wins: one still waiting is replaced, and
+    // ==== item scrolling ==== a running one that is slow is given up for it (outdated()).
     void submit(Request r) {
         if (!ready()) return;
-        if (job_.valid()) { pending_ = std::move(r); return; }
+        if (job_.valid()) { pending_ = std::move(r); newer_waits_ = true; return; }
         start(std::move(r));
     }
     std::optional<Built> take() {
         if (!job_.valid() || job_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return std::nullopt;
         std::optional<Built> out;
-        try { out = job_.get(); } catch (const std::exception& e) { std::cout << "CAS build failed: " << e.what() << '\n'; }
+        try { out = job_.get(); }
+        catch (const Outdated&) { std::cout << "CAS revision " << job_revision_ << " given up for a newer one\n"; }
+        catch (const std::exception& e) {
+            std::cout << "CAS build failed: " << e.what() << '\n';
+            out.emplace().revision = job_revision_; // (the skater on show stays; nothing waits for this one)
+            out->failed = true;
+        }
         if (pending_) { auto next = std::move(*pending_); pending_.reset(); start(std::move(next)); }
         return out;
     }
     // The shown skater's positions for new morph values; nothing when `r` changes more than the morphs.
     std::optional<std::vector<std::array<float, 3>>> morphed(const Request& r) {
+        if (busy()) return std::nullopt; // ==== item scrolling ==== (what the running build brings would land over it and stay)
         std::lock_guard lock(shown_mutex_);
         if (!shown_ || shown_key_ != r.key) return std::nullopt;
         std::vector<const assets::CasPartGeometry*> parts;
@@ -384,6 +394,10 @@ public:
         return out;
     }
 
+    // HOST diagnostic SKATE3_CAS_READ_DELAY_MS=<ms> (and item_scroll_tests): each file a part is read from takes that much longer, as on a
+    // slow or busy disk
+    static inline std::atomic<int> read_delay_ms = [] { char* e = nullptr; std::size_t n = 0; const int v = _dupenv_s(&e, &n, "SKATE3_CAS_READ_DELAY_MS") == 0 && e ? std::atoi(e) : 0; std::free(e); return v; }();
+
 private:
     using Geometry = std::shared_ptr<const assets::CasPartGeometry>;
     static bool board_slot(std::string_view s) { return s == "SkateBoard" || s == "SkateTruck" || s == "SkateWheel"; }
@@ -395,9 +409,26 @@ private:
         return nullptr;
     }
 
-    void start(Request r) { job_ = std::async(std::launch::async, [this, r = std::move(r)] { return build(r, &r); }); }
+    void start(Request r) {
+        newer_waits_ = false;
+        job_revision_ = r.revision;
+        job_ = std::async(std::launch::async, [this, r = std::move(r)] {
+            give_up_after_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
+            struct Clear { ~Clear() { give_up_after_.reset(); } } clear;
+            return build(r, &r);
+        });
+    }
+    // ==== item scrolling ==== (HOST, user 2026-12-23: a list stood still on one item for seconds) between two of a build's parts or
+    // pictures: given up when a newer skater is asked for and this one has already taken a quarter of a second (its files wait for a slow
+    // or busy disk). What it read stays cached, and a quick build is always shown, so the skater keeps changing while a direction is
+    // held. No std::exception: the per-part handlers let it through.
+    struct Outdated {};
+    static inline thread_local std::optional<std::chrono::steady_clock::time_point> give_up_after_; // set on the worker of start()
+    void outdated() const { if (newer_waits_ && give_up_after_ && std::chrono::steady_clock::now() > *give_up_after_) throw Outdated{}; }
 
+    static void wait_for_disk() { if (const int ms = read_delay_ms; ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
     std::vector<std::uint8_t> read(const std::string& path) {
+        wait_for_disk();
         auto bytes = sources_->read(path); // the base big first, then the DLC packs (dlcbig:)
         if (!bytes) throw std::runtime_error("neither createacharacter.big nor a DLC pack has " + path);
         return std::move(*bytes);
@@ -429,6 +460,7 @@ private:
                 std::lock_guard lock(cache_mutex_);
                 for (const auto& [k, g] : geometry_) bones.push_back(g.get());
             }
+            wait_for_disk();
             auto g = std::make_shared<assets::CasPartGeometry>(style ? assets::build_custom_cosmetic_geometry(style->mesh, style->name, *base, bones, true)
                                                                      : assets::build_custom_cosmetic_geometry(*own, *base, bones));
             // ==== cloth ==== (HOST) a pack mesh with "cloth": the game's ROPA cloth, its effect built from the mesh
@@ -701,6 +733,7 @@ private:
         }
         std::shared_ptr<assets::SkateTexture> t;
         if (assets::is_custom_cosmetic_texture(id)) { // ==== Custom Cosmetics ==== (HOST) a pack item's image (custom_cosmetics.hpp)
+            wait_for_disk();
             auto image = assets::load_custom_cosmetic_texture(id);
             if (!image) throw std::runtime_error("the custom cosmetic image for texture " + std::to_string(id) + " cannot be read");
             // the game's shading reads the diffuse alpha as gloss: the retail variant's (copy_custom_cosmetic_gloss), not the image's
@@ -873,6 +906,7 @@ private:
         // (CasSession's profile text gives it no zone default)
         const auto* custom = assets::custom_cosmetic_by_material(p.material);
         if (custom && custom->pbr) {
+            wait_for_disk();
             auto built = std::make_shared<const assets::CasPartMaterial>(assets::build_custom_cosmetic_pbr_material(*custom, p.slot));
             std::lock_guard lock(cache_mutex_);
             material_used_[key.str()] = cache_generation_;
@@ -883,7 +917,10 @@ private:
         assets::CasPartMaterialInput in;
         in.slot = p.slot;
         in.shader_variant = g.shader_variant;
-        for (const auto& [channel, id] : m->second.textures) in.textures.emplace_back(channel, texture(id, "Retail_" + p.slot + "_" + channel));
+        for (const auto& [channel, id] : m->second.textures) {
+            outdated();
+            in.textures.emplace_back(channel, texture(id, "Retail_" + p.slot + "_" + channel));
+        }
         if (face) {
             try { in.face_overlay = face_hair_.apply(*cdb(), p.asset, p.material, r.face, [&](std::uint64_t id) { return texture(id, "face"); }, in.textures); }
             catch (const std::exception& e) { std::cout << "CAS face hair: " << e.what() << '\n'; }
@@ -1164,6 +1201,7 @@ private:
                 return std::find(only_slots.begin(), only_slots.end(), base) == only_slots.end();
             });
         for (const auto& p : order) {
+            outdated();
             if (board_slot(p.slot)) { // not part of the skinned skater (glb_to_skater skips Retail_Skate*), but the board draws with
                 // these banks outside the set (the saved .native.s3matx carries them, as part_profiles did)
                 if (puppet) continue; // ==== online ==== a puppet rides the shared board
@@ -1190,6 +1228,7 @@ private:
                 std::cout << "CAS part " << p.slot << " (model " << std::hex << p.asset << std::dec << ") left out" << (puppet ? " of a puppet: " : ": ") << e.what() << '\n';
                 continue;
             }
+            outdated();
             try {
                 const auto m = material(r, p, *g);
                 const auto first = maps.size();
@@ -2067,13 +2106,15 @@ private:
         undershirt_body_[k] = found;
         return found.get();
     }
-    std::future<Built> job_;
+    std::atomic<bool> newer_waits_ = false; // ==== item scrolling ==== pending_ holds a request (the worker's outdated() asks)
+    std::uint64_t job_revision_ = 0;
     std::optional<Request> pending_;
     std::mutex shown_mutex_;
     std::optional<assets::SkaterModel> shown_;
     std::vector<Geometry> shown_parts_;
     std::string shown_key_;
     std::optional<Request> shown_request_;
+    std::future<Built> job_; // (last: its destructor waits for the worker, which uses the members above)
 };
 
 } // namespace skate3::viewer::host

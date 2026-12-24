@@ -187,8 +187,10 @@ struct Tick {
     bool in_air = false, wiping_out = false, wipeout_over = false, went_off_board = false;
     // A physics respawn (an out-of-bounds floor, Physics type 6 / Collision +214 -> State69, or over 300 frames in the air) under
     // way: Teleporting 702 without a wipeout. HOST: a round takes it as a bail (user: "hitting something that respawns you should
-    // count as a bail and should end your round"); TU3's cMsgWipeout carries IsAPhysicsTeleport, posted false here.
+    // count as a bail and should end your round"); TU3's cMsgWipeout carries IsAPhysicsTeleport, posted false here. Not in
+    // S.K.A.T.E. (==== border tricks ====): there it is posted true and the script leaves the respawn out of the attempt.
     bool physics_respawn = false;
+    bool teleporting = false;                               // Teleporting 702 this tick (Party Play: an air it cuts off is dropped)
     bool sequence_completed = false;
     std::optional<float> sequence_points;
     int air_spin_180 = 0;                                   // the finished air's half turns (ScoreState::finished)
@@ -227,6 +229,7 @@ public:
     std::function<std::string(int)> trick_label;                         // a scorable's display name
     std::function<std::string(int)> trick_hal_name;                      // its scoring_trick's HAL name (TrickName_HAL), for ABDHUDData
     std::function<std::string(int)> trick_gesture_name;                  // gFETrickGuideGestures[TrickButtonInputs[0]] of its scoring_trick
+    std::function<void(int slot, const skate3::scoring::Pattern* pattern)> pattern_input; // ==== skate copy ==== the ScoreModule's trick pattern (nullptr: off)
     std::function<std::string(std::string_view)> localize;               // ID_ -> UTF-8
     std::vector<std::string> log;                                        // PARTY_PLAY lines for stdout
     bool trace_events = std::getenv("SKATE3_PARTY_TRACE") != nullptr;     // every ScoreModule event in the log
@@ -1057,7 +1060,16 @@ public:
     std::string trick_hal(int id) const override { return trick_hal_name ? trick_hal_name(id) : "##" + trick_name(id); }
     std::string trick_gesture(int id) const override { const auto g = trick_gesture_name ? trick_gesture_name(id) : std::string(); return g.empty() ? std::string("none") : g; }
     int trick_index(int id) const override { return id; } // INFERRED: TrickScoringSettings::LookupTrick's index = the scorable id here
-    std::optional<std::pair<int, bool>> last_trick(int id) const override { const auto it = last_trick_.find(id); if (it == last_trick_.end()) return std::nullopt; return it->second; }
+    // ==== skate copy ==== S.K.A.T.E.'s set trick: pattern 0 on the ScoreModule, and whether the skater on show matched it this tick
+    bool pattern_matched(int id) const override { return id == shown_ && pattern_matched_; }
+    void trick_pattern(bool active, int trick_index) override {
+        pattern_matched_ = false;
+        if (!pattern_input) return;
+        skate3::scoring::Pattern pattern;
+        pattern.length = 1;
+        pattern.items[0] = {1, trick_index};
+        pattern_input(0, active ? &pattern : nullptr);
+    }
     double random(double lo, double hi) override { std::uniform_real_distribution<double> d(lo, hi); return d(rng_); }
     // ==== session marker ==== SessionMarker.SetSessionMarker (a forced marker at the player as he stands) / ClearSessionMarker
     void session_marker(bool set) override {
@@ -1269,7 +1281,13 @@ private:
         in_air_ = t.in_air;
         const bool cut = skate2_ && cut_.update(*context_, *runtime_, pinned_); // ==== Skate 2 timer cut ==== (RunTimerCut)
         if (std::exchange(timer_cut_, cut) != cut && cut) log.push_back("PARTY_PLAY the run's timer ran out: nothing more scores (a Skate 2 game)");
-        if (t.events && !cut)
+        pattern_matched_ = false; // ==== skate copy ==== HasPatternMatched(output, 0), as online_challenge.hpp pattern_matched
+        if (t.events && t.score) {
+            const auto& o = t.score->online;
+            pattern_matched_ = (o.sequence_completed && o.finished_pattern_matches[0]) || (t.score->in_sequence && o.current_pattern_matches[0]);
+        }
+        if (t.teleporting) air_first_ = -1; // ==== border tricks ==== the air the teleport cut off is over: the next one names its own first trick
+        if (t.events && !cut && !t.teleporting)
             for (const auto& e : *t.events) {
                 using skate3::scoring::EventType;
                 if (trace_events)
@@ -1283,7 +1301,6 @@ private:
                     // as landed, so a trick landed and bailed straight after (the user's clip, 2026-11-16) set S.K.A.T.E.'s trick.
                     const bool landed = e.landed_ok;
                     spins_[id] = std::abs(t.air_spin_180);
-                    last_trick_[id] = {air_first_, true};
                     post_now("aircompleted", {{"PlayerID", pid}, {"FirstScorableId", V::number(air_first_)}, {"Wipedout", V::number(landed ? 0 : 1)}});
                     log.push_back("PARTY_PLAY player " + std::to_string(id + 1) + (landed ? " landed " : " bailed out of ") + (air_first_ >= 0 ? trick_name(air_first_) : std::string("an air")));
                     air_first_ = -1;
@@ -1300,15 +1317,20 @@ private:
             sm::challenge_sequence_complete(*runtime_, *context_, id, *t.sequence_points, false);
         }
         if (t.wiping_out && t.hom_bone_score) hom_[id] = static_cast<int>(*t.hom_bone_score); // read at wipeoutover (hall_of_meat)
-        if (t.wiping_out && !wiping_) post_now("wipeout", {{"PlayerID", pid}, {"IsAPhysicsTeleport", V::boolean(false)}});
-        if (t.wipeout_over && !wipeout_over_) post_now("wipeoutalmostover", {{"PlayerID", pid}, {"TimeToTeleport", V::number(0.5)}});
-        if (!t.wiping_out && wiping_) post_now("wipeoutover", {{"PlayerID", pid}});
-        if (t.bones_broken > bones_ && bones_ >= 0 && t.wiping_out) post_now("bonesbroken", {{"PlayerID", pid}});
+        // ==== border tricks ==== S.K.A.T.E.: a physics respawn is the original's IsAPhysicsTeleport wipeout, no bail (Tick::physics_respawn)
+        const bool respawn_teleport = t.physics_respawn && challenge_.type == 4;
+        const bool wiping = t.wiping_out && !respawn_teleport, wipeout_over = t.wipeout_over && !respawn_teleport;
+        if (respawn_teleport && !respawn_teleport_) post_now("wipeout", {{"PlayerID", pid}, {"IsAPhysicsTeleport", V::boolean(true)}});
+        respawn_teleport_ = respawn_teleport;
+        if (wiping && !wiping_) post_now("wipeout", {{"PlayerID", pid}, {"IsAPhysicsTeleport", V::boolean(false)}});
+        if (wipeout_over && !wipeout_over_) post_now("wipeoutalmostover", {{"PlayerID", pid}, {"TimeToTeleport", V::number(0.5)}});
+        if (!wiping && wiping_) post_now("wipeoutover", {{"PlayerID", pid}});
+        if (t.bones_broken > bones_ && bones_ >= 0 && wiping) post_now("bonesbroken", {{"PlayerID", pid}});
         // ==== barrier break ==== TU3's S.K.A.T.E. graph fails an attempt on skateroffboard ("Went offboard!!!"), a handler
         // Skate 2's graph does not have: with the setting on the message is not posted in a S.K.A.T.E. (Skate 2's rule).
         if (t.went_off_board && !(barrier_break && challenge_.type == 4)) post_now("skateroffboard", {{"PlayerID", pid}});
-        wiping_ = t.wiping_out;
-        wipeout_over_ = t.wipeout_over;
+        wiping_ = wiping;
+        wipeout_over_ = wipeout_over;
         bones_ = t.bones_broken;
     }
 
@@ -1394,12 +1416,12 @@ private:
     std::array<bool, 4> manuals_{true, true, true, true}; // each player's row byte +0x74 while the challenge runs
     std::vector<std::string> manual_boxes_;         // ==== manual boxes ==== the challenge's (volume ids, hex)
     std::array<bool, 4> manual_in_{};               // each player inside one of them
-    bool in_air_ = false, wiping_ = false, wipeout_over_ = false;
+    bool in_air_ = false, wiping_ = false, wipeout_over_ = false, respawn_teleport_ = false;
+    bool pattern_matched_ = false;                  // ==== skate copy ==== pattern 0 on this tick's scoring output
     int air_first_ = -1, bones_ = -1;
     std::uint64_t frame_ = 0;
     std::map<int, int> hom_, spins_;
     std::map<int, double> sequence_;
-    std::map<int, std::pair<int, bool>> last_trick_;
     std::mt19937 rng_{0x5EED5u}; // HOST: Sk8::IRandom is not ported; a fixed seed keeps scripted runs repeatable
 };
 

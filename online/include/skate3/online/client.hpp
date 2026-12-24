@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace skate3::online {
@@ -115,6 +116,22 @@ private:
     void send_uploads(TimePoint now);
 };
 
+// Reliable messages that wait for the next thing sent and go before it, in the order they came.
+class Outbox {
+public:
+    void add(Bytes message) { waiting_.push_back(std::move(message)); }
+    bool empty() const { return waiting_.empty(); }
+    // The waiting messages, then `messages`; nothing waits any more.
+    std::vector<Bytes> take_with(std::vector<Bytes> messages) {
+        if (waiting_.empty()) return messages;
+        for (Bytes& message : messages) waiting_.push_back(std::move(message));
+        return std::exchange(waiting_, {});
+    }
+
+private:
+    std::vector<Bytes> waiting_;
+};
+
 // A connection to the dedicated server on its own thread.
 class Client {
 public:
@@ -126,6 +143,9 @@ public:
     Client& operator=(const Client&) = delete;
 
     void send(Bytes message); // an encoded client message, reliable
+    // A reliable message that goes with the next send or send_tick, ahead of it (a tick's facts, which share the
+    // datagram of the run of replay frames after them).
+    void queue(Bytes message);
     // Reliable messages, then a run of replay frames: one datagram where they fit.
     void send_tick(std::vector<Bytes> messages, std::vector<NetFrame> frames);
     // Whether the game is loading: meanwhile the thread says Busy for it whenever the game has said nothing for a

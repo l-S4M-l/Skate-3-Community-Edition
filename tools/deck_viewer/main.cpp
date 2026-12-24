@@ -3802,7 +3802,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(arg=="--online-start"&&i+1<argc){online_settings.start_seconds=std::max(0.,std::stod(argv[++i]));continue;} // the host's start delay in seconds (0 = never)
             if(arg=="--online-start-alone"){online_settings.start_alone=true;continue;} // test aid: one player is enough where the type allows it
             if(arg=="--online-1up-shared"){online_shared_one_up=true;continue;} // the default: 1-Up games under the retail key, shared with the Skate 2 Rust port's players
-            if(arg=="--online-skate2"&&i+1<argc){online_skate2_types=argv[++i];online_skate2_asked=true;continue;} // ==== online ==== S.K.A.T.E. / Spot Battle / Hall of Meat games under the retail key, run on SKATE 2's scripts (needs the user's Skate 2 data): skate,spot,hom, all (the default: each ran a whole game tick for tick against the real Rust game, 2026-11-15) or none (this port's own games of TU3's graphs).
+            if(arg=="--online-skate2"&&i+1<argc){online_skate2_types=argv[++i];online_skate2_asked=true;continue;} // ==== online ==== S.K.A.T.E. / Spot Battle / Hall of Meat / Death Race games under the retail key, run on SKATE 2's scripts (needs the user's Skate 2 data): skate,spot,hom,race, all (the default: each ran a whole game tick for tick against the real Rust game, 2026-11-15) or none (this port's own games of TU3's graphs).
             if(arg=="--online-turn-trick"&&i+1<argc){ // ==== online ==== HOST test aid: a push and a kickflip on each of this game's turns (online_challenge.hpp TurnTrick)
                 online_challenge::Host::TurnTrick online_spec;std::istringstream online_in(argv[++i]);std::string online_field;
                 if(std::getline(online_in,online_field,':')&&!online_field.empty())online_spec.push=std::stoi(online_field);
@@ -4569,42 +4569,41 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // game of the same spot, and the round host runs the grafted Skate 2 graph (both ports' players meet in them).
             if(!online_skate2_types.empty()&&online_skate2_types!="none")try{
                 const auto online_s2_big=online_facts::Skate2Tricks::find_db_big();
-                if(!online_s2_big)std::cout<<"ONLINE no Skate 2 data found (config.ini skate2_data = the folder holding data/db/db.big, or a \"skate 2 data\" folder beside the game's): S.K.A.T.E., Spot Battle and Hall of Meat are games of this port's own, not shared with Skate 2 port players"<<(online_skate2_asked?" (--online-skate2 needs it)":"")<<"\n";
+                if(!online_s2_big)std::cout<<"ONLINE no Skate 2 data found (config.ini skate2_data = the folder holding data/db/db.big, or a \"skate 2 data\" folder beside the game's): S.K.A.T.E., Spot Battle, Hall of Meat and Death Race are games of this port's own, not shared with Skate 2 port players"<<(online_skate2_asked?" (--online-skate2 needs it)":"")<<"\n";
                 else{
                     if(!online_skate2_db)online_skate2_db=std::make_shared<skate3::missions::Skate2Database>(*online_s2_big);
-                    // Death Race (type 19) is WORK IN PROGRESS: it is offered only when asked for by name (--online-skate2 ...race),
-                    // not by "all", until a race has run tick for tick against the Rust game.
-                    const auto online_type_on=[&](int online_game_type){const char* online_word=online_game_type==4?"skate":online_game_type==53?"spot":online_game_type==31?"hom":online_game_type==19?"race":"";
-                        return (online_skate2_types=="all"&&online_game_type!=19)||(*online_word&&online_skate2_types.find(online_word)!=std::string::npos);};
-                    std::vector<std::string> online_s2_warnings;std::size_t online_s2_count=0;std::string online_revert_kept;
+                    const auto online_type_on=[&](int online_game_type){const char* online_word=online_game_type==4?"skate":online_game_type==53?"spot":online_game_type==31||online_game_type==33?"hom":online_game_type==19?"race":"";
+                        return online_skate2_types=="all"||(*online_word&&online_skate2_types.find(online_word)!=std::string::npos);};
+                    std::vector<std::string> online_s2_warnings;std::size_t online_s2_count=0;std::string online_revert_shared;
                     for(const auto& g:skate3::missions::skate2_online_games(online_db,*options.game_big_dir/"db.big",options.game_big_dir->parent_path(),&online_s2_warnings)){
                         if(!g.buildable||!online_type_on(g.game_type))continue;
                         std::string online_stem=g.district;for(char& online_ch:online_stem)online_ch=static_cast<char>(std::tolower(static_cast<unsigned char>(online_ch)));
                         if(online_stem.starts_with("dist_"))online_stem=online_stem.substr(5);
                         if(online_stem!="university"&&online_stem!="downtown"&&online_stem!="industrial")continue;
                         const auto online_net=static_cast<std::uint8_t>(g.net_type);
-                        // ==== revert maps ==== (user 2026-12-06: Wispp's Skate 2 port keeps Library Exit and the spots like it manual
-                        // maps; "force it to be revert map and mark it as a different map code ... so only skate 3 to skate 3 can see it")
-                        // A Spot Battle whose record turns manuals off (Library Exit and the base game's other plain Spot Battles: a landed
-                        // trick banks at its landing even into a manual, the competition players' "revert map"; ChallengeDatabase::
-                        // manuals_are_connectors) is not shared: it stays this port's own game, under its "skate3-native/" key (which the
-                        // Skate 2 port does not list, so only Community Edition players meet in it), on TU3's graph with the record's rule.
-                        if(g.game_type==53)if(const auto online_rec=online_db.challenge(g.name))if(const auto online_rule=online_db.manuals_are_connectors(*online_rec);online_rule&&!*online_rule
-                            &&std::any_of(online_list.begin(),online_list.end(),[&](const online_play::ChallengeInfo& online_c){return online_c.name==g.name&&online_c.net_type==online_net&&!online_c.skate2;})){
-                            online_revert_kept+=(online_revert_kept.empty()?"":", ")+g.name;continue;}
+                        // ==== revert maps ==== (user 2026-12-23: shared too) A Spot Battle whose record turns manuals off (Library Exit and the
+                        // base game's other plain Spot Battles: a landed trick banks at its landing even into a manual) runs by that rule in
+                        // both games since the Skate 2 port's 0.3.9 (it took them for manual maps until then, so they were kept apart here).
+                        if(g.game_type==53)if(const auto online_rec=online_db.challenge(g.name))if(const auto online_rule=online_db.manuals_are_connectors(*online_rec);online_rule&&!*online_rule)
+                            online_revert_shared+=(online_revert_shared.empty()?"":", ")+g.name;
+                        // ==== Rock Blocks (Manual) ==== the retail record lets manuals connect in the whole spot, so the shared game stands in the
+                        // "(Manual)" row's place; the "(Revert)" row is this port's own and stays
+                        const auto online_variant=std::find_if(party_play::kManualVariants.begin(),party_play::kManualVariants.end(),[&](const auto& online_v){return g.game_type==53&&online_v.game==g.name;});
+                        const bool online_manual_row=online_variant!=party_play::kManualVariants.end();
+                        const std::string online_row=online_manual_row?g.name+std::string(party_play::kManualSuffix):g.name;
                         bool online_was_session=false; // the spot stays under its TU3 heading on the map (Session Spots) when its game is shared
-                        for(const auto& online_c:online_list)if(online_c.name==g.name&&online_c.net_type==online_net)online_was_session=online_c.session_spot;
-                        std::erase_if(online_list,[&](const online_play::ChallengeInfo& online_c){return online_c.name==g.name&&online_c.net_type==online_net;}); // this port's own game of the spot
-                        // Hall of Meat: the shared games are other spots (type 31); retail's own battles (type 33) stay, listed first (user
-                        // 2026-12-21: "both, retail first"; the Challenge Map heads the shared ones on their own: OnlineMap::shared_spots)
-                        online_play::ChallengeInfo online_shared{g.name,g.key,online_net,online_stem,g.title_id};online_shared.skate2=true;online_shared.game_type=g.game_type;online_shared.session_spot=online_was_session;
+                        for(const auto& online_c:online_list)if(online_c.name==online_row&&online_c.net_type==online_net)online_was_session=online_c.session_spot;
+                        std::erase_if(online_list,[&](const online_play::ChallengeInfo& online_c){return online_c.name==online_row&&online_c.net_type==online_net;}); // this port's own game of the spot
+                        // Hall of Meat: retail's battles (type 33) are shared since the Skate 2 port's 0.3.9 and stay listed first; its spots (type
+                        // 31) have a heading of their own after them (user 2026-12-21: "both, retail first"; OnlineMap::shared_spots)
+                        online_play::ChallengeInfo online_shared{online_row,g.key,online_net,online_stem,online_manual_row?std::string(online_variant->manual_title):g.title_id};online_shared.skate2=true;online_shared.game_type=g.game_type;online_shared.session_spot=online_was_session;
                         online_list.push_back(std::move(online_shared));++online_s2_count;}
                     for(const auto& online_w:online_s2_warnings)std::cout<<"ONLINE Skate 2 games: "<<online_w<<'\n';
-                    if(!online_revert_kept.empty())std::cout<<"ONLINE revert maps kept Community Edition only (this port's key, TU3's graph and rule): "<<online_revert_kept<<'\n';
+                    if(!online_revert_shared.empty())std::cout<<"ONLINE revert maps shared with the Skate 2 port (manuals do not connect): "<<online_revert_shared<<'\n';
                     std::cout<<"ONLINE "<<online_s2_count<<" games shared with the Skate 2 port over its scripts ("<<online_skate2_types<<"; Skate 2 data "<<online_s2_big->string()<<")\n";
                     // ==== skate 2 world ==== Skate 2's OWN online challenges at San Vanelona's spots (skate2_online_places.hpp: its challenge
                     // bank's Online challenges whose Location is in the world's BAM_Sim.loc), with the user's Skate 2 world: the retail key and
-                    // map "sanvanelona" (research/SKATE2_WORLD.md "Online"). The types as above (--online-skate2; Death Race only by name).
+                    // map "sanvanelona" (research/SKATE2_WORLD.md "Online"). The types as above (--online-skate2).
                     if(skate3::assets::skate2_world_available()){
                         std::size_t online_own=0,online_dlc=0;
                         std::vector<online_play::Skate2DlcFreeSkates> online_dlc_free; // ==== skate 2 dlc ==== each DLC world's free skates
@@ -8444,6 +8443,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ==== online ==== the lobby's Coach Frank hint (TU3's TutorialInstructionHUD: the hudtutorial movie, 10 s a hint) and when it goes
         std::optional<std::string> online_callout;std::chrono::steady_clock::time_point online_callout_until{};bool online_after_round=false,online_could_start=false;
         std::deque<std::string> online_notices;double online_notice_at=0.0; /* hud_clock seconds */bool online_notice_shown=false,online_labels_shown=false;
+        // ==== challenge proposals ==== (online_play.hpp Session::proposal; research/ONLINE.md "Challenge proposals") the open proposal
+        // as this game shows it: the place's title and description for the sign-up poster, worked out once a proposal (`id`); the
+        // pad as the last frame had it (the bar's D-pad up and the poster's A / B act on a new press); the buttons the poster took,
+        // kept from the skater until they are let go; and when the poster opened (hud_clock: its intro plays before it takes A / B).
+        struct OnlineSignUp{std::uint32_t id=0;std::string title,description;WORD before=0,swallow=0;double opened_at=0.0;};
+        const auto online_signup_state=std::make_shared<OnlineSignUp>();
         // the lobby browser's state (shared with its popup's answer, which can outlive this frame loop)
         struct OnlineBrowser{std::vector<online_play::Session::Listing> games;std::size_t index=0;bool show=false,open=false,asked=false;std::optional<std::size_t> join;};
         const auto online_browser=std::make_shared<OnlineBrowser>();
@@ -12312,6 +12317,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     frame.grind_scorable=publication.grind_scorable_152;                 // Grinds 152
                     frame.requests_runout=publication.state_78;                          // State 78
                     frame.retrieving_board=publication.offboard.retrieving_board_323;     // OffBoard 323
+                    // ==== border tricks ==== State 69 of a physics respawn: from the tick that has it (a long fall) or the 702 it caused (a
+                    // floor: found after this block) until the teleport lands. Held, not a pulse: the graph's category enters 702 a tick later
+                    // and the air would begin again for that tick. The online border's teleport is none (no State 69 in the original).
+                    frame.requested_teleport=physics_respawn_active&&(state==PS::Teleporting||(!physics_respawn_teleporting&&physics_respawn_ticks==0));
                     // PhysOut_Ground below-deck / below-hips line tests (HOST: the viewer's collision ray straight down from
                     // the deck and from the physical skater's hips part 23, or 0.9 m above the deck without a skater).
                     const auto& tris=viewer.collision().asset().triangles;
@@ -12406,7 +12415,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             last_multiplier=hud_input.multiplier;
                         }
                     }
-                    if (record_statistics) stats_feed.scoring(score_feed.module(), score_feed.catalog());
+                    if (record_statistics && state!=PS::Teleporting && !frame.requested_teleport) // ==== border tricks ==== a combo a teleport ends is no record (as before)
+                        stats_feed.scoring(score_feed.module(), score_feed.catalog());
                     // ==== trick analyzer ==== cMsgTrickBegun per begun scorable (GenerateScoringMessages 82DF0878 -> 82693EA0)
                     for(const auto& e:score_feed.module().events())if(e.type==scoring::EventType::trick_begun&&!e.name.empty())
                         menu->trick_analyzer_begun(e.name,out.regular_stance,e.switched,trick_analyzer_maps);
@@ -12961,15 +12971,17 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             std::optional<skate3::viewer::frame_profile::Scope> profile_post_lab;profile_post_lab.emplace(skate3::viewer::frame_profile::post_lab);
             if(party&&party->running()){ // ==== Party Play ==== this tick's gameplay messages to the challenge (party_play_host.hpp)
                 const auto& b=lab.body();party_play::Tick pt;pt.position={f(b[4]),f(b[5]),f(b[6])};pt.valid=true;
+                pt.teleporting=state==PS::Teleporting;
                 if(score_feed.loaded()){const auto& t=score_feed.telemetry();
                     pt.in_air=t.in_air;pt.wiping_out=t.wiping_out;
                     if(wipeout)pt.wipeout_over=pt.wiping_out&&wipeout->state.over;
                     // HOST: a physics respawn (out of bounds, a long fall) is a bail for the round: wipeout now, almost over at once,
-                    // wipeoutover when the teleport is done (user: "hitting something that respawns you should count as a bail")
+                    // wipeoutover when the teleport is done (user: "hitting something that respawns you should count as a bail");
+                    // not in S.K.A.T.E., where the original's script leaves it out (party_play_host.hpp)
                     if(physics_respawn_active){pt.wiping_out=true;pt.wipeout_over=true;pt.physics_respawn=true;}
                     if(score_feed.module().tick()!=party_last_score_tick){ // the module stepped this tick: its events are new
                         party_last_score_tick=score_feed.module().tick();
-                        pt.events=&score_feed.module().events();pt.went_off_board=t.went_off_board;
+                        pt.events=&score_feed.module().events();pt.score=&score_feed.module().state();pt.went_off_board=t.went_off_board;
                         pt.sequence_completed=t.sequence_completed;pt.sequence_points=t.sequence_points;pt.air_spin_180=score_feed.module().state().finished.air_spin_180;}}
                 if(pt.wiping_out)if(const auto bail=stats_feed.bail_result()){ // Hall of Meat: this bail's bone score and broken bones
                     pt.hom_bone_score=bail->score;for(const auto level:bail->levels)if(level>=assets::BailDamageLevel::break_part)++pt.bones_broken;
@@ -12991,7 +13003,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(score_feed.loaded()){const auto& t=score_feed.telemetry();
                     pt.in_air=t.in_air;pt.wiping_out=t.wiping_out;
                     if(wipeout)pt.wipeout_over=pt.wiping_out&&wipeout->state.over;
-                    if(physics_respawn_active){pt.wiping_out=true;pt.wipeout_over=true;pt.physics_respawn=true;} // a respawn is a bail (as Party Play)
+                    if(physics_respawn_active){pt.wiping_out=true;pt.wipeout_over=true;pt.physics_respawn=true;} // a respawn is a bail (as Party Play), but in S.K.A.T.E. (online_facts_frame.hpp respawn_is_teleport)
                     if(score_feed.module().tick()!=online_last_score_tick){ // the module stepped this tick: its events are new
                         online_last_score_tick=score_feed.module().tick();
                         pt.events=&score_feed.module().events();pt.went_off_board=t.went_off_board;
@@ -13886,9 +13898,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     std::cout<<"SURFACE tick "<<lab.ticks()<<": special surface 82DB8120 State65 (wipeout) | state "<<sf.state_2508<<" Collision+16 "
                              <<sf.collision_surface_16<<" water "<<int(so.collision_3481)<<" height "<<so.collision_28<<'\n';}
                 // ==== online ==== outside the online game's play area: back to the last breadcrumb (Skate 2's network game collision
-                // constraint, online_boundary.hpp), the out-of-bounds surface's teleport (State69); a round counts it as that respawn.
+                // constraint, online_boundary.hpp). ==== border tricks ==== HOST: it goes the out-of-bounds surface's way (State69 -> 702),
+                // but the original's is a plain breadcrumb teleport, so it is no respawn to a round: no bail in any game, and a trick
+                // flown out of the area is set in S.K.A.T.E. (user, 2026-12-22: "fly out to the border so it gets sent from the out of
+                // bounds teleport reset"; until then the round posted a bail and the air was dropped).
                 // HOST guard: a breadcrumb recorded before the area was known can lie outside it; sent back twice within 3 s and still
                 // outside, the constraint waits until the skater is inside again (no teleport loop).
+                bool border_teleport=false;
                 if(online_bounds_active&&(online_play::Session::instance().in_game()||demo_round_playing())&&state!=PS::Teleporting){ // ==== round events ==== a playback: the file's play area
                     static std::uint64_t bounds_clock=0,bounds_last_send=0;static int bounds_sends=0;static bool bounds_held=false;++bounds_clock; // its own clock: lab.ticks() restarts at a teleport
                     const bool bounds_ok=online_bounds.is_position_ok(f(lab.body()[4]),f(lab.body()[6]),0.f);
@@ -13896,10 +13912,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     else if(!bounds_held&&!online_roam_hold&&!so.state_69&&!wipeout_teleport_pending&&!wipeout_wiping_out){
                         if(bounds_sends>=2&&bounds_clock-bounds_last_send<180){bounds_held=true;
                             std::cout<<"ONLINE_BOUNDARY tick "<<lab.ticks()<<": still outside "<<online_bounds_name<<" after its last breadcrumb; not sent back until inside\n";}
-                        else{so.state_69=true;bounds_sends=bounds_clock-bounds_last_send<180?bounds_sends+1:1;bounds_last_send=bounds_clock;
+                        else{so.state_69=border_teleport=true;bounds_sends=bounds_clock-bounds_last_send<180?bounds_sends+1:1;bounds_last_send=bounds_clock;
                             std::cout<<"ONLINE_BOUNDARY tick "<<lab.ticks()<<": outside "<<online_bounds_name<<" at "<<f(lab.body()[4])<<','<<f(lab.body()[6])<<": back to the last breadcrumb\n";}}
                 }
-                if(so.state_69&&!wipeout_teleport_pending&&!wipeout_wiping_out){physics_respawn_active=true;physics_respawn_teleporting=false;physics_respawn_ticks=0;
+                if(so.state_69&&!border_teleport&&!wipeout_teleport_pending&&!wipeout_wiping_out){physics_respawn_active=true;physics_respawn_teleporting=false;physics_respawn_ticks=0;
                     std::cout<<"ROUND_RESPAWN tick "<<lab.ticks()<<": an out-of-bounds surface's respawn (a bail for a round)"<<std::endl;}
                 if(so.state_69&&!wipeout_teleport_pending){++special_surface_69;
                     std::cout<<"SURFACE tick "<<lab.ticks()<<": special surface 82DB8120 State69 (teleport) | state "<<sf.state_2508<<" Collision+16 "
@@ -15533,16 +15549,20 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // ==== demo files v2: round events ==== the hold this tick runs with: the round's (a recording notes it), or the file's
             const bool round_hold=demo_round_playing()?demo_round_play.hold:(party&&party->running()&&party->held())||online_pinned;
             demo_round_tick_hold=round_hold;
-            if(graph)graph->set_force_brake(round_hold); // ==== Better Party Play ==== held() = pinned, or a turn being set up
+            const bool hold_nis=party&&party->running()&&party->nis_playing();
+            const bool hold_screen=party_end_open||(menu&&(menu->active()||menu->end_popup_active()||menu->end_challenge_active()));
+            // ==== bail respawn ==== (user, 2026-12-22) A / X ends a bail while the round holds the skater too. TU3's Spot Battle pins him as
+            // soon as he bails, and the ActionGraph's ForceBrake state does not forward WipeOutRecover: the brake is off while the button is down.
+            const WORD respawn_buttons=round_hold&&!hold_nis&&!hold_screen&&rf::state_category(state)==300u?static_cast<WORD>(XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_X):WORD{0};
+            const bool respawn_press=std::any_of(tick_pads.begin(),tick_pads.end(),[&](const auto& p){return p&&(p->buttons&respawn_buttons)!=0;});
+            if(graph)graph->set_force_brake(round_hold&&!respawn_press); // ==== Better Party Play ==== held() = pinned, or a turn being set up
             // (user, 2026-12-07: "cannot gesture while waiting to start online and PP") the D-pad's gestures stay while held: TU3's ForceBrake
             // does not stop one starting in play (CharacterGesture's force_brake_bypass, true outside FE states 55 / 27: animation/host
             // motion/gesture.cpp), and the pin only stops the skater. Not during a cutscene (the game is paused) or while a screen that
             // takes the D-pad is up (the pause menu, Party Play's end options / results). A recording keeps the pad as it went in here.
-            if(round_hold||(party&&party->running()&&party->nis_playing())){
-                const bool nis=party&&party->running()&&party->nis_playing();
-                const bool dpad_screen=party_end_open||(menu&&(menu->active()||menu->end_popup_active()||menu->end_challenge_active()));
-                const WORD gestures=!nis&&!dpad_screen?static_cast<WORD>(XINPUT_GAMEPAD_DPAD_UP|XINPUT_GAMEPAD_DPAD_DOWN|XINPUT_GAMEPAD_DPAD_LEFT|XINPUT_GAMEPAD_DPAD_RIGHT):WORD{0};
-                for(auto& p:tick_pads)if(p)*p=gs::PadState{static_cast<std::uint16_t>(p->buttons&gestures),0,0,0,0,0,0,p->subtype_7};push=0.f;steer=0.f;brake=false;}
+            if(round_hold||hold_nis){
+                const WORD gestures=!hold_nis&&!hold_screen?static_cast<WORD>(XINPUT_GAMEPAD_DPAD_UP|XINPUT_GAMEPAD_DPAD_DOWN|XINPUT_GAMEPAD_DPAD_LEFT|XINPUT_GAMEPAD_DPAD_RIGHT):WORD{0};
+                for(auto& p:tick_pads)if(p)*p=gs::PadState{static_cast<std::uint16_t>(p->buttons&(gestures|respawn_buttons)),0,0,0,0,0,0,p->subtype_7};push=0.f;steer=0.f;brake=false;}
 #endif
             if(!graph){audio_steering_turn=steer;audio_braking=brake;audio_special=false;audio_trick_active=false;audio_push_contact=false;audio_scorable_name.clear();}
             // Positive host steer means left. The earlier negation turned the board
@@ -19505,6 +19525,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // ABDHUDData's trick: TrickScoringSettings(trick)'s HAL name and its first input's gesture (research/PARTY_PLAY.md 14)
                     party->trick_hal_name=[&](int id)->std::string{return score_feed.loaded()?score_feed.trick_hal(id):std::string();};
                     party->trick_gesture_name=[&](int id)->std::string{return score_feed.loaded()?menu->trick_gesture(score_feed.trick_collection(id)):std::string();};
+                    party->pattern_input=[&](int slot,const skate3::scoring::Pattern* pattern){ // ==== skate copy ==== S.K.A.T.E.'s set trick, by TU3 scorable id
+                        if(!score_feed.loaded())return;
+                        score_feed.module_mut().set_trick_indexer(online_facts::Skate2Tricks::indexer(std::make_shared<online_facts::Skate2Tricks>(),&score_feed.catalog()));
+                        if(pattern)score_feed.module_mut().activate_pattern(slot,*pattern);else score_feed.module_mut().deactivate_pattern(slot);};
                     party->localize=[&](std::string_view key){return menu->localize_utf8(key);};
                     // A turn's teleport spawns the skater in a stance, not the one he was riding in. RECOVERED: the party teleport is
                     // cTeleportManager::TeleportPlayer 82864038 -> cMsgTeleport (GameMode PartyPlay always takes it) -> PlayerUI 82899560
@@ -20917,13 +20941,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // it; with SKATE3_ONLINE_SHOTS=<dir> a PNG of the prompt (chat_prompt.png) and of the event log after it (chat_view.png).
                 {
                     auto& online_chat=online_play::Session::instance();
+                    if(!menu->chat_accepted)menu->chat_box().letters(skate3::online::CHAT_LETTERS);
                     if(!menu->chat_accepted)menu->chat_accepted=[](const std::string& online_typed){
                         const auto online_first_char=online_typed.find_first_not_of(' ');
                         if(online_first_char==std::string::npos)return;
                         const std::string online_line=online_typed.substr(online_first_char,online_typed.find_last_not_of(' ')-online_first_char+1);
                         std::cout<<(online_play::Session::instance().send_chat(online_line)?"ONLINE chat sent: ":"ONLINE chat line not sent: ")<<online_line<<'\n';};
                     if(menu->chat_typing()&&!online_chat.chat_enabled()){menu->close_chat();std::cout<<"ONLINE chat prompt closed (not in a game)\n";}
-                    static const std::string online_chat_test=[]{char* e=nullptr;std::size_t n=0;std::string v;if(_dupenv_s(&e,&n,"SKATE3_ONLINE_TEST_CHAT")==0&&e)v=e;std::free(e);return v;}();
+                    static const std::wstring online_chat_test=[]{wchar_t* e=nullptr;std::size_t n=0;std::wstring v;if(_wdupenv_s(&e,&n,L"SKATE3_ONLINE_TEST_CHAT")==0&&e)v=e;std::free(e);return v;}();
                     static const std::string online_chat_shots=[]{char* e=nullptr;std::size_t n=0;std::string v;if(_dupenv_s(&e,&n,"SKATE3_ONLINE_SHOTS")==0&&e)v=e;std::free(e);return v;}();
                     static const double online_chat_test_after=[]{char* e=nullptr;std::size_t n=0;double v=3.0;if(_dupenv_s(&e,&n,"SKATE3_ONLINE_TEST_CHAT_WAIT")==0&&e&&*e)v=std::atof(e);std::free(e);return v;}(); // seconds after the chat is enabled (SKATE3_ONLINE_TEST_CHAT_WAIT, default 3)
                     static int online_chat_test_step=0;static std::size_t online_chat_test_typed=0;static double online_chat_test_wait=0.;static std::uint64_t online_chat_test_frame=0;
@@ -22105,6 +22130,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         }
                         if(auto built=cas_live.take();built&&built->revision<cas_reload_revision)
                             std::cout<<"CAS dropped revision "<<built->revision<<": built before the set reloaded with revision "<<cas_reload_revision<<'\n';
+                        else if(built&&built->failed)cas.shown_revision=std::max(cas.shown_revision,built->revision); // (logged; the skater on show stays)
                         else if(built){
                             const auto revision=built->revision;
                             // ==== skin ancestry ==== the swapped skater's palette roots ride on their presentation-skeleton ancestor, as the
@@ -22436,7 +22462,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     auto& online_rs=online_play::Session::instance();
                     std::vector<std::pair<std::string,int>> online_ractions;
                     if(!online_rs.in_game())online_ractions={{"ID_UNRANKED_GAME_TYPE_JOIN",0},{"ID_UNRANKED_GAME_TYPE_CREATE",1}};
-                    else if(online_rs.is_host())online_ractions={{"ID_ONLINE_MOVE_TO_CHALLENGE",0}};
+                    else{ // ==== challenge proposals ==== as the places' own choices (mission_host.hpp populate_online_map): the host's Move to
+                        // Challenge 0 and Propose 1, another member's Propose 0
+                        if(online_rs.is_host())online_ractions.push_back({"ID_ONLINE_MOVE_TO_CHALLENGE",0});
+                        if(online_rs.propose_offered())online_ractions.push_back({"ID_ONLINE_SIGNUP_PROPOSE",static_cast<int>(online_ractions.size())});}
                     std::vector<viewer::host::PauseMenuHost::RandomPlace> online_rplaces;
                     // (user 2026-12-14: random moved a session where a player "dont have it") the host moving a session with others in it leaves
                     // out the custom maps' games: a player without that map is put out of the session. (user 2026-12-16: "add smokeys challenges
@@ -22452,7 +22481,23 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(const auto online_at=online_menu_state->picked->rfind('@');online_at!=std::string::npos){ // SKATE3_TEST_TELEPORT "online:<row>@<option>"
                         online_menu_state->option=std::atoi(online_menu_state->picked->c_str()+online_at+1);online_menu_state->picked->resize(online_at);}
                     (void)std::exchange(menu->mission_map_model().signup_request,false);
-                    if(menu->active())menu->toggle();
+                    // ==== challenge proposals ==== Propose on a place: the host's second choice, another member's only one (mission_host.hpp
+                    // populate_online_map). TU3's map (82643960) answers the game's own place and proposals turned off with a popup over
+                    // the map, which stays (0x67 / 0xB0), and else proposes and pops (82643A48). Session::propose says the same first, and
+                    // what this protocol adds (a proposal open already, the game moving, one made a moment ago): its popup is the online
+                    // block's (take_proposal_notices), over the map, which stays for another choice. On a server without proposals a
+                    // member's pick is as before.
+                    auto& online_pm=online_play::Session::instance();
+                    const std::string online_pid=*online_menu_state->picked;
+                    const bool online_pplace=online_pid!="solo"&&online_pid!="quick"&&!online_pid.starts_with("quick:")&&!online_pid.starts_with("join:")&&!online_pid.starts_with("code:")&&!online_pid.starts_with("find:");
+                    if(online_pplace&&online_pm.in_game()&&online_pm.proposals_supported()&&(!online_pm.is_host()||online_menu_state->option==1)){
+                        const std::string online_pname=online_pid.starts_with("free:")?online_pid.substr(5):online_pid;
+                        online_menu_state->picked.reset();online_menu_state->option=0;
+                        const bool online_pasked=online_pm.propose(online_pname);
+                        std::cout<<"ONLINE map row "<<online_pname<<": Propose "<<(online_pasked?"asked":"not asked")<<'\n';
+                        if(online_pasked&&menu->active())menu->toggle();
+                    }
+                    else if(menu->active())menu->toggle();
                 }else if(mission_host&&!menu->mission_map_model().teleport_request.empty()&&mission_host->is_anywhere(menu->mission_map_model().teleport_request)){
                     // ==== Anywhere photos ==== no location: the challenge starts where the player is
                     const auto request=std::exchange(menu->mission_map_model().teleport_request,{});
@@ -22504,9 +22549,42 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     }
                 }
 #endif
+                { // ==== challenge proposals ==== the proposal bar's D-pad up and the sign-up poster's A / B. TU3: the overlay's input
+                  // (82669DC0) pushes FE state 41 on D-pad up while the bar asks (its mode 1: another player's proposal); the state's
+                  // choice 2 accepts and 3 declines (82634E00), and it pops when the proposal ends (826EA258). Not with LB held (the
+                  // quick menu has D-pad up), under a menu or while the chat types. A vote stands (online_play.hpp vote_proposal).
+                    auto& online_pv=online_play::Session::instance();
+                    auto& online_ps=*online_signup_state;
+                    const WORD online_pp=found_slot>=0?pad_state.Gamepad.wButtons:WORD{0};
+                    const auto online_pedge=[&](WORD online_bit){return (online_pp&online_bit)!=0&&(online_ps.before&online_bit)==0;};
+                    if(menu->online_signup_open()){
+                        online_ps.swallow|=static_cast<WORD>(online_pp&(XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_B|XINPUT_GAMEPAD_DPAD_UP));
+                        if(!online_pv.proposal_vote_open())menu->close_online_signup(); // the proposal ended, or its time ran out
+                        else if(hud_clock-online_ps.opened_at>=0.3){ // (the poster's intro first)
+                            if(online_pedge(XINPUT_GAMEPAD_A)){
+                                menu->close_online_signup();
+                                if(online_pv.proposal()->known())online_pv.vote_proposal(true);
+                                else{ // TU3 82634BE8: a place this game does not have is popup 0x64 (ID_EANATION / ID_DLC_REQUIRED, OK) and no
+                                    // accept goes out; the bar asks again after it (Decline, or let the time run out)
+                                    std::cout<<"ONLINE the proposed place is not in this game: no accept\n";
+                                    menu->show_park_popup("ID_DLC_REQUIRED",{"ID_COMMON_OK"},0,[fe=menu.get()](int){if(fe->active())fe->toggle();},"ID_EANATION");}
+                            }else if(online_pedge(XINPUT_GAMEPAD_B)){menu->close_online_signup();online_pv.vote_proposal(false);}
+                        }
+                    }else if(online_pedge(XINPUT_GAMEPAD_DPAD_UP)&&(online_pp&XINPUT_GAMEPAD_LEFT_SHOULDER)==0&&menu->online_proposal_bar()&&online_pv.proposal_vote_open()
+                             &&!was_open&&!menu->holds_game()&&!menu->freeskate_open()&&!online_chat_keys&&menu->open_online_signup()){
+                        online_ps.opened_at=hud_clock;online_ps.swallow|=XINPUT_GAMEPAD_DPAD_UP;
+                        std::cout<<"ONLINE sign-up poster opened (proposal "<<online_pv.proposal()->id<<")\n";
+                    }
+                    online_ps.swallow&=online_pp; // each until it is let go
+                    online_ps.before=online_pp;
+                    if(online_ps.swallow)pad_state.Gamepad.wButtons&=static_cast<WORD>(~online_ps.swallow); // (the frame's later readers: B stops a spectate)
+                }
                 // Start belongs to the menu; while it is (or just was) open the pad drives the FE only.
                 raw_pad.pause=false;
                 menu_open=was_open||menu->holds_game()||menu->freeskate_open();
+                // ==== challenge proposals ==== and the sign-up poster's, with the buttons it took until they are let go: the skater's pad is
+                // neutral under it and the game goes on (an online game's menu is an overlay, below)
+                menu_open=menu_open||(online_play::Session::instance().in_game()&&(menu->online_signup_open()||online_signup_state->swallow!=0));
 #if defined(SKATE3_HAS_MISSIONS)
                 menu_open=menu_open||mission_consumed||(mission_host&&(mission_host->modal()||mission_host->objectives_view_open()));
 #endif
@@ -23838,6 +23916,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 menu->set_party_play_plus(party_play_plus_on(mod_launcher)); // ==== Better Party Play ====
                 if(!menu->party_round_count)menu->party_round_count=[](const std::string& c){const auto& m=party_play::one_up_round_counts();const auto it=m.find(c);return it==m.end()?0:it->second;};
                 menu->set_online_host_rows(online_in&&online_for_menu.challenge_option_kind()!=0,online_in&&online_for_menu.end_challenge_offered(),online_in?online_for_menu.lobby_code():0,online_for_menu.custom_physics_offered()?int(online_for_menu.custom_physics()):-1); // ==== online 0.3.6 ==== (==== custom physics ====)
+                menu->set_online_proposals_row(online_in&&online_for_menu.proposals_toggle_offered()?(online_for_menu.proposals_allowed()?1:2):0); // ==== challenge proposals ==== Host Actions' Allow / Disable Challenge Proposals
+                menu->set_online_enter_row(online_in&&online_for_menu.enter_challenge_offered()); // ==== online 0.3.7 ==== Enter Challenge, the first row
                 menu->set_tournament_rows(mod_manager.is_running("tournaments")&&online_in&&online_for_menu.is_host()&&online_for_menu.tournaments_offered()&&!online_for_menu.tournament()&&!online_for_menu.round_busy(),online_in&&online_for_menu.tournament()); // ==== tournament ==== (starting one: Tournaments.sce, plugins/tournaments; whoever joins one needs no pack)
                 menu->set_online_signed_in(online_for_menu.connected()); // ==== EA Nation sign-out ==== the Options tab's Sign in / Sign out row
                 { // ==== update check ==== the Check for Updates row's subtext is this build's version (its release's tag once known: the
@@ -23922,6 +24002,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         viewer::host::MissionHost::OnlineMap online_data;
                         online_data.connected=online_s.enabled()&&online_s.connected();
                         online_data.in_session=online_s.in_game();online_data.host=online_s.is_host();
+                        online_data.propose=online_s.propose_offered(); // ==== challenge proposals ==== the places' Propose
                         // Versus: Unranked in TU3's order (online_competitive_spotbattle 5, _hombattle 6, _deathrace 9, _skate 11, _1up 12).
                         // Death Race: TU3's own online races (race_shared) and Skate 2's own races (New San Van).
                         namespace online_nc=online_play::net::challenge;
@@ -23944,7 +24025,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             if(online_c.skate2_own)continue; // ==== skate 2 world ==== New San Van's rows come from its place list (below)
                             if(const int online_t=online_type_of(online_c.net_type);online_t>=0)online_data.types[static_cast<std::size_t>(online_t)].challenges.push_back(online_c.name);
                             if(online_c.session_spot)online_data.session_spots.push_back(online_c.name);
-                            if(online_c.skate2&&online_c.net_type==online_nc::HALL_OF_MEAT)online_data.shared_spots.push_back(online_c.name);}
+                            if(online_c.skate2&&online_c.game_type==31)online_data.shared_spots.push_back(online_c.name);}
                         online_play::each_location([&](const online_play::District& online_d,std::string_view online_l){
                             if(online_l==online_d.whole)online_data.whole.push_back({std::string(online_l),online_play::world_of(online_d.map_stem),online_play::free_skate_title(online_l)}); // ==== whole-map free skates ====
                             else if(online_l.starts_with(online_play::skate1_free_prefix))online_data.skate1_free.push_back({std::string(online_l),online_play::free_skate_title(online_l)}); // ==== Skate 1 free skates ==== a Freeskate Locations row of their own
@@ -24895,6 +24976,31 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         std::cout<<"ONLINE log: "<<online_event.name<<": "<<online_line<<'\n';
                         if(menu)menu->chat_box().add(online_event.name,std::move(online_line),online_event.slot,false);
                         else online_notices.push_back("["+online_event.name+"]: "+online_line);}
+                    // ==== challenge proposals ==== why a proposal went nowhere: TU3's popups, ID_EANATION with OK (0x67 the game's own place
+                    // and 0xB0 proposals turned off, over the Online Challenge Map; 177 a proposal open already and 178 the session moving,
+                    // wherever the server's answer finds the game), and the reasons this protocol adds in the same popup. One that opens
+                    // the front end closes it again. A hidden run, or a game without the popup movie: central messages.
+                    for(const auto& online_pn:online.take_proposal_notices()){
+                        std::cout<<"ONLINE proposal popup: "<<online_pn<<'\n';
+                        if(menu&&menu->has_park_popup()&&!options.hidden){
+                            const bool online_pfe=menu->active();
+                            menu->show_park_popup(online_pn,{"ID_COMMON_OK"},0,[fe=menu.get(),online_pfe](int){if(!online_pfe&&fe->active())fe->toggle();},"ID_EANATION",{},true);
+                        }else{
+                            std::string online_pline=online_pn.starts_with("#")?online_pn.substr(1):menu?menu->localize_utf8(online_pn):online_pn;
+                            std::replace(online_pline.begin(),online_pline.end(),'^',' ');
+                            online_notices.push_back(std::move(online_pline));}
+                    }
+                    // The proposal's central messages (TU3 826EA0B8): "Challenge Proposed!" to its proposer, who proposed it to the others,
+                    // then who accepted (and, this protocol's, who declined).
+                    for(const auto& online_pc:online.take_proposal_centrals()){
+                        std::string online_pline=online_pc.text;
+                        if(menu&&!online_pc.key.empty()){
+                            std::string online_format=menu->localize_utf8(online_pc.key);
+                            if(const auto online_at=online_format.find("{0:s}");online_at!=std::string::npos)online_format.replace(online_at,5,online_pc.name);
+                            if(!online_format.starts_with("ID_"))online_pline=std::move(online_format);}
+                        std::cout<<"ONLINE proposal: "<<online_pline<<'\n';
+                        online_notices.push_back(std::move(online_pline));
+                    }
                     if(menu){
                         static bool online_chat_in_game=false; // (2026-12-20) cleared when a game is left, not every frame out of one: the PB line is offline too
                         if(online_chat_in_game&&!online.in_game()){menu->chat_box().clear();if(menu->hud_eventlog_screen())menu->hud_eventlog_screen()->clear();} // FE::OnlineEventLog::Clear: the game left, the connection lost
@@ -24925,7 +25031,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             online_start_done=true;std::cout<<"ONLINE test: start "<<(online.start_now()?"asked":"refused")<<'\n';}
                     }
                     if(!online_say.empty()&&online.in_game()&&online.seconds_in_game()>5.0){ // --online-say
-                        std::cout<<(online.send_chat(online_say)?"ONLINE said in the chat: ":"ONLINE could not send the chat line (1 to 200 printable ASCII characters): ")<<online_say<<'\n';online_say.clear();}
+                        std::cout<<(online.send_chat(online_say)?"ONLINE said in the chat: ":"ONLINE could not send the chat line (not one the chat takes): ")<<online_say<<'\n';online_say.clear();}
                     while(online_notices.size()>6)online_notices.pop_front();
                     if(menu&&menu->hud_central_screen()&&!menu_open){auto* central=menu->hud_central_screen();
                         if(!online_notices.empty()&&!central->showing()&&hud_clock>=online_notice_at){
@@ -24997,6 +25103,52 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         const auto online_game=online_browser->games[*online_join];
                         online.join_listing(online_game);
                         online_travel_stem=online_game.map; // another district: its map first (the session joins once it is up)
+                    }
+                    // ==== challenge proposals ==== the open proposal on the proposal bar and the sign-up poster (pause_menu_host.hpp
+                    // set_online_proposal). TU3: the bar's line is ID_ONLINE_OVERLAY_CHALLENGE_PROPOSED for a challenge (8266A008), its time
+                    // the whole seconds left; the poster's header and text are the challenge's Title and Description, or
+                    // ID_CROSSBAR_DOWNLOADABLE_CONTENT and ID_DLC_REQUIRED for one this game does not have (825C2248 / 825C2018). The title
+                    // and description are the Online Challenge Map row's of that place, from the map's listings of every game, read once
+                    // a proposal. The prompt and the poster are another player's proposal this game has not voted on.
+                    if(menu){
+                        auto& online_ps=*online_signup_state;
+                        const auto* online_pr=online.in_game()?online.proposal():nullptr;
+                        if(!online_pr){
+                            if(online_ps.id){online_ps.id=0;online_ps.title.clear();online_ps.description.clear();}
+                            menu->set_online_proposal(std::nullopt);
+                        }else{
+                            if(online_ps.id!=online_pr->id){
+                                online_ps.id=online_pr->id;
+                                online_ps.title=!online_pr->known()?std::string("ID_CROSSBAR_DOWNLOADABLE_CONTENT"):!online_pr->title_id.empty()?online_pr->title_id:"#"+online_pr->name;
+                                online_ps.description=online_pr->known()?std::string():std::string("ID_DLC_REQUIRED");
+#if defined(SKATE3_HAS_MISSIONS)
+                                if(online_pr->known()&&mission_host&&online_menu_state->map_fill){
+                                    skate3::assets::ChallengeMapModel online_pscratch;
+                                    const int online_pfilter=std::exchange(mission_host->online_game_filter,0); // every game's places
+                                    online_menu_state->map_fill(online_pscratch);
+                                    mission_host->online_game_filter=online_pfilter;
+                                    const std::string online_pwant=(online_pr->net_type==online_play::net::challenge::ONLINE_FREE_SKATE?"online:free:":"online:")+online_pr->name;
+                                    using OnlineMapRow=skate3::assets::ChallengeMapModel::Item;
+                                    const std::function<const OnlineMapRow*(const std::vector<OnlineMapRow>&)> online_pfind=[&](const std::vector<OnlineMapRow>& online_prows)->const OnlineMapRow*{
+                                        for(const auto& online_prow:online_prows){
+                                            if(online_prow.mission_id==online_pwant)return &online_prow;
+                                            if(const OnlineMapRow* online_pin=online_pfind(online_prow.children))return online_pin;}
+                                        return nullptr;};
+                                    for(const auto& online_plisting:online_pscratch.listings)if(const OnlineMapRow* online_prow=online_pfind(online_plisting.items)){
+                                        if(!online_prow->text.empty())online_ps.title="#"+skate3::assets::fe_utf8(online_prow->text);
+                                        if(!online_prow->description.empty())online_ps.description="#"+skate3::assets::fe_utf8(online_prow->description);
+                                        break;}
+                                }
+#endif
+                                std::cout<<"ONLINE proposal "<<online_pr->id<<" by "<<online_pr->proposer<<": "<<(online_pr->known()?online_pr->name:std::string("a place this game does not have"))<<" ("<<online_ps.title<<")\n";
+                            }
+                            viewer::host::PauseMenuHost::OnlineProposal online_pshow;
+                            online_pshow.bar="ID_ONLINE_OVERLAY_CHALLENGE_PROPOSED";
+                            online_pshow.title=online_ps.title;online_pshow.description=online_ps.description;online_pshow.proposer=online_pr->proposer;
+                            online_pshow.seconds=std::max(0,static_cast<int>(std::ceil(online.proposal_seconds()-1e-6))); // the whole seconds left, as the Skate 2 port counts them
+                            online_pshow.can_sign_up=online.proposal_vote_open()&&menu->online_signup_available();
+                            menu->set_online_proposal(std::move(online_pshow));
+                        }
                     }
                     // ==== online ==== the pause menu's online rows (TU3's ONLINE_FREESKATE / ONLINE_CHALLENGE crossbar modes) and the
                     // Online Challenge Map's rows. HOST: TU3's player list screen is not ported; the game's popup stands in.
@@ -25090,6 +25242,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 auto& online_leaving=online_play::Session::instance();
                                 if(online_leaving.can_leave_challenge()){online_leaving.leave_challenge();std::cout<<"ONLINE left the challenge for the lobby\n";}});
                             else if(online_action=="OnlineStartChallenge"){if(online.start_now())online_notices.push_back("Starting the challenge");}
+                            // ==== online 0.3.7 ==== Enter Challenge (the Skate 2 Rust port's row; not in TU3): no question, the menu is closed
+                            // already; the server takes this player into the Spot Battle it left at the battle's next turn
+                            else if(online_action=="EnterChallenge")online.enter_challenge();
                             else if(online_action=="EndChallenge") // ==== online 0.3.6 ==== the host's End Challenge (0.3.6: No / Yes, opening on No)
                                 menu->confirm_crossbar_row("#Are you sure you want to end the challenge?",[]{online_play::Session::instance().end_challenge();});
                             else if(online_action=="ChallengeOptions"){ // ==== online 0.3.6 ==== Infinite Rounds (Spot Battle), Round Lock (1-Up)
@@ -25106,6 +25261,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             else if(online_action=="CopyLobbyCode"){if(const auto code=online.lobby_code())viewer.text_clipboard().set(std::to_string(code));} // ==== lobby codes ==== Host Actions' lobby code line
                             else if(online_action=="HostCustomPhysics"){if(!online.set_challenge_option(online_play::net::option::CUSTOM_PHYSICS,online.custom_physics()?0u:1u))online_notices.push_back("Only the host changes the session");} // ==== custom physics ==== Host Actions: Allow / Disable Custom Physics (the label follows the server's answer)
                             else if(online_action=="HostPrivacy"){if(!online.set_private(!online.game_private()))online_notices.push_back("Only the host changes the session");} // Host Actions: Make Session Private / Public
+                            // ==== challenge proposals ==== Host Actions: Allow / Disable Challenge Proposals (TU3's Host Options sub-option 0). The
+                            // server tells every member (the event log's ID_ONLINE_EVENT_HOST_ALLOWS_PROPOSALS / _DISABLES_PROPOSALS line).
+                            else if(online_action=="HostProposals"){if(!online.set_proposals(!online.proposals_allowed()))online_notices.push_back("Only the host changes the session");}
                             else if(online_action=="Tournament")tournament_wanted=true; // ==== tournament ==== the bracket, once the menu is gone
                             else if(online_action=="HostTournament"){ // Host Actions: this game becomes one, and its bracket opens
                                 online.tournament_command(online_play::net::tournament::open());tournament_wanted=true;if(menu->holds_game())menu->toggle();}
@@ -25192,7 +25350,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         // The session's own travel: the host moved the game to another district, or the game joined is in one.
                         if(const auto online_move=online.take_move()){
                             // Both lines in the event log, as OnlineEventLog::AddLocationChangeMessage puts them (the Rust port's online_game_change).
-                            online_log_line(menu->localize_utf8("ID_ONLINE_EVENT_CHANGED_SETTINGS"));
+                            // (==== challenge proposals ==== a proposal that passed moves the game: TU3's line for it, 826E8878 "Proposal Passed!")
+                            online_log_line(menu->localize_utf8(online_move->proposal?"ID_EVENTLOG_PROPOSAL_PASSED":"ID_ONLINE_EVENT_CHANGED_SETTINGS"));
                             std::string online_line=menu->localize_utf8("ID_ONLINE_MOVING_LOCATION");
                             if(!online_move->title_id.empty()){ // "Moving to {0:s}: {1:s}"
                                 const char* online_type_id=online_move->net_type==online_play::net::challenge::OWN_THE_SPOT?"ID_MAP_FILTER_CHALLENGETYPES_SPOTBATTLE":online_move->net_type==online_play::net::challenge::HALL_OF_MEAT?"ID_MAP_FILTER_CHALLENGETYPES_HOMBATTLE"
@@ -25357,8 +25516,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             online_host->trick_hal_name=[&,online_trick_collection](int online_tid)->std::string{const auto online_tcol=online_trick_collection(online_tid);
                                 return online_tcol.empty()?"##Trick "+std::to_string(online_tid):score_feed.trick_hal_of(online_tcol);};
                             online_host->trick_art=[&,online_trick_collection](int online_tid)->std::string{return menu?menu->trick_gesture(online_trick_collection(online_tid)):std::string();};
-                            score_feed.module_mut().set_trick_indexer(online_facts::Skate2Tricks::indexer(online_facts_tables,&score_feed.catalog()));
                             online_host->pattern_input=[&](int online_slot,const skate3::scoring::Pattern* online_pattern){
+                                // ==== skate copy ==== the matcher numbers tricks as the round's facts do (online_challenge.hpp start: Skate 2's tables or the TU3 ids)
+                                score_feed.module_mut().set_trick_indexer(online_facts::Skate2Tricks::indexer(online_host->facts().skate2,&score_feed.catalog()));
                                 if(online_pattern)score_feed.module_mut().activate_pattern(online_slot,*online_pattern);else score_feed.module_mut().deactivate_pattern(online_slot);};
                         }
                         std::vector<std::filesystem::path> online_packs;try{online_packs=assets::find_dlc_bigs();}catch(const std::exception&){}
@@ -25553,6 +25713,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             for(;online_idle_seconds>=1./60.;online_idle_seconds-=1./60.){online_host->sim_tick(online_idle_tick);online_show_tick();}
                         }else online_idle_seconds=0.;
                         for(const auto& online_out:online_host->take_outgoing())online.send_facts(online_out.tick,online_out.stint,online_out.notes,online_out.data);
+                        online.send_round_tick(); // with this frame's run of replay frames, in one datagram
                         if(const auto online_sync=online_host->take_sync_point())online.send_sync_point(*online_sync);
                         if(const auto online_carry=online_host->take_carry())online.send_carry(*online_carry); // ==== online 0.3.6 ==== a Spot Battle held for a joiner
                         if(const auto online_result=online_host->take_result()){online.round_result(online_result->ranking,online_result->score,online_result->time,online_result->finish_reason,online_result->players_choice);

@@ -85,9 +85,9 @@ struct ChallengeInfo {
     std::string map;            // the map it is on (lower-case stem)
     std::string title_id;       // its Title (a localisation id)
     // A game shared with the Skate 2 port's players over SKATE 2's own script (missions/skate2_challenge.hpp: S.K.A.T.E.,
-    // Spot Battle, Hall of Meat): the retail key, and the round host runs the grafted Skate 2 graph instead of TU3's.
+    // Spot Battle, Hall of Meat, Death Race): the retail key, and the round host runs the grafted Skate 2 graph instead of TU3's.
     bool skate2 = false;
-    int game_type = 0;          // Skate 3 eChallengeTypes (4, 53, 31) of a skate2 game
+    int game_type = 0;          // Skate 3 eChallengeTypes (4, 53, 31, 33, 19) of a skate2 game
     // ==== skate 2 world ==== one of Skate 2's OWN online challenges at a San Vanelona spot (map "sanvanelona", the retail key, the
     // Skate 2 game_type): skate2_online_places.hpp; its round runs Skate 2's own graph and records (research/SKATE2_WORLD.md).
     bool skate2_own = false;
@@ -116,7 +116,8 @@ struct ChallengeInfo {
 
 // The challenge types the port runs (TU3's own graphs, as Party Play runs them) and their type on the wire; nullopt for
 // any other. eChallengeTypes: 32 1-Up, 4 S.K.A.T.E., 53 Spot Battle, 33 Hall of Meat (battle), 19 Death Race (race_shared: its
-// online branch, research/ONLINE_HOM_DEATHRACE.md; this port's own key, as the Rust port races on Skate 2's graph).
+// online branch, research/ONLINE_HOM_DEATHRACE.md; this port's own key: with Skate 2's data the race shared with the Rust port, on
+// Skate 2's graph, takes its place).
 inline std::optional<std::uint8_t> challenge_net_type(int game_type) {
     switch (game_type) {
     case 32: return net::challenge::ONE_UP;
@@ -132,8 +133,9 @@ inline std::optional<std::uint8_t> challenge_net_type(int game_type) {
 // way, tick for tick. A Skate 2 Rust port game on a Skate 3 map runs Skate 3's own graph for 1-Up, and the round host
 // here follows that port's rules for it (online_challenge.hpp; run against the real game 2026-11-15: every state change
 // on the same tick, research/ONLINE.md "Against a Rust-port game"), so 1-Up games keep the retail key (the collection's
-// StringHash64) and both ports' players meet in them. Its S.K.A.T.E., Spot Battle and Hall of Meat run Skate 2's
-// scripts over the Skate 3 spot, which this port does not have: those games are made under a key of this port's own.
+// StringHash64) and both ports' players meet in them. Its S.K.A.T.E., Spot Battle, Hall of Meat and Death Race run Skate 2's
+// scripts over the Skate 3 spot, which this port only has with the user's Skate 2 data (ChallengeInfo::skate2, the retail key):
+// without it those games are made under a key of this port's own.
 // The server only offers a player the games whose key its build lists (its Content message), so this port's players
 // find each other there and the Rust port's players are never offered a game they would run differently.
 // `shared_one_up` false (--online-1up-own) keeps 1-Up to this port's players too.
@@ -1285,9 +1287,26 @@ public:
     std::optional<RoundStart> take_round_start() { return std::exchange(round_start_, std::nullopt); }
     std::vector<RoundFacts> take_round_facts() { return std::exchange(round_facts_, {}); }
     std::vector<RoundEvent> take_round_events() { return std::exchange(round_events_, {}); }
-    // The local player's facts of one challenge tick.
+    // The local player's facts of one challenge tick: they go with the run of replay frames (send_round_tick), or ahead of
+    // whatever this game says first.
     void send_facts(std::uint32_t tick, std::uint32_t stint, const net::FactsNotes& notes, net::ByteSpan data) {
-        if (client_ && round_running_) client_->send(net::client_message::facts(tick, stint, notes, data));
+        if (!client_ || !round_running_) return;
+        if (!facts_waiting_) facts_since_ = now_;
+        facts_waiting_ = true;
+        client_->queue(net::client_message::facts(tick, stint, notes, data));
+    }
+    // Once a displayed frame, after the frame's facts: the run of replay frames that ended in it takes them along, one
+    // datagram for both as the Rust port sends them (two a tick before: up to 90 a second on this player's turn, 30 now).
+    // Facts no run follows (this game is paused, a loading screen) go alone after three ticks: the round waits for them.
+    void send_round_tick() {
+        if (!client_) return;
+        if (!round_tick_run_.empty()) {
+            client_->send_tick({}, std::exchange(round_tick_run_, {}));
+            facts_waiting_ = false;
+        } else if (facts_waiting_ && now_ - facts_since_ >= 0.04) {
+            client_->send_tick({}, {});
+            facts_waiting_ = false;
+        }
     }
     void send_sync_point(std::uint32_t round) {
         if (client_ && round_running_) client_->send(net::client_message::sync_point(round));
@@ -1320,7 +1339,11 @@ public:
     // This game leaves the round (the pause menu's Leave Challenge, or the challenge did not load): the server takes it out
     // of the round, which goes on for the others as without a player who left the game; this game is back in the lobby.
     void leave_challenge() {
-        if (client_ && (round_running_ || round_loading_)) client_->send(net::client_message::leave_challenge());
+        if (client_ && (round_running_ || round_loading_)) {
+            client_->send(net::client_message::leave_challenge());
+            left_challenge_ = true; // ==== Enter Challenge ==== as the server has it (Game::left_challenge)
+            entering_ = false;
+        }
         round_loading_ = false;
         end_round();
     }
@@ -1434,6 +1457,14 @@ public:
     }
     // End Challenge: the host's, while an Infinite Rounds Spot Battle plays and has not been ended (endless_in_play).
     bool end_challenge_offered() const { return is_host() && infinite_rounds_ && game_type_ == net::challenge::OWN_THE_SPOT && round_running_ && !challenge_ended_; }
+    // ==== Enter Challenge ==== (0.3.7; the Rust port's OnlineGame::enter_offered and online_enter_challenge_offered) this game left
+    // the Spot Battle that still plays (Leave Challenge, or the server took it out), waits in its lobby at the game's place and has
+    // not yet asked to enter it again. A Spot Battle alone takes a player in during it, and not once its host has ended it or
+    // every participant has completed it. The server checks the same (Server::enter_challenge) and ignores any other request.
+    bool enter_challenge_offered() const {
+        return in_game_ && !tournament_ && game_type_ == net::challenge::OWN_THE_SPOT && left_challenge_ && !entering_ && !round_busy() && !moving_ && !in_scene_ &&
+               game_challenge_ && !challenge_ended_ && !game_all_complete_ && challenge_of(game_type_, location_) != nullptr;
+    }
     // ==== lobby codes ==== (0.3.7) The game's lobby code while this player hosts it (0: none).
     std::uint32_t lobby_code() const { return is_host() ? lobby_code_ : 0; }
     // Join By Code: the game with that lobby code, private or not; PlayNowResult says why not.
@@ -1479,6 +1510,17 @@ public:
         if (!client_ || !end_challenge_offered()) return false;
         client_->send(net::client_message::game_request(net::request::END_CHALLENGE, 0));
         std::cout << "ONLINE End Challenge asked\n";
+        return true;
+    }
+    // ==== Enter Challenge ==== (the Rust port's online_enter_challenge) the server takes this game into the battle again at the
+    // battle's next turn, as a player who joins the game during it (ChallengeJoining to its players, their Carry, then the battle
+    // loads again with this game listed); until then this game waits in the lobby as before. The log's line is the Rust port's.
+    bool enter_challenge() {
+        if (!client_ || !enter_challenge_offered()) return false;
+        entering_ = true;
+        client_->send(net::client_message::enter_challenge());
+        events_.push_back({"", "", "You will enter the challenge at its next turn."});
+        std::cout << "ONLINE Enter Challenge asked: this game enters the challenge again at its next turn\n";
         return true;
     }
     std::size_t players() const { return remotes_.size() + (in_game_ ? 1 : 0); }
@@ -1579,7 +1621,7 @@ public:
         client_->send(net::client_message::request_change(type, key));
         return true;
     }
-    // A line in the game's text chat (the server relays it to everyone in the game): 1 to 200 printable ASCII characters,
+    // A line in the game's text chat (the server relays it to everyone in the game), UTF-8: 1 to 200 characters of net::valid_chat's,
     // none at either end a space (the server drops a connection that sends any other). The server takes it once this
     // player's skater is in the game's world (its frames have started).
     bool send_chat(std::string_view text) {
@@ -1617,6 +1659,97 @@ public:
         client_->send(net::client_message::game_request(net::request::CHANGE_PRIVATE_STATUS, is_private ? 1 : 0));
         return true;
     }
+    // ==== challenge proposals ==== (PC port addition; net::challenge_proposal, the Skate 2 Rust port's challenge_proposal.rs) A
+    // member of the game proposes a challenge or a free skate location from the Online Challenge Map, as TU3's map does (82643960),
+    // the game's members vote on it (the proposal bar and the sign-up poster: TU3's hud_freeskateactivity_overlay and FE state 41)
+    // and the server moves the game once more than half of them accepted. The server tells a game whether its host allows
+    // proposals (ChallengeOption option::PROPOSALS) as it joins; a server that says nothing takes none, and nothing of them shows.
+    bool proposals_supported() const { return in_game_ && proposals_allowed_.has_value(); }
+    bool proposals_allowed() const { return in_game_ && proposals_allowed_.value_or(false); }
+    // Host Actions' Allow / Disable Challenge Proposals (TU3's Host Options sub-option 0: ID_CROSSBAR_ALLOW_PROPOSALS /
+    // ID_CROSSBAR_DENY_PROPOSALS, 8261DE88): the host's, in any phase of an unranked game. The server tells every member, and
+    // ends a proposal that is open when they are turned off.
+    bool proposals_toggle_offered() const { return is_host() && proposals_allowed_.has_value() && !attributes_.ranked && !tournament_; } // (==== tournament ==== its matches pick the places)
+    bool set_proposals(bool allowed) { return proposals_toggle_offered() && set_challenge_option(net::option::PROPOSALS, allowed ? 1u : 0u); }
+    // The Online Challenge Map's Propose is offered: in an unranked game whose server takes proposals, while the game's challenge
+    // is not on. A player who waits in the pre-game lobby while the challenge plays has none (the server would refuse one:
+    // IN_CHALLENGE). The host has it too, after Move to Challenge, as TU3's host has (826422F8).
+    bool propose_offered() const { return in_game_ && !tournament_ && proposals_allowed_.has_value() && !attributes_.ranked && !game_challenge_ && !round_busy(); }
+    // Why Propose proposes nothing now, by the reason the server would refuse it for and in its order: the host does not allow
+    // proposals, the game is changing its challenge, a proposal is open already.
+    std::optional<std::uint8_t> proposal_refusal() const {
+        namespace refusal = net::challenge_proposal::refusal;
+        if (!proposals_allowed_.value_or(false)) return refusal::DISABLED;
+        if (moving_) return refusal::MOVING;
+        if (proposal_) return refusal::BUSY;
+        return std::nullopt;
+    }
+    // Propose on a place of the Online Challenge Map (a challenge's collection, or a free skate location's). True: asked; the
+    // map closes (TU3's pops once it proposes, 82643A48) and the server's word follows, the proposal to every voter or the
+    // reason there is none to this game alone. False with a notice (take_proposal_notices): what the server would refuse is said
+    // here first and the map stays for another choice. False without one: Propose is not offered, or the place is none this
+    // build knows.
+    bool propose(const std::string& name) {
+        namespace kind = net::challenge_proposal;
+        if (!client_ || !propose_offered()) return false;
+        std::uint8_t type = net::challenge::ONLINE_FREE_SKATE;
+        std::uint64_t key = 0;
+        if (const ChallengeInfo* challenge = challenge_info(name)) {
+            type = challenge->net_type;
+            key = challenge->key;
+        } else if (hash_) {
+            each_location([&](const District& district, std::string_view location) {
+                if (location == name) key = free_skate_key(district, location, hash_);
+            });
+        }
+        if (!key) return false;
+        // TU3's map says the place is the game's own before it says proposals are off (82643960: popup 0x67, then 0xB0)
+        std::optional<std::uint8_t> refused;
+        if (type == game_type_ && key == location_) refused = kind::refusal::ALREADY_THERE;
+        if (!refused) refused = proposal_refusal();
+        if (!refused && now_ - proposed_at_ < kind::SPACING_MS / 1000.0) refused = kind::refusal::TOO_SOON;
+        if (refused) {
+            cannot_propose(*refused);
+            return false;
+        }
+        std::cout << "ONLINE proposing " << name << " (type " << int(type) << ")\n";
+        client_->send(net::client_message::challenge_proposal(kind::PROPOSE, 0, type, key));
+        return true;
+    }
+    // The proposal open in the game (one at a time), for the proposal bar and the sign-up poster.
+    struct Proposal {
+        std::uint32_t id = 0;     // the server's number for it: a vote names it
+        std::uint8_t net_type = 0;
+        std::uint64_t key = 0;
+        std::string name;         // the place: a challenge's collection or a free skate location's; empty: one this build does not have
+        std::string title_id;     // its title: a string id, or "#" and literal text; empty when it has none
+        std::string proposer;     // who proposed it
+        bool local = false;       // this game proposed it
+        bool voted = false;       // this game accepted or declined it (its proposer accepted by proposing)
+        double deadline = 0.0;    // when the vote ends, on wall_clock()
+        bool known() const { return !name.empty(); }
+    };
+    const Proposal* proposal() const { return proposal_ ? &*proposal_ : nullptr; }
+    double proposal_seconds() const { return proposal_ ? std::max(0.0, proposal_->deadline - now_) : 0.0; }
+    // This game may still vote: it has not, and the time has not run out.
+    bool proposal_vote_open() const { return in_game_ && proposal_ && !proposal_->voted && now_ < proposal_->deadline; }
+    // The sign-up poster's Accept (A) or Decline (B). A vote stands, and the bar waits for the others after either. Accepting a
+    // place this build does not have is not sent: the caller says ID_DLC_REQUIRED, as TU3's accept does (82634BE8, popup 0x64).
+    // TU3's decline sends nothing; this protocol tells the others who declined.
+    bool vote_proposal(bool accept) {
+        namespace kind = net::challenge_proposal;
+        if (!client_ || !proposal_vote_open() || (accept && !proposal_->known())) return false;
+        proposal_->voted = true;
+        std::cout << "ONLINE " << (accept ? "accepting" : "declining") << " the proposed challenge (proposal " << proposal_->id << ")\n";
+        client_->send(net::client_message::challenge_proposal(accept ? kind::ACCEPT : kind::DECLINE, proposal_->id, proposal_->net_type, proposal_->key));
+        return true;
+    }
+    // Why a proposal went nowhere, a popup with OK each, oldest first: a string id, or "#" and literal text (TU3's popups 177,
+    // 178, 0xB0 and 0x67, then the reasons its server has none of). A `^` in the text is a line break.
+    std::vector<std::string> take_proposal_notices() { return std::exchange(proposal_notices_, {}); }
+    // The central messages of a proposal (TU3 826EA0B8), oldest first, as take_events' entries: it was proposed (to its proposer
+    // "Challenge Proposed!", to the others who proposed it), and who accepted or declined it.
+    std::vector<Event> take_proposal_centrals() { return std::exchange(proposal_centrals_, {}); }
     // The map (lower-case stem) of what the player asked for; this map's when it is nothing or "here".
     std::string wish_map() const {
         if (wish_.kind == Wish::Kind::Challenge) {
@@ -1654,6 +1787,9 @@ public:
         std::uint8_t net_type = 0;
         std::string name, title_id;
         bool other_district = false;
+        // ==== challenge proposals ==== the move is a proposal's that passed: the log says "Proposal Passed!"
+        // (ID_EVENTLOG_PROPOSAL_PASSED) in place of the host's changed settings, as TU3's does (826E8878)
+        bool proposal = false;
     };
     std::optional<Move> take_move() { return std::exchange(move_, std::nullopt); }
     // Start Challenge: the host starts the round now. False (with a line for the player) when it cannot start yet.
@@ -1732,6 +1868,7 @@ public:
             handle(event);
         }
         if (!client_) return;
+        send_round_tick(); // what the last displayed frame left (it had no round of its own to send it from)
         // ==== online ==== custom items: what this game asks for, and its own manifest once its look is out (again when what it wears
         // changes, never within two seconds of the last: the server drops one that comes sooner)
         if (items_granted_) {
@@ -1746,6 +1883,13 @@ public:
                 }
         }
         test_extended_rounds();
+        // ==== challenge proposals ==== the server tells every voter how a proposal ended; one still here a while past its time
+        // goes by itself, so that another can be proposed (the Rust port's CHALLENGE_VOTE_GRACE)
+        if (proposal_ && now_ >= proposal_->deadline + 5.0) {
+            std::cout << "ONLINE the proposed challenge ended unheard\n";
+            proposal_.reset();
+        }
+        test_proposals();
         // No wish: signed in and offline (the player picks a game in the Online Challenge Map).
         if (signed_in_ && !in_game_ && (wish_.kind != Wish::Kind::None || pending_join_)) matchmake();
         host_start();
@@ -1907,7 +2051,12 @@ public:
             messages.push_back(net::client_message::recipe(local_look_));
             std::cout << "ONLINE sent this game's look (" << local_look_.size() << " bytes)" << std::endl;
         }
-        client_->send_tick(std::move(messages), std::exchange(run_, {}));
+        if (round_running_ && messages.empty()) { // held for the facts of the same displayed frame (send_round_tick)
+            if (!round_tick_run_.empty()) client_->send_tick({}, std::exchange(round_tick_run_, {})); // a slow frame's earlier run
+            round_tick_run_ = std::exchange(run_, {});
+        } else {
+            client_->send_tick(std::move(messages), std::exchange(run_, {}));
+        }
         alive_sent_ = now_;
     }
 
@@ -1990,6 +2139,53 @@ private:
         if (!round_running_) test_end_sent_ = false;
     }
 
+    // ==== challenge proposals ==== the notice for a proposal that goes nowhere, by the server's reason (refusal::*): TU3's
+    // ID_ONLINE_CANNOT_PROPOSE_BUSY (popup 177), ID_ONLINE_SESSION_MOVING (178), ID_ONLINE_CANNOT_PROPOSE (0xB0) and
+    // ID_ONLINE_ALREADY_IN_CHALLENGE (0x67), then the reasons TU3's server has none of, in the Rust port's words. A game whose
+    // challenge is on shows that by itself, and nothing is said.
+    void cannot_propose(std::uint8_t reason) {
+        namespace refusal = net::challenge_proposal::refusal;
+        std::cout << "ONLINE no challenge is proposed: reason " << int(reason) << '\n';
+        if (reason == refusal::IN_CHALLENGE) return;
+        if (proposal_notices_.size() >= 4) proposal_notices_.erase(proposal_notices_.begin());
+        proposal_notices_.push_back(reason == refusal::BUSY             ? "ID_ONLINE_CANNOT_PROPOSE_BUSY"
+                                    : reason == refusal::MOVING         ? "ID_ONLINE_SESSION_MOVING"
+                                    : reason == refusal::DISABLED       ? "ID_ONLINE_CANNOT_PROPOSE"
+                                    : reason == refusal::ALREADY_THERE  ? "ID_ONLINE_ALREADY_IN_CHALLENGE"
+                                    : reason == refusal::TOO_FEW_VOTERS ? "#Too few players in this session can accept that challenge."
+                                    : reason == refusal::TOO_SOON       ? "#You proposed a challenge a moment ago. Please try again later."
+                                                                        : "#That challenge cannot be proposed.");
+    }
+    // The game's proposals are another game's, or nobody's: with the game left, joined, or the connection gone.
+    void reset_proposals() {
+        proposals_allowed_.reset();
+        proposal_.reset();
+        proposed_at_ = -1e9;
+        proposal_notices_.clear();
+        proposal_centrals_.clear();
+    }
+    // Test aids (HOST) for challenge proposals, as the player does them from the menus: SKATE3_ONLINE_TEST_PROPOSE=
+    // <seconds>:<place> proposes that place once, that long into a game; SKATE3_ONLINE_TEST_VOTE=accept|decline votes on a
+    // proposal a second after it opens; SKATE3_ONLINE_TEST_PROPOSALS=<seconds>:<0|1> is the host's Disable / Allow Challenge
+    // Proposals, once, that long into a game.
+    void test_proposals() {
+        static const auto env = [](const char* name) { char* e = nullptr; std::size_t n = 0; std::string v; if (_dupenv_s(&e, &n, name) == 0 && e) v = e; std::free(e); return v; };
+        static const std::string propose_test = env("SKATE3_ONLINE_TEST_PROPOSE"), vote_test = env("SKATE3_ONLINE_TEST_VOTE"), toggle_test = env("SKATE3_ONLINE_TEST_PROPOSALS");
+        if (!in_game_) return;
+        if (const auto colon = propose_test.find(':'); colon != std::string::npos && !test_propose_sent_ && propose_offered() && seconds_in_game() > std::atof(propose_test.c_str())) {
+            test_propose_sent_ = true;
+            std::cout << "ONLINE test: propose " << propose_test.substr(colon + 1) << ' ' << (propose(propose_test.substr(colon + 1)) ? "asked" : "not asked") << '\n';
+        }
+        if (const auto colon = toggle_test.find(':'); colon != std::string::npos && !test_toggle_sent_ && proposals_toggle_offered() && seconds_in_game() > std::atof(toggle_test.c_str())) {
+            test_toggle_sent_ = true;
+            std::cout << "ONLINE test: challenge proposals " << (set_proposals(toggle_test[colon + 1] == '1') ? "asked" : "not asked") << '\n';
+        }
+        if (!vote_test.empty() && proposal_vote_open() && proposal_->id != test_vote_tried_ && now_ >= proposal_->deadline - net::challenge_proposal::VOTE_MS / 1000.0 + 1.0) {
+            test_vote_tried_ = proposal_->id;
+            std::cout << "ONLINE test: vote " << vote_test << ' ' << (vote_proposal(vote_test == "accept") ? "sent" : "not sent") << '\n';
+        }
+    }
+
     void start(bool seen) {
         sign_in_seen_ = seen;
         nickname_ = settings_.name;
@@ -2012,6 +2208,7 @@ private:
         tournament_.reset();
         items_.new_game();
         signed_in_ = in_game_ = false;
+        reset_proposals();
         remotes_.clear();
         looks_.clear();
         reset_local();
@@ -2021,6 +2218,8 @@ private:
 
     void reset_local() {
         run_.clear();
+        round_tick_run_.clear();
+        facts_waiting_ = false;
         last_pose_.clear();
         last_root_.reset();
         recipe_sent_ = recipe_once_ = false;
@@ -2035,6 +2234,7 @@ private:
         items_.new_game();
         tournament_.reset();
         in_game_ = false;
+        reset_proposals();
         remotes_.clear();
         looks_.clear();
         reset_local();
@@ -2542,10 +2742,14 @@ private:
             items_manifest_at_ = -10.0;
             infinite_rounds_ = false; // ==== online 0.3.6 ==== the server says the game's options after GameJoined
             custom_physics_ = custom_physics_known_ = false;
+            // ==== Enter Challenge ==== the new game's phase; what this game left was another game's
+            game_challenge_ = m.phase == net::Phase::LoadingChallenge || m.phase == net::Phase::Challenge;
+            game_all_complete_ = left_challenge_ = entering_ = false;
             lobby_code_ = 0; // ==== lobby codes ==== the host hears it after this
             tournament_.reset(); // ==== tournament ==== the server sends its state after this
             code_join_ = false;
             round_lock_ = 0;
+            reset_proposals(); // ==== challenge proposals ==== the server says whether the new game has them after GameJoined
             chat_enabled_ = false; // the server says ChatEnabled once this player's skater is in the new game's world
             pending_join_.reset();
             joined_at_ = now_;
@@ -2610,6 +2814,7 @@ private:
                 : m.code == net::leave::KICKED_FOR_ITEMS  ? "Removed from the game: custom item data the server refused"
                                                           : "You were kicked from the game");
             in_game_ = false;
+            reset_proposals();
             tournament_.reset();
             remotes_.clear();
             looks_.clear();
@@ -2629,6 +2834,19 @@ private:
                 if (round_lock_ != m.value && in_game_)
                     events_.push_back({"", "", m.value ? "The host has locked every round to round " + std::to_string(m.value) + "." : "The host has turned the round lock off."});
                 round_lock_ = static_cast<std::uint32_t>(m.value);
+            } else if (m.code == net::option::PROPOSALS && in_game_) {
+                // ==== challenge proposals ==== whether the game's host allows them. A server that takes proposals says so to each
+                // member as it joins, and this game answers that it takes them too (READY), once a game: only then does the server
+                // tell it of one (an older build cannot decode ChallengeProposal). The host's later word goes to the log, in TU3's
+                // lines (ID_ONLINE_EVENT_HOST_ALLOWS_PROPOSALS / _DISABLES_PROPOSALS).
+                const bool allowed = m.value != 0;
+                if (!proposals_allowed_) {
+                    if (client_) client_->send(net::client_message::challenge_proposal(net::challenge_proposal::READY, 0, 0, 0));
+                } else if (*proposals_allowed_ != allowed) {
+                    events_.push_back(allowed ? Event{"ID_ONLINE_EVENT_HOST_ALLOWS_PROPOSALS", "", "Host has enabled proposals. Challenges may now be proposed from the Online Challenge Map"}
+                                              : Event{"ID_ONLINE_EVENT_HOST_DISABLES_PROPOSALS", "", "Host has disabled proposals. Challenges may no longer be proposed."});
+                }
+                proposals_allowed_ = allowed;
             } else if (m.code == net::option::CUSTOM_PHYSICS) { // ==== custom physics ====
                 if (custom_physics_ != (m.value != 0) && in_game_)
                     events_.push_back({"", "", m.value != 0 ? "The host has allowed custom physics." : "The host has turned custom physics off."});
@@ -2637,6 +2855,7 @@ private:
             }
             std::cout << "ONLINE challenge option " << int(m.code) << " = " << m.value << '\n';
             break;
+        case Kind::ChallengeProposal: proposal_message(m); break;
         case Kind::ChallengeEnded:
             challenge_ended_ = challenge_end_event_ = true;
             if (in_game_) events_.push_back({"", "", "The host has ended the challenge."});
@@ -2696,11 +2915,17 @@ private:
             // is at keeps it, as the server (RequestChange) and the Rust port's online_game_change do: until 2026-12-07 this game
             // dropped it at every change, and then loaded its 1-Up unlocked under a server and other games that had it locked.
             if (m.challenge_type != game_type_ || m.challenge_key != location_) round_lock_ = 0;
+            // ==== challenge proposals ==== a change while a challenge is proposed: its proposal passed (the server changes the game
+            // as by its host's change; the host's own change ends an open proposal first, OVERRIDDEN)
+            const std::optional<Proposal> ended = std::exchange(proposal_, std::nullopt);
+            const bool passed = ended && ended->net_type == m.challenge_type && ended->key == m.challenge_key;
+            if (passed) std::cout << "ONLINE the proposed challenge passed\n";
             // The host moves the game (TU3: "Session is moving to a new location"). A place of this map is fine; one of
             // another district is travelled to, the game kept (take_travel); anything else this build does not have.
             const std::string to = map_of(m.challenge_type, m.challenge_key);
             if (to.empty()) {
-                say("The host moved the game to a challenge this game does not have (a challenge pack, custom map or DLC it lacks)");
+                say(passed ? "The game moved to a proposed challenge this game does not have (a challenge pack, custom map or DLC it lacks)"
+                           : "The host moved the game to a challenge this game does not have (a challenge pack, custom map or DLC it lacks)");
                 std::cout << "ONLINE (the move was to type " << int(m.challenge_type) << " key " << m.challenge_key << ")\n";
                 leave_game();
                 wish_ = Wish();
@@ -2710,6 +2935,7 @@ private:
             Move move;
             move.net_type = m.challenge_type;
             move.other_district = to != map_;
+            move.proposal = passed;
             if (const ChallengeInfo* challenge = challenge_anywhere(m.challenge_type, m.challenge_key)) {
                 move.name = challenge->name;
                 move.title_id = challenge->title_id;
@@ -2785,6 +3011,7 @@ private:
             break;
         case Kind::GameReset: game_reset(m); break;
         case Kind::AllPlayersComplete:
+            game_all_complete_ = true; // ==== Enter Challenge ==== the challenge ends by itself: it takes no one in (a game that left it hears this too)
             if (!round_running_) break;
             round_all_complete_ = true;
             if (!round_complete_sent_) { // the others finished first: this game's script has not
@@ -2826,7 +3053,9 @@ private:
             break;
         case Kind::ChallengeLeave:
             if (m.user_id == user_id_) {
+                left_challenge_ = true; // ==== Enter Challenge ==== the server holds this game as one that left (its own Leave Challenge's echo too)
                 if (round_running_ || round_loading_) { // the server took this game out of the round (the Rust port's line)
+                    entering_ = false;
                     std::cout << "ONLINE removed from the challenge\n";
                     events_.push_back({"", nickname_, "You were removed from the challenge (out of sync)."});
                 }
@@ -2852,6 +3081,68 @@ private:
         }
     }
 
+    // ==== challenge proposals ==== ServerMessage ChallengeProposal: a challenge is proposed to this game (BROADCAST, `value` the
+    // milliseconds left to vote), a voter accepted or declined it, it ended unpassed (TIMEOUT: the time ran out, its proposer left,
+    // or it could no longer pass) or by the host's word (OVERRIDDEN), or the server took no proposal from this game (REFUSED,
+    // `value` the reason). One that passes ends with the game's change (GameChange). What the player reads is TU3's: its
+    // Message_GameProposal handler's central messages and log lines (826EA0B8, 826EA258).
+    void proposal_message(const net::ServerMessage& m) {
+        namespace kind = net::challenge_proposal;
+        std::cout << "ONLINE challenge proposal " << int(m.code) << ": " << m.proposal << " (type " << int(m.challenge_type) << " key " << m.challenge_key << ") by " << name_of(m.user_id) << ", "
+                  << m.value << '\n';
+        if (!in_game_) return;
+        const bool open = proposal_ && proposal_->id == m.proposal;
+        switch (m.code) {
+        case kind::BROADCAST: {
+            Proposal heard;
+            heard.id = m.proposal;
+            heard.net_type = m.challenge_type;
+            heard.key = m.challenge_key;
+            heard.proposer = name_of(m.user_id);
+            heard.local = m.user_id == user_id_;
+            heard.voted = heard.local;
+            // the server's time left, never more than a proposal's whole time (a bad value keeps no bar up)
+            heard.deadline = now_ + static_cast<double>(std::min<std::uint64_t>(m.value, kind::VOTE_MS)) / 1000.0;
+            // The place, when this build has it (a game that changes to one it does not have is left: GameChange): only then may
+            // this game accept it.
+            if (map_of(m.challenge_type, m.challenge_key).empty()) {
+            } else if (m.challenge_type == net::challenge::ONLINE_FREE_SKATE) {
+                each_location([&](const District& district, std::string_view name) {
+                    if (heard.name.empty() && free_skate_key(district, name, hash_) == m.challenge_key) heard.name = std::string(name);
+                });
+                if (const std::string title = free_skate_title(heard.name); !title.empty()) heard.title_id = "#" + title;
+            } else if (const ChallengeInfo* challenge = challenge_anywhere(m.challenge_type, m.challenge_key)) {
+                heard.name = challenge->name;
+                heard.title_id = challenge->title_id;
+            }
+            if (heard.local) proposed_at_ = now_; // the server took it: the next one it takes is SPACING_MS later
+            // HOST (user 2026-12-23): no ID_ONLINE_EVENT_CHALLENGE_PROPOSED line for the others; it stood on the bar's own prompt, which says it
+            if (heard.local) proposal_centrals_.push_back({"ID_ONLINE_OVERLAY_CHALLENGE_PROPOSED", "", "Challenge Proposed!"});
+            proposal_ = std::move(heard);
+            break;
+        }
+        case kind::ACCEPT:
+        case kind::DECLINE:
+            if (open) // while this game's own prompt is up another's vote goes to the event log: a central message would stand on the prompt
+                (proposal_vote_open() ? events_ : proposal_centrals_).push_back(m.code == kind::ACCEPT ? Event{"ID_ONLINE_EVENT_PROPOSAL_ACCEPTED", name_of(m.user_id), name_of(m.user_id) + " has accepted the proposal."}
+                                                                    : Event{"", name_of(m.user_id), name_of(m.user_id) + " has declined the proposal."});
+            break;
+        case kind::TIMEOUT:
+        case kind::OVERRIDDEN:
+            if (!open) break;
+            proposal_.reset();
+            if (m.code == kind::TIMEOUT) {
+                events_.push_back({"ID_EVENTLOG_PROPOSAL_FAILURE_1", "", "The proposal has been declined."});
+                events_.push_back({"ID_EVENTLOG_PROPOSAL_FAILURE_2", "", "A new proposal can now be made."});
+            } else {
+                events_.push_back({"ID_EVENTLOG_PROPOSAL_OVERRIDDEN", "", "The host has cancelled the active proposal."});
+            }
+            break;
+        case kind::REFUSED: cannot_propose(static_cast<std::uint8_t>(std::min<std::uint64_t>(m.value, 0xff))); break;
+        default: break;
+        }
+    }
+
     void player_left_round(std::uint64_t user) {
         if (!round_running_) return;
         const auto found = std::find(round_users_.begin(), round_users_.end(), user);
@@ -2867,6 +3158,14 @@ private:
         const bool listed = std::find(m.reset_participants.begin(), m.reset_participants.end(), user_id_) != m.reset_participants.end();
         if (m.code != net::reset::CHALLENGE) challenge_ended_ = false; // ==== online 0.3.6 ==== the host's end was the last challenge's
         if (m.code == net::reset::LOBBY_SKATE) carry_.clear();          // a carried state is the next load's alone
+        // ==== Enter Challenge ==== (the Rust port's online_game_reset) the game's phase; a game that left the challenge waits
+        // through the battle's loads for joiners, which leave it out, until one has it play or the game is back in lobby skate.
+        game_challenge_ = m.code == net::reset::LOAD_CHALLENGE || m.code == net::reset::CHALLENGE;
+        game_all_complete_ = false;
+        if (!game_challenge_ || listed) left_challenge_ = entering_ = false;
+        // ==== challenge proposals ==== the server ends an open proposal before the game leaves lobby skate (OVERRIDDEN); one whose
+        // end went unheard goes with the lobby
+        if (game_challenge_) proposal_.reset();
         switch (m.code) {
         case net::reset::LOAD_CHALLENGE: {
             end_round();
@@ -3218,11 +3517,28 @@ private:
     bool custom_physics_ = false, custom_physics_known_ = false; // ==== custom physics ==== ChallengeOption CUSTOM_PHYSICS (known: the server has the option)
     std::vector<std::uint8_t> carry_; // ChallengeCarry: the state the next Spot Battle loads with
     bool challenge_end_event_ = false;
+    // ==== Enter Challenge ==== (0.3.7) the game's challenge loads or plays (GameReset LoadChallenge / Challenge, until LobbySkate);
+    // every participant completed it (AllPlayersComplete; any reset clears it); this game left it and waits in the lobby; it
+    // asked to enter it again (cleared with left_challenge_).
+    bool game_challenge_ = false, game_all_complete_ = false, left_challenge_ = false, entering_ = false;
     bool test_option_sent_ = false, test_end_sent_ = false; // test aids (test_extended_rounds)
+    // ==== challenge proposals ==== whether the game's host allows them, as the server last said (ChallengeOption PROPOSALS; none: its
+    // server takes no proposals); the proposal open in the game; when the server last took one of this game's (wall_clock);
+    // the popups and central messages still to show
+    std::optional<bool> proposals_allowed_;
+    std::optional<Proposal> proposal_;
+    double proposed_at_ = -1e9;
+    std::vector<std::string> proposal_notices_;
+    std::vector<Event> proposal_centrals_;
+    bool test_propose_sent_ = false, test_toggle_sent_ = false; // test aids (test_proposals)
+    std::uint32_t test_vote_tried_ = 0;
     double round_started_at_ = 0.0;
     std::uint32_t round_session_ = 0; // the GameReset session of the round (Carry names it)
     // The local skater's stream.
     std::vector<net::NetFrame> run_;
+    std::vector<net::NetFrame> round_tick_run_; // a round's run that ended in this displayed frame (send_round_tick)
+    bool facts_waiting_ = false;                // facts queued since the last run or message took them
+    double facts_since_ = 0.0;
     std::vector<net::Bone> last_pose_;
     std::optional<Quat> last_root_;
     std::optional<std::array<float, 8>> local_camera_, last_camera_; // set_local_camera; the one last sent
