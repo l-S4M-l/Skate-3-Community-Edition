@@ -254,7 +254,41 @@ const FaceHairBuilder::Mask* FaceHairBuilder::art(const CasDb& db, FaceHairArt g
     const bool skate1 = game == FaceHairArt::skate1;
     for (int y = skate1 ? 0 : kY0; y < (skate1 ? kSide : kY1); ++y)
         for (int x = skate1 ? 0 : kX0; x < (skate1 ? kSide : kX1); ++x) m[at(x, y)] = coverage(&a.rgba[at(x, y) * 4], &b.rgba[at(x, y) * 4]);
+    if (skate1) masks_.emplace(key + " own", m); // ==== face / hand tattoos ==== on Skate 1's own head map (apply's `painted`)
     return &masks_.emplace(key, skate1 ? skate1_to_skate3(m) : std::move(m)).first->second;
+}
+// How much the worn brows cover the skin: a pale head with them in black against the same head without
+const FaceHairBuilder::Mask* FaceHairBuilder::brows(const CasDb& db, std::uint64_t model, const CasDbMaterial& worn, const Read& read) {
+    const auto head = db.models.find(model);
+    const auto brow = worn.attribute("EyebrowStyle");
+    if (head == db.models.end()) return nullptr;
+    const auto key = "brows " + std::to_string(model) + ' ' + brow + ' ' + worn.attribute("HairlineShadowStyle") + ' ' + worn.attribute("FacialHairStyle");
+    if (const auto i = masks_.find(key); i != masks_.end()) return i->second.empty() ? nullptr : &i->second;
+    Mask m;
+    if (foreign_model_source(model) == CosmeticSource::skate1) {
+        // ==== face / hand tattoos ==== Skate 1 has one pair of brows, painted in the same brown on every head: told by the skin above them.
+        // PROVISIONAL: where they are on its map, by eye.
+        constexpr int x0 = 92, x1 = 242, y0 = 180, y1 = 218;
+        const auto* clean = find_head(db, head->second, {{"SkinTone", "s1:tone0"}, {"FacialHairStyle", "clean shaven"}});
+        const auto haired = clean ? read(diffuse_of(*clean)) : SkateTexture{};
+        if (face_map(haired)) {
+            m.assign(kTexels, 0.f);
+            for (int y = y0; y < y1; ++y)
+                for (int x = x0; x < x1; ++x) m[at(x, y)] = coverage(&haired.rgba[at(x, y0 - 2) * 4], &haired.rgba[at(x, y) * 4]);
+        }
+    } else {
+        const auto* black = find_head(db, head->second, {{"SkinTone", "light"}, {"EyebrowStyle", brow}, {"EyebrowColour", "black"}, {"HairlineShadowColour", "black"},
+                                                         {"HairlineShadowStyle", worn.attribute("HairlineShadowStyle")}, {"FacialHairStyle", worn.attribute("FacialHairStyle")}});
+        const auto haired = black ? read(diffuse_of(*black)) : SkateTexture{};
+        if (face_map(haired))
+            if (const auto pale = bare_head(db, head->second, worn, "light", "black", "black", haired, read); pale && face_map(*pale)) {
+                m.assign(kTexels, 0.f);
+                for (int y = kBrowY0; y < kBrowY1; ++y)
+                    for (int x = kBrowX0; x < kBrowX1; ++x) m[at(x, y)] = coverage(&pale->rgba[at(x, y) * 4], &haired.rgba[at(x, y) * 4]);
+            }
+    }
+    const auto& kept = masks_.emplace(key, std::move(m)).first->second;
+    return kept.empty() ? nullptr : &kept;
 }
 const FaceHairBuilder::Mask* FaceHairBuilder::style(const CasDb& db, const FaceHairStyle& s, const Read& read) {
     const auto* m = art(db, s.art, s.from, read);
@@ -267,10 +301,11 @@ const FaceHairBuilder::Mask* FaceHairBuilder::style(const CasDb& db, const FaceH
 }
 
 std::optional<SkateTexture> FaceHairBuilder::apply(const CasDb& db, std::uint64_t model, std::uint64_t material, const FaceHairLook& look, const Read& read,
-                                                   std::vector<std::pair<std::string, SkateTexture>>& textures) {
+                                                   std::vector<std::pair<std::string, SkateTexture>>& textures, std::optional<SkateTexture>* painted) {
+    if (painted) painted->reset();
     const auto head = db.models.find(model);
     const auto worn = db.materials.find(material);
-    if (look.empty() || head == db.models.end() || worn == db.materials.end()) return std::nullopt;
+    if ((look.empty() && !painted) || head == db.models.end() || worn == db.materials.end()) return std::nullopt;
     const auto channel = [&](std::string_view name) -> SkateTexture* {
         for (auto& [c, t] : textures) if (c == name) return &t;
         return nullptr;
@@ -290,7 +325,7 @@ std::optional<SkateTexture> FaceHairBuilder::apply(const CasDb& db, std::uint64_
         for (std::size_t k = 0; k < 3; ++k) out.rgba[i * 4 + k] = std::uint8_t(std::lround(std::clamp(colour[k] * kShine * (1.25f - .5f * a), 0.f, 1.f) * 255.f));
         out.rgba[i * 4 + 3] = std::uint8_t(std::lround(a * 255.f));
     };
-    bool any = false;
+    bool any = false, beard_out = false, brows_out = false; // (out of the diffuse)
     if (const auto* s = find_face_hair_style(look.style))
         if (const auto* mask = style(db, *s, read)) {
             any = true;
@@ -330,6 +365,7 @@ std::optional<SkateTexture> FaceHairBuilder::apply(const CasDb& db, std::uint64_
         const auto bare = clean ? read(diffuse_of(*clean)) : SkateTexture{};
         if (mask && face_map(bare)) {
             any = true;
+            beard_out = true;
             const auto near_hair = [&](int x, int y) { // (another hairline: only around the beard)
                 for (int dy = -4; dy <= 4; ++dy)
                     for (int dx = -4; dx <= 4; ++dx) {
@@ -349,24 +385,36 @@ std::optional<SkateTexture> FaceHairBuilder::apply(const CasDb& db, std::uint64_
     }
     if (look.brow) {
         const auto& m = worn->second;
-        const auto tone = m.attribute("SkinTone");
-        const auto* black = find_head(db, head->second, {{"SkinTone", "light"}, {"EyebrowStyle", m.attribute("EyebrowStyle")}, {"EyebrowColour", "black"}, {"HairlineShadowColour", "black"},
-                                                         {"HairlineShadowStyle", m.attribute("HairlineShadowStyle")}, {"FacialHairStyle", m.attribute("FacialHairStyle")}});
-        const auto haired = black ? read(diffuse_of(*black)) : SkateTexture{};
-        if (face_map(haired)) {
-            const auto bare = bare_head(db, head->second, m, tone, m.attribute("HairlineShadowColour"), m.attribute("EyebrowColour"), *diffuse, read);
-            const auto pale = bare_head(db, head->second, m, "light", "black", "black", haired, read);
-            if (bare && pale && face_map(*bare) && face_map(*pale)) {
-                any = true;
+        const auto* cover = foreign_model_source(model) == CosmeticSource::skate1 ? nullptr : brows(db, model, m, read); // (the look is for Skate 3's map)
+        if (cover) {
+            const auto bare = bare_head(db, head->second, m, m.attribute("SkinTone"), m.attribute("HairlineShadowColour"), m.attribute("EyebrowColour"), *diffuse, read);
+            if (bare && face_map(*bare)) {
+                any = brows_out = true;
                 for (int y = kBrowY0; y < kBrowY1; ++y)
                     for (int x = kBrowX0; x < kBrowX1; ++x) {
                         const auto i = at(x, y);
-                        const float c = coverage(&pale->rgba[i * 4], &haired.rgba[i * 4]);
+                        const float c = (*cover)[i];
                         if (std::min(1.f, c * kCover) * 255.f + .5f >= float(out.rgba[i * 4 + 3])) paint(i, c, *look.brow); // (not over a coloured beard)
                         for (std::size_t k = 0; k < 3; ++k) diffuse->rgba[i * 4 + k] = bare->rgba[i * 4 + k];
                     }
                 diffuse->original.reset();
             }
+        }
+    }
+    if (painted) { // ==== face / hand tattoos ==== what is still painted in the diffuse (black hair's coverage: the other colours')
+        const auto source = foreign_model_source(model);
+        const auto game = source == CosmeticSource::skate1 ? FaceHairArt::skate1 : source == CosmeticSource::skate2 ? FaceHairArt::skate2 : FaceHairArt::skate3;
+        const auto from = worn->second.attribute("FacialHairStyle"); // (a woman's head has none)
+        const Mask* beard = beard_out || from.empty() || from == "clean shaven" ? nullptr : art(db, game, from, read);
+        if (beard && game == FaceHairArt::skate1) beard = &masks_.at(std::to_string(int(game)) + from + " own");
+        const Mask* brow = brows_out || worn->second.attribute("EyebrowStyle").empty() ? nullptr : brows(db, model, worn->second, read);
+        if (beard || brow) {
+            SkateTexture& hair = painted->emplace();
+            hair.name = "painted_hair";
+            hair.width = hair.height = std::uint32_t(kSide);
+            hair.rgba.assign(kTexels * 4, 0);
+            for (std::size_t i = 0; i < kTexels; ++i)
+                hair.rgba[i * 4 + 3] = std::uint8_t(std::lround(std::min(1.f, kCover * std::max(beard ? (*beard)[i] : 0.f, brow ? (*brow)[i] : 0.f)) * 255.f));
         }
     }
     if (!any) return std::nullopt;

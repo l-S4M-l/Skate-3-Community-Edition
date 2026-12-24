@@ -343,6 +343,10 @@ vec2 s3_projected_dx = vec2(0.0), s3_projected_dy = vec2(0.0); // of the park's 
 // ==== hex colours ==== (HOST) the diffuse map's fetches (tools/generate_character_shader.py) times the part's whole-item tint:
 // bank word 14 (assets native_bank_tint_word: RGBA8, A 255 = on), set by main() before the program runs; white otherwise.
 vec4 s3_host_diffuse_tint = vec4(1.0);
+// ==== face / hand tattoos ==== (HOST) what the part's skin ink chart (assets::cas_ink_chart, on the diffuse's own UVs) multiplies this
+// fragment's skin by, set by main() before the program runs: its square root is in the tint above (every program squares its diffuse), and
+// Subsurface Skin, which squares the raw albedo, takes it as it is.
+vec3 s3_host_skin_ink = vec3(1.0);
 #define s3_diffuse_grad(image,p,dx,dy) (textureGrad(image,(p).xy,dx,dy)*s3_host_diffuse_tint)
 #define s3_diffuse_lod(image,p,lod) (textureLod(image,(p).xy,lod)*s3_host_diffuse_tint)
 // ==== tattoos ==== (HOST, user 2026-12-03: "allow multi tattoo") the i_decal fetches (tools/generate_character_shader.py) with the
@@ -2782,6 +2786,20 @@ void main() {
         s3_host_tattoos=s3_native_texture(m3.w,15);s3_host_tattoo_colours=s3_native_texture(m3.w,19); // ==== tattoos ==== the others' charts
         s3_host_tattoo_dx=dFdx(native_uv2);s3_host_tattoo_dy=dFdy(native_uv2);
         s3_uv_dx=dFdx(inputs[0]);s3_uv_dy=dFdy(inputs[0]);
+        // ==== face / hand tattoos ==== the skin ink chart (bank word 26; 27 its pictures' colours, drawn after the program) covers a window
+        // of the diffuse UVs (words 28..31: from, one over its size) and has a clear margin. (These words are ink in a character's bank
+        // only: a world material's bank has others there.) Its footprint is the diffuse's, taken above: outside every branch.
+        const uint skin_ink=s3_native_texture(m3.w,26);
+        vec2 skin_ink_uv=vec2(-1.0),skin_ink_dx=vec2(0.0),skin_ink_dy=vec2(0.0);
+        if(skin_ink!=0u){
+            const vec4 window=uintBitsToFloat(uvec4(s3_native_word(m3.w,28),s3_native_word(m3.w,29),s3_native_word(m3.w,30),s3_native_word(m3.w,31)));
+            skin_ink_uv=(uv-window.xy)*window.zw;skin_ink_dx=s3_uv_dx.xy*window.zw;skin_ink_dy=s3_uv_dy.xy*window.zw;
+        }
+        const bool skin_inked=all(greaterThan(skin_ink_uv,vec2(0.0)))&&all(lessThan(skin_ink_uv,vec2(1.0)));
+        if(skin_inked){
+            s3_host_skin_ink=textureGrad(sampler2D(textures[nonuniformEXT(skin_ink)],samplers[0]),skin_ink_uv,skin_ink_dx,skin_ink_dy).rgb;
+            s3_host_diffuse_tint.rgb*=sqrt(s3_host_skin_ink);
+        }
         { const vec3 dx=dFdx(world_position),dy=dFdy(world_position),u=s3_frame.park_projected[0].xyz,v=s3_frame.park_projected[1].xyz;
           s3_projected_dx=vec2(dot(u,dx),dot(v,dx));s3_projected_dy=vec2(dot(u,dy),dot(v,dy)); }
         // SkaterPresEntity / CACPresEntity::Update 0x827823D8: `skatepark` while RenderMan+0x34786 (the world's IsSkatePark, the
@@ -2802,6 +2820,15 @@ void main() {
             const float ink_peak=max(ink.r,max(ink.g,ink.b));
             const float brightness=clamp(max(result.r,max(result.g,result.b)),0.0,1.0);
             if(ink_peak>0.0)result.rgb=mix(result.rgb,(ink.rgb/ink_peak)*brightness,ink.a);
+        }
+        if(skin_inked){ // ==== face / hand tattoos ==== the player's pictures among them, the same way
+            const uint skin_ink_colours=s3_native_texture(m3.w,27);
+            if(skin_ink_colours!=0u){
+                const vec4 ink=textureGrad(sampler2D(textures[nonuniformEXT(skin_ink_colours)],samplers[0]),skin_ink_uv,skin_ink_dx,skin_ink_dy);
+                const float ink_peak=max(ink.r,max(ink.g,ink.b));
+                const float brightness=clamp(max(result.r,max(result.g,result.b)),0.0,1.0);
+                if(ink_peak>0.0)result.rgb=mix(result.rgb,(ink.rgb/ink_peak)*brightness,ink.a);
+            }
         }
         if(stamp_zone!=0u&&stamp_zone<=5u&&s3_native_word(m3.w,13)==1u&&!s3_host_stamp_outside){
             // Native lighting can clip the decal's channels independently. Keep
@@ -3168,7 +3195,7 @@ void main() {
     if (host_skin) {
         const vec3 surface = gl_FrontFacing ? n : -n;
         host_skin_normal = m2.y != 0u ? normalize(mix(gl_FrontFacing ? char_n : -char_n, surface, 0.5)) : surface;
-        host_skin_colour = albedo.rgb * albedo.rgb * (exposure * uintBitsToFloat(pc.extra.z) * s3_frame.host_atmos.y);
+        host_skin_colour = albedo.rgb * albedo.rgb * s3_host_skin_ink * (exposure * uintBitsToFloat(pc.extra.z) * s3_frame.host_atmos.y);
         const vec3 sun = host_source_colour(vec3(1.0, 0.95, 0.86), s3_frame.host_sun_temperature) *
                          (0.45 * host_world_shadow(world_position, surface));
         colour = tone_out(host_tone_in(colour) + host_skin_colour * sun * host_skin_response(host_skin_normal, to_camera, dynamic_sun, 0.0));

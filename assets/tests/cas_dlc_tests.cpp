@@ -603,6 +603,19 @@ int main(int argc, char** argv) {
                             check(s7.ensure_loaded() && s7.record.tattoos == two, "skater setups: the swapped-in stacked tattoos load back");
                             check(s7.swap_in(*data, inked_saved) && s7.record.tattoos.empty(),
                                   "skater setups: stacked tattoos are not worn by a skater whose own tattoo is not the one they were worn with");
+                            // ==== face / hand tattoos ==== zones 5 / 6: the save holds none, so a setup's always come with it
+                            const std::string face_host = host + "tattoo\t5\t1\t0.25\t4\t0.002\t0\t00000000deadbee3\ttattoo_cheek\n" +
+                                                          "tattoo\t6\t3\t0\t5\t0\t0.001\t00000000deadbee4\ttattoo_knuckles\n";
+                            const std::vector<cac::Record::Tattoo> ink{{5, 1, {.25f, 4.f, .002f, 0.f}, "tattoo_cheek", "00000000deadbee3"},
+                                                                       {6, 3, {0.f, 5.f, 0.f, .001f}, "tattoo_knuckles", "00000000deadbee4"}};
+                            check(s7.swap_in(*data, face_host) && s7.record.tattoos == ink && s7.saved_host_text() == face_host,
+                                  "skater setups: swapping a setup in wears its face and hand tattoos, and record.txt keeps them");
+                            const auto drawn = s7.record_text(*data, face_host), bare = s7.record_text(*data, host);
+                            check(drawn && drawn->find("stamp\tTattooFace\t00000000deadbee3\t0.25\t4\t0.002\t0\t1\n") != std::string::npos &&
+                                      drawn->find("stamp\tTattooHand\t00000000deadbee4\t0\t5\t0\t0.001\t3\n") != std::string::npos &&
+                                      bare && bare->find("Tattoo") == std::string::npos,
+                                  "skater setups: a setup's preview wears its face and hand tattoos, another's has no such line");
+                            check(s7.swap_in(*data, host) && s7.record.tattoos.empty(), "skater setups: a setup without them wears none");
                         } else check(false, "skater setups: the swap session did not load");
                     }
                 } else check(false, "skater setups: the skater did not load for the setup checks");
