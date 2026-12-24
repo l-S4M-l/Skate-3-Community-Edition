@@ -344,7 +344,11 @@ int main(int argc, char** argv) try {
         for (const auto& row : model.listings.at(0).items) {
             ++at;
             if (row.mission_id == "online:free:freeskate_sksc_hub") school = row.text == u"Skate School" && row.selectable && row.can_travel && row.options.size() == (in_session ? 1u : 2u);
-            if (row.text == u"San Van") san_van = row.children.size() == 2 && row.children[0].text == u"Library" && row.children[0].mission_id == "online:free:skate1_free_z_library";
+            if (row.text == u"San Van") { // with the player's Skate 1, the whole map's row first
+                const std::size_t first = skate1 ? 1 : 0;
+                san_van = row.children.size() == first + 2 && row.children[first].text == u"Library" && row.children[first].mission_id == "online:free:skate1_free_z_library" &&
+                          row.children[first + 1].text == u"Zen" && (!first || row.children[0].mission_id == "online:free:whole_sanvanelonaskate1");
+            }
             if (row.text == u"Skate 3 DLC") wrapper = true;
             if (row.text == u"Maloof Money Cup" && row.children.size() == 1 && row.children[0].mission_id == "online:free:freeskate_dlc_maloof") maloof = at;
             if (row.text == u"Zen Plaza - Empty" && row.children.size() == 1 && row.children[0].text == u"Zen Plaza - Empty" &&
