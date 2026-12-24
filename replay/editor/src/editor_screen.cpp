@@ -1047,13 +1047,18 @@ void EditorScreen::timeline_key(int k) { // ProcessEditTimeLineInput 0x82612C28 
     case 6: end_orbit(); if (mode_ != kPlay) set_mode(kPlay); movie_state(kStartPlaybackReplay); return; // RB: play
     default: break;
     }
-    if (mode_ == kInstantReplay) { // INFERRED (0x82613988): A leaves the instant replay for the edit timeline
+    if (mode_ == kInstantReplay) { // 0x82613988: A leaves the instant replay for the edit timeline
         if (k == 2) {
             end_orbit();
             instant_ = false;
             set_mode(kEditTimeline);
             movie_state(kMainEditMode);
             marker_ = -1;
+            refresh_cursor();
+        } else if (k == 18 || k == 19) { // D-pad left / right, on the press: the key jumps (no markers yet, so the clip's start / end)
+            end_orbit();
+            play_sound(k == 18 ? "FE sound 0xD7C5D294" : "FE sound 0x6845CADE"); // editor_left_marker / editor_right_marker
+            jump_key(k == 18 ? -1 : 1);
             refresh_cursor();
         }
         return;

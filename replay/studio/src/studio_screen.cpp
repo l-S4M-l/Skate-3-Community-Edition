@@ -1003,10 +1003,12 @@ void StudioScreen::handle_pad(const PadState& pad, double seconds) {
     if (pressed(kStart)) popup_ = Popup::help;
     if (pressed(kY)) ui_hidden_ = !ui_hidden_;
     if (pressed(kX)) set_mode(static_cast<CamMode>((static_cast<int>(live_dirty_ ? live_.mode : mode_) + 1) % 6));
-    if (pressed(kDpadLeft) || pressed(kDpadRight)) { // previous / next key
+    if (pressed(kDpadLeft) || pressed(kDpadRight)) { // previous / next key, the clip's start and end among them
         const int d = pressed(kDpadRight) ? 1 : -1;
+        auto stops = all_keys();
+        for (const double end : {project_.in_point(), project_.out_point()}) stops.emplace_back(end, 0u);
         double best = d > 0 ? 1e30 : -1e30;
-        for (const auto& [t, id] : all_keys()) {
+        for (const auto& [t, id] : stops) {
             if (d > 0 && t > t_ + 1e-4 && t < best) best = t;
             if (d < 0 && t < t_ - 1e-4 && t > best) best = t;
         }
