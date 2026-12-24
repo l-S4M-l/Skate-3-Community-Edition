@@ -22,6 +22,18 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PLAYTEST 148180 (2026-12-24, CE main e76dad64; user: "make sure everything finished is in main merge any upstream shi then rebuild
+  playtest just update the notes dont write new ones"). Replaces 303110, which never went out.
+- build-dist\playtest refreshed in place, signed (build-dist\sce-release-148180.sig). Notes since v.0.5.1: build-dist\discord-148180.md (two
+  messages, 303110's text with the additions). Not zipped, nothing pushed.
+- New against 303110: GitHub main 4ff49a74 (Drifty: replay sound at any speed, Graphics Overhaul in the Advanced Editor, skate.Feed's
+  changelog), `hat-bald-spot`, `item-textures`, `idle-brake`, `decal-see-through`. Only HANDOFF.md clashed.
+- It joins servers built as 0.3.9 or 0.3.8 and no other version, as 303110 did.
+- Checked: ctest 277 of 277 on the same commit, launcher tests 310 of 310, the .sig against both exes, both releases' build secrets in the
+  exe. The sign-in probe of that build against local servers: 0.3.9 at once, 0.3.8 on the
+  second try.
+- NOT checked: this exe in a running game (the user was playing), custom textures and the PB ghost in the game (the user wanted the build
+  now), two games together, the official server.
 THE GROUND UNDER A CAR PARK SHOWED THROUGH ITS ROAD PAINT (2026-12-24, branch `decal-see-through` from CE main 88eccd2d, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user, three pictures of DownTown's car park: "bug with decals thell render decals under them it only
   happens with graphics overhaul off"; then "its fixed merge it")
