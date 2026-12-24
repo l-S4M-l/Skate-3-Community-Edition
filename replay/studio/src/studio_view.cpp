@@ -1401,7 +1401,7 @@ void StudioScreen::draw_popup() {
             {"Tab", "hide / show the editor (a clean view)"},
             {"H or ?", "this list"},
             {"Pad", "sticks fly, triggers scrub, RB play, A key, B back, X camera kind"},
-            {"", "Y hide the editor, D-pad left / right keys, up / down lens, Back leave"},
+            {"", "Y hide, Back leave, D-pad up / down lens, left / right keys, clip ends"},
             {"Speed lane", "drag a key up / down for its speed, sideways for its time"},
             {"FX clips", "drag to move or an end to trim; [ / ] start / end at the playhead"},
         }};

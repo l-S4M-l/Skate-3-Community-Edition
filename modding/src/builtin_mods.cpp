@@ -3930,7 +3930,7 @@ struct ModManager::Impl {
     void register_mods_screen() {
         game.settings_changed = false;
         auto& reg = assets::host_settings();
-        reg.screens.clear();
+        std::erase_if(reg.screens, [](const auto& s) { return s.owner == "core:mods"; }); // the game's own pages stay (HDR, Render Video)
         reg.control_rows.clear();
         for (const auto& row : control_rows) reg.control_rows.push_back({"core:controls", row}); // the game's own, mods or not
         assets::HostSettingsScreen list;
@@ -4086,8 +4086,8 @@ struct ModManager::Impl {
                 }
             }
         }
-        reg.screens.push_back(std::move(list));
-        for (auto& s : screens) reg.screens.push_back(std::move(s));
+        screens.insert(screens.begin(), std::move(list));
+        reg.screens.insert(reg.screens.begin(), std::make_move_iterator(screens.begin()), std::make_move_iterator(screens.end()));
         ++reg.revision;
     }
 };

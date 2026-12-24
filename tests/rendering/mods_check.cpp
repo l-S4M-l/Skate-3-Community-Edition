@@ -188,6 +188,15 @@ int main() {
         mm.set_enabled("media-controls", false);
         check(!mm.is_running("media-controls") && read(priv / "mods.txt").find("media-controls") == std::string::npos,
               "switched off again, it stops and mods.txt no longer names it (off is its default)");
+        { // a page of the game's own (Video Settings > HDR) outlives a mod's switch, and the mods' pages are there once
+            auto& all = assets::host_settings();
+            all.screens.push_back({.owner = "core:hdr", .id = "hdr"});
+            const auto pages = all.screens.size();
+            mm.set_enabled("media-controls", true);
+            mm.set_enabled("media-controls", false);
+            check(all.find("core:hdr/hdr") >= 0 && all.find("core:mods/mods") == 0 && all.screens.size() == pages, "the game's own settings pages stay when a mod is switched");
+            all.remove_owner("core:hdr");
+        }
         // ---- Better Party Play's Scoring Boxes row: Off / On, kept in the mod's storage
         {
             const auto boxes = [] {
