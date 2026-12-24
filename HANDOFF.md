@@ -26,14 +26,14 @@ SKATE.REEL LOCKED THE GAME; REPLAYS OF ANOTHER MAP; SOUND INSIDE DEMO FILES (202
   worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "backing out of a replay that was loaded from skate.reel that is a dlc after you
   backout it will just softlock you in the skate.reel", "like cant open a replay from a different location like you can", "can you PLLLEASASE
   pack the sound into the replays", "you can delete them in skate.reel eithere")
-- The lock-up: a question over a pause screen (My Replays' "Go there and watch it?" and its delete question, My Parks' questions) took the
-  place of the screen under it without closing it. That screen stayed open without the pad and kept the game paused, also after the travel and
-  the replay. `show_park_popup` pushes the question over the screen now, and its answer gives the screen back.
+- The lock-up: a message or a question over a pause screen (My Replays' "recorded on X: go there first", its delete question and any "No", My
+  Parks' questions) took the place of the screen under it without closing it. After the answer that screen stayed up without the pad and kept
+  the game paused. `show_park_popup` pushes the popup over the screen now, and its answer gives the screen back.
 - A saved replay of another map asks "Go there and watch it?" and opens once the game is there, as a demo does: from My Replays, Load Replay and
   the Advanced Editor's list. research/DEMO_FILES.md "Load Demo of another map".
 - Every demo file saved from now on holds what its clip sounded like (about 2 MB a minute), so it plays with sound at once. Released builds
   open such a file and skip the sound. research/DEMO_FILES.md "The clip's sound".
-- Checked: `mods_builtin` (on the game's real menu movies: a message, a question and the delete question over My Replays, then leaving; 8 of those
+- Checked: `mods_builtin` (on the game's real menu movies: a message, a question and the delete question over My Replays, then leaving; 7 of those
   checks fail on the old code), `replay_editor_camera_tests` (Load Replay's question and the Advanced Editor's), `demo_file_tests`,
   `replay_sound_tests`. A real two-minute ride with its sound inside read by v.0.5.1's own code: everything else the same.
 - NOT checked: with a pad in a running game, by ear.
