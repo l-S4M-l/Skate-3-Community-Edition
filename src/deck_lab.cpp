@@ -84,7 +84,7 @@ float DeckLab::total_body_mass()const{
     const float paired=odd+even;
     return paired+(i<body_count_?1.f/f(inertias_[i][4]):0.f);
 }
-void accumulate_world_force(BodyWords& body,std::uint32_t inverse_mass_word,Vec3 force,Vec3 point){
+void accumulate_world_force(BodyWords& body,std::uint32_t inverse_mass_word,Vec3 force,Vec3 point,float turn_scale){
     // skate-core point_force.rs accumulate_point_force with an identity basis
     // (grind/board.rs apply_to_deck): scalar force adds, the identity basis
     // product of the arm (multiply, then two fused adds), the native torque
@@ -98,7 +98,7 @@ void accumulate_world_force(BodyWords& body,std::uint32_t inverse_mass_word,Vec3
     constexpr float identity[3][3]{{1.f,0.f,0.f},{0.f,1.f,0.f},{0.f,0.f,1.f}};
     float arm[3];
     for(unsigned i=0;i<3;++i)arm[i]=std::fma(identity[2][i],raw[2],std::fma(identity[1][i],raw[1],identity[0][i]*raw[0]));
-    const float torque[3]{std::fma(-arm[2],force.y,arm[1]*force.z),std::fma(-arm[0],force.z,arm[2]*force.x),std::fma(-arm[1],force.x,arm[0]*force.y)};
+    const float torque[3]{std::fma(-arm[2],force.y,arm[1]*force.z)*turn_scale,std::fma(-arm[0],force.z,arm[2]*force.x)*turn_scale,std::fma(-arm[1],force.x,arm[0]*force.y)*turn_scale};
     const float full[3]{f(body[28]),f(body[29]),f(body[30])},split[3]{f(body[32]),f(body[33]),f(body[34])};
     const float columns[3][3]{{full[0],full[1],full[2]},{full[1],split[1],split[2]},{full[2],split[2],split[0]}};
     for(unsigned i=0;i<3;++i){
@@ -107,7 +107,9 @@ void accumulate_world_force(BodyWords& body,std::uint32_t inverse_mass_word,Vec3
     }
     body[43]=0; // cool_down
 }
-void DeckLab::add_deck_world_force(Vec3 force,Vec3 point){accumulate_world_force(bodies_[deck_index_],inertias_[deck_index_][4],force,point);}
+// ==== skate 1 physics ==== 826593B0 and 8265C9A8 take the lever of force / mass, not of the force: on a 6 kg deck a force turns it a sixth as hard.
+float DeckLab::turn_scale()const{return profile_.skate1_solver?f(inertias_[deck_index_][4]):1.f;}
+void DeckLab::add_deck_world_force(Vec3 force,Vec3 point){accumulate_world_force(bodies_[deck_index_],inertias_[deck_index_][4],force,point,turn_scale());}
 void DeckLab::set_angular_drag(std::size_t index,float drag){if(index>=body_count_)throw std::out_of_range("Board body");inertias_[index][9]=u(drag);}
 float DeckLab::angular_drag(std::size_t index)const{if(index>=body_count_)throw std::out_of_range("Board body");return f(inertias_[index][9]);}
 #if defined(SKATE3_HAS_SKATER_DRIVES)
@@ -628,7 +630,7 @@ float ground_torque_scalar(){
     const float power_of_two=f(static_cast<std::uint32_t>(127+static_cast<std::int32_t>(integral))<<23);
     return (power_of_two*reciprocal_refined(polynomial))*f(0xC0C1999Au);}
 }
-void apply_point_forces(BodyWords& deck,float inverse_mass,std::span<const DeckLab::QueuedPointForce> records,float y_offset){
+void apply_point_forces(BodyWords& deck,float inverse_mass,std::span<const DeckLab::QueuedPointForce> records,float y_offset,float turn_scale){
     if(records.empty())return;
     const Basis basis=body_basis(deck),tensor=world_inverse_inertia(deck);
     G3 force_acc=words3(deck,36),torque_acc=words3(deck,40);
@@ -638,7 +640,7 @@ void apply_point_forces(BodyWords& deck,float inverse_mass,std::span<const DeckL
         force_acc.x+=force.x*inverse_mass;force_acc.y+=force.y*inverse_mass;force_acc.z+=force.z*inverse_mass;
         const G3 arm=gmul(basis,point);
         const G3 torque{std::fma(-arm.z,force.y,arm.y*force.z),std::fma(-arm.x,force.z,arm.z*force.x),std::fma(-arm.y,force.x,arm.x*force.y)};
-        const G3 angular=gmul(tensor,torque);
+        const G3 angular=gmul(tensor,gscale(torque,turn_scale));
         torque_acc.x+=angular.x;torque_acc.y+=angular.y;torque_acc.z+=angular.z;}
     deck[36]=u(force_acc.x);deck[37]=u(force_acc.y);deck[38]=u(force_acc.z);
     deck[40]=u(torque_acc.x);deck[41]=u(torque_acc.y);deck[42]=u(torque_acc.z);deck[43]=0;
@@ -671,7 +673,7 @@ bool DeckLab::queue_force(const QueuedPointForce& entry){
     forces_[force_count_++]=entry;return true;
 }
 // 82C03718 -> 82C037DC per record, on the deck before the shared solve.
-void DeckLab::apply_deck_forces(){apply_point_forces(bodies_[deck_index_],f(inertias_[deck_index_][4]),forces(),force_point_y_offset_);}
+void DeckLab::apply_deck_forces(){apply_point_forces(bodies_[deck_index_],f(inertias_[deck_index_][4]),forces(),force_point_y_offset_,turn_scale());}
 void DeckLab::apply_angular_target(Vec3 v){apply_limited_displacement(bodies_[deck_index_],v);}
 void DeckLab::apply_angular_displacement(Vec3 v){::skate3::research::apply_angular_displacement(bodies_[deck_index_],v);}
 void DeckLab::apply_ground_body_torque(){::skate3::research::apply_ground_body_torque(bodies_[deck_index_]);}

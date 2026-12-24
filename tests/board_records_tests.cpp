@@ -46,6 +46,10 @@ void contact_order_checks(){
         for(std::size_t i=1;i<all.size();++i)count+=(all[i].b.y<-.001f)!=(all[i-1].b.y<-.001f);
         return count;};
     check(switches(false)==1,"Skate 3 takes the contacts triangle by triangle");check(switches(true)>1,"Skate 1 takes them part by part");
+    const auto roll=[&](bool skate1,bool queued){ // 826593B0, 8265C9A8: a push 26 cm under a deck in the air
+        CollisionAsset asset;Triangle t;t.points={Vec3{-9,-50,-9},Vec3{0,-50,9},Vec3{9,-50,-9}};asset.triangles={t};const CollisionWorld world(std::move(asset));auto q=p;q.skate1_solver=skate1;DeckLab lab(q);
+        lab.reset({0,0,0});if(queued)lab.queue_force({15u,{40.f,0,0},{0,-.26f,0}});else lab.add_deck_world_force({40.f,0,0},{0,-.26f,0});lab.tick(world);return f(lab.body()[14]);};
+    for(bool queued:{true,false}){check(roll(false,queued)>1.f,"A push under the deck rolls it");near(roll(true,queued),roll(false,queued)*f(p.inertia[4]),1e-4f,"Skate 1 divides the roll of a force by the deck's mass");}
 }
 BoardSettings fixture(){ // Synthetic dimensions/tuning; no retail tuning defaults.
     BoardSettings s;s.deck_mid_length=.6f;s.wheel_x_distance=.1f;s.truck_z_front=s.truck_z_back=-.05f;s.truck_y=-.06f;s.truck_axis_degrees=0;

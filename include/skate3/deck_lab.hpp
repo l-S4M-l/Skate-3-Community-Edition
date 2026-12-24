@@ -37,7 +37,7 @@ DeckProfile read_deck_profile(const std::filesystem::path&);
 // point_force.rs accumulate_point_force, identity basis): force acceleration
 // 36..38, torque acceleration 40..42, cool-down 43; position 4..6 and the packed
 // world inverse inertia 28..34 are read. `inverse_mass_word` is the inertia word 4.
-void accumulate_world_force(BodyWords& body,std::uint32_t inverse_mass_word,Vec3 force,Vec3 point);
+void accumulate_world_force(BodyWords& body,std::uint32_t inverse_mass_word,Vec3 force,Vec3 point,float turn_scale=1.f);
 // V1 profiles simulate a free deck; V2 profiles simulate all seven board bodies.
 // Host scheduling and conservative broadphase are diagnostic;
 // all contacts, compilation, iterations and integration use explicit candidates.
@@ -311,12 +311,13 @@ private:
     float force_point_y_offset_{};
     ContactMaterialWords standard_wheel_material_{};
     void apply_deck_forces();
+    float turn_scale()const;
 };
 // The body services behind the DeckLab APIs, on raw body words (exposed for the
 // Rust-reference test): 82C03718/82C037DC queue consumer (records in order,
 // inverse mass of the deck, the DeckForceYOffset), 82C07000, 82C075B8, the
 // 82D389DC ground torque and 82C06F58's mass sum.
-void apply_point_forces(BodyWords& deck,float inverse_mass,std::span<const DeckLab::QueuedPointForce> records,float y_offset);
+void apply_point_forces(BodyWords& deck,float inverse_mass,std::span<const DeckLab::QueuedPointForce> records,float y_offset,float turn_scale=1.f);
 void apply_limited_displacement(BodyWords& body,Vec3 requested);
 void apply_angular_displacement(BodyWords& body,Vec3 displacement);
 void apply_ground_body_torque(BodyWords& body);
