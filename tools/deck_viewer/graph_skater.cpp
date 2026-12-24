@@ -327,7 +327,7 @@ struct GraphSkater::Impl {
     float air_time{};
     V4 last_com_to_deck{}; // ==== nate pop ==== this graph tick's Processed752 (the in-update KnownAir reckoning reads it)
     bool last_com_to_deck_valid{}; // false on the first tick and after a reset
-    std::optional<V4> recorded_com_to_deck; // ==== skate 1 physics ==== record_com_to_deck's; empty after a reset
+    std::optional<V4> recorded_com_to_deck; // ==== skate 1 / 2 physics ==== record_com_to_deck's; empty after a reset
     ref::DynamicNormalSettings dynamic_normal_settings;
     ref::BoardDynamicNormal dynamic_normal;
     std::array<V4, 7> previous_velocities{}; // CollisionInfo 82C082B8 history
@@ -787,9 +787,9 @@ std::array<research::PoseWords, 24> GraphSkater::part_physics_frames() const { r
 void GraphSkater::set_skeleton_root(const std::array<std::array<float, 4>, 4>& animation_to_world) {
     impl_->skeleton_root = animation_to_world;
 }
-void GraphSkater::record_com_to_deck(TickOutput& out, const std::array<float, 4>& com, const research::PoseWords& board) { // ==== skate 1 physics ====
+void GraphSkater::record_com_to_deck(TickOutput& out, const std::array<float, 4>& com, const research::PoseWords& board) { // ==== skate 1 / 2 physics ====
     auto& I = *impl_;
-    if (!I.skate1 || !I.skeleton_root) return;
+    if (I.collections->physics_set() == PhysicsSet::skate3 || !I.skeleton_root) return;
     const V4 now = skate1::com_to_deck(*I.skeleton_root, com, {f(board[12]), f(board[13]), f(board[14]), 0.f});
     out.com_to_deck_change = I.recorded_com_to_deck ? sub(now, *I.recorded_com_to_deck) : V4{};
     out.com_to_deck = I.last_com_to_deck = now;
@@ -1367,7 +1367,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
                          local[0] * f(b[4]) + local[1] * f(b[5]) + local[2] * f(b[6]),
                          local[0] * f(b[8]) + local[1] * f(b[9]) + local[2] * f(b[10]), 0.f};
         com_to_deck = ref::add(ref::add(scale(deck_x, in_part[0]), scale(deck_y, in_part[1])), scale(deck_z, in_part[2]));
-        if (I.recorded_com_to_deck) com_to_deck = *I.recorded_com_to_deck; // ==== skate 1 physics ====
+        if (I.recorded_com_to_deck) com_to_deck = *I.recorded_com_to_deck; // ==== skate 1 / 2 physics ====
         // Board-only mode: the animation COM placed on the deck by the same carrier (HOST).
         if (!physical_com) com = ref::add(deck_position, com_to_deck);
     }
@@ -2515,8 +2515,18 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // air came out half a tick late (66 ticks for TU3's 65). Redo this tick's update on this tick's attributes when a gate
     // changed; the graph above has read the first result, as TU3's graph reads the previous tick's reckoning.
     // --host-reckoning-attributes: the previous tick's attributes (the old order).
+    // ==== skate 2 physics ==== In the same order Skate 2 has how far the body is from the board: ProcessData 8298E9B0 takes this tick's clip
+    // pose with the skeleton root of the tick before (8298EDD4, mAnimToBoardPos) and the state's Update reads that (Processed752), so its
+    // update always runs again here. shortcut: without the board offset of a landing (record_com_to_deck has it), a few cm along the body.
+    const bool own_com_to_deck = I.collections->physics_set() == PhysicsSet::skate2 && I.skeleton_root;
+    if (own_com_to_deck) {
+        const V4 now = skate1::com_to_deck(*I.skeleton_root, {f(out.com[0]), f(out.com[1]), f(out.com[2]), 0.f},
+                                           {f(out.parts[0][12]), f(out.parts[0][13]), f(out.parts[0][14]), 0.f});
+        if (ground_in) ground_in->com_to_deck = now;
+        if (I.entry_ground) I.entry_ground->in.com_to_deck = now;
+    }
     if (!I.host_reckoning_attributes && ground_in && ground_before &&
-        ((ground_in->animation_balance == 0.f) != (I.processed.balance == 0.f) || ground_in->prevent_up_behind_board != I.processed.coffin)) {
+        (own_com_to_deck || (ground_in->animation_balance == 0.f) != (I.processed.balance == 0.f) || ground_in->prevent_up_behind_board != I.processed.coffin)) {
         reckoning = ground_before->first;
         I.frames = ground_before->second;
         ground_in->animation_balance = I.processed.balance;

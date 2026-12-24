@@ -22,6 +22,15 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 2 PHYSICS: THE SKATER LEANED INTO WALLS TOO LATE; CORRECTED, NOT BUILT (2026-12-24, branch `s12-skate2`, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; user: "add skate 1 and 2 phyics make no mistakes"; the coordinating session merges)
+- Cause of the higher quarter pipe (1.53 against the port's 1.43 m): not the pump. How far the body is from the board was turned with the board, Skate 2 turns it with the
+  skater's own frame (829A0380, 8298EDD4). `research/SKATE2_PHYSICS.md` row 49 and section 5. Only the Skate 2 set changes.
+- Checked: `graph_skater.cpp` compiles with the project's flags; the new test function run alone on the real data (20.9 degrees by the skater's frame, 10.1 by the board's).
+- NOT checked: no build, no ctest, no stock gate, no game run (the user was playing). Next: those, then `measure.py` on skate2 for `pipe`, `pipe-pump`, `push`, `grind-0.5`.
+- Open: one press of the push gains 0.12 m/s more than the port in its last two ticks (section 5, "One press"). Stock Skate 3 has the same fault as row 49 (section 4, point 5):
+  not touched, the user decides.
+- State: committed on `s12-skate2`, not merged, not pushed.
 SKATE 1 PHYSICS: BUILT, TESTED AND MEASURED; ONE FAULT FOUND AND CORRECTED (2026-12-24, branch `s12-skate1`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate1`; user: "add skate 1 and 2 phyics make no mistakes"; the coordinating session merges)
 - `research/SKATE1_PHYSICS.md`: 100 rows where Skate 1's skating code does something else than Skate 3's, with both addresses; section 5 where each is built, section 7 what
