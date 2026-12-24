@@ -1512,6 +1512,8 @@ ml_online.txt = the `online` map listing).
   own: only Community Edition players with Skate 1). Travel: the world `SanVanelonaSkate1` (main.cpp's online travel); arrival: the
   battle's waiting locator (its Location), the slot by `spawn_location`; round host: `Host::load_skate1` = Party Play's set-up
   (the retail Spot Battle ots_dwtn_10_ol, `skate1::SpotData` over its data, `skate1::spatial`), no flythrough wait.
+  Since 2026-12-23 its nine S.K.A.T.E. games too (net type SKATE, game type 4, on the retail S.K.A.T.E. graph): San Van's part of the
+  S.K.A.T.E. list and of its Select Random. research/SKATE1_COMPETITIVE_MAPS.md "Skate 1's S.K.A.T.E. games".
 - RUN (hidden, a local skate2-server, notes `ce-online-map\online_map_run.ps1`; screenshots `ce-online-map\shots\`): the tabs,
   New San Van free skates, Spot Battle (91 = 32 + 33 New San Van + 26 San Van) with every heading, Hall Of Meat Battle (37), S.K.A.T.E.
   (19), 1-Up (10). `SKATE3_TEST_TELEPORT=600:online:skate1_mp_fp_u1_ownspot_18@0`: travel to SanVanelonaSkate1, a new game as
@@ -2019,6 +2021,21 @@ this game plays as before.
   read back exactly; `custom_items_client`: the connect without / with the ask, no grant from an older server, item messages only
   when granted, an upload in order and paced); the Rust port's `cargo test -p skate2-net` (155: the extension, every limit, a
   plain connection never sent an item message, a bad upload refused and its owner ignored, the cache).
+
+### Custom items shadowban (2026-12-23, branch item-shadowban)
+
+User: "allow us to mark a player to not be allowed to show custom stuff like textures meshes ... incase that there posting crazy" things
+"to the servers and we dont want other players loading there characters". DESIGN, this port's own: a fifth ban on the server's
+moderation panel (Rust port branch `item-shadowban`; `custom-items-shadowbans.json`, an address list like the other shadowbans).
+- **Server.** A marked player's manifest is kept, but everyone else, joiners too, gets an empty one, and a request for what it lists is
+  `ItemUnavailable`. Pack items, characters and the player's own pictures all go by the manifest, so one ban covers them. When the mark
+  comes or goes during a game the others get the manifest as it now shows, then the player's look again. The player is told nothing.
+- **This game.** Pictures and characters were already drawn only from the player's current manifest. A pack item was not: once received it
+  stayed in the database other players' skaters are built from, so a look naming it kept it for the rest of the session.
+  `online_item_withheld` (main.cpp): a received item is drawn only on a player whose manifest lists it now, and a manifest rebuilds its
+  player's skater (`Session::item_message`). An item of this game's own packs still shows on them: this player installed it.
+- **An older build of this game** against such a server: a joiner and anyone who had not received the items never gets them, pictures and
+  characters go at once; pack items it had already received stay until it is restarted.
 
 ## Protocol 20: the Skate 2 Rust port's 0.3.8, hardware IDs (2026-12-16, branch online-038)
 

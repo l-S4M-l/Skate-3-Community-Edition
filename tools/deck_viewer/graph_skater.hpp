@@ -289,9 +289,9 @@ struct Paths {
     std::size_t physics_mode = 0;
     skate3::PhysicsSet physics_set = skate3::PhysicsSet::skate3; // ==== skate 1 / 2 physics ==== fixed for this skater's life (a map load)
 };
-// The stock physics_mode collection keys, in the 82DB1B08 order.
+// The stock physics_mode collection keys, in the 82DB1B08 order; 3, retail's Motorized, is not in the port: Easy.
 inline const char* physics_mode_key(std::size_t index) {
-    static const char* keys[5] = {"easy", "normal", "hardcore", "motorized", "test"};
+    static const char* keys[5] = {"easy", "normal", "hardcore", "easy", "test"};
     return keys[index < 5 ? index : 1];
 }
 

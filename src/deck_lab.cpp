@@ -58,6 +58,7 @@ DeckProfile read_deck_profile(const std::filesystem::path& path){
     p.padding=word();p.maximum_separation=word();p.normal_threshold=word();p.bend=word();p.epsilon=word();p.face_tolerance=word();p.edgeless_tolerance=word();p.world_material={word(),word(),word()};p.iterations=word();
     if(board){BoardSettingsWords w;for(auto& x:w)x=word();p.board=unpack_board_settings(w);}
     if(jump){BoardJumpData d;for(auto& x:d.physics_jump)x=word();for(auto& m:d.modes)for(auto& x:m)x=word();
+        d.modes[3]=d.modes[0]; // retail's Motorized is not in the port: Easy
         if(motion){std::array<std::uint32_t,490> a{};for(auto& x:a)x=word();d.anim_motion_jumping=a;}p.jump=d;}
     if(in.peek()!=std::char_traits<char>::eof()||p.iterations==0||p.iterations>1024||!(f(p.simulation[40])>0)||!std::isfinite(f(p.simulation[40])))throw std::runtime_error("Bad deck profile settings");
     return p;

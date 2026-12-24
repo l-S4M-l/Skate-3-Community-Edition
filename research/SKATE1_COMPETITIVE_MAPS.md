@@ -104,3 +104,27 @@ These online records share the local variants’ attempt locators. The table rec
 | 24 | `ID_LOCATION_MP_FP_U1_OWNSPOT_18` | `ol_fp_u1_ownspot_18` | `Fp_u1_ownspot_18_intro` |
 | 25 | `ID_LOCATION_MP_FP_U1_OWNSPOT_19` | `ol_fp_u1_ownspot19` | `Fp_u1_ownspot_19_intro` |
 | 26 | `ID_LOCATION_MP_FP_U1_OWNSPOT_20` | `ol_fp_u1_ownspot_20` | `Fp_u1_ownspot_20_intro` |
+
+## Skate 1's S.K.A.T.E. games (2026-12-23, branch `skate1-skate`)
+
+User: "add the skate 1 skate challenges". The nine local records under `skate_multi` in `skater.vlt` (class `challenges`, `skate_online` has the same places). The S.K.A.T.E. row of `BackEndState_PartyPlay::mLocations` lists the first eight in this order; the X Games' record is on the disc but only its online twin is in a menu.
+
+| # | Record | Party Play name | Try time | Spots | Area |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `mp_skate_financial_library` | SKATE PLAZA | 12 s | 2 | not on the disc |
+| 2 | `mp_he_a1_skate02` | FINANCIAL PLAZA | 15 s | 2 | not on the disc |
+| 3 | `mp_skate_financial_matrix` | MATRIX PLAZA | 12 s | 1 | yes |
+| 4 | `mp_skate_financial_parkade` | PARKADE | 12 s | 1 | yes |
+| 5 | `mp_skate_suburbs_communitycenter` | COMMUNITY CENTER | 12 s | 1 | yes |
+| 6 | `mp_skate_suburbs_mansion` | PJ'S MANSION | 12 s | 1 | yes |
+| 7 | `mp_skate_suburbs_school` | ELEMENTARY SCHOOL | 12 s | 1 | yes |
+| 8 | `mp_skate_urbanres_artgallery` | ART GALLERY | 12 s | 1 | yes |
+| 9 | `mp_skate_financial_xgames` | X GAMES | 12 s | 1 | yes |
+
+- **RECOVERED, the record:** `SkateAttemptSpawnPoint` (one spawn point), `SkateWaitingLocation` (eight), `SpotVolumes`, `ScoringBoundary` (one volume, the area), `UserAttemptTimeOut` (a float), `NISFlyThroughScene`, `VisualIndicators`. The two areas not on the disc: their ids (`00022fd303e38706`, `000209fd03e38706`) are in neither the hulls (`he_p1_skate02.rx2`, `he_a1_skate02.rx2` hold the spot volumes only) nor the BAM cells.
+- **RECOVERED, the rule for two spots:** the script's `aircompleted` handler (`h_6CED754E35886395`) wants every spot volume entered when the trick lands ("Found an unentered spot volume!"), as TU3's does.
+- **How it runs** (`skate1_party_play.hpp`): Skate 3's own S.K.A.T.E. graph (`Host::skate1_template`: the first placed retail S.K.A.T.E.) with the Skate 1 record over it: SpotVolumes, the area as `ChallengeBoundary` (none where the disc has none), both locators, the try time, the fly-through as the intro's NIS event, the marker with the retail game's look.
+- **HOST, the start box:** Skate 1 starts a try when the skater enters the spot (`wait_to_enter_spot_volume`); TU3 starts it when he leaves `TurnBasedStartVolume`, which Skate 1 has not. `skate1::start_volume` is a 3 m box round the attempt locator (Skate 3's are 1.5 to 6 m; the nearest spot is 6 m off).
+- **Not taken:** `OutOfBoundsTime` (10 s; TU3's rule is used), and the career's S.K.A.T.E. games against pros (`fp_` / `he_p1_skate01` to `15` ...): they are at the Skate Plaza spot, but for `he_u1_skate01`, and this port has no story.
+- **Markers, also for the 26 Spot Battles:** none was drawn. `SpotData` gave a plain table with the marker's bytes, and a plain table loses them in the script (only a typed item keeps them). Now the retail game's own item is copied and moved to Skate 1's locator.
+- `skate3_district_check --skate1-spot-battles <Skate_1.iso>` lists them after the Spot Battles.

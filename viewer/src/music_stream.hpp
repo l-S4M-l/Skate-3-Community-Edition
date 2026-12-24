@@ -354,6 +354,7 @@ private:
         vu_.store(static_cast<float>((std::sqrt(square_l / kFrames) + std::sqrt(square_r / kFrames)) * 0.2), std::memory_order_relaxed);
     }
     void run() {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); // (as the audio engine's output thread)
         while (running_.load()) {
             for (auto& b : buffers_) {
                 if (!(b.header.dwFlags & WHDR_DONE)) continue;

@@ -23,7 +23,7 @@ sky	s:Red Night.exr
 sky_brightness	n:-6
 sky_lighting	b:1
 sky_rotation	n:0
-street_lamps	s:on
+street_lamps	s:auto
 subsurface_skin	b:1
 sun_ray_strength	n:5
 sun_rays	b:0

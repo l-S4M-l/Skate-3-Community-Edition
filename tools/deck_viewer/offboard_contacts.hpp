@@ -61,6 +61,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <span>
@@ -1294,8 +1295,22 @@ public:
     std::vector<std::size_t> line_candidates_mesh_walk(const Vector3& start, const Vector3& end, float radius) const;
     // ZIP hierarchy results in canonical mesh order.
     std::vector<std::size_t> candidate_mesh_indices(const std::optional<Bounds>& bounds) const;
-    // ==== no invisible walls ==== HOST: triangle `index` is a map-edge wall the player switched off (the queries leave it out)
+    // ==== world DMOs ==== HOST: the street objects a world copy holds at its end, each solid only while it is spawned (TU3's queries see
+    // the DMOPool, so an object that is not spawned is not there). `first`: its first triangle, ascending, up to the next one's.
+    struct StreetObject {
+        std::uint32_t first{};
+        std::uint64_t id{};
+        bool off{true};
+    };
+    void set_street_objects(std::vector<StreetObject> objects) { street_objects_ = std::move(objects); }
+    template <class Spawned>
+    void show_street_objects(Spawned&& spawned) { for (StreetObject& o : street_objects_) o.off = !spawned(o.id); }
+    // The triangles the queries leave out: a street object's that is not spawned, and (==== no invisible walls ====, HOST) a map-edge
+    // wall's while the player has them switched off
     bool switched_off(std::size_t index) const {
+        if (!street_objects_.empty() && index >= street_objects_.front().first)
+            return std::prev(std::upper_bound(street_objects_.begin(), street_objects_.end(), index,
+                                              [](std::size_t i, const StreetObject& o) { return i < o.first; }))->off;
         return !metadata_.invisible_walls.empty() && invisible_walls_off.load(std::memory_order_relaxed) &&
                std::binary_search(metadata_.invisible_walls.begin(), metadata_.invisible_walls.end(), static_cast<std::uint32_t>(index));
     }
@@ -1315,6 +1330,7 @@ private:
     std::vector<std::pair<std::size_t, std::size_t>> candidate_ranges(const std::optional<Bounds>& bounds) const;
     std::vector<WorldTriangle> triangles_;
     std::vector<Bounds> triangle_bounds_;
+    std::vector<StreetObject> street_objects_;
     QueryMetadata metadata_;
     float maximum_fatness_{};        // static triangles: fatness 0
     float maximum_triangle_margin_{};
@@ -1342,7 +1358,8 @@ private:
 // group -1, no rejection, geometry 0, identity transforms, no authored static edges, island
 // flags 0. Throws like the Rust Err for an invalid triangle (triangle_from_volume 82AC75B8 rejects it), unless `invalid` is given:
 // then such triangles are left out and counted there (HOST: for the host's world copies, whose park / DMO soups are not retail RWCM).
-BoardWorld retail_collision_world(const CollisionAsset& asset, std::size_t* invalid = nullptr);
+// `objects`: their `first` are source triangles, ascending; the built world gets them with the left-out triangles taken off.
+BoardWorld retail_collision_world(const CollisionAsset& asset, std::size_t* invalid = nullptr, std::vector<BoardWorld::StreetObject> objects = {});
 // HOST (frame rate, dmo-frame-drops 2026-11-17): renumbers the `mesh` ids (cluster 0) of triangles [first, end) so that
 // retail_collision_world makes their query meshes at most `max_triangles` consecutive triangles whose bounds stay within `max_extent` on
 // every axis, starting a new one wherever the source (mesh, cluster, group) changes. Meant for the triangle soups appended to a world

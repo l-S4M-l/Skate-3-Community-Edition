@@ -126,7 +126,16 @@ inline constexpr std::uint32_t water_horizon = 1u << 28;
 // only (bit 29 is a board part otherwise): map.frag shades it with host_ocean_colour instead of the pools' host_water_colour.
 inline constexpr std::uint32_t water_ocean = 1u << 29;
 inline constexpr std::uint32_t actor_slot_shift = 16;
+// HOST (Foliage Season, research/modding/FOLIAGE_SEASON.md): what a world material grows (render::plant_kind) in bits 16..17, the low bits of
+// the look-slot byte: only colorize materials (actors) have a slot, so look_slot reads those two as a slot on them alone.
+inline constexpr std::uint32_t plant_shift = 16, plant_mask = 3u << plant_shift;
+inline constexpr std::uint32_t look_slot(std::uint32_t flags) { return (flags & colorize ? flags : flags & ~plant_mask) >> actor_slot_shift & 255u; }
 } // namespace visual_material_flags
+
+// HOST (Foliage Season): what a retail material grows, told by its diffuse texture's name (Skate 1's, 2's and 3's plants are named; a tree
+// effect alone also draws gates, lamps and wires). card: alpha-tested, or one of the tree effects; an opaque part of a tree is its wood.
+enum class Plant : std::uint32_t { none = 0, leafy = 1, evergreen = 2, wood = 3 }; // map.frag PLANT_*
+Plant plant_kind(std::string_view diffuse, bool card, bool tree_effect);
 
 // ==== squeeze ==== (research/PERFORMANCE.md section 24) a plain world material, what map.frag's s3_slim build takes for granted: drawn by its
 // game's own program with a lightmap, not blended, none of the flags, families and vertex layouts that build leaves out. An alpha-tested one is

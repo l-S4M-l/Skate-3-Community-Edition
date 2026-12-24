@@ -147,7 +147,8 @@ void collect_team_slot(unsigned slot, const SaveTeamData::Slot&, ProfileSave&);
 // team screens) read and write the real save:
 //   new_profile    ProfileData mNewProfile (+104): 1 on a new profile, cleared once the game root flow starts
 //                  (StateGameRootFlow::EnterImpl 8270ACD0); a save without ProfileData (the port's skeleton) counts as new
-//   difficulty     Settings +180 (0 Easy, 1 Normal, 2 Hardcore): the welcome difficulty handler 82609D38
+//   difficulty     Settings +180 (0 Easy, 1 Normal, 2 Hardcore; a saved 3, retail's Motorized, reads as Easy): the welcome
+//                  difficulty handler 82609D38
 //   camera_height  Settings +188 (0 low, 1 high): the welcome camera handler 82609BA0
 //   player_name    ProfileData name (+40): keyboard callback 82710760 -> Reset 825009F0 -> SetProfileName 82500BC8 (at most 31
 //                  characters; also written as team member 0's name)

@@ -3,7 +3,8 @@
 layout(set = 0, binding = 0) uniform texture2D images[];
 layout(set = 0, binding = 1) uniform sampler image_samplers[2];
 // text / glow: the HOST HUD colour picker's colours (render::ui_palette, render/ui.hpp).
-layout(push_constant) uniform UiPush { uint sampler_id; uint pad0; uint pad1; uint pad2; vec4 text; vec4 glow; } pc;
+// hdr_scale: ==== hdr ==== the HUD's brightness (0: HDR off, the colour as it is).
+layout(push_constant) uniform UiPush { uint sampler_id; float hdr_scale; uint pad1; uint pad2; vec4 text; vec4 glow; } pc;
 layout(location = 0) in vec2 uv;
 layout(location = 1) in vec4 colour;
 layout(location = 2) flat in uint texture_id;
@@ -31,5 +32,6 @@ void main() {
     const uint image_index = untextured ? 0u : (texture_id & ~0x78000000u) + 1u;
     vec4 c = texture(sampler2D(images[nonuniformEXT(image_index)], image_samplers[pc.sampler_id]), uv) * colour;
     if ((flags & 0x40000000u) != 0u) c.rgb = recolour(c.rgb, flags);
+    if (pc.hdr_scale > 0.0) c.rgb *= pc.hdr_scale;
     out_colour = c;
 }

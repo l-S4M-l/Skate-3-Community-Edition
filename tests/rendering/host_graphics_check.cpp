@@ -351,6 +351,23 @@ int main() {
         std::cout << "    night: auto scale " << dark.auto_scale << ", sun " << dark.sun[0] << ", light level " << level(dark) << '\n';
         check(dark.auto_scale == 1.f && dark.sun[0] == 0.f, "a night sky keeps its own (dark) level and has no sun");
         check(level(dark) < 0.1f && level(flat) == 1.f, "a night sky darkens the scene's light (level < 10 %); a sky at day level leaves it");
+        { // Street Lamps Auto (user, 2026-12-23: "the toggle auto for the lights dont work they just stay on"): fully lit under any sky,
+            // a sunny one too, as soon as Sky Brightness was two steps down (a grey day)
+            const auto lit = [](const assets::PreparedSky& s, int brightness, int mode, bool shown = true) {
+                render::HostLighting l;
+                l.sky = true; l.sky_median = s.median; l.sky_scale = s.auto_scale * std::exp2(static_cast<float>(brightness)); l.street_lamps = mode;
+                return render::host_lamp_strength(l, shown);
+            };
+            check(lit(flat, 0, 1) == 0.f && lit(flat, -1, 1) == 0.f && lit(flat, -2, 1) == 0.f, "Street Lamps Auto: off by day, also with Sky Brightness at -2");
+            assets::HdrImage dim_day = uniform; // a day picture a little under the day level, as the shipped Sunny Day: no lamp is sent at all
+            for (float& v : dim_day.rgb) v = .3f;
+            check(lit(assets::prepare_sky(dim_day, "dim day"), -2, 1) == 0.f, "Auto: off at -2 under a day picture darker than the day level too");
+            check(lit(flat, -3, 1) > 0.5f && lit(flat, -4, 1) == 1.f && lit(flat, -8, 1) == 1.f && lit(dark, 0, 1) == 1.f, "Auto: on at dusk (-3), fully lit at night");
+            check(lit(flat, -8, 1, false) == 0.f, "Auto: off under the game's own sky");
+            bool fixed = true;
+            for (const int brightness : {-8, -3, 0, 2}) fixed &= lit(flat, brightness, 2) == 1.f && lit(flat, brightness, 0) == 0.f;
+            check(fixed && lit(flat, 0, 2, false) == 1.f, "On is always on, Off always off");
+        }
         { // Dynamic Lighting + Skate 2's fog (San Vanelona) under the night sky: map.frag PS_Fog_Bloom_Tone adds the fog in linear light.
             // Off: the whole fogged result takes the sky tint (t^2). On: the surface light is already the night's, so the fog must take
             // t^2 too, or a daylight fog veils the night walls pale blue-grey (2026-11-30). Tone curve ~ sqrt here; a neutral light tint.

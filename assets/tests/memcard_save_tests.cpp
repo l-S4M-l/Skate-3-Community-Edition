@@ -257,6 +257,9 @@ void check_skeleton() {
         if (back.new_profile || back.difficulty != 0 || back.camera_height != 1 || back.player_name != "Port Player" ||
             back.team_name != "Port Team" || back.team_logo != p.team_logo || !startup.dirty())
             throw std::runtime_error("startup: answers did not read back");
+        p.difficulty = 3; // retail's Motorized, which the port does not have
+        save_hooks::write_startup_profile(p, startup);
+        if (save_hooks::read_startup_profile(startup).difficulty != 0) throw std::runtime_error("startup: a saved Motorized is not Easy");
         const auto& profile_leaves = startup.group(0xE9F3BBB9u)->children;
         if (profile_leaves.size() != 2 || profile_leaves[0].tag != kSaveSettingsTag || profile_leaves[1].tag != kSaveProfileDataTag)
             throw std::runtime_error("startup: profile leaves not in loader order");

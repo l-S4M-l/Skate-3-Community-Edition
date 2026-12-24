@@ -312,7 +312,8 @@ public:
     // ==== Skate 1 Spot Battles ==== In place of load(), one of Skate 1's own Spot Battles in San Van (online_play ChallengeInfo::skate1,
     // "skate1_<id>"): as Party Play runs it (party_play_host.hpp), the retail Spot Battle (ots_dwtn_10_ol: TU3's graph) with the
     // battle's own data over it (skate1::SpotData: its rounds, turn time, attempt / waiting locators, score boxes, indicators) and its
-    // volumes and locators (skate1::spatial). scene_length stays unset: the flythrough is not waited out.
+    // volumes and locators (skate1::spatial). scene_length stays unset: the flythrough is not waited out. Skate 1's S.K.A.T.E. games run
+    // the same way on the retail S.K.A.T.E. (Host::skate1_template).
     bool load_skate1(const std::filesystem::path& db_big, const std::vector<std::filesystem::path>& dlc_bigs, const std::string& challenge) {
         skate1_waiting_.clear();
         skate2_own_ = false; cut_.reset();
@@ -323,12 +324,7 @@ public:
             }
             const auto battle = party_play::skate1::load(std::string_view(challenge).substr(party_play::skate1::prefix.size()));
             db_ = std::make_unique<sm::ChallengeDatabase>(db_big, dlc_bigs);
-            const auto found = db_->challenge("ots_dwtn_10_ol");
-            if (!found || found->type != 53 || found->graph != "spot_battle") {
-                error = "a Skate 1 Spot Battle runs on the retail Spot Battle graph (ots_dwtn_10_ol), not found in db.big";
-                return false;
-            }
-            challenge_ = *found;
+            challenge_ = party_play::Host::skate1_template(*db_, battle);
             index_ = party_play::skate1::spatial(battle);
             self_ = std::make_shared<party_play::skate1::SpotData>(db_->data(challenge_), battle);
             cumulative_ = cumulative_of(self_); // ==== demo files v2 ====
@@ -340,8 +336,9 @@ public:
             challenge_.start_locator = battle.attempt_locator;
             challenge_.world = std::string(sa::kSkate1WorldStem);
             skate1_waiting_ = battle.observer_locator; // ==== Skate 1 Spot Battles ==== the sync points' place (resume_sync)
-            log.push_back("ONLINE_CHALLENGE " + challenge + " (Skate 1, San Van) runs on the retail Spot Battle: " + std::to_string(*battle.rounds) +
-                          " rounds, " + std::to_string(*battle.time_limit) + " seconds a turn");
+            log.push_back("ONLINE_CHALLENGE " + challenge + " (Skate 1, San Van) runs on the retail " +
+                          (battle.skate ? std::string("S.K.A.T.E.: ") : "Spot Battle: " + std::to_string(*battle.rounds) + " rounds, ") +
+                          std::to_string(*battle.time_limit) + " seconds a turn");
             loaded_ = true;
             return true;
         } catch (const std::exception& e) {

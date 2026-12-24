@@ -167,7 +167,7 @@ StartupProfile read_startup_profile(const ProfileSave& save) {
     StartupProfile p;
     if (const auto* settings = save.leaf(save_tag::profile_group, kSaveSettingsTag)) {
         const auto s = decode_save_settings(*settings);
-        p.difficulty = s.difficulty;
+        p.difficulty = s.difficulty == 3 ? 0 : s.difficulty; // retail's Motorized is not in the port: Easy
         p.camera_height = s.camera_height;
     }
     if (const auto* data = save.leaf(save_tag::profile_group, kSaveProfileDataTag)) {

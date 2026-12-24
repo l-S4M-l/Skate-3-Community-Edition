@@ -59,7 +59,7 @@ struct SaveSettings : SaveLeafRest {
     std::int32_t units = 1;                          // +168 0 metric, 1 imperial
     std::uint8_t unknown172 = 1;                     // +172 NF
     std::int32_t unknown176 = 0;                     // +176 NF
-    std::int32_t difficulty = 1;                     // +180 0 Easy, 1 Normal, 2 Hardcore, 3 Motorized (the port plays Easy = 0)
+    std::int32_t difficulty = 1;                     // +180 0 Easy, 1 Normal, 2 Hardcore, 3 Motorized (not in the port: Easy)
     std::int32_t hom_mode = 0;                       // +184 Hall of Meat mode option 0 / 1
     std::int32_t camera_height = 0;                  // +188 0 low, 1 high
     bool invert_y = false, invert_x = false;         // +192 +193 off-board camera

@@ -119,7 +119,7 @@ struct StockSettings {
         // ==== skate 1 / 2 physics ==== the curve above starts at this speed in Skate 1 and 2
         if (d.physics_set() != PhysicsSet::skate3) a.landing_angle_from = d.own().real("physics_wipeout", "default", "MinSpeedBeforeCaringAboutLandingWipeout");
         s.requests.lean_contact_y = w("Wipeout_GroundLeanContactYThresh");
-        static constexpr std::array<const char*, 5> mode_keys{"easy", "normal", "hardcore", "motorized", "test"};
+        static constexpr std::array<const char*, 5> mode_keys{"easy", "normal", "hardcore", "easy", "test"}; // 3: no Motorized, Easy
         for (std::size_t i = 0; i < 5; ++i) {
             auto& m = s.modes[i];
             m.check_squash = d.boolean("physics_mode", mode_keys[i], "Hash_CC890A3BDCF6290A");

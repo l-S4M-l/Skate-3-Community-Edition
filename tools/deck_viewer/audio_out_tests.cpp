@@ -3,6 +3,7 @@
 // Checked: its buffers reach the device; begin_paced takes the stream off it (a reset, then nothing more on the device); the paced
 // track is the ramp with no frame lost or repeated, exactly as long as was asked; end_paced puts the stream back on the device.
 #include "../../viewer/src/audio_device.hpp"
+#include "../../viewer/src/rwac/audio_engine.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -49,13 +50,55 @@ void play_one() { // the device finishes its oldest buffer
     queue.erase(queue.begin());
     h->dwFlags = (h->dwFlags & ~DWORD(WHDR_INQUEUE)) | WHDR_DONE;
 }
+std::atomic<bool> in_front{true};
+std::size_t queued() { std::lock_guard lock(m); return queue.size(); }
 } // namespace fake
+
+// The audio engine's own output: in front it keeps 8 blocks (43 ms) queued, as ever; tabbed out enough for a device that takes sound in
+// bites of 60 ms (Windows does, at times: 8 blocks left 17 ms of silence in each), and 8 again back in front.
+static void engine_queue() {
+    constexpr std::size_t kBite = 12; // 60 ms of 256-frame blocks, rounded up
+    const auto settles_at = [](std::size_t blocks) {
+        for (int i = 0; i < 200 && fake::queued() != blocks; ++i) Sleep(5);
+        Sleep(50);
+        return fake::queued() == blocks;
+    };
+    auto& engine = audio::rwac::AudioEngine::get();
+    engine.start_output();
+    expect(settles_at(8), "in front the engine queues 8 blocks (" + std::to_string(fake::queued()) + ")");
+    fake::in_front = false;
+    for (int bite = 0; bite < 5; ++bite) {
+        expect(settles_at(16), "tabbed out the engine queues 16 blocks (" + std::to_string(fake::queued()) + ")");
+        expect(fake::queued() >= kBite, "a 60 ms bite finds 60 ms of sound");
+        for (std::size_t i = 0; i < kBite; ++i) fake::play_one();
+    }
+    expect(settles_at(16), "the engine fills its queue again");
+    { // a render that begins tabbed out keeps that queue to its end, though the game comes to the front meanwhile
+        std::vector<std::int16_t> track;
+        auto& out = audio::AudioOut::get();
+        expect(out.begin_paced(), "pacing begins on the engine's stream");
+        fake::in_front = true;
+        expect(out.tabbed_out(), "the queue's length does not change while a render mixes");
+        expect(settles_at(0), "the engine is off the device while a render mixes");
+        for (int i = 0; i < 20; ++i) out.advance(800, track);
+        out.end_paced(&track);
+        expect(track.size() == 20 * 800 * 2, "the engine's paced track is as long as asked");
+        fake::in_front = false;
+        expect(settles_at(16), "after the render the engine is back on the device");
+    }
+    fake::in_front = true;
+    for (int i = 0; i < 16; ++i) fake::play_one(); // (what was queued tabbed out plays on: no gap)
+    expect(settles_at(8), "back in front the queue is 8 blocks again (" + std::to_string(fake::queued()) + ")");
+    engine.stop();
+    expect(fake::queued() == 0, "the engine's output stops");
+}
 
 int main() {
     auto& out = audio::AudioOut::get();
     audio::DeviceApi api;
     api.open = fake::open; api.prepare = fake::prepare; api.unprepare = fake::unprepare; api.write = fake::write;
     api.reset = fake::reset; api.close = fake::close; api.position = fake::position;
+    api.process_in_front = [] { return fake::in_front ? GetCurrentProcessId() : DWORD{0}; };
     out.use_device_api(api);
     expect(!out.virtual_output(), "the default output is the device");
 
@@ -134,6 +177,7 @@ int main() {
     s3_waveOutReset(stream);
     for (auto& b : buffers) s3_waveOutUnprepareHeader(stream, &b.header, sizeof(b.header));
     expect(s3_waveOutClose(stream) == MMSYSERR_NOERROR && fake::closes == 1, "the stream closes on the device");
+    engine_queue();
     std::printf(failures ? "audio out tests FAILED\n" : "audio out tests passed\n");
     return failures ? 1 : 0;
 }

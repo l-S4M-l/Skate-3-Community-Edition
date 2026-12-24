@@ -132,6 +132,9 @@ const std::uint32_t blur_vert_spv[] =
 const std::uint32_t bloom_frag_spv[] =
 #include "bloom.frag.spv.inc"
     ;
+const std::uint32_t hdr_output_frag_spv[] = // ==== hdr ====
+#include "hdr_output.frag.spv.inc"
+    ;
 const std::uint32_t paint_emission_frag_spv[] =
 #include "paint_emission.frag.spv.inc"
     ;
@@ -871,6 +874,48 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     bool swapchain_readable = false;      // transfer-source swapchain: Capture::window
     bool surface_capabilities2 = false;   // VK_KHR_get_surface_capabilities2 enabled (instance)
     bool full_screen_exclusive = false;   // VK_EXT_full_screen_exclusive enabled: swapchains say DISALLOWED
+    // ==== hdr ==== (render/hdr.hpp, research/HDR_OUTPUT.md) With HDR on the scene is drawn as ever (8 bits, the same pipelines); its last
+    // colour step writes to a 16-bit image instead of cutting off at white, and every pass after it runs on this second set of images,
+    // pipelines and descriptor sets, swapped in for the ordinary ones until the frame is recorded (swap_hdr). `out` is the window's
+    // picture; hdr_output.frag turns it into the HDR10 swapchain's signal. Off: none of it exists.
+    static constexpr VkFormat hdr_format = VK_FORMAT_R16G16B16A16_SFLOAT;
+    struct HdrPost {
+        std::array<VkImage, 3> images{}; // the picture; in the place of blur_images[0]; of blur_images[1]
+        std::array<VkDeviceMemory, 3> memory{};
+        std::array<VkImageView, 3> views{};
+        std::array<VkImage, 3> park_images{};
+        std::array<VkDeviceMemory, 3> park_memory{};
+        std::array<VkImageView, 3> park_views{};
+        VkImage out = VK_NULL_HANDLE;
+        VkDeviceMemory out_memory = VK_NULL_HANDLE;
+        VkImageView out_view = VK_NULL_HANDLE;
+        VkDescriptorPool pool = VK_NULL_HANDLE;
+        std::array<VkDescriptorSet, 2> blur_sets{};
+        std::array<VkDescriptorSet, 5> park_sets{};
+        VkDescriptorSet present_set = VK_NULL_HANDLE, masked_blur_set = VK_NULL_HANDLE, fisheye_set = VK_NULL_HANDLE, replay_fx_set = VK_NULL_HANDLE,
+                        output_set = VK_NULL_HANDLE;
+        VkPipeline composite = VK_NULL_HANDLE, paint_bloom = VK_NULL_HANDLE, park_post = VK_NULL_HANDLE, park_edge = VK_NULL_HANDLE, blur = VK_NULL_HANDLE,
+                   masked_blur = VK_NULL_HANDLE, fisheye = VK_NULL_HANDLE, replay_fx = VK_NULL_HANDLE, bone = VK_NULL_HANDLE, output = VK_NULL_HANDLE;
+        VkFormat output_format = VK_FORMAT_UNDEFINED;
+    } hdr;
+    HdrSettings hdr_settings = options.hdr;
+    ScreenHdr hdr_screen;
+    ScreenWatch hdr_watch;
+    bool hdr_ask = false; // the settings changed: decide again at the next frame
+    std::chrono::steady_clock::time_point hdr_asked{}; // HDR wanted but not offered by the driver: asked again
+    bool swapchain_colour_spaces = false; // VK_EXT_swapchain_colorspace enabled (instance)
+    PFN_vkSetHdrMetadataEXT set_hdr_metadata = nullptr;
+    bool hdr_on = false;        // the swapchain is HDR10
+    bool hdr_now = false;       // this frame is drawn in HDR (not a photo's or a screenshot's: those are the SDR picture)
+    bool hdr_swapped = false;
+    std::chrono::steady_clock::time_point hdr_test_until{}; // the peak test squares show until then
+    // HOST diagnostic: SKATE3_HDR_DUMP=<file>, the HDR10 swapchain image of a screenshot's frame (which stays HDR then: the PNG is that picture
+    // cut off at white)
+    Buffer hdr_dump;
+    static bool hdr_dump_asked() {
+        static const bool asked = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_HDR_DUMP") == 0 && v && *v; std::free(v); return on; }();
+        return asked;
+    }
     VkDescriptorSet present_set = VK_NULL_HANDLE; // from blur_pool
     VkPipeline present_pipeline = VK_NULL_HANDLE;
     VkFormat present_format = VK_FORMAT_UNDEFINED;
@@ -2405,6 +2450,11 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                 return std::strcmp(e.extensionName, VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME) == 0;
             });
             if (surface_capabilities2) extensions.push_back(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
+            // ==== hdr ==== the surface formats of an HDR screen are listed only with this (the SDR ones stay as they are)
+            swapchain_colour_spaces = std::any_of(available.begin(), available.end(), [](const VkExtensionProperties& e) {
+                return std::strcmp(e.extensionName, VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME) == 0;
+            });
+            if (swapchain_colour_spaces) extensions.push_back(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME);
         }
         std::vector<const char*> layers;
         if (options.validation) {
@@ -2793,6 +2843,14 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             }
             std::cout << "PIPELINE_LIBRARIES " << (why ? why : "on") << '\n';
         }
+        const bool hdr_metadata = swapchain_colour_spaces && [&] { // ==== hdr ====
+            std::uint32_t n = 0;
+            vkEnumerateDeviceExtensionProperties(physical, nullptr, &n, nullptr);
+            std::vector<VkExtensionProperties> have(n);
+            vkEnumerateDeviceExtensionProperties(physical, nullptr, &n, have.data());
+            return std::any_of(have.begin(), have.end(), [](const VkExtensionProperties& e) { return std::strcmp(e.extensionName, VK_EXT_HDR_METADATA_EXTENSION_NAME) == 0; });
+        }();
+        if (hdr_metadata) device_extensions.push_back(VK_EXT_HDR_METADATA_EXTENSION_NAME);
         VkDeviceCreateInfo info{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
         info.pNext = &enabled;
         info.queueCreateInfoCount = 1;
@@ -2805,6 +2863,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         check(device_made, "vkCreateDevice");
         load_vulkan(device); // ==== vulkan 1.2 ====
         vkGetDeviceQueue(device, queue_family, 0, &queue);
+        if (hdr_metadata) set_hdr_metadata = reinterpret_cast<PFN_vkSetHdrMetadataEXT>(vkGetDeviceProcAddr(device, "vkSetHdrMetadataEXT")); // ==== hdr ====
         if (checkpoints) {
             cmd_set_checkpoint = reinterpret_cast<PFN_vkCmdSetCheckpointNV>(vkGetDeviceProcAddr(device, "vkCmdSetCheckpointNV"));
             get_checkpoint_data = reinterpret_cast<PFN_vkGetQueueCheckpointDataNV>(vkGetDeviceProcAddr(device, "vkGetQueueCheckpointDataNV"));
@@ -3106,6 +3165,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         for (VkImageView v : image_views) vkDestroyImageView(device, v, nullptr);
         image_views.clear();
         images.clear();
+        destroy_image(hdr.out, hdr.out_memory, hdr.out_view); // ==== hdr ==== the window's picture
     }
 
     // ---- ==== TAS tools ==== (HOST) UI straight into a swapchain image, and the second window ("Pop out")
@@ -3180,6 +3240,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             for (const UiBatch& batch : ui.batches) {
                 struct { std::uint32_t sampler_id, pad[3]; float palette[8]; } ui_push{batch.wrapped ? 1u : 0u, {}, {}};
                 for (std::size_t k = 0; k < 8; ++k) ui_push.palette[k] = ui_palette()[k];
+                if (format == hdr_format) ui_push.pad[0] = std::bit_cast<std::uint32_t>(hdr_levels(hdr_settings, hdr_screen).hud); // ==== hdr ====
                 vkCmdPushConstants(cb, ui_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof ui_push, &ui_push);
                 vkCmdDraw(cb, batch.vertex_count, 1, batch.first_vertex, 0);
             }
@@ -3298,6 +3359,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         destroy_image(bone_depth_image, bone_depth_memory, bone_depth_view);
         for (std::size_t i = 0; i < ao_images.size(); ++i) destroy_image(ao_images[i], ao_memory[i], ao_views[i]);
         for (std::size_t i = 0; i < dof_images.size(); ++i) destroy_image(dof_images[i], dof_memory[i], dof_views[i]);
+        for (std::size_t i = 0; i < hdr.images.size(); ++i) destroy_image(hdr.images[i], hdr.memory[i], hdr.views[i]); // ==== hdr ====
+        for (std::size_t i = 0; i < hdr.park_images.size(); ++i) destroy_image(hdr.park_images[i], hdr.park_memory[i], hdr.park_views[i]);
         park_prev_valid = false;
         render_size = {};
     }
@@ -3348,26 +3411,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             make_image(want, render_format,
                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
                        VK_IMAGE_ASPECT_COLOR_BIT, blur_images[i], blur_memory[i], blur_views[i]);
-        for (std::size_t i = 0; i <= blur_sets.size(); ++i) { // [2]: the presentation upscale reads colour_image
-            const bool present = i == blur_sets.size();
-            const VkDescriptorImageInfo image{blur_sampler, present ? colour_view : blur_views[i], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-            VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-            write.dstSet = present ? present_set : blur_sets[i];
-            write.descriptorCount = 1;
-            write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-            write.pImageInfo = &image;
-            vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
-        }
-        for (std::uint32_t b = 0; b < 2; ++b) { // the masked FE blur: the scene copy [0], the stencil-128 mark [1]
-            const VkDescriptorImageInfo image{blur_sampler, blur_views[b], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-            VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-            write.dstSet = masked_blur_set;
-            write.dstBinding = b;
-            write.descriptorCount = 1;
-            write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-            write.pImageInfo = &image;
-            vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
-        }
+        write_picture_sets(blur_views[1]);
         write_fisheye_descriptors(); // the fisheye pass reads the scene copy blur_images[0]
         write_replay_fx_descriptors(); // ==== replay studio ==== so does the replay look
         for(std::size_t i=0;i<4;++i){const std::uint32_t divisor=i<2?4u:16u;bloom_sizes[i]={std::max(1u,want.width/divisor),std::max(1u,want.height/divisor)};
@@ -3380,6 +3424,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         for(std::size_t i=0;i<6;++i)for(std::uint32_t b=0;b<3;++b){const VkDescriptorImageInfo image{blur_sampler,b==2?colour_lut_textures.back().view:sources[i][b],VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
             VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};write.dstSet=bloom_sets[i];write.dstBinding=b;write.descriptorCount=1;write.descriptorType=VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;write.pImageInfo=&image;vkUpdateDescriptorSets(device,1,&write,0,nullptr);}
         render_size = want;
+        if (hdr_on) ensure_hdr_targets(want);
     }
 
     // ==== skater photo ==== the off-screen targets (draw_offscreen): created at `size`, used by that draw, released after it.
@@ -3434,6 +3479,11 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         std::vector<VkSurfaceFormatKHR> formats(n);
         vkGetPhysicalDeviceSurfaceFormatsKHR(physical, surface, &n, formats.data());
         if (formats.empty()) return false;
+        // ==== hdr ==== HDR10 where it is wanted and the driver offers it on this screen; else the SDR swapchain below, as ever
+        if (hdr_possible() && hdr_asked == std::chrono::steady_clock::time_point{}) hdr_screen = query_screen_hdr(window.hwnd); // the first; then watch_hdr_screen
+        hdr_asked = std::chrono::steady_clock::now();
+        const int hdr10 = hdr_possible() && hdr_wanted(hdr_settings.mode, hdr_screen) && (caps.supportedUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)
+                              ? hdr10_format(formats.data(), formats.size()) : -1;
         // UNORM swapchain: the internal image is blitted without a colour-space change.
         VkSurfaceFormatKHR chosen = formats.front();
         for (const auto& f : formats)
@@ -3442,6 +3492,11 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                 chosen = f;
                 break;
             }
+        if (hdr10 >= 0) chosen = formats[static_cast<std::size_t>(hdr10)];
+        if ((hdr10 >= 0) != hdr_on) { // the frames in flight are done (recreate_swapchain waits; the first swapchain has none)
+            hdr_on = hdr10 >= 0;
+            destroy_render_targets(); // made again with, or without, the HDR ones
+        }
         colour_format = chosen.format;
         VkFormatProperties blit{};
         vkGetPhysicalDeviceFormatProperties(physical, colour_format, &blit);
@@ -3517,6 +3572,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         swapchain = made;
         if (old) vkDestroySwapchainKHR(device, old, nullptr);
         extent = e;
+        log_hdr();
+        send_hdr_metadata();
 
         vkGetSwapchainImagesKHR(device, swapchain, &n, nullptr);
         images.resize(n);
@@ -3564,6 +3621,12 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     VkShaderModule module(std::span<const std::uint32_t> code) {
         const std::vector<std::uint32_t> marked = nonuniform_marks_on() ? skate3::render::mark_nonuniform_samples(code) : std::vector<std::uint32_t>{};
         if (!marked.empty()) code = marked;
+        // HOST measurement (SKATE3_SHADER_SALT=n): n in every module's generator word (SPIR-V's word 2, no meaning to a driver), so neither
+        // the app's nor the driver's shader cache has it: a cold compile without touching the driver's cache (shared with other games).
+        static const std::uint32_t salt = [] { char* v = nullptr; std::size_t n = 0; std::uint32_t s = 0;
+            if (_dupenv_s(&v, &n, "SKATE3_SHADER_SALT") == 0 && v) s = static_cast<std::uint32_t>(std::strtoul(v, nullptr, 10)); std::free(v); return s; }();
+        std::vector<std::uint32_t> salted;
+        if (salt && code.size() > 2) salted.assign(code.begin(), code.end()), salted[2] = salt, code = salted;
         VkShaderModuleCreateInfo info{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
         info.codeSize = code.size_bytes();
         info.pCode = code.data();
@@ -5513,6 +5576,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         vignette_textures.clear();
         upload_textures(std::span(&texture, 1), false, false, &vignette_textures);
         write_fisheye_descriptors();
+        with_hdr_sets([&] { write_fisheye_descriptors(); });
     }
     // ==== replay studio ==== the replay look's LUT and overlay (replay_fx.frag bindings 1 / 2).
     void set_replay_fx_textures(const assets::SkateTexture* lut, const assets::SkateTexture* overlay) {
@@ -5527,6 +5591,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         if (valid(lut)) upload_textures(std::span(lut, 1), false, false, &replay_fx_lut);
         if (valid(overlay)) upload_textures(std::span(overlay, 1), false, false, &replay_fx_overlay);
         write_replay_fx_descriptors();
+        with_hdr_sets([&] { write_replay_fx_descriptors(); });
     }
     void write_replay_fx_descriptors() {
         if (!replay_fx_set || !blur_views[0]) return;
@@ -6222,6 +6287,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         u.park_flags[1] = p.park_shadow.projected_texture < map_texture_capacity ? p.park_shadow.projected_texture : 0u;
         std::memcpy(u.park_projected, p.park_shadow.projected_rows.data(), sizeof u.park_projected);
         u.host_exposure[0] = p.user_exposure; u.host_exposure[1] = std::sqrt(p.user_exposure); // HOST user exposure (1, 1 = retail)
+        u.host_exposure[2] = hdr_now ? 1.f / 255.f : 0.f; // ==== hdr ====
         { // HOST mod: the custom HDRI sky (render/host_sky.hpp); zero (off) unless its image is the one uploaded
             const HostLighting l = host_lighting();
             const auto image = host_sky_image();
@@ -6285,7 +6351,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                 }
                 u.host_glow_params[0] = static_cast<float>(ng);
             }
-            // Street Lamps: lit by the setting (Auto: while a custom sky's light level is below dusk, map.frag host_lamp_strength; On:
+            // Street Lamps: lit by the setting (host_sky.hpp host_lamp_strength: Auto while a custom sky makes it dusk or night; On:
             // always). A custom map's Blender lights lit day and night (HostLampStyle::day) are sent whatever the setting and the time
             // of day; the others (every street lamp, a night-only light) only while the street lamps are lit, so a day's 64 lights are
             // the day lights (map.frag host_lamp_level: a day light at full strength, the others at the street lamps').
@@ -6293,13 +6359,9 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             if (host_studio_light()) // ==== Edit Skater light ==== (a day light: it is sent whatever the time of day)
                 lit_lamps = with_studio_light(lit_lamps, p.view_projection, p.camera_position, p.host_studio_target,
                                               u.host_sky[0] != 0.f ? std::clamp(l.sky_median * l.sky_scale / 0.35f, 0.02f, 1.f) : 1.f);
-            // Auto: only while map.frag host_lamp_strength() can be above zero, 1 - smoothstep(0.25, 0.5, level), level = clamp(median x
-            // scale / 0.35, 0.02, 1): zero from level 0.5 on. (Was median x scale <= 0.1751: every custom sky at Sky Brightness -1 sits at
-            // exactly 0.175 (the automatic level 0.35, halved), so every lamp was sent and shaded at strength 0 on every pixel: 2.6 ms of
-            // GPU at 1440p on an RTX 3070 for no change in the picture. The 1e-6 margin is far inside the band where smoothstep still
-            // rounds to exactly 1 (level > 0.49996), so a frame left out here has strength exactly 0 on the GPU too.)
-            const bool night_lit = l.street_lamps == 2 ||
-                                   (l.street_lamps == 1 && u.host_sky[0] != 0.f && std::clamp(l.sky_median * l.sky_scale / 0.35f, 0.02f, 1.f) < 0.5f - 1e-6f);
+            // At strength 0 no street lamp is sent (sent and shaded at 0 they cost 2.6 ms of GPU at 1440p on an RTX 3070).
+            const float lamp_strength = host_lamp_strength(l, u.host_sky[0] != 0.f);
+            const bool night_lit = lamp_strength > 0.f;
             { // HOST diagnostic (SKATE3_LAMP_STATS=1; research/PERFORMANCE.md section 23): once a lamp list, where its lamps stand
               // closest together (the lamps with the most others within 15 m, 80 m apart): the places to measure
                 static const bool stats = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_LAMP_STATS") == 0 && v && *v == '1'; std::free(v); return on; }();
@@ -6459,16 +6521,15 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                         if (lamp_parts_ab & 2u) for (std::size_t k = 0; k < nh; ++k) u.host_lamp_heads[k][3] = 0.f;
                     }
                 }
-                u.host_lamp_params[1] = static_cast<float>(l.street_lamps);
+                u.host_lamp_params[1] = lamp_strength;
                 u.host_lamp_params[2] = l.lamp_brightness;
-                const bool lamps_lit = l.street_lamps == 2 || (u.host_sky[0] != 0.f && l.sky_median * l.sky_scale < 0.175f);
                 if (u.host_lamp_params[0] > 0.f || u.host_lamp_params[3] > 0.f) {
                     build_lamp_grid(u, p.camera_position, p.host_skater_bounds);
                     if ((lamp_parts_ab & 8u) && ab_off) u.host_lamp_skater_at[3] = 0.f; // (HOST measurement)
                     fit_lamp_volume(u, p.camera_position, p.view_projection, p.host_skater_bounds); // ==== lamp volume ====
                     if (night_lit && l.light_bloom > 0.f) build_halo_bands(u, p);
                 }
-                if (draw_lamp_casters && (lamps_lit || (day_lamps && !night_lit)) && l.lamp_brightness > 0.f && u.host_lamp_params[0] > 0.f)
+                if (draw_lamp_casters && l.lamp_brightness > 0.f && u.host_lamp_params[0] > 0.f)
                     lamp_frame = fit_lamp_shadows(p.host_skater_bounds, u);
             }
             if (!ui_hues.empty() && ((l.neon_indicators && !p.ribbon_splines.empty()) || !p.neon_paths.empty())) {
@@ -6597,15 +6658,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             u.host_glow_params[3] = l.surface_detail ? 1.f : 0.f; // map.frag host_detail (host_atmos.w is Scene Refinements)
             std::copy(l.sun_temperature.begin(), l.sun_temperature.end(), u.host_sun_temperature);
             std::copy(l.lamp_temperature.begin(), l.lamp_temperature.end(), u.host_lamp_temperature);
-            // Painted lamp bulbs glow as lit as the street lamps (map.frag host_lamp_strength: Off 0, On 1, Auto by the custom sky's
-            // light level, 0 under the retail sky). Lamp Brightness 0 still glows, as the street lamps' heads do.
-            painted_lamp_glow = 0.f;
-            if (l.street_lamps == 2) painted_lamp_glow = 1.f;
-            else if (l.street_lamps == 1 && u.host_sky[0] != 0.f) {
-                const float level = std::clamp(u.host_light[2] * u.host_sky_sun[3] / 0.35f, 0.02f, 1.f);
-                const float t = std::clamp((level - 0.25f) / 0.25f, 0.f, 1.f);
-                painted_lamp_glow = 1.f - t * t * (3.f - 2.f * t);
-            }
+            // Painted lamp bulbs glow as lit as the street lamps. Lamp Brightness 0 still glows, as the street lamps' heads do.
+            painted_lamp_glow = lamp_strength;
         }
         u.host_ocean[0] = ocean_level; u.host_ocean[1] = ocean_has_field ? 1.f : 0.f; u.host_ocean[2] = ocean_cell; // ==== the ocean ====
         const auto& water = host_lighting().water;
@@ -7336,7 +7390,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         const VkViewport viewport{0.f,0.f,float(size.width),float(size.height),0.f,1.f};
         vkCmdSetViewport(cb,0,1,&viewport);
         vkCmdSetScissor(cb,0,1,&info.renderArea);
-        vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_GRAPHICS,additive ? paint_bloom_pipeline : bloom_pipeline);
+        const bool to_hdr = hdr_swapped && target == colour_image; // ==== hdr ==== (the bloom images themselves stay 8-bit)
+        vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_GRAPHICS,to_hdr ? (additive ? hdr.paint_bloom : hdr.composite) : additive ? paint_bloom_pipeline : bloom_pipeline);
         vkCmdBindDescriptorSets(cb,VK_PIPELINE_BIND_POINT_GRAPHICS,bloom_layout,0,1,&source,0,nullptr);
         vkCmdPushConstants(cb,bloom_layout,VK_SHADER_STAGE_FRAGMENT_BIT,0,sizeof data,data.data());
         vkCmdDraw(cb,3,1,0,0);
@@ -7428,7 +7483,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     void record_bloom(VkCommandBuffer cb,const FrameParams& p,bool composite=true){
         const auto fs=VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,colour=VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,transfer=VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
         const auto aspect=VK_IMAGE_ASPECT_COLOR_BIT;
-        if(composite&&host_performance_mode()&&scale_in_place_pipeline&&!p.bloom.colour_grade&&!(p.killed_it_mix>0.f)){record_scale_in_place(cb);return;}
+        if(composite&&!hdr_now&&host_performance_mode()&&scale_in_place_pipeline&&!p.bloom.colour_grade&&!(p.killed_it_mix>0.f)){record_scale_in_place(cb);return;}
         image_barrier(cb,colour_image,aspect,colour,VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,fs,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         auto pass=[&](VkDescriptorSet source,VkImage target,VkImageView view,Extent size,float stage,float multiply){
             std::array<float,20> data{float(size.width),float(size.height),stage,multiply,p.bloom.threshold,p.bloom.saturation,p.bloom.medium,p.bloom.fine};
@@ -7449,7 +7504,14 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             image_barrier(cb,bloom_images[0],aspect,VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,VK_ACCESS_2_MEMORY_READ_BIT|VK_ACCESS_2_MEMORY_WRITE_BIT,
                           VK_IMAGE_LAYOUT_UNDEFINED,fs,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         if(!composite)return;
-        pass(bloom_sets[5],blur_images[0],blur_views[0],render_size,5,float((p.bloom.colour_grade&&colour_grade_enabled?1u:0u)|(bloom?2u:0u)|(p.killed_it_mix>0.f?4u:0u)));
+        const std::uint32_t steps=(p.bloom.colour_grade&&colour_grade_enabled?1u:0u)|(bloom?2u:0u)|(p.killed_it_mix>0.f?4u:0u);
+        if(hdr_now){ // ==== hdr ==== straight into the HDR picture, nothing cut off; the passes after it run on that
+            swap_hdr();
+            pass(bloom_sets[5],colour_image,colour_view,render_size,5,float(steps|8u));
+            image_barrier(cb,colour_image,aspect,fs,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,colour,VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT|VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+            return;
+        }
+        pass(bloom_sets[5],blur_images[0],blur_views[0],render_size,5,float(steps));
         image_barrier(cb,blur_images[0],aspect,fs,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,transfer,VK_ACCESS_2_TRANSFER_READ_BIT,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         image_barrier(cb,colour_image,aspect,fs,VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,transfer,VK_ACCESS_2_TRANSFER_WRITE_BIT,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
         VkImageCopy copy{};copy.srcSubresource=copy.dstSubresource={aspect,0,0,1};copy.extent={render_size.width,render_size.height,1};vkCmdCopyImage(cb,blur_images[0],VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,colour_image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
@@ -7823,7 +7885,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         if (!(l.god_rays > 0.f) || offscreen || !p.show_map || p.map_view != MapView::lit || !map_set || host_performance_mode() ||
             !god_ray_pipeline || !god_ray_composite_pipeline || !dof_images[0] || !dof_images[1] || (samples != VK_SAMPLE_COUNT_1_BIT && !park_depth_image)) return;
         // at night (a dark custom sky, the street lamps lit) the shafts come from the lamps instead
-        if (l.street_lamps != 0 && l.sky && l.sky_median * l.sky_scale / 0.35f < 0.375f) return fit_lamp_rays(p, l);
+        if (l.street_lamps != 0 && l.sky && host_lamp_dusk(l) > 0.5f) return fit_lamp_rays(p, l);
         Vec3 sun = p.world_shadow.sun;
         const float len = std::sqrt(sun.x * sun.x + sun.y * sun.y + sun.z * sun.z);
         if (!(len > 0.f)) return;
@@ -8322,7 +8384,12 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             make_image(want, depth_format, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
                        VK_IMAGE_ASPECT_DEPTH_BIT, park_depth_image, park_depth_memory, park_depth_view); // (TRANSFER_SRC: ==== weather ==== its copy)
         const VkImageView depth = samples != VK_SAMPLE_COUNT_1_BIT ? park_depth_view : depth_view;
-        const VkImageView sources[5][2] = {{colour_view, bloom_views[0]},
+        write_park_post_sets(colour_view, depth, blur_views[1]);
+        write_park_post_lut();
+        park_prev_valid = false;
+    }
+    void write_park_post_sets(VkImageView scene, VkImageView depth, VkImageView mark) {
+        const VkImageView sources[5][2] = {{scene, bloom_views[0]},
                                            {park_post_views[0], park_post_views[0]},
                                            {park_post_views[1], park_post_views[1]},
                                            {park_post_views[2], park_post_views[2]},
@@ -8331,7 +8398,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             const VkDescriptorImageInfo infos[4] = {{blur_sampler, sources[s][0], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
                                                      {blur_sampler, sources[s][1], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
                                                      {park_point_sampler, depth, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL},
-                                                     {blur_sampler, blur_views[1], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
+                                                     {blur_sampler, mark, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
             for (std::uint32_t b = 0; b < 4; ++b) {
                 VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
                 write.dstSet = park_post_sets[s];
@@ -8342,14 +8409,13 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                 vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
             }
         }
-        write_park_post_lut();
-        park_prev_valid = false;
     }
     // ==== colour grade toggle ==== binding 5 of every park / ICE post set: the colour LUT (set_colour_lut / update_colour_lut replace it)
     void write_park_post_lut() {
         if (colour_lut_textures.empty()) return;
         const VkDescriptorImageInfo image{blur_sampler, colour_lut_textures.back().view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        for (const VkDescriptorSet set : park_post_sets) {
+        for (const VkDescriptorSet set : {park_post_sets[0], park_post_sets[1], park_post_sets[2], park_post_sets[3], park_post_sets[4], hdr.park_sets[0], hdr.park_sets[1],
+                                          hdr.park_sets[2], hdr.park_sets[3], hdr.park_sets[4]}) { // (==== hdr ==== its own too)
             if (!set) continue;
             VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
             write.dstSet = set;
@@ -8362,6 +8428,264 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     }
     // The characters' stencil-255 mark (park_char_mark.frag): single-sampled into the mark target, depth test GREATER_OR_EQUAL
     // (reverse-Z LESSEQUAL, 8307DDAC) against the scene's (resolved) depth, no depth write, unculled.
+    // ==== hdr ==== the sets that read the picture and its copies: colour_view, blur_views, and `mark` (the masked blur's stencil mark)
+    void write_picture_sets(VkImageView mark) {
+        for (std::size_t i = 0; i <= blur_sets.size(); ++i) { // [2]: the presentation upscale reads colour_image
+            const bool present = i == blur_sets.size();
+            const VkDescriptorImageInfo image{blur_sampler, present ? colour_view : blur_views[i], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+            VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            write.dstSet = present ? present_set : blur_sets[i];
+            write.descriptorCount = 1;
+            write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            write.pImageInfo = &image;
+            vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+        }
+        for (std::uint32_t b = 0; b < 2; ++b) { // the masked FE blur: the scene copy [0], the stencil-128 mark [1]
+            const VkDescriptorImageInfo image{blur_sampler, b ? mark : blur_views[0], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+            VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            write.dstSet = masked_blur_set;
+            write.dstBinding = b;
+            write.descriptorCount = 1;
+            write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            write.pImageInfo = &image;
+            vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+        }
+    }
+    VkPipeline make_bone_pipeline(VkFormat format) { // TU3's defaulthom (upload_ui_textures); ==== hdr ==== once more for the HDR picture
+        const VkVertexInputBindingDescription bone_binding{0, sizeof(BoneVertex), VK_VERTEX_INPUT_RATE_VERTEX};
+        const VkVertexInputAttributeDescription bone_attributes[] = {
+            {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(BoneVertex, position)},
+            {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(BoneVertex, normal)},
+            {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(BoneVertex, uv)},
+            {3, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(BoneVertex, colour)}};
+        return make_pipeline(hom_bones_vert_spv, hom_bones_frag_spv, bone_binding, bone_attributes, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+                                      true, false, ribbon_layout, false, true, VK_CULL_MODE_BACK_BIT, false, VK_NULL_HANDLE, false, false,
+                                      VK_COMPARE_OP_GREATER_OR_EQUAL,
+                                      VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
+                                      nullptr, true, VK_FRONT_FACE_COUNTER_CLOCKWISE, format);
+    }
+    bool hdr_possible() const { return swapchain_colour_spaces && hdr_settings.mode != HdrMode::off; }
+    // The HDR set takes the ordinary one's place, or gives it back.
+    void swap_hdr() {
+        std::swap(colour_image, hdr.images[0]); std::swap(colour_memory, hdr.memory[0]); std::swap(colour_view, hdr.views[0]);
+        for (std::size_t i = 0; i < 2; ++i) {
+            std::swap(blur_images[i], hdr.images[i + 1]); std::swap(blur_memory[i], hdr.memory[i + 1]); std::swap(blur_views[i], hdr.views[i + 1]);
+        }
+        std::swap(park_post_images, hdr.park_images); std::swap(park_post_memory, hdr.park_memory); std::swap(park_post_views, hdr.park_views);
+        std::swap(blur_sets, hdr.blur_sets); std::swap(park_post_sets, hdr.park_sets); std::swap(present_set, hdr.present_set);
+        std::swap(masked_blur_set, hdr.masked_blur_set); std::swap(fisheye_set, hdr.fisheye_set); std::swap(replay_fx_set, hdr.replay_fx_set);
+        std::swap(park_post_pipeline, hdr.park_post); std::swap(park_edge_pipeline, hdr.park_edge); std::swap(blur_pipeline, hdr.blur);
+        std::swap(masked_blur_pipeline, hdr.masked_blur); std::swap(fisheye_pipeline, hdr.fisheye); std::swap(replay_fx_pipeline, hdr.replay_fx);
+        std::swap(bone_pipeline, hdr.bone);
+        hdr_swapped = !hdr_swapped;
+    }
+    template <class F> void with_hdr_sets(F&& write) { // the same descriptor writes for the HDR set, while it exists
+        if (!hdr_on || !hdr.images[0] || hdr_swapped) return;
+        swap_hdr();
+        write();
+        swap_hdr();
+    }
+    void ensure_hdr_targets(Extent want) {
+        if (!hdr.pool) {
+            const VkDescriptorPoolSize sizes[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4 + 2 + 2 + 3 + 5 * 5}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 5}};
+            VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+            pool.maxSets = 12;
+            pool.poolSizeCount = 2;
+            pool.pPoolSizes = sizes;
+            check(vkCreateDescriptorPool(device, &pool, nullptr, &hdr.pool), "vkCreateDescriptorPool(HDR)");
+            const auto make_set = [&](VkDescriptorSetLayout set_layout) {
+                VkDescriptorSetAllocateInfo allocate{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+                allocate.descriptorPool = hdr.pool;
+                allocate.descriptorSetCount = 1;
+                allocate.pSetLayouts = &set_layout;
+                VkDescriptorSet set = VK_NULL_HANDLE;
+                check(vkAllocateDescriptorSets(device, &allocate, &set), "vkAllocateDescriptorSets(HDR)");
+                return set;
+            };
+            for (VkDescriptorSet* s : {&hdr.blur_sets[0], &hdr.blur_sets[1], &hdr.present_set, &hdr.output_set}) *s = make_set(blur_set_layout);
+            hdr.masked_blur_set = make_set(masked_blur_set_layout);
+            hdr.fisheye_set = make_set(fisheye_set_layout);
+            hdr.replay_fx_set = make_set(replay_fx_set_layout);
+            const VkDescriptorBufferInfo buffer{park_post_uniforms.buffer, 0, sizeof(ParkPostFxUniform)};
+            for (VkDescriptorSet& s : hdr.park_sets) {
+                s = make_set(park_post_set_layout);
+                VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+                write.dstSet = s;
+                write.dstBinding = 4;
+                write.descriptorCount = 1;
+                write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+                write.pBufferInfo = &buffer;
+                vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+            }
+            hdr.composite = make_shadow_fullscreen(bloom_frag_spv, bloom_layout, hdr_format);
+            hdr.paint_bloom = make_shadow_fullscreen(bloom_frag_spv, bloom_layout, hdr_format, true);
+            hdr.park_post = make_shadow_fullscreen(park_postfx_frag_spv, park_post_layout, hdr_format);
+            hdr.park_edge = make_fullscreen_pipeline(park_edge_frag_spv, hdr_format, "skate.Park edge, HDR", true);
+            hdr.blur = make_fullscreen_pipeline(blur_frag_spv, hdr_format, "FE blur, HDR");
+            hdr.masked_blur = make_fullscreen_pipeline(blur_masked_frag_spv, hdr_format, "masked FE blur, HDR", false, masked_blur_layout);
+            hdr.fisheye = make_fullscreen_pipeline(fisheye_frag_spv, hdr_format, "fisheye, HDR", false, fisheye_layout);
+            hdr.replay_fx = make_fullscreen_pipeline(replay_fx_frag_spv, hdr_format, "replay fx, HDR", false, replay_fx_layout);
+        }
+        constexpr VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        for (std::size_t i = 0; i < hdr.images.size(); ++i)
+            make_image(want, hdr_format, usage, VK_IMAGE_ASPECT_COLOR_BIT, hdr.images[i], hdr.memory[i], hdr.views[i]);
+        for (std::size_t i = 0; i < hdr.park_images.size(); ++i)
+            make_image(i == 0 ? want : park_post_half, hdr_format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
+                       hdr.park_images[i], hdr.park_memory[i], hdr.park_views[i]);
+        const VkImageView scene = colour_view, mark = blur_views[1], depth = samples != VK_SAMPLE_COUNT_1_BIT ? park_depth_view : depth_view;
+        with_hdr_sets([&] {
+            write_picture_sets(mark);
+            write_fisheye_descriptors();
+            write_replay_fx_descriptors();
+            write_park_post_sets(scene, depth, mark);
+        });
+        write_park_post_lut();
+    }
+    void ensure_hdr_out() { // the window's picture (freed with the swapchain)
+        if (hdr.out) return;
+        make_image({extent.width, extent.height}, hdr_format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                   VK_IMAGE_ASPECT_COLOR_BIT, hdr.out, hdr.out_memory, hdr.out_view);
+        const VkDescriptorImageInfo image{blur_sampler, hdr.out_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        const VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, hdr.output_set, 0, 0, 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &image, nullptr, nullptr};
+        vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+        if (hdr.output_format != colour_format) {
+            if (hdr.output) vkDestroyPipeline(device, hdr.output, nullptr);
+            hdr.output = make_fullscreen_pipeline(hdr_output_frag_spv, colour_format, "HDR output");
+            hdr.output_format = colour_format;
+        }
+    }
+    void destroy_hdr() {
+        for (VkPipeline p : {hdr.composite, hdr.paint_bloom, hdr.park_post, hdr.park_edge, hdr.blur, hdr.masked_blur, hdr.fisheye, hdr.replay_fx, hdr.output})
+            if (p) vkDestroyPipeline(device, p, nullptr);
+        if (hdr.pool) vkDestroyDescriptorPool(device, hdr.pool, nullptr);
+        destroy(hdr_dump);
+    }
+    // A frame without the last colour step: its picture (a colour attachment) goes over as it is.
+    void promote_to_hdr(VkCommandBuffer cb) {
+        constexpr auto aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+        constexpr auto colour = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, transfer = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+        image_barrier(cb, colour_image, aspect, colour, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                      transfer, VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        image_barrier(cb, hdr.images[0], aspect, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+                      transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        blit_picture(cb, colour_image, hdr.images[0]);
+        swap_hdr();
+        image_barrier(cb, colour_image, aspect, transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                      colour, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    }
+    void blit_picture(VkCommandBuffer cb, VkImage from, VkImage to) { // the same size, another format (a blit cuts off at white for an 8-bit one)
+        VkImageBlit blit{};
+        blit.srcSubresource = blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        blit.srcOffsets[1] = blit.dstOffsets[1] = {static_cast<std::int32_t>(render_size.width), static_cast<std::int32_t>(render_size.height), 1};
+        vkCmdBlitImage(cb, from, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
+    }
+    // The finished HDR picture (TRANSFER_SRC) cut off at white, in the ordinary set's scene copy (idle in an HDR frame): for the meter.
+    VkImage hdr_to_8bit(VkCommandBuffer cb) {
+        constexpr auto aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+        constexpr auto transfer = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+        const VkImage to = hdr.images[1];
+        image_barrier(cb, to, aspect, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+                      transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        blit_picture(cb, colour_image, to);
+        image_barrier(cb, to, aspect, transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, transfer, VK_ACCESS_2_TRANSFER_READ_BIT,
+                      VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        return to;
+    }
+    // The last pass: hdr.out -> the HDR10 swapchain image, left ready to present.
+    void record_hdr_output(VkCommandBuffer cb, std::uint32_t index, VkPipelineStageFlags2 stage, VkAccessFlags2 access, VkImageLayout from, bool dump) {
+        constexpr auto aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+        constexpr auto colour = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, transfer = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+        image_barrier(cb, hdr.out, aspect, stage, access, from, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        image_barrier(cb, images[index], aspect, colour, 0, VK_IMAGE_LAYOUT_UNDEFINED, colour, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        VkRenderingAttachmentInfo target{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        target.imageView = image_views[index];
+        target.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        target.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        target.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo pass{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        pass.renderArea = {{0, 0}, extent};
+        pass.layerCount = pass.colorAttachmentCount = 1;
+        pass.pColorAttachments = &target;
+        vkCmdBeginRendering(cb, &pass);
+        const VkViewport viewport{0.f, 0.f, static_cast<float>(extent.width), static_cast<float>(extent.height), 0.f, 1.f};
+        const VkRect2D scissor{{0, 0}, extent};
+        vkCmdSetViewport(cb, 0, 1, &viewport);
+        vkCmdSetScissor(cb, 0, 1, &scissor);
+        vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, hdr.output);
+        vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, blur_layout, 0, 1, &hdr.output_set, 0, nullptr);
+        const HdrLevels l = hdr_levels(hdr_settings, hdr_screen);
+        const float push[4] = {l.white, l.peak, std::chrono::steady_clock::now() < hdr_test_until ? 1.f : 0.f, 0.f};
+        vkCmdPushConstants(cb, blur_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, push);
+        vkCmdDraw(cb, 3, 1, 0, 0);
+        vkCmdEndRendering(cb);
+        if (dump && swapchain_readable) {
+            hdr_dump = make_buffer(VkDeviceSize{extent.width} * extent.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            image_barrier(cb, images[index], aspect, colour, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                          transfer, VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+            VkBufferImageCopy region{};
+            region.imageSubresource = {aspect, 0, 0, 1};
+            region.imageExtent = {extent.width, extent.height, 1};
+            vkCmdCopyImageToBuffer(cb, images[index], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, hdr_dump.buffer, 1, &region);
+            image_barrier(cb, images[index], aspect, transfer, 0, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+            return;
+        }
+        image_barrier(cb, images[index], aspect, colour, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                      VK_PIPELINE_STAGE_2_NONE, 0, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+    }
+    // SKATE3_HDR_DUMP: width, height, the VkFormat (three uint32), then the 10-bit pixels as the screen gets them.
+    void write_hdr_dump(std::uint32_t submitted_frame) {
+        if (!hdr_dump.buffer) return;
+        check_card(vkWaitForFences(device, 1, &in_flight[submitted_frame], VK_TRUE, UINT64_MAX), "vkWaitForFences(HDR dump)");
+        char* path = nullptr;
+        std::size_t n = 0;
+        void* mapped = nullptr;
+        if (_dupenv_s(&path, &n, "SKATE3_HDR_DUMP") == 0 && path && vkMapMemory(device, hdr_dump.memory, 0, VK_WHOLE_SIZE, 0, &mapped) == VK_SUCCESS) {
+            const std::uint32_t head[3] = {extent.width, extent.height, static_cast<std::uint32_t>(colour_format)};
+            skate3::io::ofstream out(path, std::ios::binary);
+            out.write(reinterpret_cast<const char*>(head), sizeof head);
+            out.write(static_cast<const char*>(mapped), static_cast<std::streamsize>(std::size_t{extent.width} * extent.height * 4));
+            vkUnmapMemory(device, hdr_dump.memory);
+            std::cout << "HDR dump " << path << (out ? "" : " FAILED") << '\n';
+        }
+        std::free(path);
+        destroy(hdr_dump);
+    }
+    // Every frame while HDR may be used: has the window's screen, its HDR or the settings changed? A change makes the swapchain again.
+    void watch_hdr_screen() {
+        const bool ask = std::exchange(hdr_ask, false);
+        if (hdr_possible() && (hdr_watch.changed(window.hwnd) || ask)) {
+            const ScreenHdr was = hdr_screen;
+            hdr_screen = query_screen_hdr(window.hwnd);
+            if (was.enabled != hdr_screen.enabled) swapchain_dirty = true;
+            if (hdr_on && (was.sdr_white != hdr_screen.sdr_white || was.peak != hdr_screen.peak || ask)) { log_hdr(); send_hdr_metadata(); }
+        }
+        const bool want = hdr_possible() && hdr_wanted(hdr_settings.mode, hdr_screen);
+        if (hdr_on) {
+            if (!want) swapchain_dirty = true;
+        } else if (want && std::chrono::steady_clock::now() - hdr_asked > std::chrono::seconds(2)) { // the driver may list HDR10 later than Windows says so
+            hdr_asked = std::chrono::steady_clock::now();
+            std::uint32_t n = 0;
+            vkGetPhysicalDeviceSurfaceFormatsKHR(physical, surface, &n, nullptr);
+            std::vector<VkSurfaceFormatKHR> formats(n);
+            if (vkGetPhysicalDeviceSurfaceFormatsKHR(physical, surface, &n, formats.data()) == VK_SUCCESS && hdr10_format(formats.data(), n) >= 0) swapchain_dirty = true;
+        }
+    }
+    void log_hdr() const {
+        if (!hdr_possible() && !hdr_on) return;
+        const HdrLevels l = hdr_levels(hdr_settings, hdr_screen);
+        std::cout << "HDR " << (hdr_on ? "on" : "off") << (hdr_wanted(hdr_settings.mode, hdr_screen) && !hdr_on ? " (this screen does not offer it)" : "")
+                  << ": white " << l.white << " nits, peak " << l.peak << ", HUD " << std::lround(hdr_settings.hud) << "% (Windows: HDR " << (hdr_screen.enabled ? "on" : "off")
+                  << ", SDR white " << hdr_screen.sdr_white << ", the screen's peak " << hdr_screen.peak << ")\n";
+    }
+    void send_hdr_metadata() { // what the picture holds, so a screen that adapts to the signal does not dim it for highlights it never gets
+        if (!hdr_on || !set_hdr_metadata || !swapchain) return;
+        const HdrLevels l = hdr_levels(hdr_settings, hdr_screen);
+        VkHdrMetadataEXT m{VK_STRUCTURE_TYPE_HDR_METADATA_EXT};
+        m.displayPrimaryRed = {.64f, .33f}; m.displayPrimaryGreen = {.3f, .6f}; m.displayPrimaryBlue = {.15f, .06f}; m.whitePoint = {.3127f, .329f}; // BT.709
+        m.maxLuminance = m.maxContentLightLevel = std::min(l.peak, l.white * 5.f); // (3.148 x white, hdr_light_top, with the bloom on it: 5 x at a low sun)
+        m.maxFrameAverageLightLevel = l.white;
+        set_hdr_metadata(device, 1, &swapchain, &m);
+    }
     VkPipeline make_park_char_mark_pipeline(const VkVertexInputBindingDescription& binding,
                                             std::span<const VkVertexInputAttributeDescription> attributes, VkPipelineLayout pipeline_layout) {
         VkShaderModule v = module(map_vert_spv), f = module(park_char_mark_frag_spv);
@@ -8573,7 +8897,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             begin(view, extent, VK_ATTACHMENT_LOAD_OP_DONT_CARE);
             // w: ==== colour grade toggle ==== 1 = the uber stage grades with the colour LUT (an ICE frame: the Replay Editor's look)
             const bool grade = stage == 4 && p.ice_postfx && p.bloom.colour_grade && colour_grade_enabled && !colour_lut_textures.empty();
-            const float push[4] = {float(extent.width), float(extent.height), float(stage), grade ? 1.f : 0.f};
+            const float push[4] = {float(extent.width), float(extent.height), float(stage), (grade ? 1.f : 0.f) + (hdr_swapped ? 2.f : 0.f)};
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, park_post_pipeline);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, park_post_layout, 0, 1, &park_post_sets[static_cast<std::size_t>(stage)], 1, &offset);
             vkCmdPushConstants(cb, park_post_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, push);
@@ -8596,7 +8920,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                           VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
             begin(park_post_views[0], full, VK_ATTACHMENT_LOAD_OP_LOAD);
             vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, park_edge_pipeline);
-            vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, blur_layout, 0, 1, &blur_sets[1], 0, nullptr); // the mark
+            vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, blur_layout, 0, 1, hdr_swapped ? &hdr.blur_sets[1] : &blur_sets[1], 0, nullptr); // the mark (8-bit, ==== hdr ==== too)
             // the same f_EdgeOffset / f_HighlightColour as the set-21 edge pass in draw_frame (HOST: scaled with the internal height)
             const float edge = std::max(1.f, std::round(p.park_items.edge_pixels * static_cast<float>(full.height) / 720.f));
             const auto& oc = p.park_items.outline_colour;
@@ -8872,7 +9196,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // ==== loading frames ==== everything of the UI but its images: the pipelines, layouts, descriptor sets and samplers
     void destroy_ui_pipelines() {
         ui_descriptor_count = 0;
-        for (VkPipeline* p : {&ribbon_blend, &ribbon_add, &particle_pipeline, &gizmo_pipeline, &overlay_pipeline, &bone_pipeline, &ribbon_mark_pipeline,
+        for (VkPipeline* p : {&ribbon_blend, &ribbon_add, &particle_pipeline, &gizmo_pipeline, &overlay_pipeline, &bone_pipeline, &hdr.bone, &ribbon_mark_pipeline,
                               &ribbon_spline_pipelines[0][0],
                               &ribbon_spline_pipelines[0][1], &ribbon_spline_pipelines[1][0], &ribbon_spline_pipelines[1][1]}) {
             if (*p) vkDestroyPipeline(device, *p, nullptr);
@@ -10680,15 +11004,13 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         enum : std::uint32_t {detail = 1, refinements = 2, skin = 4, lamps = 8, sky = 16, glow = 32, paint_glow = 64, atmosphere = 128,
                               dynamic = 256, water_planes = 512, live_reflect = 1024, ocean = 2048, ocean_foam = 4096, caustics = 8192,
                               glitter = 16384, whitecaps = 32768, fine_waves = 65536, crest = 131072, programs = 262144, weather = 524288,
-                              weather_wet = 1048576, weather_snow = 2097152};
+                              weather_wet = 1048576, weather_snow = 2097152, season = 134217728};
         std::uint32_t off = 0;
         if (u.host_glow_params[3] <= 0.5f || (map_census_on && !map_host_detail)) off |= detail; // host_detail: host_glow_params.w > 0.5 and a host_detail material
         if (u.host_atmos[3] <= 0.f && !glass_response) off |= refinements;   // host_scene_refinements(): host_atmos.w > 0; glass: pc.extra.w
         if (u.host_atmos[1] <= 0.f) off |= skin;                              // host_skin: host_atmos.y > 0
-        // host_lamp_strength() is 0: mode (host_lamp_params.y) 0, no lights or heads, or not "on" (2) without a custom sky
-        const float lamp_mode = u.host_lamp_params[1];
-        const bool no_lamp_strength = lamp_mode == 0.f || (u.host_lamp_params[0] == 0.f && u.host_lamp_params[3] == 0.f) ||
-                                      (lamp_mode != 2.f && u.host_sky[0] == 0.f);
+        // host_lamp_strength() is 0: the strength (host_lamp_params.y) is, or no lights or heads
+        const bool no_lamp_strength = u.host_lamp_params[1] <= 0.f || (u.host_lamp_params[0] == 0.f && u.host_lamp_params[3] == 0.f);
         if (no_lamp_strength && u.host_lamp_params[0] <= 0.f && u.host_neon_params[0] <= 0.f) off |= lamps; // host_lamps_on / _lit, host_neon_on
         if (u.host_sky[0] == 0.f) off |= sky;                                 // the custom HDRI sky block: host_sky.x != 0
         if (u.host_glow_params[0] <= 0.f && u.host_glow_params[1] <= 0.f) off |= glow; // the two glow blocks: .x > 0, .y > 0
@@ -10714,6 +11036,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         if (u.host_weather[1] <= 0.f && u.host_weather_ground[0] <= 0.f && u.host_weather_ground[1] <= 0.f && u.host_weather_extra[3] <= 0.f) off |= weather; // ==== weather ==== host_weather.y
         if (u.host_weather_ground[1] <= 0.f && u.host_weather_extra[3] <= 0.f) off |= weather_wet; // no wet ground, no puddles (map.frag OFF_WEATHER_WET)
         if (u.host_weather_ground[0] <= 0.f) off |= weather_snow;                                   // no snow lying (OFF_WEATHER_SNOW)
+        if (u.host_glow_params[2] < 1.f || u.host_glow_params[2] > 4.f) off |= season; // Foliage Season: Original, or Cherry Blossom's own few lines (OFF_SEASON)
         // ==== per-game programs ==== (research/SHADER_LEAN.md 27) map.frag S3_NO_SKATE1_PROGRAMS / S3_NO_SKATE2_PROGRAMS: a map
         // with no material on that game's own programs never runs them, so its variants do not compile them (a Skate 3 map's
         // world shader is Skate 3's programs alone, as before the other games' were added)
@@ -11292,11 +11615,6 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // world material runs it). For timing the driver's compile of a one-program world shader.
         static const std::uint32_t only_program = [] { char* v = nullptr; std::size_t n = 0; std::uint32_t id = 0;
             if (_dupenv_s(&v, &n, "SKATE3_ONLY_PROGRAM") == 0 && v) id = static_cast<std::uint32_t>(std::strtoul(v, nullptr, 10)); std::free(v); return id; }();
-        // HOST measurement (SKATE3_SHADER_SALT=1): a bit no map shader reads in every fragment specialisation, so neither the
-        // app's nor the driver's shader cache has them: a cold compile without touching the driver's cache (shared with other games).
-        // (Cold again: the exe under a new name, research/SHADER_LEAN.md 33.)
-        static const std::uint32_t salt = [] { char* v = nullptr; std::size_t n = 0; std::uint32_t s = 0;
-            if (_dupenv_s(&v, &n, "SKATE3_SHADER_SALT") == 0 && v) s = (static_cast<std::uint32_t>(std::strtoul(v, nullptr, 10)) & 1u) << 27; std::free(v); return s; }();
         // ==== program census ==== constant ids 3..10 (map.frag s3_programs_0..7) after the two above, for the world shaders. The
         // character shader holds no world program: its library is compiled without them (character_fragment_spec, in the library
         // task below), so another map's census never compiles it again. (Its pipelines still find it by fragment_spec, the
@@ -11305,7 +11623,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // nor, in the stand-in, water (0x200, 0x800 .. 0x20000), live reflections (0x400) and weather (0x380000).
         const std::uint32_t base_off = ((base_set || stand_in) && (compile_cuts & cut_probes) ? off_probes | off_probe_picture : 0u) |
                                        (stand_in && (compile_cuts & cut_stand_in) ? 0x3BFE00u : 0u);
-        std::array<std::uint32_t, 10> spec_words{spec_off | base_off | (stand_in ? performance_variant : 0u) | salt, only_program};
+        std::array<std::uint32_t, 10> spec_words{spec_off | base_off | (stand_in ? performance_variant : 0u), only_program};
         std::array<VkSpecializationMapEntry, 10> spec_entries{off_entry};
         std::uint32_t spec_count = 1;
         if (only_program) spec_entries[spec_count++] = {2, sizeof(std::uint32_t), sizeof(std::uint32_t)}; // constant_id 2: s3_only_program
@@ -11333,7 +11651,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // Performance Mode shading.
         const bool slim_set = variant_off != 0u && map_lean_on && (perf_bits & perf_slim) && !quick && (variant_off & (performance_variant | off_park_frame)) == 0u;
         const bool lean_set = variant_off != 0u && map_lean_on && !quick && !slim_set;
-        const std::uint32_t lean_off = variant_off | 0x1C00000u | salt; // map.frag S3_CLASS_NO_WATER | S3_CLASS_NO_SKY | S3_CLASS_NO_GLASS
+        const std::uint32_t lean_off = variant_off | 0x1C00000u; // map.frag S3_CLASS_NO_WATER | S3_CLASS_NO_SKY | S3_CLASS_NO_GLASS
         std::array<std::uint32_t, 10> lean_words = spec_words; // (its mask, the same programs)
         lean_words[0] = lean_off;
         std::array<VkSpecializationMapEntry, 9> lean_entries{off_entry};
@@ -11947,17 +12265,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                                          VK_COMPARE_OP_ALWAYS);
         // ==== Hall of Meat ==== the bones x-ray: TU3's defaulthom technique (opaque, depth tested and written, CW culled:
         // research/CULLING.md), after the resolve
-        const VkVertexInputBindingDescription bone_binding{0, sizeof(BoneVertex), VK_VERTEX_INPUT_RATE_VERTEX};
-        const VkVertexInputAttributeDescription bone_attributes[] = {
-            {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(BoneVertex, position)},
-            {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(BoneVertex, normal)},
-            {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(BoneVertex, uv)},
-            {3, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(BoneVertex, colour)}};
-        bone_pipeline = make_pipeline(hom_bones_vert_spv, hom_bones_frag_spv, bone_binding, bone_attributes, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
-                                      true, false, ribbon_layout, false, true, VK_CULL_MODE_BACK_BIT, false, VK_NULL_HANDLE, false, false,
-                                      VK_COMPARE_OP_GREATER_OR_EQUAL,
-                                      VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT,
-                                      nullptr, true);
+        bone_pipeline = make_bone_pipeline(render_format);
         // skate.Park location ribbons: the `spline` effect's techniques, pass 0 only (0x827AFBE8: SetTechnique then SetPass(0); RECOVERED,
         // research/park_editor/remaining.md 6.3). Rasterizers 830782DC / 830782E8: no culling. Depth-stencil 8307DDE4 / 8307DDF0
         // (LESSEQUAL -> reverse-Z GREATER_OR_EQUAL, no write; 8307DDF0's NOTEQUAL 0x80 is the push constant mask) and 8307DDB8 (ALWAYS,
@@ -12244,6 +12552,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         if (offscreen) {
             if (!capture || !offscreen->width || !offscreen->height) return false;
         } else {
+            if (hdr_possible() || hdr_on || hdr_ask) watch_hdr_screen(); // ==== hdr ====
             if (swapchain_dirty && !recreate_swapchain()) return false;
             if (!swapchain) return false;
         }
@@ -12310,7 +12619,11 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         if (dynamic_board) upload_board_vertices(p);
         if (p.inputs_taken && (perf & perf_overlap)) p.inputs_taken(); // ==== squeeze ====
         const VkExtent2D internal{render_size.width, render_size.height};
-        const bool capture_window = capture && capture->window && swapchain_readable && !offscreen;
+        // ==== hdr ==== a photo, a screenshot or a video's frame is the SDR picture whatever the screen shows: that frame is drawn in SDR.
+        // The exposure's meter reads many frames in play, so it takes the HDR picture cut off at white instead.
+        hdr_now = hdr_on && !offscreen && (!capture || capture->metering || hdr_dump_asked());
+        struct HdrBack { Impl* r; ~HdrBack() { if (r->hdr_swapped) r->swap_hdr(); } } hdr_back{this};
+        const bool capture_window = capture && capture->window && swapchain_readable && !offscreen && !hdr_on; // (an HDR10 image is no picture file's)
         const VkExtent2D captured = capture_window ? extent : internal;
         const VkDeviceSize capture_bytes = VkDeviceSize{captured.width} * captured.height * 4;
         if (capture && readback.size != capture_bytes) {
@@ -13872,8 +14185,10 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         }
         if (park_post) { // set 286 (park worlds): bloom, effect 0x100, effect 8, the edge pass, the full uber
             record_bloom(cb, p, false);
+            if (hdr_now) swap_hdr(); // ==== hdr ====
             record_park_postfx(cb, p, edge_pass);
         } else if((p.bloom.enabled||p.bloom.native_output)&&p.map_view==MapView::lit)record_bloom(cb,p);
+        if (hdr_now && !hdr_swapped) promote_to_hdr(cb); // ==== hdr ==== no last colour step in this frame (a menu, a debug view)
         checkpoint(21); // (the post effects' own marks, numbered after 20: GPU_PASSES orders the marks by time)
         if (paint_bloom) record_paint_bloom(cb);
         if (!offscreen) record_video_screen(cb); // ==== video screen ==== after the post effects, before the lens / replay looks and the UI
@@ -13969,11 +14284,12 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                 fx.temperature, fx.tint, static_cast<float>(internal.width) / static_cast<float>(std::max(1u, internal.height)), fx.frame_aspect,
                 fx.fisheye, fx.chromatic, fx.vignette, fx.scanlines,
                 fx.grain, fx.time, static_cast<float>(internal.height), fx.lens_tan,
-                replay_fx_lut.empty() ? 0.f : fx.lut_strength, replay_fx_overlay.empty() ? 0.f : fx.overlay_opacity, fx.lens_half, 0.f};
+                replay_fx_lut.empty() ? 0.f : fx.lut_strength, replay_fx_overlay.empty() ? 0.f : fx.overlay_opacity, fx.lens_half, hdr_swapped ? 1.f : 0.f};
             vkCmdPushConstants(cb, replay_fx_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof fx_push, fx_push);
             vkCmdDraw(cb, 3, 1, 0, 0);
             vkCmdEndRendering(cb);
         }
+        if (hdr_swapped && !bone_pipeline && ui_set && !p.bones.empty()) bone_pipeline = make_bone_pipeline(hdr_format); // ==== hdr ==== (once)
         if (!p.bones.empty() && !p.bone_indices.empty() && bone_pipeline && ui_set && p.bone_texture + 1ull < ui_textures.size()) { // ==== Hall of Meat ====
             Buffer& bb = bone_buffers[frame];
             const VkDeviceSize vertex_bytes = p.bones.size_bytes(), need = vertex_bytes + p.bone_indices.size_bytes();
@@ -14100,13 +14416,14 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             vkCmdBeginRendering(cb, &ui_rendering);
             vkCmdSetViewport(cb, 0, 1, &viewport);
             vkCmdSetScissor(cb, 0, 1, &scissor);
-            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, ui_pipeline);
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, hdr_swapped ? ui_pipeline_for(hdr_format) : ui_pipeline);
             vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, ui_layout, 0, 1, &ui_set, 0, nullptr);
             vkCmdSetDepthTestEnable(cb, VK_FALSE);
             vkCmdBindVertexBuffers(cb, 0, 1, &ui_vertices[frame].buffer, &zero);
             for (const UiBatch& batch : p.ui.batches) {
                 struct { std::uint32_t sampler_id, pad[3]; float palette[8]; } ui_push{batch.wrapped ? 1u : 0u, {}, {}};
                 for (std::size_t k = 0; k < 8; ++k) ui_push.palette[k] = ui_palette()[k];
+                if (hdr_swapped) ui_push.pad[0] = std::bit_cast<std::uint32_t>(hdr_levels(hdr_settings, hdr_screen).hud); // ==== hdr ====
                 vkCmdPushConstants(cb, ui_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof ui_push, &ui_push);
                 vkCmdDraw(cb, batch.vertex_count, 1, batch.first_vertex, 0);
             }
@@ -14124,7 +14441,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             VkBufferImageCopy region{};
             region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
             region.imageExtent = {internal.width, internal.height, 1};
-            vkCmdCopyImageToBuffer(cb, colour_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer, 1, &region);
+            vkCmdCopyImageToBuffer(cb, hdr_swapped ? hdr_to_8bit(cb) : colour_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.buffer, 1, &region);
         }
 
         checkpoint(19);
@@ -14154,15 +14471,21 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         const bool bicubic = enlarge && options.upscale == UpscaleFilter::bicubic && !image_views.empty();
         present_path = bicubic ? "bicubic" : enlarge ? (options.upscale == UpscaleFilter::nearest ? "nearest" : "linear")
                      : fit.width < internal.width ? "reduce" : "copy";
+        // ==== hdr ==== the window's picture goes into hdr.out, and hdr_output.frag from there into the swapchain image
+        if (hdr_on) ensure_hdr_out();
+        const VkImage shown = hdr_on ? hdr.out : images[index];
+        const VkImageView shown_view = hdr_on ? hdr.out_view : image_views.empty() ? VK_NULL_HANDLE : image_views[index];
+        const VkFormat shown_format = hdr_on ? hdr_format : colour_format;
         // The swapchain image's first access, which waits for image_available.
         const VkPipelineStageFlags2 present_stage = bicubic ? VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT : VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+        const VkPipelineStageFlags2 hdr_read = hdr_on ? VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT : VkPipelineStageFlags2{0}; // (the previous frame's last pass)
         VkAccessFlags2 present_access = VK_ACCESS_2_TRANSFER_WRITE_BIT;
         VkImageLayout present_layout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         if (bicubic) {
-            if (present_format != colour_format) {
+            if (present_format != shown_format) {
                 if (present_pipeline) { vkDeviceWaitIdle(device); vkDestroyPipeline(device, present_pipeline, nullptr); }
-                present_pipeline = make_fullscreen_pipeline(present_frag_spv, colour_format, "present upscale");
-                present_format = colour_format;
+                present_pipeline = make_fullscreen_pipeline(present_frag_spv, shown_format, "present upscale");
+                present_format = shown_format;
             }
             present_access = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
             present_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -14170,10 +14493,10 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                           VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                           VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
                           VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-            image_barrier(cb, images[index], VK_IMAGE_ASPECT_COLOR_BIT, present_stage, 0, VK_IMAGE_LAYOUT_UNDEFINED,
+            image_barrier(cb, shown, VK_IMAGE_ASPECT_COLOR_BIT, present_stage | hdr_read, 0, VK_IMAGE_LAYOUT_UNDEFINED,
                           present_stage, present_access, present_layout);
             VkRenderingAttachmentInfo target{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-            target.imageView = image_views[index];
+            target.imageView = shown_view;
             target.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
             target.loadOp = bars ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
             target.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -14194,11 +14517,11 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             vkCmdDraw(cb, 3, 1, 0, 0);
             vkCmdEndRendering(cb);
         } else {
-            image_barrier(cb, images[index], VK_IMAGE_ASPECT_COLOR_BIT, present_stage, 0, VK_IMAGE_LAYOUT_UNDEFINED,
+            image_barrier(cb, shown, VK_IMAGE_ASPECT_COLOR_BIT, present_stage | hdr_read, 0, VK_IMAGE_LAYOUT_UNDEFINED,
                           present_stage, present_access, present_layout);
             if (bars) {
                 const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-                vkCmdClearColorImage(cb, images[index], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &bar_colour, 1, &range);
+                vkCmdClearColorImage(cb, shown, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &bar_colour, 1, &range);
                 VkMemoryBarrier2 clear_then_blit{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
                 clear_then_blit.srcStageMask = clear_then_blit.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
                 clear_then_blit.srcAccessMask = clear_then_blit.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
@@ -14214,7 +14537,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             blit.dstOffsets[1] = {fit.x + static_cast<std::int32_t>(fit.width), fit.y + static_cast<std::int32_t>(fit.height), 1};
             const VkFilter filter = enlarge ? (options.upscale == UpscaleFilter::nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR)
                                             : (fit.width < internal.width ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
-            vkCmdBlitImage(cb, colour_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, images[index],
+            vkCmdBlitImage(cb, colour_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, shown,
                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, filter);
         }
         // the swapchain image's state after the last write (the final barrier's source)
@@ -14222,24 +14545,25 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         VkAccessFlags2 last_access = present_access;
         VkImageLayout last_layout = present_layout;
         if (ui_at_output && !p.ui.vertices.empty()) { // ==== resolution ==== the UI over the scaled picture, at the window's size
-            image_barrier(cb, images[index], VK_IMAGE_ASPECT_COLOR_BIT, present_stage, present_access, present_layout,
+            image_barrier(cb, shown, VK_IMAGE_ASPECT_COLOR_BIT, present_stage, present_access, present_layout,
                           VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                           VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-            record_ui_pass(cb, image_views[index], extent, colour_format, p.ui, ui_vertices[frame], nullptr, &fit);
+            record_ui_pass(cb, shown_view, extent, shown_format, p.ui, ui_vertices[frame], nullptr, &fit);
             last_stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
             last_access = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
             last_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         }
         if (window_on && !image_views.empty() && upload_ui_frame(window_ui_vertices[frame], p.window.ui)) { // ==== TAS tools ==== the window's UI
-            image_barrier(cb, images[index], VK_IMAGE_ASPECT_COLOR_BIT, present_stage, present_access, present_layout,
+            image_barrier(cb, shown, VK_IMAGE_ASPECT_COLOR_BIT, present_stage, present_access, present_layout,
                           VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                           VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-            record_ui_pass(cb, image_views[index], extent, colour_format, p.window.ui, window_ui_vertices[frame], nullptr);
+            record_ui_pass(cb, shown_view, extent, shown_format, p.window.ui, window_ui_vertices[frame], nullptr);
             last_stage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
             last_access = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
             last_layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         }
-        if (capture_window) {
+        if (hdr_on) record_hdr_output(cb, index, last_stage, last_access, last_layout, capture && hdr_dump_asked()); // ==== hdr ====
+        else if (capture_window) {
             image_barrier(cb, images[index], VK_IMAGE_ASPECT_COLOR_BIT, last_stage, last_access, last_layout,
                           VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
             VkBufferImageCopy region{};
@@ -14252,7 +14576,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             image_barrier(cb, images[index], VK_IMAGE_ASPECT_COLOR_BIT, last_stage, last_access, last_layout,
                           VK_PIPELINE_STAGE_2_NONE, 0, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
         }
-        swapchain_wait_stage = present_stage;
+        swapchain_wait_stage = hdr_on ? VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT : present_stage;
         } // !offscreen
         // ==== TAS tools ==== the second window (set_aux_window, "Pop out"): its UI over its colour, straight into its swapchain image.
         // Never waited for: no image free at once leaves it as it was this frame.
@@ -14366,6 +14690,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             timing_last_draw = draw_began;
         }
         const std::uint32_t submitted_frame = frame;
+        write_hdr_dump(submitted_frame);
         frame = (frame + 1) % frames_in_flight;
         if (presented == VK_ERROR_OUT_OF_DATE_KHR || presented == VK_SUBOPTIMAL_KHR) swapchain_dirty = true;
         else if (presented == VK_ERROR_SURFACE_LOST_KHR) surface_lost = swapchain_dirty = true; // ==== gpu compatibility ====
@@ -14462,6 +14787,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             if(bloom_set_layout)vkDestroyDescriptorSetLayout(device,bloom_set_layout,nullptr);
             if (blur_pipeline) vkDestroyPipeline(device, blur_pipeline, nullptr);
             if (park_edge_pipeline) vkDestroyPipeline(device, park_edge_pipeline, nullptr);
+            destroy_hdr(); // ==== hdr ====
             destroy_park_postfx();
             destroy_ambient_occlusion();
             destroy_depth_of_field();
@@ -14653,6 +14979,13 @@ void VulkanRenderer::set_vsync(bool on) { // ==== vsync switch ==== create_swapc
     impl_->swapchain_dirty = true;
 }
 bool VulkanRenderer::vsync() const { return impl_->options.vsync; }
+void VulkanRenderer::set_hdr(const HdrSettings& s, bool test_squares) { // ==== hdr ==== watch_hdr_screen makes the swapchain again when it changes HDR on / off
+    if (test_squares) impl_->hdr_test_until = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+    if (impl_->hdr_settings == s) return;
+    impl_->hdr_settings = s;
+    impl_->hdr_ask = true;
+}
+HdrState VulkanRenderer::hdr_state() const { return {impl_->hdr_on, impl_->hdr_screen, hdr_levels(impl_->hdr_settings, impl_->hdr_screen)}; }
 bool VulkanRenderer::draw_frame(const FrameParams& p, Capture* capture) { return impl_->draw(p, capture); }
 std::uint64_t VulkanRenderer::scene_meter(std::array<std::uint8_t, 2048>& texels) { // ==== skate 2 exposure ====
     std::lock_guard lock(impl_->meter_lock);

@@ -1419,6 +1419,7 @@ turns the part off, `ffffffff` all of them), so one build measures them all.
 - **What is left**: the character shader (3.2 to 5.4 s, now as long as the world's): its own programs and the lamp loop. A census of
   the characters' programs, as the world has (section 31), would be the next cut.
 - `SKATE3_SHADER_SALT` is one bit now (27): the others went to the probes. For a second cold run, the exe under another new name.
+  (2026-12-23: bit 27 is OFF_SEASON; the salt is the modules' generator word now: any number again.)
 
 ## 37. The card lost right after the switch to a compiled set: two RTX 50 testers (2026-12-23; safety net built)
 

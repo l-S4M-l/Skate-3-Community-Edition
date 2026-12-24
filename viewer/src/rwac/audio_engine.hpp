@@ -197,11 +197,13 @@ public:
             b.header = {};
             b.header.lpData = reinterpret_cast<LPSTR>(b.pcm.data());
             b.header.dwBufferLength = static_cast<DWORD>(sizeof(b.pcm));
+            const bool first = static_cast<std::size_t>(&b - buffers_.data()) < kBuffersInFront;
             if (s3_waveOutPrepareHeader(device_, &b.header, sizeof(b.header)) != MMSYSERR_NOERROR ||
-                s3_waveOutWrite(device_, &b.header, sizeof(b.header)) != MMSYSERR_NOERROR) {
+                (first && s3_waveOutWrite(device_, &b.header, sizeof(b.header)) != MMSYSERR_NOERROR)) {
                 failed_.store(true, std::memory_order_release);
                 return;
             }
+            if (!first) b.header.dwFlags |= WHDR_DONE; // (free: run() writes it once the queue grows)
         }
         running_.store(true, std::memory_order_release);
         worker_ = std::thread([this] { run(); });
@@ -222,6 +224,7 @@ public:
             for (auto& b : buffers_) if (b.header.dwFlags & WHDR_PREPARED) s3_waveOutUnprepareHeader(device_, &b.header, sizeof(b.header));
             s3_waveOutClose(device_);
             device_ = nullptr;
+            std::cout << "AUDIO_ENGINE output: " << frames_.load() << " blocks, ran dry " << ran_dry_ << " times\n";
         }
     }
 
@@ -319,7 +322,10 @@ private:
     std::map<std::string, std::optional<std::int32_t>> aems_banks_;
     std::map<std::string, aems::ClassObject> utilities_;
 
-    static constexpr std::size_t kBuffers = 8;
+    // The queue between the engine and the device: 43 ms with the game in front (an action's sound is that much late), 85 ms while it is
+    // tabbed out (user 2026-12-23: "when tabbed out of our game the audio can get jittery sounding"). For minutes at a time Windows takes
+    // sound from such a stream in bites of 60 ms: with 43 ms queued, 17 of every 60 ms were silence. From 48 ms up it did not happen.
+    static constexpr std::size_t kBuffersInFront = 8, kBuffers = 16;
     struct Buffer { WAVEHDR header{}; std::array<std::int16_t, FRAME_SAMPLES * 2> pcm{}; };
     std::mutex mutex_;
     std::map<std::uint32_t, std::function<void(AudioCore&, float)>> timer_clients_;
@@ -329,13 +335,18 @@ private:
     std::thread worker_;
     std::atomic_bool running_{}, failed_{};
     std::atomic<std::uint64_t> frames_{};
+    std::uint64_t ran_dry_{}; // (the worker's) passes that found every buffer played out: a gap
     std::atomic<float> peak_{};
 
     void run() {
         std::array<float, FRAME_SAMPLES * 2> block{};
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); // a program busy in front kept this thread waiting past even the long queue
         while (running_.load(std::memory_order_acquire)) {
-            for (auto& b : buffers_) {
-                if (!(b.header.dwFlags & WHDR_DONE)) continue;
+            const auto done = [](const Buffer& b) { return (b.header.dwFlags & WHDR_DONE) != 0; };
+            if (std::all_of(buffers_.begin(), buffers_.end(), done)) ++ran_dry_;
+            const std::size_t queue = AudioOut::get().tabbed_out() ? kBuffers : kBuffersInFront;
+            for (auto& b : std::span(buffers_).first(queue)) {
+                if (!done(b)) continue;
                 {
                     std::lock_guard guard(mutex_);
                     render_stereo(block);

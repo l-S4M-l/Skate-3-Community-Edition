@@ -189,7 +189,8 @@ const uint OFF_DETAIL = 1u, OFF_REFINEMENTS = 2u, OFF_SKIN = 4u, OFF_LAMPS = 8u,
            OFF_WEATHER_WET = 1048576u, OFF_WEATHER_SNOW = 2097152u,
            // ==== fast compile ==== (research/SHADER_LEAN.md 36) the baked probes (host_probe_grid.w == 0: the map has no pack), and their
            // own picture in a program's cube lookups (neither Baked Cube Maps nor host_probe_window.z): each lookup has a copy of the code
-           OFF_PROBES = 536870912u, OFF_PROBE_PICTURE = 268435456u;
+           OFF_PROBES = 536870912u, OFF_PROBE_PICTURE = 268435456u,
+           OFF_SEASON = 134217728u; // the Foliage Season's Spring .. Winter (host_glow_params.z 1..4: host_season)
 // TU3's sky effect program (sky_defaultPS): Performance Mode keeps it, and the water's (s3_performance_keeps)
 const uint S3_SKY_PROGRAM = 1084421269u;
 // the plain path's light L (lit^2 x the exposures) brought to the programs': LIGHT x L^CONTRAST (fitted, see its use)
@@ -577,9 +578,7 @@ vec3 host_sky_tint(vec3 n) {
     const float level = mix(1.0, clamp(lum, 0.5, 1.6), 0.4);
     return sqrt(chroma * level * host_sky_level()); // the outputs are the square root of linear light
 }
-// HOST mod Street Lamps (include/skate3/host_lamps.hpp finds the heads): how lit they are, 0..1. Auto: lit while a custom sky's
-// light level (host_sky_level) is below dusk, fully from 0.25 down, off from 0.5 up; the retail sky is day (off). On: always.
-// How much it is night, 0..1: a custom sky's light level below dusk (Street Lamps' Auto); the retail sky is day.
+// How much it is night, 0..1: a custom sky's light level below dusk (the street lamps come on later: host_lamp_dusk); the retail sky is day.
 float host_night() {
     return s3_frame.host_sky.x != 0.0 ? 1.0 - smoothstep(0.25, 0.5, host_sky_level()) : 0.0;
 }
@@ -1113,6 +1112,59 @@ float wx_fbm(vec2 p) {
         amplitude *= 0.5;
     }
     return sum / 0.9375;
+}
+// ---- Foliage Season (host_glow_params.z; research/modding/FOLIAGE_SEASON.md): HOST display choices throughout, not retail data.
+// What a world material grows (visual_map.cpp plant_kind, by its texture's name): bits 16..17 of its flags.
+const uint PLANT_LEAFY = 1u, PLANT_EVERGREEN = 2u, PLANT_WOOD = 3u;
+// Spring .. Winter (1..4) on a plant's finished pixel (colour), before the night's light. texel: its diffuse texture here, id that
+// texture; p the world position, dp1 .. du2 the screen derivatives of p and uv, card: a cut-out one.
+vec3 host_season(vec3 colour, int season, uint plant, bool card, vec4 texel, uint id, vec2 uv, vec2 du1, vec2 du2, vec3 p, vec3 dp1, vec3 dp2, vec3 to_eye) {
+    const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+    const float lum = dot(colour, luma), own = dot(texel.rgb, luma);
+    // the light on it (snow takes it): what the program made of the texel, over the texel's own albedo
+    const float light = dot(host_tone_in(colour), luma) / max(dot(texel.rgb * texel.rgb, luma), 0.004);
+    // the leaves, not the bark painted beside them: how far the texel's green stands over the mean of its red and blue (measured on the
+    // three games' textures: bark at most 0.09, brown and grey alike; leaves 0.13 and up, olive and dark ones too)
+    const float leaf = plant == PLANT_WOOD ? 0.0 : smoothstep(0.05, 0.14, (texel.g - 0.5 * (texel.r + texel.b)) / max(texel.g, 0.03));
+    if (leaf > 0.0) {
+        // the shade of this tree against the next (by its place, so every level of detail of it agrees), and a little of each branch's
+        const float grove = clamp(wx_noise(p.xz * 0.13) + 0.3 * (wx_noise(p.xz * 0.9 + p.y * 0.8) - 0.5), 0.0, 1.0);
+        const bool leafy = plant == PLANT_LEAFY;
+        vec3 tint;
+        if (season == 1) tint = leafy ? mix(vec3(0.98, 1.22, 0.50), vec3(1.18, 1.29, 0.55), grove) : vec3(0.90, 1.12, 0.68);
+        else if (season == 2) tint = leafy ? mix(vec3(0.50, 0.79, 0.36), vec3(0.61, 0.86, 0.38), grove) : vec3(0.64, 0.92, 0.56);
+        else if (season == 3) tint = !leafy ? vec3(0.96, 1.02, 0.62)
+                                   : mix(mix(vec3(1.62, 1.14, 0.34), vec3(1.66, 0.80, 0.28), smoothstep(0.22, 0.45, grove)), vec3(1.42, 0.50, 0.30), smoothstep(0.55, 0.75, grove));
+        else tint = leafy ? vec3(0.86, 0.76, 0.62) : vec3(0.66, 0.86, 0.76); // winter: withered, and the evergreens' cold green
+        colour = mix(colour, lum * tint, leaf * 0.92);
+    }
+    if (season != 4) return colour;
+    // ---- winter's snow, on the upper side of what is there. It hangs on the texture and on the world, so it stays where it lies.
+    vec3 face = cross(dp1, dp2); // (the surface's own: a trunk's stored normal can point straight up)
+    face = dot(face, face) > 1e-16 ? normalize(face) : to_eye;
+    if (dot(face, to_eye) < 0.0) face = -face;
+    float snow = smoothstep(0.25, 0.7, face.y);
+    if (card) {
+        // A card shows a whole branch, a whole tree or a row of them, painted on it: snow lies where a step up the card (a share of the
+        // picture, so as deep as the plant is big) is open, and inside a solid crown where it is darker than here (a bough's lit top).
+        // That step is read as a blur half as wide: clumps of snow, their edges the leaves' own.
+        const vec3 a = cross(dp2, face), b = cross(face, dp1);
+        const vec2 rise = (du1 * a.y + du2 * b.y) * sign(dot(dp1, a)); // the texture's way up the card (du = dot(gradient, dP); face.y taken out by a, b)
+        const float step_up = 0.045, size = float(textureSize(sampler2D(textures[nonuniformEXT(id)], samplers[0]), 0).y);
+        const float foot = max(length(du1), length(du2)); // a screen pixel on the texture
+        if (dot(rise, rise) > 0.0) {
+            const vec4 above = textureLod(sampler2D(textures[nonuniformEXT(id)], samplers[0]), uv + normalize(rise) * step_up, log2(max(foot, 0.5 * step_up) * size));
+            const float darker = clamp((own - dot(above.rgb, luma)) / max(own, 0.05), -1.0, 1.0);
+            const float lies = max(smoothstep(0.5, 0.8, 1.0 - above.a + 0.6 * darker), 0.9 * smoothstep(0.0, 0.35, darker) * smoothstep(0.6, 0.95, above.a));
+            snow = max(snow, mix(lies, 0.3, smoothstep(0.7, 2.0, foot / step_up))); // (a pixel wider than the step: about as much, evenly)
+        }
+    } else {
+        // a trunk, a hedge's solid side: patches blown on its weather side
+        const float patches = wx_noise(vec2(p.x + p.z, p.y * 0.5) * 6.0) + 0.6 * wx_noise(vec2(p.x - p.z, p.y) * 19.0);
+        snow = max(snow, 0.85 * smoothstep(0.4, 0.85, dot(face, vec3(-0.52, 0.2, 0.83))) * smoothstep(0.75, 1.0, patches));
+    }
+    snow *= 0.6 + 0.4 * smoothstep(0.15, 0.5, wx_noise(p.xz * 0.9 + p.y * 0.7)); // thinner on some branches
+    return mix(colour, tone_out(vec3(0.80, 0.85, 0.93) * light), snow);
 }
 // How much of the occlusion map's four cells round uv (one gather) cover height y: something more than 30 cm above it. 0..1.
 float host_weather_covered(vec2 uv, float y) {
@@ -2073,7 +2125,7 @@ void main() {
     if (s3_slim != 0u) { // ==== squeeze ==== what these words are for a plain material (visual_map.cpp)
 #ifdef SKATE3_NATIVE_WORLD
         m.z = 0u; // (an alpha test is the pre-pass's)
-        const uint kept = 3u | 256u | 4096u | 4194304u; // the decal's flags, a tree's
+        const uint kept = 3u | 256u | 4096u | 4194304u | 0x30000u; // the decal's flags, a tree's, the plant (Foliage Season)
         m2.w = s3_slim == 2u ? 128u | 64u
              : (m2.w & ((s3_frame_off & (S3_NO_SKATE1_PROGRAMS | S3_NO_SKATE2_PROGRAMS)) == (S3_NO_SKATE1_PROGRAMS | S3_NO_SKATE2_PROGRAMS)
                             ? kept : kept | FLAG_SKATE2_LIGHTMAP)) | 64u;
@@ -2544,7 +2596,7 @@ void main() {
     // squared ("linear") space with the decal's own alpha. The rest of this shader is
     // still the basic stand-in, so convert back with sqrt for the gamma-space product below.
     vec3 base = has_decal ? sqrt(mix(albedo.rgb * albedo.rgb, decal.rgb * decal.rgb, decal.a)) : albedo.rgb;
-    const uint look_slot = (m2.w >> 16) & 255u;
+    const uint look_slot = (m2.w >> 16) & ((m2.w & FLAG_COLORIZE) != 0u ? 255u : 252u); // (bits 16..17 of a world material: its plant)
     if (look_slot != 0u && (m2.w & FLAG_COLORIZE) != 0u) {
         // RECOVERED from livingworld_stamp_defaultPS ucode 10-21 / vehicle_defaultPS 33-39 (translated disassembly): the
         // squared diffuse; a texel with G^2 under 0.001225 is mask and becomes R^2 i_colorize_red + B^2 i_colorize_blue.
@@ -2997,26 +3049,26 @@ void main() {
             } else colour = tone_out(xe);
         }
     }
+#ifndef SKATE3_NATIVE_CHARACTER // (the actors' shader draws no plant)
     const int season = int(s3_frame.host_glow_params.z);
-    if (s3_lit_view && foliage && season > 0) {
+    const uint plant = s3_on(OFF_SEASON) && world_receiver && (m2.w & FLAG_COLORIZE) == 0u ? (m2.w >> 16) & 3u : 0u;
+    if (s3_on(OFF_SEASON) && s3_lit_view && plant != 0u && season > 0 && season < 5) {
+        const vec4 texel = textureGrad(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), uv, detail_du1, detail_du2);
+        colour = host_season(colour, season, plant, materials[3u * material].z != 0u, texel, m.x, uv, detail_du1, detail_du2, world_position,
+                             detail_dp1, detail_dp2, to_camera);
+    }
+    if (s3_lit_view && foliage && season == 5) {
         // Keep bark and baked lighting. Recolour the green portion of the
         // native result, before night lighting, so it also appears in mirrors.
         const float lum = dot(colour, vec3(0.2126, 0.7152, 0.0722));
         const float leaf = smoothstep(0.01, 0.21, (colour.g - colour.r) / max(colour.g, 0.035));
         const float green = clamp((colour.g - colour.b) / max(colour.g, 0.035), 0.0, 1.0);
-        if (season == 5) {
-            // Cherry Blossom: pale-to-mid pink, a smooth per-place shade so neighbouring trees differ, lifted so blossom reads lighter than leaves.
-            const float shade = 0.5 + 0.5 * sin(dot(world_position.xz, vec2(0.173, 0.119))) * sin(dot(world_position.xz, vec2(-0.091, 0.157)) + 1.3);
-            const vec3 pink = mix(mix(vec3(1.78, 0.74, 1.04), vec3(1.56, 1.10, 1.22), shade), vec3(1.40, 1.16, 1.22), green * 0.3);
-            colour = mix(colour, (lum * 1.5 + 0.05) * pink, leaf * 0.9);
-        } else {
-            const vec3 palette = season == 1 ? vec3(0.93, 1.20, 0.61)
-                               : season == 2 ? vec3(0.69, 1.08, 0.57)
-                               : season == 3 ? mix(vec3(1.74, 0.64, 0.28), vec3(1.58, 1.02, 0.33), green)
-                                             : vec3(0.77, 0.91, 0.94);
-            colour = mix(colour, lum * palette, leaf * (season == 3 ? 0.92 : 0.66));
-        }
+        // Cherry Blossom: pale-to-mid pink, a smooth per-place shade so neighbouring trees differ, lifted so blossom reads lighter than leaves.
+        const float shade = 0.5 + 0.5 * sin(dot(world_position.xz, vec2(0.173, 0.119))) * sin(dot(world_position.xz, vec2(-0.091, 0.157)) + 1.3);
+        const vec3 pink = mix(mix(vec3(1.78, 0.74, 1.04), vec3(1.56, 1.10, 1.22), shade), vec3(1.40, 1.16, 1.22), green * 0.3);
+        colour = mix(colour, (lum * 1.5 + 0.05) * pink, leaf * 0.9);
     }
+#endif
     // ==== skate 2 world ==== Skate 2's sky (effect `sky`, RECOVERED: Rust environment_shading.rs SKY_PS from sky_defaultPS.updb):
     // gradient desaturated by P1.w and tinted by P1.xyz, plus the clouds - 0.5, squared; the sun glow from the sun table's first row at
     // sin(angle to the sun) / P0.x; sqrt(tonemap(x P0.y x exposure)). P0 / P1 = material_sky/default's m_params as WorldPainter's eSky
@@ -3696,5 +3748,7 @@ void main() {
     // (Skate 1's and Skate 2's sky domes are marked FLAG_SKATE2_SKY, not Skate 3's sky bit)
     if (pc.mode.x == VIEW_DISTANCE)
         colour = vec3(sky_pixel || (m2.w & FLAG_SKATE2_SKY) != 0u ? 0.0 : 8.0 / (8.0 + length(world_position - pc.camera_position.xyz)));
+    // ==== hdr ==== an HDR screen shows the 8-bit scene's steps as bands: noise of one step hides them (z: 0 with HDR off)
+    if (s3_frame.host_exposure.z != 0.0) colour += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * s3_frame.host_exposure.z;
     out_colour = vec4(min(colour, vec3(1.0)), alpha);
 }

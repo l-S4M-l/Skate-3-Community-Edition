@@ -154,6 +154,7 @@ struct Host:assets::AptHost {
         if(!input)throw std::runtime_error("Could not read startup settings component: "+settings_save_path.string());
         std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(input),{}};
         settings_data=assets::decode_native_profile_settings_chunk(bytes);
+        if(settings_data.difficulty==3)settings_data.difficulty=0; // retail's Motorized is not in the port: Easy
         if(settings_data.difficulty<0||settings_data.difficulty>2||settings_data.camera_height<0||settings_data.camera_height>1)
             throw std::runtime_error("Startup settings component has difficulty/camera values outside native ranges");
         settings_loaded=true;

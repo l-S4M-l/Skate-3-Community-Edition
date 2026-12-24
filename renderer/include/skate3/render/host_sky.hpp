@@ -51,8 +51,8 @@ struct HostLighting {
     // Where the custom sky's picture shows its sun (toward it; sky_sun_dir without its raised elevation, whatever the lighting settings);
     // zero: no clear sun (a night sky).
     std::array<float, 3> sky_sun_seen{};
-    // Street Lamps (include/skate3/host_lamps.hpp finds them; map.frag host_lamp_light): 0 off, 1 automatic (lit while a custom
-    // sky's light level is below dusk), 2 always on. lamp_brightness scales their light (1 = the default).
+    // Street Lamps (map.frag host_lamp_light): 0 off, 1 automatic (host_lamp_strength below), 2 always on. lamp_brightness scales
+    // their light (1 = the default).
     int street_lamps = 0;
     float lamp_brightness = 1.f;
     std::array<float, 4> sun_temperature{}, lamp_temperature{}; // linear RGB at unit luminance, w = override enabled
@@ -144,6 +144,20 @@ struct HostLighting {
         bool fade = true;
     } weather;
 };
+// Street Lamps' Auto: how far a custom sky has turned the day into night, 0 (day) .. 1 (night). The light level is the sky's over the
+// retail day's (map.frag host_sky_level); each Sky Brightness step down halves it, so -2 is a grey day, -3 dusk and -4 night. The
+// lamps come on below 0.2 (a fifth under -2, so a day picture a little dark in itself is still day there) and are fully lit from 0.08
+// down. (Until 2026-12-23 they were fully lit from 0.25 down: a sunny sky at -2.)
+inline float host_lamp_dusk(const HostLighting& l) {
+    const float level = std::clamp(l.sky_median * l.sky_scale / 0.35f, 0.02f, 1.f);
+    const float t = std::clamp((level - 0.08f) / (0.2f - 0.08f), 0.f, 1.f);
+    return 1.f - t * t * (3.f - 2.f * t);
+}
+// How lit the street lamps are, 0..1 (their light, glow and halos, painted bulbs, the lamp shafts): Off 0, On 1, Auto by the custom sky
+// (`sky_shown`: it is the sky drawn); the game's own sky is day. The one rule: map.frag takes it from host_lamp_params.y.
+inline float host_lamp_strength(const HostLighting& l, bool sky_shown) {
+    return l.street_lamps == 2 ? 1.f : l.street_lamps == 1 && sky_shown ? host_lamp_dusk(l) : 0.f;
+}
 // ==== weather ==== the setting's kinds (HostLighting::weather.kind): what falls (snow, rain, a thunderstorm) or only the sky (cloudy,
 // sunny). HostWeatherFrame::kind is what falls: 0 for clear, cloudy and sunny.
 // The Fog Colour choices (HostLighting::FogLook::tint): 0 the fog's own colour, then each a hue in display values (its brightness is

@@ -964,6 +964,34 @@ void test_tree_animate_material() {
     require((data.materials[1].flags&visual_material_flags::tree_animate)&&(data.materials[1].flags&visual_material_flags::native_world),"A treeanimate material with its inputs sways");
     require(!(data.materials[2].flags&visual_material_flags::tree_animate)&&!(data.materials[3].flags&visual_material_flags::tree_animate),"Trees without the sway inputs or a bank stay still");
 }
+// research/modding/FOLIAGE_SEASON.md: which plants the seasons change, by the texture's name (names of Skate 1, 2 and 3 materials).
+void test_foliage_season_plants() {
+    for (const auto name : {"sur_Foliage_FallTreeTOP2_01_D", "org_ct_falltreetop2", "obj_foliage_oak_01_ad_a_d", "sur_Foliage_LongTree_03_D", "sur_FOLIAGE_Bush_02_D", "tallgrass_d"})
+        require(plant_kind(name, true, true) == Plant::leafy, "A leafy tree turns with the seasons");
+    for (const auto name : {"obj_FOLIAGE_LongTree_01_sm_D", "org_tree_pine_01_d", "sur_Foliage_PalmFrond_02_D", "sur_Foliage_Hedge_01_D", "obj_FOLIAGE_TreeWall_01_sm_A_D"})
+        require(plant_kind(name, true, false) == Plant::evergreen, "A pine, a palm and a hedge stay green");
+    for (const auto name : {"sur_Foliage_TreeBarkBirch_01_D", "sur_Foliage_Falltree2trunk_01_D", "org_bark_redwood_01_d", "obj_foliage_mdtree_01_sm_a_d"})
+        require(plant_kind(name, false, false) == Plant::wood, "Bark and a tree's solid part are wood");
+    require(plant_kind("sur_Foliage_BareTree_01_D", true, true) == Plant::wood && plant_kind("sur_Foliage_Branch_02_D", true, true) == Plant::wood, "Bare branches are wood");
+    for (const auto name : {"obj_railsfences_sp_un_greygate_01_d", "obj_light_sp_un_lmppstslv_01_d", "HydroTrellis_crossWiring_d", "sidewalk_treegrating01_d", "obj_other_sp_dt_treepot_01_d", "tree_shadow"})
+        require(plant_kind(name, true, true) == Plant::none, "What only shares a tree's effect or name is no plant");
+    require(plant_kind("sur_Grass_GL_UN_TFnicegrass_01_D", false, false) == Plant::none, "The lawn is ground");
+    require(plant_kind("sur_rock_cliffsidetrees_01_dt_d_proxy", false, false) == Plant::none, "Skate 2's mountains with trees painted on them are rock");
+    require(plant_kind("", true, true) == Plant::leafy && plant_kind("", true, false) == Plant::none, "An unnamed texture on a tree's effect is a tree");
+    assets::SkateMap map;map.materials.resize(2);map.textures.resize(3);
+    map.textures[2].width=256;map.textures[2].height=1; // input bank (id 3)
+    for(auto& m:map.materials){auto& r=m.retail.emplace();r.family=10u;m.alpha_mode=1;m.native_world_params=3;m.native_diffuse_alpha=true;}
+    map.materials[0].retail->parameters.push_back({"diffuse",{"sur_Foliage_FallTreeTOP2_01_D_0x00007dc203e3870a"}});
+    map.materials[1].retail->parameters.push_back({"diffuse",{"obj_railsfences_sp_un_greygate_01_d"}});
+    map.materials.resize(4);
+    map.textures[0].name="0x2c70170a001d0199";map.textures[1].name="leaves.png"; // Skate It's guid, a custom map's file
+    for(std::size_t i=2;i<4;++i){auto& m=map.materials[i];m.name="ORG_Tree_CottonwoodLeaves_02";m.alpha_mode=1;m.textures[0]=static_cast<std::uint32_t>(i-1);}
+    const auto data=build_visual_map(map);
+    namespace f=visual_material_flags;
+    require((data.materials[1].flags&f::plant_mask)==1u<<f::plant_shift&&(data.materials[2].flags&f::plant_mask)==0u,"The material carries its plant");
+    require((data.materials[3].flags&f::plant_mask)==1u<<f::plant_shift&&(data.materials[4].flags&f::plant_mask)==0u,"Skate It's named plants count, a custom map's do not");
+    require(f::look_slot(data.materials[1].flags)==0u&&f::look_slot(f::colorize|3u<<f::actor_slot_shift)==3u,"A plant is not an actor's look slot");
+}
 // RECOVERED rule of Sk8::WorldPresentation::Update 0x82791628 (render::world_presentation_step).
 void test_world_presentation_step() {
     const float k=std::bit_cast<float>(0x3C888889u);
@@ -2146,6 +2174,7 @@ int main() {
         test_blend_sort_matches_comparison();
         test_world_presentation_step();
         test_tree_animate_material();
+        test_foliage_season_plants();
         test_shrub_and_water_materials();
         test_rigid_board();
         test_native_material_inputs();

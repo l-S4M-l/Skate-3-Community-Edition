@@ -71,9 +71,11 @@ def _choices(comment: str) -> list[str]:
 
 
 def _kind(value: str, comment: str) -> tuple[str, list[str], float | None, float | None, int]:
+    choices = _choices(comment)
+    if set(choices) > {"on", "off"} and value in choices:  # hdr = auto / on / off
+        return "choice", choices, None, None, 0
     if value.lower() in ("on", "off") or "(on / off)" in comment:
         return "switch", [], None, None, 0
-    choices = _choices(comment)
     if choices and (value in choices or not value):
         return "choice", choices, None, None, 0
     if _NUMBER.match(value):

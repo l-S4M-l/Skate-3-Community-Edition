@@ -66,7 +66,8 @@ repeated fixtures (sign or traffic-light heads) may be lit.
   a fixed 100 .. 130 m fade still did (the 96 nearest heads were all within ~60 m in University) and cost frame time (96 lights
   and 96 glow tests per pixel). Now 64 lights and 32 cheap glow tests.
 - `renderer/shaders/map.frag`:
-  - `host_lamp_strength`: Off 0; On 1; Auto `1 - smoothstep(0.25, 0.5, host_sky_level())` with a custom sky, 0 with the retail sky.
+  - `host_lamp_strength`: Off 0; On 1; Auto `1 - smoothstep(0.25, 0.5, host_sky_level())` with a custom sky, 0 with the retail sky. (Auto's numbers
+    since 2026-12-23: last section.)
   - `host_lamp_light` (per lamp, x its weight = heads x fade): warm white (1.0, 0.78, 0.52) x 15 x wrapped facing ((N.L + 0.4) / 1.4) x (1 - x²)² / (d² + 16),
     x = d² / 30², summed; x brightness. About 0.32 straight under a 5.5 m lamp (the retail sun is 0.45), about 0.04 on the ground
     12 m out (3.5 x the first version) and still lit at 20 m. No shadow. (The first version, 10 / (d² + 1) with plain N.L to 18 m, was too narrow: user test.)
@@ -257,3 +258,30 @@ the street, wall and skater round it black. `modding/data/lamps/SanVanelona.txt`
   graphics card, seen only in the run's own frame times (they fell to 1.7 ms half way).
 - 12 lamps of size 4, further apart, give the same light within about 15 % and were no better: 0.06 ms cheaper on the side street, not at
   the front (with fewer lamps a cell the frame keeps the loop instead of the lamp volume). The 18 stayed.
+
+## Auto judged a sunny sky as night (2026-12-23)
+
+User: "the toggle auto for the lights dont work they just stay on". Two causes:
+
+- Auto's rule was 1 - smoothstep(0.25, 0.5, level), level = the custom sky's light over the retail day's. Automatic brightness brings every
+  sky picture as bright as a day's to level 1 and each Sky Brightness step below halves it, so the rule was a switch: off at -1, fully lit
+  at -2, whatever the picture. The Sky Brightness row goes from -8 to 2; Sunny Day at -2 (a blue sky, sun and shadows) had 64 lamps lit at
+  the University.
+- The shipped Moonlit Night and Red Night looks set Street Lamps to On, and a sky picked after them keeps that On (the user's own
+  settings were Moonlit Night's, one step darker). They are on Auto now: at their brightness (-5, -6) it lights them exactly as On did.
+
+Now: `render/host_sky.hpp` `host_lamp_dusk` (1 - smoothstep(0.08, 0.2, level)) and `host_lamp_strength` (Off 0, On 1, Auto the dusk
+under a custom sky, 0 under the game's own) are the only copy of the rule. It was written out five times (host_lamp_reach.glsl, the lamps
+sent, the lamp shadows, the painted bulbs, the choice between sun and lamp shafts). `host_lamp_params.y` carries the strength to the
+shaders instead of the mode. All of it follows: the lamps' light, glow and halos, painted bulbs, the skater's lamp shadows, the shafts.
+
+| Sky Brightness (a sky as bright as a day's) | 0 | -1 | -2 | -3 | -4 | -5 and below |
+| --- | --- | --- | --- | --- | --- | --- |
+| Auto before | 0 | 0 | 1 | 1 | 1 | 1 |
+| Auto now | 0 | 0 | 0 | 0.68 | 1 | 1 |
+
+- Not the cause: the editors. Both force the lamps on while open and put the saved mode back on closing (skate3_mods_check, both), and a
+  map change starts them off.
+- Still lit by day on purpose: a custom map's day lights, neon and sign glow, and textures painted with Light Off (the shipped paint has
+  such a texture only in Skate It's Paris).
+- `host_night()` (map.frag: neon light, water, the night's sky fill) keeps its old numbers.

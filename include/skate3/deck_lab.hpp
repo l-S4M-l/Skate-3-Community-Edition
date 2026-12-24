@@ -11,14 +11,13 @@ namespace skate3::research {
 struct DeckChildInput { bool enabled{}; GpInstance local; };
 // S3DECK03: raw retail Attribulator layouts for the ollie pop (82D93618).
 // physics_jump/default (460 B, placed into the toolkit cache by 82D94C10) and
-// physics_mode easy/normal/hardcore/motorized/test (112 B each).
+// physics_mode easy/normal/hardcore/motorized/test (112 B each; read_deck_profile puts Easy in Motorized's place).
 struct BoardJumpData {
     PhysicsJumpLayout physics_jump{};
     std::array<std::array<std::uint32_t, 28>, 5> modes{};
     // S3DECK04: raw anim_motion/"jumping" layout (slot-292 settings, INFERRED).
     std::optional<std::array<std::uint32_t, 490>> anim_motion_jumping;
 };
-inline constexpr const char* physics_mode_keys[5] = {"easy", "normal", "hardcore", "motorized", "test"};
 struct DeckProfile {
     InertiaWords inertia{};
     SimulationWords simulation{};

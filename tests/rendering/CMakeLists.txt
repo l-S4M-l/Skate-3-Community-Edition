@@ -201,3 +201,8 @@ foreach(rwac_test plugins1 plugins2 splicer nicotine aems global_effects sampled
   target_link_libraries(skate3_rwac_${rwac_test}_tests PRIVATE skate3_assets)
   add_test(NAME rwac_${rwac_test} COMMAND skate3_rwac_${rwac_test}_tests)
 endforeach()
+
+# ==== hdr ==== render/hdr.hpp (levels, the screen's format) and the shaders' colour maths, compiled as C++ from hdr_math.glsl; no GPU
+add_executable(skate3_hdr_tests hdr_tests.cpp)
+target_include_directories(skate3_hdr_tests PRIVATE "${SKATE3_REPO_ROOT}/renderer/include")
+add_test(NAME hdr_output COMMAND skate3_hdr_tests)

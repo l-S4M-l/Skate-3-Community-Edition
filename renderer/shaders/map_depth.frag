@@ -45,7 +45,8 @@ void main() {
     const bool park_item = native_uv2.y > 255.5;       // a live skate.Park prop's item technique (map.frag park_technique)
     const bool sky = (m2.w & 128u) != 0u;
     const bool water = (m2.w & FLAG_WATER_SURFACE) != 0u;
-    const bool look = ((m2.w >> 16) & 255u) != 0u;     // a living-world look slot (map.frag's dithered fade)
+    // a living-world look slot (map.frag's dithered fade; without colorize bits 16..17 are the plant: visual_map.hpp look_slot)
+    const bool look = ((m2.w >> 16) & ((m2.w & 512u) != 0u ? 255u : 252u)) != 0u;
     // (the material's own exclusions stay as a guard: the renderer marks no such cluster)
     if (m.z == 1u && (pc.mode.y & 0x80000000u) != 0u && !park_item && !sky && !water && !look &&
         (m2.w & (FLAG_DYNAMIC_LIT | FLAG_HOST_DETAIL)) == 0u) {

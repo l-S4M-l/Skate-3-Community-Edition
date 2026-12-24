@@ -383,7 +383,7 @@ std::vector<std::size_t> BoardWorld::candidate_mesh_indices(const std::optional<
     return query_index(conservative_bounds(*bounds, maximum_fatness_ + maximum_triangle_margin_));
 }
 
-BoardWorld retail_collision_world(const CollisionAsset& asset, std::size_t* invalid) {
+BoardWorld retail_collision_world(const CollisionAsset& asset, std::size_t* invalid, std::vector<BoardWorld::StreetObject> objects) {
     if (invalid) *invalid = 0;
     std::vector<WorldTriangle> triangles;
     QueryMetadata metadata;
@@ -401,7 +401,7 @@ BoardWorld retail_collision_world(const CollisionAsset& asset, std::size_t* inva
         for (std::size_t i = first; i < last; ++i) accepted[i] = WorldTriangle::from_vertices(points_of(source[i]), source[i].surface).has_value();
     });
     const auto walls = invisible_wall_triangles(source); // ==== no invisible walls ====
-    std::size_t cursor = 0;
+    std::size_t cursor = 0, object = 0;
     while (cursor < source.size()) {
         // Preserve cluster order and partition further only for group filters.
         const std::size_t start = triangles.size();
@@ -410,6 +410,7 @@ BoardWorld retail_collision_world(const CollisionAsset& asset, std::size_t* inva
                source[cursor].group == first.group) {
             const Triangle& t = source[cursor];
             const bool triangle = accepted[cursor] != 0;
+            for (; object < objects.size() && objects[object].first == cursor; ++object) objects[object].first = static_cast<std::uint32_t>(triangles.size());
             ++cursor;
             if (!triangle) {
                 // The Rust reference errs (retail RWCM never holds one). The port's own triangle soups can: the fused skate.Park
@@ -448,7 +449,9 @@ BoardWorld retail_collision_world(const CollisionAsset& asset, std::size_t* inva
         metadata.meshes.push_back(mesh);
     }
     metadata.island_flags = 0;
-    return BoardWorld(std::move(triangles), std::move(metadata));
+    BoardWorld world(std::move(triangles), std::move(metadata));
+    world.set_street_objects(std::move(objects));
+    return world;
 }
 void split_query_runs(std::vector<Triangle>& triangles, std::size_t first, std::size_t max_triangles, float max_extent) {
     if (first >= triangles.size()) return;
