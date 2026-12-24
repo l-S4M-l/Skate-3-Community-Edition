@@ -1,6 +1,6 @@
 # Skate 1 physics on Community Edition
 
-**Built, tested and run in the game** (branch `s12-skate1`, 5f2fc43e, 2026-12-24): rows 1 to 100 but for those section 5 names as not built. Rows 101 to 104
+**Built, tested and run in the game** (branch `s12-skate1`, 5f2fc43e, 2026-12-24): rows 1 to 100 but for those section 5 names as not built. Rows 101 to 106
 are built and tested alone, not yet run in the game. What was
 measured is in section 7.
 
@@ -48,7 +48,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 |---|---|---|---|---|
 | 1 | **25 solver passes** a tick, from its data (`physics/default.RWMaxIterations`). 82626B60 stores it, the solver 82B3A438 counts by it | 50 alone, 25 online, from the program; the data field is never used. 82763E00, 82AE27D0 | Joints, drives and contacts are held half as firmly: trucks, landings and the body give more | no |
 | 57 | The deck is a box, two side rails and the triangles of nose and tail. 82661EA8 | Two balls more under it. 82C09290, 82C0A3E0 | The edge of a rail touches the deck itself | row 20 |
-| 69 | Every contact point goes to the solver, at most 7 per triangle and part and 80 per collision job. 826340B0, 8262C7D8; 82632F80 hands all of them to the solver, in the order they were found | A flat patch is thinned to four. 82779EB0 | The deck shares its weight over more points | row 30 |
+| 69 | Every contact point goes to the solver. 826340B0, 8262C7D8; 82632F80 hands all of them to the solver, in the order they were found | A flat patch is thinned to four. 82779EB0 | The deck shares its weight over more points | row 30 |
 | 96 | **The deck's contacts go to the solver part by part**: each part with every triangle. 82633258, 826340B0 | Each triangle with every part. 8277C5D8 | Only where the deck lies on more than one triangle; a wheel is one part, so riding is the same | OPEN |
 | 97 | Contacts between two bodies come before those with the ground. 8262C7D8: 8262BAE0, then 82632F80 | After them (INFERRED, `deck_lab.cpp`) | Only in a fall: riding, the board and the skater's parts do not touch. The order of the pairs among themselves is not read | OPEN |
 | 98 | **A drive corrects half of what is left in a pass**: its answer to every push is multiplied by 0.5, for trucks, hook and limbs alike. 82B39900, 82B3A350, 82B3A360 | All of it. 82AE1AE8 | With the 25 passes of row 1 trucks and body settle more softly; the board turns by itself less than without it | no (its rewritten source; its machine code not read) |
@@ -56,6 +56,8 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 100 | **A force turns the board a sixth as hard**: the turning is taken from force / the deck's mass (6 kg), not from the force. Every queued force 826593B0 (82659490, 826594B4, 82659584) and every force of a grind or a hang-up 8265C9A8 | From the force itself. 82C03718 (82C0387C), 82C03F98 | Foot forces, pushes, grinds and a bump at a wall tip and turn the board far less for the same force. It is why Skate 1's bump acts 26 cm under the deck (`ForceYOffset` -0.26) and the later games' 5 cm: 0.26 / 6 = 0.043 | no: like Skate 3 (its rewritten source says so in words) |
 | 101 | **The ground is looked for further ahead.** A part's search box goes 3 cm further down (82632D08, data 82191158) and a triangle in it counts up to 8 cm further than the part gets this tick, for the wheels, for the skater, and for trucks and deck too unless he rides (100) or has fallen (300). 82633980..826339D4, 82633B90, 82666950 | Box grown by a twentieth, 5 cm for all. 82777E70, 82DC45D8 | A wheel that hovers a finger's breadth over the ground and is pressed down by its truck stops at the ground in the same tick instead of the next one. Only a contact that pushed counts as touching, in both games (82B38D08, 82629C30) | OPEN |
 | 104 | **Online, skaters pass through each other**: no board or body touches another one, nor a fallen skater his own board; his own arms, legs and head still hit each other. Group table 82627E50, network part 82628D48; own parts 82681750, 82681C60, without a network test. Alone: the same pairs as in Skate 3 | A riding skater hits nobody who rides or lies, but fallen skaters and boards hit each other, and a skater his own board; his own parts do not touch. 827679B4, 82BE848C, 82BE88F4 | Only in a fall in an online game | OPEN |
+| 105 | **At most 80 contacts with the ground for the board and 80 for the body, alone in a game too**; what comes after them is lost for that tick. 82634420, 82634700, one body per job 82633868 | No limit alone; online 80 for both together. 827641A0, 827642D8 | Only on a mesh of small triangles, mostly when he lies on it: the last parts sink a little deeper before they are held | OPEN |
+| 106 | **Two parts of his body that touch push each other once a tick.** The list of pairs is a walk over what overlaps, and every part is marked when it is done: each pair once, the lower part first. 82B46BF8 (82B46D3C..82B46D58, 82B46D70..82B46DF4), handled in 8262BAE0 | Twice, a against b and b against a: only a part against itself is left out. 8277A508 (8277A5E0) | Only in a fall: limbs that meet are held once, not twice, in each solver pass | OPEN |
 | 70 | No contact at a closed corner of the ground. 82B1EA40 | A tilted one at some. 82AD2E00 | Small | row 31 |
 | 71 | The ground's kind comes from the wheels that touch, one vote each. 82661330 | A wheel close to the ground has a vote too. 82C08818 | Very small | row 29 |
 | 80 | **The body has no weight while he is on the board**: every tick takes gravity off all 24 parts. 82675DC4..E08, 826802B0, 82B37E60 | Of each part 1 / (120 * its mass in kg) of it is taken off, so nearly all stays. 82BDCB58, 82BE7788 | The body follows its clip without sagging and does not press on the board through its joints; the board's own share of him is in the forces of rows 5 and 6 | OPEN |
@@ -272,6 +274,10 @@ the machine code unless marked "CE": there Skate 3's side is Community Edition's
 - **Collision groups**: the board has 4 from its creation on (82661A64), also in a fall and in a grind, so Skate 3's "4" at a grind's start changes nothing. The body has 6 when riding
   (826801A4) and 7 in a fall (8267FE70), where ours has 5 and 6: alone in a game the pairs that collide are the same ones (82627E50, island mode 3). One class makes the player,
   the computer's skaters and the ghost (82413500, called by 82419180, 824192A8, 824A7170). The parts of one body that collide: 82681750, 82681C60 / 82BE82C0, 82BE8728.
+- **An online game**: Skate 1's physics asks for it in three places only. Two islands instead of one, and which body goes to which (82622298, 82625D58); the group table (row 104);
+  and alone in a game one body's parts are laid out once more after the step (`Step_Solver3` 82626C90), which the next tick does again before it looks for contacts (82633270).
+  The passes are 25 anyway (row 1), the contacts 80 anyway (row 105). Contacts that came over the network are added in both games (8262B498 / 827690A8). A job also takes 500
+  triangles at most (82633488, 826335C4); no map is known to reach that, so it is not built. No triangle and part give more than the 7 points it allows (82634408).
 
 ## 3. What Skate 1 does not have, and what the same input does there
 
@@ -309,9 +315,9 @@ from both sides. Four of its 270 clip names are not in Skate 3's bank; three hav
 
 **Open** (none of them is known to change the skating)
 - 8268C2B4 measures the board's distance from its clip before the tick, Skate 3 after it: probably only the picture.
-- How far ahead two bodies look for each other (only in a fall). Two capsules: the larger of the generator's constant, both speeds added up, and both spins times half their size, each
-  within the body's own limits (82B434D8, 82B43638, asked for by 8262BD18); any other two shapes are moved along the tick until they meet (82B40090). Ours is Skate 3's fixed 10 cm.
-- What else Skate 1 does differently in an online game (Skate 3 takes at most 80 contacts there, for one). Only the group table was read.
+- How far ahead two bodies look for each other (only in a fall). Two capsules (82B43638, asked for by 8262BD18): the largest of `physics/default.SimulationPadding`, both ways of the tick
+  added up, and both turns of the tick (each 1 at most) times half their size, every way as the sum of its three directions and within the body's own limits (82B434D8). Any other two
+  shapes, board against limb too, are moved along the tick until they meet (82B40090). Ours is Skate 3's fixed 10 cm: the same for parts that move slower than 6 m/s against each other.
 - Skate 3 hands out a damped acceleration of the body (82DE576C..57A4) that Skate 1 does not have; who reads it is not traced.
 - The S2 column where it says OPEN.
 
@@ -327,6 +333,8 @@ or carries a value that is Skate 3's unless a `load` sets it. `own()` = the play
 | 100 | `DeckLab::turn_scale()`, used by `apply_deck_forces` and `add_deck_world_force` | Test: `board_records_tests` `contact_order_checks` |
 | 101 | `swept_volume_box`, `DeckLab::ground_reach`; `DeckLab::set_settled` from `main.cpp` and `physical_leader.hpp` before every tick | Test: `board_records_tests` `contact_order_checks`. Between two bodies the reach is still Skate 3's (section 4) |
 | 104 | `skate1_collision_groups_allow` (`src/skater_assembly.cpp`), used in `DeckLab::tick`; own parts there too | Test: `skater_solve_tests`: the table, and a fallen skater on his board, alone and online |
+| 105 | `DeckLab::tick`, `limited` | Test: `skater_solve_tests`, a skater flat on a floor of small triangles |
+| 106 | `DeckLab::tick`, the loop over the body's own pairs | Test: `skater_solve_tests`. The order among the pairs is ours (by number), not that of Skate 1's walk |
 | 57, 69, 70, 71 | `main.cpp`, `skate2_deck(...)` around the set's profile; `skate2_vote` | `!= skate3` |
 | 80 | `SkaterAssembly::take_off_gravity`, called where the skater is placed (`main.cpp`, `physical_leader.hpp`) | |
 | 2, 3 | `main.cpp` `selector.skate2`, `physical_leader.hpp` `selector_.skate2` | `!= skate3` |
