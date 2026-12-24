@@ -17915,8 +17915,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     return {};}
                 g_demo_load_request=file;demo_load_requested=true; // the frame loop ends here; the main loop plays it (the game loads again)
                 std::cout<<"DEMO load asked in the editor (re-run): "<<file.string()<<std::endl;return {};};
-            menu->replay_editor().export_sound=[&](double from,double to,bool first,std::int16_t* lr,std::size_t frames){ // ==== replay sound ==== Quick Export
-                return viewer::audio::ReplaySound::get().between(from,to,first,std::clamp(menu->game_settings().sfx_volume,0.f,1.f),lr,frames);};
+            menu->replay_editor().export_sound=[&](double from,double to,std::int16_t* lr,std::size_t frames){ // ==== replay sound ==== Quick Export
+                return viewer::audio::ReplaySound::get().between(from,to,std::clamp(menu->game_settings().sfx_volume,0.f,1.f),lr,frames);};
             if(auto* st=menu->replay_editor().studio.get()){ // ==== replay studio ==== the Advanced Editor's projects and its Render Video
                 // the ride as a demo clip in `file`: the demo the editor shows, else this run's history over the recording's ticks (with the
                 // recorded frames as its track, so the clip opens in an editor at once)

@@ -140,8 +140,8 @@ public:
     std::function<void(viewer::DebugViewer&, const Sample&, const render::FreeFlyCamera&)> extras;
 
     // ==== replay sound ==== Quick Export's sound: what the ride sounded like from history tick `from` to `to`, as `frames` stereo samples
-    // (`first`: the video's first frame). False, and silence, where there is none (viewer/src/replay_sound.hpp between).
-    std::function<bool(double from, double to, bool first, std::int16_t* lr, std::size_t frames)> export_sound;
+    // False, and silence, where there is none (viewer/src/replay_sound.hpp between).
+    std::function<bool(double from, double to, std::int16_t* lr, std::size_t frames)> export_sound;
 
     bool active() const { return screen && screen->is_open(); }
     bool studio_active() const { return active() && studio && studio->is_open(); }
@@ -384,7 +384,7 @@ private:
                         const double t = studio->time(), next = studio::advance(studio->project(), t, 1.0 / fps);
                         const auto at = [&](std::uint64_t n) { return n * video::sound_rate / static_cast<std::uint64_t>(fps); }; // (by the frame count: no drift)
                         std::vector<std::int16_t> lr(static_cast<std::size_t>(at(export_written_ + 1) - at(export_written_)) * 2);
-                        export_heard_ |= export_sound(recorder.tick_at(recorder.first() + t), recorder.tick_at(recorder.first() + next), export_written_ == 0, lr.data(), lr.size() / 2);
+                        export_heard_ |= export_sound(recorder.tick_at(recorder.first() + t), recorder.tick_at(recorder.first() + next), lr.data(), lr.size() / 2);
                         export_writer_->sound(lr.data(), lr.size() / 2);
                     }
                     ++export_written_;

@@ -195,6 +195,7 @@ void StudioScreen::set_recording(std::uint64_t id, double seconds) {
         const bool edited = !project_.camera.empty() || !project_.look.empty() || !project_.fx.empty() || !project_.speed.empty() || !project_.shake.empty();
         if (edited) last_project_ = project_;
         project_ = Project{};
+        export_silent_ok_ = false;
         if (pending_project_) { // an opened project's clip is the recording now: its edit
             project_ = std::move(*pending_project_);
             pending_project_.reset();
@@ -566,6 +567,7 @@ void StudioScreen::toggle_preset(const FxPreset& p) {
 std::optional<ExportSettings> StudioScreen::take_export_start() { return std::exchange(export_start_, std::nullopt); }
 
 void StudioScreen::begin_export() {
+    popup_ = Popup::none; // (a refusal's line shows with no popup over it)
     if (project_.out_point() - project_.in_point() < .1) { message("The trim is too short to export"); return; }
     if (links.sound_pending && links.sound_pending() && !std::exchange(export_silent_ok_, true)) {
         message("This replay's sound is still being made. Export again now for a video without it, or wait until it says ready.", 7.0);

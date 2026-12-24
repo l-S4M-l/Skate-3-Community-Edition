@@ -202,7 +202,7 @@ the whole edit (not keyed), saved in the edit (`"graphics"` in the edit JSON, `s
 - Both editors play it while they play, at their speed (`EditorHost::play_speed`: the take's Speed clips, the Advanced Editor's speed track,
   5 to 400 %): slow motion is slower and deeper, as a tape. Paused, scrubbed, reversed: silent (HOST choice).
 - A saved replay (.s3replay) carries its ride's sound: `sound.xph`, the ring's part of it without loss, packed by Windows' fast XPRESS
-  (about 6 MB a minute, 0.1 s for two minutes; 11.5 MB a minute unpacked). It is there at once and is the ride's own. An older game opens
+  (6 to 9 MB a minute, 0.1 s for two minutes; 11.5 MB a minute unpacked). It is there at once and is the ride's own. An older game opens
   such a file as before and ignores it.
 - A demo file and a replay saved before 2026-12-24 hold no sound: a hidden copy of the game re-runs the ride (the way Render Video does,
   320 x 180, below normal priority) and writes what it sounded like with each tick's place (`--render-sound FILE`, voices only). The editor
@@ -211,6 +211,8 @@ the whole edit (not keyed), saved in the edit (`"graphics"` in the edit JSON, `s
   a file marked unverifiable (its re-run is another ride), less than 6 GB of free memory. A re-run that differs from the recording is used,
   with a line saying it may not match. Leaving the editor, another file, Render Video or Validate stop the copy (it starts again after the
   last two).
-- Quick Export: each video frame takes the sound between its own playhead and the next one's (`ReplaySound::between`), so the speed track's
-  slow motion is in it. No music or ambience (Render Video has them, and there slow motion keeps each sound's own pitch: the game
+- In step: a tick's place in the sound comes from a line through the marks of the second either side (`smooth_at`), without the jitter of
+  the frames they sit on. The editor's stream is pulled back to it by at most 2 % of speed, or put there when it is 80 ms off.
+- Quick Export: each video frame takes the sound between its own playhead and the next one's (`ReplaySound::between`), so nothing drifts and
+  the speed track's slow motion is in it. No music or ambience (Render Video has them, and there slow motion keeps each sound's own pitch: the game
   itself runs slower).

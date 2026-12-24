@@ -396,7 +396,7 @@ void StudioScreen::inspector_graphics(ui::Rect& r) {
         r.take_top(16.f);
     };
     const auto slid = [&] { if (!slider_pushed_ || active_ == 0) { edit(); slider_pushed_ = active_ != 0; } };
-    // a row of choices: the label at the left (or a line of its own over more than three), the picked index or -1
+    // a row of choices: the label at the left (or a line of its own over more than three; two rows for more than five), the picked index or -1
     const auto choices = [&](std::string_view id, std::string_view label, std::initializer_list<std::string_view> names, int current) -> int {
         ui::Rect row = r.take_top(theme::row);
         const bool above = names.size() > 3;
@@ -408,10 +408,11 @@ void StudioScreen::inspector_graphics(ui::Rect& r) {
             row.take_left(std::min(118.f, row.w * .42f));
         }
         r.take_top(4.f);
-        const auto n = static_cast<float>(names.size());
-        const float w = (row.w - 3.f * (n - 1.f)) / n;
+        const int per_row = static_cast<int>(names.size() > 5 ? (names.size() + 1) / 2 : names.size());
+        const float w = (row.w - 3.f * static_cast<float>(per_row - 1)) / static_cast<float>(per_row);
         int picked = -1, i = 0;
         for (const auto name : names) {
+            if (i == per_row) { row = r.take_top(theme::row); r.take_top(4.f); }
             const ui::Rect br = row.take_left(w);
             row.take_left(3.f);
             if (button(std::string(id) + std::to_string(i), br, name, current == i)) picked = i;
@@ -556,7 +557,7 @@ void StudioScreen::inspector_graphics(ui::Rect& r) {
             amount("gfx-fogs", "Fog Start", x.fog_start, 0.f, 200.f, 5.f, 60.f, "%.0f m");
             amount("gfx-fogb", "Fog Brightness", x.fog_brightness, 0.f, 2.f, .05f, 1.f, "%.2f x");
             // render::host_fog_tints, in order (studio_play.hpp checks their number)
-            if (const int pick = choices("gfx-fogt", "Fog Colour", {"Sky", "Grey", "Blue", "Night", "Purple", "Smog", "Green", "Red"}, x.fog_tint); pick >= 0 && pick != x.fog_tint) { edit(); x.fog_tint = pick; }
+            if (const int pick = choices("gfx-fogt", "Fog Colour", {"Sky", "Grey", "Blue", "Night Blue", "Purple", "Smog", "Green", "Red"}, x.fog_tint); pick >= 0 && pick != x.fog_tint) { edit(); x.fog_tint = pick; }
         }
         if (const int pick = choices("gfx-season", "Foliage Season", {"Original", "Spring", "Summer", "Autumn", "Winter", "Cherry Blossom"}, s.foliage_season);
             pick >= 0 && pick != s.foliage_season) { edit(); s.foliage_season = pick; }
