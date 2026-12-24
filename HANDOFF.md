@@ -33,7 +33,7 @@ SKATE 2 PHYSICS: THE SKATER LEANED INTO WALLS TOO LATE; CORRECTED, NOT BUILT (20
 - State: committed on `s12-skate2`, not merged, not pushed.
 SKATE 1 PHYSICS: BUILT, TESTED AND MEASURED; ONE FAULT FOUND AND CORRECTED (2026-12-24, branch `s12-skate1`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate1`; user: "add skate 1 and 2 phyics make no mistakes"; the coordinating session merges)
-- `research/SKATE1_PHYSICS.md`: 100 rows where Skate 1's skating code does something else than Skate 3's, with both addresses; section 5 where each is built, section 7 what
+- `research/SKATE1_PHYSICS.md`: 106 rows where Skate 1's skating code does something else than Skate 3's, with both addresses; section 5 where each is built, section 7 what
   is proven and measured, section 4 what is open or only close. CE main 63fdcfcc and `s12-skate2` with Skate 1's own push clips are merged in.
 - The fault (row 100, 5f2fc43e): Skate 1 turns the board by force / mass, ours turned it by the force, six times too much on its 6 kg deck. A bump at a wall threw the board
   over and he fell. Equal to Skate 1's machine code on 20,000 cases now; Skate 2 and 3 have the other rule and are unchanged.
@@ -43,10 +43,45 @@ SKATE 1 PHYSICS: BUILT, TESTED AND MEASURED; ONE FAULT FOUND AND CORRECTED (2026
 - Skipped by themselves in the suite, so not a pass: `grind_vs_rust`, `skate_it_world`, `rwac_global_effects`, `rwac_sampledata`, `jpeg_tests` and parts of the tests that need
   private world records or extracted Create-a-Skater files. None of them is about the older games' physics.
 - NOT checked: a player; online with it; other maps than University and San Vanelona; the real Skate 1 beside it (no recording exists).
-- OPEN: he turns 0.24 deg/s standing still with no stick (Skate 1's own solver does it too on recorded ticks); some rules were read once only (section 4).
+- After that every rule that had been read only once, in the decompiled text, was read again in Skate 1's machine code and run beside ours where it is arithmetic. Six more
+  differences, built with their tests: 101 the ground is looked for further ahead (7c34a98a), 102 and 103 what the board reports about the ground (7ddd0c6c), 104 online no
+  skater touches another one, nor a fallen one his own board, 105 at most 80 ground contacts for the board and 80 for the body, 106 two parts of the body that touch push
+  each other once a tick, not twice. The rest is the same (section 2, numbers in section 7).
+- NOT checked for rows 101 to 106: no full build, no ctest, no gate and no game run (the user was playing). Their tests were compiled alone and pass; `main.cpp` compiles.
+- The pumped pipe that gains nothing: the pump works (0.11 m higher), the script's timing and the way back hide it (section 7). A better script is written, not run.
+- OPEN: he turns 0.24 deg/s standing still with no stick (Skate 1's own solver does it too on recorded ticks); section 4.
 - Only close: poses and trick clips are Skate 3's (pushes run on Skate 1's own), the fall pose, the other skaters' planned air.
 - `SKATE1_DATA` must be the disc image. The folder `skate 1 data` has no database: tests skip Skate 1 with it and a game run is on Skate 3's physics.
-- State: committed on `s12-skate1`, not merged, not pushed. Still OFF for players: `physics_choice::in_this_build`.
+- State: up to 5f2fc43e merged into `skate1-2-physics` (206721c9, all three sets on); rows 101 to 103 in its 7d6e2149, which is merged back in here; rows 104 to 106 committed on `s12-skate1`, not
+  merged, not pushed.
+A RENDER STARTS FROM THE LAST TELEPORT (2026-12-24, branch `demo-start-at-teleport` from CE main a754223d, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-demo-teleport`; user: "ye build a trial i will say still keep all inputs from start for validation but this
+  more for renders so rending doesnt takkkkeee agees yk")
+- A demo notes each teleport a run can start again from; that teleport wipes what the skating before it left behind. A render begins at the
+  last one at least 5 s before the clip, compares every tick with the recording and goes back to the whole run by itself if one differs.
+  Validate is still the whole run. A clip five minutes into a run: 15 to 18 s instead of 39 to 47 s (rough, the graphics card was busy).
+- The wipe also happens in play: the grinds' wobble and a few animation picks start their random numbers over at a marker return.
+- Every render: no loading screen in its first frames, no trick text left over from before the clip (not Party Play).
+- The whole run as before: demos without the marks (recorded before this), Party Play, pedestrians / traffic on, a prop still moving, a
+  placed prop or park piece that moved, a bail in the clip that goes back to a spot from before the teleport.
+- Checked: `demo_file_tests`; 19 clips of six recordings start short as recorded, all six verify from the load (research/DEMO_FILES.md "A
+  render starts from the last teleport"). NOT checked: hand plants, Skate 1 / 2 / It and custom maps, a real session of the user's, the full
+  ctest run.
+- State: merged into CE main 2026-12-24 (user: "Merge it"), not pushed.
+EXPORT ASSETS WRITES THE TEXTURE TOO, WITHOUT ITS SHINE (2026-12-24, branch `export-texture` from CE main 14028fe9, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-replay-cam`; CE New Mods session; user: "make it so i can export just the texture of a asset along side the
+  glb strip the alpha from the image too so its clean")
+- The launcher's Export Assets: GLB now puts `<name>_diffuse.png` beside the model (as OBJ did), and a third format, PNG, writes just the texture
+  (`--export-asset ITEM png OUT`). The picture inside the .glb is the same one.
+- The alpha of the game's diffuse maps is the item's shine: written opaque. Cut-outs have a map of their own ("alpha"), except Skate 1's hair,
+  which names its diffuse "transparency": it keeps its alpha, and so do pack images (their maker's own).
+- A picture that cannot be written is an error now; it used to leave the model without a texture and say nothing.
+- Checked: ctest 278 / 278 (-E world_query_candidate); launcher pytest 315 passed (the window-size test, which fails offscreen on main too, left
+  out); real exports by the built game of an arm part, glasses, hair, a hat, a deck, shoes, the backpack and a Skate 1 afro: the .png beside,
+  the .png alone and the picture in the .glb are the same, and the colour is the game's own byte for byte.
+- An item the game colours itself (hair, plain caps) comes out grey, as before: its colour is not in the texture.
+- NOT checked: by hand in the launcher window, a pack image, the .glb opened in Blender.
+- State: merged into CE main 2026-12-24 (user: "Merge it"), not pushed.
 HD TEXTURES: A PACK LOCKED TO THE PLAYER'S OWN GAME FILES, THE WHOLE GAME (2026-12-24, branch `hd-textures`, CE main e4687b9d merged in,
   worktree `.CLAUDE WORKSPACES\skate3-ce-hd-textures`, HD textures session; user: "MAKE A SCE, UPSCALE ALLLL GAME TEXTURES FOR SKATE 3 ONLY
   IF ITS GOOD WELL DO THE REST LOCK IT BEHIND THE HASH OF THE ISO SO IT CANT BE GOT WITHOUT IT")
@@ -594,6 +629,18 @@ NO MOTORIZED DIFFICULTY (2026-12-23, branch `no-motorized` from CE main 0e7c24f8
   skate 3 cpp's research/private: all pass, so Easy, Normal and Hardcore did not move. The air, surfaces and bail tests expect Easy in place 3.
   NOT run: grind_vs_rust (no University.skate here; the recording's grind numbers for Motorized equal Easy's), the startup viewer on a save with a 3
   and the game itself (the user was playing).
+SKATE 1 / 2 / 3 PHYSICS: THE MEASURING STICK, NOTHING RUN YET (2026-12-23, branch `s12-refs` from `skate1-2-physics` 956b9f5d, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-s12-refs`, session s12-refs; user: "add skate 1 and 2 phyics make no mistakes", "just look at the source code
+  from wispp skate 2 and tukkas skate 1 ez bro")
+- Written: `tools/physics_refs/` (`stock_gate.py` = has stock Skate 3 moved, `measure.py` = the same pad inputs in CE and in Wispp's Skate 2 port,
+  `worked_out.py` = the games' own formulas with the values in the player's own files) and `research/PHYSICS_THREE_GAMES_MEASURED.md`.
+- No emulator and no recomp build, by the user's choice: no number comes from a real Skate 1 or Skate 2 running. The doc says how strong each is.
+- Checked: the self-tests, and the worked-out table on the Skate 1 disc image and Skate 2's db.big.
+- NOT run, the user was playing: `stock_gate.py --prove`, the port's traces, the CE Skate 3 column. So the gate is unproven, the scripted lines'
+  expected states are guesses and the measured columns are empty. Grind and quarter-pipe runs have no spots yet.
+- Next, only with the user's game closed: `python tools/physics_refs/stock_gate.py --prove --only carve`, then `--prove`, then `measure.py --port`
+  and `--ce` (paths and settings: `refs.md` in the side sessions' notes folder skate12-physics), fill the doc, choose the grind and pipe spots.
+- Commits 3f77ffe5, 3225eda2 on `s12-refs`. Not merged, not pushed.
 
 MUSIC PLAYS ON WHEN YOU PUSH TOO EARLY AFTER GOING BACK (2026-12-23, branch `pp-music-pause` from CE main a3fc87cd, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "can you add a minor cooldown on pausing your music after restarting cause its so easy to press

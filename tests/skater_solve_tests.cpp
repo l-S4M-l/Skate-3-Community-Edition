@@ -22,7 +22,10 @@ int main(int argc,char**argv){try{
         const bool dropped=(a==4&&b==4)||(a==5&&b==5)||(a==5&&(b==6||b==7))||(b==5&&(a==6||a==7));
         require(native_collision_groups_allow(a,b,true)==native_collision_groups_allow(b,a,true),"Online group matrix symmetric");
         require(native_collision_groups_allow(a,b,true)==(!dropped&&native_collision_groups_allow(a,b)),"Online group matrix differs only in its four pairs");
-        if(dropped)require(native_collision_groups_allow(a,b),"The online-only pairs collide offline");}
+        if(dropped)require(native_collision_groups_allow(a,b),"The online-only pairs collide offline");
+        const bool skaters=a>=4&&a<=7&&b>=4&&b<=7; // ==== skate 1 physics ==== 82628D48
+        require(skate1_collision_groups_allow(a,b,false)==native_collision_groups_allow(a,b),"Skate 1 alone: the same pairs");
+        require(skate1_collision_groups_allow(a,b,true)==(!skaters&&native_collision_groups_allow(a,b,true)),"Skate 1 online: no skater touches another, nor his own board");}
     {   // 82BD9FB0 arithmetic: velocity = refined(1/dt) * (new - previous); 0x400 flag copies previous.
         SkaterComPublication pub;pub.centre_of_mass={u(1),u(2),u(3),0};
         publish_centre_of_mass(pub,{u(1.5f),u(2),u(2),0},u(1.f/60),false,ops);
@@ -56,6 +59,24 @@ int main(int argc,char**argv){try{
         const float height=f(a.com.centre_of_mass[1])-f(lab.body()[5]);require(height>.3f&&height<1.3f,"Physical COM sits above the deck (HOST smoke bounds)");
         std::cout<<"physical COM height above deck "<<height<<" m, COM velocity y "<<f(a.com.velocity[1])<<'\n';
     }
+    const auto touches=[&](bool skate1,bool online){ // a fallen skater with a part inside the deck: contacts of his board with him, and of his own parts
+        auto q=p;q.skate1_solver=skate1;DeckLab fallen(q);fallen.reset({0,5,0});fallen.set_online(online);
+        fallen.attach_skater(SkaterAssembly(s,r,t,carrier(fallen.body(),0),p.simulation,SkaterSelfCulling{}));fallen.skater()->assembly_group=6;
+        std::copy_n(fallen.body().begin()+4,3,fallen.skater()->state.parts[13].body.begin()+4);fallen.tick(world);
+        std::array<unsigned,3> n{};for(const auto& c:fallen.last_contacts())if(c.body_b>=8&&c.body_b<34){++n[c.body_a<8?0:1];n[2]+=c.body_a>c.body_b;}return n;}; // [2]: the higher part first
+    const auto touch3=touches(false,false),touch3_online=touches(false,true),touch1=touches(true,false),touch1_online=touches(true,true);
+    require(touch3[0]>0&&touch3[1]>0&&touch3_online[0]>0&&touch3_online[1]==0,"Skate 3 online: his board still hits him, his own parts do not");
+    require(touch3[2]>0&&touch1[2]==0,"Skate 1 takes each pair of parts once, Skate 3 both ways round"); // 82B46BF8
+    require(touch1[0]>0&&touch1[1]>0&&touch1_online[0]==0&&touch1_online[1]>0,"Skate 1 online: the other way round"); // 82628D48; 82681750, 82681C60
+    const auto lying=[&](bool skate1){ // every part of him flat on a floor of 10 cm triangles: contacts of board and body with it
+        CollisionAsset fine;for(int x=-20;x<20;++x)for(int z=-20;z<20;++z)for(const int half:{0,1}){const float l=.1f*x,n=.1f*z;Triangle small=tri;
+            small.points=half?std::array<Vec3,3>{Vec3{l+.1f,0,n+.1f},Vec3{l+.1f,0,n},Vec3{l,0,n+.1f}}:std::array<Vec3,3>{Vec3{l,0,n},Vec3{l,0,n+.1f},Vec3{l+.1f,0,n}};fine.triangles.push_back(small);}
+        const CollisionWorld ground(std::move(fine));auto q=p;q.skate1_solver=skate1;q.thins_ground_contacts=false;DeckLab fallen(q);fallen.reset({0,.06f,0});
+        fallen.attach_skater(SkaterAssembly(s,r,t,carrier(fallen.body(),0),p.simulation,cull_all_skater_pairs()));for(auto& part:fallen.skater()->state.parts)part.body[5]=u(.05f);
+        fallen.tick(ground);std::array<unsigned,2> n{};for(const auto& c:fallen.last_contacts())++n[c.body_a<8?0:1];return n;};
+    const auto lying3=lying(false),lying1=lying(true);std::cout<<"contacts lying: "<<lying3[0]<<'+'<<lying3[1]<<", Skate 1 "<<lying1[0]<<'+'<<lying1[1]<<'\n';
+    require(lying3[1]>80&&lying1[1]==80,"Skate 1 keeps 80 contacts of the body, alone in a game too"); // 82634420
+    require(lying1[0]>0&&lying1[0]<=80,"The board has its own 80"); // 82633868
     const auto gp=lab.skater()->volumes();for(unsigned i=0;i<26;++i)require(gp[i].type()>=GpType::sphere&&gp[i].type()<=GpType::box,"Live primitive pose exported");
     std::cout<<"PASS "<<checks<<" shared checks; contacts ticks="<<contact_ticks<<" actor world ticks="<<actor_contact_ticks<<" board y="<<f(lab.body()[5])<<" velocity="<<f(lab.body()[10])<<" legacy="<<f(legacy.body()[10])<<" extras y="<<f(lab.skater()->state.parts[24].body[5])<<','<<f(lab.skater()->state.parts[25].body[5])<<" [static-pose HOST carrier; not Xbox capture]\n";
 }catch(const std::exception&e){std::cerr<<"FAIL "<<e.what()<<'\n';return 1;}}

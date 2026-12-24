@@ -20,6 +20,9 @@ SkaterSelfCulling skater_ragdoll_culling();
 // 82765FF8..827679B0, zero-initialized by82A81E38:21x21 group table.
 // ==== online physics ==== online: the network game's table (827679B4, the island's flags != 3): 4-4, 5-5, 5-6 and 5-7 never collide.
 bool native_collision_groups_allow(unsigned a,unsigned b,bool online=false);
+// ==== skate 1 physics ==== 82627E50, network part 82628D48: every board (4) and body (here 5, 6, 7) passes through every other one, his own in a fall too.
+// Alone it lets the same pairs of them collide as Skate 3's.
+bool skate1_collision_groups_allow(unsigned a,unsigned b,bool online);
 VectorWords skater_velocity_clamp_candidate(const VectorWords&,std::uint32_t maximum,const SkaterSpawnOps&);
 // Owns actual dynamic bodies and static drive endpoints, never a separate
 // integrator. DeckLab borrows these into its contact/joint/drive iteration.
