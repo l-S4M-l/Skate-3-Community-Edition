@@ -44,8 +44,9 @@ set(SKATE3_ONLINE_RELEASE_VERSION "${_online_release_default}" CACHE STRING "The
 set(SKATE3_ONLINE_RELEASE_DEFAULT_SEEN "${_online_release_default}" CACHE INTERNAL "The default release version this build folder last saw")
 # shortcut: the 0.3.8 -> 0.3.9 switch-over build only (user 2026-12-24: "a playtest that can run on 3.9 and current like we did
 # before"): when a server refuses this release's build, the client connects again as this one. Remove it, with every line that
-# names it, once the official server runs 0.3.9. Empty: no fallback.
-set(SKATE3_ONLINE_FALLBACK_RELEASE_VERSION "0.3.8" CACHE STRING "The previous Rust port release, tried when a server refuses this one")
+# names it, once the official server runs 0.3.9. Empty: no fallback. Not a cache entry: build/playtest still held the last
+# switch-over's 0.3.7, and playtest 335803 could not join a 0.3.8 server.
+set(SKATE3_ONLINE_FALLBACK_RELEASE_VERSION "0.3.8")
 set(SKATE3_ONLINE_GAME_VERSION "skate2-pc/0.1.0/net2" CACHE STRING "The build string players are matched on (the Rust game's GAME_VERSION)")
 set(_online_key_default "${CMAKE_SOURCE_DIR}/local/online")
 if(NOT EXISTS "${_online_key_default}/release-secret.txt" AND EXISTS "${CMAKE_SOURCE_DIR}/private/online/release-secret.txt")
