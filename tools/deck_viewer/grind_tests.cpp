@@ -806,7 +806,7 @@ int run() {
     limits.maximum_adjust_angle = 11.f;
     const auto pull = [&](bool skate2, std::optional<float>& lock) {
         limits.skate2 = skate2;
-        return admitted_displacement(landing, rail, Primitive{V{0, 0.5f, 0, 0}, V{0, 0.5f, 2, 0}}, V{0, 0, 4, 0}, V{}, GrindSurfaceEvidence{1, {}},
+        return admitted_displacement(landing, rail, Primitive{V{0, rail.point[1], 0, 0}, V{0, rail.point[1], 2, 0}}, V{0, 0, 4, 0}, V{}, GrindSurfaceEvidence{1, {}},
                                      limits, lock);
     };
     std::optional<float> lock;
@@ -855,6 +855,7 @@ int run() {
         s.trajectory_max_drop = 40.f;
         s.trajectory_error_start = 0.25f;
         s.trajectory_error_end = 1.2f;
+        s.trajectory_radius = 0.1f; // the flight is walked in steps made from it: 0 never ends
         s.skate2 = skate2;
         tr::AirTrajectoryRuntime runtime(s);
         tr::PhysicsAirFrame frame;
