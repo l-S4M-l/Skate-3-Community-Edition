@@ -4,6 +4,8 @@
 // from a FrameSource the host adapts from the stock banks (data module).
 #include "skate3/anim/playback_tree.hpp"
 #include "skate3/anim/pose_math.hpp"
+#include <map>
+#include <memory>
 
 namespace skate3::anim {
 
@@ -14,6 +16,9 @@ struct ClipSamples {
     std::array<std::uint32_t, 4> loop_rotation_bits{};
     std::array<std::uint32_t, 3> loop_translation_bits{};
 };
+
+// ==== skate 1 / 2 physics ==== Bone 0 (the root) alone of a bank's clips, by the clip's name there.
+using ClipRoots = std::map<std::string, ClipSamples, std::less<>>;
 
 class FrameSource {
 public:
@@ -60,6 +65,8 @@ public:
     // so trajectory deltas do not move the local rig.
     std::vector<Matrix> hierarchy(const Pose& pose) const;
     Pose sample_clip(const ClipSamples&, float time) const;
+    // ==== skate 1 / 2 physics ==== null (stock): a clip moves its root by its own keys. Else the clips named here by these.
+    std::shared_ptr<const ClipRoots> roots;
 private:
     Sqt sample_bone(const ClipSamples&, float time, std::size_t bone) const;
     const FrameSource& source_;

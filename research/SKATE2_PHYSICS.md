@@ -22,7 +22,8 @@ trick may be left, how fast a clip plays. Question: can Community Edition run Sk
 
 | Part | Answer | Why |
 |---|---|---|
-| Clips (`OnBoard.abin`) | **No, keep Skate 3's** | The same animation. Same 36 bones, and the clips the games share are the same moves within packing noise. Skate 3 only stores the root 0.089 higher and takes it out of the hips and board again. Skate 2's bank lacks the three posture poses the runtime needs |
+| Clips (`OnBoard.abin`): the poses | **No, keep Skate 3's** | The same animation. Same 36 bones, and the clips the games share are the same moves within packing noise. Skate 3 only stores the root 0.089 higher and takes it out of the hips and board again. Skate 2's bank lacks the three posture poses the runtime needs |
+| Clips: how far the root moves per tick | **Yes, Skate 2's own** | The same noise is not small for a speed, and the push reads one from it: row 48 |
 | Whole Skate 2 graphs | **No** | Getting off the board, walking and getting back on is another system in Skate 2: 184 states and its own physics states (502 to 505), none of it in Skate 3 or here |
 | Skate 2's **on-board** part | **Yes** | It uses the same operations. The one it has alone, `ChooseRandomSketchyLanding` (S2 82AB2250: a random number modulo 5), is Skate 3's `ChooseRandomLanding numlandings=5` (S3 82BB0398). Every clip it names is in Skate 3's bank |
 
@@ -56,8 +57,8 @@ The fall itself is Skate 2's own again (row 26), under Skate 3's bail clips. The
 
 ## 2. Differences in the code
 
-Both functions read for every row, and a second reader who did not know my reasons tried to refute all of them from the listings: they stand
-(the wording of rows 10, 26, 28, 29, 35 and 47 is corrected after it, and row 46 got its second half from it). Numbers that come from the data files are in `research/PHYSICS_THREE_GAMES_DATA.md`, not here.
+Both functions read for every row, and a second reader who did not know my reasons tried to refute rows 1 to 47 from the listings: they stand
+(the wording of rows 10, 26, 28, 29, 35 and 47 is corrected after it, and row 46 got its second half from it). Row 48 is newer: one reader, and checked against the kept traces (section 5). Numbers that come from the data files are in `research/PHYSICS_THREE_GAMES_DATA.md`, not here.
 
 | # | Skate 2 | Skate 3 | Effect on the skating | Built |
 |---|---|---|---|---|
@@ -109,6 +110,7 @@ Both functions read for every row, and a second reader who did not know my reaso
 | 46 | How the body lies in a fall (its lean and twist, which pick the pose and what the stick does to it) is measured against straight up. 82373C98 | Against the ground under the fall or the ground it will hit, when that faces up. 82D3EEE8, 82D3C2B0 | Falling down a bank or stairs: another pose is mixed in. On flat ground the same | `fill` in `wipeout_owner.hpp` |
 | | It is also worked out on every tick (82394214). | Only while falling (82D3EEE8), 0 before | The clips enter a fall one tick before the physics does: they start from how the body really lies, not from 0 | `hips_angles` in `wipeout.hpp`, handed out in `main.cpp` and `physical_leader.hpp` |
 | 47 | **Riding** first works out the ground's direction and the skater's up (82B5F63C), then places the board's target (82994468), then pumps and pushes the board (82B5F7B8, 82B5F7C0). The foot's push (8297D118) and the height of a pop (8297DD6C) take the up of this tick in every state | Riding leaves the direction to a job that is fetched only after the forces (82D38018, 82D37F58), so they use the last tick's. The foot's push (82D931E8) and the pop (82D93618) take the up of the last tick in every state. Slide, revert and the clips on the ground work the direction out first, as in Skate 2 (82D3A8DC, 82D435F4, 82D33DF0) | One tick less delay in bumping into things, drag, turning, manuals, the foot's push, pumping and the height of a pop. By Community Edition's own measure of this order in Skate 3 up to about 0.1 m/s and 0.6 rad/s in a carve | `reckoning_before_update` in `graph_skater.cpp`, `force_up` and `update_pump` in `main.cpp` |
+| 48 | **The push** takes its goal speed from how far the clip's root moves in a tick (8299098C to 82990A38, used in 8297B7A8). Skate 2 packed the clips coarser: in the slow hard push the root starts at once (0.89 m/s in the first frame) and is even | The same code (82BDA0D0, 82D948B8) and the same animation (length, range and scale are equal), packed finer: the root starts slowly (0.10 m/s) and peaks later and higher (3.6 against 2.3 m/s) | The foot grips at once and a first held push gains about 1 m/s less | `load_set_roots` in `set_graphs.hpp`, `PoseEvaluator::roots`. All 1,534 clips of equal length in both games; no push clip has another length. NOT BUILT yet |
 
 ### What Skate 2 does not have
 
@@ -278,22 +280,38 @@ kept traces with one version of the tool (the saved Skate 3 and port tables are 
 
 | What | Skate 2 set | Port | Cause |
 |---|---|---|---|
-| Speed after push 1, 2, 3 (one press each) | 2.83, 4.77, 7.16 m/s | 3.05, 5.18, 7.32 | OPEN. The port's foot grips at full strength one tick earlier. The Skate 3 set has the same shape against the port, so it is not one of the rows above |
-| Push held: first push; time to 95 % | 4.71 m/s; 1.63 s | 3.67 m/s; 2.58 s | OPEN, the same. The Skate 3 set: 4.90 m/s, 1.63 s |
+| Speed after push 1, 2, 3 (one press each) | 2.83, 4.77, 7.16 m/s | 3.05, 5.18, 7.32 | Row 48, found after this run and built in since: Skate 2's own clip. Not measured again yet |
+| Push held: first push; time to 95 % | 4.71 m/s; 1.63 s | 3.67 m/s; 2.58 s | Row 48. The Skate 3 set: 4.90 m/s, 1.63 s |
 | Carve, half stick: turn | 24.4 deg/s | 27.9 | The skater's gear, not the physics: truck tightness 0.7 here (the skater's own), 0.3 in the port. `SteeringScalar_TightTrucks` 0.7 makes that 0.79 against 0.91 = 1.152 times; 24.4 becomes 28.2 |
 | Carve, full stick: radius | 3.98 m | 3.74 m | Mostly the same: the deck leans 16.1 deg here, 18.1 in the port |
-| Quarter pipe, pumped: height | 1.58 m | 1.43 m | OPEN. The speed gained is 2 % less here |
-| Quarter pipe, rolled: height | 1.35 m | 1.31 m | OPEN |
+| Quarter pipe, pumped: height | 1.58 m | 1.43 m | OPEN, and not the push: both arrive at 5.16 and 5.17 m/s. It starts while he stands up, 20 to 36 ticks up the wall. Next: the height of his centre of mass over the board, tick by tick (the pump's only input that is not in the traces) |
+| Quarter pipe, rolled: height | 1.35 m | 1.31 m | OPEN, and not the push: the same arrival speeds |
 | Drop from 3.2 m: ticks, fastest fall | 44, 10.33 m/s | 46, 10.54 | INFERRED: the two programs start the fall differently; the Skate 3 set gives the same numbers as the Skate 2 set |
 | Fastest upward speed in a quick ollie, kickflip, shuvit | 2.12, 3.84, 4.44 m/s | 2.04, 3.94, 4.53 | OPEN. One tick's peak; the rise itself matches |
-| Kerb grind: speed at the start | 6.84 m/s | 6.73 m/s | It follows from the pushes before it |
+| Kerb grind: speed at the start | 6.84 m/s | 6.73 m/s | Less than half is the pushes (0.05 of 0.11 m/s is there before the pop); the rest comes in the air and on landing: OPEN |
+
+### The first held push, tick by tick
+
+Speed in m/s after each tick from 211 on, the first with the foot down. State, tick, foot and clip name are the same in all three runs (`PushContact.Right`,
+`B_MONGO_PUSH_CYC1`, 211 to 218). The first value that differs is the root's step in frame 1 of `R_PUSHLSP_HSTR_MONGO_0_CYC1`: 0.0148 m in Skate 2, 0.0016 m in Skate 3.
+
+| | 211 | 212 | 213 | 214 | 215 | 216 | 217 | 218 |
+|---|---|---|---|---|---|---|---|---|
+| Skate 2 set (Skate 3's clip) | 0.03 | 0.33 | 1.08 | 2.17 | 3.13 | 3.24 | 3.24 | 4.69 |
+| Worked out from Skate 3's clip | 0.06 | 0.44 | 1.28 | 2.36 | 3.20 | 3.27 | 3.27 | 4.56 |
+| Port (Skate 2's clip) | 0.47 | 1.25 | 1.75 | 2.07 | 2.20 | 2.20 | 2.20 | 3.65 |
+| Worked out from Skate 2's clip | 0.63 | 1.37 | 1.91 | 2.16 | 2.16 | 2.16 | 2.16 | 3.61 |
+
+"Worked out" has two free numbers (the share of the hard clip and the part of a frame it starts at), fitted on Community Edition's row only and then used for
+the port's. So the port is right here, and Skate 2's own code says the same: unpacking (82C1ACD0, tables 82C1A7E0 and 82C1A380), step of the root (82B49AE0)
+and push are the code of Skate 3 (82E89770, 82E891D8, 82E88C58, 82D178D8). Only the file differs.
 
 ### Not the same: braking by himself after 10 seconds
 
 Both games' trick graphs brake a rolling skater after 10 s without input (`NoInputBrake`: `TimeSinceLastInput` over 10). The port does (last button at tick
 466, brake at 1066, stopped 10.75 s into the roll-out). Community Edition never does, **on stock Skate 3 either** (31.8 s): `graph_skater.cpp` hands
-the graph a fixed 0 (`conditions.time_since_last_input`, "has no producer"), though `main.cpp` counts the time by now (`time_since_input_1348`). Not
-changed: it would change stock Skate 3.
+the graph a fixed 0. Since then the Skate 2 set gets the real time (S2 82394CCC, read in 82AA39C8; `time_since_input` in `graph_skater.cpp`; NOT BUILT yet).
+Stock Skate 3 keeps the 0 until the user decides.
 
 ### Not measured
 

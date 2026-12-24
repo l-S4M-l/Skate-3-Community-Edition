@@ -6,8 +6,10 @@
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstdio>
 #include <optional>
+#include <string>
 #include <string_view>
 
 using namespace skate3;
@@ -40,6 +42,62 @@ std::optional<float> number(const graph::LoadedGraph& g, std::string_view path, 
             if (const auto& op = g.binding.operations[id]; op.name == name)
                 if (const auto* a = graph::Attributes(g.source.elements[op.element].attributes).get(key)) return std::bit_cast<float>(a->float_bits);
     return std::nullopt;
+}
+// The action states ("Action.OnBoardGeneral.OnBoard...") a skater rolling at 8 m/s without input is in, `idle` seconds after his last one. The tick's
+// producers stand at their resets, as in animation/host/tests/skater_animation_smoke.cpp.
+std::string rolling_state(const std::shared_ptr<const StockAnimation>& source, const StockGraphs& graphs, const StockCollections& data, float idle) {
+    SkaterAnimation skater(source, graphs, data, motion::load_motion_settings(data, source->metadata()), "");
+    skater.evaluate_initial_pose();
+    AdditionalResetFields reset{};
+    for (int tick = 0; tick < 30; ++tick) {
+        auto& m = skater.motion;
+        m.score_packet = {};
+        m.manual_exit = false;
+        m.deck_yaw_pitch = std::array<float, 2>{};
+        m.offboard_cadence_phase = 0.f;
+        m.offboard_locomotion_state = 0u;
+        m.ground_slope_type = 0u;
+        m.biped_ground_thin = false;
+        skater.action.dropping_in = false;
+        m.toggle_board_physical.emplace();
+        m.runout_physical.emplace();
+        m.wipeout_physical.emplace();
+        m.landing_physical.emplace();
+        m.prelanding_physical.emplace();
+        m.air_leg_physical.emplace();
+        skater.action.physical_conditions.emplace();
+        skater.action.physical_conditions->state = 100;
+        m.gameplay_conditions.emplace();
+        m.gameplay_conditions->state = 100;
+        m.gameplay_conditions->wheel_contact = true;
+        m.gameplay_conditions->time_to_skitch = 1000.f;
+        skater.action.gameplay_conditions = m.gameplay_conditions;
+        m.native_physical.emplace();
+        m.bump_acceleration = std::array<float, 4>{};
+        m.gesture_physical.emplace();
+        m.shove_physical.emplace();
+        m.grind_physical.emplace();
+        m.grind_conditions.emplace();
+        m.riding_conditions.emplace();
+        AnimationPhysical physical{};
+        physical.conditions.speeds.emplace();
+        physical.conditions.speeds->speed = physical.conditions.speeds->forward_speed = 8.f;
+        physical.conditions.physical_state.emplace();
+        physical.conditions.physical_state->category = 1;
+        physical.body_tilt.filtered_category = 1;
+        physical.fakie.category = 1;
+        physical.fakie.grind_state = 100;
+        physical.conditions.time_since_last_input = idle;
+        physical.conditions.mirrored = skater.state.mirrored();
+        physical.conditions.riding_fakie = skater.state.fakie();
+        physical.conditions.push_brake.emplace();
+        physical.board_present = true;
+        skater.advance(graphs, 1.f / 60.f, {}, physical, reset);
+    }
+    std::string path;
+    for (auto at = skater.action_controller.frame.current; at; at = graphs.action.binding.states[*at].parent)
+        path = graphs.action.binding.states[*at].name + "." + path;
+    return path;
 }
 } // namespace
 
@@ -80,6 +138,30 @@ int main(int argc, char** argv) {
                 ++failures;
                 std::printf("FAIL no code for %s\n", name.c_str());
             }
+
+        // The clips' root motion: a push of Skate 2 starts along another curve and ends in the same place; nothing else of a pose changes.
+        check(!viewer::load_set_roots(PhysicsSet::skate3, source->metadata()), "skate3 keeps its clips' own root");
+        const auto roots = viewer::load_set_roots(PhysicsSet::skate2, source->metadata());
+        check(roots && roots->size() > 1000, "Skate 2's roots");
+        PoseEvaluator plain(*source), older(*source);
+        older.roots = roots;
+        const auto step = [&](const PoseEvaluator& e, float from, float to) {
+            PoseCommand c{.kind = PoseCommand::Kind::Clip};
+            c.name = "R_PUSHLSP_HSTR_MONGO_0_CYC1";
+            c.previous_time = from / 60.f;
+            c.time = to / 60.f;
+            return e.evaluate(std::span<const PoseCommand>(&c, 1));
+        };
+        const auto stock_first = step(plain, 0.f, 1.f), older_first = step(older, 0.f, 1.f);
+        check(older_first[0].translation[2] > 4.f * stock_first[0].translation[2], "the push starts at once");
+        check(std::equal(older_first.begin() + 1, older_first.end(), stock_first.begin() + 1,
+                         [](const Sqt& a, const Sqt& b) { return a.rotation == b.rotation && a.translation == b.translation && a.scale == b.scale; }),
+              "the other bones stay");
+        check(std::abs(step(older, 0.f, 8.f)[0].translation[2] - step(plain, 0.f, 8.f)[0].translation[2]) < 0.02f, "the push is as long as before");
+        // Ten seconds without input: he brakes by himself.
+        const auto before_ten = rolling_state(source, skate2, collections, 9.9f), after_ten = rolling_state(source, skate2, collections, 10.1f);
+        check(before_ten.find(".OnBoard.") != std::string::npos, before_ten.c_str());
+        check(after_ten.find(".NoInputBrake.") != std::string::npos, after_ten.c_str());
         std::printf("set graphs: %zu motion states (Skate 3 %zu), %zu action states (Skate 3 %zu)\n", motion.binding.states.size(),
                     stock.motion.binding.states.size(), skate2.action.binding.states.size(), stock.action.binding.states.size());
     } catch (const std::exception& e) {

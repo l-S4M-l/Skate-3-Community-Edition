@@ -146,10 +146,16 @@ Pose PoseEvaluator::evaluate(std::span<const PoseCommand> commands) const {
             trace_clip(clip, command);
             Pose pose = sample_clip(clip, command.time);
             if (source_.has_trajectory()) {
-                const Sqt previous = sample_bone(clip, command.previous_time, 0);
+                const ClipSamples* root = &clip;
+                if (roots)
+                    if (const auto it = roots->find(command.name); it != roots->end()) {
+                        root = &it->second;
+                        pose[0] = sample_bone(*root, command.time, 0);
+                    }
+                const Sqt previous = sample_bone(*root, command.previous_time, 0);
                 LoopTransform loop;
-                for (std::size_t i = 0; i < 4; ++i) loop.rotation[i] = std::bit_cast<float>(clip.loop_rotation_bits[i]);
-                for (std::size_t i = 0; i < 3; ++i) loop.translation[i] = std::bit_cast<float>(clip.loop_translation_bits[i]);
+                for (std::size_t i = 0; i < 4; ++i) loop.rotation[i] = std::bit_cast<float>(root->loop_rotation_bits[i]);
+                for (std::size_t i = 0; i < 3; ++i) loop.translation[i] = std::bit_cast<float>(root->loop_translation_bits[i]);
                 pose[0] = trajectory_delta(pose[0], previous, command.loops != 0 ? &loop : nullptr);
             }
             stack.push_back(std::move(pose));
