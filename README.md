@@ -20,6 +20,8 @@ launcher, a Replay Editor with video export, and a long list of quality-of-life 
 
 ### Gameplay and physics
 - **The Title Update 3 physics, ported natively**: Easy, Normal and Hardcore, from the retail game's own data.
+- **Skate 2 and Skate 1 physics**: Game Settings > Difficulty Settings > Physics, from your own copy of that game. Skate 3's stay
+  the default; Party Play always uses them.
 - **Online Speed**: the game running 2.5% faster, as it does online (on by default, can be turned off).
 - **Realistic Mod**: Skater XL-style sliders (with Flick-It kept), Manual Catch, grind magnetism, assist and camera
   options, presets (Realistic, Skate 3 Default, Krinsher Realistic) and Krinsher's 126 Tunables. Press **F12** while

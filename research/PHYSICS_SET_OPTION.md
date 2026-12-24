@@ -4,11 +4,11 @@
 run, with the rule chosen for each part and why. The physics themselves are in `SKATE2_PHYSICS.md` and `SKATE1_PHYSICS.md`; the index is
 `PHYSICS_THREE_GAMES.md`. Everything on this page is DESIGN of this port: none of the three games has such an option.
 
-**State: Skate 2 and Skate 1 are marked "not in this version yet".** `physics_choice::in_this_build` (`tools/deck_viewer/physics_choice.hpp`)
-is the one switch for each. Built and tested on `s12-skate2` (2026-12-24): `main.cpp` decides the load's set right after the settings, takes the
+**State: all three can be picked** (since 2026-12-24, on `skate1-2-physics`). `physics_choice::in_this_build` (`tools/deck_viewer/physics_choice.hpp`)
+is the one switch that takes a game out again. Built and tested on `s12-skate2` (2026-12-24): `main.cpp` decides the load's set right after the settings, takes the
 set's own skater, board and camera profile (`physics_data::ensure`; a file named on the command line stays), and hands the set to the player's
 `GraphSkater` and the follow leader. A copy that is damaged or fails is said in the Physics row and in a refused demo's reason, the load skates on
-Skate 3's, and that set is not tried again until the game is closed (else the map would load for ever). OPEN: the logic of each older game.
+Skate 3's, and that set is not tried again until the game is closed (else the map would load for ever).
 
 ## The choice
 - **Game Settings > Difficulty Settings > Physics**, a new row after the screen's own (Play Mode is there), so nothing is regrouped or

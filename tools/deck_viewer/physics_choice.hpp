@@ -12,8 +12,8 @@ namespace physics_choice {
 
 using skate3::PhysicsSet;
 
-// The sets whose physics are in this build. Each of the other two is switched on here once its physics are in, nowhere else.
-inline constexpr bool in_this_build(PhysicsSet set) { return set == PhysicsSet::skate3; }
+// The sets a player may pick (2026-12-24: all three). The one place to take a game out again: `return set != PhysicsSet::skate1;`.
+inline constexpr bool in_this_build(PhysicsSet) { return true; }
 
 inline std::string name(PhysicsSet set) { return set == PhysicsSet::skate2 ? "Skate 2" : set == PhysicsSet::skate1 ? "Skate 1" : "Skate 3"; }
 
