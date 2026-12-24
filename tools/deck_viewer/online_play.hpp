@@ -1455,8 +1455,15 @@ public:
     // without the option never says a set: Skate 3's, and no such line (as Custom Physics).
     PhysicsSet physics_set() const { return in_game_ ? physics_set_ : PhysicsSet::skate3; }
     bool physics_set_offered() const { return in_game_ && physics_set_known_; }
-    // What this PC can run, told at the next connect (before configure).
-    void set_physics_here(const physics_choice::Here& here) { physics_here_ = here; }
+    // What this PC can run, told at the next connect (before configure). A game whose physics did not load after all is left, as below
+    // (ChallengeOption): never skate on other physics than the rest.
+    void set_physics_here(const physics_choice::Here& here) {
+        physics_here_ = here;
+        if (in_game_ && !here.can_run(physics_set_)) {
+            say("That game uses physics this game cannot run");
+            leave_game();
+        }
+    }
     // The host picks; the server's ChallengeOption answers: the new set to everyone, or the one the game still has to the host alone.
     void ask_physics_set(PhysicsSet set) {
         if (set != physics_set() && set_challenge_option(net::option::PHYSICS_SET, static_cast<std::uint32_t>(set))) physics_set_asked_ = set;
