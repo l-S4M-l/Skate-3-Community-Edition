@@ -35,7 +35,7 @@ LIGHTS ON SKATE 2'S BILLBOARDS NO LONGER TURN INTO WHITE SPLATS IN SNOW (2026-12
   with `-DSKATE2_RENDER_BIG=<skate 2 data>/big/render.big -DSKATE1_RENDER_BIG=<skate 1>/big/render.big` for work on those two worlds.
 - NOT checked: the user's own billboard (another one of the same kind was used), online, HDR, DLC Parkade's four flares (the pack is not here),
   Skate It in a picture (it has no such materials), Skate 1's flares under open sky in snow (all those looked at hang under a roof).
-- State: committed on the local branch, NOT pushed (waiting for the user's word). In no playtest yet.
+- State: on GitHub main (2026-12-24; user: "Yes, push it"). ctest 275 / 275 on this version. In no playtest yet.
 SAVE DEMO IN THE REGULAR REPLAY EDITOR (2026-12-24, same branch and worktree as Quick Export below, a commit of its own; user:
   "can u also add a save demo button under save replay"). docs/DEMOS.md "Save Demo".
 - A row under Save Replay: the whole recording as `<map>-<date>-<time>.s3demo` in the demos folder (the bytes Save Replay packs;
