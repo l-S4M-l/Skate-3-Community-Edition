@@ -1286,6 +1286,21 @@ void EditorScreen::on_off_popup(const std::string& name, bool now, std::function
 // ==== quick export ==== (HOST) Quick Export: the clip as RB plays it, from the trim's start to its end, one video frame a step.
 double EditorScreen::speed_at(double param) const { return std::clamp(take_.time.value(param).scale * 0.01f, 0.01f, 1.f); }
 bool EditorScreen::can_export() const { return model_.quick_export && take_.length > 0.0 && (take_.end_head - take_.start_head) * take_.length >= 0.1; }
+void EditorScreen::save_and_name(const char* prompt, const std::function<std::string()>& save, std::string& saved,
+                                 const std::function<std::string(const std::string&)>& rename) {
+    saved.clear();
+    const std::string line = save();
+    // the naming box on the saved file's name, as a demo's Rename Demo: A / Enter names it, B / Esc keeps it; the line once it closes
+    if (name_popup && rename && !saved.empty()) {
+        name_line_ = line;
+        name_popup->title_id = prompt;
+        name_popup->initial_text = [name = saved] { return name; };
+        name_popup->max_length = std::max<std::size_t>(64, saved.size());
+        name_popup->accepted = [this, &rename](const std::string& typed) { name_line_ = rename(typed); };
+        name_popup->open();
+    } else if (!line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
+}
+
 void EditorScreen::export_popup() {
     const auto row = [](int fps) { return "#" + std::to_string(fps) + " fps" + (export_last_fps_ == fps ? "  (last used)" : ""); };
     open_popup({row(30), row(60), std::string("#Quality: ") + (export_quality_ ? "High" : "Normal"), "#Cancel"}, "#Quick Export", [this](int picked) {
@@ -1343,16 +1358,11 @@ void EditorScreen::editor_menu() { // 0x82614F38 (title ID_REPLAYEDITOR_TITLE, d
     // HOST: Save Replay / Load Replay (TU3's Save Replay row needs a signed-in profile): .s3replay files, as the Advanced Editor's
     if (model_.save_replay) host.emplace_back("#Save Replay", [this] {
         events.push_back("ReplayEditor: Save Replay");
-        model_.saved_replay.clear();
-        const std::string line = model_.save_replay();
-        // Name Replay on the saved file's name, as a demo's Rename Demo: A / Enter names it, B / Esc keeps it; the line once it closes
-        if (name_popup && model_.rename_replay && !model_.saved_replay.empty()) {
-            name_line_ = line;
-            name_popup->initial_text = [name = model_.saved_replay] { return name; };
-            name_popup->max_length = std::max<std::size_t>(64, model_.saved_replay.size());
-            name_popup->accepted = [this](const std::string& typed) { name_line_ = model_.rename_replay(typed); };
-            name_popup->open();
-        } else if (!line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
+        save_and_name("#Name Replay", model_.save_replay, model_.saved_replay, model_.rename_replay);
+    });
+    if (model_.save_demo) host.emplace_back("#Save Demo", [this] { // (a demo is the pad of every tick: no cameras in it)
+        events.push_back("ReplayEditor: Save Demo");
+        save_and_name("#Name Demo (ride only)", model_.save_demo, model_.saved_demo, model_.rename_saved_demo);
     });
     if (model_.replay_list && model_.load_replay) host.emplace_back("#Load Replay", [this] { replay_list_popup(0); });
     if (can_export()) host.emplace_back("#Quick Export", [this] { export_popup(); }); // ==== quick export ==== (not listed with nothing to write)

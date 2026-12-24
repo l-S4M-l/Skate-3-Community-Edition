@@ -22,6 +22,23 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SAVE DEMO IN THE REGULAR REPLAY EDITOR (2026-12-24, same branch and worktree as Quick Export below, a commit of its own; user:
+  "can u also add a save demo button under save replay"). docs/DEMOS.md "Save Demo".
+- A row under Save Replay: the whole recording as `<map>-<date>-<time>.s3demo` in the demos folder (the bytes Save Replay packs;
+  a loaded demo or replay: a copy, dated now), then Rename Demo's rules (`History::rename_clip`, shared by both) and a line.
+- Refused with the reason when a re-run could not repeat the ride (a tainted history, or an "unverifiable" loaded file).
+- The popup's B / A bar met the last row past 12 rows (the loaded-demo menu has 16); `ConfirmPopup::update` moves the movie's
+  bottom frame down 2 units a row past 12. That fix is in the Quick Export commit, which needs it too.
+- Checked: hidden University runs, validation clean: save, name, keep the name, a second save, Load Demo lists them,
+  `--demo-verify` on a saved file (927 ticks bit for bit), the refusal (`--lw-skate-with`), a copy of a loaded demo (same bytes);
+  full build and ctest; screenshots of the menu with 12 and 16 rows.
+- NOT checked: a real controller or window, the mouse on this row (Quick Export's mouse path is the same popup; the naming
+  box takes keyboard and pad only, as every typed box does), a copy from a
+  loaded `.s3replay`, sharing a saved file with another PC. Saved files have no skate.Reel picture and no "Online" / "Party Play"
+  label in Load Demo (F9 / F10 add those in `save_clip`).
+- To push Save Demo WITHOUT Quick Export: branch `claude/save-demo-alone-7d8f30` (one commit on 4ff49a74; game and replay tests only).
+- Committed locally, NOT pushed, NOT merged: waits for the user.
+
 QUICK EXPORT IN THE REGULAR REPLAY EDITOR (2026-12-24, branch `claude/quick-export-normal-7d8f30` from main 4ff49a74, worktree
   quick-export-normal-7d8f30; user: "add quick export to the regular replay editor"). research/REPLAY_STUDIO.md section 8.
 - The editor menu (X) has Quick Export: 30 / 60 fps, Quality Normal / High, Cancel. The trimmed clip as playback shows it (cameras,

@@ -17406,6 +17406,15 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // folder, not --demo-record's file), once it is on disk: Rename Demo opens over the game half a second after the saved notice
         // (PauseMenuHost::open_demo_name; waits while a menu or another typed entry is up). Enter renames the file, Esc keeps the name.
         std::optional<std::filesystem::path> demo_rename_file;std::chrono::steady_clock::time_point demo_rename_at{};
+        // ==== demo names ==== a demo renamed as typed (History::rename_clip), the PB Leaderboard following it
+        const auto rename_demo_file=[](const std::filesystem::path& file,const std::string& typed){
+            auto [to,problem]=replay::demo::History::rename_clip(file,typed);
+            if(!problem.empty())std::cout<<"DEMO rename refused: "<<problem<<": \""<<typed<<"\"\n";
+            else if(to==file)std::cout<<"DEMO name kept: "<<skate3::io::name_text(file.stem())<<'\n';
+            else{std::cout<<"DEMO renamed "<<skate3::io::name_text(file.filename())<<" to "<<skate3::io::name_text(to.filename())<<'\n';
+                if(viewer::pb::book().rename_demo(file,to))viewer::pb::book().save(); // the runs that have it, and this scene's list
+                for(auto& d:g_pb_scene_demos)if(d.file==file)d.file=to;} // (a run that ends later gets the new name)
+            return std::pair{to,problem};};
         const auto finish_saves=[&](bool wait){
             for(auto it=pending_saves.begin();it!=pending_saves.end();){
                 if(!wait&&it->written.wait_for(std::chrono::seconds(0))!=std::future_status::ready){++it;continue;}
@@ -17837,6 +17846,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         std::vector<int> demo_listed_kind;std::filesystem::path demo_folder_now; // ==== PB Leaderboard ==== Load Demo's rows (0 a demo, 1 a folder, 2 back) and folder
         std::vector<std::filesystem::path> replay_listed; // ==== replay studio ==== Load Replay's files (the editor menu)
         std::filesystem::path replay_saved; // ==== replay names ==== the file Save Replay wrote last (Name Replay renames it)
+        std::filesystem::path demo_saved;   // ==== save demo ==== and Save Demo's
         std::shared_future<void> replay_picture; // ==== skate.Reel ==== the last saved replay's picture write (a rename waits for it)
         if(menu&&!demo_verify&&!demo_render){ // ==== demo player ==== Load Demo (the Replay Editor's menu): the demos folder, newest first
             auto& model=menu->replay_editor().model;
@@ -17934,23 +17944,44 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             menu->replay_editor().export_sound=[&](double from,double to,std::int16_t* lr,std::size_t frames){ // ==== replay sound ==== Quick Export
                 return viewer::audio::ReplaySound::get().between(from,to,std::clamp(menu->game_settings().sfx_volume,0.f,1.f),lr,frames);};
             menu->replay_editor().sound_pending=[&]{return replay_sound_wanted;}; // ==== quick export ==== (the regular editor's)
+            // the ride as a demo clip in `file`: the demo the editor shows, else this run's history over the recording's ticks (with the
+            // recorded frames as its track, so the clip opens in an editor at once)
+            const auto ride_demo=[&](const std::filesystem::path& file)->std::string{
+                if(editor_demo_file){std::error_code ec;skate3::io::copy_file(*editor_demo_file,file,std::filesystem::copy_options::overwrite_existing,ec);
+                    return ec?"the demo could not be copied: "+ec.message():std::string();}
+                if(!history.on())return "this run keeps no history (demo files are off)";
+                const auto& rec=menu->replay_editor().recorder;
+                if(rec.empty())return "there is no recording";
+                const std::uint64_t from=rec.frames().front().tick,to=rec.frames().back().tick+1;
+                if(to<=from+1)return "the recording has no history ticks";
+                const auto frames=rec.range(from,to);
+                const auto track=frames.size()>=2?replay::encode_track(frames):std::vector<std::uint8_t>{};
+                const auto saved=history.save(from,to,file,track);
+                if(!saved.ok)return "the clip could not be written: "+saved.error;
+                std::cout<<"STUDIO the ride (ticks "<<from<<" to "<<to<<", "<<frames.size()<<" recorded frames) written to "<<file.string()<<'\n';
+                return {};};
+            // ==== save demo ==== (user 2026-12-24: "add a save demo button under save replay") the ride alone as a .s3demo in the demos
+            // folder, named as F9 / F10 name theirs, with Rename Demo's rules; never one a re-run cannot repeat (it would not play so)
+            const auto demo_saved_line=[&]{std::error_code ec;return "Saved "+skate3::io::name_text(demo_saved.stem())+".s3demo in "+skate3::io::name_text(std::filesystem::absolute(demo_saved,ec).parent_path())
+                +". It holds the ride, not the cameras, filters or edits. Load Demo opens it.";};
+            model.save_demo=[&,ride_demo,demo_saved_line]()->std::string{
+                const auto refuse=[](const std::string& why){std::cout<<"DEMO Save Demo refused: "<<why<<'\n';return "The demo was not saved: "+why;};
+                std::string why; // the loaded file says so, or this run did something before the ride's end
+                if(editor_demo_file){try{why=replay::demo::read(*editor_demo_file,true).header.unverifiable;}catch(const std::exception& e){return refuse(e.what());}}
+                else if(const auto& rec=menu->replay_editor().recorder;history.tainted()&&!rec.empty()&&history.tainted()->first<=rec.frames().back().tick)why=history.tainted()->second;
+                if(!why.empty())return refuse("playing it could not repeat this ride ("+why+").");
+                std::error_code ec;skate3::io::create_directories(demos_folder(),ec);
+                const auto file=replay::demo::History::clip_file(demos_folder(),options.map.stem().string(),"");
+                if(skate3::io::exists(file,ec))return refuse("there are too many files with this name in the demos folder");
+                if(auto problem=ride_demo(file);!problem.empty())return refuse(problem);
+                skate3::io::last_write_time(file,std::filesystem::file_time_type::clock::now(),ec); // (a copy keeps the old date; Load Demo lists by it)
+                demo_saved=file;menu->replay_editor().model.saved_demo=skate3::io::name_text(file.stem());
+                std::cout<<"DEMO Save Demo "<<skate3::io::name_text(file)<<'\n';
+                return demo_saved_line();};
+            model.rename_saved_demo=[&,demo_saved_line](const std::string& typed)->std::string{
+                const auto [to,problem]=rename_demo_file(demo_saved,typed);demo_saved=to;
+                return (problem.empty()?std::string():problem+". ")+demo_saved_line();};
             if(auto* st=menu->replay_editor().studio.get()){ // ==== replay studio ==== the Advanced Editor's projects and its Render Video
-                // the ride as a demo clip in `file`: the demo the editor shows, else this run's history over the recording's ticks (with the
-                // recorded frames as its track, so the clip opens in an editor at once)
-                const auto ride_demo=[&](const std::filesystem::path& file)->std::string{
-                    if(editor_demo_file){std::error_code ec;skate3::io::copy_file(*editor_demo_file,file,std::filesystem::copy_options::overwrite_existing,ec);
-                        return ec?"the demo could not be copied: "+ec.message():std::string();}
-                    if(!history.on())return "this run keeps no history (demo files are off)";
-                    const auto& rec=menu->replay_editor().recorder;
-                    if(rec.empty())return "there is no recording";
-                    const std::uint64_t from=rec.frames().front().tick,to=rec.frames().back().tick+1;
-                    if(to<=from+1)return "the recording has no history ticks";
-                    const auto frames=rec.range(from,to);
-                    const auto track=frames.size()>=2?replay::encode_track(frames):std::vector<std::uint8_t>{};
-                    const auto saved=history.save(from,to,file,track);
-                    if(!saved.ok)return "the clip could not be written: "+saved.error;
-                    std::cout<<"STUDIO the ride (ticks "<<from<<" to "<<to<<", "<<frames.size()<<" recorded frames) written to "<<file.string()<<'\n';
-                    return {};};
                 st->links.save_project=[&,ride_demo](const std::filesystem::path& file,replay::studio::Bundle bundle)->std::string{
                     const auto part=file.parent_path()/(file.stem().string()+".clip.part");
                     if(auto problem=ride_demo(part);!problem.empty())return problem;
@@ -18896,25 +18927,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(!demo_rename_notice.empty())demo_notice_text=std::exchange(demo_rename_notice,std::string());
                     if(demo_rename_file&&menu&&std::chrono::steady_clock::now()>=demo_rename_at&&!menu_up&&!menu->typing()&&!menu->chat_typing()&&!demo_file&&!scene_picker&&!demo_render){
                         const auto file=*demo_rename_file;
-                        const auto rename_demo=[file](const std::string& typed){
-                            auto& demo_notice_text=demo_rename_notice;
-                            std::string why;
-                            const auto name=replay::demo::History::clean_name(typed,&why);
-                            if(!name){demo_notice_text="Demo name not changed: "+why;std::cout<<"DEMO rename refused ("<<why<<"): \""<<typed<<"\"\n";return;}
-                            const std::string stem=file.stem().string();
-                            if(*name==stem){std::cout<<"DEMO name kept: "<<stem<<'\n';return;}
-                            const auto to=file.parent_path()/(*name+".s3demo");
-                            const auto lower=[](std::string s){for(auto& c:s)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));return s;};
-                            std::error_code ec;
-                            if(lower(*name)!=lower(stem)&&skate3::io::exists(to,ec)){ // (only the case changed: the same file, renamed)
-                                demo_notice_text="A demo named "+*name+" already exists";std::cout<<"DEMO rename refused: "<<to.filename().string()<<" exists\n";return;}
-                            skate3::io::rename(file,to,ec);
-                            if(ec){demo_notice_text="The demo could not be renamed";std::cout<<"DEMO rename failed: "<<ec.message()<<'\n';return;}
-                            demo_notice_text="Demo renamed: "+*name;
-                            std::cout<<"DEMO renamed "<<file.filename().string()<<" to "<<to.filename().string()<<'\n';
-                            // ==== PB Leaderboard ==== the runs that have it, and this scene's list (a run that ends later gets the new name)
-                            if(viewer::pb::book().rename_demo(file,to))viewer::pb::book().save();
-                            for(auto& d:g_pb_scene_demos)if(d.file==file)d.file=to;};
+                        const auto rename_demo=[file,&rename_demo_file](const std::string& typed){
+                            const auto [to,problem]=rename_demo_file(file,typed);
+                            if(!problem.empty())demo_rename_notice=problem;else if(to!=file)demo_rename_notice="Demo renamed: "+skate3::io::name_text(to.stem());};
                         if(menu->open_demo_name(file.stem().string(),rename_demo)){demo_rename_file.reset();std::cout<<"DEMO Rename Demo open: "<<file.filename().string()<<'\n';}
                     }
                     // (take_key_press: kept until read, so a press on a frame that skips this block is not lost; F10 on a window
@@ -27014,7 +27029,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         if(auto* const last_menu=menu?menu.get():carried_loader.get()){auto& model=last_menu->replay_editor().model;model.render_video=nullptr;model.export_blend=nullptr;model.demo_list=nullptr;model.load_demo=nullptr;model.open_demo_folder=nullptr;model.validate=nullptr;model.view_inputs=nullptr;model.take_message=nullptr;
             model.controller_cam=nullptr;model.set_controller_cam=nullptr;last_menu->set_controller_input(std::nullopt); // (as do these: a carried menu outlives the run)
             model.hud=nullptr;model.set_hud=nullptr;last_menu->set_demo_playing(false); // ==== the HUD a demo keeps ====
-            model.save_replay=nullptr;model.replay_list=nullptr;model.load_replay=nullptr;model.rename_replay=nullptr; // ==== replay studio ==== (they hold this run's locals)
+            model.save_replay=nullptr;model.replay_list=nullptr;model.load_replay=nullptr;model.rename_replay=nullptr;model.save_demo=nullptr;model.rename_saved_demo=nullptr; // ==== replay studio ==== (they hold this run's locals)
             last_menu->reel_demos_folder=nullptr;last_menu->reel_open=nullptr; // ==== skate.Reel ==== (so do these)
             last_menu->replay_editor().abort_export(); // ==== quick export ==== the game closed under an export (either editor): no half file
             last_menu->replay_editor().export_sound=nullptr;last_menu->replay_editor().sound_pending=nullptr;viewer::audio::ReplaySound::get().set_loaded(std::nullopt);

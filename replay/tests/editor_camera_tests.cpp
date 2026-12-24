@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "skate3/assets/create_skater.hpp"
+#include "skate3/assets/pause_submenus.hpp"
 #include "skate3/replay/editor_screen.hpp"
 
 #include <cmath>
+#include <algorithm>
 #include <cstdio>
 #include <stdexcept>
 #include <string>
@@ -255,6 +257,65 @@ void check_quick_export() {
     load(0.5, 0.505); // 0.05 s: nothing to export
     expect(quick_row() < 0, "no Quick Export row for an empty trim");
 }
+// ==== save demo ==== the row right under Save Replay, the naming box on the new file, the line; a ride that cannot be saved says why
+void check_save_demo() {
+    const auto movie = test_movie();
+    replay::EditorModel model;
+    model.seconds = 10.0;
+    model.avatars = [](double) { return replay::Avatars{{-4.f, 0.f, 1.f}, {0.f, 0.f, 1.f}, {0.f, 0.f, 1.f}}; };
+    bool can = true;
+    std::vector<std::string> names;
+    model.save_replay = [] { return std::string(); };
+    model.save_demo = [&] {
+        if (!can) return std::string("The demo was not saved: a challenge ran");
+        model.saved_demo = "University-20261224-120000";
+        return std::string("Saved the demo");
+    };
+    model.rename_saved_demo = [&](const std::string& typed) { names.push_back(typed); return "Saved " + typed; };
+    assets::ConfirmPopup popup(movie);
+    assets::TextEntryPopup naming(movie);
+    replay::EditorScreen editor(movie, model, true);
+    editor.popup_screen = &popup;
+    editor.name_popup = &naming;
+    editor.open();
+    editor.pad({}, 0.1);
+    const auto press = [&](std::uint16_t buttons) {
+        editor.pad({.buttons = buttons}, 0.1);
+        editor.pad({}, 0.1);
+    };
+    const auto pick_save_demo = [&] {
+        press(0x4000);
+        const auto row = std::find(popup.options.begin(), popup.options.end(), "#Save Demo");
+        expect(row != popup.options.end() && row != popup.options.begin() && *(row - 1) == "#Save Replay", "Save Demo is right under Save Replay");
+        const auto chosen = popup.chosen;
+        const int index = static_cast<int>(row - popup.options.begin());
+        popup.close();
+        popup.update(1.0);
+        if (chosen) chosen(index);
+    };
+    const auto line = [&] { // the box's close, then the frame that opens the line
+        naming.update(1.0);
+        editor.update(0.1);
+        const auto said = popup.is_open() ? popup.description : std::string();
+        popup.close();
+        popup.update(1.0);
+        return said;
+    };
+
+    pick_save_demo();
+    expect(naming.is_open() && naming.title_id == "#Name Demo (ride only)" && naming.edit().text() == "University-20261224-120000",
+           "the naming box opens on the new file's name");
+    // (the stand-in movie never ends the box's intro: answered as its A / B handlers do)
+    naming.close();
+    expect(names.empty() && line() == "#Saved the demo", "B keeps the name and says where it is");
+    pick_save_demo(); // a second one right after
+    naming.accepted("My Ride");
+    naming.close();
+    expect(names == std::vector<std::string>{"My Ride"} && line() == "#Saved My Ride", "A names it");
+    can = false;
+    pick_save_demo();
+    expect(!naming.is_open() && popup.description == "#The demo was not saved: a challenge ran", "a ride that cannot be saved says why");
+}
 } // namespace
 
 int main() {
@@ -264,6 +325,7 @@ int main() {
         check_stick_in_popups();
         check_trigger_scrub();
         check_quick_export();
+        check_save_demo();
         return 0;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "Replay camera regression: %s\n", e.what());

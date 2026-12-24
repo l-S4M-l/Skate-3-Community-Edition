@@ -93,6 +93,11 @@ struct EditorModel {
     // ("" = not saved); Name Replay opens on it, and rename_replay gives that file the name typed (the line back for the player).
     std::string saved_replay;
     std::function<std::string(const std::string& typed)> rename_replay;
+    // HOST (user, 2026-12-24: "add a save demo button under save replay"): the ride alone as a .s3demo (Load Demo lists it, the game
+    // plays it), named as a replay is: `saved_demo` is the new file's name ("" = not saved, the line says why).
+    std::function<std::string()> save_demo;
+    std::string saved_demo;
+    std::function<std::string(const std::string& typed)> rename_saved_demo;
     std::function<std::vector<std::string>()> replay_list;
     std::function<std::string(int index)> load_replay;
 };
@@ -184,7 +189,9 @@ private:
     void demo_list_popup(int page);           // HOST: Load Demo, the demo files a page at a time
     void replay_list_popup(int page);         // HOST: Load Replay, the saved replays a page at a time
     void controller_popup();                  // HOST: Controller (Off / Xbox / PlayStation)
-    void export_popup();                      // HOST: Quick Export (30 fps / 60 fps / Quality / Cancel)
+    void export_popup();
+    void save_and_name(const char* prompt, const std::function<std::string()>& save, std::string& saved,
+                       const std::function<std::string(const std::string&)>& rename);                      // HOST: Quick Export (30 fps / 60 fps / Quality / Cancel)
     void start_export(int fps);
     bool can_export() const;                  // there is a clip to write
     double speed_at(double param) const;      // the take's speed there as playback goes (0.01..1)

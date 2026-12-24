@@ -26,6 +26,12 @@ Play's LB + Up, Restart Challenge) is not a run. The run is kept while the chall
 no run to save, F10 is the last two minutes as before.
 A round of more than five minutes keeps its last five minutes of picture (all of its inputs are kept).
 
+**Save Demo** in the Replay Editor's menu, under Save Replay: the ride the editor holds, as a `.s3demo` in the demos folder
+(named as F9's, never over another file), then the same naming box (**A** / Enter names it, **B** / Esc keeps the name) and a
+line saying where it is. A demo holds the ride, not the editor's cameras, filters or edits, and not the trim: it is what Save
+Replay packs. On a demo or replay you loaded it saves a copy. A ride a re-run could not repeat (called skaters, the object
+dropper or park editor was open, a settings or cheat change, a career challenge) is not saved and the box says why.
+
 **Rename Demo** (2026-12-09): half a second after the saved notice, a "Rename Demo" box comes up over the game (the game's text
 entry, as the online chat's) with the name the demo was saved under. Type a new name and press **Enter** to rename the file, or
 **Esc** to keep the name. The game goes on meanwhile; the keyboard types into the box (the pad still plays). A name a file cannot
