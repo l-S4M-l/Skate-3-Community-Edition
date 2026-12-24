@@ -1,7 +1,7 @@
 """HD texture packs: chooses the textures and enlarges them (research/modding/HD_TEXTURES.md).
 
     python upscale.py select textures.tsv ids.txt [--archive worldDIST_University]   the colour textures worth enlarging
-    python upscale.py run <in dir> <out dir> [--model file.pth] [--scale 4] [--largest 2048] [--while-playing 0.5]
+    python upscale.py run <in dir> <out dir> [--model file.pth] [--scale 4] [--largest 2048] [--while-playing 0.5] [--minutes 60]
     python upscale.py sce <out.sce> <version> <pack.s3hd>...          the mod: assets/mods/hd_textures and the pack files
 
 `textures.tsv` and the pictures (<id>.rgba: u32 width, height, RGBA8) come from skate3_hd_textures list / dump, and its `pack` makes the
@@ -14,7 +14,6 @@ import csv
 import ctypes
 import gc
 import json
-import subprocess
 import sys
 import threading
 import time
@@ -187,13 +186,25 @@ GAME_UP = threading.Event()
 
 
 def playing() -> bool:
-    """A full-screen game, or the game itself in a window."""
+    """A full-screen game, or the game itself in a window (not a hidden test run of it)."""
     state = ctypes.c_int()
     ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state))
     if state.value in (2, 3):  # QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN
         return True
-    names = subprocess.run(["tasklist", "/fi", "imagename eq skate 3.exe", "/nh"], capture_output=True, text=True).stdout
-    return "skate 3.exe" in names
+    user, kernel, found = ctypes.windll.user32, ctypes.windll.kernel32, []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def look(window, _) -> bool:
+        if user.IsWindowVisible(ctypes.c_void_p(window)):
+            pid, name, size = ctypes.c_ulong(), ctypes.create_unicode_buffer(1024), ctypes.c_ulong(1024)
+            user.GetWindowThreadProcessId(ctypes.c_void_p(window), ctypes.byref(pid))
+            process = ctypes.c_void_p(kernel.OpenProcess(0x1000, False, pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+            if kernel.QueryFullProcessImageNameW(process, 0, name, ctypes.byref(size)) and name.value.lower().endswith("\\skate 3.exe"):
+                found.append(name.value)
+            kernel.CloseHandle(process)
+        return True
+    user.EnumWindows(look, None)
+    return bool(found)
 
 
 def wait_for_the_game(share: float) -> None:
@@ -214,6 +225,8 @@ def run(args: argparse.Namespace) -> None:
     model = load_model(args.model, args.while_playing) if args.model and todo else None
     checked = began = time.monotonic()
     for n, path in enumerate(todo, 1):
+        if args.minutes and time.monotonic() - began > args.minutes * 60:
+            break
         if time.monotonic() - checked > 5:
             if args.while_playing:
                 wait_for_the_game(args.while_playing)
@@ -280,6 +293,7 @@ def main() -> None:
     c.add_argument("--scale", type=int, choices=(2, 4), default=4)
     c.add_argument("--largest", type=int, default=2048)
     c.add_argument("--while-playing", type=float, default=0, metavar="SHARE", help="0: waits (default); 0.5: works half of the time")
+    c.add_argument("--minutes", type=float, default=0, help="stops after this long (0: when all is done)")
     c = commands.add_parser("sce")
     c.add_argument("sce", type=Path)
     c.add_argument("version")
