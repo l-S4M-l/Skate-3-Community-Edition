@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // ==== item textures ==== item_texture.hpp: the record's text, the paint (stretched over the UV square, gloss kept, clear parts the item in
 // its colour), a real file's size, and with the game's data (argument 1) the line a worn item's picture gives the skater's text.
+#include "skate3/assets/asset_export.hpp"
 #include "skate3/assets/cas_sources.hpp"
 #include "skate3/assets/create_skater.hpp"
 #include "skate3/assets/custom_cosmetics.hpp"
@@ -131,6 +132,18 @@ void session(const fs::path& game) {
     s.record.save(s.record_path, s.parts);
     cac::Record back;
     check(back.load(s.record_path, s.parts) && back.colours == s.record.colours, "the readable record keeps the list");
+    { // Export Assets: the texture beside the .glb, and alone, is the game's without its alpha (the shine)
+        const auto model = export_cas_asset(*s.sources, "0x" + tee.model + ":0x" + tee.material, AssetExportFormat::glb, "tee.glb");
+        const auto alone = export_cas_asset(*s.sources, "0x" + tee.model + ":0x" + tee.material, AssetExportFormat::png, "alone");
+        check(model.files == std::vector<fs::path>{"tee.glb", "tee_diffuse.png"} && alone.files == std::vector<fs::path>{"alone.png"}, "the files an export writes");
+        std::uint64_t id = 0;
+        for (const auto& [channel, texture] : s.sources->db->materials.at(alone.variant).textures) if (channel == "diffuse") id = texture;
+        auto plain = decode_cas_texture(*s.sources->read(cas_texture_path(id)), "tee");
+        const auto with_shine = plain.rgba;
+        for (std::size_t i = 3; i < plain.rgba.size(); i += 4) plain.rgba[i] = 255;
+        const auto beside = decode_image_file("tee_diffuse.png"), own = decode_image_file("alone.png");
+        check(with_shine != plain.rgba && beside && own && beside->rgba == plain.rgba && own->rgba == plain.rgba, "its colour as it is, its shine gone");
+    }
     s.record.colours[cac::item_texture_slot] = item_textures_text({{tee.model, tee.material, "local-png:gone.png"}});
     check(s.profile_text(true).find("Texture_") == std::string::npos, "a deleted picture: the item as it is");
 }

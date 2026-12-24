@@ -57,6 +57,20 @@ THE REPLAY EDITOR'S MISSING BUTTON SOUNDS (2026-12-24, branch `replay-a-sound` f
 - skate 3 cpp has the same, under the same branch name.
 - Checked: `replay_editor_camera_tests` (check_sounds) presses each button with and without Skate.Create; it fails on the old code.
 - NOT checked: by ear in a running game.
+EXPORT ASSETS WRITES THE TEXTURE TOO, WITHOUT ITS SHINE (2026-12-24, branch `export-texture` from CE main 14028fe9, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-replay-cam`; CE New Mods session; user: "make it so i can export just the texture of a asset along side the
+  glb strip the alpha from the image too so its clean")
+- The launcher's Export Assets: GLB now puts `<name>_diffuse.png` beside the model (as OBJ did), and a third format, PNG, writes just the texture
+  (`--export-asset ITEM png OUT`). The picture inside the .glb is the same one.
+- The alpha of the game's diffuse maps is the item's shine: written opaque. Cut-outs have a map of their own ("alpha"), except Skate 1's hair,
+  which names its diffuse "transparency": it keeps its alpha, and so do pack images (their maker's own).
+- A picture that cannot be written is an error now; it used to leave the model without a texture and say nothing.
+- Checked: ctest 278 / 278 (-E world_query_candidate); launcher pytest 315 passed (the window-size test, which fails offscreen on main too, left
+  out); real exports by the built game of an arm part, glasses, hair, a hat, a deck, shoes, the backpack and a Skate 1 afro: the .png beside,
+  the .png alone and the picture in the .glb are the same, and the colour is the game's own byte for byte.
+- An item the game colours itself (hair, plain caps) comes out grey, as before: its colour is not in the texture.
+- NOT checked: by hand in the launcher window, a pack image, the .glb opened in Blender.
+- State: merged into CE main 2026-12-24 (user: "Merge it"), not pushed.
 HD TEXTURES: A PACK LOCKED TO THE PLAYER'S OWN GAME FILES, THE WHOLE GAME (2026-12-24, branch `hd-textures`, CE main e4687b9d merged in,
   worktree `.CLAUDE WORKSPACES\skate3-ce-hd-textures`, HD textures session; user: "MAKE A SCE, UPSCALE ALLLL GAME TEXTURES FOR SKATE 3 ONLY
   IF ITS GOOD WELL DO THE REST LOCK IT BEHIND THE HASH OF THE ISO SO IT CANT BE GOT WITHOUT IT")
