@@ -35,7 +35,7 @@ EXPORT ASSETS WRITES THE TEXTURE TOO, WITHOUT ITS SHINE (2026-12-24, branch `exp
   the .png alone and the picture in the .glb are the same, and the colour is the game's own byte for byte.
 - An item the game colours itself (hair, plain caps) comes out grey, as before: its colour is not in the texture.
 - NOT checked: by hand in the launcher window, a pack image, the .glb opened in Blender.
-- State: committed on the branch, not merged, not pushed.
+- State: merged into CE main 2026-12-24 (user: "Merge it"), not pushed.
 HD TEXTURES: A PACK LOCKED TO THE PLAYER'S OWN GAME FILES, THE WHOLE GAME (2026-12-24, branch `hd-textures`, CE main e4687b9d merged in,
   worktree `.CLAUDE WORKSPACES\skate3-ce-hd-textures`, HD textures session; user: "MAKE A SCE, UPSCALE ALLLL GAME TEXTURES FOR SKATE 3 ONLY
   IF ITS GOOD WELL DO THE REST LOCK IT BEHIND THE HASH OF THE ISO SO IT CANT BE GOT WITHOUT IT")
