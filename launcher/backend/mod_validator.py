@@ -21,14 +21,16 @@ from .christmas import CHRISTMAS_TYPE, check_christmas
 from .challenges import CHALLENGES_TYPE, check_challenges
 from .tricks import TRICKS_TYPE, check_tricks
 from .plugins import PLUGIN_TYPE, check_plugin
+from .hd_textures import HEAD, HD_TEXTURES_TYPE, check_hd_textures, is_pack_file
 from .models import ModMetadata
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{1,63}$")
 MAX_ARCHIVE = 512 * 1024 * 1024
 MAX_EXPANDED = 1024 * 1024 * 1024
+MAX_HD_TEXTURES = 16 * 1024 * 1024 * 1024  # a package with an HD texture pack in it, either way
 MAX_FILES = 10_000
 PACKAGE_SUFFIXES = (".sce", ".zip")  # an .sce is a ZIP; a .zip of the same layout installs the same way
-KNOWN_TYPES = {"wasm", "files", COSMETICS_TYPE, REPLAY_FX_TYPE, TAS_TYPE, WEATHER_TYPE, CHRISTMAS_TYPE, CHALLENGES_TYPE, TRICKS_TYPE, PLUGIN_TYPE}
+KNOWN_TYPES = {"wasm", "files", COSMETICS_TYPE, REPLAY_FX_TYPE, TAS_TYPE, WEATHER_TYPE, CHRISTMAS_TYPE, CHALLENGES_TYPE, TRICKS_TYPE, PLUGIN_TYPE, HD_TEXTURES_TYPE}
 
 
 @dataclass
@@ -90,19 +92,20 @@ def _safe_name(info: zipfile.ZipInfo) -> str:
 def inspect_package(path: Path) -> PackageInspection:
     if not path.is_file() or path.suffix.lower() not in PACKAGE_SUFFIXES:
         raise ValidationError("Package must be an existing .sce (or .zip) file.")
-    if path.stat().st_size > MAX_ARCHIVE:
-        raise ValidationError("Package exceeds the 512 MiB compressed size limit.")
     try:
         with zipfile.ZipFile(path) as archive:
             infos = archive.infolist()
             if len(infos) > MAX_FILES:
                 raise ValidationError("Package contains too many files.")
             names = [_safe_name(info) for info in infos]
+            hd = any(is_pack_file(name) for name in names)
+            if path.stat().st_size > (MAX_HD_TEXTURES if hd else MAX_ARCHIVE):
+                raise ValidationError(f"Package exceeds the {'16 GiB' if hd else '512 MiB'} compressed size limit.")
             lowered = [name.casefold() for name in names]
             if len(lowered) != len(set(lowered)):
                 raise ValidationError("Package contains duplicate archive entries.")
-            if sum(info.file_size for info in infos) > MAX_EXPANDED:
-                raise ValidationError("Package exceeds the 1 GiB expanded size limit.")
+            if sum(info.file_size for info in infos) > (MAX_HD_TEXTURES if hd else MAX_EXPANDED):
+                raise ValidationError(f"Package exceeds the {'16 GiB' if hd else '1 GiB'} expanded size limit.")
             if "info.json" not in names or "thumb.png" not in names or not any(n.startswith("mod/") for n in names):
                 raise ValidationError("Package root must contain info.json, thumb.png and mod/.")
             if archive.testzip() is not None:
@@ -154,6 +157,10 @@ def inspect_package(path: Path) -> PackageInspection:
         # a plugin mod (backend/plugins.py): its code, an x64 DLL signed with the Community Edition release key
         with zipfile.ZipFile(path) as archive:
             warnings.extend(check_plugin(raw, names, archive.read).warnings)
+    elif metadata.type == HD_TEXTURES_TYPE:
+        # an HD texture pack (backend/hd_textures.py): its mod/*.s3hd (only their heads are read: they can be gigabytes)
+        with zipfile.ZipFile(path) as archive:
+            check_hd_textures(names, lambda name: archive.open(name).read(HEAD))
     else:
         warnings.append(f"Runtime for {metadata.type!r} mods is not implemented; files will be managed but not executed.")
     return PackageInspection(metadata, names, warnings)

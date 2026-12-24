@@ -34,7 +34,53 @@ A RENDER STARTS FROM THE LAST TELEPORT (2026-12-24, branch `demo-start-at-telepo
   placed prop or park piece that moved, a bail in the clip that goes back to a spot from before the teleport.
 - Checked: `demo_file_tests`; 19 clips of six recordings start short as recorded, all six verify from the load (research/DEMO_FILES.md "A
   render starts from the last teleport"). NOT checked: hand plants, Skate 1 / 2 / It and custom maps, a real session of the user's, the full
-  ctest run. Not merged, not pushed.
+  ctest run.
+- State: merged into CE main 2026-12-24 (user: "Merge it"), not pushed.
+EXPORT ASSETS WRITES THE TEXTURE TOO, WITHOUT ITS SHINE (2026-12-24, branch `export-texture` from CE main 14028fe9, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-replay-cam`; CE New Mods session; user: "make it so i can export just the texture of a asset along side the
+  glb strip the alpha from the image too so its clean")
+- The launcher's Export Assets: GLB now puts `<name>_diffuse.png` beside the model (as OBJ did), and a third format, PNG, writes just the texture
+  (`--export-asset ITEM png OUT`). The picture inside the .glb is the same one.
+- The alpha of the game's diffuse maps is the item's shine: written opaque. Cut-outs have a map of their own ("alpha"), except Skate 1's hair,
+  which names its diffuse "transparency": it keeps its alpha, and so do pack images (their maker's own).
+- A picture that cannot be written is an error now; it used to leave the model without a texture and say nothing.
+- Checked: ctest 278 / 278 (-E world_query_candidate); launcher pytest 315 passed (the window-size test, which fails offscreen on main too, left
+  out); real exports by the built game of an arm part, glasses, hair, a hat, a deck, shoes, the backpack and a Skate 1 afro: the .png beside,
+  the .png alone and the picture in the .glb are the same, and the colour is the game's own byte for byte.
+- An item the game colours itself (hair, plain caps) comes out grey, as before: its colour is not in the texture.
+- NOT checked: by hand in the launcher window, a pack image, the .glb opened in Blender.
+- State: merged into CE main 2026-12-24 (user: "Merge it"), not pushed.
+HD TEXTURES: A PACK LOCKED TO THE PLAYER'S OWN GAME FILES, THE WHOLE GAME (2026-12-24, branch `hd-textures`, CE main e4687b9d merged in,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-hd-textures`, HD textures session; user: "MAKE A SCE, UPSCALE ALLLL GAME TEXTURES FOR SKATE 3 ONLY
+  IF ITS GOOD WELL DO THE REST LOCK IT BEHIND THE HASH OF THE ISO SO IT CANT BE GOT WITHOUT IT")
+- A new mod type `hd_textures`: a .sce with sealed larger copies of the game's textures. Each opens only with the bytes of the player's own copy
+  of that texture; anything else keeps the game's own. World, sky, objects, skaters and boards; colour only (normals, masks, baked light left
+  alone). Tools: `skate3_hd_textures`, `tools/hd_textures/upscale.py`. research/modding/HD_TEXTURES.md has the format, numbers and limits.
+- An owner of the game can still open the pictures and pass them on: no lock stops that.
+- The whole game is done (user: "do 4x its a seperate pack so its chill"): `HD Textures.sce` 1.0.0 (in build-dist\Distributable mods, git-ignored), 5,144
+  textures, 7.2 GB, world 4x, skaters 2x. On eight maps 450 to 900 MB more video memory and the same fps; riding costs about 2 to 3 %.
+- Every picture was compared with the original: strong grain (asphalt, gravel) that the model had smoothed is put back (620), three pictures of soft
+  edges are left to the game.
+- Checked: ctest 278 / 278 (-E world_query_candidate) and launcher 316 / 316 on the merged build (with main a754223d; e4687b9d came in after and touches none of the same code), and hidden runs of it without a pack, with
+  the whole one and with damaged ones; on b64334c6 eight maps and two scripted rides; the .sce installed, on and off through the launcher's code.
+- NOT checked: by hand, travel between maps, online, cards with little memory, a slow disk, other PCs.
+- The upscaler never runs beside the user's game (it maxed out their PC on 2026-12-23).
+- The .sce only opens in a game and launcher from this main or later (not in v.0.5.1 or playtest 931377). One file of a GitHub release may have at
+  most 2 GB, so the pack would have to be split or go elsewhere.
+- State: merged into CE main 2026-12-24 (user: "Merge it"), not pushed. No game texture is in the repo; the work files are in `.CLAUDE WORKSPACES\hd-textures-work`.
+ITEM PICTURES MOVE SMOOTHLY (2026-12-24, branch `item-textures`, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`; CE New Mods session; user:
+  "it works but its pretty like skippy like why does it stutter when moving it")
+- Every step rebuilt the whole skater, on every item but the deck: `patch_character_maps` only knew where the deck's base map was. It knows every
+  part's now. A step comes every tick (was every second one) and paints the picture alone over the kept map. How: research/CREATE_A_SKATER.md.
+- A tee on the Intel chip, 1280x720, other builds running: a frame with a step 35.6 -> 16.4 ms, one without 15.4; 235 steps where there were 67.
+- Playtest 931377 still stutters.
+- Checked: ctest 277 / 277 with CE main a754223d in; hidden runs: tee and deck timed old against new; save and reopen (placed, and a skater saved by
+  148180), trucks, wheels, two Skate 2 tees, a Skate 1 tee, a drop on a thumbnail that is not highlighted.
+- One 82 ms frame on the first move after the start, not on later ones; not the painting. Left alone.
+- Hair, broken in 931377: the picture started on the BACK of nearly every cut (at mid height the front is the face), and dark hair went near
+  black (the hair program multiplies the highlight by the map as well, so the painted colour counted twice). Both fixed. Seen in hidden runs:
+  the short cut, Slicked Back, Mohawk, Emo Long; moved, sized, X Cover, style switched and back. ctest 277 / 277.
+- NOT checked: hair cuts under a hat (it starts on their back, all that shows is back and sides), Skate 1 / 2 hair, online with a second player.
 THE HDR PAGE WENT WHEN A MOD WAS SWITCHED (2026-12-24, branch `settings-pages-kept` from CE main 63fdcfcc; user: "how did you remove hdr
   wtf?? the option is gone")
 - `ModManager::register_mods_screen` emptied the whole settings registry and put back only the mods' pages: after a mod's switch or a preset saved,
@@ -67,7 +113,7 @@ ITEM PICTURES ARE PLACED ON THE ITEM, AS ON THE CUSTOM TEES (2026-12-24, branch 
 - An item colour brighter than white (the white preset) is no longer cut at 1 where the picture is painted: a white tee went grey under one (148180 too).
 - Checked: ctest 277 / 277; hidden runs on the Intel chip: a white tee (move, size, turn, cover, place, reset, the rows, the grid), beanie, pants, plaid
   shirt, hockey jersey, a Marquee pro's tee, shoes, deck, a GIF; the look line passes `online::checked_profile_text`.
-- NOT checked: online with another player, a real drag from Explorer (the runs hand the game a file), save and reopen, hair, trucks, wheels, Skate 1 / 2 items.
+- NOT checked: online with another player, a real drag from Explorer (the runs hand the game a file). The rest: the entry above.
 - A second picture dropped while Adjust is open only joins Custom Logos (B Change Graphic picks it).
 PLAYTEST 148180 (2026-12-24, CE main e76dad64; user: "make sure everything finished is in main merge any upstream shi then rebuild
   playtest just update the notes dont write new ones"). Replaces 303110, which never went out.
