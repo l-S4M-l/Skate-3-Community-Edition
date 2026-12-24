@@ -126,10 +126,10 @@ inline constexpr std::uint32_t water_horizon = 1u << 28;
 // only (bit 29 is a board part otherwise): map.frag shades it with host_ocean_colour instead of the pools' host_water_colour.
 inline constexpr std::uint32_t water_ocean = 1u << 29;
 inline constexpr std::uint32_t actor_slot_shift = 16;
-// HOST (Foliage Season, research/modding/FOLIAGE_SEASON.md): what a world material grows (render::plant_kind) in bits 16..17, the low bits of
-// the look-slot byte: only colorize materials (actors) have a slot, so look_slot reads those two as a slot on them alone.
+// HOST (Foliage Season, research/modding/FOLIAGE_SEASON.md): what a world material grows (render::plant_kind) in bits 16..17.
 inline constexpr std::uint32_t plant_shift = 16, plant_mask = 3u << plant_shift;
-inline constexpr std::uint32_t look_slot(std::uint32_t flags) { return (flags & colorize ? flags : flags & ~plant_mask) >> actor_slot_shift & 255u; }
+// Only an actor's material (dynamic_lit, or colorize) has a look slot: in a world material's byte are its plant, decal2_uv and host_neon_page.
+inline constexpr std::uint32_t look_slot(std::uint32_t flags) { return flags & (dynamic_lit | colorize) ? flags >> actor_slot_shift & 255u : 0u; }
 } // namespace visual_material_flags
 
 // HOST (Foliage Season): what a retail material grows, told by its diffuse texture's name (Skate 1's, 2's and 3's plants are named; a tree
