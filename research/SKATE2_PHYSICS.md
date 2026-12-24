@@ -253,8 +253,16 @@ Places where Community Edition's Skate 3 is not what TU3's code does. Stock has 
 4. Both games look for a wall ride in a powerslide too (82B61A70, 82D3AA9C). The viewer's slide has no wall record, as its own comment says
    (`slide_revert.hpp`), so nobody rides up a wall out of a slide, on either set.
 
-5. How far the body is from the board (row 49): `graph_skater.cpp` turns last tick's clip pose with the physical board (its comment says HOST), TU3 this
-   tick's pose with the skeleton root (82BD8D98, +11856). So a stock skater leans into walls and transitions late too. Not measured on stock.
+5. **How far the body is from the board** (row 49). For the user to decide; not touched. `graph_skater.cpp` turns the clip pose of the tick before with the physical board
+   (marked HOST there: a stand-in from the first version, 467622bc). TU3 turns this tick's pose with the skater's own frame of the tick before:
+   - Made: 82BD8D8C..8D98 calls 82BEBF88 with the record and `Skeleton+11856`; 82BEC060..C0A0 is centre of mass x matrix - board x matrix, kept in `Skeleton+11008`.
+   - The matrix: 82BE05F4..061C, heading (`+12432`) x the frame at `Reckoning+816`, written by the state's Update (82BDF530, for example 82D38000), so after the record.
+   - Used: 82BD8E8C..8EA0 puts it in Processed752; 82D8E70C and 82D8E714 hand it to the ground reckoning, which starts with it (82D8C930).
+   - The real game says the same: in two recordings of the real Skate 3 (`tu3-20261212-210629`, `tu3-20261123-181321`; 16,251 ticks) Processed752 is the pose turned with the
+     skater's frame to within 0.0000002 m on every tick. Turned with the board it is off by 0.4 degrees (median) on the flat, by 15 to 19 on a tilted board, up to 60.
+   - What a ride would do differently: on the flat next to nothing; on walls, ramps and pipes the skater leans in with the board and not some ticks later, the back wheels lift less
+     and he does not ride as high. In Skate 2's set section 5 has the numbers. Also touched: the pump, the longest turn of the up in the air, slides, reverts and landings.
+   - How sure: the rule is certain (code and recordings). How much stock changes is not measured.
 
 ## 5. Measured in the game (2026-12-24, build of 618a7656)
 
@@ -284,7 +292,7 @@ kept traces with one version of the tool (the saved Skate 3 and port tables are 
 
 | What | Skate 2 set | Port | Cause |
 |---|---|---|---|
-| Speed after push 1, 2, 3 (one press each) | 2.83, 4.77, 7.16 m/s; 3.17, 5.26, 7.35 on 206721c9 | 3.05, 5.18, 7.32 | Row 48 was most of it. The rest (0.12, 0.08, 0.03) is OPEN, below |
+| Speed after push 1, 2, 3 (one press each) | 2.83, 4.77, 7.16 m/s; 3.17, 5.26, 7.35 on 206721c9 | 3.05, 5.18, 7.32 | Row 48 was most of it. The 0.12 is the port's: it carries a rest of a clip over that Skate 2 throws away, below |
 | Push held: first push; time to 95 % | 4.71 m/s; 1.63 s; first push 3.67 on 206721c9 | 3.67 m/s; 2.58 s | Row 48. The Skate 3 set: 4.90 m/s, 1.63 s |
 | Carve, half stick: turn | 24.4 deg/s | 27.9 | The skater's gear, not the physics: truck tightness 0.7 here (the skater's own), 0.3 in the port. `SteeringScalar_TightTrucks` 0.7 makes that 0.79 against 0.91 = 1.152 times; 24.4 becomes 28.2 |
 | Carve, full stick: radius | 3.98 m | 3.74 m | Mostly the same: the deck leans 16.1 deg here, 18.1 in the port |
@@ -315,11 +323,20 @@ Skate 1's push has the same cause and its own clips now too: ANIMATION_DECODER.m
 
 ### One press: the last two ticks
 
-A press of 6 ticks gives a mix of the hard and the soft push clip. Up to the sixth tick of the foot on the ground both programs agree: fitted with the model above, the
-share of the hard clip is 0.35 here and 0.38 in the port (holding one tick longer would move it by 0.1 or more), and the curves (`anim_motion/pushing`) and the speeds
-written on the push clips (`HStr_Vel_B`, `LStr_Vel_B`, `Vel_E`) are equal in both games' files. So it is not the button and not the data. The port then gains 0.60 and 1.45 m/s
-in the last two ticks, where this clip hands over to the next (1.45 is the most a tick may give, so only the 0.60 can differ). Ours before row 48 gained 0.22, 0 and 1.13, one
-tick later; after row 48 only the sums are known. OPEN: needs a kept run of `push` on a build with row 48, tick by tick.
+**Settled: Community Edition does what Skate 2 does, the port does not.** A press of 6 ticks gives 3.17 m/s here and 3.05 in the port, because the contact clip
+(`B_MONGO_PUSH_CYC1`) starts 0.37 of a frame earlier here. Its strongest step then falls into the ninth tick of the foot on the ground, not the eighth, and as a tick may
+give at most 1.45 m/s the sum differs.
+
+The clip before it (`B_MONGO_PUSH_INTO`) runs 0.38 of a frame past its end, and the next clip gets that rest. Whether the rest survives the tick between them depends on one rule:
+
+- A mix of clips takes a new value only when it changed by 0.0001 or more (8207749C), and then puts its clips back to the same share of the new length: time / length x new
+  length (S2 82B4D9A4, 82B4DC58, 82B4DCB0; TU3 82D25378).
+- That time comes from the clip's own reader, which **stops at the clip's end**: min(time, length), S2 82384368 (table 82002BF8, entry 6), TU3 827B8B90. So a value that changes
+  in this very tick throws the rest away. `ClipClock::sample_time` does this. The port hands out the raw time (`actor_animation_tree_time.rs`), so it never loses the rest.
+
+The value that changes is `LStr_Vel_B`, the speed of the standing board (0.017 to 0.019 m/s here), so it is down to chance: the push clip player fed with our own run's speeds
+starts the contact clip at 1.000 like the run did, and for 31 taps at other moments of the same wait 11 lose the rest and 20 keep it. Both 3.17 and 3.05 are Skate 2.
+The same rule works in every later push. That it makes most of the 0.08 and 0.03 there is INFERRED, not worked out one by one.
 
 ### The quarter pipe: the skater leans in late (row 49)
 
@@ -329,13 +346,15 @@ has the same fault, so it is not the pump either. The first value that differs i
 | Tick | 6 | 10 | 16 | 20 | 24 |
 |---|---|---|---|---|---|
 | Skate 2 set | 1.5 | 1.6 | 3.8 | 6.7 | 13.5 |
-| Port | 2.5 | 4.3 | 10.1 | 14.2 | 18.7 |
+| Port | 1.7 | 4.3 | 10.2 | 14.1 | 18.7 |
 | The port's ride through our reckoning, body turned with the board | 1.3 | 1.5 | 4.5 | 8.4 | 14.7 |
 | The same, body turned with the skater (row 49) | 1.3 | 2.7 | 8.0 | 13.5 | 20.2 |
 
-The port's row is read from its skeleton's place under the board, good to a few degrees. The last two rows are a calculation, not a run: only the reckoning, with the wall's
-facets, the board and its speed from the port's kept ride and our body height. From tick 28 to 44 the last row is 1.5 to 5 degrees ahead of the port and the one before it
-nearly equal, so only a run can show what is left of the height. From there on: back wheels 107 mm off the wall against 62 (rolled 91 against 26), the board 3 to 5 degrees flatter.
+The port's row is from its own log (`vert reckoning`). The last two rows are a calculation, not a run: only the reckoning, with the wall's facets, the board and its speed
+from the port's kept ride and our body height. From tick 28 to 44 the last row runs 1.5 to 5 degrees ahead of the port. That lead comes from the inputs guessed there, not from
+the code: with the inputs the port logged itself (`com_to_deck`, dynamic up, ground normal) our reckoning gives the port's up to 0.01 degrees until tick 26 and to 0.1 after it,
+and the rolled pipe exactly. What a real run still has to show is therefore in the inputs: the body's place over the board, the board's way up the wall.
+From there on: back wheels 107 mm off the wall against 62 (rolled 91 against 26), the board 3 to 5 degrees flatter.
 
 ### The pumped quarter pipe: what the next run must print
 
