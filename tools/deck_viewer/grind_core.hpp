@@ -96,7 +96,8 @@ float engagement_slope_sine(const V& tangent, const V& velocity);
 std::optional<FiftyFiftyCandidate> boardslide_candidate(const Frame4& board, const TruckContact& contact, const Primitive& edge,
                                                         const V& velocity, std::uint32_t category, std::int32_t manager_frames,
                                                         std::uint32_t flags_2476, float deck_center_to_truck,
-                                                        float truck_to_wheel, const Admission& admission);
+                                                        float truck_to_wheel, const Admission& admission,
+                                                        float depth_squared = 0.0036f); // 82D88B50; Skate 1 has less
 std::optional<FiftyFiftyCandidate> fifty_fifty_candidate_on_splines(const Frame4& board, std::array<float, 2> balance,
                                                                     const std::array<std::optional<TruckContact>, 2>& contacts,
                                                                     const std::vector<Primitive>& primitives);
@@ -121,10 +122,11 @@ std::optional<Contact> five_o(const Frame4& board, const std::array<std::optiona
 std::optional<Contact> tipslide(const Frame4& board, const std::array<std::optional<TruckContact>, 2>& hits,
                                 const std::vector<Primitive>& edges, const V& velocity, std::uint32_t category,
                                 std::uint32_t flags_2476, std::uint32_t flags_2472, std::uint32_t ground_frames, float balance,
-                                const V& reference_right, const Admission& admission);
+                                const V& reference_right, const Admission& admission, float depth_squared = 0.0036f); // 82D896C4
 
 // investigator.rs
 struct InvestigatorQuery {
+    bool skate1 = false; // ==== skate 1 / 2 physics ==== skate1_grind.hpp: the first edge counts, less depth, no board on its back
     Frame4 board{};
     Admission admission{};
     std::uint32_t flags_2468{}, flags_2472{}, flags_2476{}, flags_2484{};
@@ -184,6 +186,7 @@ struct InvestigationInput {
     // Skate 2's lines around an edge (82AE9C90): the short ones reach 7 cm up and down instead of 4 cm, and there is neither
     // the line across just above the edge nor the one straight down.
     bool skate2_lines = false;
+    bool blocked_is_rail = false; // Skate 1 (826422D8): close by on both sides is a thin rail and can be ground, not "Impossible"
 };
 struct Probe {
     V start{}, end{};
@@ -197,6 +200,7 @@ struct ProbeHit {
 struct SurfacePlan {
     V center{}, upmost_normal{}, direction{};
     std::vector<Probe> probes;
+    bool blocked_is_rail = false;
 };
 struct GrindSurface {
     V center{};
@@ -310,6 +314,8 @@ struct GrindAssistLimits {
     // S2 82B8F088: no gate on a rail below the natural landing or a steep one, no lock floor, and the penalty reads the
     // plain distance (S2 82B8E640), so no effective lock is reported.
     bool skate2 = false;
+    // Skate 1 takes the functions of skate1_grind.hpp for the search; the landing normal and the deck sizes are as Skate 2's.
+    std::optional<float> skate1_lock_to_tip; // its GrindLockToTipDist
 };
 std::vector<std::size_t> trajectory_box_filter(const std::vector<std::size_t>& indices, const std::vector<Primitive>& primitives,
                                                const V& takeoff);

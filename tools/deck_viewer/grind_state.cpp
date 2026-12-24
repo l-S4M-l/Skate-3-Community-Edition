@@ -165,7 +165,8 @@ RuntimeSettings RuntimeSettings::load(const anim::StockCollections& data) {
     for (std::size_t m = 0; m < 5; ++m)
         for (std::size_t f = 0; f < 3; ++f)
             s.vertical[m][f] = {data.real("physics_mode", modes[m], fields[f][0]), data.real("physics_mode", modes[m], fields[f][1])};
-    s.tipslide_tips_over = data.physics_set() != PhysicsSet::skate2;
+    s.tipslide_tips_over = data.physics_set() == PhysicsSet::skate3; // Skate 1: 82691040, 82690578
+    s.skate1 = data.physics_set() == PhysicsSet::skate1;
     return s;
 }
 float RuntimeSettings::vertical_jump(Family family, std::uint32_t mode, float strength) const {
@@ -450,7 +451,7 @@ GrindTickResult GrindRuntime::advance(const GrindTickInput& in, const ManagerObs
             // (82C075B8), the -40 up force, then the 82D944E8 collision response with its outputs discarded.
             if (board.apply_anti_flip) board.apply_anti_flip();
             board.apply_world_force(scale(p.up_544, -40.f), frame[3]);
-            if (board.collision_response) (void)board.collision_response();
+            if (board.collision_response && !settings_.skate1) (void)board.collision_response();
         }
         // 82F825D0/F0: sign from Processed2484 bit 21.
         const float sign = (p.flags_2484 & 0x00200000u) ? -1.f : 1.f;
@@ -652,7 +653,7 @@ void GrindRuntime::contact_advance(const GrindTickInput& in, const ManagerObserv
         case Op::Translate: {
             state.preparing_jump = state.preparing_jump || (p.flags_2468 & 0x00200000u) != 0;
             forces::SlideInput si{position, g.point_1120, direction, across, velocity, manager.control.translation_2796,
-                                  in.total_mass_2660, in.update_frequency, state.preparing_jump, g.kind_1464, host.lock_in};
+                                  in.total_mass_2660, in.update_frequency, state.preparing_jump, settings_.skate1 ? 2u : g.kind_1464, host.lock_in};
             for (const V& force : forces::slide_control(family == Family::Darkslide ? forces::Slide::Darkslide : forces::Slide::Boardslide, si))
                 board.apply_world_force(force, position);
             break;
@@ -660,10 +661,10 @@ void GrindRuntime::contact_advance(const GrindTickInput& in, const ManagerObserv
         case Op::TipStability: {
             const V offset = sub(position, g.point_1120);
             const V inward = scale(across, dot3(across, offset) > 0.f ? -1.f : 1.f);
+            const float stick = settings_.skate1 ? manager.control.translation_2796 : manager.control.balance_2800; // Skate 1: the right one
             const float amount = (manager.control.flags_1516 & 0x02000000u)
                                      ? 39.f
-                                     : (dot3(normal, cross(direction, offset)) > 0.f ? manager.control.balance_2800
-                                                                                      : -manager.control.balance_2800) * 37.f;
+                                     : (dot3(normal, cross(direction, offset)) > 0.f ? stick : -stick) * 37.f;
             board.apply_world_force(scale(inward, amount), position);
             break;
         }
@@ -687,6 +688,7 @@ void GrindRuntime::involuntary_advance(const GrindTickInput& in, const ManagerOb
     const Frame4& frame = in.deck;
     PhysicalState& state = states_[static_cast<std::size_t>(family)];
     const std::uint32_t kind = manager.geometry.kind_1464;
+    const bool soft_ledge = kind >= 2 && !settings_.skate1;
     forces::ReleaseInput input;
     input.position = frame[3];
     input.point = manager.geometry.point_1120;
@@ -721,15 +723,15 @@ void GrindRuntime::involuntary_advance(const GrindTickInput& in, const ManagerOb
         clear_wheel_spin();
         break;
     case Family::FiftyFifty:
-        if (kind >= 2) {
+        if (soft_ledge) {
             input.strength = 10.f;
             input.lift = 0.f;
         }
         release(input);
         break;
     case Family::FiveO:
-        input.strength = kind < 2 ? 120.f : 10.f;
-        input.lift = kind < 2 ? 125.f : 0.f;
+        input.strength = soft_ledge ? 10.f : 120.f;
+        input.lift = soft_ledge ? 0.f : 125.f;
         input.speed_limit = 0.9f;
         input.force_across = kind == 1 && std::fabs(dot3(frame[2], input.across)) > 0.23f;
         release(input);

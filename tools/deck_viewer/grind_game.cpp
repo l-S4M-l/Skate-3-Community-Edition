@@ -1,5 +1,6 @@
 // Grind acquisition owners (skate-game); provenance and policy in grind_game.hpp.
 #include "grind_game.hpp"
+#include "skate1_grind.hpp"
 #include "skate3/assets/attrib_vlt.hpp"
 #include <algorithm>
 #include <bit>
@@ -148,7 +149,8 @@ TrajectoryGrindSettings TrajectoryGrindSettings::load(const anim::StockCollectio
                               t("GrindLockLedgeLowSideScalar")};
     s.limits.tip_scalar = t("GrindTipScalar");
     s.limits.maximum_adjust_angle = t("GrindAdjustMaxAngle");
-    s.limits.skate2 = data.physics_set() == PhysicsSet::skate2;
+    s.limits.skate2 = data.physics_set() != PhysicsSet::skate3; // Skate 1: 82697468, 826971D0
+    if (data.physics_set() == PhysicsSet::skate1) s.limits.skate1_lock_to_tip = data.own().real("physics_trajectory", "default", "GrindLockToTipDist");
     // S2 82B8F4E4 reads DeckBackEndSize. (So does TU3, 82D6ACE8 -> key 49F429AE2E66F063; stock is kept as it was.)
     s.limits.deck_dimensions = {data.real("physicsdeck", "default", "DeckMidLength"),
                                 data.real("physicsdeck", "default", s.limits.skate2 ? "DeckBackEndSize" : "DeckFrontEndSize")};
@@ -166,7 +168,7 @@ TrajectoryGrindSettings TrajectoryGrindSettings::load(const anim::StockCollectio
     s.score = t("ScoreGrind");
     s.truck_distance = data.real("physics_grinds", "default", "DeckCenterToTruck");
     s.penalty_domain = fb(data.words<20>("physics_trajectory", "default", "GrindPenaltyVsDistToGrind")[2]);
-    if (s.limits.skate2) s.box_side = s.box_below = s.box_above = t("GrindDetectionRadius"); // S2 82B8E4F0
+    if (s.limits.skate2) s.box_side = s.box_below = s.box_above = t("GrindDetectionRadius"); // S2 82B8E4F0, S1 82696688
     return s;
 }
 
@@ -183,7 +185,8 @@ trajectory::GrindEvaluation TrajectoryGrindSettings::evaluate(trajectory::Predic
             max[i] = collision_position[i] + (i == 1 ? box_above : box_side);
         }
         const auto indices = provider.query(min, max);
-        nearby = trajectory_box_filter(indices, provider.primitives(), context.board_position);
+        nearby = limits.skate1_lock_to_tip ? skate1::trajectory_box_filter(indices, provider.primitives(), context.board_position)
+                                           : trajectory_box_filter(indices, provider.primitives(), context.board_position);
     }
     trajectory::GrindEvaluation result;
     result.score = 0.f;
@@ -203,12 +206,20 @@ trajectory::GrindEvaluation TrajectoryGrindSettings::evaluate(trajectory::Predic
     if (!acquire || nearby.empty()) return result;
     std::vector<GrindTrajectoryCandidate> candidates;
     for (const std::size_t i : nearby)
-        if (auto c = consider_grind_primitive(prediction, provider.primitives()[i], i, padding)) candidates.push_back(*c);
+        if (auto c = limits.skate1_lock_to_tip ? skate1::consider_grind_primitive(prediction, provider.primitives()[i], i, padding)
+                                               : consider_grind_primitive(prediction, provider.primitives()[i], i, padding))
+            candidates.push_back(*c);
+    const auto next = [&] {
+        if (!limits.skate1_lock_to_tip) return take_best_grind(candidates, lock_distance, height);
+        const auto best = skate1::best_grind(candidates, lock_distance);
+        candidates.clear(); // one try (82696F0C)
+        return best;
+    };
     GrindAssistLimits l = limits;
     l.lock_distance = lock_distance;
-    while (const auto c = take_best_grind(candidates, lock_distance, height)) {
+    while (const auto c = next()) {
         const Primitive& edge = provider.primitives()[c->primitive];
-        const InvestigationInput query{edge.start, edge.end, c->point, std::nullopt, truck_distance, limits.skate2};
+        const InvestigationInput query{edge.start, edge.end, c->point, std::nullopt, truck_distance, limits.skate2, limits.skate1_lock_to_tip.has_value()};
         // No submission is a real failed candidate, not an INVALID completed fallback.
         if (!prepare_surface(query)) continue;
         const GrindSurface surface =
@@ -216,9 +227,10 @@ trajectory::GrindEvaluation TrajectoryGrindSettings::evaluate(trajectory::Predic
         LandingOrientation orientation{GeometryType::Impossible, false, {}, {}, {}, {}};
         V support{};
         update_landing_orientation(&surface, context.board_position, c->point, support, orientation);
-        const auto delta = admitted_displacement(prediction, *c, edge, collision_velocity, context.body_position,
-                                                 GrindSurfaceEvidence{static_cast<std::uint32_t>(orientation.kind), orientation.high_side},
-                                                 l, result.effective_lock_distance);
+        const GrindSurfaceEvidence evidence{static_cast<std::uint32_t>(orientation.kind), orientation.high_side};
+        const auto delta = l.skate1_lock_to_tip
+                               ? skate1::admitted_displacement(prediction, *c, edge, collision_velocity, context.body_position, evidence, l, *l.skate1_lock_to_tip)
+                               : admitted_displacement(prediction, *c, edge, collision_velocity, context.body_position, evidence, l, result.effective_lock_distance);
         if (!delta) continue;
         const V original_velocity = prediction.request.trajectory.velocity;
         apply_admitted_target(prediction, *c, *delta, support, original_velocity, maximum_adjust, velocity_scalar, max_angle, limits.skate2);
@@ -261,7 +273,8 @@ ManagerSettings ManagerSettings::load(const anim::StockCollections& data) {
     s.test_below = f("TestDepth");
     // physics_wipeout layout 256, 82D87358; not trajectory grind speed.
     s.max_impact = data.real("physics_wipeout", "default", "Wipeout_AirMaxSpeedIntoCollisionNearGrind");
-    s.skate2_lines = data.physics_set() == PhysicsSet::skate2;
+    s.skate2_lines = data.physics_set() != PhysicsSet::skate3;
+    s.skate1 = data.physics_set() == PhysicsSet::skate1;
     s.translation_by_truck = data.physics_set() != PhysicsSet::skate3;
     return s;
 }
@@ -317,6 +330,7 @@ ManagerPending GrindInputState::pre_update(const ManagerProcessed& p, const Stat
     edges.reserve(indices.size());
     for (const std::size_t i : indices) edges.push_back(provider.primitives()[i]);
     InvestigatorQuery q;
+    q.skate1 = settings_.skate1;
     q.board = context.board;
     q.admission = Admission{p.category_2512, p.state_2508, p.speed_2652, p.velocity_400, &settings_.slope_threshold};
     q.flags_2468 = p.flags_2468;
@@ -350,7 +364,7 @@ ManagerPending GrindInputState::pre_update(const ManagerProcessed& p, const Stat
         fields.entry_kind_1252 = static_cast<std::uint32_t>(contact.entry_kind);
         fields.tangent_1104 = g.direction;
         fields.point_1120 = g.centre;
-        fields.direction_1136 = directed_tangent(edge.start, edge.end, p.velocity_400, previous_direction_);
+        fields.direction_1136 = directed_tangent(edge.start, edge.end, p.velocity_400, settings_.skate1 ? V{} : previous_direction_); // Skate 1 keeps no direction (82699AD0)
         fields.primitive_start_1264 = edge.start;
         fields.primitive_end_1280 = edge.end;
         fields.owner_1296 = edge.owner;
@@ -366,7 +380,7 @@ ManagerPending GrindInputState::pre_update(const ManagerProcessed& p, const Stat
         ManagerPending::Work work;
         work.input = InvestigationInput{edge.start, edge.end, g.centre,
                                         p.state_2508 == 402 ? std::optional<V>(context.board[3]) : std::nullopt, settings_.deck_to_truck,
-                                        settings_.skate2_lines};
+                                        settings_.skate2_lines, settings_.skate1};
         work.plan = prepare_surface(work.input);
         pending.geometry = work;
     } else {

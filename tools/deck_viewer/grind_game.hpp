@@ -123,7 +123,8 @@ struct ManagerSettings {
     PointGraph<4> friction, slope_threshold, vertical_help, gravity_vertical, gravity_linear;
     PointGraph<8> exit_lean;
     float truck_to_wheel{}, deck_to_truck{}, test_above{}, test_below{}, max_impact{};
-    bool skate2_lines = false;         // InvestigationInput::skate2_lines
+    bool skate2_lines = false;         // InvestigationInput::skate2_lines (Skate 1 too: 82641DD0)
+    bool skate1 = false;               // ==== skate 1 / 2 physics ==== skate1_grind.hpp
     bool translation_by_truck = false; // Control::translation_by_truck
     static ManagerSettings load(const anim::StockCollections& data);
 };

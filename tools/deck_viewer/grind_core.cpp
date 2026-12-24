@@ -1,5 +1,6 @@
 // TU3 grind leaves (skate-core); provenance and policy in grind_core.hpp.
 #include "grind_core.hpp"
+#include "skate1_grind.hpp"
 #include "skeleton_root.hpp"
 #include "skate3/anim/input/native_math.hpp"
 #include <algorithm>
@@ -170,7 +171,7 @@ std::optional<TruckContact> deck_contact(const Frame4& board, std::uint32_t flag
 std::optional<FiftyFiftyCandidate> boardslide_candidate(const Frame4& board, const TruckContact& contact, const Primitive& edge,
                                                         const V& velocity, std::uint32_t category, std::int32_t manager_frames,
                                                         std::uint32_t flags_2476, float deck_center_to_truck,
-                                                        float truck_to_wheel, const Admission& admission) {
+                                                        float truck_to_wheel, const Admission& admission, float depth_squared) {
     if (flags_2476 & 0x40000000u) return std::nullopt;
     const V delta = sub(edge.end, edge.start);
     const V direction = scale(delta, reciprocal(square_root(dot3(delta, delta))));
@@ -178,7 +179,7 @@ std::optional<FiftyFiftyCandidate> boardslide_candidate(const Frame4& board, con
     if (!admission.test(400, direction, false).allowed) return std::nullopt;
     const float depth = dot3(sub(board[3], contact.position), board[1]);
     const V projected = scale(board[1], depth);
-    if (dot3(projected, projected) >= fb(0x3b6bedfau)) return std::nullopt;
+    if (dot3(projected, projected) >= depth_squared) return std::nullopt;
     if (category == 100 && std::fabs(dot3(velocity, direction)) <= 0.75f && manager_frames <= 10) return std::nullopt;
     V horizontal = sub(delta, scale(board[1], dot3(delta, board[1])));
     const float length = square_root(dot3(horizontal, horizontal));
@@ -426,7 +427,7 @@ std::optional<Contact> five_o(const Frame4& board, const std::array<std::optiona
 std::optional<Contact> tipslide(const Frame4& board, const std::array<std::optional<TruckContact>, 2>& hits,
                                 const std::vector<Primitive>& edges, const V& velocity, std::uint32_t category,
                                 std::uint32_t flags_2476, std::uint32_t flags_2472, std::uint32_t ground_frames, float balance,
-                                const V& reference_right, const Admission& admission) {
+                                const V& reference_right, const Admission& admission, float depth_squared) {
     if (flags_2476 & 0x40000000u) return std::nullopt;
     const bool front = hits[0].has_value();
     const auto& chosen = front ? hits[0] : hits[1];
@@ -440,7 +441,7 @@ std::optional<Contact> tipslide(const Frame4& board, const std::array<std::optio
     const V delta = sub(board[3], hit.position);
     const float depth = dot3(delta, board[1]);
     const V projected = scale(board[1], depth);
-    if (dot3(projected, projected) >= fb(0x3b6bedfau)) return std::nullopt;
+    if (dot3(projected, projected) >= depth_squared) return std::nullopt;
     const V perpendicular = sub(velocity, scale(g.direction, dot3(g.direction, velocity)));
     if (dot3(perpendicular, perpendicular) < 9.f) {
         if (std::fabs(balance) > 0.f) {
@@ -457,10 +458,14 @@ std::optional<Contact> tipslide(const Frame4& board, const std::array<std::optio
 Investigation investigate(const InvestigatorQuery& q, const std::vector<Primitive>& edges) {
     if (edges.empty()) return {};
     const Admission& a = q.admission;
-    const auto trucks = truck_contacts(q.board, q.flags_2484, q.truck_to_wheel, q.deck_to_truck, edges);
-    const auto tips = tip_contacts(q.board, q.flags_2484, q.tip_state, q.flags_2468, q.deck_to_truck, edges);
-    const auto deck = deck_contact(q.board, q.flags_2484, q.test_above, q.test_below, q.deck_to_truck, edges);
-    const auto inverted = inverted_contact(q.board, q.flags_2484, q.test_above, q.test_below, edges);
+    const auto trucks = q.skate1 ? skate1::truck_contacts(q.board, q.truck_to_wheel, q.deck_to_truck, edges)
+                                 : truck_contacts(q.board, q.flags_2484, q.truck_to_wheel, q.deck_to_truck, edges);
+    const auto tips = q.skate1 ? skate1::tip_contacts(q.board, q.tip_state, q.flags_2468, q.deck_to_truck, edges)
+                               : tip_contacts(q.board, q.flags_2484, q.tip_state, q.flags_2468, q.deck_to_truck, edges);
+    const auto deck = q.skate1 ? skate1::deck_contact(q.board, q.test_above, q.test_below, q.deck_to_truck, edges)
+                               : deck_contact(q.board, q.flags_2484, q.test_above, q.test_below, q.deck_to_truck, edges);
+    const auto inverted = q.skate1 ? std::nullopt : inverted_contact(q.board, q.flags_2484, q.test_above, q.test_below, edges);
+    const float slide_depth = q.skate1 ? skate1::kBoardslideDepthSquared : 0.0036f, tip_depth = q.skate1 ? skate1::kTipslideDepthSquared : 0.0036f;
     if (!q.forbidden) {
         const auto fifty = [&]() -> std::optional<Contact> {
             const auto geometry = fifty_fifty_candidate_on_splines(q.board, {q.translation, q.stability_nudge}, trucks, edges);
@@ -474,13 +479,13 @@ Investigation investigate(const InvestigatorQuery& q, const std::vector<Primitiv
         };
         const auto tip = [&]() {
             return tipslide(q.board, tips, edges, a.velocity, a.category, q.flags_2476, q.flags_2472, q.ground_frames, q.balance,
-                            q.reference_right, a);
+                            q.reference_right, a, tip_depth);
         };
         const auto slide = [&]() -> std::optional<Contact> {
             if (!deck) return std::nullopt;
             const auto geometry = boardslide_candidate(q.board, *deck, edges[deck->primitive], a.velocity, a.category,
                                                        static_cast<std::int32_t>(q.low_wheel_frames), q.flags_2476, q.deck_to_truck,
-                                                       q.truck_to_wheel, a);
+                                                       q.truck_to_wheel, a, slide_depth);
             if (!geometry) return std::nullopt;
             return Contact{*geometry, false, 1, a.test(400, geometry->direction, false).kind};
         };
@@ -628,6 +633,7 @@ std::optional<SurfacePlan> prepare_surface(const InvestigationInput& input) {
     const V raised = scale(up, fb(0x3db851ecu));
     const auto line = [](const V& at, const V& half, float radius) { return Probe{add(at, half), sub(at, half), radius}; };
     SurfacePlan plan;
+    plan.blocked_is_rail = input.blocked_is_rail;
     plan.center = center;
     plan.upmost_normal = up;
     plan.direction = direction;
@@ -684,7 +690,7 @@ GrindSurface resolve_surface(const SurfacePlan& plan, const HitArray& hits, std:
     const std::optional<ProbeHit> h6 = plan.probes.size() == 7 ? hits[6] : std::nullopt;
     const bool blocked = (h0 && h1) || h5.has_value();
     GeometryType kind;
-    if (blocked) kind = GeometryType::Impossible;
+    if (blocked) kind = plan.blocked_is_rail ? GeometryType::ThinRail : GeometryType::Impossible;
     else if (h0) kind = h2 && h2->fraction < fb(0x3f266666u) ? GeometryType::Ledge : GeometryType::FatRail;
     else if (h1) kind = h3 && h3->fraction < fb(0x3f266666u) ? GeometryType::Ledge : GeometryType::FatRail;
     else kind = GeometryType::ThinRail;

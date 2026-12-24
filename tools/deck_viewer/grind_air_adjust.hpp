@@ -150,7 +150,7 @@ struct Settings {
         s.max_offset_12 = air("MaxOffsetDist");
         s.max_offset_delta_16 = air("MaxOffsetDeltaPerFrame");
         s.max_angle_delta_36 = air("MaxAngleDeltaPerFrame");
-        s.skate2 = d.physics_set() == PhysicsSet::skate2;
+        s.skate2 = d.physics_set() != PhysicsSet::skate3; // Skate 1 the same: 826A2BE8, 826A27E8, 82675E20
         return s;
     }
 };

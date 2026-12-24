@@ -96,6 +96,10 @@ struct RuntimeSettings {
     // Skate 3 lets a tipslide on a ledge tip over the edge (82D420A0, 82D421B0) and ends it early when it stalls (the first
     // test of 82D40DA0). Skate 2 has neither: 82B65D30 pushes the board off like the other slides do.
     bool tipslide_tips_over = true;
+    // ==== skate 1 / 2 physics ==== Skate 1: a board slide is moved by the stick alone, on every edge (82690AF8); nose and tail slides are
+    // balanced with that stick too (82691090); a ledge is left with the push and lift of a rail (82690DA0, 826915F0); the unnamed grind has
+    // no collision response of its own (82691CC0).
+    bool skate1 = false;
     // ==== Realistic Mod ==== Krinsher's grind tunables on the PLAYER's grind (realistic_tuning.hpp; 1 = TU3, the arithmetic untouched)
     struct HostTuning {
         float friction = 1.f;      // x the friction ops' strengths (50 / 40 / 40 on a 50-50 ...): "Grind friction 2"
