@@ -22,15 +22,22 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
-SKATE 1 PHYSICS, LOGIC AND COMPARISON (2026-12-23, branch `s12-skate1`, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-skate1`; user: "add skate 1 and 2
+SKATE 1 PHYSICS: THE LOGIC AND THE HOOKS (2026-12-24, branch `s12-skate1`, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-skate1`; user: "add skate 1 and 2
   phyics make no mistakes", "start again, only a few helpers at a time"; the coordinating session merges)
-- `research/SKATE1_PHYSICS.md`: every difference found so far with both addresses, what is proven the same, what Skate 1 does not have and what the same
-  button does there, what is open, and section 5 = where each piece goes in once Skate 2's hooks are merged.
-- New files only: `tools/deck_viewer/skate1_*.hpp`, `animation/input/include/skate3/anim/input/skate1_*.hpp`, `animation/graph/*/xml_graph.*` (Skate 1's
-  trick flow is XML). Nothing in the game calls them yet, so Skate 3 is untouched. Values come from the player's own copy; the few numbers in the
-  code are constants of Skate 1's program, each with its address.
-- Tests: `skate1_physics`, `anim_xml_graph`. NOT BUILT YET (the user was playing); no test has run, nothing was tried in the game.
-- Not merged, not pushed.
+- NOTHING OF IT IS BUILT YET: no compile, no ctest, no game run. Reading and writing only (RULES.md of the coordinator).
+- `research/SKATE1_PHYSICS.md`: 91 rows where Skate 1's skating code does something else than Skate 3's, with both addresses, each read a second time by
+  someone trying to refute it; what is proven the same; what Skate 1 does not have and what the same button does there; what is only close or open.
+  Section 5 = where each row is built and the four that are not.
+- `s12-skate2` (ec3ac770 and the merge d6fc446e: numbers, option, Skate 2's hooks) is in. A test is `!= skate3` only where Skate 1's own code was read; its
+  own rules are in `tools/deck_viewer/skate1_*.hpp`, `include/skate3/skate1_drives.hpp`, `animation/input/include/skate3/anim/input/skate1_*.hpp` and
+  `animation/graph/src/xml_graph.cpp`. With the set on Skate 3 every new branch is off.
+- Only close: the clips are Skate 3's of the same names; a fall shows Skate 3's bracing pose (Skate 1's 14 clips for it are not in the bank); the other
+  skaters' planned air hangs the board under the body as Skate 3.
+- Tests written or extended, none run: `skate1_physics`, `anim_xml_graph`, `set_graphs`, wipeout and skater drive tests. `skate1_physics` WILL FAIL at first: three
+  numbers in it (pumping, turning in the air, steering) are 0 until Skate 1's own code has run in the emulator (`research/private/s12s1/emu/run.cmd`).
+- Next, with the lock and `s12-skate2` green: merge it again (its deck line in main.cpp is the same as ours: keep one), one Release build BelowNormal
+  `-- /m:4`, ctest in parts, the emulator proofs, the stock gate of `refs.md` (stock must be bit for bit), then hidden runs with `--physics-set skate1`.
+- State: committed on `s12-skate1`, not merged, not pushed.
 SKATE 2 PHYSICS: THE LOGIC AND THE HOOKS (2026-12-23, branch `s12-skate2` from 956b9f5d with `s12-data` taken in, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; session s12-skate2 for the skate 1 / 2 physics coordinator; user: "add skate 1 and 2 phyics make no
   mistakes", "keep going")

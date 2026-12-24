@@ -1,10 +1,12 @@
 # Skate 1 physics on Community Edition
 
+**Built, not compiled yet** (branch `s12-skate1`): rows 1 to 91 but for those section 5 names as not built. No test, no comparison run and no game run yet.
+
 What Skate 1's skating code does differently from Skate 3's (TU3), and how each difference is built behind `PhysicsSet::skate1`. The numbers are in
 `PHYSICS_THREE_GAMES_DATA.md`; Skate 2 is in `SKATE2_PHYSICS.md`. This note is about the logic no number can do.
 
 Addresses: **S1** = Skate 1 retail `default.xex` (base 82000000), **S3** = Skate 3 title update 3, **S2** = Skate 2 retail. RECOVERED = both
-functions read side by side in the machine code; every row is that unless it says otherwise. INFERRED = one side read, the other concluded. OPEN = not proven, so not built.
+functions read side by side in the machine code; every row is that unless it says otherwise, and a second reader tried to refute each. INFERRED = one side read, the other concluded. OPEN = not proven, so not built.
 
 ## The source and how far to trust it
 
@@ -25,11 +27,11 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 
 | File | What |
 |---|---|
-| `tools/deck_viewer/skate1_air.hpp` | turning in the air, the board on its path, the restart of a fall's path |
+| `tools/deck_viewer/skate1_air.hpp` | turning in the air, the restart of a fall's path |
 | `tools/deck_viewer/skate1_grind.hpp` | finding and picking a rail |
 | `tools/deck_viewer/skate1_ground.hpp` | the feet's force on the board |
 | `tools/deck_viewer/skate1_pumping.hpp` | pumping |
-| `tools/deck_viewer/skate1_wipeout.hpp` | the fall, getting back, how stiff the limbs are |
+| `tools/deck_viewer/skate1_wipeout.hpp`, `include/skate3/skate1_drives.hpp` | the fall and getting back; how a limb gives way |
 | `animation/input/include/skate3/anim/input/skate1_turning.hpp`, `tools/deck_viewer/skate1_turning.hpp` | smoothing of the steering for the body, and its numbers |
 | `animation/input/include/skate3/anim/input/skate1_gestures.hpp` | its flick files, and what a flick turns into |
 | `animation/graph/src/xml_graph.cpp` | reads the XML form of the state graphs, the only one Skate 1 ships, and closes the ways off the board |
@@ -44,15 +46,16 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 |---|---|---|---|---|
 | 1 | **25 solver passes** a tick, from its data (`physics/default.RWMaxIterations`). 82626B60 stores it, the solver 82B3A438 counts by it | 50 alone, 25 online, from the program; the data field is never used. 82763E00, 82AE27D0 | Joints, drives and contacts are held half as firmly: trucks, landings and the body give more | no |
 | 57 | The deck is a box, two side rails and the triangles of nose and tail. 82661EA8 | Two balls more under it. 82C09290, 82C0A3E0 | The edge of a rail touches the deck itself | row 20 |
-| 69 | Every contact point goes to the solver, at most 7 per triangle and part and 80 in all. 826340B0 | A flat patch is thinned to four. 82779EB0 | The deck shares its weight over more points | row 30 |
+| 69 | Every contact point goes to the solver, at most 7 per triangle and part and 80 per collision job. 826340B0, 8262C7D8. That nothing thins them later is likely, not proven | A flat patch is thinned to four. 82779EB0 | The deck shares its weight over more points | row 30 |
 | 70 | No contact at a closed corner of the ground. 82B1EA40 | A tilted one at some. 82AD2E00 | Small | row 31 |
 | 71 | The ground's kind comes from the wheels that touch, one vote each. 82661330 | A wheel close to the ground has a vote too. 82C08818 | Very small | row 29 |
+| 80 | **The body has no weight while he is on the board**: every tick takes gravity off all 24 parts. 82675DC4..E08, 826802B0, 82B37E60 | Under one percent of it is taken off. 82BDCB58, 82BE7788 | The body follows its clip without sagging and does not press on the board through its joints; the board's own share of him is in the forces of rows 5 and 6 | OPEN |
 
 ### Which state comes next
 
 | # | Skate 1 | Skate 3 | Effect | S2 |
 |---|---|---|---|---|
-| 2 | A fall may last **400** ticks (6.7 s) before the skater is put back. 8269D020 | 300. 82D8ADE8 | Very high drops | row 24 |
+| 2 | A free fall may last **400** ticks (6.7 s) before the skater is put back. 8269D020 | 300. 82D8ADE8 | Very high drops | row 24 |
 | 3 | A landing out of the predicted air always starts as **riding** | As the clip's own state in the danger zone | Landing a flip late: a tick of real physics first | row 22 |
 | 4 | Nothing about getting off the board, skitching, plants or a second air state; no exit of the unnamed grind after 30 ticks | All of them | See section 3 | no |
 
@@ -69,7 +72,10 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 62 | The speed to keep when riding starts is the plain speed along the board. 8268B970, 8265D410 | The smaller of that and the same without the fall. 82D37680 | Small | row 4 |
 | 63 | Being held in place after a teleport may start in any of the first 90 ticks. 8268D090 | Only in the first 30. 82D39A18 | Tiny | no |
 | 67 | Nothing turns the board on its own. 8268C344 to 8268C404; the number is nowhere in the executable | A small constant turning force (-0.605 about the board's up) on every tick of riding. 82D389DC | Rolling straight stays straighter, very small | no |
-| 68 | The board does not bend and tilt by itself at take-off and landing. 8268B970; its data has no such class | A short wobble, seen on the board and in the trucks. 82D3778C, 82BF2F18 | Looks only | no |
+| 68 | The board does not bend and tilt by itself at a landing. 8268B970; its data has no such class | A short wobble at a landing, seen on the board and in the trucks. 82D3778C, 82BF2F18 | Looks only | no |
+| 81 | The pushing or braking foot looks for the ground with its own line. 8267C1B8, called at 8267BB10 | It takes the line under the toe that everything else uses | The foot finds the ground beside the board | row 45 |
+| 82 | A foot that ended up under the deck is lifted onto it from any depth. 82670E60 | From less than 0.3 m. 82BF0D70, 82BF0F38 | After a bad catch | row 32 |
+| 83 | A foot or hand is asked to be where the board has it, however far. 8267C328, 82671128 | At most 0.8 and 1.0 m from hip and shoulder. 82BF0198, 82BF1074 | Only when the board is far from the body. Small | OPEN |
 
 ### Leaving the ground and the air
 
@@ -84,6 +90,8 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 17 | The heading help gives up beyond a fixed angle (`MaxHeadingAdjustAngle`). 8268A7F8 | Beyond one that depends on how upright he is. 82D360B0 | Data | row by data |
 | 18 | A pop out of a manual is as high as any other. 8265B928 | Lower on Easy. 82D93618 | Data | yes |
 | 19 | Feet and legs keep touching things in a jump towards a rail. 8268A488 | They are switched off until close to it. 82D35C58 | Legs can catch on a rail | no |
+| 84 | What the clips are told about the ground: in free air never that he is on it, in the predicted air from the first touch. 82645F28, 826462A4..C4 | In free air after 3 ticks with a touch, in the predicted air from the 6th. 82DE5BA0 | A board that brushes something in the air does not start a landing clip | row 25 |
+| 85 | A path is followed with one allowed error to its end, and the ground it meets is averaged over `GroundSampleRadius`, at most 200 faces. 82694F98, 82694FA4, 82695740, 826212F8 | An error that grows from one value to another; over the path's own radius, 64 faces. 82D68654, 82770E00, 82772028 | Which landing he prepares for; small | OPEN |
 | 20 | In a free fall the drawn body is not shifted by how far the board is from where the clip wants it. 826889D0 never sets the mark that 82678DB8 needs | It is, every tick. 82D34A54 | The picture only | no |
 
 ### Finding a grind
@@ -95,6 +103,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 23 | What an edge is, is felt 7 cm up and down, with no line across above it. 82641DD0 | 4 cm, and a line that forbids | As Skate 2 | row 8 |
 | 24 | An edge open to both sides close by is a thin rail and can be ground. 826422D8 | Impossible, refused. 82C20ED8 | Thin walls and pipes can be ground | no |
 | 25 | Help towards a rail: 2 m every way, no refusal of low or steep rails, one try at the one best edge, parallel edges up to 0.6 m apart count as one, ends reach out by a tenth of the length, the lock distance is that to the middle plus that to the tip. 82640E90, 82696910, 82696B28, 82696E80 | 0.5 m down and 4 m up, refusals, next best edge, 0.1 m, 0.1 m, one distance. 82C1F310, 82D6A168, 82D6A398, 82D6A840 | Which rail a jump is drawn to | rows 9 and 10 have part |
+| 86 | Near standstill the direction of a grind is the edge's own. 82699AD0 | The one before is kept. 82D87460 | A grind that nearly stops | no |
 | 26 | At most 20 edges near the board. 82640680 | 40 | Only in very busy spots | OPEN |
 | 27 | Grabbing something in the world does not forbid a grind. 8269CC78 | It does. 82D8AC50 | Skate 1 cannot grab the world on the board: none | no |
 
@@ -109,6 +118,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 32 | Moving on the rail is the right stick alone. 82690AF8 | Both sticks added. `intentions.cpp` | The left stick only balances | row 35 |
 | 33 | 5-0: the right stick's turn is mirrored by the truck and the stance. 8269C1E0 | Not | From half the positions the board turns the other way | row 34 |
 | 34 | 5-0: grabbing does not hold the nose up. 8269C1E0 | `PhysGrindGrabMinHeight`. 82D89F58 | Small | no |
+| 87 | The unnamed grind (stuck on something) does not push the board off what it hits. 82691CC0 | It does. 82D42F50 at 82D4306C | Very small | OPEN |
 | 35 | The board is turned to a rail before it lands by yaw and roll only, the yaw about the skater's up. 826A2BE8, 82675E20 | Also pitched, the yaw about the rail's normal. 82D72810, 82BDCFB0 | Slides land less lined up | row 14 |
 
 ### Landing
@@ -130,9 +140,12 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 43 | **Nothing steers a fall.** 8268E220 fades two drives and that is all | Air control, bail poses, rolling, drift, a push off the ground. 82D3B9C8 | A bail is a bail | row 26: Skate 2 still turns in the air |
 | 44 | **No run-out**: every fall is a limp body. 826A17C8 | Some start as a run. 82DB9188 | No saving a bail on foot | no |
 | 45 | **Getting back**: the button works in the tick the body lies still (hips and neck both slow, `WipeoutOverSpeed`, after `WipeoutOverMinTime`) or after 1.6 s, at once; without the button after `TeleportMaxTime`. 8268E368, 8268E4D8 | Two ticks later, by a settling timer, and by itself 2.5 s after that. 82D3E980, 82D3EAE0 | The player decides when to go on, 6 s at most | row 27 is close, the rest rule is Skate 1's |
+| 88 | **The body is held by the board's place while it goes limp**: its root is computed as when riding, and the drive to it is the same soft one as the limbs' and fades with the cube of the time left. 82676FA8, 826770D0, 826849A0 | By the hips, with a spring. 82BDFA88 | At the start of a bail he stays by the board | no: by the centre of mass |
+| 89 | The pose of a fall follows the body's lean and twist by 0.075 a tick each (`blendLean`, `blendTwist` in its graph), without limits; both are measured against the ground direction of the last riding tick, on every tick. 827FAF50, 82677A98 | Limits, gestures and another direction. 82D3EEE8, 82D3C2B0 | Poses only | row 46: straight up |
 | 46 | The limbs follow the bail clip with a strength that falls with the cube of the time left, from one number to another per limb. 82684468 | Four numbers per limb, mixed by contact and steering. 82BEB0C8 | The body goes limp sooner | no |
 | 47 | **How a limp joint gives way** (bails, and riding into things): in each tick it closes `strength` of the gap and stops the rest of the joint's own movement. Drive builder 82B39BA4, 82685AD8 | A spring of 25000 or 100000 with a damping of 200, spread over many ticks. 82AE1E64, 82BECCE0 | The body bends less loosely when it touches things | no |
 | 48 | A landing that is too fast stops only the body, the board rolls on. 8268E0C4 | Both. 82D3B79C | The board runs away from a slam | row 26 |
+| 90 | Hitting a light loose object counts in full, and in a fall a part's own speed is taken as on the board. 8266B370 | Half; the mean of part and body. 82BD5384, 82BD52D4 | Slightly more bails on cones and cans | OPEN |
 | 72 | Any of 23 reasons is a fall; nobody steps off instead. 826A17C8, all on in the table 8217B24C | A board that is knocked hard, a slide that stalls: he runs it out on his feet. 82DB9188 | Stalling on a rail or hitting a kerb hard costs a bail | row 28 has part |
 
 ### Riding: what the body and the graph make of the stick
@@ -170,7 +183,8 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 74 | **In the two slide stances the flick is drawn the other way round**: Skate 1's `skater90.pat` holds the shapes of Skate 3's `skaterN90.pat` (52 of 62 within 0.3) and the other way about, while both graphs pick the stance alike. Shuvits are tighter (0.2, 0.25); five of the N90 flicks carry names nothing asks for, so they do nothing | The other way round, 78 shapes, shuvits 0.35 | Out of a nose or tail slide the thumb goes the other way. Its files are read, so it is as it was | no |
 | 75 | Late flips have 12 shapes. `skater_air.pat` | 21, nine of them looser copies | Late flips want a cleaner flick | no |
 | 76 | B or RB held changes nothing about a flick, and every recognised flick counts, a front or back flip too before the grab that starts it. 827D9900, 8241AF2C | Dark catch, filters. 82BA1C30, 8259B214..8259B758 | A flick is a flick | rows 36, 37 |
-| 79 | A **late flip** wants its own flick, the six shapes of `skater_air.pat`. Its action graph, `LateFlips` | An ordinary kickflip, heelflip, ollie or nollie flick in the air does it too. Its graph | A normal second flick in the air does nothing | yes, its graph |
+| 79 | A **late flip** wants its own flick, one of the six in `skater_air.pat`. Its action graph, `LateFlips` | An ordinary kickflip, heelflip, ollie or nollie flick in the air does it too. Its graph | A normal second flick in the air turns no board (its graph still notes that a trick was asked for) | yes, its graph |
+| 91 | Rolling down stairs starts no trick, except out of a manual. 82646E48, called at 82645D3C | Never blocked | No flips in the middle of a stair set | row 43 |
 
 ### Different in the code, the same through the numbers
 
@@ -178,7 +192,12 @@ Read as differences, but the value in Skate 1's data turns them off, so there is
 (82689050, `UseComCorrectionOnPhysAirState` is false), nose and tail that do not collide right after a pop (8265CCD0, `FramesToDisableEndCollision` is 0),
 the pop's slope response behind a switch (8265B928, `VerticalEnable` is true), soft springs for the trucks (82665240, `UseHardDrives` is true), the wall
 test before landing (824166A0, `WallRideMaxWallY` is Skate 3's 0.5), a truck damping that follows the speed
-(82665240: the way to it is never taken, 82666688 sets the other one every tick).
+(82665240: the way to it is never taken, 82666688 sets the other one every tick), how many paths a launch tries (8267C798, `NumTrajectories` is
+Skate 3's 7), a drop limit for a path (82694F88 has none; the provider sets Skate 3's out of reach), a board hit in a grind (row 40).
+
+Different in the code and left out, because the effect is far below what a run shows: the last test of the contact push compares with the bounce and
+not with 0 (82B38CE0 / 82AE15D4), Skate 3 stretches the distance penalty of the middle path only (82D69F20), the hands off the board count surface
+12 too in Skate 3 (82BD4EE4), two more hook bodies in Skate 3's fall (82BE18B8).
 
 ## 2. Proven the same
 
@@ -224,7 +243,8 @@ the machine code unless marked "CE": there Skate 3's side is Community Edition's
 
 Proof: none of these words is in the program or in its trick flow (`data/state/*.xml`): footplant, handplant, no-comply, boneless, fastplant, hippy jump,
 skitch, darkslide, one-foot, superman, grab world, drop-in, underflip, finger flip, run-out. The physics states are 100 to 104 on the ground, 200
-and 201 in the air, 300 for a fall, 400 to 404 for grinds and three idle ones. The button list 82419F18 never reads **Y** or the **right bumper**: on the board they do nothing at all.
+and 201 in the air, 300 for a fall, 400 to 404 for grinds and three idle ones. The button list 82419F18 never reads **Y** or the **right bumper**, so they
+do nothing for the skater (menus and camera were not looked at).
 
 | Not there | The same input in Skate 1 |
 |---|---|
@@ -232,76 +252,91 @@ and 201 in the air, 300 for a fall, 400 to 404 for grinds and three idle ones. T
 | Footplant (triggers near an edge), handplant (a grab on a lip) | The triggers crouch on the ground and grab in the air; he drops back into the ramp |
 | No-comply, boneless, fastplant | A push, an ollie, a grab: whatever the buttons are on their own |
 | Hippy jump | Nothing (Y) |
-| Darkslide, dark catch, underflip | The flick alone counts; upside down on a rail is no grind |
+| Darkslide, dark catch, underflip | The flick alone counts; upside down on a rail is most likely no grind (the board slide wants the deck's top up; the other tests were read for Skate 3 only) |
 | Finger flips, one-foot, superman, push tricks | The grab with its tweak; **B in a grab is the christ air** (front and back side), B with both grabs is the coffin, on the ground too |
 | Skitching, grabbing the world, pushing objects | Nothing (right bumper) |
 | Pushing by itself, a push kept for later | Nothing (row 55) |
 | Perfect flips, easy spins, the pop from a flick without a crouch | Off: numbers of the three play modes, and Skate 1 has only its own |
 
 Skate 1 does have, and Skate 3 lost or changed: own kickflips for two of its pros, tail and nose tricks two to four times over by holding the flick, christ airs
-from both sides. Four of its 270 clip names are not in Skate 3's bank; three have a near twin there (`prepare_skate1`).
+from both sides. Four of its 270 clip names are not in Skate 3's bank; three have a near twin there (`prepare_skate1`), the fourth is the fall's (section 4).
 
 ## 4. Open, and what will only be close
 
 **Only close**
 - **Clips**: Skate 1's graph plays Skate 3's clips of the same names. 266 of its 270 names exist there; of 1325 shared animations 155 have another length. The
   poses are Skate 3's, so the exact path of hands and feet, and how long such a clip lasts, are too.
-- **The state of a fall in the graph** stays Skate 3's; what the body does in it is Skate 1's (rows 43 to 47).
+- **The state of a fall in the graph** stays Skate 3's; what the body does in it is Skate 1's (rows 43 to 47, 88, 89). Skate 1 has one pose for it, 14 clips
+  `W_PREPCON_*` that Skate 3's bank lacks; its bracing pose is shown instead, all the way. The row's shares are read from Skate 1's `wipeout.xml`.
+- **The other skaters** (`physical_leader.hpp`) have Skate 1's ground, air spin and fall, but in the planned air they still hang the board under the body (row 16).
 
 **Open** (none of them is known to change the skating)
 - The scale 8268BA5C puts on the deck's spin when he touches the ground: the part's inertia, or only the older engine's units.
 - 8268C2B4 measures the board's distance from its clip before the tick, Skate 3 after it: probably only the picture.
 - Whether anything leaves the deck's drag changed before he lands (Skate 3 sets it on touch-down, 82D37560).
 - Collision group 4 of the board in a grind, which Skate 1 does not set.
+- Some states of a grind or a landing leave nose and tail without collision for a few frames after a jump (8265CCD0); when exactly is not read.
+- Skate 3 hands out a damped acceleration of the body (82DE576C..57A4) that Skate 1 does not have; who reads it is not traced.
+- Skate 1 switches the deck's collision on when a grind begins (8268E860, 8265CC78); whether it can be off there in Skate 3 is not read.
+- How hard a contact between two parts pushing against each other counts at a landing (land-16 of the reading notes).
 - The S2 column where it says OPEN.
 
-## 5. Hooks: where it goes in
+## 5. Where it is built
 
-Written against branch `s12-skate2` (ec3ac770). `!= skate3` means: the branch Skate 2 has is right for Skate 1 too, so the test there only has to
-change from `== PhysicsSet::skate2`. `own` = the player's own Skate 1 records, `GraphSkater::own_collections()`.
+`!= skate3` = the branch Skate 2 has is Skate 1's too (the address in section 1 is Skate 1's proof). Every other place asks for `PhysicsSet::skate1`
+or carries a value that is Skate 3's unless a `load` sets it. `own()` = the player's own Skate 1 records.
 
 | Rows | File and function | What |
 |---|---|---|
-| 1 | `tools/deck_viewer/main.cpp`, where the set's board profile is read | `profile.iterations = own.integer("physics","default","RWMaxIterations")` for Skate 1; `DeckLab::solver_passes()` then has to return it online too |
-| 57, 69, 70 | the same place | `skate2_deck(profile)` with `!= skate3` |
-| 71 | `main.cpp` `skate2_vote` | `!= skate3` |
+| 1 | `tools/retail_cache/retail_cache.cpp` `write_board_profile` | Skate 1's profile gets the passes of its data; `DeckLab::solver_passes()` is 25 alone and online |
+| 57, 69, 70, 71 | `main.cpp`, `skate2_deck(...)` around the set's profile; `skate2_vote` | `!= skate3` |
+| 80 | `SkaterAssembly::take_off_gravity`, called where the skater is placed (`main.cpp`, `physical_leader.hpp`) | |
 | 2, 3 | `main.cpp` `selector.skate2`, `physical_leader.hpp` `selector_.skate2` | `!= skate3` |
-| 39 | `main.cpp`, the danger zone from the pose | `== skate3` |
-| 5 | `ground_riding.hpp` `ground_forces` in `update_after_steering`; `slide_revert.hpp` `slide_board` | `skate1::foot_forces`. Needs this tick's up direction, which wheels touch, and the change of the clip's centre of mass over the deck since the last tick (`graph_skater.cpp`, `last_com_to_deck`) |
-| 6 | `graph_skater.cpp` `reset_pumping`, `update_pumping`, the NPC and revert paths | `skate1::Pumping`, after the skater's up is known and before the board's forces; the velocity along the board goes in |
-| 7 | `ground_riding.hpp` `manual::calculate` | `wheel_scale` is 1 |
-| 8 | `wallride.hpp` `Skate2WallRide::load` | `!= skate3`, with the least up-dot below -1 for Skate 1 |
-| 9, 10, 62 | `ground_riding.hpp`, the block of settings for the set | `!= skate3` |
-| 63 | `ground_riding.hpp` `consider_pinning` | always eligible |
-| 67 | `main.cpp` `GroundServices::update_body_accumulator` | nothing for Skate 1 |
-| 68 | `main.cpp`, the triggers of `deck_wobble` | none for Skate 1 |
-| 11 | `graph_skater.cpp`, both air reckonings; `physical_leader.hpp`, `known_air.hpp` | `target_spin = skate1::follow_spin(...)`, `direct_spin = true`; the spin is 0 after every air state, not only after leaving the air |
-| 12, 18, 37, 59, 64 | none | the provider's numbers do it |
-| 13 | `air_reckoning.hpp` | `!= skate3` |
-| 14 | `air_trajectory.cpp` `use_centre_of_mass_velocity_` | never set |
-| 15 | `physical_leader.hpp`, a known air that turns into a fall | one launch with `skate1::relaunch_velocity` |
-| 16 | `main.cpp`, the known air's block with `roots.update_known_air` | instead of that block: the board's velocity = (`skate1::followed_board(...)` - deck) / dt, then the free air's `hook_from_animation(out, true)` |
-| 20 | `main.cpp`, where `correction_pending` is set | not in the free air |
-| 4, 17, 26, 27, 61 | none | nothing to do: the provider's number, or no way to get there |
-| 19 | `known_air.hpp`, the feet's collisions before a grind | stay on |
-| 21 to 25 | `grind_core.cpp` investigator, `grind_game.cpp` `TrajectoryGrindSettings::evaluate` | the functions of `skate1_grind.hpp`; `box_*` and `skate2_lines` as Skate 2 |
-| 28, 30, 31 | `grind_state.cpp` Op::Translate, `involuntary_advance`, Op::TipStability | `geometry_kind` 2 for the slide control; no weaker push for the two truck grinds on ledges; the right stick |
-| 29, 35, 41, 42 | `grind_state.cpp` `tipslide_tips_over`, `grind_air_adjust.hpp`, `grind_core` landing normal, `graph_skater.cpp` `skate2_straight` | `!= skate3` |
-| 32, 33 | `animation/input/src/intentions.cpp` `produce_grind`; `grind_core.cpp` `Control::update` kind 3 | right stick alone; mirrored. Both `!= skate3` |
-| 34 | `grind_core` settings | `grab_min_height` 0 |
-| 36, 38, 40 | `wipeout.hpp` | the bad landing's curve; no 0.3 in the danger zone; no board hit in grinds |
-| 43 to 46, 48 | `wipeout_owner.hpp`, beside `advance_skate2` | `skate1::fall_strengths`, `lies_still`, `FallRecovery`; no control, no drag, no run-out; enter as Skate 2 |
-| 72 | `wipeout.hpp` `requests_runout` | false for Skate 1 |
-| 47 | `src/skater_drives.cpp` `enable_skater_bone_drive`, modes 3 and 4 | `skate1::soft_channel` |
-| 49 to 53 | `graph_skater.cpp`, the call of `turn_conditioner::update`; `animation/host/src/motion/riding.cpp` `execute_set_turning` | `condition_turn` with `load_turn_settings(own)`; `TurnHandOver` in place of the two maps |
-| 77 | the same call | `skate1::condition_turn` takes the stick and the lean without the side (`animation_156`); `TurnHandOver` puts it on |
-| 78 | `intentions.cpp` `no_input` | without bits 28 and 22 |
-| 54 to 56 | `animation/host/src/core/riding_fakie.cpp`, `animation/input/src/intentions.cpp` `produce_riding`, `core/crouching.cpp` | the tests of the rows |
-| 58, 59 | `slide_revert.hpp` `whole_side_friction` | `!= skate3` |
-| 60 | `slide_revert.hpp` `slide_board` | `ground_riding::anti_flip` as a third turn of the deck, after the manual's |
-| 66 | `animation/host/src/motion/landing.cpp`, `SetLandingData` | no update for Skate 1 |
-| 73 | `animation/input/src/gesture_mapping.cpp` `select_trick` | the tricks of the row `skate1::trick_row(group, selected->gesture)` |
-| 74, 75 | `graph_skater.cpp`, where `GestureInput::load` is called | `skate1::load_gestures` on `data/state/*.pat` in Skate 1's `miscload.big` |
-| 76 | `gesture.cpp` `gesture_permitted`, `intentions.cpp` `produce_trick` | always permitted; no `DarkCatch`, no `Underflip` |
-| 65, 79 and the graphs | `set_graphs.hpp` `load_set_graphs` | `graph_from_xml` on `data/state/*.xml` in Skate 1's `miscload.big`, `prepare_skate1`, `with_older_on_board` |
+| 5 | `main.cpp` `own_feet`, `ground_riding.hpp` `GroundForceFrame::own`, `slide_revert.hpp` | `skate1::foot_forces`; the body's part only when riding (8268C628; not 8268D6A0, 826883E4) |
+| 6 | `graph_skater.cpp` `Impl::pump` | `skate1::Pumping`; the board's target is placed first, as in Skate 2 |
+| 7, 67 | `ground_riding.hpp` `halve_on_one_pair`, `body_torque` | |
+| 8 | `wallride.hpp` | `!= skate3`; no test of how he stands |
+| 9, 10, 62 | `ground_riding.hpp` `Settings::load` | `!= skate3` |
+| 63 | `ground_riding.hpp` `PinningInput::may_start_before` | 90 |
+| 68 | `main.cpp`, where riding begins | no `deck_wobble` |
+| 81, 82, 83 | `foot_ik.hpp` `skate2_line`, `SettingsPost::depth`, `Settings::reach` | the first two `!= skate3` |
+| 11 | `skate1_air.hpp` `use_spin_rule`, `follow_spin` in `graph_skater.cpp` | through `known_air.hpp` `own_spin` |
+| 12, 18, 37, 40, 59, 64 | none | the provider's numbers do it |
+| 13, 35 | `air_reckoning.hpp`, `grind_air_adjust.hpp` | `!= skate3` |
+| 14, 15, 85 | `air_trajectory.cpp` | `PhysicsAirFrame::skate1`, `relaunch_velocity`, `landing_normal_radius` |
+| 16, 19, 20 | `main.cpp`, the known air's block; `correction_pending` | |
+| 84, 91, 42 | `graph_skater.cpp` `filtered.skate2`, `tricks_blocked_on_stairs`, `skate2_straight` | `!= skate3` |
+| 21 to 25, 86 | `grind_core.cpp`, `grind_game.cpp` | the functions of `skate1_grind.hpp` |
+| 28, 30, 31, 87 | `grind_state.cpp` `RuntimeSettings::skate1` | |
+| 29, 41 | `grind_state.cpp` `tipslide_tips_over`, `grind_core.cpp` landing normal | `!= skate3` |
+| 32, 33 | `intentions.cpp` `produce_grind`, `Control::translation_by_truck` | `!= skate3` |
+| 34 | `graph_skater.cpp`, the grab's least height | left at 0 |
+| 36, 39 | `wipeout.hpp` `landing_angle_from`; `main.cpp`, the danger zone from the pose | `!= skate3` |
+| 38, 72, 44 | `wipeout.hpp` `Settings::skate1`, `RequestInput::skate1` | |
+| 43, 45, 46, 48, 88 | `wipeout_owner.hpp` `advance_skate1`, `set_angular_root`; entering as Skate 2 | |
+| 47 | `src/skater_drives.cpp` | `soft_channel` when `skate1_tick` is set |
+| 89 | `animation/host/src/motion/wipeout.cpp`, `older_hips_up`, `prepare_skate1` | |
+| 90 | `skeleton_feedback.hpp` `FeedbackSettings::skate1` | |
+| 49 to 53, 77 | `graph_skater.cpp` `conditioned_turn`; `animation/host/src/motion/riding.cpp`, `turning.hpp` `own_turn` | |
+| 54, 61 | `riding_fakie.hpp`, `graph_skater.cpp` `slide_out_of_revert` | `!= skate3` |
+| 55, 78 | `intentions.cpp` `produce_riding`, `no_input` | |
+| 56, 66 | `crouching.cpp` `small_input_counts`, `motion/execute.cpp` | the one height is data |
+| 58 | `slide_revert.hpp` `whole_side_friction` | `!= skate3` |
+| 60 | `main.cpp`, the slide | `ground_riding::anti_flip` after the manual's turn |
+| 73, 76 | `gesture_mapping.cpp` `select_trick`, `gesture.cpp` `gesture_permitted`, `intentions.cpp` | |
+| 74, 75 | `graph_skater.cpp`, `skate1::load_gestures` | `data/state/*.pat` of Skate 1's `miscload.big` |
+| 65, 79 and the graphs | `set_graphs.hpp`, `xml_graph.cpp`, `StockGraphs::load` | `data/state/*.xml`, `prepare_skate1`, `with_older_on_board` |
 
+**Not built**: row 4 (Skate 1 has no way there), 17 (data), 26 (Skate 3's 40 edges stay: which 20 Skate 1 keeps
+follows the order of its own map data, which Community Edition's grind data does not have) and
+27 (nothing to grab). Left on stock because Skate 1 has no such thing: plants, the stick in a bail pose, the get-off button.
+
+**To be proven when it is built**: `skate1_tests` compares pumping, turning in the air and steering by one number over many inputs with Skate 1's own code run in an
+emulator (`research/private/s12s1/emu`, not in the repo); the three numbers are still 0 there, so that test fails until they are filled in.
+
+## 6. Noticed in Community Edition, not changed
+
+- Skate 3's "avoid grinds" mark sets the score to 0 **and** adds the penalty (82D69400..945C); CE returns 0 without the penalty.
+- In a planned jump Skate 3 marks the body for the picture's correction only in the first 0.06 s; CE leaves it on.
+- Skate 3 ends one hand's channel when a flick ends; CE both.
+- Skate 3 takes under one percent of gravity off the body on the board (row 80); CE none.
