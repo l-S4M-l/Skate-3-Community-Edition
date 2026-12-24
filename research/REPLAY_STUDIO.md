@@ -17,7 +17,8 @@ button thats the render that uses the demo render shi".
   (the edit is kept while the editor is open). config.ini `replay_editor = advanced` (or `--advanced-replay-editor`) opens the
   Advanced Editor first; `normal` is the default.
 - Everything works with the mouse and keyboard; a pad does the main things (sticks fly, triggers scrub, RB play, A key, B back,
-  X camera kind, Y hide, D-pad keys / lens, Back leave). The help (H, ?, or the Help button) lists every control.
+  X camera kind, Y hide, D-pad left / right the keys and the trim's ends, up / down the lens, Back leave). The help (H, ?, or the Help
+  button) lists every control.
 - The trim and the FX clips by hand (user, 2026-11-30: "need to be able to trim a clip, also you cant disable a effect once youve
   turned it on"). The trim's ends are green brackets on the ruler, always there (before, they showed only once I / O had set them):
   drag one (the playhead follows it to show that frame; a click puts the playhead there); the transport has Set In (I), Set Out (O)

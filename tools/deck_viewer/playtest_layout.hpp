@@ -659,6 +659,9 @@ inline std::vector<std::string> arguments(const Layout& l, int argc, char** argv
                                   // ==== plugins ==== plugin mods (signed code in a .sce the launcher keeps there,
                                   // launcher/backend/plugins.py; plugin_host.hpp): First Person Bhop
                                   "--plugins-dir", u8(l.gamedata / "plugins"),
+                                  // ==== HD textures ==== HD texture packs (hd_textures .sce mods the launcher keeps there,
+                                  // launcher/backend/hd_textures.py; assets/hd_textures.hpp)
+                                  "--hd-textures-dir", u8(l.gamedata / "hd_textures"),
                                   // ==== Custom Font ==== the fonts the Custom Font mod lists (and where a dropped font is copied)
                                   "--fonts-dir", u8(l.gamedata / "fonts")};
     // gamedata\config.ini, unless the start names its own (a .TESTING_BUILDS launcher passes the shared one).

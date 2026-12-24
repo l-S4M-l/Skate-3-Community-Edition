@@ -527,7 +527,7 @@ def sync_cosmetics(game_dir: Path, mods_root: Path, enabled: Iterable[tuple[str,
     return sync_pack_folder(cosmetics_folder(game_dir), mods_root, enabled)
 
 
-def sync_pack_folder(target: Path, mods_root: Path, enabled: Iterable[tuple[str, str]]) -> CosmeticsSync:
+def sync_pack_folder(target: Path, mods_root: Path, enabled: Iterable[tuple[str, str]], copy: Any = shutil.copy2) -> CosmeticsSync:
     """A game folder of unpacked packs (`target`: the cosmetics folder, the Replay Editor's FX packs, backend/replay_fx.py) made to
     hold exactly the enabled mods; see sync_cosmetics."""
     wanted = dict(enabled)
@@ -559,7 +559,7 @@ def sync_pack_folder(target: Path, mods_root: Path, enabled: Iterable[tuple[str,
                 if (source / name).is_file():
                     shutil.copy2(source / name, stage / name)
             if (source / "mod").is_dir():
-                shutil.copytree(source / "mod", stage / "mod")
+                shutil.copytree(source / "mod", stage / "mod", copy_function=copy)
             (stage / MANAGED_MARKER).write_text(json.dumps(
                 {"schema_version": 1, "mod": mod_id, "version": version, "signature": signature,
                  "note": "Managed by the Skate 3 Community Edition launcher: it is replaced or removed at the next launch."},

@@ -2374,16 +2374,15 @@ struct DebugViewer::Impl {
             };
             keep(m.native_params, 4);
             if (m.host_pbr) keep(m.params, 11);
-            if (m.name == "Retail_SkateBoard") { // ==== griptape ==== the map the grip is painted on (its place only: an image patch replaces it)
-                std::uint32_t local = m.host_pbr ? m.albedo : 0u;
-                if (!m.host_pbr && m.native_params && m.native_params <= merged.textures.size()) {
-                    const auto& bank = merged.textures[m.native_params - 1].rgba;
-                    const auto word = [&](std::size_t i) { std::uint32_t v = 0; for (std::size_t b = 0; b < 4; ++b) v |= std::uint32_t(bank[i * 4 + b]) << (8 * b); return v; };
-                    if (bank.size() >= 28 && word(0)) local = m.native_params - word(6) + word(0); // as map.frag's s3_native_texture
-                }
-                if (local && local <= merged.textures.size())
-                    character_maps[{m.name, m.host_pbr ? 12u : 5u}] = {static_cast<std::uint32_t>(live_map->textures.size()) + local, {}};
+            // ==== griptape / item textures ==== the map a grip or a picture is painted on (its place only: an image patch replaces it)
+            std::uint32_t local = m.host_pbr ? m.albedo : 0u;
+            if (!m.host_pbr && m.native_params && m.native_params <= merged.textures.size()) {
+                const auto& bank = merged.textures[m.native_params - 1].rgba;
+                const auto word = [&](std::size_t i) { std::uint32_t v = 0; for (std::size_t b = 0; b < 4; ++b) v |= std::uint32_t(bank[i * 4 + b]) << (8 * b); return v; };
+                if (bank.size() >= 28 && word(0)) local = m.native_params - word(6) + word(0); // as map.frag's s3_native_texture
             }
+            if (local && local <= merged.textures.size())
+                character_maps[{m.name, m.host_pbr ? 12u : 5u}] = {static_cast<std::uint32_t>(live_map->textures.size()) + local, {}};
         }
         // The extra actors (swap_with_extra_actors) after the new character, as the load appends them: each bundle's materials and
         // textures, then every instance's slice (hidden until posed again).
@@ -2565,21 +2564,33 @@ struct DebugViewer::Impl {
                 gpu->format = assets::GpuTextureFormat::b8g8r8a8;
                 gpu->width = p.image->width;
                 gpu->height = p.image->height;
-                gpu->data = p.image->rgba;
-                for (std::size_t i = 0; i + 3 < gpu->data.size(); i += 4) std::swap(gpu->data[i], gpu->data[i + 2]);
+                const auto each_row = [](std::uint32_t n, const auto& row) { // (Edit Skater's Adjust screen makes these every tick)
+                    if (n < 64) { for (std::uint32_t y = 0; y < n; ++y) row(y); return; }
+                    std::vector<std::uint32_t> rows(n);
+                    std::iota(rows.begin(), rows.end(), 0u);
+                    std::for_each(std::execution::par, rows.begin(), rows.end(), row);
+                };
+                const std::size_t line = std::size_t(gpu->width) * 4;
+                gpu->data.reserve(line * gpu->height * 4 / 3 + 1024); // (all the levels: resized without a copy)
+                gpu->data.resize(line * gpu->height);
+                each_row(gpu->height, [&, from = p.image->rgba.data(), to = gpu->data.data()](std::uint32_t y) {
+                    for (std::size_t i = y * line; i < (y + 1) * line; i += 4) to[i] = from[i + 2], to[i + 1] = from[i + 1], to[i + 2] = from[i], to[i + 3] = from[i + 3];
+                });
                 gpu->levels.push_back({gpu->width, gpu->height, 0, gpu->data.size()});
                 for (auto from = gpu->levels.back(); from.width > 1 || from.height > 1; from = gpu->levels.back()) {
                     const std::uint32_t w = std::max(1u, from.width / 2), h = std::max(1u, from.height / 2);
                     const std::size_t offset = (gpu->data.size() + 15) & ~std::size_t(15), bytes = std::size_t(w) * h * 4;
                     gpu->data.resize(offset + bytes);
                     const auto* src = gpu->data.data() + from.offset;
-                    auto* dst = gpu->data.data() + offset;
-                    for (std::uint32_t y = 0; y < h; ++y)
+                    auto* const to = gpu->data.data() + offset;
+                    each_row(h, [&](std::uint32_t y) {
+                        auto* dst = to + std::size_t(y) * w * 4;
                         for (std::uint32_t x = 0; x < w; ++x) {
                             const std::size_t x0 = x * 2, x1 = std::min(x * 2 + 1, from.width - 1), y0 = std::size_t(y * 2) * from.width, y1 = std::size_t(std::min(y * 2 + 1, from.height - 1)) * from.width;
                             for (std::size_t c = 0; c < 4; ++c)
                                 *dst++ = static_cast<std::uint8_t>((src[(y0 + x0) * 4 + c] + src[(y0 + x1) * 4 + c] + src[(y1 + x0) * 4 + c] + src[(y1 + x1) * 4 + c] + 2) / 4);
                         }
+                    });
                     gpu->levels.push_back({w, h, offset, bytes});
                 }
                 renderer->stream_map_texture(kept.id, std::move(gpu));

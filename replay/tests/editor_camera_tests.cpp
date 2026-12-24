@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "skate3/assets/create_skater.hpp"
 #include "skate3/replay/editor_screen.hpp"
+#include "skate3/replay/studio/studio_screen.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -135,6 +136,59 @@ void check_trigger_scrub() {
         expect(short_take > 2.6 && short_take < 3.05, "a short take scrubs as TU3 (0.005 of it a tick)");
     }
 }
+
+// (user 2026-12-24: "make it so replay left and right dpad actually work they meant to send you to the start and end of the clip")
+// TU3 jumps from the instant replay the editor opens on (0x82613988 cases 18 / 19) as from the edit timeline (0x82612C28 cases 34 / 35):
+// to the next clip marker that way, else the clip's end. The Advanced Editor's D-pad goes between its keys and the trim's ends.
+constexpr std::uint16_t kLeft = 0x0004, kRight = 0x0008;
+void check_dpad_jumps() {
+    const auto movie = test_movie();
+    replay::EditorModel model;
+    model.seconds = 10.0;
+    replay::EditorScreen editor(movie, model, true);
+    editor.open();
+    const auto wait = [&](int frames) { for (int i = 0; i < frames; ++i) editor.pad({}, 0.1); };
+    const auto press = [&](std::uint16_t button) { editor.pad({.buttons = button}, 0.1); wait(1); };
+    const auto scrub_back = [&] { for (int i = 0; i < 15; ++i) editor.pad({.left_trigger = 255}, 0.1); wait(5); return editor.take().param; };
+    const auto at = [&] { return editor.take().param; };
+    wait(10);
+    const double middle = scrub_back();
+    expect(middle > 0.4 && middle < 0.7, "the triggers left the end of the clip");
+    editor.audio_cues.clear();
+    press(kLeft);
+    expect(at() == 0.0, "instant replay: D-pad left goes to the start of the clip");
+    press(kRight);
+    expect(at() == 1.0, "instant replay: D-pad right goes to the end of the clip");
+    expect(editor.audio_cues == std::vector<std::string>{"FE sound 0xD7C5D294", "FE sound 0x6845CADE"}, "each jump has the game's sound");
+    expect(editor.take().camera.count() == 1, "the jumps do not wake the instant replay's follow camera");
+
+    press(0x1000); // A: the edit timeline
+    const double marker = scrub_back();
+    press(0x0002); // a clip marker there
+    expect(editor.take().camera.count() == 2, "a clip marker was set");
+    for (const auto& [button, wanted] : {std::pair{kRight, 1.0}, {kLeft, marker}, {kLeft, 0.0}, {kRight, marker}, {kRight, 1.0}}) {
+        press(button);
+        expect(std::abs(at() - wanted) < 1e-4, "edit timeline: D-pad left / right stops at the clip marker, then at the clip's ends");
+    }
+
+    replay::studio::StudioScreen studio;
+    studio.set_recording(1, 10.0);
+    studio.open();
+    replay::studio::Project trimmed;
+    trimmed.in = 2.0;
+    trimmed.out = 8.0;
+    studio.load_project(trimmed);
+    studio.seek(4.0);
+    const auto tap = [&](std::uint16_t button) {
+        studio.frame({}, {.buttons = button}, 1.0 / 60.0);
+        studio.frame({}, {}, 1.0 / 60.0);
+        return studio.time();
+    };
+    expect(tap(kRight) == 8.0 && tap(kLeft) == 2.0, "Advanced Editor without keys: D-pad left / right go to the trim's ends");
+    studio.seek(5.0);
+    tap(0x1000); // a camera key
+    expect(tap(kLeft) == 2.0 && tap(kRight) == 5.0 && tap(kRight) == 8.0, "Advanced Editor: a key is a stop on the way");
+}
 } // namespace
 
 int main() {
@@ -143,6 +197,7 @@ int main() {
         check_advanced_free(180.0);
         check_stick_in_popups();
         check_trigger_scrub();
+        check_dpad_jumps();
         return 0;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "Replay camera regression: %s\n", e.what());

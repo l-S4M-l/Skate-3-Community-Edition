@@ -1,0 +1,12 @@
+{
+  "id": "hd-textures",
+  "name": "HD Textures",
+  "version": "0.1.0",
+  "type": "hd_textures",
+  "author": "Skate 3 Community Edition",
+  "description": "Sharper textures for Skate 3: the ground, walls, objects and clothes at up to four times the detail. Opened by your own game files; without them the game's own textures are used.",
+  "tags": [
+    "textures",
+    "graphics"
+  ]
+}

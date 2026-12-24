@@ -38,6 +38,53 @@ SKATE 1 PHYSICS: BUILT, TESTED AND MEASURED; ONE FAULT FOUND AND CORRECTED (2026
 - Only close: poses and trick clips are Skate 3's (pushes run on Skate 1's own), the fall pose, the other skaters' planned air.
 - `SKATE1_DATA` must be the disc image. The folder `skate 1 data` has no database: tests skip Skate 1 with it and a game run is on Skate 3's physics.
 - State: committed on `s12-skate1`, not merged, not pushed. Still OFF for players: `physics_choice::in_this_build`.
+HD TEXTURES: A PACK LOCKED TO THE PLAYER'S OWN GAME FILES, THE WHOLE GAME (2026-12-24, branch `hd-textures`, CE main e4687b9d merged in,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-hd-textures`, HD textures session; user: "MAKE A SCE, UPSCALE ALLLL GAME TEXTURES FOR SKATE 3 ONLY
+  IF ITS GOOD WELL DO THE REST LOCK IT BEHIND THE HASH OF THE ISO SO IT CANT BE GOT WITHOUT IT")
+- A new mod type `hd_textures`: a .sce with sealed larger copies of the game's textures. Each opens only with the bytes of the player's own copy
+  of that texture; anything else keeps the game's own. World, sky, objects, skaters and boards; colour only (normals, masks, baked light left
+  alone). Tools: `skate3_hd_textures`, `tools/hd_textures/upscale.py`. research/modding/HD_TEXTURES.md has the format, numbers and limits.
+- An owner of the game can still open the pictures and pass them on: no lock stops that.
+- The whole game is done (user: "do 4x its a seperate pack so its chill"): `HD Textures.sce` 1.0.0 (in build-dist\Distributable mods, git-ignored), 5,144
+  textures, 7.2 GB, world 4x, skaters 2x. On eight maps 450 to 900 MB more video memory and the same fps; riding costs about 2 to 3 %.
+- Every picture was compared with the original: strong grain (asphalt, gravel) that the model had smoothed is put back (620), three pictures of soft
+  edges are left to the game.
+- Checked: ctest 278 / 278 (-E world_query_candidate) and launcher 316 / 316 on the merged build (with main a754223d; e4687b9d came in after and touches none of the same code), and hidden runs of it without a pack, with
+  the whole one and with damaged ones; on b64334c6 eight maps and two scripted rides; the .sce installed, on and off through the launcher's code.
+- NOT checked: by hand, travel between maps, online, cards with little memory, a slow disk, other PCs.
+- The upscaler never runs beside the user's game (it maxed out their PC on 2026-12-23).
+- The .sce only opens in a game and launcher from this main or later (not in v.0.5.1 or playtest 931377). One file of a GitHub release may have at
+  most 2 GB, so the pack would have to be split or go elsewhere.
+- State: merged into CE main 2026-12-24 (user: "Merge it"), not pushed. No game texture is in the repo; the work files are in `.CLAUDE WORKSPACES\hd-textures-work`.
+ITEM PICTURES MOVE SMOOTHLY (2026-12-24, branch `item-textures`, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`; CE New Mods session; user:
+  "it works but its pretty like skippy like why does it stutter when moving it")
+- Every step rebuilt the whole skater, on every item but the deck: `patch_character_maps` only knew where the deck's base map was. It knows every
+  part's now. A step comes every tick (was every second one) and paints the picture alone over the kept map. How: research/CREATE_A_SKATER.md.
+- A tee on the Intel chip, 1280x720, other builds running: a frame with a step 35.6 -> 16.4 ms, one without 15.4; 235 steps where there were 67.
+- Playtest 931377 still stutters.
+- Checked: ctest 277 / 277 with CE main a754223d in; hidden runs: tee and deck timed old against new; save and reopen (placed, and a skater saved by
+  148180), trucks, wheels, two Skate 2 tees, a Skate 1 tee, a drop on a thumbnail that is not highlighted.
+- One 82 ms frame on the first move after the start, not on later ones; not the painting. Left alone.
+- Hair, broken in 931377: the picture started on the BACK of nearly every cut (at mid height the front is the face), and dark hair went near
+  black (the hair program multiplies the highlight by the map as well, so the painted colour counted twice). Both fixed. Seen in hidden runs:
+  the short cut, Slicked Back, Mohawk, Emo Long; moved, sized, X Cover, style switched and back. ctest 277 / 277.
+- NOT checked: hair cuts under a hat (it starts on their back, all that shows is back and sides), Skate 1 / 2 hair, online with a second player.
+THE HDR PAGE WENT WHEN A MOD WAS SWITCHED (2026-12-24, branch `settings-pages-kept` from CE main 63fdcfcc; user: "how did you remove hdr
+  wtf?? the option is gone")
+- `ModManager::register_mods_screen` emptied the whole settings registry and put back only the mods' pages: after a mod's switch or a preset saved,
+  loaded or deleted, Video Settings > HDR and the Render Video settings were gone until the next world load. It now takes out only its own
+  (`core:mods`). A page the game adds itself keeps its place after the mods'.
+- In playtests 303110, 148180 and 931377 too. HDR itself and its config.ini lines were never touched.
+- Checked: `mods_builtin` has the case (fails on the old code), ctest 277 of 277. NOT checked: by hand in the game.
+REPLAY EDITOR: D-PAD LEFT / RIGHT GO TO THE CLIP'S START / END (2026-12-24, branch `replay-dpad` from CE main 63fdcfcc, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "make it so replay left and right dpad actually work they meant to send you to the start
+  and end of the clip")
+- They only worked in the edit timeline (after A). The instant replay the editor opens on ignored them, or got the follow camera; the game
+  jumps there too (0x82613988 cases 18 / 19): previous / next marker, which with no markers is the clip's start / end, with its two sounds.
+- The Advanced Editor's D-pad went between keys only and did nothing without any; the trim's start and end are stops now.
+- While a replay plays the D-pad does nothing, as in the game. skate 3 cpp has the same gap (assets/src/replay_editor.cpp), not fixed there yet.
+- Checked: `replay_editor_camera_tests` (check_dpad_jumps) fails on the old code and passes now, built from these files alone.
+- NOT checked: a full build and test run, the buttons in a running game.
 PLAYTEST 931377 (2026-12-24, CE main c3f339c2; user, about custom textures: "hurry up do it and then tell main to rebuild playtest ASAP").
   Replaces 148180 (entry below), from which it differs only by the item pictures' placement.
 - build-dist\playtest refreshed in place, signed (build-dist\sce-release-931377.sig). Notes since v.0.5.1: build-dist\discord-931377.md (two
@@ -54,7 +101,7 @@ ITEM PICTURES ARE PLACED ON THE ITEM, AS ON THE CUSTOM TEES (2026-12-24, branch 
 - An item colour brighter than white (the white preset) is no longer cut at 1 where the picture is painted: a white tee went grey under one (148180 too).
 - Checked: ctest 277 / 277; hidden runs on the Intel chip: a white tee (move, size, turn, cover, place, reset, the rows, the grid), beanie, pants, plaid
   shirt, hockey jersey, a Marquee pro's tee, shoes, deck, a GIF; the look line passes `online::checked_profile_text`.
-- NOT checked: online with another player, a real drag from Explorer (the runs hand the game a file), save and reopen, hair, trucks, wheels, Skate 1 / 2 items.
+- NOT checked: online with another player, a real drag from Explorer (the runs hand the game a file). The rest: the entry above.
 - A second picture dropped while Adjust is open only joins Custom Logos (B Change Graphic picks it).
 PLAYTEST 148180 (2026-12-24, CE main e76dad64; user: "make sure everything finished is in main merge any upstream shi then rebuild
   playtest just update the notes dont write new ones"). Replaces 303110, which never went out.

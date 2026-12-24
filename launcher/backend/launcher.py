@@ -164,6 +164,12 @@ class GameLauncher:
             if prepared.plugins_refused:
                 log.warning("Plugin mods left out (their code is not signed by the Community Edition, or changed): %s",
                             ", ".join(prepared.plugins_refused))
+            if prepared.hd_textures_mods or prepared.hd_textures_copied:
+                log.info("HD texture packs in the game's hd_textures folder: %s (copied now: %s)", ", ".join(prepared.hd_textures_mods) or "none",
+                         ", ".join(prepared.hd_textures_copied) or "none")
+            if prepared.hd_textures_blocked:
+                log.warning("HD texture packs not copied (a folder of the same name is already in the game's hd_textures folder): %s",
+                            ", ".join(prepared.hd_textures_blocked))
             if prepared.cosmetics_not_applied:
                 log.warning("Cosmetics mods are for the Community Edition game: not applied to the recomp: %s", ", ".join(prepared.cosmetics_not_applied))
             raw_args = arguments if arguments is not None else str(self.settings.get("game.launch_arguments"))

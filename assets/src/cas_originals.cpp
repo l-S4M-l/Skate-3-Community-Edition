@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // See cas_originals.hpp.
 #include "skate3/assets/cas_originals.hpp"
+#include "skate3/assets/hd_textures.hpp"
 #include "skate3/assets/rx2_world.hpp"
 #include "skate3/assets/xenos_texture.hpp"
 
@@ -202,7 +203,7 @@ void run_jobs(std::vector<Job>& jobs, const std::function<std::optional<std::vec
                         ++st.matched;
                         st.rgba_bytes += t.rgba.size();
                         st.original_bytes += g->data.size();
-                        t.original = std::move(g);
+                        t.original = hd::best(std::move(*g)); // ==== HD textures ==== (the pack's larger copy of this original)
                         t.rgba.clear();
                         t.rgba.shrink_to_fit();
                         found = true;

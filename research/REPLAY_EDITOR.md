@@ -145,6 +145,10 @@ Selectors per interval (86 SPACE_EYE, 87 SPACE_LOOK, 88 / 89 / 90 AVATAR_EYE / L
   1.483 / 1.498), LB held + left / right stick X moves the start / end head (min gap 0.1), D-pad left / right
   previous / next marker, D-pad down insert clip marker (warning popup when the clip has keys), D-pad up delete clip / key (popups),
   A edit, B finished (quit popup), Start help (`replay_help`, FE state 13, `GetHelpMode` 0x82613FE8), L3 show / hide the UI.
+- The instant replay the editor opens on has its own keys (0x82613988, R): A, B, X, RB, Start, and D-pad left / right (cases 18 / 19,
+  `AptDLeft` / `AptDRight`: on the press, repeating; the edit timeline's 34 / 35 are the releases) = the follow camera off (`EndSetup`),
+  the same two sounds, `JumpToPreviousKey` / `JumpToNextKey`: no markers there, so the clip's start / end. Online TU3 leaves out A, RB,
+  Start and the D-pad. While the replay plays the D-pad does nothing (0x826127B8 case 1). In the port since 2026-12-24.
 - Timeline overlay (custom control "CustomTimeline", `mCustomRender` at stage (228.5, 53); `sub_82509B80`): clip bands
   x = param x 817, y 3..30, colours per camera (dim / lit, alpha 0.65 / 0.85); marker quads 13 x 51 with
   `fe/source/images/icons/{marker,key}_{default,glow}.rx2`; drawn when the UI is shown, markers only after the instant replay.

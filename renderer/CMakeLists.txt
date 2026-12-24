@@ -247,14 +247,10 @@ foreach(variant_shader IN ITEMS world:map.frag character:map.frag world:map.vert
     list(APPEND SKATE3_SHADER_HEADERS "${out}")
   endif()
 endforeach()
-# ==== sealed shaders ==== the lock is the TAS lock's (tas/src/seal.cpp: AES-256-GCM through bcrypt), built here too so the renderer
-# does not need the tas folder's targets; skate3_shader_seal checks every sealed file it writes.
+# ==== sealed shaders ==== the lock is the TAS lock's (tas/src/seal.cpp: AES-256-GCM through bcrypt), built by
+# assets/CMakeLists.txt (skate3_shader_lock); skate3_shader_seal checks every sealed file it writes.
 set(_skate3_sealed_sources)
 if(_skate3_sealed_names)
-  add_library(skate3_shader_lock STATIC "${CMAKE_CURRENT_SOURCE_DIR}/../tas/src/seal.cpp")
-  target_include_directories(skate3_shader_lock PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../tas/include")
-  target_compile_features(skate3_shader_lock PUBLIC cxx_std_20)
-  target_link_libraries(skate3_shader_lock PUBLIC bcrypt)
   add_executable(skate3_shader_seal tools/shader_seal.cpp)
   target_include_directories(skate3_shader_seal PRIVATE src)
   target_link_libraries(skate3_shader_seal PRIVATE skate3_shader_lock)

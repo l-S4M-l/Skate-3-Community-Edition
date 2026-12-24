@@ -5001,7 +5001,7 @@ void CreateSkaterScreen::adjust_item_texture(float turn, float size, float right
     if (moving) { s_.fe.grip_still = true; grip_still_ticks_ = kGripStillTicks; } // painted small and still while it moves
     auto& p = *texture_edit_;
     p = checked_item_texture_placement({p[0] + turn, p[1] * std::exp(size), p[2] + right, p[3] + up});
-    if (moving && ++grip_ticks_ < kGripAdjustTicks) return;
+    if (moving) ++grip_ticks_; // (every tick, unlike the grip's: only the picture is painted again)
     if (s_.swapping()) return;
     grip_ticks_ = 0;
     it->placement = p;

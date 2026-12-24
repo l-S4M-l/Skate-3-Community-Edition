@@ -4,6 +4,7 @@
 // prepare_hawaiian_dream, MIT, (c) 2026 duckyinnit and the Skate 3 Custom Engine Layer contributors; read as references only),
 // reading the RX2 through rx2_world.hpp; deviations are listed in park_models.hpp.
 #include "skate3/assets/park_models.hpp"
+#include "skate3/assets/hd_textures.hpp"
 #include "skate3/assets/rx2_world.hpp"
 #include "skate3/assets/xenos_texture.hpp"
 #include <algorithm>
@@ -752,7 +753,7 @@ std::shared_ptr<const ParkModelLibrary::Cached> ParkModelLibrary::texture(std::u
         if (original) try {
             const Rx2Arena arena = parse_rx2(bytes);
             if (!arena.textures.empty()) { // decode_texture's choice: the arena's first texture
-                stored = std::make_shared<GpuTexture>(extract_xenos_texture(bytes, arena.textures.front()));
+                stored = hd::best(extract_xenos_texture(bytes, arena.textures.front()));
                 flip_texture_rows(*stored); // 2D only, as writer_rows
             }
         } catch (const std::exception&) { stored.reset(); }
