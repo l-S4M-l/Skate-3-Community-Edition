@@ -816,7 +816,9 @@ private:
         if (k.local_png.empty()) {
             if (const auto m = cdb()->materials.find(k.material); m != cdb()->materials.end())
                 for (const auto& [channel, id] : m->second.textures)
-                    if (channel == "decal") return shared_texture(id, "stamp");
+                    if (channel == "decal")
+                        try { return shared_texture(id, "stamp"); }
+                        catch (const std::exception& e) { std::cout << "CAS_GRAPHIC face / hand tattoo unavailable: " << e.what() << '\n'; } // (not the whole head's maps with it)
             return std::make_shared<const assets::SkateTexture>();
         }
         const auto name = k.local_png + '\t' + k.file_revision;
@@ -1884,7 +1886,7 @@ private:
                     std::cout << "CUSTOM_COSMETICS " << slot << ": the body's skin it leaves bare, " << skin->model.indices.size() / 3 << " of "
                               << bare->model.indices.size() / 3 << " bare-torso triangles\n";
                     std::lock_guard lock(cache_mutex_);
-                    skins_.emplace(key.str(), skin);
+                    skin = skins_.emplace(key.str(), skin).first->second; // (the kept one: ink_surfaces_ goes by its address)
                 }
                 if (skin->model.indices.empty()) continue;
                 const Request::Part skin_part{skin->slot, sk.asset, sk.material};

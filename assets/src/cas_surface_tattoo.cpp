@@ -338,8 +338,8 @@ std::span<const CasInkSpot> hand_spots() {
     static constexpr CasInkSpot spots[] = {
         spot({.5625f, 1.033f, .108f}, {.53f, .83f, -.17f}, {-.82f, .45f, -.36f}, .05f, {.055f, .036f, .048f, .065f}), // Left Hand
         spot({-.5625f, 1.033f, .108f}, {-.53f, .83f, -.17f}, {.82f, .45f, -.36f}, .05f, {.036f, .055f, .048f, .065f}),
-        spot({.5955f, 1.011f, .1193f}, {.78f, .61f, -.14f}, {-.60f, .67f, -.44f}, .06f, {.042f, .042f, .05f, .018f}), // Left Knuckles
-        spot({-.5955f, 1.011f, .1193f}, {-.78f, .61f, -.14f}, {.60f, .67f, -.44f}, .06f, {.042f, .042f, .05f, .018f}),
+        spot({.5907f, 1.0164f, .1158f}, {.73f, .665f, -.147f}, {-.65f, .625f, -.42f}, .06f, {.042f, .042f, .042f, .026f}), // Left Knuckles
+        spot({-.5907f, 1.0164f, .1158f}, {-.73f, .665f, -.147f}, {.65f, .625f, -.42f}, .06f, {.042f, .042f, .042f, .026f}),
     };
     return spots;
 }
@@ -366,6 +366,7 @@ std::array<float, 4> checked_ink_placement(int zone, int location, std::array<fl
         p[2] = float(p[2] * k);
         p[3] = float(p[3] * k);
     }
+    for (const std::size_t k : {std::size_t{2}, std::size_t{3}}) if (std::abs(p[k]) < 1e-6f) p[k] = 0; // (else a stick held at the limit shrinks the other way for ever)
     return p;
 }
 
@@ -654,8 +655,8 @@ CasInkChart cas_paint_surface(const CasSurface& s, std::span<const CasSurfaceTat
             const double area = double(len(cross(e1, e2))) * hits / ((n + 1) * (n + 2));
             const Vec du = mul(sub(mul(e1, v2), mul(e2, v1)), 1 / det), dv = mul(sub(mul(e2, u1), mul(e1, u2)), 1 / det);
             inked += area;
-            metres_u += area * dot(du, du);
-            metres_v += area * dot(dv, dv);
+            metres_u += area * len(du); // (the mean, not its square: a few stretched triangles between the fingers would make the chart huge)
+            metres_v += area * len(dv);
         }
         if (p.box[0] > p.box[2]) continue;
         box = {std::min(box[0], p.box[0]), std::min(box[1], p.box[1]), std::max(box[2], p.box[2]), std::max(box[3], p.box[3])};
@@ -674,7 +675,7 @@ CasInkChart cas_paint_surface(const CasSurface& s, std::span<const CasSurfaceTat
         grid.window[std::size_t(k) + 2] = 1 / (texel * float(size));
         return size;
     };
-    const double per_u = std::sqrt(metres_u / inked), per_v = std::sqrt(metres_v / inked);
+    const double per_u = metres_u / inked, per_v = metres_v / inked;
     grid.width = axis(0, per_u);
     grid.height = axis(1, per_v);
     const float texel_metres = float(std::max(per_u / (double(grid.window[2]) * grid.width), per_v / (double(grid.window[3]) * grid.height)));
