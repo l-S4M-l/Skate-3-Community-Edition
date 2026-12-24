@@ -1011,10 +1011,11 @@ void attach_actor_instances(VisualModelUpdate& update, const assets::SkaterModel
 
 // ==== live looks ==== The model's part as build_visual_map appends it to a map with `base`'s counts, its lists placed at
 // base.indices instead of inside the map's lists (visual_map.hpp).
-VisualModelUpdate build_visual_model(const VisualModelBase& base, const assets::SkaterModel& skater) {
+VisualModelUpdate build_visual_model(const VisualModelBase& base, const assets::SkaterModel& skater, std::span<const std::uint32_t> look_flags) {
     VisualMapData part; // no map: the lists hold the model's triangles only, every position counts from the lists' start
     part.materials.resize(std::size_t{base.materials} + skater.materials.size() + 1);
     append_skater(part, skater, base.materials, base.textures, base.vertices);
+    for (std::size_t i = 0; i < look_flags.size(); ++i) part.materials.at(base.materials + i + 1).flags |= look_flags[i];
     VisualModelUpdate u;
     u.vertex_first = base.vertices;
     u.material_first = base.materials + 1;

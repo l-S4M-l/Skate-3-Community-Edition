@@ -1429,6 +1429,17 @@ void test_visual_model_update() {
             require(part.actor_instances[a][r - 1].first + part.actor_instances[a][r - 1].count < part.actor_instances[a][r].first,
                     "An instance's runs are in buffer order with neighbours joined");
     }
+    // an actor that can fade (a look slot) stays out of the depth pre-pass, after a swap in place as after a whole upload (the PB ghost had black dots)
+    const auto solid_indices = [](const std::vector<CullRun>& runs) { std::uint32_t n = 0; for (const CullRun& run : runs) n += run.count; return n; };
+    require(solid_indices(part.actor_solid_runs) == 24, "Without look slots all eight opaque triangles are solid");
+    std::vector<std::uint32_t> look_flags(model.materials.size());
+    look_flags[5] = 2u << visual_material_flags::actor_slot_shift;
+    part = build_visual_model(base, model, look_flags);
+    auto& faded = whole.materials[whole.model_material_first + 5];
+    faded.flags |= look_flags[5];
+    require(part.materials[5].flags == faded.flags && solid_indices(part.actor_solid_runs) == 12 &&
+            solid_indices(cull_runs(whole, whole.actor_opaque_first, whole.actor_opaque_count, 0, true)) == 12,
+            "The four triangles of the material with a look slot are not solid");
 }
 void test_tu3_cull_state() {
     // research/CULLING.md: TU3 culls back faces per effect; foliage / traffic lights / park alpha test stay two-sided.

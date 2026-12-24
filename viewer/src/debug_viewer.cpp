@@ -2443,17 +2443,15 @@ struct DebugViewer::Impl {
         bool updated = false;
         if (!whole_upload && live_upload_base && live_upload_base->materials == live_map->materials.size() && live_upload_base->textures == live_map->textures.size() &&
             live_upload_base->vertices == live_map->geometry.vertices.size()) {
-            auto update = build_visual_model(*live_upload_base, merged);
+            std::vector<std::uint32_t> look_flags(merged.materials.size());
+            for (const auto& bundle : actor_gpu)
+                for (std::size_t k = 0; k < bundle.colorize.size(); ++k)
+                    look_flags[bundle.first + k] = bundle.slot << render::visual_material_flags::actor_slot_shift |
+                                                   (bundle.slot && bundle.colorize[k] ? render::visual_material_flags::colorize : 0u);
+            auto update = build_visual_model(*live_upload_base, merged, look_flags);
             lap("lists");
-            if (!extra_actors.empty()) {
-                attach_actor_instances(update, merged, actor_first, actor_count);
-                for (const auto& bundle : actor_gpu) // (update.materials[0] is GPU material map count + 1)
-                    for (std::size_t k = 0; k < bundle.colorize.size(); ++k) {
-                        auto& m = update.materials[bundle.first + k];
-                        m.flags |= bundle.slot << render::visual_material_flags::actor_slot_shift;
-                        if (bundle.slot && bundle.colorize[k]) m.flags |= render::visual_material_flags::colorize;
-                    }
-            } else update.skater_triangle_position = {};
+            if (!extra_actors.empty()) attach_actor_instances(update, merged, actor_first, actor_count);
+            else update.skater_triangle_position = {};
             lap("instances");
             std::vector<const assets::SkateTexture*> model_textures;
             model_textures.reserve(model_texture_count);
