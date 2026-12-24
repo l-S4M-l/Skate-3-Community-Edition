@@ -115,7 +115,7 @@ def run(exe, map_name, args, out, seconds=300):
     out = Path(out)
     shutil.rmtree(out, ignore_errors=True)
     (out / "profile").mkdir(parents=True)
-    env = {k: v for k, v in os.environ.items() if not k.startswith("SKATE3_") or k == "SKATE3_FILES"}  # no test hooks from the shell
+    env = {k: v for k, v in os.environ.items() if not k.startswith("SKATE3_") or k in ("SKATE3_FILES", "SKATE3_TRACE_PUMP")}  # no other test hook from the shell
     command = [str(exe), "retail", map_name, "--physical-skater", "--hidden", "--mute-audio", "--no-controller", "--mods", "off",
                "--physics-mode", "easy", "--profile-dir", str(out / "profile"), "--career-progress-save", str(out / "career.s3host"),
                "--tu3-words", str(out / "words.bin"), "--state-hash", *map(str, args)]

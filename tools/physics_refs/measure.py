@@ -132,10 +132,6 @@ def read_port(path):
     return rows
 
 
-def dot(a, b):
-    return sum(x * y for x, y in zip(a, b))
-
-
 def flat(v):
     return math.hypot(v[0], v[2])
 
@@ -151,15 +147,11 @@ def air(rows, begin, end):
     return None
 
 
-def turns(rows, axis, i, j):
-    """Degrees the deck turns about its own axis ("fwd" flips, "up" shuvits) in each tick of i..j, from where it points: in a trick the
-    game moves the board along an animation, and the body's spin word is about half of what the board really does."""
-    other, out = ("up" if axis == "fwd" else "fwd"), []
-    for a, b in zip(rows[i:j], rows[i + 1:j + 1]):
-        n, p, q = getattr(a, axis), getattr(a, other), getattr(b, other)
-        cross = (p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0])
-        out.append(math.degrees(math.atan2(dot(cross, n), dot(p, q) - dot(p, n) * dot(q, n))))
-    return out
+def turns(rows, what, i, j):
+    """Degrees the deck rolls ("flip") or its nose swings round over the ground ("shuvit") in each tick of i..j, from where it points: in a
+    trick the game moves the board along an animation, and the body's spin word is about half of what the board really does."""
+    angle = [math.degrees(math.atan2(r.right[1], r.up[1]) if what == "flip" else math.atan2(r.fwd[0], r.fwd[2])) for r in rows[i:j + 1]]
+    return [(b - a + 180) % 360 - 180 for a, b in zip(angle, angle[1:])]
 
 
 def bailed(rows, i, j):
@@ -193,8 +185,8 @@ def measure(name, pads, rows):
             a = pop(n, at, end)
             if a:
                 out[f"{n}: ticks from the flick to the air"] = a[0] - at
-                for axis, what in (("fwd", "flip"), ("up", "shuvit")):
-                    turn = turns(rows, axis, at, a[1])
+                for what in ("flip", "shuvit"):
+                    turn = turns(rows, what, at, a[1])
                     total = sum(turn)
                     if abs(total) < 90:
                         continue
@@ -231,7 +223,7 @@ def measure(name, pads, rows):
     elif name == "spin":
         a = pop("spin ollie", marks[0][1], len(rows))
         if a:
-            turn = turns(rows, "up", *a)
+            turn = turns(rows, "shuvit", *a)
             out["spin: turned in the air deg"] = abs(sum(turn))
             out["spin: peak rate deg/s (over 5 ticks)"] = max(abs(sum(turn[i:i + 5])) for i in range(len(turn) - 4)) * 12
     elif name == "manual":
@@ -301,7 +293,7 @@ def trace(exe, column, name, pads):
     text = "\n".join(pads.lines) + f"\n{pads.at} end\n"
     if port:  # the port starts on the given spot; CE takes it from its command line and drops the deck from 1 m up
         text = f"0 spawn {x} {y} {z} 0\n" + text
-    out = WORK / "traces" / f"{column}-{exe.parent.name if not port else ce_run.sha(exe.read_bytes())}" / f"{name}-{ce_run.sha(text)}"
+    out = WORK / "traces" / f"{column}-{exe.parent.name if not port else ce_run.sha(exe.read_bytes())}" / f"{name}-{ce_run.sha(text if port else f'{pads.spawn}{text}')}"
     result = out / ("trace.tsv" if port else "words.bin")
     if (out / "done").exists():
         return result
