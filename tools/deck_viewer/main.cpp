@@ -27615,7 +27615,7 @@ static int deck_viewer_main(int argc,char** argv){
         if(const auto s2_dlc=std::filesystem::path(arguments[i+1]).parent_path()/"skate2"/"DLC";skate3::io::is_directory(s2_dlc,s2_dlc_ec))
             _wputenv_s(L"SKATE2_DLC",s2_dlc.wstring().c_str());
     }catch(const std::exception&){}
-    // ==== Export Assets ==== (assets/asset_export.hpp; the launcher's Export Assets tab in developer mode) --export-asset ITEM glb|obj
+    // ==== Export Assets ==== (assets/asset_export.hpp; the launcher's Export Assets tab in developer mode) --export-asset ITEM glb|obj|png
     // OUT [--export-report FILE]: ITEM's model written to OUT, then exit (no window, no world). ITEM: an alias, a model name or Edit
     // Skater's item code. The result line (or why not) goes to the log and to FILE, which the launcher reads.
     for(std::size_t i=1;i+3<arguments.size();++i)if(arguments[i]=="--export-asset"){
@@ -27629,10 +27629,10 @@ static int deck_viewer_main(int argc,char** argv){
         if(big){assets::set_cas_createacharacter(assets::find_createacharacter_big(*big));assets::set_cas_game_data(*big);}
         std::string line;int code=1;
         try{
-            if(format!="glb"&&format!="obj")throw std::runtime_error("the format is glb or obj, not \""+format+"\"");
+            if(format!="glb"&&format!="obj"&&format!="png")throw std::runtime_error("the format is glb, obj or png, not \""+format+"\"");
             const auto sources=assets::cas_sources();
             if(!sources)throw std::runtime_error("the game's Create-A-Skater data (createacharacter.big) was not found");
-            line="exported "+assets::export_cas_asset(*sources,ref,format=="glb"?assets::AssetExportFormat::glb:assets::AssetExportFormat::obj,out).summary();
+            line="exported "+assets::export_cas_asset(*sources,ref,format=="glb"?assets::AssetExportFormat::glb:format=="obj"?assets::AssetExportFormat::obj:assets::AssetExportFormat::png,out).summary();
             code=0;
         }catch(const std::exception& e){line=std::string("failed: ")+e.what();}
         std::cout<<"EXPORT_ASSET "<<line<<'\n'<<std::flush;

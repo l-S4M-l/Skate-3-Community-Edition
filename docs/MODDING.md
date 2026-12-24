@@ -516,9 +516,11 @@ build with this in it). Export Assets (below) writes the texture to paint
 over.
 
 **Export Assets.** In the launcher's sidebar: type an alias (`skateboard`,
-`cigarette`, `backpack` ...) or paste an item code, pick GLB or OBJ, and Export... asks where to save it. The game writes the item's
-model out of your own game data (its LOD 0 in the bind pose, in metres, y up) with the variant's texture: inside the `.glb`, or a
-`.mtl` and a `_diffuse.png` beside the `.obj`. The same from a command line: `skate 3.exe --hidden --export-asset ITEM glb|obj OUT`.
+`cigarette`, `backpack` ...) or paste an item code, pick GLB, OBJ or PNG, and Export... asks where to save it. The game writes the item's
+model out of your own game data (its LOD 0 in the bind pose, in metres, y up) with the variant's texture as a `_diffuse.png` beside it
+(the `.glb` holds it too; the `.obj` gets a `.mtl`). PNG writes just the texture. The game keeps an item's shine in its texture's alpha:
+that is taken out, so the picture is plain colour. Skate 1 hair and your own pack images keep theirs, which is their cut-out. The same
+from a command line: `skate 3.exe --hidden --export-asset ITEM glb|obj|png OUT`.
 
 **Installing.** In the launcher's Mods page: Import SCE (an `.sce`, a `.zip` of the same layout, or drop the pack's folder on
 the window), then tick it. At the next launch the launcher copies the enabled cosmetics mods into the `cosmetics` folder beside
