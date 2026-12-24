@@ -327,6 +327,7 @@ struct RidingOutputs {
         o.wall_ride = load_wall_ride_settings(d);
         if (d.physics_set() != PhysicsSet::skate3) o.skate2_wall_ride = Skate2WallRide::load(d);
         o.maximum_ground_angle_degrees = d.real("physics_reckoning", "default", "MaxAllowedGroundNormalFromUp");
+        o.ground.skate1 = d.physics_set() == PhysicsSet::skate1;
         return o;
     }
     // PrepareBoardToolkit 82C013F0 (Processed464 of this input); returns Processed576.
@@ -347,10 +348,11 @@ struct RidingOutputs {
     // wheel angular drag preserved; the wall query's enable bit survives.
     void reset_for_teleport() {
         const auto drag = ground.wheel_angular_drag;
-        const bool host_own = ground.host_own_entity_contacts;
+        const bool host_own = ground.host_own_entity_contacts, skate1 = ground.skate1;
         ground = feedback::BoardGround{};
         ground.wheel_angular_drag = drag;
         ground.host_own_entity_contacts = host_own; // HOST switch, not board state
+        ground.skate1 = skate1;
         wheel_lines = feedback::WheelLineState{};
         probe.reset_results();
     }

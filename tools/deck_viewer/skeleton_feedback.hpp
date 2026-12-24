@@ -575,6 +575,9 @@ struct BoardGround {
     // HOST switch (--host-board-own-contacts): the rider's own skeleton contacts count as board part contacts
     // (the reference's board_reports.rs routing, before the 82C07F38..7F4C entity test was ported).
     bool host_own_entity_contacts{};
+    // ==== skate 1 physics ==== 82660A20: a limb lying on the board counts like the ground, only wheels that touch make the ground's normal, a kind belongs
+    // to the contact that lies flattest, and a wheel on the ground has no drag in a fall either.
+    bool skate1{};
     // ==== nate pop ==== HOST diagnostics: which kind of record gave this tick's closing velocity, and a test switch that drops
     // the rider's own records before the closing velocity (SKATE3_TEST_OWN_CLOSING=0).
     bool closing_from_own_entity{}, test_skip_own_entity_closing{};
@@ -626,7 +629,7 @@ struct BoardGround {
             // entity (+32 equal, i.e. the rider's skeleton) skips the rest of the record (82C0822C): no surface,
             // no part contact (844 + part, 82C0819C), no normal / point. The deck projection range and the closing
             // velocity above are taken before the test. host_own_entity_contacts: the previous (reference) behaviour.
-            if (report.own_entity && !host_own_entity_contacts) continue;
+            if (report.own_entity && !host_own_entity_contacts && !skate1) continue;
             // ==== DMO physics ==== 82C07F50..82C080D0: another entity's body sets a collision flag by its group, then the record is
             // handled as a ground contact (below, 82C080D4). 12 -> 0x10000000, plus 0x4000000 (82C08048..82C080A0) when the alignment is
             // on with its flag_1044 and 82D9C818's velocity of the other body . -(the record normal) > 1.0 (f29 = 0x8231A844; the
@@ -648,13 +651,14 @@ struct BoardGround {
             const std::uint32_t surface = (static_cast<std::uint32_t>(report.other_surface) >> 7) & 31u;
             if (surface == 12) { collision_flags |= 1u << 25; surface_twelve_height = report.position[1]; }
             if (i < 4) wheel_audio_surfaces[i] = report.other_surface & 0x7Fu;
-            else { surfaces[i] = surface; part_audio_surfaces[i - 4] = report.other_surface & 0x7Fu; }
+            else { if (!skate1) surfaces[i] = surface; part_audio_surfaces[i - 4] = report.other_surface & 0x7Fu; }
             auto& contact = parts[i];
             if (!contact.in_contact || report.normal[1] > contact.normal[1]) {
                 contact.normal = report.normal;
                 contact.point = report.position;
                 contact.relative_velocity = report.relative_linear_velocity;
                 if (i < 4) wheel_contact_surfaces[i] = surface;
+                if (skate1) surfaces[i] = surface;
             }
             if (contact.normal[1] > highest_y) { highest_y = contact.normal[1]; highest_part = i; }
             contact.in_contact = true;
@@ -665,7 +669,7 @@ struct BoardGround {
         const V reference_normal = highest_part ? parts[*highest_part].normal : wheel_normal;
         for (std::size_t i = 0; i < 4; ++i)
             if (!parts[i].in_contact) {
-                if (lines.distances[i] < bits(0x3D8F5C29u)) parts[i].normal = lines.normals[i];
+                if (!skate1 && lines.distances[i] < bits(0x3D8F5C29u)) parts[i].normal = lines.normals[i];
                 else valid_wheel_normals[i] = false;
             }
         part_contact_count = wheel_contact_count = 0;
@@ -679,7 +683,7 @@ struct BoardGround {
             if (valid_wheel_normals[i] && dot(contact.normal, reckoning_up) > minimum_up_dot &&
                 angle_between(reference_normal, contact.normal) < bits(0x3F490FDBu))
                 sum = add(sum, contact.normal);
-            const float drag = contact.in_contact ? (board_wiping_out ? bits(0x3D23D70Au) : 0.f) : bits(0x3BC49BA6u);
+            const float drag = contact.in_contact ? (board_wiping_out && !skate1 ? bits(0x3D23D70Au) : 0.f) : bits(0x3BC49BA6u);
             wheel_angular_drag[i] = drag * bits(0x426FFFFFu);
         }
         const float squared = dot(sum, sum);

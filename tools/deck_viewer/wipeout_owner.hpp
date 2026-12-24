@@ -410,6 +410,7 @@ struct Owner {
     // Constructor 82BD5F48 / 6038 + the final Body constructor Reset (priority cleared until SetUpNormal).
     explicit Owner(StockSettings settings) : s(std::move(settings)), feedback(s.feedback) {
         requests.initialize_player(); // Player 82DB3024, after the component ctor
+        board_ground.skate1 = s.skate1;
     }
     const wo::Mode& mode(std::size_t physics_mode) const {
         if (physics_mode >= 5) throw std::runtime_error("Undefined wipeout physics mode");
