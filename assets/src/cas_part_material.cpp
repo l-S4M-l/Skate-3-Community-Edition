@@ -13,6 +13,7 @@
 // The texture decoder reproduces extract_default_skater.decode_texture: the vendor utt rx2_parser (MIT, duckyinnit) with its
 // rx2_fast batch decoders: truncating 565 expansion, rounded 2/3 palette entries, its XGAddress2DTiled X / Y walk.
 #include "skate3/assets/cas_parts.hpp"
+#include "skate3/assets/cas_surface_tattoo.hpp"
 #include "skate3/assets/local_cas_graphics.hpp"
 #include "skate3/io/long_path.hpp"
 #include "skate3/assets/big_archive.hpp"
@@ -570,6 +571,12 @@ CasPartMaterial build_cas_part_material(const CasPartMaterialInput& in, const Ca
         for (int k = 0; k < 6; ++k) w[20 + std::size_t(k)] = std::bit_cast<std::uint32_t>(static_cast<float>(map[k]));
     }
 
+    // ==== face / hand tattoos ==== (HOST) their charts on the part's own mesh; the window goes into the bank (their textures' ids on
+    // attachment). Nothing of it is written for a part without any.
+    auto skin_ink = in.surface && !in.skin_ink.empty()
+        ? cas_ink_chart(*in.surface, in.skin_ink, in.painted_hair ? &*in.painted_hair : nullptr, in.face_overlay ? &*in.face_overlay : nullptr) : CasInkChart{};
+    if (!skin_ink.empty()) for (const auto& [word, value] : cas_ink_window_words(skin_ink.window)) w[word] = value;
+
     CasPartMaterial out;
     const std::string material = "Retail_" + in.slot;
     const auto add = [&](std::uint32_t kind, SkateTexture t) {
@@ -589,6 +596,10 @@ CasPartMaterial build_cas_part_material(const CasPartMaterialInput& in, const Ca
             add(16, std::move(chart.ink));
             if (chart.colour.width) add(17, std::move(chart.colour));
         }
+    if (!skin_ink.empty()) { // ==== face / hand tattoos ==== (any program: every one reads its diffuse where map.frag multiplies the ink in)
+        add(18, std::move(skin_ink.ink));
+        if (skin_ink.colour.width) add(19, std::move(skin_ink.colour));
+    }
 
     // The approximate path's base colour (the native path reads the bank): extract_default_skater.build_composite_images
     // (the diffuse; Hair takes its alpha map's A, or its luminance when A is all 255, multiplied into the diffuse alpha)

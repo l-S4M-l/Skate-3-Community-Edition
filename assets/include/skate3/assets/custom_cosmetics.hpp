@@ -71,6 +71,7 @@ struct CustomCosmeticMaps {
 };
 struct CustomCosmeticItem {
     std::string name, model, material, category, key; // as written (key: the item's "id", else its image_file)
+    std::filesystem::path worn_image;                 // ==== worn decks ==== "worn_image_file": its scuffed picture, worn outside Edit Skater
     std::filesystem::path image, thumbnail;           // resolved files (thumbnail: the item's own, else a one-item pack's thumb.png;
                                                       // empty: the image is the thumbnail)
     std::filesystem::path mesh;                       // ==== meshes ==== "mesh_file" (empty: the base model's own shape)
@@ -125,6 +126,10 @@ struct CustomCosmetic {
     std::string pack, pack_name, name, slot; // slot: cas_db slot name (SkateBoard, OuterTorso, ...)
     std::filesystem::path image, thumbnail;
     std::uint64_t model = 0, base_material = 0, material = 0, texture = 0;
+    // ==== worn decks ==== (HOST, user 2026-12-25: "can u make a dirty mode for when out of edit skater") its in-game twin, as the retail
+    // decks have one ("..._material_d"): Edit Skater lists and shows `material`, Correct (GetInGamePart 0x82DDBAD0) rides `worn_material`
+    std::filesystem::path worn_image;
+    std::uint64_t worn_material = 0, worn_texture = 0; // 0: none
     std::string model_name;                  // the cas_db model name
     CustomCosmeticMaps maps;
     bool pbr = false;
@@ -207,6 +212,9 @@ std::optional<CustomCosmeticShape> custom_cosmetic_shape(std::uint64_t model, st
 // the id is not a registered item's texture or its file cannot be read.
 std::optional<SkateTexture> load_custom_cosmetic_texture(std::uint64_t texture);
 const CustomCosmetic* custom_cosmetic_by_texture(std::uint64_t texture);
+// ==== worn decks ==== a profile text with this game's worn twins named as their clean items: what goes online (an item travels with
+// its one picture, and a game without the twin would not know its id)
+std::string without_worn_twins(std::string text);
 // The game's own shading (an item without PBR maps) reads its diffuse map's alpha as gloss: retail decks and clothes keep it low
 // (about 16..32 of 255) with the surface's detail in it (grip grain, bolt holes, wear, fabric folds), never their graphic. A pack
 // image's alpha is not that (an image without alpha reads 255: full gloss), so the item takes the alpha of the retail variant it is

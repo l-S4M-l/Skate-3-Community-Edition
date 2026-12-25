@@ -634,7 +634,8 @@ inline assets::FullCharacterGlb assemble_character(const items::Item& skeleton, 
 // it unchanged:
 //   slot "CustomPicture", model = its key (0xCE63...: from the look's reference and revision, so a receiver finds it from the look's
 //   stamp_png line), pack "custom-pictures", key = the file's name, location "still" / "moving";
-//   a still: one picture (image role), its sheet as this game fits it (a clear border), 1024 a side;
+//   a still: one picture (image role), its sheet as this game fits it (a clear border), 1024 a side; also a moving one's first picture
+//   where only that is drawn (WornPicture::still);
 //   a moving one: its frames sampled every frame_ms, side x side each, laid out in rows on up to six 1024 x 1024 pages (texture roles
 //   0..pages-1 in turn); material = the frame count, base_under_material = frame_ms | side << 16 | pages << 32.
 // A receiver checks every one of these (picture_frames) before a frame is cut out, and draws the picture under a name of its own
@@ -653,6 +654,9 @@ inline std::uint64_t picture_key(std::string_view reference, std::string_view re
 struct WornPicture {
     std::uint64_t key = 0;
     std::string reference, revision;
+    // ==== tattoos ==== a moving picture worn only on the face and the hands, where its first picture is drawn (they are painted into the
+    // skin's maps): it goes as a still, in full size, not as its frames
+    bool still = false;
     bool operator==(const WornPicture&) const = default;
 };
 // The fields of a profile text line.
@@ -677,8 +681,10 @@ inline std::vector<WornPicture> worn_pictures(std::string_view text) {
         if (f.size() != 10 || !f[8].starts_with(assets::local_cas_graphic_prefix) || !assets::is_local_cas_graphic(f[8])) continue;
         // (the deck's and the grip's too, user 2026-12-10: "Deck and grip pictures should be sent bro": a receiver draws the player's
         // own board, CasLiveSkater::board_for_puppet)
-        WornPicture p{picture_key(f[8], f[9]), std::string(f[8]), std::string(f[9])};
-        if (std::none_of(out.begin(), out.end(), [&](const WornPicture& o) { return o.key == p.key; })) out.push_back(std::move(p));
+        const bool still = (f[1] == "TattooFace" || f[1] == "TattooHand") && assets::is_local_cas_video(f[8]);
+        WornPicture p{picture_key(f[8], f[9]), std::string(f[8]), std::string(f[9]), still};
+        if (const auto had = std::find_if(out.begin(), out.end(), [&](const WornPicture& o) { return o.key == p.key; }); had != out.end()) had->still = had->still && still;
+        else out.push_back(std::move(p));
     }
     return out;
 }
@@ -706,7 +712,7 @@ inline std::optional<net::Bytes> make_picture_item(const WornPicture& p, std::st
     it.key = wire_text(p.reference.substr(assets::local_cas_graphic_prefix.size()), "_.-() ", items::MAX_STRING_KEY);
     it.slot = "CustomPicture";
     it.model = p.key;
-    if (!assets::is_local_cas_video(p.reference)) {
+    if (p.still || !assets::is_local_cas_video(p.reference)) {
         const auto sheet = assets::load_local_cas_graphic(p.reference, picture_page, picture_page);
         if (!sheet) { why = "it does not open"; return std::nullopt; }
         it.location = "still";
@@ -809,7 +815,7 @@ inline bool key_is_item(std::uint64_t key, const items::Item& item) {
 // What goes on between this game and the server for custom items in one game. Main thread (Session).
 class Exchange {
 public:
-    struct Local { std::uint64_t key = 0; items::Hash hash{}; std::shared_ptr<const net::Bytes> bytes; };
+    struct Local { std::uint64_t key = 0; items::Hash hash{}; std::shared_ptr<const net::Bytes> bytes; bool still = false; /* WornPicture::still it was made with */ };
     struct Ready { items::Hash hash{}; std::uint64_t key = 0; items::Item item; };
 
     // The cache's folder and the key its files are sealed with (none: received items are not kept on disk).

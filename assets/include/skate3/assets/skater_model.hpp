@@ -101,8 +101,10 @@ void mirror_model(SkaterModel&);
 // (R / G / B), 15 emissive.
 // ==== tattoos ==== (HOST) 16 / 17 a native part's tattoo ink / colour chart (cas_tattoo_chart: its other tattoos on the second-UV
 // square), bank words 15 / 19.
+// ==== face / hand tattoos ==== (HOST) 18 / 19 a native part's ink / colour chart on a window of its diffuse UVs (cas_ink_chart), bank words
+// 26 / 27 (the window: words 28 .. 31).
 struct MaterialMap { std::string material; std::uint32_t kind{}; SkateTexture texture; };
-inline constexpr std::uint32_t material_map_kind_max = 17;
+inline constexpr std::uint32_t material_map_kind_max = 19;
 inline constexpr std::uint32_t pbr_strip_magic = 0x42503353u; // "S3PB"
 inline constexpr std::uint32_t pbr_strip_words = 8;
 // ==== hex colours ==== (HOST) a part's whole-item tint (an item without a colour mask of its own: a pack item, a retail part that

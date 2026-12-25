@@ -150,6 +150,20 @@ void playout_tests() {
     check(worst < 0.03, "each frame's step is the frame's length at the sender's pace (worst " + std::to_string(worst * 100.0) + "% off)");
 }
 
+// The player's pictures a look sends: a moving one as a still only while nothing but the face and the hands wears it.
+void picture_tests() {
+    const auto line = [](const std::string& slot, const std::string& file) { return "stamp_png\t" + slot + "\t0\t0\t1\t0\t0\t0\tlocal-png:" + file + "\tr1\n"; };
+    const auto worn = [](const std::string& text) { return online_items::worn_pictures(text); };
+    const auto face = worn(line("TattooFace", "a.gif") + line("TattooHand", "a.gif"));
+    check(face.size() == 1 && face[0].still, "a GIF on the face and a hand goes once, as a still");
+    for (const auto& text : {line("TattooFace", "a.gif") + line("OuterTorso", "a.gif"), line("OuterTorso", "a.gif") + line("TattooFace", "a.gif")}) {
+        const auto both = worn(text);
+        check(both.size() == 1 && !both[0].still && both[0].key == face[0].key, "on a shirt too it goes moving, under the same key");
+    }
+    const auto two = worn(line("TattooFace", "a.gif") + line("GripGraphic", "b.gif") + line("TattooHand", "c.png"));
+    check(two.size() == 3 && two[0].still && !two[1].still && !two[2].still, "each picture for itself; a PNG is a still anyway");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -160,6 +174,7 @@ int main(int argc, char** argv) {
     try {
         playout_tests();
         item_cache();
+        picture_tests();
         auto bank = std::make_shared<anim::abin::Bank>(anim::abin::Bank::load(argv[1]));
         bank->validate_positional_parts();
         const auto pres = anim::AnimationFrames::from_banks(anim::AnimationBanks{{bank}, {"SkaterPresentationDB"}});

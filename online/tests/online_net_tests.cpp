@@ -1062,6 +1062,12 @@ void remote_looks() {
                                  "tint\tFaceHair_s2_goatee\t0.1,0.1,0.1\t0.1,0.1,0.1\n"
                                  "tint\tFaceBeard\t0.6,0.3,0.1\t0.6,0.3,0.1\n"; // (2026-12-10) the game's beard in its own colour
         check(checked_profile_text(face) == face, "the face hair lines are kept");
+        // ==== face / hand tattoos ==== as stamp lines of slots no part has, their last number the place: v.0.5.1 has this same check, so
+        // these exact lines may not change
+        const std::string ink = "select\tArm\t12\t12\nstamp\tTattooFace\t00000000deadbeef\t0.5\t4\t0.003\t-0.002\t3\n"
+                                "stamp\tTattooHand\t00000000deadbeef\t0\t6\t0\t1.5e-05\t0\n"
+                                "stamp_png\tTattooHand\tffffffffffffffff\t0\t6\t0\t0\t2\tlocal-png:mine.png\tmedia5:1:2\n";
+        check(checked_profile_text(ink) == ink, "the face and hand tattoo lines are kept as they are");
         const Bytes created = encode_skate3_look({Kind::Created, text});
         const auto look = decode_look(created);
         check(look.format == Format::Skate3 && look.skate3.kind == Kind::Created && look.skate3.text == kept, "a created skater's look round trip");

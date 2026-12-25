@@ -67,6 +67,7 @@ def test_marquee_props_and_item_codes(tmp_path: Path) -> None:
     ({"model": "skateboard"}, None, "image_file"),
     ({"image_file": "deck.png"}, None, "model"),
     ({"image_file": "missing.png", "model": "skateboard"}, None, "not in the package"),
+    ({"image_file": "deck.png", "model": "skateboard", "worn_image_file": "missing_worn.png"}, None, "worn_image_file"),
     ({"image_file": "../deck.png", "model": "skateboard"}, None, "inside the package"),
     ({"image_file": "deck.bmp", "model": "skateboard"}, None, ".png or .jpg"),
     ({"image_file": "deck.png", "model": "Skate Board!"}, None, "not an alias"),

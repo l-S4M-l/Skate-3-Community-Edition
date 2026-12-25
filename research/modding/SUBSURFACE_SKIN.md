@@ -50,7 +50,7 @@ tint (`host_sky_tint`) and the lamp light. All three changes sit around that.
    The sun's share is the retail day's sun (0.45) along `dynamic_sun`, shadowed by the static world-shadow map only (the
    light past the terminator is inside the skater's own shadow by definition, so the cascades would remove all of it).
    It is added before the sky tint, which then dims and colours it with the rest of the skater. The lamps' share is
-   added after their light. The skin colour is the diffuse map squared (`albedo`), scaled by the frame exposure.
+   added after their light. The skin colour is the diffuse map squared (`albedo`) times the face / hand tattoos' ink, scaled by the frame exposure.
    Both are added in the tone curve's input: `tone_out(host_tone_in(colour) + extra)`, `host_tone_in` being the curve's
    inverse below white, so a bright arm rolls off instead of clipping.
    The shading normal is half way between the normal map's and the surface's (scattering blurs fine detail).

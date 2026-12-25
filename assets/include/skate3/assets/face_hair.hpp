@@ -52,13 +52,17 @@ public:
     using Read = std::function<SkateTexture(std::uint64_t texture)>; // a decoded cas texture
     // The head material's maps with the look: `textures` (by channel) changed in place, the i_decal map returned. nullopt (nothing
     // changed) when the head or the art is not there. Thread-safe; what it takes from the art is kept.
+    // ==== face / hand tattoos ==== `painted` (also for an empty look): the beard and the brows the game painted into the head's diffuse, as
+    // `textures` is left: alpha = how much they cover the skin there (CasPartMaterialInput::painted_hair). Not set without any. The look's own
+    // hair is in the returned map, not here.
     std::optional<SkateTexture> apply(const CasDb& db, std::uint64_t model, std::uint64_t material, const FaceHairLook& look, const Read& read,
-                                      std::vector<std::pair<std::string, SkateTexture>>& textures);
+                                      std::vector<std::pair<std::string, SkateTexture>>& textures, std::optional<SkateTexture>* painted = nullptr);
 
 private:
     using Mask = std::vector<float>; // 512 x 512 coverage
     const Mask* art(const CasDb&, FaceHairArt, const std::string& from, const Read&);
     const Mask* style(const CasDb&, const FaceHairStyle&, const Read&);
+    const Mask* brows(const CasDb&, std::uint64_t model, const CasDbMaterial& worn, const Read&); // on the head's own map; Skate 1's too
     std::mutex mutex_;
     std::map<std::string, Mask> masks_;
 };

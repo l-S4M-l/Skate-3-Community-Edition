@@ -32,6 +32,7 @@ SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-p
   12 straight falls on the older sets end normally, where d5127991 closed the game. The user's test build `.TESTING BUILDS\Skate 3 Community Edition - Skate 1 and 2 Physics` is this one.
 - After it: 48f82127 with 8b6da70e (a foot on a thrown board counts; on foot his legs touch the board): 0 warnings, ctest 291 of 291, the 23 off-board rides as before.
 - Then eb587a78 with 0abf733f, 215459ef (moving objects) and 3bc35de4 (landing on a wall): ctest 291 of 291, 22 of the 24 off-board rides without a fall, the other two as before. Stock gate, demos and falls not repeated yet.
+- CE main e3889955 (playtest 451645, the face and hand tattoos) is joined: Edit Skater's Other Physics moved to rows 147 to 151 and menu 45, behind the tattoos' 136 to 146 and 42 to 44.
 - Getting off while rolling can end in a fall on Skate 2 (request 29: a foot on the board, a wheel down, 0.1 s after leaving it). Wispp's port does the same: 0 of 12 on a flat road, 7 of 32 at a wall and on a bank
   (`research/PHYSICS_THREE_GAMES_MEASURED.md`). How often ours does in the same rides is not measured yet.
 - Closed as no fault of the sets: the ordinary push is weaker than the mongo push (the port and stock too); a standing skater turns on a joint of two road triangles (stock too).
@@ -136,6 +137,57 @@ SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (202
 - The option in the running game passes every point (hidden, own profile, local server and test names only): `research/PHYSICS_SET_OPTION.md` "Checked in the running game".
 - Open, on every set: CE gives the score no movable objects, so a jump over a bin earns nothing (Skate 2 and Skate 3 give points for it).
 - State: committed on `s12-option` with `skate1-2-physics` ced70d74 merged in ; merged into `skate1-2-physics`, not pushed.
+PLAYTEST 451645 (2026-12-25, CE main 080ff7aa; user: "make sure all finished shi is in main, all upstream shi is in then make playtest").
+  Replaces 931377, which is on GitHub as V.0.5.2 (2026-12-24).
+- In since 931377: every entry below down to PLAYTEST 931377. Drifty's f00507de joined last (7eadebe0): both sides had added Edit Skater rows
+  133.. and menu 41; the custom textures keep theirs, the face and hand tattoos are rows 136 to 146 and menus 42 to 44. A placed texture that
+  changes together with a tattoo is a whole build (`CasLiveSkater::repaints`).
+- build-dist\playtest refreshed in place, signed (build-dist\sce-release-451645.sig). Notes since V.0.5.2: build-dist\discord-451645.md (two
+  messages). Not zipped, nothing pushed. Joins 0.3.9 and 0.3.8 servers; Wispp's released 0.3.9 has the same wire format as ours.
+- Checked: Release build of all targets 0 warnings, ctest 283 of 283 (-E world_query_candidate), launcher tests 317 of 317, the .sig against both exes, sign-in to a local
+  0.3.8 and a local 0.3.9 server.
+- NOT checked: this exe in a running game, a tattoo and a custom texture together by eye, two games together, the official server.
+FACE AND HAND TATTOOS IN EDIT SKATER (2026-12-25, branch `claude/face-hand-tattoos-44e19e` from f89f7352, worktree
+  face-hand-tattoos-44e19e, side session; user: "add face and hand tattooos pls"). research/CREATE_A_SKATER.md "Face and hand tattoos",
+  docs/MODDING.md.
+- Body Mods > Face Tattoo (forehead, cheeks, under the eyes) and Hand Tattoo (backs, knuckles), with the game's tattoos and the player's own
+  pictures; several a place, 16 in all. A close camera on the place; hat and glasses, or the top and gloves, come off while placing.
+- Painted by the skin's shape into charts on the diffuse UVs (assets/cas_surface_tattoo; map kinds 18 / 19, bank words 26 to 31): the second
+  UV the stamps use is unusable on heads and hands. Moving one, or a face slider, repaints its chart in place without a hitch or a rebuild.
+- HOST look choice: the skin's shine over the ink is dimmed (39 % less over the game's black), else black ink is grey on a dark face in the sun.
+- Kept in record.txt only (SKATER.P unchanged); sent as stamp lines of slots no part has, which older builds ignore. A look that would be too
+  long goes out without them. A GIF worn only there goes online as a still.
+- Fixed with it: deleting a picture in Custom Logos left its other tattoos on the skater. Every skater's shader is cheaper: two host rows are
+  only asked for where they can be (skin and clothes 2 to 37 % faster than before on an RTX 3070, hair 5 to 10 % slower, synthetic; the same
+  picture bit for bit).
+- Fixed on the same branch (ac11a53a, the user started it from a card): Lower Body Tattoo lost the colour picked for the pants, for good. All
+  targets without warnings, ctest 278 / 278 (ink_menu has every way out), and seen in the game: green pants, a leg, B, Finish: still green.
+- Checked: Release, all targets, no warnings; ctest 278 / 278 (new: cas_surface_tattoo, ink_menu, ink_live); v.0.5.1's, v.0.5.0's and
+  v.0.4.1's own look check, parser and skater builder with 1 and 16 lines: the same skater; skaters without these tattoos as before.
+- Seen in hidden runs, validation clean, on 355a5536 (before the finer charts, the shaped face and the shine): two local clients (a change is
+  followed, the build before this shows the normal skater), Finish, restart, Swap Skater, Party Play, both replay editors, demos, card photo,
+  riding by day and night with the Overhaul off and on.
+- Seen on the final build (7e725a28's exe): him and her, four skins, small / large face, the three bodies, sleeves, watch, beard, moustache,
+  glasses, cap, a small one on a finger, Overhaul off / on (light and dark); him, her and Skate 1 without tattoos: every pixel as f89f7352.
+- NOT checked: a real controller; gloves in the game (ink_menu only); game frame times (the shader was timed off-screen); riding, saving and
+  online on the final build (stopped on the user's word: "dont worry about crashes and stuff"); v.0.5.1's own exe online, a real network, the Skate 2 port online (by code: it gets none).
+- Known: GIFs / MP4s show their first frame; none in Performance Mode, on teammates or on pack characters; Finish in an older build drops them;
+  demos and replays carry no own pictures (as before); pulled out of the screens by an online game, the card photo shows the skater without what
+  was off (as the shirt already did).
+- Open: a small tattoo on a Skate 1 finger is a smudge; a huge one across the nose leaves a scrap of colour at the eye's inner corner; black
+  ink on a very dark, sunlit forehead is still greyer than on an arm.
+- Open, older: the Skate 1 body shows no arm tattoos; a demo's missing picture stays missing until
+  its cached skater is deleted; many own pictures online arrive slowly.
+- Play it: `.TESTING_BUILDS\face-hand-tattoos.bat` in the main checkout (own profile, offline).
+- State: on GitHub main (2026-12-25; user: "Yes, push it"), merged with 5d05895e (scuffed pack decks). In no playtest yet; the user has not
+  tried it yet.
+
+SCUFFED DECKS FOR COSMETICS PACKS (2026-12-25, branch `local/worn-pack-decks`; user: "can u make a dirty mode for when out of edit skater")
+- `worn_image_file` on a pack item (decks, wheels, shoes; docs/MODDING.md): Edit Skater shows `image_file`, the game rides the scuffed one,
+  as with the retail "_d" decks. It is the item's in-game twin, swapped by Correct (`Assembler::game_twin`). Online sends the clean item
+  (`without_worn_twins`).
+- Checked: custom_cosmetics test, launcher pack checks, a deck picked in Edit Skater and kickflipped at University (hidden runs).
+- Not checked: replays, a real online game, wheels and shoes in the game, the launcher tests that need `qtbot`.
 MIRRORED WORLD, A .SCE MOD (2026-12-23, branch `mirror-world` from CE main 0e7c24f8, worktree `.CLAUDE WORKSPACES\skate3-ce-mirror-world`; user:
   "make a mod that inverts the world the player chgaracter is still the same its just up is still up but left and right as switch world wise",
   then "make a sce mod btw")

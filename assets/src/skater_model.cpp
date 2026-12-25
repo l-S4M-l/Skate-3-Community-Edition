@@ -284,6 +284,7 @@ template <class Maps> static void attach_maps(SkaterModel& model, Maps& maps) { 
         std::array<std::uint32_t,6> native_textures{material.albedo,0,0,0,0,0};
         std::uint32_t pbr_strip=0,pbr_emissive=0; // ==== Custom Cosmetics PBR ==== kinds 11..15
         std::uint32_t tattoo_chart=0,tattoo_colour=0; // ==== tattoos ==== kinds 16 / 17
+        std::uint32_t skin_ink=0,skin_ink_colour=0; // ==== face / hand tattoos ==== kinds 18 / 19
         for (auto& m : maps) {
             if (m.material != material.name) continue;
             if (m.kind < 1 || m.kind > material_map_kind_max) continue;
@@ -299,7 +300,9 @@ template <class Maps> static void attach_maps(SkaterModel& model, Maps& maps) { 
             else if(m.kind==14)material.specular=id;
             else if(m.kind==15)pbr_emissive=id;
             else if(m.kind==16)tattoo_chart=id;
-            else tattoo_colour=id;
+            else if(m.kind==17)tattoo_colour=id;
+            else if(m.kind==18)skin_ink=id;
+            else if(m.kind==19)skin_ink_colour=id;
         }
         if(pbr_strip){ // the PBR strip: word 2 = the emissive map, word 3 = the strip itself (the shader rebases word 2 by them)
             auto& strip=model.textures[pbr_strip-1];
@@ -326,6 +329,7 @@ template <class Maps> static void attach_maps(SkaterModel& model, Maps& maps) { 
             for(unsigned i=0;i<6;++i)put(i,native_textures[i]);
             put(6,material.native_params);
             put(15,tattoo_chart);put(19,tattoo_colour); // ==== tattoos ==== native_bank_tattoo_word / _colour_word (cas_parts.hpp), 0 = none
+            put(26,skin_ink);put(27,skin_ink_colour); // ==== face / hand tattoos ==== native_bank_ink_word / _colour_word, 0 = none (the window, 28 .. 31, is the bank's own)
         }
     }
     if(model.native_frames) return; // original T/B streams must not be overwritten by UV reconstruction

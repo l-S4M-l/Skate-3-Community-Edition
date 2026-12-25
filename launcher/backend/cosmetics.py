@@ -356,6 +356,13 @@ def check_cosmetics(raw: dict[str, Any], names: Iterable[str], read: Callable[[s
         head = read(found)[:8]
         if not (head.startswith(b"\x89PNG\r\n\x1a\n") or head.startswith(b"\xff\xd8\xff")):
             raise ValidationError(f"{where}: {found} is not a PNG or JPEG image.")
+        worn = _text(entry, "worn_image_file", where) # ==== worn decks ==== the scuffed picture the game shows outside Edit Skater
+        if worn:
+            located = _pack_file(worn, files, where, "worn_image_file")
+            if located is None:
+                raise ValidationError(f"{where}: worn_image_file {worn!r} is not in the package (looked in mod/ and the root).")
+            if not read(located)[:8].startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
+                raise ValidationError(f"{where}: {located} is not a PNG or JPEG image.")
         if thumbnail and _pack_file(thumbnail, files, where, "thumbnail") is None:
             result.warnings.append(f"{where}: thumbnail {thumbnail!r} is not in the package; the image is shown instead.")
         key = (_text(entry, "id", where) or image).casefold() + "\n" + model
@@ -385,6 +392,8 @@ def check_cosmetics(raw: dict[str, Any], names: Iterable[str], read: Callable[[s
         if shading and shading not in ("pbr", "game"):
             raise ValidationError(f"{where}: \"shading\" must be \"pbr\" or \"game\".")
         pbr = bool(maps) if not shading else shading == "pbr"
+        if worn and (pbr or entry.get("mesh_file")):
+            raise ValidationError(f"{where}: \"worn_image_file\" is for an item with the game's shading, not PBR maps or its own mesh.")
         # ==== meshes ==== its own shape (always PBR: the game's maps fit only the game's model), a top's own torso skin, the game
         # item drawn under it ("base_under", or "base_under_material" picking one of its variants), cloth sway
         mesh = _mesh_file(entry, "mesh_file", files, read, where)

@@ -302,13 +302,22 @@ uint s3_host_light_register = 0u; // 0 = the bank's own (authored) direction
 vec3 s3_host_light_dir = vec3(0.0);
 #ifdef SKATE3_NATIVE_CHARACTER
 ivec2 s3_host_sun_colour_registers = ivec2(-1);
+// ==== face / hand tattoos ==== (HOST) the highlight's colour row and what is left of it over a tattoo (main(): the skin's shine on a
+// dark face turned black ink grey). A look choice of the host's: the arm tattoos keep the game's own.
+int s3_host_shine_register = -1;
+float s3_host_shine = 1.0;
 #endif
 vec4 s3_native_constant(uint id,int guest){
     if(s3_host_light_register!=0u&&uint(guest)+1u==s3_host_light_register)return vec4(s3_host_light_dir,0.0);
     vec4 value = s3_native_row(id,guest);
 #ifdef SKATE3_NATIVE_CHARACTER
-    if (any(equal(s3_host_sun_colour_registers, ivec2(guest))))
-        value.rgb *= s3_frame.host_sun_temperature.rgb;
+    // Asked only of the rows either can be (s3_native_lamp_registers' and the one before: a new row there goes in here too). `guest` is a
+    // literal in every program, so the other rows' tests are gone from the shader: a skater's pixel about 10 to 25 % cheaper (RTX 3070).
+    if (guest == 6 || guest == 7 || guest == 10 || guest == 11 || guest == 15 || guest == 16 || guest == 17) {
+        if (any(equal(s3_host_sun_colour_registers, ivec2(guest))))
+            value.rgb *= s3_frame.host_sun_temperature.rgb;
+        if (guest == s3_host_shine_register) value.rgb *= s3_host_shine;
+    }
 #endif
     return value;
 }
@@ -368,6 +377,19 @@ vec4 s3_stamp_texel(vec4 decal){return s3_host_stamp_outside?vec4(0.0):decal;}
 #define s3_decal_grad(image,p,dx,dy) s3_with_tattoos(s3_stamp_texel(textureGrad(image,(p).xy,dx,dy)))
 #define s3_decal_lod(image,p,lod) s3_with_tattoos(s3_stamp_texel(textureLod(image,(p).xy,lod)))
 #include "character_native.glsl"
+// ==== face / hand tattoos ==== (HOST) the part's skin ink chart (assets::cas_ink_chart; bank word 26: what it multiplies the skin by, 27:
+// the player's pictures' colours) at this fragment, `none` where there is no ink. It covers a window of the diffuse's UVs (words 28..31:
+// from, one over its size) with a clear margin; its footprint is the diffuse's, which main() takes outside every branch. (These words are
+// ink in a character's bank only: a world material's bank has others there.) Read again where it is wanted: kept across the program
+// switch it slowed every skater down, ink or none (up to 1.7 times a pixel's time with lamps and sun on, RTX 3070).
+vec4 s3_skin_ink(uint bank,int word,vec4 none){
+    const uint chart=s3_native_texture(bank,word);
+    if(chart==0u)return none;
+    const vec4 window=uintBitsToFloat(uvec4(s3_native_word(bank,28),s3_native_word(bank,29),s3_native_word(bank,30),s3_native_word(bank,31)));
+    const vec2 at=(uv-window.xy)*window.zw;
+    if(any(lessThanEqual(at,vec2(0.0)))||any(greaterThanEqual(at,vec2(1.0))))return none;
+    return textureGrad(sampler2D(textures[nonuniformEXT(chart)],samplers[0]),at,s3_uv_dx.xy*window.zw,s3_uv_dy.xy*window.zw);
+}
 #endif
 #endif
 #ifdef SKATE3_NATIVE_WORLD
@@ -2782,6 +2804,15 @@ void main() {
         s3_host_tattoos=s3_native_texture(m3.w,15);s3_host_tattoo_colours=s3_native_texture(m3.w,19); // ==== tattoos ==== the others' charts
         s3_host_tattoo_dx=dFdx(native_uv2);s3_host_tattoo_dy=dFdy(native_uv2);
         s3_uv_dx=dFdx(inputs[0]);s3_uv_dy=dFdy(inputs[0]);
+        // ==== face / hand tattoos ==== the ink goes into the diffuse's tint (every program squares its diffuse: the square root)
+        if(s3_native_word(m3.w,26)!=0u){
+            const vec3 ink=s3_skin_ink(m3.w,26,vec4(1.0)).rgb;
+            s3_host_diffuse_tint.rgb*=sqrt(ink);
+#ifdef SKATE3_NATIVE_LAMP_SPECULAR
+            s3_host_shine_register=s3_native_lamp_registers(s3_native_word(m3.w,7)).x;
+            s3_host_shine=1.0-0.6*(1.0-max(ink.r,max(ink.g,ink.b))); // (black ink: about 40 % less)
+#endif
+        }
         { const vec3 dx=dFdx(world_position),dy=dFdy(world_position),u=s3_frame.park_projected[0].xyz,v=s3_frame.park_projected[1].xyz;
           s3_projected_dx=vec2(dot(u,dx),dot(v,dx));s3_projected_dy=vec2(dot(u,dy),dot(v,dy)); }
         // SkaterPresEntity / CACPresEntity::Update 0x827823D8: `skatepark` while RenderMan+0x34786 (the world's IsSkatePark, the
@@ -2799,6 +2830,12 @@ void main() {
                                              :s3_native_character(m3.w,inputs);
         if(s3_host_tattoo_colours!=0u){ // ==== tattoos ==== the player's pictures among the others: their colours, as for the zone's own below
             const vec4 ink=textureGrad(sampler2D(textures[nonuniformEXT(s3_host_tattoo_colours)],samplers[0]),native_uv2,s3_host_tattoo_dx,s3_host_tattoo_dy);
+            const float ink_peak=max(ink.r,max(ink.g,ink.b));
+            const float brightness=clamp(max(result.r,max(result.g,result.b)),0.0,1.0);
+            if(ink_peak>0.0)result.rgb=mix(result.rgb,(ink.rgb/ink_peak)*brightness,ink.a);
+        }
+        if(s3_native_word(m3.w,27)!=0u){ // ==== face / hand tattoos ==== the player's pictures among them, the same way
+            const vec4 ink=s3_skin_ink(m3.w,27,vec4(0.0));
             const float ink_peak=max(ink.r,max(ink.g,ink.b));
             const float brightness=clamp(max(result.r,max(result.g,result.b)),0.0,1.0);
             if(ink_peak>0.0)result.rgb=mix(result.rgb,(ink.rgb/ink_peak)*brightness,ink.a);
@@ -3168,7 +3205,7 @@ void main() {
     if (host_skin) {
         const vec3 surface = gl_FrontFacing ? n : -n;
         host_skin_normal = m2.y != 0u ? normalize(mix(gl_FrontFacing ? char_n : -char_n, surface, 0.5)) : surface;
-        host_skin_colour = albedo.rgb * albedo.rgb * (exposure * uintBitsToFloat(pc.extra.z) * s3_frame.host_atmos.y);
+        host_skin_colour = albedo.rgb * albedo.rgb * s3_skin_ink(m3.w, 26, vec4(1.0)).rgb * (exposure * uintBitsToFloat(pc.extra.z) * s3_frame.host_atmos.y);
         const vec3 sun = host_source_colour(vec3(1.0, 0.95, 0.86), s3_frame.host_sun_temperature) *
                          (0.45 * host_world_shadow(world_position, surface));
         colour = tone_out(host_tone_in(colour) + host_skin_colour * sun * host_skin_response(host_skin_normal, to_camera, dynamic_sun, 0.0));

@@ -165,6 +165,16 @@ CasTattooChart cas_tattoo_chart(std::span<const CasStamp> tattoos);
 // ==== tattoos ==== native bank words 15 / 19: the part's tattoo ink / colour chart (material map kinds 16 / 17), 0 for none
 // (attach_material_maps).
 inline constexpr std::uint32_t native_bank_tattoo_word = 15, native_bank_tattoo_colour_word = 19;
+// ==== face / hand tattoos ==== (HOST, cas_surface_tattoo.hpp) a tattoo on the face (stamp.zone 5) or a hand (6) at that zone's place
+// `location`; stamp.placement = {rotate, scale, x, y} in the skin's own metres. Painted by the part's mesh into charts of a window of its
+// DIFFUSE UVs (material map kinds 18 ink / 19 colour): native bank words 26 / 27 (their textures, 0 = none) and 28 .. 31 (the window, floats).
+struct CasSurface;
+// `sheet`: when set it is the picture, and stamp.decal stays empty (one picture at several places is held once).
+struct CasSkinInk { CasStamp stamp; int location = 0; std::shared_ptr<const SkateTexture> sheet; };
+inline constexpr std::uint32_t native_bank_ink_word = 26, native_bank_ink_colour_word = 27, native_bank_ink_window_word = 28;
+// The bank words of CasInkChart::window as build_cas_part_material writes them: a shown skater's tattoo repainted in place (its charts
+// as MaterialMapPatch::image of kinds 18 / 19, these words of kind 4).
+std::vector<std::pair<std::uint32_t, std::uint32_t>> cas_ink_window_words(const std::array<float, 4>& window);
 struct CasPartMaterialInput {
     std::string slot;
     std::string shader_variant;                                    // CasPartGeometry::shader_variant
@@ -178,6 +188,11 @@ struct CasPartMaterialInput {
     // ==== face hair ==== (HOST, face_hair.hpp) cac_face's i_decal: laid over the tinted diffuse by its alpha, in linear RGB (i_params.z on)
     std::optional<SkateTexture> face_overlay;
     std::vector<CasStamp> tattoos; // ==== tattoos ==== (HOST) the part's other tattoos: its tattoo chart (cas_tattoo_chart, map kind 16)
+    // ==== face / hand tattoos ==== (HOST) the ones on this part and its mesh to paint them on (cas_ink_surface; both or nothing is drawn),
+    // and how much hair the diffuse has painted into it (FaceHairBuilder::apply's `painted`: no ink there)
+    std::vector<CasSkinInk> skin_ink;
+    std::shared_ptr<const CasSurface> surface;
+    std::optional<SkateTexture> painted_hair;
 };
 // ==== hex colours ==== (HOST) the bank words a tint sets on a part of this shader variant: i_modulateColor1 / 2 (the tint, or white
 // for none or a whole tint) and the whole-item tint word (0 unless whole). What build_cas_part_material writes for them, so the

@@ -78,7 +78,8 @@ textures belong in Git. Reconfigure after first generating the include: absent
 include builds retain approximate shading and report that state explicitly.
 
 S3MATX kinds 4–10 carry a 1064-word bit-preserving RGBA8 input bank and original
-textures. Header magic/size/required texture roles are validated. Attachment
+textures. The files the game writes also carry host kinds, among them 16 / 17 body tattoo charts (bank words 15 / 19) and
+18 / 19 face and hand tattoo charts (words 26 / 27, their window 28..31). Header magic/size/required texture roles are validated. Attachment
 patches local IDs; shader addressing rebases them after actor/board/world merges.
 Public synthetic tests cover exact equation rewrite/refusal, unknown inputs,
 required maps, raw channel preservation and scene texture rebasing.

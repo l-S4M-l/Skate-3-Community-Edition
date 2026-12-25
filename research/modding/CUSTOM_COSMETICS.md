@@ -168,6 +168,8 @@ An item is a retail model with the pack's image as its `diffuse` texture, added 
     tattoo lands on the crop's stomach (and a logo on a pack top lands where the base's would). custom_cosmetics_build_version 4
     rebuilds saved skaters with pack items. Checked: custom_cosmetics_tests "crop tattoo", hidden Edit Skater runs with ce_women
     (Crop and Cropped Off-Shoulder show the stomach tattoo below the hem).
+  - Hand tattoos (CREATE_A_SKATER.md "Face and hand tattoos") are painted on the game's own skin, never on a pack part. Edit Skater
+    takes gloves (a wrist item with its own mesh) and the top off while one is placed; worn, they hide it with the hand.
   - Blender: tools/blender/cosmetic_garments.py. `skate3_cosmetics_tool rig RIG.json MODEL...` writes the models composed on one
     skeleton (bones with bind matrices, weights, UVs, normals); `import` makes the armature + skinned meshes; `setup` writes
     one .blend per garment for modelling by hand (the body locked, the retail piece it replaces as a wireframe, a starting
