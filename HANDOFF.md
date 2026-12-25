@@ -27,17 +27,16 @@ SKATE 2'S AND SKATE 1'S TROUSERS NO LONGER CLIP AT THE WAIST, BELTS SIT ON THEM 
   skaters waist and u can see where the bottom of the torso is", "make sure the belts also move so that they fit on the skate 1 jeans", "i dont
   want the pants to spike out by the waist"). research/CREATE_A_SKATER.md "Waists".
 - All 94 pairs had it with a bare torso (Skate 1's end under the torso's edge, Skate 2's stand inside it), wide ones came out through shirts. Now, when the
-  skater is put together: the torso is tucked in, the waistband lined, trousers and belt pressed in under a top with a gentle outline below its hem,
-  a top that ends too high goes on down into them, a belt goes to the trousers' own waistband. Skate 3's trousers are untouched.
+  skater is put together: the belly (a bare torso's, or the one under a short top) goes into them and bends with them, a waistband narrower than the
+  body widens, under a top they are pressed in, never narrower than Skate 3's jeans or the leg; a belt goes to their own waistband as one flat ring;
+  shorts stay outside the thighs; Skate 2's pros' take the Body Shapes. Skate 3's trousers with Skate 3's clothes are untouched.
 - `foreign_cosmetics_build_version` 7: saved skaters in these clothes are built once again.
-- New ctest `waist_fit` (needs SKATE1_DATA / SKATE2_DATA, else skipped): 0 of 94 over its limit. 38 checks in `foreign_cosmetics`. The picture tool takes
-  several items, an angle and a clip per picture.
-- NOT checked: riding with cloth and a crash in the real game, a second PC online, saved skaters from an older build in a run (by code only), the
-  Skate 1 / 2 bodies and thin / fat in real pictures (by the tool only). A check by many helpers was stopped half way by the usage limit.
-- Open, not from this: Skate 2's open women's jackets (and MQ3 ai_skater_03's shirt) are see-through at the chest with any trousers.
-- State: LOCAL ONLY, not pushed (user's rule: a push needs their own words). Full build without compiler warnings; ctest 273 / 274 with
-  SKATE1_DATA / SKATE2_DATA set (online_places_retail fails with SKATE1_DATA set to the disc image, passes without; no file of it changed here), waist_fit
-  passes on its own; a hidden run of six outfits with --validation is clean. In no playtest yet; the user has not tried it in the game.
+- New ctest `waist_fit` (needs SKATE1_DATA / SKATE2_DATA, else skipped). It passed a build in which fresh eyes found faults on every pair: pictures decide.
+  The user asked for that check ("and quality check that too ion want fucky shit"): rounds by helpers who built none of it, every pair photographed.
+HANDOFFRESULT
+- Open, not from this: Skate 2's open women's jackets are see-through at the chest with any trousers: they ask for the undershirt "under open long
+  sleeve", women only have "under shortsleeve" (InnerCutType); MQ3 ai_skater_03's shirt too.
+HANDOFFSTATE
 
 MARQUEE ITEMS OF SKATE 2 AND SKATE 1 IN EDIT SKATER (2026-12-24, branch `claude/marquee-s1-s2-8cdaf8` from main 2a1ab563, worktree
   marquee-s1-s2-8cdaf8, side session; user: "with the skate 2 skate 2 dlc and the skate 1 stuff could u also port there marquee items

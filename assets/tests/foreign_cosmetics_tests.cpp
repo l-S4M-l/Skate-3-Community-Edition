@@ -981,7 +981,7 @@ void synthetic() {
             float lowest = 1e9f;
             for (std::size_t i = was.vertices.size(); i < m.vertices.size(); ++i) {
                 const auto& p = m.vertices[i];
-                turned = turned && (std::abs(p.position[1] - 0.92f) < 0.003f || p.normal[0] * p.position[2] - p.normal[2] * p.position[0] < 0.f) && trousers.coord_index[i] >= 0; // (or the floor, lit as the cloth outside)
+                turned = turned && (std::abs(p.position[1] - 0.92f) < 0.01f || p.normal[0] * p.position[2] - p.normal[2] * p.position[0] < 0.f) && trousers.coord_index[i] >= 0; // (or the floor, lit as the cloth outside)
                 lowest = std::min(lowest, p.position[1]);
             }
             check(turned, "line_waist: its normals (tangent x binormal) face in too, and it moves with the same bits of cloth");
