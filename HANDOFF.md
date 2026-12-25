@@ -28,8 +28,10 @@ PLAYTEST 463451 (2026-12-25, CE main ad7926b3; user: "add a weather mode thats l
   between Thunderstorm and Snow in the Weather row, 5 % of Random Weather. An older build reads it as Clear. research/modding/WEATHER.md.
 - build-dist\playtest refreshed in place, signed (build-dist\sce-release-463451.sig). Notes since V.0.5.2: build-dist\discord-463451.md. Not
   zipped, nothing pushed.
-- Checked: ctest weather_system and mods_builtin (the menu row, saving, Random Weather), launcher tests 319 of 319, the .sig against both exes, no build warnings.
-- NOT checked: Light Snow by eye in a running game; the full ctest with it (waits for the user to close the game).
+- Checked: full build, ctest 283 of 283, launcher tests 319 of 319, the .sig against both exes, no build warnings. Light Snow by eye in a hidden run of
+  the same code's dev exe (University spawn, saved as the menu saves it, intensity 10 and 5): flakes, grey sky, bare ground; at 5 few flakes show in a still.
+- After the pack: `--weather light_snow` drew After Rain (`set_weather_override` still stopped at kind 6). Test switch only, the menu was right; not in 463451.
+- NOT checked: Light Snow in the packed playtest exe itself, or in motion.
 PLAYTEST 912252 (2026-12-25, CE main 21332aeb; user: "can you add a loading bar in the launcher for the big files like the hd texture pack
   ... add that too the playtest"). Replaces 451645 (entry below); the game's code is the same, only the launcher changed.
 - Launcher: importing a mod that takes longer than half a second shows a window with what it is doing, MB done and a bar (`MainWindow.install_bar`;

@@ -495,7 +495,7 @@ void set_host_graphics(const HostGraphics& graphics) {
     publish();
 }
 void set_weather_override(std::optional<std::pair<int, float>> weather) {
-    if (weather) weather = std::pair{std::clamp(weather->first, 0, 6), std::clamp(weather->second, 0.1f, 1.f)};
+    if (weather) weather = std::pair{std::clamp(weather->first, 0, render::weather_kinds - 1), std::clamp(weather->second, 0.1f, 1.f)};
     weather_override() = weather;
     publish();
 }
