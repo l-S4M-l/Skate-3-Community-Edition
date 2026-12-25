@@ -39,7 +39,10 @@ MIRRORED WORLD, A .SCE MOD (2026-12-23, branch `mirror-world` from CE main 0e7c2
 - The two worlds' runs are not each other's exact reflection: TU3's goofy and regular differ a little, so a long line drifts apart.
 - Not covered: the Challenge Map's pictures are the normal ones; a .blend export writes the normal world and a mirrored skater.
 - Also: the switch on and off from the menu (the same spot, both ways); one picture each of Skate 1, Skate 2 and Skate It; ctest 279 / 279.
-- Not checked in the game: joining an online game with it on, custom maps, Party Play, challenges, the Replay Editor, which side sounds come from.
+- A mirrored demo or saved replay opened in the normal world asks first, goes to the mirrored map, and leaving it brings the normal world back
+  (checked with a demo; a saved replay takes the same way, not run).
+- Not checked in the game: joining an online game with it on, custom maps, Party Play, challenges, editing in the Replay Editor, which side
+  sounds come from.
 
 DRIFTY'S f89f7352 JOINED WITH THE LOCAL MAIN (2026-12-25, branch `drifty-dec25`; user: "Merge Drifty's")
 - In: the Skate 2 / Skate 1 marquee items, Quick Export and Save Demo in the replay editor, light cards without weather (entries below).
