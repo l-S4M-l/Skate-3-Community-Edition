@@ -90,7 +90,9 @@ inline Skate2LookOut build_skate2_look(const assets::CacRecordData& record, cons
         // the record's recipe can hold others (user 2026-11-29: "shirt is clipping" in a Skate 2 game: the recipe kept a tank
         // top's bare arms under a tee). When the recipe's parts are not the drawn ones, it is rebuilt from them as Edit
         // Skater's Finish builds one (build_cac_recipe); a part the database lacks (a DLC part) keeps the record's.
-        const auto drawn = CasLiveSkater::parse(profile_text);
+        auto drawn = CasLiveSkater::parse(profile_text);
+        // ==== multi-select ==== a Skate 2 recipe holds one part of a slot: the ones worn beside it ("Accessory_1") are not Skate 2's
+        std::erase_if(drawn.parts, [](const auto& p) { return p.slot.find('_') != std::string::npos; });
         const auto sources = assets::cas_sources();
         if (!sources) throw std::runtime_error("this game's character archives are not open");
         std::vector<std::uint8_t> recipe = record.recipe;

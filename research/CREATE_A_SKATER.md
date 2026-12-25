@@ -846,6 +846,45 @@ the Props row (create_skater.cpp option 123). Test: `skate3_foreign_cosmetics_te
 - Not done / known: marquee hair has no hat-hair twin (it is pressed in under the hat instead: "A marquee cut under a hat" below); LEFT_PROP has no item; a man's prop on a woman sits in her hand by her bind
   (not pictured); the props do not animate (no TU3 clip holds them on the riding skater).
 
+## Marquee items of Skate 2 and Skate 1 (HOST, 2026-12-24; user: "with the skate 2 skate 2 dlc and the skate 1 stuff could u also port there marquee items into the game pls")
+What is in the files, the counts and the per-character names: `research/MARQUEE_SKATE2_SKATE1.md`. The Skate 2 DLC packs hold no
+characters or models. Built on the Skate 3 marquee code (`open_marquee_cas(..., source, game_big)`), from each game's own
+`data/content/marquee.big`:
+- Ids carry that game's marker (0x5332 / 0x5331), mixed with a hash of the recipe and part, so a player without the game's files, an
+  older build and the Skate 2 port all take them as that game's items and show the slot's default (`default_unloaded_foreign`;
+  online to the port: `record_text_without(..., 6 | 8)`). Their files are read under `data/s2mq/` / `data/s1mq/` so nothing collides
+  with Skate 3's names. `Part::marquee` marks them; the Y filter shows them only with the game's row and the Marquee row on.
+- Skate 1's "Leg" is a whole outfit welded together: `cut_marquee_piece` takes the pants, shoes and cap out by connected pieces.
+  Its haircuts with a welded cap are split by mesh. A further material of an outfit is a shoe-only picture (Chris Cole's black and
+  white pair): left out, it painted shoes over the pants.
+- Cloth: the same ROPA effects, from the game's `data/big/ropa2.big` (Skate 2's key is the model header's id; a Skate 1 part file has
+  no header: the first 8-aligned value in its first 4 KB that names an effect). Only parts whose own material was cloth. Found for
+  12 of 12 Skate 2 cloth parts and 28 of 29 Skate 1 ones.
+- Tops are fitted with their layers moving together, as Skate 3's marquee tops, except Skate 2's three one-layer tees
+  (`ai_skater_03/04/05__shirt`): that way's averaging left the back of the jeans through them.
+- Left out by a fixed list (`marquee_repeats.hpp`, with the reason in the log): items found wrong when every one was photographed
+  from the front, side and back. Mostly Skate 1's haircuts: Skate 1 painted them on the pro's own head, so the mesh alone is bald or
+  see-through.
+- Menu pictures: `assets/art/marquee_cas_icons/s2_*.png`, `s1_*.png` (`tools/render_skate1_icons.py --set marquee`).
+- Worn on Skate 3's skater (2026-12-24, every item photographed and looked at by several reviewers), all for these two games' items only:
+  - Hair: those games painted hair on each pro's scalp. The strands are lifted off the scalp worn (`lift_hair_off_scalp`) and a scalp in the
+    cut's own hair put under them (`add_scalp_layer`, `hair_scalp_patch`), when the skater is put together. SKATE3_NO_SCALP=1: without.
+  - Hats: any hair under them is pressed in (`fit_hair_under_hat`; Skate 3's own hat hair came through the back of their bands).
+  - Trousers: a waist lower than Skate 3's is brought up to it (`raise_waist`: 4 - 11 cm on ten pairs), the back of the hem kept outside the
+    shoes worn (`hem_over_shoes`).
+  - Tops open over nothing (`kOpenTops`) are worn over Skate 3's undershirt. A short sleeve gets the bicep arms even when its character's own
+    arm part is his hands only (Skate 2's Danny Way).
+  - Skate 1's boards: their specular and detail maps are laid out for Skate 3's deck like the picture (left as they were, the atlas's trucks
+    and wheels shone through the graphic).
+- The cloth effects are read on the worker that builds the skater, outside the lock the frame takes; the four archives are opened without
+  reading every entry (`BigArchive(path, false)`).
+- Without that game's files: a demo's skater wears the slots' default items (`CasSession::profile_text_here`), Quick Change leaves the item in
+  the save (`record_to_save`), a stacked ring / prop whose first one is missing moves up. Online: the undershirt's material counts too, and a
+  marquee haircut's stand-in is sent with its colour (behind the "without" lines, so an older build colours it).
+- SKATE3_MARQUEE_LEFT_OUT=1 lists the items left out too; SKATE3_PREVIEW_BODY=skate2|skate1 photographs on that body.
+- Not done: Skate 3's own marquee haircuts show the scalp the same way (Chris Cole, Coach Frank); Skate 3's own marquee clothes still do not move (their cloth effects are in `miscload.big`; the flag is off for source
+  marquee); the Skate 1 haircuts left out could come back with a painted-scalp layer (`add_scalp_layer`, not solved).
+
 ## A marquee cut under a hat (HOST, 2026-12-21; user: "is it possible to use the same deforming target the backpack uses to stick the mesh
 to the body to get like the skate 1/2 MQ hair to always go under the hat", then "build it")
 

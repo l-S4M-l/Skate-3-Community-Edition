@@ -2435,9 +2435,52 @@ public:
         replay::Pad pad{};
         if(render_over_editor_&&!(options_&&options_->is_open()))render_over_editor_=false;
         if(has_pad&&!render_over_editor_)pad={g.wButtons,g.bLeftTrigger,g.bRightTrigger,g.sThumbLX,g.sThumbLY,g.sThumbRX,g.sThumbRY};
+        if(!render_over_editor_)replay_keys(viewer,pad,has_pad);
         replay_editor_.covered=render_over_editor_; // ==== replay studio ==== Render Video's settings over the Advanced Editor
         if(replay_editor_.frame(viewer,pad,seconds,replay_trace_)&&pause_fe->active())pause_fe->toggle(); // Flow 145
     }
+    // ==== quick export ==== the regular editor reads the pad only. Over its popups (and an export) the keyboard works too: Enter is A,
+    // Esc is B, the arrows the D-pad; with no pad at all the same outside them, X opening its menu, and the mouse's presses come here.
+    bool replay_popup_up()const{
+        return (replay_editor_.popup&&replay_editor_.popup->is_open())||(replay_editor_.help&&replay_editor_.help->is_open())
+               ||(replay_editor_.screen&&replay_editor_.screen->exporting());
+    }
+    void replay_keys(DebugViewer& viewer,replay::Pad& pad,bool has_pad){
+        if(!replay_editor_.screen||replay_editor_.studio_active()||replay_naming()||(has_pad&&!replay_popup_up()))return;
+        if(viewer.key_down(VK_RETURN))pad.buttons&=static_cast<WORD>(~XINPUT_GAMEPAD_START); // (a Keyboard pad's Enter is its Start)
+        static constexpr std::pair<int,WORD> keys[]{{VK_RETURN,XINPUT_GAMEPAD_A},{VK_ESCAPE,XINPUT_GAMEPAD_B},{VK_UP,XINPUT_GAMEPAD_DPAD_UP},
+            {VK_DOWN,XINPUT_GAMEPAD_DPAD_DOWN},{VK_LEFT,XINPUT_GAMEPAD_DPAD_LEFT},{VK_RIGHT,XINPUT_GAMEPAD_DPAD_RIGHT},{'X',XINPUT_GAMEPAD_X}};
+        for(const auto& [key,bit]:keys)if(viewer.key_down(key)||viewer.key_pressed(key))pad.buttons|=bit;
+        if(!has_pad)pad.buttons|=take_mouse_pad();
+    }
+    // What the screen and the video show while the regular editor exports: the video has what playing the clip shows (the HUD, the
+    // controller overlay), never a menu; how far it is goes over the window only, so it is on screen and not in the file.
+    void quick_export_picture(DebugViewer& viewer,std::size_t hud_vertices,std::size_t hud_batches,bool editor_hud){
+        const auto* const editor=replay_editor_.screen;
+        if(!editor||!editor->exporting()){if(std::exchange(export_overlay_,false))viewer.set_window_layout(std::nullopt,{},{},{});return;}
+        if(!controller_only_){ // (a controller-only video is that already)
+            pause_vertices.resize(std::min(pause_vertices.size(),editor_hud?hud_vertices:0));
+            pause_batches.resize(std::min(pause_batches.size(),editor_hud?hud_batches:0));
+            draw_controller_cam();}
+        const auto screen=assets::apt_screen();
+        if(!screen.width||!screen.height)return;
+        const auto first=pause_vertices.size(),first_batch=pause_batches.size();
+        const float middle=360.f*screen.width/screen.height;
+        const auto centred=[&](const std::string& text,float top,float height){draw_hud_label(text,middle-hud_label_width(text,height)*.5f,top,height,true);};
+        centred("Exporting video... "+std::to_string(static_cast<int>(editor->export_progress()*100.0))+" %",628.f,24.f);
+        draw_hud_bar(middle-160.f,660.f,320.f,6.f,static_cast<float>(editor->export_progress()));
+        centred("B / Esc cancels",674.f,17.f);
+        std::vector<render::UiVertex> v(pause_vertices.begin()+static_cast<std::ptrdiff_t>(first),pause_vertices.end());
+        std::vector<render::UiBatch> b(pause_batches.begin()+static_cast<std::ptrdiff_t>(first_batch),pause_batches.end());
+        for(auto& batch:b)batch.first_vertex-=static_cast<std::uint32_t>(first);
+        pause_vertices.resize(first);pause_batches.resize(first_batch);
+        if(const auto window=viewer.mouse_input().window_size;window[0]>0.f&&window[1]>0.f){ // (the window's shape, not the picture's)
+            const float squeeze=(static_cast<float>(screen.width)/screen.height)/(window[0]/window[1]);
+            for(auto& vertex:v)vertex.position[0]*=squeeze;}
+        viewer.set_window_layout(std::array<float,4>{0.f,0.f,1.f,1.f},std::move(v),std::move(b),{0.f,0.f,0.f,1.f});
+        export_overlay_=true;
+    }
+    bool export_overlay_=false;
     bool replay_trace_=false; // --replay-trace: one line per presented editor frame
 
     // ==== pause submenus ==== On Screen Help feeds: the Manual Meter per game frame (balance = -right stick Y).
@@ -2814,11 +2857,15 @@ public:
     // ready screen and popups, Free Play's options): its clicks become pad presses (take_mouse_pad), one every other frame.
     void menu_mouse(std::optional<std::array<float,2>> at,bool left,bool right,float wheel,bool pad_menu=false){
         const bool fe=pause_fe->active();
-        pad_menu=!fe&&(pad_menu||(party_start_&&party_start_->is_open())||(throwdown_results_&&throwdown_results_->is_open())||(end_popup_&&end_popup_->is_open())
-                      ||reward_summary_active()||milestone_unlock_active()||teammate_unlock_active()||freeskate_open());
+        // ==== quick export ==== the regular replay editor reads the pad: over its popups (and an export: right click cancels) the mouse
+        // works them; otherwise only a click on a button prompt's picture counts (X: its menu)
+        const bool editor=replay_active()&&!render_over_editor_&&replay_editor_.screen&&!replay_editor_.studio_active();
+        const bool prompts_only=editor&&!replay_popup_up();
+        pad_menu=editor||(!fe&&(pad_menu||(party_start_&&party_start_->is_open())||(throwdown_results_&&throwdown_results_->is_open())||(end_popup_&&end_popup_->is_open())
+                      ||reward_summary_active()||milestone_unlock_active()||teammate_unlock_active()||freeskate_open()));
         std::optional<std::array<float,2>> clip;
         if(at)clip=std::array{2.f*(*at)[0]/ui_width()-1.f,(*at)[1]/360.f-1.f};
-        if((!fe&&!pad_menu)||typing()||mods_layout_.shown||random_picker_.open||pb_.is_open()||(replay_active()&&!render_over_editor_)||(cas_open()&&create_skater_->pointer_on_slider())){ // (Edit Skater's colour bars: its own)
+        if((!fe&&!pad_menu)||typing()||mods_layout_.shown||random_picker_.open||pb_.is_open()||(replay_active()&&!render_over_editor_&&!editor)||(cas_open()&&create_skater_->pointer_on_slider())){ // (Edit Skater's colour bars: its own)
             menu_mouse_.reset(clip,left,right);return;}
         if(button_letters_for_!=fe_images.size()){button_letters_for_=fe_images.size();button_letters_.clear(); // a button picture's slot -> its name ("A", "R_Bumper" ...)
             for(const auto& [name,image]:fe_images)if(name.starts_with("button_")&&name.ends_with(".Texture"))button_letters_[image.slot]=name.substr(7,name.size()-15);}
@@ -2837,7 +2884,11 @@ public:
                 break;}
             }
             std::cout<<"MENU_MOUSE "<<static_cast<int>(o.act)<<(o.button.empty()?"":" "+o.button)<<" x"<<o.count<<(in?"":" (no pad button for it)")<<(pad_menu?" (pad)":"")<<'\n';
-            if(!in)continue;
+            if(!in||(prompts_only&&o.act!=A::button))continue;
+            if(editor&&!prompts_only&&!replay_editor_.screen->exporting()){ // ==== quick export ==== its popup / help takes the mouse as it is: taps sent as pad presses get lost between the pad's 60 Hz ticks
+                assets::FeScreen* const top=replay_editor_.popup&&replay_editor_.popup->is_open()?static_cast<assets::FeScreen*>(replay_editor_.popup.get()):replay_editor_.help.get();
+                for(int i=0;i<o.count&&top&&top->is_open();++i)if(top->input(*in)&&*in==K::back)top->close();
+                continue;}
             if(!pad_menu){for(int i=0;i<o.count;++i)input(*in);continue;}
             static const std::map<K,WORD> pad{{K::up,XINPUT_GAMEPAD_DPAD_UP},{K::down,XINPUT_GAMEPAD_DPAD_DOWN},{K::left,XINPUT_GAMEPAD_DPAD_LEFT},
                 {K::right,XINPUT_GAMEPAD_DPAD_RIGHT},{K::select,XINPUT_GAMEPAD_A},{K::back,XINPUT_GAMEPAD_B},{K::option,XINPUT_GAMEPAD_X},
@@ -2876,6 +2927,7 @@ public:
     // are the FE input events the crossbar and challenge map states handle.
     void frame(DebugViewer& viewer, WORD buttons, double dt) {
         using assets::FeInput;
+        if(replay_editor_.screen&&replay_editor_.screen->exporting())dt=replay_editor_.screen->export_step(); // ==== quick export ==== the HUD at the video's pace
         log_crossbar_rows(); // ==== pause menu ==== test aid SKATE3_CROSSBAR_ROWS=1
         if(update_custom_fonts())upload(viewer); // ==== Custom Font ==== a new font's atlases into the UI texture table
         if(update_hud_style())upload(viewer); // ==== HUD Style ==== another game's HUD (its textures into the UI table)
@@ -3052,7 +3104,7 @@ public:
         if(hud_objective&&!hud_off&&!editor_hud&&!loading_outro){hud_objective->update(dt);hud_objective->render(pause_vertices,pause_batches);} // original bottom-right challenge objective card
         if(hud_distance&&!hud_off&&!editor_hud&&!loading_outro){hud_distance->update(dt);hud_distance->render(pause_vertices,pause_batches);} // original distance meter movie
         if(hud_timer_&&!hud_off&&!loading_outro){hud_timer_->update(dt);hud_timer_->render(pause_vertices,pause_batches);} // original challenge timer movie
-        if(rec_dot_&&rec_time_&&!loading_outro){ // ==== demo files v2 ==== the recording marker (over menus too: the recording goes on)
+        if(rec_dot_&&rec_time_&&!loading_outro&&!(replay_editor_.screen&&replay_editor_.screen->exporting())){ // ==== demo files v2 ==== the recording marker (over menus too: the recording goes on; not in a Quick Export)
             rec_dot_->update(dt);rec_dot_->render(pause_vertices,pause_batches);rec_time_->update(dt);rec_time_->render(pause_vertices,pause_batches);}
         if(hud_leaderboard_&&!hud_off&&!loading_outro){hud_leaderboard_->update(dt);hud_leaderboard_->render(pause_vertices,pause_batches);} // ==== Party Play ==== leaderboard
         if(contest_leaderboard_&&!hud_off&&!editor_hud&&!loading_outro){contest_leaderboard_->update(dt);contest_leaderboard_->render(pause_vertices,pause_batches);} // ==== career story ==== the standings box
@@ -3320,6 +3372,7 @@ public:
             if (!photo_label.empty()) draw_hud_label(photo_label, 22.f, options_ && options_->fps_counter() ? 54.f : 18.f, 24.f, true);
         }
         if(controller_only_){pause_vertices.clear();pause_batches.clear();draw_controller_cam();} // ==== controller cam ==== a video with no HUD
+        quick_export_picture(viewer,hud_vertices,hud_batches,editor_hud); // ==== quick export ====
         viewer.set_ui_frame(pause_vertices,pause_batches);
         const auto& fe_blur=pause_fe->blur();
         render::ScreenBlur screen_blur;
