@@ -205,9 +205,13 @@ endif()
 # From the source folder: the finder looks for "skate 2 data" in the folders above.
 add_executable(skate3_set_graphs_tests set_graphs_tests.cpp)
 target_link_libraries(skate3_set_graphs_tests PRIVATE skate3_anim_host skate3_assets)
+add_executable(skate3_skate2_camera_graph_tests skate2_camera_graph_tests.cpp)
+target_link_libraries(skate3_skate2_camera_graph_tests PRIVATE skate3_core skate3_anim_host skate3_assets)
 if(SKATE3_RETAIL_CACHE_DIR)
   add_dependencies(skate3_set_graphs_tests skate3_retail_cache_tests)
   add_test(NAME set_graphs COMMAND skate3_set_graphs_tests "${SKATE3_RETAIL_CACHE_DIR}/stock" "${SKATE3_RETAIL_DATA_DIR}"
+           WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+  add_test(NAME skate2_camera_graph COMMAND skate3_skate2_camera_graph_tests "${SKATE3_RETAIL_CACHE_DIR}-skate2/camera.s3cam"
            WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 endif()
 add_executable(skate3_grain_player_tests grain_player_tests.cpp)

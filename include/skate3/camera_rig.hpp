@@ -98,6 +98,12 @@ struct CameraSubject {
     // ledge side from those and the deck velocity (`velocity`, SkateboardMotion +80 = Subject+256) when a grind starts.
     bool grinding = false, grind_ledge = false;
     CamVec grind_direction{1, 0, 0}, grind_high_side{};
+    // ==== skate 1 / 2 physics ==== what only Skate 2's camera reads (set_skate2; research/SKATE2_PHYSICS.md "Camera"). With root_valid:
+    // root_position = the effective skeleton root's place (`board` is the deck there), hips_look = the hips bone's X axis, ground_point =
+    // the last ground under the board, grind_target = the grind's camera point. on_foot = Skate 2's IsOffboard states (not moving an
+    // object, not the jump on the spot), runout = SkaterIsRunningOut (`running_out` is getting on or off the board).
+    CamVec root_position{}, hips_look{0, 0, 1}, ground_point{}, grind_target{};
+    bool ground_animation = false, ground_trick = false, on_foot = false, runout = false;
 };
 
 // ==== camera ==== no SlowMotionController: TU3's Low graph slows the game clock in Air.MegaParkAirBugFix (Begin 82BB1DD8 / Update
@@ -159,6 +165,10 @@ struct CameraSettings {
     // camera/freecam FreeCamElevationOffset / FreeCamElevationSpeed / FreeCamHeadingOffset / FreeCamHeadingSpeed
     // (GameCameraParameters 936 / 944 / 948 / 956, ReadAttribs 8252F6E4..F728; camera_compass.hpp update_free_cam).
     float free_cam_elevation_offset = 0, free_cam_elevation_speed = 0, free_cam_heading_offset = 0, free_cam_heading_speed = 0;
+    // ==== skate 1 / 2 physics ==== read by Skate 2's camera only: the lag times, the drop predictor's curves and limits, the grind's shake.
+    CameraPointGraph8 drop_smoothing_curve, drop_incline_curve, drop_elevation_curve;
+    float latch_duration = 1, input_duration = 1, shake_grind = 0;
+    float drop_tracker_speed = 0, drop_tracker_smoothing = 0, drop_tracker_accel = 0, drop_min_depth = 0, drop_min_velocity = 0, drop_elevation = 0;
 };
 struct CameraProfile {
     std::unordered_map<std::string, ShotDefinition> shots;
@@ -170,12 +180,28 @@ struct CameraProfile {
 struct CameraHit { float fraction = 0.f; CamVec position{}, normal{}; };
 using CameraCollisionFn = std::function<std::optional<CameraHit>(const CamVec& start, const CamVec& end, float radius)>;
 
+// ==== skate 1 / 2 physics ==== the values Skate 2's camera graph compares (by its condition names; angles in degrees except the frontside
+// angle) and the shot it answers with (in / out: transitionIn / transitionOut, negative = none given).
+struct CameraGraphFacts {
+    unsigned camera_type = 0;
+    bool wiping_out = false, running_out = false, air_offboard = false, offboard = false, hippy_jump = false, skitching = false, moving_object = false;
+    bool reentry = false, on_ground = false, grinding = false, was_grinding = false, ledge_left = false, ledge_right = false;
+    bool handplant = false, footplant = false, boneless = false, on_road = false, manual = false, preparing_to_jump = false;
+    float height_distance_ratio = 0, max_height = 0, landing_height = 0, air_time = 0, transfer_angle = 0, frontside_angle = 0, launch_incline = 0;
+    float grind_incline = 0, subject_speed = 0, centred_time = 0;
+    std::string previous_shot;
+};
+struct CameraGraphChoice { std::string state, shot; float in = -1.f, out = -1.f; };
+using CameraGraphFn = std::function<CameraGraphChoice(const CameraGraphFacts&)>;
+
 class CameraRig {
 public:
     explicit CameraRig(CameraProfile profile);
     ~CameraRig();
     CameraRig(CameraRig&&) noexcept;
     void update(const CameraSubject&, float dt = 1.f / 60.f);
+    // ==== skate 1 / 2 physics ==== from here on this is Skate 2's camera (its rules on its own profile and graph). Never called: Skate 3's.
+    void set_skate2(CameraGraphFn graph);
     // Stock .shk samples (index 0 = normal camera, 1 = variant): eight floats per record. Without samples the camera does not shake.
     void set_shake_samples(int index, const std::vector<std::array<float, 8>>& rows);
     bool load_shake_file(int index, const std::filesystem::path&);
@@ -202,6 +228,7 @@ public:
     std::string shot() const;
     std::string describe() const;
 private:
+    friend struct Skate2CameraTest; // tests/skate2_camera_tests.cpp
     struct Impl;
     std::unique_ptr<Impl> impl_;
     CameraView view_;

@@ -32,6 +32,20 @@ SKATE 1 PHYSICS: SKATE 1'S OWN CAMERA, AND NOBODY GETS OFF THE BOARD THERE; NOT 
 - NOT checked: no stock gate, no game run. The log must say `Camera: Skate 1's own`; with
   `--camera-trace 30` the lines begin with `CAMERA1` and name the shot and the graph's state.
 - State: committed on `s12-skate1`, not merged, not pushed.
+SKATE 2 PHYSICS: SKATE 2'S OWN CAMERA; NOT BUILT INTO A GAME YET (2026-12-25, branch `s12-data`, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-data`;
+  user: "when i say like physics i mean off board and camera not just like how the game works"; the coordinating session merges)
+- With Physics on Skate 2 the camera runs Skate 2's own shot graphs (Low and High), shots, numbers and rules, from the player's copy. Skate 3 and Skate 1 are unchanged, no new
+  option. Rules side by side, proof, host differences and OPEN points: `research/SKATE2_PHYSICS.md` "Camera". Code: the "skate 2" parts of `src/camera_rig.cpp`,
+  `tools/deck_viewer/skate2_camera_graph.hpp`, a few marked lines in `main.cpp`.
+- The six camera settings Skate 2 does not have are settled (`physics_data.cpp`, "physics-data 3": the Skate 2 cache is made again by itself).
+- Checked: Skate 2's own machine code beside ours (rig 80,000 ticks, the other parts 114,000), equal but for rounding; stock Skate 3's rig before and after on 120,000 made-up ticks, with
+  and without the Realistic Mod, bit for bit; the tests `skate2_camera_rules`, `skate2_camera_graph`, `camera_rig_retail_profile` and `physics_data` compiled alone and run.
+- NOT checked: no full build, no ctest, no stock gate, no game run, no demo played back; `camera_rig_vs_rust` (its private files are not here); Skate 1's half of `physics_data`
+  (no copy found from here; none of its rows changed).
+- A run on skate2 must print "Camera: Skate 2's rules". Look at: Low and High on the ground, in the air, in a grind; the camera against a wall (in at once, out slowly);
+  a drop ahead (it rises); a teleport (one clean cut); a fall; on foot. A demo must validate.
+- Next: s12-skate2 adds its walking states to `on_foot` in `main.cpp` `camera_tick` (notes folder, `s12-camera-walking.md`).
+- State: committed on `s12-data`, not merged, not pushed.
 DRIFTY'S f89f7352 JOINED WITH THE LOCAL MAIN (2026-12-25, branch `drifty-dec25`; user: "Merge Drifty's")
 - In: the Skate 2 / Skate 1 marquee items, Quick Export and Save Demo in the replay editor, light cards without weather (entries below).
 - Where both sides met: the replay menu lists Quick Export / Save Demo over the rows that step in place; Save Demo's file holds its sound as

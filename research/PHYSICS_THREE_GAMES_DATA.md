@@ -718,6 +718,8 @@ Every value both games have goes over as it is. For the rest, `tools/retail_cach
 | both | `physics_manual` | `BrakeTiltAngle` | the game's own `physics_manual/default.MaxTiltAngle` | S1 CalcManualEffect, S2 manual effect: braking keeps the angle |
 | both | `physics_slide` | `Hash_DE162591FD9D91D7` | 0 | S1 slideground.cpp, S2 slide ground: the stick turns the slide as it is |
 | both | `physics_slide` | `Hash_91282E2CC4252731`, `Hash_02AD93E5ABA231D2` | 0 | S1 toolkit.cpp, S2 slide ground: no second slide force |
+| Skate 2 | `camera_shots` | `Hash_D70C95EDC16A7DFC` | 0 | S2 WriteToShot reads nine reference weights, not this tenth |
+| Skate 2 | `camera_shots` | `OptionAvoidanceOverride` | 0 | S2 WriteToShot: no shot of its own turns the avoidance off |
 | both | `physics_wipeout` | `Hash_4F08D9BAE6831524` | built from the older game's numbers | S1 physicswipeout.cpp, S2 air bad landing |
 | Skate 1 | `physics_airstates` | `MaxHeadingAdjustVsUpY` | the game's own `physics_airstates/default.MaxHeadingAdjustAngle` | S1 knownair.cpp: one limit on every slope |
 | Skate 1 | `physics_animation` | `HookSoftDmp` | worked out from the spring | S1 physicsskeletondrives.cpp HookSetLinearSoftHips |
@@ -751,7 +753,8 @@ Every value both games have goes over as it is. For the rest, `tools/retail_cach
 | Skate 2 | `physics_bodyspin` | `Hash_3974F0228331EB22`, `Hash_BEA30B5DC6AFF26A`, `Hash_D7C6855B7814D048` | as it is | EasyBodySpins' curve, and that is off |
 | Skate 2 | `physics_footplantmanager` | `Hash_8EFBEFBEA4F7E70E` | as it is | nothing in CE reads it |
 | Skate 2 | `physics_skatecontroller` | `Hash_5DD7F2ABBCFD9C78` | as it is | nothing in CE reads it |
-| Skate 2 | `camera_shots` | records it lacks | as it is | shots of things Skate 2 has not |
+| Skate 2 | `camera_shots` | records it lacks (40 shots) | as it is | Skate 2's camera graphs never name them |
+| Skate 2 | `camera_tracker` | `FastSpeedClamp`, `Hash_E2D9D0FAAB8CB7F3`, `FastAccelerationClampMax` | as it is | nothing in CE reads it |
 | Skate 1 | `physics_biped` | the whole class | as it is | Skate 1 never leaves the board |
 | Skate 1 | `physics_state_offboard` | the whole class | as it is | Skate 1 never leaves the board |
 | Skate 1 | `physics_state_offboard_air` | the whole class | as it is | Skate 1 never leaves the board |
@@ -793,8 +796,6 @@ Every value both games have goes over as it is. For the rest, `tools/retail_cach
 | Skate 2 | `physics_biped` | the whole class | as it is | walking, Skate 2 has no such class |
 | Skate 2 | `physics_state_offboard` | `TurnVsStickAngle`, `Hash_DF759B46440F16E9` | as it is | walking |
 | Skate 2 | `physics_state_offboard_air` | `Hash_AB0D9EAEBFC584E9` | as it is | a jump off the board |
-| Skate 2 | `camera_shots` | `Hash_D70C95EDC16A7DFC`, `OptionAvoidanceOverride` | as it is | camera, Skate 2 has no such setting |
-| Skate 2 | `camera_tracker` | `FastSpeedClamp`, `Hash_E2D9D0FAAB8CB7F3`, `FastAccelerationClampMax` | as it is | camera, Skate 2 has no such setting |
 | Skate 1 | `physics_bodyspin` | the whole class | as it is | Skate 1 spins by MaxSpinSpeed and BodySpinInputFilter, logic of its own |
 | Skate 1 | `inputlistener` | the whole class | as it is | stick limits, no such class |
 | Skate 1 | `anim_carving` | `slowMagMap`, `slowAngleMap`, `slowAngleOffset`, `quickMagMap`, `quickAngleMap`, `quickAngleOffset` | as it is | Skate 1 has no stick map for turning |

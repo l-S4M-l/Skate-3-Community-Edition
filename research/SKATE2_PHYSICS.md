@@ -245,6 +245,70 @@ Same steps in the same order; what differs is the numbers, which the data brings
 - **Clips**: start, end and hand-over of a clip 82AB7340, 82AB78F8, 82ABCC60 / 82BB4B38, 82BB5188, 82BBB910. Skate 3 only adds its posture and
   two blend options.
 
+## Camera
+
+On the Skate 2 set the camera is Skate 2's: its own two state graphs (Low and High, picked by the player's own Camera Angle), its own shots and
+numbers from the player's copy, and its own rules. The graphs are read by `tools/deck_viewer/skate2_camera_graph.hpp`, the rules are the block
+"skate 2" in `src/camera_rig.cpp`, switched on by `CameraRig::set_skate2`. No option, no menu row: the Physics row decides. If the player's copy has no
+readable camera graph, the log says so and Skate 3's rules run on Skate 2's shots, as before. Replays, the replay editor's cameras, menus and cutscenes
+are not touched.
+
+How each row was proven: **run** = Skate 2's own machine code and `camera_rig.cpp` were run side by side on the same made-up rides (below); **read** =
+both functions read, not run. Every row has a test in `tests/skate2_camera_tests.cpp`, the graphs in `tools/deck_viewer/skate2_camera_graph_tests.cpp`.
+
+| # | Rule | Skate 2 | Skate 3 | Proof |
+|---|---|---|---|---|
+| 1 | Speed the camera goes by | The whole horizontal length, negative while the board rolls against the way it is ridden. 823B8240 | The part along the board | run |
+| 2 | Air | The height is blended to the landing's over the time left, on the board only and if the drop is less than 3 m; the landing's slope is measured along the board; every landing shakes by the ground and the speed of the tick before. 82330E38 | The blend also follows a landing that changes in flight; the slope is the whole angle with a sign; only a landing into the ground shakes | run |
+| 3 | Slope | Along the board's flat heading; which side faces the slope only changes on the ground, and standing still counts as facing up it. 823BB100 | Along the way he moves; the side changes in the air too | run |
+| 4 | Speed of the followed point | That point's own, 0 on the tick the shot follows another point; a teleport does not snap the stance mirror. 823283C8 | The same, but the mirror snaps | read |
+| 5 | Ground, air or grind | Air wins over grind, grind over ground; none of them: unchanged. 823BA7A8 | Ground first | run |
+| 6 | Getting out of the way | Any contact of the camera asks for it. On a slope over 45 degrees, ridden across, it leaves along the ground's normal; in a fall it looks from behind him. 823BC698 | Only a camera pressed closer than its least distance asks, and it always goes back along the way he came | run |
+| 7 | Height | Takes three tenths of the difference a tick on the ground and downwards in the air, a twentieth in a grind; a blend sets it directly. 823C6010 | Follows at once, with an offset of its own off the board | run |
+| 8 | Falling back | A push: 3 s, 0.8 of it; a pump: 3 s, 0.88 (both from the player's copy); gone at 3 m from the point and when he rides at the camera; none in a fall; more than 10 m away the camera jumps there. 823B77F0 | Half a second; weaker from 4 m/s on, gone at 8 | run |
+| 9 | Following another point | Carried on from where the camera stands. 82318AA8 | Adds one tick of its speed and takes the shake out first | run |
+| 10 | Walls | Three lines from the middle, the head and 15 cm above the feet to the camera, 13 cm thick; one free line is enough; else the camera is pulled in at once and let out slowly; after ten tries the last good place. 823B3430, 823C16F0, 823C1BE0, 82BE4858 | Six lines: three to the camera and three to where it wants to be | run |
+| 11 | Ground that falls away ahead | Five lines ahead and five down, read the tick after; only the elevation changes, at most half a degree a tick. 823BBC90, 823BBEE0, 823B9068, 823B8B48 | Ten lines too, but it also uses their normals, moves the camera further away and does less at speed | run |
+| 12 | Which way the shot faces | A dead zone that shrinks with speed; standing still, it lines up with him after a while; the turn is **not** taken the short way round; in the air blended to the flight's heading if that goes further than 1 m. 8232A7E8, 8232A3B0, 823C5218, 8231D0F8 | Eight headings of its own (`camera_compass.hpp`) | run |
+| 13 | What the camera is told | The board of the tick before; the point to look at sinks to the ground under a board in the air; the jump off the board keeps the last flight's numbers. 823ACED8, 823315C0 | Other points | read |
+| 14 | Side of a ledge | Decided as the grind starts, by the grind's direction; slower than 0.3 m/s the last sides stay. 823BB7A8 | By the board's speed; under 0.001 m/s neither side | read |
+| 15 | Shot changes | Skate 2's graph with its own blends, by name; a change right after a teleport cuts. | Skate 3's graph | read, every shot found in the player's copy |
+| 16 | Teleport | Leaves the avoidance angles, the push and pump times and the shake alone. 82BE5828 | Clears them | run |
+| 17 | Tilt | Always limited in its acceleration. | Only without the look stick | read |
+
+The same in both, so shared: the angle, distance and position trackers, shot blending, the frame composer, lens and tilt, turning times, the slope and tremor
+formulas, the shake (its sample file is the same byte for byte), the look stick, the trail of the last places.
+
+**Side by side with Skate 2's code.** The game's rig update (823B7528, with everything it calls) was built by its own constructor (82BE4FD0) and run for
+80,000 ticks on 40 made-up rides through four rooms (28 m down to 5 m wide, with balls to run into) next to `camera_rig.cpp`: 9,532 ticks with the
+camera touching something. The manager's parts ran for 44,000 (rows 2, 3), 35,000 (row 12) and 35,000 ticks (row 11). Flags, states, timers and heights are the
+same bits, angles and places the same but for rounding: Skate 2's angle and square root helpers are estimates (up to 0.0004 rad). 22 of the 40 rides part by more than 0.01 somewhere,
+and each first parting was looked at. All are that rounding deciding a tie: in 20 a line that ends exactly at its own radius from a wall is a touch for one and free for the other, in one two
+times are equal to the last digit, and in one a smoothed turn carries the rounding on until it passes 1 cm. Collision lines were answered by the same made-up room on both sides, so
+the shape of a real line query is not part of this.
+
+**The picture can jump in a tight spot, and that is Skate 2's rule.** Pressed closer to him than its least distance, the camera stays at the wall but goes on asking for the shot's full
+distance; the moment one of its three lines is free it is there in one tick. Counted in 320,000 such ticks (160 rides, rooms down to 6 m wide): 3,895 jumps of more than half a
+metre into or out of a blocked view, each the same in Skate 2's code to within 1 cm.
+
+**Where the host differs from Skate 2, on purpose:**
+
+- Teleport: here the picture cuts on the tick of the teleport, Skate 2 jumps one tick later. So that tick runs the rules twice, the second time as the tick after.
+- The first picture: Skate 2's reference height starts at 1000 m and comes down three tenths of the way a tick, behind the loading screen. Here it starts at the skater's height.
+- A clean start (a demo's first tick) builds the camera anew, because a teleport in Skate 2 leaves some of the run before. Otherwise a demo would not play back the same.
+- Without a skater the board stands in for his root.
+- The Realistic Mod's camera height, distance, Far Cam and shake work on top, as on Skate 3's.
+- A grind on ground whose normal is exactly up gives Skate 2 no frontside angle ("not a number"), here a number. Nothing reads it: the shots and the avoidance that use it need a
+  steep slope.
+
+**OPEN**, so not built: moving cars, pedestrians and other skaters as things the camera avoids; fading the skater out when the camera is inside him, and rails between
+them; the shots for skitching, races, the security chase, and the wind-up of a jump (their conditions are always false here). `runout` is taken from flags_2480 bit 7
+(INFERRED). Skate 2's camera lines name no surface mask (INFERRED, one side read), so water does not stop this camera. Whether the road shot is
+used at all stays the player's `road_camera` setting; Skate 2 tests the road under the hips, here it is under the board.
+
+**Six settings Skate 2 does not have** (`tools/retail_cache/physics_data.cpp`): the tenth reference weight and the avoidance override of a shot are 0, because Skate 2 reads nine weights
+and no override; the three "fast" limits of the distance tracker are read by nothing; the 40 extra shots are never named by Skate 2's graphs.
+
 ## 4. Stock Skate 3: found on the way, not changed
 
 Places where Community Edition's Skate 3 is not what TU3's code does. Stock has to stay as it is on this branch, so these are only listed.
