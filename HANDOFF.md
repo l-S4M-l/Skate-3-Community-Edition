@@ -22,6 +22,17 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+DRIFTY'S f89f7352 JOINED WITH THE LOCAL MAIN (2026-12-25, branch `drifty-dec25`; user: "Merge Drifty's")
+- In: the Skate 2 / Skate 1 marquee items, Quick Export and Save Demo in the replay editor, light cards without weather (entries below).
+- Where both sides met: the replay menu lists Quick Export / Save Demo over the rows that step in place; Save Demo's file holds its sound as
+  every other; hair under a hat takes Drifty's fit under the marquee hats and ours for Skate 1's hat cuts and a cap's opening.
+- Changed by the join: the painted scalp in a cap's opening goes under the Skate 2 marquee cuts too (create_skater.cpp CorrectRostral).
+  `foreign_cosmetics_build_version` is 7, both sides had 6 for their own change: other games' items are fitted once more on first use.
+- Checked: Release build of all targets 0 warnings, ctest 278 of 278 (-E world_query_candidate; `mods_builtin`
+  counts the new Quick Export row now), one hidden start on University. NOT checked: by eye in a running game (a marquee
+  cut under a snapback most of all), a Save Demo file's sound by ear.
+- State: in CE main, not pushed.
+
 SKATE.REEL LOCKED THE GAME; REPLAYS OF ANOTHER MAP; SOUND INSIDE DEMO FILES (2026-12-24, branch `reel-replays` on top of `replay-menu-toggles`,
   worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "backing out of a replay that was loaded from skate.reel that is a dlc after you
   backout it will just softlock you in the skate.reel", "like cant open a replay from a different location like you can", "can you PLLLEASASE
