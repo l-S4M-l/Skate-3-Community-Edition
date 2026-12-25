@@ -22,6 +22,13 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SCUFFED DECKS FOR COSMETICS PACKS (2026-12-25, branch `local/worn-pack-decks`; user: "can u make a dirty mode for when out of edit skater")
+- `worn_image_file` on a pack item (decks, wheels, shoes; docs/MODDING.md): Edit Skater shows `image_file`, the game rides the scuffed one,
+  as with the retail "_d" decks. It is the item's in-game twin, swapped by Correct (`Assembler::game_twin`). Online sends the clean item
+  (`without_worn_twins`).
+- Checked: custom_cosmetics test, launcher pack checks, a deck picked in Edit Skater and kickflipped at University (hidden runs).
+- Not checked: replays, a real online game, wheels and shoes in the game, the launcher tests that need `qtbot`.
+
 MARQUEE ITEMS OF SKATE 2 AND SKATE 1 IN EDIT SKATER (2026-12-24, branch `claude/marquee-s1-s2-8cdaf8` from main 2a1ab563, worktree
   marquee-s1-s2-8cdaf8, side session; user: "with the skate 2 skate 2 dlc and the skate 1 stuff could u also port there marquee items
   into the game pls"). research/CREATE_A_SKATER.md "Marquee items of Skate 2 and Skate 1", research/MARQUEE_SKATE2_SKATE1.md.

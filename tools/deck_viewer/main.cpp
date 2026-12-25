@@ -2846,7 +2846,7 @@ static online_play::net::Skate3Look online_local_look(const std::filesystem::pat
             auto& cas=viewer::host::PauseMenuHost::cas_session();
             return cas.ensure_loaded()?cas.profile_text_without(mask):std::string();});
         std::string problem;
-        auto checked=online_play::net::checked_profile_text(text.str(),&problem);
+        auto checked=online_play::net::checked_profile_text(assets::without_worn_twins(text.str()),&problem); // ==== worn decks ==== clean online
         if(!checked.empty())return Look{Look::Kind::Created,std::move(checked)};
         std::cout<<"ONLINE this game's look: the created skater's profile text was not sent ("<<(text.str().empty()?std::string("the created skater's profile text is empty or missing"):problem)<<"): the stock skater goes instead\n";
     }

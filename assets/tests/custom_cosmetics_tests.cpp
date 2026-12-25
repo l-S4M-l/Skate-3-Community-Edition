@@ -467,11 +467,16 @@ int main(int argc, char** argv) {
                 check(found, "alias " + std::string(a.alias) + " names a " + std::string(a.slot) + " model of the game");
             }
             check(custom_cosmetics().empty(), "no folder: no items (tools and tests see the retail data)");
+            // ==== worn decks ==== a deck with a scuffed picture of its own (another size, to tell them apart)
+            write_png_file(tmp / "packs" / "worn" / "mod" / "deck.png", gradient(64, 128));
+            write_png_file(tmp / "packs" / "worn" / "mod" / "deck_worn.png", gradient(32, 32));
+            write_text(tmp / "packs" / "worn" / "info.json", R"({"id":"worn","type":"cosmetics_texture","cosmetic_data":[
+                {"image_file":"deck.png","worn_image_file":"deck_worn.png","model":"skateboard","name":"Worn Deck"}]})");
             set_custom_cosmetics_dir(tmp / "packs");
             const auto sources = open_cas_sources(cac, dlc.empty() ? std::vector<fs::path>{} : dlc_bigs_in(dlc), &game_paths);
             const auto items = custom_cosmetics();
-            const auto want = custom_cosmetic_aliases().size() + 6;
-            check(items.size() == want, "every alias item, the PBR tee, the styles pack's tee and 4 of the test pack's 5 load (the missing model is left out): " +
+            const auto want = custom_cosmetic_aliases().size() + 7;
+            check(items.size() == want, "every alias item, the PBR tee, the worn deck, the styles pack's tee and 4 of the test pack's 5 load (the missing model is left out): " +
                                             std::to_string(items.size()) + " of " + std::to_string(want));
             // ---- the PBR tee's material: the maps, attached to a skater material, and through a .s3matx save / load
             const auto tee = std::find_if(items.begin(), items.end(), [](const CustomCosmetic& c) { return c.name == "PBR Tee"; });
@@ -532,9 +537,27 @@ int main(int argc, char** argv) {
                   "a mesh wear style: a new OuterTorso model in the cas_db, listing the tee's variants");
             check(add_custom_cosmetic_parts(parts) == items.size() && parts.parts.size() >= before + items.size(),
                   "every item is an Edit Skater part");
+            { // ==== worn decks ==== the clean one is listed, the worn one is its in-game twin (each names the other, as the retail "_d" pairs)
+                const auto deck = std::find_if(items.begin(), items.end(), [](const CustomCosmetic& c) { return c.name == "Worn Deck"; });
+                const auto* clean = deck == items.end() ? nullptr : parts.find(hex16(deck->model), hex16(deck->material));
+                const auto* worn = deck == items.end() ? nullptr : parts.find(hex16(deck->model), hex16(deck->worn_material));
+                check(clean && worn && deck->worn_material != deck->material && !clean->flag(cac::is_used_in_game) && worn->flag(cac::is_used_in_game) &&
+                          clean->source == worn->source && clean->slot == worn->slot &&
+                          clean->fields[cac::alternate_material_name] == worn->fields[cac::material_variant_name] &&
+                          worn->fields[cac::alternate_material_name] == clean->fields[cac::material_variant_name],
+                      "a worn deck: listed clean, paired with its in-game twin");
+                if (clean && worn) {
+                    const auto a = load_custom_cosmetic_texture(deck->texture), b = load_custom_cosmetic_texture(deck->worn_texture);
+                    check(a && b && a->width == 64 && b->width == 32, "a worn deck: each has its own picture");
+                    check(without_worn_twins("select\t11\t" + worn->model + "\t" + worn->material + "\n") == "select\t11\t" + clean->model + "\t" + clean->material + "\n",
+                          "a worn deck: goes online clean");
+                    const std::uint64_t id[] = {deck->worn_material};
+                    check(custom_cosmetics_build_stamp(id).find(" worn ") != std::string::npos, "a worn deck: a changed scuffed picture builds the skater again");
+                }
+            }
             std::size_t crops = 0;
             for (const auto& q : parts.parts) crops += is_crop(q);
-            check(parts.parts.size() - crops <= before + items.size() + style_count, "its wear styles are parts too");
+            check(parts.parts.size() - crops <= before + items.size() + style_count + 1, "its wear styles are parts too (and the worn deck's twin)");
             if (crop_models.size() == 1) {
                 const auto& cm = crop_models[0];
                 const auto base = hex16(cm.base_model), model = hex16(cm.model);
