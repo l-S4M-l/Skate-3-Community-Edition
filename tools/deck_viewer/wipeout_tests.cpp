@@ -293,7 +293,8 @@ int board_in_hand(char** argv) {
         bones.names[i] = profile.bones[i].name;
         bones.limit_words[i] = {profile.bones[i].words[21], profile.bones[i].words[20]};
     }
-    const auto board = rs::read_deck_profile(argv[3]);
+    auto board = rs::read_deck_profile(argv[3]);
+    board.skate2_solver = true;
     skate3::CollisionAsset nothing;
     nothing.name = "a floor far below";
     skate3::Triangle floor;
@@ -315,8 +316,14 @@ int board_in_hand(char** argv) {
     wpo::Processed p;
     p.timestep_2604 = 1.f / 60.f;
     float worst = 0.f, apart = 0.f;
-    for (int tick = 0; tick < 40; ++tick) {
+    int riding = 0, on_foot = 0; // ticks with a foot against the board
+    for (int tick = 0; tick < 60; ++tick) {
         const bool off = tick >= 20;
+        if (tick == 40) { // on foot (82997D28: his legs are group 17), and he lets go of the board
+            actor.assembly_group = 6;
+            for (const unsigned part : {15u, 16u, 17u, 19u, 20u, 21u}) actor.part_group[part] = 17;
+            lab.set_collision_group(7);
+        }
         const auto root = deck();
         rf::Frame capsule = root;
         if (off) capsule[3] = rf::add(root[3], rf::V4{-0.05f, 0.57f, -0.34f, 0.f});
@@ -329,13 +336,16 @@ int board_in_hand(char** argv) {
         in.lab = &lab;
         in.animation_to_world = root;
         wpo::observe_contacts(owner, actor, p, in);
-        if (!off) continue;
+        (tick < 40 ? riding : on_foot) += owner.foot_hit_board;
+        if (!off || tick >= 40) continue;
         worst = std::max(worst, rf::length(owner.collision_pose_error));
         apart = std::max(apart, rf::length(rf::sub(deck()[3], capsule[3])));
     }
     std::printf("error %.4f m, board %.4f m from his middle\n", worst, apart);
     check(apart > 0.5f, "the board is half a metre from his middle");
     check(worst < 0.1f, "which is not his error");
+    std::printf("feet on the board: riding %d ticks, on foot %d\n", riding, on_foot);
+    check(riding == 0 && lab.collision_group() == 4 && on_foot > 0, "on foot his feet touch the board he let go of, riding they do not");
     if (failures) return 1;
     std::printf("board in hand: ok\n");
     return 0;
