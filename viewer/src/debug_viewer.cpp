@@ -739,6 +739,14 @@ NativeDistrict load_native_district(const DistrictStream& s, const std::string& 
     // ==== walk-in doors ==== Skate 1's and Skate 2's trigger boxes and locators (the first of a name with spawn slots wins)
     const auto places = std::make_shared<assets::MissionSpatialIndex>();
     std::mutex places_mutex; // on_asset runs on the decode threads
+    const auto add_locations = [&](std::vector<assets::ParkLocation> locations) {
+        for (auto& location : locations) {
+            std::string name = location.name;
+            for (auto& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            auto& kept = places->locations[std::move(name)];
+            if (kept.name.empty() || (kept.spawn_slots.empty() && !location.spawn_slots.empty())) kept = std::move(location);
+        }
+    };
     const auto add_places = [&](std::span<const std::uint8_t> arena) {
         std::vector<assets::ArenaTriggerVolume> boxes;
         std::vector<assets::ParkLocation> locations;
@@ -747,12 +755,7 @@ NativeDistrict load_native_district(const DistrictStream& s, const std::string& 
         if (boxes.empty() && locations.empty()) return;
         std::lock_guard l(places_mutex);
         for (auto& box : boxes) places->volumes.try_emplace(box.instance_id, std::move(box));
-        for (auto& location : locations) {
-            std::string name = location.name;
-            for (auto& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            auto& kept = places->locations[std::move(name)];
-            if (kept.name.empty() || (kept.spawn_slots.empty() && !location.spawn_slots.empty())) kept = std::move(location);
-        }
+        add_locations(std::move(locations));
     };
     if (!s.skate1.empty()) {
         // ==== skate 1 world ==== the colour-cube layer of the Sim arenas, taken from the same read (research/SKATE1_WORLD.md "Colour grade")
@@ -787,6 +790,7 @@ NativeDistrict load_native_district(const DistrictStream& s, const std::string& 
             skate3::io::ifstream input(loc);
             if (input) {
                 const std::string xml((std::istreambuf_iterator<char>(input)), {});
+                add_locations(assets::parse_location_table_xml(xml)); // ==== walk-in doors ==== where their signs stand (no arena has those)
                 const auto locations = assets::parse_skate2_location_table(xml);
                 for (const auto name : {"online_library_freeskate_challengelocator", "ol_artgallery_freeskate_locator"}) {
                     if (const auto* start = assets::find_skate2_location(locations, name)) {

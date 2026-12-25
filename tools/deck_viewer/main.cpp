@@ -22810,7 +22810,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 else{ // TU3 82634BE8: a place this game does not have is popup 0x64 (ID_EANATION / ID_DLC_REQUIRED, OK) and no
                                     // accept goes out; the bar asks again after it (Decline, or let the time run out)
                                     std::cout<<"ONLINE the proposed place is not in this game: no accept\n";
-                                    menu->show_park_popup("ID_DLC_REQUIRED",{"ID_COMMON_OK"},0,[fe=menu.get()](int){if(fe->active())fe->toggle();},"ID_EANATION");}
+                                    menu->show_park_popup("ID_DLC_REQUIRED",{"ID_COMMON_OK"},0,{},"ID_EANATION");}
                             }else if(online_pedge(XINPUT_GAMEPAD_B)){menu->close_online_signup();online_pv.vote_proposal(false);}
                         }
                     }else if(online_pedge(XINPUT_GAMEPAD_DPAD_UP)&&(online_pp&XINPUT_GAMEPAD_LEFT_SHOULDER)==0&&menu->online_proposal_bar()&&online_pv.proposal_vote_open()
@@ -25267,13 +25267,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         else online_notices.push_back("["+online_event.name+"]: "+online_line);}
                     // ==== challenge proposals ==== why a proposal went nowhere: TU3's popups, ID_EANATION with OK (0x67 the game's own place
                     // and 0xB0 proposals turned off, over the Online Challenge Map; 177 a proposal open already and 178 the session moving,
-                    // wherever the server's answer finds the game), and the reasons this protocol adds in the same popup. One that opens
-                    // the front end closes it again. A hidden run, or a game without the popup movie: central messages.
+                    // wherever the server's answer finds the game), and the reasons this protocol adds in the same popup. A hidden run, or a game without the popup movie: central messages.
                     for(const auto& online_pn:online.take_proposal_notices()){
                         std::cout<<"ONLINE proposal popup: "<<online_pn<<'\n';
                         if(menu&&menu->has_park_popup()&&!options.hidden){
-                            const bool online_pfe=menu->active();
-                            menu->show_park_popup(online_pn,{"ID_COMMON_OK"},0,[fe=menu.get(),online_pfe](int){if(!online_pfe&&fe->active())fe->toggle();},"ID_EANATION",{},true);
+                            menu->show_park_popup(online_pn,{"ID_COMMON_OK"},0,{},"ID_EANATION",{},true);
                         }else{
                             std::string online_pline=online_pn.starts_with("#")?online_pn.substr(1):menu?menu->localize_utf8(online_pn):online_pn;
                             std::replace(online_pline.begin(),online_pline.end(),'^',' ');
@@ -25359,11 +25357,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(online_browser->show&&!online_browser->open&&menu&&menu->has_park_popup()&&!menu_open){
                         online_browser->show=false;online_browser->open=true;
                         const auto online_state=online_browser;
-                        // The popup is a screen of the pause front end, which stays up (the pause menu) once it is answered: it was
-                        // opened from play, so play goes on.
-                        auto* const online_menu=menu.get();
                         if(online_browser->games.empty())
-                            menu->show_park_popup("#There is no other game to join right now.",{"ID_COMMON_OK"},0,[online_state,online_menu](int){online_state->open=false;if(online_menu->active())online_menu->toggle();},"#Online games");
+                            menu->show_park_popup("#There is no other game to join right now.",{"ID_COMMON_OK"},0,[online_state](int){online_state->open=false;},"#Online games");
                         else{
                             const std::size_t online_count=online_browser->games.size(),online_at=online_browser->index%online_count;
                             const auto& online_game=online_browser->games[online_at];
@@ -25379,9 +25374,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 +std::to_string(online_game.players)+" of "+std::to_string(online_game.max_players)+" skaters"+(online_game.in_progress?", a round is under way.":".");
                             std::vector<std::string> online_options{"#Join this game"};if(online_count>1)online_options.push_back("#Next game");online_options.push_back("#Stay here");
                             const int online_default=online_browser->asked?0:static_cast<int>(online_options.size())-1; // the one that came up by itself: Stay here (a button held while skating must not join a game)
-                            menu->show_park_popup("#"+online_text,std::move(online_options),online_default,[online_state,online_menu,online_count,online_at](int choice){
+                            menu->show_park_popup("#"+online_text,std::move(online_options),online_default,[online_state,online_count,online_at](int choice){
                                 online_state->open=false;
-                                if(online_menu->active())online_menu->toggle();
                                 if(choice==0)online_state->join=online_at;
                                 else if(online_count>1&&choice==1){online_state->index=(online_at+1)%online_count;online_state->show=true;}
                             },"#Online games ("+std::to_string(online_at+1)+" of "+std::to_string(online_count)+")");
@@ -25571,9 +25565,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         }
                         if(online_menu_state->show&&!online_menu_state->open&&menu->has_park_popup()&&!menu_open){
                             online_menu_state->show=false;online_menu_state->open=true;
-                            const auto online_ms=online_menu_state;auto* const online_fe=menu.get();
+                            const auto online_ms=online_menu_state;
                             if(online_menu_state->stage==2){ // alone in the session: TU3's popup in place of the list (8262E3A0)
-                                menu->show_park_popup("ID_PLAYER_LIST_EMPTY_PLAYER_LIST",{"ID_COMMON_OK"},0,[online_ms,online_fe](int){online_ms->open=false;if(online_fe->active())online_fe->toggle();},"ID_COMMON_WARNING_TITLE");
+                                menu->show_park_popup("ID_PLAYER_LIST_EMPTY_PLAYER_LIST",{"ID_COMMON_OK"},0,[online_ms](int){online_ms->open=false;},"ID_COMMON_WARNING_TITLE");
                             }else{ // the Player List's Kick: TU3's confirmation (8262CAD0 action 5)
                                 std::string online_text=menu->localize_utf8("ID_MESSENGER_KICK_CONFIRM");
                                 if(const auto online_at=online_text.find("{0:s}");online_at!=std::string::npos)online_text.replace(online_at,5,online_menu_state->kick_name);
@@ -25581,8 +25575,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 // No / Yes opening on No, as the other confirmations (Quit Session, End / Leave Challenge). It was Yes / No opening
                                 // on No (option 1, the last row): the popup's highlight never left No, so A always answered No and the kick never
                                 // went out (user 2026-12-06: "kicking people dont work").
-                                menu->show_park_popup("#"+online_text,{"ID_COMMON_NO","ID_COMMON_YES"},0,[online_ms,online_fe](int online_choice){
-                                    online_ms->open=false;if(online_fe->active())online_fe->toggle();if(online_choice==1)online_ms->kick=true;},"ID_COMMON_WARNING_TITLE");
+                                menu->show_park_popup("#"+online_text,{"ID_COMMON_NO","ID_COMMON_YES"},0,[online_ms](int online_choice){
+                                    online_ms->open=false;if(online_choice==1)online_ms->kick=true;},"ID_COMMON_WARNING_TITLE");
                             }
                         }
                         // the Player List screen's choice on a player: the host's Kick (after its confirmation) and Make Host
