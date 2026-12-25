@@ -788,8 +788,8 @@ Every value both games have goes over as it is. For the rest, `tools/retail_cach
 | Skate 1 | `physics_skeleton` | `TruckTiltWobbleScalar` | as it is | scales the deck wobble, and that is 0 |
 | Skate 1 | `physics_wipeout` | `Hash_F784AC3BA4422FFD` | as it is | nothing in CE reads it |
 | Skate 1 | `physics_wipeout` | 11 fields | as it is | Skate 1 never leaves the board |
-| Skate 2 | `physics_state_offboard` | `TurnVsStickAngle`, `Hash_DF759B46440F16E9` | as it is | Skate 2's own walk and air read their numbers themselves (`skate2_offboard_*.hpp`, s12-skate2 0d4007be) |
-| Skate 2 | `physics_state_offboard_air` | `Hash_AB0D9EAEBFC584E9` | as it is | Skate 2's own walk and air read their numbers themselves (`skate2_offboard_*.hpp`, s12-skate2 0d4007be) |
+| Skate 2 | `physics_state_offboard` | `TurnVsStickAngle`, `Hash_DF759B46440F16E9` | as it is | Skate 3's walking code, not used on this set (`skate2_offboard_*.hpp`, s12-skate2 0d4007be); Skate 2 has no such number |
+| Skate 2 | `physics_state_offboard_air` | `Hash_AB0D9EAEBFC584E9` | as it is | Skate 3's walking code, not used on this set (`skate2_offboard_*.hpp`, s12-skate2 0d4007be); Skate 2 has no such number |
 
 ### OPEN: Skate 3's value stays until somebody proves better
 
