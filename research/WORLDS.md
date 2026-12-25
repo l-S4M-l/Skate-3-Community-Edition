@@ -90,7 +90,8 @@ Code:
   asks first (the challenge's title, `ID_PAUSEMENU_CONFIRM`, No first), and the teleporters work in Free Play, Community Edition's only mode, where
   the host had left them out with the career: Skate 3's `teleports` (in an online game only those inside one world; of PCU Training's two pairs
   on one spot the one a finished career keeps), a skate.Park's pairs, and Skate 1's and Skate 2's own (`MissionHost::Door`; SKATE1_WORLD.md 2b,
-  SKATE2_WORLD.md 3h). All are shut in a round, while watching another player and in a played demo. `restore_career` re-applies the DLC part of the career start (challenges of DLC worlds, actions
+  SKATE2_WORLD.md 3h). All are shut in a round, while watching another player and in a played demo; online also one that leads out of the
+  free skate's play area. `restore_career` re-applies the DLC part of the career start (challenges of DLC worlds, actions
   they complete) unless completed / fired: TU3 re-activates every unfired persistent action at career load (827CEA60), so a save made
   before a pack's starting action fired still gets its challenges (log `CAREER_DLC_START`; INFERRED mapping).
 - `missions`: Mission::TeleportExit, S3MIS009 reader.

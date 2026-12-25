@@ -145,6 +145,8 @@ public:
     const Door* take_door(){return std::exchange(door_taken_,nullptr);}
     // Every door is shut while something else has the player (a round, a played demo, a spectated player: the viewer calls it each frame).
     void set_doors_open(bool on){doors_open_=on;}
+    // Where the door he is at leads (nullptr: at none).
+    const std::array<float,16>* door_exit()const{return teleport_nearby_?&teleport_nearby_->teleport->transform:door_nearby_?&door_nearby_->exits.front().at:nullptr;}
     // A door's floating sign shows.
     bool door_shown(std::string_view id)const{
         if(!doors_open_)return false;

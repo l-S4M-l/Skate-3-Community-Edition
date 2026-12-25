@@ -78,8 +78,8 @@ int main() try {
     const auto press = [&](bool paused = false) { host.input(0, false, false, paused); return host.input(XINPUT_GAMEPAD_DPAD_UP, false, false, paused); };
     const missions::Point street{50.f, 0.f, 50.f}, hall{100.f, 10.f, 50.f}, stadium{0.f, 1.f, 0.f}, pair{501.f, 1.f, 0.f};
 
-    check(prompt(street).empty() && !press(), "no prompt and no D-pad up away from a door");
-    check(prompt(hall) == "ID_ENTER", "the door's prompt in its box");
+    check(prompt(street).empty() && !press() && !host.door_exit(), "no prompt and no D-pad up away from a door");
+    check(prompt(hall) == "ID_ENTER" && host.door_exit() && (*host.door_exit())[12] == 200.f, "the door's prompt in its box, and where it leads");
     check(!press(true) && !host.take_door(), "not in a menu");
     const bool opened = press();
     const auto* taken = host.take_door();

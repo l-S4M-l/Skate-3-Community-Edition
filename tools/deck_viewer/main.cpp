@@ -20521,9 +20521,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     team_pick_buttons=pick_pad;}
 #endif
                 // ==== walk-in doors ==== shut in a round, while watching another player, in a played demo, and while something else has the
-                // player or the D-pad (the proposal bar's prompt is on the same overlay)
+                // player or the D-pad (the proposal bar's prompt is on the same overlay); one that leads out of the online play area too
+                const auto* door_exit=mission_host->door_exit();
                 mission_host->set_doors_open(!(online_host&&online_host->running())&&!online_free_pinned&&!(demo_file&&!demo_done)&&!online_chat_keys&&!world_spawner::pinned()&&!plugin_possess
-                    &&!assets::hud_editor_has_pad()&&assets::lamp_editor_panel().title.empty()&&!(menu&&menu->online_proposal_bar()));
+                    &&!assets::hud_editor_has_pad()&&assets::lamp_editor_panel().title.empty()&&!(menu&&menu->online_proposal_bar())
+                    &&!(door_exit&&online_bounds_active&&!online_bounds.is_position_ok((*door_exit)[12],(*door_exit)[14],0.f)));
                 mission_consumed=mission_host->input(signup_buttons,false,false,menu&&menu->active(),end_screen_input_consumed?std::string_view{}:std::string_view(signup_action),end_screen_input_consumed);
                 if(mission_host->take_park_teleport())if(const auto m=mission_host->take_teleport_matrix();!m||!location_teleport(*m))std::cout<<"TELEPORT park: no game owner systems\n";
                 if(const auto* accepted=mission_host->active_mission();accepted&&mission_host->accepts()!=mission_spawn_accepts&&here_world&&here_world->skate_park&&!accepted->world.empty()){
