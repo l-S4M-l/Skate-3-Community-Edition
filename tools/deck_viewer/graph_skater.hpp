@@ -285,6 +285,7 @@ struct Paths {
     // AnimationProfile physics_mode (Processed2528 / packet 10928): 0 easy (default), 1 normal,
     // 2 hardcore: the player's difficulty, published as the packet's requested physics mode.
     std::size_t physics_mode = 0;
+    bool mirrored = false; // ==== mirrored world ==== (mirror_world.hpp) the pad comes with its sides swapped: the flicks are turned over with it
 };
 // The stock physics_mode collection keys, in the 82DB1B08 order; 3, retail's Motorized, is not in the port: Easy.
 inline const char* physics_mode_key(std::size_t index) {

@@ -1,7 +1,7 @@
 // ==== mirrored world ==== (mirror_world.hpp, assets::mirror_model) the three things the mirrored world stands on:
 //   1. the turned picture shows the reflected world: a point, a rail's edge and a surface's normal, seen by the reflected camera;
 //   2. the mirrored skater in the mirrored pose is the mirror image of the skater in his own, so on that picture he is himself;
-//   3. the pad with its sides swapped, and the switch as local\mods.txt keeps it.
+//   3. the pad with its sides swapped and the flicks turned over: the same trick as in the normal world; the switch as mods.txt keeps it.
 #include "mirror_world.hpp"
 
 #include "skate3/assets/skater_model.hpp"
@@ -181,10 +181,55 @@ static void pad() {
     std::filesystem::remove_all(dir);
 }
 
+static void flicks() {
+    namespace mw = viewer::mirrored_world;
+    namespace in = anim::input;
+    // every flick of every board heading: turned over, in the other stance, on the board turned the other way, it is the same trick
+    using G = in::GestureGroup;
+    constexpr std::array<std::array<G, 2>, 7> groups{{{G::Square, G::Square}, {G::Nose, G::Nose}, {G::Tail, G::Tail}, {G::Nose90, G::NoseN90},
+        {G::NoseN90, G::Nose90}, {G::Tail90, G::TailN90}, {G::TailN90, G::Tail90}}};
+    std::size_t rows = 0;
+    for (const auto& [group, other] : groups)
+        for (const auto& row : in::gesture_mapping_table(group)) {
+            const std::string name(row.gesture), turned = mw::other_flick(name);
+            expect(mw::other_flick(turned) == name, "a flick turned over twice is itself");
+            in::IntentMap own, swapped;
+            own.insert(name, 1.f);
+            swapped.insert(turned, 1.f);
+            for (const bool stance : {false, true}) {
+                const auto a = in::select_trick(group, own, stance), b = in::select_trick(other, swapped, !stance);
+                expect(a && b && *a == *b, "the same trick in the mirrored world");
+                if (!a || !b || *a != *b) std::cout << "  " << name << " / " << turned << '\n';
+            }
+            ++rows;
+        }
+    expect(rows == 270, "TU3's 270 rows");
+    for (const char* late : {"L_F_Kickflip", "L_BS_Shuvit", "BS_Varial", "SlideFs180"})
+        expect(mw::other_flick(late) != late && mw::other_flick(mw::other_flick(late)) == late, "the late and the slide flicks change sides");
+    expect(mw::other_flick("Fingerflip") == "Fingerflip" && mw::other_flick("StepForward") == "StepForward", "the others do not");
+
+    // a leaning flick (TU3's Ollie) and its neighbours: a stick moved any way matches the same one as in the normal world
+    const std::vector<in::GesturePattern> stock{{"Ollie", {{-.2457f, .9429f}, {.3714f, -.9086f}}, .3025f}, {"Kickflip", {{-.03f, .69f}, {.91f, -.42f}}, .3025f},
+        {"Heelflip", {{-.29f, .62f}, {-.68f, -.71f}}, .3025f}, {"PopShuvit", {{.26f, .94f}, {.86f, .45f}, {.91f, -.36f}}, .3025f}};
+    in::GestureRecognizer normal(stock), turned(mw::flipped_flicks(stock));
+    std::size_t matched = 0;
+    for (int n = 0; n < 4000; ++n) {
+        const std::array<float, 2> down{some(-.5f, .5f), some(.6f, 1.f)}, up{some(-1, 1), some(-1, .2f)};
+        for (int t = 0; t < 8; ++t) {
+            const std::array<float, 2> at = t < 3 ? down : t < 6 ? up : std::array<float, 2>{};
+            const auto a = normal.sample(at, {10, 0}), b = turned.sample({-at[0], at[1]}, {10, 0});
+            expect(a == b, "the mirrored stick matches the same flick");
+            matched += a.has_value();
+        }
+    }
+    expect(matched > 1000, "the sticks did match flicks");
+}
+
 int main() {
     picture();
     skater();
     pad();
+    flicks();
     if (!failures) std::cout << "mirror_world: all checks passed\n";
     return failures ? 1 : 0;
 }

@@ -25,15 +25,20 @@ ENTRIES, NEWEST FIRST
 MIRRORED WORLD, A .SCE MOD (2026-12-23, branch `mirror-world` from CE main 0e7c24f8, worktree `.CLAUDE WORKSPACES\skate3-ce-mirror-world`; user:
   "make a mod that inverts the world the player chgaracter is still the same its just up is still up but left and right as switch world wise",
   then "make a sce mod btw")
-- STATE: written, NOT built with the last edits, NOT tested, NOT committed. All heavy work was paused (the user is playing, the CPU was full).
+- STATE: done on the branch (CE main 165ace7c is in it), built and tested 2026-12-25; not merged, not pushed.
 - How: the world's data and the simulation stay as they are. The finished 3D picture is turned over (renderer `record_flip`), the game skates in
   the other natural stance with the pad's sides swapped (`tools/deck_viewer/mirror_world.hpp`), and the player's skater and board are drawn from
   mirrored meshes (`assets::mirror_model`), so they read the right way. No physics code is touched.
+- TU3's flick patterns were drawn by hand and lean to one side (its ollie goes down-left to up-right), so a mirrored stick made the wrong trick:
+  the patterns are turned over with the pad (`flipped_flicks`; a trick pack's too).
 - `plugins/mirrored-world` (MirroredWorld.sce) is only the switch, off as it comes; one state per map load, a switch loads the map again on the spot.
 - Off in online games; no PB Leaderboard scores or ghosts in it; a demo keeps `mirrored_world` in its header and plays back in it.
+- Checked in hidden runs: a mirrored run is bit for bit the game's other stance with the pad swapped (401 ticks); an ollie, a kickflip and a
+  360 flip are the same tricks as with the mod off; mod off against a build without it: 540 ticks and one picture identical; from a fixed camera
+  the mirrored picture turned back is the normal one except for the skater; a mirrored demo plays back bit for bit with the switch off.
+- The two worlds' runs are not each other's exact reflection: TU3's goofy and regular differ a little, so a long line drifts apart.
 - Not covered: the Challenge Map's pictures are the normal ones; a .blend export writes the normal world and a mirrored skater.
-- Next: full build (touch main.cpp first: a compile of it was stopped half way), configure again, all of ctest (new: `mirror_world`), the same
-  script with the mod off and on (the paths must be each other's reflection), stills off / on, a mirrored demo played back, then commit.
+- Not checked in the game: joining an online game with it on, Skate 1 / 2 / It and custom maps, Party Play, challenges, the Replay Editor, sound sides.
 
 A RENDER STARTS FROM THE LAST TELEPORT (2026-12-24, branch `demo-start-at-teleport` from CE main a754223d, worktree
   `.CLAUDE WORKSPACES\skate3-ce-demo-teleport`; user: "ye build a trial i will say still keep all inputs from start for validation but this

@@ -259,7 +259,7 @@ endif()
 add_test(NAME board_wheel_spin COMMAND skate3_board_wheel_spin_tests)
 # ==== mirrored world ==== (mirror_world.hpp) the turned picture against a reflected world, the mirrored skater, the pad and the saved switch
 add_executable(skate3_mirror_world_tests mirror_world_tests.cpp)
-target_link_libraries(skate3_mirror_world_tests PRIVATE skate3_assets skate3_render_scene)
+target_link_libraries(skate3_mirror_world_tests PRIVATE skate3_assets skate3_render_scene skate3_anim_input)
 if(MSVC)
   target_compile_options(skate3_mirror_world_tests PRIVATE /W4 /WX /permissive-)
 endif()

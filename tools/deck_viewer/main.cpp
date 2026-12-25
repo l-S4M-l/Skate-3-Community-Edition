@@ -8197,7 +8197,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 const auto began=std::chrono::steady_clock::now();
                 if(scene_picker&&cas_graph&&cas_graph_key==key){graph=cas_graph;std::cout<<"CAS_LOAD graph reused\n";}
                 else {
-                    graph=loading_work([&]{return gs::GraphSkater::load({anim_assets,db,physics_mode},*part_profile,profile,why);});
+                    graph=loading_work([&]{return gs::GraphSkater::load({anim_assets,db,physics_mode,mirror_world},*part_profile,profile,why);});
                     if(graph&&!g_trick_packs.empty())graph->set_trick_pack(g_trick_packs.setup); // ==== trick packs ====
                     if(scene_picker&&graph){cas_graph=graph;cas_graph_key=key;}
                 }
@@ -12377,7 +12377,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 drive_part_0=out.parts[0]; // ProcessData's mapping into Skeleton12624 (the board offset follows at ProcessData)
                 hippy_trace_parts=out.parts; // ==== hippy ====
                 // ==== trick analyzer ==== GameInputManager::Update 82696030 for the UI player (before this tick's scoring):
-                if(menu)menu->trick_analyzer_input(out.right_stick_sample,out.right_stick_matches);
+                if(menu)menu->trick_analyzer_input({mirror_world?-out.right_stick_sample[0]:out.right_stick_sample[0],out.right_stick_sample[1]},out.right_stick_matches); // (==== mirrored world ==== the player's own stick)
                 const bool record_statistics = game_owner && !scene_picker && menu && !menu->holds_game() && !menu->replay_active();
                 if (record_statistics) {
                     const auto category = rf::state_category(state);
