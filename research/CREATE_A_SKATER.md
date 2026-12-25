@@ -633,8 +633,8 @@ other game's `createacharacter.big` is read in place (an extracted folder or the
   both UV sets on one texel of solid strands in the cut's own map (`skate1_scalp_uv`: the middle of its largest opaque patch, the grey nearest the
   strands' mean; Skate 3's hair programs read the cut-out through TEXCOORD_1, so the second UVs must move too): the layer Skate 1 had painted (user
   picked it: "1 if it's closer to the game"). Earlier versions: a corner of the map painted solid (the cards that use that corner showed as dark
-  squares around an afro); the cards lying on the head copied onto it (the front, where the cards stand off the head, stayed bare). A Skate 1 belt sits at Skate 1's waist and Skate 3's jeans can hide it (user: fine,
-  "I believe that's how it would be in skate 1").
+  squares around an afro); the cards lying on the head copied onto it (the front, where the cards stand off the head, stayed bare). A Skate 1 belt sits at Skate 1's waist (it is laid on the
+  trousers worn since 2026-12-25: "Waists" below).
 - H (pictures of Skate 1's items; user 2026-12-01: "render the icons for the skate 1 items using the existing render thing for cosmetics, make sure the graphics
   overhaul is off", then "I'm ok with packing these icons directly into the exe ... we're not distributeding actual skate 1 IP just a image of what it looks like
   in-game, so ye put it in the repo"). Skate 1's disc has no pictures for its clothes. Its tops, pants, hats, glasses, shoes and decks (1,620 pictures) were
@@ -648,8 +648,8 @@ other game's `createacharacter.big` is read in place (an extracted folder or the
   part table has the Belt slot (PARTSLOT 19) and no menu for it, so the list is a HOST option (kOptions 121 "#Belts", filter `f_belts`, the legs' camera), the slot
   nullable (a Remove Item entry), recolourable (colour slot 21, `belt_colour_slot`: the colour rows, hex tint) and saved with the skater (SKATER.P holds the slot).
   Everything else Skate 2 / Skate 1 have maps onto an existing Skate 3 list; their hair and body skins are the ones not offered. Checked in a hidden run: the list
-  (title, the six belts by their texture, Remove Item, Y Filter) and a belt built into the skater (CAS_PARTS built 9 parts); a Skate 1 belt sits at Skate 1's waist,
-  so Skate 3's thicker jeans can hide it (not seen on the skater in that run).
+  (title, the six belts by their texture, Remove Item, Y Filter) and a belt built into the skater (CAS_PARTS built 9 parts); a Skate 1 belt sits at Skate 1's waist
+  (Skate 3's thicker jeans hid parts of it until "Waists" below).
 - H (men's legs): Skate 3's male legs are "knee" / "thigh" and the "... down" ones the women's; a man's short pants of Skate 2 / Skate 1 name the male ones
   (`add_foreign_parts`), else the legs vanish below the shorts.
 - Checked (hidden runs, `--hidden --mute-audio`, scratch profile): the Y popup (rows, A / left-right, live lists, last source stays on), Skate 2 tee, cap, shoes,
@@ -873,6 +873,10 @@ The picture's shirt: `shirt_buttonup_slvl_fc`, `volcom_lb02`: light blue, brown 
 - Numbers (ctest `collar_fit`, tools/deck_viewer/collar_fit_tests.cpp, 20 tops; it needs SKATE1_DATA, else skipped), worst top before -> after: cloth
   of the collar and chest folded over 57 -> 0.2 cm2, hem wider than its own or the trousers' 20 -> 2.5 mm, ledges on a heavy skater 102 -> 11 cm2, back hem
   tied to the thighs 23 -> 8 %. All 20 failed before. Standing, trousers in front of a shirt, 13 tops by 13 pairs of Skate 3's: 100 -> 2 cm2 in all.
+- With "Waists" below (merged 2026-12-25): under Skate 1's 20 tops no pair of Skate 1's, Skate 2's or Skate 3's own trousers comes through (waist_fit --tops "S1 ", 2940
+  outfits). It still says FAILED for 32 of 84 pairs, 33 with main's shirts: gaps under the two short leather jackets and the tank, and their open necks from above. Skate 3's
+  marquee skaters' wide trousers did come through (6730 cm2 over their outfits on main, 8463 with the narrower hems): under a Skate 1 top they are pressed in
+  as Skate 2's / Skate 1's are (`press_under`), 391. Not Big Black's (`measure_garment_excess` 10 cm): pressed, they bulged.
 - PROVISIONAL: the heights, the 2 cm and the test's limits, by eye and by those numbers.
 - Skate 2's tops take the collar step and the tuck (same fault, same functions), not the rest: they have targets of their own and some are worn over the
   undershirt. Skate 3 tops of the other gender (Both Genders) keep `fit_garment`.
@@ -919,6 +923,58 @@ characters or models. Built on the Skate 3 marquee code (`open_marquee_cas(..., 
 - SKATE3_MARQUEE_LEFT_OUT=1 lists the items left out too; SKATE3_PREVIEW_BODY=skate2|skate1 photographs on that body.
 - Not done: Skate 3's own marquee haircuts show the scalp the same way (Chris Cole, Coach Frank); Skate 3's own marquee clothes still do not move (their cloth effects are in `miscload.big`; the flag is off for source
   marquee); the Skate 1 haircuts left out could come back with a painted-scalp layer (`add_scalp_layer`, not solved).
+
+## Waists: Skate 2's and Skate 1's trousers on the skater (HOST, 2026-12-25; user: "make sure all the skate 1 and 2 pants dont do that thing where they like clip on the skaters waist and u can see where the bottom of the torso is", "make sure the belts also move so that they fit on the skate 1 jeans", "i dont want the pants to spike out by the waist")
+
+- The fault, measured on all 94 pairs (`tools/deck_viewer/waist_fit_tests.cpp`): Skate 3's trousers have a tall waistband (y 1.03 m, a boxers' band) its bare torso
+  ends inside. Skate 2's are as high but up to 1 cm INSIDE that torso, whose lower edge hung over them; Skate 1's end 2 - 3 cm lower at the
+  sides, so one looked into the body (no back faces are drawn). On Skate 1's own body they fit. Under a top the fault was wide trousers coming out through it.
+- The steps (assets/src/foreign_cosmetics.cpp from "==== waists ====" on). Every distance in them is PROVISIONAL: by eye and by the tool, none is the games'.
+  What of the body meets the trousers is a bare torso, or the belly that comes with the arms under a short top (`has_belly`), or, under a pack's crop top (`covers_waist` false), the bare torso the game puts under it (`Request::skins`).
+  - On skin: `waist_weights` as_waistband (their waistband bends as Skate 3's waistband; taken at the same height they bent as its lap and sank in at the
+    fly), `widen_waist` (only where the body stands over 2 mm out of the waistband's upper 3 cm; squeezed in instead, the belly looked pinched; widened
+    by any more than that the hips came out boxy), `tuck_torso` (the skin's lower edge split finer, lengthened
+    10 cm, kept inside them, by them over the first centimetre and further in the further down: straight in from their edge, one looked past the belly into them from
+    above; ALL of it below their edge on their weights: left partly on the spine it came out at the fly in every crouch; above it less and less over 4.5 cm:
+    over 15 cm the belly caved in over the waistband in a crouch, Skate 3's own hangs over it), `line_waist` (an
+    inside, and a floor of their own cloth 8 cm down: a floor of skin showed as a shelf and as hairlines through the seat).
+    The added skin repeats the picture of the belly's last 12 mm to and fro; its second picture, the tattoos', goes straight on (mirrored, a tattoo over the
+    belly's edge came again upside down; that part of the chart is empty for 28 mm).
+  - Under a top: `waist_weights` (as Skate 3's jeans at that height, whose shirts are made for it), `press_under`: 5 mm inside the top; from 8 cm over its hem up no
+    wider than Skate 3's jeans; nowhere narrower than those or than the leg in them (a shirt drawn in at its hem crushed them to a tube, thighs came through
+    shorts); below the hem 2 in 10 wider at most, down to the knees. `close_hem`: a hem open over 36 degrees or more above the waist (Coach Frank's
+    polo, a beater) goes on down into them with a strip of its cloth; less than that is an open jacket's front edge, not when an undershirt is worn.
+  - `belt_on`: up or down and tilted as ONE flat ring to the trousers' own waistband (boxers that are a piece of the mesh of their own left out; Cardiel's are not:
+    never up), outside the cloth that is over 3 cm wide there (loops are less), in where it hung free, bending with them. Within 1 cm it stays as made.
+  - Plain shorts, women's too, are kept outside Skate 3's legs (`fit_garment_layered`, `most`: a single far push stood out as a wing between the legs), Skate 1's
+    with 1 cm of room more (`swollen`), each leg bending with its own thigh (`leg_weights`); men's on Skate 2's / Skate 1's body outside that body's legs.
+  - A pack's trousers with their own mesh are left as their maker shaped them (only the belly is tucked in); its stiff belts go with the others, its
+    chains (cloth, or `over_clothes`) do not.
+  - Trousers without body-shape targets (Skate 2's pros') take Skate 3's jeans': on a fat skater the belly hung over them like a hat.
+  All at the base shape and at both ends of Body Shape. They run when the skater is put together (`CasLiveSkater::build`, on the worker, kept for the last outfits);
+  Skate 3's trousers with Skate 3's clothes on Skate 3's body go through none of them. Saved skaters in such clothes are built once again
+  (`foreign_cosmetics_build_version` 7).
+- A joint one part takes from another (`transfer_skin_weights`) must keep its name AS SPELLED: the game poses joints by the exact name. In capitals, a belt (first
+  in the skater's order) left the trousers' thighs in the bind pose; the tool, which compared without case, could not see it.
+- The tool: it builds each outfit as the game does and draws its waist by itself from 60 sides; `hole` = cm2 seen through, `poke` = cm2 of one thing through another,
+  `spike` = mm the outline bulges under a hem; the worst of Skate 3's own trousers under the same top, view by view, is the measure. ctest `waist_fit` (needs
+  SKATE1_DATA / SKATE2_DATA, else skipped; about 60 s on every core). `--sheet` draws outfits, `--lines` says what was done to each, `--save` writes them to
+  ride (`--character FILE --script-input ... --demo-record`, then `--demo-play ... --render`), `--list` gives the codes for real pictures:
+  `--cosmetic-thumbnail-retail "<code>+<code or bare>@<turn>/<height>/<clip or crouch>"` (SKATE3_HIDDEN_UNCAPPED=1 is ten times faster; not for simulated tops, they
+  have not settled). What it does NOT see: leg skin through shorts, trousers crushed too narrow, stretched pictures, names. Pictures decide.
+- How it was checked (2026-12-25): every pair photographed before and after, 28 pictures each (bare, crouched, tees, belt, its own game's body), looked at by 16 + 3
+  helpers who had built none of it; the first round found every item marked above as wrong, which the numbers had passed.
+  Round 2 (8 + 1 others): squashed or widened waistbands, boxy hips, smeared skin on Skate 1's / Skate 2's bodies, thighs through shorts, fixed. Four code reviewers after that:
+  the tattoos, pack crop tops, trousers and belts, shorts on the other bodies. The last pass over all pairs was by the one who built it (the user stopped the
+  helpers), every pair in 28 pictures, before and after: 0 of 94 open in the tool and in the pictures.
+- Known and left: a coin-sized spot of skin at the knee of Skate 1's cargo shorts in the deepest crouch; two belts where a pair has one of its own; the hems of Skate 2's pros'
+  cargo shorts (Cuz) come out pointed at the knee in a crouch; a dark crease on the women's retro shorts in it.
+  On Skate 1's body six of its pros' low jeans (Alex Chalmers, Pat Duffy, PJ Ladd, Rhyan Gallant, Rob Dyrdek, Terry Kennedy) are not raised as on Skate 3's (`raise_waist`): the gap of up
+  to 6 cm is closed by lengthened skin, with faint streaks down it (it repeats 12 mm of the picture to and fro).
+  Skate 3's OWN trousers on Skate 1's body show a thin gap at the sides (they get the tucked belly, not the inside: `line_waist` runs for the other games' only).
+- Open: Skate 2's open women's jackets and MQ3 ai_skater_03's shirt are see-through at the chest with ANY trousers. For the jackets the cause is known: they ask for the
+  undershirt "under open long sleeve", which only the men have; the women's is "under shortsleeve" (InnerCutType), so none is worn.
+  Skate 1's leather and denim tops and its short-sleeve button-ups show the background low in the open neck too (seen by the shirt collars' session, 2026-12-25).
 
 ## A marquee cut under a hat (HOST, 2026-12-21; user: "is it possible to use the same deforming target the backpack uses to stick the mesh
 to the body to get like the skate 1/2 MQ hair to always go under the hat", then "build it")
