@@ -1505,6 +1505,104 @@ GarmentFit fit_garment(CasPartGeometry& top, std::span<const CasPartGeometry* co
     return fit;
 }
 
+GarmentFit fit_garment_collar(CasPartGeometry& top, std::span<const CasPartGeometry* const> body, float bell) {
+    const auto made = positions_of(top);
+    const auto counts = fit_garment(top, body);
+    const auto fitted = positions_of(top);
+    // `moves` (one a point): from the chest up, the average of the points moved round each, fading where none are
+    const auto together = [&](const std::vector<V3>& moves) {
+        std::vector<std::uint32_t> moved;
+        for (std::uint32_t i = 0; i < moves.size(); ++i)
+            if (made[i][1] > 1.10f && dot(moves[i], moves[i]) > 1e-8f) moved.push_back(i);
+        auto out = moves;
+        const float floor = std::exp(-0.5f), spread = 2.f * bell * bell;
+        for (std::size_t i = 0; i < moves.size(); ++i) {
+            float share = std::clamp((made[i][1] - 1.20f) / 0.12f, 0.f, 1.f);
+            if (share <= 0.f) continue;
+            share *= share * (3.f - 2.f * share);
+            V3 sum{0.f, 0.f, 0.f};
+            float weight = 0.f;
+            for (const auto m : moved) {
+                const V3 d = sub(made[i], made[m]);
+                const float w = std::exp(-dot(d, d) / spread);
+                sum = add(sum, mul(moves[m], w));
+                weight += w;
+            }
+            out[i] = add(mul(moves[i], 1.f - share), mul(sum, share / std::max(weight, floor)));
+        }
+        return out;
+    };
+    std::vector<V3> moves(made.size());
+    for (std::size_t i = 0; i < made.size(); ++i) moves[i] = sub(fitted[i], made[i]);
+    moves = together(moves);
+    for (std::size_t i = 0; i < made.size(); ++i)
+        for (std::size_t k = 0; k < 3; ++k) top.model.vertices[i].position[k] = made[i][k] + moves[i][k];
+    for (auto& t : top.morphs)
+        if ((t.name == "fat_fit" || t.name == "thin_fit") && t.position.size() == made.size()) t.position = together(t.position);
+    return counts;
+}
+
+std::size_t tuck_neck_flap(CasPartGeometry& head, const CasPartGeometry& top) {
+    constexpr float through = 0.025f, behind = 0.003f;
+    const auto& idx = head.model.indices;
+    const auto w = weld(positions_of(head));
+    std::vector<std::uint32_t> first(w.at.size(), 0); // a point's first copy
+    for (std::size_t i = w.group_of.size(); i-- > 0;) first[w.group_of[i]] = static_cast<std::uint32_t>(i);
+    // where the skin's points go under that cloth
+    const auto put = [&](const std::vector<V3>& skin, const std::vector<V3>& garment) {
+        std::vector<V3> normal(first.size(), V3{0.f, 0.f, 0.f});
+        float outward = 0.f; // (the skin is wound one way all over)
+        for (std::size_t t = 0; t + 2 < idx.size(); t += 3) {
+            const V3 &a = skin[idx[t]], &b = skin[idx[t + 1]], &c = skin[idx[t + 2]];
+            if (std::min({a[1], b[1], c[1]}) > 1.54f) continue;
+            const V3 n = cross(sub(b, a), sub(c, a));
+            for (int k = 0; k < 3; ++k) normal[w.group_of[idx[t + static_cast<std::size_t>(k)]]] = add(normal[w.group_of[idx[t + static_cast<std::size_t>(k)]]], n);
+            outward += n[0] * a[0] + n[2] * a[2];
+        }
+        const auto cloth = body_triangles(garment, top.model.indices, through);
+        std::vector<V3> move(first.size(), V3{0.f, 0.f, 0.f});
+        for (std::size_t g = 0; g < first.size(); ++g) {
+            const V3& p = skin[first[g]];
+            const float len = std::sqrt(dot(normal[g], normal[g]));
+            if (len < 1e-9f || p[1] > 1.52f) continue;
+            const V3 n = mul(normal[g], (outward < 0.f ? -1.f : 1.f) / len);
+            float deepest = -behind; // how far out through the innermost cloth it is (a collar's leaf lies over the shirt)
+            for (const auto& t : cloth) {
+                if (p[0] < t.lo[0] || p[0] > t.hi[0] || p[1] < t.lo[1] || p[1] > t.hi[1] || p[2] < t.lo[2] || p[2] > t.hi[2] || dot(t.n, n) < 0.2f) continue;
+                const V3 spot = closest_on_triangle(p, t.a, t.b, t.c), d = sub(p, spot);
+                const float far = std::sqrt(dot(d, d)), outside = dot(d, t.n);
+                if (outside <= deepest || far > through || (outside < 0.7f * far && far > behind)) continue; // (beside that face, not over it)
+                if (on_open_edge(t, spot)) continue;                                                       // (past the cloth's edge: in its opening)
+                deepest = outside;
+                move[g] = mul(t.n, -outside - behind);
+            }
+        }
+        return move;
+    };
+    const auto skin = positions_of(head), cloth = positions_of(top);
+    const auto base = put(skin, cloth);
+    // and at each end of Body Shape, as fit_garment: what it needs there beyond the base's move is a target of that end
+    std::vector<CasMorphTarget> ends;
+    for (const bool fat : {true, false}) {
+        auto skin_end = skin, cloth_end = cloth;
+        const auto skin_own = shape_offsets(head, fat), cloth_own = shape_offsets(top, fat);
+        for (std::size_t i = 0; i < skin_end.size(); ++i) skin_end[i] = add(skin_end[i], skin_own[i]);
+        for (std::size_t i = 0; i < cloth_end.size(); ++i) cloth_end[i] = add(cloth_end[i], cloth_own[i]);
+        const auto end = put(skin_end, cloth_end);
+        auto& t = ends.emplace_back();
+        t.name = fat ? "fat_fit" : "thin_fit";
+        for (const auto g : w.group_of) t.position.push_back(sub(end[g], base[g]));
+    }
+    std::size_t moved = 0;
+    for (std::size_t i = 0; i < skin.size(); ++i) {
+        const auto& d = base[w.group_of[i]];
+        moved += dot(d, d) > 0.f;
+        for (std::size_t k = 0; k < 3; ++k) head.model.vertices[i].position[k] = skin[i][k] + d[k];
+    }
+    for (auto& t : ends) head.morphs.push_back(std::move(t));
+    return moved;
+}
+
 std::size_t hat_rigid_on_head(CasPartGeometry& part) {
     if (!part.model.skin) return 0;
     auto& s = *part.model.skin;

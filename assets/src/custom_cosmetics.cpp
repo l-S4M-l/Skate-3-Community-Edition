@@ -1311,7 +1311,7 @@ std::string custom_cosmetics_build_stamp(std::span<const std::uint64_t> material
     o << "custom-cosmetics " << custom_cosmetics_build_version << '\n';
     for (const auto id : ids) {
         o << hex16(id);
-        if (is_foreign_item(id)) o << " foreign " << foreign_cosmetics_build_version; // ==== foreign cosmetics ====
+        if (is_foreign_item(id)) o << " foreign " << foreign_cosmetics_build_version << " shirts 1"; // ==== foreign cosmetics ==== (shirts: 2026-12-25, collars and Skate 1 hems, fit_garment_collar)
         else if (const auto* c = custom_cosmetic_by_material(id)) {
             o << " base " << hex16(c->base_material) << (c->pbr ? " pbr" : " game") << (c->maps.normal_opengl ? " gl" : "");
             if (c->under_material) o << " under " << hex16(c->under_material);

@@ -848,6 +848,37 @@ the Props row (create_skater.cpp option 123). Test: `skate3_foreign_cosmetics_te
 - Not done / known: marquee hair has no hat-hair twin (it is pressed in under the hat instead: "A marquee cut under a hat" below); LEFT_PROP has no item; a man's prop on a woman sits in her hand by her bind
   (not pictured); the props do not animate (no TU3 clip holds them on the riding skater).
 
+## Skate 1's shirts: torn collars, bulges at the waist (HOST, 2026-12-25; user, with a picture: "can u fix the collar on the skate 1 shirts asap", "at the waist on a lot of the skate1 shirts it kinda bulges out under the arms")
+The picture's shirt: `shirt_buttonup_slvl_fc`, `volcom_lb02`: light blue, brown stripes. Edit Skater's orange light makes it cream; the "blue" patches are its own colour in shadow.
+- Proof that our fit did it, not the asset: with `SKATE3_NO_FIT=1` the collar is whole and sharp (Skate 1's mesh, map and UVs are fine; no cut-out), with
+  `SKATE3_NO_REWEIGHT=1` it stays torn. All Skate 1 tops and most of Skate 2's had it.
+- Collars. Cause: `fit_garment` pushes each point along its OWN normal and spreads the amount, not the direction. A collar is folded: its
+  outside, edge and underside went different ways, and the shirt came up through the leaf. Fix: `fit_garment_collar`, from the chest up (y 1.20, in
+  full at 1.32) each point moves by the average move within about 2 cm (as `fit_garment_layered` does for marquee tops), at the base shape and
+  at both ends of Body Shape. Tried and left out: pushing again what still came short (wrinkles), leaving moves the other way out of the
+  average (tears at the cut-off).
+- What a Skate 1 top is fitted over is now what is there (`CasLiveSkater::skate1_top_body`): the head's own neck and chest skin, the arms, and the hips of
+  every pair of Skate 3's trousers. Before, Skate 3's undershirt, which no Skate 1 top is worn over: below the chest a loose tee, its hem 206 mm out
+  each side where trousers are 174 to 192, so the long button-up's hem went from 183 to 206 mm, the polo's from 197 to 218: the bulge. Now 187 and
+  198. One pair of jeans alone let others through the back.
+- The bulge's other cause, worse, on a heavy or thin Body Shape: a Skate 1 top has no targets of its own and took those of the nearest body point, chest,
+  arm or trousers, which swell by very different amounts: ledges at the waist under the arms. Now all from Skate 3's long-sleeve tee.
+- What is left of the neck's skin in front of the cloth is put behind it (`tuck_neck_flap`), also at both ends of Body Shape: on a heavy skater 45 to 110 cm2 of
+  it lay over the back of every shirt. Not cut away as under marquee tops: one looked through between the neck and the collar (three fresh checkers
+  found that), and a triangle with a corner in the opening stayed as a sliver.
+- Bent, it takes that tee's skin weights too, not the undershirt's: in a crouch the back of its hem swung up with the thighs, stood out like a skirt and the
+  jeans came through it (seen in a filmed ride; 14 tops in a deep crouch, trousers in front of the shirt: 909 cm2 before, 51 now; Skate 3's own 1 to 26 each).
+- Numbers (ctest `collar_fit`, tools/deck_viewer/collar_fit_tests.cpp, 20 tops; it needs SKATE1_DATA, else skipped), worst top before -> after: cloth
+  of the collar and chest folded over 57 -> 0.2 cm2, hem wider than its own or the trousers' 20 -> 2.5 mm, ledges on a heavy skater 102 -> 11 cm2, back hem
+  tied to the thighs 23 -> 8 %. All 20 failed before. Standing, trousers in front of a shirt, 13 tops by 13 pairs of Skate 3's: 100 -> 2 cm2 in all.
+- PROVISIONAL: the heights, the 2 cm and the test's limits, by eye and by those numbers.
+- Skate 2's tops take the collar step and the tuck (same fault, same functions), not the rest: they have targets of their own and some are worn over the
+  undershirt. Skate 3 tops of the other gender (Both Genders) keep `fit_garment`.
+- Saved skaters in Skate 1 / Skate 2 clothes are built once again ("shirts 1" in the stamp, custom_cosmetics.cpp).
+- Open: in a deep crouch a 3 cm notch in the middle of the back hem of the long button-up and the sweater (Skate 3's tee is tied half to each thigh there); a fleck of skin at the back neckline of `tshirt_loose_slvl_nko` and a small notch behind the track jacket's stand-up collar (their edge ends inside Skate 3's
+  thicker neck). Older: open jackets and the short-sleeve button-ups show the background at the bottom of a deep V, the tank top behind the neck: Skate 3's
+  head has no skin that low, and nothing is worn under them.
+
 ## Marquee items of Skate 2 and Skate 1 (HOST, 2026-12-24; user: "with the skate 2 skate 2 dlc and the skate 1 stuff could u also port there marquee items into the game pls")
 What is in the files, the counts and the per-character names: `research/MARQUEE_SKATE2_SKATE1.md`. The Skate 2 DLC packs hold no
 characters or models. Built on the Skate 3 marquee code (`open_marquee_cas(..., source, game_big)`), from each game's own

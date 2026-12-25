@@ -666,6 +666,61 @@ void synthetic() {
                   "push_outside: a point past the rim of an open sheet is not inside it (moved " + std::to_string(past) + "); one behind its middle moves out (" +
                       std::to_string(in) + ")");
         }
+        // ==== collars ==== fit_garment_collar: a shirt 6 mm inside the box's front with a collar's leaf over it (its face 6 mm, its underside 4 mm
+        // off the shirt, one loop of cloth). Moved point by point the underside goes into the shirt; together, they keep their places
+        {
+            CasPartGeometry chest;
+            for (int i = 0; i < 8; ++i) corner(chest, (i & 1) ? 0.15f : -0.15f, (i & 2) ? 1.6f : 1.0f, (i & 4) ? 0.1f : -0.1f);
+            chest.model.indices = box.model.indices;
+            CasPartGeometry collared;
+            const auto sweep = [&](std::vector<std::array<float, 2>> profile) { // (y, z) from -4 to 4 cm across; faces +z where it goes up
+                const auto base = static_cast<std::uint32_t>(collared.model.vertices.size()), rows = static_cast<std::uint32_t>(profile.size());
+                for (int c = 0; c <= 8; ++c)
+                    for (const auto& [y, z] : profile) corner(collared, -0.04f + 0.01f * static_cast<float>(c), y, z);
+                for (std::uint32_t c = 0; c < 8; ++c)
+                    for (std::uint32_t r = 0; r + 1 < rows; ++r)
+                        for (const std::uint32_t i : {c * rows + r, (c + 1) * rows + r, (c + 1) * rows + r + 1, c * rows + r, (c + 1) * rows + r + 1, c * rows + r + 1})
+                            collared.model.indices.push_back(base + i);
+                return base;
+            };
+            std::vector<std::array<float, 2>> front;
+            for (int i = 0; i <= 33; ++i) front.push_back({1.12f + 0.01f * static_cast<float>(i), 0.094f});
+            sweep(front);
+            const auto leaf = sweep({{1.41f, .100f}, {1.42f, .100f}, {1.43f, .100f}, {1.44f, .100f}, {1.45f, .100f}, {1.452f, .099f}, {1.45f, .098f}, {1.44f, .098f},
+                                     {1.43f, .098f}, {1.42f, .098f}, {1.41f, .098f}, {1.408f, .099f}, {1.41f, .100f}});
+            const CasPartGeometry* over[] = {&chest};
+            auto apart = collared, together = collared;
+            fit_garment(apart, over);
+            fit_garment_collar(together, over);
+            // the least room between the leaf's underside and the shirt under it, and the shirt's least height over the chest
+            const auto room = [&](const CasPartGeometry& g) {
+                std::array<float, 2> least{1.f, 1.f};
+                for (std::uint32_t c = 0; c <= 8; ++c)
+                    for (std::uint32_t r = 7; r <= 10; ++r) { // (y 1.44 .. 1.41: the shirt's rows 32 .. 29)
+                        const float shirt = g.model.vertices[c * 34 + 39 - r].position[2];
+                        least = {std::min(least[0], g.model.vertices[leaf + c * 13 + r].position[2] - shirt), std::min(least[1], shirt - 0.1f)};
+                    }
+                return least;
+            };
+            const auto was = room(apart), is = room(together);
+            bool below = true;
+            for (std::size_t i = 0; i < collared.model.vertices.size(); ++i)
+                if (collared.model.vertices[i].position[1] < 1.199f)
+                    for (int k = 0; k < 3; ++k) below = below && apart.model.vertices[i].position[k] == together.model.vertices[i].position[k];
+            check(was[0] < 0.f && is[0] > 0.003f && is[1] > -0.003f && below,
+                  "fit_garment_collar: a collar's leaf stays over the shirt pushed out under it (" + std::to_string(is[0]) + " m; point by point " + std::to_string(was[0]) +
+                      "), the shirt within 3 mm of the chest (" + std::to_string(is[1]) + ": what is under it there is trimmed), the cloth below the chest as fit_garment leaves it");
+        }
+        { // ==== collars ==== tuck_neck_flap: a triangle of skin 1 cm out through a shirt's edge, one corner in its opening
+            CasPartGeometry skin, cloth;
+            panel(cloth, 0.09f);
+            corner(skin, -0.09f, 1.40f, 0.1f); corner(skin, 0.02f, 1.38f, 0.1f); corner(skin, 0.f, 1.42f, 0.1f);
+            skin.model.indices = {0, 1, 2};
+            const auto tucked = tuck_neck_flap(skin, cloth);
+            const auto& v = skin.model.vertices;
+            check(tucked == 2 && v[0].position[2] == 0.1f && std::abs(v[1].position[2] - 0.087f) < 1e-4f && std::abs(v[2].position[2] - 0.087f) < 1e-4f,
+                  "tuck_neck_flap: its corners under the cloth go 3 mm behind it, the one in the opening stays: moved " + std::to_string(tucked));
+        }
         // retarget_garment: a garment made over one body brought onto another of a different make (a finer box, 1 cm / 2 cm cells, its
         // points in another order than the second's), 2 cm narrower each side (x +-0.1 -> +-0.08)
         {

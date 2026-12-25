@@ -190,6 +190,17 @@ std::size_t push_outside(CasPartGeometry& top, const CasPartGeometry& body, floa
 // (Skate 1's) takes the body's first (transfer_morphs, "fat_from_body" / "thin_from_body"). Returns the points moved per shape.
 struct GarmentFit { std::size_t base = 0, fat = 0, thin = 0; bool transferred = false; };
 GarmentFit fit_garment(CasPartGeometry& top, std::span<const CasPartGeometry* const> body, float margin = 0.003f, float reach = 0.05f);
+// ==== collars ==== (user 2026-12-25: "can u fix the collar on the skate 1 shirts") the same for a Skate 2 / Skate 1 top of Create-A-Skater. Its
+// collar, lapels, placket and hood are cloth folded over cloth: fit_garment moves each point along its own normal, so the two sides of a fold and
+// its edge went different ways (torn, stair-stepped collars) and the shirt came up through the leaf over it. From the chest up (y 1.20, in
+// full at 1.32) each point moves by the average move round it instead (a `bell`-wide falloff, as fit_garment_layered), so all layers go
+// together and keep Skate 1's shape; so do the ends of Body Shape. Below it is fit_garment's. Returns its counts.
+GarmentFit fit_garment_collar(CasPartGeometry& top, std::span<const CasPartGeometry* const> body, float bell = 0.02f);
+// The head's neck flap (Skate 3's head reaches down onto the chest) under such a top: its points up to 2.5 cm out through the cloth, or closer
+// behind it than 3 mm, are put 3 mm behind it, at the base shape and at both ends of Body Shape ("fat_fit", "thin_fit"). (Cut away as under
+// marquee tops, one looked through between the neck and the collar, and a triangle with a corner in the opening stayed as a sliver of
+// skin beside it.) Returns the points moved.
+std::size_t tuck_neck_flap(CasPartGeometry& head, const CasPartGeometry& top);
 // ==== marquee items ==== the same for a top of several layers in one mesh (a marquee jacket or flannel with the character's own tee
 // inside it, a hoodie over a tee): fit_garment pushed each point out to the same 3 mm shell, the tee and the lining over it came to lie
 // on one another and showed through each other (user 2026-12-02: Navarette's jacket lining through his tee as a grey print, "clipping
