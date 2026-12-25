@@ -22,6 +22,30 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+THE WALK-IN TELEPORTERS OF SKATE 1, SKATE 2 AND SKATE 3 (2026-12-25, branch `old-city-doors` with main 1141ef25 joined, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`; user: "MAKE THE SKATE 1 AND 2 TELEPORT IN THE MAP WORK SO WE CAN GOT TO LIKE THE FUNNY
+  INDOOR PLACES LIKE SKATE 3")
+- Walk into a door's box (its floating sign), D-pad up, answer its question. Skate 1: the Plan B Warehouse, the X Games stadium and its lift, the
+  Matrix's lift, the ambulance and the taxi up to Danny's Mega Park. Skate 2: the stadium and its four ramps, the training facility, Dyrdek's
+  apartment, the Maloof ramp. research/SKATE1_WORLD.md 2b, SKATE2_WORLD.md 3h.
+- Skate 3's own were dead too: Free Play had left every walk-in teleporter out with the career. The Stadium, PCU Training, skate.School, the Downtown
+  park, Team HQ, "Back to the top", the Mega Compound's four and a skate.Park's pairs work, and Skate 3's ask first. research/WORLDS.md.
+- Three faults of the shared code, fixed in skate 3 cpp too (branch `question-back-to-play` there):
+  - he arrived on the exit's own point, not on its spawn slot: the School's "Back to the top" dropped him through the world;
+  - only his feet counted in a door's box: the Mega Compound's first one hangs 1.2 m above the ground and never offered itself;
+  - a question asked while skating left the pause menu open after its answer. The online messages had closed that menu themselves; they no longer do.
+- New San Van's list on the Challenge Map has a part "Indoors": the three doors that lead inside. San Van's rows "Plan B" and "X Games" did already.
+- Skate 2's training hall is a small world of its own that loads beside the city.
+- Online a door is shut in a round, while watching, when it leads to another world or out of the free skate's play area.
+- Not ported: Skate 1's subway map screen (its nine stations are rows of the Challenge Map).
+- Checked in the running game (hidden, pictures looked at): every door named above both ways, No and B at a question, the ramps' list, the five map rows
+  that lead inside; online on a local server the "no other game" message, the Stadium's door, "Back to the top" in a free skate, and University's
+  Stadium door staying shut. The city's still is the same to the pixel with the hall loaded, and memory too; a ride recorded in each old city
+  before the change plays back bit for bit.
+- 3d5ff838 (main 1141ef25 joined): Release build of all targets 0 warnings, ctest 279 of 279 (`-E world_query_candidate`). New: `old_city_doors` (the three
+  games' doors, with the player's own Skate 1 / 2 too), `mods_builtin` (a question asked in play), `online_places_retail` (the School's four lead to the top).
+- NOT checked: with a pad by hand; a door with a second player in the session.
+
 DRIFTY'S f89f7352 JOINED WITH THE LOCAL MAIN (2026-12-25, branch `drifty-dec25`; user: "Merge Drifty's")
 - In: the Skate 2 / Skate 1 marquee items, Quick Export and Save Demo in the replay editor, light cards without weather (entries below).
 - Where both sides met: the replay menu lists Quick Export / Save Demo over the rows that step in place; Save Demo's file holds its sound as
@@ -49,7 +73,8 @@ SKATE.REEL LOCKED THE GAME; REPLAYS OF ANOTHER MAP; SOUND INSIDE DEMO FILES (202
   `replay_sound_tests`. A real two-minute ride with its sound inside read by v.0.5.1's own code: everything else the same.
 - This branch with the two below in it, joined with main 165ace7c: Release build of all targets 0 warnings, ctest 278 of 278
   (`world_query_candidate` left out: Malwarebytes takes it for a virus here).
-- NOT checked: with a pad in a running game, by ear.
+- 2026-12-25, in a running game (hidden): the user's own replay opened from skate.Reel, backed out of, and the skater rides on.
+- NOT checked: with a pad by hand, by ear.
 - skate 3 cpp has the lock-up in My Parks (branch `popup-over-menus` there); it has no saved replays or demos.
 THE REPLAY MENU'S ROWS CHANGE WITH LEFT AND RIGHT (2026-12-24, branch `replay-menu-toggles` on top of `replay-a-sound`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user, with a picture of the menu: "MAKE THIS SHI JUST GO LEFT AND RIGHT TO TOGGLE ON AND OFF
