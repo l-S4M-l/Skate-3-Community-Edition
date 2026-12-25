@@ -102,6 +102,22 @@ Skate 2 again and A on the lit "Skate 3" did nothing; corrected in `ChoicePopup:
 
 Test aid: `SKATE3_ONLINE_TEST_PHYSICS_SET=<seconds>:<skate3|skate2|skate1>`, the host's pick that long into a game.
 
+## Checked in the running game (2026-12-25)
+Hidden games with a profile of their own, test names, only a local server (944aa8c, and the plain 0.3.9). The first five on an exe of b5eac86a, the rest on 79d2609f's.
+
+| Point | Seen |
+| --- | --- |
+| The row, the reload, a restart, missing files | `PHYSICS_SET skate3 -> skate2: loading this map again`; without the files `PHYSICS_SET skate3 (the player's choice is skate1)` |
+| A tournament | Both players back on Skate 3: `PHYSICS_SET skate1 -> skate3: loading this map again` |
+| Plain 0.3.9 server | No Physics line in Host Actions, everybody on Skate 3 |
+| Party Play with Skate 1 picked | Skate 3's physics in it, Skate 1 after Exit Party Play |
+| The save's statistics on Skate 1 | Unchanged after a minute of skating |
+| The host picks Skate 2, then Skate 1, then Skate 3 | Every player loads on each; one who joins on Skate 2 or on Skate 1 gets it |
+| A player without Skate 1's files joins | Not let in, reads "That lobby plays another version of the game, or content your game doesn't have." |
+| The host picks Skate 1 with such a player in the session | The set stays, the host reads "Not every player here can use Skate 1 physics." |
+| A PB on Skate 1 | A book of its own: "Library 1-Up Round 1 (Skate 1 physics)", its demo named the same |
+| Save Demo | `set physics_set skate1` at byte 1566 of the file (Skate 2: the same; Skate 3: format 2, no line); both re-run bit for bit (`DEMO VERIFIED`, 3,435 and 3,123 ticks) with Skate 3 as the player's own choice |
+
 ## Tests
 | Test | What it covers |
 | --- | --- |
