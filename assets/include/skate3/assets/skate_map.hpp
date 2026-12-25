@@ -230,6 +230,11 @@ struct SkateMap {
     bool frames_applied = false;
 };
 
+// ==== video screens ==== (research/SHADER_LEAN.md 16) The map texture the renderer refills with each finished frame, found by its name
+// (renderer/src/vk_renderer.cpp record_video_screen): the one the map has, else a new black one of the given size (the size of the
+// picture the game puts on its screens). Its one-based id.
+std::uint32_t video_screen_texture(SkateMap& map, std::uint32_t width, std::uint32_t height);
+
 struct SkateLoadOptions {
     unsigned decode_workers = 0;  // 0 = hardware concurrency (capped at 8)
     bool decode_textures = true;  // false: keep texture headers only (fast inspection)

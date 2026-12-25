@@ -480,6 +480,17 @@ std::array<std::uint32_t, 32> Skate1LightmapRamp::texels() const {
     return out;
 }
 
+void show_skate1_video_screen(SkateMap& map, SkateMaterial& material) {
+    const auto screen = video_screen_texture(map, 640, 360);
+    material.textures[0] = screen;      // the plain path's (first boot, Performance Mode)
+    material.host_emissive = true;      // a lit screen: no night tint, lamp light or weather, as the other games' screens
+    if (!material.retail) return;
+    auto& all = material.retail->bindings;
+    const auto diffuse = std::find_if(all.begin(), all.end(), [](const RetailTextureBinding& b) { return b.role == "diffuse"; });
+    if (diffuse == all.end()) all.push_back({"diffuse", screen, 0u, false, false});
+    else diffuse->texture = screen;     // its own program's (viewer/src/retail_world.cpp apply_skate1_programs)
+}
+
 std::vector<std::uint64_t> read_skate1_locked_instances(const std::filesystem::path& data_dir, std::vector<std::string>* names) {
     const auto slurp = [&](const char* name) {
         std::error_code ec;

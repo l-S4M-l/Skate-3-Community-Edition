@@ -197,6 +197,13 @@ std::vector<std::pair<std::string, Skate1MaterialRule>> read_skate1_material_rul
                                                                                    std::optional<Skate1LightmapRamp>* ramp = nullptr,
                                                                                    std::span<const std::string_view> constants = {});
 
+// ==== video screens ==== (research/SKATE1_WORLD.md 8c) A material of the effect `diffusevideo` (the X Games arena's screens, Matrix Plaza's
+// jumbotrons) shows the live picture. RECOVERED (the retail disc's default.xex 0x82733064..0x827330a4; Skate 1 source modelinstance.cpp 440):
+// whatever the material binds as `diffuse` (a placeholder: blackscreenlogo, concrete_pebble01_d), the game patches in the colour texture of
+// PostFX's m_newDepthOfFieldRt, which DownsampleForScreenshot fills last thing each frame with the finished picture at 640 x 360, graded,
+// before the HUD. So: the frame before, which the renderer keeps in video_screen_texture.
+void show_skate1_video_screen(SkateMap& map, SkateMaterial& material);
+
 // ==== skate 1 unlocks ==== (research/SKATE1_WORLD.md "Locked areas") The env instances Skate 1 shows only while an area is locked: every
 // collection under the challenges class's `unlock` template (0xBC5F68B2AE65F212: he_u5_regspark01 (Regs's skatepark), fp_pe_megacompound01
 // (the Mega Park), he_p5_artgallery01, ah_u4_diypark01, he_p3_mansionpool01 ...) lists them in field 0xB01EFFDE4F11CFDB (tUnlockableInstanceID,

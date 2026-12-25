@@ -172,7 +172,7 @@ have weird lighting issues", a dark, flat shot at a Skate 1 pool)
   near copies only, as before. Checked (hidden runs, scratch folder build/skate1-lod-test, travel from University by SKATE3_TEST_TELEPORT):
   1,377 models / 32,710 meshes loaded, 215 tiles resolve (the other 385 centre on cells the stream lacks; 1,241 listed names likewise),
   Z_Zen tile c100_300: 12 high / 204 low, X Games tile c100_1900: 7 high / 209 low; frames at both spots whole; validation 0.
-- Back-face culling (RECOVERED): dataender\<effect>.fxml (big/render.big), technique default pass 0: `RasterizerState_CullMode_Front`
+- Back-face culling (RECOVERED): data\render\<effect>.fxml (big/render.big), technique default pass 0: `RasterizerState_CullMode_Front`
   -> receffects stateman.cpp cullModeTranslation (front / back swapped) -> renderengine CULLMODE_BACK on GPUCULL_BACK_FRONTFACE_CCW
   (stateparams.h) = GPUCULL 2: window-space CW triangles removed, the same as TU3 cullmode 5 = the port's culls_back (research/CULLING.md).
   `RasterizerState_Solid` (tree, decalparallaxmap, glare, lightcone, occlusion, minimap, vp6) two-sided; `_CullMode_Back` only in ribbon.
@@ -316,7 +316,7 @@ have weird lighting issues", a dark, flat shot at a Skate 1 pool)
   test). HOST bridge: the pull is 2e-4 of the depth in this reverse-Z buffer, not Skate 1's formula (its near plane is not known);
   INFERRED: the blend (the decal pass's own states are not read).
 - NOT done: the other fields (ambient / lightmap colours, `sky_bloom_power_multiplier_base`, fog) that the lighting stand-in and
-  the sky would need; `diffusevideo` (the video screens); transparent-pass meshes that lie on a wall, if any z-fight (none reported).
+  the sky would need; transparent-pass meshes that lie on a wall, if any z-fight (none reported).
 
 ## 8b. Locked areas: every one open (2026-12-05; user: "skate 2 (which i think already has this) and skate 1 have all the areas
 unlocked on the map cause skate 1 and 2 have unlock that unlock areas like megapark and skate regs near art gallery")
@@ -341,6 +341,45 @@ unlocked on the map cause skate 1 and 2 have unlock that unlock areas like megap
 - The port (world_district.cpp skate1_hidden_objects, load_skate1_district; skate1_world.cpp read_skate1_locked_instances): every
   location open, as the easter egg: the locked lists' instances are left out of the drawn meshes and the collision (their open-state
   instances were drawn already: the port draws every instance). The district's notes say what was left out ("skate 1 unlocks: ...").
+
+## 8c. Video screens: the X Games arena and Matrix Plaza show the live picture (2026-12-25; user, a picture of the X Games screen: "make
+dees work this aint rite blud issa jumbotron")
+
+- What was wrong: the port drew the material's own texture, a placeholder: `blackscreenlogo` (the X GAMES logo with the dotted look) in the X
+  Games arena, `concrete_pebble01_d` (plain concrete) at Matrix Plaza. SHADER_LEAN.md 25 said the game "plays a movie into it": wrong.
+- RECOVERED from the retail disc's default.xex (image base 0x82000000) and Skate 1's source (sk8/code/render):
+  - modelinstance.cpp 440, retail 0x82733064..0x827330a4: when a model instance is made, a material whose effect is named `diffusevideo`
+    (string 0x820d22c0) gets `PatchTextureIntoScope(scope, texture, "diffuse")` whatever it binds itself, with
+    texture = *(*(RenderMan + 1124) + 504).
+  - RenderMan + 880 is its PostFX (0x826bfdc8 calls EndCACSnapShot, 0x8273e5d8, with it), so + 1124 is PostFX + 244 = `m_newDepthOfFieldRt`
+    (CopyMainToScreenShot 0x82740690 begins that target; m_mainRt is + 120), and + 504 is a RenderTarget's first colour texture (every
+    `SetResource(m_mainRt->m_colorTargets[0].m_pTexture)` reads 120 then 504).
+  - PostFX::Apply calls ApplyUber (0x8274341c -> 0x827409a8: the graded frame back into m_mainRt) and then DownsampleForScreenshot (0x82743440
+    -> 0x8273e1d0): m_mainRt into that target, 16 taps, at m_MovieWidth x m_MovieHeight = 640 x 360 (its Init). The front end draws later.
+  - So the screens show THE FRAME BEFORE: the player's own view, graded, without the HUD, 640 x 360. The same idea as Skate 2's
+    (SHADER_LEAN.md 16), from a smaller target. No movie, no LED pattern over it: the dots are painted in the placeholder.
+- The program (diffusevideo.psh): `(ambient_color + picture) x shadow colour`, no light, no fog, no exposure; back faces culled.
+- The screens (`skate3_district_check --skate1-near <iso> 0 0 0 1 shader video`): five meshes. X Games `blackScreenLogo_1` (three meshes: the
+  big hanging boards round the hall and the screens low in the stands), Matrix Plaza `MatrixJumboTrons` (two meshes, about (397..492, -52, 585..595)).
+- Signs, not screens, unchanged: the EXPN board under each big screen (`EXPN_Banner`, effect incandescent: a lit picture; it sits behind the
+  ticker's rail, so from below its lower half is hidden, as authored) and the ticker band (`scrolling_xgameBanner`, effect diffuseanimmap: it
+  scrolls at waterspeed 0.1 a second, section 8, and did before).
+- Port: `assets::show_skate1_video_screen` (skate1_world.cpp), called by `load_skate1_district` for every `diffusevideo` material: its diffuse is
+  the map texture "__video_screen" at 640 x 360 (`assets::video_screen_texture`, shared with Skate 2 / 3 and Skate It), which the renderer refills
+  each frame (`record_video_screen`), and it is a lit sign (host_emissive: no night tint, lamp light or snow on it, as the other games' screens).
+- Shapes, as authored: the big boards are 31.5 x 17 m (1.86 : 1, the picture 4 % wide), the hanging cube's four main sides 1.86 and 1.41, its
+  four corner strips the whole picture squeezed to 3 x 8 m, the two screens in the stands 1.73, Matrix Plaza's monitors 1.4 (the picture
+  21 % narrow). Upright and unmirrored on every one. The X Games screens' blue-violet base light is the material's own ambient_color (0.24, 0.25,
+  0.38); Matrix Plaza's is (0.14, 0.14, 0.14).
+- Checked (hidden runs, 0 validation messages): the user's view, the cube, the stands, Matrix Plaza (before / after); skating and the Replay Editor
+  (the skater is on the screen, the editor's buttons are not); HDR on; Performance Mode and the stand-in shaders (no ambient light there, so a
+  dark scene's screen is dark round its edges); the Overhaul with a night preset. GPU, RTX 3070, the user's board at
+  2560 x 1440: 1.21 ms a frame before, 1.28 after (the copy itself 0.03 at 1280 x 720, 0.05 to 0.07 here); the same frame rate.
+  Look: `SanVanelonaSkate1.skate --spawn -40,-26,1961 --spawn-ground --spawn-yaw -40`; `--fixed-camera -5,-20,1950 -36,0,1903` (the user's
+  board), `-35,-14,1945 -35,-3,1975` (the cube); Matrix Plaza, spawn 456.8,-49.2,639.6: `422,-50.6,591 426.9,-51.1,586.3`.
+- Tests: `asset_loading` (show_skate1_video_screen, video_screen_texture), `rendering_scene` (a screen is known on the plain path, takes no lightmap).
+- HOST / not ported: the picture is the window's middle 16:9; one linear blit in place of the 16 taps; the small skate. watermark that
+  DownsampleForScreenshot lays over the copy (m_pTexWaterMark, on by default, off in a photo challenge) is left out.
 
 ## 9. Checks
 

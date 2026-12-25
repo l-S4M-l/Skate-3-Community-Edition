@@ -22,6 +22,25 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 1'S BIG SCREENS SHOW THE LIVE PICTURE: X GAMES ARENA AND MATRIX PLAZA (2026-12-25, branch `claude/xgames-jumbotron-b56f2a` from main
+  f00507de, worktree xgames-jumbotron-b56f2a, side session; user, a picture of the X Games screen: "make dees work this aint rite blud issa
+  jumbotron"). research/SKATE1_WORLD.md 8c, research/SHADER_LEAN.md 16.
+- Cause: the port drew the screens' own texture, a placeholder (the X GAMES logo; plain concrete at Matrix Plaza, under its "WARNING! TRESPASSER"
+  sign). RECOVERED from the retail disc's code: the game gives every `diffusevideo` material its 640 x 360 copy of the finished frame, before the
+  HUD. So they show the frame before now, all five meshes. The EXPN boards and the ticker are signs in the original: unchanged.
+- One helper for every game's screens (`assets::video_screen_texture`). Same fault, fixed with it: in Performance Mode (and on the first-boot
+  shaders) Skate 3's park screens showed EA's "JUMBO TRON TEMP" and Skate 2's arena screens were black.
+- Checked: all targets, no warnings, ctest 277 / 277; hidden runs, 0 validation messages: before / after of the user's view, the hanging cube, the
+  stands, Matrix Plaza; skating; the Replay Editor; HDR on; Performance Mode; the stand-in shaders; the Overhaul with Driiftys Look; Skate 2's
+  arena and Maloof Money Cup in both modes. GPU at 2560 x 1440: 1.21 ms a frame before, 1.28 after, on
+  Skate 1's map only (maps without a screen copy nothing, the other games' screens did before).
+- NOT checked: a camera photo of the skater (by code: it shows the last frame), a real window or controller, Skate It's X Games (its disc is not on
+  this PC; only the shared helper changed there), side by side with the real Skate 1.
+- Not ported: the small skate. watermark the original lays over that copy.
+- Seen, not changed: with the Overhaul at night Skate 1's lit signs (seen: the EXPN board) go dark with the walls; Skate 3's neon keeps its light.
+- Play it: `.TESTING_BUILDS\xgames-jumbotron.bat` in the main checkout (starts in the arena; own profile, offline).
+- State: one local commit on the branch. NOT pushed: the user has not said so, and has not tried it yet.
+
 FACE AND HAND TATTOOS IN EDIT SKATER (2026-12-25, branch `claude/face-hand-tattoos-44e19e` from f89f7352, worktree
   face-hand-tattoos-44e19e, side session; user: "add face and hand tattooos pls"). research/CREATE_A_SKATER.md "Face and hand tattoos",
   docs/MODDING.md.

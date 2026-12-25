@@ -48,9 +48,9 @@ inline constexpr std::uint32_t host_family_additive = 43u;
 // ==== skate it world ==== a Skate It water material (SkateMaterial::host_skate_it_water): map.frag skate_it_water draws its TEV stages;
 // decal = water_light1 (GX map0), albedo = water.Texture (map1), reserved[0]'s table (low 29 bits) holds the water inputs in row 1
 inline constexpr std::uint32_t host_family_skate_it_water = 44u;
-// ==== skate it world ==== a Skate It video screen (a material whose albedo is "__video_screen": the jumbotron): map.frag takes the post
-// gain back from the frame before, so it shows as the Wii's EFB copy does
-inline constexpr std::uint32_t host_family_skate_it_screen = 45u;
+// ==== video screens ==== a material whose albedo is "__video_screen" (Skate It's jumbotron, Skate 1's diffusevideo, Skate 2 / 3's videoscreen):
+// on the plain path map.frag takes the post gain back from the frame before, so it shows as the Wii's EFB copy does
+inline constexpr std::uint32_t host_family_video_screen = 45u;
 // ==== glow cards ==== Skate 1's flares and light cones (effects glare / lightcone): light as 41 .. 43 are, but blended by their alpha
 // (its effects' SRC_ALPHA / INV_SRC_ALPHA, in the sorted blend list); shaded by their own programs
 inline constexpr std::uint32_t host_family_light_card = 46u;

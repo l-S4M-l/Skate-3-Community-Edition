@@ -511,8 +511,11 @@ Skate 2's `videoscreen` effect (2 materials: the big event arena's screens) draw
   the arena, upright and unmirrored, a little brighter than the scene (the program squares it and the frame's exposure and
   post effects apply once more, as in retail). It was dark on the stand-in path.
 - **Checked:** 0 validation messages (anti-aliasing on, at the arena); University has no such texture (no log line).
-- **Not done:** Performance Mode and the first-boot stand-in leave the screens dark (their plain path, as before). TU3 has a
-  `videoscreen` effect too (incandescent.videoscreen): not looked at here.
+- **Performance Mode and the first-boot stand-in** (done 2026-12-25): their plain path drew the material's own placeholder ("JUMBO TRON
+  TEMP" in Skate 3's parks) under the wall's lightmap (black in Skate 2's arena). The screens' first texture is the frame before now too,
+  and visual_map.cpp gives any screen family 45 (map.frag takes the post gain back) and no lightmap. TU3's `videoscreen`: section 26.
+- One helper makes the texture for every game, `assets::video_screen_texture` (skate_map.hpp): 1152 x 640 here and for Skate 3, 640 x 480
+  Skate It, 640 x 360 Skate 1 (SKATE1_WORLD.md 8c).
 
 ## 17. Skate 2's sky (built 2026-12-14, session "performance bugs")
 
@@ -528,7 +531,7 @@ Skate 2's own `sky_defaultPS` draws the dome in place of map.frag's hand copy of
   0.3 %, each **<= 3 levels** (the sun table's and the tone's rounding); 0 validation messages; ctest 258 / 258.
   (At the Waterfront start a thin strip along the kerb changed by more: that is the sea of section 15, its two
   lightmap-less materials, seen under the kerb; with `SKATE3_SKATE2_SKIP=ocean` the picture is within 3 levels.)
-- **Left in Skate 2's world:** decalterrain 15 (section 14), the video screens in Performance Mode (section 16). Its
+- **Left in Skate 2's world:** decalterrain 15 (section 14). Its
   character and vehicle programs draw nothing in the port. Next: Skate 1.
 
 ## 18. Skate 1: groundwork (2026-12-14, session "performance bugs")
@@ -845,8 +848,9 @@ without a count. Each of the three functions now prints what it left, by effect 
   reads `waterfrequency.xy` and `wavebias.x` only, so the table line names `waterfrequency+wavebias`: one slot as
   (a.xy, b.xy) (generator and viewer split it; any `a+b` entry).
 - **diffusevideo** (5, the X Games screens): diffuse.vsh, returns `ambient + diffuse` under the shadow colour with
-  alpha = diffusevideo_bloom, no fog, no exposure. HOST: the picture is the material's own texture (the game plays a
-  movie into it).
+  alpha = diffusevideo_bloom, no fog, no exposure. Its picture is the frame before
+  since 2026-12-25 (SKATE1_WORLD.md 8c; it had drawn the material's own placeholder, and the note here that the game plays a
+  movie into it was wrong).
 - **transparentincandescent** (3): diffuse x its alpha, blended ONE / ONE (its effect's `CSrcOne_CDestOne_Add`): the
   port's additive family, as Skate 2's.
 - **occlusion** (46): its effect's blend state `AlphaBlendDisabled_AlphaTestDisabled_Shadow` has every colour write off
@@ -921,7 +925,7 @@ across their triangles (one note a district): the data's own, the decode is the 
 the port reads apart from the stream) are treated as left out, not as missing.
 
 **Not checked / open:** nothing against pictures of the real games. The traffic lights' cycle, the god rays' and
-Skate 2 adverts' true vertex normals, vertexanimate's sway, Skate 1's video and its occluders' depth are HOST
+Skate 2 adverts' true vertex normals, vertexanimate's sway, Skate 1's occluders' depth are HOST
 simplifications named above. Which texture a left-out channel really shows in the games is unknowable from the data.
 
 ## 27. Per-game programs in the frame's variants (built 2026-12-15)

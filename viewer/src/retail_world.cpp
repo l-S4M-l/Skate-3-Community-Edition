@@ -110,7 +110,6 @@ assets::SkateTexture colour_lut_from_tiled_cube(std::span<const std::uint8_t> by
     return assets::decode_colour_cube(bytes,std::move(name)); // assets/skate2_grade.hpp: the one TileVolume layout of Skate 1, 2 and 3 cubes
 }
 static void log_left(const assets::SkateMap& map,std::size_t i,std::string_view game,std::string_view effect); // (below)
-static std::uint32_t video_screen_texture(assets::SkateMap& map);                                                  // (below)
 static std::uint32_t solid_texture(assets::SkateMap& map,std::string_view name,std::array<std::uint8_t,4> rgba,std::uint32_t faces=1); // (below)
 RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std::filesystem::path& big,std::string_view location,const assets::WorldSky* native_sky,
                                                 const std::filesystem::path& water_tables){
@@ -718,8 +717,9 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std:
         // screens): INFERRED the frame before, as Skate 2's (cModelInstance::Resolve 0x82853de8 gives every videoscreen scope PostFX's
         // main render target; research/SHADER_LEAN.md 16: the same engine, the same effect and material name here). Word 32 of
         // their rows = the map's screen texture.
-        const auto screen=video_screen_texture(map);
-        for(const auto row:video_screens){auto* at=map.textures[bank_id-1].rgba.data()+(row*words_per_material+32)*4;
+        const auto screen=assets::video_screen_texture(map,1152,640); // (PostFX's main target)
+        for(const auto row:video_screens){map.materials[row].textures[0]=screen; // (the plain path's: first boot, Performance Mode)
+            auto* at=map.textures[bank_id-1].rgba.data()+(row*words_per_material+32)*4;
             for(unsigned j=0;j<4;++j)at[j]=static_cast<std::uint8_t>(screen>>(8*j));}
         std::cout<<"NATIVE_WORLD video screens: "<<video_screens.size()<<" materials show the frame before (map texture "<<screen<<")\n";
     }
@@ -769,13 +769,6 @@ static std::uint32_t solid_texture(assets::SkateMap& map,std::string_view name,s
     map.textures.push_back(std::move(t));return static_cast<std::uint32_t>(map.textures.size());
 }
 
-// ==== video screens ==== (research/SHADER_LEAN.md 16) the map texture the renderer refills each frame with the frame before
-// (vk_renderer.cpp record_video_screen finds it by its name): the one the map has, else a new one (1152 x 640, PostFX's main target).
-static std::uint32_t video_screen_texture(assets::SkateMap& map){
-    for(std::size_t t=0;t<map.textures.size();++t)if(map.textures[t].name=="__video_screen")return static_cast<std::uint32_t>(t+1);
-    assets::SkateTexture screen;screen.name="__video_screen";screen.width=1152;screen.height=640;screen.rgba.assign(1152u*640u*4u,0);
-    map.textures.push_back(std::move(screen));return static_cast<std::uint32_t>(map.textures.size());
-}
 // HOST diagnostic (SKATE3_LEFT_LIST=1): one line a material that a function below left without its game's program
 static void log_left(const assets::SkateMap& map,std::size_t i,std::string_view game,std::string_view effect){
     static const bool on=[]{char* v=nullptr;std::size_t n=0;const bool o=_dupenv_s(&v,&n,"SKATE3_LEFT_LIST")==0&&v&&*v=='1';std::free(v);return o;}();
@@ -1115,7 +1108,7 @@ std::size_t apply_skate2_programs(assets::SkateMap& map,const std::filesystem::p
         four(i,4,{1.f,0.f,0.f,0.f});
         word(i,24,program_id("skate2/"+*material->effect+"_defaultPS"));word(i,25,spec.layout);word(i,26,0);word(i,27,0);word(i,31,signature);
         word(i,32,diffuse);word(i,33,lightmap);word(i,44,chromaticity);
-        if(spec.needs&V){if(!video_screen)video_screen=video_screen_texture(map);word(i,32,video_screen);}
+        if(spec.needs&V){if(!video_screen)video_screen=assets::video_screen_texture(map,1152,640);word(i,32,video_screen);m.textures[0]=video_screen;} // (textures: the plain path's)
         if(spec.needs&~(U|G)){word(i,34,normal);word(i,35,specular);word(i,36,decal);word(i,37,detail);word(i,38,macrooverlay);}
         if(spec.needs&F){word(i,45,diffuse2);four(i,60,{floors[0],0.f,0.f,0.f});four(i,92,{floors[1],0.f,0.f,0.f});}
         if(lit){

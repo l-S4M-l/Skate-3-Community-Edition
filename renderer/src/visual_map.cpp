@@ -217,8 +217,10 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
             v.decal = m.host_skate_it_water;
             if (!(v.flags & visual_material_flags::skate2_lightmap)) v.reserved[0] = m.host_lightmap_ramp; // (waterfx: the table alone)
         }
-        if (!m.retail && m.textures[0] && m.textures[0] <= map.textures.size() && map.textures[m.textures[0] - 1].name == "__video_screen")
-            v.family = host_family_skate_it_screen;
+        // ==== video screens ==== any game's screen, for the plain path (a program of its own reads the picture itself): map.frag takes the
+        // gain back, and no lightmap: the screen is its own light (Skate 2's arena bakes black there)
+        const bool video_screen = m.textures[0] && m.textures[0] <= map.textures.size() && map.textures[m.textures[0] - 1].name == "__video_screen";
+        if (video_screen) { v.family = host_family_video_screen; v.lightmap = 0; }
         // HOST surface detail (custom maps): set again after the retail bindings below (which have no normal / specular roles here)
         const auto apply_detail = [&] {
             if (!m.host_detail_normal && !m.host_detail_mask && !m.host_detail_height) return;
@@ -284,7 +286,7 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
         if (std::any_of(m.retail->parameters.begin(), m.retail->parameters.end(),
                         [](const auto& parameter) { return parameter.name == "__world_water_horizon"; }))
             v.flags |= visual_material_flags::water_surface | visual_material_flags::water_horizon | visual_material_flags::water_ocean;
-        v.family = m.retail->family;
+        if (!video_screen) v.family = m.retail->family;
         // ==== foliage season ==== what it grows (map.frag host_season)
         if (!(v.flags & (visual_material_flags::dynamic_lit | visual_material_flags::colorize))) {
             std::string_view name;

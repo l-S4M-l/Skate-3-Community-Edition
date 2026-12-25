@@ -1285,13 +1285,7 @@ static District load_district_impl(WorldArchive* world, const std::filesystem::p
         if (name.empty() && !guid) return 0;
         if (const auto it = texture_id.find(name); it != texture_id.end()) return it->second;
         if (name == "__video_screen") { // ==== skate it world ==== the renderer refills it each frame (vk_renderer.cpp record_video_screen)
-            SkateTexture t;
-            t.name = name;
-            t.width = 640; // the jumbotron's EFB copy size (RECOVERED)
-            t.height = 480;
-            t.rgba.assign(640u * 480u * 4u, 0);
-            map.textures.push_back(std::move(t));
-            return texture_id[name] = static_cast<std::uint32_t>(map.textures.size());
+            return texture_id[name] = video_screen_texture(map, 640, 480); // the jumbotron's EFB copy size (RECOVERED)
         }
         if (const auto g = guid ? guid_name.find(guid) : guid_name.end(); g != guid_name.end()) // by the material's texture reference
             if (const auto it = texture_id.find(g->second); it != texture_id.end()) return it->second;
@@ -1588,6 +1582,7 @@ District load_skate1_district(const std::filesystem::path& data_dir, const Distr
                 m.retail->render_flags = (m.retail->render_flags & ~3u) | 2u;
                 ++decals;
             }
+            if (rule->second.effect == "diffusevideo") show_skate1_video_screen(district.map, m); // ==== video screens ====
             m.retail_definition = retail_bytes(*m.retail);
         }
         std::string note = "Skate 1 material rules (db/skater.vlt, big/render.big effects): " + std::to_string(scrolling) + " scrolling, " +

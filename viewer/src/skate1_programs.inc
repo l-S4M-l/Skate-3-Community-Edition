@@ -60,7 +60,7 @@ SKATE1_PROGRAM(decalincandescent, decalincandescent, 21, "ambient_color fog_near
 SKATE1_PROGRAM(default, default, 22, "fog_colour exposure shadow_bias ambient_color fog_near_taper_max shadow_color", "")
 // watermap.vsh gives vtx_tbn_uv_lm's outputs; watermap.psh reads waterfrequency.xy and wavebias.x only: one slot
 SKATE1_PROGRAM(watermap, watermap, 22, "ambient_color shadow_bias spec_tint spec_power diffuse_scale normal_map_brightness fog_near_taper_max fog_colour exposure spec_multiplier spec_tint_sheen spec_shadow_mintapermax fresnel_exponent shadow_color waterspeed waterfrequency+wavebias", "diffuse diffuse2 normal specular environment")
-// diffusevideo: the screens' picture as bound (HOST: the game plays a movie into it), alpha = diffusevideo_bloom; no fog, no exposure
+// diffusevideo: the video screens (the frame before: assets show_skate1_video_screen), alpha = diffusevideo_bloom; no fog, no exposure
 SKATE1_PROGRAM(diffusevideo, diffuse, 25, "shadow_bias ambient_color shadow_color diffusevideo_bloom", "diffuse")
 // transparentincandescent: diffuse x its alpha, blended ONE / ONE (its effect's CSrcOne_CDestOne_Add)
 SKATE1_PROGRAM(transparentincandescent, incandescent, 25, "", "diffuse")
