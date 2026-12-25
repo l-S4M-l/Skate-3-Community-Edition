@@ -264,7 +264,7 @@ struct OnFoot {
         if (state == 502) offboard::skeleton_landing_on_board::update_root(roots, owner.air.body, com, owner.air.turn, std::nullopt, skater.state.mirrored(), !owner.air.falls);
         if (state == 503) offboard::skeleton_landing_on_board::update_root(roots, owner.jump.body, com, 0.f, std::nullopt, skater.state.mirrored(), true);
         if (state < 500) {
-            roots.animation_to_world[3] = madd(roots.animation_to_world[2], rolling / 60.f, roots.animation_to_world[3]);
+            roots.animation_to_world[3] = madd(roots.animation_to_world[2], rolling * (skater.state.mirrored() ? -1.f : 1.f) / 60.f, roots.animation_to_world[3]);
             roots.world_to_animation = inverse_rigid(roots.animation_to_world);
         }
         in_state += 1.f / 60.f;
@@ -274,8 +274,15 @@ struct OnFoot {
         for (std::size_t i = 0; i < 2; ++i) owner.seen.toes[1 - i] = compose_affine(now, frame(bones[2 * i + 1]))[3];
     }
 };
-void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGraphs& graphs, const StockCollections& data, bool print) {
+void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGraphs& graphs, const StockCollections& data, bool print, bool mirrored) {
     OnFoot s(source, graphs, data);
+    ledge = 1e9f;
+    drop = 0.f;
+    if (mirrored) { // his root looks backwards while he goes ahead
+        s.skater.set_natural_stance(s.skater.state.publication.natural_stance == 0 ? 1u : 0u);
+        for (Frame* f : {&s.roots.animation_to_world, &s.roots.world_to_animation}) (*f)[0][0] = (*f)[2][2] = -1.f;
+    }
+    const auto ahead = [&] { return s.skater.state.mirrored() ? -1.f : 1.f; };
     std::string last;
     const auto run = [&](int ticks) {
         for (int i = 0; i < ticks; ++i) {
@@ -283,15 +290,15 @@ void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGra
             const std::string now = std::to_string(s.state) + " " + s.motion_state() + " | " + s.action_state() + " | " + s.skater.motion.animation.current_name().value_or("-");
             const auto& at = s.roots.animation_to_world;
             if (print && (now != last || i % 30 == 0))
-                std::printf("%4d %s at %.2f %.2f %.2f facing %.2f %.2f speed %.2f\n", i, now.c_str(), at[3][0], at[3][1], at[3][2], at[2][0], at[2][2], s.velocity[2]);
+                std::printf("%4d %s at %.2f %.2f %.2f facing %.2f %.2f speed %.2f\n", i, now.c_str(), at[3][0], at[3][1], at[3][2], ahead() * at[2][0], ahead() * at[2][2], s.velocity[2]);
             last = now;
         }
     };
     // His left is +x where he faces +z.
-    const auto facing = [&] { return std::atan2(-s.roots.animation_to_world[2][0], s.roots.animation_to_world[2][2]) * 57.29578f; };
+    const auto facing = [&] { return std::atan2(-ahead() * s.roots.animation_to_world[2][0], ahead() * s.roots.animation_to_world[2][2]) * 57.29578f; };
     const auto pace = [&] { return length(skate2_ground::flat(s.velocity)); };
     run(20);
-    check(s.state == 100, "he rolls");
+    check(s.state == 100 && s.skater.state.mirrored() == mirrored, "he rolls");
     s.toggle = 1.f;
     run(120);
     check(s.state == 500 && s.skater.motion.animation.current_name() == "2:OFB_IDLE_0_CYC", "he gets off and stands");
@@ -328,7 +335,7 @@ void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGra
     run(1);
     check(s.motion_state().find("RunDismount") != std::string::npos, "off a rolling board he jumps into a run");
     run(60);
-    check(s.state == 504 && pace() > 3.f, "and runs on");
+    check(s.state == 504 && pace() > 3.f && s.velocity[2] > 2.f, "and runs on, the way he came");
     s.toggle = 1.f;
     run(150);
     check(s.state == 100 && s.motion_state().find("OnBoard.") != std::string::npos, "and back onto it out of the run");
@@ -396,34 +403,6 @@ void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGra
     }
     check(leaps && s.state == 504 && s.roots.animation_to_world[3][1] < -1.2f && pace() > 2.f, "it leaps, looks for a deck under it and runs on below");
 }
-// The other stance: his root looks backwards while he goes ahead.
-void mirrored(const std::shared_ptr<const StockAnimation>& source, const StockGraphs& graphs, const StockCollections& data, bool print) {
-    OnFoot s(source, graphs, data);
-    ledge = 1e9f;
-    drop = 0.f;
-    s.skater.set_natural_stance(s.skater.state.publication.natural_stance == 0 ? 1u : 0u);
-    for (Frame* f : {&s.roots.animation_to_world, &s.roots.world_to_animation}) (*f)[0][0] = (*f)[2][2] = -1.f;
-    const auto run = [&](int ticks) {
-        for (int i = 0; i < ticks; ++i) {
-            s.tick();
-            if (print && i % 5 == 0)
-                std::printf("mirrored %d: %u %s at %.2f %.2f facing %.2f speed %.2f wish %.2f\n", s.skater.state.mirrored(), s.state, s.motion_state().c_str(),
-                            s.roots.animation_to_world[3][0], s.roots.animation_to_world[3][2], s.roots.animation_to_world[2][2], s.velocity[2], s.owner.walk.speed);
-        }
-    };
-    s.rolling = -6.f;
-    run(30);
-    check(s.skater.state.mirrored() && s.velocity[2] > 5.f, "the other stance rolls ahead");
-    s.toggle = 1.f;
-    s.stick = {0.f, 1.f};
-    run(61);
-    check(s.state == 504 && s.velocity[2] > 3.f && s.owner.walk.speed > 0.3f, "gets off into a run ahead");
-    run(120);
-    check(s.state == 504 && s.velocity[2] > 2.5f, "and runs on");
-    s.stick = {};
-    run(120);
-    check(s.state == 500 && length(skate2_ground::flat(s.velocity)) < 0.2f, "and stops");
-}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -439,8 +418,7 @@ int main(int argc, char** argv) {
         const auto source = std::make_shared<const StockAnimation>(root);
         viewer::add_set_clips(PhysicsSet::skate2, *source);
         const StockCollections data(numbers.values, PhysicsSet::skate2, numbers.own);
-        on_foot(source, graphs, data, argc > 3);
-        mirrored(source, graphs, data, argc > 3);
+        for (const bool mirrored : {false, true}) on_foot(source, graphs, data, argc > 3, mirrored);
     } catch (const std::exception& e) {
         std::printf("FAIL %s\n", e.what());
         return 1;

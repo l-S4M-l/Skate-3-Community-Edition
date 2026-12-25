@@ -643,7 +643,8 @@ the old join. CE keeps one state number, `BipedGround` (500), for Skate 2's 500 
 | Walking (504) | The body is where the steps put it (step 2). Without steps it stands as in 500 | Controller, path and cadence | 82B68840, 82995588 |
 | Feet | Lines under the feet; a line far off its foot is dropped unless both are; no foot plane steeper than 0.9 up; while walking the feet go to the planned steps | Reworked | 82B99208 to 82B9AA88 |
 | Falls | No ground under both feet for more than 20 ticks (reason 25); over 11 m/s when he comes down or starts to walk (23); leaning over when he comes down (28); a hit, as in Skate 3 | Other rules | 82BA7478, 82B68428, 82B68DA0, 82B68C80 |
-| Body for the world | The capsule round his middle meets walls, Skate 3's two extra ones are off | Two extra capsules | 82997D28; `skate2_policy` |
+| Body for the world | The capsule round his middle meets walls, Skate 3's two extra ones are off. How far it is from where it should be (half in height) is what makes him fall, and it is the capsule's own place, not part 0 of the body record: that is the deck, so in his hand | Two extra capsules | 82997D28, 829A02A4, 82990174, 82996000; `skate2_policy`, `observe_contacts` |
+| Which way he stands | The walk asks the animation live whether he is mirrored: his root then looks backwards, and left and right foot swap | Not compared | 82A94CF4; `Walker::mirrored` |
 | Next state | 500: fall, object, walk, jump, stand, 200 with the board, else fall. 504: fall, object, stand, air, landing, walk, 100 with the board, else fall | Its own | 82BA2178; `next_state`, `skate2_mask` |
 
 Proof against the game's own machine code, the same made-up cases in both: sticks 800 cases, feet 1500 ticks, standing and walking 1500 ticks, next state all 10,240 mixes of what it reads
@@ -669,7 +670,7 @@ the only copy and has a `skate2` switch. Reached on foot over a ledge, off a rol
 | Path | **One** search ahead, a ball of 0.1 m from (0, -0.82, 0.4) of the body and two ticks along. From the second tick on he eases over to the path it found, within 0.2 s | Several, picked and looked for again | 82B90868, 82B90668, 82B909D8, 82B90E10; `Path` |
 | Turning | He turns to face the way he flies: a fifth of the angle or what the time left needs, whichever is less, at most 0.16 rad a tick and 0.02 more than the tick before. The twist his hips left the board with is undone in the first 0.2 s | The biped's cadence and orientation | 82B6D1B0; `Air::steer` |
 | Goes wrong (reason 27) | Over 120 degrees off his way (not while the clip turns him round itself); over 55 when he lands; no ground found after 0.1 s, unless he is getting on; falling over 10 m/s; leaning over. From then on he falls freely and keeps his lean | Other rules | 82B6CE38 |
-| Other falls | A foot against the board while a wheel is on the ground, after 0.1 s (29); a hit, as in Skate 3, but a squashed body always counts | No such rule; only where the physics mode says so | 82B6D420, 8298B390 |
+| Other falls | A foot against the board (not a loose one) while a wheel touches the world, after 0.1 s (29); a hit, as in Skate 3, but a squashed body always counts | No such rule; only where the physics mode says so | 82B6D420, 8298B390, 829829C0 |
 | Body for the world | As on foot, but his own board can hit him | Riding group | 82BA8CEC; `skate2_policy(4)` |
 | Letting the board go | At the start of the clips marked `KickoutDismount` | Not compared | 82B6CE38 -> 82B98238 |
 | Looking for a deck under him | In the air every tick, and in a leap of the walk (504) from its fourth tick on. He may be steered on to it by 1 m/s in the first three ticks of the air, then 0.5, in the leap 2 | In the air only | 82B9B238, 82B68840; `Owner::steers` |
