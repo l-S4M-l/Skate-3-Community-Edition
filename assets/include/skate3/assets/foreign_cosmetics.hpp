@@ -292,6 +292,21 @@ std::size_t transfer_morphs(CasPartGeometry& part, const CasPartGeometry& refere
 float raise_waist(CasPartGeometry& pants, const CasPartGeometry& reference);
 // The back of a trouser leg's hem kept outside the shoe worn under it (heels came through). Bind pose. Returns the points moved.
 std::size_t hem_over_shoes(CasPartGeometry& pants, const CasPartGeometry& shoes);
+// ==== waists ==== (HOST, user 2026-12-24: "make sure all the skate 1 and 2 pants dont do that thing where they like clip on the skaters waist and
+// u can see where the bottom of the torso is") A bare torso worn with those trousers: Skate 3's trousers have a tall waistband its torso ends
+// inside, Skate 2's stand inside that torso and Skate 1's end below it, so its lower edge hung outside them or stood over a gap (no back
+// faces are drawn: the background showed through the body). Its lower edge is lengthened 5 cm down into the trousers and kept inside
+// them, easing back to its own shape over the 2.5 cm above their waistband, at the base shape and at each end of Body Shape; it takes their
+// skin weights there. The trousers stay as they are. Returns the points added.
+std::size_t tuck_torso(CasPartGeometry& torso, const CasPartGeometry& pants);
+// The inside of those trousers' waistband under a bare torso (their triangles within `depth` of its edge, facing in): wide ones stand off the
+// skin, and from above one looked through them. Returns the triangles added.
+std::size_t line_waist(CasPartGeometry& pants, float depth = 0.12f);
+// Those trousers (or a belt) under the clothes worn over them: where they come out through the innermost layer (a tee, the undershirt of an
+// open jacket) they are pressed in to `room` inside it, toward the body's middle, and below its hem ease out again over 6 cm. Where
+// nothing covers them, or nothing comes through, they stay as they are. At the base shape and at each end of Body Shape. Returns the
+// points moved.
+std::size_t press_under(CasPartGeometry& part, std::span<const CasPartGeometry* const> tops, float room = 0.005f);
 // ==== marquee items ==== (2026-12-24) the scalp under a Skate 2 / Skate 1 marquee cut. Those games painted the hair on each pro's own
 // scalp and laid the strands on it: on Skate 3's bare head the skin came through the strands at the crown and between them.
 // lift_hair_off_scalp: hair points inside the scalp, or less than 5 mm off it, brought 2.5 - 5 mm outside (their order kept). `head`: the

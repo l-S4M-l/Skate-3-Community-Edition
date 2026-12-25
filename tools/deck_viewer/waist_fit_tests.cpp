@@ -235,7 +235,8 @@ Seen look(const assets::SkaterModel& m, const Pose& pose, const Waist& waist, bo
                         under_top = f->band && f->kind != pants;
                     }
                     if (!f || !f->band) continue;
-                    if (f->kind == skin_top && front_pants[i] - front[i] < 0.04f) ++poke, mark[i] = 2;
+                    // (from steep above a belly stands out over any waistband)
+                    if (f->kind == skin_top && up_degrees <= 50 && front_pants[i] - front[i] < 0.04f) ++poke, mark[i] = 2;
                     if (!bare && f->kind == pants && front_top[i] - front[i] < 0.04f) ++poke, mark[i] = 2;
                 }
             }

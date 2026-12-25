@@ -725,6 +725,10 @@ private:
         const auto m = cdb()->models.find(asset);
         return m != cdb()->models.end() && !m->second.attribute("Marquee").empty();
     }
+    bool is_bare_torso(std::uint64_t asset) const { // ==== waists ==== a body's own bare torso (Skate 3's, Skate 2's or Skate 1's)
+        const auto m = cdb()->models.find(asset);
+        return m != cdb()->models.end() && m->second.slot == "OuterTorso" && (m->second.name.find("wholetorso") != std::string::npos || m->second.name.find("full_torso") != std::string::npos);
+    }
     Geometry under_geometry(const std::string& slot, std::uint64_t asset) {
         {
             std::lock_guard lock(cache_mutex_);
@@ -1542,6 +1546,62 @@ private:
                 }
                 raw[i] = fitted.get();
                 parts[i] = fitted;
+            }
+        }
+        // ==== waists ==== (HOST, user 2026-12-24: "make sure all the skate 1 and 2 pants dont do that thing where they like clip on the skaters
+        // waist and u can see where the bottom of the torso is", "make sure the belts also move so that they fit on the skate 1 jeans") Skate 2's /
+        // Skate 1's trousers, and any on their bodies: a bare torso is tucked into them (assets::tuck_torso) and their waistband gets an
+        // inside; under a top they are pressed in where they came out through it, and a belt lies outside them and under the top as they
+        // do. By the shapes worn (they stay in the caches). HOST diagnostic SKATE3_NO_WAIST=1: without it (A/B pictures)
+        static const bool no_waist = [] { char* e = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&e, &n, "SKATE3_NO_WAIST") == 0 && e && *e == '1'; std::free(e); return on; }();
+        if (raw_part.size() == raw.size() && only_slots.empty() && !no_waist) {
+            std::ptrdiff_t legs = -1, chest = -1, inner = -1, belt = -1;
+            for (std::size_t i = 0; i < raw.size(); ++i) {
+                const auto& slot = raw_part[i]->slot;
+                if (slot == "Pants") legs = static_cast<std::ptrdiff_t>(i);
+                else if (slot == "OuterTorso") chest = static_cast<std::ptrdiff_t>(i);
+                else if (slot == "InnerTorso") inner = static_cast<std::ptrdiff_t>(i);
+                else if (slot == "Belt") belt = static_cast<std::ptrdiff_t>(i);
+            }
+            const auto other_game = [&](std::ptrdiff_t i) {
+                const auto from = i < 0 ? assets::CosmeticSource::skate3 : assets::foreign_model_source(raw_part[static_cast<std::size_t>(i)]->asset);
+                return from == assets::CosmeticSource::skate2 || from == assets::CosmeticSource::skate1;
+            };
+            // `change` on a copy of that part, once per what it was made from; it says how much it changed (0: the part as it was)
+            const auto refit = [&](std::ptrdiff_t at, std::string key, std::initializer_list<std::ptrdiff_t> with, const auto& change) {
+                const auto i = static_cast<std::size_t>(at);
+                key += ' ' + std::to_string(reinterpret_cast<std::uintptr_t>(raw[i]));
+                for (const auto w : with) key += ' ' + std::to_string(w < 0 ? 0 : reinterpret_cast<std::uintptr_t>(raw[static_cast<std::size_t>(w)]));
+                Geometry fitted;
+                {
+                    std::lock_guard lock(cache_mutex_);
+                    if (const auto it = arms_trimmed_.find(key); it != arms_trimmed_.end()) fitted = it->second;
+                }
+                if (!fitted) {
+                    auto copy = std::make_shared<assets::CasPartGeometry>(*raw[i]);
+                    const std::size_t changed = change(*copy);
+                    std::cout << "CAS waist: " << key.substr(0, key.find(' ')) << ", " << changed << " points\n";
+                    fitted = changed ? Geometry(copy) : parts[i];
+                    std::lock_guard lock(cache_mutex_);
+                    arms_trimmed_.emplace(key, fitted);
+                }
+                raw[i] = fitted.get();
+                parts[i] = fitted;
+            };
+            if (legs >= 0 && belt >= 0)
+                refit(belt, "belt", {legs}, [&](auto& g) {
+                    const std::array<const assets::CasPartGeometry*, 1> on{raw[static_cast<std::size_t>(legs)]};
+                    return assets::fit_garment(g, on, 0.0015f).base;
+                });
+            if (legs >= 0 && chest >= 0 && is_bare_torso(raw_part[static_cast<std::size_t>(chest)]->asset)) {
+                if (other_game(legs) || other_game(chest)) {
+                    refit(chest, "torso", {legs}, [&](auto& g) { return assets::tuck_torso(g, *raw[static_cast<std::size_t>(legs)]); });
+                    if (other_game(legs)) refit(legs, "lining", {}, [&](auto& g) { return assets::line_waist(g); });
+                }
+            } else if (legs >= 0 && chest >= 0 && other_game(legs)) {
+                const std::array<const assets::CasPartGeometry*, 2> tops{raw[static_cast<std::size_t>(chest)], inner >= 0 ? raw[static_cast<std::size_t>(inner)] : nullptr};
+                refit(legs, "trousers", {chest, inner}, [&](auto& g) { return assets::press_under(g, tops); });
+                if (belt >= 0) refit(belt, "belt_under", {chest, inner}, [&](auto& g) { return assets::press_under(g, tops, 0.002f); });
             }
         }
         // ==== marquee items ==== (HOST, 2026-12-24) a Skate 2 / Skate 1 marquee cut on the head it is worn on: those games painted hair on
