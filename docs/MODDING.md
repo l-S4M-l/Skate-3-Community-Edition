@@ -1097,7 +1097,7 @@ left stick up / down sizes it, LB / RB turn it, Y resets it; A or B goes back to
 on or takes a worn one off, X moves a worn one again, and the first tile takes off every tattoo at that place. You can wear 16 on the face and
 hands together, several at one place too. Hat, glasses and masks over the whole head (for the hands: the top, gloves and other wrist items from
 packs) come off while you place one and go back on when you leave; X puts them on or off to look. Hair stays on and can cover the forehead.
-Each gender keeps its own tattoos. They work on the Skate 3, Skate 2 and Skate 1 bodies [CHECK: final matrix], are saved with your skater, and
+Each gender keeps its own tattoos. They work on the Skate 3, Skate 2 and Skate 1 bodies, are saved with your skater, and
 other Community Edition players with this version see them online. Teammates cannot wear them, Performance Mode does not draw them, and an older
 version of the game drops them the next time it saves your skater.
 

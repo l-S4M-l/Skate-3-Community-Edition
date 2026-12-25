@@ -1116,7 +1116,13 @@ Seen in hidden runs (build 355a5536, the painter before the finer charts, the sh
   `--demo-play`, `--demo-verify` (exit 0). Demos and replays do not carry own pictures, as before.
 - Riding, him and her: day and night, Overhaul off and on, a Skate 2 map, pushes, grabs, bails: no flicker. Performance Mode draws none,
   cleanly. The port does not animate the face, so no expressions.
-- [CHECK: the final matrix (him / her, three skins, three bodies, sleeves, beard, glasses, hat); gloves in the game]
+- The final painter and shader (build 7e725a28): him and her, four skins with the arm beside them, small / large face, the three bodies, sleeves,
+  watch, beard, moustache, glasses, cap, a small one on a finger, Overhaul off / on. Black ink in the sun on the darkest skin: .44 of the skin's
+  brightness on the forehead (.60 before the shine was dimmed), .35 on the arm. Without tattoos him, her and Skate 1 are f89f7352's to the pixel.
+- Not seen: gloves (ink_menu only), riding / saving / online on that last build, a real controller.
+
+Open: a 1.4 cm tattoo on a Skate 1 finger is a smudge (sharp on Skate 3). A 12 cm one moved across the nose leaves a scrap of colour at the eye's
+inner corner. Square own pictures in their default size overlap between the back and the knuckles of one hand.
 
 Open, older than this: Lower Body Tattoo loses the pants' colour. The Skate 1 body shows no upper / lower body tattoos (its skin runs cac_cloth,
 no i_decal). A demo whose picture was missing stays without it until its cached skater (`local/cache/skaters`) is deleted. Many own pictures
