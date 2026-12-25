@@ -30,7 +30,7 @@
 //       viewer.publish(make_snapshot());                               // copies
 //       viewer.draw().arrow(contact, contact + normal, debug_colour::yellow);
 //   }
-namespace skate3::assets { class ParkModelLibrary; }
+namespace skate3::assets { class ParkModelLibrary; struct MissionSpatialIndex; }
 
 namespace skate3::viewer {
 
@@ -471,6 +471,9 @@ public:
         std::uint32_t material_base = 0;
     };
     const MissionHull* mission_hull(std::string_view group) const;
+    // ==== walk-in doors ==== the trigger boxes (by instance id) and the locators (by lower-case name) of a loaded Skate 1 / Skate 2
+    // world's own arenas, from the read that loaded it; nullptr for any other world.
+    std::shared_ptr<const assets::MissionSpatialIndex> old_city_places() const;
     // ==== christmas ==== the world's material id of the decoration shell's material 0 (its material k is base + k); nullopt when the
     // shell was not merged (no pack, or no world). set_decorations replaces the decorations drawn (render::VulkanRenderer::upload_decorations).
     std::optional<std::uint32_t> decoration_material_base() const;

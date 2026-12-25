@@ -21,6 +21,7 @@ extern "C" {
 #include <atomic>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <set>
@@ -395,6 +396,8 @@ ChallengeValue s2_scalar(const Db& db, const std::string& type, const std::optio
         o.set("Param2", ChallengeValue::string(text(8).value_or("")));
     } else if (t == "tRequiredChallengeHull") {
         o.set("Name", ChallengeValue::string(text(0).value_or("")));
+    } else if (t == "tWorldLocationID") { // {u64, u64 fe_locations key (its world), ..., char* locator +24}
+        o.set("Locator", ChallengeValue::string(text(24).value_or("")));
     }
     return o;
 }
@@ -1719,6 +1722,35 @@ std::vector<Skate2TeleportGroup> skate2_teleport_groups(const Skate2Database& sk
             }
         if (!g.places.empty()) out.push_back(std::move(g));
     }
+    return out;
+}
+
+std::vector<sa::WalkInDoor> skate2_doors(const Skate2Database& skate2) {
+    const Db& db = skate2.impl();
+    const auto text = [](const std::optional<Resolved>& v) { return v && v->value.kind == ChallengeValue::Kind::String ? v->value.s : std::string(); };
+    const auto locator = [](const ChallengeValue& v) { const auto* l = v.get("Locator"); return l ? l->s : std::string(); };
+    std::vector<sa::WalkInDoor> out;
+    for (const auto& [ck, c] : db.collections) {
+        if (ck.first != kChallenges) continue;
+        const Record challenge = plain_record(db, kChallenges, ck.second);
+        const auto exits = resolve(db, challenge, sa::attrib_hash64("TeleportExitLocation"));
+        if (!exits || exits->value.kind != ChallengeValue::Kind::Table) continue;
+        sa::WalkInDoor door;
+        door.id = record_name(db, kChallenges, ck.second);
+        door.volume = std::strtoull(text(resolve(db, challenge, sa::attrib_hash64("TeleporterTrigger"))).c_str(), nullptr, 16);
+        door.prompt = door.title = text(resolve(db, challenge, kTitle));
+        door.question = text(resolve(db, challenge, kDescription));
+        const auto titles = resolve(db, challenge, sa::attrib_hash64("TeleportExitTitles"));
+        for (std::size_t i = 0; i < exits->value.items.size(); ++i)
+            if (auto to = locator(exits->value.items[i]); !to.empty())
+                door.exits.push_back({titles && i < titles->value.items.size() ? titles->value.items[i].s : std::string(), std::move(to)});
+        if (!door.volume || door.exits.empty()) continue;
+        if (door.exits.size() > 1) door.question = "ID_TELEPORT_STADIUM_RAMPS_DESC"; // the template's script names it (ShowGenericAttributePopup)
+        if (const auto global = resolve_ref(db, challenge, kGlobalData); global && db.collection(global->first, global->second))
+            if (const auto sign = resolve(db, plain_record(db, global->first, global->second), kLocation)) door.sign = locator(sign->value);
+        out.push_back(std::move(door));
+    }
+    std::ranges::sort(out, {}, &sa::WalkInDoor::id);
     return out;
 }
 

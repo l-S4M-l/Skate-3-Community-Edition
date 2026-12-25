@@ -98,6 +98,7 @@ namespace party_ghost = skate3::viewer::party_ghost;
 #include "online_boundary.hpp" // ==== online ==== an online game's play-area boundary (static near its edge, sent back outside)
 #if defined(SKATE3_HAS_MISSIONS)
 #include "skate2_online_places.hpp" // ==== skate 2 world ==== Skate 2's own online places in San Vanelona
+#include "old_city_doors.hpp" // ==== walk-in doors ==== Skate 1's and Skate 2's walk-in teleporters
 #include "skate3/assets/skate1_challenges.hpp"
 #endif
 #include "online_looks.hpp" // ==== online ==== which skater each other player's puppet shows
@@ -5957,6 +5958,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         d.locations.push_back(std::move(ml));++skate2_count;++placed;}
                     if(placed)++skate2_groups;
                 }
+                // ==== walk-in doors ==== and the insides of its indoor places, where their doors lead (Skate 2's own rows stop outside)
+                for(const auto& door:skate3::missions::skate2_doors(*online_skate2_db))
+                    if(door.id=="c_3b_02_teleport_stadium_out"||door.id=="m_08_01_teleport_trainingfacility_out"||door.id=="teleport_dyrdek_apartment")
+                        if(const auto* l=skate3::assets::find_skate2_location(skate2_locations,door.exits[0].locator)){
+                            skate3::missions::MapLocation ml;ml.id="fe:skate2_"+door.id;ml.title=door.title;ml.locator=l->name;ml.transform=l->transform;ml.section="Indoors";
+                            d.locations.push_back(std::move(ml));++skate2_count;}
                 if(!d.locations.empty())skate2_districts.push_back(std::move(d));
                 std::cout<<"SKATE2_WORLD "<<skate2_count<<" teleports in "<<skate2_groups<<" sections of the Locations entry \"New San Van\" (Skate 2 fe_location_group)\n";
                 if([]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_LIST_LOCATIONS")==0&&e;std::free(e);return on;}())for(const auto& l:(skate2_districts.empty()?d:skate2_districts.back()).locations) // HOST diagnostic: each row's id and place
@@ -6594,6 +6601,24 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         }
         const double viewer_began=load_timing_now();
         viewer::DebugViewer viewer(options);
+#if defined(SKATE3_HAS_CHALLENGE)
+        // ==== walk-in doors ==== a Skate 1 / Skate 2 world's own walk-in teleporters, and the floating signs over them: Skate 2's records
+        // name the ribbon_indicator Skate 3's doors have; Skate 1's own sign is not known (HOST: the same one).
+        std::vector<viewer::host::MissionNpcTables::Emblem> door_emblems;
+        if(mission_host)if(const auto places=viewer.old_city_places())try{
+            const bool skate1=viewer::host::MissionHost::iequals(options.map.stem().string(),assets::kSkate1WorldStem);
+            std::vector<viewer::host::MissionHost::Door> doors;
+            if(skate1){if(const auto data=assets::find_skate1_data())doors=old_city_doors::bind(assets::skate1_doors(*data),*places,{},true);}
+            else if(online_skate2_db)doors=old_city_doors::bind(missions::skate2_doors(*online_skate2_db),*places,skate2_places::catalog(online_skate2_db).global_locators,false);
+            for(const auto& e:mission_npc_tables(options.game_big_dir,mission_bundle_explicit).emblems){
+                if(e.indicator!=0x3A6EF9FB9B0381CFull)continue;
+                for(const auto& d:doors)if(d.sign){auto mine=e;mine.id=d.id;mine.district=worlds.district_of(options.map);mine.at={(*d.sign)[0],(*d.sign)[1]+1.f,(*d.sign)[2]};door_emblems.push_back(std::move(mine));}
+                break;}
+            std::cout<<"OLD_CITY_DOORS "<<doors.size()<<" walk-in teleporters, "<<door_emblems.size()<<" signs\n";
+            for(const auto& d:doors)std::cout<<"OLD_CITY_DOOR "<<d.id<<" at "<<d.box.center[0]<<','<<d.box.center[1]<<','<<d.box.center[2]<<" -> "<<d.exits[0].at[12]<<','<<d.exits[0].at[13]<<','<<d.exits[0].at[14]<<" ("<<d.exits.size()<<")\n";
+            mission_host->set_doors(std::move(doors));
+        }catch(const std::exception& e){std::cout<<"OLD_CITY_DOORS unavailable: "<<e.what()<<'\n';}
+#endif
         if(!demo_render)viewer.set_render_resolution(options.resolution); // ==== resolution ==== also on a renderer carried from the loading screen
         if(s2_sets_named){
             std::cout<<"MISSION_HULLS "<<options.map.stem().string()<<" Skate 2 sets with geometry:"; // ==== skate 2 world ==== (diagnostics; a DLC world too)
@@ -20495,6 +20520,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(team_pick_key)std::cout<<"MISSION_ENTRY chooser key "<<team_pick_key<<" (highlight "<<team_menu_index<<")"<<std::endl;
                     team_pick_buttons=pick_pad;}
 #endif
+                // ==== walk-in doors ==== shut in a round, while watching another player, in a played demo, and while something else has the
+                // player or the D-pad (the proposal bar's prompt is on the same overlay)
+                mission_host->set_doors_open(!(online_host&&online_host->running())&&!online_free_pinned&&!(demo_file&&!demo_done)&&!online_chat_keys&&!world_spawner::pinned()&&!plugin_possess
+                    &&!assets::hud_editor_has_pad()&&assets::lamp_editor_panel().title.empty()&&!(menu&&menu->online_proposal_bar()));
                 mission_consumed=mission_host->input(signup_buttons,false,false,menu&&menu->active(),end_screen_input_consumed?std::string_view{}:std::string_view(signup_action),end_screen_input_consumed);
                 if(mission_host->take_park_teleport())if(const auto m=mission_host->take_teleport_matrix();!m||!location_teleport(*m))std::cout<<"TELEPORT park: no game owner systems\n";
                 if(const auto* accepted=mission_host->active_mission();accepted&&mission_host->accepts()!=mission_spawn_accepts&&here_world&&here_world->skate_park&&!accepted->world.empty()){
@@ -20958,8 +20987,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         static std::filesystem::path district_map;static std::string district; // asked once a map: the lookup lower-cases the whole world table
                         if(district_map!=options.map){district_map=options.map;district=worlds.district_of(options.map);}
                         std::vector<std::pair<float,const SignupEmblem*>> visible;
-                        for(const auto* list:std::initializer_list<const std::vector<SignupEmblem>*>{&emblems,&custom_emblems})for(const auto& e:*list){ // ==== custom maps ==== and the map's own boxes
-                            if(!viewer::host::MissionHost::iequals(e.district,district)||!mission_host->challenge_signup_shown(e.id))continue;
+                        for(const auto* list:std::initializer_list<const std::vector<SignupEmblem>*>{&emblems,&custom_emblems,&door_emblems})for(const auto& e:*list){ // ==== custom maps ==== and the map's own boxes
+                            if(!viewer::host::MissionHost::iequals(e.district,district)||!(mission_host->challenge_signup_shown(e.id)||mission_host->door_shown(e.id)))continue;
                             const float dx=cam.x-e.at[0],dy=cam.y-e.at[1],dz=cam.z-e.at[2],d2=dx*dx+dy*dy+dz*dz;
                             if(d2<400.f*400.f)visible.push_back({d2,&e});}
                         std::sort(visible.begin(),visible.end(),[](const auto& a,const auto& b){return a.first<b.first;});
@@ -22721,7 +22750,27 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // ==== worlds ==== a walk-in teleport the player signed up for (the `teleports` challenges: University <-> Stadium / PCU Training
                 // / skate.School, Downtown <-> Downtown park, Industrial <-> Team HQ, skate.School "Back to the top"): the exit world at the
                 // exit locator. TU3: Teleport.ToWorldFileLocation 82D5C8F0 -> TeleportLocalToWorldLocation (a load when the world differs).
-                if(mission_host)if(const auto id=mission_host->take_teleport_request();!id.empty())if(const auto* exit=mission_host->teleport_exit(id)){
+                // First its question (graph `teleport`, wait_for_confirmation: Popup.ShowYesNoPopup(self.Title, 'ID_PAUSEMENU_CONFIRM'),
+                // No is the default; 'hudyes' travels, 'hudno' waits again). RECOVERED
+                static std::string teleport_confirmed;
+                if(mission_host&&menu&&menu->has_park_popup())if(const auto asked=mission_host->take_teleport_request();!asked.empty())if(const auto* exit=mission_host->teleport_exit(asked))
+                    menu->show_park_popup("ID_PAUSEMENU_CONFIRM",{"ID_COMMON_NO","ID_COMMON_YES"},0,[asked](int choice){if(choice==1)teleport_confirmed=asked;},exit->title_id);
+                // ==== walk-in doors ==== Skate 1's / Skate 2's: its own title and question, or the places to pick from (the stadium's ramps)
+                static std::optional<std::pair<std::array<float,16>,bool>> door_confirmed;
+                if(mission_host&&menu)if(const auto* door=mission_host->take_door()){
+                    const bool list=door->exits.size()>1;
+                    std::vector<std::string> options_shown{"ID_COMMON_NO","ID_COMMON_YES"};
+                    if(list){options_shown.clear();for(const auto& e:door->exits)options_shown.push_back(e.title);}
+                    if(!menu->has_park_popup())door_confirmed.emplace(door->exits[0].at,door->on_board);
+                    else menu->show_park_popup(door->question,std::move(options_shown),0,[exits=door->exits,on_board=door->on_board,list](int choice){
+                        if(list)door_confirmed.emplace(exits.at(static_cast<std::size_t>(choice)).at,on_board);
+                        else if(choice==1)door_confirmed.emplace(exits[0].at,on_board);},door->title,assets::PopupWait{true});
+                }
+                if(door_confirmed){
+                    const auto [t,on_board]=*std::exchange(door_confirmed,std::nullopt);
+                    spawn={t[12],t[13],t[14]};if(!location_teleport(t,on_board))teleport_here(viewer::host::MissionHost::locator_yaw(t));
+                }
+                if(mission_host)if(const auto id=teleport_confirmed.empty()?mission_host->take_teleport_request():std::exchange(teleport_confirmed,{});!id.empty())if(const auto* exit=mission_host->teleport_exit(id)){
                     const auto& t=exit->transform;const float yaw=viewer::host::MissionHost::locator_yaw(t);
                     if(!viewer::host::MissionHost::iequals(exit->stream,mission_host->active_district())){
                         const auto map=worlds.map(exit->world);

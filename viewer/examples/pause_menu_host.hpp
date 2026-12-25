@@ -3477,6 +3477,9 @@ private:
             const auto* histogram=english.find("data/fe/languages/english/LANGUAGE_English_HISTOGRAM.BIN");
             if(global&&histogram){dlc_strings.push_back(std::make_shared<assets::AptLocalization>(assets::AptLocalization::parse(english.read(*global),english.read(*histogram))));
                 std::cout<<"SKATE1 English strings from "<<english.path().string()<<" (last fallback)\n";}
+            // ==== walk-in doors ==== the prompts and questions of its walk-in teleporters (ID_TELEPORTER_...) are in its in-game file
+            if(const auto* in_game=english.find("data/fe/languages/english/LANGUAGE_English_InGame.BIN");in_game&&histogram)
+                dlc_strings.push_back(std::make_shared<assets::AptLocalization>(assets::AptLocalization::parse(english.read(*in_game),english.read(*histogram))));
         }catch(const std::exception& e){std::cerr<<"Skate 1 strings unavailable: "<<e.what()<<'\n';}
         for(std::size_t k=dlc_strings.size();k-->1;)dlc_strings[k-1]->set_fallback(dlc_strings[k]);
         if(!dlc_strings.empty())localization->set_fallback(dlc_strings.front());

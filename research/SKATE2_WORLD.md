@@ -23,7 +23,8 @@ Labels: RECOVERED = read in code / data or run; INFERRED; PROVISIONAL = a stand-
 - Side data: sky `data\content\world\models\DIST_skybox(_Textures).rx2` and water `DIST_Water(_Textures).rx2` in
   `big\miscboot.big` (loaded at boot, not named by a `world` row); proxy world `content\worldproxy.big` stream `PROXY`
   (147 `cPres_<x>_<z>_high_proxy` cells, proxyworld.default); global locators `big\globallocators.big`
-  (`data\content\global_locators\DIST_*.rx2`); training-facility worlds in `content\worldmisc.big` (not loaded here).
+  (`data\content\global_locators\DIST_*.rx2`); training-facility worlds in `content\worldmisc.big` (the
+  one without a sponsor loads beside the city: 3h).
 
 ## 2. How the port reads it (RECOVERED, run)
 
@@ -227,6 +228,24 @@ Before: San Vanelona had no grade (load_retail_colour_lut asks University's `cc_
   73. With Dynamic Lighting off nothing changes. Left as the programs draw it: their highlights and reflections (the building
   a little bluer than before the rewrite, the paving's pattern stronger).
 
+## 3h. Walk-in teleporters and the indoor places (2026-12-25, branch old-city-doors; RECOVERED data)
+
+- `challenges` records on the template `teleport` (ChallengeType 45): `TeleporterTrigger` (volume GUID text), `TeleportExitLocation`
+  (tWorldLocationID: the locator's name at +24), `TeleportExitTitles`, `Title`, `Description`. `missions::skate2_doors` reads them:
+  - `c_3b_02_teleport_stadium_out` / `c_3b_01_teleport_stadium_in` (into the stadium and out: Skate 2 names them from the other side),
+    `c_3b_01_teleport_stadium_ramps` (a list of four: Tech, Side, Hip and Mega Ramp), `m_08_01_teleport_trainingfacility_out` / `_in`,
+    `teleport_dyrdek_apartment` (one way), and in the Maloof pack `dlc_maloof_teleport_ramp`.
+- Their boxes are in groups of `content/missions.big` (each record's RequiredChallengeHull): `teleport_dyrdek_apartment`,
+  `c_2b_02_teleport_stadium_out_n`, `m_08_01_teleport_trainingfacility`, `c_2b_02_teleport_megaramps`; the way into the stadium is in the
+  city's own Sim cells; Maloof's in its pack (`data/content/missions/Maloof_Teleport`). `skate2_free_roam_hulls` loads them with the city.
+- The inside of the training facility is a small world of its own, `DIST_TrainingFacility_<sponsor>` in `content/worldmisc.big`, in the
+  city's coordinates but outside it (x -31..79, z 2917..3077). `skate2_training_facility` = `_Online`, the one without a sponsor (Rust port,
+  sponsors.rs world_file_name); it is read into the city as one more stream, so there is no loading screen (HOST: Skate 2 loads the world).
+- He arrives off the board (Teleport.ToWorldFileLocation) at the exit locator's first slot (globallocators.big). The question is the record's
+  Title / Description, No first; the ramps' list shows `ID_TELEPORT_STADIUM_RAMPS_DESC`. The sign is the ribbon_indicator Skate 3's doors have.
+- Challenge Map: New San Van gets a section "Indoors" (HOST) with the three doors that lead inside; Skate 2's own rows "Stadium" and
+  "Training Facility" stop outside.
+
 ## 4. Online (RECOVERED rules; see notes s2world-challenges.md)
 
 - Skate 2's online list = its challenge bank (Skate 2 db.big ChallengeCore): every LEAF `challenges` collection whose GlobalData
@@ -292,7 +311,7 @@ Before: San Vanelona had no grade (load_retail_colour_lut asks University's `cc_
   stairs), three or more players, a round's end screens. Best Trick, Jam and Skate 2's own 1-Up graph are not offered (the port's
   runner does not cover contest_* or 1up_online).
 - Skate 2 career-flagged challenges (t_*, c_*, m_* with Online set) are listed as the Rust port lists them; whether retail Skate 2
-  hid them is unknown. freeskate_training (training facility world) and the worldmisc.big training worlds are not loaded.
+  hid them is unknown. freeskate_training (an online free skate inside the training facility) is not listed.
 - The disc image is not read in place: the world comes from the extracted `skate 2 data` folder (its content\worldbam.big). An
   XDVDFS reader (Rust disc.rs layout: sector 32 volume descriptor, partitions 0 / 0x18300000 / 0x0FD90000 / 0x02080000) would let
   `skate 2 pc\Skate_2\Skate_2.iso` serve the same files.

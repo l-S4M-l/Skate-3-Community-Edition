@@ -86,8 +86,10 @@ Code:
   skate.Park / Party Play / ParkSetup travel through the directory; walk-in teleports (cross-world reload at the exit locator, same world in
   place); a park loaded without a destination starts at its start locator; a location / exit locator's heading becomes the deck heading
   (`atan2(Z.x, Z.z)` of the locator, INFERRED axis).
-- `viewer/examples/mission_host.hpp`: park rows (`park:<world>`), teleport volumes, the sign-up HUD prompt for a teleport (the TU3 yes/no
-  popup is not ported: D-pad Up travels). `restore_career` re-applies the DLC part of the career start (challenges of DLC worlds, actions
+- `viewer/examples/mission_host.hpp`: park rows (`park:<world>`), teleport volumes, the sign-up HUD prompt for a teleport. Since 2026-12-25 D-pad Up
+  asks first (the challenge's title, `ID_PAUSEMENU_CONFIRM`, No first), and the teleporters work in Free Play, Community Edition's only mode, where
+  the host had left them out with the career: Skate 3's `teleports` (shut in an online game), a skate.Park's pairs, and Skate 1's and Skate 2's own
+  (`MissionHost::Door`; SKATE1_WORLD.md 2b, SKATE2_WORLD.md 3h). All are shut in a round, while watching another player and in a played demo. `restore_career` re-applies the DLC part of the career start (challenges of DLC worlds, actions
   they complete) unless completed / fired: TU3 re-activates every unfired persistent action at career load (827CEA60), so a save made
   before a pack's starting action fired still gets its challenges (log `CAREER_DLC_START`; INFERRED mapping).
 - `missions`: Mission::TeleportExit, S3MIS009 reader.
@@ -114,6 +116,6 @@ Code:
   Not checked in game. Retail Challenge Map filters list 1-Up, S.K.A.T.E., photo, film, contests, demos (Pros) and Own the Spot only;
   Dominations and Own the Lots have no map filter and start at their sign-up in the world, as in the base game. DLC frames: done
   (WorldArchive(WorldStreamLocation)).
-- DLC world map icons (their tMapInfo is not in world-mapinfo.tsv); the teleport yes/no popup; walk-in teleports keep the HOST drop
+- DLC world map icons (their tMapInfo is not in world-mapinfo.tsv); walk-in teleports keep the HOST drop
   (1 m above the exit locator, on board) instead of the Actor::Teleport route.
 - Public build: DLC maps are derived from the player's DLC packages, which the playtest bundles (mates-only).
