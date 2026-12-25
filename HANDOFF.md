@@ -35,6 +35,10 @@ THE WALK-IN TELEPORTERS OF SKATE 1, SKATE 2 AND SKATE 3 (2026-12-25, branch `old
   - only his feet counted in a door's box: the Mega Compound's first one hangs 1.2 m above the ground and never offered itself;
   - a question asked while skating left the pause menu open after its answer. The online messages had closed that menu themselves; they no longer do.
 - New San Van's list on the Challenge Map has a part "Indoors": the three doors that lead inside. San Van's rows "Plan B" and "X Games" did already.
+- And a part "Title Screen" (user: "did you make it so you can go to the title screen area too?"): the island behind Skate 2's title screen and
+  menus, in the city's own file, no way there before. Four rows, as no way joins its parts: the ramp of Press Start with the main menu's alley
+  and yard, the hall of Free Skate, the beach park of Online with its pier, the plaza of Party Play. It is a film set: the ramp's floor ends in
+  nothing (a long fall, then back). Skate 1 and Skate 3 have no such place. SKATE2_WORLD.md 3h.
 - Skate 2's training hall is a small world of its own that loads beside the city.
 - Online a door is shut in a round, while watching, when it leads to another world or out of the free skate's play area.
 - Not ported: Skate 1's subway map screen (its nine stations are rows of the Challenge Map).
