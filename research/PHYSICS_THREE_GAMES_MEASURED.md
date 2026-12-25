@@ -133,12 +133,12 @@ Measured 2026-12-25:
 | Pushes, one by one | **only close**: 3.17, 5.26, 7.35 against 3.05, 5.18, 7.32 m/s. Pressed 1 to 6 ticks later the set gives 3.17 four times and 3.05 twice, the port 3.05 every time. The cause is known: `SKATE2_PHYSICS.md`, "One press", where the port misses a rule of the game | not known: 1.99, 3.67, 5.24 m/s; the push animation decides |
 | Push held | **matches**: 95 % of the top speed after 2.58 s in both; top 8.50 against 8.52 m/s | **matches**: no push above 8.5 m/s, measured 8.55 |
 | Rolling out | **matches**: stops after 10.8 s and 68.3 m, like the port; 8.485, 7.015, 5.147 m/s 3, 6 and 10 s after the last input against 8.485, 6.997, 5.134 worked out | **matches**: 8.487, 7.016, 5.149 m/s against the same formula |
-| Carve | **differs**: radius 4.0 against 3.7 m full, 17.1 against 14.8 to 14.9 m at half stick. The port steers with truck tightness 0.3, CE's skater has 0.7; no run was made with the same tightness, so that this is the whole cause is not proven | not known: 4.25 m full, 22.1 m half |
+| Carve | **matches** at the game's own truck tightness, 0.3: radius 3.75 against 3.74 to 3.77 m full, 14.83 against 14.78 to 14.94 m at half stick. At 0.7, Skate 3's own, he turns wider: 3.96 and 17.08 m | not known: 4.25 m full, 22.1 m half, both still at 0.7 |
 | Manual | **matches**: 14.92 degrees, held 14.55 s; wobble 1 % larger | **matches** in angle: 14.94 degrees against 15.0 worked out; wobble not known (the formula is what he steers for, the board follows with 0.60 degrees) |
 | Powerslide, 5 s | **matches**: 10.78 m against 10.70 to 10.75 m | not known: 9.96 m, from 7.3 m/s |
-| Drop of 3.2 m | **the rule matches** ("When a fall is planned", below): 44 against 46 ticks is the start of the port's own run, not a rule of the game | the rule matches: 44 ticks |
+| Drop of 3.2 m | **the fall matches** ("When a fall is planned", below), and so does the time in the air of 20 of 21 jumps, to the tick. A run that begins in the air ends 2 ticks earlier than in the port, 44 against 46, from 3, 6 and 9 m alike: that is how such a run starts, not how he falls | the rule matches: 44 ticks |
 | Landings across the way he rides | **matches**: six landings, 11 to 73 degrees across, at most 0.2 degrees off | **matches**: up to 71 degrees across, no fall; the formula has none below 9 m/s |
-| Kerb grind | **matches**: 50-50 for 2.05 s in both, 3.15 against 3.13 m/s lost a second; starts at 6.78 against 6.73 m/s. **Only close** in what locks: the set locks 0.5, 0.8 and (as 5-0) 1.4 m beside the kerb, the port 0.5, 0.8 and 1.1 | not known: 50-50 at 0.8 and 1.1 m, 5-0 at 1.4 m, 1.33 s, 2.7 m/s lost a second |
+| Kerb grind | **matches**: 50-50 for 2.05 s in both, 3.15 against 3.13 m/s lost a second; starts at 6.78 against 6.73 m/s. **Which jump locks matches** too, by the distance to the kerb where he takes off: up to 0.85 m, not from 0.97 m on, against 0.91 and 1.05 m ("Which jump finds the kerb", below) | not known: 50-50 at 0.8 and 1.1 m, 5-0 at 1.4 m, 1.33 s, 2.7 m/s lost a second |
 | Quarter pipe, rolled | **only close**: 1.33 to 1.35 m high against 1.29 to 1.32 m, gains 2.50 to 2.57 against 2.29 to 2.47 m/s; lean and board now right (below) | not known: 0.72 m, gains 1.71 m/s |
 | Quarter pipe, pumped | **only close**: 1.63 to 1.72 m high against 1.63 to 1.68 m, gains 2.89 to 3.19 against 2.89 to 3.43 m/s: three of four rides lie in the port's range | not known: 1.01 m, gains 2.52 m/s |
 | Ollie into the curve | not settled: rides on to 0.90 to 1.53 m against 1.15 to 1.40 m; both scatter (below) | not measured |
@@ -154,8 +154,31 @@ ends in 0.25 s or later (`MinTimeForTrajectoryToBeValid`, the same in all three)
 | Stored for the choice of the state | 8262FEE0, bit 0x1000 | 82BBD764, bit 0x400 | 82DB56A0, bit 0x400 |
 | 200 to 201 on that bit | 8269D020 | 82BA2178 | 82D8ADE8 |
 
-The port has the same rule. In the middle of its runs it goes from 200 to 201 after 1 tick (twice in the kept runs, as CE does); only the drop, which begins with the
-first tick of its run, takes 15 ticks. INFERRED: its first two questions hit nothing, because its street is not there yet; its own log will show it (not run yet).
+The port has the same rule. In the middle of its runs it goes from 200 to 201 after 1 tick at most, as CE does. Only a run that begins in the air plans later, after 8 or
+15 ticks: two such runs are equal bit for bit for 8 ticks, and then the same question is answered in one and not in the other. So the answer hangs on something outside
+the script; INFERRED: its street is still loading. **The 2 ticks do not come from that**: planned after 8 ticks he stands at tick 48, after 15 at tick 47, CE at 45.
+Nor from the height (first tick on the ground; both programs let him fall over from 9 m and neither does from 6):
+
+| Dropped from | 3 m | 6 m | 9 m |
+| --- | --- | --- | --- |
+| Skate 2 set | 45 | 64 | 79, falls over |
+| Port | 47 or 48 | 66 | 81, falls over |
+
+So the two programs start such a run differently, by 2 ticks; which part of the start does it is not known. No jump is touched by it: of 21 ollies, flips and turned
+landings 20 last equally long in both, and the one into the curve 35 against 34 ticks.
+
+**Which jump finds the kerb** (2026-12-25, started 0.5 to 1.7 m beside it, 0.9 to 1.6 m in steps of 0.1; the port three times each, always the same answer). By the place
+where he starts the two look different: the set locks from 0.5 to 0.9 m and at 1.4 m, the port from 0.5 to 1.2 m. By the place where he takes off one border, between 0.91 and 0.97 m, fits both:
+
+| Metres from the kerb at the take-off | the farthest that locks | the nearest that does not |
+| --- | --- | --- |
+| Skate 2 set | 0.85 | 0.97 |
+| Port | 0.91 | 1.05 |
+
+What differs is the way there. After the drop at the start of the run the port's skater stands 0.5 degrees towards the kerb and is 0.25 to 0.35 m closer after three pushes, ours
+stands 0.2 degrees away from it and ends between 0.02 m farther and 0.08 m closer. The lock at 1.4 m is no scatter either: there he turns 1.5 degrees on the spot before the first push (OPEN below), so he
+takes off 0.83 m from the kerb. A jump that will lock is steered at the take-off, in both programs: started 0.9 m or more beside it, it leaves
+the ground with 1.1 to 1.45 m/s towards the kerb, the others with 0.35 to 0.46.
 
 **Truck tightness** is the player's own setting in all three games (Create-A-Skater, 0 to 1), and Community Edition's setting is that same one, on every set. Only
 the value it starts with differs, so a skater who never touched it turns wider here on the Skate 1 and Skate 2 sets than in those games:
@@ -222,6 +245,8 @@ ticks after touchdown were compared with the port:
 
 One ride of the sets against the port's lowest and highest; for the quarter pipe the four starts above count, not these rows. "inside" = within the port's range.
 A dash = the run has no such value (he does not lock onto the kerb, or the run was not made). "locks" 1 = yes; states 401 = 50-50, 403 = 5-0.
+The carve of the Skate 2 set is ridden at truck tightness 0.3, as the port's (2026-12-25, later; same exe, a saved goofy skater with that one value). At 0.7 it gives radius 3.958 and 17.08 m,
+turn 103.1 and 24.4 degrees a second, bit for bit the ride without a saved skater. The Skate 1 and Skate 3 columns are at 0.7.
 Reading aid: the Skate 1 set rolls slower into the pipe and the powerslide because its pushes are slower, so those rows are not the same ride at another physics.
 
 | Input | Skate 1 set | Skate 2 set | Port (Skate 2), lowest to highest | Skate 2 set against the port | Skate 3 |
@@ -303,12 +328,12 @@ Reading aid: the Skate 1 set rolls slower into the pipe and the powerslide becau
 | one push, 6 ticks later: speed m/s | 1.995 | 3.05 | 3.049 | inside | - |
 | top speed, push held m/s | 8.554 | 8.504 | 8.522 | -0.2 % | 8.511 |
 | push held: seconds to 95 % | 1.633 | 2.583 | 2.583 | inside | 1.633 |
-| carve-full: speed m/s | 5.779 | 7.12 | 7.086 to 7.088 | +0.4 % | 7.172 |
-| carve-full: radius m | 4.253 | 3.958 | 3.736 to 3.765 | +5.1 % | 4.064 |
-| carve-full: turn deg/s | 77.85 | 103.1 | 107.9 to 108.7 | -4.4 % | 101.1 |
-| carve-half: speed m/s | 5.893 | 7.273 | 7.267 to 7.269 | +0.1 % | 7.331 |
-| carve-half: radius m | 22.08 | 17.08 | 14.78 to 14.94 | +14.3 % | 17.05 |
-| carve-half: turn deg/s | 15.29 | 24.4 | 27.88 to 28.19 | -12.5 % | 24.64 |
+| carve-full: speed m/s | 5.779 | 7.091 | 7.086 to 7.088 | +0.1 % | 7.172 |
+| carve-full: radius m | 4.253 | 3.748 | 3.736 to 3.765 | inside | 4.064 |
+| carve-full: turn deg/s | 77.85 | 108.4 | 107.9 to 108.7 | inside | 101.1 |
+| carve-half: speed m/s | 5.893 | 7.272 | 7.267 to 7.269 | +0.0 % | 7.331 |
+| carve-half: radius m | 22.08 | 14.83 | 14.78 to 14.94 | inside | 17.05 |
+| carve-half: turn deg/s | 15.29 | 28.1 | 27.88 to 28.19 | inside | 24.64 |
 | spin ollie: rise m | 1.103 | 1.1 | 1.1 | inside | 1.101 |
 | spin ollie: up speed m/s | 5.011 | 4.949 | 4.959 | -0.2 % | 4.952 |
 | spin ollie: air ticks | 45 | 44 | 44 | inside | 44 |
@@ -405,6 +430,11 @@ Reading aid: the Skate 1 set rolls slower into the pipe and the powerslide becau
 - Skate 1: whether the measured ollie rise, flips, manual time and powerslide are those of the game. They come out of animations, state graphs and rigid
   bodies that the 60 % source cannot run, so there is nothing to hold the numbers of section 4 against.
 - Grind speed loss in m/s: the force is known, the mass that it slows is not worked out.
-- Skate 2 set against the port: the rest of the quarter pipe's height, the 0.05 m/s at the start of a grind, and which kerb distance locks.
-- The carve with the port's truck tightness (0.3) on CE's skater: not run.
+- Skate 2 set against the port: the rest of the quarter pipe's height, the 0.05 m/s at the start of a grind, and the 2 ticks of a run that begins in the air.
+- The Skate 1 set's carve at Skate 1's own truck tightness (0.3): not run, the table has it at 0.7.
+- **The ordinary push.** The skater of all these runs is goofy (no saved skater), and A makes him push with his front foot (the `MONGO` clips), in the port as here. A regular
+  skater pushes with the back foot and other clips: seen by chance on the Skate 2 set, 2.15, 3.01 and 3.77 m/s after push 1, 2 and 3 instead of 3.05, 5.17 and 7.30. Not held
+  against the port or stock yet, so whether that is right is not known.
+- On the Skate 1 and Skate 2 sets a skater who stands still can start to turn on the spot: seen at one of the kerb starts (x 571.44, z 335), 1.6 degrees a second
+  from tick 155 on the Skate 2 set, 0.2 from the start on the Skate 1 set. Stock and the port stand still there.
 - Not measured at all: falls, footplants, reverts, wall rides, stairs, riding fakie, hits by other skaters, online, other maps, and a player's hand on it.
