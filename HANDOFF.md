@@ -51,6 +51,69 @@ PLAYTEST 451645 (2026-12-25, CE main 080ff7aa; user: "make sure all finished shi
 - Checked: Release build of all targets 0 warnings, ctest 283 of 283 (-E world_query_candidate), launcher tests 317 of 317, the .sig against both exes, sign-in to a local
   0.3.8 and a local 0.3.9 server.
 - NOT checked: this exe in a running game, a tattoo and a custom texture together by eye, two games together, the official server.
+SKATE 1 SHIRTS: TORN COLLARS AND BULGES AT THE WAIST (2026-12-25, branch `claude/s1-shirt-collars-d63a3c` from f00507de, worktree
+  s1-shirt-collars-d63a3c, side session; user: "can u fix the collar on the skate 1 shirts asap", "at the waist on a lot of the skate1 shirts
+  it kinda bulges out under the arms", "dont worry about the hoodies or nun"). research/CREATE_A_SKATER.md "Skate 1's shirts".
+- Cause: our fit over Skate 3's body, not the shirts. It tore folded cloth apart; it pushed the hem out over an undershirt nobody wears under them, and
+  the shirt bent with that; on a heavy or thin skater it swelled in ledges. (The picture's "blue": the light blue shirt's own colour in shadow.)
+- Fix: `fit_garment_collar` (layers move together from the chest up) and `tuck_neck_flap` (the neck's skin behind the cloth), Skate 2's tops too; Skate 1's are
+  fitted over what is there (neck, arms, all of Skate 3's trousers) and swell and bend as Skate 3's long-sleeve tee (`CasLiveSkater::skate1_top_body`).
+- Skaters saved in Skate 1 / Skate 2 clothes are built once again ("shirts 1" in the stamp, its own number: the waists' branch raises the other).
+- Checked: Release, all targets, no compiler warnings; ctest 280 / 281 on the merged code: online_places_retail
+  passes without SKATE1_DATA (it fails with the Skate 1 disc set on any branch). New: collar_fit (all 20 Skate 1 tops pass, all 20 failed
+  before), two checks in foreign_cosmetics. All 15 Skate 1 shirts and jackets photographed before / after, three fresh checkers on them (their
+  finds fixed); a ride filmed in the striped button-up and the polo; heavy and thin skaters drawn offline; validation clean.
+- NOT checked: online with another PC, a real controller, a woman in a Skate 1 shirt (Both Genders), Skate 2's tops in game pictures (offline numbers
+  and drawings only: cloth folded over 677 -> 0 cm2 over 70 tops), Graphics Overhaul on.
+- Known: a fleck of skin at the back neckline of one long-sleeve tee, a small notch behind the track jacket's collar, a 3 cm notch at the back hem of
+  two tops in a very deep crouch. Older: open jackets show the background at the bottom of a deep V (no chest skin under Skate 1's open tops).
+- With main 955397ef (the trousers' waists, Skate 1's body too) merged in, checked together: collar_fit and waist_fit pass; under Skate 1's tops none of
+  Skate 1's, Skate 2's or Skate 3's own trousers comes through; Skate 3's marquee skaters' wide ones are pressed in under them too now (not Big Black's). On
+  Skate 1's body (`--body skate1 --tops "S1 "`) no outfit is worse than with main's shirts, trousers in front of them 17094 -> 2768 cm2 in all.
+- Play it: `.TESTING_BUILDS\s1-shirt-collars.bat` in the main checkout (own profile, offline).
+- State: on GitHub main (2026-12-25; user: "Push it"). In no playtest yet; the user has not said how it plays.
+
+SKATE 2'S AND SKATE 1'S TROUSERS NO LONGER CLIP AT THE WAIST, BELTS SIT ON THEM (2026-12-25, branch `claude/s1-s2-waists-f74171` from main
+  f89f7352, worktree s1-s2-waists-f74171, side session; user: "make sure all the skate 1 and 2 pants dont do that thing where they like clip on the
+  skaters waist and u can see where the bottom of the torso is", "make sure the belts also move so that they fit on the skate 1 jeans", "i dont
+  want the pants to spike out by the waist"). research/CREATE_A_SKATER.md "Waists".
+- All 94 pairs had it with a bare torso (Skate 1's end under the torso's edge, Skate 2's stand inside it), wide ones came out through shirts. Now, when the
+  skater is put together: the belly (a bare torso's, or the one under a short top) goes into them and bends with them, a waistband narrower than the
+  body widens, under a top they are pressed in, never narrower than Skate 3's jeans or the leg; a belt goes to their own waistband as one flat ring;
+  shorts stay outside the thighs; Skate 2's pros' take the Body Shapes. Skate 3's trousers with Skate 3's clothes are untouched.
+- `foreign_cosmetics_build_version` 7 (8 since; 9 once merged with the hat hair fix, which was 7 too): saved skaters in these clothes are built once again.
+- New ctest `waist_fit` (needs SKATE1_DATA / SKATE2_DATA, else skipped). It passed a build in which fresh eyes found faults on every pair: pictures decide.
+  The user asked for that check ("and quality check that too ion want fucky shit"): rounds by helpers who built none of it, every pair photographed.
+- Checked: 0 of 94 pairs open in `waist_fit` and in the game's own pictures (28 a pair, before and after). Two rounds by helpers and four code reviewers; the last look by this
+  session alone (the user: "end the agents"), after the belly fold in a crouch and the dark slivers over the boxers were fixed ("Fix them").
+- Open, not from this: Skate 2's open women's jackets are see-through at the chest with any trousers: they ask for the undershirt "under open long
+  sleeve", women only have "under shortsleeve" (InnerCutType); MQ3 ai_skater_03's shirt too.
+- Not checked: `--both-genders` pairs and pack clothes in pictures, only in the tool or by reading. Known and left: research/CREATE_A_SKATER.md "Waists".
+- Pushed to main 2026-12-25 (4e5777d0; user: "okay push", "push it").
+- After that, pushed too (user: "Clean it up", then "Push it"): on Skate 1's body the pros' low jeans are raised as on Skate 3's, and Skate 3's own trousers get the
+  inside of the waistband (`foreign_cosmetics_build_version` 8).
+
+"PRESS A TO START" IN 1-UPS AFTER A ROUND RESET (2026-12-25, branch `claude/press-a-1up-again-3b874c` from main 5d05895e, worktree
+  press-a-1up-again-3b874c, side session; user: "the press a to start screen on 1ups is broken again"). research/PARTY_PLAY.md 30.
+- Cause, read from the user's own demo files: a 1-Up asked before a normal run, never after LB + D-pad Up (28 resets, 1 screen); the
+  Spot Battles ask after every reset. The 2026-12-08 fix left it out on purpose, on a wrong belief about the other games.
+- Fix: `party_play_host.hpp`, the reset run asks too. Older demos play back as recorded (`ready_1up_reset`, header `party_ready_1up_reset`).
+- Also fixed: re-running an old party demo (or a TAS run in a party) kept the screens off until the game was closed (`--party-flag`
+  pins were never taken off; `run_viewer` clears them at each load).
+- Then the user said "never at all". The first screen is asked and drawn (own demos, own exe and settings), but A, the push button, closed
+  it after 0.35 to 0.5 s in three of the four newest 1-Ups, and the 158 resets after it had none.
+- So the 1-Up screen takes no A for its first 0.75 s (HOST; TU3 has only the movie's 0.17 s, and its own screens are left alone), except
+  after a round reset. A fresh A after that starts the run at once.
+- Found on the way and fixed: the switch turned On during a 1-Up did nothing until a new party; the Replay Editor opened over the
+  screen, and its A started the run unseen (TU3 refuses Back there); the demo pins could outlive a demo file the game was started with.
+- Test: ctest `party_play_host_ready` (new) runs the game's own Party Play host on the retail 1-Up: 1 and 2 players, 3-2-1 on and off,
+  resets, the switch Off, older demos; 21 checks fail without the fix.
+- Checked: ctest 275/275, and 279/279 merged with the tattoos; hidden runs with 1 and 2 players, DLC, Black Box, a pack's 1-Up, the switch Off; old and new demos.
+- NOT checked: a real controller, a TAS run in a party, the user's `last_run.log` (locked while the game was open).
+- Test build: `.TESTING_BUILDS/press-a-1up.bat` (its own skater and saves).
+- The user tried the test build: "Yes, it works" (2026-12-25).
+- State: on GitHub main (2026-12-25; user: "Push it"). In no playtest yet.
+
 FACE AND HAND TATTOOS IN EDIT SKATER (2026-12-25, branch `claude/face-hand-tattoos-44e19e` from f89f7352, worktree
   face-hand-tattoos-44e19e, side session; user: "add face and hand tattooos pls"). research/CREATE_A_SKATER.md "Face and hand tattoos",
   docs/MODDING.md.

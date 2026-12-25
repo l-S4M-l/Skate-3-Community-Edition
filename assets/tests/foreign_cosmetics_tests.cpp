@@ -690,6 +690,61 @@ void synthetic() {
                   "push_outside: a point past the rim of an open sheet is not inside it (moved " + std::to_string(past) + "); one behind its middle moves out (" +
                       std::to_string(in) + ")");
         }
+        // ==== collars ==== fit_garment_collar: a shirt 6 mm inside the box's front with a collar's leaf over it (its face 6 mm, its underside 4 mm
+        // off the shirt, one loop of cloth). Moved point by point the underside goes into the shirt; together, they keep their places
+        {
+            CasPartGeometry chest;
+            for (int i = 0; i < 8; ++i) corner(chest, (i & 1) ? 0.15f : -0.15f, (i & 2) ? 1.6f : 1.0f, (i & 4) ? 0.1f : -0.1f);
+            chest.model.indices = box.model.indices;
+            CasPartGeometry collared;
+            const auto sweep = [&](std::vector<std::array<float, 2>> profile) { // (y, z) from -4 to 4 cm across; faces +z where it goes up
+                const auto base = static_cast<std::uint32_t>(collared.model.vertices.size()), rows = static_cast<std::uint32_t>(profile.size());
+                for (int c = 0; c <= 8; ++c)
+                    for (const auto& [y, z] : profile) corner(collared, -0.04f + 0.01f * static_cast<float>(c), y, z);
+                for (std::uint32_t c = 0; c < 8; ++c)
+                    for (std::uint32_t r = 0; r + 1 < rows; ++r)
+                        for (const std::uint32_t i : {c * rows + r, (c + 1) * rows + r, (c + 1) * rows + r + 1, c * rows + r, (c + 1) * rows + r + 1, c * rows + r + 1})
+                            collared.model.indices.push_back(base + i);
+                return base;
+            };
+            std::vector<std::array<float, 2>> front;
+            for (int i = 0; i <= 33; ++i) front.push_back({1.12f + 0.01f * static_cast<float>(i), 0.094f});
+            sweep(front);
+            const auto leaf = sweep({{1.41f, .100f}, {1.42f, .100f}, {1.43f, .100f}, {1.44f, .100f}, {1.45f, .100f}, {1.452f, .099f}, {1.45f, .098f}, {1.44f, .098f},
+                                     {1.43f, .098f}, {1.42f, .098f}, {1.41f, .098f}, {1.408f, .099f}, {1.41f, .100f}});
+            const CasPartGeometry* over[] = {&chest};
+            auto apart = collared, together = collared;
+            fit_garment(apart, over);
+            fit_garment_collar(together, over);
+            // the least room between the leaf's underside and the shirt under it, and the shirt's least height over the chest
+            const auto room = [&](const CasPartGeometry& g) {
+                std::array<float, 2> least{1.f, 1.f};
+                for (std::uint32_t c = 0; c <= 8; ++c)
+                    for (std::uint32_t r = 7; r <= 10; ++r) { // (y 1.44 .. 1.41: the shirt's rows 32 .. 29)
+                        const float shirt = g.model.vertices[c * 34 + 39 - r].position[2];
+                        least = {std::min(least[0], g.model.vertices[leaf + c * 13 + r].position[2] - shirt), std::min(least[1], shirt - 0.1f)};
+                    }
+                return least;
+            };
+            const auto was = room(apart), is = room(together);
+            bool below = true;
+            for (std::size_t i = 0; i < collared.model.vertices.size(); ++i)
+                if (collared.model.vertices[i].position[1] < 1.199f)
+                    for (int k = 0; k < 3; ++k) below = below && apart.model.vertices[i].position[k] == together.model.vertices[i].position[k];
+            check(was[0] < 0.f && is[0] > 0.003f && is[1] > -0.003f && below,
+                  "fit_garment_collar: a collar's leaf stays over the shirt pushed out under it (" + std::to_string(is[0]) + " m; point by point " + std::to_string(was[0]) +
+                      "), the shirt within 3 mm of the chest (" + std::to_string(is[1]) + ": what is under it there is trimmed), the cloth below the chest as fit_garment leaves it");
+        }
+        { // ==== collars ==== tuck_neck_flap: a triangle of skin 1 cm out through a shirt's edge, one corner in its opening
+            CasPartGeometry skin, cloth;
+            panel(cloth, 0.09f);
+            corner(skin, -0.09f, 1.40f, 0.1f); corner(skin, 0.02f, 1.38f, 0.1f); corner(skin, 0.f, 1.42f, 0.1f);
+            skin.model.indices = {0, 1, 2};
+            const auto tucked = tuck_neck_flap(skin, cloth);
+            const auto& v = skin.model.vertices;
+            check(tucked == 2 && v[0].position[2] == 0.1f && std::abs(v[1].position[2] - 0.087f) < 1e-4f && std::abs(v[2].position[2] - 0.087f) < 1e-4f,
+                  "tuck_neck_flap: its corners under the cloth go 3 mm behind it, the one in the opening stays: moved " + std::to_string(tucked));
+        }
         // retarget_garment: a garment made over one body brought onto another of a different make (a finer box, 1 cm / 2 cm cells, its
         // points in another order than the second's), 2 cm narrower each side (x +-0.1 -> +-0.08)
         {
@@ -759,10 +814,10 @@ void synthetic() {
         own.weights.assign(8, {1.f, 0.f, 0.f, 0.f});
         const auto reweighted = transfer_skin_weights(sleeve, parts);
         bool close_by = true, away = true;
-        for (std::size_t i = 0; i < 4; ++i) close_by = close_by && own.joint_names[own.joints[i][0]] == "SPINE3" && std::abs(own.weights[i][0] - 1.f) < 1e-5f;
+        for (std::size_t i = 0; i < 4; ++i) close_by = close_by && own.joint_names[own.joints[i][0]] == "Spine3" && std::abs(own.weights[i][0] - 1.f) < 1e-5f;
         for (std::size_t i = 4; i < 8; ++i) away = away && own.joints[i][0] == 0 && own.weights[i][0] == 1.f;
         check(reweighted == 4 && close_by && away && own.joint_names.size() == 2 && own.inverse_bind.size() == 2,
-              "transfer_skin_weights: a top's points near the body take its weights (the joint added with its bind), far ones keep their own");
+              "transfer_skin_weights: a top's points near the body take its weights (the joint added with its bind, spelled as the body has it: the game poses it by that name), far ones keep their own");
     }
     { // ---- a Skate 1 cut's scalp layer: the head's own scalp under the hair, lifted, on the solid texel
         CasPartGeometry head, cut;
@@ -852,6 +907,360 @@ void synthetic() {
         const auto out = hem_over_shoes(leg, shoes);
         check(out == 2 && leg.model.vertices[1].position[2] < -0.08f && leg.model.vertices[3].position[2] == 0.05f,
               "hem_over_shoes: the back of the hem goes behind the heel, its front stays on the shoe");
+    }
+    { // ---- waists: Skate 2's / Skate 1's trousers with a bare torso and under a top. Small tubes round the body's axis, each with all a part
+      // has: a seam in its map, a joint of its own, a fat and a thin end, cloth particles, a wire frame and authored normals
+        constexpr int around = 24;
+        const float chord = std::cos(3.14159265f / static_cast<float>(around)); // (a tube's flat sides come this much nearer the axis than its points)
+        const auto tube = [&](float low, float high, int steps, float r, const char* joint, float fat, float thin) {
+            CasPartGeometry g;
+            auto& bone = g.model.skin.emplace();
+            bone.joint_names.push_back(joint);
+            bone.inverse_bind.push_back(std::array<float, 16>{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1});
+            CasMorphTarget swell{"fat", {}}, shrink{"thin", {}};
+            for (int j = 0; j <= steps; ++j)
+                for (int i = 0; i <= around; ++i) { // (the last column is the first one's place again: the seam)
+                    const float w = 6.2831853f * static_cast<float>(i % around) / static_cast<float>(around), s = std::sin(w), c = std::cos(w);
+                    corner(g, s * r, low + (high - low) * static_cast<float>(j) / static_cast<float>(steps), c * r);
+                    auto& v = g.model.vertices.back();
+                    v.uv[0] = static_cast<float>(i) / static_cast<float>(around);
+                    v.uv[1] = v.position[1];
+                    v.normal[0] = c; v.normal[2] = -s; // the tangent; the binormal straight up: tangent x binormal faces out
+                    v.decal_uv[1] = 1.f;
+                    bone.joints.push_back({0, 0, 0, 0});
+                    bone.weights.push_back({1.f, 0.f, 0.f, 0.f});
+                    swell.position.push_back({s * fat, 0.f, c * fat});
+                    shrink.position.push_back({s * thin, 0.f, c * thin});
+                    g.coord_index.push_back(static_cast<std::int16_t>(g.coord_index.size()));
+                    g.authored_normal.push_back({s, 0.f, c});
+                }
+            for (int j = 0; j < steps; ++j)
+                for (int i = 0; i < around; ++i) {
+                    const auto a = static_cast<std::uint32_t>(j * (around + 1) + i), b = a + static_cast<std::uint32_t>(around + 1);
+                    for (const std::uint32_t k : {b, a, b + 1, b + 1, a, a + 1}) g.model.indices.push_back(k);
+                }
+            g.morphs.push_back(swell);
+            g.morphs.push_back(shrink);
+            return g;
+        };
+        const auto whole = [](const CasPartGeometry& g) { // every array of the part as long as its points, every index one of them, each point's weights 1 in all
+            const auto n = g.model.vertices.size();
+            const auto& s = *g.model.skin;
+            bool ok = s.joints.size() == n && s.weights.size() == n && s.inverse_bind.size() == s.joint_names.size() && g.coord_index.size() == n && g.authored_normal.size() == n;
+            for (const auto& t : g.morphs) ok = ok && t.position.size() == n;
+            for (const auto i : g.model.indices) ok = ok && i < n;
+            for (const auto& w : s.weights) ok = ok && std::abs(w[0] + w[1] + w[2] + w[3] - 1.f) < 1e-4f;
+            return ok;
+        };
+        const auto worn = [](const CasPartGeometry& g, float fat, float thin) { // its points at a Body Shape, as the skater is put together
+            CasMorphValues shape;
+            shape.fat = fat;
+            shape.thin = thin;
+            const CasPartGeometry* one[] = {&g};
+            return compose_cas_skater(one, shape).vertices;
+        };
+        const auto reach = [](const SkateVertex& v) { return std::hypot(v.position[0], v.position[2]); };
+        const auto farthest = [&](const std::vector<SkateVertex>& points, std::size_t first, float low, float high) { // off the axis, of the points from `first` on between two heights
+            float most = 0.f;
+            for (std::size_t i = first; i < points.size(); ++i)
+                if (points[i].position[1] > low && points[i].position[1] < high) most = std::max(most, reach(points[i]));
+            return most;
+        };
+        const auto same_place = [](const SkateVertex& a, const SkateVertex& b) { return std::equal(a.position, a.position + 3, b.position); };
+        const auto share = [](const CasPartGeometry& g, std::size_t i, const char* joint) { // of a point's weight on that joint
+            const auto& s = *g.model.skin;
+            float sum = 0.f;
+            for (std::size_t k = 0; k < 4; ++k)
+                if (s.joint_names[s.joints[i][k]] == joint) sum += s.weights[i][k];
+            return sum;
+        };
+        const auto facing = [](const CasPartGeometry& g, std::size_t first, float out) { // every triangle from that index on away from the axis (1) or toward it (-1)
+            const auto& ix = g.model.indices;
+            bool ok = first < ix.size();
+            for (std::size_t t = first; t + 2 < ix.size(); t += 3) {
+                const float *a = g.model.vertices[ix[t]].position, *b = g.model.vertices[ix[t + 1]].position, *c = g.model.vertices[ix[t + 2]].position;
+                const float nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+                ok = ok && (std::abs(nx) + std::abs(nz) < 1e-6f || out * (nx * (a[0] + b[0] + c[0]) + nz * (a[2] + b[2] + c[2])) > 0.f); // (or level)
+            }
+            return ok;
+        };
+        const auto torn = [](const CasPartGeometry& g, std::size_t first, float low, float high) { // edges only one triangle has (by place), but for its rims: those under `low` or over `high`
+            using Place = std::array<long, 3>;
+            const auto& ix = g.model.indices;
+            const auto place = [&](std::uint32_t i) {
+                const auto& p = g.model.vertices[i].position;
+                return Place{std::lround(p[0] * 2e4f), std::lround(p[1] * 2e4f), std::lround(p[2] * 2e4f)};
+            };
+            std::map<std::pair<Place, Place>, int> uses;
+            for (std::size_t t = first; t + 2 < ix.size(); t += 3)
+                for (std::size_t k = 0; k < 3; ++k) {
+                    const auto a = place(ix[t + k]), b = place(ix[t + (k + 1) % 3]);
+                    ++uses[a < b ? std::pair{a, b} : std::pair{b, a}];
+                }
+            std::size_t count = 0;
+            for (const auto& [edge, n] : uses)
+                if (n == 1 && static_cast<float>(std::max(edge.first[1], edge.second[1])) > low * 2e4f && static_cast<float>(std::min(edge.first[1], edge.second[1])) < high * 2e4f) ++count;
+            return count;
+        };
+        const auto steepest = [&](const std::vector<SkateVertex>& points) { // going down a tube's columns from row to row: the most it widens, or 1 m where it narrows by over 2 mm
+            float most = 0.f;
+            for (std::size_t i = 0; i + around + 1 < points.size(); ++i) {
+                const float wider = reach(points[i]) - reach(points[i + around + 1]);
+                most = std::max(most, wider < -0.002f ? 1.f : wider);
+            }
+            return most;
+        };
+
+        {
+            const auto trousers = tube(0.70f, 1.00f, 6, 0.150f, "HIPS", 0.01f, -0.02f);
+            check(covers_waist(tube(0.90f, 1.25f, 7, 0.170f, "SPINE1", 0.f, 0.f), trousers) && !covers_waist(tube(1.05f, 1.25f, 4, 0.170f, "SPINE1", 0.f, 0.f), trousers),
+                  "covers_waist: a shirt over their upper edge does, a crop top that ends above it does not");
+        }
+        // a bare torso (15 cm off the axis, its lower rim at y 0.95) in three pairs of trousers. At the fat end it swells 1 cm more than they
+        // do, at the thin end they shrink 1.5 cm more than it does
+        struct Pair { const char* what; float r, edge; };
+        for (const auto& pair : {Pair{"narrower than it (Skate 2's)", 0.140f, 1.00f}, Pair{"ending under it (Skate 1's)", 0.155f, 0.90f}, Pair{"that reach round it (as Skate 3's)", 0.160f, 1.03f}}) {
+            auto torso = tube(0.95f, 1.25f, 6, 0.150f, "SPINE1", 0.02f, -0.005f);
+            for (auto& p : torso.model.vertices) p.lightmap_uv[0] = 0.25f, p.lightmap_uv[1] = 2.f - p.position[1]; // (the tattoos' picture, downwards)
+            const auto trousers = tube(pair.edge - 0.30f, pair.edge, 6, pair.r, "HIPS", 0.01f, -0.02f);
+            const auto was = torso.model.vertices;
+            const auto added = tuck_torso(torso, trousers);
+            const auto& v = torso.model.vertices;
+            const std::string name = std::string("tuck_torso, trousers ") + pair.what + ": ";
+            const float rim = std::min(0.95f, pair.edge) - 0.10f;
+            check(added > 0 && v.size() == was.size() + added && whole(torso), name + "every array of the torso grew with its points (" + std::to_string(added) + " added)");
+            const float base = farthest(v, 0, 0.f, pair.edge), fat = farthest(worn(torso, 1.f, 0.f), 0, 0.f, pair.edge), thin = farthest(worn(torso, 0.f, 1.f), 0, 0.f, pair.edge);
+            check(base < pair.r * chord && fat < (pair.r + 0.01f) * chord && thin < (pair.r - 0.02f) * chord,
+                  name + "no point of it outside them under their edge, at the base shape (" + std::to_string(base) + ") and at both ends of Body Shape (" + std::to_string(fat) + ", " +
+                      std::to_string(thin) + ")");
+            std::array<float, around> lowest{};
+            lowest.fill(1e9f);
+            for (const auto& p : v) {
+                const auto a = std::lround(std::atan2(p.position[0], p.position[2]) / 6.2831853f * static_cast<float>(around));
+                auto& l = lowest[static_cast<std::size_t>((a + around) % around)];
+                l = std::min(l, p.position[1]);
+            }
+            check(std::abs(*std::max_element(lowest.begin(), lowest.end()) - rim) < 0.006f && std::abs(*std::min_element(lowest.begin(), lowest.end()) - rim) < 0.006f,
+                  name + "it reaches 10 cm below their waistband and its own rim, all round");
+            check(std::none_of(v.begin(), v.end(), [&](const SkateVertex& p) { return p.lightmap_uv[0] != 0.25f || p.lightmap_uv[1] > 1.05f + 0.030f; }) &&
+                      std::none_of(v.begin() + static_cast<std::ptrdiff_t>(was.size()), v.end(), [&](const SkateVertex& p) { return p.position[1] < 0.949f && p.lightmap_uv[1] < 1.05f - 1e-4f; }),
+                  name + "the tattoos' picture goes straight on below its rim, none of the belly's comes again");
+            float wedge = 0.f; // how far in from them it is over the first centimetre under their edge
+            for (const auto& p : v)
+                if (p.position[1] > pair.edge - 0.010f && p.position[1] < pair.edge && pair.r < 0.152f) wedge = std::max(wedge, pair.r - reach(p));
+            check(wedge < 0.010f, name + "right under their edge it stays by them, one does not look past it into them (" + std::to_string(wedge * 1000.f) + " mm)");
+            const bool fits = pair.r > 0.150f;
+            bool kept = true, with_them = true;
+            for (std::size_t i = 0; i < was.size(); ++i)
+                if (was[i].position[1] > pair.edge + (fits ? 0.001f : 0.065f)) kept = kept && same_place(was[i], v[i]);
+            for (std::size_t i = 0; i < v.size(); ++i) {
+                if (v[i].position[1] < pair.edge && v[i].position[1] > pair.edge - 0.03f) with_them = with_them && share(torso, i, "HIPS") > 0.9f;
+                if (v[i].position[1] > 1.20f) with_them = with_them && share(torso, i, "SPINE1") > 0.999f;
+            }
+            check(kept, name + (fits ? "none of its own points over their edge moves" : "its own points more than 6 cm over their edge stay"));
+            check(with_them, name + "just inside their waistband it moves with them, its top as it did");
+            check(torn(torso, 0, rim + 0.01f, 1.249f) == 0 && facing(torso, 0, 1.f), name + "no crack opens at the seam or where edges were split, and it all faces out");
+        }
+        { // the inside of a waistband
+            auto trousers = tube(0.50f, 1.00f, 10, 0.140f, "HIPS", 0.01f, -0.02f);
+            const auto was = trousers.model;
+            const auto lined = line_waist(trousers);
+            const auto& m = trousers.model;
+            check(lined > 0 && m.indices.size() == was.indices.size() + lined * 3 && std::equal(was.indices.begin(), was.indices.end(), m.indices.begin()) && whole(trousers) &&
+                      facing(trousers, was.indices.size(), -1.f),
+                  "line_waist: the triangles added (" + std::to_string(lined) + ") face in, the trousers' own stay, every array grew with the points");
+            bool turned = m.vertices.size() > was.vertices.size();
+            float lowest = 1e9f;
+            for (std::size_t i = was.vertices.size(); i < m.vertices.size(); ++i) {
+                const auto& p = m.vertices[i];
+                turned = turned && (std::abs(p.position[1] - 0.92f) < 0.01f || p.normal[0] * p.position[2] - p.normal[2] * p.position[0] < 0.f) && trousers.coord_index[i] >= 0; // (or the floor, lit as the cloth outside)
+                lowest = std::min(lowest, p.position[1]);
+            }
+            check(turned, "line_waist: its normals (tangent x binormal) face in too, and it moves with the same bits of cloth");
+            check(lowest > 0.77f && lowest < 0.87f, "line_waist: only the upper 14 cm are lined, not the legs: down to " + std::to_string(lowest));
+            const auto under = [&](float x, float z) { // the height of what faces up under that place, 0: one sees past
+                for (std::size_t t = was.indices.size(); t + 2 < m.indices.size(); t += 3) {
+                    const float *a = m.vertices[m.indices[t]].position, *b = m.vertices[m.indices[t + 1]].position, *c = m.vertices[m.indices[t + 2]].position;
+                    const auto side = [&](const float* p, const float* q) { return (q[0] - p[0]) * (z - p[2]) - (q[2] - p[2]) * (x - p[0]); };
+                    const float s = side(a, b), u = side(b, c), w = side(c, a), up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+                    if (up > 1e-6f && ((s <= 0.f && u <= 0.f && w <= 0.f) || (s >= 0.f && u >= 0.f && w >= 0.f))) return (a[1] + b[1] + c[1]) / 3.f;
+                }
+                return 0.f;
+            };
+            bool closed = true;
+            for (const float r : {0.02f, 0.07f, 0.13f}) for (int a = 0; a < 7; ++a) closed = closed && std::abs(under(r * std::sin(0.3f + 0.9f * static_cast<float>(a)), r * std::cos(0.3f + 0.9f * static_cast<float>(a))) - 0.92f) < 0.01f;
+            check(closed, "line_waist: 8 cm down their own cloth closes them, facing up");
+        }
+        { // a top that ends 4 cm over the trousers
+            auto tee = tube(1.04f, 1.30f, 5, 0.165f, "SPINE1", 0.01f, -0.01f);
+            const auto trousers = tube(0.70f, 1.00f, 6, 0.150f, "HIPS", 0.01f, -0.01f);
+            const auto was = tee.model;
+            const auto added = close_hem(tee, trousers);
+            const auto& v = tee.model.vertices;
+            const auto own = was.vertices.size(), faces = was.indices.size();
+            bool kept = v.size() == own + added && std::equal(was.indices.begin(), was.indices.end(), tee.model.indices.begin());
+            for (std::size_t i = 0; kept && i < own; ++i) kept = same_place(was.vertices[i], v[i]) && share(tee, i, "SPINE1") == 1.f;
+            check(added > 0 && kept && whole(tee), "close_hem: the top's own points, triangles and weights stay, every array grew with the strip's points (" + std::to_string(added) + ")");
+            check(torn(tee, faces, 0.96f, 1.04f) == 0 && facing(tee, faces, 1.f), "close_hem: the strip runs all round from over the hem to 4 cm down in the trousers without a gap, facing out");
+            check(farthest(v, own, 0.f, 1.00f) < 0.150f * chord && farthest(worn(tee, 1.f, 0.f), own, 0.f, 1.00f) < 0.160f * chord && farthest(worn(tee, 0.f, 1.f), own, 0.f, 1.00f) < 0.140f * chord &&
+                      farthest(v, own, 1.00f, 2.f) < 0.165f,
+                  "close_hem: under the trousers' edge the strip is inside them (at both ends of Body Shape too), over it inside the top");
+            bool hangs = true;
+            for (std::size_t i = own; i < v.size(); ++i) {
+                if (v[i].position[1] < 0.96f) hangs = hangs && share(tee, i, "HIPS") > 0.999f;
+                if (v[i].position[1] > 1.04f) hangs = hangs && share(tee, i, "SPINE1") > 0.999f;
+            }
+            check(hangs, "close_hem: the strip's lower end moves with the trousers, its upper end with the top");
+            auto covering = tube(0.95f, 1.30f, 7, 0.165f, "SPINE1", 0.01f, -0.01f);
+            const auto before = covering.model.vertices.size();
+            check(close_hem(covering, trousers) == 0 && covering.model.vertices.size() == before, "close_hem: a top that covers the waistband stays as it is");
+        }
+        { // the skin weights of a pair of jeans at the waist
+            auto trousers = tube(0.40f, 1.00f, 12, 0.150f, "LTHIGH", 0.f, 0.f);
+            const auto jeans = tube(0.40f, 1.03f, 12, 0.155f, "HIPS", 0.f, 0.f);
+            const auto was = trousers.model.vertices;
+            const auto changed = waist_weights(trousers, jeans);
+            std::size_t near_waist = 0;
+            bool full = true, own = true, even = true, still = trousers.model.vertices.size() == was.size();
+            for (std::size_t i = 0; i < was.size(); ++i) {
+                const float y = was[i].position[1], theirs = share(trousers, i, "HIPS");
+                near_waist += y > 0.76f;
+                if (y > 0.885f) full = full && theirs > 0.999f;
+                if (y < 0.755f) own = own && share(trousers, i, "LTHIGH") == 1.f;
+                if (i > static_cast<std::size_t>(around)) even = even && theirs > share(trousers, i - static_cast<std::size_t>(around + 1), "HIPS") - 1e-4f;
+                still = still && same_place(was[i], trousers.model.vertices[i]);
+            }
+            check(changed == near_waist && full && own && even && still && whole(trousers),
+                  "waist_weights: the upper 12 cm move as the jeans do, from 24 cm down as their own game made them, in between more with the height; no point moves (" + std::to_string(changed) + ")");
+        }
+        { // trousers that stand 5 mm out of the tee worn over them (its hem at y 0.90), at the fat end 15 mm, at the thin end too
+            auto trousers = tube(0.60f, 1.00f, 40, 0.160f, "HIPS", 0.02f, -0.005f);
+            const auto tee = tube(0.90f, 1.30f, 8, 0.155f, "SPINE1", 0.01f, -0.015f);
+            const CasPartGeometry* tops[] = {&tee, nullptr}; // (no undershirt)
+            const auto was = trousers.model.vertices;
+            const auto pressed = press_under(trousers, tops);
+            const auto& v = trousers.model.vertices;
+            std::size_t changed = 0;
+            bool far_down = true;
+            for (std::size_t i = 0; i < was.size(); ++i) {
+                changed += !same_place(was[i], v[i]);
+                if (was[i].position[1] < 0.75f) far_down = far_down && same_place(was[i], v[i]);
+            }
+            const float base = farthest(v, 0, 0.905f, 2.f), fat = farthest(worn(trousers, 1.f, 0.f), 0, 0.905f, 2.f), thin = farthest(worn(trousers, 0.f, 1.f), 0, 0.905f, 2.f);
+            check(changed > 0 && pressed >= changed && v.size() == was.size() && whole(trousers), "press_under: it counts the points it moved (" + std::to_string(pressed) + "), none is added");
+            check(base < 0.155f * chord && fat < 0.165f * chord && thin < 0.140f * chord,
+                  "press_under: over the hem all of them lie inside the top, at the base shape (" + std::to_string(base) + ") and at both ends of Body Shape (" + std::to_string(fat) + ", " +
+                      std::to_string(thin) + ")");
+            check(steepest(v) < 0.005f, "press_under: below the hem they widen on an even slope, no point stands out (at most " + std::to_string(steepest(v) * 1000.f) + " mm in 1 cm, 2 in 10 meant)");
+            check(far_down, "press_under: 15 cm under the hem nothing moves");
+            auto fitting = tube(0.60f, 1.00f, 40, 0.140f, "HIPS", 0.01f, -0.01f);
+            const auto fitted_was = fitting.model.vertices;
+            const auto none = press_under(fitting, tops);
+            check(none == 0 && fitting.morphs.size() == 2 && std::equal(fitted_was.begin(), fitted_was.end(), fitting.model.vertices.begin(), same_place),
+                  "press_under: a pair that fits under the top (as Skate 3's) stays as it is, at both ends of Body Shape too");
+            // `reference` (Skate 3's jeans): under a loose top nothing comes through, still they are no wider than the jeans
+            const auto loose = tube(0.85f, 1.30f, 9, 0.190f, "SPINE1", 0.f, 0.f), jeans = tube(0.60f, 1.03f, 8, 0.145f, "HIPS", 0.f, 0.f);
+            const CasPartGeometry* over[] = {&loose, nullptr};
+            auto wide = tube(0.60f, 1.00f, 40, 0.160f, "HIPS", 0.f, 0.f);
+            const auto alone = press_under(wide, over);
+            const auto as_jeans = press_under(wide, over, &jeans);
+            check(alone == 0 && as_jeans > 0 && farthest(wide.model.vertices, 0, 0.945f, 2.f) < 0.1505f && reach(wide.model.vertices.front()) > 0.1599f,
+                  "press_under: hidden 9 cm up under a loose top they are no wider than the reference, their legs as they were");
+            float least = 1.f;
+            for (const auto& p : wide.model.vertices) if (p.position[1] < 0.855f) least = std::min(least, reach(p));
+            check(least > 0.157f, "press_under: at a hem they fit under they stay as wide as they are (" + std::to_string(least) + "): no flare below it"); // (2026-12-25: 3 cm in there, then out again)
+        }
+        { // trousers that come through the top at the fat end only
+            auto trousers = tube(0.60f, 1.00f, 40, 0.140f, "HIPS", 0.03f, 0.f);
+            const auto tee = tube(0.90f, 1.30f, 8, 0.155f, "SPINE1", 0.01f, 0.f);
+            const CasPartGeometry* tops[] = {&tee};
+            check(press_under(trousers, tops) > 0, "press_under: trousers that come through the top at the fat end only count as moved too (at 0 its caller drops what it did)");
+        }
+        { // a torso that stands far outside its trousers
+            auto torso = tube(0.95f, 1.25f, 30, 0.180f, "SPINE1", 0.f, 0.f);
+            const auto trousers = tube(0.70f, 1.00f, 6, 0.140f, "HIPS", 0.f, 0.f);
+            const auto own = torso.model.vertices.size();
+            tuck_torso(torso, trousers);
+            float step = 0.f; // (up its own columns)
+            for (std::size_t i = 0; i + around + 1 < own; ++i) step = std::max(step, reach(torso.model.vertices[i + around + 1]) - reach(torso.model.vertices[i]));
+            check(step < 0.0155f, "tuck_torso: a torso 4 cm outside the trousers comes back to its shape evenly over their edge (at most " + std::to_string(step * 1000.f) + " mm in 1 cm)");
+        }
+        { // a belt on low jeans whose boxers show 7 cm over them (Skate 1's), and on a pair that is higher than its own jeans were
+            auto low_jeans = tube(0.50f, 0.93f, 43, 0.150f, "LTHIGH", 0.01f, -0.01f);
+            const auto boxers = tube(0.92f, 1.00f, 8, 0.147f, "HIPS", 0.01f, -0.01f);
+            const auto base = static_cast<std::uint32_t>(low_jeans.model.vertices.size());
+            low_jeans.model.skin->joint_names.push_back("Hips");
+            low_jeans.model.skin->inverse_bind.push_back(boxers.model.skin->inverse_bind[0]);
+            for (std::size_t i = 0; i < boxers.model.vertices.size(); ++i) {
+                low_jeans.model.vertices.push_back(boxers.model.vertices[i]);
+                low_jeans.model.skin->joints.push_back({1, 0, 0, 0});
+                low_jeans.model.skin->weights.push_back({1.f, 0.f, 0.f, 0.f});
+                low_jeans.coord_index.push_back(boxers.coord_index[i]);
+                low_jeans.authored_normal.push_back(boxers.authored_normal[i]);
+                for (std::size_t t = 0; t < 2; ++t) low_jeans.morphs[t].position.push_back(boxers.morphs[t].position[i]);
+            }
+            for (const auto i : boxers.model.indices) low_jeans.model.indices.push_back(base + i);
+            const auto belt = tube(0.965f, 0.995f, 3, 0.149f, "SPINE", 0.01f, -0.01f);
+            const auto top_of = [](const CasPartGeometry& g) { float y = 0.f; for (const auto& p : g.model.vertices) y = std::max(y, p.position[1]); return y; };
+            const auto nearest = [&](const std::vector<SkateVertex>& points) { float r = 1.f; for (const auto& p : points) r = std::min(r, reach(p)); return r; };
+            auto worn_low = belt;
+            const auto changed = belt_on(worn_low, low_jeans);
+            check(changed > 0 && whole(worn_low) && top_of(worn_low) < 0.940f && top_of(worn_low) > 0.915f,
+                  "belt_on: down from the boxers onto the jeans' own waistband (its top at " + std::to_string(top_of(worn_low)) + ")");
+            check(nearest(worn_low.model.vertices) > 0.150f && nearest(worn(worn_low, 1.f, 0.f)) > 0.160f && nearest(worn(worn_low, 0.f, 1.f)) > 0.140f && farthest(worn_low.model.vertices, 0, 0.f, 2.f) < 0.156f,
+                  "belt_on: just outside them there, at both ends of Body Shape too");
+            check(share(worn_low, 0, "LTHIGH") > 0.99f, "belt_on: and it moves with them");
+            const auto tall = tube(0.50f, 1.06f, 56, 0.150f, "HIPS", 0.f, 0.f);
+            auto up = belt, stays = belt;
+            belt_on(up, tall);
+            belt_on(stays, tall, false);
+            check(top_of(up) > 1.03f && std::abs(top_of(stays) - 0.995f) < 1e-4f, "belt_on: up to a higher waistband, not where it may not go up");
+        }
+        { // shorts whose left leg's inner side is nearer the right thigh
+            const auto beside = [&](float x, float r, const char* joint) { auto g = tube(0.50f, 0.80f, 6, r, joint, 0.f, 0.f); for (auto& p : g.model.vertices) p.position[0] += x; return g; };
+            const auto joined = [](CasPartGeometry g, const CasPartGeometry& more) { // (no shapes, no cloth)
+                const auto base = static_cast<std::uint32_t>(g.model.vertices.size());
+                g.model.skin->joint_names.push_back(more.model.skin->joint_names[0]);
+                g.model.skin->inverse_bind.push_back(more.model.skin->inverse_bind[0]);
+                for (const auto& p : more.model.vertices) g.model.vertices.push_back(p), g.model.skin->joints.push_back({1, 0, 0, 0}), g.model.skin->weights.push_back({1.f, 0.f, 0.f, 0.f});
+                for (const auto i : more.model.indices) g.model.indices.push_back(base + i);
+                g.morphs.clear();
+                g.coord_index.clear();
+                g.authored_normal.clear();
+                return g;
+            };
+            const auto legs = joined(beside(0.09f, 0.06f, "LeftUpLeg"), beside(-0.09f, 0.06f, "RightUpLeg"));
+            auto wide_shorts = joined(beside(0.10f, 0.14f, "LeftUpLeg"), beside(-0.10f, 0.14f, "RightUpLeg"));
+            auto crossed = wide_shorts;
+            const CasPartGeometry* thighs[] = {&legs};
+            transfer_skin_weights(crossed, thighs);
+            leg_weights(wide_shorts, legs);
+            const auto half = wide_shorts.model.vertices.size() / 2;
+            bool own = true, before = true;
+            for (std::size_t i = 0; i < wide_shorts.model.vertices.size(); ++i) {
+                const char* joint = i < half ? "LeftUpLeg" : "RightUpLeg";
+                own = own && share(wide_shorts, i, joint) > 0.999f;
+                before = before && share(crossed, i, joint) > 0.999f;
+            }
+            check(own && !before, "leg_weights: each leg of the shorts moves with its own thigh, also where the other is nearer");
+        }
+        { // a short top that swells more than the trousers
+            auto tee = tube(1.04f, 1.30f, 5, 0.165f, "SPINE1", 0.03f, -0.005f);
+            const auto trousers = tube(0.70f, 1.00f, 6, 0.150f, "HIPS", 0.01f, -0.02f);
+            const auto own = tee.model.vertices.size();
+            close_hem(tee, trousers);
+            const float fat = farthest(worn(tee, 1.f, 0.f), own, 0.f, 1.00f), thin = farthest(worn(tee, 0.f, 1.f), own, 0.f, 1.00f);
+            check(fat < 0.160f * chord && thin < 0.130f * chord, "close_hem: under a top that swells more than the trousers the strip stays inside them at both ends of Body Shape (" +
+                                                                     std::to_string(fat) + ", " + std::to_string(thin) + ")");
+        }
+        { // pressed in as far as needed and no further: no shelf at the hem
+            auto trousers = tube(0.60f, 1.00f, 40, 0.160f, "HIPS", 0.02f, -0.005f);
+            const auto tee = tube(0.90f, 1.30f, 8, 0.155f, "SPINE1", 0.01f, -0.015f);
+            const CasPartGeometry* tops[] = {&tee};
+            press_under(trousers, tops);
+            const float fat = steepest(worn(trousers, 1.f, 0.f)), thin = steepest(worn(trousers, 0.f, 1.f));
+            check(fat < 0.005f && thin < 0.005f, "press_under: no shelf at the hem at the ends of Body Shape either (at most " + std::to_string(fat * 1000.f) + " / " + std::to_string(thin * 1000.f) + " mm in 1 cm)");
+        }
     }
     { // ---- strands in the scalp, or close on it, come out of it in their order; those further off stay
         CasPartGeometry head, cut;

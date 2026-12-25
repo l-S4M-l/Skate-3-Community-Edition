@@ -47,7 +47,7 @@
 //                                  keeps its recorder's line
 // then the events ("e" lines: the teleports, and since 2026-12-06 the round events "e <tick> <kind> <value>": hold 1|0,
 // bail_limit <hex float>|-, round_set <challenge>|<hull,hull...> or -, bounds <place>|-, online 1|0, mod_options <key,key|->, and a party's frame events
-// party_start, party_ready skip|a, party_skip_nis, party_reset, party_restart_challenge, party_end_challenge, party_choice <n>;
+// party_start, party_ready skip|a, party_ready_1up 0|1, party_skip_nis, party_reset, party_restart_challenge, party_end_challenge, party_choice <n>;
 // the score feed's rules score_rules <manuals 0|1> <multiplier 0|1>, the spot spot <mode>|<challenge>|<kind>|<title>|<revert> or -;
 // and the HUD the run showed, hud_dpo / hud_board / hud_timer / hud_central / hud_count / hud_letters / hud_banner / hud_hom /
 // hud_trickhide / hud_fade / hud_trick (tools/deck_viewer/demo_hud.hpp); see Note), and the ticks in binary,

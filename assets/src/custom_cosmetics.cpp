@@ -1277,8 +1277,10 @@ constexpr int custom_cosmetics_build_version = 4;
 // night, the fit's check from the body's side (an arm between a sleeve's points) and a Skate 2 top brought from Skate 2's body onto
 // Skate 3's first (retarget_garment: its women's shoulders). 5: same night, the fit no longer pushes points past the rim of an open
 // body piece (on_open_edge: the women's pointy shoulders). 6 and 7: 2026-12-24, no bare skin in a cap's opening (fit_hair_under_hat) and
-// Skate 2's / Skate 1's marquee items as fitted (both were 6 on their own branch).
-constexpr int foreign_cosmetics_build_version = 7;
+// Skate 2's / Skate 1's marquee items as fitted (both were 6 on their own branch). 8: 2026-12-25, their trousers' waists (tuck_torso,
+// close_hem, line_waist, press_under), on Skate 1's body too (raise_waist, an inside for Skate 3's own trousers). 9: 7 and 8 merged (a
+// build of either branch had only its own half).
+constexpr int foreign_cosmetics_build_version = 9;
 bool is_foreign_item(std::uint64_t id) { return foreign_model_source(id) != CosmeticSource::skate3; }
 // ==== full characters ==== the rules that build a character's skater (full_character.cpp): a change rebuilds the saved skaters
 constexpr int full_character_build_version = 1;
@@ -1312,7 +1314,7 @@ std::string custom_cosmetics_build_stamp(std::span<const std::uint64_t> material
     o << "custom-cosmetics " << custom_cosmetics_build_version << '\n';
     for (const auto id : ids) {
         o << hex16(id);
-        if (is_foreign_item(id)) o << " foreign " << foreign_cosmetics_build_version; // ==== foreign cosmetics ====
+        if (is_foreign_item(id)) o << " foreign " << foreign_cosmetics_build_version << " shirts 1"; // ==== foreign cosmetics ==== (shirts: 2026-12-25, collars and Skate 1 hems, fit_garment_collar)
         else if (const auto* c = custom_cosmetic_by_material(id)) {
             o << " base " << hex16(c->base_material) << (c->pbr ? " pbr" : " game") << (c->maps.normal_opengl ? " gl" : "");
             if (c->under_material) o << " under " << hex16(c->under_material);

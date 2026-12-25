@@ -1193,8 +1193,8 @@ User: "the press a to start toggle doesnt work in 1 up my guy fix that shi".
   the graph's own (the name from the mod's Names, the blur, A). While it is up the graph is not updated (no timers, no messages):
   the skater stays pinned, the 3-2-1 (switch On) or GO!'s 0.5 s hold starts after A, and main.cpp keeps the countdown HUD and the
   run's central message ("Player 1, Set Your Score!", "It's Player 2's turn.") back until then. A answers it through `post
-  ("hudcomplete")`, which the host keeps (the graph never asked). Not after a round reset (LB + D-pad Up: the fast reset answers the
-  others' screens too), every player count, Off = as before.
+  ("hudcomplete")`, which the host keeps (the graph never asked). Not after a round reset (**wrong, corrected
+  2026-12-25 below**: the others do ask there), every player count, Off = as before.
 - **Determinism.** Asked after the update's own work, so a screen answered before the next update (TAS: main.cpp answers every
   ready screen at once) leaves every update as it was. Demo files: the answer is noted as the other screens' (`party_ready a`); a
   file recorded with it carries `party_ready_1up 1` in its header, and a playback of a party file without it (recorded before
@@ -1206,6 +1206,59 @@ User: "the press a to start toggle doesnt work in 1 up my guy fix that shi".
   own runs ("Player 1, Set Your Score!" after A each time). The 3-2-1 switch On too: the 3-2-1 starts after A (screenshot: "3"
   and "Player 1, Set Your Score!"), the run 88 frames later. ctest -E world_query_candidate 251/251. NOT RUN: by hand on a
   pad; a recorded demo of a 1-Up played back; a TAS in a 1-Up.
+
+**After a round reset too; an old demo no longer keeps the switch off (2026-12-25, branch `press-a-1up-again`).** User: "the press a to
+start screen on 1ups is broken again".
+
+- **What was wrong (from the user's own demo files, which note every ready screen's A and every reset).** The 1-Up screen came before
+  a normal run, but never after LB + D-pad Up: `Observe This! Round 1`, recorded that day with the switch On, has 1 `party_ready a`
+  and 28 `party_reset`; Park 'N Play has 2 and 23. The Spot Battles' files have a `party_ready a` after every reset (Bomb The Bank,
+  The Boss, Rise And Shine). The first version left it out on purpose (`!fast_reset_`) on the belief that the reset answers the other
+  games' screens; main.cpp has nothing that does.
+- **Fixed (HOST, `ready_1up_reset`).** The reset run asks as every other run does: same player, same round, the reset itself still at
+  once, and after A the 3-2-1 or GO!'s 1 s spawn hold. LB + D-pad Up does nothing while the screen is up, as in the other games.
+- **A second way to lose it, found on the way.** Re-running a demo pins the switches it was recorded with (`--party-flag`), and nothing
+  took the pins off again: after a party demo from before 2026-12-08, or a TAS run in a party, no 1-Up asked until the game was closed,
+  whatever the switch said. `run_viewer` now clears them at each load, and a map travel drops the argument with the demo's others.
+- **Demo files.** New files carry `party_ready_1up_reset 1`; without it (recorded before) a playback asks nothing after a reset.
+- **Online 1-Ups and tournaments** have no such screen and never had: `online_challenge.hpp` opens none (every player has his own
+  screen and turn there). Left as it is.
+- **Checks.** ctest `party_play_host_ready` (new, `tools/deck_viewer/party_play_host_tests.cpp`: the Host itself on the retail 1-Up, 1 and 2
+  players, 3-2-1 on and off, two resets, Restart Challenge, the switch Off, an older demo's rule; 21 checks fail with the old rule);
+  ctest -E world_query_candidate 275/275. Hidden runs, validation 0 messages, A and LB + D-pad Up as pad buttons (`--menu-input
+  padbtn=A` / `LB+UP`, new test aids on the same path as a pad): 1up_univ_04 alone with round 2 picked, 1up_univ_01 with 2 players to
+  the hand-over, 1up_dwmc_01, 1up_bbpk_01, a pack's 1-Up with the 3-2-1 on (a reset in the 3-2-1 too), the switch Off, a Spot Battle for
+  comparison. An old demo re-run and left: the build before did not ask in the next 1-Up, this one does. A new demo with resets passes
+  `--demo-verify`; the user's demo of that day plays back without screens after its resets, as recorded. NOT RUN: a real pad, a TAS
+  run in a party (by the code only), the user's own `last_run.log` (the game was open).
+- **"Never at all" (the user's answer when asked whether it was only after resets).** The first screen is there, but hard to notice. All 11
+  of the user's recorded Party Play 1-Ups have a `party_ready a` before the first reset. Ask tick derived (176 updates after
+  `party_start`, about 1 off; the Host run headless): in three of the four newest the A came 0.35, 0.40 and 0.50 s after the ask, in the
+  other 35 s. The movie takes A from 0.18 s on, and A is also the push: a short dark flash, then GO!. The two newest files have 158
+  resets and 8 screens. An A held since the menu cannot answer it (it needs a new press). Drawn each time in hidden runs with a copy
+  of the user's own exe and settings, from the Party Play menus and direct.
+- **The guard (HOST, `tweaks::kReadyGuardUpdates`, 0.75 s, the 1-Up's own screen only).** TU3 has none: FE state 32 (vtable 0x82303798)
+  has a bare OnUpdate, ReceiveInput 0x8260FDA0 takes AptNext without a condition once the movie's IntroComplete (frame 12, 10 frames
+  of 16.5 ms: about 0.17 s) has set the state's status to 3; `AptNext = A.pressed`, so a held A does not count and a press in the
+  intro is dropped (RECOVERED; the port does the same). So Spot Battle, S.K.A.T.E. and Hall of Meat stay as they are, and only the
+  screen the host adds to 1-Ups leaves a push out: the recorded ones came at 0.35 to 0.62 s, while the same player's answers to a
+  Spot Battle's first screen start at about 1.4 s. Not after a round reset (answered in 0.2 to 0.5 s in every game, on purpose). Counted
+  in updates; a demo's and a TAS run's answers do not go through it.
+- **The switch turned On during a 1-Up did nothing until a new party** (`ready_1up` was read at its start; Restart Challenge and Rematch
+  kept it, while the other games read it live). It is read twice a second now, from the next run on; a demo notes the change
+  (`party_ready_1up 0|1`, an event).
+- **The Replay Editor over the screen.** Back opened it over the ready screen, which was then not drawn, and the editor's A started the
+  run. TU3's Back handler refuses while an FE state is pushed (0x825EB998, G9), and the ready screen is one (state 32): refused now.
+- **The pins, again:** they also end when the editor of a demo is left without a reload (a demo file the game was started with), and a TAS's
+  way back does not carry them. `party_play_flags.hpp` holds the header-to-pins rule, with its test.
+- **Checks of these.** `party_play_host_ready` presses A at the recorded times (it stays up, the next A closes it; at once after a reset),
+  switches the screens off and on in a game, and checks the pins of the three demo ages: 113 checks. ctest 275/275. Hidden runs, 0
+  validation messages: a push 0.3 s after the screen came up left out, the next A taken; A held for 140 frames over the ask not taken;
+  A 0.37 s after a reset taken; Back over the screen: it stays; the switch written On in a run: the screen from the next run on. Demos
+  recorded with the guard and with the switch changed pass `--demo-verify`; the older ones play back as they were recorded.
+- Older builds play a new demo with 1-Up resets wrongly (they do not wait at the screen). Released builds cannot be fixed.
+- 1-Ups that never have the screen, by design: the career's (TU3's graph has none), a custom map's box in free skate, online, tournaments.
+- Seen, not changed: with one round picked (Round 2) the ready screen still says "Round 1" (it counts the rounds played).
 
 ## 31. Better Party Play's Scoring Boxes (HOST display, 2026-12-07/08, branch `party-scoring-boxes`)
 
