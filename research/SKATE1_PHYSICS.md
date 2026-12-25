@@ -699,15 +699,20 @@ Hidden rides; every tick's trace (`--camera-trace 1`) read and pictures looked a
 | Y and the right bumper: standing, rolling, in the air | no state of the feet, no shot changes |
 | A map location asked for on foot | one cut, he arrives on his board (state 100) and rides on |
 
-### The lens (corrected 2026-12-25)
+### The lens (corrected twice, 2026-12-25)
 
-The angle of 823AB168 (66.67 degrees for the 12 mm of the riding shot; 16:9 on a wide screen, 4:3 otherwise, 823B1BC8) is the vertical one, but Skate 1 does not draw it as an angle: the
-projection 8274F1B0 (called with it at 8274B7E8) takes `radians * 2 / pi` as half the picture's height at a distance of 1, 0.741 for the riding shot. We drew its tangent, 0.658. The record that
-could replace the angle (`rendering`, +54) is off. Skate 3 does the same (82802B98, called at 827FFDD8), which CE follows only in Create-A-Skater: Skate 3's camera is NOT changed here.
+The lens of a shot does not reach the picture. 823AB168 works out 66.67 degrees for the 12 mm of the riding shot and stores it at the camera man's +19244 (823B2D88); no instruction reads +19244. The picture
+takes the angle from the camera frame (+160, getter 826ECA58), and the frame keeps the 60 degrees its constructor puts there (823A4BA8): the camera man writes it nowhere, copies (823AB7C0) and blends
+(823A4BF8) carry it on. The record that could replace it (`rendering`, +54) is off. The projection 8274F1B0 (called at 8274B7E8) takes `radians * 2 / pi` as half the picture's height at a distance
+of 1: 60 / 90 = 0.667 for every shot. The first correction (37d6f1d3) used that formula with the 66.67 degrees, 0.741: wrong. The line before it, the tangent of 66.67 / 2, gave 0.658.
+
+Skate 3 is built the same way: angle stored at +844 (82DFF954) and never read, frame angle +192 set to 60 by 828E156C, projection 82802B98 (called at 827FFDD8). Measured in the user's own recordings of
+the PS3 game in an emulator, from floor tiles and building corners: 0.663 (four frames together, 35 lines; 0.655 to 0.678 with parts left out). 0.667 and CE's 0.658 both fit it, 0.741 does not. CE's
+Skate 3 camera draws the tangent of 66.67 / 2 and so shows 1.4 % less than the machine code says. It is NOT changed here. For Skate 1 there is no recording to measure: machine code only.
 
 Standing still he is seen through `Flat_ChaseSlowStraight`: arm 1.70 m, only the board counts (or the ground under it, the lower one), 20 degrees under the middle. The top of his head is about 1.72 m
-over the board, worked out from two pictures of the same tick. With our lens that was 40 to 95 of 900 lines outside the picture, with Skate 1's it lies at the edge: 35 lines outside to
-16 inside. That he fills the picture's height is Skate 1's own; that the head was missing was ours. Whether Skate 1's own body stands as tall was not compared.
+over the board, worked out from two pictures of the same tick. It lies 32 to 89 of 900 lines outside the picture with this lens, 39 to 96 with the first one. So the cut head is Skate 1's own
+framing, as far as Skate 1's own body stands as tall as ours: that was not compared.
 
 The last point on the ground (PhysOut ground +112) is kept while he is in the air (8262FB74, 8262FC48). We gave the wheels' place of every tick, so a jump's landing seemed deeper by the jump's height.
 

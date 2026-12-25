@@ -32,10 +32,12 @@ SKATE 1 PHYSICS: SKATE 1'S OWN CAMERA, AND NOBODY GETS OFF THE BOARD THERE; RUN 
   the first 50 ticks could look at nothing, the return after a fall swung through the world, a kickturn got the manual's shot, a crouch let go counted as one too long.
 - Checked with the corrections: Release build of all targets 0 warnings, ctest 285 of 285 with the disc image, rides on the last build (start, wall, powerslide with kickturn,
   crouch let go) and one build earlier, before the kickturn and crouch corrections (ollies, carve, arrival on foot, the fall and return on Skate 1's map).
-- Corrected after that (the coordinator saw the head cut off, standing still): the lens is now drawn as Skate 1 draws it (13 % more height and width), the first 3 seconds after a load no longer
-  begin too high and to the side, and the last point on the ground is kept in the air. The crown at the picture's edge is Skate 1's own framing. The logged standing start in Skate 1's machine code
-  beside ours: 216 updates, 0 differ. Build 0 warnings, ctest 287 of 287; tests fail on the old code. NOT seen in the game yet (the user was playing).
-- For the user or the coordinator: Skate 3's own camera has the same lens gap (TU3 82802B98 shows 13 % more than CE). Not changed: `research/SKATE1_PHYSICS.md` section 9 "The lens".
+- Corrected after that (the coordinator saw the head cut off, standing still): the first 3 seconds after a load no longer begin too high and to the side, and the last point on the ground is kept
+  in the air. The logged standing start in Skate 1's machine code beside ours: 216 updates, 0 differ. Build 0 warnings, ctest 287 of 287 (37d6f1d3).
+- The lens in 37d6f1d3 was WRONG (11 % too much height and width) and is corrected after it: Skate 1 draws 60 degrees for every shot, 1.4 % more than the first version. The head cut off standing still is
+  therefore Skate 1's own framing (32 to 89 of 900 lines outside, if its body is as tall as ours). NOT built, NOT tested, NOT seen in the game: the user was playing.
+- For the user or the coordinator: Skate 3's own camera shows 1.4 % less than its machine code says (not 13 %, as this line said before); real pictures cannot tell the two apart. Not changed:
+  `research/SKATE1_PHYSICS.md` section 9 "The lens".
 - NOT checked: the stock gate (no reference in this worktree), the plain manual and High once more on the last build (the user was playing), a demo with a fall played back, the real Skate 1 beside it (no recording). Bit for bit comparisons of two rides need the same saved look: posture moves the start pose.
 - State: committed on `s12-skate1`, not merged, not pushed.
 SKATE 2 PHYSICS: SKATE 2'S OWN CAMERA; NOT BUILT INTO A GAME YET (2026-12-25, branch `s12-data`, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-data`;

@@ -254,8 +254,8 @@ void cuts() {
     auto in = rolling({40, .4f, 40}, 0.f);
     in.airborne = in.trajectory = true; in.category = 200; in.state = 201;
     c.tick(in);
-    check(c.shot() == "Ground" && c.fov_degrees() > 20.f && c.fov_degrees() < 100.f && behind(c, in), "the first picture is behind him, dropped from a height too");
-    check(std::fabs(std::tan(c.view().fov_y * .5f) - c.fov_degrees() / 90.f) < 1e-5f, "the lens as Skate 1 draws it");
+    check(c.shot() == "Ground" && behind(c, in), "the first picture is behind him, dropped from a height too");
+    check(std::fabs(std::tan(c.view().fov_y * .5f) - 2.f / 3.f) < 1e-5f, "60 degrees as Skate 1 draws them, whatever the shot's lens");
     { // a riding shot that rises with the speed and looks at the board, far from the world's origin, with no last ground yet
         auto f = files();
         const Values low{{"HipsWeight", "0"}, {"BoardWeight", "1"}};
