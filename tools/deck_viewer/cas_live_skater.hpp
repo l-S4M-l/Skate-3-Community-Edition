@@ -701,8 +701,9 @@ private:
                           << r.average * 1000.f << " mm on average\n";
             }
         }
-        // ==== marquee items ==== (2026-12-24) Skate 2's / Skate 1's low-worn trousers: the belly gaped under Skate 3's shirts
-        if (marquee && source != assets::CosmeticSource::marquee && p.slot == "Pants" && !skate1_body)
+        // ==== marquee items ==== (2026-12-24) Skate 2's / Skate 1's low-worn trousers: the belly gaped under Skate 3's shirts (and on
+        // Skate 1's body, whose torso ends up to 6 cm over them, 2026-12-25)
+        if (marquee && source != assets::CosmeticSource::marquee && p.slot == "Pants")
             if (const auto* reference = pants_body(p.female))
                 if (const float up = assets::raise_waist(*g, *reference); up > 0.f)
                     std::cout << "CAS marquee Pants " << model->second.name << ": the waist raised " << up * 1000.f << " mm to Skate 3's\n";
@@ -1900,7 +1901,7 @@ private:
             }
             if (ours) refit(skin, "torso", {legs}, [&](auto& g) { return assets::tuck_torso(g, *raw[static_cast<std::size_t>(legs)]); });
             else if (legs >= 0 && chest >= 0 && inner < 0 && skin < 0 && theirs(legs) && !pack_shape(chest)) refit(chest, "hem", {legs}, [&](auto& g) { return assets::close_hem(g, *raw[static_cast<std::size_t>(legs)]); }); // (an open jacket's undershirt goes down into them)
-            if (legs >= 0 && theirs(legs) && (skin >= 0 || r.skins.contains("OuterTorso"))) refit(legs, "lining", {}, [&](auto& g) { return assets::line_waist(g); }); // (or a pack's short top: the belly shows)
+            if (ours || (legs >= 0 && theirs(legs) && r.skins.contains("OuterTorso"))) refit(legs, "lining", {}, [&](auto& g) { return assets::line_waist(g); }); // (or a pack's short top: the belly shows)
         }
         // ==== props ==== (HOST, 2026-12-04: the earbud wire, modelled on a bare chest, went in under a T-shirt) a pack item "over_clothes"
         // moved out over the worn top and trousers (assets::drape_custom_cosmetic_over), its rope / cloth then built on the draped shape

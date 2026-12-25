@@ -969,9 +969,9 @@ characters or models. Built on the Skate 3 marquee code (`open_marquee_cas(..., 
   helpers), every pair in 28 pictures, before and after: 0 of 94 open in the tool and in the pictures.
 - Known and left: a coin-sized spot of skin at the knee of Skate 1's cargo shorts in the deepest crouch; two belts where a pair has one of its own; the hems of Skate 2's pros'
   cargo shorts (Cuz) come out pointed at the knee in a crouch; a dark crease on the women's retro shorts in it.
-  On Skate 1's body six of its pros' low jeans (Alex Chalmers, Pat Duffy, PJ Ladd, Rhyan Gallant, Rob Dyrdek, Terry Kennedy) are not raised as on Skate 3's (`raise_waist`): the gap of up
-  to 6 cm is closed by lengthened skin, with faint streaks down it (it repeats 12 mm of the picture to and fro).
-  Skate 3's OWN trousers on Skate 1's body show a thin gap at the sides (they get the tucked belly, not the inside: `line_waist` runs for the other games' only).
+- Skate 1's body (user, same day: "Clean it up"): its torso ends up to 6 cm over six of its pros' low jeans (Alex Chalmers, Pat Duffy, PJ Ladd, Rhyan Gallant, Rob Dyrdek, Terry
+  Kennedy); `raise_waist` was left out there and the lengthened skin showed streaks: it runs on every body now. Skate 3's OWN trousers got the tucked belly there but no inside
+  (`line_waist`), a thin gap at the sides on all 65 pairs: they get it now. Every pro's pair photographed on that body, before and after, five views.
 - Open: Skate 2's open women's jackets and MQ3 ai_skater_03's shirt are see-through at the chest with ANY trousers. For the jackets the cause is known: they ask for the
   undershirt "under open long sleeve", which only the men have; the women's is "under shortsleeve" (InnerCutType), so none is worn.
   Skate 1's leather and denim tops and its short-sleeve button-ups show the background low in the open neck too (seen by the shirt collars' session, 2026-12-25).
