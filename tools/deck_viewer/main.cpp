@@ -15613,7 +15613,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 pushing->calculate_collision_response(pushed_off);
                 const auto hold=obo::skate2_hold(*offboard,offboard_p,*pushing,raw_world(3),raw_world(7),hips,
                                                  {2u,(static_cast<std::uint32_t>(0x10001u+push_live.drop)<<8u)|static_cast<std::uint32_t>(push_live.grab+1u)},
-                                                 wipeout?wipeout->partial_ragdoll:offboard->own_partial_ragdoll,push_live.culled);
+                                                 wipeout?&*wipeout:nullptr,push_live.culled);
                 if(hold.other&&push_live.pool){pushing_qualified_desc={hold.other->kind,hold.other->id};push_live.active=false;skate2->object.other_edge=true;return pushing_state_update();}
                 pushing->grab_object=hold.holds;
                 if(!hold.holds){std::cout<<"PUSHING let go tick "<<lab.ticks()<<(pushing->emergency_exit?": emergency exit\n":skate2->object.limp>0.f?": limp\n":": out of reach or let go\n");hold_only();return;}}}
