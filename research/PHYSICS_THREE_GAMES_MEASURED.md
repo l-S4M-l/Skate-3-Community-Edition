@@ -130,7 +130,7 @@ Measured 2026-12-25:
 | Ollie, height | **matches**: 0.42 m after 2 ticks of crouch to 1.16 m from 30 ticks on, at most 0.3 % off. The fastest single tick upwards is 3 to 4 % faster after 2 ticks of crouch, 1 % after 10, and 0.2 % slower from 20 on | not known: 0.42 to 1.16 m; the rise comes out of the crouch animation |
 | Flips and shuvit | **matches**: turned 359.6, 360.2, 360.8 and 185.9 degrees, turning speeds the same; the fastest single tick upwards is 0.2 to 2.5 % slower | not known: 357.9, 360.2, 363 and 185.8 degrees, from the animations |
 | Turn in an ollie | **matches** in speed, 476 degrees a second; **only close** in angle, 275.4 against 273.8 degrees | **matches**: 502 degrees a second against 501 worked out; 285.5 degrees against 288.5 worked out for the same 45 ticks (1 % less) |
-| Pushes, one by one | **only close**: 3.17, 5.26, 7.35 against 3.05, 5.18, 7.32 m/s. Pressed 1 to 6 ticks later the set gives 3.17 four times and 3.05 twice, the port 3.05 every time. The cause is known: `SKATE2_PHYSICS.md`, "One press", where the port misses a rule of the game | not known: 1.99, 3.67, 5.24 m/s; the push animation decides |
+| Pushes, one by one | **matches the game's rule; the port misses it**: ordinary push 2.18, 3.12, 4.07 m/s against 2.18, 3.12, 4.07 in the port with that rule (2.16, 3.25, 4.15 without); mongo 3.17, 5.26, 7.35 against 3.17, 5.26, 7.36 (3.05, 5.18, 7.32 without). "Which foot pushes", below | the speed asked for matches, 2.148 m/s; 2.14, 3.24, 4.22 ordinary and 1.99, 3.67, 5.24 mongo come out of the push clips |
 | Push held | **matches**: 95 % of the top speed after 2.58 s in both; top 8.50 against 8.52 m/s | **matches**: no push above 8.5 m/s, measured 8.55 |
 | Rolling out | **matches**: stops after 10.8 s and 68.3 m, like the port; 8.485, 7.015, 5.147 m/s 3, 6 and 10 s after the last input against 8.485, 6.997, 5.134 worked out | **matches**: 8.487, 7.016, 5.149 m/s against the same formula |
 | Carve | **matches** at the game's own truck tightness, 0.3: radius 3.75 against 3.74 to 3.77 m full, 14.83 against 14.78 to 14.94 m at half stick. At 0.7, Skate 3's own, he turns wider: 3.96 and 17.08 m | not known: 4.25 m full, 22.1 m half, both still at 0.7 |
@@ -176,9 +176,58 @@ where he starts the two look different: the set locks from 0.5 to 0.9 m and at 1
 | Port | 0.91 | 1.05 |
 
 What differs is the way there. After the drop at the start of the run the port's skater stands 0.5 degrees towards the kerb and is 0.25 to 0.35 m closer after three pushes, ours
-stands 0.2 degrees away from it and ends between 0.02 m farther and 0.08 m closer. The lock at 1.4 m is no scatter either: there he turns 1.5 degrees on the spot before the first push (OPEN below), so he
+stands 0.2 degrees away from it and ends between 0.02 m farther and 0.08 m closer. The lock at 1.4 m is no scatter either: there he turns 1.5 degrees on the spot before the first push (next paragraph), so he
 takes off 0.83 m from the kerb. A jump that will lock is steered at the take-off, in both programs: started 0.9 m or more beside it, it leaves
 the ground with 1.1 to 1.45 m/s towards the kerb, the others with 0.35 to 0.46.
+
+**Which foot pushes** (2026-12-25, exe `d5127991`; the Skate 2 set with `--no-retail-camera`, because that build's Skate 2 camera ends the game in a straight fall; the physics is the same
+bit for bit without it). A tap of 0.1 s at ticks 180, 250 and 320, speed in m/s after each. A regular skater's ordinary push is A, a goofy skater's is X; the other button is mongo.
+
+| | Regular, A: ordinary | Goofy, X: ordinary | Regular, X: mongo | Goofy, A: mongo |
+| --- | --- | --- | --- | --- |
+| Skate 2 set | 2.182, 3.118, 4.071 | 2.045, 3.639, 3.934 | 3.064, 5.571, 7.964 | 3.174, 5.260, 7.352 |
+| Port, 3 runs | 2.161 to 2.178, 3.251 to 3.261, 4.137 to 4.175 | 2.094 to 2.119, 3.453 to 3.641, 3.989 to 4.057 | 3.062, 5.572, 7.964 | 3.049, 5.183, 7.319 |
+| Port with the clip rule below | 2.178, 3.118, 4.068 | 2.094, 3.641, 3.936 | 3.062, 5.572, 7.964 | 3.172, 5.260, 7.356 |
+| Skate 3 | 2.268, 3.314, 4.099 | 1.963, 3.402, 3.982 | 2.936, 5.543, 7.846 | 2.971, 5.172, 7.366 |
+| Skate 1 set | 2.140, 3.235, 4.221 | 2.041, 3.406, 3.989 | 1.961, 4.660, 7.633 | 1.995, 3.669, 5.244 |
+| Clips | `R_PUSHLSP_*_INTO`, `CYC1`, `CYC2` | the same | `R_PUSHLSP_*_MONGO_*` | the same |
+| Force, ticks after the first press: Skate 2 set | 17, 19 to 24 | 17, 19 to 24 | 30 to 34, 37, 38 | 31 to 34, 37, 39 |
+| Port | 17, 19 to 24 | 17, 19 to 21, 23, 24 | 30 to 34, 37, 38 | 31 to 34, 37, 38; with the clip rule 39 instead of 38 |
+| Ticks that add speed: Skate 3 | 17 to 26, 28, 29 | 17 to 24, 26, 28 | 32 to 35, 38 | 32 to 35, 38 |
+| Skate 1 set | 17 to 29 | 17 to 28 | 31 to 38 | 31 to 38 |
+
+- **The ordinary push is weaker than the mongo push in the port and in stock Skate 3 too**, so 2.2 against 3.1 m/s is no fault of the set. On the Skate 1 set that begins with the second push.
+  Both ask for the same 2.148 m/s at first. But the board gets the speed at which the clip moves the skater while the
+  foot is down, at most 1.5 m/s a tick: the ordinary clip ends at 2.1 to 2.2 m/s, the mongo clip at 3.3 to 3.4 (port's log, `animation_speed`). Skate 1's mongo push gains evenly and ends at 1.96 to 2.00 m/s.
+- **First difference to the port**: the second push of the regular skater. `B_PUSH_INTO` runs 0.0044 s past its end on tick 269; here that rest is dropped, in the port it is not. `B_PUSH_CYC2` then
+  starts on tick 279 here and 278 there, and the speed parts at tick 273 (2.320 against 2.297 to 2.305) and 274 (2.321 against 3.08 to 3.16). It is the known fault of the port, in
+  `actor_animation_tree_time.rs`: Skate 2's clip reader stops at the clip's end (82384368; `SKATE2_PHYSICS.md`, "One press"). **PROVEN by switching it**: with that one line in a copy of the
+  port three of its four rows become ours. Nothing to change in Community Edition.
+- The first goofy X push still differs by 0.05 to 0.07 m/s. INFERRED, the same rule: the rest is dropped when a mix changes by 0.0001 or more in that tick. At tick 197 his gentle mix changed by
+  0.000128 here and 0.000028 in the port.
+- Other pauses, 62 to 77 ticks: the regular skater's second push is 3.114 to 3.118 here, 3.248 to 3.252 in the port, 3.115 to 3.258 in the port with the rule. Skate 1 set, mongo: regular 4.38 to 4.66 and
+  7.48 to 7.67, goofy 3.67 to 3.68 and 5.21 to 5.40 (77 not ridden); at 62 ticks the regular skater's third press was not taken.
+- **Why regular and goofy differ: the games mix up their own two tables.** The graph picks the clip by whether he is mirrored, but the table with the clips' lengths and speeds by the pushing foot and
+  whether he rides switch (left foot and not switch, or right foot and switch: ordinary; else mongo). A regular skater is mirrored and not in switch, so his ordinary push gets the mongo table and his mongo push
+  the ordinary one. Read in Skate 2 (82AAE614 to 82AAE674), Skate 3 (82BAD37C to 82BAD3DC) and the Skate 1 source (`ComputeTargetCoefsFromSpeedAndStrength`), and seen in the port's log: at 3.062 m/s its mixes are
+  0.6281 and 0.7243, the ordinary table's to four digits. All sets here do it too. It is theirs, so it stays.
+
+**A standing skater who turns on the spot** (2026-12-25, exe `d5127991`, starts a few millimetres apart along the kerb: 17 in the port, 10 each here). It is the place, not a set.
+Where he stands a joint between two road triangles runs under the board. While one back wheel is on it (skater between z 334.94 and 334.98) that wheel gets two contact points,
+mostly under 5 mm apart, and he turns as he rolls; 4 cm away he does not. Every program does it, stock Skate 3 too:
+
+| | Turns after it has set him down, at most | Fastest | Of the starts |
+| --- | --- | --- | --- |
+| Stock Skate 3 | 2.7 degrees | 3.9 degrees a second | 4 of 10 |
+| Port | 2.5 degrees | 5.1 | 7 of 17 |
+| Skate 2 set | 4.1 degrees | 3.1 | 5 of 10 |
+| Skate 1 set | 4.7 degrees, 1.9 of them the slow turn below | 6.1 | 4 of 10 |
+
+Which start meets the joint is chance: 87 ticks after the start his idle pose lets the board roll at 0.013 to 0.020 m/s, forwards from one start and backwards from the next.
+At the first start measured the Skate 2 set rolled onto the joint, stock and the port away from it; that looked like a fault of the set. That the doubled contact is what turns him is
+INFERRED: he turned in none of the ticks far from the joint, and in 520 of the 606 turning ticks of the Skate 2 set and stock the wheel had both points.
+**The Skate 1 set also turns by itself everywhere**, 0.26 degrees a second on the 6 starts beside the joint. That is known and Skate 1's own: its machine code turns the same way on the same ticks
+(`SKATE1_PHYSICS.md`, "The board turns by itself").
 
 **Truck tightness** is the player's own setting in all three games (Create-A-Skater, 0 to 1), and Community Edition's setting is that same one, on every set. Only
 the value it starts with differs, so a skater who never touched it turns wider here on the Skate 1 and Skate 2 sets than in those games:
@@ -309,11 +358,20 @@ Reading aid: the Skate 1 set rolls slower into the pipe and the powerslide becau
 | 360Flip: shuvit turned deg | 358.2 | 358.5 | 358.5 | inside | 358.5 |
 | 360Flip: shuvit rate deg/s (5 to 95 %) | 639.9 | 638.7 | 638.6 to 638.7 | inside | 638.6 |
 | 360Flip: shuvit caught, ticks after the flick | 45 | 44 | 44 | inside | 44 |
-| speed after push 1 m/s | 1.995 | 3.174 | 3.049 to 3.05 | +4.1 % | 2.971 |
-| speed after push 2 m/s | 3.669 | 5.26 | 5.181 to 5.183 | +1.5 % | 5.172 |
-| speed after push 3 m/s | 5.244 | 7.352 | 7.317 to 7.319 | +0.4 % | 7.366 |
-| speed after push 4 m/s | 7.314 | 8.502 | 8.5 to 8.501 | inside | 8.501 |
-| speed after push 5 m/s | 8.502 | 8.502 | 8.501 | inside | 8.504 |
+| regular, A, ordinary: speed after push 1 m/s (`d5127991`) | 2.14 | 2.182 | 2.161 to 2.178 | +0.2 % | 2.268 |
+| regular, A, ordinary: speed after push 2 m/s | 3.235 | 3.118 | 3.251 to 3.261 | -4.1 % | 3.314 |
+| regular, A, ordinary: speed after push 3 m/s | 4.221 | 4.071 | 4.137 to 4.175 | -1.6 % | 4.099 |
+| goofy, X, ordinary: speed after push 1 m/s | 2.041 | 2.045 | 2.094 to 2.119 | -2.3 % | 1.963 |
+| goofy, X, ordinary: speed after push 2 m/s | 3.406 | 3.639 | 3.453 to 3.641 | inside | 3.402 |
+| goofy, X, ordinary: speed after push 3 m/s | 3.989 | 3.934 | 3.989 to 4.057 | -1.4 % | 3.982 |
+| regular, X, mongo: speed after push 1 m/s | 1.961 | 3.064 | 3.062 | +0.1 % | 2.936 |
+| regular, X, mongo: speed after push 2 m/s | 4.66 | 5.571 | 5.572 | inside | 5.543 |
+| regular, X, mongo: speed after push 3 m/s | 7.633 | 7.964 | 7.964 | inside | 7.846 |
+| goofy, A, mongo: speed after push 1 m/s | 1.995 | 3.174 | 3.049 to 3.05 | +4.1 % | 2.971 |
+| goofy, A, mongo: speed after push 2 m/s | 3.669 | 5.26 | 5.181 to 5.183 | +1.5 % | 5.172 |
+| goofy, A, mongo: speed after push 3 m/s | 5.244 | 7.352 | 7.317 to 7.319 | +0.4 % | 7.366 |
+| goofy, A, mongo: speed after push 4 m/s | 7.314 | 8.502 | 8.5 to 8.501 | inside | 8.501 |
+| goofy, A, mongo: speed after push 5 m/s | 8.502 | 8.502 | 8.501 | inside | 8.504 |
 | roll-out: speed at start m/s | 8.498 | 8.497 | 8.497 to 8.498 | inside | 8.502 |
 | roll-out: speed after 5 s m/s | 6.983 | 6.983 | 6.984 | inside | 6.987 |
 | roll-out: speed after 10 s m/s | 1.576 | 1.577 | 1.577 to 1.578 | -0.1 % | 4.693 |
@@ -432,9 +490,6 @@ Reading aid: the Skate 1 set rolls slower into the pipe and the powerslide becau
 - Grind speed loss in m/s: the force is known, the mass that it slows is not worked out.
 - Skate 2 set against the port: the rest of the quarter pipe's height, the 0.05 m/s at the start of a grind, and the 2 ticks of a run that begins in the air.
 - The Skate 1 set's carve at Skate 1's own truck tightness (0.3): not run, the table has it at 0.7.
-- **The ordinary push.** The skater of all these runs is goofy (no saved skater), and A makes him push with his front foot (the `MONGO` clips), in the port as here. A regular
-  skater pushes with the back foot and other clips: seen by chance on the Skate 2 set, 2.15, 3.01 and 3.77 m/s after push 1, 2 and 3 instead of 3.05, 5.17 and 7.30. Not held
-  against the port or stock yet, so whether that is right is not known.
-- On the Skate 1 and Skate 2 sets a skater who stands still can start to turn on the spot: seen at one of the kerb starts (x 571.44, z 335), 1.6 degrees a second
-  from tick 155 on the Skate 2 set, 0.2 from the start on the Skate 1 set. Stock and the port stand still there.
+- The first push of a goofy skater with X: 2.045 m/s here, 2.094 to 2.119 in the port, also with the clip rule. The saved runs explain it ("Which foot pushes"), but the test, the same
+  push a few ticks later, was not ridden.
 - Not measured at all: falls, footplants, reverts, wall rides, stairs, riding fakie, hits by other skaters, online, other maps, and a player's hand on it.

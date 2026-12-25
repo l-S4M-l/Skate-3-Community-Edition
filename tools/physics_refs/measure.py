@@ -22,7 +22,7 @@ ROAD = (564.8, -49.7, 365.0)  # the middle of a road in DT09: level within 4 mm 
 KERB = (572.84, -49.7, 335.0)  # its kerb: one straight grind edge from z 350.7 to 439.2, 0.22 m over the road
 PIPE = (461.0, -37.33, 519.0)  # 15 m of flat, then a straight quarter pipe across the way: foot at z 534.1, lip at 536.5, 3.19 m up
 SETTLE = 180
-A = 0x1000
+A, X = 0x1000, 0x4000  # push with the right foot, with the left
 # skater.pat of Skate 2 (raw stick, up positive) - the same strokes for every game
 FLICKS = {"Ollie": [(-0.245714, -0.942857), (0.371429, 0.908571)], "Kickflip": [(-0.028571, -0.691429), (0.908571, 0.417143)],
           "Heelflip": [(-0.291429, -0.622857), (-0.68, 0.714286)],
@@ -40,8 +40,8 @@ CROUCH, LET_GO = 50, {"ce-skate1": 113, "ce-skate2": 77, "port-skate2": 77}
 class Pads:
     """Raw pad lines, one state per line; both programs read this text as it is."""
 
-    def __init__(self, spawn=ROAD):
-        self.at, self.lines, self.marks, self.spawn = 0, [], [], spawn
+    def __init__(self, spawn=ROAD, stance=None):  # stance: "regular" or "goofy"; None = the skater each program starts with, goofy in both
+        self.at, self.lines, self.marks, self.spawn, self.stance = 0, [], [], spawn, stance
         self.hold(SETTLE)
 
     def hold(self, count, left=(0, 0), right=(0, 0), buttons=0):
@@ -54,9 +54,9 @@ class Pads:
         self.marks.append((name, self.at))
         return self
 
-    def push(self, times=1, gap=70):
+    def push(self, times=1, gap=70, button=A):
         for _ in range(times):
-            self.hold(6, buttons=A).hold(gap - 6)
+            self.hold(6, buttons=button).hold(gap - 6)
         return self
 
     def flick(self, name, crouch, left=(0, 0)):
@@ -92,6 +92,11 @@ def runs(column="ce-skate3"):
     p.mark("roll-out").hold(2700)
     for late in range(1, 7):  # one push, pressed a tick later each time: what it gives depends on where the clip before it stands
         r[f"push-late-{late}"] = Pads().hold(late).mark("push").push()
+    for stance in ("regular", "goofy"):  # the back foot pushes (regular A, goofy X) or the front foot, mongo (regular X, goofy A)
+        for key, button in (("A", A), ("X", X)):
+            p = r[f"feet-{stance}-{key}"] = Pads(stance=stance)
+            for n in range(1, 4):
+                p.mark(f"{n}").push(button=button)
     r["push-held"] = Pads().mark("held").hold(1200, buttons=A)
     for name, x in (("carve-full", 1.0), ("carve-half", 0.6)):  # 0.6 raw = half after the dead zone
         r[name] = Pads((ROAD[0] + 6, *ROAD[1:])).push(3).mark(name).hold(120, left=(x, 0)).hold(30)  # from the left kerb: it turns towards -x
@@ -216,6 +221,9 @@ def measure(name, pads, rows):
             out["roll-out: seconds to stop"] = stop / 60
         out["roll-out: metres" if stop is not None else f"roll-out: metres in {len(tail) / 60:.0f} s"] = \
             sum(flat(r.vel) for r in tail[:stop]) / 60
+    elif name.startswith("feet-"):
+        for (n, at), end in zip(marks, ends):
+            out[f"{name[5:].replace('-', ', ')}: speed after push {n} m/s"] = max(flat(r.vel) for r in rows[at:end])
     elif name.startswith("push-late"):
         out[f"one push, {name[-1]} ticks later: speed m/s"] = max(flat(r.vel) for r in rows[marks[0][1]:])
     elif name == "push-held":
@@ -303,7 +311,7 @@ def trace(exe, column, name, pads):
     text = "\n".join(pads.lines) + f"\n{pads.at} end\n"
     if port:  # the port starts on the given spot; CE takes it from its command line and drops the deck from 1 m up
         text = f"0 spawn {x} {y} {z} 0\n" + text
-    out = WORK / "traces" / f"{column}-{exe.parent.name if not port else ce_run.sha(exe.read_bytes())}" / f"{name}-{ce_run.sha(text if port else f'{pads.spawn}{text}')}"
+    out = WORK / "traces" / f"{column}-{exe.parent.name if not port else ce_run.sha(exe.read_bytes())}" / f"{name}-{ce_run.sha((text if port else f'{pads.spawn}{text}') + (pads.stance or ''))}"
     result = out / ("trace.tsv" if port else "words.bin")
     if (out / "done").exists():
         return result
@@ -314,10 +322,14 @@ def trace(exe, column, name, pads):
         shutil.rmtree(out, ignore_errors=True)
         (out / "saves").mkdir(parents=True)
         env = dict(os.environ, SKATE2_SAVE_ROOT=str(out / "saves"), SKATE2_SCRIPT=str(script), SKATE2_TRACE_OUT=str(out))
+        if pads.stance:
+            env["SKATE2_STANCE"] = pads.stance  # a switch of our measuring copy of the port; Wispp's own test ignores it
         with open(out / "log.txt", "wb") as log:
             code = ce_run.watched([str(exe), "original_selected_live_facade_script_trace", "--ignored", "--nocapture"], 600, env=env, stdout=log)
     else:
         args = ["--spawn", f"{x},{y - 1},{z}", "--spawn-yaw", "0", "--script-input", script, "--frames", "3", "--board-offset-trace"]  # the trace only prints
+        if pads.stance:
+            args += ["--natural-stance", pads.stance]
         if column != "ce-skate3":
             args += ["--physics-set", column.removeprefix("ce-")]
         code = ce_run.run(exe, MAP, args, out)
