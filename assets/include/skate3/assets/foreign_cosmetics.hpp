@@ -27,6 +27,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace skate3::assets {
@@ -59,6 +60,16 @@ struct ForeignCas {
     // <recipe>/<slot>/ (the model's path_dir), its textures data/content/marquee/texture/ (CasSources::read looks there for a texture
     // Skate 3's createacharacter.big does not hold)
     std::shared_ptr<const BigArchive> archive;
+    bool marquee = false;                        // ==== marquee items ==== a game's marquee characters' items (archive is its marquee.big)
+    // ==== marquee items of Skate 2 / Skate 1 ==== their part files are named under `prefix` ("data/s2mq/" for data/content/marquee/) and
+    // their textures carry ids of their own (`textures`: that id -> the path in archive or big), so nothing clashes with Skate 3's files
+    // of the same names
+    std::string prefix;
+    std::unordered_map<std::uint64_t, std::string> textures;
+    // ==== marquee items ==== Skate 2's / Skate 1's cloth: its game's ropa2.big, and its effects' ids here (the r2b's own key under
+    // the game's marker, foreign_model_id) -> their paths there (ropa::Store::effect reads them)
+    std::shared_ptr<const BigArchive> cloth;
+    std::unordered_map<std::uint64_t, std::string> cloth_keys;
     std::shared_ptr<const Skate2Big> thumbnails; // Skate 2's data/fe/cas.big (item pictures); none for Skate 1
     std::vector<std::uint64_t> models;           // the models offered as parts, merged ids, file order
     std::string summary;                         // one log line
@@ -110,8 +121,25 @@ std::string foreign_item_name(std::string_view model, std::string_view variant);
 // item (a pro in stock jeans): left out. Body skins (heads, arms, legs, eyes, eye shadow), the skeleton character and the scene props of
 // the z_ recipes are not offered. A part's model name becomes "<character>_<part>" (the picture's name; marquee_item_name its words).
 // `read_skate3`: a file of Skate 3's own archives (the arm / leg cuts measured). Not set up (no marquee.big): nullopt, logged.
+// `source` skate2 / skate1: that game's marquee.big (user 2026-12-24), `game_big` its createacharacter.big (textures the two share). Their
+// models keep that game's marker (a player without it, or an older build, takes them as that game's items) and carry the attribute
+// "Marquee" as Skate 3's do; their material and texture ids are their own. Skate 2 has the same recipe layout; Skate 1's characters wear
+// one welded "Leg" outfit, offered as its pants, shoes and hat ("MarqueePiece", cut_marquee_piece) and, where a cap is welded to a haircut,
+// its two meshes apart ("MarqueeMesh"). The parts already offered elsewhere are left out (marquee_repeats.hpp).
 std::optional<ForeignCas> open_marquee_cas(CasDb& into, const std::filesystem::path& marquee_big,
-                                           const std::function<std::optional<std::vector<std::uint8_t>>(const std::string&)>& read_skate3);
+                                           const std::function<std::optional<std::vector<std::uint8_t>>(const std::string&)>& read_skate3,
+                                           CosmeticSource source = CosmeticSource::marquee, std::shared_ptr<const Skate2Big> game_big = {});
+// A piece of a Skate 1 outfit mesh ("pants", "shoes", "hat"): its connected pieces of that kind kept, everything else (arms, neck,
+// undershirts) taken out, the vertices packed. Told apart by where they sit: shoes end below 16 cm, hats start above 1.5 m, pants reach
+// within 25 cm of the middle and end at the waist (a shorts piece sewn to a top is cut at 1.1 m). Returns the triangles kept.
+std::size_t cut_marquee_piece(CasPartGeometry& geometry, std::string_view piece);
+// A part of `model` from its file (`bytes`): the one mesh of it the model names ("MarqueeMesh"), cut to its piece ("MarqueePiece").
+// Throws as read_cas_part_geometry does.
+// A Skate 2 / Skate 1 marquee part of `f` with cloth: its model_key made its effect's id there (f.cloth_keys). Skate 2's key is the
+// model header's id, as Skate 3's; a Skate 1 part file has no such header: its key is the first 8-aligned value in its first 4 KB
+// that names an effect.
+void marquee_cloth_key(const ForeignCas& f, std::span<const std::uint8_t> bytes, CasPartGeometry& geometry);
+CasPartGeometry read_model_geometry(std::span<const std::uint8_t> bytes, const CasDbModel& model, std::string_view slot, bool hair_uv2 = true);
 // "eric_koston_eric_koston_shirt" -> "Eric Koston Shirt", "cuz_can_popcan" -> "Cuz Pop Can", "ai_skater_03_shirt" -> "Skater 3 Shirt"
 std::string marquee_item_name(std::string_view model_name);
 // A marquee board's map laid out for Skate 3's deck. A marquee board is one mesh (deck, trucks, wheels) on one atlas (grip, graphic, ply,
@@ -262,21 +290,29 @@ std::size_t transfer_skin_weights(CasPartGeometry& top, std::span<const CasPartG
 // (barycentric), as "fat_from_<reference>" / "thin_from_<reference>". A top takes Skate 3's undershirt's, pants and belts a pair of
 // Skate 3 pants'. Returns how many targets were made.
 std::size_t transfer_morphs(CasPartGeometry& part, const CasPartGeometry& reference, std::string_view reference_name);
-// Skate 1's hair is strand cards only: Skate 1 blended them (their density adds up) over a hairline painted on its own head. Skate 3
-// cuts hair at a threshold over a bare head, so where the strands thin out (the front) the forehead showed (user 2026-12-01: a scalp
-// layer, "if it's closer to the game"). The layer is `head`'s own scalp under the hair: each head triangle above the ears whose outward
-// ray meets a card within `reach` (Skate 1's fringes stand 3-6 cm off the head) or with a hair point within 2 cm (then one pass: gaps
-// between covered neighbours filled, lone specks dropped), copied `lift` out along the head's normals, both UV sets on `solid_uv`
-// (skate1_scalp_uv: solid hair in the cut's own map), skinned as the nearest hair point. A first version copied the cards lying on the
-// head instead: the front, where the cards stand off it, stayed bare. The strands draw over it; the Color row colours it. Returns
-// triangles added.
-std::size_t add_scalp_layer(CasPartGeometry& hair, const CasPartGeometry& head, std::array<float, 2> solid_uv, float lift = 0.0025f,
-                            float reach = 0.08f);
-// The texel a Skate 1 cut's scalp layer samples, from its diffuse map as the disc has it (the alpha is the cut-out): the middle of the
-// map's largest patch of opaque strands (alpha >= 200 all round, so it stays solid down the mips the patch survives), of those the one
-// whose grey is nearest the opaque strands' mean. The map is not changed (a corner painted solid showed on the cards that use it: dark
-// squares around an afro). nullopt when the map has no opaque texel.
-std::optional<std::array<float, 2>> skate1_scalp_uv(const SkateTexture& diffuse);
+// ==== marquee items ==== (2026-12-24) Skate 2's / Skate 1's low-worn trousers under Skate 3's shirts, which end higher than their own did: the
+// waist brought up to `reference`'s (a pair of Skate 3's), front and back, the cloth under it stretched over the hips. Returns how far.
+float raise_waist(CasPartGeometry& pants, const CasPartGeometry& reference);
+// The back of a trouser leg's hem kept outside the shoe worn under it (heels came through). Bind pose. Returns the points moved.
+std::size_t hem_over_shoes(CasPartGeometry& pants, const CasPartGeometry& shoes);
+// ==== marquee items ==== (2026-12-24) the scalp under a Skate 2 / Skate 1 marquee cut. Those games painted the hair on each pro's own
+// scalp and laid the strands on it: on Skate 3's bare head the skin came through the strands at the crown and between them.
+// lift_hair_off_scalp: hair points inside the scalp, or less than 5 mm off it, brought 2.5 - 5 mm outside (their order kept). `head`: the
+// head as worn (its face targets at their weights). Returns how many moved.
+std::size_t lift_hair_off_scalp(CasPartGeometry& hair, const CasPartGeometry& head);
+// A patch of solid strands in a cut's own map: its middle and how far it reaches (UV). `alpha`: the cut-out map (its red), else the
+// diffuse map's alpha. The map's largest patch of opaque strands, of those the spot whose grey is nearest `shade` x the strands' mean
+// (the roots are darker than the lengths). nullopt when the map has no opaque texel.
+struct ScalpPatch {
+    std::array<float, 2> uv{}, reach{};
+};
+std::optional<ScalpPatch> hair_scalp_patch(const SkateTexture& diffuse, const SkateTexture* alpha = nullptr, float shade = 1.f);
+// The layer: `head`'s own scalp (above a line from the forehead's hairline over the ears to the nape) where the cut covers it (a ray out
+// of the head meets a card within `reach`, or a hair point lies within 2 cm; holes inside filled, lone specks dropped), copied `lift`
+// out, wearing `patch`, skinned to the head and following its targets by name. `worn`: that head at its targets' weights, to measure on.
+// It is part of the cut, so the hair colour colours it, and never part of its cloth. Returns triangles added.
+std::size_t add_scalp_layer(CasPartGeometry& hair, const CasPartGeometry& head, const CasPartGeometry& worn, const ScalpPatch& patch,
+                            float lift = 0.0012f, float reach = 0.05f);
 void skate1_normal_to_skate3(SkateTexture& normal);
 // A marquee cut's diffuse map (the pro's own hair colour) as a grey one the Hair colour tints, as Skate 3's hair maps are: its light
 // strands (the 95th percentile, 22 .. 220 of 255 across the pros) at one brightness, so black hair takes a light colour. Alpha kept.

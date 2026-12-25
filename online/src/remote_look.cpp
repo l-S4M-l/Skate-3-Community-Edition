@@ -545,22 +545,37 @@ std::string profile_text_for(std::string_view text, unsigned missing) {
     };
     // the games the skater's parts come from that the receiver lacks: the sender sent lines for each such set (every non-empty subset
     // of the games it wears)
-    unsigned used = 0;
+    unsigned used = 0, models = 0;
+    const auto bit_of = [](std::string_view hex) {
+        std::uint64_t id = 0;
+        return hex.size() <= 16 && std::from_chars(hex.data(), hex.data() + hex.size(), id, 16).ec == std::errc{} ? foreign_bit(id) : 0u;
+    };
     for (const auto line : lines)
         if (line.starts_with("select\t")) {
             const auto model_at = line.find('\t', 7);
             if (model_at == std::string_view::npos) continue;
-            const auto model = line.substr(model_at + 1, line.find('\t', model_at + 1) - model_at - 1);
-            std::uint64_t id = 0;
-            if (model.size() <= 16 && std::from_chars(model.data(), model.data() + model.size(), id, 16).ec == std::errc{}) used |= foreign_bit(id);
+            const auto material_at = line.find('\t', model_at + 1);
+            models |= bit_of(line.substr(model_at + 1, material_at - model_at - 1));
+            // ==== undershirt ==== Skate 3's undershirt showing another game's marquee tee: only the material is that game's
+            if (material_at != std::string_view::npos) used |= bit_of(line.substr(material_at + 1));
         }
+    used |= models;
     std::vector<std::string> replacement;
     if (const unsigned want = missing & used) replacement = selects_for(want);
+    if (replacement.empty()) // (an older sender counted the models only)
+        if (const unsigned want = missing & models) replacement = selects_for(want);
+    // The haircut's colour behind the "without" lines is for a stand-in haircut: a marquee cut that is drawn wears its own
+    const auto hair = [](std::string_view line) { return line.starts_with("select\tHair\t"); };
+    const auto own_hair = std::find_if(lines.begin(), lines.end(), hair);
+    const bool keeps_hair = replacement.empty() || (own_hair != lines.end() && std::find(replacement.begin(), replacement.end(), *own_hair) != replacement.end());
+    bool behind = false;
     std::string out;
     if (!replacement.empty())
         for (const auto& line : replacement) { out += line; out += '\n'; }
     for (const auto line : lines) {
+        behind = behind || line.starts_with("without\t");
         if (line.starts_with("without\t") || (!replacement.empty() && line.starts_with("select\t"))) continue;
+        if (behind && keeps_hair && line.starts_with("tint\tHair\t")) continue;
         out.append(line);
         out.push_back('\n');
     }

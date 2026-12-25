@@ -25,7 +25,7 @@ ENTRIES, NEWEST FIRST
 MIRRORED WORLD, A .SCE MOD (2026-12-23, branch `mirror-world` from CE main 0e7c24f8, worktree `.CLAUDE WORKSPACES\skate3-ce-mirror-world`; user:
   "make a mod that inverts the world the player chgaracter is still the same its just up is still up but left and right as switch world wise",
   then "make a sce mod btw")
-- STATE: done on the branch (CE main 300a2af7 is in it), built and tested 2026-12-25; not merged, not pushed.
+- STATE: done on the branch (CE main 1141ef25 is in it), built and tested 2026-12-25; not merged, not pushed.
 - How: the world's data and the simulation stay as they are. The finished 3D picture is turned over (renderer `record_flip`), the game skates in
   the other natural stance with the pad's sides swapped (`tools/deck_viewer/mirror_world.hpp`), and the player's skater and board are drawn from
   mirrored meshes (`assets::mirror_model`), so they read the right way. No physics code is touched.
@@ -40,6 +40,17 @@ MIRRORED WORLD, A .SCE MOD (2026-12-23, branch `mirror-world` from CE main 0e7c2
 - Not covered: the Challenge Map's pictures are the normal ones; a .blend export writes the normal world and a mirrored skater.
 - Also: the switch on and off from the menu (the same spot, both ways); one picture each of Skate 1, Skate 2 and Skate It; ctest 279 / 279.
 - Not checked in the game: joining an online game with it on, custom maps, Party Play, challenges, the Replay Editor, which side sounds come from.
+
+DRIFTY'S f89f7352 JOINED WITH THE LOCAL MAIN (2026-12-25, branch `drifty-dec25`; user: "Merge Drifty's")
+- In: the Skate 2 / Skate 1 marquee items, Quick Export and Save Demo in the replay editor, light cards without weather (entries below).
+- Where both sides met: the replay menu lists Quick Export / Save Demo over the rows that step in place; Save Demo's file holds its sound as
+  every other; hair under a hat takes Drifty's fit under the marquee hats and ours for Skate 1's hat cuts and a cap's opening.
+- Changed by the join: the painted scalp in a cap's opening goes under the Skate 2 marquee cuts too (create_skater.cpp CorrectRostral).
+  `foreign_cosmetics_build_version` is 7, both sides had 6 for their own change: other games' items are fitted once more on first use.
+- Checked: Release build of all targets 0 warnings, ctest 278 of 278 (-E world_query_candidate; `mods_builtin`
+  counts the new Quick Export row now), one hidden start on University. NOT checked: by eye in a running game (a marquee
+  cut under a snapback most of all), a Save Demo file's sound by ear.
+- State: in CE main, not pushed.
 
 SKATE.REEL LOCKED THE GAME; REPLAYS OF ANOTHER MAP; SOUND INSIDE DEMO FILES (2026-12-24, branch `reel-replays` on top of `replay-menu-toggles`,
   worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "backing out of a replay that was loaded from skate.reel that is a dlc after you
@@ -316,6 +327,71 @@ SKATE 1'S S.K.A.T.E. GAMES IN PARTY PLAY AND ONLINE (2026-12-23, branch `skate1-
 - NOT checked: a real pad; a whole game to its end; three or four players.
 - Merged into CE main (2026-12-23, user: "Yes, merge it"), with main d2084db5 brought into the branch first: build without warnings, ctest
   273 / 273 (-E world_query_candidate), hidden Party Play at Skate Plaza and Parkade again. Not pushed.
+
+MARQUEE ITEMS OF SKATE 2 AND SKATE 1 IN EDIT SKATER (2026-12-24, branch `claude/marquee-s1-s2-8cdaf8` from main 2a1ab563, worktree
+  marquee-s1-s2-8cdaf8, side session; user: "with the skate 2 skate 2 dlc and the skate 1 stuff could u also port there marquee items
+  into the game pls"). research/CREATE_A_SKATER.md "Marquee items of Skate 2 and Skate 1", research/MARQUEE_SKATE2_SKATE1.md.
+- 151 items from Skate 2 and 128 from Skate 1, badges MQ2 / MQ1, built at run time from the player's own `marquee.big` on Skate 3's marquee
+  code; the Skate 2 DLC holds no characters. Y filter: shown with the game's row and the Marquee row on. 34 left out by name with the
+  reason in the log (`assets/src/marquee_repeats.hpp`), mostly Skate 1 haircuts painted on the pro's own head.
+- They are fitted: hair off the scalp with a scalp of its own under it, hats over any hair, waists, hems, open tops, Skate 1 boards' maps.
+- Fixed with it, older than these items: a demo opened without a game's files showed a skater without torso or legs; Quick Change wiped the
+  saved item of a game that is off; two rings sent a Skate 2 port player the default skater; cloth effects were read on the frame thread.
+- Checked: every item photographed and looked at (four sides; on a woman; on the Skate 1 and Skate 2 bodies), rides and crashes with five
+  outfits with the validation layer, tests with and without the Skate 1 / 2 files.
+- NOT checked: a second PC online (v.0.5.1, the Skate 2 port, a player without the files: by code and unit tests only); side by side with the
+  original games; a real controller.
+- Known: a held camera or keys cut into the board when it is carried in the same hand (Skate 3's own props do too); tall shoes' tongues lie
+  on the trousers; Skate 3's own marquee haircuts still show the scalp, and its marquee clothes do not move.
+- State: on GitHub main (2026-12-24; user: "i trust u just push it"). In no playtest yet; the user has not tried it in the game.
+
+LIGHTS ON SKATE 2'S BILLBOARDS NO LONGER TURN INTO WHITE SPLATS IN SNOW (2026-12-24, branch `claude/snow-on-glows-7a0dfc` from main
+  2a1ab563, worktree snow-on-glows-7a0dfc; user, with a picture with the Overhaul on and one with it off: "neeed a new chat for a fix to this
+  2nd pic is overhaull off"). research/SHADER_LEAN.md 38, research/modding/WEATHER.md "Light cards take no weather".
+- Cause: the Overhaul's steps in map.frag took Skate 2's flares (HOST family 43) for ground: the flare's quad lies flat, face up. Snow, rain
+  water, lightning and fog added their light to its whole spiky outline, and the night sky dimmed the light itself.
+- Fix: one rule, `glow_card` (41, 42, 43 and Skate 1's flares, new family 46): no weather, shade, live light or night tint, and fog only
+  takes their light away. So at night New San Van's and Skate 1's flares are bright again (Skate 1's had nearly gone out).
+- Checked: before / after stills in clear, snow, heavy snow, rain, lightning, fog and night, sent to the user; Overhaul off 0 pixels
+  differ (New San Van, Skate 1); all targets built, no compiler warnings; ctest 275 / 275; validation clean; no GPU cost to be seen.
+- TRAP: a build made on this PC has none of Skate 1's and Skate 2's shader programs, and this fault does not show without them. Configure
+  with `-DSKATE2_RENDER_BIG=<skate 2 data>/big/render.big -DSKATE1_RENDER_BIG=<skate 1>/big/render.big` for work on those two worlds.
+- NOT checked: the user's own billboard (another one of the same kind was used), online, HDR, DLC Parkade's four flares (the pack is not here),
+  Skate It in a picture (it has no such materials), Skate 1's flares under open sky in snow (all those looked at hang under a roof).
+- State: on GitHub main (2026-12-24; user: "Yes, push it"). ctest 275 / 275 on this version. In no playtest yet.
+
+SAVE DEMO IN THE REGULAR REPLAY EDITOR (2026-12-24, same branch and worktree as Quick Export below, a commit of its own; user:
+  "can u also add a save demo button under save replay"). docs/DEMOS.md "Save Demo".
+- A row under Save Replay: the whole recording as `<map>-<date>-<time>.s3demo` in the demos folder (the bytes Save Replay packs;
+  a loaded demo or replay: a copy, dated now), then Rename Demo's rules (`History::rename_clip`, shared by both) and a line.
+- Refused with the reason when a re-run could not repeat the ride (a tainted history, or an "unverifiable" loaded file).
+- The popup's B / A bar met the last row past 12 rows (the loaded-demo menu has 16); `ConfirmPopup::update` moves the movie's
+  bottom frame down 2 units a row past 12. That fix is in the Quick Export commit, which needs it too.
+- Checked: hidden University runs, validation clean: save, name, keep the name, a second save, Load Demo lists them,
+  `--demo-verify` on a saved file (927 ticks bit for bit), the refusal (`--lw-skate-with`), a copy of a loaded demo (same bytes);
+  full build and ctest; screenshots of the menu with 12 and 16 rows.
+- NOT checked: a real controller or window, the mouse on this row (Quick Export's mouse path is the same popup; the naming
+  box takes keyboard and pad only, as every typed box does), a copy from a
+  loaded `.s3replay`, sharing a saved file with another PC. Saved files have no skate.Reel picture and no "Online" / "Party Play"
+  label in Load Demo (F9 / F10 add those in `save_clip`).
+- To push Save Demo WITHOUT Quick Export: branch `claude/save-demo-alone-7d8f30` (one commit on 4ff49a74; game and replay tests only).
+- State: on GitHub main (2026-12-24; user: "Yes, push both"). ctest 274 / 274 on this version. In no playtest yet.
+
+QUICK EXPORT IN THE REGULAR REPLAY EDITOR (2026-12-24, branch `claude/quick-export-normal-7d8f30` from main 4ff49a74, worktree
+  quick-export-normal-7d8f30; user: "add quick export to the regular replay editor"). research/REPLAY_STUDIO.md section 8.
+- The editor menu (X) has Quick Export: 30 / 60 fps, Quality Normal / High, Cancel. The trimmed clip as playback shows it (cameras,
+  speeds, shake, filters, HUD) into `videos`, with the ride's sound; progress bar on screen only; B / Esc / right click cancels.
+- One writer for both editors (`EditorHost::export_begin` / `export_end`). Closing the game mid-export now removes the half file,
+  in both editors.
+- Checked: Release, all targets, no warnings; full ctest (world_query_candidate left out); hidden University runs, validation
+  clean: trim + tripod + follow + 40 % speed exported twice, a cancel, a High one; video frames against the editor's playback
+  screenshots; 9.60 s as the editor estimates, 30 fps, AAC track not silent; keyboard only and mouse only; closed mid-export (no
+  file); progress bar filmed with SKATE3_CAPTURE_WINDOW=1; the Advanced Editor's export (60 fps, 922 frames, no menus).
+- NOT checked: a real controller, a real window or anyone listening to the sound; 60 fps to the end from the regular editor;
+  a loaded replay or demo; a controller overlay or filters in the video; playback's sound against the video's by ear.
+- Seen, not changed: after scrubbing back, the editor's own HUD stacks the trick name (no export involved; the videos are clean).
+- State: on GitHub main (2026-12-24; user: "Yes, push both"). ctest 274 / 274 on this version. In no playtest yet.
+
 SKATE.FEED SHOWS THE NEWEST UPDATE'S CHANGELOG (2026-12-24, branch `claude/skate-feed-changelog-24e767` from main 9ec98a5e; user: "this
   should show the changelog for the newest update"). docs/rendering/PAUSE_MENU.md "skate.Feed".
 - Career > skate.Feed did nothing (TU3: EA's web page). It opens the retail `main/webkit` frame now with the newest release's version, date

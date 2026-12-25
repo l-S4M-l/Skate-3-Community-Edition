@@ -564,6 +564,19 @@ void StudioScreen::toggle_preset(const FxPreset& p) {
 }
 
 // ------------------------------------------------------------------ Export Video
+std::filesystem::path export_file(const std::filesystem::path& videos_dir) {
+    const auto dir = videos_dir.empty() ? std::filesystem::path("videos") : videos_dir;
+    std::error_code ec;
+    skate3::io::create_directories(dir, ec);
+    const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    std::tm local{};
+    localtime_s(&local, &now);
+    char name[64];
+    std::strftime(name, sizeof name, "replay-%Y-%m-%d_%H-%M-%S", &local);
+    auto file = dir / (std::string(name) + ".mp4");
+    for (int n = 2; skate3::io::exists(file, ec); ++n) file = dir / (std::string(name) + " (" + std::to_string(n) + ").mp4");
+    return file;
+}
 std::optional<ExportSettings> StudioScreen::take_export_start() { return std::exchange(export_start_, std::nullopt); }
 
 void StudioScreen::begin_export() {
@@ -574,14 +587,7 @@ void StudioScreen::begin_export() {
         return;
     }
     export_silent_ok_ = false;
-    std::error_code ec;
-    if (!links.videos_dir.empty()) skate3::io::create_directories(links.videos_dir, ec);
-    const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-    std::tm local{};
-    localtime_s(&local, &now);
-    char name[64];
-    std::strftime(name, sizeof name, "replay-%Y-%m-%d_%H-%M-%S.mp4", &local);
-    export_settings_.file = (links.videos_dir.empty() ? std::filesystem::path("videos") : links.videos_dir) / name;
+    export_settings_.file = export_file(links.videos_dir);
     export_start_ = export_settings_;
     exporting_ = true;
     export_complete_ = export_cancel_ = false;

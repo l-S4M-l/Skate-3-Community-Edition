@@ -26,6 +26,12 @@ Play's LB + Up, Restart Challenge) is not a run. The run is kept while the chall
 no run to save, F10 is the last two minutes as before.
 A round of more than five minutes keeps its last five minutes of picture (all of its inputs are kept).
 
+**Save Demo** in the Replay Editor's menu, under Save Replay: the ride the editor holds, as a `.s3demo` in the demos folder
+(named as F9's, never over another file), then the same naming box (**A** / Enter names it, **B** / Esc keeps the name) and a
+line saying where it is. A demo holds the ride, not the editor's cameras, filters or edits, and not the trim: it is what Save
+Replay packs. On a demo or replay you loaded it saves a copy. A ride a re-run could not repeat (called skaters, the object
+dropper or park editor was open, a settings or cheat change, a career challenge) is not saved and the box says why.
+
 **Rename Demo** (2026-12-09): half a second after the saved notice, a "Rename Demo" box comes up over the game (the game's text
 entry, as the online chat's) with the name the demo was saved under. Type a new name and press **Enter** to rename the file, or
 **Esc** to keep the name. The game goes on meanwhile; the keyboard types into the box (the pad still plays). A name a file cannot
@@ -133,6 +139,12 @@ cumulative score), timer, leaderboard and the rest. On by default; Off for clean
 shows: a demo's from its file, your own game's from this map's run (with a Party Play or online round still going on, that
 round's HUD stays as it is now). A demo played from the start (not Load Demo's recorded frames) follows it too while it plays.
 Render Video has its own HUD switch.
+
+Every Replay Editor's menu also has **Quick Export**: the clip between the two heads, played once inside the game and written
+into `videos\` as an .mp4, as you see it when you play it (your cameras, speeds, shake and effects; the HUD and the controller
+as their switches say; no menus), with the ride's sound. Pick 30 or 60 frames a second (and Normal or High quality); the screen
+shows how far it is, **B** / **Esc** cancels, and at the end it says the file's name. Slow motion is real extra frames. A
+replay loaded from a file may still be making its sound: the editor says so, and picking again exports without it.
 
 Every Replay Editor's menu also has **Controller: Off / Xbox / PlayStation**, the controller cam: a
 controller in the bottom right corner showing what was pressed at the moment on screen (buttons and bumpers light up,

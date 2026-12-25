@@ -266,7 +266,7 @@ int main(int argc, char** argv) {
                 if (!m) { std::printf("no model %s\n", args[a].c_str()); return 1; }
                 const auto bytes = sources->read(cas_model_path(*m));
                 if (!bytes) { std::printf("model %s not found in the game data\n", m->name.c_str()); return 1; }
-                geometry.push_back(read_cas_part_geometry(*bytes, m->slot, false));
+                geometry.push_back(read_model_geometry(*bytes, *m, m->slot, false)); // (a marquee item's mesh or outfit piece)
                 names.push_back(m->slot + "/" + m->name);
             }
             std::vector<const CasPartGeometry*> parts;

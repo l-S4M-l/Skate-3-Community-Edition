@@ -95,6 +95,10 @@ struct Part {
     // ==== foreign cosmetics ==== (HOST) where the part comes from: Skate 3's data, the player's Skate 2 / Skate 1, a custom pack. The
     // Y filter shows and hides the lists by it (CasSession::shown).
     CosmeticSource source = CosmeticSource::skate3;
+    // ==== marquee items ==== one a marquee character wears: Skate 3's (source marquee), Skate 2's or Skate 1's (source that game, so a
+    // player without it gets the slot's default; the Y filter's Marquee row and the game's row both show it)
+    bool marquee = false;
+    bool marquee_model = false; // its model is a marquee item's: also a pack's item made on one (`marquee` is false for those)
     // ==== marquee items ==== (HOST, 2026-12-07) a mask among the props (the Deerman's balaclava: an Equipment model with a MarqueeHead,
     // foreign_cosmetics.cpp): it covers the whole head, so the built skater wears no hair with it (corrected_record)
     bool head_mask = false;
@@ -393,6 +397,9 @@ struct CasSession {
     std::optional<CacRecordData> slot_record(int slot) const;
     std::optional<std::string> record_text(const CacRecordData&, const std::string& host = {}) const;
     bool swap_in(const CacRecordData& data, const std::string& host = {});
+    // ==== foreign cosmetics ==== (HOST) a skater's profile text (a demo's) as this game can draw it: an item it has not (a game or a pack
+    // that is not set up) changed for its slot's default part, corrected as a saved skater is. The text itself when it has them all.
+    std::string profile_text_here(const std::string& text) const;
     std::string saved_host_text() const; // the host lines of record_path (empty before ensure_loaded or without a record)
     // ==== foreign cosmetics ==== (HOST) the skater as a game without some of the other games draws it: profile_text(true) (or a
     // record's text) with every part of the sources in `missing` (foreign_source_bit: 1 Skate 2, 2 Skate 1) changed for its slot's
@@ -484,6 +491,7 @@ protected:
 private:
     bool armed_ = false, shown_ = false;
     int row_ = 0; // the highlighted one (Game.OnMenuHilight)
+    float nudged_ = 0.f; // where the bottom frame was put under a long list
 };
 
 class TextEntryPopup; // pause_submenus.hpp

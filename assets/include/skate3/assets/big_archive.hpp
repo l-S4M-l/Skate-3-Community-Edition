@@ -25,7 +25,9 @@ struct BigEntry {
 class BigArchive {
 public:
     // Reads the header and index only. Throws std::runtime_error("BIG: ...").
-    explicit BigArchive(const std::filesystem::path&);
+    // `sizes` false (Skate 1's / Skate 2's BIGF / BIG4, whose table says neither whether an entry is packed nor its size): no read of
+    // every entry to find out; read() sees it from the payload, and BigEntry::compression / unpacked_size are the stored ones.
+    explicit BigArchive(const std::filesystem::path&, bool sizes = true);
     const std::filesystem::path& path() const { return path_; }
     const std::vector<BigEntry>& entries() const { return entries_; }
     // Exact match first; else case-insensitive match; '\\' is treated as '/'. Also matches when `path`
@@ -41,6 +43,7 @@ private:
     std::filesystem::path path_;
     std::uint64_t file_size_{};
     std::vector<BigEntry> entries_;
+    bool sizes_ = true;
     // ==== skate 2 world ==== Skate 2's BIGF / BIG4 named table (the constructor takes either container).
     void read_named_table(std::istream&);
 };
