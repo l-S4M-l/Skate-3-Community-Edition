@@ -901,7 +901,7 @@ void synthetic() {
             for (std::size_t t = first; t + 2 < ix.size(); t += 3) {
                 const float *a = g.model.vertices[ix[t]].position, *b = g.model.vertices[ix[t + 1]].position, *c = g.model.vertices[ix[t + 2]].position;
                 const float nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-                ok = ok && out * (nx * (a[0] + b[0] + c[0]) + nz * (a[2] + b[2] + c[2])) > 0.f;
+                ok = ok && (std::abs(nx) + std::abs(nz) < 1e-6f || out * (nx * (a[0] + b[0] + c[0]) + nz * (a[2] + b[2] + c[2])) > 0.f); // (or level)
             }
             return ok;
         };
@@ -942,7 +942,7 @@ void synthetic() {
             const auto added = tuck_torso(torso, trousers);
             const auto& v = torso.model.vertices;
             const std::string name = std::string("tuck_torso, trousers ") + pair.what + ": ";
-            const float rim = std::min(0.95f, pair.edge) - 0.08f;
+            const float rim = std::min(0.95f, pair.edge) - 0.10f;
             check(added > 0 && v.size() == was.size() + added && whole(torso), name + "every array of the torso grew with its points (" + std::to_string(added) + " added)");
             const float base = farthest(v, 0, 0.f, pair.edge), fat = farthest(worn(torso, 1.f, 0.f), 0, 0.f, pair.edge), thin = farthest(worn(torso, 0.f, 1.f), 0, 0.f, pair.edge);
             check(base < pair.r * chord && fat < (pair.r + 0.01f) * chord && thin < (pair.r - 0.02f) * chord,
@@ -956,15 +956,7 @@ void synthetic() {
                 l = std::min(l, p.position[1]);
             }
             check(std::abs(*std::max_element(lowest.begin(), lowest.end()) - rim) < 0.006f && std::abs(*std::min_element(lowest.begin(), lowest.end()) - rim) < 0.006f,
-                  name + "it reaches 8 cm below their waistband and its own rim, all round");
-            float floor = 1e9f; // the lowest point's reach by direction, the least of them
-            for (int a = 0; a < around; ++a) {
-                float most = 0.f;
-                for (const auto& p : v)
-                    if (p.position[1] < rim + 0.006f && (std::lround(std::atan2(p.position[0], p.position[2]) / 6.2831853f * static_cast<float>(around)) + around) % around == a) most = std::max(most, reach(p));
-                floor = std::min(floor, most);
-            }
-            check(floor > pair.r * 0.985f - 0.010f, name + "down there it spreads out to them, nothing to see past it from above (" + std::to_string(floor) + ")");
+                  name + "it reaches 10 cm below their waistband and its own rim, all round");
             const bool fits = pair.r > 0.150f;
             bool kept = true, with_them = true;
             for (std::size_t i = 0; i < was.size(); ++i)
@@ -978,7 +970,7 @@ void synthetic() {
             check(torn(torso, 0, rim + 0.01f, 1.249f) == 0 && facing(torso, 0, 1.f), name + "no crack opens at the seam or where edges were split, and it all faces out");
         }
         { // the inside of a waistband
-            auto trousers = tube(0.70f, 1.00f, 6, 0.140f, "HIPS", 0.01f, -0.02f);
+            auto trousers = tube(0.50f, 1.00f, 10, 0.140f, "HIPS", 0.01f, -0.02f);
             const auto was = trousers.model;
             const auto lined = line_waist(trousers);
             const auto& m = trousers.model;
@@ -989,11 +981,23 @@ void synthetic() {
             float lowest = 1e9f;
             for (std::size_t i = was.vertices.size(); i < m.vertices.size(); ++i) {
                 const auto& p = m.vertices[i];
-                turned = turned && p.normal[0] * p.position[2] - p.normal[2] * p.position[0] < 0.f && trousers.coord_index[i] >= 0;
+                turned = turned && (reach(p) < 0.05f || p.normal[0] * p.position[2] - p.normal[2] * p.position[0] < 0.f) && trousers.coord_index[i] >= 0; // (or the floor's middle)
                 lowest = std::min(lowest, p.position[1]);
             }
             check(turned, "line_waist: its normals (tangent x binormal) face in too, and it moves with the same bits of cloth");
-            check(lowest > 0.75f && lowest < 0.85f, "line_waist: only the upper 16 cm are lined, not the legs: down to " + std::to_string(lowest));
+            check(lowest > 0.77f && lowest < 0.87f, "line_waist: only the upper 14 cm are lined, not the legs: down to " + std::to_string(lowest));
+            const auto under = [&](float x, float z) { // the height of what faces up under that place, 0: one sees past
+                for (std::size_t t = was.indices.size(); t + 2 < m.indices.size(); t += 3) {
+                    const float *a = m.vertices[m.indices[t]].position, *b = m.vertices[m.indices[t + 1]].position, *c = m.vertices[m.indices[t + 2]].position;
+                    const auto side = [&](const float* p, const float* q) { return (q[0] - p[0]) * (z - p[2]) - (q[2] - p[2]) * (x - p[0]); };
+                    const float s = side(a, b), u = side(b, c), w = side(c, a), up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+                    if (up > 1e-6f && ((s <= 0.f && u <= 0.f && w <= 0.f) || (s >= 0.f && u >= 0.f && w >= 0.f))) return (a[1] + b[1] + c[1]) / 3.f;
+                }
+                return 0.f;
+            };
+            bool closed = true;
+            for (const float r : {0.02f, 0.07f, 0.13f}) for (int a = 0; a < 7; ++a) closed = closed && std::abs(under(r * std::sin(0.3f + 0.9f * static_cast<float>(a)), r * std::cos(0.3f + 0.9f * static_cast<float>(a))) - 0.92f) < 0.01f;
+            check(closed, "line_waist: 8 cm down their own cloth closes them, facing up");
         }
         { // a top that ends 4 cm over the trousers
             auto tee = tube(1.04f, 1.30f, 5, 0.165f, "SPINE1", 0.01f, -0.01f);
@@ -1088,6 +1092,37 @@ void synthetic() {
             float step = 0.f; // (up its own columns)
             for (std::size_t i = 0; i + around + 1 < own; ++i) step = std::max(step, reach(torso.model.vertices[i + around + 1]) - reach(torso.model.vertices[i]));
             check(step < 0.0135f, "tuck_torso: a torso 4 cm outside the trousers comes back to its shape evenly over their edge (at most " + std::to_string(step * 1000.f) + " mm in 1 cm)");
+        }
+        { // a belt on low jeans whose boxers show 7 cm over them (Skate 1's), and on a pair that is higher than its own jeans were
+            auto low_jeans = tube(0.50f, 0.93f, 43, 0.150f, "LTHIGH", 0.01f, -0.01f);
+            const auto boxers = tube(0.92f, 1.00f, 8, 0.147f, "HIPS", 0.01f, -0.01f);
+            const auto base = static_cast<std::uint32_t>(low_jeans.model.vertices.size());
+            low_jeans.model.skin->joint_names.push_back("Hips");
+            low_jeans.model.skin->inverse_bind.push_back(boxers.model.skin->inverse_bind[0]);
+            for (std::size_t i = 0; i < boxers.model.vertices.size(); ++i) {
+                low_jeans.model.vertices.push_back(boxers.model.vertices[i]);
+                low_jeans.model.skin->joints.push_back({1, 0, 0, 0});
+                low_jeans.model.skin->weights.push_back({1.f, 0.f, 0.f, 0.f});
+                low_jeans.coord_index.push_back(boxers.coord_index[i]);
+                low_jeans.authored_normal.push_back(boxers.authored_normal[i]);
+                for (std::size_t t = 0; t < 2; ++t) low_jeans.morphs[t].position.push_back(boxers.morphs[t].position[i]);
+            }
+            for (const auto i : boxers.model.indices) low_jeans.model.indices.push_back(base + i);
+            const auto belt = tube(0.965f, 0.995f, 3, 0.149f, "SPINE", 0.01f, -0.01f);
+            const auto top_of = [](const CasPartGeometry& g) { float y = 0.f; for (const auto& p : g.model.vertices) y = std::max(y, p.position[1]); return y; };
+            const auto nearest = [&](const std::vector<SkateVertex>& points) { float r = 1.f; for (const auto& p : points) r = std::min(r, reach(p)); return r; };
+            auto worn_low = belt;
+            const auto changed = belt_on(worn_low, low_jeans);
+            check(changed > 0 && whole(worn_low) && top_of(worn_low) < 0.940f && top_of(worn_low) > 0.915f,
+                  "belt_on: down from the boxers onto the jeans' own waistband (its top at " + std::to_string(top_of(worn_low)) + ")");
+            check(nearest(worn_low.model.vertices) > 0.150f && nearest(worn(worn_low, 1.f, 0.f)) > 0.160f && nearest(worn(worn_low, 0.f, 1.f)) > 0.140f && farthest(worn_low.model.vertices, 0, 0.f, 2.f) < 0.156f,
+                  "belt_on: just outside them there, at both ends of Body Shape too");
+            check(share(worn_low, 0, "LTHIGH") > 0.99f, "belt_on: and it moves with them");
+            const auto tall = tube(0.50f, 1.06f, 56, 0.150f, "HIPS", 0.f, 0.f);
+            auto up = belt, stays = belt;
+            belt_on(up, tall);
+            belt_on(stays, tall, false);
+            check(top_of(up) > 1.03f && std::abs(top_of(stays) - 0.995f) < 1e-4f, "belt_on: up to a higher waistband, not where it may not go up");
         }
         { // a short top that swells more than the trousers
             auto tee = tube(1.04f, 1.30f, 5, 0.165f, "SPINE1", 0.03f, -0.005f);

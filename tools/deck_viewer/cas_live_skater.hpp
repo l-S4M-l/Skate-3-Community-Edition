@@ -573,7 +573,7 @@ private:
             std::string reference_name;
             if (p.slot == "Rostral") reference = skate3_head(), reference_name = "head_mesh";
             else if (p.slot == "Arm") reference = arm_body(false, model->second.attribute("ArmModelType"), &reference_name);
-            else if (p.slot == "Leg") reference = leg_body(model->second.attribute("LegModelType"), &reference_name);
+            else if (p.slot == "Leg") reference = leg_body(model->second.attribute("LegModelType"), false, &reference_name);
             else reference = undershirt_body(false), reference_name = "the undershirt";
             const auto n = reference ? assets::transfer_all_morphs(*g, *reference) : 0;
             // Skate 3's face targets sit part-way in at the sliders' defaults (cas_morph_weight): its neutral face is made of them. Taken
@@ -589,11 +589,13 @@ private:
         // ==== foreign cosmetics ==== A Skate 1 pants / belt takes Skate 3's body-shape targets (it has none Skate 3 drives: transfer_morphs),
         // so it changes with the Body Shape slider as the Skate 3 body under it does
         const bool female_part = model->second.attribute("Gender") == "female";
-        if (assets::foreign_model_source(p.asset) == assets::CosmeticSource::skate1 && (p.slot == "Pants" || p.slot == "Belt")) {
+        // ==== waists ==== (2026-12-25) and trousers of either game that have none (Skate 2's pros'): on a fat skater the belly hung over them like a hat
+        const bool shapeless = std::none_of(g->morphs.begin(), g->morphs.end(), [](const auto& t) { return t.name.starts_with("fat") || t.name.starts_with("thin"); });
+        if ((assets::foreign_model_source(p.asset) == assets::CosmeticSource::skate1 && (p.slot == "Pants" || p.slot == "Belt")) || (other_game(p.asset) && p.slot == "Pants" && shapeless)) {
             std::string pants;
             if (const auto* body = pants_body(female_part, &pants)) {
                 const auto n = assets::transfer_morphs(*g, *body, pants);
-                std::cout << "CAS Skate 1 " << p.slot << " " << model->second.name << ": " << n << " body-shape targets from Skate 3's " << pants << '\n';
+                std::cout << "CAS foreign " << p.slot << " " << model->second.name << ": " << n << " body-shape targets from Skate 3's " << pants << '\n';
             }
         }
         // ==== foreign cosmetics ==== a Skate 2 / Skate 1 top fitted over Skate 3's body (assets::fit_garment): its undershirt (the InnerTorso
@@ -626,23 +628,21 @@ private:
             if (const auto* reference = pants_body(p.female))
                 if (const float up = assets::raise_waist(*g, *reference); up > 0.f)
                     std::cout << "CAS marquee Pants " << model->second.name << ": the waist raised " << up * 1000.f << " mm to Skate 3's\n";
-        // ==== waists ==== (HOST, 2026-12-25) and every pair of theirs moves at the waist and lap as Skate 3's jeans do (assets::waist_weights)
-        if (other_game(p.asset) && p.slot == "Pants" && !skate1_body)
-            if (const auto* reference = pants_body(p.female)) assets::waist_weights(*g, *reference);
         // ==== marquee items ==== (user 2026-12-02: "shorts knees clip", Jason Dill's ripped shorts) men's marquee shorts kept outside
         // Skate 3's legs of the cut they ask for, layers moving together (assets::fit_garment_layered): the knee came through the frayed
         // hem. (Cut away under the shorts instead, the shorts showed holes there: they bent inside out at the knee, see below.)
-        // ==== waists ==== (2026-12-25) and Skate 2's / Skate 1's plain shorts: the thigh came through the side of Skate 2's short pair
-        if ((marquee || other_game(p.asset)) && p.slot == "Pants" && !female_part && p.body == assets::CosmeticSource::skate3 &&
+        // ==== waists ==== (2026-12-25) and Skate 2's / Skate 1's plain shorts, women's too: the thigh came through Skate 2's short pairs
+        if ((marquee || other_game(p.asset)) && p.slot == "Pants" && (!female_part || other_game(p.asset)) && p.body == assets::CosmeticSource::skate3 &&
             !model->second.attribute("LegModelRequired").empty()) {
             std::string legs_name, cut = model->second.attribute("LegModelRequired");
-            if (other_game(p.asset) && cut.ends_with(" down")) cut.resize(cut.size() - 5); // (their databases name the women's: PartDb::add_foreign_parts)
-            if (const auto* legs = leg_body(cut, &legs_name)) {
+            const auto* legs = leg_body(cut, female_part, &legs_name);
+            if (!legs && other_game(p.asset) && cut.ends_with(" down")) legs = leg_body(cut.substr(0, cut.size() - 5), female_part, &legs_name); // (their databases name the women's: PartDb::add_foreign_parts)
+            if (legs) {
                 const std::array<const assets::CasPartGeometry*, 1> body{legs};
-                auto fit = assets::fit_garment_layered(*g, body);
+                auto fit = marquee ? assets::fit_garment_layered(*g, body) : assets::fit_garment_layered(*g, body, 0.02f, 0.045f);
                 // (the layers' averaged move leaves specks of the thigh through the cloth, Skate 2's short pair and Skate 1's cargo shorts: what
                 // is left is moved out again)
-                for (int again = 0; !marquee && fit.base && again < 3; ++again) fit = assets::fit_garment_layered(*g, body);
+                for (int again = 0; !marquee && fit.base && again < (female_part ? 1 : 3); ++again) fit = assets::fit_garment_layered(*g, body, 0.02f, 0.012f);
                 // (and near the legs it takes their skin weights, as a Skate 2 / Skate 1 sleeve takes the arm's: kept outside in the bind
                 // pose, the shorts still bent at the knee as Dill's own did and the knee came through them, user: "This is not designed
                 // rips it doesn't have any" - the mesh has no hole there: foreign_cosmetics_tests INFO MARQUEE OPEN)
@@ -1528,13 +1528,15 @@ private:
         // inside; under a top they are pressed in under it, and a top that ends above them goes on down into them. A belt lies just
         // outside the trousers, bends with them and goes under the top with them. By the shapes worn; the last few dozen results are kept
         if (raw_part.size() == raw.size() && only_slots.empty()) {
-            std::ptrdiff_t legs = -1, chest = -1, inner = -1, belt = -1;
+            std::ptrdiff_t legs = -1, chest = -1, inner = -1, belt = -1, arms = -1, leg = -1;
             for (std::size_t i = 0; i < raw.size(); ++i) {
                 const auto& slot = raw_part[i]->slot;
                 if (slot == "Pants") legs = static_cast<std::ptrdiff_t>(i);
                 else if (slot == "OuterTorso") chest = static_cast<std::ptrdiff_t>(i);
                 else if (slot == "InnerTorso") inner = static_cast<std::ptrdiff_t>(i);
                 else if (slot == "Belt") belt = static_cast<std::ptrdiff_t>(i);
+                else if (slot == "Arm") arms = static_cast<std::ptrdiff_t>(i);
+                else if (slot == "Leg") leg = static_cast<std::ptrdiff_t>(i);
             }
             const auto pack_shape = [&](std::ptrdiff_t i) { return i >= 0 && assets::custom_cosmetic_shape(raw_part[static_cast<std::size_t>(i)]->asset, raw_part[static_cast<std::size_t>(i)]->material).has_value(); };
             const auto theirs = [&](std::ptrdiff_t i) { return i >= 0 && other_game(raw_part[static_cast<std::size_t>(i)]->asset); };
@@ -1563,17 +1565,32 @@ private:
                 raw[i] = fitted.get();
                 parts[i] = fitted;
             };
+            // what of the body meets the trousers: a bare torso, or the belly that comes with the arms under a short top
             const bool bare = chest >= 0 && !pack_shape(chest) && is_bare_torso(raw_part[static_cast<std::size_t>(chest)]->asset);
+            const auto skin = bare ? chest : arms >= 0 && legs >= 0 && inner < 0 && assets::has_belly(*raw[static_cast<std::size_t>(arms)], *raw[static_cast<std::size_t>(legs)]) ? arms : -1;
             const auto* const jeans = legs >= 0 ? pants_body(raw_part[static_cast<std::size_t>(legs)]->female) : nullptr;
-            const std::array<const assets::CasPartGeometry*, 2> tops{chest >= 0 && !bare ? raw[static_cast<std::size_t>(chest)] : nullptr, inner >= 0 ? raw[static_cast<std::size_t>(inner)] : nullptr};
-            if (legs >= 0 && !bare && theirs(legs)) refit(legs, "trousers", {chest, inner}, [&](auto& g) { return assets::press_under(g, tops, jeans); });
+            const std::array<const assets::CasPartGeometry*, 2> tops{chest >= 0 && skin < 0 ? raw[static_cast<std::size_t>(chest)] : nullptr, inner >= 0 ? raw[static_cast<std::size_t>(inner)] : nullptr};
+            const bool bends = jeans && legs >= 0 && theirs(legs) && raw_part[static_cast<std::size_t>(legs)]->body != assets::CosmeticSource::skate1;
+            const bool ours = legs >= 0 && skin >= 0 && (theirs(legs) || theirs(skin));
+            if (legs >= 0 && skin < 0 && theirs(legs)) refit(legs, "trousers", {chest, inner, leg}, [&](auto& g) {
+                const auto* const thigh = leg >= 0 ? raw[static_cast<std::size_t>(leg)] : nullptr;
+                const auto changed = (bends ? assets::waist_weights(g, *jeans) : 0) + assets::press_under(g, tops, jeans, 0.005f, thigh);
+                const auto shorts = cdb()->models.find(raw_part[static_cast<std::size_t>(legs)]->asset);
+                if (thigh && changed && !raw_part[static_cast<std::size_t>(legs)]->female && shorts != cdb()->models.end() && !shorts->second.attribute("LegModelRequired").empty()) // (a large triangle pressed in at one corner cut into the thigh)
+                    for (int again = 0; again < 3; ++again) assets::fit_garment_layered(g, std::array<const assets::CasPartGeometry*, 1>{thigh}, 0.02f, 0.02f);
+                return changed;
+            });
+            if (ours) refit(legs, "waist", {skin}, [&](auto& g) { return (bends ? assets::waist_weights(g, *jeans, true) : 0) + assets::widen_waist(g, *raw[static_cast<std::size_t>(skin)]); });
             if (legs >= 0 && belt >= 0) {
-                refit(belt, "belt", {legs}, [&](auto& g) { return assets::belt_on(g, *raw[static_cast<std::size_t>(legs)]); });
-                if (!bare) refit(belt, "belt_under", {chest, inner}, [&](auto& g) { return assets::press_under(g, tops, jeans, 0.002f); });
+                // (Skate 2's John Cardiel: his boxers are one piece of mesh with the jeans, the belt went up onto them)
+                const auto pair = cdb()->models.find(raw_part[static_cast<std::size_t>(legs)]->asset);
+                const bool raise = pair == cdb()->models.end() || pair->second.name != "john_cardiel__pants";
+                refit(belt, "belt", {legs}, [&](auto& g) { return assets::belt_on(g, *raw[static_cast<std::size_t>(legs)], raise); });
+                if (skin < 0) refit(belt, "belt_under", {chest, inner}, [&](auto& g) { return assets::press_under(g, tops, jeans, 0.002f); });
             }
-            if (legs >= 0 && bare && (theirs(legs) || theirs(chest))) refit(chest, "torso", {legs}, [&](auto& g) { return assets::tuck_torso(g, *raw[static_cast<std::size_t>(legs)]); });
-            else if (legs >= 0 && chest >= 0 && theirs(legs) && !pack_shape(chest)) refit(chest, "hem", {legs}, [&](auto& g) { return assets::close_hem(g, *raw[static_cast<std::size_t>(legs)]); });
-            if (legs >= 0 && theirs(legs) && (bare || r.skins.contains("OuterTorso"))) refit(legs, "lining", {}, [&](auto& g) { return assets::line_waist(g); }); // (or a pack's short top: the belly shows)
+            if (ours) refit(skin, "torso", {legs}, [&](auto& g) { return assets::tuck_torso(g, *raw[static_cast<std::size_t>(legs)]); });
+            else if (legs >= 0 && chest >= 0 && inner < 0 && skin < 0 && theirs(legs) && !pack_shape(chest)) refit(chest, "hem", {legs}, [&](auto& g) { return assets::close_hem(g, *raw[static_cast<std::size_t>(legs)]); }); // (an open jacket's undershirt goes down into them)
+            if (legs >= 0 && theirs(legs) && (skin >= 0 || r.skins.contains("OuterTorso"))) refit(legs, "lining", {}, [&](auto& g) { return assets::line_waist(g); }); // (or a pack's short top: the belly shows)
         }
         // ==== props ==== (HOST, 2026-12-04: the earbud wire, modelled on a bare chest, went in under a T-shirt) a pack item "over_clothes"
         // moved out over the worn top and trousers (assets::drape_custom_cosmetic_over), its rope / cloth then built on the draped shape
@@ -1996,18 +2013,19 @@ private:
         marquee_heads_[key] = found;
         return found.get();
     }
-    std::map<std::string, std::pair<Geometry, std::string>> leg_body_; // ==== body base ==== by leg type: the part, its name
-    // ==== body base ==== Skate 3's male legs of that LegModelType without socks (the Body Shape targets a Skate 1 leg takes); nullptr
+    std::map<std::string, std::pair<Geometry, std::string>> leg_body_; // ==== body base ==== by gender and leg type: the part, its name
+    // ==== body base ==== Skate 3's legs of that gender and LegModelType without socks (the Body Shape targets a Skate 1 leg takes); nullptr
     // without one
-    const assets::CasPartGeometry* leg_body(const std::string& type, std::string* name = nullptr) {
+    const assets::CasPartGeometry* leg_body(const std::string& type, bool female, std::string* name = nullptr) {
         if (type.empty()) return nullptr;
         std::lock_guard reference(reference_mutex_);
-        if (const auto it = leg_body_.find(type); it != leg_body_.end()) { if (name) *name = it->second.second; return it->second.first.get(); }
+        const auto key = (female ? "female " : "male ") + type;
+        if (const auto it = leg_body_.find(key); it != leg_body_.end()) { if (name) *name = it->second.second; return it->second.first.get(); }
         Geometry found;
         std::string found_name;
         for (const bool bare_only : {true, false}) {
             for (const auto& [id, m] : cdb()->models) {
-                if (m.slot != "Leg" || assets::foreign_model_source(id) != assets::CosmeticSource::skate3 || m.attribute("Gender") != "male") continue;
+                if (m.slot != "Leg" || assets::foreign_model_source(id) != assets::CosmeticSource::skate3 || m.attribute("Gender") != (female ? "female" : "male")) continue;
                 if (m.attribute("LegModelType") != type) continue;
                 const auto socks = m.attribute("RequiresSockStyle");
                 if (bare_only && !socks.empty() && socks != "none") continue;
@@ -2019,7 +2037,7 @@ private:
             }
             if (found) break;
         }
-        leg_body_[type] = {found, found_name};
+        leg_body_[key] = {found, found_name};
         if (name) *name = found_name;
         return found.get();
     }

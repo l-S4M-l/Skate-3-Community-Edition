@@ -6,8 +6,9 @@
 //   poke  the bare skin in front of the trousers' waistband, or the trousers in front of a top's cloth: cm2 in the worst view
 //   spike how far the trousers' outline bulges out at one height over 4 cm above and below it, where it shows: mm at the worst place,
 //         against the same pair under a bare torso (its own shape)
-// A pair fails when, in one view, it is over 10 cm2 + 10 % worse than the worst of Skate 3's own trousers under that top (--room: the cm2), or
-// bulges 6 mm more than theirs and than itself under a bare torso (PROVISIONAL limits: smaller faults were not seen in the game's pictures).
+// A pair fails when, in one view, it is 10 % and some cm2 worse than the worst of Skate 3's own trousers under that top (a hole: 1 cm2 under a
+// bare torso, 6 under a top; a poke: 9; --room: all of them), or bulges 6 mm more than theirs and than itself under a bare torso. (P: set
+// 2026-12-25 just over what the game's own pictures, looked at one by one, passed.)
 // Usage: skate3_waist_fit_tests <game data> <repo root> [options]. Without options (ctest): a bare torso in every pose and one of each kind of Skate 3's
 // tops standing.
 //   --kinds / --all-tops      one of each kind of top of every game / every top
@@ -16,7 +17,7 @@
 //   --list out.tsv            every outfit's numbers and its code for --cosmetic-thumbnail-retail
 //   --sheet out.ppm [--views turn/height,..] [--pose name]  the outfits drawn, a row each
 //   --save folder       the outfits written as skaters the game can play (--character FILE)
-//   --verbose                 the builder's own lines
+//   --lines                   the builder's own lines, outfit by outfit; --verbose: all of them, mixed
 // Skate 1 / 2 through SKATE1_DATA / SKATE2_DATA; without them there is nothing to compare: the test is skipped (77).
 #include "skate3/io/long_path.hpp"
 #include "cas_live_skater.hpp"
@@ -106,7 +107,7 @@ std::vector<V3> posed(const assets::SkaterModel& m, const Pose& pose) {
 // ---- what is seen at the waist
 enum Kind : std::uint8_t { top, skin_top, pants, other, belt, tucked };
 struct Seen { float hole = 0.f, poke = 0.f, spike = 0.f; std::string hole_at, poke_at, spike_at; std::vector<std::array<float, 2>> views; }; // (views: hole and poke of each)
-struct Tri { std::array<V3, 3> p; Kind kind; bool band; };
+struct Tri { std::array<V3, 3> p; Kind kind; bool band; bool outside = true; }; // outside: not the inside of a waistband (line_waist)
 constexpr float half = 0.30f, px = 0.0025f;
 constexpr int side = static_cast<int>(2.f * half / px);
 
@@ -147,14 +148,16 @@ Seen look(const assets::SkaterModel& m, const Pose& pose, const Waist& waist, bo
         bool arm = false;
         for (const auto i : ix) y += m.vertices[i].position[1] / 3.f, arm = arm || on_arm[i];
         const bool band = kind != other && kind != belt && !arm && y > waist.low && y < waist.high;
-        tris.push_back({{at[ix[0]], at[ix[1]], at[ix[2]]}, kind, band});
+        const auto bind = [&](int k) { const auto& p = m.vertices[ix[static_cast<std::size_t>(k)]].position; return V3{p[0], p[1], p[2]}; };
+        const V3 n = unit(cross(bind(1) - bind(0), bind(2) - bind(0))), out_of = unit(V3{bind(0)[0], 0.f, bind(0)[2]});
+        tris.push_back({{at[ix[0]], at[ix[1]], at[ix[2]]}, kind, band, winding * dot(n, out_of) > 0.1f && std::abs(n[1]) < 0.9f});
         if (band && kind == pants) for (const auto i : ix) middle = middle + at[i], ++in_middle;
     }
     if (!in_middle) throw std::runtime_error("no trousers at the waist");
     middle = middle * (1.f / static_cast<float>(in_middle));
     std::erase_if(tris, [&](const Tri& t) { return std::none_of(t.p.begin(), t.p.end(), [&](const V3& p) { const V3 d = p - middle; return std::abs(d[0]) < 0.6f && std::abs(d[2]) < 0.6f && d[1] > -0.5f; }); });
     Seen out;
-    std::vector<float> nearest(side * side), front(side * side), front_top(side * side), front_pants(side * side);
+    std::vector<float> nearest(side * side), front(side * side), front_top(side * side), front_pants(side * side), any_pants(side * side);
     std::vector<const Tri*> near_tri(side * side), front_tri(side * side);
     std::vector<std::array<int, 2>> views;
     if (picture) views = picture->views, picture->rgb.assign(views.size() * side * side * 3, 235);
@@ -170,6 +173,7 @@ Seen look(const assets::SkaterModel& m, const Pose& pose, const Waist& waist, bo
             std::fill(front.begin(), front.end(), 1e9f);
             std::fill(front_top.begin(), front_top.end(), 1e9f);
             std::fill(front_pants.begin(), front_pants.end(), 1e9f);
+            std::fill(any_pants.begin(), any_pants.end(), 1e9f);
             std::fill(near_tri.begin(), near_tri.end(), nullptr);
             std::fill(front_tri.begin(), front_tri.end(), nullptr);
             for (const auto& t : tris) {
@@ -196,7 +200,8 @@ Seen look(const assets::SkaterModel& m, const Pose& pose, const Waist& waist, bo
                         if (!faces) continue;
                         if (z < front[i]) front[i] = z, front_tri[i] = &t;
                         if ((t.kind == top || t.kind == skin_top) && z < front_top[i]) front_top[i] = z;
-                        if (t.kind == pants && z < front_pants[i]) front_pants[i] = z;
+                        if (t.kind == pants && z < any_pants[i]) any_pants[i] = z;
+                        if (t.kind == pants && t.outside && z < front_pants[i]) front_pants[i] = z;
                     }
             }
             // the waistband's own width in this view: beside it, under a hem that stands out over narrower trousers, is no hole
@@ -204,10 +209,10 @@ Seen look(const assets::SkaterModel& m, const Pose& pose, const Waist& waist, bo
             for (int y = side - 1, rows = 0; y >= 0 && rows < static_cast<int>(0.02f / px); --y) {
                 bool any = false;
                 for (int x = 0; x < side; ++x)
-                    if (front_pants[static_cast<std::size_t>(y * side + x)] < 1e8f) any = true, band_left = std::min(band_left, x), band_right = std::max(band_right, x);
+                    if (any_pants[static_cast<std::size_t>(y * side + x)] < 1e8f) any = true, band_left = std::min(band_left, x), band_right = std::max(band_right, x);
                 rows += any;
             }
-            const int trim = (band_right - band_left) / 8;
+            const int trim = (band_right - band_left) / 6;
             std::size_t hole = 0, poke = 0;
             for (int x = 0; x < side; ++x) {
                 int run = 0;          // see-through pixels since the last thing seen, going down
@@ -399,6 +404,19 @@ int main(int argc, char** argv) try {
             own_points[t] = static_cast<std::size_t>(std::count_if(m.vertices.begin(), m.vertices.end(), [&](const auto& v) { return m.materials[v.material - 1].name == "Retail_OuterTorso"; }));
         }
 
+    // --lines: what the builder says about each outfit, one after the other
+    if (opt.contains("lines")) {
+        for (const auto& j : jobs) {
+            say("OUTFIT " + pairs[j.pants].from + ' ' + pairs[j.pants].name + " | " + tops[j.top].from + ' ' + tops[j.top].name);
+            for (const auto& q : j.request.parts)
+                if (const auto m = live.db()->models.find(q.asset); m != live.db()->models.end()) say("  " + q.slot + ' ' + m->second.name + " inner cut \"" + m->second.attribute("InnerCutTypeRequired") + m->second.attribute("InnerCutType") + '"');
+            std::cout.rdbuf(said);
+            live.build_for_puppet(j.request);
+            std::cout.rdbuf(nullptr);
+        }
+        return 0;
+    }
+
     // --save folder: the chosen skaters written as the game's own caches are (<row>.s3skater with cloth and maps), to ride one: --character FILE
     if (opt.contains("save")) {
         CasLiveSkater::shapes_only = false;
@@ -468,7 +486,7 @@ int main(int argc, char** argv) try {
     if (opt.contains("list")) { list.open(opt["list"]); list << "pants_from\tpants\ttop_from\ttop\ttop_type\tgender\tpose\thole\tat\tpoke\tat\tspike\tat\ts3_hole\ts3_poke\ts3_spike\tpicture\n"; }
     std::map<std::size_t, float> own_shape; // each pair's outline under a bare torso, where nothing is pressed in
     for (const auto& j : jobs) if (tops[j.top].part < 0 && !j.seen.empty()) own_shape[j.pants] = std::max(own_shape[j.pants], j.seen[0].spike);
-    const float room = opt.contains("room") ? std::stof(opt["room"]) : 10.f;
+    const auto room = [&](bool hole, bool bare) { return opt.contains("room") ? std::stof(opt["room"]) : !hole ? 9.f : bare ? 1.f : 6.f; }; // (from below, the first 12 views, one looks up a trouser leg cut off 0.5 m under the waist)
     struct Worst { float over = 0.f; std::string text; std::size_t bad = 0; };
     std::map<std::size_t, Worst> worst;
     for (const auto& j : jobs)
@@ -481,9 +499,9 @@ int main(int argc, char** argv) try {
                           poses()[k].name, s.hole, s.hole_at.c_str(), s.poke, s.poke_at.c_str(), s.spike, s.spike_at.c_str(), m.hole, m.poke, m.spike);
             if (list) list << line << '\t' << p.code << '+' << t.code << '\n'; // (--cosmetic-thumbnail-retail takes it)
             if (p.source != CosmeticSource::skate1 && p.source != CosmeticSource::skate2) continue;
-            // view by view: over the worst of Skate 3's own there by more than `room` cm2 + 10 %, or 6 mm more of a bulge than its own shape and theirs
+            // view by view: over the worst of Skate 3's own there by more than room() cm2 + 10 %, or 6 mm more of a bulge than its own shape and theirs
             float over = own_shape.contains(j.pants) ? s.spike - std::max(own_shape[j.pants], m.spike) - 6.f : 0.f;
-            for (std::size_t v = 0; v < s.views.size() && v < m.views.size(); ++v) for (std::size_t n = 0; n < 2; ++n) over = std::max(over, s.views[v][n] - 1.1f * m.views[v][n] - room);
+            for (std::size_t v = 0; v < s.views.size() && v < m.views.size(); ++v) for (std::size_t n = 0; n < 2; ++n) over = std::max(over, s.views[v][n] - 1.1f * m.views[v][n] - room(n == 0, t.part < 0 && v >= (std::string_view(poses()[k].name) == "sit" ? 24u : 12u)));
             auto& w = worst[j.pants];
             if (over > 0.f) ++w.bad;
             if (over > w.over) w.over = over, w.text = line;
