@@ -21,8 +21,13 @@ MAP = "SanVanelona.skate"
 ROAD = (564.8, -49.7, 365.0)  # the middle of a road in DT09: level within 4 mm and clear from z 360 to 700, 16 m between the kerbs
 KERB = (572.84, -49.7, 335.0)  # its kerb: one straight grind edge from z 350.7 to 439.2, 0.22 m over the road
 PIPE = (461.0, -37.33, 519.0)  # 15 m of flat, then a straight quarter pipe across the way: foot at z 534.1, lip at 536.5, 3.19 m up
+# Places to get off the board at, with 21 m of level, empty ground before them: x, 0.3 m over that ground, z, the heading that leads there
+WALL = (403.87, -49.48, 414.18, 255)  # an upright wall, 1.9 m high, met at 40 degrees
+BANK = (429.39, -43.64, 480.25, 90)  # the foot of a plane bank of 26 degrees, 3.4 m high, straight up
+# metres rolled and m/s 90 ticks after the last of one, two, three mongo pushes: the runs feet-regular-X and feet-goofy-A
+MONGO = {"regular": ((2.81, 3.06), (8.77, 5.57), (17.56, 7.96)), "goofy": ((2.90, 3.17), (8.54, 5.26), (16.62, 7.35))}
 SETTLE = 180
-A, X = 0x1000, 0x4000  # push with the right foot, with the left
+A, X, Y = 0x1000, 0x4000, 0x8000  # push with the right foot, with the left; get off the board
 # skater.pat of Skate 2 (raw stick, up positive) - the same strokes for every game
 FLICKS = {"Ollie": [(-0.245714, -0.942857), (0.371429, 0.908571)], "Kickflip": [(-0.028571, -0.691429), (0.908571, 0.417143)],
           "Heelflip": [(-0.291429, -0.622857), (-0.68, 0.714286)],
@@ -40,8 +45,8 @@ CROUCH, LET_GO = 50, {"ce-skate1": 113, "ce-skate2": 77, "port-skate2": 77}
 class Pads:
     """Raw pad lines, one state per line; both programs read this text as it is."""
 
-    def __init__(self, spawn=ROAD, stance=None):  # stance: "regular" or "goofy"; None = the skater each program starts with, goofy in both
-        self.at, self.lines, self.marks, self.spawn, self.stance = 0, [], [], spawn, stance
+    def __init__(self, spawn=ROAD, stance=None, yaw=0):  # stance: "regular" or "goofy"; None = the skater each program starts with, goofy in both
+        self.at, self.lines, self.marks, self.spawn, self.stance, self.yaw = 0, [], [], spawn, stance, yaw
         self.hold(SETTLE)
 
     def hold(self, count, left=(0, 0), right=(0, 0), buttons=0):
@@ -97,6 +102,17 @@ def runs(column="ce-skate3"):
             p = r[f"feet-{stance}-{key}"] = Pads(stance=stance)
             for n in range(1, 4):
                 p.mark(f"{n}").push(button=button)
+        back, front = (A, X) if stance == "regular" else (X, A)
+        for speed, button, times in ((2, back, 1), (4, back, 3), (8, front, 3)):  # getting off while he rolls, at about this speed in m/s
+            for late in (0, 2):  # and pressed this many ticks later
+                r[f"off-flat-{stance}-{speed}-{late}"] = Pads(stance=stance).push(times, button=button).hold(20 + late).mark("off").hold(6, buttons=Y).hold(150)
+        for place, (x, y, z, yaw), ticks, near in (("wall", WALL, 12, 0.56), ("bank", BANK, 6, 0)):  # there this many ticks after the first press, if he rolled on
+            for times, (rolled, speed) in enumerate(MONGO[stance], 1):
+                back_off = rolled + speed * ticks / 60 + near
+                spawn = (round(x - back_off * math.sin(math.radians(yaw)), 3), y, round(z - back_off * math.cos(math.radians(yaw)), 3))
+                for late in (0, 4, 8):
+                    r[f"off-{place}-{stance}-{2 * times + 1}-{late}"] = \
+                        Pads(spawn, stance, yaw).push(times, button=front).hold(20 + late).mark("off").hold(6, buttons=Y).hold(150)
     r["push-held"] = Pads().mark("held").hold(1200, buttons=A)
     for name, x in (("carve-full", 1.0), ("carve-half", 0.6)):  # 0.6 raw = half after the dead zone
         r[name] = Pads((ROAD[0] + 6, *ROAD[1:])).push(3).mark(name).hold(120, left=(x, 0)).hold(30)  # from the left kerb: it turns towards -x
@@ -224,6 +240,17 @@ def measure(name, pads, rows):
     elif name.startswith("feet-"):
         for (n, at), end in zip(marks, ends):
             out[f"{name[5:].replace('-', ', ')}: speed after push {n} m/s"] = max(flat(r.vel) for r in rows[at:end])
+    elif name.startswith("off-"):
+        at, label = marks[0][1], name[4:].replace("-", ", ")
+        state = [r.state for r in rows[at:]]
+        left = next((i for i, n in enumerate(state) if n in (501, 502)), None)  # off the board in the air: 501 here, 502 in the port
+        fall = next((i for i, n in enumerate(state) if 300 <= n < 400), None)
+        run = next((i for i, n in enumerate(state) if n in (500, 504) and i > (left or 0)), None)  # on his feet
+        out[f"{label}: speed when Y is pressed m/s"] = flat(rows[at - 1].vel)
+        out[f"{label}: falls"] = int(fall is not None)
+        for what, tick in (("off the board", left), ("on his feet", run), ("the fall", fall)):
+            if tick is not None:
+                out[f"{label}: ticks to {what}"] = tick
     elif name.startswith("push-late"):
         out[f"one push, {name[-1]} ticks later: speed m/s"] = max(flat(r.vel) for r in rows[marks[0][1]:])
     elif name == "push-held":
@@ -310,8 +337,8 @@ def trace(exe, column, name, pads):
     x, y, z = pads.spawn
     text = "\n".join(pads.lines) + f"\n{pads.at} end\n"
     if port:  # the port starts on the given spot; CE takes it from its command line and drops the deck from 1 m up
-        text = f"0 spawn {x} {y} {z} 0\n" + text
-    out = WORK / "traces" / f"{column}-{exe.parent.name if not port else ce_run.sha(exe.read_bytes())}" / f"{name}-{ce_run.sha((text if port else f'{pads.spawn}{text}') + (pads.stance or ''))}"
+        text = f"0 spawn {x} {y} {z} {pads.yaw}\n" + text
+    out = WORK / "traces" / f"{column}-{exe.parent.name if not port else ce_run.sha(exe.read_bytes())}" / f"{name}-{ce_run.sha((text if port else f'{pads.spawn}{text}') + (pads.stance or '') + (str(pads.yaw) if pads.yaw and not port else ''))}"
     result = out / ("trace.tsv" if port else "words.bin")
     if (out / "done").exists():
         return result
@@ -324,12 +351,16 @@ def trace(exe, column, name, pads):
         env = dict(os.environ, SKATE2_SAVE_ROOT=str(out / "saves"), SKATE2_SCRIPT=str(script), SKATE2_TRACE_OUT=str(out))
         if pads.stance:
             env["SKATE2_STANCE"] = pads.stance  # a switch of our measuring copy of the port; Wispp's own test ignores it
+        if name.startswith("off-"):
+            env["SKATE2_TRACE_FOOT_ON_BOARD"] = "1"  # the same copy: wheels down, a foot against the board, falls asked for
         with open(out / "log.txt", "wb") as log:
             code = ce_run.watched([str(exe), "original_selected_live_facade_script_trace", "--ignored", "--nocapture"], 600, env=env, stdout=log)
     else:
-        args = ["--spawn", f"{x},{y - 1},{z}", "--spawn-yaw", "0", "--script-input", script, "--frames", "3", "--board-offset-trace"]  # the trace only prints
+        args = ["--spawn", f"{x},{y - 1},{z}", "--spawn-yaw", str(pads.yaw), "--script-input", script, "--frames", "3", "--board-offset-trace"]  # the trace only prints
         if pads.stance:
             args += ["--natural-stance", pads.stance]
+        if name.startswith("off-"):
+            args += ["--offboard-trace", "--wipeout-trace"]
         if column != "ce-skate3":
             args += ["--physics-set", column.removeprefix("ce-")]
         code = ce_run.run(exe, MAP, args, out)
@@ -392,6 +423,11 @@ def selftest():
     got = measure("flips", pads, rows)
     assert abs(got["Kickflip: flip turned deg"] - 360) < 1e-6 and got["Kickflip: flip caught, ticks after the flick"] == 32, got
     assert abs(got["Kickflip: flip rate deg/s (5 to 95 %)"] - 720) < 1e-6 and "Kickflip: shuvit turned deg" not in got, got
+    pads = all_runs["off-flat-regular-2-2"]
+    after = [100] * 7 + [103] * 5 + [501] * 9 + [300] * 20
+    rows = [Row(state, (0, 0, 0), (0, 0, 2), *level) for state in [100] * pads.marks[0][1] + after]
+    got = measure("off-flat-regular-2-2", pads, rows)
+    assert got == {f"flat, regular, 2, 2: {k}": v for k, v in {"speed when Y is pressed m/s": 2, "falls": 1, "ticks to off the board": 12, "ticks to the fall": 21}.items()}, got
     x, y = scaled((0, -1))
     assert (x, y) == (0, -0.95) and abs(math.hypot(*scaled((0.3, 0.4))) - 0.6) < 1e-9
     for name, p in all_runs.items():
@@ -416,7 +452,7 @@ def main():
     broken = 0
     for exe, column, read in ((a.ce and ce_run.install(a.ce), f"ce-{a.set}", read_ce), (a.port and Path(a.port), "port-skate2", read_port)):
         for n, p in runs(column).items() if exe else ():
-            if a.only and not any(part in n for part in a.only.split(",")):
+            if not any(part in n for part in a.only.split(",")) if a.only else n.startswith("off-"):  # 48 rides: only when asked for
                 continue
             try:
                 save(column, {n: measure(n, p, read(trace(exe, column, n, p)))})

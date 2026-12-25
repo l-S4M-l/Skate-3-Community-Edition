@@ -167,6 +167,34 @@ Nor from the height (first tick on the ground; both programs let him fall over f
 So the two programs start such a run differently, by 2 ticks; which part of the start does it is not known. No jump is touched by it: of 21 ollies, flips and turned
 landings 20 last equally long in both, and the one into the curve 35 against 34 ticks.
 
+**Getting off the board while he rolls** (2026-12-25, `measure.py --only off-`; the port with the clip rule. **So far only the port, 44 of 48 rides, each once; the Skate 2 set is not ridden yet**).
+One press of Y, both stances, the same places in San Vanelona for both programs: flat road; a wall met at 40 degrees; a bank of 26 degrees straight up. The question was
+whether fall reason 29 (off the board in the air for more than 0.1 s, a wheel down, a foot against the board) is Skate 2's own there or a fault of the set. The port does it too:
+
+| Port | rides | left the board into the air (502) | falls | of these with reason 29 |
+| --- | --- | --- | --- | --- |
+| Flat road, 2, 4, 8 m/s | 12 | 6 | 0 | 0 |
+| Wall, 3, 5, 7 m/s | 17 | 11 | 4 | 3 (two of them together with reason 1) |
+| Bank, 3, 5, 7 m/s | 15 | 9 | 4 | 4 |
+
+| Port's falls | m/s at the press | he falls, ticks after leaving the board | reason |
+| --- | --- | --- | --- |
+| wall, regular, 5, 0 ticks late | 5.57 | 16 | 1 and 29 |
+| wall, regular, 7, 0 | 7.96 | 12 | 1 |
+| wall, goofy, 5, 0 | 5.26 | 8 | 29 |
+| wall, goofy, 7, 0 | 7.31 | 10 | 1 and 29 |
+| bank, regular, 7, 4 | 7.96 | 8 | 29 |
+| bank, regular, 7, 8 | 5.25 | 8 | 29 |
+| bank, goofy, 5, 4 | 5.17 | 10 | 29 |
+| bank, goofy, 7, 4 | 7.35 | 8 | 29 |
+
+- The port's foot-on-board flag is set in all of its 26 rides through the air, from the first tick on, also on the flat road. There the foot is off the board
+  again by the 6th tick, before the 0.1 s have passed, so nobody falls. Whenever all three hold at once he falls on the next tick (7 of 7).
+- **The board loses speed in the tick he leaves it, in the port as well and without a wall**: on the flat road 3.80 to 2.03, 7.67 to 4.66 and (goofy) 7.07 to 4.26 m/s. The set lost 7.07 to 4.10 and
+  4.64 to 2.63 in two of the four falls seen here before, 8 to 9 ticks after leaving the board; those came from other rides (University and San Vanelona, exe `28696c02`), so they are no pair with these.
+- 18 of the 44, all but one of them below 4.1 m/s at the press, step straight onto their feet 27 ticks after the press and never pass the air state: no reason 29 there.
+- Still to ride: the port's wall-goofy-7-8 and bank-goofy-3-8, 5-8, 7-8, and all 48 of the set. How often the set falls against the port is therefore OPEN.
+
 **Which jump finds the kerb** (2026-12-25, started 0.5 to 1.7 m beside it, 0.9 to 1.6 m in steps of 0.1; the port three times each, always the same answer). By the place
 where he starts the two look different: the set locks from 0.5 to 0.9 m and at 1.4 m, the port from 0.5 to 1.2 m. By the place where he takes off one border, between 0.91 and 0.97 m, fits both:
 
@@ -492,4 +520,5 @@ Reading aid: the Skate 1 set rolls slower into the pipe and the powerslide becau
 - The Skate 1 set's carve at Skate 1's own truck tightness (0.3): not run, the table has it at 0.7.
 - The first push of a goofy skater with X: 2.045 m/s here, 2.094 to 2.119 in the port, also with the clip rule. The saved runs explain it ("Which foot pushes"), but the test, the same
   push a few ticks later, was not ridden.
+- Getting off the board while he rolls: how often the Skate 2 set falls with reason 29 beside a wall and on a bank, against 7 of 32 rides in the port. The set is not ridden yet.
 - Not measured at all: falls, footplants, reverts, wall rides, stairs, riding fakie, hits by other skaters, online, other maps, and a player's hand on it.
