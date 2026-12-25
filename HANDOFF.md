@@ -39,7 +39,7 @@ SKATE 2'S AND SKATE 1'S TROUSERS NO LONGER CLIP AT THE WAIST, BELTS SIT ON THEM 
   sleeve", women only have "under shortsleeve" (InnerCutType); MQ3 ai_skater_03's shirt too.
 - Not checked: `--both-genders` pairs and pack clothes in pictures, only in the tool or by reading. Known and left: research/CREATE_A_SKATER.md "Waists".
 - Pushed to main 2026-12-25 (4e5777d0; user: "okay push", "push it").
-- After that, NOT pushed (branch `claude/s1-s2-waists-f74171`; user: "Clean it up"): on Skate 1's body the pros' low jeans are raised as on Skate 3's, and Skate 3's own trousers get the
+- After that, pushed too (user: "Clean it up", then "Push it"): on Skate 1's body the pros' low jeans are raised as on Skate 3's, and Skate 3's own trousers get the
   inside of the waistband (`foreign_cosmetics_build_version` 8).
 
 "PRESS A TO START" IN 1-UPS AFTER A ROUND RESET (2026-12-25, branch `claude/press-a-1up-again-3b874c` from main 5d05895e, worktree
