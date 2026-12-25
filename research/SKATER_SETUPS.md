@@ -42,7 +42,7 @@ in older files, which read with it empty) u32 length + the **host text**.
 The host text is what the profile's CAC record cannot hold, taken from the readable record (`private/cas/record.txt`,
 `CasSession::saved_host_text`): the `part` / `extra` lines of the multi-select slots (the rings and necklaces stacked beside a
 slot's first, research/CREATE_A_SKATER.md "Multi-select"), the zones' own tattoo `stamp` lines (keys 3 / 4) and the `tattoo` lines
-(the tattoos stacked beside a zone's own one, research/CREATE_A_SKATER.md), and every `colour` line (the shop items' colours 13..20
+(the tattoos stacked beside a zone's own one and the face and hand tattoos, research/CREATE_A_SKATER.md), and every `colour` line (the shop items' colours 13..20
 and the hex colours of 0..12 that the save reads back as presets). User, 2026-11-29: "bug with swap skate the stacked items dont
 like save with swap skaters menu": a setup used to be only the CAC record, so a skater wearing three rings came back with one
 (written on branch `edit-skater-no-import` 005bda5a, ported onto main 2026-12-03 as `swap-skater-stacks` with the stacked tattoos
@@ -51,11 +51,11 @@ of 2e2070b9 added). Now:
   setups the same only when both match, so a swap never loses stacked items.
 - A setup's model (`record_text(record, host)`) is built with them (the same overlay `ensure_loaded` puts over the save's record,
   `apply_host_overlay`: extra rings / necklaces only while record.txt's first of that slot is the record's own, extra tattoos only
-  while record.txt's own tattoo of that zone is the record's).
+  while record.txt's own tattoo of that zone is the record's, face and hand tattoos always: the save has none to match).
 - Swapping one in (`swap_in(record, host)`) applies it and rewrites `record.txt` for the swapped-in skater, so Edit Skater and the
   next start wear him as saved (before, the last skater's shop-item colours and extras stayed in that file); an older setup (no host
   text) clears them.
-- The teammates' records (Call Skater) still carry the first ring / necklace and the zones' own tattoos only.
+- The teammates' records (Call Skater) still carry the first ring / necklace and the zones' own tattoos only (no face or hand tattoos: Edit Skater does not offer them the rows).
 
 A swap writes only CAC slot 0 and the card photo (when the setup has one) into the profile save, then the same files Edit
 Skater's Finish leaves (`private/cas/custom.profile.txt`, `private/cas/custom.s3skater`), so the next start plays him without

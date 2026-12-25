@@ -1827,6 +1827,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     std::uint64_t stream_frame_counter = 0, stream_uploaded_last = 0, stream_uploaded_total = 0, stream_bytes = 0, map_texture_bytes = 0;
     std::array<Buffer, frames_in_flight> stream_staging{};
     std::array<void*, frames_in_flight> stream_staging_mapped{};
+    bool stream_whole = false; // stream_together
     struct PoolBlock { VkDeviceMemory memory = VK_NULL_HANDLE; VkDeviceSize size = 0; std::uint32_t type = 0; std::map<VkDeviceSize, VkDeviceSize> free; };
     std::vector<PoolBlock> stream_pool;
     // map textures: sub-allocated too (one vkAllocateMemory per texture ran Intel Arc out of host memory on Skate 2's 14k-texture
@@ -9932,7 +9933,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             // HOST: bytes copied per frame (TU3 activates one collection per update). ==== skate 2 world ==== 2 MB (was 8): San Vanelona's
             // 150 m Tex cells bring 3-8 MB each, and 8 MB in one frame measured up to ~10 ms against a 2.5 ms median (research/
             // SKATE2_WORLD.md "Streaming"); 2 MB a frame still takes a cell in a few frames (at least one texture per frame).
-            constexpr VkDeviceSize budget = 2ull << 20;
+            // ==== tattoos ==== stream_together: once as much as the staging buffer holds at least (stream_uploads makes it 16 MB)
+            const VkDeviceSize budget = std::exchange(stream_whole, false) ? 16ull << 20 : 2ull << 20;
             stream_uploaded_last = stream_uploads(cb, stream_staging[frame], stream_staging_mapped[frame], budget, true);
             stream_uploaded_total += stream_uploaded_last;
         }
@@ -15038,6 +15040,7 @@ void VulkanRenderer::stream_map_texture(std::uint32_t id, std::shared_ptr<const 
     if (!s.queued) { s.queued = true; m.stream_queue.push_back(id); }
 }
 void VulkanRenderer::flush_streamed_textures() { impl_->flush_stream(); }
+void VulkanRenderer::stream_together() { impl_->stream_whole = true; }
 void VulkanRenderer::set_reflection_probes(const std::string& file) { impl_->set_probe_pack(file); } // ==== baked reflections ====
 bool VulkanRenderer::map_shaders_final() const { return !impl_->map_variant_in_use_nearest && (!impl_->map_base_stand_in || (impl_->map_variant_in_use != 0u && impl_->map_variant_in_use_exact)); } // (not the quick set, behind either base)
 float VulkanRenderer::shader_compile_progress() const { return impl_->map_compile_notice.load(std::memory_order_relaxed); } // ==== shader notice ====

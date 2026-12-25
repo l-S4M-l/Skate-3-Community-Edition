@@ -260,6 +260,10 @@ ignored and local; no commits/uploads without explicit instruction.
 - Material flag bits: 13..15 = Skate 2 world (lightmap, sky, decal), 16..23 = actor look slot, 24 = blend_depth_write (CPU only),
   25 = host_sun_lit (custom maps). A new flag needs a free bit in visual_map.hpp AND the same number in map.frag / map.vert.
 - A sky's `detail` texture is Skate 2's only (build_world_sky skate2 = true): Skate 3's skies name one too, unused.
+- The profile text goes to older builds too: they refuse the whole look on a line kind they do not know, and draw a new zone number on
+  a real part wrong. Send something new as a `tint` / `stamp` line of a slot name no part has (FaceHair_, GripColour, TattooFace).
+- Older builds also run on the same folder (the launcher's Roll back) and refuse a .native.s3matx with a map kind they do not know. A
+  cached skater with a new kind needs a file name they would not make (`demo-ink-<id>`).
 
 ## Button prompts by the pad in use (2026-11-23, Community Edition, HOST; research/BUTTON_PROMPTS.md)
 - Every controller glyph the UI draws comes from ONE table: `PauseMenuHost::fe_images["button_<name>.Texture"]`, looked up by name
