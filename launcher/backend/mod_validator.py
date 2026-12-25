@@ -6,7 +6,7 @@ import stat
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Callable
 
 from packaging.specifiers import SpecifierSet
 from packaging.version import InvalidVersion, Version
@@ -31,6 +31,8 @@ MAX_HD_TEXTURES = 16 * 1024 * 1024 * 1024  # a package with an HD texture pack i
 MAX_FILES = 10_000
 PACKAGE_SUFFIXES = (".sce", ".zip")  # an .sce is a ZIP; a .zip of the same layout installs the same way
 KNOWN_TYPES = {"wasm", "files", COSMETICS_TYPE, REPLAY_FX_TYPE, TAS_TYPE, WEATHER_TYPE, CHRISTMAS_TYPE, CHALLENGES_TYPE, TRICKS_TYPE, PLUGIN_TYPE, HD_TEXTURES_TYPE}
+
+Progress = Callable[[str, int, int], None]  # what is being done, bytes done, bytes in all
 
 
 @dataclass
@@ -89,7 +91,7 @@ def _safe_name(info: zipfile.ZipInfo) -> str:
     return name
 
 
-def inspect_package(path: Path) -> PackageInspection:
+def inspect_package(path: Path, progress: Progress | None = None) -> PackageInspection:
     if not path.is_file() or path.suffix.lower() not in PACKAGE_SUFFIXES:
         raise ValidationError("Package must be an existing .sce (or .zip) file.")
     try:
@@ -104,12 +106,18 @@ def inspect_package(path: Path) -> PackageInspection:
             lowered = [name.casefold() for name in names]
             if len(lowered) != len(set(lowered)):
                 raise ValidationError("Package contains duplicate archive entries.")
-            if sum(info.file_size for info in infos) > (MAX_HD_TEXTURES if hd else MAX_EXPANDED):
+            total = sum(info.file_size for info in infos)
+            if total > (MAX_HD_TEXTURES if hd else MAX_EXPANDED):
                 raise ValidationError(f"Package exceeds the {'16 GiB' if hd else '1 GiB'} expanded size limit.")
             if "info.json" not in names or "thumb.png" not in names or not any(n.startswith("mod/") for n in names):
                 raise ValidationError("Package root must contain info.json, thumb.png and mod/.")
-            if archive.testzip() is not None:
-                raise ValidationError("ZIP integrity check failed.")
+            done = 0
+            for info in infos:  # as testzip: reading a file to its end checks its CRC (BadZipFile)
+                with archive.open(info) as source:
+                    while chunk := source.read(1024 * 1024):
+                        done += len(chunk)
+                        if progress:
+                            progress("Checking", done, total)
             thumb = archive.read("thumb.png")
             if not thumb.startswith(b"\x89PNG\r\n\x1a\n"):
                 raise ValidationError("thumb.png is not a valid PNG file.")
@@ -166,11 +174,12 @@ def inspect_package(path: Path) -> PackageInspection:
     return PackageInspection(metadata, names, warnings)
 
 
-def safe_extract(path: Path, destination: Path) -> PackageInspection:
-    result = inspect_package(path)
+def safe_extract(path: Path, destination: Path, progress: Progress | None = None) -> None:
+    """Unpacks a package inspect_package has passed (not inspected again: a pack can be gigabytes)."""
     destination.mkdir(parents=True, exist_ok=True)
     root = destination.resolve()
     with zipfile.ZipFile(path) as archive:
+        done, total = 0, sum(info.file_size for info in archive.infolist())
         for info in archive.infolist():
             name = _safe_name(info)
             target = (destination / PurePosixPath(name)).resolve()
@@ -183,5 +192,7 @@ def safe_extract(path: Path, destination: Path) -> PackageInspection:
                 with archive.open(info) as source, target.open("wb") as output:
                     while chunk := source.read(1024 * 1024):
                         output.write(chunk)
-    return result
+                        done += len(chunk)
+                        if progress:
+                            progress("Installing", done, total)
 

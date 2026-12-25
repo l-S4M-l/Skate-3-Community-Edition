@@ -15,7 +15,7 @@ from .activity import ActivityService
 from .dependency_resolver import DependencyResolver, ResolutionPlan
 from .errors import ConfirmationRequired, ValidationError
 from .locking import data_lock
-from .mod_validator import inspect_package, safe_extract, validate_metadata
+from .mod_validator import Progress, inspect_package, safe_extract, validate_metadata
 from .models import ModMetadata
 from .paths import AppPaths
 from .profile_manager import ProfileManager
@@ -45,8 +45,8 @@ class ModManager:
         except KeyError as exc:
             raise ValidationError(f"Mod is not installed: {mod_id}") from exc
 
-    def install(self, package: Path, replace: bool = False) -> ModMetadata:
-        inspection = inspect_package(package)
+    def install(self, package: Path, replace: bool = False, progress: Progress | None = None) -> ModMetadata:
+        inspection = inspect_package(package, progress)
         metadata = inspection.metadata
         existing = self.list().get(metadata.id)
         if existing and not replace:
@@ -58,7 +58,7 @@ class ModManager:
             target = self.paths.mods / metadata.id
             backup = self.paths.mods / f".{metadata.id}.backup-{uuid.uuid4().hex}"
             try:
-                safe_extract(package, staged)
+                safe_extract(package, staged, progress)
                 validate_metadata(json.loads((staged / "info.json").read_text(encoding="utf-8")))
                 if target.exists():
                     retry(os.replace, target, backup)
@@ -78,7 +78,7 @@ class ModManager:
         self.activity.add("mod_replaced" if existing else "mod_installed", f"{'Replaced' if existing else 'Installed'} {metadata.name}", {"id": metadata.id, "version": metadata.version})
         return metadata
 
-    def install_folder(self, folder: Path, replace: bool = False) -> ModMetadata:
+    def install_folder(self, folder: Path, replace: bool = False, progress: Progress | None = None) -> ModMetadata:
         """A mod folder as a modder has it before packing (info.json, thumb.png, mod/): packed into a temporary .sce and installed
         like one (the same checks)."""
         if not folder.is_dir() or not (folder / "info.json").is_file():
@@ -90,13 +90,13 @@ class ModManager:
                 for path in sorted(folder.rglob("*")):
                     if path.is_file() and not path.name.startswith(".sce-"):
                         archive.write(path, path.relative_to(folder).as_posix())
-            return self.install(package, replace)
+            return self.install(package, replace, progress)
         finally:
             shutil.rmtree(staging, ignore_errors=True)
 
-    def install_path(self, path: Path, replace: bool = False) -> ModMetadata:
+    def install_path(self, path: Path, replace: bool = False, progress: Progress | None = None) -> ModMetadata:
         """An .sce / .zip package or a mod folder."""
-        return self.install_folder(path, replace) if path.is_dir() else self.install(path, replace)
+        return self.install_folder(path, replace, progress) if path.is_dir() else self.install(path, replace, progress)
 
     def removal_impact(self, mod_id: str) -> dict[str, list[str]]:
         self.get(mod_id)
