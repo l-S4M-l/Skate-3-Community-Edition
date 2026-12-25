@@ -90,6 +90,8 @@ def runs(column="ce-skate3"):
     for n in range(1, 6):
         p.mark(f"{n}").push()
     p.mark("roll-out").hold(2700)
+    for late in range(1, 7):  # one push, pressed a tick later each time: what it gives depends on where the clip before it stands
+        r[f"push-late-{late}"] = Pads().hold(late).mark("push").push()
     r["push-held"] = Pads().mark("held").hold(1200, buttons=A)
     for name, x in (("carve-full", 1.0), ("carve-half", 0.6)):  # 0.6 raw = half after the dead zone
         r[name] = Pads((ROAD[0] + 6, *ROAD[1:])).push(3).mark(name).hold(120, left=(x, 0)).hold(30)  # from the left kerb: it turns towards -x
@@ -213,6 +215,8 @@ def measure(name, pads, rows):
             out["roll-out: seconds to stop"] = stop / 60
         out["roll-out: metres" if stop is not None else f"roll-out: metres in {len(tail) / 60:.0f} s"] = \
             sum(flat(r.vel) for r in tail[:stop]) / 60
+    elif name.startswith("push-late"):
+        out[f"one push, {name[-1]} ticks later: speed m/s"] = max(flat(r.vel) for r in rows[marks[0][1]:])
     elif name == "push-held":
         out["top speed, push held m/s"] = max(flat(r.vel) for r in rows[marks[0][1]:])
         out["push held: seconds to 95 %"] = next(i for i, r in enumerate(rows[marks[0][1]:]) if flat(r.vel) >= 0.95 * out["top speed, push held m/s"]) / 60
