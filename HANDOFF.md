@@ -97,10 +97,12 @@ SKATE 2 PHYSICS: SKATE 2'S OWN CAMERA (2026-12-25, branch `s12-data`, worktree `
   both older cameras was read and run on zeros: no second fault. Compiled alone and run: `skate2_camera_rules` (new `straight_fall`, fails on the old code) and `skate1_camera`. In the game (00b93d51): 12 straight
   falls of about 1, 3 and 6 m in San Vanelona on both older sets end normally, d5127991 stops there.
 - The stock gate does not look at the camera, so five stock Skate 3 rides did (`--camera-trace 1`): `wipeout_bad_landing`, `clip_long`, `trick_tour` on Low and High,
-  `offboard_walk_remount`. CE main 0e7c24f8 against the merged 65c0237c: 6,040 ticks, 0 camera lines differ (as printed, 3 decimals at most). The fix ea5cc9f1 came after; it only runs on skate2.
+  `offboard_walk_remount`. CE main 0e7c24f8 against the merged 65c0237c and against exe 00b93d51 (with both fixes): 6,040 ticks each, 0 camera lines differ (as printed, 3 decimals at most).
 - NOT checked: by eye in a running game; `camera_rig_vs_rust` (its private files are not here).
 - To record a demo of a scripted ride leave `--advance-ticks` out: those ticks run before the recording starts and the demo then differs from tick 0.
-- State: `s12-data` up to 38b3e59c is merged in `skate1-2-physics`, the fix for the straight fall 6447da8f too. Not pushed.
+- Skate 2 set ridden beside Wispp's port (reverts, fakie, switch, boneless, footplants, wall rides, stairs, three falls): `research/SKATE2_RIDES_VS_PORT.md`. One fault found, handed to s12-skate2, NOT fixed
+  yet: on the tick he lands on a tilted surface the pump reads the body's place with a frame that is already turned (Skate 2 keeps the take-off's, `Skeleton+0x2D40`).
+- State: `s12-data` up to 6447da8f is merged in `skate1-2-physics`; after it only wording (`physics_data.cpp`, notes). Not pushed.
 SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (2026-12-25, branch `s12-option` from `skate1-2-physics` c5a42b52, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-option`; user: "if you switch to skate 1 physics on the skate 1 map essentially it should be skate 1 game playwise same with skate 2")
 - On an older set the score, the line, the multiplier, repeats and the tricks' names follow that game's own rules; the numbers come from the player's own copy at run time.
