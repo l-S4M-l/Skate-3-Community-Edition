@@ -1228,7 +1228,7 @@ CameraInput camera_input(const research::CameraSubject& s) {
 Camera::Camera(const CameraSettings& settings, const CameraFiles& files) : impl_(std::make_unique<Impl>(settings, files)) {}
 Camera::~Camera() = default;
 Camera::Camera(Camera&&) noexcept = default;
-void Camera::set_collision(research::CameraCollisionFn line) { impl_->rig.positioner.line = std::move(line); }
+void Camera::set_collision(research::CameraCollisionFn line) { impl_->rig.positioner.line = research::finite_lines(std::move(line)); }
 void Camera::start_clean() {
     auto line = std::move(impl_->rig.positioner.line);
     impl_ = std::make_unique<Impl>(impl_->settings, impl_->files);

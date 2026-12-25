@@ -297,11 +297,17 @@ parts: states, flags, timers and heights are the same bits, places within 0.15 m
 comes from our side. It found one fault, fixed since: a teleport in the middle of a ride reset the height as if it were the first picture, which cleared the way out at a wall
 and moved the look-ahead by a tick. The shake's part that fades in over 5 s after a touch (8239F440 to 8239F48C) is the same in both games.
 
-**A straight fall.** Row 11 looks along the ground speed, and below 1 m/s (`MinTestDistance`) along the skater instead. That test takes the whole speed, the fall included (823BBBBC to 823BBBEC), so in a fall with no
-sideways movement at all the direction is 0 / 0 (823B8BA0 to 823B8C0C; the length next to it is guarded, 823BBD74, 823BBDAC). Skate 2's line search drops a line unless a part of it is
-longer than 2^-16 m, which "not a number" never is (8264EA58: 8264EAC0 to 8264EAD0): no wall, no floor, so the ground counts as 6 m away for that tick and the camera tips by at most half a
-degree. Community Edition's search threw "Invalid broadphase bounds" there and **the game closed** (merged builds 65c0237c and d5127991). Recorded positions of two starts 0.3 m over the road give the
-tick to the number: regular 8, goofy 10. Now such a line hits nothing (`fat_line_query`, test `camera_sweep_water_mask`). My rides had missed it: they began on the ground.
+**A straight fall.** Row 11 looks along the ground speed, and below 1 m/s (`MinTestDistance`) along the skater instead. That test takes the whole speed, the fall included (823BBBBC to 823BBBEC), so in
+a fall with no sideways movement at all the direction is 0 / 0, in every part of it (823B8BA0 to 823B8C0C; the length next to it is guarded, 823BBD74, 823BBDAC). Skate 2's line search drops a line unless a
+part of it is longer than 2^-16 m, which "not a number" never is (8264EA58: 8264EAC0 to 8264EAD0). So no wall and no floor: 823B9068 takes the ground as `MaxDropDistance` (6 m) away (823B9128) and the camera
+tips by at most half a degree that tick. Community Edition's search threw "Invalid broadphase bounds" there and **the game closed** (merged builds 65c0237c, d5127991 and c1acb754). Recorded positions of two
+starts 0.3 m over the road give the tick to the number: regular 8, goofy 10; s12-refs found it on its own with four starts 1 m up. Now both older cameras hand their lines over through `finite_lines`
+(`camera_rig.cpp`): one that is not a number hits nothing. The shared search and Skate 3's lines are untouched, on purpose: with the guard in the search itself 2,778 of 500,000 broken lines would have
+changed their answer (1,000,000 whole ones none). Skate 3's own look-ahead normalises with a guard.
+
+**No second fault of that kind.** Every division, root and normalise of Skate 2's camera and of Skate 1's (`skate1_camera.cpp`) was read: each is guarded, or its "not a number" ends in a clamp. Then both ran on
+made-up rides in which every speed, length, time and direction is often exactly 0, with walls that touch the start of a line and blend shots of every kind: Skate 2 960,000 ticks and 12.8 million lines, only the
+look-ahead's were not a number, no picture was; Skate 1 640,000 ticks and 1.0 million lines, none. Test: `straight_fall` in `skate2_camera_rules` (both stances, the viewer's own wall search; fails on the old code).
 
 **Where the host differs from Skate 2, on purpose:**
 

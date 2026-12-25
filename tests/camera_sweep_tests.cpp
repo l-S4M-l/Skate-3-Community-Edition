@@ -22,8 +22,6 @@ int water_mask_check() {
     int fail = 0;
     if (!plain || plain->triangle != 0) { std::puts("water mask: the plain query must stop on the water"); ++fail; }
     if (!masked || masked->triangle != 1) { std::puts("water mask: the camera positioner query must pass the water"); ++fail; }
-    const float none = std::nanf("");
-    if (fat_line_query(world, {-1, 2, -1}, {none, none, none}, 0.f) || fat_line_query(world, {none, none, none}, {none, none, none}, 0.1f)) { std::puts("a line without a direction must hit nothing"); ++fail; }
     for (std::uint32_t type = 0; type < 32; ++type)
         if (line_surface_masked(kCameraPositionerSurfaceMask, static_cast<std::uint16_t>((type << 7) | 0x04u)) != (type == 12u)) { std::printf("water mask: type %u\n", type); ++fail; }
     std::printf("camera water mask: %s\n", fail ? "FAILED" : "ok");
