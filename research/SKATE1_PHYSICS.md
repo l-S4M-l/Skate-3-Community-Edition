@@ -108,6 +108,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 84 | What the clips are told about the ground: in free air never that he is on it, in the predicted air from the first touch. 82645F28, 826462A4..C4 | In free air after 3 ticks with a touch, in the predicted air from the 6th. 82DE5BA0 | A board that brushes something in the air does not start a landing clip | row 25 |
 | 85 | A path is followed with one allowed error to its end, and the ground it meets is averaged over `GroundSampleRadius`, at most 200 faces. 82694F98, 82694FA4, 82695740, 826212F8 | An error that grows from one value to another; over the path's own radius, 64 faces. 82D68654, 82770E00, 82772028 | Which landing he prepares for; small | OPEN |
 | 20 | In a free fall the drawn body is not shifted by how far the board is from where the clip wants it. 826889D0 never sets the mark that 82678DB8 needs | It is, every tick. 82D34A54 | The picture only | no |
+| 127 | **The frame that turns the body's distance from the board into the world** (skeleton +13088, read by 82671CA8 at 826720BC before the state runs) **goes on turning in the air**. 826770D0 writes it without a condition from the reckoning's transform of this tick (+17180, +96), and the update of every state that moves him calls that: free air 826889D0 (at 82688B68), planned air 8268A488 (8268A5A4), the fall 8268E220 (through 82676FA8), the ground, slides, reverts and grinds. It follows from row 16: nothing is led by the body's own arc | In the planned air it stays as the take-off left it: 82D35C58 takes 82BDE600, which never writes +11856 (82BE0318 does) | A landing tick pumps with how he stood in the last tick of the air, not at the take-off | Skate 2 keeps the take-off's, as Skate 3 (its row 49) |
 
 ### Finding a grind
 
@@ -344,6 +345,7 @@ or carries a value that is Skate 3's unless a `load` sets it. `own()` = the play
 | 104 | `skate1_collision_groups_allow` (`src/skater_assembly.cpp`), used in `DeckLab::tick`; own parts there too | Test: `skater_solve_tests`: the table, and a fallen skater on his board, alone and online |
 | 105 | `DeckLab::tick`, `limited` | Test: `skater_solve_tests`, a skater flat on a floor of small triangles |
 | 106 | `DeckLab::tick`, the loop over the body's own pairs | Test: `skater_solve_tests`. The order among the pairs is ours (by number), not that of Skate 1's walk |
+| 127 | `GraphSkater::record_com_to_deck` with the root of the tick before, which `update_roots` works out in the air too | Nothing to change; the frame that Skate 2 keeps (`Skate2BodyFrame`) is for its set only |
 | 57, 69, 70, 71 | `main.cpp`, `skate2_deck(...)` around the set's profile; `skate2_vote` | `!= skate3` |
 | 80 | `SkaterAssembly::take_off_gravity`, called where the skater is placed (`main.cpp`, `physical_leader.hpp`) | |
 | 2, 3 | `main.cpp` `selector.skate2`, `physical_leader.hpp` `selector_.skate2` | `!= skate3` |
