@@ -1095,7 +1095,7 @@ apply_host_overlay always applies them (the save has no own one to match), in th
 another order kept him twice. Its setups carry them; teammates (cac_slot 1 to 4) have no host lines, so they do not get the two rows.
 Playing in an older build loses nothing, Finish there drops them.
 
-**Edit Skater.** Body Mods options 133 / 134 -> menus 41 (135..139) / 42 (140..143) -> the body tattoos' categories and list -> adjust menu 43.
+**Edit Skater.** Body Mods options 136 / 137 -> menus 42 (138..142) / 43 (143..146) -> the body tattoos' categories and list -> adjust menu 44.
 - Per tick: LB / RB .01 rad, left stick size x e^.016, right stick .6 mm. Y = upright on the spot in its default size. A and B go
   back to the list (B says Back: the tattoo stays on, the next pick is another one).
 - Clothes: a face place takes off hat, glasses and a mask over the whole head (a prop); a hand place the top (a long sleeve covers the wrist;
