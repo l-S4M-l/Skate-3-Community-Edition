@@ -22,7 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
-SKATE 2 OFF THE BOARD: THE FALLS OF THE FIRST RIDES FIXED, NOT RIDDEN AGAIN YET (2026-12-25, branch `s12-skate2`, worktree
+SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-physics`, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-physics`; coordinating session; user: "add
+  skate 1 and 2 phyics", then "i mean off board and camera not just like how the game works ... it should be skate 1 game playwise same with skate 2")
+- One choice, Game Settings > Difficulty Settings > Physics (Skate 3 / Skate 2 / Skate 1), one set per map load. A set brings that game's riding, falls, tricks, scoring and camera (Skate 1: Camera
+  Angle Low; High stays Skate 3's) and, on Skate 2, its off board; on Skate 1 nobody gets off. Numbers come from the player's own copy at run time. The entries below are the pieces.
+- CE main e70eb1db is joined (walk-in teleporters, title screen area, locked item cache, Mirrored World: Skate 1's own flicks are turned over with the rest; not ridden together).
+- Build 28696c02: 0 warnings, ctest 291 of 291 with both games' discs (`-E world_query_candidate`), off-board rides as in the next entry.
+- Build 00b93d51, before the off-board fix and Mirrored World: Skate 3 unchanged, stock gate 21 of 21 and five camera rides (6,040 ticks, 0 lines); demos of every set play back bit for bit;
+  12 straight falls on the older sets end normally, where d5127991 closed the game. To repeat on the last build.
+- Closed as no fault of the sets: the ordinary push is weaker than the mongo push (the port and stock too); a standing skater turns on a joint of two road triangles (stock too).
+- Open: jumping over a movable object earns nothing on any set; stock Skate 3's own lean fault (TU3 82BD8D98) waits for the user's word. Left out: Hall of Meat rules, the older games' HUD looks,
+  slow motion, pedestrians, skitching, rumble.
+- The server's rule for the set is on the Rust branch `physics-set` 944aa8c, not proposed to Wispp yet. Not merged into CE main, not pushed.
+SKATE 2 OFF THE BOARD: WORKS IN THE GAME (2026-12-25, branch `s12-skate2`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; user: "if you switch to skate 1 physics on the skate 1 map essentially it should be skate 1 game playwise same with skate 2";
   the coordinating session merges)
 - On the Skate 2 set getting off, standing, walking, running, jumping, landing on the deck, the run-out, moving objects, carrying, throwing and calling back the board are Skate 2's own:
@@ -35,7 +47,9 @@ SKATE 2 OFF THE BOARD: THE FALLS OF THE FIRST RIDES FIXED, NOT RIDDEN AGAIN YET 
   now goes through both stances); a foot on a loose board counted as one on his own (9c0d6c26, no test).
 - The goofy rolling get-off in `foot_check.py` `runout` (request 29) looks like Skate 2's own rule: the board in his hand scrapes a real wall while his foot touches it (INFERRED from the
   log: the contact's normal stays -0.90/0/-0.43 for ticks). `runout2` gets off earlier, meant to be clear of that wall.
-- NOT checked: no ride, no full build and no ctest with these fixes.
+- Second rides (28696c02): build 0 warnings, ctest 291 of 291; 21 of 23 rides without a fall, both stances (get off and on five times standing and five times walking, run, turn, jump, jump on to the
+  board, drop / call back, throw, kerb, run-out, kickout, Y in the air). The other two: `runout` goofy, the wall above; `ledge3` starts in mid-air by mistake and is no test. NOT ridden: stairs, a real
+  ledge, moving an object; nobody has looked at it yet.
 - State: 5a43b94b is merged into `skate1-2-physics` by the coordinating session, which builds, tests and rides it; not pushed.
 EDIT SKATER > OTHER PHYSICS: SKATE 2'S AND SKATE 1'S OWN TRUCKS AND WHEELS (2026-12-25, branch `s12-edit-skater`, merged into `skate1-2-physics`;
   user: "make so in edit skater you have a other physics tab where you can set other options for skate 1 and 2")
@@ -74,14 +88,13 @@ SKATE 2 PHYSICS: SKATE 2'S OWN CAMERA (2026-12-25, branch `s12-data`, worktree `
 - Fixed by those runs (ea5cc9f1): a teleport in the middle of a ride cleared the way out the camera takes at a wall and moved its look-ahead by a tick (the height was reset, which only the first picture needs).
 - **The game could close in a straight fall on skate2** (65c0237c, d5127991, c1acb754): the camera's look-ahead line has no direction when nothing moves sideways, and the wall search threw "Invalid broadphase
   bounds". Fixed with `finite_lines` (`camera_rig.cpp`): a line of the two older cameras that is not a number hits nothing, as in Skate 2 (8264EAC0). Skate 3's path and the shared search are unchanged. The rest of
-  both older cameras was read and run on zeros: no second fault. Compiled alone and run: `skate2_camera_rules` (new `straight_fall`, fails on the old code) and `skate1_camera`. NOT checked yet, the user is
-  playing: full build, ctest, one ride from (564.8, -49.7, 365.0) in San Vanelona on skate2 without `--advance-ticks`.
+  both older cameras was read and run on zeros: no second fault. Compiled alone and run: `skate2_camera_rules` (new `straight_fall`, fails on the old code) and `skate1_camera`. In the game (00b93d51): 12 straight
+  falls of about 1, 3 and 6 m in San Vanelona on both older sets end normally, d5127991 stops there.
 - The stock gate does not look at the camera, so five stock Skate 3 rides did (`--camera-trace 1`): `wipeout_bad_landing`, `clip_long`, `trick_tour` on Low and High,
   `offboard_walk_remount`. CE main 0e7c24f8 against the merged 65c0237c: 6,040 ticks, 0 camera lines differ (as printed, 3 decimals at most). The fix ea5cc9f1 came after; it only runs on skate2.
 - NOT checked: by eye in a running game; `camera_rig_vs_rust` (its private files are not here).
 - To record a demo of a scripted ride leave `--advance-ticks` out: those ticks run before the recording starts and the demo then differs from tick 0.
-- Next: s12-skate2 adds its walking states to `on_foot` in `main.cpp` `camera_tick` (notes folder, `s12-camera-walking.md`).
-- State: `s12-data` up to 38b3e59c is merged in `skate1-2-physics`, the fix for the straight fall is not. Not pushed.
+- State: `s12-data` up to 38b3e59c is merged in `skate1-2-physics`, the fix for the straight fall 6447da8f too. Not pushed.
 SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (2026-12-25, branch `s12-option` from `skate1-2-physics` c5a42b52, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-option`; user: "if you switch to skate 1 physics on the skate 1 map essentially it should be skate 1 game playwise same with skate 2")
 - On an older set the score, the line, the multiplier, repeats and the tricks' names follow that game's own rules; the numbers come from the player's own copy at run time.
@@ -91,12 +104,12 @@ SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (202
 - Checked: `scoring_tests`, `scoring_retail_tests`, `score_feed_tests`, `physics_data_tests`, `skate3_trick_display_name_tests` built alone and passed; `main.cpp` compiles.
 - In the running game (this branch's four changed files linked with the objects of ced70d74): the same ride on each set, Skate 1 "HEELFLIP" 50, Skate 2 "Heelflip " 114 (100 for the trick, the rest for the jump),
   Skate 3 224; the multiplier, the line, a bail (0) and a 1-Up between two players on Skate 1 work.
-- NOT checked for the scoring: no full build, no ctest, no stock gate. The names and what CE feeds the score in play are read, not compared with the real games by running.
+- With the scoring: full build, ctest and stock gate pass (d5127991, 00b93d51). NOT checked: the names and what CE feeds the score in play are read, not compared with the real games by running.
 - FIXED (79d2609f): a pop-up that opens on a later row lit its first row all the same, so the host on Skate 2 could not pick Skate 1 or Skate 3 with the row he saw
   (`ChoicePopup::on_open`; Infinite Rounds, Round Lock and the game list's pop-up too). `mods_builtin` holds the test: it fails on the old code.
 - The option in the running game passes every point (hidden, own profile, local server and test names only): `research/PHYSICS_SET_OPTION.md` "Checked in the running game".
 - Open, on every set: CE gives the score no movable objects, so a jump over a bin earns nothing (Skate 2 and Skate 3 give points for it).
-- State: committed on `s12-option` with `skate1-2-physics` ced70d74 merged in (built since: the changed files alone, no full build); not merged, not pushed.
+- State: committed on `s12-option` with `skate1-2-physics` ced70d74 merged in ; merged into `skate1-2-physics`, not pushed.
 MIRRORED WORLD, A .SCE MOD (2026-12-23, branch `mirror-world` from CE main 0e7c24f8, worktree `.CLAUDE WORKSPACES\skate3-ce-mirror-world`; user:
   "make a mod that inverts the world the player chgaracter is still the same its just up is still up but left and right as switch world wise",
   then "make a sce mod btw")
