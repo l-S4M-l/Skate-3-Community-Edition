@@ -96,6 +96,9 @@ Server side: branch `physics-set` of the Rust port's repository, two commits on 
 merged in (944aa8c), worktree `.CLAUDE WORKSPACES\skate2-physics-set`. Local only, not pushed: the user decides what goes to Wispp. Until a server has it, online stays on
 Skate 3.
 
+The host's pop-up opens on the set in play. Until 2026-12-25 the lit row was the first one all the same (the movie's picker always starts there), so on Skate 2 one step down took
+Skate 2 again and A on the lit "Skate 3" did nothing; corrected in `ChoicePopup::on_open`, for Infinite Rounds, Round Lock and the game list's pop-up too (test in `mods_builtin`).
+
 Test aid: `SKATE3_ONLINE_TEST_PHYSICS_SET=<seconds>:<skate3|skate2|skate1>`, the host's pick that long into a game.
 
 ## Tests
