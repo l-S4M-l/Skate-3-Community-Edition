@@ -136,12 +136,37 @@ Measured 2026-12-25:
 | Carve | **differs**: radius 4.0 against 3.7 m full, 17.1 against 14.8 to 14.9 m at half stick. The port steers with truck tightness 0.3, CE's skater has 0.7; no run was made with the same tightness, so that this is the whole cause is not proven | not known: 4.25 m full, 22.1 m half |
 | Manual | **matches**: 14.92 degrees, held 14.55 s; wobble 1 % larger | **matches** in angle: 14.94 degrees against 15.0 worked out; wobble not known (the formula is what he steers for, the board follows with 0.60 degrees) |
 | Powerslide, 5 s | **matches**: 10.78 m against 10.70 to 10.75 m | not known: 9.96 m, from 7.3 m/s |
-| Drop of 3.2 m | **only close**: 44 against 46 ticks. The port falls freely for 14 ticks before it plans the landing, CE plans it from the first tick (OPEN which one the game does) | not known: 44 ticks |
+| Drop of 3.2 m | **the rule matches** ("When a fall is planned", below): 44 against 46 ticks is the start of the port's own run, not a rule of the game | the rule matches: 44 ticks |
 | Landings across the way he rides | **matches**: six landings, 11 to 73 degrees across, at most 0.2 degrees off | **matches**: up to 71 degrees across, no fall; the formula has none below 9 m/s |
 | Kerb grind | **matches**: 50-50 for 2.05 s in both, 3.15 against 3.13 m/s lost a second; starts at 6.78 against 6.73 m/s. **Only close** in what locks: the set locks 0.5, 0.8 and (as 5-0) 1.4 m beside the kerb, the port 0.5, 0.8 and 1.1 | not known: 50-50 at 0.8 and 1.1 m, 5-0 at 1.4 m, 1.33 s, 2.7 m/s lost a second |
 | Quarter pipe, rolled | **only close**: 1.33 to 1.35 m high against 1.29 to 1.32 m, gains 2.50 to 2.57 against 2.29 to 2.47 m/s; lean and board now right (below) | not known: 0.72 m, gains 1.71 m/s |
 | Quarter pipe, pumped | **only close**: 1.63 to 1.72 m high against 1.63 to 1.68 m, gains 2.89 to 3.19 against 2.89 to 3.43 m/s: three of four rides lie in the port's range | not known: 1.01 m, gains 2.52 m/s |
 | Ollie into the curve | not settled: rides on to 0.90 to 1.53 m against 1.15 to 1.40 m; both scatter (below) | not measured |
+
+**When a fall is planned** (read in the three programs, 2026-12-25). Skate 1, Skate 2, Skate 3 and all three sets here do the same. A fall starts as free fall (state 200).
+Its first tick asks the planner where the paths end, and again every 7 ticks; the answer is read before the state of the next tick is chosen, and if the best path
+ends in 0.25 s or later (`MinTimeForTrajectoryToBeValid`, the same in all three) the fall goes on as a planned one (201). A path that hits nothing counts as -1 s.
+
+| | Skate 1 | Skate 2 | Skate 3 |
+| --- | --- | --- | --- |
+| Asks in the free fall, every 7 ticks | 826889D0 | 82B5B878 | 82D346C0 |
+| Is there an answer, is it late enough | 82695008 | 82B8D120 | 82D68800 |
+| Stored for the choice of the state | 8262FEE0, bit 0x1000 | 82BBD764, bit 0x400 | 82DB56A0, bit 0x400 |
+| 200 to 201 on that bit | 8269D020 | 82BA2178 | 82D8ADE8 |
+
+The port has the same rule. In the middle of its runs it goes from 200 to 201 after 1 tick (twice in the kept runs, as CE does); only the drop, which begins with the
+first tick of its run, takes 15 ticks. INFERRED: its first two questions hit nothing, because its street is not there yet; its own log will show it (not run yet).
+
+**Truck tightness** is the player's own setting in all three games (Create-A-Skater, 0 to 1), and Community Edition's setting is that same one, on every set. Only
+the value it starts with differs, so a skater who never touched it turns wider here on the Skate 1 and Skate 2 sets than in those games:
+
+| | Skate 1 | Skate 2 | Skate 3 |
+| --- | --- | --- | --- |
+| A new skater, a player's entry after a reset | 0.3 (823195A0; the new skater from the source, `be_cac.cpp`) | 0.3 (8249AC1C, 8246B8F4) | 0.7 (8253D4BC) |
+| The player's value goes to the physics | 8241557C | 823866B8 | 82593988 |
+| A skater the game steers | 0.3 (824155B8) | 0.3 (823866F4) | 0.7 (82593640) |
+
+Wheel hardness starts at 0.7 in all three.
 
 No falls: none of the landings, pipe rides or manuals ends in one, in any column, before or after.
 
@@ -380,7 +405,6 @@ Reading aid: the Skate 1 set rolls slower into the pipe and the powerslide becau
 - Skate 1: whether the measured ollie rise, flips, manual time and powerslide are those of the game. They come out of animations, state graphs and rigid
   bodies that the 60 % source cannot run, so there is nothing to hold the numbers of section 4 against.
 - Grind speed loss in m/s: the force is known, the mass that it slows is not worked out.
-- Skate 2 set against the port: the rest of the quarter pipe's height, the 0.05 m/s at the start of a grind, which kerb distance locks, and whether the game
-  plans the landing of a drop from its first tick.
+- Skate 2 set against the port: the rest of the quarter pipe's height, the 0.05 m/s at the start of a grind, and which kerb distance locks.
 - The carve with the port's truck tightness (0.3) on CE's skater: not run.
 - Not measured at all: falls, footplants, reverts, wall rides, stairs, riding fakie, hits by other skaters, online, other maps, and a player's hand on it.
