@@ -628,6 +628,9 @@ public:
     // hall_of_meat / skate do, between turns), so the switch had nothing to switch there (user 2026-12-08: "the press a to start
     // toggle doesnt work in 1 up"). HOST: the host asks for the same ready screen itself.
     bool ready_1up = false;
+    // ... and for a run a round reset (LB + D-pad Up) starts again, as the other games' graphs ask there (user 2026-12-25: "the press a
+    // to start screen on 1ups is broken again"). false only for a played demo recorded before it: its resets have no ready events.
+    bool ready_1up_reset = true;
     // ==== Better Party Play ==== (set before start()) the mod page's Names: player i's name where it is not "" (else "Player N")
     std::array<std::string, 4> names;
     // GO! for main.cpp's countdown HUD: once per removed 3-2-1 (kept back while the 1-Up ready screen holds the run: it shows after A).
@@ -873,10 +876,10 @@ public:
                           std::to_string(round_plan_.rounds_done) + " (Better Party Play)");
         // ==== Better Party Play ==== "Press A to Start" in 1-Up (ready_1up): the ready screen as the other games' graphs ask for it
         // between turns ("Round N / Player N ready!"), here at each run's countdown (the player on show is the one to run, already at
-        // the round's start), every player count, not after a round reset (LB + D-pad Up answers the others' screens too). Asked in
+        // the round's start), every player count, after a round reset too (ready_1up_reset). Asked in
         // the update the countdown starts, after the 3-2-1's removal, so a screen answered at once (TAS) leaves every update as it
         // was; while it is up the graph is not updated (tick's top), so the 3-2-1 or GO!'s hold starts after A.
-        if (ready_1up && better && tweaks::is_1up(*context_) && !fast_reset_ && !runtime_->failed() && runtime_->state() == "countdown" &&
+        if (ready_1up && better && tweaks::is_1up(*context_) && (ready_1up_reset || !fast_reset_) && !runtime_->failed() && runtime_->state() == "countdown" &&
             runtime_->state_entries() != ready_entry_) {
             ready_entry_ = runtime_->state_entries();
             ready_hold_ = true;

@@ -3832,6 +3832,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // by the display. background_fps: the frame cap while another program's window has the focus (0 = no cap of its own).
         bool fullscreen_config=false; // ==== fullscreen ==== config.ini fullscreen (DebugViewerOptions::start_borderless)
         std::optional<bool> vsync_arg,vsync_config;float background_fps=playtest_config::default_background_fps,gpu_limit=100.f;
+        viewer::host::PauseMenuHost::party_flag_overrides().clear(); // the last load's (a demo's): an old party demo kept 1-Up's ready screens off until the game closed
         for (int i = 3; i < argc; ++i) {
             const std::string arg = argv[i];
             // Rendering only: physics stays on the profile's fixed timestep (accumulator below).
@@ -8476,8 +8477,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const bool in_game=online_play::Session::instance().in_game(),free=!in_game||online_free_roaming();
             return (skate_out_of_bounds&&(free||online_roam_hold)?mo::out_of_bounds:0u)|(no_invisible_walls&&free?mo::no_walls:0u)|(no_board_magnetism&&!in_game?mo::no_magnetism:0u);};
         // test aid (HOST): --menu-input "F:padbtn=BACK:3" holds that pad button for N frames as if a pad pressed it, in the places the
-        // game reads the real pad (the pause host's Back / Start / A / B, spectating's B and LB + B). A hidden run has no controller, so it
-        // is the only way to press Back in play or B to stop watching. Buttons: A B X Y BACK START LB RB LB+B.
+        // game reads the real pad (the pause host's Back / Start / A / B, spectating's B and LB + B, Party Play's A and LB + D-pad Up). A
+        // hidden run has no controller, so it is the only way to press Back in play or B to stop watching. Buttons: A B X Y BACK START LB RB LB+B LB+UP.
         WORD test_pad_buttons=0;int test_pad_frames=0;
         // ==== online ==== the round's scene on show (nis_show.hpp: the spot intro's camera, grade and banner): display only, beside
         // the round's own count of the scene; one step per simulation tick of the round (online_show_tick, after each sim_tick).
@@ -16691,7 +16692,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     h.set("party_plus",party_play_plus_on(mod_launcher)?"1":"0");
                     h.set("party_countdown",viewer::host::PauseMenuHost::party_flag("countdown",false)?"1":"0");
                     h.set("party_press_a",viewer::host::PauseMenuHost::party_flag("press_a",true)?"1":"0");
-                    h.set("party_ready_1up",viewer::host::PauseMenuHost::party_flag("ready_1up",true)?"1":"0");} // ==== Better Party Play ==== recorded with the 1-Up ready screen
+                    h.set("party_ready_1up",viewer::host::PauseMenuHost::party_flag("ready_1up",true)?"1":"0"); // ==== Better Party Play ==== recorded with the 1-Up ready screen
+                    h.set("party_ready_1up_reset",viewer::host::PauseMenuHost::party_flag("ready_1up_reset",true)?"1":"0");} // ... after a round reset too
             }
             if(!character_model.empty()){auto text=std::filesystem::path(character_model);text.replace_extension(".profile.txt"); // the skater as built: beside his model
                 std::ostringstream skater_text;{skate3::io::ifstream in(text);skater_text<<in.rdbuf();}h.profile=skater_text.str();}
@@ -19695,6 +19697,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // ==== Better Party Play ==== "Press A to Start" in 1-Up: the host's ready screen before each run (party_play_host.hpp
                     // ready_1up; "ready_1up" = 0 only for a played demo recorded before it, whose file has no ready events there)
                     party->ready_1up=viewer::host::PauseMenuHost::party_flag("press_a",true)&&viewer::host::PauseMenuHost::party_flag("ready_1up",true);
+                    party->ready_1up_reset=viewer::host::PauseMenuHost::party_flag("ready_1up_reset",true); // (the same for a demo recorded before 2026-12-25)
                     if(party->better)party->names=viewer::host::PauseMenuHost::party_names(); // ==== Better Party Play ==== the mod page's Names
                     if(custom_map)party->customs=party_play::custom_games(custom_map->file,custom_map->name); // ==== custom maps ==== its challenge boxes
                     if(std::string_view(party_play_arg).starts_with(viewer::challenge_packs::kPrefix)) // ==== custom challenges ==== a pack's game
@@ -19946,7 +19949,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         const std::string ready_name=party->better&&ready_player>=0&&ready_player<4?party->names[static_cast<std::size_t>(ready_player)]:std::string();
                         menu->open_party_start(ctx.results.press_a_player,ctx.results.press_a_round,ready_name);party_shot("ready",30);
                         std::cout<<"PARTY_PLAY ready screen: round "<<ctx.results.press_a_round<<", player "<<ctx.results.press_a_player<<'\n';}
-                    const WORD pad=pad_state.Gamepad.wButtons;const auto edge=[&](WORD bit){return (pad&bit)&&!(party_buttons&bit);};
+                    const WORD pad=static_cast<WORD>(pad_state.Gamepad.wButtons|(test_pad_frames>0?test_pad_buttons:0));const auto edge=[&](WORD bit){return (pad&bit)&&!(party_buttons&bit);};
                     std::optional<assets::FeInput> party_in;
                     // ==== Better Party Play ==== LB + D-pad Up resets the round (the session marker's Go To Marker in a party round)
                     const bool party_lb=(pad&XINPUT_GAMEPAD_LEFT_SHOULDER)!=0,party_reset_combo=party_lb&&edge(XINPUT_GAMEPAD_DPAD_UP);
@@ -21208,7 +21211,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             static const std::map<std::string,WORD,std::less<>> buttons{{"A",XINPUT_GAMEPAD_A},{"B",XINPUT_GAMEPAD_B},{"X",XINPUT_GAMEPAD_X},{"Y",XINPUT_GAMEPAD_Y},
                                 {"BACK",XINPUT_GAMEPAD_BACK},{"START",XINPUT_GAMEPAD_START},{"LB",XINPUT_GAMEPAD_LEFT_SHOULDER},{"RB",XINPUT_GAMEPAD_RIGHT_SHOULDER},
                                 {"UP",XINPUT_GAMEPAD_DPAD_UP},{"DOWN",XINPUT_GAMEPAD_DPAD_DOWN},{"LEFT",XINPUT_GAMEPAD_DPAD_LEFT},{"RIGHT",XINPUT_GAMEPAD_DPAD_RIGHT},
-                                {"LB+B",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_B)},{"LB+X",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_X)}};
+                                {"LB+UP",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_DPAD_UP)},{"LB+B",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_B)},{"LB+X",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_X)}};
                             if(const auto b=buttons.find(name);b!=buttons.end()){test_pad_buttons=b->second;test_pad_frames=colon_at==std::string::npos?3:std::max(1,std::atoi(spec.c_str()+colon_at+1));
                                 std::cout<<"MENU_INPUT "<<viewer.presented_frames()<<" pad button "<<name<<" held "<<test_pad_frames<<" frames\n";}
                             else std::cout<<"MENU_INPUT padbtn: no button "<<name<<'\n';}
@@ -27293,8 +27296,9 @@ static int demo_launch(std::vector<std::string>& arguments){
         if(const auto* plus=header.setting("party_plus"))arguments.insert(arguments.end(),{"--mod",std::string("party-play-plus=")+(*plus=="1"?"on":"off")});
         for(const char* key:{"countdown","press_a"})if(const auto* v=header.setting(std::string("party_")+key))arguments.insert(arguments.end(),{"--party-flag",std::string(key)+"="+*v});
         // ==== Better Party Play ==== a party recorded before the 1-Up ready screen (2026-12-08) has no ready events in its 1-Ups: none asked
-        const auto* ready_1up=header.setting("party_ready_1up");
-        arguments.insert(arguments.end(),{"--party-flag",std::string("ready_1up=")+(ready_1up?*ready_1up:std::string("0"))});
+        // ... or before the one after a round reset (2026-12-25)
+        for(const char* key:{"ready_1up","ready_1up_reset"}){const auto* v=header.setting(std::string("party_")+key);
+            arguments.insert(arguments.end(),{"--party-flag",std::string(key)+"="+(v?*v:std::string("0"))});}
     }
     std::cout<<"DEMO launch: "<<*file<<" (recorded by build "<<header.build<<"): map "<<map.string()<<", "<<header.physics<<", spawn "
              <<(header.spawn.empty()?"the map's":header.spawn)<<(header.yaw.empty()?"":" heading "+header.yaw)<<'\n';
@@ -27813,7 +27817,7 @@ static int deck_viewer_main(int argc,char** argv){
         arguments.erase(std::remove(arguments.begin()+3,arguments.end(),std::string("--spawn-teleport")),arguments.end()); // ==== teleport-respawn ==== once per walk-in arrival
         // ==== demo files ==== a recording or a playback belongs to the load it was started with: no other load takes its arguments along
         for(std::size_t i=3;i<arguments.size();){const auto& a=arguments[i];
-            if(a=="--demo-record"||a=="--demo-play"||a=="--demo-verify"||a=="--demo-start-at")arguments.erase(arguments.begin()+static_cast<std::ptrdiff_t>(i),arguments.begin()+static_cast<std::ptrdiff_t>(std::min(arguments.size(),i+2)));
+            if(a=="--demo-record"||a=="--demo-play"||a=="--demo-verify"||a=="--demo-start-at"||a=="--party-flag")arguments.erase(arguments.begin()+static_cast<std::ptrdiff_t>(i),arguments.begin()+static_cast<std::ptrdiff_t>(std::min(arguments.size(),i+2)));
             else if(a=="--no-living-world")arguments.erase(arguments.begin()+static_cast<std::ptrdiff_t>(i));else ++i;}
         // ==== Better Party Play ==== Edit Skater from the party's pause menu keeps the party arguments in the ones saved for the way back
         if(!arrival->party_play&&!(arrival->scene&&arrival->cas))for(std::size_t i=3;i+1<arguments.size();){if(arguments[i]=="--party-play"||arguments[i]=="--party-physics"||arguments[i]=="--party-round"||arguments[i]=="--party-cutscenes")arguments.erase(arguments.begin()+i,arguments.begin()+i+2);else ++i;} // ==== Party Play ==== only a party arrival runs the rounds
