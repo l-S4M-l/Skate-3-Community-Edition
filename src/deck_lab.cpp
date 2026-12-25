@@ -307,7 +307,7 @@ void DeckLab::tick(const CollisionWorld& world){
     // AddSkaterBody(skeleton, 4, 0) at 82BE50A8); the worker 8277C5D8 walks a job's SerialisedAssemblies (6032 bytes) upwards. Only a
     // rebuilt board body (Skateboard::Reload 82C01C80 -> 82C01E68: deleted and built again; I: reached from ReloadSkateboard, IPhysical
     // +0x88, 82DB9038) would put the board after the skeleton; that caller is NOT FOUND and the port never rebuilds the board's body.
-    const bool limited=online_||profile_.skate1_solver; // ==== skate 1 physics ==== 82634420, 82634700: 80 for the board and 80 for the body, alone in a game too
+    const bool limited=profile_.skate1_solver||(online_&&!profile_.skate2_solver); // ==== skate 1 physics ==== 82634420, 82634700: 80 for the board and 80 for the body, alone in a game too
     TempContactBuffer buffer;buffer.capacity=limited?80u:std::numeric_limits<std::uint32_t>::max(); // ==== online physics ==== 80 (827642D8)
     buffer.distance_squared_threshold=u(-1.f);buffer.allow_flush=1;buffer.deferred_reduction=profile_.thins_ground_contacts?1:0;
     std::uint64_t board_raw_rows=0,skater_raw_rows=0; // ==== DMO physics ==== SKATE3_GROUND_ROWS diagnostic: rows into the job's buffer before the reduction
@@ -371,16 +371,19 @@ void DeckLab::tick(const CollisionWorld& world){
             const ContactMaterialWords material{o.gt(ma.static_friction,mb.static_friction)?ma.static_friction:mb.static_friction,o.gt(ma.dynamic_friction,mb.dynamic_friction)?ma.dynamic_friction:mb.dynamic_friction,o.gt(mb.restitution,ma.restitution)?ma.restitution:mb.restitution};
             for(unsigned n=0;n<result.native_return;++n){const auto contact=generate_world_contact_candidate(load(record.words,12+8*n),load(record.words,16+8*n),load(record.words,8),input_of(ia),input_of(ib),material,0,q.feature,profile_.skate1_solver);sink(std::span(&contact,1));}
         };
-        const auto groups_allow=[&](unsigned a,unsigned b){return profile_.skate1_solver?skate1_collision_groups_allow(a,b,online_):native_collision_groups_allow(a,b,online_);};
+        const auto groups_allow=[&](unsigned a,unsigned b){if(profile_.skate2_solver&&online_)return false;return profile_.skate1_solver?skate1_collision_groups_allow(a,b,online_):native_collision_groups_allow(a,b,online_);};
         // Normal riding assembly groups4/5 exclude all own-board/skater pairs.
         // Keep the gate before narrowphase; posture/IK owns the deck relation.
         // The wipeout's board group 7 and ragdoll group 6 / 7 collide.
         // ==== offboard: 8277A6C0 then culls each primitive pair with the skater part's Part92 group (equal to the
         // assembly group outside the Biped policy) ====
-        if(groups_allow(board_group_,skater_->assembly_group))for(std::size_t a=0;a<gps.size();++a)for(unsigned b=0;b<26;++b)if(skater_->collision_enabled(b)&&groups_allow(board_group_,skater_->pair_group(b)))pair(gps[a],actor_gps[b],bindings[a],actor_base+b,moving[a].material,skater_->material(b));
+        // ==== skate 2 physics ==== 82653370..826533AC: two volumes are only tried on each other when their boxes (826514C8, the ground's) meet
+        std::array<std::pair<Vec3,Vec3>,26> reach{};if(profile_.skate2_solver)for(unsigned b=0;b<26;++b){const auto box=swept_volume_box(actor_gps[b],skater_->state.parts[b].body,q,false);reach[b]={xyz(box.minimum),xyz(box.maximum)};}
+        const auto in_reach=[&](unsigned b,Vec3 low,Vec3 high){return !profile_.skate2_solver||boxes_meet(reach[b],low,high);};
+        if(groups_allow(board_group_,skater_->assembly_group))for(std::size_t a=0;a<gps.size();++a)for(unsigned b=0;b<26;++b)if(skater_->collision_enabled(b)&&groups_allow(board_group_,skater_->pair_group(b))&&in_reach(b,xyz(moving[a].query_box.minimum),xyz(moving[a].query_box.maximum)))pair(gps[a],actor_gps[b],bindings[a],actor_base+b,moving[a].material,skater_->material(b));
         // Native publication is directed; do not coalesce symmetric pairs.
         // ==== skate 1 physics ==== 82681750, 82681C60 have no network test: the body's own parts collide online too. 82B46BF8: each pair once, the lower part first
-        for(unsigned a=0;a<26;++a)for(unsigned b=0;b<26;++b)if((profile_.skate1_solver?a<b:a!=b&&!online_)&&!skater_->self_culling[a][b]&&skater_->collision_enabled(a)&&skater_->collision_enabled(b))pair(actor_gps[a],actor_gps[b],actor_base+a,actor_base+b,skater_->material(a),skater_->material(b));
+        for(unsigned a=0;a<26;++a)for(unsigned b=0;b<26;++b)if((profile_.skate1_solver?a<b:a!=b&&!online_)&&!skater_->self_culling[a][b]&&skater_->collision_enabled(a)&&skater_->collision_enabled(b)&&in_reach(a,reach[b].first,reach[b].second))pair(actor_gps[a],actor_gps[b],actor_base+a,actor_base+b,skater_->material(a),skater_->material(b));
         // ==== living world ==== the board volumes and the skater parts against the external capsules (gated by the
         // native group table; the board volume's world query box, each part's bounds plus the separation)
         if(!external_.empty()){std::array<std::pair<Vec3,Vec3>,26> part_boxes{};

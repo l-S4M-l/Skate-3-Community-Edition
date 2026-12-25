@@ -32,15 +32,20 @@ SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (202
 - NOT checked for the scoring: no full build, no ctest, no stock gate, no game run. The names and what CE feeds the score in play are read, not compared by running.
 - The option in the running game (exe of b5eac86a, without the scoring; hidden, own profile, local server only): the row, the reload at the same spot, the restart and missing
   files pass; so do a tournament (back to Skate 3 for both players), an older server (0.3.9: everybody on Skate 3) and the statistics (nothing written on Skate 1).
-- NOT run yet (waiting for a free game slot): three picks in one session with a late joiner, a player without the files, Party Play's end, the PB book on Skate 1.
+- NOT run yet: Party Play's end (one game, queued); three picks in one session with a late joiner, a player without the files, the PB book on Skate 1 (two games each, wait
+  for the coordinating session to keep both slots free).
 - Open, on every set: CE gives the score no movable objects, so a jump over a bin earns nothing (Skate 2 and Skate 3 give points for it).
 - State: committed on `s12-option`, not merged, not pushed.
-SKATE 2 PHYSICS: THE SKATER LEANED INTO WALLS TOO LATE; CORRECTED, NOT BUILT (2026-12-24, branch `s12-skate2`, worktree
+SKATE 2 PHYSICS: THE LEAN INTO WALLS CORRECTED, SKATE 2'S OWN RULES ONLINE; NOT RIDDEN YET (2026-12-24, branch `s12-skate2`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; user: "add skate 1 and 2 phyics make no mistakes"; the coordinating session merges)
 - Cause of the higher quarter pipe (1.53 against the port's 1.43 m): not the pump. How far the body is from the board was turned with the board, Skate 2 turns it with the
   skater's own frame (829A0380, 8298EDD4). `research/SKATE2_PHYSICS.md` row 49 and section 5. Only the Skate 2 set changes.
 - Checked: `graph_skater.cpp` compiles with the project's flags; the new test function run alone on the real data (20.9 degrees by the skater's frame, 10.1 by the board's).
-- NOT checked: no build, no ctest, no stock gate, no game run (the user was playing). Next: those, then `measure.py` on skate2 for `pipe`, `pipe-pump`, `push`, `grind-0.5`.
+- That part is merged (5d8da675, in `skate1-2-physics` 7d6e2149: built there, ctest 282 of 282 by the coordinating session). NOT ridden yet: all 24 runs of `measure.py` on skate2
+  are queued beside the user's game (`CE_RUN_WHILE_PLAYING=1`), because slides, reverts and landings read the same value.
+- New: online no two bodies touch on Skate 2's physics and the ground's contacts have no limit (rows 50, 51); two parts of a fallen body are only tried on each other when their
+  boxes meet (section 4, point 6). `DeckProfile::skate2_solver`; Skate 3 and Skate 1 unchanged. Checked: `skater_solve_tests`
+  compiled alone and passed (12,161 checks). NOT checked: no full build (so `main.cpp`, one line, is not compiled), no ctest, no fall and no online game ridden.
 - Open: one press of the push gains 0.12 m/s more than the port in its last two ticks (section 5, "One press"). Stock Skate 3 has the same fault as row 49 (section 4, point 5):
   not touched, the user decides.
 - State: committed on `s12-skate2`, not merged, not pushed.
