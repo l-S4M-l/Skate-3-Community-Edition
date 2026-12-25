@@ -234,6 +234,9 @@ std::optional<ExtraCondition> parse_extra_condition(const graph::Attributes& a) 
     if (name == "IsInLocomotion") return leaf::IsInLocomotion{};
     if (name == "DisableDismount") return leaf::DisableDismount{};
     if (name == "TimeToLand") return leaf::TimeToLand{graph::parse_numeric_condition(a)};
+    if (name == "OBTimeToLand") return leaf::OffBoardTimeToLand{graph::parse_numeric_condition(a)};
+    if (name == "PhysicsWantsRunout") return leaf::WantsRunout{};
+    if (auto walk = motion::skate2_walk::parse_condition(a)) return *walk;
     return std::nullopt;
 }
 
@@ -275,11 +278,20 @@ bool evaluate(const ExtraCondition& condition, const ExtraConditionInputs& in, c
                 if (!in.is_tricking) fail("IsTricking requires actual MotionGraph flag27");
                 return *in.is_tricking;
             },
-            [&](const leaf::IsInLocomotion&) { return false; },
+            [&](const leaf::IsInLocomotion&) { return in.gameplay_conditions && in.gameplay_conditions->skate2_walking; },
             [&](const leaf::DisableDismount&) { return dismount_disabled(in.push_brake); },
             [&](const leaf::TimeToLand& c) {
                 if (!in.gameplay_conditions) fail("ActionGraph TimeToLand requires actual physical condition outputs");
                 return in.gameplay_conditions->time_to_land_valid && c.numeric.matches(in.gameplay_conditions->time_to_land);
+            },
+            [&](const leaf::OffBoardTimeToLand& c) {
+                if (!in.gameplay_conditions) fail("ActionGraph OBTimeToLand requires actual physical condition outputs");
+                return c.numeric.matches(in.gameplay_conditions->offboard_time_to_land);
+            },
+            [&](const leaf::WantsRunout&) { return in.gameplay_conditions && in.gameplay_conditions->wants_runout; },
+            [&](const motion::skate2_walk::Condition& c) {
+                if (c.ask != motion::skate2_walk::Ask::DoneAirDismount) return in.walker && in.walker->ask(c.ask, c.foot);
+                return !animation_attribute(in.animation_attributes, encode_name("OB_AirDismounting"), -1, {});
             },
         },
         condition);

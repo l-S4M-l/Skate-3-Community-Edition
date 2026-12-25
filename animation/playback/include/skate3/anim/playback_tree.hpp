@@ -226,6 +226,42 @@ struct SelectionSpace {
 };
 float selection_distance(std::span<const SelectionParameter>, std::span<const float> values, std::span<const float> candidate);
 
+// ==== skate 1 / 2 physics ==== Andale types 9 and 10, which only Skate 2's off-board bank uses (research/SKATE2_PHYSICS.md section 6).
+// Type 9 SequenceNode: children one after another, round and round; the next one starts under the end of the current one. Children are
+// addressed by index (SettableAttribute::sequence_id, AnimationAttribute::sequence_id). The code is the same in both games.
+struct SequenceNode {
+    std::vector<PlaybackTree> children; // two or more
+    std::vector<bool> enabled;          // false = skipped once (attribute SequenceSkip)
+    std::size_t selected, next{};
+    std::size_t window;                 // children from the selected one on that take and give attributes
+    float speed{1.f};
+    bool initialized{}, transitioning{};
+    SequenceNode(std::vector<PlaybackTree> children, std::size_t window, std::size_t start);
+    void set_speed(float speed);
+    void advance(float dt, float phase, AdvanceResult&);
+    bool set_attributes(std::span<const SettableAttribute>);
+    std::vector<AnimationAttribute> attributes() const;
+    bool evaluate(const Evaluation&, bool enabled, std::vector<PoseCommand>&);
+private:
+    void move_next();
+    float overlap_frame() const; // one source frame at this speed
+};
+// Type 10 SelectorNode: plays the child whose attribute was set last; a value above 0 blends to it in that many seconds.
+struct SelectorNode {
+    std::vector<PlaybackTree> children;
+    std::vector<AttributeName> names;
+    std::size_t selected;
+    std::optional<std::size_t> next;
+    float elapsed{}, seconds{};
+    bool transitioning{};
+    SelectorNode(std::vector<PlaybackTree> children, std::vector<AttributeName> names, std::size_t start);
+    void advance(float dt, float phase, AdvanceResult&);
+    bool set_attributes(std::span<const SettableAttribute>);
+    std::vector<AnimationAttribute> attributes(std::uint32_t mask) const;
+    bool query_attribute(const AttributeName&, std::uint32_t mask, AnimationAttribute& output) const;
+    bool evaluate(const Evaluation&, bool enabled, std::vector<PoseCommand>&);
+};
+
 // TU3 Sequence 82B95C18 and Blend 82B96058/82B961F8/82B963D8.
 struct PlaybackTransition {
     TreeBox from, to;
@@ -258,7 +294,7 @@ struct ClipNode {
 };
 
 struct PlaybackTree {
-    std::variant<ClipNode, PhaseBlend, BlendSpace, SelectionSpace, PlaybackTransition, BindPose> node;
+    std::variant<ClipNode, PhaseBlend, BlendSpace, SelectionSpace, PlaybackTransition, BindPose, SequenceNode, SelectorNode> node;
     float length() const;
     float time() const;
     void set_time(float time);

@@ -385,6 +385,7 @@ struct Owner {
     Prediction prediction;
     wo::SkeletonController controller;
     bool is_ragdoll{}, partial_ragdoll{}; // SkeletonCollisionMode
+    bool foot_hit_board{};                // ==== skate 1 / 2 physics ==== Skate 2's set only: ankle or toe against the board this tick
     bool board_wiping_out{};          // GamePhysics board_wiping_out
     ComLift com_lift;                 // Skeleton15824 / 15888 while the wipeout skeleton owns them
     std::optional<Frame> skate_root;  // Skeleton15760 (the previous movement branch's root)
@@ -727,7 +728,12 @@ inline void observe_contacts(Owner& o, const research::SkaterAssembly& actor, co
         if (const auto k = pool(id)) { const auto& b = solved.pool_bodies[*k]; return fb::ContactBody{b[35], rf::bits(b[31]), body_v4(b, 8)}; } // ==== DMO physics ====
         return fb::ContactBody{1u, 0.f, {}}; // the static world
     };
+    o.foot_hit_board = false;
     for (const auto& spy : spies) {
+        if (o.s.skate2 && !o.s.skate1 && (spy.body_a < 7 || spy.body_b < 7)) { // ==== skate 1 / 2 physics ==== S2 8298B390: a foot on the board
+            const std::size_t part = std::size_t{std::max(spy.body_a, spy.body_b)} - solved.actor_base;
+            if (part == 15 || part == 16 || part == 19 || part == 20) o.foot_hit_board = true;
+        }
         // own board / self contacts are not observed; the world, the living-world capsules and the DMOs are
         if (spy.body_a != solved.world_id && spy.body_b != solved.world_id && !external(spy.body_a) && !external(spy.body_b) && !pool(spy.body_a) && !pool(spy.body_b)) continue;
         for (const bool side_a : {true, false}) {
@@ -788,6 +794,10 @@ inline void observe_contacts(Owner& o, const research::SkaterAssembly& actor, co
     o.pose_errors.update(pose, in.animation_to_world, in.drive_frames);
     const auto response = o.partial_ragdoll ? o.pose_errors.partial_response() : o.pose_errors.normal_response(o.feedback, in.ground_normal_1216);
     o.collision_pose_error = response.impulse;
+    if (o.s.skate2 && !o.s.skate1 && o.partial_ragdoll) { // ==== skate 1 / 2 physics ==== S2 82996000: the capsule round his middle, half as high
+        o.collision_pose_error = rf::sub(pose[0][3], frame_of(actor.drives.targets[1].requested)[3]);
+        o.collision_pose_error[1] *= 0.5f;
+    }
     o.collision_maximum_error = response.maximum_error;
     o.collision_extra_errors = response.extra; // ==== offboard ====
 }

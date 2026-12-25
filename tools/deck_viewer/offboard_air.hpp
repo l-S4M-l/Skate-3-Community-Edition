@@ -2202,6 +2202,9 @@ struct Manager {
     bool hippy_hurdling_260{};
     bool publish_moving_contact_261{};
     bool pending_262{};
+    // ==== skate 1 / 2 physics ==== Skate 2's way: something on the path is in the way until the look says otherwise, he looks once, and
+    // he hurdles nothing that moves (82B9BC78, 82B9BEB8, 82B9BA20). Not touched by reset.
+    bool skate2{};
 
     // 82D78B28: notably does NOT clear proposed 96 or outstanding query 262.
     void reset() {
@@ -2274,9 +2277,9 @@ struct Manager {
     // .3, duration = time, start / end error .5. Pending is NOT changed here.
     QueryRequest prepare_query(const Input& p, const Vector& position, float time) {
         using namespace air_detail::wm;
-        const Vector target = add(madd(p.board_velocity_400, time, p.board_position_112), Vector{0.f, air_detail::f32(0x3e4cccceu), 0.f, 0.f});
-        blocked_258 = false;
-        obstruction_height_240 = target[1] + -0.1f;
+        const Vector target = add(madd(p.board_velocity_400, time, p.board_position_112), Vector{0.f, skate2 ? 0.4f : air_detail::f32(0x3e4cccceu), 0.f, 0.f});
+        blocked_258 = skate2;
+        obstruction_height_240 = target[1] + (skate2 ? 0.1f : -0.1f);
         return QueryRequest{
             Trajectory{position, sub(scale(sub(target, position), reciprocal(time)), scale(scale(GRAVITY, 0.5f), time)), GRAVITY, time}, 0.3f, 0.5f,
             0.5f};
@@ -2336,11 +2339,14 @@ struct Manager {
         }
         const Vector position = trajectory_32.position_at(elapsed_160);
         const Vector velocity = trajectory_32.velocity_at(elapsed_160);
-        can_land_256 = !(p.mode_2540 == 6 || p.mode_2540 == 9 || p.mode_2540 == 12);
+        can_land_256 = skate2 || !(p.mode_2540 == 6 || p.mode_2540 == 9 || p.mode_2540 == 12);
         consider_board(p, settings, position, velocity);
         // Native query decision precedes the final error / possession / upright gate.
         std::optional<QueryRequest> query;
-        if (!pending_262 && !tested_259 && can_land_256) query = prepare_query(p, position, time_to_land_244);
+        if (!pending_262 && !tested_259 && can_land_256) {
+            query = prepare_query(p, position, time_to_land_244);
+            if (skate2) tested_259 = true;
+        }
         can_land_256 = length(ik_offset_176) < deck_alignment_limit(p) && (force_257 || (p.flags_2480 & 0x8000u) == 0) &&
                        p.board_up_80[1] > settings.deck_min_uprightness;
         const float landing_time = time_to_land_244 + elapsed_160;
@@ -2383,6 +2389,11 @@ private:
     template <class HippyVelocity>
     void sync_completed(const std::optional<QueryResult>& hit, const SyncInput& input, HippyVelocity& hippy_velocity) {
         using namespace air_detail::wm;
+        if (skate2) {
+            blocked_258 = hit && hit->contact_position[1] > obstruction_height_240;
+            pending_262 = false;
+            return;
+        }
         if (hit) {
             // 82D79B9C uses strict less-than: equality is an obstruction.
             if (hit->contact_position[1] < obstruction_height_240) {
@@ -2760,8 +2771,9 @@ inline Frame skate_root(const Frame& old, const Vector& physical_com, std::uint3
     return {old[2], old[0], old[1], position};
 }
 // 82BE0858. Packet trajectory reset is performed by the owning host before this.
+// `upright` false (==== skate 1 / 2 physics ==== S2 829936B8, a fall that goes wrong): he keeps his lean.
 inline void update_root(reference::SkeletonRootFrames& roots, const Vector& com, const Vector& local_com, float spin,
-                        std::optional<std::uint32_t> revert_frames, bool reversed) {
+                        std::optional<std::uint32_t> revert_frames, bool reversed, bool upright = true) {
     using namespace air_detail::wm;
     roots.initialize_heading = true;
     float angle = spin;
@@ -2776,7 +2788,7 @@ inline void update_root(reference::SkeletonRootFrames& roots, const Vector& com,
     // 82BE0CC0: world-up correction with two independent degeneracy tests.
     constexpr Vector up{0.f, 1.f, 0.f, 0.f};
     const Vector deviation = cross(frame[1], up);
-    if (dot(deviation, deviation) > air_detail::f32(0x37800000u)) {
+    if (upright && dot(deviation, deviation) > air_detail::f32(0x37800000u)) {
         Vector right = cross(up, frame[2]);
         const float sq = dot(right, right);
         if (sq > air_detail::f32(0x37800000u)) {
@@ -3364,15 +3376,16 @@ struct SkeletonPlacement {
     Frame skate_root{};
     Frame target{};
 };
-inline SkeletonPlacement skeleton_prepare(const Runtime& runtime, reference::SkeletonRootFrames& roots, const Vector& position,
+inline SkeletonPlacement skeleton_prepare(const skeleton_landing_on_board::Settings& settings, float spin, reference::SkeletonRootFrames& roots,
+                                          const Vector& position,
                                           const Vector& physical_com, const Vector& local_com_10960, std::uint32_t flags_2476,
                                           std::uint32_t flags_2480, float ground_y_880, std::optional<std::uint32_t> revert_frames,
-                                          const Frame& drive_frame_0, std::uint32_t& flags_2468) {
+                                          const Frame& drive_frame_0, std::uint32_t& flags_2468, bool upright = true) {
     SkeletonPlacement out;
     const Frame old = roots.animation_to_world;
     roots.initialize_heading = true;
-    out.skate_root = skeleton_landing_on_board::skate_root(old, physical_com, flags_2480, ground_y_880, runtime.root_settings);
-    skeleton_landing_on_board::update_root(roots, position, local_com_10960, runtime.state.applied_spin, revert_frames, (flags_2476 & 4u) != 0);
+    out.skate_root = skeleton_landing_on_board::skate_root(old, physical_com, flags_2480, ground_y_880, settings);
+    skeleton_landing_on_board::update_root(roots, position, local_com_10960, spin, revert_frames, (flags_2476 & 4u) != 0, upright);
     out.target = reference::compose_affine(roots.animation_to_world, drive_frame_0);
     flags_2468 |= 0x80000u;
     return out;

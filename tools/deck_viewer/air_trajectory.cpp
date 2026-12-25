@@ -909,6 +909,18 @@ std::vector<std::array<V4, 3>> TrajectoryWorld::nearby(const V4& center, float r
     }
     return out;
 }
+std::vector<TrajectoryWorld::SurfaceTriangle> TrajectoryWorld::within(const V4& minimum, const V4& maximum, std::size_t most) const {
+    std::vector<SurfaceTriangle> out;
+    const auto& triangles = world_->asset().triangles;
+    for (const std::uint32_t index : world_->query_bounds({minimum[0], minimum[1], minimum[2]}, {maximum[0], maximum[1], maximum[2]})) {
+        const auto p = points(triangles[index]);
+        const std::array<V4, 3> vertices{lanes(p[0]), lanes(p[1]), lanes(p[2])};
+        if (!triangle_box(vertices, minimum, maximum)) continue;
+        out.push_back({vertices, triangles[index].surface});
+        if (out.size() == most) break;
+    }
+    return out;
+}
 QueryResult TrajectoryWorld::query(const QueryRequest& request) const {
     return query_trajectory(
         request, [this](const V4& s, const V4& e, float r) { return line(s, e, r); },
@@ -1379,9 +1391,10 @@ void PhysicsAirTrajectory::enter(const PhysicsAirFrame& frame) {
     use_centre_of_mass_velocity_ = use_com;
     if (use_com) {
         V4 velocity = frame.trajectory_velocity_608;
-        if (frame.previous_physics_state_2504 == 500) velocity[1] = fmin_rs(velocity[1] * word(0x3f266666u), 3.f);
+        if (frame.previous_physics_state_2504 == 500 && !frame.skate2) velocity[1] = fmin_rs(velocity[1] * word(0x3f266666u), 3.f);
         if (frame.frames_since_jump_correction_2576 < 12)
             velocity = calculate_velocity_from_jump(frame, frame.frames_since_jump_correction_2576);
+        if (frame.mount) velocity = *frame.mount; // ==== skate 1 / 2 physics ==== S2 82B5B41C
         centre_of_mass_trajectory_ = ComTrajectory{frame.trajectory_position_592, velocity, com_acceleration(), -1.f};
     }
 }

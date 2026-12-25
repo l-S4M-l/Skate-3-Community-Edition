@@ -83,9 +83,10 @@ public:
     // Binding::instantiate_operations(MotionFactory), bind condition states
     // (motion_conditions.rs bind_states), allocate one Instance per runtime
     // behaviour and build the capability report. `metadata` backs the stock
-    // tree factory (and the clip queries of later families).
+    // tree factory (and the clip queries of later families); `trees` replaces
+    // that factory (Skate 2's off-board clips are in no Skate 3 bank).
     static MotionHost from_graph(const graph::LoadedGraph& graph, MotionSettings settings,
-                                 std::shared_ptr<const AnimationMetadata> metadata, PlaybackContext playback_context);
+                                 std::shared_ptr<const AnimationMetadata> metadata, PlaybackContext playback_context, TreeFactory trees = {});
 
     // ---------------------------------------------------------------- per tick
     // ActionGraph -> MotionGraph handover (accept_action_graph): clears the
@@ -131,6 +132,7 @@ public:
     // "TimeToLand less 0.525 / 0.8" no longer catch the board for the player near the ground; letting the stick go (the hold intent
     // gone) catches it. False = TU3.
     bool host_manual_catch{};
+    skate2_walk::Walker* walker{}; // ==== skate 1 / 2 physics ==== the owner's; Skate 2's set only
     std::optional<bool> manual_exit;
     // Completed Skeleton PhysOut 536/540, native yaw-then-pitch order.
     std::optional<std::array<float, 2>> deck_yaw_pitch;

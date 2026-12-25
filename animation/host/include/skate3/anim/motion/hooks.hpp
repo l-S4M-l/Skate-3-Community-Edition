@@ -3,6 +3,7 @@
 // stock controller between exiting End and entering Begin callbacks.
 // RECOVERED per reference.
 #include "skate3/anim/motion/common.hpp"
+#include "skate3/anim/motion/skate2_walk.hpp"
 #include <variant>
 
 namespace skate3::anim::motion::hooks {
@@ -26,7 +27,7 @@ struct GrabSlide {
     bool right{};
     bool operator==(const GrabSlide&) const = default;
 };
-using MotionHook = std::variant<Override, MongoPushToAntic, GrabSlide>;
+using MotionHook = std::variant<Override, MongoPushToAntic, GrabSlide, skate2_walk::Hook>;
 // GrabSlide / OverideNextAnimTransitionHook / MongoPushToAntic (untrimmed name).
 std::optional<MotionHook> parse(const graph::Attributes& a);
 

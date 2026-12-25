@@ -22,6 +22,17 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 2 OFF THE BOARD: ALL OF IT WRITTEN, NO FULL BUILD YET AND NOT RIDDEN (2026-12-25, branch `s12-skate2`, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; user: "if you switch to skate 1 physics on the skate 1 map essentially it should be skate 1 game playwise same with skate 2";
+  the coordinating session merges)
+- On the Skate 2 set getting off, standing, walking, running, jumping, landing on the deck, the run-out, moving objects, carrying, throwing and calling back the board are Skate 2's own:
+  its graph, its clips, its numbers from the player's copy, its rules in `tools/deck_viewer/skate2_offboard_*.hpp`. Skate 3 and Skate 1 keep Skate 3's.
+- `research/SKATE2_PHYSICS.md`, the plan and steps 1 to 6b: every difference with its address, how it was proven, what is open. 456b44c4 (landing on the deck) only works together with dad4410c.
+- Checked: each rule beside Skate 2's machine code on 10,000 to 40,000 made-up cases; `skate2_offboard_tests`; `skate2_on_foot_tests` with the real graphs and clips, from getting off to
+  calling the board back; Skate 3's board beside its recorded trace (112,577 records, no difference); `main.cpp` compiles. In a trial merge with `skate1-2-physics` db82454d too, where the on-foot, graph, rule and object tests also pass.
+- NOT checked: no full build, no ctest, no stock gate, no ride. First look at getting on with the board in his hand (0.2 m / 25 degrees, else he falls) and at jumping off a real ledge.
+- `skate1-2-physics` db82454d is merged in, with the three lines of `camera_tick` that Skate 2's camera needs (checked by its author against Skate 2's code).
+- State: committed on `s12-skate2`, not merged into another branch, not pushed.
 EDIT SKATER > OTHER PHYSICS: SKATE 2'S AND SKATE 1'S OWN TRUCKS AND WHEELS (2026-12-25, branch `s12-edit-skater`, merged into `skate1-2-physics`;
   user: "make so in edit skater you have a other physics tab where you can set other options for skate 1 and 2")
 - Edit Skater's last row opens four sliders. They start at the older games' own 0.3 trucks and 0.7 wheels; the Skate 3 rows are as they were. Kept in record.txt and in skater setups

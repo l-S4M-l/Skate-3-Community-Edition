@@ -739,6 +739,7 @@ void older_states_on_the_board_inside_skate_3s_graph() {
     StateGraph stock, older;
     plant(stock, {"state", "Root", {}, {
         {"state", "Dismount", {}, {{"transition", "OnBoard.Air.DroppingIn", {}, {}}}},
+        {"state", "OffBoard", {}, {}},
         {"state", "OnBoard", {}, {
             {"state", "Air", {}, {
                 {"transition", "Dismount", {}, {}},
@@ -760,9 +761,16 @@ void older_states_on_the_board_inside_skate_3s_graph() {
                 {"state", "Dismount", {}, {{"state", "Out", {}, {{"behaviour", "PlayAnimation", {}, {}}}}}},
                 {"state", "ToOffBoard", {}, {{"transition", "OffBoard", {}, {}}}}}}}}}});
     const auto joined = with_older_on_board(stock, older);
-    require(outline(joined) == "Root(Dismount(OnBoard.Air.DroppingIn) OnBoard(Air(PlayAnimation/true BoardDismount.Out Dismount ChooseRandomLanding "
+    require(outline(joined) == "Root(Dismount(OnBoard.Air.DroppingIn) OffBoard OnBoard(Air(PlayAnimation/true BoardDismount.Out Dismount ChooseRandomLanding "
                                "BoardDismount(Out(PlayAnimation/false)) ToOffBoard(Dismount) ScoringTrick DroppingIn)))", outline(joined));
     (void)load_graph(joined, "joined"); // every transition has its target
+    const auto clip = [](const char* text) { return std::vector<GraphAttribute>{battr("anim", text, 0)}; };
+    older.elements[1].children = {plant(older, {"behaviour", "PlayAnimation", clip("OFB_IDLE_0_CYC"), {}}), plant(older, {"behaviour", "PlayAnimation", clip("B_SWITCH"), {}})};
+    const auto both = with_older_on_board(stock, older, true); // Skate 2: its own ways off the board and its own walk
+    require(outline(both) == "Root(OffBoard(PlayAnimation PlayAnimation) OnBoard(Air(PlayAnimation/true Dismount.Out OffBoard ChooseRandomLanding Dismount(Out(PlayAnimation/false)) "
+                             "ToOffBoard(OffBoard) ScoringTrick)))", outline(both));
+    const auto played = [&](std::size_t n) { return std::string(Attributes(both.elements[both.elements[1].children[n]].attributes).text("anim").value_or("?")); };
+    require(played(0) == "2:OFB_IDLE_0_CYC" && played(1) == "B_SWITCH", "only the clips of Skate 2's own off-board bank are asked for there");
     require(contains(expect_throw<GraphError>([&] { (void)with_older_on_board(stock, {}); }, "empty graph"), "empty"), "an empty file is refused");
 }
 

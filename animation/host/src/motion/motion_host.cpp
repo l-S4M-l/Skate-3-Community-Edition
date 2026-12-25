@@ -12,7 +12,7 @@ namespace skate3::anim::motion {
 MotionHost::MotionHost(MotionAnimation owner) : animation(std::move(owner)) {}
 
 MotionHost MotionHost::from_graph(const graph::LoadedGraph& graph, MotionSettings settings,
-                                  std::shared_ptr<const AnimationMetadata> metadata, PlaybackContext playback_context) {
+                                  std::shared_ptr<const AnimationMetadata> metadata, PlaybackContext playback_context, TreeFactory trees) {
     if (!metadata) throw std::runtime_error("MotionHost requires the stock animation metadata");
     MotionFactory factory;
     auto operations = graph.binding.instantiate_operations(graph.source, factory);
@@ -20,8 +20,8 @@ MotionHost MotionHost::from_graph(const graph::LoadedGraph& graph, MotionSetting
 
     // MotionAnimation::from_metadata: stock trees from the bank metadata.
     auto clip_tag = std::make_shared<std::string>();
-    MotionHost host(MotionAnimation([metadata, clip_tag](const std::string& name, std::span<const std::pair<AttributeName, AttributeName>> construction) {
-        auto tree = build_stock_tree(*metadata, name, construction);
+    MotionHost host(MotionAnimation([metadata, clip_tag, trees = std::move(trees)](const std::string& name, std::span<const std::pair<AttributeName, AttributeName>> construction) {
+        auto tree = trees ? trees(name, construction) : build_stock_tree(*metadata, name, construction);
         if (!clip_tag->empty()) use_twin_clips(tree, *clip_tag, *metadata); // ==== trick packs ====
         return tree;
     }));
@@ -125,6 +125,12 @@ void MotionHost::hook(graph::HookId hook_id, const Frame&) {
         slide_latch.grab(grab->right);
     } else if (const auto* override_hook = std::get_if<hooks::Override>(&hook_op->hook)) {
         playback_context.transition_override = override_hook->settings;
+    } else if (const auto* walk = std::get_if<skate2_walk::Hook>(&hook_op->hook)) {
+        try {
+            skate2_walk::execute(*walk, walker, animation);
+        } catch (const std::runtime_error& error) {
+            errors.push(error.what());
+        }
     } else if (const auto* mongo = std::get_if<hooks::MongoPushToAntic>(&hook_op->hook)) {
         // 82BBBBB8 passes the authored name for both channel and tree.
         ChannelSettings channel;

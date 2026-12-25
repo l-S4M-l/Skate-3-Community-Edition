@@ -202,6 +202,8 @@ public:
     struct ThinLineHit { float fraction{}; V4 normal{}; std::uint32_t surface{}; V4 position{}; };
     std::optional<ThinLineHit> thin_line_hit(const V4& start, const V4& end) const;
     std::vector<std::array<V4, 3>> nearby(const V4& center, float radius, std::size_t most = 64) const;
+    struct SurfaceTriangle { std::array<V4, 3> vertices{}; std::uint32_t surface{}; };
+    std::vector<SurfaceTriangle> within(const V4& minimum, const V4& maximum, std::size_t most) const; // ==== skate 1 / 2 physics ==== S2's step search
     QueryResult query(const QueryRequest& request) const; // 82E099A0
     const CollisionWorld& world() const { return *world_; }
 private:
@@ -358,7 +360,9 @@ struct PhysicsAirFrame {
     float delta_time_2604{};
     float gravity_y_2648{};
     float state_timer_2664{};
-    bool skate1{}; // ==== skate 1 / 2 physics ====
+    // ==== skate 1 / 2 physics ==== Skate 2 does not slow down who comes off his feet; the speed of a run on to the board
+    bool skate1{}, skate2{};
+    std::optional<V4> mount{};
 };
 // air_phase/input.rs launch_info(): the PhysicsAir GetLaunchInfo fill.
 LaunchInfo physics_air_launch_info(const Frame& reckoning_system, const Frame& reckoning_inverse_system,

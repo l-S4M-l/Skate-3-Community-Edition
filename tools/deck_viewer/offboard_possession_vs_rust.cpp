@@ -341,6 +341,7 @@ struct Recorder {
     void hook_frame(const Frame& value) { push(11, value); }
     void target_position_velocity(const Vector& value) { push(12, value); }
     void torque(const Vector& value) { push(13, value); }
+    void force(const Vector& value) { push(14, value); } // Skate 2 only
 };
 
 // ---------------------------------------------------------------- mock board (the harness's mock::BoardRuntime)
@@ -382,6 +383,7 @@ struct MockBoard {
     ob::Vector3 torque_acceleration(std::size_t body) const { return bodies.at(body).torque_acceleration; }
     void set_torque_acceleration(std::size_t body, const ob::Vector3& v) { bodies.at(body).torque_acceleration = v; }
     void set_cool_down(std::size_t body, std::uint32_t v) { bodies.at(body).cool_down = v; }
+    void queue_force(const ob::Vector3&) {} // Skate 2 only
 };
 template <class V> void fields(V& v, MockBoard& t) { v(t.bodies); v(t.group); v(t.part_6); v(t.transforms); v(t.hook_transforms); v(t.drive_calls); }
 

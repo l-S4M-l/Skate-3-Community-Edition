@@ -720,6 +720,155 @@ float selection_distance(std::span<const SelectionParameter> parameters, std::sp
     return sum + 0.f;
 }
 
+// ---- SequenceNode ---- ==== skate 1 / 2 physics ==== RECOVERED: AddTime TU3 82D222E8 (Skate 2 82B50D90), SetAttributes 82D224C0 (82B50F58),
+// GetAttributes 82D22958 (82B513F0), Eval 82D1A710 (82B4B718), SetSpeed 82D1A698 (82B4B6A0); every other virtual goes to the selected child.
+namespace {
+constexpr float kSourceFrame = std::bit_cast<float>(0x3d088889u); // 1/30 s
+}
+SequenceNode::SequenceNode(std::vector<PlaybackTree> kids, std::size_t w, std::size_t start)
+    : children(std::move(kids)), enabled(children.size(), true), selected(start), window(w) {
+    if (children.size() < 2 || start >= children.size()) throw std::runtime_error("Invalid animation sequence");
+    move_next();
+}
+void SequenceNode::move_next() {
+    next = selected;
+    do next = (next + 1) % children.size();
+    while (!enabled[next] && next != selected);
+}
+float SequenceNode::overlap_frame() const { return kSourceFrame / speed; }
+void SequenceNode::set_speed(float s) {
+    if (!(s > std::bit_cast<float>(0x38d1b717u))) throw std::runtime_error("Invalid sequence speed"); // the game asserts here
+    speed = s;
+    for (auto& c : children) c.set_speed(s);
+}
+void SequenceNode::advance(float dt, float phase, AdvanceResult& property) {
+    const float frame = overlap_frame();
+    if (!initialized) {
+        children[selected].set_time(frame);
+        initialized = true;
+    }
+    children[selected].advance(dt, phase, property);
+    if (!(property.remaining_before_wrap >= frame)) {
+        if (transitioning) {
+            AdvanceResult own;
+            children[next].advance(dt, phase, own);
+        } else {
+            children[next].set_time(frame - property.remaining_before_wrap);
+            transitioning = true;
+        }
+    }
+    if (!property.crossed_end) return;
+    enabled[selected] = true;
+    children[selected].set_time(0.f);
+    selected = next;
+    move_next();
+    children[next].set_time(0.f);
+    transitioning = false;
+}
+bool SequenceNode::set_attributes(std::span<const SettableAttribute> attributes) {
+    static const AttributeName skip = encode_name("SequenceSkip");
+    std::vector<SettableAttribute> global;
+    std::vector<std::vector<SettableAttribute>> local(children.size());
+    for (const auto& a : attributes) {
+        const auto child = static_cast<std::size_t>(a.sequence_id);
+        if (a.sequence_id != -1 && child >= children.size()) throw std::runtime_error("Animation sequence has no such child");
+        if (a.sequence_id == -1) global.push_back(a);
+        else if (a.name == skip) enabled[child] = false;
+        else local[child].push_back(a);
+    }
+    bool result = true;
+    for (std::size_t n = 0; n < std::min(window, children.size()); ++n) {
+        const std::size_t i = (selected + n) % children.size();
+        if (!global.empty()) result = children[i].set_attributes(global) && result;
+        if (!local[i].empty()) result = children[i].set_attributes(local[i]) && result;
+    }
+    return result;
+}
+// Each child of the window with its length ahead of its own attributes, all under its index; first of all the time in the selected one.
+std::vector<AnimationAttribute> SequenceNode::attributes() const {
+    static const AttributeName raw_time = encode_name("SequenceStateRawTime"), state_length = encode_name("SequenceStateLength");
+    const float time = children[selected].time() - overlap_frame();
+    std::vector<AnimationAttribute> output{MotionGraphAttribute{raw_time, time >= 0.f ? time : 0.f}.to_animation()};
+    for (std::size_t n = 0; n < std::min(window, children.size()); ++n) {
+        const std::size_t i = (selected + n) % children.size();
+        output.push_back(MotionGraphAttribute{state_length, std::fma(children[i].length(), speed, -kSourceFrame)}.to_animation());
+        for (auto& a : children[i].attributes(15)) output.push_back(std::move(a));
+        for (auto a = output.rbegin(); a != output.rend() && a->sequence_id == -1; ++a) a->sequence_id = static_cast<std::int32_t>(i);
+    }
+    return output;
+}
+bool SequenceNode::evaluate(const Evaluation& parameters, bool on, std::vector<PoseCommand>& output) {
+    if (!on) return false;
+    const bool now = children[selected].evaluate(parameters, true, output);
+    const float frame = overlap_frame(), length = children[selected].length() - frame, time = children[selected].time() - frame;
+    float overlap = speed < 3.f ? 0.2f / speed : std::bit_cast<float>(0x3d88850au); // 0.06666
+    if (!(length > overlap)) overlap = length;
+    const float elapsed = (time - length) + overlap;
+    if (!(elapsed > 0.f)) return now;
+    const float ratio = elapsed / overlap, lower = -ratio >= 0.f ? 0.f : ratio;
+    const bool then = children[next].evaluate(parameters, true, output);
+    if (now && then) output.push_back({.kind = PoseCommand::Kind::Blend, .weight = 1.f - lower >= 0.f ? lower : 1.f});
+    return now && then;
+}
+
+// ---- SelectorNode ---- ==== skate 1 / 2 physics ==== RECOVERED from Skate 2: AddTime 82B517F0, SetAttributes 82B51910 (TU3 82D220D0),
+// GetAttributes 82B51AA8, Eval 82B4BB40 (TU3 82D1ABD8); length and time are the selected child's.
+SelectorNode::SelectorNode(std::vector<PlaybackTree> kids, std::vector<AttributeName> attributes, std::size_t start)
+    : children(std::move(kids)), names(std::move(attributes)), selected(start) {
+    if (start >= children.size() || names.size() != children.size()) throw std::runtime_error("Invalid animation selector");
+}
+void SelectorNode::advance(float dt, float phase, AdvanceResult& property) {
+    if (transitioning) {
+        elapsed += dt;
+        if (elapsed < seconds) {
+            children[selected].advance(dt, phase, property);
+            AdvanceResult own;
+            children[*next].advance(dt, phase, property.crossed_end ? property : own);
+            return;
+        }
+        selected = *next;
+        transitioning = false;
+    }
+    children[selected].advance(dt, phase, property);
+}
+bool SelectorNode::set_attributes(std::span<const SettableAttribute> attributes) {
+    if (!transitioning)
+        for (const auto& a : attributes)
+            for (std::size_t i = 0; i < children.size(); ++i) {
+                if (i == selected || i == next || names[i] != a.name) continue;
+                seconds = a.value;
+                if (seconds > 0.f) {
+                    elapsed = 0.f;
+                    next = i;
+                    transitioning = true;
+                    return children[i].set_attributes(attributes);
+                }
+                children[i].set_time(children[selected].time());
+                selected = i;
+            }
+    return children[transitioning ? *next : selected].set_attributes(attributes);
+}
+std::vector<AnimationAttribute> SelectorNode::attributes(std::uint32_t mask) const {
+    return children[transitioning ? *next : selected].attributes(mask);
+}
+bool SelectorNode::query_attribute(const AttributeName& name, std::uint32_t mask, AnimationAttribute& output) const {
+    return children[transitioning ? *next : selected].query_attribute(name, mask, output);
+}
+bool SelectorNode::evaluate(const Evaluation& parameters, bool on, std::vector<PoseCommand>& output) {
+    if (!on) return false;
+    float weight = 0.f;
+    if (transitioning) {
+        const float ratio = seconds > 0.f ? elapsed / seconds : 1.f, lower = -ratio >= 0.f ? 0.f : ratio;
+        weight = 1.f - lower >= 0.f ? lower : 1.f;
+    }
+    if (weight >= 1.f) return children[*next].evaluate(parameters, true, output);
+    const bool from = children[selected].evaluate(parameters, true, output);
+    if (!(weight > 0.f)) return from;
+    const bool to = children[*next].evaluate(parameters, true, output);
+    if (from && to) output.push_back({.kind = PoseCommand::Kind::Blend, .weight = weight});
+    return from && to;
+}
+
 // ---- Transition ----
 PlaybackTransition::PlaybackTransition(PlaybackTree f, PlaybackTree t, TransitionSettings s)
     : from(std::move(f)), to(std::move(t)), settings(s) {}
@@ -789,7 +938,8 @@ float PlaybackTree::length() const {
                                [](const BlendSpace& t) { return t.length(); },
                                [](const SelectionSpace& t) { return t.current() ? t.current()->length() : 0.f; },
                                [](const PlaybackTransition& t) { return t.to->length(); },
-                               [](const BindPose& t) { return t.motion->length(); }},
+                               [](const BindPose& t) { return t.motion->length(); },
+                               [](const auto& t) { return t.children[t.selected].length(); }},
                       node);
 }
 float PlaybackTree::time() const {
@@ -797,19 +947,25 @@ float PlaybackTree::time() const {
                                [](const BlendSpace& t) { return t.time; },
                                [](const SelectionSpace& t) { return t.current() ? t.current()->time() : 0.f; },
                                [](const PlaybackTransition& t) { return t.to->time(); },
-                               [](const BindPose& t) { return t.motion->time(); }},
+                               [](const BindPose& t) { return t.motion->time(); },
+                               [](const auto& t) { return t.children[t.selected].time(); }},
                       node);
 }
 void PlaybackTree::set_time(float t) {
     std::visit(Overload{[&](ClipNode& c) { c.clip.clock.set_time(t); }, [&](PhaseBlend& x) { x.set_time(t); },
                         [&](BlendSpace& x) { x.set_time(t); }, [&](SelectionSpace& x) { x.set_time(t); },
-                        [&](PlaybackTransition& x) { x.to->set_time(t); }, [&](BindPose& x) { x.motion->set_time(t); }},
+                        [&](PlaybackTransition& x) { x.to->set_time(t); }, [&](BindPose& x) { x.motion->set_time(t); },
+                        [&](auto& x) { x.children[x.selected].set_time(t); }},
                node);
 }
 void PlaybackTree::set_speed(float s) {
     std::visit(Overload{[&](ClipNode& c) { c.clip.clock.set_speed(s); }, [&](PhaseBlend& x) { x.set_speed(s); },
                         [&](BlendSpace& x) { x.set_speed(s); }, [&](SelectionSpace& x) { x.set_speed(s); },
-                        [&](PlaybackTransition& x) { x.to->set_speed(s); }, [&](BindPose& x) { x.motion->set_speed(s); }},
+                        [&](PlaybackTransition& x) { x.to->set_speed(s); }, [&](BindPose& x) { x.motion->set_speed(s); },
+                        [&](SequenceNode& x) { x.set_speed(s); },
+                        [&](SelectorNode& x) {
+                            for (auto& c : x.children) c.set_speed(s);
+                        }},
                node);
 }
 void PlaybackTree::advance(float dt, float phase, AdvanceResult& property) {
@@ -819,14 +975,15 @@ void PlaybackTree::advance(float dt, float phase, AdvanceResult& property) {
                             if (auto* c = x.current()) c->advance(dt, phase, property);
                         },
                         [&](PlaybackTransition& x) { x.advance(dt, phase, property); },
-                        [&](BindPose& x) { x.motion->advance(dt, phase, property); }},
+                        [&](BindPose& x) { x.motion->advance(dt, phase, property); },
+                        [&](auto& x) { x.advance(dt, phase, property); }},
                node);
 }
 bool PlaybackTree::set_attributes(std::span<const SettableAttribute> a) {
     return std::visit(Overload{[](ClipNode&) { return false; }, [&](PhaseBlend& x) { return x.set_attributes(a); },
                                [&](BlendSpace& x) { return x.set_attributes(a); }, [&](SelectionSpace& x) { return x.set_attributes(a); },
                                [&](PlaybackTransition& x) { return x.set_attributes(a); },
-                               [&](BindPose& x) { return x.motion->set_attributes(a); }},
+                               [&](BindPose& x) { return x.motion->set_attributes(a); }, [&](auto& x) { return x.set_attributes(a); }},
                       node);
 }
 std::vector<AnimationAttribute> PlaybackTree::attributes(std::uint32_t mask) const {
@@ -843,7 +1000,8 @@ std::vector<AnimationAttribute> PlaybackTree::attributes(std::uint32_t mask) con
                      for (std::size_t m = 0; m < x.mirror_modes.size(); ++m)
                          for (auto& a : list) x.attribute_mirror->apply(a);
                      return list;
-                 }},
+                 },
+                 [&](const SequenceNode& x) { return x.attributes(); }, [&](const SelectorNode& x) { return x.attributes(mask); }},
         node);
 }
 std::optional<AnimationAttribute> PlaybackTree::attribute(const AttributeName& name, std::uint32_t mask) const {
@@ -870,7 +1028,9 @@ bool PlaybackTree::query_attribute(const AttributeName& name, std::uint32_t mask
                                    if (found)
                                        for (std::size_t m = 0; m < x.mirror_modes.size(); ++m) x.attribute_mirror->apply(output);
                                    return found;
-                               }},
+                               },
+                               [&](const SequenceNode& x) { return x.children[x.selected].query_attribute(name, mask, output); },
+                               [&](const SelectorNode& x) { return x.query_attribute(name, mask, output); }},
                       node);
 }
 bool PlaybackTree::evaluate(const Evaluation& parameters, bool enabled, std::vector<PoseCommand>& output) {
@@ -902,6 +1062,8 @@ bool PlaybackTree::evaluate(const Evaluation& parameters, bool enabled, std::vec
                      }
                      return produced;
                  },
+                 [&](SequenceNode& x) { return x.evaluate(parameters, enabled, output); },
+                 [&](SelectorNode& x) { return x.evaluate(parameters, enabled, output); },
                  [&](ClipNode& c) {
                      auto& clock = c.clip.clock;
                      const float rate = clock.base_speed * clock.speed;

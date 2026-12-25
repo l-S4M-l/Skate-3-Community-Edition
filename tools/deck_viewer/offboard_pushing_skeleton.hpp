@@ -79,12 +79,12 @@ inline Frame pushing_trajectory(const Frame& world_to_animation, const V4& motio
 struct RootTrace {
     bool hook_corrected{};
 };
-inline RootTrace update_root(rf::SkeletonRootFrames& roots, const Frame& trajectory, float turn, const V4& hook) {
+inline RootTrace update_root(rf::SkeletonRootFrames& roots, const Frame& trajectory, float turn, const V4& hook, bool upright = true) {
     RootTrace trace;
     const V4 prior = roots.animation_to_world[3];           // 82BE108C: the translation before the update
     const auto [sine, cosine] = rf::sin_cos(turn);          // 82473A08
     const Frame yaw{V4{cosine, 0.f, -sine, 0.f}, V4{0.f, 1.f, 0.f, 0.f}, V4{sine, 0.f, cosine, 0.f}, V4{}}; // 822FB890 permutes
-    roots.animation_to_world = world_up_correction(roots.animation_to_world); // 82BE1108: 82BE0CC0 on the root
+    if (upright) roots.animation_to_world = world_up_correction(roots.animation_to_world); // 82BE1108: 82BE0CC0 on the root
     // 82BE110C..82BE1220: root x (trajectory x yaw), then 825C5710.
     Frame root = rf::orthonormalize(rf::compose_affine(roots.animation_to_world, rf::compose_affine(trajectory, yaw)));
     // 82BE1230..82BE13B8: the hook-to-hips correction. When the impulse is longer than 0.01, the root's move along it is raised so

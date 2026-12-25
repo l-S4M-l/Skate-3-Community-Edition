@@ -63,7 +63,7 @@ using MotionOperation =
                  native::ScoringTrick, op::SetBumpCoefficients, landing::Operation, op::Wipeout,
                  offboard::TwistLeanOperation, hand::Operation, filter::Operation, op::CharacterGesture,
                  op::EndGesture, hand::ShoveOperation, op::ResetAnimation, op::UpdateRidingFakie, stock::Operation,
-                 op::SetSpeed, op::Hook, riding::RidingOperation, op::Condition, op::Unsupported>;
+                 op::SetSpeed, op::Hook, riding::RidingOperation, op::Condition, skate2_walk::Operation, op::Unsupported>;
 
 // Reference variant name (Debug form head), e.g. "Play", "Unsupported".
 const char* operation_name(const MotionOperation& operation);

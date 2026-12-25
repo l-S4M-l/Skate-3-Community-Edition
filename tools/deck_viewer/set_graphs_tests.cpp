@@ -153,7 +153,10 @@ int main(int argc, char** argv) {
         check(motion.binding.states.size() < stock.motion.binding.states.size(), "fewer states than Skate 3");
         for (const char* gone : {"OnBoard.DarkSlideTrick", "OnBoard.InAir.DarkLateflip", "OnBoard.OnGroundDark"})
             check(!state(motion, gone), gone);
-        for (const char* there : {"Mount", "Dismount", "WipeOut.PushOff", "OnBoard.Grinding.DroppingIn", "OnBoard.InAir.GrabsTweaks.FSGrab.BoardDismount.ToSuperman"})
+        // Skate 2 has the first two below OffBoard, and nobody drops in from the coping.
+        for (const char* gone : {"Mount", "Dismount", "OnBoard.Grinding.DroppingIn"}) check(!state(motion, gone), gone);
+        for (const char* there : {"WipeOut.PushOff", "OnBoard.InAir.GrabsTweaks.FSGrab.Dismount.ToSuperman", "OffBoard.OBGround.Locomotion.RunAround.LocoNew",
+                                  "OffBoard.OBGround.Dismount.RunDismount", "OffBoard.OBGround.Mount"})
             check(state(motion, there).has_value(), there);
         // One of Skate 2's own numbers per kind of change.
         check(number(motion, "OnBoard.OnGround.RidingIdle.Riding.KickTurn.Left", "PlayAnimation", "playBackSpeed") == 1.3f, "kickturn at 1.3");
@@ -196,6 +199,52 @@ int main(int argc, char** argv) {
         };
         check(other_bones_stay(older_first), "the other bones stay");
         check(std::abs(step(older, 0.f, 8.f)[0].translation[2] - step(plain, 0.f, 8.f)[0].translation[2]) < 0.02f, "the push is as long as before");
+
+        // Skate 2's running, on its own clips: two rounds of six steps, each picked from 14 kinds; Skate 3's names stay Skate 3's.
+        viewer::add_set_clips(PhysicsSet::skate2, *source);
+        std::size_t off_board = 0;
+        for (const auto& element : motion.source.elements)
+            for (const char* key : {"anim", "noBoardAnim"})
+                if (const auto clip = graph::Attributes(element.attributes).text(key); clip && clip->starts_with(kOlderClips)) {
+                    ++off_board;
+                    try {
+                        (void)source->tree_factory()(std::string(*clip), {});
+                    } catch (const std::exception& e) {
+                        ++failures;
+                        std::printf("FAIL %s: %s\n", std::string(*clip).c_str(), e.what());
+                    }
+                }
+        check(off_board > 60, "the off-board states play Skate 2's clips");
+        auto running = source->tree_factory()(std::string(kOlderClips) + "RunSequence", {});
+        const auto* steps = std::get_if<SequenceNode>(&running.node);
+        check(steps && steps->children.size() == 12 && steps->window == 7, "RunSequence is Skate 2's");
+        for (const auto& child : steps->children) {
+            const auto* kinds = std::get_if<SelectorNode>(&child.node);
+            check(kinds && kinds->children.size() == 14 && kinds->names[0] == encode_name("RUN"), "a step has 14 kinds");
+        }
+        int turns = 0;
+        std::size_t last = 0;
+        for (int tick = 0; tick < 180; ++tick) {
+            const SettableAttribute speed{encode_name("Speed"), 3.f, false, -1};
+            running.set_attributes(std::span(&speed, 1));
+            AdvanceResult result;
+            running.advance(1.f / 60.f, 0.f, result);
+            std::vector<PoseCommand> commands;
+            check(running.evaluate({.update_history = true}, true, commands), "a pose");
+            for (const auto& bone : plain.evaluate(commands)) {
+                float length = 0.f;
+                for (const float v : bone.rotation) length += v * v;
+                check(std::abs(length - 1.f) < 1e-3f, "a sound pose");
+            }
+            turns += steps->selected != last;
+            last = steps->selected;
+        }
+        check(turns > 6, "three seconds are more than a round");
+        const char* both_have = "MVOBJ_HANDSOFF_CRCH";
+        const auto name_of = [&](const std::string& name) { return std::get<ClipNode>(source->tree_factory()(name, {}).node).name; };
+        check(name_of(both_have) == both_have && name_of(std::string(kOlderClips) + both_have) == std::string(kOlderClips) + both_have, "a name of both games is two clips");
+        check(&source->clip(both_have) != &source->clip(std::string(kOlderClips) + both_have), "with a motion each");
+
         const float with_skater = lean_up_a_wall(collections, true), with_deck = lean_up_a_wall(collections, false);
         check(with_skater > with_deck + 2.f && with_skater < 40.f, "the skater leans into a wall sooner by his own frame than by the deck's");
         // Ten seconds without input: he brakes by himself.

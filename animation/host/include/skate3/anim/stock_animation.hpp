@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <string_view>
 #include <thread>
 
 namespace skate3::anim {
@@ -27,6 +28,9 @@ PlaybackTree build_stock_tree(const AnimationMetadata& metadata, const std::stri
 // only the pose changes.
 void use_twin_clips(PlaybackTree& tree, std::string_view tag, const AnimationMetadata& metadata);
 
+// ==== skate 1 / 2 physics ==== What a name of an older game's clip or tree starts with (no name of the banks has a colon).
+inline constexpr std::string_view kOlderClips = "2:";
+
 // Both stock skater banks (OnBoard, OffBoard), their merged metadata and frames.
 // Also the clips' authored blend-pose streams (Clip::EvalBlendPose 82D26010).
 class StockAnimation : public FrameSource, public BlendPoseSource {
@@ -38,6 +42,10 @@ public:
     const AnimationMetadata& metadata() const { return metadata_; }
     const AnimationFrames& frames() const { return *frames_; }
     TreeFactory tree_factory() const;
+    // ==== skate 1 / 2 physics ==== HOST: one more bank beside the stock ones (`file` = Skate 2's data/anim/OffBoard.abin from the player's own
+    // copy, `name` for messages). Both games have clips of one name with other motion, so its trees and clips go by kOlderClips + name; the
+    // stock names stay what they are. The first call decides: a later one keeps the bank. Throws when it is damaged or has other bones.
+    void add_older(std::vector<std::uint8_t> file, std::string name) const;
 
     const ClipSamples& clip(const std::string& name) const override;
     // HOST performance (research/PERFORMANCE.md): prepares every clip on a low-priority worker. A clip's first use decoded it
@@ -50,6 +58,8 @@ public:
     const std::vector<BlendPoseTrack>& blend_pose_tracks(const std::string& clip) const override;
 
 private:
+    StockAnimation(std::shared_ptr<const abin::Bank> bank, std::string name);
+    const StockAnimation* older(std::string_view name) const; // the older game's clips for a name of theirs, otherwise null
     std::unique_ptr<AnimationBanks> banks_;
     std::unique_ptr<AnimationFrames> frames_;
     AnimationMetadata metadata_;
@@ -57,6 +67,7 @@ private:
     mutable std::map<std::string, ClipSamples, std::less<>> samples_;   // by upper-case clip name (the banks' lookup is case-blind)
     mutable std::map<std::string, const ClipSamples*, std::less<>> by_name_; // each name as asked -> its samples_ entry
     mutable std::map<std::string, std::vector<BlendPoseTrack>, std::less<>> tracks_;
+    mutable std::unique_ptr<const StockAnimation> older_;
     mutable bool warming_ = false;
     // start_warming's worker: declared last, so it is stopped and joined before anything it reads goes away.
     mutable std::jthread warmer_;

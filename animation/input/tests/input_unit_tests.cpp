@@ -602,6 +602,27 @@ void reaches(const std::vector<std::pair<std::uint32_t, float>>& overrides, std:
     const auto got = added(overrides);
     for (const auto n : expected) check(got.contains(n), what);
 }
+// ---- ==== skate 1 / 2 physics ==== Skate 2's sticks on foot (824E57C0..824E5B60; 3400 cases against its own code, research/SKATE2_PHYSICS.md) ----
+void walk_sticks() {
+    WalkCurves curves;
+    const auto line = [](auto& c) { for (std::size_t i = 0; i < c.x.size(); ++i) c.x[i] = c.y[i] = -1.0f + 2.0f * static_cast<float>(i) / static_cast<float>(c.x.size() - 1); };
+    line(curves.turn); line(curves.turn_right); line(curves.amount); line(curves.walk_turn); line(curves.walk_turn_right); line(curves.walk);
+    curves.held = 0.2f;
+    const auto run = [&](std::initializer_list<std::pair<std::size_t, float>> set) {
+        Words w{};
+        for (const auto& [slot, value] : set) w[slot] = word(value);
+        return produce_walk(derived(w), curves);
+    };
+    const auto near = [](float a, float b) { return std::fabs(a - b) < 1e-5f; };
+    const auto ahead = run({{8, 1.0f}}), right = run({{7, 1.0f}}), left = run({{7, -1.0f}}), back = run({{8, -1.0f}});
+    check(ahead.size() == 4 && ahead[0].name == "OB_Steer" && ahead[1].name == "OBL_Steer" && ahead[2].name == "OB_Mag" && ahead[3].name == "OBL_Mag",
+          "Skate 2 on foot: its four wishes");
+    check(near(ahead[2].value, -1.0f) && near(back[2].value, 1.0f), "Skate 2 on foot: ahead and back are the two ends of a curve");
+    check(near(right[2].value, 0.0f) && near(left[2].value, 0.0f), "Skate 2 on foot: a side is its middle");
+    const auto half = run({{7, 0.5f}, {8, 0.5f}}), other = run({{7, -0.5f}, {8, 0.5f}});
+    check(half[0].value != 0.0f && near(half[0].value, -other[0].value), "Skate 2 on foot: left and right turn alike");
+    check(near(run({{8, 1.0f}, {21, 0.1f}})[3].value, -1.0f) && run({{24, 0.3f}}).back().name == "OB_MagHeld", "Skate 2 on foot: a button stops him, a held stick counts");
+}
 // ---- TU3 8259C4B0 object-move intents (no Rust reference producer; values follow the listing) ----
 void object_move() {
     ObjectMoveCurves curves;
@@ -1026,6 +1047,7 @@ int main() {
     skate2();
     offboard();
     object_move();
+    walk_sticks();
     gameplay_map();
     manual();
     tailwalk();

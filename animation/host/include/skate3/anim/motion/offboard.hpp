@@ -244,7 +244,7 @@ inline constexpr std::string_view toggle_board_channel = "RetrieveBoard";
 // completed board-possession output (...)" / "ToggleBoard requires the actual
 // animation mirror state" on Update.
 void toggle_board(ToggleBoardState& state, MotionAnimation& animation, const BoardControls& actions,
-                  const std::optional<ToggleBoardPhysical>& physical, std::optional<bool> mirrored, Phase phase);
+                  const std::optional<ToggleBoardPhysical>& physical, std::optional<bool> mirrored, Phase phase, bool skate2 = false);
 // MotionHost::execute_toggle_board (motion_toggle_execute.rs).
 void execute_toggle_board(MotionHost& host, BehaviorId behavior, Phase phase);
 

@@ -35,6 +35,7 @@ class StockCollections;
 class AnimationMetadata; // ==== offboard ====
 }
 
+namespace skate3::anim::motion::skate2_walk { struct Walker; }
 namespace skate3::viewer::graph_skater {
 
 // Which reckoning the tick runs: ground = PhysicsGround 100 (ground reckoning,
@@ -131,6 +132,8 @@ struct OffboardAttributes {
     // ==== moving object ==== OB_ObjectMvZ / X / Rot handlers 82BDBBC4 / 82BDBBE8 / 82BDBC0C (stored unnegated); MoveObject
     // 82D45318 reads them at 82D4546C / 82D45470 / 82D454DC as MoveObjectZ / X / Rot.
     float object_move_z_2784{}, object_move_x_2788{}, object_move_rotation_2792{};
+    // ==== skate 1 / 2 physics ==== S2's OB_Traj (500), OB_Com (504), OBL_SteerMagnitude over 0.2; RunMount, SprintMount
+    bool stands{}, walks{}, steered{}, run_mount{}, sprint_mount{};
 };
 // ==== end offboard ====
 
@@ -561,6 +564,8 @@ public:
     // fakie board axis and the off-board analog input; before the first root
     // they fall back to the effective deck (HOST).
     void set_skeleton_root(const std::array<std::array<float, 4>, 4>& animation_to_world);
+    // ==== skate 1 / 2 physics ==== Skate 2's walk (skate2_offboard_owner.hpp), which steers the clips while it is on; null without it.
+    void set_walker(anim::motion::skate2_walk::Walker* walker, bool walking);
     // ==== skate 1 / 2 physics ==== UpdateAnimRecord 826853D8, Skate 2 829A0380 (skate1::com_to_deck), before this tick's root update; nothing on Skate 3's set.
     void record_com_to_deck(TickOutput& out, const std::array<float, 4>& com, const research::PoseWords& board);
     // ==== shove ==== (user 2026-11-21: RB off board hits a pedestrian with the board in hand, pushes him without) TU3's shove probe

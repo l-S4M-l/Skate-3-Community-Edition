@@ -50,6 +50,7 @@
 #include "board_animation.hpp"     // reference::quaternion_from_basis (retail_quaternion_from_basis)
 #include "foot_ik.hpp"             // foot_ik::interpolate_affine
 #include "riding_reference.hpp"    // reference::native_acos
+#include "skate2_offboard_board.hpp" // ==== skate 1 / 2 physics ==== its guard and throw
 #include "skeleton_root.hpp"       // reference::sin_cos, reference::compose_affine
 #include "state_selector.hpp"      // reference::PhysicalStateId
 #include "skate3/anim/input/native_math.hpp"
@@ -162,6 +163,8 @@ struct Processed {
     std::uint32_t flags_2476{};
     std::uint32_t flags_2480{};
     std::uint32_t flags_2488{};
+    Vector velocity_608{}; // ==== skate 1 / 2 physics ==== of his middle, and the board's mass: only Skate 2's throw reads them
+    float board_mass{};
 };
 struct Fill {
     float angle_36{};
@@ -259,6 +262,7 @@ struct Settings {
     float throw_pitch_scalar{};
     float throw_roll_scalar{};
     float throw_yaw_scalar{};
+    std::optional<skate2_board::Settings> skate2; // ==== skate 1 / 2 physics ====
 };
 // Actual completed physical and evaluated skeleton observations (board_manager::runtime::observe).
 struct Observation {
@@ -287,6 +291,7 @@ struct Alignment {
 //   void alignment(const Alignment&);      void velocity(const Vector&);
 //   void position(const Vector&);          void hook_frame(const Frame&);
 //   void target_position_velocity(const Vector&);  void torque(const Vector&);
+//   void force(const Vector&); // Skate 2: a force on the deck for this tick
 // board_possession_game::Effects<Board> is the skate-game implementation.
 } // namespace lifecycle
 
@@ -419,6 +424,14 @@ struct State {
         disable_hand();
         if (fields.state_448 == 4) e.velocity(ZERO);
         fields.word_444 = 0;
+        if (s.skate2) { // ==== skate 1 / 2 physics ==== 82B97870..82B9797C: a push and three turns, once
+            const Processed& p = o.processed;
+            if ((p.flags_2476 & 0x1000u) == 0) return;
+            const skate2_board::Throw thrown{p.player_frame_192[2], p.velocity_608, p.direction_400, p.hide_direction_464, o.attachment_frame_0, p.board_mass};
+            e.force(skate2_board::push(thrown, s.throw_velocity, s.throw_pitch, s.skate2->sideways));
+            for (const Vector& turn : skate2_board::righting(thrown, s.throw_target_pitch, s.throw_yaw_scalar, s.throw_pitch_scalar, s.throw_roll_scalar)) e.torque(turn);
+            return;
+        }
         if ((o.processed.flags_2476 & 0x1000u) != 0) {
             fields.word_444 = 8;
             e.velocity(motion::throw_velocity(o.processed, s));
@@ -475,12 +488,18 @@ struct State {
         switch (f.state_448) {
         case 1: {
             const bool free_allowed = (p.flags_2480 & 0x80000u) == 0 && (p.flags_2488 & 0x8000000u) == 0;
-            if ((p.flags_2476 & 0x2000u) != 0 || (free_allowed && (o.board_collision_flags_872 & 0x4000000u) != 0)) {
+            const bool asked = (p.flags_2476 & 0x2000u) != 0 && !(s.skate2 && (p.flags_2480 & 0x80000u) != 0); // (==== skate 1 / 2 physics ==== 82B98328: never while he gets on)
+            if (asked || (free_allowed && (o.board_collision_flags_872 & 0x4000000u) != 0)) {
                 f.word_444 = 0;
                 let_go(f, o, s, e);
                 f.state_448 = 2;
             } else {
                 const std::size_t hand = selected_hand_424 == 0 ? 0 : 1;
+                if (s.skate2) { // ==== skate 1 / 2 physics ==== one side, and his own number (publish asks for more than the negated cosine against it)
+                    const Vector side = skate2_board::guard(o.physical_hand_positions[hand], p.position_592, p.board_frame_64[3]);
+                    e.alignment(lifecycle::Alignment{side, side, -skate2_board::knocked(s.skate2->guard), false});
+                    break;
+                }
                 e.alignment(lifecycle::Alignment{unit(sub(o.physical_hand_positions[hand], p.board_frame_64[3]), ZERO),
                                                  unit(sub(p.position_592, p.board_frame_64[3]), ZERO), from_bits(0x3f4ccccdu), true});
             }
@@ -509,7 +528,7 @@ struct State {
             break;
         case 4: {
             const std::size_t hand = ((~p.flags_2476) >> 2) & 1u;
-            if ((p.flags_2480 & 0x80000u) == 0 && o.hand_contacts[hand]) {
+            if (!s.skate2 && (p.flags_2480 & 0x80000u) == 0 && o.hand_contacts[hand]) { // (==== skate 1 / 2 physics ==== 82B984EC: it comes back whatever his hand touches)
                 f.word_444 = 0;
                 let_go(f, o, s, e);
                 f.state_448 = 2;
@@ -744,6 +763,7 @@ inline AffineTransform affine(const Frame& v) {
 //   Vector3 torque_acceleration(std::size_t body) const;
 //   void set_torque_acceleration(std::size_t body, const Vector3&);
 //   void set_cool_down(std::size_t body, std::uint32_t);
+//   void queue_force(const Vector3&);                         // on the deck's middle, this tick (Skate 2)
 template <class Board>
 struct Effects {
     Board& board;
@@ -803,6 +823,7 @@ struct Effects {
         for (std::size_t i = 0; i < 4; ++i) scaled[i] = delta[i] * (1.f / processed_dt_2604);
         velocity(scaled);
     }
+    void force(const Vector& value) { board.queue_force(xyz(value)); } // ==== skate 1 / 2 physics ==== 8297EB80 at the deck's middle
     void torque(const Vector& value) {
         const auto columns = board.world_inverse_inertia(DECK);
         std::array<Vector, 3> tensor{};
@@ -1104,6 +1125,8 @@ struct ObserveInput {
     std::uint32_t flags_2476{};
     std::uint32_t flags_2480{};
     std::uint32_t flags_2488{};
+    Vector velocity_608{};                  // ==== skate 1 / 2 physics ==== the skater's middle; and the board's mass
+    float board_mass{};
     std::uint32_t collision_flags{};        // physics.riding.ground.collision_flags (board 872)
     std::array<std::uint32_t, 4> physics_surfaces{}; // physics.riding.wheel_lines.physics_surfaces
     std::array<bool, 4> wheel_in_contact{};  // physics.riding.ground.parts[0..4].in_contact
@@ -1146,6 +1169,8 @@ inline Observation observe(const ObserveInput& in) {
     o.processed.flags_2476 = in.flags_2476;
     o.processed.flags_2480 = in.flags_2480;
     o.processed.flags_2488 = in.flags_2488;
+    o.processed.velocity_608 = in.velocity_608;
+    o.processed.board_mass = in.board_mass;
     o.board_collision_flags_872 = in.collision_flags;
     o.board_state_840 = surface(in.collision_flags, in.physics_surfaces, in.wheel_in_contact);
     o.hand_contacts = in.hand_group_3;
@@ -1474,6 +1499,7 @@ struct Query {
     std::uint32_t mode{};
     std::size_t capacity{};
     ground_query::QueryContext context{};
+    bool skate2{}; // ==== skate 1 / 2 physics ==== asks skate2_can_grab
 };
 struct Line {
     Vector start{};
@@ -1687,6 +1713,28 @@ inline Vector at_distance(const Record& r, float distance) {
 }
 } // namespace polyline
 
+// The end of the edge test: at `distance` the edge is level enough, and its `point` there is in the box.
+inline bool level_in_box(const Record& record, float distance, const Vector& point, const ground_sync::Bounds& bounds, float most_slope) {
+    using namespace qualify_math;
+    const float length_ = record.scalar(176);
+    // 82E09228..2A0 chooses a real neighbouring point along the full polyline.
+    float step = length_ * 0.5f;
+    if (step > from_bits(0x3c23d70au)) step = from_bits(0x3c23d70au);
+    const float next_distance = distance + step > length_ ? distance - step : distance + step;
+    const Vector tangent = sub(polyline::at_distance(record, next_distance), point);
+    const Vector horizontal = flatten(tangent);
+    if (!(dot(horizontal, horizontal) > from_bits(0x37800000u))) return false;
+    const float turns = angle(tangent, horizontal) * from_bits(0x3e22f983u);
+    const float fraction = turns - std::floor(turns);
+    float slope = std::fabs((fraction - (fraction > 0.5f ? 1.f : 0.f)) * from_bits(0x40c90fdbu));
+    if (slope > from_bits(0x3fc90fdbu)) slope = from_bits(0x40490fdbu) - slope;
+    if (!(most_slope > slope)) return false;
+    // 82E093E8 rigid inverse followed by inclusive bounds on all XYZ axes.
+    const Vector local = inverse_point(bounds.frame, point);
+    for (std::size_t i = 0; i < 3; ++i)
+        if (!(local[i] >= -bounds.extents[i] && local[i] <= bounds.extents[i])) return false;
+    return true;
+}
 // ---- qualify.rs: S3 CanGrabSpline 82E08DB8/82E08EE8 and the actual polyline callees.
 inline bool qualify(const Record& record, const Vector& position, const ground_sync::Bounds& bounds, const ground_sync::BoardLimits& limits) {
     using namespace qualify_math;
@@ -1708,23 +1756,18 @@ inline bool qualify(const Record& record, const Vector& position, const ground_s
     if (!(dot(reach, reach) > 0.f)) return false;
     const Vector negated{-approach[0], -approach[1], -approach[2], -approach[3]};
     if (!(limits.angle_a > angle(reach, negated))) return false;
-    // 82E09228..2A0 chooses a real neighbouring point along the full polyline.
-    float step = length_ * 0.5f;
-    if (step > from_bits(0x3c23d70au)) step = from_bits(0x3c23d70au);
-    const float next_distance = distance + step > length_ ? distance - step : distance + step;
-    const Vector tangent = sub(polyline::at_distance(record, next_distance), point);
-    const Vector horizontal = flatten(tangent);
-    if (!(dot(horizontal, horizontal) > from_bits(0x37800000u))) return false;
-    const float turns = angle(tangent, horizontal) * from_bits(0x3e22f983u);
-    const float fraction = turns - std::floor(turns);
-    float slope = std::fabs((fraction - (fraction > 0.5f ? 1.f : 0.f)) * from_bits(0x40c90fdbu));
-    if (slope > from_bits(0x3fc90fdbu)) slope = from_bits(0x40490fdbu) - slope;
-    if (!(limits.angle_b > slope)) return false;
-    // 82E093E8 rigid inverse followed by inclusive bounds on all XYZ axes.
-    const Vector local = inverse_point(bounds.frame, point);
-    for (std::size_t i = 0; i < 3; ++i)
-        if (!(local[i] >= -bounds.extents[i] && local[i] <= bounds.extents[i])) return false;
-    return true;
+    return level_in_box(record, distance, point, bounds, limits.angle_b);
+}
+// ==== skate 1 / 2 physics ==== Skate 2's edge test, 82BE7008 at one place of the edge and 82BE6ED0 at the one nearest to him: only
+// that the edge faces him, is level and is in the box; which way he is turned does not count, and the reach is not flattened.
+inline bool skate2_can_grab_at(const Record& record, const Vector& position, float distance, const ground_sync::Bounds& bounds, const ground_sync::BoardLimits& limits) {
+    const Vector point = polyline::at_distance(record, distance), approach = record.vector(96);
+    if (!(limits.angle_a > qualify_math::angle(qualify_math::sub(point, position), {-approach[0], -approach[1], -approach[2], -approach[3]}))) return false;
+    return level_in_box(record, distance, point, bounds, limits.angle_b);
+}
+inline bool skate2_can_grab(const Record& record, const Vector& position, const ground_sync::Bounds& bounds, const ground_sync::BoardLimits& limits) {
+    const float length_ = record.scalar(176), margin = std::fmin(limits.margin, length_ * 0.5f);
+    return skate2_can_grab_at(record, position, std::fmin(std::fmax(polyline::nearest_distance(record, position), margin), length_ - margin), bounds, limits);
 }
 
 // ---- qualify/selection.rs: original S3 82D4D150 / 82E09D28.
@@ -1772,6 +1815,19 @@ inline std::optional<Record> best_spline(const std::vector<Record>& records, con
     return best;
 }
 
+// ==== skate 1 / 2 physics ==== Skate 2 takes the nearest edge, whatever it is (82B72E70); `except`: the one he is letting go.
+inline const Record* skate2_nearest(const std::vector<Record>& records, const Vector& position, const Descriptor* except = nullptr) {
+    float nearest = from_bits(0x47c34ff3u);
+    const Record* best = nullptr;
+    for (const Record& record : records) {
+        if (except && record.descriptor() == *except) continue;
+        const Vector delta = qualify_math::sub(closest_point(position, record.endpoints()), position);
+        const float distance = qualify_math::dot(delta, delta);
+        if (!(distance >= nearest)) nearest = distance, best = &record;
+    }
+    return best;
+}
+
 // ---- query.rs: 82760508 mode 4, actual provider enumeration, cap 32 BEFORE the distance sort.
 inline std::vector<Record> query(const Registry& registry, const Query& q) {
     using namespace math;
@@ -1811,7 +1867,7 @@ inline std::vector<Record> query(const Registry& registry, const Query& q) {
             }
             if (!intersects || out.size() == 32) continue;
             Record record = object.record(spline);
-            if (qualify(record, q.position, q.bounds, q.limits)) out.push_back(std::move(record));
+            if ((q.skate2 ? skate2_can_grab : qualify)(record, q.position, q.bounds, q.limits)) out.push_back(std::move(record));
         }
     }
     // 82761C58 stores the squared closest-segment distance at 184. Since count <= 32, 82762178
@@ -2172,6 +2228,23 @@ inline void sync(ground_entry::State& state, grab_runtime::Owner& owner, const g
     } else {
         owner.request_interactable(p.frame, p.context);
     }
+}
+// ==== skate 1 / 2 physics ==== Skate 2's search for an edge to take hold of, 82B67F98 standing (after 82B67AB0) and 82B68998 walking
+// (after 82B688A8): the nearest of the edges found is taken at once, with no second look and no wait after the last one.
+inline void skate2_sync(ground_entry::State& state, grab_runtime::Owner& owner, const ground_sync::BoardSettings& settings, const Input& p, bool walks) {
+    state.flags_144_to_150[0] = false;
+    const bool waits = p.timer_2852 > 0.f;
+    if (!walks && ((p.flags_2484 & 0x20000000u) != 0 || (p.flags_2480 & 0x40000u) != 0 || waits)) return;
+    if ((p.flags_2476 & 0x400000u) == 0 || waits) return owner.invalidate();
+    if ((owner.flags_12836 & 0x40u) != 0)
+        if (const grab_scene::Record* edge = grab_scene::skate2_nearest(owner.validated, p.position)) {
+            state.flags_144_to_150[0] = true;
+            state.counter_152 = edge->descriptor().kind;
+            state.counter_156 = edge->descriptor().id;
+        }
+    owner.query(grab_scene::Query{p.position, p.position, ground_sync::board_bounds(p.frame, settings.offset_32, settings.extent_16),
+                                  limits(settings.margin_444, settings.angle_456, settings.angle_440), 4u, 5u, p.context, true});
+    if (state.flags_144_to_150[0]) owner.request_primary(grab_scene::Descriptor{state.counter_152, state.counter_156});
 }
 } // namespace grab
 

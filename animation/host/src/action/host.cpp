@@ -176,7 +176,7 @@ std::uint32_t ActionHost::condition_activation(graph::ConditionId condition, con
         if (const auto* extra = std::get_if<op::ExtraCondition>(&instance->operation)) {
             value = evaluate(extra->condition,
                              ExtraConditionInputs{action_intents, animation_attributes, gameplay_conditions, dropping_in,
-                                                  is_tricking, condition_inputs.push_brake},
+                                                  is_tricking, condition_inputs.push_brake, walker},
                              frame);
         } else if (instance->is<op::PhysicsRequestsDismount>()) {
             if (!physical_conditions) throw std::runtime_error("PhysicsRequestsDismount requires published State77");

@@ -115,6 +115,7 @@ public:
     std::optional<motion::stock::GameplayConditions> gameplay_conditions;
     std::vector<AnimationAttribute> animation_attributes;
     std::optional<bool> is_tricking;
+    const motion::skate2_walk::Walker* walker{}; // ==== skate 1 / 2 physics ==== the MotionHost's
     std::optional<bool> dropping_in;
     std::optional<std::pair<bool, bool>> stance; // (fakie, mirrored)
     motion::GraphDiagnostics errors;

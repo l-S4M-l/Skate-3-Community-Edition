@@ -94,6 +94,20 @@ struct SelectionSpaceMetadata {
     std::vector<SelectionCandidateMetadata> candidates;
 };
 
+// ==== skate 1 / 2 physics ==== Andale types 9 and 10, only in Skate 2's off-board bank.
+struct SequenceMetadata {
+    std::string name;
+    std::uint64_t source_offset{};
+    std::uint8_t window{}; // children from the playing one on that take and give attributes
+    std::vector<std::string> children;
+};
+struct AttributeSelectorMetadata {
+    std::string name;
+    std::uint64_t source_offset{};
+    std::vector<std::string> children;
+    std::vector<std::string> attributes; // the attribute that picks each child
+};
+
 // Records of every other Opaque type id, kept so tree() can report them.
 struct UnsupportedTree {
     std::uint64_t source_offset{};
@@ -101,7 +115,8 @@ struct UnsupportedTree {
 };
 
 using TreeMetadata = std::variant<const ClipMetadata*, const BlendSpaceMetadata*, const PhaseBlendMetadata*,
-                                  const SelectorMetadata*, const SelectionSpaceMetadata*>;
+                                  const SelectorMetadata*, const SelectionSpaceMetadata*, const SequenceMetadata*,
+                                  const AttributeSelectorMetadata*>;
 
 template <class T>
 using NamedRecords = std::map<std::string, std::vector<T>, std::less<>>;
@@ -146,6 +161,8 @@ private:
     NamedRecords<BlendSpaceMetadata> blend_spaces_;
     NamedRecords<SelectorMetadata> selectors_;
     NamedRecords<SelectionSpaceMetadata> selection_spaces_;
+    NamedRecords<SequenceMetadata> sequences_;
+    NamedRecords<AttributeSelectorMetadata> attribute_selectors_;
     NamedRecords<UnsupportedTree> unsupported_;
     std::vector<BankSource> sources_;
     std::map<std::string, std::size_t, std::less<>> origins_;

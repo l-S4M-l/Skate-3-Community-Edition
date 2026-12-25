@@ -1287,8 +1287,8 @@ void sequence_record(Replay& R, const std::string& tag, Line& L) {
         const auto revert = r.get<std::optional<std::uint32_t>>();
         const auto drive0 = r.get<Frame>();
         std::uint32_t f2468 = r.u();
-        const auto placement = lg::skeleton_prepare(s.runtime, s.roots, s.landing_output.position, physical_com, local, f2476, f2480, ground_y, revert,
-                                                    drive0, f2468);
+        const auto placement = lg::skeleton_prepare(s.runtime.root_settings, s.runtime.state.applied_spin, s.roots, s.landing_output.position, physical_com, local,
+                                                    f2476, f2480, ground_y, revert, drive0, f2468);
         w(placement.skate_root);
         w(placement.target);
         roots_write(w, s.roots);

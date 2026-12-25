@@ -37,6 +37,7 @@ struct ListenerContext {
     // inputlistener/default's object-pushing curves: with them the listener publishes TU3's OB_ObjectMvZ / X / Rot
     // (8259C4B0). The Rust reference has no such producer, so its parity contexts leave this empty.
     std::optional<ObjectMoveCurves> object_move;
+    std::optional<WalkCurves> walk;         // Skate 2: its on-foot sticks instead of Skate 3's
     std::uint32_t gesture_difficulty{};     // physics mode passed to 826972B8
     std::uint32_t physical_state{};         // filtered state (state_16)
     // PROVISIONAL host convention of the Rust reference (PC bail steering):

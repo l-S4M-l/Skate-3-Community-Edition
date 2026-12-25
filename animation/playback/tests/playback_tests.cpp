@@ -3,6 +3,7 @@
 // semantics read from playback_transition.rs and clip_clock.rs.
 #include "skate3/anim/playback.hpp"
 #include "skate3/anim/pose_math.hpp"
+#include <bit>
 #include <cmath>
 #include <cstdio>
 #include <numbers>
@@ -239,8 +240,54 @@ void channel_cases() {
     check(back.weight == 0.5f && !back.expired(), "resurrection restores existing fade");
 }
 
+// ==== skate 1 / 2 physics ==== Skate 2's running: AddTime 82B50D90, SetAttributes 82B50F58, GetAttributes 82B513F0, Eval 82B4B718.
+void sequence_cases() {
+    const float frame = 1.f / 30.f;
+    const auto run = [] { return SequenceNode({clip("a", 7.f, 30.f), clip("b", 7.f, 30.f), clip("c", 7.f, 30.f)}, 2, 0); }; // 0.2 s each
+    auto s = run();
+    AdvanceResult p;
+    s.advance(0.15f, 0.f, p); // the first call puts it one frame in; under a frame is left, so the next one starts
+    check(near(s.children[0].time(), frame + 0.15f) && near(s.children[1].time(), 0.15f + 2.f * frame - 0.2f) && s.transitioning, "the next child starts early");
+    std::vector<PoseCommand> out;
+    check(s.evaluate({}, true, out) && out.size() == 3 && out[2].kind == PoseCommand::Kind::Blend, "and is blended in");
+    check(near(out[2].weight, (0.15f - (0.2f - frame) + (0.2f - frame)) / (0.2f - frame)), "over 0.2 s, but no longer than the child"); // 0.1667
+    s.advance(0.1f, 0.f, p);
+    check(p.crossed_end && s.selected == 1 && s.next == 2 && s.children[0].time() == 0.f && s.children[2].time() == 0.f && !s.transitioning, "then takes over");
+    check(near(s.children[1].time(), 0.15f + 2.f * frame - 0.2f + 0.1f), "without losing its time");
+
+    s = run();
+    const SettableAttribute skip{encode_name("SequenceSkip"), 0.f, false, 2};
+    s.set_attributes(std::span(&skip, 1));
+    s.advance(0.3f, 0.f, p);
+    check(s.selected == 1 && s.next == 0, "a skipped child is left out");
+
+    const auto picks = [] { return SelectorNode({clip("run", 31.f, 30.f), clip("jump", 61.f, 30.f)}, {encode_name("run"), encode_name("jump")}, 0); };
+    SequenceNode both({PlaybackTree{picks()}, PlaybackTree{picks()}, PlaybackTree{picks()}}, 2, 1);
+    const SettableAttribute jump{encode_name("jump"), 0.f, false, 2};
+    both.set_attributes(std::span(&jump, 1));
+    const auto picked = [&](std::size_t i) { return std::get<SelectorNode>(both.children[i].node).selected; };
+    check(picked(0) == 0 && picked(1) == 0 && picked(2) == 1, "an attribute reaches the child it names");
+    const auto list = both.attributes();
+    check(list.size() == 3 && list[0].sequence_id == 1 && list[1].sequence_id == 1 && list[2].sequence_id == 2, "each child's attributes carry its number");
+    check(near(std::bit_cast<float>(*list[2].payload[0]), 2.f - frame), "with its length less a frame");
+
+    auto pick = picks();
+    pick.children[0].set_time(0.25f);
+    SettableAttribute to{encode_name("jump"), 0.f, false, -1};
+    pick.set_attributes(std::span(&to, 1));
+    check(pick.selected == 1 && pick.children[1].time() == 0.25f, "the selector switches at the same time");
+    to = {encode_name("run"), 0.5f, false, -1};
+    pick.set_attributes(std::span(&to, 1));
+    pick.advance(0.125f, 0.f, p);
+    out.clear();
+    check(pick.selected == 1 && pick.evaluate({}, true, out) && out.size() == 3 && out[2].weight == 0.25f, "a value above 0 blends");
+    pick.advance(0.5f, 0.f, p);
+    check(pick.selected == 0 && !pick.transitioning, "and ends");
+}
+
 int main() {
     channel_cases();
+    sequence_cases();
     pose_blend_cases();
     sample_cases();
     blend_space_cases();
