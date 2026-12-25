@@ -40,6 +40,27 @@ SKATE 2'S AND SKATE 1'S TROUSERS NO LONGER CLIP AT THE WAIST, BELTS SIT ON THEM 
 - Not checked: `--both-genders` pairs and pack clothes in pictures, only in the tool or by reading. Known and left: research/CREATE_A_SKATER.md "Waists".
 - Pushed to main 2026-12-25 (user: "okay push").
 
+"PRESS A TO START" IN 1-UPS AFTER A ROUND RESET (2026-12-25, branch `claude/press-a-1up-again-3b874c` from main 5d05895e, worktree
+  press-a-1up-again-3b874c, side session; user: "the press a to start screen on 1ups is broken again"). research/PARTY_PLAY.md 30.
+- Cause, read from the user's own demo files: a 1-Up asked before a normal run, never after LB + D-pad Up (28 resets, 1 screen); the
+  Spot Battles ask after every reset. The 2026-12-08 fix left it out on purpose, on a wrong belief about the other games.
+- Fix: `party_play_host.hpp`, the reset run asks too. Older demos play back as recorded (`ready_1up_reset`, header `party_ready_1up_reset`).
+- Also fixed: re-running an old party demo (or a TAS run in a party) kept the screens off until the game was closed (`--party-flag`
+  pins were never taken off; `run_viewer` clears them at each load).
+- Then the user said "never at all". The first screen is asked and drawn (own demos, own exe and settings), but A, the push button, closed
+  it after 0.35 to 0.5 s in three of the four newest 1-Ups, and the 158 resets after it had none.
+- So the 1-Up screen takes no A for its first 0.75 s (HOST; TU3 has only the movie's 0.17 s, and its own screens are left alone), except
+  after a round reset. A fresh A after that starts the run at once.
+- Found on the way and fixed: the switch turned On during a 1-Up did nothing until a new party; the Replay Editor opened over the
+  screen, and its A started the run unseen (TU3 refuses Back there); the demo pins could outlive a demo file the game was started with.
+- Test: ctest `party_play_host_ready` (new) runs the game's own Party Play host on the retail 1-Up: 1 and 2 players, 3-2-1 on and off,
+  resets, the switch Off, older demos; 21 checks fail without the fix.
+- Checked: ctest 275/275, and 279/279 merged with the tattoos; hidden runs with 1 and 2 players, DLC, Black Box, a pack's 1-Up, the switch Off; old and new demos.
+- NOT checked: a real controller, a TAS run in a party, the user's `last_run.log` (locked while the game was open).
+- Test build: `.TESTING_BUILDS/press-a-1up.bat` (its own skater and saves).
+- The user tried the test build: "Yes, it works" (2026-12-25).
+- State: on GitHub main (2026-12-25; user: "Push it"). In no playtest yet.
+
 FACE AND HAND TATTOOS IN EDIT SKATER (2026-12-25, branch `claude/face-hand-tattoos-44e19e` from f89f7352, worktree
   face-hand-tattoos-44e19e, side session; user: "add face and hand tattooos pls"). research/CREATE_A_SKATER.md "Face and hand tattoos",
   docs/MODDING.md.
