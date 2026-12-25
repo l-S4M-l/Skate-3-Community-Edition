@@ -22,15 +22,17 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
-SKATE 1 PHYSICS: SKATE 1'S OWN CAMERA, AND NOBODY GETS OFF THE BOARD THERE; NOT RUN YET (2026-12-25, branch `s12-skate1`, worktree
+SKATE 1 PHYSICS: SKATE 1'S OWN CAMERA, AND NOBODY GETS OFF THE BOARD THERE; RUN IN THE GAME (2026-12-25, branch `s12-skate1`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate1`; user: "when i say like physics i mean off board and camera not just like how the game works"; the coordinating session merges)
 - `tools/deck_viewer/skate1_camera.*` (69d23e87) is Skate 1's whole riding camera; shots, graph, shake and numbers are read from the player's own disc image at the map's load. The switch in
   `main.cpp` (ac9cefac): Skate 1 set and Camera Angle Low. High, the Realistic Mod's camera values and every other set keep Skate 3's camera as it was.
 - On the Skate 1 set nobody leaves the board: buttons, clips and falls were closed already; an arrival on foot (map location, mark, mission, plugin) now arrives on the board.
-- Proof, the 20 differences (rows 107 to 126) and what is left out: `research/SKATE1_PHYSICS.md` sections 3 and 8. 48,000 camera steps beside Skate 1's machine code: 22 differ, by rounding.
-- Checked on 386d9d1b (`skate1-2-physics` ced70d74 merged in): Release build of all targets 0 warnings, ctest 285 of 285 with the disc image; the camera starts from the disc image.
-- NOT checked: no stock gate, no game run. The log must say `Camera: Skate 1's own`; with
-  `--camera-trace 30` the lines begin with `CAMERA1` and name the shot and the graph's state.
+- Proof, the 20 differences (rows 107 to 126) and what is left out: `research/SKATE1_PHYSICS.md` sections 3 and 9. 48,000 camera steps beside Skate 1's machine code: 22 differ, by rounding.
+- Run hidden on 65c0237c (Low, High, Y / right bumper, an arrival on foot, Skate 1's own map); pictures and traces looked at, table in section 9. Four faults corrected on top of it, three seen, the last one read:
+  the first 50 ticks could look at nothing, the return after a fall swung through the world, a kickturn got the manual's shot, a crouch let go counted as one too long.
+- Checked with the corrections: Release build of all targets 0 warnings, ctest 285 of 285 with the disc image, rides on the last build (start, wall, powerslide with kickturn,
+  crouch let go) and one build earlier, before the kickturn and crouch corrections (ollies, carve, arrival on foot, the fall and return on Skate 1's map).
+- NOT checked: the stock gate (no reference in this worktree), the plain manual and High once more on the last build (the user was playing), a demo with a fall played back, the real Skate 1 beside it (no recording). Bit for bit comparisons of two rides need the same saved look: posture moves the start pose.
 - State: committed on `s12-skate1`, not merged, not pushed.
 SKATE 2 PHYSICS: SKATE 2'S OWN CAMERA; NOT BUILT INTO A GAME YET (2026-12-25, branch `s12-data`, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-data`;
   user: "when i say like physics i mean off board and camera not just like how the game works"; the coordinating session merges)
