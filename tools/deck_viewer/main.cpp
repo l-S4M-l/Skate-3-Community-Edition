@@ -76,6 +76,7 @@ static bool open_controller_settings(const std::filesystem::path& input_configs,
 #include "ground_riding.hpp"
 #include "skate1_air.hpp"    // ==== skate 1 / 2 physics ====
 #include "skate1_ground.hpp" // ==== skate 1 / 2 physics ====
+#include "skate2_camera_graph.hpp" // ==== skate 1 / 2 physics ====
 #include "grind_owner.hpp"
 #include "wipeout_owner.hpp" // ==== wipeout ====
 #include "wallride.hpp" // ==== wallride ====
@@ -12350,7 +12351,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         bool audio_manual_balance{};
         // ==== camera parity ==== this graph tick's camera steering, PhysOutAnimation +48 / +44 (conditioned turn [4] / [3], turn
         // conditioner 82DEFF38) / +64 (Processed2676, 82DB7A0C) / +68 (Processed2672, 82DB7A20); research/CAMERA.md "Manual sharp turns".
-        std::array<float,4> camera_graph_steering{};
+        std::array<float,4> camera_graph_steering{};float camera_pump=0.f; // (camera_pump: ==== skate 1 / 2 physics ====)
         bool audio_braking{},audio_special{},audio_trick_active{},audio_push_contact{};
         float audio_deck_impact{};
         bool audio_is_dark{}; // Processed2484 IsDark 0x00200000 (graph attribute kIsDark)
@@ -12455,6 +12456,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 audio_special=(out.ground.flags_2468&0x2000'0000u)!=0u||out.ground.balance_2720!=0.f||out.doing_trick;
                 audio_manual_balance=out.ground.balance_2720!=0.f;
                 camera_graph_steering={out.conditioned_turn[4],out.conditioned_turn[3],out.ground.turn_2676,out.ground.spin_2672}; // ==== camera parity ====
+                camera_pump=out.ground.pump_acceleration; // ==== skate 1 / 2 physics ====
                 // Retail's +343 tests either scoring packet bit 24 or bit 25
                 // (skate_events.rs). The physics DoingTrick flag is a separate
                 // signal and must not extend the audio trick lifetime.
@@ -15797,6 +15799,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     camera_profile.settings.shake_amplitude_min*=speed_camera_shake;camera_profile.settings.shake_amplitude_max*=speed_camera_shake;
                     std::cout<<"Camera shake: speed shake x"<<speed_camera_shake<<" (config.ini [dev] speed_camera_shake, 1 = TU3)\n";}
                 camera_rig.emplace(std::move(camera_profile));}
+            if(physics_set==PhysicsSet::skate2)try{camera_rig->set_skate2(viewer::skate2_camera_graph());std::cout<<"Camera: Skate 2's rules\n";} // ==== skate 1 / 2 physics ====
+                catch(const std::exception& e){std::cout<<"Camera: Skate 2's shots with Skate 3's rules: "<<e.what()<<'\n';}
             // ==== camera ==== no big-air slow motion. TU3's Low graph slows the game clock in Air.MegaParkAirBugFix (SlowMotionController,
             // PredictedAirTime > 2 s; Simulation::OnRequestSetSimRate 82857EC8). Switched off 2026-11-29 (user: "we still have the skate 2
             // gap slowdown where going into a big ramp like slows you down get rid of that") and removed from the code 2026-12-11 (user:
@@ -15997,6 +16001,15 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         const auto root=camera_native::effective_skeleton_root(roots.animation_to_world,flags_2476);
                         s.root_valid=true;s.root_x=c3(root[0]);s.root_y=c3(root[1]);s.root_z=c3(root[2]);s.board=c3(root[3]);
                     }
+                }
+                if(ref_subject&&physics_set==PhysicsSet::skate2){ // ==== skate 1 / 2 physics ==== what only Skate 2's camera reads (research/SKATE2_PHYSICS.md "Camera")
+                    const auto c3=[](const rf::V4& v){return CamVec{v[0],v[1],v[2]};};
+                    const auto root=camera_native::effective_skeleton_root(roots.animation_to_world,flags_2476);
+                    s.root_valid=true;s.root_x=c3(root[0]);s.root_y=c3(root[1]);s.root_z=c3(root[2]);s.root_position=c3(root[3]);
+                    const auto& hips=lab.skater()->record.pose[23];s.hips_look={f(hips[0]),f(hips[1]),f(hips[2])};
+                    s.ground_point=c3(ground_history.current_1216);if(grind)s.grind_target=c3(grind->output().camera_target_96);
+                    s.pumping_acceleration=camera_pump;s.ground_animation=state==PS::GroundAnimation;s.ground_trick=category==600u;
+                    s.on_foot=state==PS::BipedGround||state==PS::BipedAir||state==PS::LandingOnDeck;s.runout=(flags_2480&0x80u)!=0u; // bit 7 RunoutDismount
                 }
             }
 #else

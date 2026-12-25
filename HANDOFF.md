@@ -22,6 +22,20 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 2 PHYSICS: SKATE 2'S OWN CAMERA; NOT BUILT INTO A GAME YET (2026-12-25, branch `s12-data`, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-data`;
+  user: "when i say like physics i mean off board and camera not just like how the game works"; the coordinating session merges)
+- With Physics on Skate 2 the camera runs Skate 2's own shot graphs (Low and High), shots, numbers and rules, from the player's copy. Skate 3 and Skate 1 are unchanged, no new
+  option. Rules side by side, proof, host differences and OPEN points: `research/SKATE2_PHYSICS.md` "Camera". Code: the "skate 2" parts of `src/camera_rig.cpp`,
+  `tools/deck_viewer/skate2_camera_graph.hpp`, a few marked lines in `main.cpp`.
+- The six camera settings Skate 2 does not have are settled (`physics_data.cpp`, "physics-data 3": the Skate 2 cache is made again by itself).
+- Checked: Skate 2's own machine code beside ours (rig 80,000 ticks, the other parts 114,000), equal but for rounding; stock Skate 3's rig before and after on 120,000 made-up ticks, with
+  and without the Realistic Mod, bit for bit; the tests `skate2_camera_rules`, `skate2_camera_graph`, `camera_rig_retail_profile` and `physics_data` compiled alone and run.
+- NOT checked: no full build, no ctest, no stock gate, no game run, no demo played back; `camera_rig_vs_rust` (its private files are not here); Skate 1's half of `physics_data`
+  (no copy found from here; none of its rows changed).
+- A run on skate2 must print "Camera: Skate 2's rules". Look at: Low and High on the ground, in the air, in a grind; the camera against a wall (in at once, out slowly);
+  a drop ahead (it rises); a teleport (one clean cut); a fall; on foot. A demo must validate.
+- Next: s12-skate2 adds its walking states to `on_foot` in `main.cpp` `camera_tick` (notes folder, `s12-camera-walking.md`).
+- State: committed on `s12-data`, not merged, not pushed.
 SKATE 2 PHYSICS: THE SKATER LEANED INTO WALLS TOO LATE; CORRECTED, NOT BUILT (2026-12-24, branch `s12-skate2`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; user: "add skate 1 and 2 phyics make no mistakes"; the coordinating session merges)
 - Cause of the higher quarter pipe (1.53 against the port's 1.43 m): not the pump. How far the body is from the board was turned with the board, Skate 2 turns it with the

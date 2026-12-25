@@ -198,6 +198,7 @@ synthetic 4 m/s, 150-180 deg/s turn.
 ### No Skate 2 camera in the path
 The rig is the TU3 port (`571bc6f`, from 82DF..82E0 listings; the early Skate 2-based pass was withdrawn then), the profile is
 Skate 3's `db.big` camera classes, the graph is Skate 3's `cameragraph_low.xml`. Nothing camera-side changes on the Skate 2 maps.
+(With Physics on Skate 2 the camera is Skate 2's own, on every map: `SKATE2_PHYSICS.md`, "Camera". This note is about Skate 3's.)
 
 ### The rig matches TU3 (RECOVERED, checked instruction by instruction)
 - Angle tracker 82E08B18 = `ScalarTracker::update_angle`: struct +0 target, +4 position, +8 velocity, +0xC acceleration, +0x10

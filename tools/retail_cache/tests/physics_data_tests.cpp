@@ -13,6 +13,7 @@
 #include "skate3/io/long_path.hpp"
 #include "skate3/physics_data.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstdio>
@@ -188,6 +189,7 @@ void with_copy(PhysicsSet set, const fs::path& big, const fs::path& cache) {
             kept += d->take == pd::Take::keep;
             open += std::string_view(d->why).starts_with("OPEN");
             if (d->take == pd::Take::keep && is != was) bad(" was to be kept");
+            if (d->take == pd::Take::zero && is.size() <= 4 && std::any_of(is.begin(), is.end(), [](auto b) { return b != decltype(b){}; })) bad(" was to be zero"); // (a curve keeps its points along x)
         }
     }
     check(!wrong, who + std::to_string(same) + " values bit for bit the game's own, " + std::to_string(decided) + " decided (" + std::to_string(kept) +

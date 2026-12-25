@@ -32,7 +32,7 @@ using Bytes = std::vector<std::uint8_t>;
 
 namespace {
 // Bump when an older set's numbers land differently, so its cached profiles are rebuilt.
-constexpr const char* kVersion = "physics-data 2";
+constexpr const char* kVersion = "physics-data 3";
 constexpr float kNever = 1.0e6f; // far above any speed (m/s) or drop (m) the game has, small enough to square
 
 // The classes the skating reads (section 5 of the research file). Camera: Skate 2 only, Skate 1's camera has no camera_shots at all.
@@ -140,12 +140,12 @@ constexpr Decision kDecisions[]{
     {S2, no, "physics_state_offboard", "TurnVsStickAngle", Take::keep, nullptr, "OPEN: walking"},
     {S2, no, "physics_state_offboard", "Hash_DF759B46440F16E9", Take::keep, nullptr, "OPEN: walking"},
     {S2, no, "physics_state_offboard_air", "Hash_AB0D9EAEBFC584E9", Take::keep, nullptr, "OPEN: a jump off the board"},
-    {S2, no, "camera_shots", "+", Take::keep, nullptr, "shots of things Skate 2 has not"},
-    {S2, no, "camera_shots", "Hash_D70C95EDC16A7DFC", Take::keep, nullptr, "OPEN: camera, Skate 2 has no such setting"},
-    {S2, no, "camera_shots", "OptionAvoidanceOverride", Take::keep, nullptr, "OPEN: camera, Skate 2 has no such setting"},
-    {S2, no, "camera_tracker", "FastSpeedClamp", Take::keep, nullptr, "OPEN: camera, Skate 2 has no such setting"},
-    {S2, no, "camera_tracker", "Hash_E2D9D0FAAB8CB7F3", Take::keep, nullptr, "OPEN: camera, Skate 2 has no such setting"},
-    {S2, no, "camera_tracker", "FastAccelerationClampMax", Take::keep, nullptr, "OPEN: camera, Skate 2 has no such setting"},
+    {S2, no, "camera_shots", "Hash_D70C95EDC16A7DFC", Take::zero, nullptr, "S2 WriteToShot reads nine reference weights, not this tenth"},
+    {S2, no, "camera_shots", "OptionAvoidanceOverride", Take::zero, nullptr, "S2 WriteToShot: no shot of its own turns the avoidance off"},
+    {S2, no, "camera_shots", "+", Take::keep, nullptr, "shots Skate 2's camera graphs never name"},
+    {S2, no, "camera_tracker", "FastSpeedClamp", Take::keep, nullptr, kNotRead},
+    {S2, no, "camera_tracker", "Hash_E2D9D0FAAB8CB7F3", Take::keep, nullptr, kNotRead},
+    {S2, no, "camera_tracker", "FastAccelerationClampMax", Take::keep, nullptr, kNotRead},
 
     // ---- Skate 1 only: what the game does not have
     {no, S1, "physics_biped", "*", Take::keep, nullptr, kOffBoard},
