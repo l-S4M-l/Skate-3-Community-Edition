@@ -179,6 +179,9 @@ struct CameraProfile {
 // First hit of a swept sphere (radius) along start->end as a fraction of the segment, or nothing. The host answers it from the world collision.
 struct CameraHit { float fraction = 0.f; CamVec position{}, normal{}; };
 using CameraCollisionFn = std::function<std::optional<CameraHit>(const CamVec& start, const CamVec& end, float radius)>;
+// ==== skate 1 / 2 physics ==== the older games' cameras: a line that is not a number hits nothing, as in Skate 2's own search (8264EAC0). Skate 2's
+// drop look-ahead has no direction in a straight fall, and the viewer's search would end the game. Skate 3's lines go in as they are.
+CameraCollisionFn finite_lines(CameraCollisionFn);
 
 // ==== skate 1 / 2 physics ==== the values Skate 2's camera graph compares (by its condition names; angles in degrees except the frontside
 // angle) and the shot it answers with (in / out: transitionIn / transitionOut, negative = none given).

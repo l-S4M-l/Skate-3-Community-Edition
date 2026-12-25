@@ -1,6 +1,7 @@
 // ==== skate 1 / 2 physics ==== Skate 2's camera rules (CameraRig::set_skate2), one block per rule of research/SKATE2_PHYSICS.md "Camera".
 // The source file itself is compiled in, for the parts inside it. Needs no game files: the shots and settings are made up here.
 #include "../src/camera_rig.cpp"
+#include "skate3/camera_sweep.hpp"
 #include <cstdio>
 
 namespace skate3::research {
@@ -223,6 +224,23 @@ void drops() {
     d = {}; for (int i = 0; i < 5; ++i) d.update(here, ahead, dt, true, S, cliff); const float up = d.elevation;
     d.update(here, ahead, dt, false, S, cliff); check(d.elevation < up && !d.valid[0], "a shot without it lets the angle go again");
 }
+void straight_fall() { // nothing moves sideways: the look-ahead's lines have no direction, and the viewer's own wall search gets them
+    skate3::CollisionAsset floor; skate3::Triangle t; t.points = {skate3::Vec3{-50, 0, -50}, skate3::Vec3{0, 0, 50}, skate3::Vec3{50, 0, -50}}; floor.triangles = {t};
+    const skate3::CollisionWorld world(std::move(floor));
+    for (const bool goofy : {false, true}) {
+        Fresh f; const auto& drop = f.m->sk2.drop;
+        f.rig.set_collision([&](const CamVec& a, const CamVec& b, float radius) {
+            const auto hit = fat_line_query(world, {a[0], a[1], a[2]}, {b[0], b[1], b[2]}, radius);
+            return hit ? std::optional(CameraHit{hit->fraction, {hit->position.x, hit->position.y, hit->position.z}, {hit->normal.x, hit->normal.y, hit->normal.z}}) : std::nullopt; });
+        try {
+            for (int i = 0; i < 60; ++i) {
+                CameraSubject in = at({3, 5.f - 4.9f * i * dt * i * dt, 7}); in.in_ground_physics = false; in.mirrored_stance = goofy; f.rig.update(in, dt);
+                const CameraView& v = f.rig.view(); check(std::isfinite(v.position[0] + v.position[1] + v.position[2] + v.yaw + v.pitch + v.roll + v.fov_y), "a straight fall keeps its picture");
+            }
+        } catch (const std::exception& e) { std::printf("%s: ", e.what()); check(false, "a straight fall ends the game"); }
+        check(drop.valid[4] && drop.depth[0] == 6 && drop.elevation > 0, "it finds no wall and no ground, though that is under 5 m away: the deepest drop");
+    }
+}
 void publication() {
     Fresh f; Impl& m = *f.m; CameraSubject in = at({0, 0, 0});
     in.reset = true; m.publish_skate2(in, dt); in.reset = false;
@@ -255,6 +273,9 @@ void whole_ticks() {
     in.manual = in.runout = in.running_out = true; in.camera_type = 1; f.rig.update(in, dt); check(seen.manual && seen.running_out && seen.offboard && seen.camera_type == 1, "the graph's flags");
     m.current.def.shot.use_free_stick = true; f.rig.update(in, dt); check(m.rig.flags_517 & 0x10, "the tilt's acceleration is limited with the look stick too");
     in.running_out = in.runout = false; in.off_board = true; f.rig.update(in, dt); check(!seen.offboard, "moving an object is off the board, but not on foot");
+    for (int i = 0; i < 60; ++i) { in = at({0, 0, 20 + i * .1f}, {0, 0, 6}); f.rig.update(in, dt); }
+    const float way_out = m.rig.avoidance_heading;
+    in.deck_position = {50, 0, 0}; in.com = {50, 1, 0}; in.reset = true; f.rig.update(in, dt); check(near(std::fabs(way_out), kPi, .01f) && near(std::fabs(m.rig.avoidance_heading), kPi, .01f), "a teleport out of a ride keeps the way out");
     in = at({50, 0, 0}); in.reset = true; f.rig.update(in, dt); check(near(length(sub(f.rig.view().position, in.com)), 4, .2f), "after a teleport the next picture is at the new place");
     wanted = "other"; in = at({0, 30, 0}); in.reset = true; f.rig.update(in, dt); check(near(f.rig.view().position[1], 30.3f, 1.f), "at its height too, with another anchor");
     wanted = "chase"; in = at({50, 0, 0});
@@ -268,7 +289,7 @@ void whole_ticks() {
 } // namespace
 
 int main() {
-    speeds(); slopes(); air(); height(); lag(); teleport(); anchor_change(); positioner(); rig_state(); way_out(); compass(); drops(); publication(); whole_ticks();
+    speeds(); slopes(); air(); height(); lag(); teleport(); anchor_change(); positioner(); rig_state(); way_out(); compass(); drops(); straight_fall(); publication(); whole_ticks();
     if (!failures) std::puts("skate 2 camera: all rules hold");
     return failures ? 1 : 0;
 }

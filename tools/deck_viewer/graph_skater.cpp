@@ -492,6 +492,7 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
         auto impl = std::make_unique<Impl>(source, std::move(graphs), gestures());
         step("gestures");
         impl->collections = shared_collections;
+        if (paths.physics_set != PhysicsSet::skate3) impl->truck_tightness_2760 = .3f; // ==== skate 1 / 2 physics ==== a new skater's, and the skaters the game steers (823863D0)
         impl->skater = std::make_unique<SkaterAnimation>(
             source, impl->graphs, collections, motion::load_motion_settings(collections, source->metadata()), "");
         impl->skater->evaluator.roots = load_set_roots(paths.physics_set, source->metadata()); // ==== skate 1 / 2 physics ====

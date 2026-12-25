@@ -51,10 +51,13 @@ const ParkLocation* find_location(const std::vector<ParkLocation>& locations, st
     return it == locations.end() ? nullptr : &*it;
 }
 
-std::string field_text(const AttribDatabase& db, const AttribCollection& record, std::string_view field) {
+std::string field_text(const AttribDatabase& db, const AttribCollection& record, std::uint64_t field) {
     const auto value = db.resolve_field(record, field);
     return value && value->value && value->value->raw.size() >= 4
         ? value->value->heap_string(value->value->as_u32()) : std::string{};
+}
+std::string field_text(const AttribDatabase& db, const AttribCollection& record, std::string_view field) {
+    return field_text(db, record, attrib_hash64(field));
 }
 
 std::optional<AptLocalization> party_language(const std::filesystem::path& data) {
@@ -183,6 +186,34 @@ std::vector<Skate1FreeSkateStart> skate1_free_skate_starts(const std::filesystem
         if (id.empty()) continue;
         if (const auto* location = find_location(locations, field_text(db, record, "Location")))
             out.push_back({id, title != std::end(titles) ? std::string(title->second) : id, *location});
+    }
+    return out;
+}
+
+std::vector<WalkInDoor> skate1_doors(const std::filesystem::path& data_dir) {
+    const auto db = load_database(data_dir);
+    std::vector<WalkInDoor> out;
+    for (const auto& record : db.collections()) {
+        if (record.class_key != attrib_hash64("challenges")) continue;
+        const auto trigger = db.resolve_field(record, "TeleporterTrigger");
+        const auto boxes = trigger ? volumes(trigger->value) : std::vector<Skate1BattleVolume>{};
+        const auto exit = field_text(db, record, "TeleportSpawnLocator");
+        if (boxes.empty() || exit.empty()) continue;
+        WalkInDoor door;
+        door.id = field_text(db, record, "Name");
+        door.prompt = field_text(db, record, 0x692857C466FEF270ull);
+        if (door.prompt.empty()) continue; // (the class's root record: every field's default)
+        door.title = field_text(db, record, 0xF9C998A8AADE139Cull);
+        // The question's text is no field: "<title>_DESC", and the Matrix lift's two (its title is the plaza's name), whose way is
+        // the TeleportType (0 up, 1 down). INFERRED from the ids of the language files.
+        const auto type = db.resolve_field(record, 0xE2362979B1F673C7ull);
+        door.question = door.title.ends_with("_CONFIRM") ? door.title + "_DESC"
+            : type && type->value->as_u32() == 0 ? "ID_TELEPORTER_MATRIX_UP_CONFIRM_DESCRIPTION" : "ID_TELEPORTER_MATRIX_DOWN_CONFIRM_DESCRIPTION";
+        door.volume = boxes.front().id;
+        if (const auto signs = db.resolve_field(record, "VisualIndicators"))
+            visit_items(signs->value, [&](const AttribValue& owner, std::span<const std::uint8_t> raw) { door.sign = owner.heap_string(be32(raw, 4)); });
+        door.exits.push_back({{}, exit});
+        out.push_back(std::move(door));
     }
     return out;
 }

@@ -63,7 +63,12 @@ std::optional<DistrictStart> skate2_world_start(const std::vector<Skate2Location
 // Unlocked -> TrainingFacilityExteriorNew_10; dyrdek_skatepark (clubhouse), dannys_megapark_extension, sanvan_tunnel and
 // slappys_endgame_unlock have no hull once unlocked. PROVISIONAL: the list is typed in from the vault decode (data/db/db.big
 // ChallengeCore: mapping 0x0F2FE38E547C5960, load mask 0xB9E5F5414F748C65), no distance loading, no locked states.
+// ==== walk-in doors ==== and the groups of its walk-in teleporters (their records' RequiredChallengeHull; missions::skate2_doors):
+// their trigger boxes, no geometry.
 std::vector<std::string> skate2_free_roam_hulls();
+// ==== walk-in doors ==== the inside of the training facility: a small world of its own (content/worldmisc.big, one stream a sponsor;
+// Online is the one without a sponsor) that lies outside the city in the same coordinates, so it loads beside it.
+WorldStreamLocation skate2_training_facility(const std::filesystem::path& data);
 // The stream directory of a hull in <data>/content/missions.big (data/content/missions/<hull>; Skate 2 clamps the name to 30
 // characters, assets.rs clamp_file_name).
 WorldStreamLocation skate2_hull_location(const std::filesystem::path& data, std::string_view hull);

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "skate3/assets/park_world_data.hpp"
+#include "skate3/assets/walk_in_door.hpp"
 #include "skate3/assets/world_district.hpp"
 
 namespace skate3::assets {
@@ -44,4 +45,7 @@ struct Skate1FreeSkateStart {
     ParkLocation location;
 };
 std::vector<Skate1FreeSkateStart> skate1_free_skate_starts(const std::filesystem::path& data_dir);
+// Skate 1's walk-in teleporters: the challenges records with a TeleporterTrigger (Plan B, the X Games arena and its lifts, the Matrix
+// lift, Danny Way's ambulance). The skater arrives on his board (AI.RepositionAI, the records' script).
+std::vector<WalkInDoor> skate1_doors(const std::filesystem::path& data_dir);
 } // namespace skate3::assets
