@@ -11,6 +11,7 @@
 #include <charconv>
 #include <cfloat>
 #include <cmath>
+#include <cstdio>
 #include <limits>
 #include <optional>
 #include <stdexcept>
@@ -1238,9 +1239,16 @@ const research::CameraView& Camera::view() const { return impl_->view; }
 const std::array<CamVec, 3>& Camera::basis() const { return impl_->basis; }
 float Camera::fov_degrees() const { return impl_->fov; }
 std::string Camera::shot() const { return impl_->current ? impl_->current->definition->name : std::string(); }
-std::string Camera::state() const {
-    const auto current = impl_->chooser->frame().current;
-    return current ? std::string(impl_->loaded.binding.states[*current].name) : std::string();
+std::string Camera::describe() const {
+    const Impl& m = *impl_;
+    const auto current = m.chooser->frame().current;
+    const auto& p = m.rig.positioner;
+    char text[400];
+    std::snprintf(text, sizeof text, "CAMERA1 %s state=%s dist=%.3f elev=%.1f head=%.1f pos=(%.3f %.3f %.3f) yaw=%.2f pitch=%.2f roll=%.2f fov=%.1f anchor=%u%s%s", shot().c_str(),
+                  current ? std::string(m.loaded.binding.states[*current].name).c_str() : "", p.distance.position, p.elevation / kDegree, p.heading / kDegree, m.view.position[0],
+                  m.view.position[1], m.view.position[2], m.view.yaw / kDegree, m.view.pitch / kDegree, m.view.roll / kDegree, m.fov, m.anchor, p.colliding ? " touching" : "",
+                  p.using_avoidance ? " avoiding" : "");
+    return text;
 }
 
 } // namespace skate3::viewer::skate1

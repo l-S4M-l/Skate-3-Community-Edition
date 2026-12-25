@@ -84,14 +84,14 @@ struct CameraInput {
     unsigned grind_type{};
     CamVec grind_direction{0, 0, 1}, grind_position{}, grind_middle{}, ledge_high{};
     unsigned category{100}, state{};
-    bool pushing{}, pushable_speed{}, manual{}, wiping_out{}, wipeout_over{}, teleported{}, on_road{};
+    bool pushing{}, pushable_speed{}, manual{}, wiping_out{}, teleported{}, on_road{};
     float pumping_acceleration{};
     float animation_turn{}, input_turn{}, input_kickturn{}, com_to_deck{};
     bool riding_fakie{}, mirrored{};
     CamVec gravity{0, -9.8f, 0};
     std::vector<CameraBodyPart> body;
 };
-// What Skate 3's camera is told as well. The rest is the caller's: body, hips_look, last_ground, the jump and grind words, state.
+// What Skate 3's camera is told as well; the caller adds the rest.
 CameraInput camera_input(const research::CameraSubject& subject);
 
 class Camera {
@@ -106,7 +106,7 @@ public:
     const std::array<CamVec, 3>& basis() const; // x, up and the way it looks, as research::CameraRig::basis
     float fov_degrees() const;
     std::string shot() const;
-    std::string state() const;
+    std::string describe() const; // for the log
 
 private:
     struct Impl;
