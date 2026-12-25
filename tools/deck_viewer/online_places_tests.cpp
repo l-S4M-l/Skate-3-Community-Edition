@@ -197,6 +197,11 @@ int main(int argc, char** argv) try {
     const bool dlc_catalogued = catalog.find("ots_artg_01_ol") != nullptr;
     const auto* school_start = catalog.find("freeskate_sksc_hub");
     check(school_start && school_start->start && school_start->district == "DIST_SkateSchool", "Skate School's free skate has a start in its world");
+    // a walk-in teleport lands on its exit's spawn slot: by the exit's own point these four dropped the skater under the school
+    for (const char* id : {"tele_sksc_01", "tele_sksc_02", "tele_sksc_03", "tele_sksc_04"}) {
+        const auto* lift = catalog.find(id);
+        check(lift && lift->teleport && lift->teleport->transform[13] > 0.f && lift->teleport->transform[12] < -20.f, std::string(id) + " leads back to the top");
+    }
     // its play area (miscload.big data/boundary) holds the world's challenge starts; the "Back to the top"
     // teleporters at the bottom of its runs lie at the edge, in the retail data
     const assets::BigArchive misc(data / "big" / "miscload.big");

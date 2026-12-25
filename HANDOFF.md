@@ -25,7 +25,7 @@ ENTRIES, NEWEST FIRST
 MIRRORED WORLD, A .SCE MOD (2026-12-23, branch `mirror-world` from CE main 0e7c24f8, worktree `.CLAUDE WORKSPACES\skate3-ce-mirror-world`; user:
   "make a mod that inverts the world the player chgaracter is still the same its just up is still up but left and right as switch world wise",
   then "make a sce mod btw")
-- STATE: merged into CE main 2026-12-25 (user: "Merge it"; CE main 3a066317 joined, built and tested first); not pushed. The user's test build:
+- STATE: merged into CE main 2026-12-25 (user: "Merge it"; CE main 226013cf joined, built and tested first); not pushed. The user's test build:
   `.TESTING BUILDS\Skate 3 Community Edition - Mirrored World` (559449, one hidden start; not played by hand yet).
 - How: the world's data and the simulation stay as they are. The finished 3D picture is turned over (renderer `record_flip`), the game skates in
   the other natural stance with the pad's sides swapped (`tools/deck_viewer/mirror_world.hpp`), and the player's skater and board are drawn from
@@ -44,6 +44,34 @@ MIRRORED WORLD, A .SCE MOD (2026-12-23, branch `mirror-world` from CE main 0e7c2
   (checked with a demo; a saved replay takes the same way, not run).
 - Not checked in the game: joining an online game with it on, custom maps, Party Play, challenges, editing in the Replay Editor, which side
   sounds come from.
+
+THE WALK-IN TELEPORTERS OF SKATE 1, SKATE 2 AND SKATE 3 (2026-12-25, branch `old-city-doors` with main 3a066317 joined, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`; user: "MAKE THE SKATE 1 AND 2 TELEPORT IN THE MAP WORK SO WE CAN GOT TO LIKE THE FUNNY
+  INDOOR PLACES LIKE SKATE 3")
+- Walk into a door's box (its floating sign), D-pad up, answer its question. Skate 1: the Plan B Warehouse, the X Games stadium and its lift, the
+  Matrix's lift, the ambulance and the taxi up to Danny's Mega Park. Skate 2: the stadium and its four ramps, the training facility, Dyrdek's
+  apartment, the Maloof ramp. research/SKATE1_WORLD.md 2b, SKATE2_WORLD.md 3h.
+- Skate 3's own were dead too: Free Play had left every walk-in teleporter out with the career. The Stadium, PCU Training, skate.School, the Downtown
+  park, Team HQ, "Back to the top", the Mega Compound's four and a skate.Park's pairs work, and Skate 3's ask first. research/WORLDS.md.
+- Three faults of the shared code, fixed in skate 3 cpp too (branch `question-back-to-play` there):
+  - he arrived on the exit's own point, not on its spawn slot: the School's "Back to the top" dropped him through the world;
+  - only his feet counted in a door's box: the Mega Compound's first one hangs 1.2 m above the ground and never offered itself;
+  - a question asked while skating left the pause menu open after its answer. The online messages had closed that menu themselves; they no longer do.
+- New San Van's list on the Challenge Map has a part "Indoors": the three doors that lead inside. San Van's rows "Plan B" and "X Games" did already.
+- And a part "Title Screen" (user: "did you make it so you can go to the title screen area too?"): the island behind Skate 2's title screen and
+  menus, in the city's own file, no way there before. Four rows, as no way joins its parts: the ramp of Press Start with the main menu's alley
+  and yard, the hall of Free Skate, the beach park of Online with its pier, the plaza of Party Play. It is a film set: the ramp's floor ends in
+  nothing (a long fall, then back). Skate 1 and Skate 3 have no such place. SKATE2_WORLD.md 3h.
+- Skate 2's training hall is a small world of its own that loads beside the city.
+- Online a door is shut in a round, while watching, when it leads to another world or out of the free skate's play area.
+- Not ported: Skate 1's subway map screen (its nine stations are rows of the Challenge Map).
+- Checked in the running game (hidden, pictures looked at): every door named above both ways, No and B at a question, the ramps' list, the five map rows
+  that lead inside; online on a local server the "no other game" message, the Stadium's door, "Back to the top" in a free skate, and University's
+  Stadium door staying shut. The city's still is the same to the pixel with the hall loaded, and memory too; a ride recorded in each old city
+  before the change plays back bit for bit. The four title screen rows: he stands in each part; one picked from the list, and from University.
+- 441432ab (main 3a066317 joined): Release build of all targets 0 warnings, ctest 279 of 279 (`-E world_query_candidate`). New: `old_city_doors` (the three
+  games' doors, with the player's own Skate 1 / 2 too), `mods_builtin` (a question asked in play), `online_places_retail` (the School's four lead to the top).
+- NOT checked: with a pad by hand; a door with a second player in the session.
 
 OTHER PLAYERS' ITEMS: THE CACHE IS LOCKED TO THIS PC (2026-12-25, branch `item-cache-lock` from CE main 300a2af7, worktree
   `.CLAUDE WORKSPACES\skate3-ce-tournament`; online session; user: "make it so the only cached items get like encrypted by the users like id
@@ -86,7 +114,8 @@ SKATE.REEL LOCKED THE GAME; REPLAYS OF ANOTHER MAP; SOUND INSIDE DEMO FILES (202
   `replay_sound_tests`. A real two-minute ride with its sound inside read by v.0.5.1's own code: everything else the same.
 - This branch with the two below in it, joined with main 165ace7c: Release build of all targets 0 warnings, ctest 278 of 278
   (`world_query_candidate` left out: Malwarebytes takes it for a virus here).
-- NOT checked: with a pad in a running game, by ear.
+- 2026-12-25, in a running game (hidden): the user's own replay opened from skate.Reel, backed out of, and the skater rides on.
+- NOT checked: with a pad by hand, by ear.
 - skate 3 cpp has the lock-up in My Parks (branch `popup-over-menus` there); it has no saved replays or demos.
 THE REPLAY MENU'S ROWS CHANGE WITH LEFT AND RIGHT (2026-12-24, branch `replay-menu-toggles` on top of `replay-a-sound`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user, with a picture of the menu: "MAKE THIS SHI JUST GO LEFT AND RIGHT TO TOGGLE ON AND OFF
