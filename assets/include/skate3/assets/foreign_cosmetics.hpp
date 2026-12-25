@@ -303,6 +303,8 @@ std::size_t hem_over_shoes(CasPartGeometry& pants, const CasPartGeometry& shoes)
 //
 // Whether a pair of arms has the belly to it (Skate 3's under a short tank top): it is then what the trousers meet, as a bare torso is.
 bool has_belly(const CasPartGeometry& arms, const CasPartGeometry& pants);
+// Whether a top goes down over their upper edge all round (a pack's crop top does not: the belly shows).
+bool covers_waist(const CasPartGeometry& top, const CasPartGeometry& pants);
 // Their waistband first, under a bare torso: out to the body where it is narrower (Skate 2's tight pairs pinched the belly), the 12 cm under
 // it with it, all layers alike, at the base shape and at each end of Body Shape. Returns the points moved, all three shapes together.
 std::size_t widen_waist(CasPartGeometry& pants, const CasPartGeometry& torso);

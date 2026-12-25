@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <future>
 #include <iostream>
 #include <set>
 #include <stdexcept>
@@ -2733,8 +2734,10 @@ template <typename To> void lengthen(CasPartGeometry& g, const To& to) {
             v.position[1] = start.position[1] - down;
             for (int c = 0; c < 2; ++c) {
                 v.uv[c] = start.uv[c] + (up.uv[c] - start.uv[c]) * back;
-                v.lightmap_uv[c] = start.lightmap_uv[c] + (up.lightmap_uv[c] - start.lightmap_uv[c]) * back;
             }
+            // (its second picture, the tattoos', goes straight on: mirrored, one over the belly's edge came again upside down; empty for the next 28 mm)
+            v.lightmap_uv[0] = start.lightmap_uv[0];
+            v.lightmap_uv[1] = start.lightmap_uv[1] + (start.lightmap_uv[1] - up.lightmap_uv[1]) * std::min(down, 0.028f) / rise;
             s.push_back(n);
         }
         return s;
@@ -2746,13 +2749,18 @@ template <typename To> void lengthen(CasPartGeometry& g, const To& to) {
 }
 } // namespace
 
-bool has_belly(const CasPartGeometry& arms, const CasPartGeometry& pants) {
+namespace {
+// whether a part (its arms left out) goes round the body between two heights over the trousers' upper edge
+bool rounds(const CasPartGeometry& arms, const CasPartGeometry& pants, float from, float to) {
     if (arms.model.indices.empty() || pants.model.vertices.empty()) return false;
     const auto [mid, high] = waist_of(pants);
     const auto arm = arm_points(arms);
-    const Shell skin(positions_of(arms), arms.model.indices, mid, high - 0.03f, high + 0.10f, &arm);
+    const Shell skin(positions_of(arms), arms.model.indices, mid, high + from, high + to, &arm);
     return std::count_if(skin.top.begin(), skin.top.end(), [](int l) { return l >= 0; }) > Shell::turns * 3 / 4;
 }
+} // namespace
+bool has_belly(const CasPartGeometry& arms, const CasPartGeometry& pants) { return rounds(arms, pants, -0.03f, 0.10f); }
+bool covers_waist(const CasPartGeometry& top, const CasPartGeometry& pants) { return rounds(top, pants, -0.06f, -0.02f); }
 
 std::size_t widen_waist(CasPartGeometry& pants, const CasPartGeometry& torso) {
     constexpr float slack = 0.002f, most = 0.03f, depth = 0.12f;
@@ -3068,7 +3076,8 @@ std::size_t line_waist(CasPartGeometry& pants) {
     if (m.vertices.empty()) return 0;
     const auto [mid, high] = waist_of(pants);
     const auto at = positions_of(pants);
-    const Shell waist(at, m.indices, mid, high - 0.28f, high + 0.004f);
+    std::vector<Shell::Spot> spots;
+    const Shell waist(at, m.indices, mid, high - 0.28f, high + 0.004f, nullptr, &spots);
     const auto inside = [&](std::uint32_t i) { // (of each direction's own upper edge: many slant)
         const int a = waist.turn(at[i]);
         return waist.top[static_cast<std::size_t>(a)] >= 0 && at[i][1] > waist.height(a) - depth;
@@ -3090,17 +3099,14 @@ std::size_t line_waist(CasPartGeometry& pants) {
         if (inside(a) || inside(b) || inside(c)) { const std::array<std::uint32_t, 3> back{copy(a), copy(c), copy(b)}; m.indices.insert(m.indices.end(), back.begin(), back.end()); }
     }
     // and 8 cm down a floor of the same cloth across them, facing up: from straight above one looked past the belly down wide ones
-    std::vector<Shell::Spot> spots;
-    const auto cloth = m.indices;
-    const Shell round(at, {cloth.begin(), cloth.begin() + static_cast<std::ptrdiff_t>(count)}, mid, high - 0.28f, high + 0.004f, nullptr, &spots);
     std::vector<std::uint32_t> ring;
     for (int a = 0; a < Shell::turns; a += 3) {
-        int l = round.top[static_cast<std::size_t>(a)] - static_cast<int>(floor_at / Shell::step);
+        int l = waist.top[static_cast<std::size_t>(a)] - static_cast<int>(floor_at / Shell::step);
         while (l > 0 && spots[static_cast<std::size_t>(l * Shell::turns + a)].triangle == Shell::none) --l;
         if (l <= 0) continue;
         const auto& s = spots[static_cast<std::size_t>(l * Shell::turns + a)];
-        ring.push_back(between(pants, {cloth[s.triangle], cloth[s.triangle + 1], cloth[s.triangle + 2]}, {1.f - s.b - s.c, s.b, s.c}));
-        if (pants.coord_index.size() == m.vertices.size()) pants.coord_index.back() = pants.coord_index[cloth[s.triangle]];
+        ring.push_back(between(pants, {m.indices[s.triangle], m.indices[s.triangle + 1], m.indices[s.triangle + 2]}, {1.f - s.b - s.c, s.b, s.c}));
+        if (pants.coord_index.size() == m.vertices.size()) pants.coord_index.back() = pants.coord_index[m.indices[s.triangle]];
         auto& p = m.vertices[ring.back()].position;
         const float reach = std::hypot(p[0], p[2] - mid), to = reach > 0.02f ? (reach - 0.002f) / reach : 1.f;
         p[0] *= to;
@@ -3298,8 +3304,7 @@ std::size_t press_under(CasPartGeometry& part, std::span<const CasPartGeometry* 
         for (std::size_t i = 0; i < x.size(); ++i) group[welded.group_of[i]] = std::max(group[welded.group_of[i]], x[i]);
         for (std::size_t i = 0; i < x.size(); ++i) x[i] = group[welded.group_of[i]];
     };
-    std::size_t moved = 0;
-    const auto pressed = [&](std::vector<V3> at, const Shell& cover, const std::vector<float>& least) {
+    const auto pressed = [&](std::vector<V3> at, const Shell& cover, const std::vector<float>& least, std::size_t& moved) {
         std::vector<float> in(at.size(), 0.f); // how far each point goes in
         std::array<int, Shell::turns> hem{}; // the lowest covered height by direction, -1: open there
         for (int a = 0; a < Shell::turns; ++a) {
@@ -3384,8 +3389,12 @@ std::size_t press_under(CasPartGeometry& part, std::span<const CasPartGeometry* 
     };
     const auto at = positions_of(part);
     const auto fat = shape_offsets(part, true), thin = shape_offsets(part, false);
-    const auto base = pressed(at, *covers[0], keep[0]);
-    const auto fat_end = pressed(offset(at, fat), *covers[1], keep[1]), thin_end = pressed(offset(at, thin), *covers[2], keep[2]);
+    std::array<std::size_t, 3> each{}; // (the three shapes at once: 50 ms or more a top one after the other)
+    auto fat_run = std::async(std::launch::async, [&] { return pressed(offset(at, fat), *covers[1], keep[1], each[1]); });
+    auto thin_run = std::async(std::launch::async, [&] { return pressed(offset(at, thin), *covers[2], keep[2], each[2]); });
+    const auto base = pressed(at, *covers[0], keep[0], each[0]);
+    const auto fat_end = fat_run.get(), thin_end = thin_run.get();
+    const std::size_t moved = each[0] + each[1] + each[2];
     for (std::size_t i = 0; i < base.size(); ++i) for (std::size_t k = 0; k < 3; ++k) m.vertices[i].position[k] = base[i][k];
     correct_end(part, base, fat_end, fat, "fat_press");
     correct_end(part, base, thin_end, thin, "thin_press");

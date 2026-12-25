@@ -893,18 +893,24 @@ characters or models. Built on the Skate 3 marquee code (`open_marquee_cas(..., 
   ends inside. Skate 2's are as high but up to 1 cm INSIDE that torso, whose lower edge hung over them; Skate 1's end 2 - 3 cm lower at the
   sides, so one looked into the body (no back faces are drawn). On Skate 1's own body they fit. Under a top the fault was wide trousers coming out through it.
 - The steps (assets/src/foreign_cosmetics.cpp from "==== waists ====" on). Every distance in them is PROVISIONAL: by eye and by the tool, none is the games'.
-  What of the body meets the trousers is a bare torso, or the belly that comes with the arms under a short top (`has_belly`).
+  What of the body meets the trousers is a bare torso, or the belly that comes with the arms under a short top (`has_belly`), or, under a pack's crop top (`covers_waist` false), the bare torso the game puts under it (`Request::skins`).
   - On skin: `waist_weights` as_waistband (their waistband bends as Skate 3's waistband; taken at the same height they bent as its lap and sank in at the
-    fly), `widen_waist` (out to a body wider than they are; squeezed in instead, the belly looked pinched), `tuck_torso` (the skin's lower edge split finer, lengthened
+    fly), `widen_waist` (only where the body stands over 2 mm out of the waistband's upper 3 cm; squeezed in instead, the belly looked pinched; widened
+    by any more than that the hips came out boxy), `tuck_torso` (the skin's lower edge split finer, lengthened
     10 cm, kept inside them, ALL of it below their edge on their weights: left partly on the spine it came out at the fly in every crouch), `line_waist` (an
     inside, and a floor of their own cloth 8 cm down: a floor of skin showed as a shelf and as hairlines through the seat).
+    The added skin repeats the picture of the belly's last 12 mm to and fro; its second picture, the tattoos', goes straight on (mirrored, a tattoo over the
+    belly's edge came again upside down; that part of the chart is empty for 28 mm).
   - Under a top: `waist_weights` (as Skate 3's jeans at that height, whose shirts are made for it), `press_under`: 5 mm inside the top; from 8 cm over its hem up no
     wider than Skate 3's jeans; nowhere narrower than those or than the leg in them (a shirt drawn in at its hem crushed them to a tube, thighs came through
     shorts); below the hem 2 in 10 wider at most, down to the knees. `close_hem`: a hem open over 36 degrees or more above the waist (Coach Frank's
     polo, a beater) goes on down into them with a strip of its cloth; less than that is an open jacket's front edge, not when an undershirt is worn.
   - `belt_on`: up or down and tilted as ONE flat ring to the trousers' own waistband (boxers that are a piece of the mesh of their own left out; Cardiel's are not:
     never up), outside the cloth that is over 3 cm wide there (loops are less), in where it hung free, bending with them. Within 1 cm it stays as made.
-  - Plain shorts, women's too, are kept outside Skate 3's legs (`fit_garment_layered`, `most`: a single far push stood out as a wing between the legs).
+  - Plain shorts, women's too, are kept outside Skate 3's legs (`fit_garment_layered`, `most`: a single far push stood out as a wing between the legs), Skate 1's
+    with 1 cm of room more (`swollen`), each leg bending with its own thigh (`leg_weights`); men's on Skate 2's / Skate 1's body outside that body's legs.
+  - A pack's trousers with their own mesh are left as their maker shaped them (only the belly is tucked in); its stiff belts go with the others, its
+    chains (cloth, or `over_clothes`) do not.
   - Trousers without body-shape targets (Skate 2's pros') take Skate 3's jeans': on a fat skater the belly hung over them like a hat.
   All at the base shape and at both ends of Body Shape. They run when the skater is put together (`CasLiveSkater::build`, on the worker, kept for the last outfits);
   Skate 3's trousers with Skate 3's clothes on Skate 3's body go through none of them. Saved skaters in such clothes are built once again

@@ -932,11 +932,17 @@ void synthetic() {
             return most;
         };
 
+        {
+            const auto trousers = tube(0.70f, 1.00f, 6, 0.150f, "HIPS", 0.01f, -0.02f);
+            check(covers_waist(tube(0.90f, 1.25f, 7, 0.170f, "SPINE1", 0.f, 0.f), trousers) && !covers_waist(tube(1.05f, 1.25f, 4, 0.170f, "SPINE1", 0.f, 0.f), trousers),
+                  "covers_waist: a shirt over their upper edge does, a crop top that ends above it does not");
+        }
         // a bare torso (15 cm off the axis, its lower rim at y 0.95) in three pairs of trousers. At the fat end it swells 1 cm more than they
         // do, at the thin end they shrink 1.5 cm more than it does
         struct Pair { const char* what; float r, edge; };
         for (const auto& pair : {Pair{"narrower than it (Skate 2's)", 0.140f, 1.00f}, Pair{"ending under it (Skate 1's)", 0.155f, 0.90f}, Pair{"that reach round it (as Skate 3's)", 0.160f, 1.03f}}) {
             auto torso = tube(0.95f, 1.25f, 6, 0.150f, "SPINE1", 0.02f, -0.005f);
+            for (auto& p : torso.model.vertices) p.lightmap_uv[0] = 0.25f, p.lightmap_uv[1] = 2.f - p.position[1]; // (the tattoos' picture, downwards)
             const auto trousers = tube(pair.edge - 0.30f, pair.edge, 6, pair.r, "HIPS", 0.01f, -0.02f);
             const auto was = torso.model.vertices;
             const auto added = tuck_torso(torso, trousers);
@@ -957,6 +963,9 @@ void synthetic() {
             }
             check(std::abs(*std::max_element(lowest.begin(), lowest.end()) - rim) < 0.006f && std::abs(*std::min_element(lowest.begin(), lowest.end()) - rim) < 0.006f,
                   name + "it reaches 10 cm below their waistband and its own rim, all round");
+            check(std::none_of(v.begin(), v.end(), [&](const SkateVertex& p) { return p.lightmap_uv[0] != 0.25f || p.lightmap_uv[1] > 1.05f + 0.030f; }) &&
+                      std::none_of(v.begin() + static_cast<std::ptrdiff_t>(was.size()), v.end(), [&](const SkateVertex& p) { return p.position[1] < 0.949f && p.lightmap_uv[1] < 1.05f - 1e-4f; }),
+                  name + "the tattoos' picture goes straight on below its rim, none of the belly's comes again");
             const bool fits = pair.r > 0.150f;
             bool kept = true, with_them = true;
             for (std::size_t i = 0; i < was.size(); ++i)
