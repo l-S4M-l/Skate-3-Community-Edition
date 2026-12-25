@@ -780,5 +780,5 @@ Proof: 10,000 made-up cases through the game's own machine code (throw, letting 
 
 | Open | What is known |
 |---|---|
-| Getting on with the board in his hand | The game lets him fall when it hangs more than 0.2 m or 25 degrees from the clip. The first ride must look at it |
+| Getting on with the board in his hand | Read and measured, not ridden. RECOVERED: Skate 2 does not move the board to the clip first. While he holds it, every tick puts the hook on the root x the clip's board (82993210, 82993420, 829936B8, 829941F8, only with 2256 bit 0x40000; 8297EEB8 smooths it as 82C041C0 does), with the springs of 8297F410: 5000 / 141.42 / 1800 along, 20000 / 282.84 / 36000 turning. CE has the same target, smoothing and springs. MEASURED without the game (his clips, the walk and the real board on its hook, both stances, on the level, no body and no hand joint): 0.10 m and 9 degrees at most while he gets on, 0.025 m from standing and up to 0.05 m out of a run in the tick that counts; never refused. Not measured: out of the run-out (502), and along a wall, which can hold the board back. A fall there in a ride is the first thing to compare with this |
 | The hands on Skate 3's set | CE measures from body parts 3 and 7; the game reads 4 and 8 (82D763D0). Left alone, Skate 3 stays as it is |
