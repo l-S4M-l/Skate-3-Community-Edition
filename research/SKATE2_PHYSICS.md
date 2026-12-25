@@ -291,6 +291,12 @@ the shape of a real line query is not part of this.
 distance; the moment one of its three lines is free it is there in one tick. Counted in 320,000 such ticks (160 rides, rooms down to 6 m wide): 3,895 jumps of more than half a
 metre into or out of a blocked view, each the same in Skate 2's code to within 1 cm.
 
+**Real rides through Skate 2's code.** Six rides of the running game (the 40 s test clip on Low and High, a quarter pipe, a player's own bail, the hill in DownTown, one with a teleport)
+were recorded tick by tick, the rig before and after and every collision answer, and run through the same machine code: 9,160 ticks, 471 with the camera touching something. Nothing
+parts: states, flags, timers and heights are the same bits, places within 0.15 mm, angles within 0.0004 rad. That is the rig (rows 1, 5 to 10, 16); its input that tick, the shot and the headings,
+comes from our side. It found one fault, fixed since: a teleport in the middle of a ride reset the height as if it were the first picture, which cleared the way out at a wall
+and moved the look-ahead by a tick. The shake's part that fades in over 5 s after a touch (8239F440 to 8239F48C) is the same in both games.
+
 **Where the host differs from Skate 2, on purpose:**
 
 - Teleport: here the picture cuts on the tick of the teleport, Skate 2 jumps one tick later. So that tick runs the rules twice, the second time as the tick after.
