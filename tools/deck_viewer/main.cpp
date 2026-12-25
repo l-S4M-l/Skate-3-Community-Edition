@@ -344,6 +344,7 @@ static skate3::render::Mat4 career_story_scene_matrix(const std::array<float,3>&
 #include "skate3/assets/particles.hpp"
 #include "skate3/assets/jpeg.hpp"
 #include "skate3/assets/cheat_codes.hpp" // ==== cheat codes ====
+#include "party_play_flags.hpp" // ==== Better Party Play ==== the switches a re-run demo pins
 #include "party_play_host.hpp" // ==== Party Play ==== TU3's party rounds (research/PARTY_PLAY.md)
 #include "scoring_boxes.hpp" // ==== Better Party Play ==== "Scoring Boxes"
 #include "custom_party_play.hpp" // HOST: a custom map's challenge boxes as Party Play and online games
@@ -3832,7 +3833,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // by the display. background_fps: the frame cap while another program's window has the focus (0 = no cap of its own).
         bool fullscreen_config=false; // ==== fullscreen ==== config.ini fullscreen (DebugViewerOptions::start_borderless)
         std::optional<bool> vsync_arg,vsync_config;float background_fps=playtest_config::default_background_fps,gpu_limit=100.f;
-        viewer::host::PauseMenuHost::party_flag_overrides().clear(); // the last load's (a demo's): an old party demo kept 1-Up's ready screens off until the game closed
+        viewer::host::PauseMenuHost::party_flag_overrides()=party_play::party_pins(argc,argv); // (this load's own: party_play_flags.hpp)
         for (int i = 3; i < argc; ++i) {
             const std::string arg = argv[i];
             // Rendering only: physics stays on the profile's fixed timestep (accumulator below).
@@ -4408,8 +4409,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             else if(arg=="--party-play") party_play_arg=argv[++i];
             else if(arg=="--party-physics") party_physics_arg=std::stoi(argv[++i]);   // ==== Better Party Play ==== the setup's difficulty: 0 Easy, 1 Normal, 2 Hardcore
             else if(arg=="--party-round") party_round_arg=std::stoi(argv[++i]);       // Better Party Play: the 1-Up round (1-based; 0 All Rounds)
-            else if(arg=="--party-flag"){const std::string v=argv[++i];const auto eq=v.find('='); // ==== demo files v2 ==== a Better Party Play switch pinned
-                if(eq!=std::string::npos)viewer::host::PauseMenuHost::party_flag_overrides()[v.substr(0,eq)]=v.substr(eq+1)!="0";}   // (KEY=0|1: a played demo's)
+            else if(arg=="--party-flag") ++i; // ==== demo files v2 ==== KEY=0|1: a Better Party Play switch pinned (a played demo's), read above
             else if(arg=="--party-cutscenes") party_cutscenes_arg=std::stoi(argv[++i]); // Better Party Play: 0 = no Party Play cutscenes // ==== Party Play ==== "CHALLENGE:recipe,recipe[,..]": run that challenge's rounds here
             else if(arg=="--menu-input"){ menu_inputs=argv[++i]; // ==== pause submenus ==== "frame:action,..." FE inputs for captures (up down left right select back option legend tab_next tab_previous pause type=TEXT enter_code)
                 if(menu_inputs.starts_with("@")){skate3::io::ifstream f(menu_inputs.substr(1));std::string all,line;while(std::getline(f,line))all+=line;menu_inputs=all;}} // "@file": the script from a file (a long one)
@@ -19933,11 +19933,18 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         while(const auto* due=demo_party_pending()){const std::string kind=due->kind,value=due->value;++demo_next_party_note;
                             std::cout<<"DEMO party event tick "<<demo_tick<<": "<<kind<<(value.empty()?"":" "+value)<<'\n';
                             if(kind=="party_ready"){if(menu->party_start_active())menu->close_party_start();ctx.results.dialog.clear();party->post("hudcomplete");}
+                            else if(kind=="party_ready_1up")party->ready_1up=value!="0";
                             else if(kind=="party_skip_nis")party->skip_nis();
                             else if(kind=="party_reset")party_file_reset=true;
                             else if(kind=="party_restart_challenge")party_pause_row="restart";
                             else if(kind=="party_end_challenge")party_pause_row="end";
                             else if(kind=="party_choice")party_file_choice=std::atoi(value.c_str());}}
+                    else{ // ==== Better Party Play ==== "Press A to Start" switched while a 1-Up runs (the pause menu's Mods page): from the next
+                        // run on, as the other games' screens (before: only from the next party on). Read twice a second; a demo notes it.
+                        static std::uint64_t ready_read=~std::uint64_t{0};
+                        if(const auto half=viewer.presented_frames()/30;half!=ready_read){ready_read=half;
+                            const bool on=viewer::host::PauseMenuHost::party_flag("press_a",true)&&viewer::host::PauseMenuHost::party_flag("ready_1up",true);
+                            if(on!=party->ready_1up){party->ready_1up=on;demo_party_note("party_ready_1up",on?"1":"0");std::cout<<"PARTY_PLAY 1-Up ready screens "<<(on?"on":"off")<<'\n';}}}
                     // FrontEnd.OpenPressADialog: the ready screen; A answers hudcomplete
                     // ==== Better Party Play ==== "Press A to Start" (on by default, every player count; user 2026-12-05): switched off, no
                     // ready screen between turns (before: skipped only for one player)
@@ -19968,8 +19975,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     party_buttons=pad;
                     if(party_fe_scripted){party_in=*party_fe_scripted;party_fe_scripted.reset();}
                     if(party_by_file)party_in.reset(); // ==== demo files v2: Party Play ==== a playback: the file's events, not the pad's
-                    if(menu->party_start_active()&&party_in){
-                        if(menu->party_start_input(*party_in)){ctx.results.dialog.clear();party->post("hudcomplete");std::cout<<"PARTY_PLAY ready: A\n";demo_party_note("party_ready","a");}
+                    if(menu->party_start_active()&&party_in){ // (a push before the 1-Up's screen can be read started the run unseen)
+                        if(party->ready_takes_a()&&menu->party_start_input(*party_in)){ctx.results.dialog.clear();party->post("hudcomplete");std::cout<<"PARTY_PLAY ready: A\n";demo_party_note("party_ready","a");}
                         party_in.reset();
                     }
                     // the end of a game: FrontEnd.OpenContinueRetryDialog with the graph's options (Rematch / Exit Party Play / Change
@@ -23130,6 +23137,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     menu->replay_editor().model.render_video=nullptr;menu->replay_editor().model.validate=nullptr;menu->replay_editor().model.view_inputs=nullptr;editor_demo_file.reset(); // the editor left: the live game again
                     menu->replay_editor().joint_names.clear(); // (of another demo loaded in it)
                     menu->replay_editor().model.export_blend=nullptr; // ==== blend export ====
+                    viewer::host::PauseMenuHost::party_flag_overrides().clear(); // the demo is over: the player's own switches again
+#if defined(SKATE3_HAS_MISSIONS)
+                    if(party)party->ready_1up_reset=true;
+#endif
                     if(g_demo_return_arguments){g_demo_return_requested=true;std::cout<<"DEMO the editor was left: back to the player's own game\n";}} // (a demo loaded by re-running it: the game it was loaded from)
             }else if(menu&&editor_demo_file&&!menu->replay_active()&&!menu->render_settings_open()){ // the editor was left: this game's own recording again
                 editor_demo_file.reset();auto& model=menu->replay_editor().model;model.render_video=nullptr;model.validate=nullptr;model.view_inputs=nullptr;
@@ -27294,11 +27305,7 @@ static int demo_launch(std::vector<std::string>& arguments){
         arguments.insert(arguments.end(),{"--party-play",*party});
         for(const char* key:{"party_physics","party_round","party_cutscenes"})if(const auto* v=header.setting(key))arguments.insert(arguments.end(),{std::string("--")+std::string(key).replace(5,1,"-"),*v});
         if(const auto* plus=header.setting("party_plus"))arguments.insert(arguments.end(),{"--mod",std::string("party-play-plus=")+(*plus=="1"?"on":"off")});
-        for(const char* key:{"countdown","press_a"})if(const auto* v=header.setting(std::string("party_")+key))arguments.insert(arguments.end(),{"--party-flag",std::string(key)+"="+*v});
-        // ==== Better Party Play ==== a party recorded before the 1-Up ready screen (2026-12-08) has no ready events in its 1-Ups: none asked
-        // ... or before the one after a round reset (2026-12-25)
-        for(const char* key:{"ready_1up","ready_1up_reset"}){const auto* v=header.setting(std::string("party_")+key);
-            arguments.insert(arguments.end(),{"--party-flag",std::string(key)+"="+(v?*v:std::string("0"))});}
+        for(auto& flag:party_play::demo_party_flags([&](const std::string& name){return header.setting(name);}))arguments.insert(arguments.end(),{"--party-flag",std::move(flag)});
     }
     std::cout<<"DEMO launch: "<<*file<<" (recorded by build "<<header.build<<"): map "<<map.string()<<", "<<header.physics<<", spawn "
              <<(header.spawn.empty()?"the map's":header.spawn)<<(header.yaw.empty()?"":" heading "+header.yaw)<<'\n';
@@ -27579,7 +27586,7 @@ static int deck_viewer_main(int argc,char** argv){
         for(std::size_t i=3;i<a.size();){const auto& x=a[i];
             const bool value=x=="--demo-play"||x=="--demo-verify"||x=="--demo-record"||x=="--demo-start-at"||x=="--demo-buffer-at"||x=="--render"||x=="--fps"
                              ||x=="--output"||x=="--quality"||x=="--bitrate"||x=="--encoder"||x=="--render-trim"||x=="--tas-open"||x=="--tas-new-at"
-                             ||x=="--party-play"||x=="--party-physics"||x=="--party-round"||x=="--party-cutscenes";
+                             ||x=="--party-play"||x=="--party-physics"||x=="--party-round"||x=="--party-cutscenes"||x=="--party-flag";
             const bool flag=x=="--render-in-game"||x=="--no-hud"||x=="--no-sound"||x=="--startup-sequence"||x=="--tas";
             if(value||flag)a.erase(a.begin()+static_cast<std::ptrdiff_t>(i),a.begin()+static_cast<std::ptrdiff_t>(std::min(a.size(),i+(value?2u:1u))));else ++i;}
         return a;};
