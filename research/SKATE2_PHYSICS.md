@@ -287,6 +287,10 @@ and each first parting was looked at. All are that rounding deciding a tie: in 2
 times are equal to the last digit, and in one a smoothed turn carries the rounding on until it passes 1 cm. Collision lines were answered by the same made-up room on both sides, so
 the shape of a real line query is not part of this.
 
+**The picture can jump in a tight spot, and that is Skate 2's rule.** Pressed closer to him than its least distance, the camera stays at the wall but goes on asking for the shot's full
+distance; the moment one of its three lines is free it is there in one tick. Counted in 320,000 such ticks (160 rides, rooms down to 6 m wide): 3,895 jumps of more than half a
+metre into or out of a blocked view, each the same in Skate 2's code to within 1 cm.
+
 **Where the host differs from Skate 2, on purpose:**
 
 - Teleport: here the picture cuts on the tick of the teleport, Skate 2 jumps one tick later. So that tick runs the rules twice, the second time as the tick after.
