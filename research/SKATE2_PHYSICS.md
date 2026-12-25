@@ -421,7 +421,7 @@ round: **the clips plan the next two footsteps, the feet are placed on real grou
 | 505 `LandingOnDeck` | 82B73150 / 82B73578 / 82B73D48 / 82B73DF8 | the same state, 503 (82D4D418, 82D4D838): compare |
 
 Walking, in the clip code (`SkaterAnim`): plan the steps 82A96E28, adjust them to the ground found 82A952F0 (82A9B3C0, 82A9A7D0, 82A9B0F0, 82A9AED0), second step 823A0400,
-the body's path for the physics 8234BE40 (82A9A410, 82A9A050), begin / end 82A98B68, turned away from walls 82A985D0 and 82A98338, turned to a step 82A98528.
+the body's path for the physics 8234BE40 (82A9A410, 82A9A050), begin / end 82A94A90, turned away from walls 82A985D0 and 82A98338, turned to a step 82A98528.
 
 ### What there is
 
@@ -441,7 +441,7 @@ landing on the deck, the falls' own owner. Each only after both games' functions
 ### Steps, one commit each
 
 1. **Clips** (done): the sequence node and Skate 2's off-board clips beside Skate 3's. Nothing plays them yet.
-2. **Steps**: planning, step search on the ground, the body's path (`skate2_offboard_walk`). Pure code with tests.
+2. **Steps** (done): planning, step search on the ground, the body's path. Pure code with tests; the game does not call it yet.
 3. **Walking**: Skate 2's `OffBoard` graph, states 500 and 504, on and off on the ground. The first step the player sees.
 4. **Air**: 502 and 505: off a ledge, off the board in the air, the jump back onto it, the run-out.
 5. **Jump on the spot**: 503.
@@ -467,3 +467,35 @@ and the rest poses the trees add (`RIG_TPOSE`, `BOARD_BACKWARDS`) are the same t
 the on-board bank (`B_AIR_CYC`, `B_SWITCH`, `GR_GRAB_N_BS_0_OUT`): Skate 3's, as on the board. Not used by any code, so not read: the sequence's loop byte and each child's last word.
 
 Tests: `playback_tests` (the rules above), `set_graphs_tests` (Skate 2's running sequence for three seconds on the player's own files).
+
+### Step 2: the steps
+
+RECOVERED. `skate2_offboard_steps.hpp` (where a foot comes down) and `skate2_offboard_walk.hpp` (the walk). One tick: adjust the walk to the two steps found, the graphs, plan and
+search the first step, give the body to the physics, search the second step from the first one.
+
+| Part | Rule | Skate 2 |
+|---|---|---|
+| Search | One path from foot to foot; if it finds no step: 2 s further down behind it, up to 5 shorter ones (3 when sprinting), then up to 5 each to both sides | 8264CB78, 8264C8E0, 8264C468 |
+| | A step needs ground of a normal over 0.8 within 0.2 m that carries a foot of 0.08 m, not over the height limit (0.6 m over the foot, 1.2 m in a jump), away from walls | 8264B0C8 to 8264C398 |
+| | An edge near the path wins over the ground under it | 82B587B8 |
+| | Nothing hit at all: the step is where a 2 s fall ends. A hit over 2 m down without a step is taken as it is | 82B58410 |
+| Plan | The stick gives a wish through a curve; sprint raises its limit by 0.05 a tick (up from 0.8 to 1), else it goes back | 82A96E28 |
+| | The stick turns the walk by a curve x 1.5 a second, only on the ground | 82A96E28 |
+| | A push out of a wall for 0.17 s: the way moves with it (0.03 m at most) and the walk turns along the wall, 2.5 degrees a tick; over 60 degrees (15 in a jump) it ends | 82A98338, 82A985D0 |
+| Steps found | A step that jumps back and forth is held where it was; a miss keeps the last one and looks further aside; more than 3 misses in a row end the walk | 82A952F0 |
+| | No second step, or one much shorter than the first (0.3): the wish to go on is dropped | 82A952F0 |
+| | A step to one side of the way turns the walk to it by a curve, unless the stick turns the other way | 82A952F0, 82A98528 |
+| | Flight: as long as the clip's way needs; under 0.75 of the clip's time, as long as the fall needs. A jump goes 1.7 m over the foot | 82A9A7D0 |
+| | On the ground: from the last flight's end to the next one's start, with half the clips' speeds and half the flights' | 82A9B0F0, 82A9AED0 |
+| Kind of step | Stairs from a slope of 0.15, incline from 0.07 and 4.5 degrees, a drop over 0.7 m is jumped, landing from 4.5 m/s, on one foot from 2.85; each easier to stay in than to enter | 82A94EE8 |
+| Speed | +0.2 and -0.15 a step at most; pulled back it stops at once | 82A952F0 |
+| Body | A curve through place and time on the ground, a throw in the air. A jump of the body over 0.7 m, or over 0.8 s into a flight of over 1.4 s, is a fall | 82A9A410, 82A9A050, 8234BE40 |
+
+Proof: Skate 2's own machine code and this code ran the same made-up cases. Search: 2100 of 2100 the same to 0.00001 m. Walk: 7 runs, 10,500 ticks (all kinds of steps, falls, pushes,
+misses, both stances), the whole state after each of 42,000 calls and every number given to the clips the same to one rounding step. Test in the repo: `skate2_offboard_tests`.
+
+| Open | What is known |
+|---|---|
+| Later version | Wispp's port follows a later version: it turns by 80 degrees x 0.04 with less when the stick is nearly full, and brakes at once at any stick of 0 or less. The player's file (no title update) turns by the curve x 1.5 and brakes at once only under -0.1; this code does as the player's file |
+| Reused memory | A search candidate that hits nothing keeps the path of an older search in the game's shared memory; here that of the search before |
+| World | The queries for paths, ground and edges are handed in; step 3 connects them |
