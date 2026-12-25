@@ -40,6 +40,7 @@ ENTRIES, NEWEST FIRST
 - Checked: ctest 275/275; hidden runs with 1 and 2 players, DLC, Black Box, a pack's 1-Up, the switch Off; old and new demos.
 - NOT checked: a real controller, a TAS run in a party, the user's `last_run.log` (locked while the game was open).
 - Test build: `.TESTING_BUILDS/press-a-1up.bat` (its own skater and saves). GitHub main has moved since (face and hand tattoos): merge first.
+- The user tried the test build: "Yes, it works" (2026-12-25).
 - State: LOCAL ONLY, nothing pushed (needs the user's word). In no playtest yet.
 
 SCUFFED DECKS FOR COSMETICS PACKS (2026-12-25, branch `local/worn-pack-decks`; user: "can u make a dirty mode for when out of edit skater")
