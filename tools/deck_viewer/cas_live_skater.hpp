@@ -639,7 +639,10 @@ private:
             if (other_game(p.asset) && cut.ends_with(" down")) cut.resize(cut.size() - 5); // (their databases name the women's: PartDb::add_foreign_parts)
             if (const auto* legs = leg_body(cut, &legs_name)) {
                 const std::array<const assets::CasPartGeometry*, 1> body{legs};
-                const auto fit = assets::fit_garment_layered(*g, body);
+                auto fit = assets::fit_garment_layered(*g, body);
+                // (the layers' averaged move leaves specks of the thigh through the cloth, Skate 2's short pair and Skate 1's cargo shorts: what
+                // is left is moved out again)
+                for (int again = 0; !marquee && fit.base && again < 3; ++again) fit = assets::fit_garment_layered(*g, body);
                 // (and near the legs it takes their skin weights, as a Skate 2 / Skate 1 sleeve takes the arm's: kept outside in the bind
                 // pose, the shorts still bent at the knee as Dill's own did and the knee came through them, user: "This is not designed
                 // rips it doesn't have any" - the mesh has no hole there: foreign_cosmetics_tests INFO MARQUEE OPEN)

@@ -735,10 +735,10 @@ void synthetic() {
         own.weights.assign(8, {1.f, 0.f, 0.f, 0.f});
         const auto reweighted = transfer_skin_weights(sleeve, parts);
         bool close_by = true, away = true;
-        for (std::size_t i = 0; i < 4; ++i) close_by = close_by && own.joint_names[own.joints[i][0]] == "SPINE3" && std::abs(own.weights[i][0] - 1.f) < 1e-5f;
+        for (std::size_t i = 0; i < 4; ++i) close_by = close_by && own.joint_names[own.joints[i][0]] == "Spine3" && std::abs(own.weights[i][0] - 1.f) < 1e-5f;
         for (std::size_t i = 4; i < 8; ++i) away = away && own.joints[i][0] == 0 && own.weights[i][0] == 1.f;
         check(reweighted == 4 && close_by && away && own.joint_names.size() == 2 && own.inverse_bind.size() == 2,
-              "transfer_skin_weights: a top's points near the body take its weights (the joint added with its bind), far ones keep their own");
+              "transfer_skin_weights: a top's points near the body take its weights (the joint added with its bind, spelled as the body has it: the game poses it by that name), far ones keep their own");
     }
     { // ---- a Skate 1 cut's scalp layer: the head's own scalp under the hair, lifted, on the solid texel
         CasPartGeometry head, cut;
@@ -957,6 +957,14 @@ void synthetic() {
             }
             check(std::abs(*std::max_element(lowest.begin(), lowest.end()) - rim) < 0.006f && std::abs(*std::min_element(lowest.begin(), lowest.end()) - rim) < 0.006f,
                   name + "it reaches 8 cm below their waistband and its own rim, all round");
+            float floor = 1e9f; // the lowest point's reach by direction, the least of them
+            for (int a = 0; a < around; ++a) {
+                float most = 0.f;
+                for (const auto& p : v)
+                    if (p.position[1] < rim + 0.006f && (std::lround(std::atan2(p.position[0], p.position[2]) / 6.2831853f * static_cast<float>(around)) + around) % around == a) most = std::max(most, reach(p));
+                floor = std::min(floor, most);
+            }
+            check(floor > pair.r * 0.985f - 0.010f, name + "down there it spreads out to them, nothing to see past it from above (" + std::to_string(floor) + ")");
             const bool fits = pair.r > 0.150f;
             bool kept = true, with_them = true;
             for (std::size_t i = 0; i < was.size(); ++i)
@@ -1060,8 +1068,11 @@ void synthetic() {
             auto wide = tube(0.60f, 1.00f, 40, 0.160f, "HIPS", 0.f, 0.f);
             const auto alone = press_under(wide, over);
             const auto as_jeans = press_under(wide, over, &jeans);
-            check(alone == 0 && as_jeans > 0 && farthest(wide.model.vertices, 0, 0.905f, 2.f) < 0.145f && reach(wide.model.vertices.front()) > 0.1599f,
-                  "press_under: hidden under a loose top they are no wider than the reference, their legs as they were");
+            check(alone == 0 && as_jeans > 0 && farthest(wide.model.vertices, 0, 0.945f, 2.f) < 0.1505f && reach(wide.model.vertices.front()) > 0.1599f,
+                  "press_under: hidden 9 cm up under a loose top they are no wider than the reference, their legs as they were");
+            float least = 1.f;
+            for (const auto& p : wide.model.vertices) if (p.position[1] < 0.855f) least = std::min(least, reach(p));
+            check(least > 0.157f, "press_under: at a hem they fit under they stay as wide as they are (" + std::to_string(least) + "): no flare below it"); // (2026-12-25: 3 cm in there, then out again)
         }
         { // trousers that come through the top at the fat end only
             auto trousers = tube(0.60f, 1.00f, 40, 0.140f, "HIPS", 0.03f, 0.f);

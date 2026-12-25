@@ -864,12 +864,12 @@ static float cosmetic_thumbnail_elevation(std::string_view slot){return slot=="H
 // P (by eye): the retail shoe pictures show the pair from the front left, toes to the left; the caps turned the other way, the
 // brim to the lower left
 static float cosmetic_thumbnail_turn(std::string_view slot){return slot=="Feet"||slot=="Sock"?50.f:slot=="Hat"?-25.f:0.f;}
-// Bows the head forward by `degrees` (NECK a third, HEAD the rest), about the shoulders' axis through each joint; animation space
+// Bends joints forward by their degrees (parents first), about the shoulders' axis through each joint; animation space
 // (the shoulders run left to right, so a turn about right - left by -degrees tips the face down).
-static void cosmetic_bow_head(std::vector<Mat4>& locals,const std::vector<int>& parents,const std::vector<std::string>& names,float degrees){
+static void cosmetic_bend(std::vector<Mat4>& locals,const std::vector<int>& parents,const std::vector<std::string>& names,std::initializer_list<std::pair<const char*,float>> joints){
     const auto bone=[&](std::string_view n){for(std::size_t b=0;b<names.size();++b)if(names[b]==n)return static_cast<int>(b);return -1;};
-    const int neck=bone("NECK"),head=bone("HEAD"),left=bone("LEFTSHOULDER"),right=bone("RIGHTSHOULDER");
-    if(neck<0||head<0||left<0||right<0||degrees==0.f)return;
+    const int left=bone("LEFTSHOULDER"),right=bone("RIGHTSHOULDER");
+    if(left<0||right<0)return;
     const auto globals=[&]{std::vector<Mat4> g=locals;
         for(std::size_t b=0;b<g.size();++b)if(parents[b]>=0)g[b]=multiply(g[static_cast<std::size_t>(parents[b])],g[b]);return g;};
     auto g=globals();
@@ -877,8 +877,10 @@ static void cosmetic_bow_head(std::vector<Mat4>& locals,const std::vector<int>& 
     const float len=std::sqrt(u[0]*u[0]+u[1]*u[1]+u[2]*u[2]);
     if(len<1e-6f)return;
     for(float& v:u)v/=len;
-    for(const auto [b,share]:{std::pair{neck,1.f/3.f},std::pair{head,2.f/3.f}}){
-        const float a=-degrees*share*3.14159265f/180.f,c=std::cos(a),s=std::sin(a),k=1.f-c;
+    for(const auto& [joint,degrees]:joints){
+        const int b=bone(joint);
+        if(b<0||degrees==0.f)continue;
+        const float a=-degrees*3.14159265f/180.f,c=std::cos(a),s=std::sin(a),k=1.f-c;
         const float R[9]={c+u[0]*u[0]*k,       u[0]*u[1]*k-u[2]*s, u[0]*u[2]*k+u[1]*s,  // row-major (Rodrigues)
                           u[1]*u[0]*k+u[2]*s,  c+u[1]*u[1]*k,      u[1]*u[2]*k-u[0]*s,
                           u[2]*u[0]*k-u[1]*s,  u[2]*u[1]*k+u[0]*s, c+u[2]*u[2]*k};
@@ -889,6 +891,9 @@ static void cosmetic_bow_head(std::vector<Mat4>& locals,const std::vector<int>& 
         locals[static_cast<std::size_t>(b)]=p>=0?multiply(inverse_affine(g[static_cast<std::size_t>(p)]),m):m;
         g=globals();
     }
+}
+static void cosmetic_bow_head(std::vector<Mat4>& locals,const std::vector<int>& parents,const std::vector<std::string>& names,float degrees){
+    cosmetic_bend(locals,parents,names,{{"NECK",degrees/3.f},{"HEAD",degrees*2.f/3.f}});
 }
 // Tips the whole skater toward the camera by `degrees` about the shoulders' axis through its root (the root bones' locals),
 // animation space: the camera then sees the item from that far above.
@@ -23998,7 +24003,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // ==== Cosmetic Builder ==== --cosmetic-thumbnail: the picture's pose (CosmeticPreview::pose), a board part keeps the loop
                 if(auto& cp=cosmetic_preview();cp.thumbnail&&!cp.out.empty()&&!cp.slot.empty()&&!cosmetic_board_slot(cp.slot)&&!cas_names.empty()){
                     const bool male=viewer::host::PauseMenuHost::cas_session().record.male;
-                    const std::string clip=cp.pose.empty()?cosmetic_thumbnail_pose(cp.slot):cp.pose,key=(male?"male ":"female ")+clip;
+                    const bool crouch=cp.pose=="crouch"; // ==== waists ==== the usual clip, bent as waist_fit's "crouch"
+                    const std::string clip=cp.pose.empty()||crouch?cosmetic_thumbnail_pose(cp.slot):cp.pose,key=(male?"male ":"female ")+clip;
                     if(cp.pose_loaded!=key){cp.pose_loaded=key;cp.pose_locals.clear();
                         try{const auto bank=assets::find_cas_game_file(std::string("anim/")+(male?"cac_edit_male.abin":"cac_edit_female.abin"),cas_big_dir(options.game_big_dir));
                             if(bank.empty())throw std::runtime_error("the game's data/anim bank was not found");
@@ -24008,6 +24014,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     }
                     if(cp.pose_locals.size()==cas_locals.size())
                         for(std::size_t b=0;b<cas_locals.size();++b)cas_locals[b]=cas_photo_matrix(cp.pose_locals[b]);
+                    if(crouch)cosmetic_bend(cas_locals,cas_parents,cas_names,{{"SPINE",14.f},{"SPINE1",14.f},{"SPINE2",10.f},{"LEFTUPLEG",-80.f},{"RIGHTUPLEG",-80.f},{"LEFTLEG",95.f},{"RIGHTLEG",95.f}});
                     cosmetic_bow_head(cas_locals,cas_parents,cas_names,cp.head_pitch.value_or(cosmetic_thumbnail_head_pitch(cp.slot)));
                     if(!cosmetic_user_camera(cp.slot))cosmetic_tip_toward_camera(cas_locals,cas_parents,cas_names,cp.elevation.value_or(cosmetic_thumbnail_elevation(cp.slot)));
                 }

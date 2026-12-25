@@ -15,6 +15,7 @@
 //   --body skate2|skate1  --shape thin|fat  --both-genders  --poses (crouch, push, grab, sit too)
 //   --list out.tsv            every outfit's numbers and its code for --cosmetic-thumbnail-retail
 //   --sheet out.ppm [--views turn/height,..] [--pose name]  the outfits drawn, a row each
+//   --save folder       the outfits written as skaters the game can play (--character FILE)
 //   --verbose                 the builder's own lines
 // Skate 1 / 2 through SKATE1_DATA / SKATE2_DATA; without them there is nothing to compare: the test is skipped (77).
 #include "skate3/io/long_path.hpp"
@@ -397,6 +398,16 @@ int main(int argc, char** argv) try {
             const auto m = live.build_for_puppet(CasLiveSkater::parse(cas.profile_text())).model;
             own_points[t] = static_cast<std::size_t>(std::count_if(m.vertices.begin(), m.vertices.end(), [&](const auto& v) { return m.materials[v.material - 1].name == "Retail_OuterTorso"; }));
         }
+
+    // --save folder: the chosen skaters written as the game's own caches are (<row>.s3skater with cloth and maps), to ride one: --character FILE
+    if (opt.contains("save")) {
+        CasLiveSkater::shapes_only = false;
+        std::filesystem::create_directories(opt["save"]);
+        for (std::size_t j = 0; j < jobs.size(); ++j)
+            say("SAVED " + std::to_string(j) + ' ' + (live.save(jobs[j].request, std::filesystem::path(opt["save"]) / (std::to_string(j) + ".s3skater")) ? "" : "FAILED ") +
+                pairs[jobs[j].pants].from + ' ' + pairs[jobs[j].pants].name + " | " + tops[jobs[j].top].from + ' ' + tops[jobs[j].top].name);
+        return 0;
+    }
 
     // --sheet out.ppm [--views turn/height,...] [--pose name]: the chosen skaters drawn, a row each (magenta: a hole, orange: a poke)
     if (opt.contains("sheet")) {
