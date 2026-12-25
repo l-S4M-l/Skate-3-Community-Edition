@@ -269,15 +269,16 @@ def measure(name, pads, rows):
             out.setdefault(f"{name}: bailed", 0)
     elif name.startswith("grind-"):
         on = [i for i, r in enumerate(rows) if 400 <= r.state < 500]
-        out[f"{name.replace('grind-', 'grind, kerb ')} m aside: locks"] = int(bool(on))
-        if on and name == f"grind-{GRIND_OFFSETS[0]}":
+        kerb = name.replace("grind-", "grind, kerb ") + " m aside: "
+        out[kerb + "locks"] = int(bool(on))
+        if on:
             i, j = on[0], next((k for k in range(on[0], len(rows)) if not 400 <= rows[k].state < 500), len(rows)) - 1
-            out["grind: state it locks in"] = rows[i].state
+            out[kerb + "state it locks in"] = rows[i].state
             i += 15  # the landing on the edge is over
             if j - i > 30:
-                out["grind: speed at start m/s"], out["grind: speed at end m/s"] = flat(rows[i].vel), flat(rows[j].vel)
-                out["grind: seconds"] = (j - i) / 60
-                out["grind: speed loss m/s per second"] = (flat(rows[i].vel) - flat(rows[j].vel)) * 60 / (j - i)
+                out[kerb + "speed at start m/s"], out[kerb + "speed at end m/s"] = flat(rows[i].vel), flat(rows[j].vel)
+                out[kerb + "seconds"] = (j - i) / 60
+                out[kerb + "speed loss m/s per second"] = (flat(rows[i].vel) - flat(rows[j].vel)) * 60 / (j - i)
     elif name.startswith("pipe"):
         foot, n = PIPE[2] + 15.1, "pipe, " + marks[0][0]
         up = next((i for i, r in enumerate(rows) if r.pos[2] > foot), None)
@@ -324,6 +325,8 @@ def trace(exe, column, name, pads):
     # with an unusable copy of the older game CE skates on Skate 3's physics and only says so in its log
     if not port and column != "ce-skate3" and not re.search(rf"^PHYSICS_SET {column[3:]}\b(?! cannot)", (out / "log.txt").read_text(errors="replace"), re.M):
         raise RuntimeError(f"{column} {name}: the set was not loaded, {out / 'log.txt'}")
+    if (read_port if port else read_ce)(result)[SETTLE - 1].state != 100:  # the port can start before its street is loaded: he falls through it
+        raise RuntimeError(f"{column} {name}: not standing when the script begins, run it again")
     (out / "done").touch()
     return result
 
