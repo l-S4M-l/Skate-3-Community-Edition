@@ -75,10 +75,13 @@ SKATE 1 PHYSICS: SKATE 1'S OWN CAMERA, AND NOBODY GETS OFF THE BOARD THERE; RUN 
 - Corrected after that (the coordinator saw the head cut off, standing still): the first 3 seconds after a load no longer begin too high and to the side, and the last point on the ground is kept
   in the air. The logged standing start in Skate 1's machine code beside ours: 216 updates, 0 differ. Build 0 warnings, ctest 287 of 287 (37d6f1d3).
 - The lens in 37d6f1d3 was WRONG (11 % too much height and width) and is corrected after it: Skate 1 draws 60 degrees for every shot, 1.4 % more than the first version. The head cut off standing still is
-  therefore Skate 1's own framing (32 to 89 of 900 lines outside, if its body is as tall as ours). Built with 0 warnings and ctest 289 of 289 by the coordinator (exe of 00b93d51). NOT seen in the game yet: the user is playing.
+  therefore Skate 1's own framing (32 to 89 of 900 lines outside, if its body is as tall as ours). Built with 0 warnings and ctest 291 of 291 by the coordinator (48f82127).
+- Seen in the game on 48f82127, hidden, pictures and every tick's trace: San Vanelona and Skate 1's own map (the first 3 seconds after a load, standing, riding, one ollie), the plain manual, and a ride with
+  Mirrored World. 60 degrees throughout, no step of the camera over 0.5 m, no NaN; the wheels lie in the picture where 60 degrees puts them. Two things look odd and are Skate 1's own shots: in an ollie of 1.1 m
+  his head and chest leave the picture for half a second, and a slow manual shows only his legs (`research/SKATE1_PHYSICS.md` section 9 "Seen in the game").
 - For the user or the coordinator: Skate 3's own camera shows 1.4 % less than its machine code says (not 13 %, as this line said before); real pictures cannot tell the two apart. Not changed:
   `research/SKATE1_PHYSICS.md` section 9 "The lens".
-- NOT checked: the stock gate (no reference in this worktree), the plain manual and High once more on the last build (the user was playing), a demo with a fall played back, the real Skate 1 beside it (no recording). Bit for bit comparisons of two rides need the same saved look: posture moves the start pose.
+- NOT checked: the stock gate (no reference in this worktree), High once more on the last build, a demo with a fall played back, the real Skate 1 beside it (no recording). Bit for bit comparisons of two rides need the same saved look: posture moves the start pose.
 - State: committed on `s12-skate1`, merged into `skate1-2-physics` up to 4a55f3b2, not pushed.
 SKATE 2 PHYSICS: SKATE 2'S OWN CAMERA (2026-12-25, branch `s12-data`, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-data`;
   user: "when i say like physics i mean off board and camera not just like how the game works"; the coordinating session merges)
