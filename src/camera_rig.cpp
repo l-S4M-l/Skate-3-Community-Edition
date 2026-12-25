@@ -2185,11 +2185,17 @@ struct CameraRig::Impl {
 
 CameraRig::CameraRig(CameraProfile profile) : impl_(std::make_unique<Impl>(std::move(profile))) {}
 CameraRig::~CameraRig() = default;
-void CameraRig::set_collision(CameraCollisionFn fn) { impl_->collision = std::move(fn); }
+CameraCollisionFn finite_lines(CameraCollisionFn line) { // ==== skate 1 / 2 physics ====
+    if (!line) return line;
+    return [line = std::move(line)](const CamVec& a, const CamVec& b, float radius) -> std::optional<CameraHit> {
+        for (const float v : {a[0], a[1], a[2], b[0], b[1], b[2]}) if (!std::isfinite(v)) return std::nullopt;
+        return line(a, b, radius); };
+}
+void CameraRig::set_collision(CameraCollisionFn fn) { impl_->collision = impl_->skate2_graph ? finite_lines(std::move(fn)) : std::move(fn); }
 void CameraRig::set_positioner_collision(CameraCollisionFn fn) { impl_->positioner_collision = std::move(fn); }
 void CameraRig::set_host_framing(float height, float distance) { impl_->host_height = height; impl_->host_distance = distance; } // ==== Realistic Mod ====
 void CameraRig::set_host_orbit(float rate) { impl_->host_orbit = rate; } // ==== Realistic Mod ====
-void CameraRig::set_skate2(CameraGraphFn graph) { impl_->skate2_graph = std::move(graph); } // ==== skate 1 / 2 physics ====
+void CameraRig::set_skate2(CameraGraphFn graph) { impl_->skate2_graph = std::move(graph); impl_->collision = finite_lines(std::move(impl_->collision)); } // ==== skate 1 / 2 physics ====
 void CameraRig::start_clean() {
     if (impl_->skate2_graph) { // ==== skate 1 / 2 physics ==== a teleport leaves more of the run in Skate 2's camera: start it anew
         auto fresh = std::make_unique<Impl>(std::move(impl_->profile));
