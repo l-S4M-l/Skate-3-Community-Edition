@@ -449,6 +449,7 @@ struct CasSession {
         int saved_torso = -1, saved_pants = -1, saved_shirt_location = -1;
         std::optional<cac::Record::Stamp> saved_shirt_stamp;
         std::array<float, 4> saved_shirt_placement{};
+        std::string saved_pants_colour; // ==== hex colours ==== (HOST) the pants' colour: the shorts start in their own (wear clears it)
         // ==== face / hand tattoos ==== (HOST) the place whose screens (categories, list, adjust) are open: zone 5 face / 6 hand (0 none) and
         // its location (Record::Tattoo), which the host's camera looks at; the picture the adjust screen moves there (a place wears a
         // picture once, so its path names the tattoo however the record's list changes); and what was taken off to see the skin, per slot

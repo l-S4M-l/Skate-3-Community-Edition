@@ -5,7 +5,8 @@
 //    the middle of adjusting, a screen opened anew over it; hat and top keep their graphics, a watch beside the gloves and a prop beside the mask stay on;
 //  - the sticks move the tattoo of this place and no other, inside its reach, painted again every 2nd tick, and no input waits for it;
 //  - at most sixteen; a dropped picture is a tattoo; a deleted one takes its tattoos along;
-//  - a woman's screens, and a gender switch: each keeps their own;  a teammate has no such rows;  the arm tattoos work as they did.
+//  - a woman's screens, and a gender switch: each keeps their own;  a teammate has no such rows;  the arm tattoos work as they did;
+//  - a leg tattoo gives the pants back in the colour picked for them, whichever way out.
 // Writes only to its temporary folder.
 #include "../../viewer/examples/pause_menu_host.hpp"
 #include "skate3/assets/cas_sources.hpp"
@@ -65,8 +66,8 @@ int main() try {
     assets::set_local_cas_graphics_enabled(true);
 
     // MenuId and option numbers of assets/src/create_skater.cpp
-    constexpr int categories = 6, arm_adjust = 7, list = 11, main_menu = 15, body_mods = 17, custom_logos = 37, face = 41, hand = 42, adjust = 43;
-    constexpr int upper_row = 19, lower_row = 20, left_arm = 29, gender_row = 56, face_row = 133, hand_row = 134, first_face = 135, first_hand = 140;
+    constexpr int legs = 5, categories = 6, arm_adjust = 7, leg_adjust = 8, list = 11, main_menu = 15, body_mods = 17, custom_logos = 37, face = 41, hand = 42, adjust = 43;
+    constexpr int upper_row = 19, lower_row = 20, left_arm = 29, left_leg = 31, gender_row = 56, face_row = 133, hand_row = 134, first_face = 135, first_hand = 140;
     constexpr std::uint64_t head_camera = 0x379CADECE541E342ull, standing = 0xAD454A0ECD0E2EDFull;
     using Tattoo = Record::Tattoo;
     using Placement = std::array<float, 4>;
@@ -333,6 +334,47 @@ int main() try {
         check(fs::is_empty("custom-graphics") && std::none_of(r.tattoos.begin(), r.tattoos.end(), [](const Tattoo& t) { return t.path == "local-png:mine.png"; }) &&
                   r.tattoos.size() == 2 && r.stamp(3) && r.stamp(3)->path == first && r.locations[1] == 2,
               "Yes: the face's is gone, the arm's other tattoo has the zone's slot");
+    }
+    { // ---- a leg tattoo: the white shorts in their own colours, then the pants in the colour picked for them
+        const Record was = r;
+        for (const int i : cas.parts.by_slot[pants])
+            if (const auto& p = cas.parts.parts[static_cast<std::size_t>(i)]; p.source == assets::CosmeticSource::skate3 && p.flag(is_colourizable) && cas.parts.gender(p) != PartDb::female)
+                r.installed[pants] = i;
+        const int jeans = r.installed[pants];
+        r.colours[9] = "#204080";
+        r.colours[12] = "#3A7F21";
+        const auto colours = r.colours;
+        const auto shorts = [&] { return fe.pants_swapped && r.installed[pants] != jeans && r.colours[12].empty(); };
+        const auto back_on = [&] { return !fe.pants_swapped && r.installed[pants] == jeans && r.colours == colours; };
+        const auto leg = [&] {
+            open();
+            row(lower_row);
+            row(left_leg);
+            check(menu() == categories && shorts(), "Lower Body Tattoo > Left leg: the white shorts, not in the pants' colour");
+        };
+        leg();
+        press(FeInput::back);
+        check(menu() == legs && back_on(), "B: the pants back on in their colour");
+        press(FeInput::select);
+        press(FeInput::select);
+        tile(1);
+        press(FeInput::select);
+        check(menu() == leg_adjust && shorts() && r.stamp(4), "a tattoo on the leg");
+        press(FeInput::option);
+        check(menu() == leg_adjust && back_on(), "X: the pants in their colour");
+        press(FeInput::option);
+        check(shorts(), "X again: the shorts");
+        press(FeInput::select);
+        for (int i = 0; i < 5 && menu() != body_mods; ++i) press(FeInput::back);
+        check(menu() == body_mods && back_on(), "A, and out: the pants in their colour");
+        leg();
+        open();
+        check(back_on(), "a screen opened anew over it: the pants in their colour");
+        leg();
+        screen.finish_now();
+        Record kept;
+        check(back_on() && kept.load(cas.record_path, cas.parts) && kept.installed[pants] == jeans && kept.colours == colours && kept.stamp(4), "pulled out: the pants in their colour, in the saved record too");
+        r = was;
     }
     { // ---- the gender switch: each keeps their own; a woman's screens
         const auto his = r.tattoos;

@@ -469,6 +469,9 @@ Labels: R recovered from the game's data (tests: cas_dlc_tests), V seen in the g
   most pants have none and cover the legs), so removing the pants outright would leave no lower body; the entry puts on the white
   retro shorts (a0e50e9ccc8ba75b / 00000c7f03e38817 male, ddc34edd2879190d / 000023ad03e38817 female), which is what TU3 shows for the
   lower-body tattoo view (sub_825FB8C8, `toggle_pants`). Shoes have none.
+- Fixed 2026-12-25: that view lost the colour picked for the pants, for good. The shorts start in their own colours (HOST, `wear` clears the
+  colour of an item tinted whole, since 7cb391f3), and only the pants themselves were kept; `FeState::saved_pants_colour` keeps the colour
+  too. Every way out goes through `toggle_pants` (B, A, X, pulled out, a screen opened anew: ink_menu). The top's colour was never lost.
 - Not done: tinting the undershirt (the Colour rows still tint the top only); a long-sleeve T-shirt's picture lands on the short-sleeve
   mesh, so its sleeve part is not shown (the sleeves under a long-sleeve jacket are covered anyway).
 
@@ -1124,7 +1127,7 @@ Seen in hidden runs (build 355a5536, the painter before the finer charts, the sh
 Open: a 1.4 cm tattoo on a Skate 1 finger is a smudge (sharp on Skate 3). A 12 cm one moved across the nose leaves a scrap of colour at the eye's
 inner corner. Square own pictures in their default size overlap between the back and the knuckles of one hand.
 
-Open, older than this: Lower Body Tattoo loses the pants' colour. The Skate 1 body shows no upper / lower body tattoos (its skin runs cac_cloth,
+Open, older than this: The Skate 1 body shows no upper / lower body tattoos (its skin runs cac_cloth,
 no i_decal). A demo whose picture was missing stays without it until its cached skater (`local/cache/skaters`) is deleted. Many own pictures
 online arrive slowly, or not all.
 

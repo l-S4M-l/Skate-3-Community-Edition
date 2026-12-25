@@ -5285,11 +5285,13 @@ void CreateSkaterScreen::toggle_pants() { // sub_825FB8C8: the white retro short
     if (fe.pants_swapped) {
         fe.pants_swapped = false;
         if (fe.saved_pants >= 0) r.installed[pants] = fe.saved_pants;
+        r.colours[static_cast<std::size_t>(part_colour_slot(pants))] = fe.saved_pants_colour;
         changed();
         return;
     }
     fe.pants_swapped = true;
     fe.saved_pants = r.installed[pants];
+    fe.saved_pants_colour = r.colours[static_cast<std::size_t>(part_colour_slot(pants))];
     // the "Male / Female Tattoo Pants" filters (IsTattooViewingChoice) match no shipped part, so TU3 takes its fallback ids
     if (const int shorts = bare_pants_part(); shorts >= 0) wear(shorts);
 }
