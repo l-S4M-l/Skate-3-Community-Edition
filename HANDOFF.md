@@ -647,6 +647,8 @@ SKATE 1 / 2 / 3 PHYSICS: MEASURED ON b5eac86a (2026-12-25, branch `s12-refs`, wo
 - The landing offset CE leaves out: up to 29 cm on the animated board, yet 19 flat landings stay within 1.1 mm and 0.8 degrees of the port.
 - Without a saved record the skater is goofy and A pushes mongo. `measure.py` runs `feet-regular-A`, `feet-goofy-X` (ordinary), `feet-regular-X`, `feet-goofy-A` (mongo) set the stance themselves. The ordinary push
   is weaker (2.18, not 3.17 m/s) in the port and in stock too. Regular and goofy differ because all three games swap their two push tables for a regular skater: theirs, so it stays.
+- Getting off while rolling: fall reason 29 beside a wall and on a bank is in the port too (7 of 32 rides, none of 12 on flat road), and so is the board's loss of speed in that tick. HELD by the coordinator
+  (2026-12-25, playtest build first): the port's last 4 rides and all 48 of the set (`measure.py --only off-`); then the quarter pipe from its four starts on an exe with 3bc35de4.
 - A standing skater who turns on the spot: a back wheel on the joint of two road triangles, in stock and the port as well. The Skate 1 set's slow 0.26 degrees a second is Skate 1's own.
 - The Skate 2 set on `d5127991` ends in a straight fall with its own camera; fixed on `s12-data` 6447da8f, not checked here. Until then `--no-retail-camera`.
 - Next, if wanted: the first goofy X push a few ticks later (2.045 against 2.09 to 2.12 in the port); the Skate 1 carve at 0.3; wipeouts, footplants, reverts, wall rides, stairs and fakie next to the port.
