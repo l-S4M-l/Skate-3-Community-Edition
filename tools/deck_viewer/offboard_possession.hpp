@@ -1474,6 +1474,7 @@ struct Query {
     std::uint32_t mode{};
     std::size_t capacity{};
     ground_query::QueryContext context{};
+    bool skate2{}; // ==== skate 1 / 2 physics ==== asks skate2_can_grab
 };
 struct Line {
     Vector start{};
@@ -1687,6 +1688,28 @@ inline Vector at_distance(const Record& r, float distance) {
 }
 } // namespace polyline
 
+// The end of the edge test: at `distance` the edge is level enough, and its `point` there is in the box.
+inline bool level_in_box(const Record& record, float distance, const Vector& point, const ground_sync::Bounds& bounds, float most_slope) {
+    using namespace qualify_math;
+    const float length_ = record.scalar(176);
+    // 82E09228..2A0 chooses a real neighbouring point along the full polyline.
+    float step = length_ * 0.5f;
+    if (step > from_bits(0x3c23d70au)) step = from_bits(0x3c23d70au);
+    const float next_distance = distance + step > length_ ? distance - step : distance + step;
+    const Vector tangent = sub(polyline::at_distance(record, next_distance), point);
+    const Vector horizontal = flatten(tangent);
+    if (!(dot(horizontal, horizontal) > from_bits(0x37800000u))) return false;
+    const float turns = angle(tangent, horizontal) * from_bits(0x3e22f983u);
+    const float fraction = turns - std::floor(turns);
+    float slope = std::fabs((fraction - (fraction > 0.5f ? 1.f : 0.f)) * from_bits(0x40c90fdbu));
+    if (slope > from_bits(0x3fc90fdbu)) slope = from_bits(0x40490fdbu) - slope;
+    if (!(most_slope > slope)) return false;
+    // 82E093E8 rigid inverse followed by inclusive bounds on all XYZ axes.
+    const Vector local = inverse_point(bounds.frame, point);
+    for (std::size_t i = 0; i < 3; ++i)
+        if (!(local[i] >= -bounds.extents[i] && local[i] <= bounds.extents[i])) return false;
+    return true;
+}
 // ---- qualify.rs: S3 CanGrabSpline 82E08DB8/82E08EE8 and the actual polyline callees.
 inline bool qualify(const Record& record, const Vector& position, const ground_sync::Bounds& bounds, const ground_sync::BoardLimits& limits) {
     using namespace qualify_math;
@@ -1708,23 +1731,18 @@ inline bool qualify(const Record& record, const Vector& position, const ground_s
     if (!(dot(reach, reach) > 0.f)) return false;
     const Vector negated{-approach[0], -approach[1], -approach[2], -approach[3]};
     if (!(limits.angle_a > angle(reach, negated))) return false;
-    // 82E09228..2A0 chooses a real neighbouring point along the full polyline.
-    float step = length_ * 0.5f;
-    if (step > from_bits(0x3c23d70au)) step = from_bits(0x3c23d70au);
-    const float next_distance = distance + step > length_ ? distance - step : distance + step;
-    const Vector tangent = sub(polyline::at_distance(record, next_distance), point);
-    const Vector horizontal = flatten(tangent);
-    if (!(dot(horizontal, horizontal) > from_bits(0x37800000u))) return false;
-    const float turns = angle(tangent, horizontal) * from_bits(0x3e22f983u);
-    const float fraction = turns - std::floor(turns);
-    float slope = std::fabs((fraction - (fraction > 0.5f ? 1.f : 0.f)) * from_bits(0x40c90fdbu));
-    if (slope > from_bits(0x3fc90fdbu)) slope = from_bits(0x40490fdbu) - slope;
-    if (!(limits.angle_b > slope)) return false;
-    // 82E093E8 rigid inverse followed by inclusive bounds on all XYZ axes.
-    const Vector local = inverse_point(bounds.frame, point);
-    for (std::size_t i = 0; i < 3; ++i)
-        if (!(local[i] >= -bounds.extents[i] && local[i] <= bounds.extents[i])) return false;
-    return true;
+    return level_in_box(record, distance, point, bounds, limits.angle_b);
+}
+// ==== skate 1 / 2 physics ==== Skate 2's edge test, 82BE7008 at one place of the edge and 82BE6ED0 at the one nearest to him: only
+// that the edge faces him, is level and is in the box; which way he is turned does not count, and the reach is not flattened.
+inline bool skate2_can_grab_at(const Record& record, const Vector& position, float distance, const ground_sync::Bounds& bounds, const ground_sync::BoardLimits& limits) {
+    const Vector point = polyline::at_distance(record, distance), approach = record.vector(96);
+    if (!(limits.angle_a > qualify_math::angle(qualify_math::sub(point, position), {-approach[0], -approach[1], -approach[2], -approach[3]}))) return false;
+    return level_in_box(record, distance, point, bounds, limits.angle_b);
+}
+inline bool skate2_can_grab(const Record& record, const Vector& position, const ground_sync::Bounds& bounds, const ground_sync::BoardLimits& limits) {
+    const float length_ = record.scalar(176), margin = std::fmin(limits.margin, length_ * 0.5f);
+    return skate2_can_grab_at(record, position, std::fmin(std::fmax(polyline::nearest_distance(record, position), margin), length_ - margin), bounds, limits);
 }
 
 // ---- qualify/selection.rs: original S3 82D4D150 / 82E09D28.
@@ -1772,6 +1790,19 @@ inline std::optional<Record> best_spline(const std::vector<Record>& records, con
     return best;
 }
 
+// ==== skate 1 / 2 physics ==== Skate 2 takes the nearest edge, whatever it is (82B72E70); `except`: the one he is letting go.
+inline const Record* skate2_nearest(const std::vector<Record>& records, const Vector& position, const Descriptor* except = nullptr) {
+    float nearest = from_bits(0x47c34ff3u);
+    const Record* best = nullptr;
+    for (const Record& record : records) {
+        if (except && record.descriptor() == *except) continue;
+        const Vector delta = qualify_math::sub(closest_point(position, record.endpoints()), position);
+        const float distance = qualify_math::dot(delta, delta);
+        if (!(distance >= nearest)) nearest = distance, best = &record;
+    }
+    return best;
+}
+
 // ---- query.rs: 82760508 mode 4, actual provider enumeration, cap 32 BEFORE the distance sort.
 inline std::vector<Record> query(const Registry& registry, const Query& q) {
     using namespace math;
@@ -1811,7 +1842,7 @@ inline std::vector<Record> query(const Registry& registry, const Query& q) {
             }
             if (!intersects || out.size() == 32) continue;
             Record record = object.record(spline);
-            if (qualify(record, q.position, q.bounds, q.limits)) out.push_back(std::move(record));
+            if ((q.skate2 ? skate2_can_grab : qualify)(record, q.position, q.bounds, q.limits)) out.push_back(std::move(record));
         }
     }
     // 82761C58 stores the squared closest-segment distance at 184. Since count <= 32, 82762178
@@ -2172,6 +2203,23 @@ inline void sync(ground_entry::State& state, grab_runtime::Owner& owner, const g
     } else {
         owner.request_interactable(p.frame, p.context);
     }
+}
+// ==== skate 1 / 2 physics ==== Skate 2's search for an edge to take hold of, 82B67F98 standing (after 82B67AB0) and 82B68998 walking
+// (after 82B688A8): the nearest of the edges found is taken at once, with no second look and no wait after the last one.
+inline void skate2_sync(ground_entry::State& state, grab_runtime::Owner& owner, const ground_sync::BoardSettings& settings, const Input& p, bool walks) {
+    state.flags_144_to_150[0] = false;
+    const bool waits = p.timer_2852 > 0.f;
+    if (!walks && ((p.flags_2484 & 0x20000000u) != 0 || (p.flags_2480 & 0x40000u) != 0 || waits)) return;
+    if ((p.flags_2476 & 0x400000u) == 0 || waits) return owner.invalidate();
+    if ((owner.flags_12836 & 0x40u) != 0)
+        if (const grab_scene::Record* edge = grab_scene::skate2_nearest(owner.validated, p.position)) {
+            state.flags_144_to_150[0] = true;
+            state.counter_152 = edge->descriptor().kind;
+            state.counter_156 = edge->descriptor().id;
+        }
+    owner.query(grab_scene::Query{p.position, p.position, ground_sync::board_bounds(p.frame, settings.offset_32, settings.extent_16),
+                                  limits(settings.margin_444, settings.angle_456, settings.angle_440), 4u, 5u, p.context, true});
+    if (state.flags_144_to_150[0]) owner.request_primary(grab_scene::Descriptor{state.counter_152, state.counter_156});
 }
 } // namespace grab
 

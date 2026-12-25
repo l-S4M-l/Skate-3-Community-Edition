@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // ==== skate 1 / 2 physics ==== Skate 2 on foot: the walk (skate2_offboard_walk.hpp) on made-up ground with made-up clips, the feet,
 // standing and which state is next (skate2_offboard_feet / _ground / _owner.hpp). The numbers themselves were checked against the game's own code (research/SKATE2_PHYSICS.md, section 6).
+#include "../../viewer/examples/dmo_physics.hpp"
 #include "skate2_offboard_owner.hpp"
 
 #include <cstdio>
@@ -344,9 +345,149 @@ void on_to_the_deck() {
     check(m.fill().can_land_316, "nothing in the way, he may land");
     check(!m.update(in.processed, s).query && m.update(in.processed, s).can_land, "and does not look again");
 }
+// A bar two metres long, a metre up at z, facing him at the origin; `id` its own, `x` its middle.
+offboard::grab_scene::Record bar(std::uint32_t id, float x, float z, bool faces_him = true, float rise = 0.f) {
+    auto shape = std::make_shared<offboard::grab_scene::Geometry>();
+    shape->id = 1;
+    shape->points = {{-1.f, 0.f, 0.f, 0.f}, {1.f, rise, 0.f, 0.f}};
+    shape->approach_vectors = {{0.f, 0.f, faces_him ? -1.f : 1.f, 0.f}};
+    offboard::grab_scene::RecordInput in;
+    in.descriptor = {2, id};
+    in.geometry = shape;
+    in.frame = kIdentity;
+    in.frame[3] = {x, 1.f, z, 1.f};
+    return offboard::grab_scene::Record::from_geometry(in);
+}
+void taking_hold() {
+    namespace gs = offboard::grab_scene;
+    const V4 hips{0.f, 1.f, 0.f, 0.f};
+    offboard::ground_sync::BoardSettings b{};
+    b.extent_0 = b.extent_16 = {1.f, 0.5f, 0.5f, 0.f};
+    b.offset_32 = {0.f, 1.f, 0.f, 0.f};
+    b.margin_444 = 0.25f;
+    b.angle_436 = b.angle_440 = 50.f;
+    b.angle_452 = b.angle_456 = 80.f;
+    const auto box = offboard::ground_sync::board_bounds(kIdentity, b.offset_32, b.extent_0);
+    const auto may = [&](const gs::Record& edge) { return gs::skate2_can_grab(edge, hips, box, skate2_object::limits(b)); };
+    check(may(bar(1, 0.f, 0.6f)), "a level bar in front of his hands can be held");
+    check(!may(bar(1, 0.f, 0.6f, false)), "not from its back");
+    // The game means 50 degrees, but its angle of the centimetre it looks at is nothing until that is nearly upright (67 degrees).
+    check(may(bar(1, 0.f, 0.6f, true, 3.f)) && !may(bar(1, 0.f, 0.6f, true, 6.f)), "not one that is nearly upright");
+    check(!may(bar(1, 0.f, 1.6f)), "and not one out of the box");
+    const auto turned = offboard::ground_sync::board_bounds({V4{0.f, 0.f, -1.f, 0.f}, kUp, V4{1.f, 0.f, 0.f, 0.f}, kIdentity[3]}, b.offset_32, {1.f, 0.5f, 1.f, 0.f});
+    check(gs::skate2_can_grab(bar(1, 0.f, 0.6f), {0.5f, 1.f, 0.f, 0.f}, turned, skate2_object::limits(b)), "standing along it he can still take it");
+
+    offboard::ground_entry::State ground;
+    offboard::grab_runtime::Owner found;
+    offboard::grab::Input in{};
+    in.position = hips;
+    in.frame = kIdentity;
+    in.flags_2476 = 0x400000u;
+    found.validated = {bar(7, 0.f, 0.9f), bar(8, 0.f, 0.6f)};
+    found.flags_12836 = 0x40u;
+    offboard::grab::skate2_sync(ground, found, b, in, false);
+    check(ground.flags_144_to_150[0] && ground.counter_156 == 8 && found.requests[0], "of two edges the nearer is taken at once");
+    check(found.queries.size() == 1 && found.queries[0].skate2, "and the search goes on");
+    in.timer_2852 = 0.05f;
+    offboard::grab::skate2_sync(ground, found, b, in, false);
+    check(!ground.flags_144_to_150[0] && found.queries.size() == 1, "just after letting go he waits");
+    in.timer_2852 = 0.f;
+    in.flags_2476 = 0;
+    found.flags_12836 = 0x40u;
+    offboard::grab::skate2_sync(ground, found, b, in, true);
+    check(!ground.flags_144_to_150[0], "without the button nothing is taken");
+
+    skate2_object::Mover mover;
+    mover.told = 0.5f;
+    check(mover.wait(0.125f) == 0.375f, "the wait begins when he lets go");
+    check(mover.wait(0.125f) == 0.25f && mover.wait(0.125f) == 0.125f && mover.wait(0.125f) == 0.f && mover.wait(0.125f) == 0.f, "and runs out by itself");
+
+    offboard_pushing::Tuning t;
+    t.skeleton_distance = 0.7f;
+    offboard_pushing::State s{t};
+    s.reach_base = hips;
+    s.grip_offset = 1.f;
+    check(skate2_object::still_in_reach(s, bar(8, 0.f, 0.6f), box, b), "he keeps the place he holds");
+    s.grip_offset = 0.f;
+    check(!skate2_object::still_in_reach(s, bar(8, 0.9f, 0.6f, true, 0.f), offboard::ground_sync::board_bounds(kIdentity, b.offset_32, {0.05f, 0.5f, 0.5f, 0.f}), b), "until it is out of the box");
+    found.validated = {bar(8, 0.f, 0.6f), bar(9, 0.f, 0.7f)};
+    found.flags_12836 = 0x40u;
+    const auto next = skate2_object::other_edge(s, found, {2, 8}, box, b);
+    check(next && next->id == 9, "then the hands go to the next edge");
+    found.flags_12836 = 0;
+    check(!skate2_object::other_edge(s, found, {2, 8}, box, b), "if the search has one");
+
+    offboard_pushing::Spline edge;
+    edge.points = {{-1.f, 1.f, 0.7f, 0.f}, {1.f, 1.f, 0.7f, 0.f}};
+    edge.p1 = edge.points[0], edge.p2 = edge.points[1], edge.length = 2.f;
+    s.grab_object = true;
+    s.target_push_normal = {0.f, 0.f, -1.f, 0.f};
+    skate2_object::Settings own;
+    own.hands_speed = 1.f;
+    skate2_object::take(s, own, edge, hips, 40.f, 5.f, {0.2f, 1.f, 0.4f, 0.f}, {-0.2f, 1.f, 0.4f, 0.f}, {1.f, 0.f, 0.f, 0.f});
+    check(s.grab_object && s.object_mass == 40.f && std::fabs(s.approximate_skeleton_position[2]) < 1e-6f, "an arm's length from the new edge");
+}
+void moving_an_object() {
+    offboard_pushing::Tuning t;
+    const auto flat = [](float v) { offboard_pushing::Graph g; for (std::size_t i = 0; i < 8; ++i) g.x[i] = 0.1f * i, g.y[i] = v; return g; };
+    t.rotation_from_push = flat(0.f);
+    t.rotation_speed = flat(1.f);
+    t.forward_limit = 3.f, t.backward_limit = 2.f, t.sideways_limit = 2.5f;
+    t.maximum_torque = 20000.f, t.maximum_force = 4000.f, t.normal_tolerance = 0.1f, t.height_scale = 0.3f;
+    t.velocity_pid = {4000.f, 0.f, 200.f, 0.1f};
+    t.angular_pid = {10000.f, 0.f, 4000.f, 0.1f};
+    skate2_object::Settings own;
+    own.straighten = -100000.f;
+    own.let_up = flat(0.f);
+    for (std::size_t i = 0; i < 8; ++i) own.let_up.y[i] = 1.f - own.let_up.x[i] / 0.7f;
+    const auto fresh = [&] {
+        offboard_pushing::State s{t};
+        s.object_mass = 40.f;
+        s.force_mass_scale = s.torque_scale = s.max_rot_speed = 1.f;
+        s.current_hands = {V4{-1.f, 0.f, 0.f, 0.f}, kUp, V4{0.f, 0.f, 1.f, 0.f}, V4{0.f, 1.f, 0.f, 1.f}};
+        s.target_push_normal = s.last_push_normal = {0.f, 0.f, -1.f, 0.f};
+        s.target_x_direction = {1.f, 0.f, 0.f, 0.f};
+        s.spline_dir = {1.f, 0.f, 0.f, 0.f};
+        return s;
+    };
+    offboard_pushing::Spline edge;
+    edge.body_position = {0.f, 0.5f, 0.6f, 0.f};
+    auto s = fresh();
+    auto f = skate2_object::move(s, own, edge, {1.f, 0.f, 0.f}, 0.f);
+    check(std::fabs(f.force[2] - 160.f) < 0.01f && f.force[1] == 0.f, "pushing grows by 4 m/s2 a tick, away from him");
+    check(std::fabs(f.position[1] + 0.15f) < 1e-6f, "at a place under the middle of the object");
+    auto slanted = fresh();
+    slanted.current_hands[2] = normalize(V4{0.05f, 0.f, 1.f, 0.f});
+    slanted.last_push_normal = scale(slanted.current_hands[2], -1.f);
+    f = skate2_object::move(slanted, own, edge, {1.f, 0.f, 0.f}, 0.f);
+    check(std::fabs(f.torque[1]) > 4000.f && slanted.target_push_normal[0] == 0.f, "a little out of line, it is turned back straight");
+    auto still = fresh();
+    for (int i = 0; i < 60; ++i) f = skate2_object::move(still, own, edge, {}, 0.f);
+    edge.velocity = {0.f, 0.f, 1.f, 0.f};
+    still.applied_force = {};
+    f = skate2_object::move(still, own, edge, {}, 0.f);
+    check(still.time_without_forces > 0.9f && std::fabs(f.force[2]) < 1e-3f, "left alone he stops pushing back after a while");
+
+    dmo_physics::Body body;
+    body.key = 1;
+    body.shape.mass = 40.f;
+    body.shape.inverse_inertia = {0.5f, 0.25f, 0.5f};
+    for (const std::size_t axis : {16u, 21u, 26u}) body.body[axis] = std::bit_cast<std::uint32_t>(1.f);
+    dmo_physics::bodies = {body};
+    dmo_physics::settings.ready = true;
+    const auto word = [](std::size_t i) { return bits(dmo_physics::bodies[0].body[i]); };
+    check(dmo_physics::push_at(1, {0.f, 0.f, 80.f}, {0.f, -0.1f, 0.f}, {0.f, 4.f, 0.f}, 0.f), "the push finds the object");
+    check(std::fabs(word(38) - 2.f) < 1e-6f, "a heavy object speeds up less");
+    check(std::fabs(word(40) + 4.f) < 1e-6f && std::fabs(word(41) - 1.f) < 1e-6f, "pushed low it tips, and the turn turns it");
+    dmo_physics::push_at(1, {}, {}, {0.f, 400.f, 0.f}, 10.f);
+    check(std::fabs(word(40) * word(40) + word(41) * word(41) - 100.f) < 1e-3f, "never faster than its own limit");
+    dmo_physics::bodies.clear();
+}
 } // namespace
 
 int main() {
+    taking_hold();
+    moving_an_object();
     standing();
     next_states();
     falling();

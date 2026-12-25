@@ -416,8 +416,8 @@ struct State {
     // CalculateSkeletonPosition (TU3 82D46610; compared instruction by instruction with the Skate 2 port's 82D93690: the same
     // except that TU3 never adds the collision offset here). `effective` = Processed+192, `state_timer` = Processed+2664,
     // `height_above_ground` = the OffBoard FeetIK +296. Writes the hand IK targets, the approximate skeleton position / speed,
-    // the crouch, the alignment angle and the world position delta.
-    void calculate_skeleton_position(const M& effective, float state_timer, float height_above_ground) {
+    // the crouch, the alignment angle and the world position delta. `pushed`: what Skate 2 adds there, its collision offset.
+    void calculate_skeleton_position(const M& effective, float state_timer, float height_above_ground, const V& pushed = {}) {
         const Cvars& k = cvars;
         const Tuning& t = tuning;
         hand_left_target = transform_point(hands, blended_left_offset);
@@ -465,7 +465,7 @@ struct State {
         anim_crouch = fsel(1.f - crouch_low, crouch_low, 1.f);
         align_angle = wrap(plane_angle_y(hands_dir, spline_dir)) * t.alignment(time_grabbing);
         world_position_delta = clamp_length(scale(correction, t.skeleton_movement(time_grabbing)), t.skeleton_max_speed * kUpdateTime);
-        world_position_delta = add(world_position_delta, V{0.f, -height, 0.f, 0.f});
+        world_position_delta = add(add(world_position_delta, pushed), V{0.f, -height, 0.f, 0.f});
         if (k.world_position_min_delta_squared > dot(world_position_delta, world_position_delta))
             world_position_delta = scale(world_position_delta, k.world_position_min_blend);
     }

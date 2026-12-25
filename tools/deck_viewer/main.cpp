@@ -11285,6 +11285,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 const auto com=skater_com(out);op.position_592=com[0];op.velocity_608=com[1];
                 op.direction_400=deck_v4(8);op.hide_direction_464=out.wheel_normal;
                 op.physical_body_spin_2812=out.offboard.physical_body_spin_2812;op.attributes=out.offboard;
+                if(offboard->skate2)op.secondary_ground_timer_2852=offboard->skate2->object.wait(dt); // ==== skate 1 / 2 physics ====
                 // Skeleton10960 of this ProcessData (82BEBF88, after the board offset; the record COM when no owner runs)
                 op.animation_com_10960=board_offset_owner?rf::V4{animation_com_10960[0],animation_com_10960[1],animation_com_10960[2],0.f}
                                                          :rf::V4{f(out.com[0]),f(out.com[1]),f(out.com[2]),0.f};
@@ -12060,7 +12061,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     auto c=offboard_context(&out.parts);
                     pushing_parts=out.parts;pushing_parts_valid=true;
                     // 82D44AF4: the Ground FeetIK update 82D77330 (the same call the Biped update makes)
-                    obo::ob::ground_feet::update(offboard->feet,obo::ob::ground_feet::feet_input(obo::feet_sources(c)),c.foot_ik->state);
+                    if(offboard->skate2)offboard->skate2->update(obo::skate2_tick(*offboard,c)); // ==== skate 1 / 2 physics ====
+                    else obo::ob::ground_feet::update(offboard->feet,obo::ob::ground_feet::feet_input(obo::feet_sources(c)),c.foot_ik->state);
                     pushing_skeleton_input.reset();pushing_hand_ik.reset();
                     if(pushing_state_update)pushing_state_update();
                     { // 82D44B14: DisableHandCollision(5) every Update (82D91298: the same five volumes as the HandPlant case's call), and
@@ -12088,12 +12090,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const PushingSkeletonInput in=pushing_skeleton_input.value_or(PushingSkeletonInput{{},{com[0],com[1],com[2],0.f},0.f});
                     const rf::V4 motion{in.motion[0],in.motion[1],in.motion[2],0.f},hold{in.hold[0],in.hold[1],in.hold[2],0.f};
                     const auto old_root=roots.animation_to_world;
+                    bool hook_corrected=false;std::optional<rf::Frame> skate_root;
+                    if(offboard->skate2)skate_root=obo::move_skate2(*offboard,c,motion,in.turn); // ==== skate 1 / 2 physics ====
+                    else{
                     // 82BDEE08 (the skate root, rebuilt by biped_targets from old_root), 82BD41B0 + 82BDE310 on the OLD root
                     const rf::V4 place=ops::com_placement(rf::V4{com[0],com[1],com[2],com[3]},motion,hold);
                     offboard->com_lift.update(old_root,{place[0],place[1],place[2],com[3]},0.f);
                     // 82BE1058: the motion as the trajectory, the turn, the skeleton collision impulse (Skeleton16272) as HookToHips
                     const rf::V4 hook=wipeout?rf::V4{wipeout->collision_pose_error[0],wipeout->collision_pose_error[1],wipeout->collision_pose_error[2],0.f}:rf::V4{};
-                    const auto root_trace=ops::update_root(roots,ops::pushing_trajectory(roots.world_to_animation,motion),in.turn,hook);
+                    hook_corrected=ops::update_root(roots,ops::pushing_trajectory(roots.world_to_animation,motion),in.turn,hook).hook_corrected;
+                    }
                     // 82BDF3C0..82BDF474: Processed2468 bit 19 and the board target root x drive frame 0 (the mapped record board)
                     flags_2468|=0x80000u;
                     offboard->animation_target=rf::compose_affine(roots.animation_to_world,wpo::frame_of(out.parts[0]));
@@ -12110,13 +12116,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const bool partial=wipeout?wipeout->partial_ragdoll:offboard->own_partial_ragdoll;
                     const std::uint32_t weight=wipeout?std::bit_cast<std::uint32_t>(wipeout->feedback.drive_weight):0x3f800000u;
                     actor.update_animation(drives,partial,weight);
-                    actor.set_targets(obo::biped_targets(*offboard,roots.animation_to_world,old_root,wpo::frame_of(out.parts[23]),wpo::frame_of(out.parts[0])));
+                    actor.set_targets(skate_root?obo::hook_targets(*offboard,roots.animation_to_world,wpo::frame_of(out.parts[23]),*skate_root) // ==== skate 1 / 2 physics ====
+                                                :obo::biped_targets(*offboard,roots.animation_to_world,old_root,wpo::frame_of(out.parts[23]),wpo::frame_of(out.parts[0])));
                     for(unsigned i=0;i<24;++i)offboard->drive_frames[i]=wpo::frame_of(drives[i]);
                     if(wipeout)wipeout_drive_frames=offboard->drive_frames;
                     offboard->next_trajectory=obo::ob::IDENTITY; // 82BDF4DC..82BDF510
                     if(graph)graph->set_skeleton_root(roots.animation_to_world);
                     if(offboard_trace)std::cout<<"OFFBOARD tick "<<lab.ticks()<<" state 502 root "<<roots.animation_to_world[3][0]<<','<<roots.animation_to_world[3][1]<<','<<roots.animation_to_world[3][2]
-                                               <<" motion "<<motion[0]<<','<<motion[1]<<','<<motion[2]<<" turn "<<in.turn<<(root_trace.hook_corrected?" HOOK":"")<<" | "<<out.state<<'\n';
+                                               <<" motion "<<motion[0]<<','<<motion[1]<<','<<motion[2]<<" turn "<<in.turn<<(hook_corrected?" HOOK":"")<<" | "<<out.state<<'\n';
                 }
                 break;
             case PS::BipedGround: // ==== offboard ==== biped_ground.rs update (offboard_owner.hpp)
@@ -13976,7 +13983,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(offboard){
                         const obo::ob::ground_lifecycle::CollisionInput collision{frame,offboard->root_velocity,o.feedback.flags.group_8,o.feedback.maximum_group_8_force};
                         obo::ob::ground_lifecycle::check_collision(o.requests,offboard->collision_settings,collision);
-                        if(offboard->feet.flags_304_to_307[1])o.requests.request(25,0.f);
+                        if(offboard->skate2?offboard->skate2->feet.falls:offboard->feet.flags_304_to_307[1]!=0)o.requests.request(25,0.f); // (==== skate 1 / 2 physics ==== S2 82B6C6A8, the same)
                     }
                     break;
                 case PS::BipedGround: // ==== offboard ==== offboard post_physics.rs slot 40 (82DB6DCC): biped_ground::post 82D32AA0
@@ -15465,7 +15472,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     push_live.mass=push_live.body.mass;push_live.tensor=push_live.body.inertia_y;body_position=push_live.body.position;}
                 auto s=spline_of(live[k],o,best);s.body_position=body_position;
                 const auto& com=offboard->com_lift.com_frame[3]; // Skeleton15872 (82D442F4 seeds the hold point from it)
-                pushing->enter(s,hips,push_live.mass,push_live.tensor,raw_world(3),raw_world(7),effective[0],op::V{com[0],com[1],com[2],0.f});
+                if(offboard->skate2&&offboard->skate2->object.other_edge)rf::skate2_object::take(*pushing,offboard->skate2->settings.object,s,hips,push_live.mass,push_live.tensor,raw_world(3),raw_world(7),effective[0]); // ==== skate 1 / 2 physics ====
+                else pushing->enter(s,hips,push_live.mass,push_live.tensor,raw_world(3),raw_world(7),effective[0],op::V{com[0],com[1],com[2],0.f});
                 ++pushing_entries;
                 dropper_live::dragging=k;dropper_live::drag_in_pool=push_live.pool!=0;
                 if(!push_live.pool)dropper_live::rebuild(viewer,stem,nullptr,true); // the stand-in: the prop's collision off while held (HOST)
@@ -15482,9 +15490,21 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // Pushing's Fill publishes grab_object as OffBoard 304.
             // ConsiderEmergencyExit (Processed736 = Skeleton16272 while the skeleton collision has an impulse) and
             // CalculateCollisionResponse (Skeleton16304, the skeleton collision's second normal error) run first in TU3's Update.
-            pushing->consider_emergency_exit(op::V{processed_736[0],processed_736[1],processed_736[2],0.f});
+            auto* const skate2=offboard->skate2.get(); // ==== skate 1 / 2 physics ==== its own tests, and the hands may go on to another edge
+            const bool other_edge=skate2&&std::exchange(skate2->object.other_edge,false);
+            const op::V pushed_off{processed_736[0],processed_736[1],processed_736[2],0.f};
+            if(!other_edge)pushing->consider_emergency_exit(pushed_off);
+            if(skate2){if(!other_edge){
+                pushing->calculate_collision_response(pushed_off);
+                const auto hold=obo::skate2_hold(*offboard,offboard_p,*pushing,raw_world(3),raw_world(7),hips,
+                                                 {2u,(static_cast<std::uint32_t>(0x10001u+push_live.drop)<<8u)|static_cast<std::uint32_t>(push_live.grab+1u)},
+                                                 wipeout?wipeout->partial_ragdoll:offboard->own_partial_ragdoll,push_live.culled);
+                if(hold.other&&push_live.pool){pushing_qualified_desc={hold.other->kind,hold.other->id};push_live.active=false;skate2->object.other_edge=true;return pushing_state_update();}
+                pushing->grab_object=hold.holds;
+                if(!hold.holds){std::cout<<"PUSHING let go tick "<<lab.ticks()<<(pushing->emergency_exit?": emergency exit\n":skate2->object.limp>0.f?": limp\n":": out of reach or let go\n");hold_only();return;}}}
+            else{
             if(wipeout){const auto& e=wipeout->collision_extra_errors[1];pushing->calculate_collision_response(op::V{e[0],e[1],e[2],0.f});}
-            {const op::V reach=op::sub(pushing->current_hands[3],hips);const bool holding=(flags_2476&0x0040'0000u)!=0u;
+            const op::V reach=op::sub(pushing->current_hands[3],hips);const bool holding=(flags_2476&0x0040'0000u)!=0u;
              const bool in_reach=reach[0]*reach[0]+reach[2]*reach[2]<6.25f;pushing->grab_object=holding&&in_reach&&!pushing->emergency_exit&&!push_live.culled; // (==== object dropper ==== a reset culled the held object: its grab spline is gone)
              if(!pushing->grab_object){std::cout<<"PUSHING let go tick "<<lab.ticks()<<": "<<(pushing->emergency_exit?"emergency exit":push_live.culled?"the object was reset (culled)":holding?"out of reach":"GrabWorld released")<<" | com v "
                                                 <<offboard_p.velocity_608[0]<<','<<offboard_p.velocity_608[1]<<','<<offboard_p.velocity_608[2]<<'\n';hold_only();return;}}
@@ -15498,7 +15518,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             auto s=spline_of(d,*it->second,push_live.grab);
             pushing->update_spline(s,hips,false,push_live.mass,push_live.tensor);
             pushing->compute_target_hand_ik(s,raw_world(3),raw_world(7),effective[0]);
-            pushing->update_target_hand_ik_blend();
+            if(!other_edge)pushing->update_target_hand_ik_blend();
             const auto* pool=push_live.pool?dmo_physics::find(push_live.pool):nullptr;
             if(push_live.pool&&!pool){std::cout<<"PUSHING tick "<<lab.ticks()<<": the pool body is gone\n";push_live.active=false;hold_only();return;}
             if(pool){ // the grab record's body position (+160 -> +880) and object velocity (+128 -> +848): LWDynamicObjectMan::GetGrabSpline
@@ -15507,15 +15527,19 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 s.body_position={dmo_physics::fw(pool->body[4]),dmo_physics::fw(pool->body[5]),dmo_physics::fw(pool->body[6]),0.f};
                 s.velocity={dmo_physics::fw(pool->body[8]),dmo_physics::fw(pool->body[9]),dmo_physics::fw(pool->body[10]),0.f};}
             else{s.body_position=push_live.body.position;s.velocity=push_live.body.point_velocity(pushing->hands_position);}
-            const float feet_height=offboard->feet.scalars_288_to_296[2];
-            pushing->calculate_skeleton_position(effective,offboard_p.state_timer_2664,feet_height);
-            const float ground_y=effective[3][1]; // PROVISIONAL: Processed+496 (the processed ground position) ~ the effective root height (height scale is 0)
-            const auto force=pushing->move_object(s,controls,ground_y);
+            const float feet_height=skate2?skate2->feet.height:offboard->feet.scalars_288_to_296[2]; // (==== skate 1 / 2 physics ====)
+            pushing->calculate_skeleton_position(effective,offboard_p.state_timer_2664,feet_height,skate2?pushing->skeleton_collision_offset:op::V{});
+            const float ground_y=effective[3][1]; // Processed+496: the root's own place off the board (S2 82BBD1EC)
+            const auto force=skate2?rf::skate2_object::move(*pushing,skate2->settings.object,s,controls,ground_y):pushing->move_object(s,controls,ground_y);
             const float ik_blend=pushing->step_hand_ik_blend(); // +1132
             pushing_hand_ik=PushingHandIk{pushing->hand_left_target,pushing->hand_right_target,ik_blend}; // 82D45074 / 82D45088 (the 502 case applies them)
             pushing->update_hold_point(effective[3][1]);
             pushing_skeleton_input=PushingSkeletonInput{pushing->world_position_delta,pushing->hold_point,pushing->align_angle};
-            if(pool)dmo_physics::push(push_live.pool,{force.force[0],force.force[1],force.force[2]},{force.torque[0],force.torque[1],force.torque[2]}); // the prop follows its body (physics_tick)
+            if(pool&&skate2){ // ==== skate 1 / 2 physics ====
+                const auto* own=dropper_live::physics_db?dmo_physics::characteristics(*dropper_live::physics_db,*it->second):nullptr;
+                dmo_physics::push_at(push_live.pool,{force.force[0],force.force[1],force.force[2]},{force.position[0],force.position[1],force.position[2]},
+                                     {force.torque[0],force.torque[1],force.torque[2]},own?dmo_physics::characteristic(*dropper_live::physics_db,*own,0x116FCEB308561152ull,0.f):0.f);
+            }else if(pool)dmo_physics::push(push_live.pool,{force.force[0],force.force[1],force.force[2]},{force.torque[0],force.torque[1],force.torque[2]}); // the prop follows its body (physics_tick)
             else{ // PROVISIONAL stand-in
                 push_live.body.apply(force,1.f/60.f);
                 push_live.body.position[1]=ground_under(push_live.body.position[0],push_live.body.position[1],push_live.body.position[2]);

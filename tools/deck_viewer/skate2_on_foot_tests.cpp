@@ -40,6 +40,7 @@ struct OnFoot {
     std::uint32_t state = 100;
     float in_state{}, toggle{}, stick_time{};
     bool jump{}; // the button
+    std::optional<std::array<float, 2>> object; // an object in his hands, and how it goes: across, ahead (m/s)
     std::array<float, 2> stick{}; // the left one: right, up
     input::WalkCurves sticks;
     V4 middle{}, velocity{};
@@ -141,6 +142,8 @@ struct OnFoot {
         m.gameplay_conditions->wheel_contact = !off;
         m.gameplay_conditions->time_to_skitch = 1000.f;
         m.gameplay_conditions->skate2_walking = state == 504;
+        m.gameplay_conditions->grabbing_object = object.has_value();
+        if (object) m.gameplay_conditions->moving_object_record = {.movement_z = (*object)[1], .movement_x = (*object)[0], .force_z = 400.f * (*object)[1], .force_x = 400.f * (*object)[0]};
         m.gameplay_conditions->offboard_time_to_land = owner.state == 502 ? owner.air.now.time_to_land : owner.state == 503 ? owner.jump.left : 0.f;
         skater.action.gameplay_conditions = m.gameplay_conditions;
         m.native_physical.emplace();
@@ -243,6 +246,7 @@ struct OnFoot {
         w.air = falls;
         w.jumps = owner.place.ready() && (falls || jumps);
         w.holds_board = w.may_mount = held;
+        w.grabs = object.has_value();
         w.lost = owner.body.lost;
         const std::uint32_t next = off || stands || walks || falls ? skate2_ground::next_state(state, w) : 100u;
         if (next != state) {
@@ -352,6 +356,20 @@ void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGra
     };
     const float far_away = jumps({});
     check(far_away > 0.4f && far_away < 1.2f, "a little ahead");
+    s.object = {0.f, 0.f};
+    s.stick = {};
+    run(30);
+    check(s.state == 501 && s.motion_state().find("MovingObject.") != std::string::npos, "he takes hold of an object");
+    check(!s.owner.feet.falls && std::fabs(s.owner.feet.height) < 0.05f, "with the ground under him");
+    s.object = {0.f, 1.5f};
+    run(90);
+    check(s.motion_state().find("MVOBJ_PUSH") != std::string::npos && s.skater.motion.animation.current_name().value_or("").starts_with("2:MVOBJ_PUSH"), "pushes it");
+    s.object = {0.f, -1.5f};
+    run(120);
+    check(s.motion_state().find("MVOBJ_PULL") != std::string::npos, "pulls it");
+    s.object.reset();
+    run(60);
+    check(s.state == 500 && s.motion_state().find("MovingObject.") == std::string::npos, "and lets go");
     ledge = s.roots.animation_to_world[3][2] + 4.f;
     for (V4* at : {&s.roots.animation_to_world[3], &s.middle}) (*at)[1] += drop;
     s.roots.world_to_animation = inverse_rigid(s.roots.animation_to_world);

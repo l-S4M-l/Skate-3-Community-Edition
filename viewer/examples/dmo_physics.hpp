@@ -431,6 +431,31 @@ inline bool push(std::uint64_t key, const std::array<float, 3>& force, const std
     }
     return true;
 }
+// ==== skate 1 / 2 physics ==== Skate 2's push (82BADD90 the force, 82BADC20 the turn): a real force at a place of the body, so it is
+// divided by the mass and turns the body as well, and the turn is a torque. `fastest_turn`: the object's own limit (82B19AC0), 0 none.
+inline bool push_at(std::uint64_t key, const std::array<float, 3>& force, const std::array<float, 3>& at, const std::array<float, 3>& torque, float fastest_turn) {
+    Body* b = find(key);
+    if (!b || !settings.ready) return false;
+    thaw(*b);
+    const M3 axes = basis(b->body);
+    const auto turn = [&](const std::array<double, 3>& t) { // += the world inverse inertia x t
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            const double along = (axes[0][axis] * t[0] + axes[1][axis] * t[1] + axes[2][axis] * t[2]) * b->shape.inverse_inertia[axis];
+            for (std::size_t k = 0; k < 3; ++k) b->body[40 + k] = uw(fw(b->body[40 + k]) + static_cast<float>(axes[k][axis] * along));
+        }
+        if (!(fastest_turn > 0.f)) return;
+        const float now = std::sqrt(fw(b->body[40]) * fw(b->body[40]) + fw(b->body[41]) * fw(b->body[41]) + fw(b->body[42]) * fw(b->body[42]));
+        if (now > fastest_turn) for (std::size_t k = 0; k < 3; ++k) b->body[40 + k] = uw(fw(b->body[40 + k]) * (fastest_turn / now));
+    };
+    std::array<double, 3> arm{};
+    for (std::size_t k = 0; k < 3; ++k) {
+        b->body[36 + k] = uw(fw(b->body[36 + k]) + force[k] / b->shape.mass);
+        for (std::size_t axis = 0; axis < 3; ++axis) arm[k] += axes[k][axis] * at[axis];
+    }
+    turn({arm[1] * force[2] - arm[2] * force[1], arm[2] * force[0] - arm[0] * force[2], arm[0] * force[1] - arm[1] * force[0]});
+    turn({torque[0], torque[1], torque[2]});
+    return true;
+}
 // ==== object dropper ==== The object HUD's Upright (object-dropper 2026-12-04; side-session notes ce-object-dropper-ida-a.md 5 - 7,
 // RECOVERED unless marked): cMsgUprightDMO 0x905C8249 -> PlayerUI 8289A158 -> LWDynamicObjectMan vt+40 UprightDynamicObject 82C4B8C0
 // (CanUpright 82C4B578: the object exists and is not held in a hand) sets the flag and zeroes the timer; DynamicObject::

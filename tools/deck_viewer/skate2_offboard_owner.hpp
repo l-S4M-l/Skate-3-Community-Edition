@@ -3,9 +3,10 @@
 // feet, and the states that carry the body, 500 standing, 504 walking, 502 in the air and 503 the jump on the spot. offboard_owner.hpp runs this in place of
 // Skate 3's 500 and 501 when the Skate 2 set is on.
 // Skate 2: the animation's three phases 82A9BE90 / 82A992F0, 500 enter 82B676C0, update 82B67860, 504 enter 82B687E0, update 82B68840,
-// skeletons 82993210 / 82993420, falls 82BA7478 and 82B68428 / 82B68DA0, 502 in skate2_offboard_air.hpp, 503 in skate2_offboard_jump.hpp. Order of the phases: Wispp's Skate 2 port (actor_animation_phase1).
+// 501 in skate2_offboard_object.hpp, its feet here; skeletons 82993210 / 82993420, falls 82BA7478 and 82B68428 / 82B68DA0, 502 in skate2_offboard_air.hpp, 503 in skate2_offboard_jump.hpp. Order of the phases: Wispp's Skate 2 port (actor_animation_phase1).
 #include "skate2_offboard_ground.hpp"
 #include "skate2_offboard_jump.hpp"
+#include "skate2_offboard_object.hpp"
 #include "skate2_offboard_walk.hpp"
 #include "skate3/anim/motion/skate2_walk.hpp"
 #include "skate3/anim/stock_collections.hpp"
@@ -19,6 +20,7 @@ struct Settings {
     skate2_walk::WalkTuning walk;
     skate2_air::Settings air;
     skate2_jump::Settings jump;
+    skate2_object::Settings object;
     std::array<float, 2> run_mount{}, sprint_mount{}; // on to the board: ahead and up, m/s
     float turn_rate{}; // on the spot, degrees a second
     float fastest{};   // over it he does not stay on his feet
@@ -46,6 +48,7 @@ struct Settings {
         s.air.turn = skate2.real(air, "default", "Hash_591B1DAA44246A1F");
         s.air.turn_change = skate2.real(air, "default", "Hash_8E633AB5E20094A4");
         s.air.ease = curve8(skate2, air, "TrajBlendAmountVsTime");
+        s.object = skate2_object::Settings::load(skate2);
         const char* const jump = "physics_state_offboard_jump";
         s.jump.body_height = curve8(skate2, jump, "Hash_0DBBA2EA14ABE028");
         const auto height = skate2.words<12>(jump, "default", "Hash_EC7DD184F869B215"); // PointNegGraphData4
@@ -100,6 +103,7 @@ struct Owner final : anim::motion::skate2_walk::Walker {
     skate2_air::Air air;
     skate2_jump::Landing place; // where a jump on the spot would come down
     skate2_jump::Jump jump;
+    skate2_object::Mover object;
     bool fast{};                // 504 was entered too fast to stay on his feet
     std::uint32_t state{};      // Skate 2's number for the state off the board he is in, 0 on it
     std::uint32_t left{};       // the one he was in before
@@ -178,6 +182,7 @@ struct Owner final : anim::motion::skate2_walk::Walker {
         if (next == 500) standing.enter(before, t.velocity, t.up, settings.fastest);
         else if (next == 502) air.enter(settings.air, {t.body, t.velocity, t.gravity, t.effective[2], t.hips_up, t.jumps, t.runs_out}, world.fall);
         else if (next == 503) jump.enter(settings.jump, place, t.effective[3], transform_point(t.roots.animation_to_world, t.middle));
+        else if (next == 501) object.limp = 0.f, object.other_edge = false;
         else {
             fast = length(skate2_ground::flat(t.velocity)) > settings.fastest;
             looks_ = false;
@@ -223,16 +228,21 @@ struct Owner final : anim::motion::skate2_walk::Walker {
             feet.pushed = feet.bad_ground = feet.hanging = 0;
         }
         feet.read(in);
-        if (state == 500) feet.compare_lines();
+        if (state != 504) feet.compare_lines();
         feet.place(in, t.effective[3], t.ik);
-        if (state == 500) {
+        if (state != 504) {
             feet.stand_off_bad_ground(in, t.effective[2]);
+            feet.height = feet.stand_height(in, t.effective);
+        }
+        steers = 0.f;
+        if (state == 501) return; // the object says where he goes
+        if (state == 500) {
             skate2_ground::StandInput s;
             s.velocity = t.velocity;
             s.step = in.step;
             s.push = t.push;
             s.off_bad_ground = feet.push;
-            s.height = feet.stand_height(in, t.effective);
+            s.height = feet.height;
             s.turn = t.turn;
             s.turn_rate = settings.turn_rate;
             s.time = t.time;
@@ -245,7 +255,7 @@ struct Owner final : anim::motion::skate2_walk::Walker {
             skate2_ground::stand_root(t.roots, t.trajectory, standing.update(s, world.room));
         } else if (body.moves) skate2_ground::walk_root(t.roots, t.trajectory, t.middle, body.body);
         else skate2_ground::stand_root(t.roots, t.trajectory, {0.f, 0.f, {}, skate2_ground::flat(t.velocity), fast, t.push, t.middle, t.body});
-        steers = state == 504 && looks_for_deck() ? 2.f : 0.f;
+        if (state == 504 && looks_for_deck()) steers = 2.f;
         if (state == 500 && t.winds_up) place.ask(t.effective, t.sideways, t.ahead, world.line);
     }
     bool too_fast() const { return state == 500 ? standing.too_fast : fast; }

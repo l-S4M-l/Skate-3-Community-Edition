@@ -444,7 +444,7 @@ landing on the deck, the falls' own owner. Each only after both games' functions
 3. **Walking** (done): Skate 2's `OffBoard` graph, states 500 and 504, on and off on the ground. The first step the player sees.
 4. **Air** (done): 502 and 505: off a ledge, off the board in the air, the jump back onto it, the run-out.
 5. **Jump on the spot** (done): 503.
-6. **Board and objects**: drop, throw, call back, 501; only what differs.
+6. **Board and objects**: 6a moving objects (501), done; 6b drop, throw, call back. Only what differs.
 
 Proof as for the riding: both functions read, the arithmetic run against the game's own machine code on many cases, a test per rule. Not measured in the game by this
 branch: the runs are the reference branch's.
@@ -589,3 +589,36 @@ Proof: 40,356 made-up cases through the game's own machine code, 9,352 of them l
 | Open | What is known |
 |---|---|
 | The edge of a drop | Looked for from behind, under the ground. CE's search is Skate 3's; whether a face is hit from its back as in Skate 2 shows only on a real map |
+
+### Step 6a: moving objects
+
+RECOVERED. State 501 (CE's `OffBoardPushing`, 502) in `skate2_offboard_object.hpp`; the search for an edge is in `offboard_possession.hpp`, the push on the body in `dmo_physics.hpp`. Compared function by
+function with Skate 3 first: taking the edge (82B69600, 82B69760), the hands (82B6B418, 82B6B8D8, 82B6BB10), where he stands (82B6BD48), what the graphs are told (82B6C710) and the graphs' own
+moving-object rules (82AB8F00, 82AB90C8, 82AA7D90, 82AA9710) are the same code. What differs:
+
+| Part | Skate 2 | Skate 3 | Skate 2 / code here |
+|---|---|---|---|
+| Which edge | It faces him within 80 degrees, is level and is in the box. Which way he is turned does not count | Also his own direction and the edge's side | 82BE6ED0, 82BE7008; `skate2_can_grab` |
+| Level enough | Meant as 50 degrees; in fact anything up to 67, since the angle of the centimetre it looks at counts as nothing below 1 cm | The same slip | 82377C98 in 82BE7008 |
+| Taking it | The nearest one found, at once | Found, asked for, checked, then taken | 82B67F98, 82B68998; `grab::skate2_sync` |
+| After letting go | 0.1 s without a new grab, 0.5 s after something pushed him off | Same rule and numbers, but CE never feeds it | 82BBD1AC; `Mover::wait` |
+| Keeping hold | Every tick: button held, at most 0.4 s half a ragdoll, not pushed off, and the place he holds is still in the box before his hands | CE: within 2.5 m | 82B6A458, 82B6A790; `skate2_hold` |
+| Out of reach | His hands go on to the nearest other edge, at 1 m/s | Same rule in the game, not in CE | 82B6A060; `other_edge`, `take` |
+| Speed | Does not depend on the mass | The three limits shrink with a heavy object | 82B6A8E0; `move` |
+| Going straight | While he does not turn it, a torque turns the object square to him | Number is 0, so none | key D9821C963B1AF858 |
+| No stick | The push fades out in 0.2 s, by the curve | The curve stays at 1 much longer | key 456327819B750B4E |
+| Force | What may change by 4 a tick is the acceleration | The force | 82B6B064..B0D4 |
+| On the body | Force at a place below its middle, so a tall object tips; turning is a torque through its inertia; no faster than its own turning limit | Speeds and turns are set | 82BADD90, 82BADC20, 82B19AC0; `push_at` |
+| He is pushed back | By what pushes his skeleton out of things, added to where he goes | By the second collision error, only in the push | 82B69F58..69FC8, 82B6BD48 |
+| The root | Nothing holds his middle and nothing pushes the root aside | Hold point and hook | 829941F8; `move_skate2` |
+| Feet | As standing, but one foot down holds | Its own feet | 82B69DD8..69DF8, 82B9A018 |
+
+Proof: 40,000 made-up cases through the game's own machine code (whole holds of up to 40 ticks, the box, the edge tests, the nearest edge, the push on the body), no difference over 0.000001. On the
+player's own files `skate2_on_foot_tests` takes hold, pushes, pulls and lets go through Skate 2's graph and clips. Rules alone: `skate2_offboard_tests`; Skate 3's own 93 checks still pass.
+**Not yet seen in the running game.**
+
+| Open | What is known |
+|---|---|
+| Objects | CE's movable objects are Skate 3's, with their edges, masses and limits, on every set |
+| A bent edge | The place nearest to him is taken on the line between its ends, as CE does for Skate 3 |
+| An object that is reset in his hands | He lets go; the game would still look for another edge |

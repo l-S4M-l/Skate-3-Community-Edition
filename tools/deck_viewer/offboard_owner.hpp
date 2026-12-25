@@ -34,6 +34,7 @@ namespace ob = reference::offboard;
 namespace rf = reference;
 namespace skate2_offboard = reference::skate2_offboard;
 namespace skate2_ground = reference::skate2_ground;
+namespace skate2_object = reference::skate2_object;
 using ob::Frame;
 using ob::Vector;
 
@@ -675,7 +676,7 @@ inline void publish_hand_drives(Owner& o, Context& c) {
 // update (Processed192 is its effective transform).
 inline void enter_skate2(Owner& o, Context& c, std::uint32_t next); // ==== skate 1 / 2 physics ====
 inline void enter_ground(Owner& o, Context& c) {
-    if (o.skate2 && c.p.state_2508 == 500) return enter_skate2(o, c, c.p.attributes.walks && !c.p.attributes.stands ? 504 : 500);
+    if (o.skate2) return enter_skate2(o, c, c.p.state_2508 == 502 ? 501 : c.p.attributes.walks && !c.p.attributes.stands ? 504 : 500);
     const auto& p = c.p;
     // Owner::reset 82D30BD0, then the geometry release.
     o.result.reset();
@@ -986,8 +987,8 @@ inline void finish_ground(Owner& o, Context& c, const Frame& animation_frame) {
     gi.timer_2852 = p.secondary_ground_timer_2852;
     gi.context = query_context(p);
     static const bool grab_debug = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_PUSH_TRACE") == 0 && v != nullptr; std::free(v); return on; }(); // HOST diagnostic
+    if (o.skate2) return ob::grab::skate2_sync(o.ground, o.grab, o.settings.board, gi, o.skate2->state == 504); // ==== skate 1 / 2 physics ==== its steps look for the ground themselves
     {const ::skate3::viewer::frame_profile::Scope profile_grab(::skate3::viewer::frame_profile::fg_grab);ob::grab::sync(o.ground, o.grab, o.settings.board, gi, grab_debug);}
-    if (o.skate2) return; // ==== skate 1 / 2 physics ==== its steps look for the ground themselves
     const auto& result = *o.result;
     ob::contact_toolkit::Input ti{o.ground.frame_80[3], result.surface_frame[2], result.surface_frame[1], result.surface_frame[0],
                                   result.velocity, animation_frame[1], animation_frame[0]};
@@ -1081,6 +1082,38 @@ GroundUpdate update_skate2(Owner& o, Context& c, std::uint32_t& flags_2468, Appl
     out.reckoning.blend = 0.5f;
     out.reckoning.reverse_stance = (flags_2468 & 0x0010'0000u) != 0;
     out.reckoning.physical_body_spin = p.physical_body_spin_2812;
+    return out;
+}
+// He moves an object (S2 829941F8): the root goes where his hands need it; nothing holds his middle and nothing pushes the root aside.
+inline Frame move_skate2(Owner& o, Context& c, const Vector& motion, float turn) {
+    auto& roots = *c.roots;
+    const auto& own = *o.skate2;
+    const Frame skate_root = ob::skeleton_landing_on_board::skate_root(roots.animation_to_world, c.p.position_592, own.body.on_step ? 1u : 0u, own.body.step[1],
+                                                                       o.landing_runtime.root_settings);
+    o.com_lift.update(roots.animation_to_world, c.p.position_592, 0.f);
+    skate2_ground::stand_root(roots, offboard_pushing_skeleton::pushing_trajectory(roots.world_to_animation, motion), {turn});
+    return skate_root;
+}
+// Whether he keeps hold of the object (S2 82B69EC8..82B6A158, 82B6A2F4): by the edge he has, or by `other` when that one is out of
+// reach. `limp`: half a ragdoll. `gone`: the object was reset; the game would still look for another edge, here he lets go (HOST: the
+// dropper removes the old object when the hold ends).
+struct Skate2Hold { bool holds{}; std::optional<ob::grab_scene::Descriptor> other; };
+inline Skate2Hold skate2_hold(Owner& o, const Processed& p, const offboard_pushing::State& s, const Vector& left, const Vector& right, const Vector& hips,
+                              const ob::grab_scene::Descriptor& held, bool limp, bool gone) {
+    const auto& board = o.settings.board;
+    const auto& mine = o.skate2->settings.object;
+    auto& mover = o.skate2->object;
+    const auto box = skate2_object::hand_box(p.effective_192, left, right, board);
+    mover.limp = limp ? mover.limp + offboard_pushing::kUpdateTime : 0.f;
+    mover.told = s.emergency_exit ? mine.wait_hit : mine.wait;
+    Skate2Hold out;
+    if ((p.flags_2476 & 0x40'0000u) != 0 && !(mover.limp > 0.4f) && !s.emergency_exit) {
+        const auto edge = gone ? std::nullopt : grab_scene(o, NoGrabWorld{}).resolve(held); // the object as the last tick had it
+        out.holds = edge && skate2_object::still_in_reach(s, *edge, box, board);
+        if (!out.holds && !gone) out.other = skate2_object::other_edge(s, o.grab, held, box, board);
+    }
+    const Vector& from = out.holds || out.other ? hips : s.reach_base; // UpdateSpline has moved the reach on
+    o.grab.query({from, from, box, skate2_object::limits(board), 4u, 5u, query_context(p), true});
     return out;
 }
 // The state after this one as Skate 2's selector has it (82BA2178), for the off-board states. `within`: 500 and 504, CE's one
@@ -1499,7 +1532,7 @@ inline graph_skater::OffboardPublication publish(Owner& o, Context& c, rf::Physi
         // 304 come from main.cpp's pushing hook); its FeetIK publication 82D785F8 (called at 82D470EC) writes the feet bytes.
         ob::OffBoardFields feet{};
         ob::air_feet::publish(o.feet, feet);
-        out.flags_306_307 = {feet.flags_306_307[0] != 0, feet.flags_306_307[1] != 0};
+        out.flags_306_307 = o.skate2 ? o.skate2->feet_down() : std::array<bool, 2>{feet.flags_306_307[0] != 0, feet.flags_306_307[1] != 0}; // (==== skate 1 / 2 physics ====)
     }
     if (o.skate2) { // ==== skate 1 / 2 physics ====
         out.vector_64 = c.p.velocity_608;
