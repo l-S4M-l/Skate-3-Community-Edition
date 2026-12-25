@@ -538,6 +538,7 @@ public:
             const float rx = p[0] - camera[0], rz = p[2] - camera[2];
             if (std::hypot(dx, dz) < 1e-4f || std::hypot(rx, rz) < 1e-4f) return 0;
             float turns = std::atan2(rx * -dz + rz * dx, rx * dx + rz * dz) / 6.2831853071795864769f;
+            if (mirrored_sides) turns = -turns; // ==== mirrored world ====
             if (turns < 0.f) turns += 1.f;
             return static_cast<int>(std::lround(turns * 65536.f)) & 0xFFFF;
         };

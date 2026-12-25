@@ -27,6 +27,7 @@ struct SkaterMaterial {
     // albedo = base colour, normal = tangent-space normal map, specular = packed occlusion / roughness / metallic, params = the
     // PBR strip (its emissive map, relative to its own id). Set by attach_material_maps from map kinds 11..15.
     bool host_pbr = false;
+    bool mirrored_frame = false; // ==== mirrored world ==== mirror_model turned the part over: its N is -cross(T, B)
 };
 
 // Local renderer bundle produced from owned assets/GLB. It preserves geometry,
@@ -83,6 +84,12 @@ struct SkaterModel {
 };
 
 SkaterModel load_skater_model(const std::filesystem::path&);
+
+// ==== mirrored world ==== (HOST) the skater or board turned into its left-right mirror image (x negated, left and right joints
+// swapped, the faces kept outward), for a scene whose finished picture is flipped: there it reads the right way round again. Posed by
+// the mirrored pose (the game's own: regular is the mirror of goofy) it is the exact mirror image of the model posed as itself. The
+// binds stay: the skeleton's left and right are each other's mirror already. Twice gives the model back.
+void mirror_model(SkaterModel&);
 
 // Private S3MATX01 sidecar (tools/material_maps.py): per bundle material name,
 // kind 1 normal map / 2 native specular mask / 3 character parameter strip, raw RGBA8.

@@ -1,0 +1,9 @@
+{
+  "id": "mirrored-world",
+  "name": "Mirrored World",
+  "version": "1.0.0",
+  "type": "plugin",
+  "author": "Skate 3 Community Edition",
+  "description": "Every map as its mirror image: what was on the left is on the right, and the signs read backwards. Your skater, your board and your controls stay as they are. Switch it on in Game Settings > Mods and close the menu: the map loads again where you stand. It is off in online games, and runs in it do not go on the PB Leaderboard.",
+  "tags": ["world", "fun"]
+}

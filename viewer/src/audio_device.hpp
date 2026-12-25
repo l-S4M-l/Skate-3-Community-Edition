@@ -54,6 +54,10 @@ namespace skate3::viewer::audio {
 
 enum class AudioOutMode { device, null, wav };
 
+// ==== mirrored world ==== the picture is turned over (DebugViewerOptions::mirror_world): what is on the camera's right is heard on the left.
+// Set before a map load's sounds start.
+inline std::atomic<bool> mirrored_sides{false};
+
 // ==== output level ==== HOST (user 2026-12-05: "at 10% the game still really loud as a rule of thumb have what audio the 40%
 // is should be 100%"). Every stream the game plays is scaled by this as it becomes PCM (grain / AEMS / contacts / RWAC engine /
 // world ambience / music / front-end one-shots and press-start bed / startup movie), after the game's own mix and the Options

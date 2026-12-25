@@ -93,6 +93,29 @@ SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (202
 - The option in the running game passes every point (hidden, own profile, local server and test names only): `research/PHYSICS_SET_OPTION.md` "Checked in the running game".
 - Open, on every set: CE gives the score no movable objects, so a jump over a bin earns nothing (Skate 2 and Skate 3 give points for it).
 - State: committed on `s12-option` with `skate1-2-physics` ced70d74 merged in (built since: the changed files alone, no full build); not merged, not pushed.
+MIRRORED WORLD, A .SCE MOD (2026-12-23, branch `mirror-world` from CE main 0e7c24f8, worktree `.CLAUDE WORKSPACES\skate3-ce-mirror-world`; user:
+  "make a mod that inverts the world the player chgaracter is still the same its just up is still up but left and right as switch world wise",
+  then "make a sce mod btw")
+- STATE: merged into CE main 2026-12-25 (user: "Merge it"; CE main 226013cf joined, built and tested first); not pushed. The user's test build:
+  `.TESTING BUILDS\Skate 3 Community Edition - Mirrored World` (559449, one hidden start; not played by hand yet).
+- How: the world's data and the simulation stay as they are. The finished 3D picture is turned over (renderer `record_flip`), the game skates in
+  the other natural stance with the pad's sides swapped (`tools/deck_viewer/mirror_world.hpp`), and the player's skater and board are drawn from
+  mirrored meshes (`assets::mirror_model`), so they read the right way. No physics code is touched.
+- TU3's flick patterns were drawn by hand and lean to one side (its ollie goes down-left to up-right), so a mirrored stick made the wrong trick:
+  the patterns are turned over with the pad (`flipped_flicks`; a trick pack's too).
+- `plugins/mirrored-world` (MirroredWorld.sce) is only the switch, off as it comes; one state per map load, a switch loads the map again on the spot.
+- Off in online games; no PB Leaderboard scores or ghosts in it; a demo keeps `mirrored_world` in its header and plays back in it.
+- Checked in hidden runs: a mirrored run is bit for bit the game's other stance with the pad swapped (401 ticks); an ollie, a kickflip and a
+  360 flip are the same tricks as with the mod off; mod off against a build without it: 540 ticks and one picture identical; from a fixed camera
+  the mirrored picture turned back is the normal one except for the skater; a mirrored demo plays back bit for bit with the switch off.
+- The two worlds' runs are not each other's exact reflection: TU3's goofy and regular differ a little, so a long line drifts apart.
+- Not covered: the Challenge Map's pictures are the normal ones; a .blend export writes the normal world and a mirrored skater.
+- Also: the switch on and off from the menu (the same spot, both ways); one picture each of Skate 1, Skate 2 and Skate It; ctest 279 / 279.
+- A mirrored demo or saved replay opened in the normal world asks first, goes to the mirrored map, and leaving it brings the normal world back
+  (checked with a demo; a saved replay takes the same way, not run).
+- Not checked in the game: joining an online game with it on, custom maps, Party Play, challenges, editing in the Replay Editor, which side
+  sounds come from.
+
 THE WALK-IN TELEPORTERS OF SKATE 1, SKATE 2 AND SKATE 3 (2026-12-25, branch `old-city-doors` with main 3a066317 joined, worktree
   `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`; user: "MAKE THE SKATE 1 AND 2 TELEPORT IN THE MAP WORK SO WE CAN GOT TO LIKE THE FUNNY
   INDOOR PLACES LIKE SKATE 3")

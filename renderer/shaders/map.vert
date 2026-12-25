@@ -95,6 +95,7 @@ void main() {
     native_t=in_tangent.xyz;native_b=cross(in_normal,native_t)*in_tangent.w;native_n=in_normal;
     if((materials[3u*in_material+1u].w&32u)!=0u){
         native_t=in_normal;native_b=vec3(in_decal_uv,in_binormal_z);native_n=cross(native_t,native_b);
+        if((materials[3u*in_material+1u].w&4u)!=0u)native_n=-native_n; // visual_material_flags::mirrored_frame
         world_normal=native_n;world_tangent=vec4(native_t,1);
     }
     if((materials[3u*in_material+1u].w&64u)!=0u){

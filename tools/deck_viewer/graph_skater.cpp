@@ -11,6 +11,7 @@
 #include "graph_skater.hpp"
 #include "skate3/io/long_path.hpp"
 #include "air_reckoning.hpp"
+#include "mirror_world.hpp" // ==== mirrored world ====
 #include "known_air.hpp"
 #include "anim_parts.hpp"
 #include "riding_reference.hpp"
@@ -221,6 +222,7 @@ struct GraphSkater::Impl {
     bool walking = false; // ==== skate 1 / 2 physics ==== set_walker
     bool online_blend = false; // ==== online physics ==== set_online_blend
     bool idle_brake = true;    // set_idle_brake
+    bool mirrored = false;     // ==== mirrored world ==== Paths::mirrored
     std::optional<input::IntentMap> intent_override; // ==== career story ==== an AI controller's Action-graph intents for the next tick (set_intent_override)
     std::shared_ptr<const StockCollections> collections;
     std::shared_ptr<const StockAnimation> source;
@@ -483,7 +485,7 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
         auto graphs = load_set_graphs(paths.physics_set, paths.asset_root); // ==== skate 1 / 2 physics ====
         step("graphs");
         const auto misses = input::retail_recognizer_maximum_misses;
-        const auto gestures = [&] {
+        const auto own_gestures = [&] {
             if (paths.physics_set != PhysicsSet::skate1) return input::GestureInput::load(stock / "joystick", {misses, misses});
             return input::skate1::load_gestures([read = skate1_states()](std::string_view name) {
                 auto text = read(std::string(name));
@@ -491,7 +493,14 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
                 return std::move(*text);
             }, {misses, misses});
         };
-        auto impl = std::make_unique<Impl>(source, std::move(graphs), gestures());
+        auto gestures = own_gestures();
+        if (paths.mirrored) { // ==== mirrored world ====
+            std::vector<std::pair<unsigned, std::vector<input::GesturePattern>>> turned;
+            for (const auto& [stick, recognizer] : gestures.recognizers()) turned.emplace_back(stick, viewer::mirrored_world::flipped_flicks(recognizer.patterns()));
+            gestures = input::GestureInput(std::move(turned), {misses, misses});
+        }
+        auto impl = std::make_unique<Impl>(source, std::move(graphs), std::move(gestures));
+        impl->mirrored = paths.mirrored;
         step("gestures");
         impl->collections = shared_collections;
         if (paths.physics_set != PhysicsSet::skate3) impl->truck_tightness_2760 = .3f; // ==== skate 1 / 2 physics ==== a new skater's, and the skaters the game steers (823863D0)
@@ -775,6 +784,12 @@ void GraphSkater::set_random_flips(bool on) { impl_->random_flips = on; } // ===
 // ==== trick packs ====
 void GraphSkater::set_trick_pack(TrickPack pack) {
     auto& I = *impl_;
+    if (I.mirrored) { // ==== mirrored world ==== the pack's circles with the stock flicks (their own names have no side)
+        for (auto& file : pack.gestures.patterns)
+            for (auto& flick : file)
+                for (auto& p : flick.points) p[0] = -p[0];
+        for (auto& [own, stock] : pack.gestures.publish_as) stock = viewer::mirrored_world::other_flick(stock);
+    }
     if (auto& g = I.listener.gestures()) g->set_pack(pack.gestures);
     if (I.skater) {
         I.skater->action.host_pack_flicks.clear();
