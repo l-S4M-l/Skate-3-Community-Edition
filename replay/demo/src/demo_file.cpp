@@ -156,7 +156,7 @@ std::vector<std::uint8_t> unpack(std::span<const std::uint8_t> packed, std::size
 }
 
 bool save(const std::filesystem::path& path, const Header& header, std::span<const Row> rows, std::span<const Teleport> teleports,
-          std::span<const Note> notes, std::span<const std::uint8_t> track, std::string* error, bool seal) {
+          std::span<const Note> notes, std::span<const std::uint8_t> track, std::string* error, bool seal, std::span<const std::uint8_t> sound) {
     try {
         const auto raw = encode_rows(rows, header.clip, header.checks_every);
         const auto packed = pack(raw);
@@ -180,6 +180,7 @@ bool save(const std::filesystem::path& path, const Header& header, std::span<con
                 out.write(reinterpret_cast<const char*>(track_packed.data()), static_cast<std::streamsize>(track_packed.size()));
                 out << '\n';
             }
+            if (!sound.empty()) out << "sound " << one_line(sound) << '\n';
             out << "end " << rows.size() << '\n';
             auto bytes = std::move(out).str();
             if (seal && can_seal()) bytes += "seal " + seal_of(bytes) + '\n';

@@ -3,7 +3,7 @@
 // block rendered at that tick's time (within 15 ms, once the queue has settled); the blocks go in back to back however unevenly they
 // are written; a hold stops the clock and drops what is written meanwhile, and the sound after any number of them is in its place; a
 // new scene's history starts it afresh; outside the recording reads silence; the pace and the slider a tick was recorded at. A loaded
-// ride's sound: through its file and back, played at the editor's speed (slow motion slower and deeper), silent when the editor stands,
+// ride's sound: through its file and back (a demo's at 4 bits a sample), played at the editor's speed (slow motion slower and deeper), silent when the editor stands,
 // and Quick Export's sound track, each sound at its video frame.
 #include "../../viewer/src/replay_sound.hpp"
 
@@ -133,6 +133,36 @@ int main() {
         std::swap_ranges(wrong.begin() + 16, wrong.begin() + 24, wrong.begin() + 36); // the first two marks' ticks
         std::istringstream mixed(wrong, std::ios::binary);
         expect(!audio::ReplaySoundTrack::load(mixed), "marks out of order are refused");
+        // a demo file's: 4 bits a sample, its ticks where they were, the tone 25 dB and more over what changed; cut short it is refused
+        std::stringstream demo_file(std::ios::in | std::ios::out | std::ios::binary);
+        made.save(demo_file, true);
+        const auto demo_bytes = demo_file.str();
+        const auto close = audio::ReplaySoundTrack::load(demo_file);
+        expect(demo_bytes.size() * 3 < bytes.size() && close && close->clock_at(400.0) == made.clock_at(400.0), "a demo's sound is a quarter the size, its ticks in place");
+        if (close) {
+            std::vector<std::int16_t> was(96000), is(was.size()); // 1 s of the tone
+            made.read(80000.0, 1.0, 1.f, was.data(), was.size() / 2);
+            close->read(80000.0, 1.0, 1.f, is.data(), is.size() / 2);
+            double loud_sum = 0.0, off_sum = 0.0;
+            for (std::size_t i = 0; i < was.size(); ++i) { loud_sum += static_cast<double>(was[i]) * was[i]; const double off = was[i] - is[i]; off_sum += off * off; }
+            expect(off_sum * 316.0 < loud_sum, "and sounds as it did (" + std::to_string(10.0 * std::log10(loud_sum / off_sum)) + " dB)");
+        }
+        std::istringstream demo_cut(demo_bytes.substr(0, demo_bytes.size() - 5), std::ios::binary);
+        expect(!audio::ReplaySoundTrack::load(demo_cut), "a demo's cut short is refused");
+        expect(!made.cut(560, 600), "silence is no sound: no cut");
+        // out of a ring that has gone round: the cut is what is played there, silent where the ring is past it
+        audio::ReplaySoundTrack ring(48000u * 2u);
+        std::vector<std::int16_t> steps(48000u * 5u * 2u);
+        for (std::size_t i = 0; i < steps.size(); ++i) steps[i] = static_cast<std::int16_t>(i % 30011 + 1);
+        ring.append(steps.data(), steps.size() / 2);
+        for (std::uint64_t t = 0; t < 300; ++t) ring.mark_at(t, static_cast<double>(t) * 800.0, 1.f);
+        for (const std::uint64_t from : {150u, 200u}) {
+            const auto part = ring.cut(from, 298);
+            std::vector<std::int16_t> whole((299 - from) * 1600), piece_of(whole.size());
+            ring.read(static_cast<double>(from) * 800.0, 1.0, 1.f, whole.data(), whole.size() / 2);
+            if (part) part->read(0.0, 1.0, 1.f, piece_of.data(), piece_of.size() / 2);
+            expect(part && whole == piece_of && (piece_of[0] == 0) == (from == 150), "a cut from tick " + std::to_string(from) + " out of a ring gone round");
+        }
         auto& sound = audio::ReplaySound::get();
         const auto rises = [](const std::vector<std::int16_t>& v) { int n = 0; for (std::size_t i = 2; i < v.size(); i += 2) n += v[i - 2] < 0 && v[i] >= 0; return n; };
         const auto loud = [](const std::vector<std::int16_t>& v) { for (const auto s : v) if (s) return true; return false; };

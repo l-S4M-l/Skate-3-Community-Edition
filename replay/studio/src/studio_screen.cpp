@@ -564,6 +564,19 @@ void StudioScreen::toggle_preset(const FxPreset& p) {
 }
 
 // ------------------------------------------------------------------ Export Video
+std::filesystem::path export_file(const std::filesystem::path& videos_dir) {
+    const auto dir = videos_dir.empty() ? std::filesystem::path("videos") : videos_dir;
+    std::error_code ec;
+    skate3::io::create_directories(dir, ec);
+    const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    std::tm local{};
+    localtime_s(&local, &now);
+    char name[64];
+    std::strftime(name, sizeof name, "replay-%Y-%m-%d_%H-%M-%S", &local);
+    auto file = dir / (std::string(name) + ".mp4");
+    for (int n = 2; skate3::io::exists(file, ec); ++n) file = dir / (std::string(name) + " (" + std::to_string(n) + ").mp4");
+    return file;
+}
 std::optional<ExportSettings> StudioScreen::take_export_start() { return std::exchange(export_start_, std::nullopt); }
 
 void StudioScreen::begin_export() {
@@ -574,14 +587,7 @@ void StudioScreen::begin_export() {
         return;
     }
     export_silent_ok_ = false;
-    std::error_code ec;
-    if (!links.videos_dir.empty()) skate3::io::create_directories(links.videos_dir, ec);
-    const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-    std::tm local{};
-    localtime_s(&local, &now);
-    char name[64];
-    std::strftime(name, sizeof name, "replay-%Y-%m-%d_%H-%M-%S.mp4", &local);
-    export_settings_.file = (links.videos_dir.empty() ? std::filesystem::path("videos") : links.videos_dir) / name;
+    export_settings_.file = export_file(links.videos_dir);
     export_start_ = export_settings_;
     exporting_ = true;
     export_complete_ = export_cancel_ = false;
@@ -702,7 +708,14 @@ std::string StudioScreen::write_project(std::filesystem::path* written) {
 }
 
 void StudioScreen::open_project(const std::filesystem::path& file) {
-    if (const auto problem = open_project_file(file); !problem.empty()) message(problem, 8.0);
+    const auto problem = open_project_file(file);
+    if (problem.starts_with('?')) { travel_file_ = file; travel_question_ = problem.substr(1); popup_ = Popup::travel; }
+    else if (!problem.empty()) message(problem, 8.0);
+}
+
+void StudioScreen::travel() { // the question's Yes
+    popup_ = Popup::none;
+    if (const auto problem = links.travel ? links.travel(travel_file_) : std::string("It cannot be opened from here"); !problem.empty()) message(problem, 8.0);
 }
 
 std::string StudioScreen::open_project_file(const std::filesystem::path& file) {
@@ -879,6 +892,7 @@ void StudioScreen::handle_keys(const ui::Input& in, double seconds) {
         if (popup_ == Popup::exporting) return;
         if (in.hit(VK_ESCAPE)) popup_ = Popup::none;
         if (popup_ == Popup::exit && in.hit(VK_RETURN)) { popup_ = Popup::none; if (links.exit) links.exit(); }
+        if (popup_ == Popup::travel && in.hit(VK_RETURN)) travel();
         if (popup_ == Popup::export_settings && in.hit(VK_RETURN)) begin_export();
         return;
     }
@@ -990,6 +1004,7 @@ void StudioScreen::handle_pad(const PadState& pad, double seconds) {
         if (popup_ == Popup::export_settings && pressed(kA)) begin_export();
         if (pressed(kB)) popup_ = Popup::none;
         if (popup_ == Popup::exit && pressed(kA)) { popup_ = Popup::none; if (links.exit) links.exit(); }
+        if (popup_ == Popup::travel && pressed(kA)) travel();
         return;
     }
     if (pressed(kRb)) { playing_ = !playing_; if (playing_) live_dirty_ = false; }

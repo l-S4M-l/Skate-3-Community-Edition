@@ -26,6 +26,12 @@ Play's LB + Up, Restart Challenge) is not a run. The run is kept while the chall
 no run to save, F10 is the last two minutes as before.
 A round of more than five minutes keeps its last five minutes of picture (all of its inputs are kept).
 
+**Save Demo** in the Replay Editor's menu, under Save Replay: the ride the editor holds, as a `.s3demo` in the demos folder
+(named as F9's, never over another file), then the same naming box (**A** / Enter names it, **B** / Esc keeps the name) and a
+line saying where it is. A demo holds the ride, not the editor's cameras, filters or edits, and not the trim: it is what Save
+Replay packs. On a demo or replay you loaded it saves a copy. A ride a re-run could not repeat (called skaters, the object
+dropper or park editor was open, a settings or cheat change, a career challenge) is not saved and the box says why.
+
 **Rename Demo** (2026-12-09): half a second after the saved notice, a "Rename Demo" box comes up over the game (the game's text
 entry, as the online chat's) with the name the demo was saved under. Type a new name and press **Enter** to rename the file, or
 **Esc** to keep the name. The game goes on meanwhile; the keyboard types into the box (the pad still plays). A name a file cannot
@@ -124,12 +130,21 @@ In a demo's editor the menu also has:
   and end marked, and a summary per button (presses, the shortest hold, the shortest gap between two presses), for
   moderators looking for macros. The file is in your temp folder ("Skate 3 demo inputs"); Save As keeps it.
 
+In the Replay Editor's menu, left and right (or A) change the rows that show a value, such as HUD and Controller below, without
+leaving the menu.
+
 Every Replay Editor's menu (a demo's or your own game's) also has **HUD: On / Off**: the game's HUD over the replay as it was at the
 moment on screen (scrubbing too): the trick display with its score, and in a challenge the score bar (a Session Spot's
 cumulative score), timer, leaderboard and the rest. On by default; Off for clean footage. It is the HUD of the run the editor
 shows: a demo's from its file, your own game's from this map's run (with a Party Play or online round still going on, that
 round's HUD stays as it is now). A demo played from the start (not Load Demo's recorded frames) follows it too while it plays.
 Render Video has its own HUD switch.
+
+Every Replay Editor's menu also has **Quick Export**: the clip between the two heads, played once inside the game and written
+into `videos\` as an .mp4, as you see it when you play it (your cameras, speeds, shake and effects; the HUD and the controller
+as their switches say; no menus), with the ride's sound. Pick 30 or 60 frames a second (and Normal or High quality); the screen
+shows how far it is, **B** / **Esc** cancels, and at the end it says the file's name. Slow motion is real extra frames. A
+replay loaded from a file may still be making its sound: the editor says so, and picking again exports without it.
 
 Every Replay Editor's menu also has **Controller: Off / Xbox / PlayStation**, the controller cam: a
 controller in the bottom right corner showing what was pressed at the moment on screen (buttons and bumpers light up,
@@ -163,9 +178,13 @@ F9's first frame (the moment you start the clip), the moment you press F10 (the 
 moment an auto-saved PB is saved, and the Replay Editor's picture when you Save Replay (that one frame shows no HUD on screen). It is
 kept in the file (a demo's `thumb` line, a saved replay's manifest), 320 x 180, about 15 KB. The panel
 under them shows the map (Location), the date it was saved (Uploaded) and "Demo" or "Replay" with the length (Tags). **A** opens
-it: a demo as Load Demo does (this map's in the Replay Editor at once; another map's after "Go there and watch it?"), a saved
-replay as Load Replay does (this map's only). **Y** deletes it after the game's question (to the Recycle Bin). Each one is listed
+it in the Replay Editor: this map's at once, another map's after "Go there and watch it?" (the game travels there first), as Load Demo
+and Load Replay in the editor's menu do. **X** deletes it after the game's question (to the Recycle Bin). Each one is listed
 by its file's name, so a replay named in Name Replay (after Save Replay) or renamed in the launcher shows that name, as Load Replay does.
+
+**Sound**: a demo saved since 2026-12-24 holds what its clip sounded like, as a saved replay does, so it plays with sound at once
+(about 2 MB a minute; no music). An older demo, and an F9 clip longer than 5 minutes, gets its sound from a copy of the game that
+plays the ride again out of sight: that takes from 20 seconds to minutes. Older versions of the game open the new files as before.
 
 **In the launcher**: the **Reel** page (sidebar) lists the same demos and saved replays with their pictures (the red dot in the
 corner of a demo's), map, length and date. For the one picked:
