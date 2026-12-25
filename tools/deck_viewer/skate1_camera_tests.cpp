@@ -182,6 +182,14 @@ void choosing() {
     fall.wiping_out = true; fall.category = 300;
     hold(c, fall, 4);
     check(c.shot() == "Fall", "a fall has its own shot");
+    auto other = camera();
+    auto manual = in;
+    manual.manual = true;
+    hold(other, manual, 4);
+    check(other.shot() == "Side", "a manual has its own shot");
+    manual.kickturning = true;
+    hold(other, manual, 4);
+    check(other.shot() == "Ground", "a kickturn is no manual");
 }
 
 void walls_and_body() {
@@ -237,6 +245,29 @@ void demos() {
     ride(fresh, [&](int, const auto& v) { first.push_back(v.position); first.push_back({v.yaw, v.pitch, v.roll}); });
     check(again == first, "after a clean start the same ride gives the same picture, bit for bit");
 }
+void cuts() {
+    const auto behind = [](const s1::Camera& c, const s1::CameraInput& in) { // an arm's length away, on the side he comes from
+        const auto to = minus(in.deck, c.view().position);
+        return std::fabs(length(to) - 2.5f) < .6f && dot(to, in.deck_z) > 1.5f;
+    };
+    auto c = camera();
+    auto in = rolling({40, .4f, 40}, 0.f);
+    in.airborne = in.trajectory = true; in.category = 200; in.state = 201;
+    c.tick(in);
+    check(c.shot() == "Ground" && c.fov_degrees() > 20.f && c.fov_degrees() < 100.f && behind(c, in), "the first picture is behind him, dropped from a height too");
+    in = rolling({40, .1f, 40}, 0.f);
+    for (int i = 0; i < 90; ++i) c.tick(in);
+    in.wiping_out = true; in.category = 300; in.state = 300; in.hips = in.com = {43, .3f, 41};
+    for (int i = 0; i < 60; ++i) c.tick(in);
+    const auto fallen = c.view().position;
+    in.wiping_out = false; in.category = 700; in.state = 702;
+    c.tick(in);
+    check(c.shot() == "Fall" && c.view().position == fallen, "before he is moved the picture stands");
+    in = rolling({60, .1f, 20}, 0.f);
+    in.deck_z = {1, 0, 0}; in.deck_x = {0, 0, -1}; in.teleported = true; in.state = 100;
+    c.tick(in);
+    check(c.shot() == "Ground" && behind(c, in), "the return is one cut to behind him");
+}
 void ride_as_proven() {
     constexpr float proven[6][6] = { // place, yaw, pitch, roll at ticks 100, 250, ...
         {-0.1025f, 1.0971f, 4.2307f, 0.0406f, -0.0185f, 0.f},
@@ -266,6 +297,7 @@ int main() {
     choosing();
     walls_and_body();
     demos();
+    cuts();
     ride_as_proven();
     std::printf(failures ? "skate 1 camera: %d failures\n" : "skate 1 camera: ok\n", failures);
     return failures ? 1 : 0;

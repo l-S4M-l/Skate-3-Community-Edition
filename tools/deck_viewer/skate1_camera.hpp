@@ -84,7 +84,7 @@ struct CameraInput {
     unsigned grind_type{};
     CamVec grind_direction{0, 0, 1}, grind_position{}, grind_middle{}, ledge_high{};
     unsigned category{100}, state{};
-    bool pushing{}, pushable_speed{}, manual{}, wiping_out{}, teleported{}, on_road{};
+    bool pushing{}, pushable_speed{}, manual{}, kickturning{}, wiping_out{}, teleported{}, on_road{};
     float pumping_acceleration{};
     float animation_turn{}, input_turn{}, input_kickturn{}, com_to_deck{};
     bool riding_fakie{}, mirrored{};
@@ -101,7 +101,8 @@ public:
     Camera(Camera&&) noexcept;
     void set_collision(research::CameraCollisionFn line);
     void start_clean(); // as a new camera, for the start of a demo
-    void update(const CameraInput& input); // one step of 1/60 s
+    void tick(const CameraInput& input);   // what the viewer runs: one step, and a start or a return as one cut
+    void update(const CameraInput& input); // one step of 1/60 s, as the game's
     const research::CameraView& view() const;
     const std::array<CamVec, 3>& basis() const; // x, up and the way it looks, as research::CameraRig::basis
     float fov_degrees() const;
