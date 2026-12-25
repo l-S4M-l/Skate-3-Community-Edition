@@ -828,7 +828,7 @@ struct Camera::Impl {
         flag("IsPlayerSkateboardOnGround", [this] { return rig.state == on_ground; });
         flag("IsGrindLedgeLeft", [this] { return ledge_left; });
         flag("IsGrindLedgeRight", [this] { return ledge_right; });
-        flag("IsInManual", [this] { return in.manual; });
+        flag("IsInManual", [this] { return in.manual && !in.kickturning; }); // 823AEE48
         flag("IsPreparingToJump", [this] { return in.preparing_to_jump; });
         flag("SkaterIsOnRoad", [this] { return in.on_road; });
         flag("SkaterIsBeingChased", [] { return false; }); // a challenge's NPC; CE plays none of Skate 1's
@@ -1235,6 +1235,23 @@ void Camera::start_clean() {
     impl_->rig.positioner.line = std::move(line);
 }
 void Camera::update(const CameraInput& input) { impl_->update(input); }
+void Camera::tick(const CameraInput& input) {
+    if (!impl_->current) { // The game draws nothing before the camera's 31st update (823B28F4, AllowSubmissions): they are run at once.
+        CameraInput standing = input; // HOST: our start drops him from a little height, and an air shot takes its lens and distance from the shot before it
+        standing.airborne = standing.starting_to_jump = standing.trajectory = standing.grinding = standing.wiping_out = false;
+        standing.category = standing.state = 100;
+        for (int i = 0; i < 31; ++i) { standing.teleported = i == 0; impl_->update(standing); }
+        return;
+    }
+    // HOST: we draw between two ticks, so what is one wrong picture in the game would be a sweep through the scene. In Teleporting he is no longer
+    // falling and not yet moved: the picture stands. The camera is behind him one update after the teleport's (823B32C0): both are run.
+    if (input.state == 702 && !input.teleported) return;
+    impl_->update(input);
+    if (!input.teleported) return;
+    CameraInput after = input;
+    after.teleported = false;
+    impl_->update(after);
+}
 const research::CameraView& Camera::view() const { return impl_->view; }
 const std::array<CamVec, 3>& Camera::basis() const { return impl_->basis; }
 float Camera::fov_degrees() const { return impl_->fov; }

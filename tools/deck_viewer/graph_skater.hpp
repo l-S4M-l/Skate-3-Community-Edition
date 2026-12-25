@@ -353,6 +353,7 @@ struct TickOutput {
     // UpDown / GrabMinHeight and Processed2720 Balance.
     std::uint32_t attribute_flags_2476{}, attribute_flags_2484{};
     float grind_translation_2796{}, grind_stability_nudge_2800{}, grind_up_down_2804{}, grind_grab_min_height_2808{};
+    bool kickturning{}, anticipating{}; // ==== skate 1 / 2 physics ==== the attributes KickTurn and Anticipating of this tick (S1 82674880, 82674920)
     float balance_2720{};
     // ==== wipeout attribute subset (extended_attributes.rs / scalar_attributes.rs, kind-0 attributes) ====
     // 2468 Wipeout 0x40000; 2472 ControlledWipeout 0x80000, WipeOutRecover 0x100000; 2484 StrongWipeoutLegs

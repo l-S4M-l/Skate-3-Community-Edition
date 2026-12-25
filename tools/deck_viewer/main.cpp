@@ -12395,7 +12395,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         bool audio_manual_balance{};
         // ==== camera parity ==== this graph tick's camera steering, PhysOutAnimation +48 / +44 (conditioned turn [4] / [3], turn
         // conditioner 82DEFF38) / +64 (Processed2676, 82DB7A0C) / +68 (Processed2672, 82DB7A20); research/CAMERA.md "Manual sharp turns".
-        std::array<float,4> camera_graph_steering{};float camera_pump=0.f; // (camera_pump: ==== skate 1 / 2 physics ====)
+        std::array<float,4> camera_graph_steering{};float camera_pump=0.f;bool camera_kickturn=false,camera_anticipating=false; // (from camera_pump on: ==== skate 1 / 2 physics ====)
         bool audio_braking{},audio_special{},audio_trick_active{},audio_push_contact{};
         float audio_deck_impact{};
         bool audio_is_dark{}; // Processed2484 IsDark 0x00200000 (graph attribute kIsDark)
@@ -12500,7 +12500,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 audio_special=(out.ground.flags_2468&0x2000'0000u)!=0u||out.ground.balance_2720!=0.f||out.doing_trick;
                 audio_manual_balance=out.ground.balance_2720!=0.f;
                 camera_graph_steering={out.conditioned_turn[4],out.conditioned_turn[3],out.ground.turn_2676,out.ground.spin_2672}; // ==== camera parity ====
-                camera_pump=out.ground.pump_acceleration; // ==== skate 1 / 2 physics ====
+                camera_pump=out.ground.pump_acceleration;camera_kickturn=out.kickturning;camera_anticipating=out.anticipating; // ==== skate 1 / 2 physics ====
                 // Retail's +343 tests either scoring packet bit 24 or bit 25
                 // (skate_events.rs). The physics DoingTrick flag is a separate
                 // signal and must not extend the audio trick lifetime.
@@ -16106,7 +16106,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 auto in=viewer::skate1::camera_input(s);in.teleported|=!camera_started;in.category=category;in.state=static_cast<unsigned>(state);
                 in.angular_velocity=v3(12);in.root_y=c3(roots.animation_to_world[1]);in.hips_look={f(hips[0]),f(hips[1]),f(hips[2])};in.last_ground=c3(ground_history.current_1216);
                 in.airborne=category==200u&&score_wheel_count==0;in.starting_to_jump=(flags_2468&0x0040'0000u)!=0u;in.pushing=(flags_2468&0x0200'0000u)!=0u;
-                in.preparing_to_jump=last_state.find(".Antic")!=std::string::npos; // its behaviour IsAnticipating: the states Anticipation and AnticOut
+                in.preparing_to_jump=camera_anticipating;in.kickturning=camera_kickturn;
                 if(ground_settings)in.pushable_speed=std::fabs(along)<ground_settings->pushable_speed_terms[0]+ground_settings->pushable_speed_terms[1]; // 8268D1D8
                 in.pumping_acceleration=camera_pump;
                 if(grind){const auto& g=grind->output();in.grind_type=g.words_136_140[0];in.grind_position=c3(g.point_16);
@@ -16114,7 +16114,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 for(unsigned n=0;n<24;++n){const auto& d=body.definition.parts[n];const auto& w=body.state.parts[n].body; // 82626D30 feels for balls and rods only
                     if(body.collision_enabled(n)&&d.shape!=skate3::research::SkaterShape::box)
                         in.body.push_back({{f(w[4]),f(w[5]),f(w[6])},{f(w[24]),f(w[25]),f(w[26])},d.shape==skate3::research::SkaterShape::capsule?f(d.half_length):0.f,f(d.radius)});}
-                skate1_camera->update(in);camera_current=skate1_camera->view();
+                skate1_camera->tick(in);camera_current=skate1_camera->view();
             }else{camera_rig->update(s,static_cast<float>(lab.timestep()));camera_current=camera_rig->view();}
             camera_current.fov_y=playtest_config::scaled_fov(camera_current.fov_y,g_session_fov_percent.value_or(fov_percent));
             if(realistic_now.on&&realistic_now.camera_fov!=1.f)camera_current.fov_y=std::min(2.f*std::atan(std::tan(camera_current.fov_y*0.5f)*realistic_now.camera_fov),2.96f); // ==== Realistic Mod ==== field of view (as scaled_fov: the tangent scaled) // ==== field of view ==== Video Settings (100 = TU3)
