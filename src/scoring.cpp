@@ -664,7 +664,7 @@ struct ModuleImpl {
         if (started_switched && started_fakie) started_switched = started_fakie = false;
         if (started_switched) in_air_scalar = in_air_scalar * t.AirFromSwitchBonusScale;
         if (started_fakie) in_air_scalar = t.AirFromFakieBonusScale * in_air_scalar;
-        initial.groups = in.entities_under;
+        initial.groups = in.entities_under; // (S2 82BB29E8 adds the movable objects of the last 8 ticks: CE feeds the score none)
     }
     void remember_first() { if (air_s.valid_id() != kInvalidId && air_trick_count == 1) air_first = air_s; }
     void air_start_new_trick(int id, std::uint32_t start_tick, float extra) { // StartNewTrick 82DA92B8

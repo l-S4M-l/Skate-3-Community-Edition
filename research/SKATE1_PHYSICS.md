@@ -514,3 +514,96 @@ a tick, and 1 to 3 ticks after the last bump he falls with reason 3 (the deck mo
   - tick 1565: he pushes at 3.3 m/s into a fence. The bar stops the pushing foot, first from this side, then from the other, and a part of the body ends 0.610 m from its pose
     where 0.6 is allowed (reason 18). Read for it and the same as Skate 3's: which parts count and how the distance is taken (826786F0, 82685360), which contacts count (82629C30,
     8266B370) and the direction of the bump (8266BDF0). The limit is Skate 1's own. Whether he falls there in the real game too: OPEN, no run of it exists.
+
+## 8. Scoring (2026-12-25)
+
+On the Skate 1 set the score is Skate 1's: its numbers at run time from the player's own disc image, its rules as branches in `src/scoring.cpp` (`s1`), its names in
+`tools/deck_viewer/trick_display_manager.hpp`. How the score looks on the screen stays the player's own choice. Skate 1 addresses are its retail `default.xex` (base 82000000).
+
+**Which of its two scorers the game shows: the second (`score2`).** CONFIRMED: the HUD module 82652470 reads the output of the holder built at 8279DEF8 (PhysOut +64: points,
+multiplier, line, names). The older scorer and its data class `scoring_general` are left out. The source rewrite helped to find the functions; every rule below is from the machine code.
+
+### Rules that differ
+
+| # | Skate 1 | Skate 3 | Effect on the score |
+|---|---|---|---|
+| P1 | No clean landings, and a sketchy one is **only named, it costs nothing**. 827A3508 (order: switched, fakie, to grind, to manual) | Clean x1.1, sketchy x0.9 | A good landing earns nothing extra |
+| P2 | Sketchy goes by the sideways speed alone. 8279E750 | A number of the landing clip must be over 0.5 as well | The word can come more often |
+| P3 | **139 scorables**: `gScorableInfo` 820CF940, entry for entry the start of Skate 3's | 332. 820862A8 | No hand plants, one foot and fingerflip grabs, crail and seat belt grabs, grabs in a grind, rock'n'rolls, drop-ins, bonelesses, fastplants, footplants, no complys, hippy jumps, superman, darkslides, underflips, dark catches |
+| P4 | No points for gaps, for what he jumps over, or for a flip over something (hippy flip). 8279F840, 8279F678 | All three | Lower big airs |
+| P5 | A body flip counts only while he is **upside down** in a grab. 8279F968 | In a grab at any angle | |
+| P6 | Spin, height, distance and body flip are paid in full when the air's trick is a repeat. 8279F1E0, 8279F968 | They get the repeat's cut too | Repeats cost less |
+| P7 | The spin is measured from the deck as it lies. 8279F968 | From a frame of the skater's up and the deck's length | Small |
+| P8 | A manual gives points only above `ManualMinSpeed` (2 m/s), and reverts out of it are not counted. 827A1570 | No speed test; ends after more than 6 reverts | Nothing for balancing in place |
+| P9 | A revert gives `RevertPoints` (10) flat. 827A1938 | The trick's own score, cut when repeated | |
+| P10 | A grab on the ground stays the named trick while the grab bit is set. 827A25E0 | Never | |
+| P11 | An ended grind counts as done once, by its length. 827A0998, 827A0AC8 | Twice: the trick and its length | The same grind again keeps more |
+| P12 | Grinds, slides and manuals are measured by the whole way, every step. 827A52D0 | By the part along the board's travel, very small steps left out | A little more length |
+| P13 | Off the board nothing scores, the line runs out at full speed, and it does not count as having been on the ground. 827A3C18, 827A3D58 | Own tricks, own countdown | |
+| P14 | Fetching the board does not end the line, and there is no run-out. 827A3A38 | Both end it | |
+| P15 | **With no line running a repeat costs nothing.** 827A3A38 empties the list of done tricks every such tick | Only when no sequence runs either | |
+| P16 | A trick that ended just before the sequence began is counted in it. 8279D680, emptied at the end 8279D3D0 | Not counted | |
+| P17 | A deck on its side holds the sequence only where the running challenge says so. 827A1EE0. CE has no such challenge: never (INFERRED) | By the deck. Also 8 frames of patience on the ground | |
+| P18 | A trick called off is not announced. 8279F678, 827A08A8, 827A0F48 | Announced | |
+| P19 | The spin angle comes from the game's own arccosine. 827A2DF0, 82BC5728, 8224B810 | The same code, but CE's Skate 3 path uses atan2 (below) | 0.02 degrees in 112 |
+
+### What the tricks are called
+
+Feed 82652470, names 824728F8 (`RefreshTrickDisplay`), nollie test 82472860, update 824725B0 (as Skate 3's). Read, not run.
+
+- The name is the trick that began, else the one it became. A trick called off is not named.
+- A spin stands behind the trick ("BS Grab 180"); in Skate 3 the first spin of a sequence opens an entry of its own. Without a trick it has one here too.
+- FS or BS of such a spin goes by its side and by switch, not by whether he rides goofy.
+- A Cab goes by how he rides now, not at the start of the trick, and only behind a trick's name: "BS Grab FS CAB 360"; one half turn is a HALF-CAB without a number.
+- Spins stand behind air, flip and grab tricks (not the coffin). No Miracle Whip. BACKFLIP, FRONTFLIP, HALF-CAB and CAB are words in its code, in capitals.
+- OPEN: the tricks' own names are Skate 3's texts (the same keys). Whether Skate 1's language file words some differently was not compared.
+
+### Numbers that differ (from the user's own copies, read at run time)
+
+Class `scoring2_states`. Everything else Skate 1 has of it, and all it has of `scoring2_general`, is equal in the three games.
+
+| Field | Skate 1 | Skate 2 | Skate 3 |
+|---|---|---|---|
+| `AirFromGrind`, `AirFromManual`, `AirToGrind` (factor) | 1.5 | 1.1 | 1.1 |
+| `AirLaunchMinGroundSpeedForNonStationary` (m/s) | 2 | 4 | 4 |
+| `AirToSketchyLandingPointScale` | 0.5, never used (P1) | 1 | 0.9 |
+| `AirToCleanLandingPointScale` | none | none | 1.1 |
+| `AirPlayerSpin`, points at 180, 360 ... 1260 | 50 100 200 400 800 1600 3200 | 180 360 540 720 900 1080 1260 | as Skate 2 |
+| `AirHeightToPeak`, m: points | 1: 0, 3: 50, 4: 100, 5.93: 200, 12: 500 | 2.99: 0, 3: 50, 4: 100, 6: 200, 12: 500 | as Skate 2 |
+| `AirTotalHeightGain`, m: points | down 4: 200, 10.4: 500; up 0.76: 100, 4.8: 346, 7: 500 | down 5: 150, 12: 500; up 0.76: 50, 5.8: 246, 12: 500 | as Skate 2 |
+| `GrindLengthScore`, m: points | 14.8: 136, 32.6: 171, 50: 191, then flat | as Skate 1 | 14.8: 136, 30.9: 181, 52: 190, 500: 220 |
+
+Tricks (`scoring_trick`; id, type, difficulty and fakie variant are equal wherever two games have the record):
+
+- Smallest time: grinds and slides 0.1 s, coffin 0.01, in Skate 1 and 2; 0.2 and 0.5 in Skate 3.
+- 40 base scores are Skate 1's own; Skate 2's are Skate 3's (in brackets). Kickflip, heelflip, pop shuvits 50 (100); double flips, 360 pop shuvits 100 (150); triple flips, varial flips 150 (200);
+  quadruple flips 200 (250); hardflip, inward heelflip 200 (225); late flips 125 (150). Skate 1 gives 25 more for the nollie of each of these but the late ones, Skate 3 only for hardflip and inward heelflip. Nollie 360 hardflip and inward heelflip 325 (300);
+  reverts 50 (10), but see P9.
+
+### The same (read function by function)
+
+Repeat penalty 8279E150, attempts 8279E210, 8279E2B8, 8279E358, end of a trick 8279E3E0, 8279E4A0, 8279E590, pending points 8279E7D0, 8279E818, start of a trick 827A2690, 827A26F8,
+827A2A18, timers 8279DAF8, stoke 8279DBE0, multiplier 8279DD90, sequence 8279D360, air tricks 8279FFD8, 827A00C8, 827A0180, ground 827A10D0 with powerslide 827A1258 and grabs 827A1AD0,
+curves 823A0DF8, name lookup 827A4B48.
+
+### Proven
+
+**Beside Skate 1's own machine code**: its score module (827A2F80, stepped at 827A3630) runs in an interpreter from the retail image and `src/scoring.cpp` beside it, both fed the same random rides
+(ground, air, grinds, manuals, reverts, spins, flips, grabs, falls, off board, teleports, resets). After each tick the output is compared: points, pending points, multiplier, timers, line, names,
+counts, spins, distances. **1,000 rides, 1.5 million ticks, 27,270,170 numbers: all the same to the last bit.** It found P16 and P19, which reading had missed.
+The interpreter needs the game's code and is not in the repo.
+
+- Not covered by it: how CE fills the inputs in play (`score_feed.hpp`, shared with the Skate 3 path but for `deck_speed` and the landing words), and the names.
+- Tests: `scoring_tests.cpp` (a test per rule on all three sets), `scoring_retail_tests.cpp` (the table), `trick_display_manager_tests.cpp` (names), `physics_data_tests.cpp` (every value beside the game's own).
+- Not yet seen in the running game: no build has it yet.
+
+### Records and online
+
+Points of an older set never reach the save: `records_kept` is true on Skate 3's set only, for the statistics and for career high scores (`CAREER_SCORE ... not kept`), and the PB book keeps each
+set's runs under a key of their own (`PHYSICS_SET_OPTION.md`, "Records"). Online everybody is on the host's set, so everybody scores by it. Party Play stays on Skate 3's.
+
+### Noticed in Skate 3's own path, not changed
+
+- The spin angle: TU3 runs the arccosine of P19, CE atan2. A spin can reach its 180 step a tick earlier or later.
+- CE gives the score no movable objects (bins, benches), on any set, so jumping over one is worth nothing. In Skate 2 and TU3 it is worth something, unless he was over it in the 8 ticks before the jump.
+- TU3's 827743A0 also closes the spin entry of the names when a sequence ends; CE's does not.

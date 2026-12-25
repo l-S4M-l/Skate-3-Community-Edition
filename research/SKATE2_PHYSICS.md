@@ -370,3 +370,47 @@ riding tick) is in every run above but has no test of its own. Skate 1: not meas
 
 A Skate 2 or Skate 1 run on the long test clip pops twice where stock pops once (4 ticks air, 1 ground, 2 pop). That is no fault: the board is 8 cm further
 right there and scrapes a ledge, and stock Skate 3 started 8 cm further right does exactly the same.
+
+## 6. Scoring (2026-12-25)
+
+On the Skate 2 set the score is Skate 2's: its numbers at run time from the player's own copy, its rules as branches in `src/scoring.cpp` (`s2`, or `older` for both), its names in
+`tools/deck_viewer/trick_display_manager.hpp`. How the score looks stays the player's own choice. The numbers of all three games stand side by side in `SKATE1_PHYSICS.md`, section 8.
+Skate 2 is close to Skate 3 here: same module, nearly the same numbers. Addresses are its retail `default.xex` of 10 December 2008 (base 82000000), **not** the ones in the Rust port's comments.
+
+### Rules that differ
+
+| # | Skate 2 | Skate 3 | Effect on the score |
+|---|---|---|---|
+| P1 | No clean landings; a sketchy one is named, and its factor is 1 in the data. 82BAFCA0, 823B1B18 | Clean x1.1, sketchy x0.9 | A landing neither earns nor costs |
+| P2 | **269 scorables**: `gScorableInfo` 820614C8, entry for entry the start of Skate 3's | 332. 820862A8 | No darkslides, underflips, dark catches |
+| P3 | Grinds, slides and manuals are measured by the whole way, steps from 1 mm on (82108F60). 823AA390 | By the part along the board's travel | A little more length |
+| P4 | The spin is measured from the deck as it lies. 82BB3620 | From a frame of the skater's up and the deck's length | Small |
+| P5 | A hippy jump gives its full points at any speed. 82BB5CE8 | A fifth below 4 m/s | |
+| P6 | Its half turns: how far he turned against the board since the jump, 80 degrees to the good, paid in full. 82BB5DD8 | From the landing; half the points | |
+| P7 | The score is never held in the air, and no grind is shut out. 82BB34A8, 823D4090 | Held on a locked path in the air (CE never sets it); a tipslide does not score | Tipslides score |
+| P8 | The spin angle comes from the game's own arccosine. 82BB67B8, 8238CE50, 82377D98 | The same code, but CE's Skate 3 path uses atan2 | 0.02 degrees in 112 |
+| P9 | The factors for something jumped over are multiplied in another order. 82BB2C78 | | The last bit |
+
+Numbers: only the two landing factors, `GrindLengthScore` (Skate 1's) and the tricks' smallest times (grinds and slides 0.1 s for 0.2, coffin 0.01 for 0.5) differ from Skate 3's.
+
+### What the tricks are called
+
+Feed 82348168, names 8251CB10, end of a sequence 8231C378. Read, not run. As in Skate 1 (its section 8): the trick that began or what it became; a spin behind the trick instead of an entry of its own;
+FS and BS without asking for goofy; a Cab by how he rides now; no Miracle Whip. The words come from the language file, as in Skate 3, and spins stand behind the same kinds of trick as there.
+OPEN: the tricks' own names are Skate 3's texts; Skate 2's language file was not found.
+
+### The same (read function by function, but for the rows above)
+
+Holder: penalty 82BB13E8, end of a trick 82BB1600, 82BB16C0, reward 82BB17D8, end of a sequence 82BB18A0, run-out 82BB1778. Module: 82BAF388, 82BAFB18, step 82348928, switching 823348E8,
+sequence 82332AD0, line 82345AA8, timers 82348840, multiplier 82BB05E0, animation 823AC930. Air: enter 82BB2640, update 82BB34A8, path 82BB3A98, flip 82BB3908, gaps 82BB3368, tricks 82BB3F78,
+exit 82BB2DF0. Grind 82BB49D0. Ground 823A9FE0, worthy 823327D8. Hand plant 82BB55F8. Off board 82BB5C98. Hippy flip 82BB6568. Curves 8238DA38.
+
+### Proven
+
+**Beside Skate 2's own machine code**, as Skate 1's (its section 8), with hand plants, hippy jumps, run-outs, gaps and things under him: **760 rides, 1.14 million ticks, 21,838,046 numbers: all the
+same to the last bit.**
+
+- One thing it found is not built: at takeoff the game also adds the movable objects of the last 8 ticks to what he was over already (82BB29E8..82BB2A74). CE gives the score no movable objects on any
+  set, so jumping over a bin is worth nothing here and something in the game. The count above is without them; with them 12 of 21,664,107 numbers differed, all from this.
+- Not covered: how CE fills the inputs in play (`score_feed.hpp`), and the names.
+- Tests, records and online: as in Skate 1's section. Not yet seen in the running game.
