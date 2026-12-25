@@ -2231,7 +2231,7 @@ void CameraRig::update(const CameraSubject& subject, float dt) {
     CameraSubject host = subject;
     if (m.state.frames == 0) host.reset = true; // the first published subject resets the camera
     if (m.skate2_graph) { // ==== skate 1 / 2 physics ==== HOST: Skate 2 jumps to the new place one tick after a teleport; the viewer cuts on the tick itself
-        if (host.reset) m.rig.reference_height = kMaxFloat; // nor does the height come down from where it was (Skate 2 starts at 1000 m, behind the loading screen)
+        if (m.state.frames == 0) m.rig.reference_height = kMaxFloat; // the first height is the skater's (Skate 2 comes down from 1000 m, behind the loading screen)
         m.update_skate2(host, dt);
         if (std::exchange(host.reset, false)) m.update_skate2(host, dt);
     } else m.update(host, dt);
