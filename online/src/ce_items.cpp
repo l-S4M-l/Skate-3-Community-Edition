@@ -402,4 +402,41 @@ Item decode_item(ByteSpan bytes) {
     return item;
 }
 
+namespace {
+Bytes cache_header(const Hash& hash) {
+    Bytes header{'S', '3', 'C', 'X', 1};
+    header.insert(header.end(), hash.begin(), hash.end()); // (authenticated, not written: the file's name says it)
+    return header;
+}
+} // namespace
+
+Key32 cache_key(const Key32& secret, ByteSpan machine_id) {
+    static constexpr std::string_view info = "skate3 online item cache 1";
+    Key32 key{};
+    hkdf_sha256(machine_id, secret, ByteSpan(reinterpret_cast<const std::uint8_t*>(info.data()), info.size()), key);
+    return key;
+}
+
+Bytes seal_cached(const Key32& key, const Hash& hash, ByteSpan item) {
+    std::array<std::uint8_t, 12> nonce{};
+    if (!random_bytes(nonce)) return {};
+    const Bytes header = cache_header(hash);
+    Bytes out(header.begin(), header.begin() + 5);
+    out.insert(out.end(), nonce.begin(), nonce.end());
+    out.insert(out.end(), item.begin(), item.end());
+    const auto tag = aead_seal(key, nonce, header, std::span(out).subspan(17));
+    out.insert(out.end(), tag.begin(), tag.end());
+    return out;
+}
+
+std::optional<Bytes> open_cached(const Key32& key, const Hash& hash, ByteSpan file) {
+    const Bytes header = cache_header(hash);
+    if (file.size() < CACHE_SEAL_BYTES || !std::equal(header.begin(), header.begin() + 5, file.begin())) return std::nullopt;
+    std::array<std::uint8_t, 12> nonce{};
+    std::copy_n(file.begin() + 5, nonce.size(), nonce.begin());
+    Bytes item(file.begin() + 17, file.end() - TAG_BYTES);
+    if (!aead_open(key, nonce, header, item, file.last(TAG_BYTES))) return std::nullopt;
+    return item;
+}
+
 } // namespace skate3::online::items

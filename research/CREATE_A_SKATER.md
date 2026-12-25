@@ -1373,3 +1373,17 @@ nothing waits for it any more. The swap itself
   35.6 -> 16.4 ms, one without 15.4; the painting itself about 0.6 ms (7 ms for the first step and for the sharp map after it).
 - Limits: it lies on the UV map, so a seam cuts it and it goes on wherever the map goes on; one leg / one shoe gets it,
   both where they share the map.
+
+## Other Physics (HOST, 2026-12-25; user: "make so in edit skater you have a other physics tab where you can set other options for skate 1 and 2")
+
+Edit Skater's last row opens four sliders: Skate 2 Trucks, Skate 2 Wheels, Skate 1 Trucks, Skate 1 Wheels. The rows above them stay Skate 3's own.
+
+- **Start values**: trucks 0.3 and wheels 0.7 in both games, as their new skater has them (Skate 3: 0.7 and 0.7). Sources: `research/PHYSICS_THREE_GAMES_MEASURED.md`,
+  "Truck tightness".
+- **Kept** in `Record::older` (Skate 2's trucks and wheels, then Skate 1's). SKATER.P has no field for them: `record.txt` keeps them as `skate2_truck`,
+  `skate2_wheel`, `skate1_truck`, `skate1_wheel`, only the ones that differ from the start values, and a skater setup carries them in its host text.
+- **Used** at spawn and by Quick Change through `Record::truck_of(set)` / `wheel_of(set)`: Quick Change's two rows show and change the values of the physics the map runs on.
+  A demo's header holds the values that were ridden, so it plays the same after a change.
+- The skaters the game steers have trucks 0.3 on the older sets (823866F4, 824155B8), 0.7 on Skate 3's.
+- Stance, style, posture and gestures stay one choice for all three: they are the skater's animation, not the board.
+- Test: `cas_dlc_tests` ("other physics").

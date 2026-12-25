@@ -492,6 +492,7 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
         auto impl = std::make_unique<Impl>(source, std::move(graphs), gestures());
         step("gestures");
         impl->collections = shared_collections;
+        if (paths.physics_set != PhysicsSet::skate3) impl->truck_tightness_2760 = .3f; // ==== skate 1 / 2 physics ==== a new skater's, and the skaters the game steers (823863D0)
         impl->skater = std::make_unique<SkaterAnimation>(
             source, impl->graphs, collections, motion::load_motion_settings(collections, source->metadata()), "");
         impl->skater->evaluator.roots = load_set_roots(paths.physics_set, source->metadata()); // ==== skate 1 / 2 physics ====
@@ -2268,7 +2269,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
                                kPump = named("PlayerControlledPump"), kEntering = named("EnteringCoffin"),
                                kIn = named("InCoffin"), kLeaving = named("LeavingCoffin"), kPush = named("push_contact"),
                                kBodySpin = named("BodySpin"), kPhysBodySpin = named("PhysBodySpin"),
-                               kHardTurn = named("HardTurn");
+                               kHardTurn = named("HardTurn"), kKickTurn = named("KickTurn"), kAnticipating = named("Anticipating");
     // scalar_attributes.rs handlers the ground update reads (Spin, Brake, RawTurn, ManualBrake, NoInput,
     // GrabWorld, PlayingLanding, coffin flags) and contact_events.rs brake_contact.
     static const AttributeName kSpin = named("Spin"), kBrake = named("Brake"), kRawTurn = named("RawTurn"),
@@ -2485,6 +2486,8 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
         if (a.name == kTurn) I.processed.turn = -scalar;
         else if (a.name == kHardTurn) I.processed.hard_turn = -scalar; // scalar_attributes.rs HardTurn
         else if (a.name == kBalance) I.processed.balance = -scalar;
+        else if (a.name == kKickTurn) out.kickturning = true;
+        else if (a.name == kAnticipating) out.anticipating = true;
         else if (a.name == kBodySpin) I.processed.body_spin = -scalar;              // 82BDB084
         else if (a.name == kPhysBodySpin) I.processed.physical_body_spin = scalar;  // 82BDB970
         else if (a.name == kCarving) { I.processed.carving = true; I.processed.flags_2468 |= 0x8000'0000u; }

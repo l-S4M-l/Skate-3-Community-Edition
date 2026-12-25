@@ -56,12 +56,13 @@ def is_the_users(process):
 
 
 def running_unless_played():
+    """The runs that take a slot. The test programs run for hours: they only take one beside the user's game."""
     running = game_processes()
     if BESIDE:
         return [p for p in running if not is_the_users(p)]
     if any(map(is_the_users, running)):
         raise UserPlaying("a game without --hidden is running: the user is playing, no test runs now")
-    return running
+    return [p for p in running if p[1] not in TESTS]
 
 
 def free_commit_gb():
@@ -147,7 +148,7 @@ def run(exe, map_name, args, out, seconds=300):
     out = Path(out)
     shutil.rmtree(out, ignore_errors=True)
     (out / "profile").mkdir(parents=True)
-    env = {k: v for k, v in os.environ.items() if not k.startswith("SKATE3_") or k in ("SKATE3_FILES", "SKATE3_TRACE_PUMP")}  # no other test hook from the shell
+    env = {k: v for k, v in os.environ.items() if not k.startswith("SKATE3_") or k == "SKATE3_FILES" or "TRACE" in k}  # no other test hook from the shell
     command = [str(exe), "retail", map_name, "--physical-skater", "--hidden", "--mute-audio", "--no-controller", "--mods", "off",
                "--physics-mode", "easy", "--profile-dir", str(out / "profile"), "--career-progress-save", str(out / "career.s3host"),
                "--tu3-words", str(out / "words.bin"), "--state-hash", *map(str, args)]

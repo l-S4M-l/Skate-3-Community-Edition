@@ -69,9 +69,21 @@ inline fs::path plain_path(const fs::path& path) {
     return path;
 }
 
+// ==== files in memory ==== `bytes` under `path` for this process (virtual_files.hpp MemoryFiles); nothing is written to disk.
+inline void add_memory_file(const fs::path& path, std::vector<std::uint8_t> bytes) { memory_files().add(long_path(path), std::move(bytes)); }
+
 namespace detail {
-// The mounted containers' answer for `p`, when `p` is one or lies inside one.
+inline MemoryFiles::Bytes memory_file(const fs::path& p) {
+    return p.empty() || !memory_files().any() ? nullptr : memory_files().find(long_path(p));
+}
+// The mounted containers' answer for `p`, when `p` is one or lies inside one (or a file in memory).
 inline bool virtual_stat(const fs::path& p, VirtualFiles::Stat& out) {
+    if (const auto bytes = memory_file(p)) {
+        out = {};
+        out.exists = true;
+        out.size = bytes->size();
+        return true;
+    }
     const VirtualFiles* layer = virtual_files();
     return layer && !p.empty() && layer->stat(long_path(p), out);
 }
@@ -81,6 +93,10 @@ inline bool is_virtual(const fs::path& p) {
 }
 // Opens a mounted file: true when `p` is inside a container (buf = nullptr when it has no such file).
 inline bool virtual_open(const fs::path& p, std::unique_ptr<std::streambuf>& buf) {
+    if (auto bytes = memory_file(p)) {
+        buf = std::make_unique<MemoryStreamBuf>(std::move(bytes));
+        return true;
+    }
     const VirtualFiles* layer = virtual_files();
     return layer && !p.empty() && layer->open(long_path(p), buf);
 }

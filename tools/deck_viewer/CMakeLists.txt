@@ -16,6 +16,7 @@ include_directories("${CMAKE_SOURCE_DIR}/include") # skate3/physics_set.hpp, whi
 # manager / trajectory grind evaluator and the grind physical states (Grinds).
 add_executable(skate3_deck_viewer main.cpp graph_skater.cpp air_trajectory.cpp grind_world.cpp grind_core.cpp grind_game.cpp
                grind_state.cpp living_world_data.cpp # living_world_data.cpp: ==== retail direct ==== the living world's district files from the world streams
+               skate1_camera.cpp # ==== skate 1 / 2 physics ==== Skate 1's own camera (skate1_camera.hpp)
                realistic_screen.cpp # ==== Realistic Mod ==== the mod's settings window (realistic_screen.hpp)
                weather_sounds.cpp # ==== weather ==== the thunder / rain recordings (weather_sounds.hpp)
                plugin_host.cpp # ==== plugins ==== loading plugin mods (code from a .sce: plugin_host.hpp)
@@ -380,6 +381,9 @@ add_test(NAME presentation_helpers_units COMMAND skate3_presentation_helpers_tes
 add_executable(skate3_skate1_tests skate1_tests.cpp grind_core.cpp air_trajectory.cpp)
 target_link_libraries(skate3_skate1_tests PRIVATE skate3_anim_host skate3_core)
 add_test(NAME skate1_physics COMMAND skate3_skate1_tests)
+add_executable(skate3_skate1_camera_tests skate1_camera_tests.cpp skate1_camera.cpp)
+target_link_libraries(skate3_skate1_camera_tests PRIVATE skate3_anim_host skate3_assets skate3_core)
+add_test(NAME skate1_camera COMMAND skate3_skate1_camera_tests)
 # ==== exposure ==== config.ini exposure_ev: read, clamp, and the Up / Down write-back (playtest_config.hpp).
 add_executable(skate3_playtest_config_tests playtest_config_tests.cpp)
 target_compile_features(skate3_playtest_config_tests PRIVATE cxx_std_20)
@@ -690,6 +694,14 @@ if(TARGET skate3_missions)
     target_compile_options(skate3_online_places_tests PRIVATE /bigobj)
   endif()
   add_test(NAME online_places COMMAND skate3_online_places_tests)
+  # ==== walk-in doors ==== Skate 1's, Skate 2's and Skate 3's walk-in teleporters in Free Play; with the player's Skate 1 / 2 their doors
+  add_executable(skate3_old_city_doors_tests old_city_doors_tests.cpp)
+  target_link_libraries(skate3_old_city_doors_tests PRIVATE skate3_missions skate3_assets skate3_debug_viewer Xinput9_1_0)
+  target_compile_definitions(skate3_old_city_doors_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+  if(MSVC)
+    target_compile_options(skate3_old_city_doors_tests PRIVATE /bigobj)
+  endif()
+  add_test(NAME old_city_doors COMMAND skate3_old_city_doors_tests)
   if(SKATE3_GAME_DATA_DIR AND EXISTS "${SKATE3_GAME_DATA_DIR}/big/db.big")
     add_test(NAME online_places_retail COMMAND skate3_online_places_tests "${SKATE3_GAME_DATA_DIR}")
     add_test(NAME challenge_db_retail COMMAND skate3_challenge_db_check "${SKATE3_GAME_DATA_DIR}" WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")

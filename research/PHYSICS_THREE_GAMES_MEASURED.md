@@ -1,6 +1,6 @@
 # Skate 1, 2 and 3 physics: the measuring stick
 
-Session s12-refs, branch `s12-refs`, 2026-12-23. Tools: `tools/physics_refs/`. Field values: `PHYSICS_THREE_GAMES_DATA.md` (s12-data).
+Session s12-refs, branch `s12-refs`, 2026-12-23 to 2026-12-25. Tools: `tools/physics_refs/`. Field values: `PHYSICS_THREE_GAMES_DATA.md` (s12-data).
 
 Strength of a number, strongest first:
 - **GAME**: the real game's code running. **We have none.** The user chose the sources over an emulator (2026-12-23: "just look at the source
@@ -17,8 +17,9 @@ board bodies before and after the step (all 44 words), queued forces, truck targ
 the game's checksum over every body. One different bit fails it, and it names the line, the first tick and the first value.
 Exit 0 pass, 1 different, 2 could not run, 3 the user is playing. `--list` names the lines, `--only a,b` picks some.
 
-<!-- GATE RESULT -->
-Not run yet: the user was playing.
+Proof on the unchanged code (2026-12-23, `stock_gate.py --prove`): the same build run twice gives the same bits on all 21 lines (18 scripts and 3 real
+demos), and one stick value changed from full to 0.9 in one line is found, at the first tick it can act on. A line's ticks after the end of its script are
+not compared: they belong to the few frames shown in real time.
 
 ## 2. Worked out from the sources (WORKED OUT)
 
@@ -41,8 +42,10 @@ Skate 1 source.
 | push, A held 0.25 s or longer: speed asked for m/s | 4.5 | 4.5 |
 | push: most speed added in one tick m/s | 1.5 | 1.5 |
 | push: no push above m/s | 8.5 | 8.5 |
-| roll-out from 5 m/s, hands off: seconds | 25.58 | 25.58 |
-| roll-out from 5 m/s, hands off: metres | 60.78 | 60.78 |
+| rolling from the push limit: speed 3 s after the last input m/s | 8.485 | 8.485 |
+| rolling from the push limit: speed 6 s after the last input m/s | 6.997 | 6.997 |
+| rolling from the push limit: speed 10 s after the last input m/s | 5.134 | 5.134 |
+| rolling from the push limit: way in these 10 s m | 72.86 | 72.86 |
 | rolling: hands-off drag starts after s | 3 | 3 |
 | manual, balance input 0.2: board angle steered for deg | 9.6 | 9.6 |
 | manual, balance input 0.6: board angle steered for deg | 16.8 | 16.8 |
@@ -74,7 +77,8 @@ How to read it:
 - "Body centre at the top" is where the pop sends the body's centre over the ground. The rise you see is that minus the centre's height when the
   board leaves the ground, which comes from the crouch animation (OPEN for Skate 1). The curves are flat up to 9 m/s in both games.
 - The push speed is what the button asks for; the push animation decides when it arrives.
-- Roll-out is the speed model alone: the speed the game steers for, on the `smooth` surface. Wheel and joint losses come on top.
+- Rolling is the speed model alone: the speed the game steers for, on the `smooth` surface, for the 10 s until the skater brakes with his foot (all three
+  games; how hard is not worked out). The port rides 8.485, 7.016, 5.149 m/s and 72.99 m, so wheels and joints add next to nothing.
 - "Full spin input" is the animation's spin value at 1; the stick reaches it through the wind-up animation.
 - The pump line is one example with the smoothing settled, not a quarter pipe ride. In both games it sits at the cap most of the time.
 
@@ -98,15 +102,339 @@ the board's hold on the feet, the push of a grind exit on ledges, and the extra 
 
 ## 4. The same inputs, measured
 
-`tools/physics_refs/measure.py` feeds one list of raw pad inputs to CE and to the port, on the same level street of Skate 2's city, and takes the
-numbers from each trace. `--ce EXE [--set skate2]`, `--port TEST_EXE`, `--table`.
+`tools/physics_refs/measure.py` feeds one list of raw pad inputs to CE and to the port, at the same three spots of Skate 2's city (a clear level road, its
+kerb, a quarter pipe), and takes the numbers from each trace. `--ce EXE [--set skate2]`, `--port TEST_EXE`, `--table`. Easy physics, 60 ticks a second.
 
-<!-- MEASURED -->
-Not run yet: the user was playing.
+Measured 2026-12-25:
+
+| Column | Built from | Exe, sha256 starts |
+| --- | --- | --- |
+| Skate 1 set, Skate 2 set ("now") | CE `b5eac86a` = `c5a42b52` with two later rules for online play and falls | 850835e178a4 |
+| "before", both sets | CE `5f2fc43e` | c5e0ec31bab6 |
+| Skate 3 | stock CE `0e7c24f8`; no brake by itself after 10 s without input, newer builds have it | 4a674c6e6239 |
+| Port | Wispp's port 0.3.9, `dbc36a2`, its trace test | 8bc7534e8adc |
+
+- **Port**: every input 3 to 7 times (some of the shifted pushes twice), because **the port does not repeat itself**. Its runs part in the last digits while he drops
+  onto the road. Most values then stay within 0.05 %, but the quarter pipe, the carve and the ollie into the curve scatter by 1 to 20 %. CE does repeat, bit for
+  bit (3 runs on the Skate 2 set and 2 on the Skate 1 set, each made twice). So a value is held against the port's lowest and highest, never against one run.
+- Left out: port runs that began before the street was loaded (he fell through it or stood too low; `measure.py` now refuses them), and two pipe rides where he
+  hung on the 4 cm step at the start and came 10 % slower.
+
+### What matches, what is only close, what is not known
+
+**Matches** = between the port's lowest and highest, or at most 0.5 % beside them; for Skate 1 at most 1 % beside its own formula. Neither is proof of the real games
+(see the strengths at the top).
+
+| Subject | Skate 2 set against the port | Skate 1 set against its own formula |
+| --- | --- | --- |
+| Ollie, height | **matches**: 0.42 m after 2 ticks of crouch to 1.16 m from 30 ticks on, at most 0.3 % off. The fastest single tick upwards is 3 to 4 % faster after 2 ticks of crouch, 1 % after 10, and 0.2 % slower from 20 on | not known: 0.42 to 1.16 m; the rise comes out of the crouch animation |
+| Flips and shuvit | **matches**: turned 359.6, 360.2, 360.8 and 185.9 degrees, turning speeds the same; the fastest single tick upwards is 0.2 to 2.5 % slower | not known: 357.9, 360.2, 363 and 185.8 degrees, from the animations |
+| Turn in an ollie | **matches** in speed, 476 degrees a second; **only close** in angle, 275.4 against 273.8 degrees | **matches**: 502 degrees a second against 501 worked out; 285.5 degrees against 288.5 worked out for the same 45 ticks (1 % less) |
+| Pushes, one by one | **only close**: 3.17, 5.26, 7.35 against 3.05, 5.18, 7.32 m/s. Pressed 1 to 6 ticks later the set gives 3.17 four times and 3.05 twice, the port 3.05 every time. The cause is known: `SKATE2_PHYSICS.md`, "One press", where the port misses a rule of the game | not known: 1.99, 3.67, 5.24 m/s; the push animation decides |
+| Push held | **matches**: 95 % of the top speed after 2.58 s in both; top 8.50 against 8.52 m/s | **matches**: no push above 8.5 m/s, measured 8.55 |
+| Rolling out | **matches**: stops after 10.8 s and 68.3 m, like the port; 8.485, 7.015, 5.147 m/s 3, 6 and 10 s after the last input against 8.485, 6.997, 5.134 worked out | **matches**: 8.487, 7.016, 5.149 m/s against the same formula |
+| Carve | **matches** at the game's own truck tightness, 0.3: radius 3.75 against 3.74 to 3.77 m full, 14.83 against 14.78 to 14.94 m at half stick. At 0.7, Skate 3's own, he turns wider: 3.96 and 17.08 m | not known: 4.25 m full, 22.1 m half, both still at 0.7 |
+| Manual | **matches**: 14.92 degrees, held 14.55 s; wobble 1 % larger | **matches** in angle: 14.94 degrees against 15.0 worked out; wobble not known (the formula is what he steers for, the board follows with 0.60 degrees) |
+| Powerslide, 5 s | **matches**: 10.78 m against 10.70 to 10.75 m | not known: 9.96 m, from 7.3 m/s |
+| Drop of 3.2 m | **the fall matches** ("When a fall is planned", below), and so does the time in the air of 20 of 21 jumps, to the tick. A run that begins in the air ends 2 ticks earlier than in the port, 44 against 46, from 3, 6 and 9 m alike: that is how such a run starts, not how he falls | the rule matches: 44 ticks |
+| Landings across the way he rides | **matches**: six landings, 11 to 73 degrees across, at most 0.2 degrees off | **matches**: up to 71 degrees across, no fall; the formula has none below 9 m/s |
+| Kerb grind | **matches**: 50-50 for 2.05 s in both, 3.15 against 3.13 m/s lost a second; starts at 6.78 against 6.73 m/s. **Which jump locks matches** too, by the distance to the kerb where he takes off: up to 0.85 m, not from 0.97 m on, against 0.91 and 1.05 m ("Which jump finds the kerb", below) | not known: 50-50 at 0.8 and 1.1 m, 5-0 at 1.4 m, 1.33 s, 2.7 m/s lost a second |
+| Quarter pipe, rolled | **only close**: 1.33 to 1.35 m high against 1.29 to 1.32 m, gains 2.50 to 2.57 against 2.29 to 2.47 m/s; lean and board now right (below) | not known: 0.72 m, gains 1.71 m/s |
+| Quarter pipe, pumped | **only close**: 1.63 to 1.72 m high against 1.63 to 1.68 m, gains 2.89 to 3.19 against 2.89 to 3.43 m/s: three of four rides lie in the port's range | not known: 1.01 m, gains 2.52 m/s |
+| Ollie into the curve | not settled: rides on to 0.90 to 1.53 m against 1.15 to 1.40 m; both scatter (below) | not measured |
+
+**When a fall is planned** (read in the three programs, 2026-12-25). Skate 1, Skate 2, Skate 3 and all three sets here do the same. A fall starts as free fall (state 200).
+Its first tick asks the planner where the paths end, and again every 7 ticks; the answer is read before the state of the next tick is chosen, and if the best path
+ends in 0.25 s or later (`MinTimeForTrajectoryToBeValid`, the same in all three) the fall goes on as a planned one (201). A path that hits nothing counts as -1 s.
+
+| | Skate 1 | Skate 2 | Skate 3 |
+| --- | --- | --- | --- |
+| Asks in the free fall, every 7 ticks | 826889D0 | 82B5B878 | 82D346C0 |
+| Is there an answer, is it late enough | 82695008 | 82B8D120 | 82D68800 |
+| Stored for the choice of the state | 8262FEE0, bit 0x1000 | 82BBD764, bit 0x400 | 82DB56A0, bit 0x400 |
+| 200 to 201 on that bit | 8269D020 | 82BA2178 | 82D8ADE8 |
+
+The port has the same rule. In the middle of its runs it goes from 200 to 201 after 1 tick at most, as CE does. Only a run that begins in the air plans later, after 8 or
+15 ticks: two such runs are equal bit for bit for 8 ticks, and then the same question is answered in one and not in the other. So the answer hangs on something outside
+the script; INFERRED: its street is still loading. **The 2 ticks do not come from that**: planned after 8 ticks he stands at tick 48, after 15 at tick 47, CE at 45.
+Nor from the height (first tick on the ground; both programs let him fall over from 9 m and neither does from 6):
+
+| Dropped from | 3 m | 6 m | 9 m |
+| --- | --- | --- | --- |
+| Skate 2 set | 45 | 64 | 79, falls over |
+| Port | 47 or 48 | 66 | 81, falls over |
+
+So the two programs start such a run differently, by 2 ticks; which part of the start does it is not known. No jump is touched by it: of 21 ollies, flips and turned
+landings 20 last equally long in both, and the one into the curve 35 against 34 ticks.
+
+**Which jump finds the kerb** (2026-12-25, started 0.5 to 1.7 m beside it, 0.9 to 1.6 m in steps of 0.1; the port three times each, always the same answer). By the place
+where he starts the two look different: the set locks from 0.5 to 0.9 m and at 1.4 m, the port from 0.5 to 1.2 m. By the place where he takes off one border, between 0.91 and 0.97 m, fits both:
+
+| Metres from the kerb at the take-off | the farthest that locks | the nearest that does not |
+| --- | --- | --- |
+| Skate 2 set | 0.85 | 0.97 |
+| Port | 0.91 | 1.05 |
+
+What differs is the way there. After the drop at the start of the run the port's skater stands 0.5 degrees towards the kerb and is 0.25 to 0.35 m closer after three pushes, ours
+stands 0.2 degrees away from it and ends between 0.02 m farther and 0.08 m closer. The lock at 1.4 m is no scatter either: there he turns 1.5 degrees on the spot before the first push (OPEN below), so he
+takes off 0.83 m from the kerb. A jump that will lock is steered at the take-off, in both programs: started 0.9 m or more beside it, it leaves
+the ground with 1.1 to 1.45 m/s towards the kerb, the others with 0.35 to 0.46.
+
+**Truck tightness** is the player's own setting in all three games (Create-A-Skater, 0 to 1). Only the value it starts with differs. Since 2026-12-25 the Skate 1 and
+Skate 2 sets have their own trucks and wheels in Edit Skater > Other Physics, which start at these values (section 4: the Skate 2 carve at 0.3, the Skate 1 carve still at 0.7):
+
+| | Skate 1 | Skate 2 | Skate 3 |
+| --- | --- | --- | --- |
+| A new skater, a player's entry after a reset | 0.3 (823195A0; the new skater from the source, `be_cac.cpp`) | 0.3 (8249AC1C, 8246B8F4) | 0.7 (8253D4BC) |
+| The player's value goes to the physics | 8241557C | 823866B8 | 82593988 |
+| A skater the game steers | 0.3 (824155B8) | 0.3 (823866F4) | 0.7 (82593640) |
+
+Wheel hardness starts at 0.7 in all three.
+
+No falls: none of the landings, pipe rides or manuals ends in one, in any column, before or after.
+
+### The quarter pipe after row 49 (`SKATE2_PHYSICS.md`)
+
+Row 49 (the body's place turned with the skater, not with the board) does what it should. Degrees from upright by ticks after the foot of the wall, one pumped ride each:
+
+| Tick | 6 | 10 | 16 | 20 | 24 | 32 | 40 | 48 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| skater, before | 1.6 | 2.4 | 5.7 | 10.8 | 21.6 | 40.8 | 54.3 | 64.3 |
+| skater, now | 2.2 | 5.1 | 11.8 | 19.0 | 25.7 | 37.0 | 48.9 | 55.7 |
+| skater, port (one ride) | 1.8 | 4.4 | 12.8 | 20.7 | 27.1 | 37.8 | 48.0 | 55.6 |
+
+One ride is not enough here: from starts 1 cm apart the pumped height of the same exe changes by up to 9 cm. So before, now and the port each rode from four starts 1 cm
+apart, and where he reached the wall some ticks sooner (he rolls off a small step at the start) the crouch was let go as many ticks sooner:
+
+| On four starts | Before | Now | Port |
+| --- | --- | --- | --- |
+| board against the port's on the way up, rolled: degrees off at most | 9.3 to 10.2 | 0.8 to 1.6 | |
+| the same, pumped | 7.0 to 9.9 | 1.6 to 2.3 | |
+| back axle further off the wall than the port's, at most, rolled | 73 to 77 mm | 3 to 10 mm | |
+| the same, pumped | 52 to 68 mm | 6 to 21 mm | |
+| highest point, rolled | 1.34 to 1.37 m | 1.33 to 1.35 m | 1.29 to 1.32 m |
+| gain, rolled | 2.47 to 2.51 m/s | 2.50 to 2.57 m/s | 2.29 to 2.47 m/s |
+| highest point, pumped | 1.67 to 1.70 m | 1.63 to 1.72 m | 1.63 to 1.68 m |
+| gain, pumped | 3.11 to 3.36 m/s | 2.89 to 3.19 m/s | 2.89 to 3.43 m/s |
+
+So row 49 puts the skater and the board right, but the height hardly moves: rolled he still comes 2 to 6 cm higher than in the port, pumped the two ranges overlap. The
+"1.53 m against 1.43 m" of earlier notes came from another release of the crouch and one ride each. What is left of the rolled height is OPEN.
+
+### Landings and the board's own offset (Skate 2 set)
+
+`--board-offset-trace`: after an ollie the game's landing offset lifts the animated board straight up, by 19 to 29 cm at its most (2 to 7 ticks after touchdown), over 1 cm for 11 to 17
+ticks; 37 cm for 27 ticks after the 3.2 m drop, 1 to 4 cm for 2 or 3 ticks when he leaves a grind or a wall. On the ground it never turns the board (0.00
+degrees); on a grind it lifts 20 to 21 cm for 38 ticks and turns it by 5 to 6 degrees. CE leaves this offset
+out of the next reckoning (the `shortcut:` beside `record_com_to_deck` in `graph_skater.cpp`). It is larger than the 1 cm that s12-skate2 set as its limit, so the ten
+ticks after touchdown were compared with the port:
+- On flat ground ours and the port stay together: 19 landings touch down in the same tick, and the board's height differs by at most 1.1 mm and its tilt by at
+  most 0.8 degrees. The one exception is the full spin (6.6 mm, 2.8 degrees in the first ticks), and there the two boards already come down 4 cm apart; two ticks
+  later they are within 0.3 degrees again. So nothing on flat ground asks for the offset.
+- In the curve of the pipe nothing can be said: an ollie that comes down there rides on to 0.90 to 1.53 m in ours (pop at 5 different ticks) and to 1.15 to 1.40 m in the
+  port (pop at 3 ticks, 7 runs). Both scatter too much for one ride to prove a fault.
+
+### What moved since 5f2fc43e
+
+- Skate 2 set: 13 of 162 values by more than 0.1 %, six of them on the quarter pipe. Pushes, ollies, flips, spin, manual, grinds and falls did not move.
+- Skate 1 set: 56 of 162 values, nearly all by under 1 %. Every run parts from the old one in tick 1, while he drops onto the road, which fits rows 101 to 103 of
+  `SKATE1_PHYSICS.md` (how the ground is found); which row moves which value was not taken apart. The larger ones: ollie after 2 ticks of crouch 0.413 to 0.421 m,
+  kickflip 1.154 to 1.164 m, pipe rolled 0.729 to 0.716 m (gain 1.93 to 1.71 m/s), pumped 0.956 to 1.008 m, the ollie turned for 26 ticks comes down one tick later and
+  so at 11 degrees instead of 17. The pipe values are one ride each, and one ride moves by centimetres with its start (see the Skate 2 set above), so they prove no change.
+
+### Every value
+
+One ride of the sets against the port's lowest and highest; for the quarter pipe the four starts above count, not these rows. "inside" = within the port's range.
+A dash = the run has no such value (he does not lock onto the kerb, or the run was not made). "locks" 1 = yes; states 401 = 50-50, 403 = 5-0.
+The carve of the Skate 2 set is ridden at truck tightness 0.3, as the port's (2026-12-25, later; same exe, a saved goofy skater with that one value). At 0.7 it gives radius 3.958 and 17.08 m,
+turn 103.1 and 24.4 degrees a second, bit for bit the ride without a saved skater. The Skate 1 and Skate 3 columns are at 0.7.
+Reading aid: the Skate 1 set rolls slower into the pipe and the powerslide because its pushes are slower, so those rows are not the same ride at another physics.
+
+| Input | Skate 1 set | Skate 2 set | Port (Skate 2), lowest to highest | Skate 2 set against the port | Skate 3 |
+| --- | --- | --- | --- | --- | --- |
+| standing ollie, crouch 2: rise m | 0.4213 | 0.4196 | 0.4183 | +0.3 % | 0.8003 |
+| standing ollie, crouch 2: up speed m/s | 2.257 | 2.121 | 2.038 | +4.1 % | 3.576 |
+| standing ollie, crouch 2: air ticks | 29 | 29 | 29 | inside | 45 |
+| standing ollie, crouch 10: rise m | 0.8731 | 0.8744 | 0.8737 | +0.1 % | 1.012 |
+| standing ollie, crouch 10: up speed m/s | 3.724 | 3.69 | 3.652 | +1.0 % | 4.149 |
+| standing ollie, crouch 10: air ticks | 39 | 39 | 39 | inside | 44 |
+| standing ollie, crouch 20: rise m | 1.154 | 1.156 | 1.156 | inside | 1.156 |
+| standing ollie, crouch 20: up speed m/s | 5.027 | 4.967 | 4.977 | -0.2 % | 4.966 |
+| standing ollie, crouch 20: air ticks | 45 | 45 | 45 | inside | 45 |
+| standing ollie, crouch 30: rise m | 1.158 | 1.158 | 1.159 | inside | 1.158 |
+| standing ollie, crouch 30: up speed m/s | 5.108 | 5.048 | 5.058 to 5.059 | -0.2 % | 5.048 |
+| standing ollie, crouch 30: air ticks | 45 | 45 | 45 | inside | 45 |
+| standing ollie, crouch 45: rise m | 1.159 | 1.16 | 1.16 | inside | 1.16 |
+| standing ollie, crouch 45: up speed m/s | 5.112 | 5.052 | 5.062 | -0.2 % | 5.052 |
+| standing ollie, crouch 45: air ticks | 45 | 45 | 45 | inside | 45 |
+| standing ollie, crouch 60: rise m | 1.159 | 1.16 | 1.16 | inside | 1.16 |
+| standing ollie, crouch 60: up speed m/s | 5.113 | 5.052 | 5.062 | -0.2 % | 5.051 |
+| standing ollie, crouch 60: air ticks | 45 | 45 | 45 | inside | 45 |
+| rolling ollie, crouch 2: rise m | 0.4232 | 0.4192 | 0.4179 | +0.3 % | 0.7998 |
+| rolling ollie, crouch 2: up speed m/s | 2.29 | 2.107 | 2.047 | +3.0 % | 3.563 |
+| rolling ollie, crouch 2: air ticks | 29 | 28 | 28 | inside | 44 |
+| rolling ollie, crouch 30: rise m | 1.159 | 1.158 | 1.158 | -0.1 % | 1.159 |
+| rolling ollie, crouch 30: up speed m/s | 5.106 | 5.042 | 5.054 | -0.2 % | 5.047 |
+| rolling ollie, crouch 30: air ticks | 44 | 43 | 43 | inside | 43 |
+| rolling ollie, crouch 60: rise m | 1.16 | 1.159 | 1.16 | inside | 1.16 |
+| rolling ollie, crouch 60: up speed m/s | 5.111 | 5.048 | 5.06 | -0.2 % | 5.053 |
+| rolling ollie, crouch 60: air ticks | 44 | 43 | 43 | inside | 43 |
+| Kickflip: rise m | 1.164 | 1.153 | 1.153 | inside | 1.152 |
+| Kickflip: up speed m/s | 3.865 | 3.842 | 3.941 | -2.5 % | 3.842 |
+| Kickflip: air ticks | 44 | 43 | 43 | inside | 43 |
+| Kickflip: ticks from the flick to the air | 14 | 14 | 14 | inside | 14 |
+| Kickflip: flip turned deg | 357.9 | 359.6 | 359.6 | inside | 359.6 |
+| Kickflip: flip rate deg/s (5 to 95 %) | 891.4 | 896.4 | 896.4 | inside | 896.4 |
+| Kickflip: flip caught, ticks after the flick | 36 | 36 | 36 | inside | 36 |
+| Heelflip: rise m | 1.132 | 1.132 | 1.132 | inside | 1.134 |
+| Heelflip: up speed m/s | 4.556 | 4.545 | 4.562 to 4.563 | -0.4 % | 4.545 |
+| Heelflip: air ticks | 44 | 44 | 44 | inside | 44 |
+| Heelflip: ticks from the flick to the air | 14 | 14 | 14 | inside | 14 |
+| Heelflip: flip turned deg | 360.2 | 360.2 | 360.2 | inside | 360.2 |
+| Heelflip: flip rate deg/s (5 to 95 %) | 871.9 | 882.4 | 882.3 to 882.4 | inside | 882.3 |
+| Heelflip: flip caught, ticks after the flick | 38 | 37 | 37 | inside | 37 |
+| PopShuvit: rise m | 1.139 | 1.146 | 1.145 | inside | 1.147 |
+| PopShuvit: up speed m/s | 4.562 | 4.438 | 4.526 | -2.0 % | 4.441 |
+| PopShuvit: air ticks | 46 | 46 | 46 | inside | 46 |
+| PopShuvit: ticks from the flick to the air | 15 | 15 | 15 | inside | 15 |
+| PopShuvit: shuvit turned deg | 185.8 | 185.9 | 185.9 to 186 | inside | 185.9 |
+| PopShuvit: shuvit rate deg/s (5 to 95 %) | 491.4 | 487 | 486.9 to 487 | inside | 487 |
+| PopShuvit: shuvit caught, ticks after the flick | 34 | 34 | 34 | inside | 34 |
+| 360Flip: rise m | 1.059 | 1.049 | 1.05 | inside | 1.052 |
+| 360Flip: up speed m/s | 3.429 | 3.601 | 3.607 to 3.611 | -0.2 % | 3.613 |
+| 360Flip: air ticks | 45 | 44 | 44 | inside | 44 |
+| 360Flip: ticks from the flick to the air | 16 | 16 | 16 | inside | 16 |
+| 360Flip: flip turned deg | 363 | 360.8 | 360.8 | inside | 360.8 |
+| 360Flip: flip rate deg/s (5 to 95 %) | 837.3 | 857.1 | 857 | inside | 857.1 |
+| 360Flip: flip caught, ticks after the flick | 44 | 43 | 43 | inside | 43 |
+| 360Flip: shuvit turned deg | 358.2 | 358.5 | 358.5 | inside | 358.5 |
+| 360Flip: shuvit rate deg/s (5 to 95 %) | 639.9 | 638.7 | 638.6 to 638.7 | inside | 638.6 |
+| 360Flip: shuvit caught, ticks after the flick | 45 | 44 | 44 | inside | 44 |
+| speed after push 1 m/s | 1.995 | 3.174 | 3.049 to 3.05 | +4.1 % | 2.971 |
+| speed after push 2 m/s | 3.669 | 5.26 | 5.181 to 5.183 | +1.5 % | 5.172 |
+| speed after push 3 m/s | 5.244 | 7.352 | 7.317 to 7.319 | +0.4 % | 7.366 |
+| speed after push 4 m/s | 7.314 | 8.502 | 8.5 to 8.501 | inside | 8.501 |
+| speed after push 5 m/s | 8.502 | 8.502 | 8.501 | inside | 8.504 |
+| roll-out: speed at start m/s | 8.498 | 8.497 | 8.497 to 8.498 | inside | 8.502 |
+| roll-out: speed after 5 s m/s | 6.983 | 6.983 | 6.984 | inside | 6.987 |
+| roll-out: speed after 10 s m/s | 1.576 | 1.577 | 1.577 to 1.578 | -0.1 % | 4.693 |
+| roll-out: speed after 20 s m/s | 0 | 0 | 0 | inside | 1.887 |
+| roll-out: seconds to stop | 10.77 | 10.77 | 10.75 to 10.77 | inside | 31.78 |
+| roll-out: metres | 68.3 | 68.29 | 68.3 | inside | 111.3 |
+| one push, 1 ticks later: speed m/s | 1.994 | 3.175 | 3.046 | +4.2 % | - |
+| one push, 2 ticks later: speed m/s | 1.993 | 3.174 | 3.049 | +4.1 % | - |
+| one push, 3 ticks later: speed m/s | 1.994 | 3.174 | 3.05 | +4.1 % | - |
+| one push, 4 ticks later: speed m/s | 1.995 | 3.048 | 3.048 to 3.049 | inside | - |
+| one push, 5 ticks later: speed m/s | 1.995 | 3.173 | 3.05 | +4.0 % | - |
+| one push, 6 ticks later: speed m/s | 1.995 | 3.05 | 3.049 | inside | - |
+| top speed, push held m/s | 8.554 | 8.504 | 8.522 | -0.2 % | 8.511 |
+| push held: seconds to 95 % | 1.633 | 2.583 | 2.583 | inside | 1.633 |
+| carve-full: speed m/s | 5.779 | 7.091 | 7.086 to 7.088 | +0.1 % | 7.172 |
+| carve-full: radius m | 4.253 | 3.748 | 3.736 to 3.765 | inside | 4.064 |
+| carve-full: turn deg/s | 77.85 | 108.4 | 107.9 to 108.7 | inside | 101.1 |
+| carve-half: speed m/s | 5.893 | 7.272 | 7.267 to 7.269 | +0.0 % | 7.331 |
+| carve-half: radius m | 22.08 | 14.83 | 14.78 to 14.94 | inside | 17.05 |
+| carve-half: turn deg/s | 15.29 | 28.1 | 27.88 to 28.19 | inside | 24.64 |
+| spin ollie: rise m | 1.103 | 1.1 | 1.1 | inside | 1.101 |
+| spin ollie: up speed m/s | 5.011 | 4.949 | 4.959 | -0.2 % | 4.952 |
+| spin ollie: air ticks | 45 | 44 | 44 | inside | 44 |
+| spin: turned in the air deg | 285.5 | 275.4 | 273.8 | +0.6 % | 279.2 |
+| spin: peak rate deg/s (over 5 ticks) | 502.2 | 476.2 | 476.3 | inside | 478.3 |
+| manual: ticks to lift | 25 | 27 | 27 | inside | 28 |
+| manual: held s | 14.58 | 14.55 | 14.55 | inside | 14.53 |
+| manual: angle deg | 14.94 | 14.92 | 14.92 | inside | 14.93 |
+| manual: wobble deg (rms) | 0.597 | 0.7657 | 0.7582 to 0.7589 | +0.9 % | 0.7651 |
+| manual: bailed | 0 | 0 | 0 | inside | 0 |
+| powerslide: speed at start m/s | 7.313 | 8.5 | 8.497 to 8.498 | inside | 8.498 |
+| powerslide: metres, not stopped | 9.958 | 10.78 | 10.7 to 10.75 | +0.3 % | 11.22 |
+| powerslide: seconds | 5 | 5 | 5 | inside | 5 |
+| drop: height m | 3.212 | 3.211 | 3.206 | +0.2 % | 3.211 |
+| drop: ticks to the ground | 44 | 44 | 46 | -4.3 % | 44 |
+| drop: fastest fall m/s | 10.33 | 10.33 | 10.54 | -2.0 % | 10.33 |
+| drop: lowest under rest m | 0.02087 | 0.009548 | 0.02159 | -55.8 % | 0.009392 |
+| land-4: rise m | 1.154 | 1.146 | 1.146 | -0.1 % | 1.149 |
+| land-4: up speed m/s | 4.982 | 4.865 | 4.876 to 4.877 | -0.2 % | 4.872 |
+| land-4: air ticks | 44 | 43 | 43 | inside | 43 |
+| land-4: deck off the travel line at landing deg | 2.521 | 72.85 | 72.81 to 72.82 | inside | 71.72 |
+| land-4: bailed | 0 | 0 | 0 | inside | 0 |
+| land-8: rise m | 1.15 | 1.14 | 1.141 | -0.1 % | 1.143 |
+| land-8: up speed m/s | 4.991 | 4.874 | 4.886 to 4.887 | -0.2 % | 4.882 |
+| land-8: air ticks | 44 | 43 | 43 | inside | 43 |
+| land-8: deck off the travel line at landing deg | 4.086 | 43.07 | 43 to 43.1 | inside | 43.69 |
+| land-8: bailed | 0 | 0 | 0 | inside | 0 |
+| land-12: rise m | 1.143 | 1.133 | 1.133 | -0.1 % | 1.136 |
+| land-12: up speed m/s | 4.991 | 4.874 | 4.886 to 4.887 | -0.2 % | 4.882 |
+| land-12: air ticks | 44 | 43 | 43 | inside | 43 |
+| land-12: deck off the travel line at landing deg | 25.65 | 15.96 | 15.56 to 15.87 | +0.5 % | 18.35 |
+| land-12: bailed | 0 | 0 | 0 | inside | 0 |
+| land-16: rise m | 1.133 | 1.121 | 1.122 | inside | 1.123 |
+| land-16: up speed m/s | 4.991 | 4.874 | 4.886 | -0.2 % | 4.882 |
+| land-16: air ticks | 44 | 43 | 43 | inside | 43 |
+| land-16: deck off the travel line at landing deg | 71.1 | 10.95 | 10.81 | +1.2 % | 11.66 |
+| land-16: bailed | 0 | 0 | 0 | inside | 0 |
+| land-20: rise m | 1.117 | 1.104 | 1.104 | inside | 1.106 |
+| land-20: up speed m/s | 4.991 | 4.874 | 4.886 to 4.887 | -0.2 % | 4.882 |
+| land-20: air ticks | 44 | 43 | 43 | inside | 43 |
+| land-20: deck off the travel line at landing deg | 60.33 | 32.12 | 32.05 to 32.06 | +0.2 % | 35.91 |
+| land-20: bailed | 0 | 0 | 0 | inside | 0 |
+| land-26: rise m | 1.102 | 1.093 | 1.093 | -0.1 % | 1.095 |
+| land-26: up speed m/s | 4.991 | 4.874 | 4.886 | -0.2 % | 4.882 |
+| land-26: air ticks | 45 | 44 | 44 | inside | 44 |
+| land-26: deck off the travel line at landing deg | 11.14 | 42.61 | 42.44 | +0.4 % | 46.11 |
+| land-26: bailed | 0 | 0 | 0 | inside | 0 |
+| grind, kerb 0.5 m aside: locks | 0 | 1 | 1 | inside | 1 |
+| grind, kerb 0.5 m aside: state it locks in | - | 401 | 401 | inside | 401 |
+| grind, kerb 0.5 m aside: speed at start m/s | - | 6.778 | 6.728 | +0.7 % | 6.828 |
+| grind, kerb 0.5 m aside: speed at end m/s | - | 0.3291 | 0.3121 | +5.4 % | 0.319 |
+| grind, kerb 0.5 m aside: seconds | - | 2.05 | 2.05 | inside | 2.05 |
+| grind, kerb 0.5 m aside: speed loss m/s per second | - | 3.146 | 3.13 | +0.5 % | 3.175 |
+| grind, kerb 0.8 m aside: locks | 1 | 1 | 1 | inside | 1 |
+| grind, kerb 0.8 m aside: state it locks in | 401 | 401 | 401 | inside | 403 |
+| grind, kerb 0.8 m aside: speed at start m/s | 4.727 | 6.78 | 6.741 | +0.6 % | 6.821 |
+| grind, kerb 0.8 m aside: speed at end m/s | 1.153 | 0.3291 | 0.315 | +4.5 % | 0.3186 |
+| grind, kerb 0.8 m aside: seconds | 1.333 | 2.05 | 2.05 | inside | 2.067 |
+| grind, kerb 0.8 m aside: speed loss m/s per second | 2.68 | 3.147 | 3.135 | +0.4 % | 3.146 |
+| grind, kerb 1.1 m aside: locks | 1 | 0 | 1 | -100.0 % | 0 |
+| grind, kerb 1.1 m aside: state it locks in | 401 | - | 401 | not both | - |
+| grind, kerb 1.1 m aside: speed at start m/s | 4.717 | - | 6.76 | not both | - |
+| grind, kerb 1.1 m aside: speed at end m/s | 1.155 | - | 0.3213 | not both | - |
+| grind, kerb 1.1 m aside: seconds | 1.333 | - | 2.05 | not both | - |
+| grind, kerb 1.1 m aside: speed loss m/s per second | 2.672 | - | 3.141 | not both | - |
+| grind, kerb 1.4 m aside: locks | 1 | 1 | 0 | +1 | 0 |
+| grind, kerb 1.4 m aside: state it locks in | 403 | 403 | - | not both | - |
+| grind, kerb 1.4 m aside: speed at start m/s | 4.687 | 6.767 | - | not both | - |
+| grind, kerb 1.4 m aside: speed at end m/s | 1.104 | 0.3226 | - | not both | - |
+| grind, kerb 1.4 m aside: seconds | 1.317 | 2.05 | - | not both | - |
+| grind, kerb 1.4 m aside: speed loss m/s per second | 2.721 | 3.144 | - | not both | - |
+| grind, kerb 1.7 m aside: locks | 0 | 0 | 0 | inside | 0 |
+| pipe, rolled: comes back down | 1 | 1 | 1 | inside | 1 |
+| pipe, rolled: speed on the flat before m/s | 4.056 | 5.161 | 5.166 to 5.176 | -0.1 % | 5.167 |
+| pipe, rolled: speed on the flat after m/s | 5.762 | 7.734 | 7.513 to 7.648 | +1.1 % | 9.085 |
+| pipe, rolled: gain m/s | 1.706 | 2.573 | 2.348 to 2.472 | +4.1 % | 3.918 |
+| pipe, rolled: highest over the flat m | 0.7159 | 1.333 | 1.297 to 1.317 | +1.2 % | 1.344 |
+| pipe, rolled: bailed | 0 | 0 | 0 | inside | 0 |
+| land-pipe: rise m | - | 0.9977 | 0.9776 to 0.9777 | +2.0 % | 0.9785 |
+| land-pipe: up speed m/s | - | 4.474 | 4.416 | +1.3 % | 4.409 |
+| land-pipe: air ticks | - | 35 | 34 | +2.9 % | 34 |
+| land-pipe: deck off the travel line at landing deg | - | 4.095 | 2.355 to 3.548 | +15.4 % | 2.152 |
+| land-pipe: bailed | - | 0 | 0 | inside | 0 |
+| pipe, pumped: comes back down | 1 | 1 | 1 | inside | 1 |
+| pipe, pumped: speed on the flat before m/s | 4.055 | 5.161 | 5.166 to 5.176 | -0.1 % | 5.167 |
+| pipe, pumped: speed on the flat after m/s | 6.572 | 8.053 | 8.121 to 8.593 | -0.8 % | 10.01 |
+| pipe, pumped: gain m/s | 2.517 | 2.892 | 2.956 to 3.426 | -2.2 % | 4.842 |
+| pipe, pumped: highest over the flat m | 1.008 | 1.63 | 1.645 to 1.668 | -0.9 % | 2.072 |
+| pipe, pumped: bailed | 0 | 0 | 0 | inside | 0 |
 
 ## 5. OPEN
 
 - Every number of the real Skate 1 and Skate 2 running (GAME). Footage or a console / emulator run would settle them.
-- Skate 1: rise of an ollie in metres, flip speed and catch time, how long a manual can be held, powerslide stopping distance, and how the crouch
-  time becomes the pop's strength. They come out of animations, state graphs and rigid bodies that the 60 % source cannot run.
+- Skate 1: whether the measured ollie rise, flips, manual time and powerslide are those of the game. They come out of animations, state graphs and rigid
+  bodies that the 60 % source cannot run, so there is nothing to hold the numbers of section 4 against.
 - Grind speed loss in m/s: the force is known, the mass that it slows is not worked out.
+- Skate 2 set against the port: the rest of the quarter pipe's height, the 0.05 m/s at the start of a grind, and the 2 ticks of a run that begins in the air.
+- The Skate 1 set's carve at Skate 1's own truck tightness (0.3): not run, the table has it at 0.7.
+- **The ordinary push.** The skater of all these runs is goofy (no saved skater), and A makes him push with his front foot (the `MONGO` clips), in the port as here. A regular
+  skater pushes with the back foot and other clips: seen by chance on the Skate 2 set, 2.15, 3.01 and 3.77 m/s after push 1, 2 and 3 instead of 3.05, 5.17 and 7.30. Not held
+  against the port or stock yet, so whether that is right is not known.
+- On the Skate 1 and Skate 2 sets a skater who stands still can start to turn on the spot: seen at one of the kerb starts (x 571.44, z 335), 1.6 degrees a second
+  from tick 155 on the Skate 2 set, 0.2 from the start on the Skate 1 set. Stock and the port stand still there.
+- Not measured at all: falls, footplants, reverts, wall rides, stairs, riding fakie, hits by other skaters, online, other maps, and a player's hand on it.

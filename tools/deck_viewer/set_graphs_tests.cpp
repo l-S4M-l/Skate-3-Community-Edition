@@ -7,6 +7,7 @@
 #include "skate1_ground.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstdio>
@@ -44,6 +45,18 @@ std::optional<float> number(const graph::LoadedGraph& g, std::string_view path, 
             if (const auto& op = g.binding.operations[id]; op.name == name)
                 if (const auto* a = graph::Attributes(g.source.elements[op.element].attributes).get(key)) return std::bit_cast<float>(a->float_bits);
     return std::nullopt;
+}
+// How many transitions lead from a state on the board (riding, tricks, falls, the way back after one) to one off it.
+int ways_off_the_board(const graph::LoadedGraph& g) {
+    const auto on_foot = [&](std::size_t at) {
+        std::string path;
+        for (std::optional<std::size_t> s = at; g.binding.states[*s].parent; s = g.binding.states[*s].parent) path = g.binding.states[*s].name + "." + path;
+        return std::ranges::any_of(std::array{"Mount.", "Dismount.", "OffBoard.", "DebugAnimations.", "OnBoardGeneral.T"}, [&](const char* off) { return path.starts_with(off); });
+    };
+    return static_cast<int>(std::ranges::count_if(g.binding.transitions, [&](const auto& t) {
+        // The action graph's OnBoardGeneral only follows the physics, which has already left the board.
+        return t.target && t.enabled && !on_foot(t.owner) && g.binding.states[t.owner].name != "OnBoardGeneral" && on_foot(*t.target);
+    }));
 }
 // The action states ("Action.OnBoardGeneral.OnBoard...") a skater rolling at 8 m/s without input is in, `idle` seconds after his last one. The tick's
 // producers stand at their resets, as in animation/host/tests/skater_animation_smoke.cpp.
@@ -193,6 +206,8 @@ int main(int argc, char** argv) {
             const auto skate1 = viewer::load_set_graphs(PhysicsSet::skate1, root);
             for (const char* gone : {"OnBoard.DarkSlideTrick", "OnBoard.InAir.DarkLateflip", "OnBoard.OnGroundDark"}) check(!state(skate1.motion, gone), gone);
             check(state(skate1.motion, "WipeOut").has_value(), "Skate 1 falls in Skate 3's state");
+            check(ways_off_the_board(skate1.motion) == 0 && ways_off_the_board(skate1.action) == 0, "Skate 1's skater cannot leave his board");
+            check(ways_off_the_board(skate2.motion) > 0 && ways_off_the_board(skate2.action) > 0, "Skate 2's can");
             check(number(skate1.motion, "WipeOut", "Wipeout", "blendLean") == 0.075f, "and follows the body as fast as its own");
             for (const auto& name : unknown(skate1))
                 if (std::ranges::find(before, name) == before.end()) {

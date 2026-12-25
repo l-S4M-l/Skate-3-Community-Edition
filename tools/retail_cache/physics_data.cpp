@@ -47,13 +47,15 @@ constexpr const char* kClasses[]{"anim_carving", "anim_handplant", "anim_motion"
     "physics_speed_wobble", "physics_state_boneless", "physics_state_offboard", "physics_state_offboard_air",
     "physics_state_offboard_jump", "physics_state_offboard_pushing", "physics_state_skitching", "physics_steering", "physics_surfaces",
     "physics_trajectory", "physics_wipeout", "physics_wipeout_control", "physics_world", "physicsdeck", "physicstrucks",
-    "physicstrucks_drives", "physicswheels", "recognizer", "skater_breadcrumbs", "slowmotion_controller", "state_controller"};
+    "physicstrucks_drives", "physicswheels", "recognizer", "skater_breadcrumbs", "slowmotion_controller", "state_controller",
+    "scoring2_general", "scoring2_states", "scoring_trick"};
 constexpr const char* kCameraClasses[]{"camera_shots", "camera", "camera_tracker", "camera_lag_profile", "camera_compass",
     "camera_positioner", "camera_droppredictor", "camera_shake"};
 
 constexpr const char *kOffBoard = "Skate 1 never leaves the board", *kNotRead = "nothing in CE reads it", *kCloth = "cloth, not skating",
     *kBailControl = "the stick in a bail is Skate 3's; the older logic leaves it off",
     *kLip = "Skate 1 has no hand plants, foot plants or bonelesses", *kSkitch = "Skate 1's physics has no skitching state",
+    *kNoScore = "Skate 1's scorer has no such thing (src/scoring.cpp)", *kGuide = "the trick guide and menus, not the score",
     *kHippy = "Skate 1 has no hippy jump", *kNoFactor = "S1 CheckForGroundWipeout / CheckForAirWipeout: only the skater and flip factors";
 constexpr bool S2 = true, S1 = true, no = false;
 constexpr Decision kDecisions[]{
@@ -147,6 +149,12 @@ constexpr Decision kDecisions[]{
     {S2, no, "camera_tracker", "Hash_E2D9D0FAAB8CB7F3", Take::keep, nullptr, kNotRead},
     {S2, no, "camera_tracker", "FastAccelerationClampMax", Take::keep, nullptr, kNotRead},
 
+    // ---- the score (SKATE1_PHYSICS.md / SKATE2_PHYSICS.md, "Scoring")
+    {S2, S1, "scoring2_states", "AirToCleanLandingPointScale", Take::one, nullptr, "S1 827A3508, S2 82BAFCA0: no factor for a clean landing"},
+    {S2, S1, "scoring_trick", "+", Take::keep, nullptr, "past the end of the older game's trick table, never scored"},
+    {S2, no, "scoring_trick", "Hash_227643980ACFAEA6", Take::keep, nullptr, kNotRead},
+    {S2, no, "scoring_trick", "Hash_79C3B974BE9C1E20", Take::keep, nullptr, kNotRead},
+    {S2, no, "scoring_trick", "Hash_F53ACA6D07A92115", Take::keep, nullptr, kNotRead},
     // ---- Skate 1 only: what the game does not have
     {no, S1, "physics_biped", "*", Take::keep, nullptr, kOffBoard},
     {no, S1, "physics_state_offboard", "*", Take::keep, nullptr, kOffBoard},
@@ -202,6 +210,33 @@ constexpr Decision kDecisions[]{
     {no, S1, "physics_wipeout", "Wipeout_OB_Air_SkelMaxDisp", Take::keep, nullptr, kOffBoard},
     {no, S1, "physics_wipeout", "Wipeout_OB_Air_SkelMaxContact", Take::keep, nullptr, kOffBoard},
     {no, S1, "physics_wipeout", "Wipeout_OB_Air_MinSpeed", Take::keep, nullptr, kOffBoard},
+    {no, S1, "scoring2_general", "Hash_29393DF3CCC7DD23", Take::keep, nullptr, kNoScore}, {no, S1, "scoring2_general", "Hash_420081C3A296242D", Take::keep, nullptr, kNoScore},
+    {no, S1, "scoring2_general", "Hash_5B1D5B4F677CAE0D", Take::keep, nullptr, kNoScore}, {no, S1, "scoring2_general", "Hash_63FEBE7C89F629D0", Take::keep, nullptr, kNoScore},
+    {no, S1, "scoring2_general", "Hash_9739773F95059C11", Take::keep, nullptr, kNoScore}, {no, S1, "scoring2_general", "Hash_B19D46D63A0E40B6", Take::keep, nullptr, kNoScore},
+    {no, S1, "scoring2_general", "Hash_BFA1EF35275B3327", Take::keep, nullptr, kNoScore}, {no, S1, "scoring2_general", "Hash_D588009EC03AA21A", Take::keep, nullptr, kNoScore},
+    {no, S1, "scoring2_general", "Hash_DBCBF5C18A92F66C", Take::keep, nullptr, kNoScore}, {no, S1, "scoring2_general", "Hash_E4F1A7B85E6528E3", Take::keep, nullptr, kNoScore},
+    {no, S1, "scoring2_general", "Hash_ED96AA62C183874E", Take::keep, nullptr, kNoScore}, {no, S1, "scoring2_general", "Hash_FBFCD022A138FD8D", Take::keep, nullptr, kNoScore},
+    {no, S1, "scoring2_states", "Hash_004A238881254FB5", Take::keep, nullptr, kNoScore}, {no, S1, "scoring2_states", "HandplantMomentumCountdown", Take::keep, nullptr, kNoScore},
+    {no, S1, "scoring2_states", "Hash_092D5E5FDE988D1B", Take::keep, nullptr, kNoScore}, {no, S1, "scoring2_states", "Hash_0BA6F149F1462EB0", Take::keep, nullptr, kNoScore},
+    {no, S1, "scoring2_states", "Hash_16CB3F5D3D560676", Take::keep, nullptr, kNoScore}, {no, S1, "scoring2_states", "HippyFlipBonusScale", Take::keep, nullptr, kNoScore},
+    {no, S1, "scoring2_states", "Hash_1F647002596E4157", Take::keep, nullptr, kNoScore}, {no, S1, "scoring2_states", "Hash_2B55A2C725912CBF", Take::keep, nullptr, kNoScore},
+    {no, S1, "scoring2_states", "Hash_2BE55EDC393F3D9B", Take::keep, nullptr, kNoScore}, {no, S1, "scoring2_states", "Hash_2D52116C69E3E1BE", Take::keep, nullptr, kNoScore},
+    {no, S1, "scoring2_states", "OffboardMomentumCountdown", Take::keep, nullptr, kNoScore}, {no, S1, "scoring2_states", "Hash_3BD67FAE1E671F26", Take::keep, nullptr, kNoScore},
+    {no, S1, "scoring2_states", "Hash_44746535286E1613", Take::keep, nullptr, kNoScore}, {no, S1, "scoring2_states", "Hash_67EBCA6DBB3EE9F1", Take::keep, nullptr, kNoScore},
+    {no, S1, "scoring2_states", "Hash_7E17CC5298BBA36E", Take::keep, nullptr, kNoScore}, {no, S1, "scoring2_states", "Hash_91529F3BD9F4DD25", Take::keep, nullptr, kNoScore},
+    {no, S1, "scoring2_states", "HandplantTimeScore", Take::keep, nullptr, kNoScore}, {no, S1, "scoring2_states", "HandplantLineCountdown", Take::keep, nullptr, kNoScore},
+    {no, S1, "scoring2_states", "OffboardLineCountdown", Take::keep, nullptr, kNoScore}, {no, S1, "scoring2_states", "Hash_BA0B9725B1F7ABA7", Take::keep, nullptr, kNoScore},
+    {no, S1, "scoring2_states", "Hash_C5BEC05471041171", Take::keep, nullptr, kNoScore}, {no, S1, "scoring2_states", "Hash_E5897F067B3C4F77", Take::keep, nullptr, kNoScore},
+    {no, S1, "scoring2_states", "Hash_F1F451420D10D2C5", Take::keep, nullptr, kNoScore}, {no, S1, "scoring2_states", "Hash_F577378023AADAA2", Take::keep, nullptr, kNoScore},
+    {no, S1, "scoring_trick", "MenuCategory", Take::keep, nullptr, kGuide}, {no, S1, "scoring_trick", "Hash_2702723D1A7F0ABF", Take::keep, nullptr, kGuide},
+    {no, S1, "scoring_trick", "Hash_3B71EA27D53D7C4F", Take::keep, nullptr, kGuide}, {no, S1, "scoring_trick", "Hash_3D3A79F16DCB54BB", Take::keep, nullptr, kGuide},
+    {no, S1, "scoring_trick", "Hash_603E2BA77B355EB5", Take::keep, nullptr, kGuide}, {no, S1, "scoring_trick", "Hash_7B9298C7883E2FA2", Take::keep, nullptr, kGuide},
+    {no, S1, "scoring_trick", "Hash_7D720D4151F968EA", Take::keep, nullptr, kGuide}, {no, S1, "scoring_trick", "Hash_821ABE0B4B9D67D4", Take::keep, nullptr, kGuide},
+    {no, S1, "scoring_trick", "Hash_8C3025DB4D1761AF", Take::keep, nullptr, kGuide}, {no, S1, "scoring_trick", "Hash_A2C5C22C5BE725F8", Take::keep, nullptr, kGuide},
+    {no, S1, "scoring_trick", "Hash_B415B189CFA427F7", Take::keep, nullptr, kGuide}, {no, S1, "scoring_trick", "Hash_B91DF5222FE184E3", Take::keep, nullptr, kGuide},
+    {no, S1, "scoring_trick", "Hash_F0A9EB2C4BAFA529", Take::keep, nullptr, kGuide}, {no, S1, "scoring_trick", "Hash_F216FED54DCBEB50", Take::keep, nullptr, kGuide},
+    {no, S1, "scoring_trick", "Hash_227643980ACFAEA6", Take::keep, nullptr, kGuide}, {no, S1, "scoring_trick", "Hash_79C3B974BE9C1E20", Take::keep, nullptr, kGuide},
+    {no, S1, "scoring_trick", "Hash_F53ACA6D07A92115", Take::keep, nullptr, kGuide},
     // ---- Skate 1 only: where it keeps the number, or what its code does instead
     {no, S1, "physics_airstates", "MaxHeadingAdjustVsUpY", Take::from, "physics_airstates/default.MaxHeadingAdjustAngle", "S1 knownair.cpp: one limit on every slope"},
     {no, S1, "physics_animation", "HookSoftDmp", Take::hook_damping, nullptr, "S1 physicsskeletondrives.cpp HookSetLinearSoftHips"},

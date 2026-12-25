@@ -137,6 +137,31 @@ int main() {
         t = air(0); t.events.push_back(begun("ollie"));
         CHECK(d.tick(t.input()).new_trick);
     }
+    { // ==== skate 1 / 2 physics ==== the older games' names (research/SKATE1_PHYSICS.md / SKATE2_PHYSICS.md, "Scoring")
+        struct Names { const char *skate3, *skate2, *skate1; };
+        const auto each = [&](auto play, Names want) {
+            const auto run = [&](PhysicsSet set) { TrickNameDisplay d(fx.lookup(), set); play(d); return d.name(); };
+            CHECK(run(PhysicsSet::skate3) == want.skate3); CHECK(run(PhysicsSet::skate2) == want.skate2); CHECK(run(PhysicsSet::skate1) == want.skate1);
+        };
+        const auto start = [](TrickNameDisplay& d, const char* name, bool fakie = false) {
+            Tick t = air(0); t.state.hud.sequence_begun = true; t.events.push_back(begun("ollie")); d.tick(t.input(false, fakie));
+            t = air(0); t.events.push_back(begun(name)); d.tick(t.input(false, fakie));
+        };
+        const auto turn = [](TrickNameDisplay& d, int spins, int flips = 0, bool fakie = false, bool regular = true) {
+            for (int i = 0; i < 2; ++i) { Tick t = air(spins, flips); d.tick(t.input(false, fakie, regular)); }
+        };
+        // a spin after a trick is written behind the trick, not as an entry of its own
+        each([&](auto& d) { start(d, "bsgrab"); turn(d, 1); }, {"BS 180 ", "BS Grab 180 ", "BS GRAB 180"});
+        // a spin's side does not ask whether he rides goofy
+        each([&](auto& d) { Tick t = air(0); t.state.hud.sequence_begun = true; d.tick(t.input()); turn(d, -1, 0, false, false); }, {"BS 180 ", "FS Spin 180 ", "FS SPIN 180"});
+        // no Miracle Whip; Skate 1 in capitals
+        each([&](auto& d) { start(d, "superman"); turn(d, 0, 1); }, {"Miracle Whip ", "Superman Frontflip", "SUPERMAN FRONTFLIP"});
+        // a Cab goes by how he rides now, not by how the trick began
+        each([&](auto& d) { start(d, "bsgrab", true); turn(d, 0, 0, true); turn(d, 2, 0, true); }, {"FS Cab 360 ", "BS Grab FS Cab 360 ", "BS GRAB FS CAB 360"});
+        each([&](auto& d) { start(d, "bsgrab", true); turn(d, 1); }, {"FS Half-Cab ", "BS Grab 180 ", "BS GRAB 180"});
+        // a trick that was called off is not named
+        each([&](auto& d) { start(d, "bsgrab"); Tick t = air(0); auto e = begun("superman"); e.type = scoring::EventType::trick_cancelled; t.events.push_back(e); d.tick(t.input()); }, {"Superman ", "BS Grab ", "BS GRAB"});
+    }
     if (failures) std::printf("%d failure(s)\n", failures); else std::printf("trick display name: all checks passed\n");
     return failures ? 1 : 0;
 }
