@@ -22,6 +22,16 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+PLAYTEST 451645 (2026-12-25, CE main 080ff7aa; user: "make sure all finished shi is in main, all upstream shi is in then make playtest").
+  Replaces 931377, which is on GitHub as V.0.5.2 (2026-12-24).
+- In since 931377: every entry below down to PLAYTEST 931377. Drifty's f00507de joined last (7eadebe0): both sides had added Edit Skater rows
+  133.. and menu 41; the custom textures keep theirs, the face and hand tattoos are rows 136 to 146 and menus 42 to 44. A placed texture that
+  changes together with a tattoo is a whole build (`CasLiveSkater::repaints`).
+- build-dist\playtest refreshed in place, signed (build-dist\sce-release-451645.sig). Notes since V.0.5.2: build-dist\discord-451645.md (two
+  messages). Not zipped, nothing pushed. Joins 0.3.9 and 0.3.8 servers; Wispp's released 0.3.9 has the same wire format as ours.
+- Checked: Release build of all targets 0 warnings, ctest 283 of 283 (-E world_query_candidate), launcher tests 317 of 317, the .sig against both exes, sign-in to a local
+  0.3.8 and a local 0.3.9 server.
+- NOT checked: this exe in a running game, a tattoo and a custom texture together by eye, two games together, the official server.
 FACE AND HAND TATTOOS IN EDIT SKATER (2026-12-25, branch `claude/face-hand-tattoos-44e19e` from f89f7352, worktree
   face-hand-tattoos-44e19e, side session; user: "add face and hand tattooos pls"). research/CREATE_A_SKATER.md "Face and hand tattoos",
   docs/MODDING.md.
