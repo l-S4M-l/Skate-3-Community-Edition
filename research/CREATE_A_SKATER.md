@@ -1038,7 +1038,7 @@ and Skate 1's hash the same before and at 196b762b (with Skate 2's, 1,523 and 24
 one build do.
 
 **Shader** (map.frag, native characters). `s3_skin_ink` reads either chart at the pixel's place in the window, nothing outside it, where it is
-wanted: its result kept across the program switch cost every skater 40 registers.
+wanted: its result kept across the program switch slowed every skater down (up to 1.7 x a pixel's time with lamps and sun on).
 - Before the program: the ink's square root goes into the diffuse's tint (s3_host_diffuse_tint), as every program squares its diffuse. So it
   needs no i_decal (Skate 1's cac_cloth skin has none) and no generator change.
 - The skin's shine (HOST, a look choice; arm tattoos keep the game's): the programs add gloss^2 x highlight after the ink, which on a dark, sunlit
@@ -1046,8 +1046,11 @@ wanted: its result kept across the program switch cost every skater 40 registers
   s3_native_lamp_registers) is taken x 1 - .6 (1 - the ink's brightest channel): 39 % less over the game's black (90 of 255), 60 % over a
   picture's full black.
 - That row and the sun colour's (the Overhaul's Sun Temperature) are asked for in s3_native_constant only at the registers they can be (6, 7, 10, 11, 15, 16,
-  17): the number is a literal in the programs, so all the other rows' tests are gone. Every skater's pixel 15 to 35 % cheaper on an RTX 3070,
-  by a synthetic test [CHECK: final GPU numbers].
+  17): the number is a literal in the programs, so all the other rows' tests are gone. MEASURED against f89f7352 without ink (RTX 3070, full-screen
+  layers, fastest of many): skin and clothes 7 to 37 % faster in the slim sets, 2 to 8 % in the whole pipelines, hair 5 to 10 % slower
+  (.04 ms for a screen full of hair: the driver's register allocation). 1,408 off-screen pairs over 11 sets: no pixel differs without ink
+  from f89f7352, nor with ink from the version before the gate; SPIR-V: no implicit read or derivative inside the switch, 3 new reads, all
+  with explicit gradients, spirv-val clean. Not run on an RTX 50, AMD or Intel card.
 - After the program: `colour` over the result at its brightness, as word 19's.
 - Subsurface Skin squares the raw albedo: its colour is multiplied by the same ink.
 - The charts' gradients are the diffuse's, taken outside the program switch (a fetch finding its own mip in there loses an RTX 50).

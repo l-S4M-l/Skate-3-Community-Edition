@@ -33,7 +33,8 @@ FACE AND HAND TATTOOS IN EDIT SKATER (2026-12-25, branch `claude/face-hand-tatto
 - Kept in record.txt only (SKATER.P unchanged); sent as stamp lines of slots no part has, which older builds ignore. A look that would be too
   long goes out without them. A GIF worn only there goes online as a still.
 - Fixed with it: deleting a picture in Custom Logos left its other tattoos on the skater. Every skater's shader is cheaper: two host rows are
-  only asked for where they can be (15 to 35 % a pixel on an RTX 3070, synthetic) [CHECK: final GPU numbers].
+  only asked for where they can be (skin and clothes 2 to 37 % faster than before on an RTX 3070, hair 5 to 10 % slower, synthetic; the same
+  picture bit for bit).
 - Checked: Release, all targets, no warnings; ctest [CHECK: n / n] (new: cas_surface_tattoo, ink_menu, ink_live); v.0.5.1's, v.0.5.0's and
   v.0.4.1's own look check, parser and skater builder with 1 and 16 lines: the same skater; skaters without these tattoos as before.
 - Seen in hidden runs, validation clean, on 355a5536 (before the finer charts, the shaped face and the shine): two local clients (a change is

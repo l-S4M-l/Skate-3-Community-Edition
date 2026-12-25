@@ -312,7 +312,7 @@ vec4 s3_native_constant(uint id,int guest){
     vec4 value = s3_native_row(id,guest);
 #ifdef SKATE3_NATIVE_CHARACTER
     // Asked only of the rows either can be (s3_native_lamp_registers' and the one before: a new row there goes in here too). `guest` is a
-    // literal in every program, so the other rows' tests are gone from the shader: a skater's pixel 15 to 35 % cheaper (RTX 3070).
+    // literal in every program, so the other rows' tests are gone from the shader: a skater's pixel about 10 to 25 % cheaper (RTX 3070).
     if (guest == 6 || guest == 7 || guest == 10 || guest == 11 || guest == 15 || guest == 16 || guest == 17) {
         if (any(equal(s3_host_sun_colour_registers, ivec2(guest))))
             value.rgb *= s3_frame.host_sun_temperature.rgb;
@@ -381,7 +381,7 @@ vec4 s3_stamp_texel(vec4 decal){return s3_host_stamp_outside?vec4(0.0):decal;}
 // the player's pictures' colours) at this fragment, `none` where there is no ink. It covers a window of the diffuse's UVs (words 28..31:
 // from, one over its size) with a clear margin; its footprint is the diffuse's, which main() takes outside every branch. (These words are
 // ink in a character's bank only: a world material's bank has others there.) Read again where it is wanted: kept across the program
-// switch it cost every skater 40 registers.
+// switch it slowed every skater down, ink or none (up to 1.7 times a pixel's time with lamps and sun on, RTX 3070).
 vec4 s3_skin_ink(uint bank,int word,vec4 none){
     const uint chart=s3_native_texture(bank,word);
     if(chart==0u)return none;
