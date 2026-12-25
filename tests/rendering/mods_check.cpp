@@ -462,7 +462,9 @@ int main() {
             push(editor.skate_create ? 0x4000 : 0x2000); // X (the stock editor: B)
             check(replay.popup->is_open() && lit(u"Advanced Editor"), "its menu opens on the first row");
             push(0x0002);
-            check(lit(u"HUD: On"), "D-pad down: HUD: On");
+            check(lit(u"Quick Export"), "D-pad down: Quick Export");
+            push(0x0002);
+            check(lit(u"HUD: On"), "D-pad down again: HUD: On");
             push(0x0008);
             check(!hud && lit(u"HUD: Off") && !lit(u"Advanced Editor"), "right: HUD: Off, with the highlight still on it");
             push(0x0004);

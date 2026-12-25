@@ -56,7 +56,7 @@ public:
     void sound(const std::int16_t* lr, std::size_t frames);
     void close(); // finishes the file (nothing is playable before this); throws when the encoder reports a failure
     // A cancelled video: the encoder stops and every file it wrote (the video, ffmpeg's parts and log) is deleted. Never throws.
-    void abandon();
+    void abandon(); // (also what destroying a writer that was never closed does)
     const std::string& encoder() const { return name_; } // what is writing the file, for the log
     bool has_sound() const;
     const std::string& sound_note() const { return sound_note_; } // why a video asked to have sound has none (empty: it has)

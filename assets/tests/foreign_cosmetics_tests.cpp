@@ -14,6 +14,7 @@
 #include "skate3/assets/create_skater.hpp"
 #include "skate3/assets/face_hair.hpp"
 #include "skate3/assets/foreign_cosmetics.hpp"
+#include "skate3/assets/ropa.hpp"
 #include "skate3/assets/skate1_world.hpp"
 #include "skate3/assets/skate2_world.hpp"
 #include "skate3/io/long_path.hpp"
@@ -300,6 +301,39 @@ void synthetic() {
         check(all.count() == 5 && all.has(CosmeticSource::marquee) && CosmeticSources::parse("skate3,marquee").text() == "skate3,marquee" &&
                   CosmeticSources::parse("").bits == cosmetic_sources_all,
               "the Filter popup's sources include the marquee items");
+    }
+    // ---- ==== marquee items of Skate 2 / Skate 1 ==== (user, 2026-12-24) their names, and a Skate 1 outfit cut into its pieces
+    check(marquee_item_name("a_hero_skater__t_shirt") == "Hero T Shirt" && marquee_item_name("ip_mike1__hoodie") == "Mike Hoodie" &&
+              marquee_item_name("ambient_skater_03__hair") == "Skater 03 Hair" && marquee_item_name("ip_slappy__pants") == "Slappy Pants",
+          "Skate 1's marquee characters' names: " + marquee_item_name("ambient_skater_03__hair"));
+    {
+        // one triangle each, apart from each other: a shoe, a trouser leg, an arm out to the side, a neck, shorts sewn to a top, a hat
+        CasPartGeometry outfit;
+        const auto triangle = [&](float x, float low, float high) {
+            for (const auto& [px, py] : {std::pair{x, low}, std::pair{x + 0.05f, low}, std::pair{x, high}}) {
+                auto& v = outfit.model.vertices.emplace_back();
+                v.position[0] = px, v.position[1] = py, v.position[2] = 0.f;
+                outfit.model.indices.push_back(static_cast<std::uint32_t>(outfit.model.indices.size()));
+                outfit.coord_index.push_back(static_cast<std::int16_t>(outfit.coord_index.size()));
+            }
+        };
+        triangle(0.0f, 0.00f, 0.10f);  // shoe
+        triangle(0.1f, 0.20f, 1.00f);  // leg
+        triangle(0.4f, 0.90f, 1.10f);  // arm (past 27 cm)
+        triangle(-0.2f, 1.30f, 1.45f); // neck
+        triangle(-0.1f, 0.60f, 0.70f); // the shorts' leg of one piece with the top over it: two triangles sharing an edge
+        triangle(-0.1f, 0.70f, 1.40f);
+        triangle(0.0f, 1.60f, 1.70f);  // hat
+        const auto cut = [&](std::string_view piece) {
+            auto g = outfit;
+            const auto n = cut_marquee_piece(g, piece);
+            return std::pair{n, g.model.vertices.size() == n * 3 && g.coord_index.size() == g.model.vertices.size() && g.model.indices.size() == n * 3};
+        };
+        check(cut("shoes") == std::pair<std::size_t, bool>{1, true} && cut("hat") == std::pair<std::size_t, bool>{1, true},
+              "a Skate 1 outfit's shoes and hat, the vertices packed");
+        const auto pants = cut("pants");
+        check(pants.first == 2 && pants.second, "a Skate 1 outfit's pants: the leg and the shorts under their waist, not the arm, neck or top (" +
+                                                    std::to_string(pants.first) + " triangles)");
     }
     // ---- a hat rigid on the head (user, 2026-12-08: Option 3 of Skate 2's truckers, skinned to Skate 2's face and hair joints)
     {
@@ -760,7 +794,7 @@ void synthetic() {
         quad(-0.04f, 0.04f, 1.50f); // below the ears
         const auto vertices = cut.model.vertices.size();
         const auto indices = cut.model.indices.size();
-        const auto added = add_scalp_layer(cut, head, {0.25f, 0.75f});
+        const auto added = add_scalp_layer(cut, head, head, {{0.25f, 0.75f}, {0.f, 0.f}}, 0.0025f);
         bool on_head = added == 32 && cut.model.vertices.size() == vertices + 25 && cut.model.indices.size() == indices + 96;
         for (std::size_t i = vertices; on_head && i < cut.model.vertices.size(); ++i) {
             const auto& v = cut.model.vertices[i];
@@ -797,13 +831,38 @@ void synthetic() {
             }
         strands.rgba[(0 * 16 + 0) * 4 + 3] = 255; // a lone opaque texel at the corner: too thin
         const auto before = strands.rgba;
-        const auto uv = skate1_scalp_uv(strands);
-        check(uv && (*uv)[0] == 11.5f / 16.f && (*uv)[1] == 4.5f / 16.f && strands.rgba == before,
-              "skate1_scalp_uv: the middle of the opaque patch, not its bright strand nor a lone texel; the map as it was");
+        const auto uv = hair_scalp_patch(strands);
+        check(uv && uv->uv[0] == 11.5f / 16.f && uv->uv[1] == 4.5f / 16.f && uv->reach[0] == 1.f / 16.f && strands.rgba == before,
+              "hair_scalp_patch: the middle of the opaque patch, not its bright strand nor a lone texel; the map as it was");
         SkateTexture clear;
         clear.width = clear.height = 4;
         clear.rgba.assign(4 * 4 * 4, 0);
-        check(!skate1_scalp_uv(clear), "skate1_scalp_uv: a map with no opaque texel has none");
+        check(!hair_scalp_patch(clear), "hair_scalp_patch: a map with no opaque texel has none");
+        check(!hair_scalp_patch(strands, &clear), "hair_scalp_patch: a cut-out map decides, not the diffuse map's alpha");
+    }
+    { // ---- low-worn trousers brought up to the reference's waist, their hems where they were; a hem kept behind the heel under it
+        CasPartGeometry pants, reference, shoes;
+        for (const float z : {-0.1f, 0.1f}) { corner(reference, 0.f, 1.01f, z); corner(pants, 0.f, 0.93f, z); corner(pants, 0.1f, 0.05f, z); }
+        check(std::abs(raise_waist(pants, reference) - 0.08f) < 1e-4f && std::abs(pants.model.vertices[0].position[1] - 1.01f) < 1e-4f &&
+                  pants.model.vertices[1].position[1] == 0.05f && raise_waist(pants, reference) == 0.f,
+              "raise_waist: the waist up 8 cm, the hem as it was; then nothing left to raise");
+        CasPartGeometry leg;
+        for (const float z : {-0.05f, 0.05f}) { corner(leg, 0.1f, 0.10f, z); corner(leg, 0.1f, 0.05f, z); }
+        for (const float z : {-0.08f, 0.15f}) { corner(shoes, 0.1f, 0.10f, z); corner(shoes, 0.1f, 0.05f, z); corner(shoes, 0.1f, 0.f, z); }
+        const auto out = hem_over_shoes(leg, shoes);
+        check(out == 2 && leg.model.vertices[1].position[2] < -0.08f && leg.model.vertices[3].position[2] == 0.05f,
+              "hem_over_shoes: the back of the hem goes behind the heel, its front stays on the shoe");
+    }
+    { // ---- strands in the scalp, or close on it, come out of it in their order; those further off stay
+        CasPartGeometry head, cut;
+        corner(head, -0.1f, 1.75f, -0.1f); corner(head, 0.1f, 1.75f, -0.1f); corner(head, 0.1f, 1.75f, 0.1f); corner(head, -0.1f, 1.75f, 0.1f);
+        corner(head, 0.f, 1.64f, 0.f); // (the crown's middle lower than its top)
+        head.model.indices = {0, 1, 2, 0, 2, 3};
+        for (const float y : {1.74f, 1.751f, 1.80f}) corner(cut, 0.01f, y, 0.02f);
+        const auto lifted = lift_hair_off_scalp(cut, head);
+        const auto& v = cut.model.vertices;
+        check(lifted == 2 && v[0].position[1] >= 1.7525f - 1e-5f && v[0].position[1] < v[1].position[1] && v[1].position[1] < 1.7551f && v[2].position[1] == 1.80f,
+              "lift_hair_off_scalp: a point 1 cm inside and one 1 mm off come out 2.5 - 5 mm in their order, one 5 cm off stays");
     }
     { // ---- body-shape targets taken from a reference: the closest point's offsets, interpolated
         CasPartGeometry shaped;
@@ -1076,6 +1135,34 @@ void face_colours(const fs::path& game, const std::shared_ptr<const CasSources>&
     marquee_hair_to_grey(strands);
     check(strands.rgba[76] == 200 && strands.rgba[0] == 100 && strands.rgba[3] == 7, "a black cut's map as a grey one a light colour shows on, its shine kept");
     fs::remove_all(dir, ec);
+}
+
+// SKATE3_MARQUEE_PICTURES=<prefix>: the marquee items' picture names, one per line (tools/render_skate1_icons.py --set marquee --names
+// <file>): <prefix>_<tag>worn.txt (tops, pants, shoes, hats: on the skater) and <prefix>_<tag>alone.txt (props, rings, wrist items, the
+// pendant, glasses: the item alone, --only-slots), boards in <prefix>_<tag>boards.txt, the women's in <prefix>_<tag>female.txt (and in
+// their slot's file); hair has no menu picture (Hair's Style row names it), its names in <prefix>_<tag>hair.txt to look at them.
+// `tag`: "" Skate 3's, "s2_" / "s1_" Skate 2's / Skate 1's, put in front of each name too.
+void write_picture_names(const cac::PartDb& rows, const std::string& tag) {
+    char* e = nullptr;
+    std::size_t len = 0;
+    std::string prefix;
+    if (_dupenv_s(&e, &len, "SKATE3_MARQUEE_PICTURES") == 0 && e) prefix = e;
+    std::free(e);
+    if (prefix.empty()) return;
+    const auto file = [&](const char* kind) { return std::ofstream(prefix + "_" + tag + kind + ".txt"); };
+    auto worn = file("worn"), alone = file("alone"), boards = file("boards"), female = file("female"), hair = file("hair"), names = file("names");
+    for (const auto& p : rows.parts) {
+        const auto name = tag + p.thumbnail.substr(p.thumbnail.find_last_of('/') + 1);
+        if (p.thumbnail.find("female/") != std::string::npos) female << name << '\n';
+        names << name << '\t' << marquee_item_name(rows.text(p, cac::model_name)) << '\n'; // (the name Edit Skater shows)
+        auto& out = p.slot == cac::hair ? hair
+                    : p.slot == cac::skate_board ? boards
+                    : p.slot == cac::equipment || p.slot == cac::accessory || p.slot == cac::jewellery || p.slot == cac::wrist_item || p.slot == cac::glasses
+                        ? alone
+                        : worn;
+        out << name << '\n';
+    }
+    std::printf("INFO MARQUEE %zu picture names written to %s_%s*.txt\n", rows.parts.size(), prefix.c_str(), tag.c_str());
 }
 
 void with_data(const fs::path& game, const fs::path& skate2, const fs::path& skate1) {
@@ -1766,33 +1853,7 @@ void with_data(const fs::path& game, const fs::path& skate2, const fs::path& ska
         cac::PartDb rows;
         const auto added = rows.add_foreign_parts(*sources->db, mq->models, CosmeticSource::marquee);
         for (const auto& p : rows.parts) pictures.insert(p.thumbnail);
-        { // SKATE3_MARQUEE_PICTURES=<prefix>: the items' picture names, one per line (tools/render_skate1_icons.py --set marquee --names
-          // <file>): <prefix>_worn.txt (tops, pants, shoes, hats: on the skater) and <prefix>_alone.txt (props, rings, wrist items, the
-          // pendant, glasses: the item alone, --only-slots), boards in <prefix>_boards.txt; the hair has none (Hair's Style row names it)
-            char* e = nullptr;
-            std::size_t len = 0;
-            std::string prefix_path;
-            if (_dupenv_s(&e, &len, "SKATE3_MARQUEE_PICTURES") == 0 && e) prefix_path = e;
-            std::free(e);
-            if (!prefix_path.empty()) {
-                // (and <prefix>_female.txt: the women's items among them, to look at them on their own)
-                std::ofstream worn(prefix_path + "_worn.txt"), alone(prefix_path + "_alone.txt"), boards(prefix_path + "_boards.txt"),
-                    female(prefix_path + "_female.txt");
-                std::size_t n = 0;
-                for (const auto& p : rows.parts) {
-                    const auto name = p.thumbnail.substr(p.thumbnail.find_last_of('/') + 1);
-                    if (p.slot == cac::hair) continue;
-                    if (p.thumbnail.starts_with("female/")) female << name << '\n';
-                    auto& out = p.slot == cac::skate_board ? boards : p.slot == cac::equipment || p.slot == cac::accessory || p.slot == cac::jewellery ||
-                                                                              p.slot == cac::wrist_item || p.slot == cac::glasses
-                                                                          ? alone
-                                                                          : worn;
-                    out << name << '\n';
-                    ++n;
-                }
-                std::printf("INFO MARQUEE %zu picture names written to %s_*.txt\n", n, prefix_path.c_str());
-            }
-        }
+        write_picture_names(rows, "");
         check(added >= mq->models.size() && pictures.size() == rows.parts.size() &&
                   std::all_of(rows.parts.begin(), rows.parts.end(), [](const cac::Part& p) { return p.source == CosmeticSource::marquee && !p.flag(cac::is_default); }),
               "marquee: " + std::to_string(added) + " part rows, each its own picture");
@@ -1807,7 +1868,7 @@ void with_data(const fs::path& game, const fs::path& skate2, const fs::path& ska
         for (const auto id : f.models) {
             const auto& m = sources->db->models.at(id);
             ++by_slot[m.slot];
-            if (!f.big->contains(cas_model_path(m))) ++no_file;
+            if (!(f.marquee ? sources->read(cas_model_path(m)).has_value() : f.big->contains(cas_model_path(m)))) ++no_file;
             for (const auto& loop : m.material_loops)
                 for (const auto mat : loop) {
                     ++variants;
@@ -1944,6 +2005,26 @@ void with_data(const fs::path& game, const fs::path& skate2, const fs::path& ska
         // part rows
         cac::PartDb db;
         const auto n = db.add_foreign_parts(*sources->db, f.models, f.source);
+        if (f.marquee) { // the game's own cloth: nearly every cloth part finds its effect in the game's ropa2.big, and it parses
+            std::size_t cloth = 0, found = 0;
+            for (const auto id : f.models) {
+                const auto& m = sources->db->models.at(id);
+                const auto ropa = [&](std::uint64_t mat) {
+                    const auto at = sources->db->materials.find(mat);
+                    return at != sources->db->materials.end() && (at->second.shader.ends_with("_ropa") || at->second.shader.find("ROPA") != std::string::npos);
+                };
+                if ((m.slot != "OuterTorso" && m.slot != "Hair") || m.material_loops.empty() || m.material_loops[0].empty() || !ropa(m.material_loops[0][0])) continue;
+                const auto bytes = sources->read(cas_model_path(m));
+                if (!bytes) continue;
+                ++cloth;
+                auto g = read_model_geometry(*bytes, m, m.slot, false);
+                marquee_cloth_key(f, *bytes, g);
+                if (const auto at = f.cloth_keys.find(g.model_key); at != f.cloth_keys.end() && g.coord_index.size() == g.model.vertices.size())
+                    if (const auto* e = f.cloth->find(at->second)) found += ropa::parse_r2b(f.cloth->read(*e), g.model_key).particles() > 0;
+            }
+            check(cloth >= 8 && found + 2 >= cloth, game_name + ": cloth effects for " + std::to_string(found) + " of " + std::to_string(cloth) + " cloth parts");
+        }
+        if (f.marquee) write_picture_names(db, f.source == CosmeticSource::skate1 ? "s1_" : "s2_"); // (SKATE3_MARQUEE_PICTURES)
         check(n > 50 && std::all_of(db.parts.begin(), db.parts.end(), [&](const cac::Part& p) { return p.source == f.source && !p.flag(cac::is_default) && p.fields[cac::unlock] == cac::missing16; }),
               game_name + ": " + std::to_string(n) + " part rows, none a default or locked");
         check(db.by_slot[cac::outer_torso].size() > 0 && db.by_slot[cac::pants].size() > 0 && db.by_slot[cac::hat].size() > 0 && db.by_slot[cac::feet].size() > 0,
@@ -1966,11 +2047,11 @@ void with_data(const fs::path& game, const fs::path& skate2, const fs::path& ska
         std::set<std::string> missing;
         for (const auto id : f.models) {
             const auto& m = sources->db->models.at(id);
-            if (!done.insert(m.slot).second) continue;
+            if (!done.insert(m.slot).second && !f.marquee) continue; // (every marquee item: some are one mesh or piece of a file)
             try {
                 const auto bytes = sources->read(cas_model_path(m));
                 if (!bytes) throw std::runtime_error("no file");
-                const auto g = read_cas_part_geometry(*bytes, m.slot);
+                const auto g = read_model_geometry(*bytes, m, m.slot, !f.marquee);
                 ++read_ok;
                 std::printf("INFO   %s %s %s: %zu vertices, shader variant \"%s\", %zu joints, %zu morph targets\n", game_name.c_str(), m.slot.c_str(), m.name.c_str(),
                             g.model.vertices.size(), g.shader_variant.c_str(), g.model.skin ? g.model.skin->joint_names.size() : 0, g.morphs.size());
@@ -2612,8 +2693,277 @@ void hat_styles(const fs::path& game, const fs::path& skate2, const fs::path& sk
     }
 }
 
+// ==== marquee items ==== (diagnostic) SKATE3_MARQUEE_OTHERS=<out.txt> <game> <skate 2 data> <skate 1 data>: every part of Skate 2's and
+// Skate 1's marquee.big against every item Edit Skater has (the nearest diffuse picture, 16x16; a mesh of the same size and box)
+void marquee_others(const fs::path& game, const fs::path& skate2, const fs::path& skate1, const fs::path& out_path) {
+    ForeignCasPaths paths;
+    paths.skate2_data = skate2;
+    paths.skate1_data = skate1;
+    std::vector<fs::path> dlc; // Skate 3's own DLC packs, as installed beside the game data (<prepared>/dlc/*/*.big)
+    std::error_code ec;
+    for (const auto& dir : fs::directory_iterator(game.parent_path().parent_path() / "dlc", ec))
+        for (const auto& file : fs::directory_iterator(dir.path(), ec))
+            if (file.path().extension() == ".big") dlc.push_back(file.path());
+    const auto sources = open_cas_sources(game / "content" / "createacharacter.big", dlc, &paths);
+    using Look = std::vector<float>;
+    const auto look_of = [](const SkateTexture& t) {
+        Look l(64 * 64 * 3, 0.f);
+        std::vector<float> n(64 * 64, 0.f);
+        for (std::uint32_t y = 0; y < t.height; ++y)
+            for (std::uint32_t x = 0; x < t.width; ++x) {
+                const auto at = (static_cast<std::size_t>(y) * t.width + x) * 4;
+                const auto cell = y * 64 / t.height * 64 + x * 64 / t.width;
+                const float a = 1.f; // (not the alpha: many maps keep a gloss or mask there)
+                for (int k = 0; k < 3; ++k) l[cell * 3 + k] += t.rgba[at + k] * a;
+                n[cell] += 1.f;
+            }
+        for (std::size_t i = 0; i < l.size(); ++i) l[i] /= std::max(n[i / 3], 1.f);
+        return l;
+    };
+    const auto differ = [](const Look& a, const Look& b) {
+        float d = 0.f;
+        for (std::size_t i = 0; i < a.size(); ++i) d += std::abs(a[i] - b[i]);
+        return d / static_cast<float>(a.size());
+    };
+    struct Shape { std::size_t vertices = 0, meshes = 0; std::array<float, 3> lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f}; };
+    const auto shape_of = [](const std::vector<std::uint8_t>& bytes, const std::string& slot) {
+        Shape s;
+        s.meshes = cas_part_mesh_count(bytes);
+        for (std::size_t i = 0; i < s.meshes; ++i) try {
+            const auto g = read_cas_part_geometry(bytes, slot, false, i, true);
+            s.vertices += g.model.vertices.size();
+            for (const auto& v : g.model.vertices)
+                for (int k = 0; k < 3; ++k) { s.lo[k] = std::min(s.lo[k], v.position[k]); s.hi[k] = std::max(s.hi[k], v.position[k]); }
+        } catch (const std::exception&) {}
+        return s;
+    };
+    const auto same_shape = [](const Shape& a, const Shape& b) {
+        if (!a.vertices || a.vertices != b.vertices) return false;
+        for (int k = 0; k < 3; ++k)
+            if (std::abs(a.lo[k] - b.lo[k]) > .01f || std::abs(a.hi[k] - b.hi[k]) > .01f) return false;
+        return true;
+    };
+    const auto source_word = [](std::uint64_t id) {
+        const auto s = foreign_model_source(id);
+        return s == CosmeticSource::skate2 ? "s2" : s == CosmeticSource::skate1 ? "s1" : s == CosmeticSource::marquee ? "mq3" : "s3";
+    };
+    const auto family = [](const std::string& slot) {
+        if (slot == "OuterTorso" || slot == "Torso" || slot == "InnerTorso") return std::string("top");
+        if (slot == "Pants" || slot == "Leg") return std::string("legs");
+        if (slot == "Jewellery" || slot == "Accessory" || slot == "Equipment" || slot.starts_with("Equipment") || slot == "WristItem" || slot == "Glasses") return std::string("extra");
+        return slot;
+    };
+    struct Have { std::string from, slot, name; std::optional<Look> look; Shape shape; std::uint64_t texture = 0; };
+    // SKATE3_MARQUEE_LOOKS=<dir>: each new part's diffuse map and its match's, as <row>_new.pam / <row>_have.pam
+    fs::path looks_dir;
+    {
+        char* e = nullptr;
+        std::size_t n = 0;
+        if (_dupenv_s(&e, &n, "SKATE3_MARQUEE_LOOKS") == 0 && e) looks_dir = e;
+        std::free(e);
+    }
+    const auto write_pam = [](const fs::path& path, const SkateTexture& t) {
+        std::ofstream f(path, std::ios::binary);
+        f << "P7\nWIDTH " << t.width << "\nHEIGHT " << t.height << "\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n";
+        f.write(reinterpret_cast<const char*>(t.rgba.data()), static_cast<std::streamsize>(t.rgba.size()));
+    };
+    std::size_t row = 0, len_ = 0;
+    std::vector<Have> have;
+    std::map<std::uint64_t, std::optional<Look>> looks;
+    for (const auto id : sources->db->model_order) {
+        const auto& m = sources->db->models.at(id);
+        Shape shape;
+        try {
+            if (const auto bytes = sources->read(cas_model_path(m))) shape = shape_of(*bytes, m.slot);
+        } catch (const std::exception&) {}
+        std::set<std::uint64_t> diffuse;
+        for (const auto& loop : m.material_loops)
+            for (const auto mat : loop)
+                if (const auto it = sources->db->materials.find(mat); it != sources->db->materials.end())
+                    for (const auto& [channel, tex] : it->second.textures)
+                        if (channel == "diffuse") diffuse.insert(tex);
+        for (const auto tex : diffuse) {
+            auto [it, fresh] = looks.try_emplace(tex);
+            if (fresh) try {
+                if (const auto bytes = sources->read(cas_texture_path(tex))) it->second = look_of(decode_cas_texture(*bytes, "t"));
+            } catch (const std::exception&) {}
+            have.push_back({source_word(id), m.slot, m.name, it->second, shape, tex});
+        }
+    }
+    std::printf("OTHERS %zu item looks to compare with\n", have.size());
+    std::ofstream out(out_path);
+    // where each joint of Skate 3's male parts stands in the bind pose (a new part's largest body-joint offset from it, and the
+    // joints Skate 3 has no joint of that name)
+    const auto joints_of = [](const std::vector<std::uint8_t>& bytes, const std::string& slot, std::size_t mesh) {
+        std::map<std::string, std::array<float, 3>> j;
+        try {
+            const auto g = read_cas_part_geometry(bytes, slot, false, mesh, true);
+            if (!g.model.skin) return j;
+            for (std::size_t i = 0; i < g.model.skin->joint_names.size() && i < g.model.skin->inverse_bind.size(); ++i) {
+                const auto& m = g.model.skin->inverse_bind[i];
+                std::array<float, 3> p{};
+                for (int r = 0; r < 3; ++r) p[r] = -(m[r * 4 + 0] * m[12] + m[r * 4 + 1] * m[13] + m[r * 4 + 2] * m[14]);
+                std::string n = g.model.skin->joint_names[i];
+                for (auto& c : n) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+                j[n] = p;
+            }
+        } catch (const std::exception&) {}
+        return j;
+    };
+    std::map<std::string, std::array<float, 3>> reference;
+    for (const char* slot : {"InnerTorso", "Arm", "Pants", "Rostral", "Feet"})
+        for (const auto id : sources->db->model_order) {
+            const auto& m = sources->db->models.at(id);
+            if (foreign_model_source(id) != CosmeticSource::skate3 || m.slot != slot || m.attribute("Gender") != "male") continue;
+            if (const auto bytes = sources->read(cas_model_path(m))) {
+                for (const auto& [n, p] : joints_of(*bytes, slot, 0)) reference.emplace(n, p);
+                break;
+            }
+        }
+    const auto bind_of = [&](const std::vector<std::uint8_t>& bytes, const std::string& slot) {
+        float worst = 0.f;
+        std::string at = "-", unknown;
+        std::set<std::string> missing;
+        for (std::size_t i = 0; i < cas_part_mesh_count(bytes); ++i)
+            for (const auto& [n, p] : joints_of(bytes, slot, i)) {
+                const auto r = reference.find(n);
+                if (r == reference.end()) { missing.insert(n); continue; }
+                bool face = false;
+                for (const char* w : {"JAW", "CHEEK", "LIP", "NOSE", "EYE", "BROW", "CHIN", "TONGUE", "OFFSET_", "MOUTH", "EAR", "LID", "TEETH", "FOREHEAD"})
+                    if (n.find(w) != std::string::npos) face = true;
+                if (face) continue;
+                const float d = std::sqrt((p[0] - r->second[0]) * (p[0] - r->second[0]) + (p[1] - r->second[1]) * (p[1] - r->second[1]) + (p[2] - r->second[2]) * (p[2] - r->second[2]));
+                if (d > worst) { worst = d; at = n; }
+            }
+        char line[128];
+        std::snprintf(line, sizeof line, "bind=%.0fmm(%s) unknown=%zu", worst * 1000.f, at.c_str(), missing.size());
+        unknown = line;
+        std::size_t listed = 0;
+        for (const auto& n : missing) if (listed++ < 4) unknown += " " + n;
+        return unknown;
+    };
+    std::vector<Have> met; // the Skate 2 and Skate 1 marquee parts so far
+    for (const auto& [game_word, data] : {std::pair<std::string, std::optional<fs::path>>{"S2", find_skate2_data()}, {"S1", resolve_skate1_data(skate1)}}) {
+        if (!data) { out << "== " << game_word << " no data\n"; continue; }
+        const BigArchive big(*data / "content" / "marquee.big");
+        std::vector<std::string> recipes;
+        const std::string prefix = "data/content/recipe/marquee/";
+        for (const auto& e : big.entries()) {
+            std::string p = e.path;
+            for (auto& c : p) c = c == '\\' ? '/' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (p.starts_with(prefix) && p.ends_with(".xml")) recipes.push_back(p.substr(prefix.size(), p.size() - prefix.size() - 4));
+        }
+        std::sort(recipes.begin(), recipes.end());
+        for (const auto& name : recipes) {
+            const auto* entry = big.find(prefix + name + ".xml");
+            if (!entry) continue;
+            CasDb db;
+            try {
+                const auto xml = big.read(*entry);
+                db = parse_cas_db(std::string_view(reinterpret_cast<const char*>(xml.data()), xml.size()));
+            } catch (const std::exception& e) { out << "== " << game_word << " " << name << " not read: " << e.what() << "\n"; continue; }
+            for (const auto id : db.model_order) {
+                const auto& m = db.models.at(id);
+                if (!m.lod0_arena) continue;
+                char hex[24];
+                std::snprintf(hex, sizeof hex, "0x%016llx", static_cast<unsigned long long>(m.lod0_arena));
+                const auto* file = big.find("data/content/marquee/model/" + name + "/" + m.slot + "/" + hex + ".rx2");
+                if (!file) continue;
+                const auto shape = shape_of(big.read(*file), m.slot);
+                const auto lod0 = std::find_if(m.lods.begin(), m.lods.end(), [](const CasDbModel::Lod& l) { return l.index == 0; });
+                std::optional<Look> look;
+                std::string size = "-", materials;
+                std::uint64_t diffuse = 0;
+                if (lod0 != m.lods.end())
+                    for (const auto& inst : lod0->instances)
+                        for (const auto& v : inst) {
+                            const auto it = db.materials.find(v.first);
+                            if (sources->db->materials.contains(v.first)) materials += " matid-held";
+                            if (it == db.materials.end()) continue;
+                            materials += " " + it->second.shader + "(";
+                            for (const auto& [channel, tex] : it->second.textures) materials += channel + ",";
+                            materials += ")";
+                            for (const auto& [channel, tex] : it->second.textures)
+                                if (channel == "diffuse" && !diffuse) diffuse = tex;
+                        }
+                if (diffuse) {
+                    std::snprintf(hex, sizeof hex, "0x%016llx", static_cast<unsigned long long>(diffuse));
+                    if (const auto* t = big.find(std::string("data/content/marquee/texture/") + hex + ".rx2")) try {
+                        const auto image = decode_cas_texture(big.read(*t), "t");
+                        size = std::to_string(image.width) + "x" + std::to_string(image.height);
+                        look = look_of(image);
+                        if (!looks_dir.empty()) write_pam(looks_dir / (std::to_string(row) + "_new.pam"), image);
+                    } catch (const std::exception&) {}
+                }
+                // the nearest of the same kind: the picture's mean difference (64x64), the vertex counts, the box's largest difference
+                const auto nearest = [&](const std::vector<Have>& list) {
+                    std::string text;
+                    float best = 1e9f, best_box = 0.f;
+                    const Have* at = nullptr;
+                    for (const auto& h : list) {
+                        if (!look || !h.look || family(h.slot) != family(m.slot)) continue;
+                        float box = 0.f;
+                        for (int k = 0; k < 3; ++k) box = std::max({box, std::abs(shape.lo[k] - h.shape.lo[k]), std::abs(shape.hi[k] - h.shape.hi[k])});
+                        const float d = differ(*look, *h.look);
+                        // (the picture first; among near-equal pictures the nearest shape)
+                        if (d < best - .25f || (d < best + .25f && box < best_box)) { best = d; best_box = box; at = &h; }
+                    }
+                    if (at) {
+                        char line[256];
+                        std::snprintf(line, sizeof line, "%.1f v=%zu box=%.0fmm %s/%s/%s%s", best, at->shape.vertices, best_box * 1000.f, at->from.c_str(), at->slot.c_str(), at->name.c_str(),
+                                      at->texture == diffuse ? " sameid" : "");
+                        text = line;
+                        if (!looks_dir.empty() && &list == &have && at->texture) try {
+                            if (const auto bytes = sources->read(cas_texture_path(at->texture))) write_pam(looks_dir / (std::to_string(row) + "_have.pam"), decode_cas_texture(*bytes, "t"));
+                        } catch (const std::exception&) {}
+                    }
+                    return text;
+                };
+                std::string meshes;
+                int listed = 0;
+                for (const auto& h : have)
+                    if (same_shape(shape, h.shape) && listed < 3) { meshes += " " + h.from + "/" + h.name; ++listed; }
+                out << game_word << " " << name << " " << m.slot << " " << m.name << " v=" << shape.vertices << " meshes=" << shape.meshes << " tex=" << size
+                    << (diffuse ? "" : " NO DIFFUSE") << materials << " | " << bind_of(big.read(*file), m.slot) << " | picture " << nearest(have) << " | new " << nearest(met) << " | mesh" << meshes << "\n";
+                met.push_back({game_word, m.slot, name + "/" + m.name, look, shape});
+                // SKATE3_MARQUEE_OBJ=<dir>: this part's meshes as <row>_m<i>.obj (v / vt / f) with their instance's maps as <row>_m<i>_<channel>.pam
+                if (char* e = nullptr; _dupenv_s(&e, &len_, "SKATE3_MARQUEE_OBJ") == 0 && e) {
+                    const fs::path dir = e;
+                    std::free(e);
+                    const auto bytes = big.read(*file);
+                    for (std::size_t i = 0; i < cas_part_mesh_count(bytes); ++i) try {
+                        const auto g = read_cas_part_geometry(bytes, m.slot, false, i, true);
+                        const auto stem = std::to_string(row) + "_m" + std::to_string(i);
+                        std::ofstream obj(dir / (stem + ".obj"));
+                        for (const auto& v : g.model.vertices) obj << "v " << v.position[0] << ' ' << v.position[1] << ' ' << v.position[2] << "\nvt " << v.uv[0] << ' ' << v.uv[1] << "\n";
+                        for (std::size_t k = 0; k + 2 < g.model.indices.size(); k += 3)
+                            obj << "f " << g.model.indices[k] << ' ' << g.model.indices[k + 1] << ' ' << g.model.indices[k + 2] << "\n";
+                        if (lod0 != m.lods.end() && i < lod0->instances.size() && !lod0->instances[i].empty())
+                            if (const auto it = db.materials.find(lod0->instances[i].front().first); it != db.materials.end())
+                                for (const auto& [channel, tex] : it->second.textures) {
+                                    std::snprintf(hex, sizeof hex, "0x%016llx", static_cast<unsigned long long>(tex));
+                                    if (const auto* t = big.find(std::string("data/content/marquee/texture/") + hex + ".rx2"))
+                                        write_pam(dir / (stem + "_" + channel + ".pam"), decode_cas_texture(big.read(*t), "t"));
+                                }
+                    } catch (const std::exception& ex) { std::printf("OBJ %s: %s\n", m.name.c_str(), ex.what()); }
+                }
+                ++row;
+            }
+        }
+    }
+    std::printf("OTHERS written to %s\n", out_path.string().c_str());
+}
+
 int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
+    if (argc > 3) {
+        char* e = nullptr;
+        std::size_t n = 0;
+        std::string out;
+        if (_dupenv_s(&e, &n, "SKATE3_MARQUEE_OTHERS") == 0 && e) out = e;
+        std::free(e);
+        if (!out.empty()) { marquee_others(argv[1], argv[2], argv[3], out); return 0; }
+    }
     if (argc > 1) {
         char* e = nullptr;
         std::size_t n = 0;

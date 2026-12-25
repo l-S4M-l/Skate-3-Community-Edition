@@ -206,6 +206,8 @@ void EditorScreen::on_open() {
     contrast_ = 10;
     tint_ = {};
     tint_row_ = 0;
+    export_fps_ = 0; // ==== quick export ====
+    export_lead_ = export_complete_ = export_cancelled_ = export_silent_ok_ = false;
     // replay_mode_ is not reset: RenderMan keeps the three flags across editor sessions (EditorOn / EditorOff / 0x82508228 leave them).
     instant_ = true;
     ready_ = input_active_ = pending_orbit_edit_ = orbit_active_ = exiting_ = false;
@@ -1312,6 +1314,69 @@ std::vector<std::pair<std::string, std::function<void(int step)>>> EditorScreen:
         on_off("Fisheye Border", model_.fisheye_border, model_.set_fisheye_border);
     return rows;
 }
+// ==== quick export ==== (HOST) Quick Export: the clip as RB plays it, from the trim's start to its end, one video frame a step.
+double EditorScreen::speed_at(double param) const { return std::clamp(take_.time.value(param).scale * 0.01f, 0.01f, 1.f); }
+bool EditorScreen::can_export() const { return model_.quick_export && take_.length > 0.0 && (take_.end_head - take_.start_head) * take_.length >= 0.1; }
+void EditorScreen::save_and_name(const char* prompt, const std::function<std::string()>& save, std::string& saved,
+                                 const std::function<std::string(const std::string&)>& rename) {
+    saved.clear();
+    const std::string line = save();
+    // the naming box on the saved file's name, as a demo's Rename Demo: A / Enter names it, B / Esc keeps it; the line once it closes
+    if (name_popup && rename && !saved.empty()) {
+        name_line_ = line;
+        name_popup->title_id = prompt;
+        name_popup->initial_text = [name = saved] { return name; };
+        name_popup->max_length = std::max<std::size_t>(64, saved.size());
+        name_popup->accepted = [this, &rename](const std::string& typed) { name_line_ = rename(typed); };
+        name_popup->open();
+    } else if (!line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
+}
+
+void EditorScreen::export_popup() {
+    const auto row = [](int fps) { return "#" + std::to_string(fps) + " fps" + (export_last_fps_ == fps ? "  (last used)" : ""); };
+    open_popup({row(30), row(60), std::string("#Quality: ") + (export_quality_ ? "High" : "Normal"), "#Cancel"}, "#Quick Export", [this](int picked) {
+        if (picked == 0 || picked == 1) start_export(picked == 0 ? 30 : 60);
+        else if (picked == 2) { export_quality_ = export_quality_ ? 0 : 85; export_popup(); } // (85: the Advanced Editor's High)
+    }, true);
+}
+void EditorScreen::start_export(int fps) {
+    export_last_fps_ = fps;
+    if (model_.sound_pending && model_.sound_pending() && !export_silent_ok_) {
+        export_silent_ok_ = true;
+        open_popup({"ID_COMMON_OK"}, "#This replay's sound is still being made. Export again now for a video without it, or wait until it says ready.", nullptr, false);
+        return;
+    }
+    export_silent_ok_ = false;
+    if (!can_export()) return;
+    if (const std::string problem = model_.quick_export(fps, export_quality_); !problem.empty()) {
+        open_popup({"ID_COMMON_OK"}, "#" + problem, nullptr, false);
+        return;
+    }
+    end_orbit(); // as RB (play): the instant replay's follow camera ends first
+    export_back_ = take_.param;
+    export_fps_ = fps;
+    export_lead_ = true; // one step later the host's screen of this frame is without this editor, and the video starts there
+    export_complete_ = export_cancelled_ = false;
+    take_.param = take_.start_head;
+    camera_edit_active_ = false; // as in play: no camera collision, which moves keys
+    collide_first_ = true;
+    events.push_back("ReplayEditor: Quick Export " + std::to_string(fps) + " fps, quality " + (export_quality_ ? "High" : "Normal"));
+}
+double EditorScreen::export_next_param() const { return take_.param + speed_at(take_.param) / take_.length / std::max(export_fps_, 1); }
+double EditorScreen::export_progress() const {
+    return std::clamp((take_.param - take_.start_head) / std::max(take_.end_head - take_.start_head, 1e-9), 0.0, 1.0);
+}
+void EditorScreen::end_export(const std::string& line) {
+    if (!exporting()) return;
+    export_fps_ = 0;
+    export_lead_ = export_complete_ = export_cancelled_ = false;
+    take_.param = export_back_;
+    collide_first_ = true;
+    if (!is_open()) return;
+    refresh_cursor();
+    if (!line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
+}
+
 void EditorScreen::editor_menu() { // 0x82614F38 (title ID_REPLAYEDITOR_TITLE, description "#", cancellable, callback 0x82616270)
     // Option ids (dword_830672C0; labels 0x8302732C..): 1 Upload / 2 Save Replay need a signed-in saved profile (CanSaveMedia; the
     // port has none, HOST), 3 Take Photo the same; Skate.Create adds (offline) 4 Replay Mode, 5 Reset Current Channel, 6 Reset
@@ -1324,18 +1389,14 @@ void EditorScreen::editor_menu() { // 0x82614F38 (title ID_REPLAYEDITOR_TITLE, d
     // HOST: Save Replay / Load Replay (TU3's Save Replay row needs a signed-in profile): .s3replay files, as the Advanced Editor's
     if (model_.save_replay) host.emplace_back("#Save Replay", [this] {
         events.push_back("ReplayEditor: Save Replay");
-        model_.saved_replay.clear();
-        const std::string line = model_.save_replay();
-        // Name Replay on the saved file's name, as a demo's Rename Demo: A / Enter names it, B / Esc keeps it; the line once it closes
-        if (name_popup && model_.rename_replay && !model_.saved_replay.empty()) {
-            name_line_ = line;
-            name_popup->initial_text = [name = model_.saved_replay] { return name; };
-            name_popup->max_length = std::max<std::size_t>(64, model_.saved_replay.size());
-            name_popup->accepted = [this](const std::string& typed) { name_line_ = model_.rename_replay(typed); };
-            name_popup->open();
-        } else if (!line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
+        save_and_name("#Name Replay", model_.save_replay, model_.saved_replay, model_.rename_replay);
+    });
+    if (model_.save_demo) host.emplace_back("#Save Demo", [this] { // (a demo is the pad of every tick: no cameras in it)
+        events.push_back("ReplayEditor: Save Demo");
+        save_and_name("#Name Demo (ride only)", model_.save_demo, model_.saved_demo, model_.rename_saved_demo);
     });
     if (model_.replay_list && model_.load_replay) host.emplace_back("#Load Replay", [this] { replay_list_popup(0); });
+    if (can_export()) host.emplace_back("#Quick Export", [this] { export_popup(); }); // ==== quick export ==== (not listed with nothing to write)
     if (model_.render_video) host.emplace_back("#Render Video", [this] { events.push_back("ReplayEditor: Render Video"); model_.render_video(); });
     if (model_.export_blend) host.emplace_back("#Export to Blender", [this] { events.push_back("ReplayEditor: Export to Blender"); model_.export_blend(); });
     if (model_.demo_list && model_.load_demo) host.emplace_back("#Load Demo", [this] { if (model_.open_demo_folder) model_.open_demo_folder(-1); demo_list_popup(0); });
@@ -1410,9 +1471,15 @@ void EditorScreen::reset_channels(bool all) { // 0x82C7F728
 
 void EditorScreen::pad(const Pad& p, double seconds) {
     if (!is_open()) return;
+    // A press a popup or the export takes is not one for the editor, also when no 60 Hz tick runs in its frame (a fast screen).
+    const auto take = [&](std::uint16_t bit) {
+        if (!(p.buttons & bit) || (previous_.buttons & bit)) return false;
+        const auto b = static_cast<std::size_t>(bit == 0x1000 ? A : B);
+        held_[b] = true; debounce_[b] = 0;
+        return true;
+    };
     if (name_popup && name_popup->is_open()) { // HOST: Name Replay has the pad (the keyboard types; the host gives it Enter / Esc too)
-        const auto edge = [&](std::uint16_t bit) { return (p.buttons & bit) && !(previous_.buttons & bit); };
-        if (name_popup->entering() && ((edge(0x1000) && name_popup->input(FeInput::select)) || (edge(0x2000) && name_popup->input(FeInput::back))))
+        if (name_popup->entering() && ((take(0x1000) && name_popup->input(FeInput::select)) || (take(0x2000) && name_popup->input(FeInput::back))))
             name_popup->close();
         previous_ = p;
         tick_clock_ += seconds; // (the button records follow the pad, as under the popup below)
@@ -1420,13 +1487,24 @@ void EditorScreen::pad(const Pad& p, double seconds) {
         if (tick_clock_ > kTick) tick_clock_ = 0.0;
         return;
     }
+    if (exporting()) { // ==== quick export ==== B cancels; no other button does anything, and none is a new press afterwards
+        if (take(0x2000)) export_cancelled_ = true;
+        previous_ = p;
+        tick_clock_ += seconds;
+        for (int n = 0; tick_clock_ >= kTick && n < 8; ++n) { tick_clock_ -= kTick; (void)update_buttons(p); }
+        if (tick_clock_ > kTick) tick_clock_ = 0.0;
+        if (export_cancelled_ || export_complete_) return;
+        if (export_lead_) export_lead_ = false;                                                    // the first frame stays up
+        else if (const double next = export_next_param(); next > take_.end_head + 1e-9) export_complete_ = true; // (seconds is not used:
+        else take_.param = std::min(next, take_.end_head);                                        //  a video frame is 1 / fps of the clip)
+        return;
+    }
     const bool popup_open = popup_screen && popup_screen->is_open();
     const bool help_open = help_screen && help_screen->is_open();
     if (popup_open || help_open) { // the popup / help state has the pad (FE keys 2 A, 3 B, 12..15 up / down / left / right)
         FeScreen* top = popup_open ? static_cast<FeScreen*>(popup_screen) : static_cast<FeScreen*>(help_screen);
-        const auto edge = [&](std::uint16_t bit) { return (p.buttons & bit) && !(previous_.buttons & bit); };
-        if (edge(0x1000)) top->input(FeInput::select);
-        if (edge(0x2000) && top->input(FeInput::back)) top->close();
+        if (take(0x1000)) top->input(FeInput::select);
+        if (take(0x2000) && top->input(FeInput::back)) top->close();
         previous_ = p;
         // cInputPad::Update runs on the pad whichever state has the focus: the editor's button records follow the pad while the
         // popup / help has it, so the press that answers or closes it is not a new press for the editor on the next tick
@@ -1481,7 +1559,7 @@ void EditorScreen::pad(const Pad& p, double seconds) {
 }
 
 double EditorScreen::play_speed() const {
-    return mode_ == kPlay ? std::clamp(take_.time.value(take_.param).scale * 0.01f, 0.01f, 1.f) : 0.f;
+    return mode_ == kPlay && !exporting() ? speed_at(take_.param) : 0.0; // (an export makes no noise: the menu may be over a playing take)
 }
 
 void EditorScreen::hold_buttons(const Pad& p) {
@@ -1640,7 +1718,7 @@ void EditorScreen::update(double seconds) {
     const bool naming = name_popup && name_popup->is_open();
     if (naming) name_popup->update(seconds);
     else if (!name_line_.empty() && popup_screen && !popup_screen->is_open()) open_popup({"ID_COMMON_OK"}, "#" + std::exchange(name_line_, {}), nullptr, false);
-    if (model_.take_message && popup_screen && !popup_screen->is_open() && !naming)
+    if (model_.take_message && popup_screen && !popup_screen->is_open() && !naming && !exporting()) // (a line waits for the export's end)
         if (auto line = model_.take_message(); !line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
     if (popup_screen && popup_screen->is_open()) popup_screen->update(seconds);
     if (help_screen && help_screen->is_open()) help_screen->update(seconds);
@@ -1650,7 +1728,7 @@ void EditorScreen::update(double seconds) {
 }
 
 void EditorScreen::render(std::vector<render::UiVertex>& v, std::vector<render::UiBatch>& b) const {
-    if (suppressed_) return; // ==== replay studio ==== the Advanced Editor is over it (editor_host.hpp)
+    if (suppressed_ || exporting()) return; // ==== replay studio ==== the Advanced Editor is over it (editor_host.hpp); ==== quick export ==== no menus in the video
     std::array<AptInstance*, 2> hidden_clips{};
     if (clean_overlay_hidden() && player()) {
         auto& root = player()->root();

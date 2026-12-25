@@ -142,6 +142,7 @@ public:
     // ==== replay sound ==== Quick Export's sound: what the ride sounded like from history tick `from` to `to`, as `frames` stereo samples
     // False, and silence, where there is none (viewer/src/replay_sound.hpp between).
     std::function<bool(double from, double to, std::int16_t* lr, std::size_t frames)> export_sound;
+    std::function<bool()> sound_pending; // ==== quick export ==== a loaded ride's sound is still being made (the regular editor's Quick Export)
 
     bool active() const { return screen && screen->is_open(); }
     bool studio_active() const { return active() && studio && studio->is_open(); }
@@ -177,6 +178,15 @@ public:
         model.set_other_fisheye = [this](bool on) { other_fisheye = on; std::cout << "REPLAY_EDITOR other fisheye " << (on ? "on" : "off") << '\n'; };
         model.fisheye_border = [this] { return fisheye_border; };
         model.set_fisheye_border = [this](bool on) { fisheye_border = on; std::cout << "REPLAY_EDITOR fisheye border " << (on ? "on" : "off") << '\n'; };
+        model.quick_export = [this](int fps, int quality) -> std::string { // ==== quick export ==== into the Advanced Editor's videos folder
+            studio::ExportSettings s;
+            s.fps = fps;
+            s.quality = quality;
+            s.file = studio::export_file(studio ? studio->links.videos_dir : std::filesystem::path());
+            normal_export_ = s;
+            return {};
+        };
+        model.sound_pending = [this] { return sound_pending && sound_pending(); };
         if (studio) model.open_advanced = [this] { to_advanced_ = true; };
         if (studio) {
             char* script = nullptr;
@@ -195,6 +205,7 @@ public:
     void sync_studio() { if (studio && !recorder.empty()) studio->set_recording(recording_id(), recorder.seconds()); }
     // While the editor is closed: the next opening hands it the pad it opened with.
     void closed() {
+        abort_export(); // ==== quick export ==== the editor left under it (an online round): no half file
         pad_seeded_ = false;
         if (studio && studio->is_open()) { studio->close(); if (screen) screen->set_suppressed(false); }
         graphics_.restore(); // ==== replay studio ==== the game's own graphics again
@@ -229,6 +240,7 @@ public:
         screen->pad(pad, seconds);
         if (exit_) { exit_ = false; recorder.restore(); model.seconds = recorder.seconds(); return true; }
         if (recorder.empty()) return false;
+        normal_export(viewer); // ==== quick export ==== (before this frame is drawn: the sink takes it, or the file is closed)
         const auto& take = screen->take();
         const auto s = recorder.sample(recorder.first() + take.param * take.length);
         shown_tick_ = s.tick;
@@ -351,63 +363,116 @@ private:
     studio_play::LookPictures pictures_;
     studio_play::GraphicsOverride graphics_; // ==== replay studio ==== the edit's Graphics Overhaul over the game's while the editor is open
     // ==== replay studio ==== Quick Export: the scene of each drawn frame (no UI) at the export's rate into the writer
+    // ==== quick export ==== one writer for both editors: the offline render hands its frames to it, and `span` says which part of the
+    // recording (seconds from its start) the frame being written covers: that is the frame's sound.
     std::unique_ptr<video::Writer> export_writer_;
     std::optional<studio::ExportSettings> export_now_;
+    std::function<std::pair<double, double>()> export_span_;
+    viewer::DebugViewer* export_viewer_ = nullptr;
     std::string export_error_;
     std::uint64_t export_written_ = 0;
     bool export_heard_ = false; // some of it had sound
+    std::optional<studio::ExportSettings> normal_export_; // the regular editor asked for one
+    void export_begin(viewer::DebugViewer& viewer, const studio::ExportSettings& settings, std::function<std::pair<double, double>()> span, bool without_ui) {
+        export_now_ = settings;
+        export_span_ = std::move(span);
+        export_viewer_ = &viewer;
+        export_writer_.reset();
+        export_error_.clear();
+        export_written_ = 0;
+        export_heard_ = false;
+        viewer.set_offline_render(1.0 / std::max(settings.fps, 1), [this](const render::Capture& c) {
+            if (!export_now_ || !export_error_.empty()) return;
+            try {
+                const int fps = std::max(export_now_->fps, 1);
+                if (!export_writer_) {
+                    video::Settings vs;
+                    vs.file = export_now_->file;
+                    vs.width = c.width;
+                    vs.height = c.height;
+                    vs.fps = static_cast<std::uint32_t>(fps);
+                    vs.quality = export_now_->quality;
+                    vs.sound = static_cast<bool>(export_sound);
+                    export_writer_ = std::make_unique<video::Writer>(vs);
+                    std::cout << "REPLAY export: " << export_writer_->width() << 'x' << export_writer_->height() << ", " << export_writer_->encoder() << '\n';
+                }
+                export_writer_->frame(c.rgba.data(), c.width, c.height);
+                if (export_writer_->has_sound()) { // from this frame's playhead to the next one's (slow motion is in it)
+                    const auto [from, to] = export_span_();
+                    const auto at = [&](std::uint64_t n) { return n * video::sound_rate / static_cast<std::uint64_t>(fps); }; // (by the frame count: no drift)
+                    std::vector<std::int16_t> lr(static_cast<std::size_t>(at(export_written_ + 1) - at(export_written_)) * 2);
+                    export_heard_ |= export_sound(recorder.tick_at(recorder.first() + from), recorder.tick_at(recorder.first() + to), lr.data(), lr.size() / 2);
+                    export_writer_->sound(lr.data(), lr.size() / 2);
+                }
+                ++export_written_;
+            } catch (const std::exception& e) { export_error_ = e.what(); }
+        }, without_ui);
+    }
+    // Ends the export: finishes the file, or removes it (cancelled, or it could not be written). What to tell the player.
+    std::string export_end(bool cancelled) {
+        export_viewer_->set_offline_render(0.0, {});
+        std::string line;
+        try {
+            if (!export_error_.empty()) { if (export_writer_) export_writer_->abandon(); line = "The video could not be written: " + export_error_; }
+            else if (cancelled) { if (export_writer_) export_writer_->abandon(); line = "Export cancelled"; }
+            else if (export_writer_) { export_writer_->close(); line = "Saved " + export_now_->file.string() + " (" + std::to_string(export_written_) + " frames" + (export_heard_ ? ")" : ", no sound: this ride's is not there or not ready yet)"); }
+            else line = "No frame was drawn: nothing exported";
+        } catch (const std::exception& e) { line = std::string("The video could not be finished: ") + e.what(); }
+        std::cout << "REPLAY export done: " << line << '\n';
+        export_writer_.reset();
+        export_now_.reset();
+        export_span_ = {};
+        return line;
+    }
     void studio_export(viewer::DebugViewer& viewer) {
         auto& st = *studio;
         if (auto start = st.take_export_start()) {
-            export_now_ = *start;
-            export_writer_.reset();
-            export_error_.clear();
-            export_written_ = 0;
-            export_heard_ = false;
-            viewer.set_offline_render(1.0 / std::max(start->fps, 1), [this](const render::Capture& c) {
-                if (!export_now_ || !export_error_.empty()) return;
-                try {
-                    if (!export_writer_) {
-                        video::Settings vs;
-                        vs.file = export_now_->file;
-                        vs.width = c.width;
-                        vs.height = c.height;
-                        vs.fps = static_cast<std::uint32_t>(std::max(export_now_->fps, 1));
-                        vs.quality = export_now_->quality;
-                        vs.sound = static_cast<bool>(export_sound);
-                        export_writer_ = std::make_unique<video::Writer>(vs);
-                        std::cout << "STUDIO export: " << export_writer_->width() << 'x' << export_writer_->height() << ", " << export_writer_->encoder() << '\n';
-                    }
-                    export_writer_->frame(c.rgba.data(), c.width, c.height);
-                    if (export_writer_->has_sound()) { // from this frame's playhead to the next one's (the speed track's slow motion is in it)
-                        const int fps = std::max(export_now_->fps, 1);
-                        const double t = studio->time(), next = studio::advance(studio->project(), t, 1.0 / fps);
-                        const auto at = [&](std::uint64_t n) { return n * video::sound_rate / static_cast<std::uint64_t>(fps); }; // (by the frame count: no drift)
-                        std::vector<std::int16_t> lr(static_cast<std::size_t>(at(export_written_ + 1) - at(export_written_)) * 2);
-                        export_heard_ |= export_sound(recorder.tick_at(recorder.first() + t), recorder.tick_at(recorder.first() + next), lr.data(), lr.size() / 2);
-                        export_writer_->sound(lr.data(), lr.size() / 2);
-                    }
-                    ++export_written_;
-                } catch (const std::exception& e) { export_error_ = e.what(); }
+            export_begin(viewer, *start, [this] {
+                const double t = studio->time(); // (the speed track's slow motion is in the step)
+                return std::pair<double, double>(t, studio::advance(studio->project(), t, 1.0 / std::max(export_now_->fps, 1)));
             }, true);
             return;
         }
-        if (!export_now_) return;
-        if (st.export_cancelled() || st.export_complete() || !export_error_.empty()) {
-            viewer.set_offline_render(0.0, {});
-            std::string line;
-            try {
-                if (!export_error_.empty()) { if (export_writer_) export_writer_->abandon(); line = "The video could not be written: " + export_error_; }
-                else if (st.export_cancelled()) { if (export_writer_) export_writer_->abandon(); line = "Export cancelled"; }
-                else if (export_writer_) { export_writer_->close(); line = "Saved " + export_now_->file.string() + " (" + std::to_string(export_written_) + " frames" + (export_heard_ ? ")" : ", no sound: this ride's is not there or not ready yet)"); }
-                else line = "No frame was drawn: nothing exported";
-            } catch (const std::exception& e) { line = std::string("The video could not be finished: ") + e.what(); }
-            std::cout << "STUDIO export done: " << line << '\n';
-            export_writer_.reset();
-            export_now_.reset();
-            st.export_done(line);
-        }
+        if (export_now_ && (st.export_cancelled() || st.export_complete() || !export_error_.empty())) st.export_done(export_end(st.export_cancelled()));
     }
+    // The regular editor's Quick Export: the take as it plays it (EditorScreen steps it one video frame at a time). Without the menus:
+    // the editor draws nothing meanwhile, and what is drawn in playback itself (the HUD row, the controller overlay) is kept.
+    void normal_export(viewer::DebugViewer& viewer) {
+        if (normal_export_) {
+            const auto settings = *normal_export_;
+            normal_export_.reset();
+            if (screen->export_ready())
+                export_begin(viewer, settings, [this] {
+                    const double length = screen->take().length;
+                    return std::pair<double, double>(screen->take().param * length, screen->export_next_param() * length);
+                }, false);
+            else normal_export_ = settings; // (its first step has not been made yet)
+            return;
+        }
+        if (!screen->exporting() || !export_now_) return;
+        if (!screen->export_complete() && !screen->export_cancelled() && export_error_.empty()) return;
+        const bool cancelled = screen->export_cancelled();
+        const auto file = export_now_->file;
+        std::error_code ec;
+        const auto folder = std::filesystem::absolute(file, ec).parent_path().string();
+        const bool heard = export_heard_;
+        std::string line = export_end(cancelled);
+        if (cancelled) line.clear(); // back in the editor, nothing to say
+        else if (line.starts_with("Saved "))
+            line = "Video saved: " + file.filename().string() + " in " + folder + (heard ? "" : ". No sound: this ride's is not there or not ready yet.");
+        screen->end_export(line);
+    }
+public:
+    // The editor or the game closes under an export: the half file goes (it would not open), and the editor is as before.
+    void abort_export() {
+        normal_export_.reset();
+        if (export_now_) {
+            const std::string line = export_end(true);
+            if (studio && studio->exporting()) studio->export_done(line);
+        }
+        if (screen && screen->exporting()) screen->end_export({});
+    }
+private:
     bool to_advanced_ = false, to_normal_ = false;
     std::uint64_t recording_id() const {
         if (recorder.empty()) return 0;
