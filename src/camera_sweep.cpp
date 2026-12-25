@@ -278,6 +278,7 @@ std::optional<FatLineHit> fat_line_query(const CollisionWorld& world, Vec3 start
 std::optional<FatLineHit> fat_line_query(const CollisionWorld& world, Vec3 start, Vec3 end, float radius, const LineSurfaceMask* mask) {
     if (!std::isfinite(radius) || radius < 0.f) return std::nullopt;
     const Vec3 delta = sub(end, start);
+    if (!std::isfinite(delta.x + delta.y + delta.z)) return std::nullopt; // no direction, no hit (Skate 2 8264EAC0..EAD0): its camera looks along the ground speed, 0 in a straight fall
     const float span = std::max({std::fabs(delta.x), std::fabs(delta.y), std::fabs(delta.z)});
     const float margin = radius + span * f32(0x3727c5acu) + 1e-3f;
     const Vec3 lo{std::min(start.x, end.x) - margin, std::min(start.y, end.y) - margin, std::min(start.z, end.z) - margin};

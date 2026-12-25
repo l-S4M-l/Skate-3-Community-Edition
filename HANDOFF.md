@@ -34,6 +34,9 @@ SKATE 2 PHYSICS: SKATE 2'S OWN CAMERA (2026-12-25, branch `s12-data`, worktree `
   San Vanelona's pipe, drop and kerb), no broken numbers; six recorded rides (9,160 ticks) through Skate 2's own machine code, nothing parts; two demos on skate2 (Low, High) verify, the camera
   the same on every tick.
 - Fixed by those runs (ea5cc9f1): a teleport in the middle of a ride cleared the way out the camera takes at a wall and moved its look-ahead by a tick (the height was reset, which only the first picture needs).
+- **The game could close in a straight fall on skate2** (65c0237c, d5127991, and 38b3e59c here): the camera's look-ahead line has no direction when nothing moves sideways, and the wall search threw
+  "Invalid broadphase bounds". Fixed in `fat_line_query` (such a line hits nothing, as in Skate 2, 8264EAC0). Found by the measuring rides, which start 0.3 m in the air. NOT built and NOT run
+  yet: the user is playing. First thing to do: build, ctest, one ride from (564.8, -49.7, 365.0) in San Vanelona on skate2 without `--advance-ticks`.
 - The stock gate does not look at the camera, so five stock Skate 3 rides did (`--camera-trace 1`): `wipeout_bad_landing`, `clip_long`, `trick_tour` on Low and High,
   `offboard_walk_remount`. CE main 0e7c24f8 against the merged 65c0237c: 6,040 ticks, 0 camera lines differ (as printed, 3 decimals at most). The fix ea5cc9f1 came after; it only runs on skate2.
 - NOT checked: by eye in a running game; `camera_rig_vs_rust` (its private files are not here).

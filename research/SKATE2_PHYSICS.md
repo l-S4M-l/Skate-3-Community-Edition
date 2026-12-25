@@ -297,6 +297,12 @@ parts: states, flags, timers and heights are the same bits, places within 0.15 m
 comes from our side. It found one fault, fixed since: a teleport in the middle of a ride reset the height as if it were the first picture, which cleared the way out at a wall
 and moved the look-ahead by a tick. The shake's part that fades in over 5 s after a touch (8239F440 to 8239F48C) is the same in both games.
 
+**A straight fall.** Row 11 looks along the ground speed, and below 1 m/s (`MinTestDistance`) along the skater instead. That test takes the whole speed (row 11's caller), so in a fall with no
+sideways movement at all the direction is 0 / 0 (823B8BA0 to 823B8C0C; the length next to it is guarded, 823BBD74, 823BBDAC). Skate 2's line search drops a line unless a part of it is
+longer than 2^-16 m, which "not a number" never is (8264EA58: 8264EAC0 to 8264EAD0): no wall, no floor, so the ground counts as 6 m away for that tick and the camera tips by at most half a
+degree. Community Edition's search threw "Invalid broadphase bounds" there and **the game closed** (merged builds 65c0237c and d5127991). Recorded positions of two starts 0.3 m over the road give the
+tick to the number: regular 8, goofy 10. Now such a line hits nothing (`fat_line_query`, test `camera_sweep_water_mask`). My rides had missed it: they began on the ground.
+
 **Where the host differs from Skate 2, on purpose:**
 
 - Teleport: here the picture cuts on the tick of the teleport, Skate 2 jumps one tick later. So that tick runs the rules twice, the second time as the tick after.
