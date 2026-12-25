@@ -638,7 +638,9 @@ private:
             const auto* legs = leg_body(cut, female_part, &legs_name);
             if (!legs && other_game(p.asset) && cut.ends_with(" down")) legs = leg_body(cut.substr(0, cut.size() - 5), female_part, &legs_name); // (their databases name the women's: PartDb::add_foreign_parts)
             if (legs) {
-                const std::array<const assets::CasPartGeometry*, 1> body{legs};
+                // (Skate 1's, wide and to the knee, with a centimetre of room more: bent, the knee came through)
+                const auto roomy = assets::swollen(*legs, !marquee && source == assets::CosmeticSource::skate1 ? 0.010f : 0.f);
+                const std::array<const assets::CasPartGeometry*, 1> body{&roomy};
                 auto fit = marquee ? assets::fit_garment_layered(*g, body) : assets::fit_garment_layered(*g, body, 0.02f, female_part ? 0.045f : 0.02f);
                 // (the layers' averaged move leaves specks of the thigh through the cloth, Skate 2's short pair and Skate 1's cargo shorts: what
                 // is left is moved out again)
@@ -646,7 +648,7 @@ private:
                 // (and near the legs it takes their skin weights, as a Skate 2 / Skate 1 sleeve takes the arm's: kept outside in the bind
                 // pose, the shorts still bent at the knee as Dill's own did and the knee came through them, user: "This is not designed
                 // rips it doesn't have any" - the mesh has no hole there: foreign_cosmetics_tests INFO MARQUEE OPEN)
-                const auto reweighted = assets::transfer_skin_weights(*g, body);
+                const auto reweighted = other_game(p.asset) ? assets::leg_weights(*g, *legs) : assets::transfer_skin_weights(*g, body);
                 std::cout << "CAS Pants " << model->second.name << ": kept outside Skate 3's " << legs_name << " (points moved: base "
                           << fit.base << " of " << g->model.vertices.size() << "; " << reweighted << " points take the legs' skin weights)\n";
             }
@@ -1571,19 +1573,20 @@ private:
             const auto* const jeans = legs >= 0 ? pants_body(raw_part[static_cast<std::size_t>(legs)]->female) : nullptr;
             const std::array<const assets::CasPartGeometry*, 2> tops{chest >= 0 && skin < 0 ? raw[static_cast<std::size_t>(chest)] : nullptr, inner >= 0 ? raw[static_cast<std::size_t>(inner)] : nullptr};
             const bool bends = jeans && legs >= 0 && theirs(legs) && raw_part[static_cast<std::size_t>(legs)]->body != assets::CosmeticSource::skate1;
+            const auto pair = legs >= 0 ? cdb()->models.find(raw_part[static_cast<std::size_t>(legs)]->asset) : cdb()->models.end();
+            const bool shorts = pair != cdb()->models.end() && !pair->second.attribute("LegModelRequired").empty();
+            const float bend = shorts ? 0.12f : 0.24f; // (assets::waist_weights)
             const bool ours = legs >= 0 && skin >= 0 && (theirs(legs) || theirs(skin));
             if (legs >= 0 && skin < 0 && theirs(legs)) refit(legs, "trousers", {chest, inner, leg}, [&](auto& g) {
                 const auto* const thigh = leg >= 0 ? raw[static_cast<std::size_t>(leg)] : nullptr;
-                const auto changed = (bends ? assets::waist_weights(g, *jeans) : 0) + assets::press_under(g, tops, jeans, 0.005f, thigh);
-                const auto shorts = cdb()->models.find(raw_part[static_cast<std::size_t>(legs)]->asset);
-                if (thigh && changed && !raw_part[static_cast<std::size_t>(legs)]->female && shorts != cdb()->models.end() && !shorts->second.attribute("LegModelRequired").empty()) // (a large triangle pressed in at one corner cut into the thigh)
+                const auto changed = (bends ? assets::waist_weights(g, *jeans, false, bend) : 0) + assets::press_under(g, tops, jeans, 0.005f, thigh);
+                if (thigh && changed && !raw_part[static_cast<std::size_t>(legs)]->female && shorts) // (a large triangle pressed in at one corner cut into the thigh)
                     for (int again = 0; again < 3; ++again) assets::fit_garment_layered(g, std::array<const assets::CasPartGeometry*, 1>{thigh}, 0.02f, 0.02f);
                 return changed;
             });
-            if (ours) refit(legs, "waist", {skin}, [&](auto& g) { return (bends ? assets::waist_weights(g, *jeans, true) : 0) + assets::widen_waist(g, *raw[static_cast<std::size_t>(skin)]); });
+            if (ours) refit(legs, "waist", {skin}, [&](auto& g) { return (bends ? assets::waist_weights(g, *jeans, true, bend) : 0) + assets::widen_waist(g, *raw[static_cast<std::size_t>(skin)]); });
             if (legs >= 0 && belt >= 0) {
                 // (Skate 2's John Cardiel: his boxers are one piece of mesh with the jeans, the belt went up onto them)
-                const auto pair = cdb()->models.find(raw_part[static_cast<std::size_t>(legs)]->asset);
                 const bool raise = pair == cdb()->models.end() || pair->second.name != "john_cardiel__pants";
                 refit(belt, "belt", {legs}, [&](auto& g) { return assets::belt_on(g, *raw[static_cast<std::size_t>(legs)], raise); });
                 if (skin < 0) refit(belt, "belt_under", {chest, inner}, [&](auto& g) { return assets::press_under(g, tops, jeans, 0.002f); });

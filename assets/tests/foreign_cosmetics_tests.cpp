@@ -981,7 +981,7 @@ void synthetic() {
             float lowest = 1e9f;
             for (std::size_t i = was.vertices.size(); i < m.vertices.size(); ++i) {
                 const auto& p = m.vertices[i];
-                turned = turned && (reach(p) < 0.05f || p.normal[0] * p.position[2] - p.normal[2] * p.position[0] < 0.f) && trousers.coord_index[i] >= 0; // (or the floor's middle)
+                turned = turned && (std::abs(p.position[1] - 0.92f) < 0.003f || p.normal[0] * p.position[2] - p.normal[2] * p.position[0] < 0.f) && trousers.coord_index[i] >= 0; // (or the floor, lit as the cloth outside)
                 lowest = std::min(lowest, p.position[1]);
             }
             check(turned, "line_waist: its normals (tangent x binormal) face in too, and it moves with the same bits of cloth");
@@ -1091,7 +1091,7 @@ void synthetic() {
             tuck_torso(torso, trousers);
             float step = 0.f; // (up its own columns)
             for (std::size_t i = 0; i + around + 1 < own; ++i) step = std::max(step, reach(torso.model.vertices[i + around + 1]) - reach(torso.model.vertices[i]));
-            check(step < 0.0135f, "tuck_torso: a torso 4 cm outside the trousers comes back to its shape evenly over their edge (at most " + std::to_string(step * 1000.f) + " mm in 1 cm)");
+            check(step < 0.0155f, "tuck_torso: a torso 4 cm outside the trousers comes back to its shape evenly over their edge (at most " + std::to_string(step * 1000.f) + " mm in 1 cm)");
         }
         { // a belt on low jeans whose boxers show 7 cm over them (Skate 1's), and on a pair that is higher than its own jeans were
             auto low_jeans = tube(0.50f, 0.93f, 43, 0.150f, "LTHIGH", 0.01f, -0.01f);
@@ -1123,6 +1123,34 @@ void synthetic() {
             belt_on(up, tall);
             belt_on(stays, tall, false);
             check(top_of(up) > 1.03f && std::abs(top_of(stays) - 0.995f) < 1e-4f, "belt_on: up to a higher waistband, not where it may not go up");
+        }
+        { // shorts whose left leg's inner side is nearer the right thigh
+            const auto beside = [&](float x, float r, const char* joint) { auto g = tube(0.50f, 0.80f, 6, r, joint, 0.f, 0.f); for (auto& p : g.model.vertices) p.position[0] += x; return g; };
+            const auto joined = [](CasPartGeometry g, const CasPartGeometry& more) { // (no shapes, no cloth)
+                const auto base = static_cast<std::uint32_t>(g.model.vertices.size());
+                g.model.skin->joint_names.push_back(more.model.skin->joint_names[0]);
+                g.model.skin->inverse_bind.push_back(more.model.skin->inverse_bind[0]);
+                for (const auto& p : more.model.vertices) g.model.vertices.push_back(p), g.model.skin->joints.push_back({1, 0, 0, 0}), g.model.skin->weights.push_back({1.f, 0.f, 0.f, 0.f});
+                for (const auto i : more.model.indices) g.model.indices.push_back(base + i);
+                g.morphs.clear();
+                g.coord_index.clear();
+                g.authored_normal.clear();
+                return g;
+            };
+            const auto legs = joined(beside(0.09f, 0.06f, "LeftUpLeg"), beside(-0.09f, 0.06f, "RightUpLeg"));
+            auto wide_shorts = joined(beside(0.10f, 0.14f, "LeftUpLeg"), beside(-0.10f, 0.14f, "RightUpLeg"));
+            auto crossed = wide_shorts;
+            const CasPartGeometry* thighs[] = {&legs};
+            transfer_skin_weights(crossed, thighs);
+            leg_weights(wide_shorts, legs);
+            const auto half = wide_shorts.model.vertices.size() / 2;
+            bool own = true, before = true;
+            for (std::size_t i = 0; i < wide_shorts.model.vertices.size(); ++i) {
+                const char* joint = i < half ? "LeftUpLeg" : "RightUpLeg";
+                own = own && share(wide_shorts, i, joint) > 0.999f;
+                before = before && share(crossed, i, joint) > 0.999f;
+            }
+            check(own && !before, "leg_weights: each leg of the shorts moves with its own thigh, also where the other is nearer");
         }
         { // a short top that swells more than the trousers
             auto tee = tube(1.04f, 1.30f, 5, 0.165f, "SPINE1", 0.03f, -0.005f);

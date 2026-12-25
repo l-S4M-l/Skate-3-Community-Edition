@@ -196,7 +196,7 @@ GarmentFit fit_garment(CasPartGeometry& top, std::span<const CasPartGeometry* co
 // top of the chest", "small clipping of undershirt"). The fit is made on a copy, and each point then moves by the moves of the points
 // near it (a `bell`-wide falloff, normalised where moves crowd, fading where none are): a layer over a pushed one goes out with it.
 // Its body-shape targets are the copy's. Returns fit_garment's counts.
-// `most`: a point pushed further than that is left (0.2 m: none is).
+// `most` (shorts, under 0.1 m): a point pushed further than that, or toward the other leg, is left, and none goes up or down.
 GarmentFit fit_garment_layered(CasPartGeometry& top, std::span<const CasPartGeometry* const> body, float bell = 0.02f, float most = 0.2f);
 // ==== marquee items ==== a layer of a marquee top that its outer layer hides all but its edges (Ryan Gallant's tee inside his zipped
 // hoodie showed only as a white strip under the hem and at the neck: user 2026-12-02 "doesnt need undershirt") is dropped: the map's
@@ -313,12 +313,18 @@ std::size_t tuck_torso(CasPartGeometry& torso, const CasPartGeometry& pants);
 // The inside of their waistband under a bare torso (their triangles within 14 cm of its edge, facing in) and a floor of the same cloth 8 cm down:
 // wide ones stand off the skin, and from above one looked through them. Returns the triangles added.
 std::size_t line_waist(CasPartGeometry& pants);
+// A part with every point `by` further out along its own surface (what a garment is fitted over to have that much room).
+CasPartGeometry swollen(const CasPartGeometry& part, float by);
+// Shorts moving with the legs in them near those (transfer_skin_weights), each leg of theirs with its own: the inner hem of wide ones is
+// nearer the other thigh as they are modelled, went with that and stood out between the legs as a wing. Returns the points changed.
+std::size_t leg_weights(CasPartGeometry& shorts, const CasPartGeometry& legs);
 // Under a shirt their waist and lap move as `reference`'s (a pair of Skate 3's jeans): the skin weights of its nearest points on the upper 12 cm,
 // fading to their own over the next 12. Bent as their own game's body did, they came through Skate 3's shirts in a crouch. `as_waistband`
-// (under a bare torso): a point 12 cm under their edge as the jeans' 6 cm under theirs; most sit lower on the hips than the jeans, and
+// (under a bare torso): a point 12 cm under their edge as the jeans' 3 cm under theirs; most sit lower on the hips than the jeans, and
 // as those do at that height, at the lap, their waistband sank in at the fly in a crouch.
 // Returns the points changed.
-std::size_t waist_weights(CasPartGeometry& pants, const CasPartGeometry& reference, bool as_waistband = false);
+// `depth`: down to there in all (shorts: less, their legs move with the thighs in them).
+std::size_t waist_weights(CasPartGeometry& pants, const CasPartGeometry& reference, bool as_waistband = false, float depth = 0.24f);
 // A belt (user: "make sure the belts also move so that they fit on the skate 1 jeans") on the trousers worn: up or down to their waistband,
 // direction by direction (Skate 1's low jeans show boxers, and it sat on those; many pros' waists slant), then out where it sinks into them
 // or in where it stood off (their belt loops left out: it runs through those), and bending with them. On Skate 1's plain jeans, for
