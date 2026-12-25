@@ -30,7 +30,7 @@ SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-p
 - Build 28696c02: 0 warnings, ctest 291 of 291 with both games' discs (`-E world_query_candidate`), off-board rides as in the next entry.
 - The same build, 2026-12-25 16:15: Skate 3 unchanged, stock gate 21 of 21 (the camera on 00b93d51: five rides, 6,040 ticks, 0 lines differ); demos of every set play back bit for bit;
   12 straight falls on the older sets end normally, where d5127991 closed the game. The user's test build `.TESTING BUILDS\Skate 3 Community Edition - Skate 1 and 2 Physics` is this one.
-- After it, not built yet: 8b6da70e (a foot on a thrown board counts; on foot his legs touch the board).
+- After it: 48f82127 with 8b6da70e (a foot on a thrown board counts; on foot his legs touch the board): 0 warnings, ctest 291 of 291, the 23 off-board rides as before. Not in the test build yet.
 - Closed as no fault of the sets: the ordinary push is weaker than the mongo push (the port and stock too); a standing skater turns on a joint of two road triangles (stock too).
 - Open: jumping over a movable object earns nothing on any set; stock Skate 3's own lean fault (TU3 82BD8D98) waits for the user's word. Left out: Hall of Meat rules, the older games' HUD looks,
   slow motion, pedestrians, skitching, rumble.
