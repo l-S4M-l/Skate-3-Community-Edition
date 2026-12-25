@@ -34,7 +34,7 @@ SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-p
 - Closed as no fault of the sets: the ordinary push is weaker than the mongo push (the port and stock too); a standing skater turns on a joint of two road triangles (stock too).
 - Open: jumping over a movable object earns nothing on any set; stock Skate 3's own lean fault (TU3 82BD8D98) waits for the user's word. Left out: Hall of Meat rules, the older games' HUD looks,
   slow motion, pedestrians, skitching, rumble.
-- The server's rule for the set is on the Rust branch `physics-set` 944aa8c, not proposed to Wispp yet. Not merged into CE main, not pushed.
+- The server's rule for the set is on the Rust branch `physics-set` 944aa8c (`cargo test -p skate2-net` 221 passed, release build), not proposed to Wispp yet. Not merged into CE main, not pushed.
 SKATE 2 OFF THE BOARD: WORKS IN THE GAME (2026-12-25, branch `s12-skate2`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; user: "if you switch to skate 1 physics on the skate 1 map essentially it should be skate 1 game playwise same with skate 2";
   the coordinating session merges)
@@ -483,7 +483,7 @@ SKATE 2 PHYSICS: BUILT, TESTED AND MEASURED (2026-12-24, branch `s12-skate2` fro
   (`set_graphs.hpp`, `animation/graph/src/older_graph.cpp`), and a small branch per row. A `GraphSkater` gets its set once in `Paths::physics_set`,
   default skate3. Code asks `StockCollections::physics_set()` (and `own()` for a number only the older game has); settings structs carry a flag that
   is Skate 3's unless `load` sets it. Off the board, bails' clips and getting up stay Skate 3's (note, section 1).
-- Still OFF for players: `physics_choice::in_this_build`. `--physics-set skate2` is the test switch.
+- Was off for players then, on since 206721c9: `physics_choice::in_this_build`. `--physics-set skate2` is the test switch.
 - Checked on 618a7656: Release build without warnings; ctest 274 of 275, `world_query_candidate` with it. The one that fails, `online_places_retail`, fails only
   with a Skate 1 copy given (`SKATE1_DATA`), and the same way on builds without any of this; without one it passes. The stock gate of `s12-refs`: 21 of 21
   lines the same, 18,217 ticks, the 3 demos with them. Hidden runs of 41 s on skate2 and skate1; Difficulty Settings > Physics with a scripted pad.
