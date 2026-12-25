@@ -1231,6 +1231,10 @@ start screen on 1ups is broken again".
   comparison. An old demo re-run and left: the build before did not ask in the next 1-Up, this one does. A new demo with resets passes
   `--demo-verify`; the user's demo of that day plays back without screens after its resets, as recorded. NOT RUN: a real pad, a TAS
   run in a party (by the code only), the user's own `last_run.log` (the game was open).
+- Asked whether it was only after resets, the user said "never at all". Looked for a first screen that is asked but not seen, and found none:
+  the build and settings of his own game, a start through the Party Play menus, a direct start: drawn each time. His next demo that day
+  (Observe This! round 2, 35 minutes) has 40 resets and 3 `party_ready a` (the start and two runs played to their end), the first one
+  answered after some 35 s on the screen: 3 of 43 run starts had it. With the fix all 43 do. His `last_run.log` is still unread.
 - Seen, not changed: with one round picked (Round 2) the ready screen still says "Round 1" (it counts the rounds played).
 
 ## 31. Better Party Play's Scoring Boxes (HOST display, 2026-12-07/08, branch `party-scoring-boxes`)
