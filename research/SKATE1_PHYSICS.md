@@ -596,7 +596,7 @@ and its list of subjects.
 - INFERRED: which parts of the body the camera feels for (row 112): we take every part that collides and is a ball or a rod.
 - INFERRED: "getting ready to jump" is Skate 1's states `Anticipation` and `AnticOut` of the riding turn.
 - No recording of the real Skate 1 exists to lay beside a ride.
-## 8. Scoring (2026-12-25)
+## 9. Scoring (2026-12-25)
 
 On the Skate 1 set the score is Skate 1's: its numbers at run time from the player's own disc image, its rules as branches in `src/scoring.cpp` (`s1`), its names in
 `tools/deck_viewer/trick_display_manager.hpp`. How the score looks on the screen stays the player's own choice. Skate 1 addresses are its retail `default.xex` (base 82000000).

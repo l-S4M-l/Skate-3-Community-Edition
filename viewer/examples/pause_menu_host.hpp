@@ -2343,7 +2343,7 @@ public:
                 auto& s=cas_session();
                 step(s.record,dir);s.save_record();++quick_change_revision_;
                 const auto& r=s.record;
-                std::cout<<"QUICK_CHANGE stance "<<r.stance<<", style "<<r.style<<", posture "<<r.posture<<", truck "<<r.truck<<", wheel "<<r.wheel
+                std::cout<<"QUICK_CHANGE stance "<<r.stance<<", style "<<r.style<<", posture "<<r.posture<<", truck "<<r.truck_of(s.physics_set)<<", wheel "<<r.wheel_of(s.physics_set)
                          <<", gestures "<<r.gestures[0]<<' '<<r.gestures[1]<<' '<<r.gestures[2]<<' '<<r.gestures[3]<<'\n';};
             screen.rows.push_back(std::move(row));};
         const auto wrap=[](int v,int dir,int n){return ((v+dir)%n+n)%n;};
@@ -2361,10 +2361,10 @@ public:
                 return std::string(r.posture>=0&&r.posture<4?k[static_cast<std::size_t>(r.posture)]:"#");},
             [wrap](Record& r,int dir){r.posture=wrap(r.posture,dir,4);});
         // the sliders: 0..1 in tenths, shown 0..10 (the text is the slider's number)
-        add(localize_utf8("ID_CAC_LABEL_TRUCK_TIGHTNESS"),[](const Record& r){return std::to_string(std::lround(r.truck*10.f));},
-            [](Record& r,int dir){r.truck=std::clamp(r.truck+.1f*static_cast<float>(dir),0.f,1.f);},true);
-        add(localize_utf8("ID_CAC_LABEL_WHEEL_STIFFNESS"),[](const Record& r){return std::to_string(std::lround(r.wheel*10.f));},
-            [](Record& r,int dir){r.wheel=std::clamp(r.wheel+.1f*static_cast<float>(dir),0.f,1.f);},true);
+        add(localize_utf8("ID_CAC_LABEL_TRUCK_TIGHTNESS"),[](const Record& r){return std::to_string(std::lround(r.truck_of(cas_session().physics_set)*10.f));}, // (==== skate 1 / 2 physics ==== of the physics being ridden)
+            [](Record& r,int dir){auto& v=r.truck_of(cas_session().physics_set);v=std::clamp(v+.1f*static_cast<float>(dir),0.f,1.f);},true);
+        add(localize_utf8("ID_CAC_LABEL_WHEEL_STIFFNESS"),[](const Record& r){return std::to_string(std::lround(r.wheel_of(cas_session().physics_set)*10.f));},
+            [](Record& r,int dir){auto& v=r.wheel_of(cas_session().physics_set);v=std::clamp(v+.1f*static_cast<float>(dir),0.f,1.f);},true);
         registry.screens.push_back(std::move(screen));
         ++registry.revision;}
     // ==== foreign cosmetics ==== the Filter popup's screen: one On / Off row per source of Edit Skater's items (CasSession::shown). A source

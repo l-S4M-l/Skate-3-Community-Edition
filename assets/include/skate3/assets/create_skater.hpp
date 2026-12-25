@@ -208,6 +208,16 @@ struct Record {
     std::string body = "average";                      // +8241 the body (skin normal) name SetSkinNormal stores
     std::array<int, slot_count> installed{};           // part index per slot (+23328), -1 none
     float truck = .7f, wheel = .7f;                    // +8196 / +8200 (0..1); a fresh record's 0.7 (sub_82519538, InitializePlayer 0x8253D470)
+    // ==== skate 1 / 2 physics ==== (HOST, user 2026-12-25: "make so in edit skater you have a other physics tab where you can set other options
+    // for skate 1 and 2") Edit Skater > Other Physics: Skate 2's trucks and wheels, then Skate 1's, from 0.3 and 0.7 as a new skater of both
+    // games has them (research/PHYSICS_THREE_GAMES_MEASURED.md). The readable record keeps the changed ones, and so does the host text a
+    // skater setup carries; the profile save has no field for them. `set` = skate3::PhysicsSet's number (0 Skate 3, 1 Skate 2, 2 Skate 1).
+    static constexpr std::array<float, 4> older_new{.3f, .7f, .3f, .7f};
+    std::array<float, 4> older = older_new;
+    float& truck_of(int set) { return set == 0 ? truck : older[static_cast<std::size_t>(2 * set - 2)]; }
+    float& wheel_of(int set) { return set == 0 ? wheel : older[static_cast<std::size_t>(2 * set - 1)]; }
+    float truck_of(int set) const { return const_cast<Record*>(this)->truck_of(set); }
+    float wheel_of(int set) const { return const_cast<Record*>(this)->wheel_of(set); }
     // +8208 (1 regular, 0 goofy: GetStringValue 0x82600118), +8212, +8216; a fresh record is goofy, style 3 (CACRecord reset
     // sub_82DDE700; sub_82519538 sets no stance after it)
     int stance = 0, style = 3, posture = 0;
@@ -355,6 +365,7 @@ struct CasSession {
     // slot t. switch_slot reads that slot's record (after ensure_loaded); save_record then writes it back (the readable mirror
     // record_path and the CAS statistics stay the player's). False when the slot holds no skater.
     int cac_slot = 0;
+    int physics_set = 0;                    // ==== skate 1 / 2 physics ==== the set this map runs on: whose trucks and wheels Quick Change edits
     bool switch_slot(int s);
     bool saved() const;                     // the player has saved a skater (profile slot 0 or record_path)
     void save_record();                     // Finish: record_path, then the profile's slot 0 (SKATER.P written)
@@ -424,7 +435,7 @@ struct CasSession {
     struct FeState {
         struct Menu { int current = 0, window = 0; std::vector<int> options; };
         std::vector<int> stack;                  // +5840 the menu stack
-        static constexpr std::size_t menu_count = 42;
+        static constexpr std::size_t menu_count = 43;
         std::array<Menu, menu_count> menus{};    // gCACMenu records plus the host's Custom Logos menu (and the host's others after it)
         int banner = 0;                          // +6012: 0 Merchandise, 1 Body Mods, 2 Edit Skater
         int part_filter = 0, extra_filter = 0;   // +6028 option filter, +6036 the Filters menu choice
