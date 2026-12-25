@@ -1499,6 +1499,22 @@ void custom_items() {
         check(throws_decode([&] { (void)items::decode_server_item_message(Bytes{0xC4}); }), "an unknown item message is refused");
         check(items::is_item_message(Bytes{0xC0}) && !items::is_item_message(Bytes{25}) && !items::is_item_message(Bytes{}), "item messages by tag");
     }
+    { // ---- the cache on disk: opens on the PC that sealed it only
+        const Bytes item = items::encode_item(test_item(true));
+        const Key32 secret{1}, hash = sha256(item), other = sha256(secret);
+        const Bytes pc{1, 2, 3}, pc2{1, 2, 4};
+        const Key32 key = items::cache_key(secret, pc);
+        Bytes file = items::seal_cached(key, hash, item);
+        check(file.size() == item.size() + items::CACHE_SEAL_BYTES && items::open_cached(key, hash, file) == item, "a cached item opens again");
+        check(std::search(file.begin(), file.end(), item.begin(), item.begin() + 16) == file.end(), "a cached item is not readable");
+        check(items::seal_cached(key, hash, item) != file, "a cached item is sealed afresh each time");
+        check(!items::open_cached(items::cache_key(secret, pc2), hash, file), "another PC's key does not open it");
+        check(!items::open_cached(items::cache_key(Key32{}, pc), hash, file), "nor a build without the secret");
+        check(!items::open_cached(key, other, file), "nor under another item's name");
+        check(!items::open_cached(key, hash, ByteSpan(file).first(20)) && !items::open_cached(key, hash, item) && !items::open_cached(key, hash, {}), "nor cut short, nor unsealed");
+        file[file.size() / 2] ^= 1;
+        check(!items::open_cached(key, hash, file), "nor changed");
+    }
     // the handshake
     {
         const items::Grant g{items::FEATURE_ITEMS, items::MAX_ITEM, 32u << 20, items::CHUNK};
