@@ -23,6 +23,7 @@
 #include <set>
 #include <fstream>
 #include "skate3/render/shadows.hpp"
+#include "skate3/render/stream_image.hpp"
 #include "skate3/render/visual_map.hpp"
 #include "retail_shadows.hpp"
 #include "retail_world.hpp"
@@ -1876,6 +1877,7 @@ struct DebugViewer::Impl {
     float character_hat_scale = 1.f;
     std::unordered_map<const assets::SkaterModel*, float> actor_hat_scale;
     bool player_hidden = false;       // set_player_hidden
+    bool board_hidden = false;        // set_board_hidden
     bool low_camera_initialized = false;
     Vec3 low_camera_position{};
     float follow_speed = 0.f;
@@ -2375,6 +2377,15 @@ struct DebugViewer::Impl {
         return done;
     }
 
+    // The texture (one-based, 0 none) a word of the material's native bank names, as map.frag's s3_native_texture finds it.
+    static std::uint32_t bank_texture(const assets::SkaterModel& model, const assets::SkaterMaterial& m, std::size_t index) {
+        if (m.host_pbr || !m.native_params || m.native_params > model.textures.size()) return 0;
+        const auto& bank = model.textures[m.native_params - 1].rgba;
+        if (bank.size() < (std::max<std::size_t>(index, 6) + 1) * 4) return 0;
+        const auto word = [&](std::size_t i) { std::uint32_t v = 0; for (std::size_t b = 0; b < 4; ++b) v |= std::uint32_t(bank[i * 4 + b]) << (8 * b); return v; };
+        return word(index) ? m.native_params - word(6) + word(index) : 0u;
+    }
+
     // The scene's upload built again from what the load kept: the board (live_board), `next` as the player's character (its
     // joint table already the live one, its maps attached), then every extra actor bundle and instance. The second half of
     // replace_character, shared with replace_extra_actors.
@@ -2412,15 +2423,12 @@ struct DebugViewer::Impl {
             };
             keep(m.native_params, 4);
             if (m.host_pbr) keep(m.params, 11);
-            // ==== griptape / item textures ==== the map a grip or a picture is painted on (its place only: an image patch replaces it)
-            std::uint32_t local = m.host_pbr ? m.albedo : 0u;
-            if (!m.host_pbr && m.native_params && m.native_params <= merged.textures.size()) {
-                const auto& bank = merged.textures[m.native_params - 1].rgba;
-                const auto word = [&](std::size_t i) { std::uint32_t v = 0; for (std::size_t b = 0; b < 4; ++b) v |= std::uint32_t(bank[i * 4 + b]) << (8 * b); return v; };
-                if (bank.size() >= 28 && word(0)) local = m.native_params - word(6) + word(0); // as map.frag's s3_native_texture
-            }
-            if (local && local <= merged.textures.size())
-                character_maps[{m.name, m.host_pbr ? 12u : 5u}] = {static_cast<std::uint32_t>(live_map->textures.size()) + local, {}};
+            const auto place = [&](std::uint32_t local, std::uint32_t kind) { // its place only: an image patch replaces the map
+                if (local && local <= merged.textures.size()) character_maps[{m.name, kind}] = {static_cast<std::uint32_t>(live_map->textures.size()) + local, {}};
+            };
+            place(m.host_pbr ? m.albedo : bank_texture(merged, m, 0), m.host_pbr ? 12u : 5u); // ==== griptape / item textures ==== the map a grip or a picture is painted on
+            place(bank_texture(merged, m, assets::native_bank_ink_word), 18); // ==== tattoos ==== the face / hand tattoos' charts
+            place(bank_texture(merged, m, assets::native_bank_ink_colour_word), 19);
         }
         // The extra actors (swap_with_extra_actors) after the new character, as the load appends them: each bundle's materials and
         // textures, then every instance's slice (hidden until posed again).
@@ -2578,7 +2586,7 @@ struct DebugViewer::Impl {
         if (!renderer || !live_map) return false;
         for (const auto& p : patches) {
             const auto it = character_maps.find({p.material, p.kind});
-            if (it == character_maps.end()) return false;
+            if (it == character_maps.end() || (p.image && (!p.image->width || !p.image->height || p.image->rgba.size() != std::size_t(p.image->width) * p.image->height * 4))) return false;
             for (const auto& [word, value] : p.words)
                 if (it->second.texture.height != 1 || word >= it->second.texture.width) return false;
         }
@@ -2591,6 +2599,11 @@ struct DebugViewer::Impl {
                 if (local && local <= live_character_source->textures.size()) assets::patch_material_map_words(live_character_source->textures[local - 1], p.words);
             }
         };
+        // ==== tattoos ==== a face / hand tattoo's charts and the bank words of their window: a chart shown a frame before its window's words
+        // (or after) puts the tattoo elsewhere on the skin for that frame, at every step of the sticks
+        bool together = false;
+        const bool waiting = renderer->streamed_texture_stats().queued != 0;
+        std::size_t streamed = 0; // bytes
         for (const auto& p : patches) {
             auto& kept = character_maps.at({p.material, p.kind});
             // ==== Edit Skater swaps ==== the slot shows a stream copy now, not the kept pixels: never matched by the next swap
@@ -2598,39 +2611,18 @@ struct DebugViewer::Impl {
                 live_model_serials[at] = 0;
             if (p.image) { // ==== griptape ==== the whole map, with its mips (a box filter)
                 for (auto& m : live_character_maps) if (m.material == p.material && m.kind == p.kind) m.texture = *p.image;
-                auto gpu = std::make_shared<assets::GpuTexture>();
-                gpu->format = assets::GpuTextureFormat::b8g8r8a8;
-                gpu->width = p.image->width;
-                gpu->height = p.image->height;
-                const auto each_row = [](std::uint32_t n, const auto& row) { // (Edit Skater's Adjust screen makes these every tick)
-                    if (n < 64) { for (std::uint32_t y = 0; y < n; ++y) row(y); return; }
-                    std::vector<std::uint32_t> rows(n);
-                    std::iota(rows.begin(), rows.end(), 0u);
-                    std::for_each(std::execution::par, rows.begin(), rows.end(), row);
-                };
-                const std::size_t line = std::size_t(gpu->width) * 4;
-                gpu->data.reserve(line * gpu->height * 4 / 3 + 1024); // (all the levels: resized without a copy)
-                gpu->data.resize(line * gpu->height);
-                each_row(gpu->height, [&, from = p.image->rgba.data(), to = gpu->data.data()](std::uint32_t y) {
-                    for (std::size_t i = y * line; i < (y + 1) * line; i += 4) to[i] = from[i + 2], to[i + 1] = from[i + 1], to[i + 2] = from[i], to[i + 3] = from[i + 3];
-                });
-                gpu->levels.push_back({gpu->width, gpu->height, 0, gpu->data.size()});
-                for (auto from = gpu->levels.back(); from.width > 1 || from.height > 1; from = gpu->levels.back()) {
-                    const std::uint32_t w = std::max(1u, from.width / 2), h = std::max(1u, from.height / 2);
-                    const std::size_t offset = (gpu->data.size() + 15) & ~std::size_t(15), bytes = std::size_t(w) * h * 4;
-                    gpu->data.resize(offset + bytes);
-                    const auto* src = gpu->data.data() + from.offset;
-                    auto* const to = gpu->data.data() + offset;
-                    each_row(h, [&](std::uint32_t y) {
-                        auto* dst = to + std::size_t(y) * w * 4;
-                        for (std::uint32_t x = 0; x < w; ++x) {
-                            const std::size_t x0 = x * 2, x1 = std::min(x * 2 + 1, from.width - 1), y0 = std::size_t(y * 2) * from.width, y1 = std::size_t(std::min(y * 2 + 1, from.height - 1)) * from.width;
-                            for (std::size_t c = 0; c < 4; ++c)
-                                *dst++ = static_cast<std::uint8_t>((src[(y0 + x0) * 4 + c] + src[(y0 + x1) * 4 + c] + src[(y1 + x0) * 4 + c] + src[(y1 + x1) * 4 + c] + 2) / 4);
-                        }
-                    });
-                    gpu->levels.push_back({w, h, offset, bytes});
+                if (p.kind == 18 || p.kind == 19) { // ==== tattoos ==== (any size: the stream path makes the slot a new image)
+                    together = true;
+                    if (live_character_source)
+                        for (const auto& m : live_character_source->materials)
+                            if (m.name == p.material)
+                                if (const auto local = bank_texture(*live_character_source, m, p.kind == 18 ? assets::native_bank_ink_word : assets::native_bank_ink_colour_word);
+                                    local && local <= live_character_source->textures.size())
+                                    live_character_source->textures[local - 1] = *p.image;
                 }
+                // (a tattoo's chart comes with it made; a grip's `original` would be the deck's own map)
+                auto gpu = (p.kind == 18 || p.kind == 19) && p.image->original ? p.image->original : render::stream_image(*p.image);
+                streamed += gpu->data.size() + 16;
                 renderer->stream_map_texture(kept.id, std::move(gpu));
                 continue;
             }
@@ -2644,7 +2636,14 @@ struct DebugViewer::Impl {
             gpu->data = kept.texture.rgba;
             for (std::size_t i = 0; i + 3 < gpu->data.size(); i += 4) std::swap(gpu->data[i], gpu->data[i + 2]);
             gpu->levels.push_back({gpu->width, gpu->height, 0, gpu->data.size()});
+            streamed += gpu->data.size() + 16;
             renderer->stream_map_texture(kept.id, std::move(gpu));
+        }
+        // All of it in the next frame, however much it is; what is too much for one frame's staging, or behind other textures in the queue,
+        // goes at once, which waits for the frames the GPU still has.
+        if (together) {
+            if (waiting || streamed > VulkanRenderer::stream_together_bytes) renderer->flush_streamed_textures();
+            else renderer->stream_together();
         }
         return true;
     }
@@ -4740,8 +4739,9 @@ struct DebugViewer::Impl {
                 // scale about their own pose origin; the deck and the physics are untouched.
                 // ==== plugins ==== the player hidden (set_player_hidden: a plugin mod has him, First Person Bhop): his whole board at zero
                 // scale, the deck too (the stream also carries the people and props, which stay)
-                if (board_trucks_hidden || player_hidden)
-                    for (std::size_t i = 0; i < (player_hidden ? 7u : 6u); ++i)
+                // ==== tattoos ==== the board alone hidden (set_board_hidden)
+                if (board_trucks_hidden || player_hidden || board_hidden)
+                    for (std::size_t i = 0; i < (player_hidden || board_hidden ? 7u : 6u); ++i)
                         for (unsigned c = 0; c < 3; ++c) for (unsigned r = 0; r < 3; ++r) poses[i][c * 4 + r] = 0.f;
                 // posed_board: [board | character | extra actors in instance order]. The board and the character are skinned into it every
                 // frame; an extra actor keeps its slice until its poses change (`dirty`). Skinning writes in place (no per-frame vectors),
@@ -5464,6 +5464,7 @@ std::vector<assets::TextKey> DebugViewer::consume_text_keys() { return impl_->wi
 assets::TextClipboard DebugViewer::text_clipboard() { return impl_->window->text_clipboard(); }
 void DebugViewer::set_board_trucks_hidden(bool hidden) { impl_->board_trucks_hidden = hidden; }
 void DebugViewer::set_player_hidden(bool hidden) { impl_->player_hidden = hidden; }
+void DebugViewer::set_board_hidden(bool hidden) { impl_->board_hidden = hidden; }
 float DebugViewer::shader_compile_progress() const { return impl_->renderer ? impl_->renderer->shader_compile_progress() : -1.f; } // ==== shader notice ====
 void DebugViewer::set_colour_grade(bool enabled) { if (impl_->renderer) impl_->renderer->set_colour_grade_enabled(enabled); }
 void DebugViewer::follow(std::optional<std::uint32_t> id) {

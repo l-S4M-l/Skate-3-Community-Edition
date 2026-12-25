@@ -220,7 +220,7 @@ and 11 never carry one (732 of 732 invalid), slot 2 always carries the installed
 ### 2.6 Stamps, tattoos, custom graphics R
 
 The record keeps one stamp per **key**: 0 hat, 1 shirt, 2 board, 3 upper tattoo, 4 lower tattoo (stamp key byte counts in the
-732: 462 / 278 / 717 / 542 / 627). For each stamp (measured):
+732: 462 / 278 / 717 / 542 / 627). The port's face and hand tattoos are not in the record: record.txt only. For each stamp (measured):
 
 - `partModel/partMaterial` = the target part: key 0 the installed **Hat** (462 of 462), key 1 the **OuterTorso** (278 of 278), key 2
   the **SkateBoard** (only 141 of 717 equal the currently installed deck; the rest keep the id of an earlier deck), key 3 the **Arm**

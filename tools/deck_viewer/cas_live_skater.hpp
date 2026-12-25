@@ -8,6 +8,7 @@
 #include "skate3/assets/big_archive.hpp"
 #include "skate3/assets/cas_parts.hpp"
 #include "skate3/assets/cas_sources.hpp"
+#include "skate3/assets/cas_surface_tattoo.hpp"
 #include "skate3/assets/local_cas_graphics.hpp"
 #include "skate3/assets/custom_cosmetics.hpp"
 #include "skate3/assets/full_character.hpp"
@@ -16,10 +17,12 @@
 #include "skate3/assets/item_texture.hpp"
 #include "skate3/assets/ropa.hpp"
 #include "skate3/assets/xenos_texture.hpp"
+#include "skate3/render/stream_image.hpp"
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cctype>
+#include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -35,6 +38,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace skate3::viewer::host {
@@ -63,6 +67,14 @@ public:
         std::map<std::string, bool> whole;                                  // by slot: the tint multiplies the whole item (HOST)
         std::map<std::string, Stamp> stamps;                                // by slot
         std::map<std::string, std::vector<Stamp>> tattoos;                  // ==== tattoos ==== (HOST) by slot: the zone's other tattoos
+        // ==== tattoos ==== (HOST, cas_surface_tattoo.hpp) the face and hand tattoos, in the order they were put on (lines TattooFace /
+        // TattooHand): `zone` 5 / 6, `placement` round the zone's place `location`
+        struct Ink : Stamp {
+            int location = 0;
+            bool same_sheet(const Ink& o) const { return material == o.material && local_png == o.local_png && file_revision == o.file_revision; }
+            bool operator==(const Ink& o) const { return same_sheet(o) && zone == o.zone && location == o.location && placement == o.placement; }
+        };
+        std::vector<Ink> ink;
         // ==== Custom Cosmetics meshes ==== (HOST) a top with its own shape: the bare torso whose uncovered skin shows (by slot)
         struct Skin { std::uint64_t asset = 0, material = 0; };
         std::map<std::string, Skin> skins;
@@ -84,8 +96,28 @@ public:
         bool male = true;
         std::uint64_t revision = 0; // CasSession::revision it was made from (the host's shown_revision once displayed)
         std::string key; // everything but the morphs: equal keys = same parts, materials, tints and stamps
-        std::string shape_key; // ==== hex colours ==== everything but the morphs and tints (equal: a recolour only, retinted())
+        // ==== hex colours ==== everything but the morphs and tints (equal: a recolour only, retinted()); of the face / hand tattoos only
+        // which zones have any and any picture of the player's (their charts are there or not): moving one is an in-place repaint (repainted())
+        std::string shape_key;
     };
+    // ==== tattoos ==== (HOST) a TattooFace / TattooHand line; nothing for one that does not read (another player's text)
+    static std::optional<Request::Ink> read_ink(const std::vector<std::string>& f) {
+        const bool png = f[0] == "stamp_png";
+        if (f.size() < (png ? 10u : 8u)) return std::nullopt;
+        Request::Ink k;
+        k.zone = f[1] == "TattooFace" ? assets::ink_zone_face : assets::ink_zone_hand;
+        const auto number = [](const std::string& s, auto& v) {
+            const auto [end, error] = std::from_chars(s.data(), s.data() + s.size(), v);
+            return error == std::errc{} && end == s.data() + s.size();
+        };
+        for (std::size_t i = 0; i < 4; ++i)
+            if (!number(f[3 + i], k.placement[i])) return std::nullopt;
+        if (!number(f[7], k.location) || k.location < 0 || static_cast<std::size_t>(k.location) >= assets::cas_ink_spots(k.zone).size()) return std::nullopt;
+        k.placement = assets::checked_ink_placement(k.zone, k.location, k.placement);
+        k.material = std::strtoull(f[2].c_str(), nullptr, 16);
+        if (png) k.local_png = f[8], k.file_revision = f[9];
+        return k;
+    }
     static Request parse(std::string_view profile) {
         Request r;
         std::istringstream in{std::string(profile)};
@@ -147,6 +179,11 @@ public:
                     if (f[1] == "Hair") shape << "HairWhole\n"; // ==== marquee items ==== its map is greyed (material()): a rebuild
                 }
                 key << line << '\n';
+            } else if ((f[0] == "stamp" || f[0] == "stamp_png") && f.size() >= 2 && (f[1] == "TattooFace" || f[1] == "TattooHand")) { // ==== tattoos ====
+                if (auto k = read_ink(f); k && r.ink.size() < assets::cas_ink_most) {
+                    r.ink.push_back(std::move(*k));
+                    key << line << '\n';
+                }
             } else if ((f[0] == "stamp" && f.size() >= 8) || (f[0] == "stamp_png" && f.size() >= 10)) {
                 Request::Stamp read{hex(f[2]), {std::stof(f[3]), std::stof(f[4]), std::stof(f[5]), std::stof(f[6])}, std::stoi(f[7]), {}, {}};
                 if (f[0] == "stamp_png") { read.local_png = f[8]; read.file_revision = f[9]; }
@@ -174,11 +211,24 @@ public:
             return (!t.second.placement && (!t.second.width || !t.second.height)) ||
                    std::none_of(r.parts.begin(), r.parts.end(), [&](const Request::Part& p) { return p.slot == t.first && p.material == t.second.material; });
         });
+        for (const int zone : {assets::ink_zone_face, assets::ink_zone_hand}) { // ==== tattoos ==== (shape_key)
+            const auto has = [&](bool picture) { return std::any_of(r.ink.begin(), r.ink.end(), [&](const Request::Ink& k) { return k.zone == zone && (!picture || !k.local_png.empty()); }); };
+            if (has(false)) shape << "Ink " << zone << (has(true) ? " picture\n" : "\n");
+        }
         r.key = key.str();
         r.shape_key = shape.str();
         return r;
     }
-    struct Built { assets::SkaterModel model; std::vector<assets::MaterialMap> maps; std::string key; std::uint64_t revision = 0; bool failed = false; };
+    struct Built {
+        assets::SkaterModel model;
+        std::vector<assets::MaterialMap> maps;
+        std::string key;
+        std::uint64_t revision = 0;
+        bool failed = false;
+        // ==== tattoos ==== (HOST) no new skater: only a face / hand tattoo of the one on show moved (repainted()), these are its charts and
+        // their window (DebugViewer::patch_character_maps)
+        std::optional<std::vector<assets::MaterialMapPatch>> repaint{};
+    };
 
     // createacharacter: the game's data/content/createacharacter.big; game_data: a data folder holding big/db.big and
     // big/shaders_final.big (the bank inputs); repo_private: the checkout's private/.
@@ -218,7 +268,7 @@ public:
     // ==== item scrolling ==== a running one that is slow is given up for it (outdated()).
     void submit(Request r) {
         if (!ready()) return;
-        if (job_.valid()) { pending_ = std::move(r); newer_waits_ = true; return; }
+        if (job_.valid()) { pending_ = std::move(r); pending_follows_ = false; newer_waits_ = true; return; }
         start(std::move(r));
     }
     std::optional<Built> take() {
@@ -226,25 +276,34 @@ public:
         std::optional<Built> out;
         try { out = job_.get(); }
         catch (const Outdated&) { std::cout << "CAS revision " << job_revision_ << " given up for a newer one\n"; }
+        catch (NotInPlace& e) { // ==== tattoos ==== built whole, or what was asked for meanwhile
+            if (!pending_) pending_ = std::move(e.request);
+            pending_follows_ = false;
+        }
         catch (const std::exception& e) {
             std::cout << "CAS build failed: " << e.what() << '\n';
             out.emplace().revision = job_revision_; // (the skater on show stays; nothing waits for this one)
             out->failed = true;
         }
-        if (pending_) { auto next = std::move(*pending_); pending_.reset(); start(std::move(next)); }
+        if (pending_) { auto next = std::move(*pending_); pending_.reset(); start(std::move(next), std::exchange(pending_follows_, false)); }
         return out;
     }
-    // The shown skater's positions for new morph values; nothing when `r` changes more than the morphs.
-    std::optional<std::vector<std::array<float, 3>>> morphed(const Request& r) {
-        if (busy()) return std::nullopt; // ==== item scrolling ==== (what the running build brings would land over it and stay)
+    // ==== tattoos ==== (HOST) the skater on show is not what was last built (a repaint did not reach it): the next request builds it whole
+    void forget_shown() {
         std::lock_guard lock(shown_mutex_);
-        if (!shown_ || shown_key_ != r.key) return std::nullopt;
-        std::vector<const assets::CasPartGeometry*> parts;
-        for (const auto& p : shown_parts_) parts.push_back(p.get());
-        assets::apply_cas_morphs(*shown_, parts, r.morphs);
-        if (shown_request_) shown_request_->morphs = r.morphs; // retinted() compares against the shape on show
-        std::vector<std::array<float, 3>> out(shown_->vertices.size());
-        for (std::size_t i = 0; i < out.size(); ++i) out[i] = {shown_->vertices[i].position[0], shown_->vertices[i].position[1], shown_->vertices[i].position[2]};
+        shown_.reset();
+        shown_request_.reset();
+        shown_key_.clear();
+    }
+    // The shown skater's positions for new morph values; nothing when `r` changes more than the morphs.
+    // ==== tattoos ==== the face / hand tattoos on a part they move are painted again on its new shape, on the worker (take()'s `repaint`,
+    // the newest shape last): their size and form are measured on the skin as it is worn. The positions do not wait for it.
+    std::optional<std::vector<std::array<float, 3>>> morphed(const Request& r) {
+        auto out = moved(r);
+        if (out && !r.ink.empty()) {
+            if (!job_.valid()) start(r, true);
+            else pending_ = r, pending_follows_ = true;
+        }
         return out;
     }
     // ==== hex colours ==== (HOST, user 2026-11-28: "why is i lagging so much when applying the color ... just multiply it like the
@@ -256,6 +315,7 @@ public:
         if (!ready() || busy()) return std::nullopt;
         std::lock_guard lock(shown_mutex_);
         if (!shown_ || !shown_request_ || shown_request_->shape_key != r.shape_key) return std::nullopt;
+        if (shown_request_->ink != r.ink) return std::nullopt; // ==== tattoos ==== painted on the worker (submit(): repainted())
         const auto& was = shown_request_->morphs; // a morph with it: the rebuild (the caller does not move the shape)
         if (was.fat != r.morphs.fat || was.thin != r.morphs.thin || was.targets != r.morphs.targets) return std::nullopt;
         std::vector<assets::MaterialMapPatch> out;
@@ -460,12 +520,29 @@ private:
         return nullptr;
     }
 
-    void start(Request r) {
+    std::optional<std::vector<std::array<float, 3>>> moved(const Request& r) {
+        if (busy() && !repainting_) return std::nullopt; // ==== item scrolling ==== (what the running build brings would land over it and stay)
+        std::lock_guard lock(shown_mutex_);
+        if (!shown_ || shown_key_ != r.key) return std::nullopt;
+        std::vector<const assets::CasPartGeometry*> parts;
+        for (const auto& p : shown_parts_) parts.push_back(p.get());
+        assets::apply_cas_morphs(*shown_, parts, r.morphs);
+        if (shown_request_) shown_request_->morphs = r.morphs; // retinted() compares against the shape on show
+        std::vector<std::array<float, 3>> out(shown_->vertices.size());
+        for (std::size_t i = 0; i < out.size(); ++i) out[i] = {shown_->vertices[i].position[0], shown_->vertices[i].position[1], shown_->vertices[i].position[2]};
+        return out;
+    }
+    // follows: ==== tattoos ==== only the shape changed and it is on show (morphed()): nothing to do unless it moves an inked part
+    void start(Request r, bool follows = false) {
         newer_waits_ = false;
+        const bool in_place = repaints(r);
+        if (follows && !in_place && ink_on_show_) return;
         job_revision_ = r.revision;
-        job_ = std::async(std::launch::async, [this, r = std::move(r)] {
+        repainting_ = in_place;
+        job_ = std::async(std::launch::async, [this, in_place, r = std::move(r)] {
             give_up_after_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
             struct Clear { ~Clear() { give_up_after_.reset(); } } clear;
+            if (in_place) return repainted(r); // ==== tattoos ====
             return build(r, &r);
         });
     }
@@ -474,6 +551,7 @@ private:
     // or busy disk). What it read stays cached, and a quick build is always shown, so the skater keeps changing while a direction is
     // held. No std::exception: the per-part handlers let it through.
     struct Outdated {};
+    struct NotInPlace { Request request; }; // ==== tattoos ==== a repaint that turned out to need a whole build (repainted())
     static inline thread_local std::optional<std::chrono::steady_clock::time_point> give_up_after_; // set on the worker of start()
     void outdated() const { if (newer_waits_ && give_up_after_ && std::chrono::steady_clock::now() > *give_up_after_) throw Outdated{}; }
 
@@ -768,6 +846,150 @@ private:
         std::lock_guard lock(cache_mutex_);
         return geometry_.emplace(key, std::move(g)).first->second; // (geometry_key(p) and the body's context: `key` above)
     }
+    // ==== tattoos ==== (HOST, cas_surface_tattoo.hpp) the zone whose tattoos a part takes: the face's go on the head, the hands' on the skin
+    // parts that can hold the hands (the arms, a bare torso, the skin a shaped top leaves bare). Skin is what the game's own cas_db says it
+    // is: IsSkinned, on the material (Skate 3, Skate 2) or the model (Skate 1's, foreign_cosmetics.cpp), CasSession's is_skinned: never a
+    // top with sleeves, and never a marquee character's or a pack's part (gloves, a "hands" Arm model). 0: none.
+    int ink_zone(const Request::Part& p) const {
+        if (is_marquee(p.asset) || assets::is_custom_cosmetic_model(p.asset) || assets::is_custom_cosmetic_material(p.material)) return 0;
+        if (p.slot == "Rostral") return assets::ink_zone_face;
+        if (p.slot != "Arm" && p.slot != "OuterTorso" && !p.slot.ends_with("Skin")) return 0;
+        std::string skinned;
+        if (const auto m = cdb()->materials.find(p.material); m != cdb()->materials.end()) skinned = m->second.attribute("IsSkinned");
+        if (const auto m = cdb()->models.find(p.asset); skinned.empty() && m != cdb()->models.end()) skinned = m->second.attribute("IsSkinned");
+        return skinned == "True" || skinned == "true" || skinned == "1" ? assets::ink_zone_hand : 0;
+    }
+    std::vector<Request::Ink> part_ink(const Request& r, const Request::Part& p) const {
+        std::vector<Request::Ink> out;
+        if (r.ink.empty()) return out;
+        const int zone = ink_zone(p);
+        std::copy_if(r.ink.begin(), r.ink.end(), std::back_inserter(out), [&](const Request::Ink& k) { return k.zone == zone; });
+        return out;
+    }
+    // ==== tattoos ==== what the inked parts of the skater on show were made from, by slot (the last one of each only: a dragged tattoo makes
+    // one after another): a build that changes other parts takes its material again, a moved tattoo is painted again from it. The set's
+    // worker alone uses them (start()); other builds (another player, a saved skater) make theirs and keep nothing.
+    struct InkedPart {
+        std::string key;                                            // material()'s; empty once a tattoo was moved in place
+        std::shared_ptr<const assets::CasPartMaterial> material;
+        std::vector<Request::Ink> look;
+        std::vector<assets::CasSkinInk> ink;                        // `look` with its sheets
+        const assets::CasPartGeometry* geometry = nullptr;          // (kept for the whole session, as ink_surfaces_ says)
+        std::vector<float> shape;                                   // ink_shape() it was painted on
+        std::optional<assets::SkateTexture> painted_hair, overlay;  // the head's (cas_ink_chart)
+        bool native = false, inked = false, coloured = false;       // it has a native bank / ink chart / colour chart
+        bool on_show = false;                                       // a part of the last build
+    };
+    std::map<std::string, InkedPart> inked_;
+    bool ink_on_show_ = false; // the last build of the set finished: inked_ is the shown skater's
+    // A tattoo's sheet: a picture of the player's, else the Misc material's decal (empty, and drawn nowhere, when it cannot be read). Shared
+    // by every place and part that wears it (2048 x 2048, 16 MB each): the game's by the texture cache, a player's while anything holds it.
+    std::map<std::string, std::weak_ptr<const assets::SkateTexture>> ink_pictures_;
+    std::shared_ptr<const assets::SkateTexture> ink_sheet(const Request::Ink& k) {
+        if (k.local_png.empty()) {
+            if (const auto m = cdb()->materials.find(k.material); m != cdb()->materials.end())
+                for (const auto& [channel, id] : m->second.textures)
+                    if (channel == "decal")
+                        try { return shared_texture(id, "stamp"); }
+                        catch (const std::exception& e) { std::cout << "CAS_GRAPHIC face / hand tattoo unavailable: " << e.what() << '\n'; } // (not the whole head's maps with it)
+            return std::make_shared<const assets::SkateTexture>();
+        }
+        const auto name = k.local_png + '\t' + k.file_revision;
+        {
+            std::lock_guard lock(cache_mutex_);
+            if (const auto it = ink_pictures_.find(name); it != ink_pictures_.end())
+                if (auto kept = it->second.lock()) return kept;
+        }
+        auto picture = assets::load_local_cas_graphic(k.local_png);
+        if (!picture) std::cout << "CAS_GRAPHIC face / hand tattoo unavailable: " << k.local_png << '\n';
+        auto sheet = std::make_shared<const assets::SkateTexture>(picture ? assets::cas_ink_sheet(*picture) : assets::SkateTexture{}); // (at most 512 a side)
+        std::lock_guard lock(cache_mutex_);
+        std::erase_if(ink_pictures_, [](const auto& e) { return e.second.expired(); });
+        ink_pictures_[name] = sheet;
+        return sheet;
+    }
+    std::vector<assets::CasSkinInk> ink_sheets(const std::vector<Request::Ink>& look) {
+        std::vector<assets::CasSkinInk> out;
+        for (const auto& k : look) out.push_back({{{}, k.placement, k.zone, !k.local_png.empty()}, k.location, ink_sheet(k)});
+        return out;
+    }
+    // The skin the tattoos are laid on, made once per part shape (geometry_ and skins_ keep theirs for the whole session); null for a mesh
+    // that cannot be painted.
+    std::map<const assets::CasPartGeometry*, std::shared_ptr<const assets::CasSurface>> ink_surfaces_;
+    std::shared_ptr<const assets::CasSurface> bare_ink_surface(const assets::CasPartGeometry& g) {
+        {
+            std::lock_guard lock(cache_mutex_);
+            if (const auto it = ink_surfaces_.find(&g); it != ink_surfaces_.end()) return it->second;
+        }
+        auto s = assets::cas_ink_surface(g);
+        std::lock_guard lock(cache_mutex_);
+        return ink_surfaces_.emplace(&g, std::move(s)).first->second;
+    }
+    // that skin in the skater's own shape (the face sliders, Body Shape): where the tattoos are measured (about 1 ms, made each time)
+    std::shared_ptr<const assets::CasSurface> ink_surface(const assets::CasPartGeometry& g, const assets::CasMorphValues& shape) {
+        const auto bare = bare_ink_surface(g);
+        return bare ? assets::cas_ink_surface(bare, g, shape) : nullptr;
+    }
+    static std::vector<float> ink_shape(const assets::CasPartGeometry& g, const assets::CasMorphValues& shape) { // what of a shape moves the part
+        std::vector<float> out;
+        for (const auto& t : g.morphs) out.push_back(assets::cas_morph_weight(t.name, shape));
+        return out;
+    }
+    // ==== tattoos ==== (HOST) a request that only moves, turns or scales face / hand tattoos of the skater on show, changes which ones a zone
+    // has, or comes after the shape on show moved an inked part (morphed()) is painted in place (repainted()): a whole build uploads the
+    // skater again and shows as a hitch at every step of the sticks. Asked with no job running (inked_ is the worker's).
+    bool repaints(const Request& r) {
+        std::lock_guard lock(shown_mutex_);
+        if (r.ink.empty() || !ink_on_show_ || !shown_ || !shown_request_) return false;
+        const auto& s = *shown_request_;
+        if (s.shape_key != r.shape_key || s.textures != r.textures || s.tints != r.tints || s.whole != r.whole || !(s.grip == r.grip) || s.grip_still != r.grip_still ||
+            s.morphs.fat != r.morphs.fat || s.morphs.thin != r.morphs.thin || s.morphs.targets != r.morphs.targets)
+            return false;
+        return s.ink != r.ink || std::any_of(inked_.begin(), inked_.end(), [&](const auto& e) { return e.second.inked && e.second.shape != ink_shape(*e.second.geometry, r.morphs); });
+    }
+    // On the set's worker: the new charts of the parts whose tattoos or shape changed, nothing else. NotInPlace when a part's charts appear or
+    // go (their maps are a build's).
+    Built repainted(const Request& r) {
+        Built out;
+        out.key = r.key;
+        out.revision = r.revision;
+        auto& patches = out.repaint.emplace();
+        ink_on_show_ = false; // (until every part is painted: a whole build follows one given up, repaints())
+        auto parts = r.parts;
+        for (const auto& [slot, sk] : r.skins) parts.push_back({slot + "Skin", sk.asset, sk.material});
+        for (const auto& p : parts) {
+            const auto at = inked_.find(p.slot);
+            if (at == inked_.end() || !at->second.on_show) continue; // (not a part that shows)
+            auto& e = at->second;
+            auto look = part_ink(r, p);
+            if (look.empty()) throw NotInPlace{r};
+            auto shape = ink_shape(*e.geometry, r.morphs);
+            if ((look == e.look && shape == e.shape) || !e.native) continue;
+            const auto surface = ink_surface(*e.geometry, r.morphs);
+            if (!surface) continue;
+            if (look != e.look) e.ink = ink_sheets(look);
+            e.look = std::move(look);
+            e.shape = std::move(shape);
+            e.key.clear();
+            e.material.reset();
+            auto chart = assets::cas_ink_chart(*surface, e.ink, e.painted_hair ? &*e.painted_hair : nullptr, e.overlay ? &*e.overlay : nullptr);
+            if ((chart.ink.width != 0) != e.inked || (chart.colour.width != 0) != e.coloured) throw NotInPlace{r};
+            if (!e.inked) continue;
+            chart.ink.original = render::stream_image(chart.ink); // (the GPU's copies made here, not on the frame's thread)
+            patches.push_back({"Retail_" + p.slot, 18, {}, std::make_shared<assets::SkateTexture>(std::move(chart.ink))});
+            if (e.coloured) {
+                chart.colour.original = render::stream_image(chart.colour);
+                patches.push_back({"Retail_" + p.slot, 19, {}, std::make_shared<assets::SkateTexture>(std::move(chart.colour))});
+            }
+            patches.push_back({"Retail_" + p.slot, 4, assets::cas_ink_window_words(chart.window)});
+        }
+        std::lock_guard lock(shown_mutex_);
+        if (!shown_request_) throw NotInPlace{r}; // (forget_shown() meanwhile)
+        shown_request_->ink = r.ink;
+        shown_request_->key = shown_key_ = r.key;
+        ink_on_show_ = true;
+        return out;
+    }
     // ==== Custom Cosmetics meshes ==== the base model's shape as the part "<slot>Under" (an item's "base_under"), cached by model
     bool is_marquee(std::uint64_t asset) const { // ==== marquee items ==== a marquee character's part (Skate 3's, Skate 2's or Skate 1's)
         const auto m = cdb()->models.find(asset);
@@ -784,10 +1006,11 @@ private:
         std::lock_guard lock(cache_mutex_);
         return under_.emplace(asset, std::move(g)).first->second;
     }
-    const assets::SkateTexture& texture(std::uint64_t id, const std::string& name) {
+    const assets::SkateTexture& texture(std::uint64_t id, const std::string& name) { return *shared_texture(id, name); }
+    std::shared_ptr<const assets::SkateTexture> shared_texture(std::uint64_t id, const std::string& name) {
         {
             std::lock_guard lock(cache_mutex_);
-            if (const auto it = textures_.find(id); it != textures_.end()) { texture_used_[id] = cache_generation_; return *it->second; }
+            if (const auto it = textures_.find(id); it != textures_.end()) { texture_used_[id] = cache_generation_; return it->second; }
         }
         std::shared_ptr<assets::SkateTexture> t;
         if (assets::is_custom_cosmetic_texture(id)) { // ==== Custom Cosmetics ==== (HOST) a pack item's image (custom_cosmetics.hpp)
@@ -808,7 +1031,7 @@ private:
         } else t = std::make_shared<assets::SkateTexture>(assets::decode_cas_texture(read(assets::cas_texture_path(id)), name));
         std::lock_guard lock(cache_mutex_);
         texture_used_[id] = cache_generation_;
-        return *textures_.emplace(id, std::move(t)).first->second;
+        return textures_.emplace(id, std::move(t)).first->second;
     }
     using Tint = std::optional<std::array<std::array<float, 3>, 2>>;
     static Tint tint_of(const Request& r, const std::string& slot) {
@@ -1011,10 +1234,10 @@ private:
         return out;
     }
     std::shared_ptr<const assets::CasPartMaterial> textured_material(const Request& r, const Request::Part& p, const assets::CasPartGeometry& g,
-                                                                     const Request::Texture& t) {
+                                                                     const Request::Texture& t, bool on_show) {
         Request bare = r;
         bare.textures.clear();
-        const auto plain = material(bare, p, g);
+        const auto plain = material(bare, p, g, on_show);
         const auto tint = tint_of(r, p.slot);
         const auto dye = tint ? std::optional((*tint)[0]) : std::nullopt;
         const bool whole = r.whole.contains(p.slot), moving = assets::is_local_cas_video(t.picture), plays = moving && !r.grip_still;
@@ -1062,8 +1285,9 @@ private:
         textured_[p.slot] = {plain, made, key.str()};
         return made;
     }
-    std::shared_ptr<const assets::CasPartMaterial> material(const Request& r, const Request::Part& p, const assets::CasPartGeometry& g) {
-        if (const auto t = r.textures.find(p.slot); t != r.textures.end()) return textured_material(r, p, g, t->second); // ==== item textures ====
+    // on_show: ==== tattoos ==== a part of the set's own build (inked_)
+    std::shared_ptr<const assets::CasPartMaterial> material(const Request& r, const Request::Part& p, const assets::CasPartGeometry& g, bool on_show = false) {
+        if (const auto t = r.textures.find(p.slot); t != r.textures.end()) return textured_material(r, p, g, t->second, on_show); // ==== item textures ====
         // untinted (apply_tint gives a build its part's colour)
         std::ostringstream key;
         key << p.slot << ' ' << p.material << ' ' << g.shader_variant;
@@ -1093,7 +1317,23 @@ private:
             if (r.face.brow) for (const float v : *r.face.brow) key << " b" << v;
             if (r.face.beard) for (const float v : *r.face.beard) key << " d" << v;
         }
-        {
+        const auto ink = part_ink(r, p); // ==== tattoos ==== (HOST) the face / hand tattoos on it
+        InkedPart* inked = nullptr;      // the set's last one of this slot
+        if (on_show && !ink.empty())
+            if (const auto it = inked_.find(p.slot); it != inked_.end()) inked = &it->second;
+        if (!ink.empty()) {
+            key << " a" << p.asset << " m";
+            for (const float v : ink_shape(g, r.morphs)) key << ' ' << v;
+            for (const auto& k : ink) {
+                key << " i" << k.material << ' ' << k.location;
+                for (const float v : k.placement) key << ' ' << v;
+                if (!k.local_png.empty()) key << '\t' << k.local_png << '\t' << k.file_revision;
+            }
+            if (inked && inked->material && inked->key == key.str()) {
+                inked->on_show = true;
+                return inked->material;
+            }
+        } else {
             std::lock_guard lock(cache_mutex_);
             if (face && face_material_.first == key.str()) return face_material_.second;
             if (const auto it = materials_.find(key.str()); it != materials_.end()) { material_used_[it->first] = cache_generation_; return it->second; }
@@ -1120,8 +1360,12 @@ private:
             outdated();
             in.textures.emplace_back(channel, texture(id, "Retail_" + p.slot + "_" + channel));
         }
-        if (face) {
-            try { in.face_overlay = face_hair_.apply(*cdb(), p.asset, p.material, r.face, [&](std::uint64_t id) { return texture(id, "face"); }, in.textures); }
+        // (==== tattoos ==== with a face tattoo also a head without such a look: where the game's own beard is painted, there is no ink on it)
+        if (face || (!ink.empty() && p.slot == "Rostral")) {
+            try {
+                in.face_overlay = face_hair_.apply(*cdb(), p.asset, p.material, face ? r.face : assets::FaceHairLook{}, [&](std::uint64_t id) { return texture(id, "face"); },
+                                                   in.textures, ink.empty() ? nullptr : &in.painted_hair);
+            }
             catch (const std::exception& e) { std::cout << "CAS face hair: " << e.what() << '\n'; }
         }
         // ==== marquee items ==== Skate 1's marquee hair has no colour map: its strand (transparency) map is one, colours and cut-out
@@ -1177,6 +1421,10 @@ private:
                     for (const auto& [channel, id] : tm->second.textures)
                         if (channel == "decal") { in.tattoos.push_back({texture(id, "stamp"), t.placement, t.zone}); break; }
             }
+        if (!ink.empty()) { // ==== tattoos ==== (HOST) the face / hand tattoos and the skin they lie on
+            in.skin_ink = ink_sheets(ink);
+            in.surface = ink_surface(g, r.morphs);
+        }
         // ==== foreign cosmetics ==== (HOST, as skate2_skater.hpp does for a Skate 2 player's parts) a map Skate 3's effect for this
         // variant samples and the other game's material does not have (Skate 2's cloth has no specular map): a flat 1 x 1 stand-in (a dim
         // specular, a flat normal, an opaque alpha) keeps the part on its native bank, lit and shadowed like the rest
@@ -1278,6 +1526,13 @@ private:
             built = std::make_shared<const assets::CasPartMaterial>(std::move(plain));
             std::cout << "CAS material " << p.slot << " (foreign part, variant \"" << g.shader_variant << "\"): " << e.what() << " (its diffuse map as the base colour)\n";
         }
+        if (!ink.empty()) { // ==== tattoos ==== only the set's, the last of each slot
+            if (on_show) {
+                const auto has = [&](std::uint32_t kind) { return std::any_of(built->maps.begin(), built->maps.end(), [&](const assets::MaterialMap& m) { return m.kind == kind; }); };
+                inked_[p.slot] = {key.str(), built, ink, std::move(in.skin_ink), &g, ink_shape(g, r.morphs), std::move(in.painted_hair), std::move(in.face_overlay), has(4), has(18), has(19), true};
+            }
+            return built;
+        }
         std::lock_guard lock(cache_mutex_);
         if (face) return (face_material_ = {key.str(), std::move(built)}).second;
         material_used_[key.str()] = cache_generation_;
@@ -1365,6 +1620,10 @@ private:
             CasLiveSkater* self;
             ~Running() { std::lock_guard lock(self->cache_mutex_); --self->builds_running_; }
         } running{this};
+        if (remember) { // ==== tattoos ==== (inked_: the parts this build makes or takes again)
+            ink_on_show_ = false;
+            for (auto& [slot, e] : inked_) e.on_show = false;
+        }
         // ==== full characters ==== the skater is the character's glb (another player's: online_items.hpp builds it)
         if (r.character && !puppet)
             if (auto c = build_character(r, remember)) {
@@ -1442,7 +1701,7 @@ private:
             }
             outdated();
             try {
-                const auto m = material(r, p, *g);
+                const auto m = material(r, p, *g, remember != nullptr);
                 const auto first = maps.size();
                 maps.insert(maps.end(), m->maps.begin(), m->maps.end());
                 apply_tint(r, p, *g, maps, first, nullptr);
@@ -1865,11 +2124,11 @@ private:
                     std::cout << "CUSTOM_COSMETICS " << slot << ": the body's skin it leaves bare, " << skin->model.indices.size() / 3 << " of "
                               << bare->model.indices.size() / 3 << " bare-torso triangles\n";
                     std::lock_guard lock(cache_mutex_);
-                    skins_.emplace(key.str(), skin);
+                    skin = skins_.emplace(key.str(), skin).first->second; // (the kept one: ink_surfaces_ goes by its address)
                 }
                 if (skin->model.indices.empty()) continue;
                 const Request::Part skin_part{skin->slot, sk.asset, sk.material};
-                const auto m = material(r, skin_part, *skin);
+                const auto m = material(r, skin_part, *skin, remember != nullptr);
                 const auto first = maps.size();
                 maps.insert(maps.end(), m->maps.begin(), m->maps.end());
                 albedo.emplace_back("Retail_" + skin->slot, m->albedo);
@@ -1901,6 +2160,8 @@ private:
             shown_parts_ = std::move(parts);
             shown_key_ = r.key;
             shown_request_ = r; // ==== hex colours ==== what retinted() recolours from
+            std::erase_if(inked_, [](const auto& e) { return !e.second.on_show; }); // ==== tattoos ====
+            ink_on_show_ = true;
         }
         std::cout << "CAS_PARTS built " << raw.size() << " parts in "
                   << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count() << " ms\n";
@@ -2428,6 +2689,7 @@ private:
     std::atomic<bool> newer_waits_ = false; // ==== item scrolling ==== pending_ holds a request (the worker's outdated() asks)
     std::uint64_t job_revision_ = 0;
     std::optional<Request> pending_;
+    bool pending_follows_ = false, repainting_ = false; // ==== tattoos ==== pending_ only follows the shape on show; the running job is a repaint
     std::mutex shown_mutex_;
     std::optional<assets::SkaterModel> shown_;
     std::vector<Geometry> shown_parts_;

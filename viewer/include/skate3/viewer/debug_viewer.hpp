@@ -309,6 +309,8 @@ public:
     std::optional<float> character_bind_height() const;
     // HOST (map packs' picture camera, --picture-camera): the player's skater and board not drawn (the map alone in the picture).
     void set_player_hidden(bool hidden);
+    // ==== tattoos ==== (HOST) the player's board not drawn, he is (Edit Skater's hand tattoo screens: the set has it in his right hand).
+    void set_board_hidden(bool hidden);
     // ==== baked reflections ==== (tools/deck_viewer/main.cpp SKATE3_BAKE_REFLECTIONS) the bake's hooks: the map view drawn from the
     // next frame on; whether the world's textures round the stream focus have all streamed in; and, for play, the loaded world's
     // probe pack ("" none: render::VulkanRenderer::set_reflection_probes).
@@ -415,6 +417,9 @@ public:
     // words go into the uploaded copy of that material's native bank (kind 4) or PBR strip (kind 11), which is streamed to the GPU
     // (VulkanRenderer::stream_map_texture: inside the next frames, nothing waits). False (nothing changed) when a material or map
     // is not on show or a word is outside its map.
+    // ==== tattoos ==== a face / hand tattoo's charts (images of kinds 18 / 19, their size as they come) and their window's words are shown
+    // from the same frame on (over 15 MB of them wait for the GPU's queued frames). An image's `original`: its copy for the GPU, made ahead
+    // (render::stream_image); without one it is made here.
     bool patch_character_maps(std::span<const assets::MaterialMapPatch> patches);
     // Create-A-Skater: the dynamic shadows take the active cac_camera's rendering collection (csm_cas_*, csm_freeskate);
     // an unknown name restores rendering/cascade_shadowmap.

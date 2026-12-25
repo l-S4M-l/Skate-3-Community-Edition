@@ -45,6 +45,7 @@ add_library(skate3_assets STATIC
   src/cas_sources.cpp
   src/cas_part_geometry.cpp
   src/cas_part_material.cpp
+  src/cas_surface_tattoo.cpp
   src/local_cas_graphics.cpp
   src/custom_cosmetics.cpp
   src/full_character.cpp
@@ -374,6 +375,13 @@ if(MSVC)
   target_compile_options(skate3_custom_cosmetics_tests PRIVATE /W4 /WX /permissive-)
 endif()
 add_test(NAME custom_cosmetics COMMAND skate3_custom_cosmetics_tests "${_cas_game_data}" "${_cas_dlc_dir}")
+# ==== face / hand tattoos ==== (cas_surface_tattoo.hpp) the painter on synthetic meshes; with the game data also on its own heads and arms
+add_executable(skate3_cas_surface_tattoo_tests tests/cas_surface_tattoo_tests.cpp)
+target_link_libraries(skate3_cas_surface_tattoo_tests PRIVATE skate3_assets)
+if(MSVC)
+  target_compile_options(skate3_cas_surface_tattoo_tests PRIVATE /W4 /WX /permissive-)
+endif()
+add_test(NAME cas_surface_tattoo COMMAND skate3_cas_surface_tattoo_tests "${_cas_game_data}")
 # ==== full characters ==== (full_character.hpp) ids, the pack entry, the build, the retarget and the bundle chunk, on synthetic data
 add_executable(skate3_full_character_tests tests/full_character_tests.cpp)
 target_link_libraries(skate3_full_character_tests PRIVATE skate3_assets)

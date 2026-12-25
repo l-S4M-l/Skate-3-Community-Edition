@@ -133,7 +133,7 @@ asked for from outside a tick. `end <ticks>`. About 8 KB a second. Only the inpu
 ### Playing and verifying
 
 `--demo-play FILE` (or the file's name alone): `demo_launch` sets the map, play mode, spawn and heading from the header,
-`launch_player_skater` builds the header's skater into `local/cache/skaters/demo-<fnv16>.s3skater`; the rows feed the ticks
+`launch_player_skater` builds the header's skater into `local/cache/skaters/demo-<fnv16>.s3skater` (`demo-ink-<fnv16>` with face or hand tattoos: older builds cannot read their maps); the rows feed the ticks
 at game speed and the checksum is compared every tick ("DEMO VERIFIED" or "DEMO NOT VERIFIED ... from tick N").
 `--demo-verify FILE` is the same playback with as many ticks a frame as there are: exit 0 or 2. A played demo freezes the profile (`ProfileSave::set_frozen`):
 nothing of that process is written to the player's save.

@@ -469,6 +469,9 @@ Labels: R recovered from the game's data (tests: cas_dlc_tests), V seen in the g
   most pants have none and cover the legs), so removing the pants outright would leave no lower body; the entry puts on the white
   retro shorts (a0e50e9ccc8ba75b / 00000c7f03e38817 male, ddc34edd2879190d / 000023ad03e38817 female), which is what TU3 shows for the
   lower-body tattoo view (sub_825FB8C8, `toggle_pants`). Shoes have none.
+- Fixed 2026-12-25: that view lost the colour picked for the pants, for good. The shorts start in their own colours (HOST, `wear` clears the
+  colour of an item tinted whole, since 7cb391f3), and only the pants themselves were kept; `FeState::saved_pants_colour` keeps the colour
+  too. Every way out goes through `toggle_pants` (B, A, X, pulled out, a screen opened anew: ink_menu). The top's colour was never lost.
 - Not done: tinting the undershirt (the Colour rows still tint the top only); a long-sleeve T-shirt's picture lands on the short-sleeve
   mesh, so its sleeve part is not shown (the sleeves under a long-sleeve jacket are covered anyway).
 
@@ -964,8 +967,8 @@ to the body to get like the skate 1/2 MQ hair to always go under the hat", then 
 
 - Record: retail keeps ONE tattoo per zone (stamp key 3 / 4, `locations` / `placements` [1] / [2]; SKATER.P holds only that). The port
   keeps that one as the zone's own (the one the adjust screen moves live through FrameParams::cas_graphics) and the others in
-  `Record::tattoos` {zone, location, placement, path, material}, saved as record.txt `tattoo` lines (kept on load while the txt's
-  stamp of that zone is the save's). Swap Skater setups carry the SKATER.P record only (no other tattoos, as no ring extras).
+  `Record::tattoos` {zone, location, placement, path, material} (zones 5 / 6, face and hands: next section), saved as record.txt `tattoo` lines (kept on load while the txt's
+  stamp of that zone is the save's). Swap Skater setups carry them in their host text (SKATER_SETUPS.md).
 - Flow: the region menu no longer asks ID_CAC_*_TATTOO_CHANGE_CONFIRMATION and no longer moves the zone's tattoo there: the region is
   remembered (FeState::tattoo_location). The tattoo list toggles like the ring lists: A on one not worn at that region puts it on (the
   zone's own joins the others; the new one takes the zone's slot) and opens its adjust screen; A on one worn there takes it off (a
@@ -973,8 +976,8 @@ to the body to get like the skate 1/2 MQ hair to always go under the hat", then 
   (Adjust) brings a worn one back into the slot and opens its adjust screen. The tattoo grid's tiles have no status icon (the movie
   asks CAC_GetInfoPanelType for the highlighted entry only), so a worn one is not ticked. A in the adjust screen returns to the list;
   Tattoo Categories now has B Back (retail: none, a tattoo had to be picked or removed to leave), which puts the shirt / pants back.
-- Custom Tattoos: the last tattoo category (option 124) lists the player's pictures (the Custom Logos folder, `custom-graphics/`; no
-  videos). A PNG / JPG dropped on the window while the tattoo screens are open is imported as for Custom Logos and the Custom Tattoos
+- Custom Tattoos: the last tattoo category (option 124) lists the player's pictures (the Custom Logos folder, `custom-graphics/`; a GIF or MP4
+  plays as a zone's own tattoo). A PNG / JPG dropped on the window while the tattoo screens are open is imported as for Custom Logos and the Custom Tattoos
   list opens on it ("Added X to Custom Tattoos."). Test aid: `--menu-input "F:drop=<file>"`.
 - Scale: the tattoo adjust screens skip retail's max-15 scale and the StampUVConstraint fit (Custom Logos' Unlimited path).
 - Drawing: the profile text gives the zone's other tattoos as stamp lines of the same part BEFORE the zone's own (a reader takes the
@@ -984,6 +987,170 @@ to the body to get like the skate 1/2 MQ hair to always go under the hat", then 
   and map.frag's i_decal fetch (s3_decal_grad / _lod, bridged by tools/generate_character_shader.py) returns the stamp's multiplier
   times the chart's. The player's own pictures among them also get the colour fix the zone's own picture gets (word 13 path): their
   colours over one another (map kind 17 -> bank word 19), laid over the lit result at its brightness.
+
+## Face and hand tattoos (HOST, 2026-12-25; user: "add face and hand tattooos pls")
+
+Retail has none: its stamp zones are shirt, upper, lower, board and hat. Code: assets/cas_surface_tattoo.{hpp,cpp} (places, painter),
+create_skater.cpp (menus, record, profile text), cas_live_skater.hpp (parts, live moving), main.cpp `cas_ink_camera`, map.frag.
+
+**Why not the stamps' path (MEASURED on the meshes of Skate 3, 2 and 1).** A stamp is placed on the second UV:
+- Hands: every hand vertex of Skate 3's wrist-down arms has UV1 = (0, 1); the other arms and the bare torsos have 4 to 28 hand vertices
+  elsewhere. Skate 2's wrist-down arms and all of Skate 1's have no UV1.
+- Heads: Skate 3's woman mirrored and mostly without area, Skate 2's no better; Skate 3's man mostly UV0 again, with triangles across charts.
+- cac_face's i_decal is the live facial hair and s3_with_tattoos forces alpha 1: the body's tattoo chart on a head would hide the face.
+
+The diffuse chart (UV0) can be painted: left and right are apart and not mirrored on every head and hand; the largest island of a head (face
+and neck) overlaps nothing (0 texels of a 1024 grid, five heads). But a placement cannot be kept in UV0:
+- It differs per gender, body and sleeve cut. The back of the left hand: (.677, .365) on the man's wrist-down arm, (.677, .903) on his bare
+  torso, (.745, .091) on Skate 2's man, (.899, .390) on Skate 1's.
+- It is stretched: median 1.3 to 1.75 on faces (Skate 1's right cheek 3.2), 2 to 3.5 on hands (up to 6.5), and turned by up to 31 degrees on
+  faces, 180 on Skate 3's hands.
+- Hands are small in it: 3.8 to 7.6 texels a cm (a head 10.7); 5 cm of hand on a bare torso is 24 rows of 1024.
+
+**Places** (`Record::Tattoo` zone / location; bind pose, metres, y up, face +z, the skater's left = +x). The left one of a pair; the right one is
+its mirror image, its left and right limits too:
+
+| zone | location | spot | faces | width | limits: left, right, up, down |
+|---|---|---|---|---|---|
+| 5 face | 0 Forehead | 0, 1.690, .1 | 0, .34, .94 | 4.5 cm | 6.5, 6.5, 4.5, 4 cm |
+| 5 | 1 / 2 Left / Right cheek | .0472, 1.6017, .0762 | .73, -.19, .66 | 3.5 cm | 4.5, 5, 4.5, 5 |
+| 5 | 3 / 4 Under left / right eye | .0325, 1.6262, .0890 | .30, .13, .945 | 2 cm | 3, 4.5, .5, 4.5 |
+| 6 hand | 0 / 1 Left / Right hand | .5625, 1.033, .108 | .53, .83, -.17 | 5 cm | 5.5, 3.6, 4.8, 7.5 |
+| 6 | 2 / 3 Left / Right knuckles | .5901, 1.0172, .1181 | .73, .665, -.147 | 5 cm | 4.2, 4.2, 4.2, 4.5 |
+
+One spot serves every mesh: the nearest skin facing its way is taken, none past 2 cm (on the game's own heads and arms the test holds it to
+12 mm). Up is +y on a face and towards the wrist on a hand, as the arm tattoos' top is towards the shoulder.
+
+**Placement** {rotate, scale, x, y}: radians; width = 10 cm / scale (larger = smaller, as every stamp's), height by the sheet's shape;
+x / y = metres walked along the skin from the spot, to the tattoo's right and up as seen from outside. `checked_ink_placement` (record, menu,
+reader and painter) holds it: finite, scale .5 to 25 (20 cm to 4 mm), (x, y) inside the ellipse of the four limits. These are where a push that
+way first comes to something (hairline, ear, lashes, thumb, sleeve, the middle of a finger's back) on the five heads and every sleeve cut. At most
+16 a skater (`cas_ink_most`).
+
+**Painting** (`cas_ink_chart`). Where a tattoo is is told by the unshaped skin, its size and form are measured on the skater's own shape (face
+sliders, Body Shape): the same skin whatever the shape, and a circle stays round on a wide face.
+- The spot is walked by (x, y) in 3 mm steps. On a hand over joined skin, never across to another finger; past the knuckles it goes over to the
+  nearest finger's line and along the middle of its back (fingers by the part's skeleton), and it stops where the skin turns 66 degrees from the
+  back. On a face it goes over the gap of the lips or an eye.
+- On a face the spot looks the way of the skin smoothed over 20 mm, so a lip or an eyelid does not tip it into the fold; none stands inside the
+  mouth or a nostril (skin that looks at other skin within 3 cm).
+- The picture lies across the mean way of the skin under it (one point's, on a brow or a knuckle, would lean it), and a point's offset there is
+  lengthened to the arc along the way the skin bends: exact on planes, spheres and cylinders, so it wraps instead of stretching.
+- Inked: skin within 75 degrees of that way (fading out from 65). On a hand also joined to the spot by a way at most 1.25 x the straight one
+  + 4 mm, and within 75 degrees of the back's (from 60): no ink on the palm. A tattoo that has come onto a finger is that finger's alone.
+- Heads: only the largest UV0 island (no eyeballs, teeth, mouth, ears), and none on lids and lashes: an ellipse round each eye's opening seen
+  from the front, 5 mm past it at the sides, 6.5 above, 3 below, and 2 mm more until the ink is whole. Skate 1's lids go on behind the
+  eyeball: that fan is left out.
+- Joined by position, not UV: a picture crosses a UV seam whole. A player's picture is used at most 512 a side (`cas_ink_sheet`).
+
+**Chart.** One window of UV0 a part round everything inked, as fine as its sharpest picture needs: 35 to 100 texels a cm of skin on both axes,
+at most 768 K texels and 2048 a side (coarser past that). Its margin repeats the edge texels (4 to 8, for the mips), then 8 clear ones. `ink` =
+multiplier, white = none; `colour` = the player's own pictures, straight alpha, as CasTattooChart.
+No ink on the beard and brows the game paints into the head's map (`FaceHairBuilder::apply`'s `painted`: a black haired head against the bare
+one; Skate 1's brows by a box on its map, PROVISIONAL, by eye; a beard's edge softened over about 4 mm). The live facial hair is drawn over the
+ink by cac_face, so only `colour` keeps off it.
+
+| map kind | bank word | |
+|---|---|---|
+| 18 | 26 | ink chart (0 = none) |
+| 19 | 27 | colour chart (0 = none) |
+| | 28 .. 31 | the window, floats: chart = (uv0 - w28..29) x w30..31 |
+
+A part without them has no chart and the bank it had: 1,034 materials (maps, banks, attached textures) and 184 facial hair cases of Skate 3's
+and Skate 1's hash the same before and at 196b762b (with Skate 2's, 1,523 and 248, at 219841ff). Of 407 pictures of skaters without them (at
+355a5536) 373 are the old build's within 2 of 255; the other 34 differ in under .03 % of their pixels, nearly all long sleeves, as two runs of
+one build do.
+
+**Shader** (map.frag, native characters). `s3_skin_ink` reads either chart at the pixel's place in the window, nothing outside it, where it is
+wanted: its result kept across the program switch slowed every skater down (up to 1.7 x a pixel's time with lamps and sun on).
+- Before the program: the ink's square root goes into the diffuse's tint (s3_host_diffuse_tint), as every program squares its diffuse. So it
+  needs no i_decal (Skate 1's cac_cloth skin has none) and no generator change.
+- The skin's shine (HOST, a look choice; arm tattoos keep the game's): the programs add gloss^2 x highlight after the ink, which on a dark, sunlit
+  face turned black ink grey (57 % of the ink's light on the darkest tint tried, 14 % on a light one). The highlight's colour row (m_params,
+  s3_native_lamp_registers) is taken x 1 - .6 (1 - the ink's brightest channel): 39 % less over the game's black (90 of 255), 60 % over a
+  picture's full black.
+- That row and the sun colour's (the Overhaul's Sun Temperature) are asked for in s3_native_constant only at the registers they can be (6, 7, 10, 11, 15, 16,
+  17): the number is a literal in the programs, so all the other rows' tests are gone. MEASURED against f89f7352 without ink (RTX 3070, full-screen
+  layers, fastest of many): skin and clothes 7 to 37 % faster in the slim sets, 2 to 8 % in the whole pipelines, hair 5 to 10 % slower
+  (.04 ms for a screen full of hair: the driver's register allocation). 1,408 off-screen pairs over 11 sets: no pixel differs without ink
+  from f89f7352, nor with ink from the version before the gate; SPIR-V: no implicit read or derivative inside the switch, 3 new reads, all
+  with explicit gradients, spirv-val clean. Not run on an RTX 50, AMD or Intel card.
+- After the program: `colour` over the result at its brightness, as word 19's.
+- Subsurface Skin squares the raw albedo: its colour is multiplied by the same ink.
+- The charts' gradients are the diffuse's, taken outside the program switch (a fetch finding its own mip in there loses an RTX 50).
+
+**Profile text** (wire, online, demos, replays), after every other stamp line, nothing when there are none:
+`stamp|stamp_png TattooFace|TattooHand <material> <rotate> <scale> <x> <y> <location> [<picture> <revision>]`
+- The slots belong to no part, so an older build accepts and ignores the lines. RUN: v.0.4.1's, v.0.5.0's and v.0.5.1's own text check, parser
+  and puppet builder with 1 and 16 lines: the same skater. The last number is the LOCATION, one digit.
+- A new line kind makes old builds refuse the whole look; a new zone digit on `Arm` / `Rostral` passes their check, then changes the arm (run
+  as a control).
+- 16 lines are 1.2 KB, with own pictures 2.3 to 3.9 KB, of the 16,384 a look may have. A look too long with them goes out without them
+  (`online_local_look`), not as the stock skater.
+- Own pictures go to others as any `stamp_png` line's, in the lines' order up to 24 items / 32 MiB, so the clothes' and the board's first. A
+  GIF or MP4 worn on the face or hands only goes as a still in full size (`WornPicture::still`). A Skate 2 player's game gets none.
+
+**Record.** Only `Record::tattoos`, record.txt's `tattoo` lines: never `stamps` / `locations` / `placements`, so SKATER.P is unchanged.
+apply_host_overlay always applies them (the save has no own one to match), in the text's order: Swap Skater knows a kept skater by that text, and
+another order kept him twice. Its setups carry them; teammates (cac_slot 1 to 4) have no host lines, so they do not get the two rows.
+Playing in an older build loses nothing, Finish there drops them.
+
+**Edit Skater.** Body Mods options 133 / 134 -> menus 41 (135..139) / 42 (140..143) -> the body tattoos' categories and list -> adjust menu 43.
+- Per tick: LB / RB .01 rad, left stick size x e^.016, right stick .6 mm. Y = upright on the spot in its default size. A and B go
+  back to the list (B says Back: the tattoo stays on, the next pick is another one).
+- Clothes: a face place takes off hat, glasses and a mask over the whole head (a prop); a hand place the top (a long sleeve covers the wrist;
+  `toggle_shirt`, as for the arms) and the pack wrist items with a mesh of their own (gloves: the hand is cut away under them; the game's
+  watches stay). X puts all of it on or off together; `dress_again` puts it back at every way out.
+- Camera (`cas_ink_camera`): no cac_camera is near enough, so the host looks straight at the place: 38 cm from a face, 40 from a hand, the head
+  camera's lens, right of the menu's panel. The skater is turned so the place faces the set's cameras; the camera follows the bone .15 s
+  behind, so the loop's sway does not shake it. LT / RT turn him under it, at a right-hand place
+  only .9 rad to one side (from 1.1 on the leg beside the hand comes before the camera) and 3 to the other. The board, held in the right hand,
+  is not drawn for the hands.
+- Deleting a picture in Custom Logos takes off every tattoo of it, on the body too (before: only a zone's own one).
+
+**Moving one** changes charts only: at most every 2nd tick the worker paints the moved part again, mips included (`CasLiveSkater::repainted`), and
+`patch_character_maps` swaps kinds 18 / 19 and words 28..31 in one frame without a wait for the GPU (`stream_together`: once up to 16 MB instead of
+2 a frame; more than 15, or behind other textures in the queue, waits). The face and body sliders move the skin at once and the ink is painted
+after them the same way. A first or last tattoo of a zone, or its first or last own picture, is a whole build.
+
+**Parts.** Rostral takes the face's; Arm, OuterTorso and the skin under a shaped top (`...Skin`) the hands', if cas_db says IsSkinned. Never
+a marquee character's or a pack's part.
+
+**Limits.** GIFs / MP4s show their first frame (painted). Performance Mode's plain path draws no tattoos, these included. None on a pack
+character (Body Mods > Characters).
+
+**Traps.**
+- World materials use bank words 26 to 29 for other things (WORLD_MATERIALS.md, UV scroll): these are ink only for a native character.
+- An older build cannot read a .native.s3matx with kinds 18 / 19 (it throws), yet calls the file current. A cached skater needs a name an older
+  build does not make: the saved skater and setups go by their text (theirs has no such lines), a demo's is `demo-ink-<id>`.
+- A stamp line that names a real part is that part's stamp: TattooFace / TattooHand are caught before the stamp branch.
+- The material cache key has the part's model and shape, since the paint depends on both.
+- A built skater is kept by its look's text, which has no painter version: after a change to the painter delete `local/cache/skaters/demo-*`,
+  `local/skater-setup-models` and `private/cas/custom.*`, or tests show the old ink.
+- A new row in s3_native_lamp_registers has to go into s3_native_constant's list of registers too.
+
+Tests: cas_surface_tattoo (the painter on made-up meshes and the game's heads and arms, the bank), ink_menu (the screens button by button) and
+ink_live (moved in place = a whole build, on Skate 3's parts), both with the game files, and checks in custom_cosmetics, cas_dlc_tests (setups),
+online_net (the exact lines) and online_play_pose (a GIF as a still).
+
+Seen in hidden runs (build 355a5536, the painter before the finer charts, the shaped face and the shine):
+- Two clients on a local server: the other player sees them, and a change made during the session; the build before this (f89f7352) shows the
+  normal skater. Not v.0.5.1's own exe, no real network.
+- Finish, restart, card photo, Swap Skater, Party Play (his turn and standing by), Replay Editor, demos and saved replays in both editors,
+  `--demo-play`, `--demo-verify` (exit 0). Demos and replays do not carry own pictures, as before.
+- Riding, him and her: day and night, Overhaul off and on, a Skate 2 map, pushes, grabs, bails: no flicker. Performance Mode draws none,
+  cleanly. The port does not animate the face, so no expressions.
+- The final painter and shader (build 7e725a28): him and her, four skins with the arm beside them, small / large face, the three bodies, sleeves,
+  watch, beard, moustache, glasses, cap, a small one on a finger, Overhaul off / on. Black ink in the sun on the darkest skin: .44 of the skin's
+  brightness on the forehead (.60 before the shine was dimmed), .35 on the arm. Without tattoos him, her and Skate 1 are f89f7352's to the pixel.
+- Not seen: gloves (ink_menu only), riding / saving / online on that last build, a real controller.
+
+Open: a 1.4 cm tattoo on a Skate 1 finger is a smudge (sharp on Skate 3). A 12 cm one moved across the nose leaves a scrap of colour at the eye's
+inner corner. Square own pictures in their default size overlap between the back and the knuckles of one hand.
+
+Open, older than this: The Skate 1 body shows no upper / lower body tattoos (its skin runs cac_cloth,
+no i_decal). A demo whose picture was missing stays without it until its cached skater (`local/cache/skaters`) is deleted. Many own pictures
+online arrive slowly, or not all.
 
 ## Eyebrow colour and more facial hair (HOST, 2026-12-07; user: "make it so eyebrows have there own colour picker for and make more extensive facial hair types port the ones from skate 1 and 2 and also add goatees")
 
