@@ -105,6 +105,7 @@ def runs(column="ce-skate3"):
     for off in GRIND_OFFSETS:  # an ollie along the kerb, further and further to its side
         r[f"grind-{off}"] = Pads((KERB[0] - off, *KERB[1:])).push(3).flick("Ollie", 30).hold(600)
     r["pipe"] = Pads(PIPE).push(2).mark("rolled").hold(480)
+    r["land-pipe"] = Pads(PIPE).push(2).hold(9).flick("Ollie", 30).hold(200)  # an ollie that comes down in the curve (at the speed of Skate 2 and 3)
     let_go = LET_GO.get(column, 91)
     r["pipe-pump"] = Pads(PIPE).push(2).mark("pumped").hold(let_go - CROUCH).hold(CROUCH, right=(0, -1)).hold(480 - let_go)
     return r
@@ -325,7 +326,9 @@ def trace(exe, column, name, pads):
     # with an unusable copy of the older game CE skates on Skate 3's physics and only says so in its log
     if not port and column != "ce-skate3" and not re.search(rf"^PHYSICS_SET {column[3:]}\b(?! cannot)", (out / "log.txt").read_text(errors="replace"), re.M):
         raise RuntimeError(f"{column} {name}: the set was not loaded, {out / 'log.txt'}")
-    if (read_port if port else read_ce)(result)[SETTLE - 1].state != 100:  # the port can start before its street is loaded: he falls through it
+    start = (read_port if port else read_ce)(result)[SETTLE - 1]
+    # the port can start before its street is loaded: he falls through it, or stands 8 cm too low; right is 0.21 to 0.25 m under the spot ("drop": 3 m more)
+    if start.state != 100 or not 0.2 < (y - start.pos[1]) % 3 < 0.27:
         raise RuntimeError(f"{column} {name}: not standing when the script begins, run it again")
     (out / "done").touch()
     return result

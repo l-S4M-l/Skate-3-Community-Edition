@@ -629,17 +629,19 @@ NO MOTORIZED DIFFICULTY (2026-12-23, branch `no-motorized` from CE main 0e7c24f8
   skate 3 cpp's research/private: all pass, so Easy, Normal and Hardcore did not move. The air, surfaces and bail tests expect Easy in place 3.
   NOT run: grind_vs_rust (no University.skate here; the recording's grind numbers for Motorized equal Easy's), the startup viewer on a save with a 3
   and the game itself (the user was playing).
-SKATE 1 / 2 / 3 PHYSICS: THE MEASURING STICK, GATE PROVEN, THE SETS' RUNS ON c5a42b52 STILL TO DO (2026-12-25, branch `s12-refs`, worktree
+SKATE 1 / 2 / 3 PHYSICS: MEASURED ON b5eac86a (2026-12-25, branch `s12-refs`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-refs`, session s12-refs; user: "add skate 1 and 2 phyics make no mistakes", "just look at the source code
   from wispp skate 2 and tukkas skate 1 ez bro")
 - `tools/physics_refs/`: `stock_gate.py` = has stock Skate 3 moved, `measure.py` = the same pad inputs in CE and in Wispp's Skate 2 port,
-  `worked_out.py` = the games' own formulas with the values in the player's own files. Results: `research/PHYSICS_THREE_GAMES_MEASURED.md`.
+  `worked_out.py` = the games' own formulas with the values in the player's own files. Results: `research/PHYSICS_THREE_GAMES_MEASURED.md`, section 4.
 - No emulator and no recomp build, by the user's choice: no number comes from a real Skate 1 or Skate 2 running. The doc says how strong each is.
-- Checked: the gate gives the same bits on all 21 lines when one build runs twice and finds one changed stick value; the port's 24 runs.
-- New: `measure.py` makes one run at a time, stops when the older game's set did not load (CE then skates on Skate 3's and only says so in its log), and
-  lets go of the crouch 8 ticks before the pipe on each set. NOT run in a game yet.
-- Next, on the coordinating session's build of c5a42b52: the 24 runs on skate1 and on skate2, `pipe-pump` on the port, the board offset on Skate 2 landings,
-  then section 4 of the doc.
+- The port does not repeat itself (CE does, to the bit): hold a value against the port's lowest and highest of several runs, never against one run.
+- Skate 2 set: matches the port in ollies, flips, held push, roll-out, manual, powerslide, landings and grind loss. Only close: single pushes (cause known), ollie turn
+  (+0.6 %), drop (44 against 46 ticks), which kerb distance locks, quarter pipe. Differs: carve, +5 to +14 % radius (truck tightness 0.7 against the port's 0.3).
+- Row 49 puts skater and board right on a wall (board 10 degrees off before, 1 to 2 now), but not the height: rolled still 2 to 6 cm above the port. OPEN.
+- Skate 1 set: turn in an ollie, roll-out, push limit and manual angle match its own formulas; the rest has nothing to be held against.
+- The landing offset CE leaves out: up to 29 cm on the animated board, yet 19 flat landings stay within 1.1 mm and 0.8 degrees of the port.
+- Next, if wanted: the carve with tightness 0.3; falls, footplants, reverts, wall rides, stairs and fakie next to the port.
 - Committed on `s12-refs`, not merged, not pushed.
 
 MUSIC PLAYS ON WHEN YOU PUSH TOO EARLY AFTER GOING BACK (2026-12-23, branch `pp-music-pause` from CE main a3fc87cd, worktree
