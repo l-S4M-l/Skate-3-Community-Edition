@@ -120,6 +120,22 @@ An item is a retail model with the pack's image as its `diffuse` texture, added 
     sliders and code row show it, a hex colour's nearest preset and the preset row's pick match against it, and a preset
     picked for a pack deck is stored as its swatch (by the base every hex eye colour was the first preset, a pack deck's
     preset black).
+  - The sliders and the code row show a colour as it is **seen**, the record keeps the tint (2026-12-23, `cac::seen_colour` / `tint_colour`,
+    `CreateSkaterScreen::program_tint`). The character programs (`cac_hair`, `cac_cloth`, `cac_face`, skin) square the picture, multiply it with
+    `i_modulateColor1` and end on a square root, so a tint x is seen as its root. A picked `#1B1512` used as the tint itself was seen as
+    `#534944`, and to a hair it is `grey_hair`'s base (0.1), whose bright highlight came with it: near-black hair turned beige, and every
+    picked hair, skin and masked clothing colour was lighter than its code. Now a pick is stored squared (`#1B1512` -> `#030201`) and shown by its
+    root; an item tinted whole takes its colour before the squaring and stays as picked. Records, setups, saves and online peers keep the same
+    tint, so no saved skater changes; the code shown for an old colour is its seen one (medium brown reads `#241A1A`, not `#050303`).
+    A hex colour's highlight borrows the nearest preset's highlight / base ratio (`colour_tones`): for a tint up to 0.1 as one brightness, from
+    0.2 per channel as before, blended in between. Per channel, `medium_brown_hair`'s 2.5 / 3 / 1 made near black olive and dark brown orange.
+    Only a saved custom colour with every channel below 0.2 (the old code under `#333333`) gets this truer highlight.
+  - Which of the two a slot is depends on the part worn there (2026-12-23, `cac::takes_program_tint`): a part tinted whole (a Marquee cut, a
+    graphic tee, a pack item) and a pack item with its own PBR maps (1b) take the colour as picked, everything else on the character programs
+    takes its square. Until then the Hair slot always stored the square, so a pick on a Marquee cut or on a hair with PBR maps was much too dark
+    (`#B8703A`, a copper, was a dark red). The exact pick is remembered together with which of the two it was. The record keeps ONE tint
+    per slot: going from a cut of one kind to one of the other with a picked colour on keeps the tint, so the seen colour and the code
+    shown change with it. A colour picked for such a hair since 41535ed0 stays as dark as it was stored: pick it again.
 - **Meshes** (user, 2026-11-29: "were gonna add new clothing today like skirts and a different style of shirt at least", "also
   want a off shoulder thing", then "set me up with a blender file for each ill make em and then you reweight and make em work in
   the game", "allow me to edit the torso too"). R (the game data, `skate3_cosmetics_tool list` now prints them): the female

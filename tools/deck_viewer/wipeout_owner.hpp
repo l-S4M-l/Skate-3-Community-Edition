@@ -112,7 +112,7 @@ struct StockSettings {
         const auto graph = d.words<20>("physics_wipeout", "default", "Hash_4F08D9BAE6831524"); // PointNegGraph: 4 metadata words
         for (std::size_t i = 0; i < 8; ++i) { a.max_landing_angle.x[i] = rf::bits(graph[4 + i]); a.max_landing_angle.y[i] = rf::bits(graph[12 + i]); }
         s.requests.lean_contact_y = w("Wipeout_GroundLeanContactYThresh");
-        static constexpr std::array<const char*, 5> mode_keys{"easy", "normal", "hardcore", "motorized", "test"};
+        static constexpr std::array<const char*, 5> mode_keys{"easy", "normal", "hardcore", "easy", "test"}; // 3: no Motorized, Easy
         for (std::size_t i = 0; i < 5; ++i) {
             auto& m = s.modes[i];
             m.check_squash = d.boolean("physics_mode", mode_keys[i], "Hash_CC890A3BDCF6290A");
@@ -391,7 +391,8 @@ struct Owner {
     wo::Output output{};              // Fill 82D3EEE8 of the completed tick (state 300)
     std::uint64_t wipeouts{}, ragdoll_requests{};
     // ==== online ==== An online turn's wipeout limit in seconds (the Skate 2 port's rule, its PhysicalGameInfo turn_bail_limit:
-    // S.K.A.T.E. 5 s, Spot Battle 4 s; none elsewhere): the viewer sets it while such a round runs.
+    // S.K.A.T.E. 5 s, Spot Battle 4 s; none elsewhere): the viewer sets it while such a round runs, on a Skate 2 graph or on
+    // Skate 3's own (online_challenge.hpp bail_limit_seconds).
     std::optional<float> turn_bail_limit;
     std::uint64_t turn_bail_limited{}; // wipeouts that limit ended (for the log)
     // ==== bail physics ==== the skater's self-collision table SetUpNormal goes back to (82BE7294: the normal table the

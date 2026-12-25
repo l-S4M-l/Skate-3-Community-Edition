@@ -40,6 +40,7 @@ layout(set = 1, binding = 0, std140) uniform ShadowFrame { // set 1: the frame b
     vec4 park_projected[2];
     // HOST user exposure (FrameParams::user_exposure, 2^EV; not a TU3 input) for the stand-ins below that do not read the frame
     // exposure (pc.extra.z, which already carries it for every native program): x the linear scale, y its square root. (1, 1) = retail.
+    // z ==== hdr ==== the scene's noise against bands (one 8-bit step), 0 with HDR off.
     vec4 host_exposure;
     // HOST mod (render/host_sky.hpp): the custom HDRI sky. x on, y rotation (radians about +y), z radiance scale (x the user exposure),
     // w sky lighting; host_sky_sh: its irradiance SH (rgb, A_l L_lm), [0].w = 1 / luminance of the mean irradiance. Zero = retail.
@@ -52,7 +53,7 @@ layout(set = 1, binding = 0, std140) uniform ShadowFrame { // set 1: the frame b
     vec4 host_sun;
     // HOST mod: the custom sky's sun irradiance (rgb, file units; 0 = no sun) and w its scale without the user exposure.
     vec4 host_sky_sun;
-    // HOST mod Street Lamps: x the lamps in host_lamps, y the mode (0 off, 1 auto, 2 on), z the brightness, w the heads in
+    // HOST mod Street Lamps: x the lamps in host_lamps, y how lit they are (0..1), z the brightness, w the heads in
     // host_lamp_heads; host_lamps: the lamps nearest the camera (xyz, w their weight: heads x distance fade); host_lamp_heads: the
     // nearest heads (xyz, w their fade) for the glow (render/host_sky.hpp, vk_renderer.cpp).
     vec4 host_lamp_params;

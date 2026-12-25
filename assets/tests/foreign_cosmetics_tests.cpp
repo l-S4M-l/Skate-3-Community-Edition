@@ -322,11 +322,11 @@ void synthetic() {
         check(hat_rigid_on_head(hat) == 0 && hat.model.skin->joints[0][0] == 2, "a part without a Head joint is left as it is");
     }
     // ---- ==== marquee items ==== a cut pressed in under a hat (user, 2026-12-21): a 9 cm ball of a head (its crown at 9 cm, so the
-    // directions are taken from its middle), a 10 cm cap down to 5 degrees under the middle with an opening at the back, a 13 cm shell
-    // of hair down to 60 degrees under it
+    // directions are taken from its middle), a 10 cm cap down to 5 degrees under the middle with an opening at the back and its lining
+    // across that opening inside the skull (user 2026-12-23: "make it not have bold spot"), a 13 cm shell of hair down to 60 degrees under it
     {
         constexpr float pi = 3.14159265f;
-        const auto ball = [&](float r, float el_lo, float el_hi, bool opening) {
+        const auto ball = [&](float r, float el_lo, float el_hi, int back = 0) { // back 1: without the opening, -1: only what fills it
             CasPartGeometry g;
             constexpr int az = 96, el = 48;
             for (int e = 0; e <= el; ++e)
@@ -340,13 +340,17 @@ void synthetic() {
                 for (int a = 0; a < az; ++a) {
                     const auto at = [&](int ee, int aa) { return static_cast<std::uint32_t>(ee * (az + 1) + aa); };
                     const float t = (el_lo + (el_hi - el_lo) * (static_cast<float>(e) + .5f) / el), p = 360.f * (static_cast<float>(a) + .5f) / az;
-                    if (opening && t > 10.f && t < 35.f && p > 240.f && p < 300.f) continue; // (the back: -z)
+                    if (back && (t > 10.f && t < 35.f && p > 240.f && p < 300.f) == (back > 0)) continue; // (the back: -z)
                     for (const auto i : {at(e, a), at(e + 1, a), at(e + 1, a + 1), at(e, a), at(e + 1, a + 1), at(e, a + 1)}) g.model.indices.push_back(i);
                 }
             return g;
         };
-        const auto head = ball(.09f, -90.f, 90.f, false), cap = ball(.10f, -5.f, 90.f, true);
-        auto hair = ball(.13f, -60.f, 85.f, false);
+        const auto head = ball(.09f, -90.f, 90.f);
+        auto cap = ball(.10f, -5.f, 90.f, 1);
+        const auto lining = ball(.075f, -5.f, 90.f, -1);
+        for (const auto i : lining.model.indices) cap.model.indices.push_back(i + static_cast<std::uint32_t>(cap.model.vertices.size()));
+        cap.model.vertices.insert(cap.model.vertices.end(), lining.model.vertices.begin(), lining.model.vertices.end());
+        auto hair = ball(.13f, -60.f, 85.f);
         const auto before = hair;
         const auto fit = fit_hair_under_hat(hair, cap, &head, .004f);
         float worst_under = 0.f, worst_skull = 1.f, worst_opening = 0.f, worst_low = 0.f;
@@ -365,6 +369,26 @@ void synthetic() {
               "at and under the band's edge (only the band's fade still through the cap; furthest under the cap over the band " + std::to_string(worst_under * 100.f) + " cm, in the opening " + std::to_string(worst_opening * 100.f) +
                   " cm, nearest the middle " + std::to_string(worst_skull * 100.f) + " cm, low points moved " + std::to_string(worst_low * 1000.f) + " mm; " + std::to_string(fit.moved) + " moved, outside " +
                   std::to_string(fit.outside_before) + " -> " + std::to_string(fit.outside_after) + ")");
+        // a hat cut (Skate 1's) ending at 18 degrees, halfway up the opening: drawn up past its top at 35, inside the crown there
+        auto cut = ball(.105f, -60.f, 18.f);
+        const auto was = cut;
+        const auto drawn = fit_hair_under_hat(cut, cap, &head, .004f, 3, true);
+        float lowest_top = 90.f, out_of_crown = 0.f, in_skull = 1.f, aside = 0.f;
+        for (std::size_t i = 0; i < cut.model.vertices.size(); ++i) {
+            const auto& p = cut.model.vertices[i].position;
+            const auto& q = was.model.vertices[i].position;
+            const float r = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]), el = std::asin(p[1] / r) * 180.f / pi, from = std::asin(q[1] / .105f) * 180.f / pi;
+            const float az = std::atan2(q[2], q[0]) * 180.f / pi;
+            in_skull = std::min(in_skull, r);
+            if (from > 17.9f && az > -119.f && az < -61.f) lowest_top = std::min(lowest_top, el);
+            if (el > 35.5f) out_of_crown = std::max(out_of_crown, r);
+            if (az < -150.f || az > -30.f || from < -10.f) aside = std::max({aside, std::abs(p[0] - q[0]), std::abs(p[1] - q[1]), std::abs(p[2] - q[2])});
+        }
+        auto under_whole = was;
+        check(drawn.moved > 0 && lowest_top > 35.5f && out_of_crown > 0.f && out_of_crown < .0985f && in_skull > .0905f && aside == 0.f &&
+                  fit_hair_under_hat(under_whole, ball(.10f, -5.f, 90.f), &head, .004f, 3, true).moved == 0,
+              "fit_hair_under_hat, a hat cut: drawn up over the cap's opening (its edge from 18 to " + std::to_string(lowest_top) + " degrees, the opening ends at 35), inside the 10 cm crown there (" +
+                  std::to_string(out_of_crown * 100.f) + " cm), the rest as it was (" + std::to_string(aside * 1000.f) + " mm), and all of it under a cap without an opening");
     }
     // ---- 3. the merge
     CasDb merged = parse(kSkate3Xml);
@@ -1017,6 +1041,34 @@ void face_colours(const fs::path& game, const std::shared_ptr<const CasSources>&
             check(hair_line().empty(), "a marquee cut under a preset's name keeps its own colours");
             break;
         }
+    // (user 2026-12-23: "make it not have bold spot") under a hat another game's cut lies on the painted scalp; with the hat off the head is
+    // the one it was
+    s.new_player(true);
+    for (const int i : s.parts.by_slot[cac::rostral]) { // the new man's head without the painted scalp
+        const auto& p = s.parts.parts[static_cast<std::size_t>(i)];
+        bool same = p.source == CosmeticSource::skate3 && s.parts.text(p, cac::hairline_shadow_style) == "0";
+        for (const int f : {cac::gender, cac::skin_tone, cac::eyebrow_style, cac::facial_hair_style, cac::hairline_shadow_colour})
+            same = same && p.fields[static_cast<std::size_t>(f)] == now.fields[static_cast<std::size_t>(f)];
+        if (same) r.installed[cac::rostral] = i;
+    }
+    const auto scalp = [&](int hat) {
+        r.installed[cac::hat] = hat;
+        return s.parts.text(s.parts.parts[static_cast<std::size_t>(s.built(true).installed[cac::rostral])], cac::hairline_shadow_style);
+    };
+    const auto& hats = s.parts.by_slot[cac::hat];
+    const auto snapback = std::find_if(hats.begin(), hats.end(), [&](int i) {
+        const auto& p = s.parts.parts[static_cast<std::size_t>(i)];
+        return p.source == CosmeticSource::skate3 && p.fields[cac::gender] == now.fields[cac::gender] && s.parts.text(p, cac::requires_hair_model_type) == "hat";
+    });
+    check(snapback != hats.end(), "a hat that asks for hat hair");
+    std::set<CosmeticSource> games;
+    for (const int i : s.parts.by_slot[cac::hair]) {
+        const auto& p = s.parts.parts[static_cast<std::size_t>(i)];
+        if ((p.source != CosmeticSource::skate1 && p.source != CosmeticSource::marquee) || p.fields[cac::gender] != now.fields[cac::gender] || snapback == hats.end() || !games.insert(p.source).second) continue;
+        r.installed[cac::hair] = i;
+        const auto before = scalp(-1), under = scalp(*snapback), after = scalp(-1);
+        check(before == "0" && under == "1" && after == "0", "the painted scalp under a hat only, " + s.parts.text(p, cac::model_name) + ": " + before + ", " + under + ", " + after);
+    }
     SkateTexture strands; // a black cut's map: 19 dark texels, one light strand
     strands.width = 20;
     strands.height = 1;

@@ -5,6 +5,8 @@
 #include <commctrl.h>
 #include <shellapi.h>
 
+#include <array>
+#include <chrono>
 #include <cwctype>
 #include <deque>
 #include <filesystem>
@@ -49,7 +51,12 @@ public:
     CustomLogoDrop(const CustomLogoDrop&) = delete;
     CustomLogoDrop& operator=(const CustomLogoDrop&) = delete;
 
-    std::optional<std::filesystem::path> next() { return take(pending_); }
+    // ==== item textures ==== a picture dropped on an item of a list goes on that item: a drag moves no cursor in this window, so for a
+    // moment the menu's pointer is where it was dropped (client pixels), the highlight goes there, and only then is the file taken
+    std::optional<std::array<float, 2>> pointer() const {
+        return !pending_.empty() && std::chrono::steady_clock::now() < ready_ ? point_ : std::nullopt;
+    }
+    std::optional<std::filesystem::path> next() { return pointer() ? std::nullopt : take(pending_); }
     std::optional<std::filesystem::path> next_sky() { return take(skies_pending_); }
     // Files dropped since the last call that no kind accepted (e.g. a PNG outside Edit Skater).
     unsigned take_rejected() { const unsigned n = rejected_; rejected_ = 0; return n; }
@@ -66,6 +73,8 @@ private:
     bool enabled_ = false, skies_ = false;
     unsigned rejected_ = 0;
     std::deque<std::filesystem::path> pending_, skies_pending_;
+    std::optional<std::array<float, 2>> point_;
+    std::chrono::steady_clock::time_point ready_;
 
     void accept() { if (window_) DragAcceptFiles(window_, enabled_ || skies_ ? TRUE : FALSE); }
     static std::optional<std::filesystem::path> take(std::deque<std::filesystem::path>& queue) {
@@ -80,6 +89,9 @@ private:
         if (message == WM_DROPFILES) {
             const auto drop = reinterpret_cast<HDROP>(wparam);
             if (self.enabled_ || self.skies_) try {
+                POINT at{};
+                self.point_ = DragQueryPoint(drop, &at) ? std::optional(std::array{static_cast<float>(at.x), static_cast<float>(at.y)}) : std::nullopt;
+                self.ready_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
                 const auto count = DragQueryFileW(drop, 0xffffffffu, nullptr, 0);
                 for (UINT i = 0; i < count && self.pending_.size() + self.skies_pending_.size() < 128; ++i) {
                     const auto length = DragQueryFileW(drop, i, nullptr, 0);

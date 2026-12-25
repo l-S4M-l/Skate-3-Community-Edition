@@ -87,12 +87,24 @@ struct CrossbarFacts {
     bool online_leave = false;
     // ==== online 0.3.6 ==== the host's Challenge Options (lobby) and End Challenge (an Infinite Rounds battle in play) rows
     bool online_options = false, online_end = false;
+    // ==== online 0.3.7 ==== Enter Challenge is offered: the local player left the Spot Battle that still plays and waits in its lobby
+    bool online_enter = false;
     std::uint32_t online_code = 0; // ==== lobby codes ==== the host's lobby code (0: none), Host Actions' second line
     bool online_code_copied = false; // ==== lobby codes ==== A on that line copied it (this menu opening): "- Copied"
-    int online_custom_physics = -1; // ==== custom physics ==== the game's Custom Physics: Host Actions' second line reads Disable (1) or Allow (0); -1 the server has no such option: no line
+    int online_custom_physics = -1; // ==== custom physics ==== the game's Custom Physics: Host Actions' line under the privacy line reads Disable (1) or Allow (0); -1 the server has no such option: no line
+    // ==== challenge proposals ==== Host Actions' first line, TU3's sub-option 0 (GetSubOptionName 8261DE88): 0 the session has no
+    // such line (its server has no proposals), 1 the host allows proposals (the line reads ID_CROSSBAR_DENY_PROPOSALS, "Disable
+    // Challenge Proposals": what A does next, as the privacy line), 2 the host does not (ID_CROSSBAR_ALLOW_PROPOSALS). Host
+    // Actions' lines in order: this one, the privacy line, the Custom Physics line, the lobby code, Start a Tournament.
+    int online_proposals = 0;
+    int online_proposals_row() const { return online_proposals ? 0 : -1; }
+    int online_privacy_row() const { return online_proposals ? 1 : 0; }
+    int online_physics_row() const { return online_custom_physics >= 0 ? online_privacy_row() + 1 : -1; } // ==== custom physics ====
+    int online_code_row() const { return online_code ? online_privacy_row() + 1 + (online_custom_physics >= 0) : -1; }
     // ==== tournament ==== Host Actions' last line, Start a Tournament (a server with them, the host in the lobby); the game is one: the
     // Tournament row (its bracket) in place of Start Challenge, which the server does itself then
     bool tournament_offered = false, tournament = false;
+    int online_tournament_row() const { return tournament_offered ? online_privacy_row() + 1 + (online_custom_physics >= 0) + (online_code != 0) : -1; }
     // ==== Better Party Play ==== an Infinite Rounds Spot Battle in play: "#Party Play"'s End Challenge row (user 2026-12-04: "add
     // infinite rounds ... in party play")
     bool party_end = false;
@@ -160,6 +172,7 @@ private:
     CrossbarItem leave_challenge_item_; // ==== online ==== Leave Challenge (the Skate 2 Rust port's row; TU3 has none)
     CrossbarItem mods_item_{"Mods", "##Mods", {}, "##Manage Community Edition mods"};
     CrossbarItem challenge_options_item_, end_challenge_item_; // ==== online 0.3.6 ==== the Skate 2 Rust port's host rows
+    CrossbarItem enter_challenge_item_; // ==== online 0.3.7 ==== Enter Challenge (the Skate 2 Rust port's row; Start Challenge's icon)
     CrossbarItem party_end_item_; // ==== Better Party Play ==== End Challenge of an Infinite Rounds battle ("PartyEndChallenge")
     CrossbarItem pbs_item_;       // ==== PB Leaderboard ==== "PBs" (its own icon: ce_pbs_icon.hpp)
     CrossbarItem tournament_item_; // ==== tournament ==== "Tournament" (its own icon: ce_tournament_icon.hpp)

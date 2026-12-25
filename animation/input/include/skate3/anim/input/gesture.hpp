@@ -52,6 +52,9 @@ public:
     std::optional<GestureRecognition> sample(std::array<float, 2> sample, RecognizerSettings settings);
     // ==== trick packs ==== HOST: the most points any pattern has matched so far without completing (0: none under way).
     std::size_t progress() const;
+    // HOST: a pattern with two or more points matched starts where a stock flick starting at `first` does (within its tolerance): that
+    // flick is the pattern's beginning, and the stick may go on round it.
+    bool begins_like(std::array<float, 2> first) const;
 
 private:
     struct Node {
@@ -214,7 +217,10 @@ private:
     std::vector<GestureRecognizer> pack_recognizers_; // ==== trick packs ==== (stick 1)
     std::map<std::string, std::string, std::less<>> pack_publish_as_;
     bool pack_active_{}, pack_flick_{};
+    std::vector<std::size_t> pack_files_; // each pack recogniser's stock file (0 skater.pat, 1 skater90.pat, 2 skaterN90.pat)
     std::vector<GestureEvent> pack_waiting_; // stock flicks held back while a pack pattern is under way
+    std::array<float, 2> pack_last_sample_{}; // the right stick the tick before, and how many ticks it has not gone on round the gate
+    int pack_still_ = 0;
     std::array<std::uint8_t, 2> maximum_misses_;
     // Only Kickflip/Heelflip/N_Kickflip/N_Heelflip are retained; never cleared.
     std::optional<std::string> held_pattern_;

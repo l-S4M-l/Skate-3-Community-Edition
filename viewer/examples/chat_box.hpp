@@ -28,6 +28,7 @@ namespace skate3::viewer::host {
 class ChatBox {
 public:
     using Rgba = CeListKit::Rgba;
+    using TextEdit = assets::TextEdit;
     static constexpr std::size_t kHistory = 200;
     static constexpr double kShown = 12.0, kFade = 1.5;
     static constexpr int kFeedRows = 6, kOpenRows = 12;
@@ -37,9 +38,11 @@ public:
     std::function<void(const std::string&)> send; // Enter: the line with its ends' spaces taken off (an empty line only closes)
 
     ChatBox() {
-        edit_.max_length = 200; // the server's limits: 1 to 200 printable ASCII characters
+        edit_.max_length = 200; // the server's limits: 1 to 200 characters, printable ASCII or one of letters()
         for (char c = 0x20; c < 0x7f; ++c) edit_.valid_characters += c;
     }
+
+    void letters(std::u32string_view more) { edit_.valid_letters = more; } // the letters past ASCII the server takes (online::CHAT_LETTERS)
 
     void add(std::string name, std::string text, int slot, bool system) {
         lines_.push_back({std::move(name), std::move(text), slot, system, 0.0});
@@ -60,7 +63,7 @@ public:
     void key(const assets::TextKey& k, const assets::TextClipboard& clipboard = {}) {
         if (open_ && edit_.apply(k, clipboard)) blink_ = 0.0;
     }
-    void type(char c) { key({assets::TextKey::Kind::character, c}); }
+    void type(char32_t c) { key({assets::TextKey::Kind::character, c}); }
     void accept() {
         if (!open_) return;
         std::string line = edit_.text();
@@ -131,10 +134,11 @@ public:
         const std::string& text = edit_.text();
         const std::size_t caret = edit_.caret();
         view_ = std::min({view_, caret, text.size()});
-        while (view_ > 0 && k.advance(std::string_view(text).substr(view_ - 1), kSize) <= text_room) --view_; // room again (a deletion)
-        while (view_ < caret && k.advance(std::string_view(text).substr(view_, caret - view_), kSize) > text_room) ++view_;
+        if (view_ < text.size()) view_ = TextEdit::previous(text, view_ + 1); // the start of its character, in a text changed since
+        for (std::size_t p; view_ > 0 && k.advance(std::string_view(text).substr(p = TextEdit::previous(text, view_)), kSize) <= text_room;) view_ = p; // room again (a deletion)
+        while (view_ < caret && k.advance(std::string_view(text).substr(view_, caret - view_), kSize) > text_room) view_ = TextEdit::next(text, view_);
         std::size_t end = text.size(); // the characters from view_ that fit
-        while (end > view_ && k.advance(std::string_view(text).substr(view_, end - view_), kSize) > text_room) --end;
+        while (end > view_ && k.advance(std::string_view(text).substr(view_, end - view_), kSize) > text_room) end = TextEdit::previous(text, end);
         const auto at = [&](std::size_t i) { return x0 + k.advance(std::string_view(text).substr(view_, std::clamp(i, view_, end) - view_), kSize); };
         if (edit_.has_selection()) k.quad(at(edit_.selection_begin()), text_top - 1.f, at(edit_.selection_end()), text_top + kSize + 1.f, {.25f, .5f, 1.f, .5f});
         k.text(std::string_view(text).substr(view_, end - view_), x0, text_top, kSize, {.96f, .96f, .96f, 1.f}, false);
@@ -143,7 +147,7 @@ public:
 
     // A line in rows no wider than `room`, broken at its spaces; a word wider than a row goes on from the row it starts in, broken
     // where each row ends.
-    static std::vector<std::string> wrap(const CeListKit& k, const std::string& s, float room) {
+    static std::vector<std::string> wrap(const CeListKit& k, const std::string& s, float room, float size = kSize) { // (==== skate.Feed ==== its sizes)
         std::vector<std::string> rows;
         std::string row;
         for (std::size_t i = 0; i < s.size();) {
@@ -152,11 +156,11 @@ public:
             std::string word = s.substr(i, j - i);
             i = j + 1;
             std::string longer = row.empty() ? word : row + ' ' + word;
-            if (k.advance(longer, kSize) <= room) { row = std::move(longer); continue; }
-            if (k.advance(word, kSize) <= room) { rows.push_back(std::exchange(row, std::move(word))); continue; }
-            while (longer.size() > 1 && k.advance(longer, kSize) > room) {
-                std::size_t n = 1;
-                while (n + 1 < longer.size() && k.advance(std::string_view(longer).substr(0, n + 1), kSize) <= room) ++n;
+            if (k.advance(longer, size) <= room) { row = std::move(longer); continue; }
+            if (k.advance(word, size) <= room) { rows.push_back(std::exchange(row, std::move(word))); continue; }
+            while (TextEdit::next(longer, 0) < longer.size() && k.advance(longer, size) > room) {
+                std::size_t n = TextEdit::next(longer, 0);
+                for (std::size_t m; (m = TextEdit::next(longer, n)) < longer.size() && k.advance(std::string_view(longer).substr(0, m), size) <= room;) n = m;
                 rows.push_back(longer.substr(0, n));
                 longer.erase(0, longer[n] == ' ' && n + 1 < longer.size() ? n + 1 : n);
             }
@@ -179,7 +183,7 @@ public:
 private:
     struct Line { std::string name, text; int slot = -1; bool system = false; double age = 0.0; };
     std::deque<Line> lines_;
-    assets::TextEdit edit_;
+    TextEdit edit_;
     bool open_ = false;
     int scroll_ = 0;        // rows up from the newest (open)
     std::size_t view_ = 0;  // the typed line's first character shown

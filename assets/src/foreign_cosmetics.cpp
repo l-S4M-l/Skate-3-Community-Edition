@@ -1989,7 +1989,7 @@ BackpackFit fit_marquee_backpack(CasPartGeometry& bag, std::span<const CasPartGe
     return out;
 }
 
-HairUnderHatFit fit_hair_under_hat(CasPartGeometry& hair, const CasPartGeometry& hat, const CasPartGeometry* head, float room, int edge) {
+HairUnderHatFit fit_hair_under_hat(CasPartGeometry& hair, const CasPartGeometry& hat, const CasPartGeometry* head, float room, int edge, bool hat_cut) {
     HairUnderHatFit out;
     if (hair.model.vertices.empty() || hat.model.vertices.empty() || hat.model.indices.size() < 3) return out;
     // the middle the directions are taken from: the skull's (the top 12 cm of the head, else of the hat) 9 cm under its crown
@@ -2034,9 +2034,21 @@ HairUnderHatFit fit_hair_under_hat(CasPartGeometry& hair, const CasPartGeometry&
                 }
         }
     };
-    std::vector<float> hat_r(bins, 0.f), skull_r(bins, 0.f);
+    std::vector<float> hat_r(bins, 0.f), hat_out(bins, 0.f), skull_r(bins, 0.f), skull_in(bins, 0.f);
     sample(hat, hat_r, true);
-    if (head) sample(*head, skull_r, false);
+    sample(hat, hat_out, false);
+    if (head) sample(*head, skull_r, false), sample(*head, skull_in, true);
+    // the hat's opening at the back: the bins of a column between its strap and its crown with none of the hat outside the head (a snapback's
+    // lining crosses it, but inside the skull). 50 degrees either side of straight back (-z), up to 40 over level: a turned cap's as well, but
+    // not a helmet's gaps at the ears, the forehead in a cap worn backwards or a dent in the crown of a felt hat
+    std::vector<char> open(bins, 0);
+    for (int a = 8; a < 28; ++a) {
+        const auto covered = [&](int e) { return hat_out[index(a, e)] > skull_in[index(a, e)]; };
+        int lo = 0, hi = 25;
+        while (lo < hi && !covered(lo)) ++lo;
+        while (hi > lo && !covered(hi)) --hi;
+        for (int e = lo; e < hi; ++e) open[index(a, e)] = !covered(e);
+    }
     // what the hat covers: each azimuth's column from its lowest covered bin to its highest, the gaps between filled from above and
     // below (a snapback's opening, the strap under it); near the top (over 60 degrees) a bin too narrow for the samples takes the
     // nearest covered one round its row
@@ -2065,6 +2077,15 @@ HairUnderHatFit fit_hair_under_hat(CasPartGeometry& hair, const CasPartGeometry&
             }
         }
     }
+    // within three bins of the opening the hair keeps 2 mm off the skull, or as far as the crown's outside lets it: the lining pulled it into
+    // the head, and the opening was bare (user 2026-12-23: "make it not have bold spot")
+    for (int a = 0; a < az_bins; ++a)
+        for (int e = 0; e < el_bins; ++e)
+            for (int n = 0; open[index(a, e)] && n < 49; ++n) {
+                const auto k = index(a + n % 7 - 3, e + n / 7 - 3);
+                const float off = skull_r[k] + 0.0035f;
+                if (hat_r[k] > 0.f && skull_r[k] > 0.f) hat_r[k] = std::max(hat_r[k], (open[k] ? off : std::min(off, hat_out[k] - 0.003f)) + room);
+            }
     // the hair's furthest radius round each bin (its 3 x 3 neighbours: a cut's tufts are not squeezed apart from their neighbours)
     std::vector<V3> at(hair.model.vertices.size());
     std::vector<float> hair_max(bins, 0.f), hair_min(bins, 1e9f);
@@ -2115,6 +2136,41 @@ HairUnderHatFit fit_hair_under_hat(CasPartGeometry& hair, const CasPartGeometry&
             if (!only_set || f[k] > 0.f) sum += f[k] * w, weight += w;
         return weight > 1e-6f ? sum / weight : 0.f;
     };
+    // a hat cut is not pressed: in each column of the opening its top four bins are drawn up along the skull until its edge is two bins past
+    // the opening's. The two columns next to it a side go with it, the next three less and less (under the crown: not seen)
+    if (hat_cut) {
+        std::vector<float> hair_r(bins, 0.f);
+        sample(hair, hair_r, false);
+        struct Column { float u, edge, lift; };
+        std::vector<Column> columns;
+        for (int a = 0; a < az_bins; ++a) {
+            int rim = el_bins; // one past the opening's highest bin, `end` one past the hair's
+            while (rim > 0 && !open[index(a, rim - 1)]) --rim;
+            int end = rim + 2;
+            while (end > 0 && hair_r[index(a, end - 1)] <= skull_r[index(a, end - 1)]) --end;
+            if (rim > 0 && end > 0) columns.push_back({static_cast<float>(a) + 0.5f, static_cast<float>(end), static_cast<float>(rim + 2 - end)});
+        }
+        for (std::size_t i = 0; !columns.empty() && i < at.size(); ++i) {
+            float r = 0.f, u = 0.f, v = 0.f;
+            if (!cell(at[i], r, u, v)) continue;
+            const auto away = [&](const Column& c) { return std::abs(std::remainder(u - c.u, static_cast<float>(az_bins))); };
+            const auto& nearest = *std::min_element(columns.begin(), columns.end(), [&](const Column& a, const Column& b) { return away(a) < away(b); });
+            const float along = std::clamp((v - nearest.edge) / 4.f + 1.f, 0.f, 1.f);
+            const float up = nearest.lift * along * std::clamp((5.5f - away(nearest)) / 3.f, 0.f, 1.f);
+            if (up <= 0.f) continue;
+            const float skull = blend(skull_r, u, v + up, true);
+            float to = r + skull - blend(skull_r, u, v, true); // as far off the skull as it was, but not out through the crown
+            const auto over = index(static_cast<int>(u), static_cast<int>(v + up));
+            if (!open[over] && hat_out[over] > 0.f) to -= along * std::max(0.f, to - std::max(hat_out[over] - 0.003f, skull + 0.001f));
+            const float turn = u / static_cast<float>(az_bins) * 2.f * pi - pi, rise = std::min(v + up, static_cast<float>(el_bins)) / static_cast<float>(el_bins) * pi - 0.5f * pi;
+            const V3 p = add(middle, mul(V3{std::cos(rise) * std::cos(turn), std::sin(rise), std::cos(rise) * std::sin(turn)}, to));
+            const V3 d = sub(p, at[i]);
+            out.largest = std::max(out.largest, std::sqrt(dot(d, d)));
+            ++out.moved;
+            for (std::size_t c = 0; c < 3; ++c) hair.model.vertices[i].position[c] = p[c];
+        }
+        return out;
+    }
     for (std::size_t i = 0; i < at.size(); ++i) {
         float r = 0.f, u = 0.f, v = 0.f;
         if (!cell(at[i], r, u, v)) continue;

@@ -205,7 +205,7 @@ int main(int argc, char** argv) try {
         const auto battles = load_skate1_spot_battles(*data);
         std::printf("Skate 1 Spot Battles: %zu challenge records\n", battles.size());
         for (const auto& battle : battles) {
-            std::printf("\n%s (%s)\n", battle.id.c_str(), battle.online ? "online" : "local");
+            std::printf("\n%s (%s)\n", battle.id.c_str(), battle.skate ? "S.K.A.T.E." : battle.online ? "online" : "local");
             std::printf("  title key: %s\n", battle.title_key.c_str());
             std::printf("  Party Play location: %s (%s)\n", battle.location_name.empty() ? "<unresolved>" : battle.location_name.c_str(),
                 battle.location_key.c_str());

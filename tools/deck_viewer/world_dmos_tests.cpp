@@ -48,6 +48,25 @@ int main() {
                                                 [&](std::size_t k) { return where[k]; });
             expect(e.cull == std::vector<std::size_t>{1, 2}, "cull at 100 m and at sqrt(60^2 + 80^2 + 10^2) > 100");
         }
+        { // the full pool (826BA4B4..826BA55C, 82C4A130): the lowest live object gives way to a strictly higher priority index
+            const world_dmos::Weights w{250.f, 300.f, 450.f}; // livingworld/dynamicobjects
+            std::vector<world_dmos::Locator> l;
+            for (std::uint64_t k = 0; k < 49; ++k) { l.push_back(at(40.f + static_cast<float>(k), 0.f, k + 1)); l.back().live = true; l.back().priority = 200; }
+            l.push_back(at(10, 0, 50)); l.back().priority = 200;  // near: takes the farthest one's place (88 m, k = 48)
+            l.push_back(at(60, 0, 51)); l.back().priority = 450;  // a rail farther out: takes the next one's (87 m, k = 47)
+            l.push_back(at(12, 0, 52)); l.back().priority = 1;    // a rubbish bag: lower than all of them
+            l.push_back(at(86, 0, 53)); l.back().priority = 200;  // the same index as the lowest left (k = 46): not strictly higher
+            const auto where = [&](std::size_t k) { return l[k].rows[3]; };
+            const auto e = world_dmos::evaluate(std::span<const world_dmos::Locator>(l), centre, c, false, 49, where, w);
+            expect(e.spawn == std::vector<std::size_t>{49, 50} && e.cull == std::vector<std::size_t>{48, 47}, "a near object and a high priority one evict the two lowest");
+            l[48].priority = -1; // keepalways
+            l[47].priority = 450;
+            const auto keep = world_dmos::evaluate(std::span<const world_dmos::Locator>(l), centre, c, false, 49, where, w);
+            expect(std::find(keep.cull.begin(), keep.cull.end(), 48u) == keep.cull.end() && std::find(keep.cull.begin(), keep.cull.end(), 47u) == keep.cull.end(),
+                   "keepalways and high priority objects stay");
+            for (std::size_t k = 0; k < 49; ++k) l[k].live = false; // 49 dropped props fill the pool: they do not give way
+            expect(world_dmos::evaluate(std::span<const world_dmos::Locator>(l), centre, c, false, 49, where, w).spawn.empty(), "only street objects give way");
+        }
         { // the inner radius skips near locators, except on the initial fill
             const world_dmos::Circle ring{20.f, 90.f, 100.f, 0.f, 0.f};
             std::vector<world_dmos::Locator> l{at(10, 0, 1), at(30, 0, 2)};

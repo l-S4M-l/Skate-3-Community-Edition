@@ -2,6 +2,7 @@
 #include "skate3/render/camera.hpp"
 #include "skate3/render/collision_mesh.hpp"
 #include "skate3/render/gizmos.hpp"
+#include "skate3/render/hdr.hpp"
 #include "skate3/render/host_glow_paint.hpp"
 #include "skate3/render/render_resolution.hpp"
 #include "skate3/render/shadows.hpp"
@@ -394,6 +395,9 @@ struct Capture {
     // ==== baked reflections ==== In: also read back the live reflection cube as it is after this frame (`cube`: six cube_size x
     // cube_size RGBA8 faces, +X -X +Y -Y +Z -Z, each row by row). The bake's read-back (SKATE3_BAKE_REFLECTIONS).
     bool reflect_cube = false;
+    // ==== hdr ==== In: read for its brightness, often, while the game is played: the screen's picture stays HDR and this is that picture cut
+    // off at white. Otherwise the captured frame is the SDR one, pixel for pixel as with HDR off (one frame on the screen without highlights).
+    bool metering = false;
     std::uint32_t cube_size{};
     std::vector<std::uint8_t> cube;
 };
@@ -422,6 +426,7 @@ public:
         // device. Read when a map's samplers are made.
         float max_anisotropy = 0.f;
         VulkanMode vulkan = VulkanMode::automatic; // ==== vulkan 1.2 ==== (vulkan_mode.hpp)
+        HdrSettings hdr{}; // ==== hdr ==== off unless the host asks
     };
     VulkanRenderer(NativeWindow, std::uint32_t width, std::uint32_t height, Options);
     ~VulkanRenderer();
@@ -516,6 +521,9 @@ public:
     // ==== vsync switch ==== on: FIFO (frames wait for the display refresh); off: IMMEDIATE, else MAILBOX. A change rebuilds the
     // swapchain before the next frame (Game Settings > Mods > Other > VSync, config.ini vsync).
     void set_vsync(bool);
+    // ==== hdr ==== HDR10 output (render/hdr.hpp): from the next frame on. test_squares: the peak test over the picture for 8 seconds.
+    void set_hdr(const HdrSettings&, bool test_squares = false);
+    HdrState hdr_state() const;
     bool vsync() const;
     // Takes effect on the next frame; render targets are rebuilt as needed.
     void set_resolution(const RenderResolution&);

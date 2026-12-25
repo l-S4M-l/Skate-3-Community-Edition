@@ -1739,6 +1739,11 @@ void CameraRig::set_collision(CameraCollisionFn fn) { impl_->collision = std::mo
 void CameraRig::set_positioner_collision(CameraCollisionFn fn) { impl_->positioner_collision = std::move(fn); }
 void CameraRig::set_host_framing(float height, float distance) { impl_->host_height = height; impl_->host_distance = distance; } // ==== Realistic Mod ====
 void CameraRig::set_host_orbit(float rate) { impl_->host_orbit = rate; } // ==== Realistic Mod ====
+void CameraRig::start_clean() {
+    for (auto& s : impl_->shake) s = {};
+    for (auto& p : impl_->paths) p = {};
+    impl_->breadcrumbs = {};
+}
 void CameraRig::set_host_shake(float amplitude, float frequency, float free_cam_elevation, float far) { // ==== Realistic Mod ====
     impl_->host_shake_amplitude = amplitude;
     impl_->host_shake_frequency = frequency;

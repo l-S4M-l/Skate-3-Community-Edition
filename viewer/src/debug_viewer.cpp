@@ -2378,16 +2378,15 @@ struct DebugViewer::Impl {
             };
             keep(m.native_params, 4);
             if (m.host_pbr) keep(m.params, 11);
-            if (m.name == "Retail_SkateBoard") { // ==== griptape ==== the map the grip is painted on (its place only: an image patch replaces it)
-                std::uint32_t local = m.host_pbr ? m.albedo : 0u;
-                if (!m.host_pbr && m.native_params && m.native_params <= merged.textures.size()) {
-                    const auto& bank = merged.textures[m.native_params - 1].rgba;
-                    const auto word = [&](std::size_t i) { std::uint32_t v = 0; for (std::size_t b = 0; b < 4; ++b) v |= std::uint32_t(bank[i * 4 + b]) << (8 * b); return v; };
-                    if (bank.size() >= 28 && word(0)) local = m.native_params - word(6) + word(0); // as map.frag's s3_native_texture
-                }
-                if (local && local <= merged.textures.size())
-                    character_maps[{m.name, m.host_pbr ? 12u : 5u}] = {static_cast<std::uint32_t>(live_map->textures.size()) + local, {}};
+            // ==== griptape / item textures ==== the map a grip or a picture is painted on (its place only: an image patch replaces it)
+            std::uint32_t local = m.host_pbr ? m.albedo : 0u;
+            if (!m.host_pbr && m.native_params && m.native_params <= merged.textures.size()) {
+                const auto& bank = merged.textures[m.native_params - 1].rgba;
+                const auto word = [&](std::size_t i) { std::uint32_t v = 0; for (std::size_t b = 0; b < 4; ++b) v |= std::uint32_t(bank[i * 4 + b]) << (8 * b); return v; };
+                if (bank.size() >= 28 && word(0)) local = m.native_params - word(6) + word(0); // as map.frag's s3_native_texture
             }
+            if (local && local <= merged.textures.size())
+                character_maps[{m.name, m.host_pbr ? 12u : 5u}] = {static_cast<std::uint32_t>(live_map->textures.size()) + local, {}};
         }
         // The extra actors (swap_with_extra_actors) after the new character, as the load appends them: each bundle's materials and
         // textures, then every instance's slice (hidden until posed again).
@@ -2447,17 +2446,15 @@ struct DebugViewer::Impl {
         bool updated = false;
         if (!whole_upload && live_upload_base && live_upload_base->materials == live_map->materials.size() && live_upload_base->textures == live_map->textures.size() &&
             live_upload_base->vertices == live_map->geometry.vertices.size()) {
-            auto update = build_visual_model(*live_upload_base, merged);
+            std::vector<std::uint32_t> look_flags(merged.materials.size());
+            for (const auto& bundle : actor_gpu)
+                for (std::size_t k = 0; k < bundle.colorize.size(); ++k)
+                    look_flags[bundle.first + k] = bundle.slot << render::visual_material_flags::actor_slot_shift |
+                                                   (bundle.slot && bundle.colorize[k] ? render::visual_material_flags::colorize : 0u);
+            auto update = build_visual_model(*live_upload_base, merged, look_flags);
             lap("lists");
-            if (!extra_actors.empty()) {
-                attach_actor_instances(update, merged, actor_first, actor_count);
-                for (const auto& bundle : actor_gpu) // (update.materials[0] is GPU material map count + 1)
-                    for (std::size_t k = 0; k < bundle.colorize.size(); ++k) {
-                        auto& m = update.materials[bundle.first + k];
-                        m.flags |= bundle.slot << render::visual_material_flags::actor_slot_shift;
-                        if (bundle.slot && bundle.colorize[k]) m.flags |= render::visual_material_flags::colorize;
-                    }
-            } else update.skater_triangle_position = {};
+            if (!extra_actors.empty()) attach_actor_instances(update, merged, actor_first, actor_count);
+            else update.skater_triangle_position = {};
             lap("instances");
             std::vector<const assets::SkateTexture*> model_textures;
             model_textures.reserve(model_texture_count);
@@ -2571,21 +2568,33 @@ struct DebugViewer::Impl {
                 gpu->format = assets::GpuTextureFormat::b8g8r8a8;
                 gpu->width = p.image->width;
                 gpu->height = p.image->height;
-                gpu->data = p.image->rgba;
-                for (std::size_t i = 0; i + 3 < gpu->data.size(); i += 4) std::swap(gpu->data[i], gpu->data[i + 2]);
+                const auto each_row = [](std::uint32_t n, const auto& row) { // (Edit Skater's Adjust screen makes these every tick)
+                    if (n < 64) { for (std::uint32_t y = 0; y < n; ++y) row(y); return; }
+                    std::vector<std::uint32_t> rows(n);
+                    std::iota(rows.begin(), rows.end(), 0u);
+                    std::for_each(std::execution::par, rows.begin(), rows.end(), row);
+                };
+                const std::size_t line = std::size_t(gpu->width) * 4;
+                gpu->data.reserve(line * gpu->height * 4 / 3 + 1024); // (all the levels: resized without a copy)
+                gpu->data.resize(line * gpu->height);
+                each_row(gpu->height, [&, from = p.image->rgba.data(), to = gpu->data.data()](std::uint32_t y) {
+                    for (std::size_t i = y * line; i < (y + 1) * line; i += 4) to[i] = from[i + 2], to[i + 1] = from[i + 1], to[i + 2] = from[i], to[i + 3] = from[i + 3];
+                });
                 gpu->levels.push_back({gpu->width, gpu->height, 0, gpu->data.size()});
                 for (auto from = gpu->levels.back(); from.width > 1 || from.height > 1; from = gpu->levels.back()) {
                     const std::uint32_t w = std::max(1u, from.width / 2), h = std::max(1u, from.height / 2);
                     const std::size_t offset = (gpu->data.size() + 15) & ~std::size_t(15), bytes = std::size_t(w) * h * 4;
                     gpu->data.resize(offset + bytes);
                     const auto* src = gpu->data.data() + from.offset;
-                    auto* dst = gpu->data.data() + offset;
-                    for (std::uint32_t y = 0; y < h; ++y)
+                    auto* const to = gpu->data.data() + offset;
+                    each_row(h, [&](std::uint32_t y) {
+                        auto* dst = to + std::size_t(y) * w * 4;
                         for (std::uint32_t x = 0; x < w; ++x) {
                             const std::size_t x0 = x * 2, x1 = std::min(x * 2 + 1, from.width - 1), y0 = std::size_t(y * 2) * from.width, y1 = std::size_t(std::min(y * 2 + 1, from.height - 1)) * from.width;
                             for (std::size_t c = 0; c < 4; ++c)
                                 *dst++ = static_cast<std::uint8_t>((src[(y0 + x0) * 4 + c] + src[(y0 + x1) * 4 + c] + src[(y1 + x0) * 4 + c] + src[(y1 + x1) * 4 + c] + 2) / 4);
                         }
+                    });
                     gpu->levels.push_back({w, h, offset, bytes});
                 }
                 renderer->stream_map_texture(kept.id, std::move(gpu));
@@ -3708,11 +3717,11 @@ struct DebugViewer::Impl {
                 throw std::runtime_error("Reused viewer window is not embedded in the requested parent");
         }
         if(options.reuse_renderer){renderer=std::static_pointer_cast<VulkanRenderer>(options.reuse_renderer);std::cout<<"LOADING renderer retained\n";
-            renderer->set_vsync(options.vsync);} // ==== vsync switch ==== the carried renderer takes this map's choice (Mods > Other)
+            renderer->set_vsync(options.vsync);renderer->set_hdr(options.hdr);} // ==== vsync switch ==== the carried renderer takes this map's choice (Mods > Other)
         else renderer = std::make_shared<VulkanRenderer>(window->native(), window->width(), window->height(),
                                                     VulkanRenderer::Options{options.validation, options.vsync, options.resolution,
                                                                             options.msaa_samples, options.upscale, options.prepare_map_pipelines,
-                                                                            options.max_anisotropy, options.vulkan});
+                                                                            options.max_anisotropy, options.vulkan, options.hdr});
         assets::set_apt_screen(renderer->render_extent()); // widescreen: the UI the host builds lays out on this image
         renderer->upload_collision(mesh.vertices,options.loading_tick);
         renderer->upload_lines(lines);
@@ -4957,13 +4966,14 @@ struct DebugViewer::Impl {
             static const bool trace = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_EXPOSURE_TRACE") == 0 && v; std::free(v); return on; }();
             if (trace && presented % 30 == 0) std::cout << (skate2_exposure.skate1 ? "SKATE1_EXPOSURE frame " : "SKATE2_EXPOSURE frame ") << presented << " exposure " << skate2_exposure.exposure << " luminance " << skate2_exposure.luminance << "\n";
         }
+        bool meter_frame = false; // ==== hdr ==== this frame's capture is the exposure meter's
         if (auto_exposure.enabled) { // ==== auto exposure ==== ease toward the metered goal (damping as a time constant, INFERRED)
             params.world_exposure += (auto_exposure.goal - params.world_exposure) * (1.f - std::exp(-dt / std::max(auto_exposure.damping, .01f)));
             if (!pending_capture && presented >= auto_exposure.next_sample) {
                 auto_exposure.next_sample = presented + 15;
                 const float drawn = params.world_exposure * params.user_exposure; // the meter sees the scene without the HOST user offset
                 pending_capture = [this, drawn](const Capture& c) { meter_exposure(c, drawn); };
-                auto_exposure.metering = true;
+                auto_exposure.metering = meter_frame = true;
             }
             static const bool trace = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_EXPOSURE_TRACE") == 0 && v; std::free(v); return on; }();
             if (trace && presented % 30 == 0) std::cout << "AUTO_EXPOSURE frame " << presented << " exposure " << params.world_exposure << " goal " << auto_exposure.goal << " scene " << auto_exposure.last_scene << "\n";
@@ -4975,6 +4985,7 @@ struct DebugViewer::Impl {
         Capture& capture = frame_sink ? offline_capture : local_capture;
         capture.window = options.screenshot_window && pending_screenshot && !pending_capture && !frame_sink; // the portrait pass (and a video) needs the internal image
         capture.reflect_cube = pending_capture && capture_cube; // ==== baked reflections ====
+        capture.metering = meter_frame && !pending_screenshot && !frame_sink; // ==== hdr ====
         // test aid (==== TAS tools ====): SKATE3_CAPTURE_WINDOW=1 films the presented window instead (a layout that shrinks the picture)
         static const bool capture_window_env = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_CAPTURE_WINDOW") == 0 && v && *v == '1'; std::free(v); return on; }();
         if (frame_sink && capture_window_env && !pending_capture) capture.window = true;
@@ -5906,15 +5917,18 @@ DebugViewer::MouseInput DebugViewer::mouse_input() const {
     in.look_dy = impl_->host_look_dy;
     in.window_size = {static_cast<float>(impl_->window->width()), static_cast<float>(impl_->window->height())}; // ==== TAS tools ====
     if (m.inside && in.focused) in.window_pointer = std::array<float, 2>{static_cast<float>(m.x), static_cast<float>(m.y)};
-    const auto internal = impl_->renderer->render_extent();
-    if (m.inside && in.focused && internal.width && internal.height) {
-        // the window pixel -> the drawn image (bars excluded) -> UI units (720 high, the image's width at that scale)
-        if (const auto px = output_to_internal(static_cast<float>(m.x), static_cast<float>(m.y), impl_->renderer->presented_rect(), internal)) {
-            const float s = 720.f / static_cast<float>(internal.height);
-            in.pointer = std::array<float, 2>{px->first * s, px->second * s};
-        }
-    }
+    if (m.inside && in.focused) in.pointer = ui_point(static_cast<float>(m.x), static_cast<float>(m.y));
     return in;
+}
+std::optional<std::array<float, 2>> DebugViewer::ui_point(float x, float y) const {
+    if (!impl_->renderer) return std::nullopt;
+    const auto internal = impl_->renderer->render_extent();
+    if (!internal.width || !internal.height) return std::nullopt;
+    // the window pixel -> the drawn image (bars excluded) -> UI units (720 high, the image's width at that scale)
+    const auto px = output_to_internal(x, y, impl_->renderer->presented_rect(), internal);
+    if (!px) return std::nullopt;
+    const float s = 720.f / static_cast<float>(internal.height);
+    return std::array<float, 2>{px->first * s, px->second * s};
 }
 bool DebugViewer::key_pressed(int vk) const { return impl_->window->key_pressed(vk); }
 bool DebugViewer::key_down(int vk) const { return impl_->window->key_down(vk); }
@@ -5932,6 +5946,11 @@ void DebugViewer::set_vsync(bool on) { // ==== vsync switch ====
     impl_->options.vsync = on;
     if (impl_->renderer) impl_->renderer->set_vsync(on);
 }
+void DebugViewer::set_hdr(const render::HdrSettings& s, bool test_squares) { // ==== hdr ====
+    impl_->options.hdr = s;
+    if (impl_->renderer) impl_->renderer->set_hdr(s, test_squares);
+}
+render::HdrState DebugViewer::hdr_state() const { return impl_->renderer ? impl_->renderer->hdr_state() : render::HdrState{}; }
 bool DebugViewer::vsync() const { return impl_->renderer ? impl_->renderer->vsync() : impl_->options.vsync; }
 void DebugViewer::set_render_resolution(const render::RenderResolution& r) { // ==== resolution ====
     impl_->options.resolution = r;

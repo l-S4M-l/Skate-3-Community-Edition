@@ -136,6 +136,7 @@ public:
 
     const Take& take() const { return take_; }
     int mode() const { return mode_; }
+    double play_speed() const; // how fast it plays now (1 = as recorded, the take's slow motion less); 0 = it does not
     int channel_tab() const { return tab_; }                           // BE+620 (Skate.Create; 0 = Camera otherwise)
     // Replay Mode (menu id 4, popup callback 0x82615728): [0] green screen, [1] player visible, [2] skaters visible. Each pick posts
     // the flag flipped (Hermes 0x6BD9CB5A / 0xF81BE84E / 0x02217C9B, handlers 0x8279EBD8 / 0x8279EC38 / 0x8279EC98 store it in RenderMan).

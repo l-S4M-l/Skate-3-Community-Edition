@@ -129,7 +129,16 @@ inline constexpr std::uint32_t water_horizon = 1u << 28;
 // only (bit 29 is a board part otherwise): map.frag shades it with host_ocean_colour instead of the pools' host_water_colour.
 inline constexpr std::uint32_t water_ocean = 1u << 29;
 inline constexpr std::uint32_t actor_slot_shift = 16;
+// HOST (Foliage Season, research/modding/FOLIAGE_SEASON.md): what a world material grows (render::plant_kind) in bits 16..17.
+inline constexpr std::uint32_t plant_shift = 16, plant_mask = 3u << plant_shift;
+// Only an actor's material (dynamic_lit, or colorize) has a look slot: in a world material's byte are its plant, decal2_uv and host_neon_page.
+inline constexpr std::uint32_t look_slot(std::uint32_t flags) { return flags & (dynamic_lit | colorize) ? flags >> actor_slot_shift & 255u : 0u; }
 } // namespace visual_material_flags
+
+// HOST (Foliage Season): what a retail material grows, told by its diffuse texture's name (Skate 1's, 2's and 3's plants are named; a tree
+// effect alone also draws gates, lamps and wires). card: alpha-tested, or one of the tree effects; an opaque part of a tree is its wood.
+enum class Plant : std::uint32_t { none = 0, leafy = 1, evergreen = 2, wood = 3 }; // map.frag PLANT_*
+Plant plant_kind(std::string_view diffuse, bool card, bool tree_effect);
 
 // ==== squeeze ==== (research/PERFORMANCE.md section 24) a plain world material, what map.frag's s3_slim build takes for granted: drawn by its
 // game's own program with a lightmap, not blended, none of the flags, families and vertex layouts that build leaves out. An alpha-tested one is
@@ -234,7 +243,8 @@ struct VisualModelUpdate {
     std::vector<std::uint32_t> skater_triangle_position;       // as VisualMapData's; attach_actor_instances reads it, then frees it
     std::vector<std::vector<IndexRun>> actor_instances;
 };
-VisualModelUpdate build_visual_model(const VisualModelBase&, const assets::SkaterModel&);
+// look_flags: per model material, the actors' flag bits (look slot, colorize). Here, not on the result's materials: the solid runs go by them.
+VisualModelUpdate build_visual_model(const VisualModelBase&, const assets::SkaterModel&, std::span<const std::uint32_t> look_flags = {});
 
 // One TU3 Optimesh island of a district (research/RENDER_CULL_LOD.md): a contiguous run of the converted map's source triangles with
 // the retail island box (tRModelData +0x38) and area float4 (+0x3C), from the sidecar tools/maps/prepare_world_islands.py writes.

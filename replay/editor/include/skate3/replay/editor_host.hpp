@@ -139,12 +139,21 @@ public:
     // The host draws the other recorded presentation systems for the editor's frame: the sample at the playhead and its camera.
     std::function<void(viewer::DebugViewer&, const Sample&, const render::FreeFlyCamera&)> extras;
 
+    // ==== replay sound ==== Quick Export's sound: what the ride sounded like from history tick `from` to `to`, as `frames` stereo samples
+    // False, and silence, where there is none (viewer/src/replay_sound.hpp between).
+    std::function<bool(double from, double to, std::int16_t* lr, std::size_t frames)> export_sound;
+
     bool active() const { return screen && screen->is_open(); }
     bool studio_active() const { return active() && studio && studio->is_open(); }
     // HOST (the controller cam): the history tick of the frame the editor showed last (Recorder::stamp; 0 when never stamped).
     std::uint64_t shown_tick() const { return shown_tick_; }
     // The same with the blend between the two frames around the playhead (Recorder::tick_at): the weather's clock.
     double shown_at() const { return shown_at_; }
+    // How fast the open editor plays (1 = as recorded); 0 while it does not: paused, scrubbing, exporting.
+    double play_speed() const {
+        if (!studio_active()) return active() ? screen->play_speed() : 0.0;
+        return studio->playing() && !studio->exporting() ? studio::speed_at(studio->project(), studio->time()) * .01 : 0.0;
+    }
     // One sample of the presentation (Recorder::capture); the take's length follows the recording.
     void capture(double time, bool cut, const render::TransformSnapshot& snapshot, const std::vector<render::Mat4>& joints,
                  const std::optional<render::FreeFlyCamera>& camera, Vec3 hips, const viewer::DebugViewer* actors_from,
@@ -178,7 +187,7 @@ public:
             studio->links.exit = [this] { exit_ = true; };
             studio->links.normal_editor = [this] { to_normal_ = true; };
             studio->links.host_message = [this]() -> std::string { return model.take_message ? model.take_message() : std::string(); };
-            studio->links.game_overhaul = [this] { return studio_play::overhaul_settings_of(graphics_.game()); };
+            studio->links.game_overhaul = [this] { return studio_play::game_overhaul_settings(graphics_.game()); };
         }
     }
     // ==== replay studio ==== the Advanced Editor on this recording even while it is closed (Save Replay from the normal editor saves
@@ -348,6 +357,7 @@ private:
     std::optional<studio::ExportSettings> export_now_;
     std::string export_error_;
     std::uint64_t export_written_ = 0;
+    bool export_heard_ = false; // some of it had sound
     void studio_export(viewer::DebugViewer& viewer) {
         auto& st = *studio;
         if (auto start = st.take_export_start()) {
@@ -355,6 +365,7 @@ private:
             export_writer_.reset();
             export_error_.clear();
             export_written_ = 0;
+            export_heard_ = false;
             viewer.set_offline_render(1.0 / std::max(start->fps, 1), [this](const render::Capture& c) {
                 if (!export_now_ || !export_error_.empty()) return;
                 try {
@@ -365,11 +376,19 @@ private:
                         vs.height = c.height;
                         vs.fps = static_cast<std::uint32_t>(std::max(export_now_->fps, 1));
                         vs.quality = export_now_->quality;
-                        vs.sound = false; // the recording has no sound (Render Video re-runs the demo with it)
+                        vs.sound = static_cast<bool>(export_sound);
                         export_writer_ = std::make_unique<video::Writer>(vs);
                         std::cout << "STUDIO export: " << export_writer_->width() << 'x' << export_writer_->height() << ", " << export_writer_->encoder() << '\n';
                     }
                     export_writer_->frame(c.rgba.data(), c.width, c.height);
+                    if (export_writer_->has_sound()) { // from this frame's playhead to the next one's (the speed track's slow motion is in it)
+                        const int fps = std::max(export_now_->fps, 1);
+                        const double t = studio->time(), next = studio::advance(studio->project(), t, 1.0 / fps);
+                        const auto at = [&](std::uint64_t n) { return n * video::sound_rate / static_cast<std::uint64_t>(fps); }; // (by the frame count: no drift)
+                        std::vector<std::int16_t> lr(static_cast<std::size_t>(at(export_written_ + 1) - at(export_written_)) * 2);
+                        export_heard_ |= export_sound(recorder.tick_at(recorder.first() + t), recorder.tick_at(recorder.first() + next), lr.data(), lr.size() / 2);
+                        export_writer_->sound(lr.data(), lr.size() / 2);
+                    }
                     ++export_written_;
                 } catch (const std::exception& e) { export_error_ = e.what(); }
             }, true);
@@ -382,7 +401,7 @@ private:
             try {
                 if (!export_error_.empty()) { if (export_writer_) export_writer_->abandon(); line = "The video could not be written: " + export_error_; }
                 else if (st.export_cancelled()) { if (export_writer_) export_writer_->abandon(); line = "Export cancelled"; }
-                else if (export_writer_) { export_writer_->close(); line = "Saved " + export_now_->file.string() + " (" + std::to_string(export_written_) + " frames)"; }
+                else if (export_writer_) { export_writer_->close(); line = "Saved " + export_now_->file.string() + " (" + std::to_string(export_written_) + " frames" + (export_heard_ ? ")" : ", no sound: this ride's is not there or not ready yet)"); }
                 else line = "No frame was drawn: nothing exported";
             } catch (const std::exception& e) { line = std::string("The video could not be finished: ") + e.what(); }
             std::cout << "STUDIO export done: " << line << '\n';

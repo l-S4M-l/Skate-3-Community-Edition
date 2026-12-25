@@ -15,9 +15,10 @@ add_library(skate3_render_scene STATIC
   src/snapshot.cpp
   src/shadows.cpp
   src/visibility.cpp
-  src/host_glow_paint.cpp)
+  src/host_glow_paint.cpp
+  src/hdr.cpp)
 target_include_directories(skate3_render_scene PUBLIC include)
-target_link_libraries(skate3_render_scene PUBLIC skate3_core skate3_assets)
+target_link_libraries(skate3_render_scene PUBLIC skate3_core skate3_assets PRIVATE dxgi user32)
 
 set(SKATE3_SHADER_SOURCES
   shaders/collision.vert shaders/collision.frag
@@ -32,7 +33,7 @@ set(SKATE3_SHADER_SOURCES
   shaders/park_mask.frag shaders/park_edge.frag shaders/blur_masked.frag shaders/fisheye.frag shaders/replay_fx.frag
   shaders/park_postfx.frag shaders/park_char_mark.frag shaders/ambient_occlusion.frag shaders/depth_of_field.frag shaders/sun_rays.frag shaders/god_rays.frag shaders/lamp_rays.frag shaders/lamp_volume.frag shaders/lamp_volume.vert shaders/map_depth.frag
   shaders/shadow_caster_alpha.vert shaders/shadow_caster_alpha.frag
-  shaders/hom_bones.vert shaders/hom_bones.frag)
+  shaders/hom_bones.vert shaders/hom_bones.frag shaders/hdr_output.frag)
 set(SKATE3_SHADER_OUT "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 set(SKATE3_PAINT_GLSL "${CMAKE_CURRENT_SOURCE_DIR}/shaders/paint_glow.glsl")
 # the frame block and the lamps' light, shared by map.frag and lamp_volume.frag (==== lamp volume ====)
@@ -161,6 +162,9 @@ foreach(shader IN LISTS SKATE3_SHADER_SOURCES)
   if(name STREQUAL "lamp_volume.frag")
     list(APPEND _shader_dependencies ${SKATE3_FRAME_GLSL})
   endif()
+  if(name MATCHES "^(bloom|park_postfx|hdr_output)\\.frag$") # ==== hdr ====
+    list(APPEND _shader_dependencies "${CMAKE_CURRENT_SOURCE_DIR}/shaders/hdr_math.glsl")
+  endif()
   add_custom_command(
     OUTPUT "${out}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${SKATE3_SHADER_OUT}"
@@ -243,14 +247,10 @@ foreach(variant_shader IN ITEMS world:map.frag character:map.frag world:map.vert
     list(APPEND SKATE3_SHADER_HEADERS "${out}")
   endif()
 endforeach()
-# ==== sealed shaders ==== the lock is the TAS lock's (tas/src/seal.cpp: AES-256-GCM through bcrypt), built here too so the renderer
-# does not need the tas folder's targets; skate3_shader_seal checks every sealed file it writes.
+# ==== sealed shaders ==== the lock is the TAS lock's (tas/src/seal.cpp: AES-256-GCM through bcrypt), built by
+# assets/CMakeLists.txt (skate3_shader_lock); skate3_shader_seal checks every sealed file it writes.
 set(_skate3_sealed_sources)
 if(_skate3_sealed_names)
-  add_library(skate3_shader_lock STATIC "${CMAKE_CURRENT_SOURCE_DIR}/../tas/src/seal.cpp")
-  target_include_directories(skate3_shader_lock PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../tas/include")
-  target_compile_features(skate3_shader_lock PUBLIC cxx_std_20)
-  target_link_libraries(skate3_shader_lock PUBLIC bcrypt)
   add_executable(skate3_shader_seal tools/shader_seal.cpp)
   target_include_directories(skate3_shader_seal PRIVATE src)
   target_link_libraries(skate3_shader_seal PRIVATE skate3_shader_lock)

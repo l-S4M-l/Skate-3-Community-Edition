@@ -576,6 +576,15 @@ CrossbarMenuModel::CrossbarMenuModel(const CrossbarTables& tables, const AptLoca
     end_challenge_item_.name = "EndChallenge";
     end_challenge_item_.label = "##End Challenge";
     end_challenge_item_.help = "##End the challenge for everyone (host)";
+    // ==== online 0.3.7 ==== Enter Challenge: the Skate 2 Rust port's row (ui/pause_menu.rs PauseMenuOption::EnterChallenge), the
+    // first row while the Spot Battle this player left still plays; TU3 has none. HOST (user, 2026-12-21: "the Enter Challenge
+    // button could use the same icon as the Start Challenge button"): Start Challenge's row (icon) with its own name and label.
+    enter_challenge_item_ = leave_challenge_item_;
+    if (const auto* start_source = tables.item("OnlineStartChallenge")) enter_challenge_item_ = *start_source;
+    enter_challenge_item_.name = "EnterChallenge";
+    enter_challenge_item_.label = "##Enter Challenge";
+    enter_challenge_item_.help = "##Enter the challenge again at its next turn";
+    enter_challenge_item_.sub_option_kind = -1;
     party_end_item_ = end_challenge_item_;
     party_end_item_.name = "PartyEndChallenge";
     party_end_item_.help = "##End the battle: the results come after this turn";
@@ -697,6 +706,9 @@ std::vector<const CrossbarItem*> CrossbarMenuModel::rows(int menu) const {
             else if (menu == 0 && std::none_of(tabs.begin(), tabs.end(), [&](const CrossbarTab* t) { return has_party_row(*t); })) out.push_back(&pbs_item_);
         }
     }
+    // ==== online 0.3.7 ==== Enter Challenge is the column's first row, above End Challenge and the PBs row (the Rust port lists it
+    // first too: ONLINE_FREESKATE_ENTER_OPTIONS)
+    if (online_tab && facts.online_enter) out.insert(out.begin(), &enter_challenge_item_);
     // ==== online ==== HOST guard: the movie's eight row slots hold the quit rows whatever else is listed (rows just above
     // them go first).
     constexpr std::size_t kRowSlots = 8;
@@ -821,14 +833,16 @@ std::u16string CrossbarMenuModel::option_helper_description() const { // 0x8261E
     const auto* item = current_item();
     if (level_ == 2) {
         const int kind = sub_option_kind();
-        if (kind == 2 && !mode_->variants.empty()) // ==== online ==== Host Actions: privacy, custom physics (a server with it), the lobby code (below)
-            return sub_option_ == 0 ? localize(tables_->sub_option_helpers[2][1])
-                 : sub_option_ == 1 && facts.online_custom_physics >= 0
-                     ? localize(facts.online_custom_physics > 0 ? "##Players skate with their own physics settings (Realistic Mod). A puts everyone back on stock physics"
-                                                                : "##Lets players skate with their own physics settings (Realistic Mod) instead of stock physics")
-                 : facts.tournament_offered && sub_option_ == num_sub_options() - 1 // ==== tournament ====
-                     ? localize("##A double elimination bracket for up to 32 players, one against one, a match at a time")
-                     : localize("##Friends join with this code: Online Challenge Map, Sessions. A copies it");
+        if (kind == 2 && !mode_->variants.empty()) { // ==== online ==== Host Actions' lines (num_sub_options below), TU3's helper for its own two
+            if (sub_option_ == facts.online_proposals_row()) return localize(tables_->sub_option_helpers[2][0]); // ==== challenge proposals ====
+            if (sub_option_ == facts.online_privacy_row()) return localize(tables_->sub_option_helpers[2][1]);
+            if (sub_option_ == facts.online_physics_row()) // ==== custom physics ====
+                return localize(facts.online_custom_physics > 0 ? "##Players skate with their own physics settings (Realistic Mod). A puts everyone back on stock physics"
+                                                                : "##Lets players skate with their own physics settings (Realistic Mod) instead of stock physics");
+            if (sub_option_ == facts.online_tournament_row()) // ==== tournament ====
+                return localize("##A double elimination bracket for up to 32 players, one against one, a match at a time");
+            return localize("##Friends join with this code: Online Challenge Map, Sessions. A copies it");
+        }
         if (kind >= 0 && static_cast<std::size_t>(kind) < tables_->sub_option_helpers.size() && sub_option_ >= 0 && sub_option_ < 6)
             return localize(tables_->sub_option_helpers[static_cast<std::size_t>(kind)][static_cast<std::size_t>(sub_option_)]);
         return {};
@@ -844,9 +858,11 @@ int CrossbarMenuModel::num_sub_options() const { // GetNumSubOptions 0x8261DB48:
     const int kind = sub_option_kind();
     if (kind < 0 || static_cast<std::size_t>(kind) >= tables_->sub_option_labels.size()) return 0;
     // ==== online ==== Host Actions (kind 2: Allow / Disable Challenge Proposals, Make Session Private / Public, Reset All
-    // Objects). HOST: the Skate 2 port's servers have no challenge proposals and no shared object reset, which leaves the
-    // privacy row; ==== custom physics ==== Allow / Disable Custom Physics under it on a server with that option.
-    if (kind == 2 && !mode_->variants.empty()) return 1 + (facts.online_custom_physics >= 0) + (facts.online_code != 0) + facts.tournament_offered; // ==== lobby codes ==== and the lobby code (==== tournament ==== last)
+    // Objects). HOST: the Skate 2 port's servers have no shared object reset, which leaves the privacy row, before it the
+    // proposals row on a server that has challenge proposals (==== challenge proposals ==== facts.online_proposals), under it
+    // ==== custom physics ==== Allow / Disable Custom Physics on a server with that option, then the lobby code (==== lobby codes ====),
+    // and last Start a Tournament (==== tournament ====).
+    if (kind == 2 && !mode_->variants.empty()) return facts.online_privacy_row() + 1 + (facts.online_custom_physics >= 0) + (facts.online_code != 0) + facts.tournament_offered;
     int n = 0;
     for (const auto& label : tables_->sub_option_labels[static_cast<std::size_t>(kind)]) if (!label.empty()) ++n;
     // Kind 0 (skate.Park) drops the last entry (Tutorial) unless the game-mode word 0x830B7AE8 is 1.
@@ -859,13 +875,15 @@ std::u16string CrossbarMenuModel::sub_option_name(int index) const { // GetSubOp
     if (kind < 0 || static_cast<std::size_t>(kind) >= tables_->sub_option_labels.size() || index < 0 || index >= 6) return {};
     if (kind == 4 && index == 0 && facts.trick_analyzer) return localize("ID_CROSSBAR_TRICK_ANALYZER_OFF");
     if (kind == 4 && index == 1 && facts.manual_meter) return localize("ID_CROSSBAR_MANUAL_METER_OFF");
-    if (kind == 2 && !mode_->variants.empty() && index == 1 && facts.online_custom_physics >= 0) // ==== custom physics ==== what the row does next, as the privacy row
+    if (kind == 2 && !mode_->variants.empty() && index == facts.online_physics_row()) // ==== custom physics ==== what the row does next, as the privacy row
         return localize(facts.online_custom_physics > 0 ? "##Disable Custom Physics" : "##Allow Custom Physics");
-    if (kind == 2 && !mode_->variants.empty() && facts.tournament_offered && index == num_sub_options() - 1) return localize("##Start a Tournament"); // ==== tournament ====
-    if (kind == 2 && !mode_->variants.empty() && index == (facts.online_custom_physics >= 0 ? 2 : 1) && facts.online_code) // ==== lobby codes ==== A copies it (pause_menu_host.hpp)
+    if (kind == 2 && !mode_->variants.empty() && index == facts.online_tournament_row()) return localize("##Start a Tournament"); // ==== tournament ====
+    if (kind == 2 && !mode_->variants.empty() && index == facts.online_code_row()) // ==== lobby codes ==== A copies it (pause_menu_host.hpp)
         return localize("##Lobby Code: " + std::to_string(facts.online_code) + (facts.online_code_copied ? " - Copied" : ""));
+    if (kind == 2 && !mode_->variants.empty() && index == facts.online_proposals_row()) // ==== challenge proposals ==== what the row does next
+        return localize(facts.online_proposals == 1 ? "ID_CROSSBAR_DENY_PROPOSALS" : "ID_CROSSBAR_ALLOW_PROPOSALS");
     if (kind == 2 && !mode_->variants.empty()) // ==== online ==== the label is what the row does next
-        return index == 0 ? localize(facts.online_private ? "ID_ONLINE_HUB_MAKE_PUBLIC_SLOT" : "ID_ONLINE_HUB_MAKE_PRIVATE_SLOT") : std::u16string();
+        return index == facts.online_privacy_row() ? localize(facts.online_private ? "ID_ONLINE_HUB_MAKE_PUBLIC_SLOT" : "ID_ONLINE_HUB_MAKE_PRIVATE_SLOT") : std::u16string();
     return localize(tables_->sub_option_labels[static_cast<std::size_t>(kind)][static_cast<std::size_t>(index)]);
 }
 bool CrossbarMenuModel::move_sub_option(int delta) { // StartHub ReceiveInput 0x8261B560, level 2: up/down wrap

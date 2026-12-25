@@ -160,6 +160,7 @@ public:
         return out;
     }
 
+    std::array<std::uint32_t, 2> size() const { return {view_w_, view_h_}; }
     std::optional<SkateTexture> pixels(const Frame& frame, std::uint32_t width, std::uint32_t height) const {
         if (width < 5 || height < 5 || width > 2048 || height > 2048) return std::nullopt;
         ComPtr<IMFMediaBuffer> buffer;
@@ -385,6 +386,20 @@ bool is_gif(const std::filesystem::path& path) {
 } // namespace
 #endif
 
+std::optional<std::array<std::uint32_t, 2>> local_cas_video_size(const std::filesystem::path& path) { // ==== item textures ====
+#ifdef _WIN32
+    if (is_gif(path)) {
+        GifReader gif;
+        if (gif.open(path)) return std::array{gif.width(), gif.height()};
+        return std::nullopt;
+    }
+    VideoReader reader;
+    if (reader.open(path)) return reader.size();
+#else
+    (void)path;
+#endif
+    return std::nullopt;
+}
 std::optional<SkateTexture> local_cas_video_poster(const std::filesystem::path& path, std::uint32_t width, std::uint32_t height) {
 #ifdef _WIN32
     if (is_gif(path)) { // ==== moving pictures ==== a GIF's first frame

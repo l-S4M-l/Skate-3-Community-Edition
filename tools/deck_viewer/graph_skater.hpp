@@ -286,9 +286,9 @@ struct Paths {
     // 2 hardcore: the player's difficulty, published as the packet's requested physics mode.
     std::size_t physics_mode = 0;
 };
-// The stock physics_mode collection keys, in the 82DB1B08 order.
+// The stock physics_mode collection keys, in the 82DB1B08 order; 3, retail's Motorized, is not in the port: Easy.
 inline const char* physics_mode_key(std::size_t index) {
-    static const char* keys[5] = {"easy", "normal", "hardcore", "motorized", "test"};
+    static const char* keys[5] = {"easy", "normal", "hardcore", "easy", "test"};
     return keys[index < 5 ? index : 1];
 }
 
@@ -523,6 +523,11 @@ public:
     // tick; false = the local player's 0.01. main.cpp sets it each tick (a played demo by its online_blend note).
     void set_online_blend(bool on);
     bool online_blend() const;
+    // The action graph gets the real time since the last input (Player1348 / Processed2748), so a skater brakes by himself after 10 s
+    // without any (ActionGraphIncludes/onboardgeneral.xml NoInputBrake). false: 0, as before 2026-12-24; main.cpp sets that for a
+    // played demo without the idle_brake note.
+    void set_idle_brake(bool on);
+    bool idle_brake() const;
     // ==== score parity ==== the landing grade the scoring module reads (out.landing_*; research/SCORE_PARITY_CLIPS.md
     // "Round 3"). true (default): graded on the first ground tick AFTER the touchdown tick, with that tick's deck velocity,
     // deck forward and contact normal and the touchdown tick's air spin, which matches the retail recording's touchdowns
@@ -603,6 +608,9 @@ public:
     // is not ported); only the HOST trackers (filtered state, time-to-land
     // plane, ground normal) restart.
     void reset_host_trackers();
+    // ==== demo start ==== HOST (Community Edition): what the skater still carries after a teleport's own resets (filters, timers, the graph's
+    // random numbers) goes back to a freshly loaded skater's, so that a demo can be re-run from this teleport on.
+    void start_clean();
     // ==== teleport-respawn ==== ResetSystems 82DB92D0's reckoning part, run by TeleportPlayerNow 82DB8998 (82DB8D38) after
     // Skateboard::TeleportReset placed the board: Reckoning::Reset 82D8C3A8 (+1136 / 1152 / 1168 / 1216 = J, +1184 / 1248 / 1264 = 0,
     // the spin pair 1568..1580 = 0; the filters keep their history), then the board root part's transform re-seeds it

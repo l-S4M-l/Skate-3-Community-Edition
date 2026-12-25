@@ -65,6 +65,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <optional>
 #include <span>
 #include <sstream>
@@ -139,6 +140,28 @@ struct File {
     int version = format_version;    // the file's format (1: text ticks, every row with its camera basis)
 };
 
+// ==== demo start ==== (user 2026-12-24: "when rendering we start from the last teleport") the tick a render can begin from instead of the
+// map load: the last teleport with a "start" event (the game wiped what the run before it left behind) that has `start_settle` ticks to
+// put the skater down and let the trick text of the run before it go before the clip. nullopt: none, the whole run-up it is.
+constexpr std::uint64_t start_warm = 60;    // the pad's second before the teleport: held buttons and flicks under way
+constexpr std::uint64_t start_settle = 300;
+inline std::optional<std::uint64_t> clean_start(const File& file) {
+    std::optional<std::uint64_t> at;
+    if (file.header.clip)
+        for (const auto& n : file.notes)
+            if (n.kind == "start" && n.tick > start_warm && n.tick + start_settle <= file.header.clip->first) at = n.tick;
+    return at;
+}
+// The street props the run had moved by a start: locator id -> its place, as the header's "record" lines write them (a "start_prop"
+// event before the start's own for each one moved since the last start).
+inline std::map<std::string, std::string> start_props(const File& file, std::uint64_t start) {
+    std::map<std::string, std::string> out;
+    for (const auto& n : file.notes)
+        if (n.kind == "start_prop" && n.tick <= start)
+            if (const auto space = n.value.find(' '); space != std::string::npos) out[n.value.substr(0, space)] = n.value.substr(space + 1);
+    return out;
+}
+
 // ==== skate.Reel ==== bytes as lowercase hex and back (the header's thumb, a saved replay's manifest "thumb"); bad text: empty.
 inline std::string to_hex(std::span<const std::uint8_t> bytes) {
     static constexpr char digits[] = "0123456789abcdef";
@@ -184,8 +207,9 @@ inline void write_teleport(std::ostream& out, const Teleport& t);
 // demo_file.cpp: the ticks' binary form (only what changed), LZMS packing (Windows' Compression API), and a whole v2 file.
 std::vector<std::uint8_t> encode_rows(std::span<const Row> rows, const std::optional<std::pair<std::uint64_t, std::uint64_t>>& clip, std::uint64_t checks_every);
 std::vector<Row> decode_rows(std::span<const std::uint8_t> raw);
-std::vector<std::uint8_t> pack(std::span<const std::uint8_t> raw);
-std::vector<std::uint8_t> unpack(std::span<const std::uint8_t> packed, std::size_t raw_size);
+// `fast`: XPRESS with Huffman instead of LZMS, for a saved replay's sound (two minutes, 23 MB: 13 MB in 0.1 s; LZMS 11 MB in 5 s).
+std::vector<std::uint8_t> pack(std::span<const std::uint8_t> raw, bool fast = false);
+std::vector<std::uint8_t> unpack(std::span<const std::uint8_t> packed, std::size_t raw_size, bool fast = false);
 // A v2 file: the header (its clip, checks and unverifiable lines included), the events before the last row, the ticks, the
 // presentation track (may be empty). Written to <path>.part and renamed: a file appears whole or not at all.
 // `seal`: end it with the seal line (only when this build has the key).

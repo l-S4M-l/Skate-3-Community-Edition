@@ -41,6 +41,7 @@ struct ScoreFrame {
     std::int32_t grind_scorable = -1;              // Grinds 152 (the filtered grind's scorable id)
     bool requests_runout = false;                  // State 78 (IsRunout 82DB9188)
     bool retrieving_board = false;                 // OffBoard 323
+    bool requested_teleport = false;               // State 69 of a physics respawn (an out-of-bounds floor, a long fall), held until it lands
     // Ground line tests (PhysOut_Ground below-hips +0xC0/+0xD0/+0x104/+0x140, below-deck +0x90/+0xA0/+0x13F). HOST:
     // the viewer's collision ray straight down from the hips / the deck; surface = the triangle's raw surface word.
     bool hips_valid = false, deck_valid = false;
@@ -153,11 +154,16 @@ public:
         in.reward_delay_extra = reward_delay_extra; // ==== score parity ==== the viewer's later landing grade
         in.manuals_are_connectors = manuals_are_connectors; // ==== online ==== ChallengeManager.SetManualsAreConnectors
         in.multiplier_active = multiplier_active;           // ==== online ==== Physics::IsScoringMultiplierActive (and score_multiplier = off)
-        // Respawn / marker teleport: entering Teleporting 702 resets scoring like the S2 PhysOut reset
+        // Respawn / marker teleport: the teleport itself resets scoring like the S2 PhysOut reset
         // (Scoring2.SetResetValues -> ScoreModule::Reset; INFERRED for Skate 3: the external reset bit 0x2000000).
+        // ==== border tricks ==== on the first tick after Teleporting 702, not on entering it: in 702 the module's teleport
+        // collector first ends the air and the sequence the skater teleported out of (as the Skate 2 Rust port: reset only once
+        // the player has been moved), which is how a trick flown out of a S.K.A.T.E.'s play area is still set. A reset on
+        // entering dropped that air without a word. The teleport tick runs no scoring, so the next one is the first after it.
         const bool teleport = f.physical_state == 702u;
-        in.reset = f.reset || (teleport && !was_teleporting_);
+        in.reset = f.reset || (was_teleporting_ && !teleport);
         was_teleporting_ = teleport;
+        in.requested_teleport = f.requested_teleport; // State 69: the wipeout collector (82DA3DD8), so that air ends wiped out
         // FilteredState 82DE5BA0 (REF, graph_skater FilteredState: 1 ground .. 7 offboard air).
         using FS = scoring::FilteredState;
         switch (out.filtered_category) {
@@ -233,7 +239,9 @@ public:
         log_.clear();
         const auto in = this->input(out, f);
         last_input_ = in; // ==== Party Play ==== the Hall of Meat bail bonus reads the same tick's filtered state / centre of mass
-        const bool teleport = f.physical_state == 702u;
+        // ==== border tricks ==== what ends because the skater teleports is no landing for the career's objectives, statistics or
+        // Party Play (the original's messages carry UsedSessionMarker, which their handlers skip; online_challenge.hpp posts it).
+        const bool teleport = f.physical_state == 702u || in.requested_teleport;
         module_->step(in);
         const auto& s = module_->state();
         using namespace skate3::viewer::reference;
@@ -241,7 +249,7 @@ public:
         const auto ps = physical_state(f.physical_state);
         telemetry_ = {};
         telemetry_.in_sequence = s.in_sequence;
-        telemetry_.wiping_out = s.collector == scoring::CollectorState::wipeout;
+        telemetry_.wiping_out = s.collector == scoring::CollectorState::wipeout && !in.requested_teleport; // a respawn is no wipeout state
         const bool off_board = ps == PS::BipedGround || ps == PS::OffBoardPushing;
         telemetry_.went_off_board = off_board && !was_off_board_; // WentOffBoard: on board / hippy jumping -> off board
         telemetry_.off_board = off_board;
@@ -268,8 +276,8 @@ public:
             }
             was_in_air_ = in_air;
         }
-        for (const auto& e : module_->events()) {
-            if (e.type == scoring::EventType::sequence_finished && !e.tap && !teleport) { telemetry_.sequence_completed = true; telemetry_.sequence_points = e.value; }
+        if (!teleport) for (const auto& e : module_->events()) {
+            if (e.type == scoring::EventType::sequence_finished && !e.tap) { telemetry_.sequence_completed = true; telemetry_.sequence_points = e.value; }
             if (e.type == scoring::EventType::air_rewarded) {
                 telemetry_.air_finished = true;
                 telemetry_.air_spin_degrees = std::fabs(180.f * static_cast<float>(s.finished.air_spin_180));

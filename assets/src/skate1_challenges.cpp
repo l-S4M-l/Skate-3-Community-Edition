@@ -68,6 +68,15 @@ std::optional<AptLocalization> party_language(const std::filesystem::path& data)
     return AptLocalization::parse(archive.read(*global), archive.read(*histogram));
 }
 
+// ==== Skate 1 S.K.A.T.E. ==== BackEndState_PartyPlay::mLocations' S.K.A.T.E. row, by record; then the X Games', which only the online list has
+int party_skate_order(std::string_view id) {
+    constexpr std::array<std::string_view, 9> row{
+        "mp_skate_financial_library", "mp_he_a1_skate02", "mp_skate_financial_matrix", "mp_skate_financial_parkade",
+        "mp_skate_suburbs_communitycenter", "mp_skate_suburbs_mansion", "mp_skate_suburbs_school", "mp_skate_urbanres_artgallery",
+        "mp_skate_financial_xgames"};
+    return static_cast<int>(std::ranges::find(row, id) - row.begin());
+}
+
 int party_location_order(std::string_view key) {
     // BackEndState_PartyPlay::mLocations, Spot Battle row. The twenty numbered
     // locations follow these six in order of their LocationID.
@@ -234,10 +243,11 @@ std::vector<Skate1SpotBattle> load_skate1_spot_battles(const std::filesystem::pa
     // roots. Most shipped records use mp_fp_u1_ownspot* or ol_fp_u1_ownspot* names.
     const auto offline = attrib_hash64("ownthespot_multi_offline");
     const auto online = attrib_hash64("ownthespot_online");
+    const auto skate = attrib_hash64("skate_multi"); // ==== Skate 1 S.K.A.T.E. ==== the local games (skate_online: the same places)
     const auto challenge_class = attrib_hash64("challenges");
     std::vector<Skate1SpotBattle> battles;
     for (const auto& record : db.collections()) {
-        if (record.class_key != challenge_class || (record.parent != offline && record.parent != online)) continue;
+        if (record.class_key != challenge_class || (record.parent != offline && record.parent != online && record.parent != skate)) continue;
         const auto get = [&](std::string_view name) -> const AttribValue* {
             const auto value = db.resolve_field(record, name);
             return value ? value->value : nullptr;
@@ -250,6 +260,7 @@ std::vector<Skate1SpotBattle> load_skate1_spot_battles(const std::filesystem::pa
         battle.id = text("Name");
         if (battle.id.empty()) continue;
         battle.online = record.parent == online;
+        battle.skate = record.parent == skate;
         battle.title_key = text("Title");
         battle.location_key = text("LocationID");
         if (language)
@@ -259,7 +270,9 @@ std::vector<Skate1SpotBattle> load_skate1_spot_battles(const std::filesystem::pa
         if (const auto* value = get("NumRounds")) battle.rounds = value->as_int32();
         if (const auto* value = get("PointRequirement")) battle.point_requirement = value->as_int32();
         battle.attempt_locator = text("SkateAttemptSpawnPoint");
-        battle.observer_locator = text("Location");
+        battle.observer_locator = text(battle.skate ? "SkateWaitingLocation" : "Location");
+        if (battle.skate)
+            if (const auto* value = get("UserAttemptTimeOut")) battle.time_limit = value->as_float();
         const auto bind_location = [&](const std::string& name) -> const ParkLocation* {
             const auto* it = find_location(locations, name);
             if (!it) it = find_location(streamer_locations, name);
@@ -288,9 +301,9 @@ std::vector<Skate1SpotBattle> load_skate1_spot_battles(const std::filesystem::pa
                 battle.indicator_locators.push_back(std::move(name));
             }
         });
-        battle.scoring_boundaries = bind_volumes(get("OTSScoringBoundary"));
-        battle.trigger_boundaries = bind_volumes(get("OTSTriggerBoundary"));
-        battle.spot_volumes = bind_volumes(get("OTSSpotVolumes"));
+        battle.scoring_boundaries = bind_volumes(get(battle.skate ? "SpotVolumes" : "OTSScoringBoundary"));
+        battle.trigger_boundaries = bind_volumes(get(battle.skate ? "ScoringBoundary" : "OTSTriggerBoundary"));
+        if (!battle.skate) battle.spot_volumes = bind_volumes(get("OTSSpotVolumes"));
         if (battle.online) battle.map_outline = map_outline(misc, battle.id);
         battles.push_back(std::move(battle));
     }
@@ -298,14 +311,16 @@ std::vector<Skate1SpotBattle> load_skate1_spot_battles(const std::filesystem::pa
     // Local variants lack their own map outlines. The exact shared attempt
     // locator identifies the matching online entry, including renamed spots.
     for (auto& battle : battles) {
-        if (battle.online || battle.attempt_locator.empty()) continue;
+        if (battle.online || battle.skate || battle.attempt_locator.empty()) continue;
         const auto paired = std::find_if(battles.begin(), battles.end(), [&](const auto& other) {
             return other.online && other.attempt_locator == battle.attempt_locator;
         });
         if (paired != battles.end()) battle.map_outline = paired->map_outline;
     }
     std::sort(battles.begin(), battles.end(), [](const auto& a, const auto& b) {
+        if (a.skate != b.skate) return !a.skate;
         if (a.online != b.online) return !a.online;
+        if (a.skate) return party_skate_order(a.id) < party_skate_order(b.id);
         const int left = party_location_order(a.location_key), right = party_location_order(b.location_key);
         return left == right ? a.id < b.id : left < right;
     });

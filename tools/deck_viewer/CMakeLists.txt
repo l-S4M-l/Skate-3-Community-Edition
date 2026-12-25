@@ -335,6 +335,12 @@ target_link_libraries(skate3_puppet_board_tests PRIVATE skate3_assets)
 if(_cas_bank_data AND EXISTS "${_cas_bank_data}/content/marquee.big")
   add_test(NAME puppet_board COMMAND skate3_puppet_board_tests "${_cas_bank_data}" "${CMAKE_SOURCE_DIR}")
 endif()
+# ==== item textures ==== a picture on every part of the default skater (cas_live_skater.hpp textured_material)
+add_executable(skate3_item_texture_skater_tests item_texture_skater_tests.cpp)
+target_link_libraries(skate3_item_texture_skater_tests PRIVATE skate3_assets)
+if(_cas_bank_data)
+  add_test(NAME item_texture_skater COMMAND skate3_item_texture_skater_tests "${_cas_bank_data}" "${CMAKE_SOURCE_DIR}")
+endif()
 add_executable(skate3_presentation_pose_tests presentation_pose_tests.cpp)
 target_link_libraries(skate3_presentation_pose_tests PRIVATE skate3_debug_viewer skate3_core)
 add_test(NAME presentation_pose_interpolation COMMAND skate3_presentation_pose_tests)
@@ -517,6 +523,10 @@ add_executable(skate3_menu_mouse_tests menu_mouse_tests.cpp) # ==== mouse ==== t
 target_include_directories(skate3_menu_mouse_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../viewer/examples)
 target_link_libraries(skate3_menu_mouse_tests PRIVATE skate3_assets)
 add_test(NAME menu_mouse_units COMMAND skate3_menu_mouse_tests)
+add_executable(skate3_skate_feed_tests skate_feed_tests.cpp) # ==== skate.Feed ==== the release notes page (viewer/examples/skate_feed.hpp)
+target_include_directories(skate3_skate_feed_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../viewer/examples)
+target_link_libraries(skate3_skate_feed_tests PRIVATE skate3_assets)
+add_test(NAME skate_feed_units COMMAND skate3_skate_feed_tests)
 add_executable(skate3_offboard_pushing_tests offboard_pushing_tests.cpp)
 target_link_libraries(skate3_offboard_pushing_tests PRIVATE skate3_anim_host skate3_core)
 add_test(NAME offboard_pushing_units COMMAND skate3_offboard_pushing_tests)
@@ -562,6 +572,7 @@ add_test(NAME realistic_screen COMMAND skate3_realistic_screen_tests)
 # for WinMM: silent
 add_executable(skate3_audio_out_tests audio_out_tests.cpp)
 target_link_libraries(skate3_audio_out_tests PRIVATE skate3_debug_viewer winmm)
+target_compile_definitions(skate3_audio_out_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 if(MSVC)
   target_compile_options(skate3_audio_out_tests PRIVATE /W4 /WX /permissive-)
 endif()
@@ -939,6 +950,8 @@ add_custom_command(TARGET skate3_deck_viewer POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/modding/data/glow-paint"
           "$<TARGET_FILE_DIR:skate3_deck_viewer>/mods/graphics-overhaul/glow-paint")
 # Its shipped presets and their skies (modding/data/graphics-overhaul): mods/graphics-overhaul/looks, the same fallback.
+# The folder is made anew: a preset renamed or removed since the last build would stay beside its new file.
 add_custom_command(TARGET skate3_deck_viewer POST_BUILD
+  COMMAND "${CMAKE_COMMAND}" -E rm -rf "$<TARGET_FILE_DIR:skate3_deck_viewer>/mods/graphics-overhaul/looks"
   COMMAND "${CMAKE_COMMAND}" -E copy_directory "${PROJECT_SOURCE_DIR}/modding/data/graphics-overhaul"
           "$<TARGET_FILE_DIR:skate3_deck_viewer>/mods/graphics-overhaul/looks")

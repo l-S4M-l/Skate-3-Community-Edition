@@ -4,11 +4,23 @@ import json
 import os
 import shutil
 import tempfile
+import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .errors import ValidationError
 from .locking import data_lock
+
+
+def retry(function: Callable, *args, attempts: int = 10, delay: float = 0.2):
+    """Antivirus scanners hold a fresh exe, or a file of a fresh folder, for a moment: try a rename again before giving up."""
+    for attempt in range(attempts):
+        try:
+            return function(*args)
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(delay)
 
 
 def read_json(path: Path, default: Any) -> Any:

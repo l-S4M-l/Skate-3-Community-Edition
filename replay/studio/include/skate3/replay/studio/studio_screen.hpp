@@ -53,10 +53,14 @@ struct StudioLinks {
     std::function<void(const std::string& take_text)> open_take;
     std::vector<std::filesystem::path> fx_roots;               // folders of FX packs (installed mods, the player's own)
     std::function<std::string()> host_message;                 // a line the game has for the player ("" = none)
+    std::function<bool()> sound_pending;                       // a loaded ride's sound is still being made (an export would be silent)
     std::filesystem::path videos_dir;                          // where Export Video writes its .mp4 files
     // The Graphics tab: the game's own Graphics Overhaul settings (an edit's "On" starts from them) and the mod's skies folder
     // (local/mod-data/graphics-overhaul/skies: .hdr / .exr panoramas).
     std::function<OverhaulSettings()> game_overhaul;
+    // The mod's presets by name (the shipped ones and the player's own), and one of them laid over the settings given: "" = done, else why not.
+    std::function<std::vector<std::string>()> overhaul_presets;
+    std::function<std::string(const std::string& name, OverhaulSettings&)> overhaul_preset;
     std::filesystem::path skies_dir;
 };
 
@@ -217,6 +221,9 @@ private:
     bool avoid_walls_ = true;
     int tab_ = 0;                           // inspector: 0 Camera, 1 Look, 2 FX, 3 Cameras, 4 Graphics
     std::array<float, 5> scroll_{};
+    std::vector<std::string> presets_;         // the Graphics tab's presets, looked at with the skies
+    std::string preset_name_;                  // the one picked last, and what it gave (changed since: "Custom")
+    OverhaulSettings preset_look_;
     std::vector<std::filesystem::path> skies_; // the Graphics tab's skies (links.skies_dir), looked at every few seconds
     double skies_scanned_ = -100.0;
     bool ui_hidden_ = false;
@@ -234,6 +241,7 @@ private:
     ExportSettings export_settings_;
     std::optional<ExportSettings> export_start_;
     bool exporting_ = false, export_complete_ = false, export_cancel_ = false;
+    bool export_silent_ok_ = false; // told that the sound is still being made: the next press exports without it
     double export_t_ = 0.0;
     std::uint64_t export_frames_ = 0;
     void begin_export();

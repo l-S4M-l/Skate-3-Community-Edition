@@ -871,9 +871,30 @@ void gesture_mapping() {
         check(run(false, 115.f, 16, flick, stock_at) == std::vector<std::string>{"PopShuvit"}, "trick packs: a pop shuvit, no pack");
         check(run(true, 115.f, 16, flick, at) == std::vector<std::string>{"PopShuvit"} && !flick && at > stock_at && at <= 16,
               "trick packs: a pop shuvit waits for the stick to leave the rim");
-        check(run(true, 115.f, 99, flick, at) == std::vector<std::string>{"PopShuvit"} && !flick &&
-                  at <= stock_at + 12,
-              "trick packs: a pop shuvit held on the rim waits only until the circle is given up (10 misses)");
+        // (the stick reaches 115 degrees at tick 15)
+        check(run(true, 115.f, 99, flick, at) == std::vector<std::string>{"PopShuvit"} && !flick && at <= std::max(stock_at, 15) + 3,
+              "trick packs: a pop shuvit held on the rim goes as soon as the stick stops going round");
+    }
+    { // a flick that only crosses the circle (a 360 flip: in from the side, through the bottom, up the other side) never waits
+        const auto stock = parse_gesture_patterns("global_tolerance_dist 0.4\npattern 360Flip\ntolerance_dist 0.4\ncoord -0.965714 0.268571\n"
+                                                  "coord -0.497143 0.840000\ncoord 0.211429 0.988571\ncoord 0.908571 -0.405714\n");
+        const auto run = [&](bool pack) {
+            GestureInput input({{1u, stock}, {1u, {}}, {1u, {}}}, {10, 10});
+            GestureInput::PackGestures g;
+            g.patterns[0].push_back({"CIRC", {{0.f, .75f}, {.822724f, .475f}, {.822724f, -.475f}, {0.f, -.95f}, {-.822724f, -.475f}}, .16f});
+            g.patterns[1].push_back({"90_CIRC", {{-.75f, 0.f}, {-.475f, .822724f}, {.475f, .822724f}, {.95f, 0.f}, {.475f, -.822724f}}, .16f}); // turned, as the game does
+            g.publish_as["CIRC"] = g.publish_as["90_CIRC"] = "Kickflip";
+            if (pack) input.set_pack(g), input.set_pack_active(true);
+            for (int t = 0; t <= 60; ++t) {
+                const float a = 3.14159265f * (-105.f + std::min(10.f * t, 220.f)) / 180.f; // round the bottom, held at the end
+                IntentMap ag;
+                std::vector<PublishedIntent> out;
+                input.publish({{{0.f, 0.f}, {std::sin(a), -std::cos(a)}}}, 0, 0, 0, ag, out);
+                for (const auto& p : out) if (p.name == "360Flip") return t;
+            }
+            return -1;
+        };
+        check(run(false) > 0 && run(true) == run(false), "trick packs: a 360 flip fires on the same tick with a pack");
     }
     // Two flicks completing in one tick: TU3's Fill inserts with hash_map::insert, so the first one's GestureSpeed stays.
     {

@@ -1,5 +1,6 @@
 // Object dropper catalog / object loader over the user's retail parkassets.big. See research/OBJECT_DROPPER.md.
 #include "skate3/assets/object_dropper.hpp"
+#include "skate3/assets/hd_textures.hpp"
 #include "skate3/assets/rx2_ui_textures.hpp"
 #include "skate3/assets/rx2_world.hpp"
 #include "skate3/assets/xenos_texture.hpp"
@@ -478,7 +479,7 @@ DropperObject load_dropper_object(const BigArchive& parkassets, const DropperCat
             for (const auto& t : tex_arena.textures) {
                 std::optional<SkateTexture> decoded;
                 if (original_textures) try { // ==== world streaming ==== the stored data (format and mips) as the original; the RGBA decode only as a fallback
-                    auto stored = std::make_shared<GpuTexture>(extract_xenos_texture(tex_bytes, t)); // rows top-down, as the uvs read them
+                    auto stored = hd::best(extract_xenos_texture(tex_bytes, t)); // rows top-down, as the uvs read them
                     SkateTexture o;
                     o.width = stored->width;
                     o.height = stored->height;

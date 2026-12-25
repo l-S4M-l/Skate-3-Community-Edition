@@ -17,6 +17,7 @@
 #include "skate3/assets/local_cas_graphics.hpp"
 #include "skate3/assets/mod_icons.hpp"
 #include "skate3/modding/mod_manager.hpp"
+#include "skate3/replay/studio_play.hpp" // ==== replay studio ==== the Graphics tab
 #include "skate3/modding/realistic_mod.hpp"
 #include "skate3/modding/windows_media.hpp"
 #include "skate3/render/host_sky.hpp"
@@ -30,6 +31,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 using namespace skate3;
 namespace fs = std::filesystem;
@@ -186,6 +188,15 @@ int main() {
         mm.set_enabled("media-controls", false);
         check(!mm.is_running("media-controls") && read(priv / "mods.txt").find("media-controls") == std::string::npos,
               "switched off again, it stops and mods.txt no longer names it (off is its default)");
+        { // a page of the game's own (Video Settings > HDR) outlives a mod's switch, and the mods' pages are there once
+            auto& all = assets::host_settings();
+            all.screens.push_back({.owner = "core:hdr", .id = "hdr"});
+            const auto pages = all.screens.size();
+            mm.set_enabled("media-controls", true);
+            mm.set_enabled("media-controls", false);
+            check(all.find("core:hdr/hdr") >= 0 && all.find("core:mods/mods") == 0 && all.screens.size() == pages, "the game's own settings pages stay when a mod is switched");
+            all.remove_owner("core:hdr");
+        }
         // ---- Better Party Play's Scoring Boxes row: Off / On, kept in the mod's storage
         {
             const auto boxes = [] {
@@ -1680,11 +1691,14 @@ int main() {
         check(has(u"Live") && render::host_lighting().live_reflections && !render::host_lighting().baked_reflections,
               "Reflections: back to Live");
         press(assets::FeInput::down); // Foliage Season
-        for (int step = 0; step < 3; ++step) press(assets::FeInput::right);
-        check(has(u"Autumn") && render::host_lighting().foliage_season == 3 &&
-                  read(priv / "mod-data" / "graphics-overhaul" / "storage.txt").find("foliage_season\ts:autumn") != std::string::npos,
-              "Autumn reaches the renderer and persists with the Graphics Overhaul settings");
-        press(assets::FeInput::right);
+        // (map.frag host_season reads the numbers: 1 spring .. 4 winter, 5 Cherry Blossom)
+        for (const auto& [label, saved, number] : std::initializer_list<std::tuple<std::u16string_view, const char*, int>>{
+                 {u"Spring", "spring", 1}, {u"Summer", "summer", 2}, {u"Autumn", "autumn", 3}, {u"Winter", "winter", 4}}) {
+            press(assets::FeInput::right);
+            check(has(label) && render::host_lighting().foliage_season == number &&
+                      read(priv / "mod-data" / "graphics-overhaul" / "storage.txt").find(std::string("foliage_season\ts:") + saved) != std::string::npos,
+                  "Each season reaches the renderer and persists with the Graphics Overhaul settings");
+        }
         press(assets::FeInput::right);
         check(has(u"Cherry Blossom") && render::host_lighting().foliage_season == 5 &&
                   read(priv / "mod-data" / "graphics-overhaul" / "storage.txt").find("foliage_season\ts:cherry_blossom") != std::string::npos,
@@ -2137,6 +2151,7 @@ int main() {
         tap(b);
         check(assets::take_debug_camera_state() == false && !assets::lamp_editor_panel().paint_mode &&
               render::glow_paint_layers()->contains("downtown/neon-sign"), "leaving the editor keeps the glow active");
+        check(assets::host_graphics().street_lamps == 1, "leaving Glow Painter restores Street Lamps Auto");
         assets::set_debug_camera_active(false);
         load_district("Plain",0);
         pump();
@@ -2185,8 +2200,11 @@ int main() {
             tick(90);
         };
         open_graphics_section(GraphicsSection::presets);
-        check(has(u"Save New Preset") && has(u"Saved Preset") && has(u"Big Sky") && has(u"Load Preset") && graphics_panel_fits(),
-              "A fresh profile shows Save New Preset and the shipped looks (Big Sky first)");
+        check(has(u"Save New Preset") && has(u"Saved Preset") && has(u"Autumn Evening") && has(u"Load Preset") && graphics_panel_fits(),
+              "A fresh profile shows Save New Preset and the shipped looks (Autumn Evening first)");
+        const auto pick_preset = [&](std::u16string_view name) { // on the Saved Preset row
+            for (int i = 0; i < 32 && !has(name); ++i) press(assets::FeInput::right);
+        };
         const auto night_preset = graphics_data / "presets" / "look-campus night.txt";
         press(assets::FeInput::select);
         check(host->typing() != nullptr, "The save row opens text entry");
@@ -2223,10 +2241,9 @@ int main() {
         mm.set_enabled("graphics-overhaul", true);
         pump();
         open_graphics_section(GraphicsSection::presets);
-        check(has(u"Big Sky") && !has(u"Day 1") && !has(u"Night 1"), "After restart the saved and shipped names are listed (Big Sky first)");
-        press(assets::FeInput::down); // Saved Preset: Big Sky, Bright Morning, Campus Night
-        press(assets::FeInput::right);
-        press(assets::FeInput::right);
+        check(has(u"Autumn Evening") && !has(u"Day 1") && !has(u"Night 1"), "After restart the saved and shipped names are listed (Autumn Evening first)");
+        press(assets::FeInput::down); // Saved Preset
+        pick_preset(u"Campus Night");
         press(assets::FeInput::down); // Load Preset
         press(assets::FeInput::select);
         check(has(u"Loaded") && assets::host_graphics() == night_look,
@@ -2236,18 +2253,70 @@ int main() {
         mm.set_enabled("graphics-overhaul", true);
         pump();
         check(assets::host_graphics() == night_look, "The loaded look becomes the current settings on restart");
-        // a shipped look (modding/data/graphics-overhaul, the post-build copy next to the exe): its sky is copied in and decodes
+        // every shipped look (modding/data/graphics-overhaul, the post-build copy next to the exe), loaded from the menu: its sky is copied
+        // into skies/ and decodes, Dynamic Lighting and God Rays on, Sun Rays off (user, 2026-12-23: "keep sunrays but dont use any of them
+        // in the presets"), Street Lamps Auto (On stayed with the next sky picked), which lights the night looks only
+        struct Look { std::u16string_view name; const char* sky; bool night; };
+        static constexpr Look kLooks[] = {
+            {u"Autumn Evening", "Autumn Evening.exr", false}, {u"Big Sky", "Big Sky.exr", false}, {u"Blue Hour", "Blue Hour.exr", true},
+            {u"Bright Morning", "Bright Morning.exr", false}, {u"Cherry Blossom", "Sunny Day.exr", false}, {u"Driiftys Look", "Moonlit Night.exr", true},
+            {u"Golden Hour", "Golden Hour.exr", false}, {u"Misty Dawn", "Misty Dawn.exr", false}, {u"Moonlit Night", "Moonlit Night.exr", true},
+            {u"Overcast", "Overcast.exr", false}, {u"Purple Night", "Purple Night.exr", true}, {u"Red Night", "Red Night.exr", true},
+            {u"Summer Haze", "Sunny Day.exr", false}, {u"Sunny Day", "Sunny Day.exr", false}, {u"Winter Day", "Big Sky.exr", false},
+        };
         open_graphics_section(GraphicsSection::presets);
-        press(assets::FeInput::down); // Saved Preset: Big Sky first after the restart
-        press(assets::FeInput::down); // Load Preset
-        press(assets::FeInput::select);
-        assets::host_graphics_settle();
-        check(has(u"Loaded") && fs::is_regular_file(graphics_data / "skies" / "Big Sky.exr") && assets::host_graphics().sky.ends_with("Big Sky.exr") &&
-                  assets::host_graphics().dynamic_lighting && assets::host_graphics().god_rays > 0.f && assets::host_sky_status() == "ready",
-              "Loading the shipped Big Sky copies its sky into skies/, turns on Dynamic Lighting and God Rays, and the EXR decodes");
-        press(assets::FeInput::up); // Saved Preset: back to Campus Night for the checks below
-        press(assets::FeInput::right);
-        press(assets::FeInput::right);
+        press(assets::FeInput::down); // Saved Preset
+        for (const auto& look : kLooks) {
+            std::string name;
+            for (const char16_t c : look.name) name += static_cast<char>(c);
+            pick_preset(look.name);
+            press(assets::FeInput::down); // Load Preset
+            press(assets::FeInput::select);
+            assets::host_graphics_settle();
+            const auto g = assets::host_graphics();
+            const auto lighting = render::host_lighting();
+            check(has(look.name) && has(u"Loaded") && fs::is_regular_file(graphics_data / "skies" / look.sky) && g.sky.ends_with(look.sky) &&
+                      assets::host_sky_status() == "ready" && lighting.sky,
+                  "the shipped " + name + " loads, its sky copied into skies/ and decoded");
+            check(g.dynamic_lighting && g.god_rays > 0.f && g.sun_rays == 0.f && g.street_lamps == 1 &&
+                      render::host_lamp_strength(lighting, true) == (look.night ? 1.f : 0.f),
+                  name + ": Dynamic Lighting and God Rays on, Sun Rays off, Street Lamps Auto, " + (look.night ? "lit" : "off"));
+            // ==== replay studio ==== the Advanced Editor's Graphics tab: the same preset picked there is the same look, every setting of it,
+            // whatever the game itself shows; an edit from before the newer settings leaves those the game's
+            namespace play = replay::studio_play;
+            using replay::studio::OverhaulMode;
+            assets::HostGraphics laid = g, plain;
+            laid.sky.clear(); laid.fog = 0; laid.god_rays = 0.f; laid.dynamic_lighting = false; laid.fog_look = {}; laid.sun_temperature_kelvin = 9000;
+            check(modding::graphics_preset(name, laid, priv).empty() && laid == g, name + ": the Replay Editor's preset is the menu's, setting for setting");
+            const auto edit = play::overhaul_settings_of(g);
+            plain.mouse_lock = g.mouse_lock; plain.weather = g.weather; plain.weather_intensity = g.weather_intensity; plain.weather_wetness = g.weather_wetness;
+            plain.weather_fade = g.weather_fade; plain.weather_mod_off = g.weather_mod_off; plain.weather_off = true;
+            check(play::host_graphics_for({OverhaulMode::on, edit, {}}, plain) == g, name + ": an edit with it shows all of it over a game without the overhaul");
+            auto older = edit;
+            older.more.reset();
+            const auto with_older = play::host_graphics_for({OverhaulMode::on, older, {}}, plain);
+            check(with_older.god_rays == plain.god_rays && with_older.fog_look == plain.fog_look && with_older.dof == plain.dof && with_older.weather_off && with_older.sky == g.sky,
+                  name + ": an older edit keeps the game's rays, fog look and depth of field");
+            press(assets::FeInput::up); // Saved Preset
+        }
+        {   // none shipped that the list above leaves out
+            fs::path shipped = "modding/data/graphics-overhaul";
+            if (!fs::is_directory(shipped)) shipped = viewer::host::resolve_demo_asset("mods/graphics-overhaul/looks");
+            std::size_t files = 0;
+            for (const auto& entry : fs::directory_iterator(shipped / "presets")) {
+                const auto text = read(entry.path());
+                check(text.find("sun_rays\tb:0") != std::string::npos && text.find("god_rays\tb:1") != std::string::npos,
+                      "a shipped preset file has Sun Rays off and God Rays on");
+                ++files;
+            }
+            check(files == std::size(kLooks), "every shipped preset is in the list checked above");
+            const auto names = modding::graphics_presets(priv);
+            check(names.size() == files + 2 && std::find(names.begin(), names.end(), "Campus Night") != names.end() && std::find(names.begin(), names.end(), "Golden Hour") != names.end(),
+                  "the Replay Editor lists the player's own two presets and every shipped one");
+            assets::HostGraphics untouched;
+            check(!modding::graphics_preset("No Such Look", untouched, priv).empty() && untouched == assets::HostGraphics{}, "an unknown preset changes nothing");
+        }
+        pick_preset(u"Campus Night"); // back to it for the checks below
         press(assets::FeInput::down); // Load Preset
         press(assets::FeInput::select);
         check(assets::host_graphics() == night_look, "Campus Night loads again after a shipped look");

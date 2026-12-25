@@ -847,7 +847,7 @@ enum SettingsRowId {
     };
 constexpr int kHostScreen = 1000, kHostEntry = 2000, kHostControl = 3000, kHostRow = 10000;
 constexpr std::array<const char*, 5> kDifficulty{"ID_GAMESETTINGS_DIFFICULTY_EASY", "ID_GAMESETTINGS_DIFFICULTY_NORMAL", "ID_GAMESETTINGS_DIFFICULTY_HARDCORE",
-                                                 "ID_GAMESETTINGS_DIFFICULTY_MOTORIZED", "ID_GAMESETTINGS_DIFFICULTY_TEST"};
+                                                 "ID_GAMESETTINGS_DIFFICULTY_EASY", "ID_GAMESETTINGS_DIFFICULTY_TEST"}; // 3: no Motorized, Easy
 const char* on_off(bool v) { return v ? "ID_COMMON_ON" : "ID_COMMON_OFF"; }
 // HOST: UTF-8 -> a "#" literal in UTF-16 (the menu font has Latin-1, e.g. the degree sign).
 std::u16string literal_utf16(const std::string& value) {
@@ -1195,6 +1195,7 @@ int OptionsScreen::row_at(int index) const {
         if (save_resolution_scale_) extra.push_back(row_resolution_scale);
         if (save_anti_aliasing_ && !aa_labels_.empty()) extra.push_back(row_anti_aliasing); // ==== anti-aliasing ====
         if (save_fov_percent_) extra.push_back(row_fov);
+        for (std::size_t k = 0; k < host.screens.size(); ++k) if (host.screens[k].in_video_settings) extra.push_back(kHostEntry + static_cast<int>(k)); // ==== hdr ====
         return i - rows.size() < extra.size() ? extra[i - rows.size()] : -1;
     }
     // HOST: Control Settings gets the mods' control rows after its own.
@@ -1569,7 +1570,7 @@ std::optional<AptValue> OptionsScreen::native(std::string_view object, std::stri
     if (method == "GameSettings_GetValueDescription") { // 0x825A6E88: the Play Mode row only
         if (row != row_difficulty) return AptValue::of("#");
         static constexpr std::array<const char*, 5> kDescriptions{"ID_GAMESETTINGS_DIFFICULTY_DESCRIPTION_EASY", "ID_GAMESETTINGS_DIFFICULTY_DESCRIPTION_NORMAL",
-            "ID_GAMESETTINGS_DIFFICULTY_DESCRIPTION_HARDCORE", "ID_GAMESETTINGS_DIFFICULTY_DESCRIPTION_MOTORIZED", "ID_GAMESETTINGS_DIFFICULTY_DESCRIPTION_TEST"};
+            "ID_GAMESETTINGS_DIFFICULTY_DESCRIPTION_HARDCORE", "ID_GAMESETTINGS_DIFFICULTY_DESCRIPTION_EASY", "ID_GAMESETTINGS_DIFFICULTY_DESCRIPTION_TEST"};
         return AptValue::of(kDescriptions[static_cast<std::size_t>(std::clamp(settings_.difficulty, 0, 4))]);
     }
     if (method == "GameSettings_GetButtonHelpTextA") return AptValue::of(row >= 0 && static_cast<std::size_t>(row) < rows.size() && rows[static_cast<std::size_t>(row)].widget == "option" ? "ID_COMMON_SELECT" : "#");

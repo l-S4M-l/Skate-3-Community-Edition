@@ -6,6 +6,7 @@
 // player's Skate 1 (env SKATE1_DATA): each of its free skate locations is offered, and has a title.
 #include "online_boundary.hpp"
 #include "online_play.hpp"
+#include "skate1_party_play.hpp"
 #include "../../viewer/examples/mission_host.hpp"
 #include "skate3/assets/attrib_vlt.hpp"
 #include "skate3/assets/big_archive.hpp"
@@ -126,6 +127,61 @@ int main(int argc, char** argv) try {
         check(op::world_of("maloofmoneycup").empty() && !op::skate3_dlc_free_skate("freeskate_dlc_maloof"), "no Skate 3 DLC free skates once they are gone");
     }
 
+    { // ==== Skate 1 S.K.A.T.E. ==== a Skate 1 game over the retail S.K.A.T.E. record: its own place, none of the retail one's left
+        using V = missions::ChallengeValue;
+        struct Retail final : missions::ChallengeDataProvider {
+            std::optional<V> field(std::string_view name) const override {
+                auto event = V::table().set("Type", V::number(5));
+                event.set("Param1", V::string("skate_indu_02"));
+                auto events = V::table();
+                events.items.push_back(std::move(event));
+                events.set("Count", V::number(1));
+                if (name == "IntroPresentationEvents") return events;
+                if (name == "VisualIndicators") {
+                    auto marker = V::table().set("Locator", V::string("skate_indu_02_vi_01"));
+                    marker.kind = V::Kind::Opaque;
+                    marker.raw.resize(80);
+                    auto markers = V::table();
+                    markers.items.push_back(std::move(marker));
+                    return markers;
+                }
+                if (name == "ScoringBoundary" || name == "TurnBasedStartVolume" || name == "ChallengeBoundary") return V::string("0123456789abcdef");
+                if (name == "ABDListItemLimit") return V::number(5);
+                return std::nullopt;
+            }
+        };
+        assets::Skate1SpotBattle game;
+        game.id = "mp_skate_test";
+        game.skate = true;
+        game.location_name = "PJ'S MANSION";
+        game.flythrough = "OL_skate_test";
+        game.time_limit = 12.f;
+        game.attempt_locator = "turn";
+        game.indicator_locators = {"arrow"};
+        game.observer_locator = "wait";
+        game.attempt = game.observer = assets::DistrictStart{{10.f, 2.f, 30.f}, 0.f, "turn", ""};
+        game.scoring_boundaries = {{"spot", 0x11, assets::ArenaTriggerVolume{}, ""}, {"spot1", 0x12, assets::ArenaTriggerVolume{}, ""}};
+        game.trigger_boundaries = {{"area", 0x13, std::nullopt, ""}}; // not on the disc, as the Library's
+        namespace s1 = party_play::skate1;
+        check(s1::available(game), "a Skate 1 S.K.A.T.E. game plays without its area box");
+        const s1::SpotData data(std::make_shared<Retail>(), game);
+        const auto text = [&](const char* f) { const auto v = data.field(f); return v ? v->s : std::string("(none)"); };
+        const std::string none = missions::challenge_volume_id(0);
+        check(text("ScoringBoundary") == none && text("ChallengeBoundary") == none, "no boundary of the retail place is left");
+        check(text("TurnBasedStartVolume") == missions::challenge_volume_id(s1::kStartVolume), "its start box");
+        check(text("Title") == "#PJ's Mansion", "its title: " + text("Title"));
+        const auto spots = data.field("SpotVolumes"), intro = data.field("IntroPresentationEvents"), limit = data.field("TimeLimit");
+        check(spots && spots->items.size() == 2 && spots->items[1].s == missions::challenge_volume_id(0x12), "both of its spots");
+        check(intro && intro->items.size() == 1 && intro->items[0].get("Param1")->s == "OL_skate_test", "its own fly-through");
+        const auto markers = data.field("VisualIndicators");
+        check(markers && markers->items.size() == 1 && markers->items[0].kind == V::Kind::Opaque && markers->items[0].raw.size() == 80 &&
+                  markers->items[0].get("Locator")->s == "arrow", "its marker: the retail one's typed item at its own locator");
+        check(limit && limit->n == 12. && data.field("ABDListItemLimit"), "its turn time, and the retail rules under it");
+        const auto index = s1::spatial(game);
+        const auto box = index.volumes.find(s1::kStartVolume);
+        check(box != index.volumes.end() && box->second.rows[3] == game.attempt->position, "the start box is round the attempt locator");
+    }
+
     if (argc < 2) { // the map's rows need the retail catalogue
         if (!failures) std::cout << "online_places_tests: the list passed (" << places << " locations); no game data given, the map not checked\n";
         return failures ? 1 : 0;
@@ -224,6 +280,24 @@ int main(int argc, char** argv) try {
     }
     host.online_game_filter = 0;
     online.packs.clear();
+    { // ==== Skate 1 S.K.A.T.E. ==== San Van's part of each type's own list, and that type's Select Random
+        auto map = online;
+        map.types = {online.types[0], {"skate", "ID_MAP_FILTER_CHALLENGETYPES_SKATE", "ID_MAP_HELPER_OL_COMP_SKATE", {}, op::net::challenge::SKATE}};
+        map.skate1 = {{"skate1_spot", "Are You Nuts?", op::net::challenge::OWN_THE_SPOT}, {"skate1_mp_skate", "Parkade", op::net::challenge::SKATE}};
+        assets::ChallengeMapModel model;
+        host.populate_online_map(model, map);
+        const auto listed = [&](std::u16string_view type) {
+            std::string out;
+            for (const auto& category : model.listings.at(1).items)
+                if (category.text == type)
+                    for (const auto& row : category.children) if (row.mission_id.starts_with("online:skate1_")) out += row.mission_id + ";";
+            return out;
+        };
+        check(listed(u"ID_MAP_FILTER_CHALLENGETYPES_SPOTBATTLE") == "online:skate1_spot;" && listed(u"ID_MAP_FILTER_CHALLENGETYPES_SKATE") == "online:skate1_mp_skate;",
+              "Skate 1's Spot Battles and S.K.A.T.E. games are each in their own type's list");
+        const auto& random = host.online_random_places_["skate"];
+        check(random.size() == 1 && random[0].name == "skate1_mp_skate" && random[0].kind.empty() && random[0].game == "Skate 1", "S.K.A.T.E.'s Select Random has Skate 1's games");
+    }
     // ==== skate 3 dlc ==== (user 2026-12-16: "skate 3 dlc maps are not on online") a DLC pack's online game (The Art Gallery's first
     // Spot Battle) is a row of its type's list beside the base game's, when the catalogue read the pack
     online.types[0].challenges = {"ots_artg_01_ol", "ots_univ_01_ol"};
@@ -270,7 +344,11 @@ int main(int argc, char** argv) try {
         for (const auto& row : model.listings.at(0).items) {
             ++at;
             if (row.mission_id == "online:free:freeskate_sksc_hub") school = row.text == u"Skate School" && row.selectable && row.can_travel && row.options.size() == (in_session ? 1u : 2u);
-            if (row.text == u"San Van") san_van = row.children.size() == 2 && row.children[0].text == u"Library" && row.children[0].mission_id == "online:free:skate1_free_z_library";
+            if (row.text == u"San Van") { // with the player's Skate 1, the whole map's row first
+                const std::size_t first = skate1 ? 1 : 0;
+                san_van = row.children.size() == first + 2 && row.children[first].text == u"Library" && row.children[first].mission_id == "online:free:skate1_free_z_library" &&
+                          row.children[first + 1].text == u"Zen" && (!first || row.children[0].mission_id == "online:free:whole_sanvanelonaskate1");
+            }
             if (row.text == u"Skate 3 DLC") wrapper = true;
             if (row.text == u"Maloof Money Cup" && row.children.size() == 1 && row.children[0].mission_id == "online:free:freeskate_dlc_maloof") maloof = at;
             if (row.text == u"Zen Plaza - Empty" && row.children.size() == 1 && row.children[0].text == u"Zen Plaza - Empty" &&
@@ -280,6 +358,22 @@ int main(int argc, char** argv) try {
         check(san_van, "the Freeskate tab has Skate 1's San Van, sorted");
         check(!wrapper, "the Freeskate tab has no Skate 3 DLC list");
         check(maloof && zen && maloof < zen, "each Skate 3 DLC world is a list of its own, sorted by title");
+    }
+    { // On a 0.3.8 server the games 0.3.9 began to share are this port's own again; everything else stays as it is.
+        namespace nc = op::net::challenge;
+        const auto game = [](const char* name, std::uint64_t key, std::uint8_t net_type, int game_type, bool skate2, bool skate2_own = false) {
+            op::ChallengeInfo c{name, key, net_type};
+            c.game_type = game_type, c.skate2 = skate2, c.skate2_own = skate2_own;
+            return c;
+        };
+        const std::vector<op::ChallengeInfo> own{game("revert", 1, nc::OWN_THE_SPOT, 0, false), game("manual", 2, nc::OWN_THE_SPOT, 0, false), game("battle", 3, nc::HALL_OF_MEAT, 0, false),
+                                                 game("race", 4, nc::DEATH_RACE, 0, false), game("one_up", 5, nc::ONE_UP, 0, false)};
+        const std::vector<op::ChallengeInfo> now{game("revert", 11, nc::OWN_THE_SPOT, 53, true), game("manual", 12, nc::OWN_THE_SPOT, 53, true), game("battle", 13, nc::HALL_OF_MEAT, 33, true),
+                                                 game("spot", 16, nc::HALL_OF_MEAT, 31, true), game("race", 14, nc::DEATH_RACE, 19, true), game("one_up", 5, nc::ONE_UP, 0, false),
+                                                 game("s2_race", 17, nc::DEATH_RACE, 19, false, true), game("s2_skate", 18, nc::SKATE, 4, false, true)};
+        std::vector<std::uint64_t> before;
+        for (const auto& c : op::challenges_before_039(now, own, {"revert"})) before.push_back(c.key);
+        check(before == std::vector<std::uint64_t>{1, 12, 3, 16, 4, 5, 18}, "a 0.3.8 server's challenges");
     }
     if (!failures) std::cout << "online_places_tests: all passed (" << places << " locations, " << skate1 << " of Skate 1)\n";
     return failures ? 1 : 0;

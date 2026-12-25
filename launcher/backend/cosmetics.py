@@ -19,6 +19,7 @@ from typing import Any, Callable, Iterable
 
 from .errors import ValidationError
 from .game_folder import gamedata_of
+from .storage import retry
 
 COSMETICS_TYPE = "cosmetics_texture"
 COSMETICS_FOLDER = "cosmetics"          # in gamedata\ (cosmetics_folder), beside skate 3.exe in an older folder
@@ -526,7 +527,7 @@ def sync_cosmetics(game_dir: Path, mods_root: Path, enabled: Iterable[tuple[str,
     return sync_pack_folder(cosmetics_folder(game_dir), mods_root, enabled)
 
 
-def sync_pack_folder(target: Path, mods_root: Path, enabled: Iterable[tuple[str, str]]) -> CosmeticsSync:
+def sync_pack_folder(target: Path, mods_root: Path, enabled: Iterable[tuple[str, str]], copy: Any = shutil.copy2) -> CosmeticsSync:
     """A game folder of unpacked packs (`target`: the cosmetics folder, the Replay Editor's FX packs, backend/replay_fx.py) made to
     hold exactly the enabled mods; see sync_cosmetics."""
     wanted = dict(enabled)
@@ -558,14 +559,19 @@ def sync_pack_folder(target: Path, mods_root: Path, enabled: Iterable[tuple[str,
                 if (source / name).is_file():
                     shutil.copy2(source / name, stage / name)
             if (source / "mod").is_dir():
-                shutil.copytree(source / "mod", stage / "mod")
+                shutil.copytree(source / "mod", stage / "mod", copy_function=copy)
             (stage / MANAGED_MARKER).write_text(json.dumps(
                 {"schema_version": 1, "mod": mod_id, "version": version, "signature": signature,
                  "note": "Managed by the Skate 3 Community Edition launcher: it is replaced or removed at the next launch."},
                 indent=2) + "\n", encoding="utf-8")
             if destination.exists():
-                os.replace(destination, old)
-            os.replace(stage, destination)
+                retry(os.replace, destination, old)
+            try:
+                retry(os.replace, stage, destination)
+            except OSError:
+                if old.exists():
+                    retry(os.replace, old, destination)
+                raise
         finally:
             shutil.rmtree(stage, ignore_errors=True)
             shutil.rmtree(old, ignore_errors=True)

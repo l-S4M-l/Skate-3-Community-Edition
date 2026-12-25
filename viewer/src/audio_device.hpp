@@ -88,6 +88,7 @@ struct DeviceApi {
     MMRESULT (*reset)(HWAVEOUT) = waveOutReset;
     MMRESULT (*close)(HWAVEOUT) = waveOutClose;
     MMRESULT (*position)(HWAVEOUT, LPMMTIME, UINT) = waveOutGetPosition;
+    DWORD (*process_in_front)() = [] { DWORD process = 0; GetWindowThreadProcessId(GetForegroundWindow(), &process); return process; };
 };
 
 class AudioOut {
@@ -215,6 +216,14 @@ public:
         time->wType = TIME_SAMPLES;
         time->u.sample = static_cast<DWORD>(s->played);
         return MMSYSERR_NOERROR;
+    }
+
+    // On the real device: another program's window is in front (the game is tabbed out, covered or minimised), or the game has none. While
+    // a render mixes it stays what it was: a stream's place in the video follows from the length of its queue.
+    bool tabbed_out() {
+        std::lock_guard lock(mutex_);
+        if (!paced_) tabbed_out_ = !virtual_output() && api_.process_in_front() != GetCurrentProcessId();
+        return tabbed_out_;
     }
 
     // ==== demo render ==== paced mixing (the header comment). From begin_paced on, nothing is mixed by the clock: each
@@ -525,6 +534,7 @@ private:
     // ==== demo render ==== paced mixing: frames mixed from the streams, frames the video has asked for, the largest
     // placement, the track not handed out yet (from track_base_), and the run's figures for the log.
     bool paced_{}, clock_restart_{};
+    bool tabbed_out_{};
     std::condition_variable refilled_;
     std::uint64_t paced_consumed_{}, paced_wanted_{}, paced_latency_{}, paced_underruns_{}, paced_stalls_{}, paced_frames_{};
     std::vector<float> track_;

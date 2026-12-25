@@ -88,7 +88,10 @@ constexpr std::uint64_t kDescription = 0x6B0BD2BAE508B742ull;
 constexpr std::uint64_t kTimeLimit = 0xF89BFDFC88990F17ull;
 constexpr std::uint64_t kCumulativeScoring = 0xDD21D0F4E716D82Full;
 constexpr std::uint64_t kContestCumulativeScoring = 0xBF51D1AE70A1A24Eull;
-constexpr std::uint64_t kLocalSpotVolumes = 0x0A67561520C85C04ull;
+// challenge_local_data ManualWalkConnectInSpotVolumes: the volumes manuals connect in while the rule below is off (TU3 8256C738; not the
+// spot's own SpotVolumes), and challenge_global_data SetManualAndWalkAsConnector: that rule (TU3 8256C840; off = a "revert map").
+constexpr std::uint64_t kManualWalkConnectInSpotVolumes = 0x0A67561520C85C04ull;
+constexpr std::uint64_t kSetManualAndWalkAsConnector = 0x0661A17AA0E5C774ull;
 constexpr std::uint64_t kNumSequencesToEndTurn = 0xBEBA1D8B453F8137ull;
 constexpr std::uint64_t kNISFlythrough = 0x81325B077445A249ull;
 // Death Race (skate3.rs RACE_TYPE / RACE_LOCATION / RACE_HEAT, RECORD_TYPES, RENAMED_RECORD_FIELDS, RECORD_DEPTH).
@@ -522,7 +525,8 @@ const std::unordered_map<std::uint64_t, std::string>& known_names() {
         m[kStates] = "States";
         m[kLocalData] = "LocalData";
         m[kTemplateTitle] = "TemplateTitle";
-        m[kLocalSpotVolumes] = "LocalSpotVolumes(0x0A67561520C85C04)";
+        m[kManualWalkConnectInSpotVolumes] = "ManualWalkConnectInSpotVolumes";
+        m[kSetManualAndWalkAsConnector] = "SetManualAndWalkAsConnector";
         return m;
     }();
     return names;
@@ -613,7 +617,7 @@ std::set<std::uint64_t> framework_locals(const std::filesystem::path& skate3_db_
 }
 
 // ------------------------------------------------------------------------------------------------ the grafts (ONLINE_GRAFTS)
-enum class Held { Global, Local };
+enum class Held { Global, Local, Inherited }; // Inherited: the local data with what it inherits of the shared framework records
 struct GraftField { std::uint64_t target; std::optional<std::pair<std::uint64_t, Held>> source; };
 struct Graft {
     Skate2OnlineTemplate info;
@@ -636,12 +640,20 @@ const std::vector<Graft>& grafts() {
           {kMapStartLocation, {{kMapStartLocation, Held::Global}}}, {kTimeLimit, {{kTimeLimit, Held::Local}}},
           {kContestCumulativeScoring, {{kCumulativeScoring, Held::Local}}}, {kIntroPresentationEvents, {{kIntroPresentationEvents, Held::Local}}},
           {kDebugName, std::nullopt}, {kDescription, std::nullopt}},
-         {{kLocalSpotVolumes, kSpotVolumes}, {kNumSequencesToEndTurn, kNumSequencesToEndTurn}, {kNISFlythrough, kNISFlythrough}}},
+         {{kManualWalkConnectInSpotVolumes, kManualWalkConnectInSpotVolumes}, {kNumSequencesToEndTurn, kNumSequencesToEndTurn}, {kNISFlythrough, kNISFlythrough}}},
         {{31, 7, "ol_hom_20_svm05_megacompound"},
          {{kVisualIndicators, {{kVisualIndicators, Held::Local}}}, {kStartLocation, {{kStartLocation, Held::Local}}},
           {kAttemptSpawn, {{kStartLocation, Held::Local}}}, {kWaitingLocation, {{kStartLocation, Held::Local}}},
           {kMapStartLocation, {{kMapStartLocation, Held::Global}}}, {kIntroPresentationEvents, {{kIntroPresentationEvents, Held::Local}}},
           {kDebugName, std::nullopt}, {kDescription, std::nullopt}},
+         {{kNISFlythrough, kNISFlythrough}}},
+        // Hall of Meat battle (Skate 3's type 33): as the spots above, with its own attempt and waiting locators and a turn as long as
+        // in Skate 3 (its battles share one time limit, 15 s, in the framework records).
+        {{33, 7, "ol_hom_20_svm05_megacompound"},
+         {{kVisualIndicators, {{kVisualIndicators, Held::Local}}}, {kStartLocation, {{kStartLocation, Held::Local}}},
+          {kAttemptSpawn, {{kAttemptSpawn, Held::Local}}}, {kWaitingLocation, {{kWaitingLocation, Held::Local}}},
+          {kMapStartLocation, {{kMapStartLocation, Held::Global}}}, {kTimeLimit, {{kTimeLimit, Held::Inherited}}},
+          {kIntroPresentationEvents, {{kIntroPresentationEvents, Held::Local}}}, {kDebugName, std::nullopt}, {kDescription, std::nullopt}},
          {{kNISFlythrough, kNISFlythrough}}},
         // Death Race: the same fields; its heat and the heat's legs and gates join as records (build: expand_records).
         {{19, 6, "r_2_2_dr_ur_02_ol"},
@@ -1555,7 +1567,7 @@ std::optional<Skate2OnlineChallenge> build_skate2_online_challenge(std::shared_p
         return r;
     };
 
-    // 1. global data: the template global's own values minus Location / FELargeImage, plus Skate 3's.
+    // 1. global data: the template global's own values minus Location / FELargeImage, plus Skate 3's (and its manual rule, when set).
     Record global;
     const auto* location = s3_node(s3, source_global_class, s3_global, kLocation, nullptr);
     if (!location) return fail("no Location in its global data");
@@ -1567,6 +1579,8 @@ std::optional<Skate2OnlineChallenge> build_skate2_online_challenge(std::shared_p
         global.own[kLocation] = s3_entry(*location, global.cls, kLocation, "S3 global Location");
         if (const auto* image = s3_node(s3, source_global_class, s3_global, kFELargeImage, nullptr))
             global.own[kFELargeImage] = s3_entry(*image, global.cls, kFELargeImage, "S3 global FELargeImage");
+        if (const auto* rule = s3_node(s3, source_global_class, s3_global, kSetManualAndWalkAsConnector, nullptr))
+            global.own[kSetManualAndWalkAsConnector] = s3_entry(*rule, global.cls, kSetManualAndWalkAsConnector, "S3 global SetManualAndWalkAsConnector");
     }
 
     // 2. the challenge record.
@@ -1590,7 +1604,8 @@ std::optional<Skate2OnlineChallenge> build_skate2_online_challenge(std::shared_p
     for (const auto& f : graft->fields) {
         if (!f.source) continue;
         const auto [key, held] = *f.source;
-        const auto* v = held == Held::Global ? s3_node(s3, source_global_class, s3_global, key, nullptr) : s3_node(s3, local_class, s3_local, key, &framework);
+        const auto* v = held == Held::Global ? s3_node(s3, source_global_class, s3_global, key, nullptr)
+                                              : s3_node(s3, local_class, s3_local, key, held == Held::Inherited ? nullptr : &framework);
         if (v) nodes.emplace_back(f.target, s3_entry(*v, kChallenges, f.target, std::string(held == Held::Global ? "S3 global " : "S3 local ") + field_name(key)));
     }
     Record local;
@@ -1792,10 +1807,10 @@ std::vector<Skate2OnlineGame> skate2_online_games(const ChallengeDatabase& skate
         if (!type || type->raw.size() < 4) continue;
         Skate2OnlineGame g;
         g.game_type = static_cast<std::int32_t>(be32(type->raw, 0));
-        switch (g.game_type) { // GetNetChallengeType (53 as 9)
+        switch (g.game_type) { // GetNetChallengeType (53 as 9, 33 as 31)
         case 4: g.net_type = 5; break;
         case 53: g.net_type = 0; break;
-        case 31: g.net_type = 7; break;
+        case 31: case 33: g.net_type = 7; break;
         case 19: g.net_type = 6; break;
         default: continue;
         }
