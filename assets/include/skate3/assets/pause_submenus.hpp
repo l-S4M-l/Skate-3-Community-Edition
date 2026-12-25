@@ -628,7 +628,7 @@ protected:
     std::optional<AptValue> native(std::string_view object, std::string_view method, std::span<const AptValue> args) override;
 private:
     int index_ = 0;
-    int pending_moves_ = 0; // up / down taken during the intro, replayed to the movie's picker once it is up
+    int pending_moves_ = 0; // the way to default_option and up / down taken during the intro, replayed to the movie's picker once it is up
     bool shown_ = false;    // the first update ran the intro to IntroComplete
 };
 

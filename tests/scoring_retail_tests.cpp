@@ -4,6 +4,7 @@
 // Usage: skate3_scoring_retail_tests <data/big/db.big> <private/menu/tu3-mapped.bin>
 #include "../tools/deck_viewer/scoring_retail.hpp"
 
+#include <tuple>
 #include <cmath>
 #include <cstdio>
 
@@ -96,6 +97,10 @@ int main(int argc, char** argv) {
     CHECK(rs.catalog.info(132) && rs.catalog.info(132)->category == Category::metric);
     CHECK(rs.catalog.find("kickflip") == 96 && rs.catalog.find("tailmanual") == 3);
     CHECK(rs.catalog.find("KICKFLIP") == 96); // the graph skater publishes base-38 FastString names (upper case)
+    for (const auto& [set, count, last] : {std::tuple{PhysicsSet::skate2, 269, 268}, std::tuple{PhysicsSet::skate1, 139, 138}}) { // ==== skate 1 / 2 physics ==== the older tables are the start of this one
+        const auto older = viewer::load_scorable_catalog(image, set);
+        CHECK(older.loaded(set) && !older.loaded(PhysicsSet::skate3) && older.count() == count && older.info(last) && !older.info(last + 1));
+    }
     const auto* kf = rs.tricks.find("kickflip");
     CHECK(kf && kf->id == 96 && kf->base_score == 100);
     if (!kf) return 1;

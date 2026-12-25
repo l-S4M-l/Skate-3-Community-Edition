@@ -59,6 +59,8 @@ only a played demo freezes the save. That is left as it is (a follow-up, not thi
 - **Save**: on another set the career statistics, bail contacts, moved objects and challenge high scores (custom maps' too) are not
   written. Bail damage is still worked out: Hall of Meat scores with it. The save has one slot for each and it is the Skate 3 score.
 - **Career progress counts** on any set (Owned It / Killed It): it says the challenge was done, with no score in it.
+- **The score itself** is the set's own game's (rules, points, names: "Scoring" in `SKATE1_PHYSICS.md` and `SKATE2_PHYSICS.md`). The rules above
+  do not look at the points, so they hold with it. Online everybody has the host's set, so everybody scores by it; Party Play stays on Skate 3's.
 - The online server keeps no scores (`stats.rs` counts players and games), so nothing there needs keeping apart.
 
 ## Other skaters
@@ -93,6 +95,9 @@ Custom Physics' host option, but strict: **everyone in a session is on the host'
 Server side: branch `physics-set` of the Rust port's repository, two commits on `tournament` (7648a21) and the released 0.3.9 (d1e681a)
 merged in (944aa8c), worktree `.CLAUDE WORKSPACES\skate2-physics-set`. Local only, not pushed: the user decides what goes to Wispp. Until a server has it, online stays on
 Skate 3.
+
+The host's pop-up opens on the set in play. Until 2026-12-25 the lit row was the first one all the same (the movie's picker always starts there), so on Skate 2 one step down took
+Skate 2 again and A on the lit "Skate 3" did nothing; corrected in `ChoicePopup::on_open`, for Infinite Rounds, Round Lock and the game list's pop-up too (test in `mods_builtin`).
 
 Test aid: `SKATE3_ONLINE_TEST_PHYSICS_SET=<seconds>:<skate3|skate2|skate1>`, the host's pick that long into a game.
 

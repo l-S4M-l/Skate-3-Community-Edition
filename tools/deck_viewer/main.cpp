@@ -8255,9 +8255,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             return skate3::viewer::trick_pack::relabel(g_trick_packs,g_trick_pack_tag,c,std::move(label));};
         if(options.game_big_dir&&skate3::io::exists(*options.game_big_dir/"db.big")){
             const std::span<const std::uint8_t> image=session.retail_executable?std::span<const std::uint8_t>(*session.retail_executable):std::span<const std::uint8_t>{};
-            try{if(score_feed.load(*options.game_big_dir/"db.big",{},trick_feed.loaded()?&trick_feed:nullptr,image)){
+            try{ // ==== skate 1 / 2 physics ==== an older set scores by its own game's numbers and rules
+                const auto older=physics_set==PhysicsSet::skate3?nullptr:skate3::physics_data::load(physics_set,*options.game_big_dir/"db.big").values;
+                if(score_feed.load(*options.game_big_dir/"db.big",{},trick_feed.loaded()?&trick_feed:nullptr,image,physics_set,older.get())){
                     if(!score_trace.empty())score_feed.set_trace(score_trace);
-                    std::cout<<"SCORING TU3 ScoreModule port: tuning and tricks from "<<(*options.game_big_dir/"db.big").string()<<", scorable table from the TU3 image\n";}
+                    std::cout<<"SCORING TU3 ScoreModule port: tuning and tricks from "<<(*options.game_big_dir/"db.big").string()<<", scorable table from the TU3 image"
+                        <<(older?", scored by "+physics_choice::name(physics_set)+"'s numbers and rules":std::string())<<"\n";}
                 else std::cout<<"SCORING unavailable: "<<score_feed.why()<<"\n";}
             catch(const std::exception& e){std::cout<<"SCORING unavailable: "<<e.what()<<"\n";}
         }

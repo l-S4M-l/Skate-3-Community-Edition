@@ -549,6 +549,19 @@ int main() {
             push(assets::FeInput::back);
             steps(240);
             check(!host->active(), "B twice leaves the menu");
+            // a popup that starts on a later row (Host Actions' Physics, on the set in play): the movie's highlight starts there too
+            const auto picks = [&](std::vector<assets::FeInput> keys) {
+                int picked = -1;
+                host->show_park_popup("#Which?", {"#One", "#Two", "#Three"}, 1, [&](int i) { picked = i; });
+                steps(120);
+                for (const auto key : keys) push(key);
+                push(assets::FeInput::select);
+                steps(240);
+                return picked;
+            };
+            check(picks({}) == 1, "A at once takes the row a popup starts on");
+            check(picks({assets::FeInput::down}) == 2, "down goes on from that row");
+            check(picks({assets::FeInput::up}) == 0, "and up from it");
             host->reel_demos_folder = nullptr;
             host->reel_open = nullptr;
             std::filesystem::remove_all(folder, folder_error);

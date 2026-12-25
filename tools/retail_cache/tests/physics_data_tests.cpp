@@ -86,9 +86,9 @@ template <class Pick> std::string dump(const AttribDatabase& db, Pick pick) {
     return out.str();
 }
 bool skating(const std::string& cls) {
-    for (const char* p : {"physics", "anim", "ballspring", "inputlistener", "recognizer", "skater_breadcrumbs", "slowmotion_controller", "state_controller"})
+    for (const char* p : {"physics", "anim", "ballspring", "inputlistener", "recognizer", "skater_breadcrumbs", "slowmotion_controller", "state_controller", "scoring2_"})
         if (cls.starts_with(p)) return true;
-    return false;
+    return cls == "scoring_trick";
 }
 
 void answers(const fs::path& scratch, const std::optional<fs::path>& two, const std::optional<fs::path>& one) {

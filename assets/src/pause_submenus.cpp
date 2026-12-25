@@ -2162,7 +2162,7 @@ std::optional<AptValue> TextEntryPopup::native(std::string_view object, std::str
 ChoicePopup::ChoicePopup(std::shared_ptr<const AptMovieContext> movie) : RetailScreen(std::move(movie), "Popup", {"Popup"}) { waits_for_intro_ = false; }
 void ChoicePopup::on_open() {
     index_ = std::clamp(default_option, 0, std::max(0, static_cast<int>(options.size()) - 1));
-    pending_moves_ = 0;
+    pending_moves_ = index_; // the movie's picker always starts on its first row: moved to ours in update, or the next key would count from there
     shown_ = false;
     queue_state(0);
     if (auto* p = player()) p->root().set_visible(true); // ScreenManager.ShowScreen(id, 'true'), as TextEntryPopup
