@@ -207,6 +207,16 @@ if(WIN32 AND SKATE3_BUILD_DECK_VIEWER) # skate3_modding is built with the deck v
   if(SKATE3_HAVE_GAME_FILES)
     add_test(NAME ink_menu COMMAND skate3_ink_menu_tests)
   endif()
+  # The live builder with them on Skate 3's own parts: moves painted in place, against whole builds
+  add_executable(skate3_ink_live_tests ink_live_tests.cpp)
+  target_link_libraries(skate3_ink_live_tests PRIVATE skate3_modding skate3_assets skate3_debug_viewer skate3_replay_editor Xinput winmm)
+  target_compile_definitions(skate3_ink_live_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+  if(MSVC)
+    target_compile_options(skate3_ink_live_tests PRIVATE /bigobj)
+  endif()
+  if(SKATE3_HAVE_GAME_FILES)
+    add_test(NAME ink_live COMMAND skate3_ink_live_tests)
+  endif()
 endif()
 # RenderWare Audio Core and the EA middleware on it: a C++ port of Wispp's skate2-audio (research/AUDIO_CORE_PORT.md).
 # Each test runs its port-side checks without data; the retail-data checks take the game files as arguments.
