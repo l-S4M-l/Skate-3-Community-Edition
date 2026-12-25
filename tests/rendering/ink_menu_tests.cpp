@@ -268,8 +268,8 @@ int main() try {
         const Record was = r;
         for (const bool gloves : {false, true}) {
             r = was;
-            const std::vector<int> on = gloves ? std::vector<int>{wrists[1]} : std::vector<int>{};
-            r.set_worn(wrist_item, on);
+            const std::vector<int> came_with = gloves ? std::vector<int>{wrists[1]} : std::vector<int>{};
+            r.set_worn(wrist_item, came_with);
             r.installed[outer_torso] = skin;
             r.topless = true;
             open();
@@ -281,13 +281,13 @@ int main() try {
             check(menu() == adjust && r.topless && r.worn(wrist_item).empty() && !fe.shirt_hidden, "the left hand");
             const auto revision = cas.revision;
             press(FeInput::option);
-            check(r.worn(wrist_item) == on && r.topless && r.installed[outer_torso] == skin && (gloves || cas.revision == revision), gloves ? "X: the gloves on, still no top" : "nothing to put on: X does nothing");
+            check(r.worn(wrist_item) == came_with && r.topless && r.installed[outer_torso] == skin && (gloves || cas.revision == revision), gloves ? "X: the gloves on, still no top" : "nothing to put on: X does nothing");
             press(FeInput::option);
             check(r.worn(wrist_item).empty() && r.topless, "X again");
             turn(1.f, 0, 80);
             check(cas.rotation > 3.f, "the left hand turns all the way round");
             for (int i = 0; i < 5 && menu() != body_mods; ++i) press(FeInput::back);
-            check(r.worn(wrist_item) == on && r.topless && r.installed[outer_torso] == skin, "out again as they came in");
+            check(r.worn(wrist_item) == came_with && r.topless && r.installed[outer_torso] == skin, "out again as they came in");
         }
         r = was;
         open();
