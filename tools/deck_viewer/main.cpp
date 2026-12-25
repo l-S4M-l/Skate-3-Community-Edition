@@ -9304,7 +9304,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     [&trajectory_world](const rf::V4& low,const rf::V4& high){return trajectory_world->within(low,high,64);},
                     [&grind](const rf::V4& low,const rf::V4& high){std::vector<std::array<rf::V4,2>> out;if(!grind)return out;const auto& g=grind->provider();
                         for(const std::size_t i:g.query({low[0],low[1],low[2]},{high[0],high[1],high[2]})){const auto& e=g.primitives()[i];out.push_back({e.start,e.end});}
-                        return out;}},{line,line}});}
+                        return out;}},{line,line},
+                    [&trajectory_world](const rf::trajectory::Trajectory& path,float radius){return trajectory_world->query({path,radius,0.25f,0.25f});}});} // S2 82BE7798
             const auto& m=offboard->settings.metrics;
             std::cout<<"OFFBOARD owner: Biped controller (clip speeds walk/run/sprint "<<(m[0]?m[0]->speed():0.f)<<'/'<<(m[1]?m[1]->speed():0.f)<<'/'<<(m[2]?m[2]->speed():0.f)
                      <<" m/s), contact toolkit + Ground geometry over "<<offboard->world->triangles().size()<<" static triangles, SkateboardController (MaxDistance "
@@ -9694,6 +9695,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             fr.gravity_y_2648=realistic_gravity_y(); // ==== Realistic Mod ==== (TU3: the typed word) // Processed2648 reset value
             fr.state_timer_2664=state_timer_1344;
             fr.skate1=graph&&graph->collections().physics_set()==PhysicsSet::skate1; // ==== skate 1 / 2 physics ====
+            if(offboard&&offboard->skate2){fr.skate2=true;fr.mount=obo::skate2_mount(*offboard,offboard_p);}
             return fr;
         };
         // air_phase/input.rs launch_info(): GetLaunchInfo for this tick.
@@ -11464,7 +11466,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(offboard&&offboard->skate2)obo::skate2_mask(state,offboard_p,si.processed.flags_2476); // ==== skate 1 / 2 physics ====
             PS requested=selector.calculate(state,si);
             if(offboard&&offboard->skate2&&is_offboard(state)){ // ==== skate 1 / 2 physics ==== 500 and 504 are one state here
-                const auto next=obo::skate2_choice(*offboard,offboard_p,state,requested);requested=next.state;
+                const auto next=obo::skate2_choice(*offboard,offboard_p,state);requested=next.state;
                 if(requested==state&&state==PS::BipedGround&&next.within!=offboard->skate2->state){
                     std::cout<<"STATE tick "<<lab.ticks()<<": Skate 2 "<<offboard->skate2->state<<" -> "<<next.within<<" | "<<out.tree<<'\n';
                     state_timer_1344=0.f;offboard_p.state_timer_2664=0.f;post.state_frames_1304=100;
@@ -12147,6 +12149,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(wipeout)wipeout_drive_frames=offboard->drive_frames;
                     profile_biped.reset();profile_biped.emplace(skate3::viewer::frame_profile::go_biped_finish);
                     obo::finish_ground(*offboard,c,u.animation_frame);
+                    if(offboard->skate2&&offboard->skate2->steers>0.f){ // ==== skate 1 / 2 physics ==== a leap of the walk looks for the deck as the air does
+                        if(demo_options_unknown()&&obo::magnet_decides(*offboard,c))demo_option_acted[replay::demo::mod_option::no_magnetism]=demo_tick;
+                        obo::finish_air(*offboard,c,(tick_options&replay::demo::mod_option::no_magnetism)!=0);}
                     profile_biped.reset();
                     biped_call=u.reckoning;
                     if(graph)graph->set_skeleton_root(roots.animation_to_world);
@@ -12206,6 +12211,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             std::cout<<"OFFBOARD tick "<<lab.ticks()<<" state 503 pos "<<u.landing.position[0]<<','<<u.landing.position[1]<<','<<u.landing.position[2]
                                      <<" time_to_land "<<ls.time_to_land<<" near "<<ls.near_deck<<" hippy "<<ls.hippy<<" can_land "<<u.landing.can_land
                                      <<" valid "<<u.landing.trajectory_valid<<(u.applied_board?" apply_board":"")<<" | "<<out.state<<'\n';}
+                        else if(offboard->skate2){const auto& a=offboard->skate2->air; // ==== skate 1 / 2 physics ====
+                            std::cout<<"OFFBOARD tick "<<lab.ticks()<<" state 502 pos "<<a.body[0]<<','<<a.body[1]<<','<<a.body[2]<<" time_to_land "<<a.now.time_to_land
+                                     <<" lands "<<a.now.lands<<" landed "<<a.landed<<" off "<<a.off<<" turn "<<a.turn<<" falls "<<a.falls<<" deck "<<offboard->landing.fill().can_land_316
+                                     <<" height "<<offboard->skate2->feet.height<<(u.applied_board?" apply_board":"")<<" | "<<out.state<<'\n';}
                         else{const auto& as=offboard->biped_air.state;
                             std::cout<<"OFFBOARD tick "<<lab.ticks()<<" state 501 pos "<<as.result.position_272[0]<<','<<as.result.position_272[1]<<','<<as.result.position_272[2]
                                      <<" remaining "<<as.time_remaining_444<<" valid "<<as.result.valid_404<<" 448 "<<offboard->fields.state_448
@@ -13970,7 +13979,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         const obo::ob::ground_lifecycle::CollisionInput collision{frame,offboard->root_velocity,o.feedback.flags.group_8,o.feedback.maximum_group_8_force};
                         obo::ob::ground_lifecycle::PostInput pi{collision,wipeout_p.flags_2484,wipeout_p.com_velocity_608,o.collision_extra_errors[0],
                                                                 o.collision_extra_errors[1],offboard->contact.kind_164};
-                        if(offboard->skate2)obo::post_skate2(*offboard,o.requests,collision); // ==== skate 1 / 2 physics ====
+                        if(offboard->skate2)obo::post_skate2(*offboard,offboard_p,o.requests,collision); // ==== skate 1 / 2 physics ====
                         else obo::ob::ground_lifecycle::post_physics(offboard->ground,o.requests,offboard->collision_settings,pi);
                     }
                     break;

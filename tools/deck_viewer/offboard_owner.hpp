@@ -309,6 +309,11 @@ inline CollisionPolicy driven_policy(std::uint32_t mode) {
 }
 // ==== skate 1 / 2 physics ==== S2 82997D28: the capsule round his middle is what meets walls, there are no two extra ones.
 inline CollisionPolicy skate2_policy(std::uint32_t mode) {
+    if (mode == 4) { // 82BA8CEC, in the air: as on foot, but his own board can hit him
+        CollisionPolicy out;
+        out.assembly_group = 6;
+        return out;
+    }
     CollisionPolicy out = driven_policy(mode);
     if (out.enabled) {
         (*out.enabled)[0] = true;
@@ -708,7 +713,7 @@ inline void enter_ground(Owner& o, Context& c) {
 }
 // biped_ground.rs exit 82D30CC0.
 inline void exit_ground(Owner& o) {
-    if (o.skate2) o.skate2->state = 0; // ==== skate 1 / 2 physics ====
+    if (o.skate2) o.skate2->leave(); // ==== skate 1 / 2 physics ====
     o.toolkit.reset_history();
     o.geometry.reset();
 }
@@ -989,7 +994,7 @@ inline void finish_ground(Owner& o, Context& c, const Frame& animation_frame) {
     {const ::skate3::viewer::frame_profile::Scope profile_geometry(::skate3::viewer::frame_profile::fg_geometry);o.geometry.submit(*o.world, o.ground.frame_80, result.velocity, query_context(p), p.flags_2488);}
 }
 
-// ==== skate 1 / 2 physics ==== Skate 2's 500 and 504 (skate2_offboard_owner.hpp) on CE's skater.
+// ==== skate 1 / 2 physics ==== Skate 2's 500, 504 and 502 (skate2_offboard_owner.hpp) on CE's skater.
 inline skate2_offboard::Tick skate2_tick(const Owner& o, const Context& c) {
     const auto& p = c.p;
     skate2_offboard::Tick t{*c.roots, c.foot_ik->state};
@@ -1009,18 +1014,33 @@ inline skate2_offboard::Tick skate2_tick(const Owner& o, const Context& c) {
     t.mounting = (p.flags_2480 & 0x80000u) != 0;
     t.steered = p.attributes.steered;
     t.hold = {(p.flags_2480 & 0x40u) != 0, (p.flags_2480 & 0x20u) != 0};
+    t.gravity = {o.gravity.x, o.gravity.y, o.gravity.z, 0.f};
+    if (c.parts) t.hips_up = rf::compose_affine(c.roots->animation_to_world, frame_of((*c.parts)[23]))[1];
+    t.dt = p.timestep_2604;
+    t.jumps = (p.flags_2476 & 0x4'0000u) != 0;
+    t.runs_out = (p.flags_2480 & 0x80u) != 0 && p.category_2516 != 200 && p.state_2504 != 503;
+    t.reverting = (p.attributes.packet_flags_10932 & 0x1000'0000u) != 0;
     return t;
 }
+// Skate 2's number for the state the skater came from; CE's numbers are Skate 3's, and 500 and 504 are one there.
+inline std::uint32_t skate2_before(const Owner& o, const Processed& p) {
+    if (o.skate2->state != 0) return o.skate2->state;
+    switch (p.state_2504) {
+    case 500: return o.skate2->left;
+    case 501: return 502;
+    case 502: return 501;
+    case 503: return 505;
+    default: return p.state_2504;
+    }
+}
 inline void enter_skate2(Owner& o, Context& c, std::uint32_t next) {
-    const std::uint32_t old = c.p.state_2504; // CE's numbers for the states are Skate 3's
-    const std::uint32_t before = o.skate2->state != 0 ? o.skate2->state : old == 501u ? 502u : old == 502u ? 501u : old == 503u ? 505u : old;
     auto t = skate2_tick(o, c);
     if (c.manual_offboard_return) { t.velocity = {}; o.reset_pose_pending = true; } // as enter_ground
-    o.skate2->enter(next, before, t);
+    o.skate2->enter(next, skate2_before(o, c.p), t);
     o.ground = ob::ground_entry::State{};
     o.ground.frame_80 = c.p.effective_192;
-    request_collision(o, c, 4);
-    ++o.enters;
+    request_collision(o, c, next == 502 ? 5 : 4);
+    ++(next == 502 ? o.air_enters : o.enters);
 }
 template <class ApplyBoard>
 GroundUpdate update_skate2(Owner& o, Context& c, std::uint32_t& flags_2468, ApplyBoard&& apply_board) {
@@ -1051,8 +1071,6 @@ GroundUpdate update_skate2(Owner& o, Context& c, std::uint32_t& flags_2468, Appl
     if ((p.flags_2480 & 0x8000u) != 0) out.applied_board = apply_board(out.target);
     root_derivative(o, world, p.timestep_2604);
     o.next_trajectory = ob::IDENTITY;
-    // shortcut: Skate 3's air takes over from its own controller, until Skate 2's (step 4) is in
-    o.controller.place({o.ground.frame_80, skate2_ground::flat(p.velocity_608), p.position_592, p.state_2508, p.state_2504, p.effective_192});
     out.reckoning.up = {0.f, 1.f, 0.f, 0.f}; // 82BA43F0
     out.reckoning.forward = world[2];
     out.reckoning.blend = 0.5f;
@@ -1060,12 +1078,11 @@ GroundUpdate update_skate2(Owner& o, Context& c, std::uint32_t& flags_2468, Appl
     out.reckoning.physical_body_spin = p.physical_body_spin_2812;
     return out;
 }
-// The state after this one as Skate 2's selector has it (82BA2178), for the off-board states; `requested`: what Skate 3's makes of
-// the same tick. `within`: 500 and 504, CE's one BipedGround.
+// The state after this one as Skate 2's selector has it (82BA2178), for the off-board states. `within`: 500 and 504, CE's one
+// BipedGround.
 struct Skate2Choice { rf::PhysicalStateId state; std::uint32_t within{}; };
-inline Skate2Choice skate2_choice(const Owner& o, const Processed& p, rf::PhysicalStateId state, rf::PhysicalStateId requested) {
+inline Skate2Choice skate2_choice(const Owner& o, const Processed& p, rf::PhysicalStateId state) {
     using S = rf::PhysicalStateId;
-    if (state == S::LandingOnDeck) return {requested, 500}; // shortcut: Skate 3's until Skate 2's own (step 4)
     skate2_ground::Wishes w;
     w.wipes_out = (p.flags_2468 & 0x4'0000u) != 0;
     w.lost = o.skate2->body.lost;
@@ -1075,8 +1092,9 @@ inline Skate2Choice skate2_choice(const Owner& o, const Processed& p, rf::Physic
     w.air = (p.flags_2476 & 0x80u) != 0;
     w.on_deck = (p.flags_2480 & 0x10u) != 0;
     w.holds_board = (p.flags_2480 & 0x8000u) != 0;
-    w.may_mount = true; // shortcut: Skate 2's own landing on the board (step 4) says when he may not
-    const std::uint32_t now = state == S::BipedAir ? 502 : state == S::OffBoardPushing ? 501 : o.skate2->state;
+    w.may_mount = (p.flags_2484 & 0x80'0000u) == 0;
+    w.landed = (p.flags_2476 & 0x1'0000u) != 0;
+    const std::uint32_t now = state == S::BipedAir ? 502 : state == S::OffBoardPushing ? 501 : state == S::LandingOnDeck ? 505 : o.skate2->state;
     const std::uint32_t next = skate2_ground::next_state(now, w);
     switch (next) {
     case 100: return {S::PhysicsGround};
@@ -1088,6 +1106,12 @@ inline Skate2Choice skate2_choice(const Owner& o, const Processed& p, rf::Physic
     default: return {S::BipedGround, next};
     }
 }
+// How fast a run on to the board starts the air (S2 82B5B250), if this is one.
+inline std::optional<Vector> skate2_mount(const Owner& o, const Processed& p) {
+    const auto& a = p.attributes;
+    if (!a.run_mount && !a.sprint_mount) return std::nullopt;
+    return rf::skate2_air::mount_velocity(a.run_mount ? o.skate2->settings.run_mount : o.skate2->settings.sprint_mount, p.velocity_608, p.effective_192);
+}
 // The wishes of the graph the states on the board do not hear (82BA2178): 200 and the grinds leave for the air only, 103 does not
 // walk off, 201 looks at the feet before the air.
 inline void skate2_mask(rf::PhysicalStateId state, const Processed& p, std::uint32_t& flags_2476) {
@@ -1096,8 +1120,9 @@ inline void skate2_mask(rf::PhysicalStateId state, const Processed& p, std::uint
     if (state == S::KnownAir && (flags_2476 & 0x8000u) != 0) flags_2476 &= ~0x80u;
 }
 // 82BA7478 with 82B68428 (standing) and 82B68DA0 (walking): what makes him fall on foot.
-inline void post_skate2(Owner& o, rf::wipeout::Requests& requests, const ob::ground_lifecycle::CollisionInput& collision) {
+inline void post_skate2(Owner& o, const Processed& p, rf::wipeout::Requests& requests, const ob::ground_lifecycle::CollisionInput& collision) {
     const auto& own = *o.skate2;
+    if (own.state == 504) o.landing.post_physics(landing_sources(p));
     ob::ground_lifecycle::check_collision(requests, o.collision_settings, collision);
     if (own.state == 500 && own.feet.falls) requests.request(25, 0.f);
     if (own.too_fast()) requests.request(23, 0.f);
@@ -1136,6 +1161,7 @@ inline void consume_selector(Owner& o, const Processed& retained) {
 // selector's validity (+8497), time (+8392) and launch velocity (+8160) go to OffBoard 331 / 120 / 128. Its 240 / 156 (apex) are
 // written too in the original; no viewer consumer reads them before the next Fill.
 inline void publish_selector(const Owner& o, graph_skater::OffboardPublication& out) {
+    if (o.skate2) return; // ==== skate 1 / 2 physics ==== its air looks for its path itself
     const auto& core = o.selector.core;
     out.trajectory_valid_331 = core.just_changed_8497;
     out.trajectory_time_120 = core.sampling.selection.scalar_8392;
@@ -1145,7 +1171,7 @@ inline void publish_selector(const Owner& o, graph_skater::OffboardPublication& 
 // selector from the CURRENT state (82D7BA78 with 1, 82D6CA58). 82DB3C78 completes it at the next tick's start, so the MotionGraph can
 // pick Dismount.Air.Jumpout (OBTrajTime above 0.32 s) over Dismount.Ground.Runout, and a BipedAir entered then takes it over.
 inline void launch_runout(Owner& o, const Processed& p) {
-    if (p.state_2508 == 500u || p.state_2508 == 501u) return;
+    if (o.skate2 || p.state_2508 == 500u || p.state_2508 == 501u) return; // (==== skate 1 / 2 physics ==== its air looks for its path itself)
     ob::air_launch::Packet packet = ob::air_launch::Packet::initialized(0.f);
     ob::air_launch::produce(packet, o.controller.state, o.settings.controller.movement_velocity.turn_vs_speed, o.settings.air_launch,
                             launch_processed(p, p.grind_1120), true);
@@ -1157,6 +1183,10 @@ inline void launch_runout(Owner& o, const Processed& p) {
 // only selects the skeleton collision policy, which no other enter step reads.
 inline void enter_air(Owner& o, Context& c) {
     const auto& p = c.p;
+    if (o.skate2) { // ==== skate 1 / 2 physics ==== S2 82B6C9D0
+        o.landing.reset();
+        return enter_skate2(o, c, 502);
+    }
     ob::biped_air::recovered::EnterInput entry;
     entry.animation_frame = ob::biped_air_game::effective_frame(c.roots->animation_to_world, p.flags_2476); // 82BE3650
     entry.body_position_15872 = o.com_lift.com_frame[3];
@@ -1178,7 +1208,10 @@ inline void enter_air(Owner& o, Context& c) {
                               o.settings.controller.movement_velocity.turn_vs_speed, o.settings.air_launch, src);
     ++o.air_enters;
 }
-inline void exit_air(Owner& o) { ob::biped_air_game::exit(o.biped_air, o.selector); }
+inline void exit_air(Owner& o) {
+    if (o.skate2) return o.skate2->leave(); // ==== skate 1 / 2 physics ====
+    ob::biped_air_game::exit(o.biped_air, o.selector);
+}
 
 // What a 501 / 503 skeleton update hands back to main.cpp (it then runs GeneralUpdate's IK / drives /
 // targets, the finish and the reckoning call).
@@ -1191,14 +1224,42 @@ struct AirUpdate {
     ob::landing_deck::UpdateOutput landing{};
     ob::landing_on_deck::AdvanceSources advance{};
 };
-inline graph_skater::BipedReckoningCall reckoning_call(const Frame& root, const Processed& p, std::uint32_t flags_2468) {
+inline graph_skater::BipedReckoningCall reckoning_call(const Frame& root, const Processed& p, std::uint32_t flags_2468, bool skate2 = false) {
     graph_skater::BipedReckoningCall r;
-    r.up = root[1];
+    r.up = skate2 ? Vector{0.f, 1.f, 0.f, 0.f} : root[1]; // (==== skate 1 / 2 physics ==== S2 829936B8)
     r.forward = p.toolkit_deck_64[2]; // the actual processed board forward 96 (toolkit deck[2]), NOT 224
     r.blend = 0.5f;
     r.reverse_stance = (flags_2468 & 0x0010'0000u) != 0;
     r.physical_body_spin = p.physical_body_spin_2812;
     return r;
+}
+// 82BDE428 (S2 829936B8): the skate root and the COM lift (physical COM, 0) on the OLD root, the trajectory reset, the new root with
+// the body's middle at `position`, the target from drive frame 0, and apply_board while 2480 bit 15; the AirDismounting revert (packet
+// 10932 bit 28, frames AnimOut 10800) is passed when the motion graph's AirDismounting operation (82BB93E0 / 82BB94C0) raises it;
+// AnimOut 10880 (Processed880.y, the skate-root ground clamp under 2480 bit 0) is only reset by the reference (0).
+template <class ApplyBoard>
+void place_body(Owner& o, Context& c, AirUpdate& out, std::uint32_t& flags_2468, ApplyBoard&& apply_board, const Vector& position, float turn,
+                bool upright = true) {
+    const auto& p = c.p;
+    auto& roots = *c.roots;
+    const Vector physical_com = wipeout_owner::vec_of(c.actor->com.centre_of_mass); // Skeleton record / board_frames COM 16144
+    o.com_lift.update(roots.animation_to_world, physical_com, 0.f);                // update_com_lift(OLD root, centre_of_mass, 0)
+    o.next_trajectory = ob::IDENTITY;                                               // motion.trajectory = IDENTITY
+    const auto placement = ob::landing_on_deck::skeleton_prepare(o.landing_runtime.root_settings, turn, roots, position, physical_com,
+                                                                 p.animation_com_10960, p.flags_2476,
+                                                                 o.skate2 ? o.skate2->body.on_step ? 1u : 0u : p.flags_2480, // (==== skate 1 / 2 physics ====)
+                                                                 o.skate2 ? o.skate2->body.step[1] : 0.f,
+                                                                 (p.attributes.packet_flags_10932 & 0x1000'0000u) != 0u
+                                                                     ? std::optional<std::uint32_t>(static_cast<std::uint32_t>(p.attributes.air_dismount_revert_frames_10800))
+                                                                     : std::nullopt,
+                                                                 o.drive_frames[0], flags_2468, upright);
+    out.skate_root = placement.skate_root;
+    out.target = placement.target;
+    o.animation_target = placement.target;
+    if ((p.flags_2480 & 0x8000u) != 0) out.applied_board = apply_board(placement.target);
+    root_derivative(o, roots.animation_to_world, p.timestep_2604);
+    out.reckoning = reckoning_call(roots.animation_to_world, p, flags_2468, o.skate2 != nullptr);
+    o.next_trajectory = ob::IDENTITY; // finish_ground 82BDF778
 }
 // biped_air/update.rs 82D2EF38 up to and including the numerical skeleton 82BDDD70 (offboard/skeleton_air.rs):
 // request 7 / 4, update_begin (frame, air feet, animation adjustment, sample, orientation, collision
@@ -1208,6 +1269,15 @@ inline graph_skater::BipedReckoningCall reckoning_call(const Frame& root, const 
 template <class ApplyBoard>
 AirUpdate update_air(Owner& o, Context& c, std::uint32_t& flags_2468, ApplyBoard&& apply_board) {
     const auto& p = c.p;
+    if (o.skate2) { // ==== skate 1 / 2 physics ==== S2 82B6CE38
+        AirUpdate out;
+        if ((p.flags_2480 & 0x100u) != 0) enter_pushing(o, c); // KickoutDismount: he lets go of the board
+        o.skate2->update(skate2_tick(o, c));
+        const auto& air = o.skate2->air;
+        place_body(o, c, out, flags_2468, apply_board, air.body, air.turn, !air.falls);
+        ++o.air_updates;
+        return out;
+    }
     const auto& a = p.attributes;
     request_collision(o, c, (p.flags_2484 & 2u) != 0 ? 7u : 4u);
     ob::biped_air_game::UpdateSources src;
@@ -1250,6 +1320,7 @@ inline void finish_air(Owner& o, Context& c, bool require_deck_intercept = false
     const auto& p = c.p;
     auto landing = landing_sources(p);
     landing.require_deck_intercept = require_deck_intercept;
+    if (o.skate2) return o.landing.assist(ob::contact_toolkit::StaticScene(*o.world), landing, o.skate2->steers); // ==== skate 1 / 2 physics ====
     ob::biped_air_game::update_finish(o.biped_air, o.controller.state, o.landing, ob::contact_toolkit::StaticScene(*o.world), landing,
                                       p.attributes.cadence_end_percent_2900, p.state_timer_2664);
 }
@@ -1259,7 +1330,8 @@ inline bool magnet_decides(const Owner& o, const Context& c) {
         auto manager = o.landing;
         auto landing = landing_sources(c.p);
         landing.require_deck_intercept = require_deck_intercept;
-        manager.assist(ob::contact_toolkit::StaticScene(*o.world), landing, ob::biped_air::recovered::State::landing_assist_limit(c.p.state_timer_2664));
+        manager.assist(ob::contact_toolkit::StaticScene(*o.world), landing,
+                       o.skate2 ? o.skate2->steers : ob::biped_air::recovered::State::landing_assist_limit(c.p.state_timer_2664));
         return manager.fill().can_land_316;
     };
     return caught(true) != caught(false);
@@ -1270,6 +1342,16 @@ inline void post_air(Owner& o, Context& c, const rf::wipeout::Frame* frame, cons
     const auto& p = c.p;
     if (!frame || !mode || !c.wipeout) {
         o.landing.post_physics(landing_sources(p));
+        return;
+    }
+    if (o.skate2) { // ==== skate 1 / 2 physics ==== S2 82B6D420
+        o.landing.post_physics(landing_sources(p));
+        auto& requests = c.wipeout->requests;
+        if (p.state_timer_2664 > 0.1f && p.wheel_count_2556 > 0 && c.wipeout->foot_hit_board) requests.request(29, 0.f);
+        if (o.skate2->air.falls) requests.request(27, 0.f);
+        auto always = *mode;
+        always.check_squash = true;
+        ob::biped_air::recovered::post::checks::offboard_air(requests, o.biped_air.checks, always, *frame, o.root_velocity);
         return;
     }
     const ob::biped_air::recovered::post::PostInput in{p.flags_2484, p.state_timer_2664, p.effective_192[2], p.effective_192[0],
@@ -1300,7 +1382,12 @@ inline ob::landing_on_deck::EnterSources landing_enter_sources(const Context& c)
 // (disable animation, standard board, volumes). Returns the hippy wobble to trigger.
 inline std::optional<ob::landing_on_deck::Wobble> enter_landing(Owner& o, Context& c) {
     request_collision(o, c, 6);
-    const auto src = landing_enter_sources(c);
+    auto src = landing_enter_sources(c);
+    if (o.skate2) { // ==== skate 1 / 2 physics ==== S2 82B73150: the path on to the deck is kept from the leap and the air only
+        const auto before = skate2_before(o, c.p);
+        src.category_2516 = before == 504 || before == 502 ? 500 : 0;
+        o.skate2->state = 505;
+    }
     const auto wobble = ob::landing_on_deck::enter(o.landing_runtime, o.landing.manager, c.foot_ik->state, src);
     LabBoard board{*c.lab};
     auto e = effects(o, c, board);
@@ -1310,13 +1397,12 @@ inline std::optional<ob::landing_on_deck::Wobble> enter_landing(Owner& o, Contex
     ++o.landing_enters;
     return wobble;
 }
-inline void exit_landing(Owner& o) { ob::landing_on_deck::exit(o.landing); }
+inline void exit_landing(Owner& o) {
+    if (o.skate2) o.skate2->leave(); // ==== skate 1 / 2 physics ====
+    ob::landing_on_deck::exit(o.landing);
+}
 // advance 82D4D838.. through the numerical skeleton 82BDE428 (landing_on_deck/skeleton.rs): the manager
-// update and align, then the skate root and COM lift (physical COM, 0) on the OLD root, the trajectory
-// reset, the new root from the manager position and the applied spin, the target from drive frame 0, and
-// apply_board while 2480 bit 15; the AirDismounting revert (packet 10932 bit 28, frames AnimOut 10800) is passed
-// when the motion graph's AirDismounting operation (82BB93E0 / 82BB94C0) raises it; AnimOut 10880
-// (Processed880.y, the skate-root ground clamp under 2480 bit 0) is only reset by the reference (0).
+// update and align, then place_body from the manager position and the applied spin.
 template <class ApplyBoard>
 AirUpdate update_landing(Owner& o, Context& c, std::uint32_t& flags_2468, ApplyBoard&& apply_board) {
     const auto& p = c.p;
@@ -1331,23 +1417,7 @@ AirUpdate update_landing(Owner& o, Context& c, std::uint32_t& flags_2468, ApplyB
     s.flags_2476 = p.flags_2476;
     s.flags_2484 = p.flags_2484;
     out.landing = ob::landing_on_deck::advance_begin(o.landing_runtime, o.landing, ob::contact_toolkit::StaticScene(*o.world), s);
-    auto& roots = *c.roots;
-    const Vector physical_com = wipeout_owner::vec_of(c.actor->com.centre_of_mass); // Skeleton record / board_frames COM 16144
-    o.com_lift.update(roots.animation_to_world, physical_com, 0.f);                // update_com_lift(OLD root, centre_of_mass, 0)
-    o.next_trajectory = ob::IDENTITY;                                               // motion.trajectory = IDENTITY
-    const auto placement = ob::landing_on_deck::skeleton_prepare(o.landing_runtime, roots, out.landing.position, physical_com, p.animation_com_10960,
-                                                                 p.flags_2476, p.flags_2480, 0.f,
-                                                                 (p.attributes.packet_flags_10932 & 0x1000'0000u) != 0u
-                                                                     ? std::optional<std::uint32_t>(static_cast<std::uint32_t>(p.attributes.air_dismount_revert_frames_10800))
-                                                                     : std::nullopt,
-                                                                 o.drive_frames[0], flags_2468);
-    out.skate_root = placement.skate_root;
-    out.target = placement.target;
-    o.animation_target = placement.target;
-    if ((p.flags_2480 & 0x8000u) != 0) out.applied_board = apply_board(placement.target);
-    root_derivative(o, roots.animation_to_world, p.timestep_2604);
-    out.reckoning = reckoning_call(roots.animation_to_world, p, flags_2468);
-    o.next_trajectory = ob::IDENTITY; // finish_ground 82BDF778
+    place_body(o, c, out, flags_2468, apply_board, out.landing.position, o.landing_runtime.state.applied_spin);
     ++o.landing_updates;
     return out;
 }
@@ -1414,10 +1484,16 @@ inline graph_skater::OffboardPublication publish(Owner& o, Context& c, rf::Physi
         ob::air_feet::publish(o.feet, feet);
         out.flags_306_307 = {feet.flags_306_307[0] != 0, feet.flags_306_307[1] != 0};
     }
+    if (o.skate2) { // ==== skate 1 / 2 physics ====
+        out.vector_64 = c.p.velocity_608;
+        if ((c.p.flags_2480 & 0x8'8000u) == 0x8'8000u) // 823948F8 (S3 82DB7728, not in CE): he gets on with the board in his hand; is it where the clip has it?
+            out.flag_314 = !rf::skate2_air::board_in_place(rf::compose_affine(c.roots->animation_to_world, o.drive_frames[0]), toolkit_deck(*c.lab),
+                                                       state == rf::PhysicalStateId::BipedAir);
+    }
     if (o.skate2 && state == rf::PhysicalStateId::BipedGround) { // ==== skate 1 / 2 physics ==== 82B684D8, 82B68E08
         out.flag_304 = o.ground.flags_144_to_150[0] != 0;
         out.flags_306_307 = o.skate2->feet_down();
-        out.vector_64 = c.p.velocity_608;
+        out.flag_316 = o.skate2->state == 504 && o.landing.fill().can_land_316;
     } else if (state == rf::PhysicalStateId::BipedGround) {
         if (!o.result) throw std::runtime_error("Ground Fill requires completed Ground motion");
         if (!o.geometry_adjustment) throw std::runtime_error("Ground Fill requires this tick's real geometry consumption");
@@ -1455,7 +1531,14 @@ inline graph_skater::OffboardPublication publish(Owner& o, Context& c, rf::Physi
     // Fill 82D4DFC8: only the fields each Fill writes (the rest keep the ProcessOutput reset, all zero for
     // OffBoard). The vectors 160..240 / scalars 152..156, the Ground 312 / 322 / 323 and the collision 48 /
     // 3482 writes are computed but read by no viewer consumer (==== surfaces ====: 144 / 148 / 306 / 307 feed 82DB8120).
-    if (state == rf::PhysicalStateId::BipedAir || state == rf::PhysicalStateId::LandingOnDeck) {
+    if (o.skate2 && state == rf::PhysicalStateId::BipedAir) { // ==== skate 1 / 2 physics ==== 82B6D4E0
+        const auto& air = o.skate2->air;
+        out.scalar_32 = air.now.time_to_land;
+        out.flag_316 = o.landing.fill().can_land_316;
+        out.flag_320 = air.stands_after();
+        out.trajectory_valid_331 = air.path.known;
+        out.flags_306_307 = o.skate2->feet_down();
+    } else if (state == rf::PhysicalStateId::BipedAir || state == rf::PhysicalStateId::LandingOnDeck) {
         ob::OffBoardFields f{};
         ob::GroundFields ground{};
         ob::RawVector collision_48{};
@@ -1485,7 +1568,7 @@ inline graph_skater::OffboardPublication publish(Owner& o, Context& c, rf::Physi
         out.vector_240 = vec(f.vector_240);
         out.hippy_jumping_ground_322 = ground.hippy_jumping_322 != 0;
         // ==== end camera ====
-        out.trajectory_valid_331 = f.trajectory_valid_331 != 0;
+        out.trajectory_valid_331 = f.trajectory_valid_331 != 0 && !o.skate2; // (==== skate 1 / 2 physics ==== S2's 505 does not write it)
         // ==== surfaces ==== read by 82DB8120: the feet bytes 306 / 307, BipedAir's landing surface 144 / height 148
         out.flags_306_307 = {f.flags_306_307[0] != 0, f.flags_306_307[1] != 0};
         out.word_144 = f.word_144;

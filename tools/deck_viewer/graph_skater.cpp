@@ -2320,7 +2320,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // ==== end plants ====
     // ==== offboard attribute subset (scalar_attributes.rs / extended_attributes.rs dispatch, kind 0) ====
     struct OffboardName { AttributeName name; int id; };
-    static const std::array<OffboardName, 68> kOffboard{{
+    static const std::array<OffboardName, 70> kOffboard{{
         {named("OB_Traj"), 0}, {named("OB_Air"), 1}, {named("OB_Jump"), 2}, {named("OB_StandingJump"), 3},
         {named("OB_HoldBoard"), 4}, {named("OB_ReleaseBoard"), 5}, {named("OB_ThrowBoard"), 6}, {named("OB_RetrieveBoard"), 7},
         {named("OB_RetrievingBoard"), 8}, {named("OB_DroppingBoard"), 9}, {named("OB_Sprint"), 10}, {named("BipedBoardOnGround"), 11},
@@ -2338,7 +2338,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
         {named("CadenceEndPercent"), 56}, {named("IsAnimInterpToEdge"), 57}, {named("IsStumbling"), 58},
         {named("OB_ObjectMvZ"), 59}, {named("OB_ObjectMvX"), 60}, {named("OB_ObjectMvRot"), 61},
         {named("IsMuteRFoot"), 62}, {named("IsMuteLFoot"), 63}, {named("IsForceDownRFoot"), 64}, {named("IsForceDownLFoot"), 65},
-        {named("OB_Com"), 66}, {named("OBL_SteerMagnitude"), 67}}}; // ==== skate 1 / 2 physics ==== S2's
+        {named("OB_Com"), 66}, {named("OBL_SteerMagnitude"), 67}, {named("RunMount"), 68}, {named("SprintMount"), 69}}}; // ==== skate 1 / 2 physics ==== S2's
     // ==== end offboard ====
     static const AttributeName kExitGrind = named("ExitGrind"), kIsDark = named("IsDark"),
                                kGrindTrick = named("GrindTrick"), kGrindTranslation = named("PhysGrindTranslation"),
@@ -2482,6 +2482,8 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
                     if (I.collections->physics_set() == PhysicsSet::skate2) { ob.flags_2476 |= 1u << 15; ob.walks = true; }
                     break;
                 case 67: ob.steered = value > 0.2f; break;  // OBL_SteerMagnitude
+                case 68: ob.run_mount = true; break;        // RunMount
+                case 69: ob.sprint_mount = true; break;     // SprintMount
                 default: break;
                 }
             }

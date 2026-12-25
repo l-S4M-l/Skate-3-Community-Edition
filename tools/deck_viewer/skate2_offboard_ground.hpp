@@ -133,6 +133,7 @@ struct Wishes {
     bool lost{};        // the walk lost its body
     bool grabs{}, walks{}, stands{}, air{}, jumps{}, on_deck{}; // an object in hand, OB_Com, OB_Traj, OB_Air, a jump is ready, DoLandOnBoard
     bool holds_board{}, may_mount{};
+    bool landed{};      // on the deck, last tick
 };
 inline std::uint32_t next_state(std::uint32_t state, const Wishes& w) { // 82BA2178, the off-board states
     const std::uint32_t fall = 300;
@@ -144,6 +145,7 @@ inline std::uint32_t next_state(std::uint32_t state, const Wishes& w) { // 82BA2
         return w.wipes_out || w.lost ? fall : w.grabs ? 501 : w.stands ? 500 : w.air ? 502 : w.on_deck ? 505 : w.walks ? 504 : w.holds_board ? 100 : fall;
     case 502:
         return w.wipes_out ? fall : w.walks ? 504 : w.stands ? 500 : w.on_deck ? 505 : w.air ? 502 : w.may_mount ? 200 : fall;
+    case 505: return w.wipes_out ? fall : w.landed ? 100 : w.air ? 502 : 505;
     case 503: return w.wipes_out ? fall : w.walks ? 504 : w.stands ? 500 : w.on_deck ? 505 : w.air ? 503 : 200;
     default: return w.stands ? 500 : w.walks ? 504 : w.air ? 502 : state; // from the board
     }

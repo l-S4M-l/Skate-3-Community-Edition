@@ -24,13 +24,13 @@ trick may be left, how fast a clip plays. Question: can Community Edition run Sk
 |---|---|---|
 | Clips (`OnBoard.abin`): the poses | **No, keep Skate 3's** | The same animation. Same 36 bones, and the clips the games share are the same moves within packing noise. Skate 3 only stores the root 0.089 higher and takes it out of the hips and board again. Skate 2's bank lacks the three posture poses the runtime needs |
 | Clips: how far the root moves per tick | **Yes, Skate 2's own** | The same noise is not small for a speed, and the push reads one from it: row 48 |
-| Whole Skate 2 graphs | **No** | Getting off the board, walking and getting back on is another system in Skate 2: 184 states and its own physics states (502 to 505), none of it in Skate 3 or here |
+| Whole Skate 2 graphs | **On the board and off it** | Getting off the board, walking and getting back on is another system in Skate 2, with its own physics states: section 6. The bails stay Skate 3's |
 | Skate 2's **on-board** part | **Yes** | It uses the same operations. The one it has alone, `ChooseRandomSketchyLanding` (S2 82AB2250: a random number modulo 5), is Skate 3's `ChooseRandomLanding numlandings=5` (S3 82BB0398). Every clip it names is in Skate 3's bank |
 
 So the two files are joined when the skater is loaded (`animation/graph/src/older_graph.cpp`): Skate 3's graph, with everything below `OnBoard` taken
-from the player's Skate 2 file. Skate 3's own parts stay for getting off and on the board and for bails. What the join does:
+from the player's Skate 2 file, and since section 6 also `OffBoard`. Skate 3's own parts stay for bails (on Skate 1's set also for getting off and on). What the join does:
 
-- A transition that leaves the board (Skate 2 `OffBoard...`, Skate 3 `Dismount...`) is Skate 3's, at the place where Skate 2 had its own.
+- Skate 1's set: a transition that leaves the board (`OffBoard...`, Skate 3 `Dismount...`) is Skate 3's, at the place where the older game had its own.
 - What the scoring and Skate 3's physics need from a state (`ScoringTrick`, `IsDoingTrick`, `FootPlanting`, ...) is added to Skate 2's state.
 - Skate 3's own features are not: underflips, darkslides and dark catches, four extra late flips, the shove, the one-foot and body tweak intents,
   the higher pop out of a manual, the push-off after a bail.
@@ -53,7 +53,7 @@ What this changes on the board (Skate 2 / Skate 3), from the two files:
 
 The ActionGraph is nearly the same (196 of 223 states equal). Seven gesture files (`.pat`) are the same in both games.
 
-The fall itself is Skate 2's own again (row 26), under Skate 3's bail clips. The off-board states stay Skate 3's.
+The fall itself is Skate 2's own again (row 26), under Skate 3's bail clips. The off-board states are Skate 2's own: section 6.
 
 ## 2. Differences in the code
 
@@ -120,8 +120,8 @@ Both functions read for every row, and a second reader who did not know my reaso
 Darkslides (state 405) and grind tricks (state 202) start from two marks the trick graph sets, `IsDark` and `GrindTrick`. Neither word is in Skate 2's
 program or graph, so with Skate 2's trick flow (section 1) they cannot start here either. No code needed.
 
-Turning the body half round while jumping off the board in the air (`AirDismounting`, 82BDE8F8; Skate 2's 82993A40 has no such step) belongs to
-Skate 3's off-board clips, which stay.
+Turning the body half round while jumping off the board in the air (`AirDismounting`, 82BDE8F8; Skate 2's 82993A40 has no such step on the board):
+Skate 2 has the same operation (82ABC008) for its own clip off the board, section 6.
 
 ### Different, and not built
 
@@ -176,9 +176,8 @@ Same steps in the same order; what differs is the numbers, which the data brings
   at touch-down 82B5CFD0 / 82D35998. The board's turn towards a rail apart from row 14: 82B93100, 82B93248, 82B93AF0, 82B94060, 82B94188, 82B93940,
   82B94710, 82992A60 / 82D712E0, 82D71430, 82D71F40, 82D724E8, 82D72610, 82D71D50, 82D72B40, 82BDD630.
 - **Not reached here**: Skate 3 can hold the time in the air (bit 3 of its Processed 2468; Skate 2 cannot). Nothing in Community Edition sets it.
-- **Not built, off the board**: Skate 2 starts a running jump onto the board at a fixed speed (`RunMount` 5 m/s ahead and 1.6 up, `SprintMount` 7
-  and 1.8; 82B5B440). Both marks come from its off-board states, which are not used here (section 1). Skate 3 instead cuts the upward speed of
-  someone coming off his feet to 0.65 of it, at most 3 m/s (82D34388); that stays, since it belongs to Skate 3's off-board states.
+- **On to the board out of a run**: a jump of its own speed (82B5B440), and nobody coming off his feet is slowed down as in Skate 3 (82D34388: 0.65 of the
+  upward speed, at most 3 m/s): section 6, step 4.
 - **Footplant, boneless, hand plant** apart from rows 16 to 18: the boneless state 82B726A0, 82B72760, 82B728C0 / 82D4C900, 82D4C9B8, 82D4CB18; the
   footplant state 82B72220, 82B72270, 82B72360 / 82D4C568, 82D4C5B0, 82D4C6A0, its reset 82B91410 / 82D6F440 and edges 82B919B8 / 82D6FBB0; the
   hand plant 82B72088 / 82D4C3D8, gate 82B85BB8 / 82D61D88, clock 82B87390 / 82D631A8, up and heading 82B86D90 / 82D62C88, curve 82B86BA0, 82B86408 /
@@ -201,7 +200,7 @@ Same steps in the same order; what differs is the numbers, which the data brings
   part of all grinds 82B63808 / 82D3F4E8. One number differs only while already falling: how hard a touch counts for the sounds.
 - **Which state comes next** 82BA2178 / 82D8ADE8, every state on the board apart from rows 22 to 24: riding, slide, revert, clip on the ground, both
   air states, grinds, leaving a grind, plants; off the ground 82BA33F0 / 82D8BD50, board moved by the clip 82991CD0 / 82BDC6C8, which grind 82BA31C8 /
-  82D8BB28. The states off the board are ordered differently (Skate 2 has one more, walking with the board); not used here (section 1).
+  82D8BB28. The states off the board are ordered differently (Skate 2 has one more, walking with the board): section 6.
 - **Riding's up direction** 82BA46D8 / 82D8C8F0: the same steps and numbers. When it runs is row 47.
 - **One tick from the outside**: reading the input 82BBC4A0 / 82DB4048 (Skate 3 adds Easy's better surfaces, off through the data), the state 82BBDCA8 /
   82DB6120, before and after the solver 82BBDC00, 82BBE378 / 82DB5FA8, 82DB6CF0, handing out the results 82394138 / 82DB6EC0, when a grind may start
@@ -443,7 +442,7 @@ landing on the deck, the falls' own owner. Each only after both games' functions
 1. **Clips** (done): the sequence node and Skate 2's off-board clips beside Skate 3's. Nothing plays them yet.
 2. **Steps** (done): planning, step search on the ground, the body's path. Pure code with tests; the game does not call it yet.
 3. **Walking** (done): Skate 2's `OffBoard` graph, states 500 and 504, on and off on the ground. The first step the player sees.
-4. **Air**: 502 and 505: off a ledge, off the board in the air, the jump back onto it, the run-out.
+4. **Air** (done): 502 and 505: off a ledge, off the board in the air, the jump back onto it, the run-out.
 5. **Jump on the spot**: 503.
 6. **Board and objects**: drop, throw, call back, 501; only what differs.
 
@@ -524,7 +523,41 @@ for the five states on foot, the walk again 1521 ticks: no difference over 0.000
 
 | Open | What is known |
 |---|---|
-| Air | 502 and 505 are still Skate 3's: his controller is set to where Skate 2's walk leaves him. A mount is always allowed. Step 4 |
 | First tick of a walk | The body goes over the foot the first step starts from, about 0.2 m to the side of where it stood. The numbers are the game's; how the drives carry the body there is to be seen in a ride |
 | Shove | The wish to push somebody (state flag 86) is not given on this set: not read in Skate 2 yet |
 | A rider of the story | Has no walk (`Nobody`): he stays as he is when the graph asks for it |
+
+### Step 4: the air, the deck, the run-out
+
+RECOVERED unless marked. `skate2_offboard_air.hpp` is state 502 and what it needs; landing on the deck (505) is one system in both games, so `offboard_air.hpp`'s `landing_deck::Manager` stays
+the only copy and has a `skate2` switch. Reached on foot over a ledge, off a rolling board (`RunDismount`), out of a trick (`KickoutDismount`, `TrickDismount`) and by the run-out after losing the board
+(`AccidentalDismount.Front`). CE's numbers: Skate 2's 502 is `BipedAir` (501), 505 is `LandingOnDeck` (503).
+
+| Part | Skate 2 | Skate 3 | Skate 2 / code here |
+|---|---|---|---|
+| Start | The body's own speed. A standing jump: 0.7 m high and a metre ahead on the way. A run-out: 0.9 of the speed and at least 2.8 m/s up, but not out of the air or off the deck | A launch packet with a cone of paths | 82B6CB38; `Air::enter` |
+| Path | **One** search ahead, a ball of 0.1 m from (0, -0.82, 0.4) of the body and two ticks along. From the second tick on he eases over to the path it found, within 0.2 s | Several, picked and looked for again | 82B90868, 82B90668, 82B909D8, 82B90E10; `Path` |
+| Turning | He turns to face the way he flies: a fifth of the angle or what the time left needs, whichever is less, at most 0.16 rad a tick and 0.02 more than the tick before. The twist his hips left the board with is undone in the first 0.2 s | The biped's cadence and orientation | 82B6D1B0; `Air::steer` |
+| Goes wrong (reason 27) | Over 120 degrees off his way (not while the clip turns him round itself); over 55 when he lands; no ground found after 0.1 s, unless he is getting on; falling over 10 m/s; leaning over. From then on he falls freely and keeps his lean | Other rules | 82B6CE38 |
+| Other falls | A foot against the board while a wheel is on the ground, after 0.1 s (29); a hit, as in Skate 3, but a squashed body always counts | No such rule; only where the physics mode says so | 82B6D420, 8298B390 |
+| Body for the world | As on foot, but his own board can hit him | Riding group | 82BA8CEC; `skate2_policy(4)` |
+| Letting the board go | At the start of the clips marked `KickoutDismount` | Not compared | 82B6CE38 -> 82B98238 |
+| Looking for a deck under him | In the air every tick, and in a leap of the walk (504) from its fourth tick on. He may be steered on to it by 1 m/s in the first three ticks of the air, then 0.5, in the leap 2 | In the air only | 82B9B238, 82B68840; `Owner::steers` |
+| Is the way to the deck free | No until the look says so; looked at once; what is hit counts from 0.1 m over a point 0.4 m over the deck | Yes until then; again if something moved; 0.1 m under a point 0.2 m over it; he hurdles what moves | 82B9BC78, 82B9BEB8, 82B9BA20 |
+| The path on to the deck (505) | Kept from the leap and the air | Kept from every state off the board | 82B73150 |
+| After 505 | Fall; on the deck last tick: ride; a clip in the air: 502; else on | Its own | 82BA2178; `next_state` |
+| Getting on with the board in the hand | Only if the board is where the clip has it: 0.2 m and 25 degrees (its length and its side), in the air 0.3 m and 40. If not he falls | The same check, the same numbers (82DB7728..7878). CE does not have it on Skate 3's set (`flag_314` stays false there): a gap of its own, left alone here | 823948F8; `board_in_place` |
+| The jump on to the board out of a run | 5 m/s ahead and 1.6 up, out of a sprint 7 and 1.8, along his body; his own speed if that is more than 4 m/s from it | His speed, the upward part cut | 82B5B440, 82B5B250; `mount_velocity` |
+
+Numbers from the player's file: `physics_state_offboard_air`, `physics_airstates`, `physics_landingondeck` (the same in both games), `physics_wipeout`. The rest above is in the code of the game.
+
+Proof against the game's own machine code, the same made-up cases in both, no difference over 0.00000001: the air 18,584 cases (start, tick, what the graphs are told, the board check, the mount
+speeds), the deck 33,554 steps of 660 landings, the next state all 24,576 mixes for the six states. On the player's own files, without the game: `skate2_on_foot_tests` jumps off a rolling board
+over a 2 m ledge, lands and stands, and runs off a 1.5 m ledge. That is not a fall there: the walk itself plans the step down and leaps. Rules alone: `skate2_offboard_tests`.
+**Not yet seen in the running game.** To look at first: getting on from standing, since the board check above now makes him fall if CE's hand carries the board otherwise than Skate 2's.
+
+| Open | What is known |
+|---|---|
+| Reason 29 | The foot against the board is taken from the contacts that carry a force; whether Skate 2 also counts one that does not is not read |
+| No Board Magnetism | The option of the Mods page works here too, in the air and in the leap; Skate 2 has no such thing |
+| Realistic gravity | The path follows the world's gravity; the height of a standing jump uses the game's 9.8, as Skate 2 does |

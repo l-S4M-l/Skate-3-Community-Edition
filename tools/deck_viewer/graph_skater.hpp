@@ -132,7 +132,8 @@ struct OffboardAttributes {
     // ==== moving object ==== OB_ObjectMvZ / X / Rot handlers 82BDBBC4 / 82BDBBE8 / 82BDBC0C (stored unnegated); MoveObject
     // 82D45318 reads them at 82D4546C / 82D45470 / 82D454DC as MoveObjectZ / X / Rot.
     float object_move_z_2784{}, object_move_x_2788{}, object_move_rotation_2792{};
-    bool stands{}, walks{}, steered{}; // ==== skate 1 / 2 physics ==== S2's OB_Traj (500), OB_Com (504), OBL_SteerMagnitude over 0.2
+    // ==== skate 1 / 2 physics ==== S2's OB_Traj (500), OB_Com (504), OBL_SteerMagnitude over 0.2; RunMount, SprintMount
+    bool stands{}, walks{}, steered{}, run_mount{}, sprint_mount{};
 };
 // ==== end offboard ====
 

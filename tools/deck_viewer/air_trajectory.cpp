@@ -1391,9 +1391,10 @@ void PhysicsAirTrajectory::enter(const PhysicsAirFrame& frame) {
     use_centre_of_mass_velocity_ = use_com;
     if (use_com) {
         V4 velocity = frame.trajectory_velocity_608;
-        if (frame.previous_physics_state_2504 == 500) velocity[1] = fmin_rs(velocity[1] * word(0x3f266666u), 3.f);
+        if (frame.previous_physics_state_2504 == 500 && !frame.skate2) velocity[1] = fmin_rs(velocity[1] * word(0x3f266666u), 3.f);
         if (frame.frames_since_jump_correction_2576 < 12)
             velocity = calculate_velocity_from_jump(frame, frame.frames_since_jump_correction_2576);
+        if (frame.mount) velocity = *frame.mount; // ==== skate 1 / 2 physics ==== S2 82B5B41C
         centre_of_mass_trajectory_ = ComTrajectory{frame.trajectory_position_592, velocity, com_acceleration(), -1.f};
     }
 }

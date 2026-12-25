@@ -205,12 +205,86 @@ void next_states() {
     check(next_state(504, w) == 300, "a walk that lost its body falls");
     w.wipes_out = w.stands = true;
     check(next_state(500, w) == 300 && next_state(502, w) == 300, "a fall comes first");
+    w = {};
+    w.on_deck = true;
+    check(next_state(504, w) == 505 && next_state(502, w) == 505, "over the deck he lands on it");
+    w = {};
+    check(next_state(505, w) == 505 && next_state(502, w) == 300, "and waits for it");
+    w.air = w.landed = true;
+    check(next_state(505, w) == 100, "on it he rides");
+    w.landed = false;
+    check(next_state(505, w) == 502 && next_state(502, w) == 502, "a clip in the air falls");
+}
+// Off a ledge two metres up, his body a metre over his feet.
+void falling() {
+    skate2_air::Settings s;
+    s.jump_height = 0.7f;
+    s.turn = 0.16f;
+    s.turn_change = 0.02f;
+    s.ease.x = {0.f, 0.05f, 0.1f, 0.15f, 0.2f, 0.25f, 0.3f, 0.35f};
+    s.ease.y = {0.f, 0.25f, 0.5f, 0.75f, 1.f, 1.f, 1.f, 1.f};
+    int looks = 0;
+    const auto fall = [&](skate2_air::Launch start, bool ground, int ticks) {
+        skate2_air::Air air;
+        air.enter(s, start, [&](const trajectory::Trajectory& path, float) {
+            ++looks;
+            trajectory::QueryResult hit = trajectory::QueryResult::miss();
+            if (ground) for (hit.contact_frame = 0; path.position_at(static_cast<float>(hit.contact_frame) / 60.f)[1] > -1.f;) ++hit.contact_frame;
+            if (ground) hit.contact_time = static_cast<float>(hit.contact_frame) / 60.f;
+            return hit;
+        });
+        V4 at = start.position, speed = start.velocity;
+        for (int i = 0; i < ticks && !air.falls && !air.landed; ++i) {
+            air.update(s, {at, speed, start.forward, 1.f, at[1] + 1.f, static_cast<float>(i) / 60.f, 1.f / 60.f, false, false});
+            speed = air.now.velocity;
+            at = air.body;
+        }
+        return air;
+    };
+    const skate2_air::Launch off{{0.f, 1.f, 0.f, 0.f}, {0.f, 0.f, 3.f, 0.f}, offboard::landing_deck::GRAVITY, {0.f, 0.f, 1.f, 0.f}, {0.f, 1.f, 0.f, 0.f}, false, false};
+    const auto lands = fall(off, true, 200);
+    check(looks == 1 && lands.landed && !lands.falls && lands.stands_after(), "he looks for the ground once and lands on his feet");
+    check(lands.frame > 36 && lands.frame < 42 && std::fabs(lands.now.landing_velocity[1] + 6.26f) < 0.2f, "after 0.64 seconds, at 6.3 m/s");
+    check(fall(off, false, 200).falls && fall(off, false, 200).frame == 8, "over nothing he falls after a tenth of a second");
+    auto aside = off;
+    aside.forward = {1.f, 0.f, 0.f, 0.f};
+    check(fall(aside, true, 200).falls, "landing side on he falls");
+    auto jump = off;
+    jump.jumps = true;
+    const auto up = fall(jump, true, 23);
+    check(up.body[1] > 1.6f && up.body[1] < 1.72f && std::fabs(up.body[2] - 0.5f) < 0.03f, "a standing jump is 0.7 high, half way to a metre ahead at the top");
+    auto deck = kIdentity;
+    check(skate2_air::board_in_place(kIdentity, deck, false), "he gets on a board that is where the clip has it");
+    deck[3][0] = 0.25f;
+    check(!skate2_air::board_in_place(kIdentity, deck, false) && skate2_air::board_in_place(kIdentity, deck, true), "a quarter of a metre off only in the air");
+    deck = {V4{0.f, 0.f, -1.f, 0.f}, V4{0.f, 1.f, 0.f, 0.f}, V4{1.f, 0.f, 0.f, 0.f}, V4{}};
+    check(!skate2_air::board_in_place(kIdentity, deck, true), "across his feet never");
+}
+// The deck a metre and a half under him, still.
+void on_to_the_deck() {
+    namespace deck = offboard::landing_deck;
+    deck::Settings s;
+    s.deck_min_uprightness = 0.7f;
+    s.approximate_com_height = 0.95f;
+    deck::AssistInput in{};
+    in.processed.up_544 = in.processed.board_up_80 = {0.f, 1.f, 0.f, 0.f};
+    in.position = {0.f, 2.f, 0.f, 0.f};
+    in.maximum_velocity_change = 1.f;
+    deck::Manager m;
+    m.skate2 = true;
+    check(m.assist(in, s).has_value() && m.fill().can_land_316 == false, "until the way is looked at it is not free");
+    m.query_submitted();
+    m.sync(std::nullopt, {}, [](const deck::Manager&) { return V4{}; });
+    check(m.fill().can_land_316, "nothing in the way, he may land");
+    check(!m.update(in.processed, s).query && m.update(in.processed, s).can_land, "and does not look again");
 }
 } // namespace
 
 int main() {
     standing();
     next_states();
+    falling();
+    on_to_the_deck();
     const Seen level = walk([](float) { return 0.f; }, 120);
     check(level.held && !level.lost, "on level ground the walk holds");
     check(level.steps.empty(), "level ground is a run");
