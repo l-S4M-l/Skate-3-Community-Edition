@@ -36,6 +36,8 @@ SKATE.REEL LOCKED THE GAME; REPLAYS OF ANOTHER MAP; SOUND INSIDE DEMO FILES (202
 - Checked: `mods_builtin` (on the game's real menu movies: a message, a question and the delete question over My Replays, then leaving; 7 of those
   checks fail on the old code), `replay_editor_camera_tests` (Load Replay's question and the Advanced Editor's), `demo_file_tests`,
   `replay_sound_tests`. A real two-minute ride with its sound inside read by v.0.5.1's own code: everything else the same.
+- This branch with the two below in it, joined with main 165ace7c: Release build of all targets 0 warnings, ctest 278 of 278
+  (`world_query_candidate` left out: Malwarebytes takes it for a virus here).
 - NOT checked: with a pad in a running game, by ear.
 - skate 3 cpp has the lock-up in My Parks (branch `popup-over-menus` there); it has no saved replays or demos.
 THE REPLAY MENU'S ROWS CHANGE WITH LEFT AND RIGHT (2026-12-24, branch `replay-menu-toggles` on top of `replay-a-sound`, worktree
