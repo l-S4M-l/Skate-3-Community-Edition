@@ -788,14 +788,14 @@ Every value both games have goes over as it is. For the rest, `tools/retail_cach
 | Skate 1 | `physics_skeleton` | `TruckTiltWobbleScalar` | as it is | scales the deck wobble, and that is 0 |
 | Skate 1 | `physics_wipeout` | `Hash_F784AC3BA4422FFD` | as it is | nothing in CE reads it |
 | Skate 1 | `physics_wipeout` | 11 fields | as it is | Skate 1 never leaves the board |
+| Skate 2 | `physics_biped` | the whole class | as it is | Skate 3's walking code, not used on this set (`skate2_offboard_*.hpp`, s12-skate2 0d4007be); Skate 2 has no such class |
+| Skate 2 | `physics_state_offboard` | `TurnVsStickAngle`, `Hash_DF759B46440F16E9` | as it is | Skate 3's walking code, not used on this set (`skate2_offboard_*.hpp`, s12-skate2 0d4007be); Skate 2 has no such number |
+| Skate 2 | `physics_state_offboard_air` | `Hash_AB0D9EAEBFC584E9` | as it is | Skate 3's walking code, not used on this set (`skate2_offboard_*.hpp`, s12-skate2 0d4007be); Skate 2 has no such number |
 
 ### OPEN: Skate 3's value stays until somebody proves better
 
 | Game | Class | Fields | It gets | Why |
 |---|---|---|---|---|
-| Skate 2 | `physics_biped` | the whole class | as it is | walking, Skate 2 has no such class |
-| Skate 2 | `physics_state_offboard` | `TurnVsStickAngle`, `Hash_DF759B46440F16E9` | as it is | walking |
-| Skate 2 | `physics_state_offboard_air` | `Hash_AB0D9EAEBFC584E9` | as it is | a jump off the board |
 | Skate 1 | `physics_bodyspin` | the whole class | as it is | Skate 1 spins by MaxSpinSpeed and BodySpinInputFilter, logic of its own |
 | Skate 1 | `inputlistener` | the whole class | as it is | stick limits, no such class |
 | Skate 1 | `anim_carving` | `slowMagMap`, `slowAngleMap`, `slowAngleOffset`, `quickMagMap`, `quickAngleMap`, `quickAngleOffset` | as it is | Skate 1 has no stick map for turning |
