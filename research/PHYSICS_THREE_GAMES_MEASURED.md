@@ -106,13 +106,19 @@ the board's hold on the feet, the push of a grind exit on ledges, and the extra 
 kerb, a quarter pipe), and takes the numbers from each trace. `--ce EXE [--set skate2]`, `--port TEST_EXE`, `--table`. Easy physics, 60 ticks a second.
 
 Measured 2026-12-25:
-- **Skate 1 set, Skate 2 set**: CE `b5eac86a` (exe sha256 850835e178a4), which is `c5a42b52` with two later rules for online play and falls. "Before" is `5f2fc43e`.
+
+| Column | Built from | Exe, sha256 starts |
+| --- | --- | --- |
+| Skate 1 set, Skate 2 set ("now") | CE `b5eac86a` = `c5a42b52` with two later rules for online play and falls | 850835e178a4 |
+| "before", both sets | CE `5f2fc43e` | c5e0ec31bab6 |
+| Skate 3 | stock CE `0e7c24f8`; no brake by itself after 10 s without input, newer builds have it | 4a674c6e6239 |
+| Port | Wispp's port 0.3.9, `dbc36a2`, its trace test | 8bc7534e8adc |
+
 - **Port**: every input 3 to 7 times (some of the shifted pushes twice), because **the port does not repeat itself**. Its runs part in the last digits while he drops
   onto the road. Most values then stay within 0.05 %, but the quarter pipe, the carve and the ollie into the curve scatter by 1 to 20 %. CE does repeat, bit for
   bit (3 runs on the Skate 2 set and 2 on the Skate 1 set, each made twice). So a value is held against the port's lowest and highest, never against one run.
 - Left out: port runs that began before the street was loaded (he fell through it or stood too low; `measure.py` now refuses them), and two pipe rides where he
   hung on the 4 cm step at the start and came 10 % slower.
-- **Skate 3**: stock CE `0e7c24f8`. It has no brake by itself after 10 s without input; newer builds do.
 
 ### What matches, what is only close, what is not known
 
