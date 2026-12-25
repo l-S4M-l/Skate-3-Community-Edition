@@ -53,14 +53,16 @@ SKATE 2 PHYSICS: SKATE 2'S OWN CAMERA (2026-12-25, branch `s12-data`, worktree `
 - Fixed by those runs (ea5cc9f1): a teleport in the middle of a ride cleared the way out the camera takes at a wall and moved its look-ahead by a tick (the height was reset, which only the first picture needs).
 - **The game could close in a straight fall on skate2** (65c0237c, d5127991, c1acb754): the camera's look-ahead line has no direction when nothing moves sideways, and the wall search threw "Invalid broadphase
   bounds". Fixed with `finite_lines` (`camera_rig.cpp`): a line of the two older cameras that is not a number hits nothing, as in Skate 2 (8264EAC0). Skate 3's path and the shared search are unchanged. The rest of
-  both older cameras was read and run on zeros: no second fault. Compiled alone and run: `skate2_camera_rules` (new `straight_fall`, fails on the old code) and `skate1_camera`. NOT checked yet, the user is
-  playing: full build, ctest, one ride from (564.8, -49.7, 365.0) in San Vanelona on skate2 without `--advance-ticks`.
+  both older cameras was read and run on zeros: no second fault. Compiled alone and run: `skate2_camera_rules` (new `straight_fall`, fails on the old code) and `skate1_camera`. Checked in the build of
+  `skate1-2-physics` db82454d (exe 00b93d51): 12 straight falls on both older sets end normally, ctest 289 of 289.
 - The stock gate does not look at the camera, so five stock Skate 3 rides did (`--camera-trace 1`): `wipeout_bad_landing`, `clip_long`, `trick_tour` on Low and High,
-  `offboard_walk_remount`. CE main 0e7c24f8 against the merged 65c0237c: 6,040 ticks, 0 camera lines differ (as printed, 3 decimals at most). The fix ea5cc9f1 came after; it only runs on skate2.
+  `offboard_walk_remount`. CE main 0e7c24f8 against the merged 65c0237c and against exe 00b93d51 (with both fixes): 6,040 ticks each, 0 camera lines differ (as printed, 3 decimals at most).
 - NOT checked: by eye in a running game; `camera_rig_vs_rust` (its private files are not here).
 - To record a demo of a scripted ride leave `--advance-ticks` out: those ticks run before the recording starts and the demo then differs from tick 0.
 - Next: s12-skate2 adds its walking states to `on_foot` in `main.cpp` `camera_tick` (notes folder, `s12-camera-walking.md`).
-- State: `s12-data` up to 38b3e59c is merged in `skate1-2-physics`, the fix for the straight fall is not. Not pushed.
+- Skate 2 set ridden beside Wispp's port (reverts, fakie, switch, boneless, footplants, wall rides, stairs, three falls): `research/SKATE2_RIDES_VS_PORT.md`. One fault found, handed to s12-skate2, NOT fixed
+  yet: on the tick he lands on a tilted surface the pump reads the body's place with a frame that is already turned (Skate 2 keeps the take-off's, `Skeleton+0x2D40`).
+- State: `s12-data` up to 6447da8f is merged in `skate1-2-physics`; after it only wording (`physics_data.cpp`, notes). Not pushed.
 SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (2026-12-25, branch `s12-option` from `skate1-2-physics` c5a42b52, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-option`; user: "if you switch to skate 1 physics on the skate 1 map essentially it should be skate 1 game playwise same with skate 2")
 - On an older set the score, the line, the multiplier, repeats and the tricks' names follow that game's own rules; the numbers come from the player's own copy at run time.
