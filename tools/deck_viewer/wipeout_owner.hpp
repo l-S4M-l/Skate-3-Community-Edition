@@ -730,7 +730,7 @@ inline void observe_contacts(Owner& o, const research::SkaterAssembly& actor, co
     };
     o.foot_hit_board = false;
     for (const auto& spy : spies) {
-        if (o.s.skate2 && !o.s.skate1 && (spy.body_a < 7 || spy.body_b < 7)) { // ==== skate 1 / 2 physics ==== S2 8298B390: a foot on the board
+        if (o.s.skate2 && !o.s.skate1 && lab.collision_group() == 4 && (spy.body_a < 7 || spy.body_b < 7)) { // ==== skate 1 / 2 physics ==== S2 8298B390: a foot on the board, not on a loose one (7)
             const std::size_t part = std::size_t{std::max(spy.body_a, spy.body_b)} - solved.actor_base;
             if (part == 15 || part == 16 || part == 19 || part == 20) o.foot_hit_board = true;
         }
@@ -795,7 +795,7 @@ inline void observe_contacts(Owner& o, const research::SkaterAssembly& actor, co
     const auto response = o.partial_ragdoll ? o.pose_errors.partial_response() : o.pose_errors.normal_response(o.feedback, in.ground_normal_1216);
     o.collision_pose_error = response.impulse;
     if (o.s.skate2 && !o.s.skate1 && o.partial_ragdoll) { // ==== skate 1 / 2 physics ==== S2 82996000: the capsule round his middle, half as high
-        o.collision_pose_error = rf::sub(pose[0][3], frame_of(actor.drives.targets[1].requested)[3]);
+        o.collision_pose_error = rf::sub(frames[0][3], frame_of(actor.drives.targets[1].requested)[3]); // its own place (829A02A4); the record keeps the deck as part 0
         o.collision_pose_error[1] *= 0.5f;
     }
     o.collision_maximum_error = response.maximum_error;

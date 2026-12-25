@@ -1,6 +1,7 @@
 // Wipeout owner tests (wipeout.hpp, skeleton_feedback.hpp, wipeout_owner.hpp):
 //   (no args)                       unit checks ported from skate-core player/wipeout/tests.rs
 //   --stock DB.BIG PROFILE.s3skel   the stock settings load (StockCollections)
+//   --board-in-hand DB BOARD PROFILE RIG PARENTS   a real body and a board on the Skate 2 set, off the board
 //   --vs-rust TRACE DB PROFILE      the private Rust differential trace (wipeout_vs_rust.cpp)
 #include "wipeout_owner.hpp"
 #include "skate3/skater_profile.hpp"
@@ -15,6 +16,7 @@ int wipeout_vs_rust(const std::filesystem::path& trace, const std::filesystem::p
 namespace {
 namespace wo = skate3::viewer::reference::wipeout;
 namespace wpo = skate3::viewer::wipeout_owner;
+namespace rf = skate3::viewer::reference;
 int failures = 0;
 void check(bool condition, const char* what) {
     if (!condition) {
@@ -278,11 +280,75 @@ int stock_settings(const std::filesystem::path& db, const std::filesystem::path&
     std::printf("wipeout stock settings loaded\n");
     return 0;
 }
+#if defined(SKATE3_HAS_SKATER_DRIVES)
+// ==== skate 1 / 2 physics ==== Skate 2's set, getting off with the board in the hand: the capsule round his middle leaves the deck for its place on foot, half a metre
+// higher and behind. Real bodies, joints and drives. Only the capsule may count as his error, never the board (S2 829A02A4, 82990174).
+int board_in_hand(char** argv) {
+    namespace rs = skate3::research;
+    for (int i = 2; i < 7; ++i)
+        if (!std::filesystem::exists(argv[i])) return std::printf("SKIP: %s absent\n", argv[i]), 0;
+    const auto profile = rs::SkaterProfile::read(argv[4]);
+    wpo::BoneInputs bones;
+    for (std::size_t i = 0; i < 24; ++i) {
+        bones.names[i] = profile.bones[i].name;
+        bones.limit_words[i] = {profile.bones[i].words[21], profile.bones[i].words[20]};
+    }
+    const auto board = rs::read_deck_profile(argv[3]);
+    skate3::CollisionAsset nothing;
+    nothing.name = "a floor far below";
+    skate3::Triangle floor;
+    floor.points = {skate3::Vec3{-100, -100, -100}, skate3::Vec3{0, -100, 100}, skate3::Vec3{100, -100, -100}};
+    nothing.triangles = {floor};
+    const skate3::CollisionWorld world(std::move(nothing));
+    rs::DeckLab lab(board);
+    lab.reset({0, 2, 0});
+    const auto deck = [&] {
+        rf::Frame f = rf::kIdentity;
+        for (std::size_t k = 0; k < 3; ++k) f[3][k] = rf::bits(lab.body()[4 + k]);
+        return f;
+    };
+    lab.attach_skater(rs::SkaterAssembly(profile, rs::SkaterRigPose::read(argv[5]), rs::SkaterJointTopology::read(argv[6], profile), wpo::words_of(deck()),
+                                         board.simulation, rs::cull_all_skater_pairs()));
+    auto& actor = *lab.skater();
+    wpo::Owner owner(wpo::StockSettings::load(skate3::anim::StockCollections::load(argv[2]), bones));
+    owner.s.skate2 = true;
+    wpo::Processed p;
+    p.timestep_2604 = 1.f / 60.f;
+    float worst = 0.f, apart = 0.f;
+    for (int tick = 0; tick < 40; ++tick) {
+        const bool off = tick >= 20;
+        const auto root = deck();
+        rf::Frame capsule = root;
+        if (off) capsule[3] = rf::add(root[3], rf::V4{-0.05f, 0.57f, -0.34f, 0.f});
+        const auto pose = actor.bind_world_pose(wpo::words_of(root));
+        actor.update_animation(actor.mapped_bind_pose(), off, 0x3f800000u);
+        actor.set_targets({pose[23], wpo::words_of(capsule), pose[23], pose[23]});
+        owner.partial_ragdoll = off;
+        lab.tick(world);
+        wpo::ContactInputs in;
+        in.lab = &lab;
+        in.animation_to_world = root;
+        wpo::observe_contacts(owner, actor, p, in);
+        if (!off) continue;
+        worst = std::max(worst, rf::length(owner.collision_pose_error));
+        apart = std::max(apart, rf::length(rf::sub(deck()[3], capsule[3])));
+    }
+    std::printf("error %.4f m, board %.4f m from his middle\n", worst, apart);
+    check(apart > 0.5f, "the board is half a metre from his middle");
+    check(worst < 0.1f, "which is not his error");
+    if (failures) return 1;
+    std::printf("board in hand: ok\n");
+    return 0;
+}
+#endif
 } // namespace
 
 int main(int argc, char** argv) {
     try {
         if (argc >= 4 && std::string(argv[1]) == "--stock") return stock_settings(argv[2], argv[3]);
+#if defined(SKATE3_HAS_SKATER_DRIVES)
+        if (argc >= 7 && std::string(argv[1]) == "--board-in-hand") return board_in_hand(argv);
+#endif
         if (argc >= 3 && std::string(argv[1]) == "--vs-rust")
             return wipeout_vs_rust(argv[2], argc >= 4 ? argv[3] : "", argc >= 5 ? argv[4] : "");
         air_landing_into_stairs_requests_six_with_its_speed();
