@@ -22,6 +22,17 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 2 OFF THE BOARD: ALL OF IT BUILT, NOT YET BUILT AS A GAME AND NOT RIDDEN (2026-12-25, branch `s12-skate2`, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; user: "if you switch to skate 1 physics on the skate 1 map essentially it should be skate 1 game playwise same with skate 2";
+  the coordinating session merges)
+- On the Skate 2 set getting off, standing, walking, running, jumping, landing on the deck, the run-out, moving objects, carrying, throwing and calling back the board are Skate 2's own:
+  its graph, its clips, its numbers from the player's copy, its rules in `tools/deck_viewer/skate2_offboard_*.hpp`. Skate 3 and Skate 1 keep Skate 3's.
+- `research/SKATE2_PHYSICS.md`, the plan and steps 1 to 6b: every difference with its address, how it was proven, what is open. 456b44c4 (landing on the deck) only works together with dad4410c.
+- Checked: each rule beside Skate 2's machine code on 10,000 to 40,000 made-up cases; `skate2_offboard_tests`; `skate2_on_foot_tests` with the real graphs and clips, from getting off to
+  calling the board back; Skate 3's board beside its recorded trace (112,577 records, no difference); `main.cpp` compiles, also in a trial merge with `skate1-2-physics` db82454d.
+- NOT checked: no full build, no ctest, no stock gate, no ride. First look at getting on with the board in his hand (0.2 m / 25 degrees, else he falls) and at jumping off a real ledge.
+- At the merge: one conflict, in `research/SKATE2_PHYSICS.md` (keep both sections), and three lines of `camera_tick` for Skate 2's camera (section "Step 6b", table of open points).
+- State: committed on `s12-skate2`, not merged, not pushed.
 SKATE 2 PHYSICS: THE LEAN INTO WALLS CORRECTED, SKATE 2'S OWN RULES ONLINE; NOT RIDDEN YET (2026-12-24, branch `s12-skate2`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; user: "add skate 1 and 2 phyics make no mistakes"; the coordinating session merges)
 - Cause of the higher quarter pipe (1.53 against the port's 1.43 m): not the pump. How far the body is from the board was turned with the board, Skate 2 turns it with the

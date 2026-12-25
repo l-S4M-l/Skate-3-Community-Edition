@@ -648,5 +648,5 @@ Proof: 10,000 made-up cases through the game's own machine code (throw, letting 
 | Open | What is known |
 |---|---|
 | Getting on with the board in his hand | The game lets him fall when it hangs more than 0.2 m or 25 degrees from the clip. The first ride must look at it |
+| The camera | Skate 2's "running out" is the walk's own answer (82342928, 823D17C8) and the jump on the spot is neither on foot nor air for it (823D1930). Three lines of `camera_tick`, to be put in when the camera and this branch meet |
 | The hands on Skate 3's set | CE measures from body parts 3 and 7; the game reads 4 and 8 (82D763D0). Left alone, Skate 3 stays as it is |
-
