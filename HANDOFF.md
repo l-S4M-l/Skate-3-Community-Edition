@@ -30,7 +30,8 @@ SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-p
 - Build 28696c02: 0 warnings, ctest 291 of 291 with both games' discs (`-E world_query_candidate`), off-board rides as in the next entry.
 - The same build, 2026-12-25 16:15: Skate 3 unchanged, stock gate 21 of 21 (the camera on 00b93d51: five rides, 6,040 ticks, 0 lines differ); demos of every set play back bit for bit;
   12 straight falls on the older sets end normally, where d5127991 closed the game. The user's test build `.TESTING BUILDS\Skate 3 Community Edition - Skate 1 and 2 Physics` is this one.
-- After it: 48f82127 with 8b6da70e (a foot on a thrown board counts; on foot his legs touch the board): 0 warnings, ctest 291 of 291, the 23 off-board rides as before. Not in the test build yet.
+- After it: 48f82127 with 8b6da70e (a foot on a thrown board counts; on foot his legs touch the board): 0 warnings, ctest 291 of 291, the 23 off-board rides as before.
+- After that, not built together yet: 0abf733f, 215459ef (moving objects) and 3bc35de4 (landing on a wall) of s12-skate2.
 - Closed as no fault of the sets: the ordinary push is weaker than the mongo push (the port and stock too); a standing skater turns on a joint of two road triangles (stock too).
 - Open: jumping over a movable object earns nothing on any set; stock Skate 3's own lean fault (TU3 82BD8D98) waits for the user's word. Left out: Hall of Meat rules, the older games' HUD looks,
   slow motion, pedestrians, skitching, rumble.
@@ -114,8 +115,9 @@ SKATE 2 PHYSICS: SKATE 2'S OWN CAMERA (2026-12-25, branch `s12-data`, worktree `
   `offboard_walk_remount`. CE main 0e7c24f8 against the merged 65c0237c and against exe 00b93d51 (with both fixes): 6,040 ticks each, 0 camera lines differ (as printed, 3 decimals at most).
 - NOT checked: by eye in a running game; `camera_rig_vs_rust` (its private files are not here).
 - To record a demo of a scripted ride leave `--advance-ticks` out: those ticks run before the recording starts and the demo then differs from tick 0.
-- Skate 2 set ridden beside Wispp's port (reverts, fakie, switch, boneless, footplants, wall rides, stairs, three falls): `research/SKATE2_RIDES_VS_PORT.md`. One fault found, handed to s12-skate2, NOT fixed
-  yet: on the tick he lands on a tilted surface the pump reads the body's place with a frame that is already turned (Skate 2 keeps the take-off's, `Skeleton+0x2D40`).
+- Skate 2 set ridden beside Wispp's port (reverts, fakie, switch, boneless, footplants, wall rides, stairs, three falls): `research/SKATE2_RIDES_VS_PORT.md`. One fault found: on the tick
+  he landed on a tilted surface the pump read the body's place with a frame that had already turned (Skate 2 keeps the take-off's, `Skeleton+0x2D40`). Fixed in 3bc35de4, merged;
+  then the quarter pipe needs s12-refs' four starts again.
 - State: `s12-data` up to 6447da8f is merged in `skate1-2-physics`; after it only wording (`physics_data.cpp`, notes). Not pushed.
 SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (2026-12-25, branch `s12-option` from `skate1-2-physics` c5a42b52, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-option`; user: "if you switch to skate 1 physics on the skate 1 map essentially it should be skate 1 game playwise same with skate 2")

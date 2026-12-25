@@ -8,7 +8,7 @@ Session s12-data, branch `s12-data`, 2026-12-25. Pushes, turning on the spot and
   the same numbers each time; the series (footplant, stairs, missed landing) ran once.
 - Left out: everything off the board (s12-skate2 is on it).
 
-**Result: one fault in ours** (what the pump reads on the tick he lands, below; handed to s12-skate2, not fixed yet). Everything else is the same state for state, or parts
+**Result: one fault in ours** (what the pump reads on the tick he lands, below; fixed by s12-skate2 in 3bc35de4, not merged yet). Everything else is the same state for state, or parts
 only by the port's own speed out of the pushes.
 
 ## What every ride starts with
@@ -80,7 +80,21 @@ Ride: an ollie straight into a wall. Both get to the wall on tick 462, 2 cm apar
   (not on the body's path, 82B5BB1C), the grinds, 701 and at a reset. Known air (201: 82B5D238, 829938C0, 82993A40) does not, so the landing tick still reads the frame of the take-off.
 - **Ours** reads `animation_to_world`, which follows him through the air (`record_com_to_deck` and the second run of the ground reckoning in `graph_skater.cpp`).
 - It shows only where he lands on a surface tilted differently from the one he left: walls, banks, ramps. On level ground the two frames are the same but for the turn.
-- OPEN: how much it changes on banks and quarter pipes, to be ridden with the fix; whether Skate 1's frame (+13088) stands still in the air too.
+- **Fixed** in 3bc35de4 (branch `s12-skate2`, `Skate2BodyFrame`): the frame of the last tick whose state writes it is kept, for both reads. Its states are the ones above; 702 (the teleport) is
+  in the list too and changes nothing, the viewer resets the frame there. Skate 1's and Skate 3's sets do not use it. Below: s12-skate2's two rides of the same pad script, before and after, on its branch, beside my port ride.
+
+| Straight up the wall | Before | Fixed | Port |
+|---|---|---|---|
+| Height over the board on the landing tick and the next | 0.554, 0.554 m | 0.128, 0.554 m | 0.130, 0.522 m |
+| Pump, first tick after landing | not running | running (0.015) | running (0.016) |
+| Speed gained down the wall, a tick | 0.20 falling to 0.12 m/s | 0.20 to 0.21 m/s | 0.19 to 0.21 m/s |
+| Ticks on the wall | 16 | 14 | 13 |
+
+  Drop, fakie, stairs, footplant and wall at speed: the traces before and after are the same byte for byte.
+- What is left, OPEN: ours loses some speed on the first tick of the wall (0.52 to 0.31 m/s down, port 0.54 to 0.65), about the one tick in the last row. Ours meets the wall 0.45 m further along and
+  touches it differently while still in the air, so the start's heading is the likely reason (INFERRED, not proven).
+- OPEN: banks and quarter pipes with the fix. For the quarter pipe s12-refs has a series from four starts (`PHYSICS_THREE_GAMES_MEASURED.md`); it should run again on the next build, one ride scatters too much there.
+- Skate 1 is not concerned: it rewrites its frame (+13088) on every tick in the air (`SKATE1_PHYSICS.md`, row 127, by s12-skate1).
 
 ## Not covered
 
