@@ -793,6 +793,10 @@ add_test(NAME wipeout_rust_tests COMMAND skate3_wipeout_tests)
 if(EXISTS "${_air_reckoning_db}" AND SKATE3_HAS_P_skater_drives_s3skel)
   add_test(NAME wipeout_stock_settings COMMAND skate3_wipeout_tests --stock "${_air_reckoning_db}" "${SKATE3_P_skater_drives_s3skel}")
 endif()
+if(EXISTS "${_air_reckoning_db}" AND SKATE3_HAS_P_board_v4_s3deck AND SKATE3_HAS_P_skater_drives_s3skel AND SKATE3_HAS_P_skater_parents_s3parents)
+  add_test(NAME skate2_board_in_hand COMMAND skate3_wipeout_tests --board-in-hand "${_air_reckoning_db}" "${SKATE3_P_board_v4_s3deck}" "${SKATE3_P_skater_drives_s3skel}"
+           "${SKATE3_P_skater_rig_s3rig}" "${SKATE3_P_skater_parents_s3parents}")
+endif()
 get_filename_component(_wipeout_trace "${CMAKE_CURRENT_SOURCE_DIR}/../../research/private/wipeout-ref-stage/trace.txt" ABSOLUTE)
 add_test(NAME wipeout_vs_rust COMMAND skate3_wipeout_tests --vs-rust "${_wipeout_trace}" "${_air_reckoning_db}"
          "${SKATE3_P_skater_drives_s3skel}")
