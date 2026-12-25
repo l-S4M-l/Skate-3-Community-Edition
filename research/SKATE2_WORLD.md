@@ -245,6 +245,16 @@ Before: San Vanelona had no grade (load_retail_colour_lut asks University's `cc_
   Title / Description, No first; the ramps' list shows `ID_TELEPORT_STADIUM_RAMPS_DESC`. The sign is the ribbon_indicator Skate 3's doors have.
 - Challenge Map: New San Van gets a section "Indoors" (HOST) with the three doors that lead inside; Skate 2's own rows "Stadium" and
   "Training Facility" stop outside.
+- The title screen (RECOVERED): what Skate 2 shows behind Press Start and its main menu is a place in the city's own stream, an island at
+  x -2762..-2527, z -437..75 with its own ground and walls. The cameras are the NIS_FrontEnd takes of `data/scene/ice_000.bin` (keys in the
+  order z, x, y): Press Start looks up at the quarter pipe at (-2574, 104, -34), the main menu at a wall at the alley's west end
+  (-2657, 107, -42), Free Skate into the hall on the roof (floor 129.7), Online along the beach (-2686, 110, -138), Party Play at a
+  corrugated wall (-2673, 107, -5). Its one locator is `Z_TrainingStart` in the hall, where Skate 2 parks the skater behind the menus.
+  - Four parts with no way between them on foot (walk test over the collision): ramp + alley + yard, the hall, the beach park with its
+    pier, the plaza. Challenge Map: section "Title Screen" (HOST), a row for each.
+  - It is a film set: the title's ramp has no floor past its transition, and south and east of the buildings there is nothing. A fall
+    ends in the game's own long-fall respawn after about 5 s; the sea sends him back at once.
+  - Skate 1's and Skate 3's title screens are flat movies over black, without a place in their worlds.
 
 ## 4. Online (RECOVERED rules; see notes s2world-challenges.md)
 

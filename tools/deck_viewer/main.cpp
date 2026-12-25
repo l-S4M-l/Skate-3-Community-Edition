@@ -5989,6 +5989,19 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         if(const auto* l=skate3::assets::find_skate2_location(skate2_locations,door.exits[0].locator)){
                             skate3::missions::MapLocation ml;ml.id="fe:skate2_"+door.id;ml.title=door.title;ml.locator=l->name;ml.transform=l->transform;ml.section="Indoors";
                             d.locations.push_back(std::move(ml));++skate2_count;}
+                // ==== title screen ==== (user 2026-12-25: "did you make it so you can go to the title screen area too?") the set behind Skate
+                // 2's title screen and menus: an island in the city's own stream, in four parts with no way between them. The hall's spot is
+                // Skate 2's own (it parks the skater there behind the menus); HOST: the rows and the other three, where the menus' cameras
+                // look (ice_000.bin NIS_FrontEnd): the ramp's deck, as the ramp's own floor ends in nothing.
+                if(const auto* hall=skate3::assets::find_skate2_location(skate2_locations,"Z_TrainingStart")){
+                    const auto spot=[](float x,float y,float z,float ahead_x,float ahead_z){return std::array<float,16>{ahead_z,0,-ahead_x,0, 0,1,0,0, ahead_x,0,ahead_z,0, x,y,z,1};};
+                    const struct{const char* id;const char* title;std::array<float,16> at;} parts[]{
+                        {"ramp","Press Start Ramp",spot(-2578.3f,105.07f,-57.f,.12f,.993f)},{"hall","Free Skate Hall",hall->transform},
+                        {"beach","Online Beach",spot(-2664.f,108.05f,-147.f,.1f,-.995f)},{"plaza","Party Play Plaza",spot(-2671.5f,105.56f,-10.1f,-.25f,.968f)}};
+                    for(const auto& part:parts){
+                        skate3::missions::MapLocation ml;ml.id=std::string("fe:skate2_title_")+part.id;ml.title=part.title;ml.locator=hall->name;ml.transform=part.at;ml.section="Title Screen";
+                        d.locations.push_back(std::move(ml));++skate2_count;}
+                }
                 if(!d.locations.empty())skate2_districts.push_back(std::move(d));
                 std::cout<<"SKATE2_WORLD "<<skate2_count<<" teleports in "<<skate2_groups<<" sections of the Locations entry \"New San Van\" (Skate 2 fe_location_group)\n";
                 if([]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_LIST_LOCATIONS")==0&&e;std::free(e);return on;}())for(const auto& l:(skate2_districts.empty()?d:skate2_districts.back()).locations) // HOST diagnostic: each row's id and place
