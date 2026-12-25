@@ -179,7 +179,7 @@ int main() try {
         check(menu() == list, "A: the list");
         press(FeInput::option);
         check(menu() == adjust, "X on the one worn: its adjust screen");
-        for (int i = 0; i < 3; ++i) press(FeInput::back); // Change Graphic, the categories, the places
+        for (int i = 0; i < 3; ++i) press(FeInput::back); // the list, the categories, the places
         check(menu() == face && dressed() && cas.camera_key == head_camera && cas.body_key == standing, "B out of the place: everything back on, the hat with its graphic");
     }
     { // ---- the same picture at a second place: the sticks move the one of the place that is open, whatever happens to the record's list
@@ -210,7 +210,7 @@ int main() try {
         while (r.tattoos.size() < assets::cas_ink_most) r.tattoos.push_back({6, 0, {0.f, 4.f, 0.f, 0.f}, "t" + std::to_string(r.tattoos.size()), "00000000deadbeef"});
         tile(1);
         press(FeInput::select);
-        check(r.tattoos.size() == assets::cas_ink_most && menu() == list && screen.popup && screen.popup->text == "#You can wear 16 face and hand tattoos", "a seventeenth: the game says no");
+        check(r.tattoos.size() == assets::cas_ink_most && menu() == list && screen.popup && screen.popup->text == "#You already wear 16 face and hand tattoos. Take one off first.", "a seventeenth: the game says no");
         press(FeInput::select, 60);
         check(!screen.popup, "A closes that");
         r.tattoos.resize(1);

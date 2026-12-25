@@ -302,6 +302,10 @@ uint s3_host_light_register = 0u; // 0 = the bank's own (authored) direction
 vec3 s3_host_light_dir = vec3(0.0);
 #ifdef SKATE3_NATIVE_CHARACTER
 ivec2 s3_host_sun_colour_registers = ivec2(-1);
+// ==== face / hand tattoos ==== (HOST) the highlight's colour row and what is left of it over a tattoo (main(): the skin's shine on a
+// dark face turned black ink grey). A look choice of the host's: the arm tattoos keep the game's own.
+int s3_host_shine_register = -1;
+float s3_host_shine = 1.0;
 #endif
 vec4 s3_native_constant(uint id,int guest){
     if(s3_host_light_register!=0u&&uint(guest)+1u==s3_host_light_register)return vec4(s3_host_light_dir,0.0);
@@ -309,6 +313,7 @@ vec4 s3_native_constant(uint id,int guest){
 #ifdef SKATE3_NATIVE_CHARACTER
     if (any(equal(s3_host_sun_colour_registers, ivec2(guest))))
         value.rgb *= s3_frame.host_sun_temperature.rgb;
+    if (guest == s3_host_shine_register) value.rgb *= s3_host_shine;
 #endif
     return value;
 }
@@ -2799,6 +2804,10 @@ void main() {
         if(skin_inked){
             s3_host_skin_ink=textureGrad(sampler2D(textures[nonuniformEXT(skin_ink)],samplers[0]),skin_ink_uv,skin_ink_dx,skin_ink_dy).rgb;
             s3_host_diffuse_tint.rgb*=sqrt(s3_host_skin_ink);
+#ifdef SKATE3_NATIVE_LAMP_SPECULAR
+            s3_host_shine_register=s3_native_lamp_registers(s3_native_word(m3.w,7)).x;
+            s3_host_shine=1.0-0.6*(1.0-max(s3_host_skin_ink.r,max(s3_host_skin_ink.g,s3_host_skin_ink.b))); // (black ink: about 40 % less)
+#endif
         }
         { const vec3 dx=dFdx(world_position),dy=dFdy(world_position),u=s3_frame.park_projected[0].xyz,v=s3_frame.park_projected[1].xyz;
           s3_projected_dx=vec2(dot(u,dx),dot(v,dx));s3_projected_dy=vec2(dot(u,dy),dot(v,dy)); }

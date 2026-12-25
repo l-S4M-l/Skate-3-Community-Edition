@@ -911,7 +911,7 @@ const std::array<MenuDef, CasSession::FeState::menu_count> kMenus{{
     // ==== face / hand tattoos ==== (HOST) the places, then the body tattoos' categories and list, then an adjust screen of their own
     {"TattooFaceRegions", "#Face Tattoo", 0, 2, 1, 2, {135, 136, 137, 138, 139}},
     {"TattooHandRegions", "#Hand Tattoo", 0, 2, 1, 2, {140, 141, 142, 143}},
-    {"TattooInkAdjust", "ID_CAC_GRAPHIC_ADJUST", 5, 2, 2, 3, {}},
+    {"TattooInkAdjust", "ID_CAC_GRAPHIC_ADJUST", 5, 2, 2, 2, {}}, // (B Back, not Change Graphic: the tattoo stays on, the next pick is another)
 }};
 enum MenuId : int {
     m_shops, m_slappys, m_accessories, m_skateboards, m_tattoo_upper, m_tattoo_lower, m_tattoo_categories, m_tattoo_upper_adjust,
@@ -1920,8 +1920,7 @@ void apply_host_overlay(Record& record, const PartDb& parts, const AttribDb& att
             } catch (const std::exception&) {} // a placement that is not a number: that tattoo is left off
             continue;
         }
-        // ==== face / hand tattoos ==== the save holds none of them, so there is no own one to be worn with: always applied, as smoke is
-        if (c[0] == "tattoo") { add_ink_tattoo(record.tattoos, c); continue; }
+        if (c[0] == "tattoo") { add_ink_tattoo(txt_tattoos, c); continue; } // ==== face / hand tattoos ====
         if (c.size() >= 4 && (c[0] == "part" || c[0] == "extra")) {
             // the save holds only a slot's first ring / necklace: the others of the readable record are worn with it as
             // long as it is still the save's (another save's record.txt adds nothing)
@@ -1945,11 +1944,12 @@ void apply_host_overlay(Record& record, const PartDb& parts, const AttribDb& att
             if (const auto* near = colour_preset(attrib, z, c[2]); now == c[2] || (near && near->name == now)) now = c[2];
     }
     // ==== tattoos ==== the save holds a zone's own tattoo only: the readable record's other tattoos of that zone are worn with it as long
-    // as it is still the save's (another save's record.txt adds none)
+    // as it is still the save's (another save's record.txt adds none). ==== face / hand tattoos ==== the save holds none of them, so there is
+    // no own one to be worn with: always applied, as smoke is, in the text's order (Swap Skater knows a kept skater by that text)
     for (const auto& t : txt_tattoos) {
         const int key = t.zone == 1 ? 3 : 4;
         const auto* own = record.stamp(key);
-        if (const auto at = txt_stamps.find(key); own && at != txt_stamps.end() && at->second == own->path) record.tattoos.push_back(t);
+        if (const auto at = txt_stamps.find(key); t.zone >= ink_zone_face || (own && at != txt_stamps.end() && at->second == own->path)) record.tattoos.push_back(t);
     }
 }
 } // namespace
@@ -4966,7 +4966,7 @@ void CreateSkaterScreen::select_tattoo(int index) {
     const auto material = local ? hex16(kCacInvalidPart) : s_.parts.parts[static_cast<std::size_t>(p)].material;
     if (ink) { // ==== face / hand tattoos ==== (HOST)
         if (static_cast<std::size_t>(std::count_if(r.tattoos.begin(), r.tattoos.end(), [](const Record::Tattoo& t) { return t.zone >= ink_zone_face; })) >= cas_ink_most) {
-            show_popup(Popup{"ID_COMMON_WARNING_TITLE", "#You can wear " + std::to_string(cas_ink_most) + " face and hand tattoos", {"ID_COMMON_OK"}, {}});
+            show_popup(Popup{"ID_COMMON_WARNING_TITLE", "#You already wear " + std::to_string(cas_ink_most) + " face and hand tattoos. Take one off first.", {"ID_COMMON_OK"}, {}});
             return;
         }
         r.tattoos.push_back({zone, loc, ink_start(zone, loc), path, material});

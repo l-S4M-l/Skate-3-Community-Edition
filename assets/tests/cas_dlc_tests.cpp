@@ -603,7 +603,12 @@ int main(int argc, char** argv) {
                             check(s7.ensure_loaded() && s7.record.tattoos == two, "skater setups: the swapped-in stacked tattoos load back");
                             check(s7.swap_in(*data, inked_saved) && s7.record.tattoos.empty(),
                                   "skater setups: stacked tattoos are not worn by a skater whose own tattoo is not the one they were worn with");
-                            // ==== face / hand tattoos ==== zones 5 / 6: the save holds none, so a setup's always come with it
+                            // ==== face / hand tattoos ==== two arm tattoos, then one on the face: in that order still, or Swap Skater does not know the
+                            // skater by his text (SkaterSetups::find_record) and keeps another copy of him
+                            const std::string mixed_host = inked_host + "tattoo\t5\t0\t0\t2\t0\t0\t00000000deadbee5\ttattoo_forehead\n";
+                            check(s7.swap_in(inked, mixed_host) && s7.record.tattoos.size() == 3 && s7.saved_host_text() == mixed_host,
+                                  "skater setups: arm and face tattoos keep their order through a swap");
+                            // zones 5 / 6: the save holds none, so a setup's always come with it
                             const std::string face_host = host + "tattoo\t5\t1\t0.25\t4\t0.002\t0\t00000000deadbee3\ttattoo_cheek\n" +
                                                           "tattoo\t6\t3\t0\t5\t0\t0.001\t00000000deadbee4\ttattoo_knuckles\n";
                             const std::vector<cac::Record::Tattoo> ink{{5, 1, {.25f, 4.f, .002f, 0.f}, "tattoo_cheek", "00000000deadbee3"},
