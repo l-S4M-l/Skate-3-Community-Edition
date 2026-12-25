@@ -2480,9 +2480,13 @@ void main() {
     const uint host_lightmap = m.y;
 #endif
     host_sun_lit_material = (m2.w & FLAG_HOST_SUN_LIT) != 0u;
+    // ==== glow cards ==== the families drawn ONE / ONE (visual_map.cpp build_blend_triangles: 41 glare, 42 godray, 43 Skate 2's flares and
+    // added signs) and Skate 1's flares, blended by their alpha (46). A card is light, not a surface: nothing that covers, wets, shades
+    // or relights a surface may touch it (added, its black must stay black), and fog only takes its light away.
+    const bool glow_card = m3.x == 41u || m3.x == 42u || m3.x == 43u || m3.x == 46u;
     // A custom map's emissive material is its own light: no live light (its luminance would dim the program at night), no sky tint,
     // no lamp light or lamp-head glow on it below; it stays as bright by night as by day, so it stands out and blooms.
-    const bool host_emissive_material = (m2.w & FLAG_HOST_EMISSIVE) != 0u;
+    const bool host_emissive_material = (m2.w & FLAG_HOST_EMISSIVE) != 0u || glow_card;
     const bool host_dynamic = s3_plain_world ? s3_on(OFF_DYNAMIC) : s3_on(OFF_DYNAMIC) && (s3_frame.host_light.x != 0.0 || host_sun_lit_material) && world_receiver && (m2.w & 128u) == 0u && s3_lit_view &&
                               (host_lightmap != 0u || host_sun_lit_material) && !host_emissive_material;
 #ifdef SKATE3_NATIVE_WORLD
@@ -3150,7 +3154,7 @@ void main() {
     // skate.Park item state 1 (`highlight` 0xBD398D6F, environmentpark*_highlightPS): the default program's output plus
     // i_params[1] (`add oC0, r0, c20` after the sqrt), RECOVERED; the w lane (+528.w, never written by 0x82869008) is not added.
     if (park_technique == 1u && !park_highlight_in_program && s3_lit_view) colour += s3_frame.park_highlight.rgb;
-    if (world_receiver && (m2.w&128u)==0u && s3_frame.flags.y != 0u && s3_lit_view) colour *= s3_deck_occlusion(world_position);
+    if (world_receiver && (m2.w&128u)==0u && !glow_card && s3_frame.flags.y != 0u && s3_lit_view) colour *= s3_deck_occlusion(world_position);
     // HOST mod Subsurface Skin (host_skin_response): the sun's share goes in here, before the sky tint below, which dims and colours
     // it with the rest of the skater's own shading; the lamps' share after their light, further down. The sun is the retail day's
     // (0.45, the unit of host_dynamic_light) along the direction the skin program was lit from, shadowed by the static world only
@@ -3422,7 +3426,7 @@ void main() {
     // ==== the ocean ==== caustics: the sun the sea throws up onto the undersides, pilings and walls just over it (the overhaul's water)
     if (s3_on(OFF_WATER_PLANES) && s3_on(OFF_CAUSTICS) && (s3_frame.host_water.x & 5u) == 5u && s3_frame.host_ocean.y != 0.0 &&
         s3_frame.host_reflect.w > 0.0 && s3_lit_view && !water_surface &&
-        !sky_pixel && dot(world_normal, world_normal) > 1e-8) {
+        !sky_pixel && !glow_card && dot(world_normal, world_normal) > 1e-8) {
         const float above = world_position.y - (s3_frame.host_ocean.x + s3_frame.host_ocean.w);
         if (above > -0.4 && above < 6.0) {
             vec3 cn = normalize(world_normal);
@@ -3440,19 +3444,19 @@ void main() {
     }
 #endif
     // ==== weather ==== (research/modding/WEATHER.md) the clouds over the sky; on the world (not the skater, the board, the people, the
-    // props, water, glass or glow cards): the wet ground with its reflections (the previous frame's picture: host_weather_ssr) and
-    // snow lying where the sky is open above it; on everything the lightning's light, and the characters take the overcast's share
+    // props, water or glass): the wet ground with its reflections (the previous frame's picture: host_weather_ssr) and snow lying where
+    // the sky is open above it; on everything but the glow cards the lightning's light, and the characters take the overcast's share
     // (their own programs light them by the sun). Before the fog, which veils it all.
     if (s3_on(OFF_WEATHER) && (s3_frame.host_weather.y > 0.0 || s3_frame.host_weather_ground.x > 0.0 || s3_frame.host_weather_ground.y > 0.0 ||
                                s3_frame.host_weather_extra.w > 0.0) &&
-        s3_lit_view) {
+        s3_lit_view && !glow_card) {
         // (Skate 1's and Skate 2's sky domes are drawn by their own formulas, not flagged as the sky: map.vert centres them on the eye)
         const bool foreign_sky = s3_class_has(S3_CLASS_NO_SKY) && (m2.w & FLAG_SKATE2_SKY) != 0u;
         if (sky_pixel || foreign_sky) colour = host_weather_clouds(colour, sky_pixel ? sky_view : world_position - pc.camera_position.xyz);
         else {
             vec3 wn = dot(world_normal, world_normal) > 1e-8 ? normalize(world_normal) : vec3(0.0, 1.0, 0.0);
             if (!gl_FrontFacing) wn = -wn;
-            bool ground = world_receiver && !glass && !host_emissive_material && m3.x != 41u && m3.x != 42u;
+            bool ground = world_receiver && !glass && !host_emissive_material;
 #ifdef SKATE3_NATIVE_WORLD
             ground = ground && !water_surface;
 #endif
@@ -3697,31 +3701,9 @@ void main() {
             }
         }
     }
-    if (s3_on(OFF_ATMOSPHERE) && s3_lit_view) { // HOST mod Atmosphere: light bloom, then fog (the fog veils it)
-        const vec3 view = sky_pixel ? sky_view : world_position - pc.camera_position.xyz;
-        if (s3_frame.host_atmos.z > 0.0 && host_lamps_on > 0.0)
-            colour += host_light_halo(view, host_lamps_on * s3_frame.host_atmos.z, sky_pixel);
-        if (!sky_pixel) {
-            if (s3_frame.host_atmos.x != 0.0 || host_weather_hazy()) {
-                const float fog = host_fog_amount(view);
-                if (fog > 0.0) colour = mix(colour, host_fog_colour(view), fog);
-            }
-        } else if (s3_frame.host_atmos.x != 0.0 || host_weather_hazy()) {
-            // The sky dome: drawn around (camera x, skyAnchor, camera z); near the horizon it takes the same haze, so the fogged world
-            // and the sky meet without a line.
-            const float elevation = view.y / max(length(view), 1e-3);
-            const int mode = int(s3_frame.host_atmos.x);
-            float most = mode <= 0 ? 0.0 : host_fog_most(mode == 1 ? 0.6 : mode == 2 ? 0.75 : 0.88);
-            // ==== weather ==== its haze is thicker, and reaches higher up the sky
-            const float weather_most = host_weather_hazy() ? s3_frame.host_weather_haze.y : 0.0;
-            // the Graphics Overhaul's denser fog (Fog Density over 1) climbs higher too, so tall fogged buildings meet a hazy sky
-            const float denser = s3_frame.host_fog_look.w > 0.0 ? clamp(0.12 * (s3_frame.host_fog_look.x - 1.0), 0.0, 0.3) : 0.0;
-            const float band = 1.0 - smoothstep(-0.02, 0.1 + 0.15 * weather_most + denser, elevation);
-            colour = mix(colour, host_fog_colour(view), (1.0 - (1.0 - most) * (1.0 - weather_most)) * band);
-        }
-    }
     // ==== glow cards ==== glare.default / godray.spotlight (HOST families 41 / 42, blended: renderer/src/visual_map.cpp). REFERENCE: the
-    // glare adds its diffuse texel (alpha test >= 1 / 255), the godray diffuse^2 x |dot(normal, view)|, both unlit, ONE / ONE, no fog.
+    // glare adds its diffuse texel (alpha test >= 1 / 255), the godray diffuse^2 x |dot(normal, view)|, both unlit, ONE / ONE, with no
+    // fog of the game's own (the Graphics Overhaul's fog takes their light away below, as every glow card's).
     // Drawn ONE / ONE (their own pipeline, after the sorted blend list), so the card's black adds nothing. The glare's camera-facing
     // billboard is not ported: the authored quad is drawn where it stands. Light-independent, so as bright by night.
     if (s3_lit_view && (m3.x == 41u || m3.x == 42u)) {
@@ -3738,6 +3720,31 @@ void main() {
         // showed as a grey wedge (user 2026-11-30, "crazy z fighting on some of these bilboards").
         colour = card_light;
         alpha = 0.0;
+    }
+    if (s3_on(OFF_ATMOSPHERE) && s3_lit_view) { // HOST mod Atmosphere: light bloom, then fog (the fog veils it)
+        const vec3 view = sky_pixel ? sky_view : world_position - pc.camera_position.xyz;
+        if (s3_frame.host_atmos.z > 0.0 && host_lamps_on > 0.0 && !glow_card) // (a card is added: the halo is behind it already)
+            colour += host_light_halo(view, host_lamps_on * s3_frame.host_atmos.z, sky_pixel);
+        if (!sky_pixel) {
+            if (s3_frame.host_atmos.x != 0.0 || host_weather_hazy()) {
+                const float fog = host_fog_amount(view);
+                // ==== glow cards ==== the fog's colour is already in what is behind a card: fog only takes its light (46: its cover) away
+                if (m3.x == 46u) alpha *= 1.0 - fog;
+                else if (fog > 0.0) colour = mix(colour, glow_card ? vec3(0.0) : host_fog_colour(view), fog);
+            }
+        } else if (s3_frame.host_atmos.x != 0.0 || host_weather_hazy()) {
+            // The sky dome: drawn around (camera x, skyAnchor, camera z); near the horizon it takes the same haze, so the fogged world
+            // and the sky meet without a line.
+            const float elevation = view.y / max(length(view), 1e-3);
+            const int mode = int(s3_frame.host_atmos.x);
+            float most = mode <= 0 ? 0.0 : host_fog_most(mode == 1 ? 0.6 : mode == 2 ? 0.75 : 0.88);
+            // ==== weather ==== its haze is thicker, and reaches higher up the sky
+            const float weather_most = host_weather_hazy() ? s3_frame.host_weather_haze.y : 0.0;
+            // the Graphics Overhaul's denser fog (Fog Density over 1) climbs higher too, so tall fogged buildings meet a hazy sky
+            const float denser = s3_frame.host_fog_look.w > 0.0 ? clamp(0.12 * (s3_frame.host_fog_look.x - 1.0), 0.0, 0.3) : 0.0;
+            const float band = 1.0 - smoothstep(-0.02, 0.1 + 0.15 * weather_most + denser, elevation);
+            colour = mix(colour, host_fog_colour(view), (1.0 - (1.0 - most) * (1.0 - weather_most)) * band);
+        }
     }
 #ifdef SKATE3_NATIVE_WORLD
     // ==== skate 2 programs ==== glare.xml: ALPHATESTENABLE with ALPHAREF 1 (of 255) under its ONE / ONE blend (a row of Skate 2's

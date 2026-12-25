@@ -7,7 +7,7 @@
 // playhead's place (at the recorded ticks' own pace: Online Speed runs 61.5 a second, the editor plays 60; times the editor's speed,
 // so slow motion is slower and deeper; at the volume the SFX slider has now); the held game's world voices are gated off meanwhile
 // (main.cpp set_world_open). Music and the world ambience are not recorded (the engine's host sources): they play on live.
-// A saved replay (2026-12-24) carries its ride's sound (cut / save / load); a demo file and an older replay hold none, so a headless
+// A saved replay and a demo file (2026-12-24) carry their ride's sound (cut / save / load); an older one holds none, so a headless
 // copy re-runs the ride (as Render Video does) and hands over what it sounded like (--render-sound). The editor plays that one instead.
 // Quick Export takes its sound track from the same places (between). HOST: scrubbing and reverse are silent.
 #include <algorithm>
@@ -24,6 +24,29 @@
 #include <vector>
 
 namespace skate3::viewer::audio {
+
+// One side of a sound at 4 bits a sample (IMA ADPCM, as the game's own sound files are close to): a demo file's, 2 MB a minute packed where the
+// PCM16 takes 6. Its error is some 30 dB under the sound.
+struct Adpcm {
+    int value = 0, index = 0;
+    static constexpr std::int16_t kStep[89] = {
+        7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230,
+        253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327,
+        3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767};
+    static constexpr int kIndex[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
+    std::int16_t decode(unsigned code) {
+        const int step = kStep[index], d = (step >> 3) + (code & 4 ? step : 0) + (code & 2 ? step >> 1 : 0) + (code & 1 ? step >> 2 : 0);
+        value = std::clamp(code & 8 ? value - d : value + d, -32768, 32767);
+        index = std::clamp(index + kIndex[code & 7], 0, 88);
+        return static_cast<std::int16_t>(value);
+    }
+    unsigned encode(int sample) {
+        const int off = sample - value;
+        const unsigned code = static_cast<unsigned>((std::min)(std::abs(off) * 4 / kStep[index], 7)) | (off < 0 ? 8u : 0u);
+        decode(code);
+        return code;
+    }
+};
 
 // The recording: stereo PCM16 on the recording clock and the history ticks marked on it. Times (seconds, any steady origin) are
 // passed in, for the tests; not thread-safe (ReplaySound locks).
@@ -70,33 +93,48 @@ public:
     // end so far.
     void append(const std::int16_t* lr, std::size_t frames) { write(hi_, lr, frames, 2); }
     void mark_at(std::uint64_t tick, double at, float sfx) { if (marks_.empty() || tick > marks_.back().tick) marks_.push_back({tick, at, sfx}); }
-    // The part of the recording from history tick `from` to `to` as one of its own; none where there is no sound.
+    // The part of the recording from history tick `from` to `to` as one of its own; none where there is no sound (all of it silent, at an
+    // SFX slider of 0, included). Copied straight out of the ring: a demo is saved while the game plays, and the producers wait for it.
     std::optional<ReplaySoundTrack> cut(std::uint64_t from, std::uint64_t to) const {
         const auto a = std::lower_bound(marks_.begin(), marks_.end(), from, [](const Mark& m, std::uint64_t t) { return m.tick < t; });
         const auto b = std::upper_bound(marks_.begin(), marks_.end(), to, [](std::uint64_t t, const Mark& m) { return t < m.tick; });
         if (ring_.empty() || b - a < 2) return std::nullopt;
         const double start = std::floor(a->at);
-        std::vector<std::int16_t> pcm(static_cast<std::size_t>((b - 1)->at - start + kRate / 60.0) * 2);
-        read(start, 1.0, 1.f, pcm.data(), pcm.size() / 2);
-        ReplaySoundTrack out(pcm.size() / 2);
-        out.append(pcm.data(), pcm.size() / 2);
+        const std::int64_t span = static_cast<std::int64_t>(span_), first = static_cast<std::int64_t>(start);
+        ReplaySoundTrack out(static_cast<std::size_t>((b - 1)->at - start + kRate / 60.0));
+        out.hi_ = static_cast<std::int64_t>(out.span_);
+        out.ring_.resize(out.span_ * 2);
+        for (std::int64_t p = (std::max)({first, hi_ - span, std::int64_t{0}}), end = (std::min)(first + out.hi_, hi_); p < end;) {
+            const std::int64_t n = (std::min)(end - p, span - p % span);
+            std::copy_n(ring_.begin() + p % span * 2, n * 2, out.ring_.begin() + (p - first) * 2);
+            p += n;
+        }
+        if (std::all_of(out.ring_.begin(), out.ring_.end(), [](std::int16_t v) { return v == 0; })) return std::nullopt;
         for (auto m = a; m != b; ++m) out.marks_.push_back({m->tick, m->at - start, m->sfx});
         return out;
     }
-    // A whole recording to and from a file. What is read may be a stranger's: everything in it is checked.
-    void save(std::ostream& out) const {
+    // A whole recording to and from a file, its samples as they are or `four_bit` (Adpcm). What is read may be a stranger's: everything in it is checked.
+    void save(std::ostream& out, bool four_bit = false) const {
         const auto put = [&](const auto& v) { out.write(reinterpret_cast<const char*>(&v), sizeof v); };
-        const std::uint64_t marks = marks_.size(), frames = static_cast<std::uint64_t>(hi_);
+        const std::uint64_t marks = marks_.size() | (four_bit ? kFourBit : 0), frames = static_cast<std::uint64_t>(hi_);
         put(marks);
         put(frames);
         for (const auto& m : marks_) { put(m.tick); put(m.at); put(m.sfx); }
-        if (frames <= span_) out.write(reinterpret_cast<const char*>(ring_.data()), static_cast<std::streamsize>(frames * 4));
-        else out.setstate(std::ios::failbit); // (its start is gone)
+        if (frames > span_) out.setstate(std::ios::failbit); // (its start is gone)
+        else if (four_bit) {
+            std::vector<std::uint8_t> codes(static_cast<std::size_t>(frames)); // a frame each: the left side's code, the right one's above it
+            Adpcm left, right;
+            for (std::size_t i = 0; i < codes.size(); ++i) codes[i] = static_cast<std::uint8_t>(left.encode(ring_[i * 2]) | right.encode(ring_[i * 2 + 1]) << 4);
+            out.write(reinterpret_cast<const char*>(codes.data()), static_cast<std::streamsize>(codes.size()));
+        } else out.write(reinterpret_cast<const char*>(ring_.data()), static_cast<std::streamsize>(frames * 4));
     }
     static std::optional<ReplaySoundTrack> load(std::istream& in) {
         std::uint64_t marks = 0, frames = 0;
         const auto get = [&](auto& v) { return static_cast<bool>(in.read(reinterpret_cast<char*>(&v), sizeof v)); };
-        if (!get(marks) || !get(frames) || marks < 2 || frames == 0 || marks > 10'000'000 || frames > kMaxFrames) return std::nullopt;
+        if (!get(marks) || !get(frames)) return std::nullopt;
+        const bool four_bit = (marks & kFourBit) != 0;
+        marks &= ~kFourBit;
+        if (marks < 2 || frames == 0 || marks > 10'000'000 || frames > kMaxFrames) return std::nullopt;
         ReplaySoundTrack t(static_cast<std::size_t>(frames));
         for (std::uint64_t i = 0; i < marks; ++i) {
             Mark m{};
@@ -105,7 +143,11 @@ public:
             t.marks_.push_back(m);
         }
         t.ring_.resize(static_cast<std::size_t>(frames) * 2);
-        if (!in.read(reinterpret_cast<char*>(t.ring_.data()), static_cast<std::streamsize>(frames * 4))) return std::nullopt;
+        std::vector<std::uint8_t> codes(four_bit ? static_cast<std::size_t>(frames) : 0);
+        if (!in.read(four_bit ? reinterpret_cast<char*>(codes.data()) : reinterpret_cast<char*>(t.ring_.data()), static_cast<std::streamsize>(frames * (four_bit ? 1 : 4))))
+            return std::nullopt;
+        Adpcm left, right;
+        for (std::size_t i = 0; i < codes.size(); ++i) { t.ring_[i * 2] = left.decode(codes[i] & 15u); t.ring_[i * 2 + 1] = right.decode(codes[i] >> 4u); }
         t.hi_ = static_cast<std::int64_t>(frames);
         return t;
     }
@@ -176,6 +218,7 @@ public:
 
 private:
     static constexpr int kSettle = 64; // blocks (0.34 s of 256 frames)
+    static constexpr std::uint64_t kFourBit = 1ull << 63; // in a file's number of marks: its samples are Adpcm codes
     struct Mark { std::uint64_t tick; double at; float sfx; };
     struct Stream { std::int64_t next{}; double off{}; int blocks{}; bool started{}; }; // next: where its next block goes; off: how far from its time, summed
     std::size_t span_;
