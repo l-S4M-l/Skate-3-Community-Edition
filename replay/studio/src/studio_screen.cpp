@@ -702,7 +702,14 @@ std::string StudioScreen::write_project(std::filesystem::path* written) {
 }
 
 void StudioScreen::open_project(const std::filesystem::path& file) {
-    if (const auto problem = open_project_file(file); !problem.empty()) message(problem, 8.0);
+    const auto problem = open_project_file(file);
+    if (problem.starts_with('?')) { travel_file_ = file; travel_question_ = problem.substr(1); popup_ = Popup::travel; }
+    else if (!problem.empty()) message(problem, 8.0);
+}
+
+void StudioScreen::travel() { // the question's Yes
+    popup_ = Popup::none;
+    if (const auto problem = links.travel ? links.travel(travel_file_) : std::string("It cannot be opened from here"); !problem.empty()) message(problem, 8.0);
 }
 
 std::string StudioScreen::open_project_file(const std::filesystem::path& file) {
@@ -879,6 +886,7 @@ void StudioScreen::handle_keys(const ui::Input& in, double seconds) {
         if (popup_ == Popup::exporting) return;
         if (in.hit(VK_ESCAPE)) popup_ = Popup::none;
         if (popup_ == Popup::exit && in.hit(VK_RETURN)) { popup_ = Popup::none; if (links.exit) links.exit(); }
+        if (popup_ == Popup::travel && in.hit(VK_RETURN)) travel();
         if (popup_ == Popup::export_settings && in.hit(VK_RETURN)) begin_export();
         return;
     }
@@ -990,6 +998,7 @@ void StudioScreen::handle_pad(const PadState& pad, double seconds) {
         if (popup_ == Popup::export_settings && pressed(kA)) begin_export();
         if (pressed(kB)) popup_ = Popup::none;
         if (popup_ == Popup::exit && pressed(kA)) { popup_ = Popup::none; if (links.exit) links.exit(); }
+        if (popup_ == Popup::travel && pressed(kA)) travel();
         return;
     }
     if (pressed(kRb)) { playing_ = !playing_; if (playing_) live_dirty_ = false; }

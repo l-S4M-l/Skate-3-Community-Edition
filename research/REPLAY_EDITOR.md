@@ -149,6 +149,15 @@ Selectors per interval (86 SPACE_EYE, 87 SPACE_LOOK, 88 / 89 / 90 AVATAR_EYE / L
   `AptDLeft` / `AptDRight`: on the press, repeating; the edit timeline's 34 / 35 are the releases) = the follow camera off (`EndSetup`),
   the same two sounds, `JumpToPreviousKey` / `JumpToNextKey`: no markers there, so the clip's start / end. Online TU3 leaves out A, RB,
   Start and the D-pad. While the replay plays the D-pad does nothing (0x826127B8 case 1). In the port since 2026-12-24.
+- Sounds (`GlobalFEPlaySound` 0x825DFAF0, R: every call in 0x82505000..0x8250E000 and 0x8260F000..0x82620000; names from the `fe` collection):
+  editor_transport 0x966C1795 into and out of Play (0x82508930: play, pause, LT / RT, B, the clip's end), with editor_beginning 0x2278DF32 when it
+  plays from the end head; editor_l3_button 0xF61571A2 on L3 only while it plays (0x826127B8 case 1; the timeline handlers hide / show the UI
+  without one); editor_help 0xD713694E on Start (0x82613ED8), after core_a_button 0xEA167A71 in the effects panel and the camera modes;
+  core_b_button 0x4CC8B818 out of the help (0x82616B40; A's sound there is the movie's); editor_up_marker 0xEF922B96 on D-pad up at a marker,
+  core_error 0x2F2CAED4 with none there (0x82613650) and with the marker limit's popup (0x82613598); core_y_button 0xC23E714F on Y (Skate.Create);
+  editor_edit_commit 0x4D7CCC1F on A in the camera modes. Effects panel (0x82612038, Skate.Create 0x82612328): core_a_button, core_b_button,
+  core_nav_up 0xFE21DBE9 / down 0x64259AC2, left 0xB4997B49 / right 0x1C45EA28 on a row with a value, X (Create Key) core_x_button 0x55E36C95.
+  In the port since 2026-12-24, but for Take Photo's and the web render's (it has neither).
 - Timeline overlay (custom control "CustomTimeline", `mCustomRender` at stage (228.5, 53); `sub_82509B80`): clip bands
   x = param x 817, y 3..30, colours per camera (dim / lit, alpha 0.65 / 0.85); marker quads 13 x 51 with
   `fe/source/images/icons/{marker,key}_{default,glow}.rx2`; drawn when the UI is shown, markers only after the instant replay.
@@ -331,6 +340,13 @@ All HOST (the retail rules are kept where these do not reach); branch `replay-ed
   takes them from the playhead, so it is put on each head in turn) when LB is pressed / let go and when a saved take opens.
 - "Estimated Video Length": the trimmed clip's playing time with its slow motion, in seconds ("6.77 seconds"; TU3 shows the
   rounded whole seconds alone). `footage_seconds` (whole, for IsEncodedLengthValid <= 60) is unchanged.
+- The menu's rows with a value (Controller, HUD, Other Fisheye, Fisheye Border) change in place since 2026-12-24 (user: "make this shi
+  just go left and right to toggle on and off i dont need no submenu"; before, A opened a popup for each): left / right step the value
+  and A counts as right, with core_nav_left / core_nav_right, as the settings rows (HOST; TU3's popup movie ignores left / right).
+  `ConfirmPopup::change` tells the owner the row and the step; the owner puts the new words in `options`; the popup then calls the
+  movie's own Refresh (SetState 0) and puts the highlight back with the picker's SetValue + Update, because Refresh builds the list anew
+  on its first row. `EditorScreen::value_rows` is the list. Other Fisheye brings and takes the Fisheye Border row while the menu is up, so
+  the game's own rows (Exit; Skate.Create: Replay Mode and the two resets) are picked counted from the end.
 - Save Replay / Load Replay (the editor menu, after Advanced Editor): .s3replay files with the ride, this take (take.txt) and the
   Advanced Editor's edit; Load Replay reopens one with its take (heads, cameras) as the edit timeline. Section 6 "saved replays".
 - Name Replay (2026-12-19, user: "being able to name replays like you can demos"): Save Replay writes replay-<date>_<time>.s3replay,

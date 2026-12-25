@@ -103,26 +103,27 @@ public:
         if (taint_ && taint_->first < to) c.header.unverifiable = taint_->second;
         return c;
     }
-    // `track`: the clip's recorded frames (track.hpp), for the Replay Editor to play it at once.
-    static Saved write_clip(const ClipCopy& c, const std::filesystem::path& file, std::span<const std::uint8_t> track = {}) {
+    // `track`: the clip's recorded frames (track.hpp), for the Replay Editor to play it at once; `sound`: what they sounded like (File::sound).
+    static Saved write_clip(const ClipCopy& c, const std::filesystem::path& file, std::span<const std::uint8_t> track = {}, std::span<const std::uint8_t> sound = {}) {
         Saved out;
         out.unverifiable = c.header.unverifiable;
         const auto began = std::chrono::steady_clock::now();
-        out.ok = demo::save(file, c.header, c.rows, c.events, c.notes, track, &out.error, c.seal);
+        out.ok = demo::save(file, c.header, c.rows, c.events, c.notes, track, &out.error, c.seal, sound);
         out.sealed = out.ok && c.seal && can_seal();
         std::error_code size_error;
         if (out.ok) out.bytes = skate3::io::file_size(file, size_error);
         out.milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
         return out;
     }
-    Saved save(std::uint64_t from, std::uint64_t to, const std::filesystem::path& file, std::span<const std::uint8_t> track = {}) const {
+    Saved save(std::uint64_t from, std::uint64_t to, const std::filesystem::path& file, std::span<const std::uint8_t> track = {},
+               std::span<const std::uint8_t> sound = {}) const {
         const auto c = copy_clip(from, to);
         if (!c) {
             Saved out;
             out.error = "no such clip in this run's history";
             return out;
         }
-        return write_clip(*c, file, track);
+        return write_clip(*c, file, track, sound);
     }
 
     // <folder>\<map>-<date>-<time><suffix>.s3demo, numbered (-2, -3, ...) rather than over a file already there.

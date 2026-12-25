@@ -25,7 +25,7 @@ ENTRIES, NEWEST FIRST
 MIRRORED WORLD, A .SCE MOD (2026-12-23, branch `mirror-world` from CE main 0e7c24f8, worktree `.CLAUDE WORKSPACES\skate3-ce-mirror-world`; user:
   "make a mod that inverts the world the player chgaracter is still the same its just up is still up but left and right as switch world wise",
   then "make a sce mod btw")
-- STATE: done on the branch (CE main 165ace7c is in it), built and tested 2026-12-25; not merged, not pushed.
+- STATE: done on the branch (CE main 300a2af7 is in it), built and tested 2026-12-25; not merged, not pushed.
 - How: the world's data and the simulation stay as they are. The finished 3D picture is turned over (renderer `record_flip`), the game skates in
   the other natural stance with the pad's sides swapped (`tools/deck_viewer/mirror_world.hpp`), and the player's skater and board are drawn from
   mirrored meshes (`assets::mirror_model`), so they read the right way. No physics code is touched.
@@ -41,6 +41,43 @@ MIRRORED WORLD, A .SCE MOD (2026-12-23, branch `mirror-world` from CE main 0e7c2
 - Also: the switch on and off from the menu (the same spot, both ways); one picture each of Skate 1, Skate 2 and Skate It; ctest 279 / 279.
 - Not checked in the game: joining an online game with it on, custom maps, Party Play, challenges, the Replay Editor, which side sounds come from.
 
+SKATE.REEL LOCKED THE GAME; REPLAYS OF ANOTHER MAP; SOUND INSIDE DEMO FILES (2026-12-24, branch `reel-replays` on top of `replay-menu-toggles`,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "backing out of a replay that was loaded from skate.reel that is a dlc after you
+  backout it will just softlock you in the skate.reel", "like cant open a replay from a different location like you can", "can you PLLLEASASE
+  pack the sound into the replays", "you can delete them in skate.reel eithere")
+- The lock-up: a message or a question over a pause screen (My Replays' "recorded on X: go there first", its delete question and any "No", My
+  Parks' questions) took the place of the screen under it without closing it. After the answer that screen stayed up without the pad and kept
+  the game paused. `show_park_popup` pushes the popup over the screen now, and its answer gives the screen back.
+- A saved replay of another map asks "Go there and watch it?" and opens once the game is there, as a demo does: from My Replays, Load Replay and
+  the Advanced Editor's list. research/DEMO_FILES.md "Load Demo of another map".
+- Every demo file saved from now on holds what its clip sounded like (about 2 MB a minute), so it plays with sound at once. Released builds
+  open such a file and skip the sound. research/DEMO_FILES.md "The clip's sound".
+- Checked: `mods_builtin` (on the game's real menu movies: a message, a question and the delete question over My Replays, then leaving; 7 of those
+  checks fail on the old code), `replay_editor_camera_tests` (Load Replay's question and the Advanced Editor's), `demo_file_tests`,
+  `replay_sound_tests`. A real two-minute ride with its sound inside read by v.0.5.1's own code: everything else the same.
+- This branch with the two below in it, joined with main 165ace7c: Release build of all targets 0 warnings, ctest 278 of 278
+  (`world_query_candidate` left out: Malwarebytes takes it for a virus here).
+- NOT checked: with a pad in a running game, by ear.
+- skate 3 cpp has the lock-up in My Parks (branch `popup-over-menus` there); it has no saved replays or demos.
+THE REPLAY MENU'S ROWS CHANGE WITH LEFT AND RIGHT (2026-12-24, branch `replay-menu-toggles` on top of `replay-a-sound`, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user, with a picture of the menu: "MAKE THIS SHI JUST GO LEFT AND RIGHT TO TOGGLE ON AND OFF
+  I DONT NEED NO SUBMENU")
+- Controller, HUD, Other Fisheye and Fisheye Border in the Replay Editor's menu change in place: left / right, and A as right. The popup each
+  of them opened is gone. How: research/REPLAY_EDITOR.md 7, "The menu's rows with a value".
+- CE only: skate 3 cpp's editor has none of these rows.
+- Checked: `replay_editor_camera_tests` (check_menu_values: every row both ways, the border row coming and going, the game's own rows below them,
+  with and without Skate.Create) and `mods_builtin` (on the game's real popup movie: the word changes and the highlight stays; that part fails
+  on the old code). By a scratch program on the same movie: the changed menu is piece for piece the menu opened afresh, and it does not blink.
+- NOT checked: with a pad in a running game.
+THE REPLAY EDITOR'S MISSING BUTTON SOUNDS (2026-12-24, branch `replay-a-sound` from CE main a754223d, joined with 14028fe9, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "Add it" about A on the first screen, then "Add them all")
+- Silent before, with the game's sound now: A on the first screen, play, pause and the clip's end, play from the clip's end, Start (help) and B out
+  of it, D-pad up (delete a marker, or the error buzz with none there), the "no more markers" message, A to keep an edited camera, L3 while a
+  replay plays, the whole effects panel, and with Skate.Create Y (next tab) and X (Create Key). Keys and addresses: research/REPLAY_EDITOR.md 5.
+- L3 is silent while nothing plays, in the game too.
+- skate 3 cpp has the same, under the same branch name.
+- Checked: `replay_editor_camera_tests` (check_sounds) presses each button with and without Skate.Create; it fails on the old code.
+- NOT checked: by ear in a running game.
 A RENDER STARTS FROM THE LAST TELEPORT (2026-12-24, branch `demo-start-at-teleport` from CE main a754223d, worktree
   `.CLAUDE WORKSPACES\skate3-ce-demo-teleport`; user: "ye build a trial i will say still keep all inputs from start for validation but this
   more for renders so rending doesnt takkkkeee agees yk")
@@ -113,9 +150,9 @@ REPLAY EDITOR: D-PAD LEFT / RIGHT GO TO THE CLIP'S START / END (2026-12-24, bran
 - They only worked in the edit timeline (after A). The instant replay the editor opens on ignored them, or got the follow camera; the game
   jumps there too (0x82613988 cases 18 / 19): previous / next marker, which with no markers is the clip's start / end, with its two sounds.
 - The Advanced Editor's D-pad went between keys only and did nothing without any; the trim's start and end are stops now.
-- While a replay plays the D-pad does nothing, as in the game. skate 3 cpp has the same gap (assets/src/replay_editor.cpp), not fixed there yet.
+- While a replay plays the D-pad does nothing, as in the game. skate 3 cpp has the same fix (6fda4078).
 - Checked: `replay_editor_camera_tests` (check_dpad_jumps) fails on the old code and passes now, built from these files alone.
-- NOT checked: a full build and test run, the buttons in a running game.
+- Full build and ctest 277 of 277 on main a754223d. NOT checked: the buttons in a running game.
 PLAYTEST 931377 (2026-12-24, CE main c3f339c2; user, about custom textures: "hurry up do it and then tell main to rebuild playtest ASAP").
   Replaces 148180 (entry below), from which it differs only by the item pictures' placement.
 - build-dist\playtest refreshed in place, signed (build-dist\sce-release-931377.sig). Notes since v.0.5.1: build-dist\discord-931377.md (two
@@ -1969,8 +2006,8 @@ SKATE.REEL: MY REPLAYS LISTS DEMOS AND SAVED REPLAYS (WITH PICTURES); THE LAUNCH
   (mod_icons reel_card_texture: name, map, length; a red dot in a white ring before a demo's name; the UI grain). The panel shows
   Uploaded = date, Location = map, Tags = Demo / Replay + length (retail leaves a local replay's panel "-": research/PAUSE_SUBMENUS.md).
   A opens it: a demo as the PB list does (main.cpp watch_demo, now shared: this map's in the editor at once, another map's after
-  "Go there and watch it?"), a replay as Load Replay (StudioScreen::open_project_file, this map's only); the pause stack closes first.
-  Y: ID_MEMCARD_PROMPT_DELETE_REPLAY [No, Yes], then to the Recycle Bin. Fixed on the way: CommonBrowserScreen::refresh() set the
+  "Go there and watch it?"), a replay as Load Replay (StudioScreen::open_project_file; another map's as a demo's since 2026-12-24); the
+  pause stack closes first. X: ID_MEMCARD_PROMPT_DELETE_REPLAY [No, Yes], then to the Recycle Bin. Fixed on the way: CommonBrowserScreen::refresh() set the
   window index 8x too large past 8 items (My Parks' delete too).
 - Launcher: a Reel page (sidebar, after Saved Skaters; gui/reel_page.py, backend/reel.py): the same list with the same dot, map,
   length, date; Export Demo (a replay's ride as .s3demo), Rename (the game's Rename Demo rule), Delete (asked, Recycle Bin), Render

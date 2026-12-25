@@ -243,6 +243,26 @@ int main() {
             check(h.notes().size() == all.size(), "the history itself keeps them all");
         }
         check(clip.track == track, "the presentation track comes back");
+        { // ==== replay sound ==== (user 2026-12-24: "can you PLLLEASASE pack the sound into the replays") the clip's sound is one line of the file whatever
+          // its bytes are, so a build older than it skips it and finds the end line; sealed with the rest
+            check(clip.sound.empty(), "a clip written without a sound has none");
+            std::vector<std::uint8_t> sound{'\r', '\n', '\\', 'n'};
+            for (int i = 0; i < 512; ++i) sound.push_back(static_cast<std::uint8_t>(i));
+            sound.insert(sound.end(), {'\\', 'r', '\\', '\n', '\r'});
+            demo::set_seal_key({1, 2, 3});
+            demo::History h;
+            h.begin(header, true);
+            for (int i = 0; i < 10; ++i) h.record(rows[static_cast<std::size_t>(i)]);
+            const fs::path heard = dir / "heard.s3demo";
+            check(demo::History::write_clip(*h.copy_clip(0, 10), heard, track, sound).ok && demo::check_seal(heard) == demo::Seal::valid, "a clip with its sound is written and sealed");
+            demo::set_seal_key({});
+            const auto reread = demo::read(heard);
+            check(reread.sound == sound && reread.track == track && reread.rows.size() == 10 && reread.complete, "its sound comes back byte for byte, the rest with it");
+            std::string bytes;
+            { std::ifstream in(heard, std::ios::binary); bytes.assign(std::istreambuf_iterator<char>(in), {}); }
+            const auto at = bytes.find("\nsound ");
+            check(at != std::string::npos && bytes.compare(bytes.find('\n', at + 1) + 1, 7, "end 10\n") == 0, "it is one line, the end line right after it");
+        }
         check(demo::read(v2, true).rows.empty() && demo::read(v2, true).header == clip_header, "v2 header only: no rows");
         const auto raw_ticks = demo::encode_rows(rows, clip_header.clip, 60);
         check(demo::decode_rows(raw_ticks).size() == rows.size(), "the binary ticks decode to as many rows");

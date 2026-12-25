@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "skate3/assets/create_skater.hpp"
 #include "skate3/replay/editor_screen.hpp"
+#include "skate3/replay/studio/bundle.hpp"
 #include "skate3/replay/studio/studio_screen.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <stdexcept>
 
 using namespace skate3;
@@ -162,7 +165,9 @@ void check_dpad_jumps() {
     expect(editor.audio_cues == std::vector<std::string>{"FE sound 0xD7C5D294", "FE sound 0x6845CADE"}, "each jump has the game's sound");
     expect(editor.take().camera.count() == 1, "the jumps do not wake the instant replay's follow camera");
 
+    editor.audio_cues.clear();
     press(0x1000); // A: the edit timeline
+    expect(editor.audio_cues == std::vector<std::string>{"FE sound 0xDFFAA0FE"}, "instant replay: A has the game's sound");
     const double marker = scrub_back();
     press(0x0002); // a clip marker there
     expect(editor.take().camera.count() == 2, "a clip marker was set");
@@ -189,6 +194,236 @@ void check_dpad_jumps() {
     tap(0x1000); // a camera key
     expect(tap(kLeft) == 2.0 && tap(kRight) == 5.0 && tap(kRight) == 8.0, "Advanced Editor: a key is a stop on the way");
 }
+// (user 2026-12-24: "Add them all") the sounds TU3's replay editor plays on its buttons (GlobalFEPlaySound in 0x826127B8, 0x82612C28,
+// 0x82613988, 0x82613650, 0x82612038 / 0x82612328, 0x82613ED8, 0x82508930): what each press plays, with Skate.Create and without.
+void check_sounds(bool create) {
+    const auto movie = test_movie();
+    replay::EditorModel model;
+    model.seconds = 10.0;
+    SpyScreen help(movie);
+    replay::EditorScreen editor(movie, model, create); // (no popup movie: a question answers itself with Yes)
+    editor.help_screen = &help;
+    editor.open();
+    using Cues = std::vector<std::string>;
+    const std::string transport = "FE sound 0x966C1795", beginning = "FE sound 0x2278DF32", l3 = "FE sound 0xF61571A2", help_cue = "FE sound 0xD713694E";
+    const std::string editor_a = "FE sound 0xDFFAA0FE", edit_clip = "FE sound 0xEA314C92", edit_commit = "FE sound 0x4D7CCC1F";
+    const std::string down_marker = "FE sound 0x0CEBD1E8", up_marker = "FE sound 0xEF922B96", error = "FE sound 0x2F2CAED4";
+    const std::string core_a = "FE sound 0xEA167A71", core_b = "FE sound 0x4CC8B818", core_x = "FE sound 0x55E36C95", core_y = "FE sound 0xC23E714F";
+    const std::string nav_up = "FE sound 0xFE21DBE9", nav_down = "FE sound 0x64259AC2", nav_left = "FE sound 0xB4997B49", nav_right = "FE sound 0x1C45EA28";
+    constexpr std::uint16_t up = 0x0001, down = 0x0002, left = 0x0004, right = 0x0008, start = 0x0010, l3_button = 0x0040, rb = 0x0200, a = 0x1000, b = 0x2000,
+                            x = 0x4000, y = 0x8000;
+    const auto heard = [&](std::string what, std::uint16_t button, const Cues& wanted) {
+        editor.audio_cues.clear();
+        editor.pad({.buttons = button}, 0.1);
+        if (help.is_open()) { help.close(); help.update(1.0); }
+        editor.pad({}, 0.1);
+        if (editor.audio_cues == wanted) return;
+        what += create ? " (Skate.Create), heard:" : " (stock), heard:";
+        for (const auto& cue : editor.audio_cues) what += " " + cue;
+        throw std::runtime_error(what);
+    };
+    for (int i = 0; i < 10; ++i) editor.pad({}, 0.1);
+    heard("RB at the clip's end: play from the start", rb, {transport, beginning});
+    heard("L3 while it plays: hide", l3_button, {l3});
+    heard("L3 while it plays: show", l3_button, {l3});
+    heard("RB: pause", rb, {transport});
+    heard("L3 while nothing plays is silent, as in the game", l3_button, {});
+    heard("L3 again", l3_button, {});
+    heard("Start: the help", start, {help_cue});
+    heard("A: the edit timeline", a, {editor_a});
+    heard("D-pad up away from a marker", up, {error});
+    heard("D-pad down: a marker", down, {down_marker});
+    heard("D-pad up on the marker: delete it", up, {up_marker});
+    heard("RB: play", rb, {transport});
+    editor.audio_cues.clear();
+    for (int i = 0; i < 120; ++i) editor.pad({}, 0.1);
+    expect(editor.audio_cues == Cues{transport}, "the clip's end stops the replay with its sound");
+    for (int i = 0; i < 15; ++i) editor.pad({.left_trigger = 255}, 0.1);
+    for (int i = 0; i < 5; ++i) editor.pad({}, 0.1);
+    if (create) {
+        heard("Y: the Speed tab", y, {core_y});
+        heard("A: the Speed panel", a, {edit_clip});
+        heard("D-pad left: slower", left, {nav_left});
+        heard("D-pad right: faster", right, {nav_right});
+        heard("D-pad down", down, {nav_down});
+        heard("D-pad up", up, {nav_up});
+        heard("X: Create Key", x, {core_x});
+        for (int tab = 0; tab < 6; ++tab) heard("Y: on to the Camera tab", y, {core_y});
+    } else heard("Y without Skate.Create does nothing", y, {});
+    heard("A: the panel", a, {edit_clip});
+    heard("B: back", b, {core_b});
+    heard("A: the panel again", a, {edit_clip});
+    heard("Start in the panel", start, {core_a, help_cue});
+    if (create) heard("D-pad left on a camera row: nothing to change", left, {});
+    else {
+        for (int i = 0; i < 3; ++i) heard("D-pad up, round to Shake", up, {nav_up});
+        heard("A on Shake does nothing", a, {});
+        heard("D-pad left on Shake", left, {nav_left});
+        heard("D-pad right on Shake", right, {nav_right});
+        for (int i = 0; i < 3; ++i) heard("D-pad down, back to the camera", down, {nav_down});
+    }
+    heard("A: edit the camera", a, {core_a});
+    heard("Start while a camera is edited", start, {core_a, help_cue});
+    heard("A: keep the camera", a, {edit_commit});
+
+    replay::Take full = editor.take();
+    for (int i = 1; i < 100; ++i) full.camera.insert(i * 0.01, true, 1.0 / 300.0);
+    full.param = 0.505;
+    editor.load_take(full);
+    editor.restart_take();
+    heard("D-pad down with 100 clips: no more markers", down, {error});
+    expect(editor.take().camera.count() == 100, "no marker over the limit");
+}
+// HOST (user 2026-12-24: "make this shi just go left and right to toggle on and off i dont need no submenu"): the X menu's rows with a value
+// step in place (ConfirmPopup::change): the menu stays up on its new words, and its plain rows and the game's own last rows work as before.
+void check_menu_values(bool create) {
+    const auto movie = test_movie();
+    replay::EditorModel model;
+    model.seconds = 10.0;
+    int controller = 0, advanced = 0;
+    bool hud = true, other = false, border = true;
+    std::string problem; // what set_controller_cam has to say
+    model.open_advanced = [&] { ++advanced; };
+    model.controller_cam = [&] { return controller; };
+    model.set_controller_cam = [&](int pick) { if (problem.empty()) controller = pick; return problem; };
+    model.hud = [&] { return hud; };
+    model.set_hud = [&](bool on) { hud = on; };
+    model.other_fisheye = [&] { return other; };
+    model.set_other_fisheye = [&](bool on) { other = on; };
+    model.fisheye_border = [&] { return border; };
+    model.set_fisheye_border = [&](bool on) { border = on; };
+    assets::ConfirmPopup popup(movie);
+    replay::EditorScreen editor(movie, model, create);
+    editor.popup_screen = &popup;
+    editor.open();
+    for (int i = 0; i < 10; ++i) editor.pad({}, 0.1);
+    const auto open_menu = [&] {
+        const std::uint16_t button = create ? 0x4000 : 0x2000;
+        editor.pad({.buttons = button}, 0.1);
+        editor.pad({}, 0.1);
+        expect(popup.is_open() && popup.change, "X (stock: B) opens the menu");
+    };
+    using Rows = std::vector<std::string>;
+    const Rows own = create ? Rows{"ID_REPLAY_EDITOR_REPLAY_MODE", "ID_REPLAY_EDITOR_RESET_TIMELINE_CURRENT_CHANNEL", "ID_REPLAY_EDITOR_RESET_TIMELINE"} : Rows{"#Exit"};
+    const auto shows = [&](Rows values, std::string what) {
+        values.insert(values.begin(), "#Advanced Editor");
+        values.insert(values.end(), own.begin(), own.end());
+        expect(popup.is_open(), "the menu stays up");
+        if (popup.options == values) return;
+        what += create ? " (Skate.Create), shown:" : " (stock), shown:";
+        for (const auto& row : popup.options) what += " " + row;
+        throw std::runtime_error(what);
+    };
+    const auto step = [&](int row, int by) { const auto change = popup.change; return change(row, by); };
+    const auto pick = [&](int row) {
+        const auto chosen = popup.chosen;
+        popup.close();
+        popup.update(1.0);
+        chosen(row);
+    };
+    open_menu();
+    shows({"#Controller: Off", "#HUD: On", "#Other Fisheye: Off"}, "as it opens");
+    expect(!step(0, 1) && !step(static_cast<int>(popup.options.size()) - 1, 1) && advanced == 0, "a plain row has no value to step");
+    expect(step(2, 1) && !hud, "right on HUD: off");
+    shows({"#Controller: Off", "#HUD: Off", "#Other Fisheye: Off"}, "HUD off");
+    expect(step(2, 1) && hud && step(2, -1) && !hud && step(2, -1) && hud, "left and right both turn it over, every time");
+    shows({"#Controller: Off", "#HUD: On", "#Other Fisheye: Off"}, "HUD on again");
+    expect(step(1, 1) && controller == 1 && step(1, 1) && controller == 2 && step(1, 1) && controller == 0, "right on Controller: Xbox, PlayStation, Off");
+    expect(step(1, -1) && controller == 2, "left from Off: PlayStation");
+    shows({"#Controller: PlayStation", "#HUD: On", "#Other Fisheye: Off"}, "Controller");
+    expect(step(3, 1) && other, "Other Fisheye on");
+    shows({"#Controller: PlayStation", "#HUD: On", "#Other Fisheye: On", "#Fisheye Border: On"}, "its border row comes with it");
+    expect(step(4, -1) && !border && step(3, -1) && !other, "the border off, then Other Fisheye off");
+    shows({"#Controller: PlayStation", "#HUD: On", "#Other Fisheye: Off"}, "the border row leaves with it");
+    expect(step(3, 1) && !step(5, 1), "the game's own rows move down by one and stay plain");
+    pick(static_cast<int>(popup.options.size()) - 1);
+    expect(popup.is_open() && !popup.change && popup.description == (create ? "ID_REPLAY_EDITOR_RESET_TIMELINE_CONFRIM" : "ID_REPLAY_EDITOR_QUIT"),
+           "the last row is still the game's own");
+    pick(0);
+    if (!popup.is_open()) open_menu(); // (Reset Timeline's No goes back to the menu itself)
+    pick(0);
+    expect(advanced == 1 && !popup.is_open(), "the first row still opens the Advanced Editor");
+    open_menu();
+    problem = "No controller to show";
+    expect(step(1, 1) && controller == 2 && popup.is_open() && !popup.change, "a value that cannot be set");
+    expect(popup.options == Rows{"ID_COMMON_OK"} && popup.description == "#No controller to show", "says so in the menu's place");
+}
+// HOST (user 2026-12-24: "cant open a replay from a different location like you can"): Load Replay of another map's replay asks first, as Load Demo;
+// Yes asks the game to go there, No does nothing; what the game has to say is shown.
+void check_load_replay() {
+    const auto movie = test_movie();
+    replay::EditorModel model;
+    model.seconds = 10.0;
+    std::string asked, refusal;
+    model.replay_list = [] { return std::vector<std::string>{"here", "elsewhere"}; };
+    model.load_replay = [&](int index, bool go) -> std::string {
+        asked += std::to_string(index) + (go ? " go;" : ";");
+        return index == 0 ? "" : go ? refusal : "?This replay was recorded on Industrial. Go there and watch it?";
+    };
+    assets::ConfirmPopup popup(movie);
+    replay::EditorScreen editor(movie, model, true);
+    editor.popup_screen = &popup;
+    editor.open();
+    for (int i = 0; i < 10; ++i) editor.pad({}, 0.1);
+    const auto pick = [&](int row) {
+        const auto chosen = popup.chosen;
+        popup.close();
+        popup.update(1.0);
+        chosen(row);
+    };
+    const auto load = [&](int replay) {
+        editor.pad({.buttons = 0x4000}, 0.1);
+        editor.pad({}, 0.1);
+        const auto row = std::find(popup.options.begin(), popup.options.end(), "#Load Replay");
+        expect(popup.is_open() && row != popup.options.end(), "X opens the menu, with Load Replay in it");
+        pick(static_cast<int>(row - popup.options.begin()));
+        expect(popup.is_open() && popup.options.size() == 2, "the saved replays are listed");
+        asked.clear();
+        pick(replay);
+    };
+    const std::vector<std::string> no_yes{"ID_COMMON_NO", "ID_COMMON_YES"};
+    load(0);
+    expect(!popup.is_open() && asked == "0;", "this map's opens without a question");
+    load(1);
+    expect(popup.is_open() && popup.options == no_yes && popup.description == "#This replay was recorded on Industrial. Go there and watch it?", "another map's asks first");
+    pick(0);
+    expect(!popup.is_open() && asked == "1;", "No: nothing more");
+    load(1);
+    pick(1);
+    expect(!popup.is_open() && asked == "1;1 go;", "Yes: the game goes there");
+    refusal = "This replay's map (Industrial) is not installed";
+    load(1);
+    pick(1);
+    expect(popup.is_open() && popup.options == std::vector<std::string>{"ID_COMMON_OK"} && popup.description == "#" + refusal, "or says why it cannot");
+
+    // the Advanced Editor's list (Ctrl+O, a click on the replay) asks the same, and Enter goes there
+    const auto folder = std::filesystem::temp_directory_path() / "skate3_editor_load_replay";
+    std::filesystem::create_directories(folder);
+    replay::studio::Bundle saved;
+    saved.manifest = replay::studio::json::Value::object();
+    saved.manifest.set("format", "skate3-replay-project");
+    saved.manifest.set("edit", replay::studio::project_json(replay::studio::Project{}));
+    saved.files.emplace_back("clip.s3demo", std::vector<std::uint8_t>{'x'});
+    replay::studio::write_bundle(folder / "elsewhere.s3replay", saved);
+    replay::studio::StudioScreen studio;
+    studio.set_recording(1, 10.0);
+    studio.open();
+    std::filesystem::path gone;
+    studio.links.edits_dir = folder;
+    studio.links.open_demo = [](const std::filesystem::path&) { return std::string("?This replay was recorded on Industrial. Go there and watch it?"); };
+    studio.links.travel = [&](const std::filesystem::path& file) { gone = file; return std::string(); };
+    replay::studio::ui::Input list, press, release, enter;
+    list.ctrl = list.pressed['O'] = true;
+    press.pointer = release.pointer = {640.f, 188.f}; // (the list's first row)
+    press.left = press.left_pressed = release.left_released = true;
+    enter.pressed[0x0D] = true;
+    studio.frame(enter, {}, 1.0 / 60.0);
+    for (const auto* input : {&list, &press, &release}) studio.frame(*input, {}, 1.0 / 60.0);
+    expect(gone.empty(), "Advanced Editor: another map's replay asks first");
+    studio.frame(enter, {}, 1.0 / 60.0);
+    std::filesystem::remove_all(folder);
+    expect(gone.filename() == "elsewhere.s3replay", "Advanced Editor: Enter goes there");
+}
 } // namespace
 
 int main() {
@@ -198,6 +433,11 @@ int main() {
         check_stick_in_popups();
         check_trigger_scrub();
         check_dpad_jumps();
+        check_sounds(true);
+        check_sounds(false);
+        check_menu_values(true);
+        check_menu_values(false);
+        check_load_replay();
         return 0;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "Replay camera regression: %s\n", e.what());

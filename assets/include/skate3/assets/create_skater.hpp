@@ -471,6 +471,9 @@ public:
     std::string description;               // ID_ key
     std::vector<std::string> options;      // ID_ keys
     std::function<void(int)> chosen;       // the option, -1 when cancelled with B
+    // HOST: a row with a value ("#HUD: On"): left / right (A: right) step it and the popup stays up, as a settings row. The owner puts the
+    // rows to show now in `options` and answers true; false: a plain row.
+    std::function<bool(int row, int step)> change;
     // sPopupInfo::mIsCancellable (ctor 0x82D0B0B0 default 0; IsPopupCancelable 0x825AA1C8): false shows only "A Select" and B does nothing
     bool cancelable = false;
     void update(double seconds) override;
@@ -480,6 +483,7 @@ protected:
     std::optional<AptValue> native(std::string_view object, std::string_view method, std::span<const AptValue> args) override;
 private:
     bool armed_ = false, shown_ = false;
+    int row_ = 0; // the highlighted one (Game.OnMenuHilight)
 };
 
 class TextEntryPopup; // pause_submenus.hpp
