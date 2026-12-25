@@ -7,6 +7,9 @@
 // Not ported here (unchanged elsewhere): the stance display (UpdateStance, eASCall 5, the 140-tick re-arm counter; the
 // viewer publishes its own stance flags), the bail path (TricksBackEnd +184 -> RestartFromBail, CloseTrickDisplay), the
 // trick statistics TricksBackEnd keeps.
+//
+// ==== skate 1 / 2 physics ==== On an older game's set the names are put together as that game does: Skate 1's feed 82652470 and
+// RefreshTrickDisplay 824728F8, Skate 2's 82348168 and 8251CB10 (research/SKATE1_PHYSICS.md / SKATE2_PHYSICS.md, "Scoring").
 #pragma once
 #include "skate3/scoring.hpp"
 
@@ -42,7 +45,8 @@ public:
     };
     struct Output { bool new_trick = false, modified_trick = false; }; // eASCall 1 RefreshTrickName / 2 RefreshTrickNameOnly
 
-    explicit TrickNameDisplay(TrickNameLookup lookup) : lookup_(std::move(lookup)) {}
+    explicit TrickNameDisplay(TrickNameLookup lookup, PhysicsSet set = PhysicsSet::skate3)
+        : lookup_(std::move(lookup)), s1_(set == PhysicsSet::skate1), older_(set != PhysicsSet::skate3) {}
 
     // One game tick: PhysOutModule_Hud::Update's trick-display part, then TrickDisplayManager::Update.
     Output tick(const Input& in) {
@@ -80,8 +84,10 @@ private:
                 else if (e.type == scoring::EventType::trick_ended && e.tap && !tap) tap = &e;
                 else if (e.type == scoring::EventType::trick_converted && !converted) converted = &e;
             }
+        if (older_) cancelled = tap = nullptr; // both older games name a begun trick, else a converted one
         const scoring::ScoreEvent* named = begun ? begun : cancelled ? cancelled : tap ? tap : converted;
         if (named) backend_cancelled_ = named == cancelled || named == converted;
+        if (older_ && begun) spin_entry_open_ = true; // S1 +16, S2 +73: spins go to the named trick
         // Sequence begun (+0x3924, 827756A8): the next first spin opens its own entry again (module +0xD5 = 0).
         if (h.sequence_begun) spin_entry_open_ = false;
         if (h.wipeout_in_sequence) {
@@ -107,8 +113,9 @@ private:
         }
         // sub_827743A0: a sequence completed (+0x3922) without a bail (+0x3930 / +0x3926) -> TricksBackEnd vtable +0x5C =
         // 825019B8: TrickDisplayManager status 0, spins = flips = 0.
-        if (h.sequence_completed && !h.wipeout_in_sequence && !h.just_entered_wipeout) {
+        if (h.sequence_completed && !h.wipeout_in_sequence && (s1_ || !h.just_entered_wipeout)) {
             status_ = Status::none; spins_ = 0; flips_ = 0;
+            if (older_) spin_entry_open_ = false;
         }
     }
 
@@ -159,29 +166,32 @@ private:
         const int magnitude = std::abs(spins_);
         std::string base;
         bool accepts_spin = false, cab = false, flip_label = true;
+        const bool regular = regular_ || older_;         // the older games' spin names do not ask whether you ride goofy
+        const char* const end = s1_ ? "" : " ";          // S1 "#%s %d" / "#%s"
         const scoring::TrickSettings* settings = current_.empty() || !lookup_.trick ? nullptr : lookup_.trick(current_);
         if (current_.empty()) { // no trick: "Air", or the spin itself
             if (spins_ != 0) {
                 accepts_spin = true;
                 const char* key;
-                if (allow_cab_) {
+                if (allow_cab_ && !older_) {
                     cab = true; // the " " StringCat'd first is overwritten by the copied label
                     key = magnitude == 1 ? (spins_ > 0 ? "ID_TRICK_AUTHENTIC_FS_HALFCAB" : "ID_TRICK_AUTHENTIC_BS_HALFCAB")
                                          : (spins_ > 0 ? "ID_TRICK_AUTHENTIC_FS_CAB" : "ID_TRICK_AUTHENTIC_BS_CAB");
-                } else if (!switch_) key = spins_ < 0 ? (regular_ ? "ID_TRICK_AIR_FS_SPIN" : "ID_TRICK_AIR_BS_SPIN")
-                                                      : (regular_ ? "ID_TRICK_AIR_BS_SPIN" : "ID_TRICK_AIR_FS_SPIN");
-                else key = spins_ < 0 ? (regular_ ? "ID_TRICK_AIR_BS_SPIN" : "ID_TRICK_AIR_FS_SPIN")
-                                      : (regular_ ? "ID_TRICK_AIR_FS_SPIN" : "ID_TRICK_AIR_BS_SPIN");
+                } else if (!switch_) key = spins_ < 0 ? (regular ? "ID_TRICK_AIR_FS_SPIN" : "ID_TRICK_AIR_BS_SPIN")
+                                                      : (regular ? "ID_TRICK_AIR_BS_SPIN" : "ID_TRICK_AIR_FS_SPIN");
+                else key = spins_ < 0 ? (regular ? "ID_TRICK_AIR_BS_SPIN" : "ID_TRICK_AIR_FS_SPIN")
+                                      : (regular ? "ID_TRICK_AIR_FS_SPIN" : "ID_TRICK_AIR_BS_SPIN");
                 base = text(key);
+                if (older_) base += " Spin"; // both older games' language files: "FS Spin", Skate 3's "FS"
             } else base = text("ID_TRICK_AIR");
         } else {
             if (settings) {
                 using T = scoring::TrickType;
                 const T t = settings->type;
                 accepts_spin = (t == T::grab && settings->id != scoring::id::coffin) || t == T::air || t == T::flip ||
-                               t == T::fingerflip || t == T::nocomply || t == T::hippyjump || t == T::boneless || t == T::footplant;
+                               (!s1_ && (t == T::fingerflip || t == T::nocomply || t == T::hippyjump || t == T::boneless || t == T::footplant));
             }
-            if (settings && settings->id == kSupermanId && flips_ != 0) { flip_label = false; base = text("ID_TRICK_GRAB_MIRACLE_WHIP"); }
+            if (!older_ && settings && settings->id == kSupermanId && flips_ != 0) { flip_label = false; base = text("ID_TRICK_GRAB_MIRACLE_WHIP"); }
             else base = label(current_);
         }
         if (settings) { // the second TrickScoringSettings(mCurrentTrickIndex) block
@@ -193,21 +203,24 @@ private:
                 if (switch_ && !fakie_) { special_nollie_ = true; fakie_ = true; switch_ = false; base = label(variant); }
                 else if (fakie_ && !switch_) { special_nollie_ = true; switch_ = true; fakie_ = false; base = label(variant); }
             }
-            if (accepts_spin && allow_cab_ && !nollie(special_nollie_ ? variant_id : id)) {
-                if (magnitude == 1) { base += " "; cab = true; base += text(spins_ > 0 ? "ID_TRICK_AUTHENTIC_FS_HALFCAB" : "ID_TRICK_AUTHENTIC_BS_HALFCAB"); }
-                else if (magnitude >= 2) { base += " "; cab = true; base += text(spins_ > 0 ? "ID_TRICK_AUTHENTIC_FS_CAB" : "ID_TRICK_AUTHENTIC_BS_CAB"); }
+            if (accepts_spin && (older_ ? fakie_ : allow_cab_) && !nollie(special_nollie_ ? variant_id : id)) {
+                if (magnitude == 1) { base += " "; cab = true; base += spins_ > 0 ? text("ID_TRICK_AUTHENTIC_FS_HALFCAB") : text("ID_TRICK_AUTHENTIC_BS_HALFCAB"); }
+                else if (magnitude >= 2) { base += " "; cab = true; base += spins_ > 0 ? text("ID_TRICK_AUTHENTIC_FS_CAB") : text("ID_TRICK_AUTHENTIC_BS_CAB"); }
             }
         }
         // "#%s %d " with |spins| x 180 when spinning and the trick accepts a spin (a half-cab shows no number), else "#%s ".
         if (spins_ != 0 && accepts_spin) {
             const bool number = !cab || magnitude >= 2;
             if (cab) fakie_ = false; // +0x9E = 0
-            name_ = number ? base + " " + std::to_string(magnitude * 180) + " " : base + " ";
-        } else name_ = base + " ";
+            name_ = number ? base + " " + std::to_string(magnitude * 180) + end : base + end;
+        } else name_ = base + end;
         if (flip_label) {
+            if (s1_ && flips_ != 0) name_ += " ";
             if (flips_ < 0) name_ += text("ID_TRICK_AIR_METRICS_BACKFLIP");
             else if (flips_ > 0) name_ += text("ID_TRICK_AIR_METRICS_FRONTFLIP");
         }
+        // Every word in Skate 1's language file and code is in capitals; the words themselves are Skate 3's.
+        if (s1_) for (char& c : name_) if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
         if (name_.size() > kNameLimit) name_.resize(kNameLimit); // Snprintf / StringCat into the 128-byte +0x1C buffer
         Output out;
         (is_new_ ? out.new_trick : out.modified_trick) = true; // CallFunction(+0x9D ? 1 : 2)
@@ -219,6 +232,7 @@ private:
     static constexpr std::size_t kNameLimit = 126;    // 128 bytes with the '#' and the terminator
 
     TrickNameLookup lookup_;
+    bool s1_ = false, older_ = false;                 // ==== skate 1 / 2 physics ==== whose names
     // TricksBackEnd (dword_83067070)
     std::string backend_index_;                       // +20 ("" = -1)
     int backend_spins_ = 0, backend_flips_ = 0;       // +52, +56

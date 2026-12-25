@@ -7,10 +7,13 @@
 // Sending: the pack items this game's skater wears (its profile text's select lines name them by id) go as S3CI containers made from
 // the pack's own files: its images decoded and block-compressed (BC1, or BC3 with alpha; at most 1024 a side, the maps 512), its meshes
 // as read_custom_cosmetic_mesh reads them. Only this game's installed packs are sent (a received item is never passed on).
-// Receiving: a container that passed decode_item (every count, range and index checked) is written out as a pack of one item, from the
+// Receiving: a container that passed decode_item (every count, range and index checked) is made into a pack of one item, from the
 // checked values only: PNGs this game encodes from the decoded blocks, a glTF binary this game writes from the checked arrays, an
 // info.json of checked strings. The pack's own reader and builder then take it as they take an installed pack (assets/custom_cosmetics:
 // apply_streamed_custom_cosmetics), so no decoder of this game ever reads a byte a stranger chose the layout of.
+// On disk: nothing of another player's that can be read (user 2026-12-25: "so people cant steal other peoples cosmetics from the cache
+// folder"). That pack's files are in memory (skate3::io::add_memory_file); the cache holds the container sealed for this PC
+// (online/ce_items.hpp seal_cached); clear_open_cache removes at each start what builds before that left readable.
 #include "skate3/assets/bc_encode.hpp"
 #include "skate3/assets/cas_parts.hpp"
 #include "skate3/assets/custom_cosmetics.hpp"
@@ -267,11 +270,9 @@ inline void write_file(const std::filesystem::path& path, std::span<const std::u
     if (!out) throw std::runtime_error("cannot write " + path.filename().string());
 }
 
-// A checked container as a pack of one item in `dir` (its info.json, pictures and meshes written by this game), read back by the
-// pack reader. Throws.
-inline assets::CustomCosmeticPack write_item_pack(const items::Item& item, const std::filesystem::path& dir) {
-    std::error_code ec;
-    skate3::io::create_directories(dir, ec);
+// A checked container as a pack of one item under `dir` (its pictures and meshes made by this game, in memory only: `dir` never
+// exists on disk), read by the pack reader. Throws.
+inline assets::CustomCosmeticPack memory_item_pack(const items::Item& item, const std::filesystem::path& dir) {
     static constexpr const char* texture_files[] = {"image.png", "normal.png", "roughness.png", "metallic.png", "ao.png", "emissive.png"};
     static constexpr const char* texture_fields[] = {"image_file", "normal_file", "roughness_file", "metallic_file", "ao_file", "emissive_file"};
     std::string e = "{\"id\":\"" + item.key + "\",\"name\":\"" + (item.name.empty() ? item.key : item.name) + "\",\"model\":\"0x" + hex16(item.model) + "\"";
@@ -282,12 +283,14 @@ inline assets::CustomCosmeticPack write_item_pack(const items::Item& item, const
         png.width = t.width;
         png.height = t.height;
         png.rgba = assets::bc::decode(t.data.data(), t.width, t.height, t.format == items::Item::Bc3);
-        if (!assets::write_png_file(dir / texture_files[t.role], png)) throw std::runtime_error(std::string("cannot write ") + texture_files[t.role]);
+        auto bytes = assets::encode_png(png);
+        if (bytes.empty()) throw std::runtime_error(std::string("cannot make ") + texture_files[t.role]);
+        skate3::io::add_memory_file(dir / texture_files[t.role], std::move(bytes));
         e += std::string(",\"") + texture_fields[t.role] + "\":\"" + texture_files[t.role] + "\"";
     }
     for (const auto& m : item.meshes) {
         const char* file = m.role == items::Item::Mesh ? "mesh.glb" : "skin.glb";
-        write_file(dir / file, glb_of(m));
+        skate3::io::add_memory_file(dir / file, glb_of(m));
         e += std::string(",\"") + (m.role == items::Item::Mesh ? "mesh_file" : "skin_mesh_file") + "\":\"" + file + "\"";
     }
     const bool wear = item.has(items::Item::WearStyle);
@@ -305,8 +308,28 @@ inline assets::CustomCosmeticPack write_item_pack(const items::Item& item, const
     if (!item.location.empty()) e += ",\"location\":\"" + item.location + "\"";
     e += "}";
     const std::string json = "{\"id\":\"" + item.pack + "\",\"name\":\"" + item.pack + " (online)\",\"version\":\"1.0.0\",\"author\":\"online\",\"type\":\"cosmetics_texture\",\"cosmetic_data\":[" + e + "]}";
-    write_file(dir / "info.json", std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(json.data()), json.size()));
     return assets::parse_custom_cosmetic_pack(json, dir);
+}
+
+// What builds before the sealed cache left readable in `dir`: "<sha256>.s3ci" containers and "<sha256>" folders of a pack's files.
+// Nothing else there is touched. How many went.
+inline std::size_t clear_open_cache(const std::filesystem::path& dir) {
+    std::error_code ec;
+    std::vector<std::filesystem::path> old;
+    for (skate3::io::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        const auto name = it->path().filename().native();
+        if (name.size() < 64 || !std::all_of(name.begin(), name.begin() + 64, [](auto c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); })) continue;
+        std::error_code kind;
+        if (name.size() == 64 ? it->is_directory(kind) : it->path().extension() == ".s3ci" && name.size() == 69) old.push_back(it->path());
+    }
+    std::size_t gone = 0;
+    for (const auto& p : old) {
+        std::error_code failed;
+        skate3::io::remove_all(p, failed);
+        if (!failed) ++gone;
+    }
+    if (!old.empty()) std::cout << "ONLINE custom items: " << gone << " of " << old.size() << " readable cache entries of an older build removed\n";
+    return gone;
 }
 
 // ---------------------------------------------------------------------------------------------------------------- full characters
@@ -789,7 +812,8 @@ public:
     struct Local { std::uint64_t key = 0; items::Hash hash{}; std::shared_ptr<const net::Bytes> bytes; };
     struct Ready { items::Hash hash{}; std::uint64_t key = 0; items::Item item; };
 
-    void set_cache_dir(std::filesystem::path dir) { dir_ = std::move(dir); }
+    // The cache's folder and the key its files are sealed with (none: received items are not kept on disk).
+    void set_cache(std::filesystem::path dir, std::optional<net::Key32> key) { dir_ = std::move(dir); cache_key_ = key; }
     const std::filesystem::path& cache_dir() const { return dir_; }
     // Whether this game has the item a key names (its own packs, or one received and applied): set by the game.
     void set_known(std::function<bool(std::uint64_t)> known) { known_ = std::move(known); }
@@ -841,11 +865,12 @@ public:
             return;
         }
         done_.insert(m.hash);
-        if (!dir_.empty()) {
-            std::error_code ec;
-            skate3::io::create_directories(dir_, ec);
-            try { write_file(dir_ / (hash_text(m.hash) + ".s3ci"), done.data); } catch (const std::exception&) {}
-        }
+        if (cache_key_)
+            if (const auto sealed = items::seal_cached(*cache_key_, m.hash, done.data); !sealed.empty()) {
+                std::error_code ec;
+                skate3::io::create_directories(dir_, ec);
+                try { write_file(cache_file(m.hash), sealed); } catch (const std::exception&) {}
+            }
         std::cout << "ONLINE custom item: " << hash_text(m.hash).substr(0, 8) << " received and checked (" << done.data.size() << " bytes)\n";
     }
     // The server ended a request without the item: its owner left, it was busy (an owner uploads four at once), or the item was
@@ -907,21 +932,24 @@ public:
 
 private:
     struct Incoming { std::uint32_t size = 0; net::Bytes data; std::uint64_t key = 0; };
-    // An item received in an earlier session: read again and checked as if it had just come.
+    std::filesystem::path cache_file(const items::Hash& hash) const { return dir_ / (hash_text(hash) + ".s3cx"); }
+    // An item received in an earlier session: opened with this PC's key (one that does not open goes: another PC's, or cut short) and
+    // checked as if it had just come.
     bool from_cache(const items::ItemRef& ref) {
-        if (dir_.empty()) return false;
-        const auto file = dir_ / (hash_text(ref.hash) + ".s3ci");
+        if (!cache_key_) return false;
+        const auto file = cache_file(ref.hash);
         std::error_code ec;
-        if (!skate3::io::exists(file) || skate3::io::file_size(file, ec) != ref.size || ec) return false;
-        net::Bytes bytes(ref.size);
+        if (!skate3::io::exists(file) || skate3::io::file_size(file, ec) != ref.size + items::CACHE_SEAL_BYTES || ec) return false;
+        net::Bytes sealed(ref.size + items::CACHE_SEAL_BYTES);
         {
             skate3::io::ifstream in(file, std::ios::binary);
-            in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+            in.read(reinterpret_cast<char*>(sealed.data()), static_cast<std::streamsize>(sealed.size()));
             if (!in) return false;
         }
-        if (net::sha256(bytes) != ref.hash) { skate3::io::remove(file, ec); return false; }
+        const auto bytes = items::open_cached(*cache_key_, ref.hash, sealed);
+        if (!bytes || net::sha256(*bytes) != ref.hash) { skate3::io::remove(file, ec); return false; }
         try {
-            ready_.push_back(Ready{ref.hash, ref.key, items::decode_item(bytes)});
+            ready_.push_back(Ready{ref.hash, ref.key, items::decode_item(*bytes)});
         } catch (const std::exception&) {
             skate3::io::remove(file, ec);
             return false;
@@ -937,6 +965,7 @@ private:
     }
 
     std::filesystem::path dir_;
+    std::optional<net::Key32> cache_key_;
     std::function<bool(std::uint64_t)> known_;
     std::vector<Local> local_;
     std::vector<items::ItemRef> sent_;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // ==== skate 1 / 2 physics ==== Skate 2 on foot: the walk (skate2_offboard_walk.hpp) on made-up ground with made-up clips, the feet,
-// standing and which state is next (skate2_offboard_feet / _ground / _owner.hpp). The numbers themselves were checked against the game's own code (research/SKATE2_PHYSICS.md, section 6).
+// standing and which state is next (skate2_offboard_feet / _ground / _owner.hpp). The numbers themselves were checked against the game's own code (research/SKATE2_PHYSICS.md, section 7).
 #include "../../viewer/examples/dmo_physics.hpp"
 #include "skate2_offboard_owner.hpp"
 

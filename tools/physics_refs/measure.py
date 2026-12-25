@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The same short pad runs in CE and in Wispp's Skate 2 port, and the numbers taken from each trace.
 
-  measure.py --ce EXE [--set skate3]    CE (skate3_deck_viewer.exe) with a physics set; the set's option is added once CE has it
+  measure.py --ce EXE [--set skate3]    CE (skate3_deck_viewer.exe) with a physics set; skate1 needs SKATE1_DATA = the disc image
   measure.py --port TEST_EXE            the port's trace test (research/PHYSICS_THREE_GAMES_MEASURED.md says how to build it)
   measure.py --table                    every result side by side, as markdown
   measure.py --selftest                 the measuring code on made-up traces; no game run
@@ -9,7 +9,7 @@
 
 Everything runs at three spots of Skate 2's own city, which both programs load from the player's files. Results are written to
 local/physics-refs/measured/<name>.json (ignored by git). Exit 2: could not run, 3: the user is playing."""
-import argparse, concurrent.futures, json, math, os, shutil, sys
+import argparse, json, math, os, re, shutil, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -31,7 +31,10 @@ FLICKS = {"Ollie": [(-0.245714, -0.942857), (0.371429, 0.908571)], "Kickflip": [
 
 
 GRIND_OFFSETS = (0.5, 0.8, 1.1, 1.4, 1.7)  # closer than 0.4 the wheels scrape along the kerb
-PUMP = (55, 50)  # ticks rolled, then ticks crouched: the skater stands up as the curve begins (its foot comes about 99 ticks after the pushes)
+# Ticks after the pushes at which he lets go of the stick: 8 before the deck reaches the foot of the pipe, so he stands up in the curve (a rise on the
+# flat gives nothing). The foot comes 121 ticks after the pushes on Skate 1's physics, 85 on Skate 2's, 99 on Skate 3's. Read the pump from the height:
+# on the way back he stands up by himself, in the rolled run too.
+CROUCH, LET_GO = 50, {"ce-skate1": 113, "ce-skate2": 77, "port-skate2": 77}
 
 
 class Pads:
@@ -72,7 +75,7 @@ def scaled(p):
     return p[0] / m * r, p[1] / m * r
 
 
-def runs():
+def runs(column="ce-skate3"):
     r = {}
     p = r["pop"] = Pads()  # standing ollies: a quick flick up to a long crouch
     for crouch in (2, 10, 20, 30, 45, 60):
@@ -87,6 +90,8 @@ def runs():
     for n in range(1, 6):
         p.mark(f"{n}").push()
     p.mark("roll-out").hold(2700)
+    for late in range(1, 7):  # one push, pressed a tick later each time: what it gives depends on where the clip before it stands
+        r[f"push-late-{late}"] = Pads().hold(late).mark("push").push()
     r["push-held"] = Pads().mark("held").hold(1200, buttons=A)
     for name, x in (("carve-full", 1.0), ("carve-half", 0.6)):  # 0.6 raw = half after the dead zone
         r[name] = Pads((ROAD[0] + 6, *ROAD[1:])).push(3).mark(name).hold(120, left=(x, 0)).hold(30)  # from the left kerb: it turns towards -x
@@ -100,7 +105,9 @@ def runs():
     for off in GRIND_OFFSETS:  # an ollie along the kerb, further and further to its side
         r[f"grind-{off}"] = Pads((KERB[0] - off, *KERB[1:])).push(3).flick("Ollie", 30).hold(600)
     r["pipe"] = Pads(PIPE).push(2).mark("rolled").hold(480)
-    r["pipe-pump"] = Pads(PIPE).push(2).mark("pumped").hold(PUMP[0]).hold(PUMP[1], right=(0, -1)).hold(480 - sum(PUMP))
+    r["land-pipe"] = Pads(PIPE).push(2).hold(9).flick("Ollie", 30).hold(200)  # an ollie that comes down in the curve (at the speed of Skate 2 and 3)
+    let_go = LET_GO.get(column, 91)
+    r["pipe-pump"] = Pads(PIPE).push(2).mark("pumped").hold(let_go - CROUCH).hold(CROUCH, right=(0, -1)).hold(480 - let_go)
     return r
 
 
@@ -209,6 +216,8 @@ def measure(name, pads, rows):
             out["roll-out: seconds to stop"] = stop / 60
         out["roll-out: metres" if stop is not None else f"roll-out: metres in {len(tail) / 60:.0f} s"] = \
             sum(flat(r.vel) for r in tail[:stop]) / 60
+    elif name.startswith("push-late"):
+        out[f"one push, {name[-1]} ticks later: speed m/s"] = max(flat(r.vel) for r in rows[marks[0][1]:])
     elif name == "push-held":
         out["top speed, push held m/s"] = max(flat(r.vel) for r in rows[marks[0][1]:])
         out["push held: seconds to 95 %"] = next(i for i, r in enumerate(rows[marks[0][1]:]) if flat(r.vel) >= 0.95 * out["top speed, push held m/s"]) / 60
@@ -261,15 +270,16 @@ def measure(name, pads, rows):
             out.setdefault(f"{name}: bailed", 0)
     elif name.startswith("grind-"):
         on = [i for i, r in enumerate(rows) if 400 <= r.state < 500]
-        out[f"{name.replace('grind-', 'grind, kerb ')} m aside: locks"] = int(bool(on))
-        if on and name == f"grind-{GRIND_OFFSETS[0]}":
+        kerb = name.replace("grind-", "grind, kerb ") + " m aside: "
+        out[kerb + "locks"] = int(bool(on))
+        if on:
             i, j = on[0], next((k for k in range(on[0], len(rows)) if not 400 <= rows[k].state < 500), len(rows)) - 1
-            out["grind: state it locks in"] = rows[i].state
+            out[kerb + "state it locks in"] = rows[i].state
             i += 15  # the landing on the edge is over
             if j - i > 30:
-                out["grind: speed at start m/s"], out["grind: speed at end m/s"] = flat(rows[i].vel), flat(rows[j].vel)
-                out["grind: seconds"] = (j - i) / 60
-                out["grind: speed loss m/s per second"] = (flat(rows[i].vel) - flat(rows[j].vel)) * 60 / (j - i)
+                out[kerb + "speed at start m/s"], out[kerb + "speed at end m/s"] = flat(rows[i].vel), flat(rows[j].vel)
+                out[kerb + "seconds"] = (j - i) / 60
+                out[kerb + "speed loss m/s per second"] = (flat(rows[i].vel) - flat(rows[j].vel)) * 60 / (j - i)
     elif name.startswith("pipe"):
         foot, n = PIPE[2] + 15.1, "pipe, " + marks[0][0]
         up = next((i for i, r in enumerate(rows) if r.pos[2] > foot), None)
@@ -307,12 +317,19 @@ def trace(exe, column, name, pads):
         with open(out / "log.txt", "wb") as log:
             code = ce_run.watched([str(exe), "original_selected_live_facade_script_trace", "--ignored", "--nocapture"], 600, env=env, stdout=log)
     else:
-        args = ["--spawn", f"{x},{y - 1},{z}", "--spawn-yaw", "0", "--script-input", script, "--frames", "3"]
+        args = ["--spawn", f"{x},{y - 1},{z}", "--spawn-yaw", "0", "--script-input", script, "--frames", "3", "--board-offset-trace"]  # the trace only prints
         if column != "ce-skate3":
             args += ["--physics-set", column.removeprefix("ce-")]
         code = ce_run.run(exe, MAP, args, out)
     if code != 0 or not result.exists():
         raise RuntimeError(f"{column} {name}: exit {code}, {out / 'log.txt'}")
+    # with an unusable copy of the older game CE skates on Skate 3's physics and only says so in its log
+    if not port and column != "ce-skate3" and not re.search(rf"^PHYSICS_SET {column[3:]}\b(?! cannot)", (out / "log.txt").read_text(errors="replace"), re.M):
+        raise RuntimeError(f"{column} {name}: the set was not loaded, {out / 'log.txt'}")
+    start = (read_port if port else read_ce)(result)[SETTLE - 1]
+    # the port can start before its street is loaded: he falls through it, or stands 8 cm too low; right is 0.21 to 0.25 m under the spot ("drop": 3 m more)
+    if start.state != 100 or not 0.2 < (y - start.pos[1]) % 3 < 0.27:
+        raise RuntimeError(f"{column} {name}: not standing when the script begins, run it again")
     (out / "done").touch()
     return result
 
@@ -384,23 +401,20 @@ def main():
         return table()
     if not (a.ce or a.port):
         ap.error("--ce, --port, --table or --selftest")
-    chosen = {n: p for n, p in runs().items() if not a.only or any(part in n for part in a.only.split(","))}
     broken = 0
-    with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        for exe, column, read in ((a.ce and ce_run.install(a.ce), f"ce-{a.set}", read_ce), (a.port and Path(a.port), "port-skate2", read_port)):
-            jobs = {pool.submit(trace, exe, column, n, p): (n, p) for n, p in chosen.items()} if exe else {}
-            for job in concurrent.futures.as_completed(jobs):
-                n, p = jobs[job]
-                try:
-                    save(column, {n: measure(n, p, read(job.result()))})
-                    print(f"{column} {n}: measured", flush=True)
-                except ce_run.UserPlaying as e:
-                    pool.shutdown(cancel_futures=True)
-                    print(e)
-                    return 3
-                except Exception as e:  # one run that fails must not hide the others
-                    broken += 1
-                    print(f"ERROR {column} {n}: {type(e).__name__}: {e}", flush=True)
+    for exe, column, read in ((a.ce and ce_run.install(a.ce), f"ce-{a.set}", read_ce), (a.port and Path(a.port), "port-skate2", read_port)):
+        for n, p in runs(column).items() if exe else ():
+            if a.only and not any(part in n for part in a.only.split(",")):
+                continue
+            try:
+                save(column, {n: measure(n, p, read(trace(exe, column, n, p)))})
+                print(f"{column} {n}: measured", flush=True)
+            except ce_run.UserPlaying as e:
+                print(e)
+                return 3
+            except Exception as e:  # one run that fails must not hide the others
+                broken += 1
+                print(f"ERROR {column} {n}: {type(e).__name__}: {e}", flush=True)
     return 2 if broken else 0
 
 

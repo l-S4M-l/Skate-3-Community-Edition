@@ -1291,6 +1291,17 @@ void StudioScreen::draw_popup() {
         if (button("pop-leave", row.take_right(140.f), "Leave (Enter)", true)) { popup_ = Popup::none; if (links.exit) links.exit(); }
         break;
     }
+    case Popup::travel: {
+        ui::Rect r = box(460.f, 130.f);
+        canvas_.text("Another map's replay", r.x, r.y, theme::title_text, theme::text);
+        r.take_top(30.f);
+        canvas_.text_fit(travel_question_, r.x, r.y, theme::text_size, r.w, theme::text_dim);
+        ui::Rect row = r.take_bottom(32.f);
+        if (button("pop-stay", row.take_right(120.f), "Stay (Esc)")) popup_ = Popup::none;
+        row.take_right(8.f);
+        if (button("pop-travel", row.take_right(140.f), "Go there (Enter)", true)) travel();
+        break;
+    }
     case Popup::export_settings: {
         ui::Rect r = box(480.f, 250.f);
         canvas_.text("Quick Export", r.x, r.y, theme::title_text, theme::text);

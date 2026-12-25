@@ -126,7 +126,7 @@ button thats the render that uses the demo render shi".
   its presets' LUT / overlay files) and `take.txt` (the normal editor's take). Save (Ctrl+S, or the normal editor's Save Replay) writes it into the projects folder (`--replay-edits-dir`; the playtest:
   `gamedata\replay-edits`); Open (Ctrl+O) lists projects (and plain edit .json files), unpacks its files to
   `<projects>\.open\<name>\`, adds its packs after the installed ones, puts its clip in the editor (Load Demo's path: its recorded
-  frames, same map only) and applies its edit when that clip is the recording.
+  frames; another map's once the game is there) and applies its edit when that clip is the recording.
 - Render Video (Ctrl+R) uses the demo renderer: the ride as a demo (the live recording first goes into the demos folder as
   `<map> edit` clip), the Render Video settings (resolution, fps, quality, HUD, sound) over the editor (the Advanced Editor is covered
   meanwhile), then a headless copy re-runs the demo with `--render-edit <edit json>` (+ `--render-fx-dir` for a project's packs):
@@ -183,14 +183,33 @@ the whole edit (not keyed), saved in the edit (`"graphics"` in the edit JSON, `s
   (`DebugViewer::set_offline_render(1 / fps, sink, without_ui)`: fixed frame time, textures waited for) through `replay::video::Writer`
   (Media Foundation / ffmpeg). Esc cancels (nothing is left). Sound (2026-12-24): section 10.
 - The retail editor's Render Video (a demo re-run by a headless copy, with sound) is still there with `replay_editor = classic`.
+- **The regular editor has it too** (2026-12-24; user: "add quick export to the regular replay editor"): the menu row **Quick
+  Export** (by Render Video; only listed with at least 0.1 s between the heads) opens 30 fps / 60 fps / Quality: Normal or High /
+  Cancel (the last choice kept while the game runs). One writer for both (`EditorHost::export_begin` / `export_end`); only the
+  clock differs. `EditorScreen` steps `take().param` as RB plays it (`speed_at / length / fps` a video frame, start head to end
+  head), so trim, camera clips, speeds, shake, colour channels and the overhaul are playback's own code. The first pad step keeps
+  the start frame up (the screen composed before it still had the menu), so the video starts one game frame later.
+  - In the video: what playing shows without menus (the HUD row and controller cam, as the menu's HUD / Controller switches say);
+    `without_ui` is off and `PauseMenuHost::quick_export_picture` keeps only those. The progress text and bar go to the window
+    only (`set_window_layout`), so they are on screen and not in the file.
+  - B / Esc / right click cancels. Closing the game (or the editor leaving) under either editor's export removes the half file
+    (`EditorHost::abort_export`; a `video::Writer` dropped without `close()` abandons).
+  - Keyboard and mouse in the regular editor, which read only the pad: over its popups Enter / Esc / arrows are A / B / D-pad and
+    the mouse works the rows; with no pad at all also outside them (X opens the menu), and a click on a button prompt presses it.
+    The popups take the mouse directly: taps sent as pad presses were dropped between the pad's 60 Hz button records.
+  - A press a popup or the export takes is marked as used at once (`EditorScreen::pad`): on a frame shorter than one tick (a fast
+    screen, a 60 fps export) the editor saw it again, so cancelling with B opened the Exit popup.
+  - The sound needs a ride recorded at about the game's pace (0.8 to 1.25, as for playback): a hidden scripted run needs
+    `--script-realtime`, not `--script-live`. `SKATE3_CAPTURE_WINDOW=1` films the window, progress bar included.
 
 ## 9. Open / not done yet
 
 - The Graphics tab is one setting per edit (not keyed: no time-lapse of the sun or the sky yet); Quick Export has none of Render
   Video's quality options.
 - Saving a project packs the ride synchronously (a short pause).
-- A project recorded on another map does not open there (go to that map first). The normal editor's Save Replay / Load Replay are
-  HOST rows over the projects; TU3's own CanSaveMedia rows (Upload, its Save Replay, Take Photo) are still not ported.
+- A project recorded on another map asks "Go there and watch it?" (Enter / A) and opens once the game is there (DEMO_FILES.md "Load Demo of
+  another map"). The normal editor's Save Replay / Load Replay are HOST rows over the projects; TU3's own CanSaveMedia rows (Upload,
+  its Save Replay, Take Photo) are still not ported.
 - The fisheye is one rendered picture bent: soft in the middle when strong (Render Video's Supersampling sharpens it), nothing past
   82 degrees off the middle. The camera path overlay (P) is drawn as a plain lens.
 - The head camera's head is hips + 0.72 m (INFERRED), not the rig's head joint. Focus / depth of field is not keyed yet (the park
@@ -205,7 +224,8 @@ the whole edit (not keyed), saved in the edit (`"graphics"` in the edit JSON, `s
 - A saved replay (.s3replay) carries its ride's sound: `sound.xph`, the ring's part of it without loss, packed by Windows' fast XPRESS
   (6 to 9 MB a minute, 0.1 s for two minutes; 11.5 MB a minute unpacked). It is there at once and is the ride's own. An older game opens
   such a file as before and ignores it.
-- A demo file and a replay saved before 2026-12-24 hold no sound: a hidden copy of the game re-runs the ride (the way Render Video does,
+- A demo file carries it too, at 4 bits a sample (2 MB a minute; DEMO_FILES.md "The clip's sound").
+- A demo or replay saved before 2026-12-24 holds no sound: a hidden copy of the game re-runs the ride (the way Render Video does,
   320 x 180, below normal priority) and writes what it sounded like with each tick's place (`--render-sound FILE`, voices only). The editor
   takes it over when the copy ends; until then the ride is silent, and the first Quick Export press says so (the second one exports without).
   Saving the replay again keeps it. The copy runs every tick from the map load, so a clip from late in a long session takes minutes. No copy:

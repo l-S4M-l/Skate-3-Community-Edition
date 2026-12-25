@@ -164,6 +164,19 @@ std::optional<std::vector<std::uint8_t>> CasSources::read(std::string_view path)
     const auto* e = find(path, &in);
     if (!e) {
         for (const auto& f : foreign) { // ==== foreign cosmetics ==== Skate 2's / Skate 1's own archives, after every Skate 3 one
+            if (!f.prefix.empty()) { // ==== marquee items of Skate 2 / Skate 1 ==== only their own names (foreign_cosmetics.hpp ForeignCas)
+                const auto lower = normalized(path);
+                if (lower.starts_with(f.prefix)) {
+                    if (const auto* m = f.archive->find("data/content/marquee/" + lower.substr(f.prefix.size()))) return f.archive->read(*m);
+                } else if (constexpr std::string_view textures = "data/content/createacharacter/texture/0x"; lower.starts_with(textures)) {
+                    const auto id = std::strtoull(lower.c_str() + textures.size(), nullptr, 16);
+                    if (const auto at = f.textures.find(id); at != f.textures.end()) {
+                        if (const auto* m = f.archive->find(at->second)) return f.archive->read(*m);
+                        if (f.big) return f.big->read(at->second);
+                    }
+                }
+                continue;
+            }
             if (f.big && f.big->contains(path)) return f.big->read(path);
             if (f.archive) { // ==== marquee items ==== marquee.big: its parts by their own path, its textures under marquee/texture/
                 if (const auto* m = f.archive->find(path)) return f.archive->read(*m);
@@ -234,6 +247,15 @@ std::shared_ptr<const CasSources> open_cas_sources(const std::filesystem::path& 
     if (foreign_paths) // ==== marquee items ==== (HOST) what Skate 3's marquee characters wear, from the marquee.big beside createacharacter.big
         if (auto marquee = open_marquee_cas(db, createacharacter.parent_path() / "marquee.big", [&](const std::string& path) { return s->read(path); }))
             s->foreign.push_back(std::move(*marquee));
+    // ==== marquee items of Skate 2 / Skate 1 ==== (HOST, user 2026-12-24) theirs after Skate 3's: an item met before goes to the first
+    for (std::size_t i = 0, games = s->foreign.size(); foreign_paths && i < games; ++i) {
+        if (s->foreign[i].marquee) continue;
+        const auto source = s->foreign[i].source;
+        const auto big = s->foreign[i].big;
+        const auto marquee_big = s->foreign[i].path.parent_path() / "marquee.big";
+        if (auto marquee = open_marquee_cas(db, marquee_big, [&](const std::string& path) { return s->read(path); }, source, big))
+            s->foreign.push_back(std::move(*marquee));
+    }
     apply_custom_cosmetics(db); // ==== Custom Cosmetics ==== (HOST) the packs' items as materials of their models; none unless the game set a folder
     s->db = std::make_shared<const CasDb>(std::move(db));
     if (const BigEntry* recipe = s->archives[pick.archive]->find(std::string(dir) + pick.name + ".recipe"))

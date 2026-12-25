@@ -178,7 +178,7 @@ std::vector<std::uint8_t> refpack_decompress(std::span<const std::uint8_t> data,
     return out;
 }
 
-BigArchive::BigArchive(const std::filesystem::path& file) : path_(file) {
+BigArchive::BigArchive(const std::filesystem::path& file, bool sizes) : path_(file), sizes_(sizes) {
     std::error_code ec;
     file_size_ = skate3::io::file_size(file, ec);
     if (ec) big_fail(file.string() + ": cannot stat file");
@@ -292,6 +292,7 @@ void BigArchive::read_named_table(std::istream& in) {
         e.unpacked_size = static_cast<std::uint32_t>(size);
         entries_.push_back(std::move(e));
     }
+    if (!sizes_) return; // (read() looks at the payload)
     // RefPack sniffing, in file order (one handle, forward seeks).
     std::vector<BigEntry*> order;
     order.reserve(entries_.size());
@@ -346,6 +347,8 @@ std::vector<std::uint8_t> BigArchive::read(const BigEntry& entry) const {
     std::vector<std::uint8_t> packed(entry.stored_size);
     in.read(reinterpret_cast<char*>(packed.data()), static_cast<std::streamsize>(packed.size()));
     if (!in || static_cast<std::uint64_t>(in.gcount()) != entry.stored_size) big_fail(entry.path + ": truncated BIG payload");
+    if (!sizes_ && packed.size() >= 6 && ((std::uint32_t{packed[0]} << 8 | packed[1]) & 0x3EFFu) == 0x10FBu && (packed[0] == 0x10 || packed[0] == 0x90))
+        return refpack_decompress(packed, std::nullopt); // (the size is its header's)
     std::vector<std::uint8_t> decoded;
     switch (entry.compression) {
     case 0: decoded = std::move(packed); break;

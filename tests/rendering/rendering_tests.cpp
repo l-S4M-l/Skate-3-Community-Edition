@@ -951,6 +951,13 @@ void test_incandescent_keeps_own_light() {
     require(card_data.materials[1].alpha_mode==2u&&card_data.materials[1].family==host_family_glare,"A glare card is blended, not a black square");
     require(card_data.materials[2].alpha_mode==2u&&card_data.materials[2].family==host_family_godray,"A godray is blended");
     require(card_data.materials[3].alpha_mode==0u&&card_data.materials[3].family!=host_family_glare,"An opaque bulb stays opaque");
+    // Skate 1's flares and light cones are light cards too (blended by their alpha, never in the ONE / ONE tail); its other blends are not
+    assets::SkateMap first;first.materials.resize(3);
+    const char* first_effects[]={"glare","lightcone","spectransmap"};
+    for(std::size_t i=0;i<3;++i){auto& r=first.materials[i].retail.emplace();r.shader="model_test";r.parameters.push_back({"__skate1_effect",{first_effects[i]}});first.materials[i].alpha_mode=2;}
+    const auto first_data=build_visual_map(first);
+    require(first_data.materials[1].family==host_family_light_card&&first_data.materials[2].family==host_family_light_card&&
+            first_data.materials[3].family!=host_family_light_card,"Skate 1's flares and light cones are light cards");
 }
 // research/TREE_ANIMATION.md: a treeanimate material sways only with its native bank (m_params rows) and decoded weights.
 void test_tree_animate_material() {

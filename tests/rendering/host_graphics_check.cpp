@@ -4,6 +4,7 @@
 // drop-in sandbox (it only reads the Graphics Overhaul mod's skies there, for reference numbers); needs no window or GPU.
 #include "skate3/assets/host_graphics.hpp"
 #include "skate3/render/host_sky.hpp"
+#include "skate3/render/visual_map.hpp"
 #include "skate3/assets/zlib_inflate.hpp"
 #include "dwa_samples.hpp"
 #include "piz_samples.hpp"
@@ -415,6 +416,30 @@ int main() {
             std::cout << "    sunlit road light: game " << sunlit << ", Dynamic Lighting before " << live << ", now " << live / skate2_scale << '\n';
             check(live / sunlit < 0.4f && live / skate2_scale > 0.7f * sunlit && live / skate2_scale < 1.3f * sunlit,
                   "Dynamic Lighting on Skate 2 keeps the game's brightness (within 30 %)");
+        }
+        { // ==== glow cards ==== whatever the renderer adds ONE / ONE (build_blend_triangles' additive families) is light, and Skate 1's
+          // flares (host_family_light_card): map.frag names the same families, keeps them out of every step that covers, wets or shades a surface, and fog only takes their light away
+          // (2026-12-24, user: snow on Skate 2's flares, family 43, which the weather did not know: three solid white blobs).
+            render::VisualMapData cards;
+            cards.vertices.resize(3);
+            cards.blend_indices = {0, 1, 2};
+            cards.map_blend_count = 3;
+            cards.materials.resize(1);
+            std::string families;
+            for (std::uint32_t family = 0; family < 64; ++family) {
+                cards.materials[0].family = family;
+                if (render::build_blend_triangles(cards)[0].additive || family == render::host_family_light_card)
+                    families += (families.empty() ? "m3.x == " : " || m3.x == ") + std::to_string(family) + "u";
+            }
+            std::ifstream frag(fs::path(__FILE__).parent_path() / "../../renderer/shaders/map.frag");
+            const std::string src((std::istreambuf_iterator<char>(frag)), std::istreambuf_iterator<char>());
+            const auto has = [&](const std::string& text) { return src.find(text) != std::string::npos; };
+            check(has("const bool glow_card = " + families + ";"), "map.frag's glow cards are the renderer's light families: " + families);
+            check(has("FLAG_HOST_EMISSIVE) != 0u || glow_card;"), "a glow card takes no live light, night sky tint, lamp light or lamp-head glow");
+            check(has("s3_lit_view && !glow_card) {"), "no lying snow, wet ground, overcast or lightning on a glow card");
+            check(has("colour = mix(colour, glow_card ? vec3(0.0) : host_fog_colour(view), fog);") &&
+                      src.find("colour = card_light;") < src.find("// HOST mod Atmosphere: light bloom"),
+                  "fog takes a glow card's light away (41 / 42 too: their colour is set before it) and never adds the fog's colour to it");
         }
         std::error_code dir_error;
         for (fs::directory_iterator it(skies, dir_error), end; !dir_error && it != end; it.increment(dir_error)) { // for reference (no pass / fail)

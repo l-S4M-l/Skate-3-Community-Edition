@@ -487,6 +487,25 @@ int main(int argc, char** argv) {
                 CasSession s2;
                 setup(s2, again, dir / "record.txt");
                 if (s2.ensure_loaded() && s2.from_save) {
+                    // ==== foreign cosmetics ==== a saved skater in another game's item, opened without that game's files
+                    auto other = s2.slot_record(0);
+                    if (other) {
+                        other->installed[cac::outer_torso] = {0x5332000000000001ull, 1}; // (a Skate 2 marquee id: its marker on top)
+                        const auto text = s2.record_text(*other);
+                        check(text && text->find("select\tOuterTorso\t") != std::string::npos && text->find("5332000000000001") == std::string::npos,
+                              "multi-select: a saved item of a game that is not set up becomes the slot's default item");
+                        // (a demo's skater: its text as this game can draw it)
+                        const auto own = s2.record_text(*s2.slot_record(0));
+                        const auto line = own ? own->find("select\tPants\t") : std::string::npos;
+                        check(line != std::string::npos && s2.profile_text_here(*own) == *own, "foreign: a text with items this game has is left as it is");
+                        if (line != std::string::npos) {
+                            auto theirs = *own;
+                            theirs.replace(line + 13, 16, "5331000000000001");
+                            const auto here = s2.profile_text_here(theirs);
+                            check(here.find("select\tPants\t") != std::string::npos && here.find("5331000000000001") == std::string::npos && here.find("scalar\tmorphs.") != std::string::npos,
+                                  "foreign: a demo skater's item of a game that is not set up becomes the slot's default item");
+                        }
+                    } else check(false, "multi-select: the saved skater's record reads back");
                     check(s2.record.worn(cac::accessory) == saved.worn(cac::accessory) && s2.record.worn(cac::jewellery) == saved.worn(cac::jewellery),
                           "multi-select: Finish keeps the rings and necklaces worn (the first in SKATER.P, the rest in the readable record)");
                     std::printf("multi-select: read back %zu rings, %zu necklaces\n", s2.record.worn(cac::accessory).size(), s2.record.worn(cac::jewellery).size());
@@ -548,6 +567,17 @@ int main(int argc, char** argv) {
                             check(s5.swap_in(*data, host + "smoke\t0\n") && !s5.record.smoke && s5.saved_host_text().find("smoke\t0\n") != std::string::npos,
                                   "cigarette smoke: a setup's Smoke Off is swapped in and kept in record.txt");
                             check(s5.swap_in(*data, host) && s5.record.smoke && s5.saved_host_text() == host, "cigarette smoke: a setup without the line smokes");
+                            // ==== skate 1 / 2 physics ==== (2026-12-25) Edit Skater > Other Physics: only the changed trucks and wheels are kept,
+                            // they come with a setup, a setup without them has the older games' new skater's, and Skate 3's never move
+                            const float truck3 = s5.record.truck, wheel3 = s5.record.wheel;
+                            check(s5.record.truck_of(1) == .3f && s5.record.wheel_of(1) == .7f && s5.record.truck_of(2) == .3f && s5.record.wheel_of(2) == .7f,
+                                  "other physics: trucks 0.3 and wheels 0.7 in Skate 2 and Skate 1 until changed");
+                            check(s5.swap_in(*data, host + "skate2_truck\t0.8\nskate1_wheel\t0.1\nskate1_truck\t7\n") && s5.record.truck_of(1) == .8f && s5.record.wheel_of(1) == .7f &&
+                                      s5.record.truck_of(2) == .3f && s5.record.wheel_of(2) == .1f && s5.record.truck_of(0) == truck3 && s5.record.wheel_of(0) == wheel3,
+                                  "other physics: a setup brings its Skate 2 trucks and Skate 1 wheels, a broken value is left out, Skate 3's stay");
+                            check(s5.saved_host_text() == host + "skate2_truck\t0.8\nskate1_wheel\t0.1\n", "other physics: record.txt keeps the changed ones only");
+                            check(s5.swap_in(*data, host) && s5.record.older == cac::Record::older_new && s5.saved_host_text() == host,
+                                  "other physics: a setup without the lines has the older games' own values");
                             ProfileSave again5;
                             again5.open(dir);
                             CasSession s6;
