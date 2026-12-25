@@ -28,8 +28,8 @@ SKATE 1 PHYSICS: SKATE 1'S OWN CAMERA, AND NOBODY GETS OFF THE BOARD THERE; NOT 
   `main.cpp` (ac9cefac): Skate 1 set and Camera Angle Low. High, the Realistic Mod's camera values and every other set keep Skate 3's camera as it was.
 - On the Skate 1 set nobody leaves the board: buttons, clips and falls were closed already; an arrival on foot (map location, mark, mission, plugin) now arrives on the board.
 - Proof, the 20 differences (rows 107 to 126) and what is left out: `research/SKATE1_PHYSICS.md` sections 3 and 8. 48,000 camera steps beside Skate 1's machine code: 22 differ, by rounding.
-- Checked: `skate1_camera_tests` and `set_graphs_tests` (with the disc image) pass, compiled alone; `main.cpp` passes the compiler's check; the camera starts from the disc image.
-- NOT checked: no CMake build (the new target `skate3_skate1_camera_tests` was never configured), no ctest, no stock gate, no game run. The log must say `Camera: Skate 1's own`; with
+- Checked on 386d9d1b (`skate1-2-physics` ced70d74 merged in): Release build of all targets 0 warnings, ctest 285 of 285 with the disc image; the camera starts from the disc image.
+- NOT checked: no stock gate, no game run. The log must say `Camera: Skate 1's own`; with
   `--camera-trace 30` the lines begin with `CAMERA1` and name the shot and the graph's state.
 - State: committed on `s12-skate1`, not merged, not pushed.
 DRIFTY'S f89f7352 JOINED WITH THE LOCAL MAIN (2026-12-25, branch `drifty-dec25`; user: "Merge Drifty's")
