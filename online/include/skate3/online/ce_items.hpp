@@ -133,4 +133,14 @@ Bytes encode_item(const Item& item);
 // Throws DecodeError naming the first rule the bytes break.
 Item decode_item(ByteSpan bytes);
 
+// ---- the cache on disk ---- (HOST, user 2026-12-25: "make it so the only cached items get like encrypted by the users like id ... so
+// people cant steal other peoples cosmetics from the cache folder") A received item is kept as "S3CX", version 1, a random nonce (12
+// bytes) and the container sealed with ChaCha20-Poly1305 (its tag last; the magic, the version and the item's hash authenticated).
+// The key: HKDF-SHA256 of the build's secret, salted with the player's machine ID (hardware.hpp), so another PC's cache does not open,
+// and neither does this one's without the key only official builds carry (this source is public).
+inline constexpr std::size_t CACHE_SEAL_BYTES = 5 + 12 + TAG_BYTES; // what sealing adds to an item
+Key32 cache_key(const Key32& secret, ByteSpan machine_id);
+Bytes seal_cached(const Key32& key, const Hash& hash, ByteSpan item);                     // empty when the system gives no random bytes
+std::optional<Bytes> open_cached(const Key32& key, const Hash& hash, ByteSpan file); // nullopt: not this key's, not this item's, or changed
+
 } // namespace skate3::online::items
