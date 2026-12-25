@@ -30,17 +30,19 @@ SKATE 1 SHIRTS: TORN COLLARS AND BULGES AT THE WAIST (2026-12-25, branch `claude
 - Fix: `fit_garment_collar` (layers move together from the chest up) and `tuck_neck_flap` (the neck's skin behind the cloth), Skate 2's tops too; Skate 1's are
   fitted over what is there (neck, arms, all of Skate 3's trousers) and swell and bend as Skate 3's long-sleeve tee (`CasLiveSkater::skate1_top_body`).
 - Skaters saved in Skate 1 / Skate 2 clothes are built once again ("shirts 1" in the stamp, its own number: the waists' branch raises the other).
-- Checked: Release, all targets, no compiler warnings; ctest 277 / 279 in one go on a busy PC, the other two alone: item_scroll (it times things) passes, and
-  online_places_retail passes without SKATE1_DATA (it fails with the Skate 1 disc set on any branch). New: collar_fit (all 20 Skate 1 tops pass, all 20 failed
+- Checked: Release, all targets, no compiler warnings; ctest 279 / 279, a few of them on their own: item_scroll (it times things, the PC was busy) and
+  online_places_retail, which passes without SKATE1_DATA (it fails with the Skate 1 disc set on any branch). New: collar_fit (all 20 Skate 1 tops pass, all 20 failed
   before), two checks in foreign_cosmetics. All 15 Skate 1 shirts and jackets photographed before / after, three fresh checkers on them (their
   finds fixed); a ride filmed in the striped button-up and the polo; heavy and thin skaters drawn offline; validation clean.
 - NOT checked: online with another PC, a real controller, a woman in a Skate 1 shirt (Both Genders), Skate 2's tops in game pictures (offline numbers
   and drawings only: cloth folded over 677 -> 0 cm2 over 70 tops), Graphics Overhaul on.
 - Known: a fleck of skin at the back neckline of one long-sleeve tee, a small notch behind the track jacket's collar, a 3 cm notch at the back hem of
   two tops in a very deep crouch. Older: open jackets show the background at the bottom of a deep V (no chest skin under Skate 1's open tops).
-- Merges with `claude/s1-s2-waists-f74171` (40c5a77e): only this file clashes, keep both entries.
+- Before a push: merge GitHub main 4e5777d0 (the trousers' waists, same files) and run collar_fit and waist_fit, also with Skate 1's tops (`--tops "S1 "`): their
+  hems are up to 2 cm narrower than when the waists were measured. NOT done yet, so shirts and trousers together are unchecked. The joint names in
+  transfer_skin_weights are that work's lines, taken word for word.
 - Play it: `.TESTING_BUILDS\s1-shirt-collars.bat` in the main checkout (own profile, offline).
-- State: one local commit, NOT pushed (the user has not said so).
+- State: local commits, NOT pushed (the user has not said so).
 
 FACE AND HAND TATTOOS IN EDIT SKATER (2026-12-25, branch `claude/face-hand-tattoos-44e19e` from f89f7352, worktree
   face-hand-tattoos-44e19e, side session; user: "add face and hand tattooos pls"). research/CREATE_A_SKATER.md "Face and hand tattoos",

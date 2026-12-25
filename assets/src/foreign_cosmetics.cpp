@@ -2003,7 +2003,7 @@ std::size_t transfer_skin_weights(CasPartGeometry& top, std::span<const CasPartG
     std::vector<std::vector<Corner>> corners;
     corners.reserve(body.size()); // the triangles point into these
     std::vector<Tri> tris;
-    std::unordered_map<std::string, std::array<float, 16>> binds;
+    std::unordered_map<std::string, std::pair<std::string, std::array<float, 16>>> binds; // (and its name as spelled: the game's poses find it by that)
     // a sleeve reaches further from its arm than a torso panel from the chest (a loose tee's sleeve hangs 4-8 cm off the upper arm)
     const float limb_full = std::max(full, 0.06f), limb_none = std::max(none, 0.12f);
     for (const auto* part : body) {
@@ -2017,7 +2017,7 @@ std::size_t transfer_skin_weights(CasPartGeometry& top, std::span<const CasPartG
                 const float w = s.weights[v][static_cast<std::size_t>(k)];
                 if (w > 0.f && j < s.joint_names.size()) cs[v].w[static_cast<std::size_t>(k)] = {upper(s.joint_names[j]), w};
             }
-        for (std::size_t j = 0; j < s.joint_names.size() && j < s.inverse_bind.size(); ++j) binds.emplace(upper(s.joint_names[j]), s.inverse_bind[j]);
+        for (std::size_t j = 0; j < s.joint_names.size() && j < s.inverse_bind.size(); ++j) binds.try_emplace(upper(s.joint_names[j]), s.joint_names[j], s.inverse_bind[j]);
         const auto& pv = part->model.vertices;
         const auto& pi = part->model.indices;
         for (std::size_t i = 0; i + 2 < pi.size(); i += 3) {
@@ -2106,9 +2106,9 @@ std::size_t transfer_skin_weights(CasPartGeometry& top, std::span<const CasPartG
                 const auto bind = binds.find(ranked[k].second);
                 if (bind == binds.end() || skin.joint_names.size() >= 255) { ok = false; break; }
                 at = joint_of.emplace(ranked[k].second, static_cast<std::uint8_t>(skin.joint_names.size())).first;
-                skin.joint_names.push_back(ranked[k].second);
+                skin.joint_names.push_back(bind->second.first);
                 if (!skin.joint_parents.empty()) skin.joint_parents.push_back(-1);
-                skin.inverse_bind.push_back(bind->second);
+                skin.inverse_bind.push_back(bind->second.second);
             }
             joints[k] = at->second;
             weights[k] = ranked[k].first / total;

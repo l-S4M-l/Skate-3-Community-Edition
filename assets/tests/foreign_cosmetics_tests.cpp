@@ -790,7 +790,7 @@ void synthetic() {
         own.weights.assign(8, {1.f, 0.f, 0.f, 0.f});
         const auto reweighted = transfer_skin_weights(sleeve, parts);
         bool close_by = true, away = true;
-        for (std::size_t i = 0; i < 4; ++i) close_by = close_by && own.joint_names[own.joints[i][0]] == "SPINE3" && std::abs(own.weights[i][0] - 1.f) < 1e-5f;
+        for (std::size_t i = 0; i < 4; ++i) close_by = close_by && own.joint_names[own.joints[i][0]] == "Spine3" && std::abs(own.weights[i][0] - 1.f) < 1e-5f;
         for (std::size_t i = 4; i < 8; ++i) away = away && own.joints[i][0] == 0 && own.weights[i][0] == 1.f;
         check(reweighted == 4 && close_by && away && own.joint_names.size() == 2 && own.inverse_bind.size() == 2,
               "transfer_skin_weights: a top's points near the body take its weights (the joint added with its bind), far ones keep their own");

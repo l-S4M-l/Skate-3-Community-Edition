@@ -868,6 +868,8 @@ The picture's shirt: `shirt_buttonup_slvl_fc`, `volcom_lb02`: light blue, brown 
   found that), and a triangle with a corner in the opening stayed as a sliver.
 - Bent, it takes that tee's skin weights too, not the undershirt's: in a crouch the back of its hem swung up with the thighs, stood out like a skirt and the
   jeans came through it (seen in a filmed ride; 14 tops in a deep crouch, trousers in front of the shirt: 909 cm2 before, 51 now; Skate 3's own 1 to 26 each).
+- A joint a top takes from the tee must keep its name AS SPELLED (the game poses joints by it): in capitals five tops brought LEFTUPLEG / RIGHTUPLEG, hidden in a
+  full outfit, where another part brings the right name first. `transfer_skin_weights` keeps it now, the same lines as on the waists' branch (412089cc).
 - Numbers (ctest `collar_fit`, tools/deck_viewer/collar_fit_tests.cpp, 20 tops; it needs SKATE1_DATA, else skipped), worst top before -> after: cloth
   of the collar and chest folded over 57 -> 0.2 cm2, hem wider than its own or the trousers' 20 -> 2.5 mm, ledges on a heavy skater 102 -> 11 cm2, back hem
   tied to the thighs 23 -> 8 %. All 20 failed before. Standing, trousers in front of a shirt, 13 tops by 13 pairs of Skate 3's: 100 -> 2 cm2 in all.
