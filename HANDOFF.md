@@ -35,7 +35,9 @@ SKATE 2'S AND SKATE 1'S TROUSERS NO LONGER CLIP AT THE WAIST, BELTS SIT ON THEM 
 - NOT checked: riding with cloth and a crash in the real game, a second PC online, saved skaters from an older build in a run (by code only), the
   Skate 1 / 2 bodies and thin / fat in real pictures (by the tool only). A check by many helpers was stopped half way by the usage limit.
 - Open, not from this: Skate 2's open women's jackets (and MQ3 ai_skater_03's shirt) are see-through at the chest with any trousers.
-- State: LOCAL ONLY, not pushed (user's rule: a push needs their own words). STATELINE
+- State: LOCAL ONLY, not pushed (user's rule: a push needs their own words). Full build without compiler warnings; ctest 273 / 274 with
+  SKATE1_DATA / SKATE2_DATA set (online_places_retail fails with SKATE1_DATA set to the disc image, passes without; no file of it changed here), waist_fit
+  passes on its own; a hidden run of six outfits with --validation is clean. In no playtest yet; the user has not tried it in the game.
 
 MARQUEE ITEMS OF SKATE 2 AND SKATE 1 IN EDIT SKATER (2026-12-24, branch `claude/marquee-s1-s2-8cdaf8` from main 2a1ab563, worktree
   marquee-s1-s2-8cdaf8, side session; user: "with the skate 2 skate 2 dlc and the skate 1 stuff could u also port there marquee items
