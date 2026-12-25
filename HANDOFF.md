@@ -32,15 +32,67 @@ SKATE 1 PHYSICS: SKATE 1'S OWN CAMERA, AND NOBODY GETS OFF THE BOARD THERE; NOT 
 - NOT checked: no CMake build (the new target `skate3_skate1_camera_tests` was never configured), no ctest, no stock gate, no game run. The log must say `Camera: Skate 1's own`; with
   `--camera-trace 30` the lines begin with `CAMERA1` and name the shot and the graph's state.
 - State: committed on `s12-skate1`, not merged, not pushed.
-SKATE 2 PHYSICS: THE SKATER LEANED INTO WALLS TOO LATE; CORRECTED, NOT BUILT (2026-12-24, branch `s12-skate2`, worktree
+DRIFTY'S f89f7352 JOINED WITH THE LOCAL MAIN (2026-12-25, branch `drifty-dec25`; user: "Merge Drifty's")
+- In: the Skate 2 / Skate 1 marquee items, Quick Export and Save Demo in the replay editor, light cards without weather (entries below).
+- Where both sides met: the replay menu lists Quick Export / Save Demo over the rows that step in place; Save Demo's file holds its sound as
+  every other; hair under a hat takes Drifty's fit under the marquee hats and ours for Skate 1's hat cuts and a cap's opening.
+- Changed by the join: the painted scalp in a cap's opening goes under the Skate 2 marquee cuts too (create_skater.cpp CorrectRostral).
+  `foreign_cosmetics_build_version` is 7, both sides had 6 for their own change: other games' items are fitted once more on first use.
+- Checked: Release build of all targets 0 warnings, ctest 278 of 278 (-E world_query_candidate; `mods_builtin`
+  counts the new Quick Export row now), one hidden start on University. NOT checked: by eye in a running game (a marquee
+  cut under a snapback most of all), a Save Demo file's sound by ear.
+- State: in CE main, not pushed.
+
+SKATE.REEL LOCKED THE GAME; REPLAYS OF ANOTHER MAP; SOUND INSIDE DEMO FILES (2026-12-24, branch `reel-replays` on top of `replay-menu-toggles`,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "backing out of a replay that was loaded from skate.reel that is a dlc after you
+  backout it will just softlock you in the skate.reel", "like cant open a replay from a different location like you can", "can you PLLLEASASE
+  pack the sound into the replays", "you can delete them in skate.reel eithere")
+- The lock-up: a message or a question over a pause screen (My Replays' "recorded on X: go there first", its delete question and any "No", My
+  Parks' questions) took the place of the screen under it without closing it. After the answer that screen stayed up without the pad and kept
+  the game paused. `show_park_popup` pushes the popup over the screen now, and its answer gives the screen back.
+- A saved replay of another map asks "Go there and watch it?" and opens once the game is there, as a demo does: from My Replays, Load Replay and
+  the Advanced Editor's list. research/DEMO_FILES.md "Load Demo of another map".
+- Every demo file saved from now on holds what its clip sounded like (about 2 MB a minute), so it plays with sound at once. Released builds
+  open such a file and skip the sound. research/DEMO_FILES.md "The clip's sound".
+- Checked: `mods_builtin` (on the game's real menu movies: a message, a question and the delete question over My Replays, then leaving; 7 of those
+  checks fail on the old code), `replay_editor_camera_tests` (Load Replay's question and the Advanced Editor's), `demo_file_tests`,
+  `replay_sound_tests`. A real two-minute ride with its sound inside read by v.0.5.1's own code: everything else the same.
+- This branch with the two below in it, joined with main 165ace7c: Release build of all targets 0 warnings, ctest 278 of 278
+  (`world_query_candidate` left out: Malwarebytes takes it for a virus here).
+- NOT checked: with a pad in a running game, by ear.
+- skate 3 cpp has the lock-up in My Parks (branch `popup-over-menus` there); it has no saved replays or demos.
+THE REPLAY MENU'S ROWS CHANGE WITH LEFT AND RIGHT (2026-12-24, branch `replay-menu-toggles` on top of `replay-a-sound`, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user, with a picture of the menu: "MAKE THIS SHI JUST GO LEFT AND RIGHT TO TOGGLE ON AND OFF
+  I DONT NEED NO SUBMENU")
+- Controller, HUD, Other Fisheye and Fisheye Border in the Replay Editor's menu change in place: left / right, and A as right. The popup each
+  of them opened is gone. How: research/REPLAY_EDITOR.md 7, "The menu's rows with a value".
+- CE only: skate 3 cpp's editor has none of these rows.
+- Checked: `replay_editor_camera_tests` (check_menu_values: every row both ways, the border row coming and going, the game's own rows below them,
+  with and without Skate.Create) and `mods_builtin` (on the game's real popup movie: the word changes and the highlight stays; that part fails
+  on the old code). By a scratch program on the same movie: the changed menu is piece for piece the menu opened afresh, and it does not blink.
+- NOT checked: with a pad in a running game.
+THE REPLAY EDITOR'S MISSING BUTTON SOUNDS (2026-12-24, branch `replay-a-sound` from CE main a754223d, joined with 14028fe9, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "Add it" about A on the first screen, then "Add them all")
+- Silent before, with the game's sound now: A on the first screen, play, pause and the clip's end, play from the clip's end, Start (help) and B out
+  of it, D-pad up (delete a marker, or the error buzz with none there), the "no more markers" message, A to keep an edited camera, L3 while a
+  replay plays, the whole effects panel, and with Skate.Create Y (next tab) and X (Create Key). Keys and addresses: research/REPLAY_EDITOR.md 5.
+- L3 is silent while nothing plays, in the game too.
+- skate 3 cpp has the same, under the same branch name.
+- Checked: `replay_editor_camera_tests` (check_sounds) presses each button with and without Skate.Create; it fails on the old code.
+- NOT checked: by ear in a running game.
+SKATE 2 PHYSICS: THE LEAN INTO WALLS CORRECTED, SKATE 2'S OWN RULES ONLINE; NOT RIDDEN YET (2026-12-24, branch `s12-skate2`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; user: "add skate 1 and 2 phyics make no mistakes"; the coordinating session merges)
 - Cause of the higher quarter pipe (1.53 against the port's 1.43 m): not the pump. How far the body is from the board was turned with the board, Skate 2 turns it with the
   skater's own frame (829A0380, 8298EDD4). `research/SKATE2_PHYSICS.md` row 49 and section 5. Only the Skate 2 set changes.
 - Checked: `graph_skater.cpp` compiles with the project's flags; the new test function run alone on the real data (20.9 degrees by the skater's frame, 10.1 by the board's).
-- NOT checked: no build, no ctest, no stock gate, no game run (the user was playing). Next: those, then `measure.py` on skate2 for `pipe`, `pipe-pump`, `push`, `grind-0.5`.
+- That part is merged (5d8da675, in `skate1-2-physics` 7d6e2149: built there, ctest 282 of 282 by the coordinating session). NOT ridden yet: all 24 runs of `measure.py` on skate2
+  are queued beside the user's game (`CE_RUN_WHILE_PLAYING=1`), because slides, reverts and landings read the same value.
+- New: online no two bodies touch on Skate 2's physics and the ground's contacts have no limit (rows 50, 51); two parts of a fallen body are only tried on each other when their
+  boxes meet (section 4, point 6). `DeckProfile::skate2_solver`; Skate 3 and Skate 1 unchanged. Checked: `skater_solve_tests`
+  compiled alone and passed (12,161 checks). Merged as b5eac86a (2026-12-25): full build, ctest 283 of 283, stock gate 21 of 21. NOT checked: no fall and no online game ridden.
 - Open: one press of the push gains 0.12 m/s more than the port in its last two ticks (section 5, "One press"). Stock Skate 3 has the same fault as row 49 (section 4, point 5):
   not touched, the user decides.
-- State: committed on `s12-skate2`, not merged, not pushed.
+- State: merged into `skate1-2-physics` b5eac86a, not in CE main, not pushed.
 SKATE 1 PHYSICS: BUILT, TESTED AND MEASURED; ONE FAULT FOUND AND CORRECTED (2026-12-24, branch `s12-skate1`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate1`; user: "add skate 1 and 2 phyics make no mistakes"; the coordinating session merges)
 - `research/SKATE1_PHYSICS.md`: 106 rows where Skate 1's skating code does something else than Skate 3's, with both addresses; section 5 where each is built, section 7 what
@@ -57,13 +109,14 @@ SKATE 1 PHYSICS: BUILT, TESTED AND MEASURED; ONE FAULT FOUND AND CORRECTED (2026
   differences, built with their tests: 101 the ground is looked for further ahead (7c34a98a), 102 and 103 what the board reports about the ground (7ddd0c6c), 104 online no
   skater touches another one, nor a fallen one his own board, 105 at most 80 ground contacts for the board and 80 for the body, 106 two parts of the body that touch push
   each other once a tick, not twice. The rest is the same (section 2, numbers in section 7).
-- NOT checked for rows 101 to 106: no full build, no ctest, no gate and no game run (the user was playing). Their tests were compiled alone and pass; `main.cpp` compiles.
+- Rows 101 to 106 in `skate1-2-physics` b5eac86a (2026-12-25): full build without warnings, ctest 283 of 283 with both discs, stock gate 21 of 21, demos recorded on each set verify
+  bit for bit. NOT checked: their 24 rides beside the numbers of 5f2fc43e.
 - The pumped pipe that gains nothing: the pump works (0.11 m higher), the script's timing and the way back hide it (section 7). A better script is written, not run.
 - OPEN: he turns 0.24 deg/s standing still with no stick (Skate 1's own solver does it too on recorded ticks); section 4.
 - Only close: poses and trick clips are Skate 3's (pushes run on Skate 1's own), the fall pose, the other skaters' planned air.
 - `SKATE1_DATA` must be the disc image. The folder `skate 1 data` has no database: tests skip Skate 1 with it and a game run is on Skate 3's physics.
-- State: up to 5f2fc43e merged into `skate1-2-physics` (206721c9, all three sets on); rows 101 to 103 in its 7d6e2149, which is merged back in here; rows 104 to 106 committed on `s12-skate1`, not
-  merged, not pushed.
+- State: up to 5f2fc43e merged into `skate1-2-physics` (206721c9, all three sets on); rows 101 to 103 in its 7d6e2149, rows 104 to 106 in 87803b0c. Not in
+  CE main, not pushed.
 A RENDER STARTS FROM THE LAST TELEPORT (2026-12-24, branch `demo-start-at-teleport` from CE main a754223d, worktree
   `.CLAUDE WORKSPACES\skate3-ce-demo-teleport`; user: "ye build a trial i will say still keep all inputs from start for validation but this
   more for renders so rending doesnt takkkkeee agees yk")
@@ -136,9 +189,9 @@ REPLAY EDITOR: D-PAD LEFT / RIGHT GO TO THE CLIP'S START / END (2026-12-24, bran
 - They only worked in the edit timeline (after A). The instant replay the editor opens on ignored them, or got the follow camera; the game
   jumps there too (0x82613988 cases 18 / 19): previous / next marker, which with no markers is the clip's start / end, with its two sounds.
 - The Advanced Editor's D-pad went between keys only and did nothing without any; the trim's start and end are stops now.
-- While a replay plays the D-pad does nothing, as in the game. skate 3 cpp has the same gap (assets/src/replay_editor.cpp), not fixed there yet.
+- While a replay plays the D-pad does nothing, as in the game. skate 3 cpp has the same fix (6fda4078).
 - Checked: `replay_editor_camera_tests` (check_dpad_jumps) fails on the old code and passes now, built from these files alone.
-- NOT checked: a full build and test run, the buttons in a running game.
+- Full build and ctest 277 of 277 on main a754223d. NOT checked: the buttons in a running game.
 PLAYTEST 931377 (2026-12-24, CE main c3f339c2; user, about custom textures: "hurry up do it and then tell main to rebuild playtest ASAP").
   Replaces 148180 (entry below), from which it differs only by the item pictures' placement.
 - build-dist\playtest refreshed in place, signed (build-dist\sce-release-931377.sig). Notes since v.0.5.1: build-dist\discord-931377.md (two
@@ -377,6 +430,71 @@ SKATE 1'S S.K.A.T.E. GAMES IN PARTY PLAY AND ONLINE (2026-12-23, branch `skate1-
 - NOT checked: a real pad; a whole game to its end; three or four players.
 - Merged into CE main (2026-12-23, user: "Yes, merge it"), with main d2084db5 brought into the branch first: build without warnings, ctest
   273 / 273 (-E world_query_candidate), hidden Party Play at Skate Plaza and Parkade again. Not pushed.
+
+MARQUEE ITEMS OF SKATE 2 AND SKATE 1 IN EDIT SKATER (2026-12-24, branch `claude/marquee-s1-s2-8cdaf8` from main 2a1ab563, worktree
+  marquee-s1-s2-8cdaf8, side session; user: "with the skate 2 skate 2 dlc and the skate 1 stuff could u also port there marquee items
+  into the game pls"). research/CREATE_A_SKATER.md "Marquee items of Skate 2 and Skate 1", research/MARQUEE_SKATE2_SKATE1.md.
+- 151 items from Skate 2 and 128 from Skate 1, badges MQ2 / MQ1, built at run time from the player's own `marquee.big` on Skate 3's marquee
+  code; the Skate 2 DLC holds no characters. Y filter: shown with the game's row and the Marquee row on. 34 left out by name with the
+  reason in the log (`assets/src/marquee_repeats.hpp`), mostly Skate 1 haircuts painted on the pro's own head.
+- They are fitted: hair off the scalp with a scalp of its own under it, hats over any hair, waists, hems, open tops, Skate 1 boards' maps.
+- Fixed with it, older than these items: a demo opened without a game's files showed a skater without torso or legs; Quick Change wiped the
+  saved item of a game that is off; two rings sent a Skate 2 port player the default skater; cloth effects were read on the frame thread.
+- Checked: every item photographed and looked at (four sides; on a woman; on the Skate 1 and Skate 2 bodies), rides and crashes with five
+  outfits with the validation layer, tests with and without the Skate 1 / 2 files.
+- NOT checked: a second PC online (v.0.5.1, the Skate 2 port, a player without the files: by code and unit tests only); side by side with the
+  original games; a real controller.
+- Known: a held camera or keys cut into the board when it is carried in the same hand (Skate 3's own props do too); tall shoes' tongues lie
+  on the trousers; Skate 3's own marquee haircuts still show the scalp, and its marquee clothes do not move.
+- State: on GitHub main (2026-12-24; user: "i trust u just push it"). In no playtest yet; the user has not tried it in the game.
+
+LIGHTS ON SKATE 2'S BILLBOARDS NO LONGER TURN INTO WHITE SPLATS IN SNOW (2026-12-24, branch `claude/snow-on-glows-7a0dfc` from main
+  2a1ab563, worktree snow-on-glows-7a0dfc; user, with a picture with the Overhaul on and one with it off: "neeed a new chat for a fix to this
+  2nd pic is overhaull off"). research/SHADER_LEAN.md 38, research/modding/WEATHER.md "Light cards take no weather".
+- Cause: the Overhaul's steps in map.frag took Skate 2's flares (HOST family 43) for ground: the flare's quad lies flat, face up. Snow, rain
+  water, lightning and fog added their light to its whole spiky outline, and the night sky dimmed the light itself.
+- Fix: one rule, `glow_card` (41, 42, 43 and Skate 1's flares, new family 46): no weather, shade, live light or night tint, and fog only
+  takes their light away. So at night New San Van's and Skate 1's flares are bright again (Skate 1's had nearly gone out).
+- Checked: before / after stills in clear, snow, heavy snow, rain, lightning, fog and night, sent to the user; Overhaul off 0 pixels
+  differ (New San Van, Skate 1); all targets built, no compiler warnings; ctest 275 / 275; validation clean; no GPU cost to be seen.
+- TRAP: a build made on this PC has none of Skate 1's and Skate 2's shader programs, and this fault does not show without them. Configure
+  with `-DSKATE2_RENDER_BIG=<skate 2 data>/big/render.big -DSKATE1_RENDER_BIG=<skate 1>/big/render.big` for work on those two worlds.
+- NOT checked: the user's own billboard (another one of the same kind was used), online, HDR, DLC Parkade's four flares (the pack is not here),
+  Skate It in a picture (it has no such materials), Skate 1's flares under open sky in snow (all those looked at hang under a roof).
+- State: on GitHub main (2026-12-24; user: "Yes, push it"). ctest 275 / 275 on this version. In no playtest yet.
+
+SAVE DEMO IN THE REGULAR REPLAY EDITOR (2026-12-24, same branch and worktree as Quick Export below, a commit of its own; user:
+  "can u also add a save demo button under save replay"). docs/DEMOS.md "Save Demo".
+- A row under Save Replay: the whole recording as `<map>-<date>-<time>.s3demo` in the demos folder (the bytes Save Replay packs;
+  a loaded demo or replay: a copy, dated now), then Rename Demo's rules (`History::rename_clip`, shared by both) and a line.
+- Refused with the reason when a re-run could not repeat the ride (a tainted history, or an "unverifiable" loaded file).
+- The popup's B / A bar met the last row past 12 rows (the loaded-demo menu has 16); `ConfirmPopup::update` moves the movie's
+  bottom frame down 2 units a row past 12. That fix is in the Quick Export commit, which needs it too.
+- Checked: hidden University runs, validation clean: save, name, keep the name, a second save, Load Demo lists them,
+  `--demo-verify` on a saved file (927 ticks bit for bit), the refusal (`--lw-skate-with`), a copy of a loaded demo (same bytes);
+  full build and ctest; screenshots of the menu with 12 and 16 rows.
+- NOT checked: a real controller or window, the mouse on this row (Quick Export's mouse path is the same popup; the naming
+  box takes keyboard and pad only, as every typed box does), a copy from a
+  loaded `.s3replay`, sharing a saved file with another PC. Saved files have no skate.Reel picture and no "Online" / "Party Play"
+  label in Load Demo (F9 / F10 add those in `save_clip`).
+- To push Save Demo WITHOUT Quick Export: branch `claude/save-demo-alone-7d8f30` (one commit on 4ff49a74; game and replay tests only).
+- State: on GitHub main (2026-12-24; user: "Yes, push both"). ctest 274 / 274 on this version. In no playtest yet.
+
+QUICK EXPORT IN THE REGULAR REPLAY EDITOR (2026-12-24, branch `claude/quick-export-normal-7d8f30` from main 4ff49a74, worktree
+  quick-export-normal-7d8f30; user: "add quick export to the regular replay editor"). research/REPLAY_STUDIO.md section 8.
+- The editor menu (X) has Quick Export: 30 / 60 fps, Quality Normal / High, Cancel. The trimmed clip as playback shows it (cameras,
+  speeds, shake, filters, HUD) into `videos`, with the ride's sound; progress bar on screen only; B / Esc / right click cancels.
+- One writer for both editors (`EditorHost::export_begin` / `export_end`). Closing the game mid-export now removes the half file,
+  in both editors.
+- Checked: Release, all targets, no warnings; full ctest (world_query_candidate left out); hidden University runs, validation
+  clean: trim + tripod + follow + 40 % speed exported twice, a cancel, a High one; video frames against the editor's playback
+  screenshots; 9.60 s as the editor estimates, 30 fps, AAC track not silent; keyboard only and mouse only; closed mid-export (no
+  file); progress bar filmed with SKATE3_CAPTURE_WINDOW=1; the Advanced Editor's export (60 fps, 922 frames, no menus).
+- NOT checked: a real controller, a real window or anyone listening to the sound; 60 fps to the end from the regular editor;
+  a loaded replay or demo; a controller overlay or filters in the video; playback's sound against the video's by ear.
+- Seen, not changed: after scrubbing back, the editor's own HUD stacks the trick name (no export involved; the videos are clean).
+- State: on GitHub main (2026-12-24; user: "Yes, push both"). ctest 274 / 274 on this version. In no playtest yet.
+
 SKATE.FEED SHOWS THE NEWEST UPDATE'S CHANGELOG (2026-12-24, branch `claude/skate-feed-changelog-24e767` from main 9ec98a5e; user: "this
   should show the changelog for the newest update"). docs/rendering/PAUSE_MENU.md "skate.Feed".
 - Career > skate.Feed did nothing (TU3: EA's web page). It opens the retail `main/webkit` frame now with the newest release's version, date
@@ -2079,8 +2197,8 @@ SKATE.REEL: MY REPLAYS LISTS DEMOS AND SAVED REPLAYS (WITH PICTURES); THE LAUNCH
   (mod_icons reel_card_texture: name, map, length; a red dot in a white ring before a demo's name; the UI grain). The panel shows
   Uploaded = date, Location = map, Tags = Demo / Replay + length (retail leaves a local replay's panel "-": research/PAUSE_SUBMENUS.md).
   A opens it: a demo as the PB list does (main.cpp watch_demo, now shared: this map's in the editor at once, another map's after
-  "Go there and watch it?"), a replay as Load Replay (StudioScreen::open_project_file, this map's only); the pause stack closes first.
-  Y: ID_MEMCARD_PROMPT_DELETE_REPLAY [No, Yes], then to the Recycle Bin. Fixed on the way: CommonBrowserScreen::refresh() set the
+  "Go there and watch it?"), a replay as Load Replay (StudioScreen::open_project_file; another map's as a demo's since 2026-12-24); the
+  pause stack closes first. X: ID_MEMCARD_PROMPT_DELETE_REPLAY [No, Yes], then to the Recycle Bin. Fixed on the way: CommonBrowserScreen::refresh() set the
   window index 8x too large past 8 items (My Parks' delete too).
 - Launcher: a Reel page (sidebar, after Saved Skaters; gui/reel_page.py, backend/reel.py): the same list with the same dot, map,
   length, date; Export Demo (a replay's ride as .s3demo), Rename (the game's Rename Demo rule), Delete (asked, Recycle Bin), Render

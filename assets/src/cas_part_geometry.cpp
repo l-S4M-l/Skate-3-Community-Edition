@@ -569,10 +569,13 @@ SkaterModel compose_cas_skater(std::span<const CasPartGeometry* const> parts, co
             SkaterModel::ClothPart c; // ==== cloth / hair ==== (ropa.hpp: SkaterCloth takes up to four, as InitCloth does)
             c.key = part->model_key;
             c.first_vertex = vertex_base;
-            c.vertex_count = static_cast<std::uint32_t>(m.vertices.size());
-            c.particle.reserve(m.vertices.size());
-            for (const auto ci : part->coord_index) c.particle.push_back(ci < 0 ? std::uint16_t{0xFFFF} : static_cast<std::uint16_t>(ci));
-            c.normal = part->authored_normal;
+            // (points added behind the part's own, with no particle, are not cloth: the scalp under a marquee cut, add_scalp_layer)
+            auto count = m.vertices.size();
+            while (count > 0 && part->coord_index[count - 1] < 0) --count;
+            c.vertex_count = static_cast<std::uint32_t>(count);
+            c.particle.reserve(count);
+            for (std::size_t i = 0; i < count; ++i) c.particle.push_back(part->coord_index[i] < 0 ? std::uint16_t{0xFFFF} : static_cast<std::uint16_t>(part->coord_index[i]));
+            c.normal.assign(part->authored_normal.begin(), part->authored_normal.begin() + static_cast<std::ptrdiff_t>(count));
             out.cloth.push_back(std::move(c));
         }
         for (std::size_t i = 0; i < m.vertices.size(); ++i) {

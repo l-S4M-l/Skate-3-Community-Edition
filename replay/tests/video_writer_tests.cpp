@@ -266,6 +266,22 @@ int main(int argc, char** argv) {
         for (const auto& entry : std::filesystem::directory_iterator(folder, ec))
             if (entry.path().filename().string().rfind(std::string("test_") + encoder + "_cancelled", 0) == 0) ++left;
         expect(left == 0, std::string(encoder) + ": a cancelled video leaves no file (" + std::to_string(left) + " left)");
+
+        // one never closed (the game closed during an export) leaves nothing either: its file would not open
+        s.file = folder / (std::string("test_") + encoder + "_dropped.mp4");
+        try {
+            video::Writer dropped(s);
+            const auto base = gradient(s.width, s.height);
+            std::vector<std::uint8_t> rgba;
+            for (std::uint64_t i = 0; i < 30; ++i) {
+                picture(rgba, s.width, s.height, i, base);
+                dropped.frame(rgba.data(), s.width, s.height);
+            }
+        } catch (const std::exception& e) { expect(false, std::string(encoder) + ": a video to drop: " + e.what()); }
+        std::size_t dropped_left = 0;
+        for (const auto& entry : std::filesystem::directory_iterator(folder, ec))
+            if (entry.path().filename().string().rfind(std::string("test_") + encoder + "_dropped", 0) == 0) ++dropped_left;
+        expect(dropped_left == 0, std::string(encoder) + ": an unfinished video leaves no file (" + std::to_string(dropped_left) + " left)");
     }
     std::cout << (failures ? "video writer tests FAILED\n" : "video writer tests passed\n");
     return failures ? 1 : 0;

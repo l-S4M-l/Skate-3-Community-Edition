@@ -1162,6 +1162,15 @@ void remote_looks() {
         check(marquee_kept == marquee, "the without lines of a skater wearing marquee items (masks 4 and 5) are kept");
         check(profile_text_for(marquee_kept, 4) == "select\tOuterTorso\t5332bbbbbbbbbbbb\t0000000000000002\nmale\t1\n",
               "a receiver without the marquee items draws the sender's parts without them");
+        // ==== undershirt ==== Skate 3's undershirt with a Skate 2 marquee tee's material, and nothing else of Skate 2's
+        const std::string under = "select\tInnerTorso\tae9ed937cdae2b01\t5332cccccccccccc\nmale\t1\nwithout\t1\tInnerTorso\tae9ed937cdae2b01\t0000000000000003\n";
+        check(profile_text_for(under, 1) == "select\tInnerTorso\tae9ed937cdae2b01\t0000000000000003\nmale\t1\n",
+              "a Skate 2 marquee tee worn as the undershirt: the sender's lines without Skate 2");
+        // a marquee cut in its own colour (no tint): the stand-in haircut's comes behind the without lines, for the stand-in only
+        const std::string cut = "select\tHair\t5332dddddddddddd\t0000000000000001\nmale\t1\nwithout\t1\tHair\t1111111111111111\t0000000000000002\ntint\tHair\t0.1,0.1,0.1\t0.2,0.2,0.2\n";
+        check(checked_profile_text(cut) == cut && profile_text_for(cut, 0) == "select\tHair\t5332dddddddddddd\t0000000000000001\nmale\t1\n" &&
+                  profile_text_for(cut, 1) == "select\tHair\t1111111111111111\t0000000000000002\nmale\t1\ntint\tHair\t0.1,0.1,0.1\t0.2,0.2,0.2\n",
+              "a marquee haircut: its stand-in is coloured, the cut itself is not");
     }
     {
         const Bytes blob = skate2_blob(skate2_recipe());

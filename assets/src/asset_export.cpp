@@ -3,6 +3,7 @@
 #include "skate3/assets/asset_export.hpp"
 #include "skate3/assets/cas_parts.hpp"
 #include "skate3/assets/custom_cosmetics.hpp"
+#include "skate3/assets/foreign_cosmetics.hpp"
 #include "skate3/io/long_path.hpp"
 
 #include <algorithm>
@@ -264,7 +265,7 @@ AssetExportResult export_cas_asset(const CasSources& sources, std::string_view r
     const auto path = cas_model_path(*model);
     const auto rx2 = sources.read(path);
     if (!rx2) throw std::runtime_error("the game data has no part file " + path + " for " + model->name);
-    const CasPartGeometry retail = read_cas_part_geometry(*rx2, model->slot, false);
+    const CasPartGeometry retail = read_model_geometry(*rx2, *model, model->slot, false); // (a marquee item's mesh or outfit piece)
     // a pack's shape (asset_export.hpp): a mesh wear style's .glb on the base model's frames, an item's own mesh on its base model,
     // as CasLiveSkater::geometry builds them (no cloth: the bind pose)
     std::optional<CasPartGeometry> pack;

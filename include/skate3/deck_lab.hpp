@@ -31,6 +31,8 @@ struct DeckProfile {
     // ==== skate 1 / 2 physics ==== how contacts with the ground are made; not in the profile file, see skate2_deck
     bool thins_ground_contacts{true}, bends_disabled_corners{true};
     bool skate1_solver{false}; // Skate 1's own rules for contacts and drives, marked "skate 1 physics" in DeckLab::tick
+    bool skate2_solver{false}; // Skate 2's, marked "skate 2 physics". Online its step starts the ground job only (823A5700, 823A5804): no two bodies touch,
+    // his own parts and board too, as its group table says (82645474), and that job has no limit of contacts (823A57FC passes none).
 };
 DeckProfile read_deck_profile(const std::filesystem::path&);
 // AddWorldForce 82C03F98 arithmetic on one body's words (skate-core
