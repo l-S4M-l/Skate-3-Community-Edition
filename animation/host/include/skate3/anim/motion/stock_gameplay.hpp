@@ -118,6 +118,7 @@ struct GameplayConditions {
     bool moving_object{};
     bool tricks_blocked_on_stairs{};
     bool slide_out_of_revert{}; // Skate 2 (82AA8C20): a slide may start during a revert
+    bool skate2_walking{};      // its physics state 504, which its action graph asks for (82AA3A50)
     // PhysOut OffBoard +0x48 (Pushing FillPhysOut 82D46FD0): read by MovingObject Update and IsMovingObject.
     moving_object::Physical moving_object_record{};
 };

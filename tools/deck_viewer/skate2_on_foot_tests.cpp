@@ -1,0 +1,303 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// ==== skate 1 / 2 physics ==== Skate 2 off the board from the player's own files: its graphs, clips and numbers with the walk that steers
+// them (skate2_offboard_owner.hpp), without the game. Skips without the files.
+// Usage: skate3_skate2_on_foot_tests ASSET_ROOT GAME_DATA_DIR [print]
+#include "set_graphs.hpp"
+#include "skate2_offboard_owner.hpp"
+#include "skate3/anim/input/controller.hpp"
+#include "skate3/physics_data.hpp"
+
+#include <algorithm>
+#include <bit>
+#include <cstdio>
+#include <string>
+
+using namespace skate3;
+using namespace skate3::anim;
+using namespace skate3::viewer::reference;
+
+namespace {
+int failures = 0;
+void check(bool ok, const char* what) {
+    if (ok) return;
+    ++failures;
+    std::printf("FAIL %s\n", what);
+}
+// Skate 2's skater on level ground with its own graphs, clips and walk: he rolls, gets off, runs, stops and gets back on. The physics round
+// them is this loop: a root without the drives, and the states as the graphs ask for them.
+struct OnFoot {
+    SkaterAnimation skater;
+    const StockGraphs& graphs;
+    skate2_offboard::Owner owner;
+    SkeletonRootFrames roots;
+    foot_ik::FootIkState ik;
+    std::array<std::size_t, 4> bones{}; // ankle and toe, left and right
+    std::size_t hips{};
+    std::uint32_t state = 100;
+    float in_state{}, toggle{}, stick_time{};
+    std::array<float, 2> stick{}; // the left one: right, up
+    input::WalkCurves sticks;
+    V4 middle{}, velocity{};
+    bool stands{}, walks{}, held = true;
+    float rolling{}; // the board's speed under him
+    OnFoot(const std::shared_ptr<const StockAnimation>& source, const StockGraphs& g, const StockCollections& data)
+        : skater(source, g, data, motion::load_motion_settings(data, source->metadata()), ""), graphs(g),
+          owner(skate2_offboard::Settings::load(data.own()), level()), sticks(viewer::walk_curves(data.own())) {
+        const auto bone = [&](std::string_view name) {
+            const auto& names = source->frames().bone_names;
+            const auto at = std::ranges::find(names, name);
+            if (at == names.end()) throw std::runtime_error("no bone " + std::string(name));
+            return static_cast<std::size_t>(at - names.begin());
+        };
+        bones = {bone("LEFTFOOT"), bone("LEFTTOEBASE"), bone("RIGHTFOOT"), bone("RIGHTTOEBASE")};
+        hips = bone("HIPS");
+        roots.animation_to_world = roots.world_to_animation = kIdentity;
+        skater.evaluate_initial_pose();
+        skater.motion.walker = &owner;
+        skater.action.walker = &owner;
+    }
+    static skate2_offboard::World level() {
+        using namespace viewer::reference;
+        skate2_offboard::World w;
+        w.steps.path = [](const trajectory::Trajectory& path, float) {
+            trajectory::QueryResult hit = trajectory::QueryResult::miss();
+            for (float t = 0.f; t <= path.duration; t += 0.001f) {
+                const V4 at = path.position_at(t);
+                if (at[1] > 0.f) continue;
+                hit.contact_position = {at[0], 0.f, at[2], 0.f};
+                hit.contact_normal = {0.f, 1.f, 0.f, 0.f};
+                hit.contact_time = t;
+                break;
+            }
+            return hit;
+        };
+        w.steps.triangles = [](const V4& low, const V4& high) {
+            if (low[1] > 0.f || high[1] < 0.f) return std::vector<skate2_walk::GroundTriangle>{};
+            const float x0 = low[0] - 1.f, x1 = high[0] + 1.f, z0 = low[2] - 1.f, z1 = high[2] + 1.f;
+            return std::vector<skate2_walk::GroundTriangle>{{{V4{x0, 0.f, z0}, V4{x0, 0.f, z1}, V4{x1, 0.f, z0}}, 7}, {{V4{x1, 0.f, z0}, V4{x0, 0.f, z1}, V4{x1, 0.f, z1}}, 7}};
+        };
+        w.steps.edges = [](const V4&, const V4&) { return std::vector<std::array<V4, 2>>{}; };
+        w.room.line = [](const V4&, const V4&, float) { return std::optional<V4>{}; };
+        w.room.path = [](const V4&, const V4&, float) { return std::optional<V4>({0.f, 1.f, 0.f, 0.f}); };
+        return w;
+    }
+    std::string motion_state() const {
+        std::string path;
+        for (auto at = skater.motion_controller.frame.current; at; at = graphs.motion.binding.states[*at].parent) path = graphs.motion.binding.states[*at].name + "." + path;
+        return path;
+    }
+    std::string action_state() const {
+        std::string path;
+        for (auto at = skater.action_controller.frame.current; at; at = graphs.action.binding.states[*at].parent) path = graphs.action.binding.states[*at].name + "." + path;
+        return path;
+    }
+    void tick() {
+        using namespace viewer::reference;
+        const bool off = state >= 500;
+        auto& m = skater.motion;
+        owner.seen.root = roots.animation_to_world;
+        owner.seen.velocity = velocity;
+        owner.seen.empty_hands = false;
+        owner.seen.may_walk = state != 500 || owner.standing.may_walk;
+        m.score_packet = {};
+        m.manual_exit = false;
+        m.deck_yaw_pitch = std::array<float, 2>{};
+        m.offboard_cadence_phase = 0.f;
+        m.offboard_locomotion_state = 0u;
+        m.ground_slope_type = 0u;
+        m.biped_ground_thin = false;
+        skater.action.dropping_in = false;
+        m.toggle_board_physical.emplace();
+        m.toggle_board_physical->holding_board = held;
+        m.runout_physical.emplace();
+        m.wipeout_physical.emplace();
+        m.landing_physical.emplace();
+        m.prelanding_physical.emplace();
+        m.air_leg_physical.emplace();
+        skater.action.physical_conditions.emplace();
+        skater.action.physical_conditions->state = state;
+        m.gameplay_conditions.emplace();
+        m.gameplay_conditions->state = state;
+        m.gameplay_conditions->wheel_contact = !off;
+        m.gameplay_conditions->time_to_skitch = 1000.f;
+        m.gameplay_conditions->skate2_walking = state == 504;
+        skater.action.gameplay_conditions = m.gameplay_conditions;
+        m.native_physical.emplace();
+        m.bump_acceleration = std::array<float, 4>{};
+        m.gesture_physical.emplace();
+        m.shove_physical.emplace();
+        m.grind_physical.emplace();
+        m.grind_conditions.emplace();
+        m.riding_conditions.emplace();
+        m.riding_conditions->com_velocity = velocity;
+        const std::uint32_t category = off ? 6u : 1u;
+        AnimationPhysical physical{};
+        physical.conditions.speeds.emplace();
+        physical.conditions.speeds->speed = physical.conditions.speeds->forward_speed = length(velocity);
+        physical.conditions.physical_state.emplace();
+        physical.conditions.physical_state->category = category;
+        physical.body_tilt.filtered_category = category;
+        physical.fakie.category = category;
+        physical.fakie.grind_state = state;
+        physical.conditions.time_since_last_input = 0.f;
+        physical.conditions.mirrored = skater.state.mirrored();
+        physical.conditions.riding_fakie = skater.state.fakie();
+        physical.conditions.push_brake = motion::PushBrakeInputs{.ground_axis_y = 1.f, .maximum_ground_angle_degrees = 45.f};
+        physical.board_present = held;
+        physical.physical_28_byte75 = off;
+        input::IntentMap intents;
+        if (toggle != 0.f) {
+            intents.insert("NewToggleOffBoardState", 1.f);
+            intents.insert("ToggleOffBoardState", 1.f);
+        }
+        std::array<std::uint32_t, 26> words{};
+        words[7] = std::bit_cast<std::uint32_t>(stick[0]);
+        words[8] = std::bit_cast<std::uint32_t>(stick[1]);
+        stick_time = stick == std::array<float, 2>{} ? 0.f : stick_time + 1.f / 60.f;
+        words[24] = std::bit_cast<std::uint32_t>(stick_time);
+        for (const auto& i : input::produce_walk(input::DerivedControllerInput(words), sticks)) intents.insert(i.name, i.value);
+        AdditionalResetFields reset{};
+        skater.advance(graphs, 1.f / 60.f, intents, physical, reset);
+        toggle = 0.f;
+
+        const auto frame = [&](std::size_t bone) { return skater.hierarchy.at(bone); };
+        Frame root = frame(0);
+        owner.hand_over(root);
+        stands = walks = false;
+        float turn = 0.f;
+        bool steered = false;
+        for (const auto& a : skater.attributes.entries()) {
+            if (a.kind != 0) continue;
+            const float value = std::bit_cast<float>(a.payload[0].value_or(0u));
+            if (a.name == encode_name("OB_Traj")) stands = true;
+            if (a.name == encode_name("OB_Com")) walks = true;
+            if (a.name == encode_name("OB_Turn")) turn = -value;
+            if (a.name == encode_name("OBL_SteerMagnitude")) steered = value > 0.2f;
+        }
+        const Frame before = roots.animation_to_world;
+        const V4 com = frame(hips)[3];
+        const auto run = [&] {
+            skate2_offboard::Tick t{roots, ik};
+            for (std::size_t i = 0; i < 4; ++i) t.bones[i] = frame(bones[i]);
+            for (std::size_t i = 0; i < 2; ++i) {
+                const V4 toe = compose_affine(roots.animation_to_world, t.bones[2 * i + 1])[3];
+                t.lines[i] = {{toe[0], 0.f, toe[2], 0.f}, {0.f, 1.f, 0.f, 0.f}, 0, true};
+            }
+            t.trajectory = root;
+            t.effective = roots.animation_to_world;
+            if (skater.state.mirrored()) for (const std::size_t axis : {std::size_t{0}, std::size_t{2}}) for (float& v : t.effective[axis]) v = -v;
+            t.velocity = velocity;
+            t.middle = com;
+            t.body = middle;
+            t.up = roots.animation_to_world[1][1];
+            t.turn = turn;
+            t.time = in_state;
+            t.mirrored = skater.state.mirrored();
+            t.steered = steered;
+            return t;
+        };
+        skate2_ground::Wishes w;
+        w.stands = stands;
+        w.walks = walks;
+        w.holds_board = w.may_mount = held;
+        w.lost = owner.body.lost;
+        const std::uint32_t next = off ? skate2_ground::next_state(state, w) : stands ? 500u : walks ? 504u : 100u;
+        if (next != state) {
+            in_state = 0.f;
+            if (next >= 500) owner.enter(next, state, run());
+            else owner.state = 0;
+            state = next;
+        }
+        if (state >= 500) owner.update(run());
+        else {
+            roots.animation_to_world[3] = madd(roots.animation_to_world[2], rolling / 60.f, roots.animation_to_world[3]);
+            roots.world_to_animation = inverse_rigid(roots.animation_to_world);
+        }
+        in_state += 1.f / 60.f;
+        const Frame& now = roots.animation_to_world;
+        middle = transform_point(now, com);
+        for (std::size_t i = 0; i < 3; ++i) velocity[i] = (now[3][i] - before[3][i]) * 60.f;
+        for (std::size_t i = 0; i < 2; ++i) owner.seen.toes[1 - i] = compose_affine(now, frame(bones[2 * i + 1]))[3];
+    }
+};
+void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGraphs& graphs, const StockCollections& data, bool print) {
+    OnFoot s(source, graphs, data);
+    std::string last;
+    const auto run = [&](int ticks) {
+        for (int i = 0; i < ticks; ++i) {
+            s.tick();
+            const std::string now = std::to_string(s.state) + " " + s.motion_state() + " | " + s.action_state() + " | " + s.skater.motion.animation.current_name().value_or("-");
+            const auto& at = s.roots.animation_to_world;
+            if (print && (now != last || i % 30 == 0))
+                std::printf("%4d %s at %.2f %.2f %.2f facing %.2f %.2f speed %.2f\n", i, now.c_str(), at[3][0], at[3][1], at[3][2], at[2][0], at[2][2], s.velocity[2]);
+            last = now;
+        }
+    };
+    // His left is +x where he faces +z.
+    const auto facing = [&] { return std::atan2(-s.roots.animation_to_world[2][0], s.roots.animation_to_world[2][2]) * 57.29578f; };
+    const auto pace = [&] { return length(skate2_ground::flat(s.velocity)); };
+    run(20);
+    check(s.state == 100, "he rolls");
+    s.toggle = 1.f;
+    run(120);
+    check(s.state == 500 && s.skater.motion.animation.current_name() == "2:OFB_IDLE_0_CYC", "he gets off and stands");
+    const V4 stood = s.roots.animation_to_world[3];
+    run(120);
+    check(length(sub(s.roots.animation_to_world[3], stood)) < 0.1f, "without sliding away");
+    s.stick = {0.f, 1.f};
+    run(180);
+    check(s.state == 504 && pace() > 2.5f && pace() < 5.f, "he runs");
+    check(std::fabs(facing()) < 2.f, "straight ahead");
+    s.stick = {0.86f, 0.5f};
+    run(40);
+    const float right = facing();
+    check(s.state == 504 && right > 10.f, "the stick to the right turns him right");
+    s.stick = {-0.86f, 0.5f};
+    run(80);
+    check(s.state == 504 && facing() < right - 10.f, "to the left left");
+    s.stick = {};
+    run(120);
+    check(s.state == 500 && pace() < 0.2f, "he stops");
+    const float before = facing();
+    s.stick = {1.f, 0.f};
+    run(30);
+    check(std::remainder(facing() - before, 360.f) > 5.f, "he turns on the spot");
+    s.stick = {};
+    run(60);
+    s.toggle = 1.f;
+    run(120);
+    check(s.state == 100 && s.motion_state().find("OnBoard.") != std::string::npos, "he gets back on");
+    s.rolling = 6.f;
+    run(30);
+    s.toggle = 1.f;
+    s.stick = {0.f, 1.f};
+    run(1);
+    check(s.motion_state().find("RunDismount") != std::string::npos, "off a rolling board he jumps into a run");
+    run(60);
+    check(s.state == 504 && pace() > 3.f, "and runs on");
+    s.toggle = 1.f;
+    run(150);
+    check(s.state == 100 && s.motion_state().find("OnBoard.") != std::string::npos, "and back onto it out of the run");
+}
+} // namespace
+
+int main(int argc, char** argv) {
+    if (argc < 3) return 2;
+    const std::filesystem::path root = argv[1], db = std::filesystem::path(argv[2]) / "big" / "db.big";
+    if (!std::filesystem::exists(root / "private/stock/data/state/MotionGraph_OnBoard.stategraph") || !std::filesystem::exists(db) || !assets::find_skate2_data()) {
+        std::printf("skate2 on foot skipped: no stock graphs, db.big or Skate 2 copy\n");
+        return 0;
+    }
+    try {
+        const auto graphs = viewer::load_set_graphs(PhysicsSet::skate2, root);
+        const auto numbers = physics_data::load(PhysicsSet::skate2, db);
+        const auto source = std::make_shared<const StockAnimation>(root);
+        viewer::add_set_clips(PhysicsSet::skate2, *source);
+        on_foot(source, graphs, StockCollections(numbers.values, PhysicsSet::skate2, numbers.own), argc > 3);
+    } catch (const std::exception& e) {
+        std::printf("FAIL %s\n", e.what());
+        return 1;
+    }
+    std::printf(failures ? "skate2 on foot: %d failures\n" : "skate2 on foot: ok\n", failures);
+    return failures ? 1 : 0;
+}

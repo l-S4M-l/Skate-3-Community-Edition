@@ -162,6 +162,7 @@ std::optional<MotionCondition> parse_condition(const graph::Attributes& a) {
     if (name == "AngleAdjustByAnimationEndLessThan")
         // TU3 factory 82BC6398: MaxDeltaAngle (8231D4A4) defaults to 2.0 (82060C50 = 0x40000000); no authored node sets it.
         return MotionCondition{cond::AngleAdjustByAnimationEndLessThan{float_attribute_bits(a, "MaxDeltaAngle", 0x40000000u)}};
+    if (auto walk = skate2_walk::parse_condition(a)) return MotionCondition{*walk}; // ==== skate 1 / 2 physics ====
     if (stock::recognizes_condition(name)) return MotionCondition{stock::parse_condition(a)};
     if (auto shared = shared::parse(a)) return MotionCondition{cond::Shared{std::move(*shared)}};
     return std::nullopt;
@@ -236,6 +237,8 @@ bool evaluate(const MotionCondition& condition, MotionHost& host, const Frame& f
                                                                               c.max_delta_degrees);
             } else if constexpr (std::is_same_v<T, stock::Condition>) {
                 return stock::evaluate(c, host);
+            } else if constexpr (std::is_same_v<T, skate2_walk::Condition>) {
+                return skate2_walk::evaluate(c, host.walker, host.animation);
             } else if constexpr (std::is_same_v<T, cond::PushOff>) {
                 return true; // 8281DD70: li r3,1; blr
             } else if constexpr (std::is_same_v<T, wipeout::Condition>) {
@@ -335,7 +338,8 @@ const char* condition_name(const MotionCondition& condition) {
         "RidingGoofy",    "RidingSwitch",   "MongoPushFootTooFar", "LastState",             "Gameplay",
         "Riding",         "TimeToLand",     "ObTimeToLand",       "ObTrajTime",             "LocoState",
         "GroundSlopeType", "IsBipedGroundThin", "IsHoldingSkateboard", "IsStandingOnMovingObject",
-        "DebugAnimationsMode", "StockGameplay", "AngleAdjustByAnimationEndLessThan", "IsArmChannelPlaying"};
+        "DebugAnimationsMode", "StockGameplay", "AngleAdjustByAnimationEndLessThan", "IsArmChannelPlaying",
+        "Skate2Walk"};
     static_assert(std::size(names) == std::variant_size_v<MotionCondition>);
     return names[condition.index()];
 }

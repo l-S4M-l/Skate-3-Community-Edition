@@ -442,7 +442,7 @@ landing on the deck, the falls' own owner. Each only after both games' functions
 
 1. **Clips** (done): the sequence node and Skate 2's off-board clips beside Skate 3's. Nothing plays them yet.
 2. **Steps** (done): planning, step search on the ground, the body's path. Pure code with tests; the game does not call it yet.
-3. **Walking**: Skate 2's `OffBoard` graph, states 500 and 504, on and off on the ground. The first step the player sees.
+3. **Walking** (done): Skate 2's `OffBoard` graph, states 500 and 504, on and off on the ground. The first step the player sees.
 4. **Air**: 502 and 505: off a ledge, off the board in the air, the jump back onto it, the run-out.
 5. **Jump on the spot**: 503.
 6. **Board and objects**: drop, throw, call back, 501; only what differs.
@@ -499,3 +499,32 @@ misses, both stances), the whole state after each of 42,000 calls and every numb
 | Later version | Wispp's port follows a later version: it turns by 80 degrees x 0.04 with less when the stick is nearly full, and brakes at once at any stick of 0 or less. The player's file (no title update) turns by the curve x 1.5 and brakes at once only under -0.1; this code does as the player's file |
 | Reused memory | A search candidate that hits nothing keeps the path of an older search in the game's shared memory; here that of the search before |
 | World | The queries for paths, ground and edges are handed in; step 3 connects them |
+
+### Step 3: walking, getting off and on
+
+RECOVERED unless marked. The set's graphs now take `OffBoard` (142 motion and 9 action states) from Skate 2 and leave out Skate 3's `Mount`, `Dismount` and `OffBoard`; Skate 1 keeps
+the old join. CE keeps one state number, `BipedGround` (500), for Skate 2's 500 and 504; `skate2_offboard::Owner::state` says which.
+
+| Part | Skate 2 | Skate 3 | Skate 2 / code here |
+|---|---|---|---|
+| Sticks | From the skater: curves over how far a stick points away from ahead, others for standing and walking; both sticks turn him; B stops him; a stick counts as held after 0.2 s | From the camera | 824E57C0..824E5B60; `produce_walk` |
+| Order of a tick | The walk moves its clip and takes the pose before the graphs run, plans the next step after them | Graphs, then the clip | 82A9BE90, 82A992F0; `SkaterAnimation::advance` |
+| May he walk | Yes, but in 500 only with a stick over 0.2 and room ahead: three round lines (0.165 m) 0.55 m ahead and a path to ground of a normal over 0.8. Not within 0.5 s of the last walk. The walk is ready from the start | No such test | 82B9C100, 82B9C438, 82B684D8, 82336498, 82A932B0, 82A93D44 |
+| Standing (500) | The body follows the clip, is lifted or lowered a fifth of the way to the feet a tick, turns by 135 degrees a second, and along a wall by itself; speed he came with is gone after 1/6 s | One controller for both | 82B67860, 82B67E28, 82B67D08, 829957A0 |
+| Walking (504) | The body is where the steps put it (step 2). Without steps it stands as in 500 | Controller, path and cadence | 82B68840, 82995588 |
+| Feet | Lines under the feet; a line far off its foot is dropped unless both are; no foot plane steeper than 0.9 up; while walking the feet go to the planned steps | Reworked | 82B99208 to 82B9AA88 |
+| Falls | No ground under both feet for more than 20 ticks (reason 25); over 11 m/s when he comes down or starts to walk (23); leaning over when he comes down (28); a hit, as in Skate 3 | Other rules | 82BA7478, 82B68428, 82B68DA0, 82B68C80 |
+| Body for the world | The capsule round his middle meets walls, Skate 3's two extra ones are off | Two extra capsules | 82997D28; `skate2_policy` |
+| Next state | 500: fall, object, walk, jump, stand, 200 with the board, else fall. 504: fall, object, stand, air, landing, walk, 100 with the board, else fall | Its own | 82BA2178; `next_state`, `skate2_mask` |
+
+Proof against the game's own machine code, the same made-up cases in both: sticks 800 cases, feet 1500 ticks, standing and walking 1500 ticks, next state all 10,240 mixes of what it reads
+for the five states on foot, the walk again 1521 ticks: no difference over 0.000006. On the player's own files, without the game: `skate2_on_foot_tests` gets off, stands, runs (about
+4 m/s), turns both ways, stops, turns on the spot, gets on, jumps off a rolling board into a run and gets on out of the run. Rules alone: `skate2_offboard_tests`, `input_unit_tests`.
+**Not yet seen in the running game.**
+
+| Open | What is known |
+|---|---|
+| Air | 502 and 505 are still Skate 3's: his controller is set to where Skate 2's walk leaves him. A mount is always allowed. Step 4 |
+| First tick of a walk | The body goes over the foot the first step starts from, about 0.2 m to the side of where it stood. The numbers are the game's; how the drives carry the body there is to be seen in a ride |
+| Shove | The wish to push somebody (state flag 86) is not given on this set: not read in Skate 2 yet |
+| A rider of the story | Has no walk (`Nobody`): he stays as he is when the graph asks for it |

@@ -368,6 +368,29 @@ std::array<Intent, 3> produce_object_move(const DerivedControllerInput& controll
     return {Intent{"OB_ObjectMvZ", z}, Intent{"OB_ObjectMvX", x}, Intent{"OB_ObjectMvRot", rotation}};
 }
 
+std::vector<Intent> produce_walk(const DerivedControllerInput& controller, const WalkCurves& curves) {
+    struct Stick { float length, sign, away; };
+    const auto stick = [&](std::size_t x_slot, std::size_t y_slot) {
+        const float x = axis(controller, x_slot), y = axis(controller, y_slot);
+        if (x == 0.0f && y == 0.0f) return Stick{0.0f, -1.0f, 1.0f};
+        const float angle = left_stick_angle(x, y);
+        return Stick{magnitude(std::fma(y, y, x * x)), angle > 0.0f ? 1.0f : -1.0f, -std::fma(std::fabs(angle) * bits(0x3ea2f983), 2.0f, -1.0f)};
+    };
+    const Stick left = stick(7, 8), right = stick(9, 10);
+    const auto turn = [&](const auto& a, const auto& b) {
+        const float sum = std::fma(b.evaluate(right.away) * right.sign, right.length, a.evaluate(left.away) * left.sign * left.length);
+        const float lower = -1.0f - sum >= 0.0f ? -1.0f : sum;
+        return 1.0f - lower >= 0.0f ? lower : 1.0f;
+    };
+    const auto time = [&](std::size_t slot) { return bits(controller.words()[slot]); };
+    std::vector<Intent> output{{"OB_Steer", turn(curves.turn, curves.turn_right)},
+                               {"OBL_Steer", turn(curves.walk_turn, curves.walk_turn_right)},
+                               {"OB_Mag", curves.amount.evaluate(left.away) * left.length},
+                               {"OBL_Mag", time(21) > 0.0f ? -1.0f : curves.walk.evaluate(left.away) * left.length}}; // B held: stop
+    if (time(24) > curves.held || time(25) > curves.held) output.push_back({"OB_MagHeld", 1.0f});
+    return output;
+}
+
 std::vector<Intent> produce_offboard_discrete(const DerivedControllerInput& controller, std::uint32_t actor_flags,
                                               bool air_reckoning_active, const ObjectMoveCurves* object_move) {
     const auto& words = controller.words();

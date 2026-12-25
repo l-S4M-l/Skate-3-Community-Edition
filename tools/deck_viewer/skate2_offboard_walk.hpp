@@ -291,6 +291,7 @@ struct WalkTuning { // from the player's Skate 2 file
 };
 struct WalkClips { std::optional<float> speed; std::vector<anim::SettableAttribute> attributes; }; // for the run sequence
 struct WalkBody {
+    bool moves{};                 // false: the clip has not moved yet, there is no body to follow
     V4 body{}, from_foot{};       // the middle of the body, in the world and from the foot
     bool on_step{};               // step, step_normal: the higher one of this footstep and the next
     V4 step{}, step_normal{};
@@ -312,7 +313,7 @@ struct Walk {
     std::array<V4, 2> feet{}; // right, left
 
     float desired{}, speed{}, level{}, turn{}, off_time{}, time_to_foot{};
-    bool holds{}; // false: the walk cannot go on
+    bool holds = true; // false: the walk cannot go on. Ready from the start: constructor 82A93D44
     int foot_now = -1;
 
     bool usable() const { return holds && off_time > 0.5f; }
@@ -320,6 +321,8 @@ struct Walk {
     bool dismounting() const { return dismount || path.action() == kDismount; }
     bool lands() const { return landing || path.action() == kLanding || path.action() == kLandingOut; }
     bool runs_out() const { return runout_front || runout_back || path.action() == kRunoutFront || path.action() == kRunoutBack; }
+    bool moving() const { return on && ran_; }  // the clip on is the walk's and has moved
+    bool wants_mount() const { return quick_; } // 82A933F8: onto the board in the air
     bool may_stop() const { return !(speed > 0.2f) && last_phase_ != 2; }
 
     void start(const Frame& world, const V4& velocity) {
@@ -475,6 +478,7 @@ private:
     void follow(WalkBody& out) {
         V4& foot = path.real[path.real_foot].at.position;
         foot = add(foot, path_push_);
+        out.moves = true;
         out.body = path.body(true);
         out.from_foot = path.body(false);
         const Foot &now = path.real[path.real_foot], &next = path.real[(path.real_foot + 1) % 4];

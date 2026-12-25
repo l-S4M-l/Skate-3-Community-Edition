@@ -496,7 +496,8 @@ bool evaluate(const GameplayCondition& condition, MotionHost& host) {
     if (const auto result = evaluate_physical(condition, p)) return *result;
     switch (condition.kind) {
     case Kind::DroppingBoard: // 82BA5F60: Offboard 322 or the actual RetrieveBoard channel
-        return p.dropping_board || host.animation.channels.has("RetrieveBoard");
+        // Skate 2 (its PhysOut byte alone) does not look at the channel.
+        return p.dropping_board || (host.settings.physics_set != PhysicsSet::skate2 && host.animation.channels.has("RetrieveBoard"));
     case Kind::Dark: return host.riding.dark; // 82BA79A0 -> 8258FB68
     case Kind::UnderflipRequested: return host.trick_requests.underflip;
     case Kind::DarkCatchRequested: return host.trick_requests.dark_catch;

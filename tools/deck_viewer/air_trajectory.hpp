@@ -202,6 +202,8 @@ public:
     struct ThinLineHit { float fraction{}; V4 normal{}; std::uint32_t surface{}; V4 position{}; };
     std::optional<ThinLineHit> thin_line_hit(const V4& start, const V4& end) const;
     std::vector<std::array<V4, 3>> nearby(const V4& center, float radius, std::size_t most = 64) const;
+    struct SurfaceTriangle { std::array<V4, 3> vertices{}; std::uint32_t surface{}; };
+    std::vector<SurfaceTriangle> within(const V4& minimum, const V4& maximum, std::size_t most) const; // ==== skate 1 / 2 physics ==== S2's step search
     QueryResult query(const QueryRequest& request) const; // 82E099A0
     const CollisionWorld& world() const { return *world_; }
 private:

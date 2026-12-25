@@ -101,6 +101,15 @@ std::array<Intent, 3> produce_object_move(const DerivedControllerInput& controll
 std::vector<Intent> produce_offboard_discrete(const DerivedControllerInput& controller, std::uint32_t actor_flags,
                                               bool air_reckoning_active, const ObjectMoveCurves* object_move = nullptr);
 
+// ==== skate 1 / 2 physics ==== How Skate 2 reads the sticks on foot (Fill 824E57C0..824E5B60, always written: 824E6594..824E664C):
+// from the skater, not from the camera. Curves over how far the stick points away from him, 1 towards him and -1 ahead.
+struct WalkCurves { // inputlistener/default of the player's Skate 2
+    PointGraph<8> turn, turn_right, amount;          // standing: OB_Steer from the left and the right stick, OB_Mag
+    PointGraph<16> walk_turn, walk_turn_right, walk; // walking: OBL_Steer, OBL_Mag
+    float held{};                                    // seconds a stick is held to count: OB_MagHeld
+};
+std::vector<Intent> produce_walk(const DerivedControllerInput& controller, const WalkCurves& curves);
+
 // Completed physical publication read by 825999F0 for the analog off-board
 // movement inputs.
 struct OffboardAnalogObservation {

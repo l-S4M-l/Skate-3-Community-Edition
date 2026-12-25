@@ -788,6 +788,10 @@ inline void observe_contacts(Owner& o, const research::SkaterAssembly& actor, co
     o.pose_errors.update(pose, in.animation_to_world, in.drive_frames);
     const auto response = o.partial_ragdoll ? o.pose_errors.partial_response() : o.pose_errors.normal_response(o.feedback, in.ground_normal_1216);
     o.collision_pose_error = response.impulse;
+    if (o.s.skate2 && !o.s.skate1 && o.partial_ragdoll) { // ==== skate 1 / 2 physics ==== S2 82996000: the capsule round his middle, half as high
+        o.collision_pose_error = rf::sub(pose[0][3], frame_of(actor.drives.targets[1].requested)[3]);
+        o.collision_pose_error[1] *= 0.5f;
+    }
     o.collision_maximum_error = response.maximum_error;
     o.collision_extra_errors = response.extra; // ==== offboard ====
 }

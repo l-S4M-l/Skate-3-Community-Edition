@@ -909,6 +909,18 @@ std::vector<std::array<V4, 3>> TrajectoryWorld::nearby(const V4& center, float r
     }
     return out;
 }
+std::vector<TrajectoryWorld::SurfaceTriangle> TrajectoryWorld::within(const V4& minimum, const V4& maximum, std::size_t most) const {
+    std::vector<SurfaceTriangle> out;
+    const auto& triangles = world_->asset().triangles;
+    for (const std::uint32_t index : world_->query_bounds({minimum[0], minimum[1], minimum[2]}, {maximum[0], maximum[1], maximum[2]})) {
+        const auto p = points(triangles[index]);
+        const std::array<V4, 3> vertices{lanes(p[0]), lanes(p[1]), lanes(p[2])};
+        if (!triangle_box(vertices, minimum, maximum)) continue;
+        out.push_back({vertices, triangles[index].surface});
+        if (out.size() == most) break;
+    }
+    return out;
+}
 QueryResult TrajectoryWorld::query(const QueryRequest& request) const {
     return query_trajectory(
         request, [this](const V4& s, const V4& e, float r) { return line(s, e, r); },

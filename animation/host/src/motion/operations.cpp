@@ -12,6 +12,7 @@ std::optional<MotionHook> parse(const graph::Attributes& a) {
     if (*name == "GrabSlide") return MotionHook{GrabSlide{a.boolean_byte("right", 1) != 0}};
     if (*name == "OverideNextAnimTransitionHook") return MotionHook{Override{transition_from(a)}};
     if (*name == "MongoPushToAntic") return MotionHook{MongoPushToAntic{text_attribute(a, "anim", "")}};
+    if (auto walk = skate2_walk::parse_hook(a)) return MotionHook{*walk};
     return std::nullopt;
 }
 } // namespace hooks
@@ -26,7 +27,7 @@ const char* operation_name(const MotionOperation& operation) {
         "ScoringTrick",   "SetBumpCoefficients", "Landing",       "Wipeout",       "TwistLean",
         "HandService",    "IntentFilter",   "CharacterGesture",   "EndGesture",    "Shove",
         "ResetAnimation", "UpdateRidingFakie", "StockGameplay",   "SetSpeed",      "Hook",
-        "Riding",         "Condition",      "Unsupported"};
+        "Riding",         "Condition",      "Skate2Walk",         "Unsupported"};
     static_assert(std::size(names) == std::variant_size_v<MotionOperation>);
     return names[operation.index()];
 }
@@ -59,6 +60,7 @@ std::optional<MotionOperation> MotionFactory::create(graph::OperationKind kind, 
         else if (auto native = native::parse(a)) operation = *native;
         else if (auto slide = sliding::parse(a)) operation = *slide;
         else if (auto kickturn = riding::kickturn::parse(a)) operation = *kickturn;
+        else if (auto walk = skate2_walk::parse(a)) operation = *walk;
         else if (auto shove = hand::parse_shove(a)) operation = std::move(*shove);
         else if (name == "SetDeckPitchAndYaw")
             operation = op::SetDeckPitchAndYaw{name_attribute(a, "skateyaw", "skateyaw"), name_attribute(a, "skatepitch", "skatepitch")};

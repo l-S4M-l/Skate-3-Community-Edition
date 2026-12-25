@@ -211,12 +211,14 @@ struct Profile {
     float magnitude_threshold{};          // inputlistener/default StickMagnitudeMinToCountHeld
     // ==== moving object ==== inputlistener/default object-pushing curves read by TU3 8259C4B0 (OB_ObjectMvZ / X / Rot)
     input::ObjectMoveCurves object_move{};
+    std::optional<input::WalkCurves> walk; // ==== skate 1 / 2 physics ==== Skate 2's sticks on foot
 };
 
 } // namespace
 
 struct GraphSkater::Impl {
     bool force_brake = false; // ==== Party Play ==== set_force_brake
+    bool walking = false; // ==== skate 1 / 2 physics ==== set_walker
     bool online_blend = false; // ==== online physics ==== set_online_blend
     bool idle_brake = true;    // set_idle_brake
     std::optional<input::IntentMap> intent_override; // ==== career story ==== an AI controller's Action-graph intents for the next tick (set_intent_override)
@@ -495,6 +497,7 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
         impl->skater = std::make_unique<SkaterAnimation>(
             source, impl->graphs, collections, motion::load_motion_settings(collections, source->metadata()), "");
         impl->skater->evaluator.roots = load_set_roots(paths.physics_set, source->metadata()); // ==== skate 1 / 2 physics ====
+        add_set_clips(paths.physics_set, *source);
         impl->skater->evaluate_initial_pose();
         step("skater");
         // ==== hands ==== Simulation::InitAnimation 82858810 loads both hand banks with the body's.
@@ -558,6 +561,7 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
             curve(impl->profile.object_move.x, "0x1A1A7AC37A72DF87");
             curve(impl->profile.object_move.z, "0x05BA8B52C23B3481");
         }
+        if (paths.physics_set == PhysicsSet::skate2) impl->profile.walk = walk_curves(collections.own()); // ==== skate 1 / 2 physics ====
         impl->adjust_on_prepare = collections.boolean("physics_jump", "default", "AdjustOnPrepare"); // ==== pulldowns ==== 82BDC5B0 byte 452
         // Same slot-292 (INFERRED anim_motion/jumping) and physics_mode +76
         // inputs the old ollie path used, from the S3DECK03/04 profile (the
@@ -832,6 +836,11 @@ std::array<research::PoseWords, 24> GraphSkater::part_physics_frames() const { r
 
 void GraphSkater::set_skeleton_root(const std::array<std::array<float, 4>, 4>& animation_to_world) {
     impl_->skeleton_root = animation_to_world;
+}
+void GraphSkater::set_walker(anim::motion::skate2_walk::Walker* walker, bool walking) { // ==== skate 1 / 2 physics ====
+    impl_->skater->motion.walker = walker;
+    impl_->skater->action.walker = walker;
+    impl_->walking = walking;
 }
 void GraphSkater::record_com_to_deck(TickOutput& out, const std::array<float, 4>& com, const research::PoseWords& board) { // ==== skate 1 / 2 physics ====
     auto& I = *impl_;
@@ -1727,6 +1736,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     context.physical_state = state_16;
     context.reverse_wipeout_control_x = false; // TU3 native (the reference's PC bail convention is off)
     context.object_move = I.profile.object_move; // ==== moving object ==== TU3 8259C4B0 (the Rust reference has no producer)
+    context.walk = I.profile.walk; // ==== skate 1 / 2 physics ====
     // PlayerUI 82898D20 off-board remap (skate-game physics/controls.rs update_for_physics): with the
     // completed tick in category 500, not grabbing an object (OffBoard 304) and not LandingOnDeck 503, the
     // left stick (actions 64 / 65) becomes the camera-relative world X / Z the off-board intents publish as
@@ -1735,9 +1745,9 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // 82D3EF84, and the FootPlant Fill's 626 || 627, 82D7112C), so the bail's WipeoutControlX / Y (Processed2824 /
     // 2828, read as world X / Z by 82D3C3F8 / 82D3CB50 / 82D3DD40 / 82D3E678) are camera-relative too.
     // Skate 2's PlayerUI::Update 8232F588 has no such step: a bail and a footplant get the stick as it is, so a fall is steered
-    // from the direction of flight.
-    const bool remap = graph_offboard ? !offboard.flag_304 && state_16 != 503u
-                                      : publication && publication->state_83 && context.physics_set != PhysicsSet::skate2;
+    // from the direction of flight, and on foot he turns from where he faces.
+    const bool remap = context.physics_set != PhysicsSet::skate2 &&
+                       (graph_offboard ? !offboard.flag_304 && state_16 != 503u : publication && publication->state_83);
     std::optional<std::array<float, 2>> offboard_axes;
     if (remap && I.camera_basis) {
         offboard_axes = input::offboard_camera_axes({actions.value(64), actions.value(65)}, *I.camera_basis);
@@ -1928,6 +1938,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     gameplay.moving_object = state_16 == 502;         // REF
     gameplay.moving_object_record = {offboard.anim_obj_mov_z_0, offboard.anim_obj_mov_x_4, offboard.anim_obj_force_z_8,
                                      offboard.anim_obj_force_x_12, offboard.anim_crouch_28}; // TU3 OffBoard +0..+1C
+    gameplay.skate2_walking = I.walking; // ==== skate 1 / 2 physics ====
     m.gameplay_conditions = gameplay;
     skater.action.gameplay_conditions = m.gameplay_conditions;
     // REF 82DB70A0..70FC: Reckoning752 ground frame (Z at 32) and system up.
@@ -2309,7 +2320,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // ==== end plants ====
     // ==== offboard attribute subset (scalar_attributes.rs / extended_attributes.rs dispatch, kind 0) ====
     struct OffboardName { AttributeName name; int id; };
-    static const std::array<OffboardName, 66> kOffboard{{
+    static const std::array<OffboardName, 68> kOffboard{{
         {named("OB_Traj"), 0}, {named("OB_Air"), 1}, {named("OB_Jump"), 2}, {named("OB_StandingJump"), 3},
         {named("OB_HoldBoard"), 4}, {named("OB_ReleaseBoard"), 5}, {named("OB_ThrowBoard"), 6}, {named("OB_RetrieveBoard"), 7},
         {named("OB_RetrievingBoard"), 8}, {named("OB_DroppingBoard"), 9}, {named("OB_Sprint"), 10}, {named("BipedBoardOnGround"), 11},
@@ -2326,7 +2337,8 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
         {named("AnimTransY"), 52}, {named("AnimTransZ"), 53}, {named("AnimTime"), 54}, {named("AnimPhysBlendSec"), 55},
         {named("CadenceEndPercent"), 56}, {named("IsAnimInterpToEdge"), 57}, {named("IsStumbling"), 58},
         {named("OB_ObjectMvZ"), 59}, {named("OB_ObjectMvX"), 60}, {named("OB_ObjectMvRot"), 61},
-        {named("IsMuteRFoot"), 62}, {named("IsMuteLFoot"), 63}, {named("IsForceDownRFoot"), 64}, {named("IsForceDownLFoot"), 65}}};
+        {named("IsMuteRFoot"), 62}, {named("IsMuteLFoot"), 63}, {named("IsForceDownRFoot"), 64}, {named("IsForceDownLFoot"), 65},
+        {named("OB_Com"), 66}, {named("OBL_SteerMagnitude"), 67}}}; // ==== skate 1 / 2 physics ==== S2's
     // ==== end offboard ====
     static const AttributeName kExitGrind = named("ExitGrind"), kIsDark = named("IsDark"),
                                kGrindTrick = named("GrindTrick"), kGrindTranslation = named("PhysGrindTranslation"),
@@ -2400,7 +2412,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
                 if (a.name != o.name) continue;
                 auto& ob = out.offboard;
                 switch (o.id) {
-                case 0: ob.flags_2476 |= 1u << 15; break;   // OB_Traj
+                case 0: ob.flags_2476 |= 1u << 15; ob.stands = true; break; // OB_Traj
                 case 1: ob.flags_2476 |= 1u << 7; break;    // OB_Air
                 case 2: ob.flags_2476 |= 0x80000u; break;   // OB_Jump
                 case 3: ob.flags_2476 |= 0x40000u; break;   // OB_StandingJump
@@ -2466,6 +2478,10 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
                 case 63: ob.flags_2484 |= 0x40u; break;     // IsMuteLFoot
                 case 64: ob.flags_2484 |= 0x8u; break;      // IsForceDownRFoot
                 case 65: ob.flags_2484 |= 0x4u; break;      // IsForceDownLFoot
+                case 66: // OB_Com: S2's 504, which is CE's BipedGround too
+                    if (I.collections->physics_set() == PhysicsSet::skate2) { ob.flags_2476 |= 1u << 15; ob.walks = true; }
+                    break;
+                case 67: ob.steered = value > 0.2f; break;  // OBL_SteerMagnitude
                 default: break;
                 }
             }

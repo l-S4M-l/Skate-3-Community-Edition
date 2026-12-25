@@ -25,6 +25,7 @@
 #include "skate3/anim/input/gesture.hpp"
 #include "skate3/anim/input/intent_map.hpp"
 #include "skate3/anim/motion/condition_inputs.hpp"
+#include "skate3/anim/motion/skate2_walk.hpp"
 #include "skate3/anim/motion/stock_gameplay.hpp"
 #include "skate3/anim/playback_tree.hpp"
 #include <cstdint>
@@ -147,14 +148,18 @@ struct Physical {
 };
 struct IsTricking {};     // specific MotionGraph flag 27 (8258F8D8 lineage)
 struct IsDroppingIn {};   // 82BA56B8: completed grind output +324
-struct IsInLocomotion {}; // factory 82BC3F68 installs 8231ED5C; virtual48 8274CA90 = li r3,0 (VERIFIED)
+struct IsInLocomotion {}; // factory 82BC3F68 installs 8231ED5C; virtual48 8274CA90 = li r3,0 (VERIFIED); Skate 2: walking
+// ==== skate 1 / 2 physics ==== Skate 2's action graph asks these too; its motion graph's rules (motion/conditions.hpp).
+struct OffBoardTimeToLand { graph::NumericCondition numeric{}; };
+struct WantsRunout {};
 struct DisableDismount {};
 struct TimeToLand { graph::NumericCondition numeric{}; }; // 82BA7250: PhysOutAir +184 gated by byte 437
 } // namespace leaf
 
 using ExtraCondition = std::variant<leaf::HasGestureIntent, leaf::HasAnimAttribute, leaf::InParentStateForTime,
                                     leaf::Physical, leaf::IsTricking, leaf::IsDroppingIn, leaf::IsInLocomotion,
-                                    leaf::DisableDismount, leaf::TimeToLand>;
+                                    leaf::DisableDismount, leaf::TimeToLand, leaf::OffBoardTimeToLand, leaf::WantsRunout,
+                                    motion::skate2_walk::Condition>;
 
 // action_conditions.rs ActionCondition::parse: HasGestureIntent (group parse
 // 82BA0F78, throws for an undefined group), HasAnimAttribute (attribute,
@@ -172,6 +177,7 @@ struct ExtraConditionInputs {
     std::optional<bool> dropping_in;
     std::optional<bool> is_tricking;
     const std::optional<motion::PushBrakeInputs>& push_brake;
+    const motion::skate2_walk::Walker* walker{};
 };
 // action_conditions.rs ActionCondition::evaluate; throws the reference's
 // messages for absent producers.

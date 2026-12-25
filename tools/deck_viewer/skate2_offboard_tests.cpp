@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// ==== skate 1 / 2 physics ==== Skate 2's walk (skate2_offboard_walk.hpp) on made-up ground with made-up clips. The numbers
-// themselves were checked against the game's own code (research/SKATE2_PHYSICS.md, section 6).
-#include "skate2_offboard_walk.hpp"
+// ==== skate 1 / 2 physics ==== Skate 2 on foot: the walk (skate2_offboard_walk.hpp) on made-up ground with made-up clips, the feet,
+// standing and which state is next (skate2_offboard_feet / _ground / _owner.hpp). The numbers themselves were checked against the game's own code (research/SKATE2_PHYSICS.md, section 6).
+#include "skate2_offboard_owner.hpp"
 
 #include <cstdio>
 #include <functional>
@@ -110,9 +110,107 @@ bool said(const Seen& s, const char* name) {
     for (const auto& [n, z] : s.steps) if (n == name) return true;
     return false;
 }
+// He stands with his root `height` over level ground, a line under each foot, unless a foot has none.
+struct Stand {
+    SkeletonRootFrames roots;
+    foot_ik::FootIkState ik;
+    skate2_offboard::Owner owner{[] { skate2_offboard::Settings s; s.turn_rate = 135.f; s.fastest = 11.f; return s; }(),
+                                 {world_of([](float) { return 0.f; }), {}}};
+    std::array<bool, 2> ground{true, true};
+    std::optional<V4> wall;
+    V4 velocity{};
+    float turn{}, time{};
+    bool steered{};
+    explicit Stand(float height) {
+        roots.animation_to_world = kIdentity;
+        roots.animation_to_world[3] = {0.f, height, 0.f, 0.f};
+        roots.world_to_animation = inverse_rigid(roots.animation_to_world);
+        owner.world.room = {[this](const V4&, const V4&, float) { return wall; }, [](const V4&, const V4&, float) { return std::optional<V4>(kUp); }};
+    }
+    skate2_offboard::Tick tick() {
+        skate2_offboard::Tick t{roots, ik};
+        for (std::size_t i = 0; i < 2; ++i) {
+            const float x = i == 0 ? 0.1f : -0.1f;
+            t.lines[i] = {{x, 0.f, 0.f, 0.f}, kUp, 0, ground[i]};
+            t.bones[2 * i] = t.bones[2 * i + 1] = kIdentity;
+            t.bones[2 * i][3] = {x, 0.05f, 0.f, 0.f};
+            t.bones[2 * i + 1][3] = {x, 0.05f, 0.1f, 0.f};
+        }
+        t.effective = roots.animation_to_world;
+        t.velocity = velocity;
+        t.up = 1.f;
+        t.turn = turn;
+        t.time = time;
+        t.steered = steered;
+        return t;
+    }
+    void enter(std::uint32_t next, std::uint32_t before) { owner.enter(next, before, tick()); time = 1.f; }
+    void run(int ticks) { for (int i = 0; i < ticks; ++i) owner.update(tick()); }
+    const Frame& root() const { return roots.animation_to_world; }
+};
+void standing() {
+    Stand high(0.1f);
+    high.enter(500, 100);
+    high.run(1);
+    check(std::fabs(high.root()[3][1] - 0.08f) < 1e-5f, "standing, a fifth of the way down to the ground each tick");
+    high.run(40);
+    check(std::fabs(high.root()[3][1]) < 1e-3f && !high.owner.feet.falls, "until he is on it");
+    check(high.owner.feet_down() == std::array<bool, 2>{true, true}, "with both feet down");
+    high.turn = 1.f;
+    high.run(1);
+    check(std::fabs(std::fabs(std::atan2(high.root()[2][0], high.root()[2][2])) - 135.f * 0.0174532925f / 60.f) < 1e-4f, "he turns on the spot at the game's rate");
+
+    Stand lost(0.f);
+    lost.enter(500, 100);
+    lost.ground = {false, false};
+    lost.run(20);
+    check(!lost.owner.feet.falls, "no ground under both feet for a third of a second");
+    lost.run(1);
+    check(lost.owner.feet.falls, "and he falls");
+
+    Stand room(0.f);
+    room.enter(500, 100);
+    room.steered = true;
+    room.run(2);
+    check(room.owner.standing.may_walk, "with room ahead he may walk off");
+    room.wall = normalize(V4{0.6f, 0.f, -0.6f, 0.f});
+    room.run(2);
+    check(!room.owner.standing.may_walk && room.owner.standing.along_wall != 0.f, "at a wall he turns along it");
+
+    Stand fast(0.f);
+    fast.velocity = {0.f, 0.f, 12.f, 0.f};
+    fast.enter(500, 502);
+    check(fast.owner.too_fast(), "too fast out of the air to stay on his feet");
+    fast.enter(504, 500);
+    check(fast.owner.too_fast(), "or to walk on");
+    Stand slow(0.f);
+    slow.enter(504, 500);
+    slow.owner.body.moves = true;
+    slow.owner.body.body = {1.f, 1.f, 2.f, 0.f};
+    slow.run(1);
+    check(!slow.owner.too_fast() && slow.root()[3] == V4{1.f, 1.f, 2.f, 0.f}, "walking, he is where the steps take his body");
+}
+void next_states() {
+    using skate2_ground::next_state;
+    skate2_ground::Wishes w;
+    w.walks = true;
+    check(next_state(500, w) == 504 && next_state(502, w) == 504 && next_state(504, w) == 504, "a walking clip walks");
+    w.stands = true;
+    check(next_state(504, w) == 500 && next_state(500, w) == 504, "both wishes change the state he is in");
+    w = {};
+    check(next_state(500, w) == 300 && next_state(504, w) == 300, "without a wish or a board he falls");
+    w.holds_board = w.may_mount = true;
+    check(next_state(500, w) == 200 && next_state(504, w) == 100, "with the board he gets on");
+    w.lost = true;
+    check(next_state(504, w) == 300, "a walk that lost its body falls");
+    w.wipes_out = w.stands = true;
+    check(next_state(500, w) == 300 && next_state(502, w) == 300, "a fall comes first");
+}
 } // namespace
 
 int main() {
+    standing();
+    next_states();
     const Seen level = walk([](float) { return 0.f; }, 120);
     check(level.held && !level.lost, "on level ground the walk holds");
     check(level.steps.empty(), "level ground is a run");

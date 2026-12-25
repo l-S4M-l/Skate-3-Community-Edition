@@ -183,6 +183,12 @@ void execute_leaf(MotionHost& host, BehaviorId behavior, const MotionOperation& 
                 if (!state) invalid_instance(operation);
                 push::execute(host, *state, frame, phase);
             },
+            [&](const skate2_walk::Operation& op) {
+                auto* state = std::get_if<skate2_walk::State>(&slot);
+                if (!state) invalid_instance(operation);
+                skate2_walk::execute(op, *state, host.walker, host.animation, host.toggle_board_physical && host.toggle_board_physical->holding_board,
+                                     host.gameplay_conditions ? host.gameplay_conditions->offboard_time_to_land : 0.f, phase);
+            },
             [&](const op::Unsupported& op) {
                 throw std::runtime_error(std::string("Unsupported MotionGraph ") + graph::operation_kind_debug_name(op.kind) + " " +
                                          op.name);

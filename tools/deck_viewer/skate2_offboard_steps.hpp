@@ -36,7 +36,7 @@ struct StepResult {
     std::uint32_t surface{};
     bool valid{};
 };
-struct GroundTriangle { std::array<V4, 3> vertices{}; std::uint32_t surface{}; };
+using GroundTriangle = trajectory::TrajectoryWorld::SurfaceTriangle;
 struct GroundPoint { V4 position{}, normal{}; std::uint32_t surface{}; };
 struct StepWorld {
     std::function<QueryResult(const Trajectory&, float radius)> path;
@@ -308,10 +308,10 @@ inline bool pick_step(const StepInput& input, const StepCandidate& candidate, St
             const bool aligned = std::fabs(dot3(level, ahead)) > 0.98f || p[1] - input.foot[1] > 0.15f;
             const float slope = off[1] / distance;
             const bool nearer = dot3(ahead, normalize_safe(flat(off), {})) > 0.98f && slope > best_slope && distance < range;
-            const bool above = ground < p[1], far = distance > range * 0.7f;
+            const bool above = ground < p[1], distant = distance > range * 0.7f;
             const bool strong = nearer && slope > steep && aligned && above;
-            const bool weak = !best_is_strong && above && nearer && far && !input.sprinting;
-            spared = nearer && aligned && above && far && (strong || weak || !last);
+            const bool weak = !best_is_strong && above && nearer && distant && !input.sprinting;
+            spared = nearer && aligned && above && distant && (strong || weak || !last);
             if (!strong && !weak) return false;
             best_slope = slope;
             best_is_strong |= strong;

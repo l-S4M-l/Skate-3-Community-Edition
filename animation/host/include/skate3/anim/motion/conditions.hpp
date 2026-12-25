@@ -11,6 +11,7 @@
 #include "skate3/anim/motion/landing.hpp"
 #include "skate3/anim/motion/offboard.hpp"
 #include "skate3/anim/motion/riding.hpp"
+#include "skate3/anim/motion/skate2_walk.hpp"
 #include "skate3/anim/motion/stock_gameplay.hpp"
 #include "skate3/anim/motion/wipeout.hpp"
 #include <variant>
@@ -100,7 +101,7 @@ using MotionCondition =
                  cond::TimeToLand, cond::ObTimeToLand, cond::ObTrajTime, offboard::LocoState, offboard::GroundSlopeType,
                  cond::IsBipedGroundThin, cond::IsHoldingSkateboard, cond::IsStandingOnMovingObject,
                  cond::DebugAnimationsMode, stock::Condition, cond::AngleAdjustByAnimationEndLessThan,
-                 cond::IsArmChannelPlaying>;
+                 cond::IsArmChannelPlaying, skate2_walk::Condition>;
 
 // MotionCondition::parse. Empty = unregistered (the factory makes it Unsupported).
 std::optional<MotionCondition> parse_condition(const graph::Attributes& a);

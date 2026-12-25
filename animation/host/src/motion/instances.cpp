@@ -40,6 +40,7 @@ Instance make_instance(const MotionOperation& operation) {
             else if constexpr (std::is_same_v<T, air::AirLegOperation>) return air::AirLegState{};
             else if constexpr (std::is_same_v<T, op::CharacterGesture>) return gesture::CharacterGesture{};
             else if constexpr (std::is_same_v<T, hand::ShoveOperation>) return hand::ShoveState{};
+            else if constexpr (std::is_same_v<T, skate2_walk::Operation>) return skate2_walk::State{};
             else if constexpr (std::is_same_v<T, stock::Operation>) {
                 switch (op.kind) {
                 case stock::Operation::Kind::MatchAirTime: return offboard::MatchAirTimeState{};

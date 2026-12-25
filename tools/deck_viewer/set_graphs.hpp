@@ -2,6 +2,7 @@
 // ==== skate 1 / 2 physics ==== HOST: the animation graphs and the clips' root motion a skater of a PhysicsSet runs on
 // (research/SKATE2_PHYSICS.md section 1).
 #pragma once
+#include "skate3/anim/input/intentions.hpp"
 #include "skate3/anim/skater_animation.hpp"
 #include "skate3/anim/vbr.hpp"
 #include "skate3/assets/big_archive.hpp"
@@ -143,6 +144,23 @@ inline std::shared_ptr<const anim::ClipRoots> load_set_roots(PhysicsSet set, con
 inline void add_set_clips(PhysicsSet set, const anim::StockAnimation& source) {
     if (set != PhysicsSet::skate2) return;
     with_skate2_archive("anim.big", [&](const auto& read) { source.add_older(read("data/anim/OffBoard.abin"), "Skate 2 OffBoard.abin"); });
+}
+
+// How Skate 2 reads the sticks on foot (Fill 824E57C0..824E5B60), from its own records.
+inline anim::input::WalkCurves walk_curves(const anim::StockCollections& skate2) {
+    const auto curve = [&]<std::size_t N>(anim::input::PointGraph<N>& out, const char* key) {
+        const auto w = skate2.words<4 + 2 * N>("inputlistener", "default", key);
+        for (std::size_t i = 0; i < N; ++i) { out.x[i] = std::bit_cast<float>(w[4 + i]); out.y[i] = std::bit_cast<float>(w[4 + N + i]); }
+    };
+    anim::input::WalkCurves walk;
+    curve(walk.turn, "Hash_CD28E026C7A45F98");
+    curve(walk.turn_right, "Hash_EBCA2E67F2C3AC51");
+    curve(walk.amount, "Hash_2D55EB3B4B38E247");
+    curve(walk.walk_turn, "Hash_CAC40CCB7D0E2C8C");
+    curve(walk.walk_turn_right, "Hash_8BAB9BEF5C8DAA02");
+    curve(walk.walk, "Hash_9B941C683F390916");
+    walk.held = skate2.real("inputlistener", "default", "Hash_3099C9CC4360A049");
+    return walk;
 }
 
 } // namespace skate3::viewer

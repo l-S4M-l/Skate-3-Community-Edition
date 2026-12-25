@@ -9296,6 +9296,15 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             offboard=obo::load(graph->collections(),graph->metadata(),lab,profile,world.asset(),std::move(prebuilt_world),prebuilt_invalid);
             offboard->host_ground_record_board=host_ground_record_board; // ==== mount-stance ====
             attach_grind_edges(*offboard->world);
+            if(physics_set==PhysicsSet::skate2){ // ==== skate 1 / 2 physics ==== Skate 2's own walk
+                const auto line=[&trajectory_world](const rf::V4& from,const rf::V4& to,float radius)->std::optional<rf::V4>{
+                    const auto hit=trajectory_world->line(from,to,radius);if(!hit)return std::nullopt;return hit->normal;};
+                obo::add_skate2(*offboard,lab,graph->collections(),{{
+                    [&trajectory_world](const rf::trajectory::Trajectory& path,float radius){return trajectory_world->query({path,radius,0.1f,0.1f});}, // S2 8264C468
+                    [&trajectory_world](const rf::V4& low,const rf::V4& high){return trajectory_world->within(low,high,64);},
+                    [&grind](const rf::V4& low,const rf::V4& high){std::vector<std::array<rf::V4,2>> out;if(!grind)return out;const auto& g=grind->provider();
+                        for(const std::size_t i:g.query({low[0],low[1],low[2]},{high[0],high[1],high[2]})){const auto& e=g.primitives()[i];out.push_back({e.start,e.end});}
+                        return out;}},{line,line}});}
             const auto& m=offboard->settings.metrics;
             std::cout<<"OFFBOARD owner: Biped controller (clip speeds walk/run/sprint "<<(m[0]?m[0]->speed():0.f)<<'/'<<(m[1]?m[1]->speed():0.f)<<'/'<<(m[2]?m[2]->speed():0.f)
                      <<" m/s), contact toolkit + Ground geometry over "<<offboard->world->triangles().size()<<" static triangles, SkateboardController (MaxDistance "
@@ -11452,7 +11461,15 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // ==== end wipeout ====
             selector.v10_known_air=v10_bounce_pop; // ==== v10 bounce pop ==== 1.0 KnownAir selection (82D5FF10) when on
             selector.skate2=graph->collections().physics_set()!=PhysicsSet::skate3; // ==== skate 1 / 2 physics ==== S1 8269D020
+            if(offboard&&offboard->skate2)obo::skate2_mask(state,offboard_p,si.processed.flags_2476); // ==== skate 1 / 2 physics ====
             PS requested=selector.calculate(state,si);
+            if(offboard&&offboard->skate2&&is_offboard(state)){ // ==== skate 1 / 2 physics ==== 500 and 504 are one state here
+                const auto next=obo::skate2_choice(*offboard,offboard_p,state,requested);requested=next.state;
+                if(requested==state&&state==PS::BipedGround&&next.within!=offboard->skate2->state){
+                    std::cout<<"STATE tick "<<lab.ticks()<<": Skate 2 "<<offboard->skate2->state<<" -> "<<next.within<<" | "<<out.tree<<'\n';
+                    state_timer_1344=0.f;offboard_p.state_timer_2664=0.f;post.state_frames_1304=100;
+                    auto c=offboard_context(&out.parts);obo::enter_skate2(*offboard,c,next.within);}
+            }
             // ==== bail physics ==== CalcSuggestedState 82D8ADE8 keeps the current state and sets selector+57 after > 300 air
             // frames (82D8B034..B04C); ProcessOutput turns it into State69 (82DB7104..7128), the next ProcessInput into Processed2472
             // bit 18 and the selector then picks Teleporting 702 (82D8AFF0..B024): TeleportSomewhereAppropriate and TeleportPlayerNow,
@@ -12124,7 +12141,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         std::cout<<"TARGETS tick "<<lab.ticks();for(const unsigned i:{3u,7u,23u})std::cout<<' '<<at(i,0)<<','<<at(i,1)<<','<<at(i,2);
                         std::cout<<" partial "<<partial<<" weight "<<std::bit_cast<float>(weight)<<'\n'; // the SkeletonCollision weight (mode 3 below 1)
                         std::cout<<"WTARGETS tick "<<lab.ticks();for(unsigned i=0;i<24;++i){const auto w=rf::compose_affine(roots.animation_to_world,wpo::frame_of(drives[i]))[3];std::cout<<' '<<w[0]<<','<<w[1]<<','<<w[2];}std::cout<<'\n';}
-                    actor.set_targets(obo::biped_targets(*offboard,roots.animation_to_world,old_root,wpo::frame_of(out.parts[23]),wpo::frame_of(out.parts[0])));
+                    actor.set_targets(u.skate_root?obo::hook_targets(*offboard,roots.animation_to_world,wpo::frame_of(out.parts[23]),*u.skate_root) // ==== skate 1 / 2 physics ====
+                                                  :obo::biped_targets(*offboard,roots.animation_to_world,old_root,wpo::frame_of(out.parts[23]),wpo::frame_of(out.parts[0])));
                     for(unsigned i=0;i<24;++i)offboard->drive_frames[i]=wpo::frame_of(drives[i]);
                     if(wipeout)wipeout_drive_frames=offboard->drive_frames;
                     profile_biped.reset();profile_biped.emplace(skate3::viewer::frame_profile::go_biped_finish);
@@ -12132,7 +12150,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     profile_biped.reset();
                     biped_call=u.reckoning;
                     if(graph)graph->set_skeleton_root(roots.animation_to_world);
-                    if(offboard_trace){const auto& r=*offboard->result;const auto& cs=offboard->controller.state;
+                    if(offboard_trace&&offboard->skate2){const auto& s=*offboard->skate2;const auto& at=roots.animation_to_world[3]; // ==== skate 1 / 2 physics ====
+                        std::cout<<"OFFBOARD tick "<<lab.ticks()<<" state "<<s.state<<" pos "<<at[0]<<','<<at[1]<<','<<at[2]<<" facing "<<roots.animation_to_world[2][0]<<','<<roots.animation_to_world[2][2]
+                                 <<" vel "<<offboard_p.velocity_608[0]<<','<<offboard_p.velocity_608[1]<<','<<offboard_p.velocity_608[2]<<" feet "<<s.feet_down()[0]<<s.feet_down()[1]
+                                 <<" step "<<s.body.on_step<<' '<<s.body.step[0]<<','<<s.body.step[1]<<','<<s.body.step[2]<<" wish "<<s.walk.speed<<" turn "<<s.walk.turn<<" | "<<out.state<<'\n';
+                    }else if(offboard_trace){const auto& r=*offboard->result;const auto& cs=offboard->controller.state;
                         std::cout<<"OFFBOARD tick "<<lab.ticks()<<" state "<<rf::state_value(state)<<" pos "<<r.position[0]<<','<<r.position[1]<<','<<r.position[2]
                                  <<" vel "<<r.velocity[0]<<','<<r.velocity[1]<<','<<r.velocity[2]<<" contact "<<std::hex<<offboard->contact.flags_176<<std::dec
                                  <<" ready "<<offboard->toolkit.readiness()<<" cadence "<<cs.cadence.phase.phase<<'/'<<cs.cadence.locomotion_index
@@ -12439,9 +12461,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(!lw_system)return std::nullopt; // ==== shove ==== LivingWorld::Manager's pedestrian in reach (826BED80)
                     const auto c=lw_system->shove_target(point);if(!c)return std::nullopt;
                     return gs::GraphSkater::ShoveTarget{static_cast<std::uint32_t>(c->ped),c->position,c->velocity};};
+                if(offboard&&offboard->skate2){ // ==== skate 1 / 2 physics ==== Skate 2's walk steers the clips
+                    obo::see_skate2(*offboard,offboard_context(nullptr),is_offboard(state),publication.offboard.flag_311,skater_com(out)[1]);
+                    graph->set_walker(offboard->skate2.get(),offboard->skate2->state==504u);}
                 out=graph->tick(lab,phase,tick_pads,tick_device,suggested,game_owner?&publication:nullptr,
                                 game_owner&&known_air_call_pending?&known_air_call:nullptr,grind_call?&*grind_call:nullptr,
                                 biped_call?&*biped_call:nullptr); // ==== offboard ====
+                if(offboard&&offboard->skate2&&!out.pose_globals.empty())offboard->skate2->hand_over(out.pose_globals[0]); // ==== skate 1 / 2 physics ====
                 if(const auto shove=graph->take_shove_hit();shove&&lw_system){ // ==== shove ==== 8275F0D8: the strike reaches the pedestrian
                     const bool down=lw_system->shoved(shove->id,shove->velocity);
                     std::cout<<"SHOVE tick "<<lab.ticks()<<" pedestrian "<<shove->id<<" velocity "<<shove->velocity[0]<<','<<shove->velocity[1]<<','<<shove->velocity[2]
@@ -13944,7 +13970,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         const obo::ob::ground_lifecycle::CollisionInput collision{frame,offboard->root_velocity,o.feedback.flags.group_8,o.feedback.maximum_group_8_force};
                         obo::ob::ground_lifecycle::PostInput pi{collision,wipeout_p.flags_2484,wipeout_p.com_velocity_608,o.collision_extra_errors[0],
                                                                 o.collision_extra_errors[1],offboard->contact.kind_164};
-                        obo::ob::ground_lifecycle::post_physics(offboard->ground,o.requests,offboard->collision_settings,pi);
+                        if(offboard->skate2)obo::post_skate2(*offboard,o.requests,collision); // ==== skate 1 / 2 physics ====
+                        else obo::ob::ground_lifecycle::post_physics(offboard->ground,o.requests,offboard->collision_settings,pi);
                     }
                     break;
                 case PS::BipedAir: // ==== offboard ==== biped_air post.rs 82D2FFF8 (the landing manager sync, the Air checks)
@@ -14226,6 +14253,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(graph&&foot_ik&&lab.skater()){ // the next graph tick's foot IK observations
                 gs::FootIkObservation o;o.support_failed_this_update=foot_ik->state.contacts.support_failed_this_update;
                 const auto toes=foot_ik->physical_toe_positions(physical_record());o.toes={toes[0],toes[1]};
+                if(offboard&&offboard->skate2)offboard->skate2->seen.toes=toes; // ==== skate 1 / 2 physics ====
                 graph->set_foot_ik(o);
             }
 #else

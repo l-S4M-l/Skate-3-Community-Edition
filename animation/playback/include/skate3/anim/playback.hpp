@@ -247,6 +247,7 @@ public:
     void refresh_tree_attributes();
     void jump_into(const AttributeName&); // JumpInto Update 82BACDC0
     void synchronize_air_time(float fraction); // MatchAirTime 82BBA198..1CC
+    void set_speed(float speed) { if (current_) current_->set_speed(speed); } // ==== skate 1 / 2 physics ==== Skate 2's run clips
 
     bool in_transition() const;
     const std::vector<AnimationAttribute>& tree_attributes() const { return tree_attributes_; }

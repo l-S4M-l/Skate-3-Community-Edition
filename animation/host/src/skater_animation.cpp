@@ -187,25 +187,25 @@ StockGraphs StockGraphs::load(const std::filesystem::path& asset_root) {
 }
 
 // `older(name, stock)`: the older game's graph of that name; it may change Skate 3's first.
-static StockGraphs joined_graphs(const std::filesystem::path& asset_root,
+static StockGraphs joined_graphs(const std::filesystem::path& asset_root, bool off_board,
                                  const std::function<graph::StateGraph(const std::string&, graph::StateGraph&)>& older) {
     const auto state = asset_root / "private" / "stock" / "data" / "state";
     const auto joined = [&](const std::string& name) {
         const auto file = name + ".stategraph";
         auto stock = graph::StateGraph::load(state / file);
         const auto other = older(name, stock);
-        return graph::load_graph(graph::with_older_on_board(stock, other), file);
+        return graph::load_graph(graph::with_older_on_board(stock, other, off_board), file);
     };
     return StockGraphs{joined("ActionGraph_OnBoard"), joined("MotionGraph_OnBoard")};
 }
 StockGraphs StockGraphs::load(const std::filesystem::path& asset_root, std::span<const std::uint8_t> older_action,
                               std::span<const std::uint8_t> older_motion) {
-    return joined_graphs(asset_root, [&](const std::string& name, graph::StateGraph&) {
+    return joined_graphs(asset_root, true, [&](const std::string& name, graph::StateGraph&) {
         return graph::StateGraph::decode(name.starts_with("Action") ? older_action : older_motion);
     });
 }
 StockGraphs StockGraphs::load(const std::filesystem::path& asset_root, const graph::ReadGraphText& skate1) {
-    return joined_graphs(asset_root, [&](const std::string& name, graph::StateGraph& stock) {
+    return joined_graphs(asset_root, false, [&](const std::string& name, graph::StateGraph& stock) {
         auto older = graph::graph_from_xml(name + ".xml", skate1);
         graph::prepare_skate1(stock, older);
         return older;
@@ -232,7 +232,7 @@ SkaterAnimation::SkaterAnimation(std::shared_ptr<const StockAnimation> source_, 
           try {
               return motion::MotionHost::from_graph(
                   graphs.motion, std::move(settings), std::make_shared<const AnimationMetadata>(source->metadata()),
-                  PlaybackContext{initial.switch_stance(), initial.mirrored(), std::nullopt, encode_name(pro_skater), std::nullopt});
+                  PlaybackContext{initial.switch_stance(), initial.mirrored(), std::nullopt, encode_name(pro_skater), std::nullopt}, source->tree_factory());
           } catch (const std::exception& error) {
               throw std::runtime_error(std::string("Stock MotionGraph initialization: ") + error.what());
           }
@@ -306,6 +306,18 @@ void SkaterAnimation::advance(const StockGraphs& graphs, float dt, const input::
     if (spike_trace) spike_at[0] = spike_clock::now();
     const std::uint64_t tick = ticks;
     publish_physical(physical);
+    // ==== skate 1 / 2 physics ==== Skate 2's walk moves its clip and takes the pose from it before the graphs run
+    const auto take_pose = [&] {
+        pose_commands = motion.animation.evaluate_pose(Evaluation{state.cull_threshold(), true});
+        if (spike_trace) spike_at[4] = spike_clock::now();
+        pose = evaluator.evaluate(pose_commands);
+    };
+    const bool walks = motion.walker && motion.walker->step(motion.animation, dt);
+    if (walks) {
+        motion.animation.advance(dt, state.phase);
+        motion.animation.refresh_tree_attributes();
+        take_pose();
+    }
     action.prepare_input(action::ActionHostInput{tick, action_intents, motion.animation.motion_intents,
                                                  motion.animation.tree_attributes()});
     // HasAnimAttribute 82BA3A78 reads the preceding cached animation
@@ -328,13 +340,13 @@ void SkaterAnimation::advance(const StockGraphs& graphs, float dt, const input::
     // apply_parameters, advance, refresh_tree_attributes (collected before pose
     // evaluation consumes clip history; 82B98980 uses those exact records).
     // ==== Realistic Mod ==== a trick's clips at host_trick_rate (1 = TU3: dt untouched)
-    motion.advance_animation(host_trick_rate != 1.f && motion.flags.doing_trick ? dt * host_trick_rate : dt, state.phase);
+    const bool walked = motion.walker && motion.walker->stepped(motion.animation) && walks; // ==== skate 1 / 2 physics ====
+    if (walked) motion.animation.apply_parameters(); // for the next tick
+    else motion.advance_animation(host_trick_rate != 1.f && motion.flags.doing_trick ? dt * host_trick_rate : dt, state.phase);
     if (spike_trace) spike_at[3] = spike_clock::now();
     state.apply_stance_events(motion.animation.tree_attributes());
-    pose_commands = motion.animation.evaluate_pose(Evaluation{state.cull_threshold(), true});
-    if (spike_trace) spike_at[4] = spike_clock::now();
-    const auto& commands = pose_commands;
-    pose = evaluator.evaluate(commands);
+    if (!walked) take_pose();
+    if (motion.walker) motion.walker->plan(motion.animation, dt); // ==== skate 1 / 2 physics ====
     if (spike_trace) spike_at[5] = spike_clock::now();
     hierarchy = evaluator.hierarchy(pose);
     std::vector<NativeMatrix> local;

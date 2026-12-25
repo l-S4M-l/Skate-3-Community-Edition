@@ -140,7 +140,10 @@ int main(int argc, char** argv) {
         check(motion.binding.states.size() < stock.motion.binding.states.size(), "fewer states than Skate 3");
         for (const char* gone : {"OnBoard.DarkSlideTrick", "OnBoard.InAir.DarkLateflip", "OnBoard.OnGroundDark"})
             check(!state(motion, gone), gone);
-        for (const char* there : {"Mount", "Dismount", "WipeOut.PushOff", "OnBoard.Grinding.DroppingIn", "OnBoard.InAir.GrabsTweaks.FSGrab.BoardDismount.ToSuperman"})
+        // Skate 2 has the first two below OffBoard, and nobody drops in from the coping.
+        for (const char* gone : {"Mount", "Dismount", "OnBoard.Grinding.DroppingIn"}) check(!state(motion, gone), gone);
+        for (const char* there : {"WipeOut.PushOff", "OnBoard.InAir.GrabsTweaks.FSGrab.Dismount.ToSuperman", "OffBoard.OBGround.Locomotion.RunAround.LocoNew",
+                                  "OffBoard.OBGround.Dismount.RunDismount", "OffBoard.OBGround.Mount"})
             check(state(motion, there).has_value(), there);
         // One of Skate 2's own numbers per kind of change.
         check(number(motion, "OnBoard.OnGround.RidingIdle.Riding.KickTurn.Left", "PlayAnimation", "playBackSpeed") == 1.3f, "kickturn at 1.3");
@@ -186,6 +189,19 @@ int main(int argc, char** argv) {
 
         // Skate 2's running, on its own clips: two rounds of six steps, each picked from 14 kinds; Skate 3's names stay Skate 3's.
         viewer::add_set_clips(PhysicsSet::skate2, *source);
+        std::size_t off_board = 0;
+        for (const auto& element : motion.source.elements)
+            for (const char* key : {"anim", "noBoardAnim"})
+                if (const auto clip = graph::Attributes(element.attributes).text(key); clip && clip->starts_with(kOlderClips)) {
+                    ++off_board;
+                    try {
+                        (void)source->tree_factory()(std::string(*clip), {});
+                    } catch (const std::exception& e) {
+                        ++failures;
+                        std::printf("FAIL %s: %s\n", std::string(*clip).c_str(), e.what());
+                    }
+                }
+        check(off_board > 60, "the off-board states play Skate 2's clips");
         auto running = source->tree_factory()(std::string(kOlderClips) + "RunSequence", {});
         const auto* steps = std::get_if<SequenceNode>(&running.node);
         check(steps && steps->children.size() == 12 && steps->window == 7, "RunSequence is Skate 2's");
