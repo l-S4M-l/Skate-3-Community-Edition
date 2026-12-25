@@ -467,7 +467,7 @@ right there and scrapes a ledge, and stock Skate 3 started 8 cm further right do
 ## 6. Scoring (2026-12-25)
 
 On the Skate 2 set the score is Skate 2's: its numbers at run time from the player's own copy, its rules as branches in `src/scoring.cpp` (`s2`, or `older` for both), its names in
-`tools/deck_viewer/trick_display_manager.hpp`. How the score looks stays the player's own choice. The numbers of all three games stand side by side in `SKATE1_PHYSICS.md`, section 8.
+`tools/deck_viewer/trick_display_manager.hpp`. How the score looks stays the player's own choice. The numbers of all three games stand side by side in `SKATE1_PHYSICS.md`, section 9.
 Skate 2 is close to Skate 3 here: same module, nearly the same numbers. Addresses are its retail `default.xex` of 10 December 2008 (base 82000000), **not** the ones in the Rust port's comments.
 
 ### Rules that differ

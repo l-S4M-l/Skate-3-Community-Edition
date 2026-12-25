@@ -22,6 +22,11 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+EDIT SKATER > OTHER PHYSICS: SKATE 2'S AND SKATE 1'S OWN TRUCKS AND WHEELS (2026-12-25, branch `s12-edit-skater`, merged into `skate1-2-physics`;
+  user: "make so in edit skater you have a other physics tab where you can set other options for skate 1 and 2")
+- Edit Skater's last row opens four sliders. They start at the older games' own 0.3 trucks and 0.7 wheels; the Skate 3 rows are as they were. Kept in record.txt and in skater setups
+  (SKATER.P has no field), used at spawn and by Quick Change, whose rows show the physics being ridden. Details: `research/CREATE_A_SKATER.md` "Other Physics".
+- The skaters the game steers have trucks 0.3 on the older sets, as in those games.
 SKATE 1 PHYSICS: SKATE 1'S OWN CAMERA, AND NOBODY GETS OFF THE BOARD THERE; NOT RUN YET (2026-12-25, branch `s12-skate1`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate1`; user: "when i say like physics i mean off board and camera not just like how the game works"; the coordinating session merges)
 - `tools/deck_viewer/skate1_camera.*` (69d23e87) is Skate 1's whole riding camera; shots, graph, shake and numbers are read from the player's own disc image at the map's load. The switch in
@@ -49,7 +54,7 @@ SKATE 2 PHYSICS: SKATE 2'S OWN CAMERA; NOT BUILT INTO A GAME YET (2026-12-25, br
 SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (2026-12-25, branch `s12-option` from `skate1-2-physics` c5a42b52, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-option`; user: "if you switch to skate 1 physics on the skate 1 map essentially it should be skate 1 game playwise same with skate 2")
 - On an older set the score, the line, the multiplier, repeats and the tricks' names follow that game's own rules; the numbers come from the player's own copy at run time.
-  Rules with both addresses, numbers and proof: `research/SKATE1_PHYSICS.md` section 8, `research/SKATE2_PHYSICS.md` section 6. Skate 1 shows the scorer that Skate 3 has too.
+  Rules with both addresses, numbers and proof: `research/SKATE1_PHYSICS.md` section 9, `research/SKATE2_PHYSICS.md` section 6. Skate 1 shows the scorer that Skate 3 has too.
   Skate 3's path is unchanged. Commits fe0e1c67, 3defed35, 7fd61fe6.
 - Compared with the games' machine code run on the same random rides: Skate 1 1,000 rides, 27,270,170 numbers, 0 wrong; Skate 2 760 rides, 21,838,046 numbers, 0 wrong.
 - Checked: `scoring_tests`, `scoring_retail_tests`, `score_feed_tests`, `physics_data_tests`, `skate3_trick_display_name_tests` built alone and passed; `main.cpp` compiles.
