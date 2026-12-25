@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // ==== face / hand tattoos ==== Edit Skater's Face Tattoo and Hand Tattoo screens pressed through button by button, with the real movie, no
 // window and no skater built (each frame reports the newest one as shown):
-//  - a place takes the hat, glasses and a head mask, or the gloves, off and every way out puts them back on: B, X, the session pulling the player out in
-//    the middle of adjusting, a screen opened anew over it; the hat keeps its graphic, a watch beside the gloves and a prop beside the mask stay on;
+//  - a place takes the hat, glasses and a head mask, or the top and the gloves, off and every way out puts them back on: B, X, the session pulling the player out in
+//    the middle of adjusting, a screen opened anew over it; hat and top keep their graphics, a watch beside the gloves and a prop beside the mask stay on;
 //  - the sticks move the tattoo of this place and no other, inside its reach, painted again every 2nd tick, and no input waits for it;
 //  - at most sixteen; a dropped picture is a tattoo; a deleted one takes its tattoos along;
 //  - a woman's screens, and a gender switch: each keeps their own;  a teammate has no such rows;  the arm tattoos work as they did.
@@ -87,6 +87,7 @@ int main() try {
     };
     const auto tile = [&](int index) { on(index, FeInput::left, FeInput::right); }; // to a tattoo of the list (0: Remove Tattoo)
     const auto sticks = [&](float left_y, float right_x, float right_y, float shoulders) { host->cas_analog(0, 0, 0, 0, left_y, right_x, right_y, shoulders); };
+    const auto turn = [&](float left, float right, int ticks) { for (int i = 0; i < ticks; ++i) host->cas_analog(0, 0, left, right); };
     const auto open = [&] { host->open_cas(false); run(90); press(FeInput::select, 60); check(menu() == body_mods, "Edit Skater > Body Mods"); };
     const auto retail = [&](int slot) { // a part of the game's for the skater's gender
         for (const int i : cas.parts.by_slot[static_cast<std::size_t>(slot)]) {
@@ -117,6 +118,10 @@ int main() try {
     r.set_stamp(0, "logo_test", "00000000deadbeef");
     r.locations[4] = 0;
     r.placements[4] = {0.f, 5.f, .1f, .2f};
+    const int top = r.installed[outer_torso];
+    r.set_stamp(1, "shirt_test", "00000000deadbee1");
+    r.locations[0] = 1;
+    r.placements[0] = {.1f, 6.f, .2f, .3f};
     const std::vector<int> wrists{retail(wrist_item), pack("glove_a"), pack("band"), pack("glove_b")};
     r.set_worn(wrist_item, wrists);
     int mask = -1, prop = -1; // the Deerman's balaclava (a prop over the whole head) and another prop
@@ -126,7 +131,8 @@ int main() try {
     r.set_worn(equipment, props);
     const auto dressed = [&] {
         return r.installed[hat] == cap && r.installed[glasses] == shades && r.worn(wrist_item) == wrists && r.worn(equipment) == props && fe.ink_zone == 0 && r.stamp(0) &&
-               r.stamp(0)->path == "logo_test" && r.placements[4] == Placement{0.f, 5.f, .1f, .2f};
+               r.stamp(0)->path == "logo_test" && r.placements[4] == Placement{0.f, 5.f, .1f, .2f} && r.installed[outer_torso] == top && !r.topless && !fe.shirt_hidden &&
+               r.stamp(1) && r.stamp(1)->path == "shirt_test" && r.locations[0] == 1 && r.placements[0] == Placement{.1f, 6.f, .2f, .3f};
     };
 
     { // ---- the face
@@ -224,26 +230,72 @@ int main() try {
         for (int i = 0; i < 5 && menu() != body_mods; ++i) press(FeInput::back);
         check(menu() == body_mods && dressed(), "back in Body Mods with everything on");
     }
+    int skin = -1; // his bare torso
     { // ---- the hands, and the session moving away in the middle of it
         row(hand_row);
         check(menu() == hand && fe.menus[hand].options.size() == assets::cas_ink_spots(assets::ink_zone_hand).size() && cas.camera_key == standing, "Hand Tattoo: a row for each place");
         row(first_hand + 3);
-        check(fe.ink_zone == 6 && fe.ink_location == 3 && r.worn(wrist_item) == std::vector<int>{wrists[0], wrists[2]} && r.installed[hat] == cap && r.worn(equipment) == props,
-              "the right knuckles: both pairs of gloves off; the watch, the band, the hat and the mask stay on");
+        const auto bare = [&] {
+            return r.topless && r.installed[outer_torso] != top && r.worn(wrist_item) == std::vector<int>{wrists[0], wrists[2]} && r.installed[hat] == cap && r.worn(equipment) == props;
+        };
+        skin = r.installed[outer_torso];
+        check(fe.ink_zone == 6 && fe.ink_location == 3 && bare(), "the right knuckles: the top and both pairs of gloves off; the watch, the band, the hat and the mask stay on");
         press(FeInput::back);
-        check(menu() == hand && dressed(), "B: the gloves back on, in their order");
+        check(menu() == hand && dressed(), "B: the top and the gloves back on, in their order, the top with its graphic");
         press(FeInput::select);
         press(FeInput::select);
         tile(1);
         press(FeInput::select);
         check(menu() == adjust && r.tattoos.size() == 3 && r.tattoos[2].zone == 6 && r.tattoos[2].location == 3, "a tattoo on them");
+        press(FeInput::option);
+        check(menu() == adjust && r.installed[outer_torso] == top && !r.topless && r.worn(wrist_item) == wrists, "X: the top and the gloves back on, together");
+        press(FeInput::option);
+        check(bare(), "X again: off, together");
+        turn(1.f, 0, 80);
+        check(cas.rotation > .5f && cas.rotation < 1.f, "LT stops before his leg comes between the right hand and the camera");
+        turn(0, 1.f, 80);
+        check(cas.rotation < -2.5f && cas.rotation > -3.2f, "RT goes round to the palm");
         sticks(0, 1.f, 0, 0); // (a tick not painted yet)
         const auto worn = r.tattoos;
         screen.finish_now();
         check(!cas.active && dressed(), "pulled out while adjusting: everything back on");
         Record kept;
         check(kept.load(cas.record_path, cas.parts) && kept.installed[hat] == cap && kept.installed[glasses] == shades && kept.worn(wrist_item) == wrists &&
-                  kept.worn(equipment) == props && kept.stamp(0) && as_written(kept.tattoos, worn), "and in the saved record, with the three tattoos");
+                  kept.worn(equipment) == props && kept.stamp(0) && as_written(kept.tattoos, worn) && kept.installed[outer_torso] == top && !kept.topless && kept.stamp(1),
+              "and in the saved record, with the three tattoos");
+    }
+    { // ---- the top and the gloves in step for one who came in without some of it
+        const Record was = r;
+        for (const bool gloves : {false, true}) {
+            r = was;
+            const std::vector<int> on = gloves ? std::vector<int>{wrists[1]} : std::vector<int>{};
+            r.set_worn(wrist_item, on);
+            r.installed[outer_torso] = skin;
+            r.topless = true;
+            open();
+            row(hand_row);
+            row(first_hand);
+            press(FeInput::select);
+            tile(1);
+            press(FeInput::select);
+            check(menu() == adjust && r.topless && r.worn(wrist_item).empty() && !fe.shirt_hidden, "the left hand");
+            const auto revision = cas.revision;
+            press(FeInput::option);
+            check(r.worn(wrist_item) == on && r.topless && r.installed[outer_torso] == skin && (gloves || cas.revision == revision), gloves ? "X: the gloves on, still no top" : "nothing to put on: X does nothing");
+            press(FeInput::option);
+            check(r.worn(wrist_item).empty() && r.topless, "X again");
+            turn(1.f, 0, 80);
+            check(cas.rotation > 3.f, "the left hand turns all the way round");
+            for (int i = 0; i < 5 && menu() != body_mods; ++i) press(FeInput::back);
+            check(r.worn(wrist_item) == on && r.topless && r.installed[outer_torso] == skin, "out again as they came in");
+        }
+        r = was;
+        open();
+        row(hand_row);
+        row(first_hand + 1);
+        check(fe.shirt_hidden && r.topless, "the right hand: the top off");
+        open();
+        check(dressed(), "a screen opened anew over it: everything back on");
     }
     { // ---- the arm tattoos are as they were
         open();
@@ -294,17 +346,17 @@ int main() try {
         open();
         switch_gender();
         check(r.tattoos.empty(), "a new woman wears none of his tattoos");
-        const int beanie = r.installed[hat] = retail(hat), glove = r.installed[wrist_item] = pack("glove_her");
+        const int beanie = r.installed[hat] = retail(hat), glove = r.installed[wrist_item] = pack("glove_her"), her_top = r.installed[outer_torso];
         for (const auto& [option, place, zone, location] : {std::tuple{face_row, first_face + 4, 5, 4}, {hand_row, first_hand, 6, 0}}) {
             row(option);
             row(place);
-            check(r.installed[hat] == (zone == 5 ? -1 : beanie) && r.installed[wrist_item] == (zone == 6 ? -1 : glove), zone == 5 ? "her hat off" : "her gloves off");
+            check(r.installed[hat] == (zone == 5 ? -1 : beanie) && r.installed[wrist_item] == (zone == 6 ? -1 : glove) && r.topless == (zone == 6), zone == 5 ? "her hat off" : "her top and gloves off");
             press(FeInput::select);
             tile(1);
             press(FeInput::select);
             check(menu() == adjust && r.tattoos.back().zone == zone && r.tattoos.back().location == location && r.tattoos.back().placement == start(zone, location), "a tattoo of hers");
             for (int i = 0; i < 5 && menu() != body_mods; ++i) press(FeInput::back);
-            check(r.installed[hat] == beanie && r.installed[wrist_item] == glove, "her hat and gloves on");
+            check(r.installed[hat] == beanie && r.installed[wrist_item] == glove && r.installed[outer_torso] == her_top && !r.topless, "her hat, top and gloves on");
         }
         const auto hers = r.tattoos;
         check(hers.size() == 2, "her two tattoos");

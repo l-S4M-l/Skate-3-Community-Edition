@@ -452,7 +452,7 @@ struct CasSession {
         // ==== face / hand tattoos ==== (HOST) the place whose screens (categories, list, adjust) are open: zone 5 face / 6 hand (0 none) and
         // its location (Record::Tattoo), which the host's camera looks at; the picture the adjust screen moves there (a place wears a
         // picture once, so its path names the tattoo however the record's list changes); and what was taken off to see the skin, per slot
-        // all that was worn there (hat, glasses and a head mask, or gloves): back on at every way out (dress_again)
+        // all that was worn there (hat, glasses and a head mask, or gloves; a hand's top is shirt_hidden's): back on at every way out (dress_again)
         int ink_zone = 0, ink_location = 0;
         std::string ink_path;
         std::vector<std::pair<int, std::vector<int>>> ink_clothes;
@@ -662,7 +662,7 @@ private:
     void adjust_stamp(int zone, int axis, float delta); // sub_82536C40 -> 0x82C2E698
     void toggle_shirt();              // sub_825FB718
     void toggle_pants();              // sub_825FB8C8
-    void toggle_ink_clothes();        // ==== face / hand tattoos ==== (HOST) the hat, glasses and head mask, or the gloves: off, or back on
+    void toggle_ink_clothes();        // ==== face / hand tattoos ==== (HOST) the hat, glasses and head mask, or the gloves and the top: off, or back on
     void dress_again();               // every way out of the tattoo screens: what they took off, back on
     void adjust_ink(float turn, float size, float right, float up); // ==== face / hand tattoos ==== the sticks, per tick
     int ink_ticks_ = 0;               // ticks it moved since the skater was last painted (kInkAdjustTicks)

@@ -5138,7 +5138,7 @@ void CreateSkaterScreen::begin_tattoo(int zone, int location) { // sub_825FE0E0 
     // only remembered: the tattoos already worn stay where they are, a tattoo picked in the list goes to this location (select_tattoo)
     s_.fe.tattoo_location = location;
     show_location(zone, location);
-    if (ink) { if (s_.fe.ink_clothes.empty()) toggle_ink_clothes(); }
+    if (ink) { if (!s_.fe.shirt_hidden && s_.fe.ink_clothes.empty()) toggle_ink_clothes(); }
     else if (lower ? !s_.fe.pants_swapped : !s_.fe.shirt_hidden) { if (lower) toggle_pants(); else toggle_shirt(); }
     push(m_tattoo_categories);
 }
@@ -5294,12 +5294,14 @@ void CreateSkaterScreen::toggle_pants() { // sub_825FB8C8: the white retro short
     if (const int shorts = bare_pants_part(); shorts >= 0) wear(shorts);
 }
 // ==== face / hand tattoos ==== (HOST) the hat, the glasses and a mask over the whole head (Part::head_mask, one of the props) for a face place,
-// the gloves (a pack's wrist items with a mesh of their own, the ones CasLiveSkater cuts the hand away under) for a hand place. The hat keeps
-// its graphic: the record's stamp of a hat that is off is not drawn.
+// the gloves (a pack's wrist items with a mesh of their own, the ones CasLiveSkater cuts the hand away under) and the top (a long sleeve covers
+// the wrist; toggle_shirt, as for the arms) for a hand place. All of it goes off and on together: anything off, and it all comes back on. The hat
+// keeps its graphic: the record's stamp of a hat that is off is not drawn.
 void CreateSkaterScreen::toggle_ink_clothes() {
     auto& r = s_.record;
     auto& off = s_.fe.ink_clothes;
-    if (!off.empty()) {
+    if (s_.fe.shirt_hidden || !off.empty()) {
+        if (s_.fe.shirt_hidden) toggle_shirt();
         for (const auto& [slot, worn] : off) r.set_worn(slot, worn);
         off.clear();
         changed();
@@ -5317,12 +5319,13 @@ void CreateSkaterScreen::toggle_ink_clothes() {
         r.set_worn(slot, left);
     }
     if (!off.empty()) changed();
+    if (s_.fe.ink_zone == ink_zone_hand) toggle_shirt(); // (nothing when they came in without a top)
 }
 void CreateSkaterScreen::dress_again() {
-    if (s_.fe.shirt_hidden) toggle_shirt();
     if (s_.fe.pants_swapped) toggle_pants();
-    if (!s_.fe.ink_clothes.empty()) toggle_ink_clothes();
+    if (s_.fe.shirt_hidden || !s_.fe.ink_clothes.empty()) toggle_ink_clothes(); // (the top too, whoever took it off)
     s_.fe.ink_zone = s_.fe.ink_location = 0;
+    ink_ticks_ = 0; // (pulled out in the middle of a move: the record has it)
 }
 constexpr int kInkAdjustTicks = 2; // ticks between two paintings of a moving face / hand tattoo
 void CreateSkaterScreen::adjust_ink(float turn, float size, float right, float up) {
@@ -5468,6 +5471,9 @@ void CreateSkaterScreen::analog(float left_x, float dpad_x, float left_trigger, 
     const float rate = body ? field_float(s_.attrib, *body, "Hash_165367CDE7FF6727", .1f) : .1f;
     if (left_trigger >= .02f) s_.rotation += left_trigger * rate;
     if (right_trigger >= .02f) s_.rotation -= right_trigger * rate;
+    // ==== face / hand tattoos ==== (HOST) a right-hand place: turned further, the leg beside the hand comes between it and the close camera
+    // (seen on four bodies: it touches the fingers from about 1.1 rad on and fills the picture at 1.3; the other way it is clear past the palm)
+    if (s_.fe.ink_zone == ink_zone_hand && s_.fe.ink_location % 2 == 1) s_.rotation = std::clamp(s_.rotation, -3.f, .9f);
     // ==== moving grip ==== the cooldown after the sticks let a moving grip picture go (adjust_grip_graphic sets it again while they
     // move it, after this); also counted down off the Adjust screen, so leaving it any way lets the picture play
     if (s_.fe.grip_still && --grip_still_ticks_ <= 0) {
