@@ -8,9 +8,11 @@
 //     grid's size; the ids are the same on a second load; a model that does not exist is left out with a reason.
 #include "skate3/assets/cas_parts.hpp"
 #include "skate3/assets/cas_sources.hpp"
+#include "skate3/assets/cas_surface_tattoo.hpp"
 #include "skate3/assets/create_skater.hpp"
 #include "skate3/assets/custom_cosmetics.hpp"
 #include "skate3/assets/foreign_cosmetics.hpp"
+#include "skate3/assets/local_cas_graphics.hpp"
 #include "skate3/assets/profile_save.hpp"
 #include "skate3/assets/ropa.hpp"
 #include "skate3/assets/skater_model.hpp"
@@ -769,6 +771,73 @@ int main(int argc, char** argv) {
                         cac::Record back;
                         check(back.load(s.record_path, s.parts) && back.tattoos == s.record.tattoos && back.stamp(3) && back.stamp(3)->path == "tattoo_test",
                               "tattoos: record.txt keeps them");
+                        { // ==== face / hand tattoos ==== zones 5 / 6 live in the readable record alone, whatever the zones' own tattoos are
+                            using Tattoo = cac::Record::Tattoo;
+                            const auto read = [](const fs::path& p) {
+                                std::ifstream in(p, std::ios::binary);
+                                return std::string(std::istreambuf_iterator<char>(in), {});
+                            };
+                            const auto plain = s.record.tattoos;
+                            s.save_record();
+                            const auto save_before = read(profile.path());
+                            const std::vector<Tattoo> ink{{5, 3, {.5f, 4.f, .003f, -.002f}, "tattoo_test", "00000000deadbeef"},
+                                                          {6, 2, {0.f, 6.f, 0.f, 0.f}, "local-png:mine.png", "ffffffffffffffff"}};
+                            s.record.tattoos.insert(s.record.tattoos.begin(), ink.begin(), ink.end());
+                            const std::string face = "stamp\tTattooFace\t00000000deadbeef\t0.5\t4\t0.003\t-0.002\t3\n",
+                                              hand = "stamp_png\tTattooHand\tffffffffffffffff\t0\t6\t0\t0\t2\tlocal-png:mine.png\t" +
+                                                     local_cas_graphic_revision("local-png:mine.png") + "\n";
+                            auto inked = s.profile_text();
+                            const auto at = inked.find(face + hand);
+                            check(at != std::string::npos, "face / hand tattoos: the profile text's lines, their last number the place");
+                            if (at != std::string::npos) inked.erase(at, face.size() + hand.size());
+                            check(inked == many, "face / hand tattoos: the rest of the profile text is as without them");
+                            s.save_record();
+                            check(!save_before.empty() && read(profile.path()) == save_before, "face / hand tattoos: SKATER.P does not change");
+                            check(back.load(s.record_path, s.parts) && back.tattoos == s.record.tattoos, "face / hand tattoos: record.txt keeps them");
+                            {
+                                ProfileSave profile2;
+                                profile2.open(tmp / "crop_profile");
+                                CasSession s2;
+                                s2.sources = sources;
+                                s2.db_big = s.db_big;
+                                s2.data_dir = s.data_dir;
+                                s2.record_path = s.record_path;
+                                s2.profile = &profile2;
+                                const bool loaded = s2.ensure_loaded();
+                                std::erase_if(s2.record.tattoos, [](const Tattoo& t) { return t.zone < ink_zone_face; });
+                                check(loaded && s2.from_save && s2.record.tattoos == ink, "face / hand tattoos: they are worn again over the profile's skater");
+                            }
+                            // a damaged file: lines that do not read are left out, the numbers held to the place's limits, no more than cas_ink_most
+                            s.record.tattoos = plain;
+                            s.record.save(s.record_path, s.parts);
+                            const auto file = read(s.record_path);
+                            std::string damaged = "tattoo\t5\t5\t0\t4\t0\t0\tdeadbeef\tno_such_place\n"
+                                                  "tattoo\t5\t-1\t0\t4\t0\t0\tdeadbeef\tno_such_place\n"
+                                                  "tattoo\t7\t0\t0\t4\t0\t0\tdeadbeef\tno_such_zone\n"
+                                                  "tattoo\t5\t0\tx\t4\t0\t0\tdeadbeef\tno_number\n"
+                                                  "tattoo\t5\t0\t0\t4\t0\t0\tnot hex\tno_material\n"
+                                                  "tattoo\t5\t0\t0\t4\t0\t0\tdeadbeef\t\n"
+                                                  "tattoo\t5\t0\t0\t4\t0\n"
+                                                  "tattoo\t6\t0\t0\t1e9\t5\t-5\tdeadbeef\tfar\n"
+                                                  "tattoo\t6\t0\t0\t4\t0\t0\tdeadbeef\tfar\n" // (the same picture there again)
+                                                  "tattoo\t6\t1\tnan\tinf\t0\t0\tdeadbeef\tno_finite\n";
+                            write_text(s.record_path, file + damaged);
+                            check(back.load(s.record_path, s.parts), "face / hand tattoos: a damaged record.txt still loads");
+                            std::erase_if(back.tattoos, [](const Tattoo& t) { return t.zone < ink_zone_face; });
+                            const auto held = [](const Tattoo& t) {
+                                const auto& p = t.placement;
+                                return std::isfinite(p[0]) && p[1] >= .5f && p[1] <= 25.f &&
+                                       std::hypot(p[2], p[3]) <= cas_ink_spots(t.zone)[static_cast<std::size_t>(t.location)].reach * 1.0001f;
+                            };
+                            check(back.tattoos.size() == 2 && back.tattoos[0].path == "far" && back.tattoos[1].path == "no_finite" &&
+                                      std::all_of(back.tattoos.begin(), back.tattoos.end(), held),
+                                  "face / hand tattoos: damaged lines are left out, wild numbers held to the place's limits");
+                            damaged.clear();
+                            for (int k = 0; k < 20; ++k) damaged += "tattoo\t5\t" + std::to_string(k % 5) + "\t0\t4\t0\t0\tdeadbeef\tt" + std::to_string(k) + "\n";
+                            write_text(s.record_path, file + damaged);
+                            check(back.load(s.record_path, s.parts) && back.tattoos.size() == plain.size() + cas_ink_most && back.tattoos.back().path == "t15",
+                                  "face / hand tattoos: no more than sixteen");
+                        }
                         s.record.tattoos.clear();
                     }
                 } else std::printf("SKIP: crop tattoo (no Edit Skater session: db.big?)\n");

@@ -476,6 +476,10 @@ public:
     void stream_map_texture(std::uint32_t id, std::shared_ptr<const assets::GpuTexture> texture);
     // Uploads every queued stream texture now (one blocking submit): before the first frame, after a teleport.
     void flush_streamed_textures();
+    // ==== tattoos ==== What is queued now is shown from one and the same frame on, without a wait: the next frame takes up to 16 MB of it
+    // instead of its budget (once). For stream_together_bytes at most, all the queue holds; more than that: flush_streamed_textures.
+    void stream_together();
+    static constexpr std::size_t stream_together_bytes = std::size_t{15} << 20;
     // ==== shader notice ==== -1 while the map draws with its own shaders; else 0..1: a simpler picture is up (the start-up set of a
     // first boot, or the nearest set kept) while a shader set compiles in the background, and how far along that is (an estimate
     // by the last compile's time). The host shows it ("Compiling shaders" and a bar: PauseMenuHost).

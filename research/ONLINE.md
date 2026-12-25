@@ -809,7 +809,7 @@ A look that is empty, of another format or fails a check is the stock skater her
 
 **Sending.** `online_local_look(character_model)` (main.cpp): the scene's character is a pro when its folder is
 `pros_f` / `pros` / `cas/marquee` (name = the file's stem), the created skater when it is `private/cas/custom.s3skater`
-(text = `private/cas/custom.profile.txt`, the text it was built from), else the stock skater. `Session::set_local_look`
+(text = `private/cas/custom.profile.txt`, the text it was built from, without its face and hand tattoo lines when it is too long with them), else the stock skater. `Session::set_local_look`
 keeps the bytes; the first recipe of a game goes with the first frames, a changed one (back from Edit Skater, another
 character) goes on its own from `update()`, never within 2 s of the last.
 
@@ -2655,7 +2655,7 @@ modifyibg wispps server".
   A picture goes as an ordinary S3CI version 1 item that check_item takes (DESIGN, this port's own; `tools/deck_viewer/online_items.hpp`
   "custom pictures"): slot `CustomPicture`, model = its key `0xCE63...` (FNV-1a of the line's reference + tab + revision, low 48
   bits), pack `custom-pictures`, key = the file's name, location `still` / `moving`. A still: one image texture, the sheet as this
-  game fits the picture (clear border), 1024 a side (BC3 with that border: 1 MiB). A moving one: its frames sampled at one interval
+  game fits the picture (clear border), 1024 a side (BC3 with that border: 1 MiB). A moving one worn only on the face or hands goes as a still too: only its first frame is drawn there. A moving one: its frames sampled at one interval
   (512 px at 24 fps for up to 1 s; 256 px at 12+ fps up to 8 s; else 128 px at 8+ fps, cut at 384 frames), laid out in rows on up
   to six 1024 x 1024 pages, the six texture roles in turn (the server only checks that roles are distinct and below 6);
   material = the frame count, base_under_material = frame_ms | side << 16 | pages << 32. At most 6 MiB an item. The manifest's
@@ -2664,7 +2664,7 @@ modifyibg wispps server".
   the make job builds each picture once (`make_picture_item`: `load_local_cas_graphic` at 1024, or `local_cas_movie_ms` +
   `sample_local_cas_movie`), `set_local` announces them after the look.
 - **The look.** `checked_profile_text` keeps a `stamp_png` line when every field reads: 10 fields, the slot's name, a hex material,
-  four numbers, a zone digit, `local-png:` + a picture name (letters, digits, `. _ - space`, 5..120, a PNG / JPEG / GIF / MP4
+  four numbers, a zone digit (on the slots TattooFace / TattooHand: the place), `local-png:` + a picture name (letters, digits, `. _ - space`, 5..120, a PNG / JPEG / GIF / MP4
   extension: no path) and a revision (letters, digits, `: . -`); a line that does not read is dropped, never a refusal. An older
   receiver still drops them all.
 - **Receiving.** A picture key is always asked for (by hash: once; the cache `online_items\<sha256>.s3ci` as for pack items).
@@ -2699,7 +2699,7 @@ GIFs and AV1 (assets/local_cas_graphics.cpp, local_cas_video.cpp):
   entry names av01 / hvc1 / hev1 / vp09).
 - **Everywhere a picture goes** (user: "on all custom like logos tattoos n all that"): the custom tattoo list no longer leaves
   moving pictures out, and a picture dropped in the tattoo screens becomes a tattoo whatever it is; a zone's tattoo is the part's
-  `i_decal` and plays. A zone's other tattoos (the multi-tattoo chart, `cas_tattoo_chart`) and the grip (painted into the deck's
+  `i_decal` and plays. A zone's other tattoos (the multi-tattoo chart, `cas_tattoo_chart`), face and hand tattoos (`cas_ink_chart`) and the grip (painted into the deck's
   map, `paint_griptape`) show the first frame: animating those means re-painting a whole map each frame (not done).
 - **Checked** (two hidden clients on the local 0.3.7 server, its own release: `ce-online-sync-tools\pictures_e2e.ps1`, A sends a
   look of `pictures_look.py` naming pictures in the worktree's custom-graphics, B spectates A: SKATE3_ONLINE_TEST_SPECTATE):

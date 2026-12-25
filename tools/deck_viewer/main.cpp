@@ -714,6 +714,17 @@ struct MapTravelRequest { std::string id,district; std::filesystem::path map; bo
                         bool accept=false; /* ==== career chain ==== with signup: the arrival accepts the challenge (a world switch on accept) */
                         bool party_play=false, party_settings=false; int party_physics=-1, party_round=0, party_cutscenes=-1; /* Better Party Play: Easy 0 / Normal 1 / Hardcore 2, 1-Up round (0 all), cutscenes 0 / 1 (-1 none) */ std::string party_play_arg; /* Party Play: this map (the challenge's district) at spawn_at (its start locator); --party-play CHALLENGE:recipes */
                         bool teleport=false; std::string spawn_yaw, world; /* ==== worlds ==== a walk-in teleport: this map, entered as `world`, at spawn_at facing spawn_yaw (the exit locator) */ };
+// ==== tattoos ==== (HOST) Edit Skater's face and hand tattoo places (CasSession::FeState::ink_zone / ink_location). No cac_camera is near
+// enough (the closest shows the head at 0.7 m, the rings' 1 m of the body), so while one is open the host looks at the place itself, straight
+// on, wherever the waiting loop has it, and turns the skater so that it faces the side the set's own cameras stand on. LT / RT turn him from
+// there, under a camera that keeps its direction.
+struct CasInkView{
+    int zone=0,location=0;   // the place looked at (0: none, the state's cac_camera)
+    float turn=0.f;          // cas_turned's turn for it, in place of the cac_body's
+    Vec3 local{};            // where it is in the pose (before the turn), followed
+    Vec3 out{},up{};         // straight out of the skin there and the picture's up, world, as the place opened
+};
+static CasInkView& cas_ink_view(){static CasInkView v;return v;}
 // ==== Create-A-Skater ==== the skater's turn in the set about the vertical axis through the pose root: the cac_body of the
 // current body key (its turn Hash_4591287983616615 against the standing body's 260 deg, e.g. left_arm 181.9 shows that arm)
 // plus the LT / RT turn (sub_82536818).
@@ -727,10 +738,51 @@ static Mat4 cas_turned(const Mat4& m){
             if(!turn.empty())body_turn=(std::stof(turn)-260.f)*3.14159265f/180.f; // sign: left_arm turns that arm to the camera
         }
     }
-    const float a=session.rotation+body_turn,c=std::cos(a),sn=std::sin(a);
+    const float a=session.rotation+(cas_ink_view().zone?cas_ink_view().turn:body_turn),c=std::cos(a),sn=std::sin(a);
     Mat4 r=m;
     for(unsigned col=0;col<3;++col){const float x=m[col*4],z=m[col*4+2];r[col*4]=c*x+sn*z;r[col*4+2]=-sn*x+c*z;}
     return r;
+}
+// ==== tattoos ==== (HOST) the camera of the open face / hand place, nothing without one. locals, names, parents, bind_inverse: the pose on
+// show and its bones; root: the set's presentation root (not turned); seconds: since the frame before.
+static std::optional<FreeFlyCamera> cas_ink_camera(const Mat4& root,const std::vector<Mat4>& locals,const std::vector<std::string>& names,const std::vector<int>& parents,
+                                                   const std::vector<Mat4>& bind_inverse,float seconds){
+    const auto& cas=viewer::host::PauseMenuHost::cas_session();
+    auto& view=cas_ink_view();
+    const int zone=cas.fe.ink_zone,location=cas.fe.ink_location;
+    const bool face=zone==assets::ink_zone_face;
+    const auto spots=assets::cas_ink_spots(zone);
+    const auto joint=static_cast<std::size_t>(std::find(names.begin(),names.end(),face?"HEAD":location%2==0?"LEFTHAND":"RIGHTHAND")-names.begin());
+    if(location<0||static_cast<std::size_t>(location)>=spots.size()||joint>=std::min(locals.size(),bind_inverse.size())){view={};return std::nullopt;}
+    const auto& spot=spots[static_cast<std::size_t>(location)];
+    Mat4 posed=bind_inverse[joint]; // bind pose -> the pose, as the skin's joints are
+    for(int b=static_cast<int>(joint);b>=0;b=parents[static_cast<std::size_t>(b)])posed=multiply(locals[static_cast<std::size_t>(b)],posed);
+    const auto put=[](const Mat4& m,const Vec3& v,float w){const auto r=transform(m,{v.x,v.y,v.z,w});return Vec3{r[0],r[1],r[2]};};
+    const auto vec=[](const std::array<float,3>& v){return Vec3{v[0],v[1],v[2]};};
+    // the middle of the picture: a hand's place, for the face half way from its place to the face's middle (else the chin or the hair is cut off)
+    const Vec3 at=put(posed,face?(vec(spot.point)+Vec3{0.f,1.63f,.08f})*.5f:vec(spot.point),1.f);
+    if(view.zone!=zone||view.location!=location){
+        view={zone,location,0.f,at,{},{}};
+        const Vec3 out=put(root,put(posed,vec(spot.normal),0.f),0.f);
+        // the set's cameras look along scene -z with the skater a little to their right (cac_camera head: eye to look-at (-.35,-4.7) in x, z)
+        view.turn=std::atan2(.35f,4.7f)-std::atan2(out.x,out.z)-cas.rotation;
+        const Mat4 turned=cas_turned(root);
+        view.out=normalize(put(turned,put(posed,vec(spot.normal),0.f),0.f));
+        view.up=put(turned,put(posed,vec(spot.up),0.f),0.f);
+        view.up=normalize(view.up-view.out*dot(view.up,view.out));
+    }
+    // the loop sways (a hand 13 cm, the head 12 cm in 17 s, at most 19 cm/s): the camera goes with it, a little behind, so the place keeps still
+    // on the screen and what is quick in the movement does not shake the picture
+    view.local=view.local+(at-view.local)*(1.f-std::exp(-seconds/.15f));
+    FreeFlyCamera cam;
+    cam.fov_y=2.f*std::atan(35.f/90.f); // the head camera's lens (35, as the set's shot below makes it)
+    const float distance=face?.38f:.40f,half=distance*std::tan(cam.fov_y*.5f);
+    // the menu's panel is on the left: the retail head and glasses cameras have the skater .50 - .56 of half the picture's height right of the middle
+    const Vec3 right=cross(view.out*-1.f,view.up),eye=put(cas_turned(root),view.local,1.f)+view.out*distance-right*(.53f*half);
+    cam.position=eye;cam.look_at(eye-view.out);
+    const Vec3 f=normalize(cam.forward()),level=normalize(cross(normalize(cam.right()),f));
+    cam.roll=std::atan2(dot(cross(level,view.up),f),dot(level,view.up));
+    return cam;
 }
 // ==== Create-A-Skater ==== a zone's i_customGraphic (0x82C2E3A8 via SkaterPresEntity 0x82784B88) as the map from the part's
 // second UV to the stamp sheet: U = s (c u - n v) + .5, V = 2 s (n u + c v) + .5 with u = x + tx - .5, v = y + ty - .5
@@ -2650,7 +2702,7 @@ static void online_items_frame(online_play::Session& online){
     if(s.wear_dirty&&!s.make_job.valid()){
         s.wear_dirty=false;
         std::vector<std::uint64_t> todo;for(const auto key:s.wear)if(!s.made.contains(key))todo.push_back(key);
-        std::vector<online_items::WornPicture> pictures;for(const auto& p:s.pictures)if(!s.made.contains(p.key))pictures.push_back(p);
+        std::vector<online_items::WornPicture> pictures;for(const auto& p:s.pictures)if(const auto m=s.made.find(p.key);m==s.made.end()||m->second.still!=p.still)pictures.push_back(p); // (a GIF from the face onto a shirt: with its frames now)
         if(todo.empty()&&pictures.empty())set_local(); // (a picture taken off: announced without it)
         else s.make_job=std::async(std::launch::async,[todo,pictures]{
             std::vector<online_items::Exchange::Local> out;
@@ -2658,7 +2710,7 @@ static void online_items_frame(online_play::Session& online){
                 std::string why;
                 const auto began=std::chrono::steady_clock::now();
                 if(auto bytes=online_items::make_picture_item(p,why)){
-                    online_items::Exchange::Local l;l.key=p.key;l.hash=online_play::net::sha256(*bytes);
+                    online_items::Exchange::Local l;l.key=p.key;l.still=p.still;l.hash=online_play::net::sha256(*bytes);
                     l.bytes=std::make_shared<const online_play::net::Bytes>(std::move(*bytes));
                     std::cout<<"ONLINE custom picture "<<p.reference<<" (0x"<<online_items::hex16(p.key)<<"): ready to share ("<<l.bytes->size()<<" bytes, "
                              <<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-began).count()<<" ms)\n";
@@ -2847,7 +2899,14 @@ static online_play::net::Skate3Look online_local_look(const std::filesystem::pat
             auto& cas=viewer::host::PauseMenuHost::cas_session();
             return cas.ensure_loaded()?cas.profile_text_without(mask):std::string();});
         std::string problem;
-        auto checked=online_play::net::checked_profile_text(assets::without_worn_twins(text.str()),&problem); // ==== worn decks ==== clean online
+        const auto own=assets::without_worn_twins(text.str()); // ==== worn decks ==== clean online
+        auto checked=online_play::net::checked_profile_text(own,&problem);
+        if(checked.empty()&&own.find("\tTattoo")!=std::string::npos){ // ==== face / hand tattoos ==== too long a look with them: sent without, not as the stock skater
+            std::string rest;std::istringstream lines(own);
+            for(std::string line;std::getline(lines,line);)if(line.find("\tTattoo")==std::string::npos)rest+=line+'\n';
+            checked=online_play::net::checked_profile_text(rest,&problem);
+            if(!checked.empty())std::cout<<"ONLINE this game's look: sent without its face and hand tattoos (the look is too long with them)\n";
+        }
         if(!checked.empty())return Look{Look::Kind::Created,std::move(checked)};
         std::cout<<"ONLINE this game's look: the created skater's profile text was not sent ("<<(text.str().empty()?std::string("the created skater's profile text is empty or missing"):problem)<<"): the stock skater goes instead\n";
     }
@@ -3027,7 +3086,9 @@ static std::filesystem::path demo_skater_model(const std::string& profile,std::o
     if(profile.empty()){why="the demo holds no skater profile";return {};}
     if(!game_big_dir)game_big_dir=default_game_big_dir();
     char id[24];std::snprintf(id,sizeof id,"%016llx",static_cast<unsigned long long>(replay::demo::text_identity(profile)));
-    const std::filesystem::path out=std::filesystem::path("local/cache/skaters")/(std::string("demo-")+id+".s3skater");
+    // ==== face / hand tattoos ==== a name of its own: an older build (the launcher's Roll back) cannot read their maps, and one it built has none
+    const bool ink=profile.find("\tTattoo")!=std::string::npos;
+    const std::filesystem::path out=std::filesystem::path("local/cache/skaters")/(std::string(ink?"demo-ink-":"demo-")+id+".s3skater");
     auto built_from=out;built_from.replace_extension(".profile.txt");
     std::ostringstream have;{skate3::io::ifstream in(built_from);have<<in.rdbuf();}
     std::error_code ec;
@@ -22271,12 +22332,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 }
                             if(!cas_live_initial&&!recoloured&&!rebuild)positions=cas_live.morphed(request);
                             if(recoloured||(positions&&viewer.set_character_positions(*positions)))cas.shown_revision=std::max(cas.shown_revision,cas.revision);
-                            else cas_live.submit(std::move(request));
+                            else{if(positions)cas_live.forget_shown();cas_live.submit(std::move(request));} // (not on show as built: whole)
                             cas_live_initial=false;cas_shown_revision=cas.revision;
                         }
                         if(auto built=cas_live.take();built&&built->revision<cas_reload_revision)
                             std::cout<<"CAS dropped revision "<<built->revision<<": built before the set reloaded with revision "<<cas_reload_revision<<'\n';
                         else if(built&&built->failed)cas.shown_revision=std::max(cas.shown_revision,built->revision); // (logged; the skater on show stays)
+                        else if(built&&built->repaint){ // ==== tattoos ==== (HOST) a face / hand tattoo moved: its charts on the skater on show
+                            if(viewer.patch_character_maps(*built->repaint))cas.shown_revision=std::max(cas.shown_revision,built->revision);
+                            else{cas_live.forget_shown();cas_shown_revision=~std::uint64_t{0};} // not on show as built: built whole at once
+                        }
                         else if(built){
                             const auto revision=built->revision;
                             // ==== skin ancestry ==== the swapped skater's palette roots ride on their presentation-skeleton ancestor, as the
@@ -23917,6 +23982,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(auto& job=cas_photo();job.step>0&&scene_root_frozen)try{ // ==== skater photo ==== 8278F788: the photo camera
                     job.camera=cas_photo_camera(job,cas_turned(*scene_root_frozen),cas_names,cas_parents);cam=*job.camera;
                 }catch(const std::exception& e){std::cout<<"CAS_PHOTO camera: "<<e.what()<<'\n';job.step=0;job.done=true;}
+                if(!cas.loaded||!scene_root_frozen||cas_locals.empty()||cas_photo().step>0)cas_ink_view()={}; // ==== tattoos ==== a face / hand place, close
+                else if(const auto close=cas_ink_camera(*scene_root_frozen,cas_locals,cas_names,cas_parents,cas_bind_inverse,options.screenshot?1.f/60.f:static_cast<float>(raw_frame_seconds)))cam=*close;
                 viewer.set_gameplay_camera(cam);
                 // the stamps follow the record's placements live (the adjust screens edit them without a rebuild)
                 std::array<render::FrameParams::CasGraphic,5> graphics{};
@@ -23967,6 +24034,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // (user, 2026-12-07: "truck falls to the side in edit skater it shouldnt") the held board is the physics bodies of the
                 // set's load (scene_board_rest), whose wheels may not have settled level: drawn with its trucks as built
                 viewer.set_board_at_rest(true);
+                viewer.set_board_hidden(cas_scene&&cas_ink_view().zone==assets::ink_zone_hand); // ==== tattoos ==== (HOST) the right hand holds it: it hid that hand
                 if(!scene_root_frozen||std::exchange(scene_reground,false)){
                     // HOST set placement: ground the frame-zero skin once. A CAS
                     // presentation must not inherit falling/rolling simulation roots.

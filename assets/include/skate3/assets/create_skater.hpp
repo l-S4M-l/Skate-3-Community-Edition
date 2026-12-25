@@ -233,6 +233,9 @@ struct Record {
     // (stamp key 3 / 4 with locations / placements[1 / 2]: what SKATER.P holds, the one the adjust screen moves): each its zone (1 upper,
     // 2 lower), location, placement and stamp. The readable record keeps them ("tattoo" lines); the profile text gives them to the
     // parts they decorate ("tattoo" lines), which CasLiveSkater paints on (one chart image per part, map.frag's diffuse fetch)
+    // ==== face / hand tattoos ==== (HOST, cas_surface_tattoo.hpp) zone 5 face (0 forehead, 1 / 2 left / right cheek, 3 / 4 under the left /
+    // right eye) and 6 hand (0 / 1 left / right hand, 2 / 3 left / right knuckles) are only ever here: no stamp key, and never locations /
+    // placements (SKATER.P's). Their placement is {rotate, inverse scale, metres right, metres up} from the place's spot on the skin.
     struct Tattoo {
         int zone = 1, location = 0;
         std::array<float, 4> placement{0.f, 1.f, -1.f, -1.f};
@@ -420,7 +423,7 @@ struct CasSession {
     struct FeState {
         struct Menu { int current = 0, window = 0; std::vector<int> options; };
         std::vector<int> stack;                  // +5840 the menu stack
-        static constexpr std::size_t menu_count = 41;
+        static constexpr std::size_t menu_count = 44;
         std::array<Menu, menu_count> menus{};    // gCACMenu records plus the host's Custom Logos menu (and the host's others after it)
         int banner = 0;                          // +6012: 0 Merchandise, 1 Body Mods, 2 Edit Skater
         int part_filter = 0, extra_filter = 0;   // +6028 option filter, +6036 the Filters menu choice
@@ -446,6 +449,14 @@ struct CasSession {
         int saved_torso = -1, saved_pants = -1, saved_shirt_location = -1;
         std::optional<cac::Record::Stamp> saved_shirt_stamp;
         std::array<float, 4> saved_shirt_placement{};
+        std::string saved_pants_colour; // ==== hex colours ==== (HOST) the pants' colour: the shorts start in their own (wear clears it)
+        // ==== face / hand tattoos ==== (HOST) the place whose screens (categories, list, adjust) are open: zone 5 face / 6 hand (0 none) and
+        // its location (Record::Tattoo), which the host's camera looks at; the picture the adjust screen moves there (a place wears a
+        // picture once, so its path names the tattoo however the record's list changes); and what was taken off to see the skin, per slot
+        // all that was worn there (hat, glasses and a head mask, or gloves; a hand's top is shirt_hidden's): back on at every way out (dress_again)
+        int ink_zone = 0, ink_location = 0;
+        std::string ink_path;
+        std::vector<std::pair<int, std::vector<int>>> ink_clothes;
         int current_part = -1;                   // +6056
         // ==== undershirt ==== (HOST) the top whose Edit Clothing opened the T-shirt list to pick its undershirt (-1: the list is the
         // ordinary one); current_part is the highlighted T-shirt meanwhile and goes back to this top when the list closes
@@ -639,8 +650,11 @@ private:
     void local_graphics_changed();
     void toggle_logo_scaling();
     void update_logo_footer();
-    int adjust_zone(int menu) const;  // the zone slot an adjust screen (7 / 8 / 34 / 35 / 36) edits, -1 for other menus
-    void begin_tattoo(bool lower, int option); // sub_825FE0E0 / sub_825FE280
+    int tattoo_zone() const { return s_.fe.ink_zone ? s_.fe.ink_zone : s_.fe.tattoo_lower ? 2 : 1; } // ==== tattoos ==== the open tattoo screens' (Record::Tattoo::zone)
+    cac::Record::Tattoo* tattoo_at(const std::string& path) const; // ==== tattoos ==== the record's other tattoo of that picture at the place picked (else null)
+    void promote_tattoo(int zone);    // ==== tattoos ==== (HOST) an upper / lower zone without its own tattoo takes the last of its others
+    int adjust_zone(int menu) const;  // the zone slot an adjust screen (7 / 8 / 34 / 35 / 36) edits (43: the face / hand zone 5 / 6), -1 for other menus
+    void begin_tattoo(int zone, int location); // sub_825FE0E0 / sub_825FE280
     void show_location(int zone);     // the zone's camera / body for its location (0x83044528.. / 0x830445C8..)
     void show_location(int zone, int location);
     void adjust_tattoo(int index);    // ==== tattoos ==== (HOST) X in a tattoo list: a worn tattoo back to its adjust screen
@@ -649,6 +663,10 @@ private:
     void adjust_stamp(int zone, int axis, float delta); // sub_82536C40 -> 0x82C2E698
     void toggle_shirt();              // sub_825FB718
     void toggle_pants();              // sub_825FB8C8
+    void toggle_ink_clothes();        // ==== face / hand tattoos ==== (HOST) the hat, glasses and head mask, or the gloves and the top: off, or back on
+    void dress_again();               // every way out of the tattoo screens: what they took off, back on
+    void adjust_ink(float turn, float size, float right, float up); // ==== face / hand tattoos ==== the sticks, per tick
+    int ink_ticks_ = 0;               // ticks it moved since the skater was last painted (kInkAdjustTicks)
     CasSession& s_;
     // the FE state's fields (CasSession::FeState)
     std::vector<int>& stack_ = s_.fe.stack;
