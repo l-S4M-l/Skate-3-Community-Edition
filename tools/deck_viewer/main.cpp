@@ -5997,7 +5997,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const auto spot=[](float x,float y,float z,float ahead_x,float ahead_z){return std::array<float,16>{ahead_z,0,-ahead_x,0, 0,1,0,0, ahead_x,0,ahead_z,0, x,y,z,1};};
                     const struct{const char* id;const char* title;std::array<float,16> at;} parts[]{
                         {"ramp","Press Start Ramp",spot(-2578.3f,105.07f,-57.f,.12f,.993f)},{"hall","Free Skate Hall",hall->transform},
-                        {"beach","Online Beach",spot(-2664.f,108.05f,-147.f,.1f,-.995f)},{"plaza","Party Play Plaza",spot(-2671.5f,105.56f,-10.1f,-.25f,.968f)}};
+                        {"beach","Online Beach",spot(-2670.f,108.2f,-147.f,.1f,-.995f)},{"plaza","Party Play Plaza",spot(-2671.5f,105.56f,-10.1f,-.25f,.968f)}};
                     for(const auto& part:parts){
                         skate3::missions::MapLocation ml;ml.id=std::string("fe:skate2_title_")+part.id;ml.title=part.title;ml.locator=hall->name;ml.transform=part.at;ml.section="Title Screen";
                         d.locations.push_back(std::move(ml));++skate2_count;}
