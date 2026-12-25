@@ -399,3 +399,53 @@ riding tick) is in every run above but has no test of its own. Skate 1: not meas
 
 A Skate 2 or Skate 1 run on the long test clip pops twice where stock pops once (4 ticks air, 1 ground, 2 pop). That is no fault: the board is 8 cm further
 right there and scrapes a ledge, and stock Skate 3 started 8 cm further right does exactly the same.
+
+## 6. Off the board
+
+**Plan (2026-12-25).** On the Skate 2 set, getting off, walking, jumping, carrying and throwing the board, moving objects, getting back on and the run-out after a
+lost board become Skate 2's own. Until the last step is in, the set keeps Skate 3's off-board states (section 1), so each step leaves the game playable. Addresses are
+of the player's Skate 2 file; the port's own addresses are of another build and are not used here.
+
+### Two different systems
+
+Skate 3 walks with one state (`BipedGround` 500): a controller finds a speed and a path and a cadence picks the clips. Skate 2 has two ground states and works the other way
+round: **the clips plan the next two footsteps, the feet are placed on real ground, and the body's path comes out of the steps.** Six states:
+
+| Skate 2 state | Enter / update / after the solve / output | In Skate 3 |
+|---|---|---|
+| 500 `OffBoard`: standing, turning, one step, mounting, getting off | 82B676C0 / 82B67860 / 82B68428 / 82B684D8 (leave 82B67818) | another state (82D30808) |
+| 501 `OffBoardPushing`: moving objects | 82B69600 / 82B69D00 / 82B6C6A8 / 82B6C710 | the same state, 502 (82D442D0, 82D44A10): compare function by function |
+| 502 `OffBoardAir`: in the air off the board, the run-out | 82B6C9D0 / 82B6CE38 / 82B6D420 / 82B6D4E0 | another state (82D2E5C0) |
+| 503 `OffBoard_Jump`: the jump on the spot | 82B74040 / 82B744A0 / 82B74810 / 82B748A0 | none |
+| 504 `OffBoard_Locomotion`: walking, running, the running jump | 82B687E0 / 82B68840 / 82B68DA0 / 82B68E08 | none |
+| 505 `LandingOnDeck` | 82B73150 / 82B73578 / 82B73D48 / 82B73DF8 | the same state, 503 (82D4D418, 82D4D838): compare |
+
+Walking, in the clip code (`SkaterAnim`): plan the steps 82A96E28, adjust them to the ground found 82A952F0 (82A9B3C0, 82A9A7D0, 82A9B0F0, 82A9AED0), second step 823A0400,
+the body's path for the physics 8234BE40 (82A9A410, 82A9A050), begin / end 82A98B68, turned away from walls 82A985D0 and 82A98338, turned to a step 82A98528.
+
+### What there is
+
+| Part | Source | What is needed |
+|---|---|---|
+| Graph | Motion graph `OffBoard` (142 states, 105 of them moving objects) and action graph `OffBoard` (9) in the player's `miscload.big` | The join of section 1 also takes `OffBoard` and drops Skate 3's `Mount`, `Dismount` and `OffBoard`. 11 conditions, 8 behaviours and one hook Skate 3's graph does not use |
+| Clips | `OffBoard.abin`: 35 of the 40 clips the graph plays are only in Skate 2, and so is nearly all of what is under the walking sequence | Read at run time from the player's `anim.big`, beside Skate 3's clips |
+| Walking sequence | `RUNSEQUENCE`, record type 9: twelve stages (four feet, three phases each), each choosing its clip by the name and the numbers of its own stage | A new node in `playback_tree`; no Skate 3 clip uses one |
+| Numbers | `attribdb.vlt` of Skate 2, and constants in the code | The numbers as in section 1; constants proven one by one |
+| Physics | The states above, the feet, the step search, the trajectory search | `skate2_offboard_*` files |
+
+### Shared with Skate 3's off board
+
+The world owner and its line and trajectory queries (`offboard_contacts`), the board out of the hands (`offboard_possession`), the grab search and moving objects (`offboard_pushing`),
+landing on the deck, the falls' own owner. Each only after both games' functions are compared; what differs gets a row below.
+
+### Steps, one commit each
+
+1. **Clips**: the sequence node and Skate 2's off-board clips beside Skate 3's. Nothing plays them yet.
+2. **Steps**: planning, step search on the ground, the body's path (`skate2_offboard_walk`). Pure code with tests.
+3. **Walking**: Skate 2's `OffBoard` graph, states 500 and 504, on and off on the ground. The first step the player sees.
+4. **Air**: 502 and 505: off a ledge, off the board in the air, the jump back onto it, the run-out.
+5. **Jump on the spot**: 503.
+6. **Board and objects**: drop, throw, call back, 501; only what differs.
+
+Proof as for the riding: both functions read, the arithmetic run against the game's own machine code on many cases, a test per rule. Not measured in the game by this
+branch: the runs are the reference branch's.
