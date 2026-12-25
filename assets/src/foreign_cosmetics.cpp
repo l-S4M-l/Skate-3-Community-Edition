@@ -2580,15 +2580,16 @@ struct Shell {
         }
     }
     float height(int a) const { return low + step * static_cast<float>(top[static_cast<std::size_t>((a + turns) % turns)] + 1); } // of its upper edge there
-    // evened out (each spot the mean of the least round it: never past what is there), so what is fitted to it runs smooth
-    void even_out() {
+    // evened out (each spot the mean of the least round it: never past what is there), so what is fitted to it runs smooth. `slant`: by the
+    // middle of two spots as far to either side, so a waist that is wider at the side than in front does not count as uneven
+    void even_out(bool slant = false) {
         auto least_of = r, mean_of = r;
         const auto pass = [&](const std::vector<float>& from, std::vector<float>& to, bool mean) {
             for (int l = 0; l < levels; ++l)
                 for (int a = 0; a < turns; ++a) {
                     float x = 0.f, n = 0.f;
-                    for (int d = -2; d <= 2; ++d)
-                        if (const float y = from[static_cast<std::size_t>(l * turns + (a + d + turns) % turns)]; y > 0.f) x = mean ? x + y : (n == 0.f ? y : std::min(x, y)), n += 1.f;
+                    for (int d = slant ? 0 : -2; d <= 2; ++d)
+                        if (const float y = beside(from, a, l, d, slant); y > 0.f) x = mean ? x + y : (n == 0.f ? y : std::min(x, y)), n += 1.f;
                     if (at(a, l) > 0.f) to[static_cast<std::size_t>(l * turns + a)] = mean ? x / n : x;
                 }
         };
@@ -2596,13 +2597,18 @@ struct Shell {
         pass(least_of, mean_of, true);
         r = std::move(mean_of);
     }
+    static float beside(const std::vector<float>& from, int a, int l, int d, bool both) {
+        const auto one = [&](int b) { return from[static_cast<std::size_t>(l * turns + (b + turns) % turns)]; };
+        const float x = one(a + d), y = both ? one(a - d) : x;
+        return x > 0.f && y > 0.f ? 0.5f * (x + y) : 0.f;
+    }
     // the least it reaches round that spot (3 directions x 3 heights), 0: nothing there
-    float least(int a, int l) const {
+    float least(int a, int l, bool slant = false) const {
         float out = 0.f;
-        for (int da = -1; da <= 1; ++da)
+        for (int da = slant ? 0 : -1; da <= 1; ++da)
             for (int dl = -1; dl <= 1; ++dl)
                 if (l + dl >= 0 && l + dl < levels)
-                    if (const float x = at(a + da, l + dl); x > 0.f && (out <= 0.f || x < out)) out = x;
+                    if (const float x = beside(r, a, l + dl, da, slant); x > 0.f && (out <= 0.f || x < out)) out = x;
         return out;
     }
 };
@@ -2805,7 +2811,7 @@ std::size_t widen_waist(CasPartGeometry& pants, const CasPartGeometry& torso) {
 }
 
 std::size_t tuck_torso(CasPartGeometry& torso, const CasPartGeometry& pants) {
-    constexpr float room = 0.0035f, ease = 0.06f, depth = 0.10f, fine = 0.013f, wide = 0.24f;
+    constexpr float room = 0.0035f, ease = 0.06f, depth = 0.10f, bend = 0.045f, fine = 0.013f, wide = 0.24f;
     if (torso.model.vertices.empty() || pants.model.vertices.empty()) return 0;
     const auto [mid, high] = waist_of(pants);
     const float low = high - 0.20f;
@@ -2813,7 +2819,7 @@ std::size_t tuck_torso(CasPartGeometry& torso, const CasPartGeometry& pants) {
     const auto& pants_ix = pants.model.indices;
     Shell waist(pants_at, pants_ix, mid, low, high + 0.004f);
     if (std::none_of(waist.top.begin(), waist.top.end(), [](int l) { return l >= 0; })) return 0;
-    waist.even_out();
+    waist.even_out(true);
     auto& m = torso.model;
     const auto near_body = [&](const SkateVertex& v) { return std::hypot(v.position[0], v.position[2] - mid) < wide; };
     // its long edges near the waist split (one rule for both sides of an edge and of a texture seam: no crack opens)
@@ -2865,10 +2871,15 @@ std::size_t tuck_torso(CasPartGeometry& torso, const CasPartGeometry& pants) {
             if (top < 0) continue;
             const float over = p[1] - in.height(a);
             if (over > ease) continue;
-            const float limit = in.least(a, std::clamp(static_cast<int>((p[1] - in.low) / Shell::step), 0, top));
+            const int level = std::clamp(static_cast<int>((p[1] - in.low) / Shell::step), 0, top);
+            const float turn = (std::atan2(p[0], p[2] - in.mid) / 6.2831853f + 1.f) * Shell::turns - 0.5f, part = turn - std::floor(turn);
+            const int b = static_cast<int>(std::floor(turn));
+            const float one = in.least(b, level, true), two = in.least(b + 1, level, true), limit = one <= 0.f ? two : two <= 0.f ? one : one + (two - one) * part;
             if (limit <= 0.f) continue;
-            // (further in the further down: bent at the lap, the skin right behind the waistband came through it)
-            float to = std::max(0.02f, limit - room + (over > 0.f ? 0.8f * over : std::max(1.5f * over, -0.045f)));
+            // (further in the further down: bent at the lap, the skin right behind the waistband came through it. Hardly at first: straight in from their
+            // edge, one looked past it into them from above)
+            const float in_by = over > -0.03f ? 25.f * over * over : std::min(-1.5f * over - 0.0225f, 0.045f);
+            float to = std::max(0.02f, limit - room + (over > 0.f ? 0.8f * over : -in_by));
             if (to >= reach) continue;
             if (over > 0.f) { const float t = over / ease; to += (reach - to) * t * t * (3.f - 2.f * t); } // (its own shape again at `ease`: no ledge round a belly)
             p[0] *= to / reach;
@@ -2881,8 +2892,8 @@ std::size_t tuck_torso(CasPartGeometry& torso, const CasPartGeometry& pants) {
     const auto base = tucked(at, waist);
     const auto fat = shape_offsets(torso, true), thin = shape_offsets(torso, false);
     Shell fat_waist(offset(pants_at, shape_offsets(pants, true)), pants_ix, mid, low, high + 0.03f), thin_waist(offset(pants_at, shape_offsets(pants, false)), pants_ix, mid, low, high + 0.03f);
-    fat_waist.even_out();
-    thin_waist.even_out();
+    fat_waist.even_out(true);
+    thin_waist.even_out(true);
     const auto fat_end = tucked(offset(at, fat), fat_waist), thin_end = tucked(offset(at, thin), thin_waist);
     for (std::size_t i = 0; i < base.size(); ++i) for (std::size_t k = 0; k < 3; ++k) m.vertices[i].position[k] = base[i][k];
     correct_end(torso, base, fat_end, fat, "fat_fit");
@@ -2893,12 +2904,19 @@ std::size_t tuck_torso(CasPartGeometry& torso, const CasPartGeometry& pants) {
     for (std::size_t t = 0; t + 2 < pants_ix.size(); t += 3)
         if (std::max({pants_at[pants_ix[t]][1], pants_at[pants_ix[t + 1]][1], pants_at[pants_ix[t + 2]][1]}) > high - 0.14f) band.model.indices.insert(band.model.indices.end(), {pants_ix[t], pants_ix[t + 1], pants_ix[t + 2]});
     const std::array<const CasPartGeometry*, 1> body{&band};
-    transfer_skin_weights(torso, body, 0.005f, 0.15f); // (over 15 cm: over 5 the belly ended in a shelf in a crouch)
-    // (and all of it below their edge with them, however far in: left partly on the spine, the belly came out through the fly in a crouch)
-    std::vector<char> under(m.vertices.size(), 0);
-    for (std::size_t i = 0; i < under.size(); ++i)
-        if (const int a = waist.turn(base[i]); !apart[i] && waist.top[static_cast<std::size_t>(a)] >= 0) under[i] = base[i][1] < waist.height(a);
-    transfer_skin_weights(torso, body, 0.30f, 0.40f, [&](std::size_t i) { return under[i] ? 1.f : 0.f; });
+    // (all of it below their edge, however far in: left partly on the spine, the belly came out through the fly in a crouch. Above it less and less over
+    // 4.5 cm: over 15 the belly caved in over the waistband in a crouch, where on Skate 3's own trousers it hangs over it)
+    std::vector<float> with(m.vertices.size(), 0.f);
+    for (std::size_t i = 0; i < with.size(); ++i) {
+        const int a = waist.turn(base[i]);
+        if (apart[i] || waist.top[static_cast<std::size_t>(a)] < 0) continue;
+        float edge = 0.f, n = 0.f; // (evened out: it goes up and down in steps)
+        for (int d = -2; d <= 2; ++d)
+            if (waist.top[static_cast<std::size_t>((a + d + Shell::turns) % Shell::turns)] >= 0) edge += waist.height(a + d), n += 1.f;
+        const float t = base[i][1] < waist.height(a) ? 1.f : std::clamp(1.f - (base[i][1] - edge / n) / bend, 0.f, 1.f);
+        with[i] = t * t * (3.f - 2.f * t);
+    }
+    transfer_skin_weights(torso, body, 0.30f, 0.40f, [&](std::size_t i) { return with[i]; });
     return m.vertices.size() - before;
 }
 

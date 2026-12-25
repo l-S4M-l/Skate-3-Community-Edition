@@ -966,6 +966,10 @@ void synthetic() {
             check(std::none_of(v.begin(), v.end(), [&](const SkateVertex& p) { return p.lightmap_uv[0] != 0.25f || p.lightmap_uv[1] > 1.05f + 0.030f; }) &&
                       std::none_of(v.begin() + static_cast<std::ptrdiff_t>(was.size()), v.end(), [&](const SkateVertex& p) { return p.position[1] < 0.949f && p.lightmap_uv[1] < 1.05f - 1e-4f; }),
                   name + "the tattoos' picture goes straight on below its rim, none of the belly's comes again");
+            float wedge = 0.f; // how far in from them it is over the first centimetre under their edge
+            for (const auto& p : v)
+                if (p.position[1] > pair.edge - 0.010f && p.position[1] < pair.edge && pair.r < 0.152f) wedge = std::max(wedge, pair.r - reach(p));
+            check(wedge < 0.010f, name + "right under their edge it stays by them, one does not look past it into them (" + std::to_string(wedge * 1000.f) + " mm)");
             const bool fits = pair.r > 0.150f;
             bool kept = true, with_them = true;
             for (std::size_t i = 0; i < was.size(); ++i)

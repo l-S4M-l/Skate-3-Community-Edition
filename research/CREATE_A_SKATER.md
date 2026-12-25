@@ -897,7 +897,9 @@ characters or models. Built on the Skate 3 marquee code (`open_marquee_cas(..., 
   - On skin: `waist_weights` as_waistband (their waistband bends as Skate 3's waistband; taken at the same height they bent as its lap and sank in at the
     fly), `widen_waist` (only where the body stands over 2 mm out of the waistband's upper 3 cm; squeezed in instead, the belly looked pinched; widened
     by any more than that the hips came out boxy), `tuck_torso` (the skin's lower edge split finer, lengthened
-    10 cm, kept inside them, ALL of it below their edge on their weights: left partly on the spine it came out at the fly in every crouch), `line_waist` (an
+    10 cm, kept inside them, by them over the first centimetre and further in the further down: straight in from their edge, one looked past the belly into them from
+    above; ALL of it below their edge on their weights: left partly on the spine it came out at the fly in every crouch; above it less and less over 4.5 cm:
+    over 15 cm the belly caved in over the waistband in a crouch, Skate 3's own hangs over it), `line_waist` (an
     inside, and a floor of their own cloth 8 cm down: a floor of skin showed as a shelf and as hairlines through the seat).
     The added skin repeats the picture of the belly's last 12 mm to and fro; its second picture, the tattoos', goes straight on (mirrored, a tattoo over the
     belly's edge came again upside down; that part of the chart is empty for 28 mm).
@@ -925,7 +927,12 @@ characters or models. Built on the Skate 3 marquee code (`open_marquee_cas(..., 
   have not settled). What it does NOT see: leg skin through shorts, trousers crushed too narrow, stretched pictures, names. Pictures decide.
 - How it was checked (2026-12-25): every pair photographed before and after, 28 pictures each (bare, crouched, tees, belt, its own game's body), looked at by 16 + 3
   helpers who had built none of it; the first round found every item marked above as wrong, which the numbers had passed.
-RESULTLINE
+  Round 2 (8 + 1 others): squashed or widened waistbands, boxy hips, smeared skin on Skate 1's / Skate 2's bodies, thighs through shorts, fixed. Four code reviewers after that:
+  the tattoos, pack crop tops, trousers and belts, shorts on the other bodies. The last pass over all pairs was by the one who built it (the user stopped the
+  helpers), every pair in 28 pictures, before and after: 0 of 94 open in the tool and in the pictures.
+- Known and left: a coin-sized spot of skin at the knee of Skate 1's cargo shorts in the deepest crouch; two belts where a pair has one of its own; the hems of Skate 2's pros'
+  cargo shorts (Cuz) come out pointed at the knee in a crouch; a dark crease on the women's retro shorts in it.
+  Skate 3's OWN trousers on Skate 1's body show a thin gap at the sides (they get the tucked belly, not the inside: `line_waist` runs for the other games' only).
 - Open: Skate 2's open women's jackets and MQ3 ai_skater_03's shirt are see-through at the chest with ANY trousers. For the jackets the cause is known: they ask for the
   undershirt "under open long sleeve", which only the men have; the women's is "under shortsleeve" (InnerCutType), so none is worn.
 
