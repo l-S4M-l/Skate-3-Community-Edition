@@ -25,7 +25,8 @@ ENTRIES, NEWEST FIRST
 MIRRORED WORLD, A .SCE MOD (2026-12-23, branch `mirror-world` from CE main 0e7c24f8, worktree `.CLAUDE WORKSPACES\skate3-ce-mirror-world`; user:
   "make a mod that inverts the world the player chgaracter is still the same its just up is still up but left and right as switch world wise",
   then "make a sce mod btw")
-- STATE: done on the branch (CE main 1141ef25 is in it), built and tested 2026-12-25; not merged, not pushed.
+- STATE: merged into CE main 2026-12-25 (user: "Merge it"; CE main 3a066317 joined, built and tested first); not pushed. The user's test build:
+  `.TESTING BUILDS\Skate 3 Community Edition - Mirrored World` (559449, one hidden start; not played by hand yet).
 - How: the world's data and the simulation stay as they are. The finished 3D picture is turned over (renderer `record_flip`), the game skates in
   the other natural stance with the pad's sides swapped (`tools/deck_viewer/mirror_world.hpp`), and the player's skater and board are drawn from
   mirrored meshes (`assets::mirror_model`), so they read the right way. No physics code is touched.
@@ -44,6 +45,20 @@ MIRRORED WORLD, A .SCE MOD (2026-12-23, branch `mirror-world` from CE main 0e7c2
 - Not checked in the game: joining an online game with it on, custom maps, Party Play, challenges, editing in the Replay Editor, which side
   sounds come from.
 
+OTHER PLAYERS' ITEMS: THE CACHE IS LOCKED TO THIS PC (2026-12-25, branch `item-cache-lock` from CE main 300a2af7, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-tournament`; online session; user: "make it so the only cached items get like encrypted by the users like id
+  or summit so people cant steal other peoples cosmetics from the cache folder make it it also on next boot with this it clears all non
+  encrypted cache")
+- `online_items\` held every received item as sent plus a folder with its pictures and meshes, ready to copy. Now it holds one sealed file per
+  item (`<sha256>.s3cx`, key = this PC's machine ID + the build's secret); the pictures and meshes stay in memory. Each start removes the old
+  `.s3ci` files and item folders, nothing else. research/ONLINE.md "The cache on disk".
+- `skate3::io` can serve files from memory now (`add_memory_file`); `decode_image_file` reads through it, `encode_png` is new.
+- Checked: ctest 278 / 278 (new checks in `online_net` and `online_play_pose`: another PC's key, a changed or cut file, what is on disk, the
+  clearing). Two hidden games on a local server: 11 of 11 old entries removed, a tee and headphones with a mesh drawn from the server, two
+  sealed files on disk, and drawn again after a rejoin with nothing asked of the server.
+- NOT checked: a custom picture or a full character in the real game (the same save and load code), a playtest folder, two real PCs.
+- Limit: the game opens an item to draw it, so someone who takes the running game's memory apart can still get at it.
+- Merged into CE main with Drifty's f89f7352 joined (user: "Yes, merge it"); not pushed.
 DRIFTY'S f89f7352 JOINED WITH THE LOCAL MAIN (2026-12-25, branch `drifty-dec25`; user: "Merge Drifty's")
 - In: the Skate 2 / Skate 1 marquee items, Quick Export and Save Demo in the replay editor, light cards without weather (entries below).
 - Where both sides met: the replay menu lists Quick Export / Save Demo over the rows that step in place; Save Demo's file holds its sound as

@@ -2612,14 +2612,19 @@ static std::string online_pictures_text(const std::string& text,online_play::Ses
     if(log&&(drawn||left))std::cout<<"ONLINE look: "<<drawn<<" picture(s) of the player's drawn from what their game sent, "<<left<<" left out (not here yet)\n";
     return out;
 }
+// received items: gamedata\online_items beside the maps folder (the playtest), local\online_items in a dev run
+static std::filesystem::path online_items_folder(){
+    const auto root=viewer::custom_maps_folder().parent_path();
+    return (root.empty()?std::filesystem::path("local"):root)/"online_items";
+}
 static void online_items_frame(online_play::Session& online){
     auto& s=online_items_state();
     auto& exchange=online.items();
     if(!s.set_up){
         s.set_up=true;
-        // received items: gamedata\online_items beside the maps folder (the playtest), local\online_items in a dev run
-        const auto online_root=viewer::custom_maps_folder().parent_path();
-        exchange.set_cache_dir((online_root.empty()?std::filesystem::path("local"):online_root)/"online_items");
+        namespace net=online_play::net; // the cache is sealed for this PC (its first machine ID); with none, nothing is kept
+        const auto& ids=net::hardware::local();
+        exchange.set_cache(online_items_folder(),ids.empty()?std::nullopt:std::optional(net::items::cache_key(net::map_pack_secret(),ids.front().digest)));
         exchange.set_known([](std::uint64_t key){ // what this game has: its own packs' items and the ones received (no part data: ask for none)
             auto& st=online_items_state();
             const auto db=st.db?st.db:(cas_live_skater().ready()?cas_live_skater().db():nullptr);
@@ -2755,7 +2760,7 @@ static void online_items_frame(online_play::Session& online){
             auto db=std::make_shared<assets::CasDb>(*base);
             std::vector<assets::CustomCosmeticPack> packs;std::vector<const online_items::Exchange::Ready*> from;
             for(const auto& r:todo){
-                try{packs.push_back(online_items::write_item_pack(r.item,dir/online_items::hash_text(r.hash)));from.push_back(&r);}
+                try{packs.push_back(online_items::memory_item_pack(r.item,dir/online_items::hash_text(r.hash)));from.push_back(&r);}
                 catch(const std::exception& e){std::cout<<"ONLINE custom item "<<online_items::hash_text(r.hash).substr(0,8)<<": not used ("<<e.what()<<")\n";out.failed.push_back(r.hash);}
             }
             std::vector<std::string> log;
@@ -27482,6 +27487,7 @@ static int deck_viewer_main(int argc,char** argv){
         for(int i=1;i<argc;++i){const std::string_view a=argv[i];if(a=="--no-cosmetics")dir.clear();else if(a=="--cosmetics-dir"&&i+1<argc)dir=argv[++i];}
         assets::set_custom_cosmetics_dir(dir);
     }
+    online_items::clear_open_cache(online_items_folder()); // ==== online ==== other players' items an older build kept readable
     // ==== HD textures ==== a folder of HD texture packs: opened once, before anything loads
     for(int i=1;i+1<argc;++i)if(std::string_view(argv[i])=="--hd-textures-dir")assets::hd::open_packs(argv[++i]);
     // --find-guid BIG_DIR GUID (research tool): every entry of the game's boot / load / park / missions archives and the DLC packs
