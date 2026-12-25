@@ -17,8 +17,9 @@ board bodies before and after the step (all 44 words), queued forces, truck targ
 the game's checksum over every body. One different bit fails it, and it names the line, the first tick and the first value.
 Exit 0 pass, 1 different, 2 could not run, 3 the user is playing. `--list` names the lines, `--only a,b` picks some.
 
-<!-- GATE RESULT -->
-Not run yet: the user was playing.
+Proof on the unchanged code (2026-12-23, `stock_gate.py --prove`): the same build run twice gives the same bits on all 21 lines (18 scripts and 3 real
+demos), and one stick value changed from full to 0.9 in one line is found, at the first tick it can act on. A line's ticks after the end of its script are
+not compared: they belong to the few frames shown in real time.
 
 ## 2. Worked out from the sources (WORKED OUT)
 
@@ -41,8 +42,10 @@ Skate 1 source.
 | push, A held 0.25 s or longer: speed asked for m/s | 4.5 | 4.5 |
 | push: most speed added in one tick m/s | 1.5 | 1.5 |
 | push: no push above m/s | 8.5 | 8.5 |
-| roll-out from 5 m/s, hands off: seconds | 25.58 | 25.58 |
-| roll-out from 5 m/s, hands off: metres | 60.78 | 60.78 |
+| rolling from the push limit: speed 3 s after the last input m/s | 8.485 | 8.485 |
+| rolling from the push limit: speed 6 s after the last input m/s | 6.997 | 6.997 |
+| rolling from the push limit: speed 10 s after the last input m/s | 5.134 | 5.134 |
+| rolling from the push limit: way in these 10 s m | 72.86 | 72.86 |
 | rolling: hands-off drag starts after s | 3 | 3 |
 | manual, balance input 0.2: board angle steered for deg | 9.6 | 9.6 |
 | manual, balance input 0.6: board angle steered for deg | 16.8 | 16.8 |
@@ -74,7 +77,8 @@ How to read it:
 - "Body centre at the top" is where the pop sends the body's centre over the ground. The rise you see is that minus the centre's height when the
   board leaves the ground, which comes from the crouch animation (OPEN for Skate 1). The curves are flat up to 9 m/s in both games.
 - The push speed is what the button asks for; the push animation decides when it arrives.
-- Roll-out is the speed model alone: the speed the game steers for, on the `smooth` surface. Wheel and joint losses come on top.
+- Rolling is the speed model alone: the speed the game steers for, on the `smooth` surface, for the 10 s until the skater brakes with his foot (all three
+  games; how hard is not worked out). The port rides 8.485, 7.016, 5.149 m/s and 72.99 m, so wheels and joints add next to nothing.
 - "Full spin input" is the animation's spin value at 1; the stick reaches it through the wind-up animation.
 - The pump line is one example with the smoothing settled, not a quarter pipe ride. In both games it sits at the cap most of the time.
 
@@ -98,8 +102,8 @@ the board's hold on the feet, the push of a grind exit on ledges, and the extra 
 
 ## 4. The same inputs, measured
 
-`tools/physics_refs/measure.py` feeds one list of raw pad inputs to CE and to the port, on the same level street of Skate 2's city, and takes the
-numbers from each trace. `--ce EXE [--set skate2]`, `--port TEST_EXE`, `--table`.
+`tools/physics_refs/measure.py` feeds one list of raw pad inputs to CE and to the port, at the same three spots of Skate 2's city (a clear level road, its
+kerb, a quarter pipe), and takes the numbers from each trace. `--ce EXE [--set skate2]`, `--port TEST_EXE`, `--table`.
 
 <!-- MEASURED -->
 Not run yet: the user was playing.
