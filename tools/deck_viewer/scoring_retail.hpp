@@ -63,7 +63,8 @@ private:
 
 // gScorableInfo (RECOVERED layout: u32 id, i32 link0 (convert-from), i32 link1, u32 category, u32 trick type,
 // char* name). Returns an empty catalog when the image is missing or does not hold the table at that address.
-inline scoring::ScorableCatalog load_scorable_catalog(std::span<const std::uint8_t> d) {
+// ==== skate 1 / 2 physics ==== an older game's table is the start of this one: `set` cuts it there.
+inline scoring::ScorableCatalog load_scorable_catalog(std::span<const std::uint8_t> d, PhysicsSet set = PhysicsSet::skate3) {
     scoring::ScorableCatalog out;
     constexpr std::uint32_t base = 0x82000000u, table = 0x820862A8u;
     const auto u32 = [&](std::uint32_t a) -> std::optional<std::uint32_t> {
@@ -72,7 +73,7 @@ inline scoring::ScorableCatalog load_scorable_catalog(std::span<const std::uint8
         return (std::uint32_t{d[i]} << 24) | (std::uint32_t{d[i + 1]} << 16) | (std::uint32_t{d[i + 2]} << 8) | d[i + 3];
     };
     scoring::ScorableCatalog built;
-    for (std::uint32_t k = 0; k < static_cast<std::uint32_t>(scoring::kScorableCount); ++k) {
+    for (std::uint32_t k = 0; k < static_cast<std::uint32_t>(scoring::scorable_count(set)); ++k) {
         const std::uint32_t e = table + 24 * k;
         const auto id = u32(e), l0 = u32(e + 4), l1 = u32(e + 8), category = u32(e + 12), type = u32(e + 16), name = u32(e + 20);
         if (!id || *id != k || !l0 || !l1 || !category || !type || !name || *category > 6u || *type > 13u) return out;
@@ -88,14 +89,15 @@ inline scoring::ScorableCatalog load_scorable_catalog(std::span<const std::uint8
     return built;
 }
 
-inline scoring::ScorableCatalog load_scorable_catalog(const std::filesystem::path& tu3_image) {
+inline scoring::ScorableCatalog load_scorable_catalog(const std::filesystem::path& tu3_image, PhysicsSet set = PhysicsSet::skate3) {
     skate3::io::ifstream in(tu3_image, std::ios::binary);
     if (!in) return {};
     const std::vector<std::uint8_t> bytes = skate3::io::read_rest(in);
-    return load_scorable_catalog(bytes);
+    return load_scorable_catalog(bytes, set);
 }
 
 struct RetailScoring {
+    PhysicsSet set = PhysicsSet::skate3; // ==== skate 1 / 2 physics ==== whose numbers, tricks and rules
     scoring::ScoringTuning tuning;
     scoring::TrickDatabase tricks;
     scoring::ScorableCatalog catalog;
@@ -103,7 +105,7 @@ struct RetailScoring {
     std::size_t trick_count = 0;
     TrickGroups trick_groups;
     std::vector<assets::ScoringVaultClass::Threshold> thresholds; // big-trick thresholds by EScoreThresholdType
-    bool ready() const { return tuning_ok && catalog.loaded() && trick_count > 0; }
+    bool ready() const { return tuning_ok && catalog.loaded(set) && trick_count > 0; }
 };
 
 inline std::uint32_t layout_u32(const std::vector<std::uint8_t>& l, std::size_t o) {
@@ -111,7 +113,7 @@ inline std::uint32_t layout_u32(const std::vector<std::uint8_t>& l, std::size_t 
 }
 
 inline void fill_retail_scoring(const assets::ScoringVault& v, RetailScoring& out) {
-    out.thresholds = v.general.thresholds;
+    if (out.set != PhysicsSet::skate1) out.thresholds = v.general.thresholds; // Skate 1 has no big tricks
     out.trick_groups.build(v);
     out.tuning_ok = scoring::ScoringTuning::from_layout(v.general.layout, v.states.layout, out.tuning);
     for (const auto& t : v.tricks) {
@@ -140,9 +142,12 @@ inline void fill_retail_scoring(const assets::ScoringVault& v, RetailScoring& ou
     }
 }
 
-inline void load_retail_scoring(const std::filesystem::path& db_big, const std::filesystem::path& tu3_image, RetailScoring& out, std::span<const std::uint8_t> image = {}) {
-    fill_retail_scoring(assets::load_scoring_vault(db_big), out);
-    out.catalog = image.empty() ? load_scorable_catalog(tu3_image) : load_scorable_catalog(image);
+// `values`: the set's records (physics_data::load) for an older set, null = db_big's own.
+inline void load_retail_scoring(const std::filesystem::path& db_big, const std::filesystem::path& tu3_image, RetailScoring& out, std::span<const std::uint8_t> image = {},
+                                PhysicsSet set = PhysicsSet::skate3, const assets::AttribDatabase* values = nullptr) {
+    out.set = set;
+    fill_retail_scoring(values ? assets::read_scoring_vault(*values) : assets::load_scoring_vault(db_big), out);
+    out.catalog = image.empty() ? load_scorable_catalog(tu3_image, set) : load_scorable_catalog(image, set);
 }
 
 } // namespace skate3::viewer

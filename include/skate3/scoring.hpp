@@ -12,6 +12,12 @@
 // from the user's TU3 image). Nothing here is hard-coded tuning except recovered code literals.
 //
 // The module is deterministic and advances only in whole 60 Hz simulation ticks.
+//
+// ==== skate 1 / 2 physics ==== On an older game's set (PhysicsSet) the same module scores by that game's own rules: its numbers
+// come in through the tuning, the places where its code differs are branches in src/scoring.cpp (research/SKATE1_PHYSICS.md and
+// SKATE2_PHYSICS.md, "Scoring").
+#include "skate3/physics_set.hpp"
+
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -33,6 +39,9 @@ inline constexpr int kScorableCount = 332;              // EScorableID range 0..
 using ScorableId = std::int16_t;
 inline constexpr ScorableId kInvalidId = -1;
 inline bool scorable_in_range(int id) { return id > -1 && id < kScorableCount; }
+// ==== skate 1 / 2 physics ==== The older games' gScorableInfo (Skate 1 0x820CF940, Skate 2 0x820614C8) is the start of Skate 3's,
+// entry for entry: a trick past its end does not exist for them.
+inline constexpr int scorable_count(PhysicsSet set) { return set == PhysicsSet::skate1 ? 139 : set == PhysicsSet::skate2 ? 269 : kScorableCount; }
 
 // EScorableIDCategory (gScorableInfo +0xC). Values RECOVERED from the table (5 = metric, 3 = flip...).
 enum class Category : std::int8_t { invalid = -1, ground = 0, grinds = 1, grabs = 2, flips = 3, air = 4, metric = 5, handplant = 6 };
@@ -72,7 +81,7 @@ public:
     const ScorableInfo* info(int id) const;
     // AnimNameToScorableID 82DA5AC8: the published animation name -> scorable id (exact name of the table entry).
     ScorableId find(std::string_view anim_name) const;
-    bool loaded() const { return count_ == kScorableCount; }
+    bool loaded(PhysicsSet set = PhysicsSet::skate3) const { return count_ == scorable_count(set); }
     int count() const { return count_; }
 private:
     std::array<ScorableInfo, kScorableCount> table_{};
@@ -131,7 +140,7 @@ struct ScoringTuning {
     float MomentumMeterFirstMultiplier = 1.f;                            // +384
     float MinSideSpeedForSketchyLanding = 0.f;                           // +416
     std::uint32_t GestureFrames = 0;                                     // +432 (Hash_D588009EC03AA21A)
-    float ManualMinSpeed = 0.f;                                          // +472 (not read by TU3 scoring)
+    float ManualMinSpeed = 0.f;                                          // +472 (not read by TU3 scoring; Skate 1's is)
     float LineTimerPointsPerSecond = 1.f;                                // +476
     float LineTimerMaxPoints = 1.f;                                      // +480
     // scoring2_states
@@ -141,7 +150,7 @@ struct ScoringTuning {
     PointGraph GrindTimeScore{}, GrindLengthScore{};                     // +640, +720
     PointGraph AirTotalHeightGain{}, AirPlayerSpin{}, AirHorizontalTravel{}, AirHeightToPeak{}, AirGrabTimeScore{}; // +800..+1120
     PointGraph GapLargeDropScore{}, GapStairsScore{}, GapSmallDropScore{}, GapGrassScore{};          // +1200 +1280 +1360 +1440
-    float RevertPoints = 0.f;                                            // +1520 (not read by TU3 scoring)
+    float RevertPoints = 0.f;                                            // +1520 (not read by TU3 scoring; Skate 1's is)
     float OffboardMomentumCountdown = 1.f, OffboardLineCountdown = 1.f;   // +1524, +1528
     float MaxSecondsGroundSequenceMaintainsLine = 0.f;                   // +1532
     float HippyFlipBonusScale = 1.f;                                     // +1536
@@ -209,6 +218,7 @@ struct FrameInput {
     // kinematics (world, metres)
     Vec3 deck_position{};
     Vec3 board_velocity_direction{0, 0, 1}; // SkateboardReckoning +160
+    float deck_speed = 0.f;                // Skate 1 only: PhysOut_SkateboardMotion::mDeckSpeed
     Vec3 damped_com{}, damped_com_velocity{}, system_up{0, 1, 0};
     Basis player{}, board{};               // skeleton root and deck transforms
     Vec3 ground_normal{0, 1, 0}, grind_normal{0, 1, 0};
@@ -341,7 +351,7 @@ struct TrickIndexer {
 
 class ScoreModule {
 public:
-    ScoreModule(const ScorableCatalog& catalog, const TrickDatabase& db, const ScoringTuning& tuning);
+    ScoreModule(const ScorableCatalog& catalog, const TrickDatabase& db, const ScoringTuning& tuning, PhysicsSet set = PhysicsSet::skate3);
     void reset();
     // Advance exactly one 60 Hz simulation tick. Events are valid until the next step().
     void step(const FrameInput& in);

@@ -92,19 +92,20 @@ public:
     ScoreFeed& operator=(const ScoreFeed&) = delete;
     // Loads tuning and tricks from db.big and the scorable table from the user's TU3 image. `names` supplies the
     // localized trick names (tricks.csv). Returns false (scoring off) when either source is missing.
-    bool load(const std::filesystem::path& db_big, const std::filesystem::path& tu3_image, const TrickFeed* names, std::span<const std::uint8_t> image = {}) {
+    bool load(const std::filesystem::path& db_big, const std::filesystem::path& tu3_image, const TrickFeed* names, std::span<const std::uint8_t> image = {},
+              PhysicsSet set = PhysicsSet::skate3, const assets::AttribDatabase* values = nullptr) { // ==== skate 1 / 2 physics ==== load_retail_scoring
         names_ = names;
         retail_ = std::make_unique<viewer::RetailScoring>();
-        viewer::load_retail_scoring(db_big, tu3_image, *retail_, image);
-        if (!retail_->ready()) { why_ = !retail_->catalog.loaded() ? (tu3_image.empty() && image.empty() ? std::string("no TU3 image (your default.xex + TU3)") : "TU3 scorable table not found in " + (image.empty() ? tu3_image.string() : std::string("the TU3 image")))
+        viewer::load_retail_scoring(db_big, tu3_image, *retail_, image, set, values);
+        if (!retail_->ready()) { why_ = !retail_->catalog.loaded(set) ? (tu3_image.empty() && image.empty() ? std::string("no TU3 image (your default.xex + TU3)") : "TU3 scorable table not found in " + (image.empty() ? tu3_image.string() : std::string("the TU3 image")))
                                                                      : "scoring vault incomplete in " + db_big.string();
                                  module_.reset(); return false; }
-        module_ = std::make_unique<scoring::ScoreModule>(retail_->catalog, retail_->tricks, retail_->tuning);
+        module_ = std::make_unique<scoring::ScoreModule>(retail_->catalog, retail_->tricks, retail_->tuning, set);
         display_ = std::make_unique<TrickNameDisplay>(TrickNameLookup{
             [this](std::string_view c) { return retail_->tricks.find(c); },
             [this](int id) { return retail_->catalog.info(id); },
             [this](std::string_view c) { return trick_label(c); },
-            [this](std::string_view key) { return text(key); }});
+            [this](std::string_view key) { return text(key); }}, set);
         return true;
     }
     const std::string& why() const { return why_; }
@@ -200,6 +201,7 @@ public:
         in.deck_position = v3(f.deck_position);
         const float speed = std::sqrt(f.deck_velocity[0] * f.deck_velocity[0] + f.deck_velocity[1] * f.deck_velocity[1] +
                                       f.deck_velocity[2] * f.deck_velocity[2]);
+        in.deck_speed = speed;
         if (speed > 0.f) in.board_velocity_direction = {f.deck_velocity[0] / speed, f.deck_velocity[1] / speed, f.deck_velocity[2] / speed};
         // ==== stationary take-off ==== (user, 2026-12-10: "theres a bug with points calculations ... the issue is with low speed where
         // normally a person would get full points, however in ours there not") SystemReckoning's damped COM velocity (the port's
@@ -271,7 +273,7 @@ public:
                 };
                 char text[128];
                 std::snprintf(text, sizeof text, "SCORE takeoff @tick %d: across-up speed damped %.2f raw %.2f m/s%s", static_cast<int>(module_->tick()),
-                              across(out.damped_com_velocity), across(out.com_velocity), across(out.damped_com_velocity) < 4.f ? " (stationary: x0.2)" : "");
+                              across(out.damped_com_velocity), across(out.com_velocity), across(out.damped_com_velocity) < retail_->tuning.AirLaunchMinGroundSpeedForNonStationary ? " (stationary: x0.2)" : "");
                 append_log(text);
             }
             was_in_air_ = in_air;
@@ -414,8 +416,8 @@ public:
         // take the grade at the reward (same rule as check_air_reward).
         if (out.landing_analyzed && !landing_seen_ && s.hud_points > 0) {
             const bool sk = out.landing_type == 1u && out.landing_side_speed > retail_->tuning.MinSideSpeedForSketchyLanding &&
-                            std::fabs(out.landing_spin) > 0.5f;
-            clean_ = out.landing_type == 0u; sketchy_ = sk;
+                            (retail_->set == PhysicsSet::skate1 || std::fabs(out.landing_spin) > 0.5f);
+            clean_ = out.landing_type == 0u && retail_->set == PhysicsSet::skate3; sketchy_ = sk;
         }
         landing_seen_ = out.landing_analyzed;
         // ScoreHolder::FillPhysOut: (int)sequence + (int)trick, and the line. ==== clean bonus HUD ==== on a tick where the
@@ -518,7 +520,7 @@ public:
                 [this](std::string_view c) { return retail_->tricks.find(c); },
                 [this](int id) { return retail_->catalog.info(id); },
                 [this](std::string_view c) { return trick_label(c); },
-                [this](std::string_view key) { return text(key); }});
+                [this](std::string_view key) { return text(key); }}, retail_->set);
         }
         const auto& r = step.record;
         scoring::ScoreState s{};

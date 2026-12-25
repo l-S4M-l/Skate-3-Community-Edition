@@ -21,6 +21,7 @@ constexpr float kHoldBelow = std::bit_cast<float>(0x3F8020C5u); // 1.001, 0x822F
 constexpr float kHoldAbove = std::bit_cast<float>(0x3F800008u); // 1.000001, 0x822F8958
 constexpr float kLineStokeMultiplier = std::bit_cast<float>(0x3F8147AEu); // 1.01
 constexpr float kMinArcStep = std::bit_cast<float>(0x3BA3D70Au); // 0.005, flt_82099920
+constexpr float kMinArcStepS2 = std::bit_cast<float>(0x3A83126Fu); // Skate 2: 0.001, 0x82108F60
 constexpr float kSketchyAnimScalar = 0.5f;                    // k5_OSideJumpScalar 0x8209975C
 constexpr float kWallRideUpY = std::bit_cast<float>(0x3F266666u); // kDistComToBoard 0x820BB0EC (0.65)
 constexpr float kPumping = std::bit_cast<float>(0x3DCCCCCDu);  // kPedBlendCullThresh 0x820641A8 (0.1)
@@ -247,6 +248,9 @@ struct ModuleImpl {
     const ScorableCatalog& cat;
     const TrickDatabase& db;
     const ScoringTuning& t;
+    // ==== skate 1 / 2 physics ==== whose rules (research/SKATE1_PHYSICS.md and SKATE2_PHYSICS.md, "Scoring"); all false = TU3.
+    // "S1" / "S2" addresses below are the older games' retail images.
+    const bool s1, s2, older;
     FrameInput in;
 
     // ---------------- ScoreHolder (82DA5B98)
@@ -321,10 +325,12 @@ struct ModuleImpl {
 
     // ---------------- OffboardCollector
     Scorable hippy_s{}; bool hippy_jumping = false; int hippy180 = 0; float hippy180_points = 0; std::uint32_t offboard_frames = 0;
+    Tracker hippy_player{}, hippy_board{}; // S2 +128, +208
 
     std::int32_t tick() const { return m.tick_; }
 
-    ModuleImpl(ScoreModule& mod, const ScorableCatalog& c, const TrickDatabase& d, const ScoringTuning& tu) : m(mod), cat(c), db(d), t(tu) {
+    ModuleImpl(ScoreModule& mod, const ScorableCatalog& c, const TrickDatabase& d, const ScoringTuning& tu, PhysicsSet set)
+        : m(mod), cat(c), db(d), t(tu), s1(set == PhysicsSet::skate1), s2(set == PhysicsSet::skate2), older(s1 || s2) {
         grind_arc.distance_graph = &t.GrindLengthScore; grind_arc.time_graph = &t.GrindTimeScore; grind_arc.measure_length = true;
         power_arc.distance_graph = &t.PoweslideDistScore; power_arc.time_graph = &t.PowerslideTimeScore; power_arc.measure_length = true;
         manual_arc.distance_graph = &t.ManualDistScore; manual_arc.time_graph = &t.ManualTimeScore; manual_arc.measure_length = false;
@@ -421,7 +427,7 @@ struct ModuleImpl {
     }
     // AnnounceTrickCancelled 82DA60F0.
     void announce_cancelled(Scorable& s) {
-        if (!s.settings || !scorable_in_range(s.settings->id)) return;
+        if (s1 || !s.settings || !scorable_in_range(s.settings->id)) return; // S1's collectors leave without a word (8279F678, 827A08A8, 827A0F48)
         if (!s.begun) { s.tap = true; s.score = s.score + base_points(s); }
         s.ended = true;
         emit(EventType::trick_cancelled, s.valid_id(), s.score, 0, s.tap, s.name()); // pushed on TricksCancelled (holder +0xCD8)
@@ -456,7 +462,8 @@ struct ModuleImpl {
     // Wipeout (CheckSequence 82DA3840..38A0) / ScoreHolder::OffboardRunout 82DA6408: a pending air reward is lost.
     void lose_air_and_reward(bool& flag) {
         if (!reward_pending) return;
-        air = 0.f; just_landed = false; pending = 0.f; flag = true; landed_ok = false;
+        if (!s1) air = 0.f; // S1 8279E640 drops the last flip only
+        just_landed = false; pending = 0.f; flag = true; landed_ok = false;
         reward_air(kOne);
     }
     // EndSequence 82DA6538.
@@ -539,13 +546,14 @@ struct ModuleImpl {
         bits = in.anim_bits;
         if (bits & 0x03000000u) raw_id = cat.find(in.anim_name);
         filtered_id = raw_id;
-        if (scorable_in_range(raw_id)) {
+        if (!s1 && scorable_in_range(raw_id)) {
             const auto* i = info(raw_id);
             const auto* coll = i ? db.find(i->name) : nullptr;
             if (!coll || !enabled(coll->type)) filtered_id = kInvalidId;
         }
         if ((bits & 0x02000000u) && (raw_id == id::gnd_bsgrab || raw_id == id::gnd_dblgrab || raw_id == id::gnd_fsgrab)) {
-            filtered_id = kInvalidId; bits &= ~0x02000000u;
+            if (!s1 || (bits & 0x01000000u) == 0) filtered_id = kInvalidId; // S1 827A25E0
+            bits &= ~0x02000000u;
         }
     }
     // CheckForHippyFlip 82DAC780: the deck and hips probes straddle an object.
@@ -564,8 +572,9 @@ struct ModuleImpl {
             if (!a.in_state) { a.just_entered = true; a.distance = 0.f; a.time = 0.f; }
             else if (eligible) {
                 const Vec3 d = sub(pos, a.last);
-                const float step = a.measure_length ? vlength(d) : vdot3(d, in.board_velocity_direction);
-                if (step > kMinArcStep) a.distance = prev + step;
+                // S1 827A52D0, S2 823AA390: always the length; S1 has no smallest step, S2 a smaller one
+                const float step = a.measure_length || older ? vlength(d) : vdot3(d, in.board_velocity_direction);
+                if (s1 || step > (s2 ? kMinArcStepS2 : kMinArcStep)) a.distance = prev + step;
                 a.time = kDt + a.time;
             }
             a.last = pos;
@@ -623,7 +632,7 @@ struct ModuleImpl {
         reset_analysis();
         air_s = Scorable{}; air_first = Scorable{};
         air_trick_count = air_frames = tweaked_grab_count = spin180 = num_flips = 0;
-        in_air_scalar = 1.f; recent_scalar = 1.f; recent_set = false;
+        in_air_scalar = 1.f; recent_scalar = 1.f; recent_set = s1; // S1 has no such factor on the air's own points
         from_manual = from_grind = from_stationary = started_switched = started_fakie = false;
         grab_in_air = tweak_in_air = flip_reported = air_locked = false;
         takeoff_deck = in.deck_position; takeoff_altitude = highest = in.deck_position.y; takeoff_normal = global_takeoff_normal;
@@ -681,7 +690,7 @@ struct ModuleImpl {
     }
     float air_update_tricks() { // UpdateTricks 82DA93D8
         const auto* next = info(filtered_id);
-        if (next && next->type == TrickType::grind) next = nullptr;
+        if (!s1 && next && next->type == TrickType::grind) next = nullptr;
         const ScorableId next_id = next ? next->id : kInvalidId;
         if (next_id != air_s.valid_id()) {
             if (next) {
@@ -711,7 +720,7 @@ struct ModuleImpl {
             grab_time = grab_time + kDt;
             const float rate = t.AirGrabTimeScore.evaluate(grab_time);
             air_s.score = fma(air_s.point_rate, rate * kDt, air_s.score);
-        } else if (c == Category::flips && !air_s.had_object) {
+        } else if (!s1 && c == Category::flips && !air_s.had_object) {
             if (hippy_flip()) {
                 const float bonus = static_cast<float>(air_s.base()) * t.HippyFlipBonusScale;
                 air_s.score = fma(air_s.point_scalar, bonus, air_s.score);
@@ -746,12 +755,36 @@ struct ModuleImpl {
         const float angle = std::atan2(std::fabs(sine), cosine);
         return sine >= kZero ? angle : -angle;
     }
-    static void tracker_update(Tracker& tr, const Basis& m) {
+    // The older games' CalculateRotation to the last bit (S1 827A2DF0, S2 82BB67B8: the same code), so a spin crosses its
+    // 180 degree step on the game's own tick.
+    static Vec3 cross_fused(Vec3 a, Vec3 b) { return {nmsub(a.z, b.y, a.y * b.z), nmsub(a.x, b.z, a.z * b.x), nmsub(a.y, b.x, a.x * b.y)}; }
+    static float acos_vmx(float v) { // S1 8224B810, S2 82377D98
+        const float x = std::fabs(v), x3 = (v * v) * x, open = flt(0x3F800001u) - x, e = flt(vmx().reciprocal_sqrt_estimate(word(open)));
+        const float a = fma(fma(fma(flt(0x3E663246u), x, flt(0xBF983F2Fu)), x, flt(0x3FB58485u)), x3, fma(fma(flt(0x400B1889u), x, flt(0xC0D1360Eu)), x, flt(0x40AF6AD8u)));
+        const float b = fma(fma(fma(flt(0xBD6DD42Du), x, flt(0x3F1DD7B6u)), x, flt(0xBFAF4418u)), x3, fma(fma(flt(0xBED65553u), x, flt(0x408980BDu)), x, flt(0xC08F6AD9u)));
+        const float root = fma(e, nmsub(open * 0.5f, e * e, 0.5f), e);
+        return flt(0x3FC90FDBu) - fma(nmsub(x, v, v) * b, root, v * a);
+    }
+    static float calculate_rotation_older(const Tracker& tr, const Basis& m) {
+        const Vec3 axis = tr.last.up, old_ref = tr.last.forward, proj = vnormalize(cross_fused(vnormalize(cross_fused(axis, m.forward)), axis));
+        if (kZero > vdot3(proj, old_ref)) return kZero;
+        const auto unit = [](Vec3 v, float& square) { // S1 82BC5728, S2 8238CE50: one refinement
+            square = vdot3(v, v);
+            const float e = flt(vmx().reciprocal_sqrt_estimate(word(square))), r = fma(e * 0.5f, nmsub(square, e * e, kOne), e);
+            return Vec3{v.x * r, v.y * r, v.z * r};
+        };
+        float qa = 0.f, qb = 0.f;
+        const Vec3 a = unit(proj, qa), b = unit(old_ref, qb);
+        if (!(qa > flt(0x38D1B717u) && qb > flt(0x38D1B717u))) return kZero;
+        const float angle = acos_vmx(std::clamp(vdot3(a, b), -1.f, 1.f));
+        return kZero > vdot3(cross_fused(a, b), axis) ? flt(0x40C90FDBu) - angle : angle;
+    }
+    void tracker_update(Tracker& tr, const Basis& now) const {
         constexpr float kPi = std::bit_cast<float>(0x40490FDBu), kTau = std::bit_cast<float>(0x40C90FDBu); // 0x82060C44, 0x820B411C
-        float d = calculate_rotation(tr, m);
+        float d = older ? calculate_rotation_older(tr, now) : calculate_rotation(tr, now);
         if (d > kPi) d = d - kTau; else if (d < -kPi) d = d + kTau;
         tr.acc = d + tr.acc;
-        tr.last = m;
+        tr.last = now;
     }
     // sub_82D2CDC0: orthonormal frame from the reckoning up and the board Z (INFERRED from the Skate 2 port).
     Basis board_on_up() const {
@@ -769,7 +802,7 @@ struct ModuleImpl {
             } else { board_tracker.reset(in.board); tracker_update(player_tracker, in.player); }
         } else if (both) {
             tracker_update(player_tracker, in.player);
-            tracker_update(board_tracker, board_on_up());
+            tracker_update(board_tracker, older ? in.board : board_on_up()); // S1 8279F968, S2 82BB3620: the deck as it is
         } else {
             tracker_update(player_tracker, in.player);
             banked_spin = fma(player_tracker.acc, kDegrees, banked_spin);
@@ -791,10 +824,11 @@ struct ModuleImpl {
     }
     float air_update_flip() { // UpdateFlipMetric 82DA8EB8
         if (in.flipping) {
-            if (air_s.begun && category(air_s.valid_id()) == Category::grabs) num_flips = in.front_flipping ? 1 : -1;
+            if (air_s.begun && category(air_s.valid_id()) == Category::grabs && (!s1 || kZero > in.player.up.y)) num_flips = in.front_flipping ? 1 : -1;
             flip_reported = true;
         }
-        p_flip = ((in_air_scalar * recent_scalar) * t.AirPointsPerFlip) * static_cast<float>(std::abs(num_flips));
+        const float flips = static_cast<float>(std::abs(num_flips));
+        p_flip = s1 ? (t.AirPointsPerFlip * flips) * in_air_scalar : ((in_air_scalar * recent_scalar) * t.AirPointsPerFlip) * flips;
         if (!held) trick = p_flip + trick;
         return p_flip;
     }
@@ -824,7 +858,7 @@ struct ModuleImpl {
             const float trajectory = air_update_trajectory();
             const float spin = air_update_spin() + trajectory;
             const float flip = air_update_flip() + spin;
-            const float gap = air_update_gaps();
+            const float gap = s1 ? 0.f : air_update_gaps(); // S1 has no gaps and nothing to jump over
             if (!held) trick = gap + trick;
             (void)flip;
         }
@@ -838,7 +872,7 @@ struct ModuleImpl {
         if (score) {
             air_end_current();
             air_s = Scorable{};
-            const std::uint8_t crossed = static_cast<std::uint8_t>(accumulated.groups & ~initial.groups & ~in.entities_under);
+            const std::uint8_t crossed = s1 ? std::uint8_t{0} : static_cast<std::uint8_t>(accumulated.groups & ~initial.groups & ~in.entities_under);
             float bonus = 1.f;
             static constexpr int order[4] = {1, 0, 2, 3};
             for (int g : order)
@@ -855,14 +889,16 @@ struct ModuleImpl {
             for (int g : order)
                 if ((g != 2 || in.score_over_skaters) && (crossed & (1u << g))) {
                     const float points = t.OverEntityPoints[static_cast<std::size_t>(g)];
-                    const float reward = ((points * in_air_scalar) * recent_scalar) * bonus;
+                    const float reward = s2 ? ((in_air_scalar * recent_scalar) * points) * bonus : ((points * in_air_scalar) * recent_scalar) * bonus;
                     end_air_trick(id::air_metric, reward);
                     emit(EventType::entity_cleared, id::air_metric, reward, static_cast<float>(g));
                 }
-            for (std::size_t i = 0; i < 4; ++i) gap_update(gaps[i], landing, false, i != 0 || !landing.grass);
-            const float g = gap_score();
-            if (g > 0.f) emit(EventType::gap, id::air_metric, g);
-            end_air_trick(id::air_metric, g);
+            if (!s1) {
+                for (std::size_t i = 0; i < 4; ++i) gap_update(gaps[i], landing, false, i != 0 || !landing.grass);
+                const float g = gap_score();
+                if (g > 0.f) emit(EventType::gap, id::air_metric, g);
+                end_air_trick(id::air_metric, g);
+            }
         } else {
             for (auto& gap : gaps) gap_update(gap, landing, false, false);
             if (air_s.valid_id() != kInvalidId) announce_cancelled(air_s);
@@ -893,12 +929,12 @@ struct ModuleImpl {
         const auto id = grind_s.valid_id();
         if (id == kInvalidId) return;
         announce_ending(grind_s);
-        end_trick_generic(id); // EndTrickGeneric only: the grind's own base points are not banked
+        if (!s1) end_trick_generic(id); // EndTrickGeneric only: the grind's own base points are not banked (S1 827A0998: not even that)
         grind_s = Scorable{};
     }
     void grind_update() { // Update2_TrickAnalysis 82DA9D68
         ScorableId id = in.grind_id;
-        if (id != filtered_id && info(filtered_id) && info(filtered_id)->type == TrickType::grind) {
+        if (!s1 && id != filtered_id && info(filtered_id) && info(filtered_id)->type == TrickType::grind) {
             const auto* coll = db.find(info(filtered_id)->name);
             if (coll && coll->grind_grab) id = filtered_id; // grind grab (scoring_trick byte +0x94)
         }
@@ -972,13 +1008,16 @@ struct ModuleImpl {
     }
     float ground_update_manual() { // UpdateManual 82DAA8E0: no speed condition in TU3
         bool active = (bits & 0x0C000000u) != 0 && enabled(TrickType::manual);
+        if (s1) manual_revert_count = 0; // S1 does not count reverts out of a manual
         if (active && in.reverting) { active = false; ++manual_revert_count; }
         else {
             if (!seq_in) manual_revert_count = 0;
             if (active && manual_revert_count > 6) active = false;
         }
         const bool announced = manual_s.valid_id() != kInvalidId && manual_s.begun;
-        const bool eligible = active && announced;
+        const bool fast = !s1 || in.deck_speed > t.ManualMinSpeed; // S1 827A1570
+        const bool eligible = active && announced && fast;
+        if (active && !fast && !announced && !seq_in) active = false;
         if (!in.manuals_are_connectors && manual_arc.in_state && active && announced && seq_count > 0 && ground_total < 0.0001f &&
             !reverting && (bits & 0x01000000u) == 0)
             active = false;
@@ -1006,7 +1045,7 @@ struct ModuleImpl {
         } else if (!active && reverting) {
             const auto rid = revert_s.valid_id();
             announce_ending(revert_s);
-            score = revert_s.score;
+            score = s1 ? t.RevertPoints : revert_s.score; // S1 827A1938
             end_trick(rid, score);
             revert_s = Scorable{}; recent_anim_revert = 0;
         }
@@ -1081,11 +1120,12 @@ struct ModuleImpl {
         bool frames = was_in && frames_on_ground < 3u;
         if (wheels) {
             if (in.manuals_are_connectors) { if (manual_revert_count > 6) wheels = false; }
-            else if (seq_count > 0) { wheels = false; frames = was_in && frames_on_ground < 8u; }
+            else if (seq_count > 0) { wheels = false; if (!s1) frames = was_in && frames_on_ground < 8u; }
         }
         return ground_total > 0.f || reverting || (was_in && (bits & 0x30000000u) != 0) || (bits & 0x01000000u) != 0 ||
                (grab_s.valid_id() != kInvalidId && grab_s.begun) || power_s.valid_id() != kInvalidId || wheels || frames ||
-               (was_in && (in.pumping_acceleration > kPumping || kWallRideUpY > in.deck_up_y));
+               // S1 827A1EE0: a deck on its side counts only where the running challenge says so, and CE has none that does (INFERRED)
+               (was_in && (in.pumping_acceleration > kPumping || (!s1 && kWallRideUpY > in.deck_up_y)));
     }
 
     // ================================================================ Handplant collector
@@ -1137,18 +1177,26 @@ struct ModuleImpl {
     void offboard_reset() { reset_analysis(); hippy_s = Scorable{}; hippy_jumping = false; hippy180 = 0; hippy180_points = 0.f; offboard_frames = 0; }
     bool offboard_worthy() const { return hippy_s.valid_id() != kInvalidId && hippy_s.begun; } // 82DAC1F8
     float hippy_point_scalar() const { // 82DABE98: a fifth unless the system moves faster than 4 m/s across its up
+        if (older) return kOne; // S2 82BB5CE8
         const Vec3 v = in.damped_com_velocity, u = in.system_up;
         const float along = vdot3(v, u) / vdot3(u, u);
         const Vec3 across{v.x - u.x * along, v.y - u.y * along, v.z - u.z * along};
         return 16.f > vdot3(across, across) ? kHippyStartScalar : kOne;
+    }
+    int hippy_half_turns() { // S2 82BB5DD8: how far the skater has turned against the board since the jump
+        tracker_update(hippy_player, in.player); tracker_update(hippy_board, in.board);
+        const float turn = fma(hippy_player.acc, kDegrees, -(hippy_board.acc * kDegrees)); // fmsubs
+        const int count = fctiwz((std::fabs(turn) + 80.f) * kInv180);
+        return kZero > turn ? -count : count;
     }
     void offboard_update() { // UpdateHippyJumps 82DABFB0
         bool active = filtered_id == id::hippyjump && enabled(TrickType::hippyjump);
         if (!active && hippy_jumping && in.physical_state == 503u) active = true;
         if (active) {
             if (hippy_jumping) {
-                hippy180 = in.landing_half_turns;
-                const float points = t.AirPlayerSpin.evaluate(std::fabs(static_cast<float>(hippy180) * 180.f)) * 0.5f;
+                hippy180 = older ? hippy_half_turns() : in.landing_half_turns;
+                const float spin = t.AirPlayerSpin.evaluate(std::fabs(static_cast<float>(hippy180) * 180.f));
+                const float points = older ? spin : spin * 0.5f;
                 const float change = points - hippy180_points;
                 hippy180_points = points;
                 if (change > 0.f) hippy_s.score = fma(hippy_s.point_scalar, change, hippy_s.score);
@@ -1157,6 +1205,7 @@ struct ModuleImpl {
                 start_scorable(in.anim_name, filtered_id, hippy_point_scalar(), hippy_s, static_cast<std::uint32_t>(tick()), 0.f);
                 attempt_beginning(hippy_s);
                 hippy180_points = 0.f; hippy180 = 0;
+                hippy_player.reset(in.player); hippy_board.reset(in.board);
             }
         } else if (hippy_jumping) { announce_cancelled(hippy_s); hippy_s = Scorable{}; }
         hippy_jumping = active;
@@ -1208,9 +1257,9 @@ struct ModuleImpl {
         if (in.requested_teleport) return CollectorState::wipeout;
         using F = FilteredState;
         F f = in.filtered;
-        if (((f == F::ground && in.wheels_in_contact > 0) || f == F::grind || f == F::offboard) && !has_been_on_ground) has_been_on_ground = true;
+        if (((f == F::ground && in.wheels_in_contact > 0) || f == F::grind || (f == F::offboard && !s1)) && !has_been_on_ground) has_been_on_ground = true;
         if (!has_been_on_ground && f != F::wipeout) return CollectorState::teleport;
-        if (in.physical_state == 600u && (f == F::air || f == F::ground))
+        if (!s1 && in.physical_state == 600u && (f == F::air || f == F::ground))
             return enabled(TrickType::handplant) ? CollectorState::handplant : CollectorState::invalid;
         const auto anim_category = category(cat.find(in.anim_name)); // GetCurrentScorableCategory 82DA3D58
         if (f == F::air && kind == CollectorState::ground && anim_category == Category::ground) f = F::ground;
@@ -1218,7 +1267,7 @@ struct ModuleImpl {
         switch (f) {
         case F::ground: return CollectorState::ground;
         case F::air: return enabled(TrickType::air) ? CollectorState::air : CollectorState::invalid;
-        case F::grind: return enabled(TrickType::grind) && !in.grind_scoring_blocked ? CollectorState::grind : CollectorState::invalid;
+        case F::grind: return enabled(TrickType::grind) && (older || !in.grind_scoring_blocked) ? CollectorState::grind : CollectorState::invalid;
         case F::wipeout: return CollectorState::wipeout;
         case F::teleport: return CollectorState::teleport;
         case F::offboard: case F::offboard_air: return CollectorState::offboard;
@@ -1235,11 +1284,12 @@ struct ModuleImpl {
         just_entered_wipeout = next == CollectorState::wipeout;
         // Scoring2 +0x3930 (82DA4090): entering the wipeout collector while the old one was sequence worthy.
         m.state_.hud.wipeout_in_sequence = just_entered_wipeout && worthy(seq_in);
-        const bool score = !(next == CollectorState::wipeout || next == CollectorState::teleport || next == CollectorState::offboard);
+        const bool score = s1 ? next == CollectorState::ground || next == CollectorState::air || next == CollectorState::grind // S1 827A3D58
+                              : !(next == CollectorState::wipeout || next == CollectorState::teleport || next == CollectorState::offboard);
         exit_collector(score);
         kind = next;
         enter_collector(next);
-        if (next == CollectorState::offboard) {
+        if (next == CollectorState::offboard && !s1) {
             if (running_out) lose_air_and_reward(ran_out); // ScoreHolder::OffboardRunout 82DA6408
             else if (reward_pending) {
                 if (!just_landed) { air = 0.f; pending = 0.f; went_offboard = true; landed_ok = false; }
@@ -1264,7 +1314,7 @@ struct ModuleImpl {
         case CollectorState::air: return t.AirLineCountdown;
         case CollectorState::grind: return t.GrindLineCountdown;
         case CollectorState::handplant: return t.HandplantLineCountdown;
-        case CollectorState::offboard: return offboard_worthy() ? t.GroundTrickLineCountdown : t.OffboardLineCountdown;
+        case CollectorState::offboard: return s1 ? kOne : offboard_worthy() ? t.GroundTrickLineCountdown : t.OffboardLineCountdown;
         default: return kOne;
         }
     }
@@ -1274,7 +1324,7 @@ struct ModuleImpl {
         case CollectorState::air: return t.AirMomentumCountdown;
         case CollectorState::grind: return t.GrindMomentumCountdown;
         case CollectorState::handplant: return t.HandplantMomentumCountdown;
-        case CollectorState::offboard: return offboard_worthy() ? t.GroundTrickMomentumCountdown : t.OffboardMomentumCountdown;
+        case CollectorState::offboard: return s1 ? kOne : offboard_worthy() ? t.GroundTrickMomentumCountdown : t.OffboardMomentumCountdown;
         default: return kOne;
         }
     }
@@ -1307,7 +1357,7 @@ struct ModuleImpl {
         if (fk) f = t.AirToFakieBonusScale * f;
         if (grind_now) f = t.AirToGrindBonusScale * f;
         if (manual_now) f = t.AirToManualBonusScale * f;
-        if (sketchy) f = t.AirToSketchyLandingPointScale * f;
+        if (sketchy && !s1) f = t.AirToSketchyLandingPointScale * f; // S1 827A3508: a sketchy landing costs nothing
         if (clean) f = t.AirToCleanLandingPointScale * f;
         reward_air(f);
     }
@@ -1315,9 +1365,9 @@ struct ModuleImpl {
         if (!reward_pending) return;
         if (in.landing_analyzed) {
             bool c = false, s = false;
-            if (in.landing_result == 0) c = true;
+            if (in.landing_result == 0) c = !older; // a clean landing is Skate 3's
             else if (in.landing_result == 1)
-                s = !(in.landing_side_speed <= t.MinSideSpeedForSketchyLanding || std::fabs(in.landing_anim_scalar) <= kSketchyAnimScalar);
+                s = !(in.landing_side_speed <= t.MinSideSpeedForSketchyLanding || (!s1 && std::fabs(in.landing_anim_scalar) <= kSketchyAnimScalar)); // S1 8279E750
             clean = c; just_landed = true; landed_ok = true; sketchy = s;
         }
         if (reward_frames == 0) { reward_air_sequence(); return; }
@@ -1341,7 +1391,7 @@ struct ModuleImpl {
             if (!worthy_now) sequence_end();
             else if (reset_sequence) { sequence_end(); seq_begun = true; seq_start_tick = tick(); }
         } else if (worthy_now) { seq_begun = true; seq_start_tick = tick(); }
-        else sequence_reset();
+        else if (!s1) sequence_reset(); // S1 8279D680: a trick that ended before the sequence stays in its list
         seq_in = worthy_now;
         if (seq_begun) emit(EventType::sequence_began);
         if (seq_completed) {
@@ -1378,7 +1428,7 @@ struct ModuleImpl {
 
     // ================================================================ CheckLine 82DA3B38
     void check_line() {
-        if (just_entered_wipeout || running_out || line_timer.just_zero || in.retrieving_board) {
+        if (just_entered_wipeout || running_out || line_timer.just_zero || (in.retrieving_board && !s1)) {
             emit(EventType::line_finished, kInvalidId, line);
             const float old = multiplier;
             line_timer = {}; multiplier = kOne;
@@ -1387,7 +1437,7 @@ struct ModuleImpl {
             if (old != multiplier) emit(EventType::multiplier_changed, kInvalidId, multiplier, old);
         } else if (line_timer.points / t.LineTimerPointsPerSecond <= kZero) {
             session = session + line; line = 0.f;
-            if (!seq_in) line_hist.fill(0);
+            if (!seq_in || s1) line_hist.fill(0); // S1 827A3A38: with no line running a repeat costs nothing
         }
     }
 
@@ -1405,6 +1455,8 @@ struct ModuleImpl {
     void step(const FrameInput& frame) {
         m.events_.clear();
         in = frame;
+        if (older) in.air_locked = false; // neither older game holds the score in the air
+        if (s1) { in.trick_type_enabled.fill(true); in.requested_runout = in.running_out = false; } // Skate 1 knows neither
         if (in.reset) reset(); // ScoreModule::Reset keeps the session score (ScoreHolder::Reset 82DA5C78)
         { // ==== online ==== Scoring2 pulses start cleared; the challenge's pattern input (DigestExternalInput)
             auto& o = m.state_.online;
@@ -1533,8 +1585,8 @@ struct ModuleImpl {
     }
 };
 
-ScoreModule::ScoreModule(const ScorableCatalog& catalog, const TrickDatabase& db, const ScoringTuning& tuning)
-    : impl_(std::make_unique<ModuleImpl>(*this, catalog, db, tuning)) {}
+ScoreModule::ScoreModule(const ScorableCatalog& catalog, const TrickDatabase& db, const ScoringTuning& tuning, PhysicsSet set)
+    : impl_(std::make_unique<ModuleImpl>(*this, catalog, db, tuning, set)) {}
 ScoreModule::~ScoreModule() = default;
 void ScoreModule::reset() { impl_->reset(); impl_->session = 0.f; tick_ = 0; events_.clear(); state_ = {}; }
 void ScoreModule::step(const FrameInput& in) { impl_->step(in); }
