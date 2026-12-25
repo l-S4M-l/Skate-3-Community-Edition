@@ -35,6 +35,8 @@ FACE AND HAND TATTOOS IN EDIT SKATER (2026-12-25, branch `claude/face-hand-tatto
 - Fixed with it: deleting a picture in Custom Logos left its other tattoos on the skater. Every skater's shader is cheaper: two host rows are
   only asked for where they can be (skin and clothes 2 to 37 % faster than before on an RTX 3070, hair 5 to 10 % slower, synthetic; the same
   picture bit for bit).
+- Fixed on the same branch (ac11a53a, the user started it from a card): Lower Body Tattoo lost the colour picked for the pants, for good. All
+  targets without warnings, ctest 278 / 278 (ink_menu has every way out), and seen in the game: green pants, a leg, B, Finish: still green.
 - Checked: Release, all targets, no warnings; ctest 278 / 278 (new: cas_surface_tattoo, ink_menu, ink_live); v.0.5.1's, v.0.5.0's and
   v.0.4.1's own look check, parser and skater builder with 1 and 16 lines: the same skater; skaters without these tattoos as before.
 - Seen in hidden runs, validation clean, on 355a5536 (before the finer charts, the shaped face and the shine): two local clients (a change is
@@ -49,10 +51,10 @@ FACE AND HAND TATTOOS IN EDIT SKATER (2026-12-25, branch `claude/face-hand-tatto
   was off (as the shirt already did).
 - Open: a small tattoo on a Skate 1 finger is a smudge; a huge one across the nose leaves a scrap of colour at the eye's inner corner; black
   ink on a very dark, sunlit forehead is still greyer than on an arm.
-- Open, older: Lower Body Tattoo loses the pants' colour; the Skate 1 body shows no arm tattoos; a demo's missing picture stays missing until
+- Open, older: the Skate 1 body shows no arm tattoos; a demo's missing picture stays missing until
   its cached skater is deleted; many own pictures online arrive slowly.
 - Play it: `.TESTING_BUILDS\face-hand-tattoos.bat` in the main checkout (own profile, offline).
-- State: ready, not pushed (the user has not said so). Last code commit f6b3e7bb; the user has not tried it yet.
+- State: ready, not pushed (the user has not said so). Last code commit ac11a53a; the user has not tried it yet.
 
 MARQUEE ITEMS OF SKATE 2 AND SKATE 1 IN EDIT SKATER (2026-12-24, branch `claude/marquee-s1-s2-8cdaf8` from main 2a1ab563, worktree
   marquee-s1-s2-8cdaf8, side session; user: "with the skate 2 skate 2 dlc and the skate 1 stuff could u also port there marquee items
