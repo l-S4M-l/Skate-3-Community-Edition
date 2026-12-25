@@ -22,6 +22,16 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 1 PHYSICS: SKATE 1'S OWN CAMERA, AND NOBODY GETS OFF THE BOARD THERE; NOT RUN YET (2026-12-25, branch `s12-skate1`, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-s12-skate1`; user: "when i say like physics i mean off board and camera not just like how the game works"; the coordinating session merges)
+- `tools/deck_viewer/skate1_camera.*` (69d23e87) is Skate 1's whole riding camera; shots, graph, shake and numbers are read from the player's own disc image at the map's load. The switch in
+  `main.cpp` (ac9cefac): Skate 1 set and Camera Angle Low. High, the Realistic Mod's camera values and every other set keep Skate 3's camera as it was.
+- On the Skate 1 set nobody leaves the board: buttons, clips and falls were closed already; an arrival on foot (map location, mark, mission, plugin) now arrives on the board.
+- Proof, the 20 differences (rows 107 to 126) and what is left out: `research/SKATE1_PHYSICS.md` sections 3 and 8. 48,000 camera steps beside Skate 1's machine code: 22 differ, by rounding.
+- Checked: `skate1_camera_tests` and `set_graphs_tests` (with the disc image) pass, compiled alone; `main.cpp` passes the compiler's check; the camera starts from the disc image.
+- NOT checked: no CMake build (the new target `skate3_skate1_camera_tests` was never configured), no ctest, no stock gate, no game run. The log must say `Camera: Skate 1's own`; with
+  `--camera-trace 30` the lines begin with `CAMERA1` and name the shot and the graph's state.
+- State: committed on `s12-skate1`, not merged, not pushed.
 SKATE 2 PHYSICS: THE SKATER LEANED INTO WALLS TOO LATE; CORRECTED, NOT BUILT (2026-12-24, branch `s12-skate2`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; user: "add skate 1 and 2 phyics make no mistakes"; the coordinating session merges)
 - Cause of the higher quarter pipe (1.53 against the port's 1.43 m): not the pump. How far the body is from the board was turned with the board, Skate 2 turns it with the
