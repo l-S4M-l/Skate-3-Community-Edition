@@ -552,11 +552,12 @@ multiplier, line, names). The older scorer and its data class `scoring_general` 
 Feed 82652470, names 824728F8 (`RefreshTrickDisplay`), nollie test 82472860, update 824725B0 (as Skate 3's). Read, not run.
 
 - The name is the trick that began, else the one it became. A trick called off is not named.
-- A spin stands behind the trick ("BS Grab 180"); in Skate 3 the first spin of a sequence opens an entry of its own. Without a trick it has one here too.
+- A spin stands behind the trick ("BS GRAB 180"); in Skate 3 the first spin of a sequence opens an entry of its own. Without a trick it has one here too.
 - FS or BS of such a spin goes by its side and by switch, not by whether he rides goofy.
-- A Cab goes by how he rides now, not at the start of the trick, and only behind a trick's name: "BS Grab FS CAB 360"; one half turn is a HALF-CAB without a number.
+- A Cab goes by how he rides now, not at the start of the trick, and only behind a trick's name: "BS GRAB FS CAB 360"; one half turn is a HALF-CAB without a number.
 - Spins stand behind air, flip and grab tricks (not the coffin). No Miracle Whip. BACKFLIP, FRONTFLIP, HALF-CAB and CAB are words in its code, in capitals.
-- OPEN: the tricks' own names are Skate 3's texts (the same keys). Whether Skate 1's language file words some differently was not compared.
+- The words: `data/big/english.big` (its Global, FrontEnd and InGame files) against Skate 3's language file. All 127 tricks with a text have Skate 3's key and Skate 3's words, in
+  capitals ("KICKFLIP"). One differs: a spin without a trick is "FS SPIN 360", in Skate 3 "FS 360". CE takes Skate 3's text, adds the word and writes the name in capitals.
 
 ### Numbers that differ (from the user's own copies, read at run time)
 

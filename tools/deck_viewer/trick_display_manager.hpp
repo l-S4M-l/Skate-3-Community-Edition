@@ -167,8 +167,7 @@ private:
         std::string base;
         bool accepts_spin = false, cab = false, flip_label = true;
         const bool regular = regular_ || older_;         // the older games' spin names do not ask whether you ride goofy
-        const char* const end = s1_ ? "" : " ";          // S1 "#%s %d" / "#%s", its words in the code instead of the language file
-        const auto word = [&](const char* s1_text, const char* key) { return s1_ ? std::string(s1_text) : text(key); };
+        const char* const end = s1_ ? "" : " ";          // S1 "#%s %d" / "#%s"
         const scoring::TrickSettings* settings = current_.empty() || !lookup_.trick ? nullptr : lookup_.trick(current_);
         if (current_.empty()) { // no trick: "Air", or the spin itself
             if (spins_ != 0) {
@@ -183,6 +182,7 @@ private:
                 else key = spins_ < 0 ? (regular ? "ID_TRICK_AIR_BS_SPIN" : "ID_TRICK_AIR_FS_SPIN")
                                       : (regular ? "ID_TRICK_AIR_FS_SPIN" : "ID_TRICK_AIR_BS_SPIN");
                 base = text(key);
+                if (older_) base += " Spin"; // both older games' language files: "FS Spin", Skate 3's "FS"
             } else base = text("ID_TRICK_AIR");
         } else {
             if (settings) {
@@ -204,8 +204,8 @@ private:
                 else if (fakie_ && !switch_) { special_nollie_ = true; switch_ = true; fakie_ = false; base = label(variant); }
             }
             if (accepts_spin && (older_ ? fakie_ : allow_cab_) && !nollie(special_nollie_ ? variant_id : id)) {
-                if (magnitude == 1) { base += " "; cab = true; base += spins_ > 0 ? word("FS HALF-CAB", "ID_TRICK_AUTHENTIC_FS_HALFCAB") : word("BS HALF-CAB", "ID_TRICK_AUTHENTIC_BS_HALFCAB"); }
-                else if (magnitude >= 2) { base += " "; cab = true; base += spins_ > 0 ? word("FS CAB", "ID_TRICK_AUTHENTIC_FS_CAB") : word("BS CAB", "ID_TRICK_AUTHENTIC_BS_CAB"); }
+                if (magnitude == 1) { base += " "; cab = true; base += spins_ > 0 ? text("ID_TRICK_AUTHENTIC_FS_HALFCAB") : text("ID_TRICK_AUTHENTIC_BS_HALFCAB"); }
+                else if (magnitude >= 2) { base += " "; cab = true; base += spins_ > 0 ? text("ID_TRICK_AUTHENTIC_FS_CAB") : text("ID_TRICK_AUTHENTIC_BS_CAB"); }
             }
         }
         // "#%s %d " with |spins| x 180 when spinning and the trick accepts a spin (a half-cab shows no number), else "#%s ".
@@ -215,9 +215,12 @@ private:
             name_ = number ? base + " " + std::to_string(magnitude * 180) + end : base + end;
         } else name_ = base + end;
         if (flip_label) {
-            if (flips_ < 0) name_ += word(" BACKFLIP", "ID_TRICK_AIR_METRICS_BACKFLIP");
-            else if (flips_ > 0) name_ += word(" FRONTFLIP", "ID_TRICK_AIR_METRICS_FRONTFLIP");
+            if (s1_ && flips_ != 0) name_ += " ";
+            if (flips_ < 0) name_ += text("ID_TRICK_AIR_METRICS_BACKFLIP");
+            else if (flips_ > 0) name_ += text("ID_TRICK_AIR_METRICS_FRONTFLIP");
         }
+        // Every word in Skate 1's language file and code is in capitals; the words themselves are Skate 3's.
+        if (s1_) for (char& c : name_) if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
         if (name_.size() > kNameLimit) name_.resize(kNameLimit); // Snprintf / StringCat into the 128-byte +0x1C buffer
         Output out;
         (is_new_ ? out.new_trick : out.modified_trick) = true; // CallFunction(+0x9D ? 1 : 2)

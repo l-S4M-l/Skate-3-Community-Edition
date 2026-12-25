@@ -397,7 +397,8 @@ Numbers: only the two landing factors, `GrindLengthScore` (Skate 1's) and the tr
 
 Feed 82348168, names 8251CB10, end of a sequence 8231C378. Read, not run. As in Skate 1 (its section 8): the trick that began or what it became; a spin behind the trick instead of an entry of its own;
 FS and BS without asking for goofy; a Cab by how he rides now; no Miracle Whip. The words come from the language file, as in Skate 3, and spins stand behind the same kinds of trick as there.
-OPEN: the tricks' own names are Skate 3's texts; Skate 2's language file was not found.
+The words were compared too: Skate 2's language file (in `data/big/miscboot.big`, Global) has Skate 3's key and Skate 3's words for all 230 tricks with a text. One differs: a spin
+without a trick is "FS Spin 360", in Skate 3 "FS 360".
 
 ### The same (read function by function, but for the rows above)
 
