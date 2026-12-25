@@ -114,7 +114,7 @@ int main(int argc, char** argv) {
             const int first = g.host.shown() + 1;
             // the user's own A, a push: 0, 21, 24, 25, 30 and 37 updates after the screen came up (their demos): it stays up
             bool stays = true;
-            for (int i = 0; i < tw::kReadyGuardUpdates; ++i) {
+            for (int i = 0; i < 45; ++i) { // (0.75 s; not tweaks::kReadyGuardUpdates: a shorter guard has to fail here)
                 if (i == 0 || i == 21 || i == 24 || i == 25 || i == 30 || i == 37) stays = stays && !g.press_a() && g.host.ready_held();
                 g.tick();
             }
@@ -132,7 +132,7 @@ int main(int argc, char** argv) {
                 expect_screen(g, first, tag + "the ready screen after the round reset ");
                 check(g.host.ready_takes_a(), tag + "after a reset A counts at once");
                 for (int i = 0; i < wait; ++i) g.tick();
-                check(g.host.ready_held(), tag + "the reset run waits for A");
+                check(g.host.ready_held() && g.host.fast_resetting(), tag + "the reset run waits for A, its setup too");
                 g.answer();
                 const int again = g.ticks_to_run();
                 check(again > 0 && (countdown ? again >= 150 : again <= 75), tag + "A starts the reset run (" + std::to_string(again) + " updates)");

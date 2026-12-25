@@ -644,6 +644,7 @@ stops its ticks at each and the frame applies it in place of the pad:
 | --- | --- |
 | `party_start` | the party is made (presented frame 30, its data read in the background): a playback makes it on that tick, waiting for its data |
 | `party_ready skip/a` | a ready screen answered (Press A to Start off, or A) |
+| `party_ready_1up 0/1` | Press A to Start switched while the party runs: the 1-Up screens from the next run on (2026-12-25) |
 | `party_skip_nis` | A skipped a cutscene |
 | `party_reset` | Better Party Play's LB + Up |
 | `party_restart_challenge`, `party_end_challenge` | the pause rows |
