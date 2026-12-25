@@ -138,7 +138,7 @@ constexpr Decision kDecisions[]{
     {S2, no, "physics_bodyspin", "Hash_D7C6855B7814D048", Take::keep, nullptr, "EasyBodySpins' curve, and that is off"},
     {S2, no, "physics_footplantmanager", "Hash_8EFBEFBEA4F7E70E", Take::keep, nullptr, kNotRead},
     {S2, no, "physics_skatecontroller", "Hash_5DD7F2ABBCFD9C78", Take::keep, nullptr, kNotRead},
-    {S2, no, "physics_biped", "*", Take::keep, nullptr, "OPEN: walking, Skate 2 has no such class"},
+    {S2, no, "physics_biped", "*", Take::keep, nullptr, "Skate 3's walking code, not used on this set (skate2_offboard_*.hpp); Skate 2 has no such class"},
     {S2, no, "physics_state_offboard", "TurnVsStickAngle", Take::keep, nullptr, "Skate 3's walking code, not used on this set (skate2_offboard_*.hpp); Skate 2 has no such number"},
     {S2, no, "physics_state_offboard", "Hash_DF759B46440F16E9", Take::keep, nullptr, "Skate 3's walking code, not used on this set (skate2_offboard_*.hpp); Skate 2 has no such number"},
     {S2, no, "physics_state_offboard_air", "Hash_AB0D9EAEBFC584E9", Take::keep, nullptr, "Skate 3's walking code, not used on this set (skate2_offboard_*.hpp); Skate 2 has no such number"},
