@@ -11,6 +11,7 @@
 #include <bit>
 #include <cstdio>
 #include <string>
+#include <utility>
 
 using namespace skate3;
 using namespace skate3::anim;
@@ -38,6 +39,7 @@ struct OnFoot {
     std::size_t hips{};
     std::uint32_t state = 100;
     float in_state{}, toggle{}, stick_time{};
+    bool jump{}; // the button
     std::array<float, 2> stick{}; // the left one: right, up
     input::WalkCurves sticks;
     V4 middle{}, velocity{};
@@ -90,6 +92,11 @@ struct OnFoot {
         w.steps.edges = [](const V4&, const V4&) { return std::vector<std::array<V4, 2>>{}; };
         w.room.line = [](const V4&, const V4&, float) { return std::optional<V4>{}; };
         w.room.path = [](const V4&, const V4&, float) { return std::optional<V4>({0.f, 1.f, 0.f, 0.f}); };
+        w.line = [](const V4& from, const V4& to, float) { // only what comes from above meets this ground
+            std::optional<trajectory::SurfaceHit> hit;
+            if (from[1] > ground(from[2]) && to[1] < ground(to[2])) hit = trajectory::SurfaceHit{{to[0], ground(to[2]), to[2], 0.f}, {0.f, 1.f, 0.f, 0.f}};
+            return hit;
+        };
         return w;
     }
     std::string motion_state() const {
@@ -106,6 +113,8 @@ struct OnFoot {
         using namespace viewer::reference;
         const bool off = state >= 500;
         auto& m = skater.motion;
+        const std::uint32_t shown = state == 503 ? 502 : state; // 503 calls itself 502 (its GetType)
+        owner.place.tick();
         owner.seen.root = roots.animation_to_world;
         owner.seen.velocity = velocity;
         owner.seen.empty_hands = false;
@@ -126,13 +135,13 @@ struct OnFoot {
         m.prelanding_physical.emplace();
         m.air_leg_physical.emplace();
         skater.action.physical_conditions.emplace();
-        skater.action.physical_conditions->state = state;
+        skater.action.physical_conditions->state = shown;
         m.gameplay_conditions.emplace();
-        m.gameplay_conditions->state = state;
+        m.gameplay_conditions->state = shown;
         m.gameplay_conditions->wheel_contact = !off;
         m.gameplay_conditions->time_to_skitch = 1000.f;
         m.gameplay_conditions->skate2_walking = state == 504;
-        m.gameplay_conditions->offboard_time_to_land = owner.state == 502 ? owner.air.now.time_to_land : 0.f;
+        m.gameplay_conditions->offboard_time_to_land = owner.state == 502 ? owner.air.now.time_to_land : owner.state == 503 ? owner.jump.left : 0.f;
         skater.action.gameplay_conditions = m.gameplay_conditions;
         m.native_physical.emplace();
         m.bump_acceleration = std::array<float, 4>{};
@@ -142,7 +151,7 @@ struct OnFoot {
         m.grind_conditions.emplace();
         m.riding_conditions.emplace();
         m.riding_conditions->com_velocity = velocity;
-        const std::uint32_t category = state == 502 && !owner.air.stands_after() ? 7u : off ? 6u : 1u;
+        const std::uint32_t category = shown == 502 && !(state == 503 ? owner.jump.landed : owner.air.stands_after()) ? 7u : off ? 6u : 1u;
         AnimationPhysical physical{};
         physical.conditions.speeds.emplace();
         physical.conditions.speeds->speed = physical.conditions.speeds->forward_speed = length(velocity);
@@ -162,6 +171,9 @@ struct OnFoot {
             intents.insert("NewToggleOffBoardState", 1.f);
             intents.insert("ToggleOffBoardState", 1.f);
         }
+        if (std::exchange(jump, false)) intents.insert("OB_Jump", 1.f);
+        intents.insert("OB_ObjectMvZ", stick[1]);
+        intents.insert("OB_ObjectMvX", stick[0]);
         std::array<std::uint32_t, 26> words{};
         words[7] = std::bit_cast<std::uint32_t>(stick[0]);
         words[8] = std::bit_cast<std::uint32_t>(stick[1]);
@@ -176,8 +188,8 @@ struct OnFoot {
         Frame root = frame(0);
         owner.hand_over(root);
         stands = walks = false;
-        bool falls = false, mounts = false, jumps = false, runs_out = false;
-        float turn = 0.f;
+        bool falls = false, mounts = false, jumps = false, runs_out = false, winds_up = false;
+        float turn = 0.f, sideways = 0.f, ahead = 0.f;
         bool steered = false;
         for (const auto& a : skater.attributes.entries()) {
             if (a.kind != 0) continue;
@@ -188,6 +200,9 @@ struct OnFoot {
             if (a.name == encode_name("OB_Mounting")) mounts = true;
             if (a.name == encode_name("OB_StandingJump")) jumps = true;
             if (a.name == encode_name("RunoutDismount")) runs_out = true;
+            if (a.name == encode_name("JumpAboutToTakeOff")) winds_up = true;
+            if (a.name == encode_name("OB_JumpX")) sideways = value;
+            if (a.name == encode_name("OB_JumpZ")) ahead = value;
             if (a.name == encode_name("OB_Turn")) turn = -value;
             if (a.name == encode_name("OBL_SteerMagnitude")) steered = value > 0.2f;
         }
@@ -217,12 +232,16 @@ struct OnFoot {
             t.dt = 1.f / 60.f;
             t.jumps = jumps;
             t.runs_out = runs_out;
+            t.winds_up = winds_up;
+            t.sideways = sideways;
+            t.ahead = ahead;
             return t;
         };
         skate2_ground::Wishes w;
         w.stands = stands;
         w.walks = walks;
         w.air = falls;
+        w.jumps = owner.place.ready() && (falls || jumps);
         w.holds_board = w.may_mount = held;
         w.lost = owner.body.lost;
         const std::uint32_t next = off || stands || walks || falls ? skate2_ground::next_state(state, w) : 100u;
@@ -234,6 +253,7 @@ struct OnFoot {
         }
         if (state >= 500) owner.update(run());
         if (state == 502) offboard::skeleton_landing_on_board::update_root(roots, owner.air.body, com, owner.air.turn, std::nullopt, skater.state.mirrored(), !owner.air.falls);
+        if (state == 503) offboard::skeleton_landing_on_board::update_root(roots, owner.jump.body, com, 0.f, std::nullopt, skater.state.mirrored(), true);
         if (state < 500) {
             roots.animation_to_world[3] = madd(roots.animation_to_world[2], rolling / 60.f, roots.animation_to_world[3]);
             roots.world_to_animation = inverse_rigid(roots.animation_to_world);
@@ -315,6 +335,23 @@ void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGra
     check((s.state == 504 || s.state == 500) && s.roots.animation_to_world[3][1] < -1.7f, "lands below it on his feet");
     run(120);
     check(s.state == 500 && std::fabs(s.roots.animation_to_world[3][1] + drop) < 0.05f, "and stands there");
+    const auto jumps = [&](std::array<float, 2> stick) {
+        const V4 from = s.roots.animation_to_world[3];
+        s.stick = stick;
+        s.jump = true;
+        float top = 0.f;
+        bool flies = false;
+        for (int i = 0; i < 100; ++i) {
+            run(1);
+            flies |= s.state == 503;
+            top = std::max(top, s.roots.animation_to_world[3][1] - from[1]);
+        }
+        check(flies && top > 0.3f, "he jumps on the spot");
+        check(s.state == 500 && std::fabs(s.roots.animation_to_world[3][1] - from[1]) < 0.05f, "and stands again");
+        return length(skate2_ground::flat(sub(s.roots.animation_to_world[3], from)));
+    };
+    const float far_away = jumps({});
+    check(far_away > 0.4f && far_away < 1.2f, "a little ahead");
     ledge = s.roots.animation_to_world[3][2] + 4.f;
     for (V4* at : {&s.roots.animation_to_world[3], &s.middle}) (*at)[1] += drop;
     s.roots.world_to_animation = inverse_rigid(s.roots.animation_to_world);

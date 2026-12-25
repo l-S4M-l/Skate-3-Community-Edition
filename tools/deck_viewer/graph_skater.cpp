@@ -553,7 +553,8 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
         {
             const auto curve = [&]<std::size_t N>(input::PointGraph<N>& out, const char* key) {
                 try {
-                    const auto w = collections.words<4 + 2 * N>("inputlistener", "default", key);
+                    const auto& from = paths.physics_set == PhysicsSet::skate2 ? collections.own() : collections; // ==== skate 1 / 2 physics ====
+                    const auto w = from.words<4 + 2 * N>("inputlistener", "default", key);
                     for (std::size_t i = 0; i < N; ++i) { out.x[i] = std::bit_cast<float>(w[4 + i]); out.y[i] = std::bit_cast<float>(w[4 + N + i]); }
                 } catch (const std::exception&) { out = {}; }
             };

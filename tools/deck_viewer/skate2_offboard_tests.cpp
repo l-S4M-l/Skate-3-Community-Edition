@@ -261,6 +261,72 @@ void falling() {
     check(!skate2_air::board_in_place(kIdentity, deck, true), "across his feet never");
 }
 // The deck a metre and a half under him, still.
+void jumping() {
+    // A ball against ground whose height depends on z alone, sampled: from above, along it, or out of it from below.
+    const auto line_in = [](Ground ground) {
+        return [ground](const V4& from, const V4& to, float radius) {
+            skate2_jump::Hit hit;
+            const bool below = from[1] < ground(from[2]);
+            for (int i = 0; i <= 4000 && !hit; ++i) {
+                const V4 at = madd(sub(to, from), static_cast<float>(i) / 4000.f, from);
+                for (const float side : {-radius, 0.f, radius}) {
+                    const float y = ground(at[2] + side);
+                    if (below ? side == 0.f && y < at[1] : y > at[1] - radius) hit = trajectory::SurfaceHit{{at[0], y, at[2] + side, 0.f}, {0.f, 1.f, 0.f, 0.f}};
+                    if (hit) break;
+                }
+            }
+            return hit;
+        };
+    };
+    const auto look = [&](const Ground& ground, float ahead = 0.f) {
+        skate2_jump::Landing place;
+        place.ask(kIdentity, 0.f, ahead, line_in(ground));
+        check(!place.ready(), "where he comes down is known in the next tick");
+        place.tick();
+        check(place.ready(), "and good from then on");
+        return place;
+    };
+    const auto at = [](const skate2_jump::Landing& p, float z, float y) { return std::fabs(p.place[2] - z) < 0.01f && std::fabs(p.place[1] - y) < 0.01f; };
+    const auto level = look([](float) { return 0.f; });
+    check(at(level, 0.75f, 0.f) && !level.blind, "without the stick he jumps 0.75 ahead");
+    check(at(look([](float) { return 0.f; }, -1.f), -1.f, 0.f), "with it as far as it says");
+    check(at(look([](float z) { return z > 0.5f ? 0.4f : 0.f; }), 0.75f, 0.4f), "up on to a step");
+    check(at(look([](float z) { return z > 0.6f ? 3.f : 0.f; }), 0.f, 0.f), "straight up in front of a wall");
+    const auto edge = look([](float z) { return z > 0.5f ? -20.f : 0.f; });
+    check(at(edge, 0.42f, 0.f) && !edge.blind, "at a drop too deep he stays on this side");
+    const auto nothing = look([](float z) { return std::fabs(z) < 0.2f ? 0.f : -20.f; });
+    check(nothing.blind, "with no ground at all it is a leap of faith");
+    auto old = level;
+    for (int i = 0; i < 30; ++i) old.tick();
+    check(!old.ready(), "half a second later the place is forgotten");
+
+    skate2_jump::Settings s;
+    s.body_height.x = {0.f, 0.1f, 0.2f, 0.3f, 0.4f, 0.6f, 0.8f, 1.f};
+    s.body_height.y.fill(0.9f);
+    s.height.x = {-1.f, 0.f, 0.65f, 1.f};
+    s.height.y = {0.28f, 0.57f, 0.74f, 0.87f};
+    const V4 body{0.f, 1.f, 0.f, 0.f};
+    skate2_jump::Jump jump;
+    jump.enter(s, level, {}, body);
+    float top = 0.f;
+    skate2_jump::Input in;
+    in.height = 0.1f;
+    in.deck = {0.f, 0.f, 1.f, 0.f};
+    for (int i = 0; i < 200 && !jump.landed; ++i) {
+        jump.update(in);
+        top = std::max(top, jump.body[1]);
+        check(jump.steers == (i < 3 ? 1.75f : 0.5f), "a deck ahead steers him, most at the start");
+    }
+    check(jump.landed && std::fabs(top - 1.57f) < 0.005f && length(sub(jump.body, {0.f, 0.9f, 0.75f, 0.f})) < 0.08f, "one arc up and down on to the place");
+    check(!jump.misses(false), "and stands");
+    jump.enter(s, nothing, {}, body);
+    in.deck = {0.f, 0.f, -1.f, 0.f};
+    in.ahead = 1.f;
+    jump.update(in);
+    check(jump.steers == 0.f, "a deck the other way does not");
+    while (!(jump.left < 0.08f)) jump.update(in);
+    check(jump.misses(false) && !jump.misses(true), "a leap of faith ends in a fall, unless he gets on the board");
+}
 void on_to_the_deck() {
     namespace deck = offboard::landing_deck;
     deck::Settings s;
@@ -284,6 +350,7 @@ int main() {
     standing();
     next_states();
     falling();
+    jumping();
     on_to_the_deck();
     const Seen level = walk([](float) { return 0.f; }, 120);
     check(level.held && !level.lost, "on level ground the walk holds");

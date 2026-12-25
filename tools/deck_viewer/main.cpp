@@ -9305,7 +9305,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     [&grind](const rf::V4& low,const rf::V4& high){std::vector<std::array<rf::V4,2>> out;if(!grind)return out;const auto& g=grind->provider();
                         for(const std::size_t i:g.query({low[0],low[1],low[2]},{high[0],high[1],high[2]})){const auto& e=g.primitives()[i];out.push_back({e.start,e.end});}
                         return out;}},{line,line},
-                    [&trajectory_world](const rf::trajectory::Trajectory& path,float radius){return trajectory_world->query({path,radius,0.25f,0.25f});}});} // S2 82BE7798
+                    [&trajectory_world](const rf::trajectory::Trajectory& path,float radius){return trajectory_world->query({path,radius,0.25f,0.25f});}, // S2 82BE7798
+                    [&trajectory_world](const rf::V4& from,const rf::V4& to,float radius){return trajectory_world->line(from,to,radius);}});}
             const auto& m=offboard->settings.metrics;
             std::cout<<"OFFBOARD owner: Biped controller (clip speeds walk/run/sprint "<<(m[0]?m[0]->speed():0.f)<<'/'<<(m[1]?m[1]->speed():0.f)<<'/'<<(m[2]?m[2]->speed():0.f)
                      <<" m/s), contact toolkit + Ground geometry over "<<offboard->world->triangles().size()<<" static triangles, SkateboardController (MaxDistance "
@@ -12211,6 +12212,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             std::cout<<"OFFBOARD tick "<<lab.ticks()<<" state 503 pos "<<u.landing.position[0]<<','<<u.landing.position[1]<<','<<u.landing.position[2]
                                      <<" time_to_land "<<ls.time_to_land<<" near "<<ls.near_deck<<" hippy "<<ls.hippy<<" can_land "<<u.landing.can_land
                                      <<" valid "<<u.landing.trajectory_valid<<(u.applied_board?" apply_board":"")<<" | "<<out.state<<'\n';}
+                        else if(offboard->skate2&&offboard->skate2->state==503){const auto& j=offboard->skate2->jump; // ==== skate 1 / 2 physics ====
+                            std::cout<<"OFFBOARD tick "<<lab.ticks()<<" state 503 pos "<<j.body[0]<<','<<j.body[1]<<','<<j.body[2]<<" of "<<j.whole<<" s left "<<j.left<<" blind "<<j.blind
+                                     <<" deck "<<offboard->landing.fill().can_land_316<<" steers "<<j.steers<<" | "<<out.state<<'\n';}
                         else if(offboard->skate2){const auto& a=offboard->skate2->air; // ==== skate 1 / 2 physics ====
                             std::cout<<"OFFBOARD tick "<<lab.ticks()<<" state 502 pos "<<a.body[0]<<','<<a.body[1]<<','<<a.body[2]<<" time_to_land "<<a.now.time_to_land
                                      <<" lands "<<a.now.lands<<" landed "<<a.landed<<" off "<<a.off<<" turn "<<a.turn<<" falls "<<a.falls<<" deck "<<offboard->landing.fill().can_land_316
@@ -12471,6 +12475,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const auto c=lw_system->shove_target(point);if(!c)return std::nullopt;
                     return gs::GraphSkater::ShoveTarget{static_cast<std::uint32_t>(c->ped),c->position,c->velocity};};
                 if(offboard&&offboard->skate2){ // ==== skate 1 / 2 physics ==== Skate 2's walk steers the clips
+                    offboard->skate2->place.tick();
                     obo::see_skate2(*offboard,offboard_context(nullptr),is_offboard(state),publication.offboard.flag_311,skater_com(out)[1]);
                     graph->set_walker(offboard->skate2.get(),offboard->skate2->state==504u);}
                 out=graph->tick(lab,phase,tick_pads,tick_device,suggested,game_owner?&publication:nullptr,

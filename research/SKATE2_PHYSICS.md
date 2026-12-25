@@ -443,7 +443,7 @@ landing on the deck, the falls' own owner. Each only after both games' functions
 2. **Steps** (done): planning, step search on the ground, the body's path. Pure code with tests; the game does not call it yet.
 3. **Walking** (done): Skate 2's `OffBoard` graph, states 500 and 504, on and off on the ground. The first step the player sees.
 4. **Air** (done): 502 and 505: off a ledge, off the board in the air, the jump back onto it, the run-out.
-5. **Jump on the spot**: 503.
+5. **Jump on the spot** (done): 503.
 6. **Board and objects**: drop, throw, call back, 501; only what differs.
 
 Proof as for the riding: both functions read, the arithmetic run against the game's own machine code on many cases, a test per rule. Not measured in the game by this
@@ -561,3 +561,31 @@ over a 2 m ledge, lands and stands, and runs off a 1.5 m ledge. That is not a fa
 | Reason 29 | The foot against the board is taken from the contacts that carry a force; whether Skate 2 also counts one that does not is not read |
 | No Board Magnetism | The option of the Mods page works here too, in the air and in the leap; Skate 2 has no such thing |
 | Realistic gravity | The path follows the world's gravity; the height of a standing jump uses the game's 9.8, as Skate 2 does |
+
+### Step 5: the jump on the spot
+
+RECOVERED. `skate2_offboard_jump.hpp` is state 503, which Skate 3 does not have: there a standing jump is its `BipedAir` with a launch packet. In CE's numbers it is `BipedAir` (501) too, since Skate 2's
+503 calls itself 502 to everyone who asks. Getting there: standing (500) and the jump button, the clip `OFB_JUMP_ONSPOT_*_ANTIC`, then its take-off.
+
+| Part | Skate 2 | Skate 2 / code here |
+|---|---|---|
+| Where to | While the clip winds up (`JumpAboutToTakeOff`) standing looks every tick: the way the stick points, as far as it says but at least 0.75 m, without the stick 0.75 m ahead. The answer comes in the next tick and is good for 30 | 82B67B30, 82BBC4E0; `Landing::ask`, `tick` |
+| The look | A ball of 0.165 m: four times 2 m ahead (0.51, 0.84, 1.17 and 1.5 m over the ground), once just under the ground for its edge, twice down from 2.33 m over the ground to 3.67 m under it, at the place and 0.33 m nearer | 82B9C770; `Landing::look` |
+| The place | Not from 0.3 m before a step's edge to 0.1 m past it, not from 0.1 m before a drop's edge to 0.3 m past it, 0.6 m off a wall, on ground less than 45 degrees steep. The nearer one if the further has no ground; if neither has, a leap of faith; if neither is allowed, straight up | 82B9CC78; `Landing::choose` |
+| The arc | From the middle of his body as the clip has it, up by the curve (0.57 m on the level) and down to the curve's height over the place. No turning, no second look | 82B740F8; `Jump::enter` |
+| Time left | The arc's, or none as soon as his feet are in the ground on the way down | 82B744A0; `Jump::update` |
+| Looking for the deck | As in the air, on the arc's speed: 1.75 m/s in the first three ticks, then 0.5; not when the stick and his way both lead away from the board | 82B745E0..747D4; `Jump::steers` |
+| Goes wrong | A leap of faith falls 0.08 s before its end (26), unless he is getting on the board; a hit as in the air. None of the air's own rules (27, 29) | 82B74810; `Jump::misses` |
+| The body for the world | As on foot (group 4), not as in the air | 82B740DC |
+| Told to the graphs | Time left, height of the body on landing (the clip `LAND` blends by it), landed, the feet, deck in reach; no path for the camera | 82B748A0; `publish` |
+
+Numbers from the player's file: `physics_state_offboard_jump`, and the stick's three curves of `inputlistener`, which the set reads from Skate 2 now (one of them differs). The rest is in the code of
+the game.
+
+Proof: 40,356 made-up cases through the game's own machine code, 9,352 of them looks with random walls, steps, drops and slopes, no difference over 0.0000003. On the player's own files:
+`skate2_on_foot_tests` presses the button on level ground and gets the wind-up, the take-off in 503, `DESCENT`, `LAND` and standing again, 0.4 to 1.2 m ahead. Rules alone: `skate2_offboard_tests`.
+**Not yet seen in the running game.**
+
+| Open | What is known |
+|---|---|
+| The edge of a drop | Looked for from behind, under the ground. CE's search is Skate 3's; whether a face is hit from its back as in Skate 2 shows only on a real map |
