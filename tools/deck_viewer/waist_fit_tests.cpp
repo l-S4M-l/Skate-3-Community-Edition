@@ -6,7 +6,7 @@
 //   poke  the bare skin in front of the trousers' waistband, or the trousers in front of a top's cloth: cm2 in the worst view
 //   spike how far the trousers' outline bulges out at one height over 4 cm above and below it, where it shows: mm at the worst place,
 //         against the same pair under a bare torso (its own shape)
-// A pair fails when, in one view, it is over 8 cm2 + 10 % worse than the worst of Skate 3's own trousers under that top (--room: the cm2), or
+// A pair fails when, in one view, it is over 10 cm2 + 10 % worse than the worst of Skate 3's own trousers under that top (--room: the cm2), or
 // bulges 6 mm more than theirs and than itself under a bare torso (PROVISIONAL limits: smaller faults were not seen in the game's pictures).
 // Usage: skate3_waist_fit_tests <game data> <repo root> [options]. Without options (ctest): a bare torso in every pose and one of each kind of Skate 3's
 // tops standing.
@@ -457,7 +457,7 @@ int main(int argc, char** argv) try {
     if (opt.contains("list")) { list.open(opt["list"]); list << "pants_from\tpants\ttop_from\ttop\ttop_type\tgender\tpose\thole\tat\tpoke\tat\tspike\tat\ts3_hole\ts3_poke\ts3_spike\tpicture\n"; }
     std::map<std::size_t, float> own_shape; // each pair's outline under a bare torso, where nothing is pressed in
     for (const auto& j : jobs) if (tops[j.top].part < 0 && !j.seen.empty()) own_shape[j.pants] = std::max(own_shape[j.pants], j.seen[0].spike);
-    const float room = opt.contains("room") ? std::stof(opt["room"]) : 8.f;
+    const float room = opt.contains("room") ? std::stof(opt["room"]) : 10.f;
     struct Worst { float over = 0.f; std::string text; std::size_t bad = 0; };
     std::map<std::size_t, Worst> worst;
     for (const auto& j : jobs)

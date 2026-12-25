@@ -1563,11 +1563,7 @@ private:
             const std::array<const assets::CasPartGeometry*, 2> tops{chest >= 0 && !bare ? raw[static_cast<std::size_t>(chest)] : nullptr, inner >= 0 ? raw[static_cast<std::size_t>(inner)] : nullptr};
             if (legs >= 0 && !bare && theirs(legs)) refit(legs, "trousers", {chest, inner}, [&](auto& g) { return assets::press_under(g, tops, jeans); });
             if (legs >= 0 && belt >= 0) {
-                refit(belt, "belt", {legs}, [&](auto& g) {
-                    const std::array<const assets::CasPartGeometry*, 1> on{raw[static_cast<std::size_t>(legs)]};
-                    const auto fit = assets::fit_garment(g, on, 0.0015f);
-                    return fit.base + fit.fat + fit.thin + assets::transfer_skin_weights(g, on);
-                });
+                refit(belt, "belt", {legs}, [&](auto& g) { return assets::belt_on(g, *raw[static_cast<std::size_t>(legs)]); });
                 if (!bare) refit(belt, "belt_under", {chest, inner}, [&](auto& g) { return assets::press_under(g, tops, jeans, 0.002f); });
             }
             if (legs >= 0 && bare && (theirs(legs) || theirs(chest))) refit(chest, "torso", {legs}, [&](auto& g) { return assets::tuck_torso(g, *raw[static_cast<std::size_t>(legs)]); });

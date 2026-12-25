@@ -311,9 +311,13 @@ std::size_t line_waist(CasPartGeometry& pants);
 // their own over the next 12. Bent as their own game's body did, they came through Skate 3's shirts in a crouch, or slid off the back.
 // Returns the points changed.
 std::size_t waist_weights(CasPartGeometry& pants, const CasPartGeometry& reference);
+// A belt (user: "make sure the belts also move so that they fit on the skate 1 jeans") on the trousers worn: pushed out as a whole, direction by
+// direction, where it sinks into them (their belt loops left out: it runs through those; on Skate 1's jeans it fits as made), and
+// bending with them. Returns the points changed.
+std::size_t belt_on(CasPartGeometry& belt, const CasPartGeometry& pants);
 // The trousers (or a belt) under the clothes worn over them: pressed in to `room` inside what covers them (a tee, a jacket, the undershirt of an
 // open jacket) and, where they are hidden, to no wider than `reference` (Skate 3's jeans), so they stay under it in every pose as those
-// do. Below the hem their outline widens again by 3 in 10 at most (user 2026-12-25: "i dont want the pants to spike out by the waist"),
+// do. Below the hem their outline widens again by 2 in 10 at most (user 2026-12-25: "i dont want the pants to spike out by the waist"),
 // evened out round the body. What nothing covers stays as it is. At the base shape and at each end of Body Shape. Returns the points
 // moved, all three shapes together.
 std::size_t press_under(CasPartGeometry& part, std::span<const CasPartGeometry* const> tops, const CasPartGeometry* reference = nullptr, float room = 0.005f);
