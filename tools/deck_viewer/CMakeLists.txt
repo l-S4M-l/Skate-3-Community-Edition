@@ -257,6 +257,13 @@ if(MSVC)
   target_compile_options(skate3_board_wheel_spin_tests PRIVATE /W4 /WX /permissive-)
 endif()
 add_test(NAME board_wheel_spin COMMAND skate3_board_wheel_spin_tests)
+# ==== mirrored world ==== (mirror_world.hpp) the turned picture against a reflected world, the mirrored skater, the pad and the saved switch
+add_executable(skate3_mirror_world_tests mirror_world_tests.cpp)
+target_link_libraries(skate3_mirror_world_tests PRIVATE skate3_assets skate3_render_scene)
+if(MSVC)
+  target_compile_options(skate3_mirror_world_tests PRIVATE /W4 /WX /permissive-)
+endif()
+add_test(NAME mirror_world COMMAND skate3_mirror_world_tests)
 # The Discord status (discord_presence.hpp): its JSON and the client against a stand-in Discord on a private pipe.
 add_executable(skate3_discord_presence_tests discord_presence_tests.cpp)
 target_compile_definitions(skate3_discord_presence_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)

@@ -2263,6 +2263,10 @@ struct DebugViewer::Impl {
             for (const auto& m : board->materials)
                 if (!m.name.starts_with("Retail_Skate")) return refuse("his board carries material " + m.name);
         }
+        if (options.mirror_world) { // ==== mirrored world ====
+            assets::mirror_model(next);
+            if (board) assets::mirror_model(*board);
+        }
         // The live joint table stays as it is (the host's pose mapping is by index): the new skin is renumbered onto it by
         // name, joints it lacks keep their slot, joints it adds go after.
         const auto& names = character->skin->joint_names;
@@ -3211,12 +3215,14 @@ struct DebugViewer::Impl {
                 else if(options.game_big_dir&&options.shadow_location=="trick_guide") // ==== trick guide ==== the stage's render location
                     try{apply_character_scene_lighting(maps,*options.game_big_dir,"trick_guide",0.f);}catch(const std::exception& e){std::cout<<"TRICK_GUIDE character lighting: "<<e.what()<<'\n';}
                 if(!maps.empty())assets::attach_material_maps(*skater,maps);
+                if(options.mirror_world)assets::mirror_model(*skater); // ==== mirrored world ====
                 return true;
             });
             if (options.skinned_character_model) {
                 character = std::move(prefetched.character);
                 character_hat_scale = 1.f; // ==== cheat codes ==== onion: as built
                 if (!maps.empty()) offload([&]{assets::attach_material_maps(*character,maps);return true;});
+                if (options.mirror_world) assets::mirror_model(*character); // ==== mirrored world ====
                 if (!character->skin) throw std::invalid_argument("Skinned character needs an S3SKTR04 bundle");
                 for (const auto& m : character->materials)
                     if (m.name.starts_with("Retail_Skate")) throw std::invalid_argument("Skinned character contains board geometry");
@@ -4471,6 +4477,7 @@ struct DebugViewer::Impl {
         params.ribbon_splines = ribbon_splines;
         params.neon_paths = neon_paths;
         params.park_labels = park_labels;
+        params.mirrored = options.mirror_world; // ==== mirrored world ====
         params.screen_blur = screen_blur;
         params.debug_on_top = on_top;
         params.view_projection = camera.view_projection(static_cast<float>(internal.width) / static_cast<float>(internal.height));
@@ -5659,7 +5666,7 @@ void DebugViewer::set_shadow_collection(std::string_view name) { impl_->join_ren
 bool DebugViewer::set_character_positions(std::span<const std::array<float, 3>> positions) {
     if (!impl_->character || positions.size() != impl_->character->vertices.size()) return false;
     for (std::size_t i = 0; i < positions.size(); ++i)
-        for (unsigned k = 0; k < 3; ++k) impl_->character->vertices[i].position[k] = positions[i][k];
+        for (unsigned k = 0; k < 3; ++k) impl_->character->vertices[i].position[k] = k == 0 && impl_->options.mirror_world ? -positions[i][k] : positions[i][k];
     impl_->cloth_reset = true; // ==== cloth / hair ==== new body shape: the particles start again from their drivers
     impl_->character_hat_scale = 1.f; // ==== cheat codes ==== onion: these positions are as built
     return true;
@@ -5951,7 +5958,10 @@ void DebugViewer::set_decoration_cards(std::vector<RibbonVertex>& vertices, std:
 void DebugViewer::set_park_gizmo(std::vector<RibbonVertex> vertices) { impl_->park_gizmo = std::move(vertices); }
 void DebugViewer::set_ribbon_splines(std::vector<SplineBlock> blocks) { impl_->ribbon_splines = std::move(blocks); }
 void DebugViewer::set_neon_paths(std::vector<NeonPath> paths) { impl_->neon_paths = std::move(paths); }
-void DebugViewer::set_park_labels(std::vector<LabelVertex> vertices) { impl_->park_labels = std::move(vertices); }
+void DebugViewer::set_park_labels(std::vector<LabelVertex> vertices) {
+    if (impl_->options.mirror_world) for (auto& v : vertices) v.offset[0] = -v.offset[0]; // ==== mirrored world ==== readable in the flipped picture
+    impl_->park_labels = std::move(vertices);
+}
 void DebugViewer::set_ui_frame(std::vector<UiVertex> vertices, std::vector<UiBatch> batches) { impl_->ui_vertices = std::move(vertices); impl_->ui_batches = std::move(batches); }
 // ---- ==== TAS tools ==== (HOST) "Beside" and "Pop out" (docs/TAS.md)
 void DebugViewer::set_window_layout(std::optional<std::array<float, 4>> game_area, std::vector<UiVertex> vertices, std::vector<UiBatch> batches,
@@ -6166,6 +6176,7 @@ void DebugViewer::set_hom_skeleton(std::shared_ptr<const assets::SkaterModel> mo
     impl_->hom_joint_map.clear();
 }
 void DebugViewer::set_presentation_held(bool held) { impl_->presentation_held = held; }
+bool DebugViewer::world_mirrored() const { return impl_->options.mirror_world; }
 float DebugViewer::render_aspect() const { impl_->wait_inputs();
     const auto e = impl_->renderer->render_extent();
     return e.height ? static_cast<float>(e.width) / static_cast<float>(e.height) : 16.f / 9.f;

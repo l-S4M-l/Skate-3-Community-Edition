@@ -146,6 +146,9 @@ struct DebugViewerOptions {
     // textures still replaced by the stream's originals unless --no-world-textures; --no-texture-streaming: the Pres copies only.
     bool skate_package = false;
     bool world_textures = true;
+    // ==== mirrored world ==== the finished 3D picture is drawn flipped left to right, the player's skater and board mirrored so that
+    // they read the right way round in it (the host runs the mirrored stance and pad: mirror_world.hpp).
+    bool mirror_world = false;
     bool texture_streaming = true;
     // The focus for the first frame's blocking load (the host's spawn); default: the map's spawn.
     std::optional<std::array<float, 3>> stream_focus;
@@ -678,6 +681,7 @@ public:
     // While held, frames update as usual but draw and present nothing (the window keeps its last presented frame). The photo host
     // holds it while the photo's camera and pose stand in for the scene's, so they are never shown.
     void set_presentation_held(bool);
+    bool world_mirrored() const; // ==== mirrored world ==== DebugViewerOptions::mirror_world
     float render_aspect() const; // internal image width / height (the projection's aspect)
     // Replace the pixels of an uploaded UI texture slot (zero-based, same dimensions).
     void update_ui_texture(std::uint32_t slot, const assets::SkateTexture&);

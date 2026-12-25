@@ -70,6 +70,9 @@ inline constexpr std::uint32_t host_sun_lit = 1u << 25; // HOST (custom maps): a
 inline constexpr std::uint32_t hair_passes = 1u << 4;   // strand alpha blend, never a fixed alpha cutoff
 inline constexpr std::uint32_t native_world = 1u << 6; // original world PS input bank
 inline constexpr std::uint32_t native_frame = 1u << 5; // full-float authored T/B packed in S3SKTR05/06 vertex
+// ==== mirrored world ==== with native_frame (a model's flag; two_sided is a world material's): a mirrored part (assets::mirror_model),
+// its N is -cross(T, B); map.vert.
+inline constexpr std::uint32_t mirrored_frame = two_sided;
 // Living world actors (map.frag): the material takes the i_colorize_red / i_colorize_blue mask of livingworld_stamp /
 // vehicle _defaultPS; bits 16..23 hold its look slot (FrameParams::actor_looks, 1-based; 0 none).
 inline constexpr std::uint32_t colorize = 1u << 9;

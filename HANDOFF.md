@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+MIRRORED WORLD, A .SCE MOD (2026-12-23, branch `mirror-world` from CE main 0e7c24f8, worktree `.CLAUDE WORKSPACES\skate3-ce-mirror-world`; user:
+  "make a mod that inverts the world the player chgaracter is still the same its just up is still up but left and right as switch world wise",
+  then "make a sce mod btw")
+- STATE: written, NOT built with the last edits, NOT tested, NOT committed. All heavy work was paused (the user is playing, the CPU was full).
+- How: the world's data and the simulation stay as they are. The finished 3D picture is turned over (renderer `record_flip`), the game skates in
+  the other natural stance with the pad's sides swapped (`tools/deck_viewer/mirror_world.hpp`), and the player's skater and board are drawn from
+  mirrored meshes (`assets::mirror_model`), so they read the right way. No physics code is touched.
+- `plugins/mirrored-world` (MirroredWorld.sce) is only the switch, off as it comes; one state per map load, a switch loads the map again on the spot.
+- Off in online games; no PB Leaderboard scores or ghosts in it; a demo keeps `mirrored_world` in its header and plays back in it.
+- Not covered: the Challenge Map's pictures are the normal ones; a .blend export writes the normal world and a mirrored skater.
+- Next: full build (touch main.cpp first: a compile of it was stopped half way), configure again, all of ctest (new: `mirror_world`), the same
+  script with the mod off and on (the paths must be each other's reflection), stills off / on, a mirrored demo played back, then commit.
+
 MUSIC PLAYS ON WHEN YOU PUSH TOO EARLY AFTER GOING BACK (2026-12-23, branch `pp-music-pause` from CE main a3fc87cd, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "can you add a minor cooldown on pausing your music after restarting cause its so easy to press
   teleport back and then press a too early and pause your music")

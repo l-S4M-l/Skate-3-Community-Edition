@@ -1335,6 +1335,7 @@ public:
 
     bool enabled() const { return settings_.enabled; }
     bool in_game() const { return in_game_; }
+    bool joining() const { return signed_in_ && !in_game_ && (wish_.kind != Wish::Kind::None || pending_join_); } // ==== mirrored world ==== on its way into a game (matchmake below)
     bool connected() const { return signed_in_; }
 
     // ==== EA Nation sign-in ==== (user, 2026-11-24: "make the sign in thing actually be like the connected to ea nation thing

@@ -1054,7 +1054,7 @@ void StudioScreen::pilot(const ui::Input& in, const PadState& pad, double second
         view_y_ = in.y();
         view_drag_started_ = true;
     } else view_drag_started_ = false;
-    const float pan_x = panning_ ? drag_dx : 0.f, pan_y = panning_ ? drag_dy : 0.f;
+    float pan_x = panning_ ? drag_dx : 0.f; const float pan_y = panning_ ? drag_dy : 0.f;
     float orbit_x = orbiting_ ? drag_dx * .012f : 0.f, orbit_y = orbiting_ ? drag_dy * .012f : 0.f;
     float fov_scale = 1.f;
     float roll = 0.f;
@@ -1066,6 +1066,7 @@ void StudioScreen::pilot(const ui::Input& in, const PadState& pad, double second
         message(b, 1.5);
     }
     if (!in.ctrl) roll = ((in.key('X') ? 1.f : 0.f) - (in.key('Z') ? 1.f : 0.f)) * .8f * dt;
+    if (mirrored) { look_x = -look_x; move.x = -move.x; pan_x = -pan_x; orbit_x = -orbit_x; roll = -roll; } // ==== mirrored world ====
     const bool asked = look_x != 0.f || look_y != 0.f || move.x != 0.f || move.y != 0.f || move.z != 0.f || pan_x != 0.f || pan_y != 0.f ||
                        orbit_x != 0.f || orbit_y != 0.f || fov_scale != 1.f || roll != 0.f;
     if (!asked) return;

@@ -71,6 +71,7 @@ class StudioScreen final : public assets::FeScreen {
 public:
     StudioScreen();
     StudioLinks links;
+    bool mirrored = false; // ==== mirrored world ==== the picture is turned over: the camera moves the way it is seen to
     const assets::AptFontBinding* font = nullptr; // the front end's "Futura Std Medium"
 
     // FeScreen: the editor is one screen alone (no crossbar); it reads its own input in frame().

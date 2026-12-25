@@ -112,6 +112,7 @@ inline std::int32_t azimuth(const std::array<float, 3>& dir, const std::array<fl
     const float dx = dir[0], dz = dir[2], rx = target[0] - origin[0], rz = target[2] - origin[2];
     if (std::hypot(dx, dz) < 1e-4f || std::hypot(rx, rz) < 1e-4f) return 0;
     float turns = std::atan2(rx * -dz + rz * dx, rx * dx + rz * dz) / 6.2831853071795864769f;
+    if (mirrored_sides) turns = -turns; // ==== mirrored world ====
     if (turns < 0.f) turns += 1.f;
     return std::clamp(static_cast<std::int32_t>(turns * 65535.f), 0, 65535);
 }

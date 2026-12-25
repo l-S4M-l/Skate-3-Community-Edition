@@ -997,6 +997,21 @@ For whoever hosts one, a plugin (above): with `Tournaments.sce` installed and Ga
 Actions has "Start a Tournament" in your own online game, on a server with tournaments. Everyone else needs no mod: they join, play, comment
 and watch. The pack only shows it, the code is the game's (`research/ONLINE.md` "Tournaments").
 
+## Mirrored World (`mirrored-world`, MirroredWorld.sce)
+
+Every map as its mirror image: what was on the left is on the right and the signs read backwards, up stays up. Your skater, your board and
+your controls stay as they are: the same stance, the same flicks, your shirt and your board graphic the right way round. A plugin (above),
+off as it comes: with `MirroredWorld.sce` installed, switch it on at Game Settings > Mods > Mirrored World. When you close the menu the map
+loads again where you stand, mirrored; switched off, it loads again as normal. In a challenge or Party Play it waits until you leave.
+
+Everything in the world is mirrored with it: grinds, walls, spots, spawns, challenges, traffic, pedestrians, the sun and the lamps, the side a
+sound comes from, Skate 1, Skate 2, Skate It, custom maps and your park. Good to know:
+
+- Not in online games: joining one brings the normal world back, leaving it the mirrored one.
+- Runs in it are not saved on the PB Leaderboard, and PB ghosts stay away.
+- A demo or video recorded in it plays in it, with or without the pack. Export to Blender writes the normal world and a mirrored skater.
+- The Challenge Map's pictures are the normal ones. Everybody else is part of the world, so the other skaters are mirrored too.
+
 ## First Person Bhop (`first-person-bhop`, Bhop.sce)
 
 A fun mod, a plugin (above): with `Bhop.sce` installed, Game Settings > Mods > First Person Bhop. Switch it on and you leave your board and
@@ -1091,7 +1106,8 @@ Skate 2 player sees the slot's default item in place of a marquee one.
 - Plugin mods: the ABI `modding/include/skate3/modding/plugin_abi.h`, the game's host `tools/deck_viewer/plugin_host.hpp` (and its hooks in
   main.cpp, `ModManager::add_pack_mod`), `launcher/backend/plugins.py` + `plugin_signing.py`, `tools/sign_plugin.py`, launcher
   `tests/test_plugins.py`, ctest `mods_builtin`, `research/modding/PLUGINS.md`. First Person Bhop: `plugins/bhop` (ctest `bhop_movement`),
-  `research/modding/FIRST_PERSON_BHOP.md`.
+  `research/modding/FIRST_PERSON_BHOP.md`. Mirrored World: `plugins/mirrored-world` (the switch), `tools/deck_viewer/mirror_world.hpp`
+  (how it works), `assets::mirror_model`, the renderer's `record_flip`, ctest `mirror_world`.
 - Custom cosmetics: `assets/include/skate3/assets/custom_cosmetics.hpp` (the game), `launcher/backend/cosmetics.py` (the
   launcher), ctest `custom_cosmetics`, launcher `tests/test_cosmetics.py`, `research/modding/CUSTOM_COSMETICS.md`. A new alias
   goes in both alias lists (a launcher test keeps them equal) and the table in the research note.

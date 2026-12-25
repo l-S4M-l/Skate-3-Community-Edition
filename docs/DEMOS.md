@@ -254,7 +254,7 @@ the HUD.
 
 A text file: a header (the game's build, the map, the play mode, the start spot and heading, the skater's look, and his
 set-up: truck tightness, wheel hardness, stance, style, posture, gestures, plus the game settings and Mods > Other switches
-that change physics)
+that change physics, and whether it was skated in Mirrored World)
 and a line per tick (the pad, the camera's facing for walking, the checksum), plus the teleports that were asked for
 from outside the simulation (session marker, menu). About 8 KB a second. A playback uses the file's skater and set-up,
 never the ones of the PC it plays on.

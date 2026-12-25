@@ -299,6 +299,8 @@ struct FrameParams {
     // cut. has_motion_previous false: the previous drawn frame's view_projection (HOST fallback for hosts without a camera sim).
     bool has_motion_previous = false;
     Mat4 motion_previous_view_projection{};
+    // ==== mirrored world ==== (HOST) the finished 3D picture is flipped left to right, before the lens, the replay looks and `ui`.
+    bool mirrored = false;
     ScreenBlur screen_blur; // applied after the scene, before `ui`
     // TU3's fisheye final pass (postfx_basictex_fisheyePS, fisheye.frag): PostFX sub_827EE180 picks it while PostFX+3420 has 0x20 /
     // 0x1000 (an NIS / ICE camera; research/PARTY_PLAY.md section 13). Drawn after the scene, before screen_blur and `ui`; needs

@@ -1531,6 +1531,7 @@ void EditorScreen::tick(const Pad& p) {
     if ((popup_screen && popup_screen->is_open()) || (help_screen && help_screen->is_open())) return;
     const bool dpu = v[DUp] > 0.5f, dpd = v[DDown] > 0.5f, dpl = v[DLeft] > 0.5f, dpr = v[DRight] > 0.5f; // cInput::GetState 74..77
     const auto clamp = [](float x, float lim) { return std::clamp(x, -lim, lim); };
+    const float side = mirrored ? -1.f : 1.f;
     switch (mode_) {
     case kPlay: camera_edit_active_ = false; refresh_cursor(); break;
     case kMoveStartEnd:
@@ -1556,7 +1557,7 @@ void EditorScreen::tick(const Pad& p) {
                 if (!setup_camera(CameraType::follow, false, false)) orbit_active_ = false;
             } else if (trigger_v_ != 0.f && orbit_active_) { orbit_active_ = false; end_setup(); }
             if (orbit_active_) {
-                cam_a_ = clamp(r[0] * 2.5f, 3.f); cam_b_ = clamp(r[1] * 2.5f, 3.f); cam_c_ = -clamp(l[1], 0.2f);
+                cam_a_ = clamp(side * r[0] * 2.5f, 3.f); cam_b_ = clamp(r[1] * 2.5f, 3.f); cam_c_ = -clamp(l[1], 0.2f);
                 cam_height_ = dpu ? 0.01f : dpd ? -0.01f : 0.f;
             }
         }
@@ -1566,7 +1567,7 @@ void EditorScreen::tick(const Pad& p) {
     case kEditOrbitCam:
     case kEditTripodCam: { // 82610C08 / inline: degrees per render frame, metres per frame
         const bool gate = mode_ == kEditTripodCam || (cursor_inside_take(take_));
-        cam_a_ = gate ? clamp(r[0] * 2.5f, 3.f) : 0.f;
+        cam_a_ = gate ? clamp(side * r[0] * 2.5f, 3.f) : 0.f;
         cam_b_ = gate ? clamp(r[1] * 2.5f, 3.f) : 0.f;
         cam_c_ = gate ? -clamp(l[1], 0.2f) : 0.f;
         cam_height_ = dpu ? 0.01f : dpd ? -0.01f : 0.f;
@@ -1576,9 +1577,9 @@ void EditorScreen::tick(const Pad& p) {
     case kEditGameCam: zoom_delta_ = dpr ? 0.5f : dpl ? -0.5f : 0.f; cam_height_ = 0.f; break;
     case kEditFreeCam: {
         free_g_ = clamp(r[1] * 2.5f, 0.8f) * 2.f;
-        free_f_ = clamp(r[0] * 2.5f, 0.8f) * 2.f;
+        free_f_ = clamp(side * r[0] * 2.5f, 0.8f) * 2.f;
         free_e_ = clamp(l[1], 0.2f);
-        free_d_ = clamp(l[0], 0.2f);
+        free_d_ = clamp(side * l[0], 0.2f);
         zoom_delta_ = dpr ? 0.5f : dpl ? -0.5f : 0.f;
         free_height_ = clamp(free_height_ + (dpu ? 0.015f : dpd ? -0.015f : 0.f), 0.2f);
         cam_height_ = free_height_;

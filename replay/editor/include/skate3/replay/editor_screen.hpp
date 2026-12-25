@@ -108,6 +108,7 @@ public:
     // menu, B = the quit popup). The host passes the movie that matches.
     EditorScreen(std::shared_ptr<const assets::AptMovieContext>, EditorModel&, bool skate_create = false);
     const bool skate_create;
+    bool mirrored = false; // ==== mirrored world ==== the picture is turned over: the camera moves the way the stick is seen to push
     assets::ConfirmPopup* popup_screen = nullptr; // popup/sk8popup (OpenPopup)
     assets::TextEntryPopup* name_popup = nullptr; // HOST: Name Replay, popup/sk8popup's keyboard stand-in (PauseMenuHost::typing)
     assets::RetailScreen* help_screen = nullptr;  // replay2/replay_help (FE state 13), replay_help2 with Skate.Create
