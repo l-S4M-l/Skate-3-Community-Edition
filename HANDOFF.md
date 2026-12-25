@@ -37,7 +37,7 @@ SKATE 1 PHYSICS: SKATE 1'S OWN CAMERA, AND NOBODY GETS OFF THE BOARD THERE; NOT 
 - NOT checked: no stock gate, no game run. The log must say `Camera: Skate 1's own`; with
   `--camera-trace 30` the lines begin with `CAMERA1` and name the shot and the graph's state.
 - State: committed on `s12-skate1`, not merged, not pushed.
-SKATE 2 PHYSICS: SKATE 2'S OWN CAMERA; NOT BUILT INTO A GAME YET (2026-12-25, branch `s12-data`, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-data`;
+SKATE 2 PHYSICS: SKATE 2'S OWN CAMERA (2026-12-25, branch `s12-data`, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-data`;
   user: "when i say like physics i mean off board and camera not just like how the game works"; the coordinating session merges)
 - With Physics on Skate 2 the camera runs Skate 2's own shot graphs (Low and High), shots, numbers and rules, from the player's copy. Skate 3 and Skate 1 are unchanged, no new
   option. Rules side by side, proof, host differences and OPEN points: `research/SKATE2_PHYSICS.md` "Camera". Code: the "skate 2" parts of `src/camera_rig.cpp`,
@@ -45,12 +45,16 @@ SKATE 2 PHYSICS: SKATE 2'S OWN CAMERA; NOT BUILT INTO A GAME YET (2026-12-25, br
 - The six camera settings Skate 2 does not have are settled (`physics_data.cpp`, "physics-data 3": the Skate 2 cache is made again by itself).
 - Checked: Skate 2's own machine code beside ours (rig 80,000 ticks, the other parts 114,000), equal but for rounding; stock Skate 3's rig before and after on 120,000 made-up ticks, with
   and without the Realistic Mod, bit for bit; the tests `skate2_camera_rules`, `skate2_camera_graph`, `camera_rig_retail_profile` and `physics_data` compiled alone and run.
-- NOT checked: no full build, no ctest, no stock gate, no game run, no demo played back; `camera_rig_vs_rust` (its private files are not here); Skate 1's half of `physics_data`
-  (no copy found from here; none of its rows changed).
-- A run on skate2 must print "Camera: Skate 2's rules". Look at: Low and High on the ground, in the air, in a grind; the camera against a wall (in at once, out slowly);
-  a drop ahead (it rises); a teleport (one clean cut); a fall; on foot. A demo must validate.
+- Checked in the game (hidden): full build without warnings, ctest 285 of 285 (`-E world_query_candidate`) with both games' discs; 15 rides on skate2 (University, DownTown's hill,
+  San Vanelona's pipe, drop and kerb), no broken numbers; six recorded rides (9,160 ticks) through Skate 2's own machine code, nothing parts; two demos on skate2 (Low, High) verify, the camera
+  the same on every tick.
+- Fixed by those runs (ea5cc9f1): a teleport in the middle of a ride cleared the way out the camera takes at a wall and moved its look-ahead by a tick (the height was reset, which only the first picture needs).
+- The stock gate does not look at the camera, so five stock Skate 3 rides did (`--camera-trace 1`): `wipeout_bad_landing`, `clip_long`, `trick_tour` on Low and High,
+  `offboard_walk_remount`. CE main 0e7c24f8 against the merged 65c0237c: 6,040 ticks, 0 camera lines differ (as printed, 3 decimals at most). The fix ea5cc9f1 came after; it only runs on skate2.
+- NOT checked: by eye in a running game; `camera_rig_vs_rust` (its private files are not here).
+- To record a demo of a scripted ride leave `--advance-ticks` out: those ticks run before the recording starts and the demo then differs from tick 0.
 - Next: s12-skate2 adds its walking states to `on_foot` in `main.cpp` `camera_tick` (notes folder, `s12-camera-walking.md`).
-- State: committed on `s12-data`, not merged, not pushed.
+- State: all of `s12-data` (38b3e59c) is merged in `skate1-2-physics`. Not pushed.
 SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (2026-12-25, branch `s12-option` from `skate1-2-physics` c5a42b52, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-option`; user: "if you switch to skate 1 physics on the skate 1 map essentially it should be skate 1 game playwise same with skate 2")
 - On an older set the score, the line, the multiplier, repeats and the tricks' names follow that game's own rules; the numbers come from the player's own copy at run time.

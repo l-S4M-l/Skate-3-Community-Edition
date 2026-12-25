@@ -255,6 +255,9 @@ void whole_ticks() {
     in.manual = in.runout = in.running_out = true; in.camera_type = 1; f.rig.update(in, dt); check(seen.manual && seen.running_out && seen.offboard && seen.camera_type == 1, "the graph's flags");
     m.current.def.shot.use_free_stick = true; f.rig.update(in, dt); check(m.rig.flags_517 & 0x10, "the tilt's acceleration is limited with the look stick too");
     in.running_out = in.runout = false; in.off_board = true; f.rig.update(in, dt); check(!seen.offboard, "moving an object is off the board, but not on foot");
+    for (int i = 0; i < 60; ++i) { in = at({0, 0, 20 + i * .1f}, {0, 0, 6}); f.rig.update(in, dt); }
+    const float way_out = m.rig.avoidance_heading;
+    in.deck_position = {50, 0, 0}; in.com = {50, 1, 0}; in.reset = true; f.rig.update(in, dt); check(near(std::fabs(way_out), kPi, .01f) && near(std::fabs(m.rig.avoidance_heading), kPi, .01f), "a teleport out of a ride keeps the way out");
     in = at({50, 0, 0}); in.reset = true; f.rig.update(in, dt); check(near(length(sub(f.rig.view().position, in.com)), 4, .2f), "after a teleport the next picture is at the new place");
     wanted = "other"; in = at({0, 30, 0}); in.reset = true; f.rig.update(in, dt); check(near(f.rig.view().position[1], 30.3f, 1.f), "at its height too, with another anchor");
     wanted = "chase"; in = at({50, 0, 0});
