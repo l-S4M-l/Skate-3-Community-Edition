@@ -526,6 +526,7 @@ inline std::unique_ptr<Owner> load(const anim::StockCollections& data, const ani
 // ==== skate 1 / 2 physics ==== Skate 2's own walk from here on. Its capsule round the middle is another size than Skate 3's (the profile's).
 inline void add_skate2(Owner& o, research::DeckLab& lab, const anim::StockCollections& data, skate2_offboard::World world) {
     o.skate2 = std::make_unique<skate2_offboard::Owner>(skate2_offboard::Settings::load(data.own()), std::move(world));
+    o.landing.manager.skate2 = true;
     auto& actor = *lab.skater();
     auto profile = actor.profile();
     profile.skeleton[152 / 4] = std::bit_cast<std::uint32_t>(o.landing_runtime.root_settings.capsule_radius);
