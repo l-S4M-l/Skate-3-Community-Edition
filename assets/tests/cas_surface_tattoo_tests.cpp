@@ -276,16 +276,36 @@ void window() {
     check(x0 >= 8 && y0 >= 8 && x1 + 8 < chart.ink.width && y1 + 8 < chart.ink.height && x0 < 24 && y0 < 24,
           "the window: 8 clear texels and more round the ink, and not much more (" + std::to_string(x0) + ", " + std::to_string(y0) + ")");
     check(chart.ink.width % 4 == 0 && chart.ink.height % 4 == 0 && chart.colour.width == chart.ink.width && chart.colour.height == chart.ink.height, "sizes a multiple of 4, both alike");
-    check(std::abs(float(x1 - x0 + 1) - 150) < 5 && std::abs(float(y1 - y0 + 1) - 75) < 5, "25 texels a cm of skin: " + std::to_string(x1 - x0 + 1) + " x " + std::to_string(y1 - y0 + 1) + " for 6 x 3 cm");
+    // As fine as the picture needs: a quarter more texels than its own, 35 to 100 a cm
+    const auto across = [&](std::uint32_t texels, float metres) {
+        const CasStamp plain{picture(texels, texels, [](auto, auto) { return std::array<std::uint8_t, 4>{0, 0, 0, 255}; }), {}, 0, false};
+        auto t = tattoo({0, 0, 0}, {0, 0, 1}, metres, metres);
+        t.stamp = &plain;
+        const auto c = paint(surface, t);
+        int most = 0;
+        for (std::uint32_t y = 0; y < c.ink.height; ++y) {
+            int n = 0;
+            for (std::uint32_t x = 0; x < c.ink.width; ++x) n += c.ink.rgba[(std::size_t(y) * c.ink.width + x) * 4] < 128;
+            most = std::max(most, n);
+        }
+        return most;
+    };
+    const int fine = across(256, .02f), middle = across(256, .05f), coarse = across(64, .1f);
+    check(std::abs(fine - 200) < 5 && std::abs(middle - 320) < 7 && std::abs(coarse - 350) < 8,
+          "as fine as the picture needs: " + std::to_string(fine) + " texels over 2 cm, " + std::to_string(middle) + " over 5, " + std::to_string(coarse) + " for a coarse one over 10");
     const float mid_u = .1f + .8f * (.25f / .4f), mid_v = .1f + .8f * (.18f / .4f);
     check(std::abs((mid_u - chart.window[0]) * chart.window[2] - .5f) < .03f && std::abs((mid_v - chart.window[1]) * chart.window[3] - .5f) < .03f, "the window lies round the tattoo");
     const std::vector<CasSurfaceTattoo> far_apart{tattoo({-.18f, -.18f, 0}, {0, 0, 1}, .03f, .03f), tattoo({.18f, .18f, 0}, {0, 0, 1}, .03f, .03f)};
     const auto two = cas_paint_surface(surface, far_apart);
-    check(two.ink.width > 900 && two.ink.width <= 2048 && two.ink.height <= 2048, "two far apart share one window: " + std::to_string(two.ink.width) + " x " + std::to_string(two.ink.height));
+    check(two.ink.width > 700 && std::size_t(two.ink.width) * two.ink.height <= 768u * 1024, "two far apart share one window: " + std::to_string(two.ink.width) + " x " + std::to_string(two.ink.height));
     Mesh large;
     large.add({plane(-1.5f, 1.5f, -1.5f, 1.5f), {0, 1, 0, 0, 0, 1}, 60, 60});
-    const auto capped = paint(large.surface(), tattoo({0, 0, 0}, {0, 0, 1}, 1.9f, 1.9f));
-    check(capped.ink.width == 2048 && capped.ink.height == 2048, "never more than 2048 a side");
+    const auto large_plane = large.surface();
+    const auto capped = paint(large_plane, tattoo({0, 0, 0}, {0, 0, 1}, 1.9f, 1.9f));
+    check(capped.ink.width > 850 && std::size_t(capped.ink.width) * capped.ink.height <= 768u * 1024, "never more than 768 K texels: " + std::to_string(capped.ink.width) + " x " + std::to_string(capped.ink.height));
+    const std::vector<CasSurfaceTattoo> strip{tattoo({-1.4f, 0, 0}, {0, 0, 1}, .02f, .02f), tattoo({1.4f, 0, 0}, {0, 0, 1}, .02f, .02f)};
+    const auto long_one = cas_paint_surface(large_plane, strip);
+    check(long_one.ink.width == 2048 && long_one.ink.height < 384, "nor 2048 a side: " + std::to_string(long_one.ink.width) + " x " + std::to_string(long_one.ink.height));
     CasSurfaceTattoo sheet_only = tattoo({0, 0, 0}, {0, 0, 1}, .05f, .025f);
     sheet_only.stamp = &black();
     const auto retail = paint(surface, sheet_only);
@@ -377,6 +397,56 @@ void hands() {
     check(cas_ink_chart(surface, {&miss, 1}, nullptr, nullptr).empty(), "a face's tattoo is not on a hand's mesh");
 }
 
+// A finger with the anchor is the tattoo's: two fingers joined by a web, with the skeleton the game's arms have
+void fingers() {
+    const Patch a{finger(0, 0, .06f), {.01f, .48f, 0, .01f, 0, .48f}, 32, 20}, b{finger(finger_gap_centre, 0, .06f), {.51f, .48f, 0, .01f, 0, .48f}, 32, 20};
+    const Patch web{[](float s, float t) {
+                        const float angle = (22.5f + 135 * t) * pi / 180, x0 = finger_r * std::sin(angle), z = finger_r * std::cos(angle);
+                        return Point{{x0 + (finger_gap_centre - 2 * x0) * s, 0, z}, {0, 0, z >= 0 ? 1.f : -1.f}};
+                    },
+                    {.01f, .48f, 0, .51f, 0, .2f}, 8, 12};
+    Mesh joined;
+    joined.add(a);
+    joined.add(b);
+    joined.add(web);
+    CasPartGeometry part;
+    part.slot = "Arm";
+    part.model.vertices = joined.v;
+    part.model.indices = joined.i;
+    auto& skin = part.model.skin.emplace();
+    for (const auto& [name, x] : {std::pair{"LeftHandMiddle", 0.f}, std::pair{"LeftHandRing", finger_gap_centre}})
+        for (int k = 0; k < 3; ++k) { // joints up the finger, their binds the place alone
+            skin.joint_names.push_back(name + std::to_string(k + 1));
+            skin.joint_parents.push_back(-1);
+            skin.inverse_bind.push_back({1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -x, -.02f * float(k), 0, 1});
+        }
+    for (const auto& v : joined.v) {
+        const auto of = std::uint8_t(v.position[0] > finger_gap_centre / 2 ? 3 : 0), up = std::uint8_t(std::clamp(int(v.position[1] / .02f), 0, 2));
+        skin.joints.push_back({std::uint8_t(of + up), 0, 0, 0});
+        skin.weights.push_back({1, 0, 0, 0});
+    }
+    const auto surface = cas_ink_surface(part);
+    check(surface && surface->finger.size() == surface->vertex.size() && surface->knuckles[2][1][1] > .99f && surface->knuckles[3][0][0] > .018f && surface->knuckles[0][1][1] == 0,
+          "the fingers come from the part's skeleton");
+    // From the side in the gap: up the finger it comes to the middle of the back and stands along it
+    const float side = 55 * pi / 180;
+    const CasSurfaceAnchor in_gap{{finger_r * std::sin(side), .008f, finger_r * std::cos(side)}, {std::sin(side), 0, std::cos(side)}, unit({.05f, 1, 0})}; // (leaning on into the gap)
+    const auto end = cas_surface_move(*surface, in_gap, 0, .036f, {0, 0, 1}), plain = cas_surface_move(*surface, in_gap, 0, .036f);
+    check(std::abs(end.point[0]) < .001f && end.normal[2] > .99f && end.up[1] > .995f && end.point[1] > .035f, "from the gap it climbs to the middle of the finger's back, upright along it (" + num(end.point[0] * 1000) + " mm off)");
+    check(plain.normal[2] < .6f, "(without a place it stays on the side)");
+    CasSurfaceTattoo t{&black(), end, .04f, .04f, 0};
+    t.place = {0, 0, 1};
+    int own = 0, other = 0, bare = 0;
+    each(cas_paint_surface(*surface, {&t, 1}), [&](float u, float v, const std::uint8_t* c, const std::uint8_t*) {
+        const float s = (u - (u < .5f ? .01f : .51f)) / .48f, q = (v - .01f) / .48f;
+        if (s < 0 || s > 1 || q < 0 || q > 1) return;
+        const bool back = std::abs((s - .5f) * 360) < 45 && std::abs(q * .06f - end.point[1]) < .018f;
+        if (u > .5f) other += c[0] < 250;
+        else if (back) ++(c[0] < 5 ? own : bare);
+    });
+    check(own > 2000 && bare == 0 && other == 0, "a picture wider than it covers that finger's back whole and no other finger (" + std::to_string(bare) + " bare, " + std::to_string(other) + " on the next)");
+}
+
 void faces() {
     // A flat face at the eyes with two openings of 30 x 10 mm (the cells put their middle at x 30 mm)
     const Patch flat{plane(-.08f, .08f, 1.5796f, 1.7196f, .0885f), {0, 1, 0, 0, 0, 1}, 64, 56};
@@ -394,13 +464,16 @@ void faces() {
     t.stamp = &black();
     int lash = 0, faded = 0, whole = 0, less = 0;
     each(paint(surface, t), [&](float u, float v, const std::uint8_t* c, const std::uint8_t*) {
-        const float x = x_of(u), y = y_of(v), dx = std::max(0.f, std::abs(x - .030f) - .015f), dy = std::max(0.f, std::abs(y - 1.6496f) - .005f), off = std::hypot(dx, dy);
-        if (std::abs(x - .031f) > .028f || std::abs(y - 1.6496f) > .028f || off == 0) return;
-        if (off < .0028f) lash += c[0] < 250;
-        else if (off < .0062f) faded += c[0] < 250;
+        // seen from the front an ellipse: 5 mm past the opening at its sides, 6.5 above and 3 below
+        const float x = x_of(u) - .030f, y = y_of(v) - 1.6496f, r = std::hypot(x / .020f, y / (y > 0 ? .0115f : .008f));
+        if (std::abs(x_of(u) - .031f) > .028f || std::abs(y) > .028f || (std::abs(x) < .015f && std::abs(y) < .005f)) return;
+        const float past = std::hypot(x, y) * (1 - 1 / r);
+        if (past < -.0003f) lash += c[0] < 250;
+        else if (past < .0024f) faded += c[0] < 250;
         else ++(c[0] < 5 ? whole : less);
     });
-    check(lash == 0 && faded > 100 && whole > 5000 && less == 0, "no ink on the lashes: none within 3 mm of the eye's opening, all of it from 6");
+    check(surface.eyes[0].side > .019f && surface.eyes[1].side > .019f && surface.eyes[1].centre[0] < 0 && lash == 0 && faded > 100 && whole > 20000 && less == 0,
+          "no ink on the lids and lashes, all of it 2 mm on (" + std::to_string(lash) + ", " + std::to_string(less) + ")");
     const auto under = cas_surface_snap(surface, {.031f, 1.63f, .0885f}, {0, 0, 1}, {0, 1, 0});
     const auto over = cas_surface_move(surface, *under, 0, .04f);
     check(std::abs(over.point[1] - 1.67f) < .001f && std::abs(over.point[0] - .031f) < .001f, "moved up over the eye: on beyond it, not held at the lid");
@@ -437,6 +510,74 @@ void faces() {
     shared.stamp.decal = {};
     const auto from_sheet = cas_ink_chart(surface, {&shared, 1}, nullptr, nullptr);
     check(copy.ink.width && copy.ink.rgba == from_sheet.ink.rgba && copy.colour.rgba == from_sheet.colour.rgba && copy.window == from_sheet.window, "the same chart from a shared sheet as from the stamp's own");
+}
+
+// The skater's own shape (cas_ink_surface with a CasMorphValues): the place on the skin stays, the size is the shaped skin's
+void shaped() {
+    const Patch sheet{plane(-.1f, .1f, -.1f, .1f), {.1f, .8f, 0, .1f, 0, .8f}};
+    Mesh mesh;
+    mesh.add(sheet);
+    CasPartGeometry part;
+    part.slot = "Arm";
+    part.model.vertices = mesh.v;
+    part.model.indices = mesh.i;
+    part.morphs = {{"fat_arm", {}}, {"thin_arm", {}}};
+    for (const auto& v : mesh.v) {
+        part.morphs[0].position.push_back({v.position[0], 0, 0});                   // twice as wide
+        part.morphs[1].position.push_back({0, 0, v.position[0] * .5f});             // leaning
+    }
+    const auto bare = cas_ink_surface(part);
+    CasMorphValues wide, leaning;
+    wide.fat = .5f;
+    leaning.thin = 1;
+    const auto on_wide = cas_ink_surface(bare, part, wide), on_leaning = cas_ink_surface(bare, part, leaning);
+    check(bare && cas_ink_surface(bare, part, {}) == bare && on_wide != bare && on_wide->shaped.size() == mesh.v.size() && !cas_ink_surface(nullptr, part, wide), "a shape that moves nothing is the same surface");
+    const Vec expected = unit({-.5f, 0, 1});
+    check(std::all_of(on_leaning->shaped_normal.begin(), on_leaning->shaped_normal.end(), [&](const Vec& n) { return dot(n, expected) > .9999f; }), "the normals turn with the skin");
+    const auto t = tattoo({.02f, .01f, 0}, {0, 0, 1}, .04f, .04f);
+    const auto extent = [&](const CasInkChart& c) { // the ink's middle and size on UV0, in metres of the unshaped skin
+        std::array<float, 4> box{9, 9, -9, -9};
+        each(c, [&](float u, float v, const std::uint8_t*, const std::uint8_t* o) { if (o[3] > 128) box = {std::min(box[0], u), std::min(box[1], v), std::max(box[2], u), std::max(box[3], v)}; });
+        return std::array<float, 4>{((box[0] + box[2]) / 2 - .1f) / .8f * .2f - .1f, ((box[1] + box[3]) / 2 - .1f) / .8f * .2f - .1f, (box[2] - box[0]) / .8f * .2f, (box[3] - box[1]) / .8f * .2f};
+    };
+    const auto plain = extent(paint(*bare, t)), stretched = extent(paint(*on_wide, t));
+    check(std::abs(plain[2] - .04f) < .0004f && std::abs(stretched[2] - .04f / 1.5f) < .0004f && std::abs(stretched[3] - .04f) < .0004f, "on skin stretched to 1.5 a picture keeps its width: " + num(stretched[2] * 1500) + " mm of 40");
+    check(std::abs(stretched[0] - .02f) < .0004f && std::abs(stretched[1] - .01f) < .0004f, "and stays on the same skin");
+
+    // A bump under the middle leans the one point's normal; the picture lies along the mean of the skin under it
+    const auto bump = [](float s, float q) {
+        const float x = -.1f + .2f * s, y = -.1f + .2f * q, h = .002f * std::exp(-(x * x + y * y) / (2 * .004f * .004f));
+        return Point{{x, y, h}, unit({x * h / (.004f * .004f), y * h / (.004f * .004f), 1})};
+    };
+    const Patch bumped{bump, {.1f, .8f, 0, .1f, 0, .8f}, 100, 100};
+    Mesh knoll;
+    knoll.add(bumped);
+    const auto surface = knoll.surface();
+    const auto side = cas_surface_snap(surface, {.004f, 0, .002f}, {0, 0, 1}, {0, 1, 0});
+    auto on_knoll = tattoo(side->point, side->normal, .04f, .04f);
+    const auto off = measure(paint(surface, on_knoll), bumped, on_knoll, [&](const Point& p) { return std::array<float, 2>{p.p[0] - side->point[0], p.p[1] - side->point[1]}; });
+    check(side->normal[0] > .2f && off.max_mm < 1.f, "a bump under its middle does not lean a picture: " + num(off.max_mm) + " mm (the point's own normal leans " + num(57.3f * std::asin(side->normal[0])) + " degrees)");
+
+    // A thin slanting line of a 2 cm picture on skin whose UVs are askew: whole all the way
+    const Patch askew{plane(-.1f, .1f, -.1f, .1f), {.02f, .6f, .35f, .05f, .1f, .8f}};
+    Mesh leaned;
+    leaned.add(askew);
+    const CasStamp line{picture(256, 256, [](auto x, auto y) { return std::array<std::uint8_t, 4>{0, 0, 0, std::uint8_t(std::abs(float(y) - (60 + .5f * float(x))) < 1 ? 255 : 0)}; }), {}, 0, false};
+    auto thin = tattoo({0, 0, 0}, {0, 0, 1}, .02f, .02f);
+    thin.stamp = &line;
+    const auto drawn = paint(leaned.surface(), thin);
+    float faintest = 1, darkest = 0;
+    for (int i = 40; i < 960; ++i) {
+        const float px = float(i) / 1000, py = (60.5f + .5f * (px * 256 - .5f)) / 256, x = (px - .5f) * .02f, y = (.5f - py) * .02f, q = (x + .1f) / .2f, r = (y + .1f) / .2f;
+        const float cx = (.02f + .6f * q + .35f * r - drawn.window[0]) * drawn.window[2] * float(drawn.ink.width) - .5f, cy = (.05f + .1f * q + .8f * r - drawn.window[1]) * drawn.window[3] * float(drawn.ink.height) - .5f;
+        const int ix = int(cx), iy = int(cy);
+        float ink = 0;
+        for (int b = 0; b < 2; ++b) for (int a = 0; a < 2; ++a)
+            ink += (a ? cx - float(ix) : 1 - cx + float(ix)) * (b ? cy - float(iy) : 1 - cy + float(iy)) * (1 - drawn.ink.rgba[(std::size_t(iy + b) * drawn.ink.width + std::size_t(ix + a)) * 4] / 255.f);
+        faintest = std::min(faintest, ink);
+        darkest = std::max(darkest, ink);
+    }
+    check(faintest > .35f && faintest > .45f * darkest, "a two texel line slanting over askew UVs does not break (" + num(faintest) + " to " + num(darkest) + ")");
 }
 
 void damaged() {
@@ -508,8 +649,9 @@ void with_data(const fs::path& game) {
     const auto bytes = read(recipe);
     if (!bytes) { std::printf("INFO no part database in the game data: left out\n"); return; }
     const auto db = parse_cas_db({reinterpret_cast<const char*>(bytes->data()), bytes->size()});
-    float worst_snap = 0, lowest = 1;
-    int meshes = 0, bare = 0, uneven = 0;
+    float worst_snap = 0, lowest = 1, smallest = 9, biggest = 0;
+    int meshes = 0, bare = 0, uneven = 0, arms = 0, off_finger = 0;
+    float off_back = 0, leaning = 0;
     for (const auto id : db.model_order) {
         const auto& m = db.models.at(id);
         const bool head = m.slot == "Rostral", hand_part = m.slot == "Arm" || m.name.find("wholetorso") != std::string::npos;
@@ -518,7 +660,50 @@ void with_data(const fs::path& game) {
         const auto surface = rx2 ? cas_ink_surface(read_cas_part_geometry(*rx2, m.slot, false)) : nullptr;
         if (!surface) continue;
         ++meshes;
+        for (const float slider : {0.f, .25f, .5f}) { // every face slider at its ends and where it starts: a tattoo covers as much skin as it says
+            if (!head) break;
+            const auto g = read_cas_part_geometry(*rx2, m.slot, false);
+            CasMorphValues shape;
+            for (const auto& t : g.morphs) if (t.name.starts_with("local_")) shape.targets[t.name] = slider;
+            const auto own = cas_ink_surface(surface, g, shape);
+            const auto& skin = own->shaped.empty() ? own->position : own->shaped;
+            for (const int l : {0, 1, 2}) {
+                const auto k = ink(black(), ink_zone_face, l, {0, cas_ink_spots(ink_zone_face)[std::size_t(l)].scale, 0, 0});
+                const auto c = cas_ink_chart(*own, {&k, 1}, nullptr, nullptr);
+                Vec inked{}; // the inked skin seen straight on, along its own mean way out (a hollow cheek has more skin under a picture)
+                for (std::size_t t = 0; t < own->indices.size(); t += 3) {
+                    const auto* i = &own->indices[t];
+                    const Vec a = along(skin[i[1]], -1, skin[i[0]]), b = along(skin[i[2]], -1, skin[i[0]]), n = cross(a, b);
+                    int hits = 0;
+                    for (int y = 0; y < 12; ++y)
+                        for (int x = 0; x + y < 12; ++x) {
+                            const float p = (float(x) + .33f) / 12, q = (float(y) + .33f) / 12;
+                            const auto uv = [&](std::size_t d) { return (1 - p - q) * own->uv[i[0]][d] + p * own->uv[i[1]][d] + q * own->uv[i[2]][d]; };
+                            const float u = (uv(0) - c.window[0]) * c.window[2], v = (uv(1) - c.window[1]) * c.window[3];
+                            hits += u > 0 && u < 1 && v > 0 && v < 1 && c.ink.rgba[(std::size_t(v * float(c.ink.height)) * c.ink.width + std::size_t(u * float(c.ink.width))) * 4] < 128;
+                        }
+                    inked = along(inked, float(hits) / 156, n);
+                }
+                const float width = .1f / k.stamp.placement[1], share = std::sqrt(dot(inked, inked)) / (width * width / 2);
+                smallest = std::min(smallest, share);
+                biggest = std::max(biggest, share);
+            }
+        }
         const int zone = head ? ink_zone_face : ink_zone_hand;
+        if (!head && !surface->finger.empty()) { // pushed straight down, all four places end on the middle of the middle finger's back, along it
+            ++arms;
+            for (int l = 0; l < 4; ++l) {
+                const auto end = cas_ink_anchor(*surface, zone, l, {0, 8, 0, -1});
+                std::size_t near = 0;
+                for (std::size_t i = 0; end && i < surface->vertex.size(); ++i)
+                    if (apart(surface->position[surface->vertex[i]], end->point) < apart(surface->position[surface->vertex[near]], end->point)) near = i;
+                if (!end || surface->finger[near] != (l % 2 ? 8 : 3)) { ++off_finger; continue; }
+                const Vec way = surface->finger_way[near], home = unit(cas_ink_spots(zone)[std::size_t(l)].normal), back = unit(along(home, -dot(home, way), way));
+                off_back = std::max(off_back, 57.3f * std::abs(std::atan2(dot(cross(back, end->normal), way), dot(back, end->normal))));
+                const Vec laid = unit(along(way, -dot(way, end->normal), end->normal));
+                leaning = std::max(leaning, 57.3f * std::acos(std::min(1.f, -dot(end->up, laid))));
+            }
+        }
         for (int l = 0; l < int(cas_ink_spots(zone).size()); ++l) {
             const auto& spot = cas_ink_spots(zone)[std::size_t(l)];
             const auto home = cas_surface_snap(*surface, spot.point, spot.normal, spot.up);
@@ -540,6 +725,9 @@ void with_data(const fs::path& game) {
     }
     check(meshes >= 10 && worst_snap < .012f, std::to_string(meshes) + " heads and arms: every place is on the skin (at most " + num(worst_snap * 1000) + " mm off the table)");
     check(bare == 0 && lowest > .39f, "every place pushed to its limit in 8 directions still shows, the hands' never on the palm (lowest cosine " + num(lowest) + ")");
+    check(smallest > .94f && biggest < 1.05f, "on every face shape a tattoo is as large as it should be: " + num(smallest) + " to " + num(biggest) + " of it");
+    check(arms >= 10 && off_finger == 0 && off_back < 8 && leaning < 4,
+          "all four hand places pushed straight down end on the middle of a finger's back, along it (" + num(off_back) + " degrees off at most, " + num(leaning) + " leaning, " + std::to_string(arms) + " arms)");
     check(uneven == 0, "and moves to the end of the way (" + std::to_string(uneven) + " do not)");
 
     const auto ctx = load_cas_bank_context(game, {});
@@ -605,7 +793,9 @@ int main(int argc, char** argv) {
     window();
     places();
     hands();
+    fingers();
     faces();
+    shaped();
     damaged();
     bank();
     sheets();

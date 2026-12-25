@@ -22321,7 +22321,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 }
                             if(!cas_live_initial&&!recoloured&&!rebuild)positions=cas_live.morphed(request);
                             if(recoloured||(positions&&viewer.set_character_positions(*positions)))cas.shown_revision=std::max(cas.shown_revision,cas.revision);
-                            else cas_live.submit(std::move(request));
+                            else{if(positions)cas_live.forget_shown();cas_live.submit(std::move(request));} // (not on show as built: whole)
                             cas_live_initial=false;cas_shown_revision=cas.revision;
                         }
                         if(auto built=cas_live.take();built&&built->revision<cas_reload_revision)

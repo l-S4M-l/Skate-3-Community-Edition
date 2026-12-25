@@ -146,6 +146,20 @@ Mask skate1_to_skate3(const Mask& in) {
     return out;
 }
 
+// ==== face / hand tattoos ==== a beard's mask with a soft edge (about 4 mm of skin): its first hairs come in one block of the map, and ink
+// ended there in one step
+Mask softened(const Mask& in) {
+    Mask out = in, from;
+    for (const int next : {1, kSide, 1, kSide}) { // 1 4 6 4 1 along the rows, down the columns, twice
+        from = out;
+        for (std::size_t i = std::size_t(2 * next); i + std::size_t(2 * next) < kTexels; ++i) {
+            const float* f = &from[i];
+            out[i] = (f[-2 * next] + f[2 * next] + 4 * (f[-next] + f[next]) + 6 * f[0]) / 16;
+        }
+    }
+    return out;
+}
+
 // ---------------------------------------------------------------- hair out of the painted heads
 bool face_map(const SkateTexture& t) { return t.width == std::uint32_t(kSide) && t.height == std::uint32_t(kSide) && t.rgba.size() == kTexels * 4; }
 float luma(const std::uint8_t* p) { return .299f * p[0] + .587f * p[1] + .114f * p[2]; }
@@ -406,7 +420,11 @@ std::optional<SkateTexture> FaceHairBuilder::apply(const CasDb& db, std::uint64_
         const auto game = source == CosmeticSource::skate1 ? FaceHairArt::skate1 : source == CosmeticSource::skate2 ? FaceHairArt::skate2 : FaceHairArt::skate3;
         const auto from = worn->second.attribute("FacialHairStyle"); // (a woman's head has none)
         const Mask* beard = beard_out || from.empty() || from == "clean shaven" ? nullptr : art(db, game, from, read);
-        if (beard && game == FaceHairArt::skate1) beard = &masks_.at(std::to_string(int(game)) + from + " own");
+        if (beard) {
+            const auto key = std::to_string(int(game)) + from + (game == FaceHairArt::skate1 ? " own" : "");
+            const auto soft = masks_.find(key + " soft");
+            beard = soft != masks_.end() ? &soft->second : &masks_.emplace(key + " soft", softened(masks_.at(key))).first->second;
+        }
         const Mask* brow = brows_out || worn->second.attribute("EyebrowStyle").empty() ? nullptr : brows(db, model, worn->second, read);
         if (beard || brow) {
             SkateTexture& hair = painted->emplace();
