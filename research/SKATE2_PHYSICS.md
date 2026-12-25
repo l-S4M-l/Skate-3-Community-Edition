@@ -320,8 +320,9 @@ look-ahead's were not a number, no picture was; Skate 1 640,000 ticks and 1.0 mi
   steep slope.
 
 **OPEN**, so not built: moving cars, pedestrians and other skaters as things the camera avoids; fading the skater out when the camera is inside him, and rails between
-them; the shots for skitching, races, the security chase, and the wind-up of a jump (their conditions are always false here). `runout` is taken from flags_2480 bit 7
-(INFERRED). Skate 2's camera lines name no surface mask (INFERRED, one side read), so water does not stop this camera. Whether the road shot is
+them; the shots for skitching, races, the security chase, and the wind-up of a jump (their conditions are always false here). `runout` is the walk's own
+"running out" (82342928 asks 823A6A38 front and 823A6A88 back), which comes with Skate 2's walk (s12-skate2 0d4007be, `s12-offboard-camera.patch`); until then it is
+flags_2480 bit 7, which is not the same. Skate 2's camera lines name no surface mask (INFERRED, one side read), so water does not stop this camera. Whether the road shot is
 used at all stays the player's `road_camera` setting; Skate 2 tests the road under the hips, here it is under the board.
 
 **Six settings Skate 2 does not have** (`tools/retail_cache/physics_data.cpp`): the tenth reference weight and the avoidance override of a shot are 0, because Skate 2 reads nine weights
