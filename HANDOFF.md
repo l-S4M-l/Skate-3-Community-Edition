@@ -54,7 +54,15 @@ FACE AND HAND TATTOOS IN EDIT SKATER (2026-12-25, branch `claude/face-hand-tatto
 - Open, older: the Skate 1 body shows no arm tattoos; a demo's missing picture stays missing until
   its cached skater is deleted; many own pictures online arrive slowly.
 - Play it: `.TESTING_BUILDS\face-hand-tattoos.bat` in the main checkout (own profile, offline).
-- State: ready, not pushed (the user has not said so). Last code commit ac11a53a; the user has not tried it yet.
+- State: on GitHub main (2026-12-25; user: "Yes, push it"), merged with 5d05895e (scuffed pack decks). In no playtest yet; the user has not
+  tried it yet.
+
+SCUFFED DECKS FOR COSMETICS PACKS (2026-12-25, branch `local/worn-pack-decks`; user: "can u make a dirty mode for when out of edit skater")
+- `worn_image_file` on a pack item (decks, wheels, shoes; docs/MODDING.md): Edit Skater shows `image_file`, the game rides the scuffed one,
+  as with the retail "_d" decks. It is the item's in-game twin, swapped by Correct (`Assembler::game_twin`). Online sends the clean item
+  (`without_worn_twins`).
+- Checked: custom_cosmetics test, launcher pack checks, a deck picked in Edit Skater and kickflipped at University (hidden runs).
+- Not checked: replays, a real online game, wheels and shoes in the game, the launcher tests that need `qtbot`.
 
 MARQUEE ITEMS OF SKATE 2 AND SKATE 1 IN EDIT SKATER (2026-12-24, branch `claude/marquee-s1-s2-8cdaf8` from main 2a1ab563, worktree
   marquee-s1-s2-8cdaf8, side session; user: "with the skate 2 skate 2 dlc and the skate 1 stuff could u also port there marquee items

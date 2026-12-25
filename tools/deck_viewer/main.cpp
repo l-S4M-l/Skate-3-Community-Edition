@@ -2898,9 +2898,10 @@ static online_play::net::Skate3Look online_local_look(const std::filesystem::pat
             auto& cas=viewer::host::PauseMenuHost::cas_session();
             return cas.ensure_loaded()?cas.profile_text_without(mask):std::string();});
         std::string problem;
-        auto checked=online_play::net::checked_profile_text(text.str(),&problem);
-        if(checked.empty()&&text.str().find("\tTattoo")!=std::string::npos){ // ==== face / hand tattoos ==== too long a look with them: sent without, not as the stock skater
-            std::string rest;std::istringstream lines(text.str());
+        const auto own=assets::without_worn_twins(text.str()); // ==== worn decks ==== clean online
+        auto checked=online_play::net::checked_profile_text(own,&problem);
+        if(checked.empty()&&own.find("\tTattoo")!=std::string::npos){ // ==== face / hand tattoos ==== too long a look with them: sent without, not as the stock skater
+            std::string rest;std::istringstream lines(own);
             for(std::string line;std::getline(lines,line);)if(line.find("\tTattoo")==std::string::npos)rest+=line+'\n';
             checked=online_play::net::checked_profile_text(rest,&problem);
             if(!checked.empty())std::cout<<"ONLINE this game's look: sent without its face and hand tattoos (the look is too long with them)\n";
