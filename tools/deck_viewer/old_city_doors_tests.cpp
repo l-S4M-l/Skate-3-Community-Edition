@@ -98,9 +98,12 @@ int main() try {
     check(prompt(hall).empty() && !press() && !host.take_door() && !host.door_shown("hall") && prompt(pair).empty(), "shut while something else has the player");
 
     if (const auto data = assets::find_skate1_data()) {
-        std::set<std::string> ids;
+        std::set<std::string> ids, places;
+        const auto small = [](std::string s) { for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return s; };
+        for (const auto& l : assets::skate1_world_locations(*data)) places.insert(small(l.name));
         for (const auto& d : assets::skate1_doors(*data)) {
             ids.insert(d.id);
+            check(d.sign.empty() ? d.id == "xgames_downelevator" : places.contains(small(d.sign)), "where the sign of Skate 1's " + d.id + " stands is in BAM.loc");
             check(d.volume && d.exits.size() == 1 && !d.prompt.empty() && !d.title.empty() && !d.question.empty(), "Skate 1's " + d.id);
         }
         check(ids == std::set<std::string>{"plan_b_entrance", "plan_b_exit", "xgames_entrance", "xgames_exit", "xgames_upelevator", "xgames_downelevator", "matrix_upelevator", "matrix_downelevator",

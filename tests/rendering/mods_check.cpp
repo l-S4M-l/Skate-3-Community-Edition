@@ -541,6 +541,16 @@ int main() {
             push(assets::FeInput::back);
             steps(240);
             check(!host->active(), "B twice leaves the menu");
+            for (const bool answered : {true, false}) { // a question asked in play (a walk-in teleporter's) opened the pause menu once it was answered
+                int told = -1;
+                host->show_park_popup("#Go in?", {"ID_COMMON_NO", "ID_COMMON_YES"}, 1, [&](int option) { told = option; }, "#Door", assets::PopupWait{true, [&] { told = 5; }});
+                steps(60);
+                check(message() == "#Go in?", "a question comes up in play");
+                push(answered ? assets::FeInput::select : assets::FeInput::back);
+                check(told == (answered ? 1 : 5) && menu.closed(), "answered, or left with B: back to play");
+                steps(240);
+                check(!host->active(), "and nothing of the menu keeps the game paused");
+            }
             host->reel_demos_folder = nullptr;
             host->reel_open = nullptr;
             std::filesystem::remove_all(folder, folder_error);
