@@ -60,8 +60,9 @@ SKATE 2 PHYSICS: SKATE 2'S OWN CAMERA (2026-12-25, branch `s12-data`, worktree `
 - NOT checked: by eye in a running game; `camera_rig_vs_rust` (its private files are not here).
 - To record a demo of a scripted ride leave `--advance-ticks` out: those ticks run before the recording starts and the demo then differs from tick 0.
 - Next: s12-skate2 adds its walking states to `on_foot` in `main.cpp` `camera_tick` (notes folder, `s12-camera-walking.md`).
-- Skate 2 set ridden beside Wispp's port (reverts, fakie, switch, boneless, footplants, wall rides, stairs, three falls): `research/SKATE2_RIDES_VS_PORT.md`. One fault found, handed to s12-skate2, NOT fixed
-  yet: on the tick he lands on a tilted surface the pump reads the body's place with a frame that is already turned (Skate 2 keeps the take-off's, `Skeleton+0x2D40`).
+- Skate 2 set ridden beside Wispp's port (reverts, fakie, switch, boneless, footplants, wall rides, stairs, three falls): `research/SKATE2_RIDES_VS_PORT.md`. One fault found: on the tick
+  he landed on a tilted surface the pump read the body's place with a frame that had already turned (Skate 2 keeps the take-off's, `Skeleton+0x2D40`). Fixed in 3bc35de4 on `s12-skate2`, not merged yet;
+  then the quarter pipe needs s12-refs' four starts again.
 - State: `s12-data` up to 6447da8f is merged in `skate1-2-physics`; after it only wording (`physics_data.cpp`, notes). Not pushed.
 SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (2026-12-25, branch `s12-option` from `skate1-2-physics` c5a42b52, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-option`; user: "if you switch to skate 1 physics on the skate 1 map essentially it should be skate 1 game playwise same with skate 2")
