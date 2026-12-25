@@ -75,6 +75,9 @@ int main(int argc, char** argv) try {
                 if (!bytes) throw std::runtime_error("its file is missing");
                 const auto made = assets::read_model_geometry(*bytes, *jobs[j].model, "OuterTorso", false).model;
                 const auto worn = live.build_for_puppet(jobs[j].request).model;
+                // (a joint copied from the tee in capitals is one the game never poses: it finds them by the name as spelled)
+                for (const auto& n : worn.skin->joint_names)
+                    if (n.size() > 4 && std::none_of(n.begin(), n.end(), [](char c) { return c >= 'a' && c <= 'z'; })) throw std::runtime_error("joint " + n + " in capitals");
                 const auto first = first_of(worn, "Retail_OuterTorso");
                 if (first + made.indices.size() > worn.indices.size()) throw std::runtime_error("not in the skater whole");
                 for (std::size_t t = 0; t + 2 < made.indices.size(); t += 3)
