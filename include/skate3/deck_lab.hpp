@@ -103,7 +103,8 @@ public:
     // Board collision group (BoardRuntime::set_collision_group): 4 riding, 7 while the
     // wipeout owner has the board. The skater's group is SkaterAssembly::assembly_group;
     // the native table (native_collision_groups_allow) gates board/skater pairs with both.
-    void set_collision_group(std::uint32_t group){board_group_=group;}
+    // ==== skate 2 physics ==== Skate 2's board is built in group 4 (82983AA8) and neither letting go (82B976C8) nor a fall (82B621C8) changes it.
+    void set_collision_group(std::uint32_t group){board_group_=profile_.skate2_solver?4u:group;}
     std::uint32_t collision_group()const{return board_group_;}
     // ==== skate 1 physics ==== 82666950: riding (100) or fallen (300), when trucks and deck look less far ahead for the ground; Skate 3 has no such rule.
     void set_settled(bool settled){settled_=settled;}

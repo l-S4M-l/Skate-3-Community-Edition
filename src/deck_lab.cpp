@@ -371,7 +371,9 @@ void DeckLab::tick(const CollisionWorld& world){
             const ContactMaterialWords material{o.gt(ma.static_friction,mb.static_friction)?ma.static_friction:mb.static_friction,o.gt(ma.dynamic_friction,mb.dynamic_friction)?ma.dynamic_friction:mb.dynamic_friction,o.gt(mb.restitution,ma.restitution)?ma.restitution:mb.restitution};
             for(unsigned n=0;n<result.native_return;++n){const auto contact=generate_world_contact_candidate(load(record.words,12+8*n),load(record.words,16+8*n),load(record.words,8),input_of(ia),input_of(ib),material,0,q.feature,profile_.skate1_solver);sink(std::span(&contact,1));}
         };
-        const auto groups_allow=[&](unsigned a,unsigned b){if(profile_.skate2_solver&&online_)return false;return profile_.skate1_solver?skate1_collision_groups_allow(a,b,online_):native_collision_groups_allow(a,b,online_);};
+        const auto groups_allow=[&](unsigned a,unsigned b){if(profile_.skate2_solver&&online_)return false;
+            if(profile_.skate2_solver&&a==4&&b==17)return true; // ==== skate 2 physics ==== 82644080: on foot his legs (17, 82997D28) touch the board, in his hand or not; Skate 3's only a loose one (7)
+            return profile_.skate1_solver?skate1_collision_groups_allow(a,b,online_):native_collision_groups_allow(a,b,online_);};
         // Normal riding assembly groups4/5 exclude all own-board/skater pairs.
         // Keep the gate before narrowphase; posture/IK owns the deck relation.
         // The wipeout's board group 7 and ragdoll group 6 / 7 collide.
