@@ -250,7 +250,14 @@ std::optional<DistrictStart> skate2_dlc_world_start(const std::vector<Skate2Loca
     return std::nullopt;
 }
 
-std::vector<std::string> skate2_free_roam_hulls() { return {"GVR", "TrainingFacilityExteriorNew_10"}; }
+std::vector<std::string> skate2_free_roam_hulls() {
+    return {"GVR", "TrainingFacilityExteriorNew_10", "teleport_dyrdek_apartment", "c_2b_02_teleport_stadium_out_n", "m_08_01_teleport_trainingfacility",
+            "c_2b_02_teleport_megaramps"};
+}
+
+WorldStreamLocation skate2_training_facility(const std::filesystem::path& data) {
+    return WorldStreamLocation{data / "content" / "worldmisc.big", "data/content/world/stream/DIST_TrainingFacility_Online"};
+}
 
 WorldStreamLocation skate2_hull_location(const std::filesystem::path& data, std::string_view hull) {
     std::string name(hull.substr(0, 30));

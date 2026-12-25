@@ -16,6 +16,7 @@
 // the first provider whose CLASS DEFINES the field (whether or not it has a value), through that record's parents, then the
 // class layout of the record when it has one; nothing -> nil.
 #pragma once
+#include "skate3/assets/walk_in_door.hpp"
 #include "skate3/missions/challenge_data.hpp"
 #include "skate3/missions/challenge_runtime.hpp"
 
@@ -146,6 +147,9 @@ struct Skate2TeleportGroup {
     std::vector<Place> places;
 };
 std::vector<Skate2TeleportGroup> skate2_teleport_groups(const Skate2Database&);
+// ==== walk-in doors ==== Skate 2's walk-in teleporters: the challenges with a TeleporterTrigger and a TeleportExitLocation (template
+// `teleport`), the DLC packs' included, by name. The skater arrives off his board (Teleport.ToWorldFileLocation).
+std::vector<assets::WalkInDoor> skate2_doors(const Skate2Database&);
 // ==== location photos ==== every fe_locations record's image (layout word 3) by its locator (word 1, lower case), then every
 // challenge's FELargeImage by its global data Location, the DLC packs' vaults included: the photo of a DLC place whose online
 // challenge names none ("default"; its offline twin at the same spot does)
