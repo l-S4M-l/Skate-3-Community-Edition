@@ -20,6 +20,9 @@ until this change.
 | 4 | Board and skater share at most 80 ground contacts | `deck_lab.cpp`: the SkaterGround buffer's capacity 80; a full buffer drops the rest instead of throwing; the last batch is still flushed | 827641A0, value at 827642D8..827642F8; last batch 8277CA14 |
 | 5 | The animation blend cut-off is 0.1 for every skater (0.01 for the local player offline): a blend child under 10 % weight drops out of the pose mix and its tags stop counting (Wispp: the fastplant, the ground dismounts) | `GraphSkater::set_online_blend` (main.cpp, from `DeckLab::online()` each tick): SkaterAnim bit 27 before each advance; `AnimationState::cull_threshold`, `PhaseBlend::evaluate` (pose) / `attributes` / `query_attribute` (tags) already read it | bit 27 set at 82B975F4, the cut-off 82B98078 (SkaterAnim virtual 172) |
 
+Rows 2 to 4 are Skate 3's. With the older games' physics their own rules run: on Skate 2's no two bodies touch online and the ground's contacts have no limit
+(`SKATE2_PHYSICS.md` rows 50 and 51), on Skate 1's see `SKATE1_PHYSICS.md` rows 104 to 106.
+
 The pair that shows most is 5-7: standing off the board, the arms and head pass through the loose board online.
 
 How it is switched: `DeckLab::set_online` before every tick (main.cpp, next to `lab.tick`): Online Physics on and
