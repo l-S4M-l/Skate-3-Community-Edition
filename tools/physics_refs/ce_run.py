@@ -56,12 +56,13 @@ def is_the_users(process):
 
 
 def running_unless_played():
+    """The runs that take a slot. The test programs run for hours: they only take one beside the user's game."""
     running = game_processes()
     if BESIDE:
         return [p for p in running if not is_the_users(p)]
     if any(map(is_the_users, running)):
         raise UserPlaying("a game without --hidden is running: the user is playing, no test runs now")
-    return running
+    return [p for p in running if p[1] not in TESTS]
 
 
 def free_commit_gb():
