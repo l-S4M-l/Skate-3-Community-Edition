@@ -136,6 +136,7 @@ struct Owner final : anim::motion::skate2_walk::Walker {
         walk.on_both = on_both_feet;
     }
     void stop() override { walk.stop(); }
+    void mirrored(bool on) override { walk.mirrored = on; }
     float landing_speed() const override { return state == 502 ? air.now.landing_velocity[1] : 0.f; }
     float body_height_on_landing() const override { return state == 503 ? jump.body_height : 0.f; }
 

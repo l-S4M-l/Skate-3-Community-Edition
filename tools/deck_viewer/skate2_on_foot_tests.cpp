@@ -396,6 +396,34 @@ void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGra
     }
     check(leaps && s.state == 504 && s.roots.animation_to_world[3][1] < -1.2f && pace() > 2.f, "it leaps, looks for a deck under it and runs on below");
 }
+// The other stance: his root looks backwards while he goes ahead.
+void mirrored(const std::shared_ptr<const StockAnimation>& source, const StockGraphs& graphs, const StockCollections& data, bool print) {
+    OnFoot s(source, graphs, data);
+    ledge = 1e9f;
+    drop = 0.f;
+    s.skater.set_natural_stance(s.skater.state.publication.natural_stance == 0 ? 1u : 0u);
+    for (Frame* f : {&s.roots.animation_to_world, &s.roots.world_to_animation}) (*f)[0][0] = (*f)[2][2] = -1.f;
+    const auto run = [&](int ticks) {
+        for (int i = 0; i < ticks; ++i) {
+            s.tick();
+            if (print && i % 5 == 0)
+                std::printf("mirrored %d: %u %s at %.2f %.2f facing %.2f speed %.2f wish %.2f\n", s.skater.state.mirrored(), s.state, s.motion_state().c_str(),
+                            s.roots.animation_to_world[3][0], s.roots.animation_to_world[3][2], s.roots.animation_to_world[2][2], s.velocity[2], s.owner.walk.speed);
+        }
+    };
+    s.rolling = -6.f;
+    run(30);
+    check(s.skater.state.mirrored() && s.velocity[2] > 5.f, "the other stance rolls ahead");
+    s.toggle = 1.f;
+    s.stick = {0.f, 1.f};
+    run(61);
+    check(s.state == 504 && s.velocity[2] > 3.f && s.owner.walk.speed > 0.3f, "gets off into a run ahead");
+    run(120);
+    check(s.state == 504 && s.velocity[2] > 2.5f, "and runs on");
+    s.stick = {};
+    run(120);
+    check(s.state == 500 && length(skate2_ground::flat(s.velocity)) < 0.2f, "and stops");
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -410,7 +438,9 @@ int main(int argc, char** argv) {
         const auto numbers = physics_data::load(PhysicsSet::skate2, db);
         const auto source = std::make_shared<const StockAnimation>(root);
         viewer::add_set_clips(PhysicsSet::skate2, *source);
-        on_foot(source, graphs, StockCollections(numbers.values, PhysicsSet::skate2, numbers.own), argc > 3);
+        const StockCollections data(numbers.values, PhysicsSet::skate2, numbers.own);
+        on_foot(source, graphs, data, argc > 3);
+        mirrored(source, graphs, data, argc > 3);
     } catch (const std::exception& e) {
         std::printf("FAIL %s\n", e.what());
         return 1;

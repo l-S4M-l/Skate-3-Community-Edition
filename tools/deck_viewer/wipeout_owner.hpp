@@ -730,7 +730,7 @@ inline void observe_contacts(Owner& o, const research::SkaterAssembly& actor, co
     };
     o.foot_hit_board = false;
     for (const auto& spy : spies) {
-        if (o.s.skate2 && !o.s.skate1 && (spy.body_a < 7 || spy.body_b < 7)) { // ==== skate 1 / 2 physics ==== S2 8298B390: a foot on the board
+        if (o.s.skate2 && !o.s.skate1 && lab.collision_group() == 4 && (spy.body_a < 7 || spy.body_b < 7)) { // ==== skate 1 / 2 physics ==== S2 8298B390: a foot on the board, not on a loose one (7)
             const std::size_t part = std::size_t{std::max(spy.body_a, spy.body_b)} - solved.actor_base;
             if (part == 15 || part == 16 || part == 19 || part == 20) o.foot_hit_board = true;
         }

@@ -20,6 +20,7 @@ struct Walker {
     virtual void first_foot(int foot) = 0;
     virtual void start(bool on_both_feet) = 0; // from where the body is; on_both_feet: how a landing comes down
     virtual void stop() = 0;
+    virtual void mirrored(bool on) = 0; // the animation's own flag: Skate 2's walk asks for it live (82A94CF4), and his root then looks backwards
     virtual float landing_speed() const = 0;           // PhysOut OffBoard +44, the fall's
     virtual float body_height_on_landing() const = 0;  // PhysOut OffBoard +40
     // The animation's tick (Actor::UpdatePhase1..3). A walk moves its clip before the graphs run, everything else after them.

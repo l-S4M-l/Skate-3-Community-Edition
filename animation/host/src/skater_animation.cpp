@@ -312,6 +312,7 @@ void SkaterAnimation::advance(const StockGraphs& graphs, float dt, const input::
         if (spike_trace) spike_at[4] = spike_clock::now();
         pose = evaluator.evaluate(pose_commands);
     };
+    if (motion.walker) motion.walker->mirrored(state.mirrored());
     const bool walks = motion.walker && motion.walker->step(motion.animation, dt);
     if (walks) {
         motion.animation.advance(dt, state.phase);
@@ -346,7 +347,10 @@ void SkaterAnimation::advance(const StockGraphs& graphs, float dt, const input::
     if (spike_trace) spike_at[3] = spike_clock::now();
     state.apply_stance_events(motion.animation.tree_attributes());
     if (!walked) take_pose();
-    if (motion.walker) motion.walker->plan(motion.animation, dt); // ==== skate 1 / 2 physics ====
+    if (motion.walker) { // ==== skate 1 / 2 physics ====
+        motion.walker->mirrored(state.mirrored());
+        motion.walker->plan(motion.animation, dt);
+    }
     if (spike_trace) spike_at[5] = spike_clock::now();
     hierarchy = evaluator.hierarchy(pose);
     std::vector<NativeMatrix> local;

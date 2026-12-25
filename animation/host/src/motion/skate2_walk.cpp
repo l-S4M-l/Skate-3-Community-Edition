@@ -17,6 +17,7 @@ struct Nobody final : Walker {
     void first_foot(int) override {}
     void start(bool) override {}
     void stop() override {}
+    void mirrored(bool) override {}
     float landing_speed() const override { return 0.f; }
     float body_height_on_landing() const override { return 0.f; }
     bool step(MotionAnimation&, float) override { return false; }
@@ -77,6 +78,7 @@ void execute(const Operation& operation, State& state, Walker* walker, MotionAni
             const auto attribute = animation.last_attribute(encode_name("Impact"));
             const bool on_both = attribute && std::bit_cast<float>(attribute->payload[0].value_or(0u)) > 0.9f; // 820730B4
             Walker& walk = needed(walker);
+            walk.mirrored((animation.skater_animation_flags.value_or(0u) & 0x4000'0000u) != 0);
             walk.start(on_both);
             const char* first = walk.how(How::Dismounting)   ? "Dismount"
                                 : walk.how(How::RunoutFront) ? "RunoutFront"
