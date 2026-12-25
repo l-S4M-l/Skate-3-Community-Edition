@@ -568,6 +568,16 @@ std::string AttribDb::field(const Collection& c, std::string_view name) const {
     return {};
 }
 
+// ==== skate 1 / 2 physics ==== the readable record's names of Record::older
+namespace {
+constexpr std::array<std::string_view, 4> kOlderKeys{"skate2_truck", "skate2_wheel", "skate1_truck", "skate1_wheel"};
+bool older_key(std::string_view key) { return std::find(kOlderKeys.begin(), kOlderKeys.end(), key) != kOlderKeys.end(); }
+void read_older(Record& r, std::string_view key, const std::string& value) { // (a value outside 0..1 is left out)
+    const float v = static_cast<float>(std::atof(value.c_str()));
+    if (v >= 0.f && v <= 1.f) r.older[static_cast<std::size_t>(std::find(kOlderKeys.begin(), kOlderKeys.end(), key) - kOlderKeys.begin())] = v;
+}
+} // namespace
+
 bool Record::load(const std::filesystem::path& file, const PartDb& db) {
     skate3::io::ifstream in(file);
     if (!in) return false;
@@ -577,6 +587,7 @@ bool Record::load(const std::filesystem::path& file, const PartDb& db) {
     tattoos.clear();
     smoke = true; // ==== cigarette smoke ==== a record without the line smokes
     character.clear(); // ==== full characters ====
+    older = older_new; // ==== skate 1 / 2 physics ====
     std::string line;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -607,6 +618,7 @@ bool Record::load(const std::filesystem::path& file, const PartDb& db) {
         else if (c[0] == "smoke") smoke = num(1) != 0.0; // ==== cigarette smoke ==== (HOST)
         else if (c[0] == "character" && c.size() >= 2 && full_character_hex(c[1])) character = c[1]; // ==== full characters ==== (HOST)
         else if (c[0] == "body" && c.size() >= 2) body = c[1];
+        else if (c.size() >= 2 && older_key(c[0])) read_older(*this, c[0], c[1]); // ==== skate 1 / 2 physics ====
         else if (c[0] == "tattoo" && c.size() >= 9 && (num(1) == 1.0 || num(1) == 2.0)) // ==== tattoos ==== (HOST) zone, location, placement, material, path
             tattoos.push_back({static_cast<int>(num(1)), static_cast<int>(num(2)), {static_cast<float>(num(3)), static_cast<float>(num(4)), static_cast<float>(num(5)), static_cast<float>(num(6))}, c[8], c[7]});
     }
@@ -632,6 +644,8 @@ void Record::save(const std::filesystem::path& file, const PartDb& db) const {
         out << "placement\t" << z << '\t' << placements[z][0] << '\t' << placements[z][1] << '\t' << placements[z][2] << '\t' << placements[z][3] << '\n';
     out << "topless\t" << (topless ? 1 : 0) << '\n';
     if (!smoke) out << "smoke\t0\n"; // ==== cigarette smoke ==== (HOST) only when switched off: the default needs no line
+    for (std::size_t k = 0; k < older.size(); ++k) // ==== skate 1 / 2 physics ==== (HOST) only the changed ones
+        if (older[k] != older_new[k]) out << kOlderKeys[k] << '\t' << older[k] << '\n';
     if (!character.empty()) out << "character\t" << character << '\n'; // ==== full characters ==== (HOST)
     out << "body\t" << body << '\n';
     for (const auto& t : tattoos) // ==== tattoos ==== (HOST)
@@ -825,7 +839,16 @@ constexpr OptionDef kOptions[] = {
     {"#Custom Texture", "#Your own picture on the item", 37, f_none, "option", 0, 0, 0},          // 133 HOST
     {"#Remove Custom Texture", "#The item's own texture again", -1, f_none, "option", 0, 0, 0},   // 134 HOST
     {"#Adjust Custom Texture", "#Move, size and turn your picture", 41, f_none, "option", 0, 0, 0}, // 135 HOST
+    // ==== skate 1 / 2 physics ==== (HOST, user 2026-12-25: "make so in edit skater you have a other physics tab where you can set other options
+    // for skate 1 and 2") the main menu's last row and its menu: Record::older in its order
+    {"#Other Physics", "#Your trucks and wheels on Skate 2 and Skate 1 physics", 42, f_none, "option", 0, 0, 0}, // 136 HOST
+    {"#Skate 2 Trucks", "ID_CAC_LABEL_TRUCK_DESC", -1, f_none, "slider", 0, 0, 0}, // 137 HOST
+    {"#Skate 2 Wheels", "ID_CAC_LABEL_WHEEL_DESC", -1, f_none, "slider", 0, 0, 0}, // 138 HOST
+    {"#Skate 1 Trucks", "ID_CAC_LABEL_TRUCK_DESC", -1, f_none, "slider", 0, 0, 0}, // 139 HOST
+    {"#Skate 1 Wheels", "ID_CAC_LABEL_WHEEL_DESC", -1, f_none, "slider", 0, 0, 0}, // 140 HOST
 };
+// the value of a truck or wheel row (47, 48, 137..140)
+float& ride_value(cac::Record& r, int o) { return o == 47 ? r.truck : o == 48 ? r.wheel : r.older[static_cast<std::size_t>(o - 137)]; }
 constexpr int kOptionCount = static_cast<int>(std::size(kOptions));
 struct MenuDef { const char* name; const char* title; int layout, shop, a_text, b_type; std::vector<int> options; };
 // Menu records (0x8302FA10 + 48 m: name, title, movie SetState, shop, ButtonHelpTextA type, B type) and their option
@@ -848,7 +871,7 @@ const std::array<MenuDef, CasSession::FeState::menu_count> kMenus{{
     {"GraphicCategories", "ID_CAC_GRAPHICS_TITLE", 0, 1, 1, 2, {101, 102, 115}},
     {"BrandGraphicThumbnails", "ID_CAC_THUMBNAILS_TITLE", 6, 1, 1, 2, {}},
     {"TeamGraphicThumbnails", "ID_CAC_THUMBNAILS_TITLE", 6, 1, 1, 2, {}},
-    {"EditSkaterMain", "ID_CAC_EDITSKATER_TITLE", 3, 0, 1, 1, {0, 1, 46, 47, 48}},
+    {"EditSkaterMain", "ID_CAC_EDITSKATER_TITLE", 3, 0, 1, 1, {0, 1, 46, 47, 48, 136}},
     {"EditSkaterStyle", "ID_CAC_SKATE_STYLE_TITLE", 2, 0, 2, 0, {49, 50, 51, 52, 55, 54, 53}},
     {"BackAlleyPete", "ID_CAC_BODY_MODIFICATION_TITLE", 0, 2, 1, 2, {56, 57, 59, 58, 75, 61, 60, 19, 20}}, // (rows: set_screen_state m_body_mods)
     {"Skin", "ID_CAC_SKIN_TITLE", 3, 2, 2, 0, {62, 116, 117, 118, 119, 96}},
@@ -875,13 +898,14 @@ const std::array<MenuDef, CasSession::FeState::menu_count> kMenus{{
     {"GripGraphicAdjust", "ID_CAC_GRAPHIC_ADJUST", 4, 1, 2, 3, {}},
     {"CharacterThumbnails", "#Characters", 6, 2, 1, 2, {}}, // ==== full characters ==== (HOST) the Custom Logos grid's layout, in Body Mods
     {"ItemTextureAdjust", "ID_CAC_GRAPHIC_ADJUST", 4, 1, 2, 3, {}}, // ==== item textures ==== (HOST)
+    {"OtherPhysics", "#Other Physics", 3, 0, 2, 2, {137, 138, 139, 140}}, // ==== skate 1 / 2 physics ==== (HOST)
 }};
 enum MenuId : int {
     m_shops, m_slappys, m_accessories, m_skateboards, m_tattoo_upper, m_tattoo_lower, m_tattoo_categories, m_tattoo_upper_adjust,
     m_tattoo_lower_adjust, m_piercings, m_part_thumbs, m_tattoo_thumbs, m_graphic_categories, m_brand_graphics, m_team_graphics,
     m_main, m_style, m_body_mods, m_skin, m_body_shape, m_hair, m_facial_hair, m_face_mod, m_eyes, m_brow, m_nose, m_jaw, m_mouth,
     m_chin, m_presets, m_wear_styles, m_filters, m_brand_filters, m_shirt_location, m_shirt_adjust, m_board_adjust, m_hat_adjust,
-    m_custom_logos, m_griptape, m_grip_adjust, m_characters, m_texture_adjust};
+    m_custom_logos, m_griptape, m_grip_adjust, m_characters, m_texture_adjust, m_other_physics};
 constexpr int kCharactersOption = 131; // ==== full characters ==== (HOST) Body Mods > Characters
 constexpr std::uint64_t kStanding = 0xAD454A0ECD0E2EDFull; // cac_camera / cac_body "standing"
 constexpr std::uint64_t kTopsCamera = 0x1CDBC33D837B77BFull; // the cac_camera of the T-Shirts .. Sweaters lists (kOptions 5..9)
@@ -1871,7 +1895,7 @@ std::string host_overlay_text(const PartDb& parts, const std::string& record_txt
         const auto c = split(line, '\t');
         bool keep = (c.size() >= 3 && c[0] == "colour") || (c.size() >= 9 && c[0] == "tattoo") ||
                     (c.size() == 4 && c[0] == "stamp" && (c[1] == "3" || c[1] == "4")) || (c.size() >= 2 && c[0] == "smoke") ||
-                    (c.size() >= 2 && c[0] == "character"); // ==== full characters ====
+                    (c.size() >= 2 && (c[0] == "character" || older_key(c[0]))); // ==== full characters ==== ==== skate 1 / 2 physics ====
         if (c.size() >= 4 && (c[0] == "part" || c[0] == "extra")) {
             const auto* p = parts.find(c[2], c[3]);
             keep = p && multi_slot(p->slot);
@@ -1915,6 +1939,7 @@ void apply_host_overlay(Record& record, const PartDb& parts, const AttribDb& att
             continue;
         }
         if (c.size() >= 2 && c[0] == "smoke") { record.smoke = std::atoi(c[1].c_str()) != 0; continue; } // ==== cigarette smoke ====
+        if (c.size() >= 2 && older_key(c[0])) { read_older(record, c[0], c[1]); continue; } // ==== skate 1 / 2 physics ====
         if (c.size() >= 2 && c[0] == "character") { if (full_character_hex(c[1])) record.character = c[1]; continue; } // ==== full characters ====
         if (c.size() < 3 || c[0] != "colour") continue;
         const int z = std::atoi(c[1].c_str());
@@ -2354,6 +2379,7 @@ static void keep_board(Record& rec, const Record& from) {
     rec.locations[3] = from.locations[3];
     rec.placements[3] = from.placements[3];
     rec.truck = from.truck;
+    rec.older = from.older; // ==== skate 1 / 2 physics ====
     rec.wheel = from.wheel;
 }
 
@@ -2366,6 +2392,7 @@ void CasSession::new_player(bool male) {
     for (std::size_t c = 0; c < rec.colours.size(); ++c) rec.colours[c] = default_colour(static_cast<int>(c)); // each zone's default
     rec.morphs = default_morphs;
     rec.truck = rec.wheel = .7f;
+    rec.older = Record::older_new; // ==== skate 1 / 2 physics ====
     rec.stamps.clear(); // I: a new player carries no stamps
     rec.tattoos.clear(); // ==== tattoos ==== (HOST)
     rec.locations.fill(-1);
@@ -4508,8 +4535,7 @@ int CreateSkaterScreen::integer_value(int index) const { // GetIntegerValue 0x82
     const int menu = top();
     if (kMenus[menu].layout != 3) return 0;
     const int o = option_at(menu, index);
-    if (o == 47) return static_cast<int>(std::floor(s_.record.truck * 10.f + .5f));
-    if (o == 48) return static_cast<int>(std::floor(s_.record.wheel * 10.f + .5f));
+    if (o == 47 || o == 48 || (o >= 137 && o <= 140)) return static_cast<int>(std::floor(ride_value(s_.record, o) * 10.f + .5f));
     if (o < 0) return 0;
     if (o >= 116 && o <= 118) { // ==== hex colours ==== the sliders
         const int slot = menu_colour_slot(menu);
@@ -4533,8 +4559,12 @@ std::string CreateSkaterScreen::string_value(int index) const { // GetStringValu
         return selector_index_ >= 0 && static_cast<std::size_t>(selector_index_) < parts_.size() ? parts_[static_cast<std::size_t>(selector_index_)] : -1;
     };
     switch (o) {
-    case 47: return s_.record.truck < .35f ? "ID_CAC_EDIT_TRUCKS_LOOSE" : s_.record.truck <= .75f ? "ID_CAC_EDIT_TRUCKS_MEDIUM" : "ID_CAC_EDIT_TRUCKS_TIGHT";
-    case 48: return s_.record.wheel < .35f ? "ID_CAC_EDIT_WHEELS_SOFT" : s_.record.wheel <= .75f ? "ID_CAC_EDIT_WHEELS_MEDIUM" : "ID_CAC_EDIT_WHEELS_HARD";
+    case 47: case 137: case 139: {
+        const float v = ride_value(s_.record, o);
+        return v < .35f ? "ID_CAC_EDIT_TRUCKS_LOOSE" : v <= .75f ? "ID_CAC_EDIT_TRUCKS_MEDIUM" : "ID_CAC_EDIT_TRUCKS_TIGHT"; }
+    case 48: case 138: case 140: {
+        const float v = ride_value(s_.record, o);
+        return v < .35f ? "ID_CAC_EDIT_WHEELS_SOFT" : v <= .75f ? "ID_CAC_EDIT_WHEELS_MEDIUM" : "ID_CAC_EDIT_WHEELS_HARD"; }
     case 49: case 50: case 51: case 52: {
         const int g = gesture_slots_[static_cast<std::size_t>(o == 49 ? 0 : o == 50 ? 3 : o == 51 ? 2 : 1)];
         return g >= 0 && g < 37 ? CasSession::gestures()[static_cast<std::size_t>(g)].label : "#";
@@ -4656,8 +4686,9 @@ void CreateSkaterScreen::step_value(int o, int dir) { // ReceiveInput 0x825FC7E8
         else if (p >= 0) { wear(p); current_part_ = p; }
     };
     switch (o) {
-    case 47: r.truck = std::clamp(r.truck + .1f * static_cast<float>(dir), 0.f, 1.f); changed(false); break;
-    case 48: r.wheel = std::clamp(r.wheel + .1f * static_cast<float>(dir), 0.f, 1.f); changed(false); break;
+    case 47: case 48: case 137: case 138: case 139: case 140: {
+        auto& v = ride_value(r, o);
+        v = std::clamp(v + .1f * static_cast<float>(dir), 0.f, 1.f); changed(false); break; }
     case 49: case 50: case 51: case 52: {
         auto& slot = gesture_slots_[static_cast<std::size_t>(o == 49 ? 0 : o == 50 ? 3 : o == 51 ? 2 : 1)];
         if (gesture_list_.empty()) break;
@@ -4951,7 +4982,7 @@ void CreateSkaterScreen::select(int index) { // OnMenuSelect 0x825FE3C0
     case m_style: s_.record.gestures = gesture_slots_; changed(false); back(); return;
     case m_skin: case m_body_shape: case m_hair: case m_facial_hair: case m_presets: pop_to(m_body_mods); return;
     case m_eyes: case m_brow: case m_nose: case m_jaw: case m_mouth: case m_chin: pop_to(m_face_mod); return;
-    case m_griptape: pop(); return; // ==== griptape ====
+    case m_griptape: case m_other_physics: pop(); return; // ==== griptape ==== ==== skate 1 / 2 physics ====
     case m_wear_styles: // ==== multi-select ==== (HOST) Edit Clothing opened from a ring / necklace list goes back to it
         if (current_part_ >= 0 && multi_slot(s_.parts.parts[static_cast<std::size_t>(current_part_)].slot) && stack_.size() >= 2 && stack_[stack_.size() - 2] == m_part_thumbs) {
             pop();

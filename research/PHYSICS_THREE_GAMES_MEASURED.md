@@ -157,8 +157,8 @@ ends in 0.25 s or later (`MinTimeForTrajectoryToBeValid`, the same in all three)
 The port has the same rule. In the middle of its runs it goes from 200 to 201 after 1 tick (twice in the kept runs, as CE does); only the drop, which begins with the
 first tick of its run, takes 15 ticks. INFERRED: its first two questions hit nothing, because its street is not there yet; its own log will show it (not run yet).
 
-**Truck tightness** is the player's own setting in all three games (Create-A-Skater, 0 to 1), and Community Edition's setting is that same one, on every set. Only
-the value it starts with differs, so a skater who never touched it turns wider here on the Skate 1 and Skate 2 sets than in those games:
+**Truck tightness** is the player's own setting in all three games (Create-A-Skater, 0 to 1). Only the value it starts with differs. Since 2026-12-25 the Skate 1 and
+Skate 2 sets have their own trucks and wheels in Edit Skater > Other Physics, which start at these values (the rides in section 4 were made before, with 0.7):
 
 | | Skate 1 | Skate 2 | Skate 3 |
 | --- | --- | --- | --- |

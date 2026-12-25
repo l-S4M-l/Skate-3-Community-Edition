@@ -4584,6 +4584,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             g_physics_trouble[static_cast<std::size_t>(set_of_load)]=e.what();set_of_load=PhysicsSet::skate3;
         }
         const PhysicsSet physics_set=set_of_load;
+        const int ride_set=viewer::host::PauseMenuHost::cas_session().physics_set=static_cast<int>(physics_set); // whose trucks and wheels he rides (Edit Skater > Other Physics)
         const bool records_kept=physics_set==PhysicsSet::skate3; // the save's statistics and best scores are Skate 3 skating's (PHYSICS_SET_OPTION.md)
         std::cout<<"PHYSICS_SET "<<to_text(physics_set)<<(physics_set==physics_own?std::string():" (the player's choice is "+std::string(to_text(physics_own))+")")
             <<(physics_choice::in_this_build(physics_set)?"":" (test switch: not offered to players yet)")<<'\n';
@@ -8391,7 +8392,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         quick_change_own=!demo_header&&!scene_picker&&!(session.active&&session.regular_stance)&&(party_initial_recipe.empty()||party_initial_recipe=="player");
         if(!demo_header&&!scene_picker){auto& cas=viewer::host::PauseMenuHost::cas_session();
             if(cas.saved()&&cas.ensure_loaded()){ // a skater saved in SKATER.P or private/cas/record.txt
-                skater_setup.record=true;skater_setup.truck=cas.record.truck;skater_setup.wheel=cas.record.wheel;
+                skater_setup.record=true;skater_setup.truck=cas.record.truck_of(ride_set);skater_setup.wheel=cas.record.wheel_of(ride_set);
                 skater_setup.custom=!(session.active&&session.regular_stance)&&(party_initial_recipe.empty()||party_initial_recipe=="player"); // ==== Party Play ==== a party's skater is a pro (Party Play+: The Legend is the player's own)
                 // ==== nate pop ==== the record's riding style (+8212: 0 Normal, 1 Loose, 2 Gonzo, 3 Aggressive) names the skater for the
                 // animation, as TU3 does (ApplyPlayerAttributes 827D8450 -> GetCACSettings 82590B50 -> SkaterAnim::Initialize 82B97E38;
@@ -12432,13 +12433,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // posture are read as an animation begins (IsProSkater on the graph's transitions, the posture latch at each Play Begin):
                 // Edit Skater's return spawns the skater, so they showed at once there; here the skater is put back on its board in place
                 quick_change_respawn=quick_change_respawn||r.style!=skater_setup.style||r.posture!=skater_setup.posture;
-                skater_setup.record=skater_setup.custom=true;skater_setup.truck=r.truck;skater_setup.wheel=r.wheel;skater_setup.regular=r.stance==1;
+                skater_setup.record=skater_setup.custom=true;skater_setup.truck=r.truck_of(ride_set);skater_setup.wheel=r.wheel_of(ride_set);skater_setup.regular=r.stance==1;
                 skater_setup.style=skater_setup.animation_style=r.style;skater_setup.posture=r.posture;
                 std::array<std::uint32_t,4> gestures{};for(std::size_t k=0;k<4;++k)gestures[k]=static_cast<std::uint32_t>(skater_setup.gestures[k]=std::clamp(r.gestures[k],0,36));
-                cas_equipment={r.truck,r.wheel};wheel_hardness_2764=r.wheel;graph->set_truck_tightness(r.truck);
+                cas_equipment={skater_setup.truck,skater_setup.wheel};wheel_hardness_2764=skater_setup.wheel;graph->set_truck_tightness(skater_setup.truck);
                 graph->set_customisation(skater_setup.regular,skater_setup.style);graph->set_gesture_selections(gestures);
                 cas_custom_skater=true;cas_test_posture=-1; // the posture: the latch below (the next Play Begin)
-                std::cout<<"QUICK_CHANGE applied: truck tightness "<<r.truck<<", wheel hardness "<<r.wheel<<", stance "<<(skater_setup.regular?"regular":"goofy")
+                std::cout<<"QUICK_CHANGE applied: truck tightness "<<skater_setup.truck<<", wheel hardness "<<skater_setup.wheel<<", stance "<<(skater_setup.regular?"regular":"goofy")
                          <<", style "<<r.style<<", posture "<<r.posture<<", gestures "<<gestures[0]<<' '<<gestures[1]<<' '<<gestures[2]<<' '<<gestures[3]<<'\n';}
             if(graph&&cas_custom_skater){ // ==== skate3-phys ==== a posture changed in Edit Skater applies to the next Play Begin
                 const int p=cas_test_posture>=0?cas_test_posture:viewer::host::PauseMenuHost::cas_session().record.posture;

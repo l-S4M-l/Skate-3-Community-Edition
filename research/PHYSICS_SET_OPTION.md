@@ -34,6 +34,7 @@ the player's choice.
 | Setting | Rule | Why |
 | --- | --- | --- |
 | Easy / Normal / Hardcore | Stays as the player set it, and skates the same in all three on Skate 2 and Skate 1; the line under the Physics row says so | Neither older game has a class `physics_mode`, only one set of numbers (`PHYSICS_THREE_GAMES_DATA.md` section 2, branch `s12-data`) |
+| Trucks and wheels | Skate 2 and Skate 1 have their own, in Edit Skater > Other Physics; Quick Change's rows are those of the physics being ridden | Both older games start with looser trucks (0.3) than Skate 3 (0.7): `CREATE_A_SKATER.md`, "Other Physics" |
 | Realistic Mod | Stock on Skate 2 and Skate 1; its switch stays as the player left it | It scales values read from Skate 3's stock tuning |
 | 1.0 bounce pop, speed wobble switches | As set | Recorded in the header already |
 | Plugins (First Person Bhop) | Not touched | They act from outside on whatever the skater does |

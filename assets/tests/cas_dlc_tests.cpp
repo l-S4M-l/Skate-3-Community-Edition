@@ -567,6 +567,17 @@ int main(int argc, char** argv) {
                             check(s5.swap_in(*data, host + "smoke\t0\n") && !s5.record.smoke && s5.saved_host_text().find("smoke\t0\n") != std::string::npos,
                                   "cigarette smoke: a setup's Smoke Off is swapped in and kept in record.txt");
                             check(s5.swap_in(*data, host) && s5.record.smoke && s5.saved_host_text() == host, "cigarette smoke: a setup without the line smokes");
+                            // ==== skate 1 / 2 physics ==== (2026-12-25) Edit Skater > Other Physics: only the changed trucks and wheels are kept,
+                            // they come with a setup, a setup without them has the older games' new skater's, and Skate 3's never move
+                            const float truck3 = s5.record.truck, wheel3 = s5.record.wheel;
+                            check(s5.record.truck_of(1) == .3f && s5.record.wheel_of(1) == .7f && s5.record.truck_of(2) == .3f && s5.record.wheel_of(2) == .7f,
+                                  "other physics: trucks 0.3 and wheels 0.7 in Skate 2 and Skate 1 until changed");
+                            check(s5.swap_in(*data, host + "skate2_truck\t0.8\nskate1_wheel\t0.1\nskate1_truck\t7\n") && s5.record.truck_of(1) == .8f && s5.record.wheel_of(1) == .7f &&
+                                      s5.record.truck_of(2) == .3f && s5.record.wheel_of(2) == .1f && s5.record.truck_of(0) == truck3 && s5.record.wheel_of(0) == wheel3,
+                                  "other physics: a setup brings its Skate 2 trucks and Skate 1 wheels, a broken value is left out, Skate 3's stay");
+                            check(s5.saved_host_text() == host + "skate2_truck\t0.8\nskate1_wheel\t0.1\n", "other physics: record.txt keeps the changed ones only");
+                            check(s5.swap_in(*data, host) && s5.record.older == cac::Record::older_new && s5.saved_host_text() == host,
+                                  "other physics: a setup without the lines has the older games' own values");
                             ProfileSave again5;
                             again5.open(dir);
                             CasSession s6;
