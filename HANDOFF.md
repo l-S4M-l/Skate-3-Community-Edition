@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (2026-12-25, branch `s12-option` from `skate1-2-physics` c5a42b52, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-s12-option`; user: "if you switch to skate 1 physics on the skate 1 map essentially it should be skate 1 game playwise same with skate 2")
+- On an older set the score, the line, the multiplier, repeats and the tricks' names follow that game's own rules; the numbers come from the player's own copy at run time.
+  Rules with both addresses, numbers and proof: `research/SKATE1_PHYSICS.md` section 8, `research/SKATE2_PHYSICS.md` section 6. Skate 1 shows the scorer that Skate 3 has too.
+  Skate 3's path is unchanged. Commits fe0e1c67, 3defed35, 7fd61fe6.
+- Compared with the games' machine code run on the same random rides: Skate 1 1,000 rides, 27,270,170 numbers, 0 wrong; Skate 2 760 rides, 21,838,046 numbers, 0 wrong.
+- Checked: `scoring_tests`, `scoring_retail_tests`, `score_feed_tests`, `physics_data_tests`, `skate3_trick_display_name_tests` built alone and passed; `main.cpp` compiles.
+- NOT checked for the scoring: no full build, no ctest, no stock gate, no game run. The names and what CE feeds the score in play are read, not compared by running.
+- The option in the running game (exe of b5eac86a, without the scoring; hidden, own profile, local server only): the row, the reload at the same spot, the restart and missing
+  files pass; so do a tournament (back to Skate 3 for both players), an older server (0.3.9: everybody on Skate 3) and the statistics (nothing written on Skate 1).
+- NOT run yet (waiting for a free game slot): three picks in one session with a late joiner, a player without the files, Party Play's end, the PB book on Skate 1.
+- Open, on every set: CE gives the score no movable objects, so a jump over a bin earns nothing (Skate 2 and Skate 3 give points for it).
+- State: committed on `s12-option`, not merged, not pushed.
 SKATE 2 PHYSICS: THE SKATER LEANED INTO WALLS TOO LATE; CORRECTED, NOT BUILT (2026-12-24, branch `s12-skate2`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; user: "add skate 1 and 2 phyics make no mistakes"; the coordinating session merges)
 - Cause of the higher quarter pipe (1.53 against the port's 1.43 m): not the pump. How far the body is from the board was turned with the board, Skate 2 turns it with the
@@ -287,24 +300,18 @@ SKATE 2 PHYSICS: BUILT, TESTED AND MEASURED (2026-12-24, branch `s12-skate2` fro
 
 THE PHYSICS OPTION: SKATE 3, SKATE 2 OR SKATE 1 (2026-12-23, branch `s12-option` from `skate1-2-physics` 956b9f5d, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-option`; user: "add skate 1 and 2 phyics make no mistakes")
-- The player's choice, from the menu to every record of a run. NOT ON for players: Skate 2 and Skate 1 say "not in this version yet"
-  (`physics_choice::in_this_build`, one switch each). Joined with the numbers on `skate1-2-physics` (NOT BUILT yet): the set reaches the
-  simulation; the older games' logic is still to come. Rules, reasons and tests: research/PHYSICS_SET_OPTION.md.
+- The player's choice, from the menu to every record of a run. All three sets are on. Rules, reasons and tests: research/PHYSICS_SET_OPTION.md.
 - Game Settings > Difficulty Settings > Physics; `physics_set` in config.ini; `--physics-set` is the test switch. One set per map load: a new
   pick loads the map again at the skater's spot once the menu is closed.
 - Demos: `set physics_set` and format 3 for a run on another set; a Skate 3 run's bytes are as before. A missing game or an unknown set is said.
 - Records: PBs of another set are sessions of their own; career statistics and high scores are not written on it. Party Play: Skate 3 always.
 - Online: the host picks (Host Actions > Physics) and everyone skates on it; needs the server's option PHYSICS_SET, local branch `physics-set` of the
   Rust port (two commits on `tournament`, worktree `.CLAUDE WORKSPACES\skate2-physics-set`). NOT pushed: the user decides what goes to Wispp.
-- NOT BUILT as a whole: the one full build was stopped before it reached the game (the PC was needed), and reading then found an error it
-  would have stopped at (fixed). ctest has not run.
-- Checked before the last edits: `skate3_physics_choice_tests` 24 checks, `skate3_playtest_config_tests` 152 checks; launcher pytest 306 passed, 1 failed
-  (`test_the_builder_fits_the_window_at_full_size`, as before this: offscreen window size); server `cargo test -p skate2-net` 215 passed, then the
-  tournament fix with only the 3 `physics_set` tests run again, passed. Two rounds of review by reading, every confirmed finding fixed.
-- NOT checked: in the game (the user was playing): the row on screen, the reload, an online session against a local server.
+- Checked: built and in the suite with the coordinating session's builds; launcher pytest 306 passed, 1 failed (`test_the_builder_fits_the_window_at_full_size`, as before
+  this: offscreen window size); server 944aa8c `cargo test -p skate2-net` 221 passed and a release build. In the running game: the entry of 2026-12-25 above.
 - Follow-ups, there before this: Realistic Mod and difficulty runs share PBs and statistics with stock ones; F9 starts again on the Play Mode of the
   start after a change in place; the follow leader keeps the load's Play Mode after such a change.
-- State: committed UNBUILT on `s12-option`, not merged, not pushed. Next: build, ctest (-E world_query_candidate), the whole server suite.
+- State: merged into `skate1-2-physics`, not pushed; the server's branch is local.
 
 SKATE 1 / 2 PHYSICS: THE NUMBERS (2026-12-23, branch `s12-data` from 956b9f5d, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-data`; session s12-data for the
   skate 1 / 2 physics coordinator; user: "add skate 1 and 2 phyics make no mistakes")
