@@ -700,6 +700,10 @@ Hidden rides; every tick's trace (`--camera-trace 1`) read and pictures looked a
 | A map location asked for on foot | one cut, he arrives on his board (state 100) and rides on |
 | With Mirrored World (48f82127) | the same shots on the same ticks as the ride without it, the other way round; a turn goes to the side of the stick |
 
+Mirrored World changes nothing but the picture here: the ride with it and a normal one set up by hand (`--natural-stance` the other way, X for A) have the same board bodies to the bit for 563 ticks, up to
+the first's ollie. So a goofy skater gets a regular one's pushes in it: 7.5 m/s after three mongo pushes instead of 5.2 (why the stances differ: `PHYSICS_THREE_GAMES_MEASURED.md`, "Which foot pushes"),
+and that stance's drift, 0.8 m to the side in 12 m.
+
 Two pictures look wrong and are the disc's own shots, no input of ours:
 
 - **An ollie leaves the picture at the top.** A jump of 1.13 m, flat road: head and chest are out for some 0.5 s. The graph takes `LowOllie` for every jump predicted under 1.5 m that lands less than 2 m lower, and
