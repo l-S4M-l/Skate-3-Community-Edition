@@ -16,6 +16,17 @@ inline ref::V4 com_to_deck(const ref::Frame& root, const ref::V4& com, const ref
     return {a[0] - b[0], a[1] - b[1], a[2] - b[2], 0.f};
 }
 
+// The skeleton root Skate 2 turns it with is one of its own (Skeleton+0x2D40, read at 8298EDD4). Only 82994830 writes it: in the states 100 to 105,
+// 701, the grinds, a reset, and in 200 while the board leads (82B5BB1C). In 201, in 200 on the body's own arc, off the board, in a plant and in a
+// fall it stays, so the landing tick still has the one of the take-off.
+struct Skate2BodyFrame {
+    std::optional<ref::Frame> kept; // empty after a reset
+    // `state`: the state of the tick that left `root`.
+    void tick(const ref::Frame& root, std::uint32_t state, bool on_own_arc) {
+        if (!kept || state < 200u || (state == 200u && !on_own_arc) || state / 100u == 4u || state == 701u || state == 702u) kept = root;
+    }
+};
+
 struct FootForceSettings {
     float offset{}, landing_time{}, landing_force{}, riding_force{}, body_scalar{};
     // `own`: Skate 1's records (physics_data::PhysicsData::own).

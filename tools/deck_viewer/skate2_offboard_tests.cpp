@@ -2,8 +2,9 @@
 // ==== skate 1 / 2 physics ==== Skate 2 on foot: the walk (skate2_offboard_walk.hpp) on made-up ground with made-up clips, the feet,
 // standing and which state is next (skate2_offboard_feet / _ground / _owner.hpp). The numbers themselves were checked against the game's own code (research/SKATE2_PHYSICS.md, section 7).
 #include "../../viewer/examples/dmo_physics.hpp"
-#include "skate2_offboard_owner.hpp"
+#include "offboard_owner.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <functional>
 #include <string>
@@ -346,7 +347,7 @@ void on_to_the_deck() {
     check(!m.update(in.processed, s).query && m.update(in.processed, s).can_land, "and does not look again");
 }
 // A bar two metres long, a metre up at z, facing him at the origin; `id` its own, `x` its middle.
-offboard::grab_scene::Record bar(std::uint32_t id, float x, float z, bool faces_him = true, float rise = 0.f) {
+offboard::grab_scene::RecordInput bar_input(std::uint32_t id, float x, float z, bool faces_him = true, float rise = 0.f) {
     auto shape = std::make_shared<offboard::grab_scene::Geometry>();
     shape->id = 1;
     shape->points = {{-1.f, 0.f, 0.f, 0.f}, {1.f, rise, 0.f, 0.f}};
@@ -356,7 +357,63 @@ offboard::grab_scene::Record bar(std::uint32_t id, float x, float z, bool faces_
     in.geometry = shape;
     in.frame = kIdentity;
     in.frame[3] = {x, 1.f, z, 1.f};
-    return offboard::grab_scene::Record::from_geometry(in);
+    return in;
+}
+offboard::grab_scene::Record bar(std::uint32_t id, float x, float z, bool faces_him = true, float rise = 0.f) {
+    return offboard::grab_scene::Record::from_geometry(bar_input(id, x, z, faces_him, rise));
+}
+// His body on foot is always "partial" (82997D28); only a drive weakened by a contact counts against the 0.4 seconds (8238C29C).
+void keeping_hold() {
+    namespace obo = viewer::offboard_owner;
+    namespace wpo = viewer::wipeout_owner;
+    auto owner = std::make_unique<obo::Owner>(offboard::settings::Settings{}, offboard::ground_lifecycle::CollisionSettings{}, offboard::ground_geometry::State{},
+                                              offboard::board_manager::Owner{}, offboard::board_manager::runtime::LiveState{});
+    owner->skate2 = std::make_unique<skate2_offboard::Owner>(skate2_offboard::Settings{}, skate2_offboard::World{});
+    auto& b = owner->settings.board;
+    b.extent_0 = b.extent_16 = {1.f, 0.5f, 0.5f, 0.f};
+    b.offset_32 = {0.f, 1.f, 0.f, 0.f};
+    b.margin_444 = 0.25f;
+    b.angle_436 = b.angle_440 = 50.f;
+    b.angle_452 = b.angle_456 = 80.f;
+    const auto edge = bar_input(8, 0.f, 0.6f);
+    offboard::grab_scene::Object object;
+    object.frame = edge.frame;
+    object.splines.push_back({edge.descriptor, edge.geometry});
+    owner->grab_registry.objects.objects.push_back(object);
+    wpo::Owner body{wpo::StockSettings{}};
+    body.partial_ragdoll = obo::driven_policy(3).partial_ragdoll;
+    check(body.partial_ragdoll, "on foot his body is half a ragdoll by its mode");
+    obo::Processed p{};
+    p.effective_192 = kIdentity;
+    p.flags_2476 = 0x400000u;
+    offboard_pushing::Tuning t;
+    t.skeleton_distance = 0.7f;
+    offboard_pushing::State s{t};
+    const V4 hips{0.f, 1.f, 0.f, 0.f}, left{0.3f, 1.f, 0.6f, 0.f}, right{-0.3f, 1.f, 0.6f, 0.f};
+    s.reach_base = hips;
+    s.grip_offset = 1.f;
+    const auto holds = [&](int ticks) {
+        bool held = true;
+        for (int i = 0; i < ticks; ++i) held = held && obo::skate2_hold(*owner, p, s, left, right, hips, {2, 8}, &body, false).holds;
+        return held;
+    };
+    check(holds(120), "he keeps hold for as long as he likes");
+    body.feedback.flags.recovering = true;
+    check(holds(20) && !holds(10), "something that runs into him makes him let go after 0.4 seconds");
+}
+// 82B69E04..69EC4: what he moves must not be driven by his legs, only the capsule round his middle and his hands' force meet it.
+void legs_off_the_object() {
+    const auto policy = viewer::offboard_owner::skate2_policy(3);
+    const auto off = viewer::offboard_owner::untouched_while_pushing(true);
+    bool legs = false, middle = true;
+    for (std::size_t part = 0; part < 26; ++part) {
+        const bool touches = (*policy.enabled)[part] && std::find(off.begin(), off.end(), part) == off.end();
+        if (policy.groups[part] == 17) legs = legs || touches;
+        if (part == 0) middle = touches;
+    }
+    check(!legs, "his legs do not touch the object he moves");
+    check(middle, "the capsule round his middle still does");
+    check(viewer::offboard_owner::untouched_while_pushing(false).size() == 5, "Skate 3's set switches off what it did");
 }
 void taking_hold() {
     namespace gs = offboard::grab_scene;
@@ -567,6 +624,8 @@ void board_in_hand() {
 int main() {
     board_in_hand();
     taking_hold();
+    keeping_hold();
+    legs_off_the_object();
     moving_an_object();
     standing();
     next_states();

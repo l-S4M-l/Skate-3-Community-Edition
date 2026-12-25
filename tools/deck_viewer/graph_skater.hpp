@@ -143,6 +143,7 @@ struct OffboardAttributes {
 // (82DE2F70..78): Air 184 = 0, Air 437 = false, Air 144 = world up, Air 32 = 0.
 struct PhysicalPublication {
     std::uint32_t state_16{100};             // selected PhysicalStateId
+    bool air_on_own_arc{};                   // ==== skate 2 physics ==== PhysicsAir follows the body's own arc (S2 200's byte 173)
     float air_184{};                         // time until collision (KnownAir), 4.0 latched (PhysicsAir)
     bool air_437{};                          // KnownAir valid
     std::array<float, 4> air_144{0.f, 1.f, 0.f, 0.f}; // landing normal

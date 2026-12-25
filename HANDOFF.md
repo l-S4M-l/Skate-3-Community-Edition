@@ -49,14 +49,25 @@ SKATE 2 OFF THE BOARD: WORKS IN THE GAME (2026-12-25, branch `s12-skate2`, workt
 - The goofy rolling get-off in `foot_check.py` `runout` (request 29) looks like Skate 2's own rule: the board in his hand scrapes a real wall while his foot touches it (INFERRED from the
   log: the contact's normal stays -0.90/0/-0.43 for ticks). `runout2` gets off earlier, meant to be clear of that wall.
 - Second rides (28696c02): build 0 warnings, ctest 291 of 291; 21 of 23 rides without a fall, both stances (get off and on five times standing and five times walking, run, turn, jump, jump on to the
-  board, drop / call back, throw, kerb, run-out, kickout, Y in the air). The other two: `runout` goofy, the wall above; `ledge3` starts in mid-air by mistake and is no test. NOT ridden: stairs, a real
-  ledge, moving an object; nobody has looked at it yet.
-- After those rides: Skate 2's board keeps its collision group when he lets go of it, so a foot on a thrown board counts for the fall too, and on foot his legs touch the board, in his hand or not
-  (`skate2_board_in_hand` fails without it). Without the game: getting on is still never refused, the board at most 0.121 m off (0.2 allowed; 0.099 before). NOT built with the game and not ridden: the kick-out,
-  the throw and jumping on to the thrown board are the rides that can change.
+  board, drop / call back, throw, kerb, run-out, kickout, Y in the air). The other two: `runout` goofy, the wall above; `ledge3` starts in mid-air by mistake and is no test.
+- Then Skate 2's board keeps its collision group when he lets go of it, so a foot on a thrown board counts for the fall too, and on foot his legs touch the board, in his hand or not
+  (8b6da70e, `skate2_board_in_hand` fails without it). Built and ridden by the coordinating session: ctest 291 of 291, kick-out, throws and jumping on to the thrown board without a fall.
+- Third rides (48f82127, University, both stances): stairs up and down 16 of 16 without a fall; running and walking off real edges of 0.86, 2.86, 5.5 and 6.2 m 14 of 14; with Y in the air
+  12 of 16 on to the board, the four from 6.2 m fall by Skate 2's own limits. Table: `research/SKATE2_PHYSICS.md`, step 3.
+- Moving objects, same rides: he let go of everything after 0.4 s. Fixed (0abf733f): the clock for a weakened body ran on the body's mode, which on foot is always "partial"; Skate 2 asks for a drive weakened
+  by a contact. And his running legs drove a light box away while he pulled it back. Fixed (215459ef): Skate 2 switches his lower legs and feet off while he moves an object. `skate2_offboard_tests` fails
+  without either. Ridden again on 215459ef, both stances: dumpster and rail (125 kg) pushed, pulled, turned, let go without a fall, held as long as the button is down; box (15 kg) and dumpster pushed
+  and let go without a fall. In the whole ride with stops the box and the bin (25 kg) tip over, he gets up on to them and falls (3 of 4 rides, reason 25): Skate 2's rules on Skate 3's objects.
+- OPEN, stock Skate 3, not touched: its game switches those legs off too (TU3 82D44B20..82D44BEC), CE only chest and arms (`offboard_owner.hpp`, `untouched_while_pushing`). Its own branch, its own proof.
+- On the board, found by the session "Physics numbers of Skate 1, 2 and 3": the landing tick turned the body's distance from the board with the frame of the air; Skate 2 still has the take-off's there (row 49 of
+  `research/SKATE2_PHYSICS.md`). Fixed on the Skate 2 set (3bc35de4, `Skate2BodyFrame`, `skate1_tests` fails without it): after an ollie on to a wall he slides down as in the port, 0.20 m/s more a tick, before 0.12. Five rides
+  on level ground are the same tick for tick; getting on and off 24 of 24 without a fall.
+- To look at by eye: when he starts to walk his body is over the first foot within one tick, 0.15 m from standing, 0.2 to 0.9 m when he lets go of an object and walks on. The first foot and the numbers are Skate 2's; whether it
+  looks like this there is OPEN.
 - Falls while getting off rolling (request 29, 4 of 8): the rule and all its inputs are Skate 2's, read again; the board scrapes a wall or a steep slope each time. Open until the port's numbers for the same
   get-off are in: `research/SKATE2_PHYSICS.md`, step 4, "Reason 29".
-- State: 28696c02 is merged into `skate1-2-physics` by the coordinating session, which builds, tests and rides it; the change above is on `s12-skate2` only. Not pushed.
+- State: 8b6da70e is merged into `skate1-2-physics` by the coordinating session; 0abf733f, 215459ef (moving objects) and 3bc35de4 (landing) are on `s12-skate2` only: built without warnings, their three tests and the
+  rides above run, full ctest not run. Not pushed.
 EDIT SKATER > OTHER PHYSICS: SKATE 2'S AND SKATE 1'S OWN TRUCKS AND WHEELS (2026-12-25, branch `s12-edit-skater`, merged into `skate1-2-physics`;
   user: "make so in edit skater you have a other physics tab where you can set other options for skate 1 and 2")
 - Edit Skater's last row opens four sliders. They start at the older games' own 0.3 trucks and 0.7 wheels; the Skate 3 rows are as they were. Kept in record.txt and in skater setups

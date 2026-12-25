@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
@@ -323,6 +324,12 @@ inline CollisionPolicy skate2_policy(std::uint32_t mode) {
         for (const std::size_t part : {24u, 25u}) { (*out.enabled)[part] = false; out.groups[part] = 6; }
     }
     return out;
+}
+// The parts that touch nothing while he moves an object, for 5 ticks anew every tick: chest and arms (82D91298, S2 82BA8AD8), on the Skate 2
+// set his lower legs and feet too (S2 82B69E10..69EC4). Skate 3's game does that as well (82D44B20..44BEC); that set is left as it was.
+inline std::span<const std::size_t> untouched_while_pushing(bool skate2) {
+    static constexpr std::array<std::size_t, 11> parts{7, 3, 8, 4, 1, 19, 15, 20, 16, 17, 21};
+    return std::span(parts).first(skate2 ? parts.size() : 5);
 }
 inline void select_driven(research::SkaterAssembly& a, std::uint32_t mode, bool& partial_ragdoll, bool skate2 = false) {
     const CollisionPolicy p = skate2 ? skate2_policy(mode) : driven_policy(mode);
@@ -1102,16 +1109,16 @@ inline Frame move_skate2(Owner& o, Context& c, const Vector& motion, float turn)
     return skate_root;
 }
 // Whether he keeps hold of the object (S2 82B69EC8..82B6A158, 82B6A2F4): by the edge he has, or by `other` when that one is out of
-// reach. `limp`: half a ragdoll. `gone`: the object was reset; the game would still look for another edge, here he lets go (HOST: the
+// reach. `body`: limp is a drive weakened by a contact (8238C29C, 8298BBAC), not the body mode, which is always "partial" on foot. `gone`: the object was reset; the game would still look for another edge, here he lets go (HOST: the
 // dropper removes the old object when the hold ends).
 struct Skate2Hold { bool holds{}; std::optional<ob::grab_scene::Descriptor> other; };
 inline Skate2Hold skate2_hold(Owner& o, const Processed& p, const offboard_pushing::State& s, const Vector& left, const Vector& right, const Vector& hips,
-                              const ob::grab_scene::Descriptor& held, bool limp, bool gone) {
+                              const ob::grab_scene::Descriptor& held, const wipeout_owner::Owner* body, bool gone) {
     const auto& board = o.settings.board;
     const auto& mine = o.skate2->settings.object;
     auto& mover = o.skate2->object;
     const auto box = skate2_object::hand_box(p.effective_192, left, right, board);
-    mover.limp = limp ? mover.limp + offboard_pushing::kUpdateTime : 0.f;
+    mover.limp = body && body->feedback.flags.recovering ? mover.limp + offboard_pushing::kUpdateTime : 0.f;
     mover.told = s.emergency_exit ? mine.wait_hit : mine.wait;
     Skate2Hold out;
     if ((p.flags_2476 & 0x40'0000u) != 0 && !(mover.limp > 0.4f) && !s.emergency_exit) {

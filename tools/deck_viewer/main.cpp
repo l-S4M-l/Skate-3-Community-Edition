@@ -12184,7 +12184,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                       // arm 0.65 of the animation's hand target (INFERRED as plants.hpp's ik_update reads 82BD9728: the root x the IK's
                       // reparented limb target), external, with the blend +1132 (SkeletonIK hand limbs 2 / 3, consumed by GeneralUpdate below).
                         pl::PlantEffects fx;
-                        for(const std::size_t part:{7u,3u,8u,4u,1u})fx.disables.push_back({part,5u});
+                        for(const std::size_t part:obo::untouched_while_pushing(offboard->skate2!=nullptr))fx.disables.push_back({part,5u}); // ==== skate 1 / 2 physics ==== S2: his legs too
                         if(pushing_hand_ik&&foot_ik&&out.pose_globals.size()>0){
                             auto targets=foot_ik->animation_targets(out.pose_globals);
                             if(board_offset_applied)for(auto& t:targets)t=rf::compose_affine(*board_offset_applied,t);
@@ -12460,6 +12460,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // ---- PhysOut (ProcessOutput reset + the selected state's Fill) for the next tick.
             publication=gs::PhysicalPublication{};
             publication.state_16=rf::state_value(state);
+            publication.air_on_own_arc=physics_air.use_centre_of_mass_velocity(); // ==== skate 2 physics ====
             if(plants){ // ==== plants ==== common ProcessOutput 82DB7130..7180 (HandPlantManager word 1876, Air 320 / 324 / 446), Fill 82D71040, State74
                 const auto& h=plants->handplant;
                 plants->flags_1876=h.flags;plants->state_74=state==PS::HandPlant&&h.continuation;plants->footplant_out=plants->footplant.publish();
@@ -15613,7 +15614,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 pushing->calculate_collision_response(pushed_off);
                 const auto hold=obo::skate2_hold(*offboard,offboard_p,*pushing,raw_world(3),raw_world(7),hips,
                                                  {2u,(static_cast<std::uint32_t>(0x10001u+push_live.drop)<<8u)|static_cast<std::uint32_t>(push_live.grab+1u)},
-                                                 wipeout?wipeout->partial_ragdoll:offboard->own_partial_ragdoll,push_live.culled);
+                                                 wipeout?&*wipeout:nullptr,push_live.culled);
                 if(hold.other&&push_live.pool){pushing_qualified_desc={hold.other->kind,hold.other->id};push_live.active=false;skate2->object.other_edge=true;return pushing_state_update();}
                 pushing->grab_object=hold.holds;
                 if(!hold.holds){std::cout<<"PUSHING let go tick "<<lab.ticks()<<(pushing->emergency_exit?": emergency exit\n":skate2->object.limp>0.f?": limp\n":": out of reach or let go\n");hold_only();return;}}}

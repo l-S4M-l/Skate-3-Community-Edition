@@ -111,7 +111,7 @@ Both functions read for every row, and a second reader who did not know my reaso
 | | It is also worked out on every tick (82394214). | Only while falling (82D3EEE8), 0 before | The clips enter a fall one tick before the physics does: they start from how the body really lies, not from 0 | `hips_angles` in `wipeout.hpp`, handed out in `main.cpp` and `physical_leader.hpp` |
 | 47 | **Riding** first works out the ground's direction and the skater's up (82B5F63C), then places the board's target (82994468), then pumps and pushes the board (82B5F7B8, 82B5F7C0). The foot's push (8297D118) and the height of a pop (8297DD6C) take the up of this tick in every state | Riding leaves the direction to a job that is fetched only after the forces (82D38018, 82D37F58), so they use the last tick's. The foot's push (82D931E8) and the pop (82D93618) take the up of the last tick in every state. Slide, revert and the clips on the ground work the direction out first, as in Skate 2 (82D3A8DC, 82D435F4, 82D33DF0) | One tick less delay in bumping into things, drag, turning, manuals, the foot's push, pumping and the height of a pop. By Community Edition's own measure of this order in Skate 3 up to about 0.1 m/s and 0.6 rad/s in a carve | `reckoning_before_update` in `graph_skater.cpp`, `force_up` and `update_pump` in `main.cpp` |
 | 48 | **The push** takes its goal speed from how far the clip's root moves in a tick (8299098C to 82990A38, used in 8297B7A8). Skate 2 packed the clips coarser: in the slow hard push the root starts at once (0.89 m/s in the first frame) and is even | The same code (82BDA0D0, 82D948B8) and the same animation (length, range and scale are equal), packed finer: the root starts slowly (0.10 m/s) and peaks later and higher (3.6 against 2.3 m/s) | The foot grips at once and a first held push gains about 1 m/s less | `load_set_roots` in `set_graphs.hpp`, `PoseEvaluator::roots`. All 1,534 clips of equal length in both games; no push clip has another length. Built and measured on 206721c9: first held push 3.67 m/s, the port's 3.67 |
-| 49 | **How far the body is from the board**, in the world (`mComToDeckWorldAnim`; 829A0380), is this tick's clip pose turned with the **skater's own frame** of the tick before (8298EDD4 hands over `Skeleton+0x2D40` `mAnimToBoardPos` = heading x `Reckoning+0x60` `mTransform`, written by 82994830 from the state's Update, 82994490). The ground reckoning (82BA4730), the pump (82B5F79C) and the paths in the air read it | The same code (82BEBF88, called at 82BD8D98 with +11856, the same matrix). Community Edition's Skate 3 turns the pose of the tick before with the **physical board** instead; section 4 | On a wall the board tilts first and the skater follows late. Fed with the board's tilt, he was told he already leaned and stayed upright longer: 7 degrees less than in the port 20 ticks up a quarter pipe. His weight then sits over the front wheels, the back wheels lift, the board stays 3 to 5 degrees flatter and he rides higher | `record_com_to_deck` and the second run of the ground reckoning in `graph_skater.cpp`; `lean_up_a_wall` in `set_graphs_tests.cpp` |
+| 49 | **How far the body is from the board**, in the world (`mComToDeckWorldAnim`; 829A0380), is this tick's clip pose turned with the **skater's own frame** of the tick before (8298EDD4 hands over `Skeleton+0x2D40` `mAnimToBoardPos` = heading x `Reckoning+0x60` `mTransform`, written by 82994830 from the state's Update, 82994490). Only the states 100 to 105, 200 while the board leads (byte 173 at 82B5BB1C), 400 to 404, 701 and a reset write it; in 201, in 200 on the body's own arc, off the board, in a plant and in a fall it stays, so **the landing tick still has the take-off's**. The ground reckoning (82BA4730), the pump (82B5F79C) and the paths in the air read it | The same code (82BEBF88, called at 82BD8D98 with +11856, the same matrix). Community Edition's Skate 3 turns the pose of the tick before with the **physical board** instead; section 4 | On a wall the board tilts first and the skater follows late. Fed with the board's tilt, he was told he already leaned and stayed upright longer: 7 degrees less than in the port 20 ticks up a quarter pipe. His weight then sits over the front wheels, the back wheels lift, the board stays 3 to 5 degrees flatter and he rides higher. On the landing tick: an ollie straight on to a wall has the body 0.128 m over the board as the wall sees it (port 0.130; with the frame of the air 0.554), so the pump sees him stand up and he slides down 0.20 to 0.21 m/s faster a tick (port 0.20, before 0.12 to 0.16) | `record_com_to_deck` and the second run of the ground reckoning in `graph_skater.cpp`; `Skate2BodyFrame` in `skate1_ground.hpp`, on the Skate 2 set only (whether Skate 1's +13088 stays in the air too is OPEN); `lean_up_a_wall` in `set_graphs_tests.cpp`, `skate1_tests.cpp` |
 | 50 | **Online no two bodies touch**: no other skater, no board, and in a fall not his own board or his own arms and legs either. The group table lets every board and body (4, 6, 7) through every other one (82644080, network part from 82645474), and the step starts none of the jobs for pairs: 823A5700 looks at the game mode (823A5724), starts the ground job (823A57FC) and leaves (823A5804) before skater against skater (823A581C), props, walkers and cars. The tables of his own parts (8299C6E8, 8299CBE8) have no network test and need none | His own parts are switched off too, but a fallen skater still hits his own board, other fallen skaters and loose boards. 827679B4, 82BE848C, 82BE88F4 | Only in a fall in an online game | `groups_allow` in `DeckLab::tick`, `DeckProfile::skate2_solver`. Skate 1 differs from both (its row 104) |
 | 51 | **Online the ground's contacts have no limit**, as alone: the same job, started without a number (823A57FC to 8236FCE8), its buffer handed on whenever it is full (82653028, 82653F38) | Online 80 for board and body together. 827641A0, 827642D8 | Only when he lies on a mesh of small triangles in an online game | `limited` in `DeckLab::tick` |
 
@@ -650,11 +650,18 @@ the old join. CE keeps one state number, `BipedGround` (500), for Skate 2's 500 
 Proof against the game's own machine code, the same made-up cases in both: sticks 800 cases, feet 1500 ticks, standing and walking 1500 ticks, next state all 10,240 mixes of what it reads
 for the five states on foot, the walk again 1521 ticks: no difference over 0.000006. On the player's own files, without the game: `skate2_on_foot_tests` gets off, stands, runs (about
 4 m/s), turns both ways, stops, turns on the spot, gets on, jumps off a rolling board into a run and gets on out of the run. Rules alone: `skate2_offboard_tests`, `input_unit_tests`.
-**Not yet seen in the running game.**
+
+**Seen in the running game** (2026-12-25, 48f82127, University, both stances, every ride's log read):
+
+| Ride | Result |
+|---|---|
+| Stairs, x 446.5 and 451.7, up and down, half and full stick (16) | No fall, no jump of the body. Up about 3 m/s, down about 2.4 m/s with either stick |
+| Run and walk off 0.86, 2.86, 5.5 and 6.2 m with the board in his hand (14) | No fall. He lands on his feet and walks on, from 6.2 m at 11.3 m/s downward too: the limit of 11 m/s counts the speed along the ground only (82B68D1C sets the height to 0) |
+| The same edges running, Y in the air, soon and late (16) | On the board and rolling from 0.86, 2.86 and 5.5 m. From 6.2 m he falls, by Skate 2's rules: Y soon, the board lands at 11.4 m/s (reason 6, its limit is 11.2); Y late, he already falls faster than 10 m/s (reason 27, 82B6CE38) |
 
 | Open | What is known |
 |---|---|
-| First tick of a walk | The body goes over the foot the first step starts from, about 0.2 m to the side of where it stood. The numbers are the game's; how the drives carry the body there is to be seen in a ride |
+| First tick of a walk | The body goes over the foot the first step starts from, about 0.2 m to the side of where it stood. The numbers are the game's (82995588 puts the pose's middle on the walk's body at once, without a blend). Seen in rides: the whole body is there within one tick, 0.15 m after standing, 0.2 to 0.9 m when he lets go of an object and walks on with that foot still behind him. It is always the first foot (left, mirrored right): leaving the walk takes StartSequenceID away (82A94A90), the path starts at 0 (82A99FE8) and MovingObject goes to LocoNew without a hook. Whether it looks like this in Skate 2 itself is OPEN |
 | Shove | The wish to push somebody (state flag 86) is not given on this set: not read in Skate 2 yet |
 | A rider of the story | Has no walk (`Nobody`): he stays as he is when the graph asks for it |
 
@@ -686,7 +693,7 @@ Numbers from the player's file: `physics_state_offboard_air`, `physics_airstates
 Proof against the game's own machine code, the same made-up cases in both, no difference over 0.00000001: the air 18,584 cases (start, tick, what the graphs are told, the board check, the mount
 speeds), the deck 33,554 steps of 660 landings, the next state all 24,576 mixes for the six states. On the player's own files, without the game: `skate2_on_foot_tests` jumps off a rolling board
 over a 2 m ledge, lands and stands, and runs off a 1.5 m ledge. That is not a fall there: the walk itself plans the step down and leaps. Rules alone: `skate2_offboard_tests`.
-**Not yet seen in the running game.** To look at first: getting on from standing, since the board check above now makes him fall if CE's hand carries the board otherwise than Skate 2's.
+**Seen in the running game** (28696c02, 48f82127): getting on from standing, walking and in the air, the run-out, the kick-out, ledges (step 3's table).
 
 | Open | What is known |
 |---|---|
@@ -716,7 +723,7 @@ the game.
 
 Proof: 40,356 made-up cases through the game's own machine code, 9,352 of them looks with random walls, steps, drops and slopes, no difference over 0.0000003. On the player's own files:
 `skate2_on_foot_tests` presses the button on level ground and gets the wind-up, the take-off in 503, `DESCENT`, `LAND` and standing again, 0.4 to 1.2 m ahead. Rules alone: `skate2_offboard_tests`.
-**Not yet seen in the running game.**
+**Seen in the running game** (28696c02, goofy): wind-up, take-off, `Descent`, `Land` and standing again on level ground.
 
 | Open | What is known |
 |---|---|
@@ -734,7 +741,7 @@ moving-object rules (82AB8F00, 82AB90C8, 82AA7D90, 82AA9710) are the same code. 
 | Level enough | Meant as 50 degrees; in fact anything up to 67, since the angle of the centimetre it looks at counts as nothing below 1 cm | The same slip | 82377C98 in 82BE7008 |
 | Taking it | The nearest one found, at once | Found, asked for, checked, then taken | 82B67F98, 82B68998; `grab::skate2_sync` |
 | After letting go | 0.1 s without a new grab, 0.5 s after something pushed him off | Same rule and numbers, but CE never feeds it | 82BBD1AC; `Mover::wait` |
-| Keeping hold | Every tick: button held, at most 0.4 s half a ragdoll, not pushed off, and the place he holds is still in the box before his hands | CE: within 2.5 m | 82B6A458, 82B6A790; `skate2_hold` |
+| Keeping hold | Every tick: button held, at most 0.4 s with a drive weakened by a contact (bit 28 of 2260, from byte 4031 of the collision data: 8238C29C, 8298BBAC; not the body's mode, which is always "partial" on foot), not pushed off, and the place he holds is still in the box before his hands | CE: within 2.5 m | 82B6A458, 82B6A790; `skate2_hold` |
 | Out of reach | His hands go on to the nearest other edge, at 1 m/s | Same rule in the game, not in CE | 82B6A060; `other_edge`, `take` |
 | Speed | Does not depend on the mass | The three limits shrink with a heavy object | 82B6A8E0; `move` |
 | Going straight | While he does not turn it, a torque turns the object square to him | Number is 0, so none | key D9821C963B1AF858 |
@@ -744,10 +751,21 @@ moving-object rules (82AB8F00, 82AB90C8, 82AA7D90, 82AA9710) are the same code. 
 | He is pushed back | By what pushes his skeleton out of things, added to where he goes | By the second collision error, only in the push | 82B69F58..69FC8, 82B6BD48 |
 | The root | Nothing holds his middle and nothing pushes the root aside | Hold point and hook | 829941F8; `move_skate2` |
 | Feet | As standing, but one foot down holds | Its own feet | 82B69DD8..69DF8, 82B9A018 |
+| What of him touches | Chest, arms, lower legs and feet touch nothing for 5 ticks, anew every tick (parts 1, 3, 4, 7, 8 and 15, 16, 17, 19, 20, 21). Else his running legs drive the object | The same in the game (82D44B14..44BEC), in CE only chest and arms | 82BA8AD8, 82B69E10..69EC4; `untouched_while_pushing` |
 
 Proof: 40,000 made-up cases through the game's own machine code (whole holds of up to 40 ticks, the box, the edge tests, the nearest edge, the push on the body), no difference over 0.000001. On the
 player's own files `skate2_on_foot_tests` takes hold, pushes, pulls and lets go through Skate 2's graph and clips. Rules alone: `skate2_offboard_tests`; Skate 3's own 93 checks still pass.
-**Not yet seen in the running game.**
+**Seen in the running game** (2026-12-25, 215459ef, University, both stances, 12 rides, logs read; pictures looked at on 0abf733f; live objects of the dropper):
+
+| Ride | Result |
+|---|---|
+| Dumpster, 125 kg: push, pull, turn both ways, stand, let go, walk off | No fall. Held for 607 ticks, as long as the button is down; he walks 6.2 m with it, 4.3 m back and 4 m sideways, both hands at the edge |
+| Long flat rail, 125 kg, the same | No fall. Held for 588 ticks; 5.2 m, 4.3 m back, 3.8 to 4.1 m sideways |
+| Newspaper box, 15 kg, and dumpster: push and let go, walking on | No fall. 6.0 to 6.4 m, 7.4 m |
+| Newspaper box, the whole ride | Stick let go at 3 m/s: it tips over away from him. Where he stands goes with the edge he holds, so he walks on, his body pushes it, he gets up on to it (0.5 m) and falls, both stances (tick 506 and 513, reason 25: 82B6C6A8 reads the feet's falls, 82B99788). Every rule in that chain is Skate 2's; the box is Skate 3's. OPEN: whether Skate 2's own box tips like this |
+| Bin, 25 kg | It tips over at once and gets out of his reach, he takes it again. Regular no fall; goofy he falls at tick 396, standing on it (reason 25) |
+
+Before 0abf733f he let go of everything after 0.4 s: the clock for a weakened body ran on the body's mode. Before 215459ef his running legs drove a tipped box away at 4 m/s while he pulled it back.
 
 | Open | What is known |
 |---|---|
@@ -777,7 +795,7 @@ For Skate 2's camera (`camera_tick` in `main.cpp`): "running out" is the walk's 
 
 Proof: 10,000 made-up cases through the game's own machine code (throw, letting go, turns, holding, hiding, coming back, the turn on the deck), no difference over 0.00000001. On the player's own files
 `skate2_on_foot_tests` throws the board and calls it back through Skate 2's graph and clips. Rules alone: `skate2_offboard_tests`. Skate 3 beside its recorded trace (`offboard_possession_vs_rust`):
-112,577 records, no difference. **Not yet seen in the running game.**
+112,577 records, no difference. **Seen in the running game** (28696c02, 48f82127): dropping, calling back, throwing, jumping on to the thrown board, without a fall.
 
 | Open | What is known |
 |---|---|
