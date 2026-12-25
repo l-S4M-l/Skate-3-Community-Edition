@@ -415,7 +415,8 @@ public:
     // (VulkanRenderer::stream_map_texture: inside the next frames, nothing waits). False (nothing changed) when a material or map
     // is not on show or a word is outside its map.
     // ==== tattoos ==== a face / hand tattoo's charts (images of kinds 18 / 19, their size as they come) and their window's words are shown
-    // from the same frame on (over 2 MB of them wait for the GPU's queued frames).
+    // from the same frame on (over 15 MB of them wait for the GPU's queued frames). An image's `original`: its copy for the GPU, made ahead
+    // (render::stream_image); without one it is made here.
     bool patch_character_maps(std::span<const assets::MaterialMapPatch> patches);
     // Create-A-Skater: the dynamic shadows take the active cac_camera's rendering collection (csm_cas_*, csm_freeskate);
     // an unknown name restores rendering/cascade_shadowmap.

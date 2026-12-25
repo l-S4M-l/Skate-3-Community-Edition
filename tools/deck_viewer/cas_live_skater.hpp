@@ -16,6 +16,7 @@
 #include "skate3/assets/griptape.hpp"
 #include "skate3/assets/ropa.hpp"
 #include "skate3/assets/xenos_texture.hpp"
+#include "skate3/render/stream_image.hpp"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -923,8 +924,12 @@ private:
             auto chart = assets::cas_ink_chart(*surface, e.ink, e.painted_hair ? &*e.painted_hair : nullptr, e.overlay ? &*e.overlay : nullptr);
             if ((chart.ink.width != 0) != e.inked || (chart.colour.width != 0) != e.coloured) throw NotInPlace{r};
             if (!e.inked) continue;
+            chart.ink.original = render::stream_image(chart.ink); // (the GPU's copies made here, not on the frame's thread)
             patches.push_back({"Retail_" + p.slot, 18, {}, std::make_shared<assets::SkateTexture>(std::move(chart.ink))});
-            if (e.coloured) patches.push_back({"Retail_" + p.slot, 19, {}, std::make_shared<assets::SkateTexture>(std::move(chart.colour))});
+            if (e.coloured) {
+                chart.colour.original = render::stream_image(chart.colour);
+                patches.push_back({"Retail_" + p.slot, 19, {}, std::make_shared<assets::SkateTexture>(std::move(chart.colour))});
+            }
             patches.push_back({"Retail_" + p.slot, 4, assets::cas_ink_window_words(chart.window)});
         }
         std::lock_guard lock(shown_mutex_);

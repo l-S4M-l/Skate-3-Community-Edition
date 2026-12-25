@@ -2701,7 +2701,7 @@ static void online_items_frame(online_play::Session& online){
     if(s.wear_dirty&&!s.make_job.valid()){
         s.wear_dirty=false;
         std::vector<std::uint64_t> todo;for(const auto key:s.wear)if(!s.made.contains(key))todo.push_back(key);
-        std::vector<online_items::WornPicture> pictures;for(const auto& p:s.pictures)if(!s.made.contains(p.key))pictures.push_back(p);
+        std::vector<online_items::WornPicture> pictures;for(const auto& p:s.pictures)if(const auto m=s.made.find(p.key);m==s.made.end()||m->second.still!=p.still)pictures.push_back(p); // (a GIF from the face onto a shirt: with its frames now)
         if(todo.empty()&&pictures.empty())set_local(); // (a picture taken off: announced without it)
         else s.make_job=std::async(std::launch::async,[todo,pictures]{
             std::vector<online_items::Exchange::Local> out;
@@ -2709,7 +2709,7 @@ static void online_items_frame(online_play::Session& online){
                 std::string why;
                 const auto began=std::chrono::steady_clock::now();
                 if(auto bytes=online_items::make_picture_item(p,why)){
-                    online_items::Exchange::Local l;l.key=p.key;l.hash=online_play::net::sha256(*bytes);
+                    online_items::Exchange::Local l;l.key=p.key;l.still=p.still;l.hash=online_play::net::sha256(*bytes);
                     l.bytes=std::make_shared<const online_play::net::Bytes>(std::move(*bytes));
                     std::cout<<"ONLINE custom picture "<<p.reference<<" (0x"<<online_items::hex16(p.key)<<"): ready to share ("<<l.bytes->size()<<" bytes, "
                              <<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-began).count()<<" ms)\n";

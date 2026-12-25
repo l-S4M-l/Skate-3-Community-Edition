@@ -22,6 +22,7 @@
 #include <set>
 #include <fstream>
 #include "skate3/render/shadows.hpp"
+#include "skate3/render/stream_image.hpp"
 #include "skate3/render/visual_map.hpp"
 #include "retail_shadows.hpp"
 #include "retail_world.hpp"
@@ -2544,47 +2545,6 @@ struct DebugViewer::Impl {
         return true;
     }
 
-    // An image patch for the stream path: B8G8R8A8 (R and B trade bytes) with its mips (a box filter), by rows over the cores (a face / hand
-    // tattoo's chart is up to 2048 x 2048 and moves with the sticks).
-    static std::shared_ptr<const assets::GpuTexture> stream_image(const assets::SkateTexture& image) {
-        auto gpu = std::make_shared<assets::GpuTexture>();
-        gpu->format = assets::GpuTextureFormat::b8g8r8a8;
-        gpu->width = image.width;
-        gpu->height = image.height;
-        const auto rows = [](std::uint32_t count, const auto& row) {
-            std::vector<std::uint32_t> y(count);
-            std::iota(y.begin(), y.end(), 0u);
-            std::for_each(std::execution::par, y.begin(), y.end(), row);
-        };
-        std::size_t end = 0;
-        for (std::uint32_t w = image.width, h = image.height;; w = std::max(1u, w / 2), h = std::max(1u, h / 2)) {
-            const std::size_t offset = (end + 15) & ~std::size_t(15), bytes = std::size_t(w) * h * 4;
-            gpu->levels.push_back({w, h, offset, bytes});
-            end = offset + bytes;
-            if (w == 1 && h == 1) break;
-        }
-        gpu->data.resize(end);
-        rows(image.height, [&](std::uint32_t y) {
-            const auto* src = image.rgba.data() + std::size_t(y) * image.width * 4;
-            auto* dst = gpu->data.data() + std::size_t(y) * image.width * 4;
-            for (std::uint32_t x = 0; x < image.width; ++x, src += 4, dst += 4) dst[0] = src[2], dst[1] = src[1], dst[2] = src[0], dst[3] = src[3];
-        });
-        for (std::size_t level = 1; level < gpu->levels.size(); ++level) {
-            const auto from = gpu->levels[level - 1], to = gpu->levels[level];
-            rows(to.height, [&](std::uint32_t y) {
-                const auto* src = gpu->data.data() + from.offset;
-                auto* dst = gpu->data.data() + to.offset + std::size_t(y) * to.width * 4;
-                const std::size_t y0 = std::size_t(y * 2) * from.width, y1 = std::size_t(std::min(y * 2 + 1, from.height - 1)) * from.width;
-                for (std::uint32_t x = 0; x < to.width; ++x) {
-                    const std::size_t x0 = x * 2, x1 = std::min(x * 2 + 1, from.width - 1);
-                    for (std::size_t c = 0; c < 4; ++c)
-                        *dst++ = static_cast<std::uint8_t>((src[(y0 + x0) * 4 + c] + src[(y0 + x1) * 4 + c] + src[(y1 + x0) * 4 + c] + src[(y1 + x1) * 4 + c] + 2) / 4);
-                }
-            });
-        }
-        return gpu;
-    }
-
     // ==== hex colours ==== (DebugViewer::patch_character_maps) the shown banks / strips recoloured and streamed in place
     bool patch_character_maps(std::span<const assets::MaterialMapPatch> patches) {
         if (!renderer || !live_map) return false;
@@ -2624,7 +2584,8 @@ struct DebugViewer::Impl {
                                     local && local <= live_character_source->textures.size())
                                     live_character_source->textures[local - 1] = *p.image;
                 }
-                auto gpu = stream_image(*p.image);
+                // (a tattoo's chart comes with it made; a grip's `original` would be the deck's own map)
+                auto gpu = (p.kind == 18 || p.kind == 19) && p.image->original ? p.image->original : render::stream_image(*p.image);
                 streamed += gpu->data.size() + 16;
                 renderer->stream_map_texture(kept.id, std::move(gpu));
                 continue;
@@ -2642,9 +2603,12 @@ struct DebugViewer::Impl {
             streamed += gpu->data.size() + 16;
             renderer->stream_map_texture(kept.id, std::move(gpu));
         }
-        // What fits the 2 MB the stream takes a frame (vk_renderer.cpp stream_record), with nothing before it in the queue, is all shown from
-        // the next frame on by itself: the usual one tattoo. More than that goes at once, which waits for the frames the GPU still has.
-        if (together && (waiting || streamed > (std::size_t{2} << 20))) renderer->flush_streamed_textures();
+        // All of it in the next frame, however much it is; what is too much for one frame's staging, or behind other textures in the queue,
+        // goes at once, which waits for the frames the GPU still has.
+        if (together) {
+            if (waiting || streamed > VulkanRenderer::stream_together_bytes) renderer->flush_streamed_textures();
+            else renderer->stream_together();
+        }
         return true;
     }
 
