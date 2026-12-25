@@ -388,6 +388,7 @@ struct GraphSkater::Impl {
     ref::PushLimits push_limits;
     V4 previous_lateral_tilt{}; // AnimationFeedback 82DEFB6C..FB7C
     std::optional<ref::Frame> skeleton_root; // previous physics tick's animation_to_world (set_skeleton_root)
+    skate1::Skate2BodyFrame body_frame; // ==== skate 2 physics ==== the root that record_com_to_deck turns with
     std::uint32_t previous_offboard_2484{};  // ==== shove ==== the preceding tick's 2484 attribute subset (Shoving 0x80000, ShoveDirection 0x40000)
     std::optional<GraphSkater::ShoveHit> shove_hit; // ==== shove ==== a strike this tick (take_shove_hit)
     std::optional<bool> manual_on_board;     // ==== skate3-phys ==== set_manual_board_target
@@ -658,6 +659,7 @@ void GraphSkater::reset_host_trackers() {
     if (impl_->skate1) impl_->skate1->turn_state = {};
     impl_->last_com_to_deck_valid = false;
     impl_->recorded_com_to_deck.reset();
+    impl_->body_frame = {};
     impl_->previous_lateral_tilt = {};
     impl_->clear_pumping();
     impl_->com_filter = {};
@@ -862,7 +864,8 @@ void GraphSkater::set_walker(anim::motion::skate2_walk::Walker* walker, bool wal
 void GraphSkater::record_com_to_deck(TickOutput& out, const std::array<float, 4>& com, const research::PoseWords& board) { // ==== skate 1 / 2 physics ====
     auto& I = *impl_;
     if (I.collections->physics_set() == PhysicsSet::skate3 || !I.skeleton_root) return;
-    const V4 now = skate1::com_to_deck(*I.skeleton_root, com, {f(board[12]), f(board[13]), f(board[14]), 0.f});
+    const bool skate2 = I.collections->physics_set() == PhysicsSet::skate2 && I.body_frame.kept;
+    const V4 now = skate1::com_to_deck(skate2 ? *I.body_frame.kept : *I.skeleton_root, com, {f(board[12]), f(board[13]), f(board[14]), 0.f});
     out.com_to_deck_change = I.recorded_com_to_deck ? sub(now, *I.recorded_com_to_deck) : V4{};
     out.com_to_deck = I.last_com_to_deck = now;
     I.recorded_com_to_deck = now;
@@ -1381,6 +1384,8 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // state_selector.hpp); HOST without one (--host-air-owner: 100 / 200).
     const std::uint32_t state_16 = publication ? publication->state_16 : phase == PhysicalPhase::air ? 200u : 100u;
     const std::uint32_t category_12 = state_16 / 100u * 100u;
+    if (I.skeleton_root) // ==== skate 2 physics ==== without a publication the flight is KnownAir's (physical_leader.hpp)
+        I.body_frame.tick(*I.skeleton_root, !publication && known_air && known_air->update ? 201u : state_16, publication && publication->air_on_own_arc);
     // ==== skate3-phys ==== State75 (82DB7678 / 7694 category == 500), or the manual return's target on its reset ticks
     const bool graph_offboard = I.manual_on_board ? !*I.manual_on_board : category_12 == 500u;
     {
@@ -2599,11 +2604,11 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // changed; the graph above has read the first result, as TU3's graph reads the previous tick's reckoning.
     // --host-reckoning-attributes: the previous tick's attributes (the old order).
     // ==== skate 2 physics ==== In the same order Skate 2 has how far the body is from the board: ProcessData 8298E9B0 takes this tick's clip
-    // pose with the skeleton root of the tick before (8298EDD4, mAnimToBoardPos) and the state's Update reads that (Processed752), so its
+    // pose with the skeleton root kept for it (8298EDD4, mAnimToBoardPos; Skate2BodyFrame) and the state's Update reads that (Processed752), so its
     // update always runs again here. shortcut: without the board offset of a landing (record_com_to_deck has it), a few cm along the body.
     const bool own_com_to_deck = I.collections->physics_set() == PhysicsSet::skate2 && I.skeleton_root;
     if (own_com_to_deck) {
-        const V4 now = skate1::com_to_deck(*I.skeleton_root, {f(out.com[0]), f(out.com[1]), f(out.com[2]), 0.f},
+        const V4 now = skate1::com_to_deck(*I.body_frame.kept, {f(out.com[0]), f(out.com[1]), f(out.com[2]), 0.f},
                                            {f(out.parts[0][12]), f(out.parts[0][13]), f(out.parts[0][14]), 0.f});
         if (ground_in) ground_in->com_to_deck = now;
         if (I.entry_ground) I.entry_ground->in.com_to_deck = now;

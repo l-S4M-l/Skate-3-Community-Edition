@@ -12460,6 +12460,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // ---- PhysOut (ProcessOutput reset + the selected state's Fill) for the next tick.
             publication=gs::PhysicalPublication{};
             publication.state_16=rf::state_value(state);
+            publication.air_on_own_arc=physics_air.use_centre_of_mass_velocity(); // ==== skate 2 physics ====
             if(plants){ // ==== plants ==== common ProcessOutput 82DB7130..7180 (HandPlantManager word 1876, Air 320 / 324 / 446), Fill 82D71040, State74
                 const auto& h=plants->handplant;
                 plants->flags_1876=h.flags;plants->state_74=state==PS::HandPlant&&h.continuation;plants->footplant_out=plants->footplant.publish();

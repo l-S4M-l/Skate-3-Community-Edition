@@ -137,6 +137,16 @@ void ground() {
     check(s1::foot_forces(s, in)[0][1] == 0.f, "nothing in the first tick after a reset");
     const V d = s1::com_to_deck({{{0.f, 0.f, -1.f, 0.f}, {0.f, 1.f, 0.f, 0.f}, {1.f, 0.f, 0.f, 0.f}, {5.f, 6.f, 7.f, 0.f}}}, {0.5f, 1.f, 0.25f, 0.f}, {0.25f, 0.125f, 0.f, 0.f});
     check(d[0] == 0.25f && d[1] == 0.875f && d[2] == -0.25f, "the body over the board is turned by the skeleton root and by nothing else");
+
+    // Skate 2: off a wall he left standing sideways, turned upright in the air; the landing tick still has the wall's frame.
+    using Frame = skate3::viewer::reference::Frame;
+    const Frame wall{{{1.f, 0.f, 0.f, 0.f}, {0.f, 0.f, -1.f, 0.f}, {0.f, 1.f, 0.f, 0.f}, {}}};
+    const Frame upright{{{1.f, 0.f, 0.f, 0.f}, {0.f, 1.f, 0.f, 0.f}, {0.f, 0.f, 1.f, 0.f}, {}}};
+    s1::Skate2BodyFrame body;
+    const auto after = [&](std::uint32_t state, bool own_arc) { body.tick(wall, 103u, false); body.tick(upright, state, own_arc); return s1::com_to_deck(*body.kept, {0.f, 1.f, 0.f, 0.f}, {})[1]; };
+    for (const std::uint32_t keeps : {201u, 300u, 500u, 501u, 502u, 503u, 600u, 601u, 602u}) check(after(keeps, false) == 0.f, "a state that keeps the frame of the body");
+    for (const std::uint32_t writes : {100u, 101u, 102u, 103u, 105u, 200u, 400u, 404u, 701u}) check(after(writes, false) == 1.f, "a state that writes the frame of the body");
+    check(after(200u, true) == 0.f, "a fall on the body's own arc keeps it");
 }
 
 void fall() {
