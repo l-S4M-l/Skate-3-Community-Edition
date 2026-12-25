@@ -1171,7 +1171,7 @@ struct Camera::Impl {
         view.pitch = std::atan2(shaken.z[1], flat);
         const Basis level = basis_of(-view.pitch, view.yaw, 0.f);
         view.roll = std::atan2(dot(shaken.x, level.y), dot(shaken.x, level.x));
-        view.fov_y = fov * kDegree;
+        view.fov_y = 2.f * std::atan(fov / 90.f); // 8274F1B0: the game draws radians * 2 / pi to either side of the middle, not the tangent of the half angle
     }
 
     void update(const CameraInput& input) { // 823B2630
@@ -1240,7 +1240,8 @@ void Camera::tick(const CameraInput& input) {
         CameraInput standing = input; // HOST: our start drops him from a little height, and an air shot takes its lens and distance from the shot before it
         standing.airborne = standing.starting_to_jump = standing.trajectory = standing.grinding = standing.wiping_out = false;
         standing.category = standing.state = 100;
-        for (int i = 0; i < 31; ++i) { standing.teleported = i == 0; impl_->update(standing); }
+        standing.last_ground = input.deck; // a demo's clean start has none yet
+        for (int i = 0; i < 31; ++i) { standing.teleported = i < 2; impl_->update(standing); } // the first has no shot yet, and the second would see him come from the world's origin
         return;
     }
     // HOST: we draw between two ticks, so what is one wrong picture in the game would be a sweep through the scene. In Teleporting he is no longer
