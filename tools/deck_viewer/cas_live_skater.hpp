@@ -639,7 +639,7 @@ private:
             if (!legs && other_game(p.asset) && cut.ends_with(" down")) legs = leg_body(cut.substr(0, cut.size() - 5), female_part, &legs_name); // (their databases name the women's: PartDb::add_foreign_parts)
             if (legs) {
                 const std::array<const assets::CasPartGeometry*, 1> body{legs};
-                auto fit = marquee ? assets::fit_garment_layered(*g, body) : assets::fit_garment_layered(*g, body, 0.02f, 0.045f);
+                auto fit = marquee ? assets::fit_garment_layered(*g, body) : assets::fit_garment_layered(*g, body, 0.02f, female_part ? 0.045f : 0.02f);
                 // (the layers' averaged move leaves specks of the thigh through the cloth, Skate 2's short pair and Skate 1's cargo shorts: what
                 // is left is moved out again)
                 for (int again = 0; !marquee && fit.base && again < (female_part ? 1 : 3); ++again) fit = assets::fit_garment_layered(*g, body, 0.02f, 0.012f);
