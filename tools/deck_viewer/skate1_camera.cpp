@@ -793,7 +793,6 @@ struct Camera::Impl {
 
     research::CameraView view;
     std::array<CamVec, 3> basis{};
-    float fov{};
     graph::LoadedGraph loaded;
     std::unique_ptr<graph::RegisteredGraph> chooser;
 
@@ -1156,8 +1155,6 @@ struct Camera::Impl {
         rig.tilt_smoothing = 1.f - square(interpolated.smoothing[3]);
         rig.roll = dutch;
         rig.update(in);
-        const float degrees = std::atan(35.f / (interpolated.lens_length * 2.f)) * 114.59156f; // 823AB168
-        fov = std::sqrt(degrees * degrees / (16.f / 9.f + 1.f));
         rig.framing_rotation = slerp(aim(from, fallback), aim(current->values, fallback), transition()); // 823B0B70
         dutch = std::fma((current->values.dutch - dutch) * settings.roll_speed, kStep, dutch);
         rig.frame();
@@ -1171,7 +1168,8 @@ struct Camera::Impl {
         view.pitch = std::atan2(shaken.z[1], flat);
         const Basis level = basis_of(-view.pitch, view.yaw, 0.f);
         view.roll = std::atan2(dot(shaken.x, level.y), dot(shaken.x, level.x));
-        view.fov_y = fov * kDegree;
+        // The frame keeps the 60 degrees of its constructor (823A4BA8): the angle of the shot's lens (823AB168) is stored at +19244 and never read. 8274F1B0 draws radians * 2 / pi to either side of the middle.
+        view.fov_y = 2.f * std::atan(60.f / 90.f);
     }
 
     void update(const CameraInput& input) { // 823B2630
@@ -1240,7 +1238,8 @@ void Camera::tick(const CameraInput& input) {
         CameraInput standing = input; // HOST: our start drops him from a little height, and an air shot takes its lens and distance from the shot before it
         standing.airborne = standing.starting_to_jump = standing.trajectory = standing.grinding = standing.wiping_out = false;
         standing.category = standing.state = 100;
-        for (int i = 0; i < 31; ++i) { standing.teleported = i == 0; impl_->update(standing); }
+        standing.last_ground = input.deck; // a demo's clean start has none yet
+        for (int i = 0; i < 31; ++i) { standing.teleported = i < 2; impl_->update(standing); } // the first has no shot yet, and the second would see him come from the world's origin
         return;
     }
     // HOST: we draw between two ticks, so what is one wrong picture in the game would be a sweep through the scene. In Teleporting he is no longer
@@ -1254,7 +1253,7 @@ void Camera::tick(const CameraInput& input) {
 }
 const research::CameraView& Camera::view() const { return impl_->view; }
 const std::array<CamVec, 3>& Camera::basis() const { return impl_->basis; }
-float Camera::fov_degrees() const { return impl_->fov; }
+float Camera::fov_degrees() const { return impl_->view.fov_y / kDegree; }
 std::string Camera::shot() const { return impl_->current ? impl_->current->definition->name : std::string(); }
 std::string Camera::describe() const {
     const Impl& m = *impl_;
@@ -1263,7 +1262,7 @@ std::string Camera::describe() const {
     char text[400];
     std::snprintf(text, sizeof text, "CAMERA1 %s state=%s dist=%.3f elev=%.1f head=%.1f pos=(%.3f %.3f %.3f) yaw=%.2f pitch=%.2f roll=%.2f fov=%.1f anchor=%u%s%s", shot().c_str(),
                   current ? std::string(m.loaded.binding.states[*current].name).c_str() : "", p.distance.position, p.elevation / kDegree, p.heading / kDegree, m.view.position[0],
-                  m.view.position[1], m.view.position[2], m.view.yaw / kDegree, m.view.pitch / kDegree, m.view.roll / kDegree, m.fov, m.anchor, p.colliding ? " touching" : "",
+                  m.view.position[1], m.view.position[2], m.view.yaw / kDegree, m.view.pitch / kDegree, m.view.roll / kDegree, fov_degrees(), m.anchor, p.colliding ? " touching" : "",
                   p.using_avoidance ? " avoiding" : "");
     return text;
 }

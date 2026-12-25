@@ -659,7 +659,7 @@ Skate 1's side: read in the retail machine code and run beside it (below). Skate
 | 125 | One shake file; the shake is off in a fall and at a wall, on and off within 0.2 s. 823BCCA8, 823BCA30 | Two files. 82E05DC0, 82E05800, 82E055D8 | |
 | 126 | The disc's shots, graph and numbers | Skate 3's | Other distances, sides and lenses |
 
-The same in both: the path predictor (82624A48 / 82E023D0), the shake's curve and landing formula (82E055D8), the lens (823AB168), the turn from one shot to the next, the mirrored stance, the graph's engine.
+The same in both: the path predictor (82624A48 / 82E023D0), the shake's curve and landing formula (82E055D8), the lens (823AB168) and how it is drawn (below), the turn from one shot to the next, the mirrored stance, the graph's engine.
 
 `Low_Air`, which the disc's graph names, is not in the disc's shots; Skate 1 skips it and so do we. 94 of the 109 shots can be reached from the graph.
 
@@ -673,6 +673,7 @@ Limit 2e-3 m on every word of the state.
 | Seeds 1 to 16 | 24,000 | 0 differ |
 | Seeds 100 to 115 | 24,000 | 22 differ, all in one ride where the ball lies exactly on the floor (0.185 against 0.1849999): rounding |
 | The path predictor | 4,000 paths | equal |
+| The logged standing start (board and hips of 185 ticks, at its real place), running free | 216 | 0 differ; the eye is the game log's to 2 mm |
 
 Tests: `skate1_camera` (made-up files: reading, following, choosing, walls and body, six stored pictures of a proven ride, and that a demo's clean start gives the same ride to the bit),
 `set_graphs`. With the real disc image the camera loads its files and numbers and follows a rolling board (`BL_Chase`, 1.7 m).
@@ -698,7 +699,22 @@ Hidden rides; every tick's trace (`--camera-trace 1`) read and pictures looked a
 | Y and the right bumper: standing, rolling, in the air | no state of the feet, no shot changes |
 | A map location asked for on foot | one cut, he arrives on his board (state 100) and rides on |
 
-A standing or upright skater's head is cut off by the picture's edge: those are the disc's own numbers (`BL_Chase`: arm 1.68 m, weight on the board alone, framing 0.345).
+### The lens (corrected twice, 2026-12-25)
+
+The lens of a shot does not reach the picture. 823AB168 works out 66.67 degrees for the 12 mm of the riding shot and stores it at the camera man's +19244 (823B2D88); no instruction reads +19244. The picture
+takes the angle from the camera frame (+160, getter 826ECA58), and the frame keeps the 60 degrees its constructor puts there (823A4BA8): the camera man writes it nowhere, copies (823AB7C0) and blends
+(823A4BF8) carry it on. The record that could replace it (`rendering`, +54) is off. The projection 8274F1B0 (called at 8274B7E8) takes `radians * 2 / pi` as half the picture's height at a distance
+of 1: 60 / 90 = 0.667 for every shot. The first correction (37d6f1d3) used that formula with the 66.67 degrees, 0.741: wrong. The line before it, the tangent of 66.67 / 2, gave 0.658.
+
+Skate 3 is built the same way: angle stored at +844 (82DFF954) and never read, frame angle +192 set to 60 by 828E156C, projection 82802B98 (called at 827FFDD8). Measured in the user's own recordings of
+the PS3 game in an emulator, from floor tiles and building corners: 0.663 (four frames together, 35 lines; 0.655 to 0.678 with parts left out). 0.667 and CE's 0.658 both fit it, 0.741 does not. CE's
+Skate 3 camera draws the tangent of 66.67 / 2 and so shows 1.4 % less than the machine code says. It is NOT changed here. For Skate 1 there is no recording to measure: machine code only.
+
+Standing still he is seen through `Flat_ChaseSlowStraight`: arm 1.70 m, only the board counts (or the ground under it, the lower one), 20 degrees under the middle. The top of his head is about 1.72 m
+over the board, worked out from two pictures of the same tick. It lies 32 to 89 of 900 lines outside the picture with this lens, 39 to 96 with the first one. So the cut head is Skate 1's own
+framing, as far as Skate 1's own body stands as tall as ours: that was not compared.
+
+The last point on the ground (PhysOut ground +112) is kept while he is in the air (8262FB74, 8262FC48). We gave the wheels' place of every tick, so a jump's landing seemed deeper by the jump's height.
 
 ### Two flags of the animation (corrected 2026-12-25)
 
@@ -715,7 +731,9 @@ Found in the first runs (2026-12-25, 65c0237c), corrected and in the test `skate
 
 - **The start.** Our game drops him from a little height, so the first shot was an air shot; those take distance and lens from the shot before them, and there was none. On Skate 1's map
   the picture stood at the world's origin with 108 degrees for 50 ticks. Skate 1 draws nothing before the camera's 31st update (823B28F4: ready when the count is over 30; the picture
-  is let through only then). Those 31 are now run at once, on a standing skater.
+  is let through only then). Those 31 are now run at once, on a standing skater. The graph chooses only on every second update, so the first has no shot and would use up the teleport:
+  the second then saw him come from the world's origin, hundreds of metres in a tick, and the picture began in the fast riding shot, 0.4 m too high and 12 degrees to the side, for some
+  3 seconds. Both now carry the teleport. In which update Skate 1's own teleport falls is OPEN.
 - **The return after a fall.** For the one tick between the end of the fall and his move, the camera's "north" jumps from the hips to the board and swung the picture by 140 degrees; the
   tick of the move still showed the old direction. Skate 1's code does the same with the same input. We draw between two ticks, which made a sweep of 4.6 m of it. Now the picture stands
   while the state is Teleporting, and the camera's next update is run in the tick of the move. What Skate 1's screen shows in those two ticks is OPEN.

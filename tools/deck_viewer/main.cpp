@@ -16148,7 +16148,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(skate1_view){ // ==== skate 1 / 2 physics ==== the rest of what Skate 1's camera is told
                 const auto c3=[](const rf::V4& v){return CamVec{v[0],v[1],v[2]};};const auto& body=*lab.skater();const auto& hips=body.record.pose[23];
                 auto in=viewer::skate1::camera_input(s);in.teleported|=!camera_started;in.category=category;in.state=static_cast<unsigned>(state);
-                in.angular_velocity=v3(12);in.root_y=c3(roots.animation_to_world[1]);in.hips_look={f(hips[0]),f(hips[1]),f(hips[2])};in.last_ground=c3(ground_history.current_1216);
+                in.angular_velocity=v3(12);in.root_y=c3(roots.animation_to_world[1]);in.hips_look={f(hips[0]),f(hips[1]),f(hips[2])};
+                in.last_ground=c3(category==600u?ground_history.current_1216:ground_history.previous_1200); // 8262FB74: kept in the air, and only there
                 in.airborne=category==200u&&score_wheel_count==0;in.starting_to_jump=(flags_2468&0x0040'0000u)!=0u;in.pushing=(flags_2468&0x0200'0000u)!=0u;
                 in.preparing_to_jump=camera_anticipating;in.kickturning=camera_kickturn;
                 if(ground_settings)in.pushable_speed=std::fabs(along)<ground_settings->pushable_speed_terms[0]+ground_settings->pushable_speed_terms[1]; // 8268D1D8
