@@ -3535,7 +3535,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(!(in>>v.x>>c1>>v.y>>c2>>v.z)||c1!=','||c2!=','||!std::isfinite(v.x)||!std::isfinite(v.y)||!std::isfinite(v.z))throw std::invalid_argument("expected X,Y,Z: "+text);return v;};
         float steer_degrees=profile.board?profile.board->truck_twist_angle_degrees:0.f;
         bool start_paused=false;
-        // ==== weather ==== test aids (research/modding/WEATHER.md): --weather KIND[,LEVEL] (clear / snow / rain / storm / cloudy / sunny / after_rain, 1..10) over the
+        // ==== weather ==== test aids (research/modding/WEATHER.md): --weather KIND[,LEVEL] (clear / light_snow / snow / rain / storm / cloudy / sunny / after_rain, 1..10) over the
         // Weather mod's setting, mods on or off; --weather-strike SECONDS[,METRES[,DEGREES]]: a lightning strike that many seconds
         // into the scene (the weather's clock), at that distance and bearing (from +z, about +y)
         std::optional<std::pair<int,float>> weather_arg;
@@ -4384,8 +4384,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if (arg == "--start-paused") { start_paused = true; continue; }
             if(arg=="--weather"&&i+1<argc){ // ==== weather ==== KIND[,LEVEL]
                 const std::string v=argv[++i];const auto comma=v.find(',');const std::string kind=v.substr(0,comma);
-                const int k=kind=="clear"?0:kind=="snow"?1:kind=="rain"?2:kind=="storm"||kind=="thunderstorm"?3:kind=="cloudy"?4:kind=="sunny"?5:kind=="after_rain"||kind=="afterrain"?6:-1;
-                if(k<0)throw std::invalid_argument("--weather expects clear, snow, rain, storm, cloudy, sunny or after_rain[,1..10]: "+v);
+                const int k=kind=="clear"?0:kind=="snow"?1:kind=="rain"?2:kind=="storm"||kind=="thunderstorm"?3:kind=="cloudy"?4:kind=="sunny"?5:kind=="after_rain"||kind=="afterrain"?6:kind=="light_snow"?7:-1;
+                if(k<0)throw std::invalid_argument("--weather expects clear, light_snow, snow, rain, storm, cloudy, sunny or after_rain[,1..10]: "+v);
                 const float level=comma==std::string::npos?5.f:std::stof(v.substr(comma+1));
                 weather_arg=std::pair{k,std::clamp(level,1.f,10.f)/10.f};continue;}
             if(arg=="--weather-dir"&&i+1<argc){weather_dirs.emplace_back(argv[++i]);continue;} // ==== weather ==== the Weather pack's folder

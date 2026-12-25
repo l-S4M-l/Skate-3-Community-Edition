@@ -74,7 +74,7 @@ HostGraphics clamp_graphics(HostGraphics g) {
         g.sun_temperature_kelvin = std::clamp(g.sun_temperature_kelvin, kMinLightTemperature, kMaxLightTemperature);
     if (g.lamp_temperature_kelvin != 0)
         g.lamp_temperature_kelvin = std::clamp(g.lamp_temperature_kelvin, kMinLightTemperature, kMaxLightTemperature);
-    g.weather = std::clamp(g.weather, 0, 6); // render::weather_kind_clear .. weather_kind_after_rain
+    g.weather = std::clamp(g.weather, 0, render::weather_kinds - 1);
     g.weather_intensity = std::isfinite(g.weather_intensity) ? std::clamp(g.weather_intensity, 0.1f, 1.f) : 0.5f;
     g.weather_wetness = std::isfinite(g.weather_wetness) ? std::clamp(g.weather_wetness, 0.1f, 1.f) : 0.3f;
     return g;

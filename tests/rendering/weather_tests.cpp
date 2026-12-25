@@ -49,6 +49,21 @@ int main() {
         for (int i = 0; i < 10 * 60; ++i) w.update(step, weather(2), camera);
         check(w.frame().kind == 2, "then rain");
     }
+    { // Light Snow (7): snow falls, half as thick as Snow, and none lies: at a scene's start, minutes later, and as it fades to rain
+        WeatherSystem w(7);
+        w.update(step, weather(7, 1.f), camera);
+        const auto f = w.frame();
+        check(f.kind == 1 && f.amount == 1.f && f.intensity == 0.5f && f.overcast == 1.f && f.snow == 0.f && f.wet == 0.f,
+              "light snow: falling at a scene's start, none on the ground");
+        float most = 0.f;
+        for (int i = 0; i < 120 * 60; ++i) { w.update(step, weather(7, 1.f), camera); most = std::max(most, w.frame().snow); }
+        for (int i = 0; i < 9 * 60; ++i) { w.update(step, weather(2, 1.f), camera); most = std::max(most, w.frame().snow); }
+        check(most == 0.f && w.frame().kind == 2, "light snow: none lies after two minutes, nor while it turns to rain");
+        WeatherSystem s(7);
+        s.update(step, weather(1, 1.f), camera);
+        for (int i = 0; i < 45 * 60; ++i) s.update(step, weather(7, 1.f), camera);
+        check(s.frame().kind == 1 && s.frame().amount == 1.f && s.frame().snow == 0.f, "snow -> light snow: it keeps falling, the ground clears");
+    }
     { // ==== weather fade ==== off: a change of the weather is there at once, the ground with it
         WeatherSystem w(7);
         auto rain = weather(2, 1.f), clear = weather(0);

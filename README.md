@@ -75,7 +75,7 @@ launcher, a Replay Editor with video export, and a long list of quality-of-life 
 - **Graphics Overhaul**: dynamic lighting and shadows, live reflections, a new sea shader, skin shading, neon signs and
   Neon Indicators, custom HDR skies, street lamps (with a Lamp Editor and Glow Painter), fog, bloom, seasonal foliage
   and presets.
-- **Weather**: Clear, Sunny, Cloudy, After Rain, Rain, Thunderstorm and Snow, with intensity and Random Weather.
+- **Weather**: Clear, Sunny, Cloudy, After Rain, Rain, Thunderstorm, Light Snow and Snow, with intensity and Random Weather.
 - **Christmas** decorations across the city.
 - **HUD Style** (Skate 3, Skate 2 or Skate 1), **HUD Colours**, **Movable HUD** (Retail, Minimal, Streamer and three
   custom layouts, plus a 16:9 HUD area for wide screens) and **Custom Font**.

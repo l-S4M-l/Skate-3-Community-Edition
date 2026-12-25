@@ -12,10 +12,10 @@ on or off in a separate menu if someone doesnt have the graphics overhaul on tho
 overhaul but no weather"): id `weather`, config.ini `[mods] weather` (on by default), modding/src/builtin_mods.cpp `Weather`. It was
 Graphics Overhaul > Sky & Fog before; the overhaul's presets no longer carry it.
 
-Game Settings > Mods > Weather: **Weather** (Clear, Sunny, Cloudy, After Rain, Rain, Thunderstorm, Snow), **Weather Intensity** (1..10,
+Game Settings > Mods > Weather: **Weather** (Clear, Sunny, Cloudy, After Rain, Rain, Thunderstorm, Light Snow, Snow), **Weather Intensity** (1..10,
 5 by default; **Wetness** in its place under After Rain, 1..10, 3 by default), **Random Weather** (Off), **Random Every** (2 / 5 /
 10 / 20 minutes, 5) and **Weather Fade** (On). Storage (local/mod-data/weather/storage.txt): `weather` (`clear` / `snow` / `rain` /
-`storm` / `cloudy` / `sunny` / `after_rain`), `weather_intensity`, `wetness`, `random`, `random_minutes`, `fade`.
+`storm` / `cloudy` / `sunny` / `after_rain` / `light_snow`), `weather_intensity`, `wetness`, `random`, `random_minutes`, `fade`.
 
 - **Weather Fade** (2026-12-20, user: "allow the user to toggle fade between weathers in the weather settings"): Off sets
   `HostLighting::Weather::fade` false, and `WeatherSystem::update` then settles a changed setting (kind, intensity or wetness) at
@@ -25,8 +25,10 @@ Game Settings > Mods > Weather: **Weather** (Clear, Sunny, Cloudy, After Rain, R
 - **Needs the Graphics Overhaul.** With the overhaul off (or paused by Performance Mode) the Mods list shows the entry greyed out, as
   "Weather (Needs Graphics Overhaul)" (a label row: it cannot be highlighted or opened), and nothing is drawn: the overhaul's stop sets
   HostGraphics::weather_off. The Weather mod's own stop sets HostGraphics::weather_mod_off; either one is HostLighting::weather.off.
-- Kinds: render::weather_kind_* (render/host_sky.hpp) 0 clear, 1 snow, 2 rain, 3 storm, 4 cloudy, 5 sunny, 6 after rain.
-  HostWeatherFrame::kind is only what falls (cloudy, sunny and after rain drop nothing).
+- Kinds: render::weather_kind_* (render/host_sky.hpp) 0 clear, 1 snow, 2 rain, 3 storm, 4 cloudy, 5 sunny, 6 after rain,
+  7 light snow. HostWeatherFrame::kind is only what falls (cloudy, sunny and after rain drop nothing; light snow is 1, snow).
+- **Light Snow** (2026-12-25, user: "a weather mode thats like light snow where theres a snow effect but none on the ground"): Snow's fall and sky at
+  half the intensity, HostWeatherFrame::snow kept at 0 (WeatherSystem::snow_lies_), so no cover, tracks or prints. `--weather light_snow,N`.
 - **After Rain** (2026-12-06, user: "a new weather thats after rain where theres like some puddles on the ground n shi but its not
   actually raining"; reworked 2026-12-08, user: "the after rain is too much rain, have no clouds with the after rain and have
   intermittant puddles, not like it is now like it should basically be fully dried up, actually add a slider of 'wetness' when after
@@ -42,8 +44,8 @@ Game Settings > Mods > Weather: **Weather** (Clear, Sunny, Cloudy, After Rain, R
   After Rain shows (HostSettingRow::title_now: one row, so the cursor stays; storage `wetness`); Random Weather's After Rain takes
   the Wetness as it is; `--weather after_rain,N` sets the Wetness. No rain sound. Storage `after_rain`.
 - **Random Weather** (2026-12-05, user: "have a toggle that just every so often selects a random weather like clear and add
-  cloudy/sunny" / "only do snow rarely"): picks another kind than now by the odds clear 21, cloudy 21, sunny 20, rain 15, after
-  rain 10, storm 8, snow 5 (of 100; 2026-12-05 before After Rain: 24 / 24 / 22 / 16 / 9 / 5), at an intensity within 3 of the slider, for 0.6..1.4 x Random Every. Its state is the process's (Weather::roll()), so
+  cloudy/sunny" / "only do snow rarely"): picks another kind than now by the odds clear 19, cloudy 19, sunny 19, rain 15, after
+  rain 10, storm 8, light snow 5, snow 5 (of 100; before Light Snow clear 21, cloudy 21, sunny 20; 2026-12-05 before After Rain: 24 / 24 / 22 / 16 / 9 / 5), at an intensity within 3 of the slider, for 0.6..1.4 x Random Every. Its state is the process's (Weather::roll()), so
   it carries on over a map load (a new scene's ModManager); its random numbers are its own (std::mt19937). Turning it on picks one at
   once; with it on, the Weather row shows the weather now and a pick there stays until the next change; turning it off keeps the weather
   it was on. The renderer's ramps make each change gradual.

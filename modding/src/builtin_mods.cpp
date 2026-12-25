@@ -2744,13 +2744,13 @@ public:
 class Weather final : public Mod {
 public:
     // the saved names in render::weather_kind_* order; the menu's order and names
-    static constexpr const char* kKinds[] = {"clear", "snow", "rain", "storm", "cloudy", "sunny", "after_rain"};
+    static constexpr const char* kKinds[] = {"clear", "snow", "rain", "storm", "cloudy", "sunny", "after_rain", "light_snow"};
     static constexpr int kMenuOrder[] = {render::weather_kind_clear, render::weather_kind_sunny, render::weather_kind_cloudy,
                                          render::weather_kind_after_rain, render::weather_kind_rain, render::weather_kind_storm,
-                                         render::weather_kind_snow};
-    static constexpr const char* kMenuNames[] = {"Clear", "Sunny", "Cloudy", "After Rain", "Rain", "Thunderstorm", "Snow"};
-    // Random Weather's odds (out of 100, render::weather_kind_* order: clear, snow, rain, storm, cloudy, sunny, after rain): snow rarely
-    static constexpr int kOdds[] = {21, 5, 15, 8, 21, 20, 10};
+                                         render::weather_kind_light_snow, render::weather_kind_snow};
+    static constexpr const char* kMenuNames[] = {"Clear", "Sunny", "Cloudy", "After Rain", "Rain", "Thunderstorm", "Light Snow", "Snow"};
+    // Random Weather's odds (out of 100, render::weather_kind_* order: clear, snow, rain, storm, cloudy, sunny, after rain, light snow): snow rarely
+    static constexpr int kOdds[] = {19, 5, 15, 8, 19, 19, 10, 5};
     static constexpr int kEveryMinutes[] = {2, 5, 10, 20};
     static_assert(std::size(kKinds) == render::weather_kinds && std::size(kOdds) == render::weather_kinds &&
                   std::size(kMenuOrder) == render::weather_kinds);
