@@ -58,9 +58,11 @@ struct Game {
         return true;
     }
 };
-void expect_screen(Game& g, const std::string& screen, const std::string& what) {
+// The ready screen comes next, for round 1 and the player on show; `player` (1-based) when it has to be that one (0: the graph draws
+// the first runner by lot).
+void expect_screen(Game& g, int player, const std::string& what) {
     const auto got = g.next();
-    check(got == "ready" && g.screen() == screen, what + (got == "ready" ? "(round / player " + g.screen() + ")" : "(none: \"" + got + "\")"));
+    check(got == "ready" && g.screen() == "1/" + std::to_string(player ? player : g.host.shown() + 1) && (!player || g.host.shown() + 1 == player), what + (got == "ready" ? "(round / player " + g.screen() + ")" : "(none: \"" + got + "\")"));
 }
 } // namespace
 
@@ -75,13 +77,13 @@ int main(int argc, char** argv) {
             check(false, "1up_univ_01 starts: " + g.host.error);
             continue;
         }
-        const std::string second = players == 1 ? "1/1" : "1/2"; // round / player of the run after the first
         for (const bool countdown : {false, true}) {
             const std::string tag = std::to_string(players) + " player(s), 3-2-1 " + (countdown ? "on" : "off") + ": ";
             g.host.countdown = countdown;
             g.host.ready_1up = true;
             g.host.restart();
-            expect_screen(g, "1/1", tag + "the ready screen before the first run ");
+            expect_screen(g, 0, tag + "the ready screen before the first run ");
+            const int first = g.host.shown() + 1;
             for (int i = 0; i < 1200; ++i) g.tick();
             check(g.host.ready_held() && g.host.runtime().state() == "countdown", tag + "the run waits for A");
             g.press_a();
@@ -91,7 +93,7 @@ int main(int argc, char** argv) {
             for (const int into : {30, 5}) {
                 for (int i = 0; i < into; ++i) g.tick();
                 check(g.reset(), tag + "round reset " + std::to_string(into) + " updates into the run");
-                expect_screen(g, "1/1", tag + "the ready screen after the round reset ");
+                expect_screen(g, first, tag + "the ready screen after the round reset ");
                 for (int i = 0; i < 1200; ++i) g.tick(); // longer than the reset's own time limit
                 check(g.host.ready_held(), tag + "the reset run waits for A");
                 g.press_a();
@@ -100,7 +102,13 @@ int main(int argc, char** argv) {
                 g.tick();
                 check(!g.host.fast_resetting(), tag + "the reset is over once the run plays");
             }
-            expect_screen(g, second, tag + "the ready screen before the next run ");
+            expect_screen(g, players == 1 ? 1 : 3 - first, tag + "the ready screen before the next run ");
+            // the pause menu's Restart Challenge (main.cpp's "restart" row), in the middle of a run
+            g.press_a();
+            check(g.ticks_to_run() > 0, tag + "the next run plays");
+            g.host.reset_round_plan();
+            g.host.post("restartchallenge");
+            expect_screen(g, 0, tag + "the ready screen after Restart Challenge ");
             // a demo recorded before 2026-12-25: no screen after a reset (its file has no A there), the next run's as ever
             g.host.ready_1up_reset = false;
             g.press_a();
