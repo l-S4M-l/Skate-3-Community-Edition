@@ -30,7 +30,8 @@ void describe(const StockAnimation& stock, const std::string& name) {
             std::printf("%s SELECTION params", name.c_str());
             for (const auto& p : r->parameters) std::printf(" %s", p.name.c_str());
             std::printf(" candidates %zu\n", r->candidates.size());
-        } else std::printf("%s SELECTOR param %s default %s\n", name.c_str(), r->parameter.c_str(), r->default_child.c_str());
+        } else if constexpr (std::is_same_v<T, SelectorMetadata>) std::printf("%s SELECTOR param %s default %s\n", name.c_str(), r->parameter.c_str(), r->default_child.c_str());
+        else std::printf("%s %s children %zu\n", name.c_str(), std::is_same_v<T, SequenceMetadata> ? "SEQUENCE" : "ATTRIBUTE SELECTOR", r->children.size()); // ==== skate 1 / 2 physics ====
     }, record);
 }
 } // namespace
