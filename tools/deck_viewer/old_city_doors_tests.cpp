@@ -88,6 +88,8 @@ int main() try {
     check(prompt(stadium) == "ID_STADIUM" && press() && host.take_teleport_request() == "tele_test", "Skate 3's own doors are open in Free Play");
     check(host.door_shown("hall") && host.door_shown("tele_test") && !host.door_shown("nothing"), "their signs");
     check(!host.door_shown("tele_world_to_prog_park"), "PCU Training's tutorial door is shut, as a finished career leaves it");
+    // (a box that hangs over the ground, as the Mega Compound's first: his upper body is in it)
+    check(prompt({0.f, -3.f, 0.f}) == "ID_STADIUM" && prompt({100.f, 6.5f, 50.f}) == "ID_ENTER" && prompt({0.f, -4.5f, 0.f}).empty(), "a box his feet do not reach");
     check(prompt(pair) == "ID_COMMON_TELEPORT" && press() && host.take_park_teleport() && host.take_teleport_matrix().value_or(std::array<float, 16>{})[12] == 600.f, "a park's teleporter");
 
     host.set_online_game(true);

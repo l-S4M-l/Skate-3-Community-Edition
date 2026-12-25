@@ -159,12 +159,14 @@ private:
     // Online only those inside one world are (the Skate School's "Back to the top", the Mega Compound's).
     bool teleport_open(const missions::Mission& m)const{
         return content_browser_||(freeplay_?(!online_game_||iequals(m.teleport->stream,m.district))&&m.id.find("_prog_park")==std::string::npos:career_available(m.id));}
-    // The door whose box the skater is in.
+    // The door whose box the skater is in: any part of him, as the challenges' triggers (the Mega Compound's first box hangs 1.2 m above the
+    // ground).
     void update_doors(missions::Point point){
+        const auto in=[&](const missions::Volume& v){return v.overlaps(point,point,0.3f,0.5f,1.74f);};
         const auto* was=teleport_nearby_;teleport_nearby_=nullptr;
         if(!runtime_&&!modal())for(const auto& m:catalog_.missions){
             if(!m.teleport||!iequals(m.district,active_district_)||!teleport_open(m))continue;
-            for(const auto& v:m.volumes)if(v.id==m.teleport->volume&&v.supported&&v.contains(point))teleport_nearby_=&m;
+            for(const auto& v:m.volumes)if(v.id==m.teleport->volume&&v.supported&&in(v))teleport_nearby_=&m;
         }
         if(teleport_nearby_!=was&&teleport_nearby_)std::cout<<"TELEPORT nearby "<<teleport_nearby_->id<<" ("<<teleport_nearby_->title<<")\n";
         const auto park_was=park_teleport_nearby_;park_teleport_nearby_.reset();
@@ -174,7 +176,7 @@ private:
             if(inside)park_teleport_nearby_=i;}
         if(park_teleport_nearby_&&park_teleport_nearby_!=park_was)std::cout<<"TELEPORT park nearby slot "<<*park_teleport_nearby_<<'\n';
         const auto* door_was=door_nearby_;door_nearby_=nullptr;
-        if(!runtime_&&!modal())for(const auto& d:doors_)if(d.box.contains(point))door_nearby_=&d;
+        if(!runtime_&&!modal())for(const auto& d:doors_)if(in(d.box))door_nearby_=&d;
         if(door_nearby_&&door_nearby_!=door_was)std::cout<<"TELEPORT nearby "<<door_nearby_->id<<'\n';
     }
     // D-pad Up at a door.
