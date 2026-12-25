@@ -38,7 +38,8 @@ MIRRORED WORLD, A .SCE MOD (2026-12-23, branch `mirror-world` from CE main 0e7c2
   the mirrored picture turned back is the normal one except for the skater; a mirrored demo plays back bit for bit with the switch off.
 - The two worlds' runs are not each other's exact reflection: TU3's goofy and regular differ a little, so a long line drifts apart.
 - Not covered: the Challenge Map's pictures are the normal ones; a .blend export writes the normal world and a mirrored skater.
-- Not checked in the game: joining an online game with it on, Skate 1 / 2 / It and custom maps, Party Play, challenges, the Replay Editor, sound sides.
+- Also: the switch on and off from the menu (the same spot, both ways); one picture each of Skate 1, Skate 2 and Skate It; ctest 279 / 279.
+- Not checked in the game: joining an online game with it on, custom maps, Party Play, challenges, the Replay Editor, which side sounds come from.
 
 A RENDER STARTS FROM THE LAST TELEPORT (2026-12-24, branch `demo-start-at-teleport` from CE main a754223d, worktree
   `.CLAUDE WORKSPACES\skate3-ce-demo-teleport`; user: "ye build a trial i will say still keep all inputs from start for validation but this
