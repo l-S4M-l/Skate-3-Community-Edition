@@ -92,6 +92,26 @@ SelectorMetadata read_selector(Reader r, const RecordHeader& h) {
     return out;
 }
 
+// ==== skate 1 / 2 physics ==== Type 9: u16 count, u8 looping (no code reads it), u8 window, then children of 28 bytes (name, first-of-a-step
+// mark the game keeps but never reads). Type 10: u32 count, then children of 44 bytes (name, attribute). Layout: the Skate 2 Rust port (Wispp).
+SequenceMetadata read_sequence(Reader r, const RecordHeader& h) {
+    const std::size_t p = h.payload_offset, count = r.u16(p);
+    r.take(p + 4, checked_mul(count, 28, p, "Sequence child count overflow"));
+    SequenceMetadata out{h.name, h.offset, r.u8(p + 3), {}};
+    for (std::size_t i = 0; i < count; ++i) out.children.push_back(r.name(p + 4 + 28 * i, 6));
+    return out;
+}
+AttributeSelectorMetadata read_attribute_selector(Reader r, const RecordHeader& h) {
+    const std::size_t p = h.payload_offset, count = r.u32(p);
+    r.take(p + 4, checked_mul(count, 44, p, "Selector child count overflow"));
+    AttributeSelectorMetadata out{h.name, h.offset, {}, {}};
+    for (std::size_t i = 0; i < count; ++i) {
+        out.children.push_back(r.name(p + 4 + 44 * i, 6));
+        out.attributes.push_back(r.name(p + 28 + 44 * i, 5));
+    }
+    return out;
+}
+
 // Andale type 6: construction 82D1B8D0, layout 82D22DA0, simplex 82D23898.
 BlendSpaceMetadata read_blend_space(Reader r, const RecordHeader& h) {
     const std::size_t p = h.payload_offset;
@@ -221,6 +241,8 @@ AnimationMetadata AnimationMetadata::from_bank(const abin::Bank& bank, std::stri
     std::vector<BlendSpaceMetadata> blend_spaces;
     std::vector<SelectorMetadata> selectors;
     std::vector<SelectionSpaceMetadata> selection_spaces;
+    std::vector<SequenceMetadata> sequences;
+    std::vector<AttributeSelectorMetadata> attribute_selectors;
     std::vector<std::pair<std::string, UnsupportedTree>> unsupported;
     const Reader reader(bank.bytes());
     for (const abin::Record& record : bank.records()) {
@@ -233,6 +255,8 @@ AnimationMetadata AnimationMetadata::from_bank(const abin::Bank& bank, std::stri
             case 6: blend_spaces.push_back(read_blend_space(r, h)); break;
             case 7: phase_blends.push_back(read_phase_blend(r, h)); break;
             case 8: selectors.push_back(read_selector(r, h)); break;
+            case 9: sequences.push_back(read_sequence(r, h)); break;
+            case 10: attribute_selectors.push_back(read_attribute_selector(r, h)); break;
             case 11: selection_spaces.push_back(read_selection_space(r, h)); break;
             default: unsupported.push_back({h.name, UnsupportedTree{h.offset, h.type_id}}); break;
             }
@@ -292,6 +316,19 @@ AnimationMetadata AnimationMetadata::from_bank(const abin::Bank& bank, std::stri
         validate(tree, source_bytes);
         m.selection_spaces_[tree.name].push_back(std::move(tree));
     }
+    for (auto& tree : sequences) {
+        validate_name(tree.name, 36);
+        if (tree.children.size() < 2 || tree.window == 0) fail(tree.name + ": invalid sequence");
+        for (const auto& child : tree.children) validate_name(child, 36);
+        m.sequences_[tree.name].push_back(std::move(tree));
+    }
+    for (auto& tree : attribute_selectors) {
+        validate_name(tree.name, 36);
+        if (tree.children.empty()) fail(tree.name + ": selector without children");
+        for (const auto& child : tree.children) validate_name(child, 36);
+        for (const auto& attribute : tree.attributes) validate_name(attribute, 30);
+        m.attribute_selectors_[tree.name].push_back(std::move(tree));
+    }
     for (auto& [name, tree] : unsupported) {
         validate_name(name, 36);
         if (tree.source_offset >= source_bytes) fail(name + ": tree offset outside bank");
@@ -305,6 +342,8 @@ AnimationMetadata AnimationMetadata::from_bank(const abin::Bank& bank, std::stri
     add_origins(m.blend_spaces_);
     add_origins(m.selectors_);
     add_origins(m.selection_spaces_);
+    add_origins(m.sequences_);
+    add_origins(m.attribute_selectors_);
     add_origins(m.unsupported_);
     m.sources_.push_back({source_bank, source_sha256, source_bytes});
     m.source_bank = std::move(source_bank);
@@ -323,6 +362,8 @@ void AnimationMetadata::merge(AnimationMetadata other) {
     blend_spaces_.merge(other.blend_spaces_);
     selectors_.merge(other.selectors_);
     selection_spaces_.merge(other.selection_spaces_);
+    sequences_.merge(other.sequences_);
+    attribute_selectors_.merge(other.attribute_selectors_);
     unsupported_.merge(other.unsupported_);
 }
 
@@ -354,12 +395,16 @@ TreeMetadata AnimationMetadata::tree(std::string_view requested) const {
     const auto* blend_spaces = find(blend_spaces_, name);
     const auto* selectors = find(selectors_, name);
     const auto* selection_spaces = find(selection_spaces_, name);
+    const auto* sequences = find(sequences_, name);
+    const auto* attribute_selectors = find(attribute_selectors_, name);
     const auto* trees = find(unsupported_, name);
     if (clips) for (const auto& t : *clips) consider(t.source_offset);
     if (phase_blends) for (const auto& t : *phase_blends) consider(t.source_offset);
     if (blend_spaces) for (const auto& t : *blend_spaces) consider(t.source_offset);
     if (selectors) for (const auto& t : *selectors) consider(t.source_offset);
     if (selection_spaces) for (const auto& t : *selection_spaces) consider(t.source_offset);
+    if (sequences) for (const auto& t : *sequences) consider(t.source_offset);
+    if (attribute_selectors) for (const auto& t : *attribute_selectors) consider(t.source_offset);
     if (trees) for (const auto& t : *trees) consider(t.source_offset);
     if (last) {
         if (clips) for (const auto& t : *clips) if (t.source_offset == *last) return &t;
@@ -367,6 +412,8 @@ TreeMetadata AnimationMetadata::tree(std::string_view requested) const {
         if (blend_spaces) for (const auto& t : *blend_spaces) if (t.source_offset == *last) return &t;
         if (selectors) for (const auto& t : *selectors) if (t.source_offset == *last) return &t;
         if (selection_spaces) for (const auto& t : *selection_spaces) if (t.source_offset == *last) return &t;
+        if (sequences) for (const auto& t : *sequences) if (t.source_offset == *last) return &t;
+        if (attribute_selectors) for (const auto& t : *attribute_selectors) if (t.source_offset == *last) return &t;
         if (trees)
             for (const auto& t : *trees)
                 if (t.source_offset == *last)

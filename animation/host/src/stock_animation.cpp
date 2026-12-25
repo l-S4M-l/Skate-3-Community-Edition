@@ -1,4 +1,5 @@
 #include "skate3/anim/stock_animation.hpp"
+#include "skate3/anim/sha256.hpp"
 #include <algorithm>
 #include <bit>
 #include <cctype>
@@ -82,6 +83,22 @@ PlaybackTree build(const AnimationMetadata& metadata, const std::string& name,
             candidates.push_back({c.child, std::move(values), build(metadata, c.child, construction, parents)});
         }
         result = PlaybackTree{SelectionSpace(std::move(parameters), std::move(candidates))};
+    } else if (const auto* sequence = std::get_if<const SequenceMetadata*>(&record)) { // ==== skate 1 / 2 physics ====
+        // The construction value StartSequenceID is the number of the first child, as text (the caller writes one of 0 to count - 1).
+        std::size_t start = 0;
+        for (const auto& [n, v] : construction)
+            if (n == encode_name("StartSequenceID"))
+                for (std::size_t i = 0; i < (*sequence)->children.size(); ++i)
+                    if (v == encode_name(std::to_string(i))) start = i;
+        result = PlaybackTree{SequenceNode(children_of((*sequence)->children), (*sequence)->window, start)};
+    } else if (const auto* by_attribute = std::get_if<const AttributeSelectorMetadata*>(&record)) {
+        std::vector<AttributeName> names;
+        for (const auto& a : (*by_attribute)->attributes) names.push_back(encode_name(a));
+        std::size_t start = 0;
+        for (const auto& [n, v] : construction)
+            if (n == encode_name("StartSelected"))
+                if (const auto it = std::find(names.begin(), names.end(), v); it != names.end()) start = static_cast<std::size_t>(it - names.begin());
+        result = PlaybackTree{SelectorNode(children_of((*by_attribute)->children), std::move(names), start)};
     } else {
         // 82D1B9B4..BAD8: first matching construction value at creation; a
         // missing key/value selects the first authored child.
@@ -135,30 +152,66 @@ PlaybackTree build_stock_tree(const AnimationMetadata& metadata, const std::stri
     return build(metadata, name, construction, parents);
 }
 
-void use_twin_clips(PlaybackTree& tree, std::string_view tag, const AnimationMetadata& metadata) {
+namespace {
+// change(ClipNode&) for every clip of `tree`.
+template <class Change> void each_clip(PlaybackTree& tree, const Change& change) {
     struct Visit {
-        std::string_view tag;
-        const AnimationMetadata& metadata;
-        void operator()(ClipNode& c) const {
-            std::string twin = std::string(tag) + "_" + c.name;
-            if (twin.size() <= 36 && metadata.source_for(twin)) c = clip_node(metadata.clip(twin)); // its own events and length too
-        }
+        const Change& change;
+        void operator()(ClipNode& c) const { change(c); }
         void operator()(PhaseBlend& b) const { for (auto& child : b.children) std::visit(*this, child.node); }
         void operator()(BlendSpace& b) const { for (auto& child : b.children) std::visit(*this, child.node); }
         void operator()(SelectionSpace& s) const { for (auto& c : s.candidates) std::visit(*this, c.tree.node); }
         void operator()(PlaybackTransition& t) const { box(t.from); box(t.to); }
         void operator()(BindPose& b) const { box(b.motion); }
+        void operator()(SequenceNode& s) const { for (auto& child : s.children) std::visit(*this, child.node); }
+        void operator()(SelectorNode& s) const { for (auto& child : s.children) std::visit(*this, child.node); }
         void box(TreeBox& b) const { if (auto* p = b.operator->()) std::visit(*this, p->node); }
     };
-    std::visit(Visit{tag, metadata}, tree.node);
+    std::visit(Visit{change}, tree.node);
+}
+} // namespace
+
+void use_twin_clips(PlaybackTree& tree, std::string_view tag, const AnimationMetadata& metadata) {
+    each_clip(tree, [&](ClipNode& c) {
+        std::string twin = std::string(tag) + "_" + c.name;
+        if (twin.size() <= 36 && metadata.source_for(twin)) c = clip_node(metadata.clip(twin)); // its own events and length too
+    });
 }
 
 StockAnimation::StockAnimation(const std::filesystem::path& asset_root)
     : banks_(std::make_unique<AnimationBanks>(AnimationBanks::load(asset_root))),
       frames_(std::make_unique<AnimationFrames>(AnimationFrames::from_banks(*banks_))), metadata_(banks_->metadata()) {}
 
+// ==== skate 1 / 2 physics ====
+StockAnimation::StockAnimation(std::shared_ptr<const abin::Bank> bank, std::string name)
+    : banks_(std::make_unique<AnimationBanks>(AnimationBanks{{bank}, {sha256_hex(bank->bytes())}})),
+      frames_(std::make_unique<AnimationFrames>(AnimationFrames::from_banks(*banks_))),
+      metadata_(AnimationMetadata::from_bank(*bank, std::move(name), banks_->identities[0])) {}
+
+void StockAnimation::add_older(std::vector<std::uint8_t> file, std::string name) const {
+    std::lock_guard lock(mutex_);
+    if (older_) return;
+    auto bank = std::make_shared<abin::Bank>(abin::Bank::parse(std::move(file)));
+    bank->validate_positional_parts();
+    if (!bank->hierarchy() || !banks_->banks[0]->hierarchy()->compatible_with(*bank->hierarchy())) throw std::runtime_error(name + ": other bones");
+    older_.reset(new StockAnimation(std::move(bank), std::move(name)));
+    if (warming_) older_->start_warming();
+}
+
+const StockAnimation* StockAnimation::older(std::string_view name) const {
+    if (!name.starts_with(kOlderClips)) return nullptr;
+    std::lock_guard lock(mutex_);
+    if (!older_) throw std::runtime_error("No older game's clips are loaded for " + std::string(name));
+    return older_.get(); // never replaced
+}
+
 TreeFactory StockAnimation::tree_factory() const {
     return [this](const std::string& name, std::span<const std::pair<AttributeName, AttributeName>> construction) {
+        if (const auto* source = older(name)) {
+            auto tree = build_stock_tree(source->metadata_, name.substr(kOlderClips.size()), construction);
+            each_clip(tree, [](ClipNode& c) { c.name.insert(0, kOlderClips); });
+            return tree;
+        }
         return build_stock_tree(metadata_, name, construction);
     };
 }
@@ -175,6 +228,7 @@ std::shared_ptr<const StockAnimation> StockAnimation::shared(const std::filesyst
 }
 
 const ClipSamples& StockAnimation::clip(const std::string& name) const {
+    if (const auto* source = older(name)) return source->clip(name.substr(kOlderClips.size()));
     std::string key;
     {
         std::lock_guard lock(mutex_);
@@ -241,6 +295,7 @@ void StockAnimation::start_warming() const {
 }
 
 const std::vector<BlendPoseTrack>& StockAnimation::blend_pose_tracks(const std::string& name) const {
+    if (const auto* source = older(name)) return source->blend_pose_tracks(name.substr(kOlderClips.size()));
     std::lock_guard lock(mutex_);
     if (const auto it = tracks_.find(name); it != tracks_.end()) return it->second;
     std::vector<BlendPoseTrack> tracks;

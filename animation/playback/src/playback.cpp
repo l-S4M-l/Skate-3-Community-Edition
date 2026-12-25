@@ -20,7 +20,7 @@ bool has_transition(const PlaybackTree& tree) {
                                    return false;
                                },
                                [](const SelectionSpace& t) { return t.current() && has_transition(*t.current()); },
-                               [](const BindPose& t) { return has_transition(*t.motion); }, [](const ClipNode&) { return false; }},
+                               [](const BindPose& t) { return has_transition(*t.motion); }, [](const auto&) { return false; }},
                       tree.node);
 }
 
@@ -87,7 +87,10 @@ void prepare_selection_spaces(PlaybackTree& tree, std::span<const SettableAttrib
                             prepare_selection_spaces(*t.to, attributes);
                             if (t.settings.kind == 4 && !t.complete()) prepare_selection_spaces(*t.from, attributes);
                         },
-                        [&](BindPose& b) { prepare_selection_spaces(*b.motion, attributes); }, [](ClipNode&) {}},
+                        [&](BindPose& b) { prepare_selection_spaces(*b.motion, attributes); }, [](ClipNode&) {},
+                        [&](auto& s) { // SequenceNode, SelectorNode
+                            for (auto& c : s.children) prepare_selection_spaces(c, attributes);
+                        }},
                tree.node);
 }
 

@@ -226,7 +226,8 @@ void eval_blend_pose(const PlaybackTree& tree, BlendPoseBuffer& buffer, const Bl
                             // AddSQT 82533738 follows the motion operand; Pose adds nothing.
                             eval_blend_pose(*b.motion, buffer, source);
                             if (!b.mirror_modes.empty()) buffer.set_mirrored(); // Mirror 825475E8..EC
-                        }},
+                        },
+                        [&](const auto& s) { eval_blend_pose(s.children[s.selected], buffer, source); }}, // SequenceNode 82D1A898, SelectorNode
                tree.node);
 }
 

@@ -440,7 +440,7 @@ landing on the deck, the falls' own owner. Each only after both games' functions
 
 ### Steps, one commit each
 
-1. **Clips**: the sequence node and Skate 2's off-board clips beside Skate 3's. Nothing plays them yet.
+1. **Clips** (done): the sequence node and Skate 2's off-board clips beside Skate 3's. Nothing plays them yet.
 2. **Steps**: planning, step search on the ground, the body's path (`skate2_offboard_walk`). Pure code with tests.
 3. **Walking**: Skate 2's `OffBoard` graph, states 500 and 504, on and off on the ground. The first step the player sees.
 4. **Air**: 502 and 505: off a ledge, off the board in the air, the jump back onto it, the run-out.
@@ -449,3 +449,21 @@ landing on the deck, the falls' own owner. Each only after both games' functions
 
 Proof as for the riding: both functions read, the arithmetic run against the game's own machine code on many cases, a test per rule. Not measured in the game by this
 branch: the runs are the reference branch's.
+
+### Step 1: the clips
+
+RECOVERED. The two node types are in both games with the same code; only Skate 2's `OffBoard.abin` has records of them (one of type 9, ten of type 10; none in Skate 3's banks).
+
+| Node | Rule | Skate 2 / TU3 |
+|---|---|---|
+| 9 `SequenceNode` | The first advance puts the playing child one source frame in (1/30 s over the speed). With less than that left, the next child starts under it, at the time that is left over | 82B50D90 / 82D222E8 |
+| | At the end the next child takes over and keeps its time. A child marked `SequenceSkip` is left out | 82B50D90, 82B50F58 / 82D224C0 |
+| | It blends into the next child over 0.2 s over the speed (0.06666 s from speed 3), never longer than the child | 82B4B718 / 82D1A710 |
+| | Attributes: `window` children (7 of 12) take the common ones and those with their own number, and give theirs with their number, each with its length | 82B50F58, 82B513F0 / 82D224C0, 82D22958 |
+| 10 `SelectorNode` | An attribute named like a child picks it, at the same time in the clip; a value above 0 blends in that many seconds | 82B51910, 82B517F0, 82B4BB40 / 82D220D0, 82D21FA0, 82D1ABD8 |
+
+214 clips of one name are in both games with other motion, so Skate 2's go by `2:` and their name (`kOlderClips`); Skate 3's names and clips stay. Both banks have the same bones,
+and the rest poses the trees add (`RIG_TPOSE`, `BOARD_BACKWARDS`) are the same to 0.00001. All 914 clips of the names in Skate 2's bank decode. The graph also plays three names of
+the on-board bank (`B_AIR_CYC`, `B_SWITCH`, `GR_GRAB_N_BS_0_OUT`): Skate 3's, as on the board. Not used by any code, so not read: the sequence's loop byte and each child's last word.
+
+Tests: `playback_tests` (the rules above), `set_graphs_tests` (Skate 2's running sequence for three seconds on the player's own files).
