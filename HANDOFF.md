@@ -29,14 +29,14 @@ SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (202
   Skate 3's path is unchanged. Commits fe0e1c67, 3defed35, 7fd61fe6.
 - Compared with the games' machine code run on the same random rides: Skate 1 1,000 rides, 27,270,170 numbers, 0 wrong; Skate 2 760 rides, 21,838,046 numbers, 0 wrong.
 - Checked: `scoring_tests`, `scoring_retail_tests`, `score_feed_tests`, `physics_data_tests`, `skate3_trick_display_name_tests` built alone and passed; `main.cpp` compiles.
-- NOT checked for the scoring: no full build, no ctest, no stock gate, no game run. The names and what CE feeds the score in play are read, not compared by running.
-- The option in the running game (exe of b5eac86a, without the scoring; hidden, own profile, local server only): the row, the reload at the same spot, the restart and missing
-  files pass; so do a tournament (back to Skate 3 for both players), an older server (0.3.9: everybody on Skate 3), the statistics (nothing written on Skate 1)
-  and Party Play (Skate 3's physics in it with Skate 1 picked, Skate 1 again after Exit Party Play).
-- NOT run yet: three picks in one session with a late joiner, a player without the files, the PB book on Skate 1 (two games each, wait for the coordinating session to keep both
-  slots free); Save Demo on an older set (its line `set physics_set`), waits for a build of ced70d74.
+- In the running game (this branch's four changed files linked with the objects of ced70d74): the same ride on each set, Skate 1 "HEELFLIP" 50, Skate 2 "Heelflip " 114 (100 for the trick, the rest for the jump),
+  Skate 3 224; the multiplier, the line, a bail (0) and a 1-Up between two players on Skate 1 work.
+- NOT checked for the scoring: no full build, no ctest, no stock gate. The names and what CE feeds the score in play are read, not compared with the real games by running.
+- FIXED (79d2609f): a pop-up that opens on a later row lit its first row all the same, so the host on Skate 2 could not pick Skate 1 or Skate 3 with the row he saw
+  (`ChoicePopup::on_open`; Infinite Rounds, Round Lock and the game list's pop-up too). `mods_builtin` holds the test: it fails on the old code.
+- The option in the running game passes every point (hidden, own profile, local server and test names only): `research/PHYSICS_SET_OPTION.md` "Checked in the running game".
 - Open, on every set: CE gives the score no movable objects, so a jump over a bin earns nothing (Skate 2 and Skate 3 give points for it).
-- State: committed on `s12-option` with `skate1-2-physics` ced70d74 merged in (only `main.cpp` compiled since, alone); not merged, not pushed.
+- State: committed on `s12-option` with `skate1-2-physics` ced70d74 merged in (built since: the changed files alone, no full build); not merged, not pushed.
 DRIFTY'S f89f7352 JOINED WITH THE LOCAL MAIN (2026-12-25, branch `drifty-dec25`; user: "Merge Drifty's")
 - In: the Skate 2 / Skate 1 marquee items, Quick Export and Save Demo in the replay editor, light cards without weather (entries below).
 - Where both sides met: the replay menu lists Quick Export / Save Demo over the rows that step in place; Save Demo's file holds its sound as
