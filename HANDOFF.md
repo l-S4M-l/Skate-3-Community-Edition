@@ -862,14 +862,17 @@ SKATE 1 / 2 / 3 PHYSICS: MEASURED ON b5eac86a (2026-12-25, branch `s12-refs`, wo
   `worked_out.py` = the games' own formulas with the values in the player's own files. Results: `research/PHYSICS_THREE_GAMES_MEASURED.md`, section 4.
 - No emulator and no recomp build, by the user's choice: no number comes from a real Skate 1 or Skate 2 running. The doc says how strong each is.
 - The port does not repeat itself (CE does, to the bit): hold a value against the port's lowest and highest of several runs, never against one run.
-- Skate 2 set: matches the port in ollies, flips, held push, roll-out, manual, powerslide, landings, grind loss, falls, the carve (at truck tightness 0.3) and which jump locks on the kerb. Only close: single pushes (cause known), ollie turn
-  (+0.6 %), quarter pipe. A run that begins in the air ends 2 ticks before the port's from any height: its start, not the fall.
+- Skate 2 set: matches the port in ollies, flips, held push, roll-out, manual, powerslide, landings, grind loss, falls, the carve (at truck tightness 0.3) and which jump locks on the kerb. Single pushes differ from the port by a fault of the port (its clips do not stop at their end;
+  with that one rule in a copy it pushes like the set). Only close: ollie turn (+0.6 %), quarter pipe. A run that begins in the air ends 2 ticks before the port's from any height: its start, not the fall.
 - Row 49 puts skater and board right on a wall (board 10 degrees off before, 1 to 2 now), but not the height: rolled still 2 to 6 cm above the port. OPEN.
 - Skate 1 set: turn in an ollie, roll-out, push limit and manual angle match its own formulas; the rest has nothing to be held against.
 - The landing offset CE leaves out: up to 29 cm on the animated board, yet 19 flat landings stay within 1.1 mm and 0.8 degrees of the port.
+- Without a saved record the skater is goofy and A pushes mongo. `measure.py` runs `feet-regular-A`, `feet-goofy-X` (ordinary), `feet-regular-X`, `feet-goofy-A` (mongo) set the stance themselves. The ordinary push
+  is weaker (2.18, not 3.17 m/s) in the port and in stock too. Regular and goofy differ because all three games swap their two push tables for a regular skater: theirs, so it stays.
+- A standing skater who turns on the spot: a back wheel on the joint of two road triangles, in stock and the port as well. The Skate 1 set's slow 0.26 degrees a second is Skate 1's own.
+- The Skate 2 set on `d5127991` ends in a straight fall with its own camera; fixed by 92877a01 (merged).
+- Next, if wanted: the first goofy X push a few ticks later (2.045 against 2.09 to 2.12 in the port); the Skate 1 carve at 0.3; wipeouts, footplants, reverts, wall rides, stairs and fakie next to the port.
 - Merged into `skate1-2-physics`, not in CE main, not pushed.
-- Every run so far is a goofy skater without a saved record: A pushes mongo. A saved skater's stance changes the pushes (2.15 m/s, not 3.05), so a control run needs `stance 0`.
-- Next, if wanted: the ordinary (back foot) push next to the port; the Skate 1 carve at 0.3; a standing skater who turns on the spot on both older sets; wipeouts, footplants, reverts, wall rides, stairs and fakie next to the port.
 
 MUSIC PLAYS ON WHEN YOU PUSH TOO EARLY AFTER GOING BACK (2026-12-23, branch `pp-music-pause` from CE main a3fc87cd, worktree
   `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`; user: "can you add a minor cooldown on pausing your music after restarting cause its so easy to press
