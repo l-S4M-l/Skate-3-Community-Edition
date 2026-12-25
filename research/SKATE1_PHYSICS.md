@@ -690,7 +690,7 @@ Hidden rides; every tick's trace (`--camera-trace 1`) read and pictures looked a
 | Carve | `BL_Chase`, `BL_Turning` (out to 2.34 m) |
 | Ledge | `BL_GrindLeft` (1.85 m), its exit shot, on the street's side |
 | Quarter pipe | round with him, on the other side in switch |
-| Manual | `BL_Manual`, in to 1.35 m |
+| Manual | `BL_Manual`, in to 1.35 m; below 5 m/s only his legs are in the picture |
 | Powerslide, kickturn | `BL_Chase` all along |
 | A crouch let go | `OllieAnticipation` for as long as he crouches, then `BL_Chase` |
 | Fall | `WipeOut` (2.12 m), one cut behind him at the return |
@@ -698,6 +698,13 @@ Hidden rides; every tick's trace (`--camera-trace 1`) read and pictures looked a
 | Camera Angle High | Skate 3's `bl_high_chase` and `low_ollie`, 2.94 to 3.07 m |
 | Y and the right bumper: standing, rolling, in the air | no state of the feet, no shot changes |
 | A map location asked for on foot | one cut, he arrives on his board (state 100) and rides on |
+| With Mirrored World (48f82127) | the same shots on the same ticks as the ride without it, the other way round; a turn goes to the side of the stick |
+
+Two pictures look wrong and are the disc's own shots, no input of ours:
+
+- **An ollie leaves the picture at the top.** A jump of 1.13 m, flat road: head and chest are out for some 0.5 s. The graph takes `LowOllie` for every jump predicted under 1.5 m that lands less than 2 m lower, and
+  that shot has `FollowSubjectInAir` off and a `TiltSmoothing` of 1, so the camera keeps its height over the road and its tilt. Higher jumps get `BL_Air`, which follows him.
+- **A slow manual shows his legs.** `CloseManual` (up to 5 m/s, mixed with `FarManual` up to 9) hangs 1.35 m from the board, low, and only the board counts for where it looks.
 
 ### The lens (corrected twice, 2026-12-25)
 
@@ -713,6 +720,8 @@ Skate 3 camera draws the tangent of 66.67 / 2 and so shows 1.4 % less than the m
 Standing still he is seen through `Flat_ChaseSlowStraight`: arm 1.70 m, only the board counts (or the ground under it, the lower one), 20 degrees under the middle. The top of his head is about 1.72 m
 over the board, worked out from two pictures of the same tick. It lies 32 to 89 of 900 lines outside the picture with this lens, 39 to 96 with the first one. So the cut head is Skate 1's own
 framing, as far as Skate 1's own body stands as tall as ours: that was not compared.
+
+Checked in the running game (48f82127): the wheels' places of the trace, projected with 0.667, lie on the wheels of the picture, with and without Mirrored World; with 0.741 they lie 24 to 32 lines beside them.
 
 The last point on the ground (PhysOut ground +112) is kept while he is in the air (8262FB74, 8262FC48). We gave the wheels' place of every tick, so a jump's landing seemed deeper by the jump's height.
 
