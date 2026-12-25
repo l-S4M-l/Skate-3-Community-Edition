@@ -22,6 +22,32 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+FACE AND HAND TATTOOS IN EDIT SKATER (2026-12-25, branch `claude/face-hand-tattoos-44e19e` from f89f7352, worktree
+  face-hand-tattoos-44e19e, side session; user: "add face and hand tattooos pls"). research/CREATE_A_SKATER.md "Face and hand tattoos",
+  docs/MODDING.md.
+- Body Mods > Face Tattoo (forehead, cheeks, under the eyes) and Hand Tattoo (backs, knuckles), with the game's tattoos and the player's own
+  pictures; several a place, 16 in all. A close camera on the place; hat and glasses, or the top and gloves, come off while placing.
+- Painted by the skin's shape into charts on the diffuse UVs (assets/cas_surface_tattoo; map kinds 18 / 19, bank words 26 to 31): the second
+  UV the stamps use is unusable on heads and hands. Moving one, or a face slider, repaints its chart in place without a hitch or a rebuild.
+- HOST look choice: the skin's shine over the ink is dimmed (39 % less over the game's black), else black ink is grey on a dark face in the sun.
+- Kept in record.txt only (SKATER.P unchanged); sent as stamp lines of slots no part has, which older builds ignore. A look that would be too
+  long goes out without them. A GIF worn only there goes online as a still.
+- Fixed with it: deleting a picture in Custom Logos left its other tattoos on the skater. Every skater's shader is cheaper: two host rows are
+  only asked for where they can be (15 to 35 % a pixel on an RTX 3070, synthetic) [CHECK: final GPU numbers].
+- Checked: Release, all targets, no warnings; ctest [CHECK: n / n] (new: cas_surface_tattoo, ink_menu, ink_live); v.0.5.1's, v.0.5.0's and
+  v.0.4.1's own look check, parser and skater builder with 1 and 16 lines: the same skater; skaters without these tattoos as before.
+- Seen in hidden runs, validation clean, on 355a5536 (before the finer charts, the shaped face and the shine): two local clients (a change is
+  followed, the build before this shows the normal skater), Finish, restart, Swap Skater, Party Play, both replay editors, demos, card photo,
+  riding by day and night with the Overhaul off and on.
+- [CHECK: the final matrix (him / her, three skins, three bodies, sleeves, beard, glasses, hat); gloves in the game]
+- NOT checked: a real controller; v.0.5.1's own exe online, a real network, the Skate 2 port online (by code: it gets none).
+- Known: GIFs / MP4s show their first frame; none in Performance Mode, on teammates or on pack characters; Finish in an older build drops them;
+  demos and replays carry no own pictures (as before); pulled out of the screens by an online game, the card photo shows the skater without what
+  was off (as the shirt already did).
+- Open, older: Lower Body Tattoo loses the pants' colour; the Skate 1 body shows no arm tattoos; a demo's missing picture stays missing until
+  its cached skater is deleted; many own pictures online arrive slowly.
+- State: ready, not pushed. Commit [CHECK].
+
 MARQUEE ITEMS OF SKATE 2 AND SKATE 1 IN EDIT SKATER (2026-12-24, branch `claude/marquee-s1-s2-8cdaf8` from main 2a1ab563, worktree
   marquee-s1-s2-8cdaf8, side session; user: "with the skate 2 skate 2 dlc and the skate 1 stuff could u also port there marquee items
   into the game pls"). research/CREATE_A_SKATER.md "Marquee items of Skate 2 and Skate 1", research/MARQUEE_SKATE2_SKATE1.md.
