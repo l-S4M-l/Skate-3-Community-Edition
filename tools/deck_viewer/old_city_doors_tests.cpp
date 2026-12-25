@@ -58,6 +58,13 @@ int main() try {
     mission.volumes = {volume};
     mission.teleport.emplace();
     mission.teleport->volume = 9; mission.teleport->title_id = "ID_STADIUM";
+    auto tutorial = mission; // PCU Training has two on one spot
+    tutorial.id = "tele_world_to_prog_park"; tutorial.title = "ID_TUTORIAL";
+    catalog.missions.push_back(std::move(tutorial));
+    auto lift = catalog.missions.front(); // one that stays in its world (the Skate School's "Back to the top")
+    lift.id = "tele_sksc_01"; lift.title = "ID_TOP"; lift.teleport->stream = "dist_university"; lift.teleport->volume = lift.volumes[0].id = 10;
+    lift.volumes[0].center = {900.f, 0.f, 0.f};
+    catalog.missions.push_back(std::move(lift));
     Host host(std::move(catalog), {}, "", "DIST_University", false, true);
     host.set_doors(doors);
     host.set_park_teleports({{{1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 500.f, 0.f, 0.f, 1.f}, {1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 600.f, 0.f, 0.f, 1.f}}});
@@ -80,10 +87,12 @@ int main() try {
     check(!host.input(XINPUT_GAMEPAD_DPAD_UP, false, false, false), "a held D-pad opens nothing again");
     check(prompt(stadium) == "ID_STADIUM" && press() && host.take_teleport_request() == "tele_test", "Skate 3's own doors are open in Free Play");
     check(host.door_shown("hall") && host.door_shown("tele_test") && !host.door_shown("nothing"), "their signs");
+    check(!host.door_shown("tele_world_to_prog_park"), "PCU Training's tutorial door is shut, as a finished career leaves it");
     check(prompt(pair) == "ID_COMMON_TELEPORT" && press() && host.take_park_teleport() && host.take_teleport_matrix().value_or(std::array<float, 16>{})[12] == 600.f, "a park's teleporter");
 
-    host.set_online_game(true); // Skate 3's lead to other worlds: shut online, as its career
-    check(prompt(stadium).empty() && !press() && !host.door_shown("tele_test") && prompt(hall) == "ID_ENTER" && host.door_shown("hall"), "online: the doors inside the city stay open, Skate 3's are shut");
+    host.set_online_game(true);
+    check(prompt(stadium).empty() && !press() && !host.door_shown("tele_test"), "online: a door to another world is shut");
+    check(prompt(hall) == "ID_ENTER" && host.door_shown("hall") && prompt({900.f, 1.f, 0.f}) == "ID_TOP" && host.door_shown("tele_sksc_01"), "online: one that stays in the world is open");
     host.set_online_game(false);
     host.set_doors_open(false); // a round, a spectated player, a played demo
     check(prompt(hall).empty() && !press() && !host.take_door() && !host.door_shown("hall") && prompt(pair).empty(), "shut while something else has the player");

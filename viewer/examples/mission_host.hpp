@@ -149,16 +149,19 @@ public:
     bool door_shown(std::string_view id)const{
         if(!doors_open_)return false;
         for(const auto& d:doors_)if(d.id==id)return true;
-        if(!freeplay_||online_game_)return false; // (else challenge_signup_shown)
-        const auto* m=catalog_.find(id);return m&&m->teleport;}
+        const auto* m=freeplay_?catalog_.find(id):nullptr;return m&&m->teleport&&teleport_open(*m);} // (else challenge_signup_shown)
 private:
     std::vector<Door> doors_;const Door* door_nearby_{};const Door* door_taken_{};bool doors_open_=true;
-    // The door whose box the skater is in. Community Edition has no career (Free Play), so every `teleports` door is open there; online
-    // they stay shut (most lead to another world), a park's and the old cities' do not.
+    // A `teleports` door is open. Community Edition has no career (Free Play) to open them: there every one is, as a finished career leaves
+    // them (PCU Training's pair for its tutorial, *_prog_park*, gives way to *_train_park* at the same spot: tut_skpk_univ_01_complete).
+    // Online only those inside one world are (the Skate School's "Back to the top", the Mega Compound's).
+    bool teleport_open(const missions::Mission& m)const{
+        return content_browser_||(freeplay_?(!online_game_||iequals(m.teleport->stream,m.district))&&m.id.find("_prog_park")==std::string::npos:career_available(m.id));}
+    // The door whose box the skater is in.
     void update_doors(missions::Point point){
         const auto* was=teleport_nearby_;teleport_nearby_=nullptr;
         if(!runtime_&&!modal())for(const auto& m:catalog_.missions){
-            if(!m.teleport||!iequals(m.district,active_district_)||!(content_browser_||(freeplay_?!online_game_:career_available(m.id))))continue;
+            if(!m.teleport||!iequals(m.district,active_district_)||!teleport_open(m))continue;
             for(const auto& v:m.volumes)if(v.id==m.teleport->volume&&v.supported&&v.contains(point))teleport_nearby_=&m;
         }
         if(teleport_nearby_!=was&&teleport_nearby_)std::cout<<"TELEPORT nearby "<<teleport_nearby_->id<<" ("<<teleport_nearby_->title<<")\n";
