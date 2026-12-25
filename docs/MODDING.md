@@ -1108,6 +1108,14 @@ prop sits in your skater's right hand. Mike's backpack sits against your skater'
 is drawn as cloth (the original game draws it with Mike's skin material, which made it shiny). Each item has a picture taken in this game. Online, a
 Skate 2 player sees the slot's default item in place of a marquee one.
 
+**Skate 2's and Skate 1's marquee items.** With Skate 2's (its DLC included) or Skate 1's files set up, Edit Skater also lists what
+*their* pros and story characters wear: about 150 items from Skate 2 and 130 from Skate 1 (tops, pants, shoes, hats, some haircuts, boards, rings and
+props), named after the character, with an **MQ2** or **MQ1** badge. They are read from your own copy of that game when Edit Skater
+needs them; without those files they are simply not there. In the Y filter they show only while both that game's row and the
+**Marquee** row are On. Jackets and other loose pieces that moved in their own game move here too. Online, and in a saved skater
+opened without that game's files, anyone who can't build one sees the slot's default item instead. A few are left out because they
+only look right on their own character (mostly Skate 1 haircuts, painted on that pro's head); the game's log names each one.
+
 **Wrist items** can be worn several at once too (a wristband on each wrist, a watch with them), as rings, necklaces and props are.
 
 ## For developers

@@ -1491,3 +1491,34 @@ first submit with a compiled set for a lost card (the card is fine).
 to play. Then `SKATE3_MAP_VARIANTS=1` with `SKATE3_LEAN_WORLD=0`: the same set without any slim pipeline (`fragment libraries ms character
 .. world ..` alone in the `MAP_VARIANT off=` line). Plays: the slim pipelines are it. Crashes: the `GPU_CHECKPOINT` lines name the pass.
 The slim pipelines' source is needed for more.
+
+## 38. Light cards are light, not a surface (built 2026-12-24, branch `claude/snow-on-glows-7a0dfc`)
+
+User, two pictures of one New San Van billboard (Graphics Overhaul on in snow, and off): the three floodlights were solid white splats
+with hard spikes instead of a soft flare.
+
+- **Cause.** Since section 26 Skate 2's `glare` / `godrayspotlight` materials run their own programs and are family 43
+  (`host_family_additive`), not 41 / 42 any more (visual_map.cpp sets 43 last). map.frag's Overhaul steps knew 41 / 42 only. A flare is
+  added ONE / ONE and its alpha test keeps every texel over 1 / 255, so whatever a step adds to its black shows as the texture's whole
+  spiky outline. The authored quads lie flat with the normal (0, 1, 0): open, level "ground" for snow and rain water.
+- **What was wrong on 43, each seen in a still:** lying snow (white splats), the wet ground's reflection (grey splats) and the
+  lightning (white for the flash), the fog's and the haze's colour (pale splats 67 m off on a clear day), the night sky tint (the flare
+  dull). By the code also: the overcast's dimming, the street lamps' share, the lamp-head glow, the lamps' halo a second time.
+- **Fix.** One name, `glow_card` (41, 42, 43, 46), beside `host_emissive_material`, which it now implies (no live light, sky tint, lamp
+  light or lamp-head glow). The deck's shade, the caustics and the whole weather block skip it; no halo is added to it; fog mixes it to
+  black. The 41 / 42 step moved above the atmosphere step, so those fade in the Overhaul's fog too.
+- **Skate 1.** `glare` and `lightcone` are blended by their alpha, family 0 until now: at night the sky tint nearly put them out. They
+  are family 46 (`host_family_light_card`) now; fog fades their alpha. Its `transparentincandescent` was 43 already. The outdoor ones
+  looked at all hang under a roof, so no snow was seen on them.
+- **Not touched by this:** University, DownTown and Industrial have no material of these families (`SKATE3_FIND`), Skate It's
+  materials carry no retail block, so none is a light card. DLC_Parkade has four flares (section 24's table); that pack is not on this PC.
+- **Checked** (New San Van and Skate 1, hidden, validation clean): before and after in clear, snow 4 and 10, rain 8, a lightning flash,
+  heavy fog and Moonlit Night; Overhaul off 0 of 1,440,000 pixels differ on both maps (`SKATE3_SKATE2_EXPOSURE=0`); GPU in snow 1.98 and
+  2.24 ms before, 1.88 ms after (medians of 20 windows, the user's game on the same card): no cost to be seen.
+- **Trap: a build made here has none of Skate 1's and Skate 2's programs** unless `SKATE2_RENDER_BIG` / `SKATE1_RENDER_BIG` name their
+  `big/render.big` (configure log and `WORLD_PROGRAMS` line). Without them the flares are 41 / 42 and this fault does not show, though the
+  released game has it. `FOUND ... program own ... additive` in a `SKATE3_FIND=glare` run says the real path is on.
+- **Look:** SanVanelona `--fixed-camera 36.5,-11.6,151 36.5,-9.2,167` (three flares, y -11.76, z 164.8), `--weather snow,10`; Skate 1
+  `1212,22.5,70 1212,23.7,88` (four ceiling flares).
+- **Test:** ctest `host_graphics_sky_files`: the shader's `glow_card` names exactly the families `build_blend_triangles` adds, plus 46,
+  and the steps above leave it out. `rendering_tests`: Skate 1's effects get family 46.

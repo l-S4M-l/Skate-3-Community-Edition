@@ -341,6 +341,16 @@ int main() {
         check(!demo::History::clean_name("con") && !demo::History::clean_name("COM3") && !demo::History::clean_name("nul.txt") &&
                   demo::History::clean_name("COM10") && demo::History::clean_name("console"),
               "Windows device names are refused, longer names that start like them are not");
+
+        // ==== save demo ==== the rename itself: never over another demo, a change of case is the same file
+        const auto one = dir / "one.s3demo", two = dir / "two.s3demo";
+        { skate3::io::ofstream(one) << "1"; skate3::io::ofstream(two) << "2"; }
+        check(demo::History::rename_clip(one, "two") == std::pair(one, std::string("A demo named two already exists")) && fs::exists(one),
+              "a name another demo has is refused");
+        check(demo::History::rename_clip(one, "a?b").first == one, "a name no file can have is refused");
+        const auto named = demo::History::rename_clip(one, "My Line");
+        check(named == std::pair(dir / "My Line.s3demo", std::string()) && fs::exists(named.first) && !fs::exists(one), "renamed");
+        check(demo::History::rename_clip(named.first, "my line").second.empty() && fs::exists(dir / "my line.s3demo"), "only the case changed");
     } catch (const std::exception& e) {
         std::cout << "  FAIL exception: " << e.what() << '\n';
         ++failures;

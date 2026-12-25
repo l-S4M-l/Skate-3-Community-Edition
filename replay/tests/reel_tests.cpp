@@ -3,6 +3,7 @@
 #include "skate3/replay/demo_file.hpp"
 #include "skate3/replay/studio/bundle.hpp"
 #include "skate3/replay/studio/reel.hpp"
+#include "skate3/replay/studio/studio_screen.hpp" // ==== quick export ==== export_file
 
 #include <chrono>
 #include <filesystem>
@@ -82,6 +83,11 @@ int main(int argc, char** argv) {
               "hex both ways, bad text empty");
         check(reel_length_text(90.0) == "1 min 30 s" && reel_length_text(45.0) == "45 s" && reel_length_text(-1.0).empty(), "length text");
         check(reel_list(dir / "none", dir / "none").empty(), "missing folders: nothing");
+        // ==== quick export ==== both editors' Quick Export file: in the videos folder (made here), never over one that is there
+        const auto first = export_file(dir / "videos");
+        write(first, "x");
+        const auto second = export_file(dir / "videos");
+        check(first.extension() == ".mp4" && first.parent_path() == dir / "videos" && second != first && !fs::exists(second), "a video never over another");
     } catch (const std::exception& e) {
         check(false, std::string("threw: ") + e.what());
     }

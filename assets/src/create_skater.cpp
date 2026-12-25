@@ -126,7 +126,7 @@ std::uint16_t PartDb::intern(const std::string& v) {
 void PartDb::add(Part p) {
     // ==== foreign cosmetics ==== a custom pack's item (the Y filter's "Custom Cosmetics"), also one made on a Skate 2 / Skate 1 / marquee
     // model (user 2026-12-02: "allow any of the skate 1-2 or marquee available with the right code"): its part is a copy of that model's
-    if (is_custom_cosmetic_material(hex64(p.material)) || is_custom_cosmetic_model(hex64(p.model))) p.source = CosmeticSource::custom;
+    if (is_custom_cosmetic_material(hex64(p.material)) || is_custom_cosmetic_model(hex64(p.model))) p.source = CosmeticSource::custom, p.marquee = false;
     p.index = static_cast<int>(parts.size());
     by_slot[static_cast<std::size_t>(p.slot)].push_back(p.index);
     by_id_[p.model + ':' + p.material] = p.index;
@@ -271,7 +271,7 @@ bool PartDb::load(const CasDb& db, std::vector<int> mounted, int loaded) {
 }
 // ==== foreign cosmetics ==== (HOST, create_skater.hpp)
 std::size_t PartDb::add_foreign_parts(const CasDb& db, std::span<const std::uint64_t> models, CosmeticSource source) {
-    const char* prefix = source == CosmeticSource::skate1 ? "s1:" : source == CosmeticSource::marquee ? "mq:" : "s2:"; // ==== marquee items ====
+    const char* game_prefix = source == CosmeticSource::skate1 ? "s1:" : source == CosmeticSource::marquee ? "mq:" : "s2:"; // ==== marquee items ====
     std::size_t added = 0;
     for (const auto asset : models) {
         const auto found = db.models.find(asset);
@@ -305,6 +305,9 @@ std::size_t PartDb::add_foreign_parts(const CasDb& db, std::span<const std::uint
                 Part p;
                 p.slot = slot;
                 p.source = source;
+                p.marquee = p.marquee_model = !value("Marquee").empty(); // ==== marquee items ====
+                // (Skate 2's / Skate 1's marquee items: styles of their own, found only among themselves)
+                const std::string prefix = !p.marquee || source == CosmeticSource::marquee ? game_prefix : source == CosmeticSource::skate1 ? "mq1:" : "mq2:";
                 p.model = hex16_id(asset);
                 p.material = hex16_id(material);
                 p.head_mask = slot == equipment && !value("MarqueeHead").empty(); // ==== marquee items ==== the Deerman's balaclava
@@ -336,7 +339,8 @@ std::size_t PartDb::add_foreign_parts(const CasDb& db, std::span<const std::uint
                         // a wear-style group of the part's own game. ==== Skate 1 cuts ==== (user 2026-12-19: "if the asset shares the same
                         // texture make it just be different options") Skate 1's tops and pants group by the picture's name: its loose, tight
                         // and long tee (cargo shorts' hip and low cut) give each picture a material and texture of their own, named alike
-                        if (source == CosmeticSource::skate1) v = m.slot == "OuterTorso" || m.slot == "Pants" ? variant : std::string();
+                        if (p.marquee && source != CosmeticSource::marquee) v = m.slot == "Hat" ? m.name : std::string(); // (each its own item: their picture names repeat)
+                        else if (source == CosmeticSource::skate1) v = m.slot == "OuterTorso" || m.slot == "Pants" ? variant : std::string();
                         if (v.empty() && m.slot == "Hat") v = variant; // hats group by their picture (GetWearStyleGroupID)
                         if (!v.empty()) v = prefix + v;
                         break;
@@ -1190,7 +1194,7 @@ struct Assembler {
             // ==== marquee items ==== (HOST, user 2026-12-21: "the skate 1/2 MQ hair to always go under the hat") a marquee cut has no hat
             // cut (GetHairModelByStyle's fallback put the first hair on); it stays, and the live skater presses it in under the hat
             // (cas_live_skater, assets::fit_hair_under_hat)
-            const bool marquee_cut = cur && foreign_model_source(std::strtoull(cur->model.c_str(), nullptr, 16)) == CosmeticSource::marquee;
+            const bool marquee_cut = cur && cur->marquee_model;
             if (hair_needed == 1 && cur && !hat_hair(cur) && !marquee_cut) {
                 const Part* h = part(pl[hat]);
                 const auto model = h && h->slot == hat ? h->fields[requires_hair_model_type] : id("none");
@@ -1204,7 +1208,7 @@ struct Assembler {
             const Part* h = part(pl[hair]);
             // (HOST, user 2026-12-23: "make it not have bold spot") under a hat another game's cut lies on the painted scalp, as 18 of
             // Skate 3's 22 men's hat cuts do: a snapback's opening showed bare skin between its strands
-            const bool painted = hair_needed == 1 && h && (h->source == CosmeticSource::skate1 || h->source == CosmeticSource::marquee);
+            const bool painted = hair_needed == 1 && h && (h->source == CosmeticSource::skate1 || h->marquee_model);
             const auto hl_style = painted ? id("1") : h ? h->fields[requires_hairline_shadow_style] : id("0");
             const bool ignore = r->fields[gender] == id("female") && !h;
             const int n = find_rostral(r->fields[gender], tone, hl_style, hair_colour, r->fields[facial_hair_style], r->fields[eyebrow_style], ignore,
@@ -1227,7 +1231,7 @@ struct Assembler {
             if (a < 0) a = arm_for_torso(o, tone, normal);
             // ==== both genders ==== (HOST, user 2026-12-16) a Skate 3 top of the other gender (the Y filter's Both Genders): the skater's own
             // arms of the cut it asks for, where that gender has them (the host fits the top over them), not the top's gender's
-            if (const auto own = id(rec.male ? "male" : "female"); o && (o->source == CosmeticSource::skate3 || o->source == CosmeticSource::marquee) && !o->flag(is_skinned) &&
+            if (const auto own = id(rec.male ? "male" : "female"); o && (o->source == CosmeticSource::skate3 || o->marquee) && !o->flag(is_skinned) &&
                 o->fields[gender] != own && o->fields[gender] != id("unisex"))
                 for (const Part* t : {in, o}) {
                     if (!t) continue;
@@ -1460,7 +1464,7 @@ bool same_custom_item(const PartDb& db, int a, int b) {
 // ==== marquee items ==== (HOST, user 2026-12-21: "make it so the hair on marquee can be recoloured") a marquee cut is one of these: its
 // program (default_hair) has no colour input, so the Hair colour never reached it. CasLiveSkater greys its map while a colour is picked.
 bool whole_tint_part(const Part& p) {
-    if (p.slot == hair) return p.source == CosmeticSource::marquee;
+    if (p.slot == hair) return p.marquee;
     return part_colour_slot(p.slot) >= 0 && !p.flag(is_skinned) && (custom_part(p) || !p.flag(is_colourizable));
 }
 // One item: one pack item, or one wear-style group of a slot and gender (an item's styles keep the colour picked for it)
@@ -1622,6 +1626,11 @@ bool cac::record_to_save(const Record& r, CacRecordData& d, const PartDb& db, co
     std::array<bool, slot_count> part_changed{};
     for (std::size_t s = 0; s < slot_count; ++s) {
         if (r.installed[s] == before.installed[s]) continue;
+        // ==== foreign cosmetics ==== (HOST) an item of a game or a pack that is not set up now, its stand-in still worn: the save keeps it
+        if (const auto& saved = d.installed[s]; before.installed[s] < 0 && saved.valid() && r.male == before.male &&
+            (foreign_model_source(saved.model) != CosmeticSource::skate3 || is_custom_cosmetic_material(saved.material) || is_custom_cosmetic_model(saved.model)) &&
+            r.installed[s] == Assembler{db}.default_part(static_cast<int>(s), r.male))
+            continue;
         part_changed[s] = look = true;
         d.installed[s] = part_id(db, r.installed[s]);
         auto& owned = d.owned[s];
@@ -1778,7 +1787,7 @@ bool CasSession::load_closet() {
     // a body part its file names that this run has not (a pack switched off) takes that gender's default part
     const Assembler a{parts};
     int filled = 0;
-    for (const int s : {arm, feet, hair, organ, rostral})
+    for (const int s : {arm, feet, hair, organ, rostral, pants, outer_torso})
         if (o.installed[static_cast<std::size_t>(s)] < 0)
             if (const int d = a.default_part(s, other); d >= 0) { o.installed[static_cast<std::size_t>(s)] = d; ++filled; }
     std::cout << "CAS_CLOSET the " << (other ? "male" : "female") << " outfit kept from an earlier visit (" << file.generic_string() << ")"
@@ -1965,7 +1974,8 @@ bool CasSession::ensure_loaded() {
             std::cout << "CAS_PARTS " << undershirts << " undershirt parts (a T-shirt's picture on the retail inner torso)\n";
         }
         has.bits = 0; // ==== foreign cosmetics ==== (HOST) the sources that have items (the Filter popup's rows)
-        for (const auto& p : parts.parts) if (p.slot != inner_torso) has.set(p.source, true);
+        for (const auto& p : parts.parts)
+            if (p.slot != inner_torso) has.set(p.source, true), p.marquee ? has.set(CosmeticSource::marquee, true) : void();
         if (!(shown.bits & has.bits)) { // the saved filter shows only games that are not set up any more (config.ini): show every source
             std::cout << "CAS_FILTER the saved filter (" << shown.text() << ") shows no source that has items: every source shown\n";
             shown.bits = cosmetic_sources_all;
@@ -2264,8 +2274,15 @@ int default_unloaded_foreign(const PartDb& parts, const CacRecordData& data, Rec
 // ==== foreign cosmetics ==== (HOST) `r` (corrected) with the parts of the sources in `missing` changed for their slot's default part
 // and corrected again; false when it wears none of them (CasSession::profile_text_without)
 bool without_sources(const PartDb& parts, const AttribDb& attrib, Record& r, unsigned missing) {
+    // (bit 8: every game's marquee items, for a player of the Skate 2 port, who has that game's Create-A-Skater items only)
+    const auto lacks = [&](const Part& p) {
+        return (missing & (foreign_source_bit(foreign_model_source(std::strtoull(p.model.c_str(), nullptr, 16))) | (p.marquee_model ? 8u : 0u))) != 0;
+    };
     const auto gone = [&](int i) {
-        return i >= 0 && (missing & foreign_source_bit(foreign_model_source(std::strtoull(parts.parts[static_cast<std::size_t>(i)].model.c_str(), nullptr, 16)))) != 0;
+        if (i < 0) return false;
+        const auto& p = parts.parts[static_cast<std::size_t>(i)];
+        const auto* tee = parts.undershirt_source(p); // ==== undershirt ==== another game's tee's picture on Skate 3's undershirt
+        return lacks(p) || (tee && lacks(*tee));
     };
     bool changed = false;
     // ==== body base ==== a body of a game that is missing: the nearest Skate 3 head; its arms, legs, eyes and bare torso follow it in
@@ -2284,7 +2301,10 @@ bool without_sources(const PartDb& parts, const AttribDb& attrib, Record& r, uns
         if (gone(r.installed[static_cast<std::size_t>(s)])) {
             const auto& p = parts.parts[static_cast<std::size_t>(r.installed[static_cast<std::size_t>(s)])];
             if (s == organ || s == arm || s == leg || (s == outer_torso && p.flag(is_skinned))) { changed = true; continue; } // ==== body base ==== Correct
-            r.installed[static_cast<std::size_t>(s)] = Assembler{parts}.default_part(s, r.male);
+            if (multi_slot(s) && !extras.empty()) { // ==== multi-select ==== the next one worn beside it takes its place
+                r.installed[static_cast<std::size_t>(s)] = extras.front();
+                extras.erase(extras.begin());
+            } else r.installed[static_cast<std::size_t>(s)] = Assembler{parts}.default_part(s, r.male);
             changed = true;
         }
     }
@@ -2442,6 +2462,43 @@ std::optional<std::string> CasSession::record_text(const CacRecordData& data, co
     default_unloaded_foreign(parts, data, r); // ==== foreign cosmetics ====
     apply_host_overlay(r, parts, attrib, host); // ==== skater setups ==== (HOST) the stacked items and shop-item colours the save cannot hold
     return record_profile_text(parts, attrib, corrected_record(parts, attrib, std::move(r), true));
+}
+std::string CasSession::profile_text_here(const std::string& text) const {
+    if (!loaded) return text;
+    Record r;
+    r.installed.fill(-1);
+    r.male = text.find("male\t0") != 0 && text.find("\nmale\t0") == std::string::npos;
+    bool missing = false;
+    std::istringstream in(text);
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const auto c = split(line, '\t');
+        if (c.size() != 4 || c[0] != "select") continue;
+        const auto* p = parts.find(c[2], c[3]);
+        const auto under = c[1].find('_'); // "Accessory_1": worn beside the slot's first
+        const auto s = std::find(kSlotNames.begin(), kSlotNames.end(), c[1].substr(0, under)) - kSlotNames.begin();
+        if (s >= slot_count) continue;
+        missing = missing || !p;
+        auto& first = r.installed[static_cast<std::size_t>(s)];
+        if (p && first >= 0) r.extras[static_cast<std::size_t>(s)].push_back(p->index);
+        else if (p) first = p->index;
+        else if (under == std::string::npos && !multi_slot(static_cast<int>(s))) first = Assembler{parts}.default_part(static_cast<int>(s), r.male);
+    }
+    if (!missing) return text;
+    r = corrected_record(parts, attrib, std::move(r), true);
+    std::string out;
+    for (int s = 0; s < slot_count; ++s) {
+        const auto worn = r.worn(s);
+        for (std::size_t k = 0; k < worn.size(); ++k) {
+            const auto& p = parts.parts[static_cast<std::size_t>(worn[k])];
+            out += "select\t" + (k == 0 ? std::string(slot_name(s)) : extra_slot_name(s, k)) + '\t' + p.model + '\t' + p.material + '\n';
+        }
+    }
+    std::istringstream again(text);
+    for (std::string line; std::getline(again, line);)
+        if (line.rfind("select\t", 0) != 0) out += line + '\n';
+    std::cout << "CAS_RECORD a skater with items that are not set up here: their slots' default parts instead\n";
+    return out;
 }
 std::string CasSession::saved_host_text() const { return loaded ? host_overlay_text(parts, read_text(record_path)) : std::string(); }
 std::string CasSession::profile_text_without(unsigned missing) const {
@@ -2779,6 +2836,11 @@ void ConfirmPopup::update(double seconds) {
         shown_ = true;
     }
     RetailScreen::update(seconds);
+    // HOST: the movie's frame grows 2 units a row less than its rows do: past 12 (the replay editor's menu on a loaded demo has 16)
+    // the last row met the buttons, so the bottom frame and its buttons go down by that.
+    if (options.size() > 12) if (auto* p = player()) if (auto* bottom = p->root().find("mcPanel.mFrameBottom")) {
+        if (bottom->y() != nudged_) { nudged_ = bottom->y() + 2.f * static_cast<float>(options.size() - 12); bottom->set_y(nudged_); }
+    }
 }
 bool ConfirmPopup::on_input(FeInput in) {
     if (in == FeInput::back) {
@@ -3166,18 +3228,24 @@ void CreateSkaterScreen::update_parts_list(bool by_source) { // UpdatePartsList 
             // too (not Body Mods). Both skeletons bind alike; a worn part brings its own gender's arms / legs (GetArmPartForTorso)
             // ==== marquee items ==== (HOST, user 2026-12-19: "i just want all the marque items for women too") a woman's lists hold
             // every marquee item, always (hair, clothes, hats); a man's keep their own gender's
-            const bool both = (s_.fe.both_genders && banner_ == 0) || (!s_.record.male && p.source == CosmeticSource::marquee);
+            const bool both = (s_.fe.both_genders && banner_ == 0) || (!s_.record.male && p.marquee);
             if (!both && (s_.record.male ? g == PartDb::female : g == PartDb::male)) continue;
             if (is_hidden(p.fields[unlock]) || is_hidden(p.fields[sponsor_unlock])) continue;
             if (extra_filter_ != f_all && !accept(extra_filter_, p)) continue;
             parts_.push_back(i);
             list_sources_.set(p.source, true);
+            if (p.marquee) list_sources_.set(CosmeticSource::marquee, true);
         }
     }
     // ==== foreign cosmetics ==== (HOST) the Y filter: a source switched off shows no item, in an item grid that holds items of more than one
     // source; a list of one source's items only (Body Mods' tattoos: Skate 3's) is never emptied by it, and the selector screens (Hair's
     // Style, Facial Hair, brows, body shape: no Y there) list every source
-    if (by_source && list_sources_.count() > 1) std::erase_if(parts_, [&](int i) { return !s_.shown.has(db.parts[static_cast<std::size_t>(i)].source); });
+    // (a marquee item of Skate 2 / Skate 1 is shown with both its game's row and the Marquee row on)
+    if (by_source && list_sources_.count() > 1)
+        std::erase_if(parts_, [&](int i) {
+            const auto& p = db.parts[static_cast<std::size_t>(i)];
+            return !s_.shown.has(p.source) || (p.marquee && !s_.shown.has(CosmeticSource::marquee));
+        });
     // PruneWearStyles 0x82539188: decks, pants, hats and shirts keep one entry per wear-style group - its IsDefaultWearStyle member
     // where it has one, else its first member, moved to the end (first-seen order)
     std::vector<int> pruned;
@@ -3447,6 +3515,8 @@ bool CreateSkaterScreen::shape_override(const AptInstance& inst, const CustomCon
         if (folders.find("/skate2/") != std::string::npos) label = "S2";
         else if (folders.find("/skate1/") != std::string::npos) label = "S1";
         else if (folders.find("/marquee/") != std::string::npos) label = "MQ"; // ==== marquee items ====
+        else if (folders.find("/marquee2/") != std::string::npos) label = "MQ2";
+        else if (folders.find("/marquee1/") != std::string::npos) label = "MQ1";
     }
     if (!badge && label.empty()) {
         note("not-custom(" + asset + ")");
@@ -3894,10 +3964,10 @@ std::string CreateSkaterScreen::part_description(int p) const {
         const auto key = upper("ID_CAC_PART_" + s_.parts.text(q, model_name) + "_" + s_.parts.text(q, material_variant_name));
         if (localize && localize(key) != std::u16string(key.begin(), key.end())) return key;
     }
+    if (part.marquee) return "#" + marquee_item_name(s_.parts.text(part, model_name)); // ==== marquee items ====
     // ==== foreign cosmetics ==== an item of Skate 2 / Skate 1 the game's text does not name: its model and picture in words
     if (part.source == CosmeticSource::skate2 || part.source == CosmeticSource::skate1)
         return "#" + foreign_item_name(s_.parts.text(part, model_name), s_.parts.text(part, material_variant_name));
-    if (part.source == CosmeticSource::marquee) return "#" + marquee_item_name(s_.parts.text(part, model_name)); // ==== marquee items ====
     return upper(std::string("ID_CAC_COMPONENT_TYPE_") + slot_name(part.slot));
 }
 
@@ -4051,7 +4121,10 @@ std::string CreateSkaterScreen::thumbnail(int index) const { // GetThumbnailFile
     // ==== foreign cosmetics ==== "<game>/<material>/<gender>/<slot>/<name>": the host's thumbnail pool reads Skate 2's own picture (or
     // makes one from the item's diffuse map)
     if (part.source == CosmeticSource::skate2 || part.source == CosmeticSource::skate1 || part.source == CosmeticSource::marquee) // ==== marquee items ====
-        t = std::string(part.source == CosmeticSource::skate2 ? "skate2/" : part.source == CosmeticSource::skate1 ? "skate1/" : "marquee/") + part.material + "/" + t;
+        t = std::string(part.source == CosmeticSource::skate2   ? (part.marquee ? "marquee2/" : "skate2/")
+                        : part.source == CosmeticSource::skate1 ? (part.marquee ? "marquee1/" : "skate1/")
+                                                                : "marquee/") +
+            part.material + "/" + t;
     std::replace(t.begin(), t.end(), '/', '\\');
     return "fe\\cas\\" + t;
 }
@@ -4475,8 +4548,8 @@ std::string CreateSkaterScreen::string_value(int index) const { // GetStringValu
                const auto& v = db.text(db.parts[static_cast<std::size_t>(p)], skin_normal); return v.empty() ? "#SkinToneNotTaggedError" : halify("ID_CAC_SKINTONE_" + v); }
     case 65: { const int p = list_part(); if (p == kRemove) return "ID_CAC_HAIRSTYLE_BALD"; if (p < 0) return "#";
                const auto& part = db.parts[static_cast<std::size_t>(p)];
+               if (part.marquee) return "#" + marquee_item_name(db.text(part, model_name)); // ==== marquee items ====
                if (part.source == CosmeticSource::skate2 || part.source == CosmeticSource::skate1) return foreign_hair_label(part); // ==== foreign cosmetics ====
-               if (part.source == CosmeticSource::marquee) return "#" + marquee_item_name(db.text(part, model_name)); // ==== marquee items ====
                return halify("ID_CAC_HAIRSTYLE_" + db.text(part, hair_style)); }
     case 67: { const int p = list_part();
                if (p <= kFaceHair) return std::string("#") + face_hair_styles()[static_cast<std::size_t>(kFaceHair - p)].label; // ==== face hair ====
