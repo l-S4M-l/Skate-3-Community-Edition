@@ -2,7 +2,7 @@
 
 **Built, tested and run in the game** (branch `s12-skate1`, 5f2fc43e, 2026-12-24): rows 1 to 100 but for those section 5 names as not built. Rows 101 to 106
 are built and tested alone, not yet run in the game. What was
-measured is in section 7.
+measured is in section 7. Skate 1's own camera (rows 107 to 126) is section 8: built and proven beside its machine code, not yet run in the game (2026-12-25).
 
 What Skate 1's skating code does differently from Skate 3's (TU3), and how each difference is built behind `PhysicsSet::skate1`. The numbers are in
 `PHYSICS_THREE_GAMES_DATA.md`; Skate 2 is in `SKATE2_PHYSICS.md`. This note is about the logic no number can do.
@@ -284,7 +284,16 @@ the machine code unless marked "CE": there Skate 3's side is Community Edition's
 Proof: none of these words is in the program or in its trick flow (`data/state/*.xml`): footplant, handplant, no-comply, boneless, fastplant, hippy jump,
 skitch, darkslide, one-foot, superman, grab world, drop-in, underflip, finger flip, run-out. The physics states are 100 to 104 on the ground, 200
 and 201 in the air, 300 for a fall, 400 to 404 for grinds and three idle ones. The button list 82419F18 never reads **Y** or the **right bumper**, so they
-do nothing for the skater (menus and camera were not looked at).
+do nothing for the skater, and the camera reads no button and no stick (section 8). The menus were not looked at.
+
+**Checked in the code as built (2026-12-25): nobody leaves his board on the Skate 1 set.**
+
+- By a button: the joined graphs have no way from a board state (riding, tricks, falls, the way back after one) to a state on foot; `set_graphs_tests`
+  `ways_off_the_board` counts 0, and more than 0 for Skate 2. The states on foot are still in the graphs, nothing leads there.
+- By a clip: of the 2544 clip uses in those states five carry an off-board attribute (the grabs' `ToOffBoard`), and those want the get-off request nobody makes.
+- By a fall: `wipeout::requests_runout` is false on this set (826A17C8), so no run-out starts.
+- By arriving: a map location, a mark set on foot in another set, a mission that starts on foot or a plugin asked for an arrival on foot, and he got it. **Closed**: every such request
+  passes one place in `main.cpp` (the respawn reply), which now puts him on the board. A mission whose goal is to walk cannot be finished on this set.
 
 | Not there | The same input in Skate 1 |
 |---|---|
@@ -389,6 +398,8 @@ Skate 2 does (8262F2C0). All three games do it: `GraphSkater::set_idle_brake`, f
 - In a planned jump Skate 3 marks the body for the picture's correction only in the first 0.06 s; CE leaves it on.
 - Skate 3 ends one hand's channel when a flick ends; CE both.
 - Skate 3 takes a small part of gravity off the body on the board (row 80); CE none.
+- CE's Skate 3 camera takes its angles before the shake turns the picture, so only the shake's shift is seen and not its turn. Skate 1's picture is turned by the shake (row 125).
+  Whether Skate 3's is too was not looked up.
 
 ## 7. Proven and measured (2026-12-24)
 
@@ -514,3 +525,74 @@ a tick, and 1 to 3 ticks after the last bump he falls with reason 3 (the deck mo
   - tick 1565: he pushes at 3.3 m/s into a fence. The bar stops the pushing foot, first from this side, then from the other, and a part of the body ends 0.610 m from its pose
     where 0.6 is allowed (reason 18). Read for it and the same as Skate 3's: which parts count and how the distance is taken (826786F0, 82685360), which contacts count (82629C30,
     8266B370) and the direction of the bump (8266BDF0). The limit is Skate 1's own. Whether he falls there in the real game too: OPEN, no run of it exists.
+
+## 8. Camera
+
+Skate 1's whole riding camera is its own system in `tools/deck_viewer/skate1_camera.*`. It has the picture on the Skate 1 set while the Camera Angle is Low (the default). The shot
+graph, the 109 shots, the shake and every setting are read from the player's own disc image when the map loads: `data/script/camera/Default_cameragraph.xml` and
+`Default_definitions.lua` (`miscload.big`), `data/camera/1.shk` (`miscgame.big`), the `camera*` records of the database. Without them the set is refused with one sentence in the
+Physics row, as with any other missing part.
+
+**Skate 3's camera stays** for the choices Skate 1 does not have: High (Skate 1 has one camera graph; the other four on its disc are the replay cameras) and the Realistic Mod's camera height,
+distance, far camera, no-speed-effects and shake values. High keeps Skate 3's own numbers too. A change between the two is a cut. Replays, menus, cutscenes and Edit Skater are untouched. The
+two shake switches of `config.ini` and the command line count for both cameras.
+
+### Differences
+
+Skate 1's side: read in the retail machine code and run beside it (below). Skate 3's side: the addresses are those of the title update that Community Edition's camera was made from
+(`CAMERA.md`); the numbers of rows 107, 108, 110 and 116 and the copy in row 124 were looked up there again.
+
+| # | Skate 1 | Skate 3 | What one sees |
+|---|---|---|---|
+| 107 | The lag behind a push or a pump fades with the **camera's distance**: all of it up to 2.5 m, none from 3 m, and less the more he moves away from the view. 823B9CF0, 823BA368, 823BA498 | It fades with his **speed**: 4 to 8 m/s. 82E041B8 | A push pulls away from the camera at any speed |
+| 108 | Distance: 7 m/s, 14 m/s2, and at once when it must get shorter. 823B7130 | 7 m/s, 10 m/s2, 100 below 1.05 m. 82E01948 | Comes back out faster after a wall |
+| 109 | Heading, elevation, distance, place and framing keep their speed when they pass the target | Only the heading does (82E03C18); the others stop dead there (82E08B18) | Small swings past the target |
+| 110 | The camera is a ball of 18.5 cm. 823B6F40 | 13 cm. 82E01948 | Stays further from walls |
+| 111 | One line from the skater to the camera; at a wall the camera goes where the ball stops. 823B74C8, 823B77B8 | Six lines from three points of the body, and it is pulled in only if all three are blocked. 82E01D30, 82E01EA8 | A pole between the two pulls Skate 1's camera in, not Skate 3's |
+| 112 | The camera is kept **out of his body and board**: first back along his trail, then round him in steps of 10 degrees, up to 36. 823B7258, 823B7AC8 | No such test (82E01BA0, 82E01EA8) | No look through the skater when he backs into a wall |
+| 113 | Two paths looked ahead: the camera's and his. 823BB0C8, 823B7E78 | Three, the hips have their own. 82E04C20 | |
+| 114 | In a crouch the point the camera follows goes down with him, and its angle up by 0.15 rad. 823BB890, 823BC5A8 | Not there | The crouch shows in the camera |
+| 115 | Height: 0.3 of the way to the ground's a tick, 0.05 in a grind. 823B9B90 | At once, 0.01 a tick with one air flag. 82E03F20 | Steps and kerbs are smoothed. (Both go from the start's height to the landing's in a jump) |
+| 116 | No look ahead for drops, no stick, no lifting at a wall | A drop ahead (82DF84F8), the stick (82E084A0), up to 50 degrees higher when a wall is behind (82DFEE80) | |
+| 117 | More than 3.2 m behind the board: a cut. 823B94E8 | Not in CE's port of 82E03300 | |
+| 118 | Shots are chosen as a state of the graph begins, and the graph runs every second tick. 823B2630 | Runs every tick in CE; Skate 3's own rate was not looked up | |
+| 119 | One state of the graph names two shots, the grind's back side and front side: the one that is nearer, on the same side, and has no wall in the way or within a second's ride wins. 823B4808, 823BBD18, 823C14A0 | Left and right of a ledge are two states. 82DF8E80 | Grinds: the side with room |
+| 120 | "North" is the way the board goes, by a ring that is pulled along (its size falls with the speed); for 0.3 s after a jump it is held; standing, it turns behind him after a while. 823AC778, 823ACF38, 823C27B8, 823B3560 | Other headings, one of them an orbit. 82DF3770, 82DF4100 | |
+| 121 | In a grind the camera follows the rail's point; a jump of it (another edge, another grind) fades by 0.95 a tick. 823AC350, 82650E50, 826551A0 | It follows a point 0.5 m over the board that moves with his speed. 82DF69C0 | |
+| 122 | The side of a ledge is decided as the grind begins, by the rail's direction, above 0.3 m/s, and kept until the next one. 823B5970 | The same moment, by the board's own way, above 0.001 m/s. 82DF8E80 | |
+| 123 | Seven points to look at (head, hips, grind, centre of mass, board, path, anchor). 823B0730 | Ten. 82DF78A8 | |
+| 124 | Two shots mixed: follow in the air, mirror, snap and keep-the-last count when either has them. 823C0250 | The second shot's count. 82E06E38 (82E07120..54) | |
+| 125 | One shake file; the shake is off in a fall and at a wall, on and off within 0.2 s. 823BCCA8, 823BCA30 | Two files. 82E05DC0, 82E05800, 82E055D8 | |
+| 126 | The disc's shots, graph and numbers | Skate 3's | Other distances, sides and lenses |
+
+The same in both: the path predictor (82624A48 / 82E023D0), the shake's curve and landing formula (82E055D8), the lens (823AB168), the turn from one shot to the next, the mirrored stance, the graph's engine.
+
+`Low_Air`, which the disc's graph names, is not in the disc's shots; Skate 1 skips it and so do we. 94 of the 109 shots can be reached from the graph.
+
+### Proven
+
+An interpreter runs the whole camera step (823B2630 with everything below it) on random rides next to the C++: riding, turning, jumping, grinding, falling, teleports, walls, the skater's own body.
+Limit 2e-3 m on every word of the state.
+
+| What | Steps | Result |
+|---|---|---|
+| Seeds 1 to 16 | 24,000 | 0 differ |
+| Seeds 100 to 115 | 24,000 | 22 differ, all in one ride where the ball lies exactly on the floor (0.185 against 0.1849999): rounding |
+| The path predictor | 4,000 paths | equal |
+
+Tests: `skate1_camera` (made-up files: reading, following, choosing, walls and body, six stored pictures of a proven ride, and that a demo's clean start gives the same ride to the bit),
+`set_graphs`. With the real disc image the camera loads its files and numbers and follows a rolling board (`BL_Chase`, 1.7 m).
+
+A demo plays back the same: the stick of a fall is turned by the camera, and that direction is recorded as the simulation reads it; the camera starts clean with the demo.
+
+### Left out, because Community Edition has nothing that takes or gives it
+
+Keeping clear of pedestrians and cars (823B8260, 823B8590); the camera volumes of Skate 1's maps; the shots for a chase by a computer skater; slow motion; the shot's blur, its fading of the skater
+and its list of subjects.
+
+### Open
+
+- **No full build and no game run yet** (2026-12-25): `main.cpp` passes the compiler's check, the rest was built and tested alone.
+- INFERRED: which parts of the body the camera feels for (row 112): we take every part that collides and is a ball or a rod.
+- INFERRED: "getting ready to jump" is Skate 1's states `Anticipation` and `AnticOut` of the riding turn.
+- No recording of the real Skate 1 exists to lay beside a ride.
