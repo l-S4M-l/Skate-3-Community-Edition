@@ -444,7 +444,7 @@ landing on the deck, the falls' own owner. Each only after both games' functions
 3. **Walking** (done): Skate 2's `OffBoard` graph, states 500 and 504, on and off on the ground. The first step the player sees.
 4. **Air** (done): 502 and 505: off a ledge, off the board in the air, the jump back onto it, the run-out.
 5. **Jump on the spot** (done): 503.
-6. **Board and objects**: 6a moving objects (501), done; 6b drop, throw, call back. Only what differs.
+6. **Board and objects** (done): 6a moving objects (501); 6b the board in his hand, throwing it, calling it back. Only what differs.
 
 Proof as for the riding: both functions read, the arithmetic run against the game's own machine code on many cases, a test per rule. Not measured in the game by this
 branch: the runs are the reference branch's.
@@ -622,3 +622,31 @@ player's own files `skate2_on_foot_tests` takes hold, pushes, pulls and lets go 
 | Objects | CE's movable objects are Skate 3's, with their edges, masses and limits, on every set |
 | A bent edge | The place nearest to him is taken on the line between its ends, as CE does for Skate 3 |
 | An object that is reset in his hands | He lets go; the game would still look for another edge |
+
+### Step 6b: the board in his hand
+
+RECOVERED. `skate2_offboard_board.hpp`, used by `offboard_possession.hpp`; the clips in `animation/host/src/motion/offboard.cpp`. Compared function by function with Skate 3 first: holding and hiding it
+(82B97330, 82B97458, 82B975F0), turning it on the deck (82B97990), coming back (82B97E98, 82B98018), how it is started and stopped (82B96F58..82B97278), what the graphs are told (823A08A0) and which
+button means drop, throw or call back (824E5210..824E52A8) are the same code. What differs:
+
+| Part | Skate 2 | Skate 3 | Skate 2 / code here |
+|---|---|---|---|
+| Knocked out of his hand | One guarded side: halfway between his hand and, level, his body. A contact from elsewhere knocks it out; the width is Skate 2's own number | Two sides | 82B98560, 82982F44..FB8; `guard`, `knocked`, key 57007609F4D4F733 |
+| By a movable object | Never | Counts | 82982CF4, 82982F60; `PartGroundContact::on_object` |
+| While he gets on | He never lets go of it, not even when the button asks | The button still does | 82B98328 |
+| The throw | One push on the deck for one tick, by the board's mass, with a share of its own way across | Its speed is set | 82B98788; `push`, key 21490BC7264F1FA8 |
+| The angle of it | The push is divided by the arc tangent of the angle, where a tangent would be expected. Kept as the game has it | Not used | 82B98788 |
+| Its turns | Three, once, with the throw | Over eight ticks | 82B98C38 from 82B976C8; `righting` |
+| Coming back | Whatever his hand touches | A hand that touches something drops it | 82B984EC |
+| Asking for it back | Always possible | Not while it is blocked | 82AAA5D0, 82AAA8C0 (Skate 3 82BA8FE8, 82BA9310) |
+| Clips | Skate 2's, same eight names | Skate 3's | `toggle_board` |
+
+Proof: 10,000 made-up cases through the game's own machine code (throw, letting go, turns, holding, hiding, coming back, the turn on the deck), no difference over 0.00000001. On the player's own files
+`skate2_on_foot_tests` throws the board and calls it back through Skate 2's graph and clips. Rules alone: `skate2_offboard_tests`. Skate 3 beside its recorded trace (`offboard_possession_vs_rust`):
+112,577 records, no difference. **Not yet seen in the running game.**
+
+| Open | What is known |
+|---|---|
+| Getting on with the board in his hand | The game lets him fall when it hangs more than 0.2 m or 25 degrees from the clip. The first ride must look at it |
+| The hands on Skate 3's set | CE measures from body parts 3 and 7; the game reads 4 and 8 (82D763D0). Left alone, Skate 3 stays as it is |
+

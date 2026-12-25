@@ -270,6 +270,7 @@ struct LabBoard {
         b[42] = std::bit_cast<std::uint32_t>(v.z);
     }
     void set_cool_down(std::size_t body, std::uint32_t value) { lab.board_body(body)[43] = value; }
+    void queue_force(const ob::Vector3& f) { lab.queue_force({0, {f.x, f.y, f.z}, {}}); } // ==== skate 1 / 2 physics ====
 };
 
 // ============================================================ collision_mode.rs select_driven on the SkaterAssembly
@@ -528,6 +529,7 @@ inline std::unique_ptr<Owner> load(const anim::StockCollections& data, const ani
 inline void add_skate2(Owner& o, research::DeckLab& lab, const anim::StockCollections& data, skate2_offboard::World world) {
     o.skate2 = std::make_unique<skate2_offboard::Owner>(skate2_offboard::Settings::load(data.own()), std::move(world));
     o.landing.manager.skate2 = true;
+    o.possession.settings.skate2 = rf::skate2_board::Settings::load(data.own());
     auto& actor = *lab.skater();
     auto profile = actor.profile();
     profile.skeleton[152 / 4] = std::bit_cast<std::uint32_t>(o.landing_runtime.root_settings.capsule_radius);
@@ -611,6 +613,11 @@ inline ob::board_manager::runtime::ObserveInput observe_input(Owner& o, Context&
             if (contact.body_a < 4) in.wheel_in_contact[contact.body_a] = true;
     }
     in.hand_pose_translation = {frame_of(c.actor->record.pose[3])[3], frame_of(c.actor->record.pose[7])[3]};
+    if (o.skate2) { // ==== skate 1 / 2 physics ==== 82B985AC: the hands themselves (Skate 3's 82D763D0 has them too: Skeleton 8064 + 4 or 8 parts)
+        in.hand_pose_translation = {frame_of(c.actor->record.pose[4])[3], frame_of(c.actor->record.pose[8])[3]};
+        in.velocity_608 = c.p.velocity_608;
+        in.board_mass = lab.total_body_mass();
+    }
     in.drive_frames_0_3_7 = {o.drive_frames[0], o.drive_frames[3], o.drive_frames[7]};
     in.animation_to_world = c.roots->animation_to_world;
     return in;
@@ -1502,7 +1509,7 @@ inline graph_skater::OffboardPublication publish(Owner& o, Context& c, rf::Physi
     if (c.wipeout)
         for (std::size_t i = 0; i < 7; ++i) {
             const auto& part = c.wipeout->board_ground.parts[i];
-            parts[i] = {part.in_contact, {part.normal[0], part.normal[1], part.normal[2]}};
+            parts[i] = {part.in_contact && !(o.skate2 && part.on_object), {part.normal[0], part.normal[1], part.normal[2]}};
         }
     else {
         // HOST (--host-wipeout): the lab's contact rows stand in for BoardGround's part contacts.

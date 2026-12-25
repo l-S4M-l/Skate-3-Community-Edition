@@ -50,6 +50,7 @@
 #include "board_animation.hpp"     // reference::quaternion_from_basis (retail_quaternion_from_basis)
 #include "foot_ik.hpp"             // foot_ik::interpolate_affine
 #include "riding_reference.hpp"    // reference::native_acos
+#include "skate2_offboard_board.hpp" // ==== skate 1 / 2 physics ==== its guard and throw
 #include "skeleton_root.hpp"       // reference::sin_cos, reference::compose_affine
 #include "state_selector.hpp"      // reference::PhysicalStateId
 #include "skate3/anim/input/native_math.hpp"
@@ -162,6 +163,8 @@ struct Processed {
     std::uint32_t flags_2476{};
     std::uint32_t flags_2480{};
     std::uint32_t flags_2488{};
+    Vector velocity_608{}; // ==== skate 1 / 2 physics ==== of his middle, and the board's mass: only Skate 2's throw reads them
+    float board_mass{};
 };
 struct Fill {
     float angle_36{};
@@ -259,6 +262,7 @@ struct Settings {
     float throw_pitch_scalar{};
     float throw_roll_scalar{};
     float throw_yaw_scalar{};
+    std::optional<skate2_board::Settings> skate2; // ==== skate 1 / 2 physics ====
 };
 // Actual completed physical and evaluated skeleton observations (board_manager::runtime::observe).
 struct Observation {
@@ -287,6 +291,7 @@ struct Alignment {
 //   void alignment(const Alignment&);      void velocity(const Vector&);
 //   void position(const Vector&);          void hook_frame(const Frame&);
 //   void target_position_velocity(const Vector&);  void torque(const Vector&);
+//   void force(const Vector&); // Skate 2: a force on the deck for this tick
 // board_possession_game::Effects<Board> is the skate-game implementation.
 } // namespace lifecycle
 
@@ -419,6 +424,14 @@ struct State {
         disable_hand();
         if (fields.state_448 == 4) e.velocity(ZERO);
         fields.word_444 = 0;
+        if (s.skate2) { // ==== skate 1 / 2 physics ==== 82B97870..82B9797C: a push and three turns, once
+            const Processed& p = o.processed;
+            if ((p.flags_2476 & 0x1000u) == 0) return;
+            const skate2_board::Throw thrown{p.player_frame_192[2], p.velocity_608, p.direction_400, p.hide_direction_464, o.attachment_frame_0, p.board_mass};
+            e.force(skate2_board::push(thrown, s.throw_velocity, s.throw_pitch, s.skate2->sideways));
+            for (const Vector& turn : skate2_board::righting(thrown, s.throw_target_pitch, s.throw_yaw_scalar, s.throw_pitch_scalar, s.throw_roll_scalar)) e.torque(turn);
+            return;
+        }
         if ((o.processed.flags_2476 & 0x1000u) != 0) {
             fields.word_444 = 8;
             e.velocity(motion::throw_velocity(o.processed, s));
@@ -475,12 +488,18 @@ struct State {
         switch (f.state_448) {
         case 1: {
             const bool free_allowed = (p.flags_2480 & 0x80000u) == 0 && (p.flags_2488 & 0x8000000u) == 0;
-            if ((p.flags_2476 & 0x2000u) != 0 || (free_allowed && (o.board_collision_flags_872 & 0x4000000u) != 0)) {
+            const bool asked = (p.flags_2476 & 0x2000u) != 0 && !(s.skate2 && (p.flags_2480 & 0x80000u) != 0); // (==== skate 1 / 2 physics ==== 82B98328: never while he gets on)
+            if (asked || (free_allowed && (o.board_collision_flags_872 & 0x4000000u) != 0)) {
                 f.word_444 = 0;
                 let_go(f, o, s, e);
                 f.state_448 = 2;
             } else {
                 const std::size_t hand = selected_hand_424 == 0 ? 0 : 1;
+                if (s.skate2) { // ==== skate 1 / 2 physics ==== one side, and his own number (publish asks for more than the negated cosine against it)
+                    const Vector side = skate2_board::guard(o.physical_hand_positions[hand], p.position_592, p.board_frame_64[3]);
+                    e.alignment(lifecycle::Alignment{side, side, -skate2_board::knocked(s.skate2->guard), false});
+                    break;
+                }
                 e.alignment(lifecycle::Alignment{unit(sub(o.physical_hand_positions[hand], p.board_frame_64[3]), ZERO),
                                                  unit(sub(p.position_592, p.board_frame_64[3]), ZERO), from_bits(0x3f4ccccdu), true});
             }
@@ -509,7 +528,7 @@ struct State {
             break;
         case 4: {
             const std::size_t hand = ((~p.flags_2476) >> 2) & 1u;
-            if ((p.flags_2480 & 0x80000u) == 0 && o.hand_contacts[hand]) {
+            if (!s.skate2 && (p.flags_2480 & 0x80000u) == 0 && o.hand_contacts[hand]) { // (==== skate 1 / 2 physics ==== 82B984EC: it comes back whatever his hand touches)
                 f.word_444 = 0;
                 let_go(f, o, s, e);
                 f.state_448 = 2;
@@ -744,6 +763,7 @@ inline AffineTransform affine(const Frame& v) {
 //   Vector3 torque_acceleration(std::size_t body) const;
 //   void set_torque_acceleration(std::size_t body, const Vector3&);
 //   void set_cool_down(std::size_t body, std::uint32_t);
+//   void queue_force(const Vector3&);                         // on the deck's middle, this tick (Skate 2)
 template <class Board>
 struct Effects {
     Board& board;
@@ -803,6 +823,7 @@ struct Effects {
         for (std::size_t i = 0; i < 4; ++i) scaled[i] = delta[i] * (1.f / processed_dt_2604);
         velocity(scaled);
     }
+    void force(const Vector& value) { board.queue_force(xyz(value)); } // ==== skate 1 / 2 physics ==== 8297EB80 at the deck's middle
     void torque(const Vector& value) {
         const auto columns = board.world_inverse_inertia(DECK);
         std::array<Vector, 3> tensor{};
@@ -1104,6 +1125,8 @@ struct ObserveInput {
     std::uint32_t flags_2476{};
     std::uint32_t flags_2480{};
     std::uint32_t flags_2488{};
+    Vector velocity_608{};                  // ==== skate 1 / 2 physics ==== the skater's middle; and the board's mass
+    float board_mass{};
     std::uint32_t collision_flags{};        // physics.riding.ground.collision_flags (board 872)
     std::array<std::uint32_t, 4> physics_surfaces{}; // physics.riding.wheel_lines.physics_surfaces
     std::array<bool, 4> wheel_in_contact{};  // physics.riding.ground.parts[0..4].in_contact
@@ -1146,6 +1169,8 @@ inline Observation observe(const ObserveInput& in) {
     o.processed.flags_2476 = in.flags_2476;
     o.processed.flags_2480 = in.flags_2480;
     o.processed.flags_2488 = in.flags_2488;
+    o.processed.velocity_608 = in.velocity_608;
+    o.processed.board_mass = in.board_mass;
     o.board_collision_flags_872 = in.collision_flags;
     o.board_state_840 = surface(in.collision_flags, in.physics_surfaces, in.wheel_in_contact);
     o.hand_contacts = in.hand_group_3;

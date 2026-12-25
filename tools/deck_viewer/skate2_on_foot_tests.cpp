@@ -40,6 +40,8 @@ struct OnFoot {
     std::uint32_t state = 100;
     float in_state{}, toggle{}, stick_time{};
     bool jump{}; // the button
+    bool board{}; // the button that throws the board and calls it back
+    int thrown{}, called{}; // ticks the clips have asked for that
     std::optional<std::array<float, 2>> object; // an object in his hands, and how it goes: across, ahead (m/s)
     std::array<float, 2> stick{}; // the left one: right, up
     input::WalkCurves sticks;
@@ -175,6 +177,7 @@ struct OnFoot {
             intents.insert("ToggleOffBoardState", 1.f);
         }
         if (std::exchange(jump, false)) intents.insert("OB_Jump", 1.f);
+        if (std::exchange(board, false)) for (const char* const name : {"OB_ThrowBoard", "OB_RetrieveBoard"}) intents.insert(name, 1.f);
         intents.insert("OB_ObjectMvZ", stick[1]);
         intents.insert("OB_ObjectMvX", stick[0]);
         std::array<std::uint32_t, 26> words{};
@@ -203,6 +206,8 @@ struct OnFoot {
             if (a.name == encode_name("OB_Mounting")) mounts = true;
             if (a.name == encode_name("OB_StandingJump")) jumps = true;
             if (a.name == encode_name("RunoutDismount")) runs_out = true;
+            if (a.name == encode_name("OB_ThrowBoard")) held = false, ++thrown;
+            if (a.name == encode_name("OB_RetrieveBoard")) held = true, ++called;
             if (a.name == encode_name("JumpAboutToTakeOff")) winds_up = true;
             if (a.name == encode_name("OB_JumpX")) sideways = value;
             if (a.name == encode_name("OB_JumpZ")) ahead = value;
@@ -356,6 +361,14 @@ void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGra
     };
     const float far_away = jumps({});
     check(far_away > 0.4f && far_away < 1.2f, "a little ahead");
+    s.board = true;
+    run(60);
+    check(s.thrown > 0 && !s.held && s.called == 0, "he throws the board");
+    check(s.state == 500, "and goes on standing");
+    s.board = true;
+    run(90);
+    check(s.called > 0 && s.held, "and calls it back into his hand");
+    check(!s.skater.motion.animation.channels.has("RetrieveBoard"), "with the arm down again");
     s.object = {0.f, 0.f};
     s.stick = {};
     run(30);

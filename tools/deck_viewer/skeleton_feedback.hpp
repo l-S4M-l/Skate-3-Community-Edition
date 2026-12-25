@@ -555,6 +555,7 @@ struct BoardContactReport {
 };
 struct PartGroundContact {
     bool in_contact{};
+    bool on_object{}; // ==== skate 1 / 2 physics ==== Skate 2's held board minds no movable object (82982CF4, 82982F60)
     V normal{0.f, 1.f, 0.f, 0.f}, point{}, relative_velocity{};
 };
 struct BoardGround {
@@ -644,7 +645,7 @@ struct BoardGround {
                     collision_flags |= 0x0400'0000u;
                 break;
             case 13:
-            case 14: collision_flags |= 0x2000'0000u; if (i < 4) valid_wheel_normals[i] = false; break;
+            case 14: collision_flags |= 0x2000'0000u; parts[i].on_object = true; if (i < 4) valid_wheel_normals[i] = false; break;
             case 11: collision_flags |= 0x0800'0000u; break;
             default: break;
             }

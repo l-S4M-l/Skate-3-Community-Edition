@@ -483,9 +483,89 @@ void moving_an_object() {
     check(std::fabs(word(40) * word(40) + word(41) * word(41) - 100.f) < 1e-3f, "never faster than its own limit");
     dmo_physics::bodies.clear();
 }
+// The board in his hand, with the board itself left out: what the controller asks of it.
+struct Asked {
+    std::optional<offboard::board_possession::lifecycle::Alignment> side;
+    std::vector<V4> turns;
+    std::optional<V4> pushed, speed;
+    void enable_animation_soft() {}
+    void enable_animation_angular_only() {}
+    void disable_animation() {}
+    void disable_linear_drive() {}
+    void standard_board() {}
+    void released_board() {}
+    void collision_volumes(bool) {}
+    void clear_alignment() { side.reset(); }
+    void alignment(const offboard::board_possession::lifecycle::Alignment& a) { side = a; }
+    void position(const V4&) {}
+    void hook_frame(const Frame&) {}
+    void target_position_velocity(const V4&) {}
+    void velocity(const V4& v) { speed = v; }
+    void torque(const V4& v) { turns.push_back(v); }
+    void force(const V4& v) { pushed = v; }
+};
+void board_in_hand() {
+    namespace bp = offboard::board_possession;
+    bp::lifecycle::Settings s;
+    s.skate2 = skate2_board::Settings{120.f, -0.5f};
+    s.hide_distance = 30.f;
+    s.throw_velocity.x = {0.f, 1.f, 2.f, 3.f, 4.f, 5.f, 6.f, 7.f};
+    s.throw_velocity.y.fill(2.f);
+    s.retrieval_time = s.retrieval_weight = s.throw_velocity;
+    s.throw_pitch = 30.f;
+    s.throw_yaw_scalar = s.throw_pitch_scalar = s.throw_roll_scalar = 1.f;
+    s.throw_target_pitch = 20.f;
+    offboard::player_lifecycle::SkateboardControllerFields held;
+    held.system_on_452 = true;
+    held.state_448 = 1;
+    bp::lifecycle::Observation seen;
+    auto& p = seen.processed;
+    p.player_frame_192 = p.board_frame_64 = seen.attachment_frame_0 = kIdentity;
+    p.hide_direction_464 = {0.f, 1.f, 0.f, 0.f};
+    p.position_592 = {1.f, 0.5f, 0.f, 0.f};
+    seen.physical_hand_positions = {V4{0.f, 0.4f, 0.f, 0.f}, V4{0.f, 0.4f, 0.f, 0.f}};
+    const auto tick = [&](std::uint32_t flags_2476, std::uint32_t flags_2480, bool hit) {
+        bp::State state;
+        state.selected_hand_424 = 0;
+        Asked asked;
+        auto now = held;
+        p.flags_2476 = flags_2476;
+        p.flags_2480 = flags_2480;
+        seen.board_collision_flags_872 = hit ? 0x0400'0000u : 0u;
+        state.update(now, seen, s, asked);
+        return std::pair{now, asked};
+    };
+    {
+        const auto [now, asked] = tick(0, 0, false);
+        check(now.state_448 == 1 && asked.side && asked.side->first_1008 == asked.side->second_1024 && !asked.side->flag_1044, "the board in his hand is guarded on one side");
+        check(std::fabs(asked.side->first_1008[0] - 0.70710678f) < 1e-6f && std::fabs(asked.side->first_1008[1] - 0.70710678f) < 1e-6f, "halfway between his hand and, level, his body");
+        check(std::fabs(asked.side->factor_1040 - 0.5f) < 1e-6f, "as wide as the game's number says");
+    }
+    check(tick(0, 0, true).first.state_448 == 2 && tick(0x2000u, 0, false).first.state_448 == 2, "a knock or the button takes it out of his hand");
+    check(tick(0x2000u, 0x8'0000u, true).first.state_448 == 1, "neither does while he gets on");
+    p.velocity_608 = {0.f, 0.f, 3.f, 0.f};
+    p.direction_400 = {1.f, 0.f, 2.f, 0.f};
+    p.board_mass = 2.f;
+    {
+        const auto [now, asked] = tick(0x3000u, 0, false);
+        const float angle = 30.f * 0.017453292f, along = 3.f / std::atan(angle) * 2.f * 60.f;
+        check(now.state_448 == 2 && now.word_444 == 0 && !asked.speed, "a throw is no set speed and no turns over the next ticks");
+        check(asked.pushed && std::fabs((*asked.pushed)[0] + 60.f) < 1e-3f && std::fabs((*asked.pushed)[1] - std::sin(angle) * along) < 0.02f && std::fabs((*asked.pushed)[2] - std::cos(angle) * along) < 0.02f,
+              "but one push ahead and up, with a share of its way across");
+        check(asked.turns.size() == 3 && std::fabs(asked.turns[1][0] + std::sin(20.f * 0.017453292f)) < 1e-6f && std::fabs(asked.turns[0][1]) < 1e-6f, "and three turns once, here the nose up");
+    }
+    held.state_448 = 4;
+    seen.hand_contacts = {true, true};
+    check(tick(0, 0, false).first.state_448 == 4, "coming back it minds nothing his hand touches");
+    s.skate2.reset();
+    check(tick(0, 0, false).first.state_448 == 2, "in Skate 3 it does");
+    held.state_448 = 1;
+    check(tick(0x3000u, 0, false).first.word_444 == 7, "and a throw there turns the board for eight ticks");
+}
 } // namespace
 
 int main() {
+    board_in_hand();
     taking_hold();
     moving_an_object();
     standing();

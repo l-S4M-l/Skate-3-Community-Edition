@@ -428,6 +428,12 @@ void board_ground_other_entity_flags() {
     check(flags(report(12, {-1.f, 0.f, 0.f, 0.f}), true, true) == 0x1000'0000u, "group 12 at v . -n = 1.0 (not above): 0x10000000 only");
     check(flags(report(14, {}), true, true) == 0x2000'0000u, "group 14 sets 0x20000000");
     check(flags(report(4, {}), true, true) == 0u, "group 4 (another board) is not ported");
+    fb::BoardGround g; // ==== skate 1 / 2 physics ====
+    const auto touched = report(13, {});
+    g.update({touched}, lines, up, 60.f, false);
+    check(g.parts[touched.part].on_object, "a movable object is marked, for Skate 2's board in the hand");
+    g.update({report(0, {})}, lines, up, 60.f, false);
+    check(g.parts[touched.part].in_contact && !g.parts[touched.part].on_object, "the ground is not, the tick after");
 }
 
 // ==== skate 1 physics ==== 82660A20: one wheel on a slope, the others 1 cm over flat ground, a limb on the deck, in a fall.

@@ -6,6 +6,7 @@
 #include "skate3/anim/core/wipeout_state.hpp"
 #include "skate3/anim/input/native_math.hpp"
 #include "skate3/anim/motion_host.hpp"
+#include "skate3/anim/stock_animation.hpp" // kOlderClips
 #include <bit>
 #include <cmath>
 
@@ -458,7 +459,7 @@ void toggle_publish(MotionAnimation& animation, std::string_view name) {
 } // namespace
 
 void toggle_board(ToggleBoardState& state, MotionAnimation& animation, const BoardControls& actions,
-                  const std::optional<ToggleBoardPhysical>& physical, std::optional<bool> mirrored, Phase phase) {
+                  const std::optional<ToggleBoardPhysical>& physical, std::optional<bool> mirrored, Phase phase, bool skate2) {
     if (phase == begin_phase) {
         state.begin();
         return;
@@ -471,8 +472,9 @@ void toggle_board(ToggleBoardState& state, MotionAnimation& animation, const Boa
     ToggleBoardInput input;
     input.grabbing_object = physical->grabbing_object;
     input.holding_board = physical->holding_board;
-    input.retrieval_blocked = physical->retrieval_blocked;
-    input.retrieval_active = physical->retrieval_active;
+    // ==== skate 1 / 2 physics ==== Skate 2 (82AAA5D0, 82AAA8C0) never asks these two, and has clips of its own under the same names.
+    input.retrieval_blocked = physical->retrieval_blocked && !skate2;
+    input.retrieval_active = physical->retrieval_active || skate2;
     input.yaw_radians = physical->yaw_radians;
     input.pitch_radians = physical->pitch_radians;
     input.mirrored = require(mirrored, "ToggleBoard requires the actual animation mirror state");
@@ -514,7 +516,7 @@ void toggle_board(ToggleBoardState& state, MotionAnimation& animation, const Boa
             transition.use_channels_from_weights = false;
             // Vtable 8231E128: +16 = 82D1D090 (blend), +20 = 82D1D030
             // (sequence). Both preserve the channel owner via 82D1D0F0.
-            animation.transition_channel(std::string(toggle_board_channel), clip_name(clip), settings, transition, true,
+            animation.transition_channel(std::string(toggle_board_channel), (skate2 ? std::string(kOlderClips) : "") + clip_name(clip), settings, transition, true,
                                          !sequence && !is_out);
         }
     }
@@ -538,7 +540,7 @@ void execute_toggle_board(MotionHost& host, BehaviorId behavior, Phase phase) {
     const auto& intents = host.animation.motion_intents;
     const BoardControls board{intents.contains("OB_DropBoard"), intents.contains("OB_ThrowBoard"),
                               intents.contains("OB_RetrieveBoard")};
-    toggle_board(*state, host.animation, board, host.toggle_board_physical, mirrored, phase);
+    toggle_board(*state, host.animation, board, host.toggle_board_physical, mirrored, phase, host.settings.physics_set == PhysicsSet::skate2);
 }
 
 // ---------------------------------------------------------------- predicates

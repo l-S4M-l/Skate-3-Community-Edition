@@ -367,6 +367,7 @@ struct DropRecorder { // the board / solver effects, in call order (collision vo
     template <class T> void hook_frame(const T&) { calls.push_back(11); }
     template <class T> void target_position_velocity(const T&) { calls.push_back(12); }
     template <class T> void torque(const T&) { calls.push_back(13); }
+    template <class T> void force(const T&) { calls.push_back(14); }
 };
 void board_drop() {
     using Fields = obr::player_lifecycle::SkateboardControllerFields;
