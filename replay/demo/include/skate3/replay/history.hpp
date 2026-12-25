@@ -5,6 +5,7 @@
 // the load. The game says how the run started (the header: map, spawn, the skater's set-up, the pinned settings, the props), hands
 // over each tick's row and each teleport asked from outside a tick, and says when the run did something a re-run cannot repeat
 // yet (taint): a clip that reaches that tick is saved "unverifiable" with the reason. Every map load starts a new history.
+#include "skate3/io/plain_name.hpp"
 #include "skate3/replay/demo_file.hpp"
 
 #include <chrono>
@@ -103,26 +104,27 @@ public:
         if (taint_ && taint_->first < to) c.header.unverifiable = taint_->second;
         return c;
     }
-    // `track`: the clip's recorded frames (track.hpp), for the Replay Editor to play it at once.
-    static Saved write_clip(const ClipCopy& c, const std::filesystem::path& file, std::span<const std::uint8_t> track = {}) {
+    // `track`: the clip's recorded frames (track.hpp), for the Replay Editor to play it at once; `sound`: what they sounded like (File::sound).
+    static Saved write_clip(const ClipCopy& c, const std::filesystem::path& file, std::span<const std::uint8_t> track = {}, std::span<const std::uint8_t> sound = {}) {
         Saved out;
         out.unverifiable = c.header.unverifiable;
         const auto began = std::chrono::steady_clock::now();
-        out.ok = demo::save(file, c.header, c.rows, c.events, c.notes, track, &out.error, c.seal);
+        out.ok = demo::save(file, c.header, c.rows, c.events, c.notes, track, &out.error, c.seal, sound);
         out.sealed = out.ok && c.seal && can_seal();
         std::error_code size_error;
         if (out.ok) out.bytes = skate3::io::file_size(file, size_error);
         out.milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
         return out;
     }
-    Saved save(std::uint64_t from, std::uint64_t to, const std::filesystem::path& file, std::span<const std::uint8_t> track = {}) const {
+    Saved save(std::uint64_t from, std::uint64_t to, const std::filesystem::path& file, std::span<const std::uint8_t> track = {},
+               std::span<const std::uint8_t> sound = {}) const {
         const auto c = copy_clip(from, to);
         if (!c) {
             Saved out;
             out.error = "no such clip in this run's history";
             return out;
         }
-        return write_clip(*c, file, track);
+        return write_clip(*c, file, track, sound);
     }
 
     // <folder>\<map>-<date>-<time><suffix>.s3demo, numbered (-2, -3, ...) rather than over a file already there.
@@ -157,6 +159,22 @@ public:
                             (upper.size() == 4 && (upper.starts_with("COM") || upper.starts_with("LPT")) && upper[3] >= '1' && upper[3] <= '9');
         if (device) return say(name + " is a name Windows keeps for itself");
         return name;
+    }
+
+    // A demo renamed as typed (Rename Demo, Save Demo), never over another: the file it is now, and why it kept its name ("" = none).
+    static std::pair<std::filesystem::path, std::string> rename_clip(const std::filesystem::path& file, std::string_view typed) {
+        std::string why;
+        const auto name = clean_name(typed, &why);
+        if (!name) return {file, "Demo name not changed: " + why};
+        const std::string stem = skate3::io::name_text(file.stem());
+        if (*name == stem) return {file, {}};
+        const auto to = file.parent_path() / (*name + ".s3demo");
+        const auto lower = [](std::string s) { for (auto& c : s) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c); return s; };
+        std::error_code ec;
+        if (lower(*name) != lower(stem) && skate3::io::exists(to, ec)) return {file, "A demo named " + *name + " already exists"}; // (only the case changed: the same file)
+        skate3::io::rename(file, to, ec);
+        if (ec) return {file, "The demo could not be renamed"};
+        return {to, {}};
     }
 
 private:

@@ -487,6 +487,25 @@ int main(int argc, char** argv) {
                 CasSession s2;
                 setup(s2, again, dir / "record.txt");
                 if (s2.ensure_loaded() && s2.from_save) {
+                    // ==== foreign cosmetics ==== a saved skater in another game's item, opened without that game's files
+                    auto other = s2.slot_record(0);
+                    if (other) {
+                        other->installed[cac::outer_torso] = {0x5332000000000001ull, 1}; // (a Skate 2 marquee id: its marker on top)
+                        const auto text = s2.record_text(*other);
+                        check(text && text->find("select\tOuterTorso\t") != std::string::npos && text->find("5332000000000001") == std::string::npos,
+                              "multi-select: a saved item of a game that is not set up becomes the slot's default item");
+                        // (a demo's skater: its text as this game can draw it)
+                        const auto own = s2.record_text(*s2.slot_record(0));
+                        const auto line = own ? own->find("select\tPants\t") : std::string::npos;
+                        check(line != std::string::npos && s2.profile_text_here(*own) == *own, "foreign: a text with items this game has is left as it is");
+                        if (line != std::string::npos) {
+                            auto theirs = *own;
+                            theirs.replace(line + 13, 16, "5331000000000001");
+                            const auto here = s2.profile_text_here(theirs);
+                            check(here.find("select\tPants\t") != std::string::npos && here.find("5331000000000001") == std::string::npos && here.find("scalar\tmorphs.") != std::string::npos,
+                                  "foreign: a demo skater's item of a game that is not set up becomes the slot's default item");
+                        }
+                    } else check(false, "multi-select: the saved skater's record reads back");
                     check(s2.record.worn(cac::accessory) == saved.worn(cac::accessory) && s2.record.worn(cac::jewellery) == saved.worn(cac::jewellery),
                           "multi-select: Finish keeps the rings and necklaces worn (the first in SKATER.P, the rest in the readable record)");
                     std::printf("multi-select: read back %zu rings, %zu necklaces\n", s2.record.worn(cac::accessory).size(), s2.record.worn(cac::jewellery).size());
