@@ -2528,10 +2528,13 @@ struct Shell {
     int turn(const V3& p) const { return static_cast<int>(std::floor((std::atan2(p[0], p[2] - mid) / 6.2831853f + 1.f) * turns)) % turns; }
     float& at(int a, int l) { return r[static_cast<std::size_t>(l * turns + (a + turns) % turns)]; }
     float at(int a, int l) const { return r[static_cast<std::size_t>(l * turns + (a + turns) % turns)]; }
-    // `nearest`: the innermost layer, else the outermost; only what faces out
-    Shell(const std::vector<V3>& v, const std::vector<std::uint32_t>& ix, float mid_z, float from, float to, bool nearest, const std::vector<char>* skip = nullptr)
+    static constexpr std::uint32_t none = 0xFFFFFFFFu;
+    struct Spot { std::uint32_t triangle = none; float b = 0.f, c = 0.f; }; // where on the garment (its triangle's first index, the shares of its 2nd and 3rd corner)
+    // the outermost layer of what faces out; `skip`: points left out (arms); `spots`: what each reach came from
+    Shell(const std::vector<V3>& v, const std::vector<std::uint32_t>& ix, float mid_z, float from, float to, const std::vector<char>* skip = nullptr, std::vector<Spot>* spots = nullptr)
         : mid(mid_z), low(from), levels(std::max(1, static_cast<int>(std::ceil((to - from) / step)))) {
         r.assign(static_cast<std::size_t>(levels * turns), 0.f);
+        if (spots) spots->assign(r.size(), {});
         for (std::size_t t = 0; t + 2 < ix.size(); t += 3) {
             const V3 &a = v[ix[t]], &b = v[ix[t + 1]], &c = v[ix[t + 2]];
             if (std::max({a[1], b[1], c[1]}) < from || std::min({a[1], b[1], c[1]}) > to) continue;
@@ -2546,8 +2549,10 @@ struct Shell {
                     const int l = static_cast<int>(std::floor((p[1] - low) / step));
                     if (l < 0 || l >= levels) continue;
                     const float reach = std::hypot(p[0], p[2] - mid);
-                    auto& slot = at(turn(p), l);
-                    if (slot <= 0.f || (nearest ? reach < slot : reach > slot)) slot = reach;
+                    const auto cell = static_cast<std::size_t>(l * turns + turn(p));
+                    if (reach <= r[cell]) continue;
+                    r[cell] = reach;
+                    if (spots) (*spots)[cell] = {static_cast<std::uint32_t>(t), static_cast<float>(i) / static_cast<float>(k), static_cast<float>(j) / static_cast<float>(k)};
                 }
         }
         for (int a = 0; a < turns; ++a) {
@@ -2562,6 +2567,22 @@ struct Shell {
         }
     }
     float height(int a) const { return low + step * static_cast<float>(top[static_cast<std::size_t>((a + turns) % turns)] + 1); } // of its upper edge there
+    // evened out (each spot the mean of the least round it: never past what is there), so what is fitted to it runs smooth
+    void even_out() {
+        auto least_of = r, mean_of = r;
+        const auto pass = [&](const std::vector<float>& from, std::vector<float>& to, bool mean) {
+            for (int l = 0; l < levels; ++l)
+                for (int a = 0; a < turns; ++a) {
+                    float x = 0.f, n = 0.f;
+                    for (int d = -2; d <= 2; ++d)
+                        if (const float y = from[static_cast<std::size_t>(l * turns + (a + d + turns) % turns)]; y > 0.f) x = mean ? x + y : (n == 0.f ? y : std::min(x, y)), n += 1.f;
+                    if (at(a, l) > 0.f) to[static_cast<std::size_t>(l * turns + a)] = mean ? x / n : x;
+                }
+        };
+        pass(r, least_of, false);
+        pass(least_of, mean_of, true);
+        r = std::move(mean_of);
+    }
     // the least it reaches round that spot (3 directions x 3 heights), 0: nothing there
     float least(int a, int l) const {
         float out = 0.f;
@@ -2580,19 +2601,24 @@ std::array<float, 2> waist_of(const CasPartGeometry& pants) {
         if (v.position[1] > high - 0.10f) z0 = std::min(z0, v.position[2]), z1 = std::max(z1, v.position[2]);
     return {0.5f * (z0 + z1), high};
 }
-// A new point half way between two of a part's points (every array of the part grows by one)
-std::uint32_t half_way(CasPartGeometry& g, std::uint32_t i, std::uint32_t j) {
+// A new point between three of a part's points, by their shares (every array of the part grows by one)
+std::uint32_t between(CasPartGeometry& g, const std::array<std::uint32_t, 3>& from, const std::array<float, 3>& share) {
     auto& m = g.model;
-    auto v = m.vertices[i];
-    const auto w = m.vertices[j];
-    const auto mean = [](float* a, const float* b, int n) { for (int k = 0; k < n; ++k) a[k] = 0.5f * (a[k] + b[k]); };
-    mean(v.position, w.position, 3);
-    mean(v.uv, w.uv, 2);
-    mean(v.lightmap_uv, w.lightmap_uv, 2);
-    float bz[2]; // (the wire frame: the tangent in `normal`, the binormal in `decal_uv` and the last four bytes)
-    std::memcpy(&bz[0], v.tangent_frame, sizeof(float));
-    std::memcpy(&bz[1], w.tangent_frame, sizeof(float));
-    V3 t{v.normal[0] + w.normal[0], v.normal[1] + w.normal[1], v.normal[2] + w.normal[2]}, b{v.decal_uv[0] + w.decal_uv[0], v.decal_uv[1] + w.decal_uv[1], bz[0] + bz[1]};
+    const auto mean = [&](const auto& of, int n, float* out) {
+        for (int k = 0; k < n; ++k) { out[k] = 0.f; for (std::size_t f = 0; f < 3; ++f) out[k] += share[f] * of(from[f])[k]; }
+    };
+    auto v = m.vertices[from[0]];
+    mean([&](std::uint32_t i) { return m.vertices[i].position; }, 3, v.position);
+    mean([&](std::uint32_t i) { return m.vertices[i].uv; }, 2, v.uv);
+    mean([&](std::uint32_t i) { return m.vertices[i].lightmap_uv; }, 2, v.lightmap_uv);
+    V3 t{}, b{}; // (the wire frame: the tangent in `normal`, the binormal in `decal_uv` and the last four bytes)
+    for (std::size_t f = 0; f < 3; ++f) {
+        const auto& x = m.vertices[from[f]];
+        float bz;
+        std::memcpy(&bz, x.tangent_frame, sizeof bz);
+        t = add(t, mul(V3{x.normal[0], x.normal[1], x.normal[2]}, share[f]));
+        b = add(b, mul(V3{x.decal_uv[0], x.decal_uv[1], bz}, share[f]));
+    }
     for (auto* x : {&t, &b}) if (const float n = std::sqrt(dot(*x, *x)); n > 1e-6f) *x = mul(*x, 1.f / n);
     for (std::size_t k = 0; k < 3; ++k) v.normal[k] = t[k];
     v.decal_uv[0] = b[0];
@@ -2600,15 +2626,15 @@ std::uint32_t half_way(CasPartGeometry& g, std::uint32_t i, std::uint32_t j) {
     std::memcpy(v.tangent_frame, &b[2], sizeof(float));
     m.vertices.push_back(v);
     if (auto& s = m.skin; s && s->joints.size() + 1 == m.vertices.size() && s->weights.size() + 1 == m.vertices.size()) {
-        std::array<std::pair<float, std::uint8_t>, 8> mix{};
+        std::array<std::pair<float, std::uint8_t>, 12> mix{};
         std::size_t n = 0;
-        for (const auto from : {i, j})
+        for (std::size_t f = 0; f < 3; ++f)
             for (std::size_t k = 0; k < 4; ++k) {
-                const float x = 0.5f * s->weights[from][k];
+                const float x = share[f] * s->weights[from[f]][k];
                 if (x <= 0.f) continue;
-                const auto joint = s->joints[from][k];
-                const auto had = std::find_if(mix.begin(), mix.begin() + static_cast<std::ptrdiff_t>(n), [&](const auto& y) { return y.second == joint; });
-                if (had != mix.begin() + static_cast<std::ptrdiff_t>(n)) had->first += x;
+                const auto joint = s->joints[from[f]][k];
+                const auto end = mix.begin() + static_cast<std::ptrdiff_t>(n);
+                if (const auto had = std::find_if(mix.begin(), end, [&](const auto& y) { return y.second == joint; }); had != end) had->first += x;
                 else mix[n++] = {x, joint};
             }
         std::sort(mix.begin(), mix.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
@@ -2619,17 +2645,17 @@ std::uint32_t half_way(CasPartGeometry& g, std::uint32_t i, std::uint32_t j) {
         s->joints.push_back(joints);
         s->weights.push_back(weights);
     }
-    for (auto& t2 : g.morphs)
-        if (t2.position.size() + 1 == m.vertices.size()) {
-            auto d = t2.position[i];
-            mean(d.data(), t2.position[j].data(), 3);
-            t2.position.push_back(d);
+    for (auto& target : g.morphs)
+        if (target.position.size() + 1 == m.vertices.size()) {
+            std::array<float, 3> d{};
+            mean([&](std::uint32_t i) { return target.position[i].data(); }, 3, d.data());
+            target.position.push_back(d);
         }
     if (g.coord_index.size() + 1 == m.vertices.size()) g.coord_index.push_back(-1);
     if (g.authored_normal.size() + 1 == m.vertices.size()) {
-        auto n = g.authored_normal[i];
-        mean(n.data(), g.authored_normal[j].data(), 3);
-        g.authored_normal.push_back(n);
+        std::array<float, 3> d{};
+        mean([&](std::uint32_t i) { return g.authored_normal[i].data(); }, 3, d.data());
+        g.authored_normal.push_back(d);
     }
     return static_cast<std::uint32_t>(m.vertices.size() - 1);
 }
@@ -2664,17 +2690,65 @@ void correct_end(CasPartGeometry& g, const std::vector<V3>& base, const std::vec
     }
     if (any) g.morphs.push_back(std::move(t));
 }
+// A part's lower open edge (edges of one triangle, by position, the part above them) lengthened straight down in rings, each point to the
+// height `to` gives for it (nullopt: left as it is), its picture mirrored at the edge
+template <typename To> void lengthen(CasPartGeometry& g, const To& to) {
+    auto& m = g.model;
+    std::map<std::array<int, 3>, std::uint32_t> places;
+    std::vector<std::uint32_t> place(m.vertices.size());
+    for (std::uint32_t i = 0; i < place.size(); ++i) {
+        const auto& p = m.vertices[i].position;
+        place[i] = places.emplace(std::array<int, 3>{static_cast<int>(std::lround(p[0] * 2e4f)), static_cast<int>(std::lround(p[1] * 2e4f)), static_cast<int>(std::lround(p[2] * 2e4f))}, i).first->second;
+    }
+    std::map<std::pair<std::uint32_t, std::uint32_t>, int> uses;
+    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3)
+        for (std::size_t k = 0; k < 3; ++k) ++uses[std::minmax(place[m.indices[t + k]], place[m.indices[t + (k + 1) % 3]])];
+    const auto at = [&](std::uint32_t i) { return V3{m.vertices[i].position[0], m.vertices[i].position[1], m.vertices[i].position[2]}; };
+    struct Edge { std::uint32_t a, b, over; };
+    std::vector<Edge> rim;
+    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3)
+        for (std::size_t k = 0; k < 3; ++k) {
+            const auto a = m.indices[t + k], b = m.indices[t + (k + 1) % 3], c = m.indices[t + (k + 2) % 3];
+            if (uses[std::minmax(place[a], place[b])] == 1 && at(c)[1] > 0.5f * (at(a)[1] + at(b)[1]) && to(at(a)) && to(at(b))) rim.push_back({a, b, c});
+        }
+    constexpr int rings = 9;
+    std::map<std::uint32_t, std::vector<std::uint32_t>> strands; // under each point of the edge, from it down
+    const auto strand = [&](std::uint32_t i, std::uint32_t over) -> const std::vector<std::uint32_t>& {
+        auto& s = strands[i];
+        if (!s.empty()) return s;
+        s.push_back(i);
+        const auto start = m.vertices[i], up = m.vertices[over];
+        const float rise = std::max(0.004f, up.position[1] - start.position[1]), end = *to(at(i));
+        for (int k = 1; k <= rings; ++k) {
+            const float down = (start.position[1] - end) * static_cast<float>(k) / static_cast<float>(rings), back = std::min(down / rise, 3.f);
+            const auto n = between(g, {i, i, i}, {1.f, 0.f, 0.f});
+            auto& v = m.vertices[n];
+            v.position[1] = start.position[1] - down;
+            for (int c = 0; c < 2; ++c) {
+                v.uv[c] = start.uv[c] + (up.uv[c] - start.uv[c]) * back;
+                v.lightmap_uv[c] = start.lightmap_uv[c] + (up.lightmap_uv[c] - start.lightmap_uv[c]) * back;
+            }
+            s.push_back(n);
+        }
+        return s;
+    };
+    for (const auto& e : rim) {
+        const auto a = strand(e.a, e.over), b = strand(e.b, e.over);
+        for (std::size_t k = 0; k + 1 < a.size(); ++k) m.indices.insert(m.indices.end(), {b[k], a[k], a[k + 1], b[k], a[k + 1], b[k + 1]});
+    }
+}
 } // namespace
 
 std::size_t tuck_torso(CasPartGeometry& torso, const CasPartGeometry& pants) {
-    constexpr float room = 0.0035f, ease = 0.025f, depth = 0.05f, fine = 0.013f, wide = 0.24f;
+    constexpr float room = 0.0035f, ease = 0.025f, depth = 0.08f, fine = 0.013f, wide = 0.24f;
     if (torso.model.vertices.empty() || pants.model.vertices.empty()) return 0;
     const auto [mid, high] = waist_of(pants);
     const float low = high - 0.20f;
     const auto pants_at = positions_of(pants);
     const auto& pants_ix = pants.model.indices;
-    const Shell waist(pants_at, pants_ix, mid, low, high + 0.004f, false);
+    Shell waist(pants_at, pants_ix, mid, low, high + 0.004f);
     if (std::none_of(waist.top.begin(), waist.top.end(), [](int l) { return l >= 0; })) return 0;
+    waist.even_out();
     auto& m = torso.model;
     const auto near_body = [&](const SkateVertex& v) { return std::hypot(v.position[0], v.position[2] - mid) < wide; };
     // its long edges near the waist split (one rule for both sides of an edge and of a texture seam: no crack opens)
@@ -2689,7 +2763,7 @@ std::size_t tuck_torso(CasPartGeometry& torso, const CasPartGeometry& pants) {
             if (std::min(a.position[1], b.position[1]) > high + ease || dot(d, d) <= fine * fine || !near_body(a) || !near_body(b)) return std::nullopt;
             const auto key = std::minmax(i, j);
             if (const auto it = halves.find(key); it != halves.end()) return it->second;
-            const auto v = half_way(torso, key.first, key.second);
+            const auto v = between(torso, {key.first, key.second, key.first}, {0.5f, 0.5f, 0.f});
             halves.emplace(key, v);
             return v;
         };
@@ -2708,54 +2782,12 @@ std::size_t tuck_torso(CasPartGeometry& torso, const CasPartGeometry& pants) {
         m.indices = std::move(out);
         if (done) break;
     }
-    // its lower edge (edges of one triangle, by position) lengthened down into the trousers, the skin's picture mirrored at the edge
-    {
-        std::map<std::array<int, 3>, std::uint32_t> places;
-        std::vector<std::uint32_t> place(m.vertices.size());
-        for (std::uint32_t i = 0; i < place.size(); ++i) {
-            const auto& p = m.vertices[i].position;
-            place[i] = places.emplace(std::array<int, 3>{static_cast<int>(std::lround(p[0] * 2e4f)), static_cast<int>(std::lround(p[1] * 2e4f)), static_cast<int>(std::lround(p[2] * 2e4f))}, i).first->second;
-        }
-        std::map<std::pair<std::uint32_t, std::uint32_t>, int> uses;
-        for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3)
-            for (std::size_t k = 0; k < 3; ++k) ++uses[std::minmax(place[m.indices[t + k]], place[m.indices[t + (k + 1) % 3]])];
-        struct Edge { std::uint32_t a, b, over; };
-        std::vector<Edge> rim;
-        for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3)
-            for (std::size_t k = 0; k < 3; ++k) {
-                const auto a = m.indices[t + k], b = m.indices[t + (k + 1) % 3], c = m.indices[t + (k + 2) % 3];
-                const auto &va = m.vertices[a], &vb = m.vertices[b];
-                if (uses[std::minmax(place[a], place[b])] != 1 || !near_body(va) || !near_body(vb) || std::max(va.position[1], vb.position[1]) > high + 0.10f) continue;
-                if (m.vertices[c].position[1] > 0.5f * (va.position[1] + vb.position[1])) rim.push_back({a, b, c}); // (the torso above it)
-            }
-        std::map<std::uint32_t, std::vector<std::uint32_t>> strands; // under each point of the edge, from it down
-        constexpr int rings = 6;
-        const auto strand = [&](std::uint32_t i, std::uint32_t over) -> const std::vector<std::uint32_t>& {
-            auto& s = strands[i];
-            if (!s.empty()) return s;
-            s.push_back(i);
-            const auto start = m.vertices[i], up = m.vertices[over];
-            const float rise = std::max(0.004f, up.position[1] - start.position[1]);
-            const int a = waist.turn({start.position[0], start.position[1], start.position[2]});
-            const float to = std::min(start.position[1], waist.top[static_cast<std::size_t>(a)] >= 0 ? waist.height(a) : start.position[1]) - depth;
-            for (int k = 1; k <= rings; ++k) {
-                const float down = (start.position[1] - to) * static_cast<float>(k) / static_cast<float>(rings);
-                const auto n = half_way(torso, i, i);
-                auto& v = m.vertices[n];
-                v.position[1] = start.position[1] - down;
-                for (int c = 0; c < 2; ++c) {
-                    v.uv[c] = start.uv[c] + (up.uv[c] - start.uv[c]) * std::min(down / rise, 3.f);
-                    v.lightmap_uv[c] = start.lightmap_uv[c] + (up.lightmap_uv[c] - start.lightmap_uv[c]) * std::min(down / rise, 3.f);
-                }
-                s.push_back(n);
-            }
-            return s;
-        };
-        for (const auto& e : rim) {
-            const auto a = strand(e.a, e.over), b = strand(e.b, e.over);
-            for (std::size_t k = 0; k + 1 < a.size(); ++k) m.indices.insert(m.indices.end(), {b[k], a[k], a[k + 1], b[k], a[k + 1], b[k + 1]});
-        }
-    }
+    // its lower edge lengthened down into the trousers
+    lengthen(torso, [&](const V3& p) -> std::optional<float> {
+        if (std::hypot(p[0], p[2] - mid) >= wide || p[1] > high + 0.10f) return std::nullopt;
+        const int a = waist.turn(p);
+        return std::min(p[1], waist.top[static_cast<std::size_t>(a)] >= 0 ? waist.height(a) : p[1]) - depth;
+    });
     // kept inside the trousers: under their upper edge `room` inside them, above it easing back to its own shape
     const auto arm = arm_points(torso);
     const auto tucked = [&](std::vector<V3> at, const Shell& in) {
@@ -2780,7 +2812,9 @@ std::size_t tuck_torso(CasPartGeometry& torso, const CasPartGeometry& pants) {
     const auto at = positions_of(torso);
     const auto base = tucked(at, waist);
     const auto fat = shape_offsets(torso, true), thin = shape_offsets(torso, false);
-    const Shell fat_waist(offset(pants_at, shape_offsets(pants, true)), pants_ix, mid, low, high + 0.03f, false), thin_waist(offset(pants_at, shape_offsets(pants, false)), pants_ix, mid, low, high + 0.03f, false);
+    Shell fat_waist(offset(pants_at, shape_offsets(pants, true)), pants_ix, mid, low, high + 0.03f), thin_waist(offset(pants_at, shape_offsets(pants, false)), pants_ix, mid, low, high + 0.03f);
+    fat_waist.even_out();
+    thin_waist.even_out();
     const auto fat_end = tucked(offset(at, fat), fat_waist), thin_end = tucked(offset(at, thin), thin_waist);
     for (std::size_t i = 0; i < base.size(); ++i) for (std::size_t k = 0; k < 3; ++k) m.vertices[i].position[k] = base[i][k];
     correct_end(torso, base, fat_end, fat, "fat_fit");
@@ -2795,12 +2829,109 @@ std::size_t tuck_torso(CasPartGeometry& torso, const CasPartGeometry& pants) {
     return m.vertices.size() - before;
 }
 
+std::size_t close_hem(CasPartGeometry& top, const CasPartGeometry& pants) {
+    constexpr float room = 0.004f, depth = 0.05f, overlap = 0.008f, most = 0.10f;
+    if (top.model.vertices.empty() || pants.model.vertices.empty()) return 0;
+    const auto [mid, high] = waist_of(pants);
+    const float low = high - 0.16f;
+    Shell waist(positions_of(pants), pants.model.indices, mid, low, high + 0.004f);
+    waist.even_out();
+    const auto arm = arm_points(top);
+    std::vector<Shell::Spot> spots;
+    const Shell cover(positions_of(top), top.model.indices, mid, low, high + 0.24f, &arm, &spots);
+    std::array<int, Shell::turns> hem{};
+    std::array<char, Shell::turns> open{};
+    for (int a = 0; a < Shell::turns; ++a) {
+        auto& h = hem[static_cast<std::size_t>(a)] = -1;
+        for (int l = 0; l < cover.levels && h < 0; ++l) if (spots[static_cast<std::size_t>(l * Shell::turns + a)].triangle != Shell::none) h = l;
+        if (h < 0 || waist.top[static_cast<std::size_t>(a)] < 0) continue;
+        const float over = low + Shell::step * static_cast<float>(h) - waist.height(a);
+        open[static_cast<std::size_t>(a)] = over > -overlap && over < most;
+    }
+    if (std::none_of(open.begin(), open.end(), [](char x) { return x; })) return 0;
+    // a strip of its own, taken from the cloth over the hem as a mirror shows it, from just inside the hem over the waistband's edge down into it
+    CasPartGeometry strip = top;
+    auto& m = strip.model;
+    m.indices.clear();
+    const std::size_t first = m.vertices.size();
+    constexpr int rings = 8;
+    std::array<std::uint32_t, Shell::turns> column{};
+    std::array<char, Shell::turns> made{};
+    for (int a = 0; a < Shell::turns; ++a) {
+        const auto near_open = [&](int d) { return open[static_cast<std::size_t>((a + d + Shell::turns) % Shell::turns)] != 0; };
+        const int h = hem[static_cast<std::size_t>(a)];
+        if (h < 0 || waist.top[static_cast<std::size_t>(a)] < 0 || !(near_open(-1) || near_open(0) || near_open(1))) continue;
+        made[static_cast<std::size_t>(a)] = 1;
+        column[static_cast<std::size_t>(a)] = static_cast<std::uint32_t>(m.vertices.size());
+        const float from = low + Shell::step * (static_cast<float>(h) + 1.5f), edge = waist.height(a), to = std::min(from, edge) - depth;
+        const float start = cover.at(a, h) - 0.0015f, w = (static_cast<float>(a) + 0.5f) / static_cast<float>(Shell::turns) * 6.2831853f;
+        for (int k = 0; k <= rings; ++k) {
+            const float y = from + (to - from) * static_cast<float>(k) / static_cast<float>(rings);
+            int l = h + static_cast<int>((from - y) / Shell::step);
+            while (l > h && (l >= cover.levels || spots[static_cast<std::size_t>(l * Shell::turns + a)].triangle == Shell::none)) --l;
+            const auto& spot = spots[static_cast<std::size_t>(l * Shell::turns + a)];
+            const auto n = between(strip, {top.model.indices[spot.triangle], top.model.indices[spot.triangle + 1], top.model.indices[spot.triangle + 2]}, {1.f - spot.b - spot.c, spot.b, spot.c});
+            const float inside = waist.least(a, std::clamp(static_cast<int>((y - low) / Shell::step), 0, waist.top[static_cast<std::size_t>(a)])) - room;
+            const float reach = y <= edge || from <= edge ? std::min(start, inside) : std::min(start, inside + (start - inside) * (y - edge) / (from - edge));
+            auto& p = m.vertices[n].position;
+            p[0] = std::sin(w) * reach;
+            p[1] = y;
+            p[2] = mid + std::cos(w) * reach;
+        }
+    }
+    for (int a = 0; a < Shell::turns; ++a) {
+        const int b = (a + 1) % Shell::turns;
+        if (!made[static_cast<std::size_t>(a)] || !made[static_cast<std::size_t>(b)]) continue;
+        for (int k = 0; k < rings; ++k) {
+            const auto x = column[static_cast<std::size_t>(a)] + static_cast<std::uint32_t>(k), y = column[static_cast<std::size_t>(b)] + static_cast<std::uint32_t>(k);
+            m.indices.insert(m.indices.end(), {x, x + 1, y, y, x + 1, y + 1}); // (a to b runs to the skater's left at the front: facing out)
+        }
+    }
+    // its lower end moves with the trousers, the top's own points stay as they are
+    auto moved = strip;
+    const std::array<const CasPartGeometry*, 1> body{&pants};
+    transfer_skin_weights(moved, body, 0.010f, 0.035f);
+    if (m.skin && moved.model.skin) {
+        for (std::size_t i = 0; i < first; ++i) moved.model.skin->joints[i] = m.skin->joints[i], moved.model.skin->weights[i] = m.skin->weights[i]; // (the table only grew at its end)
+        m.skin = moved.model.skin;
+    }
+    m.indices.insert(m.indices.begin(), top.model.indices.begin(), top.model.indices.end());
+    top = std::move(strip);
+    return top.model.vertices.size() - first;
+}
+
+std::size_t waist_weights(CasPartGeometry& pants, const CasPartGeometry& reference) {
+    if (!pants.model.skin || pants.model.skin->weights.size() != pants.model.vertices.size()) return 0;
+    const float high = waist_of(pants)[1];
+    auto as = pants;
+    const std::array<const CasPartGeometry*, 1> body{&reference};
+    transfer_skin_weights(as, body, 0.08f, 0.14f);
+    auto &own = *pants.model.skin, &theirs = *as.model.skin; // (its joint table is the trousers' own, longer at its end)
+    std::size_t changed = 0;
+    for (std::size_t i = 0; i < own.weights.size(); ++i) {
+        const float t = std::clamp((pants.model.vertices[i].position[1] - (high - 0.24f)) / 0.12f, 0.f, 1.f), share = t * t * (3.f - 2.f * t);
+        if (share <= 0.f) { theirs.joints[i] = own.joints[i], theirs.weights[i] = own.weights[i]; continue; }
+        std::map<std::uint8_t, float> mix;
+        for (std::size_t k = 0; k < 4; ++k) mix[own.joints[i][k]] += (1.f - share) * own.weights[i][k], mix[theirs.joints[i][k]] += share * theirs.weights[i][k];
+        std::vector<std::pair<float, std::uint8_t>> most;
+        for (const auto& [j, w] : mix) if (w > 0.f) most.push_back({w, j});
+        std::sort(most.begin(), most.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        most.resize(4);
+        const float sum = most[0].first + most[1].first + most[2].first + most[3].first;
+        if (sum <= 0.f) continue;
+        for (std::size_t k = 0; k < 4; ++k) theirs.joints[i][k] = most[k].second, theirs.weights[i][k] = most[k].first / sum;
+        ++changed;
+    }
+    pants.model.skin = std::move(as.model.skin);
+    return changed;
+}
+
 std::size_t line_waist(CasPartGeometry& pants, float depth) {
     auto& m = pants.model;
     if (m.vertices.empty()) return 0;
     const auto [mid, high] = waist_of(pants);
     const auto at = positions_of(pants);
-    const Shell waist(at, m.indices, mid, high - 0.20f, high + 0.004f, false);
+    const Shell waist(at, m.indices, mid, high - 0.20f, high + 0.004f);
     const auto inside = [&](std::uint32_t i) { // (of each direction's own upper edge: many slant)
         const int a = waist.turn(at[i]);
         return waist.top[static_cast<std::size_t>(a)] >= 0 && at[i][1] > waist.height(a) - depth;
@@ -2809,7 +2940,7 @@ std::size_t line_waist(CasPartGeometry& pants, float depth) {
     const auto copy = [&](std::uint32_t i) {
         const auto [it, fresh] = copies.emplace(i, 0);
         if (fresh) {
-            it->second = half_way(pants, i, i);
+            it->second = between(pants, {i, i, i}, {1.f, 0.f, 0.f});
             auto& v = m.vertices[it->second];
             for (float& x : v.normal) x = -x; // (its normal is tangent x binormal)
             if (pants.coord_index.size() == m.vertices.size()) pants.coord_index.back() = pants.coord_index[i]; // it moves with the same bit of cloth
@@ -2820,31 +2951,34 @@ std::size_t line_waist(CasPartGeometry& pants, float depth) {
     const std::size_t count = m.indices.size();
     for (std::size_t t = 0; t + 2 < count; t += 3) {
         const auto a = m.indices[t], b = m.indices[t + 1], c = m.indices[t + 2];
-        if (inside(a) && inside(b) && inside(c)) { const std::array<std::uint32_t, 3> back{copy(a), copy(c), copy(b)}; m.indices.insert(m.indices.end(), back.begin(), back.end()); }
+        if (inside(a) || inside(b) || inside(c)) { const std::array<std::uint32_t, 3> back{copy(a), copy(c), copy(b)}; m.indices.insert(m.indices.end(), back.begin(), back.end()); }
     }
     return (m.indices.size() - count) / 3;
 }
 
 std::size_t press_under(CasPartGeometry& part, std::span<const CasPartGeometry* const> tops, float room) {
-    constexpr float ease = 0.06f, most = 0.08f;
+    constexpr float most = 0.08f;
     auto& m = part.model;
     if (m.vertices.empty()) return 0;
     const auto [mid, high] = waist_of(part);
     const float low = high - 0.34f;
-    // what is worn over it as one mesh, at the base shape and both ends of Body Shape
-    std::vector<V3> over, over_fat, over_thin;
-    std::vector<std::uint32_t> over_ix;
-    std::vector<char> arm;
+    const auto offset = [](std::vector<V3> p, const std::vector<V3>& by) { for (std::size_t i = 0; i < p.size(); ++i) p[i] = add(p[i], by[i]); return p; };
+    // what is worn over it, at the base shape (0) and at each end of Body Shape (1 fat, 2 thin): each part's outside, the least of them
+    // (a jacket over an undershirt: under the undershirt where it hangs that low, else under the jacket)
+    std::array<std::optional<Shell>, 3> covers;
     for (const auto* top : tops) {
-        if (!top) continue;
-        const auto first = static_cast<std::uint32_t>(over.size());
-        const auto at = positions_of(*top), fat = shape_offsets(*top, true), thin = shape_offsets(*top, false);
-        for (std::size_t i = 0; i < at.size(); ++i) over.push_back(at[i]), over_fat.push_back(add(at[i], fat[i])), over_thin.push_back(add(at[i], thin[i]));
-        for (const auto i : top->model.indices) over_ix.push_back(first + i);
-        const auto a = arm_points(*top);
-        arm.insert(arm.end(), a.begin(), a.end());
+        if (!top || top->model.indices.empty()) continue;
+        const auto at = positions_of(*top);
+        const auto arm = arm_points(*top);
+        for (std::size_t end = 0; end < 3; ++end) {
+            Shell one(end ? offset(at, shape_offsets(*top, end == 1)) : at, top->model.indices, mid, low, high + 0.04f, &arm);
+            auto& all = covers[end];
+            if (!all) { all = std::move(one); continue; }
+            for (std::size_t i = 0; i < one.r.size(); ++i)
+                if (one.r[i] > 0.f) all->r[i] = all->r[i] > 0.f ? std::min(all->r[i], one.r[i]) : one.r[i];
+        }
     }
-    if (over_ix.empty()) return 0;
+    if (!covers[0]) return 0;
     // points at one place (texture seams) move as one
     std::vector<std::uint32_t> place(m.vertices.size());
     {
@@ -2855,8 +2989,7 @@ std::size_t press_under(CasPartGeometry& part, std::span<const CasPartGeometry* 
         }
     }
     std::size_t moved = 0;
-    const auto pressed = [&](std::vector<V3> at, const std::vector<V3>& worn, bool count) {
-        const Shell cover(worn, over_ix, mid, low, high + 0.04f, true, &arm);
+    const auto pressed = [&](std::vector<V3> at, const Shell& cover, bool count) {
         std::vector<float> in(at.size(), 0.f); // how far each point goes in
         std::array<int, Shell::turns> hem{}; // the lowest covered height by direction, -1: open there
         for (int a = 0; a < Shell::turns; ++a) {
@@ -2892,26 +3025,24 @@ std::size_t press_under(CasPartGeometry& part, std::span<const CasPartGeometry* 
             for (std::size_t i = 0; i < at.size(); ++i) more[place[i]] = std::max(more[place[i]], more[i]);
             for (std::size_t i = 0; i < at.size(); ++i) in[i] = std::min(most, in[i] + more[place[i]]);
         }
-        // under the hem it eases out again: each direction's press near its hem, carried down
-        std::array<float, Shell::turns> at_hem{};
+        // Round the hem all points go in alike and below it they ease out over a long slope, so no point stands out and no shelf shows (user
+        // 2026-12-25: "i dont want the pants to spike out by the waist"): each direction's most press near its hem, widened and evened
+        // out round the body (never less than any point needs)
+        std::array<float, Shell::turns> most_at{}, wide{}, even{};
         for (std::size_t i = 0; i < at.size(); ++i) {
-            if (in[i] <= 0.f) continue;
-            const int a = cover.turn(at[i]), h = hem[static_cast<std::size_t>(a)];
-            if (h >= 0 && std::abs(at[i][1] - (low + Shell::step * static_cast<float>(h))) < 0.05f)
-                for (int d = -3; d <= 3; ++d) { auto& x = at_hem[static_cast<std::size_t>((a + d + Shell::turns) % Shell::turns)]; x = std::max(x, in[i]); }
+            const auto a = static_cast<std::size_t>(cover.turn(at[i]));
+            if (in[i] > 0.f && hem[a] >= 0 && std::abs(at[i][1] - (low + Shell::step * static_cast<float>(hem[a]))) < 0.06f) most_at[a] = std::max(most_at[a], in[i]);
         }
-        auto soft = at_hem;
-        for (int a = 0; a < Shell::turns; ++a) {
-            float sum = 0.f;
-            for (int d = -4; d <= 4; ++d) sum += at_hem[static_cast<std::size_t>((a + d + Shell::turns) % Shell::turns)];
-            soft[static_cast<std::size_t>(a)] = sum / 9.f;
-        }
+        const auto round = [](int a) { return static_cast<std::size_t>((a + Shell::turns) % Shell::turns); };
+        constexpr int reach_round = 7;
+        for (int a = 0; a < Shell::turns; ++a) for (int d = -reach_round; d <= reach_round; ++d) wide[round(a)] = std::max(wide[round(a)], most_at[round(a + d)]);
+        for (int a = 0; a < Shell::turns; ++a) for (int d = -reach_round; d <= reach_round; ++d) even[round(a)] += wide[round(a + d)] / static_cast<float>(2 * reach_round + 1);
         for (std::size_t i = 0; i < at.size(); ++i) {
-            const int a = cover.turn(at[i]), h = hem[static_cast<std::size_t>(a)];
-            if (h >= 0) {
-                const float under = low + Shell::step * static_cast<float>(h) - at[i][1];
-                if (under > 0.f && under < ease) { const float t = 1.f - under / ease; in[i] = std::max(in[i], soft[static_cast<std::size_t>(a)] * t * t * (3.f - 2.f * t)); }
-            }
+            const auto a = static_cast<std::size_t>(cover.turn(at[i]));
+            if (hem[a] < 0 || even[a] <= 0.f) continue;
+            const float under = low + Shell::step * static_cast<float>(hem[a]) - at[i][1], ease = std::clamp(even[a] * 5.f, 0.06f, 0.30f);
+            const float t = std::clamp(1.f - std::max(0.f, under) / ease, 0.f, 1.f) * std::clamp((0.10f + under) / 0.04f, 0.f, 1.f); // (from 6 cm over the hem down)
+            in[i] = std::max(in[i], even[a] * t * t * (3.f - 2.f * t));
         }
         for (std::size_t i = 0; i < at.size(); ++i) in[place[i]] = std::max(in[place[i]], in[i]);
         for (std::size_t i = 0; i < at.size(); ++i) {
@@ -2925,9 +3056,8 @@ std::size_t press_under(CasPartGeometry& part, std::span<const CasPartGeometry* 
     };
     const auto at = positions_of(part);
     const auto fat = shape_offsets(part, true), thin = shape_offsets(part, false);
-    const auto offset = [](std::vector<V3> p, const std::vector<V3>& by) { for (std::size_t i = 0; i < p.size(); ++i) p[i] = add(p[i], by[i]); return p; };
-    const auto base = pressed(at, over, true);
-    const auto fat_end = pressed(offset(at, fat), over_fat, false), thin_end = pressed(offset(at, thin), over_thin, false);
+    const auto base = pressed(at, *covers[0], true);
+    const auto fat_end = pressed(offset(at, fat), *covers[1], false), thin_end = pressed(offset(at, thin), *covers[2], false);
     for (std::size_t i = 0; i < base.size(); ++i) for (std::size_t k = 0; k < 3; ++k) m.vertices[i].position[k] = base[i][k];
     correct_end(part, base, fat_end, fat, "fat_press");
     correct_end(part, base, thin_end, thin, "thin_press");

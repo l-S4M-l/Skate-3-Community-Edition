@@ -1235,7 +1235,8 @@ constexpr int custom_cosmetics_build_version = 4;
 // night, the fit's check from the body's side (an arm between a sleeve's points) and a Skate 2 top brought from Skate 2's body onto
 // Skate 3's first (retarget_garment: its women's shoulders). 5: same night, the fit no longer pushes points past the rim of an open
 // body piece (on_open_edge: the women's pointy shoulders). 6: 2026-12-24, Skate 2's / Skate 1's marquee items as fitted.
-constexpr int foreign_cosmetics_build_version = 6;
+// 7: 2026-12-25, their trousers' waists (tuck_torso, close_hem, line_waist, press_under).
+constexpr int foreign_cosmetics_build_version = 7;
 bool is_foreign_item(std::uint64_t id) { return foreign_model_source(id) != CosmeticSource::skate3; }
 // ==== full characters ==== the rules that build a character's skater (full_character.cpp): a change rebuilds the saved skaters
 constexpr int full_character_build_version = 1;
