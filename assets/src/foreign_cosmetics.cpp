@@ -2902,7 +2902,7 @@ std::size_t close_hem(CasPartGeometry& top, const CasPartGeometry& pants) {
             if (i < first) continue;
             const float reach = std::hypot(p[0], p[2] - mid);
             const int a = in.turn(p), t = in.top[static_cast<std::size_t>(a)];
-            if (t < 0 || p[1] >= in.height(a) || reach < 0.01f) continue;
+            if (t < 0 || reach < 0.01f || (p[1] >= in.height(a) && at[i][1] >= waist.height(waist.turn(at[i])))) continue; // (over the edge at both shapes; at one only, it is under it half way)
             const float to = in.least(a, std::clamp(static_cast<int>((p[1] - low) / Shell::step), 0, t)) - room;
             p[0] *= to / reach;
             p[2] = mid + (p[2] - mid) * to / reach;
@@ -2957,37 +2957,102 @@ std::size_t line_waist(CasPartGeometry& pants) {
 }
 
 std::size_t belt_on(CasPartGeometry& belt, const CasPartGeometry& pants) {
-    constexpr float room = 0.0015f, most = 0.05f;
+    constexpr float room = 0.0015f, most = 0.05f, under_edge = 0.005f, as_made = 0.010f;
     auto& m = belt.model;
-    if (m.vertices.empty() || pants.model.indices.empty()) return 0;
+    const auto& ix = pants.model.indices;
+    if (m.vertices.empty() || ix.empty()) return 0;
     const auto [mid, high] = waist_of(pants);
-    const float low = high - 0.20f;
+    const float low = high - 0.30f;
+    const auto round = [](int a) { return static_cast<std::size_t>((a + Shell::turns) % Shell::turns); };
     const auto offset = [](std::vector<V3> p, const std::vector<V3>& by) { for (std::size_t i = 0; i < p.size(); ++i) p[i] = add(p[i], by[i]); return p; };
-    const auto pants_at = positions_of(pants);
-    std::size_t moved = 0;
-    const auto on = [&](std::vector<V3> at, const std::vector<V3>& worn) {
-        Shell waist(worn, pants.model.indices, mid, low, high + 0.03f);
-        waist.even_out(); // (without the belt loops, which it runs through)
-        std::array<float, Shell::turns> need{}, wide{}, push{};
-        for (const auto& p : at) {
-            const auto a = static_cast<std::size_t>(waist.turn(p));
-            const int l = static_cast<int>(std::floor((p[1] - low) / Shell::step));
-            if (l < 0 || l > waist.top[a]) continue;
-            if (const float x = waist.at(static_cast<int>(a), l) + room - std::hypot(p[0], p[2] - mid); x > 0.f) need[a] = std::max(need[a], std::min(x, most));
+    using Ring = std::array<float, Shell::turns>;
+    const auto even = [&](const Ring& x) { // where it is not known (0) as beside it, then the middle one of nine, then their mean
+        auto full = x, middle = x, out = x;
+        if (std::none_of(x.begin(), x.end(), [](float y) { return y != 0.f; })) return x;
+        for (int a = 0; a < Shell::turns; ++a)
+            for (int d = 1; full[round(a)] == 0.f; ++d) full[round(a)] = x[round(a - d)] != 0.f ? x[round(a - d)] : x[round(a + d)];
+        for (int a = 0; a < Shell::turns; ++a) {
+            std::array<float, 9> near{};
+            for (int d = -4; d <= 4; ++d) near[static_cast<std::size_t>(d + 4)] = full[round(a + d)];
+            std::nth_element(near.begin(), near.begin() + 4, near.end());
+            middle[round(a)] = near[4];
         }
-        const auto round = [](int a) { return static_cast<std::size_t>((a + Shell::turns) % Shell::turns); };
-        for (int a = 0; a < Shell::turns; ++a) for (int d = -4; d <= 4; ++d) wide[round(a)] = std::max(wide[round(a)], need[round(a + d)]);
-        for (int a = 0; a < Shell::turns; ++a) for (int d = -4; d <= 4; ++d) push[round(a)] += wide[round(a + d)] / 9.f;
-        for (auto& p : at) {
-            const float x = push[static_cast<std::size_t>(waist.turn(p))], reach = std::hypot(p[0], p[2] - mid);
-            if (x < 0.0002f || reach < 0.01f) continue;
-            p[0] *= (reach + x) / reach;
-            p[2] = mid + (p[2] - mid) * (reach + x) / reach;
-            ++moved;
+        for (int a = 0; a < Shell::turns; ++a) {
+            out[round(a)] = 0.f;
+            for (int d = -4; d <= 4; ++d) out[round(a)] += middle[round(a + d)] / 9.f;
         }
-        return at;
+        return out;
     };
-    const auto at = positions_of(belt), fat = shape_offsets(belt, true), thin = shape_offsets(belt, false);
+    const auto pants_at = positions_of(pants);
+    // the waistband it belongs on: the trousers' upper edge without boxers that show over it (a piece of the mesh of its own, all round and
+    // short: on Skate 1's low jeans the belt sat on the boxers)
+    std::vector<std::uint32_t> piece(pants_at.size());
+    for (std::uint32_t i = 0; i < piece.size(); ++i) piece[i] = i;
+    const auto root = [&](std::uint32_t i) { while (piece[i] != i) i = piece[i] = piece[piece[i]]; return i; };
+    for (std::size_t t = 0; t + 2 < ix.size(); t += 3) piece[root(ix[t])] = root(ix[t + 1]), piece[root(ix[t + 1])] = root(ix[t + 2]);
+    struct Piece { float low = 1e9f, high = -1e9f; std::set<int> round; };
+    std::map<std::uint32_t, Piece> pieces;
+    for (const auto i : ix) {
+        auto& p = pieces[root(i)];
+        p.low = std::min(p.low, pants_at[i][1]);
+        p.high = std::max(p.high, pants_at[i][1]);
+        p.round.insert(static_cast<int>(std::floor((std::atan2(pants_at[i][0], pants_at[i][2] - mid) / 6.2831853f + 1.f) * 12.f)) % 12);
+    }
+    std::vector<std::uint32_t> cloth;
+    for (std::size_t t = 0; t + 2 < ix.size(); t += 3)
+        if (const auto& p = pieces[root(ix[t])]; !(p.high > high - 0.03f && p.low > high - 0.16f && p.round.size() >= 9)) cloth.insert(cloth.end(), {ix[t], ix[t + 1], ix[t + 2]});
+    Shell own(pants_at, cloth.empty() ? ix : cloth, mid, low, high + 0.03f);
+    own.even_out(); // (without the belt loops, which it runs through)
+    const auto at = positions_of(belt);
+    Ring edge{}, top{}, up{};
+    for (int a = 0; a < Shell::turns; ++a) if (own.top[round(a)] >= 0) edge[round(a)] = own.height(a);
+    for (const auto& p : at) { auto& t = top[static_cast<std::size_t>(own.turn(p))]; t = std::max(t, p[1]); }
+    edge = even(even(edge)); // (a calm line: not each dip of the cloth)
+    top = even(even(top));
+    for (int a = 0; a < Shell::turns; ++a) { // (a centimetre off is as it was made for its own jeans)
+        const float x = edge[round(a)] - under_edge - top[round(a)];
+        up[round(a)] = std::abs(x) <= as_made ? 0.f : std::clamp(x, -0.12f, 0.12f) - std::copysign(as_made, x);
+    }
+    std::size_t moved = 0;
+    const auto on = [&](std::vector<V3> belt_at, const std::vector<V3>& worn) {
+        Shell waist(worn, ix, mid, low, high + 0.03f);
+        waist.even_out();
+        std::vector<char> here(belt_at.size(), 0);
+        for (std::size_t i = 0; i < belt_at.size(); ++i) {
+            auto& p = belt_at[i];
+            if (const float y = up[static_cast<std::size_t>(waist.turn(p))]; y != 0.f) p[1] += y, here[i] = 1;
+        }
+        // each direction in or out as a whole: out where it sinks into the trousers, in where moving it left it standing off them
+        const auto fit = [&](bool in) {
+            Ring need{}, wide{}, by{};
+            std::array<char, Shell::turns> known{};
+            for (std::size_t i = 0; i < belt_at.size(); ++i) {
+                const auto& p = belt_at[i];
+                const auto a = static_cast<std::size_t>(waist.turn(p));
+                const int l = static_cast<int>(std::floor((p[1] - low) / Shell::step));
+                if (l < 0 || l > waist.top[a] || (in && !here[i])) continue;
+                const float x = waist.at(static_cast<int>(a), l) + room - std::hypot(p[0], p[2] - mid);
+                need[a] = known[a] ? std::max(need[a], x) : x;
+                known[a] = 1;
+            }
+            for (int a = 0; a < Shell::turns; ++a) {
+                if (in) { for (int d = -4; d <= 4; ++d) by[round(a)] += std::clamp(need[round(a + d)], -0.03f, 0.f) / 9.f; continue; }
+                for (int d = -4; d <= 4; ++d) wide[round(a)] = std::max(wide[round(a)], std::min(need[round(a + d)], most));
+            }
+            if (!in) for (int a = 0; a < Shell::turns; ++a) for (int d = -4; d <= 4; ++d) by[round(a)] += wide[round(a + d)] / 9.f;
+            for (auto& p : belt_at) {
+                const float x = by[static_cast<std::size_t>(waist.turn(p))], reach = std::hypot(p[0], p[2] - mid);
+                if (std::abs(x) < 0.0002f || reach < 0.05f) continue;
+                p[0] *= (reach + x) / reach;
+                p[2] = mid + (p[2] - mid) * (reach + x) / reach;
+                ++moved;
+            }
+        };
+        fit(true);
+        fit(false);
+        return belt_at;
+    };
+    const auto fat = shape_offsets(belt, true), thin = shape_offsets(belt, false);
     const auto base = on(at, pants_at), fat_end = on(offset(at, fat), offset(pants_at, shape_offsets(pants, true))), thin_end = on(offset(at, thin), offset(pants_at, shape_offsets(pants, false)));
     for (std::size_t i = 0; i < base.size(); ++i) for (std::size_t k = 0; k < 3; ++k) m.vertices[i].position[k] = base[i][k];
     correct_end(belt, base, fat_end, fat, "fat_fit");

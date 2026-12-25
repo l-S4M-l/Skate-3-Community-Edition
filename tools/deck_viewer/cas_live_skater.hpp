@@ -632,17 +632,19 @@ private:
         // ==== marquee items ==== (user 2026-12-02: "shorts knees clip", Jason Dill's ripped shorts) men's marquee shorts kept outside
         // Skate 3's legs of the cut they ask for, layers moving together (assets::fit_garment_layered): the knee came through the frayed
         // hem. (Cut away under the shorts instead, the shorts showed holes there: they bent inside out at the knee, see below.)
-        if (marquee && p.slot == "Pants" && !female_part && p.body == assets::CosmeticSource::skate3 &&
+        // ==== waists ==== (2026-12-25) and Skate 2's / Skate 1's plain shorts: the thigh came through the side of Skate 2's short pair
+        if ((marquee || other_game(p.asset)) && p.slot == "Pants" && !female_part && p.body == assets::CosmeticSource::skate3 &&
             !model->second.attribute("LegModelRequired").empty()) {
-            std::string legs_name;
-            if (const auto* legs = leg_body(model->second.attribute("LegModelRequired"), &legs_name)) {
+            std::string legs_name, cut = model->second.attribute("LegModelRequired");
+            if (other_game(p.asset) && cut.ends_with(" down")) cut.resize(cut.size() - 5); // (their databases name the women's: PartDb::add_foreign_parts)
+            if (const auto* legs = leg_body(cut, &legs_name)) {
                 const std::array<const assets::CasPartGeometry*, 1> body{legs};
                 const auto fit = assets::fit_garment_layered(*g, body);
                 // (and near the legs it takes their skin weights, as a Skate 2 / Skate 1 sleeve takes the arm's: kept outside in the bind
                 // pose, the shorts still bent at the knee as Dill's own did and the knee came through them, user: "This is not designed
                 // rips it doesn't have any" - the mesh has no hole there: foreign_cosmetics_tests INFO MARQUEE OPEN)
                 const auto reweighted = assets::transfer_skin_weights(*g, body);
-                std::cout << "CAS marquee Pants " << model->second.name << ": kept outside Skate 3's " << legs_name << " (points moved: base "
+                std::cout << "CAS Pants " << model->second.name << ": kept outside Skate 3's " << legs_name << " (points moved: base "
                           << fit.base << " of " << g->model.vertices.size() << "; " << reweighted << " points take the legs' skin weights)\n";
             }
         }
