@@ -4,6 +4,7 @@
 #include "../../viewer/examples/dmo_physics.hpp"
 #include "offboard_owner.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <functional>
 #include <string>
@@ -400,6 +401,20 @@ void keeping_hold() {
     body.feedback.flags.recovering = true;
     check(holds(20) && !holds(10), "something that runs into him makes him let go after 0.4 seconds");
 }
+// 82B69E04..69EC4: what he moves must not be driven by his legs, only the capsule round his middle and his hands' force meet it.
+void legs_off_the_object() {
+    const auto policy = viewer::offboard_owner::skate2_policy(3);
+    const auto off = viewer::offboard_owner::untouched_while_pushing(true);
+    bool legs = false, middle = true;
+    for (std::size_t part = 0; part < 26; ++part) {
+        const bool touches = (*policy.enabled)[part] && std::find(off.begin(), off.end(), part) == off.end();
+        if (policy.groups[part] == 17) legs = legs || touches;
+        if (part == 0) middle = touches;
+    }
+    check(!legs, "his legs do not touch the object he moves");
+    check(middle, "the capsule round his middle still does");
+    check(viewer::offboard_owner::untouched_while_pushing(false).size() == 5, "Skate 3's set switches off what it did");
+}
 void taking_hold() {
     namespace gs = offboard::grab_scene;
     const V4 hips{0.f, 1.f, 0.f, 0.f};
@@ -610,6 +625,7 @@ int main() {
     board_in_hand();
     taking_hold();
     keeping_hold();
+    legs_off_the_object();
     moving_an_object();
     standing();
     next_states();

@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
@@ -323,6 +324,12 @@ inline CollisionPolicy skate2_policy(std::uint32_t mode) {
         for (const std::size_t part : {24u, 25u}) { (*out.enabled)[part] = false; out.groups[part] = 6; }
     }
     return out;
+}
+// The parts that touch nothing while he moves an object, for 5 ticks anew every tick: chest and arms (82D91298, S2 82BA8AD8), on the Skate 2
+// set his lower legs and feet too (S2 82B69E10..69EC4). Skate 3's game does that as well (82D44B20..44BEC); that set is left as it was.
+inline std::span<const std::size_t> untouched_while_pushing(bool skate2) {
+    static constexpr std::array<std::size_t, 11> parts{7, 3, 8, 4, 1, 19, 15, 20, 16, 17, 21};
+    return std::span(parts).first(skate2 ? parts.size() : 5);
 }
 inline void select_driven(research::SkaterAssembly& a, std::uint32_t mode, bool& partial_ragdoll, bool skate2 = false) {
     const CollisionPolicy p = skate2 ? skate2_policy(mode) : driven_policy(mode);
