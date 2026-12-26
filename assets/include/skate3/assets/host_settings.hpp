@@ -22,6 +22,9 @@ struct HostSettingRow {
     bool slider = false;                   // retail `slider` (shown 0..10 as 0..100 %), else `selector`
     std::string opens;                     // "owner/id" of a screen: the row is an `option` that opens it (no value)
     bool label = false;                    // plain text: drawn greyed out (the menu's disabled-item look), cannot be highlighted
+    // HOST: a row that does nothing now (Anti-Aliasing under Performance Mode): greyed out and passed as the menu's disabled items are, its
+    // value still shown. Unset: always on.
+    std::function<bool()> enabled;
     std::function<std::string()> text;     // selector: the shown value
     std::function<int()> number;           // slider: 0..10
     std::function<void(int direction)> change; // left (-1) / right (+1)
@@ -49,6 +52,8 @@ struct HostSettingRow {
         bool game_mod = true;    // the tile's initials orange (the game's own mods, as the launcher draws them), else grey
     };
     Card card;
+    // ==== settings tabs ==== HOST: the row on a HostSettingsScreen::tabs page: its icon (ce_settings_icons.hpp) and the line under it while lit
+    std::string icon, help;
 };
 struct HostSettingsScreen {
     std::string owner, id, title;
@@ -66,7 +71,12 @@ struct HostSettingsScreen {
     // see the game when changing it") the host moves the list to the left edge at a smaller size (OptionsScreen::render_list) and
     // leaves the pause blur out while this screen is open (PauseMenuHost): the picture behind shows each change at once.
     bool side_bar = false;
-    bool in_video_settings = false; // ==== hdr ==== an entry at the end of Video Settings (user 2026-12-23: "put it in video settings"); with listed = false
+    bool in_video_settings = false; // ==== hdr ==== / ==== video settings ==== an entry at the end of Video Settings (user 2026-12-23: "put it in video settings"); with listed = false
+    // ==== settings tabs ==== (user 2026-12-25: "i want it to look how the pause menu looks with all the tabs and everything") the pages with the
+    // same `tabs` are one menu in the pause menu's own movie (OptionsScreen::tabs, settings_tabs.hpp), `tabs` its title and each page a
+    // tab with its `icon`: LB / RB another tab, left / right the lit setting's value, B back. Rows with a `change` only.
+    std::string tabs, icon;
+    std::string entry; // the words of its entry in the list it opens from (empty: title)
     std::vector<HostSettingRow> rows;
     std::string key() const { return owner + "/" + id; }
 };

@@ -8,6 +8,7 @@
 //  - the launcher's word (config.ini [mods] / --mod) wins over the saved choice at start.
 // Run with the working directory set to a folder with the front end's game data; it writes only to its temporary folder.
 #include "../../viewer/examples/pause_menu_host.hpp"
+#include "../../tools/deck_viewer/video_settings.hpp"
 #include "skate3/assets/cas_sources.hpp"
 #include "skate3/assets/apt_renderer.hpp"
 #include "skate3/assets/custom_fonts.hpp"
@@ -2471,40 +2472,109 @@ int main() {
                   "the Graphics Overhaul hands its old Debug Camera On to the game once and forgets it");
         }
 
-        // ==== resolution ==== Video Settings > Resolution / Resolution Scale (main.cpp gives the setters): after Performance Mode,
-        // right steps the list / the percent, left steps back
+        // ==== video settings ==== Video Settings > Display, Graphics, Frame Rate (tools/deck_viewer/video_settings.hpp, over made-up values) in the
+        // real movie: their one entry after its own rows, the pages its tabs, a row that does nothing now greyed out and passed, the question of a new picture
         {
-            std::vector<int> picked, scaled;
-            options->set_resolution({"Native (2560 x 1440)", "1280 x 720", "1920 x 1080"}, 0, [&](int i) { picked.push_back(i); });
-            options->set_resolution_scale(100, 50, 200, 5, [&](int percent) { scaled.push_back(percent); });
+            namespace vs = video_settings;
+            bool on[6] = {false, true, false, false, true, true};
+            std::string resolution = "native", vulkan = "auto";
+            int scale = 100, fov = 100;
+            float exposure = 0.f, cap = 60.f, background = 30.f, gpu = 100.f;
+            std::uint32_t msaa = 4;
+            std::vector<std::string> saved_keys;
+            const auto value = [](auto& v) { using T = std::remove_reference_t<decltype(v)>; return vs::Value<T>{[&v] { return v; }, [&v](T n) { v = std::move(n); }}; };
+            vs::Confirm confirm;
+            vs::Host h;
+            h.fullscreen = value(on[0]); h.vsync = value(on[1]); h.fps_counter = value(on[2]); h.performance_mode = value(on[3]); h.colour_grade = value(on[4]); h.gpu_limit_on = value(on[5]);
+            h.resolution = value(resolution); h.vulkan = value(vulkan); h.resolution_scale = value(scale); h.fov_percent = value(fov); h.exposure_ev = value(exposure);
+            h.max_fps = value(cap); h.background_fps = value(background); h.gpu_limit = value(gpu); h.msaa = value(msaa);
+            h.window = [] { return std::array<std::uint32_t, 2>{2560, 1440}; };
+            h.msaa_now = [] { return 4u; };
+            h.msaa_max = [] { return 8u; };
+            h.vulkan_now = [] { return std::string("auto"); };
+            h.keep = [&](const char* key, const std::string& v, const char*) { saved_keys.push_back(std::string(key) + "=" + v); };
+            h.confirm = &confirm;
+            auto& registry = assets::host_settings();
+            for (auto& page : vs::screens(h)) registry.screens.push_back(std::move(page));
+            ++registry.revision;
+            const auto open_page = [&](int page) { // Video Settings' own six rows (free skate's screen), then the menu's entry; its tabs
+                open_entry(2);
+                for (int k = 0; k < 6; ++k) press(assets::FeInput::down);
+                press(assets::FeInput::select);
+                tick(90);
+                for (int k = 0; k < page; ++k) { press(assets::FeInput::tab_next); tick(30); }
+            };
+            const auto lit = [&] { // the row the cursor is on
+                const auto menu = options->tabs();
+                return menu && menu->current().cursor >= 0 ? menu->current().rows[static_cast<std::size_t>(menu->current().cursor)].title : std::string();
+            };
             open_entry(2);
-            print_shown("in Video Settings (resolution)");
-            check(has(u"Resolution Scale") && has(u"Native (2560 x 1440)") && has(u"100%"),
-                  "Video Settings lists Resolution (Native) and Resolution Scale (100%)");
-            for (int k = 0; k < 24 && picked.empty(); ++k) { press(assets::FeInput::right); if (picked.empty()) { press(assets::FeInput::left); press(assets::FeInput::down); } }
-            check(picked.size() == 1 && picked[0] == 1 && options->resolution_index() == 1, "right on Resolution picks 1280 x 720");
+            print_shown("in Video Settings");
+            check(has(u"Camera Angle") && has(u"Display and Graphics") && !has(u"Frame Rate") && !has(u"Resolution") && !has(u"FPS Counter") && !options->tabs(),
+                  "Video Settings lists one entry after the game's own rows");
+            open_page(0);
+            check(options->host_screen_key() == "core:video/display" && has(u"Fullscreen") && has(u"Native (2560 x 1440)"), "A opens Display");
+            {
+                const auto menu = options->tabs();
+                check(menu && menu->title == "Video" && menu->tabs.size() == 3 && menu->selected == 0 && menu->tabs[2].title == "Frame Rate" &&
+                          menu->current().rows.size() == 5 && menu->current().rows[1].value == "Native (2560 x 1440)" && lit() == "Fullscreen", "Display is the first of three tabs, its first row lit");
+                press(assets::FeInput::up);
+                check(lit() == "Brightness", "up from the first row: the last one, as the pause menu's columns");
+                press(assets::FeInput::down);
+                press(assets::FeInput::tab_previous);
+                tick(30);
+                check(options->host_screen_key() == "core:video/frame-rate" && lit() == "Frame Rate Cap", "LB from the first tab: the last one");
+                press(assets::FeInput::tab_next);
+                tick(30);
+                check(options->host_screen_key() == "core:video/display" && lit() == "Fullscreen", "RB from the last tab: the first one");
+            }
             press(assets::FeInput::down);
             press(assets::FeInput::right);
-            check(scaled.size() == 1 && scaled[0] == 105 && options->resolution_scale() == 105, "right on Resolution Scale steps it to 105%");
-            press(assets::FeInput::left);
-            check(scaled.size() == 2 && scaled[1] == 100, "left steps it back to 100%");
-        }
-
-        // ==== anti-aliasing ==== Video Settings > Anti-Aliasing (moved from Mods > Other, main.cpp gives the setter): after
-        // Resolution Scale; right steps the level, and a level other than the renderer's says "(next map)"
-        {
-            std::vector<int> picked;
-            options->set_resolution({"Native (2560 x 1440)", "1280 x 720"}, 0, [](int) {});
-            options->set_resolution_scale(100, 50, 200, 5, [](int) {});
-            options->set_anti_aliasing({"Off", "2x", "4x", "8x"}, 2, 2, [&](int i) { picked.push_back(i); });
-            open_entry(2);
-            print_shown("in Video Settings (anti-aliasing)");
-            check(has(u"Anti-Aliasing") && has(u"4x") && !has(u"(next map)"), "Video Settings lists Anti-Aliasing (4x, this map's)");
-            for (int k = 0; k < 24 && picked.empty(); ++k) { press(assets::FeInput::right); if (picked.empty()) { press(assets::FeInput::left); press(assets::FeInput::down); } }
-            check(picked.size() == 1 && picked[0] == 3 && options->anti_aliasing_index() == 3, "right on Anti-Aliasing picks 8x");
-            tick(10);
-            print_shown("after picking 8x");
-            check(has(u"8x (next map)"), "a level other than the renderer's says (next map)");
+            check(resolution == "1280x720" && has(u"1280 x 720") && saved_keys.empty(), "right on Resolution picks 1280 x 720, not in the file yet");
+            check(confirm.tick(1.5), "a second later the question comes");
+            const auto ask = [&] {
+                host->show_park_popup("#Keep this picture?", {"ID_COMMON_NO", "ID_COMMON_YES"}, 0, [&](int i) { confirm.answer(i == 1); }, "#Video Settings",
+                                      assets::PopupWait{true, [&] { confirm.answer(false); }});
+                tick(60);
+            };
+            ask();
+            press(assets::FeInput::back);
+            tick(60);
+            ++registry.values_revision; // (main.cpp, once the value has changed by itself)
+            tick(20);
+            check(resolution == "native" && saved_keys.empty() && options->host_screen_key() == "core:video/display" && has(u"Native (2560 x 1440)"),
+                  "B: back to Native, and the page is still there");
+            press(assets::FeInput::right);
+            check(resolution == "1280x720" && confirm.tick(1.5), "the cursor is still on Resolution");
+            ask();
+            press(assets::FeInput::down);
+            press(assets::FeInput::select);
+            tick(60);
+            check(resolution == "1280x720" && saved_keys == std::vector<std::string>{"resolution=1280x720"}, "Yes keeps it in the file");
+            open_page(1);
+            check(options->host_screen_key() == "core:video/graphics" && has(u"4x"), "Graphics is the second page");
+            press(assets::FeInput::right);
+            tick(30);
+            check(on[3] && has(u"Off (next start)"), "Performance Mode on: Anti-Aliasing is off from the next start");
+            check(options->tabs()->current().rows[1].disabled && !options->tabs()->current().rows[2].disabled, "and drawn dim");
+            press(assets::FeInput::down);
+            check(lit() == "Colour Grade", "the cursor goes past it");
+            press(assets::FeInput::right);
+            check(msaa == 4 && !on[4], "and greyed out: down passes it to Colour Grade");
+            press(assets::FeInput::up);
+            press(assets::FeInput::right);
+            tick(30);
+            press(assets::FeInput::down);
+            press(assets::FeInput::right);
+            check(!on[3] && msaa == 8 && has(u"8x (next map)"), "Performance Mode off: Anti-Aliasing steps again, a level other than the renderer's says (next map)");
+            open_page(2);
+            press(assets::FeInput::right);
+            check(options->host_screen_key() == "core:video/frame-rate" && cap == 90.f && saved_keys.back() == "max_fps=90", "Frame Rate is the third, its first row the cap");
+            press(assets::FeInput::back);
+            tick(60);
+            check(!options->tabs() && has(u"Camera Angle"), "B on any tab: back to Video Settings");
+            for (int k = 0; k < 3 && options->is_open(); ++k) press(assets::FeInput::back);
+            registry.remove_owner("core:video");
         }
 
         // ---- Enabled: switching a mod off on its page

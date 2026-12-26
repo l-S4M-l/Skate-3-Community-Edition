@@ -91,7 +91,6 @@ show it), **A** steps to the next value, **B** goes back.
 
 | Row | `config.ini` key | Takes effect |
 | --- | --- | --- |
-| Frame Rate Cap | `max_fps` | at once (Off = no cap; F3 still switches a cap off and on) |
 | Input Delay | `input_delay_ms` | at once: the game reads every controller this many ms late, in 1 ms steps (Off, 1, 2 ... 500 ms); the game reads the pad once a tick (about 17 ms), so it plays as the nearest whole tick |
 | Online Speed | `online_speed` | at once |
 | Online Physics | `online_physics` | at once: in an online game or Party Play your skater uses the real game's online physics (25 solver passes instead of 50, your own arms and legs never hit each other, skaters and riding boards pass through each other, off your board you pass through a loose board, at most 80 ground contacts); off = the offline physics there too. On by default |
@@ -104,7 +103,6 @@ show it), **A** steps to the next value, **B** goes back.
 | No Board Magnetism | `no_board_magnetism` | at once: a jump on foot is no longer pulled onto your board (the game's own landing assist); you land on it only if the jump already comes down on the deck. Y still gets you on. Offline only |
 | Online Free Roam | `online_free_roam` | at once: no play area in an online free skate; rounds keep theirs |
 | Shader Compile Notice | `shader_notice` | at once: off, the "Compiling shaders" words and bar at the top left are not shown. The shaders still compile and the picture is simpler until they are in |
-| Brightness | `exposure_ev` | at once (the Up / Down keys do the same) |
 | Button Prompts | `button_prompts` | at once (Automatic, Xbox, PlayStation; from Xbox to PlayStation: next map) |
 | World Objects | `world_dmos` | next map |
 | Speed Wobble | `speed_wobble_strength` | next map |
@@ -121,13 +119,38 @@ Turn it on, play until the problem shows, close the game and send that file befo
 empties it). Without the switch the log still says which shader set started compiling and, every 30 seconds, which ones are
 still running (`SHADER_COMPILE` lines).
 
-**Vulkan version** is also in the launcher alone (Settings > Game; `vulkan` in `config.ini`, or `--vulkan WORD`), read when the game
-starts. `auto` uses Vulkan 1.3 on a graphics card that has it and 1.2 on an older one, `vulkan_1_3` asks for 1.3 and `vulkan_1_2`
+**Vulkan version** (Video Settings > Graphics below; `--vulkan WORD`) is read when the game starts. `auto` uses Vulkan 1.3 on a graphics card that has it and 1.2 on an older one, `vulkan_1_3` asks for 1.3 and `vulkan_1_2`
 draws the older way on any card. The `VULKAN` lines at the top of `gamedata\last_run.log` say which one runs and, on 1.2, how
 each missing part is done.
 
-Anti-Aliasing (`msaa`: Off, 2x, 4x or 8x, only the levels your GPU takes) is in **Game Settings > Video Settings**, after
-Resolution Scale (it was on this page until 2026-12-11). It builds the next map's renderer with the level you chose, so its value
+### The picture: Game Settings > Video Settings
+
+After the game's own rows comes **Display and Graphics**: the picture's settings in the pause menu's own movie.
+LB / RB go to another tab, up / down to another setting, left / right change it (A: the next value), B goes back. The tabs write the same
+`config.ini` keys the launcher's Settings > Game shows.
+
+| Tab | Row | `config.ini` key | Takes effect |
+| --- | --- | --- | --- |
+| Display | Fullscreen | `fullscreen` | at once, asks to be kept (Alt+Enter switches it for this run only) |
+| | Resolution | `resolution` | at once, asks to be kept |
+| | Resolution Scale | `resolution_scale` | at once, asks to be kept |
+| | Field of View | `fov_percent` | at once |
+| | Brightness | `exposure_ev` | at once (the Up / Down keys do the same) |
+| Graphics | Performance Mode | `performance_mode` | at once, but for the anti-aliasing it draws without: next start |
+| | Anti-Aliasing | `msaa` | next map; greyed out under Performance Mode |
+| | Colour Grade | `colour_grade` | at once |
+| | Vulkan Version | `vulkan` | next start |
+| Frame Rate | Frame Rate Cap | `max_fps` | at once (Off = no cap; F3 still switches a cap off and on) |
+| | VSync | `vsync` | at once |
+| | FPS Counter | `fps_counter` | at once |
+| | Background FPS | `background_fps` | at once: the cap while another program has the focus |
+| | GPU Limit | `gpu_limit`, `gpu_limit_on` | at once (Off = 100, or the launcher's Developer switch off) |
+| HDR | | `hdr`, `hdr_white`, `hdr_peak`, `hdr_hud` | at once; the three levels are greyed out while HDR is Off |
+
+A row that asks to be kept shows "Keep this picture?" a second after the last step. Yes writes it to `config.ini`; No, B or 15 seconds
+without an answer go back to the picture before.
+
+Anti-Aliasing offers only the levels your GPU takes. It builds the next map's renderer with the level you chose, so its value
 says "(next map)" until then and the next map load takes a little longer than usual once. `--msaa N` / `--no-aa` on the command
 line still win over `config.ini` at start-up, but not over a change made in the game.
 

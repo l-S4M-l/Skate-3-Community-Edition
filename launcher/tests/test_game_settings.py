@@ -133,6 +133,40 @@ def test_names_and_lines_do_not_repeat_themselves() -> None:
     assert _title_and_text(trail) == ("S.K.A.T.E. barrier break", "Skate 2's rule.")
 
 
+def test_picture_settings_are_the_games_video_settings(tmp_path: Path) -> None:
+    """Every picture key of the game's own default config.ini reads here as the setting its row in Video Settings is
+    (tools/deck_viewer/video_settings.hpp), and takes the values that row writes."""
+    import re
+    from gui.game_settings_panel import _title_and_text
+    source = (Path(__file__).resolve().parents[2] / "tools" / "deck_viewer" / "playtest_config.hpp").read_text(encoding="utf-8")
+    text = source.split("inline const char* default_text =", 1)[1].split('";\n', 1)[0] + '"'
+    path = tmp_path / "config.ini"
+    path.write_text("".join(re.findall(r'^\s*"((?:[^"\\]|\\.)*)"', text, re.M)).replace("\\n", "\n").replace("\\\\", "\\"), encoding="utf-8")
+    rows = {  # key: name, kind, range, values the game writes
+        "fullscreen": ("Fullscreen", "switch", (None, None), ("on", "off")),
+        "resolution": ("Resolution the game draws at", "text", (None, None), ("1920x1080", "native")),
+        "resolution_scale": ("Resolution scale", "number", (50, 200), ("50", "200")),
+        "fov_percent": ("Field of view", "number", (70, 130), ("70", "130")),
+        "exposure_ev": ("Brightness", "number", (-3, 3), ("-3", "0.25", "3")),
+        "performance_mode": ("Performance Mode", "switch", (None, None), ("on", "off")),
+        "msaa": ("Anti-aliasing", "number", (1, 8), ("1", "2", "8")),
+        "colour_grade": ("Colour grade", "switch", (None, None), ("off", "on")),
+        "vulkan": ("Vulkan version", "choice", (None, None), ("vulkan_1_3", "vulkan_1_2", "auto")),
+        "max_fps": ("Frame-rate cap", "number", (None, None), ("0", "500")),
+        "vsync": ("VSync", "switch", (None, None), ("off", "on")),
+        "fps_counter": ("FPS counter", "switch", (None, None), ("on", "off")),
+        "background_fps": ("Background fps", "number", (None, None), ("0", "120")),
+        "gpu_limit": ("GPU limit", "number", (10, 100), ("10", "100")),
+    }
+    for key, (name, kind, limits, values) in rows.items():
+        for value in values:
+            settings = GameSettings(path).load()
+            assert settings.set("", key, value), key
+            settings.save()
+            setting = GameSettings(path).load().find("", key)
+            assert (_title_and_text(setting)[0], setting.kind, (setting.minimum, setting.maximum), setting.value) == (name, kind, limits, value)
+
+
 def test_settings_search_hides_what_does_not_match(qtbot, tmp_path: Path) -> None:
     """User, 2026-12-20: "in settings in the launcher add a search make it index everything": a row's name, description, config
     key and choices are searched, any case; a rebuild (config.ini changed) keeps the search; an empty search shows every row."""
