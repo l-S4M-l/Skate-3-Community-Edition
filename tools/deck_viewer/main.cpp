@@ -5935,9 +5935,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 menu=std::move(previous_menu);reused_picker_menu=true;loading_host=menu.get();
                 reused_menu_resources=true;
                 std::cout<<"SKATER_PICKER reuse menu; no loading overlay\n";
-            } else if(previous_menu&&arrival&&!arrival->cas&&(arrival->scene||arrival->leave_scene||arrival->resume_career)&&previous_menu->can_reuse_for(menu_options)){
-                // ==== Create-A-Skater ==== not for the set: a reused host keeps Edit Skaters (team management) open under Edit Skater,
-                // and the front end draws every open screen, so it showed through the createskater movie's transitions
+            } else if(previous_menu&&arrival&&!(arrival->cas&&arrival->scene_swap)&&(arrival->scene||arrival->leave_scene||arrival->resume_career)&&previous_menu->can_reuse_for(menu_options)){
+                // ==== loading times ==== Edit Skater too (its host was built again, 0.6 s): Edit Skaters (team management), still playing its outro
+                // on the carried host, showed through the createskater movie's transitions; open_cas ends it first
                 start_preloader();
                 menu=std::move(previous_menu);loading_host=menu.get();reused_menu_resources=true;
                 menu->prepare_mode(menu_options.crossbar_mode);
@@ -6489,7 +6489,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         }
         { // ==== object dropper ==== retail objects read directly from the user's parkassets.big
             options.map_objects.erase(std::remove_if(options.map_objects.begin(),options.map_objects.end(),[](const auto& o){return static_cast<bool>(o.retail);}),options.map_objects.end());
-            try{
+            // ==== loading times ==== a set (Edit Skater, the skater pickers, the trick guide) has no dropper, street objects or park: the 119 models
+            // are neither read nor registered there (0.1 .. 0.5 s), only the last world's street objects go, as below
+            if(scene_picker){options.dropper_palette.clear();world_dmos::locators.clear();world_dmos::stem.clear();world_dmos::filled=false;world_dmos::next_tick=0;}
+            else try{
                 const auto parkassets=(options.game_big_dir?options.game_big_dir->parent_path():std::filesystem::path("../data"))/"content/parkassets.big";
                 const skate3::assets::BigArchive archive(parkassets);
                 const auto catalog=skate3::assets::load_dropper_catalog(archive);
@@ -7761,7 +7764,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 const auto& from_retail=audio_regions_built.*built;
                 return !from_retail.empty()&&skate3::io::is_regular_file(from_retail/(audio_map_stem+".s3argn"))?from_retail:dir;};
             const auto decoded=viewer::host::resolve_demo_asset("private/game-audio/grains");
-            if(skate3::io::is_regular_file(db_path)){ // before the voices: they attach their Send A to the current bus
+            if(!scene_picker&&skate3::io::is_regular_file(db_path)){ // before the voices: they attach their Send A to the current bus
                 try{
                     env_bus=std::make_shared<viewer::audio::SharedEnvBus>(db_path);
                     viewer::audio::SharedEnvBus::make_current(env_bus);
@@ -7797,6 +7800,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     board_audio.reset();
                 }
             }else std::cout<<"BOARD_AUDIO unavailable: needs db.big and private/game-audio/grains\n";
+            const auto mixmap_path=options.game_big_dir->parent_path()/"audio/MixMapSK8.mxb";
+            // ==== loading times ==== the skater's own sounds are for riding: in a set (scene_picker) no audio tick runs them, and each opens a
+            // sound output of its own, one after the other (0.3 s on the way into Edit Skater, 0.25 s closing them on the way out)
+            if(!scene_picker){
             const auto rolling_banks=viewer::host::resolve_demo_asset("private/game-audio/board-rolling");
             if(audio_engine?skate3::io::is_regular_file(audiofiles):skate3::io::is_directory(rolling_banks)){
                 try{
@@ -7837,7 +7844,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     remote_collision_audio.reset();
                 }
             }else std::cout<<"COLLISION_AUDIO unavailable: needs db.big, audiofiles.big, and private/game-audio/collision-banks\n";
-            const auto mixmap_path=options.game_big_dir->parent_path()/"audio/MixMapSK8.mxb";
             const auto trick_decoded=viewer::host::resolve_demo_asset("private/game-audio/flip-tricks");
             const auto cloth_decoded=viewer::host::resolve_demo_asset("private/game-audio/cloth-tricks");
             if(skate3::io::is_regular_file(audiofiles)&&skate3::io::is_regular_file(mixmap_path)&&
@@ -7980,6 +7986,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     std::cout<<"AEMS_BOARD_SLIDE ready: retail c_board_slide and decoded board_scrapes samples\n";
                 }catch(const std::exception& e){std::cerr<<"AEMS_BOARD_SLIDE unavailable: "<<e.what()<<'\n';}
             }else std::cout<<"AEMS_BOARD_SLIDE unavailable: needs decoded private/game-audio/board-scrapes (tools/prepare_player_trick_audio.py board_scrapes.abk)\n";
+            } // (!scene_picker)
             const auto ambience_decoded=viewer::host::resolve_demo_asset("private/game-audio/ambience");
             const auto ambience_regions=audio_region_dir("private/game-audio/regions",&viewer::audio_region_data::Files::ambience);
             // ==== retail direct ==== (research/AUDIO_CORE_PORT.md "Retail files only") on the engine without the converted beds: the
@@ -8301,6 +8308,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ---- Graph-driven skater (replaces the old HOST clip sequencer) ----
         // Without its stock inputs the viewer keeps the static bind pose.
         std::shared_ptr<gs::GraphSkater> graph;
+        // ==== loading times ==== the animation banks of the world the player leaves for a set, held until the set's graph has them too: they were let go
+        // with the world and read again a second later (0.1 s, and every clip prepared again)
+        static std::shared_ptr<const skate3::anim::StockAnimation> carried_animation;
         gs::TrickFeed trick_feed;assets::TrickDisplayInput hud_input;
         if(skate3::io::exists("private/hud-data/tricks.csv")&&trick_feed.load("private/hud-data/tricks.csv"))std::cout<<"TRICK_DISPLAY fed by the graph skater's ScoringTrick names (provisional sequence/timer/multiplier; see tools/deck_viewer/trick_feed.hpp)\n";
         bool score_localize_bound=false;std::int32_t score_wheel_count=4;
@@ -8329,7 +8339,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         score_feed.relabel=[](std::string_view c,std::string label){ // ==== trick packs ==== the kickflip names of a pack trick
             if(g_trick_pack_tag.empty())return label;
             return skate3::viewer::trick_pack::relabel(g_trick_packs,g_trick_pack_tag,c,std::move(label));};
-        if(options.game_big_dir&&skate3::io::exists(*options.game_big_dir/"db.big")){
+        if(!scene_picker&&options.game_big_dir&&skate3::io::exists(*options.game_big_dir/"db.big")){ // ==== loading times ==== (nothing is scored in a set: 0.1 s)
             const std::span<const std::uint8_t> image=session.retail_executable?std::span<const std::uint8_t>(*session.retail_executable):std::span<const std::uint8_t>{};
             try{if(score_feed.load(*options.game_big_dir/"db.big",{},trick_feed.loaded()?&trick_feed:nullptr,image)){
                     if(!score_trace.empty())score_feed.set_trace(score_trace);
@@ -8372,6 +8382,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(graph&&!g_trick_packs.empty())graph->set_trick_pack(g_trick_packs.setup); // ==== trick packs ====
                     if(scene_picker&&graph){cas_graph=graph;cas_graph_key=key;}
                 }
+                carried_animation.reset();
                 std::cout<<"CAS_LOAD graph_ms="<<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-began).count()<<'\n';
             }
             if(graph&&board_offset_trace)graph->set_pose_trace(true); // ==== mount-stance DIAGNOSTIC ====
@@ -27482,6 +27493,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         if(wheel_skid_audio)
             std::cout<<"AEMS_WHEEL_SKID summary: posts="<<wheel_skid_audio->posts()<<" releases="<<wheel_skid_audio->releases()
                      <<" pcm_active="<<wheel_skid_audio->pcm_active()<<" device_failed="<<wheel_skid_audio->output_failed()<<'\n';
+        if(next_map&&next_map->scene&&graph)carried_animation=skate3::anim::StockAnimation::shared(anim_assets); // ==== loading times ====
+        { // ==== loading times ==== each riding sound closes a sound output of its own, ~16 ms: as this run's locals went, one after the other, the last
+          // picture stood still for 0.25 s before the loading screen. Side by side here; board_audio, which some of them read, goes with the locals as before.
+            std::vector<std::future<void>> closing;
+            const auto close=[&closing](auto&... sounds){closing.push_back(std::async(std::launch::async,[&sounds...]{(sounds.reset(),...);}));};
+            close(class_rolling_audio);close(remote_class_rolling_audio);close(remote_collision_audio,collision_audio); // (the remote one plays on the other's states: first)
+            close(remote_grind_audio);close(remote_wheels_audio);close(remote_clothing_audio);close(remote_trick_audio);close(trick_audio);close(shoe_audio);close(grind_audio);
+            close(foot_drag_audio);close(squeaks_audio);close(sense_of_speed_audio);close(board_rattle_audio);close(clothing_audio);close(treatment_audio);close(seams_audio);
+            close(remote_seams_audio);close(wheels_audio);close(wheel_skid_audio);close(board_slide_audio);close(ambience_audio);close(world_emitters);
+        }
         const int exit_code=render_result?*render_result:viewer.validation_messages()==0?0:5; // ==== demo render ====
         // ==== gpu compatibility ==== an exported video is written: a shader compile still running is left to the process's end, as at a close. The
         // Replay Editor waits for this process, and without shader libraries (AMD, Intel) a set takes minutes.

@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// ==== loading times ==== Edit Skater on the menu host carried from the world (main.cpp), with the real movies and no window, against a host built
+// for it: the screen it was picked on is gone when it opens, its intro and its first menus draw the same, vertex for vertex but for the paper's torn
+// edges (the movie throws those with Math.random), and no later scene takes that host over.
+// Writes only to its temporary folder.
+#include "../../viewer/examples/pause_menu_host.hpp"
+#include "skate3/assets/cas_sources.hpp"
+#include <cmath>
+#include <cstring>
+#include <iostream>
+using namespace skate3;
+using assets::FeInput;
+static void check(bool value, const std::string& message) { if (!value) throw std::runtime_error(message); std::cout << "ok  " << message << std::endl; }
+
+int main() try {
+    const auto tmp = std::filesystem::temp_directory_path() / "skate3-edit-skater-host-tests";
+    std::filesystem::remove_all(tmp);
+    viewer::host::PauseMenuOptions o;
+    o.game_big_dir = assets::find_cas_game_file("big/db.big").parent_path();
+    o.mute_audio = true;
+    auto& cas = viewer::host::PauseMenuHost::cas_session();
+    cas.profile = nullptr;
+    cas.record_path = tmp / "cas" / "record.txt";
+    check(cas.ensure_loaded(), "the part database");
+
+    using Frame = std::vector<render::UiVertex>;
+    const auto shown = [&](viewer::host::PauseMenuHost& host) { // Edit Skater opened, two seconds on, then down its first menu and into a row
+        check(host.open_cas(false) && !host.team_screen()->is_open(), "Edit Skater opens, alone");
+        std::vector<Frame> frames;
+        for (int i = 0; i < 240; ++i) {
+            if (i == 120 || i == 140) host.input(FeInput::down);
+            if (i == 160) host.input(FeInput::select);
+            cas.shown_revision = cas.revision;
+            host.update_for_test(1.0 / 60.0);
+            Frame v;
+            std::vector<render::UiBatch> b;
+            host.create_skater()->render(v, b);
+            std::erase_if(v, [](const render::UiVertex& x) { // the torn edges' two colours, #24292D and #BFB59D
+                const auto is = [&](int red, int green, int blue) { return std::lround(x.colour[0] * 255.f) == red && std::lround(x.colour[1] * 255.f) == green && std::lround(x.colour[2] * 255.f) == blue; };
+                return is(0x24, 0x29, 0x2D) || is(0xBF, 0xB5, 0x9D); });
+            frames.push_back(std::move(v));
+        }
+        return frames;
+    };
+    auto built = viewer::host::PauseMenuHost::load(o);
+    check(built && built->create_skater(), "front end loaded, with Edit Skater");
+    const auto before = shown(*built);
+    check(!before.back().empty(), "Edit Skater draws");
+
+    auto carried = viewer::host::PauseMenuHost::load(o);
+    check(carried->open_screen("MyCareerTeam"), "Edit Skaters opens over the world");
+    for (int i = 0; i < 120; ++i) carried->update_for_test(1.0 / 60.0);
+    carried->input(FeInput::select);
+    check(carried->take_cas_enter(), "A on Edit Skater asks for the set");
+    check(carried->can_reuse_for(o), "the host goes along");
+    carried->prepare_mode("Career");
+    check(carried->team_screen()->is_open(), "Edit Skaters is still playing its outro");
+    const auto after = shown(*carried);
+    for (std::size_t i = 0; i < before.size(); ++i)
+        if (before[i].size() != after[i].size() || std::memcmp(before[i].data(), after[i].data(), before[i].size() * sizeof(render::UiVertex)) != 0)
+            throw std::runtime_error("frame " + std::to_string(i) + " differs from the built host's (" + std::to_string(before[i].size()) + " / " + std::to_string(after[i].size()) + " vertices)");
+    check(true, std::to_string(before.size()) + " frames drawn the same");
+    check(!carried->can_reuse_for(o) && !built->can_reuse_for(o), "no later scene takes a host over that Edit Skater ran on");
+    std::filesystem::remove_all(tmp);
+    return 0;
+} catch (const std::exception& e) {
+    std::cerr << "FAILED: " << e.what() << '\n';
+    return 1;
+}

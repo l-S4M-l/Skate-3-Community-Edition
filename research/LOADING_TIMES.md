@@ -165,3 +165,40 @@ user_last_run.log = the user's log, copied).
   the geometry upload (0.13 - 0.4 s), the debug collision mesh upload. Candidates for a later pass.
 - The OS file cache: the first read of a district after boot is slower (University 236 MB: 0.52 s warm vs 1.9 s in a
   fresh copy under load). Not controllable from the app; on a hard disk it would be more.
+
+## 6. Edit Skater (2026-12-25)
+
+User: "can we also see if we can speed up the time it takes to get into the edit skater screen right now its too long when you click edit skater".
+Branch `fix-editskater`. R (measured): the user's own log (playtest 463451, a 12-thread laptop with 16 GB and a 4 GB graphics card), four openings, ms:
+
+| step | 1st | 2nd | 3rd | 4th | what it is |
+| --- | --- | --- | --- | --- | --- |
+| click -> `begin` | 519 | 380 | 372 | 361 | the world ends, its last picture stands still; ~240 is the riding sounds' outputs closing |
+| `begin` -> `menu` | 622 | 645 | ~660 | ~640 | the front end (`PauseMenuHost::load`) built again |
+| `menu` -> `viewer` | 269 | 632 | ~540 | ~560 | the set, and the object dropper's 119 models (`PARK palette` 53 .. 281) |
+| `viewer` -> `ready` | 937 | 652 | ~560 | ~580 | riding sounds ~310 .. 440, scores ~93; the 1st also the graph, 251 (133 of it the banks read again) |
+| `ready` -> `first_frame` | 162 | 138 | ~150 | ~140 | the set's first picture |
+| total (`from_request_ms`) | 2509 | 2447 | 2277 | 2284 | |
+
+- The sounds' part is by difference: a hidden `--mute-audio` run of V.0.5.2 (no sound objects) took 1996 with 143 before `begin`, and its `scene_leave`
+  began after 14, against ~250 in the user's log.
+- Why sounds cost anything there: each AEMS class opens a waveOut device of its own, also with the audio engine on, where those devices only play
+  silence. R (a test with 16 silent outputs on that PC): opening them 209 .. 762 ms; closing them one by one 262 .. 268 ms, side by side behind one
+  lock (as `AudioOut` holds it) 65 .. 88 ms. No audio tick runs in a set (`!scene_picker`), so none of them could be heard there.
+- Shader compiling is not in the wait: the set's first compile (21.6 s in that log) runs in the background behind a stand-in.
+
+Changes:
+
+1. The menu host goes along to Edit Skater (main.cpp, the reuse branch of the menu load), as it did for the pickers. It had been kept out because Edit
+   Skaters, still playing its outro, showed through the createskater movie's transitions: `PauseMenuHost::open_cas` plays that outro to its end first,
+   unseen and unheard. R: `open_cas` 10 ms on a carried host, `load` 567 ms. A host Edit Skater ran on is not carried on (`cas_ran_`), nor is the
+   world's into a gender swap: both as before.
+2. A set (Edit Skater, the pickers, the trick guide) loads no dropper models, riding sounds, reverb bus or scores: nothing there uses them. The mixer
+   (`board_audio`: the volume sliders) and the world emitters (the music zone) stay.
+3. The riding sounds of a run close side by side at its end; the one that plays on another's states goes before it, the mixer they read after them.
+4. The animation banks (`StockAnimation::shared`, a weak pointer) are held from the world to the set.
+
+I (computed from the table, not measured): ~0.8 .. 0.9 s the first time, ~0.6 .. 0.8 s after that. To measure: the `cas` scenario of section 4, once with
+`--mute-audio` (changes 1, 2 and 4) and once with the sound objects up (3, and the sounds of 2). Test: ctest `edit_skater_host`.
+
+Not changed: leaving Edit Skater (6 .. 10 s in that log), and the same silent outputs, opened one by one in every world load (~0.3 .. 0.4 s).

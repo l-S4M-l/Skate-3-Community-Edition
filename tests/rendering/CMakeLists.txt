@@ -216,6 +216,16 @@ if(WIN32 AND SKATE3_BUILD_DECK_VIEWER) # skate3_modding is built with the deck v
   if(SKATE3_HAVE_GAME_FILES)
     add_test(NAME ink_menu COMMAND skate3_ink_menu_tests)
   endif()
+  # ==== loading times ==== Edit Skater on the menu host carried from the world, against one built for it
+  add_executable(skate3_edit_skater_host_tests edit_skater_host_tests.cpp)
+  target_link_libraries(skate3_edit_skater_host_tests PRIVATE skate3_modding skate3_assets skate3_debug_viewer skate3_replay_editor Xinput winmm)
+  target_compile_definitions(skate3_edit_skater_host_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+  if(MSVC)
+    target_compile_options(skate3_edit_skater_host_tests PRIVATE /bigobj)
+  endif()
+  if(SKATE3_HAVE_GAME_FILES)
+    add_test(NAME edit_skater_host COMMAND skate3_edit_skater_host_tests)
+  endif()
   # The live builder with them on Skate 3's own parts: moves painted in place, against whole builds
   add_executable(skate3_ink_live_tests ink_live_tests.cpp)
   target_link_libraries(skate3_ink_live_tests PRIVATE skate3_modding skate3_assets skate3_debug_viewer skate3_replay_editor Xinput winmm)
