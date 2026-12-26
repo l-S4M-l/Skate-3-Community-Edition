@@ -28,6 +28,8 @@ SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-p
   Angle Low; High stays Skate 3's) and, on Skate 2, its off board; on Skate 1 nobody gets off. Numbers come from the player's own copy at run time. The entries below are the pieces.
 - CE main d27291ad (2026-12-26 evening) is joined. `object_legs` is main's rule for his legs against an object he moves; the Skate 2 set always has it. New with it: main's demo checks start at the last teleport and wipe
   the skating before it (`start_clean`), so the Skate 2 walk is wiped there too and keeps its rules (`offboard_owner.hpp`, test `starting_afresh`). The launcher has `physics_set` under Skating.
+  Checked on 3fce0497: 0 warnings, ctest 304 of 304, launcher 344 of 344; stock gate 21 of 21 against main's own build of 9c832fff (the reference in this worktree's `local/physics-refs`); demos of every set bit for bit,
+  12 falls, the marker rides on foot 8 of 8. Run ctest with a Temp folder of its own: `mods_builtin` keeps one fixed folder there and two sessions' runs of it clash.
 - CE main e70eb1db is joined (walk-in teleporters, title screen area, locked item cache, Mirrored World: Skate 1's own flicks are turned over with the rest; not ridden together).
 - Build 28696c02: 0 warnings, ctest 291 of 291 with both games' discs (`-E world_query_candidate`), off-board rides as in the next entry.
 - The same build, 2026-12-25 16:15: Skate 3 unchanged, stock gate 21 of 21 (the camera on 00b93d51: five rides, 6,040 ticks, 0 lines differ); demos of every set play back bit for bit;
