@@ -1,0 +1,17 @@
+/* Reel, Saved Skaters, Export Assets, CFSS Importer (the parts they share: gui/reel_page.py) */
+QLabel#libraryAbout { color: #a6b0b6; font-size: 9.5pt; }
+QFrame#libraryEmpty, QFrame#libraryNote { background: #1f262a; border: 1px solid transparent; border-radius: 10px; }
+QFrame#libraryNote[state="done"] { background: #122017; }
+QFrame#libraryNote[state="warn"] { background: #241d10; }
+QFrame#libraryNote[state="bad"] { background: #261312; }
+QFrame#libraryNote QLabel, QFrame#libraryEmpty QLabel { background: transparent; }
+QLabel#libraryEmptyTitle { font-family: "Segoe UI Semibold"; font-size: 13pt; }
+QLabel#libraryEmptyText { color: #a6b0b6; font-size: 9.5pt; }
+
+/* Reel */
+QTreeWidget#reelList::item { padding: 2px 14px 2px 8px; border: 0; border-bottom: 1px solid #2a3237; }
+QTreeWidget#reelList QHeaderView::section { padding: 8px 14px 8px 11px; }
+QPushButton#renderButton { min-width: 108px; }
+
+/* Saved Skaters (the cards are drawn by gui/saved_skaters_page.py SkaterCard) */
+QListWidget#skaterList { background: transparent; border: 0; padding: 0; font-family: "Segoe UI Semibold"; }

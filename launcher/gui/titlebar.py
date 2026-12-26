@@ -16,7 +16,7 @@ class TitleButton(QToolButton):
         super().__init__()
         self.glyph, self.window_ref = glyph, window
         self.setObjectName(name)
-        self.setToolTip(tooltip)
+        self.setToolTip(tooltip); self.setAccessibleName(tooltip)
         self.setFixedSize(QSize(40, 30))
         self.setCursor(Qt.ArrowCursor)
         self.setFocusPolicy(Qt.NoFocus)
@@ -27,13 +27,13 @@ class TitleButton(QToolButton):
         p.setRenderHint(QPainter.Antialiasing, True)
         hot, down = self.underMouse(), self.isDown()
         if hot or down:
-            back = QColor("#c42b35" if self.glyph == "close" else "#2a3135")
+            back = QColor("#c42b35" if self.glyph == "close" else "#363f45")
             if down:
                 back = back.darker(115)
             p.setPen(Qt.NoPen)
             p.setBrush(back)
             p.drawRoundedRect(QRectF(self.rect()), 6, 6)
-        pen = QPen(QColor("#ffffff" if hot else "#aab3b9"), 1.2)
+        pen = QPen(QColor("#ffffff" if hot else "#a6b0b6"), 1.2)
         pen.setCapStyle(Qt.RoundCap)
         p.setPen(pen)
         p.setBrush(Qt.NoBrush)

@@ -1,0 +1,4 @@
+/* Profiles page (gui/mod_cards.py ProfileDelegate draws the rows) */
+QListWidget#profilesList { background: transparent; border: 0; padding: 0; }
+QLabel#profilesHint { color: #a6b0b6; font-size: 10pt; }
+QWidget#profilesPage QPushButton { padding: 8px 12px; } /* six in a row fit the smallest window */

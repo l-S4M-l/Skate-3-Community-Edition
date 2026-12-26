@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import html
 from typing import Callable
 
-from PyQt5.QtCore import QEasingCurve, QEvent, QObject, QPoint, QProcess, QRectF, QSize, Qt, QVariantAnimation
-from PyQt5.QtGui import QColor, QPainter, QPainterPath, QPixmap
+from PyQt5.QtCore import QEasingCurve, QEvent, QObject, QPoint, QProcess, QRectF, QSize, QTimer, Qt, QVariantAnimation
+from PyQt5.QtGui import QColor, QFocusEvent, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap
 from PyQt5.QtWidgets import (QAbstractItemView, QAbstractScrollArea, QAbstractSlider, QAbstractSpinBox, QApplication, QCheckBox,
-                             QComboBox, QFrame, QHBoxLayout, QLabel, QScrollArea, QScrollBar, QSizePolicy, QVBoxLayout, QWidget)
+                             QComboBox, QFrame, QHBoxLayout, QLabel, QScrollArea, QScrollBar, QSizePolicy, QStyledItemDelegate, QStyleOptionViewItem,
+                             QVBoxLayout, QWidget)
 
 ACCENT = QColor("#ff7400")
+SCROLLBAR_WIDTH = 10  # main.qss QScrollBar:vertical
 
 
 class ToggleSwitch(QCheckBox):
@@ -18,6 +21,11 @@ class ToggleSwitch(QCheckBox):
         self.setChecked(checked)
         self.setCursor(Qt.PointingHandCursor)
         self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self._ring = False  # reached with the keyboard: show where the focus is (a click needs no ring)
+
+    def focusInEvent(self, event: QFocusEvent) -> None:  # noqa: N802 (Qt)
+        self._ring = event.reason() in (Qt.TabFocusReason, Qt.BacktabFocusReason, Qt.ShortcutFocusReason)
+        super().focusInEvent(event)
 
     def sizeHint(self) -> QSize:  # noqa: N802 (Qt)
         return QSize(42, 24)
@@ -30,8 +38,14 @@ class ToggleSwitch(QCheckBox):
 
     def paintEvent(self, _event: object) -> None:  # noqa: N802 (Qt)
         painter = QPainter(self)
-        paint_switch(painter, QRectF(self.rect()).adjusted(1, 1, -1, -1), self.isChecked(), self.isEnabled(),
-                     self.underMouse() or self.hasFocus())
+        track = QRectF(self.rect()).adjusted(0, 1, 0, -1)
+        paint_switch(painter, track, self.isChecked(), self.isEnabled(), self.underMouse())
+        if self._ring and self.hasFocus():
+            painter.setRenderHint(QPainter.Antialiasing, True)
+            painter.setPen(QPen(QColor("#f4f5f6"), 2))
+            painter.setBrush(Qt.NoBrush)
+            inner = track.adjusted(1, 1, -1, -1)
+            painter.drawRoundedRect(inner, inner.height() / 2, inner.height() / 2)
         painter.end()
 
 
@@ -39,19 +53,22 @@ def paint_switch(painter: QPainter, rect: QRectF, on: bool, enabled: bool = True
     """The switch drawn in `rect` (also by the mod cards, gui/mod_cards.py)."""
     painter.save()
     painter.setRenderHint(QPainter.Antialiasing, True)
-    track = QColor(ACCENT if on else QColor("#343e43"))
-    if hot:
-        track = track.lighter(112)
     if not enabled:
-        track.setAlpha(90)
-    painter.setPen(Qt.NoPen)
-    painter.setBrush(track)
+        painter.setOpacity(0.4)
     radius = rect.height() / 2
-    painter.drawRoundedRect(rect, radius, radius)
-    knob = rect.height() - 6
-    x = rect.right() - 3 - knob if on else rect.left() + 3
-    painter.setBrush(QColor("#ffffff" if on else "#c6cdd2") if enabled else QColor("#70787e"))
-    painter.drawEllipse(QRectF(x, rect.top() + 3, knob, knob))
+    if on:
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor("#ff8f33") if hot else ACCENT)
+        painter.drawRoundedRect(rect, radius, radius)
+    else:
+        painter.setPen(QPen(QColor("#a6b0b6" if hot else "#5b676e"), 1))
+        painter.setBrush(QColor("#121618"))
+        painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius)
+    knob = rect.height() - 8
+    x = rect.right() - 4 - knob if on else rect.left() + 4
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(QColor("#160900" if on else "#a6b0b6"))
+    painter.drawEllipse(QRectF(x, rect.top() + 4, knob, knob))
     painter.restore()
 
 
@@ -72,34 +89,118 @@ class SettingsCard(QFrame):
             line.setFixedHeight(1)
             self.rows.addWidget(line)
         self.rows.addWidget(row)
+        row.installEventFilter(self)
         return row
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt)
+        if event.type() in (QEvent.ShowToParent, QEvent.HideToParent):
+            self._place_dividers()
+        return False
+
+    def _place_dividers(self) -> None:
+        """A line only between two rows that show: a hidden row (the search, Roll back) takes its line with it."""
+        line, above = None, False
+        for i in range(self.rows.count()):
+            w = self.rows.itemAt(i).widget()
+            if w is None:
+                continue
+            if w.objectName() == "settingDivider":
+                line = w
+                continue
+            shown = not (w.isHidden() and w.testAttribute(Qt.WA_WState_ExplicitShowHide))  # (not yet shown counts as shown)
+            if line is not None:
+                line.setVisible(shown and above)
+            line, above = None, above or shown
+
+
+class ShortText(QLabel):
+    """A setting's explanation on one line, cut with an ellipsis; all of it in the tooltip, and in place after a click (again: short)."""
+
+    def __init__(self, text: str):
+        super().__init__(text)
+        self.setObjectName("settingDescription"); self.setTextFormat(Qt.PlainText); self.setWordWrap(True)
+        self.setMinimumWidth(1); self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.open = False
+
+    def _cut(self) -> bool:
+        return self.fontMetrics().horizontalAdvance(self.text()) > self.width()
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 (Qt)
+        return super().heightForWidth(width) if self.open else self.fontMetrics().height()
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt)
+        return super().sizeHint() if self.open else QSize(1, self.fontMetrics().height())
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt)
+        return QSize(1, self.fontMetrics().height())
+
+    def resizeEvent(self, event: object) -> None:  # noqa: N802 (Qt)
+        super().resizeEvent(event)
+        more = self.open or self._cut()
+        self.setToolTip("" if self.open or not more else f"<p>{html.escape(self.text())}</p>")
+        self.setCursor(Qt.PointingHandCursor if more else Qt.ArrowCursor)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt)
+        if event.button() == Qt.LeftButton and self.rect().contains(event.pos()) and (self.open or self._cut()):
+            self.open = not self.open; self.updateGeometry(); self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 (Qt)
+        if self.open: super().paintEvent(event); return
+        painter = QPainter(self); painter.setPen(self.palette().color(self.foregroundRole()))
+        painter.drawText(self.rect(), Qt.AlignLeft | Qt.AlignVCenter, self.fontMetrics().elidedText(self.text(), Qt.ElideRight, self.width())); painter.end()
+
+
+class DatedLine(QStyledItemDelegate):
+    """A list's line of text, its date (Qt.UserRole) in a column of its own at the right."""
+
+    def initStyleOption(self, option: QStyleOptionViewItem, index: object) -> None:  # noqa: N802 (Qt)
+        super().initStyleOption(option, index); option.text = ""  # (the style would indent it)
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: object) -> None:
+        super().paint(painter, option, index)
+        text, date, line = index.data(Qt.DisplayRole) or "", index.data(Qt.UserRole) or "", option.rect.adjusted(0, 0, -4, -1)
+        painter.save(); painter.setFont(option.font); painter.setPen(QColor("#d8dde0"))
+        room = line.width() - option.fontMetrics.horizontalAdvance(date) - 32
+        painter.drawText(line, Qt.AlignLeft | Qt.AlignVCenter, option.fontMetrics.elidedText(text, Qt.ElideRight, room))
+        painter.setPen(QColor("#a6b0b6")); painter.drawText(line, Qt.AlignRight | Qt.AlignVCenter, date); painter.restore()
+
+
+class StatusLine(QLabel):
+    """A result line that takes no room while it has nothing to say."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setWordWrap(True)
+        self.hide()
+
+    def setText(self, text: str) -> None:  # noqa: N802 (Qt)
+        super().setText(text)
+        self.setVisible(bool(text))
 
 
 def setting_row(title: str, text: str = "", editor: QWidget | None = None, below: bool = False, tooltip: str = "") -> QWidget:
-    """One setting: its name and a line on what it does on the left, its control on the right (or under the text, `below`,
+    """One setting: its name and a line on what it does (ShortText) on the left, its control on the right (or under the text, `below`,
     for a wide one such as a path)."""
     row = QWidget()
     row.setObjectName("settingRow")
     outer = QVBoxLayout(row)
-    outer.setContentsMargins(16, 9, 16, 9)
-    outer.setSpacing(8)
+    outer.setContentsMargins(16, 6, 16, 7)
+    outer.setSpacing(6)
     line = QHBoxLayout()
     line.setSpacing(18)
     words = QVBoxLayout()
-    words.setSpacing(3)
+    words.setSpacing(1)
+    words.addStretch(1)  # beside a taller control the name and its line stay together, in the middle
     name = QLabel(title)
     name.setObjectName("settingName")
     if tooltip:
         name.setToolTip(tooltip)
     words.addWidget(name)
     if text:
-        about = QLabel(text)
-        about.setObjectName("settingDescription")
-        about.setWordWrap(True)
-        about.setMinimumWidth(1)
-        about.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        words.addWidget(about)
+        words.addWidget(ShortText(text))
+    words.addStretch(1)
     line.addLayout(words, 1)
+    line.addStretch(0)  # takes what the capped words leave: they stay on the left
     outer.addLayout(line)
     if editor is not None:
         if below:
@@ -124,13 +225,38 @@ class _ScrollBody(QWidget):
         return self.page.layout().minimumHeightForWidth(width)
 
 
-def scroll_area(page: QWidget) -> QScrollArea:
+class GutterScrollArea(QScrollArea):
+    """Keeps the scroll bar's room while there is none, so what is in it ends at the same place either way (the Settings tabs)."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setFocusPolicy(Qt.NoFocus)  # Tab goes to what is in it, not to the area itself
+        # a method, not a closure: Qt drops the connection with the area
+        self.verticalScrollBar().rangeChanged.connect(self._keep_gutter)
+        self._keep_gutter(0, 0)
+
+    def _keep_gutter(self, low: int, high: int) -> None:
+        self.setViewportMargins(0, 0, 0 if high > low else SCROLLBAR_WIDTH, 0)
+
+    def showEvent(self, event: object) -> None:  # noqa: N802 (Qt)
+        super().showEvent(event)
+        QTimer.singleShot(0, self._lay_out_again)
+
+    def _lay_out_again(self) -> None:
+        """The window had another size while this tab was away: without it the page keeps the width from before the gutter."""
+        layout = self.widget().layout() if self.widget() else None
+        if layout is not None:
+            layout.invalidate(); layout.activate()
+
+
+def scroll_area(page: QWidget, kind: type[QScrollArea] = QScrollArea) -> QScrollArea:
     """`page` in a scroll area (the Game tab's look, main.qss settingsScroll): in a window too small for it, it scrolls instead
     of squashing its rows."""
-    scroll = QScrollArea()
+    scroll = kind()
     scroll.setObjectName("settingsScroll")
     scroll.setWidgetResizable(True)
     scroll.setFrameShape(QScrollArea.NoFrame)
+    scroll.setFocusPolicy(Qt.NoFocus)
     body = _ScrollBody(page)
     scroll.setWidget(body)
     body.setAutoFillBackground(False)  # setWidget turns it on
@@ -139,7 +265,7 @@ def scroll_area(page: QWidget) -> QScrollArea:
 
 
 def section_title(text: str) -> QLabel:
-    label = QLabel(text.upper())
+    label = QLabel(text)
     label.setObjectName("settingsSectionTitle")
     return label
 
@@ -155,29 +281,15 @@ def start_hidden_game(process: QProcess, run: object, finished: Callable[[int], 
 
 def filter_setting_rows(root: QWidget, query: str) -> int:
     """Settings search (user 2026-12-20: "add a search make it index everything"): under `root`, every setting row whose name,
-    description, config key (its tooltip) or choices lack `query` is hidden, and so are the cards, section titles and section intros
-    left empty. Returns how many rows match; an empty query shows everything again, but a row its page hid (its "unavailable" property)."""
+    description, config key (its tooltip), choices or section (its title and intro) lack `query` is hidden, and so are the cards, section
+    titles and section intros left empty. Returns how many rows match; an empty query shows everything again, but a row its page hid (its "unavailable" property)."""
     q = " ".join(query.split()).casefold()
     matched = 0
     for card in root.findChildren(SettingsCard):
-        visible = 0
-        for i in range(card.rows.count()):
-            w = card.rows.itemAt(i).widget()
-            if w is None:
-                continue
-            if w.objectName() == "settingDivider":
-                w.setVisible(not q)
-            elif w.objectName() == "settingRow":
-                words = [label.text() + " " + label.toolTip() for label in w.findChildren(QLabel)]
-                words += [box.itemText(k) for box in w.findChildren(QComboBox) for k in range(box.count())]
-                hit = not w.property("unavailable") and (not q or q in " ".join(words).casefold())
-                w.setVisible(hit)
-                visible += hit
-        card.setVisible(visible > 0)
-        matched += visible
-        # the title and intro just above the card in its layout go with it
+        # the title and intro just above the card in its layout
         layout = card.parentWidget().layout() if card.parentWidget() else None
         at = layout.indexOf(card) if layout is not None else -1
+        heads = []
         for k in range(at - 1, -1, -1):
             above = layout.itemAt(k).widget()
             if above is None:
@@ -185,7 +297,23 @@ def filter_setting_rows(root: QWidget, query: str) -> int:
             if isinstance(above, SettingsCard):
                 break
             if above.objectName() in ("settingsSectionTitle", "settingDescription"):
-                above.setVisible(visible > 0)
+                heads.append(above)
+        section = [head.text() for head in heads]
+        visible = 0
+        for i in range(card.rows.count()):
+            w = card.rows.itemAt(i).widget()
+            if w is None:
+                continue
+            if w.objectName() == "settingRow":
+                words = [label.text() + " " + label.toolTip() for label in w.findChildren(QLabel)]
+                words += section + [box.itemText(k) for box in w.findChildren(QComboBox) for k in range(box.count())]
+                hit = not w.property("unavailable") and (not q or q in " ".join(words).casefold())
+                w.setVisible(hit)
+                visible += hit
+        card.setVisible(visible > 0)
+        matched += visible
+        for head in heads:
+            head.setVisible(visible > 0)
     return matched
 
 
@@ -328,8 +456,10 @@ class CoverImageLabel(QLabel):
         clip = QPainterPath()
         clip.addRoundedRect(QRectF(self.rect()), 6.0, 6.0)
         painter.setClipPath(clip)
-        scaled = self._source.scaled(self.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
-        x = round((self.width() - scaled.width()) * self._focus[0])
-        y = round((self.height() - scaled.height()) * self._focus[1])
+        ratio = self.devicePixelRatioF()  # scaled in screen pixels: sharp at 125 % Windows scaling
+        scaled = self._source.scaled(self.size() * ratio, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+        scaled.setDevicePixelRatio(ratio)
+        x = round((self.width() - scaled.width() / ratio) * self._focus[0])
+        y = round((self.height() - scaled.height() / ratio) * self._focus[1])
         painter.drawPixmap(x, y, scaled)
 

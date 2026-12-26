@@ -7,7 +7,7 @@ page is drawn at its full-size look (scale 1) when it has the room and never lar
 smaller scale (MainWindow._fit_ui_scale picks it: the page fits with every row of boxes on one line). What scales:
 the stylesheet's px / pt values (fonts, padding, radii; 1-2 px lines stay), layout margins and spacing, spacers, fixed /
 minimum / maximum widget sizes, label pictures and button icons. A widget whose size code animates or sets by itself is
-marked SKIP (or scales itself, as the stick preview does with scale_of).
+marked SKIP (or scales itself, as the stick preview does with scale_of). A layout marked SKIP keeps its margins and spacing.
 
 A value the launcher's code sets again while the window is scaled is taken as the new full-size value at the next fit
 (each record keeps the value given and the value this module set; a different value now means the code changed it).
@@ -21,9 +21,9 @@ from PyQt5.QtCore import QSize, Qt
 from PyQt5.QtGui import QPixmap
 from PyQt5.QtWidgets import QAbstractButton, QFormLayout, QGridLayout, QLabel, QLayout, QWidget
 
-MIN_SCALE = 0.5   # below this the text is too small to read: the pages scroll instead
+MIN_SCALE = 0.9   # below this the text (10pt at 1) is under 9pt: the page scrolls instead
 STEP = 0.025      # scales are whole steps (fewer restyles while a window is dragged)
-SKIP = "uiScaleSkip"  # widget property: neither it nor its children are touched
+SKIP = "uiScaleSkip"  # property: a widget and its children are not touched; a layout keeps its margins and spacing
 SCALE = "uiScale"     # property on the scaled root: the current scale (scale_of)
 QWIDGETSIZE_MAX = 16777215
 _RECORD = "_uiScaleRecord"
@@ -141,15 +141,26 @@ class WindowScaler:
                 self._layout(layout, scale)
 
     # ---------------------------------------------------------------------------------------------------- widgets
+    @staticmethod
+    def _limits(w: QWidget) -> tuple[int, int, int, int]:
+        return w.minimumWidth(), w.minimumHeight(), w.maximumWidth(), w.maximumHeight()
+
     def _widget(self, w: QWidget, scale: float) -> None:
-        current = (w.minimumSize(), w.maximumSize())
-        if not (current[0] == QSize(0, 0) and current[1] == QSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX)) or w.property(_RECORD) is not None:
-            record = _rebase(w, current)
-            low, high = scaled_size(record.base[0], scale), scaled_size(record.base[1], scale)
-            if (low, high) != current:
-                w.setMinimumSize(low)
-                w.setMaximumSize(high)
-            record.last = (w.minimumSize(), w.maximumSize())
+        current = self._limits(w)
+        record = w.property(_RECORD)
+        if current != (0, 0, QWIDGETSIZE_MAX, QWIDGETSIZE_MAX) or record is not None:
+            if not isinstance(record, _Record):
+                record = _Record(current, current)
+                w.setProperty(_RECORD, record)
+            # each limit on its own: a restyle that sets a minimum height must not make a scaled width the full-size one
+            record.base = tuple(b if c == last else c for c, b, last in zip(current, record.base, record.last))
+            # a limit from the stylesheet (min-height ...) is scaled with the sheet already
+            new = tuple(c if w.property(f"_q_stylesheet_{n}") else scaled(b, scale)
+                        for c, b, n in zip(current, record.base, ("minw", "minh", "maxw", "maxh")))
+            if new != current:
+                w.setMinimumSize(new[0], new[1])
+                w.setMaximumSize(new[2], new[3])
+            record.last = self._limits(w)
         if isinstance(w, QLabel):
             self._picture(w, scale)
         elif isinstance(w, QAbstractButton) and not w.icon().isNull():
@@ -173,6 +184,8 @@ class WindowScaler:
 
     # ---------------------------------------------------------------------------------------------------- layouts
     def _layout(self, layout: QLayout, scale: float) -> None:
+        if layout.property(SKIP):
+            return
         m = layout.contentsMargins()
         grid = isinstance(layout, (QGridLayout, QFormLayout))
         spacing = (layout.horizontalSpacing(), layout.verticalSpacing()) if grid else (layout.spacing(),)

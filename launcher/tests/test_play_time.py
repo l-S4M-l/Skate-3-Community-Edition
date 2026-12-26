@@ -126,7 +126,7 @@ def test_home_shows_hours_played_and_no_kicker(qtbot, services: Services, monkey
     qtbot.addWidget(window)
     assert not any("CITY" in label.text().upper() for label in window.findChildren(QLabel))
     assert not hasattr(window.ui, "heroKicker")
-    assert window.ui.playTimeHeading.text() == "PLAY TIME" and window.ui.playTimeLabel.text() == "2 h 55 min"
+    assert window.ui.playTimeHeading.text() == "Play time" and window.ui.playTimeLabel.text() == "2 h 55 min"
     assert window.ui.playTimeDetail.text() == "Last played today for 40 min\n2 h 15 min on Default"
     rows = [window.ui.profilesList.item(i).text() for i in range(window.ui.profilesList.count())]
     assert any(r.startswith("Default") and r.endswith("2 h 15 min played") for r in rows)

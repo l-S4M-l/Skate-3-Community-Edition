@@ -181,6 +181,32 @@ def test_the_builder_page_is_always_there(qtbot, services: Services, tmp_path: P
     assert "my-tees" in services.profiles.get(services.settings.get("active_profile")).enabled_mods
 
 
+def test_the_page_offers_and_says_only_what_holds(qtbot, tmp_path: Path, monkeypatch) -> None:
+    """Remove waits for a second item, another pack drops the preview, no game says where to choose it, and on a narrow page what
+    Export says is in view."""
+    from PyQt5.QtGui import QPixmap
+    from PyQt5.QtWidgets import QFileDialog
+    from gui.cosmetic_builder_page import CosmeticBuilderPage
+    from gui.reel_page import NO_GAME
+    page = CosmeticBuilderPage(lambda: "", lambda folder: "", tmp_path / "builder")
+    qtbot.addWidget(page)
+    assert not page.remove_button.isEnabled() and page.preview_status.isHidden()
+    page.add_item()
+    assert page.remove_button.isEnabled()
+    page.pack = tee_pack(tmp_path); page.load_pack_into_form()
+    page.render_preview()
+    assert page.preview_status.text() == NO_GAME and page.process is None
+    page.preview_pixmaps = [QPixmap(4, 4)]; page.preview_item = 0; page.turn.setEnabled(True); page.preview_status.setText("8 views")
+    page.new_pack()
+    assert page.preview_pixmaps == [] and not page.turn.isEnabled() and page.preview_status.isHidden()
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(tmp_path / "tees.sce"), "")))
+    page._place_preview(False)
+    page.pack = tee_pack(tmp_path); page.load_pack_into_form()
+    page.export_sce()
+    assert page.tabs.currentWidget() is page.preview_host and page.preview_status.text() == "Exported tees.sce."
+    assert page.preview_heading.isHidden() and page.item_heading.isHidden()
+
+
 def test_a_new_item_uses_the_game_shader() -> None:
     """User, 2026-12-20: "have the default cosmetic builder be the game shader not the pbr one"; a pack made before keeps its own."""
     item = cb.BuilderItem(name="Tee")
@@ -229,7 +255,8 @@ def test_the_builder_fits_the_window_at_full_size(qtbot, services: Services, mon
             assert page.tabs.count() == 0 and page.editor_scroll.isVisible() and page.preview_host.isVisible()
         else:
             assert [page.tabs.tabText(i) for i in range(page.tabs.count())] == ["Item", "Preview"]
-            assert page.tabs.widget(0) is page.editor_scroll and page.tabs.widget(1) is page.preview_host
+            assert page.tabs.widget(0) is page.editor_card and page.tabs.widget(1) is page.preview_host
+            assert page.editor_card.isAncestorOf(page.editor_scroll)
             page.tabs.setCurrentIndex(0)
             page.show_preview_tab()  # a finished render brings the Preview tab to the front
             assert page.tabs.currentWidget() is page.preview_host

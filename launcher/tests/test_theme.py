@@ -17,5 +17,5 @@ def test_dark_theme_covers_every_popup_family(qapp) -> None:
         assert selector in stylesheet
 
     for popup in (QMessageBox(), QInputDialog(), QFileDialog(), QMenu()):
-        assert popup.palette().color(QPalette.Window).name() == "#101315"
+        assert popup.palette().color(QPalette.Window).name() in ("#121618", "#14181a", "#242b2f")
         assert popup.palette().color(QPalette.WindowText).name() == "#f4f5f6"

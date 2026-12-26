@@ -11,7 +11,7 @@ datas = [('assets', 'assets'), ('ui', 'ui')]
 if os.path.isdir(os.path.join(SPECPATH, 'dist-game')):
     datas.append(('dist-game', 'bundled_game'))
 
-gui = Analysis(['main.py'], pathex=[], binaries=[], datas=datas, hiddenimports=[])
+gui = Analysis(['main.py'], pathex=[], binaries=[], datas=datas, hiddenimports=['PyQt5._QOpenGLFunctions_2_1'])
 gui_pyz = PYZ(gui.pure)
 launcher = EXE(gui_pyz, gui.scripts, gui.binaries, gui.datas, [], name='launcher', console=False, strip=False, upx=True,
                runtime_tmpdir=None, icon='assets/branding/app.ico')

@@ -1,0 +1,26 @@
+/* Settings (gui/game_settings_panel.py and the Launch tab): sections of cards, one setting a row (gui/widgets.py) */
+QLabel#settingName { font-family: "Segoe UI Semibold"; font-size: 10.5pt; }
+QLabel#settingDescription { color: #a6b0b6; font-size: 9.5pt; }
+QLabel#settingDescription[bad="true"] { color: #f8837d; }
+QLabel#gameSettingsNote, QLabel#settingsNoMatch { color: #a6b0b6; }
+QTabWidget#settingsTabs::pane { background: transparent; border: 0; padding: 0; padding-top: 14px; }
+QTabWidget#settingsTabs QTabBar::tab { padding-left: 0; padding-right: 0; margin-right: 30px; } /* the first name starts where the title does */
+QScrollArea#settingsScroll,
+QScrollArea#settingsScroll > QWidget#qt_scrollarea_viewport,
+QWidget#settingsBody { background: transparent; }
+QLabel#settingsSectionTitle { font-family: "Segoe UI Semibold"; font-size: 13pt; }
+QFrame#settingsCard { background: #1f262a; border: 0; border-radius: 10px; }
+QFrame#settingDivider { background: #2a3237; border: 0; margin: 0 16px; }
+/* the controls in a row: 30px tall, all of them */
+QFrame#settingsCard QPushButton { padding: 4px 12px; min-height: 20px; border-radius: 6px; }
+QFrame#settingsCard QLineEdit, QFrame#settingsCard QComboBox, QFrame#settingsCard QSpinBox, QFrame#settingsCard QDoubleSpinBox { padding-top: 4px; padding-bottom: 4px; border-radius: 6px; }
+/* the Game tab's categories */
+QListWidget#settingsCategories { background: transparent; border: 0; padding: 0; font-family: "Segoe UI Semibold"; }
+QListWidget#settingsCategories::item { padding: 6px 11px; border: 1px solid transparent; border-radius: 8px; color: #a6b0b6; }
+QListWidget#settingsCategories::item:hover { color: #f4f5f6; }
+QListWidget#settingsCategories::item:selected { background: #452c17; color: #ff8f33; }
+QListWidget#settingsCategories::item:selected:focus { border-color: #ff8f33; }
+/* the update prompt (gui/update_dialog.py) */
+QDialog QLabel#updateHead { font-family: "Segoe UI Semibold"; font-size: 15pt; }
+QDialog QLabel#updateDetail { color: #a6b0b6; }
+QTextBrowser#releaseNotes { background: #1f262a; border-color: transparent; border-radius: 10px; padding: 6px 8px; }

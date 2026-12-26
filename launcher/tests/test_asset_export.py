@@ -65,6 +65,23 @@ def test_an_export_whose_game_cannot_start_ends(qtbot, tmp_path: Path, monkeypat
     assert page.export_button.isEnabled() and "could not be started" in page.status.text() and not page.timer.isActive()
 
 
+def test_with_no_game_the_main_buttons_are_off(qtbot, tmp_path: Path) -> None:
+    from PyQt5.QtCore import Qt
+    from gui.cfss_importer_page import CfssImporterPage
+    from gui.export_assets_page import ExportAssetsPage
+    from gui.saved_skaters_page import SavedSkatersPage
+    exe = [""]
+    pages = [(ExportAssetsPage(lambda: exe[0], tmp_path), "export_button"), (CfssImporterPage(lambda: exe[0], str, tmp_path), "import_button"),
+             (SavedSkatersPage(lambda: exe[0], tmp_path, str, str, tmp_path), "import_button")]
+    for page, name in pages:
+        qtbot.addWidget(page); page.setAttribute(Qt.WA_DontShowOnScreen); page.show()
+        assert not getattr(page, name).isEnabled()
+    exe[0] = str(game(tmp_path))
+    for page, name in pages:
+        page.hide(); page.show()
+        assert getattr(page, name).isEnabled()
+
+
 def test_the_export_page_is_always_there(qtbot, services: Services) -> None:
     """User, 2026-12-20: no developer mode toggle; the tools are always in the sidebar."""
     from gui.main_window import MainWindow

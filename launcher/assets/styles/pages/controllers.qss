@@ -1,0 +1,43 @@
+/* Controllers page (gui/controllers_page.py): RPCS3's Gamepad Settings, compact. The page scales itself down to fit
+   (gui/ui_scale.py), so every text here is the full 10pt: at the smallest scale it is still 9pt. */
+QWidget#ControllersPage QGroupBox { padding: 25px 8px 6px 8px; }
+QWidget#ControllersPage QGroupBox::title { left: 7px; top: 4px; }
+QWidget#ControllersPage QGroupBox[inline="true"] { padding: 2px 8px 2px 8px; }
+QWidget#ControllersPage QGroupBox[inline="head"] { padding: 4px 8px 6px 8px; } /* its title is a row of its own */
+QWidget#ControllersPage QGroupBox[bare="true"] { background: transparent; border: 0; padding: 22px 0 0 0; }
+QWidget#ControllersPage QGroupBox[bare="true"]::title { left: 1px; top: 0; }
+QWidget#ControllersPage QLabel#cardTitle { color: #a6b0b6; font-family: "Segoe UI Semibold"; }
+QWidget#ControllersPage QLabel:disabled { color: #747f86; } /* card titles keep theirs, as the boxes' own titles do */
+QWidget#ControllersPage QPushButton { padding: 3px 12px; min-height: 18px; border-radius: 6px; }
+QWidget#ControllersPage QPushButton#refreshButton, /* as high as the drop-downs beside them */
+QWidget#ControllersPage QPushButton#addProfileButton,
+QWidget#ControllersPage QPushButton#removeProfileButton { min-height: 20px; padding-top: 4px; padding-bottom: 4px; }
+QWidget#ControllersPage QPushButton#restoreDefaultsButton,
+QWidget#ControllersPage QPushButton#revertButton,
+QWidget#ControllersPage QPushButton#saveControllersButton { padding: 6px 16px; min-height: 21px; min-width: 60px; border-radius: 8px; }
+QWidget#ControllersPage QSpinBox,
+QWidget#ControllersPage QDoubleSpinBox { padding: 2px 20px 2px 8px; min-height: 20px; border-radius: 6px; }
+QWidget#ControllersPage QSpinBox::up-button, QWidget#ControllersPage QDoubleSpinBox::up-button { width: 18px; margin: 2px 2px 0 0; }
+QWidget#ControllersPage QSpinBox::down-button, QWidget#ControllersPage QDoubleSpinBox::down-button { width: 18px; margin: 0 2px 2px 0; }
+QWidget#ControllersPage QComboBox { padding: 4px 4px 4px 10px; border-radius: 6px; } /* the drop-down's 26px is kept clear by itself */
+QWidget#ControllersPage QComboBox#mouseMode { padding-top: 2px; padding-bottom: 2px; padding-left: 8px; } /* as high as the numbers under it */
+QWidget#ControllersPage QComboBox::drop-down { width: 26px; }
+QWidget#ControllersPage QScrollArea#controlsScroll QScrollBar:vertical { width: 14px; margin: 2px 2px 2px 6px; } /* its own gap */
+QWidget#ControllersPage QCheckBox { spacing: 7px; }
+QWidget#ControllersPage QCheckBox::indicator:checked:disabled { background: #452c17; border-color: #452c17; }
+QWidget#ControllersPage QTabBar#playerTabs { font-family: "Segoe UI Semibold"; }
+QWidget#ControllersPage QTabBar#playerTabs::tab { padding: 4px 4px 6px 4px; margin-right: 18px; }
+QWidget#ControllersPage QLabel#statusLabel[capturing="true"] { color: #f2b24c; }
+QWidget#ControllersPage QLabel#filesLabel,
+QWidget#ControllersPage QLabel#gameStatusLabel,
+QWidget#ControllersPage QLabel#dimLabel,
+QWidget#ControllersPage QLabel#gameLine { color: #a6b0b6; }
+QWidget#ControllersPage QLabel#dimLabel:disabled { color: #747f86; }
+QPushButton#bindingButton { background: #2d363b; border: 1px solid transparent; }
+/* the side columns are what runs out of height first: with these rows a third line under the page still scrolls nothing */
+QWidget#ControllersPage QGroupBox[inline="true"] QPushButton#bindingButton,
+QWidget#ControllersPage QGroupBox[cross="true"] QPushButton#bindingButton { padding-top: 2px; padding-bottom: 2px; }
+QPushButton#bindingButton:hover { background: #3a454b; }
+QPushButton#bindingButton:disabled { background: #232a2e; }
+QPushButton#bindingButton[state="live"] { background: #1f4a2c; border-color: #7ccf8b; }
+QPushButton#bindingButton[state="capture"] { background: #4d3610; border-color: #f2b24c; color: #f2b24c; }

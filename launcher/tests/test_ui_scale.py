@@ -6,8 +6,10 @@ import shutil
 from pathlib import Path
 
 import pytest
-from PyQt5.QtCore import QSize, Qt
+from PyQt5.QtCore import QPoint, QSize, Qt
+from PyQt5.QtWidgets import QStyledItemDelegate
 
+from backend.controllers.pad_config import Handler
 from backend.services import Services
 from gui import controllers_page, ui_scale
 
@@ -28,7 +30,7 @@ def test_steps_and_quantize() -> None:
     grid = ui_scale.steps()
     assert grid[0] == ui_scale.MIN_SCALE and grid[-1] == 1.0
     assert all(ui_scale.quantize(s) == s for s in grid)
-    assert ui_scale.quantize(0.537) == 0.525
+    assert ui_scale.quantize(0.937) == 0.925
     assert ui_scale.quantize(3.0) == 1.0 and ui_scale.quantize(0.1) == ui_scale.MIN_SCALE
 
 
@@ -38,7 +40,7 @@ def test_fit_scale_finds_the_largest_step_that_fits() -> None:
     def need(scale: float) -> QSize:  # not in proportion: a fixed part plus a scaled one, like the real window
         calls.append(scale)
         return QSize(round(100 + 900 * scale), round(200 + 1100 * scale))
-    assert ui_scale.fit_scale(1000, 900, need) == 0.625  # 200 + 1100 * 0.625 = 887.5 fits, 0.65 = 915 does not
+    assert ui_scale.fit_scale(1000, 1230, need) == 0.925  # 200 + 1100 * 0.925 = 1217.5 fits, 0.95 = 1245 does not
     assert len(calls) <= 6
     assert ui_scale.fit_scale(2000, 2000, need) == 1.0
     assert ui_scale.fit_scale(300, 300, need) == ui_scale.MIN_SCALE  # nothing fits: the smallest scale, the page scrolls
@@ -75,6 +77,8 @@ def test_a_small_window_draws_the_controllers_page_smaller_and_whole(qtbot, wind
     w.show()
     _settle(qtbot, w)
     assert w.ui_scale == 1.0
+    spin = w.controllers.findChild(controllers_page.IntSlider).spin
+    assert spin.width() == 74
     sidebar, brand = w.ui.sidebar.width(), w.ui.brandLabel.pixmap().height()
     title_font = w.ui.modsTitle.font().pointSizeF()
 
@@ -84,6 +88,7 @@ def test_a_small_window_draws_the_controllers_page_smaller_and_whole(qtbot, wind
     need = w._ui_need()
     assert need.width() <= w.ui.pages.width() and need.height() <= w.ui.pages.height()
     assert w.controllers.ui.controlsScroll.verticalScrollBar().maximum() == 0  # nothing to scroll: it all fits
+    assert spin.width() == round(74 * w.ui_scale)  # scaled once, not again at every restyle
     # only the Controllers page scales (user, 2026-11-28): the sidebar and the other pages keep their full size
     assert w.ui.sidebar.width() == sidebar and w.ui.brandLabel.pixmap().height() == brand
     assert w.content.styleSheet() == "" and w.ui.modsTitle.font().pointSizeF() == title_font
@@ -107,7 +112,18 @@ def test_a_small_window_draws_the_controllers_page_smaller_and_whole(qtbot, wind
     _settle(qtbot, w)
     assert w.ui_scale == 1.0
     assert w.ui.sidebar.width() == sidebar and w.ui.brandLabel.pixmap().height() == brand
-    assert w.ui.controllersPage.styleSheet() == ""
+    assert w.ui.controllersPage.styleSheet() == "" and spin.width() == 74
+
+
+def test_the_minimum_window_rearranges_the_page_instead_of_scrolling_sideways(qtbot, window) -> None:
+    w = window
+    scroll = w.controllers.ui.controlsScroll
+    for size in ((960, 620), (1920, 1080), (960, 620)):
+        w.resize(*size)
+        w.show()
+        _settle(qtbot, w)
+        assert scroll.horizontalScrollBar().maximum() == 0, size
+    assert w.ui_scale == ui_scale.MIN_SCALE and scroll.verticalScrollBar().maximum() > 0
 
 
 def test_a_tiny_window_stops_at_the_smallest_scale_and_scrolls(qtbot, window) -> None:
@@ -117,3 +133,27 @@ def test_a_tiny_window_stops_at_the_smallest_scale_and_scrolls(qtbot, window) ->
     _settle(qtbot, w)
     assert w.ui_scale == ui_scale.MIN_SCALE
     assert w.controllers.ui.controlsScroll.verticalScrollBar().maximum() > 0
+
+
+def test_the_page_lines_up_with_the_other_pages_and_itself(qtbot, window, monkeypatch) -> None:
+    w, page = window, window.controllers
+    monkeypatch.setattr(page, "ask_to_save", lambda: True)  # closing with changes would stop at a real dialog
+    assert "font-size: 9pt" in ui_scale.scale_stylesheet("* { font-size: 10pt; }", ui_scale.MIN_SCALE)  # nothing under 9 pt
+    w.show()
+    boxes = {b.key: b for b in page._bindings}
+    for size in ((960, 620), (1920, 1080), (1200, 750)):
+        w.resize(*size)
+        _settle(qtbot, w)
+        title = page.ui.controllersTitle
+        assert title.mapTo(page, QPoint(0, 0)) == QPoint(30, 26), size  # where Settings and Profiles have theirs, at every scale
+        assert title.font().pointSizeF() == w.ui.settingsTitle.font().pointSizeF()
+        for keys in (("L2", "L1", "L3"), ("R2", "R1", "R3")):
+            assert len({boxes[k].mapTo(page, QPoint(0, 0)).x() for k in keys}) == 1, (size, keys)
+    qtbot.wait(100)  # the cards follow the side column one layout pass later
+    assert page._card_boxes[0].width() == boxes["L2"].parentWidget().width()  # the first card ends with its column
+    assert page.ui.saveControllersButton.mapTo(page, QPoint(0, 0)).x() + page.ui.saveControllersButton.width() == \
+        boxes["R2"].parentWidget().mapTo(page, QPoint(0, 0)).x() + boxes["R2"].parentWidget().width()
+    page.editor.current().handler = Handler.sdl  # not in the list: the box turns editable, its popup rows stay full height
+    page._show_model()
+    page._show_model()
+    assert page.ui.handlerCombo.isEditable() and isinstance(page.ui.handlerCombo.itemDelegate(), QStyledItemDelegate)

@@ -29,7 +29,7 @@ def test_prompt_buttons_and_notes(qtbot):
     notes = dialog.findChild(QTextBrowser).toPlainText()
     assert "playtest build 222222" in notes and "sce-release-signature" not in notes
     head = dialog.findChild(QLabel).text()
-    assert "build 222222 (v.0.2.0) is out" in head and "You have build 111111" in head
+    assert "Build 222222 (v.0.2.0) is out" in head and "You have build 111111" in head
     unknown = UpdatePromptDialog(result("unknown")); qtbot.addWidget(unknown)
     assert "not a GitHub release" in unknown.findChild(QLabel).text()
 
@@ -41,7 +41,7 @@ def test_progress_cancel(qtbot):
     dialog.reject()  # Esc
     assert dialog.is_cancelled() and not dialog.cancel_button.isEnabled()
     dialog.set_progress("", 0, 0)
-    assert dialog.label.text() == "Installing ..."
+    assert dialog.label.text() == "Installing…"
 
 
 def test_settings_rows(qtbot, services):

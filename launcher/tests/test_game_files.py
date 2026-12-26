@@ -284,7 +284,7 @@ def test_online_key_hidden_in_panel(qtbot, game: Path) -> None:
     panel.set_file(game / "gamedata" / "config.ini")
     names = {label.toolTip() for label in panel.findChildren(type(panel.note)) if label.toolTip()}
     assert "online_speed" in names and "online" not in names
-    assert panel.setup_button.text() == "Game files and setup..."
+    assert panel.setup_button.text() == "Game files and setup…"
 
 
 def make_services(tmp_path: Path, game: Path) -> Services:
