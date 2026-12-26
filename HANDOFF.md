@@ -29,9 +29,10 @@ SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-p
 - CE main e70eb1db is joined (walk-in teleporters, title screen area, locked item cache, Mirrored World: Skate 1's own flicks are turned over with the rest; not ridden together).
 - Build 28696c02: 0 warnings, ctest 291 of 291 with both games' discs (`-E world_query_candidate`), off-board rides as in the next entry.
 - The same build, 2026-12-25 16:15: Skate 3 unchanged, stock gate 21 of 21 (the camera on 00b93d51: five rides, 6,040 ticks, 0 lines differ); demos of every set play back bit for bit;
-  12 straight falls on the older sets end normally, where d5127991 closed the game. The user's test build `.TESTING BUILDS\Skate 3 Community Edition - Skate 1 and 2 Physics` is this one.
-- After it: 48f82127 with 8b6da70e (a foot on a thrown board counts; on foot his legs touch the board): 0 warnings, ctest 291 of 291, the 23 off-board rides as before.
-- Then eb587a78 with 0abf733f, 215459ef (moving objects) and 3bc35de4 (landing on a wall): ctest 291 of 291, 22 of the 24 off-board rides without a fall, the other two as before. Stock gate, demos and falls not repeated yet.
+  12 straight falls on the older sets end normally, where d5127991 closed the game.
+- After it: 48f82127 (8b6da70e: a foot on a thrown board counts; on foot his legs touch the board) and eb587a78 (0abf733f, 215459ef: moving objects; 3bc35de4: landing on a wall): ctest 291 of 291 each.
+- Newest build, 3447d7ba (2026-12-26 12:07): 0 warnings, ctest 297 of 297, stock gate 21 of 21, demos of every set bit for bit (without their line refused), 12 straight falls end normally, 22 of the 24
+  off-board rides without a fall (`runout` goofy at a wall and `ledge3`, no real test, as before), Other Physics seen in the menu. The user's test build (`.TESTING BUILDS\Skate 3 Community Edition - Skate 1 and 2 Physics`) is this one; it starts on both older sets.
 - CE main 8be08494 (after playtest 463451) is joined, the face and hand tattoos with it: Edit Skater's Other Physics moved to rows 147 to 151 and menu 45, behind the tattoos' 136 to 146 and 42 to 44.
 - Getting off while rolling can end in a fall on Skate 2 (request 29: a foot on the board, a wheel down, 0.1 s after leaving it). Wispp's port does the same: 0 of 12 on a flat road, 7 of 32 at a wall and on a bank
   (`research/PHYSICS_THREE_GAMES_MEASURED.md`). How often ours does in the same rides is not measured yet.
@@ -70,8 +71,7 @@ SKATE 2 OFF THE BOARD: WORKS IN THE GAME (2026-12-25, branch `s12-skate2`, workt
   looks like this there is OPEN.
 - Falls while getting off rolling (request 29, 4 of 8): the rule and all its inputs are Skate 2's, read again; the board scrapes a wall or a steep slope each time. Open until the port's numbers for the same
   get-off are in: `research/SKATE2_PHYSICS.md`, step 4, "Reason 29".
-- State: 8b6da70e is merged into `skate1-2-physics` by the coordinating session; 0abf733f, 215459ef (moving objects) and 3bc35de4 (landing) are on `s12-skate2` only: built without warnings, their three tests and the
-  rides above run, full ctest not run. Not pushed.
+- State: all of it is merged into `skate1-2-physics` by the coordinating session and tested there (its entry above). Not pushed.
 EDIT SKATER > OTHER PHYSICS: SKATE 2'S AND SKATE 1'S OWN TRUCKS AND WHEELS (2026-12-25, branch `s12-edit-skater`, merged into `skate1-2-physics`;
   user: "make so in edit skater you have a other physics tab where you can set other options for skate 1 and 2")
 - Edit Skater's last row opens four sliders. They start at the older games' own 0.3 trucks and 0.7 wheels; the Skate 3 rows are as they were. Kept in record.txt and in skater setups
