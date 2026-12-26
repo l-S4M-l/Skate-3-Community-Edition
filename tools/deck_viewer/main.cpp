@@ -18375,6 +18375,17 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     return {};};
             }
         }
+        // ==== right picture ==== (user 2026-12-25: "everything looks wrong, like there isn't any texture, any shadows when you launch the game, so you
+        // have to wait for that second ... it visually isn't appealing to look at") the map would show without its own shaders: the loading screen
+        // stays, with "Compiling shaders" and its bar, until they are in. At most 45 s after the load began (a PC that needs longer
+        // plays on the simpler picture, as before), 25 s in an online game (its connection says "loading" for 30: online/src/client.cpp).
+        if(preloader&&options.loading_tick&&!demo_render&&viewer.map_picture_plain()){
+            const auto held=std::chrono::steady_clock::now();
+            const auto until=run_load_began+std::chrono::seconds(online_play::Session::instance().in_game()?25:45);
+            while(viewer.map_picture_plain()&&std::chrono::steady_clock::now()<until)options.loading_tick();
+            std::cout<<"LOADING held for the map's shaders ms="<<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-held).count()
+                     <<(viewer.map_picture_plain()?" (not in yet: the simpler picture meanwhile)":"")<<'\n';
+        }
         auto previous = std::chrono::steady_clock::now();
         if(preloader){loading_host->report_loading();preloader.reset();loading_host=nullptr;}
         if(showed_loading&&menu&&menu->has_loading_screen()&&!demo_render){menu->begin_loading_outro();menu->frame(viewer,0,0.0);} // (a render: the run-up is a few frames long, the screen was still going when its clip began)

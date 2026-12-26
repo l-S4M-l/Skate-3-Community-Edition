@@ -16,6 +16,8 @@
 #include "skate3/render/shadows.hpp"
 #include "skate3/render/shader_cache_files.hpp"
 #include "skate3/render/map_set_guard.hpp"
+#include "skate3/render/map_set_list.hpp"
+#include "skate3/render/compile_budget.hpp"
 #include "skate3/render/shader_safe_mode.hpp"
 #include "skate3/render/spirv_nonuniform.hpp"
 #include "skate3/render/visual_map.hpp"
@@ -659,6 +661,45 @@ void test_map_set_guard() {
     require(read_map_set_loss(file, "vulkan-map-1-2-4318-12036-7") == 0xb6380139u && std::filesystem::exists(file), "map set guard: held for the same card, driver and build");
     require(!read_map_set_loss(file, "vulkan-map-1-2-4318-12036-8") && !std::filesystem::exists(file), "map set guard: another driver tries the sets again");
     std::filesystem::remove_all(file.parent_path());
+}
+
+// ==== compile budget ==== (compile_budget.hpp) the shader compiles that run at once, by the threads and the memory
+void test_compile_budget() {
+    using namespace skate3::render;
+    const std::uint64_t gb = std::uint64_t{1} << 30;
+    require(compile_workers(12, {64 * gb, 64 * gb}, kTrimmedCompile) == 12, "compile budget: with the memory free every thread");
+    require(compile_workers(12, {1 * gb, 64 * gb}, kTrimmedCompile) == 1 && compile_workers(12, {0, 0}, kTrimmedCompile) == 1, "compile budget: one at least, however full the PC");
+    require(compile_workers(12, {8 * gb, 1 * gb}, kTrimmedCompile) == 1, "compile budget: commit runs out first where the page file is small");
+    // a 16 GB laptop with the game and a browser open (2026-12-25, its log: 3443 MB free, one worker, 32 s for a set)
+    const std::uint64_t laptop = std::uint64_t{3443} << 20;
+    require(compile_workers(12, {laptop, 14 * gb}, kWholeCompile) == 1 && compile_workers(12, {laptop, 14 * gb}, kTrimmedCompile) >= 4, "compile budget: a laptop's cut shaders side by side, whole ones alone as before");
+    require(compile_workers(0, {64 * gb, 64 * gb}, kWholeCompile) == 1, "compile budget: an unknown thread count is one");
+    for (std::uint64_t mb = 0; mb < 16384; mb += 97) { // never more than the memory holds, beyond the one there always is
+        const auto n = compile_workers(64, {mb << 20, 64 * gb}, kTrimmedCompile);
+        require(n == 1 || n * kTrimmedCompile.job + kTrimmedCompile.spare <= mb << 20, "compile budget: what is left alone stays free");
+    }
+}
+
+// ==== map sets ==== (map_set_list.hpp) the last map first, one entry a map, through the file and back
+void test_map_set_list() {
+    using namespace skate3::render;
+    const auto recipe = [](std::uint32_t map, std::uint32_t off) { return MapSetRecipe{map, off, {1, 0, 0xffffffffu, 0, 5, 0, 0, map}, {0x5e2f0f2eu, 0, 7, 0, 9}}; };
+    MapSetList list;
+    require(remember_map_set(list, recipe(1, 0xbe380139u)) && !remember_map_set(list, recipe(1, 0xbe380139u)), "map sets: the same map again changes nothing");
+    require(remember_map_set(list, recipe(2, 0xba380139u)) && remember_map_set(list, recipe(1, 0xbe180139u)), "map sets: another map, and the first one with other settings");
+    require(list.recipes.size() == 2 && list.recipes[0] == recipe(1, 0xbe180139u) && list.recipes[1].map == 2, "map sets: one entry a map, the last one first");
+    list.took_ms = {12345.6, 40000.0};
+    std::stringstream file;
+    write_map_sets(file, list);
+    const auto back = read_map_sets(file);
+    require(back.recipes == list.recipes && back.took_ms[0] == 12345.0 && back.took_ms[1] == 40000.0, "map sets: through the file and back");
+    for (std::uint32_t map = 10; map < 40; ++map) remember_map_set(list, recipe(map, 0xbe380139u));
+    require(list.recipes.size() == kMapSetsKept && list.recipes[0].map == 39, "map sets: the latest few");
+    std::stringstream torn("took x\n1 be380139 1 2 3\nnot a line\n\n4 0 1 1 1 1 1 1 1 1 0 0 0 0 0\n7 be380139 1 1 1 1 1 1 1 1 0 0 0 0 0\n7 ba380139 1 1 1 1 1 1 1 1 0 0 0 0 0\n");
+    const auto rest = read_map_sets(torn);
+    require(rest.recipes.size() == 1 && rest.recipes[0].map == 7 && rest.recipes[0].off == 0xbe380139u && rest.took_ms[0] == 0.0, "map sets: a line cut short, without a mask or a second time is passed over");
+    std::stringstream none;
+    require(read_map_sets(none).recipes.empty(), "map sets: no file yet");
 }
 
 // ==== shader safety ==== (shader_safe_mode.hpp) a game that ended inside a shader compile: a crash turns the safe compiles on at once, a game
@@ -2187,6 +2228,8 @@ int main() {
         test_stale_shader_caches();
         test_map_set_guard();
         test_shader_safe_mode();
+        test_compile_budget();
+        test_map_set_list();
         test_nonuniform_samples();
         test_glass_materials();
         test_native_world_bindings();

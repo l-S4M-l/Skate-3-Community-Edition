@@ -1522,3 +1522,63 @@ with hard spikes instead of a soft flare.
   `1212,22.5,70 1212,23.7,88` (four ceiling flares).
 - **Test:** ctest `host_graphics_sky_files`: the shader's `glow_card` names exactly the families `build_blend_triangles` adds, plus 46,
   and the steps above leave it out. `rendering_tests`: Skate 1's effects get family 46.
+
+## 39. No plain picture after a load, and the whole PC for the compile (2026-12-25, branch `faster-shaders`)
+
+User: "every time you load into a new area, like a different map, a skate 1, skate 2, skate 3, skate it map, it's got to compile the shaders.
+Also, right when you load the game ... everything looks wrong, like there isn't any texture, any shadows when you launch the game".
+
+- **What their PC did** (a 12-thread laptop, 16 GB, a 4 GB graphics card; `last_run.log` of their first session after the update to 0.5.2,
+  Graphics Overhaul, Weather and Christmas on):
+
+  | | the plain picture in play | of which |
+  |---|---|---|
+  | first start | 23 s | the map's set, 25.5 s on ONE thread |
+  | first trip to Skate 2's San Vanelona | 42 s | 24 s of it a set for the loading screen's own mask, then the map's, 17 s |
+  | first trip to Skate 1's San Vanelona | 24 s | 5 s the loading screen's again, then the map's, 19 s |
+  | Skate It's Barcelona | none | the kept sets hold its two programs |
+
+  - **One thread.** The threads went by the free memory at 1 GB a compile with 4 GB left over, a rule from before section 36 cut the shaders to
+    a fraction. A 16 GB PC with the game and a browser open has 1 to 5 GB free: one worker, so none of section 36's gain.
+  - **The loading screen's own mask.** Its frames draw no map and carry a mask no map settles on (`0x..539`, `0x..579`). They counted as
+    frames, and once the kept sets were another map's, a whole set compiled for that mask, in the one slot, with the map's own set behind it.
+- **Changes**, each with its bit in `SKATE3_COMPILE_OFF`:
+  - **40, the threads** (`compile_budget.hpp`). Measured here: a cut library takes 250 to 350 MB at its peak. Now 384 MB each, 1.5 GB left over;
+    whole pipelines (AMD, Intel, shader safe mode) keep 1 GB and 4 GB. A set has nine compiles, so sets at once are one for every 8 threads.
+  - **80, the last map's set starts with the renderer** (`map-sets-2.txt`, `map_set_list.hpp`: mask, programs and slim programs of the last 12
+    maps), beside the start-up set. It had to wait for the map's load, because the programs come from the map.
+  - **100, a loading screen's mask compiles nothing** where an earlier load left the map's (`map-sets.txt`). Only the first start ever goes by the
+    loading mask, with the painted glow and the live reflections left in, which come on with the map.
+  - **200, the other maps ahead** (`start_later_set`): once the map has its own set and nothing compiles, the base sets of the games the player
+    has (`find_skate1_data`, `skate2_world_available`: each the right picture on every map of its game, visited or not; Skate It's maps and the custom
+    ones run no program of Skate 1 or 2, so Skate 3's is theirs), then the sets of the
+    maps in the list. One at a time, two threads below the game's, into the pipeline cache alone. Not in a `--hidden` run
+    (`SKATE3_COMPILE_AHEAD=1`: there too), not without libraries, in safe mode or in Performance Mode. A set wanted while it compiles is taken over.
+  - **400, the loading screen stays** while the map would draw with the stand-in (`map_picture_plain`; main.cpp before the outro), with "Compiling
+    shaders" and its bar: until 45 s after the load began, 25 s in an online game (its connection says "loading" for 30 s). A PC that needs
+    longer plays on the simpler picture as before. The bar goes by this PC's last compile, kept in `map-sets-2.txt`.
+- **Measured in the game** (this PC, hidden and muted, 30 fps, about 6 GB free; `SKATE3_SHADER_SALT` new for each column and the map cache emptied, so
+  nothing was cached; "before" is the same build with `SKATE3_COMPILE_OFF=7c0`):
+
+  | seconds | before | first start ever | start after an update |
+  |---|---|---|---|
+  | start (University): loading screen to the first picture | 11.1 | 18.2 | 11.8 |
+  | then on the plain picture | 19.9 | 0 | 0 |
+  | loading screen to the right picture | 31.0 | 18.2 | 11.8 |
+  | first trip to Skate 2's San Vanelona: load / plain | 17.8 / 5.9 | 18.1 / 0 | |
+  | first trip to Skate 1's San Vanelona: load / plain | 20.7 / 15.8 | 19.3 / 0 | |
+
+  The start after an update began with the wrong guess (Skate 1 was the last map): its set took the characters' shader along, and
+  University's own was ready 4.2 s after its start instead of 16.4. With everything cached: 4.2 s to the first picture, right. The own set of
+  University from nothing: 16.4 s before (1 thread), 6.5 now (9). The base sets of Skate 2 and Skate 1 were in the cache 60 s after
+  the first picture. Peak memory of the game 9.1 GB before, 9.3 now.
+- **Tried and dropped: a cache that outlives an update.** The cache file is named by the whole shader, so any change throws all of it away. Between
+  0.5.1 and 0.5.2 the world shader changed by 143 of 873,800 words, but in code every set has: with the unused globals out and the ids numbered
+  anew, not one of 35 cut shaders (seven masks, the base sets, the stand-in) was the same in both.
+- **Test**: `rendering_tests` (`test_compile_budget`, `test_map_set_list`).
+- **Checked**: `rendering_tests` (1515 checks); the Vulkan validation layer, 0 messages over five map changes with nothing cached.
+- **NOT checked**: the finished picture pixel by pixel against the build before (no shader and no mask of a finished set changed; stills were due and not taken); a
+  Skate It map in the game with this build; AMD and Intel (their compiles keep their threads; they gain the loading masks and the loading screen that stays), a PC with 8 GB, a
+  real online join behind the longer loading screen, the frame rate above 30 fps while the other maps compile (two threads below the
+  game's, for a minute or so after an update), safe mode.
+- **What is left**: the characters' shader is the longest of a set (4 to 6 s): a census of its programs, as the world has.

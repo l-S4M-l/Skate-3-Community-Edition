@@ -427,6 +427,8 @@ public:
         float max_anisotropy = 0.f;
         VulkanMode vulkan = VulkanMode::automatic; // ==== vulkan 1.2 ==== (vulkan_mode.hpp)
         HdrSettings hdr{}; // ==== hdr ==== off unless the host asks
+        // ==== map sets ==== while the map plays on its own shaders, those of the other maps and games compile into the cache (research/SHADER_LEAN.md 39)
+        bool compile_ahead = false;
     };
     VulkanRenderer(NativeWindow, std::uint32_t width, std::uint32_t height, Options);
     ~VulkanRenderer();
@@ -486,6 +488,9 @@ public:
     // first boot, or the nearest set kept) while a shader set compiles in the background, and how far along that is (an estimate
     // by the last compile's time). The host shows it ("Compiling shaders" and a bar: PauseMenuHost).
     float shader_compile_progress() const;
+    // ==== right picture ==== True while the map draws (or, under a loading screen, would draw) with the start-up set, no textures of the game's own
+    // programs and no shadows, and a compile that ends it is due. A load keeps its loading screen up meanwhile (main.cpp).
+    bool map_picture_plain() const;
     // ==== blend export ==== (research/DEMO_BLEND_EXPORT.md) sets to 1 the map triangles the last frame's view cull drew: one byte per
     // triangle of VisualMapData::opaque_indices / blend_indices (index position / 3); the vectors grow as needed.
     void mark_drawn_world(std::vector<std::uint8_t>& opaque, std::vector<std::uint8_t>& blend) const;
