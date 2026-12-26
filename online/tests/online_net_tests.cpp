@@ -1597,8 +1597,8 @@ void custom_items_client() {
     {   // asked, from an older server: no grant, and the connection is as any
         TimePoint now = Clock::now();
         Bytes connect;
-        auto run = start(asked | items::FEATURE_SKATE2_PHYSICS, std::nullopt, now, connect); // ==== skate 1 / 2 physics ==== what this game can run is asked with the rest
-        const Bytes ask = items::connect_extension(asked | items::FEATURE_SKATE2_PHYSICS);
+        auto run = start(asked, std::nullopt, now, connect);
+        const Bytes ask = items::connect_extension(asked);
         check(connect.size() == 4 + 8 + KEY_BYTES + PROOF_BYTES + ask.size() && std::equal(ask.begin(), ask.end(), connect.end() - std::ptrdiff_t(ask.size())),
               "a client asking for items adds the extension after the proof");
         check(run.core.connected() && !run.core.grant(), "an accept without a grant leaves items off");

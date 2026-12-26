@@ -33,6 +33,11 @@ SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-p
 - After it: 48f82127 (8b6da70e: a foot on a thrown board counts; on foot his legs touch the board) and eb587a78 (0abf733f, 215459ef: moving objects; 3bc35de4: landing on a wall): ctest 291 of 291 each.
 - Newest build, 3447d7ba (2026-12-26 12:07): 0 warnings, ctest 297 of 297, stock gate 21 of 21, demos of every set bit for bit (without their line refused), 12 straight falls end normally, 22 of the 24
   off-board rides without a fall (`runout` goofy at a wall and `ledge3`, no real test, as before), Other Physics seen in the menu. The user's test build (`.TESTING BUILDS\Skate 3 Community Edition - Skate 1 and 2 Physics`) is this one; it starts on both older sets.
+- 2026-12-26 afternoon, user's clip: "this is a glitch in skate 2 that doesnt work in our physics": a pop out of a revert now throws him up to 3.2 m on the Skate 2 set, as in Skate 2. One rule: the older games
+  end a revert only by its own angle or time, Skate 3 also when its clip is gone (`flags_2472` in `main.cpp`; `SKATE2_PHYSICS.md` row 44b, `SKATE1_PHYSICS.md` row 61b; rides `revert-pop-*` in `measure.py`).
+  Same day, user: "online allow users to have watever physics set they want": the host's pick is gone (entry of the option below).
+  Checked: build 0 warnings, ctest 297 of 297, stock gate 21 of 21; two players on a plain 0.3.9 server on this PC, the host Skate 3 then Skate 2, the guest Skate 1, Skate 3, Skate 1, each on its own pick,
+  0.5 to 0.8 s a switch. Not checked: a challenge online between two sets, and the glitch on Skate 1 against the real game (he falls at two of three timings).
 - CE main 8be08494 (after playtest 463451) is joined, the face and hand tattoos with it: Edit Skater's Other Physics moved to rows 147 to 151 and menu 45, behind the tattoos' 136 to 146 and 42 to 44.
 - Getting off while rolling can end in a fall on Skate 2 (request 29: a foot on the board, a wheel down, 0.1 s after leaving it). Wispp's port does the same: 0 of 12 on a flat road, 7 of 32 at a wall and on a bank
   (`research/PHYSICS_THREE_GAMES_MEASURED.md`). How often ours does in the same rides is not measured yet.
@@ -671,8 +676,8 @@ THE PHYSICS OPTION: SKATE 3, SKATE 2 OR SKATE 1 (2026-12-23, branch `s12-option`
   pick starts him again on the spot once the menu is closed, without a reload since 2026-12-26.
 - Demos: `set physics_set` and format 3 for a run on another set; a Skate 3 run's bytes are as before. A missing game or an unknown set is said.
 - Records: PBs of another set are sessions of their own; career statistics and high scores are not written on it. Party Play: Skate 3 always.
-- Online: the host picks (Host Actions > Physics) and everyone skates on it; needs the server's option PHYSICS_SET, local branch `physics-set` of the
-  Rust port (two commits on `tournament`, worktree `.CLAUDE WORKSPACES\skate2-physics-set`). NOT pushed: the user decides what goes to Wispp.
+- Online: everyone skates on their own pick, on any server (since 2026-12-26; before, the host picked for all, with a server branch `physics-set`
+  that is not needed any more and was never pushed).
 - Checked: built and in the suite with the coordinating session's builds; launcher pytest 306 passed, 1 failed (`test_the_builder_fits_the_window_at_full_size`, as before
   this: offscreen window size); server 944aa8c `cargo test -p skate2-net` 221 passed and a release build. In the running game: the entry of 2026-12-25 above.
 - Follow-ups, there before this: Realistic Mod and difficulty runs share PBs and statistics with stock ones; F9 starts again on the Play Mode of the

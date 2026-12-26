@@ -839,7 +839,6 @@ std::u16string CrossbarMenuModel::option_helper_description() const { // 0x8261E
             if (sub_option_ == facts.online_physics_row()) // ==== custom physics ====
                 return localize(facts.online_custom_physics > 0 ? "##Players skate with their own physics settings (Realistic Mod). A puts everyone back on stock physics"
                                                                 : "##Lets players skate with their own physics settings (Realistic Mod) instead of stock physics");
-            if (sub_option_ == facts.online_physics_set_row()) return localize("##Which game's physics everyone in this session skates on"); // ==== skate 1 / 2 physics ====
             if (sub_option_ == facts.online_tournament_row()) // ==== tournament ====
                 return localize("##A double elimination bracket for up to 32 players, one against one, a match at a time");
             return localize("##Friends join with this code: Online Challenge Map, Sessions. A copies it");
@@ -861,9 +860,9 @@ int CrossbarMenuModel::num_sub_options() const { // GetNumSubOptions 0x8261DB48:
     // ==== online ==== Host Actions (kind 2: Allow / Disable Challenge Proposals, Make Session Private / Public, Reset All
     // Objects). HOST: the Skate 2 port's servers have no shared object reset, which leaves the privacy row, before it the
     // proposals row on a server that has challenge proposals (==== challenge proposals ==== facts.online_proposals), under it
-    // ==== custom physics ==== Allow / Disable Custom Physics on a server with that option, ==== skate 1 / 2 physics ==== the Physics line, then the lobby code (==== lobby codes ====),
+    // ==== custom physics ==== Allow / Disable Custom Physics on a server with that option, then the lobby code (==== lobby codes ====),
     // and last Start a Tournament (==== tournament ====).
-    if (kind == 2 && !mode_->variants.empty()) return facts.online_privacy_row() + 1 + (facts.online_custom_physics >= 0) + (facts.online_physics_set >= 0) + (facts.online_code != 0) + facts.tournament_offered;
+    if (kind == 2 && !mode_->variants.empty()) return facts.online_privacy_row() + 1 + (facts.online_custom_physics >= 0) + (facts.online_code != 0) + facts.tournament_offered;
     int n = 0;
     for (const auto& label : tables_->sub_option_labels[static_cast<std::size_t>(kind)]) if (!label.empty()) ++n;
     // Kind 0 (skate.Park) drops the last entry (Tutorial) unless the game-mode word 0x830B7AE8 is 1.
@@ -878,8 +877,6 @@ std::u16string CrossbarMenuModel::sub_option_name(int index) const { // GetSubOp
     if (kind == 4 && index == 1 && facts.manual_meter) return localize("ID_CROSSBAR_MANUAL_METER_OFF");
     if (kind == 2 && !mode_->variants.empty() && index == facts.online_physics_row()) // ==== custom physics ==== what the row does next, as the privacy row
         return localize(facts.online_custom_physics > 0 ? "##Disable Custom Physics" : "##Allow Custom Physics");
-    if (kind == 2 && !mode_->variants.empty() && index == facts.online_physics_set_row()) // ==== skate 1 / 2 physics ====
-        return localize(facts.online_physics_set == 1 ? "##Physics: Skate 2" : facts.online_physics_set == 2 ? "##Physics: Skate 1" : "##Physics: Skate 3");
     if (kind == 2 && !mode_->variants.empty() && index == facts.online_tournament_row()) return localize("##Start a Tournament"); // ==== tournament ====
     if (kind == 2 && !mode_->variants.empty() && index == facts.online_code_row()) // ==== lobby codes ==== A copies it (pause_menu_host.hpp)
         return localize("##Lobby Code: " + std::to_string(facts.online_code) + (facts.online_code_copied ? " - Copied" : ""));

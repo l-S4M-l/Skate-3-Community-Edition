@@ -2059,10 +2059,9 @@ the host told its lobby code, the second client's listing decoded and joined (HA
   the mod plays back with it.
 - Test aid: env `SKATE3_ONLINE_TEST_CUSTOM_PHYSICS=<seconds>` (the host asks for it that long into a game).
 
-### The session's physics: Skate 3, 2 or 1 (2026-12-23, branch s12-option)
+### Skate 3, 2 or 1 physics online (2026-12-26)
 
-Challenge option `PHYSICS_SET` = 5, the connect's feature bits 4 and 8, Host Actions > Physics, and who can join what:
-`PHYSICS_SET_OPTION.md` ("Online"). The server's side is the local branch `physics-set`, on no running server.
+Every player skates on their own pick, on any server; nothing about it is on the wire: `PHYSICS_SET_OPTION.md` ("Online").
 
 ### Lobby codes and the session list (2026-12-08, branch claude/epic-khayyam-1402ff)
 

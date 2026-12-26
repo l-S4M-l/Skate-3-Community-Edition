@@ -35,6 +35,8 @@ FLICKS = {"Ollie": [(-0.245714, -0.942857), (0.371429, 0.908571)], "Kickflip": [
           "360Flip": [(-0.965714, -0.268571), (-0.497143, -0.84), (0.211429, -0.988571), (0.908571, 0.405714)]}
 
 
+FLICKS["Hardflip"] = [(-0.14, -0.98), (0.27, -0.95), (-0.07, -0.81), (-0.45, 0.89)]  # as a player did it (a clip of 2026-12-26), not a pattern
+REVERT_POP = (10, 12, 14)
 GRIND_OFFSETS = (0.5, 0.8, 1.1, 1.4, 1.7)  # closer than 0.4 the wheels scrape along the kerb
 # Ticks after the pushes at which he lets go of the stick: 8 before the deck reaches the foot of the pipe, so he stands up in the curve (a rise on the
 # flat gives nothing). The foot comes 121 ticks after the pushes on Skate 1's physics, 85 on Skate 2's, 99 on Skate 3's. Read the pump from the height:
@@ -125,6 +127,12 @@ def runs(column="ce-skate3"):
         r[f"land-{ticks}"] = Pads().push(3).flick("Ollie", 45, left=(-1, 0)).hold(ticks, left=(-1, 0)).hold(150)
     for off in GRIND_OFFSETS:  # an ollie along the kerb, further and further to its side
         r[f"grind-{off}"] = Pads((KERB[0] - off, *KERB[1:])).push(3).flick("Ollie", 30).hold(600)
+    for late in REVERT_POP:  # Skate 2's revert pop glitch: once round with the left stick in a manual, and a hardflip before the revert ends
+        p = r[f"revert-pop-{late}"] = Pads(stance="regular").push(2)
+        for k in range(28):
+            a = math.radians(30 + 400 * k / 27)
+            p.hold(1, left=(math.cos(a), math.sin(a)), right=(0, -0.47))
+        p.hold(late, right=(0, -0.47)).flick("Hardflip", 3).hold(200)
     r["pipe"] = Pads(PIPE).push(2).mark("rolled").hold(480)
     r["land-pipe"] = Pads(PIPE).push(2).hold(9).flick("Ollie", 30).hold(200)  # an ollie that comes down in the curve (at the speed of Skate 2 and 3)
     let_go = LET_GO.get(column, 91)
@@ -208,6 +216,8 @@ def measure(name, pads, rows):
         prefix = "standing" if name == "pop" else "rolling"
         for (n, at), end, crouch in zip(marks, ends, (2, 10, 20, 30, 45, 60) if name == "pop" else (2, 30, 60)):
             pop(f"{prefix} ollie, crouch {crouch}", at, end)
+    elif name.startswith("revert-pop"):
+        pop(f"pop out of a revert, {name[11:]} ticks late", marks[0][1], len(rows))
     elif name == "flips":
         for (n, at), end in zip(marks, ends):
             a = pop(n, at, end)

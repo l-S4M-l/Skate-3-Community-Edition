@@ -15,7 +15,7 @@ void require(bool b, const std::string& message) { ++checks; if (!b) throw std::
 int main() {
     try {
         constexpr auto s3 = PhysicsSet::skate3, s2 = PhysicsSet::skate2, s1 = PhysicsSet::skate1;
-        require(static_cast<int>(s3) == 0 && static_cast<int>(s2) == 1 && static_cast<int>(s1) == 2, "the numbers demos and online messages carry");
+        require(static_cast<int>(s3) == 0 && static_cast<int>(s2) == 1 && static_cast<int>(s1) == 2, "the numbers of the three sets");
         for (const auto set : {s3, s2, s1}) require(skate3::physics_set_from_text(to_text(set)) == set, "a set's word reads back");
 
         const pc::Here all{{true, true, true}, {true, true, true}}, no_files{{true, true, true}, {true, false, false}},
@@ -39,13 +39,12 @@ int main() {
         require(only_two.menu_note(s2) == "Easy, Normal and Hardcore skate the same on Skate 2 physics. Skate 1 physics need your Skate 1 game files (the launcher's settings)",
                 "and what is missing is still said");
 
-        // a load: a file's own set, Party Play stock, an online game the session's, else the player's choice
+        // a load: a file's own set, Party Play stock, else the player's choice
         require(pc::for_load({}, all) == s3, "the default is Skate 3");
         require(pc::for_load({.own = s2}, all) == s2, "the player's choice");
         require(pc::for_load({.own = s2}, no_files) == s3 && pc::for_load({.own = s1}, not_built) == s3, "a choice this PC cannot run: Skate 3");
         require(pc::for_load({.party = true, .own = s2}, all) == s3, "Party Play is stock");
-        require(pc::for_load({.session = s3, .own = s2}, all) == s3 && pc::for_load({.session = s1, .own = s2}, all) == s1, "online: the session's, whatever the player chose");
-        require(pc::for_load({.file = s3, .session = s1, .own = s2}, all) == s3 && pc::for_load({.file = s2, .own = s3}, all) == s2, "a file: its own");
+        require(pc::for_load({.file = s3, .own = s2}, all) == s3 && pc::for_load({.file = s2, .own = s3}, all) == s2, "a file: its own");
 
         // a demo's line
         const std::string skate2 = "skate2", skate3_text = "skate3", unknown = "skate4", empty;

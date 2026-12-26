@@ -180,18 +180,6 @@ void test_retail_flow() {
             const auto rows=rows_of(party,t);const auto exit=std::find(rows.begin(),rows.end(),std::string("ExitPartyPlay"));
             require(exit!=rows.begin()&&*(exit-1)=="PBs","#Party Play: PBs right above Exit Party Play");
         }
-        // ==== skate 1 / 2 physics ==== Host Actions' Physics line: between Custom Physics and the lobby code, and none without another set to pick
-        if(tables.mode("ONLINE_CHALLENGE")){
-            CrossbarMenuModel host(tables,loc.get(),"ONLINE_CHALLENGE");
-            host.facts.online_custom_physics=0;host.facts.online_code=123456;host.facts.tournament_offered=true;
-            require(host.facts.online_physics_set_row()==-1&&host.facts.online_code_row()==2&&host.facts.online_tournament_row()==3,"Host Actions: no Physics line without another set to pick");
-            host.facts.online_physics_set=1;
-            require(host.facts.online_physics_row()==1&&host.facts.online_physics_set_row()==2&&host.facts.online_code_row()==3&&host.facts.online_tournament_row()==4,"Host Actions: the Physics line after Custom Physics");
-            host.facts.online_host=true;bool found=false;
-            for(int t=0;t<host.num_menus()&&!found;++t,host.move_menu(1))for(int r=0;r<host.num_options(host.current_menu_index())&&!found;++r){
-                if(host.sub_option_kind()==2)found=true;else host.move_option(1);}
-            require(found&&host.num_sub_options()==5&&host.sub_option_name(2)==u"Physics: Skate 2","Host Actions: the Physics line says whose physics the session has");
-        }
         for(const char* key:{"ONLINE_FREESKATE","ONLINE_CHALLENGE"})if(tables.mode(key)){
             CrossbarMenuModel online(tables,loc.get(),key);online.facts.pbs_available=true;
             for(const bool round:{false,true}){

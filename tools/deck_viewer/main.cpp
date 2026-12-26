@@ -4684,12 +4684,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(s.input_delay_ms)input_delay_ms=*s.input_delay_ms; // ==== input delay ==== Mods > Other > Input Delay
         }
         // ==== skate 1 / 2 physics ==== the set the skater should run on: a played demo's or TAS run's own (demo_launch's
-        // --physics-set), Party Play Skate 3's, an online game the session's, else the player's choice
+        // --physics-set), Party Play Skate 3's, else the player's own choice, online too
         const auto physics_set_wanted=[&]{
-            const auto& net_session=online_play::Session::instance();
             physics_choice::Load load;load.own=physics_own;load.party=!party_play_arg.empty();
             if(demo_play_path)load.file=physics_arg.value_or(PhysicsSet::skate3);
-            if(net_session.in_game())load.session=net_session.physics_set();
             return physics_choice::for_load(load,physics_here());};
         std::optional<viewer::skate1::CameraFiles> skate1_camera_files;
         PhysicsSet physics_set=PhysicsSet::skate3; // what he runs on; another one is taken as he starts again on the spot (the end of the frame loop)
@@ -4757,7 +4755,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // The character-creator set (Edit Skater, the Free Play picker, the Trick Guide's stage) is not a place of the game:
         // the session keeps the game it is in while the set is up (it says Busy from there), as the Skate 2 Rust port
         // keeps a player in the lobby under its Edit Skater.
-        online_play::Session::instance().set_physics_here(physics_here()); // ==== skate 1 / 2 physics ====
         online_play::Session::instance().configure(online_settings,options.map.stem().string(),&assets::attrib_hash64,scene_picker);
         struct OnlineLoadGuard{~OnlineLoadGuard(){online_play::Session::instance().loading();}} online_load_guard; // an early way out of this function (the frame loop's end says so itself)
         if (options.screenshot && !options.frames) options.frames = 240;
@@ -7310,7 +7307,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             mod_manager.set_control_rows(std::move(control_rows));
             // ==== skate 1 / 2 physics ==== Difficulty Settings > Physics, after Play Mode: only what this PC can run, and what is missing under
             // it. The new physics start once the menu is closed (physics_set_wanted in the frame loop).
-            const auto physics_locked=[&]{return demo_play_path||!party_play_arg.empty()||online_play::Session::instance().in_game();};
+            const auto physics_locked=[&]{return demo_play_path||!party_play_arg.empty();};
             assets::HostSettingRow physics_row;physics_row.title="Physics";physics_row.number=[]{return 0;};
             physics_row.text=[&]{return physics_choice::name(physics_set_wanted());};
             physics_row.change=[&,other_keep,physics_locked](int direction){
@@ -7321,8 +7318,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             physics_row.description=[&]()->std::string{
                 if(demo_play_path)return "A demo keeps the physics it was skated on";
                 if(!party_play_arg.empty())return "Party Play uses Skate 3 physics";
-                if(online_play::Session::instance().in_game())return "Online, the host picks the physics";
-                return physics_set_wanted()!=physics_set?"These physics start when you close the menu":physics_here().menu_note(physics_set);};
+                return physics_set_wanted()!=physics_set?(online_play::Session::instance().in_round()?"These physics start when the round is over":"These physics start when you close the menu"):physics_here().menu_note(physics_set);};
             mod_manager.set_difficulty_rows({std::move(physics_row)});
 
         mod_manager.load_all();
@@ -11210,7 +11206,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             }
             if(slide_revert){ // ==== slide/revert ==== RevertDir sets 2472 bit 21; publish_post_skeleton then replaces a set bit with
                 flags_2472|=out.revert_flags_2472; // the completed tick's State66 (RevertGround and its owner still active)
-                if((flags_2472&0x0020'0000u)!=0u)flags_2472=(flags_2472&~0x0020'0000u)|(revert_active_66?0x0020'0000u:0u);
+                // ==== skate 1 / 2 physics ==== The older games copy State66 with no look at the clip (Skate 2 82BBC9A8, Skate 1 8262F6F8;
+                // Skate 3 82DB5328 only replaces a set bit): a pop out of a revert starts inside the revert, which uses up its jump.
+                if(physics_set!=PhysicsSet::skate3||(flags_2472&0x0020'0000u)!=0u)flags_2472=(flags_2472&~0x0020'0000u)|(revert_active_66?0x0020'0000u:0u);
                 // REF Collision 3475 / 3472 -> 2468 bits 16 / 17 (board_input_output.rs, publication.rs) while the completed tick ran
                 // RevertGround: the deck / truck parts of the wipeout owner's BoardGround 82C07D20 (positively loaded contact reports,
                 // skeleton_feedback.hpp). With the riding outputs every state already publishes the same values (board_part_contacts);
@@ -22761,28 +22759,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     std::cout<<"PLAY_MODE "<<request.physics_mode<<" (reloading the district with --physics-mode)\n";break;
                     }
                 }
-                // ==== skate 1 / 2 physics ==== the player picked other physics (Difficulty Settings > Physics), or the online game's differ from the
-                // skater's: he starts again with them on the spot (after the frame loop; no reload), once the menu is closed. Never during a
-                // challenge, nor over an editor. An online game's come at once, as its travels do, so everyone is on them before a challenge
-                // starts; they are known once the server has said them (an older server never does).
+                // ==== skate 1 / 2 physics ==== the player picked other physics (Difficulty Settings > Physics): he starts again with them on the
+                // spot (after the frame loop; no reload), once the menu is closed. Never during a challenge or an online round, nor over an editor.
                 if(!physics_later.empty()&&demo_tick>=physics_later.front().first){physics_own=physics_later.front().second;physics_later.erase(physics_later.begin());}
-                if(const auto& net_session=online_play::Session::instance();!scene_picker&&physics_set_wanted()!=physics_set
-                    &&(net_session.in_game()||(!menu->active()&&!menu->replay_active()&&!menu->object_dropper_open()&&!(park_editor::hand&&park_editor::hand->active())))){
-                    bool physics_wait=net_session.in_game()&&(net_session.in_round()||net_session.travel_pending()||(!net_session.physics_set_offered()&&net_session.seconds_in_game()<2.0));
+                if(!scene_picker&&physics_set_wanted()!=physics_set&&!menu->active()&&!menu->replay_active()&&!menu->object_dropper_open()&&!(park_editor::hand&&park_editor::hand->active())){
+                    const auto& net_session=online_play::Session::instance();
+                    bool physics_wait=world_copy||(net_session.in_game()&&(net_session.in_round()||net_session.travel_pending())); // (a world copy on its way: a moment)
 #if defined(SKATE3_HAS_MISSIONS)
                     physics_wait=physics_wait||(mission_host&&mission_host->active_mission());
 #endif
-                    const bool physics_editor=menu->object_dropper_open()||(park_editor::hand&&park_editor::hand->active()); // (an online game's only)
-                    if(!physics_wait&&!physics_editor&&!world_copy){menu->close_replay_editor();physics_switch=true;break;} // (a world copy on its way: a moment)
-                    if(!physics_wait&&physics_editor){ // the map again, which closes the editor
-                        static constexpr std::array<const char*,3> modes{"easy","normal","hardcore"};
-                        const auto spot=skater_spot();std::ostringstream at;at<<spot[3][0]<<','<<spot[3][1]<<','<<spot[3][2];
-                        std::cout<<"PHYSICS_SET "<<to_text(physics_set)<<" -> "<<to_text(physics_set_wanted())<<": loading this map again\n";
-                        carried_window=viewer.share_window();carried_renderer=viewer.share_renderer();
-                        MapTravelRequest request{};request.physics_mode=modes[std::min<std::size_t>(physics_mode,2)];request.spawn_at=at.str();
-                        request.spawn_yaw=std::to_string(std::atan2(spot[2][0],spot[2][2])*57.29578f);
-                        next_map=request;carried_loader=std::move(menu);break;
-                    }
+                    if(!physics_wait){physics_switch=true;break;}
                 }
                 // ==== Create-A-Skater ==== Edit Skaters > Edit Skater (StateCAC): the window goes to the character-creator set with the player's
                 // skater; there the FE state (assets/create_skater.hpp) edits the record in PauseMenuHost::cas_session and the skater's parts are
@@ -24735,9 +24721,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 menu->set_online_mode(online_in?(online_for_menu.challenge_game()?"ONLINE_CHALLENGE":"ONLINE_FREESKATE"):"",online_in&&online_for_menu.is_host(),online_in&&online_for_menu.round_busy(),online_for_menu.game_private(),online_in&&online_for_menu.can_leave_challenge());
                 menu->set_party_play_plus(party_play_plus_on(mod_launcher)); // ==== Better Party Play ====
                 if(!menu->party_round_count)menu->party_round_count=[](const std::string& c){const auto& m=party_play::one_up_round_counts();const auto it=m.find(c);return it==m.end()?0:it->second;};
-                menu->set_online_host_rows(online_in&&online_for_menu.challenge_option_kind()!=0,online_in&&online_for_menu.end_challenge_offered(),online_in?online_for_menu.lobby_code():0,online_for_menu.custom_physics_offered()?int(online_for_menu.custom_physics()):-1,
-                    // ==== skate 1 / 2 physics ==== Host Actions > Physics: in the lobby, on a server with the option, where the host has another set to pick
-                    online_for_menu.physics_set_offered()&&!online_for_menu.round_busy()&&!online_for_menu.tournament()&&physics_here().step(PhysicsSet::skate3,1)!=PhysicsSet::skate3?static_cast<int>(online_for_menu.physics_set()):-1); // ==== online 0.3.6 ==== (==== custom physics ====)
+                menu->set_online_host_rows(online_in&&online_for_menu.challenge_option_kind()!=0,online_in&&online_for_menu.end_challenge_offered(),online_in?online_for_menu.lobby_code():0,online_for_menu.custom_physics_offered()?int(online_for_menu.custom_physics()):-1); // ==== online 0.3.6 ==== (==== custom physics ====)
                 menu->set_online_proposals_row(online_in&&online_for_menu.proposals_toggle_offered()?(online_for_menu.proposals_allowed()?1:2):0); // ==== challenge proposals ==== Host Actions' Allow / Disable Challenge Proposals
                 menu->set_online_enter_row(online_in&&online_for_menu.enter_challenge_offered()); // ==== online 0.3.7 ==== Enter Challenge, the first row
                 menu->set_tournament_rows(mod_manager.is_running("tournaments")&&online_in&&online_for_menu.is_host()&&online_for_menu.tournaments_offered()&&!online_for_menu.tournament()&&!online_for_menu.round_busy(),online_in&&online_for_menu.tournament()); // ==== tournament ==== (starting one: Tournaments.sce, plugins/tournaments; whoever joins one needs no pack)
@@ -25877,11 +25861,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         static bool online_physics_done=false;
                         if(!online_physics_test.empty()&&!online_physics_done&&online.in_game()&&online.seconds_in_game()>std::atof(online_physics_test.c_str())){
                             online_physics_done=true;std::cout<<"ONLINE test: custom physics "<<(online.set_challenge_option(online_play::net::option::CUSTOM_PHYSICS,1u)?"asked":"refused")<<'\n';}
-                        // ==== skate 1 / 2 physics ==== env SKATE3_ONLINE_TEST_PHYSICS_SET=<seconds>:<skate3|skate2|skate1>: the host's Host Actions > Physics that long into a game
-                        static const std::string online_set_test=[]{char* e=nullptr;std::size_t n=0;std::string v;if(_dupenv_s(&e,&n,"SKATE3_ONLINE_TEST_PHYSICS_SET")==0&&e)v=e;std::free(e);return v;}();
-                        static bool online_set_done=false;
-                        if(const auto online_colon=online_set_test.find(':');online_colon!=std::string::npos&&!online_set_done&&online.in_game()&&online.seconds_in_game()>std::atof(online_set_test.c_str())){
-                            online_set_done=true;if(const auto online_set=physics_set_from_text(online_set_test.substr(online_colon+1)))online.ask_physics_set(*online_set);}
                         // env SKATE3_ONLINE_TEST_START=<seconds>: the host's Start Challenge that long into a game
                         static const std::string online_start_test=[]{char* e=nullptr;std::size_t n=0;std::string v;if(_dupenv_s(&e,&n,"SKATE3_ONLINE_TEST_START")==0&&e)v=e;std::free(e);return v;}();
                         static bool online_start_done=false;
@@ -26114,13 +26093,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                 else online_notices.push_back("Challenge Options change in the lobby");}
                             else if(online_action=="CopyLobbyCode"){if(const auto code=online.lobby_code())viewer.text_clipboard().set(std::to_string(code));} // ==== lobby codes ==== Host Actions' lobby code line
                             else if(online_action=="HostCustomPhysics"){if(!online.set_challenge_option(online_play::net::option::CUSTOM_PHYSICS,online.custom_physics()?0u:1u))online_notices.push_back("Only the host changes the session");} // ==== custom physics ==== Host Actions: Allow / Disable Custom Physics (the label follows the server's answer)
-                            else if(online_action=="HostPhysicsSet"){ // ==== skate 1 / 2 physics ==== Host Actions > Physics: the sets this PC can run
-                                std::vector<PhysicsSet> online_sets;std::vector<std::string> online_names;int online_now=0;
-                                for(const auto online_set:{PhysicsSet::skate3,PhysicsSet::skate2,PhysicsSet::skate1})if(physics_here().can_run(online_set)){
-                                    if(online_set==online.physics_set())online_now=static_cast<int>(online_sets.size());
-                                    online_sets.push_back(online_set);online_names.push_back("#"+physics_choice::name(online_set));}
-                                menu->show_park_popup("#Everyone in this session skates on the physics you pick. The map loads again for everyone.",std::move(online_names),online_now,
-                                    [online_sets](int online_i){if(online_i>=0&&online_i<static_cast<int>(online_sets.size()))online_play::Session::instance().ask_physics_set(online_sets[static_cast<std::size_t>(online_i)]);},"#Physics");}
                             else if(online_action=="HostPrivacy"){if(!online.set_private(!online.game_private()))online_notices.push_back("Only the host changes the session");} // Host Actions: Make Session Private / Public
                             // ==== challenge proposals ==== Host Actions: Allow / Disable Challenge Proposals (TU3's Host Options sub-option 0). The
                             // server tells every member (the event log's ID_ONLINE_EVENT_HOST_ALLOWS_PROPOSALS / _DISABLES_PROPOSALS line).

@@ -35,14 +35,13 @@ load leaves it: the props' pool, the street objects' census, the history, the ti
 
 So a run after a switch = a run after a load of that map at that spot: its demo has one set, starts at the switch and plays back bit for bit
 from a fresh load (`start_teleport foot` in its header when he began on foot, `--spawn-on-foot` in a run). With the living world on, a demo of
-a run after a switch is marked as not repeatable: the people were already out. An online game's change over an open park or object editor
-still loads the map again, which closes the editor.
+a run after a switch is marked as not repeatable: the people were already out.
 
 What holds a callback of the skater's must be set again by each pass, never "once per map" (the park tutorials' natives were).
 Test switch: `--physics-switch-at TICK:SET`, repeatable; the ticks are those of the skater then riding, a script starts again with him, and
 `--demo-record FILE` writes FILE, FILE-2, FILE-3 ...
 
-`physics_choice::for_load`, in this order: a played demo's or TAS run's own set; Party Play: Skate 3; in an online game: the session's; else
+`physics_choice::for_load`, in this order: a played demo's or TAS run's own set; Party Play: Skate 3; else
 the player's choice.
 
 ## Other settings
@@ -76,7 +75,7 @@ only a played demo freezes the save. That is left as it is (a follow-up, not thi
   written. Bail damage is still worked out: Hall of Meat scores with it. The save has one slot for each and it is the Skate 3 score.
 - **Career progress counts** on any set (Owned It / Killed It): it says the challenge was done, with no score in it.
 - **The score itself** is the set's own game's (rules, points, names: "Scoring" in `SKATE1_PHYSICS.md` and `SKATE2_PHYSICS.md`). The rules above
-  do not look at the points, so they hold with it. Online everybody has the host's set, so everybody scores by it; Party Play stays on Skate 3's.
+  do not look at the points, so they hold with it. Online each player scores by the rules of the own set; Party Play stays on Skate 3's.
 - The online server keeps no scores (`stats.rs` counts players and games), so nothing there needs keeping apart.
 
 ## Other skaters
@@ -89,33 +88,15 @@ Always Skate 3 (the user's rule for Custom Physics). The row says "Party Play us
 player's own choice comes back after it.
 
 ## Online
-Each game simulates its own skater and sends poses, so physics that differ do not break a session, they make it unfair. The rule is
-Custom Physics' host option, but strict: **everyone in a session is on the host's pick**.
-- **Host Actions > Physics: Skate 3**, after Custom Physics: a popup with the sets the host can run. Shown to the host in the lobby, on a server with
-  the option, when there is another set to pick. A tournament is always on Skate 3's (the server puts the set back as one is made). A new session is on Skate 3's whatever the host plays offline.
-- Challenge option `PHYSICS_SET` = 5 (0 to 2). Told to every joiner, 0 too, so a client knows the server has it. Lobby skate only.
-- A client says at connect which sets it can run (feature bits 4 = Skate 2, 8 = Skate 1, beside custom items). The server
-  refuses a pick that a member cannot run and tells the host the set again ("Not every player here can use Skate 2 physics."); a
-  session on another set is not listed or offered to, and its code refuses, a player who cannot run it.
-- After a change every game switches at once, menu open or not. A round that loads before
-  a game is on the session's set is sat out. After the session the player's own choice is back.
+**Everyone skates on their own pick** (2026-12-26; user: "online allow users to have watever physics set they want the custom physics mode is
+only for like realistic shi phys mode per franchise doesnt come under that"). Each game simulates its own skater and sends poses, so players
+on different sets share a session as they are, on any server, in lobby skate, rounds and tournaments. Difficulty Settings > Physics works as it
+does offline; a pick made during a round starts when the round is over. Nothing about the set is on the wire, so nobody is told who skates on what.
+Host Actions > Allow Custom Physics is for the Realistic Mod's settings only and does not touch the set.
 
-| Who | What happens |
-| --- | --- |
-| A player without the game files, or an older CE build | Counts as not able: the host cannot leave Skate 3 while they are there; never offered such a session |
-| A Skate 2 port player | Able for Skate 2 only. On set 0 they skate as they always have. The port can also run Skate 3 physics and does not say which it runs: known limit |
-| An older server | Never says the option: no row, every session on Skate 3 (a player whose own choice differs switches about 2 s after joining) |
-| A newer server with a set this build does not know | The game leaves the session and says so |
-| A player whose own files turn out unusable at the switch (his cache cannot be written, ...) | The same: he leaves, he does not stay on Skate 3's |
-
-Server side: branch `physics-set` of the Rust port's repository, two commits on `tournament` (7648a21) and the released 0.3.9 (d1e681a)
-merged in (944aa8c), worktree `.CLAUDE WORKSPACES\skate2-physics-set`. Local only, not pushed: the user decides what goes to Wispp. Until a server has it, online stays on
-Skate 3.
-
-The host's pop-up opens on the set in play. Until 2026-12-25 the lit row was the first one all the same (the movie's picker always starts there), so on Skate 2 one step down took
-Skate 2 again and A on the lit "Skate 3" did nothing; corrected in `ChoicePopup::on_open`, for Infinite Rounds, Round Lock and the game list's pop-up too (test in `mods_builtin`).
-
-Test aid: `SKATE3_ONLINE_TEST_PHYSICS_SET=<seconds>:<skate3|skate2|skate1>`, the host's pick that long into a game.
+From 2026-12-23 to 12-26 the host picked one set for everybody: challenge option 5, two feature bits at connect, a row in Host Actions, and the
+Rust server's branch `physics-set` (944aa8c, worktree `.CLAUDE WORKSPACES\skate2-physics-set`, never pushed). All of it is out of the game and the
+server branch is not needed any more. What stayed of that work: a pop-up that opens on the value in play lights it (`ChoicePopup::on_open`).
 
 ## Checked in the running game (2026-12-25, when a switch still loaded the map again)
 Hidden games with a profile of their own, test names, only a local server (944aa8c, and the plain 0.3.9). The first five on an exe of b5eac86a, the rest on 79d2609f's.
@@ -123,13 +104,8 @@ Hidden games with a profile of their own, test names, only a local server (944aa
 | Point | Seen |
 | --- | --- |
 | The row, the reload, a restart, missing files | `PHYSICS_SET skate3 -> skate2: loading this map again`; without the files `PHYSICS_SET skate3 (the player's choice is skate1)` |
-| A tournament | Both players back on Skate 3: `PHYSICS_SET skate1 -> skate3: loading this map again` |
-| Plain 0.3.9 server | No Physics line in Host Actions, everybody on Skate 3 |
 | Party Play with Skate 1 picked | Skate 3's physics in it, Skate 1 after Exit Party Play |
 | The save's statistics on Skate 1 | Unchanged after a minute of skating |
-| The host picks Skate 2, then Skate 1, then Skate 3 | Every player loads on each; one who joins on Skate 2 or on Skate 1 gets it |
-| A player without Skate 1's files joins | Not let in, reads "That lobby plays another version of the game, or content your game doesn't have." |
-| The host picks Skate 1 with such a player in the session | The set stays, the host reads "Not every player here can use Skate 1 physics." |
 | A PB on Skate 1 | A book of its own: "Library 1-Up Round 1 (Skate 1 physics)", its demo named the same |
 | Save Demo | `set physics_set skate1` at byte 1566 of the file (Skate 2: the same; Skate 3: format 2, no line); both re-run bit for bit (`DEMO VERIFIED`, 3,435 and 3,123 ticks) with Skate 3 as the player's own choice |
 
@@ -139,7 +115,5 @@ Hidden games with a profile of their own, test names, only a local server (944aa
 | `physics_choice` | Which set a load runs on, the row's steps and lines, demo refusals (missing game, not built, unknown name), PB sessions apart |
 | demo file tests | The line's round trip, format 3 against 2, a Skate 3 run without the line, an unknown format |
 | `playtest_config_exposure` | The key's write-back, an unknown word |
-| crossbar tests, mods check | Host Actions' lines in order; the Physics row and its line in the retail movie |
-| online net tests | The connect's feature bits |
-| `cargo test -p skate2-net physics_set` (server) | Told to every member and joiner, lobby only; a member who cannot run it; older CE, Skate 2 and able players |
+| mods check | The Physics row and its line in the retail movie |
 | launcher `test_game_settings.py` | The line the game writes shows as three named choices |

@@ -189,6 +189,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 59 | The stick is the angle: full stick is half a turn. 8268D7C8 | Reshaped with speed and time. 82D3AB40 | Data (the older curve is 0) | yes, by data |
 | 60 | **The deck is kept from tipping over in a slide too**, with the riding's own torque. 8268D7AC, added at 8268DB3C | Only while riding. 82D3A900 never calls 82D94190 | A slide over a bump stays on its wheels more often | no |
 | 61 | A slide may start in a revert. 82818798 | Not. 82BA6FE0 | Probably none: the graph has no way there | yes (82AA8C20) |
+| 61b | **A revert ends only by its own angle or time** (State+32), whatever the clips do. 8262F6F8, read at 8269D390 | Also as soon as the revert's clip is gone. 82DB5328 | A pop out of a revert starts while he still reverts, which uses up its jump: the revert pop glitch | yes (82BBC9A8) |
 
 ### Tricks
 
@@ -380,6 +381,7 @@ or carries a value that is Skate 3's unless a `load` sets it. `own()` = the play
 | 54, 61 | `riding_fakie.hpp`, `graph_skater.cpp` `slide_out_of_revert` | `!= skate3` |
 | 55, 78 | `intentions.cpp` `produce_riding`, `no_input` | |
 | 56, 66 | `crouching.cpp` `small_input_counts`, `motion/execute.cpp` | the one height is data |
+| 61b | `main.cpp` `flags_2472` | `!= skate3` |
 | 58 | `slide_revert.hpp` `whole_side_friction` | `!= skate3` |
 | 60 | `main.cpp`, the slide | `ground_riding::anti_flip` after the manual's turn |
 | 73, 76 | `gesture_mapping.cpp` `select_trick`, `gesture.cpp` `gesture_permitted`, `intentions.cpp` | |

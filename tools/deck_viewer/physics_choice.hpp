@@ -48,16 +48,15 @@ struct Here {
     }
 };
 
-// What a map load runs on: a played demo or TAS run its own set, Party Play always Skate 3's, an online game the session's, else the
-// player's choice; Skate 3's when this game cannot run it.
+// What a map load runs on: a played demo or TAS run its own set, Party Play always Skate 3's, else the player's
+// own choice, online too (user 2026-12-26: "online allow users to have watever physics set they want"); Skate 3's when this game cannot run it.
 struct Load {
     std::optional<PhysicsSet> file;
     bool party = false;
-    std::optional<PhysicsSet> session;
     PhysicsSet own = PhysicsSet::skate3;
 };
 inline PhysicsSet for_load(const Load& load, const Here& here) {
-    const auto want = load.file ? *load.file : load.party ? PhysicsSet::skate3 : load.session ? *load.session : load.own;
+    const auto want = load.file ? *load.file : load.party ? PhysicsSet::skate3 : load.own;
     return here.can_run(want) ? want : PhysicsSet::skate3;
 }
 

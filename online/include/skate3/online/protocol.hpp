@@ -56,8 +56,6 @@ inline constexpr std::uint8_t CUSTOM_PHYSICS = 3; // any game, any phase (the Ru
 // propose challenges (0 off, 1 on; on in a new game). A server that has proposals tells it to each member as it joins,
 // after GameJoined, and to every member when the host sets it, which it may in any phase.
 inline constexpr std::uint8_t PROPOSALS = 4;
-inline constexpr std::uint8_t PHYSICS_SET = 5; // any game, set in lobby skate (the server's branch physics-set): whose physics every member skates on, a skate3::PhysicsSet's number; told to every joiner, 0 too.
-// The server keeps a game on 1 or 2 to the players whose connect said they can run it (items::FEATURE_SKATE2_PHYSICS, FEATURE_SKATE1_PHYSICS) and tells a host whose pick a member cannot run the set the game still has
 }
 // GameReset's reset type.
 namespace reset {

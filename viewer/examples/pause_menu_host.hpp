@@ -2613,7 +2613,7 @@ public:
     // Map, Start Challenge, Player List, Quit Session ...); out of it, the mode it had before. Changed only while the pause
     // stack is closed. `mode` empty: not in an online game.
     std::string take_online_action(){if(!online_host_action_.empty())return std::exchange(online_host_action_,{});return pause_fe->take_online_action();}
-    std::string online_host_action_; // Host Actions' sub-option ("HostPrivacy", "HostProposals", "HostCustomPhysics", "HostPhysicsSet", "CopyLobbyCode", "HostTournament")
+    std::string online_host_action_; // Host Actions' sub-option ("HostPrivacy", "HostProposals", "HostCustomPhysics", "CopyLobbyCode", "HostTournament")
     // ==== EA Nation sign-in ==== whether the Online Challenge Map row may open its screen now (PauseFrontEnd::online_map_ready)
     void set_online_map_ready(std::function<bool()> ready){pause_fe->online_map_ready=std::move(ready);}
     // The Challenge Map screen is about to open (true: by the Online Challenge Map row): the host fills its listings.
@@ -2659,11 +2659,10 @@ public:
     }
     // ==== online 0.3.6 ==== the host's Challenge Options (lobby) and End Challenge (an Infinite Rounds battle in play) rows
     // and the host's lobby code under Host Actions (0: none)
-    // custom_physics: Host Actions' Allow (0) / Disable (1) Custom Physics line, -1 none; physics_set: its Physics line's set, -1 none
-    void set_online_host_rows(bool options,bool end,std::uint32_t code,int custom_physics,int physics_set){
+    // custom_physics: Host Actions' Allow (0) / Disable (1) Custom Physics line, -1 none
+    void set_online_host_rows(bool options,bool end,std::uint32_t code,int custom_physics){
         if(pause_fe->active()&&!pause_fe->closed())return;
         crossbar_model->facts.online_custom_physics=custom_physics;
-        crossbar_model->facts.online_physics_set=physics_set; // ==== skate 1 / 2 physics ====
         crossbar_model->facts.online_code=code;crossbar_model->facts.online_code_copied=false; // the menu is down: "- Copied" goes
         if(crossbar_model->facts.online_options==options&&crossbar_model->facts.online_end==end)return;
         crossbar_model->facts.online_options=options;crossbar_model->facts.online_end=end;
@@ -4614,8 +4613,6 @@ private:
                     online_host_action_="HostProposals";std::cout<<"ONLINE_HUB sub-option "<<sub<<" Host Actions: challenge proposals\n";return true;}
                 if(sub==crossbar_model->facts.online_physics_row()){ // ==== custom physics ==== (a server with the option; main.cpp)
                     online_host_action_="HostCustomPhysics";std::cout<<"ONLINE_HUB sub-option "<<sub<<" Host Actions: custom physics\n";return true;}
-                if(sub==crossbar_model->facts.online_physics_set_row()){ // ==== skate 1 / 2 physics ==== (main.cpp)
-                    online_host_action_="HostPhysicsSet";std::cout<<"ONLINE_HUB sub-option "<<sub<<" Host Actions: physics set\n";return true;}
                 if(sub==crossbar_model->facts.online_code_row()){ // ==== lobby codes ==== (user 2026-12-15) A copies the lobby code (main.cpp); the menu stays up, the line reads "- Copied"
                     online_host_action_="CopyLobbyCode";crossbar_model->facts.online_code_copied=true;
                     if(crossbar&&crossbar->is_open())crossbar->refresh_row_labels();

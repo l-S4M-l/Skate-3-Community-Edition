@@ -142,6 +142,7 @@ Measured 2026-12-25:
 | Quarter pipe, rolled | **only close**: 1.33 to 1.35 m high against 1.29 to 1.32 m, gains 2.50 to 2.57 against 2.29 to 2.47 m/s; lean and board now right (below) | not known: 0.72 m, gains 1.71 m/s |
 | Quarter pipe, pumped | **only close**: 1.63 to 1.72 m high against 1.63 to 1.68 m, gains 2.89 to 3.19 against 2.89 to 3.43 m/s: three of four rides lie in the port's range | not known: 1.01 m, gains 2.52 m/s |
 | Ollie into the curve | not settled: rides on to 0.90 to 1.53 m against 1.15 to 1.40 m; both scatter (below) | not measured |
+| Pop out of a revert (the glitch, `SKATE2_PHYSICS.md` row 44b) | **matches**, since 2026-12-26: 2.75, 1.88 and 0.51 m at three timings against 2.66, 1.85 and 0.51 m, the time in the air to one tick; a player's own clip, its sticks read off the video: 3.23 m and 82 ticks against 3.17 m and 81 | not known: the rule is Skate 1's own; he falls at two of the timings and pops 0.45 m at the third |
 
 **When a fall is planned** (read in the three programs, 2026-12-25). Skate 1, Skate 2, Skate 3 and all three sets here do the same. A fall starts as free fall (state 200).
 Its first tick asks the planner where the paths end, and again every 7 ticks; the answer is read before the state of the next tick is chosen, and if the best path
