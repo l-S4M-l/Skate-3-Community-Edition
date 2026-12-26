@@ -22,6 +22,20 @@ def test_zip_traversal(tmp_path: Path, name: str) -> None:
     with pytest.raises(ValidationError): inspect_package(package)
 
 
+def test_install_reports_its_progress_and_refuses_a_damaged_package(services, tmp_path: Path) -> None:
+    package = make_sce(tmp_path / "one.sce")
+    seen = []
+    services.mods.install(package, progress=lambda *step: seen.append(step))
+    with zipfile.ZipFile(package) as archive:
+        total = sum(info.file_size for info in archive.infolist())
+        thumb = archive.getinfo("thumb.png")
+    for step in ("Checking", "Installing"):
+        done = [d for name, d, t in seen if name == step and t == total]
+        assert done == sorted(done) and done[-1] == total
+    data = bytearray(package.read_bytes()); data[thumb.header_offset + 30 + len("thumb.png") + 2] ^= 0xFF; package.write_bytes(data)
+    with pytest.raises(ValidationError): services.mods.install(package, replace=True)
+
+
 def test_install_replace_remove(services, tmp_path: Path) -> None:
     one = make_sce(tmp_path / "one.sce", version="1.0.0")
     two = make_sce(tmp_path / "two.sce", version="2.0.0")

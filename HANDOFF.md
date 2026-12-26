@@ -32,7 +32,7 @@ SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-p
   12 straight falls on the older sets end normally, where d5127991 closed the game. The user's test build `.TESTING BUILDS\Skate 3 Community Edition - Skate 1 and 2 Physics` is this one.
 - After it: 48f82127 with 8b6da70e (a foot on a thrown board counts; on foot his legs touch the board): 0 warnings, ctest 291 of 291, the 23 off-board rides as before.
 - Then eb587a78 with 0abf733f, 215459ef (moving objects) and 3bc35de4 (landing on a wall): ctest 291 of 291, 22 of the 24 off-board rides without a fall, the other two as before. Stock gate, demos and falls not repeated yet.
-- CE main e3889955 (playtest 451645, the face and hand tattoos) is joined: Edit Skater's Other Physics moved to rows 147 to 151 and menu 45, behind the tattoos' 136 to 146 and 42 to 44.
+- CE main 8be08494 (after playtest 463451) is joined, the face and hand tattoos with it: Edit Skater's Other Physics moved to rows 147 to 151 and menu 45, behind the tattoos' 136 to 146 and 42 to 44.
 - Getting off while rolling can end in a fall on Skate 2 (request 29: a foot on the board, a wheel down, 0.1 s after leaving it). Wispp's port does the same: 0 of 12 on a flat road, 7 of 32 at a wall and on a bank
   (`research/PHYSICS_THREE_GAMES_MEASURED.md`). How often ours does in the same rides is not measured yet.
 - Closed as no fault of the sets: the ordinary push is weaker than the mongo push (the port and stock too); a standing skater turns on a joint of two road triangles (stock too).
@@ -137,6 +137,37 @@ SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (202
 - The option in the running game passes every point (hidden, own profile, local server and test names only): `research/PHYSICS_SET_OPTION.md` "Checked in the running game".
 - Open, on every set: CE gives the score no movable objects, so a jump over a bin earns nothing (Skate 2 and Skate 3 give points for it).
 - State: committed on `s12-option` with `skate1-2-physics` ced70d74 merged in ; merged into `skate1-2-physics`, not pushed.
+THE RENDER SCREEN LISTS ITS STEPS (2026-12-25, branch `render-log` from CE main e3889955, worktree `.CLAUDE WORKSPACES\skate3-ce-demo-teleport`;
+  user: "rendering has like a log it shows so like opening demo pre render yadaaddadad")
+- Under the bar of Render Video's black screen: each step with the time it began (opening the demo, loading the game files, the map, setting up,
+  playing up to the clip, drawing the video, adding the sound and saving). Before the first frame the line under the bar is the step and a clock, not
+  "0 %, about 0 s left". Export to Blender and Validate wait on the same screen and have the list too. The game's log has the steps as well ("DEMO step").
+- The time left counts from the first frame, not from the start of the load.
+- How: research/DEMO_FILES.md "The steps on the render screen". The steps come from lines the hidden copy prints anyway.
+- Checked (3af5990e, CE main 1e5504c5 merged in): Release build of all targets, ctest 283 of 283 (-E world_query_candidate), hidden renders from the
+  editor: a short start (the clip of a 5 min run drawn by 14 s), a run-up from the map load, a start over, a cancel (no file kept) and a Validate, each listing its steps in order.
+  The screen itself was drawn to pictures by its own paint code (1920x1080, 1280x720).
+- NOT checked: the real window on screen (hidden runs do not open it), Export to Blender.
+- State: merged into CE main 2026-12-25 (user: "Merge it"), not pushed; for the update after playtest 463451.
+PLAYTEST 463451 (2026-12-25, CE main ad7926b3; user: "add a weather mode thats like light snow where theres a snow effect but none on the
+  ground"). Replaces 912252 (entry below).
+- Light Snow (`render::weather_kind_light_snow` 7, saved as `light_snow`): Snow's fall and sky at half the intensity, nothing lying on the ground;
+  between Thunderstorm and Snow in the Weather row, 5 % of Random Weather. An older build reads it as Clear. research/modding/WEATHER.md.
+- build-dist\playtest refreshed in place, signed (build-dist\sce-release-463451.sig). Notes since V.0.5.2: build-dist\discord-463451.md. Not
+  zipped, nothing pushed.
+- Checked: full build, ctest 283 of 283, launcher tests 319 of 319, the .sig against both exes, no build warnings. Light Snow by eye in a hidden run of
+  the same code's dev exe (University spawn, saved as the menu saves it, intensity 10 and 5): flakes, grey sky, bare ground; at 5 few flakes show in a still.
+- After the pack: `--weather light_snow` drew After Rain (`set_weather_override` still stopped at kind 6). Test switch only, the menu was right; not in 463451.
+- NOT checked: Light Snow in the packed playtest exe itself, or in motion.
+PLAYTEST 912252 (2026-12-25, CE main 21332aeb; user: "can you add a loading bar in the launcher for the big files like the hd texture pack
+  ... add that too the playtest"). Replaces 451645 (entry below); the game's code is the same, only the launcher changed.
+- Launcher: importing a mod that takes longer than half a second shows a window with what it is doing, MB done and a bar (`MainWindow.install_bar`;
+  `ModManager.install(progress=)`). A package is read twice (check, unpack), not three times: `safe_extract` no longer inspects it again.
+- build-dist\playtest refreshed in place, signed (build-dist\sce-release-912252.sig). Notes since V.0.5.2: build-dist\discord-912252.md. Not
+  zipped, nothing pushed.
+- Checked: launcher tests 319 of 319, the .sig against both exes, the bar and its style in the packed launcher.exe. No game code changed since 080ff7aa (ctest 283 of 283 there).
+- NOT checked: the bar with the real 7 GB HD Textures.sce (seen at 41% with a stand-in). A drive that cannot hard-link (exFAT) copies the pack
+  again at the first Play, behind "Verifying and launching..." with no bar.
 PLAYTEST 451645 (2026-12-25, CE main 080ff7aa; user: "make sure all finished shi is in main, all upstream shi is in then make playtest").
   Replaces 931377, which is on GitHub as V.0.5.2 (2026-12-24).
 - In since 931377: every entry below down to PLAYTEST 931377. Drifty's f00507de joined last (7eadebe0): both sides had added Edit Skater rows
@@ -147,6 +178,69 @@ PLAYTEST 451645 (2026-12-25, CE main 080ff7aa; user: "make sure all finished shi
 - Checked: Release build of all targets 0 warnings, ctest 283 of 283 (-E world_query_candidate), launcher tests 317 of 317, the .sig against both exes, sign-in to a local
   0.3.8 and a local 0.3.9 server.
 - NOT checked: this exe in a running game, a tattoo and a custom texture together by eye, two games together, the official server.
+SKATE 1 SHIRTS: TORN COLLARS AND BULGES AT THE WAIST (2026-12-25, branch `claude/s1-shirt-collars-d63a3c` from f00507de, worktree
+  s1-shirt-collars-d63a3c, side session; user: "can u fix the collar on the skate 1 shirts asap", "at the waist on a lot of the skate1 shirts
+  it kinda bulges out under the arms", "dont worry about the hoodies or nun"). research/CREATE_A_SKATER.md "Skate 1's shirts".
+- Cause: our fit over Skate 3's body, not the shirts. It tore folded cloth apart; it pushed the hem out over an undershirt nobody wears under them, and
+  the shirt bent with that; on a heavy or thin skater it swelled in ledges. (The picture's "blue": the light blue shirt's own colour in shadow.)
+- Fix: `fit_garment_collar` (layers move together from the chest up) and `tuck_neck_flap` (the neck's skin behind the cloth), Skate 2's tops too; Skate 1's are
+  fitted over what is there (neck, arms, all of Skate 3's trousers) and swell and bend as Skate 3's long-sleeve tee (`CasLiveSkater::skate1_top_body`).
+- Skaters saved in Skate 1 / Skate 2 clothes are built once again ("shirts 1" in the stamp, its own number: the waists' branch raises the other).
+- Checked: Release, all targets, no compiler warnings; ctest 280 / 281 on the merged code: online_places_retail
+  passes without SKATE1_DATA (it fails with the Skate 1 disc set on any branch). New: collar_fit (all 20 Skate 1 tops pass, all 20 failed
+  before), two checks in foreign_cosmetics. All 15 Skate 1 shirts and jackets photographed before / after, three fresh checkers on them (their
+  finds fixed); a ride filmed in the striped button-up and the polo; heavy and thin skaters drawn offline; validation clean.
+- NOT checked: online with another PC, a real controller, a woman in a Skate 1 shirt (Both Genders), Skate 2's tops in game pictures (offline numbers
+  and drawings only: cloth folded over 677 -> 0 cm2 over 70 tops), Graphics Overhaul on.
+- Known: a fleck of skin at the back neckline of one long-sleeve tee, a small notch behind the track jacket's collar, a 3 cm notch at the back hem of
+  two tops in a very deep crouch. Older: open jackets show the background at the bottom of a deep V (no chest skin under Skate 1's open tops).
+- With main 955397ef (the trousers' waists, Skate 1's body too) merged in, checked together: collar_fit and waist_fit pass; under Skate 1's tops none of
+  Skate 1's, Skate 2's or Skate 3's own trousers comes through; Skate 3's marquee skaters' wide ones are pressed in under them too now (not Big Black's). On
+  Skate 1's body (`--body skate1 --tops "S1 "`) no outfit is worse than with main's shirts, trousers in front of them 17094 -> 2768 cm2 in all.
+- Play it: `.TESTING_BUILDS\s1-shirt-collars.bat` in the main checkout (own profile, offline).
+- State: on GitHub main (2026-12-25; user: "Push it"). In no playtest yet; the user has not said how it plays.
+
+SKATE 2'S AND SKATE 1'S TROUSERS NO LONGER CLIP AT THE WAIST, BELTS SIT ON THEM (2026-12-25, branch `claude/s1-s2-waists-f74171` from main
+  f89f7352, worktree s1-s2-waists-f74171, side session; user: "make sure all the skate 1 and 2 pants dont do that thing where they like clip on the
+  skaters waist and u can see where the bottom of the torso is", "make sure the belts also move so that they fit on the skate 1 jeans", "i dont
+  want the pants to spike out by the waist"). research/CREATE_A_SKATER.md "Waists".
+- All 94 pairs had it with a bare torso (Skate 1's end under the torso's edge, Skate 2's stand inside it), wide ones came out through shirts. Now, when the
+  skater is put together: the belly (a bare torso's, or the one under a short top) goes into them and bends with them, a waistband narrower than the
+  body widens, under a top they are pressed in, never narrower than Skate 3's jeans or the leg; a belt goes to their own waistband as one flat ring;
+  shorts stay outside the thighs; Skate 2's pros' take the Body Shapes. Skate 3's trousers with Skate 3's clothes are untouched.
+- `foreign_cosmetics_build_version` 7 (8 since; 9 once merged with the hat hair fix, which was 7 too): saved skaters in these clothes are built once again.
+- New ctest `waist_fit` (needs SKATE1_DATA / SKATE2_DATA, else skipped). It passed a build in which fresh eyes found faults on every pair: pictures decide.
+  The user asked for that check ("and quality check that too ion want fucky shit"): rounds by helpers who built none of it, every pair photographed.
+- Checked: 0 of 94 pairs open in `waist_fit` and in the game's own pictures (28 a pair, before and after). Two rounds by helpers and four code reviewers; the last look by this
+  session alone (the user: "end the agents"), after the belly fold in a crouch and the dark slivers over the boxers were fixed ("Fix them").
+- Open, not from this: Skate 2's open women's jackets are see-through at the chest with any trousers: they ask for the undershirt "under open long
+  sleeve", women only have "under shortsleeve" (InnerCutType); MQ3 ai_skater_03's shirt too.
+- Not checked: `--both-genders` pairs and pack clothes in pictures, only in the tool or by reading. Known and left: research/CREATE_A_SKATER.md "Waists".
+- Pushed to main 2026-12-25 (4e5777d0; user: "okay push", "push it").
+- After that, pushed too (user: "Clean it up", then "Push it"): on Skate 1's body the pros' low jeans are raised as on Skate 3's, and Skate 3's own trousers get the
+  inside of the waistband (`foreign_cosmetics_build_version` 8).
+
+"PRESS A TO START" IN 1-UPS AFTER A ROUND RESET (2026-12-25, branch `claude/press-a-1up-again-3b874c` from main 5d05895e, worktree
+  press-a-1up-again-3b874c, side session; user: "the press a to start screen on 1ups is broken again"). research/PARTY_PLAY.md 30.
+- Cause, read from the user's own demo files: a 1-Up asked before a normal run, never after LB + D-pad Up (28 resets, 1 screen); the
+  Spot Battles ask after every reset. The 2026-12-08 fix left it out on purpose, on a wrong belief about the other games.
+- Fix: `party_play_host.hpp`, the reset run asks too. Older demos play back as recorded (`ready_1up_reset`, header `party_ready_1up_reset`).
+- Also fixed: re-running an old party demo (or a TAS run in a party) kept the screens off until the game was closed (`--party-flag`
+  pins were never taken off; `run_viewer` clears them at each load).
+- Then the user said "never at all". The first screen is asked and drawn (own demos, own exe and settings), but A, the push button, closed
+  it after 0.35 to 0.5 s in three of the four newest 1-Ups, and the 158 resets after it had none.
+- So the 1-Up screen takes no A for its first 0.75 s (HOST; TU3 has only the movie's 0.17 s, and its own screens are left alone), except
+  after a round reset. A fresh A after that starts the run at once.
+- Found on the way and fixed: the switch turned On during a 1-Up did nothing until a new party; the Replay Editor opened over the
+  screen, and its A started the run unseen (TU3 refuses Back there); the demo pins could outlive a demo file the game was started with.
+- Test: ctest `party_play_host_ready` (new) runs the game's own Party Play host on the retail 1-Up: 1 and 2 players, 3-2-1 on and off,
+  resets, the switch Off, older demos; 21 checks fail without the fix.
+- Checked: ctest 275/275, and 279/279 merged with the tattoos; hidden runs with 1 and 2 players, DLC, Black Box, a pack's 1-Up, the switch Off; old and new demos.
+- NOT checked: a real controller, a TAS run in a party, the user's `last_run.log` (locked while the game was open).
+- Test build: `.TESTING_BUILDS/press-a-1up.bat` (its own skater and saves).
+- The user tried the test build: "Yes, it works" (2026-12-25).
+- State: on GitHub main (2026-12-25; user: "Push it"). In no playtest yet.
+
 FACE AND HAND TATTOOS IN EDIT SKATER (2026-12-25, branch `claude/face-hand-tattoos-44e19e` from f89f7352, worktree
   face-hand-tattoos-44e19e, side session; user: "add face and hand tattooos pls"). research/CREATE_A_SKATER.md "Face and hand tattoos",
   docs/MODDING.md.

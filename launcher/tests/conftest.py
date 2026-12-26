@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import ctypes
 import json
 import os
 import time
@@ -11,6 +12,9 @@ from typing import Callable
 import pytest
 
 from backend.services import Services
+
+if os.name == "nt":
+    ctypes.windll.kernel32.SetErrorMode(1)  # SEM_FAILCRITICALERRORS: no "Unsupported 16-Bit Application" box from the tests' fake games
 
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
 

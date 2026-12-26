@@ -2280,6 +2280,7 @@ public:
         if(loading_outro)return "loading screen / fade";                                                   // G1 ScreenHider fade, G7 LoadScreenManager
         if(pause_fe->active())return "an FE screen is up (Start hub, popup or pushed state)";              // G8 popups, G9 active state / hub screenState != 0
         if(freeskate_options&&freeskate_options->is_open())return "free skate options screen";            // G9
+        if(party_start_active()&&!demo_playing_)return "Party Play's ready screen (FE state 32)";          // G9 (the editor's A answered it, unseen); a watched demo's takes no A
         // TU3's pre-handler refuses it in an online session (MP type 22) and the port's online crossbar has the Replay Editor row off
         // (crossbar_menu.cpp online_row_enabled: the game goes on under the pause menu there); HOST (user, 2026-11-30: "player can open
         // replay editor while in a challenge"): Back is refused in an online round. HOST (user, 2026-12-11, "online freeplay"): with

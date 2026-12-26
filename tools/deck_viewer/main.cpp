@@ -354,6 +354,7 @@ static skate3::render::Mat4 career_story_scene_matrix(const std::array<float,3>&
 #include "skate3/assets/particles.hpp"
 #include "skate3/assets/jpeg.hpp"
 #include "skate3/assets/cheat_codes.hpp" // ==== cheat codes ====
+#include "party_play_flags.hpp" // ==== Better Party Play ==== the switches a re-run demo pins
 #include "party_play_host.hpp" // ==== Party Play ==== TU3's party rounds (research/PARTY_PLAY.md)
 #include "scoring_boxes.hpp" // ==== Better Party Play ==== "Scoring Boxes"
 #include "custom_party_play.hpp" // HOST: a custom map's challenge boxes as Party Play and online games
@@ -624,6 +625,17 @@ static std::vector<std::string> headless_lines(HeadlessGame& g){
     for(std::size_t nl;(nl=g.partial.find('\n'))!=std::string::npos;){
         std::string l=g.partial.substr(0,nl);if(!l.empty()&&l.back()=='\r')l.pop_back();lines.push_back(std::move(l));g.partial.erase(0,nl+1);}
     return lines;
+}
+// ==== render log ==== the step a line of the copy's log begins, as the black screen lists it (empty: none).
+static std::string_view headless_step(std::string_view line){
+    const auto is=[&](std::string_view with){return line.rfind(with,0)==0;};
+    if(is("LOAD_TIMING run=")){line.remove_prefix(line.find(' ',12)+1); // (the word after run=N: the load's phase)
+        return is("begin ")?"Loading the game files":is("menu ")?"Loading the map":is("viewer ")?"Setting up the skater and the world":"";}
+    return is("DEMO skater: building")?"Building the demo's skater":is("DEMO render begins at the teleport")?"Starting from the last teleport before the clip"
+        :is("DEMO running up")?"Playing up to the clip":is("DEMO rendering")?"Drawing the video":is("DEMO finishing with sound")?"Adding the sound and saving the video"
+        :is("DEMO finishing")?"Saving the video":is("BLEND_EXPORT writing")?"Blender is building the scene":is("DEMO verifying")?"Playing the whole run"
+        :is("DEMO render from the teleport comes out otherwise")?"That start did not match the recording: playing the whole run"
+        :is("DEMO plays again")?"An older demo: playing it again with other options":"";
 }
 static void close_headless(HeadlessGame& g){
     for(HANDLE* h:{&g.process,&g.out,&g.in})if(*h){CloseHandle(*h);*h=nullptr;}
@@ -961,12 +973,12 @@ static float cosmetic_thumbnail_elevation(std::string_view slot){return slot=="H
 // P (by eye): the retail shoe pictures show the pair from the front left, toes to the left; the caps turned the other way, the
 // brim to the lower left
 static float cosmetic_thumbnail_turn(std::string_view slot){return slot=="Feet"||slot=="Sock"?50.f:slot=="Hat"?-25.f:0.f;}
-// Bows the head forward by `degrees` (NECK a third, HEAD the rest), about the shoulders' axis through each joint; animation space
+// Bends joints forward by their degrees (parents first), about the shoulders' axis through each joint; animation space
 // (the shoulders run left to right, so a turn about right - left by -degrees tips the face down).
-static void cosmetic_bow_head(std::vector<Mat4>& locals,const std::vector<int>& parents,const std::vector<std::string>& names,float degrees){
+static void cosmetic_bend(std::vector<Mat4>& locals,const std::vector<int>& parents,const std::vector<std::string>& names,std::initializer_list<std::pair<const char*,float>> joints){
     const auto bone=[&](std::string_view n){for(std::size_t b=0;b<names.size();++b)if(names[b]==n)return static_cast<int>(b);return -1;};
-    const int neck=bone("NECK"),head=bone("HEAD"),left=bone("LEFTSHOULDER"),right=bone("RIGHTSHOULDER");
-    if(neck<0||head<0||left<0||right<0||degrees==0.f)return;
+    const int left=bone("LEFTSHOULDER"),right=bone("RIGHTSHOULDER");
+    if(left<0||right<0)return;
     const auto globals=[&]{std::vector<Mat4> g=locals;
         for(std::size_t b=0;b<g.size();++b)if(parents[b]>=0)g[b]=multiply(g[static_cast<std::size_t>(parents[b])],g[b]);return g;};
     auto g=globals();
@@ -974,8 +986,10 @@ static void cosmetic_bow_head(std::vector<Mat4>& locals,const std::vector<int>& 
     const float len=std::sqrt(u[0]*u[0]+u[1]*u[1]+u[2]*u[2]);
     if(len<1e-6f)return;
     for(float& v:u)v/=len;
-    for(const auto [b,share]:{std::pair{neck,1.f/3.f},std::pair{head,2.f/3.f}}){
-        const float a=-degrees*share*3.14159265f/180.f,c=std::cos(a),s=std::sin(a),k=1.f-c;
+    for(const auto& [joint,degrees]:joints){
+        const int b=bone(joint);
+        if(b<0||degrees==0.f)continue;
+        const float a=-degrees*3.14159265f/180.f,c=std::cos(a),s=std::sin(a),k=1.f-c;
         const float R[9]={c+u[0]*u[0]*k,       u[0]*u[1]*k-u[2]*s, u[0]*u[2]*k+u[1]*s,  // row-major (Rodrigues)
                           u[1]*u[0]*k+u[2]*s,  c+u[1]*u[1]*k,      u[1]*u[2]*k-u[0]*s,
                           u[2]*u[0]*k-u[1]*s,  u[2]*u[1]*k+u[0]*s, c+u[2]*u[2]*k};
@@ -986,6 +1000,9 @@ static void cosmetic_bow_head(std::vector<Mat4>& locals,const std::vector<int>& 
         locals[static_cast<std::size_t>(b)]=p>=0?multiply(inverse_affine(g[static_cast<std::size_t>(p)]),m):m;
         g=globals();
     }
+}
+static void cosmetic_bow_head(std::vector<Mat4>& locals,const std::vector<int>& parents,const std::vector<std::string>& names,float degrees){
+    cosmetic_bend(locals,parents,names,{{"NECK",degrees/3.f},{"HEAD",degrees*2.f/3.f}});
 }
 // Tips the whole skater toward the camera by `degrees` about the shoulders' axis through its root (the root bones' locals),
 // animation space: the camera then sees the item from that far above.
@@ -1084,7 +1101,9 @@ static void cosmetic_preview_frame(viewer::DebugViewer& viewer){
     if(!p.dressed){
         // the item: a custom one, or (--cosmetic-thumbnail-retail) a retail part by its Edit Skater picture name, <model>_<material>
         // (fe/cas/<gender>/<slot>/<name>.rx2), so the picture can be set beside the retail one of the same item
-        const assets::cac::Part* part=nullptr;std::string name,slot,what;
+        const assets::cac::Part* part=nullptr;std::string name,slot,what;std::vector<std::string> worn;
+        const auto coded=[&](const std::string& code){const auto colon=code.find(":0x");
+            return code.starts_with("0x")&&colon!=std::string::npos?cas.parts.find(code.substr(2,colon-2),code.substr(colon+3)):nullptr;};
         if(p.retail.empty()&&p.item>=items.size()){
             const auto& m=styles[p.item-items.size()];
             for(const auto& q:cas.parts.parts)if(q.model==hex(m.model)){part=&q;break;}
@@ -1093,12 +1112,27 @@ static void cosmetic_preview_frame(viewer::DebugViewer& viewer){
             const auto& c=items[p.item];
             part=cas.parts.find(hex(c.model),hex(c.material));name=c.name;slot=c.slot;what=c.model_name+(c.pbr?" (PBR)":"");
         }else{
+            // ==== waists ==== "<item>+<item>..@<turn>/<height>/<pose>": dressed in more than one, seen from there (degrees), in that clip. An item
+            // may also be its code, 0x<model>:0x<variant>, and "bare" a bare torso
             name=p.retail[p.item];
+            if(const auto at=name.find('@');at!=std::string::npos){
+                std::stringstream view(name.substr(at+1));std::string cell;
+                if(std::getline(view,cell,'/')&&!cell.empty())p.turn=std::strtof(cell.c_str(),nullptr);
+                if(std::getline(view,cell,'/')&&!cell.empty())p.elevation=std::strtof(cell.c_str(),nullptr);
+                p.pose=std::getline(view,cell,'/')?cell:std::string();
+                name.resize(at);
+            }
+            if(const auto plus=name.find('+');plus!=std::string::npos){
+                std::stringstream more(name.substr(plus+1));
+                for(std::string w;std::getline(more,w,'+');)worn.push_back(w);
+                name.resize(plus);
+            }
             // ==== marquee items ==== "s2_<name>" / "s1_<name>": Skate 2's / Skate 1's marquee item of that picture name
             using Source=assets::CosmeticSource;
             const Source game=name.starts_with("s2_")?Source::skate2:name.starts_with("s1_")?Source::skate1:Source::marquee;
             const std::string tail="/"+(game==Source::marquee?name:name.substr(3));
-            for(const auto& q:cas.parts.parts){
+            part=coded(name);
+            if(!part)for(const auto& q:cas.parts.parts){
                 if(game==Source::marquee?q.marquee&&q.source!=Source::marquee:!q.marquee||q.source!=game)continue;
                 if(q.thumbnail.size()>=tail.size()&&q.thumbnail.ends_with(tail)){part=&q;break;}
             }
@@ -1120,6 +1154,11 @@ static void cosmetic_preview_frame(viewer::DebugViewer& viewer){
             char* e=nullptr;std::size_t n=0;
             if(_dupenv_s(&e,&n,"SKATE3_PREVIEW_BODY")==0&&e&&*e){cas.set_body(std::string_view(e)=="skate1"?assets::CosmeticSource::skate1:assets::CosmeticSource::skate2);++cas.revision;}
             std::free(e);
+        }
+        for(const auto& w:worn){ // ==== waists ==== what else it is worn with (above)
+            if(w=="bare"){cas.record=cas.built();if(!cas.bare_torso())cosmetic_preview_log("no bare torso");}
+            else if(const auto* q=coded(w)){cas.record.installed[static_cast<std::size_t>(q->slot)]=static_cast<int>(q-cas.parts.parts.data());++cas.revision;}
+            else cosmetic_preview_log("no item "+w);
         }
         { // HOST diagnostic SKATE3_PREVIEW_HAIR_COLOUR=#RRGGBB: the new skater's hair colour (==== hair depth ==== checks on a dyed cut)
             char* e=nullptr;std::size_t n=0;
@@ -3562,7 +3601,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(!(in>>v.x>>c1>>v.y>>c2>>v.z)||c1!=','||c2!=','||!std::isfinite(v.x)||!std::isfinite(v.y)||!std::isfinite(v.z))throw std::invalid_argument("expected X,Y,Z: "+text);return v;};
         float steer_degrees=profile.board?profile.board->truck_twist_angle_degrees:0.f;
         bool start_paused=false;
-        // ==== weather ==== test aids (research/modding/WEATHER.md): --weather KIND[,LEVEL] (clear / snow / rain / storm / cloudy / sunny / after_rain, 1..10) over the
+        // ==== weather ==== test aids (research/modding/WEATHER.md): --weather KIND[,LEVEL] (clear / light_snow / snow / rain / storm / cloudy / sunny / after_rain, 1..10) over the
         // Weather mod's setting, mods on or off; --weather-strike SECONDS[,METRES[,DEGREES]]: a lightning strike that many seconds
         // into the scene (the weather's clock), at that distance and bearing (from +z, about +y)
         std::optional<std::pair<int,float>> weather_arg;
@@ -3960,6 +3999,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // by the display. background_fps: the frame cap while another program's window has the focus (0 = no cap of its own).
         bool fullscreen_config=false; // ==== fullscreen ==== config.ini fullscreen (DebugViewerOptions::start_borderless)
         std::optional<bool> vsync_arg,vsync_config;float background_fps=playtest_config::default_background_fps,gpu_limit=100.f;
+        viewer::host::PauseMenuHost::party_flag_overrides()=party_play::party_pins(argc,argv); // (this load's own: party_play_flags.hpp)
         for (int i = 3; i < argc; ++i) {
             const std::string arg = argv[i];
             // Rendering only: physics stays on the profile's fixed timestep (accumulator below).
@@ -4106,7 +4146,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 std::cout<<"DEMO render take "<<take_file.string()<<(g_render_take?": "+std::to_string(g_render_take->camera.count())+" camera clip(s)":std::string(": not a take"))<<'\n';continue;}
             if(arg=="--render-controller"&&i+1<argc){const std::string skin=argv[++i]; // ==== controller cam ==== the editor's pick (a headless render)
                 g_render_controller=skin=="xbox"?replay::ControllerSkin::xbox:skin=="ps"?replay::ControllerSkin::playstation:replay::ControllerSkin::off;continue;}
-            if(arg=="--demo-child"){g_demo_child=true;continue;} // ==== demo render / validate ==== a headless copy another game started
+            if(arg=="--demo-child"){g_demo_child=true;std::cout<<std::unitbuf;continue;} // ==== demo render / validate ==== a headless copy another game started
             if(arg=="--render-in-game"){render_in_game=true;continue;} // ==== demo render ==== asked in the Replay Editor: the black cover, its cameras, back to it after
             if(arg=="--render-trim"&&i+1<argc){const std::string v=argv[++i];const auto comma=v.find(','); // ticks FROM,TO of the run: the editor's trim
                 if(comma!=std::string::npos)render_trim=std::make_pair(std::stoull(v.substr(0,comma)),std::stoull(v.substr(comma+1)));continue;}
@@ -4414,8 +4454,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if (arg == "--start-paused") { start_paused = true; continue; }
             if(arg=="--weather"&&i+1<argc){ // ==== weather ==== KIND[,LEVEL]
                 const std::string v=argv[++i];const auto comma=v.find(',');const std::string kind=v.substr(0,comma);
-                const int k=kind=="clear"?0:kind=="snow"?1:kind=="rain"?2:kind=="storm"||kind=="thunderstorm"?3:kind=="cloudy"?4:kind=="sunny"?5:kind=="after_rain"||kind=="afterrain"?6:-1;
-                if(k<0)throw std::invalid_argument("--weather expects clear, snow, rain, storm, cloudy, sunny or after_rain[,1..10]: "+v);
+                const int k=kind=="clear"?0:kind=="snow"?1:kind=="rain"?2:kind=="storm"||kind=="thunderstorm"?3:kind=="cloudy"?4:kind=="sunny"?5:kind=="after_rain"||kind=="afterrain"?6:kind=="light_snow"?7:-1;
+                if(k<0)throw std::invalid_argument("--weather expects clear, light_snow, snow, rain, storm, cloudy, sunny or after_rain[,1..10]: "+v);
                 const float level=comma==std::string::npos?5.f:std::stof(v.substr(comma+1));
                 weather_arg=std::pair{k,std::clamp(level,1.f,10.f)/10.f};continue;}
             if(arg=="--weather-dir"&&i+1<argc){weather_dirs.emplace_back(argv[++i]);continue;} // ==== weather ==== the Weather pack's folder
@@ -4538,8 +4578,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             else if(arg=="--party-play") party_play_arg=argv[++i];
             else if(arg=="--party-physics") party_physics_arg=std::stoi(argv[++i]);   // ==== Better Party Play ==== the setup's difficulty: 0 Easy, 1 Normal, 2 Hardcore
             else if(arg=="--party-round") party_round_arg=std::stoi(argv[++i]);       // Better Party Play: the 1-Up round (1-based; 0 All Rounds)
-            else if(arg=="--party-flag"){const std::string v=argv[++i];const auto eq=v.find('='); // ==== demo files v2 ==== a Better Party Play switch pinned
-                if(eq!=std::string::npos)viewer::host::PauseMenuHost::party_flag_overrides()[v.substr(0,eq)]=v.substr(eq+1)!="0";}   // (KEY=0|1: a played demo's)
+            else if(arg=="--party-flag") ++i; // ==== demo files v2 ==== KEY=0|1: a Better Party Play switch pinned (a played demo's), read above
             else if(arg=="--party-cutscenes") party_cutscenes_arg=std::stoi(argv[++i]); // Better Party Play: 0 = no Party Play cutscenes // ==== Party Play ==== "CHALLENGE:recipe,recipe[,..]": run that challenge's rounds here
             else if(arg=="--menu-input"){ menu_inputs=argv[++i]; // ==== pause submenus ==== "frame:action,..." FE inputs for captures (up down left right select back option legend tab_next tab_previous pause type=TEXT enter_code)
                 if(menu_inputs.starts_with("@")){skate3::io::ifstream f(menu_inputs.substr(1));std::string all,line;while(std::getline(f,line))all+=line;menu_inputs=all;}} // "@file": the script from a file (a long one)
@@ -8720,8 +8759,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const bool in_game=online_play::Session::instance().in_game(),free=!in_game||online_free_roaming();
             return (skate_out_of_bounds&&(free||online_roam_hold)?mo::out_of_bounds:0u)|(no_invisible_walls&&free?mo::no_walls:0u)|(no_board_magnetism&&!in_game?mo::no_magnetism:0u);};
         // test aid (HOST): --menu-input "F:padbtn=BACK:3" holds that pad button for N frames as if a pad pressed it, in the places the
-        // game reads the real pad (the pause host's Back / Start / A / B, spectating's B and LB + B). A hidden run has no controller, so it
-        // is the only way to press Back in play or B to stop watching. Buttons: A B X Y BACK START LB RB LB+B.
+        // game reads the real pad (the pause host's Back / Start / A / B, spectating's B and LB + B, Party Play's A and LB + D-pad Up). A
+        // hidden run has no controller, so it is the only way to press Back in play or B to stop watching. Buttons: A B X Y BACK START LB RB LB+B LB+UP.
         WORD test_pad_buttons=0;int test_pad_frames=0;
         // ==== online ==== the round's scene on show (nis_show.hpp: the spot intro's camera, grade and banner): display only, beside
         // the round's own count of the scene; one step per simulation tick of the round (online_show_tick, after each sim_tick).
@@ -17140,7 +17179,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     h.set("party_plus",party_play_plus_on(mod_launcher)?"1":"0");
                     h.set("party_countdown",viewer::host::PauseMenuHost::party_flag("countdown",false)?"1":"0");
                     h.set("party_press_a",viewer::host::PauseMenuHost::party_flag("press_a",true)?"1":"0");
-                    h.set("party_ready_1up",viewer::host::PauseMenuHost::party_flag("ready_1up",true)?"1":"0");} // ==== Better Party Play ==== recorded with the 1-Up ready screen
+                    h.set("party_ready_1up",viewer::host::PauseMenuHost::party_flag("ready_1up",true)?"1":"0"); // ==== Better Party Play ==== recorded with the 1-Up ready screen
+                    h.set("party_ready_1up_reset",viewer::host::PauseMenuHost::party_flag("ready_1up_reset",true)?"1":"0");} // ... after a round reset too
             }
             if(!character_model.empty()){auto text=std::filesystem::path(character_model);text.replace_extension(".profile.txt"); // the skater as built: beside his model
                 std::ostringstream skater_text;{skate3::io::ifstream in(text);skater_text<<in.rdbuf();}h.profile=skater_text.str();}
@@ -18212,7 +18252,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             auto& job=*replay_sound_job;
             const bool ended=WaitForSingleObject(job.copy.process,0)!=WAIT_TIMEOUT;
             for(const auto& line:headless_lines(job.copy)){
-                if(line.rfind("DEMO",0)==0&&line.rfind("DEMO rendering",0)!=0)std::cout<<"REPLAY_SOUND| "<<line<<'\n';
+                if(line.rfind("DEMO",0)==0&&line.rfind("DEMO rendering",0)!=0&&line.rfind("DEMO running up",0)!=0)std::cout<<"REPLAY_SOUND| "<<line<<'\n';
                 if(line.rfind("DEMO render failed",0)==0)job.failure=line;
                 if(line.rfind("DEMO differs",0)==0)job.differs=true;}
             if(!ended)return;
@@ -18627,15 +18667,21 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         bool exposure_arrows_noted=false;
         bool load_timing_presented=false;
         // ==== demo render / validate ==== this game waits for a headless copy as it is, behind the black screen with the copy's progress:
-        // `seen` reads each line it prints, `progress` says how far it is (0..1) and a line for the bar. Esc there, B / Back on the pad or
+        // `seen` reads each line it prints, `progress` says how far it is (0..1) and a line for the bar (0 or no line: the step it is at and
+        // since when, ==== render log ====; the steps are listed under the bar and in the log). Esc there, B / Back on the pad or
         // `test_cancel` stop it ("cancel" on its input, killed after 15 s; `kill`: at once). True when it was cancelled.
         const auto wait_covered=[&](HeadlessGame& copy,const wchar_t* title,bool kill,const std::function<void(const std::string&)>& seen,
                                     const std::function<std::pair<double,std::wstring>()>& progress,const std::function<bool()>& test_cancel)->bool{
             std::unique_ptr<replay::demo::RenderCover> cover;
             if(!options.hidden&&win32)cover=std::make_unique<replay::demo::RenderCover>(static_cast<HWND>(win32->native().hwnd),title);
             const bool quiet=viewer::audio::AudioOut::get().begin_paced(); // the game's sound held (nothing mixed, nothing heard) while it waits
-            bool cancel_sent=false;const auto began=std::chrono::steady_clock::now();std::chrono::steady_clock::time_point cancel_at{};
-            const auto read=[&]{for(const auto& line:headless_lines(copy))seen(line);};
+            const auto asked=std::chrono::steady_clock::now();bool cancel_sent=false;auto began=asked,step_at=asked;std::chrono::steady_clock::time_point cancel_at{};
+            const auto since=[](std::chrono::steady_clock::time_point t){return std::chrono::duration<double>(std::chrono::steady_clock::now()-t).count();};
+            std::string_view step;
+            const auto say=[&](std::string_view s){step=s;step_at=std::chrono::steady_clock::now();std::cout<<"DEMO step at "<<static_cast<int>(since(asked))<<" s: "<<s<<std::endl;
+                if(cover)cover->step({s.begin(),s.end()});};
+            say("Opening the demo");
+            const auto read=[&]{for(const auto& line:headless_lines(copy)){if(const auto s=headless_step(line);!s.empty()&&s!=step)say(s);seen(line);}};
             for(;;){
                 read();
                 if(WaitForSingleObject(copy.process,0)!=WAIT_TIMEOUT)break;
@@ -18647,9 +18693,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     else{DWORD wrote=0;WriteFile(copy.in,"cancel\n",7,&wrote,nullptr);}}
                 if(cancel_sent&&std::chrono::steady_clock::now()-cancel_at>std::chrono::seconds(15))TerminateProcess(copy.process,1);
                 if(cover){const auto [part,detail]=progress();
-                    const double took=std::chrono::duration<double>(std::chrono::steady_clock::now()-began).count(),left=part>0.01?took*(1.0-part)/part:0.0;
-                    wchar_t cover_line[200]=L"Cancelling ...";
-                    if(!cancel_sent)std::swprintf(cover_line,200,L"%.0f %%    %ls    about %.0f s left",part*100.0,detail.c_str(),left);
+                    if(part<=0.0)began=std::chrono::steady_clock::now(); // (the time left goes by the bar's own time, not the load's)
+                    wchar_t cover_line[200];
+                    if(cancel_sent)std::swprintf(cover_line,200,L"Cancelling ...");
+                    else if(part<=0.0||detail.empty())std::swprintf(cover_line,200,L"%ls ...    %ls",std::wstring(step.begin(),step.end()).c_str(),detail.empty()?(std::to_wstring(static_cast<int>(since(step_at)))+L" s").c_str():detail.c_str());
+                    else if(part<=0.01)std::swprintf(cover_line,200,L"%.0f %%    %ls",part*100.0,detail.c_str());
+                    else std::swprintf(cover_line,200,L"%.0f %%    %ls    about %.0f s left",part*100.0,detail.c_str(),since(began)*(1.0-part)/part);
                     cover->progress(part,cover_line);}
                 MSG message;while(PeekMessageW(&message,nullptr,0,0,PM_REMOVE)){TranslateMessage(&message);DispatchMessageW(&message);}
                 Sleep(30);
@@ -18927,20 +18976,22 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 auto job=std::move(*render_job);render_job.reset();
                 menu->close_render_settings();
                 if(auto copy=start_headless_game(job.arguments)){
-                    std::uint64_t drawn=0,expected=job.frames;bool done=false;std::string failure;
-                    bool blend_done=false,assembling=false;std::string blend_failure; // ==== blend export ==== (Export to Blender)
+                    std::uint64_t drawn=0,expected=job.frames;bool done=false,drawing=false;std::string failure;std::wstring run_up;
+                    bool blend_done=false;std::string blend_failure; // ==== blend export ==== (Export to Blender)
                     static const std::uint64_t test_cancel_at=[]{char* e=nullptr;std::size_t n=0;std::uint64_t v=0;if(_dupenv_s(&e,&n,"SKATE3_TEST_RENDER_CANCEL_AT")==0&&e)v=std::strtoull(e,nullptr,10);std::free(e);return v;}();
                     const bool cancel_sent=wait_covered(*copy,job.blend.empty()?L"Rendering video":L"Exporting to Blender",false,[&](const std::string& line){
                             if(line.rfind("DEMO",0)==0||line.rfind("HEADLESS",0)==0||line.rfind("BLEND_EXPORT",0)==0)std::cout<<"RENDER| "<<line<<'\n';
-                            if(line.rfind("BLEND_EXPORT writing",0)==0||line.rfind("BLEND_EXPORT assembling",0)==0)assembling=true;
+                            if(!headless_step(line).empty()){drawing=line.rfind("DEMO rendering",0)==0;run_up.clear(); // ==== render log ====
+                                if(line.rfind("DEMO running up: ",0)==0)run_up.assign(line.begin()+17,line.end());
+                                drawn=line.rfind("DEMO finishing",0)==0?expected:drawing||line.rfind("BLEND_EXPORT",0)==0?drawn:0;}
                             if(line.rfind("BLEND_EXPORT done",0)==0)blend_done=true;
                             if(line.rfind("BLEND_EXPORT failed: ",0)==0||line.rfind("BLEND_EXPORT stopped at ",0)==0)blend_failure=line.substr(line.find(' ',14)+1);
                             unsigned long long f=0,n=0;
                             if(const auto k=line.find("(frame ");line.rfind("DEMO rendering",0)==0&&k!=std::string::npos&&sscanf_s(line.c_str()+k,"(frame %llu of %llu",&f,&n)==2){drawn=f;if(n)expected=n;}
                             if(line.rfind("DEMO render done",0)==0)done=true;
                             if(line.rfind("DEMO render failed",0)==0)failure=line.substr(std::min<std::size_t>(line.size(),20));},
-                        [&]{wchar_t detail[80];std::swprintf(detail,80,assembling?L"Blender is building the scene":L"frame %llu of %llu",static_cast<unsigned long long>(drawn),static_cast<unsigned long long>(expected));
-                            return std::make_pair(expected?std::min(1.0,static_cast<double>(drawn)/static_cast<double>(expected)):0.0,std::wstring(detail));},
+                        [&]{wchar_t detail[80];std::swprintf(detail,80,L"frame %llu of %llu",static_cast<unsigned long long>(drawn),static_cast<unsigned long long>(expected));
+                            return std::make_pair(expected?std::min(1.0,static_cast<double>(drawn)/static_cast<double>(expected)):0.0,drawing?std::wstring(detail):run_up);},
                         [&]{return test_cancel_at&&drawn>=test_cancel_at;});
                     DWORD code=0;GetExitCodeProcess(copy->process,&code);close_headless(*copy);
                     std::error_code remove_error;
@@ -18969,7 +19020,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             if(line.rfind("DEMO VERIFIED",0)==0)validate_verdict="Verified: "+validate_file.stem().string()+" plays back exactly as it was recorded"+line.substr(std::min<std::size_t>(line.size(),13));
                             else if(validate_verdict.rfind("Not verifiable",0)!=0)validate_verdict=(line.rfind("DEMO NOT VERIFIABLE",0)==0?"Not verifiable":"Not verified")+line.substr(std::min<std::size_t>(line.size(),line.find(':')));}},
                     [&]{wchar_t detail[80];std::swprintf(detail,80,L"tick %llu of %llu%ls",static_cast<unsigned long long>(checked),static_cast<unsigned long long>(ticks),again?L", again with other options":L"");
-                        return std::make_pair(ticks?std::min(1.0,static_cast<double>(checked)/static_cast<double>(ticks)):0.0,std::wstring(detail));},{});
+                        return std::make_pair(ticks?std::min(1.0,static_cast<double>(checked)/static_cast<double>(ticks)):0.0,ticks?std::wstring(detail):std::wstring());},{});
                 close_headless(*validate_job);validate_job.reset();
                 editor_messages.push_back(cancelled?std::string("Check cancelled"):validate_verdict.empty()?std::string("The check ended without a verdict"):validate_verdict);
                 std::cout<<"DEMO validate done: "<<(cancelled?"cancelled":validate_verdict.empty()?"no verdict":validate_verdict)<<std::endl;
@@ -18978,6 +19029,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 render_result=1;
                 if(!render_failed)try{
                     if(!render_video)throw std::runtime_error("no frame was drawn");
+                    if(g_demo_child)std::cout<<"DEMO finishing"<<(render_video->has_sound()?" with sound":"")<<'\n'; // ==== render log ====
                     render_sound_end(true);
                     const bool sound=render_video->has_sound();const std::uint64_t sound_frames=render_video->sound_frames();
                     render_video->close();
@@ -20186,6 +20238,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // ==== Better Party Play ==== "Press A to Start" in 1-Up: the host's ready screen before each run (party_play_host.hpp
                     // ready_1up; "ready_1up" = 0 only for a played demo recorded before it, whose file has no ready events there)
                     party->ready_1up=viewer::host::PauseMenuHost::party_flag("press_a",true)&&viewer::host::PauseMenuHost::party_flag("ready_1up",true);
+                    party->ready_1up_reset=viewer::host::PauseMenuHost::party_flag("ready_1up_reset",true); // (the same for a demo recorded before 2026-12-25)
                     if(party->better)party->names=viewer::host::PauseMenuHost::party_names(); // ==== Better Party Play ==== the mod page's Names
                     if(custom_map)party->customs=party_play::custom_games(custom_map->file,custom_map->name); // ==== custom maps ==== its challenge boxes
                     if(std::string_view(party_play_arg).starts_with(viewer::challenge_packs::kPrefix)) // ==== custom challenges ==== a pack's game
@@ -20421,11 +20474,18 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         while(const auto* due=demo_party_pending()){const std::string kind=due->kind,value=due->value;++demo_next_party_note;
                             std::cout<<"DEMO party event tick "<<demo_tick<<": "<<kind<<(value.empty()?"":" "+value)<<'\n';
                             if(kind=="party_ready"){if(menu->party_start_active())menu->close_party_start();ctx.results.dialog.clear();party->post("hudcomplete");}
+                            else if(kind=="party_ready_1up")party->ready_1up=value!="0";
                             else if(kind=="party_skip_nis")party->skip_nis();
                             else if(kind=="party_reset")party_file_reset=true;
                             else if(kind=="party_restart_challenge")party_pause_row="restart";
                             else if(kind=="party_end_challenge")party_pause_row="end";
                             else if(kind=="party_choice")party_file_choice=std::atoi(value.c_str());}}
+                    else{ // ==== Better Party Play ==== "Press A to Start" switched while a 1-Up runs (the pause menu's Mods page): from the next
+                        // run on, as the other games' screens (before: only from the next party on). Read twice a second; a demo notes it.
+                        static std::uint64_t ready_read=~std::uint64_t{0};
+                        if(const auto half=viewer.presented_frames()/30;half!=ready_read){ready_read=half;
+                            const bool on=viewer::host::PauseMenuHost::party_flag("press_a",true)&&viewer::host::PauseMenuHost::party_flag("ready_1up",true);
+                            if(on!=party->ready_1up){party->ready_1up=on;demo_party_note("party_ready_1up",on?"1":"0");std::cout<<"PARTY_PLAY 1-Up ready screens "<<(on?"on":"off")<<'\n';}}}
                     // FrontEnd.OpenPressADialog: the ready screen; A answers hudcomplete
                     // ==== Better Party Play ==== "Press A to Start" (on by default, every player count; user 2026-12-05): switched off, no
                     // ready screen between turns (before: skipped only for one player)
@@ -20437,7 +20497,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         const std::string ready_name=party->better&&ready_player>=0&&ready_player<4?party->names[static_cast<std::size_t>(ready_player)]:std::string();
                         menu->open_party_start(ctx.results.press_a_player,ctx.results.press_a_round,ready_name);party_shot("ready",30);
                         std::cout<<"PARTY_PLAY ready screen: round "<<ctx.results.press_a_round<<", player "<<ctx.results.press_a_player<<'\n';}
-                    const WORD pad=pad_state.Gamepad.wButtons;const auto edge=[&](WORD bit){return (pad&bit)&&!(party_buttons&bit);};
+                    const WORD pad=static_cast<WORD>(pad_state.Gamepad.wButtons|(test_pad_frames>0?test_pad_buttons:0));const auto edge=[&](WORD bit){return (pad&bit)&&!(party_buttons&bit);};
                     std::optional<assets::FeInput> party_in;
                     // ==== Better Party Play ==== LB + D-pad Up resets the round (the session marker's Go To Marker in a party round)
                     const bool party_lb=(pad&XINPUT_GAMEPAD_LEFT_SHOULDER)!=0,party_reset_combo=party_lb&&edge(XINPUT_GAMEPAD_DPAD_UP);
@@ -20456,8 +20516,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     party_buttons=pad;
                     if(party_fe_scripted){party_in=*party_fe_scripted;party_fe_scripted.reset();}
                     if(party_by_file)party_in.reset(); // ==== demo files v2: Party Play ==== a playback: the file's events, not the pad's
-                    if(menu->party_start_active()&&party_in){
-                        if(menu->party_start_input(*party_in)){ctx.results.dialog.clear();party->post("hudcomplete");std::cout<<"PARTY_PLAY ready: A\n";demo_party_note("party_ready","a");}
+                    if(menu->party_start_active()&&party_in){ // (a push before the 1-Up's screen can be read started the run unseen)
+                        if(party->ready_takes_a()&&menu->party_start_input(*party_in)){ctx.results.dialog.clear();party->post("hudcomplete");std::cout<<"PARTY_PLAY ready: A\n";demo_party_note("party_ready","a");}
                         party_in.reset();
                     }
                     // the end of a game: FrontEnd.OpenContinueRetryDialog with the graph's options (Rematch / Exit Party Play / Change
@@ -21706,7 +21766,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             static const std::map<std::string,WORD,std::less<>> buttons{{"A",XINPUT_GAMEPAD_A},{"B",XINPUT_GAMEPAD_B},{"X",XINPUT_GAMEPAD_X},{"Y",XINPUT_GAMEPAD_Y},
                                 {"BACK",XINPUT_GAMEPAD_BACK},{"START",XINPUT_GAMEPAD_START},{"LB",XINPUT_GAMEPAD_LEFT_SHOULDER},{"RB",XINPUT_GAMEPAD_RIGHT_SHOULDER},
                                 {"UP",XINPUT_GAMEPAD_DPAD_UP},{"DOWN",XINPUT_GAMEPAD_DPAD_DOWN},{"LEFT",XINPUT_GAMEPAD_DPAD_LEFT},{"RIGHT",XINPUT_GAMEPAD_DPAD_RIGHT},
-                                {"LB+B",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_B)},{"LB+X",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_X)}};
+                                {"LB+UP",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_DPAD_UP)},{"LB+B",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_B)},{"LB+X",static_cast<WORD>(XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_X)}};
                             if(const auto b=buttons.find(name);b!=buttons.end()){test_pad_buttons=b->second;test_pad_frames=colon_at==std::string::npos?3:std::max(1,std::atoi(spec.c_str()+colon_at+1));
                                 std::cout<<"MENU_INPUT "<<viewer.presented_frames()<<" pad button "<<name<<" held "<<test_pad_frames<<" frames\n";}
                             else std::cout<<"MENU_INPUT padbtn: no button "<<name<<'\n';}
@@ -23703,6 +23763,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     menu->replay_editor().model.render_video=nullptr;menu->replay_editor().model.validate=nullptr;menu->replay_editor().model.view_inputs=nullptr;editor_demo_file.reset(); // the editor left: the live game again
                     menu->replay_editor().joint_names.clear(); // (of another demo loaded in it)
                     menu->replay_editor().model.export_blend=nullptr; // ==== blend export ====
+                    viewer::host::PauseMenuHost::party_flag_overrides().clear(); // the demo is over: the player's own switches again
+#if defined(SKATE3_HAS_MISSIONS)
+                    if(party)party->ready_1up_reset=true;
+#endif
                     if(g_demo_return_arguments){g_demo_return_requested=true;std::cout<<"DEMO the editor was left: back to the player's own game\n";}} // (a demo loaded by re-running it: the game it was loaded from)
             }else if(menu&&editor_demo_file&&!menu->replay_active()&&!menu->render_settings_open()){ // the editor was left: this game's own recording again
                 editor_demo_file.reset();auto& model=menu->replay_editor().model;model.render_video=nullptr;model.validate=nullptr;model.view_inputs=nullptr;
@@ -23756,7 +23820,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             }
             if(demo_verify&&demo_done)break; // ==== demo files ==== verified (or not): the run's exit code says which
             if(demo_render&&demo_file){ // ==== demo render ==== the frame drawn next shows this pass's ticks: it is the video's unless the game is held
-                render_take=!held&&demo_tick>(render_trim?render_trim->first:demo_file->header.clip?demo_file->header.clip->first:0); // ==== demo files v2 ==== the clip's frames only (the editor's trim)
+                const std::uint64_t render_from=render_trim?render_trim->first:demo_file->header.clip?demo_file->header.clip->first:0;
+                render_take=!held&&demo_tick>render_from; // ==== demo files v2 ==== the clip's frames only (the editor's trim)
+                if(const auto t=std::chrono::steady_clock::now();g_demo_child&&!render_video&&demo_tick<render_from&&t-render_said>=std::chrono::milliseconds(250)){render_said=t; // ==== render log ====
+                    std::cout<<"DEMO running up: "<<replay::demo::length_text(demo_tick)<<" of "<<replay::demo::length_text(render_from)<<'\n';}
                 if(demo_done||(render_trim&&demo_tick>=render_trim->second))render_finish=true; // the rows are played (or the trim ends): that frame is the last one
                 if(g_demo_child&&!render_failed){ // ==== demo render ==== a headless copy: "cancel" on its input (the game that started it)
                     DWORD avail=0;const HANDLE input=GetStdHandle(STD_INPUT_HANDLE);
@@ -24555,7 +24622,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // ==== Cosmetic Builder ==== --cosmetic-thumbnail: the picture's pose (CosmeticPreview::pose), a board part keeps the loop
                 if(auto& cp=cosmetic_preview();cp.thumbnail&&!cp.out.empty()&&!cp.slot.empty()&&!cosmetic_board_slot(cp.slot)&&!cas_names.empty()){
                     const bool male=viewer::host::PauseMenuHost::cas_session().record.male;
-                    const std::string clip=cp.pose.empty()?cosmetic_thumbnail_pose(cp.slot):cp.pose,key=(male?"male ":"female ")+clip;
+                    const bool crouch=cp.pose=="crouch"; // ==== waists ==== the usual clip, bent as waist_fit's "crouch"
+                    const std::string clip=cp.pose.empty()||crouch?cosmetic_thumbnail_pose(cp.slot):cp.pose,key=(male?"male ":"female ")+clip;
                     if(cp.pose_loaded!=key){cp.pose_loaded=key;cp.pose_locals.clear();
                         try{const auto bank=assets::find_cas_game_file(std::string("anim/")+(male?"cac_edit_male.abin":"cac_edit_female.abin"),cas_big_dir(options.game_big_dir));
                             if(bank.empty())throw std::runtime_error("the game's data/anim bank was not found");
@@ -24565,6 +24633,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     }
                     if(cp.pose_locals.size()==cas_locals.size())
                         for(std::size_t b=0;b<cas_locals.size();++b)cas_locals[b]=cas_photo_matrix(cp.pose_locals[b]);
+                    if(crouch)cosmetic_bend(cas_locals,cas_parents,cas_names,{{"SPINE",14.f},{"SPINE1",14.f},{"SPINE2",10.f},{"LEFTUPLEG",-80.f},{"RIGHTUPLEG",-80.f},{"LEFTLEG",95.f},{"RIGHTLEG",95.f}});
                     cosmetic_bow_head(cas_locals,cas_parents,cas_names,cp.head_pitch.value_or(cosmetic_thumbnail_head_pitch(cp.slot)));
                     if(!cosmetic_user_camera(cp.slot))cosmetic_tip_toward_camera(cas_locals,cas_parents,cas_names,cp.elevation.value_or(cosmetic_thumbnail_elevation(cp.slot)));
                 }
@@ -27884,10 +27953,7 @@ static int demo_launch(std::vector<std::string>& arguments){
         arguments.insert(arguments.end(),{"--party-play",*party});
         for(const char* key:{"party_physics","party_round","party_cutscenes"})if(const auto* v=header.setting(key))arguments.insert(arguments.end(),{std::string("--")+std::string(key).replace(5,1,"-"),*v});
         if(const auto* plus=header.setting("party_plus"))arguments.insert(arguments.end(),{"--mod",std::string("party-play-plus=")+(*plus=="1"?"on":"off")});
-        for(const char* key:{"countdown","press_a"})if(const auto* v=header.setting(std::string("party_")+key))arguments.insert(arguments.end(),{"--party-flag",std::string(key)+"="+*v});
-        // ==== Better Party Play ==== a party recorded before the 1-Up ready screen (2026-12-08) has no ready events in its 1-Ups: none asked
-        const auto* ready_1up=header.setting("party_ready_1up");
-        arguments.insert(arguments.end(),{"--party-flag",std::string("ready_1up=")+(ready_1up?*ready_1up:std::string("0"))});
+        for(auto& flag:party_play::demo_party_flags([&](const std::string& name){return header.setting(name);}))arguments.insert(arguments.end(),{"--party-flag",std::move(flag)});
     }
     std::cout<<"DEMO launch: "<<*file<<" (recorded by build "<<header.build<<"): map "<<map.string()<<", "<<header.physics<<", spawn "
              <<(header.spawn.empty()?"the map's":header.spawn)<<(header.yaw.empty()?"":" heading "+header.yaw)<<'\n';
@@ -28189,7 +28255,7 @@ static int deck_viewer_main(int argc,char** argv){
         for(std::size_t i=3;i<a.size();){const auto& x=a[i];
             const bool value=x=="--demo-play"||x=="--demo-verify"||x=="--demo-record"||x=="--demo-start-at"||x=="--demo-buffer-at"||x=="--render"||x=="--fps"
                              ||x=="--output"||x=="--quality"||x=="--bitrate"||x=="--encoder"||x=="--render-trim"||x=="--tas-open"||x=="--tas-new-at"
-                             ||x=="--party-play"||x=="--party-physics"||x=="--party-round"||x=="--party-cutscenes"||(from_demo&&x=="--physics-set");
+                             ||x=="--party-play"||x=="--party-physics"||x=="--party-round"||x=="--party-cutscenes"||x=="--party-flag"||(from_demo&&x=="--physics-set");
             const bool flag=x=="--render-in-game"||x=="--no-hud"||x=="--no-sound"||x=="--startup-sequence"||x=="--tas";
             if(value||flag)a.erase(a.begin()+static_cast<std::ptrdiff_t>(i),a.begin()+static_cast<std::ptrdiff_t>(std::min(a.size(),i+(value?2u:1u))));else ++i;}
         return a;};
@@ -28413,7 +28479,7 @@ static int deck_viewer_main(int argc,char** argv){
         // ==== demo files ==== a recording or a playback belongs to the load it was started with: no other load takes its arguments along
         const bool from_demo=std::any_of(arguments.begin()+3,arguments.end(),[](const std::string& a){return a=="--demo-play"||a=="--demo-verify";}); // (its physics set too: the player's own choice again)
         for(std::size_t i=3;i<arguments.size();){const auto& a=arguments[i];
-            if(a=="--demo-record"||a=="--demo-play"||a=="--demo-verify"||a=="--demo-start-at"||(from_demo&&a=="--physics-set"))arguments.erase(arguments.begin()+static_cast<std::ptrdiff_t>(i),arguments.begin()+static_cast<std::ptrdiff_t>(std::min(arguments.size(),i+2)));
+            if(a=="--demo-record"||a=="--demo-play"||a=="--demo-verify"||a=="--demo-start-at"||a=="--party-flag"||(from_demo&&a=="--physics-set"))arguments.erase(arguments.begin()+static_cast<std::ptrdiff_t>(i),arguments.begin()+static_cast<std::ptrdiff_t>(std::min(arguments.size(),i+2)));
             else if(a=="--no-living-world")arguments.erase(arguments.begin()+static_cast<std::ptrdiff_t>(i));else ++i;}
         // ==== Better Party Play ==== Edit Skater from the party's pause menu keeps the party arguments in the ones saved for the way back
         if(!arrival->party_play&&!(arrival->scene&&arrival->cas))for(std::size_t i=3;i+1<arguments.size();){if(arguments[i]=="--party-play"||arguments[i]=="--party-physics"||arguments[i]=="--party-round"||arguments[i]=="--party-cutscenes")arguments.erase(arguments.begin()+i,arguments.begin()+i+2);else ++i;} // ==== Party Play ==== only a party arrival runs the rounds

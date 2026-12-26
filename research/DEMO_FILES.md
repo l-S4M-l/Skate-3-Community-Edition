@@ -477,7 +477,8 @@ rendered video. `SKATE3_REC_MARKER_XY=dot_x,dot_y,time_x,time_y,dot_scale` moves
   camera is drawn from the take's camera at that point (`evaluate_camera` with the live hips and game camera as the avatars,
   `editor_camera` with the shake takes). Not honoured yet: the take's TIME_SCALE (slow motion) and colour channels.
 - The screen meanwhile (`replay/demo/render_cover.hpp`): the game's window is hidden and a black window of the same size stands
-  in its place with "Rendering video", a bar, frames and time left; Esc there or B / Back on the pad cancels
+  in its place with "Rendering video", a bar, frames and time left, and the steps so far ("The steps on the render screen"
+  below); Esc there or B / Back on the pad cancels
   (`Writer::abandon`: no file). The world's sound is gated until the video's paced mix takes the sound (so the part before
   the clip, run unseen, is not heard). Not shown in hidden runs.
 - Measured (hidden, the F9 clip of a living-world run, 20 s from 13 s in; `SKATE3_TEST_DEMO_RENDER=640x360,30,0.25,0.75`):
@@ -644,6 +645,7 @@ stops its ticks at each and the frame applies it in place of the pad:
 | --- | --- |
 | `party_start` | the party is made (presented frame 30, its data read in the background): a playback makes it on that tick, waiting for its data |
 | `party_ready skip/a` | a ready screen answered (Press A to Start off, or A) |
+| `party_ready_1up 0/1` | Press A to Start switched while the party runs: the 1-Up screens from the next run on (2026-12-25) |
 | `party_skip_nis` | A skipped a cutscene |
 | `party_reset` | Better Party Play's LB + Up |
 | `party_restart_challenge`, `party_end_challenge` | the pause rows |
@@ -855,6 +857,18 @@ a run cost ten minutes of simulation before its first frame.
 - How the next leftover would show: "comes out otherwise" in a render's log. Record a run with the move before AND after a marker
   return, compare the per-tick state after the mark in a render and a Validate; the online clip above found the grinds that way.
 - Not tried: hand plants, Skate 1 / 2 / It maps, custom maps, a clip in Party Play (the whole run, by design).
+
+## The steps on the render screen (2026-12-25, branch render-log; user: "rendering has like a log it shows so like opening demo pre render")
+- The first 10 to 15 s of a render are the hidden copy's own load. The screen knew only the frame count, so it said "0 %, about 0 s left".
+- `headless_step` (main.cpp) turns lines the copy prints anyway into steps: LOAD_TIMING's phases (begin = the game files, menu = the map, viewer =
+  the skater and the world), "DEMO skater: building", "DEMO render begins at the teleport", "DEMO rendering", "BLEND_EXPORT writing", a start over.
+  Whoever rewords one of those lines loses that step, nothing else. New lines, only in the copy: "DEMO running up: 2 min 10 s of 5 min 7 s" four times
+  a second before the first frame, and "DEMO finishing[ with sound]" before the file is closed.
+- `wait_covered` lists each step under the bar with the time it began (`RenderCover::step`) and prints it ("DEMO step at 7 s: Loading the map"), so a
+  tester's log says where a render was. Before the first frame and while the file is saved, the line under the bar is the step and its seconds, so
+  something always moves. Validate and Export to Blender wait on the same screen and have the list too.
+- The copy's output is unbuffered (`std::unitbuf`): its load lines used to arrive in lumps of a few KB.
+- The time left counts from the first frame. It used to count the load as well (far too long at first).
 
 ## To repeat
 

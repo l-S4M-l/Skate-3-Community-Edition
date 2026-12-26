@@ -3,14 +3,16 @@
 // ==== demo render ==== The screen a render started inside the game shows (HOST; research/DEMO_FILES.md "Rendering inside the
 // game"): the game's own window is hidden while the video is drawn (the game goes on drawing into it, each frame into the video,
 // its sound into the video's track and not to the speakers) and this black window stands in its place, the same size and
-// position: "Rendering video", a progress bar, the time drawn and the time left, and how to cancel. Esc here cancels; the game's
-// pad loop cancels on B / Back through cancel(). The game's window comes back when the cover goes.
+// position: "Rendering video", a progress bar, the time drawn and the time left, how to cancel, and the steps so far with the time
+// each began. Esc here cancels; the game's pad loop cancels on B / Back through cancel(). The game's window comes back when the
+// cover goes.
 #include <windows.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 namespace skate3::replay::demo {
 
@@ -51,6 +53,12 @@ public:
     bool shown() const { return cover_ != nullptr; }
     bool cancelled() const { return cancelled_; }
     void cancel() { cancelled_ = true; }
+    void step(const std::wstring& text) { // ==== render log ==== what it does from now on: a line of the list under the bar
+        const int s = static_cast<int>(seconds());
+        wchar_t at[16];
+        std::swprintf(at, 16, L"%d:%02d\t", s / 60, s % 60);
+        steps_.push_back(at + text);
+    }
     // The render's progress (0..1) and a line under the bar; repainted at most ten times a second. Pumps the cover's messages.
     void progress(double fraction, std::wstring line) {
         pump();
@@ -105,6 +113,15 @@ private:
         SetTextColor(mem, RGB(140, 140, 140));
         RECT c{0, y0 + bar_h + unit * 2, w, y0 + bar_h + unit * 4};
         DrawTextW(mem, L"Esc / B: cancel", -1, &c, DT_CENTER | DT_TOP | DT_SINGLELINE);
+        const int row = unit * 4 / 3, top = y0 + bar_h + unit * 5; // the steps: the last ones that fit, the one it is at in white
+        const auto fit = static_cast<std::size_t>(std::max(1, (h - unit - top) / row));
+        const std::size_t first = steps_.size() > fit ? steps_.size() - fit : 0;
+        for (std::size_t i = first; i < steps_.size(); ++i) {
+            const int y = top + static_cast<int>(i - first) * row;
+            RECT s{x0, y, w, y + row};
+            SetTextColor(mem, i + 1 == steps_.size() ? RGB(255, 255, 255) : RGB(140, 140, 140));
+            DrawTextW(mem, steps_[i].c_str(), -1, &s, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_EXPANDTABS);
+        }
         BitBlt(dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
         SelectObject(mem, old_font);
         SelectObject(mem, old_bmp);
@@ -139,6 +156,7 @@ private:
     HWND game_ = nullptr, cover_ = nullptr;
     double fraction_ = 0.0;
     std::wstring line_, title_;
+    std::vector<std::wstring> steps_;
     bool cancelled_ = false;
     std::chrono::steady_clock::time_point began_{}, painted_{};
 };

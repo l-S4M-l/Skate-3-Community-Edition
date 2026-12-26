@@ -123,7 +123,7 @@ recorded frames asks first and then re-runs it (your game loads again). A demo o
 skater (someone else's) shows his recorded moves on your skater (the joints matched by name).
 
 In a demo's editor the menu also has:
-- **Validate**: the game re-runs the demo out of sight, with a black screen and a progress bar meanwhile (Esc, or B / Back,
+- **Validate**: the game re-runs the demo out of sight, with the same black screen, bar and list of steps as Render (Esc, or B / Back,
   cancels), then the editor says what it found ("Verified ...", "Not verified ...", "Not verifiable ...").
 - **View Inputs**: the demo's inputs as a text file, opened in your text editor (Notepad by default): one line per tick where
   a button or trigger changed, with its time from the map's load, what is held and where the sticks are, the clip's start
@@ -161,7 +161,8 @@ the left stick / the right stick), place cameras as in the editor in the game. O
 - the export settings: Resolution, Frame Rate, Quality, HUD on / off, Sound on / off, the File Name (typed in the game's
   text popup; empty = the demo's name), and where the video goes: `videos\` beside `skate 3.exe`;
 - **Render**: a copy of the game, out of sight, plays the demo into the video: the part between the heads, through the
-  editor's cameras, with the game's sound. The screen is black with a progress bar meanwhile and your game waits, quiet,
+  editor's cameras, with the game's sound. The screen is black meanwhile, with a progress bar and a list of what it is doing
+  (loading the map, playing up to the clip, drawing the video, saving it) and when each step began; your game waits, quiet,
   exactly as it is. **Esc**, or **B** / **Back** on the pad, cancels: nothing is kept. Then you are back in the editor where
   you were and it says "Video saved: <name>.mp4".
 

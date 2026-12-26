@@ -76,8 +76,11 @@ public:
         const float step = static_cast<float>(std::clamp(dt, 0.0, 0.25));
         const int setting = std::clamp(weather.kind, 0, weather_kinds - 1);
         // what falls: snow, rain or a storm's rain; clear, cloudy, sunny and after-rain skies drop nothing
-        const int wanted = setting >= weather_kind_snow && setting <= weather_kind_storm ? setting : weather_kind_clear;
-        const float intensity = std::clamp(weather.intensity, 0.1f, 1.f);
+        // Light Snow (user, 2026-12-25: "like light snow where theres a snow effect but none on the ground"): half Snow's fall, none lies
+        const bool light_snow = setting == weather_kind_light_snow;
+        const int wanted = light_snow ? weather_kind_snow : setting >= weather_kind_snow && setting <= weather_kind_storm ? setting : weather_kind_clear;
+        if (wanted == weather_kind_snow) snow_lies_ = !light_snow; // (kept while the last snow fades out)
+        const float intensity = std::clamp(weather.intensity, 0.1f, 1.f) * (light_snow ? 0.5f : 1.f);
         frame_.intensity = intensity;
         // ==== weather fade ==== off: a changed setting is there at once (what falls, lies and is wet, and the sky), as at a new scene
         if (!weather.fade && (setting != last_setting_ || intensity != last_intensity_ || weather.wetness != last_wetness_)) settle_ = true;
@@ -93,7 +96,7 @@ public:
         }
         // Lying snow: a minute to cover at the heaviest, longer when light; melts in about 40 s. Wet ground: soaked in 20 s, dries in 90 s.
         const bool snowing = frame_.kind == 1, raining = frame_.kind >= 2;
-        const float snow_target = snowing ? frame_.amount * (0.6f + 0.4f * intensity) : 0.f;
+        const float snow_target = snowing && snow_lies_ ? frame_.amount * (0.6f + 0.4f * intensity) : 0.f;
         // After Rain (user, 2026-12-06: "after rain where theres like some puddles on the ground n shi but its not actually raining";
         // 2026-12-08: "the after rain is too much rain, have no clouds with the after rain and have intermittant puddles ... it should
         // basically be fully dried up, actually add a slider of 'wetness' when after rain is selected"): the ground's film of water dries
@@ -115,7 +118,7 @@ public:
             settle_ = false;
             frame_.kind = wanted;
             frame_.amount = wanted ? 1.f : 0.f;
-            frame_.snow = wanted == 1 ? 0.6f + 0.4f * intensity : 0.f;
+            frame_.snow = wanted == 1 && snow_lies_ ? 0.6f + 0.4f * intensity : 0.f;
             wet_ = wanted >= 2 ? 0.7f + 0.3f * intensity : 0.f;
             puddles_ = puddles_target;
             frame_.overcast = covered ? 1.f : 0.f;
@@ -252,7 +255,8 @@ private:
     static Look sky_look(int setting, float i) {
         const auto tint = [](std::array<float, 3> c, float scale) { for (auto& v : c) v *= scale; return c; };
         switch (setting) {
-        case weather_kind_snow: return {tint({0.80f, 0.82f, 0.86f}, 1.f - 0.12f * i), 0.55f + 0.3f * i, 0.45f, 0.8f + 0.2f * i, 0.f};
+        case weather_kind_snow:
+        case weather_kind_light_snow: return {tint({0.80f, 0.82f, 0.86f}, 1.f - 0.12f * i), 0.55f + 0.3f * i, 0.45f, 0.8f + 0.2f * i, 0.f};
         case weather_kind_storm: return {tint({0.38f, 0.40f, 0.45f}, 1.f - 0.25f * i), 0.95f, 0.25f, 0.8f + 0.2f * i, 0.f};
         case weather_kind_cloudy:
             return {tint({0.84f, 0.86f, 0.90f}, 1.f - 0.32f * i), 0.1f + 0.75f * i, 0.1f + 0.1f * i, 0.75f + 0.25f * i,
@@ -444,6 +448,7 @@ private:
     float clock_ = 0.f, last_clock_ = 0.f; // the clock on screen (clock()) this frame and the last
     float flash_now_ = 0.f;
     bool settle_ = true;
+    bool snow_lies_ = true; // the snow falling builds up on the ground (Light Snow's does not)
     int last_setting_ = -1; // ==== weather fade ==== the setting of the last update
     float last_intensity_ = 0.f, last_wetness_ = 0.f;
     std::optional<std::pair<float, float>> forced_;

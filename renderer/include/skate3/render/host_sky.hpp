@@ -130,7 +130,7 @@ struct HostLighting {
         bool fine_waves = true, shore_foam = true, caustics = true, glitter = true, whitecaps = true, crest_light = true;
     } water;
     // ==== weather ==== (the Weather mod, Game Settings > Mods > Weather; research/modding/WEATHER.md). Presentation only: nothing the
-    // simulation reads. kind: 0 clear, 1 snow, 2 rain, 3 thunderstorm, 4 cloudy, 5 sunny, 6 after rain (weather_kind_*); intensity 0.1..1 (the
+    // simulation reads. kind: 0 clear, 1 snow, 2 rain, 3 thunderstorm, 4 cloudy, 5 sunny, 6 after rain, 7 light snow (weather_kind_*); intensity 0.1..1 (the
     // slider's 1..10). What the renderer draws each frame (how much has built up, the lightning) is HostWeatherFrame below, from
     // WeatherSystem.
     struct Weather {
@@ -170,7 +170,8 @@ inline constexpr HostFogTint host_fog_tints[] = {
 };
 inline constexpr int host_fog_tint_count = static_cast<int>(sizeof(host_fog_tints) / sizeof(host_fog_tints[0]));
 inline constexpr int weather_kind_clear = 0, weather_kind_snow = 1, weather_kind_rain = 2, weather_kind_storm = 3, weather_kind_cloudy = 4,
-                     weather_kind_sunny = 5, weather_kind_after_rain = 6, weather_kinds = 7; // after rain: a clear sky, dried ground, puddles left
+                     weather_kind_sunny = 5, weather_kind_after_rain = 6, // after rain: a clear sky, dried ground, puddles left
+                     weather_kind_light_snow = 7, weather_kinds = 8; // light snow: falls as snow (HostWeatherFrame::kind 1), none lies
 // ==== weather ==== the weather this frame (render/weather.hpp WeatherSystem::update, main thread, once a frame; the renderer reads it).
 // kind: what falls (kept while it fades out after a change); amount 0..1: how much falls; snow / wet 0..1: snow lying
 // and the wet ground (build up slower than the fall, also go slower); time: the weather's own clock (seconds); flash: the lightning's
