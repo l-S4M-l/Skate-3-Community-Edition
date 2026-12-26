@@ -105,6 +105,25 @@ int main(int argc, char** argv) try {
     const auto same = build(placed("0.0000\t0.5000\t0.2500\t0.0000")); // (the fast way paints the picture alone over the kept map)
     check(moved && std::any_of(moved->begin(), moved->end(), [&](const auto& m) { const auto* t = base(same, "OuterTorso"); return m.material == "Retail_OuterTorso" && m.image && t && m.image->rgba == t->rgba; }),
           "moved, the top's map is the one a rebuild makes");
+    // several on a part: the later over the earlier, moved it is painted again alone, and a deck's under its grip
+    const std::string over = placed("0.0000\t0.5000\t0.0000\t0.0000"), line = "stamp_png\tTexture_OuterTorso\t0000129b03e38817\t0.0000\t";
+    const auto top_of = [&](const std::string& text) { const auto b = build(text); return base(b, "OuterTorso") ? base(b, "OuterTorso")->rgba : std::vector<std::uint8_t>{}; };
+    const auto one = top_of(over), both = top_of(over + line + "0.2000\t0.2500\t0.0000\t1\tlocal-png:half.png\t1\n");
+    std::size_t kept = 0, added = 0;
+    for (std::size_t i = 0; i < one.size() && one.size() == both.size(); i += 4) {
+        const bool painted = (one[i] > 200 && one[i + 2] < 60) || (one[i + 2] > 200 && one[i] < 60), same_there = std::equal(one.begin() + std::ptrdiff_t(i), one.begin() + std::ptrdiff_t(i) + 4, both.begin() + std::ptrdiff_t(i));
+        kept += painted && same_there, added += !same_there;
+    }
+    check(kept > 100 && added > 100, "a second picture: the first is still there");
+    const auto beside = line + "0.2000\t0.2500\t0.3000\t1\tlocal-png:half.png\t1\n";
+    const auto again_moved = live.retinted(CasLiveSkater::parse(over + beside));
+    const auto rebuilt = top_of(over + beside);
+    check(again_moved && std::any_of(again_moved->begin(), again_moved->end(), [&](const auto& m) { return m.material == "Retail_OuterTorso" && m.image && m.image->rgba == rebuilt; }),
+          "the second one moved: painted in place, as a rebuild makes it");
+    // the game's own graphics on a deck: the others on the part's chart, the last line its own one
+    const std::string graphic = "stamp_png\tSkateBoard\t0000000000000001\t0\t1\t0\t0\t3\tlocal-png:half.png\t1\n";
+    const auto charts = [](const CasLiveSkater::Built& b) { return std::count_if(b.maps.begin(), b.maps.end(), [](const auto& m) { return m.material == "Retail_SkateBoard" && (m.kind == 16 || m.kind == 17); }); };
+    check(charts(build(plain + graphic)) == 0 && charts(build(plain + graphic + graphic)) == 2, "a deck's second graphic is on its chart");
     const auto sources = assets::cas_sources();
     const auto model = sources->db->models.find(0xa3a732c5dd7e7e2cull);
     const auto bytes = model != sources->db->models.end() ? sources->read(assets::cas_model_path(model->second)) : std::nullopt;

@@ -245,6 +245,17 @@ struct HeadwearFit {
 // `stand_off` (> 0): a part standing off the skull more than that (its median over the same points) is shrunk evenly to it, then
 // settled again (Skate 3's caps: median 1.5 cm; the trucker stood 2.3 cm off: "too big").
 HeadwearFit fit_marquee_headwear(CasPartGeometry& part, const CasPartGeometry& from, const CasPartGeometry& to, float room, float stand_off = 0.f);
+// ==== foreign cosmetics ==== (user 2026-12-25: "the skate one hats don't sit properly on the head, and the hair clips through, the hat clips
+// through") a hat of Skate 1's Create-A-Skater on Skate 3's head `head` (as worn). Stretched up from the brow as its hair is
+// (fit_skate1_headwear), it stood 3 - 4 cm over the crown: Skate 1's hats leave 3 cm over its own skull, which ends 1.4 cm lower, so
+// unstretched they stand 1.5 - 2 cm over Skate 3's, as its own caps do; and Skate 3's skull is fuller behind, so its back came out through
+// the caps and the beanie. Only widened, then kept 5 mm outside the head as a marquee hat is, its faces too (the caps are coarse: between
+// clear points the skull still came through: hat_off_skull). Returns fit_marquee_headwear's numbers.
+HeadwearFit fit_skate1_hat(CasPartGeometry& hat, const CasPartGeometry& head);
+// The faces of a hat already on the head kept 5 mm outside the skull (push_outside), over the ears and (`nape`) behind them down to it: the
+// marquee hats of all three games too (user 2026-12-25: "some of the MQ2 hats also dont sit well and mess up the hair"), whose fit looks at their points
+// in the skull's top 10 cm only: the back of the head came through a dozen of them at the band. Returns the points moved.
+std::size_t hat_off_skull(CasPartGeometry& hat, const CasPartGeometry& head, bool nape = true);
 // ==== foreign cosmetics ==== (2026-12-08) a hat as one rigid piece on the head: every point skinned to the part's Head joint with its
 // whole weight (its bind-pose shape kept). For Skate 2's trucker at 45 degrees right, skinned to Skate 2's whole head rig (HeadEnd, Face,
 // the eye / brow / hair joints) that Skate 3's head does not match. Returns the points that hung on anything else (0: no Head joint, or
@@ -267,10 +278,12 @@ struct BackpackFit {
 BackpackFit fit_marquee_backpack(CasPartGeometry& bag, std::span<const CasPartGeometry* const> body, float stand_off = 0.006f, float bag_off = 0.012f);
 // ==== marquee items ==== (HOST, user 2026-12-21: "the skate 1/2 MQ hair to always go under the hat") a marquee cut has no hat cut, so
 // under a hat it is pressed in under it, as worn (bind pose; the hat and head as fitted). Directions from the skull's middle (9 cm under
-// its crown) in 5 degree bins: the hat's inside radius in each (its opening filled from the crown above and the strap below), the
+// its crown) in 5 degree bins (level ones, 9 mm of height each, under that middle: hair hanging free behind the neck is under the band, not over it): the hat's inside radius in each (its opening filled from the crown above and the strap below), the
 // skull's outside. In a bin the hat covers, the hair between the skull (2 mm off it) and its furthest point is squeezed along the
 // direction into what the hat leaves less `room`, so its layers keep their order; over the hat's lowest `edge` bins (its band) the
-// squeeze fades in from none at the edge, so a cut runs on through the band's underside and out under it as it is. `head`: the
+// squeeze fades in from none at the edge, so a cut runs on through the band's underside and out under it as it is; `edge` 0 (as the skater is
+// built, user 2026-12-25: "its still messing up the hair in the back"): pressed down to the hat's edge, never into the head where a lining runs
+// into it, and out to its own shape within 3.5 cm under the edge, its length kept. `head`: the
 // skater's head (nullptr: the hair's own inside is the floor).
 // No bare skin in a snapback's opening (user 2026-12-23: "make it not have bold spot"): round it the hair keeps 2 mm off the skull (the
 // cap's lining runs into the head there). `hat_cut`: a cut made for under a hat (Skate 1's) is not pressed; where it stops short of the

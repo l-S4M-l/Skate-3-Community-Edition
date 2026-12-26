@@ -13,10 +13,10 @@ void main() {
     vec3 nits = light * pc.levels.x;
     if (pc.levels.z > 0.5) { // the brightest the signal has, with a square at the chosen peak in it: it goes at the screen's own peak
         const vec2 size = vec2(textureSize(picture, 0));
-        const vec2 at = abs(gl_FragCoord.xy - vec2(0.76, 0.5) * size) / size.y;
+        const vec2 at = abs(gl_FragCoord.xy / size.y - vec2(0.318, 0.66)); // (under the HDR page's rows, on its dark side: settings_tabs.hpp)
         const float square = max(at.x, at.y);
-        if (square < 0.09) nits = vec3(pc.levels.y);
-        else if (square < 0.18) nits = vec3(10000.0);
+        if (square < 0.05) nits = vec3(pc.levels.y);
+        else if (square < 0.1) nits = vec3(10000.0);
     }
     const mat3 to_2020 = mat3(0.627404, 0.069097, 0.016391, 0.329283, 0.919540, 0.088013, 0.043313, 0.011362, 0.895595); // ITU-R BT.2087
     nits = to_2020 * nits;

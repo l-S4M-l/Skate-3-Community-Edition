@@ -125,25 +125,26 @@ inline std::string version_text(const std::string& build, const std::string& tag
     return tag.empty() ? "Version: build " + build : "Version " + tag + " (build " + build + ")";
 }
 
-// The API's answer (the release list's JSON text), through WinHTTP (the system's proxy settings; nothing of the player's is sent).
-// Throws std::runtime_error saying why it could not be read. Blocks: run it on a worker.
-inline std::string fetch_releases() {
+// A page's text over HTTPS, through WinHTTP (the system's proxy settings; nothing of the player's is sent). `site`: its name in the
+// errors. Throws std::runtime_error saying why it could not be read. Blocks: run it on a worker.
+inline std::string https_get(const wchar_t* host, const wchar_t* path, const wchar_t* headers, const std::string& site) {
     struct Handle { HINTERNET h = nullptr; ~Handle() { if (h) WinHttpCloseHandle(h); } };
-    const auto fail = [](const char* what) { throw std::runtime_error(std::string(what) + " (error " + std::to_string(GetLastError()) + ")"); };
+    const auto fail = [](const std::string& what) { throw std::runtime_error(what + " (error " + std::to_string(GetLastError()) + ")"); };
     Handle session{WinHttpOpen(L"Skate3CE-Game", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0)};
     if (!session.h) fail("no internet connection");
     WinHttpSetTimeouts(session.h, 5000, 5000, 8000, 8000);
-    Handle connection{WinHttpConnect(session.h, kHost, INTERNET_DEFAULT_HTTPS_PORT, 0)};
-    if (!connection.h) fail("GitHub could not be reached");
-    Handle request{WinHttpOpenRequest(connection.h, L"GET", kPath, nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)};
-    if (!request.h) fail("GitHub could not be reached");
-    if (!WinHttpSendRequest(request.h, L"Accept: application/vnd.github+json\r\n", static_cast<DWORD>(-1), WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
-        !WinHttpReceiveResponse(request.h, nullptr))
-        fail("GitHub could not be reached");
+    Handle connection{WinHttpConnect(session.h, host, INTERNET_DEFAULT_HTTPS_PORT, 0)};
+    if (!connection.h) fail(site + " could not be reached");
+    Handle request{WinHttpOpenRequest(connection.h, L"GET", path, nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)};
+    if (!request.h) fail(site + " could not be reached");
+    DWORD packed = WINHTTP_DECOMPRESSION_FLAG_ALL;
+    WinHttpSetOption(request.h, WINHTTP_OPTION_DECOMPRESSION, &packed, sizeof(packed)); // (a tenth of the bytes; refused: they come unpacked)
+    if (!WinHttpSendRequest(request.h, headers, static_cast<DWORD>(-1), WINHTTP_NO_REQUEST_DATA, 0, 0, 0) || !WinHttpReceiveResponse(request.h, nullptr))
+        fail(site + " could not be reached");
     DWORD code = 0, size = sizeof(code);
     WinHttpQueryHeaders(request.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &code, &size, WINHTTP_NO_HEADER_INDEX);
     if (code != 200)
-        throw std::runtime_error("GitHub answered " + std::to_string(code) + (code == 403 || code == 429 ? ": its limit for update checks is reached for now" : ""));
+        throw std::runtime_error(site + " answered " + std::to_string(code) + (code == 403 || code == 429 ? ": its limit is reached for now" : ""));
     std::string body;
     for (DWORD available = 0; WinHttpQueryDataAvailable(request.h, &available) && available;) {
         std::string chunk(available, '\0');
@@ -154,5 +155,7 @@ inline std::string fetch_releases() {
     }
     return body;
 }
+// The API's answer: the release list's JSON text.
+inline std::string fetch_releases() { return https_get(kHost, kPath, L"Accept: application/vnd.github+json\r\n", "GitHub"); }
 
 } // namespace update_check

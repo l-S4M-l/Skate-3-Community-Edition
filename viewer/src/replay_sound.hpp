@@ -48,6 +48,12 @@ struct Adpcm {
     }
 };
 
+// A video's sound as it would be with the slider that made it (0 .. 1) at 100 %: at the player's own 20 % a video came out at -40 LUFS,
+// all but silent (user 2026-12-25: "WHY DONT REPLAYS SAVE SOUND"). A slider at 0 stays silent.
+inline void full_volume(std::vector<std::int16_t>& pcm, float slider) {
+    if (slider > 0.f && slider < 1.f) for (auto& v : pcm) v = static_cast<std::int16_t>(std::lround(std::clamp(static_cast<float>(v) / slider, -32768.f, 32767.f)));
+}
+
 // The recording: stereo PCM16 on the recording clock and the history ticks marked on it. Times (seconds, any steady origin) are
 // passed in, for the tests; not thread-safe (ReplaySound locks).
 class ReplaySoundTrack {

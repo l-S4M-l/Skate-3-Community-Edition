@@ -6,6 +6,7 @@
 //   skate3_offboard_pushing_tests                 synthetic checks
 //   skate3_offboard_pushing_tests --stock DB.BIG  stock tuning (skips, exit 0, without db.big)
 #include "offboard_pushing.hpp"
+#include "offboard_owner.hpp" // untouched_while_pushing (82D44B14..44BEC)
 #include "offboard_pushing_skeleton.hpp"
 #include "offboard_possession.hpp" // pushing_board::enter (Pushing::Enter 82D44300..44364)
 
@@ -433,6 +434,21 @@ int stock(const std::filesystem::path& db) {
 }
 } // namespace
 
+// 82D44B14..44BEC on the off-board collision groups (driven_policy mode 3: 17 the legs, 18 the body): neither leg meets the object, the body does.
+void legs_off_the_object() {
+    namespace obo = skate3::viewer::offboard_owner;
+    const auto policy = obo::driven_policy(3);
+    const auto off = obo::untouched_while_pushing(true);
+    int legs = 0, legs_off = 0, body = 0, body_off = 0;
+    for (std::size_t part = 0; part < 26; ++part) {
+        const bool out = std::find(off.begin(), off.end(), part) != off.end();
+        if (policy.groups[part] == 17) ++legs, legs_off += out;
+        if (policy.groups[part] == 18) ++body, body_off += out;
+    }
+    check(legs == 6 && legs_off == 6, "his lower legs and feet do not touch the object he moves");
+    check(body == 7 && body_off == 0, "his body still does");
+    check(obo::untouched_while_pushing(false).size() == 5, "a demo without the object_legs note: only chest and arms are off");
+}
 int main(int argc, char** argv) {
     if (argc >= 3 && std::string(argv[1]) == "--stock") {
         const int r = stock(argv[2]);
@@ -448,6 +464,7 @@ int main(int argc, char** argv) {
     move_object();
     skeleton_update();
     board_drop();
+    legs_off_the_object();
     if (failures != 0) {
         std::printf("FAILED %d of %d pushing checks\n", failures, checks);
         return 1;

@@ -23,6 +23,7 @@ from backend.errors import ValidationError
 from backend.game_folder import game_file
 
 DEMO, REPLAY = ".s3demo", ".s3replay"
+PBS = "PBs"  # the demos subfolder the game saves personal bests in
 RENDER_SIZE, RENDER_FPS = "1920x1080", 60  # Render Video's defaults
 _BAD = set('\\/:*?"<>|')
 _DEVICE = re.compile(r"(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])", re.IGNORECASE)
@@ -38,6 +39,7 @@ class ReelItem:
     written: float       # the file's modification time
     folder: str = ""     # a demos subfolder ("PBs"), "" for the demos folder itself
     thumb: bytes = b""   # a JPEG of it (the game grabs one when it saves), b"" for none
+    challenge: str = ""  # the challenge it was skated in ("Megapark"), "" for none
 
 
 def folders(executable: Path) -> tuple[Path, Path, Path]:
@@ -47,7 +49,8 @@ def folders(executable: Path) -> tuple[Path, Path, Path]:
 
 
 def demo_header(path: Path) -> dict[str, str]:
-    """A demo's header lines as {key: value} (the first of each key). Raises ValidationError for a file that is not a demo."""
+    """A demo's header lines as {key: value} (the first of each key; a "set name value" line as {"set name": value}). Raises ValidationError
+    for a file that is not a demo."""
     header: dict[str, str] = {}
     with open(path, "rb") as f:
         first = f.readline(64).decode("ascii", "replace").strip()
@@ -62,6 +65,9 @@ def demo_header(path: Path) -> dict[str, str]:
                 for _ in range(int(value or 0)):
                     f.readline()
                 continue
+            if key == "set":
+                name, _, value = value.partition(" ")
+                key = f"set {name}"
             header.setdefault(key, value)
     raise ValidationError(f"{path.name} is cut short.")
 
@@ -72,6 +78,12 @@ def thumb_of(text: object) -> bytes:
         return bytes.fromhex(text) if isinstance(text, str) else b""
     except ValueError:
         return b""
+
+
+def challenge_of(header: dict[str, str]) -> str:
+    """The challenge a demo was skated in: "set spot online|ots_univ_10_ol|Session Spot|Megapark|" (its mode, id, game and name)."""
+    parts = header.get("set spot", "").split("|")
+    return parts[3] if len(parts) > 3 else ""
 
 
 def clip_ticks(header: dict[str, str]) -> tuple[int, int] | None:
@@ -133,7 +145,7 @@ def _demos(folder: Path, sub: str) -> list[ReelItem]:
             continue  # not a demo this launcher reads
         clip = clip_ticks(header)
         out.append(ReelItem(True, path, path.stem, Path(header.get("map", "")).stem, (clip[1] - clip[0]) / 60 if clip else None,
-                            path.stat().st_mtime, sub, thumb_of(header.get("thumb"))))
+                            path.stat().st_mtime, sub, thumb_of(header.get("thumb")), challenge_of(header)))
     return out
 
 

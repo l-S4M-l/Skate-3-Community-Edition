@@ -511,8 +511,11 @@ Skate 2's `videoscreen` effect (2 materials: the big event arena's screens) draw
   the arena, upright and unmirrored, a little brighter than the scene (the program squares it and the frame's exposure and
   post effects apply once more, as in retail). It was dark on the stand-in path.
 - **Checked:** 0 validation messages (anti-aliasing on, at the arena); University has no such texture (no log line).
-- **Not done:** Performance Mode and the first-boot stand-in leave the screens dark (their plain path, as before). TU3 has a
-  `videoscreen` effect too (incandescent.videoscreen): not looked at here.
+- **Performance Mode and the first-boot stand-in** (done 2026-12-25): their plain path drew the material's own placeholder ("JUMBO TRON
+  TEMP" in Skate 3's parks) under the wall's lightmap (black in Skate 2's arena). The screens' first texture is the frame before now too,
+  and visual_map.cpp gives any screen family 45 (map.frag takes the post gain back) and no lightmap. TU3's `videoscreen`: section 26.
+- One helper makes the texture for every game, `assets::video_screen_texture` (skate_map.hpp): 1152 x 640 here and for Skate 3, 640 x 480
+  Skate It, 640 x 360 Skate 1 (SKATE1_WORLD.md 8c).
 
 ## 17. Skate 2's sky (built 2026-12-14, session "performance bugs")
 
@@ -528,7 +531,7 @@ Skate 2's own `sky_defaultPS` draws the dome in place of map.frag's hand copy of
   0.3 %, each **<= 3 levels** (the sun table's and the tone's rounding); 0 validation messages; ctest 258 / 258.
   (At the Waterfront start a thin strip along the kerb changed by more: that is the sea of section 15, its two
   lightmap-less materials, seen under the kerb; with `SKATE3_SKATE2_SKIP=ocean` the picture is within 3 levels.)
-- **Left in Skate 2's world:** decalterrain 15 (section 14), the video screens in Performance Mode (section 16). Its
+- **Left in Skate 2's world:** decalterrain 15 (section 14). Its
   character and vehicle programs draw nothing in the port. Next: Skate 1.
 
 ## 18. Skate 1: groundwork (2026-12-14, session "performance bugs")
@@ -845,8 +848,9 @@ without a count. Each of the three functions now prints what it left, by effect 
   reads `waterfrequency.xy` and `wavebias.x` only, so the table line names `waterfrequency+wavebias`: one slot as
   (a.xy, b.xy) (generator and viewer split it; any `a+b` entry).
 - **diffusevideo** (5, the X Games screens): diffuse.vsh, returns `ambient + diffuse` under the shadow colour with
-  alpha = diffusevideo_bloom, no fog, no exposure. HOST: the picture is the material's own texture (the game plays a
-  movie into it).
+  alpha = diffusevideo_bloom, no fog, no exposure. Its picture is the frame before
+  since 2026-12-25 (SKATE1_WORLD.md 8c; it had drawn the material's own placeholder, and the note here that the game plays a
+  movie into it was wrong).
 - **transparentincandescent** (3): diffuse x its alpha, blended ONE / ONE (its effect's `CSrcOne_CDestOne_Add`): the
   port's additive family, as Skate 2's.
 - **occlusion** (46): its effect's blend state `AlphaBlendDisabled_AlphaTestDisabled_Shadow` has every colour write off
@@ -921,7 +925,7 @@ across their triangles (one note a district): the data's own, the decode is the 
 the port reads apart from the stream) are treated as left out, not as missing.
 
 **Not checked / open:** nothing against pictures of the real games. The traffic lights' cycle, the god rays' and
-Skate 2 adverts' true vertex normals, vertexanimate's sway, Skate 1's video and its occluders' depth are HOST
+Skate 2 adverts' true vertex normals, vertexanimate's sway, Skate 1's occluders' depth are HOST
 simplifications named above. Which texture a left-out channel really shows in the games is unknowable from the data.
 
 ## 27. Per-game programs in the frame's variants (built 2026-12-15)
@@ -1003,8 +1007,52 @@ transparentdefaultenvironment 1) and ZWRITEENABLE true; only glare / godray writ
 
 With depth written the result no longer hangs on the order: the fence behind the mural fails the depth test
 whichever is drawn first, as in the game. HOST: the ONE / ONE effects that also write depth in Skate 2
-(transparentincandescent, zbiasincandescent) stay in the additive draw without it. Skate 1 and Skate 3 keep the old
-blend (their states are not read for this yet).
+(transparentincandescent, zbiasincandescent) stay in the additive draw without it. Skate 1 keeps the old blend (its
+states are not read for this yet); Skate 3 does the same as Skate 2 since 2026-12-26 (next).
+
+**The car's wheels** (Skate 3's see-through materials; user 2026-12-26, a parked SUV on University's hilltop: the trees
+and the evening sky behind it glowed orange through its wheel and wheel arch). The wheel and the dark panel in the arch
+are one `environment.transparent` material (`TRAFFIC_TIRE_Worlds`, alpha 255 all over the tyre): a solid picture, drawn
+with the blend and, until now, without depth. Every pass that reads the finished depth took the distance of what is
+BEHIND the car there. God Rays (`god_rays.frag`, and the lamps' `lamp_rays.frag`) add light by that distance: where the
+sky stood behind the wheel it got the sky's share of the evening light. RECOVERED (TU3's state factory 82CF5A10 and the
+technique table, `cull/techs.json` of research/CULLING.md):
+
+| effects | depth state | blend state |
+|---|---|---|
+| transparentenvironment, transparentenvironmentreflective, transparentbaseenvironmentreflective | 8307DDA8: LESSEQUAL, z write on | 8307DEEC: SRC_ALPHA / INV_SRC_ALPHA, alpha test >= 16 / 255 |
+| transparentdefaultenvironment, wateralpha, flowingwateralpha, environmentparkwateralpha, oceanreflection | 8307DDA8 | 8307DEB0: the same blend, alpha test >= 1 / 255 |
+| transparentincandescent (the lit signs, below) | 8307DDA8 | 8307DEE0: the same blend, no alpha test |
+| vehicle_glass (8307DDD8), glare, godray | no z write | |
+
+- viewer/src/retail_world.cpp gives every blended Skate 3 material `skate2_blend_depth` and that cutoff (glass 16, water
+  1). Water too: glass that writes depth is drawn before the plain blends, so water behind a pane would be lost; as
+  writers both stay in the one far-to-near order they had.
+- `BlendParts::front_writers`: the writers wholly nearer than the skater are drawn after the characters' see-through
+  parts, or the glass in front would cut the hair's soft edges off.
+- Proof, that SUV from the user's own spot (`--fixed-camera -514.445,222.968,-882.513 -515.540,223.506,-887.362`, the
+  Golden Hour preset): the old build shows the tree and the orange sky in the arch, the new one does not, nor does the old
+  one with God Rays off. Downtown at dusk a glass canopy stands out of the haze that was painted over it.
+- Only Skate 3's own maps had the hole. Skate 1's and Skate It's parked cars are solid or cut out (alpha test), Skate 2's
+  write depth since 2026-12-15.
+- How many: University 39 materials (triangle windows 24, tyres 7, lamp posts 6), DownTown 464 (balcony glass 113, water
+  35, bus stops 38, awnings 37, fences and fire escapes, bushes, planters, tyres 14), Industrial 90 (gates 67) and the 13
+  waterline bands of its harbour.
+
+**The lit signs' black boxes** (Skate 3's `incandescent.transparent`; found 2026-12-26 beside the wheels). Downtown's neon cup
+and its shop lettering stood on solid black boxes, its OPEN signs on blue ones: the map reader has no see-through rule for that
+shader, so the cards were drawn solid. The game blends them (RECOVERED: the table's last blend, control 0x07060706).
+- viewer/src/retail_world.cpp blends them where it blends the alpha water. HOST: they get the water's cutoff, 1 / 255, though the
+  game tests no alpha there, so the clear part of a card writes no depth (or the rays would light the box's outline again).
+- DownTown 80 materials (`obj_SignsAds_GL_DT_texturepage_01` to `_04`: 8 to 28 % of a page is clear; `obj_Signs_GL_ID_RCOpen_01`:
+  46 %, blue underneath), Industrial 9 (`obj_SignsAds_SP_ID_RClargesign_01`), University none.
+- A sign behind a window: both write depth, so a window drawn first would hide the sign. Worked out for every sign from 63,000
+  views (3 to 16 m, up to 60 degrees off): 919 have glass in front of the sign, none draws that glass first.
+- Skate 2's five materials of that name (window glow, a cinema sign) and Skate 1's three (Skate 3's database still resolves the
+  old name `model_transparentincandescent`) pass this rule before their own, which makes them ONE / ONE. renderer/src/visual_map.cpp
+  gives an additive material no depth write and no cutoff, or their faint glow would be cut off.
+- Every material of Skate 1, San Vanelona and the three districts listed with and without the change (94,000): only the 89 signs
+  draw differently, and the lit signs stay lit (Skate 1: 153). Skate It's 14 worlds use no Skate 3 program: the rule never runs there.
 
 **Card backs: not reproduced.** The cable rig under the bridge at 1584,112,-680 (`obj_rigging_projects_d`,
 environmentsimple.alphatest: single-sided cards, culled) looks the same on its own program and on the plain path
@@ -1522,3 +1570,63 @@ with hard spikes instead of a soft flare.
   `1212,22.5,70 1212,23.7,88` (four ceiling flares).
 - **Test:** ctest `host_graphics_sky_files`: the shader's `glow_card` names exactly the families `build_blend_triangles` adds, plus 46,
   and the steps above leave it out. `rendering_tests`: Skate 1's effects get family 46.
+
+## 39. No plain picture after a load, and the whole PC for the compile (2026-12-25, branch `faster-shaders`)
+
+User: "every time you load into a new area, like a different map, a skate 1, skate 2, skate 3, skate it map, it's got to compile the shaders.
+Also, right when you load the game ... everything looks wrong, like there isn't any texture, any shadows when you launch the game".
+
+- **What their PC did** (a 12-thread laptop, 16 GB, a 4 GB graphics card; `last_run.log` of their first session after the update to 0.5.2,
+  Graphics Overhaul, Weather and Christmas on):
+
+  | | the plain picture in play | of which |
+  |---|---|---|
+  | first start | 23 s | the map's set, 25.5 s on ONE thread |
+  | first trip to Skate 2's San Vanelona | 42 s | 24 s of it a set for the loading screen's own mask, then the map's, 17 s |
+  | first trip to Skate 1's San Vanelona | 24 s | 5 s the loading screen's again, then the map's, 19 s |
+  | Skate It's Barcelona | none | the kept sets hold its two programs |
+
+  - **One thread.** The threads went by the free memory at 1 GB a compile with 4 GB left over, a rule from before section 36 cut the shaders to
+    a fraction. A 16 GB PC with the game and a browser open has 1 to 5 GB free: one worker, so none of section 36's gain.
+  - **The loading screen's own mask.** Its frames draw no map and carry a mask no map settles on (`0x..539`, `0x..579`). They counted as
+    frames, and once the kept sets were another map's, a whole set compiled for that mask, in the one slot, with the map's own set behind it.
+- **Changes**, each with its bit in `SKATE3_COMPILE_OFF`:
+  - **40, the threads** (`compile_budget.hpp`). Measured here: a cut library takes 250 to 350 MB at its peak. Now 384 MB each, 1.5 GB left over;
+    whole pipelines (AMD, Intel, shader safe mode) keep 1 GB and 4 GB. A set has nine compiles, so sets at once are one for every 8 threads.
+  - **80, the last map's set starts with the renderer** (`map-sets-2.txt`, `map_set_list.hpp`: mask, programs and slim programs of the last 12
+    maps), beside the start-up set. It had to wait for the map's load, because the programs come from the map.
+  - **100, a loading screen's mask compiles nothing** where an earlier load left the map's (`map-sets.txt`). Only the first start ever goes by the
+    loading mask, with the painted glow and the live reflections left in, which come on with the map.
+  - **200, the other maps ahead** (`start_later_set`): once the map has its own set and nothing compiles, the base sets of the games the player
+    has (`find_skate1_data`, `skate2_world_available`: each the right picture on every map of its game, visited or not; Skate It's maps and the custom
+    ones run no program of Skate 1 or 2, so Skate 3's is theirs), then the sets of the
+    maps in the list. One at a time, two threads below the game's, into the pipeline cache alone. Not in a `--hidden` run
+    (`SKATE3_COMPILE_AHEAD=1`: there too), not without libraries, in safe mode or in Performance Mode. A set wanted while it compiles is taken over.
+  - **400, the loading screen stays** while the map would draw with the stand-in (`map_picture_plain`; main.cpp before the outro), with "Compiling
+    shaders" and its bar: until 45 s after the load began, 25 s in an online game (its connection says "loading" for 30 s). A PC that needs
+    longer plays on the simpler picture as before. The bar goes by this PC's last compile, kept in `map-sets-2.txt`.
+- **Measured in the game** (this PC, hidden and muted, 30 fps, about 6 GB free; `SKATE3_SHADER_SALT` new for each column and the map cache emptied, so
+  nothing was cached; "before" is the same build with `SKATE3_COMPILE_OFF=7c0`):
+
+  | seconds | before | first start ever | start after an update |
+  |---|---|---|---|
+  | start (University): loading screen to the first picture | 11.1 | 18.2 | 11.8 |
+  | then on the plain picture | 19.9 | 0 | 0 |
+  | loading screen to the right picture | 31.0 | 18.2 | 11.8 |
+  | first trip to Skate 2's San Vanelona: load / plain | 17.8 / 5.9 | 18.1 / 0 | |
+  | first trip to Skate 1's San Vanelona: load / plain | 20.7 / 15.8 | 19.3 / 0 | |
+
+  The start after an update began with the wrong guess (Skate 1 was the last map): its set took the characters' shader along, and
+  University's own was ready 4.2 s after its start instead of 16.4. With everything cached: 4.2 s to the first picture, right. The own set of
+  University from nothing: 16.4 s before (1 thread), 6.5 now (9). The base sets of Skate 2 and Skate 1 were in the cache 60 s after
+  the first picture. Peak memory of the game 9.1 GB before, 9.3 now.
+- **Tried and dropped: a cache that outlives an update.** The cache file is named by the whole shader, so any change throws all of it away. Between
+  0.5.1 and 0.5.2 the world shader changed by 143 of 873,800 words, but in code every set has: with the unused globals out and the ids numbered
+  anew, not one of 35 cut shaders (seven masks, the base sets, the stand-in) was the same in both.
+- **Test**: `rendering_tests` (`test_compile_budget`, `test_map_set_list`).
+- **Checked**: `rendering_tests` (1515 checks); the Vulkan validation layer, 0 messages over five map changes with nothing cached.
+- **NOT checked**: the finished picture pixel by pixel against the build before (no shader and no mask of a finished set changed; stills were due and not taken); a
+  Skate It map in the game with this build; AMD and Intel (their compiles keep their threads; they gain the loading masks and the loading screen that stays), a PC with 8 GB, a
+  real online join behind the longer loading screen, the frame rate above 30 fps while the other maps compile (two threads below the
+  game's, for a minute or so after an update), safe mode.
+- **What is left**: the characters' shader is the longest of a set (4 to 6 s): a census of its programs, as the world has.

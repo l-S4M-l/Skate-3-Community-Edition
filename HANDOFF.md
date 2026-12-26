@@ -26,6 +26,8 @@ SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-p
   skate 1 and 2 phyics", then "i mean off board and camera not just like how the game works ... it should be skate 1 game playwise same with skate 2")
 - One choice, Game Settings > Difficulty Settings > Physics (Skate 3 / Skate 2 / Skate 1), one set per map load. A set brings that game's riding, falls, tricks, scoring and camera (Skate 1: Camera
   Angle Low; High stays Skate 3's) and, on Skate 2, its off board; on Skate 1 nobody gets off. Numbers come from the player's own copy at run time. The entries below are the pieces.
+- CE main d27291ad (2026-12-26 evening) is joined. `object_legs` is main's rule for his legs against an object he moves; the Skate 2 set always has it. New with it: main's demo checks start at the last teleport and wipe
+  the skating before it (`start_clean`), so the Skate 2 walk is wiped there too and keeps its rules (`offboard_owner.hpp`, test `starting_afresh`). The launcher has `physics_set` under Skating.
 - CE main e70eb1db is joined (walk-in teleporters, title screen area, locked item cache, Mirrored World: Skate 1's own flicks are turned over with the rest; not ridden together).
 - Build 28696c02: 0 warnings, ctest 291 of 291 with both games' discs (`-E world_query_candidate`), off-board rides as in the next entry.
 - The same build, 2026-12-25 16:15: Skate 3 unchanged, stock gate 21 of 21 (the camera on 00b93d51: five rides, 6,040 ticks, 0 lines differ); demos of every set play back bit for bit;
@@ -146,6 +148,195 @@ SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (202
 - The option in the running game passes every point (hidden, own profile, local server and test names only): `research/PHYSICS_SET_OPTION.md` "Checked in the running game".
 - Open, on every set: CE gives the score no movable objects, so a jump over a bin earns nothing (Skate 2 and Skate 3 give points for it).
 - State: committed on `s12-option` with `skate1-2-physics` ced70d74 merged in ; merged into `skate1-2-physics`, not pushed.
+ALL FINISHED BRANCHES JOINED (2026-12-26, CE Main Session; user: "go go go, get all the shi in main, now")
+- In: `prs-2-6` (pull requests 2 to 6 by daytryan), `pb-names`, `validate-score`, `neon-signs`, `loud-exports`, `object-legs`, `challenge-photos`; those without an entry of their own:
+- `loud-exports`: a replay video has its sound at full volume whatever the volume sliders are; a slider at 0 stays silent (docs/DEMOS.md).
+- `object-legs`: off the board his legs no longer push the object he moves (research/OBJECT_DROPPER.md); demos carry `object_legs`, older ones play as before. No ride has shown it in the game yet.
+- Checked: the joined code built without warnings, 293 tests, 0 failed, none skipped; launcher 343 passed. 11 real demos still verify and three with changed scores are refused.
+- State: merged into CE main, NOT pushed. Left out, not finished: `skate1-2-physics` with its s12 branches, `linux-support`, `hd-textures-skate12`.
+PB NAMES AS THE GAME SHOWS THEM (2026-12-26, branch `pb-names` on CE main 60b3cc9f, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session
+  "CE New Mods"; user: "fix pb names").
+- A Party Play or online run's PB (list and demo name) had its points rounded, the game cuts them: The Boss at 19,365.85 was "PB 19,366" with
+  19,365 on screen. Cut now. PBs saved before keep their number.
+- Checked: built and tested together with validate-score (b4d9374e): 0 warnings, 289 tests, 0 failed (collar_fit, waist_fit skipped).
+- Checked in a hidden 1-Up: 505.83 points is saved as PB 505 (it was PB 506). NOT checked: an online PB.
+- State: merged into CE main (2026-12-26, user: "get all the shi in main, now"), NOT pushed.
+LEADERBOARDS SHOW SKATE.RECORDS, JOIN BY CODE ROW, BLACK BOX 1-UP ONLINE (2026-12-26, branch `online-records` on CE main f97dc0a2, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-tournament`, online session; user: "repuropose online team join by code / leaderboards load the records website internally
+  ask the comp website for the api endpoints, design it so it follows skate 3s things ples", "also blackbox 1up is just not showing up online")
+- Leaderboards (Multiplayer): SKATE.RECORDS' boards in the look of the game's own leaderboard web page (its style sheet's numbers and pictures, read from
+  the disc). Tabs per game, left / right the kind of spot, A a spot's board, the player's own row by the online name, X the physics where a game has more
+  than one, mouse too. One request a game (54 KB), only while the page is up. docs/rendering/PAUSE_MENU.md "Leaderboards"; `viewer/examples/records_page.hpp`.
+  The site's session (comp website) knows the game uses `/api/game?id=`: tell it before that changes.
+- Join By Code: the dead Online Team row. Signs in first when it has to, then asks for the six digits over the pause menu.
+- Black Box: its 1-Up (1up_bbpk_01) is in db.big, not in its pack, so the online list left it out. research/ONLINE.md, the DLC section.
+- Checked: build without warnings, ctest 287 passed, 0 failed, 2 skipped (collar_fit, waist_fit); new test `records_page_units`. The real pause menu walked by
+  buttons and mouse and drawn on the processor (the user was playing): every page with the live site's data, 16:9 and 4:3, and the code entry up to the
+  join request.
+- Checked in the game after the merge (hidden runs, a local server, two test players): the Leaderboards on the graphics card with the site's live data; signing in
+  and joining a friend's free skate through the Join By Code row; the Black Box 1-Up in the online list, its travel and its lobby in the park.
+- NOT checked: a whole round of the Black Box 1-Up with two players; the row with a real pad.
+- State: merged into CE main (2026-12-26, user: "Yes, merge it"), NOT pushed. CE only (skate 3 cpp has no online or webkit page).
+DOWNTOWN'S NEON SIGNS STOOD ON BLACK BOXES (2026-12-26, branch `neon-signs` on CE main f97dc0a2, worktree `.CLAUDE WORKSPACES\skate3-ce-shader-census`,
+  session "performance bugs"; found beside the car wheels; user: "Merge + fix neon signs")
+- Cause: the map reader has no see-through rule for Skate 3's lit see-through signs (`incandescent.transparent`), so their cards were drawn solid. The game blends them.
+- Now blended, with depth, in viewer/src/retail_world.cpp (DownTown 80 materials, Industrial 9). research/SHADER_LEAN.md "The lit signs' black boxes".
+- Skate 1's three and Skate 2's five signs of that name only add light and pass the new rule first: visual_map.cpp gives an additive material no depth
+  write and no cutoff, or their faint glow was cut off (caught by listing Skate 1's materials; test added). Skate It runs no Skate 3 program.
+- Checked: every material of Skate 1, San Vanelona and the three districts with and without the change (94,000): what the graphics card gets differs for those
+  89 only, and every lit sign stays lit (Skate 1's 153 too). No sign disappears behind a window (63,000 views worked out). ctest: 0 failed of 288
+  (collar_fit, waist_fit skipped), with main's skater graphics, Skate 1 screens and Custom Maps tab in.
+- Looked at 4 before / after pairs (3 in DownTown, 1 in Industrial): the black boxes are gone, only the signs differ. NOT checked: the DLC worlds, the frame rate, the game in motion.
+- Known: live reflections and the water mirror draw only the solid world, so these signs are no longer in them (as all glass). Wet ground still shows them.
+- skate 3 cpp has the same black boxes by its code (assets/src/world_district.cpp has the same rule, not pictured there): not changed, ask the user.
+- State: merged into CE main (2026-12-26, user: "get all the shi in main, now"), NOT pushed. Rendering only: no online, demo or save change.
+VALIDATE CHECKS THE SCORE TOO (2026-12-26, branch `validate-score` on CE main f97dc0a2, worktree `.CLAUDE WORKSPACES\skate3-ce-demo-teleport`,
+  session "rework demos"; user, to "Should Validate check the score too?": "Add it")
+- The checksums hold the skater, not the score: an unsealed 1-Up demo with 505 changed to 905 still said Verified. Now the trick scores the re-run makes have
+  to be the recorded ones, and every step up of the score bar has to be a combo landed just before it (`tools/deck_viewer/demo_score.hpp`, test
+  `demo_score_units`; research/DEMO_FILES.md "Validate checks the score"; docs/DEMOS.md). The verdict names the score.
+- Checked: small test, build 0 warnings, 289 tests 0 failed (b4d9374e, with pb-names; the last commit after it changed demo_score.hpp only, small test
+  run). Hidden checks on real demos: foot, party2 (629), party2-load (710), oneup1 (61) verified; fakes 505 -> 905 and a changed combo refused.
+- Not checked: the leaderboard's rows and centre messages, Hall of Meat, S.K.A.T.E.; points on the bar before the clip (the verdict says so).
+- State: merged into CE main (2026-12-26, user: "get all the shi in main, now"), NOT pushed.
+PARKED CARS: THE EVENING SKY SHOWED THROUGH THEIR WHEELS (2026-12-26, branch `wheel-depth` on CE main bf852b36, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-shader-census`, session "performance bugs"; user, with a picture of the SUV on University's hilltop: "ayo mf you
+  still didnt fix the render bug clanker")
+- Cause: on Skate 3's own maps a parked car's wheel, and the dark panel in the arch round it, are the see-through glass material. CE drew that material
+  without depth, so God Rays took the distance of what is behind the car and painted the trees and the sky over the wheel. The game writes depth.
+- Now Skate 3's see-through world (glass, fences, bushes, signs, water) writes depth where its alpha test passes, as Skate 2's since 2026-12-15.
+  research/SHADER_LEAN.md "The car's wheels": the game's states, the rule, how many materials.
+- Skate 1, Skate 2 and Skate It did not have it. skate 3 cpp has no God Rays or lamp rays: nothing to copy there.
+- Checked: the real car from the user's own spot under the same sky (Golden Hour): the old build shows the glow, the new one does not, nor does the old one with God
+  Rays off. The skater's board right behind that wheel does not show through it (the 2026-12-21 fix, looked at on the real car for the first time). Downtown's fence,
+  bushes and glass by day look as before; at dusk a glass canopy now stands out of the haze. ctest: 0 failed of 288 (collar_fit, waist_fit skipped) on main
+  4b5328f3. Main's later merges (up to 376a9f25: skater graphics, Skate 1's screens and lit signs) touch other lines; the two together: 0 failed of 288 on `neon-signs`.
+- NOT checked: the waterline of Industrial's harbour on screen (its rule came last), Performance Mode, the DLC worlds, the frame rate, the game in motion (stills only).
+- Open: Downtown's neon signs stood on solid black boxes: the entry above.
+- State: in CE main since 2026-12-26 (user: "Merge + fix neon signs"), not pushed. Rendering only: no online, demo or save change.
+CUSTOM MAPS TAB IN THE LAUNCHER (2026-12-26, branch `launcher-custom-maps` on CE main 4b5328f3, joined with 60b3cc9f, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, bug shi session; user: "pull the new launcher code into here and add a tab thats custom maps, that
+  can install s3maps")
+- New side bar tab under Mods (gui/custom_maps_page.py, backend/custom_maps.py): lists the maps in the game's gamedata\maps, installs map packs
+  (Install Map..., or .s3map files dropped anywhere on the window), asks before it replaces one, moves a pack to the Recycle Bin. A .blend is
+  listed, never removed: it can be the only copy.
+- A pack's file name is the map's name online, and Discord, GitHub and browsers change it ("Zen_Plaza", "Zen.Plaza", "Zen Plaza (1)"): the launcher
+  reads the name in the pack's open header and puts that right. A pack renamed by hand keeps its new name.
+- The side bar's logo takes the height the tabs leave (_fit_logo held a number for ten tabs; with eleven it ran into the words at 960 x 620).
+- Checked: launcher tests 342 passed, 0 failed (14 new). Both real packs (Grind, Zen Plaza) installed into a made-up game folder, byte for byte;
+  pictures of the tab at 1200 x 750 and 960 x 620.
+- NOT checked: the packaged launcher.exe; a freshly installed map picked in the running game (it is the same file in the same folder as a copy by hand).
+- Left out: pictures of the maps in the list (sealed in the pack, only the game has the key), installing a .blend, a map inside a .zip.
+- State: merged into CE main 494c03a8 (2026-12-26, user: "Merge both"), NOT pushed. CE only (skate 3 cpp has no launcher).
+SEVERAL GRAPHICS ON EVERYTHING (2026-12-26, branch `multi-logos` on CE main bb11d90b, worktree `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session
+  "CE New Mods"; user: "make it so you can put multi logo on everything like you can with tatoos").
+- Customizable tops, hats and decks, the griptape, and the player's own pictures on any item now take several graphics (16 at most), with the
+  tattoo lists' keys: A on / off, X Adjust. The save holds the last one per zone, the readable record and the online text hold all.
+- How, formats and limits: research/CREATE_A_SKATER.md "Several graphics on everything". Player text: docs/MODDING.md "A picture on one item".
+- An older build online shows one graphic per item (the last one).
+- Joined with CE main 4b5328f3 (verify-run-only, render layers, mouse and caustics): only this file and docs/MODDING.md clashed.
+- Checked: full build 0 warnings, ctest 288 / 288 (collar_fit and waist_fit run by hand with SKATE1_DATA / SKATE2_DATA). The menus are pressed
+  through in `picked_first` (hat graphics, two pictures on an item), the charts and the online text in `item_texture_skater`, `griptape`, `online_net`.
+- Pictures (hidden Edit Skater, a record written with the logos): tee front, back and both sleeves, hat, deck, griptape and a pair of pants with
+  several each, the game's logos and own pictures mixed; the same skater without any is plain. On a fresh build wait for the shaders first: the
+  stand-in programs draw no graphic at all, not even one.
+- NOT checked: by hand with a pad, online with a second player, the back of a woman's top, two moving pictures on one item.
+- State: merged into CE main (2026-12-26, user: "Merge it"), NOT pushed. Not in a playtest yet.
+VALIDATE CHECKS THE RUN, NOT THE WHOLE DEMO + 1-UP ROLLAWAY (2026-12-26, branch `verify-run-only` on CE main bb11d90b, worktree `.CLAUDE WORKSPACES\skate3-ce-demo-teleport`;
+  user: "i know this isnt cheated, but it fails to verify on tick 179?", "make verify verify the section that is the run instead of the whole demo",
+  "the rollaway shi we did for demos on the skate 2 ... do the same for 1up")
+- Fixed: a Party Play demo recorded with cutscenes on failed on a PC with Better Party Play's Cutscenes off (your switch won over the file's). The file's
+  counts now, and its Barrier Break too (new header line). "Vari - Kube Bowl" is a real run: all 276,822 ticks as recorded, official seal.
+- Validate and `-demo-verify` judge the clip's ticks only. They start at the last marked teleport 5 s or more before it, with the whole run as the way back.
+  Validate lists its steps as the render does.
+- Party Play teleports (turns, LB + Up) are marked now, so new Party Play demos check in seconds. Demos from before this still play their whole run first
+  (Vari's: about 8 minutes).
+- The mark is `start 2`: that teleport clears more of the earlier skating than 1 did (list and method: research/DEMO_FILES.md). Players can notice one thing:
+  a bail that cannot be put back where it happened returns to the marker, never to a spot from before the teleport. Once released, the next leftover needs number 3.
+- Auto Save PB Demos: a 1-Up's PB demo (Party Play and online) goes on 2 s past the run, or to where the game moves the skater. PB_LEADERBOARD.md "Rollaway tail".
+- How and why: research/DEMO_FILES.md "Validate checks the clip". Player text: docs/DEMOS.md.
+- Fixed too: B / Back on the pad cancelled a render or Validate while another game was in front (the screen read the pad whatever window had the focus).
+- Checked: full build 0 warnings, ctest 287 / 287 (collar_fit and waist_fit skipped). Vari's run VERIFIED with Cutscenes off (536 s); new Party Play, walking and solo
+  1-Up recordings verify from their mark and from the load; the 1-Up PB demos are the run + 120 ticks. 13 older demos (builds before V.0.5.0 and Dec 20 ones) are not
+  verified, with the same first differing tick and checksum on the released build 463451.
+- NOT checked: an online 1-Up's tail, by hand with a pad.
+- State: merged into CE main bb18a72c (2026-12-26, user: "Merge it"), NOT pushed. The joined code is being built and tested by the demo session.
+MOUSE HIDDEN WHILE YOU SKATE, CAUSTICS ONLY AT THEIR OWN SEA (2026-12-26, branch `mouse-and-caustics` on CE main bb11d90b, joined with bf852b36,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, bug shi session; user, with a picture of a dry wall full of caustics: "so alot of the time
+  when going in and out of the pause menu the mouse doesnt get hidden", "also at urban curves still has the caustics showing still")
+- Mouse: only the lock hid the cursor, and a lock needs a click in gameplay and ends with Alt+Tab. With Mouse Lock on the cursor is now out of sight
+  whenever no menu is up and the window is in front; the click still keeps it inside the window. It shows in menus as before, and now also on the
+  cards over the game that take clicks (Party Play's ready screen, results, unlocks: `PauseMenuHost::pad_screen_open`) and in the Movable HUD's
+  Edit Layout. tools/deck_viewer/mouse_lock.hpp. A new screen over the game that takes the mouse must be in main.cpp's `menu_mouse`, or it has no cursor.
+- Caustics: Urban Curves is a Skate 2 online spot in New San Van. The shore field knows one sea a map; there it is the title screen island's
+  (103 m), 2 km from the city, and every wall of the city at that height was taken for shore: 161,000 m2 with caustics, 0 now. Only crossings
+  inside the sea's own box count, and a field without open sea gives none (Skate 2's Parkade). The island's sea walls have foam and caustics now.
+- Checked: test `mouse_lock` (Windows faked; four checks fail on the old code). The caustics measured without the game on all 38 maps of the four
+  games: University 3,271 -> 3,275 m2 beside the reservoir and 19,801 m2 at the Industrial's harbour unchanged, Parkade 199 -> 0, none away from water
+  anywhere. In the game, old and new build from the user's own view of the wall (camera 1411,106.2,-520): clean, and nothing else in the picture changed.
+- Built before the join (bc535184): no warnings, ctest 286 passed, 0 failed, 2 skipped (collar_fit, waist_fit).
+- NOT built or run: the code after joining bf852b36 (user: "looks good merge it no need to test"). It joined without conflicts, in other parts of
+  vk_renderer.cpp and main.cpp.
+- NOT checked: the mouse by hand on a real screen (a hidden game has no cursor).
+- Known limit: a map's other seas (New San Van has several) still get neither foam nor caustics. research/WATER.md.
+- State: merged into CE main (2026-12-26, the words above), NOT pushed. skate 3 cpp has neither the mouse lock nor this water: nothing to do there.
+RENDER VIDEO: ONE LAYER AND ITS MASKS (2026-12-26, branch `render-layers` on CE main bb11d90b, worktree `.CLAUDE WORKSPACES\skate3-ce-render-layers`;
+  user: "make a way in the to render only like the hud or the character or the world, if they do that you need to render a black and white mask
+  for the skater and the ui so editors have a mask")
+- Render Video's HUD row is now Show: Everything, No HUD, World Only, Skater Only, HUD Only. One layer also saves `<name> skater mask.mp4` and
+  `<name> hud mask.mp4`. Command line: `--render-layer world|skater|hud`. docs/DEMOS.md; how and proof: research/DEMO_FILES.md "One layer and its masks".
+- Picked: the world keeps the skater's shadow and has no HUD; the skater alone has no ground shadow and is cut where the world stands in front;
+  other skaters, pedestrians, trails and markers are world; the controller cam is HUD.
+- The Advanced Editor's Render Video has the row too (the same screen). Quick Export has not: it could pass the layer to
+  `set_offline_render` (editor_host.hpp).
+- Checked: ctest 285 passed, 0 failed, 2 skipped (collar_fit, waist_fit); the layers laid over each other against the plain video on Industrial, Skate 2's and Skate 1's
+  San Vanelona (table in DEMO_FILES.md); fixed cameras behind a building, posts, steps and a bush; an in-game World Only render and a cancelled one (nothing left behind).
+- Known: a very bright floor's glow over the skater is in neither layer (DEMO_FILES.md).
+- NOT checked: Skate It maps, snow and rain, a mirrored world, fisheye, lens supersampling, another skater standing in front, the row from
+  the Advanced Editor, software encoders, a video longer than 15 s.
+REPLAY EDITOR: A SHORTER X MENU (2026-12-26, same branch and worktree; user: "make the ui for the X menu cleaner", picked "Layout 1, grouped")
+- 16 rows are 11: Save..., Load..., Export... and Check Demo... each open a short list (research/REPLAY_EDITOR.md). The rows with a value still step in
+  place, the game's own three (or Exit) are still last. `editor_menu()`; test `check_menu_groups`; hidden runs: `SKATE3_TEST_EDITOR_MENU=1|2` (the menu and
+  Save... looked at in the game).
+- State: both parts merged into CE main 0957e85b (2026-12-26, user: "Merge it"), NOT pushed.
+PHOTO MODE FOR A LIST OF CHALLENGES (2026-12-26, branch `challenge-photos` from CE main bb11d90b, CE Main Session; user: "eh lets remake all
+  the photos for the challenges, tell main session on s3ce to setup the photo thing again", for the SKATE.RECORDS site).
+- `SKATE3_LOCATION_PHOTOS_LIST=<list.tsv>`: the photo mode of 2026-12-16 over challenges, each at its first round's start, those with a PNG left
+  out (research/CHALLENGE_MAP_PANEL.md section 6). Run by `.TESTING BUILDS\Challenge Photos\Challenge Photos.bat` (a copy of the dev exe).
+- Checked: hidden runs, all 333 of the site's list found, stills of 15 in 13 worlds, a photographed one left out. NOT checked: by hand with a
+  pad, the full test suite. A developer tool only.
+- State: merged into CE main (2026-12-26, user: "get all the shi in main, now"), NOT pushed.
+
+LAUNCHER: NEW LOOK (2026-12-26, branch `launcher-redesign` on CE main 5d52581e, worktree `.CLAUDE WORKSPACES\skate3-ce-launcher`; the user went
+  through daytryan's pull request 7 and picked: "sidebar change is good", "change button to just be play with the arrow", "all of his setting page",
+  "all of his controller page maybe darker cards on each section and remove battery led", "nothing from cosmetic builder keep ours", "saved skater
+  is better", "reel keep ours but add some padding to the left ... a grid view and a way to only show pbs, add a search", "use all of his stuff for
+  the setup"; own idea: "the launcher photo on the home screen has a little pen in the top left when you hover over it").
+- daytryan's commit 313ca739 is merged in (438bd892, so he is credited), then what was not picked was taken out again.
+- His: the side bar (icons with names, a box only on the open page), the colours (no outlines), Settings, Controllers (darker cards, no Battery and
+  LED box: the values stay in the file), Saved Skaters, Profiles, the first setup, sharp and whole at 125 / 150 % Windows scaling.
+- Ours in the new colours: Home, Mods, Cosmetic Builder, Export Assets, CFSS Importer, the update window. Left out: his skater on Home, mod icons.
+- New: Home's photo can be your own (`data\home_photo.png`), and the Reel's grid, All / PBs, search, map filter and (PBs) challenge filter.
+- Fixed with it: Controllers was cut off at the side in a window 1060 to 1150 wide.
+- How: launcher/README.md. Colours in `assets/styles/main.qss`, one file per page in `assets/styles/pages`.
+- Checked: launcher tests 328 of 328 (new: the photo, Delete profile, the Reel's filters); pictures of every page at 960x620, 1280x800, 1920x1050 and
+  at 125 / 150 % scaling; Controllers at 23 widths, nothing cut off; the pen with a mouse moved over it by a script.
+- Checked too: a trial pack (launcher_onefile.spec) holds the new styles and icons and starts without an error, with no screen.
+- NOT checked: the launcher by hand on a real screen, a controller by hand on the new Controllers page.
+- State: merged into CE main 2026-12-26 (user: "Merge it"), not pushed, in no playtest yet.
+EDIT SKATER: WHAT IS ON COMES FIRST (2026-12-25, branch `picked-first` on CE main 8be08494, side session "bug shi"; user: "make it so the
+  edit skater selection thats picked always shows first if its multiselection like props show em all that are selected at the top").
+- A grid opens with everything that is on before the rest, after its Remove entry: props, rings, necklaces, wrist items, piercings and tattoos (all
+  that are on), a hat or top worn in another style, the graphic or picture on the item, the character worn. While it is open nothing moves; opened
+  again, or after the Y filter, it is sorted anew. What the filter or a search hides stays hidden. research/CREATE_A_SKATER.md, last section.
+- Fixed with it: the tops and pants grids opened on Remove when the item was worn in another style, and Remove's preview took it off.
+- CE only: skate 3 cpp has none of the multi-select lists, and there the first entry is the retail rule (SetScreenState 0x82600AF8).
+- Checked: Release build 0 warnings, ctest 287 of 287 (`collar_fit` and `waist_fit` with SKATE1_DATA / SKATE2_DATA set; new: `picked_first`, on the
+  real menu movie; ten of its checks fail on the code before).
+  Seen in hidden runs of the dev exe: Props with three on (the 5th, 8th and 9th tile, then the first three), a cap and a button shirt in their
+  second style (first after Remove, ticked; the shirts open on it and it stays on).
+- NOT checked: a real controller by hand.
+- State: merged into CE main 2026-12-26 (user: "Merge it"), not pushed; for the update after playtest 463451.
 THE RENDER SCREEN LISTS ITS STEPS (2026-12-25, branch `render-log` from CE main e3889955, worktree `.CLAUDE WORKSPACES\skate3-ce-demo-teleport`;
   user: "rendering has like a log it shows so like opening demo pre render yadaaddadad")
 - Under the bar of Render Video's black screen: each step with the time it began (opening the demo, loading the game files, the map, setting up,
@@ -158,6 +349,45 @@ THE RENDER SCREEN LISTS ITS STEPS (2026-12-25, branch `render-log` from CE main 
   The screen itself was drawn to pictures by its own paint code (1920x1080, 1280x720).
 - NOT checked: the real window on screen (hidden runs do not open it), Export to Blender.
 - State: merged into CE main 2026-12-25 (user: "Merge it"), not pushed; for the update after playtest 463451.
+SKATE 1'S LIT SIGNS KEEP THEIR LIGHT AT NIGHT WITH THE GRAPHICS OVERHAUL (2026-12-25, branch `claude/loving-archimedes-6fed91` from main
+  955397ef, worktree loving-archimedes-6fed91, side session; found while the X Games screens were made live: the EXPN board was dull grey at
+  night). research/SKATE1_WORLD.md 8 "Lit signs at night", research/modding/NEON_SIGNS.md.
+- Cause: the "neon at night" rule knew Skate 2's and 3's signs by name (`incandescent.*`). Skate 1's are named `model_...`, so they took the night
+  like a wall: the neon in shop windows, the ad boards, the arena's EXPN boards and screens. (The tickers only took the lamps' colour.)
+- Fix: `skate1_lit_sign` (renderer/src/visual_map.cpp) knows them by the effect they run. Five effects, picked from the disc's compiled programs:
+  none reads the lightmap. Signs whose program does (the shops' name boards: CORALIE, PIZZERIA) still go dark, as do bins and grass on the unlit
+  `diffuse` effect.
+- Checked: Release, all targets, no compiler warnings; ctest -E world_query_candidate 279 / 279 (waist_fit is skipped there, it passed with the
+  Skate 1 / 2 discs given); the new check in `rendering_scene` fails without the fix. Hidden runs of the old and the new exe (new: 0 validation messages):
+  arena, tickers, shop windows, a roadside board, an underpass, with Driiftys Look, Moonlit Night, Sunny Day and the Overhaul off.
+- Overhaul off: 0 pixels differ, but for the scrolling letters, which two runs of the old exe do not repeat either. By day: a sign loses the sky's
+  faint tint, no more. Skate 3 (DownTown) as before; Skate 2 as before, night and Overhaul off.
+- NOT checked: a real window, HDR, Performance Mode and the Weather mod in pictures (by code: no rain or snow on these signs now, as on Skate 3's).
+- Known: the name boards over the shops (CORALIE, PIZZERIA) stay dark at night, as the original lights them with the street. With the preset's heavy
+  fog far signs are dim, as Skate 3's.
+- Merged with the live big screens (0c93995c): `show_skate1_video_screen` marks those screens as lit too; the two agree.
+- On the merged version: ctest 286 / 286 (collar_fit and waist_fit with the discs), night pictures of the arena, the board and the shops again.
+- State: on GitHub main (2026-12-26; user: "Push it"), merged with 0c93995c. In no playtest yet; the user has not tried it in the game.
+
+SKATE 1'S BIG SCREENS SHOW THE LIVE PICTURE: X GAMES ARENA AND MATRIX PLAZA (2026-12-25, branch `claude/xgames-jumbotron-b56f2a` from main
+  f00507de, worktree xgames-jumbotron-b56f2a, side session; user, a picture of the X Games screen: "make dees work this aint rite blud issa
+  jumbotron"). research/SKATE1_WORLD.md 8c, research/SHADER_LEAN.md 16.
+- Cause: the port drew the screens' own texture, a placeholder (the X GAMES logo; plain concrete at Matrix Plaza, under its "WARNING! TRESPASSER"
+  sign). RECOVERED from the retail disc's code: the game gives every `diffusevideo` material its 640 x 360 copy of the finished frame, before the
+  HUD. So they show the frame before now, all five meshes. The EXPN boards and the ticker are signs in the original: unchanged.
+- One helper for every game's screens (`assets::video_screen_texture`). Same fault, fixed with it: in Performance Mode (and on the first-boot
+  shaders) Skate 3's park screens showed EA's "JUMBO TRON TEMP" and Skate 2's arena screens were black.
+- Checked: all targets, no warnings, ctest 277 / 277; hidden runs, 0 validation messages: before / after of the user's view, the hanging cube, the
+  stands, Matrix Plaza; skating; the Replay Editor; HDR on; Performance Mode; the stand-in shaders; the Overhaul with Driiftys Look; Skate 2's
+  arena and Maloof Money Cup in both modes. GPU at 2560 x 1440: 1.21 ms a frame before, 1.28 after, on
+  Skate 1's map only (maps without a screen copy nothing, the other games' screens did before).
+- NOT checked: a camera photo of the skater (by code: it shows the last frame), a real window or controller, Skate It's X Games (its disc is not on
+  this PC; only the shared helper changed there), side by side with the real Skate 1.
+- Not ported: the small skate. watermark the original lays over that copy.
+- Seen, not changed: with the Overhaul at night Skate 1's lit signs (seen: the EXPN board) go dark with the walls; Skate 3's neon keeps its light.
+- Play it: `.TESTING_BUILDS\xgames-jumbotron.bat` in the main checkout (starts in the arena; own profile, offline).
+- State: 1c27a994, joined with GitHub main 36ebd1c7 and pushed to main 2026-12-26 (user: "Yes, push it").
+  Joined: all targets, no warnings, ctest 286 / 286, the arena seen again, 0 validation messages. The user has not said whether they tried it.
 PLAYTEST 463451 (2026-12-25, CE main ad7926b3; user: "add a weather mode thats like light snow where theres a snow effect but none on the
   ground"). Replaces 912252 (entry below).
 - Light Snow (`render::weather_kind_light_snow` 7, saved as `light_snow`): Snow's fall and sky at half the intensity, nothing lying on the ground;
@@ -187,6 +417,7 @@ PLAYTEST 451645 (2026-12-25, CE main 080ff7aa; user: "make sure all finished shi
 - Checked: Release build of all targets 0 warnings, ctest 283 of 283 (-E world_query_candidate), launcher tests 317 of 317, the .sig against both exes, sign-in to a local
   0.3.8 and a local 0.3.9 server.
 - NOT checked: this exe in a running game, a tattoo and a custom texture together by eye, two games together, the official server.
+
 SKATE 1 SHIRTS: TORN COLLARS AND BULGES AT THE WAIST (2026-12-25, branch `claude/s1-shirt-collars-d63a3c` from f00507de, worktree
   s1-shirt-collars-d63a3c, side session; user: "can u fix the collar on the skate 1 shirts asap", "at the waist on a lot of the skate1 shirts
   it kinda bulges out under the arms", "dont worry about the hoodies or nun"). research/CREATE_A_SKATER.md "Skate 1's shirts".

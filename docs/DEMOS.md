@@ -26,7 +26,7 @@ Play's LB + Up, Restart Challenge) is not a run. The run is kept while the chall
 no run to save, F10 is the last two minutes as before.
 A round of more than five minutes keeps its last five minutes of picture (all of its inputs are kept).
 
-**Save Demo** in the Replay Editor's menu, under Save Replay: the ride the editor holds, as a `.s3demo` in the demos folder
+**Save Demo** in the Replay Editor's menu, under **Save...**: the ride the editor holds, as a `.s3demo` in the demos folder
 (named as F9's, never over another file), then the same naming box (**A** / Enter names it, **B** / Esc keeps the name) and a
 line saying where it is. A demo holds the ride, not the editor's cameras, filters or edits, and not the trim: it is what Save
 Replay packs. On a demo or replay you loaded it saves a copy. A ride a re-run could not repeat (called skaters, the object
@@ -106,14 +106,23 @@ file that only an official build can make or check. A demo edited after it was s
 export or a scripted run, so treat one as suspicious. A build made without the release key cannot check seals at all and
 gives the same warning.
 
-Checking re-runs the clip's whole map run from its load, about 7 to 8 times faster than real time on the PC it was measured
-on: a clip saved an hour into a session takes about 8 minutes to check. Playing a clip runs the part before it the same
-way, unseen, before the clip shows.
+Checking looks at the clip only: every tick of it has to come out exactly as recorded. It starts at the last teleport at least
+5 seconds before the clip (your session marker, a Party Play retry), so a clip an hour into a session is checked in seconds.
+
+It checks the score too. The replayed run makes its own trick scores, which have to be the recorded ones, and every step up of the
+score bar (Session Spot, Spot Battle, 1-Up) has to be a combo landed just before it. A run whose skating matches and whose score
+does not is "not verified", and says which score is wrong; a good one names its score ("score 505 as recorded"). Points already on
+the bar when the clip begins are named as not checked. The leaderboard's rows, Hall of Meat's and S.K.A.T.E.'s results and files
+that keep no score (before December 2026) are not checked.
+When that does not match, or the demo was saved before teleports were marked (December 2026; Party Play a little later), it plays
+the whole map run up to the clip first, about 7 to 8 times faster than real time: about 8 minutes for a clip an hour into a
+session. Something that differs before the clip does not fail it. A file without a clip is checked as a whole. Playing a clip runs
+the part before it the same way, unseen, before the clip shows.
 
 ## The Replay Editor: load, trim and render a demo
 
 **Load a demo from the game.** Open the Replay Editor (Back while skating), then its menu (X on the edit timeline, Back in the
-instant replay; without the Skate.Create pack: B) and pick **Load Demo**: the demos in `demos\` beside `skate 3.exe`, newest
+instant replay; without the Skate.Create pack: B) and pick **Load...**, then **Load Demo**: the demos in `demos\` beside `skate 3.exe`, newest
 first, five at a time ("More demos" shows the next five). Pick one and the editor shows it at once, in your game as it is:
 a demo saves the clip's recorded frames (what was on screen: the skater, the board, the camera, the people on the street), so
 nothing is re-run or reloaded. Leave the editor (Quit) and you are back exactly where you were. A demo of another map asks
@@ -122,9 +131,10 @@ screen) and the editor shows the demo there; leave it and you are skating on tha
 recorded frames asks first and then re-runs it (your game loads again). A demo of another
 skater (someone else's) shows his recorded moves on your skater (the joints matched by name).
 
-In a demo's editor the menu also has:
+In a demo's editor the menu also has **Check Demo...** (B in any of the menu's short lists goes back to the menu):
 - **Validate**: the game re-runs the demo out of sight, with the same black screen, bar and list of steps as Render (Esc, or B / Back,
-  cancels), then the editor says what it found ("Verified ...", "Not verified ...", "Not verifiable ...").
+  cancels), then the editor says what it found ("Verified ...", "Not verified ...", "Not verifiable ..."). It checks the clip,
+  not what came before it.
 - **View Inputs**: the demo's inputs as a text file, opened in your text editor (Notepad by default): one line per tick where
   a button or trigger changed, with its time from the map's load, what is held and where the sticks are, the clip's start
   and end marked, and a summary per button (presses, the shortest hold, the shortest gap between two presses), for
@@ -138,9 +148,9 @@ moment on screen (scrubbing too): the trick display with its score, and in a cha
 cumulative score), timer, leaderboard and the rest. On by default; Off for clean footage. It is the HUD of the run the editor
 shows: a demo's from its file, your own game's from this map's run (with a Party Play or online round still going on, that
 round's HUD stays as it is now). A demo played from the start (not Load Demo's recorded frames) follows it too while it plays.
-Render Video has its own HUD switch.
+Render Video has its own choice (Show, below).
 
-Every Replay Editor's menu also has **Quick Export**: the clip between the two heads, played once inside the game and written
+Every Replay Editor's menu also has **Quick Export** (under **Export...** when there is more to export to): the clip between the two heads, played once inside the game and written
 into `videos\` as an .mp4, as you see it when you play it (your cameras, speeds, shake and effects; the HUD and the controller
 as their switches say; no menus), with the ride's sound. Pick 30 or 60 frames a second (and Normal or High quality); the screen
 shows how far it is, **B** / **Esc** cancels, and at the end it says the file's name. Slow motion is real extra frames. A
@@ -156,15 +166,35 @@ names and places are in replay/editor/src/controller_cam.cpp). `python tools\mak
 makes that folder from the repository's SVGs.
 
 When a played demo ends, the Replay Editor opens on its clip: scrub it, move the start and end heads to trim it (LB with
-the left stick / the right stick), place cameras as in the editor in the game. Open the editor's menu and pick **Render Video**:
+the left stick / the right stick), place cameras as in the editor in the game. Open the editor's menu and pick **Export...**, then **Render Video**:
 
-- the export settings: Resolution, Frame Rate, Quality, HUD on / off, Sound on / off, the File Name (typed in the game's
-  text popup; empty = the demo's name), and where the video goes: `videos\` beside `skate 3.exe`;
+- the export settings: Resolution, Frame Rate, Quality, Show (what the video shows, below), Sound on / off, the File Name (typed
+  in the game's text popup; empty = the demo's name), and where the video goes: `videos\` beside `skate 3.exe`;
 - **Render**: a copy of the game, out of sight, plays the demo into the video: the part between the heads, through the
   editor's cameras, with the game's sound. The screen is black meanwhile, with a progress bar and a list of what it is doing
   (loading the map, playing up to the clip, drawing the video, saving it) and when each step began; your game waits, quiet,
   exactly as it is. **Esc**, or **B** / **Back** on the pad, cancels: nothing is kept. Then you are back in the editor where
   you were and it says "Video saved: <name>.mp4".
+
+**Show** has Everything, No HUD, World Only, Skater Only and HUD Only. The last three are for video editors: the video holds that part
+alone, and two mask videos of the same frames are written beside it, one of the skater and one of the HUD: white where it is, black
+elsewhere, grey at soft and see-through edges. All three have the same size, frame rate and number of frames.
+
+| File | What it is |
+| --- | --- |
+| `<name> world.mp4`, `<name> skater.mp4` or `<name> hud.mp4` | the part you picked |
+| `<name> skater mask.mp4` | the skater, with board, clothes, hair and hat |
+| `<name> hud mask.mp4` | the HUD (and the controller cam, when it is on) |
+
+- **World Only** has no skater and no HUD. The skater's shadow stays on the ground, so the skater laid over it looks right.
+- **Skater Only** is the skater on black, cut where something in the world stands in front, without the shadow on the ground.
+- **HUD Only** is the HUD on black.
+- Other skaters, pedestrians and online players belong to the world, and so do trails and markers.
+- The masks have no motion blur of the game's, fog, colour grading or bloom. The Advanced Editor's motion blur is in all of them.
+
+To put them together again: the world, over it the skater (its edges are already on black: "premultiplied") with the skater mask as
+the matte, over that the HUD with the HUD mask. A mask render takes longer than a plain one, about one more drawing of each frame per
+file. Render several parts of one clip under the same name and each keeps its own files (` (2)`, ` (3)`).
 
 Not yet: the editor's speed (slow motion) and colour channels are not in the video (it plays the clip at game speed with
 the game's look); a long clip takes its own length to play before the editor opens.
@@ -210,8 +240,8 @@ frames a second still makes a 2160x1440 video at 240: it just takes longer than 
 frames as they are drawn and its title the progress; a box says when the video is written.
 
 The video has the game's sound, in step with the picture however slowly the frames are drawn: the sound is mixed by
-the video's clock, not the real one, and nothing plays through the speakers while it renders. It is the sound as your
-own sound settings have it (music and effects volumes).
+the video's clock, not the real one, and nothing plays through the speakers while it renders. It is always at
+full volume: the louder of your music and effects volumes counts as 100%, and the other keeps its place next to it.
 
 | Option | Meaning | Default |
 | --- | --- | --- |
@@ -222,6 +252,7 @@ own sound settings have it (music and effects volumes).
 | `--bitrate MBIT` | a fixed rate in megabits a second instead of a quality | off |
 | `--encoder NAME` | `auto`, `h264`, `software`, `hevc` or `ffmpeg` | `auto` |
 | `--no-hud` | the scene alone, without the game's HUD | off |
+| `--render-layer NAME` | `world`, `skater` or `hud`: that part alone, and the skater's and the HUD's masks beside the video | off |
 | `--no-sound` | the picture alone | off |
 
 One dash or two both work, and the `.s3demo` may stand anywhere on the line.
@@ -240,15 +271,15 @@ whatever container the file's name ends in; with neither Windows encoder able to
 **The run before the clip.** The game skates the whole run up to the clip before the first frame, out of sight. When you went to
 your session marker (or another teleport) at least 5 seconds before the clip, the video starts from there instead, so a clip
 ten minutes into a session no longer waits for those ten minutes. The game compares every moment of the clip with the recording
-and goes back to the whole run by itself if anything is different. Validate always checks the whole run. It works for demos
-recorded since this was added, not in Party Play and not with pedestrians or traffic on.
+and goes back to the whole run by itself if anything is different. It works for demos recorded since this was added, not in
+Party Play and not with pedestrians or traffic on. Validate does the same, Party Play too.
 
 The colours are BT.709, limited range, tagged in the file. The sound is AAC, 48 kHz stereo, 192 kbit/s (with
 `--encoder ffmpeg`, ffmpeg's AAC is added when the picture is finished).
 
 ## Export a demo to Blender
 
-In the Replay Editor of a demo (Load Demo, or a played demo's editor), its menu's **Export to Blender** renders the clip as Render
+In the Replay Editor of a demo (Load Demo, or a played demo's editor), **Export to Blender** (its menu, **Export...**) renders the clip as Render
 Video would (the same trim, cameras and export settings: Resolution, Frame Rate, ...), with the same black screen, bar and cancel
 ("Blender is building the scene" at the end), then says where the scene went: `blender\<name>\<name>.blend` beside `videos\`,
 next to the video in `videos\`. From the command line:

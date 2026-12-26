@@ -38,6 +38,7 @@
 #include "trick_feed.hpp"
 #include "score_feed.hpp"
 #include "demo_hud.hpp" // ==== demo files v2 ==== the HUD a demo keeps
+#include "demo_score.hpp" // ==== demo score ==== Validate checks the score too
 #include "stats_feed.hpp"
 #include "hom_bail.hpp"
 #include "hom_visuals.hpp"
@@ -53,6 +54,7 @@
 #include "known_air.hpp"
 #include "grind_air_adjust.hpp"
 #include "hdr_settings.hpp" // ==== hdr ====
+#include "video_settings.hpp" // ==== video settings ====
 #include "other_settings.hpp" // ==== Game Settings > Mods > Other ==== the rows' widgets and value lists
 #include "physics_choice.hpp" // ==== skate 1 / 2 physics ==== which game's physics a run gets
 #include "playtest_config.hpp" // ==== playtest ==== config.ini (max_fps, online_speed, [dev] online_speed_percent / debug_camera)
@@ -385,6 +387,7 @@ static skate3::render::Mat4 career_story_scene_matrix(const std::array<float,3>&
 #include <exception>
 #include <iostream>
 #include <string>
+#include <tuple>
 #include <cmath>
 
 using namespace skate3;
@@ -632,9 +635,9 @@ static std::string_view headless_step(std::string_view line){
     if(is("LOAD_TIMING run=")){line.remove_prefix(line.find(' ',12)+1); // (the word after run=N: the load's phase)
         return is("begin ")?"Loading the game files":is("menu ")?"Loading the map":is("viewer ")?"Setting up the skater and the world":"";}
     return is("DEMO skater: building")?"Building the demo's skater":is("DEMO render begins at the teleport")?"Starting from the last teleport before the clip"
-        :is("DEMO running up")?"Playing up to the clip":is("DEMO rendering")?"Drawing the video":is("DEMO finishing with sound")?"Adding the sound and saving the video"
-        :is("DEMO finishing")?"Saving the video":is("BLEND_EXPORT writing")?"Blender is building the scene":is("DEMO verifying")?"Playing the whole run"
-        :is("DEMO render from the teleport comes out otherwise")?"That start did not match the recording: playing the whole run"
+        :is("DEMO check begins at the teleport")?"Starting from the last teleport before the run":is("DEMO running up")?"Playing up to the clip":is("DEMO rendering")?"Drawing the video":is("DEMO finishing with sound")?"Adding the sound and saving the video"
+        :is("DEMO finishing")?"Saving the video":is("BLEND_EXPORT writing")?"Blender is building the scene":is("DEMO verifying")?"Checking the run"
+        :is("DEMO from the teleport comes out otherwise")?"That start did not match the recording: playing the whole run"
         :is("DEMO plays again")?"An older demo: playing it again with other options":"";
 }
 static void close_headless(HeadlessGame& g){
@@ -2144,6 +2147,31 @@ static void ask_for_updates(){
             }else text=update_check::fetch_releases();
             answer.set_value(update_check::parse_releases(text));}catch(...){answer.set_exception(std::current_exception());}}).detach();
 }
+// ==== Leaderboards ==== (records_page.hpp) SKATE.RECORDS' list of a game, asked for when the page first shows that game and again when
+// it is shown with an older one than five minutes (static: they outlive the map's run)
+struct RecordList{std::shared_ptr<const viewer::host::RecordGame> game;std::string error;std::future<viewer::host::RecordGame> job;std::chrono::steady_clock::time_point at{};};
+static std::map<std::string,RecordList> g_records;
+static void fill_records(viewer::host::RecordsPage& page){
+    auto& kept=g_records[page.game()];const auto now=std::chrono::steady_clock::now();
+    if(kept.job.valid()&&kept.job.wait_for(std::chrono::seconds(0))==std::future_status::ready){
+        kept.at=now;kept.error.clear();
+        try{kept.game=std::make_shared<const viewer::host::RecordGame>(kept.job.get());std::cout<<"LEADERBOARDS "<<page.game()<<": "<<kept.game->spots.size()<<" spots\n";}
+        catch(const std::exception& e){kept.error=e.what();std::cout<<"LEADERBOARDS "<<page.game()<<" failed: "<<e.what()<<'\n';}}
+    if(!kept.job.valid()&&(kept.at==std::chrono::steady_clock::time_point{}||now-kept.at>(kept.error.empty()?std::chrono::seconds(300):std::chrono::seconds(20)))){
+        std::promise<viewer::host::RecordGame> answer;kept.job=answer.get_future();
+        std::thread([answer=std::move(answer),id=std::string(page.game())]()mutable{ // (a thread, as ask_for_updates)
+            try{
+                // test aid (HOST): SKATE3_TEST_RECORDS=<folder> answers from its <game>.json in the site's place (no file: no internet)
+                char* test=nullptr;std::size_t n=0;std::string text;
+                if(_dupenv_s(&test,&n,"SKATE3_TEST_RECORDS")==0&&test){
+                    const auto file=std::filesystem::path(test)/(id+".json");std::free(test);
+                    skate3::io::ifstream in(file,std::ios::binary);
+                    if(!in)throw std::runtime_error("no internet connection (test)");
+                    text.assign(std::istreambuf_iterator<char>(in),std::istreambuf_iterator<char>());
+                }else text=update_check::https_get(L"easkaterecords.com",(L"/api/game?id="+std::wstring(id.begin(),id.end())).c_str(),L"Accept: application/json\r\n","SKATE.RECORDS");
+                answer.set_value(viewer::host::parse_record_game(text));}catch(...){answer.set_exception(std::current_exception());}}).detach();}
+    page.show(kept.game,kept.job.valid()||kept.error.empty()?"Loading ...":"SKATE.RECORDS cannot be reached. It needs an internet connection: trying again soon.");
+}
 // ==== last position ==== (HOST; user 2026-12-03: "skating around the game doesn't save your position") Where the player last skated
 // in Port Carverton (University / Downtown / Industrial), kept beside the profile as last-position.txt: the map, and the newest respawn
 // checkpoint (82BFB1E0's recorded spot: on a surface the respawn accepts, grounded) as a position and a heading, written at most every
@@ -3287,13 +3315,18 @@ std::size_t g_test_teleport_next=0;
 // <folder>\<PauseMenuHost::location_photo_name>.png. The run closes after the last one.
 // SKATE3_LOCATION_PHOTOS_MANUAL=1 (user 2026-12-16: "spawn me at the location in debug cam and ill point the game camera and press after
 // that move me to the next one"): at each row the F2 debug camera opens on that view; A (or Enter) takes the photo, B (or Esc) skips the row.
-struct LocationPhotos{std::filesystem::path folder;bool manual=false;std::vector<std::string> todo;std::size_t next=0;bool listed=false;std::string current;
+// SKATE3_LOCATION_PHOTOS_LIST=<file> (user 2026-12-26: "lets remake all the photos for the challenges", for SKATE.RECORDS): the challenges
+// of that list instead of the rows (a line: challenge id, game, type, name, tab separated), each at its first round's start, those with a
+// <id>.png in the folder left out: the player can close the game and carry on later.
+struct LocationPhotos{struct Place{std::string world,label;std::array<float,16> transform{};};std::filesystem::path folder,list;std::map<std::string,Place> places;std::size_t total=0;bool manual=false;std::vector<std::string> todo;std::size_t next=0;bool listed=false;std::string current;
     std::uint64_t shoot_at=0,last_frame=0;bool enter_camera=false,captured=false;};
 std::optional<LocationPhotos> g_location_photos=[]()->std::optional<LocationPhotos>{
     char* v=nullptr;std::size_t n=0;std::optional<LocationPhotos> out;
     if(_dupenv_s(&v,&n,"SKATE3_LOCATION_PHOTOS")==0&&v&&*v)out=LocationPhotos{std::filesystem::path(v)};
     std::free(v);v=nullptr;
     if(out&&_dupenv_s(&v,&n,"SKATE3_LOCATION_PHOTOS_MANUAL")==0&&v&&*v=='1')out->manual=true;
+    std::free(v);v=nullptr;
+    if(out&&_dupenv_s(&v,&n,"SKATE3_LOCATION_PHOTOS_LIST")==0&&v&&*v)out->list=v;
     std::free(v);return out;}();
 // ==== location photos ==== the photo the player framed: the scene alone (no HUD, menu or blur), then the next row
 void location_photo_take(viewer::DebugViewer& viewer){
@@ -3752,7 +3785,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         replay::demo::History history;
         std::uint64_t demo_tick=0;
         std::unique_ptr<replay::studio_play::EditRender> edit_render; // ==== replay studio ==== --render-edit over the clip
-        std::optional<replay::demo::File> demo_file;std::optional<std::uint64_t> demo_first_difference;std::size_t demo_next_teleport=0;std::uint64_t demo_checked=0;
+        std::optional<replay::demo::File> demo_file;std::optional<std::uint64_t> demo_first_difference,demo_run_up_difference;std::size_t demo_next_teleport=0;std::uint64_t demo_checked=0; // ==== demo validate ==== (the clip's own; before it, where it does not count)
+        demo_hud::ScoreCheck demo_score; // ==== demo score ==== (fed by a check only)
         std::optional<replay::demo::Header> demo_header; // a played demo's header, read before the skater is set up (its "set" lines)
         // ==== demo files v2: round events ==== (research/DEMO_FILES.md "Round events"; user 2026-12-06: "playback of runs failed this
         // clip is not cheated and yet failed anyway" / "the desync seems to happen wayyy more in party play/online") What an online
@@ -3765,6 +3799,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             bool online_physics=false; // ==== online physics ==== the tick ran TU3's network-game physics (DeckLab::set_online)
             bool online_blend=false; // ==== online physics ==== the 0.1 animation blend cut-off (GraphSkater::set_online_blend); demos before 2026-12-19 have no note: 0.01
             bool idle_brake=false; // the brake after 10 s without input (GraphSkater::set_idle_brake); demos before 2026-12-24 have no note: none
+            bool object_legs=false; // his legs touch nothing while he moves an object (obo::untouched_while_pushing); demos before 2026-12-25 have no note: they do
             // the score feed's rules ("<manuals connect> <multiplier>", "1 0": a re-run's trick display banks and multiplies as the run's
             // did; "" = not in the file, this game's own) and the spot ("<mode>|<challenge>|<kind>|<title>|<rules>", demo_spot_text;
             // nothing is done with it: Load Demo's list says what the run was)
@@ -3871,6 +3906,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // (replay/demo video_writer.hpp). Every video frame is drawn, however long that takes: the game runs slower (or faster) than real time
         // so that the video has exactly that size and rate on any PC. --bitrate MBIT, --encoder NAME, --no-hud (the scene alone),
         // --no-sound (the picture alone; else the game's sound is mixed by the video's clock: audio_device.hpp "PACED").
+        // ==== render layers ==== --render-layer world|skater|hud: that part alone, and its masks beside it (render_settings.hpp mask_path).
+        replay::demo::RenderShow render_show=replay::demo::RenderShow::everything;
         std::optional<render::Extent> render_size;unsigned render_fps=0;std::optional<std::filesystem::path> render_out;
         double render_megabits=0.;int render_quality=0;std::string render_encoder="auto";bool render_no_hud=false,render_no_sound=false,no_living_world=false;
         bool render_in_game=false;std::optional<std::pair<std::uint64_t,std::uint64_t>> render_trim; // ==== demo render ==== started in the Replay Editor; its trim (ticks)
@@ -4005,7 +4042,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // present mode follows --vsync / --no-vsync, else config.ini's vsync (unset = on); --hidden (scripted) runs stay uncapped
         // by the display. background_fps: the frame cap while another program's window has the focus (0 = no cap of its own).
         bool fullscreen_config=false; // ==== fullscreen ==== config.ini fullscreen (DebugViewerOptions::start_borderless)
-        std::optional<bool> vsync_arg,vsync_config;float background_fps=playtest_config::default_background_fps,gpu_limit=100.f;
+        std::optional<bool> vsync_arg,vsync_config;float background_fps=playtest_config::default_background_fps,gpu_limit=100.f;bool gpu_limit_on=true;
         viewer::host::PauseMenuHost::party_flag_overrides()=party_play::party_pins(argc,argv); // (this load's own: party_play_flags.hpp)
         for (int i = 3; i < argc; ++i) {
             const std::string arg = argv[i];
@@ -4132,6 +4169,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(arg=="--quality"&&i+1<argc){render_quality=std::clamp(std::stoi(argv[++i]),1,100);continue;}
             if(arg=="--encoder"&&i+1<argc){render_encoder=argv[++i];continue;}
             if(arg=="--no-hud"){render_no_hud=true;continue;}
+            if(arg=="--render-layer"&&i+1<argc){const std::string v=argv[++i];const auto& names=replay::demo::render_layer_names; // ==== render layers ====
+                const auto it=v.empty()?names.end():std::find(names.begin(),names.end(),v);
+                if(it==names.end())throw std::invalid_argument("--render-layer expects world, skater or hud");
+                render_show=static_cast<replay::demo::RenderShow>(it-names.begin());continue;}
             if(arg=="--no-sound"){render_no_sound=true;continue;}
             if(arg=="--export-blend"&&i+1<argc){export_blend_dir=argv[++i];continue;} // ==== blend export ====
             if(arg=="--render-edit"&&i+1<argc){const std::filesystem::path edit_file=argv[++i]; // ==== replay studio ==== the Advanced Editor's edit (a headless render)
@@ -4320,7 +4361,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(arg=="--camera-invert-y"){camera_invert_y=true;continue;} // ==== camera ==== the game's camera invert Y option (off by default)
             if (arg == "--no-vsync") { vsync_arg = false; continue; } // ==== gpu load ==== overrides config.ini's vsync
             if (arg == "--hdr" && i + 1 < argc) { const std::string_view mode = argv[++i]; g_hdr_arg = mode == "off" ? 0 : mode == "on" ? 1 : 2; continue; } // ==== hdr ==== off | on | auto, over config.ini's; a --hidden run is SDR without it
-            if (arg == "--gpu-limit" && i + 1 < argc) { gpu_limit = std::clamp(std::stof(argv[++i]), 0.f, 100.f); continue; } // ==== gpu load ====
+            if (arg == "--gpu-limit" && i + 1 < argc) { gpu_limit = std::clamp(std::stof(argv[++i]), 0.f, 100.f); gpu_limit_on = true; continue; } // ==== gpu load ====
             if(arg=="--config"&&i+1<argc){ // ==== playtest ==== the testers' config.ini next to run.bat (playtest_config.hpp)
                 const auto config=playtest_config::load(argv[++i]);
                 // ==== online speed ==== a file of before 2026-12-05 (online_speed_percent = 3.33, read as 2.5) is rewritten as today's
@@ -4342,7 +4383,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 else playtest_config::save_setting(argv[i],"fullscreen","off",playtest_config::fullscreen_description);
                 if(config.background_fps)background_fps=*config.background_fps;   // ==== gpu load ====
                 if(config.gpu_limit)gpu_limit=*config.gpu_limit;                   // ==== gpu load ====
-                if(config.gpu_limit_on&&!*config.gpu_limit_on){gpu_limit=100.f;std::cout<<"GPU_LIMIT off ([dev] gpu_limit_on = off)\n";} // ==== gpu limit toggle ====
+                if(config.gpu_limit_on){gpu_limit_on=*config.gpu_limit_on;if(!gpu_limit_on)std::cout<<"GPU_LIMIT off ([dev] gpu_limit_on = off)\n";} // ==== gpu limit toggle ====
                 if (config.fps_counter) fps_counter = *config.fps_counter;
                 if (config.advanced_replay_editor) menu_options.advanced_replay_editor = *config.advanced_replay_editor; // ==== replay studio ====
                 if (config.colour_grade) colour_grade_setting = *config.colour_grade;
@@ -4677,6 +4718,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(s.online_free_roam)online_free_roam=*s.online_free_roam;
             if(s.online_replay_editor)online_replay_editor=*s.online_replay_editor; // ==== replay editor online ====
             if(s.msaa)options.msaa_samples=static_cast<std::uint32_t>(*s.msaa);
+            if(s.background_fps)background_fps=*s.background_fps; // ==== video settings ====
+            if(s.gpu_limit)gpu_limit=*s.gpu_limit;
+            if(s.gpu_limit_on)gpu_limit_on=*s.gpu_limit_on;
+            if(s.vulkan)options.vulkan=*render::vulkan_mode(*s.vulkan);
             if(s.speed_wobble_strength)speed_wobble_strength=*s.speed_wobble_strength;
             if(s.speed_camera_shake)speed_camera_shake=*s.speed_camera_shake;
             if(s.button_prompts)if(const auto style=skate3::input::pad::button_style_setting(*s.button_prompts))button_prompts=*style;
@@ -4725,11 +4770,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         if(carried_renderer&&!viewer::DebugViewer::renderer_has_msaa(carried_renderer,options.msaa_samples)){
             std::cout<<"MSAA the carried renderer has another level than "<<options.msaa_samples<<" samples: this map gets a new renderer\n";
             carried_renderer.reset();}
+        // ==== video settings ==== what this map's renderer was made with: one carried over keeps its Vulkan version
+        static render::VulkanMode vulkan_running=options.vulkan;
+        if(!carried_renderer)vulkan_running=options.vulkan;
         // HOST test plumbing (user 2026-11-11: "i keep hearing it"): a --hidden (scripted) run is silent like --mute-audio,
         // so automated runs never reach the speakers. --hidden-audio keeps the sound for work on the audio itself.
         if (options.hidden && !hidden_audio && !audio_out_chosen) menu_options.mute_audio = true;
         options.vsync = vsync_arg ? *vsync_arg : !options.hidden && vsync_config.value_or(true); // ==== gpu load ====
-        if(g_session_config.vsync)options.vsync=!options.hidden&&*g_session_config.vsync; // ==== vsync switch ==== Mods > Other's choice this launch
+        if(g_session_config.vsync)options.vsync=!options.hidden&&*g_session_config.vsync; // ==== vsync switch ==== Video Settings' choice this launch
         if(g_session_hdr)options.hdr=*g_session_hdr; // ==== hdr ==== Video Settings > HDR's choice this launch
         if(g_hdr_arg)options.hdr.mode=static_cast<render::HdrMode>(*g_hdr_arg);
         else if(options.hidden)options.hdr.mode=render::HdrMode::off;
@@ -4824,9 +4872,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 std::string stem=c.world.starts_with("dist_")?c.world.substr(5):std::string();
                 // ==== skate 3 dlc ==== (user 2026-12-16: "skate 3 dlc maps are not on online") a DLC pack's game in its world (The Art
                 // Gallery, After Dark, Maloof 2010 NYC, Danny Way's) when this install has the world's map, on that map, under the keys the
-                // base game's take (challenge_wire_key): only players whose build lists the game (it has the pack) are offered it
+                // base game's take (challenge_wire_key): only players whose build lists the game (it has the pack) are offered it; db.big's own
+                // Black Box 1-Up (1up_bbpk_01, its park a world of the base game) too (user 2026-12-26: "blackbox 1up is just not showing up online")
                 const bool online_dlc=stem!="university"&&stem!="downtown"&&stem!="industrial";
-                if(online_dlc&&(c.source==0||(stem=online_dlc_stem(c.world)).empty()))continue;
+                if(online_dlc&&(stem=online_dlc_stem(c.world)).empty())continue;
                 // the bank says which challenges are played online (global data AvailableOnline): 10 of the 13 1-Ups, 9 of 10 S.K.A.T.E.s ...
                 {const auto online_self=online_db.data(c);const auto online_flag=online_self?online_self->field("AvailableOnline"):std::nullopt;if(!online_flag||!online_flag->truthy())continue;}
                 if(online_dlc)online_dlc_games+=" "+c.name+" ["+stem+"]";
@@ -5479,11 +5528,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         render::set_host_performance_mode(g_session_performance_mode.value_or(performance_mode));
         // ... and its anti-aliasing: none. The sample count is the renderer's from its start (every scene pipeline is built for it), so
         // a choice made in the Video Settings row reaches it at the next start; the rest of the mode switches at once.
+        std::uint32_t msaa_setting=options.msaa_samples; // ==== video settings ==== what the Anti-Aliasing row shows once the mode is off
         if(render::host_performance_mode()&&!msaa_asked)options.msaa_samples=1;
         // ==== demo render ==== the video's size is the size every pass renders at (render_resolution.hpp Mode::fixed), whatever the
         // window and the monitor are; no vsync, no frame cap, no live pad. The sound is mixed by the video's clock (paced mixing:
         // each video frame's samples after its picture) and nothing reaches the speakers.
         const bool demo_render=demo_play_path&&!demo_verify&&(render_size||render_fps||render_out||export_blend_dir);
+        const bool demo_short=demo_verify||(demo_render&&party_play_arg.empty()); // ==== demo start ==== may begin at the last marked teleport (a party's video shows the party: from the load)
         const auto render_refused=[](const std::string& why){g_exit_problem="The video cannot be rendered.\n\n"+why;return std::invalid_argument(why);};
         if(!demo_render&&(render_size||render_fps||render_out))throw render_refused("--render, --fps and -o render a demo: they go with -demo-play FILE.s3demo");
         if(demo_render){
@@ -5493,7 +5544,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(render_size->width<64||render_size->height<64||render_size->width>16384||render_size->height>16384)
                 throw render_refused("--render takes sizes from 64x64 to 16384x16384");
             render_size->width&=~1u;render_size->height&=~1u; // 4:2:0 video: even sizes
-            if(!render_out){render_out=*demo_play_path;render_out->replace_extension(".mp4");}
+            const bool layered=replay::demo::one_layer(render_show); // ==== render layers ====
+            if(layered&&export_blend_dir)throw render_refused("--render-layer does not go with --export-blend");
+            if(layered)render_no_hud=false; // (the HUD has a mask of its own)
+            if(!render_out){render_out=*demo_play_path;render_out->replace_extension(".mp4");
+                if(layered)render_out->replace_filename(render_out->stem()+=std::string(" ")+replay::demo::layer_name(render_show)+".mp4");}
             if(!render_out->has_extension())*render_out+=".mp4";
             options.resolution.mode=render::RenderResolution::Mode::fixed;options.resolution.fixed_extent=*render_size;
             if(export_blend_dir)options.blend_export=*export_blend_dir; // ==== blend export ====
@@ -6024,9 +6079,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 menu=std::move(previous_menu);reused_picker_menu=true;loading_host=menu.get();
                 reused_menu_resources=true;
                 std::cout<<"SKATER_PICKER reuse menu; no loading overlay\n";
-            } else if(previous_menu&&arrival&&!arrival->cas&&(arrival->scene||arrival->leave_scene||arrival->resume_career)&&previous_menu->can_reuse_for(menu_options)){
-                // ==== Create-A-Skater ==== not for the set: a reused host keeps Edit Skaters (team management) open under Edit Skater,
-                // and the front end draws every open screen, so it showed through the createskater movie's transitions
+            } else if(previous_menu&&arrival&&!(arrival->cas&&arrival->scene_swap)&&(arrival->scene||arrival->leave_scene||arrival->resume_career)&&previous_menu->can_reuse_for(menu_options)){
+                // ==== loading times ==== Edit Skater too (its host was built again, 0.6 s): Edit Skaters (team management), still playing its outro
+                // on the carried host, showed through the createskater movie's transitions; open_cas ends it first
                 start_preloader();
                 menu=std::move(previous_menu);loading_host=menu.get();reused_menu_resources=true;
                 menu->prepare_mode(menu_options.crossbar_mode);
@@ -6578,7 +6633,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         }
         { // ==== object dropper ==== retail objects read directly from the user's parkassets.big
             options.map_objects.erase(std::remove_if(options.map_objects.begin(),options.map_objects.end(),[](const auto& o){return static_cast<bool>(o.retail);}),options.map_objects.end());
-            try{
+            // ==== loading times ==== a set (Edit Skater, the skater pickers, the trick guide) has no dropper, street objects or park: the 119 models
+            // are neither read nor registered there (0.1 .. 0.5 s), only the last world's street objects go, as below
+            if(scene_picker){options.dropper_palette.clear();world_dmos::locators.clear();world_dmos::stem.clear();world_dmos::filled=false;world_dmos::next_tick=0;}
+            else try{
                 const auto parkassets=(options.game_big_dir?options.game_big_dir->parent_path():std::filesystem::path("../data"))/"content/parkassets.big";
                 const skate3::assets::BigArchive archive(parkassets);
                 const auto catalog=skate3::assets::load_dropper_catalog(archive);
@@ -6867,80 +6925,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             std::cout<<"MISSION_HULLS "<<options.map.stem().string()<<" Skate 2 sets with geometry:"; // ==== skate 2 world ==== (diagnostics; a DLC world too)
             for(const auto& s2_group:options.mission_hulls)if(viewer.mission_hull(s2_group))std::cout<<' '<<s2_group;
             std::cout<<std::endl;}
-        // ==== field of view ==== one setting, two rows (Video Settings and Mods > Other): either sets the launch's value and saves it
-        const std::function<void(int)> fov_save = [config = exposure_config](int percent) {
-            g_session_fov_percent = percent;
-            std::cout << "FIELD_OF_VIEW " << percent << "%\n";
-            if (!config.empty()) playtest_config::save_fov_percent(config, percent);
-        };
-        if (auto* video = menu ? menu->options_screen() : nullptr) {
-            video->set_fps_counter(g_session_fps_counter.value_or(fps_counter), [config = exposure_config](bool enabled) {
-                g_session_fps_counter = enabled;
-                if (!config.empty())
-                    playtest_config::save_setting(config, "fps_counter", enabled ? "on" : "off",
-                        "Show the FPS counter. Also available in Game Settings > Video Settings.");
-            });
-            // ==== performance mode ==== the row switches the renderer at once and saves the choice (config.ini performance_mode)
-            video->set_performance_mode(render::host_performance_mode(), [config = exposure_config](bool enabled) {
-                g_session_performance_mode = enabled;
-                render::set_host_performance_mode(enabled);
-                std::cout << "PERFORMANCE_MODE " << (enabled ? "on" : "off") << '\n';
-                if (!config.empty())
-                    playtest_config::save_setting(config, "performance_mode", enabled ? "on" : "off", playtest_config::performance_mode_description);
-            });
-            // ==== resolution ==== (user 2026-12-09: "add the option in the video settings for allowing both resolution picking between
-            // normal reses, and also add a resoultion scale thats between 50% to 200%") Video Settings > Resolution: Native, then the
-            // 720 / 900 / 1080 / 1440 / 2160-line sizes at the window's shape (a saved size not among them is added at the end);
-            // Resolution Scale: 50..200% in 5s on that size. Both apply from the next frame, stay for the launch and are saved.
-            if(!demo_render){
-                const auto out=viewer.output_size();
-                const std::uint32_t ow=out[0]?out[0]:2560u,oh=out[1]?out[1]:1440u;
-                const auto sizes=std::make_shared<std::vector<std::pair<int,int>>>(); // [0] = native
-                sizes->push_back({0,0});
-                for(const int h:{720,900,1080,1440,2160}){
-                    const int w=static_cast<int>(std::lround(static_cast<double>(h)*ow/oh*.5))*2;
-                    if(w>=64&&w<=16384)sizes->push_back({w,h});}
-                int at=0;
-                if(const auto size=playtest_config::parse_resolution(g_session_resolution.value_or(resolution_setting))){
-                    const auto found=std::find(sizes->begin()+1,sizes->end(),*size);
-                    if(found==sizes->end()){sizes->push_back(*size);at=static_cast<int>(sizes->size())-1;}
-                    else at=static_cast<int>(found-sizes->begin());}
-                std::vector<std::string> labels;
-                for(const auto& [w,h]:*sizes)labels.push_back(w?std::to_string(w)+" x "+std::to_string(h):"Native ("+std::to_string(ow)+" x "+std::to_string(oh)+")");
-                const auto apply_resolution=[&viewer,user_resolution,ow,oh]{
-                    const auto r=user_resolution();
-                    viewer.set_render_resolution(r);
-                    const auto e=render::internal_extent(r,{ow,oh});
-                    std::cout<<"RESOLUTION "<<g_session_resolution.value_or("native")<<" at "<<static_cast<int>(std::lround(r.scale*100.f))<<"%: draws "
-                             <<e.width<<'x'<<e.height<<" for a "<<ow<<'x'<<oh<<" window\n";};
-                video->set_resolution(std::move(labels),at,[sizes,apply_resolution,config=exposure_config](int i){
-                    const auto [w,h]=(*sizes)[static_cast<std::size_t>(std::clamp(i,0,static_cast<int>(sizes->size())-1))];
-                    g_session_resolution=w?std::to_string(w)+"x"+std::to_string(h):std::string("native");
-                    apply_resolution();
-                    if(!config.empty())playtest_config::save_setting(config,"resolution",*g_session_resolution,playtest_config::resolution_description);});
-                video->set_resolution_scale(g_session_resolution_scale.value_or(resolution_scale),playtest_config::resolution_scale_min,
-                    playtest_config::resolution_scale_max,playtest_config::resolution_scale_step,[apply_resolution,config=exposure_config](int percent){
-                        g_session_resolution_scale=percent;
-                        apply_resolution();
-                        if(!config.empty())playtest_config::save_setting(config,"resolution_scale",std::to_string(percent),playtest_config::resolution_scale_description);});
-            }
-            { // ==== anti-aliasing ==== (user 2026-12-11: "move anti aliasing into video settings", from Mods > Other) the levels up to 8
-              // the GPU takes; the renderer is built with its level, so a new one is the next map's (the row says "(next map)" until then)
-                const std::uint32_t aa_now=viewer.msaa_samples(),aa_max=viewer.max_msaa_samples();
-                const auto levels=std::make_shared<std::vector<std::uint32_t>>(other_settings::msaa_levels(aa_max));
-                std::vector<std::string> labels;for(const auto level:*levels)labels.push_back(other_settings::msaa_label(level));
-                const auto index_of=[levels](std::uint32_t samples){const auto at=std::find(levels->begin(),levels->end(),samples);
-                    return at==levels->end()?0:static_cast<int>(at-levels->begin());};
-                video->set_anti_aliasing(std::move(labels),index_of(other_settings::msaa_level(options.msaa_samples,aa_max)),index_of(other_settings::msaa_level(aa_now,aa_max)),
-                    [&options,levels,aa_now,config=exposure_config](int i){
-                        const auto level=(*levels)[static_cast<std::size_t>(std::clamp(i,0,static_cast<int>(levels->size())-1))];
-                        options.msaa_samples=level;g_session_config.msaa=static_cast<int>(level);
-                        std::cout<<"VIDEO anti-aliasing "<<other_settings::msaa_label(level)<<" (this renderer runs "<<aa_now<<"; the next map builds the new one)\n";
-                        if(!config.empty())playtest_config::save_setting(config,"msaa",playtest_config::format_msaa(static_cast<int>(level)),
-                            "Anti-aliasing (MSAA): off, 2, 4 or 8 samples a pixel. It takes effect when the next map loads. Also in Game Settings > Video Settings.");});
-            }
-            // ==== field of view ==== lives only in Mods > Other (no Video Settings row: set_fov_percent is never called)
-        }
+        if (menu && menu->options_screen()) menu->options_screen()->set_fps_counter(g_session_fps_counter.value_or(fps_counter));
         if (menu) // ==== mods list ==== Game Settings > Mods opens in the view picked last (Y switches; config.ini mods_view)
             menu->set_mod_list_icons(g_session_mods_view_icons.value_or(mods_view_icons), [config = exposure_config](bool icons) {
                 g_session_mods_view_icons = icons;
@@ -6948,19 +6933,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     playtest_config::save_setting(config, "mods_view", icons ? "icons" : "list",
                         "Game Settings > Mods shows the mods as a list (list) or a grid of their icons (icons); Y switches it in the game.");
             });
-        { // ==== colour grade toggle ==== Video Settings > Colour Grade: applied at once, kept for the launch, written to config.ini
-            const bool grade_on = g_session_colour_grade.value_or(colour_grade_setting);
-            viewer.set_colour_grade(grade_on);
-            if (auto* video = menu ? menu->options_screen() : nullptr)
-                video->set_colour_grade(grade_on, [&viewer, config = exposure_config](bool enabled) {
-                    g_session_colour_grade = enabled;
-                    viewer.set_colour_grade(enabled);
-                    std::cout << "COLOUR_GRADE " << (enabled ? "on" : "off") << " (Video Settings)\n";
-                    if (!config.empty())
-                        playtest_config::save_setting(config, "colour_grade", enabled ? "on" : "off",
-                            "Colour grade (on / off): the map's colour correction (its colour cube). Also in Game Settings > Video Settings.");
-                });
-        }
+        viewer.set_colour_grade(g_session_colour_grade.value_or(colour_grade_setting)); // ==== colour grade toggle ====
         const auto win32 = std::static_pointer_cast<viewer::Win32Window>(viewer.share_window());
         viewer::host::CustomLogoDrop logo_drop(!options.hidden && win32 ? static_cast<HWND>(win32->native().hwnd) : nullptr);
         viewer::host::MouseLock mouse_lock(!options.hidden && win32 ? static_cast<HWND>(win32->native().hwnd) : nullptr); // click to keep the cursor in the game
@@ -7169,7 +7142,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         };
         mod_manager.set_host(std::move(mod_host));
         // ==== Game Settings > Mods > Other ==== config.ini's game settings, changed in play (other_settings.hpp). A row changes the
-          // running game where it can (frame-rate cap, online speed, the 1.0 bounce pop, the barrier break, brightness, button prompts),
+          // running game where it can (online speed, the 1.0 bounce pop, the barrier break, button prompts),
           // writes its key back to config.ini and keeps the choice in g_session_config for the maps that follow (every map parses the
           // arguments again). What the game reads when a map loads says "(next map)" until it has it.
             namespace os=other_settings;
@@ -7182,20 +7155,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const auto other_prompts_now=button_prompts;
             const auto other_pending=[](bool differs){return differs?std::string("next map"):std::string();};
             std::vector<assets::HostSettingRow> other_rows;
-            other_rows.push_back(os::choice_row("Frame Rate Cap",
-                [&]{std::vector<std::string> out;for(const float fps:os::fps_caps(viewer.max_frame_rate()))out.push_back(os::fps_label(fps));return out;},
-                [&]{return os::index_of(os::fps_caps(viewer.max_frame_rate()),viewer.max_frame_rate());},
-                [&](int i){
-                    const auto caps=os::fps_caps(viewer.max_frame_rate());const float fps=caps[static_cast<std::size_t>(std::clamp(i,0,static_cast<int>(caps.size())-1))];
-                    viewer.set_max_frame_rate(fps);options.max_frame_rate=fps;g_session_config.max_fps=fps;
-                    std::cout<<"OTHER frame rate cap "<<os::fps_label(fps)<<'\n';
-                    other_keep("max_fps",std::to_string(static_cast<int>(std::lround(fps))),"Frame-rate cap (frames per second). 0 = uncapped.");}));
-            // ==== vsync switch ==== the present mode at once (the swapchain is rebuilt before the next frame); a --hidden run keeps its
-            // uncapped swapchain and only saves the choice.
-            other_rows.push_back(os::toggle_row("VSync",[&]{return g_session_config.vsync.value_or(options.vsync);},[&](bool on){
-                g_session_config.vsync=on;if(!options.hidden){options.vsync=on;viewer.set_vsync(on);}
-                std::cout<<"OTHER vsync "<<other_on_off(on)<<(options.hidden?" (hidden run: not applied)":"")<<'\n';
-                other_keep("vsync",other_on_off(on),playtest_config::vsync_description);}));
             // ==== input delay ==== (user, 2026-12-05: "in the other section in the game allow the user to increase the MS of input
             // delay") config.ini [dev] input_delay_ms, at once: the delay line below g_pads->poll reads it every frame (a switch-on
             // starts from the pad as it is then; a longer delay holds the pad that long, a shorter one catches up to the newer reads).
@@ -7254,20 +7213,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             other_rows.push_back(os::toggle_row("Shader Compile Notice",[]{return viewer::host::PauseMenuHost::shader_notice();},[&](bool on){
                 viewer::host::PauseMenuHost::shader_notice()=on;std::cout<<"OTHER shader compile notice "<<other_on_off(on)<<'\n';
                 other_keep("shader_notice",other_on_off(on),playtest_config::shader_notice_description);}));
-            other_rows.push_back(os::choice_row("Brightness",
-                []{std::vector<std::string> out;for(const float ev:os::exposure_steps())out.push_back(os::exposure_label(ev));return out;},
-                [&]{return os::index_of(os::exposure_steps(),exposure_ev);},
-                [&](int i){
-                    const auto steps=os::exposure_steps();const float next=steps[static_cast<std::size_t>(std::clamp(i,0,static_cast<int>(steps.size())-1))];
-                    exposure_ev=next;g_session_exposure_ev=next;viewer.set_user_exposure(std::exp2(next));
-                    std::cout<<"EXPOSURE "<<playtest_config::format_exposure_ev(next)<<" EV (x"<<std::exp2(next)<<") (Mods > Other)\n";
-                    if(!exposure_config.empty())playtest_config::save_exposure_ev(exposure_config,next);}));
-            other_rows.push_back(os::choice_row("Field of View", // ==== field of view ==== config.ini fov_percent
-                []{std::vector<std::string> out;for(int p=playtest_config::fov_percent_min;p<=playtest_config::fov_percent_max;p+=playtest_config::fov_percent_step)out.push_back(std::to_string(p)+"%");return out;},
-                [&]{return (g_session_fov_percent.value_or(fov_percent)-playtest_config::fov_percent_min)/playtest_config::fov_percent_step;},
-                [&,fov_save](int i){
-                    const int p=std::clamp(playtest_config::fov_percent_min+i*playtest_config::fov_percent_step,playtest_config::fov_percent_min,playtest_config::fov_percent_max);
-                    fov_save(p);}));
             other_rows.push_back(os::choice_row("Button Prompts",[]{return os::prompt_labels();},[&]{return static_cast<int>(button_prompts);},
                 [&](int i){
                     const char* key=os::prompt_key(i);
@@ -7332,6 +7277,54 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     else std::cout<<"DEMO render asked: no game to render (the settings were opened outside a played demo)\n";},listed));
                 ++registry.revision;}
         }
+        // ==== video settings ==== Video Settings > Display, Graphics and Frame Rate (video_settings.hpp), over this scene's viewer. Each choice is
+        // kept for the maps that follow (every map parses the arguments again). A hidden run's window and present mode stay as they are.
+        // (shared: a popup outlives a scene, and answers nothing then)
+        const auto video_confirm=std::make_shared<video_settings::Confirm>();
+        assets::host_settings().remove_owner("core:video");
+        if(!demo_render){
+            video_settings::Host video;
+            video.fullscreen={[&,win32]{return win32&&!options.hidden?win32->borderless():fullscreen_config;},[&,win32](bool on){
+                fullscreen_config=on;if(win32&&!options.hidden&&win32->borderless()!=on)win32->toggle_borderless();
+                std::cout<<"VIDEO fullscreen "<<(on?"on":"off")<<'\n';}};
+            const auto apply_resolution=[&,user_resolution]{
+                const auto r=user_resolution();const auto out=viewer.output_size();const auto e=render::internal_extent(r,{out[0],out[1]});
+                viewer.set_render_resolution(r);
+                std::cout<<"RESOLUTION "<<g_session_resolution.value_or(resolution_setting)<<" at "<<static_cast<int>(std::lround(r.scale*100.f))<<"%: draws "
+                         <<e.width<<'x'<<e.height<<" for a "<<out[0]<<'x'<<out[1]<<" window\n";};
+            video.window=[&]{const auto out=viewer.output_size();return out[0]&&out[1]?out:std::array<std::uint32_t,2>{2560u,1440u};};
+            video.resolution={[&]{return g_session_resolution.value_or(resolution_setting);},[apply_resolution](std::string v){g_session_resolution=std::move(v);apply_resolution();}};
+            video.resolution_scale={[&]{return g_session_resolution_scale.value_or(resolution_scale);},[apply_resolution](int v){g_session_resolution_scale=v;apply_resolution();}};
+            video.fov_percent={[&]{return g_session_fov_percent.value_or(fov_percent);},[](int v){g_session_fov_percent=v;std::cout<<"FIELD_OF_VIEW "<<v<<"%\n";}};
+            video.exposure_ev={[&]{return exposure_ev;},[&](float ev){
+                exposure_ev=ev;g_session_exposure_ev=ev;viewer.set_user_exposure(std::exp2(ev));
+                std::cout<<"EXPOSURE "<<playtest_config::format_exposure_ev(ev)<<" EV (x"<<std::exp2(ev)<<") (Video Settings)\n";}};
+            video.performance_mode={[]{return render::host_performance_mode();},[](bool on){
+                g_session_performance_mode=on;render::set_host_performance_mode(on);std::cout<<"PERFORMANCE_MODE "<<(on?"on":"off")<<'\n';}};
+            video.msaa={[&]{return msaa_setting;},[&](std::uint32_t level){
+                msaa_setting=level;g_session_config.msaa=static_cast<int>(level);
+                std::cout<<"VIDEO anti-aliasing "<<os::msaa_label(level)<<" (this renderer runs "<<viewer.msaa_samples()<<"; the next map builds the new one)\n";}};
+            video.msaa_now=[&]{return viewer.msaa_samples();};
+            video.msaa_max=[&]{return viewer.max_msaa_samples();};
+            video.colour_grade={[&]{return g_session_colour_grade.value_or(colour_grade_setting);},[&](bool on){
+                g_session_colour_grade=on;viewer.set_colour_grade(on);std::cout<<"COLOUR_GRADE "<<(on?"on":"off")<<" (Video Settings)\n";}};
+            const auto vulkan_word=[](render::VulkanMode m){return std::string(m==render::VulkanMode::v1_3?"vulkan_1_3":m==render::VulkanMode::v1_2?"vulkan_1_2":"auto");};
+            video.vulkan={[&,vulkan_word]{return g_session_config.vulkan.value_or(vulkan_word(options.vulkan));},[&,vulkan_word](std::string v){
+                g_session_config.vulkan=v;std::cout<<"VIDEO vulkan "<<v<<" (this renderer was made with "<<vulkan_word(vulkan_running)<<")\n";}};
+            video.vulkan_now=[vulkan_word]{return vulkan_word(vulkan_running);};
+            video.max_fps={[&]{return viewer.max_frame_rate();},[&](float fps){
+                viewer.set_max_frame_rate(fps);options.max_frame_rate=fps;g_session_config.max_fps=fps;std::cout<<"VIDEO frame rate cap "<<os::fps_label(fps)<<'\n';}};
+            video.vsync={[&]{return g_session_config.vsync.value_or(options.hidden?vsync_config.value_or(true):options.vsync);},[&](bool on){
+                g_session_config.vsync=on;if(!options.hidden){options.vsync=on;viewer.set_vsync(on);}
+                std::cout<<"VIDEO vsync "<<(on?"on":"off")<<(options.hidden?" (hidden run: not applied)":"")<<'\n';}};
+            video.fps_counter={[&]{return g_session_fps_counter.value_or(fps_counter);},[&](bool on){
+                g_session_fps_counter=on;if(menu&&menu->options_screen())menu->options_screen()->set_fps_counter(on);std::cout<<"VIDEO fps counter "<<(on?"on":"off")<<'\n';}};
+            video.background_fps={[&]{return background_fps;},[&](float fps){background_fps=fps;g_session_config.background_fps=fps;std::cout<<"VIDEO background fps "<<os::fps_label(fps)<<'\n';}};
+            video.gpu_limit={[&]{return gpu_limit;},[&](float percent){gpu_limit=percent;g_session_config.gpu_limit=percent;viewer.set_gpu_limit(percent);std::cout<<"VIDEO gpu limit "<<percent<<"%\n";}};
+            video.gpu_limit_on={[&]{return gpu_limit_on;},[&](bool on){gpu_limit_on=on;g_session_config.gpu_limit_on=on;}};
+            video.keep=[&](const char* key,const std::string& value,const char* what){if(!exposure_config.empty())playtest_config::save_setting(exposure_config,key,value,what);};
+            if(menu&&menu->has_park_popup())video.confirm=video_confirm.get();
+            for(auto& page:video_settings::screens(video))assets::host_settings().screens.push_back(std::move(page));}
         { // ==== hdr ==== Video Settings > HDR (hdr_settings.hpp), over this scene's viewer
             auto& registry=assets::host_settings();registry.remove_owner("core:hdr");
             registry.screens.push_back(hdr_settings::screen({[&]{return options.hdr;},[&]{return viewer.hdr_state();},
@@ -7466,7 +7459,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             else if(f.size()==3&&f[0]=="record"){const auto r=split(f[2],',');if(r.size()!=12)continue;assets::ParkRows rows{};
                                 for(std::size_t k=0;k<12;++k)rows[k/3][k%3]=word(r[k]);demo_records[std::stoull(f[1],nullptr,16)]=rows;}}
                         std::cout<<"DEMO props from the demo: "<<header.world.size()<<" line(s)\n";
-                        if(demo_render&&!g_demo_from_load){ // ==== demo start ==== a render from a teleport: the street objects where the run had left them by then
+                        if(demo_short&&!g_demo_from_load){ // ==== demo start ==== a render or a check from a teleport: the street objects where the run had left them by then
                             const auto file=replay::demo::read(*demo_play_path);
                             if(const auto start=replay::demo::clean_start(file))for(const auto& [id,place]:replay::demo::start_props(file,*start)){
                                 const auto r=split(place,',');if(r.size()!=12)continue;assets::ParkRows rows{};const auto locator=std::stoull(id,nullptr,16);
@@ -7863,7 +7856,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 const auto& from_retail=audio_regions_built.*built;
                 return !from_retail.empty()&&skate3::io::is_regular_file(from_retail/(audio_map_stem+".s3argn"))?from_retail:dir;};
             const auto decoded=viewer::host::resolve_demo_asset("private/game-audio/grains");
-            if(skate3::io::is_regular_file(db_path)){ // before the voices: they attach their Send A to the current bus
+            if(!scene_picker&&skate3::io::is_regular_file(db_path)){ // before the voices: they attach their Send A to the current bus
                 try{
                     env_bus=std::make_shared<viewer::audio::SharedEnvBus>(db_path);
                     viewer::audio::SharedEnvBus::make_current(env_bus);
@@ -7899,6 +7892,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     board_audio.reset();
                 }
             }else std::cout<<"BOARD_AUDIO unavailable: needs db.big and private/game-audio/grains\n";
+            const auto mixmap_path=options.game_big_dir->parent_path()/"audio/MixMapSK8.mxb";
+            // ==== loading times ==== the skater's own sounds are for riding: in a set (scene_picker) no audio tick runs them, and each opens a
+            // sound output of its own, one after the other (0.3 s on the way into Edit Skater, 0.25 s closing them on the way out)
+            if(!scene_picker){
             const auto rolling_banks=viewer::host::resolve_demo_asset("private/game-audio/board-rolling");
             if(audio_engine?skate3::io::is_regular_file(audiofiles):skate3::io::is_directory(rolling_banks)){
                 try{
@@ -7939,7 +7936,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     remote_collision_audio.reset();
                 }
             }else std::cout<<"COLLISION_AUDIO unavailable: needs db.big, audiofiles.big, and private/game-audio/collision-banks\n";
-            const auto mixmap_path=options.game_big_dir->parent_path()/"audio/MixMapSK8.mxb";
             const auto trick_decoded=viewer::host::resolve_demo_asset("private/game-audio/flip-tricks");
             const auto cloth_decoded=viewer::host::resolve_demo_asset("private/game-audio/cloth-tricks");
             if(skate3::io::is_regular_file(audiofiles)&&skate3::io::is_regular_file(mixmap_path)&&
@@ -8082,26 +8078,47 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     std::cout<<"AEMS_BOARD_SLIDE ready: retail c_board_slide and decoded board_scrapes samples\n";
                 }catch(const std::exception& e){std::cerr<<"AEMS_BOARD_SLIDE unavailable: "<<e.what()<<'\n';}
             }else std::cout<<"AEMS_BOARD_SLIDE unavailable: needs decoded private/game-audio/board-scrapes (tools/prepare_player_trick_audio.py board_scrapes.abk)\n";
+            } // (!scene_picker)
             const auto ambience_decoded=viewer::host::resolve_demo_asset("private/game-audio/ambience");
             const auto ambience_regions=audio_region_dir("private/game-audio/regions",&viewer::audio_region_data::Files::ambience);
             // ==== retail direct ==== (research/AUDIO_CORE_PORT.md "Retail files only") on the engine without the converted beds: the
             // beds from data/audio's ambienceresident.big / ambience.big, decoded as each zone's bed starts (world_ambience_engine.hpp)
-            const auto ambience_audio_dir=options.game_big_dir->parent_path()/"audio";
-            const bool ambience_retail=audio_engine&&!skate3::io::is_directory(ambience_decoded)&&skate3::io::is_regular_file(ambience_audio_dir/"ambienceresident.big")
+            // ==== old city ambience ==== a Skate 1 / Skate 2 world: that game's own zones and beds, from its own files (load_old_city_ambience)
+            const auto old_city_layer=viewer.old_city_ambience();
+            const bool old_city_skate1=old_city_layer&&!assets::is_skate2_world(options.map.stem().string())&&!assets::find_skate2_dlc_world(options.map.stem().string());
+            const auto old_city_data=!old_city_layer?std::optional<std::filesystem::path>{}:old_city_skate1?assets::find_skate1_data():assets::find_skate2_data();
+            const auto ambience_audio_dir=(old_city_data?*old_city_data:options.game_big_dir->parent_path())/"audio";
+            const bool ambience_retail=audio_engine&&(old_city_data||!skate3::io::is_directory(ambience_decoded))&&skate3::io::is_regular_file(ambience_audio_dir/"ambienceresident.big")
                                        &&skate3::io::is_regular_file(ambience_audio_dir/"ambience.big");
-            if(skate3::io::is_regular_file(mixmap_path)&&(skate3::io::is_directory(ambience_decoded)||ambience_retail)&&
-               skate3::io::is_regular_file(ambience_regions/(options.map.stem().string()+".s3argn"))){
+            if(skate3::io::is_regular_file(mixmap_path)&&(old_city_data?ambience_retail:(skate3::io::is_directory(ambience_decoded)||ambience_retail)&&
+               skate3::io::is_regular_file(ambience_regions/(options.map.stem().string()+".s3argn")))){
                 try{
-                    ambience_audio=loading_work([&]{return std::make_unique<viewer::audio::WorldAmbienceAudio>(
-                        db_path,mixmap_path,ambience_regions,ambience_decoded,menu_options.audio_volume,ambience_retail?ambience_audio_dir:std::filesystem::path{});});
+                    ambience_audio=loading_work([&]{
+                        auto audio=std::make_unique<viewer::audio::WorldAmbienceAudio>(
+                            db_path,mixmap_path,ambience_regions,ambience_decoded,menu_options.audio_volume,ambience_retail?ambience_audio_dir:std::filesystem::path{});
+                        if(old_city_data){
+                            auto city=viewer::audio::load_old_city_ambience(*old_city_layer,*old_city_data,old_city_skate1);
+                            std::cout<<"WORLD_AMBIENCE "<<options.map.stem().string()<<": "<<city.regions.tiles.size()<<" painted tiles, "<<city.zones.size()<<" zones from Skate "<<(old_city_skate1?1:2)<<"'s own files\n";
+                            audio->use_old_city(options.map.stem().string(),std::move(city),mixmap_path,old_city_skate1);
+                        }
+                        return audio;});
                     std::cout<<"WORLD_AMBIENCE ready: native 5-channel beds"<<(ambience_retail?" from the retail ambience.big":"")<<", retail zones and MixMap controls\n";
                 }catch(const std::exception& e){std::cerr<<"WORLD_AMBIENCE unavailable: "<<e.what()<<'\n';}
             }else std::cout<<"WORLD_AMBIENCE unavailable: needs prepared beds, region pack and MixMap\n";
             if(const auto emitters_decoded=viewer::host::resolve_demo_asset("private/game-audio/emitters");
                skate3::io::is_regular_file(audiofiles)&&(audio_engine||skate3::io::is_directory(emitters_decoded))){
                 try{
-                    world_emitters=loading_work([&]{return std::make_unique<viewer::audio::WorldEmitters>(audiofiles,emitters_decoded,db_path,
-                        audio_region_dir("private/game-audio/regions-emitters",&viewer::audio_region_data::Files::emitters),menu_options.audio_volume);});
+                    world_emitters=loading_work([&]{
+                        auto emitters=std::make_unique<viewer::audio::WorldEmitters>(audiofiles,emitters_decoded,db_path,
+                            audio_region_dir("private/game-audio/regions-emitters",&viewer::audio_region_data::Files::emitters),menu_options.audio_volume);
+                        if(old_city_data&&audio_engine&&viewer.old_city_emitters())try{ // ==== old city emitters ==== that game's own placed sounds, from its own files
+                            auto city=viewer::audio::load_old_city_emitters(*viewer.old_city_emitters(),*old_city_data,old_city_skate1);
+                            city.gains=viewer::audio::old_city_emitter_gains(ambience_audio_dir,mixmap_path,old_city_skate1);
+                            if(assets::find_skate2_dlc_world(options.map.stem().string()))city.records.clear(); // the file's places are San Vanelona's alone
+                            std::cout<<"WORLD_EMITTERS "<<options.map.stem().string()<<": "<<city.records.size()<<" placed sounds, "<<city.regions.tiles.size()<<" painted tiles from Skate "<<(old_city_skate1?1:2)<<"'s own files\n";
+                            emitters->use_old_city(options.map.stem().string(),std::move(city));
+                        }catch(const std::exception& e){std::cerr<<"WORLD_EMITTERS of the old city unavailable: "<<e.what()<<'\n';}
+                        return emitters;});
                     std::cout<<"WORLD_EMITTERS ready: retail .ems sound emitters, c_emitter banks and c_emitter_utility"
                              <<(audio_engine?" (on the audio engine from audiofiles.big)":skate3::io::is_directory(emitters_decoded)?"":" (no decoded emitter samples: reverb volumes and music zones only)")<<'\n';
                 }catch(const std::exception& e){std::cerr<<"WORLD_EMITTERS unavailable: "<<e.what()<<'\n';}
@@ -8412,6 +8429,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ---- Graph-driven skater (replaces the old HOST clip sequencer) ----
         // Without its stock inputs the viewer keeps the static bind pose.
         std::shared_ptr<gs::GraphSkater> graph;
+        // ==== loading times ==== the animation banks of the world the player leaves for a set, held until the set's graph has them too: they were let go
+        // with the world and read again a second later (0.1 s, and every clip prepared again)
+        static std::shared_ptr<const skate3::anim::StockAnimation> carried_animation;
         gs::TrickFeed trick_feed;assets::TrickDisplayInput hud_input;
         if(skate3::io::exists("private/hud-data/tricks.csv")&&trick_feed.load("private/hud-data/tricks.csv"))std::cout<<"TRICK_DISPLAY fed by the graph skater's ScoringTrick names (provisional sequence/timer/multiplier; see tools/deck_viewer/trick_feed.hpp)\n";
         bool score_localize_bound=false;std::int32_t score_wheel_count=4;
@@ -8441,7 +8461,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         score_feed.relabel=[](std::string_view c,std::string label){ // ==== trick packs ==== the kickflip names of a pack trick
             if(g_trick_pack_tag.empty())return label;
             return skate3::viewer::trick_pack::relabel(g_trick_packs,g_trick_pack_tag,c,std::move(label));};
-        if(options.game_big_dir&&skate3::io::exists(*options.game_big_dir/"db.big")){
+        if(!scene_picker&&options.game_big_dir&&skate3::io::exists(*options.game_big_dir/"db.big")){ // ==== loading times ==== (nothing is scored in a set: 0.1 s)
             const std::span<const std::uint8_t> image=session.retail_executable?std::span<const std::uint8_t>(*session.retail_executable):std::span<const std::uint8_t>{};
             try{ // ==== skate 1 / 2 physics ==== an older set scores by its own game's numbers and rules
                 const auto older=physics_set==PhysicsSet::skate3?nullptr:skate3::physics_data::load(physics_set,*options.game_big_dir/"db.big").values;
@@ -8487,6 +8507,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(graph&&!g_trick_packs.empty())graph->set_trick_pack(g_trick_packs.setup); // ==== trick packs ====
                     if(scene_picker&&graph){cas_graph=graph;cas_graph_key=key;}
                 }
+                carried_animation.reset();
                 std::cout<<"CAS_LOAD graph_ms="<<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-began).count()<<'\n';
             }
             if(graph&&board_offset_trace)graph->set_pose_trace(true); // ==== mount-stance DIAGNOSTIC ====
@@ -8826,6 +8847,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             std::function<std::string(skate3::assets::ChallengeMapModel&)> map_fill; /* the online listings into a model; its counts for the log */
             std::uint32_t sessions_listed=0; /* Session::sessions_heard() the Sessions tab was filled from */
             bool map_after_sign_in=false; /* ==== EA Nation sign-in ==== the Online Challenge Map row was picked signed out: it opens once signed in */
+            bool code_after_sign_in=false; /* ==== lobby codes ==== the same for the Join By Code row: the code is asked for once signed in */
             std::optional<std::string> picked;int option=0; /* a row of the Online Challenge Map (mission_host.hpp populate_online_map's ids) and its details option */
             std::optional<int> quick; /* Quick Match waits for the server's list: the game type asked for (-1 any) */
             std::string find;int find_tries=0; /* test aid "online:find:<collection>": join the listed session at that spot or location, never make one */};
@@ -9715,7 +9737,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         bool wipeout_reset_armed_604=false;              // PhysOut Skeleton+604: the Wipeout300 Fill's copy of the armed auto reset (82D3EFBC)
         wpo::Teleport teleport_702;                      // Teleporting 702 (wipeout recovery only)
         bool teleport_reply_pending=false;               // HOST checkpoint reply -> next input's Processed2468 bit 1
-        bool teleport_clean=false; // ==== demo start ==== the teleport on its way starts the run afresh (its "start" event: a render can begin there)
+        int teleport_clean=0; // ==== demo start ==== the teleport on its way starts the run afresh (its "start" event's number: 2 = the hands' and plants' state too, 1 = a demo from before 2026-12-26)
         bool teleport_output_ready=false;                // 702 published its next state: the next input resets
         bool respawn_pose_reset_pending=false;           // ==== respawn ==== ResetSkeleton on the next graph pose (the paused return at startup; teleports reset in their own tick)
         std::uint32_t wipeout_teleports=0;
@@ -10700,6 +10722,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ==== end plants ====
         // SetPhysicsState 82DB8540 (timers zeroed, 2504/2516 published, old Exit, new Enter) plus the
         // viewer's bookkeeping (takeoff/landing diagnostics). `teleport`: the reset continuation.
+        bool object_legs=true; // this tick's rule for the legs while he moves an object (DemoRound::object_legs)
         const auto set_state=[&](PS requested,const gs::TickOutput* out,bool teleport){
             const PS old=state;
             if(requested==old)return;
@@ -10758,6 +10781,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(auto* actor=lab.skater())for(const unsigned part:{15u,16u,19u,20u})if(plants->disable_count[part]==0u)actor->collision_disabled[part]=false;
 #endif
                 }
+#if defined(SKATE3_HAS_SKATER_DRIVES)
+                // The parts OffBoardPushing switched off are on again at once in a fall (82BE6E88..6EA4) and a teleport (82BE70A0..70BC), no countdown.
+                if(object_legs&&is_offboard(old)&&(teleport||requested==PS::WipeoutGround)){
+                    if(auto* actor=lab.skater())for(std::size_t part=0;part<24;++part)if(plants->disable_count[part]!=0u)actor->collision_disabled[part]=false;
+                    plants->disable_count={};plants->pending_reenable=false;
+                }
+#endif
             }
             if(wipeout&&old==PS::WipeoutGround)wpo::exit(*wipeout,lab); // ==== wipeout ==== Exit 82D3B990
             // ==== slide/revert ==== Slide Exit 82D3A828; Revert's Exit is the empty leaf (diagnostic summary only).
@@ -11651,11 +11681,17 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     teleport_player_state();lab.restore_linear_drag();
                     if(respawn_deck)drop_at(*respawn_deck);else drop();
                     graph->reset_host_trackers();camera_force_reset=true;
-                    if(std::exchange(teleport_clean,false)){ // ==== demo start ==== nothing of the run before it is left
-                        graph->start_clean();if(grind)grind->start_clean();camera_start_clean=true;
+                    if(const int clean=std::exchange(teleport_clean,0)){ // ==== demo start ==== nothing of the run before it is left
+                        graph->start_clean(clean>1);if(grind)grind->start_clean();camera_start_clean=true;
                         prepared_jump={};deck_wobble={};deck_wobble_sample={};ground_history={};time_without_wheels_7692=0.f;time_since_input_1348=0.f;speed_state={};
                         live_up_544={0.f,1.f,0.f};wheel_line_up=processed_up_544={0.f,1.f,0.f,0.f}; // (this tick's end hands them to the next: the old spot's slope)
                         slide_state={};revert_state={};known_air={};grind_air={};landing_adjust={};physics_air={};ground_state={};ground_state.human_player_2724=true;manual_state={};
+                        if(clean>1){ // (how far he was turning, his last jump, walk, bail and plants, the spots a bail puts him back at)
+                            const_cast<gs::TickOutput&>(out).truck_targets={};truck_targets_applied={};
+                            post.jump_reference_1264={};post.jump_fix_frames_1308=1000;post.latch_frames_1320=0;ground_animation_jump.reset();
+                            if(offboard)offboard->start_clean();if(wipeout)wipeout->start_clean();
+                            if(respawn){respawn->history=rsp::History(rsp::Candidate{respawn->target,graph->checkpoint_stance(),respawn->byte_1600==0u,0.f});respawn->history.current_orientation=respawn->target;}
+                            if(plants){plants->boneless={};plants->footplant=pl::Footplant(plants->footplant.settings);plants->handplant=pl::Handplant(plants->handplant.settings);plants->footplant_out={};}}
                     }
                     if(respawn_deck){
                         // ==== teleport-respawn ==== TeleportPlayerNow 82DB8998 after Skateboard::TeleportReset placed the board and
@@ -12303,12 +12339,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     else obo::ob::ground_feet::update(offboard->feet,obo::ob::ground_feet::feet_input(obo::feet_sources(c)),c.foot_ik->state);
                     pushing_skeleton_input.reset();pushing_hand_ik.reset();
                     if(pushing_state_update)pushing_state_update();
-                    { // 82D44B14: DisableHandCollision(5) every Update (82D91298: the same five volumes as the HandPlant case's call), and
+                    { // 82D44B14..44BEC: chest, arms, lower legs and feet touch nothing (obo::untouched_while_pushing), every Update, and
                       // 82D45074 / 82D45088 SetLeft / RightHandIKTargetPosition (82BD9728 / 82BD97D0): the target clamped to within the max
                       // arm 0.65 of the animation's hand target (INFERRED as plants.hpp's ik_update reads 82BD9728: the root x the IK's
                       // reparented limb target), external, with the blend +1132 (SkeletonIK hand limbs 2 / 3, consumed by GeneralUpdate below).
                         pl::PlantEffects fx;
-                        for(const std::size_t part:obo::untouched_while_pushing(offboard->skate2!=nullptr))fx.disables.push_back({part,5u}); // ==== skate 1 / 2 physics ==== S2: his legs too
+                        for(const std::size_t part:obo::untouched_while_pushing(object_legs||offboard->skate2))fx.disables.push_back({part,5u}); // ==== skate 1 / 2 physics ==== (that set always had it)
                         if(pushing_hand_ik&&foot_ik&&out.pose_globals.size()>0){
                             auto targets=foot_ik->animation_targets(out.pose_globals);
                             if(board_offset_applied)for(auto& t:targets)t=rf::compose_affine(*board_offset_applied,t);
@@ -13328,6 +13364,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
              lab.set_online(demo_round_playing()?demo_round_play.online_physics:online_physics&&(online_play::Session::instance().in_game()||party_physics));
              if(graph)graph->set_online_blend(demo_round_playing()?demo_round_play.online_blend:lab.online());} // ==== online physics ==== the blend cut-off with it; a demo by its note
             if(graph)graph->set_idle_brake(!demo_round_playing()||demo_round_play.idle_brake);
+            object_legs=!demo_round_playing()||demo_round_play.object_legs;
             skate3::invisible_walls_off=(tick_options&replay::demo::mod_option::no_walls)!=0; // ==== no invisible walls ==== (Mods > Other); online only free roaming
             {static bool online_physics_shown=false;
              if(lab.online()!=online_physics_shown){online_physics_shown=lab.online();
@@ -16439,13 +16476,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             e.stance=c.stance;e.offboard=c.offboard;e.score=c.score;e.on_board=manual_on_board.value_or(false);
             history.note(e);
             // ==== demo start ==== a render can begin here (demo_recorded_tick notes it, and where the street objects he knocked about are). Not
-            // with pedestrians or traffic about, in a party, with a prop on the move or in his hands, or once a placed prop or a park piece moved.
-            teleport_clean=!history.header().living_world&&!history.tainted()&&!dropper_live::moved_since_load&&!dropper_live::dragging
+            // with pedestrians or traffic about, with a prop on the move or in his hands, or once a placed prop or a park piece moved.
+            const bool clean=!history.header().living_world&&!history.tainted()&&!dropper_live::moved_since_load&&!dropper_live::dragging
                 &&std::all_of(dmo_physics::bodies.begin(),dmo_physics::bodies.end(),[](const auto& b){return dmo_physics::frozen(b);});
-#if defined(SKATE3_HAS_MISSIONS)
-            teleport_clean=teleport_clean&&!(party&&party->running());
-#endif
-            demo_start_unnoted=teleport_clean;
+            teleport_clean=clean?2:0;demo_start_unnoted=clean;
         };
         // ==== session marker ==== HOST (user 2026-12-02: "the set marker when spawn in online is great but it sets it at the start of
         // every challenge too, remove it setting anndd disable both set and teleport buttons when in a challenge and clear the marker if
@@ -17201,6 +17235,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     h.set("party_play",party_play_arg);h.set("party_physics",std::to_string(party_physics_arg));h.set("party_round",std::to_string(party_round_arg));
                     h.set("party_cutscenes",viewer::host::PauseMenuHost::party_cutscenes_on()&&party_cutscenes_arg!=0?"1":"0");
                     h.set("party_plus",party_play_plus_on(mod_launcher)?"1":"0");
+                    h.set("party_barrier_break",skate_barrier_break?"1":"0");
                     h.set("party_countdown",viewer::host::PauseMenuHost::party_flag("countdown",false)?"1":"0");
                     h.set("party_press_a",viewer::host::PauseMenuHost::party_flag("press_a",true)?"1":"0");
                     h.set("party_ready_1up",viewer::host::PauseMenuHost::party_flag("ready_1up",true)?"1":"0"); // ==== Better Party Play ==== recorded with the 1-Up ready screen
@@ -17441,13 +17476,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     for(std::size_t line=0;line<4;++line)for(std::size_t k=0;k<3;++k)off=std::max(off,std::fabs(rows[line][k]-noted[line][k]));
                     if(off<1e-4f)continue; // (0.1 mm: a street object's rows change in the last bits as it comes and goes)
                     noted=rows;history.note(replay::demo::Note{demo_tick,"start_prop",demo_prop_place(id,rows,' ')});}
-                history.note(replay::demo::Note{demo_tick,"start","1"});}
+                history.note(replay::demo::Note{demo_tick,"start","2"});}
             demo_ticking=true;run();demo_ticking=false;
             round_now.hold=demo_round_tick_hold;round_now.set=demo_round_tick_set;round_now.hulls=demo_round_tick_hulls; // what it ran with
             round_now.online=online_play::Session::instance().in_game(); // (the frame's: the props' census after the tick reads the same)
             round_now.online_physics=lab.online(); // ==== online physics ==== what the tick ran with
             round_now.online_blend=graph&&graph->online_blend();
             round_now.idle_brake=graph&&graph->idle_brake();
+            round_now.object_legs=object_legs;
             round_now.options=tick_options; // ==== demo mod options ====
             round_now.rules=demo_round_tick_rules;round_now.spot=demo_spot_text();
             if(score_feed.loaded())hud_tape_rec.trick(score_feed.hud_record(),[&](std::string kind,std::string value){history.note(replay::demo::Note{demo_tick,std::move(kind),std::move(value)});}); // ==== the HUD a demo keeps ====
@@ -17457,6 +17493,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(round_now.online_physics!=demo_round_noted.online_physics)note("online_physics",round_now.online_physics?"1":"0");
                 if(round_now.online_blend!=demo_round_noted.online_blend)note("online_blend",round_now.online_blend?"1":"0");
                 if(round_now.idle_brake!=demo_round_noted.idle_brake)note("idle_brake",round_now.idle_brake?"1":"0");
+                if(round_now.object_legs!=demo_round_noted.object_legs)note("object_legs",round_now.object_legs?"1":"0");
                 if(round_now.options!=demo_round_noted.options)note("mod_options",replay::demo::mod_option::text(round_now.options)); // ==== demo mod options ====
                 if(round_now.hold!=demo_round_noted.hold)note("hold",round_now.hold?"1":"0");
                 if(round_now.bail_limit!=demo_round_noted.bail_limit)note("bail_limit",round_now.bail_limit);
@@ -17502,7 +17539,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // user that it was before seals and so could be suspicous"); make Seal::none a problem once the old demos are gone.
         std::string demo_seal_problem,demo_seal_warning;
         const auto demo_unverifiable=[&]()->const std::string&{return demo_file->header.unverifiable.empty()?demo_seal_problem:demo_file->header.unverifiable;};
-        std::optional<std::uint64_t> demo_started_at; // ==== demo start ==== a render that began at this teleport, not at the map load
+        std::optional<std::uint64_t> demo_started_at; // ==== demo start ==== a render or a check that began at this teleport, not at the map load
         bool demo_round_applied=false; // a playback has put a round's values in: they go when its rows end
         const auto demo_played_tick=[&]()->bool{
             if(!demo_file||demo_tick>=demo_file->rows.size()){
@@ -17512,13 +17549,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             while(demo_next_teleport<demo_file->teleports.size()&&demo_file->teleports[demo_next_teleport].tick<=demo_tick){
                 const auto& e=demo_file->teleports[demo_next_teleport++];
                 if(!(respawn&&wipeout&&graph&&lab.skater()))continue;
+                const auto mark=std::find_if(demo_file->notes.begin(),demo_file->notes.end(),[&](const auto& n){return n.kind=="start"&&n.tick==e.tick;}); // ==== demo start ====
+                teleport_clean=mark==demo_file->notes.end()?0:mark->value=="1"?1:2;
 #if defined(SKATE3_HAS_MISSIONS)
                 if(party&&party->running())continue; // ==== demo files v2: Party Play ==== the re-run party asks for its own teleports
 #endif
                 rsp::Candidate c{};for(unsigned col=0;col<4;++col)for(unsigned k=0;k<4;++k)c.transform[col][k]=e.transform[4*col+k];
                 c.stance=e.stance;c.offboard=e.offboard;c.score=e.score;
                 graph->request_checkpoint_stance(e.stance);respawn->reply=c;teleport_reply_pending=true;manual_on_board=e.on_board;
-                teleport_clean=std::any_of(demo_file->notes.begin(),demo_file->notes.end(),[&](const auto& n){return n.kind=="start"&&n.tick==e.tick;}); // ==== demo start ====
             }
             if(demo_next_note<demo_file->notes.size()&&demo_file->notes[demo_next_note].tick<=demo_tick){ // ==== round events ====
                 while(demo_next_note<demo_file->notes.size()&&demo_file->notes[demo_next_note].tick<=demo_tick){
@@ -17528,6 +17566,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     else if(n.kind=="online_physics")demo_round_play.online_physics=n.value=="1"; // ==== online physics ====
                     else if(n.kind=="online_blend")demo_round_play.online_blend=n.value=="1";
                     else if(n.kind=="idle_brake")demo_round_play.idle_brake=n.value=="1";
+                    else if(n.kind=="object_legs")demo_round_play.object_legs=n.value=="1";
                     else if(n.kind=="mod_options")demo_round_play.options=replay::demo::mod_option::from_text(n.value); // ==== demo mod options ====
                     else if(n.kind=="bail_limit")demo_round_play.bail_limit=n.value.empty()?"-":n.value;
                     else if(n.kind=="round_set"){const auto bar=n.value.find('|');
@@ -17545,17 +17584,24 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(graph&&(r.camera||demo_file->version<2))graph->set_camera_basis(r.camera); // v2: only a tick that read it has one (v1: every row)
             control_tick(r.push,r.steer,r.brake);camera_tick(r.push,r.steer);
             if(!demo_file->header.clip||demo_tick>=demo_file->header.clip->first)demo_options_ran|=tick_options; // ==== demo mod options ====
-            const bool compared=r.checked&&(!demo_started_at||demo_tick>=demo_file->header.clip->first); // ==== demo start ==== (what the video shows; he is still settling before)
-            if(compared)++demo_checked;
-            if(const auto h=demo_checksum();compared&&h!=r.hash&&!demo_first_difference){demo_first_difference=demo_tick;
-                if(demo_started_at)std::cout<<"DEMO render from the teleport comes out otherwise at tick "<<demo_tick<<": again from the map load\n"<<std::flush; // ==== demo start ==== (no "DEMO differs": the run that counts is the next)
-                else std::cout<<"DEMO differs from tick "<<demo_tick<<" (recorded "<<std::hex<<r.hash<<", this run "<<h<<std::dec<<")\n";
+            const bool in_clip=!demo_file->header.clip||demo_tick>=demo_file->header.clip->first; // ==== demo validate ==== the clip is what counts, not the run-up
+            const bool compared=r.checked&&(!demo_started_at||in_clip); // ==== demo start ==== (what the video shows; he is still settling before)
+            if(compared&&in_clip)++demo_checked;
+            if(const auto h=demo_checksum();compared&&h!=r.hash&&!demo_first_difference&&(in_clip||!demo_run_up_difference)){
+                const bool first=!demo_run_up_difference;(in_clip?demo_first_difference:demo_run_up_difference)=demo_tick;
+                if(demo_started_at)std::cout<<"DEMO from the teleport comes out otherwise at tick "<<demo_tick<<": again from the map load\n"<<std::flush; // ==== demo start ==== (no "DEMO differs": the run that counts is the next)
+                else std::cout<<"DEMO differs from tick "<<demo_tick<<" (recorded "<<std::hex<<r.hash<<", this run "<<h<<std::dec<<")"<<(in_clip?"":", before the clip")<<'\n';
                 if(demo_started_at)g_demo_from_load=g_demo_again=true;
-                else if(!demo_options_kept&&demo_unverifiable().empty()){ // ==== demo mod options ==== an older file: again with the ones whose rule decided something in the last 10 s?
+                else if(first&&!demo_options_kept&&demo_unverifiable().empty()){ // ==== demo mod options ==== an older file: again with the ones whose rule decided something in the last 10 s?
                     unsigned acted=0;for(const auto& [option,tick]:demo_option_acted)if(tick+600>demo_tick)acted|=option;
                     g_demo_again=g_demo_option_search.again(demo_tick,acted);
                     if(g_demo_again){const auto with=replay::demo::mod_option::with_text(g_demo_option_search.options());g_demo_notice_next="Playing demo"+with;
                         std::cout<<"DEMO plays again from its start"<<with<<" (an older file: it does not say what was on)"<<std::endl;}}}
+            if(demo_verify&&score_feed.loaded()&&!demo_first_difference&&demo_score.problem().empty()){ // ==== demo score ====
+                demo_score.tick(demo_file->notes,demo_tick,in_clip,score_feed.hud_record());
+                if(!demo_score.problem().empty()){
+                    std::cout<<"DEMO "<<(demo_started_at?"from the teleport comes out otherwise":"score differs")<<" at tick "<<demo_score.problem_tick()<<": "<<(demo_started_at?"again from the map load":demo_score.problem())<<'\n'<<std::flush;
+                    if(demo_started_at)g_demo_from_load=g_demo_again=true;}}
             demo_dump(demo_tick);++demo_tick;
             demo_props_after();
             return true;
@@ -17579,17 +17625,20 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             return h;
         };
         const auto demo_report=[&]{
-            const auto n=demo_file->rows.size();
-            if(demo_started_at&&!demo_first_difference){ // ==== demo start ==== (a render, not a check of the run)
+            const auto n=demo_file->rows.size();const auto& clip=demo_file->header.clip;
+            if(demo_started_at&&!demo_first_difference&&!demo_verify){ // ==== demo start ==== (a render, not a check of the run)
                 std::cout<<"DEMO RENDERED from the teleport at tick "<<*demo_started_at<<": "<<demo_checked<<" checksums compared, all as recorded\n"<<std::flush;return;}
             if(!demo_unverifiable().empty())std::cout<<"DEMO NOT VERIFIABLE: "<<demo_unverifiable()<<(demo_file->header.unverifiable.empty()?"":" (a re-run from the load cannot repeat it)")<<'\n';
             const auto with=replay::demo::mod_option::with_text(demo_options_ran); // ==== demo mod options ==== a run that had them on is not a plain one
             if(demo_first_difference)std::cout<<"DEMO NOT VERIFIED: this run differs from the recording from tick "<<*demo_first_difference<<" of "<<n<<" ("
                 <<replay::demo::length_text(*demo_first_difference)<<" in)"<<with<<"\n";
-            else if(demo_unverifiable().empty())std::cout<<"DEMO VERIFIED: all "<<n<<" ticks ("<<replay::demo::length_text(n)<<") reproduce the recording bit for bit ("
-                <<demo_checked<<" checksums compared"<<(demo_file->header.clip?", the clip "+replay::demo::length_text(demo_file->header.clip->second-demo_file->header.clip->first)+" from "
-                +replay::demo::length_text(demo_file->header.clip->first)+" in":std::string())<<")"<<with
+            else if(!demo_score.problem().empty())std::cout<<"DEMO NOT VERIFIED: the skating is as recorded, the score is not: "<<demo_score.problem()<<" (tick "<<demo_score.problem_tick()<<" of "<<n<<", "
+                <<replay::demo::length_text(demo_score.problem_tick())<<" in)"<<with<<"\n"; // ==== demo score ====
+            else if(demo_unverifiable().empty())std::cout<<"DEMO VERIFIED: "<<(clip?"the run, ticks "+std::to_string(clip->first)+" to "+std::to_string(clip->second)+" ("+replay::demo::length_text(clip->second-clip->first)+"), reproduces"
+                    :"all "+std::to_string(n)+" ticks ("+replay::demo::length_text(n)+") reproduce")<<" the recording bit for bit ("
+                <<demo_checked<<" checksums compared"<<(demo_started_at?", played from the teleport at tick "+std::to_string(*demo_started_at):std::string())<<")"<<(demo_verify&&score_feed.loaded()?demo_score.verdict():std::string())<<with
                 <<(demo_seal_warning.empty()?", sealed by official build "+demo_file->header.build:"; NOT SEALED: "+demo_seal_warning)<<"\n";
+            if(demo_run_up_difference)std::cout<<"DEMO note: the part before the clip played differently from tick "<<*demo_run_up_difference<<" (it does not count)\n";
             if(!demo_file->complete)std::cout<<"DEMO note: the file has no end line (the recording was cut short)\n";
             if(demo_file->header.living_world)std::cout<<"DEMO note: recorded with the living world on; pedestrians and traffic are not replayed\n";
             if(!demo_file->teleports.empty())std::cout<<"DEMO note: "<<demo_file->teleports.size()<<" teleport(s) asked for from outside the simulation (marker / menu / camera)\n";
@@ -17621,9 +17670,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 <<" (the ticks before it run unseen)\n";
             std::cout<<"DEMO play "<<demo_play_path->string()<<": "<<demo_file->rows.size()<<" ticks ("<<replay::demo::length_text(demo_file->rows.size())<<"), build "
                      <<demo_file->header.build<<", map "<<demo_file->header.map<<", "<<demo_file->header.physics<<", "<<demo_file->teleports.size()<<" teleport(s)\n";
-            if(const auto start=replay::demo::clean_start(*demo_file);!std::exchange(g_demo_from_load,false)&&demo_render&&start){ // ==== demo start ====
+            if(const auto start=replay::demo::clean_start(*demo_file);!std::exchange(g_demo_from_load,false)&&demo_short&&start){ // ==== demo start ====
                 demo_started_at=start;demo_tick=*start-replay::demo::start_warm;presentation_ticks=static_cast<std::uint32_t>(demo_tick);
-                std::cout<<"DEMO render begins at the teleport at tick "<<*start<<", "<<replay::demo::length_text(demo_file->header.clip->first-*start)<<" before the clip (the run-up is "
+                std::cout<<"DEMO "<<(demo_verify?"check":"render")<<" begins at the teleport at tick "<<*start<<", "<<replay::demo::length_text(demo_file->header.clip->first-*start)<<" before the clip (the run-up is "
                          <<replay::demo::length_text(demo_file->header.clip->first)<<")\n";}
             demo_notice_text=tas_run_arg?std::string():g_demo_notice_next.empty()?std::string("Playing demo"):std::exchange(g_demo_notice_next,std::string()); // (a render's result first)
         }else if(demo_record_path){
@@ -17822,10 +17871,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ==== PB Leaderboard ==== Auto Save PB Demos (the mod page's switch; user, 2026-12-11: "maybe a setting to auto demo a pb would be
         // cool"): a run that is its session's new PB saves itself as a demo once it ends (after pb_frame, save_clip: the clip is the run's
         // ticks, named "<game> PB <score>"; the run gets it as an F10 demo would).
-        struct PbAutoDemo{std::uint64_t from=0,to=0;std::string name;}; // [from, to): `to` may be ahead (pb_rollaway_ticks)
+        struct PbAutoDemo{std::uint64_t from=0,end=0,to=0;std::string name;}; // [from, to), the run's end in it: `to` may be ahead (pb_rollaway_ticks)
         // (user 2026-12-19: "make skate 2/ smokey demos extend demo into the 2s so you can see the rollaway") a run in a Skate 2 world, or a
         // challenge pack's (Smokey's Challenges: cc_ games), ends on its landing: its PB demo goes on 2 s (120 ticks) past the run's end
-        const auto pb_rollaway_ticks=[](const std::string& key,const std::string& map)->std::uint64_t{
+        // (user 2026-12-26: "do the same for 1up") a 1-Up's run ends at its timer, the script waits 3 s before the next (1 s after a failed online run)
+        const auto pb_rollaway_ticks=[](const std::string& key,const std::string& map,const std::string& type)->std::uint64_t{
+            if(type=="1-Up")return 120;
             const auto stem=std::filesystem::path(map).stem().string();
             return (key.find("|cc_")!=std::string::npos&&key.find("|cc_skateit_")==std::string::npos)||assets::is_skate2_world(stem)||assets::find_skate2_dlc_world(stem)?120:0;}; // (Skate It's score attacks have Skate 3's 2 s after the timer: no tail)
         std::optional<PbAutoDemo> pb_auto_demo;
@@ -17854,7 +17905,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                      <<", place "<<place<<" of "<<book.ranked(s.key).size()<<(saved?"":" (the book could not be written)")<<'\n';
             // a new PB with no demo yet (none saved over it): its own, when the run's ticks are this scene's history (at most five minutes)
             if(place==1&&book.run(run).demo.empty()&&history.on()&&to>from&&to-from<=5*60*60&&viewer::pb::setting("auto_demo",true)){
-                pb_auto_demo=PbAutoDemo{from,to+pb_rollaway_ticks(s.key,s.map),viewer::pb::demo_name(s,book.run(run))};
+                pb_auto_demo=PbAutoDemo{from,to,to+pb_rollaway_ticks(s.key,s.map,s.type),viewer::pb::demo_name(s,book.run(run))};
                 std::cout<<"PB_LEADERBOARD auto demo asked: "<<pb_auto_demo->name<<" (ticks "<<from<<" to "<<to<<")\n";}};
         // The script's state, once a frame (a turn's end state lasts seconds): a run's start and end, its score. `player`: the player whose
         // run starts now (-1: not one of this game's: another online player's).
@@ -17927,7 +17978,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 ++pb_watch.game_runs;
                 if(pb_trace)std::cout<<"PB_LEADERBOARD score from "<<from_what<<'\n';
                 pb_record(viewer::pb::Session{session,title,type,options.map.filename().string(),mode,kind},name_of_player,
-                          kind==viewer::pb::Kind::points?static_cast<std::int64_t>(std::llround(*score)):0,kind==viewer::pb::Kind::points?0.0:*score,pb_watch.from,history.ticks(),pb_watch.at);
+                          kind==viewer::pb::Kind::points?static_cast<std::int64_t>(*score):0, // cut, as the game's score bar and board (19,365.85 is 19,365)
+                          kind==viewer::pb::Kind::points?0.0:*score,pb_watch.from,history.ticks(),pb_watch.at);
             };
             if(party&&party->running()){const int p=party->shown();watch("party",*party,p,p>=0?party->player_name(p):std::string(),party->better?party->round_choice:0);}
             else if(online_host&&online_host->running()){auto& s=online_play::Session::instance();watch("online",*online_host,online_host->local_turn()?online_host->local():-1,s.nickname(),0);}
@@ -18039,8 +18091,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             { // test hook (hidden runs): SKATE3_TEST_PB_DEMO=<presented frame> asks Auto Save PB Demos for the last two seconds there
                 static const std::uint64_t test_at=[]{char* e=nullptr;std::size_t n=0;std::uint64_t v=0;if(_dupenv_s(&e,&n,"SKATE3_TEST_PB_DEMO")==0&&e)v=std::strtoull(e,nullptr,10);std::free(e);return v;}();
                 if(test_at&&viewer.presented_frames()==test_at&&history.ticks()>120)
-                    pb_auto_demo=PbAutoDemo{history.ticks()-120,history.ticks()+pb_rollaway_ticks("party|test",options.map.filename().string()),"Test PB"};}
+                    pb_auto_demo=PbAutoDemo{history.ticks()-120,history.ticks(),history.ticks()+pb_rollaway_ticks("party|test",options.map.filename().string(),""),"Test PB"};}
             // a PB demo whose end is still ahead (its rollaway tail) waits for those ticks; history gone back before it: what there is
+            if(pb_auto_demo)pb_auto_demo->to=history.until_teleport(pb_auto_demo->end,pb_auto_demo->to); // (the next run's spot is not the rollaway)
             const bool pb_demo_waits=pb_auto_demo&&history.on()&&history.ticks()>=pb_auto_demo->from&&history.ticks()<pb_auto_demo->to;
             if(auto a=pb_demo_waits?std::optional<PbAutoDemo>{}:std::exchange(pb_auto_demo,std::nullopt);a&&!demo_file&&!tas_run){
                 a->to=std::min(a->to,history.ticks());
@@ -18122,6 +18175,13 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ==== demo render ==== each presented frame's image goes into the video while the demo's ticks run. The viewer draws a
         // frame at the top of the loop from what the pass before set up: render_take says whether that frame belongs to the demo.
         std::unique_ptr<replay::video::Writer> render_video;bool render_take=false,render_failed=false,render_finish=false;
+        // ==== render layers ==== the masks' videos (the skater's, the HUD's): as long as `render_video`, without sound
+        std::array<std::unique_ptr<replay::video::Writer>,2> render_masks;
+        const bool render_layered=demo_render&&demo_file&&replay::demo::one_layer(render_show);
+        const std::array<std::filesystem::path,2> render_mask_files=render_layered?std::array<std::filesystem::path,2>{replay::demo::mask_path(*render_out,render_show,"skater"),
+            replay::demo::mask_path(*render_out,render_show,"hud")}:std::array<std::filesystem::path,2>{};
+        const auto render_masks_gone=[&]{for(std::size_t i=0;i<render_masks.size();++i)if(render_masks[i]){render_masks[i]->abandon();render_masks[i].reset();
+            std::error_code e;skate3::io::remove(render_mask_files[i],e);}}; // (a finished one too: a mask is no use without its video)
         // ==== demo render ==== (2026-12-07, user: "rendering a clip doesnt do the lods based on the camera position in renders instead of
         // player positiopn") the editor's camera that drew this frame of a render and the recorded skater's hips: the world's detail (the
         // Pres cells, the proxy world, Skate 1's tiles) and its textures stream around both, as in the Replay Editor (editor_host.hpp), not
@@ -18141,18 +18201,23 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         bool render_paced=false;std::uint64_t render_sound_owed=0;std::vector<std::int16_t> render_pcm;
         std::optional<viewer::audio::ReplaySoundTrack> render_sound_track; // ==== replay sound ==== --render-sound
         if(demo_render&&g_render_sound)render_sound_track.emplace(static_cast<std::size_t>((render_expected/std::max(render_fps,1u)+10)*replay::video::sound_rate));
+        float render_loudest=0.f; // the louder slider of what is heard counts as 100 % in the video, so effects and music keep their balance; it only grows (no jump as a song ends)
+        const auto render_sound_write=[&]{ // the mixed samples into the file (--render-sound's track keeps them as the slider had them)
+            if(render_pcm.empty())return;
+            if(render_sound_track)render_sound_track->append(render_pcm.data(),render_pcm.size()/2);
+            if(menu){const auto& gs=menu->game_settings();render_loudest=std::max({render_loudest,gs.sfx_volume,music_system&&music_system->heard()?gs.music_volume:0.f});
+                viewer::audio::full_volume(render_pcm,render_loudest);}
+            render_video->sound(render_pcm.data(),render_pcm.size()/2);};
         const auto render_sound_take=[&]{
             if(!render_paced||!render_sound_owed||!render_video||render_failed)return;
             try{render_pcm.clear();viewer::audio::AudioOut::get().advance(static_cast<std::size_t>(std::exchange(render_sound_owed,0)),render_pcm);
-                if(!render_pcm.empty())render_video->sound(render_pcm.data(),render_pcm.size()/2);
-                if(render_sound_track)render_sound_track->append(render_pcm.data(),render_pcm.size()/2);}
+                render_sound_write();}
             catch(const std::exception& e){render_failed=true;render_problem=e.what();}};
         const auto render_sound_end=[&](bool keep){ // ==== demo render ==== the sound's tail (the producers' queues, the game held) into the file, or dropped
             if(keep)render_sound_take();
             if(!std::exchange(render_paced,false))return;
             render_pcm.clear();viewer::audio::AudioOut::get().end_paced(keep?&render_pcm:nullptr);
-            if(keep&&render_video&&!render_pcm.empty())render_video->sound(render_pcm.data(),render_pcm.size()/2);
-            if(keep&&render_sound_track)render_sound_track->append(render_pcm.data(),render_pcm.size()/2);};
+            if(keep&&render_video)render_sound_write();};
         // test aid: SKATE3_CAPTURE_VIDEO=<file.mp4> puts what this run draws into a video (the demo render's offline mode and writer:
         // a fixed 1/30 s a frame, so the video plays at game speed however slowly a hidden run draws; no sound). A later scene of the
         // same process (a map travel) writes <file>-2.mp4, -3 ...
@@ -18178,6 +18243,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         }
         // ==== replay studio ==== Render Video's quality: the renders of a frame (supersampled, motion blur's exposures) into one video frame
         replay::studio::FrameBlender render_blender(g_render_supersample,g_render_blur);
+        std::array<replay::studio::FrameBlender,2> mask_blenders{render_blender,render_blender}; // ==== render layers ====
         if(demo_render&&demo_file){
             demo_notice_text.clear(); // no "Playing demo" over the video
             if(menu)menu->rendering_video=true; // ==== demo render ==== no FPS counter, no now-playing card in the video
@@ -18205,7 +18271,22 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // (measured: +21 ms at 60 frames a second, +7 at 240).
                     if(render_paced)render_sound_owed+=render_frames*replay::video::sound_rate/render_fps-(render_frames-1)*replay::video::sound_rate/render_fps;
                 }catch(const std::exception& e){render_failed=true;render_problem=e.what();}
-            },render_no_hud&&g_render_controller==replay::ControllerSkin::off); // (no HUD but a controller: the UI layer holds the controller only)
+            },render_no_hud&&g_render_controller==replay::ControllerSkin::off, // (no HUD but a controller: the UI layer holds the controller only)
+            render_show==replay::demo::RenderShow::world?render::Layer::world:render_show==replay::demo::RenderShow::skater?render::Layer::skater
+                :render_show==replay::demo::RenderShow::hud?render::Layer::hud:render::Layer::all,
+            [&](const render::Capture& skater_mask,const render::Capture& hud_mask){ // ==== render layers ==== the same frame's masks, after its picture
+                const std::array<const render::Capture*,2> raw{&skater_mask,&hud_mask};
+                if(!render_take||render_failed){for(auto& b:mask_blenders)b.reset();return;}
+                try{for(std::size_t i=0;i<raw.size();++i){
+                    auto& b=mask_blenders[i];
+                    if(!b.add(raw[i]->rgba.data(),raw[i]->width,raw[i]->height))continue;
+                    if(!render_masks[i]){
+                        replay::video::Settings vs;vs.file=render_mask_files[i];vs.width=b.width();vs.height=b.height();vs.fps=render_fps;vs.quality=100;vs.encoder=render_encoder; // (flat pictures: clean edges cost little)
+                        render_masks[i]=std::make_unique<replay::video::Writer>(vs);
+                        std::cout<<"DEMO render mask: "<<skate3::io::name_text(render_mask_files[i])<<", "<<render_masks[i]->encoder()<<'\n';}
+                    render_masks[i]->frame(b.frame().data(),b.width(),b.height());}
+                }catch(const std::exception& e){render_failed=true;render_problem=std::string("the mask: ")+e.what();}
+            });
         }
         // ==== demo render ==== a render started in the Replay Editor: a black screen with its progress in place of the game's window
         std::unique_ptr<replay::demo::RenderCover> render_cover;bool render_cancelled=false,demo_render_requested=false;
@@ -18241,14 +18322,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // what it found while this game goes on; Render Video draws the video there while this game waits as it is, behind a black
         // screen with the copy's progress, and is back exactly where it was when the copy ends
         std::optional<HeadlessGame> validate_job;std::string validate_verdict;std::filesystem::path validate_file;
-        struct RenderJob{std::vector<std::string> arguments;std::filesystem::path video,take_file;std::uint64_t frames=0;std::filesystem::path blend;}; // blend: Export to Blender's folder
+        struct RenderJob{std::vector<std::string> arguments;std::filesystem::path video,take_file;std::uint64_t frames=0;std::filesystem::path blend;std::vector<std::filesystem::path> masks;}; // blend: Export to Blender's folder; masks: ==== render layers ====
         std::optional<RenderJob> render_job;
         const auto headless_arguments=[&](std::vector<std::string> extra){ // this game's viewer arguments without a run's or a test's, then `extra`
             std::vector<std::string> a(argv,argv+argc);
             for(std::size_t i=3;i<a.size();){const auto& x=a[i];
                 const bool value=x=="--demo-play"||x=="--demo-verify"||x=="--demo-record"||x=="--demo-start-at"||x=="--demo-buffer-at"||x=="--render"||x=="--fps"
                                  ||x=="--output"||x=="--quality"||x=="--bitrate"||x=="--encoder"||x=="--render-trim"||x=="--render-take"||x=="--render-controller"||x=="--audio-out"||x=="--frames"
-                                 ||x=="--render-edit"||x=="--render-fx-dir"||x=="--render-supersample"||x=="--render-motion-blur"||x=="--export-blend"
+                                 ||x=="--render-edit"||x=="--render-fx-dir"||x=="--render-supersample"||x=="--render-motion-blur"||x=="--export-blend"||x=="--render-layer"
                                  ||x=="--menu-input"||x=="--menu-open"||x=="--menu-screen"||x=="--script-input"||x=="--screenshot";
                 const bool flag=x=="--render-in-game"||x=="--no-hud"||x=="--no-sound"||x=="--startup-sequence"||x=="--hidden"||x=="--mute-audio"||x=="--demo-child"
                                 ||x=="--script-realtime"||x=="--script-live"||x=="--replay-trace"||x=="--render-fisheye-border-off";
@@ -18316,7 +18397,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         g_render_video_asked=[&]{ // the export settings' Render row: the video drawn by a headless copy (the frame loop runs it)
             if(!editor_demo_file||!menu||!menu->replay_active()||!menu->replay_editor().screen){std::cout<<"DEMO render asked outside a demo's editor: nothing to render\n";return;}
             if(auto problem=demo_physics_problem(*editor_demo_file);!problem.empty()){g_studio_render.reset();editor_messages.push_back("This demo cannot be rendered here. "+problem);return;} // ==== skate 1 / 2 physics ====
-            const auto& c=g_render_choice;auto take=menu->replay_editor().screen->take();const bool to_blend=g_render_to_blend;
+            auto c=g_render_choice;auto take=menu->replay_editor().screen->take();const bool to_blend=g_render_to_blend;
+            if(to_blend&&replay::demo::one_layer(c.show))c.show=replay::demo::RenderShow::everything; // ==== render layers ==== (the scene's video is the whole picture)
             const std::uint64_t first=editor_demo_clip?editor_demo_clip->first:0,last=editor_demo_clip?editor_demo_clip->second:editor_demo_rows,len=last>first?last-first:1;
             const auto at=[&](double p){return first+static_cast<std::uint64_t>(std::llround(std::clamp(p,0.0,1.0)*static_cast<double>(len)));};
             std::uint64_t from=at(g_render_test_trim?g_render_test_trim->first:take.start_head),to=at(g_render_test_trim?g_render_test_trim->second:take.end_head);if(to<=from+1){from=first;to=last;}
@@ -18359,7 +18441,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(plan.supersample>1||plan.msaa!=0||q.anisotropy>=16||q.blur_samples>=2)
                     std::cout<<"DEMO render quality: "<<plan.supersample<<"x supersampling, MSAA "<<(plan.msaa?std::to_string(plan.msaa):std::string("the game's"))
                              <<", texture filtering "<<(q.anisotropy>=16?16:8)<<"x, motion blur "<<(q.blur_samples>=2?std::to_string(q.blur_samples)+" exposures in "+std::to_string(static_cast<int>(std::lround(q.shutter)))+" degrees":std::string("off"))<<'\n';}
-            if(!c.hud)extra.push_back("--no-hud");
+            if(c.show==replay::demo::RenderShow::no_hud)extra.push_back("--no-hud");
+            std::vector<std::filesystem::path> masks; // ==== render layers ====
+            if(replay::demo::one_layer(c.show)){extra.push_back("--render-layer");extra.push_back(replay::demo::layer_name(c.show));
+                for(const char* of:{"skater","hud"})masks.push_back(replay::demo::mask_path(video,c.show,of));}
             if(!menu->replay_editor().fisheye_border)extra.push_back("--render-fisheye-border-off");
             if(menu->replay_editor().other_fisheye)extra.push_back("--render-other-fisheye");
             if(!c.sound)extra.push_back("--no-sound");
@@ -18368,10 +18453,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(to_blend){extra.push_back("--export-blend");extra.push_back(blend.string());}
             if(const auto skin=menu->controller_skin();skin!=replay::ControllerSkin::off){extra.push_back("--render-controller");extra.push_back(skin==replay::ControllerSkin::xbox?"xbox":"ps");}
             render_job=RenderJob{headless_arguments(std::move(extra)),video,take_file,
-                                 studio_edit?static_cast<std::uint64_t>(std::llround(replay::studio::play_length(*studio_edit)*c.fps)):(to-from)*c.fps/60,blend};
+                                 studio_edit?static_cast<std::uint64_t>(std::llround(replay::studio::play_length(*studio_edit)*c.fps)):(to-from)*c.fps/60,blend,masks};
             if(to_blend)std::cout<<"DEMO export to Blender asked in the editor: the scene into "<<blend.string()<<'\n';
             if(studio_edit)std::cout<<"DEMO render of the Advanced Editor's edit: "<<studio_edit->camera.size()<<" camera key(s), plays "<<replay::studio::play_length(*studio_edit)<<" s\n";
-            std::cout<<"DEMO render asked in the editor: "<<c.width<<'x'<<c.height<<" at "<<c.fps<<" fps, quality "<<c.quality<<", HUD "<<(c.hud?"on":"off")<<", sound "<<(c.sound?"on":"off")
+            std::cout<<"DEMO render asked in the editor: "<<c.width<<'x'<<c.height<<" at "<<c.fps<<" fps, quality "<<c.quality<<", shows "<<replay::demo::render_show_names[static_cast<std::size_t>(c.show)]<<", sound "<<(c.sound?"on":"off")
                      <<", ticks "<<from<<" to "<<to<<" (trim "<<take.start_head<<" .. "<<take.end_head<<"), "<<take.camera.count()<<" camera clip(s), into "<<video.string()<<std::endl;
         };
         bool demo_load_requested=false;std::vector<std::filesystem::path> demo_listed;
@@ -18521,7 +18606,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 g_demo_load_request=file;demo_load_requested=true; // the frame loop ends here; the main loop plays it (the game loads again)
                 std::cout<<"DEMO load asked in the editor (re-run): "<<file.string()<<std::endl;return {};};
             menu->replay_editor().export_sound=[&](double from,double to,std::int16_t* lr,std::size_t frames){ // ==== replay sound ==== Quick Export
-                return viewer::audio::ReplaySound::get().between(from,to,std::clamp(menu->game_settings().sfx_volume,0.f,1.f),lr,frames);};
+                return viewer::audio::ReplaySound::get().between(from,to,menu->game_settings().sfx_volume>0.f?1.f:0.f,lr,frames);}; // (full volume, as render_sound_write)
             menu->replay_editor().sound_pending=[&]{return replay_sound_wanted;}; // ==== quick export ==== (the regular editor's)
             // the ride as a demo clip in `file`: the demo the editor shows, else this run's history over the recording's ticks (with the
             // recorded frames as its track, so the clip opens in an editor at once)
@@ -18609,12 +18694,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(!problem.empty())return "The replay was not saved: "+problem;
                     std::cout<<"REPLAY saved replay "<<file.string()<<'\n';
                     replay_saved=file;model.saved_replay=file.stem().string(); // ==== replay names ==== Name Replay opens on it
-                    return "Saved "+file.stem().string()+". Load Replay (this menu) opens it, and so does Ctrl+O in the Advanced Editor.";};
+                    return "Saved "+file.stem().string()+". Load... (this menu) opens it, and so does Ctrl+O in the Advanced Editor.";};
                 // ==== replay names ==== (user 2026-12-19: "being able to name replays like you can demos") the name typed in Name Replay, checked
                 // as a demo's (Rename Demo): the saved file renamed; its line names the file as it is now
                 model.rename_replay=[&](const std::string& typed)->std::string{
                     const auto file=replay_saved;
-                    const auto saved=[](const std::filesystem::path& f){return "Saved "+f.stem().string()+". Load Replay (this menu) opens it, and so does Ctrl+O in the Advanced Editor.";};
+                    const auto saved=[](const std::filesystem::path& f){return "Saved "+f.stem().string()+". Load... (this menu) opens it, and so does Ctrl+O in the Advanced Editor.";};
                     std::string why;
                     const auto name=replay::demo::History::clean_name(typed,&why);
                     if(!name){std::cout<<"REPLAY rename refused ("<<why<<"): \""<<typed<<"\"\n";return "Name not changed: "+why+". "+saved(file);}
@@ -18673,6 +18758,17 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     return {};};
             }
         }
+        // ==== right picture ==== (user 2026-12-25: "everything looks wrong, like there isn't any texture, any shadows when you launch the game, so you
+        // have to wait for that second ... it visually isn't appealing to look at") the map would show without its own shaders: the loading screen
+        // stays, with "Compiling shaders" and its bar, until they are in. At most 45 s after the load began (a PC that needs longer
+        // plays on the simpler picture, as before), 25 s in an online game (its connection says "loading" for 30: online/src/client.cpp).
+        if(preloader&&options.loading_tick&&!demo_render&&viewer.map_picture_plain()){
+            const auto held=std::chrono::steady_clock::now();
+            const auto until=run_load_began+std::chrono::seconds(online_play::Session::instance().in_game()?25:45);
+            while(viewer.map_picture_plain()&&std::chrono::steady_clock::now()<until)options.loading_tick();
+            std::cout<<"LOADING held for the map's shaders ms="<<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-held).count()
+                     <<(viewer.map_picture_plain()?" (not in yet: the simpler picture meanwhile)":"")<<'\n';
+        }
         auto previous = std::chrono::steady_clock::now();
         if(preloader){loading_host->report_loading();preloader.reset();loading_host=nullptr;}
         if(showed_loading&&menu&&menu->has_loading_screen()&&!demo_render){menu->begin_loading_outro();menu->frame(viewer,0,0.0);} // (a render: the run-up is a few frames long, the screen was still going when its clip began)
@@ -18711,8 +18807,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             for(;;){
                 read();
                 if(WaitForSingleObject(copy.process,0)!=WAIT_TIMEOUT)break;
-                XINPUT_STATE cancel_pad{};
-                const bool pad_cancel=XInputGetState(0,&cancel_pad)==ERROR_SUCCESS&&(cancel_pad.Gamepad.wButtons&(XINPUT_GAMEPAD_B|XINPUT_GAMEPAD_BACK))!=0;
+                XINPUT_STATE cancel_pad{};DWORD front=0;GetWindowThreadProcessId(GetForegroundWindow(),&front); // (B in another game cancels nothing here)
+                const bool pad_cancel=front==GetCurrentProcessId()&&XInputGetState(0,&cancel_pad)==ERROR_SUCCESS&&(cancel_pad.Gamepad.wButtons&(XINPUT_GAMEPAD_B|XINPUT_GAMEPAD_BACK))!=0;
                 if(!cancel_sent&&(pad_cancel||(cover&&cover->cancelled())||(test_cancel&&test_cancel()))){
                     cancel_sent=true;cancel_at=std::chrono::steady_clock::now();std::cout<<"DEMO headless copy: cancel asked\n";
                     if(kill)TerminateProcess(copy.process,1);
@@ -18734,7 +18830,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             cover.reset();
             previous=std::chrono::steady_clock::now(); // no catch-up for the time it waited
             return cancel_sent;};
-        viewer.set_gpu_limit(gpu_limit); // ==== gpu load ==== config.ini gpu_limit (100 = none)
+        viewer.set_gpu_limit(gpu_limit_on?gpu_limit:100.f); // ==== gpu load ==== config.ini gpu_limit (100 = none)
 #if defined(SKATE3_HAS_SKATER_DRIVES)
         // HOST skinning: the skater's skin pose at `pose_alpha` between the last two ticks (M = P_live x inverse(physics frame) x
         // inverse(RIG bind)); needs lab.skater() and character_part. Scene level (not in the frame's drawing) so a TAS run can take each
@@ -19001,6 +19097,20 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 }else background_next={};
             }
             update_replay_sound(); // ==== replay sound ====
+            { // ==== video settings ==== "keep this picture?" after a new Fullscreen / Resolution / Resolution Scale, and the rows again when one of
+              // them changed by itself (the way back, Alt+Enter, a window dragged to another size)
+                static auto video_clock=std::chrono::steady_clock::now();
+                const auto video_now=std::chrono::steady_clock::now();
+                if(video_confirm->tick(std::chrono::duration<double>(video_now-video_clock).count())){
+                    const auto answer=[asked=std::weak_ptr(video_confirm)](bool keep){if(const auto c=asked.lock())c->answer(keep);std::cout<<"VIDEO the new picture "<<(keep?"kept":"not kept: back to the last one")<<'\n';};
+                    menu->show_park_popup("#Keep this picture? It goes back by itself in "+std::to_string(static_cast<int>(video_settings::Confirm::back_after))+" seconds.",
+                        {"ID_COMMON_NO","ID_COMMON_YES"},0,[answer](int i){answer(i==1);},"#Video Settings",
+                        assets::PopupWait{true,[answer]{answer(false);},video_settings::Confirm::back_after*1000.0,[fe=menu.get()]{fe->input(assets::FeInput::back);}});}
+                video_clock=video_now;
+                const auto video_shown=std::tuple(viewer.output_size(),win32&&win32->borderless(),g_session_resolution,g_session_resolution_scale);
+                static auto video_shown_last=video_shown;
+                if(video_shown!=video_shown_last){video_shown_last=video_shown;++assets::host_settings().values_revision;}
+            }
             if(render_job&&menu){ // ==== demo render ==== the headless copy draws the video; this game waits as it is, behind the black screen
                 auto job=std::move(*render_job);render_job.reset();
                 menu->close_render_settings();
@@ -19025,14 +19135,15 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     DWORD code=0;GetExitCodeProcess(copy->process,&code);close_headless(*copy);
                     std::error_code remove_error;
                     if(cancel_sent&&!done){ // a copy that did not get to clean up: nothing of the video is kept
-                        skate3::io::remove(job.video,remove_error);
-                        for(const char* part:{".part-video",".part-sound.wav",".log"}){auto f=job.video;f+=part;skate3::io::remove(f,remove_error);}
+                        auto files=job.masks;files.push_back(job.video);
+                        for(const auto& file:files){skate3::io::remove(file,remove_error);
+                            for(const char* part:{".part-video",".part-sound.wav",".log"}){auto f=file;f+=part;skate3::io::remove(f,remove_error);}}
                         if(!job.blend.empty())skate3::io::remove_all(job.blend,remove_error);
                         editor_messages.push_back(job.blend.empty()?"Render cancelled: nothing was kept":"Export cancelled: nothing was kept");}
                     else if(!job.blend.empty()&&done) // ==== blend export ==== the scene's own outcome (the video is kept either way)
                         editor_messages.push_back(blend_done?"Blender scene saved: "+job.blend.filename().string()+".blend (in "+job.blend.parent_path().filename().string()+"\\"+job.blend.filename().string()+")"
                                                             :"Video saved, but the Blender scene could not be made"+(blend_failure.empty()?std::string():": "+blend_failure));
-                    else if(done&&code==0)editor_messages.push_back("Video saved: "+job.video.filename().string()+" (in "+job.video.parent_path().filename().string()+")");
+                    else if(done&&code==0)editor_messages.push_back("Video saved: "+job.video.filename().string()+" (in "+job.video.parent_path().filename().string()+")"+(job.masks.empty()?"":", with a skater mask and a HUD mask"));
                     else editor_messages.push_back("The video could not be written"+(failure.empty()?std::string():": "+failure));
                     skate3::io::remove(job.take_file,remove_error);
                     std::cout<<"DEMO render "<<(cancel_sent&&!done?"cancelled":done&&code==0?"finished":"failed")<<" in the headless copy (exit "<<code<<", "<<drawn<<" of "<<expected<<" frames)"<<std::endl;
@@ -19043,7 +19154,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 const bool cancelled=wait_covered(*validate_job,L"Checking the demo",true,[&](const std::string& line){
                         if(line.rfind("DEMO plays again",0)==0)again=true;
                         unsigned long long tick=0,n=0;
-                        if(const auto k=line.find("(tick ");line.rfind("DEMO verifying",0)==0&&k!=std::string::npos&&sscanf_s(line.c_str()+k,"(tick %llu of %llu",&tick,&n)==2){checked=tick;ticks=n;}
+                        if(const auto k=line.find("(tick ");(line.rfind("DEMO verifying",0)==0||line.rfind("DEMO running up",0)==0)&&k!=std::string::npos&&sscanf_s(line.c_str()+k,"(tick %llu of %llu",&tick,&n)==2){checked=tick;ticks=n;}
                         if(line.rfind("DEMO VERIFIED",0)==0||line.rfind("DEMO NOT VERIFIED",0)==0||line.rfind("DEMO NOT VERIFIABLE",0)==0){
                             std::cout<<"VALIDATE| "<<line<<'\n';
                             if(line.rfind("DEMO VERIFIED",0)==0)validate_verdict="Verified: "+validate_file.stem().string()+" plays back exactly as it was recorded"+line.substr(std::min<std::size_t>(line.size(),13));
@@ -19061,6 +19172,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(g_demo_child)std::cout<<"DEMO finishing"<<(render_video->has_sound()?" with sound":"")<<'\n'; // ==== render log ====
                     render_sound_end(true);
                     const bool sound=render_video->has_sound();const std::uint64_t sound_frames=render_video->sound_frames();
+                    for(const auto& m:render_masks)if(m)m->close(); // ==== render layers ==== (first: a mask that fails takes the video with it)
                     render_video->close();
                     if(render_sound_track){skate3::io::ofstream out(*g_render_sound,std::ios::binary|std::ios::trunc);render_sound_track->save(out);out.close();
                         if(!out)throw std::runtime_error("the ride's sound could not be written");}
@@ -19071,6 +19183,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     std::error_code size_error;const auto bytes=skate3::io::file_size(*render_out,size_error);
                     char line[512];std::snprintf(line,sizeof line,"%llu frames (%.1f s of video, %ux%u at %u frames a second, %.1f MB) in %.0f s",
                         static_cast<unsigned long long>(render_frames),length,render_video->width(),render_video->height(),render_fps,size_error?0.0:static_cast<double>(bytes)/1048576.0,took);
+                    for(std::size_t i=0;i<render_masks.size();++i)if(render_masks[i])std::cout<<"DEMO render mask done: "<<skate3::io::name_text(render_mask_files[i])<<": "<<render_masks[i]->frames()<<" frames\n";
                     std::cout<<"DEMO render done: "<<render_out->string()<<": "<<line<<" ("<<render_video->encoder()<<")\n";
                     std::string blend_note; // ==== blend export ==== the files, then Blender assembles the .blend (a failure keeps the video)
                     if(export_blend_dir)try{
@@ -19084,7 +19197,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     render_result=blend_note.rfind("\n\nThe Blender",0)==0?1:0;
                     if(render_in_game){g_exit_note.clear();g_demo_notice_next="Video saved: "+render_out->filename().string();}
                 }catch(const std::exception& e){render_failed=true;render_problem=e.what();}
-                if(render_failed){render_sound_end(false);if(render_video)render_video->abandon(); // a cancelled or failed render leaves no file
+                if(render_failed){render_sound_end(false);if(render_video)render_video->abandon();render_masks_gone(); // a cancelled or failed render leaves no file
                     std::cout<<(render_cancelled?std::string("DEMO render cancelled: nothing was kept"):"DEMO render failed: "+render_problem)<<'\n';
                     if(render_in_game){g_demo_notice_next=render_cancelled?"Render cancelled":"The video could not be written";render_result=0;}
                     else g_exit_problem="The video could not be written.\n\n"+render_problem;}
@@ -19101,8 +19214,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
               // drawn over the game (pause_menu_host's host_overlay: the TAS tools' start page / editor, the Realistic Mod's window) count as
               // menus while they are up (user, 2026-12-03: "anytime its rendering and custom ui element the mouse needs to be enabled");
               // the Advanced Editor is the Replay Editor's (replay_active)
-                bool menu_mouse=scene_picker||(menu&&(menu->active()||menu->freeskate_open()||menu->cas_open()||menu->replay_active()||
-                                                      menu->typing()!=nullptr||menu->chat_typing()||(menu->host_overlay_mouse&&menu->host_overlay_mouse())));
+                bool menu_mouse=scene_picker||assets::hud_editor_view().open||
+                                (menu&&(menu->active()||menu->pad_screen_open()||menu->cas_open()||menu->replay_active()||
+                                        menu->typing()!=nullptr||menu->chat_typing()||(menu->host_overlay_mouse&&menu->host_overlay_mouse())));
 #if defined(SKATE3_HAS_MISSIONS)
                 menu_mouse=menu_mouse||(mission_host&&(mission_host->modal()||mission_host->objectives_view_open()));
 #endif
@@ -20220,7 +20334,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     hom->set(d);}
             }
             party_marker_mask=0; // ==== Better Party Play ==== set again below while a party round runs
-            if(menu&&!party_play_arg.empty()){ // ==== Party Play ==== (party_play_host.hpp)
+            if(menu&&!party_play_arg.empty()&&!demo_started_at){ // ==== Party Play ==== (party_play_host.hpp; ==== demo validate ==== none in a check from a teleport: the file has the round's teleports, holds and rules)
                 // ==== demo files v2: Party Play ==== a playback: the party starts on the file's tick ("party_start"), whatever the disk
                 const auto* party_start_due=!party&&demo_round_playing()?demo_party_pending():nullptr;
                 const bool party_start_by_file=party_start_due&&party_start_due->kind=="party_start";
@@ -20257,7 +20371,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         // the pro's natural stance (his characters_marquee regular flag, as Free Play's rows set it)
                         if(graph)if(const auto regular=recipe=="player"?skater_setup.custom?std::optional<bool>(skater_setup.regular):party_own_regular:menu->marquee_regular_stance(recipe)){graph->set_natural_stance(*regular!=mirror_world);std::cout<<"PARTY_PLAY natural stance "<<(*regular?"regular":"goofy")<<" ("<<recipe<<")\n";} // Party Play+: The Legend's own
                     };
-                    party->barrier_break=skate_barrier_break; // ==== barrier break ====
+                    party->barrier_break=viewer::host::PauseMenuHost::party_flag("barrier_break",skate_barrier_break); // ==== barrier break ==== (a played demo's own)
                     const auto colon=party_play_arg.find(':');
                     const std::string challenge=party_play_arg.substr(0,colon);std::vector<std::string> pros;
                     if(colon!=std::string::npos){std::istringstream in(party_play_arg.substr(colon+1));for(std::string r;std::getline(in,r,',');)pros.push_back(r);}
@@ -23120,6 +23234,31 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // Teleport, its shot 300 frames later (480 after a travel: the new scene counts its frames from 0), then the next row
                 if(g_location_photos&&mission_host&&menu->mission_map_screen()){
                     auto& lp=*g_location_photos;const auto frame=viewer.presented_frames();
+                    if(!lp.listed&&!lp.list.empty()){lp.listed=true;
+                        // a challenge list: Party Play's rows know the world and start of every game they list, the retail bank the rest
+                        std::map<std::string,assets::PartyPlaySetupScreen::Location> starts;
+                        if(options.game_big_dir)(void)party_play::locations(*options.game_big_dir,&starts);
+                        if(menu->party_play_locations)for(auto& kind:menu->party_play_locations())for(auto& row:kind){const auto id=row.challenge;starts.emplace(id,std::move(row));}
+                        std::vector<std::pair<std::string,std::string>> rows; // (world, "" for this one), id
+                        std::error_code ec;skate3::io::create_directories(lp.folder,ec);
+                        skate3::io::ifstream in(lp.list);std::string line;std::size_t lost=0;
+                        while(std::getline(in,line)){
+                            if(!line.empty()&&line.back()=='\r')line.pop_back();
+                            std::vector<std::string> f;std::istringstream fields(line);for(std::string x;std::getline(fields,x,'\t');)f.push_back(x);
+                            if(f.size()<4)continue;
+                            ++lp.total;
+                            const auto start=starts.find(f[0]);LocationPhotos::Place place;auto& m=place.transform;
+                            const auto* known=start==starts.end()?nullptr:worlds.find(start->second.world);
+                            if(!known||sscanf_s(start->second.start.c_str(),"%f,%f,%f",&m[12],&m[13],&m[14])!=3||!viewer::map_available(worlds.map(start->second.world),options.game_big_dir)){
+                                ++lost;std::cout<<"LOCATION_PHOTOS cannot reach "<<f[0]<<" ("<<f[3]<<"): "<<(start==starts.end()?std::string("no start"):"no world "+start->second.world)<<std::endl;continue;}
+                            if(skate3::io::exists(lp.folder/(viewer::host::PauseMenuHost::location_photo_name(f[0])+".png"),ec))continue;
+                            const float yaw=start->second.arrival_heading.value_or(0.f);m[0]=m[10]=std::cos(yaw);m[8]=std::sin(yaw);m[2]=-m[8];m[5]=m[15]=1.f;
+                            place.world=start->second.world;place.label=f[3]+"  -  "+f[2]+"  -  "+f[1];
+                            lp.places[f[0]]=place;
+                            rows.push_back({viewer::host::MissionHost::iequals(worlds.district_of(worlds.map(place.world)),worlds.district_of(options.map))?std::string():place.world,f[0]});}
+                        std::stable_sort(rows.begin(),rows.end(),[](const auto& a,const auto& b){return a.first<b.first;}); // one travel a world
+                        for(auto& row:rows)lp.todo.push_back(std::move(row.second));
+                        std::cout<<"LOCATION_PHOTOS "<<lp.todo.size()<<" of "<<lp.total<<" challenges to do, "<<lost<<" out of reach -> "<<lp.folder.string()<<std::endl;}
                     if(!lp.listed){lp.listed=true;
                         const auto& image=menu->mission_map_screen()->location_image;
                         std::vector<std::pair<std::string,std::string>> rows; // (world, "" for this one), id
@@ -23138,19 +23277,29 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     lp.last_frame=frame;
                     // a same-world Teleport toggles the pause menu (open when a player picks it; closed here): closed again before the shot
                     if(!lp.current.empty()&&frame+120==lp.shoot_at&&menu->active())menu->toggle();
+                    if(!lp.places.empty()&&!lp.current.empty()&&frame==lp.shoot_at&&!viewer.world_shaders_final())++lp.shoot_at; // (a first boot after a new build: minutes in the old look; the game says it compiles)
                     if(!lp.current.empty()&&frame==lp.shoot_at){
                         if(lp.manual){lp.enter_camera=true;std::cout<<"LOCATION_PHOTOS frame "<<lp.current<<" ("<<lp.next<<" of "<<lp.todo.size()<<"): A takes it, B skips"<<std::endl;
                             // its world, section and name at the top left (user: "show the name of the map in the top left")
                             const auto* row_district=mission_host->map_location_district(lp.current);const auto* row=mission_host->map_location(lp.current);
                             if(row_district&&row)menu->photo_label=menu->localize_utf8(row_district->title)+(row->section.empty()?"":"  -  "+menu->localize_utf8(row->section))
                                 +"  -  "+menu->localize_utf8(row->title)+"   ("+std::to_string(lp.next)+" of "+std::to_string(lp.todo.size())+")";
+                            if(const auto place=lp.places.find(lp.current);place!=lp.places.end())menu->photo_label=place->second.label+"   ("+std::to_string(lp.total-lp.todo.size()+lp.next)+" of "+std::to_string(lp.total)+")";
                             std::cout<<"LOCATION_PHOTOS label "<<menu->photo_label<<std::endl;}
                         else location_photo_take(viewer);}
                     // that shot is drawn: the next row, or the end (never under the start-up sequence or a menu: a Teleport toggles the pause menu)
                     if(!boot_seq&&!menu->active()&&(lp.manual?(lp.current.empty()?frame>=120:lp.captured):frame>=lp.shoot_at+2&&frame>=120)){
                         lp.captured=false;menu->photo_label.clear();
-                        if(lp.next<lp.todo.size()){lp.current=lp.todo[lp.next++];menu->mission_map_model().teleport_request=lp.current;lp.shoot_at=frame+300;
-                            std::cout<<"LOCATION_PHOTOS teleport "<<lp.current<<std::endl;}
+                        if(lp.next<lp.todo.size()){lp.current=lp.todo[lp.next++];lp.shoot_at=frame+300;
+                            std::cout<<"LOCATION_PHOTOS teleport "<<lp.current<<std::endl;
+                            if(const auto to=lp.places.find(lp.current);to==lp.places.end())menu->mission_map_model().teleport_request=lp.current;
+                            else if(const auto map=worlds.map(to->second.world);viewer::host::MissionHost::iequals(worlds.district_of(map),worlds.district_of(options.map))){
+                                const auto& m=to->second.transform;spawn={m[12],m[13],m[14]};if(!location_teleport(m))teleport_here(viewer::host::MissionHost::locator_yaw(m));}
+                            else{ // as a walk-in teleport's travel
+                                carried_window=viewer.share_window();carried_renderer=viewer.share_renderer();
+                                MapTravelRequest travel{};travel.map=map;travel.teleport=true;travel.world=worlds.find(to->second.world)->world;
+                                std::ostringstream at;const auto& m=to->second.transform;at<<m[12]<<','<<m[13]<<','<<m[14];travel.spawn_at=at.str();travel.spawn_yaw=std::to_string(viewer::host::MissionHost::locator_yaw(m));
+                                next_map=travel;carried_loader=std::move(menu);break;}}
                         else{std::cout<<"LOCATION_PHOTOS done"<<std::endl;viewer.request_close();g_location_photos.reset();}}
                 }
                 // ==== baked reflections ==== SKATE3_BAKE_REFLECTIONS (g_reflection_bake): the nodes placed once the world is up; then a
@@ -23594,6 +23743,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 while ((demo_verify || demo_tick < clip_start || accumulator >= step) && steps < (near_clip() ? 30 : demo_verify || demo_tick < clip_start ? 600 : 8) && !demo_hold && !g_demo_again) {
 #if defined(SKATE3_HAS_MISSIONS)
                     if(const auto* due=demo_party_pending()){ // ==== demo files v2: Party Play ==== the frame applies the party's event before this tick
+                        if(demo_started_at){++demo_next_party_note;continue;} // ==== demo validate ==== (no party runs)
                         const bool can=menu&&!party_play_arg.empty()&&options.game_big_dir&&(due->kind=="party_start"?!party:party&&party->running());
                         if(can)break;
                         std::cout<<"DEMO party event tick "<<demo_tick<<": "<<due->kind<<" not applied (no party to take it)\n";++demo_next_party_note;continue;}
@@ -23611,17 +23761,21 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 }
                 if(demo_verify){accumulator=0.0;
                     if(g_demo_child){ // ==== demo validate ==== a headless copy: how far it is, for the waiting game's bar
-                        static std::chrono::steady_clock::time_point said{};const auto now_said=std::chrono::steady_clock::now();
-                        if(now_said-said>=std::chrono::milliseconds(250)){said=now_said;const auto rows=demo_file->rows.size();
-                            std::cout<<"DEMO verifying "<<(rows?demo_tick*100/rows:100)<<" % (tick "<<demo_tick<<" of "<<rows<<")"<<std::endl;}}
+                        static std::chrono::steady_clock::time_point said{};static bool said_up=false;const auto now_said=std::chrono::steady_clock::now();
+                        if(const bool up=demo_tick<clip_start;now_said-said>=std::chrono::milliseconds(250)||up!=said_up){said=now_said;said_up=up;
+                            const auto from=demo_started_at?*demo_started_at-replay::demo::start_warm:0,rows=demo_file->rows.size()-from,at=demo_tick-from; // (the part it plays)
+                            std::cout<<(up?"DEMO running up ":"DEMO verifying ")<<(rows?at*100/rows:100)<<" % (tick "<<at<<" of "<<rows<<")"<<std::endl;}}
                     if(demo_done){ // what the game's exe shows when it closes (main()): it has no console
                         const auto ticks=demo_file->rows.size();
                         if(!demo_unverifiable().empty()&&!demo_first_difference)g_exit_problem="This demo cannot be verified.\n\n"+demo_unverifiable()+"."; // ==== demo seals ==== (or a re-run cannot repeat it)
                         else if(demo_first_difference)g_exit_problem="This demo does not play back the way it was recorded.\n\nIt differs from tick "+std::to_string(*demo_first_difference)+" of "+std::to_string(ticks)
                             +" ("+replay::demo::length_text(*demo_first_difference)+" in). The file was changed, or another build of the game recorded it (its header says build "+demo_file->header.build+").";
-                        else g_exit_note="Demo verified.\n\nAll "+std::to_string(ticks)+" ticks ("+replay::demo::length_text(ticks)+") play back exactly as they were recorded"+replay::demo::mod_option::with_text(demo_options_ran)+"."
+                        else if(!demo_score.problem().empty())g_exit_problem="The skating of this demo is as it was recorded, but its score is not.\n\nAt tick "+std::to_string(demo_score.problem_tick())+" of "+std::to_string(ticks)
+                            +" "+demo_score.problem()+". The file was changed, or another build of the game recorded it (its header says build "+demo_file->header.build+")."; // ==== demo score ====
+                        else g_exit_note="Demo verified.\n\n"+(demo_file->header.clip?"The run ("+replay::demo::length_text(demo_file->header.clip->second-demo_file->header.clip->first)+") plays back exactly as it was recorded"
+                            :"All "+std::to_string(ticks)+" ticks ("+replay::demo::length_text(ticks)+") play back exactly as they were recorded")+replay::demo::mod_option::with_text(demo_options_ran)+"."
                             +(demo_seal_warning.empty()?std::string():"\n\nWarning: "+demo_seal_warning+".");
-                        render_result=demo_first_difference||!demo_unverifiable().empty()?2:0;
+                        render_result=demo_first_difference||!demo_score.problem().empty()||!demo_unverifiable().empty()?2:0;
                     }}
             } else if (record_script && !record_dir && script_realtime) {
                 // --script-realtime: the script feeds the pad of each real-time fixed tick (as a player's pad would), so
@@ -23702,7 +23856,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(demo_render_requested)break; // ==== demo render ==== Render Video: the main loop runs the demo into the video
             if(demo_load_requested||g_demo_return_requested)break; // ==== demo player ==== Load Demo / back to the player's own game
             if(g_demo_again){ // ==== demo mod options ==== this demo from its start again (the main loop), a video from its first frame
-                render_sound_end(false);if(render_video){render_video->abandon();render_video.reset();}
+                render_sound_end(false);if(render_video){render_video->abandon();render_video.reset();}render_masks_gone();
                 carried_window=viewer.share_window();carried_renderer=viewer.share_renderer();carried_loader=std::move(menu);break;}
             if(demo_travel){ // ==== demo player ==== Load Demo of another map's demo: that map, as any travel (its arrival opens the editor on it)
                 carried_window=viewer.share_window();carried_renderer=viewer.share_renderer();
@@ -23821,6 +23975,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         if(test_editor_other>=0)host.other_fisheye=test_editor_other==1;
                         if(test_editor_lens>0){auto t=host.screen->take();for(auto& k:t.camera.keys)k.lens=static_cast<float>(test_editor_lens);host.screen->load_take(std::move(t));host.screen->restart_take();}
                         std::cout<<"DEMO_EDITOR test: lens "<<test_editor_lens<<" mm, other fisheye "<<(host.other_fisheye?"on":"off")<<", fisheye border "<<(host.fisheye_border?"on":"off")<<'\n';}
+                    // SKATE3_TEST_EDITOR_MENU=1 presses X (the menu); 2 then down and A (the first short list)
+                    if(static const int test_menu=env_int("SKATE3_TEST_EDITOR_MENU");test_menu>0&&menu->replay_editor().screen)
+                        if(const auto press=static_cast<std::uint16_t>(open_frames==60?0x4000:test_menu>1&&open_frames==70?0x0002:test_menu>1&&open_frames==80?0x1000:0))menu->replay_editor().screen->pad({.buttons=press},0.1);
                     if(!shot_taken&&open_frames>90){shot_taken=true;char* e=nullptr;std::size_t n=0;
                         if(_dupenv_s(&e,&n,"SKATE3_TEST_EDITOR_SHOT")==0&&e&&*e){viewer.request_screenshot(std::filesystem::path(e));
                             std::cout<<"DEMO_EDITOR test: picture of the editor (HUD "<<(menu->replay_hud()?"on":"off")<<", tick "<<menu->replay_editor().shown_tick()<<") into "<<e<<'\n';}
@@ -23831,6 +23988,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(_dupenv_s(&e,&n,"SKATE3_TEST_DEMO_RENDER")==0&&e){unsigned w=0,h=0,f=0;double a=0.,b=1.;
                         if(sscanf_s(e,"%ux%u,%u,%lf,%lf",&w,&h,&f,&a,&b)>=3){g_render_choice.width=w;g_render_choice.height=h;g_render_choice.fps=f;
                             g_render_test_trim=std::make_pair(a,b);
+                            if(const int show=env_int("SKATE3_TEST_DEMO_RENDER_SHOW");show>=0)g_render_choice.show=static_cast<replay::demo::RenderShow>(show); // (Show's row: 2 World Only, 3 Skater Only, 4 HUD Only)
                             // ==== blend export ==== SKATE3_TEST_DEMO_RENDER_BLEND=1: the editor menu's Export to Blender row instead
                             if(env_int("SKATE3_TEST_DEMO_RENDER_BLEND")==1&&model.export_blend)model.export_blend();
                             else{menu->open_render_settings();if(g_render_video_asked)g_render_video_asked();}}}
@@ -24382,8 +24540,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // directions (collision rays out to 40 m; the locator's own Z row, the way the skater is put facing, counts up to twice),
                 // the camera pulled back against it as far as there is room (5 m at most) and up to 1 m higher, looking 10 m ahead and a
                 // little down; the skater hidden. (A fixed 4 m back put the camera inside walls and ramps.)
-                if(g_location_photos&&mission_host&&!g_location_photos->current.empty())if(const auto* ph_row=mission_host->map_location(g_location_photos->current)){
-                    const auto& m=ph_row->transform;const Vec3 ph_eye{m[12],m[13]+1.6f,m[14]};
+                const auto* ph_row=g_location_photos&&mission_host&&!g_location_photos->current.empty()?mission_host->map_location(g_location_photos->current):nullptr;
+                const auto ph_place=g_location_photos?g_location_photos->places.find(g_location_photos->current):std::map<std::string,LocationPhotos::Place>::iterator{};
+                const bool ph_listed=g_location_photos&&ph_place!=g_location_photos->places.end();
+                if(ph_row||ph_listed){
+                    const auto& m=ph_listed?ph_place->second.transform:ph_row->transform;const Vec3 ph_eye{m[12],m[13]+1.6f,m[14]};
                     const auto ph_room=[&](Vec3 ph_d,float ph_most){const auto ph_hit=viewer.collision().debug_raycast(ph_eye,ph_d,ph_most,false);return ph_hit?ph_hit->distance:ph_most;};
                     const float ph_face=std::atan2(m[8],m[10]);float ph_best=-1.f;Vec3 ph_dir{std::sin(ph_face),0.f,std::cos(ph_face)};
                     for(int ph_k=0;ph_k<16;++ph_k){const float ph_turn=static_cast<float>(ph_k)*.39269908f;const Vec3 ph_d{std::sin(ph_face+ph_turn),0.f,std::cos(ph_face+ph_turn)};
@@ -24773,6 +24934,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                                                                      :"skate.Feed needs an internet connection to load the news.");
                         std::cout<<"SKATE_FEED "<<(g_feed?g_feed_fresh?"new":"kept":"nothing")<<" "<<(g_feed?g_feed->tag:std::string())<<'\n';
                     }
+                    if(auto* const page=menu->records_page())fill_records(*page); // ==== Leaderboards ==== (asks only while the page is up)
                     if(!(g_update_popup&&g_update_job.valid()))menu->set_version_text(update_check::version_text(update_build,g_update_tag));
                     if(g_update_popup&&!g_update_job.valid()&&(update_tested||(menu->in_crossbar()&&!menu->pause_frontend().crossbar_popup_open()))){
                         g_update_popup=false;
@@ -25178,7 +25340,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 // ==== EA Nation sign-in ==== an Online Challenge Map row picked with config.ini online = off: the player asks to go
                 // online (TU3 signs in when an online feature is picked); the session turns on for this run and the block below
                 // shows the EA Nation popup (pick the row again once signed in).
-                if(online_menu_state->picked&&!online_play::Session::instance().enabled())online_play::Session::instance().sign_in();
+                if((online_menu_state->picked||menu->pause_frontend().online_action()=="OnlineTeam")&&!online_play::Session::instance().enabled())online_play::Session::instance().sign_in(); // (OnlineTeam: Join By Code)
                 if(auto& online=online_play::Session::instance();online.enabled()){ // ==== online ==== (online_play.hpp)
                     online.set_held_still(online.in_game()&&menu&&menu->replay_active()); // ==== replay editor online ==== the game is held under the editor
 #if defined(SKATE3_HAS_MISSIONS)
@@ -25789,6 +25951,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         // go in online challenge map if it fails give the popup") the Online Challenge Map row picked signed out: once
                         // the sign-in is over and its popup has closed, signed in opens the map from the crossbar; a failure or B
                         // leaves the crossbar with the EA Nation popup that says so (take_sign_in_notice above).
+                        if(online_menu_state->code_after_sign_in&&menu&&!online.name_wanted()&&!online.signing_in()&&!online_signin->open){ // ==== lobby codes ==== the Join By Code row, as the map's below
+                            online_menu_state->code_after_sign_in=false;
+                            if(!(online.connected()&&menu->open_lobby_code()))std::cout<<"ONLINE no lobby code asked for: "<<(online.connected()?"the pause menu moved on":"not signed in")<<'\n';
+                        }
                         if(online_menu_state->map_after_sign_in&&menu&&!online.name_wanted()&&!online.signing_in()&&!online_signin->open){
                             online_menu_state->map_after_sign_in=false;
                             if(online.connected()&&menu->in_crossbar()){
@@ -26109,6 +26275,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                             // return you to the Pause Menu"); Yes signs out (Session::sign_out: "You have signed out of EA Nation.").
                             else if(online_action=="OnlineChallengeMapSignIn"){ // ==== EA Nation sign-in ==== the map opens once signed in (above)
                                 online_menu_state->map_after_sign_in=true;
+                                if(!online.connected()&&!online.signing_in())online.sign_in();}
+                            else if(online_action=="OnlineTeam"){ // ==== lobby codes ==== the Join By Code row: the code is asked for over the crossbar once signed in (above)
+                                online_menu_state->code_after_sign_in=true;
                                 if(!online.connected()&&!online.signing_in())online.sign_in();}
                             else if(online_action=="SignIn"){ // ==== update check ==== the row is Check for Updates (update_check.hpp): GitHub asked on a worker
                                 if(!g_update_job.valid()){ask_for_updates();std::cout<<"UPDATE check: asking GitHub\n";}
@@ -27732,7 +27901,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             try{capture_video->close();std::cout<<"CAPTURE video finished: "<<capture_video->frames()<<" frames\n";}catch(const std::exception& e){std::cout<<"CAPTURE video not finished: "<<e.what()<<'\n';}
             capture_video.reset();}
         if(demo_render&&render_video&&!render_result){ // ==== demo render ==== the window was closed part way: what was drawn is kept as a playable file
-            try{render_sound_end(true);render_video->close();std::cout<<"DEMO render stopped early: "<<render_frames<<" of about "<<render_expected<<" frames are in "<<render_out->string()<<'\n';}
+            try{render_sound_end(true);for(const auto& m:render_masks)if(m)m->close();render_video->close();std::cout<<"DEMO render stopped early: "<<render_frames<<" of about "<<render_expected<<" frames are in "<<render_out->string()<<'\n';}
             catch(const std::exception& e){std::cout<<"DEMO render stopped early; the file was not finished: "<<e.what()<<'\n';}
             render_result=3;
         }
@@ -27838,6 +28007,16 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         if(wheel_skid_audio)
             std::cout<<"AEMS_WHEEL_SKID summary: posts="<<wheel_skid_audio->posts()<<" releases="<<wheel_skid_audio->releases()
                      <<" pcm_active="<<wheel_skid_audio->pcm_active()<<" device_failed="<<wheel_skid_audio->output_failed()<<'\n';
+        if(next_map&&next_map->scene&&graph)carried_animation=skate3::anim::StockAnimation::shared(anim_assets); // ==== loading times ====
+        { // ==== loading times ==== each riding sound closes a sound output of its own, ~16 ms: as this run's locals went, one after the other, the last
+          // picture stood still for 0.25 s before the loading screen. Side by side here; board_audio, which some of them read, goes with the locals as before.
+            std::vector<std::future<void>> closing;
+            const auto close=[&closing](auto&... sounds){closing.push_back(std::async(std::launch::async,[&sounds...]{(sounds.reset(),...);}));};
+            close(class_rolling_audio);close(remote_class_rolling_audio);close(remote_collision_audio,collision_audio); // (the remote one plays on the other's states: first)
+            close(remote_grind_audio);close(remote_wheels_audio);close(remote_clothing_audio);close(remote_trick_audio);close(trick_audio);close(shoe_audio);close(grind_audio);
+            close(foot_drag_audio);close(squeaks_audio);close(sense_of_speed_audio);close(board_rattle_audio);close(clothing_audio);close(treatment_audio);close(seams_audio);
+            close(remote_seams_audio);close(wheels_audio);close(wheel_skid_audio);close(board_slide_audio);close(ambience_audio);close(world_emitters);
+        }
         const int exit_code=render_result?*render_result:viewer.validation_messages()==0?0:5; // ==== demo render ====
         // ==== gpu compatibility ==== an exported video is written: a shader compile still running is left to the process's end, as at a close. The
         // Replay Editor waits for this process, and without shader libraries (AMD, Intel) a set takes minutes.
@@ -28287,7 +28466,7 @@ static int deck_viewer_main(int argc,char** argv){
         const bool from_demo=std::any_of(a.begin(),a.end(),[](const std::string& x){return x=="--demo-play"||x=="--demo-verify";}); // (a demo's physics set goes with it)
         for(std::size_t i=3;i<a.size();){const auto& x=a[i];
             const bool value=x=="--demo-play"||x=="--demo-verify"||x=="--demo-record"||x=="--demo-start-at"||x=="--demo-buffer-at"||x=="--render"||x=="--fps"
-                             ||x=="--output"||x=="--quality"||x=="--bitrate"||x=="--encoder"||x=="--render-trim"||x=="--tas-open"||x=="--tas-new-at"
+                             ||x=="--output"||x=="--quality"||x=="--bitrate"||x=="--encoder"||x=="--render-layer"||x=="--render-trim"||x=="--tas-open"||x=="--tas-new-at"
                              ||x=="--party-play"||x=="--party-physics"||x=="--party-round"||x=="--party-cutscenes"||x=="--party-flag"||(from_demo&&x=="--physics-set");
             const bool flag=x=="--render-in-game"||x=="--no-hud"||x=="--no-sound"||x=="--startup-sequence"||x=="--tas";
             if(value||flag)a.erase(a.begin()+static_cast<std::ptrdiff_t>(i),a.begin()+static_cast<std::ptrdiff_t>(std::min(a.size(),i+(value?2u:1u))));else ++i;}
@@ -28461,7 +28640,7 @@ static int deck_viewer_main(int argc,char** argv){
             const auto strip_demo=[](std::vector<std::string> a){ // a game's arguments without a demo's or a render's
                 for(std::size_t i=3;i<a.size();){const auto& x=a[i];
                     const bool value=x=="--demo-play"||x=="--demo-verify"||x=="--demo-record"||x=="--demo-start-at"||x=="--demo-buffer-at"||x=="--render"||x=="--fps"
-                                     ||x=="--output"||x=="--quality"||x=="--bitrate"||x=="--encoder"||x=="--render-trim";
+                                     ||x=="--output"||x=="--quality"||x=="--bitrate"||x=="--encoder"||x=="--render-layer"||x=="--render-trim";
                     const bool flag=x=="--render-in-game"||x=="--no-hud"||x=="--no-sound"||x=="--startup-sequence";
                     if(value||flag)a.erase(a.begin()+static_cast<std::ptrdiff_t>(i),a.begin()+static_cast<std::ptrdiff_t>(std::min(a.size(),i+(value?2u:1u))));else ++i;}
                 return a;};
@@ -28731,7 +28910,7 @@ static bool open_controller_settings(const std::filesystem::path& input_configs,
 static std::vector<std::string> demo_friendly_arguments(int argc,char** argv){
     std::vector<std::string> out;if(argc>0)out.emplace_back(argv[0]);
     static constexpr std::pair<std::string_view,std::string_view> names[]{{"-demo-play","--demo-play"},{"-demo-record","--demo-record"},{"-demo-verify","--demo-verify"},
-        {"-render","--render"},{"-export-blend","--export-blend"},{"-fps","--fps"},{"-o","--output"},{"-output","--output"},{"--out","--output"},{"-bitrate","--bitrate"},{"-quality","--quality"},{"-encoder","--encoder"},{"-no-hud","--no-hud"},{"-no-sound","--no-sound"}};
+        {"-render","--render"},{"-export-blend","--export-blend"},{"-fps","--fps"},{"-o","--output"},{"-output","--output"},{"--out","--output"},{"-bitrate","--bitrate"},{"-quality","--quality"},{"-encoder","--encoder"},{"-no-hud","--no-hud"},{"-render-layer","--render-layer"},{"-no-sound","--no-sound"}};
     const auto absolute=[](const std::string& p){std::error_code ec;const auto a=std::filesystem::absolute(std::filesystem::path(p),ec);return ec?p:a.string();};
     const auto demo_name=[](std::string_view a){static constexpr std::string_view ext=".s3demo";
         return a.size()>ext.size()&&std::equal(ext.begin(),ext.end(),a.end()-static_cast<std::ptrdiff_t>(ext.size()),[](char x,char y){return x==static_cast<char>(std::tolower(static_cast<unsigned char>(y)));});};

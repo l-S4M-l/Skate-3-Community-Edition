@@ -33,7 +33,12 @@ enum class WireMode : std::uint32_t { off, overlay, only };
 enum class FilterKind : std::uint32_t { none, surface, group, mesh };
 // Visual map debug views. `lit` is a BASIC approximation (albedo x lightmap x exposure).
 // distance (==== baked reflections ====, the bake's own view): knee / (knee + metres from the camera), the sky 0.
-enum class MapView : std::uint32_t { lit, albedo, lightmap, material, decal, distance };
+// black, white (==== render layers ====): one flat colour with the surface's own cut-out and alpha.
+enum class MapView : std::uint32_t { lit, albedo, lightmap, material, decal, distance, black, white };
+// ==== render layers ==== what of the picture a draw keeps. world: all but the player and his board, whose shadow stays on the ground.
+// skater: the player and his board as in the full picture, everything else black (it still stands in front of him, other people too).
+// skater_mask: the same, the player white, no post effects. hud: `ui` alone over the clear colour.
+enum class Layer : std::uint8_t { all, hud, skater, world, skater_mask };
 inline constexpr std::uint32_t no_pick = 0xffffffffu;
 inline constexpr std::size_t max_actor_looks = 128; // FrameParams::actor_looks (map.frag ShadowFrame actor_look)
 
@@ -75,6 +80,7 @@ struct ScreenBlur {
     bool noise = false;
     float noise_fade[2]{1.f, 0.f};
     float noise_p1[4]{}, noise_p2[4]{}, noise_scroll[4]{};
+    float clear[2]{}; // ==== side bar ==== (HOST) blur and tint fade out from clear[0] to clear[1] of the width, right of it the scene as it is; {0, 0}: everywhere. Not with `masked`.
 };
 
 struct ShadowParams {
@@ -145,6 +151,10 @@ struct BoneVertex { float position[3], normal[3], uv[2], colour[3]; };
 struct FrameParams {
     Mat4 view_projection{};
     Vec3 camera_position{};
+    Layer layer = Layer::all; // ==== render layers ====
+    // ==== render layers ==== one more draw of a frame already presented, for its capture alone: nothing is presented, and what the next
+    // frame reads of this one (the wet ground's reflections, the cube's faces, the blur's camera) stays as that frame left it.
+    bool capture_only = false;
     ColourMode colour = ColourMode::shaded;
     WireMode wire = WireMode::off;
     std::uint32_t picked_triangle = no_pick;
@@ -427,6 +437,8 @@ public:
         float max_anisotropy = 0.f;
         VulkanMode vulkan = VulkanMode::automatic; // ==== vulkan 1.2 ==== (vulkan_mode.hpp)
         HdrSettings hdr{}; // ==== hdr ==== off unless the host asks
+        // ==== map sets ==== while the map plays on its own shaders, those of the other maps and games compile into the cache (research/SHADER_LEAN.md 39)
+        bool compile_ahead = false;
     };
     VulkanRenderer(NativeWindow, std::uint32_t width, std::uint32_t height, Options);
     ~VulkanRenderer();
@@ -486,6 +498,9 @@ public:
     // first boot, or the nearest set kept) while a shader set compiles in the background, and how far along that is (an estimate
     // by the last compile's time). The host shows it ("Compiling shaders" and a bar: PauseMenuHost).
     float shader_compile_progress() const;
+    // ==== right picture ==== True while the map draws (or, under a loading screen, would draw) with the start-up set, no textures of the game's own
+    // programs and no shadows, and a compile that ends it is due. A load keeps its loading screen up meanwhile (main.cpp).
+    bool map_picture_plain() const;
     // ==== blend export ==== (research/DEMO_BLEND_EXPORT.md) sets to 1 the map triangles the last frame's view cull drew: one byte per
     // triangle of VisualMapData::opaque_indices / blend_indices (index position / 3); the vectors grow as needed.
     void mark_drawn_world(std::vector<std::uint8_t>& opaque, std::vector<std::uint8_t>& blend) const;

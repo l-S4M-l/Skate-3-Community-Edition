@@ -66,7 +66,9 @@ bindings, the shader name and the cube texels are original.
   in the shader (`culls_back`), no longer by render flag 4.
 - **Sorting:** the map's blended triangles are stably sorted far-to-near by
   the clip-space w of their centres every frame. Opaque depth is retained;
-  transparent draws do not write depth. Each frame in flight has its own
+  glass and see-through water write depth where their alpha test passes, as
+  in the game (since 2026-12-26, research/SHADER_LEAN.md "The car's wheels").
+  Each frame in flight has its own
   host-coherent index buffer, rewritten only after its fence. The skater's
   blended triangles are drawn as before (they use a different transform).
 - **Swapchain usage:** colour-attachment usage is advertised when the surface

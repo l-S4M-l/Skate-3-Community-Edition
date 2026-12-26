@@ -24,6 +24,8 @@
 #include "pb_overlay.hpp"  // ==== PB Leaderboard ==== the overlay
 #include "chat_box.hpp"    // ==== chat box ==== the online chat, CS:GO's way
 #include "skate_feed.hpp"  // ==== skate.Feed ==== the newest release's notes
+#include "settings_tabs.hpp" // ==== settings tabs ==== the picture settings in the pause menu's movie
+#include "records_page.hpp" // ==== Leaderboards ==== SKATE.RECORDS' boards
 #include "menu_mouse.hpp"  // ==== mouse ==== the game's own menus by the mouse
 #include "skate3/assets/other_panel_art.hpp" // ==== Game Settings > Mods > Other ==== the card's art
 #include "skate3/assets/party_play_setup.hpp" // ==== Party Play setup ==== the map pick and the one settings page
@@ -1276,11 +1278,11 @@ public:
         search_entry_->open();
         std::cout<<"MENU_SEARCH open"<<(target->search().empty()?std::string():" (\""+target->search()+"\")")<<'\n';
         return true;}
-    // ==== lobby codes ==== Join By Code (the Online Challenge Map's Sessions tab): the same entry over the map, six digits. The
+    // ==== lobby codes ==== Join By Code (the Multiplayer tab's row, and the Online Challenge Map's Sessions tab): the same entry, six digits. The
     // keyboard types them; the pad (no keyboard needed): up / down change the last digit, right adds one, left takes it away.
     // A joins once there are six (the map row "online:code:<digits>"), B goes back to the list.
     bool open_lobby_code(){
-        if(!search_entry_||search_entry_->is_open()||typing()||!in_challenge_map())return false;
+        if(!search_entry_||search_entry_->is_open()||typing()||!(in_challenge_map()||in_crossbar()))return false;
         search_target_=nullptr;set_search_entry(true);search_entry_->initial_text=nullptr;search_entry_->open();
         std::cout<<"ONLINE lobby code entry open\n";return true;}
     // ==== default name ==== (online_play.hpp sign_in) the player's name online, asked for over the pause menu (opened when it is not
@@ -1395,7 +1397,14 @@ public:
     bool take_cas_exit(){return std::exchange(cas_exit_request_,false);}
     // Edit Skater runs as its own FE state (FrontEndState_CaC): no crossbar opens or plays its leave under it (that showed through
     // the createskater intro whenever the set loaded)
-    bool open_cas(bool resume){if(!create_skater_)return false;create_skater_->resume=resume;return pause_fe->open_screen_alone("CreateSkater");}
+    bool open_cas(bool resume){
+        if(!create_skater_)return false;
+        // ==== loading times ==== on the host carried from the world the screen Edit Skater was picked on is still playing its outro, and the front
+        // end draws every open screen: it is played to its end here, unseen and unheard
+        const auto sounds=native_sounds_.size();
+        for(int n=0;n<300&&pause_fe->active();++n)pause_fe->update(1./30.);
+        native_sounds_.resize(sounds);
+        create_skater_->resume=resume;return pause_fe->open_screen_alone("CreateSkater");}
     bool cas_open()const{return create_skater_&&create_skater_->is_open();}
     assets::CreateSkaterScreen* create_skater(){return create_skater_.get();}
     void cas_analog(float left_x,float dpad_x,float left_trigger,float right_trigger,float left_y=0.f,float right_x=0.f,float right_y=0.f,float shoulders=0.f){
@@ -2745,6 +2754,7 @@ public:
         return it!=all.end()&&it->second.size()>2&&it->second[0]=='n'?std::atoi(it->second.c_str()+2):fallback;}
     // The mod page's Cutscenes switch (its "b:0|1" value; an older "n:" one counts too). On unless switched off.
     static bool party_cutscenes_on(){
+        if(const auto o=party_flag_overrides().find("cutscenes");o!=party_flag_overrides().end())return o->second; // a played demo's (--party-flag)
         const auto all=read_party_storage();const auto it=all.find("cutscenes");
         if(it==all.end()||it->second.size()<3)return true;
         return it->second[2]!='0';}
@@ -2772,6 +2782,7 @@ public:
     bool in_crossbar()const{return pause_fe->in_crossbar();}
     // ==== skate.Feed ==== the Career row's page while it is up (main.cpp fills it), else nullptr
     SkateFeedPage* skate_feed_page()const{return skate_feed_&&skate_feed_->is_open()?&skate_feed_->page:nullptr;}
+    RecordsPage* records_page()const{return records_&&records_->is_open()?&records_->page:nullptr;} // ==== Leaderboards ==== main.cpp gives it the site's lists
     void open_spawn_picker(){pause_fe->open_spawn_picker();}
     void toggle() { pause_fe->toggle(); }
     // ==== pause menu ==== HOST test aid SKATE3_CROSSBAR_ROWS=1: each time the crossbar opens (or its mode changes while open), its mode,
@@ -2804,6 +2815,9 @@ public:
     }
     std::string crossbar_rows_logged_;
     bool crossbar_tables_logged_=false;
+    void render_tabs_for_test(double seconds,std::vector<render::UiVertex>& v,std::vector<render::UiBatch>& b){pause_vertices.clear();pause_batches.clear();host_drawn_.clear();assets::apt_record_drawn(true);render_tabs(seconds);assets::apt_record_drawn(false);v=pause_vertices;b=pause_batches;}
+    // ==== side bar ==== render::ScreenBlur::clear for the Video menu's page now
+    std::array<float,2> tabs_clear() const{return settings_tabs_.side()>0.f?settings_tabs_.clear_from(ui_width()):std::array<float,2>{};}
     void update_for_test(double seconds){run_deferred();update_custom_fonts();update_hud_style();update_hud_edge();pause_fe->update(seconds);update_name_box_preview(seconds);}
     // test hook (mods_check): one frame of the now-playing card alone, as render() draws it (==== Movable HUD ==== its place)
     void now_playing_frame_for_test(double seconds,std::vector<render::UiVertex>& v,std::vector<render::UiBatch>& b){
@@ -2852,6 +2866,10 @@ public:
         if(!available)pb_.close();}
     bool pb_available()const{return pb_available_;}
     void pb_mouse(std::optional<std::array<float,2>> at,bool down,float wheel){pb_.mouse(at,down,wheel);}
+    // ==== mouse ==== the screens over the game that take clicks as pad presses (menu_mouse below): the cursor shows on them (main.cpp)
+    bool pad_screen_open()const{
+        return party_start_active()||(throwdown_results_&&throwdown_results_->is_open())||(end_popup_&&end_popup_->is_open())
+               ||reward_summary_active()||milestone_unlock_active()||teammate_unlock_active()||freeskate_open();}
     // ==== mouse ==== (menu_mouse.hpp) the game's own menus by the mouse, from where their parts drew last frame: main.cpp before
     // frame(), the cursor in UI units (720 high), the buttons held, the wheel. Not under a typed entry, the Mods list or the PB overlay
     // (they have their own) or the Replay Editor (it reads the pad itself).
@@ -2863,8 +2881,7 @@ public:
         // works them; otherwise only a click on a button prompt's picture counts (X: its menu)
         const bool editor=replay_active()&&!render_over_editor_&&replay_editor_.screen&&!replay_editor_.studio_active();
         const bool prompts_only=editor&&!replay_popup_up();
-        pad_menu=editor||(!fe&&(pad_menu||(party_start_&&party_start_->is_open())||(throwdown_results_&&throwdown_results_->is_open())||(end_popup_&&end_popup_->is_open())
-                      ||reward_summary_active()||milestone_unlock_active()||teammate_unlock_active()||freeskate_open()));
+        pad_menu=editor||(!fe&&(pad_menu||pad_screen_open()));
         std::optional<std::array<float,2>> clip;
         if(at)clip=std::array{2.f*(*at)[0]/ui_width()-1.f,(*at)[1]/360.f-1.f};
         if((!fe&&!pad_menu)||typing()||mods_layout_.shown||random_picker_.open||pb_.is_open()||(replay_active()&&!render_over_editor_&&!editor)||(cas_open()&&create_skater_->pointer_on_slider())){ // (Edit Skater's colour bars: its own)
@@ -3236,6 +3253,7 @@ public:
                 std::cout<<"MAP_TUTORIAL ended at frame "<<map_tutorial_->root_frame()<<" after "<<map_tutorial_seconds_<<" s"<<(map_tutorial_->outro_complete()?" (OutroComplete)":" (timeout)")<<std::endl;
                 for(const auto& m:map_tutorial_->missing())std::cout<<"MAP_TUTORIAL native not answered: "<<m<<std::endl;
                 map_tutorial_->hide();map_tutorial_on_=false;if(!pause_fe->active())pause_fe->release_pause_blur();}}
+        if(!loading_outro)render_tabs(dt); // ==== settings tabs ==== (under a popup over it: "Keep this picture?")
         pause_fe->render(pause_vertices,pause_batches);assets::apt_record_drawn(false); // ==== mouse ==== (recording since the Party Play screens above)
         { // test aid (HOST): SKATE3_MENU_BOXES=1 logs the menus' named boxes (UI units) and frames when they change (at most every 30 frames)
             static const bool boxes_log=[]{char* e=nullptr;std::size_t n=0;const bool on=_dupenv_s(&e,&n,"SKATE3_MENU_BOXES")==0&&e&&e[0]=='1';std::free(e);return on;}();
@@ -3383,7 +3401,8 @@ public:
         for(int c=0;c<3;++c) screen_blur.tint[c]=static_cast<float>(fe_blur.tint[c])/255.f;
         screen_blur.tint[3]=0.f;
         if(replay_active()||object_dropper_open()||cas_open()||host_only)screen_blur.enabled=false; // replay editor / park editor / Create-A-Skater / a TAS picture: the world shows unblurred
-        if((mods_&&mods_->side_bar_open())||(options_&&options_->side_bar_open()))screen_blur.enabled=false; // ==== side bar ==== (Graphics Overhaul's pages: each change shows at once)
+        if((mods_&&mods_->side_bar_open())||(options_&&options_->side_bar_open()&&!options_->tabs()))screen_blur.enabled=false; // ==== side bar ==== (Graphics Overhaul's pages: each change shows at once)
+        {const auto clear=tabs_clear();screen_blur.clear[0]=clear[0];screen_blur.clear[1]=clear[1];} // (HDR's tab: blurred behind the menu, clear beside it)
         for(auto& [slot,texture]:cas_thumb_uploads_)viewer.update_ui_texture(slot,texture);
         cas_thumb_uploads_.clear();
         if(!pause_fe->active()&&teleport_progress>0.f){ // the teleport static (see set_teleport_progress)
@@ -3746,6 +3765,7 @@ private:
         }
         const auto root_context=load_movie("source/screens/main/core_menu");
         const auto dimmer_context=load_movie("source/screens/main/dimmer");
+        settings_movie_=root_context; // ==== settings tabs ====
         if(!root_context) throw std::runtime_error("core_menu movie not found under "+authored_root.string());
         crossbar=std::make_unique<assets::CrossbarScreen>(assets::CrossbarScreen::Movies{root_context,dimmer_context},*crossbar_model);
         // Career > Main > Challenge Map: map/challengemap.swf and the RX2 images it loads by name
@@ -3876,6 +3896,7 @@ private:
                 {"SkateProfileOffline","source/screens/profile/offline_skateProfile"},{"MyCareerTeam","source/screens/TeamSkater_Selection/team_management"},
                 {"ReplayEditor",replay_movie},{"EnterSkatePark","source/screens/skatepark/parksetup"},
                 {"SkateFeed","source/screens/main/webkit"}, // ==== skate.Feed ==== the retail web page's frame, our notes in it
+                {"Leaderboards","source/screens/main/webkit"}, // ==== Leaderboards ==== the same frame, SKATE.RECORDS' boards in it
                 {"PlayerList","source/screens/online/friends"}}){ // ==== online ==== the Player List (FE state 57's movie)
             const auto context=load_movie(movie);
             if(!context){std::cerr<<"Missing FE movie "<<movie<<" ("<<row<<")\n";continue;}
@@ -3908,6 +3929,26 @@ private:
                         const auto picture=button_picture("B");
                         note_host_drawn("skatefeed.mButton0",1,back[0],back[1],back[2],back[3],picture?picture->first.slot:0u);};
                     screen=std::move(feed);}
+                else if(name=="Leaderboards"){auto records=std::make_unique<RecordsScreen>(context);records_=records.get(); // ==== Leaderboards ====
+                    if(o.game_big_dir)try{ // the retail page's own pictures
+                        const assets::BigArchive web(*o.game_big_dir/"miscboot.big");
+                        for(const auto picture:kRecordArt)if(const auto* entry=web.find("data/webkit/Content/images/"+std::string(picture)))
+                            if(auto image=assets::decode_image_memory(web.read(*entry))){
+                                for(std::size_t i=0;i+3<image->rgba.size();i+=4)if(!image->rgba[i+3])image->rgba[i]=image->rgba[i+1]=image->rgba[i+2]=0; // (its clear rim is white: no light line round a stretched row)
+                                image->name="webkit:"+std::string(picture);const auto w=image->width,h=image->height;
+                                records_art_[std::string(picture)]={add_texture(std::move(*image)),w,h};}
+                    }catch(const std::exception& e){std::cout<<"LEADERBOARDS the page's pictures did not load: "<<e.what()<<'\n';}
+                    records->page.player=[this]{return online_name?online_name():std::string();};
+                    records->paint=[this](std::vector<render::UiVertex>& v,std::vector<render::UiBatch>& b){
+                        const auto* font=fe_font("Futura Std Medium"); // (==== Custom Font ==== the player's first)
+                        if(!font)return;
+                        CeListKit kit(v,b,*font,ui_width());
+                        records_->page.render(kit,[this](std::string_view letter){return button_picture(letter);},[this](std::string_view picture)->std::optional<assets::AptTextureBinding>{
+                            const auto at=records_art_.find(picture);return at==records_art_.end()?std::nullopt:std::optional(at->second);});
+                        for(const auto& part:records_->page.parts()){ // ==== mouse ==== the rows, tabs, arrows and prompts
+                            const auto picture=part.button.empty()?std::nullopt:button_picture(part.button);
+                            note_host_drawn("records."+part.path,part.frame,part.box[0],part.box[1],part.box[2],part.box[3],picture?picture->first.slot:0u);}};
+                    screen=std::move(records);}
                 else if(name=="MyCareerTeam"){auto team=std::make_unique<assets::TeamManagementScreen>(context);team_=team.get();screen=std::move(team);}
                 else if(name=="ReplayEditor"){auto editor=std::make_unique<replay::EditorScreen>(context,replay_editor_.model,skate_create);replay_editor_.screen=editor.get();screen=std::move(editor);}
                 else screen=std::make_unique<assets::RetailScreen>(context,row,std::vector<std::string>{});
@@ -4491,6 +4532,17 @@ private:
         crossbar->challenge_options_icon={add_texture(ce_challenge_options_icon::make_texture()),ce_challenge_options_icon::size,ce_challenge_options_icon::size};
         crossbar->pbs_icon={add_texture(ce_pbs_icon::make_texture()),ce_pbs_icon::size,ce_pbs_icon::size}; // ==== PB Leaderboard ====
         crossbar->tournament_icon={add_texture(ce_tournament_icon::make_texture()),ce_tournament_icon::size,ce_tournament_icon::size}; // ==== tournament ====
+        { // ==== settings tabs ==== the pause menu's movie again, with the settings' tabs and pictures
+            auto& art=settings_tabs_.art;
+            art.movie=settings_movie_;art.text=pause_localization.get();art.progression=&crossbar_model->progression;
+            if(const auto* item=crossbar_tables->item("GameSettings"))art.row_frame=item->icon;
+            for(const auto& mode:crossbar_tables->modes)for(const auto& tab:mode.tabs)if(art.tab_frame.empty()&&std::find(tab.items.begin(),tab.items.end(),"GameSettings")!=tab.items.end())
+                if(const auto* category=crossbar_tables->category(tab.category))art.tab_frame=category->icon;
+            constexpr auto size=ce_settings_icons::size;
+            for(const auto& icon:ce_settings_icons::icons)art.rows[icon.name]={add_texture(ce_settings_icons::tile(icon)),size,size};
+            for(std::size_t i=0;i<4;++i){const auto& icon=ce_settings_icons::icons[i]; // (the first four are the tabs')
+                art.tabs[icon.name]={{add_texture(ce_settings_icons::tab(icon,true)),size,size},{add_texture(ce_settings_icons::tab(icon,false)),size,size}};}
+        }
         pb_.links.sound=[this](const char* cue){native_sounds_.emplace_back(cue);};
         {char* e=nullptr;std::size_t n=0;pb_.trace=_dupenv_s(&e,&n,"SKATE3_PB_TRACE")==0&&e&&*e=='1';std::free(e);}
         if(auto card=assets::decode_image_memory(assets::other_panel_file("other_panel.png"))){ // ==== Game Settings > Mods > Other ==== the user's card art
@@ -5696,6 +5748,20 @@ public:
         return std::make_pair(asset, cached->second);
     }
 private:
+    // ==== settings tabs ==== Game Settings' pages as a second pause menu (settings_tabs.hpp; OptionsScreen::tabs)
+    void render_tabs(double dt) {
+        const auto shown = options_ && pause_fe->active() ? options_->tabs() : std::nullopt;
+        if (!shown && !settings_tabs_.visible()) return;
+        auto& art = settings_tabs_.art; // (found once every movie is loaded)
+        art.arrow_left = retail_arrow_left_; art.arrow_right = retail_arrow_right_; art.arrow_glow = retail_arrow_glow_;
+        settings_tabs_.update(dt, shown, shown && options_->side_bar_open(), [this](const std::string& cue) { native_sounds_.push_back(cue); });
+        const auto* font = fe_font("Futura Std Medium"); // (==== Custom Font ==== the player's first)
+        if (!font) return;
+        CeListKit kit(pause_vertices, pause_batches, *font, ui_width());
+        const bool current = shown && pause_fe->current_screen() == options_;
+        settings_tabs_.render(kit,
+                              current ? std::function<void(assets::AptDrawn)>([this](assets::AptDrawn d) { host_drawn_.push_back(std::move(d)); }) : nullptr);
+    }
     void render_pb_overlay() {
         if (!pb_.is_open()) return;
         const auto* font = fe_font("Futura Std Medium"); // (==== Custom Font ==== the player's first)
@@ -6593,6 +6659,7 @@ private:
     bool mods_scroll_by_mouse_=false; // the wheel moved the view: leave it until the cursor moves
     std::optional<std::array<float,2>> mods_mouse_at_;
     bool mods_mouse_down_=false;
+    SettingsTabsMenu settings_tabs_; std::shared_ptr<const assets::AptMovieContext> settings_movie_; // ==== settings tabs ====
     MenuMouse menu_mouse_; // ==== mouse ==== the game's own menus (menu_mouse)
     std::vector<assets::AptDrawn> host_drawn_; // ==== mouse ==== the host's own menus drawn this frame, as the movies' boxes (the settings grid)
     void note_host_drawn(std::string path,std::uint32_t frame,float x0,float y0,float x1,float y1,std::uint32_t texture=0){ // UI units -> clip
@@ -6610,6 +6677,7 @@ private:
     std::optional<assets::AptTextureBinding> retail_arrow_left_, retail_arrow_right_, retail_arrow_glow_;
     std::unique_ptr<assets::TextEntryPopup> mods_entry_;
     SkateFeedScreen* skate_feed_=nullptr; // ==== skate.Feed ====
+    RecordsScreen* records_=nullptr; std::map<std::string,assets::AptTextureBinding,std::less<>> records_art_; // ==== Leaderboards ==== and the retail page's pictures
     std::unique_ptr<assets::TextEntryPopup> cas_hex_entry_; // ==== hex colours ==== Edit Skater's typed colour code
     assets::GameSettings settings_;
     bool trace_screens_=false,goofy_=false;

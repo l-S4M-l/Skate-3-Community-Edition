@@ -1,4 +1,4 @@
-"""The Mods page's cards (user, 2026-11-28: "i think the mod cards do with some work").
+"""The Mods page's cards (user, 2026-11-28: "i think the mod cards do with some work") and the Profiles page's rows.
 
 Each mod is a QListWidgetItem (its id in Qt.UserRole, its on / off in the check state, as before) drawn by ModCardDelegate:
 a card with the mod's picture (or a tile with its initials), a type badge, its name, a line under it and an on / off switch.
@@ -11,6 +11,7 @@ from PyQt5.QtCore import QEvent, QPointF, QRectF, QSize, Qt
 from PyQt5.QtGui import QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PyQt5.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
+from .icons import pixmap
 from .widgets import paint_switch
 
 ROLE_ID = Qt.UserRole            # the mod's id; "builtin:<key>" for the game's own (config.ini [mods])
@@ -19,14 +20,16 @@ ROLE_BADGE = Qt.UserRole + 2     # BUILT IN / COSMETICS ...
 ROLE_SUMMARY = Qt.UserRole + 3   # the description's first line (the list view)
 ROLE_PICTURE = Qt.UserRole + 4   # QPixmap: the mod's thumb.png or its tile
 ROLE_GROUP = Qt.UserRole + 5     # True: a card that stands for several mods (HUD Options): an arrow, no switch; a click opens it
+PROFILE_NAME, PROFILE_DETAIL, PROFILE_ACTIVE = Qt.UserRole + 1, Qt.UserRole + 2, Qt.UserRole + 3  # a Profiles page row
 
 BADGES = {"cosmetics_texture": "COSMETICS", "wasm": "SCRIPT"}
 CARD_MIN_WIDTH = 230             # the grid fits as many cards of at least this width as the row holds
 TEXT_HEIGHT = 62                 # the grid card's part under the picture
 LIST_HEIGHT = 86
+PROFILE_HEIGHT = 72
 
-_BG, _BG_HOT, _EDGE, _DIM, _TEXT = QColor("#181d1f"), QColor("#1e2427"), QColor("#262d31"), QColor("#98a2aa"), QColor("#f4f5f6")
-_ACCENT = QColor("#ff7400")
+_BG, _BG_HOT, _DIM, _TEXT = QColor("#1f262a"), QColor("#2a3237"), QColor("#a6b0b6"), QColor("#f4f5f6")
+_ACCENT, _INK, _WASH = QColor("#ff7400"), QColor("#160900"), QColor("#452c17")
 
 
 def badge_for(mod_type: str) -> str:
@@ -35,8 +38,8 @@ def badge_for(mod_type: str) -> str:
 
 def _shade(p: QPainter, rect, builtin: bool) -> None:
     shade = QLinearGradient(0, 0, rect.width(), rect.height())
-    shade.setColorAt(0.0, QColor("#2b2119") if builtin else QColor("#222a2e"))
-    shade.setColorAt(1.0, QColor("#14181a"))
+    shade.setColorAt(0.0, QColor("#3a2c20") if builtin else QColor("#2a3237"))
+    shade.setColorAt(1.0, QColor("#20272a"))
     p.fillRect(rect, shade)
 
 
@@ -74,6 +77,32 @@ def tile(name: str, builtin: bool, size: QSize = QSize(480, 270)) -> QPixmap:
     p.drawText(picture.rect(), Qt.AlignCenter, initials)
     p.end()
     return picture
+
+
+def _font(family: str, size: float) -> QFont:
+    font = QFont(family)
+    font.setPointSizeF(size)
+    return font
+
+
+def _frame(p: QPainter, shape_rect: QRectF, radius: float, colour: QColor, width: float) -> None:
+    """The card's outline, kept inside the card whatever its width."""
+    p.setBrush(Qt.NoBrush)
+    p.setPen(QPen(colour, width))
+    p.drawRoundedRect(shape_rect.adjusted(width / 2, width / 2, -width / 2, -width / 2), radius, radius)
+
+
+def _keyboard_focus(option: QStyleOptionViewItem) -> bool:
+    return bool(option.state & QStyle.State_HasFocus and option.state & QStyle.State_KeyboardFocusChange)
+
+
+def _line(p: QPainter, font: QFont, colour: QColor, text: str, left: float, top: float, width: float) -> None:
+    """One line of text, cut with an ellipsis."""
+    fm = QFontMetrics(font)
+    width = max(10, int(width))
+    p.setFont(font)
+    p.setPen(colour)
+    p.drawText(QRectF(left, top, width, fm.height()), Qt.AlignLeft | Qt.AlignVCenter, fm.elidedText(text, Qt.ElideRight, width))
 
 
 class ModCardDelegate(QStyledItemDelegate):
@@ -114,13 +143,16 @@ class ModCardDelegate(QStyledItemDelegate):
 
     # ------------------------------------------------------------------------------------------------ drawing
     def _fill(self, picture: QPixmap, size: QSize) -> QPixmap:
-        """The picture cropped to fill `size` (cached: the grid draws many of the same size)."""
-        key = (picture.cacheKey(), size.width(), size.height())
+        """The picture cropped to fill `size`, sharp at the screen's scale (cached: the grid draws many of the same size)."""
+        dpr = self.view.devicePixelRatioF()
+        key = (picture.cacheKey(), size.width(), size.height(), dpr)
         found = self._scaled.get(key)
         if found is None:
-            scaled = picture.scaled(size, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
-            x, y = (scaled.width() - size.width()) // 2, (scaled.height() - size.height()) // 2
-            found = scaled.copy(x, y, size.width(), size.height())
+            wanted = QSize(round(size.width() * dpr), round(size.height() * dpr))
+            scaled = picture.scaled(wanted, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            x, y = (scaled.width() - wanted.width()) // 2, (scaled.height() - wanted.height()) // 2
+            found = scaled.copy(x, y, wanted.width(), wanted.height())
+            found.setDevicePixelRatio(dpr)
             if len(self._scaled) > 256:
                 self._scaled.clear()
             self._scaled[key] = found
@@ -152,7 +184,7 @@ class ModCardDelegate(QStyledItemDelegate):
         if isinstance(picture, QPixmap) and not picture.isNull():
             p.drawPixmap(frame.topLeft(), self._fill(picture, frame.size().toSize()))
         if not on:
-            p.fillRect(frame, QColor(16, 19, 21, 150))
+            p.fillRect(frame, QColor(18, 22, 24, 150))
         p.restore()
 
         # the badge
@@ -169,7 +201,7 @@ class ModCardDelegate(QStyledItemDelegate):
             else:
                 pill = QRectF(self.switch_rect(card).left() - 16 - w, card.center().y() - h / 2, w, h)
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(16, 19, 21, 215) if self.mode == "grid" else QColor("#242a2d"))
+            p.setBrush(QColor(18, 22, 24, 215) if self.mode == "grid" else _BG if hot else _BG_HOT)
             p.drawRoundedRect(pill, h / 2, h / 2)
             p.setFont(small)
             p.setPen(_ACCENT if badge == "BUILT IN" else QColor("#c6cdd2"))
@@ -202,7 +234,7 @@ class ModCardDelegate(QStyledItemDelegate):
             top = card.center().y() - block / 2
             lines = [(title_font, tfm, _TEXT, title, top), (sub_font, sfm, _DIM, subtitle, top + tfm.height() + 2)]
             if summary:
-                lines.append((sub_font, sfm, QColor("#7d878e"), summary, top + tfm.height() + 4 + sfm.height()))
+                lines.append((sub_font, sfm, _DIM, summary, top + tfm.height() + 4 + sfm.height()))
         width = max(10, int(right - left))
         for font, fm, colour, text, y in lines:
             p.setFont(font)
@@ -216,9 +248,10 @@ class ModCardDelegate(QStyledItemDelegate):
         else:
             paint_switch(p, switch, on, True, hot)
 
-        p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(_ACCENT, 1.6) if selected else QPen(_EDGE, 1))
-        p.drawPath(shape)
+        if selected:
+            _frame(p, card, 8, _ACCENT, 2)
+        elif _keyboard_focus(option):
+            _frame(p, card, 8, _TEXT, 2)
         p.restore()
 
     # ------------------------------------------------------------------------------------------------ the switch
@@ -247,3 +280,57 @@ def _rect_path(rect: QRectF) -> QPainterPath:
     path = QPainterPath()
     path.addRect(rect)
     return path
+
+
+class ProfileDelegate(QStyledItemDelegate):
+    """A profile's row (or, with its own icon, a custom map's): its name, a line on it and, for the active one, an orange outline and an
+    Active tag."""
+
+    def __init__(self, view, mark: str = "profiles"):
+        super().__init__(view)
+        self.view = view
+        self.mark = mark
+
+    def sizeHint(self, option: QStyleOptionViewItem, index) -> QSize:  # noqa: N802 (Qt)
+        return QSize(100, PROFILE_HEIGHT)
+
+    def paint(self, p: QPainter, option: QStyleOptionViewItem, index) -> None:
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing, True)
+        card = QRectF(option.rect).adjusted(0, 0, 0, -8)
+        card.setWidth(self.view.width() - 14)  # the scroll bar's place, kept whether it shows or not, so rows never shift
+        selected = bool(option.state & QStyle.State_Selected)
+        hot = bool(option.state & QStyle.State_MouseOver)
+        active = bool(index.data(PROFILE_ACTIVE))
+        p.setPen(Qt.NoPen)
+        p.setBrush(_WASH if selected else _BG_HOT if hot else _BG)
+        p.drawRoundedRect(card, 10, 10)
+        p.drawPixmap(QPointF(card.left() + 18, card.center().y() - 11), pixmap(self.mark, (_ACCENT if active else _DIM).name(), 22))
+
+        right = card.right() - 16
+        if active:
+            small = _font("Segoe UI Semibold", 9.5)
+            fm = QFontMetrics(small)
+            w, h = fm.horizontalAdvance("Active") + 38, fm.height() + 8
+            chip = QRectF(right - w, card.center().y() - h / 2, w, h)
+            p.setPen(Qt.NoPen)
+            p.setBrush(_ACCENT)
+            p.drawRoundedRect(chip, 6, 6)
+            p.drawPixmap(QPointF(chip.left() + 10, chip.center().y() - 7), pixmap("check", _INK.name(), 14))
+            p.setFont(small)
+            p.setPen(_INK)
+            p.drawText(chip.adjusted(28, 0, -10, 0), Qt.AlignCenter, "Active")
+            right = chip.left() - 16
+
+        name_font, sub_font = _font("Segoe UI Semibold", 10.5), _font("Segoe UI", 9.5)
+        nfm, sfm = QFontMetrics(name_font), QFontMetrics(sub_font)
+        left = card.left() + 56
+        top = card.center().y() - (nfm.height() + 2 + sfm.height()) / 2
+        _line(p, name_font, _TEXT, index.data(PROFILE_NAME) or "", left, top, right - left)
+        _line(p, sub_font, _DIM, index.data(PROFILE_DETAIL) or "", left, top + nfm.height() + 2, right - left)
+
+        if _keyboard_focus(option):
+            _frame(p, card, 10, _TEXT, 2)
+        elif active:
+            _frame(p, card, 10, _ACCENT, 2)
+        p.restore()

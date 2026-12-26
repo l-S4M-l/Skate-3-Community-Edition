@@ -112,6 +112,24 @@ void session(const fs::path& game) {
     s.record.colours[cac::item_texture_slot] = item_textures_text({{tee.model, tee.material, "local-png:wide.png", moved}});
     check(s.profile_text(true).find("stamp_png\tTexture_OuterTorso\t" + tee.material + "\t0.5000\t2.0000\t-0.2500\t1.0000\t1\tlocal-png:wide.png\t") != std::string::npos,
           "a placed picture: its placement in the line");
+    // several on an item: a line each, the top one last
+    s.record.colours[cac::item_texture_slot] = item_textures_text({{tee.model, tee.material, "local-png:wide.png", moved}, {"1", "2", "local-png:wide.png"}, {tee.model, tee.material, "local-png:wide.png"}});
+    const auto several = s.profile_text(true);
+    check(several.find("Texture_OuterTorso\t" + tee.material + "\t0.5000") < several.find("Texture_OuterTorso\t" + tee.material + "\t96") && several.find("Texture_OuterTorso\t" + tee.material + "\t96") != std::string::npos,
+          "several pictures on an item, in their order");
+    // the game's own graphics: a deck's others before its own one, kept by the readable record and by the text beside a save
+    s.record.set_stamp(2, "own_graphic", "00000c4c03e38817");
+    s.record.locations[3] = 0;
+    s.record.tattoos.push_back({3, 0, {.5f, 1.f, 0.f, 0.f}, "other_graphic", "00000c4c03e38818"});
+    s.record.tattoos.push_back({4, 0, {.5f, 1.f, 0.f, 0.f}, "hat_graphic", "00000c4c03e38819"});
+    const auto board = s.profile_text(true);
+    check(board.find("stamp\tSkateBoard\t00000c4c03e38818\t") < board.find("stamp\tSkateBoard\t00000c4c03e38817\t") && board.find("stamp\tSkateBoard\t00000c4c03e38817\t") != std::string::npos &&
+              board.find("00000c4c03e38819") == std::string::npos, "a deck's graphics, its own one last; none for a hat without its own");
+    s.record.save(s.record_path, s.parts);
+    cac::Record stamped;
+    check(stamped.load(s.record_path, s.parts) && stamped.tattoos == s.record.tattoos, "the readable record keeps an item's other graphics");
+    s.record.tattoos.clear();
+    s.record.remove_stamp(2);
     // the game itself wears other parts for some items (a worn shoe, deck and wheel, the cut under a hat): the picture goes with the item
     std::vector<ItemTexture> all;
     for (const int slot : {cac::hair, cac::feet, cac::skate_board, cac::skate_truck, cac::skate_wheel, cac::pants}) {

@@ -594,7 +594,7 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
 #endif
 }
 
-void GraphSkater::start_clean() {
+void GraphSkater::start_clean(bool all) {
     auto& I = *impl_;
     I.score_landing = I.score_touchdown = {};
     I.score_landing_pending = false;
@@ -625,6 +625,10 @@ void GraphSkater::start_clean() {
     I.before_ground_update.reset();
     I.realistic_after_grind = false;
     auto& m = I.skater->motion;
+    if (all) { // the last stride's phase, the last trick's name (the air clip goes by it)
+        I.skater->state.phase = 0.f;
+        m.animation.construction_values.clear();
+    }
     m.condition_random = {};
     const float since = m.riding.time_since_teleport;
     m.riding = {};

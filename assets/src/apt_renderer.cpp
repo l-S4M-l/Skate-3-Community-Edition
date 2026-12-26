@@ -885,6 +885,12 @@ namespace { std::function<void(const AptDrawTraceItem&)> g_draw_trace; }
 namespace { bool g_record_drawn = false; std::vector<AptDrawn> g_drawn; } // ==== mouse ====
 void apt_record_drawn(bool on) { if (on) g_drawn.clear(); g_record_drawn = on; }
 const std::vector<AptDrawn>& apt_drawn() { return g_drawn; }
+std::vector<AptDrawn> apt_take_drawn(std::size_t first) {
+    first = std::min(first, g_drawn.size());
+    std::vector<AptDrawn> out(std::make_move_iterator(g_drawn.begin() + static_cast<std::ptrdiff_t>(first)), std::make_move_iterator(g_drawn.end()));
+    g_drawn.resize(first);
+    return out;
+}
 void apt_move_drawn(std::size_t first, float scale, float move_x, float move_y) {
     for (std::size_t i = first; i < g_drawn.size(); ++i) {
         auto& b = g_drawn[i].box;

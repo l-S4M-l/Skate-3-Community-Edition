@@ -267,6 +267,7 @@ public:
     // ==== career chain ==== a Career Challenge crossbar row the player chose (RestartChallenge / QuitChallenge / ChallengeObjectives).
     std::string take_challenge_action(){return std::exchange(challenge_action_,{});}
     // ==== online ==== an online mode's Multiplayer row the player chose (OnlineChallengeMap / OnlineStartChallenge / PlayerList / QuitSession).
+    const std::string& online_action()const{return online_action_;}
     std::string take_online_action(){return std::exchange(online_action_,{});}
     // ==== PB Leaderboard ==== the PBs row was chosen (the crossbar has closed; the host opens the overlay)
     bool take_pbs_request(){return std::exchange(pbs_requested_,false);}

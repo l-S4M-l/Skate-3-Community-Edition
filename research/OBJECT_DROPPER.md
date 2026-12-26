@@ -584,7 +584,15 @@ here the skater pushed the side of an upright bin that slid.
   tipping come from the one simulation.
 - The grab record's object velocity (+128 -> +848) is GetPartVelocity(0) (DynamicObject Entity vtable +0x78, 82C565C0), passed by
   LWDynamicObjectMan::GetGrabSpline 82C4B960 to GrabSpline::Init 82585F58: the body's centre-of-mass linear velocity.
-- Update 82D44A10 calls SkeletonController::DisableHandCollision(5) 82D91298 every tick (82D44B14) and, after MoveObject, the hand IK
+- Update 82D44A10 switches off the collision of eleven parts every tick, unconditionally: DisableHandCollision(5) 82D91298 (82D44B14: parts 7, 3,
+  8, 4, 1) and, inline, 82D44B20..44BEC the lower legs and feet (19, 15, 20, 16, 17, 21). Each time: pending byte SkeletonBody +8224 = 1, the
+  part's counter (+8128 + 4 x part) = 5, its volume's +92 bit 0 off. RECOVERED.
+  - Skeleton::UpdatePostPhysics 82BD80D8 counts down after the physics (82BD8364..83BC) and switches a part on again at 0: off from the physics
+    of the first tick in 502 to that of the 4th tick after the last. Exit 82D449B8 leaves these eleven alone; a mode request passes over a part whose
+    counter runs (82BE5368 / 82BE7190 / 82BE53C8, 82BE70D8).
+  - At once instead: a fall (SetUpRagdoll 82BE6D60: 82BE6E88..6EA4 clears counters and pending, volumes on) and a teleport (82BE7078:
+    82BE70A0..70BC clears them, then Ground Enter's request 6, 82D37588 -> 82BE70D8, switches all on).
+- After MoveObject comes the hand IK
   blend +1132 (+-0.2) and Skeleton::SetLeft / RightHandIKTargetPosition 82BD9728 / 82BD97D0 with +560 / +576, max arm 0.65.
 - Exit = vtable 82327364 +0x14 = 82D449B8: it only clears skeleton flags; nothing is sent to the object (the body goes on under the
   simulation). The earlier note that 82D47108 sends a Freeze message is wrong: 82D47108 (+0x2C) is the sync-log CRC.
@@ -599,7 +607,8 @@ here the skater pushed the side of an upright bin that slid.
   the pool (`dropper_live::drag_in_pool`), no collision rebuild; each tick the record's body position / COM velocity, MoveObject, then
   `dmo_physics::push`; the prop follows its body (physics_tick). The spline and the grab registry frame use the prop's full rows (a
   tilted prop's spline tilts). A prop without a pool body (no recovered hull, e.g. the cylinder bins) keeps the PROVISIONAL stand-in.
-- The 502 case applies DisableHandCollision(5) (the same five volumes as the HandPlant case) and the hand targets as SkeletonIK
+- The 502 case switches the same eleven parts off (`offboard_owner::untouched_while_pushing`; the legs since 2026-12-25, a demo by its
+  `object_legs` note), a fall or teleport out of it switches them on, and it gives the hand targets as SkeletonIK
   external targets of limbs 2 / 3 with the blend, clamped within 0.65 of the animation's hand target (INFERRED as plants.hpp reads
   82BD9728), before GeneralUpdate.
 - HOST world copies off the main thread: the BoardWorld is built on a worker from a snapshot (the map's own triangles shared once per

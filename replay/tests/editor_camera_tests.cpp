@@ -352,6 +352,70 @@ void check_menu_values(bool create) {
     expect(step(1, 1) && controller == 2 && popup.is_open() && !popup.change, "a value that cannot be set");
     expect(popup.options == Rows{"ID_COMMON_OK"} && popup.description == "#No controller to show", "says so in the menu's place");
 }
+// HOST (user 2026-12-26, the X menu "cleaner"): Save..., Load..., Export... and Check Demo... open a short list each, B goes back to the menu, and
+// a group of one is that row itself.
+void check_menu_groups() {
+    const auto movie = test_movie();
+    replay::EditorModel model;
+    model.seconds = 10.0;
+    std::string did;
+    model.open_advanced = [] {};
+    model.save_replay = [&] { did += "save replay;"; return std::string(); };
+    model.save_demo = [&] { did += "save demo;"; return std::string(); };
+    model.replay_list = [] { return std::vector<std::string>{"a replay"}; };
+    model.load_replay = [](int, bool) { return std::string(); };
+    model.render_video = [&] { did += "render;"; };
+    model.export_blend = [&] { did += "blender;"; };
+    model.validate = [&] { did += "validate;"; };
+    assets::ConfirmPopup popup(movie);
+    replay::EditorScreen editor(movie, model, true);
+    editor.popup_screen = &popup;
+    editor.open();
+    for (int i = 0; i < 10; ++i) editor.pad({}, 0.1);
+    using Rows = std::vector<std::string>;
+    const auto pick = [&](const char* label) { // nullptr: B
+        const auto row = label ? std::find(popup.options.begin(), popup.options.end(), label) : popup.options.end();
+        if (label) expect(row != popup.options.end(), label);
+        const auto chosen = popup.chosen;
+        popup.close();
+        popup.update(1.0);
+        chosen(label ? static_cast<int>(row - popup.options.begin()) : -1);
+    };
+    const auto menu = [&] {
+        editor.pad({.buttons = 0x4000}, 0.1);
+        editor.pad({}, 0.1);
+        expect(popup.is_open(), "X opens the menu");
+    };
+    Rows rows{"#Advanced Editor", "#Save...", "#Load Replay", "#Export...", "#Validate", "ID_REPLAY_EDITOR_REPLAY_MODE",
+              "ID_REPLAY_EDITOR_RESET_TIMELINE_CURRENT_CHANNEL", "ID_REPLAY_EDITOR_RESET_TIMELINE"};
+    menu();
+    expect(popup.options == rows, "groups, and what is alone in its group as itself");
+    pick("#Save...");
+    expect(popup.is_open() && popup.cancelable && popup.description == "#Save" && popup.options == Rows{"#Save Replay", "#Save Demo"}, "Save's list");
+    pick(nullptr);
+    expect(popup.is_open() && popup.options == rows && did.empty(), "B goes back to the menu");
+    pick("#Save...");
+    pick("#Save Demo");
+    expect(!popup.is_open() && did == "save demo;", "a pick does it and the menu is gone");
+    menu();
+    pick("#Export...");
+    expect(popup.options == Rows{"#Render Video", "#Export to Blender"}, "Export's list");
+    pick("#Render Video");
+    menu();
+    pick("#Validate");
+    expect(did == "save demo;render;validate;", "each row does its own thing");
+    model.demo_list = [] { return Rows{"a demo"}; };
+    model.load_demo = [](int, bool) { return std::string(); };
+    model.view_inputs = [] {};
+    rows[2] = "#Load...";
+    rows[4] = "#Check Demo...";
+    menu();
+    expect(popup.options == rows, "every group with more than one thing in it");
+    pick("#Load...");
+    expect(popup.options == Rows{"#Load Replay", "#Load Demo"}, "Load's list");
+    pick("#Load Demo");
+    expect(popup.is_open() && popup.description == "#Load Demo" && popup.options == Rows{"#a demo"}, "the demos are listed");
+}
 // HOST (user 2026-12-24: "cant open a replay from a different location like you can"): Load Replay of another map's replay asks first, as Load Demo;
 // Yes asks the game to go there, No does nothing; what the game has to say is shown.
 void check_load_replay() {
@@ -546,7 +610,7 @@ void check_quick_export() {
     load(0.5, 0.505); // 0.05 s: nothing to export
     expect(quick_row() < 0, "no Quick Export row for an empty trim");
 }
-// ==== save demo ==== the row right under Save Replay, the naming box on the new file, the line; a ride that cannot be saved says why
+// ==== save demo ==== the row under Save Replay in Save..., the naming box on the new file, the line; a ride that cannot be saved says why
 void check_save_demo() {
     const auto movie = test_movie();
     replay::EditorModel model;
@@ -574,13 +638,15 @@ void check_save_demo() {
     };
     const auto pick_save_demo = [&] {
         press(0x4000);
-        const auto row = std::find(popup.options.begin(), popup.options.end(), "#Save Demo");
-        expect(row != popup.options.end() && row != popup.options.begin() && *(row - 1) == "#Save Replay", "Save Demo is right under Save Replay");
-        const auto chosen = popup.chosen;
-        const int index = static_cast<int>(row - popup.options.begin());
-        popup.close();
-        popup.update(1.0);
-        if (chosen) chosen(index);
+        for (const char* label : {"#Save...", "#Save Demo"}) {
+            const auto row = std::find(popup.options.begin(), popup.options.end(), label);
+            expect(row != popup.options.end(), label);
+            const auto chosen = popup.chosen;
+            const int index = static_cast<int>(row - popup.options.begin());
+            popup.close();
+            popup.update(1.0);
+            if (chosen) chosen(index);
+        }
     };
     const auto line = [&] { // the box's close, then the frame that opens the line
         naming.update(1.0);
@@ -618,6 +684,7 @@ int main() {
         check_sounds(false);
         check_menu_values(true);
         check_menu_values(false);
+        check_menu_groups();
         check_load_replay();
         check_quick_export();
         check_save_demo();

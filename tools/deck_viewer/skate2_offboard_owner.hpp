@@ -110,6 +110,7 @@ struct Owner final : anim::motion::skate2_walk::Walker {
     float steers{};             // how hard the deck under him may steer him on to it this tick, 0: he looks for none
 
     Owner(Settings s, World w) : settings(std::move(s)), world(std::move(w)) {}
+    void start_clean() { *this = Owner(std::move(settings), std::move(world)); } // for the start of a demo: nothing of the last walk is left
 
     // ---- the graphs' side ----
     bool ask(Ask what, int foot) const override {

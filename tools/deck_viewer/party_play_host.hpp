@@ -81,7 +81,10 @@ inline constexpr std::array<ManualVariant, 1> kManualVariants{{
     {"ots_indu_02_ol", "#Rock Blocks (Manual)", "#Rock Blocks (Revert)"}}};
 inline std::string_view base_challenge(std::string_view name) { return name.ends_with(kManualSuffix) ? name.substr(0, name.size() - kManualSuffix.size()) : name; }
 
-inline std::array<std::vector<sa::PartyPlaySetupScreen::Location>, 4> locations(const std::filesystem::path& big_dir) {
+// `starts` (==== location photos ====, a challenge list): each game's row by its name with the start of its first round and the way
+// that locator faces, the online-only Hall of Meat Spots (type 31) too, which Party Play does not list.
+inline std::array<std::vector<sa::PartyPlaySetupScreen::Location>, 4> locations(const std::filesystem::path& big_dir,
+                                                                                std::map<std::string, sa::PartyPlaySetupScreen::Location>* starts = nullptr) {
     std::array<std::vector<sa::PartyPlaySetupScreen::Location>, 4> out;
     try {
         const auto lower = [](std::string s) { for (auto& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch))); return s; };
@@ -89,11 +92,11 @@ inline std::array<std::vector<sa::PartyPlaySetupScreen::Location>, 4> locations(
         try { packs = sa::find_dlc_bigs(); } catch (const std::exception&) {}
         const sm::ChallengeDatabase db(big_dir / "db.big", packs);
         // every global locator by "<stream dir>/<name>" (lower case)
-        std::map<std::string, std::array<float, 3>> located;
+        std::map<std::string, std::array<float, 4>> located; // x, y, z, heading (radians)
         const auto add = [&](const std::string& stream_dir, std::span<const std::uint8_t> bytes) {
             try {
                 for (const auto& l : sa::parse_arena_locations(bytes))
-                    located.emplace(lower(stream_dir) + "/" + lower(l.name), std::array<float, 3>{l.rows[3][0], l.rows[3][1], l.rows[3][2]});
+                    located.emplace(lower(stream_dir) + "/" + lower(l.name), std::array<float, 4>{l.rows[3][0], l.rows[3][1], l.rows[3][2], std::atan2(l.rows[2][0], l.rows[2][2])});
             } catch (const std::exception&) {}
         };
         std::error_code ec;
@@ -135,11 +138,23 @@ inline std::array<std::vector<sa::PartyPlaySetupScreen::Location>, 4> locations(
             // (Hawaii Five-Up, C9AC65847AD93360), which TU3's list leaves out, is listed too: CE has no career to play it in (user 2026-12-17)
             if (c.key == 0xBCD6C7518FC76F57ull) continue;
             const auto event = std::find(types.begin(), types.end(), c.type);
-            if (event == types.end()) continue;
+            if (event == types.end() && !(starts && c.type == 31)) continue;
             std::string stream;
             if (const auto* w = attrib.find_collection(world_class, c.world_key))
                 if (const auto f = attrib.resolve_field(*w, stream_field); f && f->value && f->value->is_text()) stream = f->value->text();
             if (stream.empty()) continue; // a template
+            if (starts) {
+                std::string first = c.start_locator;
+                if (c.type == 32) try { if (const auto self = db.data(c)) if (const auto spots = self->field("StartLocationRotation"); spots && !spots->items.empty() && !spots->items[0].s.empty()) first = spots->items[0].s; } catch (const std::exception&) {}
+                auto at = located.find(lower(stream) + "/" + lower(first));
+                if (at == located.end()) at = located.find(lower(stream) + "/" + lower(c.start_locator));
+                if (at != located.end()) {
+                    char text[96];
+                    std::snprintf(text, sizeof text, "%.3f,%.3f,%.3f", at->second[0], at->second[1], at->second[2]);
+                    (*starts)[c.name] = {c.name, c.title_id, stream, text, at->second[3]};
+                }
+                if (event == types.end()) continue;
+            }
             std::string start;
             if (const auto it = located.find(lower(stream) + "/" + lower(c.start_locator)); it != located.end()) {
                 char text[96];

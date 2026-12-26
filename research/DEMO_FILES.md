@@ -135,7 +135,8 @@ asked for from outside a tick. `end <ticks>`. About 8 KB a second. Only the inpu
 `--demo-play FILE` (or the file's name alone): `demo_launch` sets the map, play mode, spawn and heading from the header,
 `launch_player_skater` builds the header's skater into `local/cache/skaters/demo-<fnv16>.s3skater` (`demo-ink-<fnv16>` with face or hand tattoos: older builds cannot read their maps); the rows feed the ticks
 at game speed and the checksum is compared every tick ("DEMO VERIFIED" or "DEMO NOT VERIFIED ... from tick N").
-`--demo-verify FILE` is the same playback with as many ticks a frame as there are: exit 0 or 2. A played demo freezes the profile (`ProfileSave::set_frozen`):
+`--demo-verify FILE` is the same playback with as many ticks a frame as there are: exit 0 or 2; since 2026-12-26 the clip alone decides
+("Validate checks the clip" below). A played demo freezes the profile (`ProfileSave::set_frozen`):
 nothing of that process is written to the player's save.
 
 Checked (hidden runs, this PC, the dev viewer; scratch `ce_demo_suite.ps1`; every verify in a new process, on an empty
@@ -443,7 +444,7 @@ Whichever way a clip is verified, everything a tick reads that is not recorded m
   NOT checked by ear: the test runs never play sound, so the wrapped device path in a real game is for the user to hear.
 - The export settings: a "Render Video" screen on the game's own Game Settings movie (`replay/demo` `render_settings.hpp`:
   Resolution 1280x720 / 1920x1080 / 2560x1440 / 3840x2160, Frame Rate 30 / 60 / 120 / 144 / 240, Quality slider 10..100,
-  HUD, Sound, File Name, a label saying where videos go, Render). Two new kinds of settings row (`HostSettingRow`):
+  Show (until 2026-12-26 HUD On / Off), Sound, File Name, a label saying where videos go, Render). Two new kinds of settings row (`HostSettingRow`):
   `activate` (an `option` that acts on A) and `typed` (a `selector` whose A opens the text entry popup over the list, the
   one text-entry framework; `OptionsScreen::text_popup`, `PauseMenuHost::settings_entry_`). A typed name keeps letters,
   digits, space and - _ . ( ) [ ], loses a ".mp4"; `video_path` never overwrites (" (2)"). ctest
@@ -827,23 +828,32 @@ The user: "we could make it so the teleport marks something down that lets the d
 the last teleport", with every input kept from the start for the check. A demo re-runs from the map load, so a clip ten minutes into
 a run cost ten minutes of simulation before its first frame.
 
-- **The mark**: a teleport asked for from outside the simulation (session marker, menu, a round's) is noted as `e <tick> start 1`
+- **The mark**: a teleport asked for from outside the simulation (session marker, menu, a round's) is noted as `e <tick> start 2`
   when the run can start again there, and that teleport then wipes what the skater's earlier skating left behind (main.cpp, the
   Teleporting 702 placement; `GraphSkater::start_clean`, `ViewerGrind::start_clean`, `CameraRig::start_clean`): the reckoning, the
   steering, manual, air and grind helpers, the idle timers, the old spot's slope, the random numbers of the motion graph (a coin for
   some picks) and of the grinds (their small wobble), the camera shake's clock and the wall avoidance's trail. The recording does it live and every playback does
-  it at the same tick, so Validate (still the whole run from the load) sees the same run. An older build skips the event.
+  it at the same tick, so a run from the load is the same run. An older build skips the event.
+- **The mark's number**: 1 (demos of 2026-12-24 to 26, build 463451 among them) wipes the above; 2 (since 2026-12-26) also the trucks' steering
+  angle, the last jump's direction, the last trick's name (a fall without an ollie plays that trick's air clip), the last walk (`offboard_owner::Owner::start_clean`: the stride, the hands' hold on the board, the landing search), the last bail
+  (`wipeout_owner::Owner::start_clean`), the plants, and the respawn spots. A playback wipes what the file's number says, so the older files still verify. Once a
+  build with 2 is out, the next leftover found needs number 3, never a longer list for 2.
+- **How 2 was found**: old demos of real sessions with every teleport treated as a mark, run from the load and from one early teleport, compared tick by tick
+  (every body part of skater and board). Scripted recordings had missed all of it. The off-board camera has to be the same in both runs: an old file has it only for
+  the ticks that read it then. A Party Play demo cannot be compared this way: the run from the load replays the party, which moves the skater itself.
+- **The respawn spots** are the one part a player can notice: TU3 keeps the 32 spots of before a marker return, so a bail that cannot be put back where it
+  happened (off the map, in water) could put him where he skated before the teleport. Now the marker is the oldest spot he can come back at.
 - **The moved props**: before the mark, `e <tick> start_prop <locator id> <12 float words>` for every street object that is not where
   the last mark (or the header) had it. The short start puts them there as the header's `record` lines do.
-- **No mark** when what is around the skater could not be put back: pedestrians or traffic on, a party, a prop still on the move or in
+- **No mark** when what is around the skater could not be put back: pedestrians or traffic on, a prop still on the move or in
   his hands, a placed prop or a skate.Park piece that moved, a run that is already "not verifiable".
-- **The short start** (`replay::demo::clean_start`, renders only): the last mark at least 5 s before the clip (the trick text of the run
+- **The short start** (`replay::demo::clean_start`, renders and since 2026-12-26 Validate): the last mark at least 5 s before the clip (the trick text of the run
   before the teleport is gone by then), from one second of pad earlier (held buttons and flicks under way); round events up to there
   are put in at once.
 - **Every render** (short or whole): the loading screen is cut (its last frames were in a clip that begins soon after the load), and
   the last 5 s before the clip run half a second a frame with the HUD told so: the trick text of the run-up was still fading in the
   clip's first second, because the HUD only saw a few frames of the run-up. Not in Party Play (its screens wait on that clock).
-- **The check**: every tick of the clip is compared with the recording. One that differs ends the attempt ("DEMO render from the
+- **The check**: every tick of the clip is compared with the recording. One that differs ends the attempt ("DEMO from the
   teleport comes out otherwise at tick N: again from the map load") and the same process renders from the load as before. So a file
   whose short start does not work costs time, not a wrong video. The camera is not in the checksum (it never was).
 - Left alone: the respawn spots (32) outlive a teleport, as in the game, so a bail in the clip that goes back to a spot from before the
@@ -856,7 +866,40 @@ a run cost ten minutes of simulation before its first frame.
   the same but for moving scenery. The five minute one took 15 to 18 s in all instead of 39 to 47 s (the graphics card was busy).
 - How the next leftover would show: "comes out otherwise" in a render's log. Record a run with the move before AND after a marker
   return, compare the per-tick state after the mark in a render and a Validate; the online clip above found the grinds that way.
-- Not tried: hand plants, Skate 1 / 2 / It maps, custom maps, a clip in Party Play (the whole run, by design).
+- Not tried: hand plants, Skate 1 / 2 / It maps, custom maps. A Party Play clip renders the whole run, by design.
+
+## Validate checks the clip (2026-12-26, branch verify-run-only; user: "make verify verify the section that is the run instead of the whole demo")
+- **What decides**: the clip's ticks (all of them have a checksum). Before the clip a difference is logged ("DEMO differs from tick N ..., before the
+  clip") and noted at the end, no more. A file without a clip is checked whole. Load Demo's end notice goes by the same rule.
+- **Where it starts**: the last mark (`clean_start`), as a render does, with the same way back to the map load. Vari's 77 minute demo has no marks (a
+  party of build 463451): the whole run, about 8 minutes.
+- **An unmarked teleport is no start**: tried on five files (Vari's and shxsta's parties, an online one, a Skate 2 one, a marker return of a build
+  without marks). All five differed on the clip's first ticks, so nothing starts there.
+- **Marks in Party Play**: the party's teleports (each turn, each LB + Up) are marked and wiped as any other since this change. A check that starts at one
+  runs NO party (`demo_started_at`): the file has the round's teleports, holds, rules, bounds and set as events, as for an online round. The re-run
+  party of a run from the load wipes at the same teleports (the mark's tick). A party's render still starts at the load: the video shows the party.
+- **The false "not verified" at tick 179** ("Vari - Kube Bowl", user: "i know this isnt cheated"): Better Party Play's Cutscenes switch was Off on the
+  checking PC and On in the file. `party->cutscenes` was the player's switch AND the file's, so the round skipped its intro, its first teleport came
+  140 ticks early and the next checksum was tick 179. `party_cutscenes` is pinned now like the other switches (`demo_party_flags`), and so is Barrier Break
+  (new line `party_barrier_break`; a file without it uses the player's own). Same wrong checksum in the user's log and in a hidden run with that switch.
+- The step list reads: ..., "Starting from the last teleport before the run", "Playing up to the clip", "Checking the run".
+- **Checked on the final build** (hidden, the user's options with Cutscenes off): Vari's run VERIFIED from the load in 536 s (1,622 ticks, official seal). New recordings
+  verify from the mark and from the load alike: Party Play with four LB + Up retries (16 s / 24 s), walking with the board between marker returns, a solo 1-Up.
+  Mark 1 files: t7-marker, t7-long and t8-online from their mark, ewtstest from the load after its mark missed (58 s). With every teleport taken as a mark 2, six
+  sessions (1,250 to 62,800 ticks after it) were the same on every tick. A spoiled file (t7-online) is still refused.
+
+## Validate checks the score (2026-12-26, branch validate-score; user: "Add it")
+- Why: the checksums hold the skater, not the score. Tried on copies: a 1-Up score changed from 505 to 905 in the HUD notes with the seal line cut
+  still said VERIFIED (with the "not sealed" warning). A sealed file with the same edit was "not verifiable" already.
+- `demo_hud::ScoreCheck` (tools/deck_viewer/demo_score.hpp), fed after each tick of a check:
+  1. The trick display's record (`hud_trick`): combo, finished combo and its tricks, line score and line points against `score_feed.hud_record()`. The event
+     counters and the trick key are left out (the counters run on from wherever the re-run began).
+  2. The bar (`hud_dpo`): a step up is one combo landed in the last 60 ticks (or several of those together, or the combo itself for a best trick), +-1 because
+     the bar cuts the fraction off its total. No round is needed, so it holds from a teleport and for an online demo. Measured first on 57 real demos
+     (386 steps): the step came 1 to 7 ticks after the landing, none unexplained but another player's online (`online` + `hold` on: they say nothing).
+- From a mark the re-run does not know the combo finished before it, so finished combos count from the first one it lands itself (without that every such
+  file started again from the map load). Anything else not equal when started at a mark: once more from the map load, as for a checksum.
+- Not compared: `hud_board`, `hud_central`, Hall of Meat, S.K.A.T.E. The verdict names the score the check stands for, so a board that says otherwise shows.
 
 ## The steps on the render screen (2026-12-25, branch render-log; user: "rendering has like a log it shows so like opening demo pre render")
 - The first 10 to 15 s of a render are the hidden copy's own load. The screen knew only the frame count, so it said "0 %, about 0 s left".
@@ -869,6 +912,42 @@ a run cost ten minutes of simulation before its first frame.
   something always moves. Validate and Export to Blender wait on the same screen and have the list too.
 - The copy's output is unbuffered (`std::unitbuf`): its load lines used to arrive in lumps of a few KB.
 - The time left counts from the first frame. It used to count the load as well (far too long at first).
+
+## One layer and its masks (2026-12-26, branch render-layers; user: "render only like the hud or the character or the world ... a black and white mask for the skater and the ui")
+
+Show on the Render Video screen, `--render-layer world|skater|hud` on the command line. One run writes the layer's video and the two masks.
+
+- Each video frame is drawn as always first (weather, exposure, streaming and history go on as in a plain render), then again for what is
+  asked: `DebugViewer` `draw_layers`, `FrameParams::capture_only`. A `capture_only` draw presents nothing, keeps the frame slot (the wet
+  ground's reflections read the other one), the shader set, the live cube, the blur's camera and the exposure meter as the real frame left them.
+  World alone needs no such draw for its picture: the frame itself is drawn without the skater.
+- Skater mask: the scene in flat colours (`MapView::black` / `white`, the last lines of map.frag), the world and everyone else black, then
+  the player and his board white. The surfaces keep their own alpha test, blending and MSAA, so hair, fences, glass and edges come out as the
+  right greys, and what stands in front of him cuts him. It has the lens, the fisheye and the mirror of the picture; no post effect.
+  Snow keeps cutting the feet (weather stays on in that draw).
+- HUD mask: `ui` alone on black and on white; what of the white does not show through is its coverage (as the skater photo's cut-out).
+- The skater's own picture is that same black world with him lit. So: world x (1 - skater mask) + skater, then x (1 - HUD mask) + HUD.
+- Belongs to the world: other skaters, pedestrians, online players, trails, markers, particles, the skater's shadow, rain and snow in the air.
+- Names: `render_settings.hpp` `video_path` / `mask_path`; a name is taken when any of the three files is there. ctest `demo_render_settings_tests`.
+- Masks are written at quality 100 without sound. Cancelled or failed: all three files go.
+
+Checked 2026-12-26 (1280x720 at 30, H.264; every pixel of every frame, world x (1 - mask) + layer against the plain video):
+
+| clip | frames, size, rate, start | mean difference (of 255) | pixels off by more than 24, worst frame | masks of two runs |
+| --- | --- | --- | --- | --- |
+| Industrial (Skate 3), 10 s, Party Play HUD | equal, 301 | 1.9 | 0.14 % | the same |
+| San Vanelona (Skate 2), 10 s, Party Play HUD | equal, 300 | 4.0 | 0.13 % | the same |
+| San Vanelona (Skate 1, X Games), 8 s | equal, 251 | 4.5 | 0.50 % | the same |
+
+- Two plain renders of the same clip already differ by 0.8 to 1.3 inside and outside the skater (the encoder).
+- World alone is up to 3 levels darker than the plain video where the skater was large and dark: the exposure meter does not see him.
+- The world's glow (bloom) over the skater is in neither layer: on the X Games' bright floor his legs are up to 36 levels less red than in the
+  plain video. With `--no-bloom` on both the skater is the same (30.7 against 30.8 on average).
+- Fixed cameras behind a building, posts, steps and a bush: the mask loses exactly what they cover, leaf by leaf.
+- To repeat: `retail MAP.skate --physical-skater --hidden --mute-audio --demo-play F --render 1280x720 --render-layer world --output V`. Without
+  a map name there the launch writes the demo's map over the next argument (`--physical-skater`: a board without a skater). The first
+  run of a new exe draws with stand-in shaders while the real ones compile: compare from the second run on.
+- `SKATE3_TEST_DEMO_RENDER_SHOW=2|3|4` with `SKATE3_TEST_DEMO_RENDER`: the in-editor render of one layer.
 
 ## To repeat
 

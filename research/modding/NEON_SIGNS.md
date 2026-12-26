@@ -44,10 +44,17 @@ around its bulb.
   glow's peak, the difference from ONE / ONE), the same by day and night. The billboard is not ported (the quad stays as authored).
 - Every incandescent / neon material keeps its alpha: host_emissive and host_neon_page change only colour (Skate 2's 151
   incandescentzbias and 99 backlitzbias stay alpha tested, incandescent.transparent stays blended). Test asserts both.
+- Skate 3's own incandescent.transparent signs (DownTown 80, Industrial 9) were solid until 2026-12-26: black boxes round the neon.
+  Blended now, as in the game (research/SHADER_LEAN.md "The lit signs' black boxes").
+
+## Skate 1's lit signs (2026-12-25)
+Its materials are named `model_<collection>`, so the `incandescent.*` rule missed all of them. `visual_map.cpp` skate1_lit_sign takes them by
+the effect they run: incandescent, decalincandescentmap, transparentincandescent, diffuseanimmap (the tickers), diffusevideo (the screens),
+none of whose programs reads the lightmap. The list, and what stays out and why: research/SKATE1_WORLD.md 8.
 
 ## Not covered
-- Skate 1 worlds' `decalincandescentmap` overlays (marked only `__skate1_decal`), Skate 2 worlds, DLC parks, custom maps
-  (they have their own emission). Any other sign can be lit with the Glow Painter.
+- A painted neon sign drawn by a lit program in Skate 1's or Skate 2's worlds (no search for pages like the two above was made there), DLC
+  parks, custom maps (they have their own emission). Any other sign can be lit with the Glow Painter.
 
 ## Tool
 `tools/neon_dump` (local research tool, built as skate3_neon_dump): `skate3_neon_dump <data dir> <District> [out dir] [name filter]`

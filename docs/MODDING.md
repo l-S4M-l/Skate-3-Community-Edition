@@ -16,7 +16,7 @@ carry over.
 | Clean Replays | `clean-replays` | `clean_replays` | Hides the Show LS prompt and the optional FPS counter while the replay controls are hidden. Click the left stick again to show the controls. |
 | Custom Challenges | `custom-challenges` | `custom_challenges` | The challenges of the challenge packs you install (a `challenges` .sce in the launcher, e.g. `Smokeys Challenges.sce`: the comp menu's sessions by Smokey and Wispp) in SinglePlayer > Party Play, each pack's games under its name, played on the game's own rules at their spots with their turn times. Off: Party Play lists only the game's own challenges. See [Custom Challenges](#custom-challenges). |
 | Custom Font | `custom-font` | `custom_font` | Any font for the game's text: menus, the HUD, popups and the names over skaters. Drop a `.ttf`, `.otf`, `.ttc`, `.otc`, `.woff` or `.woff2` file on the game window (it is copied into the fonts folder and becomes the body font) or put it in `gamedata\fonts`. Its page picks a Body Font, a Title Font (the big headings: Same as Body, Game Font or another font) and the HUD and menu text sizes (50 % to 150 %). With the Game Font and 100 % it changes nothing. See [Custom Font](#custom-font). |
-| Custom Logos | `custom-logos` | `custom_logos` | Your own PNG, JPEG, GIF and MP4 graphics in Edit Skater (Merchandise > Add Team Logo > Custom Logos): drop them on the game window while Edit Skater is open. GIFs and MP4s play (an AV1 MP4 needs Windows' free AV1 Video Extension); the grip, a zone's extra tattoos and the face and hand tattoos show their first frame. The pictures are also tattoos (Body Modification > Upper / Lower Body, Face or Hand Tattoo > Custom Tattoos; a picture dropped there opens that list), and other Community Edition players online see them on your clothes, tattoos, deck and grip (sent as custom items; other players ride their own board). A picture dropped while an item list, Edit Clothing or Hair is open goes on that item, where you place it ([Custom textures](#custom-textures)). Adds Control Settings > Mouse Lock. |
+| Custom Logos | `custom-logos` | `custom_logos` | Your own PNG, JPEG, GIF and MP4 graphics in Edit Skater (Merchandise > Add Team Logo > Custom Logos): drop them on the game window while Edit Skater is open. GIFs and MP4s play (an AV1 MP4 needs Windows' free AV1 Video Extension); the extra tattoos and graphics of a place and the face and hand tattoos show their first frame, and of several on one item or on the grip only the top one plays. The pictures are also tattoos (Body Modification > Upper / Lower Body, Face or Hand Tattoo > Custom Tattoos; a picture dropped there opens that list), and other Community Edition players online see them on your clothes, tattoos, deck and grip (sent as custom items; other players ride their own board). A picture dropped while an item list, Edit Clothing or Hair is open goes on that item, where you place it ([Custom textures](#custom-textures)). Adds Control Settings > Mouse Lock: the cursor is hidden while you skate, and a click keeps it inside the window (Alt+Tab lets it go). |
 | Graphics Overhaul | `graphics-overhaul` | `graphics_overhaul` | Dynamic lighting and shadows, live reflections (with a real sea at the harbours: waves, sun glitter, foam along the walls and round the pilings, light rippling on the pier's underside), skin that scatters light, challenge arrows as glowing neon tubes, custom HDRI skies (drop an `.hdr` or `.exr` on the window), street lamps that light up at night with a lamp and spotlight editor, fog and light bloom. Its Water page can turn its water off entirely (Water Shader) for the game's own. Its Presets page comes with fifteen looks built in: by day Sunny Day, Bright Morning, Big Sky, Overcast, Golden Hour, Misty Dawn (soft mist), Summer Haze (warm and hazy), Autumn Evening, Cherry Blossom (pink trees under a blue sky) and Winter Day (snow on the trees); by night Moonlit Night, Red Night, Purple Night, Blue Hour (deep blue sky, warm lamps) and Driiftys Look. All of them use God Rays and leave Sun Rays off; Sun Rays is still its own setting on the Light Rays page. The skies are Poly Haven CC0 (credits in `docs/licenses/PolyHaven-HDRIs-CC0.txt`); loading a look copies its sky into your skies folder. |
 | HUD Colours | `hud-colours` | `hud_colours` | Customizes HUD and menu text colour, glow colour, and glow strength. Pause-menu icons and trick metric strips use the glow swatch, and so do the SWITCH / FAKIE word beside the trick-score badge, the arrows either side of a setting's value and the segments of the sliders (Audio Settings, Edit Skater's Trucks and Wheels). The Mods > Other page follows both swatches too (its text, glow and arrows). The blue challenge arrows and race markers in the world take the glow colour (or the text colour when only that is picked). The online and Party Play HUD (the leaderboard's frame, the score-to-beat bars, the S.K.A.T.E. panels), the Hall of Meat bail score and the replay editor (its button chips, bottom bar and playhead) turn their blue artwork into the glow colour; player and team colours, button pictures and the replay editor's camera colours stay as they are. Press A on HUD Text Colour or HUD Glow Colour to type a hex code (#RRGGBB or #RGB) instead of a preset; Left / Right still step the presets. **Online Name Colour Boxes** opens a page with Player 1 to Player 8 (the online lobby's eight slots) and, beside it, the online leaderboard with all eight players: each player's colour box beside their name is Retail (the game's colour), Transparent (no box) or a colour (A types a hex code), shown on the leaderboard as you change it. Only on your screen, online only (Party Play keeps the game's colours). |
 | HUD Style | `hud-style` | `hud_style` | Skate 3's, Skate 2's or Skate 1's HUD while you skate (Game Settings > Mods > HUD Options > HUD Style, the HUD row). Skate 2's and Skate 1's are read from your own Skate 2 / Skate 1 game files (`skate2_data` / `skate1_data` in the launcher's settings); the pause menu and every other menu stay Skate 3's. With Skate 3 picked it changes nothing. See [HUD Style](#hud-style). |
@@ -91,7 +91,6 @@ show it), **A** steps to the next value, **B** goes back.
 
 | Row | `config.ini` key | Takes effect |
 | --- | --- | --- |
-| Frame Rate Cap | `max_fps` | at once (Off = no cap; F3 still switches a cap off and on) |
 | Input Delay | `input_delay_ms` | at once: the game reads every controller this many ms late, in 1 ms steps (Off, 1, 2 ... 500 ms); the game reads the pad once a tick (about 17 ms), so it plays as the nearest whole tick |
 | Online Speed | `online_speed` | at once |
 | Online Physics | `online_physics` | at once: in an online game or Party Play your skater uses the real game's online physics (25 solver passes instead of 50, your own arms and legs never hit each other, skaters and riding boards pass through each other, off your board you pass through a loose board, at most 80 ground contacts); off = the offline physics there too. On by default |
@@ -104,7 +103,6 @@ show it), **A** steps to the next value, **B** goes back.
 | No Board Magnetism | `no_board_magnetism` | at once: a jump on foot is no longer pulled onto your board (the game's own landing assist); you land on it only if the jump already comes down on the deck. Y still gets you on. Offline only |
 | Online Free Roam | `online_free_roam` | at once: no play area in an online free skate; rounds keep theirs |
 | Shader Compile Notice | `shader_notice` | at once: off, the "Compiling shaders" words and bar at the top left are not shown. The shaders still compile and the picture is simpler until they are in |
-| Brightness | `exposure_ev` | at once (the Up / Down keys do the same) |
 | Button Prompts | `button_prompts` | at once (Automatic, Xbox, PlayStation; from Xbox to PlayStation: next map) |
 | World Objects | `world_dmos` | next map |
 | Speed Wobble | `speed_wobble_strength` | next map |
@@ -121,13 +119,38 @@ Turn it on, play until the problem shows, close the game and send that file befo
 empties it). Without the switch the log still says which shader set started compiling and, every 30 seconds, which ones are
 still running (`SHADER_COMPILE` lines).
 
-**Vulkan version** is also in the launcher alone (Settings > Game; `vulkan` in `config.ini`, or `--vulkan WORD`), read when the game
-starts. `auto` uses Vulkan 1.3 on a graphics card that has it and 1.2 on an older one, `vulkan_1_3` asks for 1.3 and `vulkan_1_2`
+**Vulkan version** (Video Settings > Graphics below; `--vulkan WORD`) is read when the game starts. `auto` uses Vulkan 1.3 on a graphics card that has it and 1.2 on an older one, `vulkan_1_3` asks for 1.3 and `vulkan_1_2`
 draws the older way on any card. The `VULKAN` lines at the top of `gamedata\last_run.log` say which one runs and, on 1.2, how
 each missing part is done.
 
-Anti-Aliasing (`msaa`: Off, 2x, 4x or 8x, only the levels your GPU takes) is in **Game Settings > Video Settings**, after
-Resolution Scale (it was on this page until 2026-12-11). It builds the next map's renderer with the level you chose, so its value
+### The picture: Game Settings > Video Settings
+
+After the game's own rows comes **Display and Graphics**: the picture's settings in the pause menu's own movie.
+LB / RB go to another tab, up / down to another setting, left / right change it (A: the next value), B goes back. The tabs write the same
+`config.ini` keys the launcher's Settings > Game shows.
+
+| Tab | Row | `config.ini` key | Takes effect |
+| --- | --- | --- | --- |
+| Display | Fullscreen | `fullscreen` | at once, asks to be kept (Alt+Enter switches it for this run only) |
+| | Resolution | `resolution` | at once, asks to be kept |
+| | Resolution Scale | `resolution_scale` | at once, asks to be kept |
+| | Field of View | `fov_percent` | at once |
+| | Brightness | `exposure_ev` | at once (the Up / Down keys do the same) |
+| Graphics | Performance Mode | `performance_mode` | at once, but for the anti-aliasing it draws without: next start |
+| | Anti-Aliasing | `msaa` | next map; greyed out under Performance Mode |
+| | Colour Grade | `colour_grade` | at once |
+| | Vulkan Version | `vulkan` | next start |
+| Frame Rate | Frame Rate Cap | `max_fps` | at once (Off = no cap; F3 still switches a cap off and on) |
+| | VSync | `vsync` | at once |
+| | FPS Counter | `fps_counter` | at once |
+| | Background FPS | `background_fps` | at once: the cap while another program has the focus |
+| | GPU Limit | `gpu_limit`, `gpu_limit_on` | at once (Off = 100, or the launcher's Developer switch off) |
+| HDR | | `hdr`, `hdr_white`, `hdr_peak`, `hdr_hud` | at once; the three levels are greyed out while HDR is Off |
+
+A row that asks to be kept shows "Keep this picture?" a second after the last step. Yes writes it to `config.ini`; No, B or 15 seconds
+without an answer go back to the picture before.
+
+Anti-Aliasing offers only the levels your GPU takes. It builds the next map's renderer with the level you chose, so its value
 says "(next map)" until then and the next map load takes a little longer than usual once. `--msaa N` / `--no-aa` on the command
 line still win over `config.ini` at start-up, but not over a change made in the game.
 
@@ -371,7 +394,7 @@ window's. It is `performance_mode` in `config.ini` and the launcher's game setti
     Trunks keep their colour, the leaves keep moving, and no season takes the leaves off the trees.
   - **Subsurface Skin** softens the transitions from light to shadow on skin. Thin edges such as ears and fingers pick up a reddish tint from backlighting.
   - **Neon signs** keep their glow at night: the retail lit signs (every `incandescent` material: neon, backlit signs, the stadium
-    ticker, video screens) are drawn at their own brightness whatever the sky, and the neon tubes of the two sign pages drawn as
+    ticker, video screens; on Skate 1's map its shop neon, lit ad boards, tickers and big screens) are drawn at their own brightness whatever the sky, and the neon tubes of the two sign pages drawn as
     plain walls (University's OPEN / LUNCH / GATE page, DownTown's BREWERY) show at their own colour. Not a setting.
   - **Neon Indicators** give challenge arrows, race markers and other location guides a tube glow. Nearby surfaces and characters catch their colour. The indicators follow the HUD glow colour where applicable. Light Bloom sets the halo strength.
 - **Editing Tools** holds Lamp Editor and Glow Painter. Lamp Editor works with placed lights. Glow Painter adds emission to textures.
@@ -510,7 +533,10 @@ lists (beside the thumbnails: on the highlighted one), or on the window while it
 the item's own texture, on its front at half its size, and Adjust Graphic opens (an item you are not wearing is put on first): right
 stick moves it, left stick up / down sizes it, LB / RB turn it, A keeps it, B picks another graphic, Y resets, and X switches between
 covering the whole item and placing it. The item's folds, shine, cut-outs and logos stay, and where the picture is clear the item shows.
-Edit Clothing and Hair have Custom Texture to pick one already in Custom Logos, then Adjust Custom Texture and Remove Custom Texture. The
+Edit Clothing and Hair have Custom Texture to pick one already in Custom Logos. An item takes up to 16 pictures, a later one over the
+earlier: drop another, or pick it in the list (Custom Textures once there is one), where A puts a picture on or takes it off and X
+adjusts one that is on. Remove Custom Textures takes them all off. Brand, team and custom graphics on a customizable top, hat or deck and
+on the griptape work the same way. The
 picture sits on the item's texture layout, so at a seam it is cut and goes on elsewhere, and it goes on one leg or one shoe
 (on both where they share that layout). It belongs to the item in all its styles, is saved with the skater, and goes to other Community Edition players online (they need a
 build with this in it). Export Assets (below) writes the texture to paint

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // ==== griptape ==== (HOST) griptape.hpp: the grip's colour and picture painted on a deck's map.
 #include "skate3/assets/griptape.hpp"
+#include "skate3/assets/item_texture.hpp"
 #include "skate3/assets/local_cas_graphics.hpp"
 #include <algorithm>
 #include <charconv>
@@ -43,6 +44,21 @@ std::optional<GripGraphic> parse_grip_graphic(std::string_view text) {
     const auto r = std::from_chars(text.data(), text.data() + text.size(), g.material, 16);
     if (text.size() != 16 || r.ec != std::errc{} || r.ptr != text.data() + text.size() || !g.material) return std::nullopt;
     return g;
+}
+
+std::string grip_graphics_text(const std::vector<GripGraphic>& list) {
+    std::string out;
+    for (const auto& g : list) out += (out.empty() ? "" : "||") + grip_graphic_text(g);
+    return out;
+}
+std::vector<GripGraphic> parse_grip_graphics(std::string_view text) {
+    std::vector<GripGraphic> out;
+    while (!text.empty() && out.size() < item_pictures_most) {
+        const auto end = text.find("||");
+        if (auto g = parse_grip_graphic(text.substr(0, end))) out.push_back(std::move(*g));
+        text.remove_prefix(end == std::string_view::npos ? text.size() : end + 2);
+    }
+    return out;
 }
 
 std::uint32_t grip_map_side(std::uint32_t side) { return std::max(side, 1024u); }
@@ -138,7 +154,7 @@ std::vector<SkateTexture> grip_picture(const SkateTexture& picture) {
     while (!out.empty() && std::max(out.back().width, out.back().height) > 4) out.push_back(halved(out.back(), out.back().width > 1, out.back().height > 1));
     return out;
 }
-SkateTexture paint_griptape(const SkateTexture& diffuse, const GripTexels& texels, const GripLook& look, const std::vector<SkateTexture>& picture,
+SkateTexture paint_griptape(const SkateTexture& diffuse, const GripTexels& texels, const GripLook& look, const GripPictures& pictures,
                             const std::optional<std::array<float, 3>>& deck_tint) {
     const auto w = texels.width, h = texels.height;
     if (!usable(diffuse) || texels.on.size() != std::size_t(w) * h) return diffuse;
@@ -151,22 +167,26 @@ SkateTexture paint_griptape(const SkateTexture& diffuse, const GripTexels& texel
     else out.rgba.resize(std::size_t(w) * h * 4);
     const float ex = static_cast<float>(diffuse.width) / static_cast<float>(w), ey = static_cast<float>(diffuse.height) / static_cast<float>(h);
 
-    // The picture in half deck widths (the grip is 2 aspect x 2): pw x ph
-    const SkateTexture* art = nullptr;
-    float pw = 1.f, ph = 1.f, cs = 1.f, sn = 0.f;
-    const auto place = look.graphic ? look.graphic->placement : GripGraphic::start;
-    if (look.graphic && !picture.empty()) {
+    // The pictures in half deck widths (the grip is 2 aspect x 2): pw x ph
+    struct Art { const SkateTexture* level = nullptr; std::array<float, 4> place{}; float pw = 1.f, ph = 1.f, cs = 1.f, sn = 0.f; };
+    std::vector<Art> arts;
+    for (std::size_t k = 0; k < std::min(look.graphics.size(), pictures.size()); ++k) {
+        if (!pictures[k] || pictures[k]->empty()) continue;
+        const auto& picture = *pictures[k];
+        Art a;
+        a.place = look.graphics[k].placement;
         const float shape = static_cast<float>(picture[0].width) / static_cast<float>(picture[0].height);
         const bool upright = shape < 1.15f; // a tall or square one stands upright on a board held on its tail
-        ph = .86f * 2.f * std::min(texels.aspect, std::max(shape, 1.f / shape)) * place[1] / std::max(1.f, shape); // (the longer side first)
-        pw = ph * shape;
-        const float angle = place[0] + (upright ? -1.5707963f : 0.f);
-        cs = std::cos(angle), sn = std::sin(angle);
+        a.ph = .86f * 2.f * std::min(texels.aspect, std::max(shape, 1.f / shape)) * a.place[1] / std::max(1.f, shape); // (the longer side first)
+        a.pw = a.ph * shape;
+        const float angle = a.place[0] + (upright ? -1.5707963f : 0.f);
+        a.cs = std::cos(angle), a.sn = std::sin(angle);
         const float texel = 1.5f * texels.aspect / static_cast<float>(w); // between a map texel's length along the deck and its width across
         for (const auto& level : picture) {
-            art = &level;
-            if (std::max(static_cast<float>(level.width) / pw, static_cast<float>(level.height) / ph) * texel <= 1.5f) break;
+            a.level = &level;
+            if (std::max(static_cast<float>(level.width) / a.pw, static_cast<float>(level.height) / a.ph) * texel <= 1.5f) break;
         }
+        arts.push_back(a);
     }
     const auto byte = [](float v) { return static_cast<std::uint8_t>(std::clamp(v + .5f, 0.f, 255.f)); };
     const float median = look.empty() ? 0.f : tape_median(diffuse, texels);
@@ -186,11 +206,11 @@ SkateTexture paint_griptape(const SkateTexture& diffuse, const GripTexels& texel
             if (grip) {
                 float over = look.colour ? 1.f : 0.f; // how much of the deck's own grip is covered
                 if (look.colour) for (std::size_t k = 0; k < 3; ++k) c[k] = on_tape((*look.colour)[k] * 255.f, 255.f, t, median);
-                if (art) {
-                    const float along = texels.at[i][0] * texels.aspect - place[2], across = texels.at[i][1] - place[3];
-                    const float u = (cs * along + sn * across) / pw + .5f, v = (cs * across - sn * along) / ph + .5f;
+                for (const auto& art : arts) {
+                    const float along = texels.at[i][0] * texels.aspect - art.place[2], across = texels.at[i][1] - art.place[3];
+                    const float u = (art.cs * along + art.sn * across) / art.pw + .5f, v = (art.cs * across - art.sn * along) / art.ph + .5f;
                     if (u >= 0.f && u < 1.f && v >= 0.f && v < 1.f) {
-                        const auto a = fetch(*art, u * static_cast<float>(art->width), v * static_cast<float>(art->height));
+                        const auto a = fetch(*art.level, u * static_cast<float>(art.level->width), v * static_cast<float>(art.level->height));
                         for (std::size_t k = 0; k < 3; ++k) c[k] = c[k] * (1.f - a[3] / 255.f) + on_tape(a[k], a[3], t, median);
                         over = std::max(over, a[3] / 255.f);
                     }

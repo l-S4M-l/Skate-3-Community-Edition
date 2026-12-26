@@ -1,19 +1,20 @@
 """The "Set up Skate 3 Community Edition" window: pick the game files the game needs (backend/game_files.py) and set the few
 settings most players want (online name, Discord status, online speed). Opens on the first start, whenever Skate 3's disc image
-or Title Update 3 is missing, and from Settings > Game > "Game files and setup...".
+or Title Update 3 is missing, and from Settings > Game > "Game files and setup…".
 """
 from __future__ import annotations
 
 from pathlib import Path
 
 from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QFontMetrics
-from PyQt5.QtWidgets import (QCheckBox, QDialog, QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-                             QPushButton, QSizePolicy, QVBoxLayout, QWidget)
+from PyQt5.QtGui import QResizeEvent
+from PyQt5.QtWidgets import (QApplication, QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy,
+                             QVBoxLayout, QWidget)
 
-from backend.game_files import GameFileError, GameFiles, find_setting, set_option, valid_online_name
+from backend.game_files import FileItem, GameFileError, GameFiles, find_setting, set_option, valid_online_name
 from backend.game_settings import GameSettings
 from backend.services import Services
+from .widgets import GutterScrollArea, SettingsCard, StatusLine, ToggleSwitch, section_title, setting_row
 
 # action -> (dialog title, kind, file filter): how each pick opens the file chooser
 CHOOSERS: dict[str, tuple[str, str, str]] = {
@@ -29,20 +30,21 @@ CHOOSERS: dict[str, tuple[str, str, str]] = {
     "skate_it_folder": ("Choose the folder Dolphin's Extract Entire Disc wrote for Skate It", "folder", ""),
 }
 STATUS_TEXT = {"ok": "Found", "missing": "Missing", "optional": "Optional", "soon": "Coming soon"}
-STATUS_COLOUR = {"ok": "#73d895", "missing": "#f08b65", "optional": "#a9b1b6", "soon": "#70787e"}
-EXTRA_STYLE = """
-QDialog { background: #101315; color: #f4f5f6; font-family: "Segoe UI"; font-size: 10pt; }
-QDialog QLabel { color: #f4f5f6; background: transparent; }
-QDialog QLabel#firstLaunchTitle { color: #ff7400; font-size: 18pt; font-weight: 800; }
-QDialog QLabel#firstLaunchHint { color: #a9b1b6; }
-QDialog QLabel#firstLaunchError { color: #f08b65; }
-QDialog QGroupBox { border: 1px solid #343e43; border-radius: 8px; margin-top: 14px; padding: 12px; font-weight: 700; }
-QDialog QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 6px; color: #ff7400; }
-QDialog QLineEdit { color: #f4f5f6; background: #181d1f; border: 1px solid #343e43; border-radius: 6px; padding: 6px 10px; }
-QDialog QLineEdit:disabled { color: #70787e; }
-QDialog QCheckBox { color: #f4f5f6; spacing: 8px; }
-QDialog QCheckBox:disabled { color: #70787e; }
-"""
+PICKS_WIDTH, PICK_GAP = 216, 8  # every row's buttons fill the same block: two halves, or one whole
+
+
+class _Elided(QLabel):
+    """A path on one line, shortened in the middle to the width it has."""
+
+    def __init__(self, text: str):
+        super().__init__(text)
+        self._full = text
+        self.setMinimumWidth(1)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 (Qt)
+        super().resizeEvent(event)
+        self.setText(self.fontMetrics().elidedText(self._full, Qt.ElideMiddle, self.width()))
 
 
 class FirstLaunchDialog(QDialog):
@@ -55,11 +57,13 @@ class FirstLaunchDialog(QDialog):
         self.setObjectName("firstLaunchDialog")
         self.setWindowTitle("Set up Skate 3 Community Edition")
         self.setModal(True)
-        self.resize(840, 860)
+        screen = QApplication.primaryScreen().availableGeometry()
+        self.resize(min(860, screen.width()), min(800, screen.height() - 48))  # (1366x768: the games list scrolls)
         stylesheet = services.paths.resources / "assets" / "styles" / "wizard.qss"
-        self.setStyleSheet((stylesheet.read_text(encoding="utf-8") if stylesheet.exists() else "") + EXTRA_STYLE)
+        if stylesheet.exists():
+            self.setStyleSheet(stylesheet.read_text(encoding="utf-8"))
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(22, 18, 22, 18)
+        outer.setContentsMargins(26, 20, 26, 20)
         outer.setSpacing(10)
         title = QLabel("Set up Skate 3 Community Edition")
         title.setObjectName("firstLaunchTitle")
@@ -68,32 +72,35 @@ class FirstLaunchDialog(QDialog):
                       "its gamedata folder. Everything here can be changed later in Settings > Game.")
         hint.setObjectName("firstLaunchHint")
         hint.setWordWrap(True)
+        hint.setMinimumHeight(38)  # its two lines: the least height Qt works out for wrapped text counts one, and squashes the name box
         outer.addWidget(hint)
-        self.games_box = QGroupBox("Your games")
-        self.games_grid = QGridLayout(self.games_box)
-        self.games_grid.setColumnStretch(0, 1)
-        self.games_grid.setContentsMargins(14, 16, 14, 12)
-        self.games_grid.setHorizontalSpacing(12)
-        self.games_grid.setVerticalSpacing(8)
-        outer.addWidget(self.games_box, 1)  # every game's rows show (no scrolling: a few rows, the window fits them)
-        self.message = QLabel("")
+        outer.addSpacing(4)
+        outer.addWidget(section_title("Your games"))
+        self.games_scroll = GutterScrollArea()
+        self.games_scroll.setObjectName("gamesList")
+        self.games_scroll.setWidgetResizable(True)
+        self.games_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.games_scroll.setMinimumHeight(96)  # (1366x768 at 125 % leaves some 545 px)
+        outer.addWidget(self.games_scroll, 1)
+        self.message = StatusLine()
         self.message.setObjectName("firstLaunchHint")
-        self.message.setWordWrap(True)
         outer.addWidget(self.message)
-        settings_box = self._settings_box()
-        settings_box.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)  # the games list takes the spare height
-        outer.addWidget(settings_box)
-        self.error = QLabel("")
+        outer.addSpacing(4)
+        outer.addWidget(section_title("Settings"))
+        outer.addWidget(self._settings_box())
+        self.error = StatusLine()
         self.error.setObjectName("firstLaunchError")
-        self.error.setWordWrap(True)
         outer.addWidget(self.error)
+        outer.addSpacing(4)
         buttons = QHBoxLayout()
+        buttons.setSpacing(10)
         buttons.addStretch(1)
         self.later_button = QPushButton("Later")
-        self.later_button.setObjectName("wizardSecondaryButton")
+        self.later_button.setMinimumWidth(120)
         self.later_button.clicked.connect(self.reject)
         self.done_button = QPushButton("Done")
-        self.done_button.setObjectName("wizardPrimaryButton")
+        self.done_button.setObjectName("primaryButton")
+        self.done_button.setMinimumWidth(120)
         self.done_button.setDefault(True)
         self.done_button.clicked.connect(self.finish)
         buttons.addWidget(self.later_button)
@@ -104,44 +111,58 @@ class FirstLaunchDialog(QDialog):
 
     # -- the games --
     def refresh_rows(self) -> None:
-        while self.games_grid.count():
-            item = self.games_grid.takeAt(0)
-            if item.widget() is not None:
-                item.widget().deleteLater()
-        # each item: its name over its detail (the wide column), the status, the pick buttons at their own width
-        for row, item in enumerate(self.files.items()):
-            text_box = QWidget()
-            text_lines = QVBoxLayout(text_box)
-            text_lines.setContentsMargins(0, 0, 0, 0)
-            text_lines.setSpacing(1)
-            name = QLabel(f"{item.game}: {item.label}")
-            name.setObjectName("firstLaunchRowName")
-            name.setStyleSheet("font-weight: 700;")
-            # one line: a long path is shortened in the middle, the whole text on hover
-            detail = QLabel()
-            detail.setObjectName("firstLaunchHint")
-            detail.setText(QFontMetrics(detail.font()).elidedText(item.detail, Qt.ElideMiddle, 430))
-            detail.setToolTip(item.detail)
-            detail.setTextInteractionFlags(Qt.TextSelectableByMouse)
-            text_lines.addWidget(name)
-            text_lines.addWidget(detail)
-            status = QLabel(STATUS_TEXT[item.status])
-            status.setStyleSheet(f"color: {STATUS_COLOUR[item.status]}; font-weight: 700;")
-            self.games_grid.addWidget(text_box, row, 0)
-            self.games_grid.addWidget(status, row, 1, Qt.AlignVCenter)
-            holder = QWidget()
-            line = QHBoxLayout(holder)
-            line.setContentsMargins(0, 0, 0, 0)
-            line.addStretch(1)
-            for text, action in item.picks:  # none for a game that is coming ("Coming soon" is its status)
-                button = QPushButton(text)
-                button.setObjectName("wizardSecondaryButton")
-                button.setProperty("action", action)
-                button.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-                button.setMinimumWidth(96)
-                button.clicked.connect(lambda _=False, action=action: self.choose(action))
-                line.addWidget(button)
-            self.games_grid.addWidget(holder, row, 2, Qt.AlignVCenter)
+        scrolled = self.games_scroll.verticalScrollBar().value()
+        card = SettingsCard()
+        for item in self.files.items():
+            card.add_row(self._game_row(item))
+        card.rows.addStretch(1)  # (spare height goes under the last game, not between them)
+        self.games_scroll.setWidget(card)
+        self.games_scroll.verticalScrollBar().setValue(scrolled)
+
+    def _game_row(self, item: FileItem) -> QWidget:
+        """Its name over what was found, the status, the pick buttons."""
+        row = QWidget()
+        row.setObjectName("gameRow")
+        line = QHBoxLayout(row)
+        line.setContentsMargins(16, 6, 16, 6)
+        line.setSpacing(14)
+        words = QVBoxLayout()
+        words.setSpacing(1)
+        words.addStretch(1)
+        name = QLabel(f"{item.game}: {item.label}")
+        name.setObjectName("firstLaunchRowName")
+        words.addWidget(name)
+        if Path(item.detail).is_absolute():  # a path stays on one line; the whole of it on hover
+            detail = _Elided(item.detail)
+        else:
+            detail = QLabel(item.detail)
+            detail.setWordWrap(True)
+            detail.setMinimumWidth(1)
+        detail.setObjectName("firstLaunchHint")
+        detail.setToolTip(item.detail)
+        detail.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        words.addWidget(detail)
+        words.addStretch(1)
+        line.addLayout(words, 1)
+        status = QLabel(STATUS_TEXT[item.status])
+        status.setObjectName("statusBadge")
+        status.setProperty("status", item.status)
+        status.setAlignment(Qt.AlignCenter)
+        status.setFixedSize(104, 26)
+        line.addWidget(status)
+        holder = QWidget()
+        holder.setFixedWidth(PICKS_WIDTH)
+        picks = QHBoxLayout(holder)
+        picks.setContentsMargins(0, 0, 0, 0)
+        picks.setSpacing(PICK_GAP)
+        for text, action in item.picks:  # none for a game that is coming ("Coming soon" is its status)
+            button = QPushButton(text.replace("...", "…"))
+            button.setProperty("action", action)
+            button.setFixedWidth((PICKS_WIDTH - PICK_GAP * (len(item.picks) - 1)) // len(item.picks))
+            button.clicked.connect(lambda _=False, action=action: self.choose(action))
+            picks.addWidget(button)
+        line.addWidget(holder)
+        return row
 
     def choose(self, action: str) -> None:
         title, kind, file_filter = CHOOSERS[action]
@@ -177,27 +198,26 @@ class FirstLaunchDialog(QDialog):
             self.name_edit.setText(typed[0]); self.discord_check.setChecked(typed[1]); self.speed_check.setChecked(typed[2])
 
     # -- the settings --
-    def _settings_box(self) -> QGroupBox:
-        box = QGroupBox("Settings")
-        grid = QGridLayout(box)
-        grid.setColumnStretch(1, 1)
+    def _settings_box(self) -> QWidget:
+        box = SettingsCard()
         self.name_edit = QLineEdit()
         self.name_edit.setObjectName("onlineNameEdit")
         self.name_edit.setMaxLength(32)
         self.name_edit.setPlaceholderText("Skater")
-        self.discord_check = QCheckBox("Show what I am playing on Discord")
+        self.name_edit.setFixedWidth(260)
+        self.discord_check = ToggleSwitch()
         self.discord_check.setObjectName("discordCheck")
-        self.speed_check = QCheckBox("Online speed (the game runs a little faster, as online play does)")
+        self.speed_check = ToggleSwitch()
         self.speed_check.setObjectName("onlineSpeedCheck")
-        self.settings_note = QLabel("")
+        self.settings_note = StatusLine()
         self.settings_note.setObjectName("firstLaunchHint")
-        self.settings_note.setWordWrap(True)
-        grid.addWidget(QLabel("Online name"), 0, 0)
-        grid.addWidget(self.name_edit, 0, 1)
-        grid.addWidget(QLabel("Up to 16 letters, digits, spaces, - _ ' ; empty = Skater"), 1, 1)
-        grid.addWidget(self.discord_check, 2, 0, 1, 2)
-        grid.addWidget(self.speed_check, 3, 0, 1, 2)
-        grid.addWidget(self.settings_note, 4, 0, 1, 2)
+        self.settings_note.setWordWrap(False)  # one short line; a wrapping label here lets the window squash the name box
+        self.settings_note.setContentsMargins(16, 0, 16, 8)
+        box.add_row(setting_row("Online name", "Up to 16 letters, digits, spaces, - _ or '. Empty means Skater.", self.name_edit))
+        box.add_row(setting_row("Discord status", "Shows what you are playing on Discord.", self.discord_check))
+        box.add_row(setting_row("Online speed", "The game runs a little faster, as online play does.", self.speed_check))
+        box.rows.addWidget(self.settings_note)
+        box.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)  # the games list gives and takes the spare height
         return box
 
     def _load_settings(self) -> None:

@@ -1,0 +1,7 @@
+/* Reel (gui/reel_page.py; its All / PBs and Grid / List buttons are in mods.qss) */
+QTreeWidget#reelList::item { padding: 3px 14px 3px 8px; border: 0; border-bottom: 1px solid #2a3237; }
+QTreeWidget#reelList QHeaderView::section { padding: 8px 14px 8px 11px; }
+QListWidget#reelGrid { background: transparent; padding: 0; }
+QListWidget#reelGrid::item { background: #1f262a; border: 2px solid transparent; border-radius: 10px; padding: 6px; }
+QListWidget#reelGrid::item:hover { background: #2a3237; }
+QListWidget#reelGrid::item:selected { background: #452c17; border-color: #ff7400; color: #f4f5f6; }

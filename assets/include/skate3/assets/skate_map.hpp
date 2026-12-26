@@ -85,7 +85,7 @@ struct SkateMaterial {
     bool skate2_additive = false, skate2_zbias = false;
     // and SRCALPHA / INVSRCALPHA with ALPHATEST GREATEREQUAL (alpha_cutoff) and ZWRITEENABLE true (transparentenvironment,
     // transparentdefaultenvironment, decalzbias, decalzbiasbacklit): the renderer's blend draw that writes depth, so a mural on a
-    // see-through fence hides the fence behind it whatever the draw order (visual_material_flags::blend_depth_write)
+    // see-through fence hides the fence behind it whatever the draw order (visual_material_flags::blend_depth_write). Skate 3's glass and water too.
     bool skate2_blend_depth = false;
     // and CULLMODE FRONT (every wired effect but tree / treeanimate / vertexanimate, which name no cull mode): the port's
     // culls_back. The renderer's own list goes by Skate 3's collection names, which lack Skate 2's decal.default,
@@ -229,6 +229,11 @@ struct SkateMap {
     // (world_district.hpp load_district); the .s3frames sidecar made for the converted package does not apply to it.
     bool frames_applied = false;
 };
+
+// ==== video screens ==== (research/SHADER_LEAN.md 16) The map texture the renderer refills with each finished frame, found by its name
+// (renderer/src/vk_renderer.cpp record_video_screen): the one the map has, else a new black one of the given size (the size of the
+// picture the game puts on its screens). Its one-based id.
+std::uint32_t video_screen_texture(SkateMap& map, std::uint32_t width, std::uint32_t height);
 
 struct SkateLoadOptions {
     unsigned decode_workers = 0;  // 0 = hardware concurrency (capped at 8)

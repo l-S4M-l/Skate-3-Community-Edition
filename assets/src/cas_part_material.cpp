@@ -242,6 +242,7 @@ std::array<double, 6> cas_stamp_map(const CasStamp& stamp) {
     return {scale * c, -scale * s, scale * (c * u0 - s * v0) + .5, v_scale * s, v_scale * c, v_scale * (s * u0 + c * v0) + .5};
 }
 
+static bool on_skin(const CasStamp& s) { return s.zone == 1 || s.zone == 2; } // a body tattoo; else a graphic on a top, a deck or a hat
 CasTattooChart cas_tattoo_chart(std::span<const CasStamp> tattoos) {
     struct Placed { const SkateTexture* sheet; std::array<double, 6> m; double x0, y0, x1, y1; bool picture; }; // the chart box it covers (0..1)
     std::vector<Placed> placed;
@@ -269,7 +270,9 @@ CasTattooChart cas_tattoo_chart(std::span<const CasStamp> tattoos) {
     while (size < 2048 && size < texels) size *= 2;
     const std::size_t texel_count = std::size_t(size) * size;
     const bool pictures = std::any_of(placed.begin(), placed.end(), [](const Placed& p) { return p.picture; });
-    std::vector<float> ink(texel_count * 3, 1.f);                         // the skin's multiplier
+    const bool cloth = !on_skin(tattoos.front()); // ==== several graphics ==== over one another, not multiplied
+    std::vector<float> ink(texel_count * 3, cloth ? 0.f : 1.f);           // the skin's multiplier; the graphics' colours, premultiplied
+    std::vector<float> cover(cloth ? texel_count : 0, 0.f);               // and how much they cover
     std::vector<float> colour(pictures ? texel_count * 4 : 0, 0.f);        // the pictures' colours, premultiplied
     for (const auto& p : placed) {
         const auto& d = *p.sheet;
@@ -295,10 +298,13 @@ CasTattooChart cas_tattoo_chart(std::span<const CasStamp> tattoos) {
                         s[3] += wgt * a;
                     }
                 const std::size_t at = std::size_t(y) * size + std::size_t(x);
-                for (int k = 0; k < 3; ++k) ink[at * 3 + std::size_t(k)] *= 1 - (s[3] - s[k]); // lerp(1, rgb, a), filtered premultiplied
-                if (p.picture) {
+                if (cloth) {
+                    for (int k = 0; k < 3; ++k) ink[at * 3 + std::size_t(k)] = s[k] + ink[at * 3 + std::size_t(k)] * (1 - s[3]);
+                    cover[at] = s[3] + cover[at] * (1 - s[3]);
+                } else for (int k = 0; k < 3; ++k) ink[at * 3 + std::size_t(k)] *= 1 - (s[3] - s[k]); // lerp(1, rgb, a), filtered premultiplied
+                if (pictures && (p.picture || cloth)) { // (a game graphic over a picture hides that one's colours)
                     float* dst = &colour[at * 4];
-                    for (int k = 0; k < 4; ++k) dst[k] = s[k] + dst[k] * (1 - s[3]); // over
+                    for (int k = 0; k < 4; ++k) dst[k] = (p.picture ? s[k] : 0.f) + dst[k] * (1 - s[3]); // over
                 }
             }
     }
@@ -308,7 +314,7 @@ CasTattooChart cas_tattoo_chart(std::span<const CasStamp> tattoos) {
     out.ink.rgba.resize(texel_count * 4);
     for (std::size_t i = 0; i < texel_count; ++i) {
         for (std::size_t k = 0; k < 3; ++k) out.ink.rgba[i * 4 + k] = byte(ink[i * 3 + k]);
-        out.ink.rgba[i * 4 + 3] = 255;
+        out.ink.rgba[i * 4 + 3] = cloth ? byte(cover[i]) : 255;
     }
     if (pictures) {
         out.colour.name = "tattoo_colour";
@@ -570,6 +576,7 @@ CasPartMaterial build_cas_part_material(const CasPartMaterialInput& in, const Ca
         w[13] = in.stamp->local_png; // host decal highlight handling in map.frag
         for (int k = 0; k < 6; ++k) w[20 + std::size_t(k)] = std::bit_cast<std::uint32_t>(static_cast<float>(map[k]));
     }
+    if (!in.tattoos.empty() && !on_skin(in.tattoos.front())) w[13] |= native_bank_cloth_graphics; // ==== several graphics ====
 
     // ==== face / hand tattoos ==== (HOST) their charts on the part's own mesh; the window goes into the bank (their textures' ids on
     // attachment). Nothing of it is written for a part without any.

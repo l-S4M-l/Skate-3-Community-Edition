@@ -246,6 +246,33 @@ const CasDbMaterial* material(const CasDb& db, std::uint64_t id) {
     return at == db.materials.end() ? nullptr : &at->second;
 }
 
+// the head's points over the ears (its top 8 cm; `nape`: behind them too, 14 cm down) that stand out through the hat: on the line from the skull's middle (9 cm under its crown)
+// through the point, the hat's outside is nearer than the point (no hat on it: a cap's opening)
+std::size_t skull_through(const CasPartGeometry& hat, const CasPartGeometry& head, bool nape = false) {
+    using V = std::array<float, 3>;
+    const auto cross = [](const V& a, const V& b) { return V{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}; };
+    const auto dot = [](const V& a, const V& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+    float top = -1e9f, z0 = 1e9f, z1 = -1e9f;
+    for (const auto& v : head.model.vertices) top = std::max(top, v.position[1]);
+    for (const auto& v : head.model.vertices) if (v.position[1] > top - 0.08f) z0 = std::min(z0, v.position[2]), z1 = std::max(z1, v.position[2]);
+    const auto from_middle = [&](const auto& v) { return V{v.position[0], v.position[1] - (top - 0.09f), v.position[2] - 0.5f * (z0 + z1)}; };
+    std::size_t through = 0;
+    for (const auto& v : head.model.vertices) {
+        if (v.position[1] <= top - 0.08f && !(nape && v.position[1] > top - 0.14f && v.position[2] < 0.5f * (z0 + z1) - 0.045f)) continue;
+        const V p = from_middle(v);
+        float out = 0.f; // (of the point's own distance)
+        for (std::size_t t = 0; t + 2 < hat.model.indices.size(); t += 3) { // Moeller-Trumbore
+            const V a = from_middle(hat.model.vertices[hat.model.indices[t]]), b = from_middle(hat.model.vertices[hat.model.indices[t + 1]]), c = from_middle(hat.model.vertices[hat.model.indices[t + 2]]);
+            const V e1{b[0] - a[0], b[1] - a[1], b[2] - a[2]}, e2{c[0] - a[0], c[1] - a[1], c[2] - a[2]}, s{-a[0], -a[1], -a[2]}, h = cross(p, e2), q = cross(s, e1);
+            const float d = dot(e1, h);
+            if (std::abs(d) < 1e-12f) continue;
+            if (const float u = dot(s, h) / d, w = dot(p, q) / d; u >= 0.f && w >= 0.f && u + w <= 1.f) out = std::max(out, dot(e2, q) / d);
+        }
+        through += out > 0.f && out < 1.f;
+    }
+    return through;
+}
+
 void synthetic() {
     // ---- 1. the source set
     {
@@ -360,9 +387,8 @@ void synthetic() {
     // across that opening inside the skull (user 2026-12-23: "make it not have bold spot"), a 13 cm shell of hair down to 60 degrees under it
     {
         constexpr float pi = 3.14159265f;
-        const auto ball = [&](float r, float el_lo, float el_hi, int back = 0) { // back 1: without the opening, -1: only what fills it
+        const auto ball = [&](float r, float el_lo, float el_hi, int back = 0, int az = 96, int el = 48) { // back 1: without the opening, -1: only what fills it
             CasPartGeometry g;
-            constexpr int az = 96, el = 48;
             for (int e = 0; e <= el; ++e)
                 for (int a = 0; a <= az; ++a) {
                     const float t = (el_lo + (el_hi - el_lo) * static_cast<float>(e) / el) * pi / 180.f, p = 2.f * pi * static_cast<float>(a) / az;
@@ -403,6 +429,20 @@ void synthetic() {
               "at and under the band's edge (only the band's fade still through the cap; furthest under the cap over the band " + std::to_string(worst_under * 100.f) + " cm, in the opening " + std::to_string(worst_opening * 100.f) +
                   " cm, nearest the middle " + std::to_string(worst_skull * 100.f) + " cm, low points moved " + std::to_string(worst_low * 1000.f) + " mm; " + std::to_string(fit.moved) + " moved, outside " +
                   std::to_string(fit.outside_before) + " -> " + std::to_string(fit.outside_after) + ")");
+        // `edge` 0, as the skater is built (user 2026-12-25: "its still messing up the hair in the back"): under the cap down to its edge, 4 cm
+        // under that its own shape again, no point higher or lower than it was, and nothing pulled in from further down
+        auto free = ball(.13f, -60.f, 85.f);
+        fit_hair_under_hat(free, cap, &head, .004f, 0);
+        float under_cap = 0.f, low = 0.f, height = 0.f;
+        for (std::size_t i = 0; i < free.model.vertices.size(); ++i) {
+            const auto& p = free.model.vertices[i].position;
+            const auto& q = before.model.vertices[i].position;
+            if (q[1] > .01f) under_cap = std::max(under_cap, std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]));
+            if (q[1] < 0.f) height = std::max(height, std::abs(p[1] - q[1]));
+            if (q[1] < -.065f) low = std::max({low, std::abs(p[0] - q[0]), std::abs(p[2] - q[2])});
+        }
+        check(under_cap <= .0985f && low < 1e-5f && height < 1e-6f, "fit_hair_under_hat, edge 0: under the cap down to its edge (" + std::to_string(under_cap * 100.f) +
+                  " cm at most), the hair under it keeps its length (" + std::to_string(height * 1000.f) + " mm) and further down its shape (" + std::to_string(low * 1000.f) + " mm)");
         // a hat cut (Skate 1's) ending at 18 degrees, halfway up the opening: drawn up past its top at 35, inside the crown there
         auto cut = ball(.105f, -60.f, 18.f);
         const auto was = cut;
@@ -423,6 +463,18 @@ void synthetic() {
                   fit_hair_under_hat(under_whole, ball(.10f, -5.f, 90.f), &head, .004f, 3, true).moved == 0,
               "fit_hair_under_hat, a hat cut: drawn up over the cap's opening (its edge from 18 to " + std::to_string(lowest_top) + " degrees, the opening ends at 35), inside the 10 cm crown there (" +
                   std::to_string(out_of_crown * 100.f) + " cm), the rest as it was (" + std::to_string(aside * 1000.f) + " mm), and all of it under a cap without an opening");
+        // a Skate 1 hat (user 2026-12-25: "the hat clips through"), as coarse as they are: its points 3 mm off the skull, its faces inside it
+        auto coarse = ball(.093f, 0.f, 90.f, 0, 12, 5);
+        for (auto& v : coarse.model.vertices) v.position[0] /= 1.09f; // (made for a narrower head)
+        auto as_hair = coarse;
+        fit_skate1_headwear(as_hair);
+        const auto through_before = skull_through(as_hair, head);
+        fit_skate1_hat(coarse, head);
+        float crown = 0.f;
+        for (const auto& v : coarse.model.vertices) crown = std::max(crown, v.position[1]);
+        check(through_before > 100 && skull_through(coarse, head) == 0 && crown > .095f && crown < .103f,
+              "fit_skate1_hat: none of the skull through a coarse hat's faces (" + std::to_string(through_before) + " points before, " + std::to_string(skull_through(coarse, head)) +
+                  " after), its crown " + std::to_string(crown * 1000.f - 90.f) + " mm over the skull's");
     }
     // ---- 3. the merge
     CasDb merged = parse(kSkate3Xml);
@@ -2781,6 +2833,55 @@ void with_data(const fs::path& game, const fs::path& skate2, const fs::path& ska
                             size_of(f.game.c_str(), *sources, copy);
                         }
                 }
+            if (f.marquee) { // (user 2026-12-25: "some of the MQ2 hats also dont sit well and mess up the hair") Skate 2's and Skate 1's, as INFO MARQUEE HATS
+                std::optional<CasPartGeometry> skull;
+                for (const auto& [id, m] : sources->db->models)
+                    if (m.slot == "Rostral" && m.name == "head_mesh" && foreign_model_source(id) == CosmeticSource::skate3)
+                        if (const auto bytes = sources->read(cas_model_path(m))) skull = read_cas_part_geometry(*bytes, "Rostral", false);
+                std::size_t hats = 0;
+                std::string bad;
+                for (const auto id : f.models) {
+                    const auto& m = sources->db->models.at(id);
+                    if (m.slot != "Hat" || m.attribute("RequiresHairModelType") != "hat" || m.attribute("Gender") == "female" || !skull) continue;
+                    const auto bytes = sources->read(cas_model_path(m)), head = sources->read(m.attribute("MarqueeHead"));
+                    if (!bytes || !head) continue;
+                    std::optional<CasPartGeometry> own; // (the largest of its meshes: head and eyes)
+                    for (std::size_t k = 0; k < std::max<std::size_t>(1, cas_part_mesh_count(*head)); ++k)
+                        if (auto g = read_cas_part_geometry(*head, "Rostral", false, k); !own || g.model.vertices.size() > own->model.vertices.size()) own = std::move(g);
+                    auto hat = read_model_geometry(*bytes, m, "Hat", false);
+                    const auto fit = fit_marquee_headwear(hat, *own, *skull, 0.005f, 0.015f);
+                    const auto through = skull_through(hat, *skull, true);
+                    hat_off_skull(hat, *skull);
+                    const auto after = skull_through(hat, *skull, true);
+                    std::printf("INFO MARQUEE HATS %s %s: %.1f cm off the skull, %zu of its points through the hat, %zu once its faces are kept off it\n", f.game.c_str(), m.name.c_str(), 100.f * fit.room_median, through, after);
+                    if (++hats; after > 3) bad += " " + m.name; // (P: 3 points at the edge of a cap's opening)
+                }
+                check(hats && bad.empty(), f.game + ": the skull stays inside its " + std::to_string(hats) + " marquee hats" + (bad.empty() ? "" : ", but not:" + bad));
+            }
+            if (f.source == CosmeticSource::skate1 && !f.marquee) { // (user 2026-12-25: "the skate one hats don't sit properly on the head")
+                std::optional<CasPartGeometry> skull;
+                for (const auto& [id, m] : sources->db->models)
+                    if (m.slot == "Rostral" && m.name == "head_mesh" && foreign_model_source(id) == CosmeticSource::skate3)
+                        if (const auto bytes = sources->read(cas_model_path(m))) skull = read_cas_part_geometry(*bytes, "Rostral", false);
+                float crown = -1e9f;
+                if (skull) for (const auto& v : skull->model.vertices) crown = std::max(crown, v.position[1]);
+                std::size_t hats = 0;
+                std::string bad;
+                for (const auto id : f.models) {
+                    const auto& m = sources->db->models.at(id);
+                    const auto bytes = m.slot == "Hat" && skull ? sources->read(cas_model_path(m)) : std::nullopt;
+                    if (!bytes) continue;
+                    auto hat = read_cas_part_geometry(*bytes, "Hat", false), as_hair = hat;
+                    fit_skate1_headwear(as_hair);
+                    fit_skate1_hat(hat, *skull);
+                    const auto over = [&](const CasPartGeometry& g) { float y = -1e9f; for (const auto& v : g.model.vertices) y = std::max(y, v.position[1]); return (y - crown) * 100.f; };
+                    std::printf("INFO SKATE 1 HAT %s: %.1f cm over Skate 3's crown (stretched as its hair: %.1f), %zu of the skull's points through it (%zu)\n", m.name.c_str(), over(hat), over(as_hair),
+                                skull_through(hat, *skull), skull_through(as_hair, *skull));
+                    // (P: 4 cm, between the tallest now, the bucket hat's 3.6, and what the caps stood before; Skate 3's own caps 1 - 3)
+                    if (++hats; skull_through(hat, *skull) || over(hat) > 4.f || over(hat) < 0.f) bad += " " + m.name;
+                }
+                check(hats && bad.empty(), "Skate 1's " + std::to_string(hats) + " hats sit on Skate 3's head, none of it through them" + (bad.empty() ? "" : ", but not:" + bad));
+            }
         }
         { // the hair's maps: the channel ranges of each map of the first hair material (Skate 3's hair reads its cut-out from "alpha")
             for (const auto id : f.models) {

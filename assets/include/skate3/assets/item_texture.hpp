@@ -3,7 +3,8 @@
 // ==== item textures ==== (HOST, user 2026-12-23: "make it so i can drop any custom texture on any item just use the UV map for placement";
 // 2026-12-24: "like how you can with the customizable tshirts on where you can move it around the exisiting texture") A picture of the
 // player's on an item: painted into its diffuse map where the Adjust Graphic screen put it, over the item's own texture, or stretched over
-// the whole UV square. The record keeps which item wears which picture (cac::item_texture_slot); the profile text names the worn ones as
+// the whole UV square. An item wears several (user 2026-12-26: "make it so you can put multi logo on everything like you can with tatoos"),
+// a later one over the earlier. The record keeps which item wears which pictures (cac::item_texture_slot); the profile text names the worn ones as
 // "stamp_png\tTexture_<slot>" lines, which an online peer of an older build accepts and ignores; CasLiveSkater paints the maps.
 #include "skate3/assets/skate_map.hpp"
 #include <array>
@@ -31,7 +32,8 @@ struct ItemTexture {
     std::optional<ItemTexturePlacement> placement; // none: stretched over the whole UV square
     bool operator==(const ItemTexture&) const = default;
 };
-inline constexpr std::size_t item_textures_kept = 64; // the oldest go first
+inline constexpr std::size_t item_textures_kept = 200; // of all items; the oldest go first
+inline constexpr std::size_t item_pictures_most = 16;  // on one item, or on the griptape
 std::vector<ItemTexture> parse_item_textures(std::string_view text); // what does not read is left out
 std::string item_textures_text(const std::vector<ItemTexture>&);
 

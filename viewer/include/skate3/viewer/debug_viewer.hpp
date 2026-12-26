@@ -30,7 +30,7 @@
 //       viewer.publish(make_snapshot());                               // copies
 //       viewer.draw().arrow(contact, contact + normal, debug_colour::yellow);
 //   }
-namespace skate3::assets { class ParkModelLibrary; struct MissionSpatialIndex; }
+namespace skate3::assets { class ParkModelLibrary; struct MissionSpatialIndex; class Skate1ColourLayer; }
 
 namespace skate3::viewer {
 
@@ -319,6 +319,7 @@ public:
     bool world_shaders_final() const; // render::VulkanRenderer::map_shaders_final
     void set_reflection_probes(const std::string& file);
     float shader_compile_progress() const; // ==== shader notice ==== render::VulkanRenderer::shader_compile_progress (-1: none)
+    bool map_picture_plain() const; // ==== right picture ==== render::VulkanRenderer::map_picture_plain
     // ==== colour grade toggle ==== the map's colour cube on / off at once (Video Settings > Colour Grade; the LUT stays loaded)
     void set_colour_grade(bool enabled);
 
@@ -482,6 +483,10 @@ public:
     // ==== walk-in doors ==== the trigger boxes (by instance id) and the locators (by lower-case name) of a loaded Skate 1 / Skate 2
     // world's own arenas, from the read that loaded it; nullptr for any other world.
     std::shared_ptr<const assets::MissionSpatialIndex> old_city_places() const;
+    // ==== old city ambience ==== the painter's ambience layer of a loaded Skate 1 / Skate 2 world, from the same read; nullptr for any
+    // other world. Which zone and bed a place has: viewer/src/world_ambience_assets.hpp load_old_city_ambience.
+    std::shared_ptr<const assets::Skate1ColourLayer> old_city_ambience() const;
+    std::shared_ptr<const assets::Skate1ColourLayer> old_city_emitters() const; // ==== old city emitters ==== the layer of its now-and-then sounds, likewise
     // ==== christmas ==== the world's material id of the decoration shell's material 0 (its material k is base + k); nullopt when the
     // shell was not merged (no pack, or no world). set_decorations replaces the decorations drawn (render::VulkanRenderer::upload_decorations).
     std::optional<std::uint32_t> decoration_material_base() const;
@@ -628,7 +633,11 @@ public:
     // `frame_seconds` long whatever the clock says (no frame cap, no hidden-run cap: a slow PC just takes longer), the world's
     // textures are waited for instead of arriving over the next frames, and each presented frame's internal image goes to `sink`
     // (without_ui: the scene alone). frame_seconds <= 0 ends it.
-    void set_offline_render(double frame_seconds, std::function<void(const render::Capture&)> sink, bool without_ui = false);
+    // ==== render layers ==== `layer` hud, skater or world: `sink` gets that part of each frame alone, and `masks` then gets the same
+    // frame's black and white masks, the player and his board white in the first, the UI white in the second.
+    void set_offline_render(double frame_seconds, std::function<void(const render::Capture&)> sink, bool without_ui = false,
+                            render::Layer layer = render::Layer::all,
+                            std::function<void(const render::Capture& skater, const render::Capture& hud)> masks = {});
     // ==== skater photo ==== (research/CAS_SKATER_PHOTO.md) the next frame also draws TU3's photo OFF SCREEN (its own target at the
     // internal image's size, VulkanRenderer::draw_offscreen; TU3: RenderMan +664): the skater and board only (no map, UI, ribbons,
     // shadows or post effects), cleared to `clear_colour` with `backdrop` (world-space UI-textured triangles) drawn first, with the

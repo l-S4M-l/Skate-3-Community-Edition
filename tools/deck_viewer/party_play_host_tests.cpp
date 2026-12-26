@@ -94,6 +94,10 @@ int main(int argc, char** argv) {
         check(pins(old) == Pins{{"countdown", false}, {"press_a", true}, {"ready_1up", false}, {"ready_1up_reset", false}}, "a demo from before 2026-12-08: no 1-Up screens");
         check(pins(middle) == Pins{{"countdown", false}, {"press_a", true}, {"ready_1up", true}, {"ready_1up_reset", false}}, "a demo from before 2026-12-25: none after a reset");
         check(pins(now) == Pins{{"countdown", false}, {"press_a", true}, {"ready_1up", true}, {"ready_1up_reset", true}}, "a demo of today: all of them");
+        auto theirs = now;
+        theirs["party_cutscenes"] = "1";
+        theirs["party_barrier_break"] = "0";
+        check(pins(theirs).at("cutscenes") && !pins(theirs).at("barrier_break"), "the recording's cutscenes and barrier break, not this player's");
         const char* own[] = {"game", "retail", "map", "--party-play", "1up_univ_01:player"};
         check(pp::party_pins(5, own).empty(), "the player's own game after it: no pins");
     }

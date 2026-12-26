@@ -39,12 +39,14 @@ vec4 noise_texel(vec2 t) {
                mix(noise_hash(i + ivec2(0, 1)), noise_hash(i + ivec2(1, 1)), w.x), w.y);
 }
 void main() {
+    // ==== side bar ==== (HOST, ScreenBlur::clear) step_uv.zw: from there on to the right the blur and the tint fade out
+    float strength = pc.step_uv.w > 0.0 ? 1.0 - smoothstep(pc.step_uv.z, pc.step_uv.w, uv.x) : 1.0;
     vec4 sum = texture(source, uv) * weights[0];
     for (int k = 1; k <= 5; ++k) {
-        vec2 o = pc.step_uv.xy * float(k);
+        vec2 o = pc.step_uv.xy * float(k) * strength;
         sum += (texture(source, uv + o) + texture(source, uv - o)) * weights[k];
     }
-    out_colour = vec4(sum.rgb * pc.tint.rgb, sum.a);
+    out_colour = vec4(sum.rgb * mix(vec3(1.0), pc.tint.rgb, strength), sum.a);
     if (pc.noise_fade.z > 0.5) {
         vec4 a = noise_texel(uv * vec2(10.0, 5.625) + pc.noise_scroll.xy);
         vec4 b = noise_texel(uv * vec2(11.0, 6.625) + pc.noise_scroll.zw);

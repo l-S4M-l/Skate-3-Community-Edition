@@ -276,3 +276,35 @@ def test_pb_leaderboard_card_has_its_page_s_switches(qtbot, services, tmp_path, 
     qtbot.waitUntil(lambda: storage.read_bytes() == b"auto_demo\tb:1\r\nghost\tb:0\r\nother\ts:kept\r\n", timeout=2000)
     qtbot.mouseClick(view.viewport(), Qt.LeftButton, pos=view.visualRect(view.model().index(0, 0)).center())
     assert window.hud_options_box.isHidden()  # another card: none of them
+
+
+def test_delete_profile_asks_by_name_with_no_as_the_default(qtbot, services, monkeypatch) -> None:
+    from PyQt5.QtWidgets import QMessageBox
+    asked = []
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: asked.append(a) or QMessageBox.No)
+    services.profiles.create("Night Session")
+    window = MainWindow(services); qtbot.addWidget(window); window.refresh()
+    rows = {window.ui.profilesList.item(i).data(Qt.UserRole): i for i in range(window.ui.profilesList.count())}
+    window.ui.profilesList.setCurrentRow(rows["default"]); assert not window.ui.deleteProfileButton.isEnabled()
+    window.ui.profilesList.setCurrentRow(rows["night-session"]); assert window.ui.deleteProfileButton.isEnabled()
+    window.delete_profile()
+    assert "Night Session" in asked[0][2] and asked[0][-1] == QMessageBox.No and services.profiles.get("night-session")
+
+
+def test_the_home_photo_can_be_changed_and_put_back(qtbot, services, tmp_path, monkeypatch) -> None:
+    from PyQt5.QtGui import QColor, QImage
+    from PyQt5.QtWidgets import QFileDialog, QMessageBox
+    warned = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: warned.append(a[2]))
+    window = MainWindow(services); qtbot.addWidget(window)
+    kept = services.paths.data / "home_photo.png"
+    big = QImage(4000, 3000, QImage.Format_RGB32); big.fill(QColor("#123456")); big.save(str(tmp_path / "mine.jpg"))
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(tmp_path / "mine.jpg"), ""))
+    window.photo_pen.click()
+    assert (QImage(str(kept)).width(), QImage(str(kept)).height()) == (2560, 1920)
+    before = kept.read_bytes()
+    (tmp_path / "bad.png").write_bytes(b"not a picture")
+    window.set_home_photo(str(tmp_path / "bad.png"))
+    assert len(warned) == 1 and kept.read_bytes() == before  # a file that is no picture changes nothing
+    window.reset_home_photo()
+    assert not kept.exists()

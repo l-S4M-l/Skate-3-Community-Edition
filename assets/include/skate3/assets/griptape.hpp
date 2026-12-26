@@ -7,6 +7,7 @@
 #include "skate3/assets/skate_map.hpp"
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -24,12 +25,16 @@ struct GripGraphic {
     // turn (radians; 0: its longer side along the deck), size (1: all of it just inside the deck's edges), then its middle from the deck's
     // along and across it, in half deck widths
     std::array<float, 4> placement = start;
+    std::string file_revision; // local_cas_graphic_revision of the player's picture (not in its text)
     static constexpr std::array<float, 4> start{0.f, 1.f, 0.f, 0.f};
     bool operator==(const GripGraphic&) const = default;
 };
 // As the record keeps it: "<16 hex>|turn|size|along|across" or "local-png:<file>|..."; none for anything else.
 std::string grip_graphic_text(const GripGraphic&);
 std::optional<GripGraphic> parse_grip_graphic(std::string_view);
+// Several of them (HOST, user 2026-12-26: "put multi logo on everything"), a later one over the earlier: their texts with "||" between.
+std::string grip_graphics_text(const std::vector<GripGraphic>&);
+std::vector<GripGraphic> parse_grip_graphics(std::string_view); // what does not read is left out
 // The placement kept to what the record takes: a turn within a circle, a size of .02 .. 60, the middle on the deck (aspect 4).
 // `unlimited` (HOST, user 2026-12-13: Unlimited on a custom logo did nothing on the grip): a size of .001 .. 1000 and the middle within
 // 1000 half deck widths; a record is always read so (what Unlimited placed stays placed), Adjust Graphic keeps to the deck without it.
@@ -37,9 +42,8 @@ std::array<float, 4> checked_grip_placement(std::array<float, 4> placement, bool
 
 struct GripLook {
     std::optional<std::array<float, 3>> colour;
-    std::optional<GripGraphic> graphic;
-    std::string file_revision; // local_cas_graphic_revision of the player's picture
-    bool empty() const { return !colour && !graphic; }
+    std::vector<GripGraphic> graphics;
+    bool empty() const { return !colour && graphics.empty(); }
     bool operator==(const GripLook&) const = default;
 };
 
@@ -53,15 +57,16 @@ struct GripTexels {
 };
 GripTexels deck_grip_texels(const CasPartGeometry& deck, std::uint32_t width, std::uint32_t height); // foreign_cosmetics.cpp (the deck's faces)
 
-// The deck's map with the look on its grip: the colour in place of the tape's own, the picture over it, both taking the tape's own
+// The deck's map with the look on its grip: the colour in place of the tape's own, the pictures over it, all taking the tape's own
 // shading (its grain, wear and scuffs: lighter than the tape's middle goes towards white, darker scales down). `deck_tint`: the
 // deck's whole-item colour, which goes on everything but a grip with a colour of its own (the tint word is then left off the bank).
-// `picture`: grip_picture (empty: none). A map under 1024 a side is
+// `pictures`: each graphic's grip_picture (none: not drawn). A map under 1024 a side is
 // enlarged to it, `texels` being of the enlarged size (grip_map_side). The alpha (the program's gloss) is kept.
 std::uint32_t grip_map_side(std::uint32_t side);
 // The picture cut to what shows of it, premultiplied, then halved down to a few texels (painting takes the one that fits its size)
 std::vector<SkateTexture> grip_picture(const SkateTexture& picture);
-SkateTexture paint_griptape(const SkateTexture& diffuse, const GripTexels& texels, const GripLook& look, const std::vector<SkateTexture>& picture,
+using GripPictures = std::vector<std::shared_ptr<const std::vector<SkateTexture>>>;
+SkateTexture paint_griptape(const SkateTexture& diffuse, const GripTexels& texels, const GripLook& look, const GripPictures& pictures,
                             const std::optional<std::array<float, 3>>& deck_tint);
 
 } // namespace skate3::assets

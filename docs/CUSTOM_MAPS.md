@@ -184,9 +184,14 @@ has the game pack the map into one file, `<map name>.s3map`, a *map pack*. The a
   way to change the map. The pack is sealed by the game: a pack that was changed after it was packed (or written by
   anything but the game) is refused with a message, not played.
 
-Put the pack in the game's `maps` folder (or a folder inside it), or send it to the people you play with: they put it in
-theirs. It is listed in Challenge Map > Locations and skate.Park > New Park > Custom Maps like any map, and its
+Send the pack to the people you play with. They install it in the launcher: **Custom Maps** > Install Map..., or drop the
+file on the launcher's window. By hand: copy it into the game's `gamedata\maps` folder (or a folder inside it). It is listed
+in Challenge Map > Locations and skate.Park > New Park > Custom Maps like any map (restart the game if it was open), and its
 challenges are in Party Play and online.
+
+A pack's file name is the map's name, and online only players whose map has the same name meet, so everyone keeps the name
+as it was packed. Discord and GitHub change the spaces in a file's name (`Zen_Plaza`, `Zen.Plaza`): the launcher puts that
+right when it installs the map; a copy by hand does not.
 
 **Online, only the very same map meets.** A custom map's online games are keyed on the map's name, its challenge boxes
 and their settings, and a fingerprint of everything that can be skated: its walls and ground, rails, surfaces and

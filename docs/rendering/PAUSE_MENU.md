@@ -66,6 +66,29 @@ Scripted buttons: `up down left right start a b x y lb rb`. In play: A select, B
 - **Incomplete:** the listings. Tabs, challenge rows, map icons and the cursor come from the MapListing Lua script, the attribute database and the career save, none of which the renderer runs yet, so the panel is empty and no icons are drawn. challenge_info / teammate select are reachable only through listings. Native FE sound cues are recorded as hashes and not played.
 - **Not tested:** online challenge map, skatepark maps (`IsUsingDefaultMap` false), PS3 button swaps.
 
+## Leaderboards (Multiplayer > Leaderboards; Community Edition, 2026-12-26)
+
+TU3 opened EA's leaderboard web page here. The port shows SKATE.RECORDS (easkaterecords.com) in that page's own look.
+
+- Frame: the retail `main/webkit` movie, as skate.Feed (`WebPageScreen` in `viewer/examples/skate_feed.hpp`, `Webkit_IsSkateFeed` false).
+- Look: the page's style sheet and pictures, still on the disc (`miscboot.big` `data/webkit/Content/skate3.css`, `.../images`): the tabs
+  strip, the board selector, ten 34 px rows with the retail four-frame selector, the player's own row at the bottom. The pictures
+  are read at run time when the menu is made; without them flat shapes are drawn. `viewer/examples/records_page.hpp`; ctest `records_page_units`.
+- List: tabs = Skate 3 / 2 / 1 / It, left / right = the kind of spot, rows = spot, record holder, score. A opens the spot's boards:
+  tabs = Overall / Classic / Vert, left / right = the next spot, rows = rank, name, score, date. X = the physics, only for a game
+  with runs on more than one. B: the list, then out. Mouse: rows, tabs, arrows, prompts (`note_host_drawn`). The own row uses the online name.
+- The site has the Classic board only on Skate 3 physics, so the page has no Classic tab on another (`RecordsPage::categories`).
+- Data: `GET https://easkaterecords.com/api/game?id=<skate-3|skate-2|skate-1|skate-it>` answers a game's spots and runs with their
+  ranks in one go (54 KB packed); nothing of the player's goes out. main.cpp `fill_records` asks on a worker while the page is up and
+  that game's tab is shown, keeps it five minutes, tries again after twenty seconds when it failed. A run without a rank is a
+  player's older one and is not shown. Test aid: `SKATE3_TEST_RECORDS=<folder>` answers from `<folder>/<game>.json`.
+
+## Join By Code (Multiplayer, where TU3 has Online Team; Community Edition, 2026-12-26)
+
+The Online Team row (EA's teams: nothing answers it) is renamed Join By Code (`CrossbarMenuModel::option_name`): the game signs in
+first when it has to, then asks for the friend's six digits over the crossbar and joins (`PauseMenuHost::open_lobby_code`, the same
+entry the Online Challenge Map's Sessions tab has). research/ONLINE.md "Lobby codes and the session list".
+
 ## skate.Feed (Career > skate.Feed; Community Edition, 2026-12-24)
 
 TU3 opened EA's web page here (0x8261C644: the online check 0x825DF898, popup 82, then the `skatefeed` web content). The port

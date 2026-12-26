@@ -92,14 +92,15 @@ void synthetic() {
               "a coloured grip keeps the tape's scuffs (pale) and dirt (dark)");
     }
     look.colour.reset();
-    look.graphic = own;
+    look.graphics = {own};
     auto art = flat(8, 8, {255, 255, 255, 255}); // the left half green, the right half blue
     for (std::uint32_t i = 0; i < 64; ++i) art.rgba[i * 4] = 0, art.rgba[i * 4 + (i % 8 < 4 ? 2 : 1)] = 0;
     const auto green = [&](std::uint32_t x, std::uint32_t y) { const auto p = at(out, x, y); return p[1] > 200 && p[2] < 40; };
     const auto blue = [&](std::uint32_t x, std::uint32_t y) { const auto p = at(out, x, y); return p[2] > 200 && p[1] < 40; };
-    const auto picture = grip_picture(art);
+    const auto levels = [](const SkateTexture& t) { return std::make_shared<const std::vector<SkateTexture>>(grip_picture(t)); };
+    const auto picture = levels(art);
     const auto bare = std::array{40, 60, 80, 99};
-    const auto paint = [&](std::array<float, 4> placement) { look.graphic->placement = placement; out = paint_griptape(deck, texels, look, picture, std::nullopt); };
+    const auto paint = [&](std::array<float, 4> placement) { look.graphics[0].placement = placement; out = paint_griptape(deck, texels, look, {picture}, std::nullopt); };
     paint(GripGraphic::start); // square: upright on a board held on its tail, inside the edges (8 texels a half deck width along, 16 across)
     check(at(out, 2, 16) == bare && at(out, 32, 0) == bare && at(out, 2, 40) == bare && blue(32, 8) && green(32, 24), "it starts in the middle, upright on a standing board");
     paint({3.1415927f, 1.f, 0.f, 0.f});
@@ -108,6 +109,18 @@ void synthetic() {
     check(at(out, 32, 8) == bare && blue(48, 8) && green(48, 24), "moved along the deck");
     paint({0.f, 20.f, 0.f, 0.f});
     check(at(out, 2, 4) != bare && at(out, 61, 28) != bare && at(out, 2, 40) == bare, "made large it covers the grip and nothing else");
+    // several: a later one over the earlier, one without its picture left out
+    GripGraphic small = own;
+    look.graphics[0].placement = GripGraphic::start;
+    small.placement = {0.f, .3f, 0.f, 0.f};
+    look.graphics = {look.graphics[0], small, own};
+    out = paint_griptape(deck, texels, look, {picture, levels(flat(8, 8, {255, 0, 0, 255})), nullptr}, std::nullopt);
+    const auto middle = at(out, 32, 16);
+    check(middle[0] > 200 && middle[1] < 40 && middle[2] < 40 && blue(32, 8) && green(32, 24) && at(out, 2, 40) == bare, "a second picture lies over the first");
+    GripGraphic game;
+    game.material = 0xc4c03e38817;
+    check(parse_grip_graphics(grip_graphics_text({small, game})) == std::vector<GripGraphic>{small, game} && parse_grip_graphics(grip_graphic_text(own)) == std::vector<GripGraphic>{own},
+          "several graphics' text reads back, and one's as it was");
 }
 
 void with_data(const fs::path& game) {

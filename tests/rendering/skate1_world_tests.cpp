@@ -171,6 +171,10 @@ unsigned run_skate1_world_tests() {
         other.add_arena(layer_arena(13)); // another painter layer (census, audio ...): not the colour grade's
         other.add_arena(std::vector<std::uint8_t>(0x80, 0)); // not an arena
         check(other.tile_count() == 0 && !other.region_at(60.f, 150.f), "other layers and foreign bytes add no tile");
+        Skate1ColourLayer ambience(kOldCityAmbienceLayer); // ==== old city ambience ==== the same record on the ambience layer
+        ambience.add_arena(layer_arena(19));
+        ambience.add_arena(layer_arena(15));
+        check(ambience.tiles().size() == 1 && ambience.region_at(60.f, 150.f) == 0x87u, "a layer asked for takes its own tiles alone");
     }
 
     // the teleport places
@@ -275,6 +279,28 @@ unsigned run_skate1_world_tests() {
         // a triangle at negative coordinates: cells by floor
         const std::vector<SkateVertex> w{vertex(-10, 0, -10, 0), vertex(-20, 0, -10, 0), vertex(-10, 0, -20, 0)};
         check(split_skate1_by_cell(w, std::vector<std::uint32_t>{0, 1, 2}).contains({-1, -1}), "negative coordinates are in cell -1");
+    }
+
+    // ==== video screens ==== a `diffusevideo` material shows the live picture, whatever placeholder it binds (show_skate1_video_screen)
+    {
+        SkateMap map;
+        map.textures.resize(2); // 1 the placeholder, 2 something else
+        map.textures[0].name = "blackscreenlogo", map.textures[1].name = "concrete_pebble01_d";
+        SkateMaterial arena, matrix, bare;
+        arena.textures[0] = 1;
+        arena.retail.emplace();
+        arena.retail->bindings = {{"specular", 2, 0, false, false}, {"diffuse", 1, 0, false, false}};
+        matrix.textures[0] = 2;
+        matrix.retail.emplace();
+        for (auto* m : {&arena, &matrix, &bare}) show_skate1_video_screen(map, *m);
+        check(map.textures.size() == 3 && map.textures[2].name == "__video_screen" && map.textures[2].width == 640 && map.textures[2].height == 360 &&
+                  map.textures[2].rgba.size() == 640u * 360u * 4u && !map.textures[2].original,
+              "one 640 x 360 screen picture a map, the renderer's to fill");
+        check(arena.textures[0] == 3 && matrix.textures[0] == 3 && bare.textures[0] == 3 && arena.host_emissive && matrix.host_emissive, "every screen shows it, lit");
+        check(arena.retail->bindings.size() == 2 && arena.retail->binding("diffuse")->texture == 3 && arena.retail->binding("specular")->texture == 2 &&
+                  matrix.retail->bindings.size() == 1 && matrix.retail->binding("diffuse")->texture == 3,
+              "its own program samples it as `diffuse`; the other bindings stay");
+        check(video_screen_texture(map, 1152, 640) == 3 && map.textures.size() == 3, "a map has one screen picture");
     }
 
     // the data folder (the 2007 preview's layout, with and without data/)

@@ -93,6 +93,13 @@ int main(int argc, char** argv) {
         check(px(retail.ink, 128, 128) == b && px(retail.ink, 128, 90) == white && px(retail.ink, 90, 128) == b && retail.colour.width == 0,
               "tattoo chart: a retail sheet's V gain, ink only");
         check(cas_tattoo_chart(std::vector<CasStamp>{}).ink.width == 0, "tattoo chart: none without tattoos");
+        // ==== several graphics ==== on a top, a deck or a hat they lie over one another, clear elsewhere
+        auto shirt = std::vector<CasStamp>{red, blue};
+        shirt[1].placement = {0.f, 1.f, 0.f, 0.f}; // (all over the red one, a game graphic)
+        for (auto& s : shirt) s.zone = 0;
+        const auto under = cas_tattoo_chart(std::vector<CasStamp>{shirt[0]}), over = cas_tattoo_chart(shirt);
+        check(px(under.ink, 64, 64) == r && px(under.ink, 192, 192) == std::array<int, 4>{0, 0, 0, 0} && px(under.colour, 64, 64) == r, "graphics chart: one where it is put, clear elsewhere");
+        check(px(over.ink, 120, 120) == b && px(over.colour, 120, 120)[3] == 0, "graphics chart: the later one hides the earlier, its colours too");
     }
     {   // ==== meshes ==== tie_custom_cosmetic_skin: a skin's open edge along the head's lower edge takes the head's place, weights,
         // shapes and normal there; its other points stay as they were

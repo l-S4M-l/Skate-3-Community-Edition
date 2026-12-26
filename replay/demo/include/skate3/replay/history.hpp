@@ -46,6 +46,12 @@ public:
     // The row of a tick (nullptr past the end): the controller cam shows a tick's inputs.
     const Row* row(std::uint64_t tick) const { return tick < rows_.size() ? &rows_[static_cast<std::size_t>(tick)] : nullptr; }
     void note(const Teleport& event) { events_.push_back(event); }
+    // `to`, or the first teleport in [from, to): a tail recorded past a run stops where the skater is moved.
+    std::uint64_t until_teleport(std::uint64_t from, std::uint64_t to) const {
+        for (const auto& e : events_)
+            if (e.tick >= from && e.tick < to) to = e.tick;
+        return to;
+    }
     // A round event (Note) of this tick: an online round's hold, wipeout limit, set, play area.
     void note(Note event) { notes_.push_back(std::move(event)); }
     const std::vector<Note>& notes() const { return notes_; }

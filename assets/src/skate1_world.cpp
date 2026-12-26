@@ -256,7 +256,7 @@ std::vector<std::uint8_t> read_skate1_colour_cube(const std::filesystem::path& d
 }
 
 void Skate1ColourLayer::add_arena(std::span<const std::uint8_t> arena) {
-    constexpr std::uint32_t kLayerRecord = 0x00EB000F, kColourLayer = 19;
+    constexpr std::uint32_t kLayerRecord = 0x00EB000F;
     if (arena.size() < 0x34 || std::memcmp(arena.data() + 1, "RW4", 3) != 0) return;
     const auto u32 = [&](std::uint64_t at) -> std::uint32_t {
         if (at + 4 > arena.size()) fail("world painter record outside its arena");
@@ -272,7 +272,7 @@ void Skate1ColourLayer::add_arena(std::span<const std::uint8_t> arena) {
     for (std::uint32_t i = 0; i < count; ++i) {
         if (u32(directory + 24ull * i + 20) != kLayerRecord) continue;
         const auto record = u32(directory + 24ull * i), size = u32(directory + 24ull * i + 8);
-        if (size < 16 || u32(std::uint64_t{record} + 8) != kColourLayer) continue;
+        if (size < 16 || u32(std::uint64_t{record} + 8) != layer_) continue;
         const auto tree_index = u32(std::uint64_t{record}), table_index = u32(std::uint64_t{record} + 4);
         if (tree_index >= count || table_index >= count) fail("world painter layer names a record outside its arena");
         const std::uint64_t tree = u32(directory + 24ull * tree_index), table = u32(directory + 24ull * table_index);
@@ -300,6 +300,11 @@ void Skate1ColourLayer::add_arena(std::span<const std::uint8_t> arena) {
 std::size_t Skate1ColourLayer::tile_count() const {
     const std::lock_guard lock(mutex_);
     return tiles_.size();
+}
+
+std::vector<Skate1ColourLayer::Tile> Skate1ColourLayer::tiles() const {
+    const std::lock_guard lock(mutex_);
+    return tiles_;
 }
 
 std::optional<std::uint32_t> Skate1ColourLayer::region_at(float x, float z) const {
@@ -478,6 +483,17 @@ std::array<std::uint32_t, 32> Skate1LightmapRamp::texels() const {
     for (; i < width; ++i)
         out[static_cast<std::size_t>(i)] = pack(med, top, width - med_at - 1 > 0 ? static_cast<float>(i - med_at) / static_cast<float>(width - med_at - 1) : 1.f);
     return out;
+}
+
+void show_skate1_video_screen(SkateMap& map, SkateMaterial& material) {
+    const auto screen = video_screen_texture(map, 640, 360);
+    material.textures[0] = screen;      // the plain path's (first boot, Performance Mode)
+    material.host_emissive = true;      // a lit screen: no night tint, lamp light or weather, as the other games' screens
+    if (!material.retail) return;
+    auto& all = material.retail->bindings;
+    const auto diffuse = std::find_if(all.begin(), all.end(), [](const RetailTextureBinding& b) { return b.role == "diffuse"; });
+    if (diffuse == all.end()) all.push_back({"diffuse", screen, 0u, false, false});
+    else diffuse->texture = screen;     // its own program's (viewer/src/retail_world.cpp apply_skate1_programs)
 }
 
 std::vector<std::uint64_t> read_skate1_locked_instances(const std::filesystem::path& data_dir, std::vector<std::string>* names) {

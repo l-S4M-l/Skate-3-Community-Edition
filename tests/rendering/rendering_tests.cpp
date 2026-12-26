@@ -16,6 +16,8 @@
 #include "skate3/render/shadows.hpp"
 #include "skate3/render/shader_cache_files.hpp"
 #include "skate3/render/map_set_guard.hpp"
+#include "skate3/render/map_set_list.hpp"
+#include "skate3/render/compile_budget.hpp"
 #include "skate3/render/shader_safe_mode.hpp"
 #include "skate3/render/spirv_nonuniform.hpp"
 #include "skate3/render/visual_map.hpp"
@@ -661,6 +663,45 @@ void test_map_set_guard() {
     std::filesystem::remove_all(file.parent_path());
 }
 
+// ==== compile budget ==== (compile_budget.hpp) the shader compiles that run at once, by the threads and the memory
+void test_compile_budget() {
+    using namespace skate3::render;
+    const std::uint64_t gb = std::uint64_t{1} << 30;
+    require(compile_workers(12, {64 * gb, 64 * gb}, kTrimmedCompile) == 12, "compile budget: with the memory free every thread");
+    require(compile_workers(12, {1 * gb, 64 * gb}, kTrimmedCompile) == 1 && compile_workers(12, {0, 0}, kTrimmedCompile) == 1, "compile budget: one at least, however full the PC");
+    require(compile_workers(12, {8 * gb, 1 * gb}, kTrimmedCompile) == 1, "compile budget: commit runs out first where the page file is small");
+    // a 16 GB laptop with the game and a browser open (2026-12-25, its log: 3443 MB free, one worker, 32 s for a set)
+    const std::uint64_t laptop = std::uint64_t{3443} << 20;
+    require(compile_workers(12, {laptop, 14 * gb}, kWholeCompile) == 1 && compile_workers(12, {laptop, 14 * gb}, kTrimmedCompile) >= 4, "compile budget: a laptop's cut shaders side by side, whole ones alone as before");
+    require(compile_workers(0, {64 * gb, 64 * gb}, kWholeCompile) == 1, "compile budget: an unknown thread count is one");
+    for (std::uint64_t mb = 0; mb < 16384; mb += 97) { // never more than the memory holds, beyond the one there always is
+        const auto n = compile_workers(64, {mb << 20, 64 * gb}, kTrimmedCompile);
+        require(n == 1 || n * kTrimmedCompile.job + kTrimmedCompile.spare <= mb << 20, "compile budget: what is left alone stays free");
+    }
+}
+
+// ==== map sets ==== (map_set_list.hpp) the last map first, one entry a map, through the file and back
+void test_map_set_list() {
+    using namespace skate3::render;
+    const auto recipe = [](std::uint32_t map, std::uint32_t off) { return MapSetRecipe{map, off, {1, 0, 0xffffffffu, 0, 5, 0, 0, map}, {0x5e2f0f2eu, 0, 7, 0, 9}}; };
+    MapSetList list;
+    require(remember_map_set(list, recipe(1, 0xbe380139u)) && !remember_map_set(list, recipe(1, 0xbe380139u)), "map sets: the same map again changes nothing");
+    require(remember_map_set(list, recipe(2, 0xba380139u)) && remember_map_set(list, recipe(1, 0xbe180139u)), "map sets: another map, and the first one with other settings");
+    require(list.recipes.size() == 2 && list.recipes[0] == recipe(1, 0xbe180139u) && list.recipes[1].map == 2, "map sets: one entry a map, the last one first");
+    list.took_ms = {12345.6, 40000.0};
+    std::stringstream file;
+    write_map_sets(file, list);
+    const auto back = read_map_sets(file);
+    require(back.recipes == list.recipes && back.took_ms[0] == 12345.0 && back.took_ms[1] == 40000.0, "map sets: through the file and back");
+    for (std::uint32_t map = 10; map < 40; ++map) remember_map_set(list, recipe(map, 0xbe380139u));
+    require(list.recipes.size() == kMapSetsKept && list.recipes[0].map == 39, "map sets: the latest few");
+    std::stringstream torn("took x\n1 be380139 1 2 3\nnot a line\n\n4 0 1 1 1 1 1 1 1 1 0 0 0 0 0\n7 be380139 1 1 1 1 1 1 1 1 0 0 0 0 0\n7 ba380139 1 1 1 1 1 1 1 1 0 0 0 0 0\n");
+    const auto rest = read_map_sets(torn);
+    require(rest.recipes.size() == 1 && rest.recipes[0].map == 7 && rest.recipes[0].off == 0xbe380139u && rest.took_ms[0] == 0.0, "map sets: a line cut short, without a mask or a second time is passed over");
+    std::stringstream none;
+    require(read_map_sets(none).recipes.empty(), "map sets: no file yet");
+}
+
 // ==== shader safety ==== (shader_safe_mode.hpp) a game that ended inside a shader compile: a crash turns the safe compiles on at once, a game
 // closed from outside only when it happens twice in a row with the same card and driver
 void test_shader_safe_mode() {
@@ -858,11 +899,12 @@ void test_blend_sort_matches_comparison() {
     constexpr float skater = 4.f;
     const auto part = [&](std::size_t i) {
         const auto& t = tris[i];
-        return t.additive ? 4 : t.pulled ? 0 : t.depth_write ? 1 : depth(i) + t.reach < skater ? 3 : 2;
+        const bool front = depth(i) + t.reach < skater;
+        return t.additive ? 5 : t.pulled ? 0 : t.depth_write ? (front ? 3 : 1) : front ? 4 : 2;
     };
     std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return part(a) != part(b) ? part(a) < part(b) : depth(a) > depth(b); });
     std::vector<std::uint32_t> expected;
-    std::array<std::size_t, 5> ends{};
+    std::array<std::size_t, 6> ends{};
     for (const auto i : order) {
         expected.insert(expected.end(), tris[i].indices.begin(), tris[i].indices.end());
         for (auto k = static_cast<std::size_t>(part(i)); k < ends.size(); ++k) ends[k] += 3;
@@ -870,8 +912,9 @@ void test_blend_sort_matches_comparison() {
     BlendParts parts;
     const auto out = sort_blend_triangles(tris, vp, &parts, skater);
     require(out == expected, "The radix order of the blended triangles is the comparison sort's");
-    require(parts.pulled == ends[0] && parts.writers == ends[1] && parts.behind == ends[2] && parts.plain == ends[3], "and its boundaries are the same");
-    require(ends[0] > 0 && ends[1] > ends[0] && ends[2] > ends[1] && ends[3] > ends[2] && ends[4] > ends[3], "(every part has triangles)");
+    require(parts.pulled == ends[0] && parts.writers == ends[1] && parts.behind == ends[2] && parts.front_writers == ends[3] && parts.plain == ends[4],
+            "and its boundaries are the same");
+    require(ends[0] > 0 && ends[1] > ends[0] && ends[2] > ends[1] && ends[3] > ends[2] && ends[4] > ends[3] && ends[5] > ends[4], "(every part has triangles)");
     require(sort_blend_triangles({}, vp, &parts).empty() && parts.pulled == 0 && parts.plain == 0, "An empty list sorts to an empty list");
 }
 
@@ -899,6 +942,10 @@ void test_glow_cards_drawn_last() {
     tris[0].depth_write = tris[4].depth_write = true; // z 5 and z 1
     const auto led = sort_blend_triangles(tris, vp, &parts);
     require(parts.writers == 6 && parts.plain == 9 && led[0] == 0 && led[3] == 3 * 4 && led[6] == 3 * 2, "The depth writers first, then the plain blend");
+    // (a skater at 7 m: the tyre reaches past them, the pane at 1 m draws after their hair's soft edges, which its depth would hide)
+    const auto split = sort_blend_triangles(tris, vp, &parts, 7.f);
+    require(parts.writers == 3 && parts.behind == 6 && parts.front_writers == 9 && parts.plain == 9 && split[6] == 3 * 4,
+            "A depth writer in front of the skater comes after the blends behind");
     assets::SkateMap map;
     map.materials.resize(2);
     map.materials[0].retail.emplace().shader = "godray.spotlight";
@@ -943,6 +990,11 @@ void test_incandescent_keeps_own_light() {
     const auto cut_data=build_visual_map(cut);
     for(std::size_t i=0;i<3;++i)require(cut_data.materials[i+1].alpha_mode==cut_modes[i]&&cut_data.materials[i+1].alpha_cutoff==.5f&&
                                         (cut_data.materials[i+1].flags&visual_material_flags::host_emissive),"A lit sign keeps its alpha");
+    // Skate 3's see-through sign writes depth behind its cutoff; one that only adds light (Skate 1's and 2's) never, or it lost its faint glow
+    cut.materials[1].skate2_blend_depth=true;
+    require(build_visual_map(cut).materials[2].flags&visual_material_flags::blend_depth_write,"A blended sign writes depth");
+    cut.materials[1].skate2_additive=true;
+    require(!(build_visual_map(cut).materials[2].flags&visual_material_flags::blend_depth_write),"An additive sign writes none");
     // the glow cards (Skate 2's lantern flares, the light shafts): read with no alpha, drawn blended on their own families
     assets::SkateMap cards;cards.materials.resize(3);
     const char* card_shaders[]={"glare.default","godray.spotlight","incandescent.default"};
@@ -958,6 +1010,24 @@ void test_incandescent_keeps_own_light() {
     const auto first_data=build_visual_map(first);
     require(first_data.materials[1].family==host_family_light_card&&first_data.materials[2].family==host_family_light_card&&
             first_data.materials[3].family!=host_family_light_card,"Skate 1's flares and light cones are light cards");
+    // Skate 1's lit signs, known by their effect: the big posters, the shop signs, lit windows, the tickers, the big screens. Its painted
+    // signs (decalmap takes the lightmap), its unlit bins and grass (diffuse) and a wall still take the night
+    assets::SkateMap signs;
+    const char* sign_effects[]={"incandescent","decalincandescentmap","transparentincandescent","diffuseanimmap","diffusevideo","decalmap","diffuse","lightmap"};
+    signs.materials.resize(std::size(sign_effects)+1);
+    for(std::size_t i=0;i<std::size(sign_effects);++i){auto& r=signs.materials[i].retail.emplace();r.shader="model_test";r.parameters.push_back({"__skate1_effect",{sign_effects[i]}});}
+    signs.materials.back().retail.emplace().shader="model_test"; // no effect known: a wall
+    const auto sign_data=build_visual_map(signs);
+    for(std::size_t i=0;i<signs.materials.size();++i)require(((sign_data.materials[i+1].flags&visual_material_flags::host_emissive)!=0u)==(i<5),"Skate 1's lit signs, and only they, keep their own light at night");
+    // a video screen of any game (its albedo is the frame before) is known on the plain path; the sign beside it is not one
+    assets::SkateMap arena;arena.materials.resize(3);arena.textures.resize(1);
+    require(assets::video_screen_texture(arena,640,360)==2u&&assets::video_screen_texture(arena,1152,640)==2u,"One screen picture a map");
+    for(std::size_t i=0;i<3;++i){arena.materials[i].textures[0]=i==1?1u:2u;arena.materials[i].textures[1]=1u;}
+    arena.materials[0].retail.emplace().shader="model_xgamesdiffusevideo";arena.materials[1].retail.emplace().shader="model_xgamesincandescent";
+    const auto arena_data=build_visual_map(arena);
+    require(arena_data.materials[1].family==host_family_video_screen&&arena_data.materials[1].albedo==2u&&
+            arena_data.materials[2].family!=host_family_video_screen&&arena_data.materials[3].family==host_family_video_screen,"The screens, not the signs, show the frame before");
+    require(arena_data.materials[1].lightmap==0u&&arena_data.materials[2].lightmap==1u,"A screen is its own light: no lightmap over it");
 }
 // research/TREE_ANIMATION.md: a treeanimate material sways only with its native bank (m_params rows) and decoded weights.
 void test_tree_animate_material() {
@@ -2187,6 +2257,8 @@ int main() {
         test_stale_shader_caches();
         test_map_set_guard();
         test_shader_safe_mode();
+        test_compile_budget();
+        test_map_set_list();
         test_nonuniform_samples();
         test_glass_materials();
         test_native_world_bindings();

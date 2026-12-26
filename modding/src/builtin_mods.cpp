@@ -371,7 +371,7 @@ public:
 //  * PNG, JPEG, GIF or MP4 files dropped on the game window while Edit Skater is open are added to Custom Logos (a GIF or an MP4
 //    plays: on a logo, a deck, a hat, a tattoo; the grip shows its first frame). Over an item in a list, Edit Clothing or Hair, the
 //    picture is that item's whole texture (assets/item_texture.hpp).
-//  * Control Settings > Mouse Lock: click in the game to keep the cursor inside it (Alt+Tab releases it).
+//  * Control Settings > Mouse Lock: no cursor in gameplay; click in the game to keep it inside the window too (Alt+Tab releases it).
 class CustomLogos final : public Mod {
     bool mouse_lock_ = true;
     static void set_mouse_lock(bool on) {
@@ -4061,7 +4061,7 @@ struct ModManager::Impl {
             entry.title = "Other";
             entry.opens = "core:mods/other";
             entry.card.name = "Other";
-            entry.card.description = "The game's own settings: frame rate cap, VSync, input delay, online speed, online physics and more.";
+            entry.card.description = "The game's own settings: input delay, online speed, online physics, skating out of bounds and more.";
             list.rows.push_back(std::move(entry));
             assets::HostSettingsScreen page;
             page.owner = "core:mods";

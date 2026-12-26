@@ -207,6 +207,24 @@ int main() {
                 video.resize(static_cast<std::size_t>(48000.0 * 0.9) * 2);
                 expect(std::abs(rises(video) / 0.9 - 1000.0 * speed) < 6.0, "exported at " + what + ": a steady tone (" + std::to_string(rises(video) / 0.9) + " Hz)");
             }
+        { // a ride recorded with the SFX slider at 20 % is exported as loud as one at 100 %; the same for Render Video's samples
+            audio::ReplaySoundTrack quiet(48000u * 2u);
+            const std::vector<std::int16_t> soft(48000u * 2u, 200);
+            quiet.append(soft.data(), soft.size() / 2);
+            for (std::uint64_t t = 0; t <= 60; ++t) quiet.mark_at(t, static_cast<double>(t) * 800.0, 0.2f);
+            sound.set_loaded(std::move(quiet));
+            sound.follow(std::nullopt, 0.0, true);
+            std::int16_t at_full[2]{}, muted[2]{1, 1};
+            expect(sound.between(20.0, 21.0, 1.f, at_full, 1) && std::abs(at_full[0] - 1000) <= 1, "20 % is exported at full volume (got " + std::to_string(at_full[0]) + " of 1000)");
+            sound.between(20.0, 21.0, 0.f, muted, 1);
+            expect(muted[0] == 0, "a slider at 0 exports silence");
+            std::vector<std::int16_t> render{200, -200, 20000, -20000}, same = render;
+            audio::full_volume(render, 0.2f);
+            expect(render == std::vector<std::int16_t>{1000, -1000, 32767, -32768}, "a render's samples at full volume, never over the top");
+            audio::full_volume(same, 1.f);
+            audio::full_volume(same, 0.f);
+            expect(same == std::vector<std::int16_t>{200, -200, 20000, -20000}, "a slider at 100 % or 0 changes nothing");
+        }
         std::int16_t none[4]{1, 1, 1, 1};
         expect(!sound.between(5000.0, 5001.0, 1.f, none, 2) && none[0] == 0 && none[3] == 0, "outside the recording an export is silent, and says so");
         sound.set_loaded(std::nullopt);

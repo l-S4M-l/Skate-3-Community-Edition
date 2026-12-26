@@ -34,6 +34,7 @@
 #include "aems_flip_audio.hpp"
 #include "audio_regions.hpp"
 #include "grain_audio_output.hpp"
+#include "old_city_emitters.hpp"
 #include "skate3/assets/game_data.hpp"
 
 #include <algorithm>
@@ -73,6 +74,65 @@ struct ReverbVolumeStatus {
     std::array<float, 3> position{};
 };
 
+// One .ems file's records into `out` (and its zones into the other two, where asked for). `skate1`: Skate 1's skate.ems (==== old city
+// emitters ====): 56-byte records {u32 index, f32 pos[3], f32 extent[3], f32 core, f32 forward[3], u32 0x803F, u64 sound id}, no flags, and
+// a banked sound's eVolumeType is 0 there (its start-up code 822BDB0C loads a bank for 0 alone).
+inline void read_emitter_file(const assets::AttribDatabase& db, const std::vector<std::uint8_t>& bytes, std::uint32_t file, bool skate1,
+                              std::vector<EmitterRecord>& out, std::vector<EmitterRecord>* music_zones, std::vector<EmitterRecord>* reverb_volumes) {
+    if (bytes.size() < 4) return;
+    const auto u32 = [&](std::size_t at) { return aems_detail::u32(bytes, at); };
+    const auto f32 = [&](std::size_t at) { return std::bit_cast<float>(u32(at)); };
+    const std::size_t count = u32(0);
+    const std::size_t size = skate1 ? 56 : 72, place = skate1 ? 4 : 8;
+    if (bytes.size() != 4 + count * size) return;
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::size_t r = 4 + i * size, p = r + place;
+        if (!skate1 && u32(r + 4) != 0) continue; // flags: event-only records
+        const std::uint64_t id = (std::uint64_t(u32(r + 48)) << 32) | u32(r + 52);
+        const auto* a = db.find_collection(0xF0CEF367088EFFF8ull, id);
+        if (!a) continue;
+        const auto field = [&](std::uint64_t key) { const auto f = db.resolve_field(*a, key); return f && f->value ? f->value : nullptr; };
+        const auto* kind = field(0x6D18B8674D7E5337ull);
+        if (kind && kind->as_int32() == 4 && music_zones) { // a music zone (sub_824A2198 / sub_828EB410)
+            EmitterRecord zone;
+            zone.file = file; zone.index = u32(r); zone.sound_id = id;
+            zone.position = {f32(p), f32(p + 4), f32(p + 8)};
+            zone.extent = {f32(p + 12), f32(p + 16), f32(p + 20)};
+            zone.core = f32(p + 24);
+            zone.forward = {f32(p + 28), f32(p + 32), f32(p + 36)};
+            if (const auto* v = field(0x442A158E27F2B5ADull)) zone.playlist = v->refspec().key;
+            if (const auto* v = field(0x463B21BB46415616ull)) zone.volume = v->as_float();
+            music_zones->push_back(std::move(zone));
+            continue;
+        }
+        if (kind && kind->as_int32() == 5 && reverb_volumes) { // a reverb volume (SFXObj_Reverb's distance / sphere transitions)
+            EmitterRecord volume;
+            volume.file = file; volume.index = u32(r); volume.sound_id = id;
+            volume.position = {f32(p), f32(p + 4), f32(p + 8)};
+            volume.extent = {f32(p + 12), f32(p + 16), f32(p + 20)};
+            volume.core = f32(p + 24);
+            volume.forward = {f32(p + 28), f32(p + 32), f32(p + 36)};
+            if (const auto* v = field(0x99FD793BC30CF0FAull)) volume.reverb = v->refspec().key;
+            reverb_volumes->push_back(std::move(volume));
+            continue;
+        }
+        if (!kind || kind->as_int32() != (skate1 ? 0 : 1)) continue;
+        const auto* bank = field(0xBE88128A30BE926Eull);
+        if (!bank || !bank->is_text() || bank->text().empty()) continue;
+        EmitterRecord rec;
+        rec.file = file; rec.index = u32(r); rec.sound_id = id;
+        rec.position = {f32(p), f32(p + 4), f32(p + 8)};
+        rec.extent = {f32(p + 12), f32(p + 16), f32(p + 20)};
+        rec.core = f32(p + 24);
+        rec.forward = {f32(p + 28), f32(p + 32), f32(p + 36)};
+        rec.bank = std::filesystem::path(bank->text()).stem().string();
+        if (const auto* v = field(0x4D518FDEBF91B7FEull)) rec.volume = v->as_float();
+        if (const auto* v = field(0xC493ED34D1D32521ull)) rec.patch = v->as_int32();
+        if (const auto* v = field(0xF209C093F40A4CCCull)) rec.falloff = v->as_int32();
+        out.push_back(std::move(rec));
+    }
+}
+
 // The map's sound-emitter records (eVolumeType 1, flags 0, with a bank).
 inline std::vector<EmitterRecord> load_map_emitters(const assets::AttribDatabase& db, const assets::BigArchive& archive,
                                                     std::string map_stem, std::vector<std::string>* files_out = nullptr,
@@ -109,57 +169,7 @@ inline std::vector<EmitterRecord> load_map_emitters(const assets::AttribDatabase
         const auto* e = archive.find("data/audio/" + name + ".ems");
         if (!e) continue;
         const auto bytes = archive.read(*e);
-        if (bytes.size() < 4) continue;
-        const auto u32 = [&](std::size_t at) { return aems_detail::u32(bytes, at); };
-        const auto f32 = [&](std::size_t at) { return std::bit_cast<float>(u32(at)); };
-        const std::size_t count = u32(0);
-        if (bytes.size() != 4 + count * 72) continue;
-        for (std::size_t i = 0; i < count; ++i) {
-            const std::size_t r = 4 + i * 72;
-            if (u32(r + 4) != 0) continue; // flags: event-only records
-            const std::uint64_t id = (std::uint64_t(u32(r + 48)) << 32) | u32(r + 52);
-            const auto* a = db.find_collection(0xF0CEF367088EFFF8ull, id);
-            if (!a) continue;
-            const auto field = [&](std::uint64_t key) { const auto f = db.resolve_field(*a, key); return f && f->value ? f->value : nullptr; };
-            const auto* kind = field(0x6D18B8674D7E5337ull);
-            if (kind && kind->as_int32() == 4 && music_zones) { // a music zone (sub_824A2198 / sub_828EB410)
-                EmitterRecord zone;
-                zone.file = file; zone.index = u32(r); zone.sound_id = id;
-                zone.position = {f32(r + 8), f32(r + 12), f32(r + 16)};
-                zone.extent = {f32(r + 20), f32(r + 24), f32(r + 28)};
-                zone.core = f32(r + 32);
-                zone.forward = {f32(r + 36), f32(r + 40), f32(r + 44)};
-                if (const auto* v = field(0x442A158E27F2B5ADull)) zone.playlist = v->refspec().key;
-                if (const auto* v = field(0x463B21BB46415616ull)) zone.volume = v->as_float();
-                music_zones->push_back(std::move(zone));
-                continue;
-            }
-            if (kind && kind->as_int32() == 5 && reverb_volumes) { // a reverb volume (SFXObj_Reverb's distance / sphere transitions)
-                EmitterRecord volume;
-                volume.file = file; volume.index = u32(r); volume.sound_id = id;
-                volume.position = {f32(r + 8), f32(r + 12), f32(r + 16)};
-                volume.extent = {f32(r + 20), f32(r + 24), f32(r + 28)};
-                volume.core = f32(r + 32);
-                volume.forward = {f32(r + 36), f32(r + 40), f32(r + 44)};
-                if (const auto* v = field(0x99FD793BC30CF0FAull)) volume.reverb = v->refspec().key;
-                reverb_volumes->push_back(std::move(volume));
-                continue;
-            }
-            if (!kind || kind->as_int32() != 1) continue;
-            const auto* bank = field(0xBE88128A30BE926Eull);
-            if (!bank || !bank->is_text() || bank->text().empty()) continue;
-            EmitterRecord rec;
-            rec.file = file; rec.index = u32(r); rec.sound_id = id;
-            rec.position = {f32(r + 8), f32(r + 12), f32(r + 16)};
-            rec.extent = {f32(r + 20), f32(r + 24), f32(r + 28)};
-            rec.core = f32(r + 32);
-            rec.forward = {f32(r + 36), f32(r + 40), f32(r + 44)};
-            rec.bank = std::filesystem::path(bank->text()).stem().string();
-            if (const auto* v = field(0x4D518FDEBF91B7FEull)) rec.volume = v->as_float();
-            if (const auto* v = field(0xC493ED34D1D32521ull)) rec.patch = v->as_int32();
-            if (const auto* v = field(0xF209C093F40A4CCCull)) rec.falloff = v->as_int32();
-            out.push_back(std::move(rec));
-        }
+        read_emitter_file(db, bytes, file, false, out, music_zones, reverb_volumes);
     }
     return out;
 }
@@ -190,6 +200,30 @@ inline std::optional<float> emitter_reach(const EmitterRecord& r, const std::arr
     const float core = r.core;
     if ((core > 0.f && dist < core) || core >= 1.f) return 0.f;
     return (dist - core) / (1.f - core);
+}
+
+// ==== old city emitters ==== Skate 1's or Skate 2's city: its placed sounds, the painted areas of its now-and-then sounds (their keys are rows
+// of the game's own aud_wp_emitters) and the banks of both.
+struct OldCityEmitters {
+    bool skate1{};
+    std::shared_ptr<const assets::AttribDatabase> db;
+    std::vector<EmitterRecord> records;
+    AudioRegions regions;
+    OldCityEmitterGains gains;
+    std::unique_ptr<OldCityBanks> banks;
+};
+// `painted`: the city's kOldCityEmitterLayer tiles, from the read that loaded it (DebugViewer::old_city_emitters). `data`: that game's data
+// folder (db/, audio/). Throws when a file is missing. The caller sets `gains` (old_city_emitter_gains).
+inline OldCityEmitters load_old_city_emitters(const assets::Skate1ColourLayer& painted, const std::filesystem::path& data, bool skate1) {
+    OldCityEmitters out;
+    out.skate1 = skate1;
+    out.db = old_city_vault(data, skate1);
+    out.regions = old_city_regions(painted, skate1 ? std::span<const OldAmbienceName>(kSkate1EmitterNames) : kSkate2EmitterNames);
+    skate3::io::ifstream file(data / "audio" / (skate1 ? "skate.ems" : "sfx.ems"), std::ios::binary);
+    if (!file) throw std::runtime_error("No .ems file in " + (data / "audio").string());
+    read_emitter_file(*out.db, skate3::io::read_rest(file), 0, skate1, out.records, nullptr, nullptr);
+    out.banks = std::make_unique<OldCityBanks>(data / "audio");
+    return out;
 }
 
 class WorldEmitters {
@@ -226,9 +260,11 @@ class WorldEmitters {
     std::shared_ptr<AemsFunctionBus> functions_;
     std::vector<std::uint8_t> utility_bank_;
     std::vector<AemsTrickPcm> no_samples_;
+    Bank old_city_bank_{{}, {}, {}, std::make_unique<AemsFlipVoiceMixer>(no_samples_, 0.f)}; // ==== old city emitters ==== (the sound is the engine's)
     std::unique_ptr<AemsFlipVoiceMixer> utility_voices_;
     std::unique_ptr<AemsFlipPatch> utility_;
     std::string map_;
+    std::optional<OldCityEmitters> city_; // ==== old city emitters ==== the map is one of these (before the nodes: their objects are its banks')
     std::vector<EmitterRecord> records_;
     std::map<std::string, std::unique_ptr<Bank>> banks_;
     std::vector<Node> nodes_; // discovery order
@@ -299,6 +335,7 @@ class WorldEmitters {
         return set_->min_interval + (set_->max_interval - set_->min_interval) * static_cast<float>(next() % 1000u) * 0.001f;
     }
     float draw_level() {
+        if (city_ && city_->skate1) return static_cast<float>(250u + next() % 750u) * 0.001f; // Skate 1's sets have no levels: 822BD168
         const auto steps = static_cast<std::uint32_t>(std::max(0.f, std::round((set_->max_level - set_->min_level) * 10.f)));
         const auto offset = steps == 0 ? 0u : next() % steps;
         return (std::round(set_->min_level * 10.f) + static_cast<float>(offset)) / 10.f;
@@ -338,6 +375,7 @@ class WorldEmitters {
             w[4] = std::clamp(mix.mix_pitch(k, 1), 0, 8192);
             w[5] = std::clamp(mix.mix_level(k, 3), 0, 25000);
             w[8] = p.patch_word;
+            old_city_packet(w, false);
             p.patch->redeliver(w);
         }
         std::erase_if(posts_, [](const RandomPost& p) { return !p.patch; });
@@ -351,7 +389,7 @@ class WorldEmitters {
             for (std::size_t i = 0; i < slots_.size(); ++i) {
                 if (slots_[i] != Slot::unloaded) continue;
                 pick -= std::max(0, set_->sounds[i].weight);
-                if (pick < 0) { slots_[i] = Slot::loaded; loaded_at_[i] = clock_; break; }
+                if (pick < 0) { slots_[i] = Slot::loaded; loaded_at_[i] = clock_; reading(set_->sounds[i].bank); break; }
             }
         }
         timer_ += dt;
@@ -361,7 +399,7 @@ class WorldEmitters {
         std::optional<std::size_t> oldest;
         for (std::size_t i = 0; i < slots_.size(); ++i)
             if (slots_[i] == Slot::loaded && (!oldest || loaded_at_[i] < loaded_at_[*oldest])) oldest = i;
-        if (!oldest) return;
+        if (!oldest || reading(set_->sounds[*oldest].bank)) return;
         const auto free = std::find(state_used_.begin(), state_used_.end(), false);
         if (free == state_used_.end()) return; // the pool is full: nothing plays this time
         const auto& sound = set_->sounds[*oldest];
@@ -385,17 +423,34 @@ class WorldEmitters {
         w[4] = std::clamp(mix.mix_pitch(k, 1), 0, 8192);
         w[5] = std::clamp(mix.mix_level(k, 3), 0, 25000);
         w[8] = p.patch_word;
-        p.patch = std::make_unique<AemsFlipPatch>(b->bytes, "c_emitter", 0, 0, globals_, functions_);
-        p.patch->use_engine(audiofiles_, b->member); // ==== retail direct ==== on the engine (from audiofiles.big), as the other classes
+        old_city_packet(w, false);
+        p.patch = make_patch(*b); // ==== retail direct ==== on the engine (from audiofiles.big), as the other classes
         p.patch->post(w);
         slots_[*oldest] = Slot::playing;
         ++random_posts_;
         std::cout << "WORLD_EMITTERS random fire " << sound.bank << " patch=" << sound.patch << " level=" << p.level
-                  << " pan=" << p.pan << " dry=" << w[1] << " state=" << p.state << '\n';
+                  << " pan=" << p.pan << " dry=" << std::min(w[0], w[1]) << " state=" << p.state << '\n';
         posts_.push_back(std::move(p));
     }
 
+    // ==== old city emitters ==== whether a bank is still on its way from the disc (Skate 3's are read when they are asked for).
+    bool reading(const std::string& stem) { return city_ && city_->banks->want(stem) == OldCityBanks::State::reading; }
+    // The packet as the old game's own code fills it: its MixMap's levels, no send, and Skate 1's two first words the other way round
+    // (822FF100 / 822D2AE8: the level, then 32767).
+    void old_city_packet(std::array<std::int32_t, 28>& w, bool placed) const {
+        if (!city_) return;
+        w[1] = static_cast<std::int32_t>(std::min(32767.f, static_cast<float>(w[1]) * (placed ? city_->gains.placed : city_->gains.random)));
+        w[2] = 0;
+        if (city_->skate1) std::swap(w[0], w[1]);
+    }
+    std::unique_ptr<AemsFlipPatch> make_patch(Bank& b) {
+        if (city_) return std::make_unique<AemsFlipPatch>(city_->banks->aems(), "c_emitter");
+        auto patch = std::make_unique<AemsFlipPatch>(b.bytes, "c_emitter", 0, 0, globals_, functions_);
+        patch->use_engine(audiofiles_, b.member);
+        return patch;
+    }
     Bank* bank(const std::string& stem) {
+        if (city_) return city_->banks->want(stem) == OldCityBanks::State::ready ? &old_city_bank_ : nullptr;
         if (auto it = banks_.find(stem); it != banks_.end()) return it->second.get();
         auto b = std::make_unique<Bank>();
         try {
@@ -470,6 +525,15 @@ public:
         output_ = std::make_unique<WinMmStereoBlockOutput>([this](auto& block) { render(block); });
     }
     ~WorldEmitters() { output_.reset(); }
+    // ==== old city emitters ==== `map` is Skate 1's or Skate 2's city: its sounds instead of Skate 3's rows. Before the first load_map.
+    void use_old_city(const std::string& map, OldCityEmitters city) {
+        std::lock_guard lock(mutex_);
+        map_ = map;
+        db_ = city.db;
+        records_ = std::move(city.records);
+        regions_ = std::move(city.regions);
+        city_ = std::move(city);
+    }
     WorldEmitters(const WorldEmitters&) = delete;
     WorldEmitters& operator=(const WorldEmitters&) = delete;
 
@@ -575,19 +639,25 @@ public:
             w[4] = mix.mix_pitch(key, 5);
             w[5] = mix.mix_level(key, 6) & 0x7FFF;
             w[8] = std::clamp(r.patch, 0, 500);
+            old_city_packet(w, true);
             if (!n.patch) {
-                n.patch = std::make_unique<AemsFlipPatch>(n.bank->bytes, "c_emitter", 0, 0, globals_, functions_);
                 // ==== retail direct ==== (research/AUDIO_CORE_PORT.md "Retail files only": the emitters were silent in a playtest,
                 // their samples only in the converted WAVs) the class on the audio engine from audiofiles.big: a c_emitter object
                 // starts the class's module in every loaded bank and the patch word picks the sound, as in TU3
-                n.patch->use_engine(audiofiles_, n.bank->member);
+                n.patch = make_patch(*n.bank);
                 n.patch->post(w);
                 ++starts_;
                 std::cout << "WORLD_EMITTERS start " << r.bank << " patch=" << r.patch << " state=" << g << " d=" << d
-                          << " level=" << level << " dry=" << w[1] << " send=" << w[2] << '\n';
+                          << " level=" << level << " dry=" << std::min(w[0], w[1]) << " send=" << w[2] << '\n';
             } else {
                 n.patch->redeliver(w);
             }
+        }
+        if (city_) { // ==== old city emitters ==== the banks out of reach leave the memory
+            std::vector<std::string> near_by;
+            for (const auto& n : nodes_) near_by.push_back(records_[n.record].bank);
+            for (std::size_t i = 0; i < slots_.size(); ++i) if (slots_[i] != Slot::unloaded) near_by.push_back(set_->sounds[i].bank);
+            city_->banks->keep_only(near_by);
         }
         update_random(skater, silenced, std::isfinite(dt) && dt > 0.f ? dt : 1.f / 60.f, mix);
         // sub_828EB410: one music-zone winner, the smallest d' (the camera is the listener).

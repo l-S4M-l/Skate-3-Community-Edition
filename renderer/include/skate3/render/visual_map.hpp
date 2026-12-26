@@ -48,9 +48,9 @@ inline constexpr std::uint32_t host_family_additive = 43u;
 // ==== skate it world ==== a Skate It water material (SkateMaterial::host_skate_it_water): map.frag skate_it_water draws its TEV stages;
 // decal = water_light1 (GX map0), albedo = water.Texture (map1), reserved[0]'s table (low 29 bits) holds the water inputs in row 1
 inline constexpr std::uint32_t host_family_skate_it_water = 44u;
-// ==== skate it world ==== a Skate It video screen (a material whose albedo is "__video_screen": the jumbotron): map.frag takes the post
-// gain back from the frame before, so it shows as the Wii's EFB copy does
-inline constexpr std::uint32_t host_family_skate_it_screen = 45u;
+// ==== video screens ==== a material whose albedo is "__video_screen" (Skate It's jumbotron, Skate 1's diffusevideo, Skate 2 / 3's videoscreen):
+// on the plain path map.frag takes the post gain back from the frame before, so it shows as the Wii's EFB copy does
+inline constexpr std::uint32_t host_family_video_screen = 45u;
 // ==== glow cards ==== Skate 1's flares and light cones (effects glare / lightcone): light as 41 .. 43 are, but blended by their alpha
 // (its effects' SRC_ALPHA / INV_SRC_ALPHA, in the sorted blend list); shaded by their own programs
 inline constexpr std::uint32_t host_family_light_card = 46u;
@@ -337,15 +337,15 @@ std::array<Mat4, 7> board_skin_poses(const assets::SkaterModel::BoardRig&,
 
 // Map (not actor) blended triangles with their centres, for per-frame sorting.
 // additive: a glow card (host_family_glare / host_family_godray), drawn ONE / ONE as Skate 2 does (vk_renderer.cpp: after the rest).
-// depth_write: visual_material_flags::blend_depth_write (Skate 2's alpha-tested blends). pulled: a Skate 1 decal (skate1_decal), which
+// depth_write: visual_material_flags::blend_depth_write (alpha-tested blends). pulled: a Skate 1 decal (skate1_decal), which
 // map.vert moves toward the camera, 0.8 m at 30 m. reach: the farthest corner from the centre.
 struct BlendTriangle { std::array<std::uint32_t, 3> indices; Vec3 centre; bool additive = false, depth_write = false, pulled = false; float reach = 0.f; };
 std::vector<BlendTriangle> build_blend_triangles(const VisualMapData&);
-// The sorted list's parts in order, each as the index count up to its end: the pulled decals, the depth writers, the plain blends, first
-// those behind or around the skater, then those wholly nearer (all plain blends end at `plain`); the additive ones are the rest.
-struct BlendParts { std::size_t pulled = 0, writers = 0, behind = 0, plain = 0; };
+// The sorted list's parts in order, each as the index count up to its end: the pulled decals; behind or around the skater the depth
+// writers, then the plain blends; wholly nearer than the skater the depth writers, then the plain blends; the additive ones are the rest.
+struct BlendParts { std::size_t pulled = 0, writers = 0, behind = 0, front_writers = 0, plain = 0; };
 // Presentation approximation: stable far-to-near clip-W order within each part, never a native scheduler claim. skater_w: the skater's
-// clip W (not known: every plain blend counts as behind).
+// clip W (not known: every blend counts as behind).
 std::vector<std::uint32_t> sort_blend_triangles(std::span<const BlendTriangle>, const std::array<float, 16>& view_projection,
                                                 BlendParts* parts = nullptr, float skater_w = -INFINITY);
 

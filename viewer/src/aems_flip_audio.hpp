@@ -396,13 +396,16 @@ struct AemsFunctionBus {
 // AudioEngine::lock() (it takes the lock).
 class AemsEngineObject {
     std::optional<skate3::viewer::audio::rwac::aems::ClassObject> object_;
+    skate3::viewer::audio::rwac::aems::Aems* registry_{}; // ==== old city emitters ==== whose object it is: null = the engine's own
 public:
     AemsEngineObject() = default;
+    explicit AemsEngineObject(skate3::viewer::audio::rwac::aems::Aems& registry) : registry_(&registry) {}
     AemsEngineObject(const AemsEngineObject&) = delete;
     AemsEngineObject& operator=(const AemsEngineObject&) = delete;
-    AemsEngineObject(AemsEngineObject&& other) noexcept : object_(std::exchange(other.object_, std::nullopt)) {}
+    AemsEngineObject(AemsEngineObject&& other) noexcept : object_(std::exchange(other.object_, std::nullopt)), registry_(other.registry_) {}
+    skate3::viewer::audio::rwac::aems::Aems& registry(skate3::viewer::audio::rwac::AudioEngine& engine) const { return registry_ ? *registry_ : engine.aems; }
     AemsEngineObject& operator=(AemsEngineObject&& other) noexcept {
-        if (this != &other) { release(); object_ = std::exchange(other.object_, std::nullopt); }
+        if (this != &other) { release(); object_ = std::exchange(other.object_, std::nullopt); registry_ = other.registry_; }
         return *this;
     }
     ~AemsEngineObject() { release(); }
@@ -411,13 +414,13 @@ public:
     skate3::viewer::audio::rwac::aems::ClassObject& operator*() { return *object_; }
     // The caller holds the engine's lock: a new object (one still held is let go first).
     void set_locked(skate3::viewer::audio::rwac::AudioEngine& engine, skate3::viewer::audio::rwac::aems::ClassObject object) {
-        if (object_) engine.aems.release_object(std::move(*object_));
+        if (object_) registry(engine).release_object(std::move(*object_));
         object_ = std::move(object);
     }
     // The caller holds the engine's lock.
     void release_locked(skate3::viewer::audio::rwac::AudioEngine& engine) {
         if (!object_) return;
-        engine.aems.release_object(std::move(*object_));
+        registry(engine).release_object(std::move(*object_));
         object_.reset();
     }
     void release() noexcept {
@@ -425,7 +428,7 @@ public:
         try {
             auto& engine = skate3::viewer::audio::rwac::AudioEngine::get();
             auto guard = engine.lock();
-            engine.aems.release_object(std::move(*object_));
+            registry(engine).release_object(std::move(*object_));
         } catch (...) {}
         object_.reset();
     }
@@ -994,6 +997,9 @@ public:
             throw std::runtime_error(std::string(class_name) + " Player layout changed (unexpected Player-node count)");
         aems_detail::require(mem_, class_data_, 20, "ClassData state");
     }
+    // ==== old city emitters ==== the class of another game's banks, which are loaded in `registry` already: on the engine alone, no interpreter.
+    AemsFlipPatch(skate3::viewer::audio::rwac::aems::Aems& registry, std::string_view class_name)
+        : class_name_(class_name), engine_mode_(true), engine_object_(registry) {}
     // Plays this class on the audio engine instead of the patch's own interpreter (unless SKATE3_OLD_AUDIO=1):
     // post = new Csis::<Class>(member data), redeliver = SetMemberData, release = Class::Release; the AEMS timer and
     // the TU3 sample players on the engine do the rest, so walk() does nothing and the patch's voices stay silent.
@@ -1095,7 +1101,7 @@ public:
             auto& engine = skate3::viewer::audio::rwac::AudioEngine::get();
             auto guard = engine.lock();
             if (engine_utility_) engine.ensure_utility(engine_bank_, class_name_);
-            else if (module_ordinal_ == 0) engine_object_.set_locked(engine, engine.aems.create_object(class_name_, std::vector<std::int32_t>(payload.begin(), payload.end())));
+            else if (module_ordinal_ == 0) engine_object_.set_locked(engine, engine_object_.registry(engine).create_object(class_name_, std::vector<std::int32_t>(payload.begin(), payload.end())));
             posted_ = true;
             return;
         }
@@ -1113,7 +1119,7 @@ public:
             auto& engine = skate3::viewer::audio::rwac::AudioEngine::get();
             auto guard = engine.lock();
             engine_object_->data.assign(payload.begin(), payload.end());
-            engine.aems.set_member_data(*engine_object_);
+            engine_object_.registry(engine).set_member_data(*engine_object_);
             return;
         }
         const auto n = aems_detail::u8(mem_, class_data_ + 16);
@@ -1193,14 +1199,29 @@ class WinMmStereoBlockOutput {
     std::atomic_bool running_{}, failed_{};
     void release() noexcept {
         running_.store(false, std::memory_order_release);
-        if (device_) { std::lock_guard lock(mutex_); s3_waveOutReset(device_); }
-        if (worker_.joinable()) worker_.join();
+        if (worker_.joinable()) worker_.join(); // (first: the device is the worker's until then)
         if (device_) {
+            s3_waveOutReset(device_);
             for (auto& b : buffers_) if (b.header.dwFlags & WHDR_PREPARED) s3_waveOutUnprepareHeader(device_, &b.header, sizeof(b.header));
             s3_waveOutClose(device_); device_ = nullptr;
         }
     }
+    bool start() noexcept {
+        WAVEFORMATEX format{}; format.wFormatTag = WAVE_FORMAT_PCM; format.nChannels = 2;
+        format.nSamplesPerSec = 48000; format.wBitsPerSample = 16; format.nBlockAlign = 4; format.nAvgBytesPerSec = 192000;
+        if (s3_waveOutOpen(&device_, WAVE_MAPPER, &format, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) { device_ = nullptr; return false; }
+        for (auto& b : buffers_) {
+            b.header = {}; b.header.lpData = reinterpret_cast<LPSTR>(b.pcm.data()); b.header.dwBufferLength = static_cast<DWORD>(sizeof(b.pcm));
+            if (s3_waveOutPrepareHeader(device_, &b.header, sizeof(b.header)) != MMSYSERR_NOERROR ||
+                s3_waveOutWrite(device_, &b.header, sizeof(b.header)) != MMSYSERR_NOERROR) return false;
+        }
+        return true;
+    }
     void run() noexcept {
+        if (!start()) {
+            std::cerr << "AEMS audio output unavailable\n";
+            failed_.store(true, std::memory_order_release); running_.store(false, std::memory_order_release);
+        }
         while (running_.load(std::memory_order_acquire)) {
             for (auto& b : buffers_) {
                 if (!(b.header.dwFlags & WHDR_DONE)) continue;
@@ -1222,19 +1243,10 @@ class WinMmStereoBlockOutput {
 public:
     explicit WinMmStereoBlockOutput(std::function<void(std::array<float, kAemsFlipBlockSamples>&)> render) : render_(std::move(render)) {
         if (!render_) throw std::invalid_argument("AEMS output needs a block renderer");
-        WAVEFORMATEX format{}; format.wFormatTag = WAVE_FORMAT_PCM; format.nChannels = 2;
-        format.nSamplesPerSec = 48000; format.wBitsPerSample = 16; format.nBlockAlign = 4; format.nAvgBytesPerSec = 192000;
-        if (s3_waveOutOpen(&device_, WAVE_MAPPER, &format, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR)
-            throw std::runtime_error("Cannot open AEMS trick audio output");
-        try {
-            for (auto& b : buffers_) {
-                b.header = {}; b.header.lpData = reinterpret_cast<LPSTR>(b.pcm.data()); b.header.dwBufferLength = static_cast<DWORD>(sizeof(b.pcm));
-                if (s3_waveOutPrepareHeader(device_, &b.header, sizeof(b.header)) != MMSYSERR_NOERROR ||
-                    s3_waveOutWrite(device_, &b.header, sizeof(b.header)) != MMSYSERR_NOERROR)
-                    throw std::runtime_error("Cannot prepare AEMS trick audio buffer");
-            }
-            running_.store(true, std::memory_order_release); worker_ = std::thread([this] { run(); });
-        } catch (...) { release(); throw; }
+        if (!skate3::viewer::audio::AudioOut::get().virtual_output() && waveOutGetNumDevs() == 0) throw std::runtime_error("Cannot open AEMS trick audio output");
+        // ==== loading times ==== the device opens on the worker: a world has some fifteen of these, and opened here, one after the other, they held
+        // its load for 0.2 to 0.7 s. One that does not open says so in failed().
+        running_.store(true, std::memory_order_release); worker_ = std::thread([this] { run(); });
     }
     WinMmStereoBlockOutput(const WinMmStereoBlockOutput&) = delete;
     WinMmStereoBlockOutput& operator=(const WinMmStereoBlockOutput&) = delete;

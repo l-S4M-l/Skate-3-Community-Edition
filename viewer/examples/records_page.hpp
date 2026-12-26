@@ -1,0 +1,461 @@
+#pragma once
+// ==== Leaderboards ==== (HOST, Community Edition; user, 2026-12-26: "leaderboards load the records website internally ... design it so it
+// follows skate 3s things") The pause menu's Leaderboards row. TU3 opened EA's leaderboard web page here; its frame is still in the
+// game (main/webkit.swf) and so are the page's style sheet and pictures (miscboot.big data/webkit/Content: skate3.css's .leaderboards,
+// .board-selector, .table and #tabs). The boards themselves are SKATE.RECORDS' (easkaterecords.com), drawn by those numbers and with
+// those pictures, read from the player's own game at run time.
+//
+//   parse_record_game  the site's list of one game (GET /api/game?id=skate-3): its spots, their boards and the runs on them
+//   RecordsPage        the list of spots with their record, a spot's boards, and the moves between them; draws both
+//   RecordsScreen      the retail movie with the page over it
+#include "skate_feed.hpp" // feed_clean, WebPageScreen; CeListKit and PbOverlay (pb_overlay.hpp)
+
+#include "skate3/assets/crossbar_menu.hpp" // format_number
+#include "skate3/replay/studio/json.hpp"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cctype>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace skate3::viewer::host {
+
+struct RecordRun { int rank = 0; std::string player, date; std::int64_t score = 0; };
+struct RecordBoard { std::string category; std::map<std::string, std::vector<RecordRun>> runs; }; // by physics ("skate-3"), best first
+struct RecordSpot { std::string type, name; std::vector<RecordBoard> boards; };
+struct RecordGame { std::vector<RecordSpot> spots; }; // in the site's order
+
+// "2025-01-28" as "28 Jan 2025"; "" when it is not a date.
+inline std::string record_date(std::string_view s) {
+    static constexpr const char* months[12]{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    if (s.size() < 10 || s[4] != '-' || s[7] != '-') return {};
+    for (const std::size_t i : {0u, 1u, 2u, 3u, 5u, 6u, 8u, 9u})
+        if (!std::isdigit(static_cast<unsigned char>(s[i]))) return {};
+    const int month = (s[5] - '0') * 10 + s[6] - '0', day = (s[8] - '0') * 10 + s[9] - '0';
+    if (month < 1 || month > 12) return {};
+    return std::to_string(day) + " " + months[month - 1] + " " + std::string(s.substr(0, 4));
+}
+
+// The site's answer. A spot's boards (Overall, Classic, Vert) are one entry each there; here they are its tabs. A run without a rank is a
+// player's older one. Throws on a document that is not the list.
+inline RecordGame parse_record_game(std::string_view text) {
+    const auto doc = replay::studio::json::parse(text);
+    const auto *maps = doc.get("maps"), *runs = doc.get("runs");
+    if (!maps || !maps->is_array() || !runs || !runs->is_array()) throw std::runtime_error("not a list of records");
+    const auto words = [](const replay::studio::json::Value& v, std::string_view key) { return feed_clean(v.string(key).substr(0, 80)); };
+    RecordGame game;
+    std::map<std::pair<std::string, std::string>, std::size_t> spots;
+    std::map<std::int64_t, std::pair<std::size_t, std::size_t>> boards; // the site's map id -> spot, board
+    for (const auto& m : maps->a) {
+        std::string type = words(m, "type"), name = words(m, "name");
+        const auto [at, fresh] = spots.try_emplace({type, name}, game.spots.size());
+        if (fresh) game.spots.push_back({std::move(type), std::move(name), {}});
+        auto& spot = game.spots[at->second];
+        boards[static_cast<std::int64_t>(m.number("id", -1))] = {at->second, spot.boards.size()};
+        spot.boards.push_back({words(m, "category"), {}});
+    }
+    for (const auto& r : runs->a) {
+        const auto at = boards.find(static_cast<std::int64_t>(r.number("map_id", -1)));
+        const int rank = static_cast<int>(std::clamp(r.number("rank", 0), 0., 1e6));
+        if (at == boards.end() || rank < 1) continue;
+        game.spots[at->second.first].boards[at->second.second].runs[r.string("physics")].push_back(
+            {rank, words(r, "player"), record_date(r.string("date")), static_cast<std::int64_t>(std::clamp(r.number("score", 0), 0., 1e12))});
+    }
+    for (auto& spot : game.spots)
+        for (auto& board : spot.boards)
+            for (auto& [physics, list] : board.runs) std::stable_sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.rank < b.rank; });
+    return game;
+}
+
+// The page's pictures (Content/images/<name>), nullopt when the game's file has none: the page is drawn in flat shapes then.
+using RecordArt = std::function<std::optional<assets::AptTextureBinding>(std::string_view name)>;
+inline constexpr std::array<std::string_view, 20> kRecordArt{
+    "Tabs/tab_selected_left.png", "Tabs/tab_selected_fill.png", "Tabs/tab_selected_right.png", "Tabs/tab_unselected_left.png", "Tabs/tab_unselected_fill.png",
+    "Tabs/tab_unselected_right.png", "Tabs/tab_spacer.png", "Backers/normal_holder.png", "Backers/item_backer_small.png", "Backers/player_row_left.png",
+    "Backers/player_row_mid.png", "Backers/player_row_right.png", "Leaderboards/icon_records.png", "arrow_backer_prev.png", "arrow_backer_next.png",
+    "selector_small.png", "selector_small1.png", "selector_small2.png", "selector_small3.png", "selector_small4.png"};
+
+class RecordsPage {
+public:
+    struct Tab { const char *id, *title, *physics; }; // the site's games; physics: the ones a spot of that game is skated on there
+    static constexpr std::array<Tab, 4> kGames{{{"skate-3", "Skate 3", "skate-3"}, {"skate-2", "Skate 2", "skate-2"}, {"skate-1", "Skate 1", "skate-1"}, {"skate-it", "Skate It", "skate-3"}}};
+    static constexpr int kRows = 10; // (the retail page's: ten 34 px rows)
+
+    std::function<std::string()> player; // the name whose run the bottom row shows (the online name)
+
+    const char* game() const { return kGames[tab_].id; } // the open tab's: the host gives show() that game's list
+    // Each frame while the page is up: the open tab's list, or (nullptr) why there is none yet.
+    void show(std::shared_ptr<const RecordGame> list, std::string message) {
+        message_ = std::move(message);
+        if (list != list_) { list_ = std::move(list); relist(); }
+    }
+    void open() { board_open_ = false; }
+
+    // ---- the moves; true when something moved
+    bool move(int rows) {
+        int& at = board_open_ ? run_ : row_;
+        const int to = std::clamp(at + rows, 0, std::max(0, count() - 1));
+        return std::exchange(at, to) != to;
+    }
+    bool turn(int by) { // left / right: the kind of spot in the list, the next spot on a board
+        if (board_open_) {
+            if (rows_.size() < 2) return false;
+            const std::string category = board() ? board()->category : std::string();
+            row_ = wrapped(row_ + by, static_cast<int>(rows_.size()));
+            category_ = 0; // the same board of the next spot when it has one
+            const auto& boards = spot()->boards;
+            for (const int i : categories()) if (boards[static_cast<std::size_t>(i)].category == category) category_ = i;
+            run_ = 0;
+            return true;
+        }
+        if (types_.size() < 2) return false;
+        type_ = wrapped(type_ + by, static_cast<int>(types_.size()));
+        row_ = 0;
+        relist();
+        return true;
+    }
+    bool step_tab(int by) { // LB / RB: the game in the list, the board's category on a board
+        if (board_open_) {
+            const auto shown = categories();
+            if (shown.size() < 2) return false;
+            const auto at = std::find(shown.begin(), shown.end(), category_) - shown.begin();
+            category_ = shown[static_cast<std::size_t>(wrapped(static_cast<int>(at) + by, static_cast<int>(shown.size())))];
+            run_ = 0;
+            return true;
+        }
+        tab_ = static_cast<std::size_t>(wrapped(static_cast<int>(tab_) + by, static_cast<int>(kGames.size())));
+        type_ = row_ = physics_ = 0;
+        list_.reset();
+        relist();
+        return true;
+    }
+    bool select() {
+        if (board_open_ || rows_.empty()) return false;
+        board_open_ = true;
+        category_ = run_ = 0;
+        return true;
+    }
+    bool back() { return std::exchange(board_open_, false); } // true: from a board to the list; false: the page closes
+    bool next_physics() {
+        if (physics_list_.size() < 2) return false;
+        physics_ = wrapped(physics_ + 1, static_cast<int>(physics_list_.size()));
+        if (const auto shown = categories(); !shown.empty() && std::find(shown.begin(), shown.end(), category_) == shown.end()) category_ = shown.front();
+        run_ = 0;
+        return true;
+    }
+
+    // Test aid and tests: what the page shows.
+    std::string describe() const {
+        if (!list_) return std::string(kGames[tab_].title) + " | " + message_;
+        std::string out = std::string(kGames[tab_].title) + " | " + (types_.empty() ? std::string("-") : type_title(types_[static_cast<std::size_t>(type_)])) + " | " + physics_title();
+        if (!spot()) return out + " | nothing";
+        out += " | " + spot()->name + " " + std::to_string(row_ + 1) + "/" + std::to_string(rows_.size());
+        if (board_open_) out += " | " + board()->category + " | " + std::to_string(count()) + " runs at " + std::to_string(run_ + 1);
+        if (const auto* list = runs(*spot(), board_open_ ? category_ : 0); list && !list->empty()) out += " | #1 " + list->front().player + " " + number(list->front().score);
+        return out;
+    }
+
+    // What the mouse can use, as last drawn (menu_mouse.hpp's part names): UI units; `button` a prompt's picture.
+    struct Part { std::string path; std::uint32_t frame; std::array<float, 4> box; std::string button; };
+    const std::vector<Part>& parts() const { return parts_; }
+
+    void render(CeListKit& k, const PbOverlay::ButtonPicture& button, const RecordArt& art) {
+        using Rgba = CeListKit::Rgba;
+        // skate3.css: h1 white 28, .leaderboards #0c1622, .board-selector #b0dfff 24, .table .header #455b6d 14, .table p #5d778c 16
+        // (a: 18), .row:hover white with a #37a5ff glow, .footer #a6babf 18, the lit tab #91e0ef, the others #546063, rules #3d6c9c
+        constexpr Rgba white{1.f, 1.f, 1.f, 1.f}, page_fill{.047f, .086f, .133f, 1.f}, title_ink{.690f, .875f, 1.f, 1.f}, head_ink{.271f, .357f, .427f, 1.f};
+        constexpr Rgba ink{.365f, .467f, .549f, 1.f}, glow{.216f, .647f, 1.f, .95f}, own_ink{.651f, .729f, .749f, 1.f}, tab_lit{.569f, .878f, .937f, 1.f};
+        constexpr Rgba tab_ink{.329f, .376f, .388f, 1.f}, rule{.239f, .424f, .612f, 1.f};
+        constexpr float panel_w = 810.f, y0 = 54.f;
+        parts_.clear();
+        const float x0 = std::round(.5f * (k.width - panel_w)), x1 = x0 + panel_w;
+        k.quad(x0 - 20.f, 0.f, x1 + 20.f, 720.f, {0.f, 0.f, 0.f, 1.f}); // #container
+        const auto centred = [&](const std::string& s, float cx, float top, float size, const Rgba& c) { k.text(s, cx - .5f * k.advance(s, size), top, size, c, true); };
+        const auto right = [&](const std::string& s, float rx, float top, float size, const Rgba& c, bool lit = false) {
+            const float at = rx - k.advance(s, size);
+            if (lit) k.glow_text(s, at, top, size, glow);
+            k.text(s, at, top, size, c, true);
+        };
+        // `x` across the picture (0..1), its top `h` px only
+        const auto strip = [&](std::string_view name, float ax, float ay, float bx, float h, const Rgba& flat) {
+            if (const auto t = art(name)) k.quad(ax, ay, bx, ay + h, white, t->slot, {0.f, 0.f, 1.f, h / static_cast<float>(std::max(1u, t->height))});
+            else k.quad(ax, ay, bx, ay + h, flat);
+        };
+
+        k.text("Leaderboards", x0, y0 + 4.f, 30.f, white, true);
+        right("easkaterecords.com", x1, y0 + 12.f, 20.f, tab_lit);
+
+        // ---- #tabs: LB, the tabs, RB
+        constexpr float tabs_h = 32.f;
+        const float ty = y0 + 44.f;
+        std::vector<std::string> tabs;
+        std::size_t lit_tab = tab_;
+        if (board_open_) for (const int c : categories()) { if (c == category_) lit_tab = tabs.size(); tabs.push_back(spot()->boards[static_cast<std::size_t>(c)].category); }
+        else for (const auto& g : kGames) tabs.emplace_back(g.title);
+        strip("Tabs/tab_spacer.png", x0, ty, x1, tabs_h, {0.f, 0.f, 0.f, 1.f});
+        if (tabs.size() > 1) {
+            PbOverlay::draw_button(k, button, "L_Bumper", x0 + 2.f, ty + 5.f, 20.f);
+            PbOverlay::draw_button(k, button, "R_Bumper", x1 - 34.f, ty + 5.f, 20.f);
+        }
+        const float tabs_x0 = x0 + 40.f, tab_w = (panel_w - 80.f - 8.f * static_cast<float>(tabs.size() - 1)) / static_cast<float>(tabs.size());
+        for (std::size_t i = 0; i < tabs.size(); ++i) {
+            const bool lit = i == lit_tab;
+            const float ax = tabs_x0 + static_cast<float>(i) * (tab_w + 8.f), bx = ax + tab_w;
+            const std::string set = lit ? "Tabs/tab_selected_" : "Tabs/tab_unselected_";
+            const Rgba flat = lit ? Rgba{.114f, .184f, .282f, 1.f} : Rgba{.07f, .11f, .16f, 1.f};
+            strip(set + "left.png", ax, ty, ax + 8.f, tabs_h, flat);
+            strip(set + "fill.png", ax + 8.f, ty, bx - 8.f, tabs_h, flat);
+            strip(set + "right.png", bx - 8.f, ty, bx, tabs_h, flat);
+            centred(k.fitted(tabs[i], 18.f, tab_w - 16.f), .5f * (ax + bx), ty + 7.f, 18.f, lit ? tab_lit : tab_ink);
+            const std::string path = "tab" + std::to_string(i);
+            parts_.push_back({path, 1, {ax, ty, bx, ty + tabs_h}, {}});
+            if (lit) parts_.push_back({path + ".mSelected", 1, {ax, ty, bx, ty + tabs_h}, {}});
+        }
+
+        // ---- .leaderboards
+        const float py0 = ty + tabs_h, py1 = y0 + 574.f, lx = x0 + 20.f, rx = x1 - 20.f;
+        k.quad(x0, py0, x1, py1, page_fill);
+
+        // the board selector: what the list shows, or the spot whose board is open
+        const float sy = py0 + 8.f, sh = 66.f;
+        nine(k, art("Backers/normal_holder.png"), lx, sy, rx, sy + sh, 17.f, {.19f, .25f, .34f, 1.f});
+        const bool turns = board_open_ ? rows_.size() > 1 : types_.size() > 1;
+        if (turns) {
+            const auto arrow = [&](const char* name, const char* path, float ax) {
+                if (const auto t = art(name)) k.quad(ax, sy + .5f * sh - 11.f, ax + 22.f, sy + .5f * sh + 11.f, white, t->slot);
+                parts_.push_back({path, 1, {ax - 6.f, sy + 14.f, ax + 28.f, sy + sh - 14.f}, {}});
+            };
+            arrow("arrow_backer_prev.png", "mArrowleft", lx + 16.f);
+            arrow("arrow_backer_next.png", "mArrowright", rx - 38.f);
+        }
+        if (const auto t = art("Leaderboards/icon_records.png")) k.quad(lx + 46.f, sy + .5f * sh - 23.f, lx + 92.f, sy + .5f * sh + 23.f, white, t->slot);
+        const std::string physics = physics_title();
+        const std::string head = board_open_ ? spot()->name : types_.empty() ? std::string("SKATE.RECORDS") : type_title(types_[static_cast<std::size_t>(type_)]);
+        k.text(k.fitted(head, 26.f, 410.f), lx + 104.f, sy + .5f * sh - 15.f, 26.f, title_ink, true);
+        right(physics, rx - 46.f, sy + .5f * sh - 9.f, 16.f, ink);
+
+        // ---- the table: ten rows, the lit one with the retail selector's four frames
+        const float hy = sy + sh + 6.f, ry = hy + 20.f, foot_y = py1 - 50.f;
+        constexpr float row_h = 34.f;
+        const int n = count(), at = board_open_ ? run_ : row_;
+        int& scroll = board_open_ ? run_scroll_ : row_scroll_;
+        scroll = std::clamp(scroll, std::max(0, at - kRows + 1), at);
+        scroll = std::clamp(scroll, 0, std::max(0, n - kRows));
+        // the columns: a spot, its record's holder, the score | the rank, the player, the score, the date
+        const float name_x = board_open_ ? lx + 76.f : lx, name_x1 = lx + 440.f, score_x = board_open_ ? lx + 590.f : rx - 24.f;
+        if (n > 0) {
+            if (board_open_) {
+                centred("Rank", lx + 38.f, hy, 14.f, head_ink);
+                k.text("Name", name_x + 20.f, hy, 14.f, head_ink, false);
+                right("Date", rx - 24.f, hy, 14.f, head_ink);
+            } else {
+                k.text("Spot", name_x + 20.f, hy, 14.f, head_ink, false);
+                k.text("Record Holder", name_x1 + 16.f, hy, 14.f, head_ink, false);
+            }
+            right("Score", score_x, hy, 14.f, head_ink);
+        }
+        for (int i = 0; i < std::min(kRows, n - scroll); ++i) {
+            const int row = scroll + i;
+            const bool lit = row == at;
+            const float y = ry + row_h * static_cast<float>(i), text_y = y + 8.f;
+            const Rgba c = lit ? white : ink;
+            nine(k, art("Backers/item_backer_small.png"), name_x, y, name_x1, y + row_h, 8.f, {.06f, .10f, .15f, 1.f});
+            if (lit) {
+                static constexpr std::array<std::string_view, 6> frames{"selector_small.png", "selector_small1.png", "selector_small2.png", "selector_small3.png", "selector_small4.png", "selector_small2.png"};
+                const auto tick = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() / 90;
+                auto selector = art(frames[static_cast<std::size_t>(tick % static_cast<long long>(frames.size()))]);
+                if (selector) selector->slot |= k.glow_flags; // (HUD Colours: the glow swatch)
+                nine(k, selector, name_x, y, name_x1, y + row_h, 8.f, {.11f, .33f, .5f, 1.f});
+            }
+            const auto words = [&](const std::string& s, float x, float size, float room) {
+                const std::string cut = k.fitted(s, size, room);
+                if (lit) k.glow_text(cut, x, text_y, size, glow);
+                k.text(cut, x, text_y, size, c, true);
+            };
+            if (board_open_) {
+                const auto& r = (*runs(*spot(), category_))[static_cast<std::size_t>(row)];
+                centred(std::to_string(r.rank), lx + 38.f, text_y, 18.f, c);
+                words(r.player, name_x + 20.f, 18.f, name_x1 - name_x - 40.f);
+                right(number(r.score), score_x, text_y, 18.f, c, lit);
+                right(r.date, rx - 24.f, text_y + 1.f, 16.f, c);
+            } else {
+                const auto& s = list_->spots[rows_[static_cast<std::size_t>(row)]];
+                words(s.name, name_x + 20.f, 18.f, name_x1 - name_x - 40.f);
+                if (const auto* list = runs(s, 0); list && !list->empty()) {
+                    words(list->front().player, name_x1 + 16.f, 16.f, 180.f);
+                    right(number(list->front().score), score_x, text_y, 18.f, c, lit);
+                } else words("-", name_x1 + 16.f, 16.f, 180.f);
+            }
+            const std::string path = "Item" + std::to_string(i);
+            const std::array<float, 4> box{lx, y, rx - 12.f, y + row_h};
+            parts_.push_back({path, 1, box, {}});
+            parts_.push_back({path + ".mText", lit ? 5u : 19u, box, {}});
+        }
+        if (n > kRows) { // where the ten are in the list
+            const float h = row_h * kRows, thumb = std::max(24.f, h * kRows / static_cast<float>(n));
+            const float ay = ry + (h - thumb) * static_cast<float>(scroll) / static_cast<float>(n - kRows);
+            k.quad(rx - 5.f, ry, rx, ry + h, {1.f, 1.f, 1.f, .08f});
+            k.quad(rx - 5.f, ay, rx, ay + thumb, rule);
+        }
+        if (n == 0) {
+            const std::string why = !list_ ? message_ : board_open_ ? "No runs on this board yet." : "SKATE.RECORDS has no spots here.";
+            float y = ry + .5f * row_h * kRows - 30.f;
+            for (const auto& line : ChatBox::wrap(k, why, 520.f, 20.f)) { centred(line, .5f * (lx + rx), y, 20.f, own_ink); y += 28.f; }
+        }
+
+        // ---- .footer: the player's own run on the lit spot
+        const float mid0 = lx + 200.f, mid1 = rx - 200.f;
+        strip("Backers/player_row_left.png", lx, foot_y, mid0, 50.f, {.13f, .18f, .25f, 1.f});
+        strip("Backers/player_row_mid.png", mid0, foot_y, mid1, 50.f, {.13f, .18f, .25f, 1.f});
+        strip("Backers/player_row_right.png", mid1, foot_y, rx, 50.f, {.13f, .18f, .25f, 1.f});
+        if (const std::string own = player ? player() : std::string(); !own.empty()) {
+            const RecordRun* mine = nullptr;
+            if (spot()) if (const auto* list = runs(*spot(), board_open_ ? category_ : 0))
+                for (const auto& r : *list) if (same_name(r.player, own)) { mine = &r; break; }
+            centred(mine ? std::to_string(mine->rank) : std::string("-"), lx + 38.f, foot_y + 18.f, 18.f, own_ink);
+            k.text(k.fitted(own, 18.f, 340.f), lx + 96.f, foot_y + 18.f, 18.f, own_ink, true);
+            if (mine) right(number(mine->score), score_x, foot_y + 18.f, 18.f, own_ink);
+            else if (spot()) right("No run here yet", rx - 24.f, foot_y + 19.f, 16.f, ink);
+            if (mine && board_open_) right(mine->date, rx - 24.f, foot_y + 19.f, 16.f, own_ink);
+        }
+
+        // ---- #footer
+        k.quad(x0, py1, x1, py1 + 3.f, rule);
+        float bx = x1;
+        int prompt = 0;
+        const auto hint = [&](const char* letter, const std::string& label) { // from the right
+            const float by = py1 + 11.f, tx = bx - k.advance(label, 20.f);
+            float wide = 26.f;
+            if (const auto pic = button ? button(letter) : std::nullopt)
+                wide = 26.f * (pic->second[2] - pic->second[0]) * static_cast<float>(pic->first.width) / std::max(1e-3f, (pic->second[3] - pic->second[1]) * static_cast<float>(pic->first.height));
+            PbOverlay::draw_button(k, button, letter, tx - 8.f - wide, by, 26.f);
+            k.text(label, tx, by + 3.f, 20.f, white, true);
+            parts_.push_back({"mButton" + std::to_string(prompt++), 1, {tx - 8.f - wide, by, bx, by + 26.f}, letter});
+            bx = tx - 8.f - wide - 24.f;
+        };
+        hint("B", "Back");
+        if (physics_list_.size() > 1) hint("X", physics_title(1));
+        if (!board_open_ && n > 0) hint("A", "Select");
+    }
+
+private:
+    static int wrapped(int i, int n) { return (i % n + n) % n; }
+    static bool same_name(std::string_view a, std::string_view b) {
+        return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](unsigned char x, unsigned char y) { return std::tolower(x) == std::tolower(y); });
+    }
+    static std::string number(std::int64_t n) {
+        std::string out;
+        for (const char16_t c : assets::format_number(n)) out += static_cast<char>(c); // (digits and commas)
+        return out;
+    }
+    // the site's kinds of spot in the game's words
+    static std::string type_title(const std::string& type) {
+        if (type == "Revert" || type == "Spot") return "Spot Battles";
+        if (type == "Session") return "Session Spots";
+        return type == "1-UP" ? "1-Up" : type;
+    }
+    std::string physics_title(int after = 0) const { // "skate-3" -> "Skate 3 Physics"
+        const std::string id = physics_list_.empty() ? std::string(kGames[tab_].physics) : physics_list_[static_cast<std::size_t>(wrapped(physics_ + after, static_cast<int>(physics_list_.size())))];
+        return "Skate " + id.substr(std::min<std::size_t>(6, id.size())) + " Physics";
+    }
+    const RecordSpot* spot() const { return list_ && static_cast<std::size_t>(row_) < rows_.size() ? &list_->spots[rows_[static_cast<std::size_t>(row_)]] : nullptr; }
+    const RecordBoard* board() const { return spot() ? &spot()->boards[static_cast<std::size_t>(category_)] : nullptr; }
+    std::vector<int> categories() const { // the open spot's boards; the site has Classic only on Skate 3 physics
+        std::vector<int> out;
+        const bool classic = physics_list_.empty() || physics_list_[static_cast<std::size_t>(physics_)] == "skate-3";
+        if (spot()) for (std::size_t i = 0; i < spot()->boards.size(); ++i)
+            if (classic || !spot()->boards[i].category.starts_with("Classic")) out.push_back(static_cast<int>(i));
+        return out;
+    }
+    const std::vector<RecordRun>* runs(const RecordSpot& s, int category) const {
+        if (static_cast<std::size_t>(category) >= s.boards.size() || physics_list_.empty()) return nullptr;
+        const auto& by = s.boards[static_cast<std::size_t>(category)].runs;
+        const auto at = by.find(physics_list_[static_cast<std::size_t>(physics_)]);
+        return at == by.end() ? nullptr : &at->second;
+    }
+    int count() const {
+        if (!board_open_) return static_cast<int>(rows_.size());
+        const auto* list = spot() ? runs(*spot(), category_) : nullptr;
+        return list ? static_cast<int>(list->size()) : 0;
+    }
+    void relist() { // the open tab's kinds of spot, the ones of the chosen kind, and the physics it has runs on
+        types_.clear();
+        rows_.clear();
+        physics_list_ = {kGames[tab_].physics};
+        if (list_) {
+            for (const auto& s : list_->spots) {
+                if (std::find(types_.begin(), types_.end(), s.type) == types_.end()) types_.push_back(s.type);
+                for (const auto& b : s.boards)
+                    for (const auto& [physics, list] : b.runs)
+                        if (std::find(physics_list_.begin(), physics_list_.end(), physics) == physics_list_.end()) physics_list_.push_back(physics);
+            }
+            type_ = std::clamp(type_, 0, std::max(0, static_cast<int>(types_.size()) - 1));
+            for (std::size_t i = 0; i < list_->spots.size(); ++i)
+                if (list_->spots[i].type == types_[static_cast<std::size_t>(type_)]) rows_.push_back(i);
+        }
+        physics_ = std::clamp(physics_, 0, static_cast<int>(physics_list_.size()) - 1);
+        row_ = std::clamp(row_, 0, std::max(0, static_cast<int>(rows_.size()) - 1));
+        if (!spot()) board_open_ = false;
+        category_ = spot() ? std::clamp(category_, 0, static_cast<int>(spot()->boards.size()) - 1) : 0;
+        run_ = std::clamp(run_, 0, std::max(0, count() - 1));
+    }
+    // a CSS border-image: `edge` px of the picture's rim keep their size, the rest stretches
+    static void nine(CeListKit& k, const std::optional<assets::AptTextureBinding>& t, float x0, float y0, float x1, float y1, float edge, const CeListKit::Rgba& flat) {
+        if (!t || !t->width || !t->height) { k.quad(x0 + 3.f, y0 + 3.f, x1 - 3.f, y1 - 3.f, flat); return; }
+        const float u = edge / static_cast<float>(t->width), v = edge / static_cast<float>(t->height);
+        const std::array<float, 4> xs{x0, x0 + edge, x1 - edge, x1}, ys{y0, y0 + edge, y1 - edge, y1}, us{0.f, u, 1.f - u, 1.f}, vs{0.f, v, 1.f - v, 1.f};
+        for (std::size_t r = 0; r < 3; ++r)
+            for (std::size_t c = 0; c < 3; ++c) k.quad(xs[c], ys[r], xs[c + 1], ys[r + 1], {1.f, 1.f, 1.f, 1.f}, t->slot, {us[c], vs[r], us[c + 1], vs[r + 1]});
+    }
+
+    std::shared_ptr<const RecordGame> list_;
+    std::string message_ = "Loading ...";
+    std::size_t tab_ = 0;
+    bool board_open_ = false;
+    int type_ = 0, row_ = 0, row_scroll_ = 0;         // the list
+    int category_ = 0, run_ = 0, run_scroll_ = 0;     // the open board
+    int physics_ = 0;
+    std::vector<std::string> types_, physics_list_{kGames[0].physics};
+    std::vector<std::size_t> rows_; // the list's spots (RecordGame::spots)
+    std::vector<Part> parts_;
+};
+
+class RecordsScreen final : public WebPageScreen {
+public:
+    explicit RecordsScreen(std::shared_ptr<const assets::AptMovieContext> movie) : WebPageScreen(std::move(movie), "Leaderboards", false) {}
+    RecordsPage page;
+
+protected:
+    void on_open() override {
+        page.open();
+        WebPageScreen::on_open();
+    }
+    bool on_input(assets::FeInput in) override {
+        using assets::FeInput;
+        const auto cue = [&](bool moved, const char* sound) { if (moved) play_sound(sound); };
+        switch (in) {
+        case FeInput::back: play_sound("FE_SOUND_CORE_B_BUTTON"); return !page.back();
+        case FeInput::select: cue(page.select(), "FE_SOUND_CORE_A_BUTTON"); break;
+        case FeInput::option: cue(page.next_physics(), "FE_SOUND_CORE_A_BUTTON"); break;
+        case FeInput::up: cue(page.move(-1), "FE_SOUND_CORE_NAV_UP"); break;
+        case FeInput::down: cue(page.move(1), "FE_SOUND_CORE_NAV_DOWN"); break;
+        case FeInput::left: cue(page.turn(-1), "FE_SOUND_CORE_NAV_UP"); break;
+        case FeInput::right: cue(page.turn(1), "FE_SOUND_CORE_NAV_DOWN"); break;
+        case FeInput::tab_previous: cue(page.step_tab(-1), "FE_SOUND_CORE_NAV_UP"); break;
+        case FeInput::tab_next: cue(page.step_tab(1), "FE_SOUND_CORE_NAV_DOWN"); break;
+        default: break;
+        }
+        return false;
+    }
+};
+
+} // namespace skate3::viewer::host

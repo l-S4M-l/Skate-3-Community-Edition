@@ -1,6 +1,6 @@
 #pragma once
 // ==== demo render ==== the export settings of a render started inside the game (Community Edition, HOST; research/DEMO_FILES.md
-// "Version 2"): the video's size, rate, quality, HUD on / off, sound on / off and file name, on a settings screen of the game's own
+// "Version 2"): the video's size, rate, quality, what it shows, sound on / off and file name, on a settings screen of the game's own
 // Game Settings movie (host_settings.hpp rows: selectors, a slider, the file name typed through the text entry popup, "Render").
 // The videos go to `videos\` beside the game's exe unless the name holds a folder.
 #include "skate3/assets/host_settings.hpp"
@@ -17,11 +17,20 @@
 
 namespace skate3::replay::demo {
 
+// ==== render layers ==== what the video shows. World, skater or HUD alone: two more videos beside it, the same frames' black and white
+// masks of the skater (with his board) and of the HUD.
+enum class RenderShow : std::uint8_t { everything, no_hud, world, skater, hud };
+inline constexpr std::array<const char*, 5> render_show_names{"Everything", "No HUD", "World Only", "Skater Only", "HUD Only"};
+inline constexpr std::array<const char*, 5> render_layer_names{"", "", "world", "skater", "hud"}; // --render-layer, and in the file's name
+inline const char* layer_name(RenderShow s) { return render_layer_names[static_cast<std::size_t>(s)]; }
+inline bool one_layer(RenderShow s) { return *layer_name(s) != 0; }
+
 struct RenderChoice {
     std::uint32_t width = 1920, height = 1080;
     std::uint32_t fps = 60;
     int quality = 60;          // 10..100 (video_writer.hpp Settings::quality)
-    bool hud = true, sound = true;
+    RenderShow show = RenderShow::everything;
+    bool sound = true;
     std::string name;          // the file's name without ".mp4"; empty: the demo's own name
 };
 
@@ -58,14 +67,27 @@ inline std::string clean_video_name(std::string typed) {
     return out;
 }
 
-// The video's path: `<folder>\<name>.mp4`, the demo's own name when none was typed, never over an existing file (" (2)", ...).
+// The mask beside a one-layer video, `of` "skater" or "hud": "line world.mp4" -> "line skater mask.mp4" (another name keeps all of it).
+inline std::filesystem::path mask_path(const std::filesystem::path& video, RenderShow show, const std::string& of) {
+    auto base = video.stem().wstring();
+    const std::string layer = std::string(" ") + layer_name(show);
+    if (base.size() > layer.size() && base.ends_with(std::wstring(layer.begin(), layer.end()))) base.resize(base.size() - layer.size());
+    return video.parent_path() / (base + L" " + std::wstring(of.begin(), of.end()) + L" mask" + video.extension().wstring());
+}
+
+// The video's path: `<folder>\<name>.mp4`, the demo's own name when none was typed, never over an existing file (" (2)", ...). One layer:
+// `<name> world.mp4`, and neither it nor its masks exist yet.
 inline std::filesystem::path video_path(const std::filesystem::path& folder, const RenderChoice& c, const std::string& demo_name,
                                         const std::function<bool(const std::filesystem::path&)>& exists) {
     std::string base = clean_video_name(c.name);
     if (base.empty()) base = clean_video_name(demo_name);
     if (base.empty()) base = "demo";
-    auto path = folder / (base + ".mp4");
-    for (int n = 2; exists && exists(path) && n < 1000; ++n) path = folder / (base + " (" + std::to_string(n) + ").mp4");
+    const std::string end = one_layer(c.show) ? std::string(" ") + layer_name(c.show) + ".mp4" : ".mp4";
+    const auto taken = [&](const std::filesystem::path& p) {
+        return exists && (exists(p) || (one_layer(c.show) && (exists(mask_path(p, c.show, "skater")) || exists(mask_path(p, c.show, "hud")))));
+    };
+    auto path = folder / (base + end);
+    for (int n = 2; taken(path) && n < 1000; ++n) path = folder / (base + " (" + std::to_string(n) + ")" + end);
     return path;
 }
 
@@ -106,7 +128,11 @@ inline assets::HostSettingsScreen render_settings_screen(RenderChoice& c, std::f
         r.change = [&flag](int) { flag = !flag; };
         return r;
     };
-    s.rows.push_back(on_off("HUD", c.hud));
+    assets::HostSettingRow show;
+    show.title = "Show";
+    show.text = [&c] { return std::string(render_show_names[static_cast<std::size_t>(c.show)]); };
+    show.change = [&c](int d) { c.show = static_cast<RenderShow>((static_cast<std::size_t>(c.show) + (d > 0 ? 1 : render_show_names.size() - 1)) % render_show_names.size()); };
+    s.rows.push_back(show);
     s.rows.push_back(on_off("Sound", c.sound));
     assets::HostSettingRow name;
     name.title = "File Name";
@@ -120,6 +146,7 @@ inline assets::HostSettingsScreen render_settings_screen(RenderChoice& c, std::f
     s.rows.push_back(name);
     assets::HostSettingRow where;
     where.title = "Videos go to the videos folder beside skate 3.exe";
+    where.title_now = [&c] { return std::string(one_layer(c.show) ? "Two mask videos are saved with it: the skater and the HUD" : "Videos go to the videos folder beside skate 3.exe"); };
     where.label = true;
     s.rows.push_back(where);
     assets::HostSettingRow go;

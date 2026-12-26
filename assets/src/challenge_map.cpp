@@ -884,7 +884,7 @@ void PauseFrontEnd::input(FeInput input) {
                 challenge_action_=item->name;crossbar_.close();state_=State::closed;
                 events.push_back("FE challenge action "+item->name);
             } else if(item->name=="LeaveChallenge"||item->name=="ChallengeOptions"||item->name=="EndChallenge"||
-                      item->name=="SignIn"||item->name=="QuitSession"){ // ==== online 0.3.6 ==== a popup over the crossbar (==== EA Nation sign-in / sign-out ==== too)
+                      item->name=="SignIn"||item->name=="OnlineTeam"||item->name=="QuitSession"){ // (OnlineTeam: Join By Code) ==== online 0.3.6 ==== a popup over the crossbar (==== EA Nation sign-in / sign-out ==== too)
                 // ==== online ==== Leave Challenge asks first, as the Party Play rows do: the crossbar stays up and the host shows the
                 // No / Yes popup over it (confirm_crossbar_row). Quit Session too since it asks (2026-11-30): it used to close the
                 // crossbar first, so its popup opened as a screen of its own and No brought the crossbar back without its dark blur

@@ -143,6 +143,8 @@ int main() {
             check(clip && clip->header.setting("realistic") && *clip->header.setting("realistic") == "on,gravity=3fa00000" &&
                       clip->header.setting("realistic_changes") && *clip->header.setting("realistic_changes") == "5=off",
                   "a history's changed set line (the Realistic Mod's changes) is in its clips, the start's line kept");
+            for (const std::uint64_t tick : {3, 7, 9}) { demo::Teleport t; t.tick = tick; h.note(t); }
+            check(h.until_teleport(4, 10) == 7 && h.until_teleport(4, 7) == 7 && h.until_teleport(4, 6) == 6, "a run's tail ends where the skater is moved");
         }
 
         // ---- version 2: a clip of a history (binary ticks, packed) ----

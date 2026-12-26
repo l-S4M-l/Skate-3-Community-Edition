@@ -219,6 +219,11 @@ HOST display work (Graphics Overhaul water, on while its Live Reflections settin
   1757 x 2048 cells of 0.625 m). The sea foams along the walls and round the pilings (a lapping band, a contact line, fine
   froth up close) and lightens near them; the caustics: undersides, pilings and walls within 6 m over the waterline and 7 m of
   the shore field's crossings take a drifting ridged pattern of the sun's light (x up to ~4.5).
+- One sea a map: the most common height of its ocean.default vertices, and only crossings within 12 m of the box that sea covers. In
+  New San Van that is the title screen island's sea (103.03 m, x -3447..-1451, z -996..-97), 2 km from the city, whose streets cross
+  the same height (2026-12-26: Urban Curves' dry walls had caustics, 161,000 m2 in the whole city). Its other seas (26, 40, 114 m ...)
+  get neither foam nor caustics. The field's cells must reach open sea (2026-12-22): none in it, none near the shore (Skate 2's
+  Parkade: the city's sea plane lies 2 to 9 m under its floor). Skate 1, Skate It and the other Skate 2 and Skate 3 maps have no such sea.
 - The planar reflection's tile is 1280 x 720 (was 640 x 360) for every water.
 - Cost (1440p, RTX 4070 Ti SUPER, the naval pier view): 1.90 ms GPU a frame with the overhaul's water, 1.49 ms without it
   (the 1280 x 720 reflection pass 0.38 ms). Seen: scratchpad ocean_shots.ps1 (pier, under the pier, the promenade, the bay from

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
-// HOST: click-to-lock mouse. A left click in the game window confines the cursor to the window's client area and hides it
-// there, so a pad or tool that also drives the mouse (for example a GameSir in a mouse mode) cannot move the cursor out of
-// the game or click other windows. The lock is released when the window stops being the foreground window (Alt+Tab, the
-// Windows key, another window taking focus) and comes back with the next click. The click itself still reaches the game.
+// HOST: the mouse in gameplay. The cursor is out of sight over the picture while the window is in front, clicked or not (user,
+// 2026-12-26: "alot of the time when going in and out of the pause menu the mouse doesnt get hidden": only a lock hid it, and
+// Alt+Tab ends a lock). A left click also locks it: confined to the window's client area, so a pad or tool that also drives the
+// mouse (for example a GameSir in a mouse mode) cannot move the cursor out of the game or click other windows. The lock is
+// released when the window stops being the foreground window (Alt+Tab, the Windows key, another window taking focus) and comes
+// back with the next click. The click itself still reaches the game.
 // Gameplay only (user, 2026-11-28: "lets only disable the mouse when in actual gameplay cause i plan to make the entire game
 // mouse traversable"): while a menu is up (set_menu) the lock is let go, the cursor shown and free, and clicks do not lock;
 // back in gameplay a lock that was on comes back by itself.
@@ -50,9 +52,15 @@ public:
         }
     }
 
-    // Once per frame: drop the lock when the window is no longer in front, otherwise keep the clip on the client area
-    // (Windows clears a cursor clip on some focus and display changes).
+    // Once per frame: hide or show the cursor, and drop the lock when the window is no longer in front, otherwise keep the clip on
+    // the client area (Windows clears a cursor clip on some focus and display changes).
     void tick() {
+        if (const bool hide = enabled_ && !menu_ && in_front(); hide != hidden_) {
+            hidden_ = hide;
+            RECT r{};
+            POINT p{};
+            if (client_rect(r) && GetCursorPos(&p) && PtInRect(&r, p)) SetCursor(hide ? nullptr : LoadCursorW(nullptr, IDC_ARROW)); // (a still mouse gets no WM_SETCURSOR)
+        }
         if (!locked_) return;
         if (!in_front()) { release(); return; }
         RECT want{}, now{};
@@ -62,7 +70,7 @@ public:
 private:
     static constexpr UINT_PTR id = 2; // CustomLogoDrop uses 1 on the same window
     HWND window_ = nullptr;
-    bool locked_ = false, enabled_ = false;
+    bool locked_ = false, enabled_ = false, hidden_ = false;
     bool menu_ = true;    // until the first set_menu: a new scene starts free
     bool resume_ = false; // a lock let go for a menu (or carried from the last scene): back on in gameplay
     static bool& carry() { static bool value = false; return value; }
@@ -95,7 +103,7 @@ private:
             if (self.enabled_ && !self.menu_ && !self.locked_ && GetForegroundWindow() == hwnd) self.lock();
             break; // the game still receives the click
         case WM_SETCURSOR:
-            if (self.locked_ && LOWORD(lparam) == HTCLIENT) { SetCursor(nullptr); return TRUE; }
+            if (self.hidden_ && LOWORD(lparam) == HTCLIENT) { SetCursor(nullptr); return TRUE; }
             break;
         case WM_ACTIVATE:
             if (LOWORD(wparam) == WA_INACTIVE) { self.release(); self.resume_ = false; }

@@ -26,6 +26,8 @@ All HOST (Community Edition); nothing here is retail behaviour.
 - The **score** of a run, read from the script as its end state starts (SKATE3_PB_TRACE=1 runs, 2026-12-11; the script's variables at
   each state change are in the log):
   - 1-Up: `vars.RunBestScore` (1up_univ_01: 313.48, then 745.99).
+  - Points are cut to whole ones, as the score bar (hud_dpo.cpp) and the board (`geti`) do. Until 2026-12-26 they were rounded: 8 of 12 PB demos
+    were named one point over what the game showed. Those saved before keep their number, in the book and in the name.
   - Session Spot (CumulativeScoring): the DPO bar's A, the turn's total (cc_s3c_berm_turn: 22, then 125.4 from six lines; B is the best
     total).
   - plain Spot Battle: `vars.TopSequence`, the turn's best line: 0 as each turn starts (countdown -> challenge_running), the best line at
@@ -181,3 +183,9 @@ User: "make skate 2/ smokey demos extend demo into the 2s so you can see the rol
   (the run's end flush before the open-clip save). Other runs are as before (to = the run's end).
 - SKATE3_TEST_PB_DEMO uses the same rule. Hidden runs (free skate, hook at frame 900): San Vanelona "the clip 4 s (1758 to 1998)",
   2 s before the hook and 2 s after; University 2 s, saved at once.
+- **1-Up too** (2026-12-26, branch verify-run-only; user: "do the same for 1up"): Party Play and online (`s.type` "1-Up"). TU3's 1up script pins the
+  skater and takes the score as `end_run` starts, then waits 3 s before `setup_run` moves him (headless lab, 1up_univ_01: end_run 1555, setup_run 1736),
+  so nothing done in the tail counts and he is seen braking to a stop, as in the game. A failed online run waits 1 s and moves him 38 ticks later:
+  `History::until_teleport` ends every tail where the skater is moved. The run's own range in the book, and so the ghost, is unchanged. F10's
+  last run still ends with the run. RUN (hidden, solo, 1up_univ_01 with Better Party Play): two PBs, runs 243 to 1133 (a bail ended it) and 1668 to 2871, demos to
+  1253 and 2991, both verified. Not run: an online 1-Up.

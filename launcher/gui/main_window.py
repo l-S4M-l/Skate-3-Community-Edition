@@ -5,9 +5,9 @@ from pathlib import Path
 import html
 
 from PyQt5.QtCore import QByteArray, QDir, QEasingCurve, QEvent, QFileSystemWatcher, QObject, QPropertyAnimation, QRunnable, QSize, QThreadPool, QTimer, Qt, QUrl, pyqtSignal
-from PyQt5.QtGui import QCloseEvent, QDesktopServices, QIcon, QMouseEvent, QPixmap, QResizeEvent
+from PyQt5.QtGui import QCloseEvent, QDesktopServices, QIcon, QImageReader, QMouseEvent, QPixmap, QResizeEvent
 from PyQt5.QtWidgets import (QApplication, QButtonGroup, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListView,
-                             QListWidgetItem, QMainWindow, QMessageBox, QProgressDialog, QPushButton, QSizePolicy, QStyle, QVBoxLayout, QWidget)
+                             QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QSizePolicy, QStyle, QVBoxLayout, QWidget)
 
 from backend import cosmetics
 from backend.cosmetics import COSMETICS_TYPE
@@ -21,6 +21,7 @@ from backend.tricks import TRICKS_TYPE
 from backend.plugins import PLUGIN_TYPE
 from backend.errors import ConfirmationRequired, LauncherError, ValidationError
 from backend.play_time import PlayTime, format_duration, format_last_played
+from backend.custom_maps import PACK as MAP_PACK
 from backend.services import Services
 from generated.mainui import Ui_MainWindowForm
 from . import ui_scale
@@ -30,13 +31,17 @@ from .export_assets_page import ExportAssetsPage
 from .cfss_importer_page import CfssImporterPage
 from .saved_skaters_page import SavedSkatersPage
 from .reel_page import ReelPage
+from .custom_maps_page import CustomMapsPage
 from .game_settings_panel import GameSettingsPanel
 from backend.game_settings import GameSettings, config_for, mod_flag, set_mod_flag
-from .mod_cards import (CARD_MIN_WIDTH, LIST_HEIGHT, ROLE_BADGE, ROLE_GROUP, ROLE_PICTURE, ROLE_SUBTITLE, ROLE_SUMMARY, TEXT_HEIGHT, ModCardDelegate,
-                        badge_for, picture_for, tile)
+from .icons import INK, icon
+from .mod_cards import (CARD_MIN_WIDTH, LIST_HEIGHT, PROFILE_ACTIVE, PROFILE_DETAIL, PROFILE_NAME, ROLE_BADGE, ROLE_GROUP, ROLE_PICTURE, ROLE_SUBTITLE,
+                        ROLE_SUMMARY, TEXT_HEIGHT, ModCardDelegate, ProfileDelegate, badge_for, picture_for, tile)
+from .theme import stylesheet
 from .titlebar import TitleBar
 from .tray import TrayController
-from .widgets import SettingsCard, ToggleSwitch, filter_setting_rows, scroll_area, section_title, setting_row
+from .widgets import (SCROLLBAR_WIDTH, GutterScrollArea, PhotoPen, SettingsCard, StatusLine, ToggleSwitch, filter_setting_rows, scroll_area,
+                      section_title, setting_row)
 
 MOD_FILTERS = ("all", "enabled", "builtin", "installed")  # the Mods page's All / Enabled / Built in / Installed buttons
 # ==== support ==== the launch page's orange Support us button (user, 2026-12-09) opens this in the browser
@@ -112,24 +117,22 @@ class MainWindow(QMainWindow):
         # only the Controllers page scales itself to fit (gui/ui_scale.py); every other page and the sidebar stay full size
         self.ui_scale = 1.0; self._ui_needs = {}; self.scaler = ui_scale.WindowScaler(self.ui.controllersPage, self._base_qss)
         self._fit_timer = QTimer(self); self._fit_timer.setSingleShot(True); self._fit_timer.setInterval(40); self._fit_timer.timeout.connect(self._fit_ui_scale)
-        # the user's own screenshot (2026-11-28); cut to fit from a little above the middle, so the skater's head stays in
-        self.ui.heroImage.set_source(str(services.paths.resources / "assets" / "images" / "community_header.png"), focus=(0.5, 0.3))
         self._connect(); self.clear_mod_details(); self.tray = TrayController(self, self.launch_game, services.paths.resources)
         self.watcher = QFileSystemWatcher([str(services.paths.data), str(services.paths.profiles), str(services.paths.mods)], self)
         self._refresh_timer = QTimer(self); self._refresh_timer.setSingleShot(True); self._refresh_timer.setInterval(100); self._refresh_timer.timeout.connect(self.refresh)
         self.watcher.directoryChanged.connect(lambda _: self._refresh_timer.start())  # the window's own timer: none left once it closes
         self.game_exited.connect(self._on_game_exit)
         self._restore_geometry(); self.refresh(); QTimer.singleShot(0, self.verify_async)
+        self._ready_timer = QTimer(self); self._ready_timer.setSingleShot(True); self._ready_timer.setInterval(600); self._ready_timer.timeout.connect(self._ready_controllers)
 
     def _configure_home_layout(self) -> None:
-        self.ui.brandLabel.setPixmap(QPixmap(str(self.services.paths.resources / "assets" / "branding" / "logo_orange.png")).scaled(116, 116, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-        self.ui.brandLabel.setFixedHeight(116)
+        self._logo = QPixmap(str(self.services.paths.resources / "assets" / "branding" / "logo_orange.png")); self._fit_logo()
         self.ui.editionLabel.setText("COMMUNITY EDITION")
         self.ui.sideLayout.setContentsMargins(14, 40, 14, 18)  # the sidebar runs from the window's top (the title strip is beside it)
         self._drag_widgets = (self.ui.sidebar, self.ui.brandLabel, self.ui.editionLabel)
         for widget in self._drag_widgets: widget.installEventFilter(self)
-        self.ui.sideLayout.setSpacing(6)
-        self.ui.sideLayout.itemAt(2).spacerItem().changeSize(20, 108, QSizePolicy.Minimum, QSizePolicy.Fixed)
+        self.ui.sideLayout.setSpacing(3)
+        self.ui.sideLayout.itemAt(2).spacerItem().changeSize(20, 26, QSizePolicy.Minimum, QSizePolicy.Fixed)
         for widget in (self.ui.statusLabel, self.ui.profileStatusLabel):
             widget.hide()
         self.ui.homeLayout.setContentsMargins(32, 13, 32, 28)
@@ -151,6 +154,59 @@ class MainWindow(QMainWindow):
         self.ui.exePathLabel.setTextFormat(Qt.PlainText); self.ui.exePathLabel.setWordWrap(False)
         self.ui.exePathLabel.setMinimumWidth(0); self.ui.exePathLabel.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.ui.exePathLabel.installEventFilter(self)
+        self.ui.playButton.setIcon(icon("play", INK)); self.ui.playButton.setIconSize(QSize(20, 20))
+        self._configure_home_photo()
+
+    # ==== home photo ==== (user, 2026-12-26: "a little pen in the top left when you hover over it and then you can set that image to
+    # whatever you want"): the picked picture is kept in the launcher's data folder; without one, the launcher's own
+    def _configure_home_photo(self) -> None:
+        self.home_photo = self.services.paths.data / "home_photo.png"
+        self.photo_pen = PhotoPen(self.ui.heroImage); self.photo_pen.setIcon(icon("builder")); self.photo_pen.clicked.connect(self.edit_home_photo)
+        self._show_home_photo()
+
+    def _show_home_photo(self) -> None:
+        own = str(self.services.paths.resources / "assets" / "images" / "community_header.png")
+        mine = self.home_photo.is_file() and not QPixmap(str(self.home_photo)).isNull()
+        self.ui.heroImage.set_source(str(self.home_photo) if mine else own, focus=(0.5, 0.3))  # cut a little above the middle: heads stay in
+
+    def edit_home_photo(self) -> None:
+        if not self.home_photo.is_file():
+            self.choose_home_photo(); return
+        menu = QMenu(self)
+        menu.addAction("Choose a photo…", self.choose_home_photo); menu.addAction("Put the original back", self.reset_home_photo)
+        menu.exec_(self.photo_pen.mapToGlobal(self.photo_pen.rect().bottomLeft()))
+
+    def choose_home_photo(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Choose a photo", "", "Pictures (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;All files (*)")
+        if path: self.set_home_photo(path)
+
+    def set_home_photo(self, path: str) -> None:
+        reader = QImageReader(path); reader.setAutoTransform(True); reader.setDecideFormatFromContent(True)  # (a phone's photo is turned upright)
+        picture = reader.read()
+        if picture.isNull():
+            QMessageBox.warning(self, "Choose a photo", f"This picture could not be opened: {reader.errorString()}."); return
+        if min(picture.width(), picture.height()) > 1920: picture = picture.scaled(1920, 1920, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+        fresh = self.home_photo.with_name("home_photo.new.png")
+        try:
+            if not picture.save(str(fresh), "PNG"): raise OSError(f"{fresh} could not be written")
+            fresh.replace(self.home_photo)
+        except OSError as exc:
+            QMessageBox.warning(self, "Choose a photo", f"The photo could not be saved: {exc}"); return
+        self._show_home_photo()
+
+    def reset_home_photo(self) -> None:
+        try: self.home_photo.unlink(missing_ok=True)
+        except OSError as exc: QMessageBox.warning(self, "Home photo", f"The photo could not be removed: {exc}"); return
+        self._show_home_photo()
+
+    def _fit_logo(self) -> None:
+        """The sidebar's logo gives way in a short window, so it never runs into the words under it; sharp at any Windows scaling."""
+        rest = self.ui.sideLayout.minimumSize().height() - self.ui.brandLabel.minimumHeight()
+        side, ratio = max(72, min(116, self.height() - rest)), self.devicePixelRatioF()
+        if self.ui.brandLabel.property("drawn") == (side, ratio): return
+        picture = self._logo.scaled(round(side * ratio), round(side * ratio), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        picture.setDevicePixelRatio(ratio)
+        self.ui.brandLabel.setPixmap(picture); self.ui.brandLabel.setFixedHeight(side); self.ui.brandLabel.setProperty("drawn", (side, ratio))
 
     def _scroll_home_page(self) -> None:
         """A short window: the activity list shrinks first, then the page scrolls (it overlapped itself at 125% and up)."""
@@ -159,8 +215,7 @@ class MainWindow(QMainWindow):
 
     def _style(self) -> None:
         QDir.addSearchPath("assets", str(self.services.paths.resources / "assets"))
-        qss = self.services.paths.resources / "assets" / "styles" / "main.qss"
-        self._base_qss = qss.read_text(encoding="utf-8") if qss.exists() else ""
+        self._base_qss = stylesheet(self.services.paths.resources)
         if self._base_qss: self.setStyleSheet(self._base_qss)
 
     def _update_window_shape(self) -> None:
@@ -203,9 +258,11 @@ class MainWindow(QMainWindow):
         self.nav = [(self.ui.homeButton, 0), (self.ui.modsButton, 1), (self.ui.profilesButton, 2), (self.ui.settingsButton, self.SETTINGS_PAGE), (self.ui.controllersButton, self.CONTROLLERS_PAGE),
                     (self.cosmetic_builder_button, self.COSMETIC_BUILDER_PAGE), (self.export_assets_button, self.EXPORT_ASSETS_PAGE),
                     (self.cfss_importer_button, self.CFSS_IMPORTER_PAGE), (self.saved_skaters_button, self.SAVED_SKATERS_PAGE),
-                    (self.reel_button, self.REEL_PAGE)]
+                    (self.reel_button, self.REEL_PAGE), (self.custom_maps_button, self.CUSTOM_MAPS_PAGE)]
+        names = ("home", "mods", "profiles", "settings", "controllers", "builder", "export", "import", "skaters", "reel", "map")
+        for (button, _), name in zip(self.nav, names): button.setIcon(icon(name, "#a6b0b6", on=INK)); button.setIconSize(QSize(18, 18))
         for button, page in self.nav:
-            button.setCheckable(True); button.clicked.connect(lambda _=False, i=page: self.navigate(i))
+            button.setCheckable(True); button.clicked.connect(lambda _=False, i=page: self.navigate(i)); button.setFocusPolicy(Qt.TabFocus)
         self.ui.manageProfilesButton.clicked.connect(lambda: self.navigate(2)); self.ui.playButton.clicked.connect(self.launch_game)
         self.ui.supportButton.setCursor(Qt.PointingHandCursor); self.ui.supportButton.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(SUPPORT_URL)))
         self.ui.changeExeButton.clicked.connect(self.choose_executable); self.browse_exe_button.clicked.connect(self.choose_executable); self.verify_exe_button.clicked.connect(self.verify)
@@ -219,16 +276,15 @@ class MainWindow(QMainWindow):
         self.ui.closeDetailsButton.clicked.connect(self.close_mod_details)
         self.ui.createProfileButton.clicked.connect(self.create_profile); self.ui.renameProfileButton.clicked.connect(self.rename_profile); self.ui.duplicateProfileButton.clicked.connect(self.duplicate_profile); self.ui.deleteProfileButton.clicked.connect(self.delete_profile)
         self.ui.importProfileButton.clicked.connect(self.import_profile); self.ui.exportProfileButton.clicked.connect(self.export_profile)
-        self.ui.profilesList.itemDoubleClicked.connect(lambda item: self.services.profiles.select(item.data(Qt.UserRole)) or self.refresh())
+        self.ui.profilesList.itemActivated.connect(lambda item: self.services.profiles.select(item.data(Qt.UserRole)) or self.refresh())
         self._install_queue: list[Path] = []
         self.install_bar = QProgressDialog("", None, 0, 100, self); self.install_bar.setWindowTitle("Importing"); self.install_bar.setMinimumWidth(440)
         self.install_bar.setMinimumDuration(500); self.install_bar.setAutoReset(False)  # (a small mod is in before it would show)
         self.install_bar.setWindowFlag(Qt.WindowCloseButtonHint, False); self.install_bar.reset()  # (a new one shows itself unasked)
         self.install_progress.connect(self._show_install_progress)
         self.drop_overlay = QLabel("Drop files here to install", self); self.drop_overlay.setObjectName("dropOverlay"); self.drop_overlay.setAlignment(Qt.AlignCenter); self.drop_overlay.hide()
-        self.drop_overlay.setStyleSheet("#dropOverlay { background: rgba(12, 14, 15, 225); color: #f2f2f2; font-size: 24px; font-weight: 600;"
-                                        " border: 2px dashed #e87722; border-radius: 12px; }")
         self.setAcceptDrops(True); self.navigate(0)
+        self.content.setFocus()  # (else the window opens with the keyboard's ring on Home)
 
     def navigate(self, index: int) -> None:
         self.ui.pages.setCurrentIndex(index)
@@ -242,16 +298,24 @@ class MainWindow(QMainWindow):
         # ==== settings search ==== (user 2026-12-20) one box over every tab: the rows whose words match, the tabs without any hidden
         self.settings_search = QLineEdit(); self.settings_search.setObjectName("settingsSearch")
         self.settings_search.setPlaceholderText("Search settings"); self.settings_search.setClearButtonEnabled(True)
-        self.ui.settingsLayout.insertWidget(self.ui.settingsLayout.indexOf(tabs), self.settings_search)
+        self.settings_search.addAction(icon("search", "#a6b0b6"), QLineEdit.LeadingPosition)
+        gutter = SCROLLBAR_WIDTH + 6  # the tabs' cards stop this far short of their right edge (their scroll bar's room)
+        self.ui.settingsLayout.setContentsMargins(30, 26, 30 - gutter, 26)
+        self.settings_no_match = QLabel(); self.settings_no_match.setObjectName("settingsNoMatch"); self.settings_no_match.setTextFormat(Qt.PlainText)
+        self.settings_no_match.setWordWrap(True); self.settings_no_match.hide()
+        box = QVBoxLayout(); box.setContentsMargins(0, 0, gutter, 0); box.setSpacing(10)
+        box.addWidget(self.settings_search); box.addWidget(self.settings_no_match)
+        self.ui.settingsLayout.insertLayout(self.ui.settingsLayout.indexOf(tabs), box)
         self.settings_search.textChanged.connect(self._search_settings)
-        self.game_settings = GameSettingsPanel(); tabs.addTab(self.game_settings, "Game")
-        launch = QWidget(); layout = QVBoxLayout(launch); layout.setContentsMargins(0, 0, 10, 0); layout.setSpacing(8)
+        self.game_settings = GameSettingsPanel(); tabs.addTab(self.game_settings, "Game"); self.game_settings.browsed.connect(self.settings_search.clear)
+        launch = QWidget(); layout = QVBoxLayout(launch); layout.setContentsMargins(0, 0, 6, 0); layout.setSpacing(8)
         self.exe_edit = QLineEdit(); self.exe_edit.setPlaceholderText("skate 3.exe")
-        self.browse_exe_button = QPushButton("Browse..."); self.verify_exe_button = QPushButton("Verify")
-        exe = QWidget(); exe.setMaximumWidth(760); row = QHBoxLayout(exe); row.setContentsMargins(0, 0, 0, 0); row.setSpacing(6)
+        self.browse_exe_button = QPushButton("Browse…"); self.verify_exe_button = QPushButton("Verify")
+        exe = QWidget(); row = QHBoxLayout(exe); row.setContentsMargins(0, 0, 0, 0); row.setSpacing(8)
         row.addWidget(self.exe_edit, 1); row.addWidget(self.browse_exe_button); row.addWidget(self.verify_exe_button)
-        self.args_edit = QLineEdit(); self.args_edit.setPlaceholderText("None"); self.args_edit.setMaximumWidth(760)
-        self.open_logs_button = QPushButton("Open folder")
+        self.args_edit = QLineEdit(); self.args_edit.setPlaceholderText("None")
+        self.open_logs_button = QPushButton("Open folder"); self.open_logs_button.setMinimumWidth(170)
+        for button in (self.browse_exe_button, self.verify_exe_button): button.setMinimumWidth(104)
         layout.addWidget(section_title("Game"))
         card = SettingsCard()
         card.add_row(setting_row("Game executable", "The Community Edition's skate 3.exe. Verify checks that it is a build this launcher supports.", exe, below=True))
@@ -261,19 +325,23 @@ class MainWindow(QMainWindow):
         card = SettingsCard(); card.add_row(setting_row("Logs", "The launcher's log files, for bug reports.", self.open_logs_button))
         self._add_update_rows(card)
         layout.addWidget(card); layout.addStretch(1)
-        tabs.addTab(scroll_area(launch), "Launch"); tabs.setCurrentIndex(0)
+        tabs.addTab(scroll_area(launch, GutterScrollArea), "Launch"); tabs.setCurrentIndex(0)
 
     def _search_settings(self, text: str) -> None:
         tabs = self.ui.settingsTabs
+        current = tabs.currentIndex()  # (hiding the current tab moves to its neighbour: the first with a match is wanted)
         hits = []
         for i in range(tabs.count()):
             page = tabs.widget(i)
-            for panel in [page, *page.findChildren(GameSettingsPanel)]:
-                if isinstance(panel, GameSettingsPanel): panel.search = text  # its rows are rebuilt when config.ini changes
             hits.append(filter_setting_rows(page, text))
+            for panel in [page, *page.findChildren(GameSettingsPanel)]:
+                if not isinstance(panel, GameSettingsPanel): continue
+                if panel.search != text: panel.scroll.verticalScrollBar().setValue(0)  # what was found starts at the top
+                panel.search = text; panel.show_category()  # (its rows are rebuilt when config.ini changes)
         query = bool(text.strip())
+        self.settings_no_match.setText(f'No settings match "{text.strip()}".'); self.settings_no_match.setVisible(query and not any(hits))
         for i, n in enumerate(hits): tabs.setTabVisible(i, not query or n > 0 or not any(hits))  # no match at all: every tab stays
-        if query and any(hits) and not hits[tabs.currentIndex()]: tabs.setCurrentIndex(next(i for i, n in enumerate(hits) if n))
+        if query and any(hits) and not hits[current]: tabs.setCurrentIndex(next(i for i, n in enumerate(hits) if n))
 
     # ==== updates ==== (user, 2026-12-07: "checks for updates on launch and then asks the user to download the new version",
     # "make auto updating disablable and all test builds have that off", "keep the last build for rollback"; backend/updater.py)
@@ -284,11 +352,11 @@ class MainWindow(QMainWindow):
         self.auto_update_box.toggled.connect(lambda on: self.services.settings.set("updates.check_on_launch", bool(on)))
         card.add_row(setting_row("Automatic updates", "Check GitHub for a new build when the launcher starts, and ask before installing it.",
                                  self.auto_update_box))
-        self.update_status = QLabel(""); self.update_status.setWordWrap(True)
-        self.check_updates_button = QPushButton("Check now"); self.check_updates_button.clicked.connect(lambda: self.check_updates(manual=True))
+        self.update_status = StatusLine(); self.update_status.setObjectName("settingDescription")
+        self.check_updates_button = QPushButton("Check now"); self.check_updates_button.setMinimumWidth(170); self.check_updates_button.clicked.connect(lambda: self.check_updates(manual=True))
         row = card.add_row(setting_row("Updates", "The launcher and the game from the Community Edition's GitHub releases.", self.check_updates_button))
         row.layout().addWidget(self.update_status)  # what the check found, the row's whole width
-        self.rollback_button = QPushButton("Roll back"); self.rollback_button.clicked.connect(self.roll_back_update)
+        self.rollback_button = QPushButton("Roll back…"); self.rollback_button.setMinimumWidth(170); self.rollback_button.clicked.connect(self.roll_back_update)
         self.rollback_row = card.add_row(setting_row("Roll back", "Put back the build from before the last update.", self.rollback_button))
         self._refresh_update_rows()
 
@@ -297,7 +365,10 @@ class MainWindow(QMainWindow):
         self.rollback_row.setProperty("unavailable", previous is None)  # (the settings search leaves it hidden)
         self.rollback_row.setVisible(previous is not None)
         if previous is not None:
-            self.rollback_button.setText(f"Roll back to build {previous['build_id']}" if previous.get("build_id") else "Roll back")
+            self.rollback_button.setText(f"Roll back to build {previous['build_id']}…" if previous.get("build_id") else "Roll back…")
+
+    def _say_update(self, text: str, bad: bool = False) -> None:
+        self._mark(self.update_status, "bad", bad); self.update_status.setText(text[:1].upper() + text[1:])
 
     def start_update_check(self, after_update: bool = False) -> None:
         """main.py, once the window is up: the check on launch (when on), and "updated" after an update restarted the launcher."""
@@ -309,11 +380,11 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(1500, lambda: self.check_updates(manual=False))
 
     def check_updates(self, manual: bool = True) -> None:
-        self.check_updates_button.setEnabled(False); self.update_status.setText("Checking GitHub ...")
+        self.check_updates_button.setEnabled(False); self._say_update("Checking GitHub…")
         def done(result: object) -> None:
             self.check_updates_button.setEnabled(True)
             latest = result.latest.label() if result.latest else ""
-            self.update_status.setText({"update": f"Update available: {latest}", "current": f"Up to date: {latest}",
+            self._say_update({"update": f"Update available: {latest}", "current": f"Up to date: {latest}",
                                         "unknown": f"This folder's build is not a GitHub release. Latest: {latest}",
                                         "skipped": f"Skipped: {latest}", "none": "No releases on GitHub yet",
                                         "unsigned": f"{latest} is on GitHub but not signed yet"}[result.status])
@@ -324,19 +395,19 @@ class MainWindow(QMainWindow):
                 QMessageBox.information(self, "Updates", f"You have the latest build: {latest}.")
             elif manual and result.status == "unsigned": self._say_unsigned(latest)
         def failed(exc: Exception) -> None:
-            self.check_updates_button.setEnabled(True); self.update_status.setText(f"Could not check: {exc}")
+            self.check_updates_button.setEnabled(True); self._say_update(f"Could not check: {exc}", bad=True)
             if manual: QMessageBox.warning(self, "Updates", str(exc))
         self._work(lambda: self.updater.check(force=manual), done, failed)
 
     def _say_unsigned(self, latest: str) -> None:
-        self.update_status.setText(f"{latest} is on GitHub but not signed yet")
-        QMessageBox.information(self, "Updates", f"{latest} is on GitHub but its signature (the sce-release .sig file) is not, "
+        self._say_update(f"{latest} is on GitHub but not signed yet")
+        QMessageBox.information(self, "Updates", f"{latest[:1].upper()}{latest[1:]} is on GitHub but its signature (the sce-release .sig file) is not, "
                                 "so it cannot be installed yet. Check again later.")
 
     def offer_update(self, result: object) -> None:
         from .update_dialog import UpdatePromptDialog
         dialog = UpdatePromptDialog(result, self); dialog.exec_()
-        if dialog.choice == "skip": self.updater.skip(result.latest); self.update_status.setText(f"Skipped: {result.latest.label()}")
+        if dialog.choice == "skip": self.updater.skip(result.latest); self._say_update(f"Skipped: {result.latest.label()}")
         elif dialog.choice == "update": self.run_update(result)
 
     def update_and_play(self, game_pid: int = 0) -> None:
@@ -346,7 +417,7 @@ class MainWindow(QMainWindow):
         from .update_dialog import UpdatePromptDialog
         self._pending_update = None  # (this launcher's own offer, waiting or on show: the player has just answered it in the game)
         for prompt in self.findChildren(UpdatePromptDialog): prompt.reject()
-        self.show_and_raise(); self.update_status.setText("Waiting for Skate 3 to close ...")
+        self.show_and_raise(); self._say_update("Waiting for Skate 3 to close…")
         def work() -> object:
             from backend.updater import wait_for_process
             if game_pid > 0: wait_for_process(game_pid, timeout=60.0)
@@ -354,10 +425,10 @@ class MainWindow(QMainWindow):
         def done(result: object) -> None:
             if result.status in ("update", "unknown", "skipped"): self.run_update(result, play=True); return
             if result.status == "unsigned": self._say_unsigned(result.latest.label())
-            else: self.update_status.setText(f"Up to date: {result.latest.label()}" if result.latest else "No releases on GitHub yet")
+            else: self._say_update(f"Up to date: {result.latest.label()}" if result.latest else "No releases on GitHub yet")
             self.launch_game()
         def failed(exc: Exception) -> None:
-            self.update_status.setText(f"Could not update: {exc}"); QMessageBox.warning(self, "Updates", str(exc)); self.launch_game()
+            self._say_update(f"Could not update: {exc}", bad=True); QMessageBox.warning(self, "Updates", str(exc)); self.launch_game()
         self._work(work, done, failed)
 
     def run_update(self, result: object, play: bool = False) -> None:
@@ -375,7 +446,7 @@ class MainWindow(QMainWindow):
             if restart: self._restart_launcher(play); return
             if play: self.verify_async(); self._refresh_update_rows(); self.launch_game(); return  # ==== update check ==== back into the game
             QMessageBox.information(self, "Updated", f"Skate 3 is now {result.latest.label()}.")
-            self.verify_async(); self._refresh_update_rows(); self.update_status.setText(f"Up to date: {result.latest.label()}")
+            self.verify_async(); self._refresh_update_rows(); self._say_update(f"Up to date: {result.latest.label()}")
         def failed(exc: Exception) -> None:
             progress.done(0); self.verify_async(); self._refresh_update_rows()  # (the game can be the new one when only the launcher failed)
             if not isinstance(exc, UpdateCancelled): self._update_failed(str(exc), result.latest.page)
@@ -384,7 +455,7 @@ class MainWindow(QMainWindow):
 
     def _update_failed(self, text: str, page: str) -> None:
         box = QMessageBox(QMessageBox.Warning, "Update failed", text, QMessageBox.Close, self)
-        open_page = box.addButton("Open release page", QMessageBox.ActionRole); box.exec_()
+        open_page = box.addButton("Open release page", QMessageBox.ActionRole); box.setDefaultButton(QMessageBox.Close); box.exec_()
         if box.clickedButton() is open_page: QDesktopServices.openUrl(QUrl(page))
 
     def _restart_launcher(self, play: bool = False) -> None:
@@ -407,7 +478,7 @@ class MainWindow(QMainWindow):
         previous = self.updater.previous()
         if previous is None: return
         build = f"build {previous['build_id']}" if previous.get("build_id") else "the earlier build"
-        if QMessageBox.question(self, "Roll back", f"Put back {build}? The current build is kept, so you can update again later.") != QMessageBox.Yes: return
+        if not self._sure("Roll back", f"Put back {build}? The current build is kept, so you can update again later."): return
         def done(restart: object) -> None:
             if restart: self._restart_launcher(); return
             QMessageBox.information(self, "Roll back", f"Skate 3 is back to {build}."); self.verify_async(); self._refresh_update_rows()
@@ -419,31 +490,38 @@ class MainWindow(QMainWindow):
         work = self.services.paths.data / "cosmetic_builder"; work.mkdir(parents=True, exist_ok=True)
         self.cosmetic_builder = CosmeticBuilderPage(lambda: str(self.services.settings.get("game.executable") or ""), self._install_built_pack, work)
         self.COSMETIC_BUILDER_PAGE = self.ui.pages.addWidget(self.cosmetic_builder)
-        self.cosmetic_builder_button = QPushButton("✎  Cosmetic Builder")
+        self.cosmetic_builder_button = QPushButton("Cosmetic Builder")
         self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.ui.controllersButton) + 1, self.cosmetic_builder_button)
         # ==== Export Assets ==== an Edit Skater item's model as a .glb / .obj (gui/export_assets_page.py)
         self.export_assets = ExportAssetsPage(lambda: str(self.services.settings.get("game.executable") or ""), work / "exports")
         self.EXPORT_ASSETS_PAGE = self.ui.pages.addWidget(scroll_area(self.export_assets))
-        self.export_assets_button = QPushButton("⇩  Export Assets")
+        self.export_assets_button = QPushButton("Export Assets")
         self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.cosmetic_builder_button) + 1, self.export_assets_button)
         # ==== CFSS Importer ==== (every player) an RPCS3 .cfss skater package as a cosmetics pack + a Swap Skater
         self.cfss_importer = CfssImporterPage(lambda: str(self.services.settings.get("game.executable") or ""), self._install_built_pack,
                                               self.services.paths.data / "cfss_import")
         self.CFSS_IMPORTER_PAGE = self.ui.pages.addWidget(self.cfss_importer)
-        self.cfss_importer_button = QPushButton("⇪  CFSS Importer")
+        self.cfss_importer_button = QPushButton("CFSS Importer")
         self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.export_assets_button) + 1, self.cfss_importer_button)
         # ==== Saved Skaters ==== (every player) the Swap Skater setups: seen, exported with their cosmetics packs, imported
         self.saved_skaters = SavedSkatersPage(lambda: str(self.services.settings.get("game.executable") or ""), self.services.paths.mods,
                                               lambda sce: self.services.mods.install(sce).id, self._enable_imported_pack,
                                               self.services.paths.data / "saved_skaters")
         self.SAVED_SKATERS_PAGE = self.ui.pages.addWidget(self.saved_skaters)
-        self.saved_skaters_button = QPushButton("☺  Saved Skaters")
+        self.saved_skaters_button = QPushButton("Saved Skaters")
         self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.cfss_importer_button) + 1, self.saved_skaters_button)
         # ==== Reel ==== (every player) the demos and saved replays: exported, renamed, deleted, rendered (gui/reel_page.py)
-        self.reel = ReelPage(lambda: str(self.services.settings.get("game.executable") or ""), self.services.paths.data / "reel")
+        self.reel = ReelPage(lambda: str(self.services.settings.get("game.executable") or ""), self.services.paths.data / "reel",
+                             self.services.settings.load()["ui"].get("reel_view", "list"), lambda view: self.services.settings.set("ui.reel_view", view))
         self.REEL_PAGE = self.ui.pages.addWidget(self.reel)
-        self.reel_button = QPushButton("●  Reel")
+        self.reel_button = QPushButton("Reel")
         self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.saved_skaters_button) + 1, self.reel_button)
+        # ==== Custom Maps ==== (every player) the game's maps folder: map packs installed, maps removed (gui/custom_maps_page.py)
+        self.custom_maps = CustomMapsPage(lambda: str(self.services.settings.get("game.executable") or ""), self._work)
+        self.CUSTOM_MAPS_PAGE = self.ui.pages.addWidget(self.custom_maps)
+        self.custom_maps_button = QPushButton("Custom Maps")
+        self.ui.sideLayout.insertWidget(self.ui.sideLayout.indexOf(self.ui.modsButton) + 1, self.custom_maps_button)
+        QWidget.setTabOrder(self.ui.modsButton, self.custom_maps_button)
         developer = QWidget(); layout = QVBoxLayout(developer); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(8)
         self.testing_settings = GameSettingsPanel(developer=True)  # config.ini's [dev] keys
         layout.addWidget(self.testing_settings, 1)
@@ -473,10 +551,15 @@ class MainWindow(QMainWindow):
         self.ui.profileStatusLabel.setText(f"Profile: {profile.name}"); self.ui.modsCountLabel.setText(f"{len(profile.enabled_mods) + builtin_on} enabled / {len(mods) + len(builtin)} installed")
         self.ui.exePathLabel.setToolTip(settings["game"]["executable"]); self._show_exe_path(); self.exe_edit.setText(settings["game"]["executable"]); self.args_edit.setText(settings["game"]["launch_arguments"])
         self.ui.profileCombo.blockSignals(True); self.ui.profileCombo.clear()
-        self.ui.profilesList.clear(); played = self._show_play_time(profile)
+        chosen = self._selected_profile(); self.ui.profilesList.clear(); played = self._show_play_time(profile)
         for p in profiles:
             hours = f"   ·   {format_duration(played.for_profile(p.id))} played" if played and played.for_profile(p.id) >= 60 else ""
             self.ui.profileCombo.addItem(p.name, p.id); item = QListWidgetItem(f"{p.name}   ·   {len(p.enabled_mods)} enabled{hours}"); item.setData(Qt.UserRole, p.id); self.ui.profilesList.addItem(item)
+            count = len(p.enabled_mods)
+            item.setData(PROFILE_NAME, p.name); item.setData(PROFILE_DETAIL, f"{count} installed mod{'' if count == 1 else 's'} enabled{hours}"); item.setData(PROFILE_ACTIVE, p.id == active)
+            if p.id == active: item.setData(Qt.AccessibleTextRole, item.text() + ", active")
+            if p.id == chosen: self.ui.profilesList.setCurrentItem(item)  # (the data folder's watcher refreshes while you choose)
+        self._update_profile_buttons()
         self.ui.profileCombo.setCurrentIndex(max(0, self.ui.profileCombo.findData(active))); self.ui.profileCombo.blockSignals(False)
         self.set_mod_view(settings["ui"].get("mod_view", "grid"), save=False)
         self.controllers.set_input_configs(self.controllers_override or input_configs_for(settings["game"]["executable"]))
@@ -537,6 +620,23 @@ class MainWindow(QMainWindow):
         self.ui.detailBody.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.hud_options_box = SettingsCard(); self.hud_options_box.setVisible(False)  # HUD Options' switches (show_mod)
         self.ui.detailInnerLayout.insertWidget(self.ui.detailInnerLayout.indexOf(self.ui.detailInfo) + 1, self.hud_options_box)
+        self._configure_profiles_page()
+
+    def _configure_profiles_page(self) -> None:
+        view = self.ui.profilesList
+        view.setItemDelegate(ProfileDelegate(view)); view.setMouseTracking(True); view.viewport().setAttribute(Qt.WA_Hover, True)
+        view.setUniformItemSizes(True); view.setVerticalScrollMode(QListView.ScrollPerPixel); view.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        view.currentItemChanged.connect(self._update_profile_buttons)
+        for button, name in ((self.ui.createProfileButton, "plus"), (self.ui.importProfileButton, "import"), (self.ui.renameProfileButton, "builder"),
+                             (self.ui.duplicateProfileButton, "copy"), (self.ui.exportProfileButton, "export"), (self.ui.deleteProfileButton, "trash")):
+            button.setIcon(icon(name, INK if name == "plus" else "#f8837d" if name == "trash" else "#f4f5f6", size=16)); button.setIconSize(QSize(16, 16))
+        self._update_profile_buttons()
+
+    def _update_profile_buttons(self, *_: object) -> None:
+        chosen = self._selected_profile()
+        for button in (self.ui.renameProfileButton, self.ui.duplicateProfileButton, self.ui.exportProfileButton): button.setEnabled(chosen is not None)
+        self.ui.deleteProfileButton.setEnabled(chosen not in (None, "default"))
+        self.ui.deleteProfileButton.setToolTip("The default profile cannot be deleted." if chosen == "default" else "")
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt)
         if obj is self.ui.modList and event.type() == QEvent.Resize:
@@ -654,7 +754,7 @@ class MainWindow(QMainWindow):
     def _info_table(rows: list[tuple[str, str]]) -> str:
         """Rows of (name, html) as a small two-column table (the details panel)."""
         if not rows: return ""
-        cells = "".join(f'<tr><td style="color:#98a2aa; padding:3px 14px 3px 0; white-space:nowrap">{html.escape(name)}</td>'
+        cells = "".join(f'<tr><td style="color:#a6b0b6; padding:3px 14px 3px 0; white-space:nowrap">{html.escape(name)}</td>'
                         f'<td style="padding:3px 0">{value}</td></tr>' for name, value in rows)
         return f'<table cellspacing="0" cellpadding="0">{cells}</table>'
 
@@ -671,7 +771,7 @@ class MainWindow(QMainWindow):
             self.ui.detailTitle.setText("HUD Options")
             self.ui.detailMeta.setText(f"Built into the game  ·  {len(grouped)} mods")
             self.ui.detailBody.setText(HUD_OPTIONS_SUMMARY)
-            keys = ", ".join(f"<span style='color:#ff8a32'>{html.escape(m.key)}</span>" for m in grouped)
+            keys = ", ".join(f"<span style='color:#ff8f33'>{html.escape(m.key)}</span>" for m in grouped)
             self.ui.detailInfo.setText(self._info_table([("Saved in", f"config.ini [mods] {keys}"),
                                                          ("In game", "Pause > Game Settings > Mods > HUD Options switches them too")]))
             self._show_hud_options(grouped)
@@ -685,9 +785,9 @@ class MainWindow(QMainWindow):
             self.ui.detailTitle.setText(self._builtin_name(mod))
             self.ui.detailMeta.setText(f"{blocked} (greyed out in the game too)" if blocked else "Built into the game")
             self.ui.detailBody.setText(self._builtin_summary(mod))
-            self.ui.detailInfo.setText(self._info_table([("Saved in", f"config.ini [mods] <span style='color:#ff8a32'>{html.escape(mod.key)}</span>"),
+            self.ui.detailInfo.setText(self._info_table([("Saved in", f"config.ini [mods] <span style='color:#ff8f33'>{html.escape(mod.key)}</span>"),
                                                          ("In game", "Pause > Game Settings > Mods switches it too")]))
-            self.ui.toggleModButton.setText("Disable" if on else "Enable"); self._set_primary(self.ui.toggleModButton, not on)
+            self.ui.toggleModButton.setText("Disable" if on else "Enable"); self._mark(self.ui.toggleModButton, "primary", not on)
             self.ui.toggleModButton.setEnabled(not blocked); self.ui.removeModButton.setEnabled(False); self.ui.removeModButton.setVisible(False)
             if mod.key in MOD_PAGE_SWITCHES: self._show_mod_page_switches(mod.key, *MOD_PAGE_SWITCHES[mod.key])
             self._open_mod_details(); return
@@ -715,25 +815,25 @@ class MainWindow(QMainWindow):
         if mod.tags: rows.append(("Tags", html.escape(", ".join(mod.tags))))
         if mod.dependencies: rows.append(("Needs", html.escape(", ".join(mod.dependencies))))
         if mod.conflicts: rows.append(("Conflicts with", html.escape(", ".join(mod.conflicts))))
-        if mod.website: rows.append(("Website", f'<a href="{html.escape(mod.website, quote=True)}" style="color:#ff8a32">{html.escape(mod.website)}</a>'))
+        if mod.website: rows.append(("Website", f'<a href="{html.escape(mod.website, quote=True)}" style="color:#ff8f33">{html.escape(mod.website)}</a>'))
         info = self._info_table(rows)
         if mod.type == COSMETICS_TYPE:  # each item: its name and the model it goes on (backend/cosmetics.py)
             listed = cosmetics.items_of(mod.extra, self.services.paths.mods / mod.id)
-            lines = "".join(f"<li>{html.escape(i.name)} <span style='color:#98a2aa'>· {html.escape(i.model_label)}, {html.escape(i.shading_label)}</span></li>" for i in listed[:12])
-            more = f"<li style='color:#98a2aa'>… and {len(listed) - 12} more</li>" if len(listed) > 12 else ""
-            info += (f"<p style='margin-top:10px; margin-bottom:2px; color:#98a2aa'>{len(listed)} item{'s' if len(listed) != 1 else ''}: in Edit Skater "
+            lines = "".join(f"<li>{html.escape(i.name)} <span style='color:#a6b0b6'>· {html.escape(i.model_label)}, {html.escape(i.shading_label)}</span></li>" for i in listed[:12])
+            more = f"<li style='color:#a6b0b6'>… and {len(listed) - 12} more</li>" if len(listed) > 12 else ""
+            info += (f"<p style='margin-top:10px; margin-bottom:2px; color:#a6b0b6'>{len(listed)} item{'s' if len(listed) != 1 else ''}: in Edit Skater "
                      f"(Merchandise) from the next launch</p><ul style='margin-left:-24px'>{lines}{more}</ul>")
         if mod.type == REPLAY_FX_TYPE:  # its presets and cameras (backend/replay_fx.py)
             presets, cameras = replay_fx_summary(mod.extra)
             for title, names in (("preset", presets), ("camera", cameras)):
                 if not names: continue
                 shown = "".join(f"<li>{html.escape(n)}</li>" for n in names[:12])
-                more = f"<li style='color:#98a2aa'>… and {len(names) - 12} more</li>" if len(names) > 12 else ""
-                info += (f"<p style='margin-top:10px; margin-bottom:2px; color:#98a2aa'>{len(names)} {title}{'s' if len(names) != 1 else ''}: in the "
+                more = f"<li style='color:#a6b0b6'>… and {len(names) - 12} more</li>" if len(names) > 12 else ""
+                info += (f"<p style='margin-top:10px; margin-bottom:2px; color:#a6b0b6'>{len(names)} {title}{'s' if len(names) != 1 else ''}: in the "
                          f"Replay Editor's {'FX' if title == 'preset' else 'Cameras'} tab from the next launch</p><ul style='margin-left:-24px'>{shown}{more}</ul>")
         self.ui.detailInfo.setText(info)
         enabled = self.selected_mod in self.services.profiles.get(self.services.settings.get("active_profile")).enabled_mods
-        self.ui.toggleModButton.setText("Disable" if enabled else "Enable"); self._set_primary(self.ui.toggleModButton, not enabled)
+        self.ui.toggleModButton.setText("Disable" if enabled else "Enable"); self._mark(self.ui.toggleModButton, "primary", not enabled)
         self.ui.toggleModButton.setEnabled(True); self.ui.removeModButton.setVisible(True); self.ui.removeModButton.setEnabled(True)
         self._open_mod_details()
 
@@ -783,15 +883,19 @@ class MainWindow(QMainWindow):
         self.ui.detailTitle.setText("Select a mod to inspect it")
         self.ui.detailMeta.setText(""); self.ui.detailInfo.setText(""); self.ui.detailThumb.set_picture(QPixmap())
         self.ui.detailBody.setText("SCE package details, dependencies and runtime capability appear here.")
-        self.ui.toggleModButton.setText("Enable / Disable"); self._set_primary(self.ui.toggleModButton, False)
+        self.ui.toggleModButton.setText("Enable / Disable"); self._mark(self.ui.toggleModButton, "primary", False)
         self.ui.toggleModButton.setEnabled(False); self.ui.removeModButton.setEnabled(False)
         self.ui.modDetails.setMaximumWidth(0)
 
     @staticmethod
-    def _set_primary(button: QPushButton, primary: bool) -> None:
-        """The orange look (main.qss [primary="true"])."""
-        if bool(button.property("primary")) != primary:
-            button.setProperty("primary", primary); button.style().unpolish(button); button.style().polish(button)
+    def _mark(widget: QWidget, name: str, on: bool) -> None:
+        """A look of its own from the stylesheet: [primary="true"] is the orange button, [bad="true"] and [warn="true"] a line's color."""
+        if bool(widget.property(name)) != on:
+            widget.setProperty(name, on); widget.style().unpolish(widget); widget.style().polish(widget)
+
+    def _sure(self, title: str, text: str) -> bool:
+        """Yes or No, for what cannot be undone with a click: Enter alone says No."""
+        return QMessageBox.question(self, title, text, QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes
 
     def close_mod_details(self) -> None:
         self.ui.modList.blockSignals(True)
@@ -1006,7 +1110,7 @@ class MainWindow(QMainWindow):
 
     def create_profile(self) -> None:
         name, ok = QInputDialog.getText(self, "Create profile", "Name")
-        if ok and name.strip(): self.services.profiles.create(name); self.refresh()
+        if ok and name.strip(): self._name_profile(lambda: self.services.profiles.create(name))
 
     def rename_profile(self) -> None:
         pid = self._selected_profile()
@@ -1018,11 +1122,15 @@ class MainWindow(QMainWindow):
         pid = self._selected_profile()
         if pid:
             name, ok = QInputDialog.getText(self, "Duplicate profile", "New name")
-            if ok and name: self.services.profiles.duplicate(pid, name); self.refresh()
+            if ok and name.strip(): self._name_profile(lambda: self.services.profiles.duplicate(pid, name))
+
+    def _name_profile(self, make: object) -> None:
+        try: make(); self.refresh()
+        except ValidationError as exc: QMessageBox.warning(self, "Cannot use this name", str(exc))
 
     def delete_profile(self) -> None:
         pid = self._selected_profile()
-        if pid and QMessageBox.question(self, "Delete profile", f"Delete {pid}?") == QMessageBox.Yes:
+        if pid and self._sure("Delete profile", f"Delete the profile {self.services.profiles.get(pid).name}?"):
             try: self.services.profiles.delete(pid); self.refresh()
             except ValidationError as exc: QMessageBox.warning(self, "Cannot delete", str(exc))
 
@@ -1039,8 +1147,8 @@ class MainWindow(QMainWindow):
             if path: self.services.profiles.export_profile(pid, Path(path))
 
     @staticmethod
-    def _installable(local: str) -> bool:  # an .sce / .zip package, or a mod folder (info.json inside)
-        return bool(local) and (local.lower().endswith((".sce", ".zip")) or (Path(local).is_dir() and (Path(local) / "info.json").is_file()))
+    def _installable(local: str) -> bool:  # an .sce / .zip package, an .s3map map pack, or a mod folder (info.json inside)
+        return bool(local) and (local.lower().endswith((".sce", ".zip", MAP_PACK)) or (Path(local).is_dir() and (Path(local) / "info.json").is_file()))
 
     def dragEnterEvent(self, event: object) -> None:
         if any(self._installable(url.toLocalFile()) for url in event.mimeData().urls()):
@@ -1052,7 +1160,11 @@ class MainWindow(QMainWindow):
 
     def dropEvent(self, event: object) -> None:
         self.drop_overlay.hide()
-        self._install_mods([Path(url.toLocalFile()) for url in event.mimeData().urls() if self._installable(url.toLocalFile())])
+        files = [Path(url.toLocalFile()) for url in event.mimeData().urls() if self._installable(url.toLocalFile())]
+        maps = [f for f in files if f.suffix.lower() == MAP_PACK]
+        self._install_mods([f for f in files if f not in maps])
+        if maps:  # (after the drop: Explorer waits for it to return, and a map that is there already is asked about)
+            self.navigate(self.CUSTOM_MAPS_PAGE); QTimer.singleShot(0, lambda: self.custom_maps.install(maps))
 
     def _restore_geometry(self) -> None:
         settings = self.services.settings.load()["ui"]
@@ -1060,6 +1172,8 @@ class MainWindow(QMainWindow):
             try: self.restoreGeometry(QByteArray.fromBase64(settings["geometry"].encode("ascii")))
             except Exception: pass
         screen = self.screen().availableGeometry()
+        if self.devicePixelRatioF() > 1:  # Windows' display scaling leaves a small screen less room than the window wants
+            self.content.setMinimumSize(self.content.minimumSize().boundedTo(screen.size())); self.resize(self.size().boundedTo(screen.size()))
         if not screen.intersects(self.frameGeometry()): self.move(screen.center() - self.rect().center())
         if settings.get("maximized"): self.showMaximized()
 
@@ -1071,18 +1185,25 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event); self._update_window_shape()
+        if hasattr(self, "_logo"): self._fit_logo()
         if hasattr(self, "_fit_timer"): self._fit_timer.start()
+        if hasattr(self, "_ready_timer"): self._ready_timer.start()
 
     def showEvent(self, event: QEvent) -> None:
         super().showEvent(event)
         if hasattr(self, "_fit_timer"): self._fit_ui_scale()  # before the first frame: no full-size flash
 
     # ------------------------------------------------------------------------------------------------ the Controllers page's scale
-    def _fit_ui_scale(self) -> None:
+    def _ready_controllers(self) -> None:
+        """The window is up, or has a new size: its one page that measures itself does so now, not when its tab is clicked."""
+        if self.ui.pages.currentIndex() != self.CONTROLLERS_PAGE:
+            self.controllers.fill_status(); self._fit_ui_scale(hidden=True)
+
+    def _fit_ui_scale(self, hidden: bool = False) -> None:
         """The largest scale (never above 1, gui/ui_scale.py) at which the Controllers page fits its area with every row of
         boxes on one line. Only that page scales (user, 2026-11-28: "remove the autoscale thing from every tab but the
-        controller config"); it is worked out while the page is in front."""
-        if not self.isVisible() or self.ui.pages.currentIndex() != self.CONTROLLERS_PAGE or self.ui.pages.width() <= 0 or self.ui.pages.height() <= 0:
+        controller config"); it is worked out while the page is in front, and once ahead (_ready_controllers)."""
+        if not self.isVisible() or (self.ui.pages.currentIndex() != self.CONTROLLERS_PAGE and not hidden) or self.ui.pages.width() <= 0 or self.ui.pages.height() <= 0:
             return
         # what the page needs at each scale does not depend on the window's size: kept until the page itself changes
         # (another handler's boxes, a longer device name), which a new look at the current scale shows

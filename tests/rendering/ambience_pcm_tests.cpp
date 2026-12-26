@@ -13,6 +13,21 @@ try {
     check(out[0]==1000.f/32768.f && out[1]==3000.f/32768.f && out[2]==2000.f/32768.f);
     check(out[3]==0.f && out[4]==4000.f/32768.f && out[5]==5000.f/32768.f);
     check(out[6]==6000.f/32768.f && out[12]==out[6]); // Intro once, tail loops.
+    { // ==== bed delay ==== a bed that is still being decoded: silent without what it needs, then from its first frame on as the whole one is
+        std::vector<std::vector<float>> planes(5,std::vector<float>(1000));
+        for(std::size_t c=0;c<5;++c) for(std::size_t f=0;f<1000;++f) planes[c][f]=static_cast<float>(f*5+c+1)/32768.f;
+        const auto part=[&](std::size_t from,std::size_t n){std::vector<std::span<float>> run;for(auto& p:planes)run.push_back(std::span(p).subspan(from,n));return run;};
+        const auto format=EaacPcm{5,48000,1000,true,100,{}};
+        auto whole=std::make_shared<AmbiencePcm>(AmbiencePcm::open(format)),streamed=std::make_shared<AmbiencePcm>(AmbiencePcm::open(format));
+        whole->append(part(0,1000),1000);
+        AmbiencePcmVoice a{std::shared_ptr<const AmbiencePcm>(whole)},b{std::shared_ptr<const AmbiencePcm>(streamed)};
+        std::array<float,kAmbienceSamples> x{},y{};
+        streamed->append(part(0,100),100);b.render(y,1.f,1.f,25000.f,1.f);check(y==x);
+        streamed->append(part(100,500),500);a.render(x,1.f,1.f,25000.f,1.f);b.render(y,1.f,1.f,25000.f,1.f);check(y==x && x[0]!=0.f);
+        streamed->append(part(600,400),400);
+        for(int i=0;i<12;++i) {x={};y={};a.render(x,1.f,1.f,25000.f,1.f);b.render(y,1.f,1.f,25000.f,1.f);check(y==x);} // over the loop point
+        auto cut=AmbiencePcm::open(format);cut.append(part(0,300),300);cut.finish();check(cut.frames()==300 && cut.has(1000));
+    }
     if(argc==5) {
         const auto root=std::filesystem::path(argv[1]);
         unsigned loaded=0;

@@ -114,6 +114,10 @@ unresolved base-XEX / TU3 identity and signature warning still applies). IDA: th
   photo (the scene without UI), B / Esc skips it, the game closes after the last. The skater is not drawn (his joint poses cleared,
   as for a plugin that has the player; `set_player_hidden` only hides the board), the Graphics Overhaul is off for the run (not
   saved), and the row's world, section and name are at the top left.
+- `SKATE3_LOCATION_PHOTOS_LIST=<file>` (2026-12-26): the same mode over a list of challenges instead of the rows (a line: challenge id,
+  game, type, name, tab separated; the site's list has 333). Each opens at its first round's start (`party_play::locations` with
+  `starts`, then Party Play's Skate 1 / Skate 2 / challenge pack rows; the Hall of Meat Spots of type 31 are online only and come from
+  the bank). A challenge with a `<id>.png` in the folder is left out, so a second start carries on. It waits for the world's final shaders.
 - tools/render_location_photos.py `--from-renders <folder>`: the whole 16:9 frame squeezed to 512 x 256 (Skate 3's own size; the
   panel stretches it back), JPEG quality 85, into assets/art/location_photos/<name>.jpg. tools/deck_viewer/CMakeLists.txt packs every
   .jpg there (GLOB CONFIGURE_DEPENDS: picked up by the next build; with MSBuild, by the build after the one that reconfigured).

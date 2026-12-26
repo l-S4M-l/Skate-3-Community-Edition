@@ -502,6 +502,7 @@ public:
     int vol_type() const { return state_ == kPlayer ? 6 : state_ == kChallenge ? 2 : state_ == kRace ? 1 : on_world_ ? 3 : 5; } // GetMusicVolType: player -> MusicPlayer, 8 -> Contest, 6 -> Race, DJ 3
     // SFXObj_Music in5: music really playing (mEnableMusic and a PATH node).
     bool playing() const { return song_id_ && !paused_ && node_ >= 0; }
+    bool heard() const { return playing() && last_gain_ > 0.f; } // (not muted by its slider, the Media Controls mod or a fade)
     // The song that started since the last call (the chyron / Music Player refresh).
     std::optional<std::uint32_t> take_song_started() { return std::exchange(started_, std::nullopt); }
     bool player_state() const { return state_ == kPlayer; }

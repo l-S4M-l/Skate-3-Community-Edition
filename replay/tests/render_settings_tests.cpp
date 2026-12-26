@@ -40,8 +40,20 @@ int main() {
     expect(c.quality == 100, "quality stops at 100");
     for (int i = 0; i < 20; ++i) row("Quality").change(-1);
     expect(c.quality == 10, "quality stops at 10");
-    row("HUD").change(1);
-    expect(!c.hud && row("HUD").text() == "Off", "HUD off");
+    expect(row("Show").text() == "Everything", "everything by default");
+    row("Show").change(1);
+    expect(c.show == demo::RenderShow::no_hud && row("Show").text() == "No HUD" && !demo::one_layer(c.show), "right: no HUD, no masks");
+    const auto& where = row("Videos go to the videos folder beside skate 3.exe");
+    expect(where.shown_title() == where.title, "the folder is told");
+    for (const char* name : {"World Only", "Skater Only", "HUD Only"}) {
+        row("Show").change(1);
+        expect(row("Show").text() == name && demo::one_layer(c.show) && where.shown_title().find("mask") != std::string::npos, std::string(name) + " tells of the masks");
+    }
+    row("Show").change(1);
+    expect(c.show == demo::RenderShow::everything, "past the last: everything");
+    row("Show").change(-1);
+    expect(c.show == demo::RenderShow::hud, "left from the first: HUD only");
+    row("Show").change(1);
     row("Sound").change(-1);
     expect(!c.sound && row("Sound").text() == "Off", "sound off");
     expect(row("File Name").typed && !row("File Name").activate && row("File Name").max_length == 64, "the file name is typed");
@@ -57,6 +69,20 @@ int main() {
     std::set<std::string> taken{"videos/my kickflip line.mp4", "videos/my kickflip line (2).mp4"};
     const auto exists = [&](const std::filesystem::path& p) { return taken.contains(p.generic_string()); };
     expect(demo::video_path("videos", c, "University-20261124", exists).generic_string() == "videos/my kickflip line (3).mp4", "a taken name gets a number");
+    // ==== render layers ==== the layer's own name, its masks beside it, none of the three over an existing file
+    c.show = demo::RenderShow::world;
+    auto world = demo::video_path("videos", c, "", exists);
+    expect(world.generic_string() == "videos/my kickflip line world.mp4", "world only: " + world.generic_string());
+    expect(demo::mask_path(world, c.show, "skater").generic_string() == "videos/my kickflip line skater mask.mp4", "the skater's mask");
+    expect(demo::mask_path(world, c.show, "hud").generic_string() == "videos/my kickflip line hud mask.mp4", "the HUD's mask");
+    for (const char* made : {"videos/my kickflip line world.mp4", "videos/my kickflip line skater mask.mp4", "videos/my kickflip line hud mask.mp4"}) {
+        taken = {made};
+        world = demo::video_path("videos", c, "", exists);
+        expect(world.generic_string() == "videos/my kickflip line (2) world.mp4" &&
+               demo::mask_path(world, c.show, "hud").generic_string() == "videos/my kickflip line (2) hud mask.mp4", std::string("not over ") + made);
+    }
+    expect(demo::mask_path("out/clip.mp4", demo::RenderShow::skater, "skater").generic_string() == "out/clip skater mask.mp4", "a name of the player's own keeps all of it");
+    c.show = demo::RenderShow::everything;
     c.name.clear();
     expect(demo::video_path("videos", c, "University-20261124-1500", exists).generic_string() == "videos/University-20261124-1500.mp4", "no name: the demo's");
     std::printf(failures ? "demo render settings tests FAILED\n" : "demo render settings tests passed\n");

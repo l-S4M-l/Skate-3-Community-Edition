@@ -13,7 +13,7 @@ namespace party_play {
 template <class Setting>
 std::vector<std::string> demo_party_flags(const Setting& setting) {
     std::vector<std::string> out;
-    for (const char* key : {"countdown", "press_a"})
+    for (const char* key : {"cutscenes", "countdown", "press_a", "barrier_break"})
         if (const std::string* v = setting(std::string("party_") + key)) out.push_back(std::string(key) + "=" + *v);
     for (const char* key : {"ready_1up", "ready_1up_reset"}) {
         const std::string* v = setting(std::string("party_") + key);

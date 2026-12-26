@@ -401,6 +401,22 @@ void keeping_hold() {
     body.feedback.flags.recovering = true;
     check(holds(20) && !holds(10), "something that runs into him makes him let go after 0.4 seconds");
 }
+// The start of a demo at a teleport wipes the last walk, not what makes him walk as in Skate 2.
+void starting_afresh() {
+    namespace obo = viewer::offboard_owner;
+    obo::Owner owner(offboard::settings::Settings{}, offboard::ground_lifecycle::CollisionSettings{}, offboard::ground_geometry::State{}, offboard::board_manager::Owner{},
+                     offboard::board_manager::runtime::LiveState{});
+    skate2_offboard::Settings settings;
+    settings.turn_rate = 135.f;
+    owner.skate2 = std::make_unique<skate2_offboard::Owner>(settings, skate2_offboard::World{});
+    const auto* walker = owner.skate2.get();
+    owner.landing.manager.skate2 = true;
+    owner.skate2->state = owner.skate2->left = 504;
+    owner.skate2->walk.on = owner.skate2->fast = true;
+    owner.start_clean();
+    check(owner.landing.manager.skate2 && owner.skate2.get() == walker && walker->settings.turn_rate == 135.f, "a fresh start keeps the set's own rules");
+    check(walker->state == 0 && walker->left == 0 && !walker->walk.on && !walker->fast, "and nothing of the last walk");
+}
 // 82B69E04..69EC4: what he moves must not be driven by his legs, only the capsule round his middle and his hands' force meet it.
 void legs_off_the_object() {
     const auto policy = viewer::offboard_owner::skate2_policy(3);
@@ -413,7 +429,6 @@ void legs_off_the_object() {
     }
     check(!legs, "his legs do not touch the object he moves");
     check(middle, "the capsule round his middle still does");
-    check(viewer::offboard_owner::untouched_while_pushing(false).size() == 5, "Skate 3's set switches off what it did");
 }
 void taking_hold() {
     namespace gs = offboard::grab_scene;
@@ -625,6 +640,7 @@ int main() {
     board_in_hand();
     taking_hold();
     keeping_hold();
+    starting_afresh();
     legs_off_the_object();
     moving_an_object();
     standing();

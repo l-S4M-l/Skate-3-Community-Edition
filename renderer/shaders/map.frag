@@ -241,7 +241,8 @@ layout(location = 0) out vec4 out_colour;
 
 #define s3_lit_view (s3_slim != 0u || pc.mode.x == VIEW_LIT)
 const uint VIEW_LIT = 0u, VIEW_ALBEDO = 1u, VIEW_LIGHTMAP = 2u, VIEW_MATERIAL = 3u, VIEW_DECAL = 4u,
-           VIEW_DISTANCE = 5u; // ==== baked reflections ==== the bake's own view (render/reflection_probes.hpp)
+           VIEW_DISTANCE = 5u, // ==== baked reflections ==== the bake's own view (render/reflection_probes.hpp)
+           VIEW_BLACK = 6u, VIEW_WHITE = 7u; // ==== render layers ==== one flat colour, the surface's own cut-out and alpha
 // ==== performance ==== (research/PERFORMANCE.md section 17) the alpha pre-pass decided this draw's coverage (vk_renderer.cpp
 // draw_world_opaque: depth EQUAL, push mode.y bit 31; the map shaders read nothing else of mode.y)
 #define s3_alpha_by_prepass ((pc.mode.y & 0x80000000u) != 0u)
@@ -361,10 +362,20 @@ vec4 s3_host_diffuse_tint = vec4(1.0);
 // main() sets the charts and their UV footprint (taken outside the program's branches) before the program runs; 0 = none.
 uint s3_host_tattoos = 0u, s3_host_tattoo_colours = 0u;
 vec2 s3_host_tattoo_dx = vec2(0.0), s3_host_tattoo_dy = vec2(0.0);
+// ==== several graphics ==== (HOST, user 2026-12-26: "put multi logo on everything like you can with tatoos") a top's, a deck's and a hat's
+// programs lay the graphic over the item: there the chart is the other graphics, premultiplied, and the part's own lies over them (bank word
+// 13 bit 1). s3_host_own_cover: how much the own one hides of their colours (main())
+bool s3_host_cloth_graphics = false;
+float s3_host_own_cover = 0.0;
 vec4 s3_with_tattoos(vec4 decal){
     if(s3_host_tattoos==0u)return decal;
-    const vec3 other=textureGrad(sampler2D(textures[nonuniformEXT(s3_host_tattoos)],samplers[0]),native_uv2,s3_host_tattoo_dx,s3_host_tattoo_dy).rgb;
-    return vec4(mix(vec3(1.0),decal.rgb,decal.a)*other,1.0);
+    const vec4 other=textureGrad(sampler2D(textures[nonuniformEXT(s3_host_tattoos)],samplers[0]),native_uv2,s3_host_tattoo_dx,s3_host_tattoo_dy);
+    if(s3_host_cloth_graphics){
+        s3_host_own_cover=decal.a;
+        const vec4 both=vec4(decal.rgb*decal.a,decal.a)+other*(1.0-decal.a);
+        return vec4(both.rgb/max(both.a,1e-4),both.a);
+    }
+    return vec4(mix(vec3(1.0),decal.rgb,decal.a)*other.rgb,1.0);
 }
 // ==== picture edges ==== (HOST, user 2026-12-10: the player's picture "fucked up" across a shirt on shallow viewing angles, and a
 // cross over the whole back when made small) main() clamps the zone's stamp coordinate, so outside the stamp the sheet's edge texels
@@ -2790,7 +2801,7 @@ void main() {
             const vec2 edge=0.5/vec2(textureSize(sampler2D(textures[nonuniformEXT(s3_native_texture(m3.w,4))],samplers[0]),0));
             inputs[0].zw=clamp(mapped,edge,1.0-edge);
             // ==== picture edges ==== a player's picture is clear outside its square at every mip (s3_stamp_texel above)
-            s3_host_stamp_outside=s3_native_word(m3.w,13)==1u&&(any(lessThan(mapped,vec2(0.0)))||any(greaterThan(mapped,vec2(1.0))));
+            s3_host_stamp_outside=(s3_native_word(m3.w,13)&1u)!=0u&&(any(lessThan(mapped,vec2(0.0)))||any(greaterThan(mapped,vec2(1.0))));
         }
         // HOST mod: the Graphics Overhaul's sun (the HDRI's) in place of the bank's authored one (s3_native_constant). ==== skate 2
         // world ==== also Skate 2's own sun (host_sun.w = 1, FrameParams::world_sun): the banks were built with University's.
@@ -2803,6 +2814,7 @@ void main() {
           s3_host_diffuse_tint=whole_tint.a>0.5?vec4(whole_tint.rgb,1.0):vec4(1.0); }
         s3_host_tattoos=s3_native_texture(m3.w,15);s3_host_tattoo_colours=s3_native_texture(m3.w,19); // ==== tattoos ==== the others' charts
         s3_host_tattoo_dx=dFdx(native_uv2);s3_host_tattoo_dy=dFdy(native_uv2);
+        s3_host_cloth_graphics=(s3_native_word(m3.w,13)&2u)!=0u; // ==== several graphics ====
         s3_uv_dx=dFdx(inputs[0]);s3_uv_dy=dFdy(inputs[0]);
         // ==== face / hand tattoos ==== the ink goes into the diffuse's tint (every program squares its diffuse: the square root)
         if(s3_native_word(m3.w,26)!=0u){
@@ -2832,7 +2844,7 @@ void main() {
             const vec4 ink=textureGrad(sampler2D(textures[nonuniformEXT(s3_host_tattoo_colours)],samplers[0]),native_uv2,s3_host_tattoo_dx,s3_host_tattoo_dy);
             const float ink_peak=max(ink.r,max(ink.g,ink.b));
             const float brightness=clamp(max(result.r,max(result.g,result.b)),0.0,1.0);
-            if(ink_peak>0.0)result.rgb=mix(result.rgb,(ink.rgb/ink_peak)*brightness,ink.a);
+            if(ink_peak>0.0)result.rgb=mix(result.rgb,(ink.rgb/ink_peak)*brightness,ink.a*(1.0-s3_host_own_cover));
         }
         if(s3_native_word(m3.w,27)!=0u){ // ==== face / hand tattoos ==== the player's pictures among them, the same way
             const vec4 ink=s3_skin_ink(m3.w,27,vec4(0.0));
@@ -2840,7 +2852,7 @@ void main() {
             const float brightness=clamp(max(result.r,max(result.g,result.b)),0.0,1.0);
             if(ink_peak>0.0)result.rgb=mix(result.rgb,(ink.rgb/ink_peak)*brightness,ink.a);
         }
-        if(stamp_zone!=0u&&stamp_zone<=5u&&s3_native_word(m3.w,13)==1u&&!s3_host_stamp_outside){
+        if(stamp_zone!=0u&&stamp_zone<=5u&&(s3_native_word(m3.w,13)&1u)!=0u&&!s3_host_stamp_outside){
             // Native lighting can clip the decal's channels independently. Keep
             // its visible brightness and restore the imported RGB proportions.
             const vec4 ink=textureGrad(sampler2D(textures[nonuniformEXT(s3_native_texture(m3.w,4))],samplers[0]),inputs[0].zw,s3_uv_dx.zw,s3_uv_dy.zw);
@@ -3792,6 +3804,7 @@ void main() {
     // (Skate 1's and Skate 2's sky domes are marked FLAG_SKATE2_SKY, not Skate 3's sky bit)
     if (pc.mode.x == VIEW_DISTANCE)
         colour = vec3(sky_pixel || (m2.w & FLAG_SKATE2_SKY) != 0u ? 0.0 : 8.0 / (8.0 + length(world_position - pc.camera_position.xyz)));
+    if (pc.mode.x >= VIEW_BLACK) colour = vec3(pc.mode.x == VIEW_WHITE ? 1.0 : 0.0);
     // ==== hdr ==== an HDR screen shows the 8-bit scene's steps as bands: noise of one step hides them (z: 0 with HDR off)
     if (s3_frame.host_exposure.z != 0.0) colour += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * s3_frame.host_exposure.z;
     out_colour = vec4(min(colour, vec3(1.0)), alpha);

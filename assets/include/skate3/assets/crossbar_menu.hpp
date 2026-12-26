@@ -19,6 +19,7 @@ namespace skate3::assets {
 struct CrossbarItem {
     std::string name, label, icon, help;
     std::int32_t sub_option_kind{-1};
+    bool disabled = false; // HOST: ==== settings tabs ==== drawn greyed out (a setting that does nothing now)
 };
 struct CrossbarCategory { std::string name, label, icon; };
 struct CrossbarTab { std::string category; std::vector<std::string> items; };
@@ -216,6 +217,15 @@ public:
     std::optional<AptTextureBinding> challenge_options_icon; // ==== online ==== the host's Challenge Options row (ce_challenge_options_icon.hpp)
     std::optional<AptTextureBinding> pbs_icon; // ==== PB Leaderboard ==== the PBs row (ce_pbs_icon.hpp)
     std::optional<AptTextureBinding> tournament_icon; // ==== tournament ==== (ce_tournament_icon.hpp)
+    // ==== settings tabs ==== HOST: a second crossbar with the host's own tabs (settings_tabs.hpp): the rows' icons by item name, the tabs' in
+    // order, and a value for each row in the sub-option column (menu_picker's labels), its left edge `x` units along the movie.
+    struct TabIcon { AptTextureBinding selected, unselected; };
+    std::map<std::string, AptTextureBinding, std::less<>> row_icons;
+    std::vector<TabIcon> tab_icons;
+    void set_row_values(std::vector<std::u16string> values, float x);
+    // The model's selection was changed by the host (move_menu / move_option): show it, with the movie's animations, no cue. False until ready.
+    bool show_selection(bool menu_changed);
+    void refresh_row_states(); // CrossbarItem::disabled changed on a row in view
     ~CrossbarScreen() override;
 
     // FE state 7 entered/left: OpenScreen + ActivateDimmer(true) / CloseScreen + ActivateDimmer(false).
@@ -282,6 +292,8 @@ private:
     Clock screen_clock_, dimmer_clock_, blur_clock_;
     FeBlur blur_;
     bool closing_ = false, destroy_pending_ = false, dimmer_enabled_ = false;
+    std::optional<std::vector<std::u16string>> row_values_; // ==== settings tabs ====
+    float row_values_x_ = 0.f;
     std::vector<std::string> sounds_, events_;
 };
 

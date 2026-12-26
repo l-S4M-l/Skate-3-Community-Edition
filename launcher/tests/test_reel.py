@@ -182,3 +182,40 @@ def test_the_page_lists_marks_demos_and_deletes_after_asking(qtbot, folder, tmp_
     assert "Not renamed" in page.status.text()
     page.rename_to(page._selected(), "Best Line")
     assert page._selected().name == "Best Line" and (tmp_path / "game" / "gamedata" / "replay-edits" / "Best Line.s3replay").exists()
+
+
+def test_the_page_filters_by_pbs_map_challenge_and_search_in_both_views(qtbot, tmp_path: Path) -> None:
+    from gui.reel_page import ReelPage
+    exe = tmp_path / "game" / "skate 3.exe"; write(exe, b"MZ", 0)
+    demos = exe.parent / "gamedata" / "demos"
+    def demo(name: str, world: str, spot: str, age: int) -> None:
+        line = f"set spot online|id|Session Spot|{spot}|\n" if spot else ""
+        write(demos / name, demo_text(world).replace(b"map ", line.encode() + b"map ", 1), age)
+    demo("line.s3demo", "University.skate", "", 1)
+    demo("PBs/Megapark PB 10.s3demo", "University.skate", "Megapark", 2)
+    demo("PBs/The Ditch PB 20.s3demo", "University.skate", "The Ditch", 3)
+    demo("PBs/Bus Stop PB 30.s3demo", "DownTown.skate", "Bus Stop", 4)
+    saved: list[str] = []
+    page = ReelPage(lambda: str(exe), tmp_path / "work", "grid", saved.append); qtbot.addWidget(page); page.refresh()
+
+    def shown() -> list[str]:
+        rows = [e.name for i, e in enumerate(page.items) if not page.grid.item(i).isHidden()]
+        assert rows == [e.name for i, e in enumerate(page.items) if not page.list.topLevelItem(i).isHidden()]
+        return rows
+
+    def names(box) -> list[str]:
+        return [box.itemText(i) for i in range(box.count())]
+
+    assert page.view is page.grid and len(shown()) == 4 and page.challenge_box.isHidden() and names(page.map_box) == ["All maps", "DownTown", "University"]
+    page.pbs_button.click()
+    assert len(shown()) == 3 and not page.challenge_box.isHidden() and names(page.challenge_box) == ["All challenges", "Bus Stop", "Megapark", "The Ditch"]
+    page.map_box.setCurrentText("University")
+    assert names(page.challenge_box) == ["All challenges", "Megapark", "The Ditch"]
+    page.challenge_box.setCurrentText("The Ditch"); assert shown() == ["The Ditch PB 20"]
+    page.map_box.setCurrentText("DownTown"); assert shown() == ["Bus Stop PB 30"]  # (no such challenge there: all of them again)
+    page.map_box.setCurrentIndex(0); page.all_button.click(); page.search.setText("park mega"); assert shown() == ["Megapark PB 10"]
+    page.grid.item(1).setSelected(True); assert page._selected().name == "Megapark PB 10"
+    page.list_button.click()
+    assert saved == ["list"] and page.view is page.list and page._selected().name == "Megapark PB 10"  # the pick stays
+    page.search.setText("nothing like it")
+    assert shown() == [] and page._selected() is None and not page.none.isHidden() and not page.delete_button.isEnabled()

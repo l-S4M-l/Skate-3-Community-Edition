@@ -160,6 +160,10 @@ std::array<double, 6> cas_stamp_map(const CasStamp&);
 //      tattoo's lerp(1, rgb, a), opaque, white where none is. map.frag's i_decal fetch (s3_decal_grad) multiplies the zone's own by it.
 // colour: the player's own pictures among them (local_png) over one another, straight alpha: map.frag lays their colours over the lit
 //      result at its brightness, as it does for the zone's own picture (bank word 13). Empty without such a picture.
+// ==== several graphics ==== (HOST, user 2026-12-26: "put multi logo on everything like you can with tatoos") the other graphics of a top, a
+// deck or a hat (zones 0 / 3 / 4) go on the same chart. Their programs lay a graphic over the item (lerp(base, decal.rgb, decal.a)), so
+// there `ink` is the graphics over one another, premultiplied with alpha; bank word 13's bit 1 tells map.frag (native_bank_cloth_graphics).
+inline constexpr std::uint32_t native_bank_cloth_graphics = 2;
 struct CasTattooChart { SkateTexture ink, colour; };
 CasTattooChart cas_tattoo_chart(std::span<const CasStamp> tattoos);
 // ==== tattoos ==== native bank words 15 / 19: the part's tattoo ink / colour chart (material map kinds 16 / 17), 0 for none
@@ -187,7 +191,7 @@ struct CasPartMaterialInput {
     std::optional<CasStamp> stamp;
     // ==== face hair ==== (HOST, face_hair.hpp) cac_face's i_decal: laid over the tinted diffuse by its alpha, in linear RGB (i_params.z on)
     std::optional<SkateTexture> face_overlay;
-    std::vector<CasStamp> tattoos; // ==== tattoos ==== (HOST) the part's other tattoos: its tattoo chart (cas_tattoo_chart, map kind 16)
+    std::vector<CasStamp> tattoos; // ==== tattoos ==== (HOST) the part's other tattoos or graphics: its chart (cas_tattoo_chart, map kind 16)
     // ==== face / hand tattoos ==== (HOST) the ones on this part and its mesh to paint them on (cas_ink_surface; both or nothing is drawn),
     // and how much hair the diffuse has painted into it (FaceHairBuilder::apply's `painted`: no ink there)
     std::vector<CasSkinInk> skin_ink;

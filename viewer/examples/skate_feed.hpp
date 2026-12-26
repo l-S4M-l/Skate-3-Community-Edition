@@ -6,7 +6,8 @@
 //
 //   feed_lines       the release text (GitHub Markdown, anybody's characters) as headings, bullets and plain lines
 //   SkateFeedPage    those lines wrapped and drawn, with the scroll
-//   SkateFeedScreen  the retail movie with the page over it; up / down two lines, LB / RB a page, B back to the row
+//   WebPageScreen    the retail movie with a page over it
+//   SkateFeedScreen  that with this page; up / down two lines, LB / RB a page, B back to the row
 #include "chat_box.hpp" // ChatBox::wrap; CeListKit and PbOverlay::draw_button (pb_overlay.hpp)
 
 #include "skate3/assets/retail_screen.hpp"
@@ -294,12 +295,12 @@ private:
     int scroll_ = 0, last_ = 0, shown_ = 0;
 };
 
-class SkateFeedScreen final : public assets::RetailScreen {
+// The retail web page's frame (main/webkit) with a page of ours over it: skate.Feed's, and the Leaderboards' (records_page.hpp).
+class WebPageScreen : public assets::RetailScreen {
 public:
-    explicit SkateFeedScreen(std::shared_ptr<const assets::AptMovieContext> movie) : RetailScreen(std::move(movie), "SkateFeed", {}) {
+    WebPageScreen(std::shared_ptr<const assets::AptMovieContext> movie, std::string row, bool feed) : RetailScreen(std::move(movie), std::move(row), {}), feed_(feed) {
         waits_for_intro_ = false;
     }
-    SkateFeedPage page;
     std::function<void(std::vector<render::UiVertex>&, std::vector<render::UiBatch>&)> paint; // the host: the page over the movie
     assets::AptValue global(std::string_view name) override { // _global.FEWebkitScreenMode_* (TU3 table 0x8302675C, value = index)
         static constexpr std::array<std::string_view, 4> modes{"Loading", "LoadingDone", "HideSides", "ShowSides"};
@@ -328,9 +329,27 @@ public:
 
 protected:
     void on_open() override {
-        page.top();
         queue_state(1); // FEWebkitScreenMode_LoadingDone: the frame's loading art goes
         queue_state(3); // FEWebkitScreenMode_ShowSides
+    }
+    std::optional<assets::AptValue> native(std::string_view object, std::string_view method, std::span<const assets::AptValue> args) override {
+        if (object == "Game" && method == "Webkit_IsSkateFeed") return assets::AptValue::of(feed_);
+        return RetailScreen::native(object, method, args);
+    }
+
+private:
+    bool feed_;
+};
+
+class SkateFeedScreen final : public WebPageScreen {
+public:
+    explicit SkateFeedScreen(std::shared_ptr<const assets::AptMovieContext> movie) : WebPageScreen(std::move(movie), "SkateFeed", true) {}
+    SkateFeedPage page;
+
+protected:
+    void on_open() override {
+        page.top();
+        WebPageScreen::on_open();
     }
     bool on_input(assets::FeInput in) override {
         using assets::FeInput;
@@ -341,10 +360,6 @@ protected:
         if (in == FeInput::tab_previous) nav(page.page(-1), "FE_SOUND_CORE_NAV_UP");
         if (in == FeInput::tab_next) nav(page.page(1), "FE_SOUND_CORE_NAV_DOWN");
         return false;
-    }
-    std::optional<assets::AptValue> native(std::string_view object, std::string_view method, std::span<const assets::AptValue> args) override {
-        if (object == "Game" && method == "Webkit_IsSkateFeed") return assets::AptValue::of(true);
-        return RetailScreen::native(object, method, args);
     }
 };
 

@@ -50,6 +50,7 @@ the addresses and the code are what count here.
   occlusionPass, vp6, and the 2D / post effects.
 - **Hair** (cac_hair, cac_hair_ropa, defaulthair, defaulthair_ropa): pass 0 **CCW**, pass 1 **CW**, pass 2 **CW** (pass 2 has its
   own depth/blend states, 8307DDAC/8307DEA4).
+- Depth writes and alpha tests of the see-through world effects: research/SHADER_LEAN.md "The car's wheels".
 - **`shadow` technique** (the CSM caster loop 827FC8E8 switches every caster to it, then back): **CCW** for every character effect,
   hair, dynamicobject, vehicle(s), defaultlivingworld, livingworld_stamp, videoscreen; none for alphatestdynamicobject /
   environmentparkalphatest.

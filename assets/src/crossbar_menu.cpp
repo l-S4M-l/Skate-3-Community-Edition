@@ -805,6 +805,7 @@ std::u16string CrossbarMenuModel::option_name(int option, int menu) const {
     // as the subtext") HOST: the Options tab's SignIn row (TU3's Sign in / Sign out of EA Nation: picking anything online signs in)
     // is Check for Updates; its subtext is the version (option_helper_description)
     if (item->name == "SignIn") return localize("##Check for Updates");
+    if (item->name == "OnlineTeam") return localize("##Join By Code"); // ==== lobby codes ==== (user 2026-12-26: "repurpose online team join by code")
     return localize(item->label);
 }
 const CrossbarItem* CrossbarMenuModel::option_item(int option, int menu) const {
@@ -821,7 +822,7 @@ bool CrossbarMenuModel::item_enabled(int option, int menu) const {
     const auto& name = r[static_cast<std::size_t>(option)]->name;
     if (park && (name == "SkateReel" || name == "SkateWith")) return false;
     if (!mode_->variants.empty()) return online_row_enabled(name); // ==== online ====
-    return true;
+    return !r[static_cast<std::size_t>(option)]->disabled;
 }
 int CrossbarMenuModel::current_option_index() const { return option_.empty() ? 0 : option_[static_cast<std::size_t>(menu_)]; }
 const CrossbarItem* CrossbarMenuModel::current_item() const {
@@ -841,18 +842,20 @@ std::u16string CrossbarMenuModel::option_helper_description() const { // 0x8261E
                                                                 : "##Lets players skate with their own physics settings (Realistic Mod) instead of stock physics");
             if (sub_option_ == facts.online_tournament_row()) // ==== tournament ====
                 return localize("##A double elimination bracket for up to 32 players, one against one, a match at a time");
-            return localize("##Friends join with this code: Online Challenge Map, Sessions. A copies it");
+            return localize("##Friends join with this code: Join By Code in their pause menu. A copies it");
         }
         if (kind >= 0 && static_cast<std::size_t>(kind) < tables_->sub_option_helpers.size() && sub_option_ >= 0 && sub_option_ < 6)
             return localize(tables_->sub_option_helpers[static_cast<std::size_t>(kind)][static_cast<std::size_t>(sub_option_)]);
         return {};
     }
     if (item && item->name == "SignIn" && !facts.version_text.empty()) return localize("##" + facts.version_text); // ==== update check ====
+    if (item && item->name == "OnlineTeam") return localize("##Type a friend's six digit lobby code to join their game"); // ==== lobby codes ====
+    if (item && item->name == "Leaderboards") return localize("##The best scores on every spot, from SKATE.RECORDS"); // ==== Leaderboards ==== (records_page.hpp)
     return item ? localize(item->help) : std::u16string();
 }
 int CrossbarMenuModel::sub_option_kind() const {
     const auto* item = current_item();
-    return item ? item->sub_option_kind : -1;
+    return item && item->name != "OnlineTeam" ? item->sub_option_kind : -1; // (==== lobby codes ==== the row asks for a code: no team list)
 }
 int CrossbarMenuModel::num_sub_options() const { // GetNumSubOptions 0x8261DB48: the kind's non-null labels
     const int kind = sub_option_kind();
@@ -1061,7 +1064,7 @@ struct CrossbarScreen::CoreMenu final : NativeClass {
         // mSubColumn (menu_picker) is hidden until a sub-option list opens: GetMaxSubOptions() = 6, SetItemOffset(30),
         // SetNumOptions(6 - NULL_ITEM).
         if (auto* column = at("mColumnAnim.mSubColumn")) column->set_visible(false);
-        picker_allocate(max_sub_options - null_item);
+        picker_allocate(owner.row_values_ ? max_subcats : max_sub_options - null_item);
         progression();
         register_screen();
     }
@@ -1133,6 +1136,7 @@ struct CrossbarScreen::CoreMenu final : NativeClass {
         default: break;
         }
         update_helper_text();
+        show_tab_icons();
     }
 
     void initialize_menu() { // InitializeMenu 0xc42f
@@ -1177,12 +1181,15 @@ struct CrossbarScreen::CoreMenu final : NativeClass {
             if (i >= options) { row->set_visible(false); continue; }
             row->set_visible(true);
             auto* text = highlight(row->child("mText"));
-            if (!model.item_enabled(i, category)) { row->goto_label("disabled", true); if (text) text->set_state("disabled"); }
+            row_dim[static_cast<std::size_t>(i)] = model.item_enabled(i, category) ? 0 : 1; // ==== settings tabs ====
+            // (a settings row keeps its plain tile: the movie's "disabled" one is brighter than the rows that work)
+            if (!model.item_enabled(i, category)) { row->goto_label(owner.row_values_ ? "stopunselected" : "disabled", !owner.row_values_); if (text) text->set_state("disabled"); }
             else if (i == option_index) { row->goto_label("selected", true); if (text) text->set_state("selected"); }
             else { row->goto_label("stopunselected", false); if (text) text->set_state("unselected"); }
             if (text) text->set_title(model.option_name(i, category));
             if (auto* icon = row->child("mIcon")) {
                 const auto* item = model.option_item(i, category);
+                if (const auto own = owner.row_icons.find(item->name); own != owner.row_icons.end()) { icon->goto_label(item->icon, true); icon->image_override = own->second; continue; } // ==== settings tabs ====
                 // The Mods tile uses the Game Settings frame's bounds and the row's own themed backing.
                 icon->goto_label(item->icon, true);
                 icon->image_override = item->name == "Mods" ? owner.mods_icon : item->name == "ChallengeOptions" ? owner.challenge_options_icon
@@ -1193,6 +1200,59 @@ struct CrossbarScreen::CoreMenu final : NativeClass {
         if (auto* column = at("mColumnAnim.mColumn"))
             if (auto* c = cat(category)) column->set_x(c->x());
         position_column();
+    }
+
+    // ==== settings tabs ==== HOST: the rows' values as labels of the sub-option column, each on its row's line and in its row's state; a label is
+    // touched only when it changed (its "selected" plays the glow in).
+    std::array<std::u16string, max_subcats> value_shown{};
+    std::array<std::string, max_subcats> value_state{};
+    std::array<int, max_subcats> row_dim{}; // refresh_states: what each row was drawn as (1: greyed out)
+    void place_values() {
+        if (!owner.row_values_) return;
+        auto* column = at("mColumnAnim.mSubColumn");
+        const auto* main_column = at("mColumnAnim.mColumn");
+        auto* group = picker_group();
+        if (!column || !main_column || !group) return;
+        column->set_visible(true);
+        column->set_x(owner.row_values_x_);
+        column->set_y(main_column->y() - 22.f); // the sub-options sit that much lower than the rows they belong to
+        const auto& values = *owner.row_values_;
+        for (int i = 0; i < picker_clips; ++i) {
+            const auto k = static_cast<std::size_t>(i);
+            const auto index = std::to_string(i);
+            auto* item = group->child("Item" + index);
+            const auto* row = sub(i);
+            if (!item || !row) continue;
+            for (const char* other : {"Header", "Check"}) if (auto* clip = group->child(other + index)) clip->set_visible(false);
+            const bool used = k < values.size() && i < model.num_options(menu_index);
+            item->set_visible(used);
+            if (!used) { value_state[k].clear(); continue; }
+            item->set_x(0.f);
+            item->set_y(row->y());
+            auto* text = highlight(item->child("mText"));
+            if (!text) continue;
+            const std::string look = !model.item_enabled(i, menu_index) ? "disabled" : i == option_index ? "selected" : "unselected";
+            if (value_shown[k] != values[k] || value_state[k].empty()) text->set_title(value_shown[k] = values[k]);
+            if (value_state[k] != look) text->set_state(value_state[k] = look);
+        }
+    }
+    void refresh_states() { // rows greyed out, or back, while they are in view (not the lit one: set_index has it)
+        for (int i = 0; i < max_subcats && i < model.num_options(menu_index); ++i) {
+            const int dim = model.item_enabled(i, menu_index) ? 0 : 1;
+            auto* row = sub(i);
+            if (!row || i == option_index || row_dim[static_cast<std::size_t>(i)] == dim) continue;
+            row_dim[static_cast<std::size_t>(i)] = dim;
+            row->goto_label("stopunselected", false);
+            if (auto* text = highlight(row->child("mText"))) text->set_state(dim ? "disabled" : "unselected");
+        }
+        place_values();
+    }
+    void show_tab_icons() { // (a tab's timeline places its icon again as it changes state)
+        for (std::size_t i = 0; i < owner.tab_icons.size(); ++i)
+            if (auto* c = cat(static_cast<int>(i))) {
+                if (auto* icon = c->child("mIconSelected")) icon->image_override = owner.tab_icons[i].selected;
+                if (auto* icon = c->child("mIconUnselected")) icon->image_override = owner.tab_icons[i].unselected;
+            }
     }
 
     void refresh_labels(int category) { // HOST: only the visible rows' names (no title bounce, no state change)
@@ -1321,6 +1381,7 @@ struct CrossbarScreen::CoreMenu final : NativeClass {
             if (i == option_index || i == option_index + 1) y += select_margin;
             row->set_y(y);
         }
+        place_values(); // ==== settings tabs ====
     }
 };
 
@@ -1423,6 +1484,25 @@ void CrossbarScreen::navigate_option(int delta) {
     }
 }
 
+void CrossbarScreen::set_row_values(std::vector<std::u16string> values, float x) { // ==== settings tabs ====
+    if (row_values_ && *row_values_ == values && row_values_x_ == x) return;
+    row_values_ = std::move(values);
+    row_values_x_ = x;
+    if (!ready()) return;
+    core_->place_values();
+    if (screen_) screen_->flush_actions();
+}
+bool CrossbarScreen::show_selection(bool menu_changed) {
+    if (!ready()) return false;
+    set_screen_state(menu_changed ? refresh_menu : refresh_option);
+    return true;
+}
+void CrossbarScreen::refresh_row_states() {
+    if (!ready()) return;
+    core_->refresh_states();
+    if (screen_) screen_->flush_actions();
+}
+
 void CrossbarScreen::refresh_row_labels() { // HOST: ==== EA Nation sign-out ==== the SignIn row's label follows the sign-in
     if (!core_ || !core_->initialised || closing_) return;
     core_->refresh_labels(model_.current_menu_index());
@@ -1466,6 +1546,7 @@ void CrossbarScreen::tick(AptPlayer& player, Clock& clock, double seconds) {
 
 void CrossbarScreen::update(double seconds) {
     if (screen_) tick(*screen_, screen_clock_, seconds);
+    if (core_ && !tab_icons.empty()) core_->show_tab_icons(); // ==== settings tabs ====
     if (destroy_pending_) {
         // ScreenManager.OutroComplete -> DestroyScreen: core_menu.Destroy, unloadClip.
         screen_.reset();

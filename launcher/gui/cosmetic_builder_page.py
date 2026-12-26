@@ -32,18 +32,16 @@ class ImageSlot(QFrame):
         super().__init__()
         self.path = ""; self.png_only = png_only; self.setObjectName("imageSlot"); self.setAcceptDrops(True)
         self.setCursor(Qt.PointingHandCursor); self.setToolTip(hint or f"Drop an image here or click to pick one: {label}")
-        self.setStyleSheet("#imageSlot { border: 1px dashed #4a5357; border-radius: 6px; background: #14181a; }"
-                           "#imageSlot[filled=\"true\"] { border: 1px solid #e87722; }")
         layout = QVBoxLayout(self); layout.setContentsMargins(6, 6, 6, 6); layout.setSpacing(4)
         self.picture = QLabel("drop image"); self.picture.setAlignment(Qt.AlignCenter); self.picture.setFixedSize(QSize(104, 104))
-        self.picture.setStyleSheet("color: #6c777c;")
-        top = QHBoxLayout(); title = QLabel(label); title.setStyleSheet("font-weight: 600;")
+        self.picture.setObjectName("slotPicture")
+        top = QHBoxLayout(); title = QLabel(label); title.setObjectName("slotTitle")
         self.clear_button = QPushButton("×"); self.clear_button.setFixedSize(20, 20); self.clear_button.setToolTip("Clear")
-        self.clear_button.setStyleSheet("QPushButton { padding: 0; min-width: 0; min-height: 0; font-size: 14px; font-weight: 700; }")
+        self.clear_button.setObjectName("slotClear")
         self.clear_button.clicked.connect(lambda: self.set_path("", emit=True))
         top.addWidget(title, 1); top.addWidget(self.clear_button)
         layout.addLayout(top); layout.addWidget(self.picture, 0, Qt.AlignCenter)
-        self.name = QLabel(""); self.name.setStyleSheet("color: #8a969b; font-size: 11px;"); self.name.setMaximumWidth(116)
+        self.name = QLabel(""); self.name.setObjectName("slotFile"); self.name.setMaximumWidth(116)
         layout.addWidget(self.name)
         self.set_path("")
 
@@ -126,7 +124,7 @@ class CosmeticBuilderPage(QWidget):
         self.body = QHBoxLayout(); self.body.setSpacing(self.GAP); outer.addLayout(self.body, 1)
 
         # left: the pack and its items
-        left = QVBoxLayout(); left.setSpacing(8); left.setContentsMargins(0, 0, 8, 0)
+        left = QVBoxLayout(); left.setSpacing(8); left.setContentsMargins(10, 12, 6, 12)
         pack_form = QFormLayout(); pack_form.setLabelAlignment(Qt.AlignRight); pack_form.setRowWrapPolicy(QFormLayout.WrapLongRows)
         self.pack_name = QLineEdit(); self.pack_id = QLineEdit(); self.pack_id.setPlaceholderText("made from the name")
         self.pack_version = QLineEdit(); self.pack_author = QLineEdit(); self.pack_tags = QLineEdit(); self.pack_tags.setPlaceholderText("Cosmetics, Shirts")
@@ -147,7 +145,7 @@ class CosmeticBuilderPage(QWidget):
         self.left_scroll = self._scroll(left_host); self.left_scroll.setFixedWidth(self.LEFT_WIDTH); self.body.addWidget(self.left_scroll)
 
         # middle: the selected item
-        middle = QVBoxLayout(); middle.setSpacing(10); middle.setContentsMargins(0, 0, 8, 0)
+        middle = QVBoxLayout(); middle.setSpacing(10); middle.setContentsMargins(10, 12, 6, 12)
         form = QFormLayout(); form.setLabelAlignment(Qt.AlignRight); form.setRowWrapPolicy(QFormLayout.WrapLongRows)
         form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         self.item_name = QLineEdit()
@@ -188,7 +186,7 @@ class CosmeticBuilderPage(QWidget):
         right.addWidget(QLabel("Preview (rendered by the game)"))
         self.preview = QLabel("Render a preview to see the item\non the game's skater."); self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumSize(260, 300); self.preview.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        self.preview.setStyleSheet("background: #0f1213; border-radius: 6px; color: #6c777c;")
+        self.preview.setObjectName("builderStage")
         right.addWidget(self.preview, 1)
         self.turn = QSlider(Qt.Horizontal); self.turn.setRange(0, cb.PREVIEW_ANGLES - 1); self.turn.setEnabled(False)
         self.turn.valueChanged.connect(self.show_angle); right.addWidget(self.turn)
@@ -289,17 +287,17 @@ class CosmeticBuilderPage(QWidget):
             result, notes = cb.check(self.pack)
             lines = [f"✓ Ready: {len(result.items)} item(s) — " + "; ".join(f"{i.name}: {i.shading_label}" for i in result.items)]
             lines += [f"• {n}" for n in notes]
-            self.check_label.setStyleSheet("color: #7bc47f;" if not notes else "color: #d9b45a;"); self.check_label.setText("\n".join(lines))
+            self.check_label.setStyleSheet("color: #7ccf8b;" if not notes else "color: #f2b24c;"); self.check_label.setText("\n".join(lines))
             return True
         except LauncherError as exc:
-            self.check_label.setStyleSheet("color: #e06c5a;"); self.check_label.setText(f"✗ {exc}")
+            self.check_label.setStyleSheet("color: #f8837d;"); self.check_label.setText(f"✗ {exc}")
             return False
         # Anything else (an image that cannot be copied: OneDrive's online-only files, one another program holds, a full or
         # locked temp folder): said on the check line. Before 2026-12-08 it left this timer's slot and PyQt ended the launcher
         # (user: "when selecting the model the launcher always crashes for certain people").
         except Exception as exc:  # noqa: BLE001
             log.exception("Cosmetic Builder: the check could not run")
-            self.check_label.setStyleSheet("color: #e06c5a;"); self.check_label.setText(f"✗ The check could not run: {exc}")
+            self.check_label.setStyleSheet("color: #f8837d;"); self.check_label.setText(f"✗ The check could not run: {exc}")
             return False
 
     # ---------------------------------------------------------------- items

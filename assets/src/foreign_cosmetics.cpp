@@ -1793,6 +1793,33 @@ HeadwearFit fit_marquee_headwear(CasPartGeometry& part, const CasPartGeometry& f
     return fit;
 }
 
+std::size_t hat_off_skull(CasPartGeometry& hat, const CasPartGeometry& head, bool nape) {
+    // the skull alone: its top 9 cm and (`nape`), 4 cm behind the middle, the back of the head down to 20 (pushed out from the ears too, a flat cap and
+    // the helmet's rim bent)
+    float top = -1e9f, z0 = 1e9f, z1 = -1e9f;
+    for (const auto& v : head.model.vertices) top = std::max(top, v.position[1]);
+    for (const auto& v : head.model.vertices)
+        if (v.position[1] > top - 0.09f) z0 = std::min(z0, v.position[2]), z1 = std::max(z1, v.position[2]);
+    const auto skull_point = [&](std::uint32_t i) {
+        const auto& p = head.model.vertices[i].position;
+        return p[1] > top - 0.09f || (nape && p[1] > top - 0.20f && p[2] < 0.5f * (z0 + z1) - 0.04f);
+    };
+    CasPartGeometry skull;
+    skull.model.vertices = head.model.vertices;
+    for (std::size_t t = 0; t + 2 < head.model.indices.size(); t += 3) {
+        const auto* i = &head.model.indices[t];
+        if (skull_point(i[0]) && skull_point(i[1]) && skull_point(i[2])) skull.model.indices.insert(skull.model.indices.end(), i, i + 3);
+    }
+    return push_outside(hat, skull, 0.005f, 0.02f);
+}
+
+HeadwearFit fit_skate1_hat(CasPartGeometry& hat, const CasPartGeometry& head) {
+    for (auto& v : hat.model.vertices) v.position[0] *= 1.09f; // (fit_skate1_headwear's width)
+    const auto fit = fit_marquee_headwear(hat, head, head, 0.005f);
+    hat_off_skull(hat, head, false); // (they end over the nape: pushed out from it, the caps' rims bent)
+    return fit;
+}
+
 namespace {
 
 // measure_garment_excess: the reference's and the garment's outlines in 2 cm bands of height, per side (pants:
@@ -2394,12 +2421,16 @@ HairUnderHatFit fit_hair_under_hat(CasPartGeometry& hair, const CasPartGeometry&
     // directions in 5 degree bins: azimuth round the up axis (wrapping), elevation from straight down to straight up
     constexpr int az_bins = 72, el_bins = 36;
     constexpr float pi = 3.14159265f;
+    // under the skull's middle the directions are level and the bins 9 mm of height (5 degrees at the skull's 10 cm; user 2026-12-25: "its still
+    // messing up the hair in the back": taken straight out from the middle, hair hanging free behind the neck lay "over" a band higher up,
+    // and was pulled in under it)
+    constexpr float level_bin = 0.1f * pi / static_cast<float>(el_bins);
     const auto cell = [&](const V3& p, float& r, float& u, float& v) {
         const V3 d = sub(p, middle);
-        r = std::sqrt(dot(d, d));
+        r = std::sqrt(d[0] * d[0] + d[2] * d[2] + (d[1] > 0.f ? d[1] * d[1] : 0.f));
         if (r < 1e-5f) return false;
         u = (std::atan2(d[2], d[0]) + pi) / (2.f * pi) * static_cast<float>(az_bins);
-        v = (std::asin(std::clamp(d[1] / r, -1.f, 1.f)) + 0.5f * pi) / pi * static_cast<float>(el_bins);
+        v = 0.5f * static_cast<float>(el_bins) + (d[1] > 0.f ? std::asin(std::min(d[1] / r, 1.f)) / pi * static_cast<float>(el_bins) : d[1] / level_bin);
         return true;
     };
     const auto index = [&](int a, int e) { return static_cast<std::size_t>(((a % az_bins) + az_bins) % az_bins) + static_cast<std::size_t>(std::clamp(e, 0, el_bins - 1)) * az_bins; };
@@ -2471,13 +2502,14 @@ HairUnderHatFit fit_hair_under_hat(CasPartGeometry& hair, const CasPartGeometry&
     }
     // within three bins of the opening the hair keeps 2 mm off the skull, or as far as the crown's outside lets it: the lining pulled it into
     // the head, and the opening was bare (user 2026-12-23: "make it not have bold spot")
+    const auto off_skull = [&](std::size_t k) {
+        const float off = skull_r[k] + 0.0035f;
+        if (hat_r[k] > 0.f && skull_r[k] > 0.f) hat_r[k] = std::max(hat_r[k], (open[k] ? off : std::min(off, hat_out[k] - 0.003f)) + room);
+    };
     for (int a = 0; a < az_bins; ++a)
         for (int e = 0; e < el_bins; ++e)
-            for (int n = 0; open[index(a, e)] && n < 49; ++n) {
-                const auto k = index(a + n % 7 - 3, e + n / 7 - 3);
-                const float off = skull_r[k] + 0.0035f;
-                if (hat_r[k] > 0.f && skull_r[k] > 0.f) hat_r[k] = std::max(hat_r[k], (open[k] ? off : std::min(off, hat_out[k] - 0.003f)) + room);
-            }
+            for (int n = 0; open[index(a, e)] && n < 49; ++n) off_skull(index(a + n % 7 - 3, e + n / 7 - 3));
+    if (edge == 0) for (std::size_t k = 0; k < bins; ++k) off_skull(k); // (the lining and a brim's inside run into the head all round)
     // the hair's furthest radius round each bin (its 3 x 3 neighbours: a cut's tufts are not squeezed apart from their neighbours)
     std::vector<V3> at(hair.model.vertices.size());
     std::vector<float> hair_max(bins, 0.f), hair_min(bins, 1e9f);
@@ -2514,6 +2546,14 @@ HairUnderHatFit fit_hair_under_hat(CasPartGeometry& hair, const CasPartGeometry&
             const auto b = index(a, lo + k);
             scale[b] = 1.f - (1.f - scale[b]) * static_cast<float>(k) / static_cast<float>(edge);
             band[b] = 1;
+        }
+        // `edge` 0: pressed down to the hat's edge, and out again to the cut's own shape over the four bins (3.5 cm) under it
+        for (int k = 1; lo >= 0 && edge == 0 && k <= 4 && lo - k >= 0; ++k) {
+            const auto b = index(a, lo - k);
+            const float t = static_cast<float>(k) / 5.f, held = hat_r[index(a, lo)] - room, limit = held + (hair_max[b] - held) * t * t * (3.f - 2.f * t);
+            if (hair_max[b] <= held) continue;
+            floor_r[b] = std::min(skull_r[b] > 0.f ? skull_r[b] + 0.002f : hair_min[b], limit - 0.001f);
+            scale[b] = std::clamp((limit - floor_r[b]) / std::max(1e-5f, hair_max[b] - floor_r[b]), 0.f, 1.f);
         }
     }
     // each hair point pressed in by the squeeze round it (blended between the four bins' middles)
@@ -2554,8 +2594,9 @@ HairUnderHatFit fit_hair_under_hat(CasPartGeometry& hair, const CasPartGeometry&
             float to = r + skull - blend(skull_r, u, v, true); // as far off the skull as it was, but not out through the crown
             const auto over = index(static_cast<int>(u), static_cast<int>(v + up));
             if (!open[over] && hat_out[over] > 0.f) to -= along * std::max(0.f, to - std::max(hat_out[over] - 0.003f, skull + 0.001f));
-            const float turn = u / static_cast<float>(az_bins) * 2.f * pi - pi, rise = std::min(v + up, static_cast<float>(el_bins)) / static_cast<float>(el_bins) * pi - 0.5f * pi;
-            const V3 p = add(middle, mul(V3{std::cos(rise) * std::cos(turn), std::sin(rise), std::cos(rise) * std::sin(turn)}, to));
+            const float turn = u / static_cast<float>(az_bins) * 2.f * pi - pi, above = std::min(v + up - 0.5f * static_cast<float>(el_bins), 0.5f * static_cast<float>(el_bins));
+            const float rise = std::max(above, 0.f) / static_cast<float>(el_bins) * pi;
+            const V3 p = add(middle, V3{to * std::cos(rise) * std::cos(turn), above > 0.f ? to * std::sin(rise) : above * level_bin, to * std::cos(rise) * std::sin(turn)});
             const V3 d = sub(p, at[i]);
             out.largest = std::max(out.largest, std::sqrt(dot(d, d)));
             ++out.moved;
@@ -2578,7 +2619,7 @@ HairUnderHatFit fit_hair_under_hat(CasPartGeometry& hair, const CasPartGeometry&
             if (hat_r[k] > 0.f && r > hat_r[k]) ++out.outside_after;
             continue;
         }
-        const V3 p = add(middle, mul(sub(at[i], middle), to / r));
+        const V3 d = sub(at[i], middle), p = add(middle, V3{d[0] * to / r, d[1] > 0.f ? d[1] * to / r : d[1], d[2] * to / r});
         out.largest = std::max(out.largest, r - to);
         ++out.moved;
         if (hat_r[k] > 0.f && to > hat_r[k]) ++out.outside_after;

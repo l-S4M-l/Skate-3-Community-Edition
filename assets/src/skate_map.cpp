@@ -586,6 +586,19 @@ std::vector<SkateCollision> merge_skate_object(SkateMap& map, const SkateMap& ob
     return merge_placed(map, object, position, rotate, instance, tint);
 }
 
+std::uint32_t video_screen_texture(SkateMap& map, std::uint32_t width, std::uint32_t height) {
+    constexpr std::string_view name = "__video_screen";
+    for (std::size_t t = 0; t < map.textures.size(); ++t)
+        if (map.textures[t].name == name) return static_cast<std::uint32_t>(t + 1);
+    SkateTexture screen;
+    screen.name = name;
+    screen.width = width;
+    screen.height = height;
+    screen.rgba.assign(std::size_t(width) * height * 4, 0);
+    map.textures.push_back(std::move(screen));
+    return static_cast<std::uint32_t>(map.textures.size());
+}
+
 std::array<std::array<float, 3>, 3> park_piece_rotation(std::array<float, 4> q) {
     const float x = q[0], y = q[1], z = q[2], w = q[3];
     return {{{1.f - 2.f * (y * y + z * z), 2.f * (x * y + w * z), 2.f * (x * z - w * y)},

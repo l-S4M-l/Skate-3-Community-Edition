@@ -18,6 +18,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace skate3::viewer::audio {
@@ -31,11 +32,16 @@ struct EaacPcm {
     std::vector<std::int16_t> interleaved; // frames x channels
 };
 
-// nullopt (with `why` set) when the header is not EAAC, the codec is not one the engine decodes, or the body ends early.
-inline std::optional<EaacPcm> decode_eaac(std::span<const std::uint8_t> header, std::shared_ptr<const std::vector<std::uint8_t>> body,
-                                          std::string* why = nullptr) {
+inline std::int16_t eaac_pcm16(float v) { return static_cast<std::int16_t>(std::lround(std::clamp(v, -1.f, 32767.f / 32768.f) * 32768.f)); }
+
+// ==== bed delay ==== The decode a run of frames at a time, so that a sound can start on its first ones. `begin(format)` is called once with what
+// the header says (`frames` its sample count, `interleaved` empty), then `run(channels, n)` for every n decoded frames (one span a channel);
+// it returns false to stop there. False (with `why` set) when the header is not EAAC or the codec is not one the engine decodes.
+template <class Begin, class Run>
+bool decode_eaac_runs(std::span<const std::uint8_t> header, std::shared_ptr<const std::vector<std::uint8_t>> body, Begin&& begin, Run&& run,
+                      std::string* why = nullptr) {
     namespace rwac = skate3::viewer::audio::rwac;
-    const auto fail = [&](std::string text) -> std::optional<EaacPcm> { if (why) *why = std::move(text); return std::nullopt; };
+    const auto fail = [&](std::string text) { if (why) *why = std::move(text); return false; };
     if (header.size() < 8 || !body) return fail("no header or body");
     const auto be32 = [&](std::size_t at) {
         return std::uint32_t(header[at]) << 24 | std::uint32_t(header[at + 1]) << 16 | std::uint32_t(header[at + 2]) << 8 | header[at + 3];
@@ -51,8 +57,8 @@ inline std::optional<EaacPcm> decode_eaac(std::span<const std::uint8_t> header, 
     rwac::XmaContextPool pool;
     auto decoder = rwac::CodecDecoder::create(info.codec, pool, info.channels, 20);
     if (!decoder) return fail("codec " + std::to_string(info.codec) + " is not decodable");
-    std::vector<std::vector<float>> pcm(info.channels);
-    for (auto& c : pcm) c.reserve(info.num_samples);
+    out.frames = static_cast<std::uint32_t>(info.num_samples);
+    begin(std::as_const(out));
     rwac::DataRef chunk{body, 0};
     std::int64_t fed = 0;
     std::vector<std::uint8_t> queue;
@@ -76,18 +82,24 @@ inline std::optional<EaacPcm> decode_eaac(std::span<const std::uint8_t> header, 
         const std::int32_t n = (std::min)(static_cast<std::int32_t>(rwac::FRAME_SAMPLES), remaining);
         const std::int32_t produced = decoder->decode(spans, n);
         if (produced <= 0) break;
-        for (std::size_t c = 0; c < pcm.size(); ++c) pcm[c].insert(pcm[c].end(), buffers[c].begin(), buffers[c].begin() + produced);
+        if (!run(std::as_const(spans), static_cast<std::size_t>(produced))) break;
     }
     decoder->release(pool);
-    const std::size_t frames = pcm.empty() ? 0 : pcm.front().size();
-    if (frames == 0) return fail("nothing decoded");
-    out.frames = static_cast<std::uint32_t>(frames);
+    return true;
+}
+
+// nullopt (with `why` set) when the header is not EAAC, the codec is not one the engine decodes, or nothing decodes.
+inline std::optional<EaacPcm> decode_eaac(std::span<const std::uint8_t> header, std::shared_ptr<const std::vector<std::uint8_t>> body,
+                                          std::string* why = nullptr) {
+    EaacPcm out;
+    if (!decode_eaac_runs(header, std::move(body), [&](const EaacPcm& format) { out = format; out.interleaved.reserve(std::size_t{out.frames} * out.channels); },
+                          [&](const std::vector<std::span<float>>& channels, std::size_t n) {
+                              for (std::size_t f = 0; f < n; ++f) for (const auto& c : channels) out.interleaved.push_back(eaac_pcm16(c[f]));
+                              return true;
+                          }, why)) return std::nullopt;
+    out.frames = static_cast<std::uint32_t>(out.interleaved.size() / out.channels);
+    if (out.frames == 0) { if (why) *why = "nothing decoded"; return std::nullopt; }
     if (out.loop_start >= out.frames) out.loop_start = 0;
-    out.interleaved.resize(frames * info.channels);
-    for (std::size_t f = 0; f < frames; ++f)
-        for (std::size_t c = 0; c < info.channels; ++c)
-            out.interleaved[f * info.channels + c] =
-                static_cast<std::int16_t>(std::lround(std::clamp(pcm[c][f], -1.f, 32767.f / 32768.f) * 32768.f));
     return out;
 }
 

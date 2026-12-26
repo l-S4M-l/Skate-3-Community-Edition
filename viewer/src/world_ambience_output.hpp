@@ -119,6 +119,9 @@ public:
         auto& e=rwac::AudioEngine::get();auto guard=e.lock();e.clear_host_source(kHostSource);
     }
     bool on_engine()const{return on_engine_;}
+    void use_old_city(const std::string& map,OldCityAmbience city,const std::filesystem::path& mixmap,bool skate1) { // ==== old city ambience ====
+        std::lock_guard lock(mutex_);engine_.use_old_city(map,std::move(city),mixmap,skate1);
+    }
     // `mixer`: the game's MixMap owner (engine mode): the Ambience object's input 0 goes in, outputs 0 / 2 / 3 come back
     // (as of its last tick). Called outside this object's lock.
     template<class Mixer> void update(const std::string& map,float x,float z,float dt,Mixer* mixer) {

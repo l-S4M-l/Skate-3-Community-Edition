@@ -3,13 +3,14 @@
  <class>ControllersPage</class>
  <widget class="QWidget" name="ControllersPage">
   <layout class="QVBoxLayout" name="pageLayout">
-   <property name="spacing"><number>8</number></property>
-   <property name="leftMargin"><number>24</number></property>
-   <property name="topMargin"><number>18</number></property>
-   <property name="rightMargin"><number>24</number></property>
+   <property name="spacing"><number>6</number></property>
+   <property name="leftMargin"><number>30</number></property>
+   <property name="topMargin"><number>26</number></property>
+   <property name="rightMargin"><number>30</number></property>
    <property name="bottomMargin"><number>14</number></property>
    <item>
     <layout class="QHBoxLayout" name="headerLayout">
+     <property name="bottomMargin"><number>8</number></property>
      <item>
       <widget class="QLabel" name="controllersTitle">
        <property name="text"><string>CONTROLLERS</string></property>
@@ -40,7 +41,7 @@
    </item>
    <item>
     <layout class="QHBoxLayout" name="pickersLayout">
-     <property name="spacing"><number>8</number></property>
+     <property name="spacing"><number>6</number></property>
      <item>
       <widget class="QGroupBox" name="handlerGroup">
        <property name="title"><string>Handler</string></property>
@@ -70,7 +71,7 @@
         <item><widget class="QComboBox" name="profileCombo"/></item>
         <item>
          <widget class="QPushButton" name="addProfileButton">
-          <property name="text"><string>Add New</string></property>
+          <property name="text"><string>Add new</string></property>
           <property name="toolTip"><string>Create a new profile in input_configs\global.</string></property>
          </widget>
         </item>
@@ -91,10 +92,10 @@
      <property name="frameShape"><enum>QFrame::NoFrame</enum></property>
      <widget class="QWidget" name="controlsBody">
       <layout class="QVBoxLayout" name="controlsLayout">
-       <property name="spacing"><number>8</number></property>
+       <property name="spacing"><number>6</number></property>
        <property name="leftMargin"><number>0</number></property>
        <property name="topMargin"><number>0</number></property>
-       <property name="rightMargin"><number>6</number></property>
+       <property name="rightMargin"><number>0</number></property>
        <property name="bottomMargin"><number>0</number></property>
       </layout>
      </widget>
@@ -104,45 +105,45 @@
     <widget class="QFrame" name="controllerFooter">
      <layout class="QVBoxLayout" name="footerLayout">
       <property name="spacing"><number>2</number></property>
+      <property name="leftMargin"><number>0</number></property>
+      <property name="topMargin"><number>0</number></property>
+      <property name="rightMargin"><number>0</number></property>
+      <property name="bottomMargin"><number>0</number></property>
       <item>
        <widget class="QLabel" name="statusLabel">
         <property name="wordWrap"><bool>true</bool></property>
        </widget>
       </item>
       <item>
-       <widget class="QLabel" name="filesLabel">
-        <property name="textInteractionFlags"><set>Qt::TextSelectableByMouse</set></property>
-       </widget>
+       <layout class="QHBoxLayout" name="buttonsLayout" stretch="1,0,0,0">
+        <property name="spacing"><number>8</number></property>
+        <item>
+         <widget class="QLabel" name="filesLabel">
+          <property name="textInteractionFlags"><set>Qt::TextSelectableByMouse</set></property>
+         </widget>
+        </item>
+        <item alignment="Qt::AlignBottom">
+         <widget class="QPushButton" name="restoreDefaultsButton">
+          <property name="text"><string>Restore defaults</string></property>
+          <property name="toolTip"><string>Put this player's settings back to the handler's defaults (the device stays).</string></property>
+         </widget>
+        </item>
+        <item alignment="Qt::AlignBottom">
+         <widget class="QPushButton" name="revertButton">
+          <property name="text"><string>Revert</string></property>
+          <property name="toolTip"><string>Throw away the changes since the last save.</string></property>
+         </widget>
+        </item>
+        <item alignment="Qt::AlignBottom">
+         <widget class="QPushButton" name="saveControllersButton">
+          <property name="text"><string>Save</string></property>
+          <property name="toolTip"><string>Write the config file (a running game reloads it within 2 seconds).</string></property>
+         </widget>
+        </item>
+       </layout>
       </item>
      </layout>
     </widget>
-   </item>
-   <item>
-    <layout class="QHBoxLayout" name="buttonsLayout">
-     <item>
-      <widget class="QPushButton" name="restoreDefaultsButton">
-       <property name="text"><string>Restore Defaults</string></property>
-       <property name="toolTip"><string>Put this player's settings back to the handler's defaults (the device stays).</string></property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QPushButton" name="revertButton">
-       <property name="text"><string>Revert</string></property>
-       <property name="toolTip"><string>Throw away the changes since the last save.</string></property>
-      </widget>
-     </item>
-     <item>
-      <spacer name="buttonsSpacer">
-       <property name="orientation"><enum>Qt::Horizontal</enum></property>
-      </spacer>
-     </item>
-     <item>
-      <widget class="QPushButton" name="saveControllersButton">
-       <property name="text"><string>Save</string></property>
-       <property name="toolTip"><string>Write the config file (a running game reloads it within 2 seconds).</string></property>
-      </widget>
-     </item>
-    </layout>
    </item>
   </layout>
  </widget>

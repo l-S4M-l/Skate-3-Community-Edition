@@ -39,6 +39,15 @@ bool retail_material_culls_back(std::string_view name) {
     return std::find(std::begin(culled), std::end(culled), name) != std::end(culled);
 }
 
+// ==== neon at night ==== Skate 1's own lit signs, by the effect its material runs (its materials are named model_<collection>).
+// RECOVERED from the disc's compiled pixel programs and their source (research/SKATE1_WORLD.md 8): none of these samples the lightmap.
+// Its other programs without one stay out: `diffuse` draws grass, bins and concrete, the traffic lights stay as Skate 3's.
+static bool skate1_lit_sign(const assets::RetailMaterial& m) {
+    static constexpr std::string_view lit[] = {"incandescent", "decalincandescentmap", "transparentincandescent", "diffuseanimmap", "diffusevideo"};
+    const auto* effect = m.parameter("__skate1_effect");
+    return effect && !effect->values.empty() && std::find(std::begin(lit), std::end(lit), effect->values.front()) != std::end(lit);
+}
+
 Plant plant_kind(std::string_view diffuse, bool card, bool tree_effect) {
     std::string name(diffuse);
     std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -218,8 +227,10 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
             v.decal = m.host_skate_it_water;
             if (!(v.flags & visual_material_flags::skate2_lightmap)) v.reserved[0] = m.host_lightmap_ramp; // (waterfx: the table alone)
         }
-        if (!m.retail && m.textures[0] && m.textures[0] <= map.textures.size() && map.textures[m.textures[0] - 1].name == "__video_screen")
-            v.family = host_family_skate_it_screen;
+        // ==== video screens ==== any game's screen, for the plain path (a program of its own reads the picture itself): map.frag takes the
+        // gain back, and no lightmap: the screen is its own light (Skate 2's arena bakes black there)
+        const bool video_screen = m.textures[0] && m.textures[0] <= map.textures.size() && map.textures[m.textures[0] - 1].name == "__video_screen";
+        if (video_screen) { v.family = host_family_video_screen; v.lightmap = 0; }
         // HOST surface detail (custom maps): set again after the retail bindings below (which have no normal / specular roles here)
         const auto apply_detail = [&] {
             if (!m.host_detail_normal && !m.host_detail_mask && !m.host_detail_height) return;
@@ -261,7 +272,7 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
         // light level. HOST: the Graphics Overhaul's night sky scales every world pixel by the sky's level (map.frag host_sky_tint),
         // which turned the neon off at night; host_emissive keeps a sign's own light out of the sky tint, Dynamic Lighting, the lamp
         // light and the lamp-head glow, as a custom map's emission already is.
-        if (m.retail->shader.starts_with("incandescent.")) v.flags |= visual_material_flags::host_emissive;
+        if (m.retail->shader.starts_with("incandescent.") || skate1_lit_sign(*m.retail)) v.flags |= visual_material_flags::host_emissive;
         // ==== neon at night ==== retail neon pages TU3 draws with a lit program (environmentsimple.alphatest), found by exporting every
         // sign texture of University / DownTown / Industrial (research/modding/NEON_SIGNS.md): obj_Signs_GL_UN_CCshops_02 (the
         // OPEN / LUNCH / GATE ABCD tubes on black, University and DownTown) and obj_SignsAds_SP_DT_JorgenBrwRed_01 (the red BREWERY
@@ -285,7 +296,7 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
         if (std::any_of(m.retail->parameters.begin(), m.retail->parameters.end(),
                         [](const auto& parameter) { return parameter.name == "__world_water_horizon"; }))
             v.flags |= visual_material_flags::water_surface | visual_material_flags::water_horizon | visual_material_flags::water_ocean;
-        v.family = m.retail->family;
+        if (!video_screen) v.family = m.retail->family;
         // ==== foliage season ==== what it grows (map.frag host_season)
         if (!(v.flags & (visual_material_flags::dynamic_lit | visual_material_flags::colorize))) {
             std::string_view name;
@@ -384,7 +395,8 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
         if (m.retail->parameter("__skate1_sky")) out.skate1_programs = true;
         if (m.retail->parameter("__skate2_sky")) out.skate2_programs = true;
         if (m.skate2_zbias) v.flags |= visual_material_flags::skate2_decal;
-        if (m.skate2_blend_depth) v.flags |= visual_material_flags::blend_depth_write;
+        // (never a sign that only adds light: Skate 1's and 2's pass Skate 3's rule for see-through signs before their own)
+        if (m.skate2_blend_depth && !m.skate2_additive) v.flags |= visual_material_flags::blend_depth_write;
         if (m.skate2_culls_back) v.flags |= visual_material_flags::culls_back;
         // Only complete height = 6 x width strips become cubes; a legacy single
         // face is never repeated into a fake cube. Shared cubes are bound once.
@@ -732,15 +744,15 @@ std::vector<std::uint32_t> sort_blend_triangles(std::span<const BlendTriangle> t
     thread_local std::vector<std::uint8_t> classes;
     const std::size_t n = triangles.size();
     keys.resize(n); scratch.resize(n); classes.resize(n);
-    std::array<std::size_t, 5> in_class{};
+    std::array<std::size_t, 6> in_class{};
     for (std::size_t i = 0; i < n; ++i) {
         const BlendTriangle& t = triangles[i];
         float w = vp[3] * t.centre.x + vp[7] * t.centre.y + vp[11] * t.centre.z + vp[15]; // clip-space w of the centre (column-major, row 3)
         if (w == 0.f) w = 0.f; // (-0 and +0 are one depth)
         const std::uint32_t bits = std::bit_cast<std::uint32_t>(w);
         keys[i] = {~(bits ^ ((bits >> 31) ? 0xFFFFFFFFu : 0x80000000u)), static_cast<std::uint32_t>(i)}; // ascending key = descending w
-        ++in_class[classes[i] = t.additive ? std::uint8_t{4} : t.pulled ? std::uint8_t{0} : t.depth_write ? std::uint8_t{1}
-                                : w + t.reach < skater_w ? std::uint8_t{3} : std::uint8_t{2}];
+        const int front = w + t.reach < skater_w ? 2 : 0;
+        ++in_class[classes[i] = static_cast<std::uint8_t>(t.additive ? 5 : t.pulled ? 0 : (t.depth_write ? 1 : 2) + front)];
     }
     for (unsigned shift = 0; shift < 32; shift += 11) { // 11 + 11 + 10 bits, least significant first
         std::array<std::uint32_t, 2048> count{};
@@ -750,9 +762,9 @@ std::vector<std::uint32_t> sort_blend_triangles(std::span<const BlendTriangle> t
         for (const Key& k : keys) scratch[count[(k.key >> shift) & 2047u]++] = k;
         keys.swap(scratch);
     }
-    std::array<std::size_t, 5> slot{}; // each class's first triangle, before the loop below moves it on
+    std::array<std::size_t, 6> slot{}; // each class's first triangle, before the loop below moves it on
     std::partial_sum(in_class.begin(), in_class.end() - 1, slot.begin() + 1);
-    if (parts) *parts = {3 * slot[1], 3 * slot[2], 3 * slot[3], 3 * slot[4]};
+    if (parts) *parts = {3 * slot[1], 3 * slot[2], 3 * slot[3], 3 * slot[4], 3 * slot[5]};
     std::vector<std::uint32_t> out(n * 3);
     for (const Key& k : keys) {
         const std::size_t to = 3 * slot[classes[k.index]]++;

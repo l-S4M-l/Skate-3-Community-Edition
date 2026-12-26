@@ -250,6 +250,8 @@ struct Record {
     // ==== face / hand tattoos ==== (HOST, cas_surface_tattoo.hpp) zone 5 face (0 forehead, 1 / 2 left / right cheek, 3 / 4 under the left /
     // right eye) and 6 hand (0 / 1 left / right hand, 2 / 3 left / right knuckles) are only ever here: no stamp key, and never locations /
     // placements (SKATER.P's). Their placement is {rotate, inverse scale, metres right, metres up} from the place's spot on the skin.
+    // ==== several graphics ==== (HOST, user 2026-12-26: "put multi logo on everything like you can with tatoos") zones 0 / 3 / 4: the
+    // graphics on a top, a deck or a hat beside its own one (stamp key 1 / 2 / 0), kept and drawn the same way.
     struct Tattoo {
         int zone = 1, location = 0;
         std::array<float, 4> placement{0.f, 1.f, -1.f, -1.f};
@@ -436,7 +438,8 @@ struct CasSession {
     static const std::array<Gesture, 37>& gestures(); // FrontEndState_CaC+6192 (ctor 0x825F4B98)
     // FrontEndState_CaC's own fields, kept here so a reload of the set (a rebuilt skater) resumes the screen where it was.
     struct FeState {
-        struct Menu { int current = 0, window = 0; std::vector<int> options; };
+        // `first`: ==== picked first ==== (HOST) a grid's entries that were on when it was opened, which lead it until it is opened again
+        struct Menu { int current = 0, window = 0; std::vector<int> options; std::optional<std::vector<int>> first; };
         std::vector<int> stack;                  // +5840 the menu stack
         static constexpr std::size_t menu_count = 46;
         std::array<Menu, menu_count> menus{};    // gCACMenu records plus the host's Custom Logos menu (and the host's others after it)
@@ -448,6 +451,7 @@ struct CasSession {
         std::vector<int> parts;                  // +6040 (-2 = the remove entry, +6788)
         std::vector<int> stamps;                 // +6112 the stamp list (Misc parts; -2 = the remove entry +6792)
         std::vector<std::string> local_graphics;  // the Custom Logos list's local PNG references
+        std::vector<std::string> first_graphics; // ==== picked first ==== (HOST) those on the item when Custom Logos was opened
         std::vector<std::uint64_t> characters;   // ==== full characters ==== (HOST) Body Mods > Characters: 0 (None) then each character
         bool unlimited_logo_scaling = false;
         // ==== moving grip ==== (HOST, user 2026-12-12: "moving a gif drops fps significatly ... freeze it for a set amount of time like a
@@ -456,7 +460,7 @@ struct CasSession {
         bool grip_still = false;
         int tattoo_category = 0;                // the Tattoo Categories row (cac_tattoo_category_order index)
         int tattoo_lower = 0;                    // +6064: 0 upper, 1 lower tattoo flow
-        int tattoo_location = 0;                 // ==== tattoos ==== (HOST) the location picked for the next tattoo (the zone's own one keeps its)
+        int tattoo_location = 0;                 // ==== tattoos ==== (HOST) the location picked for the next tattoo or graphic (the zone's own one keeps its)
         int stamp_zone = -1;                     // +6104 the selected cac_stamp_zone, as its zone slot (0 shirt .. 4 hat)
         // tattoo preview (0x825FB718 / 0x825FB8C8): the shirt taken off (+5860) / the pants swapped for shorts (+5861) and
         // what they carried (+5864.. the shirt graphic, +5944 / +5960 the parts)
@@ -658,7 +662,8 @@ private:
     bool tattoo_worn(int entry) const;                // ==== tattoos ==== (HOST) the entry is worn at the location picked (X Adjust)
     // ==== griptape ==== (HOST) Skateboards > Griptape: its graphic goes through the clothes' graphic lists and an adjust screen of its own
     bool for_griptape() const; // the graphic lists were opened from the Griptape menu
-    void place_grip_graphic(const GripGraphic& g);
+    void place_grip_graphic(const GripGraphic& g); // the last of them, the one on top
+    void keep_grip_graphics(const std::vector<GripGraphic>& list);
     void adjust_grip_graphic(float turn, float size, float along, float across);
     void leave_griptape();
     std::optional<GripGraphic> grip_edit_; // while the sticks move it (put in the record every kGripAdjustTicks)
@@ -666,23 +671,36 @@ private:
     int grip_still_ticks_ = 0; // ==== moving grip ==== FE ticks left before a still-held moving grip plays again (FeState::grip_still)
     float grip_rotation_ = 0.f; // the skater's turn before the griptape menu turned them round
     void select_tattoo(int index);                    // ==== tattoos ==== (HOST) A in a tattoo list: on / off, several at once
+    // ==== several graphics ==== (HOST, user 2026-12-26: "put multi logo on everything like you can with tatoos") the graphic lists (Brand,
+    // Team, Custom Logos) work as the tattoo lists do, for an item's own graphics, its custom textures and the griptape: A on / off, X Adjust.
+    // The one an adjust screen moves lies on top of the others.
+    struct Graphic { std::string path, material; }; // a game one's MaterialVariantName and Misc material, or the player's picture
+    Graphic graphic_entry(int index) const;         // of the open list
+    bool graphic_on(const Graphic& g) const;        // on what the list was opened for
+    void adjust_graphic(int index);
+    void too_many_graphics();
+    bool stamp_on(const std::string& path) const;   // worn at the place picked, as the zone's own or one of the others
+    bool own_stamp_here(int zone) const;            // the zone's own one is at the place picked (a deck and a hat have one place)
+    void toggle_stamp(const std::string& path, const std::string& material);
+    void adjust_worn_stamp(const std::string& path);
     void local_graphics_changed();
     // ==== item textures ==== (HOST, item_texture.hpp) a picture as an item's whole texture
     int highlighted_or_worn() const; // on an item list (below 0: neither)
     int texture_target() const;      // the item a picture dropped now goes on (below 0: none, it joins Custom Logos)
     bool for_item_texture() const;   // Custom Logos was opened from an item's Custom Texture row
-    int texture_row() const;         // current_part_'s row: 133 Custom Texture, 134 Remove Custom Texture (with 135 Adjust before it), 0 none
+    int texture_row() const;         // current_part_'s row: 133 Custom Texture, 134 Remove Custom Textures (with 135 Custom Textures before it), 0 none
     void add_texture_rows(std::vector<int>& options) const;
-    void set_item_texture(int part, std::string_view picture); // empty: its own texture again
+    bool add_item_texture(int part, std::string_view picture); // on top of its others, one it has as it lies; false: it has the most it can
+    void take_item_textures_off(int part, std::string_view picture = {}); // empty: all, its own texture again
     void open_texture_adjust(int part); // the item goes on, then its picture's Adjust Graphic screen
     void adjust_item_texture(float turn, float size, float right, float up);
-    void texture_adjust_input(FeInput in); // A keeps it, B Change Graphic, Y Reset, X the whole item / placed
+    void texture_adjust_input(FeInput in); // A keeps it, B the list, Y Reset, X the whole item / placed
     std::optional<ItemTexturePlacement> texture_edit_, texture_placed_; // while the sticks move it; what X took away
     void toggle_logo_scaling();
     void update_logo_footer();
-    int tattoo_zone() const { return s_.fe.ink_zone ? s_.fe.ink_zone : s_.fe.tattoo_lower ? 2 : 1; } // ==== tattoos ==== the open tattoo screens' (Record::Tattoo::zone)
+    int tattoo_zone() const { return s_.fe.ink_zone ? s_.fe.ink_zone : s_.fe.stamp_zone; } // ==== tattoos ==== the open tattoo or graphic screens' (Record::Tattoo::zone)
     cac::Record::Tattoo* tattoo_at(const std::string& path) const; // ==== tattoos ==== the record's other tattoo of that picture at the place picked (else null)
-    void promote_tattoo(int zone);    // ==== tattoos ==== (HOST) an upper / lower zone without its own tattoo takes the last of its others
+    void promote_tattoo(int zone);    // ==== tattoos ==== (HOST) a zone (0 .. 4) without its own one takes the last of its others
     int adjust_zone(int menu) const;  // the zone slot an adjust screen (7 / 8 / 34 / 35 / 36) edits (44: the face / hand zone 5 / 6), -1 for other menus
     void begin_tattoo(int zone, int location); // sub_825FE0E0 / sub_825FE280
     void show_location(int zone);     // the zone's camera / body for its location (0x83044528.. / 0x830445C8..)
@@ -739,7 +757,8 @@ private:
     int toggled_part_ = -1;           // ==== multi-select ==== (HOST) the item A just turned on / off: its list tile is highlighted, but not previewed
     bool logo_buttons_multi_ = false; // ==== multi-select ==== (HOST) the strip shown is the ring / necklace list's (X Colour)
     bool logo_buttons_filter_ = false; // ==== foreign cosmetics ==== (HOST) the strip shown has the part list's "Y Filter"
-    bool logo_buttons_tattoo_ = false; // ==== tattoos ==== (HOST) the strip shown is the tattoo list's (A Toggle, X Adjust)
+    bool logo_buttons_tattoo_ = false; // ==== tattoos ==== (HOST) the strip shown is the tattoo or graphic list's (A Toggle, X Adjust)
+    bool logo_buttons_on_ = false;     // ==== several graphics ==== (HOST) Custom Logos' highlighted picture is on: X Adjust, else X Delete
     std::uint64_t filter_revision_ = 0; // ==== foreign cosmetics ==== CasSession::filter_revision this screen last built its list for
     CosmeticSources list_sources_{0};   // ==== foreign cosmetics ==== the sources the open part list has items of (before the Y filter): Y works where it holds more than one
     std::size_t imported_logo_count_ = 0;
