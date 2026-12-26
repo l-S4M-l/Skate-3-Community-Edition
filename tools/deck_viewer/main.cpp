@@ -7984,14 +7984,25 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const auto ambience_regions=audio_region_dir("private/game-audio/regions",&viewer::audio_region_data::Files::ambience);
             // ==== retail direct ==== (research/AUDIO_CORE_PORT.md "Retail files only") on the engine without the converted beds: the
             // beds from data/audio's ambienceresident.big / ambience.big, decoded as each zone's bed starts (world_ambience_engine.hpp)
-            const auto ambience_audio_dir=options.game_big_dir->parent_path()/"audio";
-            const bool ambience_retail=audio_engine&&!skate3::io::is_directory(ambience_decoded)&&skate3::io::is_regular_file(ambience_audio_dir/"ambienceresident.big")
+            // ==== old city ambience ==== a Skate 1 / Skate 2 world: that game's own zones and beds, from its own files (load_old_city_ambience)
+            const auto old_city_layer=viewer.old_city_ambience();
+            const bool old_city_skate1=old_city_layer&&!assets::is_skate2_world(options.map.stem().string())&&!assets::find_skate2_dlc_world(options.map.stem().string());
+            const auto old_city_data=!old_city_layer?std::optional<std::filesystem::path>{}:old_city_skate1?assets::find_skate1_data():assets::find_skate2_data();
+            const auto ambience_audio_dir=(old_city_data?*old_city_data:options.game_big_dir->parent_path())/"audio";
+            const bool ambience_retail=audio_engine&&(old_city_data||!skate3::io::is_directory(ambience_decoded))&&skate3::io::is_regular_file(ambience_audio_dir/"ambienceresident.big")
                                        &&skate3::io::is_regular_file(ambience_audio_dir/"ambience.big");
-            if(skate3::io::is_regular_file(mixmap_path)&&(skate3::io::is_directory(ambience_decoded)||ambience_retail)&&
-               skate3::io::is_regular_file(ambience_regions/(options.map.stem().string()+".s3argn"))){
+            if(skate3::io::is_regular_file(mixmap_path)&&(old_city_data?ambience_retail:(skate3::io::is_directory(ambience_decoded)||ambience_retail)&&
+               skate3::io::is_regular_file(ambience_regions/(options.map.stem().string()+".s3argn")))){
                 try{
-                    ambience_audio=loading_work([&]{return std::make_unique<viewer::audio::WorldAmbienceAudio>(
-                        db_path,mixmap_path,ambience_regions,ambience_decoded,menu_options.audio_volume,ambience_retail?ambience_audio_dir:std::filesystem::path{});});
+                    ambience_audio=loading_work([&]{
+                        auto audio=std::make_unique<viewer::audio::WorldAmbienceAudio>(
+                            db_path,mixmap_path,ambience_regions,ambience_decoded,menu_options.audio_volume,ambience_retail?ambience_audio_dir:std::filesystem::path{});
+                        if(old_city_data){
+                            auto city=viewer::audio::load_old_city_ambience(*old_city_layer,*old_city_data,old_city_skate1);
+                            std::cout<<"WORLD_AMBIENCE "<<options.map.stem().string()<<": "<<city.regions.tiles.size()<<" painted tiles, "<<city.zones.size()<<" zones from Skate "<<(old_city_skate1?1:2)<<"'s own files\n";
+                            audio->use_old_city(options.map.stem().string(),std::move(city),mixmap_path,old_city_skate1);
+                        }
+                        return audio;});
                     std::cout<<"WORLD_AMBIENCE ready: native 5-channel beds"<<(ambience_retail?" from the retail ambience.big":"")<<", retail zones and MixMap controls\n";
                 }catch(const std::exception& e){std::cerr<<"WORLD_AMBIENCE unavailable: "<<e.what()<<'\n';}
             }else std::cout<<"WORLD_AMBIENCE unavailable: needs prepared beds, region pack and MixMap\n";

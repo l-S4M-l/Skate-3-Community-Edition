@@ -252,8 +252,14 @@ samples were pre-decoded to WAV by vgmstream (against "never convert game files"
     (69 / 8 / 1 of the packs' own grid test points, which sit on edges by design).
   - Beds: `viewer/src/eaac_decode.hpp` decodes a whole EAAC sample with the engine's own codec (the NIS speech feed);
     `WorldAmbienceEngine` reads `<stem>.snr` from ambienceresident.big and `<stem>.sns` from ambience.big and decodes the
-    zone's bed on a worker when it starts (09_univ_campus: 4.93 M frames, 5 ch, looped, 0.73-0.81 s), silent until done; the
-    last two beds stay decoded.
+    zone's bed on a worker when it starts (09_univ_campus: 4.93 M frames, 5 ch, looped, 0.73-0.81 s); the last two beds stay decoded.
+    Since 2026-12-25 the bed plays from its first 0.2 s decoded while the rest follows (`decode_eaac_runs`, `AmbiencePcm::append`; a player:
+    the beds "take about a second or half second to load in"); it was silent until the whole of it was done. Skate 3's worlds and the old
+    cities alike. The sound and its loop are the same: all 53 beds of the three discs, sample for sample.
+    From entering a zone to its first sound (`WorldAmbienceEngine`, real time, files from the disc images): Skate 1 Library 1.255 -> 0.021 s,
+    School 0.881 -> 0.028, Skate 2 Library 1.126 -> 0.020, Dam 1.215 -> 0.028; no silent block after it. What is left is the row's own fade-in
+    (Skate 1 3 s, Skate 2 1 to 2 s). Memory: the bed as before (51 to 68 MB); the peak while decoding is 80 to 136 MB lower (no second copy).
+    Leaving the map ends a decode at once instead of waiting for its end.
   - Music: `MusicSegmentLibrary::add_retail_set` reads `<Set>_Stream.mus` directly. RECOVERED layout: 28-byte index entries at
     0x28, one per MPF sample in order (hash, index << 16, header slot, sns offset / 128, header size 8, ?, 0); the 8-byte SNR
     header at slot x 16 (EA-XMA, stereo, 44.1 kHz), the SNS chunks at offset x 128; subsong k = MPF sample k - 1. CHECKED: the
@@ -271,6 +277,34 @@ samples were pre-decoded to WAV by vgmstream (against "never convert game files"
   ... (on the audio engine from audiofiles.big)`, `MUSIC ipod from the retail Ipod_Stream.mus (1380 segments ...)`, bed
   09_univ_campus decoded in 0.71 s, segments ~13 ms; the WAV sits at -22 to -27 dBFS all through play (silence only before
   the scene and after shutdown).
+- Skate 1's and Skate 2's city (2026-12-25, branch `fix-ambience`; a player: "there is no ambience in the skate 2 or skate 1 map"). The
+  ambience came from Skate 3's `worldDIST_<World>.big` and `ambience.big` alone; an old city has neither, so its log said `AUDIO_REGIONS
+  SanVanelona: no content/worldDIST_SanVanelona.big` and `WORLD_AMBIENCE unavailable`, and nothing but the skater was heard.
+  - RECOVERED from the two discs' default.xex (mapped with xex/, read as data): both games choose and fade the bed as TU3 does. Each frame the
+    painter is asked at a position for three audio layers and the ambience object takes the middle one as its zone key: Skate 1 0x826EAEC8..F08
+    (GetAttribData 0x8285A058, layer index 9), Skate 2 0x8236AD50..88 (0x82387388, index 7). In both games' sLayerData (0x830B0FF0, 0x82D80400) that
+    index is the record word 0xF ("layer 15"). GetAttribData turns the painted value into a name through the painter's palette (24-byte
+    records {name, 0, value, 0x03E387C0, ..}: Skate 1 0x820C4640, 140 entries; Skate 2 0x820882B0, 363) and returns the name's StringHash64.
+  - The key is a row of the game's own `aud_wp_ambiences` (the class hash Skate 3 has, 0x656AAE7BB40F6C7F; bed, volume, fade out, fade in under
+    the same field hashes). All 27 of Skate 1's rows and all 21 of Skate 2's are names of the palette; those names are the tables in
+    `viewer/src/world_ambience_assets.hpp`. Skate 2's layer 15 also paints 0, 0x5A, 0x5B, 0x63 and 0x69 on 609 of 33,348 leaves: no row, so silence.
+  - The state machine is TU3's 824D3C28 / 824D3FE0 / 824D41E0 (`world_ambience_state.hpp`) in all three: Skate 1 0x822F5080..0x822F55C4, Skate 2
+    0x8244F5C8..0x8244FC78 (phases 0 to 3 at +0x40, the timers at +0x44 / +0x48, the mixer input 0..0x7FFF). Used as it is.
+  - Beds: `NN_<name>.snr` / `.sns` in the game's own ambienceresident.big / ambience.big, NN the row's bed number. Skate 2's 16 are Skate 3's kind
+    (EA-XMA, 5 channels, 48 kHz, looped). Skate 1's 13 have 4 channels: FL FR SL SR, the engine's own 4 -> 6 map (rwac/kernels.hpp).
+  - The port: the painter's tiles come from the read that loads the city (`load_native_district`, beside the colour layer: no second pass and
+    no cache file), `load_old_city_ambience` joins them with the vault, `WorldAmbienceEngine::use_old_city` plays them.
+  - Level: the bed plays through Skate 3's MixMap. With the Master's volumes open and nothing ducking, output 0 of the Ambience object is 9171 of
+    32767 there (-11.1 dB), 10290 in Skate 2's mixmapsk8.mxb (-10.1 dB) and 32542 in Skate 1's mixmapstreet.mxb (-0.1 dB; its Master is object 3
+    of slot 0). Skate 1's recordings are that much quieter, so without a correction its city was 11 dB too low, near silence. `use_old_city`
+    reads both files and raises the zones by the difference. PROVISIONAL: the ducks and fade curves are Skate 3's; the place is the board's, as in
+    Skate 3's worlds. NOT done: the old games' placed sounds (Skate 2 sfx.ems, 654 records; Skate 1 skate.ems, 439: birds, dogs, car alarms
+    ..., each in that game's emitters.big), their painted emitter and reverb layers, and Skate It's worlds, which are silent the same way.
+  - CHECKED (the test and the changed sources compiled alone, no full build): old_city_ambience with both discs: Skate 1 270 tiles, 11 zones, 9 beds;
+    Skate 2 459 tiles, 20 zones, 16 beds; every bed decodes, loops and is heard on each channel it has. The bed at 19 places of the games' own
+    location tables, e.g. Library 05_Quad_Downtown, X Games 19_Quad_XGames, Plan B 18_Quad_PlanB; Dam 02_svm_north, Slappy's 05_back_alley_petes,
+    Cathedral 07_oldtown, stadium 12_interior_arena. `WorldAmbienceEngine` offline with Skate 3's db.big and MixMap, moved from place to place: the
+    bed fades out, the next one fades in; front level -43 to -50 dBFS at Skate 1's Library, about -30 at Skate 2's, -45 at its Dam. NOT checked: in the running game, by ear.
 - Falling wind (2026-11-14, user: "when im skating i can hear what seems to be the falling noise even tho im not
   falling"). SFXCTL_PlayerPhysics has two speeds (UpdateParams 824B0DA8 @824B0F2C / F34 copies them from the player record):
   mPlayerSpeed +0xD0 = SkaterData +0x68 = PhysOut_SkateboardMotion +0xA4 = |deck velocity minus its ground-normal part|

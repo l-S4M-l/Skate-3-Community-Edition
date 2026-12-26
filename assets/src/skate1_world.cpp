@@ -256,7 +256,7 @@ std::vector<std::uint8_t> read_skate1_colour_cube(const std::filesystem::path& d
 }
 
 void Skate1ColourLayer::add_arena(std::span<const std::uint8_t> arena) {
-    constexpr std::uint32_t kLayerRecord = 0x00EB000F, kColourLayer = 19;
+    constexpr std::uint32_t kLayerRecord = 0x00EB000F;
     if (arena.size() < 0x34 || std::memcmp(arena.data() + 1, "RW4", 3) != 0) return;
     const auto u32 = [&](std::uint64_t at) -> std::uint32_t {
         if (at + 4 > arena.size()) fail("world painter record outside its arena");
@@ -272,7 +272,7 @@ void Skate1ColourLayer::add_arena(std::span<const std::uint8_t> arena) {
     for (std::uint32_t i = 0; i < count; ++i) {
         if (u32(directory + 24ull * i + 20) != kLayerRecord) continue;
         const auto record = u32(directory + 24ull * i), size = u32(directory + 24ull * i + 8);
-        if (size < 16 || u32(std::uint64_t{record} + 8) != kColourLayer) continue;
+        if (size < 16 || u32(std::uint64_t{record} + 8) != layer_) continue;
         const auto tree_index = u32(std::uint64_t{record}), table_index = u32(std::uint64_t{record} + 4);
         if (tree_index >= count || table_index >= count) fail("world painter layer names a record outside its arena");
         const std::uint64_t tree = u32(directory + 24ull * tree_index), table = u32(directory + 24ull * table_index);
@@ -300,6 +300,11 @@ void Skate1ColourLayer::add_arena(std::span<const std::uint8_t> arena) {
 std::size_t Skate1ColourLayer::tile_count() const {
     const std::lock_guard lock(mutex_);
     return tiles_.size();
+}
+
+std::vector<Skate1ColourLayer::Tile> Skate1ColourLayer::tiles() const {
+    const std::lock_guard lock(mutex_);
+    return tiles_;
 }
 
 std::optional<std::uint32_t> Skate1ColourLayer::region_at(float x, float z) const {
