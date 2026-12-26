@@ -170,7 +170,7 @@ int main() {
         const std::string after = read_bytes(fresh);
         require(std::count(after.begin(), after.end(), '\r') == std::count(before.begin(), before.end(), '\r'), "line endings kept");
         std::string expected = lf(before);
-        expected.replace(expected.find("exposure_ev = 0\n"), std::string("exposure_ev = 0\n").size(), "exposure_ev = +0.75\n");
+        expected.replace(expected.find("exposure_ev = 0\n"), std::string("exposure_ev = 0\n").size(), "exposure_ev = 0.75\n");
         require(lf(after) == expected, "only the exposure_ev line changed");
         config = pc::load(fresh);
         require(config.exposure_ev && *config.exposure_ev == 0.75f, "the saved value reads back");
@@ -191,7 +191,7 @@ int main() {
         require(pc::save_exposure_ev(old, 2.f), "save into a file without the key");
         const std::string old_after = read_bytes(old);
         require(old_after.starts_with("# old\r\nmax_fps = 300\r\n\r\n# Brightness"), "inserted before the section");
-        require(old_after.find("\r\nexposure_ev = +2\r\n\r\n[controls]\r\npad_trace = off\r\n") != std::string::npos, "CRLF and the section kept");
+        require(old_after.find("\r\nexposure_ev = 2\r\n\r\n[controls]\r\npad_trace = off\r\n") != std::string::npos, "CRLF and the section kept");
         for (std::size_t i = 0; i < old_after.size(); ++i) if (old_after[i] == '\n') require(i > 0 && old_after[i - 1] == '\r', "every line ends CRLF");
         config = pc::load(old);
         require(config.exposure_ev && *config.exposure_ev == 2.f, "inserted key reads back");
@@ -210,7 +210,7 @@ int main() {
         require(pc::save_exposure_ev(plain, 1.f) && pc::save_exposure_ev(plain, 1.25f), "save twice");
         const std::string plain_after = read_bytes(plain);
         require(plain_after.starts_with("max_fps = 60\n# Brightness"), "appended after the last line");
-        require(plain_after.find("exposure_ev = +1.25\n") != std::string::npos && plain_after.find("exposure_ev = +1\n") == std::string::npos, "one key line");
+        require(plain_after.find("exposure_ev = 1.25\n") != std::string::npos && plain_after.find("exposure_ev = 1\n") == std::string::npos, "one key line");
         require(!std::filesystem::exists(dir / "plain.ini.tmp"), "temp file renamed away");
 
         // Reading: out of range clamps to -3..3, a bad value is ignored (no value), a missing file cannot be saved into.
@@ -345,6 +345,16 @@ int main() {
                     "living_world / classic_pedestrians / classic_traffic and their comments go, the rest stays");
             const auto peds_after = pc::load(peds_file);
             require(peds_after.max_fps && *peds_after.max_fps == 60.f && peds_after.vsync && *peds_after.vsync, "the file still reads");
+        }
+        { // ==== video settings ==== the comment dlc_challenges_all left over fov_percent (the launcher read it as fov_percent's)
+            const auto orphan = dir / "orphan.ini";
+            write_bytes(orphan, "performance_mode = off\r\n\r\n# DLC challenges (on / off): every career challenge\r\n# of your DLC packs.\r\n\r\n"
+                                "# Field of view (percent).\r\nfov_percent = 90\r\n[dev]\r\n");
+            require(pc::remove_retired_keys(orphan), "the orphan comment is removed");
+            require(read_bytes(orphan) == "performance_mode = off\r\n\r\n# Field of view (percent).\r\nfov_percent = 90\r\n[dev]\r\n", "only that comment goes");
+            require(!pc::remove_retired_keys(orphan), "once");
+            write_bytes(orphan, "# DLC challenges (on / off): mine\nmax_fps = 60\n\n# a note of the player's\n\nvsync = on\n");
+            require(!pc::remove_retired_keys(orphan), "a comment over a key, and the player's own, stay");
         }
         const auto mods = dir / "mods.ini";
         write_bytes(mods, "max_fps = 120\n[mods]\nhud_colours = off  # no recolour\n[dev]\ndebug_camera = on\n");

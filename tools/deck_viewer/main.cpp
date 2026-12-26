@@ -51,6 +51,7 @@
 #include "known_air.hpp"
 #include "grind_air_adjust.hpp"
 #include "hdr_settings.hpp" // ==== hdr ====
+#include "video_settings.hpp" // ==== video settings ====
 #include "other_settings.hpp" // ==== Game Settings > Mods > Other ==== the rows' widgets and value lists
 #include "playtest_config.hpp" // ==== playtest ==== config.ini (max_fps, online_speed, [dev] online_speed_percent / debug_camera)
 #include "playtest_layout.hpp" // ==== iso playtest ==== skate 3.exe + gamedata (the ISO, the DLC packages), the packed files
@@ -378,6 +379,7 @@ static skate3::render::Mat4 career_story_scene_matrix(const std::array<float,3>&
 #include <exception>
 #include <iostream>
 #include <string>
+#include <tuple>
 #include <cmath>
 
 using namespace skate3;
@@ -3958,7 +3960,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // present mode follows --vsync / --no-vsync, else config.ini's vsync (unset = on); --hidden (scripted) runs stay uncapped
         // by the display. background_fps: the frame cap while another program's window has the focus (0 = no cap of its own).
         bool fullscreen_config=false; // ==== fullscreen ==== config.ini fullscreen (DebugViewerOptions::start_borderless)
-        std::optional<bool> vsync_arg,vsync_config;float background_fps=playtest_config::default_background_fps,gpu_limit=100.f;
+        std::optional<bool> vsync_arg,vsync_config;float background_fps=playtest_config::default_background_fps,gpu_limit=100.f;bool gpu_limit_on=true;
         viewer::host::PauseMenuHost::party_flag_overrides()=party_play::party_pins(argc,argv); // (this load's own: party_play_flags.hpp)
         for (int i = 3; i < argc; ++i) {
             const std::string arg = argv[i];
@@ -4270,7 +4272,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(arg=="--camera-invert-y"){camera_invert_y=true;continue;} // ==== camera ==== the game's camera invert Y option (off by default)
             if (arg == "--no-vsync") { vsync_arg = false; continue; } // ==== gpu load ==== overrides config.ini's vsync
             if (arg == "--hdr" && i + 1 < argc) { const std::string_view mode = argv[++i]; g_hdr_arg = mode == "off" ? 0 : mode == "on" ? 1 : 2; continue; } // ==== hdr ==== off | on | auto, over config.ini's; a --hidden run is SDR without it
-            if (arg == "--gpu-limit" && i + 1 < argc) { gpu_limit = std::clamp(std::stof(argv[++i]), 0.f, 100.f); continue; } // ==== gpu load ====
+            if (arg == "--gpu-limit" && i + 1 < argc) { gpu_limit = std::clamp(std::stof(argv[++i]), 0.f, 100.f); gpu_limit_on = true; continue; } // ==== gpu load ====
             if(arg=="--config"&&i+1<argc){ // ==== playtest ==== the testers' config.ini next to run.bat (playtest_config.hpp)
                 const auto config=playtest_config::load(argv[++i]);
                 // ==== online speed ==== a file of before 2026-12-05 (online_speed_percent = 3.33, read as 2.5) is rewritten as today's
@@ -4292,7 +4294,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 else playtest_config::save_setting(argv[i],"fullscreen","off",playtest_config::fullscreen_description);
                 if(config.background_fps)background_fps=*config.background_fps;   // ==== gpu load ====
                 if(config.gpu_limit)gpu_limit=*config.gpu_limit;                   // ==== gpu load ====
-                if(config.gpu_limit_on&&!*config.gpu_limit_on){gpu_limit=100.f;std::cout<<"GPU_LIMIT off ([dev] gpu_limit_on = off)\n";} // ==== gpu limit toggle ====
+                if(config.gpu_limit_on){gpu_limit_on=*config.gpu_limit_on;if(!gpu_limit_on)std::cout<<"GPU_LIMIT off ([dev] gpu_limit_on = off)\n";} // ==== gpu limit toggle ====
                 if (config.fps_counter) fps_counter = *config.fps_counter;
                 if (config.advanced_replay_editor) menu_options.advanced_replay_editor = *config.advanced_replay_editor; // ==== replay studio ====
                 if (config.colour_grade) colour_grade_setting = *config.colour_grade;
@@ -4624,6 +4626,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(s.online_free_roam)online_free_roam=*s.online_free_roam;
             if(s.online_replay_editor)online_replay_editor=*s.online_replay_editor; // ==== replay editor online ====
             if(s.msaa)options.msaa_samples=static_cast<std::uint32_t>(*s.msaa);
+            if(s.background_fps)background_fps=*s.background_fps; // ==== video settings ====
+            if(s.gpu_limit)gpu_limit=*s.gpu_limit;
+            if(s.gpu_limit_on)gpu_limit_on=*s.gpu_limit_on;
+            if(s.vulkan)options.vulkan=*render::vulkan_mode(*s.vulkan);
             if(s.speed_wobble_strength)speed_wobble_strength=*s.speed_wobble_strength;
             if(s.speed_camera_shake)speed_camera_shake=*s.speed_camera_shake;
             if(s.button_prompts)if(const auto style=skate3::input::pad::button_style_setting(*s.button_prompts))button_prompts=*style;
@@ -4636,11 +4642,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         if(carried_renderer&&!viewer::DebugViewer::renderer_has_msaa(carried_renderer,options.msaa_samples)){
             std::cout<<"MSAA the carried renderer has another level than "<<options.msaa_samples<<" samples: this map gets a new renderer\n";
             carried_renderer.reset();}
+        // ==== video settings ==== what this map's renderer was made with: one carried over keeps its Vulkan version
+        static render::VulkanMode vulkan_running=options.vulkan;
+        if(!carried_renderer)vulkan_running=options.vulkan;
         // HOST test plumbing (user 2026-11-11: "i keep hearing it"): a --hidden (scripted) run is silent like --mute-audio,
         // so automated runs never reach the speakers. --hidden-audio keeps the sound for work on the audio itself.
         if (options.hidden && !hidden_audio && !audio_out_chosen) menu_options.mute_audio = true;
         options.vsync = vsync_arg ? *vsync_arg : !options.hidden && vsync_config.value_or(true); // ==== gpu load ====
-        if(g_session_config.vsync)options.vsync=!options.hidden&&*g_session_config.vsync; // ==== vsync switch ==== Mods > Other's choice this launch
+        if(g_session_config.vsync)options.vsync=!options.hidden&&*g_session_config.vsync; // ==== vsync switch ==== Video Settings' choice this launch
         if(g_session_hdr)options.hdr=*g_session_hdr; // ==== hdr ==== Video Settings > HDR's choice this launch
         if(g_hdr_arg)options.hdr.mode=static_cast<render::HdrMode>(*g_hdr_arg);
         else if(options.hidden)options.hdr.mode=render::HdrMode::off;
@@ -5390,6 +5399,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         render::set_host_performance_mode(g_session_performance_mode.value_or(performance_mode));
         // ... and its anti-aliasing: none. The sample count is the renderer's from its start (every scene pipeline is built for it), so
         // a choice made in the Video Settings row reaches it at the next start; the rest of the mode switches at once.
+        std::uint32_t msaa_setting=options.msaa_samples; // ==== video settings ==== what the Anti-Aliasing row shows once the mode is off
         if(render::host_performance_mode()&&!msaa_asked)options.msaa_samples=1;
         // ==== demo render ==== the video's size is the size every pass renders at (render_resolution.hpp Mode::fixed), whatever the
         // window and the monitor are; no vsync, no frame cap, no live pad. The sound is mixed by the video's clock (paced mixing:
@@ -6778,80 +6788,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             std::cout<<"MISSION_HULLS "<<options.map.stem().string()<<" Skate 2 sets with geometry:"; // ==== skate 2 world ==== (diagnostics; a DLC world too)
             for(const auto& s2_group:options.mission_hulls)if(viewer.mission_hull(s2_group))std::cout<<' '<<s2_group;
             std::cout<<std::endl;}
-        // ==== field of view ==== one setting, two rows (Video Settings and Mods > Other): either sets the launch's value and saves it
-        const std::function<void(int)> fov_save = [config = exposure_config](int percent) {
-            g_session_fov_percent = percent;
-            std::cout << "FIELD_OF_VIEW " << percent << "%\n";
-            if (!config.empty()) playtest_config::save_fov_percent(config, percent);
-        };
-        if (auto* video = menu ? menu->options_screen() : nullptr) {
-            video->set_fps_counter(g_session_fps_counter.value_or(fps_counter), [config = exposure_config](bool enabled) {
-                g_session_fps_counter = enabled;
-                if (!config.empty())
-                    playtest_config::save_setting(config, "fps_counter", enabled ? "on" : "off",
-                        "Show the FPS counter. Also available in Game Settings > Video Settings.");
-            });
-            // ==== performance mode ==== the row switches the renderer at once and saves the choice (config.ini performance_mode)
-            video->set_performance_mode(render::host_performance_mode(), [config = exposure_config](bool enabled) {
-                g_session_performance_mode = enabled;
-                render::set_host_performance_mode(enabled);
-                std::cout << "PERFORMANCE_MODE " << (enabled ? "on" : "off") << '\n';
-                if (!config.empty())
-                    playtest_config::save_setting(config, "performance_mode", enabled ? "on" : "off", playtest_config::performance_mode_description);
-            });
-            // ==== resolution ==== (user 2026-12-09: "add the option in the video settings for allowing both resolution picking between
-            // normal reses, and also add a resoultion scale thats between 50% to 200%") Video Settings > Resolution: Native, then the
-            // 720 / 900 / 1080 / 1440 / 2160-line sizes at the window's shape (a saved size not among them is added at the end);
-            // Resolution Scale: 50..200% in 5s on that size. Both apply from the next frame, stay for the launch and are saved.
-            if(!demo_render){
-                const auto out=viewer.output_size();
-                const std::uint32_t ow=out[0]?out[0]:2560u,oh=out[1]?out[1]:1440u;
-                const auto sizes=std::make_shared<std::vector<std::pair<int,int>>>(); // [0] = native
-                sizes->push_back({0,0});
-                for(const int h:{720,900,1080,1440,2160}){
-                    const int w=static_cast<int>(std::lround(static_cast<double>(h)*ow/oh*.5))*2;
-                    if(w>=64&&w<=16384)sizes->push_back({w,h});}
-                int at=0;
-                if(const auto size=playtest_config::parse_resolution(g_session_resolution.value_or(resolution_setting))){
-                    const auto found=std::find(sizes->begin()+1,sizes->end(),*size);
-                    if(found==sizes->end()){sizes->push_back(*size);at=static_cast<int>(sizes->size())-1;}
-                    else at=static_cast<int>(found-sizes->begin());}
-                std::vector<std::string> labels;
-                for(const auto& [w,h]:*sizes)labels.push_back(w?std::to_string(w)+" x "+std::to_string(h):"Native ("+std::to_string(ow)+" x "+std::to_string(oh)+")");
-                const auto apply_resolution=[&viewer,user_resolution,ow,oh]{
-                    const auto r=user_resolution();
-                    viewer.set_render_resolution(r);
-                    const auto e=render::internal_extent(r,{ow,oh});
-                    std::cout<<"RESOLUTION "<<g_session_resolution.value_or("native")<<" at "<<static_cast<int>(std::lround(r.scale*100.f))<<"%: draws "
-                             <<e.width<<'x'<<e.height<<" for a "<<ow<<'x'<<oh<<" window\n";};
-                video->set_resolution(std::move(labels),at,[sizes,apply_resolution,config=exposure_config](int i){
-                    const auto [w,h]=(*sizes)[static_cast<std::size_t>(std::clamp(i,0,static_cast<int>(sizes->size())-1))];
-                    g_session_resolution=w?std::to_string(w)+"x"+std::to_string(h):std::string("native");
-                    apply_resolution();
-                    if(!config.empty())playtest_config::save_setting(config,"resolution",*g_session_resolution,playtest_config::resolution_description);});
-                video->set_resolution_scale(g_session_resolution_scale.value_or(resolution_scale),playtest_config::resolution_scale_min,
-                    playtest_config::resolution_scale_max,playtest_config::resolution_scale_step,[apply_resolution,config=exposure_config](int percent){
-                        g_session_resolution_scale=percent;
-                        apply_resolution();
-                        if(!config.empty())playtest_config::save_setting(config,"resolution_scale",std::to_string(percent),playtest_config::resolution_scale_description);});
-            }
-            { // ==== anti-aliasing ==== (user 2026-12-11: "move anti aliasing into video settings", from Mods > Other) the levels up to 8
-              // the GPU takes; the renderer is built with its level, so a new one is the next map's (the row says "(next map)" until then)
-                const std::uint32_t aa_now=viewer.msaa_samples(),aa_max=viewer.max_msaa_samples();
-                const auto levels=std::make_shared<std::vector<std::uint32_t>>(other_settings::msaa_levels(aa_max));
-                std::vector<std::string> labels;for(const auto level:*levels)labels.push_back(other_settings::msaa_label(level));
-                const auto index_of=[levels](std::uint32_t samples){const auto at=std::find(levels->begin(),levels->end(),samples);
-                    return at==levels->end()?0:static_cast<int>(at-levels->begin());};
-                video->set_anti_aliasing(std::move(labels),index_of(other_settings::msaa_level(options.msaa_samples,aa_max)),index_of(other_settings::msaa_level(aa_now,aa_max)),
-                    [&options,levels,aa_now,config=exposure_config](int i){
-                        const auto level=(*levels)[static_cast<std::size_t>(std::clamp(i,0,static_cast<int>(levels->size())-1))];
-                        options.msaa_samples=level;g_session_config.msaa=static_cast<int>(level);
-                        std::cout<<"VIDEO anti-aliasing "<<other_settings::msaa_label(level)<<" (this renderer runs "<<aa_now<<"; the next map builds the new one)\n";
-                        if(!config.empty())playtest_config::save_setting(config,"msaa",playtest_config::format_msaa(static_cast<int>(level)),
-                            "Anti-aliasing (MSAA): off, 2, 4 or 8 samples a pixel. It takes effect when the next map loads. Also in Game Settings > Video Settings.");});
-            }
-            // ==== field of view ==== lives only in Mods > Other (no Video Settings row: set_fov_percent is never called)
-        }
+        if (menu && menu->options_screen()) menu->options_screen()->set_fps_counter(g_session_fps_counter.value_or(fps_counter));
         if (menu) // ==== mods list ==== Game Settings > Mods opens in the view picked last (Y switches; config.ini mods_view)
             menu->set_mod_list_icons(g_session_mods_view_icons.value_or(mods_view_icons), [config = exposure_config](bool icons) {
                 g_session_mods_view_icons = icons;
@@ -6859,19 +6796,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     playtest_config::save_setting(config, "mods_view", icons ? "icons" : "list",
                         "Game Settings > Mods shows the mods as a list (list) or a grid of their icons (icons); Y switches it in the game.");
             });
-        { // ==== colour grade toggle ==== Video Settings > Colour Grade: applied at once, kept for the launch, written to config.ini
-            const bool grade_on = g_session_colour_grade.value_or(colour_grade_setting);
-            viewer.set_colour_grade(grade_on);
-            if (auto* video = menu ? menu->options_screen() : nullptr)
-                video->set_colour_grade(grade_on, [&viewer, config = exposure_config](bool enabled) {
-                    g_session_colour_grade = enabled;
-                    viewer.set_colour_grade(enabled);
-                    std::cout << "COLOUR_GRADE " << (enabled ? "on" : "off") << " (Video Settings)\n";
-                    if (!config.empty())
-                        playtest_config::save_setting(config, "colour_grade", enabled ? "on" : "off",
-                            "Colour grade (on / off): the map's colour correction (its colour cube). Also in Game Settings > Video Settings.");
-                });
-        }
+        viewer.set_colour_grade(g_session_colour_grade.value_or(colour_grade_setting)); // ==== colour grade toggle ====
         const auto win32 = std::static_pointer_cast<viewer::Win32Window>(viewer.share_window());
         viewer::host::CustomLogoDrop logo_drop(!options.hidden && win32 ? static_cast<HWND>(win32->native().hwnd) : nullptr);
         viewer::host::MouseLock mouse_lock(!options.hidden && win32 ? static_cast<HWND>(win32->native().hwnd) : nullptr); // click to keep the cursor in the game
@@ -7080,7 +7005,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         };
         mod_manager.set_host(std::move(mod_host));
         // ==== Game Settings > Mods > Other ==== config.ini's game settings, changed in play (other_settings.hpp). A row changes the
-          // running game where it can (frame-rate cap, online speed, the 1.0 bounce pop, the barrier break, brightness, button prompts),
+          // running game where it can (online speed, the 1.0 bounce pop, the barrier break, button prompts),
           // writes its key back to config.ini and keeps the choice in g_session_config for the maps that follow (every map parses the
           // arguments again). What the game reads when a map loads says "(next map)" until it has it.
             namespace os=other_settings;
@@ -7093,20 +7018,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             const auto other_prompts_now=button_prompts;
             const auto other_pending=[](bool differs){return differs?std::string("next map"):std::string();};
             std::vector<assets::HostSettingRow> other_rows;
-            other_rows.push_back(os::choice_row("Frame Rate Cap",
-                [&]{std::vector<std::string> out;for(const float fps:os::fps_caps(viewer.max_frame_rate()))out.push_back(os::fps_label(fps));return out;},
-                [&]{return os::index_of(os::fps_caps(viewer.max_frame_rate()),viewer.max_frame_rate());},
-                [&](int i){
-                    const auto caps=os::fps_caps(viewer.max_frame_rate());const float fps=caps[static_cast<std::size_t>(std::clamp(i,0,static_cast<int>(caps.size())-1))];
-                    viewer.set_max_frame_rate(fps);options.max_frame_rate=fps;g_session_config.max_fps=fps;
-                    std::cout<<"OTHER frame rate cap "<<os::fps_label(fps)<<'\n';
-                    other_keep("max_fps",std::to_string(static_cast<int>(std::lround(fps))),"Frame-rate cap (frames per second). 0 = uncapped.");}));
-            // ==== vsync switch ==== the present mode at once (the swapchain is rebuilt before the next frame); a --hidden run keeps its
-            // uncapped swapchain and only saves the choice.
-            other_rows.push_back(os::toggle_row("VSync",[&]{return g_session_config.vsync.value_or(options.vsync);},[&](bool on){
-                g_session_config.vsync=on;if(!options.hidden){options.vsync=on;viewer.set_vsync(on);}
-                std::cout<<"OTHER vsync "<<other_on_off(on)<<(options.hidden?" (hidden run: not applied)":"")<<'\n';
-                other_keep("vsync",other_on_off(on),playtest_config::vsync_description);}));
             // ==== input delay ==== (user, 2026-12-05: "in the other section in the game allow the user to increase the MS of input
             // delay") config.ini [dev] input_delay_ms, at once: the delay line below g_pads->poll reads it every frame (a switch-on
             // starts from the pad as it is then; a longer delay holds the pad that long, a shorter one catches up to the newer reads).
@@ -7165,20 +7076,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             other_rows.push_back(os::toggle_row("Shader Compile Notice",[]{return viewer::host::PauseMenuHost::shader_notice();},[&](bool on){
                 viewer::host::PauseMenuHost::shader_notice()=on;std::cout<<"OTHER shader compile notice "<<other_on_off(on)<<'\n';
                 other_keep("shader_notice",other_on_off(on),playtest_config::shader_notice_description);}));
-            other_rows.push_back(os::choice_row("Brightness",
-                []{std::vector<std::string> out;for(const float ev:os::exposure_steps())out.push_back(os::exposure_label(ev));return out;},
-                [&]{return os::index_of(os::exposure_steps(),exposure_ev);},
-                [&](int i){
-                    const auto steps=os::exposure_steps();const float next=steps[static_cast<std::size_t>(std::clamp(i,0,static_cast<int>(steps.size())-1))];
-                    exposure_ev=next;g_session_exposure_ev=next;viewer.set_user_exposure(std::exp2(next));
-                    std::cout<<"EXPOSURE "<<playtest_config::format_exposure_ev(next)<<" EV (x"<<std::exp2(next)<<") (Mods > Other)\n";
-                    if(!exposure_config.empty())playtest_config::save_exposure_ev(exposure_config,next);}));
-            other_rows.push_back(os::choice_row("Field of View", // ==== field of view ==== config.ini fov_percent
-                []{std::vector<std::string> out;for(int p=playtest_config::fov_percent_min;p<=playtest_config::fov_percent_max;p+=playtest_config::fov_percent_step)out.push_back(std::to_string(p)+"%");return out;},
-                [&]{return (g_session_fov_percent.value_or(fov_percent)-playtest_config::fov_percent_min)/playtest_config::fov_percent_step;},
-                [&,fov_save](int i){
-                    const int p=std::clamp(playtest_config::fov_percent_min+i*playtest_config::fov_percent_step,playtest_config::fov_percent_min,playtest_config::fov_percent_max);
-                    fov_save(p);}));
             other_rows.push_back(os::choice_row("Button Prompts",[]{return os::prompt_labels();},[&]{return static_cast<int>(button_prompts);},
                 [&](int i){
                     const char* key=os::prompt_key(i);
@@ -7228,6 +7125,54 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     else std::cout<<"DEMO render asked: no game to render (the settings were opened outside a played demo)\n";},listed));
                 ++registry.revision;}
         }
+        // ==== video settings ==== Video Settings > Display, Graphics and Frame Rate (video_settings.hpp), over this scene's viewer. Each choice is
+        // kept for the maps that follow (every map parses the arguments again). A hidden run's window and present mode stay as they are.
+        // (shared: a popup outlives a scene, and answers nothing then)
+        const auto video_confirm=std::make_shared<video_settings::Confirm>();
+        assets::host_settings().remove_owner("core:video");
+        if(!demo_render){
+            video_settings::Host video;
+            video.fullscreen={[&,win32]{return win32&&!options.hidden?win32->borderless():fullscreen_config;},[&,win32](bool on){
+                fullscreen_config=on;if(win32&&!options.hidden&&win32->borderless()!=on)win32->toggle_borderless();
+                std::cout<<"VIDEO fullscreen "<<(on?"on":"off")<<'\n';}};
+            const auto apply_resolution=[&,user_resolution]{
+                const auto r=user_resolution();const auto out=viewer.output_size();const auto e=render::internal_extent(r,{out[0],out[1]});
+                viewer.set_render_resolution(r);
+                std::cout<<"RESOLUTION "<<g_session_resolution.value_or(resolution_setting)<<" at "<<static_cast<int>(std::lround(r.scale*100.f))<<"%: draws "
+                         <<e.width<<'x'<<e.height<<" for a "<<out[0]<<'x'<<out[1]<<" window\n";};
+            video.window=[&]{const auto out=viewer.output_size();return out[0]&&out[1]?out:std::array<std::uint32_t,2>{2560u,1440u};};
+            video.resolution={[&]{return g_session_resolution.value_or(resolution_setting);},[apply_resolution](std::string v){g_session_resolution=std::move(v);apply_resolution();}};
+            video.resolution_scale={[&]{return g_session_resolution_scale.value_or(resolution_scale);},[apply_resolution](int v){g_session_resolution_scale=v;apply_resolution();}};
+            video.fov_percent={[&]{return g_session_fov_percent.value_or(fov_percent);},[](int v){g_session_fov_percent=v;std::cout<<"FIELD_OF_VIEW "<<v<<"%\n";}};
+            video.exposure_ev={[&]{return exposure_ev;},[&](float ev){
+                exposure_ev=ev;g_session_exposure_ev=ev;viewer.set_user_exposure(std::exp2(ev));
+                std::cout<<"EXPOSURE "<<playtest_config::format_exposure_ev(ev)<<" EV (x"<<std::exp2(ev)<<") (Video Settings)\n";}};
+            video.performance_mode={[]{return render::host_performance_mode();},[](bool on){
+                g_session_performance_mode=on;render::set_host_performance_mode(on);std::cout<<"PERFORMANCE_MODE "<<(on?"on":"off")<<'\n';}};
+            video.msaa={[&]{return msaa_setting;},[&](std::uint32_t level){
+                msaa_setting=level;g_session_config.msaa=static_cast<int>(level);
+                std::cout<<"VIDEO anti-aliasing "<<os::msaa_label(level)<<" (this renderer runs "<<viewer.msaa_samples()<<"; the next map builds the new one)\n";}};
+            video.msaa_now=[&]{return viewer.msaa_samples();};
+            video.msaa_max=[&]{return viewer.max_msaa_samples();};
+            video.colour_grade={[&]{return g_session_colour_grade.value_or(colour_grade_setting);},[&](bool on){
+                g_session_colour_grade=on;viewer.set_colour_grade(on);std::cout<<"COLOUR_GRADE "<<(on?"on":"off")<<" (Video Settings)\n";}};
+            const auto vulkan_word=[](render::VulkanMode m){return std::string(m==render::VulkanMode::v1_3?"vulkan_1_3":m==render::VulkanMode::v1_2?"vulkan_1_2":"auto");};
+            video.vulkan={[&,vulkan_word]{return g_session_config.vulkan.value_or(vulkan_word(options.vulkan));},[&,vulkan_word](std::string v){
+                g_session_config.vulkan=v;std::cout<<"VIDEO vulkan "<<v<<" (this renderer was made with "<<vulkan_word(vulkan_running)<<")\n";}};
+            video.vulkan_now=[vulkan_word]{return vulkan_word(vulkan_running);};
+            video.max_fps={[&]{return viewer.max_frame_rate();},[&](float fps){
+                viewer.set_max_frame_rate(fps);options.max_frame_rate=fps;g_session_config.max_fps=fps;std::cout<<"VIDEO frame rate cap "<<os::fps_label(fps)<<'\n';}};
+            video.vsync={[&]{return g_session_config.vsync.value_or(options.hidden?vsync_config.value_or(true):options.vsync);},[&](bool on){
+                g_session_config.vsync=on;if(!options.hidden){options.vsync=on;viewer.set_vsync(on);}
+                std::cout<<"VIDEO vsync "<<(on?"on":"off")<<(options.hidden?" (hidden run: not applied)":"")<<'\n';}};
+            video.fps_counter={[&]{return g_session_fps_counter.value_or(fps_counter);},[&](bool on){
+                g_session_fps_counter=on;if(menu&&menu->options_screen())menu->options_screen()->set_fps_counter(on);std::cout<<"VIDEO fps counter "<<(on?"on":"off")<<'\n';}};
+            video.background_fps={[&]{return background_fps;},[&](float fps){background_fps=fps;g_session_config.background_fps=fps;std::cout<<"VIDEO background fps "<<os::fps_label(fps)<<'\n';}};
+            video.gpu_limit={[&]{return gpu_limit;},[&](float percent){gpu_limit=percent;g_session_config.gpu_limit=percent;viewer.set_gpu_limit(percent);std::cout<<"VIDEO gpu limit "<<percent<<"%\n";}};
+            video.gpu_limit_on={[&]{return gpu_limit_on;},[&](bool on){gpu_limit_on=on;g_session_config.gpu_limit_on=on;}};
+            video.keep=[&](const char* key,const std::string& value,const char* what){if(!exposure_config.empty())playtest_config::save_setting(exposure_config,key,value,what);};
+            if(menu&&menu->has_park_popup())video.confirm=video_confirm.get();
+            for(auto& page:video_settings::screens(video))assets::host_settings().screens.push_back(std::move(page));}
         { // ==== hdr ==== Video Settings > HDR (hdr_settings.hpp), over this scene's viewer
             auto& registry=assets::host_settings();registry.remove_owner("core:hdr");
             registry.screens.push_back(hdr_settings::screen({[&]{return options.hdr;},[&]{return viewer.hdr_state();},
@@ -18427,7 +18372,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             cover.reset();
             previous=std::chrono::steady_clock::now(); // no catch-up for the time it waited
             return cancel_sent;};
-        viewer.set_gpu_limit(gpu_limit); // ==== gpu load ==== config.ini gpu_limit (100 = none)
+        viewer.set_gpu_limit(gpu_limit_on?gpu_limit:100.f); // ==== gpu load ==== config.ini gpu_limit (100 = none)
 #if defined(SKATE3_HAS_SKATER_DRIVES)
         // HOST skinning: the skater's skin pose at `pose_alpha` between the last two ticks (M = P_live x inverse(physics frame) x
         // inverse(RIG bind)); needs lab.skater() and character_part. Scene level (not in the frame's drawing) so a TAS run can take each
@@ -18691,6 +18636,20 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 }else background_next={};
             }
             update_replay_sound(); // ==== replay sound ====
+            { // ==== video settings ==== "keep this picture?" after a new Fullscreen / Resolution / Resolution Scale, and the rows again when one of
+              // them changed by itself (the way back, Alt+Enter, a window dragged to another size)
+                static auto video_clock=std::chrono::steady_clock::now();
+                const auto video_now=std::chrono::steady_clock::now();
+                if(video_confirm->tick(std::chrono::duration<double>(video_now-video_clock).count())){
+                    const auto answer=[asked=std::weak_ptr(video_confirm)](bool keep){if(const auto c=asked.lock())c->answer(keep);std::cout<<"VIDEO the new picture "<<(keep?"kept":"not kept: back to the last one")<<'\n';};
+                    menu->show_park_popup("#Keep this picture? It goes back by itself in "+std::to_string(static_cast<int>(video_settings::Confirm::back_after))+" seconds.",
+                        {"ID_COMMON_NO","ID_COMMON_YES"},0,[answer](int i){answer(i==1);},"#Video Settings",
+                        assets::PopupWait{true,[answer]{answer(false);},video_settings::Confirm::back_after*1000.0,[fe=menu.get()]{fe->input(assets::FeInput::back);}});}
+                video_clock=video_now;
+                const auto video_shown=std::tuple(viewer.output_size(),win32&&win32->borderless(),g_session_resolution,g_session_resolution_scale);
+                static auto video_shown_last=video_shown;
+                if(video_shown!=video_shown_last){video_shown_last=video_shown;++assets::host_settings().values_revision;}
+            }
             if(render_job&&menu){ // ==== demo render ==== the headless copy draws the video; this game waits as it is, behind the black screen
                 auto job=std::move(*render_job);render_job.reset();
                 menu->close_render_settings();

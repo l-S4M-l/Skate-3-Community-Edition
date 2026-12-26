@@ -31,6 +31,17 @@ struct SettingsGrid {
     float line_height = 0.f; // a line's height in UI units (0: the card's own, a title with a value under it)
 };
 
+// ==== settings tabs ==== the pages of a HostSettingsScreen::tabs menu as the host shows them (settings_tabs.hpp): the tabs, each one's rows and the
+// row the cursor is on there (-1: none can be lit). disabled: greyed out, the cursor passes it.
+struct SettingsTabs {
+    struct Row { std::string title, value, help, icon; bool disabled = false; };
+    struct Tab { std::string title, icon; std::vector<Row> rows; int cursor = -1; };
+    std::string title;
+    std::vector<Tab> tabs;
+    int selected = 0;
+    const Tab& current() const { return tabs[static_cast<std::size_t>(selected)]; }
+};
+
 // ==== mods list ==== Game Settings > Mods as the host draws it (OptionsScreen::mod_list, PauseMenuHost::render_mod_list): the entries
 // as wide cards (icon, name, description) or as a grid of icons. disabled: drawn dim, the cursor passes it (Weather without the
 // Graphics Overhaul); off: the icon dimmed (the launcher dims a mod that is off).

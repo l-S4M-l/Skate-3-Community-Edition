@@ -2,6 +2,7 @@
 // key (read, bad values, the write-back the Anti-Aliasing row does, read back as the next map does).
 #include "hdr_settings.hpp"
 #include "other_settings.hpp"
+#include "video_settings.hpp"
 #include "playtest_config.hpp"
 #include <algorithm>
 #include <chrono>
@@ -11,12 +12,16 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <array>
+#include <type_traits>
+#include <tuple>
 
 namespace os = other_settings;
 namespace pc = playtest_config;
 namespace {
 unsigned checks{};
 void require(bool b, const std::string& message) { ++checks; if (!b) throw std::runtime_error(message); }
+std::string lf(std::string s) { std::erase(s, '\r'); return s; }
 std::string read_bytes(const std::filesystem::path& p) { std::ifstream in(p, std::ios::binary); std::ostringstream s; s << in.rdbuf(); return s.str(); }
 void write_bytes(const std::filesystem::path& p, const std::string& text) { std::ofstream out(p, std::ios::binary | std::ios::trunc); out << text; }
 }
@@ -50,7 +55,7 @@ int main() {
             std::string kept;
             const auto page = hdr_settings::screen({[&] { return now; }, [&] { return state; }, [&](const HdrSettings& s, bool test) { now = s; squares = test; },
                                                     [&](const char* key, const std::string& value, const char* what) { kept = std::string(key) + "=" + value; require(what && *what, "a comment for the file"); }});
-            require(page.side_bar && page.in_video_settings && !page.listed && page.rows.size() == 6 && page.rows[0].text() == "Off", "the page opens with HDR off");
+            require(page.tabs == "Video" && !page.in_video_settings && !page.listed && page.rows.size() == 4 && page.rows[0].text() == "Off", "the page opens with HDR off");
             page.rows[0].change(-1);
             require(now.mode == HdrMode::automatic && kept == "hdr=auto" && page.rows[0].text() == "Auto (Off)", "HDR: Auto");
             state.on = true;
@@ -70,7 +75,7 @@ int main() {
             now.peak = 950.f;
             page.rows[3].change(-1);
             require(now.hud == 95.f && kept == "hdr_hud=95" && now.white == 0.f && now.peak == 950.f, "HUD Brightness; the rest stays");
-            require(page.rows[4].label && page.rows[5].label, "two notes");
+            for (const auto& r : page.rows) require(!r.icon.empty() && !r.help.empty(), r.title + " has its icon and its line");
         }
 
         // ---- brightness: the Up / Down grid
@@ -138,12 +143,12 @@ int main() {
             write_bytes(file, std::string("msaa = ") + bad + "\n");
             require(!pc::load(file).msaa, std::string("msaa = ") + bad + " is refused");
         }
-        require(pc::format_msaa(1) == "off" && pc::format_msaa(8) == "8", "format_msaa");
+        require(pc::format_msaa(1) == "1" && pc::format_msaa(8) == "8", "format_msaa");
         // the row's write-back: a file without the key gets it before the first section; with it, that line only changes
         const auto old = dir / "old.ini";
         write_bytes(old, "max_fps = 300\n[dev]\ndebug_camera = off\n");
         require(pc::save_setting(old, "msaa", pc::format_msaa(1), "Anti-aliasing (MSAA)."), "save a missing key");
-        require(read_bytes(old) == "max_fps = 300\n# Anti-aliasing (MSAA).\nmsaa = off\n\n[dev]\ndebug_camera = off\n", "the key goes above the first section");
+        require(read_bytes(old) == "max_fps = 300\n# Anti-aliasing (MSAA).\nmsaa = 1\n\n[dev]\ndebug_camera = off\n", "the key goes above the first section");
         require(pc::save_setting(old, "msaa", pc::format_msaa(8), "Anti-aliasing (MSAA)."), "save over the key");
         require(read_bytes(old) == "max_fps = 300\n# Anti-aliasing (MSAA).\nmsaa = 8\n\n[dev]\ndebug_camera = off\n", "only that line changed");
         config = pc::load(old);
@@ -169,6 +174,164 @@ int main() {
         require(config.input_delay_ms && *config.input_delay_ms == 40.f, "the next map reads 40 ms");
         require(pc::save_setting(fresh, "input_delay_ms", os::number_text(12.5f), "Input delay.") && pc::load(fresh).input_delay_ms == 12.5f,
                 "a fractional delay reads back");
+
+        { // ---- ==== video settings ==== Display, Graphics and Frame Rate: every choice of every row reaches the running game and the file, the row
+          // shows what a file says, a walk stops at its ends, and nothing but the row's own line changes
+            namespace vs = video_settings;
+            const auto ini = dir / "video.ini";
+            struct Game { // the running game's values, read from the file as main.cpp does
+                bool fullscreen = false, vsync = true, fps_counter = false, performance_mode = false, colour_grade = true, gpu_limit_on = true;
+                std::string resolution = "native", vulkan = "auto";
+                int resolution_scale = 100, fov = 100;
+                float exposure = 0.f, max_fps = 60.f, background = 30.f, gpu_limit = 100.f;
+                std::uint32_t msaa = 4;
+                bool operator==(const Game&) const = default;
+            } game;
+            const auto from_file = [&] {
+                const auto c = pc::load(ini);
+                Game g;
+                g.fullscreen = c.fullscreen.value(); g.vsync = c.vsync.value(); g.fps_counter = c.fps_counter.value(); g.performance_mode = c.performance_mode.value();
+                g.colour_grade = c.colour_grade.value(); g.gpu_limit_on = c.gpu_limit_on.value(); g.resolution = c.resolution.value(); g.vulkan = c.vulkan.value();
+                g.resolution_scale = c.resolution_scale.value(); g.fov = c.fov_percent.value(); g.exposure = c.exposure_ev.value(); g.max_fps = c.max_fps.value();
+                g.background = c.background_fps.value(); g.gpu_limit = c.gpu_limit.value(); g.msaa = static_cast<std::uint32_t>(c.msaa.value());
+                return g;
+            };
+            const auto field = [&](auto Game::*m) { using T = std::remove_reference_t<decltype(game.*m)>; return vs::Value<T>{[&game, m] { return game.*m; }, [&game, m](T v) { game.*m = std::move(v); }}; };
+            std::array<std::uint32_t, 2> window{2560, 1440};
+            std::uint32_t card = 8, renderer = 4;
+            vs::Host h;
+            h.fullscreen = field(&Game::fullscreen); h.vsync = field(&Game::vsync); h.fps_counter = field(&Game::fps_counter);
+            h.performance_mode = field(&Game::performance_mode); h.colour_grade = field(&Game::colour_grade); h.gpu_limit_on = field(&Game::gpu_limit_on);
+            h.resolution = field(&Game::resolution); h.vulkan = field(&Game::vulkan); h.resolution_scale = field(&Game::resolution_scale);
+            h.fov_percent = field(&Game::fov); h.exposure_ev = field(&Game::exposure); h.max_fps = field(&Game::max_fps);
+            h.background_fps = field(&Game::background); h.gpu_limit = field(&Game::gpu_limit); h.msaa = field(&Game::msaa);
+            h.window = [&] { return window; };
+            h.msaa_now = [&] { return renderer; };
+            h.msaa_max = [&] { return card; };
+            h.vulkan_now = [] { return std::string("auto"); };
+            h.keep = [&](const char* key, const std::string& value, const char* what) { require(pc::save_setting(ini, key, value, what), std::string("save ") + key); };
+            const auto pages = vs::screens(h);
+            const auto row = [&](std::string_view title) -> const skate3::assets::HostSettingRow& {
+                for (const auto& page : pages) for (const auto& r : page.rows) if (r.title == title) return r;
+                throw std::runtime_error("no row " + std::string(title));
+            };
+            std::string order;
+            for (const auto& page : pages) {
+                require(page.tabs == "Video" && !page.icon.empty() && page.in_video_settings == (page.title == "Display") && !page.listed, page.title + " is a tab of the one entry in Video Settings");
+                for (const auto& r : page.rows) require(!r.icon.empty() && !r.help.empty(), r.title + " has its icon and its line");
+                order += page.title + ":";
+                for (const auto& r : page.rows) order += " " + r.title + ",";
+            }
+            require(order == "Display: Fullscreen, Resolution, Resolution Scale, Field of View, Brightness,"
+                             "Graphics: Performance Mode, Anti-Aliasing, Colour Grade, Vulkan Version,"
+                             "Frame Rate: Frame Rate Cap, VSync, FPS Counter, Background FPS, GPU Limit,", "the pages and their rows");
+            struct Expected { const char* title; const char* key; const char* start; int choices; const char *first, *last, *first_value, *last_value; };
+            for (const auto& e : std::vector<Expected>{
+                     {"Resolution", "resolution", "Native (2560 x 1440)", 6, "Native (2560 x 1440)", "3840 x 2160", "native", "3840x2160"},
+                     {"Resolution Scale", "resolution_scale", "100%", 31, "50%", "200%", "50", "200"},
+                     {"Field of View", "fov_percent", "100%", 13, "70%", "130%", "70", "130"},
+                     {"Brightness", "exposure_ev", "Default", 25, "-3 EV", "+3 EV", "-3", "3"},
+                     {"Anti-Aliasing", "msaa", "4x", 4, "Off (next map)", "8x (next map)", "1", "8"},
+                     {"Vulkan Version", "vulkan", "Auto", 3, "Auto", "Vulkan 1.2 (next start)", "auto", "vulkan_1_2"},
+                     {"Frame Rate Cap", "max_fps", "60 FPS", 10, "Off", "500 FPS", "0", "500"},
+                     {"Background FPS", "background_fps", "30 FPS", 7, "Off", "120 FPS", "0", "120"},
+                     {"GPU Limit", "gpu_limit", "Off", 19, "10%", "Off", "10", "100"}}) {
+                std::filesystem::remove(ini);
+                game = Game{};
+                require(from_file() == game, "the game's default file is what the rows start from");
+                const auto& r = row(e.title);
+                const std::string before = lf(read_bytes(ini));
+                require(r.text() == e.start, std::string(e.title) + " starts at " + e.start + ", got " + r.text());
+                for (int i = 0; i < 40; ++i) r.change(-1);
+                require(r.text() == e.first, std::string(e.title) + "'s first choice is " + e.first + ", got " + r.text());
+                int choices = 1;
+                std::string shown = r.text();
+                if (before.find("\n" + std::string(e.key) + " = " + e.first_value + "\n") == std::string::npos) require(lf(read_bytes(ini)) != before, "the file changed");
+                require(lf(read_bytes(ini)).find("\n" + std::string(e.key) + " = " + e.first_value + "\n") != std::string::npos, std::string(e.key) + " = " + e.first_value);
+                for (int i = 0; i < 40; ++i) {
+                    r.change(1);
+                    if (r.text() == shown) break;
+                    shown = r.text();
+                    ++choices;
+                    const Game file = from_file();
+                    require(file == game, std::string(e.title) + " at " + shown + ": the file and the running game agree"); // (and no other key moved)
+                }
+                require(choices == e.choices && shown == e.last, std::string(e.title) + " has " + std::to_string(choices) + " choices up to " + shown);
+                std::string expected = before;
+                const std::string line = "\n" + std::string(e.key) + " = ";
+                const auto at = expected.find(line) + line.size();
+                expected.replace(at, expected.find('\n', at) - at, e.last_value);
+                require(lf(read_bytes(ini)) == expected, std::string(e.title) + ": only its own line changed");
+            }
+            for (const auto& [title, key, on] : std::vector<std::tuple<const char*, const char*, bool>>{{"Fullscreen", "fullscreen", false}, {"VSync", "vsync", true},
+                     {"FPS Counter", "fps_counter", false}, {"Performance Mode", "performance_mode", false}, {"Colour Grade", "colour_grade", true}}) {
+                std::filesystem::remove(ini);
+                game = Game{};
+                from_file();
+                const auto& r = row(title);
+                for (const bool want : {!on, on}) {
+                    r.change(1);
+                    require(r.text() == (want ? "On" : "Off") && from_file() == game && lf(read_bytes(ini)).find("\n" + std::string(key) + (want ? " = on\n" : " = off\n")) != std::string::npos,
+                            std::string(title) + " switches the game and the file");
+                }
+            }
+            // a file someone wrote by hand: the row shows its value, and steps on from there
+            game.resolution = "1234x700"; game.resolution_scale = 73; game.max_fps = 75.f; game.background = 24.f; game.gpu_limit = 66.f; game.exposure = .1f;
+            require(row("Resolution").text() == "1234 x 700" && row("Resolution Scale").text() == "73%" && row("Frame Rate Cap").text() == "75 FPS" &&
+                    row("Background FPS").text() == "24 FPS" && row("GPU Limit").text() == "66%" && row("Brightness").text() == "+0.1 EV", "values no list has are shown as they are");
+            row("Resolution Scale").change(1);
+            require(game.resolution_scale == 75, "73% steps to 75%");
+            // the launcher's Developer switch: off, the row says Off; a limit picked here switches it on
+            game.gpu_limit = 70.f; game.gpu_limit_on = false;
+            require(row("GPU Limit").text() == "Off", "gpu_limit_on = off: no limit");
+            row("GPU Limit").change(-1);
+            require(game.gpu_limit_on && game.gpu_limit == 95.f && pc::load(ini).gpu_limit_on == true && pc::load(ini).gpu_limit == 95.f, "a limit picked is one the game keeps to");
+            // only what this PC can do; Performance Mode draws without anti-aliasing
+            card = 2; game.msaa = 4; renderer = 2;
+            require(row("Anti-Aliasing").text() == "2x" && row("Anti-Aliasing").enabled(), "a card with 2x at most shows 2x for a 4x setting");
+            row("Anti-Aliasing").change(1);
+            require(game.msaa == 4, "and offers no more");
+            game.performance_mode = true;
+            require(!row("Anti-Aliasing").enabled() && row("Anti-Aliasing").text() == "Off (next start)", "greyed out under Performance Mode");
+            renderer = 1;
+            require(row("Anti-Aliasing").text() == "Off", "which the next start has");
+            window = {1920, 1200};
+            require(vs::resolutions(window, "native")[3] == "1728x1080", "the sizes have the window's shape");
+
+            // the question: nothing in the file until Yes; No, B or no answer goes back to the values before the first step
+            vs::Confirm confirm;
+            h.confirm = &confirm;
+            const auto asked = vs::screens(h);
+            const auto& display = asked[0].rows;
+            std::filesystem::remove(ini);
+            game = Game{};
+            from_file();
+            const std::string untouched = read_bytes(ini);
+            const auto step_all = [&] { display[0].change(1); display[1].change(1); display[1].change(1); display[2].change(-1); };
+            require(!confirm.tick(5.0), "nothing changed, nothing asked");
+            step_all();
+            require(game.fullscreen && game.resolution != "native" && game.resolution_scale == 95 && read_bytes(ini) == untouched, "the game has the new picture, the file the old one");
+            require(!confirm.tick(.6), "no question while the player still steps");
+            display[2].change(-1);
+            require(!confirm.tick(.6) && confirm.tick(.6) && !confirm.tick(.6), "asked once, a second after the last step");
+            confirm.answer(true);
+            require(from_file() == game && game.resolution_scale == 90, "Yes: all of it is in the file");
+            const Game kept = game;
+            const std::string kept_text = read_bytes(ini);
+            step_all();
+            confirm.answer(false);
+            require(game == kept && read_bytes(ini) == kept_text, "No: back to the kept picture");
+            step_all();
+            require(confirm.tick(1.1) && !confirm.tick(15.5) && game != kept, "the popup has its 15 seconds");
+            confirm.tick(1.0);
+            require(game == kept && read_bytes(ini) == kept_text && confirm.changes.empty(), "no answer: back by itself");
+            display[3].change(1); // Field of View asks nothing
+            require(confirm.changes.empty() && from_file().fov == 105, "the other rows are kept at once");
+            // the launcher changed another key meanwhile: a row writes its own line into the file as it is now
+            require(pc::save_setting(ini, "vsync", "off", pc::vsync_description), "the launcher's change");
+            display[4].change(1);
+            require(from_file().vsync == false && from_file().exposure == .25f, "is not overwritten");
+        }
 
         std::filesystem::remove_all(dir);
         std::cout << "other_settings_tests: " << checks << " checks passed\n";

@@ -37,9 +37,9 @@ inline skate3::assets::HostSettingsScreen screen(const Host& h) {
     s.owner = "core:hdr";
     s.id = "hdr";
     s.title = "HDR";
-    s.side_bar = true;
     s.listed = false;
-    s.in_video_settings = true;
+    s.tabs = "Video"; // ==== settings tabs ==== the last tab of the picture's menu (video_settings.hpp, whose first page is the entry)
+    s.icon = "hdr";
     s.rows.push_back(os::choice_row("HDR", [h] {
             const HdrState now = h.state();
             const std::string on = now.on ? "Auto (On)" : now.screen.enabled ? "Auto (Off)" : "Auto (Windows HDR is Off)";
@@ -52,9 +52,11 @@ inline skate3::assets::HostSettingsScreen screen(const Host& h) {
             h.set(v, false);
             h.keep("hdr", pc::format_hdr(i), pc::hdr_description);
         }));
+    s.rows.back().icon = "hdr";
+    s.rows.back().help = "Clips: Windows HDR off first";
     const auto own_white = [h] { return skate3::render::hdr_levels({HdrMode::on, 0.f, h.get().peak}, h.state().screen).white; };
     const auto own_peak = [h] { return skate3::render::hdr_levels({HdrMode::on}, h.state().screen).peak; };
-    const auto level = [&](const char* title, float HdrSettings::*field, const char* key, const char* description, bool squares, auto list, auto label) {
+    const auto level = [&](const char* title, float HdrSettings::*field, const char* key, const char* description, const char* icon, const char* help, bool squares, auto list, auto label) {
         s.rows.push_back(os::choice_row(title,
             [h, field, list, label] { std::vector<std::string> out; for (const float v : list(h.get().*field)) out.push_back(label(v)); return out; },
             [h, field, list] { return os::index_of(list(h.get().*field), h.get().*field); },
@@ -64,19 +66,19 @@ inline skate3::assets::HostSettingsScreen screen(const Host& h) {
                 h.set(v, squares);
                 h.keep(key, os::number_text(v.*field), description);
             }));
+        s.rows.back().icon = icon;
+        s.rows.back().help = help;
+        s.rows.back().enabled = [h] { return h.get().mode != HdrMode::off; };
     };
-    level("White Brightness", &HdrSettings::white, "hdr_white", pc::hdr_white_description, false,
+    level("White Brightness", &HdrSettings::white, "hdr_white", pc::hdr_white_description, "white", "How bright plain white is", false,
           [own_white](float now) { return steps(80.f, skate3::render::hdr_white_max, 20.f, now, own_white()); },
           [own_white](float v) { return v > 0.f ? nits(v) : "Windows (" + nits(own_white()) + ")"; });
-    level("Peak Brightness", &HdrSettings::peak, "hdr_peak", pc::hdr_peak_description, true,
+    level("Peak Brightness", &HdrSettings::peak, "hdr_peak", pc::hdr_peak_description, "peak", "Up until the square is gone", true,
           [own_peak](float now) { return steps(300.f, 2000.f, 50.f, now, own_peak()); },
           [own_peak](float v) { return v > 0.f ? nits(v) : "Windows (" + nits(own_peak()) + ")"; });
-    level("HUD Brightness", &HdrSettings::hud, "hdr_hud", pc::hdr_hud_description, false,
+    level("HUD Brightness", &HdrSettings::hud, "hdr_hud", pc::hdr_hud_description, "hud", "HUD and menus against white", false,
           [](float now) { std::vector<float> out; for (float v = skate3::render::hdr_hud_min; v <= 100.f; v += 5.f) out.push_back(v); return os::with_value(std::move(out), now, .5f); },
           [](float v) { return os::number_text(std::round(v)) + "%"; });
-    const auto note = [&](const char* text) { skate3::assets::HostSettingRow r; r.label = true; r.title = text; s.rows.push_back(std::move(r)); };
-    note("Raise Peak until the inner square just disappears");
-    note("Clips to share: Windows HDR off first (Win+Alt+B)");
     return s;
 }
 } // namespace hdr_settings
