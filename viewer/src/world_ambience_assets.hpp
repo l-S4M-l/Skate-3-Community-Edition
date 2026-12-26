@@ -75,31 +75,39 @@ inline constexpr std::array<OldAmbienceName,21> kSkate2AmbienceNames{{
     {0x5C,"svm_north"},{0x5E,"dt_matrix"},{0x5F,"svm_south"},{0x61,"dt_parks"},{0x62,"urban_res"},{0x64,"old_town"},{0x65,"wf_main"},
     {0x68,"wf_shore"},{0x6A,"projects_main"},{0x6B,"x_games"},{0xDE,"soho_classic"},{0xDF,"wf_main2"},{0xE2,"dt_main"},
     {0xE3,"projects_below"},{0xE6,"ot_courtyard"}}};
-struct OldCityAmbience { AudioRegions regions; std::unordered_map<std::uint64_t,WorldAmbienceZone> zones; };
-// `painted`: the city's kOldCityAmbienceLayer tiles, from the read that loaded it (DebugViewer::old_city_ambience). `data`: that game's data
-// folder (db/, audio/). Throws when its vault or beds do not read.
-inline OldCityAmbience load_old_city_ambience(const skate3::assets::Skate1ColourLayer& painted,const std::filesystem::path& data,bool skate1) {
-    const std::span<const OldAmbienceName> names=skate1?std::span<const OldAmbienceName>(kSkate1AmbienceNames):kSkate2AmbienceNames;
-    OldCityAmbience out;
+// The painted areas of one of those layers, each key the hash of the value's name in `names` (0 = not one of them).
+inline AudioRegions old_city_regions(const skate3::assets::Skate1ColourLayer& painted,std::span<const OldAmbienceName> names) {
+    AudioRegions out;
     for(const auto& tile:painted.tiles()) {
         AudioRegionTile t;t.box={tile.x,tile.z,tile.half_x,tile.half_z};t.nodes=tile.nodes;
         for(const auto value:tile.keys) {
             const auto found=std::ranges::find(names,value,&OldAmbienceName::value);
             t.keys.push_back(found==names.end()?0:skate3::assets::attrib_hash64(found->name));
         }
-        out.regions.tiles.push_back(std::move(t));
+        out.tiles.push_back(std::move(t));
     }
     // A point on a shared edge belongs to the tile that begins there (GenTileId floors), in whatever order the decode threads gave them.
-    std::ranges::sort(out.regions.tiles,[](const auto& a,const auto& b){return a.box>b.box;});
+    std::ranges::sort(out.tiles,[](const auto& a,const auto& b){return a.box>b.box;});
+    return out;
+}
+// The game's own attribute vault. Throws when it does not read.
+inline std::shared_ptr<const skate3::assets::AttribDatabase> old_city_vault(const std::filesystem::path& data,bool skate1) {
+    if(!skate1) return skate3::assets::skate2_vault(data);
+    const auto read=[&](const char* name){
+        skate3::io::ifstream f(data/"db"/name,std::ios::binary);
+        if(!f) throw std::runtime_error(std::string("No Skate 1 db/")+name);
+        return skate3::io::read_rest(f);};
+    const auto vlt=read("skater.vlt"),bin=read("skater.bin");
+    return std::make_shared<const skate3::assets::AttribDatabase>(skate3::assets::AttribDatabase::load(vlt,bin,vlt,bin));
+}
+struct OldCityAmbience { AudioRegions regions; std::unordered_map<std::uint64_t,WorldAmbienceZone> zones; };
+// `painted`: the city's kOldCityAmbienceLayer tiles, from the read that loaded it (DebugViewer::old_city_ambience). `data`: that game's data
+// folder (db/, audio/). Throws when its vault or beds do not read.
+inline OldCityAmbience load_old_city_ambience(const skate3::assets::Skate1ColourLayer& painted,const std::filesystem::path& data,bool skate1) {
+    OldCityAmbience out;
+    out.regions=old_city_regions(painted,skate1?std::span<const OldAmbienceName>(kSkate1AmbienceNames):kSkate2AmbienceNames);
     const skate3::assets::BigArchive beds(data/"audio"/"ambienceresident.big");
-    if(skate1) {
-        const auto read=[&](const char* name){
-            skate3::io::ifstream f(data/"db"/name,std::ios::binary);
-            if(!f) throw std::runtime_error(std::string("No Skate 1 db/")+name);
-            return skate3::io::read_rest(f);};
-        const auto vlt=read("skater.vlt"),bin=read("skater.bin");
-        out.zones=load_world_ambience_zones(skate3::assets::AttribDatabase::load(vlt,bin,vlt,bin),out.regions,&beds);
-    } else out.zones=load_world_ambience_zones(*skate3::assets::skate2_vault(data),out.regions,&beds);
+    out.zones=load_world_ambience_zones(*old_city_vault(data,skate1),out.regions,&beds);
     return out;
 }
 }

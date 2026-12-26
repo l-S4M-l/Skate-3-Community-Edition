@@ -103,6 +103,7 @@ std::vector<std::uint8_t> read_skate1_colour_cube(const std::filesystem::path& d
 
 // ==== old city ambience ==== the painter's ambience layer, Skate 1's and Skate 2's alike (viewer/src/world_ambience_assets.hpp).
 inline constexpr std::uint32_t kOldCityAmbienceLayer = 15;
+inline constexpr std::uint32_t kOldCityEmitterLayer = 16; // ==== old city emitters ==== its now-and-then sounds (viewer/src/old_city_emitters.hpp)
 
 class Skate1ColourLayer {
 public:

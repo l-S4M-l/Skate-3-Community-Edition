@@ -485,6 +485,7 @@ public:
     // ==== old city ambience ==== the painter's ambience layer of a loaded Skate 1 / Skate 2 world, from the same read; nullptr for any
     // other world. Which zone and bed a place has: viewer/src/world_ambience_assets.hpp load_old_city_ambience.
     std::shared_ptr<const assets::Skate1ColourLayer> old_city_ambience() const;
+    std::shared_ptr<const assets::Skate1ColourLayer> old_city_emitters() const; // ==== old city emitters ==== the layer of its now-and-then sounds, likewise
     // ==== christmas ==== the world's material id of the decoration shell's material 0 (its material k is base + k); nullopt when the
     // shell was not merged (no pack, or no world). set_decorations replaces the decorations drawn (render::VulkanRenderer::upload_decorations).
     std::optional<std::uint32_t> decoration_material_base() const;

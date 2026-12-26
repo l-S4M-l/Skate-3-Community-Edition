@@ -714,7 +714,7 @@ struct NativeDistrict { assets::District district; std::optional<assets::Distric
                         // ==== skate 2 world ==== the eColorCube / eFog / eSky layers' records (assets/skate2_grade.hpp), from the same read
                         std::shared_ptr<const std::vector<assets::Skate2CubeLayerRecord>> skate2_cube_layer;
                         std::shared_ptr<const assets::MissionSpatialIndex> places; // ==== walk-in doors ==== DebugViewer::old_city_places
-                        std::shared_ptr<const assets::Skate1ColourLayer> ambience; }; // ==== old city ambience ==== DebugViewer::old_city_ambience
+                        std::shared_ptr<const assets::Skate1ColourLayer> ambience, emitters; }; // ==== old city ambience ==== DebugViewer::old_city_ambience / old_city_emitters
 NativeDistrict load_native_district(const DistrictStream& s, const std::string& stem, bool skate1_lods = false) {
     static std::mutex mutex;
     static std::shared_ptr<const NativeDistrict> retained;
@@ -760,12 +760,13 @@ NativeDistrict load_native_district(const DistrictStream& s, const std::string& 
         add_locations(std::move(locations));
     };
     const auto ambience = std::make_shared<assets::Skate1ColourLayer>(assets::kOldCityAmbienceLayer); // ==== old city ambience ==== (same read)
+    const auto emitters = std::make_shared<assets::Skate1ColourLayer>(assets::kOldCityEmitterLayer);
     if (!s.skate1.empty()) {
         // ==== skate 1 world ==== the colour-cube layer of the Sim arenas, taken from the same read (research/SKATE1_WORLD.md "Colour grade")
         auto colour_layer = std::make_shared<assets::Skate1ColourLayer>();
         assets::DistrictLoadOptions skate1_options;
         skate1_options.on_asset = [&](std::string_view stream, const assets::AtocRecord& record, std::span<const std::uint8_t> bytes) {
-            if (stream == "Sim") try { colour_layer->add_arena(bytes); ambience->add_arena(bytes); } catch (const std::exception&) {} // a damaged tile paints nothing
+            if (stream == "Sim") try { colour_layer->add_arena(bytes); ambience->add_arena(bytes); emitters->add_arena(bytes); } catch (const std::exception&) {} // a damaged tile paints nothing
             if (record.asset_type != assets::kAtocTexture) add_places(bytes); // (some doors' boxes are in the model arenas)
         };
         if (skate1_lods) { // ==== skate 1 lods ==== both copies of every cell, drawn one per cell by Skate 1's BAM.xml (Skate1Lod)
@@ -779,7 +780,7 @@ NativeDistrict load_native_district(const DistrictStream& s, const std::string& 
         out->district = assets::load_skate1_district(s.skate1, skate1_options);
         out->skate1_colour = colour_layer;
         out->places = places;
-        out->ambience = ambience;
+        out->ambience = ambience; out->emitters = emitters;
         if (out->skate1_lods) {
             std::size_t high = 0, low = 0, paired = 0, high_lists = 0, low_lists = 0;
             for (const auto& c : out->skate1_lods->cells) (c.high ? high : low) += 1, paired += c.pair >= 0;
@@ -830,7 +831,7 @@ NativeDistrict load_native_district(const DistrictStream& s, const std::string& 
         cull.add(stream, record, bytes);
         if (!s.skate2.empty() && stream == "Sim") { // ==== skate 2 world ==== the colour grade's painted layer (assets/skate2_grade.hpp)
             add_places(bytes);
-            try { ambience->add_arena(bytes); } catch (const std::exception&) {} // ==== old city ambience ==== a damaged tile paints nothing
+            try { ambience->add_arena(bytes); emitters->add_arena(bytes); } catch (const std::exception&) {} // ==== old city ambience ==== a damaged tile paints nothing
             std::vector<assets::Skate2CubeLayerRecord> found;
             try { assets::collect_skate2_cube_layer(bytes, record.asset_id, found); }
             catch (const std::exception& e) { std::lock_guard l(cube_layer_mutex); if (cube_layer_error.empty()) cube_layer_error = e.what(); }
@@ -858,7 +859,7 @@ NativeDistrict load_native_district(const DistrictStream& s, const std::string& 
     out->district = assets::load_district(*archive, load_options);
     if (!s.skate2.empty()) {
         out->places = places;
-        out->ambience = ambience;
+        out->ambience = ambience; out->emitters = emitters;
         if (!cube_layer_error.empty()) std::cout << "SKATE2_GRADE a Sim asset's layer records unreadable: " << cube_layer_error << '\n';
         out->skate2_cube_layer = std::make_shared<const std::vector<assets::Skate2CubeLayerRecord>>(std::move(cube_layer));
     }
@@ -1865,7 +1866,7 @@ struct DebugViewer::Impl {
     } skate1_grade;
     std::filesystem::path skate1_data_dir;
     std::shared_ptr<const assets::MissionSpatialIndex> old_city_places; // ==== walk-in doors ==== from the district read
-    std::shared_ptr<const assets::Skate1ColourLayer> old_city_ambience; // ==== old city ambience ==== likewise
+    std::shared_ptr<const assets::Skate1ColourLayer> old_city_ambience, old_city_emitters; // ==== old city ambience ==== likewise
     static constexpr float kSkate1CubeBlendSeconds = 1.f;
     std::string district_cache_identity; // the loaded district's source (stream archive / package: path, size, time) for the load caches
     std::optional<std::array<float, 3>> stream_focus_override;
@@ -2765,7 +2766,7 @@ struct DebugViewer::Impl {
             native_cull.reset(); // only a district read from its stream carries its cull data
             skate2_cube_layer.reset(); // ==== skate 2 world ==== likewise the colour grade's painted layer
             old_city_places.reset();
-            old_city_ambience.reset();
+            old_city_ambience.reset(); old_city_emitters.reset();
             map_residency = {};
             map_asset_sets.clear();
             cell_pump = {};
@@ -2794,7 +2795,7 @@ struct DebugViewer::Impl {
                 skate2_data = stream->skate2;
                 skate2_cube_layer = native.skate2_cube_layer;
                 old_city_places = native.places;
-                old_city_ambience = native.ambience;
+                old_city_ambience = native.ambience; old_city_emitters = native.emitters;
                 skate1_world = !stream->skate1.empty(); // ==== skate 1 world ====
                 skate_it_world = !stream->skate_it.empty(); // ==== skate it world ====
                 skate1_data_dir = stream->skate1;
@@ -5944,6 +5945,7 @@ const DebugViewer::MissionHull* DebugViewer::mission_hull(std::string_view group
 }
 std::shared_ptr<const assets::MissionSpatialIndex> DebugViewer::old_city_places() const { return impl_->old_city_places; }
 std::shared_ptr<const assets::Skate1ColourLayer> DebugViewer::old_city_ambience() const { return impl_->old_city_ambience; }
+std::shared_ptr<const assets::Skate1ColourLayer> DebugViewer::old_city_emitters() const { return impl_->old_city_emitters; }
 std::optional<std::uint32_t> DebugViewer::dropper_material_base(const std::string& name) const {
     const auto it = impl_->dropper_material_bases.find(name);
     return it == impl_->dropper_material_bases.end() ? std::nullopt : std::optional<std::uint32_t>(it->second);

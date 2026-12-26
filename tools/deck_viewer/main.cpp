@@ -8009,8 +8009,17 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(const auto emitters_decoded=viewer::host::resolve_demo_asset("private/game-audio/emitters");
                skate3::io::is_regular_file(audiofiles)&&(audio_engine||skate3::io::is_directory(emitters_decoded))){
                 try{
-                    world_emitters=loading_work([&]{return std::make_unique<viewer::audio::WorldEmitters>(audiofiles,emitters_decoded,db_path,
-                        audio_region_dir("private/game-audio/regions-emitters",&viewer::audio_region_data::Files::emitters),menu_options.audio_volume);});
+                    world_emitters=loading_work([&]{
+                        auto emitters=std::make_unique<viewer::audio::WorldEmitters>(audiofiles,emitters_decoded,db_path,
+                            audio_region_dir("private/game-audio/regions-emitters",&viewer::audio_region_data::Files::emitters),menu_options.audio_volume);
+                        if(old_city_data&&audio_engine&&viewer.old_city_emitters())try{ // ==== old city emitters ==== that game's own placed sounds, from its own files
+                            auto city=viewer::audio::load_old_city_emitters(*viewer.old_city_emitters(),*old_city_data,old_city_skate1);
+                            city.gains=viewer::audio::old_city_emitter_gains(ambience_audio_dir,mixmap_path,old_city_skate1);
+                            if(assets::find_skate2_dlc_world(options.map.stem().string()))city.records.clear(); // the file's places are San Vanelona's alone
+                            std::cout<<"WORLD_EMITTERS "<<options.map.stem().string()<<": "<<city.records.size()<<" placed sounds, "<<city.regions.tiles.size()<<" painted tiles from Skate "<<(old_city_skate1?1:2)<<"'s own files\n";
+                            emitters->use_old_city(options.map.stem().string(),std::move(city));
+                        }catch(const std::exception& e){std::cerr<<"WORLD_EMITTERS of the old city unavailable: "<<e.what()<<'\n';}
+                        return emitters;});
                     std::cout<<"WORLD_EMITTERS ready: retail .ems sound emitters, c_emitter banks and c_emitter_utility"
                              <<(audio_engine?" (on the audio engine from audiofiles.big)":skate3::io::is_directory(emitters_decoded)?"":" (no decoded emitter samples: reverb volumes and music zones only)")<<'\n';
                 }catch(const std::exception& e){std::cerr<<"WORLD_EMITTERS unavailable: "<<e.what()<<'\n';}

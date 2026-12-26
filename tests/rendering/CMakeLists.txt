@@ -165,6 +165,15 @@ if(MSVC)
   target_compile_options(skate3_old_city_ambience_tests PRIVATE /W4 /WX /permissive-)
 endif()
 add_test(NAME old_city_ambience COMMAND skate3_old_city_ambience_tests)
+# ==== old city emitters ==== its placed and now-and-then sounds, every bank played on the audio engine without an output (the same discs)
+add_executable(skate3_old_city_emitters_tests old_city_emitters_tests.cpp)
+target_compile_features(skate3_old_city_emitters_tests PRIVATE cxx_std_20)
+target_compile_definitions(skate3_old_city_emitters_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(skate3_old_city_emitters_tests PRIVATE skate3_assets winmm)
+if(MSVC)
+  target_compile_options(skate3_old_city_emitters_tests PRIVATE /W4 /permissive- /bigobj)
+endif()
+add_test(NAME old_city_emitters COMMAND skate3_old_city_emitters_tests)
 
 # HOST mod (local drop-in build): HUD colour picker check. Needs the game data, so it is run by hand with the drop-in
 # sandbox as the working directory (not a ctest).

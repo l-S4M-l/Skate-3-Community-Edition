@@ -298,13 +298,37 @@ samples were pre-decoded to WAV by vgmstream (against "never convert game files"
     32767 there (-11.1 dB), 10290 in Skate 2's mixmapsk8.mxb (-10.1 dB) and 32542 in Skate 1's mixmapstreet.mxb (-0.1 dB; its Master is object 3
     of slot 0). Skate 1's recordings are that much quieter, so without a correction its city was 11 dB too low, near silence. `use_old_city`
     reads both files and raises the zones by the difference. PROVISIONAL: the ducks and fade curves are Skate 3's; the place is the board's, as in
-    Skate 3's worlds. NOT done: the old games' placed sounds (Skate 2 sfx.ems, 654 records; Skate 1 skate.ems, 439: birds, dogs, car alarms
-    ..., each in that game's emitters.big), their painted emitter and reverb layers, and Skate It's worlds, which are silent the same way.
+    Skate 3's worlds. NOT done: the old games' reverb and music zones, and Skate It's worlds, which are silent the same way.
   - CHECKED (the test and the changed sources compiled alone, no full build): old_city_ambience with both discs: Skate 1 270 tiles, 11 zones, 9 beds;
     Skate 2 459 tiles, 20 zones, 16 beds; every bed decodes, loops and is heard on each channel it has. The bed at 19 places of the games' own
     location tables, e.g. Library 05_Quad_Downtown, X Games 19_Quad_XGames, Plan B 18_Quad_PlanB; Dam 02_svm_north, Slappy's 05_back_alley_petes,
     Cathedral 07_oldtown, stadium 12_interior_arena. `WorldAmbienceEngine` offline with Skate 3's db.big and MixMap, moved from place to place: the
     bed fades out, the next one fades in; front level -43 to -50 dBFS at Skate 1's Library, about -30 at Skate 2's, -45 at its Dam. NOT checked: in the running game, by ear.
+- The placed sounds of Skate 1's and Skate 2's city (2026-12-25, branch `fix-ambience`; `viewer/src/old_city_emitters.hpp`, played by `WorldEmitters`
+  as Skate 3's are). RECOVERED from the two default.xex and the discs unless marked:
+  - Placed: Skate 2's data/audio/sfx.ems is Skate 3's format (72 bytes; 654 records, 633 with flags 0, the other 21 event-only). Skate 1's
+    skate.ems has 56-byte records without a flags word (439; 119 name a bank, the rest are its music and other zones), and a banked sound's
+    eVolumeType is 0 there (822BDB0C), 1 in Skate 2. Reach, core and falloff are TU3's (Skate 1 822BD6B8 / 822BE4B4 / 822BE618, Skate 2 8242B5E0 /
+    8242B748); five play at a time; the listener is the camera.
+  - Now and then: the painter's layer 16 names the set at a place (its first of the three audio layers; 15 is the ambience, 18 the reverb), a row
+    of aud_wp_emitters. At most two loaded, weighted, one played each min + (max - min) x (rand % 1000) / 1000 s (Skate 1 5 to 15 s, Skate 2 mostly
+    2 to 5), at a random side. Skate 1 822BC738 / 822BC940 / 822BC990 / 822BCFA8, Skate 2 the same with the rows' own levels; Skate 1's level is volume
+    x (250 + rand % 750) / 1000 (822BD168). No time of day is read in either.
+  - The packet: Skate 2 82395400 is TU3's; Skate 1 822FF100 / 822D2AE8 puts the level in word 0 and 32767 in word 1 and has no send.
+  - Banks: 104 (Skate 1) and 129 (Skate 2) of emitters.big, with that game's Sk8_Emitters_Project.csi and emitter_utility.abk. All three games name the
+    class c_emitter with interface CRC 0x35B2, so a shared registry would start both games' modules for one object: the old city has its own
+    `Aems`, on a timer of its own, gone with the map. A bank is read beside the game when its sound comes in reach and leaves the memory when it
+    has fallen silent (the largest 385 KB, at most seven near; +1 to 3 MB measured).
+  - Level: outputs 4 (placed) and 2 (now and then) of the MixMap's Emitter object, Master open: Skate 1 20627 / 4612, Skate 2 18363 / 20603, Skate 3
+    16365 / 10469; the city's sounds are scaled by its own file's over Skate 3's (x1.26 / x0.44, x1.12 / x1.97).
+  - Silent in the original too, by the authors' numbers: Skate 1 Freeway_Distant (row 154, its program waits for 155), Skate 2 Garbage_Dumps (195 / 196) and
+    arena_sports_1_right (120 / 119); car_alarm_dstant_suburb ends on its first pass. The cinema and the stadium toss a coin each time.
+  - PROVISIONAL: which sound gets one of the five places when more are in reach is Skate 3's rule (first come); the ducks are Skate 3's MixMap's.
+    Left out: event sounds (the dogs behind fences, car and shop alarms that something sets off, phones), Skate 2's DLC worlds' placed sounds (the file
+    is San Vanelona's alone; their painted sets do play).
+  - CHECKED by ctest old_city_emitters with both discs: places (every Subway_Trains 1 to 9 m from a subway spawn, church_bell_1 at the cathedral, clock_bell
+    at the plaza, boat_noises_1 on the shore), a set for each painted area, every bank heard, silent after its release and unloaded, silent on pause
+    and once the map is left. NOT checked: in the running game, by ear.
 - Falling wind (2026-11-14, user: "when im skating i can hear what seems to be the falling noise even tho im not
   falling"). SFXCTL_PlayerPhysics has two speeds (UpdateParams 824B0DA8 @824B0F2C / F34 copies them from the player record):
   mPlayerSpeed +0xD0 = SkaterData +0x68 = PhysOut_SkateboardMotion +0xA4 = |deck velocity minus its ground-normal part|

@@ -313,7 +313,7 @@ Before: San Vanelona had no grade (load_retail_colour_lut asks University's `cc_
   exposure / bloom layers and its PostFX auto exposure are not run (exposure is Skate 2's default 1; the colour cube, the sun, the fog
   and the sky are Skate 2's per area since 2026-11-29, 3c / 3e / 3f); the Challenge Map's background map image is a Skate 3 district's, and its rows have no map
   icons / offsets for San Vanelona; no living world (pedestrians, cars, DMOs of BAM: no dmo_banks list for this world); Skate 2's
-  music and placed sounds (sfx.ems) for the world are not played (its ambience beds are since 2026-12-25: AUDIO_CORE_PORT.md "Skate 1's and
+  music for the world is not played (its ambience beds and placed sounds are since 2026-12-25: AUDIO_CORE_PORT.md "Skate 1's and
   Skate 2's city").
 - Dynamic hulls: only the unlocked free-roam set, always resident (no locked states, no career hulls such as pool water or skate
   stoppers, no distance loading). Teleports do not fade or wait for the destination's streaming beyond the texture stream's own

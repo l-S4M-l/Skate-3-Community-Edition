@@ -317,6 +317,8 @@ private:
     bool timer_registered{false};
 
 public:
+    // HOST: what this registry's timer is called on the core; a second one beside the engine's (old_city_emitters.hpp) has its own.
+    std::uint32_t timer_id{TIMER_ID};
     std::vector<std::optional<SamplePlayer>> players;
     // `Snd9::Aems::GetDrySubMix`: the mastering sub mix.
     std::optional<PluginRef> dry_sub_mix;
@@ -594,7 +596,7 @@ inline std::optional<std::int32_t> Aems::add_module_bank(AudioCore& core, std::s
     bank.modules = std::move(modules);
     banks.push_back(std::move(bank));
     if (first && !timer_registered) {
-        core.add_before_commands_timer(TIMER_ID);
+        core.add_before_commands_timer(timer_id);
         timer_registered = true;
     }
     return handle;
@@ -637,7 +639,7 @@ inline void Aems::remove_pending_banks(AudioCore& core) {
         if (found != banks.end()) *found = std::nullopt;
     }
     if (timer_registered && std::none_of(banks.begin(), banks.end(), [](const std::optional<Bank>& bank) { return bank.has_value(); })) {
-        core.remove_before_commands_timer(TIMER_ID);
+        core.remove_before_commands_timer(timer_id);
         timer_registered = false;
     }
 }
