@@ -38,6 +38,9 @@ SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-p
   Same day, user: "online allow users to have watever physics set they want": the host's pick is gone (entry of the option below).
   Checked: build 0 warnings, ctest 297 of 297, stock gate 21 of 21; two players on a plain 0.3.9 server on this PC, the host Skate 3 then Skate 2, the guest Skate 1, Skate 3, Skate 1, each on its own pick,
   0.5 to 0.8 s a switch. Not checked: a challenge online between two sets, and the glitch on Skate 1 against the real game (he falls at two of three timings).
+- 2026-12-26 evening, user: "setting your marker offboard doesnt work for skate 2 phys": on foot the Skate 2 set threw every teleport away (marker, map, respawn). Fixed in `main.cpp` (Skate 2 82BA233C: a teleport comes first).
+  Checked in hidden rides, Skate 3 beside it: marked on foot, gone back to standing, walking, with the board thrown and from the board: on the spot, standing, no fall, 8 of 8; the build before stays where he is. Not ridden:
+  in the middle of a jump on foot, and a map trip. ctest 296 of 297: `mods_builtin` missed its Random Weather odds by one roll (snow 72, rain 143; it draws without a seed), 3 of 3 alone.
 - CE main 8be08494 (after playtest 463451) is joined, the face and hand tattoos with it: Edit Skater's Other Physics moved to rows 147 to 151 and menu 45, behind the tattoos' 136 to 146 and 42 to 44.
 - Getting off while rolling can end in a fall on Skate 2 (request 29: a foot on the board, a wheel down, 0.1 s after leaving it). Wispp's port does the same: 0 of 12 on a flat road, 7 of 32 at a wall and on a bank
   (`research/PHYSICS_THREE_GAMES_MEASURED.md`). How often ours does in the same rides is not measured yet.

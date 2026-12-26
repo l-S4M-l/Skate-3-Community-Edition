@@ -11704,7 +11704,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             selector.skate2=graph->collections().physics_set()!=PhysicsSet::skate3; // ==== skate 1 / 2 physics ==== S1 8269D020
             if(offboard&&offboard->skate2)obo::skate2_mask(state,offboard_p,si.processed.flags_2476); // ==== skate 1 / 2 physics ====
             PS requested=selector.calculate(state,si);
-            if(offboard&&offboard->skate2&&is_offboard(state)){ // ==== skate 1 / 2 physics ==== 500 and 504 are one state here
+            // ==== skate 1 / 2 physics ==== 500 and 504 are one state here. A teleport comes first in every state (S2 82BA233C): the marker, the map, a respawn
+            if(offboard&&offboard->skate2&&is_offboard(state)&&requested!=PS::Teleporting){
                 const auto next=obo::skate2_choice(*offboard,offboard_p,state);requested=next.state;
                 if(requested==state&&state==PS::BipedGround&&next.within!=offboard->skate2->state){
                     std::cout<<"STATE tick "<<lab.ticks()<<": Skate 2 "<<offboard->skate2->state<<" -> "<<next.within<<" | "<<out.tree<<'\n';
