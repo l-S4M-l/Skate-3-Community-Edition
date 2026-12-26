@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import sys
 
-from PyQt5.QtCore import QLockFile
+from PyQt5.QtCore import QLockFile, Qt
 from PyQt5.QtGui import QIcon
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
 from PyQt5.QtWidgets import QApplication
@@ -68,6 +69,10 @@ def main() -> int:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Skate3CommunityEdition.Launcher")
         except (AttributeError, OSError):
             pass
+        os.environ.setdefault("QT_QPA_PLATFORM", "windows:darkmode=1")  # the pop-ups' title bars dark where Windows' own are
+    # Windows' display scaling (125 %, 150 %) for all of it: by itself Qt grows only the letters, and they no longer fit
+    for wanted in (Qt.AA_EnableHighDpiScaling, Qt.AA_UseHighDpiPixmaps, Qt.AA_DisableWindowContextHelpButton): QApplication.setAttribute(wanted)
+    QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(sys.argv); app.setApplicationName("Skate 3 Community Edition"); app.setQuitOnLastWindowClosed(False)
     from gui.widgets import WheelGuard  # the wheel scrolls pages smoothly and never changes a box under the mouse on the way
     wheel_guard = WheelGuard(app); app.installEventFilter(wheel_guard)
@@ -111,7 +116,7 @@ def main() -> int:
             FirstLaunchDialog(services, game_dir, window).exec_(); window.refresh()
         if play_after: window.update_and_play(play_after)  # ==== update check ==== the game's Check for Updates > Yes
         elif updated_from and "--play" in sys.argv[1:]: window.launch_game()  # (the new launcher, after that update: back into the game)
-        else: window.start_update_check(after_update=bool(updated_from))  # Settings > Launch > Automatic updates (gui/update_dialog.py)
+        else: window.start_skater(); window.start_update_check(after_update=bool(updated_from))  # Settings > Launch > Automatic updates (gui/update_dialog.py)
     try: return app.exec_()
     except Exception: logging.exception("Unhandled GUI failure"); return 1
 

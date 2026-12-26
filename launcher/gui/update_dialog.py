@@ -31,18 +31,25 @@ class UpdatePromptDialog(QDialog):
         else:
             now = f" You have {installed.label()}." if installed is not None and installed is not release else ""
             head = f"{release.label()} is out.{now}"
-        top = QLabel(f"<b>{head}</b><br>Updates {what}: {_mb(release.download_size(result.files))} to download. "
-                     f"Your settings, saves, mods and game files stay as they are.")
-        top.setWordWrap(True)
-        notes = QTextBrowser(); notes.setOpenExternalLinks(True)
+        head = head[:1].upper() + head[1:]
+        title = QLabel(head); title.setObjectName("updateHead"); title.setWordWrap(True)
+        detail = QLabel(f"Updates {what}: {_mb(release.download_size(result.files))} to download. "
+                        f"Your settings, saves, mods and game files stay as they are.")
+        detail.setObjectName("updateDetail"); detail.setWordWrap(True)
+        notes = QTextBrowser(); notes.setOpenExternalLinks(True); notes.setObjectName("releaseNotes")
+        notes.document().setDocumentMargin(8)
         notes.setMarkdown(strip_signature(release.notes) or "No release notes.")
-        self.update_button = QPushButton("Update"); self.update_button.setDefault(True)
+        self.update_button = QPushButton("Update"); self.update_button.setDefault(True); self.update_button.setProperty("primary", True)
         self.later_button = QPushButton("Later"); self.skip_button = QPushButton("Skip this version")
         for button, choice in ((self.update_button, "update"), (self.later_button, "later"), (self.skip_button, "skip")):
             button.clicked.connect(lambda _=False, c=choice: self._pick(c))
-        buttons = QHBoxLayout(); buttons.addWidget(self.skip_button); buttons.addStretch(1)
+        for button in (self.update_button, self.later_button): button.setMinimumWidth(120)
+        buttons = QHBoxLayout(); buttons.setSpacing(10); buttons.addWidget(self.skip_button); buttons.addStretch(1)
         buttons.addWidget(self.later_button); buttons.addWidget(self.update_button)
-        layout = QVBoxLayout(self); layout.addWidget(top); layout.addWidget(notes, 1); layout.addLayout(buttons)
+        layout = QVBoxLayout(self); layout.setContentsMargins(24, 22, 24, 20); layout.setSpacing(8)
+        layout.addWidget(title); layout.addWidget(detail); layout.addSpacing(6); layout.addWidget(notes, 1); layout.addSpacing(8)
+        layout.addLayout(buttons)
+        self.resize(620, 500)
 
     def _pick(self, choice: str) -> None:
         self.choice = choice
@@ -50,25 +57,26 @@ class UpdatePromptDialog(QDialog):
 
 
 class UpdateProgressDialog(QDialog):
-    """Downloading ... / Installing ...; Cancel works while downloading."""
+    """Downloading… / Installing…; Cancel works while downloading."""
 
     def __init__(self, result: CheckResult, parent=None):
         super().__init__(parent)
         self.cancelled = False
         self.setWindowTitle("Updating"); self.setMinimumWidth(440)
         self.setWindowFlag(Qt.WindowCloseButtonHint, False)
-        self.label = QLabel(f"Downloading {result.latest.label()} ...")
+        self.label = QLabel(f"Downloading {result.latest.label()}…")
         self.bar = QProgressBar(); self.bar.setRange(0, 0)
-        self.cancel_button = QPushButton("Cancel"); self.cancel_button.clicked.connect(self.cancel)
+        self.cancel_button = QPushButton("Cancel"); self.cancel_button.setMinimumWidth(120); self.cancel_button.clicked.connect(self.cancel)
         row = QHBoxLayout(); row.addStretch(1); row.addWidget(self.cancel_button)
-        layout = QVBoxLayout(self); layout.addWidget(self.label); layout.addWidget(self.bar); layout.addLayout(row)
+        layout = QVBoxLayout(self); layout.setContentsMargins(24, 22, 24, 20); layout.setSpacing(16)
+        layout.addWidget(self.label); layout.addWidget(self.bar); layout.addLayout(row)
 
     def set_progress(self, name: str, done: int, total: int) -> None:
         """`name` empty: the downloads are done and checked, the files are being put in place (no Cancel any more)."""
         if not name:
-            self.label.setText("Installing ..."); self.bar.setRange(0, 0); self.cancel_button.setEnabled(False)
+            self.label.setText("Installing…"); self.bar.setRange(0, 0); self.cancel_button.setEnabled(False)
             return
-        self.label.setText(f"Downloading {name}: {done / 1e6:.0f} / {total / 1e6:.0f} MB" if total else f"Downloading {name} ...")
+        self.label.setText(f"Downloading {name}: {done / 1e6:.0f} / {total / 1e6:.0f} MB" if total else f"Downloading {name}…")
         if total:
             self.bar.setRange(0, 1000); self.bar.setValue(int(done * 1000 / total))
 
@@ -76,7 +84,8 @@ class UpdateProgressDialog(QDialog):
         return self.cancelled
 
     def cancel(self) -> None:
-        self.cancelled = True; self.cancel_button.setEnabled(False); self.label.setText("Cancelling ...")
+        if not self.cancel_button.isEnabled(): return  # the files are being put in place
+        self.cancelled = True; self.cancel_button.setEnabled(False); self.label.setText("Cancelling…")
 
     def reject(self) -> None:  # Esc: the same as Cancel while it runs
         self.cancel()

@@ -10,9 +10,10 @@ import time
 from pathlib import Path
 
 from PyQt5.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QColor, QFont, QPainter, QPen
-from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QGroupBox, QHBoxLayout, QInputDialog,
-                             QLabel, QLayout, QMessageBox, QPushButton, QSizePolicy, QSlider, QSpinBox, QTabBar, QVBoxLayout, QWidget)
+from PyQt5.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
+from PyQt5.QtWidgets import (QApplication, QBoxLayout, QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QGroupBox, QHBoxLayout, QInputDialog,
+                             QLabel, QLayout, QMessageBox, QPushButton, QSizePolicy, QSlider, QSpinBox, QStyle, QStyleOptionTab,
+                             QStyledItemDelegate, QStylePainter, QTabBar, QVBoxLayout, QWidget)
 
 from backend.controllers.devices import DeviceManager
 from backend.controllers.editor import GAME_SLOTS, Editor
@@ -20,13 +21,14 @@ from backend.controllers.pad_config import MAX_PLAYERS, SKATE3_TITLE_IDS, Handle
 from backend.controllers.pad_mapping import XBOX, Ps3Button, XboxPad
 from generated.controllersui import Ui_ControllersPage
 
-from .ui_scale import scale_of
+from .ui_scale import SKIP, scale_of
 
 EDITABLE_HANDLERS = (Handler.null, Handler.keyboard, Handler.ds3, Handler.ds4, Handler.dualsense, Handler.xinput, Handler.mm)
 HAS_RUMBLE = (Handler.ds3, Handler.ds4, Handler.dualsense, Handler.xinput)
 HAS_RGB = (Handler.ds4, Handler.dualsense)
 HAS_PLAYER_LED = (Handler.ds3, Handler.dualsense)
 HAS_BATTERY = (Handler.ds3, Handler.ds4, Handler.dualsense)
+NARROW = 840  # a page narrower than this (px) has no room for the wide layout even at the smallest scale
 HELP = "Click and press the input(s) on the pad (hold several for a combo); Shift+click adds an alternative; right-click clears."
 
 
@@ -129,6 +131,51 @@ def _flow(*boxes: QWidget) -> QWidget:
     return host
 
 
+class PlayerTabs(QTabBar):
+    """Paints each name in its tabTextColor (the stylesheet's tab colour overrides it), so a player with no pad looks off."""
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt)
+        p = QStylePainter(self)
+        for i in range(self.count()):
+            option = QStyleOptionTab()
+            self.initStyleOption(option, i)
+            p.drawControl(QStyle.CE_TabBarTabShape, option)
+            p.setPen(QColor("#747f86") if not self.isEnabled() else QColor("#ff8f33") if option.state & QStyle.State_HasFocus else
+                     QColor("#f4f5f6") if option.state & QStyle.State_MouseOver else self.tabTextColor(i))
+            gap = round(18 * scale_of(self))  # the tab's margin-right (controllers.qss): the name sits over its underline
+            p.drawText(option.rect.adjusted(0, 0, -gap, 0), Qt.AlignCenter, self.tabText(i))
+
+
+def _glyph_icon(name: str) -> QIcon:
+    """The D-pad / stick arrows and the four face-button shapes, drawn (a font's arrow characters differ in size)."""
+    icon = QIcon()
+    for mode, colour in ((QIcon.Normal, "#f4f5f6"), (QIcon.Disabled, "#747f86")):
+        picture = QPixmap(48, 48)
+        picture.fill(Qt.transparent)
+        p = QPainter(picture)
+        p.setRenderHint(QPainter.Antialiasing)
+        arrows = {"up": ((24, 9), (42, 37), (6, 37)), "down": ((24, 39), (6, 11), (42, 11)),
+                  "left": ((9, 24), (37, 6), (37, 42)), "right": ((39, 24), (11, 42), (11, 6))}
+        if name in arrows:
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(colour))
+            p.drawPolygon(QPolygonF([QPointF(x, y) for x, y in arrows[name]]))
+        else:
+            p.setPen(QPen(QColor(colour), 5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            if name == "triangle":
+                p.drawPolygon(QPolygonF([QPointF(24, 7), QPointF(43, 40), QPointF(5, 40)]))
+            elif name == "square":
+                p.drawRect(QRectF(8, 8, 32, 32))
+            elif name == "circle":
+                p.drawEllipse(QRectF(6, 6, 36, 36))
+            else:  # cross
+                p.drawLine(QPointF(9, 9), QPointF(39, 39))
+                p.drawLine(QPointF(39, 9), QPointF(9, 39))
+        p.end()
+        icon.addPixmap(picture, mode)
+    return icon
+
+
 class BindingButton(QPushButton):
     """One mapping: click binds, Shift+click adds an alternative, right-click clears. Never takes the keyboard focus (a
     keyboard binding must not press it)."""
@@ -137,11 +184,14 @@ class BindingButton(QPushButton):
 
     def __init__(self, key: str, glyph: str = "", parent: QWidget | None = None):
         super().__init__(parent)
-        self.key, self.glyph = key, glyph
+        self.key = key
+        if glyph:
+            self.setIcon(_glyph_icon(glyph))
+            self.setIconSize(QSize(11, 11))
         self.setObjectName("bindingButton")
         self.setFocusPolicy(Qt.NoFocus)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.setMinimumWidth(72)
+        self.setMinimumWidth(56)
         self._state = None
         self._full = ""  # the whole binding text; the button shows it shortened with "…" when narrow (the tooltip has it all)
         self.clicked.connect(lambda: self.bind_requested.emit(bool(QApplication.keyboardModifiers() & Qt.ShiftModifier)))
@@ -151,24 +201,26 @@ class BindingButton(QPushButton):
 
     def sizeHint(self) -> QSize:  # noqa: N802 (Qt): wide enough for the whole text when there is room
         hint = super().sizeHint()
-        return QSize(max(hint.width(), self.fontMetrics().horizontalAdvance(self._full) + round(24 * scale_of(self))), hint.height())
+        return QSize(max(hint.width(), self.fontMetrics().horizontalAdvance(self._full) + round(24 * scale_of(self)) + self._icon_room()), hint.height())
+
+    def _icon_room(self) -> int:
+        return 0 if self.icon().isNull() else self.iconSize().width() + 6
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt): the text never holds the page wider than the launcher
-        return QSize(72, super().minimumSizeHint().height())
+        return QSize(56, super().minimumSizeHint().height())
 
     def resizeEvent(self, event) -> None:  # noqa: N802 (Qt)
         super().resizeEvent(event)
         self._elide()
 
     def _elide(self) -> None:
-        text = self.fontMetrics().elidedText(self._full, Qt.ElideRight, max(12, self.width() - 16))
+        text = self.fontMetrics().elidedText(self._full, Qt.ElideRight, max(12, self.width() - 16 - self._icon_room()))
         if self.text() != text:
             self.setText(text)
 
     def show_state(self, text: str, state: str, tip: str) -> None:
-        shown = f"{self.glyph}  {text}" if self.glyph else text
-        if self._full != shown:
-            self._full = shown
+        if self._full != text:
+            self._full = text
             self.updateGeometry()
             self._elide()
         if self.toolTip() != tip:
@@ -191,7 +243,8 @@ class IntSlider(QWidget):
         layout.setSpacing(6)
         self.slider, self.spin = QSlider(Qt.Horizontal), QSpinBox()
         self.spin.setSuffix(suffix)
-        self.spin.setFixedWidth(84)
+        self.spin.setFixedWidth(74)
+        self.slider.setMinimumWidth(40)
         self.slider.setFocusPolicy(Qt.NoFocus)
         layout.addWidget(self.slider, 1)
         layout.addWidget(self.spin)
@@ -253,86 +306,92 @@ class StickPreview(QWidget):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
-        self.setMinimumSize(320, 180)
+        self.setMinimumSize(300, 90)  # short enough that a second game line never scrolls the page
         self.editor: Editor | None = None
         self._k = 1.0
 
     def paintEvent(self, event) -> None:  # noqa: N802 (Qt)
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
         e = self.editor
         if e is None:
             return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        font = self.font()
+        font.setFamily("Segoe UI Semibold")
+        p.setFont(font)
         live, c = e.live, e.current().config
         h = e.native_handler()
         thumb, trig = thumb_max(h), trigger_max(h)
         k = self._k = scale_of(self)  # the window's scale (gui/ui_scale.py): every length below is a full-size one times k
         w = self.width()
-        left_x = (w * 0.5 - 60 * k) / 2.0  # each stick centred in the space beside the two trigger bars
-        radius = max(20.0 * k, min(70.0 * k, (self.height() - 40 * k) / 2.0, left_x - 8 * k))
-        cy = 12 * k + radius
+        label = p.fontMetrics().height() + 2 * k
+        left_x = (w * 0.5 - 46 * k) / 2.0  # each stick centred in the space beside the two trigger bars
+        radius = max(20.0 * k, min(110.0 * k, (self.height() - label - 4 * k) / 2.0, left_x - 8 * k))
+        top = max(1.0, (self.height() - 2 * radius - label) / 2.0)
+        cy = top + radius
         right_x = w - left_x
         self._stick(p, QPointF(left_x, cy), radius, "Left", live.raw.lx, live.raw.ly, live.emulated.lx, live.emulated.ly,
                     c.lstickdeadzone, c.lstick_anti_deadzone, thumb, live.connected)
         self._stick(p, QPointF(right_x, cy), radius, "Right", live.raw.rx, live.raw.ry, live.emulated.rx, live.emulated.ry,
                     c.rstickdeadzone, c.rstick_anti_deadzone, thumb, live.connected)
-        bar_h = radius * 2
-        self._trigger(p, QRectF(w * 0.5 - 52 * k, 12 * k, 24 * k, bar_h), "L2", live.raw[Ps3Button.l2], live.emulated[Ps3Button.l2], c.ltriggerthreshold, trig, live.connected)
-        self._trigger(p, QRectF(w * 0.5 + 28 * k, 12 * k, 24 * k, bar_h), "R2", live.raw[Ps3Button.r2], live.emulated[Ps3Button.r2], c.rtriggerthreshold, trig, live.connected)
+        self._trigger(p, QRectF(w * 0.5 - 34 * k, top, 22 * k, radius * 2), "L2", live.raw[Ps3Button.l2], live.emulated[Ps3Button.l2], c.ltriggerthreshold, trig, live.connected)
+        self._trigger(p, QRectF(w * 0.5 + 12 * k, top, 22 * k, radius * 2), "R2", live.raw[Ps3Button.r2], live.emulated[Ps3Button.r2], c.rtriggerthreshold, trig, live.connected)
         p.end()
+
+    def _text(self, p: QPainter, x: float, y: float, half: float, text: str, bright: bool) -> None:
+        p.setPen(QColor("#747f86" if not self.isEnabled() else "#f4f5f6" if bright else "#a6b0b6"))
+        p.drawText(QRectF(x - half, y, 2 * half, p.fontMetrics().height()), Qt.AlignCenter, text)
 
     def _stick(self, p: QPainter, c: QPointF, r: float, name: str, raw_x: int, raw_y: int, x: int, y: int, dz: int, adz: int,
                thumb: int, connected: bool) -> None:
         k = self._k
-        p.setPen(QPen(QColor("#343e43"), 1))
-        p.setBrush(QColor("#0d1011"))
+        line = QColor("#3a444a" if self.isEnabled() else "#2b3338")
+        p.setPen(QPen(line, 1.5))
+        p.setBrush(QColor("#121618"))
         p.drawEllipse(c, r, r)
         if thumb:
             dz_r = r * min(1.0, dz / thumb)
             if dz_r > 0:
                 p.setPen(Qt.NoPen)
-                p.setBrush(QColor("#2a3135"))
+                p.setBrush(QColor("#363f45"))
                 p.drawEllipse(c, dz_r, dz_r)
             adz_r = r * min(1.0, adz / thumb)
             if adz_r > 0:
                 p.setPen(QPen(QColor("#ff7400"), 1))
                 p.setBrush(Qt.NoBrush)
                 p.drawEllipse(c, adz_r, adz_r)
-        p.setPen(QPen(QColor("#343e43"), 1))
+        p.setPen(QPen(line, 1))
         p.drawLine(QPointF(c.x() - r, c.y()), QPointF(c.x() + r, c.y()))
         p.drawLine(QPointF(c.x(), c.y() - r), QPointF(c.x(), c.y() + r))
         if connected:
             def pos(v: int) -> float:
                 return (v - 127.5) / 127.5 * r
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor("#98a2aa"))
-            p.drawEllipse(QPointF(c.x() + pos(raw_x), c.y() + pos(raw_y)), 4 * k, 4 * k)
+            p.setBrush(QColor("#a6b0b6"))
+            p.drawEllipse(QPointF(c.x() + pos(raw_x), c.y() + pos(raw_y)), 4.5 * k, 4.5 * k)
             p.setBrush(QColor("#ff7400"))
-            p.drawEllipse(QPointF(c.x() + pos(x), c.y() + pos(y)), 5 * k, 5 * k)
-        p.setPen(QColor("#98a2aa"))
-        text = f"{name}  {x}, {y}" if connected else name
-        half = min(90.0 * k, c.x() - 2.0, self.width() - c.x() - 2.0, max(r + 20.0 * k, 50.0 * k))  # clear of the trigger bars' labels
-        p.drawText(QRectF(c.x() - half, c.y() + r + 2 * k, 2 * half, 18 * k), Qt.AlignCenter, text)
+            p.drawEllipse(QPointF(c.x() + pos(x), c.y() + pos(y)), 6 * k, 6 * k)
+        half = min(c.x(), self.width() - c.x(), max(r, 62.0 * k))  # inside the widget and clear of the trigger labels
+        self._text(p, c.x(), c.y() + r + 2 * k, half, f"{name}  {x}, {y}" if connected else name, connected)
 
     def _trigger(self, p: QPainter, rect: QRectF, name: str, raw: int, value: int, threshold: int, trig: int, connected: bool) -> None:
         k = self._k
-        p.setPen(QPen(QColor("#343e43"), 1))
-        p.setBrush(QColor("#0d1011"))
-        p.drawRoundedRect(rect, 3 * k, 3 * k)
+        p.setPen(QPen(QColor("#3a444a" if self.isEnabled() else "#2b3338"), 1.5))
+        p.setBrush(QColor("#121618"))
+        p.drawRoundedRect(rect, 4 * k, 4 * k)
         inner = rect.height() - 4 * k
         if connected:
             p.setPen(Qt.NoPen)
             raw_h, value_h = raw * inner / 255, value * inner / 255
-            p.setBrush(QColor("#98a2aa"))
-            p.drawRect(QRectF(rect.x() + 2 * k, rect.bottom() - 2 * k - raw_h, 9 * k, raw_h))
+            p.setBrush(QColor("#a6b0b6"))
+            p.drawRect(QRectF(rect.x() + 2 * k, rect.bottom() - 2 * k - raw_h, 8 * k, raw_h))
             p.setBrush(QColor("#ff7400"))
-            p.drawRect(QRectF(rect.x() + 13 * k, rect.bottom() - 2 * k - value_h, 9 * k, value_h))
+            p.drawRect(QRectF(rect.x() + 12 * k, rect.bottom() - 2 * k - value_h, 8 * k, value_h))
         if trig:
             ty = rect.bottom() - 2 * k - inner * min(1.0, threshold / trig)
-            p.setPen(QPen(QColor("#e6b450"), 1))
+            p.setPen(QPen(QColor("#f2b24c" if self.isEnabled() else "#747f86"), 1.5))
             p.drawLine(QPointF(rect.x() - 3 * k, ty), QPointF(rect.right() + 3 * k, ty))
-        p.setPen(QColor("#98a2aa"))
-        p.drawText(QRectF(rect.x() - 20 * k, rect.bottom() + 2 * k, 64 * k, 18 * k), Qt.AlignCenter, name)
+        self._text(p, rect.center().x(), rect.bottom() + 2 * k, 20 * k, name, False)
 
 
 def game_word(pad: XboxPad) -> str:
@@ -374,11 +433,13 @@ class ControllersPage(QWidget):
         self._bindings: list[BindingButton] = []
         self._refreshers: list = []  # callables that show the model's values in the widgets (on player / profile changes)
         self._shown_signature = None
+        self._narrow = False
         self._gate = _KeyGate(self)
+        self._unsaved, self._compared = False, 0.0
         self._timer = QTimer(self)
         self._timer.setInterval(16)
         self._timer.timeout.connect(self._tick)
-        self.tabs = QTabBar()
+        self.tabs = PlayerTabs()
         self.tabs.setObjectName("playerTabs")
         self.tabs.setDrawBase(False)
         self.tabs.setExpanding(False)
@@ -390,28 +451,46 @@ class ControllersPage(QWidget):
         self.ui.playerTabsLayout.addStretch(1)
         for h in EDITABLE_HANDLERS:
             self.ui.handlerCombo.addItem(handler_name(h), h)
-        self.ui.handlerCombo.setMinimumWidth(150)
-        self.ui.deviceCombo.setMinimumWidth(260)
-        self.ui.profileCombo.setMinimumWidth(220)
+        for combo, width in ((self.ui.handlerCombo, 120), (self.ui.deviceCombo, 345), (self.ui.profileCombo, 190)):
+            combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)  # a long pad name never wraps the row
+            combo.setMinimumWidth(width)
+        self.ui.controllersTitle.setStyleSheet("font-size: 23pt; max-height: 46px;")  # the title every page has: not scaled
+        for layout in (self.ui.pageLayout, self.ui.headerLayout):  # nor the page margins and the gap under the title
+            layout.setProperty(SKIP, True)
         pickers = [self.ui.handlerGroup, self.ui.deviceGroup, self.ui.profileGroup]
         for g in pickers:  # out of the .ui's fixed row: they wrap when the launcher is narrow
             self.ui.pickersLayout.removeWidget(g)
+            g.setProperty("bare", True)  # no frame: just a caption over the controls (controllers.qss)
+            g.layout().setContentsMargins(0, 0, 0, 0)
+            g.layout().setSpacing(8)
+            g.layout().setStretch(0, 1)  # spare width goes to the combo box, not the buttons
+        for b in (self.ui.refreshButton, self.ui.addProfileButton, self.ui.removeProfileButton):
+            b.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         self._pickers = _flow(*pickers)
+        self._pickers.layout().setSpacing(14)
         self.ui.pageLayout.insertWidget(self.ui.pageLayout.indexOf(self.ui.playerTabsHost) + 1, self._pickers)
         self.ui.saveControllersButton.setObjectName("saveControllersButton")
         self.ui.filesLabel.setWordWrap(True)  # the input_configs path: wraps instead of widening the page
-        self.ui.filesLabel.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        for label in (self.ui.statusLabel, self.ui.filesLabel):
+            label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self._build_controls()
         self._connect()
         self._set_enabled(False)
 
     # ------------------------------------------------------------------------------------------------ building
-    def _group(self, title: str) -> tuple[QGroupBox, QGridLayout]:
-        box = QGroupBox(title)
+    def _group(self, title: str, inline: bool = False) -> tuple[QGroupBox, QGridLayout]:
+        """A card. `inline`: its title on one line with the single control it holds (put that in column 1)."""
+        box = QGroupBox("" if inline else title)
         grid = QGridLayout(box)
-        grid.setContentsMargins(8, 4, 8, 8)
-        grid.setHorizontalSpacing(6)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(8)
         grid.setVerticalSpacing(4)
+        if inline:
+            box.setProperty("inline", True)
+            label = QLabel(title)
+            label.setObjectName("cardTitle")
+            grid.addWidget(label, 0, 0)
+            grid.setColumnStretch(1, 1)
         return box, grid
 
     def _binding(self, key: str, glyph: str = "") -> BindingButton:
@@ -422,17 +501,22 @@ class ControllersPage(QWidget):
         return b
 
     def _single(self, title: str, key: str) -> QGroupBox:
-        box, grid = self._group(title)
-        grid.addWidget(self._binding(key), 0, 0)
+        box, grid = self._group(title, inline=True)
+        if len(title) == 2:  # L1 .. R3: one label width, so their buttons start on one line
+            grid.itemAtPosition(0, 0).widget().setMinimumWidth(16)
+        grid.addWidget(self._binding(key), 0, 1)
+        box.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         return box
 
     def _cross(self, title: str, keys: tuple[str, str, str, str], glyphs: tuple[str, str, str, str]) -> QGroupBox:
         """keys: up / left / right / down"""
         box, grid = self._group(title)
-        grid.addWidget(self._binding(keys[0], glyphs[0]), 0, 0, 1, 2, Qt.AlignHCenter)
-        grid.addWidget(self._binding(keys[1], glyphs[1]), 1, 0)
-        grid.addWidget(self._binding(keys[2], glyphs[2]), 1, 1)
-        grid.addWidget(self._binding(keys[3], glyphs[3]), 2, 0, 1, 2, Qt.AlignHCenter)
+        box.setProperty("cross", True)
+        grid.setAlignment(Qt.AlignVCenter)  # a taller box keeps the four together
+        grid.addWidget(self._binding(keys[0], glyphs[0]), 1, 0, 1, 2, Qt.AlignHCenter)
+        grid.addWidget(self._binding(keys[1], glyphs[1]), 2, 0)
+        grid.addWidget(self._binding(keys[2], glyphs[2]), 2, 1)
+        grid.addWidget(self._binding(keys[3], glyphs[3]), 3, 0, 1, 2, Qt.AlignHCenter)
         return box
 
     def _int_field(self, grid: QGridLayout, row: int, label: str, attr: str, maximum, tip: str, suffix: str = "") -> IntSlider:
@@ -491,40 +575,46 @@ class ControllersPage(QWidget):
     def _build_controls(self) -> None:
         body = self.ui.controlsLayout
         top = QGridLayout()
-        top.setHorizontalSpacing(8)
-        top.setVerticalSpacing(6)
-        arrows = ("▲", "◀", "▶", "▼")
-        left = QVBoxLayout()
-        for w in (self._single("L2", "L2"), self._single("L1", "L1"),
-                  self._cross("D-Pad", ("Up", "Left", "Right", "Down"), arrows),
-                  self._cross("Left Stick", ("Left Stick Up", "Left Stick Left", "Left Stick Right", "Left Stick Down"), arrows),
-                  self._single("L3", "L3")):
-            left.addWidget(w)
-        left.addStretch(1)
-        right = QVBoxLayout()
-        for w in (self._single("R2", "R2"), self._single("R1", "R1"),
-                  self._cross("Face Buttons", ("Triangle", "Square", "Circle", "Cross"), ("△", "□", "○", "✕")),
-                  self._cross("Right Stick", ("Right Stick Up", "Right Stick Left", "Right Stick Right", "Right Stick Down"), arrows),
-                  self._single("R3", "R3")):
-            right.addWidget(w)
-        right.addStretch(1)
+        top.setContentsMargins(0, 0, 0, 0)
+        top.setHorizontalSpacing(6)
+        arrows = ("up", "left", "right", "down")
+        sides = []
+        for shoulder, trigger, stick, cross in (
+                ("L1", "L2", "L3", (("D-Pad", ("Up", "Left", "Right", "Down"), arrows),
+                                    ("Left Stick", ("Left Stick Up", "Left Stick Left", "Left Stick Right", "Left Stick Down"), arrows))),
+                ("R1", "R2", "R3", (("Face Buttons", ("Triangle", "Square", "Circle", "Cross"), ("triangle", "square", "circle", "cross")),
+                                    ("Right Stick", ("Right Stick Up", "Right Stick Left", "Right Stick Right", "Right Stick Down"), arrows)))):
+            side = QVBoxLayout()
+            side.setSpacing(6)
+            side.addWidget(self._single(trigger, trigger))
+            side.addWidget(self._single(shoulder, shoulder))
+            for title, keys, glyphs in cross:
+                side.addWidget(self._cross(title, keys, glyphs), 1)
+            side.addWidget(self._single(stick, stick))
+            sides.append(side)
         middle = QVBoxLayout()
+        middle.setSpacing(6)
         row = QHBoxLayout()
+        row.setSpacing(6)
         for title, key in (("Select", "Select"), ("PS Button", "PS Button"), ("Start", "Start")):
             row.addWidget(self._single(title, key))
         middle.addLayout(row)
+        self._system_row = row
         preview_box, preview_grid = self._group("Stick Preview")
+        preview_grid.setVerticalSpacing(2)
         self.preview = StickPreview()
         self.preview.setToolTip(StickPreview.__doc__.replace("\n    ", " "))
         preview_grid.addWidget(self.preview, 0, 0)
+        preview_grid.setRowStretch(0, 1)
         self.game_line = QLabel()
         self.game_line.setObjectName("gameLine")
         self.game_line.setAlignment(Qt.AlignCenter)
         self.game_line.setWordWrap(True)  # a long held-buttons line never holds the page wider than the launcher
         preview_grid.addWidget(self.game_line, 1, 0)
         middle.addWidget(preview_box, 1)
-        # Vibration / LEDs, or the keyboard's Mouse / Stick Interpolation
-        options = []
+        # under the preview: Vibration / LEDs, or the keyboard's Mouse / Stick Interpolation
+        options = QHBoxLayout()
+        options.setSpacing(6)
         self.vibration_box, g = self._group("Vibration")
         g.addWidget(QLabel("Large motor"), 0, 0)
         self._spin_field(g, 0, 1, "multiplier_vibration_motor_large", 200, 5, "Large Vibration Motor Multiplier.", "%")
@@ -532,30 +622,35 @@ class ControllersPage(QWidget):
         self._spin_field(g, 1, 1, "multiplier_vibration_motor_small", 200, 5, "Small Vibration Motor Multiplier.", "%")
         self._int_field(g, 2, "Threshold", "vibration_threshold", 255, "Vibration Threshold: a small-motor value at or above it turns the motor on.")
         self._check_field(g, 3, 0, "switch_vibration_motors", "Switch motors", "Switch Vibration Motors.")
-        options.append(self.vibration_box)
-        self.led_box, g = self._group("Battery and LED")
-        g.addWidget(QLabel("Battery"), 0, 0)
+        g.setRowStretch(4, 1)
+        self.led_box, g = self._group("")
+        self.led_box.setProperty("inline", "head")
+        head = QHBoxLayout()  # the title and the battery readout share one line
+        head.setSpacing(6)
+        title = QLabel("Battery and LED")
+        title.setObjectName("cardTitle")
+        head.addWidget(title)
+        head.addStretch(1)
+        head.addWidget(QLabel("Battery"))
         self.battery_label = QLabel("-")
-        g.addWidget(self.battery_label, 0, 1)
+        head.addWidget(self.battery_label)
+        g.addLayout(head, 0, 0, 1, 3)
         for i, (name, attr) in enumerate((("R", "color_r"), ("G", "color_g"), ("B", "color_b"))):
             self._int_field(g, 1 + i, name, attr, 255, "Lightbar colour (Color Value R / G / B).")
         self.led_swatch = QLabel()
-        self.led_swatch.setFixedSize(36, 54)
+        self.led_swatch.setFixedWidth(18)  # as high as the three rows beside it
         g.addWidget(self.led_swatch, 1, 2, 3, 1)
-        checks = QHBoxLayout()
-        holder = QWidget()
-        holder.setLayout(checks)
-        checks.setContentsMargins(0, 0, 0, 0)
-        g.addWidget(holder, 4, 0, 1, 3)
         sub = QGridLayout()
-        checks.addLayout(sub)
+        sub.setContentsMargins(0, 0, 0, 0)
+        g.addLayout(sub, 4, 0, 1, 3)
         self.led_battery = self._check_field(sub, 0, 0, "led_battery_indicator", "Battery", "Use the lightbar as a battery indicator.")
         self.led_blink = self._check_field(sub, 0, 1, "led_low_battery_blink", "Blink", "Blink the lightbar when the battery is below 20%.")
         self.player_led = self._check_field(sub, 0, 2, "player_led_enabled", "Player LED", "Light the player number LEDs.")
-        options.append(self.led_box)
+        g.setRowStretch(5, 1)
         self.mouse_box, g = self._group("Mouse")
         g.addWidget(QLabel("Movement"), 0, 0)
         self.mouse_mode = QComboBox()
+        self.mouse_mode.setObjectName("mouseMode")
         self.mouse_mode.addItems(["Relative", "Absolute"])
         self.mouse_mode.setToolTip("Mouse Movement Mode (the game has no mouse input: kept in the file for RPCS3).")
         self.mouse_mode.currentTextChanged.connect(lambda t: self._set("mouse_move_mode", t))
@@ -567,74 +662,129 @@ class ControllersPage(QWidget):
         g.addWidget(QLabel("Deadzone"), 2, 0)
         self._spin_field(g, 2, 1, "mouse_deadzone_x", 255, 5, "Mouse Deadzone X Axis.")
         self._spin_field(g, 2, 2, "mouse_deadzone_y", 255, 5, "Mouse Deadzone Y Axis.")
-        options.append(self.mouse_box)
+        g.setRowStretch(3, 1)
         self.lerp_box, g = self._group("Stick Interpolation")
         g.addWidget(QLabel("Left"), 0, 0)
         self._hundredths_field(g, 0, 1, "l_stick_lerp_factor", 100, 5, "Left Stick Lerp Factor: how fast the keyboard stick moves (1.00 = at once).")
         g.addWidget(QLabel("Right"), 1, 0)
         self._hundredths_field(g, 1, 1, "r_stick_lerp_factor", 100, 5, "Right Stick Lerp Factor.")
-        options.append(self.lerp_box)
-        top.addLayout(left, 0, 0)
-        top.addLayout(middle, 0, 1)
-        top.addLayout(right, 0, 2)
-        top.setColumnStretch(0, 2)
-        top.setColumnStretch(1, 5)
-        top.setColumnStretch(2, 2)
-        body.addLayout(top)
+        g.setRowStretch(2, 1)
+        for box in (self.vibration_box, self.led_box, self.mouse_box, self.lerp_box):
+            options.addWidget(box, 1)
+        options.setContentsMargins(0, 0, 0, 0)
+        self._options = QWidget()  # under the preview, or across the whole page when it is narrow
+        self._options.setLayout(options)
+        self._middle = middle
+        middle.addWidget(self._options)
+        for column, (layout, stretch) in enumerate(((sides[0], 2), (middle, 5), (sides[1], 2))):
+            top.addLayout(layout, 0, column)
+            top.setColumnStretch(column, stretch)
+        host = QWidget()  # capped, so a tall window does not pull the buttons and the preview apart
+        host.setLayout(top)
+        host.setMaximumHeight(540)
+        body.addWidget(host, 1)
         self._top = top
-        self._control_flows = [_flow(*options)]
-        body.addWidget(self._control_flows[-1])
-        # the stick and trigger numbers
-        band = []
-        for title, rows in (("Analog Stick Deadzones", (("L", "lstickdeadzone", "Left Stick Deadzone (in the handler's units)."),
-                                                        ("R", "rstickdeadzone", "Right Stick Deadzone."))),
-                            ("Analog Stick Anti-Deadzones", (("L", "lstick_anti_deadzone", "Left Stick Anti-Deadzone: the smallest push the game sees."),
-                                                             ("R", "rstick_anti_deadzone", "Right Stick Anti-Deadzone."))),
-                            ("Trigger Thresholds", (("L", "ltriggerthreshold", "Left Trigger Threshold."),
-                                                    ("R", "rtriggerthreshold", "Right Trigger Threshold.")))):
+        # the stick and trigger numbers, then the limiter / pressure / game cards: one grid, so their edges line up
+        cards = QGridLayout()
+        cards.setContentsMargins(0, 0, 0, 0)
+        cards.setHorizontalSpacing(6)
+        cards.setVerticalSpacing(6)
+        self._card_boxes = []
+        for column, (title, rows) in enumerate((
+                ("Analog Stick Deadzones", (("L", "lstickdeadzone", "Left Stick Deadzone (in the handler's units)."),
+                                            ("R", "rstickdeadzone", "Right Stick Deadzone."))),
+                ("Analog Stick Anti-Deadzones", (("L", "lstick_anti_deadzone", "Left Stick Anti-Deadzone: the smallest push the game sees."),
+                                                 ("R", "rstick_anti_deadzone", "Right Stick Anti-Deadzone."))),
+                ("Trigger Thresholds", (("L", "ltriggerthreshold", "Left Trigger Threshold."),
+                                        ("R", "rtriggerthreshold", "Right Trigger Threshold."))))):
             box, g = self._group(title)
             unit = trigger_max if "Trigger" in title else thumb_max
             for r, (label, attr, tip) in enumerate(rows):
                 self._int_field(g, r, label, attr, unit, tip)
-            band.append(box)
+            self._card_boxes.append(box)
         box, g = self._group("Stick Multipliers")
         g.addWidget(QLabel("L"), 0, 0)
         self._hundredths_field(g, 0, 1, "lstickmultiplier", 200, 5, "Left Stick Multiplier (applied while the Analog Limiter is active).")
         g.addWidget(QLabel("R"), 1, 0)
         self._hundredths_field(g, 1, 1, "rstickmultiplier", 200, 5, "Right Stick Multiplier.")
-        band.append(box)
+        g.setColumnStretch(1, 1)
+        self._card_boxes.append(box)
         box, g = self._group("Squircle Values")
         g.addWidget(QLabel("L"), 0, 0)
         self._spin_field(g, 0, 1, "lpadsquircling", 20000, 500,
                          "Left Pad Squircling Factor: lets the stick reach the corners of its square range (0 = off, RPCS3's default 4000).")
         g.addWidget(QLabel("R"), 1, 0)
         self._spin_field(g, 1, 1, "rpadsquircling", 20000, 500, "Right Pad Squircling Factor.")
-        band.append(box)
-        self._control_flows.append(_flow(*band))
-        body.addWidget(self._control_flows[-1])
-        band = []
+        g.setColumnStretch(1, 1)
+        self._card_boxes.append(box)
         box, g = self._group("Analog Limiter")
         g.addWidget(self._binding("Analog Limiter Button"), 0, 0)
         self._check_field(g, 0, 1, "analog_limiter_toggle_mode", "Toggle", "Analog Limiter Toggle Mode: press once to turn it on, again to turn it off.")
-        band.append(box)
+        self._card_boxes.append(box)
         box, g = self._group("Pressure Sensitivity Mode")
         g.addWidget(self._binding("Pressure Intensity Button"), 0, 0)
         self._spin_field(g, 0, 1, "pressure_intensity", 100, 5, "Pressure Intensity Percent: how hard the face buttons press while the button is held.", "%")
         self._check_field(g, 0, 2, "pressure_intensity_toggle_mode", "Toggle", "Pressure Intensity Toggle Mode.")
-        band.append(box)
+        self._card_boxes.append(box)
         box, g = self._group("Pressure Sensitivity Deadzone")
         self._int_field(g, 0, "", "pressure_intensity_deadzone", 255, "Pressure Intensity Deadzone (0..255).")
-        band.append(box)
+        self._card_boxes.append(box)
         box, g = self._group("Game")
+        g.setVerticalSpacing(0)
         self.game_slot_label = QLabel()
         g.addWidget(self.game_slot_label, 0, 0)
         note = QLabel("Save, and a running game picks it up.")
         note.setObjectName("dimLabel")
+        note.setWordWrap(True)
         g.addWidget(note, 1, 0)
-        band.append(box)
-        self._control_flows.append(_flow(*band))
-        body.addWidget(self._control_flows[-1])
-        body.addStretch(1)
+        self._card_boxes.append(box)
+        body.addLayout(cards)
+        self._cards = cards
+        self._side = sides[0].itemAt(0).widget()  # as wide as its column
+        self._side.installEventFilter(self)
+        self._place_cards()
+        body.addStretch(0)
+
+    def _place_cards(self) -> None:
+        """Five in a row then four (the last one double), or three by three on a narrow page."""
+        for box in self._card_boxes:
+            self._cards.removeWidget(box)
+        for i, box in enumerate(self._card_boxes):
+            if self._narrow:
+                self._cards.addWidget(box, i // 3, i % 3)
+            else:
+                self._cards.addWidget(box, i // 5, i % 5, 1, 2 if i == 8 else 1)
+        for column, stretch in enumerate((1, 1, 1, 0, 0) if self._narrow else (0, 3, 3, 2, 2)):
+            self._cards.setColumnStretch(column, stretch)
+        self._fit_first_card()
+
+    def _fit_first_card(self) -> None:
+        """The first card ends where the side column above it does."""
+        self._cards.setColumnMinimumWidth(0, 0 if self._narrow else self._side.width())
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt)
+        if obj is self._side and event.type() == QEvent.Resize:
+            self._fit_first_card()
+        return False
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt)
+        super().resizeEvent(event)
+        narrow = event.size().width() < NARROW
+        if narrow == self._narrow:
+            return
+        self._narrow = narrow
+        if narrow:
+            self.ui.controlsLayout.insertWidget(1, self._options)
+        else:
+            self._middle.addWidget(self._options)
+        # Select / PS / Start stack, so the button columns are wide enough for their names
+        self._system_row.setDirection(QBoxLayout.TopToBottom if narrow else QBoxLayout.LeftToRight)
+        for i in range(3):  # stacked, the three buttons start on one line (PS Button's label is the widest)
+            self._system_row.itemAt(i).widget().layout().itemAtPosition(0, 0).widget().setMinimumWidth(62 if narrow else 0)
+        for column, stretch in enumerate((2, 3, 2) if narrow else (2, 5, 2)):
+            self._top.setColumnStretch(column, stretch)
+        self._place_cards()
+        self.contents_changed.emit()
 
     def natural_size(self) -> QSize:
         """The page's size with every row of boxes on one line and nothing scrolled, at the window's current scale. The
@@ -645,7 +795,9 @@ class ControllersPage(QWidget):
         controls = scroll.widget()
         frame = 2 * scroll.frameWidth()
         cm = controls.layout().contentsMargins()
-        inner = max([self._top.sizeHint().width()] + [f.layout().natural_width() for f in self._control_flows])
+        self._cards.setColumnMinimumWidth(0, 0)  # it follows the side column's present width, not what the page needs
+        inner = max(self._top.sizeHint().width(), self._cards.sizeHint().width())
+        self._fit_first_card()
         width = max(inner + cm.left() + cm.right() + frame, self._pickers.layout().natural_width())
         items = [page.itemAt(i) for i in range(page.count())]
         items = [item for item in items if not item.isEmpty()]
@@ -694,8 +846,9 @@ class ControllersPage(QWidget):
         self.preview.editor = self.editor
         self._set_enabled(self.editor is not None)
         if self.editor is None:
-            self.ui.statusLabel.setText("Choose the game on Home first: its controller settings live in its gamedata\\input_configs folder.")
-            self.ui.filesLabel.setText("")
+            self.ui.statusLabel.setText("")
+            self.ui.filesLabel.setText("Choose skate 3.exe in Settings > Launch first.")  # level with the buttons
+            self.ui.filesLabel.setToolTip("")
             return
         self.tabs.blockSignals(True)
         self.tabs.setCurrentIndex(0)
@@ -723,6 +876,15 @@ class ControllersPage(QWidget):
         QApplication.instance().removeEventFilter(self._gate)
         if self.editor:
             self.editor.cancel_capture()
+        self.devices.stop()
+
+    def fill_status(self) -> None:
+        """What the page says about the files and the devices, before its first visit: its size depends on it."""
+        if self.editor is None or self.isVisible():
+            return
+        self.devices.start()
+        self.editor.refresh()
+        self._tick()
         self.devices.stop()
 
     def shutdown(self) -> None:
@@ -827,9 +989,13 @@ class ControllersPage(QWidget):
                 shown = "SDL (RPCS3's; drives the pad natively)"
             self.ui.handlerCombo.setEditable(True)
             self.ui.handlerCombo.setEditText(shown)
+            self.ui.handlerCombo.setToolTip(shown)
+            if not isinstance(self.ui.handlerCombo.itemDelegate(), QStyledItemDelegate):  # an editable box's own rows are cramped
+                self.ui.handlerCombo.setItemDelegate(QStyledItemDelegate(self.ui.handlerCombo))
         else:
             self.ui.handlerCombo.setEditable(False)
             self.ui.handlerCombo.setCurrentIndex(index)
+            self.ui.handlerCombo.setToolTip("")
         self.ui.handlerCombo.blockSignals(False)
         self._fill_devices()
         keyboard = p.handler is Handler.keyboard
@@ -869,6 +1035,7 @@ class ControllersPage(QWidget):
         if not e.file_exists:
             combo.setItemText(index, combo.itemText(index) + "   (not saved yet)")
         combo.setCurrentIndex(index)
+        combo.setToolTip(combo.currentText())
         combo.blockSignals(False)
         self.ui.removeProfileButton.setEnabled(e.removable)
 
@@ -890,6 +1057,7 @@ class ControllersPage(QWidget):
         combo.blockSignals(False)
         handler = e.current().handler
         combo.setEnabled(handler not in (Handler.null, Handler.keyboard, Handler.sdl))
+        combo.setToolTip(combo.currentText())
 
     def _tick(self) -> None:
         now = time.monotonic()
@@ -927,7 +1095,7 @@ class ControllersPage(QWidget):
             self.game_line.setText(line)
         self.preview.update()
         c = e.current().config
-        swatch = f"background: rgb({c.color_r}, {c.color_g}, {c.color_b}); border-radius: 4px;" if self.led_battery.isEnabled() else "background: #1c2123; border-radius: 4px;"
+        swatch = f"background: rgb({c.color_r}, {c.color_g}, {c.color_b}); border-radius: 4px;" if self.led_battery.isEnabled() else "background: #2b3338; border-radius: 4px;"
         if self.led_swatch.styleSheet() != swatch:
             self.led_swatch.setStyleSheet(swatch)
         detail = e.device_detail(e.current().device)
@@ -936,14 +1104,20 @@ class ControllersPage(QWidget):
         status = e.status
         if self.ui.statusLabel.text() != status:
             self.ui.statusLabel.setText(status)
-        self.ui.statusLabel.setProperty("capturing", e.capturing)
-        files = f"{e.game_status}   Files: {e.dir}"
+        if self.ui.statusLabel.property("capturing") != e.capturing:
+            self.ui.statusLabel.setProperty("capturing", e.capturing)
+            self.ui.statusLabel.style().unpolish(self.ui.statusLabel)
+            self.ui.statusLabel.style().polish(self.ui.statusLabel)
+        files = f"{e.game_status}\nFiles: {e.dir}"
         if self.ui.filesLabel.text() != files:
             self.ui.filesLabel.setText(files)
-        self.ui.revertButton.setEnabled(e.dirty)
+            self.ui.filesLabel.setToolTip(str(e.dir))  # (a long path is cut in a small window)
+        if time.monotonic() - self._compared > 0.25:  # (it writes both configs out to compare them: not at every tick)
+            self._unsaved, self._compared = e.dirty, time.monotonic()
+        self.ui.revertButton.setEnabled(self._unsaved)
         for p in range(MAX_PLAYERS):
-            colour = QColor("#f4f5f6") if p == e.player else QColor("#70787e") if e.draft_player(p).handler is Handler.null else QColor("#c9d0d4")
+            colour = QColor("#f4f5f6") if p == e.player else QColor("#747f86") if e.draft_player(p).handler is Handler.null else QColor("#a6b0b6")
             if self.tabs.tabTextColor(p) != colour:
                 self.tabs.setTabTextColor(p, colour)
-        title = f"{e.profile}{' *' if e.dirty else ''}"
+        title = f"{e.profile}{' *' if self._unsaved else ''}"
         self.ui.gameStatusLabel.setText(f"Editing {title}")

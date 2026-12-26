@@ -7,14 +7,51 @@ import shutil
 from pathlib import Path
 from typing import Callable
 
-from PyQt5.QtCore import QFile, QProcess, QSize, Qt, QTimer
-from PyQt5.QtGui import QColor, QIcon, QImage, QPixmap
-from PyQt5.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QVBoxLayout,
+from PyQt5.QtCore import QFile, QProcess, QRect, QRectF, QSize, Qt, QTimer
+from PyQt5.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap
+from PyQt5.QtWidgets import (QFileDialog, QHBoxLayout, QListView, QListWidget, QListWidgetItem, QMessageBox, QStyle, QStyledItemDelegate,
                              QWidget)
 
 from backend import saved_skaters
 from backend.errors import LauncherError
+from .icons import pixmap
+from .reel_page import NO_GAME, EmptyState, Note, button, chosen, page_layout
 from .widgets import start_hidden_game
+
+
+CELL = QSize(132, 248)  # a 120 x 236 card and the 12 between cards: five across the smallest window
+
+
+class SkaterCard(QStyledItemDelegate):
+    """One skater: the card photo with the name under it, cut with an ellipsis."""
+
+    def sizeHint(self, option, index) -> QSize:  # noqa: N802 (Qt)
+        return CELL
+
+    def paint(self, painter: QPainter, option, index) -> None:
+        painter.save()
+        painter.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+        x, y = option.rect.x(), option.rect.y()
+        selected, hot = bool(option.state & QStyle.State_Selected), bool(option.state & QStyle.State_MouseOver)
+        painter.setPen(QPen(QColor("#ff7400"), 2) if selected else Qt.NoPen)
+        painter.setBrush(QColor("#452c17" if selected else "#2a3237" if hot else "#1f262a"))
+        painter.drawRoundedRect(QRectF(x + 1, y + 1, 118, 234), 10, 10)
+        photo = index.data(Qt.DecorationRole).pixmap(QSize(128, 256))
+        size = photo.size().scaled(96, 192, Qt.KeepAspectRatio)
+        target = QRect(x + 12 + (96 - size.width()) // 2, y + 12 + (192 - size.height()) // 2, size.width(), size.height())
+        clip = QPainterPath(); clip.addRoundedRect(QRectF(target), 6, 6)
+        painter.save(); painter.setClipPath(clip); painter.drawPixmap(target, photo); painter.restore()
+        name = QRect(x + 8, y + 208, 104, 22)
+        painter.setFont(option.font); painter.setPen(QColor("#ff8f33" if selected else "#f4f5f6"))
+        painter.drawText(name, Qt.AlignCenter, painter.fontMetrics().elidedText(index.data(Qt.DisplayRole), Qt.ElideRight, name.width()))
+        painter.restore()
+
+
+def blank_card() -> QPixmap:
+    """For a setup without a card photo (saved before one was taken, a CFSS import)."""
+    blank = QPixmap(128, 256); blank.fill(QColor("#121618"))
+    painter = QPainter(blank); painter.drawPixmap(32, 96, pixmap("skaters", "#747f86", 64, 1.0)); painter.end()
+    return blank
 
 
 class SavedSkatersPage(QWidget):
@@ -24,28 +61,26 @@ class SavedSkatersPage(QWidget):
         self.process: QProcess | None = None; self.run: saved_skaters.PacksRun | None = None; self.timed_out = False
         self.exporting: tuple[saved_skaters.SavedSkater, Path] | None = None
         self.last_folder = Path.home()
-        layout = QVBoxLayout(self); layout.setContentsMargins(24, 20, 24, 20); layout.setSpacing(8)
-        title = QLabel("Saved Skaters"); title.setStyleSheet("font-size: 22px; font-weight: 700;")
-        about = QLabel("Your Swap Skater setups (Career > Edit Skaters > Swap Skater). Export one to share it: the file carries the "
+        layout = page_layout(self, "SAVED SKATERS", "Your Swap Skater setups (Career > Edit Skaters > Swap Skater). Export one to share it: the file carries the "
                        "custom cosmetics packs the skater uses. Import one to add it to your Swap Skaters, with its packs installed "
                        "and enabled. Remove takes one off the list (to the Recycle Bin).")
-        about.setWordWrap(True); about.setObjectName("settingDescription")
-        layout.addWidget(title); layout.addWidget(about); layout.addSpacing(8)
-        self.list = QListWidget(); self.list.setViewMode(QListView.IconMode); self.list.setResizeMode(QListView.Adjust)
-        self.list.setMovement(QListView.Static); self.list.setIconSize(QSize(96, 192)); self.list.setGridSize(QSize(132, 236))
-        self.list.setWordWrap(True); self.list.setSpacing(6)
+        self.list = QListWidget(); self.list.setObjectName("skaterList"); self.list.setViewMode(QListView.IconMode); self.list.setResizeMode(QListView.Adjust)
+        self.list.setMovement(QListView.Static); self.list.setIconSize(QSize(96, 192)); self.list.setUniformItemSizes(True)
+        self.list.setItemDelegate(SkaterCard(self.list)); self.list.setMouseTracking(True)
+        self.list.setVerticalScrollMode(QListView.ScrollPerPixel)
         self.list.itemSelectionChanged.connect(self._selection)
-        layout.addWidget(self.list, 1)
-        self.export_button = QPushButton("Export…"); self.export_button.clicked.connect(self.choose_export); self.export_button.setEnabled(False)
-        self.import_button = QPushButton("Import…"); self.import_button.clicked.connect(self.choose_import)
-        self.remove_button = QPushButton("Remove…"); self.remove_button.clicked.connect(self.choose_remove); self.remove_button.setEnabled(False)
-        self.refresh_button = QPushButton("Refresh"); self.refresh_button.clicked.connect(self.refresh)
-        buttons = QHBoxLayout(); buttons.addWidget(self.export_button); buttons.addWidget(self.import_button); buttons.addWidget(self.remove_button)
+        self.empty = EmptyState()
+        layout.addWidget(self.list, 1); layout.addWidget(self.empty, 1); self.empty.hide()
+        self.export_button = button("Export…", "export", self.choose_export); self.export_button.setEnabled(False)
+        self.import_button = button("Import…", "import", self.choose_import, "primary")
+        self.remove_button = button("Remove…", "trash", self.choose_remove, "danger"); self.remove_button.setEnabled(False)
+        self.refresh_button = button("Refresh", "refresh", self.refresh)
+        buttons = QHBoxLayout(); buttons.setSpacing(8)
+        for made in (self.export_button, self.import_button, self.remove_button): buttons.addWidget(made)
         buttons.addStretch(1)
         buttons.addWidget(self.refresh_button)
         layout.addLayout(buttons)
-        self.status = QLabel(""); self.status.setWordWrap(True); self.status.setObjectName("settingDescription")
-        layout.addWidget(self.status)
+        self.status = Note(); layout.addWidget(self.status.box)
         self.timer = QTimer(self); self.timer.setSingleShot(True); self.timer.timeout.connect(self._timed_out)
 
     def folder(self) -> Path:
@@ -59,17 +94,20 @@ class SavedSkatersPage(QWidget):
         self.list.clear()
         skaters = saved_skaters.list_setups(self.folder()) if self.executable() else []
         for skater in skaters:
-            item = QListWidgetItem(skater.name or skater.id); item.setData(Qt.UserRole, skater); item.setToolTip(skater.id)
-            item.setTextAlignment(Qt.AlignHCenter | Qt.AlignTop)
+            item = QListWidgetItem(skater.name or skater.id); item.setData(Qt.UserRole, skater)
+            item.setToolTip(f"{skater.name}\n{skater.id}" if skater.name else skater.id)  # (the card may cut the name)
             if skater.photo:
                 width, height, rgba = skater.photo
                 item.setIcon(QIcon(QPixmap.fromImage(QImage(rgba, width, height, width * 4, QImage.Format_RGBA8888).copy())))
-            else:  # no card photo (a setup saved before one was taken, a CFSS import): a blank card keeps the grid in line
-                blank = QPixmap(128, 256); blank.fill(QColor(29, 32, 38)); item.setIcon(QIcon(blank))
+            else:
+                item.setIcon(QIcon(blank_card()))
             self.list.addItem(item)
             if skater.id == selected: item.setSelected(True)
-        if not skaters and not self.status.text():
-            self.status.setText("No saved skaters yet: save one in the game (Swap Skater > Save Current Skater), or import one.")
+        self.list.setVisible(bool(skaters)); self.empty.setVisible(not skaters)
+        if not skaters and not chosen(self.executable()):
+            self.empty.say("folder", "No game chosen", NO_GAME)
+        elif not skaters:
+            self.empty.say("skaters", "No saved skaters yet", "Save one in the game (Swap Skater > Save Current Skater), or import one.")
         self._selection()
 
     def _selected(self) -> saved_skaters.SavedSkater | None:
@@ -79,6 +117,7 @@ class SavedSkatersPage(QWidget):
     def _selection(self) -> None:
         self.export_button.setEnabled(self._selected() is not None and self.process is None)
         self.remove_button.setEnabled(self._selected() is not None and self.process is None)
+        self.import_button.setEnabled(chosen(self.executable()) and self.process is None)
 
     # ---- export: the game names the packs, then the file is written
     def choose_export(self) -> None:
@@ -94,10 +133,10 @@ class SavedSkatersPage(QWidget):
         try:
             run = saved_skaters.packs_run(Path(self.executable()), skater.path, self.mods, self.work)
         except (LauncherError, OSError) as exc:
-            self.status.setText(f"Not exported: {exc}"); return
+            self.status.setText(f"Not exported: {exc}", "bad"); return
         self.run = run; self.exporting = (skater, out); self.timed_out = False
         self.export_button.setEnabled(False); self.import_button.setEnabled(False); self.remove_button.setEnabled(False)
-        self.status.setText(f"Exporting {skater.name} … (the game checks which cosmetics packs it uses)")
+        self.status.setText(f"Exporting {skater.name}… (the game checks which cosmetics packs it uses)", "working")
         self.process = QProcess(self); self.timer.start(saved_skaters.TIMEOUT_MS)
         start_hidden_game(self.process, run, self._finished, self.status)
 
@@ -111,14 +150,14 @@ class SavedSkatersPage(QWidget):
             if self.timed_out: raise LauncherError("the game took too long and was stopped.")
             packs, unknown = saved_skaters.read_packs_report(run, code)
             held = saved_skaters.export(skater, packs, self.mods, out)
-            text = f"Exported {skater.name} to {out}"
+            text = f"Exported {skater.name} to {out}"; state = "warn" if unknown else "done"
             text += f" with {len(held)} cosmetics pack(s): {', '.join(held)}." if held else " (no custom cosmetics)."
             if unknown: text += f"\n{unknown} custom item(s) it holds are from packs not installed here: they are not in the file."
         except (LauncherError, OSError, ValueError) as exc:
-            text = f"Not exported: {exc}"
+            text = f"Not exported: {exc}"; state = "bad"
         finally:
             shutil.rmtree(run.work, ignore_errors=True)
-        self.status.setText(text); self._selection()
+        self.status.setText(text, state); self._selection()
 
     def _timed_out(self) -> None:
         if self.process is not None:
@@ -134,16 +173,16 @@ class SavedSkatersPage(QWidget):
     def import_file(self, path: Path) -> None:
         if self.process is not None: return
         self.last_folder = path.parent
-        if not self.executable():
-            self.status.setText("Not imported: set the game (skate 3.exe) on the Settings page first."); return
+        if not chosen(self.executable()):
+            self.status.setText(NO_GAME, "warn"); return
         try:
             result = saved_skaters.import_skater(path, self.folder(), self.install, self.enable)
         except (LauncherError, OSError, ValueError) as exc:
-            self.status.setText(f"Not imported: {exc}"); return
+            self.status.setText(f"Not imported: {exc}", "bad"); return
         text = f"Imported {result.name} as {result.setup.stem}: it is in Swap Skater."
         if result.installed: text += f"\nInstalled and enabled: {', '.join(result.installed)} (in Edit Skater from the next launch)."
         if result.kept: text += f"\nAlready installed (kept, enabled): {', '.join(result.kept)}."
-        self.status.setText(text); self.refresh()
+        self.status.setText(text, "done"); self.refresh()
 
     # ---- remove (user 2026-12-15: "Allow the user to remove a skater in the launcher too"): the file to the Recycle Bin; where there
     # is none (QFile.moveToTrash fails), deleted only on a second yes. Its cosmetics packs stay installed (Mods removes those).
@@ -159,6 +198,7 @@ class SavedSkatersPage(QWidget):
 
     def remove(self, skater: saved_skaters.SavedSkater) -> None:
         name = skater.name or skater.id
+        state = "done"
         try:
             if self.trash(str(skater.path)):
                 text = f"Removed {name}: it is in the Recycle Bin."
@@ -166,8 +206,8 @@ class SavedSkatersPage(QWidget):
                                       "This cannot be undone.", QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes:
                 skater.path.unlink(); text = f"Removed {name} (deleted)."
             else:
-                text = f"{name} was not removed."
+                text = f"{name} was not removed."; state = "info"
         except OSError as exc:
-            text = f"Not removed: {exc}"
-        self.status.setText(text); self.refresh()
+            text = f"Not removed: {exc}"; state = "bad"
+        self.status.setText(text, state); self.refresh()
 

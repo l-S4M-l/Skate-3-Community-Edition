@@ -7,30 +7,34 @@ brightness keys, its Mods menu) shows here too.
 Two of these read the same file (user, 2026-11-28, "clean up the settings"): Settings > Game has the player's settings, and
 Settings > Developer the [dev] testing ones (`developer=True`). The [mods] switches are the Mods page's built-in cards, so
 they are not repeated here.
+
+The player's settings come in categories (CATEGORIES), one at a time beside a list of them; the page's search looks through all.
 """
 from __future__ import annotations
 
 import re
 from pathlib import Path
 
-from PyQt5.QtCore import QFileSystemWatcher, Qt, QTimer
-from PyQt5.QtWidgets import (QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
+from PyQt5.QtCore import QFileSystemWatcher, QRegularExpression, Qt, QTimer, pyqtSignal
+from PyQt5.QtGui import QRegularExpressionValidator
+from PyQt5.QtWidgets import (QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton, QScrollArea,
                              QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
 
-from backend.game_settings import GameSettings, Setting
-from .widgets import SettingsCard, ToggleSwitch, filter_setting_rows, section_title, setting_row
+from backend.game_settings import GameSettings, Setting, _kind
+from .widgets import (GutterScrollArea, SettingsCard, ShortText, ToggleSwitch, filter_setting_rows,
+                      section_title, setting_row)
 
 
 # Settings that hold a path: buttons beside the text pick it (user, 2026-11-24: "have a button let you pick by file ... for
 # the skate 2 iso along side just the path input"). key -> (button text, "file" or "folder", file filter).
 PATH_PICKERS: dict[str, list[tuple[str, str, str]]] = {
-    "skate2_data": [("ISO...", "file", "Skate 2 disc image (*.iso);;All files (*)"), ("Folder...", "folder", "")],
-    "skate1_data": [("ISO...", "file", "Skate 1 disc image (*.iso);;All files (*)"), ("Folder...", "folder", "")],
-    "skate_it_data": [("ISO...", "file", "Decrypted Skate It disc image (*.iso);;All files (*)"), ("Folder...", "folder", "")],
-    "blender": [("Browse...", "file", "Blender (blender.exe);;Programs (*.exe)")],
+    "skate2_data": [("ISO…", "file", "Skate 2 disc image (*.iso);;All files (*)"), ("Folder…", "folder", "")],
+    "skate1_data": [("ISO…", "file", "Skate 1 disc image (*.iso);;All files (*)"), ("Folder…", "folder", "")],
+    "skate_it_data": [("ISO…", "file", "Decrypted Skate It disc image (*.iso);;All files (*)"), ("Folder…", "folder", "")],
+    "blender": [("Browse…", "file", "Blender (blender.exe);;Programs (*.exe)")],
     # user, 2026-11-26: "in the launcher we need a way to link skater xl map folder"
-    "skaterxl_maps": [("Folder...", "folder", "")],
-    "ps3_files": [("Folder...", "folder", "")],
+    "skaterxl_maps": [("Folder…", "folder", "")],
+    "ps3_files": [("Folder…", "folder", "")],
 }
 
 
@@ -50,7 +54,30 @@ GAME_KEYS_ADDED = [("verbose_log", "off", ("Verbose logging (on / off): on = mor
                                        "it still gets 1.2), vulkan_1_2 = the way older cards are drawn, on any card. Leave it on auto unless the game does not start",
                                        "or picks the wrong card."),
                     ("verbose_log", "fullscreen", "vsync", "max_fps"))]
-CHOICE_NAMES = {"vulkan_1_3": "Vulkan 1.3", "vulkan_1_2": "Vulkan 1.2"}  # what a choice shows, where its config.ini word reads badly
+NUMBER_WIDTH, CHOICE_WIDTH, TEXT_WIDTH, PICK_WIDTH = 120, 180, 296, 78  # one width a kind: the controls make one column
+# ==== categories ==== what the player looks for, not where the file has it: name -> config.ini keys, in the order shown. A key that is
+# in none of them (a newer game's) is in OTHER, or in the category its section belongs to.
+OTHER = "Other"
+CATEGORIES = (
+    ("Display", ("fullscreen", "resolution", "resolution_scale", "exposure_ev", "colour_grade", "msaa", "fov_percent", "hdr", "hdr_white", "hdr_peak", "hdr_hud")),
+    ("Performance", ("max_fps", "vsync", "background_fps", "gpu_limit", "performance_mode", "fps_counter", "shader_notice", "vulkan")),
+    ("Skating", ("online_speed", "online_physics", "clean_landings", "score_multiplier", "v10_bounce_pop", "no_board_magnetism", "instant_marker_teleport", "world_dmos",
+                 "no_invisible_walls", "skate_out_of_bounds", "skate_barrier_break")),
+    ("Online", ("online_name", "online_server", "online_challenge", "online_free_roam", "online_replay_editor", "spectate_notice", "discord_status")),
+    ("Controllers", ("button_prompts", "controller_profile", "ps3_files", "pad_trace")),
+    ("Maps and games", ("skate2_data", "skate1_data", "skate_it_data", "cosmetics_sources", "blender", "skaterxl_maps")),
+    (OTHER, ("safe_mode", "replay_editor", "verbose_log")),
+)
+SECTION_CATEGORY = {"controls": "Controllers", "maps": "Maps and games"}
+CHOICE_NAMES = {"vulkan_1_3": "Vulkan 1.3", "vulkan_1_2": "Vulkan 1.2", "auto": "Auto", "on": "On", "off": "Off", "2": "2x", "4": "4x", "8": "8x",
+                "xbox": "Xbox", "playstation": "PlayStation", "normal": "Normal", "advanced": "Advanced", "retail": "Retail", "strict": "Strict"}
+# Keys whose comment names its words in a way backend/game_settings.py does not read as a choice (msaa = off is taken for a switch, which
+# would write "on"): all the game takes for them (tools/deck_viewer/playtest_config.hpp).
+FIXED_CHOICES = {"msaa": ["off", "2", "4", "8"], "clean_landings": ["retail", "strict"], "replay_editor": ["normal", "advanced"]}
+SUFFIXES = {"max_fps": " fps", "background_fps": " fps", "gpu_limit": " %", "resolution_scale": " %", "fov_percent": " %", "hdr_hud": " %",
+            "hdr_white": " nits", "hdr_peak": " nits"}
+# A key whose own comment starts after the one of a setting the game no longer has (config.ini kept the words, not the key): where it starts.
+OWN_WORDS = {"fov_percent": "Field of view"}
 
 
 # Keys of older builds' config.ini that have no switch any more: every game goes online when the player picks something online.
@@ -61,7 +88,9 @@ HIDDEN_KEYS = {"online", "road_camera"}
 TITLES = {"max_fps": "Frame-rate cap", "fps_counter": "FPS counter", "exposure_ev": "Brightness", "ps3_files": "PS3 game files",
           "skate_barrier_break": "S.K.A.T.E. barrier break", "skate_out_of_bounds": "Skate out of bounds",
           "no_invisible_walls": "No invisible walls", "no_board_magnetism": "No board magnetism",
-          "online_free_roam": "Online free roam"}
+          "online_free_roam": "Online free roam", "resolution": "Resolution", "background_fps": "Background frame-rate cap",
+          "performance_mode": "Performance mode", "gpu_limit_on": "Use GPU limit"}
+TEXTS = {"fps_counter": "Shows the frames per second on screen while you play."}  # where config.ini has no comment
 
 
 def _without_title(text: str, title: str) -> str:
@@ -78,7 +107,16 @@ def _title_and_text(setting: Setting) -> tuple[str, str]:
     m = re.match(r"^((?:[^:(.]|\.(?=\S)){2,48}?)\s*(?:\([^)]{0,40}\))?\s*:\s+(.*)$", d)
     title, text = (m.group(1).strip(), m.group(2).strip()) if m else (TITLES.get(setting.key, setting.label), d)
     text = _without_title(text, title)
-    return title, text[:1].upper() + text[1:]
+    return TITLES.get(setting.key, title), text[:1].upper() + text[1:]
+
+
+def _own_words(setting: Setting) -> Setting:
+    """`setting` read from its own words only (OWN_WORDS)."""
+    start = OWN_WORDS.get(setting.key, "")
+    if start and setting.description.find(start) > 0:
+        setting.description = setting.description[setting.description.find(start):]
+        setting.kind, setting.choices, setting.minimum, setting.maximum, setting.decimals = _kind(setting.value, setting.description)
+    return setting
 
 
 def _set_value(bar, value: int) -> None:
@@ -100,6 +138,8 @@ def _number(value: float, decimals: int) -> str:
 
 
 class GameSettingsPanel(QWidget):
+    browsed = pyqtSignal()  # a category was clicked: the page's search gives way
+
     def __init__(self, parent: QWidget | None = None, developer: bool = False):
         super().__init__(parent)
         self.settings: GameSettings | None = None
@@ -109,25 +149,39 @@ class GameSettingsPanel(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(10)
-        header = QHBoxLayout()
-        header.setSpacing(12)
         self.note = QLabel()
         self.note.setObjectName("gameSettingsNote")
         self.note.setWordWrap(True)
         self.note.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        header.addWidget(self.note, 1)
-        self.setup_button = QPushButton("Game files and setup...")
+        outer.addWidget(self.note)
+        columns = QHBoxLayout()
+        columns.setSpacing(16)
+        side = QVBoxLayout()
+        side.setSpacing(12)
+        self.categories = QListWidget()
+        self.categories.setObjectName("settingsCategories")
+        self.categories.setFixedWidth(172)
+        self.categories.setFocusPolicy(Qt.TabFocus)  # (its ring is for the keyboard: settings.qss)
+        self.categories.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.categories.currentTextChanged.connect(self._pick_category)
+        self.categories.itemClicked.connect(lambda _item: self.browsed.emit())
+        self.category = CATEGORIES[0][0]
+        self._groups: list[tuple[str, list[QWidget]]] = []
+        side.addWidget(self.categories, 1)
+        self.setup_button = QPushButton("Game files and setup…")
         self.setup_button.setObjectName("gameFilesButton")
-        self.setup_button.setToolTip("Pick the Skate 3 / Skate 2 disc images, Title Update 3 and DLC, and set your online name.")
+        self.setup_button.setToolTip("Pick the disc images of Skate 3, Skate 2, Skate 1 and Skate It, Title Update 3 and DLC, and set your online name.")
         self.setup_button.clicked.connect(self.open_setup)
         self.setup_button.setVisible(not developer)
-        header.addWidget(self.setup_button, 0, Qt.AlignRight | Qt.AlignVCenter)
-        outer.addLayout(header)
-        self.scroll = QScrollArea()
+        side.addWidget(self.setup_button)
+        side.addStretch(0)  # (no categories yet: the button stays at the top)
+        columns.addLayout(side)
+        self.scroll = GutterScrollArea()
         self.scroll.setObjectName("settingsScroll")
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QScrollArea.NoFrame)
-        outer.addWidget(self.scroll, 1)
+        columns.addWidget(self.scroll, 1)
+        outer.addLayout(columns, 1)
         self.watcher = QFileSystemWatcher(self)
         self._reload_timer = QTimer(self)  # the panel's own: it goes with the panel (no reload of a closed one)
         self._reload_timer.setSingleShot(True)
@@ -211,68 +265,98 @@ class GameSettingsPanel(QWidget):
             return
         self._reload()
 
-    def _sections(self) -> list:
-        """The sections this panel shows, each with the settings it shows."""
+    def _sections(self) -> list[tuple[str, str, list[Setting]]]:
+        """What this panel shows: (title, a line about it, its settings) for each category; Developer: for each [dev] section."""
         if self.settings is None:
             return []
-        shown = []
-        for section in self.settings.sections:
-            if section.developer != self.developer:
-                continue
-            settings = [s for s in section.settings if _shown(s)]
-            if settings:
-                shown.append((section, settings))
-        return shown
+        sections = [(section, [s for s in section.settings if _shown(s)]) for section in self.settings.sections if section.developer == self.developer]
+        if self.developer:
+            return [(section.title, "", settings) for section, settings in sections if settings]
+        place = {key: (name, at) for name, keys in CATEGORIES for at, key in enumerate(keys)}
+        found: dict[str, list] = {name: [] for name, _ in CATEGORIES}
+        about = {}
+        for section, settings in sections:
+            home = SECTION_CATEGORY.get(section.name.lower(), OTHER)
+            for s in map(_own_words, settings):
+                name, at = place.get(s.key, (home, 1000))
+                found.setdefault(name, []).append((at, s))
+            if settings and section.name and home != OTHER:
+                text = _without_title(section.description, section.title)
+                if settings[0].description: about[home] = text
+                else: self._borrowed[settings[0].key] = text  # the section's words are about its first key (blender)
+        return [(name, about.get(name, ""), [s for _, s in sorted(rows, key=lambda row: row[0])]) for name, rows in found.items() if rows]
+
+    def _pick_category(self, name: str) -> None:
+        if name:
+            self.category = name
+            self.scroll.verticalScrollBar().setValue(0)
+            self.show_category()
+
+    def show_category(self) -> None:
+        """Only the category picked in the list; while the page is searched, whatever matches in any (its title over it)."""
+        names = [name for name, _ in self._groups]
+        if self.category not in names and names:
+            self.category = names[0]
+        browsing = not self.search.strip()
+        self.categories.blockSignals(True)
+        self.categories.setCurrentRow(names.index(self.category) if browsing and names else -1)
+        self.categories.blockSignals(False)
+        if not browsing or self.developer:
+            return
+        for name, widgets in self._groups:
+            for w in widgets:
+                w.setVisible(name == self.category and w.objectName() != "settingsSectionTitle")
 
     def _build(self) -> None:
         scrolled = self.scroll.verticalScrollBar().value()
         body = QWidget()
         body.setObjectName("settingsBody")
         layout = QVBoxLayout(body)
-        layout.setContentsMargins(0, 0, 10, 8)
+        layout.setContentsMargins(0, 0, 6, 8)
         layout.setSpacing(8)
+        self._groups, self._borrowed = [], {}
         if self.settings is None:
-            self.note.setText("Choose the game in Settings > Launch first: its settings are the config.ini beside skate 3.exe."
-                              if self.path is None else f"No config.ini at {self.path} yet: start the game once to make it.")
+            self.note.setText("Choose skate 3.exe in Settings > Launch first." if self.path is None else
+                              f"No config.ini at {self.path} yet: start the game once to make it.")
         else:
             self.note.setText("Testing settings: they can change or go away between builds." if self.developer else
                               "Changes are saved as you make them. The game reads them when it starts.")
             self.note.setToolTip(str(self.path))
-            for number, (section, settings) in enumerate(self._sections()):
-                if number:
-                    layout.addSpacing(10)
-                layout.addWidget(section_title(section.title))
-                if section.description and section.name and not section.developer:
-                    intro = QLabel(_without_title(section.description, section.title))
-                    intro.setObjectName("settingDescription")
-                    intro.setWordWrap(True)
-                    layout.addWidget(intro)
-                card = SettingsCard()
+            for title, about, settings in self._sections():
+                widgets = [section_title(title), *([ShortText(about)] if about else []), SettingsCard()]
+                for w in widgets:
+                    layout.addWidget(w)
                 for setting in settings:
-                    title, text = _title_and_text(setting)
-                    editor = self._editor(setting)
-                    card.add_row(setting_row(title, text, editor, below=setting.kind == "text", tooltip=setting.key))
-                layout.addWidget(card)
+                    name, text = _title_and_text(setting)
+                    widgets[-1].add_row(setting_row(name, text or TEXTS.get(setting.key) or self._borrowed.get(setting.key, ""), self._editor(setting), tooltip=setting.key))
+                self._groups.append((title, widgets))
+        self.categories.blockSignals(True)
+        self.categories.clear()
+        self.categories.addItems([name for name, _ in self._groups])
+        self.categories.blockSignals(False)
+        self.categories.setVisible(not self.developer and bool(self._groups))
         self.setup_button.setVisible(not self.developer and self.path is not None)
         layout.addStretch(1)
         self.scroll.setWidget(body)
         if self.search:
             filter_setting_rows(body, self.search)
+        self.show_category()
         bar = self.scroll.verticalScrollBar()
         QTimer.singleShot(0, lambda: _set_value(bar, scrolled))  # a reload keeps the place (once the new body is laid out)
 
     def _editor(self, s: Setting) -> QWidget:
-        if s.kind == "switch":
+        if s.kind == "switch" and s.key not in FIXED_CHOICES:
             w = ToggleSwitch(s.value.lower() == "on")
             w.setObjectName(f"switch_{s.key}")
             w.toggled.connect(lambda on, s=s: self._write(s, "on" if on else "off"))
             return w
-        if s.kind == "choice":
+        if s.kind == "choice" or s.key in FIXED_CHOICES:
             w = QComboBox()
-            for choice in s.choices:
+            choices = FIXED_CHOICES.get(s.key, s.choices)
+            for choice in choices if s.value in choices else [*choices, s.value]:  # (another word in the file stays until one is picked)
                 w.addItem(CHOICE_NAMES.get(choice, choice), choice)
             w.setCurrentIndex(max(0, w.findData(s.value)))
-            w.setMinimumWidth(160)
+            w.setFixedWidth(CHOICE_WIDTH)
             w.currentIndexChanged.connect(lambda _i, w=w, s=s: self._write(s, w.currentData()))
             return w
         if s.kind == "number":
@@ -286,9 +370,12 @@ class GameSettingsPanel(QWidget):
             else:
                 w = QSpinBox()
                 lo, hi = int(lo), int(hi)
+                if s.maximum is None and s.key.endswith("_fps"): hi = max(1000, int(float(s.value)))
+                w.setSingleStep({"hdr_peak": 50, "hdr_white": 10}.get(s.key, 1))
+            w.setSuffix(SUFFIXES.get(s.key, ""))
             w.setRange(lo, hi)
             w.setValue(float(s.value) if s.decimals else int(float(s.value)))
-            w.setMinimumWidth(110)
+            w.setFixedWidth(NUMBER_WIDTH)
             w.setKeyboardTracking(False)
             if s.decimals:
                 w.valueChanged.connect(lambda v, s=s: self._write(s, _number(v, s.decimals)))
@@ -297,26 +384,38 @@ class GameSettingsPanel(QWidget):
             return w
         w = QLineEdit(s.value)
         w.setPlaceholderText("Empty")
-        w.editingFinished.connect(lambda w=w, s=s: self._write(s, w.text().strip()))
+        w.setToolTip(s.value); w.textChanged.connect(w.setToolTip)  # a path is longer than its box
+        if s.key == "online_name":
+            w.setValidator(QRegularExpressionValidator(QRegularExpression("[A-Za-z0-9 _'-]{0,16}"), w))
+        w.editingFinished.connect(lambda w=w, s=s: self._typed(w, s))
         row = QWidget()
-        row.setMaximumWidth(760)
         line = QHBoxLayout(row)
         line.setContentsMargins(0, 0, 0, 0)
-        line.setSpacing(6)
+        line.setSpacing(8)
         line.addWidget(w, 1)
         for text, kind, file_filter in PATH_PICKERS.get(s.key, []):
             button = QPushButton(text)
             button.setObjectName(f"pick_{s.key}_{kind}")
+            button.setFixedWidth(PICK_WIDTH)
             button.clicked.connect(lambda _=False, w=w, s=s, kind=kind, file_filter=file_filter: self._pick(w, s, kind, file_filter))
             line.addWidget(button)
+        row.setFixedWidth(TEXT_WIDTH)
         return row
 
+    def _typed(self, edit: QLineEdit, setting: Setting) -> None:
+        value = edit.text().strip()
+        if setting.key == "resolution" and not re.fullmatch(r"native|\d+x\d+", value):
+            edit.setText(setting.value)
+            self.note.setText("The resolution is native, or a width and a height such as 1920x1080.")
+            return
+        self._write(setting, value)
+
     def _pick(self, edit: QLineEdit, setting: Setting, kind: str, file_filter: str) -> None:
-        start = edit.text().strip() or str(self.path.parent if self.path else Path.home())
+        start, title = edit.text().strip() or str(self.path.parent if self.path else Path.home()), _title_and_text(setting)[0]
         if kind == "folder":
-            chosen = QFileDialog.getExistingDirectory(self, setting.key, start)
+            chosen = QFileDialog.getExistingDirectory(self, title, start)
         else:
-            chosen, _ = QFileDialog.getOpenFileName(self, setting.key, start, file_filter)
+            chosen, _ = QFileDialog.getOpenFileName(self, title, start, file_filter)
         if chosen:
             chosen = str(Path(chosen))
             edit.setText(chosen)
@@ -333,7 +432,8 @@ class GameSettingsPanel(QWidget):
             self.settings = fresh
             self._own_write = True
             fresh.save()
-            self.note.setText(f"Saved {_title_and_text(setting)[0]}: {value or 'empty'}. The game reads it when it starts.")
+            shown = CHOICE_NAMES.get(value, value) if setting.kind in ("choice", "switch") or setting.key in FIXED_CHOICES else value + SUFFIXES.get(setting.key, "")
+            self.note.setText(f"{_title_and_text(setting)[0]} saved: {shown or 'empty'}. The game reads it when it starts.")
         except OSError as exc:
             self._own_write = False
             self.note.setText(f"Could not save {self.path}: {exc}")

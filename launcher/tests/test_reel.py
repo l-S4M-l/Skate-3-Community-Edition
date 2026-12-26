@@ -164,7 +164,7 @@ def test_the_page_lists_marks_demos_and_deletes_after_asking(qtbot, folder, tmp_
     dot, picture = first.pixelColor(11, 11), first.pixelColor(60, 30)
     assert (dot.red(), dot.green() < 100) == (224, True) and picture.green() > 150 and picture.red() < 60  # the green JPEG
     tile = rows[1].icon(0).pixmap(96, 54).toImage().pixelColor(11, 11)
-    assert (tile.red(), tile.green(), tile.blue()) == (29, 32, 38)
+    assert (tile.red(), tile.green(), tile.blue()) == (18, 22, 24)
     assert not page.delete_button.isEnabled()
     binned: list[str] = []
     page.trash = lambda path: binned.append(Path(path).name) or Path(path).unlink() is None  # (never the real Recycle Bin)

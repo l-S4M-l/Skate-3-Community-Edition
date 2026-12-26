@@ -117,7 +117,7 @@ def test_vulkan_version_is_a_choice(qtbot, tmp_path: Path) -> None:
     panel = GameSettingsPanel()
     qtbot.addWidget(panel); panel.set_file(path)
     box = next(w for w in panel.findChildren(QComboBox) if w.findText("Vulkan 1.2") >= 0)
-    assert [box.itemText(i) for i in range(box.count())] == ["auto", "Vulkan 1.3", "Vulkan 1.2"] and box.currentText() == "auto"
+    assert [box.itemText(i) for i in range(box.count())] == ["Auto", "Vulkan 1.3", "Vulkan 1.2"] and box.currentText() == "Auto"
     box.setCurrentIndex(2)
     assert GameSettings(path).load().find("", "vulkan").value == "vulkan_1_2"
 
@@ -135,7 +135,7 @@ def test_names_and_lines_do_not_repeat_themselves() -> None:
 
 def test_settings_search_hides_what_does_not_match(qtbot, tmp_path: Path) -> None:
     """User, 2026-12-20: "in settings in the launcher add a search make it index everything": a row's name, description, config
-    key and choices are searched, any case; a rebuild (config.ini changed) keeps the search; an empty search shows every row."""
+    key and choices are searched, any case and in every category; a rebuild (config.ini changed) keeps the search."""
     from PyQt5.QtWidgets import QLabel
     from gui.game_settings_panel import GameSettingsPanel
     from gui.widgets import filter_setting_rows
@@ -146,15 +146,51 @@ def test_settings_search_hides_what_does_not_match(qtbot, tmp_path: Path) -> Non
     panel.set_file(path)
     def shown() -> set[str]:
         return {label.toolTip() for label in panel.findChildren(QLabel) if label.objectName() == "settingName" and label.isVisibleTo(panel)}
-    everything = shown()
-    assert {"max_fps", "exposure_ev", "online_speed"} <= everything
     assert filter_setting_rows(panel, "uncapped") == 1 and shown() == {"max_fps"}        # its description
     assert filter_setting_rows(panel, "ONLINE_SPEED") == 1 and shown() == {"online_speed"}  # its config key
     assert filter_setting_rows(panel, "no such setting") == 0 and not shown()
     panel.search = "brightness"
     panel._reload()
     assert shown() == {"exposure_ev", "hdr_white"}
-    assert filter_setting_rows(panel, "") == len(everything) and shown() == everything
+    panel.search = ""
+    filter_setting_rows(panel, "")
+    panel.show_category()
+    assert panel.category == "Display" and shown() == {"exposure_ev", "hdr", "hdr_white"}
+    panel.categories.setCurrentRow([panel.categories.item(i).text() for i in range(panel.categories.count())].index("Performance"))
+    assert "max_fps" in shown() and not shown() & {"exposure_ev", "online_speed"}
+
+
+def test_every_setting_is_in_one_category(qtbot, tmp_path: Path) -> None:
+    """User, 2026-12-25: "settings is too cluttered ... it should be categorized": one short category at a time, none left out, also a
+    key this launcher does not know yet."""
+    from PyQt5.QtWidgets import QLabel
+    from gui.game_settings_panel import CATEGORIES, GameSettingsPanel, _shown
+    keys = [key for _, keys in CATEGORIES for key in keys]
+    assert len(keys) == len(set(keys))
+    path = tmp_path / "config.ini"
+    path.write_text(CONFIG.replace("max_fps =", "# Brand new (on / off): something a later game has.\nbrand_new = on\n\nmax_fps =", 1), encoding="utf-8")
+    panel = GameSettingsPanel()
+    qtbot.addWidget(panel)
+    panel.set_file(path)
+    seen = []
+    for row in range(panel.categories.count()):
+        panel.categories.setCurrentRow(row)
+        seen += [label.toolTip() for label in panel.findChildren(QLabel) if label.objectName() == "settingName" and label.isVisibleTo(panel)]
+    wanted = [s.key for section in panel.settings.sections if not section.developer for s in section.settings if _shown(s)]
+    assert sorted(seen) == sorted(wanted) and "brand_new" in seen
+
+
+def test_a_long_explanation_is_one_line_until_it_is_clicked(qtbot) -> None:
+    from PyQt5.QtCore import Qt
+    from gui.widgets import ShortText
+    label = ShortText("What this does, at length. " * 12)
+    qtbot.addWidget(label); label.resize(300, 20); label.show()
+    line = label.fontMetrics().height()
+    assert label.heightForWidth(300) == line and "at length" in label.toolTip()
+    qtbot.mouseClick(label, Qt.LeftButton)
+    assert label.heightForWidth(300) > 3 * line
+    qtbot.mouseClick(label, Qt.LeftButton)
+    assert label.heightForWidth(300) == line
 
 
 def test_settings_search_box_picks_the_tab(qtbot, services) -> None:
@@ -170,3 +206,34 @@ def test_settings_search_box_picks_the_tab(qtbot, services) -> None:
     window.settings_search.setText("")
     assert all(tabs.isTabVisible(i) for i in range(tabs.count()))
 
+
+def test_settings_whose_comment_misleads_are_edited_as_the_game_reads_them(qtbot, tmp_path: Path) -> None:
+    """msaa = off is no on / off switch, and fov_percent's comment starts after the one of a setting the game no longer has."""
+    from PyQt5.QtWidgets import QComboBox, QLabel, QLineEdit, QSpinBox
+    from gui.game_settings_panel import GameSettingsPanel
+    path = tmp_path / "config.ini"
+    path.write_text("# Settings.\nmax_fps = 60\n\n# DLC challenges (on / off): every challenge is open from the start.\n\n# Field of view (percent of the game's "
+                    "camera, 70 to 130): 100 = the real game's view, higher = wider.\nfov_percent = 100\n# Anti-aliasing (MSAA): off, 2, 4 or 8 samples a "
+                    "pixel.\nmsaa = off\n# Resolution the game draws at: native or WIDTHxHEIGHT, e.g. 1920x1080.\nresolution = native\n", encoding="utf-8")
+    panel = GameSettingsPanel(); qtbot.addWidget(panel); panel.set_file(path)
+    names = {label.toolTip(): label.text() for label in panel.findChildren(QLabel) if label.objectName() == "settingName"}
+    assert names["fov_percent"] == "Field of view" and names["msaa"] == "Anti-aliasing"
+    fov = next(w for w in panel.findChildren(QSpinBox) if w.maximum() == 130)
+    assert (fov.minimum(), fov.value()) == (70, 100)
+    fov.setValue(110)
+    box = next(w for w in panel.findChildren(QComboBox) if w.findData("8") >= 0)
+    assert [box.itemText(i) for i in range(box.count())] == ["Off", "2x", "4x", "8x"]
+    box.setCurrentIndex(2)
+    size = next(w for w in panel.findChildren(QLineEdit) if w.text() == "native")
+    size.setText("1920 x"); size.editingFinished.emit(); assert size.text() == "native"  # not one the game reads: put back
+    size.setText("1280x720"); size.editingFinished.emit()
+    saved = GameSettings(path).load()
+    assert [saved.find("", key).value for key in ("fov_percent", "msaa", "resolution")] == ["110", "4", "1280x720"]
+
+
+def test_the_search_finds_a_category_by_its_name(qtbot, tmp_path: Path) -> None:
+    from gui.game_settings_panel import GameSettingsPanel
+    from gui.widgets import filter_setting_rows
+    path = tmp_path / "config.ini"; path.write_text(CONFIG, encoding="utf-8")
+    panel = GameSettingsPanel(); qtbot.addWidget(panel); panel.set_file(path)
+    assert filter_setting_rows(panel, "performance") == 2 and filter_setting_rows(panel, "nothing like it") == 0  # max_fps and vulkan

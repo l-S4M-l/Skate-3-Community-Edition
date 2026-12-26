@@ -1,0 +1,29 @@
+/* Mods page (gui/mod_cards.py draws the cards) */
+QListWidget#modList { background: transparent; border: 0; padding: 0; }
+QLabel#modsPageCount { color: #a6b0b6; font-size: 10pt; padding-top: 14px; }
+QLabel#modsEmpty { background: transparent; color: #a6b0b6; padding: 0 24px; }
+/* the two segmented controls: as high as the search box (36px) */
+QFrame#modFilters,
+QFrame#modViews { background: #1f262a; border: 1px solid transparent; border-radius: 8px; }
+QPushButton[segment="true"] { background: transparent; border: 1px solid transparent; border-radius: 5px; padding: 0 13px; min-height: 26px; color: #a6b0b6; }
+QPushButton[segment="true"]:hover { background: #2a3237; border-color: transparent; color: #f4f5f6; }
+QPushButton[segment="true"]:checked, QPushButton[segment="true"]:checked:hover { background: #452c17; color: #ff8f33; }
+QPushButton[segment="true"]:focus { border-color: #ff7400; }
+
+/* details panel; its top lines up with the cards' */
+QFrame#modDetails { background: #1f262a; border: 0; border-radius: 10px; margin-top: 6px; }
+QScrollArea#detailScroll,
+QScrollArea#detailScroll > QWidget#qt_scrollarea_viewport,
+QWidget#detailInner { background: transparent; }
+QLabel#detailTitle { font-family: "Segoe UI Semibold"; font-size: 15pt; }
+QLabel#detailMeta { color: #a6b0b6; font-size: 10pt; }
+QLabel#detailMeta[warn="true"] { color: #f2b24c; }
+QLabel#detailBody { color: #d8dde0; }
+QLabel#detailInfo { font-size: 10pt; }
+QToolButton#closeDetailsButton { padding: 5px; }
+QToolButton#closeDetailsButton:focus { border: 1px solid #ff7400; }
+QFrame#modDetails QFrame#settingsCard { background: #2a3237; }
+QFrame#modDetails QFrame#settingDivider { background: #363f45; margin: 0 12px; }
+
+/* "Drop files here to install", over the whole window (the icon above the words is main_window.py's) */
+QLabel#dropOverlay { background: rgba(18, 22, 24, 232); border: 2px dashed #ff7400; border-radius: 10px; font-family: "Segoe UI Semibold"; font-size: 18pt; }
