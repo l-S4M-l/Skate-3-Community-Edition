@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // ==== loading times ==== Edit Skater on the menu host carried from the world (main.cpp), with the real movies and no window, against a host built
 // for it: the screen it was picked on is gone when it opens, its intro and its first menus draw the same, vertex for vertex but for the paper's torn
-// edges (the movie throws those with Math.random), and no later scene takes that host over.
+// edges and the highlight's flicker (the movie throws those with Math.random). Then back to the world on that host and in again: the same once more.
 // Writes only to its temporary folder.
 #include "../../viewer/examples/pause_menu_host.hpp"
 #include "skate3/assets/cas_sources.hpp"
@@ -38,6 +38,7 @@ int main() try {
             std::erase_if(v, [](const render::UiVertex& x) { // the torn edges' two colours, #24292D and #BFB59D
                 const auto is = [&](int red, int green, int blue) { return std::lround(x.colour[0] * 255.f) == red && std::lround(x.colour[1] * 255.f) == green && std::lround(x.colour[2] * 255.f) == blue; };
                 return is(0x24, 0x29, 0x2D) || is(0xBF, 0xB5, 0x9D); });
+            for (auto& x : v) x.colour[3] = 1.f; // (the highlight flickers at random)
             frames.push_back(std::move(v));
         }
         return frames;
@@ -48,19 +49,27 @@ int main() try {
     check(!before.back().empty(), "Edit Skater draws");
 
     auto carried = viewer::host::PauseMenuHost::load(o);
-    check(carried->open_screen("MyCareerTeam"), "Edit Skaters opens over the world");
-    for (int i = 0; i < 120; ++i) carried->update_for_test(1.0 / 60.0);
-    carried->input(FeInput::select);
-    check(carried->take_cas_enter(), "A on Edit Skater asks for the set");
-    check(carried->can_reuse_for(o), "the host goes along");
-    carried->prepare_mode("Career");
-    check(carried->team_screen()->is_open(), "Edit Skaters is still playing its outro");
-    const auto after = shown(*carried);
-    for (std::size_t i = 0; i < before.size(); ++i)
-        if (before[i].size() != after[i].size() || std::memcmp(before[i].data(), after[i].data(), before[i].size() * sizeof(render::UiVertex)) != 0)
-            throw std::runtime_error("frame " + std::to_string(i) + " differs from the built host's (" + std::to_string(before[i].size()) + " / " + std::to_string(after[i].size()) + " vertices)");
-    check(true, std::to_string(before.size()) + " frames drawn the same");
-    check(!carried->can_reuse_for(o) && !built->can_reuse_for(o), "no later scene takes a host over that Edit Skater ran on");
+    for (const std::string visit : {"first", "second"}) {
+        check(carried->front_end_closed() && carried->open_screen("MyCareerTeam"), "Edit Skaters opens over the world, " + visit + " visit");
+        for (int i = 0; i < 120; ++i) carried->update_for_test(1.0 / 60.0);
+        check(carried->team_screen()->is_open() && !carried->cas_open(), "it is what is open");
+        carried->input(FeInput::select);
+        check(carried->take_cas_enter(), "A on Edit Skater asks for the set");
+        check(carried->can_reuse_for(o), "the host goes along");
+        carried->prepare_mode("Career");
+        check(carried->team_screen()->is_open(), "Edit Skaters is still playing its outro");
+        const auto after = shown(*carried);
+        const auto same = [&](std::size_t built_frame, std::size_t i) {
+            return built_frame < before.size() && before[built_frame].size() == after[i].size() &&
+                   std::memcmp(before[built_frame].data(), after[i].data(), after[i].size() * sizeof(render::UiVertex)) == 0; };
+        for (std::size_t i = 0; i < after.size(); ++i) // (or the frame beside it: the movies step at 30 a second, on either of two of ours)
+            if (!same(i, i) && !same(i + 1, i) && !same(i - 1, i))
+                throw std::runtime_error("frame " + std::to_string(i) + " differs from the built host's (" + std::to_string(before[i].size()) + " / " + std::to_string(after[i].size()) + " vertices)");
+        check(true, std::to_string(before.size()) + " frames drawn the same");
+        carried->create_skater()->finish_now();
+        check(carried->take_cas_exit() && carried->can_reuse_for(o), "Finish: the host goes back to the world");
+        carried->prepare_mode("Career");
+    }
     std::filesystem::remove_all(tmp);
     return 0;
 } catch (const std::exception& e) {

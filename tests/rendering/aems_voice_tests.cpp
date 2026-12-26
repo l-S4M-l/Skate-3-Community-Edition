@@ -52,6 +52,15 @@ int main() {
     AemsFlipVoiceMixer no_route(samples,1.f);no_route.enable_flange_b();
     id=no_route.open(0,{},false);no_route.set(id,8,0);no_route.set(id,11,32767);
     block.fill(0.f);no_route.render(block);for(float x:block)check(x==0.f);
+    { // ==== loading times ==== an output's device opens on its own thread: closed at once (still opening) or later, and it plays in between
+        skate3::viewer::audio::AudioOut::get().configure("null");
+        std::atomic<int> blocks{0};
+        for(int i=0;i<50;++i)WinMmStereoBlockOutput([&](auto&){++blocks;});
+        blocks=0;
+        WinMmStereoBlockOutput playing([&](auto&){++blocks;});
+        for(int i=0;i<500&&!blocks;++i)Sleep(10);
+        check(blocks>0&&!playing.failed());
+    }
     std::puts("AEMS voice lifecycle and retail flange B impulse/routing/levels/LFO passed");
 }
 

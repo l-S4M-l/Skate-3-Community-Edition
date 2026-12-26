@@ -1193,14 +1193,29 @@ class WinMmStereoBlockOutput {
     std::atomic_bool running_{}, failed_{};
     void release() noexcept {
         running_.store(false, std::memory_order_release);
-        if (device_) { std::lock_guard lock(mutex_); s3_waveOutReset(device_); }
-        if (worker_.joinable()) worker_.join();
+        if (worker_.joinable()) worker_.join(); // (first: the device is the worker's until then)
         if (device_) {
+            s3_waveOutReset(device_);
             for (auto& b : buffers_) if (b.header.dwFlags & WHDR_PREPARED) s3_waveOutUnprepareHeader(device_, &b.header, sizeof(b.header));
             s3_waveOutClose(device_); device_ = nullptr;
         }
     }
+    bool start() noexcept {
+        WAVEFORMATEX format{}; format.wFormatTag = WAVE_FORMAT_PCM; format.nChannels = 2;
+        format.nSamplesPerSec = 48000; format.wBitsPerSample = 16; format.nBlockAlign = 4; format.nAvgBytesPerSec = 192000;
+        if (s3_waveOutOpen(&device_, WAVE_MAPPER, &format, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) { device_ = nullptr; return false; }
+        for (auto& b : buffers_) {
+            b.header = {}; b.header.lpData = reinterpret_cast<LPSTR>(b.pcm.data()); b.header.dwBufferLength = static_cast<DWORD>(sizeof(b.pcm));
+            if (s3_waveOutPrepareHeader(device_, &b.header, sizeof(b.header)) != MMSYSERR_NOERROR ||
+                s3_waveOutWrite(device_, &b.header, sizeof(b.header)) != MMSYSERR_NOERROR) return false;
+        }
+        return true;
+    }
     void run() noexcept {
+        if (!start()) {
+            std::cerr << "AEMS audio output unavailable\n";
+            failed_.store(true, std::memory_order_release); running_.store(false, std::memory_order_release);
+        }
         while (running_.load(std::memory_order_acquire)) {
             for (auto& b : buffers_) {
                 if (!(b.header.dwFlags & WHDR_DONE)) continue;
@@ -1222,19 +1237,10 @@ class WinMmStereoBlockOutput {
 public:
     explicit WinMmStereoBlockOutput(std::function<void(std::array<float, kAemsFlipBlockSamples>&)> render) : render_(std::move(render)) {
         if (!render_) throw std::invalid_argument("AEMS output needs a block renderer");
-        WAVEFORMATEX format{}; format.wFormatTag = WAVE_FORMAT_PCM; format.nChannels = 2;
-        format.nSamplesPerSec = 48000; format.wBitsPerSample = 16; format.nBlockAlign = 4; format.nAvgBytesPerSec = 192000;
-        if (s3_waveOutOpen(&device_, WAVE_MAPPER, &format, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR)
-            throw std::runtime_error("Cannot open AEMS trick audio output");
-        try {
-            for (auto& b : buffers_) {
-                b.header = {}; b.header.lpData = reinterpret_cast<LPSTR>(b.pcm.data()); b.header.dwBufferLength = static_cast<DWORD>(sizeof(b.pcm));
-                if (s3_waveOutPrepareHeader(device_, &b.header, sizeof(b.header)) != MMSYSERR_NOERROR ||
-                    s3_waveOutWrite(device_, &b.header, sizeof(b.header)) != MMSYSERR_NOERROR)
-                    throw std::runtime_error("Cannot prepare AEMS trick audio buffer");
-            }
-            running_.store(true, std::memory_order_release); worker_ = std::thread([this] { run(); });
-        } catch (...) { release(); throw; }
+        if (!skate3::viewer::audio::AudioOut::get().virtual_output() && waveOutGetNumDevs() == 0) throw std::runtime_error("Cannot open AEMS trick audio output");
+        // ==== loading times ==== the device opens on the worker: a world has some fifteen of these, and opened here, one after the other, they held
+        // its load for 0.2 to 0.7 s. One that does not open says so in failed().
+        running_.store(true, std::memory_order_release); worker_ = std::thread([this] { run(); });
     }
     WinMmStereoBlockOutput(const WinMmStereoBlockOutput&) = delete;
     WinMmStereoBlockOutput& operator=(const WinMmStereoBlockOutput&) = delete;
