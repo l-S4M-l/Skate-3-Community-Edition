@@ -3756,7 +3756,7 @@ struct DebugViewer::Impl {
         else renderer = std::make_shared<VulkanRenderer>(window->native(), window->width(), window->height(),
                                                     VulkanRenderer::Options{options.validation, options.vsync, options.resolution,
                                                                             options.msaa_samples, options.upscale, options.prepare_map_pipelines,
-                                                                            options.max_anisotropy, options.vulkan, options.hdr});
+                                                                            options.max_anisotropy, options.vulkan, options.hdr, !options.hidden}); // (a test run, a video's: no shaders for later)
         assets::set_apt_screen(renderer->render_extent()); // widescreen: the UI the host builds lays out on this image
         renderer->upload_collision(mesh.vertices,options.loading_tick);
         renderer->upload_lines(lines);
@@ -5465,6 +5465,7 @@ assets::TextClipboard DebugViewer::text_clipboard() { return impl_->window->text
 void DebugViewer::set_board_trucks_hidden(bool hidden) { impl_->board_trucks_hidden = hidden; }
 void DebugViewer::set_player_hidden(bool hidden) { impl_->player_hidden = hidden; }
 void DebugViewer::set_board_hidden(bool hidden) { impl_->board_hidden = hidden; }
+bool DebugViewer::map_picture_plain() const { return impl_->renderer && impl_->renderer->map_picture_plain(); } // ==== right picture ====
 float DebugViewer::shader_compile_progress() const { return impl_->renderer ? impl_->renderer->shader_compile_progress() : -1.f; } // ==== shader notice ====
 void DebugViewer::set_colour_grade(bool enabled) { if (impl_->renderer) impl_->renderer->set_colour_grade_enabled(enabled); }
 void DebugViewer::follow(std::optional<std::uint32_t> id) {
