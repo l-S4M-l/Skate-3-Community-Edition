@@ -679,6 +679,7 @@ private:
                     head_fitted = true;
                     const bool covers = p.slot == "Hat" || head_prop;
                     const auto fit = assets::fit_marquee_headwear(*g, head_prop ? *head : *made_over, *head, covers ? 0.005f : 0.f, covers ? 0.015f : 0.f);
+                    if (p.slot == "Hat" && model->second.attribute("RequiresHairModelType") == "hat") assets::hat_off_skull(*g, *head); // (not a headband: worn over the hair, it tore)
                     std::cout << "CAS marquee " << p.slot << " " << model->second.name << ": onto Skate 3's " << (p.female ? "female" : "male")
                               << " head (width x" << fit.width << ", depth x" << fit.depth << ", crown " << fit.lift * 1000.f << " mm; room over the skull "
                               << fit.room_before * 1000.f << " mm -> " << fit.room_after * 1000.f << " mm; moved " << fit.shift[0] * 1000.f << " "
@@ -688,7 +689,12 @@ private:
         // ==== foreign cosmetics ==== a Skate 1 hair / hat sits on Skate 3's (taller, wider) skull as it sat on Skate 1's (foreign_cosmetics.hpp);
         // ==== body base ==== on a Skate 1 body's head, Skate 3's and Skate 2's are brought down to its skull instead
         if (p.slot == "Hair" || p.slot == "Hat") {
-            if (source == assets::CosmeticSource::skate1 && !skate1_body && !head_fitted) assets::fit_skate1_headwear(*g);
+            const auto* under = source == assets::CosmeticSource::skate1 && p.slot == "Hat" && !skate1_body && !head_fitted ? skate3_head_worn(p.female) : nullptr;
+            if (under) {
+                const auto fit = assets::fit_skate1_hat(*g, *under);
+                std::cout << "CAS Skate 1 Hat " << model->second.name << ": onto Skate 3's " << (p.female ? "female" : "male") << " head (room over the skull "
+                          << fit.room_before * 1000.f << " mm -> " << fit.room_after * 1000.f << " mm, " << fit.room_median * 1000.f << " mm off it)\n";
+            } else if (source == assets::CosmeticSource::skate1 && !skate1_body && !head_fitted) assets::fit_skate1_headwear(*g);
             else if (source != assets::CosmeticSource::skate1 && skate1_body) assets::fit_headwear_to_skate1(*g);
         }
         // ==== body base ==== a Skate 1 body's skins take Skate 3's targets (the face sliders on the head, Body Shape on the skin) from
@@ -1934,10 +1940,10 @@ private:
             };
             const auto hair = slot_at("Hair"), hat = slot_at("Hat"), head = slot_at("Rostral");
             const auto hat_model = hat >= 0 ? cdb()->models.find(raw_part[static_cast<std::size_t>(hat)]->asset) : cdb()->models.end();
-            // (2026-12-24: and any hair under a Skate 2 / Skate 1 marquee hat: Skate 3's hat hair came through the back of their bands)
+            // (2026-12-24: and any hair under a Skate 2 / Skate 1 marquee hat: Skate 3's hat hair came through the back of their bands;
+            // 2026-12-25: under every Skate 1 hat, they are cut higher and closer than the caps Skate 3's hat hair was made for)
             const auto hat_from = hat >= 0 ? assets::foreign_model_source(raw_part[static_cast<std::size_t>(hat)]->asset) : assets::CosmeticSource::skate3;
-            const bool their_hat = hat >= 0 && is_marquee(raw_part[static_cast<std::size_t>(hat)]->asset) &&
-                                   (hat_from == assets::CosmeticSource::skate2 || hat_from == assets::CosmeticSource::skate1);
+            const bool their_hat = hat >= 0 && (hat_from == assets::CosmeticSource::skate1 || is_marquee(raw_part[static_cast<std::size_t>(hat)]->asset));
             // (Skate 1's own hat cut; its marquee cuts are whole ones, pressed in as the others)
             const bool hat_cut = hair >= 0 && !is_marquee(raw_part[static_cast<std::size_t>(hair)]->asset) && assets::foreign_model_source(raw_part[static_cast<std::size_t>(hair)]->asset) == assets::CosmeticSource::skate1;
             if (hair >= 0 && hat_model != cdb()->models.end() && hat_model->second.attribute("RequiresHairModelType") == "hat" &&
@@ -1954,9 +1960,26 @@ private:
                     if (const auto it = arms_trimmed_.find(key); it != arms_trimmed_.end()) fitted = it->second;
                 }
                 if (!fitted) {
-                    auto copy = std::make_shared<assets::CasPartGeometry>(*raw[i]);
-                    static const int edge = [] { char* e = nullptr; std::size_t n = 0; int v = 3; if (_dupenv_s(&e, &n, "SKATE3_HAT_HAIR_EDGE") == 0 && e && *e) v = std::atoi(e); std::free(e); return v; }(); // HOST diagnostic: the band's fade, bins
-                    const auto fit = assets::fit_hair_under_hat(*copy, *raw[static_cast<std::size_t>(hat)], head >= 0 ? raw[static_cast<std::size_t>(head)] : nullptr, 0.004f, their_hat ? 1 : edge, hat_cut);
+                    // a hat cut ends where its own game's caps do (Skate 3's at y 1.70, from the temples back), and Skate 1's and the pros' end higher: a strip of bare head
+                    // was left between the hat and the hair (user 2026-12-25: "its still messing up the hair in the back"). The whole cut of the
+                    // same style is pressed in instead.
+                    auto from = raw[i];
+                    Geometry whole;
+                    if (const auto cut = cdb()->models.find(h.asset); cut != cdb()->models.end() && cut->second.attribute("HairModelType") == "hat")
+                        for (const auto& [id, m] : cdb()->models) {
+                            if (m.slot != "Hair" || m.attribute("HairModelType") != "full" || m.attribute("HairStyle") != cut->second.attribute("HairStyle") || m.attribute("Gender") != cut->second.attribute("Gender") ||
+                                assets::foreign_model_source(id) != assets::foreign_model_source(h.asset) || std::none_of(m.material_loops.begin(), m.material_loops.end(), [&](const auto& l) { return std::find(l.begin(), l.end(), h.material) != l.end(); })) continue;
+                            auto twin = h;
+                            twin.asset = id;
+                            whole = geometry(twin);
+                            from = whole.get();
+                            break;
+                        }
+                    auto copy = std::make_shared<assets::CasPartGeometry>(*from);
+                    static const int edge = [] { char* e = nullptr; std::size_t n = 0; int v = 0; if (_dupenv_s(&e, &n, "SKATE3_HAT_HAIR_EDGE") == 0 && e && *e) v = std::atoi(e); std::free(e); return v; }(); // HOST diagnostic: the band's fade, bins (0: none in it, the cut comes out to its own shape under it)
+                    const auto under = [&](bool drawn_up) { return assets::fit_hair_under_hat(*copy, *raw[static_cast<std::size_t>(hat)], head >= 0 ? raw[static_cast<std::size_t>(head)] : nullptr, 0.004f, edge, drawn_up); };
+                    auto fit = under(hat_cut && !whole);
+                    if (hat_cut && !whole) fit = under(false); // (drawn up over the opening, then pressed in as any other)
                     std::cout << "CAS " << (hat_cut ? "Skate 1" : "marquee") << " Hair under " << hat_model->second.name << ": " << fit.moved << " of "
                               << copy->model.vertices.size() << " points moved (" << fit.largest * 1000.f << " mm at most; outside the hat " << fit.outside_before << " -> "
                               << fit.outside_after << ", " << fit.covered_bins << " bins covered)\n";
@@ -2161,7 +2184,10 @@ private:
                 if (!fitted) {
                     auto copy = std::make_shared<assets::CasPartGeometry>(*raw[at]);
                     const auto worn = at_defaults(*raw[on]);
-                    const auto lifted = assets::lift_hair_off_scalp(*copy, worn);
+                    // (pressed in under a hat it lies as far off the scalp as the hat lets it: lifted again, it came out through a tight cap's crown)
+                    const auto hat_model = hat && !no_hat_hair_fit ? cdb()->models.find(hat->asset) : cdb()->models.end();
+                    const bool pressed = hat_model != cdb()->models.end() && hat_model->second.attribute("RequiresHairModelType") == "hat";
+                    const auto lifted = pressed ? std::size_t{0} : assets::lift_hair_off_scalp(*copy, worn);
                     std::size_t layer = 0;
                     const auto model = cdb()->models.find(hair->asset);
                     // (cornrows show the skin between their rows)
