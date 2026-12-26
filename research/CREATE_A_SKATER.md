@@ -580,8 +580,8 @@ other game's `createacharacter.big` is read in place (an extracted folder or the
   (out alpha = the diffuse alpha, its "transparency" map is the same texture); Skate 3 masks them with an alpha map: the cut x2.5 as the mask, the colour turned
   grey (the Color row tints it, user: "just modify the texture at runtime so its desaturated"), and the cut is in the masked list, so a card's shadow is cut out
   (they cast solid shadows before).
-- H (fit). `fit_skate1_headwear`: Skate 3's skull is taller and wider than Skate 1's (top y 1.758 vs 1.744, x +-0.084 vs +-0.077), so Skate 1 hair and hats are
-  widened x1.09 and stretched up from the brow (y 1.60) to Skate 3's crown. A Skate 2 / Skate 1 top is fitted over Skate 3's body (`fit_garment`; a first
+- H (fit). `fit_skate1_headwear`: Skate 3's skull is taller and wider than Skate 1's (top y 1.758 vs 1.744, x +-0.084 vs +-0.077), so Skate 1 hair (and, until
+  2026-12-25, hats: "Skate 1's hats on Skate 3's head" below) is widened x1.09 and stretched up from the brow (y 1.60) to Skate 3's crown. A Skate 2 / Skate 1 top is fitted over Skate 3's body (`fit_garment`; a first
   version, one push 6 mm outside the undershirt at its fattest after the user's "pad through shape key ... at the fattest", made a normal skater's tops
   balloon: "the shapekeys expand thing it doesnt work it looks goofy asf find a better way", and the arms were not part of the body: "clipping on the
   arms"). The body is Skate 3's undershirt, the arms the top's ArmModelRequired asks for and a pair of its jeans; the top is kept 3 mm outside them at the
@@ -989,7 +989,7 @@ to the body to get like the skate 1/2 MQ hair to always go under the hat", then 
   rides the head's joints and targets, so only its shape changes. Directions from the skull's middle (9 cm under its crown) in 5 degree
   bins; in each the hat's inside radius (its triangles sampled every 1.5 mm, the nearest; a snapback's opening filled from the crown
   above and the strap below) and the skull's outside. Where the hat covers, the hair between the skull (2 mm off) and its furthest point
-  is squeezed along the direction into the room under the hat less 4 mm, so its layers keep their order. Over the hat's lowest three
+  is squeezed along the direction into the room under the hat less 4 mm, so its layers keep their order. (`edge` 3, until 2026-12-25:) Over the hat's lowest three
   bins (15 degrees: its band) the squeeze fades in from none at the edge, and under the band the cut is as it is (user, of a fringe
   pressed flat under a beanie's band with skin bare under it: "by the edge smooth it through it doesn't matter if it clips a little
   just along as it's clipping on the underside"; an ease UNDER the band, tried first, pulled the fringe up and left the skin bare).
@@ -1013,7 +1013,7 @@ to the body to get like the skate 1/2 MQ hair to always go under the hat", then 
   either side of straight back and up to 40 degrees over level. That is a turned cap's too, and not a helmet's gaps at the ears, the forehead in
   a cap worn backwards or a dent in a felt hat's crown.
 - A pro's cut: within three bins of the opening it keeps 2 mm off the skull, under the crown's outside less 3 mm. Elsewhere the fit is as it was.
-- Skate 1's hat cut (`hat_cut`) is not pressed: in each column of the opening its top four bins (20 degrees) are drawn up along the skull until
+- Skate 1's hat cut (`hat_cut`) is not pressed (since 2026-12-25 only where a cut has no whole twin: "The hair behind a hat"): in each column of the opening its top four bins (20 degrees) are drawn up along the skull until
   its edge is two bins past the opening's, as far off the skull as it was but 3 mm inside the crown. The columns next to the opening go with it and
   fade out over three more. Under a hat without an opening nothing moves.
 - The painted scalp (create_skater.cpp CorrectRostral): under a hat that asks for hat hair a Skate 1 or a pro's cut takes the head with the hairline
@@ -1022,6 +1022,53 @@ to the body to get like the skate 1/2 MQ hair to always go under the hat", then 
 - `foreign_cosmetics_build_version` 6: a saved skater, setup or teammate wearing another game's item is built once more.
 - Known: on some pros' caps (Koston, Kalis, Marc Johnson, Ryan Smith), Skate 1's billed beanie and the corners of its adjustable cap the head itself
   pokes through the cloth. Those spots are now hair-coloured instead of skin, not gone.
+
+### Skate 1's hats on Skate 3's head (HOST, 2026-12-25; user: "The skate one hats don't sit properly on the head, and the hair clips through, the hat clips through. They need to be fixed and sit properly on the head.")
+
+- Three causes, for all eight models (99 hats) alike:
+  - They stood too high. Skate 1's hats leave about 3 cm over its own skull; stretched with the hair (`fit_skate1_headwear`) they kept all of it. Its
+    skull ends 1.4 cm lower than Skate 3's, so unstretched they leave 1.5 - 2.5 cm, as Skate 3's own caps do (1.0 - 3.0).
+  - Skate 3's skull is fuller behind (at y 1.72 it ends at z -8.3 cm, Skate 1's at -6.4): its back came out through the caps' corners and the beanie.
+  - Hair was pressed in under the marquee hats only. Skate 3's hat hair is cut for its own caps, which reach 3 cm further down behind.
+- Now `fit_skate1_hat` (cas_live_skater.hpp geometry(); not the pros' hats, which are fitted from their own heads): widened x1.09, moved as one piece (1 cm at
+  most) and pushed out until 5 mm clear (`fit_marquee_headwear` from Skate 3's head onto itself), then its faces kept clear of the skull too
+  (`push_outside`: the caps are so coarse that the skull came through between points that were clear; over the ears only, else the helmet's rim and the flat
+  cap bent round them). And any hair under any Skate 1 hat is pressed in (`fit_hair_under_hat`); Skate 1's own hat cuts are drawn up over
+  the opening first, as before, and then pressed.
+- P: the 5 mm (the marquee hats' room) and the x1.09 (the hair's). On Skate 1's own body its hats stay as made, only the hair under them is pressed.
+- Tried and left out: fitting them from Skate 1's head as the pros' hats are (`fit_marquee_headwear`, crowns met): they stood 1.4 cm higher still, a bare strip
+  over the ears.
+- Measured with the game's own builder (`CasLiveSkater`), drawn from 25 sides by a small z-buffer, hair cut out by its map: the worst view's cm2
+  of skull and of hair in front of the hat's outside, before -> after.
+  | hat | cm over the crown | skull through | Skate 1 hair through, 10 cuts, the worst | Skate 3 hair through, 18 cuts, the worst |
+  |---|---|---|---|---|
+  | cap_adjustable_LOD | 4.1 -> 2.4 | 18.0 -> 0.1 | 15.3 -> 1.3 | 11.8 -> 0.4 |
+  | cap_newera_LOD | 3.2 -> 1.7 | 15.6 -> 0.0 | 6.5 -> 2.1 | 3.7 -> 0.0 |
+  | hat_military_LOD | 3.9 -> 2.2 | 0.0 -> 0.0 | 1.0 -> 0.8 | 0.0 -> 0.0 |
+  | hat_fedora_LOD | 3.9 -> 2.3 | 0.0 -> 0.0 | 0.1 -> 0.0 | 0.0 -> 0.0 |
+  | hats_beanie_billed | 1.5 -> 1.3 | 67.5 -> 0.0 | 133.5 -> 3.6 | 73.5 -> 1.7 |
+  | hats_bucker | 5.5 -> 3.6 | 0.0 -> 0.0 | 0.0 -> 0.0 | 0.0 -> 0.0 |
+  | hats_diver | 1.0 -> 0.7 | 0.0 -> 0.0 | 2.8 -> 0.0 | 0.0 -> 0.0 |
+  | helmet_generic | 4.8 -> 3.0 | 0.0 -> 0.0 | 18.6 -> 5.4 | 4.1 -> 2.5 |
+- `foreign_cosmetics_build_version` 10: a saved skater in another game's items is built once more.
+
+### The hair behind a hat (HOST, 2026-12-25; user: "the hats sit on the head better but its still messing up the hair in the back on the head", with the new skater's own hair under every Skate 1 hat; "some of the MQ2 hats also dont sit well and mess up the hair")
+
+- The bare strip. Skate 3's hat cuts have nothing over y 1.70 and nothing at the front (z over 4 - 10 cm): its own caps cover the rest, down to y 1.64 behind.
+  Skate 1's end at 1.67, the marquee ones are tilted: the cut's upper edge and the scalp over it showed as a dark line round the back. Now, under such a
+  hat, the live skater takes the whole cut of the same style, game, gender and colour and presses that in (cas_live_skater.hpp; the record and Correct
+  keep the hat cut, so nothing changes online). Skate 1's cuts are done so under every hat: their hat cuts stood up to 35 cm2 out over Skate 3's bands.
+- The press (`fit_hair_under_hat`). Its directions went out from the skull's middle at any height: a lock hanging 10 cm behind the neck lay "over" the
+  beanie's back and was pulled in under it (thin strips, bare neck). Under the middle they are level now, bins of 9 mm: what hangs under a hat's edge is
+  under it, and every point keeps its height. With `edge` 0, what the skater is built with, the hair is pressed all the way to the hat's edge and comes out
+  to its own shape over the four bins under it; before, a fringe of it stood out over the band. And a hat's lining or inner brim that runs into the
+  head no longer takes the hair in with it (that was done round a cap's opening only).
+- The back of the head. `fit_marquee_headwear` keeps a hat's points clear of the skull's top 10 cm; caps reach 12 - 20 cm down behind, and there the scalp came
+  through (Skate 2's Gallant, Dyrdek; Skate 1's Ladd, Rattray, Gallant; Skate 3's Koston, Kalis, Marc Johnson, worst 31 cm2). `hat_off_skull` keeps the faces 5 mm out
+  over the ears and down the back. Not for the headband (it is worn over the hair and tore) and, for Skate 1's own eight hats, over the ears only: they end above
+  the nape and their rims bent. Skate 3's pros themselves are built elsewhere (marquee_skater.hpp): unchanged.
+- A marquee cut is no longer lifted off the scalp once it is pressed in under a hat (`lift_hair_off_scalp`): it came out through a tight cap's crown again.
+- P: the 3.5 cm, the 9 mm, where the back of the head begins (4 cm behind the skull's middle).
 
 ## The Hair colour on a marquee cut (HOST, 2026-12-21; user: "make it so the hair on marquee can be recoloured")
 

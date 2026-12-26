@@ -1279,8 +1279,9 @@ constexpr int custom_cosmetics_build_version = 4;
 // body piece (on_open_edge: the women's pointy shoulders). 6 and 7: 2026-12-24, no bare skin in a cap's opening (fit_hair_under_hat) and
 // Skate 2's / Skate 1's marquee items as fitted (both were 6 on their own branch). 8: 2026-12-25, their trousers' waists (tuck_torso,
 // close_hem, line_waist, press_under), on Skate 1's body too (raise_waist, an inside for Skate 3's own trousers). 9: 7 and 8 merged (a
-// build of either branch had only its own half).
-constexpr int foreign_cosmetics_build_version = 9;
+// build of either branch had only its own half). 10: 2026-12-25, Skate 1's hats on Skate 3's head and any hair under them (fit_skate1_hat). 11: same
+// night, the whole cut pressed in under a hat, and the marquee hats kept off the back of the head (hat_off_skull).
+constexpr int foreign_cosmetics_build_version = 11;
 bool is_foreign_item(std::uint64_t id) { return foreign_model_source(id) != CosmeticSource::skate3; }
 // ==== full characters ==== the rules that build a character's skater (full_character.cpp): a change rebuilds the saved skaters
 constexpr int full_character_build_version = 1;
