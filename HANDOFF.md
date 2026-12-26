@@ -32,7 +32,7 @@ SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-p
   12 straight falls on the older sets end normally, where d5127991 closed the game.
 - After it: 48f82127 (8b6da70e: a foot on a thrown board counts; on foot his legs touch the board) and eb587a78 (0abf733f, 215459ef: moving objects; 3bc35de4: landing on a wall): ctest 291 of 291 each.
 - Newest build, 3447d7ba (2026-12-26 12:07): 0 warnings, ctest 297 of 297, stock gate 21 of 21, demos of every set bit for bit (without their line refused), 12 straight falls end normally, 22 of the 24
-  off-board rides without a fall (`runout` goofy at a wall and `ledge3`, no real test, as before), Other Physics seen in the menu. The user's test build (`.TESTING BUILDS\Skate 3 Community Edition - Skate 1 and 2 Physics`) is this one; it starts on both older sets.
+  off-board rides without a fall (`runout` goofy at a wall and `ledge3`, no real test, as before), Other Physics seen in the menu. The user's test build (`.TESTING BUILDS\Skate 3 Community Edition - Skate 1 and 2 Physics`) was this one; since 15:08 it is 1e1fa7ce.
 - 2026-12-26 afternoon, user's clip: "this is a glitch in skate 2 that doesnt work in our physics": a pop out of a revert now throws him up to 3.2 m on the Skate 2 set, as in Skate 2. One rule: the older games
   end a revert only by its own angle or time, Skate 3 also when its clip is gone (`flags_2472` in `main.cpp`; `SKATE2_PHYSICS.md` row 44b, `SKATE1_PHYSICS.md` row 61b; rides `revert-pop-*` in `measure.py`).
   Same day, user: "online allow users to have watever physics set they want": the host's pick is gone (entry of the option below).
