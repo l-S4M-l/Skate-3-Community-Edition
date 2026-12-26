@@ -1395,7 +1395,14 @@ public:
     bool take_cas_exit(){return std::exchange(cas_exit_request_,false);}
     // Edit Skater runs as its own FE state (FrontEndState_CaC): no crossbar opens or plays its leave under it (that showed through
     // the createskater intro whenever the set loaded)
-    bool open_cas(bool resume){if(!create_skater_)return false;create_skater_->resume=resume;return pause_fe->open_screen_alone("CreateSkater");}
+    bool open_cas(bool resume){
+        if(!create_skater_)return false;
+        // ==== loading times ==== on the host carried from the world the screen Edit Skater was picked on is still playing its outro, and the front
+        // end draws every open screen: it is played to its end here, unseen and unheard
+        const auto sounds=native_sounds_.size();
+        for(int n=0;n<300&&pause_fe->active();++n)pause_fe->update(1./30.);
+        native_sounds_.resize(sounds);
+        create_skater_->resume=resume;return pause_fe->open_screen_alone("CreateSkater");}
     bool cas_open()const{return create_skater_&&create_skater_->is_open();}
     assets::CreateSkaterScreen* create_skater(){return create_skater_.get();}
     void cas_analog(float left_x,float dpad_x,float left_trigger,float right_trigger,float left_y=0.f,float right_x=0.f,float right_y=0.f,float shoulders=0.f){

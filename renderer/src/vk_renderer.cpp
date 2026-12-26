@@ -5628,9 +5628,10 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
     // triangles cross the sea level (5 cm up), rasterised onto a grid over those crossings (12 m round them, cells >= 0.5 m, <= 2048
     // a side), then each cell's distance to the nearest crossing (two-pass chamfer). map.frag: foam along the shore and round the
     // pilings, the caustics on what stands in the water. HOST display data, built from the map's own geometry.
-    void build_ocean_field(const VisualMapData& data) {
-        ocean_has_field = false;
-        ocean_lift = 0.f;
+    struct OceanField { std::optional<float> level; float lift = 0.f, cell = 0.f; std::array<float, 4> box{}; std::optional<assets::SkateTexture> field; std::size_t crossings = 0, open_cells = 0; };
+    static OceanField ocean_field_of(const VisualMapData& data) { // (only reads the map: it runs beside the upload)
+        OceanField out;
+        float& ocean_lift = out.lift;
         std::unordered_map<int, std::size_t> heights;
         for (const auto& vertex : data.vertices) {
             if (vertex.material >= data.materials.size()) continue;
@@ -5638,9 +5639,10 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             if (!(flags & visual_material_flags::water_surface) || !(flags & visual_material_flags::water_ocean) || (flags & visual_material_flags::water_horizon)) continue;
             ++heights[static_cast<int>(std::lround(vertex.position[1] * 100.f))];
         }
-        if (heights.empty()) return;
+        if (heights.empty()) return out;
         const auto most = std::max_element(heights.begin(), heights.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
-        ocean_level = static_cast<float>(most->first) / 100.f;
+        const float ocean_level = static_cast<float>(most->first) / 100.f;
+        out.level = ocean_level;
         {
             std::unordered_map<std::uint32_t, float> tops; // per ocean.reflection material (family 32): its highest vertex
             for (const auto& vertex : data.vertices)
@@ -5650,7 +5652,6 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
                 }
             std::vector<float> waterlines;
             for (const auto& [material, top] : tops) waterlines.push_back(top);
-            ocean_lift = 0.f;
             if (!waterlines.empty()) {
                 std::nth_element(waterlines.begin(), waterlines.begin() + waterlines.size() / 2, waterlines.end());
                 const float lift = waterlines[waterlines.size() / 2] - ocean_level;
@@ -5687,7 +5688,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             low_x = std::min({low_x, hit[0][0], hit[1][0]}); high_x = std::max({high_x, hit[0][0], hit[1][0]});
             low_z = std::min({low_z, hit[0][1], hit[1][1]}); high_z = std::max({high_z, hit[0][1], hit[1][1]});
         }
-        if (segments.empty()) return;
+        if (segments.empty()) return out;
         constexpr float pad = 12.f;
         low_x -= pad; low_z -= pad; high_x += pad; high_z += pad;
         { // at most 1280 m round the middle of the shore (the median crossing): far cliffs would only coarsen the cells
@@ -5806,15 +5807,27 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         field.rgba.resize(static_cast<std::size_t>(w) * h * 4, 255);
         for (std::size_t i = 0; i < dist.size(); ++i)
             field.rgba[i * 4] = static_cast<std::uint8_t>(std::lround(std::clamp(dist[i] * cell / 16.f, 0.f, 1.f) * 255.f));
+        out.cell = cell;
+        out.box = {low_x, low_z, static_cast<float>(w) * cell, static_cast<float>(h) * cell};
+        out.crossings = segments.size();
+        out.open_cells = open_cells;
+        out.field = std::move(field);
+        return out;
+    }
+    void set_ocean_field(const OceanField& ocean) {
+        ocean_has_field = false;
+        ocean_lift = ocean.lift;
+        if (ocean.level) ocean_level = *ocean.level;
+        if (!ocean.field) return;
         vkDeviceWaitIdle(device);
         for (Texture& t : ocean_shore_textures) destroy_image(t.image, t.memory, t.view);
         ocean_shore_textures.clear();
-        upload_textures(std::span(&field, 1), false, false, &ocean_shore_textures);
-        ocean_cell = cell;
-        ocean_field_box = {low_x, low_z, static_cast<float>(w) * cell, static_cast<float>(h) * cell};
+        upload_textures(std::span(&*ocean.field, 1), false, false, &ocean_shore_textures);
+        ocean_cell = ocean.cell;
+        ocean_field_box = ocean.box;
         ocean_has_field = true;
-        std::cout << "OCEAN_FIELD sea level " << ocean_level << " m (waterline +" << ocean_lift << "), " << segments.size() << " shore crossings, " << open_cells << " cells of open water, " << w << " x " << h << " cells of "
-                  << cell << " m from " << low_x << ',' << low_z << '\n';
+        std::cout << "OCEAN_FIELD sea level " << ocean_level << " m (waterline +" << ocean_lift << "), " << ocean.crossings << " shore crossings, " << ocean.open_cells
+                  << " cells of open water, " << ocean.field->width << " x " << ocean.field->height << " cells of " << ocean.cell << " m from " << ocean.box[0] << ',' << ocean.box[1] << '\n';
     }
 
     // map.frag bindings 4..14: shadow atlas, blurred atlas, samplers, board sprite, frame block, static world-shadow map, the park
@@ -10116,6 +10129,54 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         stats.texture_bytes += data.environment_textures.empty()?upload_textures({},true):upload_textures(source,true,false,nullptr,progress,data.environment_textures);
         stats.environment_cubes = static_cast<std::uint32_t>(data.environment_textures.size());
         stage("geometry");
+        // ==== loading times ==== the scans over the whole map that only read it run side by side while its buffers upload; each is joined where its
+        // result was made before (one after the other they were most of a second of a big map's load)
+        static_assert(sizeof(assets::SkateVertex) % sizeof(float) == 0);
+        constexpr std::size_t stride = sizeof(assets::SkateVertex) / sizeof(float);
+        // (weather: the occlusion map's casters leave out every sky: Skate 3's family 40 / flag 128, Skate 1's and 2's skate2_sky;
+        // the world-shadow pass's only family 40, and a Skate 2 dome, centred on the eye when drawn, roofed the whole map)
+        const auto blocks_of = [&](const std::vector<std::uint32_t>& list, std::uint32_t count, std::uint32_t base, bool weather = false) {
+            if (data.vertices.empty() || !count) return std::vector<WorldShadowBlock>{};
+            const std::span<const float> positions(&data.vertices.front().position[0], data.vertices.size() * stride);
+            // ==== proxy world ==== blocks never span two residency sets (each block casts only while its set is drawn).
+            // HOST: a custom map's simplified levels never cast (their full-detail level does): set 0xFFFF, left out below
+            const bool opaque_list = &list == &data.opaque_indices;
+            const auto set_of = [&](std::uint32_t t) -> std::uint16_t {
+                if (opaque_list && t / 3 < data.lod_hidden.size() && data.lod_hidden[t / 3]) return 0xFFFFu;
+                const auto material = data.vertices[list[t]].material;
+                return material < data.residency.material_set.size() ? data.residency.material_set[material] : 0;
+            };
+            std::vector<WorldShadowBlock> blocks;
+            for (std::uint32_t at = 0; at + 2 < count;) {
+                const std::uint16_t set = set_of(at);
+                std::uint32_t end = at + 3;
+                while (end + 2 < count && set_of(end) == set) end += 3;
+                if (set == 0xFFFFu) { at = end; continue; }
+                auto part = skate3::render::world_shadow_blocks(positions, stride, list, at, end - at, 256, [&](std::uint32_t t) {
+                    const auto material = data.vertices[list[t]].material;
+                    if (weather && material < data.materials.size() &&
+                        (data.materials[material].flags & (128u | visual_material_flags::skate2_sky)) != 0u) return false;
+                    return material < data.materials.size() && data.materials[material].family != 40u;
+                });
+                for (auto& b : part) { b.first += base; b.residency = set; }
+                blocks.insert(blocks.end(), part.begin(), part.end());
+                at = end;
+            }
+            return blocks;
+        };
+        const auto casters = [&](bool weather) {
+            auto blocks = blocks_of(data.opaque_indices, data.map_opaque_count, 0, weather);
+            const auto blended = blocks_of(data.blend_indices, data.map_blend_count, static_cast<std::uint32_t>(data.opaque_indices.size()), weather);
+            blocks.insert(blocks.end(), blended.begin(), blended.end());
+            return blocks;
+        };
+        auto shadow_blocks = std::async(std::launch::async, casters, false);
+        auto weather_blocks = std::async(std::launch::async, casters, true);
+        auto ocean = std::async(std::launch::async, [&data] { return ocean_field_of(data); });
+        struct HostClusters { std::vector<DrawCluster> opaque, blend; };
+        std::future<HostClusters> host_clusters;
+        if (data.opaque_clusters.empty() && data.blend_clusters.empty())
+            host_clusters = std::async(std::launch::async, [&data] { HostClusters c; make_host_clusters(data, c.opaque, c.blend); return c; });
         blend_triangles = build_blend_triangles(data);
         if (!blend_triangles.empty())
             for (Buffer& b : sorted_blend)
@@ -10217,7 +10278,11 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             if (!data.opaque_clusters.empty() || !data.blend_clusters.empty()) {
                 map_opaque_clusters = data.opaque_clusters;
                 map_blend_clusters = data.blend_clusters;
-            } else make_host_clusters(data, map_opaque_clusters, map_blend_clusters);
+            } else {
+                auto made = host_clusters.get();
+                map_opaque_clusters = std::move(made.opaque);
+                map_blend_clusters = std::move(made.blend);
+            }
             tag_cluster_residency(data, map_opaque_clusters, map_blend_clusters); // ==== proxy world ==== before the groups take theirs
             map_residency = data.residency;
             map_opaque_groups = group_clusters(map_opaque_clusters);
@@ -10267,45 +10332,8 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             // without alpha test (827FD170 sets a null pixel shader). Not the sky (family 40: a SkyPresEntity of its own, INFERRED
             // not in WorldPresentation's views). HOST: blocks of at most 256 consecutive triangles stand in for TU3's entity /
             // island AABBs; the map's opaque range, then its blended range (uploaded after every opaque index).
-            static_assert(sizeof(assets::SkateVertex) % sizeof(float) == 0);
-            constexpr std::size_t stride = sizeof(assets::SkateVertex) / sizeof(float);
-            // (weather: the occlusion map's casters leave out every sky: Skate 3's family 40 / flag 128, Skate 1's and 2's skate2_sky;
-            // the world-shadow pass's only family 40, and a Skate 2 dome, centred on the eye when drawn, roofed the whole map)
-            const auto blocks_of = [&](const std::vector<std::uint32_t>& list, std::uint32_t count, std::uint32_t base, bool weather = false) {
-                if (data.vertices.empty() || !count) return std::vector<WorldShadowBlock>{};
-                const std::span<const float> positions(&data.vertices.front().position[0], data.vertices.size() * stride);
-                // ==== proxy world ==== blocks never span two residency sets (each block casts only while its set is drawn).
-                // HOST: a custom map's simplified levels never cast (their full-detail level does): set 0xFFFF, left out below
-                const bool opaque_list = &list == &data.opaque_indices;
-                const auto set_of = [&](std::uint32_t t) -> std::uint16_t {
-                    if (opaque_list && t / 3 < data.lod_hidden.size() && data.lod_hidden[t / 3]) return 0xFFFFu;
-                    const auto material = data.vertices[list[t]].material;
-                    return material < data.residency.material_set.size() ? data.residency.material_set[material] : 0;
-                };
-                std::vector<WorldShadowBlock> blocks;
-                for (std::uint32_t at = 0; at + 2 < count;) {
-                    const std::uint16_t set = set_of(at);
-                    std::uint32_t end = at + 3;
-                    while (end + 2 < count && set_of(end) == set) end += 3;
-                    if (set == 0xFFFFu) { at = end; continue; }
-                    auto part = skate3::render::world_shadow_blocks(positions, stride, list, at, end - at, 256, [&](std::uint32_t t) {
-                        const auto material = data.vertices[list[t]].material;
-                        if (weather && material < data.materials.size() &&
-                            (data.materials[material].flags & (128u | visual_material_flags::skate2_sky)) != 0u) return false;
-                        return material < data.materials.size() && data.materials[material].family != 40u;
-                    });
-                    for (auto& b : part) { b.first += base; b.residency = set; }
-                    blocks.insert(blocks.end(), part.begin(), part.end());
-                    at = end;
-                }
-                return blocks;
-            };
-            world_shadow_blocks = blocks_of(data.opaque_indices, data.map_opaque_count, 0);
-            const auto blended = blocks_of(data.blend_indices, data.map_blend_count, map_total_opaque_indices);
-            world_shadow_blocks.insert(world_shadow_blocks.end(), blended.begin(), blended.end());
-            weather_occl_blocks = blocks_of(data.opaque_indices, data.map_opaque_count, 0, true);
-            const auto weather_blended = blocks_of(data.blend_indices, data.map_blend_count, map_total_opaque_indices, true);
-            weather_occl_blocks.insert(weather_occl_blocks.end(), weather_blended.begin(), weather_blended.end());
+            world_shadow_blocks = shadow_blocks.get();
+            weather_occl_blocks = weather_blocks.get();
             weather_occl = {};
         }
         {
@@ -10609,7 +10637,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         stream_cube_of.clear(); // ==== world streaming ==== a cube map's stream copies go to its binding 3 element
         for (std::size_t k = 0; k < data.environment_textures.size(); ++k)
             stream_cube_of.emplace(data.environment_textures[k], static_cast<std::uint32_t>(k + 1));
-        build_ocean_field(data); // ==== the ocean ====
+        set_ocean_field(ocean.get()); // ==== the ocean ====
         write_map_shadow_descriptors();
 
         if(!reuse_pipelines&&!adopt_prepared)map_layout=make_map_pipeline_layout(map_set_layout);
