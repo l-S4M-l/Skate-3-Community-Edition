@@ -1347,8 +1347,12 @@ Performance Mode gains little: it never drew most of what the batch makes cheape
 - **Grouped order**: with the pre-pass holding the depth the world pass has nothing to gain from nearest first, so its ranges are
   drawn a pipeline after another (visibility.cpp `group_ranges`): 5-8 pipeline changes for hundreds. Without a pre-pass (Performance
   Mode) the order stays nearest first.
-- **Depth written once**: no depth write in the world pass for what the pre-pass wrote.
-- **The characters' solid triangles in the pre-pass**: the world behind the skater is not shaded any more.
+- **Depth written once**: no depth write in the world pass for what the pre-pass wrote. So the pre-pass (map_depth.frag) must write every
+  material `plain_world_material` takes: one it skips has no depth at all, and what lies under it, drawn later, shows through. That was
+  `environment.decal2` until 2026-12-24 (DownTown's car park, Industrial's GiVeR Fest slab): its `decal2_uv` bit was read as an actor's
+  look slot (`visual_material_flags::look_slot`). To see whether a hole in the world is this one: `SKATE3_PERF_OFF=20` fills it.
+- **The characters' solid triangles in the pre-pass**: the world behind the skater is not shaded any more. Not an actor with a look slot:
+  its pixels can fade out, and a hole with no world behind it is black. A swap in place gives `build_visual_model` the slots first (`look_flags`).
 - **The characters' slim shader**, and their input banks as a buffer (binding 28) instead of a texture.
 - **Painted glow**: only the runs in view, none while there are none; painted lamps left out while they are off (they were drawn black
   by day); its bloom only on the part of the screen it covers.

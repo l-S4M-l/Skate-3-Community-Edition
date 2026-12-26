@@ -258,7 +258,9 @@ ignored and local; no commits/uploads without explicit instruction.
   play is Community Edition only. The release key is never in the repo: online/CMakeLists.txt reads local/online, else
   private/online (both ignored), or -DSKATE3_ONLINE_KEY_DIR; only the derived secret goes into the exe.
 - Material flag bits: 13..15 = Skate 2 world (lightmap, sky, decal), 16..23 = actor look slot, 24 = blend_depth_write (CPU only),
-  25 = host_sun_lit (custom maps). A new flag needs a free bit in visual_map.hpp AND the same number in map.frag / map.vert.
+  25 = host_sun_lit (custom maps). A new flag needs a free bit in visual_map.hpp AND the same number in map.frag / map.vert. Only an actor's
+  material (dynamic_lit or colorize) has a look slot; on a world material those bits are its plant (16..17), decal2_uv (22) and
+  host_neon_page (23), so read a slot the way `look_slot` does, in every shader (map.frag, map_depth.frag).
 - A sky's `detail` texture is Skate 2's only (build_world_sky skate2 = true): Skate 3's skies name one too, unused.
 - The profile text goes to older builds too: they refuse the whole look on a line kind they do not know, and draw a new zone number on
   a real part wrong. Send something new as a `tint` / `stamp` line of a slot name no part has (FaceHair_, GripColour, TattooFace).

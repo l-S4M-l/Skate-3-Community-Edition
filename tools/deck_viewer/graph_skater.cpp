@@ -11,6 +11,7 @@
 #include "graph_skater.hpp"
 #include "skate3/io/long_path.hpp"
 #include "air_reckoning.hpp"
+#include "mirror_world.hpp" // ==== mirrored world ====
 #include "known_air.hpp"
 #include "anim_parts.hpp"
 #include "riding_reference.hpp"
@@ -210,6 +211,8 @@ struct Profile {
 struct GraphSkater::Impl {
     bool force_brake = false; // ==== Party Play ==== set_force_brake
     bool online_blend = false; // ==== online physics ==== set_online_blend
+    bool idle_brake = true;    // set_idle_brake
+    bool mirrored = false;     // ==== mirrored world ==== Paths::mirrored
     std::optional<input::IntentMap> intent_override; // ==== career story ==== an AI controller's Action-graph intents for the next tick (set_intent_override)
     std::shared_ptr<const StockCollections> collections;
     std::shared_ptr<const StockAnimation> source;
@@ -351,6 +354,7 @@ struct GraphSkater::Impl {
         float physical_body_spin{}; // Processed2812: PhysBodySpin (82BDB970)
         bool carving{}, player_controlled_pump{}, coffin{};
     } processed;
+    float time_since_input{}; // Player1348 (published as Processed2748): seconds of NoInput up to and with the completed tick
     // Previous evaluated pose (animation record com_to_deck_world).
     std::optional<std::array<research::PoseWords, 24>> previous_parts;
     research::VectorWords previous_com{};
@@ -431,8 +435,14 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
         auto graphs = StockGraphs::load(paths.asset_root);
         step("graphs");
         const auto misses = input::retail_recognizer_maximum_misses;
-        auto impl = std::make_unique<Impl>(source, std::move(graphs),
-                                           input::GestureInput::load(stock / "joystick", {misses, misses}));
+        auto gestures = input::GestureInput::load(stock / "joystick", {misses, misses});
+        if (paths.mirrored) { // ==== mirrored world ====
+            std::vector<std::pair<unsigned, std::vector<input::GesturePattern>>> turned;
+            for (const auto& [stick, recognizer] : gestures.recognizers()) turned.emplace_back(stick, viewer::mirrored_world::flipped_flicks(recognizer.patterns()));
+            gestures = input::GestureInput(std::move(turned), {misses, misses});
+        }
+        auto impl = std::make_unique<Impl>(source, std::move(graphs), std::move(gestures));
+        impl->mirrored = paths.mirrored;
         step("gestures");
         impl->collections = shared_collections;
         impl->skater = std::make_unique<SkaterAnimation>(
@@ -515,6 +525,52 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
         return nullptr;
     }
 #endif
+}
+
+void GraphSkater::start_clean() {
+    auto& I = *impl_;
+    I.score_landing = I.score_touchdown = {};
+    I.score_landing_pending = false;
+    I.score_landing_wait = 0;
+    I.score_landing_spin = 0.f;
+    I.time_since_input = 0.f;
+    I.takeoff_plane_y = 0.f;
+    if (I.reckoning) I.reckoning.emplace(I.orientation_settings);
+    I.frames = {};
+    I.truck_steering = {};
+    I.steering_phase = PhysicalPhase::ground;
+    I.steering_in = {};
+    I.previous_board_at_y = I.heading_adjust_factor = 0.f;
+    I.slide_steering_push = 1.f;
+    I.slide_damped_turn = 0.f;
+    I.body_spin = {};
+    I.air_state = {};
+    I.air_time = 0.f;
+    I.last_com_to_deck = {};
+    I.dynamic_normal = {};
+    I.deck_impact_ring = {};
+    I.deck_impact_at = 0;
+    I.previous_ground_speed = 0.f;
+    I.turn_state = {};
+    I.prepared_jump_controls = {};
+    I.physics_air_applied = false;
+    I.entry_ground.reset();
+    I.before_ground_update.reset();
+    I.realistic_after_grind = false;
+    auto& m = I.skater->motion;
+    m.condition_random = {};
+    const float since = m.riding.time_since_teleport;
+    m.riding = {};
+    m.riding.time_since_teleport = since;
+    m.push_state = motion::push::PushState{};
+    m.slide_latch = {};
+    m.score_packet = {};
+    m.trick_requests = {};
+    m.applying_body_tilt = false;
+    m.moving_object_coefficients = {};
+    m.wipeout_controls = {};
+    m.time_tags.reset();
+    m.manual_exit.reset();
 }
 
 void GraphSkater::reset_host_trackers() {
@@ -659,6 +715,12 @@ void GraphSkater::set_random_flips(bool on) { impl_->random_flips = on; } // ===
 // ==== trick packs ====
 void GraphSkater::set_trick_pack(TrickPack pack) {
     auto& I = *impl_;
+    if (I.mirrored) { // ==== mirrored world ==== the pack's circles with the stock flicks (their own names have no side)
+        for (auto& file : pack.gestures.patterns)
+            for (auto& flick : file)
+                for (auto& p : flick.points) p[0] = -p[0];
+        for (auto& [own, stock] : pack.gestures.publish_as) stock = viewer::mirrored_world::other_flick(stock);
+    }
     if (auto& g = I.listener.gestures()) g->set_pack(pack.gestures);
     if (I.skater) {
         I.skater->action.host_pack_flicks.clear();
@@ -690,6 +752,8 @@ bool GraphSkater::has_hands() const { return impl_->hands.has_value(); }
 void GraphSkater::set_force_brake(bool on) { impl_->force_brake = on; }
 void GraphSkater::set_online_blend(bool on) { impl_->online_blend = on; }
 bool GraphSkater::online_blend() const { return impl_->online_blend; }
+void GraphSkater::set_idle_brake(bool on) { impl_->idle_brake = on; }
+bool GraphSkater::idle_brake() const { return impl_->idle_brake; }
 void GraphSkater::set_landing_grade_next_tick(bool on) { impl_->landing_grade_next_tick = on; } // ==== score parity ====
 const std::vector<std::string>& GraphSkater::hand_bone_names(std::size_t side) const {
     return (side == 0 ? impl_->hands->left() : impl_->hands->right()).bone_names;
@@ -1871,7 +1935,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     I.heading_adjust_factor = I.speed_and_slope.calculate(I.wheel_normal[1], forward_speed); // Processed2740 (82DB5E10)
     conditions.speeds = motion::SpeedInputs{ground_speed, forward_speed, I.heading_adjust_factor};
     conditions.physical_state = motion::PhysicalStateInputs{category, grinding, grinding ? attribute_text(filtered_grind.name) : ""};
-    conditions.time_since_last_input = 0.f; // HOST Processed2748 (bit 2472.23 has no producer; reference value 0)
+    conditions.time_since_last_input = I.idle_brake ? I.time_since_input : 0.f; // Processed2748 (set_idle_brake)
     conditions.mirrored = mirrored;
     conditions.riding_fakie = fakie;
     conditions.push_brake = motion::PushBrakeInputs{I.wheel_normal[1] /* REF Ground80 (BoardGround; HOST --host-wallride) */,
@@ -2467,6 +2531,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     out.regular_stance = skater.packet.regular_stance; // ==== trick analyzer ====
     out.riding_switch = skater.packet.riding_switch; // ==== scoring ==== stance for the Score2 takeoff/landing scales and the HUD
     out.push_contact = I.processed.push_contact;
+    I.time_since_input = (I.processed.flags_2472 & 0x0080'0000u) != 0u ? I.time_since_input + dt : 0.f;
     // REF truck steering for this tick's physics (steering.hpp). PhysicsGround runs
     // SteeringTilt 82D92440 on the animation's Turn / HardTurn / Balance with the
     // BoardToolkit control sign; GroundAnimation (the viewer's takeoff) and the air

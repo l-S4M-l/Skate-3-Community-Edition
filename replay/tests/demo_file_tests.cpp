@@ -243,6 +243,26 @@ int main() {
             check(h.notes().size() == all.size(), "the history itself keeps them all");
         }
         check(clip.track == track, "the presentation track comes back");
+        { // ==== replay sound ==== (user 2026-12-24: "can you PLLLEASASE pack the sound into the replays") the clip's sound is one line of the file whatever
+          // its bytes are, so a build older than it skips it and finds the end line; sealed with the rest
+            check(clip.sound.empty(), "a clip written without a sound has none");
+            std::vector<std::uint8_t> sound{'\r', '\n', '\\', 'n'};
+            for (int i = 0; i < 512; ++i) sound.push_back(static_cast<std::uint8_t>(i));
+            sound.insert(sound.end(), {'\\', 'r', '\\', '\n', '\r'});
+            demo::set_seal_key({1, 2, 3});
+            demo::History h;
+            h.begin(header, true);
+            for (int i = 0; i < 10; ++i) h.record(rows[static_cast<std::size_t>(i)]);
+            const fs::path heard = dir / "heard.s3demo";
+            check(demo::History::write_clip(*h.copy_clip(0, 10), heard, track, sound).ok && demo::check_seal(heard) == demo::Seal::valid, "a clip with its sound is written and sealed");
+            demo::set_seal_key({});
+            const auto reread = demo::read(heard);
+            check(reread.sound == sound && reread.track == track && reread.rows.size() == 10 && reread.complete, "its sound comes back byte for byte, the rest with it");
+            std::string bytes;
+            { std::ifstream in(heard, std::ios::binary); bytes.assign(std::istreambuf_iterator<char>(in), {}); }
+            const auto at = bytes.find("\nsound ");
+            check(at != std::string::npos && bytes.compare(bytes.find('\n', at + 1) + 1, 7, "end 10\n") == 0, "it is one line, the end line right after it");
+        }
         check(demo::read(v2, true).rows.empty() && demo::read(v2, true).header == clip_header, "v2 header only: no rows");
         const auto raw_ticks = demo::encode_rows(rows, clip_header.clip, 60);
         check(demo::decode_rows(raw_ticks).size() == rows.size(), "the binary ticks decode to as many rows");
@@ -289,6 +309,19 @@ int main() {
             std::sort(sets.begin(), sets.end());
             check(sets == std::vector<unsigned>{0, 1, 2, 2, 3, 4, 5, 6, 7} && played.back() == mo::no_walls && none.options() == mo::no_walls,
                   "every set is played once, the best one again at the end");
+        }
+
+        { // ==== demo start ==== the last marked teleport that leaves the skater time to land before the clip
+            demo::File f;
+            f.notes = {{40, "start", "1"}, {100, "start_prop", "a 1,2"}, {100, "start", "1"}, {100, "hold", "1"}, {500, "start_prop", "b 3"}, {500, "start", "1"},
+                       {900, "start_prop", "a 4"}, {900, "start", "1"}, {2000, "start", "1"}};
+            check(!demo::clean_start(f), "no clip: a render starts from the load");
+            const auto from = [&](std::uint64_t first) { f.header.clip = std::make_pair(first, std::uint64_t{3000}); return demo::clean_start(f); };
+            check(from(1300) == 900u && from(1200) == 900u && from(1199) == 500u, "the last start with 5 s before the clip");
+            check(!from(399) && from(400) == 100u, "none early enough, or none with a second of pad before it: from the load");
+            using Props = std::map<std::string, std::string>;
+            check(demo::start_props(f, 40).empty() && demo::start_props(f, 500) == Props{{"a", "1,2"}, {"b", "3"}} && demo::start_props(f, 900) == Props{{"a", "4"}, {"b", "3"}},
+                  "a start's moved props: where each was last");
         }
 
         // ==== names from abroad ==== a name this PC's code page cannot hold: its UTF-8 bytes, no throw

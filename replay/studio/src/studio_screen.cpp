@@ -708,7 +708,14 @@ std::string StudioScreen::write_project(std::filesystem::path* written) {
 }
 
 void StudioScreen::open_project(const std::filesystem::path& file) {
-    if (const auto problem = open_project_file(file); !problem.empty()) message(problem, 8.0);
+    const auto problem = open_project_file(file);
+    if (problem.starts_with('?')) { travel_file_ = file; travel_question_ = problem.substr(1); popup_ = Popup::travel; }
+    else if (!problem.empty()) message(problem, 8.0);
+}
+
+void StudioScreen::travel() { // the question's Yes
+    popup_ = Popup::none;
+    if (const auto problem = links.travel ? links.travel(travel_file_) : std::string("It cannot be opened from here"); !problem.empty()) message(problem, 8.0);
 }
 
 std::string StudioScreen::open_project_file(const std::filesystem::path& file) {
@@ -885,6 +892,7 @@ void StudioScreen::handle_keys(const ui::Input& in, double seconds) {
         if (popup_ == Popup::exporting) return;
         if (in.hit(VK_ESCAPE)) popup_ = Popup::none;
         if (popup_ == Popup::exit && in.hit(VK_RETURN)) { popup_ = Popup::none; if (links.exit) links.exit(); }
+        if (popup_ == Popup::travel && in.hit(VK_RETURN)) travel();
         if (popup_ == Popup::export_settings && in.hit(VK_RETURN)) begin_export();
         return;
     }
@@ -996,6 +1004,7 @@ void StudioScreen::handle_pad(const PadState& pad, double seconds) {
         if (popup_ == Popup::export_settings && pressed(kA)) begin_export();
         if (pressed(kB)) popup_ = Popup::none;
         if (popup_ == Popup::exit && pressed(kA)) { popup_ = Popup::none; if (links.exit) links.exit(); }
+        if (popup_ == Popup::travel && pressed(kA)) travel();
         return;
     }
     if (pressed(kRb)) { playing_ = !playing_; if (playing_) live_dirty_ = false; }
@@ -1009,10 +1018,12 @@ void StudioScreen::handle_pad(const PadState& pad, double seconds) {
     if (pressed(kStart)) popup_ = Popup::help;
     if (pressed(kY)) ui_hidden_ = !ui_hidden_;
     if (pressed(kX)) set_mode(static_cast<CamMode>((static_cast<int>(live_dirty_ ? live_.mode : mode_) + 1) % 6));
-    if (pressed(kDpadLeft) || pressed(kDpadRight)) { // previous / next key
+    if (pressed(kDpadLeft) || pressed(kDpadRight)) { // previous / next key, the clip's start and end among them
         const int d = pressed(kDpadRight) ? 1 : -1;
+        auto stops = all_keys();
+        for (const double end : {project_.in_point(), project_.out_point()}) stops.emplace_back(end, 0u);
         double best = d > 0 ? 1e30 : -1e30;
-        for (const auto& [t, id] : all_keys()) {
+        for (const auto& [t, id] : stops) {
             if (d > 0 && t > t_ + 1e-4 && t < best) best = t;
             if (d < 0 && t < t_ - 1e-4 && t > best) best = t;
         }
@@ -1067,7 +1078,7 @@ void StudioScreen::pilot(const ui::Input& in, const PadState& pad, double second
         view_y_ = in.y();
         view_drag_started_ = true;
     } else view_drag_started_ = false;
-    const float pan_x = panning_ ? drag_dx : 0.f, pan_y = panning_ ? drag_dy : 0.f;
+    float pan_x = panning_ ? drag_dx : 0.f; const float pan_y = panning_ ? drag_dy : 0.f;
     float orbit_x = orbiting_ ? drag_dx * .012f : 0.f, orbit_y = orbiting_ ? drag_dy * .012f : 0.f;
     float fov_scale = 1.f;
     float roll = 0.f;
@@ -1079,6 +1090,7 @@ void StudioScreen::pilot(const ui::Input& in, const PadState& pad, double second
         message(b, 1.5);
     }
     if (!in.ctrl) roll = ((in.key('X') ? 1.f : 0.f) - (in.key('Z') ? 1.f : 0.f)) * .8f * dt;
+    if (mirrored) { look_x = -look_x; move.x = -move.x; pan_x = -pan_x; orbit_x = -orbit_x; roll = -roll; } // ==== mirrored world ====
     const bool asked = look_x != 0.f || look_y != 0.f || move.x != 0.f || move.y != 0.f || move.z != 0.f || pan_x != 0.f || pan_y != 0.f ||
                        orbit_x != 0.f || orbit_y != 0.f || fov_scale != 1.f || roll != 0.f;
     if (!asked) return;

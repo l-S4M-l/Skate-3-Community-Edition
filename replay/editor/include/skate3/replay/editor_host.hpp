@@ -216,6 +216,8 @@ public:
     // `trace` (--replay-trace): one line per presented editor frame.
     bool frame(viewer::DebugViewer& viewer, const Pad& pad, double seconds, bool trace) {
         if (!active()) return false;
+        if (screen) screen->mirrored = viewer.world_mirrored(); // ==== mirrored world ====
+        if (studio) studio->mirrored = viewer.world_mirrored();
         // ==== replay studio ==== the editor just opened (configured to start advanced), or a switch asked last frame
         if (!pad_seeded_ && advanced_first && studio && !studio->is_open()) to_advanced_ = true;
         if (std::exchange(to_advanced_, false) && studio && !studio->is_open() && !recorder.empty()) {

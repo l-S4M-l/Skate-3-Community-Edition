@@ -51,10 +51,13 @@ const ParkLocation* find_location(const std::vector<ParkLocation>& locations, st
     return it == locations.end() ? nullptr : &*it;
 }
 
-std::string field_text(const AttribDatabase& db, const AttribCollection& record, std::string_view field) {
+std::string field_text(const AttribDatabase& db, const AttribCollection& record, std::uint64_t field) {
     const auto value = db.resolve_field(record, field);
     return value && value->value && value->value->raw.size() >= 4
         ? value->value->heap_string(value->value->as_u32()) : std::string{};
+}
+std::string field_text(const AttribDatabase& db, const AttribCollection& record, std::string_view field) {
+    return field_text(db, record, attrib_hash64(field));
 }
 
 std::optional<AptLocalization> party_language(const std::filesystem::path& data) {
@@ -66,6 +69,15 @@ std::optional<AptLocalization> party_language(const std::filesystem::path& data)
     const auto* histogram = archive.find("data/fe/languages/english/LANGUAGE_English_HISTOGRAM.BIN");
     if (!global || !histogram) return std::nullopt;
     return AptLocalization::parse(archive.read(*global), archive.read(*histogram));
+}
+
+// ==== Skate 1 S.K.A.T.E. ==== BackEndState_PartyPlay::mLocations' S.K.A.T.E. row, by record; then the X Games', which only the online list has
+int party_skate_order(std::string_view id) {
+    constexpr std::array<std::string_view, 9> row{
+        "mp_skate_financial_library", "mp_he_a1_skate02", "mp_skate_financial_matrix", "mp_skate_financial_parkade",
+        "mp_skate_suburbs_communitycenter", "mp_skate_suburbs_mansion", "mp_skate_suburbs_school", "mp_skate_urbanres_artgallery",
+        "mp_skate_financial_xgames"};
+    return static_cast<int>(std::ranges::find(row, id) - row.begin());
 }
 
 int party_location_order(std::string_view key) {
@@ -178,6 +190,34 @@ std::vector<Skate1FreeSkateStart> skate1_free_skate_starts(const std::filesystem
     return out;
 }
 
+std::vector<WalkInDoor> skate1_doors(const std::filesystem::path& data_dir) {
+    const auto db = load_database(data_dir);
+    std::vector<WalkInDoor> out;
+    for (const auto& record : db.collections()) {
+        if (record.class_key != attrib_hash64("challenges")) continue;
+        const auto trigger = db.resolve_field(record, "TeleporterTrigger");
+        const auto boxes = trigger ? volumes(trigger->value) : std::vector<Skate1BattleVolume>{};
+        const auto exit = field_text(db, record, "TeleportSpawnLocator");
+        if (boxes.empty() || exit.empty()) continue;
+        WalkInDoor door;
+        door.id = field_text(db, record, "Name");
+        door.prompt = field_text(db, record, 0x692857C466FEF270ull);
+        if (door.prompt.empty()) continue; // (the class's root record: every field's default)
+        door.title = field_text(db, record, 0xF9C998A8AADE139Cull);
+        // The question's text is no field: "<title>_DESC", and the Matrix lift's two (its title is the plaza's name), whose way is
+        // the TeleportType (0 up, 1 down). INFERRED from the ids of the language files.
+        const auto type = db.resolve_field(record, 0xE2362979B1F673C7ull);
+        door.question = door.title.ends_with("_CONFIRM") ? door.title + "_DESC"
+            : type && type->value->as_u32() == 0 ? "ID_TELEPORTER_MATRIX_UP_CONFIRM_DESCRIPTION" : "ID_TELEPORTER_MATRIX_DOWN_CONFIRM_DESCRIPTION";
+        door.volume = boxes.front().id;
+        if (const auto signs = db.resolve_field(record, "VisualIndicators"))
+            visit_items(signs->value, [&](const AttribValue& owner, std::span<const std::uint8_t> raw) { door.sign = owner.heap_string(be32(raw, 4)); });
+        door.exits.push_back({{}, exit});
+        out.push_back(std::move(door));
+    }
+    return out;
+}
+
 std::vector<Skate1SpotBattle> load_skate1_spot_battles(const std::filesystem::path& data_dir) {
     const auto db = load_database(data_dir);
     const auto language = party_language(data_dir);
@@ -234,10 +274,11 @@ std::vector<Skate1SpotBattle> load_skate1_spot_battles(const std::filesystem::pa
     // roots. Most shipped records use mp_fp_u1_ownspot* or ol_fp_u1_ownspot* names.
     const auto offline = attrib_hash64("ownthespot_multi_offline");
     const auto online = attrib_hash64("ownthespot_online");
+    const auto skate = attrib_hash64("skate_multi"); // ==== Skate 1 S.K.A.T.E. ==== the local games (skate_online: the same places)
     const auto challenge_class = attrib_hash64("challenges");
     std::vector<Skate1SpotBattle> battles;
     for (const auto& record : db.collections()) {
-        if (record.class_key != challenge_class || (record.parent != offline && record.parent != online)) continue;
+        if (record.class_key != challenge_class || (record.parent != offline && record.parent != online && record.parent != skate)) continue;
         const auto get = [&](std::string_view name) -> const AttribValue* {
             const auto value = db.resolve_field(record, name);
             return value ? value->value : nullptr;
@@ -250,6 +291,7 @@ std::vector<Skate1SpotBattle> load_skate1_spot_battles(const std::filesystem::pa
         battle.id = text("Name");
         if (battle.id.empty()) continue;
         battle.online = record.parent == online;
+        battle.skate = record.parent == skate;
         battle.title_key = text("Title");
         battle.location_key = text("LocationID");
         if (language)
@@ -259,7 +301,9 @@ std::vector<Skate1SpotBattle> load_skate1_spot_battles(const std::filesystem::pa
         if (const auto* value = get("NumRounds")) battle.rounds = value->as_int32();
         if (const auto* value = get("PointRequirement")) battle.point_requirement = value->as_int32();
         battle.attempt_locator = text("SkateAttemptSpawnPoint");
-        battle.observer_locator = text("Location");
+        battle.observer_locator = text(battle.skate ? "SkateWaitingLocation" : "Location");
+        if (battle.skate)
+            if (const auto* value = get("UserAttemptTimeOut")) battle.time_limit = value->as_float();
         const auto bind_location = [&](const std::string& name) -> const ParkLocation* {
             const auto* it = find_location(locations, name);
             if (!it) it = find_location(streamer_locations, name);
@@ -288,9 +332,9 @@ std::vector<Skate1SpotBattle> load_skate1_spot_battles(const std::filesystem::pa
                 battle.indicator_locators.push_back(std::move(name));
             }
         });
-        battle.scoring_boundaries = bind_volumes(get("OTSScoringBoundary"));
-        battle.trigger_boundaries = bind_volumes(get("OTSTriggerBoundary"));
-        battle.spot_volumes = bind_volumes(get("OTSSpotVolumes"));
+        battle.scoring_boundaries = bind_volumes(get(battle.skate ? "SpotVolumes" : "OTSScoringBoundary"));
+        battle.trigger_boundaries = bind_volumes(get(battle.skate ? "ScoringBoundary" : "OTSTriggerBoundary"));
+        if (!battle.skate) battle.spot_volumes = bind_volumes(get("OTSSpotVolumes"));
         if (battle.online) battle.map_outline = map_outline(misc, battle.id);
         battles.push_back(std::move(battle));
     }
@@ -298,14 +342,16 @@ std::vector<Skate1SpotBattle> load_skate1_spot_battles(const std::filesystem::pa
     // Local variants lack their own map outlines. The exact shared attempt
     // locator identifies the matching online entry, including renamed spots.
     for (auto& battle : battles) {
-        if (battle.online || battle.attempt_locator.empty()) continue;
+        if (battle.online || battle.skate || battle.attempt_locator.empty()) continue;
         const auto paired = std::find_if(battles.begin(), battles.end(), [&](const auto& other) {
             return other.online && other.attempt_locator == battle.attempt_locator;
         });
         if (paired != battles.end()) battle.map_outline = paired->map_outline;
     }
     std::sort(battles.begin(), battles.end(), [](const auto& a, const auto& b) {
+        if (a.skate != b.skate) return !a.skate;
         if (a.online != b.online) return !a.online;
+        if (a.skate) return party_skate_order(a.id) < party_skate_order(b.id);
         const int left = party_location_order(a.location_key), right = party_location_order(b.location_key);
         return left == right ? a.id < b.id : left < right;
     });

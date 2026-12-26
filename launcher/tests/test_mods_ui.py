@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import threading
+
 from PyQt5.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
 from PyQt5.QtGui import QDragEnterEvent, QDropEvent
 from PyQt5.QtWidgets import QFileDialog
@@ -30,6 +32,22 @@ def test_dropping_packages_shows_the_overlay_and_installs_each(qtbot, services, 
     assert not window.drop_overlay.isVisibleTo(window)
     qtbot.waitUntil(window.ui.importModButton.isEnabled, timeout=5000)
     assert {"drop_0", "drop_1", "drop_2"} <= set(services.mods.list())
+
+
+def test_a_long_import_shows_its_progress(qtbot, services, tmp_path, monkeypatch) -> None:
+    window = MainWindow(services); qtbot.addWidget(window)
+    go_on = threading.Event()
+    def slow(path, replace=False, progress=None):
+        progress("Checking", 7_000_000_000, 7_000_000_000)  # more bytes than a 32-bit signal holds
+        progress("Installing", 3_500_000_000, 7_000_000_000)
+        assert go_on.wait(10)
+    monkeypatch.setattr(services.mods, "install_path", slow)
+    window._install_mods([tmp_path / "big.sce"])
+    qtbot.waitUntil(window.install_bar.isVisible, timeout=5000)
+    assert window.install_bar.value() == 50 and window.install_bar.labelText() == "Installing big.sce: 3500 / 7000 MB"
+    go_on.set()
+    qtbot.waitUntil(window.ui.importModButton.isEnabled, timeout=5000)
+    assert not window.install_bar.isVisible()
 
 
 def _installed_window(qtbot, services, tmp_path) -> MainWindow:

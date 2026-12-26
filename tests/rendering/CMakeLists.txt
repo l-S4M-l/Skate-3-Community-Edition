@@ -57,6 +57,14 @@ if(MSVC)
 endif()
 add_test(NAME xenos_textures COMMAND skate3_xenos_texture_tests)
 
+# ==== HD textures ==== the lock on a pack's pictures and the fallback to the game's own texture (assets/hd_textures.hpp): no game data.
+add_executable(skate3_hd_texture_tests hd_texture_tests.cpp)
+target_link_libraries(skate3_hd_texture_tests PRIVATE skate3_assets)
+if(MSVC)
+  target_compile_options(skate3_hd_texture_tests PRIVATE /W4 /WX /permissive-)
+endif()
+add_test(NAME hd_textures COMMAND skate3_hd_texture_tests)
+
 if(WIN32 AND EXISTS "${SKATE3_REPO_ROOT}/work/retail-ui/authored/source/screens/challenge/challenge_signup.apt")
   add_executable(skate3_mission_entry_ui_tests mission_entry_tests.cpp)
   target_link_libraries(skate3_mission_entry_ui_tests PRIVATE skate3_assets skate3_debug_viewer skate3_replay_editor Xinput winmm) # pause_menu_host.hpp: XInput pads, startup_fe_sound.hpp waveOut
@@ -183,6 +191,7 @@ if(WIN32 AND SKATE3_BUILD_DECK_VIEWER) # skate3_modding is built with the deck v
   if(SKATE3_HAVE_GAME_FILES)
     # Graphics Overhaul's shipped looks next to the exe (as the deck viewer's copy; the check loads one)
     add_custom_command(TARGET skate3_mods_check POST_BUILD
+      COMMAND "${CMAKE_COMMAND}" -E rm -rf "$<TARGET_FILE_DIR:skate3_mods_check>/mods/graphics-overhaul/looks"
       COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_LIST_DIR}/../../modding/data/graphics-overhaul"
               "$<TARGET_FILE_DIR:skate3_mods_check>/mods/graphics-overhaul/looks")
     add_test(NAME mods_builtin COMMAND skate3_mods_check)

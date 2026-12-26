@@ -2622,7 +2622,7 @@ void main() {
     // squared ("linear") space with the decal's own alpha. The rest of this shader is
     // still the basic stand-in, so convert back with sqrt for the gamma-space product below.
     vec3 base = has_decal ? sqrt(mix(albedo.rgb * albedo.rgb, decal.rgb * decal.rgb, decal.a)) : albedo.rgb;
-    const uint look_slot = (m2.w >> 16) & ((m2.w & FLAG_COLORIZE) != 0u ? 255u : 252u); // (bits 16..17 of a world material: its plant)
+    const uint look_slot = (m2.w & (FLAG_DYNAMIC_LIT | FLAG_COLORIZE)) != 0u ? (m2.w >> 16) & 255u : 0u; // (visual_map.hpp look_slot)
     if (look_slot != 0u && (m2.w & FLAG_COLORIZE) != 0u) {
         // RECOVERED from livingworld_stamp_defaultPS ucode 10-21 / vehicle_defaultPS 33-39 (translated disassembly): the
         // squared diffuse; a texel with G^2 under 0.001225 is mask and becomes R^2 i_colorize_red + B^2 i_colorize_blue.

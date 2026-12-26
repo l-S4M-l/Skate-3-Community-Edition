@@ -57,6 +57,11 @@ texels), Back Lot the default day `DIST_skybox`. A `night` render-location flag 
   Downtown park; Industrial <-> Team HQ; skate.School "Back to the top" (same world). University, Downtown and Industrial are joined only by the map.
 - `TeleportExitLocation` item (32 bytes): world RefSpec (class, key, extra), then the exit locator name as a byte offset into the challenge's own
   `challenge_local_data/<id>.bin` string pool. `TeleporterTrigger` (16 bytes): pool offset of `"<stream>|<volume>|0x<id>"`, 0, volume instance id.
+- The TeleporterTrigger box counts any part of the skater (TriggerEnterMsg 82C74290 comes from the physics trigger, not from a point): the Mega
+  Compound's first box hangs 1.2 m above the ground. The port tests his body (`Volume::overlaps`); until 2026-12-25 it tested his feet.
+- Where he arrives: the exit locator's spawn slot 0, not the locator (TeleportLocalToWorldLocation 82864628 calls the location manager's vt+4,
+  GetSpawnLocation 82910DC0, with the local player's index). The locator is the way back's own spot. The slot lies 1.5 to 24 m from it, and for the
+  Skate School's four at the top of the school: until 2026-12-25 the port used the locator, 10 to 20 m under the ground there, and he fell.
 - DLC: `DLC::Manager::EnumerateContent` (825810B0) mounts each package (`dlc<hash32>:`) and adds every `*.big` at its root; db vaults come in
   through `dlcbig:data\db\*.vaultlist.xml`. A DLC world is a vault-added `world` record (child of `default_dlc`) plus its streams.
 
@@ -86,8 +91,12 @@ Code:
   skate.Park / Party Play / ParkSetup travel through the directory; walk-in teleports (cross-world reload at the exit locator, same world in
   place); a park loaded without a destination starts at its start locator; a location / exit locator's heading becomes the deck heading
   (`atan2(Z.x, Z.z)` of the locator, INFERRED axis).
-- `viewer/examples/mission_host.hpp`: park rows (`park:<world>`), teleport volumes, the sign-up HUD prompt for a teleport (the TU3 yes/no
-  popup is not ported: D-pad Up travels). `restore_career` re-applies the DLC part of the career start (challenges of DLC worlds, actions
+- `viewer/examples/mission_host.hpp`: park rows (`park:<world>`), teleport volumes, the sign-up HUD prompt for a teleport. Since 2026-12-25 D-pad Up
+  asks first (the challenge's title, `ID_PAUSEMENU_CONFIRM`, No first), and the teleporters work in Free Play, Community Edition's only mode, where
+  the host had left them out with the career: Skate 3's `teleports` (in an online game only those inside one world; of PCU Training's two pairs
+  on one spot the one a finished career keeps), a skate.Park's pairs, and Skate 1's and Skate 2's own (`MissionHost::Door`; SKATE1_WORLD.md 2b,
+  SKATE2_WORLD.md 3h). All are shut in a round, while watching another player and in a played demo; online also one that leads out of the
+  free skate's play area. `restore_career` re-applies the DLC part of the career start (challenges of DLC worlds, actions
   they complete) unless completed / fired: TU3 re-activates every unfired persistent action at career load (827CEA60), so a save made
   before a pack's starting action fired still gets its challenges (log `CAREER_DLC_START`; INFERRED mapping).
 - `missions`: Mission::TeleportExit, S3MIS009 reader.
@@ -114,6 +123,6 @@ Code:
   Not checked in game. Retail Challenge Map filters list 1-Up, S.K.A.T.E., photo, film, contests, demos (Pros) and Own the Spot only;
   Dominations and Own the Lots have no map filter and start at their sign-up in the world, as in the base game. DLC frames: done
   (WorldArchive(WorldStreamLocation)).
-- DLC world map icons (their tMapInfo is not in world-mapinfo.tsv); the teleport yes/no popup; walk-in teleports keep the HOST drop
+- DLC world map icons (their tMapInfo is not in world-mapinfo.tsv); walk-in teleports keep the HOST drop
   (1 m above the exit locator, on board) instead of the Actor::Teleport route.
 - Public build: DLC maps are derived from the player's DLC packages, which the playtest bundles (mates-only).

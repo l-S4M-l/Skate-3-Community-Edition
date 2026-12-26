@@ -332,7 +332,9 @@ std::optional<SkateTexture> decode_image_resource(std::string_view name, std::ui
 bool has_image_resource(std::string_view name);
 // The same from the bytes of a PNG / JPEG held in memory (art built into the game).
 std::optional<SkateTexture> decode_image_memory(std::span<const unsigned char> bytes, std::uint32_t width = 0, std::uint32_t height = 0);
-// PNG encode (WIC) of an RGBA8 top-down image (the cosmetics tool's templates). False when it cannot be written.
+// PNG encode (WIC) of an RGBA8 top-down image; empty when it cannot be made.
+std::vector<std::uint8_t> encode_png(const SkateTexture& image);
+// The same into a file (the cosmetics tool's templates). False when it cannot be written.
 bool write_png_file(const std::filesystem::path& path, const SkateTexture& image);
 
 } // namespace skate3::assets

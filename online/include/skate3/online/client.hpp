@@ -48,6 +48,7 @@ struct ClientEvent {
     ServerMessage message;
     NetFrame frame;
     bool run_end = false;
+    bool fallback = false; // SignedIn: on a server of the previous release (Client's fallback)
     std::optional<items::Grant> grant; // SignedIn: the custom items the server carries (none: an older server, or turned off)
     items::ServerItemMessage item;
 };
@@ -137,7 +138,8 @@ class Client {
 public:
     // Starts connecting to `server` ("host:port", or a host at the default port) as `nickname`.
     // ask_items: ask for custom items at connect (ClientCore).
-    Client(std::string server, std::string nickname, std::string game_version, const Build& build, bool ask_items = false);
+    Client(std::string server, std::string nickname, std::string game_version, const Build& build, bool ask_items = false,
+           std::optional<Build> fallback = std::nullopt);
     ~Client(); // tells the server and joins the thread
     Client(const Client&) = delete;
     Client& operator=(const Client&) = delete;

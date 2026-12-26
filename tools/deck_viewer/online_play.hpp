@@ -100,7 +100,7 @@ struct ChallengeInfo {
     bool custom = false;
     std::string map_title;     // a custom map's title (the scene's s3_title, else its file name): the Custom Maps tab's header
     bool session_spot = false; // a Spot Battle (retail or a custom box) that is a Session Spot (CumulativeScoring): its own heading in the list
-    // ==== Skate 1 Spot Battles ==== one of Skate 1's own Spot Battles in San Van (skate1_party_play.hpp; `name` "skate1_<id>", map
+    // ==== Skate 1 Spot Battles ==== one of Skate 1's own Spot Battles or S.K.A.T.E. games in San Van (skate1_party_play.hpp; `name` "skate1_<id>", map
     // Skate 1's world stem in lower case, key this port's own): the round host runs the retail Spot Battle graph with the battle's own
     // data and volumes (online_challenge.hpp load_skate1), as Party Play does.
     bool skate1 = false;
@@ -113,6 +113,24 @@ struct ChallengeInfo {
     std::string group;
     int game = 3;
 };
+
+// The challenges for a 0.3.8 server, where builds from before 0.3.9 play: `now` without what 0.3.9 began to share under the retail
+// key. The revert spots (0.3.8's Skate 2 port runs them as manual maps), the Hall of Meat battles and the Death Races are this
+// port's own games there (`own`), as v.0.5.1 has them; Skate 2's own races are left out.
+// shortcut: the 0.3.8 -> 0.3.9 switch-over build only (user 2026-12-24); remove with SKATE3_ONLINE_FALLBACK_RELEASE_VERSION.
+inline std::vector<ChallengeInfo> challenges_before_039(const std::vector<ChallengeInfo>& now, const std::vector<ChallengeInfo>& own, const std::vector<std::string>& revert_spots) {
+    std::vector<ChallengeInfo> list;
+    for (const ChallengeInfo& c : now) {
+        if (c.skate2_own && c.net_type == net::challenge::DEATH_RACE) continue;
+        if (!c.skate2 || (c.game_type != 19 && c.game_type != 33 && std::find(revert_spots.begin(), revert_spots.end(), c.name) == revert_spots.end())) {
+            list.push_back(c);
+            continue;
+        }
+        const auto game = std::find_if(own.begin(), own.end(), [&](const ChallengeInfo& o) { return o.name == c.name && o.net_type == c.net_type; });
+        if (game != own.end()) list.push_back(*game);
+    }
+    return list;
+}
 
 // The challenge types the port runs (TU3's own graphs, as Party Play runs them) and their type on the wire; nullopt for
 // any other. eChallengeTypes: 32 1-Up, 4 S.K.A.T.E., 53 Spot Battle, 33 Hall of Meat (battle), 19 Death Race (race_shared: its
@@ -1180,7 +1198,12 @@ public:
 
     // The challenges this build can play online, once per process (from the retail challenge bank).
     bool has_challenges() const { return !challenges_.empty(); }
-    void set_challenges(std::vector<ChallengeInfo> challenges) { challenges_ = std::move(challenges); }
+    // before_039: the same on a 0.3.8 server (challenges_before_039).
+    void set_challenges(std::vector<ChallengeInfo> challenges, std::vector<ChallengeInfo> before_039) {
+        challenges_ = std::move(challenges);
+        other_challenges_ = std::move(before_039);
+        other_is_new_ = false;
+    }
 
     // Each run_viewer: the settings in force and the map being loaded. Starts (or restarts) the connection when the
     // settings changed, and picks the district's free skate; a map with none leaves the game it was in.
@@ -1358,6 +1381,7 @@ public:
 
     bool enabled() const { return settings_.enabled; }
     bool in_game() const { return in_game_; }
+    bool joining() const { return signed_in_ && !in_game_ && (wish_.kind != Wish::Kind::None || pending_join_); } // ==== mirrored world ==== on its way into a game (matchmake below)
     bool connected() const { return signed_in_; }
 
     // ==== EA Nation sign-in ==== (user, 2026-11-24: "make the sign in thing actually be like the connected to ea nation thing
@@ -1626,12 +1650,17 @@ public:
     // player's skater is in the game's world (its frames have started).
     bool send_chat(std::string_view text) {
         if (!client_ || !in_game_ || !chat_enabled_ || !net::valid_chat(text)) return false;
+        if (old_server() && std::any_of(text.begin(), text.end(), [](char c) { return c < ' ' || c > '~'; })) return false;
         client_->send(net::client_message::chat(text));
         return true;
     }
     // The server's ChatEnabled: this player's skater is in the game's world (the server holds its recipe and a frame of it), so
     // its lines are relayed from now on; one sent earlier is dropped unseen. The Rust port opens its prompt on the same word.
     bool chat_enabled() const { return in_game_ && chat_enabled_; }
+    // Signed in to a 0.3.8 server. It drops a player whose chat line holds a letter past ASCII, so the prompt takes none there.
+    // shortcut: the 0.3.8 -> 0.3.9 switch-over build only (user 2026-12-24); remove with SKATE3_ONLINE_FALLBACK_RELEASE_VERSION.
+    bool old_server() const { return other_is_new_; }
+    std::u32string_view chat_letters() const { return old_server() ? std::u32string_view() : net::CHAT_LETTERS; }
     // The lines for the game's online event log since the last call, oldest first (the HUD's five lines at the top left,
     // FE::OnlineEventLog): a retail event (key = its string id, name = its {0:s}) or a chat line (name = who said it, text = the
     // line, slot = their player slot; this player's own too: the server sends a line back to its sender). text is the line
@@ -2196,7 +2225,7 @@ private:
         server_ = settings_.server.empty() ? std::string(net::default_server()) : settings_.server;
         const net::Build build = net::release_build();
         std::cout << "ONLINE connecting to " << server_ << " as " << nickname_ << " (build " << build.id() << (build.is_development() ? ", no release key: a release server will refuse it" : "") << ")\n";
-        client_ = std::make_unique<net::Client>(server_, nickname_, std::string(net::game_version()), build, ask_items());
+        client_ = std::make_unique<net::Client>(server_, nickname_, std::string(net::game_version()), build, ask_items(), net::fallback_build());
         items_granted_ = false;
         signed_in_ = in_game_ = false;
         list_requested_ = joined_requested_ = false;
@@ -2546,6 +2575,11 @@ private:
             tournaments_granted_ = event.grant && event.grant->tournaments();
             std::cout << "ONLINE tournaments: " << (tournaments_granted_ ? "this server has them" : "not on this server") << '\n';
             std::cout << "ONLINE custom items: " << (!ask_items() ? "not asked for (SKATE3_ONLINE_NO_ITEMS)" : items_granted_ ? "this server carries them" : "this server does not carry them") << '\n';
+            if (event.fallback != other_is_new_) { // the challenges older builds share, or back to this release's
+                std::swap(challenges_, other_challenges_);
+                other_is_new_ = event.fallback;
+            }
+            if (event.fallback) std::cout << "ONLINE this server runs the previous release: " << challenges_.size() << " challenges, chat in plain letters\n";
             std::cout << "ONLINE signed in as " << nickname_ << '\n'; // no line on the screen: the EA Nation popup closes
             sign_in_seen_ = false;
             // What this game reports of its physics. The protocol has no field for a player's physics (the Rust port's
@@ -2664,6 +2698,7 @@ private:
             if (m.user_id != user_id_) {
                 std::cout << "ONLINE custom items of " << name_of(m.user_id) << ": " << m.items.size() << '\n';
                 items_.manifest(m.user_id, m.items);
+                refresh_look(m.user_id); // ==== custom items shadowban ==== the items it lists no longer, or ones already here
             }
             break;
         case K::Upload:
@@ -3457,7 +3492,8 @@ private:
     std::uint8_t game_type_ = net::challenge::ONLINE_FREE_SKATE;
     net::GameAttributes attributes_;
     // Challenges.
-    std::vector<ChallengeInfo> challenges_;
+    std::vector<ChallengeInfo> challenges_, other_challenges_; // the other: a 0.3.8 server's, or this release's while on one
+    bool other_is_new_ = false;
     // What the player asked for in the Online Challenge Map. None: signed in and in no game (the offline game).
     struct Wish {
         enum class Kind { None, FreeSkate, Challenge } kind = Kind::None;

@@ -21,6 +21,8 @@ QProgressDialog QLabel {
     background: transparent;
     color: #f4f5f6;
 }
+QProgressBar { background: #181d1f; border: 1px solid #343e43; border-radius: 6px; color: #f4f5f6; text-align: center; min-height: 18px; }
+QProgressBar::chunk { background: #ff7400; border-radius: 5px; }
 /* The window (gui/main_window.py _update_window_shape): rounded with a thin outline; square when maximised */
 QWidget#MainWindowForm {
     background: #101315;

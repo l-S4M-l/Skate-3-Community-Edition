@@ -86,7 +86,8 @@ struct EditorModel {
     std::function<void()> open_advanced;
     // HOST (user, 2026-11-30: "save replay files"; TU3's own Save Replay needs a signed-in profile, CanSaveMedia): "Save Replay" writes
     // the ride, this take and the Advanced Editor's edit into one .s3replay in the replays folder (a line for the player back);
-    // "Load Replay" lists them (labels, newest first) and opens one ("" = it opens: its ride loads, then its take; else why not).
+    // "Load Replay" lists them (labels, newest first) and opens one ("" = it opens: its ride loads, then its take; "?question" = another
+    // map's: Yes asks again with `go`, which travels there and opens it; else why not).
     // The Advanced Editor's Ctrl+S / Ctrl+O use the same files.
     std::function<std::string()> save_replay;
     // HOST (user 2026-12-19: "being able to name replays like you can demos"): Save Replay sets `saved_replay` to the file's name
@@ -99,7 +100,7 @@ struct EditorModel {
     std::string saved_demo;
     std::function<std::string(const std::string& typed)> rename_saved_demo;
     std::function<std::vector<std::string>()> replay_list;
-    std::function<std::string(int index)> load_replay;
+    std::function<std::string(int index, bool go)> load_replay;
 };
 
 // Pad state as cXenonPadDevice reads it (wButtons bits, triggers 0..255, sticks -32768..32767).
@@ -118,6 +119,7 @@ public:
     // menu, B = the quit popup). The host passes the movie that matches.
     EditorScreen(std::shared_ptr<const assets::AptMovieContext>, EditorModel&, bool skate_create = false);
     const bool skate_create;
+    bool mirrored = false; // ==== mirrored world ==== the picture is turned over: the camera moves the way the stick is seen to push
     assets::ConfirmPopup* popup_screen = nullptr; // popup/sk8popup (OpenPopup)
     assets::TextEntryPopup* name_popup = nullptr; // HOST: Name Replay, popup/sk8popup's keyboard stand-in (PauseMenuHost::typing)
     assets::RetailScreen* help_screen = nullptr;  // replay2/replay_help (FE state 13), replay_help2 with Skate.Create
@@ -188,14 +190,13 @@ private:
     void quit_popup();                        // ID_REPLAY_EDITOR_QUIT No / Yes (callback 0x82616798)
     void demo_list_popup(int page);           // HOST: Load Demo, the demo files a page at a time
     void replay_list_popup(int page);         // HOST: Load Replay, the saved replays a page at a time
-    void controller_popup();                  // HOST: Controller (Off / Xbox / PlayStation)
+    std::vector<std::pair<std::string, std::function<void(int step)>>> value_rows(); // HOST: the menu's rows with a value (Controller, HUD, ...)
     void export_popup();
     void save_and_name(const char* prompt, const std::function<std::string()>& save, std::string& saved,
                        const std::function<std::string(const std::string&)>& rename);                      // HOST: Quick Export (30 fps / 60 fps / Quality / Cancel)
     void start_export(int fps);
     bool can_export() const;                  // there is a clip to write
     double speed_at(double param) const;      // the take's speed there as playback goes (0.01..1)
-    void on_off_popup(const std::string& name, bool now, std::function<void(bool)> set); // HOST: HUD / Fisheye Border (Off / On)
     void reset_channels(bool all);            // 0x82C7F728: every key deleted, one fresh interval (the current channel / all)
     void apply_channel(bool soft);            // 0x82507438 Skate.Create branch: the current channel's value at the cursor
     void set_mode(int mode);                  // ReplayEditorBackEnd::SetCurrentEditorMode 0x82508930
@@ -204,7 +205,8 @@ private:
     void return_to_timeline();                // 0x82615648
     void show_hide_ui(bool shown);            // 0x82615560
     void show_cursor(bool shown);             // 0x826155E8
-    void open_popup(std::vector<std::string> options, std::string description, std::function<void(int)> chosen, bool cancelable);
+    void open_popup(std::vector<std::string> options, std::string description, std::function<void(int)> chosen, bool cancelable,
+                    std::function<bool(int row, int step)> change = {}); // change: ConfirmPopup::change
     void open_help();
     // backend / controller
     int over_marker() const;                  // IsOverMarker 0x82508D88: 0 none, 1 clip, 2 key

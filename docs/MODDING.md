@@ -16,7 +16,7 @@ carry over.
 | Clean Replays | `clean-replays` | `clean_replays` | Hides the Show LS prompt and the optional FPS counter while the replay controls are hidden. Click the left stick again to show the controls. |
 | Custom Challenges | `custom-challenges` | `custom_challenges` | The challenges of the challenge packs you install (a `challenges` .sce in the launcher, e.g. `Smokeys Challenges.sce`: the comp menu's sessions by Smokey and Wispp) in SinglePlayer > Party Play, each pack's games under its name, played on the game's own rules at their spots with their turn times. Off: Party Play lists only the game's own challenges. See [Custom Challenges](#custom-challenges). |
 | Custom Font | `custom-font` | `custom_font` | Any font for the game's text: menus, the HUD, popups and the names over skaters. Drop a `.ttf`, `.otf`, `.ttc`, `.otc`, `.woff` or `.woff2` file on the game window (it is copied into the fonts folder and becomes the body font) or put it in `gamedata\fonts`. Its page picks a Body Font, a Title Font (the big headings: Same as Body, Game Font or another font) and the HUD and menu text sizes (50 % to 150 %). With the Game Font and 100 % it changes nothing. See [Custom Font](#custom-font). |
-| Custom Logos | `custom-logos` | `custom_logos` | Your own PNG, JPEG, GIF and MP4 graphics in Edit Skater (Merchandise > Add Team Logo > Custom Logos): drop them on the game window while Edit Skater is open. GIFs and MP4s play (an AV1 MP4 needs Windows' free AV1 Video Extension); the grip, a zone's extra tattoos and the face and hand tattoos show their first frame. The pictures are also tattoos (Body Modification > Upper / Lower Body, Face or Hand Tattoo > Custom Tattoos; a picture dropped there opens that list), and other Community Edition players online see them on your clothes, tattoos, deck and grip (sent as custom items; other players ride their own board). Adds Control Settings > Mouse Lock. |
+| Custom Logos | `custom-logos` | `custom_logos` | Your own PNG, JPEG, GIF and MP4 graphics in Edit Skater (Merchandise > Add Team Logo > Custom Logos): drop them on the game window while Edit Skater is open. GIFs and MP4s play (an AV1 MP4 needs Windows' free AV1 Video Extension); the grip, a zone's extra tattoos and the face and hand tattoos show their first frame. The pictures are also tattoos (Body Modification > Upper / Lower Body, Face or Hand Tattoo > Custom Tattoos; a picture dropped there opens that list), and other Community Edition players online see them on your clothes, tattoos, deck and grip (sent as custom items; other players ride their own board). A picture dropped while an item list, Edit Clothing or Hair is open goes on that item, where you place it ([Custom textures](#custom-textures)). Adds Control Settings > Mouse Lock. |
 | Graphics Overhaul | `graphics-overhaul` | `graphics_overhaul` | Dynamic lighting and shadows, live reflections (with a real sea at the harbours: waves, sun glitter, foam along the walls and round the pilings, light rippling on the pier's underside), skin that scatters light, challenge arrows as glowing neon tubes, custom HDRI skies (drop an `.hdr` or `.exr` on the window), street lamps that light up at night with a lamp and spotlight editor, fog and light bloom. Its Water page can turn its water off entirely (Water Shader) for the game's own. Its Presets page comes with fifteen looks built in: by day Sunny Day, Bright Morning, Big Sky, Overcast, Golden Hour, Misty Dawn (soft mist), Summer Haze (warm and hazy), Autumn Evening, Cherry Blossom (pink trees under a blue sky) and Winter Day (snow on the trees); by night Moonlit Night, Red Night, Purple Night, Blue Hour (deep blue sky, warm lamps) and Driiftys Look. All of them use God Rays and leave Sun Rays off; Sun Rays is still its own setting on the Light Rays page. The skies are Poly Haven CC0 (credits in `docs/licenses/PolyHaven-HDRIs-CC0.txt`); loading a look copies its sky into your skies folder. |
 | HUD Colours | `hud-colours` | `hud_colours` | Customizes HUD and menu text colour, glow colour, and glow strength. Pause-menu icons and trick metric strips use the glow swatch, and so do the SWITCH / FAKIE word beside the trick-score badge, the arrows either side of a setting's value and the segments of the sliders (Audio Settings, Edit Skater's Trucks and Wheels). The Mods > Other page follows both swatches too (its text, glow and arrows). The blue challenge arrows and race markers in the world take the glow colour (or the text colour when only that is picked). The online and Party Play HUD (the leaderboard's frame, the score-to-beat bars, the S.K.A.T.E. panels), the Hall of Meat bail score and the replay editor (its button chips, bottom bar and playhead) turn their blue artwork into the glow colour; player and team colours, button pictures and the replay editor's camera colours stay as they are. Press A on HUD Text Colour or HUD Glow Colour to type a hex code (#RRGGBB or #RGB) instead of a preset; Left / Right still step the presets. **Online Name Colour Boxes** opens a page with Player 1 to Player 8 (the online lobby's eight slots) and, beside it, the online leaderboard with all eight players: each player's colour box beside their name is Retail (the game's colour), Transparent (no box) or a colour (A types a hex code), shown on the leaderboard as you change it. Only on your screen, online only (Party Play keeps the game's colours). |
 | HUD Style | `hud-style` | `hud_style` | Skate 3's, Skate 2's or Skate 1's HUD while you skate (Game Settings > Mods > HUD Options > HUD Style, the HUD row). Skate 2's and Skate 1's are read from your own Skate 2 / Skate 1 game files (`skate2_data` / `skate1_data` in the launcher's settings); the pause menu and every other menu stay Skate 3's. With Skate 3 picked it changes nothing. See [HUD Style](#hud-style). |
@@ -505,10 +505,23 @@ the Y filter. `skate3_cosmetics_tool template <code> OUT.png` writes that item's
 `skate3_cosmetics_tool list <text or id>` names it, its gender and its variants (marquee items always, Skate 2 / Skate 1 ones when
 those games are set up).
 
+<a id="custom-textures"></a>**A picture on one item, without a pack.** With Custom Logos on, drop a PNG, JPEG, GIF or MP4 on an item in one of Edit Skater's
+lists (beside the thumbnails: on the highlighted one), or on the window while its Edit Clothing or Hair is open. The picture goes on top of
+the item's own texture, on its front at half its size, and Adjust Graphic opens (an item you are not wearing is put on first): right
+stick moves it, left stick up / down sizes it, LB / RB turn it, A keeps it, B picks another graphic, Y resets, and X switches between
+covering the whole item and placing it. The item's folds, shine, cut-outs and logos stay, and where the picture is clear the item shows.
+Edit Clothing and Hair have Custom Texture to pick one already in Custom Logos, then Adjust Custom Texture and Remove Custom Texture. The
+picture sits on the item's texture layout, so at a seam it is cut and goes on elsewhere, and it goes on one leg or one shoe
+(on both where they share that layout). It belongs to the item in all its styles, is saved with the skater, and goes to other Community Edition players online (they need a
+build with this in it). Export Assets (below) writes the texture to paint
+over.
+
 **Export Assets.** In the launcher's sidebar: type an alias (`skateboard`,
-`cigarette`, `backpack` ...) or paste an item code, pick GLB or OBJ, and Export... asks where to save it. The game writes the item's
-model out of your own game data (its LOD 0 in the bind pose, in metres, y up) with the variant's texture: inside the `.glb`, or a
-`.mtl` and a `_diffuse.png` beside the `.obj`. The same from a command line: `skate 3.exe --hidden --export-asset ITEM glb|obj OUT`.
+`cigarette`, `backpack` ...) or paste an item code, pick GLB, OBJ or PNG, and Export... asks where to save it. The game writes the item's
+model out of your own game data (its LOD 0 in the bind pose, in metres, y up) with the variant's texture as a `_diffuse.png` beside it
+(the `.glb` holds it too; the `.obj` gets a `.mtl`). PNG writes just the texture. The game keeps an item's shine in its texture's alpha:
+that is taken out, so the picture is plain colour. Skate 1 hair and your own pack images keep theirs, which is their cut-out. The same
+from a command line: `skate 3.exe --hidden --export-asset ITEM glb|obj|png OUT`.
 
 **Installing.** In the launcher's Mods page: Import SCE (an `.sce`, a `.zip` of the same layout, or drop the pack's folder on
 the window), then tick it. At the next launch the launcher copies the enabled cosmetics mods into the `cosmetics` folder beside
@@ -682,12 +695,13 @@ Game Settings > Mods > Weather (`weather`, on by default). It draws only while t
 (or paused by Performance Mode) its entry in the Mods list is greyed out, reads Weather (Needs Graphics Overhaul), and nothing is
 drawn, heard or left drying. With the Weather mod off the overhaul stays as it is, with no weather.
 
-- **Weather** is Clear, Sunny, Cloudy, After Rain, Rain, Thunderstorm or Snow, and **Weather Intensity** goes from 1 to 10 (with After
+- **Weather** is Clear, Sunny, Cloudy, After Rain, Rain, Thunderstorm, Light Snow or Snow, and **Weather Intensity** goes from 1 to 10 (with After
   Rain picked that row is **Wetness** instead, 1 to 10, 3 by default).
   - Sunny is a bright clear day: a stronger sun with deeper shadows and a deeper blue sky (none at night).
   - Cloudy is clouds without anything falling: scattered white clouds with the sun mostly out when light, one grey deck that takes
     the sun away when heavy.
-  - Rain, Thunderstorm and Snow cloud the sky over and dim the sun.
+  - Rain, Thunderstorm, Light Snow and Snow cloud the sky over and dim the sun.
+  - Light Snow is snow falling, about half as thick as Snow, with none on the ground.
   - Snow falls and lies on the ground, ledges and roofs, and gets under thin things such as rails. The board's wheels leave tracks in it and your feet leave shoe prints when you walk, each where and when that foot lands (the same moment as its footstep sound). Heavy snow lies a few centimetres deep: the wheels and feet cut grooves into it. It never lies on the skater or the board.
   - Rain falls and leaves the ground wet, darker and shiny, with reflections of the world and the skater, and puddles with rain rings in them. Slopes are wet in patches, more so the steeper they are, and the wheels throw spray off wet ground, more the faster you go. Walking or running splashes too: each foot that lands throws drops round it and kicks a few back as it pushes off.
   - After Rain: the rain has gone and so have the clouds. The ground has dried, but puddles are left here and there on flat open ground,
@@ -698,7 +712,7 @@ drawn, heard or left drying. With the Weather mod off the overhaul stays as it i
   - A change made in the game builds up and clears over a few seconds (**Weather Fade**, below). It is the same in every world, it is only looks, and it never changes how the board rides. See research/modding/WEATHER.md.
   - The falling rain and snow, the lightning bolt and the thunder and rain sounds come from the Weather pack (`Weather.sce`, see "Weather pack" below). Without it the sky, the snow cover, the wet ground and the flashes still show, but nothing falls, no bolt is drawn and it is silent.
 - **Random Weather** (Off by default) picks another weather every few minutes, at a random intensity within 3 of Weather
-  Intensity: Clear 21 %, Cloudy 21 %, Sunny 20 %, Rain 15 %, After Rain 10 %, Thunderstorm 8 %, Snow 5 %. **Random Every** (2, 5, 10 or 20
+  Intensity: Clear 19 %, Cloudy 19 %, Sunny 19 %, Rain 15 %, After Rain 10 %, Thunderstorm 8 %, Light Snow 5 %, Snow 5 %. **Random Every** (2, 5, 10 or 20
   minutes) sets how often; each change comes after 0.6 to 1.4 times it. While it is on, Weather shows the weather now, and picking
   another one there keeps it until the next change. It carries on across map loads. Turning it off keeps the weather it is on.
 - **Weather Fade** (On by default): a change of the weather, picked or random, comes in and clears over some seconds. Off: the
@@ -849,6 +863,21 @@ spare low-poly tree (about 400 triangles, 34 fairy lights), `tools/christmas/mak
 `tools/christmas/convert_tree_glb.py` trims a downloaded glTF tree to what the game reads, for your own. The launcher
 refuses a pack without the tree, a model that is not a glTF binary or a card that is not a PNG, and warns when its placements place
 nothing.
+
+## HD textures (`hd_textures`)
+
+An HD texture pack is larger copies of Skate 3's own textures: the ground, walls, objects and the skater's clothes look sharper close up.
+Install the .sce in the launcher and keep it enabled; switch it off there and the game's own textures are back at the next launch.
+
+The pictures are locked to your game: each one opens only with the texture it stands for, read from your own Skate 3 files when a map
+loads. Without those files, or with a changed one, the game uses its own texture and carries on. The whole game's pack takes 7.2 GB of disk
+space and up to 0.9 GB more video memory than the plain game.
+
+    info.json, thumb.png
+    mod/*.s3hd                      one or more pack files (made with skate3_hd_textures and tools/hd_textures/upscale.py)
+
+At each launch the launcher puts the enabled packs into `gamedata\hd_textures` (a folder placed there by hand is left alone); a checkout's
+game takes `--hd-textures-dir DIR`. How packs are made and locked: research/modding/HD_TEXTURES.md.
 
 ## Custom Challenges
 
@@ -1007,6 +1036,21 @@ For whoever hosts one, a plugin (above): with `Tournaments.sce` installed and Ga
 Actions has "Start a Tournament" in your own online game, on a server with tournaments. Everyone else needs no mod: they join, play, comment
 and watch. The pack only shows it, the code is the game's (`research/ONLINE.md` "Tournaments").
 
+## Mirrored World (`mirrored-world`, MirroredWorld.sce)
+
+Every map as its mirror image: what was on the left is on the right and the signs read backwards, up stays up. Your skater, your board and
+your controls stay as they are: the same stance, the same flicks, your shirt and your board graphic the right way round. A plugin (above),
+off as it comes: with `MirroredWorld.sce` installed, switch it on at Game Settings > Mods > Mirrored World. When you close the menu the map
+loads again where you stand, mirrored; switched off, it loads again as normal. In a challenge or Party Play it waits until you leave.
+
+Everything in the world is mirrored with it: grinds, walls, spots, spawns, challenges, traffic, pedestrians, the sun and the lamps, the side a
+sound comes from, Skate 1, Skate 2, Skate It, custom maps and your park. Good to know:
+
+- Not in online games: joining one brings the normal world back, leaving it the mirrored one.
+- Runs in it are not saved on the PB Leaderboard, and PB ghosts stay away.
+- A demo or video recorded in it plays in it, with or without the pack. Export to Blender writes the normal world and a mirrored skater.
+- The Challenge Map's pictures are the normal ones. Everybody else is part of the world, so the other skaters are mirrored too.
+
 ## First Person Bhop (`first-person-bhop`, Bhop.sce)
 
 A fun mod, a plugin (above): with `Bhop.sce` installed, Game Settings > Mods > First Person Bhop. Switch it on and you leave your board and
@@ -1120,7 +1164,8 @@ version of the game drops them the next time it saves your skater.
 - Plugin mods: the ABI `modding/include/skate3/modding/plugin_abi.h`, the game's host `tools/deck_viewer/plugin_host.hpp` (and its hooks in
   main.cpp, `ModManager::add_pack_mod`), `launcher/backend/plugins.py` + `plugin_signing.py`, `tools/sign_plugin.py`, launcher
   `tests/test_plugins.py`, ctest `mods_builtin`, `research/modding/PLUGINS.md`. First Person Bhop: `plugins/bhop` (ctest `bhop_movement`),
-  `research/modding/FIRST_PERSON_BHOP.md`.
+  `research/modding/FIRST_PERSON_BHOP.md`. Mirrored World: `plugins/mirrored-world` (the switch), `tools/deck_viewer/mirror_world.hpp`
+  (how it works), `assets::mirror_model`, the renderer's `record_flip`, ctest `mirror_world`.
 - Custom cosmetics: `assets/include/skate3/assets/custom_cosmetics.hpp` (the game), `launcher/backend/cosmetics.py` (the
   launcher), ctest `custom_cosmetics`, launcher `tests/test_cosmetics.py`, `research/modding/CUSTOM_COSMETICS.md`. A new alias
   goes in both alias lists (a launcher test keeps them equal) and the table in the research note.

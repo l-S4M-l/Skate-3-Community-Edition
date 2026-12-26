@@ -66,8 +66,8 @@ int main() try {
     assets::set_local_cas_graphics_enabled(true);
 
     // MenuId and option numbers of assets/src/create_skater.cpp
-    constexpr int legs = 5, categories = 6, arm_adjust = 7, leg_adjust = 8, list = 11, main_menu = 15, body_mods = 17, custom_logos = 37, face = 41, hand = 42, adjust = 43;
-    constexpr int upper_row = 19, lower_row = 20, left_arm = 29, left_leg = 31, gender_row = 56, face_row = 133, hand_row = 134, first_face = 135, first_hand = 140;
+    constexpr int legs = 5, categories = 6, arm_adjust = 7, leg_adjust = 8, list = 11, main_menu = 15, body_mods = 17, custom_logos = 37, face = 42, hand = 43, adjust = 44;
+    constexpr int upper_row = 19, lower_row = 20, left_arm = 29, left_leg = 31, gender_row = 56, face_row = 136, hand_row = 137, first_face = 138, first_hand = 143;
     constexpr std::uint64_t head_camera = 0x379CADECE541E342ull, standing = 0xAD454A0ECD0E2EDFull;
     using Tattoo = Record::Tattoo;
     using Placement = std::array<float, 4>;

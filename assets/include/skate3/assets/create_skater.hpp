@@ -6,6 +6,7 @@
 // Attrib collections (db.big, AttribDb below); the thumbnails private/menu/cas/thumbs/ (tools/cas/cas_export.py).
 #include "skate3/assets/cosmetic_source.hpp"
 #include "skate3/assets/griptape.hpp"
+#include "skate3/assets/item_texture.hpp"
 #include "skate3/assets/menu_search.hpp"
 #include "skate3/assets/retail_screen.hpp"
 #include "skate3/assets/save_cac.hpp"
@@ -63,7 +64,10 @@ constexpr int glasses_colour_slot = 14, wrist_colour_slot = 15, truck_colour_slo
               grip_colour_slot = 24, grip_graphic_slot = 25,
               // ==== face hair ==== (HOST, user 2026-12-10: "the eyebrow and beard thing are meant to be seperate from the hair in color")
               // the beard's own colour (empty: the hair's, TU3): the game's beards and the new styles alike
-              beard_colour_slot = 26, colour_slot_count = 27;
+              beard_colour_slot = 26,
+              // ==== item textures ==== (HOST, item_texture.hpp) which items wear a picture of the player's (no colour: item_textures_text, an
+              // item's own whether it is worn or not)
+              item_texture_slot = 27, colour_slot_count = 28;
 // The u8 fields after ComponentType (CACPart +36..+68, CACPart::SetUp 0x82DDE1B8); 1 set, 0 clear, 0xFF missing.
 enum Flag : int { is_colourizable, is_default, is_default_wear_style, is_layered_type, is_logoable, is_necklace_removed, is_skinned,
                   is_tattoo_viewing_choice, is_used_in_game, flag_count };
@@ -423,7 +427,7 @@ struct CasSession {
     struct FeState {
         struct Menu { int current = 0, window = 0; std::vector<int> options; };
         std::vector<int> stack;                  // +5840 the menu stack
-        static constexpr std::size_t menu_count = 44;
+        static constexpr std::size_t menu_count = 45;
         std::array<Menu, menu_count> menus{};    // gCACMenu records plus the host's Custom Logos menu (and the host's others after it)
         int banner = 0;                          // +6012: 0 Merchandise, 1 Body Mods, 2 Edit Skater
         int part_filter = 0, extra_filter = 0;   // +6028 option filter, +6036 the Filters menu choice
@@ -485,6 +489,9 @@ public:
     std::string description;               // ID_ key
     std::vector<std::string> options;      // ID_ keys
     std::function<void(int)> chosen;       // the option, -1 when cancelled with B
+    // HOST: a row with a value ("#HUD: On"): left / right (A: right) step it and the popup stays up, as a settings row. The owner puts the
+    // rows to show now in `options` and answers true; false: a plain row.
+    std::function<bool(int row, int step)> change;
     // sPopupInfo::mIsCancellable (ctor 0x82D0B0B0 default 0; IsPopupCancelable 0x825AA1C8): false shows only "A Select" and B does nothing
     bool cancelable = false;
     void update(double seconds) override;
@@ -494,6 +501,7 @@ protected:
     std::optional<AptValue> native(std::string_view object, std::string_view method, std::span<const AptValue> args) override;
 private:
     bool armed_ = false, shown_ = false;
+    int row_ = 0; // the highlighted one (Game.OnMenuHilight)
     float nudged_ = 0.f; // where the bottom frame was put under a long list
 };
 
@@ -648,12 +656,23 @@ private:
     float grip_rotation_ = 0.f; // the skater's turn before the griptape menu turned them round
     void select_tattoo(int index);                    // ==== tattoos ==== (HOST) A in a tattoo list: on / off, several at once
     void local_graphics_changed();
+    // ==== item textures ==== (HOST, item_texture.hpp) a picture as an item's whole texture
+    int highlighted_or_worn() const; // on an item list (below 0: neither)
+    int texture_target() const;      // the item a picture dropped now goes on (below 0: none, it joins Custom Logos)
+    bool for_item_texture() const;   // Custom Logos was opened from an item's Custom Texture row
+    int texture_row() const;         // current_part_'s row: 133 Custom Texture, 134 Remove Custom Texture (with 135 Adjust before it), 0 none
+    void add_texture_rows(std::vector<int>& options) const;
+    void set_item_texture(int part, std::string_view picture); // empty: its own texture again
+    void open_texture_adjust(int part); // the item goes on, then its picture's Adjust Graphic screen
+    void adjust_item_texture(float turn, float size, float right, float up);
+    void texture_adjust_input(FeInput in); // A keeps it, B Change Graphic, Y Reset, X the whole item / placed
+    std::optional<ItemTexturePlacement> texture_edit_, texture_placed_; // while the sticks move it; what X took away
     void toggle_logo_scaling();
     void update_logo_footer();
     int tattoo_zone() const { return s_.fe.ink_zone ? s_.fe.ink_zone : s_.fe.tattoo_lower ? 2 : 1; } // ==== tattoos ==== the open tattoo screens' (Record::Tattoo::zone)
     cac::Record::Tattoo* tattoo_at(const std::string& path) const; // ==== tattoos ==== the record's other tattoo of that picture at the place picked (else null)
     void promote_tattoo(int zone);    // ==== tattoos ==== (HOST) an upper / lower zone without its own tattoo takes the last of its others
-    int adjust_zone(int menu) const;  // the zone slot an adjust screen (7 / 8 / 34 / 35 / 36) edits (43: the face / hand zone 5 / 6), -1 for other menus
+    int adjust_zone(int menu) const;  // the zone slot an adjust screen (7 / 8 / 34 / 35 / 36) edits (44: the face / hand zone 5 / 6), -1 for other menus
     void begin_tattoo(int zone, int location); // sub_825FE0E0 / sub_825FE280
     void show_location(int zone);     // the zone's camera / body for its location (0x83044528.. / 0x830445C8..)
     void show_location(int zone, int location);
@@ -715,6 +734,8 @@ private:
     std::size_t imported_logo_count_ = 0;
     double import_popup_delay_ = 0.0;
     std::string last_imported_logo_;
+    int textured_part_ = -1;    // ==== item textures ==== (HOST) the item the picture just dropped went on
+    int logo_buttons_placing_ = 0; // ==== item textures ==== (HOST) the strip shown is their adjust screen's (1 placed, 2 over the whole item)
     std::string imported_tattoo_; // ==== tattoos ==== (HOST) the picture just dropped in the tattoo screens (its local-png reference)
 };
 

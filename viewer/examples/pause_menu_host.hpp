@@ -1101,17 +1101,21 @@ public:
             if(!park_popup_){if(chosen)chosen(default_option);return;}
             park_popup_->title_id=title;park_popup_->description_id=description;park_popup_->options=options;park_popup_->default_option=default_option;
             park_popup_->cancelable=wait.cancelable;
-            park_popup_->chosen=[this,chosen](int i){park_popup_elapsed_=nullptr;if(chosen)deferred_.push_back([chosen,i]{chosen(i);});};
-            park_popup_->cancelled=[this,cancelled=wait.cancelled]{park_popup_elapsed_=nullptr;if(cancelled)deferred_.push_back(cancelled);};
+            // Asked in play (no screen up): play goes on after it, no pause menu (TU3: a popup over the world pops back to the world).
+            const bool from_play=pause_fe->closed()||(park_popup_from_play_&&pause_fe->current_screen()==park_popup_.get()); // (or in such a one's place)
+            park_popup_from_play_=from_play;
+            park_popup_->chosen=[this,chosen,from_play](int i){if(from_play)pause_fe->pop_to_world();park_popup_elapsed_=nullptr;if(chosen)deferred_.push_back([chosen,i]{chosen(i);});};
+            park_popup_->cancelled=[this,cancelled=wait.cancelled,from_play]{if(from_play)pause_fe->pop_to_world();park_popup_elapsed_=nullptr;if(cancelled)deferred_.push_back(cancelled);};
             park_popup_wait_ms_=wait.after_ms;park_popup_elapsed_=wait.elapsed;
             // ==== skate.Park editor ==== over the TU3 editor (FE state 53 / 55, or its quick menu) the popup is an overlay: the
             // editor's movie stays under it and is the current screen again after the choice, with no pause menu in between (TU3:
-            // StateManagerFrontEnd's popup list over the state, E+52 / S+52 = 1 until the callback). Elsewhere (Save Park, My Parks)
-            // it replaces the screen as before. ==== Party Play ==== over the crossbar (a "#Party Play" row's confirmation) it is TU3's
-            // popup over the crossbar state: the crossbar stays drawn under it and is current again after the choice.
+            // StateManagerFrontEnd's popup list over the state, E+52 / S+52 = 1 until the callback). So it is over every other screen (My
+            // Replays, My Parks, a settings page): replaced by the popup, one stayed open without the pad and held the game (2026-12-24).
+            // ==== Party Play ==== over the crossbar (a "#Party Play" row's confirmation) it is TU3's popup over the crossbar state: the
+            // crossbar stays drawn under it and is current again after the choice.
             if(pause_fe->in_crossbar()&&pause_fe->push_crossbar_popup("ParkPopup")){}
             else if(over_map&&pause_fe->push_map_popup("ParkPopup")){} // ==== challenge proposals ==== (false unless the map is the current state)
-            else if(!((park_editor_on_top()||park_editor_under_overlay())&&pause_fe->push_overlay("ParkPopup")))pause_fe->open_screen("ParkPopup");
+            else if(!pause_fe->push_overlay("ParkPopup"))pause_fe->open_screen("ParkPopup"); // (no screen up: from play)
             std::cout<<"PARK_POPUP "<<description<<(wait.cancelable?" (B cancels)":"")<<'\n';
         });
     }
@@ -2276,6 +2280,7 @@ public:
         if(loading_outro)return "loading screen / fade";                                                   // G1 ScreenHider fade, G7 LoadScreenManager
         if(pause_fe->active())return "an FE screen is up (Start hub, popup or pushed state)";              // G8 popups, G9 active state / hub screenState != 0
         if(freeskate_options&&freeskate_options->is_open())return "free skate options screen";            // G9
+        if(party_start_active()&&!demo_playing_)return "Party Play's ready screen (FE state 32)";          // G9 (the editor's A answered it, unseen); a watched demo's takes no A
         // TU3's pre-handler refuses it in an online session (MP type 22) and the port's online crossbar has the Replay Editor row off
         // (crossbar_menu.cpp online_row_enabled: the game goes on under the pause menu there); HOST (user, 2026-11-30: "player can open
         // replay editor while in a challenge"): Back is refused in an online round. HOST (user, 2026-12-11, "online freeplay"): with
@@ -2798,7 +2803,7 @@ public:
     }
     std::string crossbar_rows_logged_;
     bool crossbar_tables_logged_=false;
-    void update_for_test(double seconds){update_custom_fonts();update_hud_style();update_hud_edge();pause_fe->update(seconds);update_name_box_preview(seconds);}
+    void update_for_test(double seconds){run_deferred();update_custom_fonts();update_hud_style();update_hud_edge();pause_fe->update(seconds);update_name_box_preview(seconds);}
     // test hook (mods_check): one frame of the now-playing card alone, as render() draws it (==== Movable HUD ==== its place)
     void now_playing_frame_for_test(double seconds,std::vector<render::UiVertex>& v,std::vector<render::UiBatch>& b){
         if(chyron){chyron->update(seconds);chyron->render(v,b);}}
@@ -2929,7 +2934,7 @@ public:
         if(update_hud_style())upload(viewer); // ==== HUD Style ==== another game's HUD (its textures into the UI table)
         if(update_hud_edge())upload(viewer); // ==== 16:9 HUD Area ==== switched: the HUD screens built again
         update_mod_icons(viewer); // ==== mods list ==== the entries' icons (uploads when new ones were made)
-        if(!deferred_.empty()){auto run=std::move(deferred_);deferred_.clear();for(auto& f:run)f();}
+        run_deferred();
         if(party_setup_)for(const auto& line:std::exchange(party_setup_->events,{}))std::cout<<"PARTY_PLAY "<<line<<'\n'; // ==== Party Play setup ====
         if(park_popup_elapsed_&&park_popup_&&pause_fe->current_screen()==park_popup_.get()){ // PopupWait::elapsed (the owner closes it)
             park_popup_wait_ms_-=dt*1000.0;
@@ -3529,6 +3534,9 @@ private:
             const auto* histogram=english.find("data/fe/languages/english/LANGUAGE_English_HISTOGRAM.BIN");
             if(global&&histogram){dlc_strings.push_back(std::make_shared<assets::AptLocalization>(assets::AptLocalization::parse(english.read(*global),english.read(*histogram))));
                 std::cout<<"SKATE1 English strings from "<<english.path().string()<<" (last fallback)\n";}
+            // ==== walk-in doors ==== the prompts and questions of its walk-in teleporters (ID_TELEPORTER_...) are in its in-game file
+            if(const auto* in_game=english.find("data/fe/languages/english/LANGUAGE_English_InGame.BIN");in_game&&histogram)
+                dlc_strings.push_back(std::make_shared<assets::AptLocalization>(assets::AptLocalization::parse(english.read(*in_game),english.read(*histogram))));
         }catch(const std::exception& e){std::cerr<<"Skate 1 strings unavailable: "<<e.what()<<'\n';}
         for(std::size_t k=dlc_strings.size();k-->1;)dlc_strings[k-1]->set_fallback(dlc_strings[k]);
         if(!dlc_strings.empty())localization->set_fallback(dlc_strings.front());
@@ -6154,7 +6162,9 @@ private:
     bool catalog_is_park_=false;                          // the dropper catalogue holds the park worlds' (terrain + DMO) items
     bool lt_down=false,rt_down=false;                     // the triggers as the editor last saw them (LT 10 / 54, RT 7 / 51)
     std::vector<std::function<void()>> deferred_;         // run at the next frame (a popup chained from another popup's choice)
+    void run_deferred(){if(deferred_.empty())return;auto run=std::move(deferred_);deferred_.clear();for(auto& f:run)f();}
     int park_popups_queued_=0;                            // show_park_popup calls whose popup has not opened yet (open_object_dropper waits)
+    bool park_popup_from_play_=false;                     // the popup up was asked in play: its close goes back to play
     double park_popup_wait_ms_=-1.0;                      // PopupWait::after_ms left while the popup is shown
     std::function<void()> park_popup_elapsed_;            // PopupWait::elapsed (cleared when the popup is chosen / cancelled)
     std::unique_ptr<assets::ImportSkaterScreen> import_skater_;

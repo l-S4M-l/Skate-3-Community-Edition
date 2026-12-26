@@ -12017,6 +12017,31 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         image_barrier(cb, colour_image, VK_IMAGE_ASPECT_COLOR_BIT, transfer, VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                       colour, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     }
+    // ==== mirrored world ==== colour_image flipped left to right in place, through blur_images[0].
+    void record_flip(VkCommandBuffer cb) {
+        const auto colour = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, transfer = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+        const auto aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+        const auto rw = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+        const auto source = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        const auto w = static_cast<std::int32_t>(render_size.width), h = static_cast<std::int32_t>(render_size.height);
+        image_barrier(cb, colour_image, aspect, colour, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                      transfer, VK_ACCESS_2_TRANSFER_READ_BIT, source);
+        image_barrier(cb, blur_images[0], aspect, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
+                      VK_IMAGE_LAYOUT_UNDEFINED, transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT, target);
+        VkImageBlit flip{};
+        flip.srcSubresource = flip.dstSubresource = {aspect, 0, 0, 1};
+        flip.srcOffsets[0] = {w, 0, 0};
+        flip.srcOffsets[1] = {0, h, 1};
+        flip.dstOffsets[1] = {w, h, 1};
+        vkCmdBlitImage(cb, colour_image, source, blur_images[0], target, 1, &flip, VK_FILTER_NEAREST);
+        image_barrier(cb, blur_images[0], aspect, transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT, target, transfer, VK_ACCESS_2_TRANSFER_READ_BIT, source);
+        image_barrier(cb, colour_image, aspect, transfer, VK_ACCESS_2_TRANSFER_READ_BIT, source, transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT, target);
+        VkImageCopy back{};
+        back.srcSubresource = back.dstSubresource = {aspect, 0, 0, 1};
+        back.extent = {render_size.width, render_size.height, 1};
+        vkCmdCopyImage(cb, blur_images[0], source, colour_image, target, 1, &back);
+        image_barrier(cb, colour_image, aspect, transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT, target, colour, rw, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    }
     void record_animated_decals(VkCommandBuffer cb) {
         std::vector<AnimatedDecal*> updates;
         VkDeviceSize bytes = 0;
@@ -14194,6 +14219,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         checkpoint(21); // (the post effects' own marks, numbered after 20: GPU_PASSES orders the marks by time)
         if (paint_bloom) record_paint_bloom(cb);
         if (!offscreen) record_video_screen(cb); // ==== video screen ==== after the post effects, before the lens / replay looks and the UI
+        if (p.mirrored) record_flip(cb); // ==== mirrored world ==== all of the world and the skater; what follows is over the picture
         checkpoint(22);
         if (p.lens.enabled && fisheye_pipeline && fisheye_scene_written && !vignette_textures.empty()) {
             // TU3's fisheye final pass (PostFX sub_827EE180, postfx_basictex_fisheyePS): the scene is copied and drawn back warped
@@ -14293,6 +14319,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         }
         if (hdr_swapped && !bone_pipeline && ui_set && !p.bones.empty()) bone_pipeline = make_bone_pipeline(hdr_format); // ==== hdr ==== (once)
         if (!p.bones.empty() && !p.bone_indices.empty() && bone_pipeline && ui_set && p.bone_texture + 1ull < ui_textures.size()) { // ==== Hall of Meat ====
+            if (p.mirrored) record_flip(cb); // ==== mirrored world ==== the bones go over the world as drawn, turned with it below
             Buffer& bb = bone_buffers[frame];
             const VkDeviceSize vertex_bytes = p.bones.size_bytes(), need = vertex_bytes + p.bone_indices.size_bytes();
             if (bb.size < need) {
@@ -14346,6 +14373,7 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
             vkCmdBindIndexBuffer(cb, bb.buffer, vertex_bytes, VK_INDEX_TYPE_UINT32);
             vkCmdDrawIndexed(cb, static_cast<std::uint32_t>(p.bone_indices.size()), 1, 0, 0, 0);
             vkCmdEndRendering(cb);
+            if (p.mirrored) record_flip(cb);
         }
         if (fe_blur_on) {
             // Retail sub_827D3740: copy the scene, hBlur into [1], vBlur back into the scene target,

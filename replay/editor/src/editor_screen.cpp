@@ -266,6 +266,7 @@ void EditorScreen::movie_state(int state) { if (ready()) set_state(state); else 
 // ---------------------------------------------------------------- backend
 void EditorScreen::set_mode(int m) { // SetCurrentEditorMode 0x82508930
     const int old = mode_;
+    if ((old == kPlay) != (m == kPlay)) play_sound("FE sound 0x966C1795"); // editor_transport: into and out of Play
     if (old == kMoveStartEnd) {} // posts ReturnToDefault (0x455ED8BA) to the time controller
     if (old == kInstantReplay) show_markers_ = true;
     if ((old >= kEditOrbitCam && old <= kEditFreeCam) || old == kEditSloMo) {
@@ -279,7 +280,7 @@ void EditorScreen::set_mode(int m) { // SetCurrentEditorMode 0x82508930
     mode_ = m;
     if (m == kPlay) { // a play from the end head rewinds to the start head (SetupScrub)
         const auto frame = [&](double p) { return static_cast<int>(p * take_.length * 30.0 + 0.0005); };
-        if (frame(take_.param) >= frame(take_.end_head)) take_.param = take_.start_head;
+        if (frame(take_.param) >= frame(take_.end_head)) { take_.param = take_.start_head; play_sound("FE sound 0x2278DF32"); } // editor_beginning
     } else if (m == kInstantReplay) {
         show_markers_ = false;
     } else if (m == kEditSimpleEffects) {
@@ -912,7 +913,8 @@ void EditorScreen::return_to_timeline() { // 0x82615648 (INFERRED: the mode the 
 }
 void EditorScreen::show_hide_ui(bool shown) { ui_visible_ = shown; movie_state(shown ? kShowEditor : kHideEditor); } // 0x82615560
 void EditorScreen::show_cursor(bool shown) { movie_state(shown ? kShowCursor : kHideCursor); }                      // 0x826155E8
-void EditorScreen::open_popup(std::vector<std::string> options, std::string description, std::function<void(int)> chosen, bool cancelable) {
+void EditorScreen::open_popup(std::vector<std::string> options, std::string description, std::function<void(int)> chosen, bool cancelable,
+                              std::function<bool(int row, int step)> change) {
     trigger_v_ = start_v_ = end_v_ = 0.f; // a popup zeroes every velocity (OnUpdate 82610F18)
     cursor_v_ = 0.0;
     cam_a_ = cam_b_ = cam_c_ = cam_height_ = free_d_ = free_e_ = free_f_ = free_g_ = zoom_delta_ = 0.f;
@@ -921,15 +923,17 @@ void EditorScreen::open_popup(std::vector<std::string> options, std::string desc
     popup_screen->options = std::move(options);
     popup_screen->cancelable = cancelable;
     popup_screen->chosen = std::move(chosen);
+    popup_screen->change = std::move(change);
     popup_screen->open();
 }
 void EditorScreen::show_marker_limit() { // 0x82613598
+    play_sound("FE sound 0x2F2CAED4"); // core_error
     open_popup({"ID_COMMON_OK"}, "ID_REPLAY_EDITOR_NO_MORE_MARKERS", nullptr, false);
 }
 void EditorScreen::open_help() { // 0x82613ED8: FE state 13 (replay_help)
     trigger_v_ = 0.f;
     cursor_v_ = 0.0;
-    if (help_screen) help_screen->open();
+    if (help_screen) { play_sound("FE sound 0xD713694E"); help_screen->open(); } // editor_help
 }
 void EditorScreen::enable_camera(CameraType type, bool advanced, bool overwrite, bool edit) {
     auto& camera = take_.camera;
@@ -1004,14 +1008,15 @@ void EditorScreen::key(int k) { // ReceiveInput 0x826127B8
         if (k == 4 || k == 5 || k == 8 || k == 9) return;
         if (k == 6) { return_to_timeline(); return; }                     // RB: pause
         if (k == 7 || k == 10) { return_to_timeline(); timeline_key(k); return; }
-        show_hide_ui(!ui_visible_); refresh_cursor(); return;             // L3 (and the rest of 3..11): show / hide
+        play_sound("FE sound 0xF61571A2"); show_hide_ui(!ui_visible_); refresh_cursor(); return; // L3 (and the rest of 3..11): show / hide (editor_l3_button, only while it plays)
     case kMoveStartEnd:
         if (k == 53) { set_mode(kEditTimeline); movie_state(kShowToggle); show_cursor(true); place_heads(); } // LB released (HOST: the bar shrinks to the trim)
         return;
     case kInstantReplay: case kEditTimeline: timeline_key(k); return;
     case kEditOrbitCam: case kEditTripodCam: case kEditGameCam: case kEditFreeCam: case kEditSloMo:
-        if (k == 0 && mode_ != kEditSloMo) { open_help(); return; }
+        if (k == 0 && mode_ != kEditSloMo) { play_sound("FE sound 0xEA167A71"); open_help(); return; } // core_a_button, then the help's
         if (k == 2) { // A: commit the camera for the clip
+            play_sound("FE sound 0x4D7CCC1F"); // editor_edit_commit
             if (mode_ != kEditTimeline) { set_mode(kEditTimeline); movie_state(kShowToggle); }
             camera_edit_active_ = false;
             movie_state(kMainEditMode);
@@ -1049,13 +1054,19 @@ void EditorScreen::timeline_key(int k) { // ProcessEditTimeLineInput 0x82612C28 
     case 6: end_orbit(); if (mode_ != kPlay) set_mode(kPlay); movie_state(kStartPlaybackReplay); return; // RB: play
     default: break;
     }
-    if (mode_ == kInstantReplay) { // INFERRED (0x82613988): A leaves the instant replay for the edit timeline
+    if (mode_ == kInstantReplay) { // 0x82613988: A leaves the instant replay for the edit timeline
         if (k == 2) {
             end_orbit();
             instant_ = false;
             set_mode(kEditTimeline);
             movie_state(kMainEditMode);
+            play_sound("FE sound 0xDFFAA0FE"); // editor_a_button
             marker_ = -1;
+            refresh_cursor();
+        } else if (k == 18 || k == 19) { // D-pad left / right, on the press: the key jumps (no markers yet, so the clip's start / end)
+            end_orbit();
+            play_sound(k == 18 ? "FE sound 0xD7C5D294" : "FE sound 0x6845CADE"); // editor_left_marker / editor_right_marker
+            jump_key(k == 18 ? -1 : 1);
             refresh_cursor();
         }
         return;
@@ -1083,11 +1094,14 @@ void EditorScreen::timeline_key(int k) { // ProcessEditTimeLineInput 0x82612C28 
     }
     case 4: // Y (Skate.Create): the next channel tab, 0..6 wrapping (sub_82507FC8 makes its ICE channel current), SetState 23
         if (!skate_create) return;
+        play_sound("FE sound 0xC23E714F"); // core_y_button
         tab_ = tab_ == 6 ? 0 : tab_ + 1;
         movie_state(23); // kUpdateMode: mModeText = GetModeText() (OnUpdate's RefreshCursor follows on the next tick)
         return;
     case 9: show_cursor(false); set_mode(kMoveStartEnd); place_heads(); play_sound("FE sound 0xD7C5D294"); return; // LB: move the start / end heads (editor_left_marker; HOST: the bar shows the whole take meanwhile)
-    case 32: if (over_marker() != 0) { // D-pad up released: delete the clip / key marker
+    case 32: // D-pad up released: delete the clip / key marker (0x82613650)
+        play_sound(over_marker() != 0 ? "FE sound 0xEF922B96" : "FE sound 0x2F2CAED4"); // editor_up_marker / core_error
+        if (over_marker() != 0) {
             const bool clip = over_marker() == 1;
             open_popup({"ID_COMMON_NO", "ID_COMMON_YES"}, clip ? "ID_REPLAY_EDITOR_DELETE_CLIP_DESC" : "ID_REPLAY_EDITOR_DELETE_KEY_DESC",
                        [this](int option) { if (option == 1) { delete_marker(); refresh_cursor(); } }, false);
@@ -1128,21 +1142,23 @@ void EditorScreen::timeline_key(int k) { // ProcessEditTimeLineInput 0x82612C28 
 }
 void EditorScreen::effects_key(int k) { // 0x82612038 (stock)
     switch (k) {
-    case 0: open_help(); return;
-    case 2: if (selected_row() != 7 && selected_row() != 8) check_camera_overwrite(); return;
+    case 0: play_sound("FE sound 0xEA167A71"); open_help(); return; // core_a_button, then the help's
+    case 2: if (selected_row() != 7 && selected_row() != 8) { play_sound("FE sound 0xEA167A71"); check_camera_overwrite(); } return; // core_a_button
     case 3:
         apply_simple_effects();
         if (mode_ != kEditTimeline) { movie_state(kShowToggle); set_mode(kEditTimeline); camera_edit_active_ = false; }
         movie_state(kMainEditMode);
+        play_sound("FE sound 0x4CC8B818"); // core_b_button
         refresh_cursor();
         return;
-    case 12: if (--edit_index_ < 0) edit_index_ = 8; movie_state(kRefreshEffectsMenu); return; // 0x8250AA78
-    case 13: if (++edit_index_ >= 9) edit_index_ = 0; movie_state(kRefreshEffectsMenu); return; // 0x8250A9C8
+    case 12: if (--edit_index_ < 0) edit_index_ = 8; movie_state(kRefreshEffectsMenu); play_sound("FE sound 0xFE21DBE9"); return; // 0x8250AA78, core_nav_up
+    case 13: if (++edit_index_ >= 9) edit_index_ = 0; movie_state(kRefreshEffectsMenu); play_sound("FE sound 0x64259AC2"); return; // 0x8250A9C8, core_nav_down
     case 14: case 15: { // 0x8250ADF8 / 0x8250AB28: Speed -+10 (10..100), Shake cycles Off / Low / Medium / High
         const int d = k == 15 ? 1 : -1;
         if (selected_row() == 7) speed_ = std::clamp(speed_ + 10 * d, 10, 100);
         else if (selected_row() == 8) shake_ = (shake_ + d + 4) % 4;
         else return;
+        play_sound(d > 0 ? "FE sound 0x1C45EA28" : "FE sound 0xB4997B49"); // core_nav_right / core_nav_left
         movie_state(kUpdateEffectValues);
         return;
     }
@@ -1161,20 +1177,22 @@ void EditorScreen::effects_key_create(int k) { // 0x82612328 (Skate.Create)
         return std::clamp(s, 0, 250);
     };
     switch (k) {
-    case 0: open_help(); return;
+    case 0: play_sound("FE sound 0xEA167A71"); open_help(); return; // core_a_button, then the help's
     case 2: // A: a camera row asks about the overwrite; Speed / Shake / colour rows apply (a soft key first when the clip has some)
         if (over_marker() == 1) return;
+        play_sound("FE sound 0xEA167A71"); // core_a_button
         if (selected_row() > 6) { apply_channel(any_soft_markers_in_clip()); to_timeline(); }
         else check_camera_overwrite(); // 0x82614430
         return;
-    case 3: to_timeline(); return; // B: back without applying
+    case 3: to_timeline(); play_sound("FE sound 0x4CC8B818"); return; // B: back without applying (core_b_button)
     case 5: { // X "Create Key": Speed and the colour rows (not Shake) apply with a new soft key
         const int row = selected_row();
-        if (row != 8 && row > 6) { apply_channel(true); to_timeline(); }
+        if (row != 8 && row > 6) { play_sound("FE sound 0x55E36C95"); apply_channel(true); to_timeline(); } // core_x_button
         return;
     }
     case 12: case 13: { // Up / Down: the tint row on the Tint tab (SetState 24 kRefreshTint), else the row (SetState 5)
         const int d = k == 13 ? 1 : -1;
+        play_sound(d > 0 ? "FE sound 0x64259AC2" : "FE sound 0xFE21DBE9"); // core_nav_down / core_nav_up
         if (tab_ == 6) {
             tint_row_ += d;
             if (tint_row_ < 0) tint_row_ = 3;
@@ -1191,6 +1209,7 @@ void EditorScreen::effects_key_create(int k) { // 0x82612328 (Skate.Create)
     }
     case 14: case 15: { // Left / Right: 0x8250ADF8 / 0x8250AB28, then SetState 6 (kUpdateEffectValues) either way
         const int d = k == 15 ? 1 : -1;
+        if (tab_ != 0) play_sound(d > 0 ? "FE sound 0x1C45EA28" : "FE sound 0xB4997B49"); // core_nav_right / core_nav_left (the Camera tab has no value)
         switch (tab_) {
         case 1: speed_ = d > 0 ? std::min(speed_ + 10, 100) : std::max(speed_ - 10, 10); break;
         case 2: shake_ += d; if (shake_ >= 4) shake_ = 0; if (shake_ < 0) shake_ = 3; break;
@@ -1259,29 +1278,41 @@ void EditorScreen::replay_list_popup(int page) { // HOST: Load Replay (EditorMod
         if (picked < shown) {
             const int index = first + picked;
             events.push_back("ReplayEditor: Load Replay " + std::to_string(index));
-            const std::string problem = model_.load_replay ? model_.load_replay(index) : std::string();
-            if (!problem.empty()) open_popup({"ID_COMMON_OK"}, "#" + problem, nullptr, false);
+            const auto load = [this, index](bool go) { return model_.load_replay ? model_.load_replay(index, go) : std::string(); };
+            const auto say = [this](const std::string& problem) { if (!problem.empty()) open_popup({"ID_COMMON_OK"}, "#" + problem, nullptr, false); };
+            const std::string answer = load(false);
+            if (answer.starts_with('?'))
+                open_popup({"ID_COMMON_NO", "ID_COMMON_YES"}, "#" + answer.substr(1), [load, say](int yes) { if (yes == 1) say(load(true)); }, true);
+            else say(answer);
         } else if (pages > 1) replay_list_popup(page + 1);
     }, true);
 }
-void EditorScreen::controller_popup() { // HOST: the controller cam (EditorModel::controller_cam / set_controller_cam)
-    const int now = model_.controller_cam ? model_.controller_cam() : 0;
-    static constexpr const char* kNames[3]{"Off", "Xbox", "PlayStation"};
-    std::vector<std::string> options;
-    for (int i = 0; i < 3; ++i) options.push_back(std::string("#") + kNames[i] + (i == now ? "  (on)" : ""));
-    open_popup(std::move(options), "#Controller Cam", [this](int picked) {
-        if (picked < 0 || picked > 2 || !model_.set_controller_cam) return;
-        events.push_back(std::string("ReplayEditor: Controller ") + kNames[picked]);
-        const std::string line = model_.set_controller_cam(picked);
-        if (!line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
-    }, true);
-}
-void EditorScreen::on_off_popup(const std::string& name, bool now, std::function<void(bool)> set) { // HOST: HUD / Other Fisheye / Fisheye Border
-    open_popup({std::string("#Off") + (now ? "" : "  (current)"), std::string("#On") + (now ? "  (current)" : "")}, "#" + name, [this, name, set](int picked) {
-        if (picked < 0 || picked > 1 || !set) return;
-        events.push_back("ReplayEditor: " + name + (picked ? " On" : " Off"));
-        set(picked == 1);
-    }, true);
+// HOST: the menu's rows with a value, stepped in place (user 2026-12-24: "make this shi just go left and right to toggle on and off i dont need no
+// submenu"; before, A opened a popup for each)
+std::vector<std::pair<std::string, std::function<void(int step)>>> EditorScreen::value_rows() {
+    std::vector<std::pair<std::string, std::function<void(int)>>> rows;
+    if (model_.controller_cam && model_.set_controller_cam) { // the controller cam
+        static constexpr const char* kNames[3]{"Off", "Xbox", "PlayStation"};
+        const int now = std::clamp(model_.controller_cam(), 0, 2);
+        rows.emplace_back(std::string("#Controller: ") + kNames[now], [this, now](int step) {
+            const int next = (now + step + 3) % 3;
+            events.push_back(std::string("ReplayEditor: Controller ") + kNames[next]);
+            const std::string line = model_.set_controller_cam(next);
+            if (!line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
+        });
+    }
+    const auto on_off = [&](const char* name, const std::function<bool()>& now, const std::function<void(bool)>& set) {
+        if (!now || !set) return;
+        rows.emplace_back(std::string("#") + name + (now() ? ": On" : ": Off"), [this, name, on = !now(), set](int) {
+            events.push_back(std::string("ReplayEditor: ") + name + (on ? " On" : " Off"));
+            set(on);
+        });
+    };
+    on_off("HUD", model_.hud, model_.set_hud);
+    on_off("Other Fisheye", model_.other_fisheye, model_.set_other_fisheye);
+    if (!model_.other_fisheye || model_.other_fisheye()) // (only the CE fisheye has a border)
+        on_off("Fisheye Border", model_.fisheye_border, model_.set_fisheye_border);
+    return rows;
 }
 // ==== quick export ==== (HOST) Quick Export: the clip as RB plays it, from the trim's start to its end, one video frame a step.
 double EditorScreen::speed_at(double param) const { return std::clamp(take_.time.value(param).scale * 0.01f, 0.01f, 1.f); }
@@ -1371,37 +1402,32 @@ void EditorScreen::editor_menu() { // 0x82614F38 (title ID_REPLAYEDITOR_TITLE, d
     if (model_.demo_list && model_.load_demo) host.emplace_back("#Load Demo", [this] { if (model_.open_demo_folder) model_.open_demo_folder(-1); demo_list_popup(0); });
     if (model_.validate) host.emplace_back("#Validate", [this] { events.push_back("ReplayEditor: Validate"); model_.validate(); });
     if (model_.view_inputs) host.emplace_back("#View Inputs", [this] { events.push_back("ReplayEditor: View Inputs"); model_.view_inputs(); });
-    if (model_.controller_cam && model_.set_controller_cam) {
-        static constexpr const char* kNames[3]{"Off", "Xbox", "PlayStation"};
-        const int now = std::clamp(model_.controller_cam(), 0, 2);
-        host.emplace_back(std::string("#Controller: ") + kNames[now], [this] { controller_popup(); });
-    }
-    if (model_.hud && model_.set_hud) host.emplace_back(std::string("#HUD: ") + (model_.hud() ? "On" : "Off"), [this] { on_off_popup("HUD", model_.hud(), model_.set_hud); });
-    if (model_.other_fisheye && model_.set_other_fisheye)
-        host.emplace_back(std::string("#Other Fisheye: ") + (model_.other_fisheye() ? "On" : "Off"),
-                          [this] { on_off_popup("Other Fisheye", model_.other_fisheye(), model_.set_other_fisheye); });
-    if (model_.fisheye_border && model_.set_fisheye_border && (!model_.other_fisheye || model_.other_fisheye())) // (only the CE fisheye has one)
-        host.emplace_back(std::string("#Fisheye Border: ") + (model_.fisheye_border() ? "On" : "Off"),
-                          [this] { on_off_popup("Fisheye Border", model_.fisheye_border(), model_.set_fisheye_border); });
-    const int shift = static_cast<int>(host.size());
-    if (!skate_create && host.empty()) { quit_popup(); return; }
-    if (!skate_create) {
-        std::vector<std::string> rows;
-        for (const auto& h : host) rows.push_back(h.first);
-        rows.push_back("#Exit");
-        open_popup(std::move(rows), "#", [this, host, shift](int option) {
-            if (option >= 0 && option < shift) host[static_cast<std::size_t>(option)].second();
-            else if (option == shift) quit_popup();
-        }, true);
-        return;
-    }
-    std::vector<std::string> options{"ID_REPLAY_EDITOR_REPLAY_MODE", "ID_REPLAY_EDITOR_RESET_TIMELINE_CURRENT_CHANNEL", "ID_REPLAY_EDITOR_RESET_TIMELINE"};
-    for (int i = shift; i-- > 0;) options.insert(options.begin(), host[static_cast<std::size_t>(i)].first);
-    open_popup(std::move(options), "#", [this, shift, host](int picked) {
-        if (picked >= 0 && picked < shift) { host[static_cast<std::size_t>(picked)].second(); return; }
-        const int option = picked < 0 ? picked : picked - shift;
-        switch (option) {
-        case 0: // 4: the Replay Mode popup (callback 0x82615728: each pick flips its flag and posts it to the renderer)
+    const int first = static_cast<int>(host.size()); // the rows with a value start here; the game's own are the last ones
+    std::vector<std::string> options, own{"#Exit"};
+    if (skate_create) own = {"ID_REPLAY_EDITOR_REPLAY_MODE", "ID_REPLAY_EDITOR_RESET_TIMELINE_CURRENT_CHANNEL", "ID_REPLAY_EDITOR_RESET_TIMELINE"};
+    for (const auto& h : host) options.push_back(h.first);
+    for (const auto& v : value_rows()) options.push_back(v.first);
+    if (!skate_create && options.empty()) { quit_popup(); return; }
+    options.insert(options.end(), own.begin(), own.end());
+    const auto change = [this, first, own](int row, int step) {
+        const auto rows = value_rows();
+        if (row < first || row - first >= static_cast<int>(rows.size())) return false;
+        rows[static_cast<std::size_t>(row - first)].second(step);
+        if (!popup_screen->change) return true; // it could not be done: its message is up in the menu's place
+        auto& shown = popup_screen->options;
+        shown.resize(static_cast<std::size_t>(first));
+        for (const auto& v : value_rows()) shown.push_back(v.first); // (Other Fisheye brings the Fisheye Border row)
+        shown.insert(shown.end(), own.begin(), own.end());
+        return true;
+    };
+    const int total = static_cast<int>(options.size());
+    open_popup(std::move(options), "#", [this, first, host, total](int picked) {
+        if (picked < 0) return; // cancelled: +168 = -1, nothing else
+        if (picked < first) { host[static_cast<std::size_t>(picked)].second(); return; }
+        const int from_end = (popup_screen ? static_cast<int>(popup_screen->options.size()) : total) - picked;
+        if (!skate_create) { if (from_end == 1) quit_popup(); return; }
+        switch (from_end) {
+        case 3: // 4: the Replay Mode popup (callback 0x82615728: each pick flips its flag and posts it to the renderer)
             open_popup({"ID_REPLAY_EDITOR_REPLAY_MODE_GREENSCREEN", "ID_REPLAY_EDITOR_REPLAY_MODE_PLAYER_VISIBLE", "ID_REPLAY_EDITOR_REPLAY_MODE_SKATERS_VISIBLE"},
                        "ID_REPLAY_EDITOR_REPLAY_MODE", [this](int pick) {
                 if (pick < 0 || pick > 2) return;
@@ -1411,8 +1437,8 @@ void EditorScreen::editor_menu() { // 0x82614F38 (title ID_REPLAYEDITOR_TITLE, d
                 events.push_back(std::string("ReplayEditor: Replay Mode ") + kNames[pick] + (flag ? " on" : " off"));
             }, true);
             return;
-        case 1: case 2: { // 5 / 6: confirm, No reopens the menu (0x82615F40 / 0x82615FA0), Yes resets (0x82C7F728)
-            const bool all = option == 2;
+        case 2: case 1: { // 5 / 6: confirm, No reopens the menu (0x82615F40 / 0x82615FA0), Yes resets (0x82C7F728)
+            const bool all = from_end == 1;
             open_popup({"ID_COMMON_NO", "ID_COMMON_YES"},
                        all ? "ID_REPLAY_EDITOR_RESET_TIMELINE_CONFRIM" : "ID_REPLAY_EDITOR_RESET_TIMELINE_CURRENT_CHANNEL_CONFIRM",
                        [this, all](int yes) {
@@ -1421,9 +1447,9 @@ void EditorScreen::editor_menu() { // 0x82614F38 (title ID_REPLAYEDITOR_TITLE, d
             }, false);
             return;
         }
-        default: return; // cancelled (-1): +168 = -1, nothing else
+        default: return;
         }
-    }, true);
+    }, true, change);
 }
 void EditorScreen::reset_channels(bool all) { // 0x82C7F728
     // Each key of the channel is deleted (ICELITETake::Delete per key), then at parameter 0 ICELITETake::Insert(soft) and the
@@ -1612,6 +1638,7 @@ void EditorScreen::tick(const Pad& p) {
     if ((popup_screen && popup_screen->is_open()) || (help_screen && help_screen->is_open())) return;
     const bool dpu = v[DUp] > 0.5f, dpd = v[DDown] > 0.5f, dpl = v[DLeft] > 0.5f, dpr = v[DRight] > 0.5f; // cInput::GetState 74..77
     const auto clamp = [](float x, float lim) { return std::clamp(x, -lim, lim); };
+    const float side = mirrored ? -1.f : 1.f;
     switch (mode_) {
     case kPlay: camera_edit_active_ = false; refresh_cursor(); break;
     case kMoveStartEnd:
@@ -1637,7 +1664,7 @@ void EditorScreen::tick(const Pad& p) {
                 if (!setup_camera(CameraType::follow, false, false)) orbit_active_ = false;
             } else if (trigger_v_ != 0.f && orbit_active_) { orbit_active_ = false; end_setup(); }
             if (orbit_active_) {
-                cam_a_ = clamp(r[0] * 2.5f, 3.f); cam_b_ = clamp(r[1] * 2.5f, 3.f); cam_c_ = -clamp(l[1], 0.2f);
+                cam_a_ = clamp(side * r[0] * 2.5f, 3.f); cam_b_ = clamp(r[1] * 2.5f, 3.f); cam_c_ = -clamp(l[1], 0.2f);
                 cam_height_ = dpu ? 0.01f : dpd ? -0.01f : 0.f;
             }
         }
@@ -1647,7 +1674,7 @@ void EditorScreen::tick(const Pad& p) {
     case kEditOrbitCam:
     case kEditTripodCam: { // 82610C08 / inline: degrees per render frame, metres per frame
         const bool gate = mode_ == kEditTripodCam || (cursor_inside_take(take_));
-        cam_a_ = gate ? clamp(r[0] * 2.5f, 3.f) : 0.f;
+        cam_a_ = gate ? clamp(side * r[0] * 2.5f, 3.f) : 0.f;
         cam_b_ = gate ? clamp(r[1] * 2.5f, 3.f) : 0.f;
         cam_c_ = gate ? -clamp(l[1], 0.2f) : 0.f;
         cam_height_ = dpu ? 0.01f : dpd ? -0.01f : 0.f;
@@ -1657,9 +1684,9 @@ void EditorScreen::tick(const Pad& p) {
     case kEditGameCam: zoom_delta_ = dpr ? 0.5f : dpl ? -0.5f : 0.f; cam_height_ = 0.f; break;
     case kEditFreeCam: {
         free_g_ = clamp(r[1] * 2.5f, 0.8f) * 2.f;
-        free_f_ = clamp(r[0] * 2.5f, 0.8f) * 2.f;
+        free_f_ = clamp(side * r[0] * 2.5f, 0.8f) * 2.f;
         free_e_ = clamp(l[1], 0.2f);
-        free_d_ = clamp(l[0], 0.2f);
+        free_d_ = clamp(side * l[0], 0.2f);
         zoom_delta_ = dpr ? 0.5f : dpl ? -0.5f : 0.f;
         free_height_ = clamp(free_height_ + (dpu ? 0.015f : dpd ? -0.015f : 0.f), 0.2f);
         cam_height_ = free_height_;
@@ -1873,10 +1900,9 @@ HelpScreen::HelpScreen(std::shared_ptr<const AptMovieContext> movie) : RetailScr
     rebuild_each_open_ = true;
 }
 bool HelpScreen::on_input(FeInput in) {
-    if (in == FeInput::back) return true; // B: back to the editor
+    if (in == FeInput::back) { play_sound("FE sound 0x4CC8B818"); return true; } // B: back to the editor (0x82616B40; core_b_button)
     // A: the movie has no UpdateInput (ScreenManager.UpdateInput would find nothing); its only way to NextHelpPage is
-    // SetState(0) (replay_help.apt 0x19B4), so the native state sends SetScreenState(0). INFERRED: state 13's ReceiveInput
-    // itself was not traced.
+    // SetState(0) (replay_help.apt 0x19B4), so the native state sends SetScreenState(0) (0x82616B40); the movie plays that sound.
     if (in == FeInput::select) set_state(0);
     return false;
 }

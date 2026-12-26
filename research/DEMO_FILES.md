@@ -585,8 +585,8 @@ viewer, allow the user to toggle between ps and Xbox controller", then "Pull fro
   the editor's screens. The inputs: main.cpp each frame before the menu's frame: in the editor the row of
   `EditorHost::shown_tick()` (the history tick of the sample at the playhead, `Recorder::sample` now carries it) from the
   demo in the editor (its rows) or this run's `History::row`; in a headless render the demo's last tick (the HUD's timing).
-- The editor's menu row "Controller: <skin>" opens Off / Xbox / PlayStation (`EditorModel::controller_cam` /
-  `set_controller_cam`). Render Video passes `--render-controller xbox|ps`;
+- The editor's menu row "Controller: <skin>" steps Off / Xbox / PlayStation in place (`EditorModel::controller_cam` /
+  `set_controller_cam`; research/REPLAY_EDITOR.md section 7, "The menu's rows with a value"). Render Video passes `--render-controller xbox|ps`;
   with the HUD off the UI layer is kept but holds the controller only (`set_controller_only`). Test hook:
   `SKATE3_TEST_CONTROLLER=xbox|ps` turns it on as soon as an editor is open.
 
@@ -644,6 +644,7 @@ stops its ticks at each and the frame applies it in place of the pad:
 | --- | --- |
 | `party_start` | the party is made (presented frame 30, its data read in the background): a playback makes it on that tick, waiting for its data |
 | `party_ready skip/a` | a ready screen answered (Press A to Start off, or A) |
+| `party_ready_1up 0/1` | Press A to Start switched while the party runs: the 1-Up screens from the next run on (2026-12-25) |
 | `party_skip_nis` | A skipped a cutscene |
 | `party_reset` | Better Party Play's LB + Up |
 | `party_restart_challenge`, `party_end_challenge` | the pause rows |
@@ -814,6 +815,43 @@ was skated. The file said nothing about either switch.
   is from before it as well, but no demo of it was there to try.
 - Limits: a switch changed in the middle of an older run cannot be found; other settings an older file does not hold cannot either.
 
+## A render starts from the last teleport (2026-12-24, branch demo-start-at-teleport)
+
+The user: "we could make it so the teleport marks something down that lets the demo recorder know then when rendering we start from
+the last teleport", with every input kept from the start for the check. A demo re-runs from the map load, so a clip ten minutes into
+a run cost ten minutes of simulation before its first frame.
+
+- **The mark**: a teleport asked for from outside the simulation (session marker, menu, a round's) is noted as `e <tick> start 1`
+  when the run can start again there, and that teleport then wipes what the skater's earlier skating left behind (main.cpp, the
+  Teleporting 702 placement; `GraphSkater::start_clean`, `ViewerGrind::start_clean`, `CameraRig::start_clean`): the reckoning, the
+  steering, manual, air and grind helpers, the idle timers, the old spot's slope, the random numbers of the motion graph (a coin for
+  some picks) and of the grinds (their small wobble), the camera shake's clock and the wall avoidance's trail. The recording does it live and every playback does
+  it at the same tick, so Validate (still the whole run from the load) sees the same run. An older build skips the event.
+- **The moved props**: before the mark, `e <tick> start_prop <locator id> <12 float words>` for every street object that is not where
+  the last mark (or the header) had it. The short start puts them there as the header's `record` lines do.
+- **No mark** when what is around the skater could not be put back: pedestrians or traffic on, a party, a prop still on the move or in
+  his hands, a placed prop or a skate.Park piece that moved, a run that is already "not verifiable".
+- **The short start** (`replay::demo::clean_start`, renders only): the last mark at least 5 s before the clip (the trick text of the run
+  before the teleport is gone by then), from one second of pad earlier (held buttons and flicks under way); round events up to there
+  are put in at once.
+- **Every render** (short or whole): the loading screen is cut (its last frames were in a clip that begins soon after the load), and
+  the last 5 s before the clip run half a second a frame with the HUD told so: the trick text of the run-up was still fading in the
+  clip's first second, because the HUD only saw a few frames of the run-up. Not in Party Play (its screens wait on that clock).
+- **The check**: every tick of the clip is compared with the recording. One that differs ends the attempt ("DEMO render from the
+  teleport comes out otherwise at tick N: again from the map load") and the same process renders from the load as before. So a file
+  whose short start does not work costs time, not a wrong video. The camera is not in the checksum (it never was).
+- Left alone: the respawn spots (32) outlive a teleport, as in the game, so a bail in the clip that goes back to a spot from before the
+  teleport differs and takes the long way.
+- Checked (hidden runs, Easy, University, 2026-12-24): 19 clips of six recordings start short with every compared tick as recorded: a
+  marker return, one five minutes into a run (a knocked street object put back), an online round with a grind and a bail, a Challenge
+  Map trip on the board and one on foot, and 14 marker returns of a run that does a manual, a grind, a boneless, a foot plant, a
+  powerslide, getting off / on, a bail, a revert and more before each of them. Every recording verifies from the load. A copy without
+  marks renders the whole run as before. The videos against a whole render: camera within 0.03 mm (map trip on foot: 2 mm), pictures
+  the same but for moving scenery. The five minute one took 15 to 18 s in all instead of 39 to 47 s (the graphics card was busy).
+- How the next leftover would show: "comes out otherwise" in a render's log. Record a run with the move before AND after a marker
+  return, compare the per-tick state after the mark in a render and a Validate; the online clip above found the grinds that way.
+- Not tried: hand plants, Skate 1 / 2 / It maps, custom maps, a clip in Party Play (the whole run, by design).
+
 ## To repeat
 
 ```
@@ -887,6 +925,22 @@ re-run of everything before the clip (the shxsta file: 181636 ticks).
   A file with no track (an older one, or a re-cut like the shxsta one) still re-runs as before. The PB list's watch does the same.
 - Loaded from a re-run demo's game, the travel starts from the player's own arguments; online it is refused (the online session's map).
 - Test hook: `SKATE3_TEST_LOAD_DEMO_YES=1` answers Load Demo's question Yes (with `SKATE3_TEST_LOAD_DEMO=N`).
+- Since 2026-12-24 (branch reel-replays; user: "like cant open a replay from a different location like you can") a saved replay of another map
+  goes the same way (main.cpp `open_replay`), from My Replays, Load Replay and the Advanced Editor's list: `links.open_demo` answers
+  "?question" when `demo_recorded_map` is not this map, Yes hands the .s3replay itself to `travel_to_demo`, and the map it arrives on opens
+  it as its own (ride, edit, take, sound).
+
+### The clip's sound (2026-12-24, branch reel-replays; user: "can you PLLLEASASE pack the sound into the replays")
+
+- `sound <bytes>`, one line between the track and `end` (`one_line`: newline, return and backslash escaped, 1 % longer), under the seal like
+  every byte before it. A build older than it skips the line: checked with v.0.5.1's own reader (65c6224c), everything else the same.
+- The bytes: the size unpacked, then XPRESS over `ReplaySoundTrack::save` with 4 bits a sample (IMA ADPCM, replay_sound.hpp `Adpcm`): the
+  marks (history tick, place, SFX slider) and the samples. A real two-minute ride: 12.4 MB as `sound.xph` keeps it, 3.6 MB so, the error 32 dB
+  under the sound; the whole demo 22.2 -> 25.9 MB.
+- Written with every clip that has recorded frames (F9, F10, auto-saved PBs, a saved replay's own clip, so the launcher's Export Demo has it
+  too) out of the recording's last 5 min 10 s (`own_ride_sound`). A clip that starts before that, or was all silence, has none.
+- Read (`replay_sound_from`): a saved replay's `sound.xph` first, then the demo's own line, else the re-run as before
+  (REPLAY_STUDIO.md 10). A demo marked unverifiable had no sound at all until now.
 
 ### Render Video: no FPS counter or now-playing card; the replayed timer was see-through (2026-12-15, branch render-hud from CE main d66f67ef)
 

@@ -73,6 +73,9 @@ inline constexpr std::uint32_t host_sun_lit = 1u << 25; // HOST (custom maps): a
 inline constexpr std::uint32_t hair_passes = 1u << 4;   // strand alpha blend, never a fixed alpha cutoff
 inline constexpr std::uint32_t native_world = 1u << 6; // original world PS input bank
 inline constexpr std::uint32_t native_frame = 1u << 5; // full-float authored T/B packed in S3SKTR05/06 vertex
+// ==== mirrored world ==== with native_frame (a model's flag; two_sided is a world material's): a mirrored part (assets::mirror_model),
+// its N is -cross(T, B); map.vert.
+inline constexpr std::uint32_t mirrored_frame = two_sided;
 // Living world actors (map.frag): the material takes the i_colorize_red / i_colorize_blue mask of livingworld_stamp /
 // vehicle _defaultPS; bits 16..23 hold its look slot (FrameParams::actor_looks, 1-based; 0 none).
 inline constexpr std::uint32_t colorize = 1u << 9;
@@ -129,10 +132,10 @@ inline constexpr std::uint32_t water_horizon = 1u << 28;
 // only (bit 29 is a board part otherwise): map.frag shades it with host_ocean_colour instead of the pools' host_water_colour.
 inline constexpr std::uint32_t water_ocean = 1u << 29;
 inline constexpr std::uint32_t actor_slot_shift = 16;
-// HOST (Foliage Season, research/modding/FOLIAGE_SEASON.md): what a world material grows (render::plant_kind) in bits 16..17, the low bits of
-// the look-slot byte: only colorize materials (actors) have a slot, so look_slot reads those two as a slot on them alone.
+// HOST (Foliage Season, research/modding/FOLIAGE_SEASON.md): what a world material grows (render::plant_kind) in bits 16..17.
 inline constexpr std::uint32_t plant_shift = 16, plant_mask = 3u << plant_shift;
-inline constexpr std::uint32_t look_slot(std::uint32_t flags) { return (flags & colorize ? flags : flags & ~plant_mask) >> actor_slot_shift & 255u; }
+// Only an actor's material (dynamic_lit, or colorize) has a look slot: in a world material's byte are its plant, decal2_uv and host_neon_page.
+inline constexpr std::uint32_t look_slot(std::uint32_t flags) { return flags & (dynamic_lit | colorize) ? flags >> actor_slot_shift & 255u : 0u; }
 } // namespace visual_material_flags
 
 // HOST (Foliage Season): what a retail material grows, told by its diffuse texture's name (Skate 1's, 2's and 3's plants are named; a tree
@@ -243,7 +246,8 @@ struct VisualModelUpdate {
     std::vector<std::uint32_t> skater_triangle_position;       // as VisualMapData's; attach_actor_instances reads it, then frees it
     std::vector<std::vector<IndexRun>> actor_instances;
 };
-VisualModelUpdate build_visual_model(const VisualModelBase&, const assets::SkaterModel&);
+// look_flags: per model material, the actors' flag bits (look slot, colorize). Here, not on the result's materials: the solid runs go by them.
+VisualModelUpdate build_visual_model(const VisualModelBase&, const assets::SkaterModel&, std::span<const std::uint32_t> look_flags = {});
 
 // One TU3 Optimesh island of a district (research/RENDER_CULL_LOD.md): a contiguous run of the converted map's source triangles with
 // the retail island box (tRModelData +0x38) and area float4 (+0x3C), from the sidecar tools/maps/prepare_world_islands.py writes.

@@ -58,6 +58,25 @@ Labels: RECOVERED = read in the disc / code or run; INFERRED; PROVISIONAL = a st
   read); photos for the other places (the 66 small `locations\sidekick\NN_locationimage_sm` pictures are indexed by an online
   challenge field, `OnlineLocationImageNumber`).
 
+## 2b. Walk-in teleporters (2026-12-25, branch old-city-doors; RECOVERED data, INFERRED question texts, HOST signs)
+
+- `challenges` records with a `TeleporterTrigger` (volume GUID text) and a `TeleportSpawnLocator` (the locator he comes out at): ten.
+  `assets::skate1_doors` reads them; ids are the records' `Name`:
+  - `plan_b_entrance` / `plan_b_exit` (the Plan B Warehouse), `xgames_entrance` / `xgames_exit` (the X Games stadium), its lift
+    `xgames_upelevator` / `xgames_downelevator`, the Matrix's lift `matrix_upelevator` / `matrix_downelevator`,
+    `dannyway_ambulance` / `dannyway_taxi` (both up to the entrance of Danny's Mega Park).
+- Every indoor place lies in the city's own stream (Plan B at x 2475, the X Games at z 1988, both far outside the streets), so a door is
+  a teleport on the same map. The Challenge Map's rows "Plan B" and "X Games" already stand inside.
+- Boxes: `ArenaTriggerVolume`s, seven of them in the Sim arenas and three in the model arenas (plan_b_exit, xgames_entrance, the Matrix's).
+  He arrives at the locator's first spawn slot, on the board (`AI.RepositionAI`); the slots are in the arenas' locators, not in `BAM.loc`.
+- Texts: the prompt is field 0x692857C466FEF270 (`ID_TELEPORTER_..._OVERLAY`), the question's title 0xF9C998A8AADE139C; the question's text is
+  in no field: title + `_DESC`, and for the Matrix's lift `ID_TELEPORTER_MATRIX_UP / DOWN_CONFIRM_DESCRIPTION`. All in
+  `big/english.big` `LANGUAGE_English_InGame.BIN` (the Matrix's in Global).
+- Skate 1's own floating sign over a door is not known: Skate 3's is drawn at the record's `VisualIndicators` locator (HOST).
+- Not done: the subway's map screen (its nine stations are rows of the Challenge Map).
+- The runtime is shared with Skate 2's and Skate 3's: `tools/deck_viewer/old_city_doors.hpp` (binds the records to the loaded world's boxes),
+  `MissionHost::Door`, research/WORLDS.md.
+
 ## 3. Colour grade (RECOVERED data and rule, PROVISIONAL blend length)
 
 - Skate 1 grades the picture with nine 32^3 cubes, loaded at start (`PostFX::LoadColourCubes`, `data\colourcubes\<name>`): on the disc

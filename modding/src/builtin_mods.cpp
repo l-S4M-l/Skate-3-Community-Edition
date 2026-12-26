@@ -369,7 +369,8 @@ public:
 //  * Turns on the Custom Logos picker (Edit Skater > Merchandise > Add Team Logo > Custom Logos). X deletes a graphic, Y toggles
 //    Unlimited scaling.
 //  * PNG, JPEG, GIF or MP4 files dropped on the game window while Edit Skater is open are added to Custom Logos (a GIF or an MP4
-//    plays: on a logo, a deck, a hat, a tattoo; the grip shows its first frame).
+//    plays: on a logo, a deck, a hat, a tattoo; the grip shows its first frame). Over an item in a list, Edit Clothing or Hair, the
+//    picture is that item's whole texture (assets/item_texture.hpp).
 //  * Control Settings > Mouse Lock: click in the game to keep the cursor inside it (Alt+Tab releases it).
 class CustomLogos final : public Mod {
     bool mouse_lock_ = true;
@@ -2743,13 +2744,13 @@ public:
 class Weather final : public Mod {
 public:
     // the saved names in render::weather_kind_* order; the menu's order and names
-    static constexpr const char* kKinds[] = {"clear", "snow", "rain", "storm", "cloudy", "sunny", "after_rain"};
+    static constexpr const char* kKinds[] = {"clear", "snow", "rain", "storm", "cloudy", "sunny", "after_rain", "light_snow"};
     static constexpr int kMenuOrder[] = {render::weather_kind_clear, render::weather_kind_sunny, render::weather_kind_cloudy,
                                          render::weather_kind_after_rain, render::weather_kind_rain, render::weather_kind_storm,
-                                         render::weather_kind_snow};
-    static constexpr const char* kMenuNames[] = {"Clear", "Sunny", "Cloudy", "After Rain", "Rain", "Thunderstorm", "Snow"};
-    // Random Weather's odds (out of 100, render::weather_kind_* order: clear, snow, rain, storm, cloudy, sunny, after rain): snow rarely
-    static constexpr int kOdds[] = {21, 5, 15, 8, 21, 20, 10};
+                                         render::weather_kind_light_snow, render::weather_kind_snow};
+    static constexpr const char* kMenuNames[] = {"Clear", "Sunny", "Cloudy", "After Rain", "Rain", "Thunderstorm", "Light Snow", "Snow"};
+    // Random Weather's odds (out of 100, render::weather_kind_* order: clear, snow, rain, storm, cloudy, sunny, after rain, light snow): snow rarely
+    static constexpr int kOdds[] = {19, 5, 15, 8, 19, 19, 10, 5};
     static constexpr int kEveryMinutes[] = {2, 5, 10, 20};
     static_assert(std::size(kKinds) == render::weather_kinds && std::size(kOdds) == render::weather_kinds &&
                   std::size(kMenuOrder) == render::weather_kinds);
@@ -3739,7 +3740,7 @@ const std::vector<Entry>& entries() {
             make_mod<CustomFont>);
         add("custom-logos", "custom_logos", "Custom Logos", "1.1.0",
             "Your own PNG, JPEG, GIF and MP4 graphics on shirts, decks, hats and the grip: drop them on the game while Edit Skater is open, "
-            "then pick them under Custom Logos. GIFs and MP4s (H.264, or AV1 with Windows' AV1 Video Extension) play. The pictures are "
+            "then pick them under Custom Logos, or drop one while an item is highlighted to make it that item's whole texture. GIFs and MP4s (H.264, or AV1 with Windows' AV1 Video Extension) play. The pictures are "
             "tattoos too (Custom Tattoos), and other players online see them. Also adds Control Settings > Mouse Lock.",
             make_mod<CustomLogos>);
         add("graphics-overhaul", "graphics_overhaul", "Graphics Overhaul", "1.13.0",
@@ -3929,7 +3930,7 @@ struct ModManager::Impl {
     void register_mods_screen() {
         game.settings_changed = false;
         auto& reg = assets::host_settings();
-        reg.screens.clear();
+        std::erase_if(reg.screens, [](const auto& s) { return s.owner == "core:mods"; }); // the game's own pages stay (HDR, Render Video)
         reg.control_rows.clear();
         for (const auto& row : control_rows) reg.control_rows.push_back({"core:controls", row}); // the game's own, mods or not
         assets::HostSettingsScreen list;
@@ -4085,8 +4086,8 @@ struct ModManager::Impl {
                 }
             }
         }
-        reg.screens.push_back(std::move(list));
-        for (auto& s : screens) reg.screens.push_back(std::move(s));
+        screens.insert(screens.begin(), std::move(list));
+        reg.screens.insert(reg.screens.begin(), std::make_move_iterator(screens.begin()), std::make_move_iterator(screens.end()));
         ++reg.revision;
     }
 };

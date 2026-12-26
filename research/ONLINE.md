@@ -1614,6 +1614,8 @@ ml_online.txt = the `online` map listing).
   own: only Community Edition players with Skate 1). Travel: the world `SanVanelonaSkate1` (main.cpp's online travel); arrival: the
   battle's waiting locator (its Location), the slot by `spawn_location`; round host: `Host::load_skate1` = Party Play's set-up
   (the retail Spot Battle ots_dwtn_10_ol, `skate1::SpotData` over its data, `skate1::spatial`), no flythrough wait.
+  Since 2026-12-23 its nine S.K.A.T.E. games too (net type SKATE, game type 4, on the retail S.K.A.T.E. graph): San Van's part of the
+  S.K.A.T.E. list and of its Select Random. research/SKATE1_COMPETITIVE_MAPS.md "Skate 1's S.K.A.T.E. games".
 - RUN (hidden, a local skate2-server, notes `ce-online-map\online_map_run.ps1`; screenshots `ce-online-map\shots\`): the tabs,
   New San Van free skates, Spot Battle (91 = 32 + 33 New San Van + 26 San Van) with every heading, Hall Of Meat Battle (37), S.K.A.T.E.
   (19), 1-Up (10). `SKATE3_TEST_TELEPORT=600:online:skate1_mp_fp_u1_ownspot_18@0`: travel to SanVanelonaSkate1, a new game as
@@ -1912,6 +1914,17 @@ Also since the merge:
   (collisions 683 + 763), pop + L4, Class_Flips per trick part, inverted catches 1163 / 1159, Treatments.abk samples 17 / 16
   (Skate 2's pre-land whoosh), the flick-out scrape 97, catches 1115 / 1112, the wheel hit, L4 land.
 
+## The switch-over build: 0.3.9 and 0.3.8 servers (2026-12-24)
+
+One build for the time around the official server's update, as 02b932cc was for 0.3.7 -> 0.3.8. Both releases speak protocol 20, so only the build
+secret differs: a server refuses the other release's with `refuse::BUILD`, and `run_client` then connects once more with 0.3.8's
+(`fallback_build`, `ClientEvent::fallback` on the sign-in). The section below rests on "0.3.8 and 0.3.9 builds never share a server"; this build
+breaks that, so on a 0.3.8 server the session swaps two things (`Session::old_server`):
+- its challenge list, before it tells the server its content: `challenges_before_039`, v.0.5.1's keys for the revert spots, the Hall of
+  Meat battles and the Death Races;
+- its chat letters: none past ASCII (a 0.3.8 server drops the connection that sends one).
+Proposals and Custom Physics need nothing: a server without them never says their option. Remove it all with 0.3.8.
+
 ## Revert maps, Hall of Meat battles and Death Races shared with the Skate 2 port (2026-12-23, release 0.3.9)
 
 User: Library Exit and the spots like it, Hall of Meat and the Death Races must be playable between both games.
@@ -2097,16 +2110,27 @@ this game plays as before.
 - **The container (S3CI v1, `online/ce_items.hpp`).** The pack entry's fields and its files already decoded: BC1 / BC3 blocks
   (mip 0, power-of-two sides 4..1024), plain vertex / UV / skin / index arrays. Every count is checked against the bytes left before
   anything is allocated, every float for range, every index for bounds, every string for its characters; one failure refuses the
-  item whole. The receiver runs no PNG, JPEG, glTF or decompression code on received bytes: it writes the item out as a pack of one
-  item from the checked values (PNGs it encodes from the decoded blocks, a glTF binary it writes from the arrays, an info.json of
-  checked strings), and the pack reader takes that as an installed pack (`tools/deck_viewer/online_items.hpp`).
+  item whole. The receiver runs no PNG, JPEG, glTF or decompression code on received bytes: it makes the item into a pack of
+  one item from the checked values (PNGs it encodes from the decoded blocks, a glTF binary it writes from the arrays, an info.json of
+  checked strings; all in memory, see "The cache on disk"), and the pack reader takes that as an installed pack (`tools/deck_viewer/online_items.hpp`).
+- **The cache on disk** (HOST, user 2026-12-25: "make it so the only cached items get like encrypted by the users like id or summit so
+  people cant steal other peoples cosmetics from the cache folder ... on next boot with this it clears all non encrypted cache"). Before,
+  `online_items\` held each received container as sent and, beside it, a folder with its pictures and meshes: a pack ready to copy. Now:
+  - The one file kept is `<sha256>.s3cx`: "S3CX", version 1, a 12-byte random nonce, the container sealed with ChaCha20-Poly1305 (tag last;
+    magic, version and the item's hash authenticated). Key = HKDF-SHA256(secret of official builds, salt = this PC's first machine ID
+    (`hardware::local`), "skate3 online item cache 1"): `items::cache_key` / `seal_cached` / `open_cached`. A file of another PC, of another
+    build kind, changed or cut short does not open: it is deleted and the item asked for again. No machine ID: nothing is kept.
+  - The pack's pictures and meshes never touch the disk: `skate3::io::add_memory_file` puts them under a path that `skate3::io` answers from
+    memory (`MemoryFiles`, virtual_files.hpp), for the life of the game. `decode_image_file` reads through `skate3::io` for this.
+  - Every start removes `<64 hex>.s3ci` files and `<64 hex>\` folders there (`clear_open_cache`), nothing else.
+  - Limit: the game has to open an item to draw it, so someone who takes the running game's memory apart on their own PC can still get at it.
 - **Sending** (`online_items_wear` / `online_items_frame`, main.cpp): the created skater's select lines name its pack items;
   each is made once on a worker (`make_item`: its images scaled to at most 1024, the maps 512, BC-compressed; its meshes as
   `read_custom_cosmetic_mesh` reads them; smaller pictures until it fits 8 MiB) and announced after the look (`Session`, never within
   2 s of the last manifest). Uploads are paced at 1 MiB/s and only while under 96 reliable fragments are in flight
   (`ClientCore::send_uploads`), so the game's own messages never wait behind item data. Only this game's installed packs go.
 - **Receiving.** A manifest's item this game lacks (`known`: its database, own packs or received) is read from `<gamedata or
-  local>\online_items\<sha256>.s3ci` (checked again) or asked for; the chunks are assembled in order up to the announced size,
+  local>\online_items\<sha256>.s3cx` (opened and checked again) or asked for; the chunks are assembled in order up to the announced size,
   the SHA-256 compared, `decode_item` run, the file kept. Then, on a worker, a copy of the part database gets the items
   (`assets::apply_streamed_custom_cosmetics`: a registry of their own, never Edit Skater's lists, never replacing an id this game
   has), each item must come out as the id it was worn as (`key_is_item`), and the wearers' skaters are built again from that copy
@@ -2135,6 +2159,21 @@ this game plays as before.
   read back exactly; `custom_items_client`: the connect without / with the ask, no grant from an older server, item messages only
   when granted, an upload in order and paced); the Rust port's `cargo test -p skate2-net` (155: the extension, every limit, a
   plain connection never sent an item message, a bad upload refused and its owner ignored, the cache).
+
+### Custom items shadowban (2026-12-23, branch item-shadowban)
+
+User: "allow us to mark a player to not be allowed to show custom stuff like textures meshes ... incase that there posting crazy" things
+"to the servers and we dont want other players loading there characters". DESIGN, this port's own: a fifth ban on the server's
+moderation panel (Rust port branch `item-shadowban`; `custom-items-shadowbans.json`, an address list like the other shadowbans).
+- **Server.** A marked player's manifest is kept, but everyone else, joiners too, gets an empty one, and a request for what it lists is
+  `ItemUnavailable`. Pack items, characters and the player's own pictures all go by the manifest, so one ban covers them. When the mark
+  comes or goes during a game the others get the manifest as it now shows, then the player's look again. The player is told nothing.
+- **This game.** Pictures and characters were already drawn only from the player's current manifest. A pack item was not: once received it
+  stayed in the database other players' skaters are built from, so a look naming it kept it for the rest of the session.
+  `online_item_withheld` (main.cpp): a received item is drawn only on a player whose manifest lists it now, and a manifest rebuilds its
+  player's skater (`Session::item_message`). An item of this game's own packs still shows on them: this player installed it.
+- **An older build of this game** against such a server: a joiner and anyone who had not received the items never gets them, pictures and
+  characters go at once; pack items it had already received stay until it is restarted.
 
 ## Protocol 20: the Skate 2 Rust port's 0.3.8, hardware IDs (2026-12-16, branch online-038)
 
@@ -2667,7 +2706,7 @@ modifyibg wispps server".
   four numbers, a zone digit (on the slots TattooFace / TattooHand: the place), `local-png:` + a picture name (letters, digits, `. _ - space`, 5..120, a PNG / JPEG / GIF / MP4
   extension: no path) and a revision (letters, digits, `: . -`); a line that does not read is dropped, never a refusal. An older
   receiver still drops them all.
-- **Receiving.** A picture key is always asked for (by hash: once; the cache `online_items\<sha256>.s3ci` as for pack items).
+- **Receiving.** A picture key is always asked for (by hash: once; the cache `online_items\<sha256>.s3cx` as for pack items).
   `picture_frames` checks the item (its slot, model = the key it was worn as, still: one image; moving: interval 20..1000 ms, side
   128 / 256 / 512, 1..6 pages of 1024 square with roles 0..pages-1, a frame count that fits exactly those pages) and cuts the
   frames on a worker; `assets::set_streamed_cas_graphic` keeps them in memory under `<first 24 hex of the hash>.png` / `.gif`.

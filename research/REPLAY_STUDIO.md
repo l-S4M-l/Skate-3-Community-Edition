@@ -17,7 +17,8 @@ button thats the render that uses the demo render shi".
   (the edit is kept while the editor is open). config.ini `replay_editor = advanced` (or `--advanced-replay-editor`) opens the
   Advanced Editor first; `normal` is the default.
 - Everything works with the mouse and keyboard; a pad does the main things (sticks fly, triggers scrub, RB play, A key, B back,
-  X camera kind, Y hide, D-pad keys / lens, Back leave). The help (H, ?, or the Help button) lists every control.
+  X camera kind, Y hide, D-pad left / right the keys and the trim's ends, up / down the lens, Back leave). The help (H, ?, or the Help
+  button) lists every control.
 - The trim and the FX clips by hand (user, 2026-11-30: "need to be able to trim a clip, also you cant disable a effect once youve
   turned it on"). The trim's ends are green brackets on the ruler, always there (before, they showed only once I / O had set them):
   drag one (the playhead follows it to show that frame; a click puts the playhead there); the transport has Set In (I), Set Out (O)
@@ -125,7 +126,7 @@ button thats the render that uses the demo render shi".
   its presets' LUT / overlay files) and `take.txt` (the normal editor's take). Save (Ctrl+S, or the normal editor's Save Replay) writes it into the projects folder (`--replay-edits-dir`; the playtest:
   `gamedata\replay-edits`); Open (Ctrl+O) lists projects (and plain edit .json files), unpacks its files to
   `<projects>\.open\<name>\`, adds its packs after the installed ones, puts its clip in the editor (Load Demo's path: its recorded
-  frames, same map only) and applies its edit when that clip is the recording.
+  frames; another map's once the game is there) and applies its edit when that clip is the recording.
 - Render Video (Ctrl+R) uses the demo renderer: the ride as a demo (the live recording first goes into the demos folder as
   `<map> edit` clip), the Render Video settings (resolution, fps, quality, HUD, sound) over the editor (the Advanced Editor is covered
   meanwhile), then a headless copy re-runs the demo with `--render-edit <edit json>` (+ `--render-fx-dir` for a project's packs):
@@ -206,8 +207,9 @@ the whole edit (not keyed), saved in the edit (`"graphics"` in the edit JSON, `s
 - The Graphics tab is one setting per edit (not keyed: no time-lapse of the sun or the sky yet); Quick Export has none of Render
   Video's quality options.
 - Saving a project packs the ride synchronously (a short pause).
-- A project recorded on another map does not open there (go to that map first). The normal editor's Save Replay / Load Replay are
-  HOST rows over the projects; TU3's own CanSaveMedia rows (Upload, its Save Replay, Take Photo) are still not ported.
+- A project recorded on another map asks "Go there and watch it?" (Enter / A) and opens once the game is there (DEMO_FILES.md "Load Demo of
+  another map"). The normal editor's Save Replay / Load Replay are HOST rows over the projects; TU3's own CanSaveMedia rows (Upload,
+  its Save Replay, Take Photo) are still not ported.
 - The fisheye is one rendered picture bent: soft in the middle when strong (Render Video's Supersampling sharpens it), nothing past
   82 degrees off the middle. The camera path overlay (P) is drawn as a plain lens.
 - The head camera's head is hips + 0.72 m (INFERRED), not the rig's head joint. Focus / depth of field is not keyed yet (the park
@@ -222,7 +224,8 @@ the whole edit (not keyed), saved in the edit (`"graphics"` in the edit JSON, `s
 - A saved replay (.s3replay) carries its ride's sound: `sound.xph`, the ring's part of it without loss, packed by Windows' fast XPRESS
   (6 to 9 MB a minute, 0.1 s for two minutes; 11.5 MB a minute unpacked). It is there at once and is the ride's own. An older game opens
   such a file as before and ignores it.
-- A demo file and a replay saved before 2026-12-24 hold no sound: a hidden copy of the game re-runs the ride (the way Render Video does,
+- A demo file carries it too, at 4 bits a sample (2 MB a minute; DEMO_FILES.md "The clip's sound").
+- A demo or replay saved before 2026-12-24 holds no sound: a hidden copy of the game re-runs the ride (the way Render Video does,
   320 x 180, below normal priority) and writes what it sounded like with each tick's place (`--render-sound FILE`, voices only). The editor
   takes it over when the copy ends; until then the ride is silent, and the first Quick Export press says so (the second one exports without).
   Saving the replay again keeps it. The copy runs every tick from the map load, so a clip from late in a long session takes minutes. No copy:

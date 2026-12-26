@@ -120,7 +120,7 @@ private:
     const WorldDirectory* worlds_{}; // ==== worlds ==== every world's map (set by the host; null keeps the University / city-maps lookup)
     // ==== worlds ==== walk-in travel: the `teleports` challenge (ChallengeType 45, Lua stategraph `teleport`) whose TeleporterTrigger
     // volume the skater is in shows the sign-up HUD; D-pad Up posts cMsgTeleporterSignUp (SignUpHUD::UpdateDPadUp 826660F0) and the
-    // Lua's yes/no popup then calls Teleport.ToWorldFileLocation(TeleportExitLocation). The popup is not ported: D-pad Up travels.
+    // Lua's yes/no popup then calls Teleport.ToWorldFileLocation(TeleportExitLocation). The viewer asks the question and travels.
     const missions::Mission* teleport_nearby_{};
     std::string teleport_request_;
     std::optional<std::array<float,16>> teleport_matrix_; // the last map destination's locator (a location, a challenge start)
@@ -131,7 +131,73 @@ public:
     struct ParkTeleport{std::array<float,16> start{},end{};};
     void set_park_teleports(std::vector<ParkTeleport> t){park_teleports_=std::move(t);park_teleport_nearby_.reset();}
     bool take_park_teleport(){return std::exchange(park_teleport_taken_,false);}
+    // ==== walk-in doors ==== Skate 1's and Skate 2's own walk-in teleporters (tools/deck_viewer/old_city_doors.hpp) with the prompt of the
+    // `teleports` challenges; D-pad Up hands the door to the viewer (take_door), which asks that game's question and travels.
+    struct Door{
+        std::string id,prompt,title,question; // text ids
+        missions::Volume box;
+        struct Exit{std::string title;std::array<float,16> at{};};
+        std::vector<Exit> exits;              // more than one: the question lists them
+        bool on_board=true;                   // how the skater arrives
+        std::optional<std::array<float,3>> sign;
+    };
+    void set_doors(std::vector<Door> d){doors_=std::move(d);door_nearby_=door_taken_=nullptr;}
+    const Door* take_door(){return std::exchange(door_taken_,nullptr);}
+    // Every door is shut while something else has the player (a round, a played demo, a spectated player: the viewer calls it each frame).
+    void set_doors_open(bool on){doors_open_=on;}
+    // Where the door he is at leads (nullptr: at none).
+    const std::array<float,16>* door_exit()const{return teleport_nearby_?&teleport_nearby_->teleport->transform:door_nearby_?&door_nearby_->exits.front().at:nullptr;}
+    // A door's floating sign shows.
+    bool door_shown(std::string_view id)const{
+        if(!doors_open_)return false;
+        for(const auto& d:doors_)if(d.id==id)return true;
+        const auto* m=freeplay_?catalog_.find(id):nullptr;return m&&m->teleport&&teleport_open(*m);} // (else challenge_signup_shown)
 private:
+    std::vector<Door> doors_;const Door* door_nearby_{};const Door* door_taken_{};bool doors_open_=true;
+    // A `teleports` door is open. Community Edition has no career (Free Play) to open them: there every one is, as a finished career leaves
+    // them (PCU Training's pair for its tutorial, *_prog_park*, gives way to *_train_park* at the same spot: tut_skpk_univ_01_complete).
+    // Online only those inside one world are (the Skate School's "Back to the top", the Mega Compound's).
+    bool teleport_open(const missions::Mission& m)const{
+        return content_browser_||(freeplay_?(!online_game_||iequals(m.teleport->stream,m.district))&&m.id.find("_prog_park")==std::string::npos:career_available(m.id));}
+    // The door whose box the skater is in: any part of him, as the challenges' triggers (the Mega Compound's first box hangs 1.2 m above the
+    // ground).
+    void update_doors(missions::Point point){
+        const auto in=[&](const missions::Volume& v){return v.overlaps(point,point,0.3f,0.5f,1.74f);};
+        const auto* was=teleport_nearby_;teleport_nearby_=nullptr;
+        if(!runtime_&&!modal())for(const auto& m:catalog_.missions){
+            if(!m.teleport||!iequals(m.district,active_district_)||!teleport_open(m))continue;
+            for(const auto& v:m.volumes)if(v.id==m.teleport->volume&&v.supported&&in(v))teleport_nearby_=&m;
+        }
+        if(teleport_nearby_!=was&&teleport_nearby_)std::cout<<"TELEPORT nearby "<<teleport_nearby_->id<<" ("<<teleport_nearby_->title<<")\n";
+        const auto park_was=park_teleport_nearby_;park_teleport_nearby_.reset();
+        if(!modal())for(std::size_t i=0;i<park_teleports_.size()&&!park_teleport_nearby_;++i){ // inside the oriented 2 x 2 x 2 box (free skate too)
+            const auto& s=park_teleports_[i].start;const float d[3]{point[0]-s[12],point[1]-s[13],point[2]-s[14]};bool inside=true;
+            for(int a=0;a<3;++a)inside=inside&&std::fabs(d[0]*s[4*a]+d[1]*s[4*a+1]+d[2]*s[4*a+2])<=2.f;
+            if(inside)park_teleport_nearby_=i;}
+        if(park_teleport_nearby_&&park_teleport_nearby_!=park_was)std::cout<<"TELEPORT park nearby slot "<<*park_teleport_nearby_<<'\n';
+        const auto* door_was=door_nearby_;door_nearby_=nullptr;
+        if(!runtime_&&!modal())for(const auto& d:doors_)if(in(d.box))door_nearby_=&d;
+        if(door_nearby_&&door_nearby_!=door_was)std::cout<<"TELEPORT nearby "<<door_nearby_->id<<'\n';
+    }
+    // D-pad Up at a door.
+    bool open_door(){
+        if(!doors_open_)return false;
+        if(park_teleport_nearby_){teleport_matrix_=park_teleports_[*park_teleport_nearby_].end;park_teleport_taken_=true;std::cout<<"TELEPORT park slot "<<*park_teleport_nearby_<<'\n';return true;}
+        if(teleport_nearby_){teleport_request_=teleport_nearby_->id;std::cout<<"TELEPORT sign-up "<<teleport_request_<<" -> "<<teleport_nearby_->teleport->world<<" "<<teleport_nearby_->teleport->locator<<'\n';return true;}
+        if(door_nearby_){door_taken_=door_nearby_;std::cout<<"TELEPORT sign-up "<<door_nearby_->id<<'\n';return true;}
+        return false;
+    }
+    // The SignUpHUD's teleport prompt while he is at one.
+    bool fill_door(assets::MissionEntryModel& model)const{
+        if(!doors_open_)return false;
+        if(park_teleport_nearby_)model.title="ID_COMMON_TELEPORT";
+        else if(runtime_)return false;
+        else if(teleport_nearby_){model.title=teleport_nearby_->title;model.family=teleport_nearby_->family;}
+        else if(door_nearby_){model.title=door_nearby_->prompt;model.family="teleports";}
+        else return false;
+        model.view=assets::MissionEntryModel::View::nearby;
+        return true;
+    }
     std::vector<ParkTeleport> park_teleports_;std::optional<std::size_t> park_teleport_nearby_;bool park_teleport_taken_=false;
     std::map<std::string,std::filesystem::path> custom_maps_; // ==== custom maps ==== district -> its .blend
     // A map location: an fe_locations row ("fe:") or a skate.Park world row ("park:<world>").
@@ -791,8 +857,9 @@ public:
         struct Skate2Place{std::string name,title,area;int net_type=-1;std::string world;};
         std::vector<Skate2Place> skate2;
         // ==== Skate 1 Spot Battles ==== San Van: Skate 1's own Spot Battles (skate1_party_play.hpp) as online games between Community
-        // Edition players, the San Van part of the Spot Battle listing. Rows "online:<name>" ("skate1_<id>").
-        struct Skate1Place{std::string name,title;};
+        // Edition players, the San Van part of the Spot Battle listing, and its S.K.A.T.E. games, of the S.K.A.T.E. listing. Rows
+        // "online:<name>" ("skate1_<id>").
+        struct Skate1Place{std::string name,title;int net_type=-1;};
         std::vector<Skate1Place> skate1;
         std::vector<Skate1Place> skate1_free; // ==== Skate 1 free skates ==== San Van's free skate locations ("skate1_free_<id>"), rows "online:free:<name>"
         // ==== custom maps ==== every custom map's Party Play / online boxes (online_play.hpp ChallengeInfo::custom), listed in their
@@ -1105,7 +1172,7 @@ public:
                          random_places.push_back({name,kind(std::find(online.session_spots.begin(),online.session_spots.end(),name)!=online.session_spots.end()),"Skate 3",title});}
                      // (==== skate 2 session spots ==== Skate 2's spot games are Session Spots, as the list heads them)
                      if(online.skate2_available)for(const auto& p:online.skate2)if(p.net_type==type.net_type&&p.net_type!=8)random_places.push_back({p.name,kind(true),"Skate 2",p.title});
-                     if(spot)for(const auto& p:online.skate1)random_places.push_back({p.name,kind(false),"Skate 1",p.title});
+                     for(const auto& p:online.skate1)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(false),"Skate 1",p.title});
                      for(const auto& p:online.custom)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),"Custom Maps",p.title.empty()?p.name:p.title});
                      for(const auto& p:online.packs)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),pack_filter(p.group)==7?"Skate It":"Challenge Packs",p.title.empty()?p.name:p.title});}
                     const bool random_row=!random_places.empty()&&(!online.in_session||online.host||online.propose); // ==== challenge proposals ==== (a member's: Propose)
@@ -1163,11 +1230,12 @@ public:
                         std::stable_sort(dlc_parts.begin(),dlc_parts.end(),[&](const auto& a,const auto& b){return by_title(text(a.first),text(b.first));});
                         if(shown(2))for(auto& [dlc_title,dlc_rows]:dlc_parts)part(category,dlc_title+s2_heading,std::move(dlc_rows));
                     }
-                    if(type.id=="spot"){ // ==== Skate 1 Spot Battles ==== San Van: Skate 1's own Spot Battles
+                    { // ==== Skate 1 Spot Battles ==== San Van: Skate 1's own Spot Battles and S.K.A.T.E. games
                         std::vector<Item> skate1_rows;
                         for(const auto& p:online.skate1){
+                            if(p.net_type!=type.net_type)continue;
                             Item row;row.mission_id="online:"+p.name;row.text=text(p.title);
-                            row.description=text("San Van (Skate 1). Skate 1's own Spot Battle at this spot: only Community Edition players with Skate 1 can join.");
+                            row.description=text("San Van (Skate 1). Skate 1's own challenge at this spot: only Community Edition players with Skate 1 can join.");
                             place(row);skate1_rows.push_back(std::move(row));
                         }
                         places_all+=skate1_rows.size();
@@ -1346,9 +1414,9 @@ public:
     void open_objectives_view(){if(runtime_){objectives_view_=true;std::cout<<"MISSION_PAUSE Challenge Objectives "<<runtime_->mission().id<<std::endl;}}
     void reset(){dropper_filter_=0;dropper_enabled_.reset();dropper_ui_=dropper_cursor_=true;endpoint_event_=false;result_in_=false;if(runtime_)runtime_->reset();owned_pending_tick_.reset();callout_.reset();presentations_.clear();requests_.clear();testers_.clear();tester_guids_.clear();results_.clear();error_.clear();last_tick_=(std::numeric_limits<std::uint64_t>::max)();completed_groups_.clear();latched_.clear();completed_names_.clear();acc_={};follow_remaining_.reset();leader_end_volume_reached_=false;endpoint_event_=false;result_in_=false;sequence_active_=false;}
     bool input(WORD buttons,bool key_accept,bool key_decline,bool paused,std::string_view scripted={},bool suppress_actions=false){
-        if(freeplay_)return false;
         const auto pressed=[&](WORD bit){return (buttons&bit)&&!(previous_buttons_&bit);};
         const bool open=pressed(XINPUT_GAMEPAD_DPAD_UP)||scripted=="up"; // D-pad up only (F3 is the viewer's frame-rate cap toggle)
+        if(freeplay_){previous_buttons_=buttons;return open&&!suppress_actions&&!paused&&open_door();} // ==== walk-in doors ==== the doors alone
         const bool accept=key_accept||pressed(XINPUT_GAMEPAD_A)||scripted=="accept";
         const bool decline=key_decline||pressed(XINPUT_GAMEPAD_B)||scripted=="decline";
         previous_buttons_=buttons;
@@ -1377,8 +1445,7 @@ public:
             else if(accept)accept_selected();
             return true;
         }
-        if(open&&park_teleport_nearby_){teleport_matrix_=park_teleports_[*park_teleport_nearby_].end;park_teleport_taken_=true;std::cout<<"TELEPORT park slot "<<*park_teleport_nearby_<<'\n';return true;}
-        if(open&&teleport_nearby_){teleport_request_=teleport_nearby_->id;std::cout<<"TELEPORT sign-up "<<teleport_request_<<" -> "<<teleport_nearby_->teleport->world<<" "<<teleport_nearby_->teleport->locator<<" (the yes/no popup is not ported)\n";return true;}
+        if(open&&open_door())return true;
         if(open&&entries_.open()){std::cout<<"MISSION_ENTRY confirmation "<<definition().id<<'\n';return true;}
         return false;
     }
@@ -1392,17 +1459,15 @@ public:
     // The locator of the last teleport_to (once): a Challenge Map destination travels as TeleportLocalToWorldLocation(onboard 0).
     std::optional<std::array<float,16>> take_teleport_matrix(){return std::exchange(teleport_matrix_,std::nullopt);}
     void fill(assets::MissionEntryModel& model)const{
-        model={};if(freeplay_)return;
+        model={};if(freeplay_){fill_door(model);return;}
         if(objectives_view_&&runtime_){const auto& m=runtime_->mission();model.view=assets::MissionEntryModel::View::confirmation;
             model.title=m.title;model.description=m.description;model.family=m.family;model.can_accept=false;
             const auto& objective_rows=kill_it_replay_?m.killed_it_groups.front().objectives:m.owned_objectives;
             for(auto index:objective_rows)if(index<m.objectives.size()&&!m.objectives[index].label_hint.empty())model.objectives.push_back(format_objective(m.objectives[index].label_hint,m.follow_max_distance_meters));
             return;}
         const auto* selected=entries_.selected();
-        if(!selected&&park_teleport_nearby_){model.view=assets::MissionEntryModel::View::nearby;model.title="ID_COMMON_TELEPORT";return;}
-        if(runtime_)return;
-        if(!selected&&teleport_nearby_){model.view=assets::MissionEntryModel::View::nearby;model.title=teleport_nearby_->title;model.family=teleport_nearby_->family;return;} // the SignUpHUD's teleport prompt
-        if(!selected)return;
+        if(!selected&&fill_door(model))return;
+        if(runtime_||!selected)return;
         model.view=modal()?assets::MissionEntryModel::View::confirmation:assets::MissionEntryModel::View::nearby;
         model.title=selected->title;model.description=selected->description;model.family=selected->family;model.can_accept=!selected->objectives.empty();
         // ==== career story ==== (user play 2026-11-15: "Killed Its don't exist") both lists, as the game's poster shows them:
@@ -1422,23 +1487,12 @@ public:
     // ChallengeBridge starts the challenge's retail state graph there, so the host's own flow never runs a tick of it.
     void set_accept_hook(std::function<void()> hook){accept_hook_=std::move(hook);accept_hook_seen_=accepts_;}
     void step(missions::Point point,std::uint64_t tick,const GameplayTelemetry* telemetry=nullptr){
-        if(freeplay_)return;
+        if(freeplay_){update_doors(point);return;}
         if(accept_hook_&&accept_hook_seen_!=accepts_){accept_hook_seen_=accepts_;accept_hook_();}
         if(tick==last_tick_)return;last_tick_=tick;
         entries_.update(point);last_point_=point;
         if(photographer_&&!photographer_option()){photographer_.reset();++photographer_version_;} // the challenge ended: he leaves
-        const auto* was=teleport_nearby_;teleport_nearby_=nullptr;
-        if(!runtime_&&!modal())for(const auto& m:catalog_.missions){
-            if(!m.teleport||!iequals(m.district,active_district_)||!(content_browser_||career_available(m.id)))continue;
-            for(const auto& v:m.volumes)if(v.id==m.teleport->volume&&v.supported&&v.contains(point))teleport_nearby_=&m;
-        }
-        if(teleport_nearby_!=was&&teleport_nearby_)std::cout<<"TELEPORT nearby "<<teleport_nearby_->id<<" ("<<teleport_nearby_->title<<")\n";
-        const auto park_was=park_teleport_nearby_;park_teleport_nearby_.reset();
-        if(!modal())for(std::size_t i=0;i<park_teleports_.size()&&!park_teleport_nearby_;++i){ // inside the oriented 2 x 2 x 2 box (free skate too)
-            const auto& s=park_teleports_[i].start;const float d[3]{point[0]-s[12],point[1]-s[13],point[2]-s[14]};bool inside=true;
-            for(int a=0;a<3;++a)inside=inside&&std::fabs(d[0]*s[4*a]+d[1]*s[4*a+1]+d[2]*s[4*a+2])<=2.f;
-            if(inside)park_teleport_nearby_=i;}
-        if(park_teleport_nearby_&&park_teleport_nearby_!=park_was)std::cout<<"TELEPORT park nearby slot "<<*park_teleport_nearby_<<'\n';
+        update_doors(point);
         if(runtime_){
             missions::Frame frame;frame.position=point;
             frame.distance_to_leader=leader_distance_;frame.distance_to_nearest_ai_skater=nearest_ai_distance_;

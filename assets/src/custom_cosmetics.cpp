@@ -1276,8 +1276,11 @@ constexpr int custom_cosmetics_build_version = 4;
 // night, a top fitted per Body Shape end over the undershirt, arms and jeans (fit_garment) instead of padded for the fattest. 4: same
 // night, the fit's check from the body's side (an arm between a sleeve's points) and a Skate 2 top brought from Skate 2's body onto
 // Skate 3's first (retarget_garment: its women's shoulders). 5: same night, the fit no longer pushes points past the rim of an open
-// body piece (on_open_edge: the women's pointy shoulders). 6: 2026-12-24, Skate 2's / Skate 1's marquee items as fitted.
-constexpr int foreign_cosmetics_build_version = 6;
+// body piece (on_open_edge: the women's pointy shoulders). 6 and 7: 2026-12-24, no bare skin in a cap's opening (fit_hair_under_hat) and
+// Skate 2's / Skate 1's marquee items as fitted (both were 6 on their own branch). 8: 2026-12-25, their trousers' waists (tuck_torso,
+// close_hem, line_waist, press_under), on Skate 1's body too (raise_waist, an inside for Skate 3's own trousers). 9: 7 and 8 merged (a
+// build of either branch had only its own half).
+constexpr int foreign_cosmetics_build_version = 9;
 bool is_foreign_item(std::uint64_t id) { return foreign_model_source(id) != CosmeticSource::skate3; }
 // ==== full characters ==== the rules that build a character's skater (full_character.cpp): a change rebuilds the saved skaters
 constexpr int full_character_build_version = 1;
@@ -1311,7 +1314,7 @@ std::string custom_cosmetics_build_stamp(std::span<const std::uint64_t> material
     o << "custom-cosmetics " << custom_cosmetics_build_version << '\n';
     for (const auto id : ids) {
         o << hex16(id);
-        if (is_foreign_item(id)) o << " foreign " << foreign_cosmetics_build_version; // ==== foreign cosmetics ====
+        if (is_foreign_item(id)) o << " foreign " << foreign_cosmetics_build_version << " shirts 1"; // ==== foreign cosmetics ==== (shirts: 2026-12-25, collars and Skate 1 hems, fit_garment_collar)
         else if (const auto* c = custom_cosmetic_by_material(id)) {
             o << " base " << hex16(c->base_material) << (c->pbr ? " pbr" : " game") << (c->maps.normal_opengl ? " gl" : "");
             if (c->under_material) o << " under " << hex16(c->under_material);
@@ -1488,23 +1491,12 @@ std::optional<SkateTexture> decode_image_memory(std::span<const unsigned char> b
 }
 
 std::optional<SkateTexture> decode_image_file(const std::filesystem::path& path, std::uint32_t width, std::uint32_t height) {
-#ifdef _WIN32
     std::error_code ec;
     if (!skate3::io::is_regular_file(path, ec) || skate3::io::file_size(path, ec) > 256u * 1024u * 1024u) return std::nullopt;
-    const Com com;
-    if (!com.ok()) return std::nullopt;
-    using Microsoft::WRL::ComPtr;
-    ComPtr<IWICImagingFactory> factory;
-    ComPtr<IWICBitmapDecoder> decoder;
-    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(factory.GetAddressOf()))) ||
-        FAILED(factory->CreateDecoderFromFilename(skate3::io::long_path(path).c_str(), nullptr, GENERIC_READ,
-                                                  WICDecodeMetadataCacheOnDemand, &decoder)))
-        return std::nullopt;
-    return decode_first_frame(factory, decoder, skate3::io::name_text(path.filename()), width, height);
-#else
-    (void)path; (void)width; (void)height;
-    return std::nullopt;
-#endif
+    skate3::io::ifstream in(path, std::ios::binary); // (not WIC's own open: another player's picture is a file in memory)
+    auto out = decode_image_memory(skate3::io::read_rest(in), width, height);
+    if (out) out->name = skate3::io::name_text(path.filename());
+    return out;
 }
 
 #ifdef _WIN32
@@ -1600,24 +1592,21 @@ std::optional<SkateTexture> decode_image_resource(std::string_view name, std::ui
 #endif
 }
 
-bool write_png_file(const std::filesystem::path& path, const SkateTexture& image) {
+std::vector<std::uint8_t> encode_png(const SkateTexture& image) {
 #ifdef _WIN32
-    if (!image.width || !image.height || image.rgba.size() < std::size_t(image.width) * image.height * 4) return false;
-    std::error_code ec;
-    if (path.has_parent_path()) skate3::io::create_directories(path.parent_path(), ec);
+    if (!image.width || !image.height || image.rgba.size() < std::size_t(image.width) * image.height * 4) return {};
     const Com com;
-    if (!com.ok()) return false;
+    if (!com.ok()) return {};
     using Microsoft::WRL::ComPtr;
     ComPtr<IWICImagingFactory> factory;
-    ComPtr<IWICStream> stream;
+    ComPtr<IStream> stream;
     ComPtr<IWICBitmapEncoder> encoder;
     ComPtr<IWICBitmapFrameEncode> frame;
     WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA; // the PNG encoder's native 32-bit layout
     std::vector<std::uint8_t> bgra(image.rgba.begin(), image.rgba.begin() + std::size_t(image.width) * image.height * 4);
     for (std::size_t i = 0; i < bgra.size(); i += 4) std::swap(bgra[i], bgra[i + 2]);
     if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(factory.GetAddressOf()))) ||
-        FAILED(factory->CreateStream(&stream)) ||
-        FAILED(stream->InitializeFromFilename(skate3::io::long_path(path).c_str(), GENERIC_WRITE)) ||
+        FAILED(CreateStreamOnHGlobal(nullptr, TRUE, &stream)) ||
         FAILED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder)) ||
         FAILED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache)) ||
         FAILED(encoder->CreateNewFrame(&frame, nullptr)) || FAILED(frame->Initialize(nullptr)) ||
@@ -1625,12 +1614,28 @@ bool write_png_file(const std::filesystem::path& path, const SkateTexture& image
         format != GUID_WICPixelFormat32bppBGRA ||
         FAILED(frame->WritePixels(image.height, image.width * 4, static_cast<UINT>(bgra.size()), bgra.data())) ||
         FAILED(frame->Commit()) || FAILED(encoder->Commit()))
-        return false;
-    return true;
+        return {};
+    STATSTG stat{};
+    if (FAILED(stream->Stat(&stat, STATFLAG_NONAME)) || FAILED(stream->Seek({}, STREAM_SEEK_SET, nullptr))) return {};
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(stat.cbSize.QuadPart));
+    ULONG read = 0;
+    if (FAILED(stream->Read(bytes.data(), static_cast<ULONG>(bytes.size()), &read)) || read != bytes.size()) return {};
+    return bytes;
 #else
-    (void)path; (void)image;
-    return false;
+    (void)image;
+    return {};
 #endif
+}
+
+bool write_png_file(const std::filesystem::path& path, const SkateTexture& image) {
+    const auto bytes = encode_png(image);
+    if (bytes.empty()) return false;
+    std::error_code ec;
+    if (path.has_parent_path()) skate3::io::create_directories(path.parent_path(), ec);
+    skate3::io::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    out.close();
+    return static_cast<bool>(out);
 }
 
 } // namespace skate3::assets

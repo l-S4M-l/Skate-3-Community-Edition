@@ -130,6 +130,9 @@ In a demo's editor the menu also has:
   and end marked, and a summary per button (presses, the shortest hold, the shortest gap between two presses), for
   moderators looking for macros. The file is in your temp folder ("Skate 3 demo inputs"); Save As keeps it.
 
+In the Replay Editor's menu, left and right (or A) change the rows that show a value, such as HUD and Controller below, without
+leaving the menu.
+
 Every Replay Editor's menu (a demo's or your own game's) also has **HUD: On / Off**: the game's HUD over the replay as it was at the
 moment on screen (scrubbing too): the trick display with its score, and in a challenge the score bar (a Session Spot's
 cumulative score), timer, leaderboard and the rest. On by default; Off for clean footage. It is the HUD of the run the editor
@@ -175,9 +178,13 @@ F9's first frame (the moment you start the clip), the moment you press F10 (the 
 moment an auto-saved PB is saved, and the Replay Editor's picture when you Save Replay (that one frame shows no HUD on screen). It is
 kept in the file (a demo's `thumb` line, a saved replay's manifest), 320 x 180, about 15 KB. The panel
 under them shows the map (Location), the date it was saved (Uploaded) and "Demo" or "Replay" with the length (Tags). **A** opens
-it: a demo as Load Demo does (this map's in the Replay Editor at once; another map's after "Go there and watch it?"), a saved
-replay as Load Replay does (this map's only). **Y** deletes it after the game's question (to the Recycle Bin). Each one is listed
+it in the Replay Editor: this map's at once, another map's after "Go there and watch it?" (the game travels there first), as Load Demo
+and Load Replay in the editor's menu do. **X** deletes it after the game's question (to the Recycle Bin). Each one is listed
 by its file's name, so a replay named in Name Replay (after Save Replay) or renamed in the launcher shows that name, as Load Replay does.
+
+**Sound**: a demo saved since 2026-12-24 holds what its clip sounded like, as a saved replay does, so it plays with sound at once
+(about 2 MB a minute; no music). An older demo, and an F9 clip longer than 5 minutes, gets its sound from a copy of the game that
+plays the ride again out of sight: that takes from 20 seconds to minutes. Older versions of the game open the new files as before.
 
 **In the launcher**: the **Reel** page (sidebar) lists the same demos and saved replays with their pictures (the red dot in the
 corner of a demo's), map, length and date. For the one picked:
@@ -229,6 +236,12 @@ in VLC and imports into video editors; Windows' own player wants the "HEVC Video
 `ffmpeg.exe` beside `skate 3.exe` or on PATH, `--encoder ffmpeg` writes H.264 (libx264) at any size and rate, into
 whatever container the file's name ends in; with neither Windows encoder able to take a size and rate, `auto` uses it too.
 
+**The run before the clip.** The game skates the whole run up to the clip before the first frame, out of sight. When you went to
+your session marker (or another teleport) at least 5 seconds before the clip, the video starts from there instead, so a clip
+ten minutes into a session no longer waits for those ten minutes. The game compares every moment of the clip with the recording
+and goes back to the whole run by itself if anything is different. Validate always checks the whole run. It works for demos
+recorded since this was added, not in Party Play and not with pedestrians or traffic on.
+
 The colours are BT.709, limited range, tagged in the file. The sound is AAC, 48 kHz stereo, 192 kbit/s (with
 `--encoder ffmpeg`, ffmpeg's AAC is added when the picture is finished).
 
@@ -266,7 +279,7 @@ the HUD.
 
 A text file: a header (the game's build, the map, the play mode, the start spot and heading, the skater's look, and his
 set-up: truck tightness, wheel hardness, stance, style, posture, gestures, plus the game settings and Mods > Other switches
-that change physics)
+that change physics, and whether it was skated in Mirrored World)
 and a line per tick (the pad, the camera's facing for walking, the checksum), plus the teleports that were asked for
 from outside the simulation (session marker, menu). About 8 KB a second. A playback uses the file's skater and set-up,
 never the ones of the PC it plays on.

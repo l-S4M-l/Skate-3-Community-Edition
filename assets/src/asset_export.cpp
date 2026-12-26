@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// ==== Export Assets ==== (asset_export.hpp) an Edit Skater item's model as a .glb or an .obj.
+// ==== Export Assets ==== (asset_export.hpp) an Edit Skater item's model as a .glb or an .obj, or its texture as a .png.
 #include "skate3/assets/asset_export.hpp"
 #include "skate3/assets/cas_parts.hpp"
 #include "skate3/assets/custom_cosmetics.hpp"
@@ -16,11 +16,6 @@
 #include <optional>
 #include <sstream>
 #include <stdexcept>
-
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h> // GetCurrentProcessId
 
 namespace skate3::assets {
 namespace {
@@ -322,36 +317,29 @@ AssetExportResult export_cas_asset(const CasSources& sources, std::string_view r
             if (is_custom_cosmetic_texture(id)) { diffuse = load_custom_cosmetic_texture(id); break; } // a pack item's image
             if (const auto bytes = sources.read(cas_texture_path(id))) try {
                 diffuse = decode_cas_texture(*bytes, model->name + "_diffuse");
+                // the alpha is the shine: stripped (cut-outs have a map of their own, but Skate 1's hair names its diffuse "transparency")
+                const auto& maps = m->second.textures;
+                if (std::none_of(maps.begin(), maps.end(), [](const auto& t) { return t.first == "transparency"; }))
+                    for (std::size_t i = 3; i < diffuse->rgba.size(); i += 4) diffuse->rgba[i] = 255;
             } catch (const std::exception&) {}
             break;
         }
 
     const std::string name = file_safe(model->name);
-    out.replace_extension(format == AssetExportFormat::glb ? ".glb" : ".obj");
-    // the .obj's texture beside it; the .glb's through a file of its own in the temp folder (one beside the .glb would be an .obj's)
-    std::error_code temp_ec;
-    const std::filesystem::path png_path = format == AssetExportFormat::obj
-        ? std::filesystem::path(out).replace_filename(out.stem().string() + "_diffuse.png")
-        : std::filesystem::temp_directory_path(temp_ec) / ("skate3_export_" + hex16(result.model) + "_" + std::to_string(GetCurrentProcessId()) + ".png");
-    bool textured = false;
-    if (diffuse) textured = write_png_file(png_path, *diffuse);
+    out.replace_extension(format == AssetExportFormat::glb ? ".glb" : format == AssetExportFormat::obj ? ".obj" : ".png");
+    const auto png_path = format == AssetExportFormat::png ? out : std::filesystem::path(out).replace_filename(out.stem() += "_diffuse.png");
+    if (!diffuse && format == AssetExportFormat::png) throw std::runtime_error(model->name + " has no texture");
+    if (diffuse && !write_png_file(png_path, *diffuse)) throw std::runtime_error("cannot write " + png_path.string());
+    result.textured = diffuse.has_value();
     if (format == AssetExportFormat::glb) {
-        std::vector<std::uint8_t> png;
-        if (textured) {
-            png = read_file(png_path);
-            std::error_code ec;
-            skate3::io::remove(png_path, ec);
-        }
-        write_glb(out, name, mesh, png);
-        result.textured = !png.empty();
+        write_glb(out, name, mesh, diffuse ? read_file(png_path) : std::vector<std::uint8_t>());
         result.files.push_back(out);
-    } else {
-        write_obj(out, name, mesh, textured ? &png_path : nullptr);
-        result.textured = textured;
+    } else if (format == AssetExportFormat::obj) {
+        write_obj(out, name, mesh, diffuse ? &png_path : nullptr);
         result.files.push_back(out);
         result.files.push_back(std::filesystem::path(out).replace_extension(".mtl"));
-        if (textured) result.files.push_back(png_path);
     }
+    if (diffuse) result.files.push_back(png_path);
     return result;
 }
 

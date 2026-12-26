@@ -7,7 +7,7 @@ import html
 from PyQt5.QtCore import QByteArray, QDir, QEasingCurve, QEvent, QFileSystemWatcher, QObject, QPropertyAnimation, QRunnable, QSize, QThreadPool, QTimer, Qt, QUrl, pyqtSignal
 from PyQt5.QtGui import QCloseEvent, QDesktopServices, QIcon, QMouseEvent, QPixmap, QResizeEvent
 from PyQt5.QtWidgets import (QApplication, QButtonGroup, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListView,
-                             QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QSizePolicy, QStyle, QVBoxLayout, QWidget)
+                             QListWidgetItem, QMainWindow, QMessageBox, QProgressDialog, QPushButton, QSizePolicy, QStyle, QVBoxLayout, QWidget)
 
 from backend import cosmetics
 from backend.cosmetics import COSMETICS_TYPE
@@ -15,6 +15,7 @@ from backend.replay_fx import REPLAY_FX_TYPE, summary_of as replay_fx_summary
 from backend.tas import TAS_TYPE
 from backend.weather import WEATHER_TYPE, weather_folder
 from backend.christmas import CHRISTMAS_TYPE, christmas_folder
+from backend.hd_textures import HD_TEXTURES_TYPE
 from backend.challenges import CHALLENGES_TYPE
 from backend.tricks import TRICKS_TYPE
 from backend.plugins import PLUGIN_TYPE
@@ -78,6 +79,7 @@ class Worker(QRunnable):
 
 class MainWindow(QMainWindow):
     game_exited = pyqtSignal(int)
+    install_progress = pyqtSignal(str, int)  # what the import is doing, percent (from the import's thread)
     EDGE = 7
     SETTINGS_PAGE, CONTROLLERS_PAGE = 3, 4  # main.ui's pages: home, mods, profiles, settings, controllers
 
@@ -219,6 +221,10 @@ class MainWindow(QMainWindow):
         self.ui.importProfileButton.clicked.connect(self.import_profile); self.ui.exportProfileButton.clicked.connect(self.export_profile)
         self.ui.profilesList.itemDoubleClicked.connect(lambda item: self.services.profiles.select(item.data(Qt.UserRole)) or self.refresh())
         self._install_queue: list[Path] = []
+        self.install_bar = QProgressDialog("", None, 0, 100, self); self.install_bar.setWindowTitle("Importing"); self.install_bar.setMinimumWidth(440)
+        self.install_bar.setMinimumDuration(500); self.install_bar.setAutoReset(False)  # (a small mod is in before it would show)
+        self.install_bar.setWindowFlag(Qt.WindowCloseButtonHint, False); self.install_bar.reset()  # (a new one shows itself unasked)
+        self.install_progress.connect(self._show_install_progress)
         self.drop_overlay = QLabel("Drop files here to install", self); self.drop_overlay.setObjectName("dropOverlay"); self.drop_overlay.setAlignment(Qt.AlignCenter); self.drop_overlay.hide()
         self.drop_overlay.setStyleSheet("#dropOverlay { background: rgba(12, 14, 15, 225); color: #f2f2f2; font-size: 24px; font-weight: 600;"
                                         " border: 2px dashed #e87722; border-radius: 12px; }")
@@ -702,7 +708,9 @@ class MainWindow(QMainWindow):
                    "New flick tricks in the Community Edition game (its Trick Packs mod: Game Settings > Mods > Trick Packs)"
                    if mod.type == TRICKS_TYPE else
                    "Code in the Community Edition game: its own entry on Game Settings > Mods (signed by the Community Edition)"
-                   if mod.type == PLUGIN_TYPE else "Not supported by this launcher yet")
+                   if mod.type == PLUGIN_TYPE else
+                   "Sharper textures in the Community Edition game (opened by your own game files; from the next launch)"
+                   if mod.type == HD_TEXTURES_TYPE else "Not supported by this launcher yet")
         rows = [("Runs as", html.escape(runtime))]
         if mod.tags: rows.append(("Tags", html.escape(", ".join(mod.tags))))
         if mod.dependencies: rows.append(("Needs", html.escape(", ".join(mod.dependencies))))
@@ -879,20 +887,29 @@ class MainWindow(QMainWindow):
         idle = not self._install_queue; self._install_queue += paths
         if idle and self._install_queue: self._install_next()
 
+    def _show_install_progress(self, text: str, percent: int) -> None:
+        self.install_bar.setLabelText(text); self.install_bar.setValue(percent)
+
     def _install_next(self) -> None:
         path, left = self._install_queue[0], len(self._install_queue)
         self.ui.importModButton.setEnabled(False); self.ui.importModButton.setText(f"Importing… ({left} left)" if left > 1 else "Importing…")
+        def install(replace: bool, failure: object) -> None:
+            self._show_install_progress(f"Importing {path.name}…", 0)
+            def progress(step: str, done: int, total: int) -> None:
+                self.install_progress.emit(f"{step} {path.name}: {done / 1e6:.0f} / {total / 1e6:.0f} MB", done * 100 // total)
+            self._work(lambda: self.services.mods.install_path(path, replace=replace, progress=progress), finished, failure)
         def finished(_: object = None) -> None:
-            self._install_queue.pop(0)
+            self.install_bar.reset(); self._install_queue.pop(0)
             if self._install_queue: self._install_next(); return
             self.ui.importModButton.setEnabled(True); self.ui.importModButton.setText("Import SCE"); self.refresh()
         def report(exc: Exception) -> None:
-            QMessageBox.critical(self, "Import failed", f"{path.name}: {exc}"); finished()
+            self.install_bar.reset(); QMessageBox.critical(self, "Import failed", f"{path.name}: {exc}"); finished()
         def failed(exc: Exception) -> None:
+            self.install_bar.reset()
             if not isinstance(exc, ConfirmationRequired): report(exc)
-            elif QMessageBox.question(self, "Replace installed mod", str(exc)) == QMessageBox.Yes: self._work(lambda: self.services.mods.install_path(path, replace=True), finished, report)
+            elif QMessageBox.question(self, "Replace installed mod", str(exc)) == QMessageBox.Yes: install(True, report)
             else: finished()
-        self._work(lambda: self.services.mods.install_path(path), finished, failed)
+        install(False, failed)
 
     def toggle_mod(self) -> None:
         if not self.selected_mod or self.selected_mod == HUD_OPTIONS_ID: return

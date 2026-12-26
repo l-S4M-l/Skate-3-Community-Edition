@@ -57,6 +57,10 @@ struct RunTimerCut {
 // Up / Down, a restart) the hold is longer so the skater has spawned in fully before the timer starts. The reset itself stays instant.
 inline constexpr double kGoHoldSeconds = 0.5;
 inline constexpr double kResetSpawnHoldSeconds = 1.0;
+// 1-Up's own ready screen takes no A for this many updates (0.75 s), so that a push cannot close it unseen: A is the push too, and the
+// user's demos have it 0.35 / 0.40 / 0.42 / 0.50 / 0.62 s after the screen came up, where the same player reads a Spot Battle's first
+// screen for 1.4 s and more (user 2026-12-25: "never at all"). Not after a round reset, which the player asked for and answers at once.
+inline constexpr int kReadyGuardUpdates = 45;
 inline constexpr double countdown_hold_seconds(bool after_reset) { return after_reset ? kResetSpawnHoldSeconds : kGoHoldSeconds; }
 
 // Expires the 3-2-1's timer once per HUD2.StartCountdown (serial). True when it did.
