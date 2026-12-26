@@ -101,20 +101,27 @@ std::string_view skate1_colour_cube_name(std::uint32_t region);
 // data/big/miscboot.big; empty when the archive or the cube is missing.
 std::vector<std::uint8_t> read_skate1_colour_cube(const std::filesystem::path& data_dir, std::uint32_t region);
 
+// ==== old city ambience ==== the painter's ambience layer, Skate 1's and Skate 2's alike (viewer/src/world_ambience_assets.hpp).
+inline constexpr std::uint32_t kOldCityAmbienceLayer = 15;
+inline constexpr std::uint32_t kOldCityEmitterLayer = 16; // ==== old city emitters ==== its now-and-then sounds (viewer/src/old_city_emitters.hpp)
+
 class Skate1ColourLayer {
 public:
-    // Takes the colour-cube tiles of one Sim arena (type 0x00EB000F records of layer 19: a quadtree 0x00EB0010 and a key table
-    // 0x00EB0011). Any asset's bytes may be given (others are skipped); safe to call from several threads.
-    void add_arena(std::span<const std::uint8_t> arena);
-    // The region id painted at world (x, z), nullopt outside every painted tile (quadtree child order -x-z, -x+z, +x-z, +x+z).
-    std::optional<std::uint32_t> region_at(float x, float z) const;
-    std::size_t tile_count() const;
-private:
     struct Tile {
         float x{}, z{}, half_x{}, half_z{};
         std::vector<std::array<std::uint16_t, 5>> nodes; // four children, then the key index (0xFFFF = none; children 0xFFFF = a leaf)
         std::vector<std::uint32_t> keys;
     };
+    explicit Skate1ColourLayer(std::uint32_t layer = 19) : layer_(layer) {}
+    // Takes the layer's tiles of one Sim arena (type 0x00EB000F records of layer 19, or the given one: a quadtree 0x00EB0010 and a key
+    // table 0x00EB0011). Any asset's bytes may be given (others are skipped); safe to call from several threads.
+    void add_arena(std::span<const std::uint8_t> arena);
+    // The region id painted at world (x, z), nullopt outside every painted tile (quadtree child order -x-z, -x+z, +x-z, +x+z).
+    std::optional<std::uint32_t> region_at(float x, float z) const;
+    std::size_t tile_count() const;
+    std::vector<Tile> tiles() const;
+private:
+    const std::uint32_t layer_;
     mutable std::mutex mutex_;
     std::vector<Tile> tiles_;
 };

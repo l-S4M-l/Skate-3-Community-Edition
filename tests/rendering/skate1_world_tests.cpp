@@ -171,6 +171,10 @@ unsigned run_skate1_world_tests() {
         other.add_arena(layer_arena(13)); // another painter layer (census, audio ...): not the colour grade's
         other.add_arena(std::vector<std::uint8_t>(0x80, 0)); // not an arena
         check(other.tile_count() == 0 && !other.region_at(60.f, 150.f), "other layers and foreign bytes add no tile");
+        Skate1ColourLayer ambience(kOldCityAmbienceLayer); // ==== old city ambience ==== the same record on the ambience layer
+        ambience.add_arena(layer_arena(19));
+        ambience.add_arena(layer_arena(15));
+        check(ambience.tiles().size() == 1 && ambience.region_at(60.f, 150.f) == 0x87u, "a layer asked for takes its own tiles alone");
     }
 
     // the teleport places

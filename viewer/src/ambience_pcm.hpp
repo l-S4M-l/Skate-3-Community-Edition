@@ -6,6 +6,8 @@
 #include "aems_iir2.hpp"
 #include "eaac_decode.hpp"
 #include "skate3/io/long_path.hpp"
+#include <algorithm>
+#include <atomic>
 #include <memory>
 #include <array>
 #include <bit>
@@ -21,7 +23,13 @@ struct AmbiencePcm {
     std::vector<std::int16_t> data;
     std::uint32_t loop_start{};
     bool looped{};
-    std::size_t frames() const {return data.size()/5;}
+    // ==== bed delay ==== a bed that is still being decoded: `ready` frames of it are there (nothing written to them any more), `frames` in all.
+    // Null: all of `data`.
+    struct Progress {std::atomic<std::size_t> ready{},frames{};};
+    std::shared_ptr<Progress> progress;
+    std::size_t frames() const {return progress?progress->frames.load(std::memory_order_acquire):data.size()/5;}
+    // Whether every frame before `end` is there (the loop's start always is: it was decoded first).
+    bool has(std::size_t end) const {return !progress || progress->ready.load(std::memory_order_acquire)>=std::min(end,frames());}
     static AmbiencePcm load(const std::filesystem::path& path) {
         skate3::io::ifstream f(path,std::ios::binary);
         if(!f) throw std::runtime_error("Missing ambience WAV: "+path.string());
@@ -57,12 +65,29 @@ struct AmbiencePcm {
         return pcm;
     }
     // ==== retail direct ==== a bed decoded from the retail ambienceresident.big .snr / ambience.big .sns pair (eaac_decode.hpp): the
-    // same native 5-channel 48 kHz PCM, loop start and loop flag the converted WAV / .s3loop carried.
-    static AmbiencePcm from_eaac(EaacPcm eaac) {
-        if(eaac.channels!=5 || eaac.rate!=48000 || eaac.frames==0) throw std::runtime_error("Ambience requires native 5ch 48kHz");
-        AmbiencePcm pcm;pcm.data=std::move(eaac.interleaved);pcm.loop_start=eaac.loop_start;pcm.looped=eaac.looped;
-        if(pcm.loop_start>=pcm.frames()) pcm.loop_start=0;
+    // same native 5-channel 48 kHz PCM, loop start and loop flag the converted WAV / .s3loop carried. open() makes room for what the header
+    // says, append() adds decoded frames, finish() ends it (a voice may play it from the first append on).
+    static AmbiencePcm open(const EaacPcm& format) {
+        if((format.channels!=5 && format.channels!=4) || format.rate!=48000 || format.frames==0) throw std::runtime_error("Ambience requires native 5ch 48kHz");
+        AmbiencePcm pcm;pcm.data.resize(std::size_t{format.frames}*5);pcm.looped=format.looped;
+        pcm.loop_start=format.loop_start<format.frames?format.loop_start:0;
+        pcm.progress=std::make_shared<Progress>();pcm.progress->frames=format.frames;
         return pcm;
+    }
+    void append(std::span<const std::span<float>> channels,std::size_t n) {
+        // ==== old city ambience ==== Skate 1's beds: FL FR SL SR, no centre (rwac/kernels.hpp's 4 -> 6 map, unity)
+        constexpr std::array<std::size_t,4> no_centre{0,2,3,4};
+        const auto at=progress->ready.load(std::memory_order_relaxed);
+        n=std::min(n,data.size()/5-at);
+        for(std::size_t c=0;c<channels.size();++c) {
+            const auto to=channels.size()==4?no_centre[c]:c;
+            for(std::size_t f=0;f<n;++f) data[(at+f)*5+to]=eaac_pcm16(channels[c][f]);
+        }
+        progress->ready.store(at+n,std::memory_order_release);
+    }
+    void finish() { // (a body that ends early loops there, as long as the loop's start is before it)
+        const auto ready=progress->ready.load(std::memory_order_relaxed);
+        if(ready>loop_start) progress->frames.store(ready,std::memory_order_release);
     }
 };
 class AmbiencePcmVoice {
@@ -88,6 +113,7 @@ public:
         const float scaled=pitch*65536.f;
         const auto step=std::isnan(scaled)||scaled<=0.f?0u:
             static_cast<std::uint32_t>(std::min(262144.0,static_cast<double>(scaled)+.5));
+        if(!pcm_.has(static_cast<std::size_t>(position_+((std::uint64_t{step}*kAmbienceFrames)>>16)+3))) return; // ==== bed delay ==== waits for its decode
         for(auto& filter:filters_) filter.prepare(lpf_hz);
         constexpr std::array<std::size_t,5> route{0,2,1,4,5};
         for(std::size_t i=0;i<kAmbienceFrames;++i) {
