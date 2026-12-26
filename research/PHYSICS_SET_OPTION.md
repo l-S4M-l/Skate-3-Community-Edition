@@ -22,10 +22,25 @@ Skate 3's, and that set is not tried again until the game is closed (else the ma
   process; the game files are needed all the same. Another word is refused.
 
 ## When it takes effect
-A set belongs to a whole map load (`const PhysicsSet physics_set` in `run_viewer`), never to a tick. After a new pick the same map loads
-again at the skater's spot and heading once the pause menu is closed (Play Mode's own reload, as Party Play still uses it). It waits for
-a career challenge to end and for the replay, park and object editors to close. Why not in place, as Play Mode does since 2026-12-18: another
-game's physics are other graphs, data and state, not other values in the same fields; and one set per load gives a demo exactly one set.
+Once the pause menu is closed, on the spot, with no reload (2026-12-26; user: "make it so you dont have to reload the map to switch phys
+mode"). It waits for a career challenge to end and for the replay, park and object editors to close.
+
+A set belongs to one skater's whole run, never to a tick: another game's physics are other graphs, data and state, not other values in the
+same fields. So the skater is made again and everything else stays, as in the Rust port (it keeps the world, the map and the actor and makes
+or drops only the second simulation). In `run_viewer` the map, the menus, the sound and the living world are made once; from `DeckLab lab`
+to the function's return is a loop round the skater. At a switch the frame loop ends, the run ends as any does (open clip, PB, statistics
+saved on the set they were skated on), `take_physics_set` reads the new set, and the next pass starts him at his spot and heading by TU3's
+own teleport, on foot if he was on foot (never on Skate 1, which has no walking). What stays and holds state of the run is put back to how a
+load leaves it: the props' pool, the street objects' census, the history, the tick counts, the replay buffer.
+
+So a run after a switch = a run after a load of that map at that spot: its demo has one set, starts at the switch and plays back bit for bit
+from a fresh load (`start_teleport foot` in its header when he began on foot, `--spawn-on-foot` in a run). With the living world on, a demo of
+a run after a switch is marked as not repeatable: the people were already out. An online game's change over an open park or object editor
+still loads the map again, which closes the editor.
+
+What holds a callback of the skater's must be set again by each pass, never "once per map" (the park tutorials' natives were).
+Test switch: `--physics-switch-at TICK:SET`, repeatable; the ticks are those of the skater then riding, a script starts again with him, and
+`--demo-record FILE` writes FILE, FILE-2, FILE-3 ...
 
 `physics_choice::for_load`, in this order: a played demo's or TAS run's own set; Party Play: Skate 3; in an online game: the session's; else
 the player's choice.
@@ -82,16 +97,16 @@ Custom Physics' host option, but strict: **everyone in a session is on the host'
 - A client says at connect which sets it can run (feature bits 4 = Skate 2, 8 = Skate 1, beside custom items). The server
   refuses a pick that a member cannot run and tells the host the set again ("Not every player here can use Skate 2 physics."); a
   session on another set is not listed or offered to, and its code refuses, a player who cannot run it.
-- After a change every game loads the map again at once, menu open or not, as a move to another district does. A round that loads before
-  a game is on the session's set is sat out. After the session the player's own choice loads again.
+- After a change every game switches at once, menu open or not. A round that loads before
+  a game is on the session's set is sat out. After the session the player's own choice is back.
 
 | Who | What happens |
 | --- | --- |
 | A player without the game files, or an older CE build | Counts as not able: the host cannot leave Skate 3 while they are there; never offered such a session |
 | A Skate 2 port player | Able for Skate 2 only. On set 0 they skate as they always have. The port can also run Skate 3 physics and does not say which it runs: known limit |
-| An older server | Never says the option: no row, every session on Skate 3 (a player whose own choice differs reloads about 2 s after joining) |
+| An older server | Never says the option: no row, every session on Skate 3 (a player whose own choice differs switches about 2 s after joining) |
 | A newer server with a set this build does not know | The game leaves the session and says so |
-| A player whose own files turn out unusable as the map loads (his cache cannot be written, ...) | The same: he leaves, he does not stay on Skate 3's |
+| A player whose own files turn out unusable at the switch (his cache cannot be written, ...) | The same: he leaves, he does not stay on Skate 3's |
 
 Server side: branch `physics-set` of the Rust port's repository, two commits on `tournament` (7648a21) and the released 0.3.9 (d1e681a)
 merged in (944aa8c), worktree `.CLAUDE WORKSPACES\skate2-physics-set`. Local only, not pushed: the user decides what goes to Wispp. Until a server has it, online stays on
@@ -102,7 +117,7 @@ Skate 2 again and A on the lit "Skate 3" did nothing; corrected in `ChoicePopup:
 
 Test aid: `SKATE3_ONLINE_TEST_PHYSICS_SET=<seconds>:<skate3|skate2|skate1>`, the host's pick that long into a game.
 
-## Checked in the running game (2026-12-25)
+## Checked in the running game (2026-12-25, when a switch still loaded the map again)
 Hidden games with a profile of their own, test names, only a local server (944aa8c, and the plain 0.3.9). The first five on an exe of b5eac86a, the rest on 79d2609f's.
 
 | Point | Seen |
