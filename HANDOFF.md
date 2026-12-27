@@ -647,8 +647,10 @@ SKATE 1 / 2 / 3 PHYSICS: MEASURED ON b5eac86a (2026-12-25, branch `s12-refs`, wo
 - The landing offset CE leaves out: up to 29 cm on the animated board, yet 19 flat landings stay within 1.1 mm and 0.8 degrees of the port.
 - Without a saved record the skater is goofy and A pushes mongo. `measure.py` runs `feet-regular-A`, `feet-goofy-X` (ordinary), `feet-regular-X`, `feet-goofy-A` (mongo) set the stance themselves. The ordinary push
   is weaker (2.18, not 3.17 m/s) in the port and in stock too. Regular and goofy differ because all three games swap their two push tables for a regular skater: theirs, so it stays.
-- Getting off while rolling: fall reason 29 beside a wall and on a bank is in the port too (7 of 32 rides, none of 12 on flat road), and so is the board's loss of speed in that tick. HELD by the coordinator
-  (2026-12-25, playtest build first): the port's last 4 rides and all 48 of the set (`measure.py --only off-`); then the quarter pipe from its four starts on an exe with 3bc35de4.
+- Getting off while rolling: fall reason 29 beside a wall and on a bank is in the port too, and as often: 7 of the 32 rides both have, in the port and in the set (exe `eb587a78`, 2026-12-27); so is the board's
+  loss of speed in that tick. OPEN: reason 27 (body flies backwards off the wall) in 2 of the set's 18 wall rides, in none of the port's 17; the port's trace needs the body's speed to settle it.
+- The landing fix 3bc35de4 runs, but leaves the quarter pipe as it was: eight rides from four starts and five landings in the curve the same bit for bit, a landing on a 26 degree bank 2 mm higher.
+  On that bank the impact takes 1.88 m/s against the port's 1.84 (one pair); how far he rides on scatters too much in both. The first mongo push there is 3.05 against 3.17 m/s: the known dropped rest of the clip.
 - A standing skater who turns on the spot: a back wheel on the joint of two road triangles, in stock and the port as well. The Skate 1 set's slow 0.26 degrees a second is Skate 1's own.
 - The Skate 2 set on `d5127991` ends in a straight fall with its own camera; fixed on `s12-data` 6447da8f, not checked here. Until then `--no-retail-camera`.
 - Next, if wanted: the first goofy X push a few ticks later (2.045 against 2.09 to 2.12 in the port); the Skate 1 carve at 0.3; wipeouts, footplants, reverts, wall rides, stairs and fakie next to the port.

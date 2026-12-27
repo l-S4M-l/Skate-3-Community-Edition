@@ -142,6 +142,7 @@ Measured 2026-12-25:
 | Quarter pipe, rolled | **only close**: 1.33 to 1.35 m high against 1.29 to 1.32 m, gains 2.50 to 2.57 against 2.29 to 2.47 m/s; lean and board now right (below) | not known: 0.72 m, gains 1.71 m/s |
 | Quarter pipe, pumped | **only close**: 1.63 to 1.72 m high against 1.63 to 1.68 m, gains 2.89 to 3.19 against 2.89 to 3.43 m/s: three of four rides lie in the port's range | not known: 1.01 m, gains 2.52 m/s |
 | Ollie into the curve | not settled: rides on to 0.90 to 1.53 m against 1.15 to 1.40 m; both scatter (below) | not measured |
+| Ollie onto a 26 degree bank | the impact is close: 1.88 against 1.84 m/s lost where both touch down at the same spot (one ride each). How far he rides on is not settled, 0.78 to 0.90 against 0.38 to 0.91 m: the flights scatter (below) | not measured |
 
 **When a fall is planned** (read in the three programs, 2026-12-25). Skate 1, Skate 2, Skate 3 and all three sets here do the same. A fall starts as free fall (state 200).
 Its first tick asks the planner where the paths end, and again every 7 ticks; the answer is read before the state of the next tick is chosen, and if the best path
@@ -167,15 +168,18 @@ Nor from the height (first tick on the ground; both programs let him fall over f
 So the two programs start such a run differently, by 2 ticks; which part of the start does it is not known. No jump is touched by it: of 21 ollies, flips and turned
 landings 20 last equally long in both, and the one into the curve 35 against 34 ticks.
 
-**Getting off the board while he rolls** (2026-12-25, `measure.py --only off-`; the port with the clip rule. **So far only the port, 44 of 48 rides, each once; the Skate 2 set is not ridden yet**).
+**Getting off the board while he rolls** (`measure.py --only off-`; port 2026-12-25 with the clip rule, 44 of 48 rides, each once; the Skate 2 set 2026-12-27, exe `eb587a78`, all 36 beside
+the wall and on the bank and 2 on flat road). **He falls with reason 29 as often as in the port: 7 of the 32 rides both have, against 7 of 32.**
 One press of Y, both stances, the same places in San Vanelona for both programs: flat road; a wall met at 40 degrees; a bank of 26 degrees straight up. The question was
 whether fall reason 29 (off the board in the air for more than 0.1 s, a wheel down, a foot against the board) is Skate 2's own there or a fault of the set. The port does it too:
 
-| Port | rides | left the board into the air (502) | falls | of these with reason 29 |
+| Port / set | rides | left the board into the air (502, here 501) | falls | of these with reason 29 |
 | --- | --- | --- | --- | --- |
-| Flat road, 2, 4, 8 m/s | 12 | 6 | 0 | 0 |
-| Wall, 3, 5, 7 m/s | 17 | 11 | 4 | 3 (two of them together with reason 1) |
-| Bank, 3, 5, 7 m/s | 15 | 9 | 4 | 4 |
+| Wall, 3, 5, 7 m/s, the rides both have | 17 / 17 | 11 / 11 | 4 / 4 | 3 / 2 |
+| Bank, 3, 5, 7 m/s, the rides both have | 15 / 15 | 9 / 10 | 4 / 5 | 4 / 5 |
+| **Wall and bank together** | 32 / 32 | 20 / 21 | 8 / 9 | **7 / 7** |
+| The set's rides without a port ride (wall 1, bank 3) | - / 4 | - / 3 | - / 2 | - / 2 |
+| Flat road, 2, 4, 8 m/s (the set only 8 m/s) | 12 / 2 | 6 / 2 | 0 / 0 | 0 / 0 |
 
 | Port's falls | m/s at the press | he falls, ticks after leaving the board | reason |
 | --- | --- | --- | --- |
@@ -188,12 +192,31 @@ whether fall reason 29 (off the board in the air for more than 0.1 s, a wheel do
 | bank, goofy, 5, 4 | 5.17 | 10 | 29 |
 | bank, goofy, 7, 4 | 7.35 | 8 | 29 |
 
+| The set's falls | m/s at the press | he falls, ticks after leaving the board | reason | the port's ride |
+| --- | --- | --- | --- | --- |
+| wall, regular, 7, 0 ticks late | 7.96 | 9 | 29 | falls after 12, reason 1 |
+| wall, goofy, 5, 4 | 5.26 | 1 | 27 | no fall |
+| wall, goofy, 5, 8 | 5.26 | 1 | 27 | no fall |
+| wall, goofy, 7, 0 | 7.35 | 8 | 1 and 29 | falls after 10, 1 and 29 |
+| bank, regular, 5, 8 | 4.59 | 8 | 29 | steps straight onto his feet (4.17 m/s) |
+| bank, regular, 7, 4 | 7.96 | 8 | 29 | falls after 8, 29 |
+| bank, regular, 7, 8 | 5.51 | 8 | 29 | falls after 8, 29 |
+| bank, goofy, 5, 0 | 5.17 | 8 | 29 | no fall |
+| bank, goofy, 7, 0 | 7.31 | 8 | 29 | no fall |
+| bank, goofy, 5, 8 | 4.77 | 8 | 29 | not ridden |
+| bank, goofy, 7, 8 | 7.19 | 8 | 29 | not ridden |
+
+- **Which single ride falls is not the same**: 23 of the 32 end alike (11 of those never reach the air state), three fall with reason 29 in both. The port does not repeat itself and rode each once, so only the count is a comparison.
+- **OPEN, reason 27 in the set only**: two of its 18 wall rides, on the first tick off the board. The rule is the port's as well (more than 120 degrees between the way he faces and the way his body
+  flies; 144 and 125 here), so it is the way he bounces: goofy at 5.26 m/s his body comes off the wall backwards. The board leaves the wall in nearly the same direction in both. The port's trace has no speed of the
+  body; one more line in the tracing copy and these two rides again would show which is right.
 - The port's foot-on-board flag is set in all of its 26 rides through the air, from the first tick on, also on the flat road. There the foot is off the board
   again by the 6th tick, before the 0.1 s have passed, so nobody falls. Whenever all three hold at once he falls on the next tick (7 of 7).
 - **The board loses speed in the tick he leaves it, in the port as well and without a wall**: on the flat road 3.80 to 2.03, 7.67 to 4.66 and (goofy) 7.07 to 4.26 m/s. The set lost 7.07 to 4.10 and
   4.64 to 2.63 in two of the four falls seen here before, 8 to 9 ticks after leaving the board; those came from other rides (University and San Vanelona, exe `28696c02`), so they are no pair with these.
+  The same rides now: 7.67 to 4.65 and (goofy) 7.07 to 4.27 m/s on the flat road, on his feet after 16 and 18 ticks against 16 and 17.
 - 18 of the 44, all but one of them below 4.1 m/s at the press, step straight onto their feet 27 ticks after the press and never pass the air state: no reason 29 there.
-- Still to ride: the port's wall-goofy-7-8 and bank-goofy-3-8, 5-8, 7-8, and all 48 of the set. How often the set falls against the port is therefore OPEN.
+- Not ridden: the port's wall-goofy-7-8 and bank-goofy-3-8, 5-8, 7-8, and the set's other 10 on flat road.
 
 **Which jump finds the kerb** (2026-12-25, started 0.5 to 1.7 m beside it, 0.9 to 1.6 m in steps of 0.1; the port three times each, always the same answer). By the place
 where he starts the two look different: the set locks from 0.5 to 0.9 m and at 1.4 m, the port from 0.5 to 1.2 m. By the place where he takes off one border, between 0.91 and 0.97 m, fits both:
@@ -297,6 +320,19 @@ apart, and where he reached the wall some ticks sooner (he rolls off a small ste
 So row 49 puts the skater and the board right, but the height hardly moves: rolled he still comes 2 to 6 cm higher than in the port, pumped the two ranges overlap. The
 "1.53 m against 1.43 m" of earlier notes came from another release of the crouch and one ride each. What is left of the rolled height is OPEN.
 
+**The landing fix (`3bc35de4`) does not take it away** (2026-12-27, exe `eb587a78`): all eight rides from the four starts are the same bit for bit as in "Now". It cannot reach the height: the fix works in
+planned flights (state 201), and up to the highest point he is on his wheels in every ride, in the port too. By start, metres high / m/s gained:
+
+| Start | Rolled, set | Rolled, port | Pumped, set | Pumped, port |
+| --- | --- | --- | --- | --- |
+| 0 cm | 1.333 / 2.573 | 1.297 / 2.348 | 1.630 / 2.892 | 1.645 / 2.956 |
+| -1 cm | 1.353 / 2.516 | 1.298 / 2.384 | 1.719 / 3.105 | 1.681 / 3.087 |
+| +1 cm | 1.334 / 2.525 | 1.314 / 2.453 | 1.679 / 3.142 | 1.661 / 2.992 |
+| +2 cm | 1.333 / 2.499 | 1.288 / 2.287 | 1.648 / 3.185 | 1.629 / 2.890 |
+
+One more difference, about 200 ticks after the highest point: rolled, the set is off the ground for 10 and 8 ticks from two of the starts (-1 and +1 cm), the port from none; pumped the set from all four
+(16 to 19 ticks), the port from three (10 to 17).
+
 ### Landings and the board's own offset (Skate 2 set)
 
 `--board-offset-trace`: after an ollie the game's landing offset lifts the animated board straight up, by 19 to 29 cm at its most (2 to 7 ticks after touchdown), over 1 cm for 11 to 17
@@ -308,7 +344,23 @@ ticks after touchdown were compared with the port:
   most 0.8 degrees. The one exception is the full spin (6.6 mm, 2.8 degrees in the first ticks), and there the two boards already come down 4 cm apart; two ticks
   later they are within 0.3 degrees again. So nothing on flat ground asks for the offset.
 - In the curve of the pipe nothing can be said: an ollie that comes down there rides on to 0.90 to 1.53 m in ours (pop at 5 different ticks) and to 1.15 to 1.40 m in the
-  port (pop at 3 ticks, 7 runs). Both scatter too much for one ride to prove a fault.
+  port (pop at 3 ticks, 7 runs). Both scatter too much for one ride to prove a fault. With the landing fix (exe `eb587a78`) the five are the same bit for bit.
+- On the 26 degree bank of San Vanelona (2026-12-27, exe `eb587a78`, each ridden once), started 14.0, 14.5 and 15.0 m before its foot; set / port:
+
+  | Start | touches down, m up the bank | m/s 1, 5 and 20 ticks later | rides on to, m |
+  | --- | --- | --- | --- |
+  | 14.0 m | 0.261 / 0.364 | 3.202, 2.944, 1.855 / 3.391, 3.051, 1.908 | 0.779 / 0.911 |
+  | 14.5 m | -0.002 / 0.048 | 3.663, 3.505, 3.125 / 2.146, 2.136, 1.614 | 0.899 / 0.380 |
+  | 15.0 m | 0.024 / 0.023 | 3.457, 3.387, 2.815 / 3.136, 3.076, 2.660 | 0.808 / 0.711 |
+
+  Only the 15.0 m pair touches at the same spot (5 mm apart). There the impact takes 1.88 m/s of the speed along in the set and 1.84 in the port; the set is 0.37 m/s faster along already in the air (5.17 against
+  4.80), and that is the 10 cm. But the start alone changes the speed of the flight by 1 m/s in both programs (17 ticks after the pop 5.21, 4.19 and 5.27 m/s in the set, 5.32, 4.27 and 4.87 in the port), so one pair
+  proves no fault. At 14.5 m the set touches at the very foot and the port just above it: no pair either.
+- In all three the set takes off 29 to 32 cm further back at the same tick. 5 cm of that he already stands further back before he pushes; the rest comes from the first push: 3.05 m/s in the set, 3.17 in the port with the clip rule, so 5.17 against 5.26 before the bank. Tick by tick the
+  set's push is the one the port gives without the rule, and the set itself gives both on the road, 3.17 or 3.05 by the tick of the press ("one push, 4 and 6 ticks later" below). INFERRED, as for the goofy X push: whether
+  the rest of the clip is dropped hangs on a tiny change of the mix in that tick.
+- The landing fix does run in these landings (`SKATE3_TRACE_PUMP=1`, one landing in the curve and the 14.0 m one, each on the exe before the fix and on `eb587a78`): on the tick he touches down the body measures
+  0.930 m over the board instead of 0.939 in the curve, 0.876 instead of 0.930 on the bank. No pump starts from that. In the curve nothing else changes; on the bank he rides on to 0.779 instead of 0.777 m.
 
 ### What moved since 5f2fc43e
 
@@ -516,9 +568,9 @@ Reading aid: the Skate 1 set rolls slower into the pipe and the powerslide becau
 - Skate 1: whether the measured ollie rise, flips, manual time and powerslide are those of the game. They come out of animations, state graphs and rigid
   bodies that the 60 % source cannot run, so there is nothing to hold the numbers of section 4 against.
 - Grind speed loss in m/s: the force is known, the mass that it slows is not worked out.
-- Skate 2 set against the port: the rest of the quarter pipe's height, the 0.05 m/s at the start of a grind, and the 2 ticks of a run that begins in the air.
+- Skate 2 set against the port: the rest of the quarter pipe's height (not the landing fix), the 0.05 m/s at the start of a grind, and the 2 ticks of a run that begins in the air.
 - The Skate 1 set's carve at Skate 1's own truck tightness (0.3): not run, the table has it at 0.7.
 - The first push of a goofy skater with X: 2.045 m/s here, 2.094 to 2.119 in the port, also with the clip rule. The saved runs explain it ("Which foot pushes"), but the test, the same
   push a few ticks later, was not ridden.
-- Getting off the board while he rolls: how often the Skate 2 set falls with reason 29 beside a wall and on a bank, against 7 of 32 rides in the port. The set is not ridden yet.
+- Getting off the board while he rolls beside a wall: two of the Skate 2 set's 18 rides fall at once with reason 27 (his body flies backwards after the bounce), none of the port's 17.
 - Not measured at all: falls, footplants, reverts, wall rides, stairs, riding fakie, hits by other skaters, online, other maps, and a player's hand on it.
