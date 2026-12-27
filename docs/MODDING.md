@@ -13,10 +13,11 @@ carry over.
 | Mod | Id | config.ini key | What it does |
 | --- | --- | --- | --- |
 | Christmas | `christmas` | `christmas` | Christmas trees and strings of hanging lights around the world, from the Christmas pack (`Christmas.sce`): its models and where each decoration stands. On or off. See [Christmas](#christmas). |
+| Classic Look | `classic-look` | `classic_look` | Off by default. The HUD, colours and screen effects of the game the map comes from, or a picked one's. See [Classic Look](#classic-look). |
 | Clean Replays | `clean-replays` | `clean_replays` | Hides the Show LS prompt and the optional FPS counter while the replay controls are hidden. Click the left stick again to show the controls. |
 | Custom Challenges | `custom-challenges` | `custom_challenges` | The challenges of the challenge packs you install (a `challenges` .sce in the launcher, e.g. `Smokeys Challenges.sce`: the comp menu's sessions by Smokey and Wispp) in SinglePlayer > Party Play, each pack's games under its name, played on the game's own rules at their spots with their turn times. Off: Party Play lists only the game's own challenges. See [Custom Challenges](#custom-challenges). |
 | Custom Font | `custom-font` | `custom_font` | Any font for the game's text: menus, the HUD, popups and the names over skaters. Drop a `.ttf`, `.otf`, `.ttc`, `.otc`, `.woff` or `.woff2` file on the game window (it is copied into the fonts folder and becomes the body font) or put it in `gamedata\fonts`. Its page picks a Body Font, a Title Font (the big headings: Same as Body, Game Font or another font) and the HUD and menu text sizes (50 % to 150 %). With the Game Font and 100 % it changes nothing. See [Custom Font](#custom-font). |
-| Custom Logos | `custom-logos` | `custom_logos` | Your own PNG, JPEG, GIF and MP4 graphics in Edit Skater (Merchandise > Add Team Logo > Custom Logos): drop them on the game window while Edit Skater is open. GIFs and MP4s play (an AV1 MP4 needs Windows' free AV1 Video Extension); the extra tattoos and graphics of a place and the face and hand tattoos show their first frame, and of several on one item or on the grip only the top one plays. The pictures are also tattoos (Body Modification > Upper / Lower Body, Face or Hand Tattoo > Custom Tattoos; a picture dropped there opens that list), and other Community Edition players online see them on your clothes, tattoos, deck and grip (sent as custom items; other players ride their own board). A picture dropped while an item list, Edit Clothing or Hair is open goes on that item, where you place it ([Custom textures](#custom-textures)). Adds Control Settings > Mouse Lock: the cursor is hidden while you skate, and a click keeps it inside the window (Alt+Tab lets it go). |
+| Custom Logos | `custom-logos` | `custom_logos` | Your own PNG, JPEG, GIF and MP4 graphics in Edit Skater (Merchandise > Add Team Logo > Custom Logos): drop them on the game window while Edit Skater is open. GIFs and MP4s play (an AV1 MP4 needs Windows' free AV1 Video Extension); the extra tattoos and graphics of a place and the face and hand tattoos show their first frame, and of several on one item or on the grip only the top one plays. The pictures are also tattoos (Body Modification > Upper / Lower Body, Face or Hand Tattoo > Custom Tattoos; a picture dropped there opens that list), and other Community Edition players online see them on your clothes, tattoos, deck and grip (sent as custom items; other players ride their own board). A picture dropped while an item list, Edit Clothing or Hair is open goes on that item, where you place it ([Custom textures](#custom-textures)). Adds Control Settings > Mouse Lock: the cursor is hidden while you skate, and a click keeps it inside the window (Alt+Tab lets it go). Off: no custom logos on anyone, at once: not on you, not on the other players online (their pictures are not downloaded either), and they see you without yours. Your skater keeps them for when it is on again; teammates you called change at the next map. |
 | Graphics Overhaul | `graphics-overhaul` | `graphics_overhaul` | Dynamic lighting and shadows, live reflections (with a real sea at the harbours: waves, sun glitter, foam along the walls and round the pilings, light rippling on the pier's underside), skin that scatters light, challenge arrows as glowing neon tubes, custom HDRI skies (drop an `.hdr` or `.exr` on the window), street lamps that light up at night with a lamp and spotlight editor, fog and light bloom. Its Water page can turn its water off entirely (Water Shader) for the game's own. Its Presets page comes with fifteen looks built in: by day Sunny Day, Bright Morning, Big Sky, Overcast, Golden Hour, Misty Dawn (soft mist), Summer Haze (warm and hazy), Autumn Evening, Cherry Blossom (pink trees under a blue sky) and Winter Day (snow on the trees); by night Moonlit Night, Red Night, Purple Night, Blue Hour (deep blue sky, warm lamps) and Driiftys Look. All of them use God Rays and leave Sun Rays off; Sun Rays is still its own setting on the Light Rays page. The skies are Poly Haven CC0 (credits in `docs/licenses/PolyHaven-HDRIs-CC0.txt`); loading a look copies its sky into your skies folder. |
 | HUD Colours | `hud-colours` | `hud_colours` | Customizes HUD and menu text colour, glow colour, and glow strength. Pause-menu icons and trick metric strips use the glow swatch, and so do the SWITCH / FAKIE word beside the trick-score badge, the arrows either side of a setting's value and the segments of the sliders (Audio Settings, Edit Skater's Trucks and Wheels). The Mods > Other page follows both swatches too (its text, glow and arrows). The blue challenge arrows and race markers in the world take the glow colour (or the text colour when only that is picked). The online and Party Play HUD (the leaderboard's frame, the score-to-beat bars, the S.K.A.T.E. panels), the Hall of Meat bail score and the replay editor (its button chips, bottom bar and playhead) turn their blue artwork into the glow colour; player and team colours, button pictures and the replay editor's camera colours stay as they are. Press A on HUD Text Colour or HUD Glow Colour to type a hex code (#RRGGBB or #RGB) instead of a preset; Left / Right still step the presets. **Online Name Colour Boxes** opens a page with Player 1 to Player 8 (the online lobby's eight slots) and, beside it, the online leaderboard with all eight players: each player's colour box beside their name is Retail (the game's colour), Transparent (no box) or a colour (A types a hex code), shown on the leaderboard as you change it. Only on your screen, online only (Party Play keeps the game's colours). |
 | HUD Style | `hud-style` | `hud_style` | Skate 3's, Skate 2's or Skate 1's HUD while you skate (Game Settings > Mods > HUD Options > HUD Style, the HUD row). Skate 2's and Skate 1's are read from your own Skate 2 / Skate 1 game files (`skate2_data` / `skate1_data` in the launcher's settings); the pause menu and every other menu stay Skate 3's. With Skate 3 picked it changes nothing. See [HUD Style](#hud-style). |
@@ -56,6 +57,7 @@ custom_font = on
 hud_style = on
 custom_challenges = on
 pb_leaderboard = on
+classic_look = off
 ```
 
 `off` stops that mod for the next start. A key that is not in the file leaves the choice that is saved in the game. The
@@ -94,7 +96,7 @@ show it), **A** steps to the next value, **B** goes back.
 | Input Delay | `input_delay_ms` | at once: the game reads every controller this many ms late, in 1 ms steps (Off, 1, 2 ... 500 ms); the game reads the pad once a tick (about 17 ms), so it plays as the nearest whole tick |
 | Online Speed | `online_speed` | at once |
 | Online Physics | `online_physics` | at once: in an online game or Party Play your skater uses the real game's online physics (25 solver passes instead of 50, your own arms and legs never hit each other, skaters and riding boards pass through each other, off your board you pass through a loose board, at most 80 ground contacts); off = the offline physics there too. On by default |
-| Custom Meshes | `online_custom_meshes` | the next look a player sends: off, other players' full characters show as the default skater (their files are not even fetched) and their custom items with a mesh of their own as the game's own item; custom pictures still show |
+| Custom Meshes | `online_custom_meshes` | the next look a player sends: off, other players' full characters show as the default skater (their files are not even fetched) and their custom items with a mesh of their own as the game's own item; custom pictures still show. To switch off everything custom, use the online Player List: its last row, **All Custom Textures**, is for everyone (kept in config.ini as `online_custom_textures`), and **Custom Textures** in a player's own menu for that player, until you close the game |
 | 1.0 Bounce Pop | `v10_bounce_pop` | at once (F5 does the same in play) |
 | Barrier Break | `skate_barrier_break` | at once (the next challenge) |
 | Skate Out of Bounds | `skate_out_of_bounds` | at once: out-of-bounds ground no longer teleports you back and grass no longer makes you bail; online only with Online Free Roam, in free skate |
@@ -139,6 +141,7 @@ LB / RB go to another tab, up / down to another setting, left / right change it 
 | Graphics | Performance Mode | `performance_mode` | at once, but for the anti-aliasing it draws without: next start |
 | | Anti-Aliasing | `msaa` | next map; greyed out under Performance Mode |
 | | Colour Grade | `colour_grade` | at once |
+| | Classic Effects | `classic_effects` | at once: Skate 1's and Skate 2's maps with their own game's screen effects, see [Classic Look](#classic-look) |
 | | Vulkan Version | `vulkan` | next start |
 | Frame Rate | Frame Rate Cap | `max_fps` | at once (Off = no cap; F3 still switches a cap off and on) |
 | | VSync | `vsync` | at once |
@@ -629,7 +632,7 @@ game bone and follow it. `gender` is the game skeleton it was made on. The Blend
 
 Online, other Community Edition players see your character on a server that carries custom items: it goes as items the server
 already takes (its skeleton, then each material). Over 50,000 points it is not sent and others see the default skater, and so does
-anyone who turns **Custom Meshes** off in Mods > Other.
+anyone who turns **Custom Meshes** off in Mods > Other or Custom Textures off in the online Player List.
 
 **Cosmetic Builder.** The launcher makes packs for you (the
 Cosmetic Builder button in the sidebar): name the pack, add items, pick each item's model from the alias list, drop its images
@@ -803,6 +806,27 @@ trademark sign and the Latin-1 extras), is left out. A file that cannot be read 
 why. Saved in `local/mod-data/custom-font/storage.txt` (`body` / `title`: file names in the fonts folder, title `game` = the game's;
 `hud_size` / `menu_size`). See `research/modding/CUSTOM_FONT.md`.
 
+## Classic Look
+
+Game Settings > Mods > Classic Look (`classic-look`, off by default; off, the game is as without it).
+
+- **Look**: Match Map (the start), Skate 3, Skate 2 or Skate 1. Match Map gives Skate 1's map Skate 1's look, San Vanelona (Skate 2)
+  and Skate 2's DLC worlds Skate 2's, every other map (custom maps and Skate It too) Skate 3's.
+- **HUD**, **Colours**, **Screen Effects**: Same as Look, or a game of their own; Screen Effects can also be Off. While the mod is on
+  its HUD row decides the HUD, not HUD Style's; HUD Style's pick comes back when it is off.
+- The screen effects have their own switch: Game Settings > Video Settings > Display and Graphics > Graphics > **Classic Effects**
+  (`classic_effects`, off by default). On, each map gets its own game's effects, also without this mod; with the mod its Screen Effects
+  row picks the game. Off, every map keeps Skate 3's, and that row says so.
+- **Camera**: Same as Look, or a game of its own. With Skate 2 or Skate 1 physics (Difficulty Settings > Physics) the camera is that game's in any case, and this row waits. Skate 2's follows Options > Camera Angle (Low / High), Skate 1 had one camera. They are
+  the old games' own shots, settings and rules on Skate 3's camera, and their wider picture; on foot Skate 1's stays Skate 3's.
+- A part that needs a Skate 1 / Skate 2 game you have not set up stays Skate 3's, and the page says which files are missing.
+- Skate 1's screen dirt shows while you stand still (it takes about 20 seconds to come back after a ride) and, much stronger, while you bail. Riding is clean.
+- The Replay Editor, photos, Edit Skater and created parks keep their own picture.
+- Colours picked for another game's map are the picked game's default ones (it has none painted there).
+- Skate 1's sun is part of its map, not of this mod: it is there with the mod off too.
+
+Saved in `local/mod-data/classic-look/storage.txt` (`look`, `hud`, `colours`, `effects`, `camera`).
+
 ## HUD Style
 
 Game Settings > Mods > HUD Options > HUD Style (`hud-style`, on by default; with Skate 3 picked it changes nothing).
@@ -892,12 +916,14 @@ nothing.
 
 ## HD textures (`hd_textures`)
 
-An HD texture pack is larger copies of Skate 3's own textures: the ground, walls, objects and the skater's clothes look sharper close up.
+An HD texture pack is larger copies of a game's own textures: the ground, walls, objects and the skater's clothes look sharper close up.
+There are three, each on its own: `HD Textures` (Skate 3), `HD Textures Skate 1` (San Van and Skate 1's clothes) and `HD Textures Skate 2`
+(New San Van, the DLC worlds and Skate 2's clothes). Any of them can be on together.
 Install the .sce in the launcher and keep it enabled; switch it off there and the game's own textures are back at the next launch.
 
-The pictures are locked to your game: each one opens only with the texture it stands for, read from your own Skate 3 files when a map
-loads. Without those files, or with a changed one, the game uses its own texture and carries on. The whole game's pack takes 7.2 GB of disk
-space and up to 0.9 GB more video memory than the plain game.
+The pictures are locked to your game: each one opens only with the texture it stands for, read from your own files of that game when a map
+loads. Without those files, or with a changed one, the game uses its own texture and carries on. Skate 3's pack takes 7.2 GB of disk
+space and up to 0.9 GB more video memory than the plain game, Skate 2's 4.1 GB and about 0.3 GB. Skate 1's is not finished yet.
 
     info.json, thumb.png
     mod/*.s3hd                      one or more pack files (made with skate3_hd_textures and tools/hd_textures/upscale.py)
@@ -990,7 +1016,8 @@ Open Editor is the mouse and keyboard editor. Your skater is hidden and the came
   saves. Click an action's row, click the box in the popup and press the new key or mouse button (with Ctrl / Shift / Alt if you like):
   that makes it Custom (kept for next time). Esc keeps the old key.
 - Right: what the type needs: the Start, Waiting Spot 1 to 4 (each player's own spot while he waits; the ones you leave out stand
-  beside the first) and the Scoring Boundary (not for a 1 Up). Click one to pick it. One not placed yet follows the mouse in white;
+  beside the first) and the Scoring Boundary (not for a 1 Up): see-through striped walls that the ground and buildings cut, so you see
+  where its edges are. Click one to pick it. One not placed yet follows the mouse in white;
   click the world to put it there. A placed one carries a gizmo: drag an arrow to move it along that axis, a square between two arrows
   to move it across both, the ball in the middle to drag it onto whatever is under the mouse (the ground, a ledge, a roof: Blender's
   Snap to Face; over the sky it stays put), the ring to turn it, and (the boundary only, with the scale tool) an end handle to size

@@ -143,6 +143,15 @@ struct WorldSky {
     // ==== skate 1 world ==== Skate 1's sky (load_skate1_sky): the dome's own picture is textures[0], textures[1] is an empty texel;
     // drawn as sky.psh draws it (the picture, no gradient / sun table).
     bool skate1 = false;
+    // ==== skate 1 sun ==== the model's other mesh: the sun quad (model_transparentincandescent; its program is diffuse.rgb x diffuse.a,
+    // added: ONE / ONE, no fog, no exposure). Dome-local like the dome. The texture is level 0 with that product already taken
+    // (alpha 255), so a path that only adds the picture draws the same.
+    struct Sun {
+        std::vector<SkateVertex> vertices;
+        std::vector<std::uint32_t> indices;
+        SkateTexture texture;
+    };
+    std::optional<Sun> sun;
     std::string model, texture_set, shader;
     std::size_t other_meshes = 0;          // meshes of the sky model besides the dome (background scenery)
     // Those meshes as world geometry (world space, world materials with their retail blocks, textures from the texture set by name

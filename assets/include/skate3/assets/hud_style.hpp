@@ -8,9 +8,13 @@
 // The mod sets the game; the front end host (PauseMenuHost::update_hud_style) builds the HUD screens again from that game's own HUD
 // movies, read in place from the player's Skate 2 / Skate 1 front end (data/fe/screens.big of config.ini skate2_data / skate1_data).
 // A HUD element that game has no movie for (Skate 3's trick analyser, Skate 1's 1-Up ...) stays Skate 3's. Menus are never changed.
+#include "skate3/assets/apt_renderer.hpp"
+#include "skate3/assets/skate_map.hpp"
 #include "skate3/render/ui.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -29,6 +33,14 @@ void set_hud_style(HudGame); // the revision is bumped here when the game change
 // tree (find_skate2_data); Skate 1: skate1_data (find_skate1_data).
 bool hud_game_available(HudGame);
 const char* hud_game_name(HudGame); // "Skate 3", "Skate 2", "Skate 1"
+
+// ==== Classic Look ==== Skate 1's own HUD fonts (data/fonts/*.gfn of its miscboot.big) by the names its movies call them: the typewriter
+// letters of its trick names and the condensed ones of its scores. Throws std::runtime_error when one cannot be read.
+struct HudFont { std::string name; AptBitmapFont metrics; AptFontLayout layout; SkateTexture atlas; };
+std::vector<HudFont> read_skate1_fonts(const std::filesystem::path& data_dir);
+// Skate 2's (data/fe/fonts of its miscboot.big, named and scaled by its FontManager's fe_fonts rows, as Skate 3's are). Two names may share a
+// picture: the same atlas name then.
+std::vector<HudFont> read_skate2_fonts(const std::filesystem::path& data_dir);
 
 // Skate 2 draws its corner HUD pieces as panels turned 11.25 degrees in depth, their outer edge nearer (RECOVERED from its default.xex:
 // research/modding/HUD_STYLE.md, "The tilt"); its middle pieces, Skate 1's HUD and Skate 3's are flat. Turns what Skate 2's movie

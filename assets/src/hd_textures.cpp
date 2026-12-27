@@ -53,6 +53,16 @@ tas::Key texture_key(const GpuTexture& g) {
     return tas::sha256(text);
 }
 
+tas::Key picture_key(std::uint32_t width, std::uint32_t height, std::span<const std::uint8_t> rgba) {
+    GpuTexture g;
+    g.format = GpuTextureFormat::b8g8r8a8;
+    g.width = width;
+    g.height = height;
+    g.levels.push_back({width, height, 0, rgba.size()});
+    g.data.assign(rgba.begin(), rgba.end());
+    return texture_key(g);
+}
+
 std::string id_text(const tas::Key& key) { return tas::key_id_text(tas::key_id(key)); }
 
 GpuTexture blank(GpuTextureFormat format, std::uint32_t width, std::uint32_t height, std::uint32_t levels) {
@@ -148,25 +158,33 @@ void open_packs(const std::filesystem::path& dir) {
     }
 }
 
-std::shared_ptr<GpuTexture> best(GpuTexture original) {
-    if (!packs.empty() && original.faces == 1) {
-        const auto key = texture_key(original);
-        const auto id = tas::key_id(key);
-        for (const auto& p : packs) {
-            const auto e = std::lower_bound(p.entries.begin(), p.entries.end(), id, [](const Entry& x, const tas::KeyId& y) { return x.id < y; });
-            if (e == p.entries.end() || e->id != id) continue;
-            try {
-                std::vector<std::uint8_t> sealed(static_cast<std::size_t>(e->size));
-                skate3::io::ifstream in(p.path, std::ios::binary);
-                if (!in.seekg(static_cast<std::streamoff>(e->offset)) || !in.read(reinterpret_cast<char*>(sealed.data()), static_cast<std::streamsize>(sealed.size()))) fail("a picture cannot be read");
-                return open_texture(key, sealed);
-            } catch (const std::exception& x) {
-                static std::atomic<int> said{0};
-                if (said++ < 5) std::cout << x.what() << " (" << skate3::io::name_text(p.path) << "): the game's own texture is used\n";
-            }
+// The packs' picture under `key`, else null.
+static std::shared_ptr<GpuTexture> in_packs(const tas::Key& key) {
+    const auto id = tas::key_id(key);
+    for (const auto& p : packs) {
+        const auto e = std::lower_bound(p.entries.begin(), p.entries.end(), id, [](const Entry& x, const tas::KeyId& y) { return x.id < y; });
+        if (e == p.entries.end() || e->id != id) continue;
+        try {
+            std::vector<std::uint8_t> sealed(static_cast<std::size_t>(e->size));
+            skate3::io::ifstream in(p.path, std::ios::binary);
+            if (!in.seekg(static_cast<std::streamoff>(e->offset)) || !in.read(reinterpret_cast<char*>(sealed.data()), static_cast<std::streamsize>(sealed.size()))) fail("a picture cannot be read");
+            return open_texture(key, sealed);
+        } catch (const std::exception& x) {
+            static std::atomic<int> said{0};
+            if (said++ < 5) std::cout << x.what() << " (" << skate3::io::name_text(p.path) << "): the game's own texture is used\n";
         }
     }
+    return nullptr;
+}
+
+std::shared_ptr<GpuTexture> best(GpuTexture original) {
+    if (!packs.empty() && original.faces == 1)
+        if (auto larger = in_packs(texture_key(original))) return larger;
     return std::make_shared<GpuTexture>(std::move(original));
+}
+
+std::shared_ptr<GpuTexture> best_picture(std::uint32_t width, std::uint32_t height, std::span<const std::uint8_t> rgba) {
+    return packs.empty() ? nullptr : in_packs(picture_key(width, height, rgba));
 }
 
 } // namespace skate3::assets::hd

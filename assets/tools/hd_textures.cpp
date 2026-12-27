@@ -1,20 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // skate3_hd_textures: the builder of HD texture packs (research/modding/HD_TEXTURES.md, assets/hd_textures.hpp).
 //
-//   skate3_hd_textures list <out dir> <.big or folder>...           every texture of the game files, once by content:
-//                                                                   <out>/textures.tsv (counts and kinds, no game bytes)
-//   skate3_hd_textures dump <out dir> <ids.txt> <.big or folder>... level 0 of the listed ids as <out>/<id>.rgba (u32 width, height,
-//                                                                   RGBA8, rows as stored): the upscaler's input, kept on this PC only
-//   skate3_hd_textures pack <out.s3hd> <dir> <.big or folder>...    the pack of <dir>/<id>.rgba (the upscaled pictures, same form): BC1,
-//                                                                   or BC3 where it has alpha, with every mip, each locked to its
-//                                                                   original (which is why the game files are read again)
+//   skate3_hd_textures list <out dir> <game files>...           every texture of the game files, once by content:
+//                                                               <out>/textures.tsv (counts and kinds, no game bytes)
+//   skate3_hd_textures dump <out dir> <ids.txt> <game files>... level 0 of the listed ids as <out>/<id>.rgba (u32 width, height,
+//                                                               RGBA8, rows as stored): the upscaler's input, kept on this PC only
+//   skate3_hd_textures worn <out dir> <Skate 3's createacharacter.big> <Skate 1 / Skate 2 disc image or data folder>
+//                                                               the same for that game's clothes, as the game puts them on Skate 3's skater
+//   skate3_hd_textures pack <out.s3hd> <dir> <game files>...    the pack of <dir>/<id>.rgba (the upscaled pictures, same form): BC1,
+//                                                               or BC3 where it has alpha, with every mip, each locked to its
+//                                                               original (which is why the game files are read again)
+// Game files: a .big, a folder of them, a disc image (Skate 1's with its loose world streams); for `pack` also the folder of `worn`.
 #include "skate3/assets/bc_encode.hpp"
 #include "skate3/assets/big_archive.hpp"
 #include "skate3/assets/cas_parts.hpp"
+#include "skate3/assets/cas_sources.hpp"
+#include "skate3/assets/game_volume.hpp"
 #include "skate3/assets/hd_textures.hpp"
 #include "skate3/assets/rx2_world.hpp"
+#include "skate3/assets/skate1_world.hpp"
 #include "skate3/assets/world_district.hpp"
 #include "skate3/assets/xenos_texture.hpp"
+#include "skate3/io/long_path.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -41,21 +48,42 @@ namespace {
 std::string lower(std::string s) { for (auto& c : s) c = char(std::tolower(static_cast<unsigned char>(c))); return s; }
 bool is_rx2(std::span<const std::uint8_t> b) { return b.size() > 0x60 && std::memcmp(b.data(), "\x89RW4", 4) == 0; }
 
+// The .big archives of the inputs; of Skate 1's disc also its loose RX2 files and world streams (.xsf); a folder's pictures of `worn`.
 std::vector<fs::path> bigs(int argc, char** argv, int first) {
     std::vector<fs::path> out;
     for (int i = first; i < argc; ++i) {
-        if (fs::is_directory(argv[i])) {
-            for (const auto& e : fs::recursive_directory_iterator(argv[i])) if (lower(e.path().extension().string()) == ".big") out.push_back(e.path());
-        } else out.emplace_back(argv[i]);
+        const fs::path in = argv[i];
+        if (fs::is_directory(in)) {
+            for (const auto& e : fs::recursive_directory_iterator(in))
+                if (const auto type = lower(e.path().extension().string()); type == ".big" || type == ".rgba") out.push_back(e.path());
+        } else if (identify_container(in) == ContainerKind::disc_image) {
+            mount_container(in);
+            const bool skate1 = resolve_skate1_data(in).has_value();
+            for (const auto& f : container_files(in))
+                if (const auto type = lower(fs::path(f).extension().string()); type == ".big" || (skate1 && (type == ".rx2" || type == ".xsf"))) out.push_back(in / f);
+        } else out.push_back(in);
     }
     std::sort(out.begin(), out.end());
     return out;
 }
 
+Rx2Layout layout_of(const fs::path& path) { return lower(path.extension().string()) == ".big" ? Rx2Layout::retail : Rx2Layout::skate1; }
+
 // Every RX2 of an archive: its own .rx2 entries and the assets inside its world-stream cells (each asset id once).
 // `visit` is called from several threads.
 void walk(const fs::path& path, const std::function<void(const std::string& where, std::uint64_t asset, std::span<const std::uint8_t>)>& visit,
           std::map<std::string, std::size_t>& skipped) {
+    if (const auto type = lower(path.extension().string()); type == ".xsf") {
+        const auto data = path.parent_path().parent_path().parent_path().parent_path(); // <data>/content/world/stream/BAM.xsf
+        visit_skate1_world(data, [&](const AtocRecord& r, std::span<const std::uint8_t> b) { if (is_rx2(b)) visit(path.filename().string(), r.asset_id, b); },
+                           false, nullptr, path.stem().string()); // (not what only its far cells hold)
+        return;
+    } else if (type == ".rx2") {
+        skate3::io::ifstream in(path, std::ios::binary);
+        const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (is_rx2(bytes)) visit(path.filename().string(), 0, bytes);
+        return;
+    }
     const BigArchive big(path);
     std::unordered_map<std::uint32_t, std::unordered_map<std::uint64_t, std::uint32_t>> tables; // ATOC table id -> asset -> total size
     for (const auto& e : big.entries())
@@ -113,7 +141,7 @@ int list(int argc, char** argv) {
     for (const auto& path : bigs(argc, argv, 3)) {
         const auto file = path.filename().string();
         const auto before = found.size();
-        { // the skater's clothes: which map a texture is, from the archive's cas_db
+        if (layout_of(path) == Rx2Layout::retail) { // the skater's clothes: which map a texture is, from the archive's cas_db
             const BigArchive big(path);
             for (const auto& e : big.entries())
                 if (const auto name = lower(e.path); name.ends_with(".xml") && name.find("cas_db") != std::string::npos) {
@@ -129,7 +157,7 @@ int list(int argc, char** argv) {
         }
         walk(path, [&](const std::string& where, std::uint64_t asset, std::span<const std::uint8_t> data) {
             Rx2Arena arena;
-            try { arena = parse_rx2(data); } catch (const std::exception& e) { std::lock_guard l(mutex); ++failed[std::string("arena: ") + e.what()]; return; }
+            try { arena = parse_rx2(data, {}, layout_of(path)); } catch (const std::exception& e) { std::lock_guard l(mutex); ++failed[std::string("arena: ") + e.what()]; return; }
             for (const auto& m : arena.materials) {
                 std::lock_guard l(mutex);
                 for (const auto& p : m.params) {
@@ -188,8 +216,18 @@ std::set<std::string> each(std::set<std::string> wanted, const std::vector<fs::p
     std::map<std::string, std::size_t> skipped;
     for (const auto& path : files) {
         if (wanted.empty()) break;
+        if (path.extension() == ".rgba") { // written by `worn`: the picture itself is what its key is of
+            if (!wanted.contains(path.stem().string())) continue;
+            std::ifstream in(path, std::ios::binary);
+            GpuTexture g;
+            in.read(reinterpret_cast<char*>(&g.width), 4).read(reinterpret_cast<char*>(&g.height), 4);
+            g.data.assign((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            const auto key = hd::picture_key(g.width, g.height, g.data);
+            if (const auto id = hd::id_text(key); wanted.erase(id)) use(id, key, g);
+            continue;
+        }
         walk(path, [&](const std::string&, std::uint64_t, std::span<const std::uint8_t> data) {
-            for (const auto& t : parse_rx2(data).textures) {
+            for (const auto& t : parse_rx2(data, {}, layout_of(path)).textures) {
                 GpuTexture g;
                 try { g = extract_xenos_texture(data, t); } catch (const std::exception&) { continue; } // (a format `list` counts as failed)
                 const auto key = hd::texture_key(g);
@@ -202,6 +240,55 @@ std::set<std::string> each(std::set<std::string> wanted, const std::vector<fs::p
     return wanted;
 }
 
+void write_picture(const fs::path& path, std::uint32_t width, std::uint32_t height, std::span<const std::uint8_t> rgba) {
+    std::ofstream file(path, std::ios::binary);
+    file.write(reinterpret_cast<const char*>(&width), 4).write(reinterpret_cast<const char*>(&height), 4);
+    file.write(reinterpret_cast<const char*>(rgba.data()), static_cast<std::streamsize>(rgba.size()));
+}
+
+// The colour maps of Skate 1's / Skate 2's items as CasLiveSkater::material (cas_live_skater.hpp) hands them to the built skater's file,
+// where cas_originals.cpp looks for a larger copy. Not the ones it lays out anew: Skate 1's hair and the marquee decks.
+int worn(char** argv) {
+    const fs::path out = argv[2], game = argv[4];
+    fs::create_directories(out);
+    ForeignCasPaths paths;
+    const auto skate1 = resolve_skate1_data(game);
+    if (skate1) paths.skate1_data = *skate1;
+    else if (fs::is_directory(game)) paths.skate2_data = fs::is_directory(game / "data") ? game / "data" : game;
+    else mount_container(game), paths.skate2_data = game / "data";
+    const auto source = skate1 ? CosmeticSource::skate1 : CosmeticSource::skate2;
+    const auto from = open_cas_sources(argv[3], {}, &paths);
+    std::set<std::string> written;
+    std::map<std::string, std::size_t> slots;
+    std::size_t failed = 0;
+    std::set<std::uint64_t> done;
+    for (const auto& [asset, model] : from->db->models) {
+        const bool marquee = !model.attribute("Marquee").empty();
+        if (foreign_model_source(asset) != source || (skate1 && model.slot == "Hair") || (marquee && model.slot == "SkateBoard")) continue;
+        for (const auto& loop : model.material_loops)
+            for (const auto id : loop) {
+                const auto m = from->db->materials.find(id);
+                if (m == from->db->materials.end() || !done.insert(id).second) continue;
+                std::map<std::string, SkateTexture> maps;
+                for (const auto& [channel, texture] : m->second.textures)
+                    if (channel == "diffuse" || channel == "decal" || (skate1 && channel == "specular")) try {
+                        if (const auto bytes = from->read(cas_texture_path(texture))) maps.emplace(channel, decode_cas_texture(*bytes));
+                    } catch (const std::exception&) { ++failed; }
+                if (skate1 && maps.contains("diffuse")) skate1_cloth_gloss(maps["diffuse"], maps.contains("specular") ? &maps["specular"] : nullptr);
+                for (const auto& [channel, t] : maps) {
+                    if (channel == "specular" || std::size_t{t.width} * t.height < 32 * 32) continue;
+                    const auto name = hd::id_text(hd::picture_key(t.width, t.height, t.rgba));
+                    if (!written.insert(name).second) continue;
+                    write_picture(out / (name + ".rgba"), t.width, t.height, t.rgba);
+                    ++slots[model.slot + " " + channel];
+                }
+            }
+    }
+    for (const auto& [slot, n] : slots) std::printf("  %s: %zu\n", slot.c_str(), n);
+    std::printf("%zu pictures written, %zu textures unreadable\n", written.size(), failed);
+    return written.empty() ? 1 : 0;
+}
+
 int dump(int argc, char** argv) {
     const fs::path out = argv[2];
     fs::create_directories(out);
@@ -210,10 +297,7 @@ int dump(int argc, char** argv) {
     for (std::string id; in >> id;) ids.insert(id);
     const auto n = ids.size();
     const auto missing = each(std::move(ids), bigs(argc, argv, 4), [&](const std::string& id, const tas::Key&, const GpuTexture& g) {
-        const auto rgba = decode_texture_level(g, 0);
-        std::ofstream file(out / (id + ".rgba"), std::ios::binary);
-        file.write(reinterpret_cast<const char*>(&g.width), 4).write(reinterpret_cast<const char*>(&g.height), 4);
-        file.write(reinterpret_cast<const char*>(rgba.data()), static_cast<std::streamsize>(rgba.size()));
+        write_picture(out / (id + ".rgba"), g.width, g.height, decode_texture_level(g, 0));
     });
     std::printf("%zu of %zu textures written\n", n - missing.size(), n);
     return missing.empty() ? 0 : 1;
@@ -255,10 +339,12 @@ int main(int argc, char** argv) try {
     const std::string command = argc > 3 ? argv[1] : "";
     if (command == "list") return list(argc, argv);
     if (command == "dump" && argc > 4) return dump(argc, argv);
+    if (command == "worn" && argc == 5) return worn(argv);
     if (command == "pack" && argc > 4) return pack(argc, argv);
-    std::fprintf(stderr, "usage: skate3_hd_textures list <out dir> <.big or folder>...\n"
-                         "       skate3_hd_textures dump <out dir> <ids.txt> <.big or folder>...\n"
-                         "       skate3_hd_textures pack <out.s3hd> <dir> <.big or folder>...\n");
+    std::fprintf(stderr, "usage: skate3_hd_textures list <out dir> <game files>...\n"
+                         "       skate3_hd_textures dump <out dir> <ids.txt> <game files>...\n"
+                         "       skate3_hd_textures worn <out dir> <Skate 3's createacharacter.big> <Skate 1 / Skate 2 disc image or data folder>\n"
+                         "       skate3_hd_textures pack <out.s3hd> <dir> <game files>... [the folder of worn]\n");
     return 2;
 } catch (const std::exception& e) {
     std::fprintf(stderr, "error: %s\n", e.what());

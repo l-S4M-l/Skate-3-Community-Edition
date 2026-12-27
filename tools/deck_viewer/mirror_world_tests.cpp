@@ -178,6 +178,9 @@ static void pad() {
     expect(!mw::saved_on(dir), "not named: off");
     { std::ofstream(dir / "mods.txt") << "on media-controls\non mirrored-world\n"; }
     expect(mw::saved_on(dir), "switched on");
+    expect(mw::saved_on(dir, "custom-logos", true), "a mod that is on by default and not named: on");
+    { std::ofstream(dir / "mods.txt") << "# x\noff custom-logos\n"; }
+    expect(!mw::saved_on(dir, "custom-logos", true), "switched off");
     std::filesystem::remove_all(dir);
 }
 

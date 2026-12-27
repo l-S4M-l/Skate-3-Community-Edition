@@ -386,6 +386,8 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
         // ==== skate 2 programs ==== the incandescent variants' render states (viewer/src/retail_world.cpp apply_skate2_programs set
         // alpha_mode / alpha_cutoff): ONE / ONE with the glow cards, and the decals' depth pull
         if (m.skate2_additive) v.family = host_family_additive;
+        // ==== skate 1 sun ==== marked so finish_clusters never culls it: its corners are one point here (map.vert places them)
+        if (m.retail->parameter("__skate1_sun")) v.reserved[0] = 1;
         // ==== glow cards ==== Skate 1's flares and light cones: light too, blended by their alpha
         if (const auto* effect = m.retail->parameter("__skate1_effect"); v.alpha_mode == 2u && effect && !effect->values.empty() &&
                                                                          (effect->values.front() == "glare" || effect->values.front() == "lightcone"))
@@ -724,6 +726,7 @@ std::vector<BlendTriangle> build_blend_triangles(const VisualMapData& data) {
         if (const auto m = data.vertices[t.indices[0]].material; m < data.materials.size()) {
             t.additive = data.materials[m].family == host_family_glare || data.materials[m].family == host_family_godray ||
                          data.materials[m].family == host_family_additive;
+            t.light_card = data.materials[m].family == host_family_light_card;
             t.depth_write = !t.additive && (data.materials[m].flags & visual_material_flags::blend_depth_write) != 0;
             // (both bits: 29 alone is another surface's on other materials)
             constexpr auto skate1_pull = visual_material_flags::skate1_decal | visual_material_flags::skate2_decal;
@@ -881,7 +884,9 @@ void add_host_clusters(const VisualMapData& data, const std::vector<std::uint32_
 void finish_clusters(const VisualMapData& data, const std::vector<std::uint32_t>& list, std::vector<DrawCluster>& clusters) {
     for (DrawCluster& c : clusters) {
         const auto m = data.vertices[list[c.first]].material;
-        c.never_cull = m < data.materials.size() && data.materials[m].family == 40u;
+        c.never_cull = m < data.materials.size() && (data.materials[m].family == 40u ||
+            (data.materials[m].family == host_family_additive && data.materials[m].reserved[0] == 1u && // ==== skate 1 sun ====
+             (data.materials[m].flags & visual_material_flags::uv_scroll) != 0u));
         c.depth_prepass = !c.never_cull && m < data.materials.size() && data.materials[m].alpha_mode == 0u; // ==== performance mode ====
         const float span = std::max({c.maximum.x - c.minimum.x, c.maximum.y - c.minimum.y, c.maximum.z - c.minimum.z});
         c.keep_far = span > 250.f || (m < data.materials.size() && (data.materials[m].flags & visual_material_flags::water_surface) != 0u);

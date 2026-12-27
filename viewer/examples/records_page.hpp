@@ -36,6 +36,7 @@ struct RecordRun {
     std::int64_t score = 0;
     int id = 0;        // the site's number of it
     bool demo = false; // it has a demo file there
+    std::string from;  // the 1st in Overall: the spot's other boards that have it ("Classic (3 tricking)")
 };
 struct RecordBoard { std::string category; std::map<std::string, std::vector<RecordRun>> runs; }; // by physics ("skate-3"), best first
 struct RecordSpot { std::string type, name; std::vector<RecordBoard> boards; };
@@ -50,6 +51,14 @@ inline std::string record_date(std::string_view s) {
     const int month = (s[5] - '0') * 10 + s[6] - '0', day = (s[8] - '0') * 10 + s[9] - '0';
     if (month < 1 || month > 12) return {};
     return std::to_string(day) + " " + months[month - 1] + " " + std::string(s.substr(0, 4));
+}
+
+// "Aletown 1-Up (Round 2)" as {"Aletown 1-Up", "Round 2"}; a name without a round as it is. Each round of a 1-Up is a spot of its own to
+// the site, which shows them as one.
+inline std::pair<std::string_view, std::string_view> split_round(std::string_view name) {
+    const auto at = name.rfind(" (Round ");
+    if (at == std::string_view::npos || name.back() != ')') return {name, {}};
+    return {name.substr(0, at), name.substr(at + 2, name.size() - at - 3)};
 }
 
 // The site's answer. A spot's boards (Overall, Classic, Vert) are one entry each there; here they are its tabs. A run without a rank is a
@@ -81,6 +90,17 @@ inline RecordGame parse_record_game(std::string_view text) {
     for (auto& spot : game.spots)
         for (auto& board : spot.boards)
             for (auto& [physics, list] : board.runs) std::stable_sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.rank < b.rank; });
+    // a spot's best run of all is the 1st in its Overall, from whichever board it is: the site says which there
+    for (auto& spot : game.spots)
+        for (auto& board : spot.boards)
+            for (auto& [physics, list] : board.runs)
+                for (auto& run : list) {
+                    if (board.category != "Overall" || run.rank != 1) break;
+                    for (const auto& other : spot.boards)
+                        if (const auto at = other.runs.find(physics); &other != &board && at != other.runs.end() &&
+                            std::any_of(at->second.begin(), at->second.end(), [&](const RecordRun& r) { return r.player == run.player && r.score == run.score; }))
+                            run.from += (run.from.empty() ? "" : " and ") + other.category;
+                }
     return game;
 }
 
@@ -129,15 +149,13 @@ public:
             if (rows_.size() < 2) return false;
             const std::string category = board() ? board()->category : std::string();
             row_ = wrapped(row_ + by, static_cast<int>(rows_.size()));
-            category_ = 0; // the same board of the next spot when it has one
-            const auto& boards = spot()->boards;
-            for (const int i : categories()) if (boards[static_cast<std::size_t>(i)].category == category) category_ = i;
-            run_ = 0;
+            if (round_ >= rounds()) round_ = 0;
+            open_board(category);
             return true;
         }
         if (types_.size() < 2) return false;
         type_ = wrapped(type_ + by, static_cast<int>(types_.size()));
-        row_ = 0;
+        row_ = round_ = 0;
         relist();
         return true;
     }
@@ -151,7 +169,7 @@ public:
             return true;
         }
         tab_ = static_cast<std::size_t>(wrapped(static_cast<int>(tab_) + by, static_cast<int>(kGames.size())));
-        type_ = row_ = physics_ = 0;
+        type_ = row_ = physics_ = round_ = 0;
         list_.reset();
         relist();
         return true;
@@ -163,6 +181,7 @@ public:
         }
         if (board_open_ || rows_.empty()) return false;
         board_open_ = true;
+        if (round_ >= rounds()) round_ = 0;
         category_ = run_ = 0;
         return true;
     }
@@ -172,6 +191,15 @@ public:
         physics_ = wrapped(physics_ + 1, static_cast<int>(physics_list_.size()));
         if (const auto shown = categories(); !shown.empty() && std::find(shown.begin(), shown.end(), category_) == shown.end()) category_ = shown.front();
         run_ = 0;
+        return true;
+    }
+    // ==== rounds ==== (user, 2026-12-27: "list the 1ups how the website does where like pressing a button will switch rounds") Y: the
+    // next round of the open 1-Up, on the same board; in the list the round whose records it shows
+    bool next_round() {
+        if (rounds() < 2) return false;
+        const std::string category = board_open_ ? board()->category : std::string();
+        round_ = wrapped(round_ + 1, rounds());
+        if (board_open_) open_board(category);
         return true;
     }
 
@@ -274,8 +302,15 @@ public:
         }
         if (const auto t = art("Leaderboards/icon_records.png")) k.quad(lx + 46.f, sy + .5f * sh - 23.f, lx + 92.f, sy + .5f * sh + 23.f, white, t->slot);
         const std::string physics = physics_title();
-        const std::string head = board_open_ ? spot()->name : types_.empty() ? std::string("SKATE.RECORDS") : type_title(types_[static_cast<std::size_t>(type_)]);
-        k.text(k.fitted(head, 26.f, 410.f), lx + 104.f, sy + .5f * sh - 15.f, 26.f, title_ink, true);
+        const std::string head = board_open_ ? std::string(split_round(spot()->name).first) : types_.empty() ? std::string("SKATE.RECORDS") : type_title(types_[static_cast<std::size_t>(type_)]);
+        const int rounds_n = rounds();
+        k.text(k.fitted(head, 26.f, 410.f), lx + 104.f, sy + .5f * sh - (rounds_n > 1 ? 26.f : 15.f), 26.f, title_ink, true);
+        float round_x = lx + 104.f;
+        for (int i = 0; rounds_n > 1 && i < rounds_n; ++i) {
+            const std::string s = "Round " + std::to_string(i + 1);
+            k.text(s, round_x, sy + .5f * sh + 6.f, 16.f, i == round_ ? tab_lit : ink, true);
+            round_x += k.advance(s, 16.f) + 18.f;
+        }
         right(physics, rx - 46.f, sy + .5f * sh - 9.f, 16.f, ink);
 
         // ---- the table: ten rows, the lit one with the retail selector's four frames
@@ -328,15 +363,17 @@ public:
                     room -= w + 4.f;
                 }
                 words(r.player, name_x + 20.f, 18.f, room);
+                if (const float used = k.advance(r.player, 18.f) + 10.f; !r.from.empty() && used < room) // (the site's orange)
+                    k.text(k.fitted("From " + r.from, 14.f, room - used), name_x + 20.f + used, text_y + 3.f, 14.f, {.96f, .49f, .16f, 1.f}, true);
                 right(number(r.score), score_x, text_y, 18.f, c, lit);
                 right(r.date, rx - 24.f, text_y + 1.f, 16.f, c);
             } else {
-                const auto& s = list_->spots[rows_[static_cast<std::size_t>(row)]];
-                words(s.name, name_x + 20.f, 18.f, name_x1 - name_x - 40.f);
-                if (const auto* list = runs(s, 0); list && !list->empty()) {
+                words(std::string(split_round(list_->spots[rows_[static_cast<std::size_t>(row)].front()].name).first), name_x + 20.f, 18.f, name_x1 - name_x - 40.f);
+                const auto* s = spot(row);
+                if (const auto* list = s ? runs(*s, 0) : nullptr; list && !list->empty()) {
                     words(list->front().player, name_x1 + 16.f, 16.f, 180.f);
                     right(number(list->front().score), score_x, text_y, 18.f, c, lit);
-                } else words("-", name_x1 + 16.f, 16.f, 180.f);
+                } else words(s ? "-" : "No Round " + std::to_string(round_ + 1), name_x1 + 16.f, 16.f, 180.f);
             }
             const std::string path = "Item" + std::to_string(i);
             const std::array<float, 4> box{lx, y, rx - 12.f, y + row_h};
@@ -387,6 +424,7 @@ public:
         };
         hint("B", "Back");
         if (physics_list_.size() > 1) hint("X", physics_title(1));
+        if (rounds_n > 1) hint("Y", "Round " + std::to_string(wrapped(round_ + 1, rounds_n) + 1));
         const auto* run = lit_run();
         if (const char* what = run && demo ? demo(*spot(), *run).prompt : nullptr) hint("A", what);
         if (!board_open_ && n > 0) hint("A", "Select");
@@ -413,7 +451,20 @@ private:
         const std::string id = physics_list_.empty() ? std::string(kGames[tab_].physics) : physics_list_[static_cast<std::size_t>(wrapped(physics_ + after, static_cast<int>(physics_list_.size())))];
         return "Skate " + id.substr(std::min<std::size_t>(6, id.size())) + " Physics";
     }
-    const RecordSpot* spot() const { return list_ && static_cast<std::size_t>(row_) < rows_.size() ? &list_->spots[rows_[static_cast<std::size_t>(row_)]] : nullptr; }
+    const RecordSpot* spot(int row) const { // the chosen round of a 1-Up; null when it has no such round
+        const auto at = static_cast<std::size_t>(row), round = static_cast<std::size_t>(round_);
+        return list_ && at < rows_.size() && round < rows_[at].size() ? &list_->spots[rows_[at][round]] : nullptr;
+    }
+    const RecordSpot* spot() const { return spot(row_); }
+    int rounds() const { // of the open spot (1: it has none), in the list the most any has
+        std::size_t most = 0;
+        for (std::size_t i = 0; i < rows_.size(); ++i) if (!board_open_ || i == static_cast<std::size_t>(row_)) most = std::max(most, rows_[i].size());
+        return static_cast<int>(most);
+    }
+    void open_board(const std::string& category) { // of the spot or round turned to: the same one when it has it
+        category_ = run_ = 0;
+        for (const int i : categories()) if (spot()->boards[static_cast<std::size_t>(i)].category == category) category_ = i;
+    }
     const RecordBoard* board() const { return spot() ? &spot()->boards[static_cast<std::size_t>(category_)] : nullptr; }
     std::vector<int> categories() const { // the open spot's boards; the site has a Skate 1 / 2 spot's on those games' physics as Overall only
         std::vector<int> out;
@@ -446,11 +497,18 @@ private:
                         if (std::find(physics_list_.begin(), physics_list_.end(), physics) == physics_list_.end()) physics_list_.push_back(physics);
             }
             type_ = std::clamp(type_, 0, std::max(0, static_cast<int>(types_.size()) - 1));
-            for (std::size_t i = 0; i < list_->spots.size(); ++i)
-                if (list_->spots[i].type == types_[static_cast<std::size_t>(type_)]) rows_.push_back(i);
+            for (std::size_t i = 0; i < list_->spots.size(); ++i) {
+                if (list_->spots[i].type != types_[static_cast<std::size_t>(type_)]) continue;
+                const auto title = split_round(list_->spots[i].name).first;
+                const auto row = std::find_if(rows_.begin(), rows_.end(), [&](const auto& r) { return split_round(list_->spots[r.front()].name).first == title; });
+                if (row == rows_.end()) rows_.push_back({i});
+                else row->push_back(i);
+            }
+            for (auto& row : rows_) std::sort(row.begin(), row.end(), [&](std::size_t a, std::size_t b) { return list_->spots[a].name < list_->spots[b].name; });
         }
         physics_ = std::clamp(physics_, 0, static_cast<int>(physics_list_.size()) - 1);
         row_ = std::clamp(row_, 0, std::max(0, static_cast<int>(rows_.size()) - 1));
+        round_ = std::clamp(round_, 0, std::max(0, rounds() - 1));
         if (!spot()) board_open_ = false;
         category_ = spot() ? std::clamp(category_, 0, static_cast<int>(spot()->boards.size()) - 1) : 0;
         run_ = std::clamp(run_, 0, std::max(0, count() - 1));
@@ -470,9 +528,9 @@ private:
     bool board_open_ = false;
     int type_ = 0, row_ = 0, row_scroll_ = 0;         // the list
     int category_ = 0, run_ = 0, run_scroll_ = 0;     // the open board
-    int physics_ = 0;
+    int physics_ = 0, round_ = 0;
     std::vector<std::string> types_, physics_list_{kGames[0].physics};
-    std::vector<std::size_t> rows_; // the list's spots (RecordGame::spots)
+    std::vector<std::vector<std::size_t>> rows_; // the list's spots (RecordGame::spots), a 1-Up's rounds in one row
     std::vector<Part> parts_;
 };
 
@@ -493,6 +551,7 @@ protected:
         case FeInput::back: play_sound("FE_SOUND_CORE_B_BUTTON"); return !page.back();
         case FeInput::select: cue(page.select(), "FE_SOUND_CORE_A_BUTTON"); break;
         case FeInput::option: cue(page.next_physics(), "FE_SOUND_CORE_A_BUTTON"); break;
+        case FeInput::legend: cue(page.next_round(), "FE_SOUND_CORE_A_BUTTON"); break;
         case FeInput::up: cue(page.move(-1), "FE_SOUND_CORE_NAV_UP"); break;
         case FeInput::down: cue(page.move(1), "FE_SOUND_CORE_NAV_DOWN"); break;
         case FeInput::left: cue(page.turn(-1), "FE_SOUND_CORE_NAV_UP"); break;

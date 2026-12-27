@@ -24,6 +24,8 @@ namespace skate3::assets::hd {
 
 // `original`: as extract_xenos_texture gives it (rows not flipped).
 tas::Key texture_key(const GpuTexture& original);
+// Of a picture the game lays out itself from a texture (Skate 2's / Skate 1's clothes on Skate 3's skater): RGBA8, rows top-down.
+tas::Key picture_key(std::uint32_t width, std::uint32_t height, std::span<const std::uint8_t> rgba);
 std::string id_text(const tas::Key&); // the key's public id (tas::key_id), 16 hex digits: says nothing of the key
 
 // A 2D block-compressed texture with an empty, laid-out `data` (the builder fills it). Throws for a shape no pack may hold.
@@ -47,5 +49,7 @@ void open_packs(const std::filesystem::path& dir);
 
 // The texture to use in place of `original` (as extract_xenos_texture gives it): the pack's picture, else `original` itself. From any thread.
 std::shared_ptr<GpuTexture> best(GpuTexture original);
+// The same for a picture (picture_key); null when no pack has it.
+std::shared_ptr<GpuTexture> best_picture(std::uint32_t width, std::uint32_t height, std::span<const std::uint8_t> rgba);
 
 } // namespace skate3::assets::hd

@@ -13,6 +13,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -87,7 +88,7 @@ std::shared_ptr<const CustomMapWorld> load_custom_map(const std::filesystem::pat
 // The .blend files and map packs under `dir` (itself and one folder deep: maps/Name.blend, maps/Name/Name.s3map), sorted by
 // name. Blender's own backups (.blend1) and files of a folder called "backup" are not listed. A .blend and a pack of one name
 // in one folder are one map: only custom_map_newest of them is listed. Skater XL maps are listed too: those under `dir` and
-// those in skaterxl_map_folders() (themselves and one folder deep).
+// those in skaterxl_map_folders() (themselves and one folder deep), and the maps opened from anywhere else (opened_custom_maps).
 std::vector<std::filesystem::path> find_custom_maps(const std::filesystem::path& dir);
 // A map's .blend and its pack side by side (Name.blend and Name.s3map in one folder: the add-on packs beside the .blend, Open
 // Map Pack unpacks beside the pack): the one saved last, the pack when both have the same time (it needs no Blender). A map
@@ -106,6 +107,9 @@ MapPackReport build_map_pack(const std::filesystem::path& blend, const std::file
 // The folder players put their maps in: "maps" in the working folder (a checkout); the game folder's start-up sets it to
 // <game folder>\maps (that exe works in gamedata\cache\files, where no maps are).
 inline std::filesystem::path& custom_maps_folder() { static std::filesystem::path dir = "maps"; return dir; }
+// The maps this run has loaded. One from outside the maps folder (the Blender add-on's Play in Game opens the .blend where it is)
+// is in every list of maps too: Party Play, online, New Park.
+inline std::set<std::filesystem::path>& opened_custom_maps() { static std::set<std::filesystem::path> maps; return maps; }
 
 // The picture of a map for the map list: the one in its current export, else in the last export still in the cache (the
 // .blend was saved since); nullopt for a map that was never loaded (it has no export yet).

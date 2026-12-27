@@ -7,6 +7,7 @@
 #include "skate3/render/snapshot.hpp"
 #include "skate3/render/vk_renderer.hpp"
 #include "skate3/render/host_glow_paint.hpp"
+#include "skate3/viewer/classic_view.hpp" // ==== Classic Look ==== PresentationMotion
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -327,6 +328,9 @@ public:
     void follow(std::optional<std::uint32_t> stable_id);
     // Optional speed hint used to blend the low camera between its slow and fast chase shots.
     void set_follow_speed(float world_units_per_second);
+    // ==== Classic Look ==== (classic_view.hpp) what Skate 1's speed-driven effects cannot see. For the next frame() alone: without it they
+    // hold still, with no motion blur.
+    void set_presentation_motion(const PresentationMotion&);
     // Host-owned gameplay camera (the retail camera rig runs in the host): replaces the built-in low-follow approximation.
     // ==== world streaming ==== the stream focus (TU3: the local skater; the scene camera in scene-controlled cases). nullopt (the
     // default): the skater body (options.skater_body_id), else the followed body, else the camera.

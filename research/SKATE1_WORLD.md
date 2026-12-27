@@ -102,7 +102,9 @@ Labels: RECOVERED = read in the disc / code or run; INFERRED; PROVISIONAL = a st
   INFERRED, not proven: that the nine ids map to the cube NAMES as the source's static data names them (Z_Zen, a Financial plaza, is painted
   0x88 = suburbs; Z_Library, Z_Matrix, Z_Dyrdek 0x8C = danny; Z_Parkade 0x8A = park: the cube regions are the artists' own).
 - Blend: a change of the painted region starts a crossfade from the cube on show to the new one, one at a time (`UpdateColourCubeBegin`:
-  WAITING -> TOGGLE -> BLENDING; a change during a blend waits). BLEND_INC is not in the source: PROVISIONAL 1 s, mixed on the CPU
+  WAITING -> TOGGLE -> BLENDING; a change during a blend waits). BLEND_INC is not in the source: PROVISIONAL 1 s (with Classic Look's Skate 1
+  colours the executable's own: 0.001 an update, 0x82742F04, 16.7 s at 60 a second; INFERRED: a capture shows
+  30 pictures a second, and if it updates once a picture it takes 33 s; over unpainted ground the blend holds, 0x82742EBC), mixed on the CPU
   and uploaded with `FrameParams::colour_lut_update` (in the frame's own command buffer, no GPU drain) at most 20 times a second (no render-target rebuild). The first frame
   snaps to the camera's region. Skate 3's own per-district cube (`render_locations`) is not used for this world.
 
@@ -295,7 +297,8 @@ have weird lighting issues", a dark, flat shot at a Skate 1 pool)
 - Skate 1's program (sky.psh): the picture times `pow(max(dot(sun, view), 0), p.x) * p.y + p.z`, p = `sky_bloom_power_multiplier_base`,
   then fog / tone. Here the dome goes through the port's sky path (retail_world.cpp adds it as the map's sky material, marker
   `__skate1_sky`; visual_map.cpp: the Skate 2 sky flag (dome centred on the eye) with reserved[0] = 1; map.frag draws the picture as
-  it is). PROVISIONAL: p is not read (the picture as painted), no fog on the dome, the sun quad is not drawn.
+  it is). Since then the dome runs sky.psh with its own p (SHADER_LEAN.md 21 and 26) and the
+  sun quad is drawn (2026-12-26: retail_world.cpp "__retail_sun", map.vert card 3; it sits 12.2 degrees from Skate 1's light, both as on the disc).
 - Gain: Skate 1 writes the sky to the screen with `PS_Fog_Tone` (fog, then `exposure.x`; common_defines.h) and its post
   (postfx.psh) is a lens warp and a vignette, no gain. This port's last pass (renderer/shaders/bloom.frag) multiplies the frame by
   Skate 3's postfx gain (c254.x = 1.41), so map.frag divides the picture by it. Without that the clouds clipped to white and the

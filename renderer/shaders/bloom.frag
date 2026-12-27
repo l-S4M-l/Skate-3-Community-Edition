@@ -24,7 +24,7 @@ void main(){
     // record_scale_in_place: target + target x this): the composite and its copy back without a second image.
     if(int(pc.metrics.z)==7){result=vec4(vec3(uintBitsToFloat(0x3fb47ae1u)-1.0),1.0);return;}
     vec2 uv=gl_FragCoord.xy/pc.metrics.xy;int stage=int(pc.metrics.z);
-    vec2 texel=1.0/vec2(textureSize(source,0));vec3 c;bool hdr=false;
+    vec2 texel=1.0/vec2(textureSize(source,0));vec3 c;bool hdr=false;float alpha=1.0;
     if(stage==0||stage==1){
         vec3 a=texture(source,uv-texel).rgb,b=texture(source,uv+vec2(texel.x,-texel.y)).rgb;
         vec3 d=texture(source,uv+vec2(-texel.x,texel.y)).rgb,e=texture(source,uv+texel).rgb;
@@ -33,6 +33,7 @@ void main(){
             range=range>1.0?1.0:range<.1?10.0:range;
             c=clamp((average-pc.settings.x)/range,0.0,1.0)+max(-pc.settings.x,0.0);
             float luma=dot(c,vec3(.3,.6,.1));c=mix(vec3(luma),c,1.0+pc.settings.y);
+            if(pc.settings.z!=0.0)alpha=clamp(dot(average,vec3(.3,.4,.3)),0.0,1.0); // ==== Classic Look ==== Skate 2's light meter (0x822022E8's alpha)
         }else c=(a+b+d+e)*.25;
     }else if(stage==2)c=blur(uv,vec2(texel.x,0))*pc.metrics.w;
     else if(stage==3)c=blur(uv,vec2(0,texel.y))*pc.metrics.w;
@@ -43,7 +44,9 @@ void main(){
         // RECOVERED Xbox postfx_fast_uberPS c254.x bits3FB47AE1.
         // ==== hdr ==== (flag 8) what lies above white is kept: the scene's highlights with the light the tone curve squeezed
         hdr=(flags&8u)!=0u;
-        if(hdr){c=texture(source,uv).rgb*uintBitsToFloat(0x3fb47ae1u);c=c*hdr_highlight(max(c.r,max(c.g,c.b)))+((flags&2u)!=0u?texture(low,uv).rgb:vec3(0));}
+        // ==== Classic Look ==== (flag 16, with the cube) under Skate 2's orange glow each channel's own part over white is a coloured ring: hdr_gain
+        bool whole=(flags&16u)!=0u;
+        if(hdr&&!whole){c=texture(source,uv).rgb*uintBitsToFloat(0x3fb47ae1u);c=c*hdr_highlight(max(c.r,max(c.g,c.b)))+((flags&2u)!=0u?texture(low,uv).rgb:vec3(0));}
         else c=texture(source,uv).rgb*uintBitsToFloat(0x3fb47ae1u)+((flags&2u)!=0u?texture(low,uv).rgb:vec3(0));
         // Killed It effect (flag 4): the visualfx FxMatrix rows (r, g, b, offset) on (rgb, 1), lerped from identity on the host.
         if((flags&4u)!=0u)c=vec3(dot(pc.grade[0],vec4(c,1)),dot(pc.grade[1],vec4(c,1)),dot(pc.grade[2],vec4(c,1)));
@@ -51,8 +54,10 @@ void main(){
             vec3 p=clamp(vec3(c.g,1.0-c.r,c.b),0.0,1.0)*31.0;
             float z=floor(p.z);vec2 a=vec2((p.x+.5+32.0*z)/1024.0,(p.y+.5)/32.0);
             vec2 b=vec2((p.x+.5+32.0*min(z+1.0,31.0))/1024.0,(p.y+.5)/32.0);
-            c=mix(texture(colour_lut,a).rgb,texture(colour_lut,b).rgb,fract(p.z))+(hdr?max(c-1.0,vec3(0)):vec3(0));
+            float brightest=max(c.r,max(c.g,c.b));vec3 over=hdr&&!whole?max(c-1.0,vec3(0)):vec3(0);
+            c=mix(texture(colour_lut,a).rgb,texture(colour_lut,b).rgb,fract(p.z))+over;
+            if(whole)c*=hdr_gain(brightest,min(c.r,min(c.g,c.b)));
         }
     }
-    result=vec4(hdr?max(c,vec3(0)):clamp(c,0.0,1.0),1);
+    result=vec4(hdr?max(c,vec3(0)):clamp(c,0.0,1.0),alpha);
 }

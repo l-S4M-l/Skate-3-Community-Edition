@@ -251,3 +251,55 @@ under full steering, Turning without IsInManual, the TU3 lag band 85..120 deg an
 - If manual turns still feel too lazy after this, compare the manual turn rate itself (physics: spin / heading in a manual)
   with retail; at TU3's camera dynamics the lag grows with the turn rate.
 Not checked in game (no viewer runs, per the standing rule).
+
+## Skate 2's camera (Classic Look), 2026-12-26
+Skate 2's `Default_cameragraph.stategraph` (miscload.big) runs on the graph runtime (animation/graph, Reference semantics) and picks shots
+of Skate 2's own camera classes (db.big, `write_camera_profile`, cached as camera-skate2.s3cam). `tools/deck_viewer/camera_graph.hpp`;
+`CameraRig::set_style` swaps profile and graph in the running rig. The rig is Skate 3's code with the differences listed under "Where the older
+cameras' code differs"; the parts of Skate 2's nobody compared are listed there too.
+- RECOVERED: the graph and the 206 shots (read from the NTSC disc); of a state's two shots the first is set (Skate 2's Begin 0x82BDDF58).
+- INFERRED: the condition meanings (those of `choose()`); shots without the tenth reference weight weigh it 0.
+- Constant false, nothing publishes them: IsInVolume, IsInWorldPainterRegion, SkaterIsUnderThreat. No slow motion.
+- Tests: `tests/camera_skate2_tests.cpp` (needs SKATE2_DATA). Not seen in game.
+
+## Skate 1's camera (Classic Look), 2026-12-26
+`tools/deck_viewer/camera_skate1.hpp`, switched by the same `CameraStyle` as Skate 2's. Read at run time: the 109 shots
+(`miscload.big` `script/camera/Default_definitions.lua`, source text, radians), the rig values of `db/skater.vlt` over Skate 3's profile,
+and `miscgame.big` `data/camera/1.shk` (`CameraProfile::shake`, in place of the host's samples). The graph's OnBoard part is hand-written
+(`pick_skate1`): smaller than an XML reader for the graph runtime. The rig is Skate 3's with the differences below.
+- Kept Skate 3's, absent from Skate 1's data: distance tracker, free camera, drop predictor, MaxPitch, the two avoidance smoothings,
+  the avoidance collision offset. Written 0: board offset and the feet / damped-COM / tenth aim weights.
+- Skate 3's graph still decides: on foot, hand / foot plant, boneless, broken-bone and body-tweak bails, fixed-in-air, skitching.
+  One camera angle (`CameraProfile::one_angle`). Camera volumes and chasers are left out, as is the slow motion.
+- RECOVERED (Skate 1's default.xex): where a state names two shots (`shot1="BL_BSGrind2" shot2="BL_FSGrind2"`), unlike Skate 2 the
+  Begin (0x823AFED0) gives every shot to the manager (0x823C13F0), which sets the one with the lowest score (0x823C14A0): how far the
+  shot's camera would be from the one on screen (0x823B4808, 0x823BBD18). `CameraFacts::shot_cost`; the default grind asks it once, on
+  entry. `PreviousHeading < 0` (re-entry frontside) is the side the camera was on when the shot before was set (0x823B5498).
+- `Low_Air` names no shot, so the one on screen stays. The grind states that give no transitionOut take 0.
+- INFERRED: the meanings of the enums Collision and CompassNorth, taken as Skate 3's.
+- A switch of cameras whose new shot has TransitionTime 0 (Skate 2's and 3's bail) now blends over the leaving shot's time (it jumped
+  0.18 m in a tick from Skate 1's bail).
+- Tests: `tests/camera_skate1_tests.cpp` (disc parts need SKATE1_DATA). Not seen in game.
+
+## Where the older cameras' code differs (Classic Look), 2026-12-26
+Both executables were read against the rig; `CameraProfile::code` switches these on, Skate 3's camera is as before. RECOVERED unless marked.
+
+| What | Skate 1 | Skate 2 | Skate 3 (the rig) |
+| --- | --- | --- | --- |
+| Projection: half the height | angle x 2 / pi (0x8274F1D4) | the same (0x8231509C) | the same in TU3 (0x82802BDC); the port takes the angle's tangent |
+| Drop predictor | none | tilt 45 degrees x the disc's curve over depth, 0.5 degrees a tick at most, smoothing 0.99 up and 0.9 down (0x823BBEE0) | target scaled by speed |
+| Camera pulled in by a wall | stays at its height | the same | lifted |
+| Wall avoidance | leads the camera out from a steep wall ridden across (mode 2); starts whenever a wall pulls the camera in; no easing out during a bail | mode 2 likewise, 4 in a bail (fully round when nearer than 1.5 m); starts likewise | mode 1 alone; starts once the camera is too close |
+| Highest elevation | Skate 3's | 1.47079635 (84.3 degrees) | 1.396 (80 degrees) |
+| Height of the camera's anchor | eases, 0.3 of the way a tick and 0.05 on a grind (0x823B9CB4); in the air led to the landing's height unless the way there is blocked or the skater came off a grind | not compared | at once; led likewise, blended into the anchor's |
+| Trackers past their target | keep their speed | reset | reset |
+| Anchor 0 | the board + 0.5 m; in the air the skater's middle - 0.33 m; half a second from one to the other, keeping the speed (0x823B3368, 0x823B4388) | the board + 0.3 m | the board + 0.3 m |
+
+- Seen against captures of both games: Skate 2's Low angle puts the horizon and the skater where the footage has them (High does not); Skate 1's picture
+  fits 73.06 degrees better than 67.38 on a near object, far ones cannot tell them apart. No difference in height or distance could be shown.
+- 66.67 degrees is a picture 73.06 degrees high (`CameraView::fov_y`), so everything is 11 % smaller than with the tangent. Open: Skate 3's own
+  camera here is zoomed in by the same amount against TU3; left alone, it is not this mod's.
+- HOST: Skate 1 has a grind anchor (its grind point + 0.5 m); the host publishes no such point, so a grind takes the board's.
+- Not compared: Skate 2's height follow (0x823C6010), anchor lag, framing, transitions, compass on foot, shake motion and road camera; Skate 1's
+  bail anchor (the point its 0.2 m stands on). Those run Skate 3's code on the older games' numbers.
+- Tests: `check_older`, `check_drop` (tests/camera_rides.hpp, camera_skate2_tests.cpp), the anchor's in camera_skate1_tests.cpp.

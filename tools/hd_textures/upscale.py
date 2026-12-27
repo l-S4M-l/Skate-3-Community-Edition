@@ -1,8 +1,9 @@
 """HD texture packs: chooses the textures and enlarges them (research/modding/HD_TEXTURES.md).
 
-    python upscale.py select textures.tsv ids.txt [--archive worldDIST_University]   the colour textures worth enlarging
+    python upscale.py select textures.tsv ids.txt [--archive worldDIST_University] [--without marquee worldproxy]
+                                                                      the colour textures worth enlarging
     python upscale.py run <in dir> <out dir> [--model file.pth] [--scale 4] [--largest 2048] [--while-playing 0.5] [--minutes 60]
-    python upscale.py sce <out.sce> <version> <pack.s3hd>...          the mod: assets/mods/hd_textures and the pack files
+    python upscale.py sce <out.sce> <version> <pack.s3hd>... [--mod hd_textures_skate1]   the mod: assets/mods/<mod> and the pack files
 
 `textures.tsv` and the pictures (<id>.rgba: u32 width, height, RGBA8) come from skate3_hd_textures list / dump, and its `pack` makes the
 pack file of the output folder. `run` can be stopped at any time and started again: finished pictures are skipped. It waits while a
@@ -23,16 +24,23 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-COLOUR = {"diffuse", "decal", "decal2", "transparent", "alpha", "macrooverlay"}
+COLOUR = {"diffuse", "diffuse2", "decal", "decal2", "transparent", "alpha", "macrooverlay"}
 # Not colour: a model made for pictures damages them (normals stop being unit length, masks and baked light get invented detail).
-DATA = {"lightmap", "normal", "normal2", "specular", "environment", "noise", "blurmask", "detail"}
-SOFT = {"3aec13f1f17788e2", "23d37e0857e41e01", "77e8e712fb542a98"}  # soft lights, a soft patch, hair on skin: the model makes hard edges
+DATA = {"lightmap", "chromaticity", "normal", "normal2", "decal_n", "specular", "specular2", "environment", "noise", "blurmask", "detail", "lookup"}
+SOFT = {"3aec13f1f17788e2", "23d37e0857e41e01", "77e8e712fb542a98",  # soft lights, a soft patch, hair on skin: the model makes hard edges
+        # Skate 1: lamp glows, soft masks, the shine on a pipe
+        "5213ad5986246894", "3f7795965cdf6850", "981f4315b2e70b51", "1b316cd7b5179395", "670d64c4b3700d2f", "d5b92c6590cb4f4e", "7a46689180948c9b",
+        # Skate 2: the same, clouds, faded small print
+        "4f4ac32e2930896a", "07c59c36c6fad850", "5ddd87d577330786", "120991a3b7cbc4dc", "3c14ed2d7ab53585", "ebb26dcab7a362fc", "fccd8c7bdedab1f5",
+        "facabdcb2d9a4402",
+        # Skate 2's clothes: flakes and smears on soft folds
+        "d21ab9843e3a358f", "e0d7dd3adf64cb87", "76be33f8ee8b57af", "e9ca73631994a2fa", "28e3fefa8b85a437", "e6053443b5eede6c"}
 PAD = 16
 TILE = 560  # (a 512 texture and its padding in one piece)
 
 
-def select(rows: list[dict[str, str]], archive: str = "") -> list[str]:
-    """The ids of the colour textures of the archives whose name has `archive`: the largest copy of each (the small twin of a streamed
+def select(rows: list[dict[str, str]], archive: str = "", without: tuple[str, ...] = ()) -> list[str]:
+    """The ids of the colour textures of the archives whose name has `archive` and starts with none of `without`: the largest copy of each (the small twin of a streamed
     texture is only seen far away), with mips, and big enough that its bytes cannot be guessed (they are the key to its picture)."""
     largest: dict[str, int] = {}
     named = lambda row: [n for n in row["names"].split(",") if n.startswith("0x")]
@@ -44,7 +52,7 @@ def select(rows: list[dict[str, str]], archive: str = "") -> list[str]:
     for row in rows:
         roles = set(row["roles"].split(","))
         bigs = row["bigs"].split(",")
-        if archive.lower() not in row["bigs"].lower() or all(b.startswith("proxy") for b in bigs):
+        if archive.lower() not in row["bigs"].lower() or all(b.startswith(("proxy", *without)) for b in bigs):
             continue
         if not roles & COLOUR or roles & DATA or row["faces"] != "1" or row["levels"] == "1" or size(row) < 32 * 32:
             continue
@@ -230,7 +238,7 @@ def run(args: argparse.Namespace) -> None:
     IDLE_PRIORITY_CLASS = 0x40
     ctypes.windll.kernel32.SetPriorityClass(ctypes.c_void_p(-1), IDLE_PRIORITY_CLASS)
     args.output.mkdir(parents=True, exist_ok=True)
-    todo = [p for p in sorted(args.input.glob("*.rgba")) if not (args.output / p.name).exists()]
+    todo = [p for p in sorted(args.input.glob("*.rgba")) if p.stem not in SOFT and not (args.output / p.name).exists()]
     wait_for_the_game(args.while_playing)
     model = load_model(args.model, args.while_playing) if args.model and todo else None
     checked = began = time.monotonic()
@@ -257,8 +265,8 @@ def run(args: argparse.Namespace) -> None:
             print(f"{n} / {len(todo)}, {time.monotonic() - began:.0f} s", flush=True)
 
 
-def make_sce(out: Path, version: str, packs: list[Path]) -> None:
-    folder = Path(__file__).resolve().parents[2] / "assets" / "mods" / "hd_textures"
+def make_sce(out: Path, version: str, packs: list[Path], mod: str) -> None:
+    folder = Path(__file__).resolve().parents[2] / "assets" / "mods" / mod
     info = json.loads((folder / "info.json").read_text(encoding="utf-8")) | {"version": version}
     with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as archive:  # (sealed pictures do not get smaller)
         archive.writestr("info.json", json.dumps(info, indent=2))
@@ -288,7 +296,7 @@ def self_check() -> None:
     row = {"id": "a", "width": "512", "height": "512", "faces": "1", "levels": "10", "roles": "diffuse", "bigs": "worldA.big", "names": "0x1"}
     rows = [row, row | {"id": "twin", "width": "64", "height": "64"}, row | {"id": "normal", "roles": "normal", "names": "0x2"},
             row | {"id": "far", "bigs": "proxyA.big", "names": "0x3"}, row | {"id": "b", "bigs": "worldB.big", "names": "0x4"}]
-    assert select(rows) == ["a", "b"] and select(rows, "worldA") == ["a"]
+    assert select(rows) == ["a", "b"] and select(rows, "worldA") == ["a"] and select(rows, without=("worldA",)) == ["b"]
     print("ok")
 
 
@@ -299,6 +307,7 @@ def main() -> None:
     c.add_argument("table", type=Path)
     c.add_argument("ids", type=Path)
     c.add_argument("--archive", default="")
+    c.add_argument("--without", nargs="+", default=[], help="archives (the start of their names) the game takes no larger copies for")
     c = commands.add_parser("run")
     c.add_argument("input", type=Path)
     c.add_argument("output", type=Path)
@@ -311,6 +320,7 @@ def main() -> None:
     c.add_argument("sce", type=Path)
     c.add_argument("version")
     c.add_argument("packs", type=Path, nargs="+")
+    c.add_argument("--mod", default="hd_textures", choices=("hd_textures", "hd_textures_skate1", "hd_textures_skate2"))
     commands.add_parser("self-check")
     args = parser.parse_args()
     if args.command == "self-check":
@@ -318,11 +328,11 @@ def main() -> None:
     elif args.command == "run":
         run(args)
     elif args.command == "sce":
-        make_sce(args.sce, args.version, args.packs)
+        make_sce(args.sce, args.version, args.packs, args.mod)
     else:
         csv.field_size_limit(1 << 30)
         with args.table.open(encoding="utf-8", errors="replace", newline="") as file:
-            ids = select(list(csv.DictReader(file, delimiter="\t", quoting=csv.QUOTE_NONE)), args.archive)
+            ids = select(list(csv.DictReader(file, delimiter="\t", quoting=csv.QUOTE_NONE)), args.archive, tuple(args.without))
         args.ids.write_text("\n".join(ids) + "\n")
         print(len(ids), "textures")
 

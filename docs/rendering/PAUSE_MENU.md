@@ -77,6 +77,12 @@ TU3 opened EA's leaderboard web page here. The port shows SKATE.RECORDS (easkate
 - List: tabs = Skate 3 / 2 / 1 / It, left / right = the kind of spot, rows = spot, record holder, score. A opens the spot's boards:
   tabs = Overall / Classic / Vert, left / right = the next spot, rows = rank, name, score, date. X = the physics, only for a game
   with runs on more than one. B: the list, then out. Mouse: rows, tabs, arrows, prompts (`note_host_drawn`). The own row uses the online name.
+- Rounds (2026-12-27): the site has boards for each round of a 1-Up ("Aletown 1-Up (Round 2)") and shows them as one; so does the
+  list (`split_round`). The rounds stand under the name, Y goes to the next one and keeps the board. In the list Y picks the round
+  whose records it shows, "No Round 4" where a 1-Up has fewer.
+- From: on the site a spot's best run is the 1st in its Overall too, whichever board it is from (2026-12-27). "From Classic (3 tricking)"
+  after the name says which: the spot's other boards with that player's same score (`RecordRun::from`, the rule of the site's own page).
+  The page shows a run only on the boards `/api/game` lists it on, so the site lists such a run twice; without that Overall starts at 2nd.
 - A Skate 1 or 2 spot has only its Overall board on those games' physics and every board on Skate 3 physics; Skate 3 and Skate It spots
   have every board on every physics (`RecordsPage::categories`; the same as the site's `/api/maps?game=&physics=`, 2026-12-26). The names are the site's; where they do not fit in even tabs each tab is as wide as its name, and seven
   boards (Megapark) get smaller words.

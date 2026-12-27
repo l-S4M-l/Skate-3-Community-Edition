@@ -334,6 +334,8 @@ def main() -> int:
     say("== the Blender add-on")
     package = addon_zip(out.parent)
     say(f"  add-on: {package}")
+    if not (ADDON / "data" / "skater.blend").is_file():
+        say("  add-on: WITHOUT its Male Skater (tools/blender/build_cosmetic_kit.ps1 makes data/skater.blend)")
     if not a.no_addon_install:
         blender = find_blender(a.blender)
         if blender is None:

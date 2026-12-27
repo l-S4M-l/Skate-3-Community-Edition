@@ -2810,7 +2810,7 @@ std::string record_profile_text(const PartDb& parts, const AttribDb& attrib, con
     // ==== full characters ==== (HOST) the picked character: CasLiveSkater builds the skater from its glb (the board from the parts above)
     if (!r.character.empty()) out << "character\t" << r.character << '\n';
     out << "male\t" << (r.male ? 1 : 0) << "\ncorrected\n"; // tools/cas/cas_build.py builds these parts as they are
-    return out.str();
+    return without_hidden_logos(out.str());
 }
 } // namespace
 std::vector<cac::Colour> CasSession::colours_for_zone(int colour_slot) const {
@@ -3061,13 +3061,13 @@ bool CreateSkaterScreen::for_item_texture() const {
     return under == m_wear_styles || under == m_hair || under == m_part_thumbs;
 }
 int CreateSkaterScreen::texture_row() const {
-    if (current_part_ < 0) return 0;
+    if (current_part_ < 0 || !local_cas_graphics_enabled()) return 0;
     auto list = parse_item_textures(s_.record.colours[item_texture_slot]);
-    return item_texture(s_.parts, list, current_part_) != list.end() ? 134 : local_cas_graphics_enabled() ? 133 : 0;
+    return item_texture(s_.parts, list, current_part_) != list.end() ? 134 : 133;
 }
 void CreateSkaterScreen::add_texture_rows(std::vector<int>& options) const {
     const int row = texture_row();
-    if (row == 134 && local_cas_graphics_enabled()) options.push_back(135);
+    if (row == 134) options.push_back(135);
     if (row) options.push_back(row);
     for (const int spare : {119, 98}) if (options.size() > 9) std::erase(options, spare); // (nine rows fit: the Colour Code goes first, as Brow's)
 }

@@ -1978,8 +1978,8 @@ WorldSky build_world_sky(const std::string& model_name, const std::vector<std::u
 
 // ==== skate 1 world ==== Skate 1's sky (research/SKATE1_WORLD.md "Sky"): content/world/models/DIST_skybox.rx2, loose in the data
 // folder: a dome drawn with `model_sky` (sky.psh: its diffuse picture, 2048 x 512, times a brightness that follows the sun) and
-// a sun quad (`model_transparentincandescent`, not read here). The picture is found in DIST_skybox_Textures.rx2 by the material's
-// reference GUID. The dome keeps its own size (Skate 1 places it with a world matrix at the camera; map.vert does the same).
+// a sun quad (`model_transparentincandescent`, `sun` and an identical `sunalpha`; the program samples `sun` alone). Pictures are
+// found in DIST_skybox_Textures.rx2 by the materials' reference GUIDs. The dome keeps its own size (Skate 1 places it with a world matrix at the camera; map.vert does the same).
 std::optional<WorldSky> load_skate1_sky(const std::filesystem::path& data_dir) {
     const auto dir = data_dir / "content" / "world" / "models";
     const auto read = [&](const char* name) {
@@ -2005,29 +2005,35 @@ std::optional<WorldSky> load_skate1_sky(const std::filesystem::path& data_dir) {
     const auto& material = model.materials.at(*model.meshes[dome].material_index);
     sky.shader = material.attributor_material;
     ModelOut mesh = process_model(model_bytes, 0, false, Rx2Layout::skate1);
-    const auto chosen = std::find_if(mesh.meshes.begin(), mesh.meshes.end(), [&](const MeshOut& m) { return m.index == dome; });
-    if (chosen == mesh.meshes.end()) fail("Skate 1 sky: the dome mesh was not read");
-    for (const auto& v : chosen->vertices) {
-        SkateVertex o{};
-        for (int k = 0; k < 3; ++k) o.position[k] = v.position[k];
-        o.uv[0] = v.uv[0];
-        o.uv[1] = v.uv[1];
-        sky.vertices.push_back(o);
-    }
-    sky.indices = std::move(chosen->faces);
-    // the picture's GUID: the end of the material's diffuse value ("skybox_library_0x000004be03e3870a"), else its texture reference
-    std::uint64_t guid = 0;
-    for (const auto& p : material.params)
-        if (p.name == "diffuse")
-            if (const auto id = converter_material_texture(p.string_value); id.size() == 18) guid = std::stoull(id.substr(2), nullptr, 16);
-    if (!guid)
-        if (const auto ref = material.texture_refs.find("diffuse"); ref != material.texture_refs.end()) guid = ref->second;
-    if (!guid) fail("Skate 1 sky: the dome material has no diffuse");
+    const auto copy_mesh = [&](std::size_t index, std::vector<SkateVertex>& vertices, std::vector<std::uint32_t>& indices) {
+        const auto chosen = std::find_if(mesh.meshes.begin(), mesh.meshes.end(), [&](const MeshOut& m) { return m.index == index; });
+        if (chosen == mesh.meshes.end()) return false;
+        for (const auto& v : chosen->vertices) {
+            SkateVertex o{};
+            for (int k = 0; k < 3; ++k) o.position[k] = v.position[k];
+            o.uv[0] = v.uv[0];
+            o.uv[1] = v.uv[1];
+            vertices.push_back(o);
+        }
+        indices = std::move(chosen->faces);
+        return true;
+    };
+    if (!copy_mesh(dome, sky.vertices, sky.indices)) fail("Skate 1 sky: the dome mesh was not read");
     const Rx2Arena set = parse_rx2(texture_bytes, sky.texture_set, Rx2Layout::skate1);
-    const Rx2Texture* picture = nullptr;
-    for (const auto& tx : set.textures) if (tx.guid && *tx.guid == guid) picture = &tx;
-    if (!picture) fail("Skate 1 sky: the diffuse texture is not in " + sky.texture_set);
-    auto g = std::make_shared<GpuTexture>(extract_xenos_texture(texture_bytes, *picture));
+    // a material's picture: the GUID at the end of its diffuse value ("skybox_library_0x000004be03e3870a"), else its texture reference
+    const auto picture_of = [&](const Rx2Material& from) -> const Rx2Texture* {
+        std::uint64_t guid = 0;
+        for (const auto& p : from.params)
+            if (p.name == "diffuse")
+                if (const auto id = converter_material_texture(p.string_value); id.size() == 18) guid = std::stoull(id.substr(2), nullptr, 16);
+        if (!guid)
+            if (const auto ref = from.texture_refs.find("diffuse"); ref != from.texture_refs.end()) guid = ref->second;
+        for (const auto& tx : set.textures) if (guid && tx.guid && *tx.guid == guid) return &tx;
+        return nullptr;
+    };
+    const Rx2Texture* picture = picture_of(material);
+    if (!picture) fail("Skate 1 sky: the dome's diffuse texture is not in " + sky.texture_set);
+    auto g = hd::best(extract_xenos_texture(texture_bytes, *picture));
     flip_texture_rows(*g);
     sky.textures[0].name = "__sky_skate1";
     sky.textures[0].width = picture->width;
@@ -2037,6 +2043,26 @@ std::optional<WorldSky> load_skate1_sky(const std::filesystem::path& data_dir) {
     sky.textures[1].name = "__sky_skate1.none";
     sky.textures[1].width = sky.textures[1].height = 1;
     sky.textures[1].rgba = {0, 0, 0, 0};
+    // ==== skate 1 sun ==== a model without the quad or its picture leaves the sky as it was
+    for (std::size_t k = 0; k < model.meshes.size() && !sky.sun; ++k) {
+        const auto& quad = model.meshes[k];
+        if (lower(quad.attributor_material) != "model_transparentincandescent" || !quad.material_index) continue;
+        const Rx2Texture* tx = picture_of(model.materials.at(*quad.material_index));
+        WorldSky::Sun sun;
+        if (!tx || !copy_mesh(k, sun.vertices, sun.indices)) continue;
+        GpuTexture source = extract_xenos_texture(texture_bytes, *tx);
+        flip_texture_rows(source);
+        sun.texture.name = "__sky_skate1.sun";
+        sun.texture.width = tx->width;
+        sun.texture.height = tx->height;
+        sun.texture.rgba = decode_texture_level(source, 0);
+        for (std::size_t i = 0; i + 3 < sun.texture.rgba.size(); i += 4) {
+            auto* p = &sun.texture.rgba[i];
+            for (int channel = 0; channel < 3; ++channel) p[channel] = static_cast<std::uint8_t>((p[channel] * p[3] + 127) / 255);
+            p[3] = 255;
+        }
+        sky.sun = std::move(sun);
+    }
     return sky;
 }
 

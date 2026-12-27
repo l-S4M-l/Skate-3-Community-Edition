@@ -1,0 +1,13 @@
+{
+  "id": "hd-textures-skate-1",
+  "name": "HD Textures: Skate 1",
+  "version": "1.0.0",
+  "type": "hd_textures",
+  "author": "Skate 3 Community Edition",
+  "description": "Sharper textures for Skate 1's city, San Van, and its clothes and boards on your skater. Opened by your own Skate 1 game files; without them the game's own textures are used.",
+  "tags": [
+    "textures",
+    "graphics",
+    "skate 1"
+  ]
+}

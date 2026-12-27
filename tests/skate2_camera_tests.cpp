@@ -33,8 +33,8 @@ CameraProfile profile() {
     s.distance_speed = 100; s.distance_accel = 100; s.distance_smoothing = .5f; s.min_distance = .5f; s.min_distance_wipeout = 1.5f;
     s.max_pitch = 1.4f; s.steering_threshold = .1f; s.avoid_horizon = 1; s.avoid_ease_out = 1;
     s.shake_impulse_magnitude = .5f; s.shake_impulse_decay = .02f; s.shake_data_fps = 90; s.shake_amplitude_top_speed = s.shake_frequency_top_speed = 1;
-    s.drop_min_test = 1; s.drop_total_time = 3; s.drop_max_test = 20; s.drop_max_depth = 6; s.drop_min_depth = .5f; s.drop_min_velocity = 1.01f; s.drop_elevation = 45;
-    s.drop_tracker_speed = s.drop_tracker_accel = 100; s.drop_elevation_curve = line_graph(0, 1);
+    s.drop_min_test = 1; s.drop_total_time = 3; s.drop_max_test = 20; s.drop_max_depth = 6; s.drop_min_depth = .5f; s.drop_min_velocity = 1.01f; s.drop_max_tilt = 45;
+    s.drop_keep_speed = s.drop_keep_accel = 100; s.drop_tilt_curve = line_graph(0, 1);
     s.compass_response = .25f; s.compass_lineup_time = 1; s.compass_lineup_speed = .5f; s.compass_min_speed = 0; s.compass_max_speed = 5;
     ShotDefinition chase; chase.name = "chase"; chase.shot.distance = 4; chase.shot.anchor = 1; chase.shot.use_drop_predictor = true;
     ShotDefinition other = chase; other.name = "other"; other.shot.anchor = 0; other.shot.distance = 2;

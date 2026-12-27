@@ -26,6 +26,8 @@ int main() {
         for (const float peak : {1.f, 1.5f, 2.5f, 10.f}) require(hdr_to_screen(light, peak) == light, "light up to white reaches the screen as it is");
     }
     // Above white: no step at white, always rising, and at the tone curve's end the light it squeezed (its own inverse, from white on).
+    require(hdr_gain(.9f, .9f) == 1.f && hdr_gain(1.4f, 0.f) == 1.f && near_to(hdr_gain(1.4f, 1.f), 1.4f * hdr_highlight(1.4f), 1e-5f),
+            "a graded colour: left alone up to white and where a channel is dark, a white one takes the whole highlight");
     require(near_to(hdr_highlight(1.0001f), 1.f, 1e-5f), "no step at white");
     require(near_to(std::pow(hdr_encoded_top * hdr_highlight(hdr_encoded_top), 2.2f), hdr_light_top, .01f), "the top is 3.15 x white");
     float before = 1.f;

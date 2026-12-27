@@ -5,6 +5,7 @@ A "line batch" is (colour rgba, width, [point, point, point, point, ...]) with p
 A "text" is (world position, string, colour rgba).
 """
 import math
+import time
 
 import bpy
 from mathutils import Matrix, Vector
@@ -181,15 +182,16 @@ def _rigid(obj):
 _BOUND = {(0, 0, 0): 0, (0, 0, 1): 1, (0, 1, 1): 2, (0, 1, 0): 3, (1, 0, 0): 4, (1, 0, 1): 5, (1, 1, 1): 6, (1, 1, 0): 7}
 
 
-def build(context):
-    """Everything the overlay draws for the scene: {"lines": [...], "texts": [...], "rails": (yours, found) or None}.
-    Never raises."""
+def build(context, grinds=None):
+    """Everything the overlay draws for the scene: {"lines": [...], "texts": [...], "rails": (yours, found) or None,
+    "markers": the lines but the grind ones, "grinds": (the grind lines, rails)}. `grinds`: an earlier build's, when nothing
+    solid has changed since. Never raises."""
     lines, texts = [], []
     try:
         scene = context.scene
         toggles = export_map.collection_restrictions(scene)
     except Exception:
-        return {"lines": lines, "texts": texts, "rails": None}
+        return {"lines": lines, "texts": texts, "rails": None, "markers": lines, "grinds": ([], None)}
     for obj in scene.objects:
         try:
             if obj.hide_viewport or not obj.visible_get():
@@ -208,28 +210,40 @@ def build(context):
                 challenge_batches(obj, lines, texts)
         except Exception:
             continue
-    counts = None
-    try:
-        counts = rail_batches(context, lines)
-    except Exception as error:
-        if not _state["failed"]:
-            _state["failed"] = True
-            print("Skate 3 overlay (rails):", error)
-    return {"lines": lines, "texts": texts, "rails": counts}
+    if grinds is None:
+        rails, counts = [], None
+        try:
+            counts = rail_batches(context, rails)
+        except Exception as error:
+            if not _state["failed"]:
+                _state["failed"] = True
+                print("Skate 3 overlay (rails):", error)
+        grinds = (rails, counts)
+    return {"lines": lines + grinds[0], "texts": texts, "rails": grinds[1], "markers": lines, "grinds": grinds}
 
 
 # ---- drawing (GPU)
 _state = {"dirty": True, "data": None, "batches": None, "handles": [], "shader": None, "poly": False, "failed": False,
-          "rails": {}}  # rails: each mesh's grind lines, kept until its geometry changes (export_map.preview_rails)
+          "rails": {},  # each mesh's grind lines, kept until its geometry changes (export_map.preview_rails)
+          "grinds": None, "grind_batches": None, "slow": False}  # the map's (build), kept while only empties move; slow: they take a while
+GRINDS_PAUSE = 0.25  # seconds without a change before slow grind lines are found again
 
 
+@bpy.app.handlers.persistent  # else Blender drops it when a file is opened, and the arrows stop following
 def mark_dirty(*args):
     """Blender's handlers: something in the scene changed (scene, depsgraph), or a file was loaded."""
     _state["dirty"] = True
     updates = getattr(args[1], "updates", None) if len(args) > 1 else None
     if updates is None:
         _state["rails"].clear()
+        _state["grinds"] = None
         return
+    if any(not isinstance(u.id, bpy.types.Object) or u.id.type != "EMPTY" for u in updates):
+        if _state["slow"]:
+            _stop_waiting()
+            bpy.app.timers.register(_after_pause, first_interval=GRINDS_PAUSE)
+        else:
+            _state["grinds"] = None
     shapes = set()
     for update in updates:
         if isinstance(update.id, bpy.types.Object):
@@ -248,6 +262,20 @@ def mark_dirty(*args):
 def touch():
     """A setting of ours changed: draw again (the kept grind lines know which settings they were made with)."""
     _state["dirty"] = True
+    _state["grinds"] = None
+
+
+def _after_pause():
+    touch()
+    for window in bpy.context.window_manager.windows:
+        for area in window.screen.areas:
+            if area.type == "VIEW_3D":
+                area.tag_redraw()
+
+
+def _stop_waiting():
+    if bpy.app.timers.is_registered(_after_pause):
+        bpy.app.timers.unregister(_after_pause)
 
 
 def rail_counts():
@@ -268,27 +296,40 @@ def _shader():
 
 def _refresh(context):
     if _state["dirty"] or _state["data"] is None:
-        _state["data"] = build(context)
+        kept, start = _state["grinds"], time.perf_counter()
+        _state["data"] = build(context, kept)
         _state["batches"] = None
         _state["dirty"] = False
+        if kept is None:
+            _state.update(grinds=_state["data"]["grinds"], grind_batches=None, slow=time.perf_counter() - start > 0.03)
     return _state["data"]
+
+
+def _batches(shader, lines):
+    """One batch for all the lines of a colour and width."""
+    from gpu_extras.batch import batch_for_shader
+    groups = {}
+    for colour, width, pts in lines:
+        groups.setdefault((colour, width), []).extend(tuple(p) for p in pts)
+    return [(c, w, batch_for_shader(shader, "LINES", {"pos": pts})) for (c, w), pts in groups.items() if pts]
 
 
 def draw_lines():
     try:
         import gpu
-        from gpu_extras.batch import batch_for_shader
         context = bpy.context
         if not context.window_manager.s3ui_overlay or context.region is None:
             return
         data = _refresh(context)
         shader = _shader()
         if _state["batches"] is None:
-            _state["batches"] = [(c, w, batch_for_shader(shader, "LINES", {"pos": [tuple(p) for p in pts]})) for c, w, pts in data["lines"] if pts]
+            _state["batches"] = _batches(shader, data["markers"])
+        if _state["grind_batches"] is None:
+            _state["grind_batches"] = _batches(shader, data["grinds"][0])
         gpu.state.blend_set("ALPHA")
         gpu.state.depth_test_set("NONE")
         region = context.region
-        for colour, width, batch in _state["batches"]:
+        for colour, width, batch in _state["batches"] + _state["grind_batches"]:
             shader.bind()
             shader.uniform_float("color", colour)
             if _state["poly"]:
@@ -343,5 +384,6 @@ def unregister():
     for handler in (bpy.app.handlers.depsgraph_update_post, bpy.app.handlers.load_post):
         if mark_dirty in handler:
             handler.remove(mark_dirty)
-    _state.update(dirty=True, data=None, batches=None, shader=None)
+    _stop_waiting()
+    _state.update(dirty=True, data=None, batches=None, shader=None, grinds=None, grind_batches=None)
     _state["rails"].clear()

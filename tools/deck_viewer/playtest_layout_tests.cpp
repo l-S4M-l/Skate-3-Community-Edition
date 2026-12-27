@@ -202,6 +202,12 @@ int main(int argc, char** argv) {
     } catch (const std::exception& e) {
         check(false, std::string("exception: ") + e.what());
     }
+    std::vector<std::string> start{"skate 3.exe", "retail", "University.skate", "--config", "config.ini", "--map", "C:\\My Maps\\plaza.blend", "--hidden"};
+    pl::take_start_map(start);
+    check(start == std::vector<std::string>{"skate 3.exe", "retail", "C:\\My Maps\\plaza.blend", "--config", "config.ini", "--hidden"},
+          "--map opens the start's map, keeps the settings and is not left for the next travel");
+    pl::take_start_map(start = {"skate 3.exe", "retail", "University.skate", "--map"});
+    check(start.size() == 4 && start[2] == "University.skate", "--map with no map changes nothing");
     std::error_code ec;
     fs::remove_all(tmp, ec);
     std::cout << failures << " failure(s)\n";

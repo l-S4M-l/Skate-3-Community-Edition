@@ -71,7 +71,8 @@ A character goes as S3CI version 1 items the server's check_item already takes (
 Limits: 50,000 points (online_items.hpp character_stream_vertices) and 20 parts; past them the sender sends nothing for the character
 and receivers draw the default skater. A receiver keeps the items by hash, assembles the character only when every announced item is
 here (assemble_character: parts of that character on that skeleton, the joint graph a tree, the limits again), then builds it on its own
-reference skater. Until then, past the limits, or with **Custom Meshes** off (Mods > Other, config.ini `online_custom_meshes`): the
+reference skater. Until then, past the limits, or with **Custom Meshes** off (Mods > Other, config.ini `online_custom_meshes`) or this
+player's Custom Textures off (the Player List, research/ONLINE.md "Custom textures off"): the
 default skater, and the items are not asked for. Custom Meshes off also draws received pack items with a mesh of their own as the
 game's version (online_without_meshes).
 

@@ -67,3 +67,17 @@ def test_a_launch_puts_the_enabled_pack_in_the_games_folder(tmp_path: Path) -> N
     sync_hd_textures(game, mods, [])
     assert not placed.exists()
     assert (mods / "hd-textures" / "mod" / "skate3.s3hd").read_bytes() == PACK
+
+
+def test_each_games_pack_is_a_mod_of_its_own(tmp_path: Path) -> None:
+    ids = set()
+    for folder in (Path(__file__).resolve().parents[2] / "assets" / "mods").glob("hd_textures*"):
+        package = tmp_path / f"{folder.name}.sce"
+        with zipfile.ZipFile(package, "w") as archive:
+            for name in ("info.json", "thumb.png"):
+                archive.write(folder / name, name)
+            archive.writestr("mod/city.s3hd", PACK)
+        inspected = mod_validator.inspect_package(package)
+        assert inspected.warnings == [] and inspected.metadata.type == HD_TEXTURES_TYPE
+        ids.add(inspected.metadata.id)
+    assert ids == {"hd-textures", "hd-textures-skate-1", "hd-textures-skate-2"}

@@ -23,15 +23,16 @@ namespace skate3::viewer::mirrored_world {
 
 inline constexpr const char* mod_id = "mirrored-world";
 
-// The mod's switch as the last game left it (local\mods.txt, modding/src/builtin_mods.cpp save_choices): a map load needs it before the
-// mod manager is up. The mod is off by default, so only a line that switches it on counts.
-inline bool saved_on(const std::filesystem::path& data_dir) {
+// A mod's switch as the last game left it (local\mods.txt, modding/src/builtin_mods.cpp save_choices: the mods that are not as they come),
+// for what needs it before the mod manager is up: this one for a map load, Custom Logos for the player's skater.
+inline bool saved_on(const std::filesystem::path& data_dir, const std::string& id = mod_id, bool by_default = false) {
     io::ifstream f(data_dir / "mods.txt");
     for (std::string line; std::getline(f, line);) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (line == std::string("on ") + mod_id) return true;
+        if (line == "on " + id) return true;
+        if (line == "off " + id) return false;
     }
-    return false;
+    return by_default;
 }
 
 inline std::int16_t flipped(std::int16_t stick) { return stick == -32768 ? std::int16_t{32767} : static_cast<std::int16_t>(-stick); }

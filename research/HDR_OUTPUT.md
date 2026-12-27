@@ -34,6 +34,8 @@ noon, clouds, the sun's side of white walls). With HDR on:
 - Above white: the tone curve squeezed the light there. Undone from white on, along the curve's own slope at white (3.056), its end is
   3.148 x white (plain 2.2 gives 2.116). Used: `x (1 + 0.488 t^4)`, t from white to the end; within 13 % of the exact inverse, whose slope
   has no end at the top (it would turn the 8-bit steps into spots). One factor for all three channels, from the brightest: no colour shift.
+- Classic Look: after the older games' colour cubes and tinted bloom each channel's own part over white drew coloured bands and a ring round the sun, so the graded
+  colour takes one gain, `hdr_gain`: from the brightest channel before the cube, times the least one after it (skate1_post.frag, bloom.frag flag 16).
 - The screen: a peak under 3.148 x white eases the highlights in so the brightest meets it; a higher one changes nothing. No stretch.
 - White: Windows' own SDR brightness (`SDRWhiteLevel` / 1000 x 80), at most half the peak. Peak: what Windows reports (DXGI
   `MaxLuminance`): the player's own Windows HDR Calibration when there is one, else the screen's EDID; 1000 without a usable number. On the user's PC the

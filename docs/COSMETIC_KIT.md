@@ -109,7 +109,7 @@ The rules the game checks (Check Character tells you before you export):
 - The skeleton and meshes must sit where the skater stands (the origin, facing -Y) with no location, rotation or scale of their own.
 
 Online: a character is sent to the other players only up to **50,000 points**. Above that, or if a player turned off Custom Meshes
-(Game Settings > Mods > Other), they see the default skater instead. You always see your own.
+(Game Settings > Mods > Other) or Custom Textures (the online Player List), they see the default skater instead. You always see your own.
 
 ## Making the kit (maintainers)
 
@@ -118,7 +118,9 @@ Online: a character is sent to the other players only up to **50,000 points**. A
    `SavedRecipeFallbackMale.bin`) and builds it (`--build-skater`).
 2. `skate3_cosmetics_tool skater` exports each one.
 3. Blender (`build_skaters.py`) makes `data/skaters.blend`.
-4. The add-on folder is zipped.
+4. The same male, as one still mesh, goes into the map add-on (`build_map_skater.py`: `skate3_map_tools/data/skater.blend`, for its
+   **Male Skater (for scale)** button). `tools/make_test_folder.py` zips that add-on, and says so when he is missing.
+5. The add-on folder is zipped.
 
 The skaters come from your own game files when the kit is packaged. `data/` is never committed.
 

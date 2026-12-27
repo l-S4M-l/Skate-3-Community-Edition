@@ -93,13 +93,13 @@ def read_cases(program: str) -> dict[str, dict[str, dict]]:
     return cases
 
 
-def heading(spawn, fallback: float | None) -> float | None:
-    """The forward row's heading in degrees; `fallback` when the row is zero or not a direction (a few of the menu's rows are
-    garbage, e.g. 1.2e26)."""
-    x, _, z = spawn[0], spawn[1], spawn[2]
-    if not all(math.isfinite(v) and abs(v) < 1e3 for v in spawn[:3]) or (x == 0 and z == 0):
+def heading(spawn, fallback: float) -> float:
+    """The way the game turns the player for this forward row, in degrees (TeleportPlayerNow 82DB8998): its x and z, or 0 when they are
+    no longer than 0.001 (flt_82063A48; the menu's rows of -3e-7 looked 90 degrees left). `fallback` for a garbage row (1.2e26)."""
+    x, z = spawn[0], spawn[2]
+    if not all(math.isfinite(v) and abs(v) < 1e3 for v in spawn[:3]):
         return fallback
-    return round(math.degrees(math.atan2(x, z)), 2)
+    return round(math.degrees(math.atan2(x, z)), 2) if math.hypot(x, z) > 0.001 else 0.0
 
 
 def challenge(id_: str, title: str, case: dict) -> dict:

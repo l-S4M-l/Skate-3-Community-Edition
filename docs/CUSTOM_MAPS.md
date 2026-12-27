@@ -64,12 +64,13 @@ are in the 3D view's sidebar (N), tab **Skate 3**.
 The add-on only helps you edit. Everything it sets is an ordinary custom property (`s3_role`, `s3_surface`, ...), so a
 map made without it loads just the same.
 
-In the add-on's preferences, set the game's path once. That lets **Play in Game** start the game on the open file and
-lets the trick picker read the trick groups from your own game.
+In the add-on's preferences, set the game's path once. That lets **Play in Game** start the game on the open file, with
+your own settings, profile and mods, and lets the trick picker read the trick groups from your own game.
 
 ## Building the map
 
-- **Scale:** 1 Blender unit is 1 metre. Z is up.
+- **Scale:** 1 Blender unit is 1 metre. Z is up. **Male Skater (for scale)** (Add panel) puts the game's male skater, 1.77 m
+  tall, at the 3D cursor to size things by. He is only a guide: he is never in the game's map or in a map pack.
 - **Geometry:** every mesh is drawn and solid by default. Faces are one-sided, like the game's own ground: normals must
   point out of the solid. Pieces do not have to share vertices: a ramp or a wall may simply stand on the floor.
 - **Drawn only, or solid only:** use Blender's own toggles in the Outliner. Open the Outliner's Filter popover and
@@ -153,8 +154,9 @@ will start at. Seconds of .60 or more carry into the minutes (0.75 becomes 1.15)
 (`s3_time_limit`), so a box without one plays the retail game's own time.
 
 **Party Play:** Party Play opens on the Challenge Map: pick the type's tab; your maps' challenges are listed under each map's
-name, by their titles (a map shows up once it has been loaded in the game; Session Spots are in the Spot Battle tab, as the
-game's own are). Choosing one opens the Party Play settings page; Start there takes the party to your map.
+name, by their titles (a map shows up once it has been loaded in the game, also one opened with the
+add-on's Play in Game; Session Spots are in the Spot Battle tab, as the game's own are). Choosing one opens the Party Play
+settings page; Start there takes the party to your map.
 
 **Online:** pause > Online Challenge Map > the **Custom Maps** tab lists your maps' challenges by type and map (Session
 Spots under their own heading, after the Spot Battles). Join Public

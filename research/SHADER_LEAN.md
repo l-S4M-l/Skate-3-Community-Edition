@@ -360,6 +360,11 @@ about what an exposure of 1.9 does to a shaded surface (sqrt(1.9) = 1.38) and fa
 - **Trap (measuring):** with the exposure on a still is no longer exact run to run (the meter arrives a few frames late and
   the exposure keeps creeping: two runs of one exe differed in 0.9 % of the pixels by <= 3 levels at City Hall). Exact
   compares of anything else in San Vanelona: `SKATE3_SKATE2_EXPOSURE=0`.
+- **Against the real game (2026-12-26, console captures on YouTube, looked at frame by frame):** Lighthouse Park's white sky with a strong
+  red glow round masts and trees is Skate 2's (Lighthouse Shootout, 3:17), and so are the Mega Compound's red leaves; over 90 s there
+  the picture's metered brightness has a median of 0.27 (target 0.25): the meter follows the picture. The program at 0x82206090 that
+  shrinks the bright pass averages its alpha too (RECOVERED), so the meter's input is the scene, not a constant. With Classic Look's Skate 2
+  colours the meter is read from the bright pass itself (skate2_post.frag stage 3) instead of the sparse blit.
 - **Not checked:** against retail Skate 2 pictures (none here). Evidence for the direction only: SKATE2_WORLD.md 3f found
   retail brighter than the port at exposure 1 with Skate 2's tone, at the Pure park. The white sky at the Waterfront start is
   Skate 2's own sky math at the exposure its meter rule gives for the port's picture; if the port's shaded ground is darker
@@ -670,7 +675,8 @@ texture).
   PS_Fog_Bloom_Tone).
 - **The tuning** (`rendering` collection 0x8D222C04395B48CC, the one its m_ToneMap holds; `read_skate1_tonemap`): desired
   luminance 0.3, min 0.89, max 1.31, damping 0.2 (characters the same range). The class's other tone map collection,
-  0x5133EA95720CD990 (0.29 .. 0.9, characters 2 .. 4), is the X Games one and is not used here.
+  0x5133EA95720CD990 (0.29 .. 0.9, characters 2 .. 4), is the X Games one: the executable takes it while the camera is in the sound volume
+  `xgames_arena` of data/audio/skate.ems (0x8273EDE4 -> 0x822ADA80), and so do we with Classic Look's Skate 1 colours (`read_skate1_arena`).
 - **The luminance** was the open point of section 20's notes: the bloom programs are not in the shader archive but in the
   executable. Method: `default.xex` from the disc image, mapped with `skate3_xex_dump`; 23 pixel programs found by their
   container magic (0x102A1100); the bloom extract is the 0x27C-byte one at 0x821129B0 (constants `coefficients`,
@@ -690,8 +696,9 @@ texture).
   <field>`): sky_bloom_power_multiplier_base (3, 0.6, 1): brightness = pow(max(dot(sun, view), 0), 3) x 0.6 + 1, now
   drawn (map.frag's Skate 1 sky step: 1 away from the sun, up to 1.6 toward it); exposure inherited from `default` (the
   tone mapper's value does reach the sky); fog max 0; sky_bloom_intensity (0.096, 0.116, 0.122) = the sky's scene alpha
-  (dot with its colour: about 2.7 x the world's / 8). HOST, open: the meter takes / 8 for every pixel, so a sky pixel
-  reads up to a third darker than in the game and a view full of sky keeps a higher exposure than the game's would.
+  (dot with its colour: about 2.7 x the world's / 8). HOST: the meter takes / 8 for every pixel, so a sky pixel
+  reads up to a third darker than in the game and a view full of sky keeps a higher exposure than the game's would. With Classic Look's Skate 1
+  colours the meter reads what the bright pass writes, sky included (skate1_post.frag stage 11), as the game's does.
 - **The user's brightness setting** (`exposure_ev`, HOST: a scale of light, in pc.extra.z with the world exposure). Found
   in the test folder, whose config has -1 (x 0.5): Skate 1 came out a quarter darker than the stand-in had it there.
   Skate 3's and Skate 2's shading scale light before the tone curve (about x 0.7 on screen); Skate 1's programs and sky
@@ -706,6 +713,11 @@ texture).
   for those pixels. Checked: Skate 2's stand-in picture before / after **0 px**; Skate 1's differs only in the sky (its
   sun term).
 
+**Leaves do not glow** (2026-12-27; at the Mega Park they had a green haze around them). Classic Look keeps the bloom weight in the
+scene's alpha, and Skate 1's cut-outs write none; the rule asked `m.z`, which the slim pass after the alpha pre-pass has set to 0, so every leaf and
+fence drawn there had the weight 1. It asks the material itself now. Checked against pictures of the real game: its trees stand dark and sharp against
+the same green sky. In HDR the light over white was added channel by channel, which put coloured bands into the sky round them: `hdr_gain`.
+
 **Trees.** `tree` (2,026 materials: effects tree and stenciltree) runs its program: diffuse x palette x the lightmap
 (one tap) x (dot(matV[2].xyz, normalize(Tree_Sunlight_Direction)) x Tree_Sunlight_Mid_Range.y + .x). The microcode reads
 .z of registers c4..c6: the camera's right, up and forward z, dotted with a world-space direction (the game's own
@@ -717,8 +729,8 @@ foliage turns from the stand-in's blue-green to the lightmap ramp's warm green a
   messages; ctest 258 / 258. Not compared with a picture of the real game.
 - **Left:** diffusezclip 486 (its vertex program pushes depth, proxyClipXZ), diffuse 235 (a vertex colour = dot(sun,
   normal)), trafficlight 104 (the vertex program picks the lit uv from the lights' state), glare 101 and lightcone 21
-  (billboards built in the vertex program), 415 materials with a missing texture; the sky's alpha in the meter; the X
-  Games exposure set; Performance Mode (plain path).
+  (billboards built in the vertex program), 415 materials with a missing texture; the sky's alpha in the meter and the X
+  Games exposure set without Classic Look; Performance Mode (plain path).
 
 ## 22. Skate 1's last five programs (built 2026-12-15, session "performance bugs"; user: "Last 5 skate programs then we're done right?")
 

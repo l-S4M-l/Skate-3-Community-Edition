@@ -9,6 +9,7 @@
 #include "skate3/assets/skate_it_world.hpp"
 #include "skate3/assets/skate2_world.hpp" // ==== skate 2 world ====
 #include "skate3/assets/skate2_grade.hpp" // ==== skate 2 world ====
+#include "skate3/assets/classic_look.hpp" // ==== Classic Look ====
 #include "skate3/assets/apt_renderer.hpp"
 #include "skate3/assets/skate_map.hpp"
 #include "skate3/assets/skater_model.hpp"
@@ -714,6 +715,7 @@ struct NativeDistrict { assets::District district; std::optional<assets::Distric
                         // ==== skate 2 world ==== the eColorCube / eFog / eSky layers' records (assets/skate2_grade.hpp), from the same read
                         std::shared_ptr<const std::vector<assets::Skate2CubeLayerRecord>> skate2_cube_layer;
                         std::shared_ptr<const assets::MissionSpatialIndex> places; // ==== walk-in doors ==== DebugViewer::old_city_places
+                        std::shared_ptr<const assets::Skate1ColourLayer> skate2_bloom; // ==== Classic Look ==== San Vanelona's painted bloom layer (same read)
                         std::shared_ptr<const assets::Skate1ColourLayer> ambience, emitters; }; // ==== old city ambience ==== DebugViewer::old_city_ambience / old_city_emitters
 NativeDistrict load_native_district(const DistrictStream& s, const std::string& stem, bool skate1_lods = false) {
     static std::mutex mutex;
@@ -825,6 +827,8 @@ NativeDistrict load_native_district(const DistrictStream& s, const std::string& 
     assets::WorldCullCollector cull; // ==== culling ==== TU3's islands / anti-frustum quads from the same decode (research/RENDER_CULL_LOD.md)
     assets::DistrictLoadOptions load_options;
     std::mutex cube_layer_mutex; // ==== skate 2 world ==== on_asset runs on the decode threads
+    // ==== Classic Look ==== kept whether the mod is on or not (it may be switched on in play); the DLC worlds' location paints nothing
+    const auto bloom_layer = std::make_shared<assets::Skate1ColourLayer>(assets::kSkate2BloomLayer);
     std::vector<assets::Skate2CubeLayerRecord> cube_layer;
     std::string cube_layer_error;
     load_options.on_asset = [&](std::string_view stream, const assets::AtocRecord& record, std::span<const std::uint8_t> bytes) {
@@ -832,6 +836,7 @@ NativeDistrict load_native_district(const DistrictStream& s, const std::string& 
         if (!s.skate2.empty() && stream == "Sim") { // ==== skate 2 world ==== the colour grade's painted layer (assets/skate2_grade.hpp)
             add_places(bytes);
             try { ambience->add_arena(bytes); emitters->add_arena(bytes); } catch (const std::exception&) {} // ==== old city ambience ==== a damaged tile paints nothing
+            if (!s.skate2_dlc) try { bloom_layer->add_arena(bytes); } catch (const std::exception&) {} // ==== Classic Look ==== likewise
             std::vector<assets::Skate2CubeLayerRecord> found;
             try { assets::collect_skate2_cube_layer(bytes, record.asset_id, found); }
             catch (const std::exception& e) { std::lock_guard l(cube_layer_mutex); if (cube_layer_error.empty()) cube_layer_error = e.what(); }
@@ -860,6 +865,7 @@ NativeDistrict load_native_district(const DistrictStream& s, const std::string& 
     if (!s.skate2.empty()) {
         out->places = places;
         out->ambience = ambience; out->emitters = emitters;
+        if (!s.skate2_dlc) out->skate2_bloom = bloom_layer; // ==== Classic Look ====
         if (!cube_layer_error.empty()) std::cout << "SKATE2_GRADE a Sim asset's layer records unreadable: " << cube_layer_error << '\n';
         out->skate2_cube_layer = std::make_shared<const std::vector<assets::Skate2CubeLayerRecord>>(std::move(cube_layer));
     }
@@ -1209,6 +1215,18 @@ static constexpr float skate1_meter_luminance(const std::array<std::uint8_t, 204
 // a white picture reads 1 x (0.5 + 1 / 8), a black one 0
 static_assert([] { std::array<std::uint8_t, 2048> white{}; for (auto& v : white) v = 255; const float l = skate1_meter_luminance(white);
                    return l > .6249f && l < .6251f && skate1_meter_luminance({}) == 0.f; }());
+
+// ==== Classic Look ==== the same two from the old games' own bright pass, which has written the brightness already (VulkanRenderer::scene_meter)
+static constexpr float classic_meter_luminance(const std::array<std::uint8_t, 2048>& texels, bool skate1) {
+    float sum = 0.f;
+    for (unsigned i = 0; i < 512; ++i) {
+        const float weight = skate1 ? 1.f : (i % 32u / 16.f) * (i / 32u / 8.f);
+        sum += texels[i * 4u] / 255.f * weight * weight;
+    }
+    return sum / 512.f;
+}
+static_assert([] { std::array<std::uint8_t, 2048> white{}; for (auto& v : white) v = 255; const float l = classic_meter_luminance(white, false) - skate2_meter_luminance(white);
+                   return l < 1e-4f && l > -1e-4f && classic_meter_luminance(white, true) == 1.f; }());
 
 struct DebugViewer::Impl {
     std::chrono::steady_clock::time_point constructed_at = std::chrono::steady_clock::now(); // ==== loading times ==== offload at_ms
@@ -1594,6 +1612,121 @@ struct DebugViewer::Impl {
     // stand-in for TU3's block A at Presentation+0x7A90, whose fill was not traced: PROVISIONAL)
     std::optional<DebugViewer::ReplayLook> replay_look;
     bool cameraman = false; // ==== cameraman ==== set_cameraman: the fisheye final pass in play
+    // ==== Classic Look ==== (assets/classic_look.hpp, classic_view.hpp; docs/MODDING.md) set_presentation_motion (one frame), the effects'
+    // state, the picked game's cube while one is on screen, and the map's own LUT to go back to.
+    PresentationMotion presentation_motion;
+    ClassicEffects classic_effects;
+    std::shared_ptr<const assets::Skate1ColourLayer> skate2_bloom_layer;
+    std::shared_ptr<const assets::SkateTexture> classic_own_lut, classic_cube;
+    ClassicLoad<assets::SkateTexture> classic_skate3_cube; // of this map's render location
+    bool classic_grade_added = false; // the map had no cube: the grade was switched on for the picked one
+    bool classic_vignette = false;    // the renderer holds Skate 2's vignette picture instead of Skate 3's
+    // The old games' files are loaded once for the process: every map travel makes a new viewer.
+    struct ClassicShared {
+        ClassicLoad<assets::SkateTexture> skate1_cube, skate2_cube;
+        ClassicLoad<assets::Skate1PostFx> skate1_effects;
+        ClassicLoad<assets::Skate2PostFx> skate2_effects;
+    };
+    static ClassicShared& classic_shared() { static ClassicShared s; return s; }
+    static void wait_classic_loads() { // before the game can end: they use other statics
+        const auto& s = classic_shared();
+        s.skate1_cube.wait(), s.skate2_cube.wait(), s.skate1_effects.wait(), s.skate2_effects.wait();
+    }
+    // The Edit Skater and Trick Guide sets keep their own picture.
+    bool classic_room() const { return options.placeholder_world || options.shadow_location == "cas" || options.shadow_location == "trick_guide"; }
+    // The picked game's default cube (what it shows where nothing is painted): cc_financial for the old games, as their code; Skate 3's is
+    // the render location's.
+    std::shared_ptr<const assets::SkateTexture> classic_default_cube(assets::HudGame game) {
+        using Cube = std::shared_ptr<const assets::SkateTexture>;
+        if (game == assets::HudGame::skate1)
+            return classic_shared().skate1_cube.get([]() -> Cube {
+                const auto data = assets::find_skate1_data();
+                const auto region = assets::kSkate1ColourRegions.front();
+                const auto bytes = data ? assets::read_skate1_colour_cube(*data, region) : std::vector<std::uint8_t>{};
+                if (bytes.empty()) throw std::runtime_error("Skate 1 colours: no colour cube in data/big/miscboot.big");
+                return std::make_shared<const assets::SkateTexture>(colour_lut_from_tiled_cube(bytes, std::string(assets::skate1_colour_cube_name(region))));
+            });
+        if (game == assets::HudGame::skate2)
+            return classic_shared().skate2_cube.get([]() -> Cube {
+                const auto data = assets::find_skate2_data();
+                if (!data) throw std::runtime_error("Skate 2 colours: no Skate 2 data");
+                const auto grade = assets::Skate2ColourGrade::load(*data, {});
+                const auto* cube = grade->cube(assets::kSkate2DefaultColourCube);
+                if (!cube) throw std::runtime_error("Skate 2 colours: colour_cube/default names no shipped cube");
+                return Cube(grade, cube);
+            });
+        return classic_skate3_cube.get([big = options.game_big_dir, location = options.shadow_location, shipped = options.shipped_cube_candidate]() -> Cube {
+            if (!big) throw std::runtime_error("Skate 3 colours: no game data");
+            return std::make_shared<const assets::SkateTexture>(load_retail_colour_lut(*big, location, shipped));
+        });
+    }
+    bool classic_cube_failed(assets::HudGame game) const {
+        return game == assets::HudGame::skate1 ? classic_shared().skate1_cube.failed() :
+               game == assets::HudGame::skate2 ? classic_shared().skate2_cube.failed() : classic_skate3_cube.failed();
+    }
+    // Each frame, before the worlds' own cube updates (which stand aside while classic_cube is set): another game's colours than the map's
+    // put that game's default cube on; the map's own game's leave the map's path alone.
+    void classic_colours() {
+        const auto map = assets::map_game();
+        auto game = assets::look_now().colours; // (the map's while the mod is off)
+        // the Replay Editor, Edit Skater and created parks keep their own colours, as they do their own effects (classic_keeps_own)
+        if (!options.colour_grade || classic_room() || world_skatepark || presentation_motion.own_picture) game = map;
+        if (game != map && classic_cube_failed(game)) game = assets::HudGame::skate3;
+        if (game != map && classic_cube_failed(game)) game = map;
+        std::shared_ptr<const assets::SkateTexture> cube;
+        if (game != map && !(cube = classic_default_cube(game))) return; // still loading: the picture stays as it is
+        if (cube == classic_cube) return;
+        classic_cube = cube;
+        if (cube) {
+            if (!params.bloom.colour_grade) { // a map without a cube (Skate It): the first upload waits for the GPU
+                join_render();
+                renderer->set_colour_lut_texture(*cube);
+                params.bloom.colour_grade = classic_grade_added = true;
+            }
+            params.colour_lut_update = std::move(cube); // copied with the frame: no wait
+        } else if (std::exchange(classic_grade_added, false)) params.bloom.colour_grade = false;
+        else if (skate1_grade.active) skate1_grade.current = -1;   // its next update snaps to the camera's region
+        else if (skate2_cube_on) skate2_cube_blend = {};           // its first update uploads
+        else params.colour_lut_update = classic_own_lut;
+    }
+    // Each frame, after every other change to the frame's copy: the picked game's screen effects (classic_view.hpp ClassicEffects).
+    void classic_screen_effects(float dt, std::optional<FrameParams>& copy) {
+        ClassicFrame f;
+        f.look = assets::look_now();
+        f.motion = std::exchange(presentation_motion, {});
+        if (photo_frame) return;
+        std::optional<bool> vignette = false;
+        if (!classic_room() && (f.look.effects != assets::HudGame::skate3 || f.look.effects_off)) {
+            if (!f.look.effects_off && f.look.effects == assets::HudGame::skate1)
+                f.skate1 = classic_shared().skate1_effects.get([]() -> std::shared_ptr<const assets::Skate1PostFx> {
+                    const auto data = assets::find_skate1_data();
+                    if (!data) throw std::runtime_error("Skate 1 effects: no Skate 1 data");
+                    return assets::load_skate1_postfx(*data);
+                });
+            if (!f.look.effects_off && f.look.effects == assets::HudGame::skate2)
+                f.skate2 = classic_shared().skate2_effects.get([]() -> std::shared_ptr<const assets::Skate2PostFx> {
+                    const auto data = assets::find_skate2_data();
+                    if (!data) throw std::runtime_error("Skate 2 effects: no Skate 2 data");
+                    return assets::load_skate2_postfx(*data);
+                });
+            if (skate2_bloom_layer) f.skate2_region = skate2_bloom_layer->region_at(camera.position.x, camera.position.z);
+            f.dt = dt;
+            f.bloom_on = options.bloom;
+            f.skate1_map = skate1_world;
+            if (skate1_world && skate2_exposure.on && skate2_exposure.skate1) f.exposure = params.world_exposure;
+            const auto lighting = render::host_lighting();
+            f.overhaul_depth_of_field = lighting.dof.on && lighting.dof.strength > 0.f;
+            vignette = classic_effects.apply(copy ? *copy : copy.emplace(params), f); // (a copy: `params` persists)
+        } else classic_effects = {};
+        // the fisheye pass has one vignette picture: swapped only on a change (it waits for the GPU)
+        if (vignette && *vignette != classic_vignette) {
+            const auto fx = *vignette ? f.skate2 : nullptr;
+            join_render();
+            if (fx) renderer->set_vignette_texture(fx->vignette);
+            else if (retail_shadows && retail_shadows->vignette_gradient) renderer->set_vignette_texture(*retail_shadows->vignette_gradient);
+            classic_vignette = *vignette;
+        }
+    }
     bool cameraman_logged = false;
     std::optional<render::FrameParams::ReplayFx> replay_fx; // ==== replay studio ==== set_replay_fx (one frame)
     render::MapBend map_bend; // ==== map bend ==== set_map_bend (one frame)
@@ -1708,7 +1841,15 @@ struct DebugViewer::Impl {
         std::uint64_t area = 0; // the area's collection key (0: the default set)
         std::array<float, 4> defaults{}, from{}, to{};
         float blend = 1.f;
+        std::optional<assets::Skate1Arena> arena; // ==== Classic Look ==== Skate 1's X Games arena and the set it meters with there
+        std::array<float, 4> arena_set{};
+        bool in_arena = false;
     } skate2_exposure;
+    // ==== Classic Look ==== Skate 1's map drawn with Skate 1's effects
+    bool skate1_look() const {
+        const auto look = assets::look_now();
+        return skate1_world && look.effects == assets::HudGame::skate1 && !look.effects_off;
+    }
     // target, min, max, damping of one of Skate 2's `rendering` auto-exposure collections
     static std::optional<std::array<float, 4>> skate2_exposure_set(const assets::AttribDatabase& vault, std::uint64_t key) {
         const auto* set = vault.find_collection(assets::attrib_hash64("rendering"), key);
@@ -1820,7 +1961,10 @@ struct DebugViewer::Impl {
             std::cout << "COLOUR_GRADE Skate 1 region 0x" << std::hex << *painted << std::dec << " ("<< assets::skate1_colour_cube_name(*painted) << ") blend from "
                       << assets::skate1_colour_cube_name(assets::kSkate1ColourRegions[static_cast<std::size_t>(g.current)]) << '\n';
         }
-        g.blend = std::min(1.f, g.blend + dt / kSkate1CubeBlendSeconds);
+        // ==== Classic Look ==== Skate 1's own pace (0x82742F04: + 0.001 a frame), and no step while the ground under the camera is unpainted (0x82742EBC)
+        const bool own = skate1_look();
+        if (own && region_cube < 0) return;
+        g.blend = std::min(1.f, g.blend + dt / (own ? 1000.f / 60.f : kSkate1CubeBlendSeconds));
         g.since_upload += dt;
         if (g.blend < 1.f && g.since_upload < .05f) return;
         g.since_upload = 0.f;
@@ -2851,6 +2995,7 @@ struct DebugViewer::Impl {
             texture_options.stream = options.texture_streaming;
             native_cull.reset(); // only a district read from its stream carries its cull data
             skate2_cube_layer.reset(); // ==== skate 2 world ==== likewise the colour grade's painted layer
+            skate2_bloom_layer.reset(); // ==== Classic Look ====
             old_city_places.reset();
             old_city_ambience.reset(); old_city_emitters.reset();
             map_residency = {};
@@ -2880,6 +3025,7 @@ struct DebugViewer::Impl {
                 skate2_world = !stream->skate2.empty();
                 skate2_data = stream->skate2;
                 skate2_cube_layer = native.skate2_cube_layer;
+                skate2_bloom_layer = native.skate2_bloom; // ==== Classic Look ====
                 old_city_places = native.places;
                 old_city_ambience = native.ambience; old_city_emitters = native.emitters;
                 skate1_world = !stream->skate1.empty(); // ==== skate 1 world ====
@@ -4058,10 +4204,15 @@ struct DebugViewer::Impl {
                 lens_warp={number(0x03D419B25E35E90Cull),number(0xC83E225B09FC3D00ull),number(0xD35E9A015DF6C989ull)};
                 std::cout<<"LENS fisheye warp ("<<(*lens_warp)[0]<<", "<<(*lens_warp)[1]<<", "<<(*lens_warp)[2]<<") from postfx/main\n";
             }catch(const std::exception& e){std::cout<<"LENS no fisheye warp: "<<e.what()<<'\n';}
+            // ==== Classic Look ==== the map's own cube is kept, to go back to after another game's colours (classic_colours)
+            const auto upload_own_lut=[&](assets::SkateTexture lut){
+                classic_own_lut=std::make_shared<const assets::SkateTexture>(std::move(lut));
+                renderer->set_colour_lut_texture(*classic_own_lut);
+            };
             // ==== custom maps ==== a Skater XL map's own colour grade (its HDRP Volume profile, custom_map_grade_lut) in place of the
             // district's colour cube
             if(options.colour_grade&&options.custom_map&&options.custom_map->file.grade.present){
-                renderer->set_colour_lut_texture(custom_map_grade_lut(options.custom_map->file.grade));params.bloom.colour_grade=true;
+                upload_own_lut(custom_map_grade_lut(options.custom_map->file.grade));params.bloom.colour_grade=true;
                 std::cout<<"COLOUR_GRADE the map's own (its Skater XL post-processing profile)\n";
             }
             // ==== custom maps ==== a Skater XL map's ambient occlusion (its profile's AmbientOcclusion; the renderer draws it with the
@@ -4082,7 +4233,7 @@ struct DebugViewer::Impl {
                     skate1_grade.current=-1;skate1_grade.blend=1.f;skate1_grade.active=true;
                     renderer->set_colour_lut_texture(skate1_grade.cubes.front()); // the first frame's update snaps to the camera's region
                     std::cout<<"COLOUR_GRADE Skate 1: "<<skate1_grade.cubes.size()<<" cubes from miscboot.big, "<<skate1_grade.layer->tile_count()<<" painter tiles\n";
-                }else renderer->set_colour_lut_texture(load_retail_colour_lut(*options.game_big_dir,options.shadow_location,options.shipped_cube_candidate));
+                }else upload_own_lut(load_retail_colour_lut(*options.game_big_dir,options.shadow_location,options.shipped_cube_candidate));
                 params.bloom.colour_grade=true;}}catch(const std::exception& e){std::cout<<"COLOUR_GRADE off: "<<e.what()<<'\n';}
             // ==== skate 2 world ==== Skate 2's own colour grade (assets/skate2_grade.hpp): its colour cubes, the one painted under the
             // camera (eColorCube) blended in over six seconds as PostFX::UpdateColourCube does. The LUT image starts as colour_cube/default;
@@ -4163,6 +4314,7 @@ struct DebugViewer::Impl {
                         skate2_exposure.on=skate2_exposure.skate1=true;skate2_exposure.defaults=skate2_exposure.from=skate2_exposure.to=v;
                         skate2_exposure.target=v[0];skate2_exposure.min=v[1];skate2_exposure.max=v[2];skate2_exposure.damping=v[3];
                         skate2_exposure.exposure=std::clamp(1.f,v[1],v[2]);params.world_exposure=skate2_exposure.exposure;
+                        if(const auto inside=assets::read_skate1_tonemap(skate1_data_dir,true))skate2_exposure.arena_set=*inside,skate2_exposure.arena=assets::read_skate1_arena(skate1_data_dir); // ==== Classic Look ====
                     }
                 }catch(const std::exception& e){std::cout<<"SKATE1_EXPOSURE unavailable: "<<e.what()<<'\n';}
                 if(skate2_exposure.on)std::cout<<"SKATE1_EXPOSURE on: desired luminance "<<skate2_exposure.target<<" min "<<skate2_exposure.min<<" max "<<skate2_exposure.max
@@ -4640,7 +4792,8 @@ struct DebugViewer::Impl {
                 std::cout << '\n';
             }
         }
-        if (skate2_grade && skate2_cube_on) { // ==== skate 2 world ==== _PrepareWorldPainterData: eColorCube at the camera's (x, z), then UpdateColourCube
+        classic_colours(); // ==== Classic Look ====
+        if (skate2_grade && skate2_cube_on && !classic_cube) { // ==== skate 2 world ==== _PrepareWorldPainterData: eColorCube at the camera's (x, z), then UpdateColourCube
             const auto key = skate2_grade->key_at(camera.position.x, camera.position.z);
             if (auto texels = skate2_cube_blend.update(*skate2_grade, key, dt)) params.colour_lut_update = std::move(texels);
             if (skate2_cube_blend.target() != skate2_cube_logged) {
@@ -5066,15 +5219,23 @@ struct DebugViewer::Impl {
                               << skate2_exposure.to[0] << " min " << skate2_exposure.to[1] << " max " << skate2_exposure.to[2] << " damping " << skate2_exposure.to[3] << '\n';
                 }
             }
+            if (const bool in = skate2_exposure.arena && skate1_look() && skate2_exposure.arena->holds({camera.position.x, camera.position.y, camera.position.z});
+                in != skate2_exposure.in_arena) { // ==== Classic Look ==== at once, as there
+                skate2_exposure.in_arena = in;
+                const auto& set = in ? skate2_exposure.arena_set : skate2_exposure.defaults;
+                skate2_exposure.target = set[0]; skate2_exposure.min = set[1]; skate2_exposure.max = set[2]; skate2_exposure.damping = set[3];
+                std::cout << "SKATE1_EXPOSURE " << (in ? "the X Games arena's" : "the city's") << ": min " << set[1] << " max " << set[2] << '\n';
+            }
             if (skate2_exposure.blend < 1.f) {
                 skate2_exposure.blend = std::min(1.f, skate2_exposure.blend + dt / 5.f);
                 const auto mix = [&](unsigned k) { return skate2_exposure.from[k] + (skate2_exposure.to[k] - skate2_exposure.from[k]) * skate2_exposure.blend; };
                 skate2_exposure.target = mix(0); skate2_exposure.min = mix(1); skate2_exposure.max = mix(2); skate2_exposure.damping = mix(3);
             }
             std::array<std::uint8_t, 2048> texels;
-            if (const auto serial = renderer->scene_meter(texels); serial && serial != skate2_exposure.serial) {
+            bool brightness = false;
+            if (const auto serial = renderer->scene_meter(texels, brightness); serial && serial != skate2_exposure.serial) {
                 skate2_exposure.serial = serial;
-                skate2_exposure.luminance = skate2_exposure.skate1 ? skate1_meter_luminance(texels) : skate2_meter_luminance(texels);
+                skate2_exposure.luminance = brightness ? classic_meter_luminance(texels, skate2_exposure.skate1) : skate2_exposure.skate1 ? skate1_meter_luminance(texels) : skate2_meter_luminance(texels);
             }
             skate2_exposure.time += dt;
             if (skate2_exposure.luminance >= 0.f && skate2_exposure.time >= 1.f / 60.f) { // one step a frame at most (no catching up: it would swing)
@@ -5101,7 +5262,7 @@ struct DebugViewer::Impl {
             static const bool trace = [] { char* v = nullptr; std::size_t n = 0; const bool on = _dupenv_s(&v, &n, "SKATE3_EXPOSURE_TRACE") == 0 && v; std::free(v); return on; }();
             if (trace && presented % 30 == 0) std::cout << "AUTO_EXPOSURE frame " << presented << " exposure " << params.world_exposure << " goal " << auto_exposure.goal << " scene " << auto_exposure.last_scene << "\n";
         }
-        if (skate1_grade.active) update_skate1_grade(dt, params.camera_position.x, params.camera_position.z); // ==== skate 1 world ====
+        if (skate1_grade.active && !classic_cube) update_skate1_grade(dt, params.camera_position.x, params.camera_position.z); // ==== skate 1 world ====
         const bool last_frame = options.frames && presented + 1 >= *options.frames;
         if (last_frame && options.screenshot) pending_screenshot = options.screenshot;
         Capture local_capture;
@@ -5335,6 +5496,7 @@ struct DebugViewer::Impl {
             if (!std::exchange(cameraman_logged, true)) std::cout << "CAMERAMAN fisheye lens on (Game Settings > Cameraman, post-effect set 4414)\n";
         } else if (cameraman && !lens_warp && !std::exchange(cameraman_logged, true)) std::cout << "CAMERAMAN no fisheye warp (postfx/main did not load)\n";
         else if (!cameraman) cameraman_logged = false;
+        classic_screen_effects(dt, photo_params); // ==== Classic Look ==== (after the shots' lenses and looks: they win)
         if(options.defer_character_presentation&&character&&character_poses.empty())return true;
         const auto stream_began = std::chrono::steady_clock::now();
         stream_world_textures();
@@ -5556,6 +5718,7 @@ DebugViewer::~DebugViewer() {
     if (impl_) try { impl_->join_render(); } catch (...) {} // ==== render thread ====
     if (impl_) try { close_tool_window(); } catch (...) {} // ==== TAS tools ==== (a carried renderer must not keep presenting to it)
     if (impl_ && impl_->renderer) impl_->finish();
+    Impl::wait_classic_loads(); // ==== Classic Look ====
     if (impl_ && impl_->frame_times) { std::fclose(impl_->frame_times); impl_->frame_times = nullptr; }
 }
 bool DebugViewer::frame() { return impl_->frame(); }
@@ -5604,6 +5767,7 @@ void DebugViewer::set_gameplay_camera(const render::FreeFlyCamera& camera) {
 void DebugViewer::set_gameplay_camera_previous(const render::FreeFlyCamera& camera) { impl_->gameplay_camera_previous = camera; }
 void DebugViewer::set_other_decks(std::vector<Mat4> boards) { impl_->other_decks = std::move(boards); impl_->other_decks_frame = impl_->presented; }
 void DebugViewer::set_follow_speed(float speed) { impl_->follow_speed = std::max(0.f, speed); }
+void DebugViewer::set_presentation_motion(const PresentationMotion& motion) { impl_->presentation_motion = motion; } // ==== Classic Look ====
 void DebugViewer::set_board_steering(std::array<float,2> radians) { impl_->board_steering=radians; }
 void DebugViewer::set_board_wobble(float tilt,float squish) { impl_->board_wobble_tilt=tilt;impl_->board_wobble_squish=squish; }
 void DebugViewer::set_board_at_rest(bool at_rest) { impl_->board_at_rest=at_rest; }

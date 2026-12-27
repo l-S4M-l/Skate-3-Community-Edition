@@ -681,11 +681,11 @@ std::optional<SkateTexture> read_skate1_missing_texture(const std::filesystem::p
     return decode_named_rx2_texture(bytes, "missingtexture.Texture");
 }
 
-std::optional<std::array<float, 4>> read_skate1_tonemap(const std::filesystem::path& data_dir) {
+std::optional<std::array<float, 4>> read_skate1_tonemap(const std::filesystem::path& data_dir, bool arena) {
     const auto vlt = slurp_skate1_db(data_dir, "skater.vlt"), bin = slurp_skate1_db(data_dir, "skater.bin");
     if (vlt.empty() || bin.empty()) return std::nullopt;
     const auto db = AttribDatabase::load(vlt, bin, vlt, bin);
-    const auto* c = db.find_collection(attrib_hash64("rendering"), 0x8D222C04395B48CCull);
+    const auto* c = db.find_collection(attrib_hash64("rendering"), arena ? 0x5133EA95720CD990ull : 0x8D222C04395B48CCull);
     if (!c) return std::nullopt;
     std::array<float, 4> v{};
     const std::string_view fields[4]{"tonemap_desiredluminance", "tonemap_MinExposure", "tonemap_MaxExposure", "tonemap_damping"};
@@ -697,6 +697,32 @@ std::optional<std::array<float, 4>> read_skate1_tonemap(const std::filesystem::p
     }
     if (!(v[0] > 0.f) || !(v[1] > 0.f) || !(v[2] >= v[1]) || !(v[3] >= 0.f)) return std::nullopt;
     return v;
+}
+
+bool Skate1Arena::holds(const std::array<float, 3>& at) const { // the emitters' CheckVolume
+    const float flat = std::hypot(forward[0], forward[2]);
+    if (!(flat > 0.f)) return false;
+    const float fx = forward[0] / flat, fz = forward[2] / flat, dx = at[0] - centre[0], dy = at[1] - centre[1], dz = at[2] - centre[2];
+    const float a = (dx * fx + dz * fz) / half[0], b = dy / half[1], c = (dx * fz - dz * fx) / half[2];
+    return a * a + b * b + c * c < 1.f;
+}
+std::optional<Skate1Arena> read_skate1_arena(const std::filesystem::path& data_dir) {
+    // a count, then 56-byte records: index, centre, half axes, core, forward, 0x803F, the emitter's key
+    skate3::io::ifstream in(data_dir / "audio" / "skate.ems", std::ios::binary);
+    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::uint64_t key = attrib_hash64("xgames_arena");
+    for (std::size_t r = 4; r + 56 <= bytes.size(); r += 56) {
+        if ((std::uint64_t(be32(bytes.data() + r + 48)) << 32 | be32(bytes.data() + r + 52)) != key) continue;
+        const auto three = [&](std::size_t at) {
+            std::array<float, 3> v{};
+            for (std::size_t i = 0; i < 3; ++i) v[i] = std::bit_cast<float>(be32(bytes.data() + r + at + i * 4));
+            return v;
+        };
+        const Skate1Arena arena{three(4), three(16), three(32)};
+        if (!(arena.half[0] > 0.f && arena.half[1] > 0.f && arena.half[2] > 0.f)) return std::nullopt;
+        return arena;
+    }
+    return std::nullopt;
 }
 
 std::optional<std::array<float, 3>> read_skate1_sun(const std::filesystem::path& data_dir) {

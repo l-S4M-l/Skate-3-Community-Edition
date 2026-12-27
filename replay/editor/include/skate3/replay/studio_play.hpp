@@ -192,6 +192,19 @@ struct LookPictures {
     bool first = true;
 };
 
+// ==== map bend ==== the bent map over a recording (research/MAP_BEND.md 6): set by the game every frame while its switch is on, empty otherwise.
+inline std::optional<render::MapBendSettings>& replay_bend() { static std::optional<render::MapBendSettings> bend; return bend; }
+// Round the recorded skater, as map_bend_play.hpp follows him live: the place at once, the height slowly (over the last 3.2 s, the newest the most).
+inline Vec3 bend_centre(const studio::SubjectTrack& subjects, double t) {
+    const auto here = subjects.subject(t, .2f).hips;
+    float height = 0.f, weight = 0.f;
+    for (int k = 0; k <= 32; ++k) { const float w = std::exp(-.125f * static_cast<float>(k)); height += subjects.subject(t - .1 * k, .001f).hips.y * w; weight += w; }
+    return {here.x, height / weight - .95f, here.z};
+}
+inline void apply_bend(viewer::DebugViewer& viewer, const studio::SubjectTrack& subjects, double t) {
+    if (replay_bend() && !subjects.empty()) viewer.set_map_bend(render::map_bend(*replay_bend(), bend_centre(subjects, t)));
+}
+
 // This frame's look: the replay_fx pass (skipped while neutral) and the game's bloom.
 // `fov` the camera's vertical field of view (degrees): the fisheye bends the picture as a lens of that field would.
 inline void apply_look(viewer::DebugViewer& viewer, const studio::Look& look, double t, const std::vector<studio::FxPack>& packs, LookPictures& pictures,

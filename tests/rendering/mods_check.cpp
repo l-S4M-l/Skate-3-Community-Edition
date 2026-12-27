@@ -11,6 +11,7 @@
 #include "../../tools/deck_viewer/hdr_settings.hpp"
 #include "../../tools/deck_viewer/video_settings.hpp"
 #include "skate3/assets/cas_sources.hpp"
+#include "skate3/assets/classic_look.hpp"
 #include "skate3/assets/apt_renderer.hpp"
 #include "skate3/assets/custom_fonts.hpp"
 #include "skate3/assets/fe_format.hpp"
@@ -87,7 +88,7 @@ int main() {
             // (id, config key, on by default) in the menu's order (by id)
             struct Expected { const char* id; const char* key; bool on; };
             constexpr Expected expected[] = {
-                {"christmas", "christmas", true}, {"clean-replays", "clean_replays", true}, {"custom-challenges", "custom_challenges", true},
+                {"christmas", "christmas", true}, {"classic-look", "classic_look", false}, {"clean-replays", "clean_replays", true}, {"custom-challenges", "custom_challenges", true},
                 {"custom-font", "custom_font", true}, {"custom-logos", "custom_logos", true}, {"graphics-overhaul", "graphics_overhaul", true},
                 {"hud-colours", "hud_colours", true}, {"hud-style", "hud_style", true}, {"media-controls", "media_controls", false},
                 {"movable-hud", "movable_hud", true}, {"party-play-plus", "party_play_plus", true}, {"pb-leaderboard", "pb_leaderboard", true},
@@ -99,10 +100,10 @@ int main() {
                 keys = keys && all[i].config_key == expected[i].key;
                 defaults = defaults && all[i].default_on == expected[i].on;
             }
-            check(ids, "the game has fifteen built-in mods (Regular Board Catch and the Skater Trail taken out 2026-12-08, HUD Style and Custom "
-                       "Challenges in 2026-12-09, PB Leaderboard 2026-12-11, Trick Packs 2026-12-16)");
+            check(ids, "the game has sixteen built-in mods (Regular Board Catch and the Skater Trail taken out 2026-12-08, HUD Style and Custom "
+                       "Challenges in 2026-12-09, PB Leaderboard 2026-12-11, Trick Packs 2026-12-16, Classic Look 2026-12-26)");
             check(keys, "each has its on / off key for the launcher's config.ini");
-            check(defaults, "every mod starts on but Media Controls and the Realistic Mod");
+            check(defaults, "every mod starts on but Classic Look, Media Controls and the Realistic Mod");
             check(modding::mod_id("Graphics_Overhaul") == std::optional<std::string>("graphics-overhaul") && !modding::mod_id("nope"),
                   "--mod takes a mod's id or its config key, any case");
         }
@@ -1756,6 +1757,31 @@ int main() {
                 tick();
                 check(host->hud_game() == G::skate3 && style_storage().find("game\ts:skate3") != std::string::npos, "and back to Skate 3's for the rest");
             }
+            // ==== Classic Look ==== on, it sets the HUD (the map's game), whatever HUD Style picks or does; off, HUD Style's pick is back
+            if (assets::hud_game_available(G::skate2)) {
+                assets::set_map_game(G::skate2);
+                mm.set_enabled("classic-look", true);
+                pump();
+                tick();
+                check(host->hud_game() == G::skate2, "Classic Look on a Skate 2 map: Skate 2's HUD");
+                mm.set_enabled("hud-style", false);
+                pump();
+                tick();
+                check(host->hud_game() == G::skate2, "HUD Style off leaves Classic Look's HUD");
+                open_mod("Classic Look");
+                check(has(u"Off (Video Settings)") && assets::look_now().effects == G::skate3, "its Screen Effects wait for Video Settings > Classic Effects");
+                assets::set_classic_effects(true);
+                open_mod("Classic Look");
+                check(!has(u"Off (Video Settings)") && assets::look_now().effects == G::skate2, "on: the row's game, a Skate 2 map's Skate 2");
+                assets::set_classic_effects(false);
+                mm.set_enabled("hud-style", true);
+                pump();
+                mm.set_enabled("classic-look", false);
+                pump();
+                tick();
+                check(host->hud_game() == G::skate3, "Classic Look off: HUD Style's own pick again");
+                assets::set_map_game(G::skate3);
+            }
         }
 
         // ==== the ocean ==== the Water section: quality presets over the sea's parts, each still switchable (research/WATER.md 7c)
@@ -2507,7 +2533,7 @@ int main() {
         // real movie: their one entry after its own rows, the pages its tabs, a row that does nothing now greyed out and passed, the question of a new picture
         {
             namespace vs = video_settings;
-            bool on[6] = {false, true, false, false, true, true};
+            bool on[7] = {false, true, false, false, true, true, false};
             std::string resolution = "native", vulkan = "auto";
             int scale = 100, fov = 100;
             float exposure = 0.f, cap = 60.f, background = 30.f, gpu = 100.f;
@@ -2516,7 +2542,7 @@ int main() {
             const auto value = [](auto& v) { using T = std::remove_reference_t<decltype(v)>; return vs::Value<T>{[&v] { return v; }, [&v](T n) { v = std::move(n); }}; };
             vs::Confirm confirm;
             vs::Host h;
-            h.fullscreen = value(on[0]); h.vsync = value(on[1]); h.fps_counter = value(on[2]); h.performance_mode = value(on[3]); h.colour_grade = value(on[4]); h.gpu_limit_on = value(on[5]);
+            h.fullscreen = value(on[0]); h.vsync = value(on[1]); h.fps_counter = value(on[2]); h.performance_mode = value(on[3]); h.colour_grade = value(on[4]); h.gpu_limit_on = value(on[5]); h.classic_effects = value(on[6]);
             h.resolution = value(resolution); h.vulkan = value(vulkan); h.resolution_scale = value(scale); h.fov_percent = value(fov); h.exposure_ev = value(exposure);
             h.max_fps = value(cap); h.background_fps = value(background); h.gpu_limit = value(gpu); h.msaa = value(msaa);
             h.window = [] { return std::array<std::uint32_t, 2>{2560, 1440}; };

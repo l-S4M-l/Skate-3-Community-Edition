@@ -232,6 +232,25 @@ int main(int argc, char** argv) {
         check(ride_for(1, 240, 4.5f, [](CameraSubject& s, int i) { if (i >= 120) { s.graph_branches = true; s.handplant = true; } }).first == "HandPlant/handplant",
               "High: one hand plant shot (Low has handplant_fs / _bs)");
     }
+    { // ==== Classic Look ==== the drop predictor's tilt limit is the profile's (Skate 3: 70 degrees; Skate 2's data says 45)
+        const auto steepest = [&](float limit) {
+            CameraProfile p = profile; p.settings.drop_max_tilt = limit;
+            CameraRig r(p);
+            r.set_collision([](const CamVec& a, const CamVec& b, float) -> std::optional<CameraHit> { // a floor with a 6 m drop at z = 30
+                const float floor_y = b[2] >= 30.f ? -6.f : -0.1f;
+                if (!(a[1] > floor_y && b[1] < floor_y)) return std::nullopt;
+                const float f = (a[1] - floor_y) / (a[1] - b[1]);
+                return CameraHit{f, {a[0] + (b[0] - a[0]) * f, floor_y, a[2] + (b[2] - a[2]) * f}, {0.f, 1.f, 0.f}};
+            });
+            float z = 0.f, lowest = 0.f;
+            for (int i = 0; i < 300; ++i) { z += 6.f / 60.f; r.update(ride(z, 6.f), 1.f / 60.f); lowest = std::min(lowest, r.view().pitch); }
+            return -lowest * 57.29578f;
+        };
+        check(profile.settings.drop_max_tilt == 70.f, "Skate 3's drop tilt limit is 70 degrees");
+        const float full = steepest(70.f), limited = steepest(45.f);
+        std::printf("DROP steepest look down %.1f deg at limit 70, %.1f at 45\n", full, limited);
+        check(limited < full - 5.f, "a lower limit tilts the camera down less at a drop");
+    }
     { // a teleport (reset flag) snaps the camera next to the rider at once instead of letting it travel there
         CameraRig tele(profile);
         float tz = 0.f;

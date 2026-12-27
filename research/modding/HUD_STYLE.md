@@ -114,8 +114,15 @@ Skate 1's TrickDisplayCmdTranslator ("Tricks") answered from the published state
   = [text, whole seconds] (5 .. 0 flash red). Its sounds are not played.
 - Not hosted: centralhud (no script of its own: hudbase's ShowCentralMessage etc. drive its clips), Skate 1's leaderboard,
   objective, race and S.K.A.T.E. components: those stay Skate 3's.
-- Limits: the film strip's fill uses a clip-depth mask, which the APT renderer does not do (it logs "clip-depth masks are not
-  implemented").
+- Its own letters (2026-12-27): the movies name NewCourierBlotStroke (trick names), TradeBld Stroke (scores) and Skate Monospaced Numbers, which are
+  `data/fonts/*.gfn` of `miscboot.big`; without them the names fell back to Skate 3's Futura. `read_skate1_fonts` (assets/hud_style.hpp): 'FntG', 12
+  bytes a glyph (character, width, height, u, v, advance, x, y), a 512 x 512 picture of 4 x 4 blocks, 4 bits each A R G B. Scale and offsets are the
+  table at 0x8309A8A0; a line's baseline is the field's top + the text's height + the offset (0x8242F41C). Trick names are in capitals, as in its
+  language files. Checked against pictures of the real game.
+- Skate 2's letters (2026-12-27) are its own too: `data/fe/fonts` of its `miscboot.big`, named and scaled by its FontManager's `fe_fonts` rows, as Skate 3's
+  (`read_skate2_fonts`). Before, Skate 3's Futura stood in; pictures of the real game show the other letters.
+- The film strip's fill lies behind a clip-depth mask: the APT renderer cuts to the mask's box in Skate 1's movies alone (`cut_ui`); before, two red
+  frames showed at rest.
 
 ## Checks
 

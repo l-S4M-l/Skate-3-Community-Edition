@@ -14,6 +14,8 @@ from mathutils import Matrix, Vector
 from . import bake, challenges, checks, export_map, prefs
 
 GRIND = export_map.GRIND_ATTRIBUTE
+SKATER = "S3 Male Skater"
+SKATER_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "skater.blend")
 
 
 # ---- helpers
@@ -286,6 +288,30 @@ class S3_OT_add_collision(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class S3_OT_add_skater(bpy.types.Operator):
+    bl_idname = "s3.add_skater"
+    bl_label = "Male Skater (for scale)"
+    bl_description = "Add the game's male skater at the 3D cursor, at real size, to judge your map's scale by. He is never in the game's map"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        mesh = bpy.data.meshes.get(SKATER)
+        if mesh is None:
+            if not os.path.isfile(SKATER_DATA):
+                self.report({"ERROR"}, "This copy of the add-on has no skater in it: install skate3_map_tools.zip")
+                return {"CANCELLED"}
+            with bpy.data.libraries.load(SKATER_DATA, link=False) as (_src, dst):
+                dst.meshes = [SKATER]
+            mesh = dst.meshes[0]
+        obj = bpy.data.objects.new(SKATER, mesh)
+        obj.location = context.scene.cursor.location
+        obj["s3_role"] = "ignore"
+        obj.hide_render = True  # or he would leave his shadow in Bake Lighting
+        _link(context, obj)
+        activate(context, obj)
+        return {"FINISHED"}
+
+
 class S3_OT_show_outliner_toggles(bpy.types.Operator):
     bl_idname = "s3.show_outliner_toggles"
     bl_label = "Show Toggles in Outliner"
@@ -480,13 +506,16 @@ class S3_OT_bake_lighting(bpy.types.Operator):
 
 
 def play_command(exe, blend):
+    """The player's game (gamedata beside it) starts as it always does, with its settings, on this map; a developer's build has none."""
+    if os.path.isdir(os.path.join(os.path.dirname(exe), "gamedata")):
+        return [exe, "--map", blend]
     return [exe, "retail", blend]
 
 
 class S3_OT_play(bpy.types.Operator):
     bl_idname = "s3.play"
     bl_label = "Play in Game"
-    bl_description = "Save this .blend and start the game on it"
+    bl_description = "Save this .blend and start the game on it, with all your game settings"
 
     def execute(self, context):
         exe = prefs.exe_path(context)
@@ -632,7 +661,8 @@ def unregister_menus():
 
 classes = (
     S3_OT_mark_grind, S3_OT_clear_grind, S3_OT_select_grind,
-    S3_OT_add_spawn, S3_OT_add_picture_camera, S3_OT_add_oob, S3_OT_add_rail, S3_OT_add_collision, S3_OT_show_outliner_toggles,
+    S3_OT_add_spawn, S3_OT_add_picture_camera, S3_OT_add_oob, S3_OT_add_rail, S3_OT_add_collision, S3_OT_add_skater,
+    S3_OT_show_outliner_toggles,
     S3_OT_add_challenge, S3_MT_add_challenge, S3_OT_add_part, S3_OT_generate_gates, S3_OT_select_challenge, S3_OT_select_parent,
     S3_OT_check_map, S3_OT_focus_object, S3_OT_bake_lighting, S3_OT_play, S3_OT_pack_map,
 )

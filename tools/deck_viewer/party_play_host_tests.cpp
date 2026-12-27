@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // ==== Better Party Play ==== "Press A to Start" in a 1-Up, on the game's own host (party_play_host.hpp) with the retail graph from the
 // player's db.big: the ready screen comes before EVERY run, the ones after a round reset (LB + D-pad Up) too (research/PARTY_PLAY.md
-// section 30), and the switches a re-run demo pins (party_play_flags.hpp). No viewer, no rendering, no game data written.
+// section 30), the switches a re-run demo pins (party_play_flags.hpp), and every turn's placement. No viewer, no rendering, no game
+// data written.
 //   skate3_party_host_tests <db.big>
 #define SKATE3_HAS_MISSIONS 1
 #include "party_play_flags.hpp"
@@ -23,11 +24,12 @@ void check(bool ok, const std::string& what) {
 struct Game {
     pp::Host host;
     std::array<float, 3> at{};
+    int placed = 0; // how often he was put on a spot
     Game() {
         host.better = true;
         host.cutscenes = false;
         host.min_players = 1;
-        host.teleport = [this](const pp::Matrix& m, bool) { at = {m[12], m[13], m[14]}; return true; };
+        host.teleport = [this](const pp::Matrix& m, bool) { at = {m[12], m[13], m[14]}; ++placed; return true; };
     }
     void tick() {
         pp::Tick t;
@@ -100,6 +102,21 @@ int main(int argc, char** argv) {
         check(pins(theirs).at("cutscenes") && !pins(theirs).at("barrier_break"), "the recording's cutscenes and barrier break, not this player's");
         const char* own[] = {"game", "retail", "map", "--party-play", "1up_univ_01:player"};
         check(pp::party_pins(5, own).empty(), "the player's own game after it: no pins");
+    }
+    { // every turn puts him on its start, once, also when he never left it: he can have turned round there, and the next turn began that way
+        Game g;
+        const auto runs = [&](const std::string& what) {
+            const bool run = g.next() == "run";
+            check(run && g.placed == 1, what + " (" + std::to_string(g.placed) + ")");
+            g.placed = 0;
+        };
+        if (!g.host.start(db, {}, db.parent_path().parent_path() / "content", "1up_univ_01", {"player"})) check(false, "1up_univ_01 starts: " + g.host.error);
+        else {
+            runs("the first run: put on the start once");
+            runs("the next one, he stood still all run: put there again");
+            check(g.reset(), "a round reset");
+            runs("after it: once, not again as the run starts");
+        }
     }
     for (const int players : {1, 2}) {
         Game g;

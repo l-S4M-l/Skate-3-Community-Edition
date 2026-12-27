@@ -209,7 +209,7 @@
        378.808,
        1763.347
       ],
-      "heading": -90.0
+      "heading": 0.0
      },
      "wait": {
       "position": [
@@ -217,7 +217,7 @@
        378.808,
        1763.347
       ],
-      "heading": -90.0
+      "heading": 0.0
      },
      "area": "anywhere"
     },
@@ -329,7 +329,7 @@
        402.783,
        976.688
       ],
-      "heading": -90.0
+      "heading": 0.0
      },
      "wait": {
       "position": [
@@ -337,7 +337,7 @@
        498.783,
        976.688
       ],
-      "heading": -90.0
+      "heading": 0.0
      },
      "area": "anywhere"
     },
@@ -353,7 +353,7 @@
        666.907,
        -1634.888
       ],
-      "heading": -90.0
+      "heading": 0.0
      },
      "wait": {
       "position": [
@@ -361,7 +361,7 @@
        666.91,
        -1636.062
       ],
-      "heading": -90.0
+      "heading": 0.0
      },
      "area": "anywhere"
     },
@@ -617,7 +617,7 @@
        -43.611,
        2535.779
       ],
-      "heading": -90.0
+      "heading": 0.0
      },
      "wait": {
       "position": [
@@ -625,7 +625,7 @@
        -47.611,
        2535.779
       ],
-      "heading": -90.0
+      "heading": 0.0
      },
      "area": "anywhere"
     },

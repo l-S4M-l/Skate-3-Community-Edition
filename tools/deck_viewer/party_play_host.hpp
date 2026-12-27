@@ -1391,8 +1391,12 @@ private:
         const float cover = std::max(effect_fade(), loading_fade());
         const bool revealing = last_cover_ >= 0.99f && cover < 0.99f;
         last_cover_ = cover;
-        if (!pending_place_ || !teleport) return;
+        if (!teleport) return;
         const bool playing = runtime_ && tweaks::in_play(*runtime_);
+        if (!pending_place_) {
+            if (playing && !fast_reset_) last_place_.reset(); // in a run he can turn on the spot: the next turn's start places him again
+            return;
+        }
         if (fast_reset_ && !playing) return; // a fast reset: the setup's moves wait for the run (its last is the spot he is held on)
         if (frame_ < pending_since_ + kPlaceSettleFrames && !revealing && !playing) return;
         // already there: the fast reset put the skater on this spot (he is held still while the turn is set up)

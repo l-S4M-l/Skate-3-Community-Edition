@@ -10,6 +10,7 @@
 #include <optional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -161,18 +162,31 @@ struct CameraSettings {
     float shake_amplitude_min = 0, shake_amplitude_max = 0, shake_amplitude_top_speed = 0, shake_frequency_min = 0, shake_frequency_max = 0, shake_frequency_top_speed = 0;
     float shake_data_fps = 0, shake_translation_multiplier = 0, shake_rotation_multiplier = 0, shake_dutch_multiplier = 0;
     float drop_min_test = 0, drop_total_time = 0, drop_max_test = 0, drop_max_depth = 0;
+    // ==== Classic Look ==== the drop predictor's tilt limit on the board, degrees: camera_droppredictor Hash_16480DE1101D8504
+    // (Skate 3: 70, the number TU3's code compares; Skate 2: 45). INFERRED from that match: no code was read that loads it.
+    float drop_max_tilt = 70.f;
+    // ==== Classic Look ==== the rest of that class, which Skate 2's predictor reads (0x823BBEE0, offsets 0x8248E724..E794): the depth a drop
+    // starts at, the tilt's share by depth, and how much of the way is left after a tick while it rises and while it falls (a tracked value)
+    float drop_min_depth = 0.f, drop_keep_speed = 0.f, drop_keep_accel = 0.f, drop_keep_smoothing = 0.f;
+    CameraPointGraph8 drop_tilt_curve, drop_rise_curve, drop_fall_curve;
     float compass_response = 0, compass_lineup_time = 0, compass_lineup_speed = 0, compass_min_speed = 0, compass_max_speed = 0, compass_max_size = 0, compass_smoothing = 0;
     // camera/freecam FreeCamElevationOffset / FreeCamElevationSpeed / FreeCamHeadingOffset / FreeCamHeadingSpeed
     // (GameCameraParameters 936 / 944 / 948 / 956, ReadAttribs 8252F6E4..F728; camera_compass.hpp update_free_cam).
     float free_cam_elevation_offset = 0, free_cam_elevation_speed = 0, free_cam_heading_offset = 0, free_cam_heading_speed = 0;
-    // ==== skate 1 / 2 physics ==== read by Skate 2's camera only: the lag times, the drop predictor's curves and limits, the grind's shake.
-    CameraPointGraph8 drop_smoothing_curve, drop_incline_curve, drop_elevation_curve;
-    float latch_duration = 1, input_duration = 1, shake_grind = 0;
-    float drop_tracker_speed = 0, drop_tracker_smoothing = 0, drop_tracker_accel = 0, drop_min_depth = 0, drop_min_velocity = 0, drop_elevation = 0;
+    // ==== skate 1 / 2 physics ==== read by Skate 2's camera only (set_skate2): the lag times, the drop predictor's least speed, the grind's shake.
+    float latch_duration = 1, input_duration = 1, drop_min_velocity = 0, shake_grind = 0;
 };
+// ==== Classic Look ==== whose camera code the rig follows where the three games' differ (RECOVERED, research/CAMERA.md "Where the older
+// cameras' code differs"). Everything else is one code in all three.
+enum class CameraCode : unsigned char { skate3, skate2, skate1 };
 struct CameraProfile {
     std::unordered_map<std::string, ShotDefinition> shots;
     CameraSettings settings;
+    // ==== Classic Look ==== what another game's camera (set_style) brings beside its numbers: its own .shk samples in place of the
+    // host's (empty: the host's), and one camera for both Camera Angle settings (Skate 1 had no High camera).
+    std::vector<std::array<float, 8>> shake;
+    bool one_angle = false;
+    CameraCode code = CameraCode::skate3;
     static CameraProfile read(const std::filesystem::path&);
 };
 
@@ -196,6 +210,23 @@ struct CameraGraphFacts {
 };
 struct CameraGraphChoice { std::string state, shot; float in = -1.f, out = -1.f; };
 using CameraGraphFn = std::function<CameraGraphChoice(const CameraGraphFacts&)>;
+
+// ==== Classic Look ==== one camera tick's graph inputs as the rig's own graph reads them, for another game's camera graph
+// (tools/deck_viewer/camera_graph.hpp). Angles in degrees; `speed` is signed along the subject's forward.
+struct CameraFacts {
+    const CameraSubject& host;
+    const std::string& previous_shot;
+    float dt, air_time, max_height, height_distance_ratio, landing_height, transfer_angle, frontside_angle, launch_incline, grind_incline,
+          speed, turning_centred_time;
+    bool board_on_ground, grinding, was_grinding, reentry, grind_ledge_left, grind_ledge_right;
+    float camera_side = 0.f;    // Skate 1's PreviousHeading: the camera's heading against the wall's when the shot last changed
+    std::string_view state{};   // the graph's state so far
+    std::function<float(const std::string& shot)> shot_cost{}; // Skate 1's score of a shot it could set: the lowest wins
+};
+// The state a graph picked and its shot. `in` / `out`: the state's transition overrides in seconds, < 0 none.
+struct CameraChoice { std::string state, shot; float in = -1.f, out = -1.f; };
+// nullopt: Skate 3's graph picks this tick.
+using CameraPick = std::function<std::optional<CameraChoice>(const CameraFacts&)>;
 
 class CameraRig {
 public:
@@ -221,6 +252,10 @@ public:
     // speed (the right stick off the board), x the distance at speed (blended in from 10 to 20 m/s). 1 = TU3.
     void set_host_shake(float amplitude, float frequency, float free_cam_elevation, float far);
     void set_host_orbit(float rate); // x the off-board orbit's turn rate (the right stick; 1 = TU3)
+    // ==== Classic Look ==== another game's camera in the running rig: its shots and settings, and its graph (empty: Skate 3's).
+    // Trackers, heading, collision, shake samples and the view stay, and the next tick blends the shot on screen into the new
+    // graph's over that shot's own TransitionTime, so there is no cut.
+    void set_style(CameraProfile profile, CameraPick pick = {});
     // ==== demo start ==== what a camera reset leaves of the run before it, as at the map load: the shake's clock, the wall avoidance's
     // trail and its queries' turns
     void start_clean();
@@ -237,6 +272,7 @@ private:
     CameraView view_;
     std::array<CamVec, 3> basis_{};
     float fov_degrees_ = 0.f;
+    float native_lens_ = 0.f; // ==== Classic Look ==== 1: the older games' projection (update)
     std::string state_name_;
 };
 } // namespace skate3::research

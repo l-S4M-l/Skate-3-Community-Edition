@@ -57,7 +57,7 @@ struct Confirm {
 
 template <class T> struct Value { std::function<T()> get; std::function<void(T)> set; }; // the running game's
 struct Host {
-    Value<bool> fullscreen, vsync, fps_counter, performance_mode, colour_grade, gpu_limit_on;
+    Value<bool> fullscreen, vsync, fps_counter, performance_mode, colour_grade, classic_effects, gpu_limit_on;
     Value<std::string> resolution, vulkan;                 // as config.ini has them: "native" / "1920x1080"; "auto" / "vulkan_1_3" / "vulkan_1_2"
     Value<int> resolution_scale, fov_percent;
     Value<float> exposure_ev, max_fps, background_fps, gpu_limit;
@@ -180,6 +180,7 @@ inline std::vector<skate3::assets::HostSettingsScreen> screens(const Host& h) {
     aa.enabled = [h] { return !h.performance_mode.get(); };
     graphics.rows.push_back(std::move(aa));
     graphics.rows.push_back(toggle("Colour Grade", h.colour_grade, "colour_grade", pc::colour_grade_description));
+    graphics.rows.push_back(toggle("Classic Effects", h.classic_effects, "classic_effects", pc::classic_effects_description)); // ==== Classic Look ====
     static const std::vector<std::string> vulkan{"auto", "vulkan_1_3", "vulkan_1_2"};
     graphics.rows.push_back(list_row<std::string>("Vulkan Version", [] { return vulkan; },
         [h] { return static_cast<int>(std::find(vulkan.begin(), vulkan.end(), h.vulkan.get()) - vulkan.begin()); },
@@ -210,7 +211,7 @@ inline std::vector<skate3::assets::HostSettingsScreen> screens(const Host& h) {
     dress(display, {{"fullscreen", "Fill the whole screen, no window border"}, {"resolution", "The size the game is drawn at"},
                     {"scale", "Over 100% is sharper, under is faster"}, {"fov", "How wide the camera sees"}, {"brightness", "How bright the picture is"}});
     dress(graphics, {{"performance", "Simpler graphics for a slower PC"}, {"aa", "Smooths jagged edges, costs speed"},
-                     {"grade", "The map's own colour look"}, {"vulkan", "Auto, unless the game has trouble"}});
+                     {"grade", "The map's own colour look"}, {"effects", "Skate 1 and 2's own screen effects"}, {"vulkan", "Auto, unless the game has trouble"}});
     dress(frame_rate, {{"rate", "The most frames drawn a second"}, {"vsync", "Stops the picture tearing"}, {"counter", "Shows the frame rate while you play"},
                        {"background", "The cap in another window"}, {"gpu", "Most of the card the game uses"}});
     return {std::move(display), std::move(graphics), std::move(frame_rate)};

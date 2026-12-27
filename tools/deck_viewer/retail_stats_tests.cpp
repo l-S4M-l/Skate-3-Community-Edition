@@ -143,6 +143,72 @@ struct ScratchProfile {
     }
 };
 
+// ==== custom textures ==== the online Player List's own rows, in the game's movie: everyone's last in the list, a player's in their sub-menu.
+// A and left / right switch the one highlighted, its text changes and the menu stays; every other row does what it did.
+void test_player_list(std::shared_ptr<AptMovieContext> movie) {
+    PlayerListScreen list(std::move(movie));
+    list.keys.codes = {{"AptUp", 0xE}, {"AptDown", 0xF}, {"AptLeft", 1}, {"AptRight", 2}, {"AptNext", 0x12E}, {"AptPrevious", 0x12F}}; // (retail_screen.hpp)
+    std::map<std::uint64_t, bool> on{{0, true}, {7, true}, {8, true}}; // (0: everyone's)
+    list.players = [] { return std::vector<PlayerListScreen::Player>{{"Ann", 7}, {"Bo", 8}}; };
+    list.can_spectate = [](const auto&) { return true; };
+    list.custom_textures = [&](std::uint64_t id) { return on.at(id); };
+    list.set_custom_textures = [&](std::uint64_t id, bool value) { on.at(id) = value; };
+    const auto settle = [&] { for (int i = 0; i < 30; ++i) list.update(1. / 30.); };
+    const auto press = [&](FeInput in) { list.input(in); settle(); };
+    const auto shows = [&](std::u16string_view wanted) {
+        const auto look = [&](auto&& self, const AptInstance& at) -> bool {
+            if (!at.visible()) return false;
+            if (at.is_text() && at.text().find(wanted) != std::u16string::npos) return true;
+            bool found = false;
+            at.for_each_child([&](const AptInstance& child) { found = found || self(self, child); });
+            return found;
+        };
+        return look(look, list.player()->root());
+    };
+    list.open();
+    settle();
+    check(shows(u"Ann") && shows(u"Bo") && shows(u"All Custom Textures: On"), "the Player List lacks its players or the Custom Textures row");
+    press(FeInput::left);
+    check(on.at(0) && on.at(7), "left on a player's name switched something");
+    press(FeInput::down);
+    press(FeInput::down);
+    press(FeInput::select);
+    check(!on.at(0) && shows(u"All Custom Textures: Off") && shows(u"Ann") && !list.take_action(), "A on All Custom Textures did not switch it in place");
+    press(FeInput::right);
+    check(on.at(0) && shows(u"All Custom Textures: On"), "right on All Custom Textures did not switch it back");
+    press(FeInput::up);
+    press(FeInput::select);
+    check(shows(u"Spectate") && shows(u"Custom Textures: On") && !shows(u"All Custom Textures"), "a player's sub-menu lacks the Custom Textures row");
+    press(FeInput::down);
+    press(FeInput::down);
+    press(FeInput::left);
+    check(!on.at(8) && on.at(7) && on.at(0) && shows(u"Custom Textures: Off"), "left on a player's Custom Textures did not switch theirs alone");
+    press(FeInput::up);
+    press(FeInput::select);
+    const auto action = list.take_action();
+    check(action && action->code == 21 && action->id == 8, "Spawn on Player above it is not chosen any more");
+    // ==== AFK ==== this player's own row, between the others and the Custom Textures row; an AFK player is marked
+    list.close();
+    settle();
+    std::string own = "#Go AFK";
+    list.own_row = [&] { return own; };
+    list.players = [] { return std::vector<PlayerListScreen::Player>{{"Ann", 7, true}, {"Bo", 8}}; };
+    list.open();
+    settle();
+    check(shows(u"Ann (AFK)") && !shows(u"Bo (AFK)") && shows(u"Go AFK") && shows(u"All Custom Textures: On"), "the Player List lacks the AFK mark or its own row");
+    press(FeInput::down);
+    press(FeInput::down);
+    press(FeInput::select);
+    const auto own_action = list.take_action();
+    check(own_action && own_action->code == 23 && on.at(0), "A on the player's own row is not its action");
+    press(FeInput::down);
+    press(FeInput::left);
+    check(!on.at(0) && shows(u"All Custom Textures: Off") && !list.take_action(), "the Custom Textures row under it does not switch");
+    own = "#Come Back from AFK";
+    settle();
+    check(shows(u"Come Back from AFK") && !shows(u"Go AFK"), "the row's words do not follow");
+}
+
 void test_frontend(const RetailFrontendFiles& frontend, const std::filesystem::path& db_path, const StatsDefinitions& definitions) {
     const auto progression = ProfileProgression::load(db_path);
     check(frontend.contains("data/fe/source/screens/main/core_menu.apt"), "archive-backed core menu discovery failed");
@@ -234,6 +300,8 @@ void test_frontend(const RetailFrontendFiles& frontend, const std::filesystem::p
           challenge_row.object->items[5].to_number() == 1, "career movie received stale challenge tiers");
     const auto stat_rows = get("Stats", "GetStatsChunk");
     check(stat_rows.object && stat_rows.object->items.size() == 47, "Career stats callback has wrong shape");
+
+    test_player_list(load_movie(load_movie, "source/screens/online/friends"));
 
     LoadingScreen loading(load_movie(load_movie, "source/screens/main/tiploader"));
     loading.set_stats(reloaded.statistics().loading_rows(5, 1, 11));

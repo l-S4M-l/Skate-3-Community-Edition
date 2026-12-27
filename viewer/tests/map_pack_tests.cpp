@@ -346,6 +346,13 @@ int main() {
         const auto listed = v::find_custom_maps(maps); // (the player's own linked Skater XL folders are listed too)
         const auto has = [&](const char* name) { return std::any_of(listed.begin(), listed.end(), [&](const auto& p) { return p.filename() == name; }); };
         check(has("s3pack_plain.blend") && !has("s3pack_inside.blend"), "a map named in other alphabets is left out, the others are listed");
+        const auto elsewhere = write_temp("s3pack_test_elsewhere.blend", {'x'});
+        v::opened_custom_maps() = {elsewhere, maps / "s3pack_plain.blend"};
+        const auto with_opened = v::find_custom_maps(maps);
+        check(with_opened.size() == listed.size() + 1 && std::count_if(with_opened.begin(), with_opened.end(), [&](const auto& p) { return p.filename() == elsewhere.filename(); }) == 1,
+              "a map opened from outside the maps folder is listed too, one in it only once");
+        v::opened_custom_maps().clear();
+        std::filesystem::remove(elsewhere, ec);
         std::filesystem::remove_all(maps, ec);
         for (const char* name : {"s3pack_test_export.s3cm", "s3pack_test.s3map", "s3pack_bad.s3map", "s3pack_test_moved.s3cm", "s3pack_test_painted.s3cm",
                                  "s3pack_again.s3map"})

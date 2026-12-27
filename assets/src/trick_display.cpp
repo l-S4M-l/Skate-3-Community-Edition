@@ -156,7 +156,14 @@ AptValue TrickDisplayScreen::invoke(const AptValue& object,std::string_view meth
             if(method=="GetMomentumMaxPoints")return AptValue::of(1);
             if(method=="GetSequenceMultiplier")return AptValue::of(input_.multiplier>=3.f?"x3":input_.multiplier>=2.f?"x2":input_.multiplier>=1.5f?"x1.5":"x1");
             // [name, switch, fakie, wiped out, new trick] / [switch, fakie, can update]; Skate 1's names carry the '#' too
-            const auto name=input_.localized_trick_name.empty()?AptValue::of(std::string()):AptValue::of("#"+input_.localized_trick_name);
+            // ==== Classic Look ==== in capitals, as every trick name in Skate 1's language files (UTF-8: a .. z, and C3 A0 .. BE, the accented ones)
+            std::string capitals=input_.localized_trick_name;
+            for(std::size_t i=0;i<capitals.size();++i){
+                const auto c=static_cast<unsigned char>(capitals[i]);
+                const bool accented=i>0&&static_cast<unsigned char>(capitals[i-1])==0xC3u&&c>=0xA0u&&c<=0xBEu&&c!=0xB7u;
+                if((c>='a'&&c<='z')||accented)capitals[i]=static_cast<char>(c-0x20u);
+            }
+            const auto name=capitals.empty()?AptValue::of(std::string()):AptValue::of("#"+capitals);
             if(method=="GetCurrentTrickMetrics")return array({name,AptValue::of(input_.stance[0]),AptValue::of(input_.stance[1]),AptValue::of(false),AptValue::of(new_trick_)});
             if(method=="GetCurrentTrickStance")return array({AptValue::of(input_.stance[0]),AptValue::of(input_.stance[1]),AptValue::of(true)});
         }

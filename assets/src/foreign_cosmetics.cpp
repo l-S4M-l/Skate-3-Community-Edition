@@ -3881,6 +3881,11 @@ void marquee_hair_to_grey(SkateTexture& diffuse) {
     }
 }
 
+void skate1_cloth_gloss(SkateTexture& diffuse, const SkateTexture* specular) {
+    if (specular) skate1_gloss_to_diffuse_alpha(diffuse, *specular);
+    else for (std::size_t i = 3; i < diffuse.rgba.size(); i += 4) diffuse.rgba[i] = 34;
+}
+
 void skate1_gloss_to_diffuse_alpha(SkateTexture& diffuse, const SkateTexture& specular, float gloss_scale) {
     if (!diffuse.width || !diffuse.height || !specular.width || !specular.height || specular.rgba.size() < std::size_t(specular.width) * specular.height * 4) return;
     for (std::uint32_t y = 0; y < diffuse.height; ++y)

@@ -4,6 +4,7 @@ launch puts the enabled pack in the game's challenges folder (and takes it out a
 from __future__ import annotations
 
 import json
+import runpy
 import zipfile
 from pathlib import Path
 
@@ -74,6 +75,13 @@ def test_a_package_the_game_cannot_read_is_refused(tmp_path: Path, doc, raw, mes
 def test_check_challenges_reads_the_file() -> None:
     files = {"mod/challenges.json": json.dumps(GOOD).encode()}
     assert check_challenges({}, list(files), files.__getitem__).challenges == 2
+
+
+def test_the_comp_menu_import_turns_the_player_as_the_game_does() -> None:
+    heading = runpy.run_path(str(Path(__file__).parents[2] / "tools" / "comp_sessions" / "import_comp_menu.py"))["heading"]
+    assert heading((-3.26e-7, -8.74e-8, 0.0), 45.0) == 0.0  # Fantasy, Community, Elementary, Parkade: nothing left of the row, the game faces +Z
+    assert heading((0.0267, 0.9996, 0.0067), 45.0) == 75.91  # an up row: the way it leans
+    assert heading((1.2e26, 0.0, -335872.0), 45.0) == 45.0  # garbage: the start's
 
 
 def test_a_launch_puts_the_enabled_pack_in_the_games_challenges_folder(tmp_path: Path) -> None:

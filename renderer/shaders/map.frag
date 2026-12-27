@@ -2690,6 +2690,7 @@ void main() {
     // at the end of main() are measured against.
     vec3 dynamic_sun = s3_frame.host_sun.y < 0.0 ? -s3_frame.host_sun.xyz : s3_frame.host_sun.xyz;
     float native_alpha=1.0;
+    bool skate1_weighted=false; // ==== Classic Look ==== Skate 1's own program: its alpha is already its bloom weight
 #ifdef SKATE3_NATIVE_WORLD
     if(native_world){
         vec4 inputs[16];for(int i=0;i<16;++i)inputs[i]=vec4(0);
@@ -2816,7 +2817,7 @@ void main() {
         // ==== skate 1 programs ==== Skate 1 writes display values with no further gain (PS_Fog_Bloom_Tone: fog, then exposure.x; its
         // post is a lens warp and a vignette): the division takes back the 1.41 bloom.frag puts on every frame, as its stand-in
         // path and its sky do.
-        if(skate1_inputs&&!performance_world&&park_vs>=20u&&park_vs<=29u)result.rgb/=uintBitsToFloat(0x3fb47ae1u);
+        if(skate1_inputs&&!performance_world&&park_vs>=20u&&park_vs<=29u){result.rgb/=uintBitsToFloat(0x3fb47ae1u);skate1_weighted=true;}
         lit=result.rgb;native_alpha=result.a;character=true;
     }else
 #endif
@@ -3861,5 +3862,20 @@ void main() {
     if (pc.mode.x >= VIEW_BLACK) colour = vec3(pc.mode.x == VIEW_WHITE ? 1.0 : 0.0);
     // ==== hdr ==== an HDR screen shows the 8-bit scene's steps as bands: noise of one step hides them (z: 0 with HDR off)
     if (s3_frame.host_exposure.z != 0.0) colour += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * s3_frame.host_exposure.z;
+    // ==== Classic Look ==== host_exposure.w: the scene's alpha is Skate 1's bloom weight, as its programs write it: luminance / 8 of the uncut
+    // colour (common_defines.h PS_Fog_Bloom_Tone). Its opaque programs did; its cut-out leaves and fences write none (tree, transparentlightmap);
+    // the sky's is worked out from the picture (skate1_post.frag bloom_weight). HOST: everything else (the skater, Skate 3's things) by its
+    // display colour, which is cut at 1.41. Blended draws keep what is below (vk_renderer.cpp make_pipeline).
+    if (s3_frame.host_exposure.w != 0.0 && pc.camera_position.w == 0.0 && m.z != 2u && !dmo_ghost && (m2.w & FLAG_HAIR_PASSES) == 0u) {
+        if (sky_pixel || (m2.w & FLAG_SKATE2_SKY) != 0u) alpha = 0.0;
+        else if (!skate1_weighted) alpha = clamp(dot(colour * 1.41, vec3(0.3, 0.6, 0.1)) / 8.0, 0.0, 1.0);
+        else if (materials[3u * material].z == 1u) alpha = 0.0; // (not m.z: a pass after the alpha pre-pass has cleared that)
+    }
+#ifdef SKATE3_NATIVE_WORLD
+    // its sun's picture has the alpha worked into the colour (world_district.cpp): the brightest channel is that alpha
+    if (skate1_weighted && s3_world_word(m3.w, material, 30) == 3u) alpha = clamp(max(colour.r, max(colour.g, colour.b)) * 1.41, 0.0, 1.0);
+#endif
+    // its flares and light cones blend their alpha as they do their colour, a x a over what is below: drawn a second time for that alone
+    if (pc.mode.w == 4u) { colour = vec3(0.0); alpha *= alpha; }
     out_colour = vec4(min(colour, vec3(1.0)), alpha);
 }

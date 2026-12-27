@@ -2183,6 +2183,56 @@ moderation panel (Rust port branch `item-shadowban`; `custom-items-shadowbans.js
 - **An older build of this game** against such a server: a joiner and anyone who had not received the items never gets them, pictures and
   characters go at once; pack items it had already received stay until it is restarted.
 
+### Custom textures off, in the Player List (2026-12-27, branch custom-textures-off)
+
+User: "can you add a way online in the player list to disable custom textures, cause people have so many and it lags there game". DESIGN, this
+port's own (the retail Player List has no such row):
+- **The rows.** The list's last row is "All Custom Textures: On / Off", a player's sub-menu ends with "Custom Textures: On / Off" (action
+  code 22, for guests too). A, left and right switch it with the menu left open: `PlayerListScreen` changes the row's text in the movie
+  (`SetItemText` + `Update` on its menu_picker) after the movie's own call has returned.
+- **What off means** (`online_custom_textures`, main.cpp): of that player nothing custom is asked for (`Exchange::set_known` is told whose item it
+  is), received or drawn: pictures, pack items (from this game's own packs too), full characters. A pack item shows as its model's retail
+  variant; one with a mesh of its own as the slot's default item (`CasSession::profile_text_here`): before, it was left off, and a skater in
+  such a top had no torso (a shadowbanned player's too). A full character shows as the stock skater, whose file an online game now builds when it
+  is not there (`build_default_skater`): with a saved skater nothing had built it, and anyone shown as the stock skater stayed a copy of this
+  game's own, pictures included. On again, `online_look_again` runs the player's manifest once more, so what was skipped is asked for, and
+  builds the skater again.
+- **Kept.** Everyone's switch in config.ini `online_custom_textures`; one player's by the server's user id, until the game closes, and it goes when
+  everyone's is switched.
+
+### Custom Logos off (2026-12-27, same branch)
+
+User: "make custom logos mod toggle actually work if you turn that shi off disable all custom logos on all players along with yours". The mod
+only hid the picker in Edit Skater. Now `assets::custom_logos_shown()` follows its switch, apart from the picker's flag, which every scene's end
+takes down with the mods:
+- Every look this game makes from a record goes without its `stamp_png` lines (`record_profile_text`, so the caches, the look sent online and the
+  Skate 2 form follow by themselves); the record keeps the pictures. A demo's skater and the PB ghost go without them too, and other players' pictures
+  are neither asked for nor drawn.
+- Set in `deck_viewer_main` before the first skater is built (`custom_logos_on`: config.ini `[mods]`, `--mod`, `--mods`, else `local\mods.txt`). Switched in
+  play, the frame loop builds the player's skater again on a worker and swaps it in place, or loads the map again on the spot where a scene keeps no
+  live data (online off in config.ini), then sends the look again. shortcut: called teammates change at the next map.
+
+### AFK (2026-12-27, branch online-afk)
+
+User: "add a way to set yourself to afk so when you set it you never join the challenge, and if you sit still for like 10 mins it marks you as afk
+and leaves the challenge only". DESIGN, this port's own (`online_play::Afk`):
+- **By hand.** The Player List's row under the other players, "Go AFK" / "Come Back from AFK" (action code 23, `PlayerListScreen::own_row`). It closes
+  the menu; in a round it asks first, as Leave Challenge does. It stays, whatever the player does, until that row, Enter Challenge or another session
+  ends it (and Start Challenge when the player is alone, where the list does not open). Not a row of the Multiplayer column: a host's challenge lobby
+  fills the movie's eight.
+- **By itself.** Ten minutes without input, with a line 30 seconds before. Input is the pad against its last one (a held button or a stick that rests
+  off centre is none), and the keyboard and mouse while the game's window is in front. The next input ends it.
+- **What it does.** `Session::update` sends Leave Challenge for any challenge an AFK player is in or that loads with them in it, so nothing is loaded and
+  the server starts the round without them; they stay in the session. No server change: 0.3.8 does the same. A host's Start Challenge counts
+  the AFK players out ("Waiting for more skaters"), since the server would call a load off that too few finish.
+- **What the others see.** Bit 0x0400 of the frames' flags word (`Afk::FLAG`; 0x0800 beside it is the turn wait): "(AFK)" after the name in the lobby panel and
+  the Player List, "X is AFK." / "X is back." in the chat box. Older builds and the Rust port do not read the bit, and the server passes the
+  word on as it is.
+- **Never in a tournament**: its players wait long for their match, and the server starts it.
+- A load given up before its round began (called off, gone on without this game, the session left) now ends as a round does, in `end_round` for every
+  way out: the round made ready used to stay, and hid the lobby panel until the next one.
+- Test aid: `SKATE3_ONLINE_TEST_AFK=<seconds>` in place of the ten minutes.
+
 ## Protocol 20: the Skate 2 Rust port's 0.3.8, hardware IDs (2026-12-16, branch online-038)
 
 User: Wispp's server update needs a new release so players keep playing online. The 0.3.8 code (skate6743/skate2-rust-port

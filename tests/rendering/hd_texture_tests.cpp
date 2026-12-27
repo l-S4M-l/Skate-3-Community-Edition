@@ -34,15 +34,23 @@ void run(const fs::path& root) {
     const auto file = root / "pack" / "mod" / "test.s3hd";
     fs::create_directories(file.parent_path());
     require(same(*hd::best(own), own), "no pack: the game's own");
+    const std::vector<std::uint8_t> clothes(64 * 32 * 4, 7); // (a picture the game laid out: Skate 1's / Skate 2's clothes)
+    require(!hd::best_picture(64, 32, clothes), "no pack: no larger picture");
     {
         hd::PackWriter w(file);
         w.add(hd::texture_key(own), large);
         w.add(hd::texture_key(other), other_large);
         w.add(hd::texture_key(own), other_large); // (the first one stays)
-        require(w.finish() == 2, "two pictures");
+        w.add(hd::picture_key(64, 32, clothes), other_large);
+        require(w.finish() == 3, "three pictures");
     }
     hd::open_packs(root);
     require(same(*hd::best(own), large) && same(*hd::best(other), other_large), "the right texture opens its picture");
+
+    const auto worn = hd::best_picture(64, 32, clothes);
+    auto changed_clothes = clothes;
+    changed_clothes.back() ^= 1;
+    require(worn && same(*worn, other_large) && !hd::best_picture(64, 32, changed_clothes) && !hd::best_picture(32, 64, clothes), "a picture opens its own only");
 
     for (const std::size_t at : {std::size_t{0}, own.data.size() / 2, own.data.size() - 1}) {
         auto changed = own;

@@ -821,8 +821,9 @@ public:
     // The cache's folder and the key its files are sealed with (none: received items are not kept on disk).
     void set_cache(std::filesystem::path dir, std::optional<net::Key32> key) { dir_ = std::move(dir); cache_key_ = key; }
     const std::filesystem::path& cache_dir() const { return dir_; }
-    // Whether this game has the item a key names (its own packs, or one received and applied): set by the game.
-    void set_known(std::function<bool(std::uint64_t)> known) { known_ = std::move(known); }
+    // Whether this game has the item a player's key names (its own packs, or one received and applied), or does not want it from that player
+    // (==== custom textures ==== switched off; once switched on, their manifest() again asks for what was not): set by the game.
+    void set_known(std::function<bool(std::uint64_t user, std::uint64_t key)> known) { known_ = std::move(known); }
 
     // ---- this game's own
     void set_local(std::vector<Local> local) { local_ = std::move(local); }
@@ -847,7 +848,7 @@ public:
     void manifest(std::uint64_t user, const std::vector<items::ItemRef>& refs) {
         wearing_[user] = refs;
         for (const auto& ref : refs) {
-            if ((known_ && known_(ref.key)) || done_.contains(ref.hash) || failed_.contains(ref.hash) || incoming_.contains(ref.hash)) continue;
+            if ((known_ && known_(user, ref.key)) || done_.contains(ref.hash) || failed_.contains(ref.hash) || incoming_.contains(ref.hash)) continue;
             if (from_cache(ref)) continue;
             incoming_[ref.hash] = Incoming{ref.size, {}, ref.key};
             requests_.push_back(items::request_message(ref.hash));
@@ -901,7 +902,7 @@ public:
             retry.at = 0;
             for (const auto& [user, refs] : wearing_)
                 for (const auto& ref : refs)
-                    if (ref.hash == hash && !incoming_.contains(hash) && !(known_ && known_(ref.key))) {
+                    if (ref.hash == hash && !incoming_.contains(hash) && !(known_ && known_(user, ref.key))) {
                         incoming_[hash] = Incoming{ref.size, {}, ref.key};
                         requests_.push_back(items::request_message(hash));
                     }
@@ -972,7 +973,7 @@ private:
 
     std::filesystem::path dir_;
     std::optional<net::Key32> cache_key_;
-    std::function<bool(std::uint64_t)> known_;
+    std::function<bool(std::uint64_t, std::uint64_t)> known_;
     std::vector<Local> local_;
     std::vector<items::ItemRef> sent_;
     std::map<std::uint64_t, std::vector<items::ItemRef>> wearing_;

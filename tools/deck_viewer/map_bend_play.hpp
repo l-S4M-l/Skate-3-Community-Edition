@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
+#include <sstream>
 #include <string>
 
 namespace skate3::viewer::map_bend_play {
@@ -30,6 +32,26 @@ struct State {
         else if (key == "start") set.start = of(std::array{20.f, 40.f, 60.f, 100.f, 150.f});
         else if (key == "size") set.size = of(std::array{80.f, 100.f, 150.f, 200.f, 300.f});
         else if (key == "spikes") set.spikes = of(std::array{0.f, .3f, .6f, 1.f});
+    }
+    // What is picked (Planet: the other way round), as a recording is shown with it (studio_play::replay_bend)
+    render::MapBendSettings picked() const { auto s = set; if (planet) s.amount = -s.amount; return s; }
+    // `--map-bend` for the copy of the game that renders a video, and there a frame of it: all of it at once, waited for
+    static std::string text(const render::MapBendSettings& s) {
+        std::ostringstream out;
+        out << s.shape << ' ' << s.amount << ' ' << s.direction << ' ' << s.start << ' ' << s.size << ' ' << s.spikes;
+        return out.str();
+    }
+    static std::optional<render::MapBendSettings> from_text(const std::string& text) {
+        render::MapBendSettings s;
+        std::istringstream in(text);
+        if (!(in >> s.shape >> s.amount >> s.direction >> s.start >> s.size >> s.spikes)) return std::nullopt;
+        return s;
+    }
+    render::MapBend rendered(const render::MapBendSettings& s, Vec3 skater, float seconds) {
+        set = s, planet = false, amount = s.amount;
+        auto bend = frame(true, true, skater, seconds);
+        bend.live = false;
+        return bend;
     }
     // This frame's bend; ready: the map shows bent already (DebugViewer::map_bend_ready). Off without it: nothing.
     render::MapBend frame(bool on, bool ready, Vec3 skater, float seconds) {

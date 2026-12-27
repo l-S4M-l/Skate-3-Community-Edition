@@ -272,6 +272,7 @@ public:
             look.green_screen = mode[0]; look.player_visible = mode[1]; // [2] skaters visible: the recorded AI skaters are drawn whatever it says (MISSING: not wired)
             viewer.set_replay_look(look);
         }
+        if (studio_play::replay_bend()) studio_play::apply_bend(viewer, subjects(), take.param * recorder.seconds()); // ==== map bend ====
         ++frames_;
         if (trace && frames_ == 1)
             std::cout << "REPLAY_RECORDING " << recorder.size() << " frames, " << recorder.seconds() << " s, actors " << (recorder.actor_bytes() >> 10)
@@ -300,9 +301,8 @@ public:
         viewer_ = &viewer;
         auto& st = *studio;
         if (recorder.empty()) return false;
-        const std::uint64_t id = recording_id();
-        if (id != subject_id_) { subjects_ = studio_play::subject_track(recorder.frames()); subject_id_ = id; }
-        st.set_recording(id, recorder.seconds());
+        subjects();
+        st.set_recording(recording_id(), recorder.seconds());
         st.set_covered(covered);
         // this frame's input: the viewer's mouse and keys (UI units), the pad
         const auto mouse = viewer.mouse_input();
@@ -348,6 +348,7 @@ public:
         viewer.set_replay_stream_focus(std::array<Vec3, 2>{c.position, s.hips});
         if (extras) extras(viewer, s, c);
         studio_play::apply_look(viewer, st.look(), t, st.packs(), pictures_, st.camera().fov);
+        studio_play::apply_bend(viewer, subjects_, t); // ==== map bend ====
         if (graphics_.show(st.project().graphics)) // the edit's Graphics Overhaul (the Graphics tab) while the editor shows it
             std::cout << "STUDIO graphics: the Graphics Overhaul " << studio::overhaul_mode_name(st.project().graphics.overhaul) << '\n';
         ++frames_;
@@ -361,6 +362,10 @@ private:
     // ==== replay studio ==== the skater's path through the recording (read once per recording), the look's pictures, switches asked
     studio::SubjectTrack subjects_;
     std::uint64_t subject_id_ = 0;
+    const studio::SubjectTrack& subjects() {
+        if (const std::uint64_t id = recording_id(); id != subject_id_) { subjects_ = studio_play::subject_track(recorder.frames()); subject_id_ = id; }
+        return subjects_;
+    }
     viewer::DebugViewer::MouseInput mouse_prev_{};
     studio_play::LookPictures pictures_;
     studio_play::GraphicsOverride graphics_; // ==== replay studio ==== the edit's Graphics Overhaul over the game's while the editor is open

@@ -1553,12 +1553,8 @@ private:
                     in.textures.emplace_back("alpha", std::move(mask));
                 }
             } else {
-                // a cloth's gloss: Skate 1's specular mask (no map: Skate 3's cloth average, 34 of 255)
                 for (auto& [channel, t] : in.textures)
-                    if (channel == "diffuse") {
-                        if (gloss) assets::skate1_gloss_to_diffuse_alpha(t, *gloss);
-                        else for (std::size_t i = 3; i < t.rgba.size(); i += 4) t.rgba[i] = 34;
-                    }
+                    if (channel == "diffuse") assets::skate1_cloth_gloss(t, gloss ? &*gloss : nullptr);
             }
         }
         // ==== marquee items ==== a marquee deck's atlas (deck, trucks and wheels of one mesh) laid out as Skate 3's deck map for the board

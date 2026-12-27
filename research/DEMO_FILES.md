@@ -654,9 +654,12 @@ stops its ticks at each and the frame applies it in place of the pad:
 
 The waiting players (party_ghosts: their stand animation, spot, physical skeleton, simulated target near the live skater, the
 shapes handed to the next tick's solve) were stepped once a DRAWN frame with the frame's time; they now step after every tick
-(`party_ghosts_step`, from demo_props_after: live, demo playback and TAS alike), and the frame only draws them (dt 0). While a
-party runs in a playback the file's teleports are not put in (the party asks for its own). The pro swap at a turn
-(`replace_character`) is drawing only and stays per frame. Party Play is no longer tainted.
+(`party_ghosts_step`, from demo_props_after: live, demo playback and TAS alike), and the frame only draws them (dt 0). The pro swap at
+a turn (`replace_character`) is drawing only and stays per frame. Party Play is no longer tainted.
+
+The party's teleports in a playback are the file's, put in on their ticks as every other one; what the re-run party asks for itself does
+nothing (2026-12-27; before, the file's were left out and the party's own used). So a demo stays as it was when a pack's start is
+corrected (Smokey's Challenges 1.2.1 turned four) or Party Play's rule for placing the skater changes.
 
 Render "stuck on the last seconds": with online speed on (the playtest's default) a video frame takes 2.5% more game time (the
 frame accumulator), so a clip fills 2.5% fewer frames than the progress counted (the user's 2776-tick clip: 1355 frames of 1388

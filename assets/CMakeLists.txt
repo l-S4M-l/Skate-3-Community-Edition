@@ -58,6 +58,9 @@ add_library(skate3_assets STATIC
   src/host_graphics.cpp
   src/hud_layout.cpp
   src/hud_style.cpp
+  src/classic_look.cpp
+  src/skate1_postfx.cpp
+  src/skate2_postfx.cpp
   src/font_raster.cpp
   src/custom_fonts.cpp
   src/mod_icons.cpp

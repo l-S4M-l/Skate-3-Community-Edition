@@ -391,5 +391,7 @@ void skate1_normal_to_skate3(SkateTexture& normal);
 // strands (the 95th percentile, 22 .. 220 of 255 across the pros) at one brightness, so black hair takes a light colour. Alpha kept.
 void marquee_hair_to_grey(SkateTexture& diffuse);
 void skate1_gloss_to_diffuse_alpha(SkateTexture& diffuse, const SkateTexture& specular, float gloss_scale = 1.f);
+// The same for a part that may have no specular map (null: Skate 3's cloth average, 34 of 255). HD packs hold the picture this makes.
+void skate1_cloth_gloss(SkateTexture& diffuse, const SkateTexture* specular);
 
 } // namespace skate3::assets

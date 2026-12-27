@@ -103,14 +103,17 @@ def to_game(v):
 def collection_restrictions(scene):
     """{collection name: (not rendered, not selectable, disabled in viewports)} for every collection of the scene, with
     the toggles of the collections above it. Under the key None: the names of the curves that are only the cross-section
-    or the taper of another curve (they are no rails)."""
-    out = {}
+    or the taper of another curve (they are no rails). Under "": {object name: its collections' names} (Blender's own
+    users_collection looks through the whole file each time)."""
+    out, held = {}, {}
 
     def walk(collection, render, select, viewport):
         render = render or bool(collection.hide_render)
         select = select or bool(collection.hide_select)
         viewport = viewport or bool(collection.hide_viewport)
         out[collection.name_full] = (render, select, viewport)
+        for obj in collection.objects:
+            held.setdefault(obj.name_full, []).append(collection.name_full)
         for child in collection.children:
             walk(child, render, select, viewport)
 
@@ -120,7 +123,7 @@ def collection_restrictions(scene):
         for helper in (getattr(curve, "bevel_object", None), getattr(curve, "taper_object", None)):
             if helper is not None:
                 profiles.add(helper.name)
-    out[None] = profiles
+    out[None], out[""] = profiles, held
     return out
 
 
@@ -128,7 +131,7 @@ def restrictions(obj, cache=None):
     """(not rendered, not selectable, disabled in viewports): the Outliner's restriction toggles of the object, or of
     every collection of the scene that holds it. `cache` is collection_restrictions(scene) when many objects are asked."""
     flags = cache if cache is not None else collection_restrictions(bpy.context.scene)
-    held = [flags[c.name_full] for c in obj.users_collection if c.name_full in flags]
+    held = [flags[name] for name in flags[""].get(obj.name_full, ())]
 
     def off(index, own):
         return bool(own) or (bool(held) and all(h[index] for h in held))
@@ -484,12 +487,22 @@ def drop_along(auto, authored, distance=AUTO_GRIND_NEAR):
     """The auto-spliner's lines without those that run along a rail the map's author made (a curve laid over a bar, the
     marked edges of a ledge)."""
     lines = []
-    for rail in authored:
-        points = [np.asarray(q, dtype=np.float64) for q in rail["points"]]
+    for rail in authored if auto else ():
+        points = np.array(rail["points"], dtype=np.float64)
         if len(points) > 1:
-            lines.append(points + [points[0]] if rail["closed"] else points)
-    return [rail for rail in auto
-            if not any(all(_nearest_on_line(np.asarray(q, dtype=np.float64), line)[1] <= distance for q in rail["points"]) for line in lines)]
+            lines.append(np.concatenate((points, points[:1])) if rail["closed"] else points)
+    if not lines:
+        return list(auto)
+    # a found line that leaves a rail's box cannot run along it: only the others get the slow test
+    low = np.array([line.min(axis=0) for line in lines]) - distance - 1e-6
+    high = np.array([line.max(axis=0) for line in lines]) + distance + 1e-6
+    kept = []
+    for rail in auto:
+        points = np.array(rail["points"], dtype=np.float64)
+        near = np.flatnonzero(((points.min(axis=0) >= low) & (points.max(axis=0) <= high)).all(axis=1))
+        if not any(all(_nearest_on_line(q, lines[i])[1] <= distance for q in points) for i in near):
+            kept.append(rail)
+    return kept
 
 
 def preview_rails(context=None, cache=None, visible_only=False, edit_limit=0):

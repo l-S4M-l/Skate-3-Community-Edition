@@ -1,7 +1,8 @@
 # HD textures: larger copies of the game's own, locked to the player's game files
 
 User, 2026-12-22: "MAKE A SCE, UPSCALE ALLLL GAME TEXTURES FOR SKATE 3 ONLY IF ITS GOOD WELL DO THE REST LOCK IT BEHIND THE HASH OF THE
-ISO SO IT CANT BE GOT WITHOUT IT". Community Edition only; Skate 3 only for now. Player's side: docs/MODDING.md "HD textures".
+ISO SO IT CANT BE GOT WITHOUT IT". Community Edition only. Skate 1 and Skate 2 have packs of their own since 2026-12-25 ("Skate 1 and
+Skate 2" below). Player's side: docs/MODDING.md "HD textures".
 
 ## The lock
 
@@ -78,9 +79,10 @@ read as one.
 dropper takes one (`world_district.cpp`, `world_texture_stream.cpp`, `park_models.cpp`, `object_dropper.cpp`), and where a skater's or a
 board's RGBA texture is matched to the game's stored one (`cas_originals.cpp`: the player, the pros, called and online skaters), on the
 threads that load them. So a built skater's file never changes with the packs, and its pictures stay block-compressed in video memory. A
-texture the game paints on, tints or lays together matches nothing there and stays as it is, and so do Skate 1's, Skate 2's and custom
-items and Edit Skater's preview while its menu is open. (First tried in the skater's builder, as RGBA: the 17 pros of University alone took
-1.1 GB of video memory and 5 s of loading.) The packs are opened once, at the start of `deck_viewer_main`. With no pack nothing is hashed.
+texture the game paints on, tints or lays together matches nothing there and stays as it is, and so do custom items and Edit Skater's
+preview while its menu is open. (First tried in the skater's builder, as RGBA: the 17 pros of University alone took
+1.1 GB of video memory and 5 s of loading.) Skate 1's and Skate 2's items have a second kind of key: see "Skate 1 and Skate 2".
+The packs are opened once, at the start of `deck_viewer_main`. With no pack nothing is hashed.
 The launcher (`launcher/backend/hd_textures.py`) keeps the enabled packs in `gamedata\hd_textures`, as hard links
 where the drive allows (a pack is gigabytes), and allows 16 GiB for such a package instead of 512 MiB / 1 GiB.
 
@@ -125,6 +127,57 @@ A scripted 40 s ride (`research/demo/clip_ride.txt`), twice each by turns: Unive
 without, 545 and 563 with: about 2 to 3 %. The longest stalls are the same with and without (they are in the game's own ticks, `host_ms`). The four nearest
 100 m cells load in the background in up to 0.3 s in place of 0.05 s; the small resident copies are on the screen until then. (One University
 ride with the pack is not counted: 278 fps while four other processes of this work used the disk and the processor.)
+
+## Skate 1 and Skate 2 (2026-12-25)
+
+User: "start on skate 1 and skate 2 make a separate sce files". Two more packs, `assets/mods/hd_textures_skate1` and `_skate2`, each opened by
+that game's own files alone. A pack holds the city (4x) and the clothes, boards and heads the skater can wear from that game (2x).
+
+**The cities** needed no new lock: San Van, New San Van and Skate 2's DLC worlds load their textures through the same code as Skate 3's maps, so
+`hd::best` finds them. Only Skate 1's sky went round it (`load_skate1_sky`, now fixed). The builder reads both games' disc images directly
+(`mount_container`), and Skate 1's loose world files.
+
+**The clothes** are not worn as the game stores them: the builder of the skater's file lays them out anew (Skate 1 keeps a cloth's gloss in a
+second texture; it goes into the colour's alpha), and `cas_originals.cpp` keeps no original for another game's item. So their key is of the
+picture the game made: `hd::picture_key(width, height, rgba)`, the same hash over a one-level b8g8r8a8 texture. Where no stored original
+was found, `run_jobs` asks `hd::best_picture`. The tool's `worn` command makes the same pictures with the game's own code
+(`skate1_cloth_gloss` is shared by both), so tool and game cannot drift apart unseen: a changed rule changes the key and the pack finds nothing.
+
+    skate3_hd_textures list <work> Skate_1.iso
+    python tools/hd_textures/upscale.py select <work>/textures.tsv ids.txt --without createacharacter marquee livingworld DIST_Proxy
+    skate3_hd_textures dump <city in> ids.txt Skate_1.iso
+    skate3_hd_textures worn <worn in> <Skate 3's createacharacter.big> Skate_1.iso
+    python tools/hd_textures/upscale.py run <city in> <city out> --model X      (and <worn in> <worn out> --scale 2)
+    skate3_hd_textures pack city.s3hd <city out> Skate_1.iso
+    skate3_hd_textures pack worn.s3hd <worn out> <worn in>
+    python tools/hd_textures/upscale.py sce "HD Textures Skate 1.sce" 1.0.0 city.s3hd worn.s3hd --mod hd_textures_skate1
+
+Skate 2 the same way (`--without createacharacter marquee livingworld worldproxy worldmisc`, its DLC folder beside the disc image).
+
+**The cities, checked (2026-12-25).** Every enlarged picture was compared with its original (difference shrunk back to the original's size,
+median: 1.8 of 255 per texel, 0.9 over a wider area) and the oddest looked at by eye. Left out as too soft: 7 of Skate 1, 8 of Skate 2 (`SOFT` in
+upscale.py). Packed: San Van 1,127 pictures, 968 MB; New San Van and the DLC worlds 2,203 pictures, 2,127 MB.
+
+Hidden runs, 2560x1440, no frame cap, the user's config and skater, a 42 s ride (two without / two with the pack):
+
+| map | fps (median) | video memory | first frame |
+|---|---|---|---|
+| New San Van | 615, 607 / 607, 594 | 2.1 / 2.4 GB | 17.3, 17.5 / 19.4, 18.6 s |
+| San Van | 736, 746 / 737, 664 | 1.8 / 2.7 GB | 21.8, 17.0 / 21.1, 20.5 s |
+
+The 664 ride was a one-off: repeated two days later the same ride ran at 815 and 821 fps with the pack and 830 without. No "card is full"
+line in any run. The DLC worlds, standing at the start: School 854 fps and 1.0 GB without, 860 fps and 1.25 GB with; Community Center, Parkade,
+Fantasy Plaza and Maloof Money Cup 838 to 1001 fps and 1.0 to 1.3 GB with it (not measured without), all right by eye.
+The gain on their ground is small, most of its detail is in the bump texture, which the packs leave alone.
+
+**The clothes.** Skate 2 (2026-12-27): 1,899 pictures, 2,019 MB. All compared as the cities (median 1.4 of 255 per texel, 1.3 over a wider area).
+Averages did not show the model's worst fault here, light flakes and smears on soft folds of plain cloth, so a second check looked for places
+where the enlarged picture is brighter or darker than anything within two texels while the game's own is nearly flat: the 48 with most of it
+were looked at by eye, 6 are left out (in `SOFT` too; `run` skips those). The rest of the folds came out sharper than the game's.
+The package: 4.1 GB, installed, on and off through the launcher's own code. Skate 1's clothes: 596 of 2,974 enlarged, no package yet.
+
+Left out: hair of Skate 1 (its strands are laid out in the game), the marquee decks, tinted or painted items, Skate It, and 454 Skate 1 textures
+whose material does not say what they are.
 
 ## Checks
 

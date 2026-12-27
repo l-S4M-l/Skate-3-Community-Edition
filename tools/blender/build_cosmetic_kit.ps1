@@ -34,6 +34,10 @@ try {
     New-Item -ItemType Directory -Force "$addon\data" | Out-Null
     & $Blender -b --factory-startup --python "$addon\build_skaters.py" -- "$work\female" "$work\male" "$addon\data\skaters.blend" | Out-Host
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$addon\data\skaters.blend")) { throw "Blender could not make data/skaters.blend" }
+    # the same male, still, for the map add-on's Male Skater (for scale) button: make_test_folder.py zips that add-on
+    $mapSkater = "$PSScriptRoot\skate3_map_tools\data\skater.blend"
+    & $Blender -b --factory-startup --python "$PSScriptRoot\build_map_skater.py" -- "$addon\data\skaters.blend" $mapSkater | Out-Host
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $mapSkater)) { throw "Blender could not make the map add-on's data/skater.blend" }
     # the zip: the add-on folder as skate3_cosmetic_tools/ (no caches)
     $stage = "$work\zip\skate3_cosmetic_tools"
     New-Item -ItemType Directory -Force $stage | Out-Null

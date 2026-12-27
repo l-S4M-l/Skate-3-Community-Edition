@@ -339,7 +339,8 @@ std::array<Mat4, 7> board_skin_poses(const assets::SkaterModel::BoardRig&,
 // additive: a glow card (host_family_glare / host_family_godray), drawn ONE / ONE as Skate 2 does (vk_renderer.cpp: after the rest).
 // depth_write: visual_material_flags::blend_depth_write (alpha-tested blends). pulled: a Skate 1 decal (skate1_decal), which
 // map.vert moves toward the camera, 0.8 m at 30 m. reach: the farthest corner from the centre.
-struct BlendTriangle { std::array<std::uint32_t, 3> indices; Vec3 centre; bool additive = false, depth_write = false, pulled = false; float reach = 0.f; };
+struct BlendTriangle { std::array<std::uint32_t, 3> indices; Vec3 centre; bool additive = false, depth_write = false, pulled = false; float reach = 0.f;
+                       bool light_card = false; }; // ==== Classic Look ==== Skate 1's flares and light cones (host_family_light_card)
 std::vector<BlendTriangle> build_blend_triangles(const VisualMapData&);
 // The sorted list's parts in order, each as the index count up to its end: the pulled decals; behind or around the skater the depth
 // writers, then the plain blends; wholly nearer than the skater the depth writers, then the plain blends; the additive ones are the rest.

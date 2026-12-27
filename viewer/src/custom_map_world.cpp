@@ -751,6 +751,8 @@ std::vector<fs::path> find_custom_maps(const fs::path& dir) {
     };
     scan(dir);
     for (const auto& folder : skaterxl_map_folders()) scan(folder);
+    for (const auto& map : opened_custom_maps())
+        if (std::none_of(out.begin(), out.end(), [&](const fs::path& p) { return io::equivalent(p, map, ec); })) add(map);
     // one file reached twice (a linked folder inside another linked folder, or the maps folder linked too): listed once
     std::set<std::string> seen;
     out.erase(std::remove_if(out.begin(), out.end(), [&](const fs::path& p) { return !seen.insert(lower(p.lexically_normal().string())).second; }),

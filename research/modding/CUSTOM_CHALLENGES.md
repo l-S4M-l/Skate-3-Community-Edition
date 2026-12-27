@@ -20,8 +20,17 @@ custom 1-Ups ("sessions") on Joey Brezinski's 1-Up in Party Play: when that 1-Up
 
 Positions are the worlds' own: the Round Loader's John Cardiel round 1 (162.084, 21.205, 263.997) is where CE's Party Play puts the
 retail round (162.09, 21.07, 264.01). The heading is atan2(forward.x, forward.z) of that row (-64.8 degrees there, the retail locator's
-deck heading -62.3: the row's pitch). Some copied rows are the locator's up row or zero (the trainer wrote what it had): those keep
-whatever heading the row gives, as the game did (zero = 0 degrees); a few are garbage (1.2e26), and take the start's heading.
+deck heading -62.3: the row's pitch). The menu writes nothing that turns the player: the game does it as he lands. TeleportPlayerNow
+82DB8998 takes the row without its y and faces along it when it is longer than 0.001 (flt_82063A48), else along +Z (0 degrees). So:
+
+- 36 of the Skate 3 sessions hold the locator's up row (the trainer wrote what it had): the way it leans is the heading.
+- Community, Elementary, Fantasy (the Fantasy Factory's roof) and Parkade hold (-3.26e-7, -8.74e-8, 0), start and waiting spot: 0
+  degrees. The import took the angle of that rest until pack 1.2.1 and had them at -90, a quarter turn left of their spot (user,
+  2026-12-27: "alot of smokey maps spawn you facing the wrong direction").
+- One waiting row is garbage (Hallway, 1.2e26): it takes the start's heading.
+
+All 97 starts were drawn from the worlds' files that day and looked at, each with its heading: they look down their spot. Hard to tell
+by a picture, left as the game's rule has them: Drainage Ditch (1.5), GET FUCKED!!! (-150), Old Pool (91.7), The Mini-Ditch (21).
 
 `tools/comp_sessions/import_comp_menu.py` reads Program.cs (the cases) and Values.cs (the menu's lists and order) and writes
 `assets/mods/smokeys-challenges/mod/challenges.json`. Worlds: the district (Skate 2's map and DLC worlds by stream), else the locator's
@@ -173,6 +182,15 @@ pressing escape do the same thing ... allow you to pack your challenges into a S
   least 4 UI units, so a grab near the centre does not jump); the bottom stays. Hover
   order: ball, square, arrow. The gizmo's lines are three lines side by side across the screen, .6 UI units apart (render's debug
   lines are 1 px; about 3 px at 1080 / 1440 p).
+- **The boundary's striped walls** (2026-12-27, user: "make the challenge makers bounding box render the like a hatched wall like striped
+  that gets properly depthed so you know where the bounds is sitting yk"): ChallengeEditor::boundary: the box's edges (they were drawn over
+  everything while it is picked) and its four walls, a faint fill with diagonal stripes (hatch_wall), all hidden behind the world, so the
+  ground and the ledges cut them where the bounds sit. The stripes are triangles (LampEditorPanel::walls) that main.cpp adds to the
+  decoration cards (DebugViewer::set_decoration_cards: see-through, depth-tested, no depth write): no shader or pipeline of their own.
+  Pitch: sqrt(the way round the box) / 4, rounded to a whole number of stripes, so they run on over the corners: 2 m on a 16 m box, 4 m
+  on 64 m, 10 m on 400 m (the size of most of the user's own). Picked: stripes .2, fill .03 (.45 / .1 hid the world behind a small box: the
+  scene is HDR, so a see-through colour comes out strong), else .6 of that; round the start while it is not placed:
+  .35; the white ghost before a click has them too. The gizmo stays over everything. Only the editor draws them, not a played game.
 - **Time Limit typed** (2026-12-20, user: "have it so i can type the in there alongside the arrows"): the box between < > takes
   digits and ":" ("90" or "1:30"; nothing typed keeps the time, 0 = the game's own, at most an hour); Enter or a click elsewhere takes
   it, Esc drops it. < > go to the listed time under / over the current one, so a typed time steps on from where it is.

@@ -68,6 +68,41 @@ constexpr float text_gutter = 2.f;
 float em_pixels(const AptBitmapFont& f) { return f.size > 0.f ? (f.weight >= 700.f ? (f.size - 1.f) : f.size) * 96.f / 72.f : std::max(1.f, f.line_height); }
 float glyph_advance(const AptBitmapFont&, const AptGlyph& g) { return g.advance; }
 
+// What was drawn from `first_vertex` / `first_batch` on, cut to a box (x0, y0, x1, y1, in clip space).
+void cut_ui(std::vector<render::UiVertex>& vertices, std::vector<render::UiBatch>& batches, std::size_t first_vertex, std::size_t first_batch,
+            const std::array<float, 4>& box) {
+    const std::vector<render::UiVertex> drawn(vertices.begin() + static_cast<std::ptrdiff_t>(first_vertex), vertices.end());
+    vertices.resize(first_vertex);
+    const auto mix = [](const render::UiVertex& a, const render::UiVertex& b, float t) {
+        render::UiVertex v = a;
+        for (std::size_t k = 0; k < 2; ++k) v.position[k] += (b.position[k] - a.position[k]) * t, v.uv[k] += (b.uv[k] - a.uv[k]) * t;
+        for (std::size_t k = 0; k < 4; ++k) v.colour[k] += (b.colour[k] - a.colour[k]) * t;
+        return v;
+    };
+    for (std::size_t b = first_batch; b < batches.size(); ++b) {
+        auto& batch = batches[b];
+        const std::size_t from = batch.first_vertex - first_vertex, count = batch.vertex_count;
+        batch.first_vertex = static_cast<std::uint32_t>(vertices.size());
+        for (std::size_t i = from; i + 2 < from + count; i += 3) {
+            std::vector<render::UiVertex> polygon(drawn.begin() + static_cast<std::ptrdiff_t>(i), drawn.begin() + static_cast<std::ptrdiff_t>(i) + 3);
+            for (std::size_t side = 0; side < 4 && !polygon.empty(); ++side) {
+                const auto inside = [&](const render::UiVertex& v) { return side < 2 ? v.position[side] - box[side] : box[side] - v.position[side - 2]; };
+                std::vector<render::UiVertex> kept;
+                for (std::size_t k = 0; k < polygon.size(); ++k) {
+                    const auto &p = polygon[k], &q = polygon[(k + 1) % polygon.size()];
+                    const float dp = inside(p), dq = inside(q);
+                    if (dp >= 0.f) kept.push_back(p);
+                    if ((dp >= 0.f) != (dq >= 0.f)) kept.push_back(mix(p, q, dp / (dp - dq)));
+                }
+                polygon = std::move(kept);
+            }
+            for (std::size_t k = 2; k < polygon.size(); ++k) vertices.insert(vertices.end(), {polygon[0], polygon[k - 1], polygon[k]});
+        }
+        batch.vertex_count = static_cast<std::uint32_t>(vertices.size()) - batch.first_vertex;
+    }
+    std::erase_if(batches, [](const render::UiBatch& batch) { return batch.vertex_count == 0; });
+}
+
 } // namespace
 
 AptButtonText format_apt_button_text(std::u16string_view source) {
@@ -700,7 +735,7 @@ std::unique_ptr<AptInstance> AptPlayer::create(AptInstance* parent, const AptMov
         const auto& initial = c->text.initial_text;
         inst->set_field_text(initial, widen(initial), "initial");
     }
-    if (p.clip_depth > 0) warn("clip-depth masks are not implemented (" + m->asset->source + ")");
+    if (p.clip_depth > 0 && !m->asset->source.starts_with("[Skate 1]")) warn("clip-depth masks are not implemented (" + m->asset->source + ")");
     enter(*inst, 0, true);
     script_->on_created(*inst, p);
     return inst;
@@ -1328,8 +1363,10 @@ void AptPlayer::emit(const AptInstance& inst, const AptMatrix& parent_matrix, co
         const float height=inst.font_size_?*inst.font_size_:field.height;
         const float scale=font->native_layout?height*font->native_layout->scale_x:height/em_pixels(font->metrics);
         const float scale_y=font->native_layout?height*font->native_layout->scale_y:scale;
-        const float offset_x=font->native_layout?font->native_layout->offset_x*scale:0.f;
-        const float offset_y=font->native_layout?font->native_layout->offset_y*scale_y:0.f;
+        // ==== Classic Look ==== Skate 1's text (0x8242F41C .. 0x8242F578): from the field's own corner, its first baseline the text's height below
+        const bool skate1_text=font->native_layout&&font->native_layout->skate1;
+        const float offset_x=skate1_text?font->native_layout->offset_x-text_gutter:font->native_layout?font->native_layout->offset_x*scale:0.f;
+        const float offset_y=skate1_text?font->native_layout->offset_y-text_gutter:font->native_layout?font->native_layout->offset_y*scale_y:0.f;
         const std::uint32_t argb = inst.text_colour_ ? (0xff000000u | *inst.text_colour_) : field.colour;
         const float rgba[4] = {shadow_pass?0.f:channel(argb, 16), shadow_pass?0.f:channel(argb, 8), shadow_pass?0.f:channel(argb, 0), channel(argb, 24)};
         if (g_draw_trace) {
@@ -1498,9 +1535,27 @@ void AptPlayer::emit(const AptInstance& inst, const AptMatrix& parent_matrix, co
                             inst.movie_->asset->source.ends_with("trickdisplay2.apt");
     if (multiplier) layer = PaletteLayer::accent;
     if (inst.movie_->export_name(inst.character_id_) == "glow") layer = PaletteLayer::glow_effect;
+    // ==== Classic Look ==== clip-depth masks, for Skate 1's movies alone (its film strip fills up behind one; at rest the mask has no width).
+    // shortcut: a mask cuts by its box, turn to its shape when a movie has one that is no rectangle.
+    const bool masks = inst.movie_->asset->source.starts_with("[Skate 1]");
+    const AptInstance* mask = nullptr;
+    std::array<float, 4> window{};
     for (const auto& [depth, child] : inst.children_) {
         const bool multiplier_halo = multiplier && (child->name_ == "mBlueGlow" || child->name_ == "mGlow");
+        if (masks && child->clip_depth_ > 0) {
+            mask = child.get();
+            const auto b = child->local_bounds();
+            const AptMatrix to = concatenate(m, child->matrix_);
+            window = {1e9f, 1e9f, -1e9f, -1e9f};
+            if (!b.empty)
+                for (const auto& [x, y] : std::array<std::pair<float, float>, 4>{{{b.x0, b.y0}, {b.x1, b.y0}, {b.x0, b.y1}, {b.x1, b.y1}}}) {
+                    const float px = (2.f * (to.a * x + to.c * y + to.tx) / stage_w - 1.f) * x_scale, py = 2.f * (to.b * x + to.d * y + to.ty) / stage_h - 1.f;
+                    window = {std::min(window[0], px), std::min(window[1], py), std::max(window[2], px), std::max(window[3], py)};
+                }
+        }
+        const auto first_vertex = vertices.size(), first_batch = batches.size();
         emit(*child, m, colour, vertices, batches, palette, multiplier_halo ? PaletteLayer::glow_effect : layer);
+        if (mask && depth > mask->depth_ && depth <= mask->clip_depth_) cut_ui(vertices, batches, first_vertex, first_batch, window);
     }
 }
 

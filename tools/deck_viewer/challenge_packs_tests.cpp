@@ -4,6 +4,7 @@
 // Usage: skate3_challenge_packs_tests [assets/mods/smokeys-challenges]   (exit 0 when every check holds; prints "ALL PASSED")
 #include "challenge_packs.hpp"
 #include "challenge_maker.hpp"
+#include "../../modding/src/challenge_editor.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -200,6 +201,27 @@ int main(int argc, char** argv) {
               "Smokey's Challenges: 97 Session Spots, each with its turn time, scored anywhere, nothing left out");
         check(s2 == 53 && gone == 0, "53 of them in Skate 2's worlds (San Vanelona and its DLC packs); no Round Loader round, no Skate It map, no "
                                      "Skate 2 Official spot, no \"1-Up\" title");
+    }
+    { // ---- the Challenge Editor's striped walls ----
+        bool inside = true, half = true;
+        for (const auto& [width, height, pitch, shift] : {std::array<float, 4>{16.f, 12.f, 2.f, 0.f}, {1.f, 9.f, 2.f, 1.3f}, {30.f, 1.f, 1.5f, 61.f}, {3.f, 3.f, 12.f, 5.f}}) {
+            float area = 0.f, wanted = 0.f;
+            skate3::modding::hatch_wall(width, height, pitch, shift, [&](const auto& p) {
+                float twice = 0.f;
+                for (std::size_t i = 0; i < p.size(); ++i) {
+                    const auto& q = p[(i + 1) % p.size()];
+                    twice += p[i][0] * q[1] - q[0] * p[i][1];
+                    inside = inside && p[i][0] > -1e-4f && p[i][0] < width + 1e-4f && p[i][1] > -1e-4f && p[i][1] < height + 1e-4f;
+                }
+                area += twice * .5f;
+            });
+            constexpr int kSteps = 400; // the same wall point by point: striped where (along + up + shift) is in the first half of a pitch
+            for (int x = 0; x < kSteps; ++x)
+                for (int y = 0; y < kSteps; ++y)
+                    if (std::fmod((x + .5f) * width / kSteps + (y + .5f) * height / kSteps + shift, pitch) < pitch * .5f) wanted += width * height / (kSteps * kSteps);
+            half = half && std::fabs(area - wanted) < .01f * width * height;
+        }
+        check(inside && half, "the scoring boundary's stripes stay on their wall and cover what they should, wherever the pattern starts");
     }
     std::printf(failures ? "%d FAILED\n" : "ALL PASSED\n", failures);
     return failures ? 1 : 0;

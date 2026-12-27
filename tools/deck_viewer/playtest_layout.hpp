@@ -673,6 +673,16 @@ inline std::vector<std::string> arguments(const Layout& l, int argc, char** argv
     return args;
 }
 
+// `--map MAP` (the Blender add-on's Play in Game): the map this start opens, all else as a plain start. Only the start's: it becomes
+// the map argument (args[2]), which the first travel replaces.
+inline void take_start_map(std::vector<std::string>& args) {
+    for (std::size_t i = 3; i + 1 < args.size();) {
+        if (args[i] != "--map") { ++i; continue; }
+        args[2] = args[i + 1];
+        args.erase(args.begin() + static_cast<std::ptrdiff_t>(i), args.begin() + static_cast<std::ptrdiff_t>(i + 2));
+    }
+}
+
 // stdout / stderr -> gamedata\last_run.log (overwritten each run), unless the caller already redirected them.
 inline void redirect_output(const Layout& l) {
 #ifdef _WIN32

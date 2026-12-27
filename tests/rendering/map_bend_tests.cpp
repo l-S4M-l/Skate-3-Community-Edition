@@ -1,5 +1,6 @@
 // ==== map bend ==== render/map_bend.hpp (research/MAP_BEND.md): where a world point is drawn, the boxes the cull tests, the split map.
 #include "skate3/render/map_bend.hpp"
+#include "../../tools/deck_viewer/map_bend_play.hpp"
 
 #include <bit>
 #include <cstdio>
@@ -24,6 +25,19 @@ MapBendSettings settings(int shape, float amount, float direction = 0.f, float s
 } // namespace
 
 int main() {
+    { // while playing: nothing while off; what a video is told is what is picked, and it draws what play settles on
+        viewer::map_bend_play::State play, video;
+        check(!play.frame(false, true, {}, .016f).on(), "off is off");
+        play.pick("shape", 2), play.pick("amount", 7), play.pick("direction", 3), play.pick("size", 1);
+        const auto told = viewer::map_bend_play::State::from_text(viewer::map_bend_play::State::text(play.picked()));
+        check(told && *told == play.picked() && told->amount < 0.f, "a video is told what is picked");
+        check(!viewer::map_bend_play::State::from_text("roll 1"), "not a bend");
+        const Vec3 here{10.f, 5.f, -3.f};
+        MapBend live;
+        for (int i = 0; i < 600; ++i) live = play.frame(true, true, here, 1.f / 60.f);
+        const auto drawn = video.rendered(*told, here, 1.f / 60.f);
+        check(live.live && !drawn.live && std::abs(live.curve - drawn.curve) < 1e-6f && distance(live.centre, drawn.centre) < 1e-3f, "the same bend");
+    }
     const Vec3 centre{100.f, 20.f, -50.f};
     std::mt19937 random(7);
     std::uniform_real_distribution<float> any(-1.f, 1.f);

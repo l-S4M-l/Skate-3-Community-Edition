@@ -87,6 +87,9 @@ int main() {
             write_bytes(on, "spectate_notice = on\n");
             const auto r = pc::load(on);
             require(r.spectate_notice && *r.spectate_notice, "spectate_notice = on reads");
+            require(!r.online_custom_textures, "online_custom_textures: not set unless the file says so");
+            pc::save_setting(on, "online_custom_textures", "off", "Custom textures online"); // ==== custom textures ====
+            require(pc::load(on).online_custom_textures == false, "online_custom_textures = off is kept");
         }
         // ==== road camera ==== off in the default file; on reads; a bad value is ignored; an older file without the key leaves it
         // unset (main.cpp: off)
@@ -329,8 +332,8 @@ int main() {
         config = pc::load(fresh);
         require(config.mods.size() == pc::mod_keys.size(), "default file names every built-in mod");
         for (const auto& [key, on] : config.mods)
-            require(on == (key != "media_controls" && key != "realistic_mod"),
-                    "default file has every mod on but Media Controls and the Realistic Mod (off by default)");
+            require(on == (key != "media_controls" && key != "realistic_mod" && key != "classic_look"),
+                    "default file has every mod on but Classic Look, Media Controls and the Realistic Mod (off by default)");
         { // ==== mods list ==== the retired mods' switches (and their comments) leave a player's file; the rest stays as it was
             const auto old_file = dir / "retired.ini";
             write_bytes(old_file, "max_fps = 60\r\n[mods]\r\n# HUD Colours: recolour.\r\nhud_colours = on\r\n# Regular Board Catch: in regular\r\n"

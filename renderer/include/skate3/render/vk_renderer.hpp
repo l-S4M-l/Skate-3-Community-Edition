@@ -10,6 +10,8 @@
 #include "skate3/render/visual_map.hpp"
 #include "skate3/render/ui.hpp"
 #include "skate3/render/vulkan_mode.hpp"
+#include "skate3/assets/skate1_postfx.hpp" // ==== Classic Look ====
+#include "skate3/assets/skate2_postfx.hpp"
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -325,6 +327,15 @@ struct FrameParams {
         float warp[4]{0.f, 1.f, 0.f, 0.f}; // f_Fisheye_Warp (x * rr^2 + y, z the vignette radius scale)
         float tint[4]{0.f, 1.f, 0.f, 0.f}; // f_bTint (y: the vignette's weight)
     } lens;
+    // ==== Classic Look ==== (assets/classic_look.hpp) Skate 1's or Skate 2's own screen effects in place of the bloom chain. At most one is
+    // set; both empty: the frame is drawn as without the mod. The renderer makes the passes' constants from these (it knows the size it
+    // draws at). Skate 2's lens is `lens`, as its program is; Skate 1's is in its own last pass.
+    struct ClassicEffects {
+        std::shared_ptr<const assets::Skate2PostFx> skate2;
+        assets::Skate2Bloom skate2_bloom; // Skate2BloomBlend at the camera
+        std::shared_ptr<const assets::Skate1PostFx> skate1;
+        assets::Skate1PostFrame skate1_frame; // the renderer fills in the size and both cameras; `still` is the host's
+    } classic;
     // ==== replay studio ==== (HOST) the reworked Replay Editor's look (replay_fx.frag): drawn after the lens pass, before screen_blur and
     // `ui`. A LUT / overlay picture shows only once set_replay_fx_textures has one (strength / opacity 0 otherwise).
     struct ReplayFx {
@@ -556,8 +567,9 @@ public:
     bool draw_frame(const FrameParams&, Capture* capture = nullptr);
     bool map_bend_ready() const; // ==== map bend ==== a live bend (MapBend::live) shows on this map
     // ==== skate 2 exposure ==== the newest scene meter picture (FrameParams::scene_meter: 32 x 16 RGBA8, rows top-down, a few
-    // frames old) into `texels`; returns its serial (0: none yet).
-    std::uint64_t scene_meter(std::array<std::uint8_t, 2048>& texels);
+    // frames old) into `texels`; returns its serial (0: none yet). ==== Classic Look ==== `brightness`: every channel is the brightness an old
+    // game's own bright pass wrote for its meter, not the scene's colours.
+    std::uint64_t scene_meter(std::array<std::uint8_t, 2048>& texels, bool& brightness);
     // ==== skater photo ==== Draws the frame's scene into the renderer's own off-screen target of `size` (colour + depth, the
     // scene's MSAA) and reads it back into `capture` (RGBA8, `size`). Nothing is acquired from, drawn into or presented to the
     // swapchain: the window keeps its last presented frame. No bloom, FE blur, park post effects or UI (TU3 renders the

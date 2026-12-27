@@ -49,6 +49,18 @@ inline constexpr std::array<ChallengeKind, 6> kChallengeKinds{{{"1up", "1 Up", f
                                                               {"manual_spot", "Many (Manual Map)", true}, {"spot_battle", "Revert Map", true},
                                                               {"skate", "S.K.A.T.E.", true}, {"hall_of_meat", "Hall of Meat", true}}};
 inline constexpr std::array<int, 16> kChallengeTimes{0, 10, 15, 20, 25, 30, 40, 45, 60, 75, 90, 120, 180, 240, 300, 600}; // seconds, 0: the game's own
+// Diagonal stripes on a wall `width` along by `height` up, half of every `pitch` metres (`shift`: where the pattern starts along it), each
+// cut to the wall: emit gets a convex polygon of six {along, up} points (fewer corners: the same point twice).
+template <class Emit> void hatch_wall(float width, float height, float pitch, float shift, Emit&& emit) {
+    const float end = width + height;
+    for (float s = -std::fmod(shift, pitch); s < end; s += pitch) { // the stripe: s <= along + up <= s + pitch / 2
+        const float a = std::max(s, 0.f), b = std::min(s + pitch * .5f, end);
+        if (b <= a) continue;
+        const auto low = [&](float v) { const float x = std::min(v, width); return std::array<float, 2>{x, v - x}; };
+        const auto high = [&](float v) { const float y = std::min(v, height); return std::array<float, 2>{v - y, y}; };
+        emit(std::array<std::array<float, 2>, 6>{low(a), low(std::clamp(width, a, b)), low(b), high(b), high(std::clamp(height, a, b)), high(a)});
+    }
+}
 inline std::string challenge_time_text(int seconds) { return seconds ? std::to_string(seconds) + " s" : std::string("The game's own"); }
 
 class ChallengeEditor {
@@ -169,6 +181,7 @@ public:
         ui_.clear();
         labels_.clear();
         lines_.clear();
+        walls_.clear();
         panels_.clear();
         const auto view = view_of(host);
         if (!view) return r;
@@ -222,6 +235,7 @@ public:
         const Vec3 f = forward();
         out.camera = std::array<float, 6>{pos_.x, pos_.y, pos_.z, f.x, f.y, f.z};
         out.lines = std::move(lines_);
+        out.walls = std::move(walls_);
         out.shapes = std::move(labels_); // the world's labels under the panels
         out.shapes.insert(out.shapes.end(), ui_.begin(), ui_.end());
         assets::set_lamp_editor_panel(std::move(out));
@@ -275,6 +289,7 @@ private:
     bool click_ = false, reset_clicked_ = false; // click_: the left button went down and nothing has taken it yet
     std::vector<Shape> ui_, labels_;
     std::vector<assets::LampEditorPanel::Line> lines_;
+    std::vector<render::RibbonVertex> walls_;
     std::vector<Rect> panels_;
     // kept
     Vec3 pos_{};
@@ -695,16 +710,16 @@ private:
             const auto& s = item(c, i);
             if (!item_shown(c, i) || !s) continue;
             const bool top = i == selected_;
-            if (i == 5) box(*s, c.area_half, kYellow, top);
+            if (i == 5) boundary(*s, c.area_half, kYellow, top ? 1.f : .6f, top ? &v : nullptr);
             else marker(*s, i == 0 ? kGreen : kBlue, top);
             world_label(v, at(*s) + Vec3{0.f, i == 5 ? c.area_half[1] + .4f : 2.4f, 0.f}, i == 0 ? "Start" : i == 5 ? "Boundary" : std::to_string(i), top);
         }
-        if (kind_of(c).boundary && !c.spot && c.start && !c.anywhere) box(*c.start, c.area_half, kDim, false);
+        if (kind_of(c).boundary && !c.spot && c.start && !c.anywhere) boundary(*c.start, c.area_half, kDim, .35f);
         // the picked one not placed yet: a white ghost where a click puts it
         if (picked && !*picked && !over_ui && camera_drag_ < 0)
             if (const auto p = mouse_point(v, host)) {
                 Spot g{p->x, p->y, p->z, yaw_ * 57.29578f};
-                if (selected_ == 5) { g[1] += c.area_half[1] - 1.f; box(g, c.area_half, kWhite, true); }
+                if (selected_ == 5) { g[1] += c.area_half[1] - 1.f; boundary(g, c.area_half, kWhite, 1.f, &v); }
                 else marker(g, kWhite, true);
             }
         if (picked && *picked) gizmo(v, c, **picked, drag_ ? drag_->handle : hovered);
@@ -788,6 +803,34 @@ private:
             for (const int bit : {1, 2, 4})
                 if (!(i & bit)) line(corner(i), corner(i | bit), colour, top, wide);
         if (half[0] > .5f) arrow(c, c + heading_axis(s[3], 2) * std::max(1.5f, half[2]), colour, top, wide);
+    }
+    // The scoring boundary: its edges and striped walls, both hidden behind the world, so the ground and the ledges cut them where the bounds
+    // sit (user, 2026-12-27: "render the like a hatched wall like striped that gets properly depthed so you know where the bounds is sitting")
+    void boundary(const Spot& s, const std::array<float, 3>& half, std::uint32_t colour, float strength, const View* wide = nullptr) {
+        box(s, half, colour, false, wide);
+        const Vec3 r = heading_axis(s[3], 0) * half[0], f = heading_axis(s[3], 2) * half[2], base = at(s) - Vec3{0.f, half[1], 0.f};
+        const std::array<Vec3, 4> corner{base - r - f, base + r - f, base + r + f, base - r + f};
+        // a stripe every 2 m on a 16 m box, 4 m on a 64 m one, 10 m on a 400 m one; a whole number round the box: they run on over every corner
+        const float girth = 4.f * (half[0] + half[2]), pitch = girth / std::round(4.f * std::sqrt(girth));
+        float along = 0.f;
+        for (std::size_t k = 0; k < 4; ++k) {
+            const Vec3 side = corner[(k + 1) % 4] - corner[k];
+            const float width = render::length(side), height = half[1] * 2.f;
+            const auto paint = [&](const auto& polygon, float opacity) { // a fan of triangles
+                for (std::size_t i = 2; i < polygon.size(); ++i)
+                    for (const std::size_t j : {std::size_t{0}, i - 1, i}) {
+                        const Vec3 p = corner[k] + side * (polygon[j][0] / width) + Vec3{0.f, polygon[j][1], 0.f};
+                        render::RibbonVertex out{{p.x, p.y, p.z}};
+                        for (int channel = 0; channel < 3; ++channel) out.colour[channel] = static_cast<float>(colour >> (8 * channel) & 0xffu) / 255.f;
+                        out.colour[3] = opacity * strength;
+                        out.texture = 0xFFFFFFFFu; // (plain white)
+                        walls_.push_back(out);
+                    }
+            };
+            paint(std::array<std::array<float, 2>, 4>{{{0.f, 0.f}, {width, 0.f}, {width, height}, {0.f, height}}}, .03f);
+            hatch_wall(width, height, pitch, along, [&](const auto& stripe) { paint(stripe, .2f); });
+            along += width;
+        }
     }
     void world_label(const View& v, Vec3 p, const std::string& words, bool lit) {
         if (const auto pt = project(v, p)) labels_.push_back({{(*pt)[0] - 80.f, (*pt)[1] - 11.f, 160.f, 22.f}, {1.f, 1.f, 1.f, lit ? 1.f : .7f}, words, 17.f, 1});

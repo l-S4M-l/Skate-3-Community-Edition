@@ -1,0 +1,13 @@
+{
+  "id": "hd-textures-skate-2",
+  "name": "HD Textures: Skate 2",
+  "version": "1.0.0",
+  "type": "hd_textures",
+  "author": "Skate 3 Community Edition",
+  "description": "Sharper textures for Skate 2's city, New San Van, and its clothes and boards on your skater. Opened by your own Skate 2 game files; without them the game's own textures are used.",
+  "tags": [
+    "textures",
+    "graphics",
+    "skate 2"
+  ]
+}

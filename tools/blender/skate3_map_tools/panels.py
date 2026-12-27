@@ -245,6 +245,7 @@ class S3_PT_add(_View3DPanel, bpy.types.Panel):
         col.operator("s3.add_out_of_bounds", icon="MESH_CUBE")
         col.operator("s3.add_rail", icon="CURVE_PATH")
         col.operator("s3.add_collision", icon="CUBE")
+        col.operator("s3.add_skater", icon="OUTLINER_OB_ARMATURE")
         self.layout.menu("S3_MT_add_challenge", icon="OUTLINER_OB_EMPTY")
 
 

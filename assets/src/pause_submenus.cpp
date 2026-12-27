@@ -332,8 +332,10 @@ AptValue PlayerListScreen::global(std::string_view name) {
 }
 void PlayerListScreen::on_prepare() {
     rows_ = players ? players() : std::vector<Player>{};
+    own_ = own_row ? own_row() : std::string();
     actions_.clear();
     level_ = selected_ = 0;
+    textures_chosen_ = false;
     refresh_ = 0.0;
     action_.reset();
 }
@@ -346,15 +348,36 @@ void PlayerListScreen::on_open() { // InitList; HideList with nobody to list
 void PlayerListScreen::update(double seconds) {
     RetailScreen::update(seconds);
     if (!ready() || !players) return;
+    if (std::exchange(textures_chosen_, false)) switch_textures();
     refresh_ += seconds;
     if (refresh_ < 0.5) return;
     refresh_ = 0.0;
     auto now = players();
-    if (now == rows_) return;
+    auto own = own_row ? own_row() : std::string();
+    if (now == rows_ && own == own_) return;
     rows_ = std::move(now);
+    own_ = std::move(own);
     if (level_ == 1 || movie_sub_) { level_ = 0; movie_sub_ = false; set_state(2); } // the sub-menu closes (its player may be the one who left)
     selected_ = 0;
     set_state(rows_.empty() ? 3 : 0);
+}
+// ==== custom textures ==== (HOST)
+std::uint64_t PlayerListScreen::textures_of() const { return level_ && static_cast<std::size_t>(selected_) < rows_.size() ? rows_[static_cast<std::size_t>(selected_)].id : 0; }
+int PlayerListScreen::textures_row() const {
+    if (!custom_textures || !set_custom_textures) return -1;
+    if (!level_) return static_cast<int>(rows_.size() + !own_.empty());
+    const auto at = std::find(actions_.begin(), actions_.end(), kTextures);
+    return at == actions_.end() ? -1 : static_cast<int>(at - actions_.begin());
+}
+std::string PlayerListScreen::textures_text() const {
+    return std::string(level_ ? "#Custom Textures: " : "#All Custom Textures: ") + (custom_textures(textures_of()) ? "On" : "Off");
+}
+void PlayerListScreen::switch_textures() {
+    set_custom_textures(textures_of(), !custom_textures(textures_of()));
+    const std::string list = level_ ? "mFriends.mContent.mSubmenu" : "mFriends.mContent.mMenu";
+    const std::array text{AptValue::of(textures_text()), AptValue::of(textures_row())};
+    call_on(list, "SetItemText", text); // the row as it is now, the list left where it stands
+    call_on(list, "Update");
 }
 bool PlayerListScreen::on_input(FeInput in) { // ReceiveInput 8262C408
     if (in == FeInput::back) {
@@ -366,26 +389,37 @@ bool PlayerListScreen::on_input(FeInput in) { // ReceiveInput 8262C408
         return false;
     }
     update_input(key_of(in)); // up / down / A are the movie's (menu_picker)
+    if (const int row = textures_row(); (in == FeInput::left || in == FeInput::right) && row >= 0 &&
+        static_cast<int>(call_on(level_ ? "mFriends.mContent.mSubmenu" : "mFriends.mContent.mMenu", "GetValue").to_number()) == row) {
+        play_sound(in == FeInput::left ? "FE sound 0xB4997B49" : "FE sound 0x1C45EA28");
+        switch_textures();
+    }
     return false;
 }
 std::optional<AptValue> PlayerListScreen::native(std::string_view object, std::string_view method, std::span<const AptValue> args) {
     if (object == "Game") {
         if (method == "GetMenuItems") { // level 0: "#%s" a player; level 1: the action labels (table 0x83027B54 by action code)
             std::vector<AptValue> items;
-            if (level_ == 0) for (const auto& p : rows_) items.push_back(AptValue::of("#" + p.name));
-            else for (const int code : actions_) items.push_back(AptValue::of(std::string(code == 5 ? "ID_ONLINE_HUB_KICK_PLAYER" : code == 20 ? "#Spectate" : code == 21 ? "#Spawn on Player" : "ID_PLAYER_LIST_MAKE_HOST")));
+            if (level_ == 0) {
+                for (const auto& p : rows_) items.push_back(AptValue::of("#" + p.name + (p.afk ? " (AFK)" : "")));
+                if (!own_.empty()) items.push_back(AptValue::of(own_));
+                if (textures_row() >= 0) items.push_back(AptValue::of(textures_text()));
+            } else for (const int code : actions_) items.push_back(AptValue::of(code == kTextures ? textures_text() : std::string(code == 5 ? "ID_ONLINE_HUB_KICK_PLAYER" : code == 20 ? "#Spectate" : code == 21 ? "#Spawn on Player" : "ID_PLAYER_LIST_MAKE_HOST")));
             return array(std::move(items));
         }
         if (method == "OnMenuGetItemEnabled") return AptValue::of(true);
         if (method == "OnMenuHilight") return AptValue{};
         if (method == "OnMenuSelect") { // 8262DB80
             const int index = static_cast<int>(arg_number(args, 1));
+            if (index == textures_row()) { textures_chosen_ = index >= 0; return AptValue{}; }
             if (level_ == 0) {
+                if (!own_.empty() && index == static_cast<int>(rows_.size())) action_ = Action{23, 0, {}}; // ==== AFK ====
                 if (index < 0 || static_cast<std::size_t>(index) >= rows_.size()) return AptValue{};
                 selected_ = index;
                 actions_.clear();
                 if (is_host && is_host()) actions_ = {5, 9}; // 8262C5B8: Kick and Make Host are the host's, on a player who is not the host
                 if (can_spectate && can_spectate(rows_[static_cast<std::size_t>(index)])) actions_.insert(actions_.end(), {20, 21}); // HOST: Spectate and Spawn on Player, anyone's
+                if (textures_row() >= 0) actions_.push_back(kTextures); // (level 0 still: whether there are such rows at all)
                 if (actions_.empty()) return AptValue{};     // HOST: nothing a guest can do to a player here
                 level_ = 1;
                 movie_sub_ = true;
@@ -398,7 +432,7 @@ std::optional<AptValue> PlayerListScreen::native(std::string_view object, std::s
         }
     }
     if (object == "PlayerList") {
-        if (method == "PlayerListGetHeaderArray") return array(std::vector<AptValue>(rows_.size(), AptValue::of(false)));
+        if (method == "PlayerListGetHeaderArray") return array(std::vector<AptValue>(rows_.size() + !own_.empty() + (textures_row() >= 0), AptValue::of(false)));
         if (method == "PlayerListTitle") return AptValue::of(std::string("ID_PLAYER_LIST_PLAYERS_TITLE"));
         if (method == "PlayerListSubMenuTitle") return AptValue::of("#" + (static_cast<std::size_t>(selected_) < rows_.size() ? rows_[static_cast<std::size_t>(selected_)].name : std::string()));
     }

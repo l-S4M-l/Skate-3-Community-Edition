@@ -950,15 +950,17 @@ void test_glow_cards_drawn_last() {
     map.materials.resize(2);
     map.materials[0].retail.emplace().shader = "godray.spotlight";
     map.materials[1].retail.emplace().shader = "environment.transparent";
+    map.materials[1].retail->parameters.push_back({"__skate1_effect", {"glare"}}); // (one of Skate 1's flares)
     map.geometry.vertices.resize(6);
     for (std::uint32_t i = 0; i < 6; ++i) map.geometry.vertices[i].material = i < 3 ? 1u : 2u;
     map.materials[0].alpha_mode = map.materials[1].alpha_mode = 2;
     map.geometry.indices = {0, 1, 2, 3, 4, 5};
     const auto data = build_visual_map(map);
     const auto built = build_blend_triangles(data);
-    std::size_t cards = 0;
-    for (const auto& t : built) cards += t.additive ? 1u : 0u;
+    std::size_t cards = 0, lights = 0;
+    for (const auto& t : built) cards += t.additive ? 1u : 0u, lights += t.light_card && !t.additive ? 1u : 0u;
     require(built.size() == 2 && cards == 1, "A godray card's triangle is marked additive, a transparent wall's is not");
+    require(lights == 1, "Skate 1's flare is marked a light card: its bloom weight is drawn by itself");
 }
 
 // Neon at night: every retail material_incandescent collection (unlit lit signs) keeps its own light (host_emissive); lit

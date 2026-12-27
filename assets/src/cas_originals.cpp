@@ -212,6 +212,17 @@ void run_jobs(std::vector<Job>& jobs, const std::function<std::optional<std::vec
                 }
                 if (found) break;
             }
+            if (!found) // ==== HD textures ==== (Skate 2's / Skate 1's clothes: a picture the pack has a larger copy of)
+                if (auto larger = hd::best_picture(t.width, t.height, t.rgba)) {
+                    std::lock_guard lock(mutex);
+                    ++st.matched;
+                    st.rgba_bytes += t.rgba.size();
+                    st.original_bytes += larger->data.size();
+                    t.original = std::move(larger);
+                    t.rgba.clear();
+                    t.rgba.shrink_to_fit();
+                    found = true;
+                }
             if (!found) {
                 std::lock_guard lock(mutex);
                 st.unmatched.push_back(job.material + " " + job.channel + " " + std::to_string(want[0]) + "x" + std::to_string(want[1]));

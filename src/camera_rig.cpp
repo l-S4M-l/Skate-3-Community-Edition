@@ -230,7 +230,8 @@ ShotDefinition shot_from(const std::string& name, const Col& c) {
     s.distance = c.f("PositionDistance"); s.lens_length = c.f("FramingLensLength");
     s.smoothing = {c.f("SmoothingDirection"), c.f("SmoothingElevation"), c.f("SmoothingYaw"), c.f("SmoothingPitch")};
     s.weights = {c.f("ReferenceWeightHead"), c.f("ReferenceWeightHips"), c.f("ReferenceWeightGrind"), c.f("ReferenceWeightCOM"), c.f("ReferenceWeightBoard"),
-                 c.f("ReferenceWeightTrajectory"), c.f("ReferenceWeightAnchor"), c.f("ReferenceWeightFeet"), c.f("ReferenceWeightDampedCOM"), c.f("Hash_D70C95EDC16A7DFC")};
+                 c.f("ReferenceWeightTrajectory"), c.f("ReferenceWeightAnchor"), c.f("ReferenceWeightFeet"), c.f("ReferenceWeightDampedCOM"),
+                 c.fields.count("Hash_D70C95EDC16A7DFC") != 0 ? c.f("Hash_D70C95EDC16A7DFC") : 0.f}; // ==== Classic Look ==== Skate 2's shots have no tenth weight
     s.board_offset = c.f("ReferenceBoardOffset"); s.heading = c.f("PositionHeading") * kDeg; s.elevation = c.f("PositionElevation") * kDeg;
     s.framing = {c.f("FramingRoll") * kDeg, c.f("FramingYaw") * kDeg, c.f("FramingPitch") * kDeg};
     const auto flag = [&](const char* n) { return (c.u(n) & 0xff) != 0; };
@@ -302,11 +303,14 @@ CameraProfile CameraProfile::read(const std::filesystem::path& path) {
         s.shake_dutch_multiplier = sh.f("DutchMultiplier");
     }
     { const Col& dp = need("camera_droppredictor/default"); s.drop_min_test = dp.f("MinTestDistance"); s.drop_total_time = dp.f("TotalTestTime"); s.drop_max_test = dp.f("Hash_FB5A1024D47298A1"); s.drop_max_depth = dp.f("MaxDropDistance");
-        // ==== skate 1 / 2 physics ==== Skate 2's drop predictor (both games' records have these; only Skate 2's code reads them)
-        s.drop_smoothing_curve = dp.graph("Hash_7153C1529BA375E5"); s.drop_incline_curve = dp.graph("Hash_9271D07A0AC6555C"); s.drop_elevation_curve = dp.graph("Hash_4D62A8E5E6C56480");
-        s.drop_tracker_speed = dp.f("Hash_51B83A2638ADB29B"); s.drop_tracker_smoothing = dp.f("Hash_CAFC813DFF5DECEA"); s.drop_tracker_accel = dp.f("Hash_8526F1C69692DDB1");
-        s.drop_min_depth = dp.f("Hash_46F680E161B134FF"); s.drop_min_velocity = dp.f("Hash_095C7E26D400E04F"); s.drop_elevation = dp.f("Hash_16480DE1101D8504"); }
-    s.latch_duration = push.f("Hash_89B7E273C1F0382C"); s.input_duration = pump.f("Hash_89B7E273C1F0382C"); s.shake_grind = need("camera_shake/default").f("Hash_8E71CA2DC19C7250");
+      if (dp.fields.count("Hash_16480DE1101D8504") != 0) s.drop_max_tilt = dp.f("Hash_16480DE1101D8504"); // ==== Classic Look ====
+      if (dp.fields.count("Hash_4D62A8E5E6C56480") != 0) { // (Skate 3's predictor does not read these)
+          s.drop_min_depth = dp.f("Hash_46F680E161B134FF"); s.drop_tilt_curve = dp.graph("Hash_4D62A8E5E6C56480");
+          s.drop_rise_curve = dp.graph("Hash_7153C1529BA375E5"); s.drop_fall_curve = dp.graph("Hash_9271D07A0AC6555C");
+          s.drop_keep_speed = dp.f("Hash_51B83A2638ADB29B"); s.drop_keep_accel = dp.f("Hash_8526F1C69692DDB1"); s.drop_keep_smoothing = dp.f("Hash_CAFC813DFF5DECEA");
+          s.drop_min_velocity = dp.f("Hash_095C7E26D400E04F"); // ==== skate 1 / 2 physics ====
+      } }
+    s.latch_duration = push.f("Hash_89B7E273C1F0382C"); s.input_duration = pump.f("Hash_89B7E273C1F0382C"); s.shake_grind = need("camera_shake/default").f("Hash_8E71CA2DC19C7250"); // ==== skate 1 / 2 physics ====
     const Col& comp = need("camera_compass/default");
     s.compass_lineup_time = comp.f("TimeBeforeAutoLineup"); s.compass_lineup_speed = comp.f("AutoLineupSpeed"); s.compass_min_speed = comp.f("MinDeadzoneSpeed");
     s.compass_max_speed = comp.f("MaxDeadzoneSpeed"); s.compass_max_size = comp.f("MaxDeadzoneSize"); s.compass_smoothing = comp.f("DeadzoneSizeSmoothing");
@@ -432,7 +436,7 @@ struct Rig {
 struct ShotNode { ShotDefinition def; std::vector<ShotNode> children; };
 
 // Terrain drop prediction (82DF84F8/89B0/8BC0/8740): five look-ahead probes along the travel direction find how far the ground falls away and
-// raise the camera elevation by up to 70 degrees so a drop stays in view.
+// raise the camera elevation by up to 70 degrees (CameraSettings::drop_max_tilt) so a drop stays in view.
 struct DropPredictor {
     struct Probe { V start{}, end{}, normal{}; float depth = 0.f; bool valid = false, hit = false; };
     struct Line { V start{}, end{}; float radius = 0.f; };
@@ -444,7 +448,8 @@ struct DropPredictor {
     bool pending = false;
     Line pending_lines[10];
     std::optional<CameraHit> pending_results[10];
-    void reset() { horizontal_velocity = {0, 0, 0}; steepest_normal = {0, 0, 0}; has_normal = false; elevation = 0; distance_offset = 0; target_elevation = 0; spacing = 0; selected = 0; pending = false; }
+    ScalarTracker keep; std::size_t seen = 0; // ==== Classic Look ==== Skate 2's: what a tick leaves of the way, the valid probes of the last one
+    void reset() { keep = {}; seen = 0; horizontal_velocity = {0, 0, 0}; steepest_normal = {0, 0, 0}; has_normal = false; elevation = 0; distance_offset = 0; target_elevation = 0; spacing = 0; selected = 0; pending = false; }
     static V prediction_velocity(bool reset_requested, const V& forward, const V& rig_velocity, float minimum_test_distance) {
         return (reset_requested || minimum_test_distance > length(rig_velocity)) ? scale(forward, minimum_test_distance) : rig_velocity;
     }
@@ -463,7 +468,7 @@ struct DropPredictor {
             }
         }
     }
-    void update(const V& position, const V& velocity, bool enabled, bool offboard, float total_time, float maximum_test, float maximum_depth, const CameraCollisionFn& query) {
+    void update(const V& position, const V& velocity, bool enabled, bool offboard, float total_time, float maximum_test, float maximum_depth, float maximum_tilt, const CameraCollisionFn& query, const CameraSettings* skate2 = nullptr) {
         horizontal_velocity = {velocity[0], 0.f, velocity[2]};
         if (enabled) {
             float span = length(horizontal_velocity) * total_time;
@@ -486,14 +491,33 @@ struct DropPredictor {
             selected = 0;
             for (auto& p : probes) { p.valid = false; p.depth = 0.f; }
         }
-        update_elevation(enabled, offboard);
+        if (skate2) update_elevation_skate2(enabled, *skate2);
+        else update_elevation(enabled, offboard, maximum_tilt);
     }
-    void update_elevation(bool enabled, bool offboard) {
+    // ==== Classic Look ==== Skate 2's (0x823BBEE0): the tilt goes by the drop's depth alone, up to 45 degrees on a curve, and eases there
+    // by at most half a degree a tick: a hundredth of the way while it rises, a tenth while it falls.
+    void update_elevation_skate2(bool enabled, const CameraSettings& S) {
+        std::size_t valid = 0, first = 0;
+        while (valid < 5 && probes[valid].valid) ++valid;
+        const float depth = selected < valid ? probes[selected].depth : 0.f;
+        const bool drop = enabled && depth > S.drop_min_depth;
+        if (drop) while (first < 4 && probes[first].depth <= S.drop_min_depth) ++first;
+        const float share = drop ? (depth - S.drop_min_depth) / (S.drop_max_depth - S.drop_min_depth) : 0.f;
+        target_elevation = S.drop_tilt_curve.evaluate(share) * (S.drop_max_tilt * kDeg);
+        const auto& curve = target_elevation > elevation || !enabled || valid > seen ? S.drop_rise_curve : S.drop_fall_curve;
+        TrackerLimits limits;
+        limits.speed = S.drop_keep_speed; limits.accel_min = limits.accel_max = S.drop_keep_accel; limits.smooth_min = limits.smooth_max = S.drop_keep_smoothing;
+        keep.update(kStep, curve.evaluate(drop ? static_cast<float>(first + 1) / 5.f : 0.f), limits);
+        seen = valid;
+        constexpr float half_degree = 0.00872664619f;
+        elevation += std::clamp((target_elevation - elevation) * (1.f - std::clamp(keep.position, 0.f, 1.f)), -half_degree, half_degree);
+    }
+    void update_elevation(bool enabled, bool offboard, float maximum_tilt) {
         const Probe& probe = probes[selected];
         float angle = 0.f;
         if (probe.valid) angle = atan_ratio(probe.depth, static_cast<float>(selected + 1) * spacing);
         if (angle - kHalfPi >= 0.f) angle = kHalfPi;
-        const float limit = (offboard ? 40.f : 70.f) * kDeg;
+        const float limit = (offboard ? 40.f : maximum_tilt) * kDeg;
         if (angle - limit >= 0.f) angle = limit;
         target_elevation = (enabled && angle >= std::bit_cast<float>(0x3e860a92u)) ? angle : 0.f;
         const float degrees = std::fabs(target_elevation - elevation) * kRad;
@@ -908,11 +932,11 @@ struct DropPredictor {
                 lookahead = (static_cast<float>(first + 1) * step) / (step * 5.f);
             }
         }
-        const float target = (S.drop_elevation * kDeg) * S.drop_elevation_curve.evaluate(drop);
+        const float target = (S.drop_max_tilt * kDeg) * S.drop_tilt_curve.evaluate(drop);
         const bool eases_back = !(target > elevation) && active && count <= previous_valid;
         TrackerLimits limits;
-        limits.speed = S.drop_tracker_speed; limits.accel_min = limits.accel_max = S.drop_tracker_accel; limits.smooth_min = limits.smooth_max = S.drop_tracker_smoothing;
-        smoothing.update(dt, (eases_back ? S.drop_incline_curve : S.drop_smoothing_curve).evaluate(lookahead), limits);
+        limits.speed = S.drop_keep_speed; limits.accel_min = limits.accel_max = S.drop_keep_accel; limits.smooth_min = limits.smooth_max = S.drop_keep_smoothing;
+        smoothing.update(dt, (eases_back ? S.drop_fall_curve : S.drop_rise_curve).evaluate(lookahead), limits);
         previous_valid = count;
         elevation = clampf((target - elevation) * (1.f - clamp_fraction(smoothing.position)), -std::bit_cast<float>(0x3c0efa35u), std::bit_cast<float>(0x3c0efa35u)) + elevation;
     }
@@ -961,12 +985,19 @@ struct CameraRig::Impl {
     std::array<float, 2> last_look{};      // the latest published look stick (describe)
     // graph
     std::string active_state;
+    CameraPick pick; // ==== Classic Look ==== set_style's graph; empty: choose()
+    bool restyled = false;
+    float camera_side = 0.f; // CameraFacts, radians
+    struct { unsigned kind = 7, from = 7; float time = kMaxFloat; AnchorState now, start; } own_anchor; // skate1_anchor
+    bool carry = false; float carried_for = 0.f; V carried{}; // a switch to or from Skate 1's higher anchor: what is left of the way between them
+    bool older() const { return profile.code != CameraCode::skate3; }
     CameraCollisionFn collision;
     CameraCollisionFn positioner_collision; // ==== water ==== the positioner's six lines (TU3: the masked query server); empty = collision
     DropPredictor drop;
     PathEvaluator paths[3];
     ShakeEffect shake[2];
     ShakeSamples shake_samples[2];
+    ShakeSamples style_shake; // ==== Classic Look ==== CameraProfile::shake; empty: the host's
     Breadcrumbs breadcrumbs;
     explicit Impl(CameraProfile p) : profile(std::move(p)), S(profile.settings) {
         rig.heading_p = {}; rig.elevation_p = {}; rig.anchor_p = {};
@@ -982,7 +1013,7 @@ struct CameraRig::Impl {
     Env env(const Subj& s) const { return Env{&state, &s, &rig, subject_forward, heading_multiplier, previous.distance, skate2_graph ? std::optional<float>(subject_speed_skate2()) : std::nullopt}; }
 
     // ---------------- shots
-    void setup(ShotNode& n, const Env& e, std::vector<std::string>& ancestry, int& count) {
+    void setup(ShotNode& n, const Env& e, std::vector<std::string>& ancestry, int& count) const {
         if (n.def.type != 1) return;
         ancestry.push_back(n.def.name);
         for (const auto& name : n.def.children) {
@@ -996,7 +1027,7 @@ struct CameraRig::Impl {
         ancestry.pop_back();
         n.def.blend_value = e.raw_blend_value(n.def.blend_type, n.def.blend_value, 0.f);
     }
-    void node_update(ShotNode& n, float dt, const Env& e) {
+    void node_update(ShotNode& n, float dt, const Env& e) const {
         if (n.def.type == 0) {
             unsigned entry = n.def.shot.compass_north;
             if (entry == 6 && e.special_camera_flag()) entry = 5;
@@ -1048,6 +1079,12 @@ struct CameraRig::Impl {
     bool set_shot(const std::string& name, bool force, const Subj& s) {
         if (!force && current.def.name == name) return false;
         ShotNode node{load(name), {}};
+        // ==== Classic Look ==== Skate 1's PreviousHeading, written at every change of shot (823C12AC -> 823B5498): the camera's heading from
+        // straight in front of the wall he is on (compass 1: where the ground faces)
+        if (!current.def.name.empty()) {
+            camera_side = wrap(rig.heading.position - wrap(s.compass[1] + kPi));
+            if (state.mirrored()) camera_side = -camera_side;
+        }
         previous = interpolated;
         if (node.def.shot.use_previous) {
             ShotParams& sh = node.def.shot;
@@ -1062,6 +1099,28 @@ struct CameraRig::Impl {
         const V target = position_from_angles(rig.anchor, {0, 0, 0}, sh.elevation, sh.heading, sh.distance);
         transition_distance = length(sub(target, rig.positioner.position));
         return true;
+    }
+    // ==== Classic Look ==== Skate 1's score (823B4808 -> 823BBD18), the lowest is set: the way from the camera to the shot's place, 1000 at
+    // most, + 10000 for each blocked line: from the camera to there, and from there on along the compass's axis as far as the skater goes in a
+    // second. Left out: + 1000 for the other side of the skater, the same for the two shots it is asked about.
+    float shot_cost(const std::string& name, const Subj& s) const {
+        ShotNode node{load(name), {}};
+        std::vector<std::string> ancestry; int count = 0;
+        const Env e = env(s);
+        setup(node, e, ancestry, count);
+        node_update(node, 0.f, e);
+        const ShotParams& sh = node.def.shot;
+        const V& camera = rig.positioner.position;
+        const V place = position_from_angles(rig.anchor, {0, 0, 0}, sh.elevation + rig.elevation_offset, sh.heading, sh.distance);
+        float cost = std::min(1000.f, length(sub(place, camera)));
+        if (collision) {
+            const float north = e.compass_north(sh.compass_north), speed = length(rig.velocity);
+            V axis{std::sin(north), 0.f, std::cos(north)};
+            if (dot(axis, rig.velocity) < 0.f) axis = scale(axis, -1.f);
+            if (collision(camera, place, .1f)) cost += 10000.f;
+            if (speed > 0.f && collision(place, add(place, scale(axis, speed)), .1f)) cost += 10000.f;
+        }
+        return cost;
     }
     void apply_graph_transition(float incoming, float outgoing) {
         if (incoming >= 0.f) current.def.transition_time = incoming;
@@ -1125,10 +1184,15 @@ struct CameraRig::Impl {
                 state.landing_height_delta = 0.f;
             }
         } else if (rig.h_time >= rig.h_duration && s.trajectory_valid && state.landing_height_delta > -3.f && !false) {
-            if ((state.flags & 2) || s.air_flag_452) rig.flags_516 |= 0x40;
+            const bool skate1 = profile.code == CameraCode::skate1; // ==== Classic Look ==== (0x823B2144 on)
+            const auto blocked = [&](const V& from, float radius) { // over the way the skater has to go (0x823B5538, 0x823B5618)
+                return collision && collision(from, add(from, sub(s.landing_position, s.transform.c[3])), radius).has_value();
+            };
+            if ((state.flags & 2) || s.air_flag_452 ||
+                (skate1 && (rig.previous_height_mode == 2 || blocked(rig.positioner.position, rig.positioner.radius) || blocked(rig.anchor_t.position, rig.positioner.radius * 3.f)))) rig.flags_516 |= 0x40;
             else if (rig.previous_height != kMaxFloat && rig.reference_height != kMaxFloat) {
-                rig.h_start = rig.reference_height; rig.h_end = state.landing_height_delta + rig.reference_height;
-                rig.h_duration = s.trajectory_duration - s.trajectory_time; rig.h_time = 0.f;
+                rig.h_start = rig.reference_height; rig.h_end = state.landing_height_delta + (skate1 ? rig.previous_height : rig.reference_height);
+                rig.h_duration = skate1 ? s.trajectory_duration : s.trajectory_duration - s.trajectory_time; rig.h_time = 0.f;
             }
         }
         state.flags = (state.flags & ~0x40u) | (ground ? 0x40u : 0u);
@@ -1180,7 +1244,13 @@ struct CameraRig::Impl {
     float bind_shot(const ShotParams& shot, const Subj& s, bool transitioning) {
         const bool reset = state.reset_requested();
         rig.avoidance_mode = (state.options & 0x20) ? 1u : 0u;
-        rig.flags_516 = (rig.flags_516 & ~0x62u) | (transitioning ? 0x20u : 0u) | ((shot.follow_in_air ? 1u : 0u) << 6 & 0x40u) | ((shot.avoidance_override ? 1u : 0u) << 1);
+        if (older() && rig.avoidance_mode) { // ==== Classic Look ==== Skate 2 0x8239EC2C, Skate 1 0x823B57D0: on a steep wall the camera is led out from it
+            const float side = std::fabs(state.frontside_angle);
+            if (profile.code == CameraCode::skate2 && s.wiping_out) rig.avoidance_mode = 4;
+            else if (state.absolute_velocity_incline > .785398185f && side > .785398185f && side < 2.3561945f) rig.avoidance_mode = 2;
+        }
+        const bool no_avoidance = shot.avoidance_override || (older() && shot.compass_north == 2); // Skate 2 0x8239ECD0, Skate 1 0x823B2B54
+        rig.flags_516 = (rig.flags_516 & ~0x62u) | (transitioning ? 0x20u : 0u) | ((shot.follow_in_air ? 1u : 0u) << 6 & 0x40u) | ((no_avoidance ? 1u : 0u) << 1);
         rig.flags_517 = (rig.flags_517 & 0x7f) | ((s.stance_560 & 1u) << 7);
         const V at = quaternion_at(shot.arm);
         const Angles a = direction_to_angles({at[0], at[1], at[2]});
@@ -1191,11 +1261,11 @@ struct CameraRig::Impl {
             const float speed = length(state.anchor_velocity);
             const float lo = (state.options & 0x10) ? 0.7f : 0.9f, hi = (state.options & 0x10) ? 0.8f : 1.0f;
             const float scale_drop = clampf(-std::fma(speed - 4.f, std::bit_cast<float>(0x3cccccd0u), -hi), lo, hi);
-            drop_elevation = drop.elevation * scale_drop;
+            drop_elevation = older() ? drop.elevation : drop.elevation * scale_drop; // ==== Classic Look ==== (Skate 2 0x8239ED50)
             distance = drop.distance_offset + distance;
         }
         float collision_elevation = 0.f;
-        if (!reset) {
+        if (!reset && !older()) { // ==== Classic Look ==== only Skate 3 lifts the camera over what blocks the view (Skate 2 0x823B34BC, Skate 1 0x823BB890: no such part)
             const float maximum = distance - 2.5f >= 0.f ? 2.5f : distance;
             const float fraction = clampf((maximum - rig.positioner.available_distance) / maximum, 0.f, 1.f);
             const float angle = (s.off_board ? 60.f : 50.f) * kDeg;
@@ -1253,6 +1323,7 @@ struct CameraRig::Impl {
     void update_elevation(float dt) {
         if (rig.reset_time > 0.f) rig.reset_elevation(true);
         rig.elevation_p = angle_params(S.elevation, 1.f - rig.elevation_smoothing);
+        rig.elevation_p.overshoot_zeroes_velocity = profile.code != CameraCode::skate1; // ==== Classic Look ==== (823C4970)
         rig.elevation.update_angle(dt, normalize_angle(rig.elevation_target), rig.elevation_p);
     }
     void update_height(float dt, const Subj& s) {
@@ -1264,11 +1335,12 @@ struct CameraRig::Impl {
         if (blending) {
             const float fraction = clamp_fraction(rig.h_time / rig.h_duration);
             target = std::fma(fraction, rig.h_end - rig.h_start, rig.h_start);
-            if (rig.flags_517 & 8) { const float w = rig.h_weight * rig.h_weight; target = std::fma(1.f - w, target, anchor_height * w); }
+            if ((rig.flags_517 & 8) && profile.code != CameraCode::skate1) { const float w = rig.h_weight * rig.h_weight; target = std::fma(1.f - w, target, anchor_height * w); }
         } else if (rig.height_mode == 0 || rig.height_mode == 2) { rig.previous_height = old_height; target = anchor_height; }
         else if (immediate || old_height > anchor_height) target = anchor_height;
         float smoothing = 1.f;
         if (old_height != kMaxFloat && !blending && rig.height_mode != 2 && s.air_flag_452) smoothing = 0.01f;
+        else if (old_height != kMaxFloat && !blending && profile.code == CameraCode::skate1 && !s.off_board) smoothing = rig.height_mode == 2 ? .05f : .3f; // ==== Classic Look ==== (0x823B9CB4)
         rig.reference_height = std::fma(target - rig.reference_height, smoothing, rig.reference_height);
         if (s.off_board) {
             const float delta = rig.reference_height - anchor_height;
@@ -1309,7 +1381,8 @@ struct CameraRig::Impl {
     }
     void update_positioning(float dt, const Subj& s) {
         V anchor = rig.anchor_t.position; anchor[1] = rig.reference_height;
-        const auto clamp_elevation = [](float v) { const float m = 1.396f; v = -m - v >= 0.f ? -m : v; return m - v >= 0.f ? v : m; };
+        const float most = profile.code == CameraCode::skate2 ? 1.47079635f : 1.396f; // ==== Classic Look ==== (0x823B34C8)
+        const auto clamp_elevation = [m = most](float v) { v = -m - v >= 0.f ? -m : v; return m - v >= 0.f ? v : m; };
         const float heading = rig.current_heading();
         const float elevation = clamp_elevation((rig.additional_elevation + rig.elevation_offset) + rig.elevation.position);
         const float distance = std::isnan(rig.distance) ? 1.f : rig.distance;
@@ -1324,6 +1397,7 @@ struct CameraRig::Impl {
         else {
             const float acceleration = p.distance_tracker.position < 1.05f ? 100.f : S.distance_accel;
             p.params.accel_min = p.params.accel_max = acceleration; p.params.speed = S.distance_speed; p.params.smooth_min = p.params.smooth_max = S.distance_smoothing;
+            p.params.overshoot_zeroes_velocity = profile.code != CameraCode::skate1; // ==== Classic Look ==== (823C47A8)
             p.distance_tracker.update(dt, distance, p.params);
         }
         p.radius = std::bit_cast<float>(0x3e051eb8u);
@@ -1365,7 +1439,10 @@ struct CameraRig::Impl {
         p.flags = (p.flags & 0x3f) | (result != 0 ? 0x80u : 0u);
         if (dt > 0.f) p.velocity = scale(sub(p.position, last_position), 1.f / dt);
         if (p.flags & 0xc0) p.collision_clear_time = 0.f; else p.collision_clear_time += dt;
-        (void)s;
+        if (profile.code == CameraCode::skate2 && s.wiping_out) { // ==== Classic Look ==== 0x823B3764: a bail nearer than 1.5 m turns the camera away at once
+            const V away = sub(p.position, s.reference_positions[3]);
+            if (dot(away, away) < 2.25f) rig.heading_weight = rig.elevation_weight = 1.f;
+        }
     }
     // RigAvoidance::update (82E04C20): predicts where the camera, the point it looks along and the rider will collide in the next AvoidanceLookahead
     // seconds; when the camera would hit something the rider does not, the heading/elevation weights swing the camera back along the rider's trail.
@@ -1415,7 +1492,8 @@ struct CameraRig::Impl {
         const bool any_acceleration = paths[1].result_acceleration_flag != 0 || paths[2].result_acceleration_flag != 0;
         const float other_time = second_time - third_time >= 0.f ? second_time : third_time;
         if (third_time >= second_time) rig.flags_516 |= 1;
-        if (!s.off_board && (p.flags & 0x20)) {
+        // ==== Classic Look ==== the older games swing at any wall that pulls the camera in (Skate 2 0x823BCC60, Skate 1 0x823BB4BC), Skate 3 once it is too close
+        if (!s.off_board && (p.flags & (older() ? 0x80u : 0x20u))) {
             rig.heading_weight = dt * 0.5f + rig.heading_weight;
             rig.elevation_weight = dt * 0.5f + rig.elevation_weight;
         } else if (!s.off_board && rig.height_mode != 1 && (any_acceleration ? other_time * 0.5f > camera_time : other_time > camera_time)) {
@@ -1424,6 +1502,7 @@ struct CameraRig::Impl {
             const float elevation_target = rig.elevation_weight - target >= 0.f ? rig.elevation_weight : target;
             rig.heading_weight = std::fma(1.f - S.avoid_heading_smoothing, heading_target - rig.heading_weight, rig.heading_weight);
             rig.elevation_weight = std::fma(1.f - S.avoid_elevation_smoothing, elevation_target - rig.elevation_weight, rig.elevation_weight);
+        } else if (profile.code == CameraCode::skate1 && s.wiping_out) { // ==== Classic Look ==== (0x823BB5D4: no way back during a bail)
         } else if ((subject_speed() > std::bit_cast<float>(0x3e19999au) && rig.reset_time <= 0.f) || s.wiping_out) {
             rig.heading_weight = floor_zero(rig.heading_weight - dt / S.avoid_ease_out);
             rig.elevation_weight = floor_zero(rig.elevation_weight - dt / S.avoid_ease_out);
@@ -1457,11 +1536,42 @@ struct CameraRig::Impl {
         update_framing(dt);
         update_positioning(dt, s);
     }
+    // ==== Classic Look ==== Skate 1's anchor (823B3368, 823B4388): a shot's Anchor 0 is none of its own but the board's, or in the air the
+    // skater's (as Skate 3's, 0.33 under his middle), and it glides from one to the other in half a second, keeping the speed it had. HOST: on a
+    // grind its grind point + 0.5, which the host does not publish: the board's, over it.
+    const AnchorState& skate1_anchor(unsigned shot, const Subj& s, bool reset) {
+        auto& a = own_anchor;
+        const unsigned kind = shot != 0 ? shot : rig.height_mode != 2 && s.trajectory_valid ? 2u : 0u;
+        const AnchorState& to = s.anchors[kind];
+        const bool first = a.kind == 7; // none yet
+        if (kind != a.kind) a.from = a.kind, a.kind = kind, a.time = 0.f, a.start = a.now;
+        if (first || reset || rig.reset_time > 0.f) a.time = kMaxFloat;
+        const float length = kind == 1 ? 0.f : a.from == 1 && kind == 0 ? .1f : .5f; // the table at 823B44C4 (1: the bail's)
+        const float f = a.time >= length ? 1.f : sine_blend(a.time / length);
+        const V before = a.now.position;
+        for (int i = 0; i < 3; ++i) {
+            const float speed = i == 1 ? to.velocity[1] : a.start.velocity[i] + (to.velocity[i] - a.start.velocity[i]) * f;
+            a.start.position[i] += speed * kStep;
+            a.now.position[i] = f == 1.f ? to.position[i] : a.start.position[i] + (to.position[i] - a.start.position[i]) * f;
+        }
+        a.now.velocity = f == 1.f ? to.velocity : scale(sub(a.now.position, before), 1.f / kStep);
+        if (a.time < length) a.time += kStep;
+        return a.now;
+    }
     void bind_anchor(const Subj& s, bool reset) {
         const unsigned anchor = reset ? interpolated.anchor : current.def.shot.anchor;
         if (!reset && anchor != state.selected_anchor) rig.flags_517 |= 0x40;
         state.selected_anchor = anchor;
-        const AnchorState& sel = s.anchors[anchor];
+        AnchorState sel = profile.code == CameraCode::skate1 ? skate1_anchor(anchor, s, reset) : s.anchors[anchor];
+        if (std::exchange(carry, false) && !reset) { // ==== Classic Look ====
+            carried_for = .5f;
+            for (int i = 0; i < 3; ++i) carried[i] = state.anchor[i] + state.anchor_velocity[i] * kStep - sel.position[i];
+        }
+        if (reset) carried_for = 0.f;
+        if (carried_for > 0.f) {
+            sel.position = add(sel.position, scale(carried, sine_blend(carried_for / .5f)));
+            carried_for -= kStep;
+        }
         state.anchor = sel.position;
         state.anchor_velocity = reset ? V{0, 0, 0} : sel.velocity;
         for (int i = 0; i < 3; ++i) rig.acceleration[i] = state.anchor_velocity[i] - rig.velocity[i];
@@ -1518,6 +1628,7 @@ struct CameraRig::Impl {
             p.smooth_min = smoothing < 1.f ? (st.smoothing_min - smoothing >= 0.f ? smoothing : st.smoothing_min) : 1.f;
             p.smooth_max = smoothing < 1.f ? smoothing : 1.f;
             p.umbra = st.umbra * kDeg; p.penumbra = st.penumbra * kDeg;
+            p.overshoot_zeroes_velocity = profile.code != CameraCode::skate1; // ==== Classic Look ==== (823C4970)
         };
         if (rig.flags_516 & 0x40) { bind(o.pitch_p, S.tilt, o.tilt_smoothing, (rig.flags_517 & 0x10) != 0); o.pitch.update_angle(dt, normalize_angle(pitch), o.pitch_p); }
         bind(o.yaw_p, S.pan, pan, true);
@@ -1572,7 +1683,7 @@ struct CameraRig::Impl {
         s.look = in.look; // ==== camera ==== Subject+576 (82DF7734), read by the compass input +208 (82DF7CE0) and CameraMan
         // Anchors (82DF69C0): fixed 1/60 step velocities
         {
-            const V board = add(in.deck_position, scale(in.up, 0.3f));
+            const V board = add(in.deck_position, scale(in.up, profile.code == CameraCode::skate1 ? 0.5f : 0.3f)); // ==== Classic Look ==== (823AC238)
             const V air = sub(in.com, scale(in.up, 0.33f)); // Air anchor: COM - skeleton root up * 0.33 (the host publishes the reckoning up as the root up)
             if (in.reset) grind_position = add(in.deck_position, scale(in.up, 0.5f));
             else grind_position = add(grind_position, scale(in.velocity, kStep));
@@ -1580,7 +1691,7 @@ struct CameraRig::Impl {
             for (int i = 0; i < 7; ++i) {
                 const V before = anchor_entries[i].position;
                 anchor_entries[i].position = positions[i];
-                anchor_entries[i].velocity = in.reset ? V{0, 0, 0} : scale(sub(positions[i], before), 1.f / kStep);
+                if (in.reset || !carry) anchor_entries[i].velocity = in.reset ? V{0, 0, 0} : scale(sub(positions[i], before), 1.f / kStep); // (carry: the switch is no speed)
                 s.anchors[i] = anchor_entries[i];
             }
         }
@@ -1657,8 +1768,17 @@ struct CameraRig::Impl {
         return s;
     }
 
+    // ==== Classic Look ==== what choose() reads, for another game's graph
+    CameraFacts facts(const Subj& s, const CameraSubject& host, float dt) const {
+        return CameraFacts{host, current.def.name, dt, s.valid_trajectory_duration(), state.apex_height, state.apex_height_ratio, state.landing_height_delta,
+                           state.launch_landing_heading_delta * kRad, state.frontside_angle * kRad, state.launch_incline * kRad, state.direction_incline * kRad,
+                           dot(rig.velocity, s.transform.c[2]), state.centred_time,
+                           rig.height_mode == 0, rig.height_mode == 2, rig.previous_height_mode == 2, (state.flags & 0x10) != 0, grind_ledge_left, grind_ledge_right,
+                           camera_side * kRad, active_state, [this, &s](const std::string& name) { return shot_cost(name, s); }};
+    }
+
     // ---------------- stock graph: Default_cameragraph (camera type 0 = Low), OnBoard branch
-    struct Choice { std::string state, shot; float in = -1.f, out = -1.f; };
+    using Choice = CameraChoice;
     Choice choose(const Subj& s, const CameraSubject& host) const {
         (void)host;
         const float air_time = s.valid_trajectory_duration();
@@ -1682,7 +1802,7 @@ struct CameraRig::Impl {
         if (host.graph_branches && (s.off_board || host.running_out)) {
             if (host.dropping_in) return {"OffBoard.DroppingIn", "drop_in", -1.f, .3f};
             if (host.offboard_air || host.onboard_air) {
-                if (current.def.name == "low_ollie" || current.def.name == "offboard_low_air")
+                if (current.def.name == "low_ollie" || current.def.name == "lowollie" || current.def.name == "offboard_low_air") // lowollie: Skate 1's
                     return {"OffBoard.OffboardAir.offboard_low_air_From_Low_ollie", "offboard_low_air", .2f, .5f};
                 if (!reentry && state.apex_height_ratio < .67f && state.apex_height < 2.f && state.landing_height_delta > -.5f && launch_incline < 45.f &&
                     state.landing_incline * kRad < 10.f)
@@ -1736,7 +1856,7 @@ struct CameraRig::Impl {
             if (host.graph_branches && host.handplant) return {"HandPlant", "handplant", -1.f, -1.f};
             if (host.graph_branches && host.boneless && launch_incline > 40.f) return {"HighBoneless", "highboneless", 0.f, -1.f};
             if (host.graph_branches && host.footplant) {
-                if (previous_shot == "low_ollie" || previous_shot == "footplant") return {"FootPlant_From_Low_ollie", "footplant", 0.f, -1.f};
+                if (previous_shot == "low_ollie" || previous_shot == "lowollie" || previous_shot == "footplant") return {"FootPlant_From_Low_ollie", "footplant", 0.f, -1.f};
                 return {"FootPlant", "highfootplant", 0.f, -1.f};
             }
             if (grinding) return grinding_state("high_grind_left", "high_grind_right", "high_grind");
@@ -1775,7 +1895,7 @@ struct CameraRig::Impl {
         // comply (the push trick: the planted foot steps off, the board pops) framed the board and lost the skater.
         if (host.graph_branches && host.boneless && launch_incline > 40.f) return {"HighBoneless", "highboneless", 0.f, -1.f};
         if (host.graph_branches && host.footplant) {
-            if (previous_shot == "low_ollie" || previous_shot == "footplant") return {"FootPlant_From_Low_ollie", "footplant", 1.f, -1.f};
+            if (previous_shot == "low_ollie" || previous_shot == "lowollie" || previous_shot == "footplant") return {"FootPlant_From_Low_ollie", "footplant", 1.f, -1.f};
             return {"FootPlant", "highfootplant", 1.f, -1.f};
         }
         if (host.graph_branches && host.boneless) return {"Boneless", "boneless", 1.f, -1.f};
@@ -1806,11 +1926,24 @@ struct CameraRig::Impl {
         update_incline(s);
         // graph: Begin fires when the active state changes
         {
-            const Choice c = choose(s, host);
-            if (c.state != active_state) {
+            std::optional<Choice> picked;
+            if (pick) picked = pick(facts(s, host, dt)); // ==== Classic Look ====
+            const Choice c = picked ? std::move(*picked) : choose(s, host);
+            if (restyled) { // ==== Classic Look ==== the first tick of another camera: from the shot on screen into its own (TransitionTime)
+                restyled = false;
                 active_state = c.state;
-                set_shot(c.shot, false, s);
-                apply_graph_transition(c.in, c.out);
+                transition_override = -1.f;
+                const float shown = current.def.transition_time;
+                set_shot(c.shot, true, s);
+                apply_graph_transition(-1.f, c.out);
+                // a bail's shot can have a TransitionTime of 0; a switch of cameras is no cut, so it blends over the time of the one leaving
+                if (current.def.transition_time <= 0.f) current.def.transition_time = shown;
+            } else if (c.state != active_state) {
+                active_state = c.state;
+                const bool changed = set_shot(c.shot, false, s);
+                // ==== Classic Look ==== Skate 1 keeps the last state's time for the next change of shot, and leaves the one on its way alone (823C1268)
+                if (changed || profile.code != CameraCode::skate1) apply_graph_transition(c.in, c.out);
+                else if (c.out > 0.f) transition_override = c.out;
             }
         }
         // CameraMan::update
@@ -1820,7 +1953,8 @@ struct CameraRig::Impl {
         if ((state.options & 0x40) && collision) { // drop predictor (needs world queries)
             if (reset) drop.reset();
             const V velocity = DropPredictor::prediction_velocity(reset, s.transform.c[2], rig.velocity, S.drop_min_test);
-            drop.update(s.transform.c[3], velocity, current.def.shot.use_drop_predictor && !reset, s.off_board, S.drop_total_time, S.drop_max_test, S.drop_max_depth, collision);
+            drop.update(s.transform.c[3], velocity, current.def.shot.use_drop_predictor && !reset, s.off_board, S.drop_total_time, S.drop_max_test, S.drop_max_depth, S.drop_max_tilt, collision,
+                        profile.code == CameraCode::skate2 ? &S : nullptr);
         }
         const bool look_enabled = (reset ? first_leaf().use_free_stick : current.def.shot.use_free_stick);
         rig.flags_517 = (rig.flags_517 & ~0x10u) | ((look_enabled ? 0u : 1u) << 4);
@@ -1864,10 +1998,11 @@ struct CameraRig::Impl {
         }
         orientation_update(dt, s);
         frame.basis = orientation.basis; frame.position = rig.positioner.position; frame.fov_degrees = state.field_of_view;
-        if (!shake_samples[0].empty()) { // finish_frame: shake rotates the frame and publishes its translation as next tick's rig offset
+        const ShakeSamples& samples = style_shake.empty() ? shake_samples[0] : style_shake; // ==== Classic Look ====
+        if (!samples.empty()) { // finish_frame: shake rotates the frame and publishes its translation as next tick's rig offset
             const float speed = length(V{rig.velocity[0], 0.f, rig.velocity[2]});
             const float distance = length(sub(rig.anchor, rig.positioner.position));
-            frame.basis = shake[0].update(dt, speed, distance, orientation.basis, shaken, shake_samples[0], S, host_shake_amplitude, host_shake_frequency);
+            frame.basis = shake[0].update(dt, speed, distance, orientation.basis, shaken, samples, S, host_shake_amplitude, host_shake_frequency);
             if (!shake_samples[1].empty()) shake[1].update(dt, speed, distance, orientation.basis, shaken, shake_samples[1], S, host_shake_amplitude, host_shake_frequency);
             rig.offset = shake[0].translation;
 
@@ -2196,6 +2331,15 @@ void CameraRig::set_positioner_collision(CameraCollisionFn fn) { impl_->position
 void CameraRig::set_host_framing(float height, float distance) { impl_->host_height = height; impl_->host_distance = distance; } // ==== Realistic Mod ====
 void CameraRig::set_host_orbit(float rate) { impl_->host_orbit = rate; } // ==== Realistic Mod ====
 void CameraRig::set_skate2(CameraGraphFn graph) { impl_->skate2_graph = std::move(graph); impl_->collision = finite_lines(std::move(impl_->collision)); } // ==== skate 1 / 2 physics ====
+void CameraRig::set_style(CameraProfile profile, CameraPick pick) { // ==== Classic Look ====
+    if ((impl_->profile.code == CameraCode::skate1) != (profile.code == CameraCode::skate1)) impl_->carry = true, impl_->own_anchor = {};
+    impl_->profile = std::move(profile);
+    impl_->S = impl_->profile.settings;
+    impl_->pick = std::move(pick);
+    impl_->restyled = true;
+    if (!impl_->style_shake.empty()) impl_->rig.offset = {}; // the last shake's translation must not stay on if the host has no samples
+    impl_->style_shake = ShakeSamples::from_rows(impl_->profile.shake);
+}
 void CameraRig::start_clean() {
     if (impl_->skate2_graph) { // ==== skate 1 / 2 physics ==== a teleport leaves more of the run in Skate 2's camera: start it anew
         auto fresh = std::make_unique<Impl>(std::move(impl_->profile));
@@ -2236,6 +2380,7 @@ void CameraRig::update(const CameraSubject& subject, float dt) {
     Impl& m = *impl_;
     CameraSubject host = subject;
     if (m.state.frames == 0) host.reset = true; // the first published subject resets the camera
+    if (m.profile.one_angle) host.camera_type = 0; // ==== Classic Look ====
     if (m.skate2_graph) { // ==== skate 1 / 2 physics ==== HOST: Skate 2 jumps to the new place one tick after a teleport; the viewer cuts on the tick itself
         if (m.state.frames == 0) m.rig.reference_height = kMaxFloat; // the first height is the skater's (Skate 2 comes down from 1000 m, behind the loading screen)
         m.update_skate2(host, dt);
@@ -2245,7 +2390,13 @@ void CameraRig::update(const CameraSubject& subject, float dt) {
     const Impl::Orientation& o = m.orientation;
     view_.position = m.frame.position;
     view_.yaw = o.yaw.position; view_.pitch = -o.pitch.position; view_.roll = o.roll * o.framing_mirror;
-    view_.fov_y = m.frame.fov_degrees * kDeg;
+    // ==== Classic Look ==== the games' projection draws half the height as the angle x 2 / pi, not as its tangent (Skate 1 0x8274F1D4, Skate 2
+    // 0x8231509C): 66.67 is a picture 73.06 degrees high. HOST: Skate 3's (TU3 0x82802BDC, the same) keeps the port's plain angle; a switch
+    // of cameras goes over in half a second, a reset at once.
+    const float native = m.older() ? 1.f : 0.f;
+    native_lens_ = host.reset ? native : native_lens_ + std::clamp(native - native_lens_, -2.f * dt, 2.f * dt);
+    const float plain = m.frame.fov_degrees * kDeg;
+    view_.fov_y = native_lens_ > 0.f ? plain + (2.f * std::atan(m.frame.fov_degrees / 90.f) - plain) * native_lens_ : plain;
     basis_ = {m.frame.basis.c[0], m.frame.basis.c[1], m.frame.basis.c[2]}; fov_degrees_ = m.frame.fov_degrees;
 }
 std::string CameraRig::describe() const {

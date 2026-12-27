@@ -5,6 +5,9 @@
 system (`modding/`, guide `docs/MODDING.md`, design `research/modding/MOD_SYSTEM.md`). The engine notes below still describe what
 the mods drive; the menus, settings files and drop handling described below now live in the mods.
 
+**Off means off since 2026-12-27**: nobody wears a custom logo, the player included, and the picker is hidden (research/ONLINE.md "Custom Logos
+off").
+
 Local CE base `4c5d6ef3bda00f1b31061312eedd85eb4adab4f6`. This is a host feature using the existing TU3 Create-A-Skater graphic pipeline.
 
 - Import uses Win32 file drops and WIC, with an on-screen receipt after the copy succeeds. Imported PNGs live in the preview's `custom-graphics/` folder. Duplicate filenames get separate files. Confirmed deletion moves the imported copy to `private/deleted-custom-graphics/`.

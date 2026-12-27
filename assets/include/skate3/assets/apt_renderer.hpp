@@ -19,7 +19,7 @@
 namespace skate3::assets {
 
 struct AptTextureBinding { std::uint32_t slot{}, width{}, height{}; };
-struct AptFontLayout { float scale_x{},scale_y{},offset_x{},offset_y{}; };
+struct AptFontLayout { float scale_x{},scale_y{},offset_x{},offset_y{}; bool skate1{}; }; // (skate1: read_skate1_fonts, the offsets in the text's own units)
 struct AptFontBinding { AptBitmapFont metrics; AptTextureBinding atlas; std::optional<AptFontLayout> native_layout; };
 
 // SkateAptString TU3 82CA14D0: up to sixteen <B:name> insertions.

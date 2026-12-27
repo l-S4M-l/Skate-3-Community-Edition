@@ -167,6 +167,26 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std:
         for(auto i:sky.indices)map.geometry.indices.push_back(vertex_base+i);
         std::cout<<"RETAIL_SKY vertices="<<sky.vertices.size()<<" triangles="<<sky.indices.size()/3<<" from the game data ("<<native_sky->model<<")"<<(native_sky->detail?" with a detail texture "+native_sky->detail->name+": drawn with Skate 2's sky formula":"")<<'\n';
     }
+    // ==== skate 1 sun ==== the quad, on its own material (apply_skate1_programs gives it Skate 1's transparentincandescent). Every
+    // vertex stands at the quad's middle and carries its dome-local place in the normal: map.vert puts it there around the eye (bank
+    // word 30 = 3), and the passes that read positions (world shadow, weather occlusion, glow paint) see triangles of no size.
+    if(native_sky&&native_sky->sun){
+        const auto& sun=*native_sky->sun;
+        const auto vertex_base=static_cast<std::uint32_t>(map.geometry.vertices.size());
+        const auto material_id=static_cast<std::uint32_t>(map.materials.size()+1);
+        map.textures.push_back(sun.texture);
+        const auto texture_id=static_cast<std::uint32_t>(map.textures.size());
+        assets::SkateMaterial m;m.name="__retail_sun";auto& r=m.retail.emplace();r.shader="model_transparentincandescent";
+        r.bindings={{"diffuse",texture_id,0,false,false}};
+        r.parameters.push_back({"__skate1_sun",{"1"}});r.parameters.push_back({"__skate1_effect",{"transparentincandescent"}}); // (a Skate 1 material)
+        m.textures[0]=texture_id;m.alpha_mode=2;m.skate2_additive=true;
+        map.materials.push_back(std::move(m));
+        std::array<float,3> middle{};
+        for(const auto& v:sun.vertices)for(unsigned k=0;k<3;++k)middle[k]+=v.position[k]/static_cast<float>(sun.vertices.size());
+        for(auto v:sun.vertices){for(unsigned k=0;k<3;++k){v.normal[k]=v.position[k];v.position[k]=middle[k];}v.material=material_id;map.geometry.vertices.push_back(v);}
+        for(auto i:sun.indices)map.geometry.indices.push_back(vertex_base+i);
+        std::cout<<"RETAIL_SKY sun triangles="<<sun.indices.size()/3<<", "<<sun.texture.width<<'x'<<sun.texture.height<<'\n';
+    }
     if(globals.size()<3)throw std::runtime_error("world: short g_envattributes");
     const auto& s=field(db,*loc,"sun_position").raw;
     std::array<float,4> sun{be_float(s,0),be_float(s,4),be_float(s,8),0};
@@ -349,6 +369,8 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std:
     };
     for(std::size_t i=0;i<map.materials.size();++i){
         auto& m=map.materials[i];if(!m.retail)continue;const auto& r=*m.retail;
+        // ==== skate 1 sun ==== no Skate 3 program: word 31 'S1PG' and word 30 = 3 are what map.vert's card step reads
+        if(r.parameter("__skate1_sun")){word(i,30,3u);word(i,31,0x53315047u);m.uv_scroll_params=bank_id;continue;}
         // ==== skate 1 world ==== a scrolling sign of Skate 1 (the stock tickers, the Matrix ticker, the X Games banner): its speed
         // from Skate 1's attribute database (assets/world_district.cpp load_skate1_district, `__skate1_uv_scroll` = waterspeed.xy;
         // diffuseanimmap.psh: uv + waterspeed.xy x animationTime.x) goes into the bank words map.vert's UV scroll reads, as a
@@ -1355,7 +1377,7 @@ std::size_t apply_skate1_programs(assets::SkateMap& map,const std::filesystem::p
         four(i,88,c==3?std::array<float,4>{0.33f,0.34f,0.33f,0.f}:std::array<float,4>{c==0?1.f:0.f,c==1?1.f:0.f,c==2?1.f:0.f,0.f});
         m.native_world_params=bank_id;m.skate2_program=true;
         // glare.vsh builds a camera-facing card from each quad: map.vert does (its uv-scroll step reads the bank: speeds 0, word 30 = 1)
-        word(i,28,0);word(i,29,0);word(i,30,stem=="glare"?1u:0u);
+        word(i,28,0);word(i,29,0);word(i,30,stem=="glare"?1u:r.parameter("__skate1_sun")?3u:0u);
         if(stem=="glare")m.uv_scroll_params=bank_id;
         // diffuseanimmap (the tickers): its pixel program adds waterspeed.xy x animationTime.x to the uv, exactly what map.vert's
         // uv-scroll step adds from words 28 / 29. The step runs it from THIS bank (the renderer keeps one bank a material: a

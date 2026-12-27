@@ -534,8 +534,9 @@ public:
     std::uint64_t quick_change_revision_=0; // ==== quick change ==== bumped on each change (quick_change_revision)
     assets::HudGame hud_game_=assets::HudGame::skate3;
     bool hud_textures_added_=false;
+    std::array<std::optional<std::map<std::string,assets::AptFontBinding>>,2> foreign_fonts_; // as foreign_fe_, read once
     // A movie of Skate 2's / Skate 1's front end by key ("source/screens/hud2/trickdisplay2"), as load_movie reads Skate 3's: its fonts
-    // the game's (the same Futura), its strings Skate 3's with Skate 2's and Skate 1's after them (build_localization), its textures
+    // its own over the game's, its strings Skate 3's with Skate 2's and Skate 1's after them (build_localization), its textures
     // added to the UI table (hud_textures_added_: upload), its imports from the same front end. Its source is "[Skate 2] data/fe/...":
     // Movable HUD still finds the element by the path's end; Custom Font's pictures of words (Skate 3's texture ids) leave it alone.
     std::shared_ptr<assets::AptMovieContext> foreign_fe_movie(assets::HudGame game,const std::string& key){
@@ -565,6 +566,24 @@ public:
             else context->geometry=std::make_shared<assets::AptGeometry>();
         }catch(const std::exception& e){std::cout<<"HUD_STYLE "<<source<<" unreadable: "<<e.what()<<'\n';fe.movies.emplace(key,nullptr);return {};}
         context->fonts=pause_fonts;
+        { // ==== Classic Look ==== its own letters
+            const bool skate2=game==assets::HudGame::skate2;
+            auto& fonts=foreign_fonts_[skate2?0:1];
+            if(!fonts){
+                fonts.emplace();
+                try{
+                    std::map<std::string,std::uint32_t> slots; // two names may share a picture
+                    for(auto& font:skate2?assets::read_skate2_fonts(*assets::find_skate2_data()):assets::read_skate1_fonts(*assets::find_skate1_data())){
+                        const auto [slot,added]=slots.emplace(font.atlas.name,static_cast<std::uint32_t>(pause_textures.size()));
+                        fonts->emplace(font.name,assets::AptFontBinding{std::move(font.metrics),{slot->second,font.atlas.width,font.atlas.height},font.layout});
+                        if(!added)continue;
+                        pause_textures.push_back(std::move(font.atlas));
+                        hud_textures_added_=true;
+                    }
+                }catch(const std::exception& e){std::cout<<"HUD_STYLE "<<e.what()<<": the game's letters\n";}
+            }
+            for(const auto& [family,binding]:*fonts)context->fonts.insert_or_assign(family,binding);
+        }
         context->fallback_font="Futura Std Medium";
         context->localization_owner=pause_localization;
         context->localization=pause_localization.get();

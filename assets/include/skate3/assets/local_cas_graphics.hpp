@@ -21,6 +21,12 @@ inline constexpr std::string_view local_cas_graphic_prefix = "local-png:";
 // mod has it on (off = retail). Takes effect the next time Edit Skater opens.
 bool local_cas_graphics_enabled();
 void set_local_cas_graphics_enabled(bool);
+// ==== custom logos off ==== (HOST; user 2026-12-27: "make custom logos mod toggle actually work if you turn that shi off disable all custom
+// logos on all players along with yours") the mod's switch for what is drawn: off, no skater wears a picture of a player's. Kept apart from
+// the picker above, which every scene's end takes down with the mods. The record keeps the pictures: only a look's text goes without them.
+bool custom_logos_shown(); // on until the game says otherwise
+void set_custom_logos_shown(bool);
+std::string without_hidden_logos(std::string profile_text); // its stamp_png lines left out while they are not shown
 // A picture of the player's ("local-png:<file>": PNG, JPEG, MP4 or GIF in custom-graphics/) or one another player's game sent
 // ("net-png:<name>", streamed_cas_graphic below). Both draw the same way everywhere a picture goes (logos, tattoos, the grip).
 bool is_local_cas_graphic(std::string_view reference);

@@ -4,6 +4,7 @@
 #include "skate3/io/plain_name.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -22,6 +23,19 @@ namespace skate3::assets {
 namespace { bool g_local_cas_graphics_enabled = false; }
 bool local_cas_graphics_enabled() { return g_local_cas_graphics_enabled; }
 void set_local_cas_graphics_enabled(bool enabled) { g_local_cas_graphics_enabled = enabled; }
+namespace { std::atomic<bool> g_custom_logos_shown = true; } // (read on the workers that build skaters)
+bool custom_logos_shown() { return g_custom_logos_shown; }
+void set_custom_logos_shown(bool shown) { g_custom_logos_shown = shown; }
+std::string without_hidden_logos(std::string text) {
+    if (custom_logos_shown()) return text;
+    std::string out;
+    for (std::size_t at = 0; at < text.size();) {
+        const auto end = std::min(text.find('\n', at), text.size() - 1) + 1;
+        if (!text.substr(at, end - at).starts_with("stamp_png\t")) out += text.substr(at, end - at);
+        at = end;
+    }
+    return out;
+}
 namespace {
 const std::filesystem::path folder = "custom-graphics";
 constexpr std::uintmax_t max_file_bytes = 32u * 1024u * 1024u;

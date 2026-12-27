@@ -17,6 +17,9 @@ float hdr_highlight(float brightest) {
     float t = min((brightest - 1.0) / (hdr_encoded_top - 1.0), 1.0);
     return pow(1.0 + hdr_shoulder * t * t * t * t, 1.0 / hdr_gamma);
 }
+// ==== Classic Look ==== what a graded colour is multiplied by for a scene pixel this bright: the whole colour, not each channel's own part over
+// white (one channel alone is over it in a blue sky or a leaf, and lit up as coloured bands), and the more so the whiter it shows.
+float hdr_gain(float brightest, float least) { return 1.0 + max(brightest * hdr_highlight(brightest) - 1.0, 0.0) * least; }
 // Light in units of white -> what a screen of `peak` (same units) shows: untouched up to white, then eased so hdr_light_top meets the peak.
 // A peak above hdr_light_top changes nothing (no stretch).
 float hdr_to_screen(float light, float peak) {

@@ -11,6 +11,7 @@
 //  - street_lamps / lamp_brightness: the world's street lamps (found by shape at map load, include/skate3/host_lamps.hpp) light up.
 // host_graphics_tick (once a frame, main thread) finishes decodes and publishes to the renderer.
 #include "skate3/render/host_sky.hpp"
+#include "skate3/render/ui.hpp"
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -108,12 +109,13 @@ struct LampEditorPanel {
     // list), in order: a shape with text is that text (white, colour[3] its opacity; align 0 left, 1 centred, 2 right in rect), else a box
     // of colour. hide_player: the skater is not drawn. camera: the debug camera's position and forward this frame (the editor flies it; main.cpp
     // applies it while the camera is open). lock_cursor: the cursor hidden and held in place (a mouse drag that looks or orbits).
-    // lines: drawn in the world (x0, y0, z0, x1, y1, z1, rgba; on_top: over the scene)
+    // lines: drawn in the world (x0, y0, z0, x1, y1, z1, rgba; on_top: over the scene). walls: see-through triangles in the world, hidden behind it
     struct Shape { LampEditorRect rect; std::array<float, 4> colour{}; std::string text; float size = 0.f; int align = 0; };
     struct Line { std::array<float, 3> from{}, to{}; std::uint32_t rgba = 0xffffffffu; bool on_top = false; };
     bool free_layout = false, hide_player = false, lock_cursor = false;
     std::vector<Shape> shapes;
     std::vector<Line> lines;
+    std::vector<render::RibbonVertex> walls;
     std::optional<std::array<float, 6>> camera;
 };
 std::array<float, 3> lamp_editor_rgb(float hue, float saturation, float value);

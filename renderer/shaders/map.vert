@@ -30,7 +30,7 @@ layout(location = 13) in uvec2 in_decal_bits; // decal_uv's raw bits (vk_rendere
 // The frame block (map.frag ShadowFrame, set 1 binding 0): only g_fAnimationTime, its `water_time` member (GraphicsMan+0x443D0, device
 // parameter 0xE5A76988, written by Sk8::WorldPresentation::Update 0x82791628; vk_renderer.cpp ShadowUniform asserts the offset).
 // ==== the ocean ==== host_ocean (vk_renderer.cpp asserts its offset too): w the lift from the sea plane to its waterline.
-layout(set = 1, binding = 0, std140) uniform ShadowFrame { layout(offset = 336) vec4 water_time; layout(offset = 30352) vec4 host_ocean; layout(offset = 36400) vec4 host_bend[3]; } s3_frame;
+layout(set = 1, binding = 0, std140) uniform ShadowFrame { layout(offset = 336) vec4 water_time; layout(offset = 6912) vec4 host_sky; layout(offset = 30352) vec4 host_ocean; layout(offset = 30400) vec4 host_weather; layout(offset = 30432) vec4 host_weather_sky; layout(offset = 36400) vec4 host_bend[3]; } s3_frame;
 #include "map_bend.glsl"
 
 layout(push_constant) uniform Push {
@@ -168,7 +168,16 @@ void main() {
         if(row_signature==0x53315047u||row_signature==0x53325047u){ // 'S1PG' / 'S2PG'
             index-=1u;
             const uint card=packUnorm4x8(texelFetch(sampler2D(textures[nonuniformEXT(profile)],samplers[0]),ivec2(index%1024u,index/1024u),0));
-            if(card==1u||card==2u){
+            // ==== skate 1 sun ==== word 30 = 3: the sky model's sun quad (retail_world.cpp "__retail_sun"). Every vertex is one point
+            // here; the quad's dome-local corner is the normal, placed around the eye as the dome is. Gone under a custom sky and under
+            // clouds (map.frag host_weather_clouds' cover), which would otherwise have it added over them.
+            if(card==3u){
+                gl_Position=pc.view_projection*vec4(pc.camera_position.xyz+in_normal,1.0);
+                gl_Position.z=0.0000002*gl_Position.w; // just in front of the dome's 1e-7: behind all else
+                if(s3_frame.host_sky.x!=0.0||s3_frame.host_weather_sky.w*s3_frame.host_weather.y>0.0)gl_Position=vec4(0.0);
+                world_position=pc.camera_position.xyz+normalize(in_normal); // 1 m off: the Fog setting leaves it, as the game's sun has no fog
+            }
+            else if(card==1u||card==2u){
                 const vec2 corner=vec2(in_uv.x,1.0-in_uv.y)-0.5;
                 vec2 size=vec2(in_lightmap_uv.x,1.0-in_lightmap_uv.y);
                 float pull=0.25;
