@@ -648,7 +648,8 @@ SKATE 1 / 2 / 3 PHYSICS: MEASURED ON b5eac86a (2026-12-25, branch `s12-refs`, wo
 - Without a saved record the skater is goofy and A pushes mongo. `measure.py` runs `feet-regular-A`, `feet-goofy-X` (ordinary), `feet-regular-X`, `feet-goofy-A` (mongo) set the stance themselves. The ordinary push
   is weaker (2.18, not 3.17 m/s) in the port and in stock too. Regular and goofy differ because all three games swap their two push tables for a regular skater: theirs, so it stays.
 - Getting off while rolling: fall reason 29 beside a wall and on a bank is in the port too, and as often: 7 of the 32 rides both have, in the port and in the set (exe `eb587a78`, 2026-12-27); so is the board's
-  loss of speed in that tick. OPEN: reason 27 (body flies backwards off the wall) in 2 of the set's 18 wall rides, in none of the port's 17; the port's trace needs the body's speed to settle it.
+  loss of speed in that tick. Reason 27 (2 of the set's 18 wall rides) is no fault either: same formula, same hip turn (53.9 degrees), and the port falls by it too
+  from a start 6 cm further along (it reads 122, allowed are 120; 1 of the port's 10 rides, 3 of the set's 10). Which ride falls hangs on the tick he meets the wall.
 - The landing fix 3bc35de4 runs, but leaves the quarter pipe as it was: eight rides from four starts and five landings in the curve the same bit for bit, a landing on a 26 degree bank 2 mm higher.
   On that bank the impact takes 1.88 m/s against the port's 1.84 (one pair); how far he rides on scatters too much in both. The first mongo push there is 3.05 against 3.17 m/s: the known dropped rest of the clip.
 - A standing skater who turns on the spot: a back wheel on the joint of two road triangles, in stock and the port as well. The Skate 1 set's slow 0.26 degrees a second is Skate 1's own.

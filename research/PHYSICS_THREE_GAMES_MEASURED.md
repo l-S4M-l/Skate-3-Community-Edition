@@ -207,9 +207,7 @@ whether fall reason 29 (off the board in the air for more than 0.1 s, a wheel do
 | bank, goofy, 7, 8 | 7.19 | 8 | 29 | not ridden |
 
 - **Which single ride falls is not the same**: 23 of the 32 end alike (11 of those never reach the air state), three fall with reason 29 in both. The port does not repeat itself and rode each once, so only the count is a comparison.
-- **OPEN, reason 27 in the set only**: two of its 18 wall rides, on the first tick off the board. The rule is the port's as well (more than 120 degrees between the way he faces and the way his body
-  flies; 144 and 125 here), so it is the way he bounces: goofy at 5.26 m/s his body comes off the wall backwards. The board leaves the wall in nearly the same direction in both. The port's trace has no speed of the
-  body; one more line in the tracing copy and these two rides again would show which is right.
+- **Reason 27 is not a fault of the set: the port falls by it on the same ride started 6 cm further along** (settled 2026-12-27, below). In the rides above it is two of the set's 18 at the wall and none of the port's 17.
 - The port's foot-on-board flag is set in all of its 26 rides through the air, from the first tick on, also on the flat road. There the foot is off the board
   again by the 6th tick, before the 0.1 s have passed, so nobody falls. Whenever all three hold at once he falls on the next tick (7 of 7).
 - **The board loses speed in the tick he leaves it, in the port as well and without a wall**: on the flat road 3.80 to 2.03, 7.67 to 4.66 and (goofy) 7.07 to 4.26 m/s. The set lost 7.07 to 4.10 and
@@ -217,6 +215,25 @@ whether fall reason 29 (off the board in the air for more than 0.1 s, a wheel do
   The same rides now: 7.67 to 4.65 and (goofy) 7.07 to 4.27 m/s on the flat road, on his feet after 16 and 18 ticks against 16 and 17.
 - 18 of the 44, all but one of them below 4.1 m/s at the press, step straight onto their feet 27 ticks after the press and never pass the air state: no reason 29 there.
 - Not ridden: the port's wall-goofy-7-8 and bank-goofy-3-8, 5-8, 7-8, and the set's other 10 on flat road.
+
+**Reason 27 beside the wall** (2026-12-27, exe `eb587a78`; the port's tracing copy now prints what the rule reads, `SKATE2_TRACE_FALL_ANGLE`). On every tick in the air off the board Skate 2 reads one angle (82B6CE38): the way
+his body flies against the way he faces, plus, fading out over the first 0.2 s, how far his hips were turned when he left the board. Over 120 degrees he falls. Goofy, 5.26 m/s, both rides that fell in the set, each from
+five starts along the way; the angle on the first tick in the air:
+
+| Off the board at tick | program | -6 cm | -3 cm | the start above | +3 cm | +6 cm |
+| --- | --- | --- | --- | --- | --- | --- |
+| 356 (4 ticks late) | port | 116 | 109 | 118 | 115 | **122, falls** |
+| 356 | set | 66 | 80 | **144, falls** | 55 | 55 |
+| 360 (8 ticks late) | port | 112 | 111 | 110 | 114 | 104 |
+| 360 | set | 115 | 105 | **125, falls** | **124, falls** | 106 |
+
+- **The hips are the same in both**: 53.9 degrees in all 13 port rides and in all 10 of the set's that do not fall (there worked out from how far he turns; a falling ride prints no turn). Goofy they add to a bounce off this
+  wall, regular they work against it: regular from the same start reads 15 in the set, 54 in the port. On the flat, without a bounce, everybody reads 53 to 59. So a goofy bounce of 66 degrees is enough.
+- **The formula is the same in both**: worked out again from the port's printed inputs it gives the port's angle on all 226 ticks, to 0.0001 rad.
+- **What differs is the moment he meets the wall**, 351 to 353 in the port and 354 to 356 in the set (the board's flat speed jumps by over 0.8 m/s), so at tick 356 the set is still in the middle of the bounce or not in it
+  yet: 55, 55. Counted from the hit they agree: 3 to 5 ticks after it the port reads 109 to 122 (its rides at 356), 4 to 6 ticks after it the set reads 105 to 125 (its rides at 360). The later hit comes from the
+  run-up: at tick 345 the set is 4 to 5 cm behind the port, from the +3 and +6 cm starts 25 to 26 cm; the scatter of the pushes, as in the rides above.
+- Falls: 1 of the port's 10, 3 of the set's 10. Too few to call one more often than the other. Not proven: that the hit itself pushes his body the same way in both on the same tick; no pair of rides meets the wall alike.
 
 **Which jump finds the kerb** (2026-12-25, started 0.5 to 1.7 m beside it, 0.9 to 1.6 m in steps of 0.1; the port three times each, always the same answer). By the place
 where he starts the two look different: the set locks from 0.5 to 0.9 m and at 1.4 m, the port from 0.5 to 1.2 m. By the place where he takes off one border, between 0.91 and 0.97 m, fits both:
@@ -572,5 +589,4 @@ Reading aid: the Skate 1 set rolls slower into the pipe and the powerslide becau
 - The Skate 1 set's carve at Skate 1's own truck tightness (0.3): not run, the table has it at 0.7.
 - The first push of a goofy skater with X: 2.045 m/s here, 2.094 to 2.119 in the port, also with the clip rule. The saved runs explain it ("Which foot pushes"), but the test, the same
   push a few ticks later, was not ridden.
-- Getting off the board while he rolls beside a wall: two of the Skate 2 set's 18 rides fall at once with reason 27 (his body flies backwards after the bounce), none of the port's 17.
 - Not measured at all: falls, footplants, reverts, wall rides, stairs, riding fakie, hits by other skaters, online, other maps, and a player's hand on it.
