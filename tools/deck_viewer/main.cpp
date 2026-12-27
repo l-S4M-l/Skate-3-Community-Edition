@@ -10850,8 +10850,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
 #endif
                 }
 #if defined(SKATE3_HAS_SKATER_DRIVES)
-                // The parts OffBoardPushing switched off are on again at once in a fall (82BE6E88..6EA4) and a teleport (82BE70A0..70BC), no countdown.
-                if(object_legs&&is_offboard(old)&&(teleport||requested==PS::WipeoutGround)){
+                // The parts OffBoardPushing switched off are on again at once in a fall (82BE6E88..6EA4) and a teleport (82BE70A0..70BC), no countdown. Only pushing counts parts 1 and 17 at once; `old` is 702 in a marker return.
+                if(object_legs&&plants->disable_count[1]!=0u&&plants->disable_count[17]!=0u&&(teleport||requested==PS::WipeoutGround)){
                     if(auto* actor=lab.skater())for(std::size_t part=0;part<24;++part)if(plants->disable_count[part]!=0u)actor->collision_disabled[part]=false;
                     plants->disable_count={};plants->pending_reenable=false;
                 }
