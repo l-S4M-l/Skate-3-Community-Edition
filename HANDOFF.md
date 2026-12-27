@@ -30,13 +30,17 @@ SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-p
   the skating before it (`start_clean`), so the Skate 2 walk is wiped there too and keeps its rules (`offboard_owner.hpp`, test `starting_afresh`). The launcher has `physics_set` under Skating.
   Checked on 3fce0497: 0 warnings, ctest 304 of 304, launcher 344 of 344; stock gate 21 of 21 against main's own build of 9c832fff (the reference in this worktree's `local/physics-refs`); demos of every set bit for bit,
   12 falls, the marker rides on foot 8 of 8. Run ctest with a Temp folder of its own: `mods_builtin` keeps one fixed folder there and two sessions' runs of it clash.
+- CE main 577405ba and `object-legs` 89c5b158 are joined (2026-12-27). With it: main's "compare against" (`record_demo.hpp`) puts a downloaded run under its own set, as the player's runs are (`record_demo_tests.cpp`); before,
+  a Skate 2 or Skate 1 run would have stood among Skate 3 runs. Checked on df6c08cc: 0 warnings, ctest 306 of 306, launcher 345 of 345, stock gate 21 of 21 against the same reference, demos 6 of 6 and 22 checks from a marker
+  bit for bit, marker rides on foot 8 of 8, 12 falls. One of the first six demo recordings (Skate 3) lost the graphics card at 09:03 (`GPU_LOST`, write to 0x5a40000, 77 nvlddmkm 153 events in 3 s); not seen again
+  in the 62 runs after it, cause unknown.
 - CE main e70eb1db is joined (walk-in teleporters, title screen area, locked item cache, Mirrored World: Skate 1's own flicks are turned over with the rest; not ridden together).
 - Build 28696c02: 0 warnings, ctest 291 of 291 with both games' discs (`-E world_query_candidate`), off-board rides as in the next entry.
 - The same build, 2026-12-25 16:15: Skate 3 unchanged, stock gate 21 of 21 (the camera on 00b93d51: five rides, 6,040 ticks, 0 lines differ); demos of every set play back bit for bit;
   12 straight falls on the older sets end normally, where d5127991 closed the game.
 - After it: 48f82127 (8b6da70e: a foot on a thrown board counts; on foot his legs touch the board) and eb587a78 (0abf733f, 215459ef: moving objects; 3bc35de4: landing on a wall): ctest 291 of 291 each.
 - Newest build, 3447d7ba (2026-12-26 12:07): 0 warnings, ctest 297 of 297, stock gate 21 of 21, demos of every set bit for bit (without their line refused), 12 straight falls end normally, 22 of the 24
-  off-board rides without a fall (`runout` goofy at a wall and `ledge3`, no real test, as before), Other Physics seen in the menu. The user's test build (`.TESTING BUILDS\Skate 3 Community Edition - Skate 1 and 2 Physics`) was this one; since 17:42 it is da31a3cd, with the marker fix (its hidden start is still to do).
+  off-board rides without a fall (`runout` goofy at a wall and `ledge3`, no real test, as before), Other Physics seen in the menu. The user's test build (`.TESTING BUILDS\Skate 3 Community Edition - Skate 1 and 2 Physics`) was this one, then da31a3cd (the marker fix) and 9ccf1c6f; since 2026-12-27 11:29 it is df6c08cc, one hidden start on each older set.
 - 2026-12-26 afternoon, user's clip: "this is a glitch in skate 2 that doesnt work in our physics": a pop out of a revert now throws him up to 3.2 m on the Skate 2 set, as in Skate 2. One rule: the older games
   end a revert only by its own angle or time, Skate 3 also when its clip is gone (`flags_2472` in `main.cpp`; `SKATE2_PHYSICS.md` row 44b, `SKATE1_PHYSICS.md` row 61b; rides `revert-pop-*` in `measure.py`).
   Same day, user: "online allow users to have watever physics set they want": the host's pick is gone (entry of the option below).
@@ -150,6 +154,18 @@ SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (202
 - The option in the running game passes every point (hidden, own profile, local server and test names only): `research/PHYSICS_SET_OPTION.md` "Checked in the running game".
 - Open, on every set: CE gives the score no movable objects, so a jump over a bin earns nothing (Skate 2 and Skate 3 give points for it).
 - State: committed on `s12-option` with `skate1-2-physics` ced70d74 merged in ; merged into `skate1-2-physics`, not pushed.
+LEGS OFF WHILE HE MOVES AN OBJECT: RIDES, AND THE MARKER RETURN (2026-12-27, branch `object-legs` on CE main 577405ba, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-object-legs`, session s12-skate2; user, asked if Skate 3 shall switch his legs off too: "Yes, like retail")
+- The change itself is in main since d27291ad: Skate 3's own Update 82D44A10 switches off eleven parts in every tick he moves an object, CE had only the
+  hands. Addresses, port and the rides: research/OBJECT_DROPPER.md. Demos carry `object_legs 1`; without it they play as recorded.
+- New here, adfce3fe: after a marker return out of a moved object his legs came back 3 ticks late. Now at once, as the game does it.
+- What a player sees: his legs no longer drag or stop his own dropped board (every ride before), and no longer kick a low object he moves (the traffic
+  drum). Of 12 kinds of object that he took hold of in the old rule's shape rides, the drum is the only one his legs reached.
+- Checked: 295 tests, 0 failed, 2 skipped (collar_fit, waist_fit); the stock gate 21 of 21; hidden rides in both stances; demos on the final exe: one from
+  before `object_legs`, a new one, and two of playtest 373976's rule with a marker return out of a moved object all verify bit for bit.
+- NOT checked: by a player, online, in Party Play. NOT changed, seen on the way: the game's Exit 82D449B8 also switches off the root part and the extra
+  volumes (0, 24, 25), CE does not; what that does in play is unknown.
+- State: adfce3fe is NOT in main (two lines in tools/deck_viewer/main.cpp), NOT pushed.
 PLAYTEST 373976 (2026-12-26, CE main a93b9983; user: "make sure everything in main and build build build that playtest", "the skate1/2 phys btw
   leave that out"). Replaces 463451 (entry below), which is release v.0.5.2.
 - Everything merged after 463451: the entries between this one and PLAYTEST 463451. Notes since V.0.5.2: build-dist\discord-373976.md.

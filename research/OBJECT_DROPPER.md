@@ -611,6 +611,11 @@ here the skater pushed the side of an upright bin that slid.
   `object_legs` note), a fall or teleport out of it switches them on, and it gives the hand targets as SkeletonIK
   external targets of limbs 2 / 3 with the blend, clamped within 0.65 of the animation's hand target (INFERRED as plants.hpp reads
   82BD9728), before GeneralUpdate.
+- Do his legs reach what he moves? Counted in hidden rides on University with a scratch print of the contacts of parts 15-17 and 19-21 in state 502
+  (2026-12-27; 14 objects, turned 0 and 90 degrees, both stances, the rule before `object_legs`): he took hold in 38 of 56 rides, 12 of the 14 objects
+  (VendingMachine and WoodenPalette never). His legs touched his own dropped board in all 38 and the object only with Pylon_Drum: 40, 66, 38 and 35
+  ticks. With the legs off it is 0 for both. The drum then moved 10.20, 8.84, 4.57 and 3.69 m instead of 2.13, 2.31, 13.75 and 3.07 m; he fell in
+  three of the four rides before and in three after, not the same ones.
 - HOST world copies off the main thread: the BoardWorld is built on a worker from a snapshot (the map's own triangles shared once per
   map, the props / park triangles copied, the passive world DMOs placed by the worker) and swapped in when ready; then the grab
   registry and grind rails follow. Main thread per change: snapshot 0.5..11 ms + swap ~5 ms; the copy lags the change by ~0.3 s.
