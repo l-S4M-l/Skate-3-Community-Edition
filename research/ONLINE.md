@@ -2068,6 +2068,8 @@ Every player skates on their own pick, on any server; nothing about it is on the
 - The server gives every game a six-digit code (100000 to 999999), told to its host only. `JoinByCode` joins private games too; five
   tries, then one per 5 s per address.
 - HOST: Host Actions' second line "Lobby Code: NNNNNN" (only there: a line on screen would give a private game away on a stream).
+- HOST: a Discord invite's secret is `s3ce:<game number>:<lobby code or 0>` (2026-12-26): the host's holds the code and joins by it, a guest's of a public
+  session holds the number only, a guest of a private one has no invite. tools/deck_viewer/README.md, `discord_presence.hpp`.
 - HOST: Sessions tab > Join By Code opens the search's `TextEntryPopup` over the map (`PauseMenuHost::open_lobby_code`). Keyboard, or
   pad: up / down change the last digit, right adds one, left erases, A joins once there are six, B goes back.
 - HOST (2026-12-26, branch `online-records`; user: "repurpose online team join by code"): the pause menu's dead Online Team row is the

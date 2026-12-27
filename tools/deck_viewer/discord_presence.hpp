@@ -13,8 +13,17 @@
 //   1 FRAME     {"cmd":"SET_ACTIVITY","args":{"pid":PID,"activity":{...}},"nonce":N} -> a FRAME with the same nonce
 //                (evt "ERROR" and data.message when Discord refuses the activity)
 //   2 CLOSE, 3 PING (answered by 4 PONG with the same payload)
-// Discord clears the activity when the pipe closes or the pid exits. A background thread connects, sets the activity once,
-// answers pings and reconnects every 15 s while Discord is not running (or after it restarts); the game thread only starts it.
+// Discord clears the activity when the pipe closes or the pid exits. A background thread connects, sets the activity (again when
+// the game shows another one), answers pings and reconnects every 15 s while Discord is not running (or after it restarts).
+//
+// ==== discord invites ==== (user, 2026-12-26: "if your in a online session have the invite through discord", "have the rpcs show the
+// challenge your doing if your online or in PP") In an online session the activity carries a party (the session's players) and a
+// join secret, which turns on Discord's own Invite / Join buttons; no approval by Discord is needed for them (asked the real app:
+// SUBSCRIBE ACTIVITY_JOIN is granted without a sign-in). A friend who presses Join gets the secret as a DISPATCH ACTIVITY_JOIN in
+// their game, which joins that session (invite(), main.cpp). Their game closed: Discord starts it through the discord-<application
+// id> link in the registry (register_launch) and sends the join once it has subscribed, for up to 180 s. The launcher open and the
+// game closed: the launcher takes the join and starts the game with --discord-join (launcher/backend/discord_presence.py).
+// Discord refuses an activity with both a secret and buttons: the playtest button gives way in a session others can join.
 //
 // The application (its name "Skate 3 Community Edition", its App Icon and the "com_icon" art asset; "icon" is the old logo) is made
 // at discord.com/developers/applications;
@@ -22,6 +31,7 @@
 // Off with config.ini discord_status = off, with --no-discord, and in --hidden runs (tests) unless --discord.
 #include <windows.h>
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cctype>
 #include <condition_variable>
@@ -33,6 +43,7 @@
 #include <iostream>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -51,13 +62,19 @@ enum Opcode : std::uint32_t { op_handshake = 0, op_frame = 1, op_close = 2, op_p
 
 struct Button {
     std::string label, url;
+    bool operator==(const Button&) const = default;
 };
 
 struct Activity {
     std::string details, state;          // the text lines under the name (2..128 characters each; empty = left out)
     std::string large_image, large_text; // an art asset key and its hover text
     std::int64_t start_unix = 0;         // Discord counts "elapsed" from this Unix time; 0 = none
-    std::vector<Button> buttons;         // at most 2
+    std::vector<Button> buttons;         // at most 2; left out while there is a join secret (Discord refuses both)
+    std::string party_id;                // ==== discord invites ==== the same for everyone in the session; empty = no party
+    int party_size = 0, party_max = 0;
+    bool party_open = false;             // anyone may join from the profile; else Discord offers "Ask to Join"
+    std::string join_secret;             // what a friend's game gets when they join; empty = nobody can be invited
+    bool operator==(const Activity&) const = default;
 };
 
 inline std::string json_escape(std::string_view text) {
@@ -101,7 +118,11 @@ inline std::string activity_json(const Activity& activity) {
         if (!activity.large_text.empty()) assets += ",\"large_text\":" + json_quote(activity.large_text);
         field("assets", assets + "}");
     }
-    if (!activity.buttons.empty()) {
+    if (!activity.party_id.empty())
+        field("party", "{\"id\":" + json_quote(activity.party_id) + ",\"size\":[" + std::to_string(activity.party_size) + "," +
+                           std::to_string(activity.party_max) + "],\"privacy\":" + (activity.party_open ? "1" : "0") + "}");
+    if (!activity.join_secret.empty()) field("secrets", "{\"join\":" + json_quote(activity.join_secret) + "}");
+    if (!activity.buttons.empty() && activity.join_secret.empty()) {
         std::string list = "[";
         for (std::size_t i = 0; i < activity.buttons.size() && i < 2; ++i) {
             if (i) list += ',';
@@ -117,6 +138,10 @@ inline std::string handshake_json(std::string_view client_id) { return "{\"v\":1
 inline std::string set_activity_json(const Activity& activity, unsigned long pid, std::string_view nonce) {
     return "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + std::to_string(pid) + ",\"activity\":" + activity_json(activity) +
            "},\"nonce\":" + json_quote(nonce) + "}";
+}
+
+inline std::string subscribe_join_json(std::string_view nonce) {
+    return "{\"cmd\":\"SUBSCRIBE\",\"args\":{},\"evt\":\"ACTIVITY_JOIN\",\"nonce\":" + json_quote(nonce) + "}";
 }
 
 inline std::string encode_frame(std::uint32_t opcode, std::string_view json) {
@@ -163,6 +188,57 @@ inline Activity game_activity(const std::string& build_id, std::int64_t start_un
     return activity;
 }
 
+// ==== discord invites ==== A session as a join secret, "s3ce:<game>:<code>": the server's number for it and its lobby code (0: this
+// player does not know the code; a public session is joined by its number). It comes back from another player's Discord, so only
+// exactly this is taken.
+struct Invite {
+    std::uint32_t game = 0, code = 0;
+    bool operator==(const Invite&) const = default;
+};
+inline std::string invite_secret(const Invite& invite) { return "s3ce:" + std::to_string(invite.game) + ":" + std::to_string(invite.code); }
+inline std::optional<Invite> parse_invite(std::string_view text) {
+    Invite invite;
+    const char* const end = text.data() + text.size();
+    if (!text.starts_with("s3ce:")) return std::nullopt;
+    const auto game = std::from_chars(text.data() + 5, end, invite.game);
+    if (game.ec != std::errc{} || game.ptr == end || *game.ptr != ':') return std::nullopt;
+    const auto code = std::from_chars(game.ptr + 1, end, invite.code);
+    if (code.ec != std::errc{} || code.ptr != end || invite.game == 0) return std::nullopt;
+    if (invite.code != 0 && (invite.code < 100000 || invite.code > 999999)) return std::nullopt; // (net::lobby_code::valid)
+    return invite;
+}
+
+// What the player is in: an online session (game != 0) or Party Play; neither: no challenge, and the activity is game_activity.
+struct Playing {
+    std::string challenge, state;     // "1-Up: Megapark", "Playing online"
+    std::uint32_t game = 0, code = 0; // the session, and its lobby code when this player hosts it
+    int players = 0, max_players = 0;
+    bool is_private = false;
+};
+// A line Discord takes: at most 128 bytes, never cut inside a character.
+inline std::string clip_line(std::string text) {
+    if (text.size() <= 128) return text;
+    std::size_t end = 128;
+    while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) --end;
+    text.resize(end);
+    return text;
+}
+inline Activity playing_activity(const std::string& build_id, std::int64_t start_unix, const Playing& playing) {
+    Activity activity = game_activity(build_id, start_unix);
+    if (playing.challenge.empty()) return activity;
+    if (!build_id.empty()) activity.large_text += ", playtest build " + build_id; // its line is the challenge's now
+    activity.details = clip_line(playing.challenge);
+    activity.state = clip_line(playing.state);
+    if (playing.game == 0 || playing.max_players < 1) return activity;
+    activity.party_id = "skate3-" + std::to_string(playing.game);
+    activity.party_size = playing.players;
+    activity.party_max = playing.max_players;
+    activity.party_open = !playing.is_private;
+    // no secret when the invite would not work: a full session, or a private one this player does not have the code of
+    if (playing.players < playing.max_players && (!playing.is_private || playing.code != 0)) activity.join_secret = invite_secret({playing.game, playing.code});
+    return activity;
+}
+
 // The playtest's build number: launch.bat's BUILD_ID (set before it starts the exe). Digits only, else empty (not a playtest).
 inline std::string build_id_from_environment() {
     char* value = nullptr;
@@ -181,6 +257,7 @@ public:
         Activity activity;
         std::wstring pipe_prefix = L"\\\\.\\pipe\\discord-ipc-"; // + 0..9 (tests use their own)
         std::chrono::milliseconds retry{15000};
+        std::chrono::milliseconds spacing{4000}; // between two activities: Discord takes five in 20 s
         unsigned long pid = GetCurrentProcessId();
         bool log = true; // DISCORD lines on stdout (last_run.log in the playtest)
     };
@@ -205,10 +282,24 @@ public:
         std::lock_guard lock(mutex_);
         return status_;
     }
+    // Shows another activity: sent when it differs from the last one, `spacing` after it at the earliest (the newest wins).
+    void show(Activity activity) {
+        std::lock_guard lock(mutex_);
+        options_.activity = std::move(activity);
+    }
+    // The secret of a join the player accepted in Discord, once.
+    std::optional<std::string> take_join() {
+        std::lock_guard lock(mutex_);
+        return std::exchange(join_, std::nullopt);
+    }
 
 private:
     enum class Read { frame, idle, broken, stopped };
 
+    Activity wanted() const {
+        std::lock_guard lock(mutex_);
+        return options_.activity;
+    }
     bool stopping() const {
         std::lock_guard lock(mutex_);
         return stop_;
@@ -294,7 +385,9 @@ private:
             connection = ++status_.connections;
         }
         const std::string nonce = std::to_string(++nonce_);
-        if (!write_frame(pipe, op_frame, set_activity_json(options_.activity, options_.pid, nonce))) return false;
+        Activity shown = wanted();
+        if (!write_frame(pipe, op_frame, set_activity_json(shown, options_.pid, nonce))) return false;
+        auto shown_at = std::chrono::steady_clock::now();
         for (;;) { // the answer carries the nonce; another DISPATCH before it is skipped
             r = read_frame(pipe, opcode, json, 5000ms);
             if (r != Read::frame) {
@@ -321,8 +414,15 @@ private:
             ++status_.activities_set;
         }
         say(connection == 1 ? "status set" : "status set again (Discord restarted)");
+        if (!write_frame(pipe, op_frame, subscribe_join_json(std::to_string(++nonce_)))) return false; // ==== discord invites ====
         for (;;) {
-            if (pause(250ms)) return false;
+            if (pause(std::min(250ms, options_.spacing))) return false;
+            if (std::chrono::steady_clock::now() - shown_at >= options_.spacing)
+                if (Activity next = wanted(); !(next == shown)) {
+                    if (!write_frame(pipe, op_frame, set_activity_json(next, options_.pid, std::to_string(++nonce_)))) return false;
+                    shown = std::move(next);
+                    shown_at = std::chrono::steady_clock::now();
+                }
             DWORD available = 0;
             if (!PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr)) {
                 say("Discord went away: trying again every " + std::to_string(options_.retry.count() / 1000) + " s");
@@ -343,6 +443,16 @@ private:
             } else if (opcode == op_close) {
                 say("Discord closed the connection (" + text_field(json, "message") + "): trying again later");
                 return false;
+            } else if (const std::string command = text_field(json, "cmd"); command == "DISPATCH") {
+                if (text_field(json, "evt") != "ACTIVITY_JOIN") continue;
+                say("a join from Discord");
+                std::lock_guard lock(mutex_);
+                join_ = text_field(json, "secret");
+            } else if (const std::string refused = text_field(json, "message"); !refused.empty()) {
+                say("Discord refused " + command + " (" + refused + ")"); // the last activity it took stays up
+            } else if (command == "SET_ACTIVITY") {
+                std::lock_guard lock(mutex_);
+                ++status_.activities_set;
             }
         }
     }
@@ -374,17 +484,79 @@ private:
     std::condition_variable wake_;
     bool stop_ = false;
     Status status_;
+    std::optional<std::string> join_; // ==== discord invites ==== (take_join)
     int nonce_ = 0;
     std::thread thread_; // last: everything above exists before run() starts
 };
 
+// ==== discord invites ==== The link Discord opens to start this game for a player who presses Join while it is closed:
+// HKCU\Software\Classes\discord-<application id> -> this exe. Written at each start: the folder may have moved.
+inline void register_launch() {
+    std::wstring exe(32768, L'\0');
+    exe.resize(GetModuleFileNameW(nullptr, exe.data(), static_cast<DWORD>(exe.size())));
+    if (exe.empty()) return;
+    const std::string id = application_id;
+    const std::wstring key = L"Software\\Classes\\discord-" + std::wstring(id.begin(), id.end());
+    const auto set = [&key](const wchar_t* sub, const wchar_t* name, const std::wstring& value) {
+        return RegSetKeyValueW(HKEY_CURRENT_USER, (key + sub).c_str(), name, REG_SZ, value.c_str(), static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
+    };
+    if (!(set(L"", nullptr, L"URL:Skate 3 Community Edition") && set(L"", L"URL Protocol", L"") && set(L"\\DefaultIcon", nullptr, exe) &&
+          set(L"\\shell\\open\\command", nullptr, L'"' + exe + L'"')))
+        std::cout << "DISCORD could not write the link that starts the game from an invite\n";
+}
+
+// The process's client and what it was started with (the game thread's).
+struct Process {
+    std::unique_ptr<Client> client;
+    std::string build_id;
+    std::int64_t start_unix = 0;
+    bool started = false, join_given = false;
+    std::optional<Invite> invite;
+    std::string shown;
+};
+inline Process& process() {
+    static Process the;
+    return the;
+}
+
+// ==== discord invites ==== The session the player pressed Join on, until main.cpp has joined it (and resets it).
+inline std::optional<Invite>& invite() {
+    Process& p = process();
+    if (p.client)
+        if (const auto secret = p.client->take_join()) {
+            p.invite = parse_invite(*secret);
+            if (!p.invite) std::cout << "DISCORD that invite is not one of this game's\n";
+        }
+    return p.invite;
+}
+// --discord-join SECRET: the launcher took the join (once a process: map travel reads the arguments again).
+inline void give_join(std::string_view secret) {
+    if (!std::exchange(process().join_given, true)) process().invite = parse_invite(secret);
+}
+inline bool on() { return process().client != nullptr; }
+inline void show(const Playing& playing) {
+    Process& p = process();
+    if (!p.client) return;
+    const Activity activity = playing_activity(p.build_id, p.start_unix, playing);
+    const std::string line = activity.details + " | " + activity.state +
+                             (activity.party_id.empty() ? "" : " (" + std::to_string(activity.party_size) + " of " + std::to_string(activity.party_max) + ")") +
+                             (activity.join_secret.empty() ? "" : ", friends can join");
+    if (line != p.shown) std::cout << "DISCORD status: " << (p.shown = line) << '\n';
+    p.client->show(activity);
+}
+
 // The process's one client: map travel runs the viewer again, and the status stays up across it. `on` false, or no
-// application id in this build: one DISCORD line and nothing else.
-inline void start_once(bool on, const std::string& build_id) {
-    static std::unique_ptr<Client> client;
-    static bool started = false;
-    if (started) return;
-    started = true;
+// application id in this build: one DISCORD line and nothing else. `packaged`: the player's own game folder, which Discord may start.
+// Test hook: SKATE3_TEST_DISCORD_PIPE names a stand-in Discord's pipes instead of the real one's.
+inline void start_once(bool on, const std::string& build_id, bool packaged) {
+    Process& p = process();
+    if (std::exchange(p.started, true)) return;
+    wchar_t* test_pipe = nullptr;
+    std::size_t test_size = 0;
+    const bool test = _wdupenv_s(&test_pipe, &test_size, L"SKATE3_TEST_DISCORD_PIPE") == 0 && test_pipe;
+    const std::wstring test_prefix = test ? test_pipe : L"";
+    std::free(test_pipe);
+    on = on || test;
     if (!on) {
         std::cout << "DISCORD status off\n";
         return;
@@ -395,10 +567,14 @@ inline void start_once(bool on, const std::string& build_id) {
     }
     Client::Options options;
     options.client_id = application_id;
-    options.activity = game_activity(build_id, static_cast<std::int64_t>(std::time(nullptr)));
+    p.build_id = build_id;
+    p.start_unix = static_cast<std::int64_t>(std::time(nullptr));
+    options.activity = game_activity(build_id, p.start_unix);
+    if (test) options.pipe_prefix = test_prefix;
+    else if (packaged) register_launch();
     std::cout << "DISCORD status on: Skate 3" << (build_id.empty() ? std::string() : ", playtest build " + build_id + " with the playtest Discord button")
               << '\n';
-    client = std::make_unique<Client>(std::move(options));
+    p.client = std::make_unique<Client>(std::move(options));
 }
 
 } // namespace discord_presence

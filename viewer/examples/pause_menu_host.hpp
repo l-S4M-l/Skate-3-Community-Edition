@@ -1727,8 +1727,10 @@ public:
                     if(!headed){category.children.push_back(header("#Party Play Sessions"));headed=true;}
                     const auto& s=*m.session;
                     Item row;row.mission_id="party:pbs:"+s.key;row.text=u16("#"+(s.title.empty()?s.key:s.title));
-                    row.helper=u16("#PB "+pb::score_text(s.kind,pb::book().run(m.best))+" ("+s.type+", "+std::filesystem::path(s.map).stem().string()+"), "+
-                                   std::to_string(m.count)+(m.count==1?" run":" runs")+(m.demos?", "+std::to_string(m.demos)+(m.demos==1?" demo":" demos"):std::string()));
+                    const auto* against=pb::book().rival(s.key); // ==== compare against ==== (with no run of the player's: only that)
+                    row.helper=u16("#"+(m.count?"PB "+pb::score_text(s.kind,pb::book().run(m.best)):std::string("No PB"))+" ("+s.type+", "+std::filesystem::path(s.map).stem().string()+"), "+
+                                   std::to_string(m.count)+(m.count==1?" run":" runs")+(m.demos?", "+std::to_string(m.demos)+(m.demos==1?" demo":" demos"):std::string())+
+                                   (against?", vs "+against->player:std::string()));
                     row.immediate=true;row.can_sign_up=false;category.children.push_back(std::move(row));++category.listed;}
                 listing.items.push_back(std::move(category));
             }

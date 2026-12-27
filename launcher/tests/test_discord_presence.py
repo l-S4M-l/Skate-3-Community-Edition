@@ -59,7 +59,8 @@ def make(enabled: bool = True, build: str = "519203", discord: list | None = Non
         pipes.append(pipe)
         return pipe
 
-    presence = dp.DiscordPresence(lambda: state["enabled"], lambda: build, connect=connect, clock=lambda: 1700000000.0)
+    state["joins"] = []
+    presence = dp.DiscordPresence(lambda: state["enabled"], lambda: build, connect=connect, clock=lambda: 1700000000.0, on_join=state["joins"].append)
     return presence, pipes, state
 
 
@@ -115,6 +116,16 @@ def test_no_discord_running_and_a_refusal_are_not_errors() -> None:
     refused, pipes, _ = make(refuse=True)
     refused.step()
     assert not refused.shown and pipes[0].closed
+
+
+def test_an_accepted_invite_reaches_the_launcher_and_only_a_real_one() -> None:
+    presence, pipes, state = make()
+    presence.step()
+    assert pipes[0].sent[-1][1]["cmd"] == "SUBSCRIBE" and pipes[0].sent[-1][1]["evt"] == "ACTIVITY_JOIN"
+    for secret in ("s3ce:12:345678", "s3ce:12:0", "s3ce:12:0 --online-server x", "", None):
+        pipes[0]._push(dp.OP_FRAME, {"cmd": "DISPATCH", "evt": "ACTIVITY_JOIN", "data": {"secret": secret}})
+    presence.step()
+    assert state["joins"] == ["s3ce:12:345678", "s3ce:12:0"] and presence.shown
 
 
 def test_a_ping_is_answered_and_a_broken_pipe_reconnects() -> None:

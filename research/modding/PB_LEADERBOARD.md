@@ -100,6 +100,28 @@ User, 2026-12-11: "a compare against ghost would be sick".
 - The look: opacity 0.5, TU3's ghost opacity (sub_8278C4D8's Sk8::Ghost; here the 4x4 dither of map.frag's look slot), and
   "PB <score>" over the hips (1.3 m, the online name tags' height) in the shxsta label's way (append_overhead_label).
 
+## Compare against (2026-12-26, HOST)
+
+User: "allow a user to download a demo if it exists, and then if it does let the user also do compare against where it show up in the PB
+section in a like a different way".
+
+- A **rival** is one run of another player per challenge, picked on the Leaderboards (docs/rendering/PAUSE_MENU.md). The book keeps it apart
+  from the runs (`Book::set_rival`, a `C` line with an R line's fields): no place, never the PB. Its key is the session's without the mode, so
+  Party Play and online share it. A build older than this drops `C` lines when it writes the file.
+- What it was on comes from the demo, not the site: `set spot` (mode, challenge, kind, title) and the map; a 1-Up's round from the site's
+  "(Round N)". A demo of free skate or the career has nothing to compare on and says so (`record_demo::rival`).
+- Its ticks (`record_demo::run_ticks`): a run starts on the tick that has both `hold 0` and `hud_timer t|...`: true of the start of all
+  43 PB demos of the user's book. Of the clip's runs the last one whose score bar (hud_dpo) reached the site's score, one point either way;
+  else the last one; with no round events the whole clip. Run over the user's 43 PB demos: 40 starts are the book's; the other three
+  runs had a Restart Challenge in them, which the book counted from the attempt given up.
+- Fixed with it: Restart Challenge starts the watched run anew (main.cpp `pb_frame`). Before, the ghost stayed away after it, and a PB
+  demo held the attempt given up as well.
+- In the list: an orange row at its score's place, VS where a place would be, the distance to the PB, a COMPARE tag; A watches it, X lets it go.
+  A challenge with only a rival is listed too.
+- The ghost: the rival's while it began within 10 m of the player's run and its file is there, else the player's own best; the label is the
+  player's name and score in orange.
+- ctests `record_demo_units`, `pb_book_units`, `records_page_units`.
+
 ## The overlay (viewer/examples/pb_overlay.hpp)
 
 - A see-through panel (navy at 78 %, the UI grain at 10 %) in the Mods list's dress: `CeListKit` is render_mod_list's drawing (the same

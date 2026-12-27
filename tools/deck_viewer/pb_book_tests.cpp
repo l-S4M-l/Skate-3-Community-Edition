@@ -110,6 +110,32 @@ int main(int argc, char** argv) {
               "deleted runs and an emptied session are not written");
     }
 
+    {   // ==== compare against ==== (user 2026-12-26) another player's run beside the player's own
+        Run bob;
+        bob.player = "Bob";
+        bob.value = 9000;
+        bob.demo = path_text(dir / "bob.s3demo");
+        bob.demo_from = 7;
+        bob.start = std::array<float, 3>{1.f, 2.f, 3.f};
+        const auto online_spot = "online|" + Book::place_key(spot.key);
+        const auto listed = c.summaries().size();
+        c.set_rival(Session{online_spot, "Berm Turn", "Session Spot", "DownTown.skate", "online", Kind::points}, bob);
+        check(c.rival(spot.key) && c.rival(online_spot) == c.rival(spot.key) && !c.rival(race.key), "one rival for the challenge, in Party Play and online");
+        check(c.ranked(spot.key).size() == 3 && c.summaries().size() == listed, "it has no place in the ranking and no row of its own beside the player's runs");
+        const Session fresh{"party|new|Industrial", "New", "Spot Battle", "Industrial.skate", "party", Kind::points};
+        bob.when = 99999;
+        c.set_rival(fresh, bob);
+        check(c.summaries().size() == listed + 1 && c.summaries().front().session->key == fresh.key && c.summaries().front().count == 0, "a challenge with only a rival is listed");
+        check(c.rename_demo(dir / "bob.s3demo", dir / "bob2.s3demo") && c.demo_used(path_text(dir / "bob2.s3demo")), "its demo renamed, and in use");
+        check(c.save(), "saved with rivals");
+        Book e(file);
+        check(e.load() && e.rival(fresh.key) && e.rival(spot.key) && e.rival(spot.key)->player == "Bob" && e.rival(spot.key)->value == 9000 && e.rival(spot.key)->demo_from == 7 &&
+                  e.rival(spot.key)->start && e.ranked(spot.key).size() == 3 && e.summaries().size() == listed + 1, "rivals read back");
+        check(e.remove_rival(online_spot) && !e.rival(spot.key) && !e.remove_rival(spot.key), "let go");
+        e.add(fresh, "me", 5, 0.0, 100000);
+        check(e.summaries().front().count == 1 && e.summaries().size() == listed + 1, "the player's first run there takes the row");
+    }
+
     std::filesystem::remove_all(dir, ec);
     if (failures) { std::cout << failures << " failure(s)\n"; return 1; }
     std::cout << "pb_book: all checks passed\n";

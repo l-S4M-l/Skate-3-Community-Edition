@@ -60,9 +60,6 @@ public:
         return ", score " + text(*score_) + " as recorded" + (*score_ > 0 && base_ > 0 ? " (" + text(base_) + " of it from before the run, not checked)" : "");
     }
 
-private:
-    static constexpr std::uint64_t window = 60; // ticks from a landing to the bar
-    static std::string text(long long v) { return sa::HudLeaderboardScreen::format_number(v); }
     // The bar's score; nullopt: hidden, or no points (a time, a distance).
     static std::optional<long long> points(const std::string& value) {
         const auto fields = split(value);
@@ -74,6 +71,10 @@ private:
         if (digits.empty() || digits.size() > 15) return std::nullopt;
         return std::atoll(digits.c_str());
     }
+
+private:
+    static constexpr std::uint64_t window = 60; // ticks from a landing to the bar
+    static std::string text(long long v) { return sa::HudLeaderboardScreen::format_number(v); }
     void fail(std::uint64_t tick, std::string why) {
         if (!problem_.empty()) return;
         problem_ = std::move(why);

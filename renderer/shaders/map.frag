@@ -42,6 +42,7 @@ layout(set = 0, binding = 7) uniform sampler shadow_border_sampler;  // TU3 8307
 layout(set = 0, binding = 8) uniform texture2D board_occlusion;      // globaltextures.rx2 board_occlusion.Texture
 layout(set = 0, binding = 9) uniform sampler board_sampler;          // bilinear clamp (INFERRED)
 #include "frame_block.glsl"
+#include "map_bend.glsl"
 #include "host_lamp_reach.glsl"
 // ==== skate 1 exposure ==== what Skate 1's programs and sky multiply their colour by besides the material's exposure.x: the
 // frame's exposure (`pushed` = pc.extra.z x pc.extra.y, the caller's push block). Their colours are display values, so the HOST
@@ -226,6 +227,30 @@ layout(constant_id = 11) const uint s3_slim = 0u;
 bool s3_glass_family(uint family) { return s3_class_has(S3_CLASS_NO_GLASS) && (family == 13u || family == 16u); }
 layout(location = 3) in vec2 decal_uv;
 layout(location = 4) in vec3 world_position;
+// ==== map bend ==== (research/MAP_BEND.md) A bent pixel is shaded where the map really is (world_position: its light, shadows, lamps), as seen
+// by the camera put where it stands to that spot in the picture: s3_eye, set in main() (the camera itself when nothing bends). What
+// projects an unbent point near the pixel uses s3_bent_view: `vp` x (the pixel's turn about its own place).
+vec3 s3_eye;
+vec3 s3_bent(vec3 p) {
+    vec2 t;
+    return s3_map_bend(p, s3_frame.host_bend[0], s3_frame.host_bend[1], s3_frame.host_bend[2], t);
+}
+mat4 s3_bent_view(mat4 vp) {
+    if (s3_frame.host_bend[0].w == 0.0) return vp;
+    vec2 t;
+    const vec3 at = s3_map_bend(world_position, s3_frame.host_bend[0], s3_frame.host_bend[1], s3_frame.host_bend[2], t);
+    const vec3 across = vec3(s3_frame.host_bend[1].x, 0.0, s3_frame.host_bend[1].y), along = vec3(-across.z, 0.0, across.x);
+    const vec3 across_to = t.x * across + vec3(0.0, t.y, 0.0), up_to = vec3(0.0, t.x, 0.0) - t.y * across;
+    const mat3 turn = mat3(across_to * across.x + along * along.x, up_to, across_to * across.z + along * along.z);
+    return vp * mat4(vec4(turn[0], 0.0), vec4(turn[1], 0.0), vec4(turn[2], 0.0), vec4(at - turn * world_position, 1.0));
+}
+vec3 s3_bent_camera(vec3 camera) { // the camera as it stands to world_position, turned back with the map there
+    vec2 t;
+    const vec3 d = camera - s3_map_bend(world_position, s3_frame.host_bend[0], s3_frame.host_bend[1], s3_frame.host_bend[2], t);
+    const vec3 across = vec3(s3_frame.host_bend[1].x, 0.0, s3_frame.host_bend[1].y);
+    const float u = dot(d, across);
+    return world_position + d + across * (t.x * u + t.y * d.y - u) + vec3(0.0, t.x * d.y - t.y * u - d.y, 0.0);
+}
 layout(location = 5) in vec3 world_normal;
 layout(location = 6) in vec4 world_tangent;
 #if !defined(SKATE3_MAP_SPLIT) || defined(SKATE3_NATIVE_CHARACTER)
@@ -456,7 +481,8 @@ S3HostPush s3_host_pc;
 // rows 0 / 1 carry the jitter x row 3 (under 1 / 1000 of their length). tree.psh reads .z of the three: matV[2].xyz.
 vec4 s1_world_view_row(int k){
     const int row=k==2?3:k;
-    vec3 v=vec3(pc.view_projection[0][row],pc.view_projection[1][row],pc.view_projection[2][row]);
+    const mat4 vp=s3_bent_view(pc.view_projection); // ==== map bend ====
+    vec3 v=vec3(vp[0][row],vp[1][row],vp[2][row]);
     if(k!=2)v=normalize(v)*(k==1?-1.0:1.0);
     return vec4(v,-dot(v,pc.camera_position.xyz));
 }
@@ -1331,7 +1357,7 @@ bool host_snow_buries(vec3 p, float pixel) {
     const float intensity = s3_frame.host_weather_ground.w;
     if (h < -0.03 || h >= 0.08 * s3_frame.host_weather_ground.x * intensity * intensity) return false; // (above the thickest layer now)
     if (dot(p.xz - reach.xy, p.xz - reach.xy) > reach.z * reach.z) return false;
-    const vec3 eye = pc.camera_position.xyz;
+    const vec3 eye = s3_eye;
     const vec3 v = normalize(p - eye);
     const float descent = -dot(v, n);
     if (descent <= 1e-3) return false; // seen from the layer's height or below: the ground there is not this one
@@ -1381,7 +1407,7 @@ vec2 host_rain_ripples(vec2 xz, float t, float rate) {
 vec3 host_weather_ssr(vec3 p, vec3 r, float spread, int steps, float growth, out float found) {
     found = 0.0;
     if (s3_frame.host_weather_ground.z == 0.0) return vec3(0.0);
-    const mat4 pv = s3_frame.host_prev_view_projection;
+    const mat4 pv = s3_bent_view(s3_frame.host_prev_view_projection);
     const vec4 c0 = pv * vec4(p, 1.0);
     if (c0.w <= 0.1 || c0.w > 130.0) return vec3(0.0); // far ground: the live cube / the clouds
     // (the clip position is linear along the ray: c0 + cr t, one multiply-add a step instead of the whole matrix)
@@ -1467,7 +1493,9 @@ vec3 host_light_halo(vec3 view, float strength, bool sky) {
         heads.y = count >= 64 ? ~0u : (1u << max(count - 32, 0)) - 1u;
     }
     if ((heads.x | heads.y) == 0u) return vec3(0.0);
+    const bool bent = s3_frame.host_bend[0].w != 0.0; // ==== map bend ==== along the picture's own ray, the heads where they are drawn
     const vec3 cam = pc.camera_position.xyz;
+    if (bent && !sky) view = s3_bent(world_position) - cam;
     const float len = length(view);
     if (len < 1e-3) return vec3(0.0);
     const vec3 dir = view / len;
@@ -1476,7 +1504,7 @@ vec3 host_light_halo(vec3 view, float strength, bool sky) {
     const vec3 fallback = host_lamp_display_colour(vec3(1.0, 0.86, 0.62));
     while ((heads.x | heads.y) != 0u) {
         const int i = host_next_light(heads);
-        const vec3 to = s3_frame.host_lamp_heads[i].xyz - cam;
+        const vec3 to = (bent ? s3_bent(s3_frame.host_lamp_heads[i].xyz) : s3_frame.host_lamp_heads[i].xyz) - cam;
         const float t = dot(to, dir);
         if (t <= 0.2 || (!sky && t >= len)) continue;
         const vec3 offset = to - dir * t;
@@ -1500,14 +1528,15 @@ vec3 host_light_halo(vec3 view, float strength, bool sky) {
 vec3 host_emissive_halo(vec3 p, float night) {
     const int count = min(int(s3_frame.host_glow_params.x), 16);
     if (count == 0) return vec3(0.0);
+    const bool bent = s3_frame.host_bend[0].w != 0.0; // ==== map bend ====
     const vec3 cam = pc.camera_position.xyz;
-    const vec3 v = p - cam;
+    const vec3 v = (bent ? s3_bent(p) : p) - cam;
     const float len = length(v);
     if (len < 1e-3) return vec3(0.0);
     const vec3 dir = v / len;
     vec3 halo = vec3(0.0);
     for (int i = 0; i < count; ++i) {
-        const vec3 to = s3_frame.host_glows[i].xyz - cam;
+        const vec3 to = (bent ? s3_bent(s3_frame.host_glows[i].xyz) : s3_frame.host_glows[i].xyz) - cam;
         const float r = max(s3_frame.host_glows[i].w, 0.05);
         const float t = dot(to, dir);
         if (t <= 0.1 || t > len + 0.25 * r) continue; // the object is behind this surface
@@ -1651,7 +1680,7 @@ vec3 skate_it_water(uint map1, uint map0, uint table, bool lightmapped, vec2 uv_
     const vec4 ind = textureGrad(sampler2D(textures[nonuniformEXT(map1)], samplers[0]), vec2(coord1.x, 1.0 - coord1.y), k1 * uv_dx, k1 * uv_dy);
     const vec2 offset = 0.08 * (round(ind.ab * 255.0) - 128.0);
     // TEXMTX0 = ViewProj x (scale s, translate 0.5), Q = clip w: (s, t) = 0.5 + s NDC with NDC's y up; this view's clip y runs down
-    const vec4 clip = pc.view_projection * vec4(world_position, 1.0);
+    const vec4 clip = s3_bent_view(pc.view_projection) * vec4(world_position, 1.0);
     const vec2 ndc = clip.xy / max(abs(clip.w), 1e-4);
     const vec2 coord0 = vec2(0.5 + s * ndc.x, 0.5 - s * ndc.y);
     const vec4 t0 = textureLod(sampler2D(textures[nonuniformEXT(map0)], samplers[0]), vec2(coord0.x, 1.0 - coord0.y) + vec2(offset.x, -offset.y) / map0_size, 0.0);
@@ -1782,14 +1811,14 @@ vec3 host_probe_lit(vec3 hit, vec3 from_probe, float layer, float lod) {
     vec3 shown = tone_out(lit * light * s3_frame.host_exposure.x);
     // the air between the camera and the point, as the scene's own pixels take it (the Fog setting's and the weather's haze)
     if (s3_on(OFF_ATMOSPHERE) && (s3_frame.host_atmos.x != 0.0 || host_weather_hazy())) {
-        const vec3 view = hit - pc.camera_position.xyz;
+        const vec3 view = hit - s3_eye;
         shown = mix(shown, host_fog_colour(view), host_fog_amount(view));
     }
     return shown;
 }
 // The probes' say fades out from 45 to 70 m from the camera (the block of loaded probes ends at about 72 m; past it only its edge
 // probes are left, which see little of what stands there).
-float host_probe_reach(vec3 p) { return 1.0 - smoothstep(45.0, 70.0, distance(p, pc.camera_position.xyz)); }
+float host_probe_reach(vec3 p) { return 1.0 - smoothstep(45.0, 70.0, distance(p, s3_eye)); }
 // A shiny material's cube lookup along its reflection r (world; s3_world_cube_grad / _lod, the stand-in's cube). Live Reflections: the
 // live cube toward the reflected point by the probes, or their own picture of it (host_probe_window.z); along r without probes or
 // where they saw the sky. ==== reflection source ==== (user 2026-12-20: "pick between our new cubemaps the games old ass cubemaps and
@@ -1814,7 +1843,7 @@ vec4 s3_host_cube(vec4 game, vec3 r, float live_weight) {
     vec4 seen = game;
     if (s3_host_live_reflect)
         seen = textureLod(samplerCube(host_reflect_map, samplers[2]),
-                          covered && !picture ? mix(r, normalize(s3_probe_kept_hit - pc.camera_position.xyz), s3_probe_kept_cover) : r, 0.0);
+                          covered && !picture ? mix(r, normalize(s3_probe_kept_hit - s3_eye), s3_probe_kept_cover) : r, 0.0);
     if (picture) seen = mix(seen, vec4(host_probe_lit(s3_probe_kept_hit, s3_probe_kept_from, s3_probe_kept_layer, 0.0), 1.0), s3_probe_kept_cover);
     return s3_host_live_reflect ? seen * live_weight : seen;
 }
@@ -1848,7 +1877,7 @@ vec2 water_atlas_uv(int plane, vec2 uv) {
     return vec2(float(plane) * atlas.x * 0.5 + texel.x, texel.y) / atlas;
 }
 vec3 host_water_colour(vec3 colour, vec3 normal, vec3 to_eye, vec3 sun, bool flowing, bool horizon, inout float alpha) {
-    const float distance_to_eye = length(pc.camera_position.xyz - world_position);
+    const float distance_to_eye = length(s3_eye - world_position);
     const vec3 axis = abs(normal.x) < 0.9 ? vec3(1, 0, 0) : vec3(0, 0, 1);
     const vec3 tangent = normalize(axis - normal * dot(axis, normal));
     const vec3 bitangent = cross(tangent, normal);
@@ -1900,10 +1929,11 @@ vec3 host_water_colour(vec3 colour, vec3 normal, vec3 to_eye, vec3 sun, bool flo
     if (plane >= 0 && planar_weight > 0.0) {
         // Same projection as the main view with a Y mirror around the surface.
         const float height = s3_frame.host_water_planes[plane + 1];
-        const vec4 clip = pc.view_projection * vec4(world_position.x, 2.0 * height - world_position.y, world_position.z, 1.0);
+        const mat4 view_projection = s3_bent_view(pc.view_projection);
+        const vec4 clip = view_projection * vec4(world_position.x, 2.0 * height - world_position.y, world_position.z, 1.0);
         vec2 sample_uv = clip.xy / max(clip.w, 0.0001) * 0.5 + 0.5;
         const vec3 reflected_flat = reflect(-to_eye, normal);
-        const vec4 ripple_clip = pc.view_projection * vec4(ray - reflected_flat, 0.0);
+        const vec4 ripple_clip = view_projection * vec4(ray - reflected_flat, 0.0);
         sample_uv += ripple_clip.xy * (0.13 + grazing * 0.065);
         const vec2 border = min(sample_uv, 1.0 - sample_uv);
         const float valid = planar_weight * smoothstep(0.0, 0.045, min(border.x, border.y));
@@ -2021,9 +2051,10 @@ OceanSurface ocean_surface(vec2 p, float t, float footprint) {
 // The planar reflection (the waterline's tile of host_water_reflection) along the reflected ray, `blur` (uv) wide.
 vec3 ocean_planar(int plane, vec3 p, vec3 ray, vec3 flat_ray, float blur, out float valid) {
     const float height = s3_frame.host_water_planes[plane + 1];
-    const vec4 clip = pc.view_projection * vec4(p.x, 2.0 * height - p.y, p.z, 1.0);
+    const mat4 view_projection = s3_bent_view(pc.view_projection);
+    const vec4 clip = view_projection * vec4(p.x, 2.0 * height - p.y, p.z, 1.0);
     vec2 uv = clip.xy / max(clip.w, 0.0001) * 0.5 + 0.5;
-    const vec4 bend = pc.view_projection * vec4(ray - flat_ray, 0.0);
+    const vec4 bend = view_projection * vec4(ray - flat_ray, 0.0);
     uv += bend.xy * 0.045;
     const vec2 border = min(uv, 1.0 - uv);
     valid = smoothstep(0.0, 0.05, min(border.x, border.y));
@@ -2053,7 +2084,7 @@ vec3 ocean_sky_rough(vec3 ray, float spread) {
 }
 vec3 host_ocean_colour(vec3 colour, vec3 to_eye, vec3 sun, bool horizon, inout float alpha) {
     const vec3 P = world_position;
-    const float distance_to_eye = length(pc.camera_position.xyz - P);
+    const float distance_to_eye = length(s3_eye - P);
     const vec2 dpx = dFdx(P.xz), dpy = dFdy(P.xz);
     const float footprint = max(length(dpx), length(dpy));
     const OceanSurface s = ocean_surface(P.xz, s3_frame.water_time.x, footprint);
@@ -2155,6 +2186,13 @@ void main() {
     uvec4 m2 = materials[3u * material + 1u];
     uvec4 m3 = materials[3u * material + 2u];
     uint family = m3.x;
+    s3_eye = pc.camera_position.xyz;
+    if (s3_frame.host_bend[0].w != 0.0 && (m2.w & 128u) == 0u) { // ==== map bend ==== (not the sky's)
+        s3_eye = s3_bent_camera(s3_eye);
+#ifdef SKATE3_NATIVE_WORLD
+        s3_host_pc.camera_position.xyz = s3_eye; // (the programs')
+#endif
+    }
     if (s3_slim != 0u) { // ==== squeeze ==== what these words are for a plain material (visual_map.cpp)
 #ifdef SKATE3_NATIVE_WORLD
         m.z = 0u; // (an alpha test is the pre-pass's)
@@ -2198,6 +2236,11 @@ void main() {
     }
 #ifdef SKATE3_NATIVE_WORLD
     const bool water_surface = s3_class_has(S3_CLASS_NO_WATER) && (m2.w & FLAG_WATER_SURFACE) != 0u;
+    // ==== map bend ==== the sea stays near the skater: it runs on for miles, and curled up it would wall off the sky. It thins out as it
+    // climbs (dots, for it is drawn opaque). Its glare is held back at the end of main().
+    if (s3_frame.host_bend[0].w > 0.0 && water_surface && (m2.w & FLAG_WATER_OCEAN) != 0u) {
+        if (smoothstep(130.0, 210.0, distance(world_position.xz, s3_frame.host_bend[0].xz)) > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+    }
     if (pc.camera_position.w >= 2.0) {
         const int waterline = int(pc.camera_position.w) - 1;
         if (water_surface || ((m2.w & 128u) == 0u && world_position.y < s3_frame.host_water_planes[waterline] - 0.015))
@@ -2293,7 +2336,7 @@ void main() {
         }
         const uint height_id = m3.z & 0xFFFFu;
         const float depth = float((m3.z >> 16) & 0x7FFFu) * 0.001; // bit 31 is the graph mask layout
-        const vec3 ray = normalize(world_position - pc.camera_position.xyz); // into the surface
+        const vec3 ray = normalize(world_position - s3_eye); // into the surface
         const float facing = -dot(ray, n0);
         if (height_id != 0u && depth > 0.0 && facing > 0.05 && dot(detail_gu, detail_gu) > 0.0) {
             const vec3 per_metre = ray / facing; // one metre deeper along the ray
@@ -2325,7 +2368,7 @@ void main() {
     vec2 pbr_uv_dx = vec2(0.0), pbr_uv_dy = vec2(0.0);
     const bool pbr_material = s3_slim == 0u && (m2.w & FLAG_HOST_PBR) != 0u && (m2.w & FLAG_DYNAMIC_LIT) != 0u && m3.z != 0u;
     vec3 n = normalize(world_normal);
-    vec3 to_camera = normalize(pc.camera_position.xyz - world_position);
+    vec3 to_camera = normalize(s3_eye - world_position);
 #ifdef SKATE3_NATIVE_LAMP_SPECULAR
     const vec2 lamp_uv_dx = dFdx(uv), lamp_uv_dy = dFdy(uv);
 #endif
@@ -2391,7 +2434,7 @@ void main() {
     // (retail_character_common.wgsl character_normal), evaluated in uniform flow.
     {
         vec3 n0 = normalize(world_normal);
-        vec3 rpos = world_position - pc.camera_position.xyz;
+        vec3 rpos = world_position - s3_eye;
         vec3 dp1 = dFdx(rpos), dp2 = dFdy(rpos);
         vec2 du1 = dFdx(uv), du2 = dFdy(uv);
         vec3 tt = cross(dp2, n0) * du1.x + cross(n0, dp1) * du2.x;
@@ -2460,7 +2503,7 @@ void main() {
 #ifdef SKATE3_NATIVE_WORLD
     if (s3_on(OFF_REFINEMENTS) && host_scene_refinements() && s3_lit_view) {
         // Less high-frequency detail on distant leaves, without another fetch.
-        if (foliage) s3_world_footprint += 0.45 * smoothstep(30.0, 130.0, distance(world_position, pc.camera_position.xyz));
+        if (foliage) s3_world_footprint += 0.45 * smoothstep(30.0, 130.0, distance(world_position, s3_eye));
 #ifdef SKATE3_PC_MATH
         s3_world_bias = log2(s3_world_footprint);
 #endif
@@ -2687,7 +2730,7 @@ void main() {
         // viewer/src/retail_world.cpp apply_skate2_programs).
         // Their fog interpolator: Skate 2's own vertex fog (s2_fog: the same f = saturate(d x g_FogK1.x + .y)^.z, g_FogColour x f, w + 1 as
         // their VS listings) while the frame has Skate 2's fog (San Vanelona), evaluated per pixel as the stand-in path's; else off.
-        const vec4 s2_program_fog=skate2_inputs&&s3_frame.skate2_environment[0].w!=0.0?s2_fog(world_position,pc.camera_position.xyz):vec4(0,0,0,1);
+        const vec4 s2_program_fog=skate2_inputs&&s3_frame.skate2_environment[0].w!=0.0?s2_fog(world_position,s3_eye):vec4(0,0,0,1);
         // 16 = ocean_defaultVS (Skate 2's): 9 with o4.x = i_macroOverlayUVScale (bank 20); water_defaultVS is 9, flowingwater_defaultVS 11
         if(skate2_inputs&&(park_vs==9u||park_vs==16u)){inputs[1]=vec4(world_position,1);inputs[2]=s2_program_fog;inputs[3]=s3_world_four(m3.w,material,88);for(int i=4;i<7;++i)inputs[i]=vec4(0);
             if(park_vs==16u)inputs[4].x=uintBitsToFloat(s3_world_word(m3.w,material,20));}
@@ -2695,15 +2738,15 @@ void main() {
         // ==== skate 1 programs ==== (research/SHADER_LEAN.md 19) Skate 1's VS outputs, from its source (in_out_descriptors.h):
         // 20 = vtx_uv_lm_pos: TEXCOORD0 (uv, lightmap uv), TEXCOORD1 the world position, TEXCOORD2 Fog = (world y, length(view
         // position.xz)). HOST: the fog distance is the distance to the camera (the view's xz length needs the camera's up axis).
-        if(skate1_inputs&&park_vs==20u){inputs[1]=vec4(world_position,1);inputs[2]=vec4(world_position.y,length(world_position-pc.camera_position.xyz),0,0);for(int i=3;i<7;++i)inputs[i]=vec4(0);}
+        if(skate1_inputs&&park_vs==20u){inputs[1]=vec4(world_position,1);inputs[2]=vec4(world_position.y,length(world_position-s3_eye),0,0);for(int i=3;i<7;++i)inputs[i]=vec4(0);}
         // 22 = vtx_tbn_uv_lm: TEXCOORD1 the normal (cross(T, B)), TEXCOORD2 the tangent, TEXCOORD3 the binormal, TEXCOORD4 the world
         // position, TEXCOORD5 Fog
         if(skate1_inputs&&park_vs==22u){inputs[1]=vec4(native_n,0);inputs[2]=vec4(native_t,0);inputs[3]=vec4(native_b,0);inputs[4]=vec4(world_position,1);
-            inputs[5]=vec4(world_position.y,length(world_position-pc.camera_position.xyz),0,0);inputs[6]=vec4(0);}
+            inputs[5]=vec4(world_position.y,length(world_position-s3_eye),0,0);inputs[6]=vec4(0);}
         // 23 = vtx_decal_tbn: TEXCOORD1 the decal uv, TEXCOORD2 N, 3 T, 4 B, 5 the world position, 6 Fog; 24 = vtx_decal: TEXCOORD1 the
         // decal uv, 2 Fog, 3 the world position; 25 = incandescent.vsh (and vtx_uv_lm): TEXCOORD1 Fog
         if(skate1_inputs&&park_vs>=23u&&park_vs<=25u){
-            const vec4 s1_fog=vec4(world_position.y,length(world_position-pc.camera_position.xyz),0,0);
+            const vec4 s1_fog=vec4(world_position.y,length(world_position-s3_eye),0,0);
             // (vtx_decal2_tbn: DecalUV.zw = the second decal's uv, the mesh's TEXCOORD3: visual_material_flags::decal2_uv)
             const vec4 s1_decal=vec4(decal_uv.x,1.0-decal_uv.y,(m2.w&(4194304u|512u))==4194304u?vec2(decal2_uv.x,1.0-decal2_uv.y):vec2(0));
             for(int i=1;i<8;++i)inputs[i]=vec4(0);
@@ -2712,9 +2755,9 @@ void main() {
             else inputs[1]=s1_fog;
         }
         // 26 = diffusezclip.vsh: TEXCOORD0 the world position, TEXCOORD1 uv + lightmap uv, TEXCOORD2 Fog
-        if(skate1_inputs&&park_vs==26u){inputs[1]=inputs[0];inputs[0]=vec4(world_position,1);inputs[2]=vec4(world_position.y,length(world_position-pc.camera_position.xyz),0,0);for(int i=3;i<7;++i)inputs[i]=vec4(0);}
+        if(skate1_inputs&&park_vs==26u){inputs[1]=inputs[0];inputs[0]=vec4(world_position,1);inputs[2]=vec4(world_position.y,length(world_position-s3_eye),0,0);for(int i=3;i<7;++i)inputs[i]=vec4(0);}
         // 21 = vtx_n_uv_lm_pos: TEXCOORD1 the vertex normal, TEXCOORD2 the world position, TEXCOORD3 Fog
-        if(skate1_inputs&&park_vs==21u){inputs[1]=vec4(native_n,0);inputs[2]=vec4(world_position,1);inputs[3]=vec4(world_position.y,length(world_position-pc.camera_position.xyz),0,0);for(int i=4;i<7;++i)inputs[i]=vec4(0);}
+        if(skate1_inputs&&park_vs==21u){inputs[1]=vec4(native_n,0);inputs[2]=vec4(world_position,1);inputs[3]=vec4(world_position.y,length(world_position-s3_eye),0,0);for(int i=4;i<7;++i)inputs[i]=vec4(0);}
         // 11 = baseenvironment_defaultVS: o1 (N, i_macroOverlayUVScale), o2 (T, i_macroOverlayOpacity), o3 (B, i_detailNormalUVScale) as
         // Skate 3's (bank 20 / 22 / 21), o4 position, o5 fog, o6 i_monoLightmap_Dot; 12 = decalenvironment_defaultVS: the same with o5
         // the decal uv (TEXCOORD0.zw), o6 fog, o7 i_monoLightmap_Dot
@@ -2784,7 +2827,7 @@ void main() {
         inputs[4]=vec4(world_position,1);inputs[5]=native_fog;
         // ==== skate 2 world ==== in San Vanelona the fogged programs (map.vert's flag 8) take Skate 2's blended fog, not the bank's
         // (University's location)
-        if(s3_frame.skate2_environment[0].w!=0.0&&(m2.w&8u)!=0u)inputs[5]=s2_fog(world_position,pc.camera_position.xyz);
+        if(s3_frame.skate2_environment[0].w!=0.0&&(m2.w&8u)!=0u)inputs[5]=s2_fog(world_position,s3_eye);
         // A stamped part (bank word 12 = zone slot + 1): the cacstamp vertex programs pass i_customGraphic (c190 / c191) x the
         // second UV as the i_decal coordinate (o0.zw), research/CREATE_A_SKATER.md "Stamps". The live zone map comes from the
         // frame (the set's adjust screens), else the bank's own (words 20..25, the placement it was built with). Outside the
@@ -3081,7 +3124,7 @@ void main() {
         // ==== skate 2 world ==== PS_Fog_Bloom_Tone (postfx_functions.fxh:77; the Rust port's fog_bloom_tone): the linear colour x fog.a
         // + fog.rgb, then the exposure and the tone. Every San Vanelona map material on this path (the frame's fog is Skate 2's only there).
         if (s3_frame.skate2_environment[0].w != 0.0 && !character && !glass && (m2.w & FLAG_DYNAMIC_LIT) == 0u && !native_character) {
-            const vec4 fog = s2_fog(world_position, pc.camera_position.xyz);
+            const vec4 fog = s2_fog(world_position, s3_eye);
             // HOST mod Dynamic Lighting under a custom sky: lit^2 already carries the sky's live light (night: a few % of the day's),
             // but Skate 2's fog colour is a daylight value, and the sky tint that scales a lightmapped pixel's whole fogged result
             // (fog included) does not run on a dynamic pixel. Added unscaled, the day fog lay over the night-lit walls as a pale
@@ -3304,7 +3347,7 @@ void main() {
             } else if (board_part == BOARD_TRUCK) {
                 specular.rgb *= 0.55;
                 if (host_scene_refinements()) {
-                    const float distance_to_eye = distance(world_position, pc.camera_position.xyz);
+                    const float distance_to_eye = distance(world_position, s3_eye);
                     specular.rgb *= 1.0 - 0.70 * smoothstep(5.0, 20.0, distance_to_eye);
                     specular.w = min(specular.w, 44.0);
                 }
@@ -3501,7 +3544,7 @@ void main() {
         s3_lit_view && !glow_card) {
         // (Skate 1's and Skate 2's sky domes are drawn by their own formulas, not flagged as the sky: map.vert centres them on the eye)
         const bool foreign_sky = s3_class_has(S3_CLASS_NO_SKY) && (m2.w & FLAG_SKATE2_SKY) != 0u;
-        if (sky_pixel || foreign_sky) colour = host_weather_clouds(colour, sky_pixel ? sky_view : world_position - pc.camera_position.xyz);
+        if (sky_pixel || foreign_sky) colour = host_weather_clouds(colour, sky_pixel ? sky_view : world_position - s3_eye);
         else {
             vec3 wn = dot(world_normal, world_normal) > 1e-8 ? normalize(world_normal) : vec3(0.0, 1.0, 0.0);
             if (!gl_FrontFacing) wn = -wn;
@@ -3639,7 +3682,7 @@ void main() {
                                 probe.a = cover * host_probe_reach(world_position);
                                 if (baked && probe.a > 0.0)
                                     probe.rgb = s3_host_live_reflect && s3_frame.host_probe_window.z == 0.0
-                                                    ? textureLod(samplerCube(host_reflect_map, samplers[2]), hit - pc.camera_position.xyz, 0.0).rgb
+                                                    ? textureLod(samplerCube(host_reflect_map, samplers[2]), hit - s3_eye, 0.0).rgb
                                                     : host_probe_lit(hit, from_probe, layer, lod);
                             }
                             if (!baked || probe.a < 1.0)
@@ -3665,7 +3708,7 @@ void main() {
                 // walls, lit by the light's direction and darker toward their floor. Further off, or on thin snow, a track is pressed,
                 // greyer snow. What stands in the layer (the wheels, the shoes) is buried in it by the characters' own pixels
                 // (host_snow_buries: the same numbers).
-                const float eye_distance = length(world_position - pc.camera_position.xyz);
+                const float eye_distance = length(world_position - s3_eye);
                 const float depth = host_snow_layer(snow, open, wn.y, eye_distance);
                 // the print texture's mip: this pixel's size over its texels (0.11 m / its width)
                 const float print_lod = log2(max(length(abs(detail_dp1.xz) + abs(detail_dp2.xz)), 1e-5) /
@@ -3674,7 +3717,7 @@ void main() {
                 float track = host_snow_cut(seen, print_lod);
                 vec3 snow_n = vec3(0.0, 1.0, 0.0);
                 if (depth > 0.004 && s3_frame.host_weather_tracks.w > 0.0 && (s3_frame.host_weather_parts.x & 8192u) == 0u) {
-                    const vec3 v = (world_position - pc.camera_position.xyz) / max(eye_distance, 1e-3);
+                    const vec3 v = (world_position - s3_eye) / max(eye_distance, 1e-3);
                     const float down = max(-dot(v, wn), 0.04);
                     const vec3 top = world_position - v * (depth / down); // where the ray enters the layer
                     const float hit = host_snow_march(top.xz, world_position.xz, depth, print_lod);
@@ -3760,7 +3803,7 @@ void main() {
         if (m3.x == 41u && card.a < 1.0 / 255.0) discard;
         const vec3 card_normal = dot(world_normal, world_normal) > 1e-12 ? normalize(world_normal) : vec3(0.0, 1.0, 0.0);
         const vec3 card_light = min(m3.x == 41u ? card.rgb
-                                               : card.rgb * card.rgb * abs(dot(card_normal, normalize(pc.camera_position.xyz - world_position))),
+                                               : card.rgb * card.rgb * abs(dot(card_normal, normalize(s3_eye - world_position))),
                                     vec3(1.0));
         const float card_peak = max(card_light.r, max(card_light.g, card_light.b));
         if (card_peak < 1.0 / 255.0) discard;
@@ -3771,7 +3814,7 @@ void main() {
         alpha = 0.0;
     }
     if (s3_on(OFF_ATMOSPHERE) && s3_lit_view) { // HOST mod Atmosphere: light bloom, then fog (the fog veils it)
-        const vec3 view = sky_pixel ? sky_view : world_position - pc.camera_position.xyz;
+        const vec3 view = sky_pixel ? sky_view : world_position - s3_eye;
         if (s3_frame.host_atmos.z > 0.0 && host_lamps_on > 0.0 && !glow_card) // (a card is added: the halo is behind it already)
             colour += host_light_halo(view, host_lamps_on * s3_frame.host_atmos.z, sky_pixel);
         if (!sky_pixel) {
@@ -3800,10 +3843,21 @@ void main() {
     // own programs whose word 30 is 2: the glare card)
     if (native_world && alpha < 1.0 / 255.0 && s3_world_word(m3.w, material, 31) == 0x53325047u && s3_world_word(m3.w, material, 30) == 2u) discard;
 #endif
+#ifdef SKATE3_NATIVE_WORLD
+    // ==== map bend ==== a curled up sea is seen from straight above, where the sun's glare fills all of it white: brighter than a calm
+    // sea it turns to a calm sea's blue grey
+    if (s3_frame.host_bend[0].w > 0.0 && water_surface && (m2.w & FLAG_WATER_OCEAN) != 0u) {
+        const float luma = dot(colour, vec3(0.2126, 0.7152, 0.0722));
+        if (luma > 0.2) {
+            const float calm = 0.2 + 0.14 * (1.0 - exp((0.2 - luma) / 0.35));
+            colour = mix(colour * (calm / luma), calm * vec3(0.72, 1.0, 1.25), smoothstep(0.2, 0.7, luma));
+        }
+    }
+#endif
     // ==== baked reflections ==== the bake's distance view (render/reflection_probes.hpp): knee / (knee + metres), the sky 0
     // (Skate 1's and Skate 2's sky domes are marked FLAG_SKATE2_SKY, not Skate 3's sky bit)
     if (pc.mode.x == VIEW_DISTANCE)
-        colour = vec3(sky_pixel || (m2.w & FLAG_SKATE2_SKY) != 0u ? 0.0 : 8.0 / (8.0 + length(world_position - pc.camera_position.xyz)));
+        colour = vec3(sky_pixel || (m2.w & FLAG_SKATE2_SKY) != 0u ? 0.0 : 8.0 / (8.0 + length(world_position - s3_eye)));
     if (pc.mode.x >= VIEW_BLACK) colour = vec3(pc.mode.x == VIEW_WHITE ? 1.0 : 0.0);
     // ==== hdr ==== an HDR screen shows the 8-bit scene's steps as bands: noise of one step hides them (z: 0 with HDR off)
     if (s3_frame.host_exposure.z != 0.0) colour += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * s3_frame.host_exposure.z;

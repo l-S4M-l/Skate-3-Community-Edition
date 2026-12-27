@@ -50,7 +50,8 @@
 //                        really fast down a road and it like tilts the camera ... turn it off by default and expose it as a
 //                        option only in the config ini".
 //   discord_status = on  ==== discord ==== off: no Discord status (discord_presence.hpp: "Playing Skate 3", the icon, and in a
-//                        playtest the build number and the playtest Discord button). Unset = on.
+//                        playtest the build number and the playtest Discord button; online or in Party Play the challenge, and an
+//                        online session's invites). Unset = on.
 //   [mods] (==== mods ==== the Community Edition mods built into the game, skate3/modding/mod_manager.hpp)
 //   graphics_overhaul = on   Graphics Overhaul (lighting, skies, street lamps, fog, the debug camera row)
 //   hud_colours = on         HUD Colours (the HUD / menu recolour)
@@ -435,7 +436,7 @@ inline const char* default_text =
     "msaa = 4\n"
     "\n"
     "# Discord status (on / off): while you play, your Discord profile shows Skate 3, this build's number and a button\n"
-    "# to join the playtest Discord.\n"
+    "# to join the playtest Discord. Online or in Party Play it names the challenge, and friends can join your online session.\n"
     "discord_status = on\n"
     "\n"
     "# Mods (on / off). The Community Edition mods are part of the game; off = that part of the game is as the\n"

@@ -15,6 +15,7 @@ add_library(skate3_render_scene STATIC
   src/snapshot.cpp
   src/shadows.cpp
   src/visibility.cpp
+  src/map_bend.cpp
   src/host_glow_paint.cpp
   src/hdr.cpp)
 target_include_directories(skate3_render_scene PUBLIC include)
@@ -37,7 +38,8 @@ set(SKATE3_SHADER_SOURCES
 set(SKATE3_SHADER_OUT "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 set(SKATE3_PAINT_GLSL "${CMAKE_CURRENT_SOURCE_DIR}/shaders/paint_glow.glsl")
 # the frame block and the lamps' light, shared by map.frag and lamp_volume.frag (==== lamp volume ====)
-set(SKATE3_FRAME_GLSL "${CMAKE_CURRENT_SOURCE_DIR}/shaders/frame_block.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/host_lamp_reach.glsl")
+set(SKATE3_FRAME_GLSL "${CMAKE_CURRENT_SOURCE_DIR}/shaders/frame_block.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/host_lamp_reach.glsl"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/map_bend.glsl") # ==== map bend ====: map.vert too
 set(SKATE3_SHADER_HEADERS)
 # Native shader equations (game-derived GLSL that map.frag / shadow_post.frag include; never committed).
 # World, shadow and character: the build makes them from your own shaders_final.big (tools/setup/generate_native_shaders.py,
@@ -159,7 +161,7 @@ foreach(shader IN LISTS SKATE3_SHADER_SOURCES)
   if(name STREQUAL "paint_emission.frag")
     list(APPEND _shader_dependencies "${SKATE3_PAINT_GLSL}")
   endif()
-  if(name STREQUAL "lamp_volume.frag")
+  if(name MATCHES "^(lamp_volume.frag|map.vert)$")
     list(APPEND _shader_dependencies ${SKATE3_FRAME_GLSL})
   endif()
   if(name MATCHES "^(bloom|park_postfx|hdr_output)\\.frag$") # ==== hdr ====

@@ -41,7 +41,8 @@ DLC (kept in `gamedata\skate2\DLC\` for later) and the Skate 1 ISO (`config.ini`
 reads the disc image where it is), and sets the online name, Discord status and online speed. Settings > Game > Game files and setup... opens it again.
 With the Discord status on (`config.ini` `discord_status`), the launcher shows "Playing Skate 3 Community Edition" / "In the launcher" (and the
 playtest build with the playtest Discord button) on the player's Discord while the game is closed, and lets the game show its own while it
-runs (`backend/discord_presence.py`: Discord's local pipe, no library; `tests/test_discord_presence.py`). Verification is repeated before every
+runs (`backend/discord_presence.py`: Discord's local pipe, no library; `tests/test_discord_presence.py`). An invite to an online session accepted
+in Discord while the launcher is open and the game closed starts the game with `--discord-join SECRET`, which joins that session. Verification is repeated before every
 launch and cannot be bypassed. Hashing is streamed in chunks. The selected absolute executable path and safely parsed launch arguments are portable settings.
 
 ## Updates

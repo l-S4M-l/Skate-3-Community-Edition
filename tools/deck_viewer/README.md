@@ -2744,6 +2744,16 @@ presets On Screen Help. Menu data comes from `python tools/menus/export_menu_dat
   no brightness row (Video Calibration is three static pages), so there is no pause-menu slider: a row there would be an
   invented label in a retail screen. `--exposure-key-test FRAME,STEPS` (hidden tests) makes STEPS Up (+) / Down (-) presses
   from that presented frame, one a frame, through the same path. ctest `playtest_config_exposure` covers the read / write.
+- **Discord invites (HOST, 2026-12-26, `discord_presence.hpp`):** online or in Party Play the status names the challenge ("1-Up:
+  Megapark" / "Playing online", "In an online lobby", "Skating online" or "Party Play"); an online session adds its players ("3 of 8")
+  and a join secret `s3ce:<game>:<lobby code>`, which turns on Discord's own invite and Join buttons (no approval by Discord needed).
+  A public session: anyone in it can invite. A private one: its host only (nobody else knows its lobby code). A full one: nobody.
+  The friend's game gets `ACTIVITY_JOIN`, waits until they are in Free Skate (not in Party Play, a challenge, the Replay Editor or a
+  set), signs in when needed and joins by the lobby code, or by the number in the server's list. A closed game: Discord starts it
+  through `HKCU\Software\Classes\discord-<application id>` (written at each start of a packaged game); with the launcher open, the
+  launcher takes the join and starts the game with `--discord-join SECRET`. Discord refuses a status with both a join secret and a
+  button, so the playtest button is away while friends can join. Tests: ctest `discord_presence` (a stand-in pipe), the
+  launcher's `test_discord_presence.py`; `SKATE3_TEST_DISCORD_PIPE=<prefix>` points a hidden run at a stand-in Discord.
 - **Discord status (HOST, 2026-11-14, `discord_presence.hpp`; config.ini `discord_status = on / off`, unset = on):** while the
   game runs, the player's Discord profile shows "Playing Skate 3 Community Edition" with the game icon (the `com_icon` art,
   2026-12-06) and the time played; a playtest build

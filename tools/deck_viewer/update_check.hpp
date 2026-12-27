@@ -127,7 +127,7 @@ inline std::string version_text(const std::string& build, const std::string& tag
 
 // A page's text over HTTPS, through WinHTTP (the system's proxy settings; nothing of the player's is sent). `site`: its name in the
 // errors. Throws std::runtime_error saying why it could not be read. Blocks: run it on a worker.
-inline std::string https_get(const wchar_t* host, const wchar_t* path, const wchar_t* headers, const std::string& site) {
+inline std::string https_get(const wchar_t* host, const wchar_t* path, const wchar_t* headers, const std::string& site, std::size_t most = 8u << 20) {
     struct Handle { HINTERNET h = nullptr; ~Handle() { if (h) WinHttpCloseHandle(h); } };
     const auto fail = [](const std::string& what) { throw std::runtime_error(what + " (error " + std::to_string(GetLastError()) + ")"); };
     Handle session{WinHttpOpen(L"Skate3CE-Game", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0)};
@@ -151,7 +151,7 @@ inline std::string https_get(const wchar_t* host, const wchar_t* path, const wch
         DWORD got = 0;
         if (!WinHttpReadData(request.h, chunk.data(), available, &got)) fail("the answer broke off");
         body.append(chunk.data(), got);
-        if (body.size() > (8u << 20)) throw std::runtime_error("the answer is too large");
+        if (body.size() > most) throw std::runtime_error("the answer is too large");
     }
     return body;
 }

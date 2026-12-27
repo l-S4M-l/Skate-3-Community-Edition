@@ -229,6 +229,13 @@ corner of a demo's), map, length and date. For the one picked:
 
 Renaming or deleting a demo in `demos\PBs` from the launcher leaves the PB Leaderboard's run without its demo.
 
+## Demos from SKATE.RECORDS
+
+On the pause menu's Leaderboards (Multiplayer) a run with a demo on the site has a DEMO tag on its board. **A** downloads it into
+`demos\SKATE.RECORDS` (Load Demo and My Replays list it like any other). **A** again is **Compare Against**: the run joins your PBs of
+that challenge as an orange VS row, and its ghost skates beside you there, in Party Play and online, instead of your own best run's.
+Once more, or **X** on the row in PBs, stops it; the demo stays. One run a challenge; the PB Leaderboard mod has to be on.
+
 ## Render to video from the command line
 
 ```

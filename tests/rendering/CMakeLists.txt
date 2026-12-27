@@ -16,6 +16,10 @@ add_executable(skate3_gpu_card_limits_tests gpu_card_limits_tests.cpp)
 target_include_directories(skate3_gpu_card_limits_tests PRIVATE "${SKATE3_REPO_ROOT}/renderer/include")
 target_compile_definitions(skate3_gpu_card_limits_tests PRIVATE SKATE3_GPU_CARDS="${CMAKE_CURRENT_SOURCE_DIR}/gpu_cards.tsv")
 add_test(NAME gpu_card_limits COMMAND skate3_gpu_card_limits_tests)
+# ==== map bend ==== (render/map_bend.hpp)
+add_executable(skate3_map_bend_tests map_bend_tests.cpp)
+target_link_libraries(skate3_map_bend_tests PRIVATE skate3_render_scene)
+add_test(NAME map_bend COMMAND skate3_map_bend_tests)
 
 # ==== baked reflections ==== render/reflection_probes.hpp: the probe picture's mapping, cube lookup and BC1 blocks; header only.
 add_executable(skate3_reflection_probe_tests reflection_probe_tests.cpp)

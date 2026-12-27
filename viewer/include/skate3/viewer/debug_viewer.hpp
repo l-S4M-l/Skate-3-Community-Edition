@@ -693,6 +693,9 @@ public:
     // ==== replay studio ==== (HOST) the reworked Replay Editor's look for the NEXT frame only (render::FrameParams::replay_fx: the
     // editor's colour, lens and film pass), and its LUT / overlay picture (kept until replaced; nullptr = none).
     void set_replay_fx(std::optional<render::FrameParams::ReplayFx>);
+    // ==== map bend ==== (HOST) the bent map for the NEXT frame only (render/map_bend.hpp); off without a call
+    void set_map_bend(const render::MapBend&);
+    bool map_bend_ready() const; // a live one shows on this map (VulkanRenderer::map_bend_ready)
     // ==== Realistic Mod ==== HOST: x the bloom's medium / fine contributions (post_fx/bloom 0.1 / 0.5: Krinsher's "Bloom", "Lens Flare"),
     // every frame until changed. 1 / 1 = the game's.
     void set_host_bloom(float medium, float fine);

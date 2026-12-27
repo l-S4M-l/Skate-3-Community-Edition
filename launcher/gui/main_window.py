@@ -84,6 +84,7 @@ class Worker(QRunnable):
 
 class MainWindow(QMainWindow):
     game_exited = pyqtSignal(int)
+    discord_join = pyqtSignal(str)  # ==== discord invites ==== a friend's invite accepted in Discord (from its thread): the game's join secret
     install_progress = pyqtSignal(str, int)  # what the import is doing, percent (from the import's thread)
     EDGE = 7
     SETTINGS_PAGE, CONTROLLERS_PAGE = 3, 4  # main.ui's pages: home, mods, profiles, settings, controllers
@@ -122,6 +123,7 @@ class MainWindow(QMainWindow):
         self._refresh_timer = QTimer(self); self._refresh_timer.setSingleShot(True); self._refresh_timer.setInterval(100); self._refresh_timer.timeout.connect(self.refresh)
         self.watcher.directoryChanged.connect(lambda _: self._refresh_timer.start())  # the window's own timer: none left once it closes
         self.game_exited.connect(self._on_game_exit)
+        self.discord_join.connect(self._launch)
         self._restore_geometry(); self.refresh(); QTimer.singleShot(0, self.verify_async)
         self._ready_timer = QTimer(self); self._ready_timer.setSingleShot(True); self._ready_timer.setInterval(600); self._ready_timer.timeout.connect(self._ready_controllers)
 
@@ -933,13 +935,17 @@ class MainWindow(QMainWindow):
         self._work(self.services.launcher.verify, done)
 
     def launch_game(self) -> None:
+        self._launch()
+
+    def _launch(self, invite: str = "") -> None:
+        arguments = f"{self.services.settings.get('game.launch_arguments') or ''} --discord-join {invite}" if invite else None
         self.ui.playButton.setEnabled(False); self.ui.verificationLabel.setText("Verifying and launching…")
         def done(process: object) -> None:
             self.ui.playButton.setEnabled(True); self.ui.verificationLabel.setText(f"Running (PID {process.pid})"); self.tray.hide_for_game(self)
             if self.discord: self.discord.set_game_running(True)  # the game's own status takes over
         def failed(exc: Exception) -> None:
             self.ui.playButton.setEnabled(True); QMessageBox.critical(self, "Cannot launch", str(exc))
-        self._work(lambda: self.services.launcher.launch(on_exit=lambda code: self.game_exited.emit(code)), done, failed)
+        self._work(lambda: self.services.launcher.launch(arguments, on_exit=lambda code: self.game_exited.emit(code)), done, failed)
 
     def _on_game_exit(self, code: int) -> None:
         self.show_and_raise(); self.ui.verificationLabel.setText(f"Game exited with code {code}"); self.refresh()
@@ -954,7 +960,7 @@ class MainWindow(QMainWindow):
     # 2026-12-06: "have a thing that says in launcher when the game is not open"), as the game's discord_status allows
     def start_discord_status(self) -> None:
         from backend.discord_presence import DiscordPresence
-        self.discord = DiscordPresence(self._discord_enabled, self._discord_build)
+        self.discord = DiscordPresence(self._discord_enabled, self._discord_build, on_join=self.discord_join.emit)
         self.discord.set_game_running(self.services.launcher.running)
         self.discord.start()
 

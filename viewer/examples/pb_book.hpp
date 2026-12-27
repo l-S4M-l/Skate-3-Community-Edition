@@ -12,6 +12,7 @@
 //      value: points; fvalue: metres / seconds; when: Unix seconds; demo: a file or empty; from / to: the run's first and end history
 //      ticks in its demo (the ghost's start; -1, or absent in an older file: not known); start: "x,y,z", where the board was as the
 //      run began ("-" or absent: not known; a 1-Up's rounds start at other spots, and the ghost is a run that began where the player is)
+//   C <place> <player> ... as R: another player's run to compare against (rival), <place> a session's key without its mode
 // A line that does not read is skipped (a newer file read by an older game keeps what it can).
 //
 // The mod's switches (Mods > PB Leaderboard) are in the mod's storage beside it (local\mod-data\pb-leaderboard\storage.txt, the
@@ -28,6 +29,7 @@
 #include <fstream>
 #include <map>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -113,7 +115,7 @@ class Book {
 public:
     struct Summary {
         const Session* session = nullptr;
-        std::size_t best = 0;   // into runs()
+        std::size_t best = 0;   // into runs() (no runs, only a rival: nothing)
         std::size_t count = 0;  // runs
         std::int64_t last = 0;  // the newest run's time
         std::size_t demos = 0;  // runs with a demo
@@ -127,6 +129,7 @@ public:
     bool load() {
         sessions_.clear();
         runs_.clear();
+        rivals_.clear();
         skate3::io::ifstream in(file_, std::ios::binary);
         if (!in) return false;
         std::string line;
@@ -148,7 +151,7 @@ public:
             if (f[0] == "S" && f.size() >= 7) {
                 Session s{f[1], f[2], f[3], f[4], f[5], kind_of(f[6])};
                 sessions_[s.key] = std::move(s);
-            } else if (f[0] == "R" && f.size() >= 6 && sessions_.contains(f[1])) {
+            } else if (f.size() >= 6 && ((f[0] == "R" && sessions_.contains(f[1])) || f[0] == "C")) {
                 Run r;
                 r.key = f[1];
                 r.player = f[2];
@@ -176,7 +179,8 @@ public:
                     }
                     if (ok) r.start = xyz;
                 }
-                runs_.push_back(std::move(r));
+                if (f[0] == "C") rivals_[r.key] = std::move(r);
+                else runs_.push_back(std::move(r));
             }
         }
         return true;
@@ -192,20 +196,22 @@ public:
             skate3::io::ofstream out(temp, std::ios::binary | std::ios::trunc);
             if (!out) return false;
             out << "pb-leaderboard 1\n";
+            const auto line = [&](char what, const Run& r) {
+                char f[64];
+                std::snprintf(f, sizeof f, "%.3f", r.fvalue);
+                char at[96] = "-";
+                if (r.start) std::snprintf(at, sizeof at, "%.3f,%.3f,%.3f", (*r.start)[0], (*r.start)[1], (*r.start)[2]);
+                out << what << '\t' << field(r.key) << '\t' << field(r.player) << '\t' << r.value << '\t' << f << '\t' << r.when << '\t'
+                    << field(r.demo) << '\t' << r.demo_from << '\t' << r.demo_to << '\t' << at << '\n';
+            };
             for (const auto& [key, s] : sessions_) {
-                if (std::none_of(runs_.begin(), runs_.end(), [&](const Run& r) { return r.key == key; })) continue; // (all its runs deleted)
+                if (!rival(key) && std::none_of(runs_.begin(), runs_.end(), [&](const Run& r) { return r.key == key; })) continue; // (all its runs deleted)
                 out << "S\t" << field(s.key) << '\t' << field(s.title) << '\t' << field(s.type) << '\t' << field(s.map) << '\t'
                     << field(s.mode) << '\t' << kind_name(s.kind) << '\n';
-                for (const auto& r : runs_) {
-                    if (r.key != key) continue;
-                    char f[64];
-                    std::snprintf(f, sizeof f, "%.3f", r.fvalue);
-                    char at[96] = "-";
-                    if (r.start) std::snprintf(at, sizeof at, "%.3f,%.3f,%.3f", (*r.start)[0], (*r.start)[1], (*r.start)[2]);
-                    out << "R\t" << field(r.key) << '\t' << field(r.player) << '\t' << r.value << '\t' << f << '\t' << r.when << '\t'
-                        << field(r.demo) << '\t' << r.demo_from << '\t' << r.demo_to << '\t' << at << '\n';
-                }
+                for (const auto& r : runs_)
+                    if (r.key == key) line('R', r);
             }
+            for (const auto& [place, r] : rivals_) line('C', r);
             out.close();
             if (!out) return false; // (a full disk: the old file stays)
         }
@@ -244,6 +250,8 @@ public:
         bool any = false;
         for (auto& r : runs_)
             if (!r.demo.empty() && text_path(r.demo) == from) { r.demo = path_text(to); any = true; }
+        for (auto& [place, r] : rivals_)
+            if (text_path(r.demo) == from) { r.demo = path_text(to); any = true; }
         return any;
     }
 
@@ -268,8 +276,28 @@ public:
     }
     // A run still in the book has this demo.
     bool demo_used(std::string_view demo) const {
-        return std::any_of(runs_.begin(), runs_.end(), [&](const Run& r) { return !r.key.empty() && r.demo == demo; });
+        return rival_with(demo) || std::any_of(runs_.begin(), runs_.end(), [&](const Run& r) { return !r.key.empty() && r.demo == demo; });
     }
+
+    // ==== compare against ==== (user, 2026-12-26: "let the user also do compare against where it show up in the PB section in a like a
+    // different way") Another player's run beside the player's own, one a challenge: no place in the ranking, never the PB, and the ghost
+    // while it is there. By the session's key without its mode: the same challenge in Party Play and online.
+    static std::string place_key(std::string_view key) { return std::string(key.substr(key.find('|') + 1)); }
+    const Run* rival(std::string_view key) const {
+        const auto it = rivals_.find(place_key(key));
+        return it == rivals_.end() ? nullptr : &it->second;
+    }
+    const Run* rival_with(std::string_view demo) const {
+        for (const auto& [place, r] : rivals_) if (r.demo == demo) return &r;
+        return nullptr;
+    }
+    // `s`: the challenge as the run's demo names it, for the list when the player has no run there.
+    void set_rival(const Session& s, Run r) {
+        r.key = place_key(s.key);
+        if (std::none_of(sessions_.begin(), sessions_.end(), [&](const auto& have) { return place_key(have.first) == r.key; })) sessions_[s.key] = s;
+        rivals_[r.key] = std::move(r);
+    }
+    bool remove_rival(std::string_view key) { return rivals_.erase(place_key(key)) != 0; }
 
     const Session* session(std::string_view key) const {
         const auto it = sessions_.find(std::string(key));
@@ -289,15 +317,19 @@ public:
         return out;
     }
 
-    // Every session with a run, the one played last first.
+    // Every session with a run, or with only a run to compare against, the one played last first.
     std::vector<Summary> summaries() const {
         std::vector<Summary> out;
+        std::set<std::string> played; // (a rival with the player's runs beside it, in one mode or the other, needs no row of its own)
+        for (const auto& r : runs_) if (!r.key.empty()) played.insert(place_key(r.key));
         for (const auto& [key, s] : sessions_) {
             const auto r = ranked(key);
-            if (r.empty()) continue;
+            const auto* against = rival(key);
+            if (r.empty() && (!against || !played.insert(place_key(key)).second)) continue;
             Summary m;
             m.session = &s;
-            m.best = r.front();
+            if (r.empty()) m.last = against->when;
+            else m.best = r.front();
             m.count = r.size();
             for (const auto i : r) {
                 m.last = std::max(m.last, runs_[i].when);
@@ -329,6 +361,7 @@ private:
     std::filesystem::path file_;
     std::map<std::string, Session> sessions_;
     std::vector<Run> runs_;
+    std::map<std::string, Run> rivals_; // by place_key
 };
 
 // The game's one book (the scenes come and go; the book stays loaded): main.cpp writes the runs, the overlay and the Party Play map

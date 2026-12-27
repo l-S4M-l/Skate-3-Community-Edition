@@ -151,4 +151,6 @@ layout(set = 1, binding = 0, std140) uniform ShadowFrame { // set 1: the frame b
     // light the skater most, which keep their per-lamp light), z 1 = this frame, w (float bits) how much of those lamps' light
     // they take from it: 1 while many of them reach the skater, eased over frames
     uvec4 host_lamp_far;
+    // ==== map bend ==== (map_bend.glsl; map.vert reads it at its offset) [0].w == 0: off
+    vec4 host_bend[3];
 } s3_frame;

@@ -1381,6 +1381,8 @@ public:
 
     bool enabled() const { return settings_.enabled; }
     bool in_game() const { return in_game_; }
+    std::uint32_t game() const { return in_game_ ? game_ : 0; }                     // ==== discord invites ==== the server's number for this session
+    int max_players() const { return in_game_ ? attributes_.max_players : 0; }
     bool joining() const { return signed_in_ && !in_game_ && (wish_.kind != Wish::Kind::None || pending_join_); } // ==== mirrored world ==== on its way into a game (matchmake below)
     bool connected() const { return signed_in_; }
 

@@ -85,6 +85,33 @@ void json_tests() {
     check(bytes.size() == 10 && bytes[0] == 3 && bytes[4] == 2 && bytes.substr(8) == "{}", "frame header: opcode, length, JSON");
 }
 
+void invite_tests() {
+    using namespace discord_presence;
+    check_equal(invite_secret({12, 345678}), "s3ce:12:345678", "invite secret");
+    check(parse_invite("s3ce:12:345678") == Invite{12, 345678} && parse_invite("s3ce:4000000000:0") == Invite{4000000000u, 0}, "invites read back");
+    for (const char* bad : {"", "s3ce:", "s3ce:12", "s3ce:12:", "s3ce::345678", "s3ce:0:345678", "s3ce:12:99999", "s3ce:12:1000000", "s3ce:12:345678 ",
+                            "s3ce:-1:345678", "s3ce:12:-1", "s3ce:99999999999:345678", "x3ce:12:345678", "code:345678"})
+        check(!parse_invite(bad), std::string("not an invite: ") + bad);
+
+    Playing playing{"1-Up: Megapark", "Playing online", 12, 345678, 3, 8, false};
+    check_equal(activity_json(playing_activity("296086", 5, playing)),
+                "{\"details\":\"1-Up: Megapark\",\"state\":\"Playing online\",\"timestamps\":{\"start\":5},"
+                "\"assets\":{\"large_image\":\"com_icon\",\"large_text\":\"Skate 3 Community Edition, playtest build 296086\"},"
+                "\"party\":{\"id\":\"skate3-12\",\"size\":[3,8],\"privacy\":1},\"secrets\":{\"join\":\"s3ce:12:345678\"}}",
+                "an online session: party and join secret, no button beside the secret");
+    playing.players = 8;
+    check(playing_activity("", 5, playing).join_secret.empty() && playing_activity("", 5, playing).party_size == 8, "a full session has no join");
+    playing.players = 3;
+    playing.is_private = true;
+    check(!playing_activity("", 5, playing).join_secret.empty() && !playing_activity("", 5, playing).party_open, "a private session: its host invites, others ask");
+    playing.code = 0;
+    check(playing_activity("", 5, playing).join_secret.empty(), "a private session: a guest cannot invite");
+    const Activity party_play = playing_activity("296086", 5, {"S.K.A.T.E.: Megapark", "Party Play"});
+    check(party_play.details == "S.K.A.T.E.: Megapark" && party_play.party_id.empty() && party_play.join_secret.empty() && party_play.buttons.size() == 1, "Party Play: the challenge and the button");
+    check(playing_activity("296086", 5, {}) == game_activity("296086", 5), "neither: as before");
+    check_equal(clip_line(std::string(127, 'a') + "\xC3\xA9"), std::string(127, 'a'), "a line is not cut inside a character");
+}
+
 void pipe_tests() {
     using namespace discord_presence;
     const std::wstring prefix = L"\\\\.\\pipe\\skate3-discord-test-" + std::to_wstring(GetCurrentProcessId()) + L"-";
@@ -102,6 +129,7 @@ void pipe_tests() {
     options.activity = game_activity("296086", 1700000000);
     options.pipe_prefix = prefix;
     options.retry = std::chrono::milliseconds(100);
+    options.spacing = std::chrono::milliseconds(50);
     options.pid = 4242;
     options.log = false;
     const std::string want_activity = set_activity_json(options.activity, 4242, "1");
@@ -120,8 +148,24 @@ void pipe_tests() {
     server_write(server, op_frame, "{\"cmd\":\"DISPATCH\",\"data\":{},\"evt\":\"ACTIVITY_JOIN\",\"nonce\":null}");
     server_write(server, op_frame, "{\"cmd\":\"SET_ACTIVITY\",\"data\":{},\"evt\":null,\"nonce\":\"1\"}");
     check(wait_for([&] { return client->status().activities_set == 1; }, std::chrono::seconds(5)), "status set");
+    check(server_read(server, opcode, json) && opcode == op_frame, "SUBSCRIBE frame");
+    check_equal(json, "{\"cmd\":\"SUBSCRIBE\",\"args\":{},\"evt\":\"ACTIVITY_JOIN\",\"nonce\":\"2\"}", "SUBSCRIBE JSON");
     server_write(server, op_ping, "{\"n\":5}");
     check(server_read(server, opcode, json) && opcode == op_pong && json == "{\"n\":5}", "ping answered with the same payload");
+
+    // ==== discord invites ==== the joins are asked for; one arrives; another activity goes out once, with the next number.
+    server_write(server, op_frame, "{\"cmd\":\"SUBSCRIBE\",\"data\":{\"evt\":\"ACTIVITY_JOIN\"},\"evt\":null,\"nonce\":\"2\"}");
+    check(!client->take_join(), "no join yet");
+    server_write(server, op_frame, "{\"cmd\":\"DISPATCH\",\"data\":{\"secret\":\"s3ce:12:345678\"},\"evt\":\"ACTIVITY_JOIN\",\"nonce\":null}");
+    std::optional<std::string> join;
+    check(wait_for([&] { return (join = client->take_join()).has_value(); }, std::chrono::seconds(5)) && *join == "s3ce:12:345678", "the join's secret");
+    check(!client->take_join(), "a join is given once");
+    const Activity online = playing_activity("296086", 1700000000, {"1-Up: Megapark", "Playing online", 12, 0, 2, 8, false});
+    client->show(online);
+    check(server_read(server, opcode, json) && opcode == op_frame, "second SET_ACTIVITY frame");
+    check_equal(json, set_activity_json(online, 4242, "3"), "second SET_ACTIVITY JSON");
+    server_write(server, op_frame, "{\"cmd\":\"SET_ACTIVITY\",\"data\":{},\"evt\":null,\"nonce\":\"3\"}");
+    check(wait_for([&] { return client->status().activities_set == 2; }, std::chrono::seconds(5)), "second status set");
 
     // 2. Discord restarts: the client comes back, and a refused application id stops it for good.
     FlushFileBuffers(server);
@@ -134,7 +178,7 @@ void pipe_tests() {
     server_write(server, op_close, "{\"code\":4000,\"message\":\"Invalid Client ID\"}");
     check(wait_for([&] { return client->status().gave_up; }, std::chrono::seconds(5)), "refused id: gave up");
     const auto status = client->status();
-    check(status.connections == 1 && status.activities_set == 1 && status.pongs == 1, "one session, one status, one pong");
+    check(status.connections == 1 && status.activities_set == 2 && status.pongs == 1, "one session, two statuses, one pong");
     const auto stop_began = std::chrono::steady_clock::now();
     client.reset();
     check(std::chrono::steady_clock::now() - stop_began < std::chrono::seconds(1), "stops at once");
@@ -162,6 +206,7 @@ int main() {
         std::_Exit(3);
     }).detach();
     json_tests();
+    invite_tests();
     pipe_tests();
     if (failures) {
         std::printf("%d failure(s)\n", failures);

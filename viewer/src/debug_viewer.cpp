@@ -1596,6 +1596,7 @@ struct DebugViewer::Impl {
     bool cameraman = false; // ==== cameraman ==== set_cameraman: the fisheye final pass in play
     bool cameraman_logged = false;
     std::optional<render::FrameParams::ReplayFx> replay_fx; // ==== replay studio ==== set_replay_fx (one frame)
+    render::MapBend map_bend; // ==== map bend ==== set_map_bend (one frame)
     float host_bloom_medium = 1.f, host_bloom_fine = 1.f;     // ==== Realistic Mod ==== set_host_bloom
     std::array<float, 3> host_lens{1.f, 1.f, 1.f};             // ==== Realistic Mod ==== set_host_lens (x lens_warp)
     std::optional<std::array<float, 3>> lens_warp; // ==== Party Play ==== postfx/main's fisheye warp (the fisheye pass's f_Fisheye_Warp)
@@ -5247,6 +5248,31 @@ struct DebugViewer::Impl {
             q.bloom.medium = params.bloom.medium * host_bloom_medium;
             q.bloom.fine = params.bloom.fine * host_bloom_fine;
         }
+        // HOST diagnostic (hidden test runs): SKATE3_MAP_BEND=<shape>,<amount>,<direction>,<start>,<size>,<spikes> bends every frame round the skater.
+        // Several of them (';' between) with SKATE3_MAP_BEND_SHOTS=<folder>: from the map's frame 600 on, 30 frames each, its picture in <folder>/<k>.png
+        static const std::vector<render::MapBendSettings> forced_bends = [] {
+            std::vector<render::MapBendSettings> out;
+            char* v = nullptr; std::size_t n = 0;
+            if (_dupenv_s(&v, &n, "SKATE3_MAP_BEND") == 0 && v) {
+                std::istringstream list(v);
+                for (std::string one; std::getline(list, one, ';');)
+                    if (render::MapBendSettings b; sscanf_s(one.c_str(), "%d,%f,%f,%f,%f,%f", &b.shape, &b.amount, &b.direction, &b.start, &b.size, &b.spikes) >= 2) out.push_back(b);
+            }
+            std::free(v);
+            return out;
+        }();
+        if (!forced_bends.empty() && !map_bend.on() && params.show_map) {
+            static std::uint64_t drawn = 0; // (the loading screens have no map)
+            ++drawn;
+            static const std::string shots = [] { char* v = nullptr; std::size_t n = 0; std::string s; if (_dupenv_s(&v, &n, "SKATE3_MAP_BEND_SHOTS") == 0 && v) s = v; std::free(v); return s; }();
+            const std::uint64_t at = shots.empty() || drawn < 600 ? 0 : (drawn - 600) / 30;
+            if (!shots.empty() && drawn >= 600 && at < forced_bends.size() && (drawn - 600) % 30 == 28) pending_screenshot = std::filesystem::path(shots) / (std::to_string(at) + ".png");
+            map_bend = render::map_bend(forced_bends[static_cast<std::size_t>(std::min<std::uint64_t>(at, forced_bends.size() - 1))], params.has_stream_focus ? params.stream_focus : params.camera_position);
+        }
+        if (const auto bend = std::exchange(map_bend, {}); !photo_frame && bend.on()) { // ==== map bend ==== this frame only (set_map_bend)
+            auto& q = photo_params ? *photo_params : photo_params.emplace(params); // a copy: `params` persists
+            q.map_bend = bend;
+        }
         if (!photo_frame && replay_fx) { // ==== replay studio ==== the reworked Replay Editor's look, this frame only (set_replay_fx)
             auto& q = photo_params ? *photo_params : photo_params.emplace(params); // a copy: `params` persists
             q.replay_fx = *std::exchange(replay_fx, std::nullopt);
@@ -6320,6 +6346,8 @@ std::vector<std::string> DebugViewer::finish_blend_export(unsigned fps, unsigned
 }
 void DebugViewer::set_replay_look(std::optional<ReplayLook> look) { impl_->replay_look = std::move(look); } // ==== replay-camera-menu ====
 void DebugViewer::set_cameraman(bool on) { impl_->cameraman = on; } // ==== cameraman ====
+void DebugViewer::set_map_bend(const render::MapBend& bend) { impl_->map_bend = bend; } // ==== map bend ====
+bool DebugViewer::map_bend_ready() const { return impl_->renderer && impl_->renderer->map_bend_ready(); }
 void DebugViewer::set_replay_fx(std::optional<render::FrameParams::ReplayFx> fx) { impl_->replay_fx = fx; } // ==== replay studio ====
 void DebugViewer::set_host_bloom(float medium, float fine) { impl_->host_bloom_medium = medium; impl_->host_bloom_fine = fine; } // ==== Realistic Mod ====
 void DebugViewer::set_host_lens(float lens_fov, float distortion, float fisheye) { impl_->host_lens = {lens_fov, distortion, fisheye}; } // ==== Realistic Mod ====

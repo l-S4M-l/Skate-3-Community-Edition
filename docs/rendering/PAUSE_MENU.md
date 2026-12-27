@@ -77,11 +77,18 @@ TU3 opened EA's leaderboard web page here. The port shows SKATE.RECORDS (easkate
 - List: tabs = Skate 3 / 2 / 1 / It, left / right = the kind of spot, rows = spot, record holder, score. A opens the spot's boards:
   tabs = Overall / Classic / Vert, left / right = the next spot, rows = rank, name, score, date. X = the physics, only for a game
   with runs on more than one. B: the list, then out. Mouse: rows, tabs, arrows, prompts (`note_host_drawn`). The own row uses the online name.
-- The site has the Classic board only on Skate 3 physics, so the page has no Classic tab on another (`RecordsPage::categories`).
+- A Skate 1 or 2 spot has only its Overall board on those games' physics and every board on Skate 3 physics; Skate 3 and Skate It spots
+  have every board on every physics (`RecordsPage::categories`; the same as the site's `/api/maps?game=&physics=`, 2026-12-26). The names are the site's; where they do not fit in even tabs each tab is as wide as its name, and seven
+  boards (Megapark) get smaller words.
 - Data: `GET https://easkaterecords.com/api/game?id=<skate-3|skate-2|skate-1|skate-it>` answers a game's spots and runs with their
   ranks in one go (54 KB packed); nothing of the player's goes out. main.cpp `fill_records` asks on a worker while the page is up and
   that game's tab is shown, keeps it five minutes, tries again after twenty seconds when it failed. A run without a rank is a
   player's older one and is not shown. Test aid: `SKATE3_TEST_RECORDS=<folder>` answers from `<folder>/<game>.json`.
+- Demos (2026-12-26): a run with a demo file has a DEMO tag; A on it is Download Demo, then Compare Against, then Stop Comparing
+  (`RecordsPage::demo` / `pick_demo`, main.cpp `fill_record_demos`). The file is `GET /demos/<run id>.s3demo`, kept as
+  `demos\SKATE.RECORDS\<spot> <score> <player> #<run id>.s3demo` (plain characters only; written beside itself first, and its header
+  read whole before it gets its name). The list says `"demo": true` or `false` for each run (since 2026-12-26). Compare Against:
+  `record_demo.hpp`, research/modding/PB_LEADERBOARD.md "Compare against". Test aid: the same folder's `<id>.s3demo`.
 
 ## Join By Code (Multiplayer, where TU3 has Online Team; Community Edition, 2026-12-26)
 

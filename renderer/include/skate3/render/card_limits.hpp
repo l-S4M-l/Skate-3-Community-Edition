@@ -18,7 +18,7 @@ constexpr std::uint64_t bank_rows(std::uint64_t materials) { return (materials *
 inline constexpr std::uint32_t map_texture_slots = 16384, map_cube_slots = 64;
 inline constexpr std::uint32_t map_extra_sampled_images = 17; // bindings 4..27, excluding samplers and buffers
 inline constexpr std::uint32_t map_samplers = 8;              // bindings 2 and the shadow, reflection, weather and lamp ones
-inline constexpr std::uint32_t frame_block_bytes = 36400;     // ShadowUniform (set 1: a uniform buffer)
+inline constexpr std::uint32_t frame_block_bytes = 36448;     // ShadowUniform (set 1: a uniform buffer)
 inline constexpr std::uint32_t push_constant_bytes = 128;     // the largest of any pipeline (GodRayPush)
 inline constexpr std::uint32_t map_varying_components = 56;   // map.vert -> map.frag, 14 locations
 inline constexpr std::uint32_t descriptor_sets = 3;           // the most in one pipeline layout

@@ -4,6 +4,7 @@
 #include "skate3/render/gizmos.hpp"
 #include "skate3/render/hdr.hpp"
 #include "skate3/render/host_glow_paint.hpp"
+#include "skate3/render/map_bend.hpp"
 #include "skate3/render/render_resolution.hpp"
 #include "skate3/render/shadows.hpp"
 #include "skate3/render/visual_map.hpp"
@@ -312,6 +313,8 @@ struct FrameParams {
     Mat4 motion_previous_view_projection{};
     // ==== mirrored world ==== (HOST) the finished 3D picture is flipped left to right, before the lens, the replay looks and `ui`.
     bool mirrored = false;
+    // ==== map bend ==== (HOST; map_bend.hpp, research/MAP_BEND.md) the picture's world bent round; off: curve 0
+    MapBend map_bend{};
     ScreenBlur screen_blur; // applied after the scene, before `ui`
     // TU3's fisheye final pass (postfx_basictex_fisheyePS, fisheye.frag): PostFX sub_827EE180 picks it while PostFX+3420 has 0x20 /
     // 0x1000 (an NIS / ICE camera; research/PARTY_PLAY.md section 13). Drawn after the scene, before screen_blur and `ui`; needs
@@ -551,6 +554,7 @@ public:
     // swapchain). With `capture`, the INTERNAL render image (unscaled, before
     // presentation) is read back as RGBA8.
     bool draw_frame(const FrameParams&, Capture* capture = nullptr);
+    bool map_bend_ready() const; // ==== map bend ==== a live bend (MapBend::live) shows on this map
     // ==== skate 2 exposure ==== the newest scene meter picture (FrameParams::scene_meter: 32 x 16 RGBA8, rows top-down, a few
     // frames old) into `texels`; returns its serial (0: none yet).
     std::uint64_t scene_meter(std::array<std::uint8_t, 2048>& texels);

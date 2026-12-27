@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 // HOST ==== performance mode ==== the worldinvariant variant (renderer/CMakeLists.txt): the depth pre-pass (depth_only.frag) and
 // the full draw give each vertex the same depth. Only Performance Mode's pipelines take it, so the others stay as they were.
 #ifdef SKATE3_INVARIANT_POSITION
@@ -29,7 +30,8 @@ layout(location = 13) in uvec2 in_decal_bits; // decal_uv's raw bits (vk_rendere
 // The frame block (map.frag ShadowFrame, set 1 binding 0): only g_fAnimationTime, its `water_time` member (GraphicsMan+0x443D0, device
 // parameter 0xE5A76988, written by Sk8::WorldPresentation::Update 0x82791628; vk_renderer.cpp ShadowUniform asserts the offset).
 // ==== the ocean ==== host_ocean (vk_renderer.cpp asserts its offset too): w the lift from the sea plane to its waterline.
-layout(set = 1, binding = 0, std140) uniform ShadowFrame { layout(offset = 336) vec4 water_time; layout(offset = 30352) vec4 host_ocean; } s3_frame;
+layout(set = 1, binding = 0, std140) uniform ShadowFrame { layout(offset = 336) vec4 water_time; layout(offset = 30352) vec4 host_ocean; layout(offset = 36400) vec4 host_bend[3]; } s3_frame;
+#include "map_bend.glsl"
 
 layout(push_constant) uniform Push {
     mat4 view_projection;
@@ -63,12 +65,44 @@ layout(location = 12) out vec2 tree_noise_uv;
 // (research/WORLD_MATERIALS_DECAL2.md), else 0.
 layout(location = 13) out vec2 decal2_uv;
 
+// ==== map bend ==== render/map_bend.hpp spiked, the same maths: the roofs of the buildings that have gone overhead drawn out into long points. host_bend[2].zw: the
+// buildings' table, after the materials (BendSpikes::words), and how much of it.
+vec3 s3_spiked(vec3 p) {
+    const vec4 b0 = s3_frame.host_bend[0], b1 = s3_frame.host_bend[1], b2 = s3_frame.host_bend[2];
+    const float u = dot(p.xz - b0.xz, b1.xy), turned = clamp((min((abs(u) - b1.z) * abs(b0.w), b1.w) - 0.4) / 1.2, 0.0, 1.0);
+    if (turned <= 0.0 || (b2.x != 0.0 && u <= 0.0)) return p;
+    const uint table = floatBitsToUint(b2.z);
+    const uvec4 head = materials[table];
+    const vec2 g = (p.xz - uintBitsToFloat(head.xy)) * uintBitsToFloat(head.z) - 0.5, low = floor(g), f = g - low;
+    if (any(lessThan(low, vec2(0.0))) || any(greaterThanEqual(low, vec2(float(head.w) - 1.0)))) return p;
+    float pointed = 0.0;
+    uint building = 0u;
+    for (uint k = 0u; k < 4u; ++k) {
+        const uint i = (uint(low.y) + (k >> 1u)) * head.w + uint(low.x) + (k & 1u), c = materials[table + 2u + (i >> 2u)][i & 3u];
+        pointed += float(c & 1023u) / 1023.0 * ((k & 1u) != 0u ? f.x : 1.0 - f.x) * ((k >> 1u) != 0u ? f.y : 1.0 - f.y);
+        if ((c & 1023u) > (building & 1023u)) building = c;
+    }
+    const float ground = uintBitsToFloat(materials[table + 1u].x) + 0.25 * float(building >> 20u), tall = 0.25 * float((building >> 10u) & 1023u), above = p.y - ground;
+    if (building == 0u || above <= 0.0) return p;
+    const float radius = 1.0 / abs(b0.w), much = b2.w * turned * turned * (3.0 - 2.0 * turned);
+    const float longer = max(min(max(3.5 * tall, 0.6 * radius), 0.85 * radius - (ground - b0.y)) - tall, 0.0);
+    return vec3(p.x, p.y + min(above / tall, 1.0) * pointed * sqrt(pointed) * much * longer, p.z);
+}
+// ==== map bend ==== where the frame draws a world point (host_bend[0].w == 0, the bend off: where it is)
+vec3 s3_bent(vec3 p) {
+    if (s3_frame.host_bend[0].w == 0.0) return p;
+    if (s3_frame.host_bend[2].w != 0.0 && (materials[3u * in_material + 1u].w & (256u | 4096u)) == 0u) p = s3_spiked(p); // (not the trees)
+    vec2 turned;
+    return s3_map_bend(p, s3_frame.host_bend[0], s3_frame.host_bend[1], s3_frame.host_bend[2], turned);
+}
+
 void main() {
     // ==== the ocean ==== with the overhaul's water the sea (water_surface + water_ocean, not the horizon backdrop) is drawn at the
     // waterline its pilings and fake reflections were made for (vk_renderer.cpp build_ocean_field: ocean_lift), not 1.2 m under it.
     vec3 position = in_position;
     if ((materials[3u * in_material + 1u].w & 0x38000000u) == 0x28000000u) position.y += s3_frame.host_ocean.w;
     gl_Position = pc.view_projection * vec4(position, 1.0);
+    if (s3_frame.host_bend[0].w != 0.0) gl_Position = pc.view_projection * vec4(s3_bent(position), 1.0); // ==== map bend ====
     uv = in_uv;                        // writer's V flip and row flip cancel: sample as stored
     lightmap_uv = abs(in_lightmap_uv); // sign bits carry frame data (pipeline convention)
     native_uv2 = in_lightmap_uv;       // character UV1: preserve signed authored coordinates
@@ -147,7 +181,13 @@ void main() {
                 const vec3 right=normalize(vec3(vp[0][0],vp[1][0],vp[2][0])),up=-normalize(vec3(vp[0][1],vp[1][1],vp[2][1])),forward=vec3(vp[0][3],vp[1][3],vp[2][3]);
                 position=in_position-vec3(corner.x,0.0,corner.y)+size.x*corner.x*right-size.y*corner.y*up;
                 gl_Position=vp*vec4(position,1.0);
-                const vec4 nearer=vp*vec4(position-pull*size.x*forward,1.0);
+                vec3 drawn=position;
+                if(s3_frame.host_bend[0].w!=0.0){ // ==== map bend ==== the card's centre goes along, the card still faces the camera
+                    const vec3 middle=in_position-vec3(corner.x,0.0,corner.y);
+                    drawn=position+s3_bent(middle)-middle;
+                    gl_Position=vp*vec4(drawn,1.0);
+                }
+                const vec4 nearer=vp*vec4(drawn-pull*size.x*forward,1.0);
                 if(nearer.w>0.0)gl_Position.z=max(gl_Position.z,nearer.z/nearer.w*gl_Position.w); // (reverse-Z: the larger is nearer)
                 world_position=position;
             }
@@ -180,6 +220,7 @@ void main() {
         precise float dx=amp_x*sin(ang.x);                      // 18 / 19 sin; mul r3.x, r1.x, r1.z
         precise vec3 p=in_position+vec3(dx,dy,dz);              // 20 add r0.xyz, r3.xyzz, r0.ywzz (x, z, y order in the registers)
         gl_Position=pc.view_projection*vec4(p,1.0);             // 21..24
+        if(s3_frame.host_bend[0].w!=0.0)gl_Position=pc.view_projection*vec4(s3_bent(p),1.0); // ==== map bend ====
         world_position=p;
         // 27 mad o2.xy, -r3.xyyy, c7.yyyy, r2.xyyy: the noise uv in TU3's uv space; HOST bridge: TU3's v = 1 - this uv.y (map.frag inputs[0]).
         precise vec2 tu3_uv=vec2(in_uv.x,1.0-in_uv.y);
@@ -206,6 +247,8 @@ void main() {
     // (clip z = the port's near, w = d) that is clip z x d / d' = 1 + 0.0001 (d - n) / n: ~0.8 m nearer at 30 m, as retail.
     if((materials[3u*in_material+1u].w&536870912u)!=0u)gl_Position.z*=1.0+0.0001*max(gl_Position.w-0.11,0.0)/0.11;
     else if((materials[3u*in_material+1u].w&32768u)!=0u)gl_Position.z*=1.0002;
+    // ==== map bend ==== a decal's triangles and its ground's are cut in different places, so they stand up to a few cm apart on the curve
+    if(s3_frame.host_bend[0].w!=0.0&&(materials[3u*in_material+1u].w&(536870912u|32768u))!=0u)gl_Position.z*=1.0+0.04/max(gl_Position.w,0.5);
 #ifdef SKATE3_NATIVE_CHARACTER
     uint profile=materials[3u*in_material+2u].w;
     if(profile!=0u&&(materials[3u*in_material+1u].w&8u)!=0u){vec4 ramp=native_strip4(profile,1056),colour=native_strip4(profile,1060);

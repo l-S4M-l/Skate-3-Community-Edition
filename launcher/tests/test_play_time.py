@@ -131,3 +131,9 @@ def test_home_shows_hours_played_and_no_kicker(qtbot, services: Services, monkey
     rows = [window.ui.profilesList.item(i).text() for i in range(window.ui.profilesList.count())]
     assert any(r.startswith("Default") and r.endswith("2 h 15 min played") for r in rows)
     assert any(r.startswith("Night") and r.endswith("40 min played") for r in rows)
+    launched = []  # ==== discord invites ==== an invite accepted in Discord starts the game with it, after the player's own arguments
+    monkeypatch.setattr(services.launcher, "launch", lambda arguments=None, on_exit=None: launched.append(arguments))
+    monkeypatch.setattr(window, "_work", lambda function, *done: function())
+    services.settings.set("game.launch_arguments", "--no-aa")
+    window.discord_join.emit("s3ce:12:345678"); window.launch_game()
+    assert launched == ["--no-aa --discord-join s3ce:12:345678", None]

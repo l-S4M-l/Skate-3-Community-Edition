@@ -402,7 +402,7 @@ public:
             }
             return;
         }
-        const int count = static_cast<int>(sessions_view_ ? summaries_.size() : ranked_.size());
+        const int count = rows();
         switch (a) {
         case Action::up:
         case Action::down: {
@@ -423,9 +423,9 @@ public:
                 return;
             }
             {
-                const auto& run = pb::book().run(ranked_[static_cast<std::size_t>(selected_)]);
-                if (run.demo.empty()) { say("No demo of this run: F10 right after a run saves it"); return; }
-                play(pb::text_path(run.demo), false);
+                const auto& demo = on_rival(selected_) ? rival_->demo : pb::book().run(run_at(selected_)).demo;
+                if (demo.empty()) { say("No demo of this run: F10 right after a run saves it"); return; }
+                play(pb::text_path(demo), false);
             }
             return;
         case Action::back:
@@ -441,6 +441,7 @@ public:
             return;
         case Action::remove: // ==== delete ==== (user 2026-12-12: "allow a user to delete pbs in the menu") asked first: A deletes, B keeps
             if (count == 0) return;
+            if (on_rival(selected_) || (sessions_view_ && !summaries_[static_cast<std::size_t>(selected_)].count)) { stop_comparing(); return; }
             if (sessions_view_) {
                 const auto& m = summaries_[static_cast<std::size_t>(selected_)];
                 remove_key_ = m.session->key;
@@ -448,11 +449,11 @@ public:
                 const std::string title = m.session->title.empty() ? m.session->key : m.session->title;
                 question_ = "Delete all " + std::to_string(m.count) + (m.count == 1 ? " run" : " runs") + " of " + title + "? Its PB demos are deleted too.";
             } else {
-                const auto run = ranked_[static_cast<std::size_t>(selected_)];
+                const auto run = run_at(selected_);
                 const auto* session = pb::book().session(key_);
                 remove_key_.clear();
                 remove_run_ = run;
-                question_ = std::string(selected_ == 0 ? "Delete your PB (" : "Delete this run (") +
+                question_ = std::string(run == ranked_.front() ? "Delete your PB (" : "Delete this run (") +
                             pb::score_text(session ? session->kind : pb::Kind::points, pb::book().run(run)) + ")? Its PB demo is deleted too.";
             }
             asking_delete_ = true;
@@ -508,7 +509,8 @@ public:
     // Test aid: what the overlay shows (PB_OVERLAY lines): the view, the session, the rows, the highlighted one.
     std::string describe() const {
         std::string out = sessions_view_ ? "sessions" : "runs " + key_;
-        out += " rows " + std::to_string(sessions_view_ ? summaries_.size() : ranked_.size()) + " selected " + std::to_string(selected_);
+        out += " rows " + std::to_string(rows()) + " selected " + std::to_string(selected_);
+        if (!sessions_view_ && rival_) out += " comparing " + rival_->player + " at " + std::to_string(rival_at_);
         if (!question_.empty()) out += " asking \"" + question_ + "\"";
         return out;
     }
@@ -527,8 +529,8 @@ public:
         constexpr Rgba box{.06f, .075f, .09f, .55f}, box_lit{.07f, .11f, .15f, .8f};
         constexpr float panel_w = 680.f, pad = 20.f, header_h = 86.f, strip_h = 62.f, footer_h = 44.f, row_h = 58.f, row_gap = 7.f;
         const auto* session = sessions_view_ ? nullptr : pb::book().session(key_);
-        const int count = static_cast<int>(sessions_view_ ? summaries_.size() : ranked_.size());
-        const bool strip = !sessions_view_ && count > 0;
+        const int count = rows();
+        const bool strip = !sessions_view_ && !ranked_.empty();
         // the panel: as tall as the rows need, at most the screen less the margins
         const float fixed = header_h + (strip ? strip_h + 10.f : 0.f) + footer_h + 2.f * pad;
         const int fit = std::max(1, static_cast<int>((720.f - 80.f - fixed + row_gap) / (row_h + row_gap)));
@@ -599,6 +601,7 @@ public:
             const float ry0 = list_top + static_cast<float>(line) * (row_h + row_gap), ry1 = ry0 + row_h;
             k.card(x0, ry0, x1, ry1, 7.f, sel ? box_lit : box);
             if (sessions_view_) draw_session_row(k, summaries_[static_cast<std::size_t>(i)], x0, ry0, x1, sel);
+            else if (on_rival(i)) draw_rival_row(k, session ? session->kind : pb::Kind::points, x0, ry0, x1, sel);
             else draw_run_row(k, i, session ? session->kind : pb::Kind::points, x0, ry0, x1, sel);
             if (sel) k.highlight_frame(x0 - 2.f, ry0 - 2.f, x1 + 2.f, ry1 + 2.f, 9.f);
             layout.rows.push_back({i, {x0, ry0, x1, ry1}});
@@ -625,9 +628,10 @@ public:
         struct Hint { std::string letter, label; };
         std::vector<Hint> hints;
         if (count > 0) {
+            const bool against = on_rival(selected_);
             if (sessions_view_) hints.push_back({"A", "Open"});
-            else if (!pb::book().run(ranked_[static_cast<std::size_t>(selected_)]).demo.empty()) hints.push_back({"A", "Watch Run"});
-            hints.push_back({"X", "Delete"}); // ==== delete ====
+            else if (against || !pb::book().run(run_at(selected_)).demo.empty()) hints.push_back({"A", "Watch Run"});
+            hints.push_back({"X", against || (sessions_view_ && !summaries_[static_cast<std::size_t>(selected_)].count) ? "Stop Comparing" : "Delete"}); // ==== delete ====
         }
         hints.push_back({"B", !sessions_view_ && from_sessions_ ? "Back" : "Close"});
         // (user, 2026-12-11: "Why are buttons so large": the Mods list's 30-unit pictures and 22-unit labels suit its cream card, not this
@@ -732,10 +736,34 @@ private:
     }
     // the lists again from the book (a run recorded or a demo linked while it is open shows at once)
     void refresh() {
-        if (sessions_view_) summaries_ = pb::book().summaries();
-        else ranked_ = pb::book().ranked(key_);
-        const int count = static_cast<int>(sessions_view_ ? summaries_.size() : ranked_.size());
-        selected_ = std::clamp(selected_, 0, std::max(0, count - 1));
+        const auto& book = pb::book();
+        rival_.reset();
+        if (sessions_view_) summaries_ = book.summaries();
+        else {
+            ranked_ = book.ranked(key_);
+            if (const auto* r = book.rival(key_)) { // ==== compare against ==== where its score is among the player's
+                const auto* session = book.session(key_);
+                rival_ = *r;
+                rival_at_ = static_cast<int>(std::count_if(ranked_.begin(), ranked_.end(), [&](std::size_t i) { return !pb::better(session ? session->kind : pb::Kind::points, *r, book.run(i)); }));
+            }
+        }
+        selected_ = std::clamp(selected_, 0, std::max(0, rows() - 1));
+    }
+    int rows() const { return static_cast<int>(sessions_view_ ? summaries_.size() : ranked_.size() + (rival_ ? 1 : 0)); }
+    bool on_rival(int row) const { return !sessions_view_ && rival_ && row == rival_at_; }
+    std::size_t run_at(int row) const { return ranked_[static_cast<std::size_t>(rival_ && row > rival_at_ ? row - 1 : row)]; }
+    void stop_comparing() { // (its demo stays in Load Demo's list)
+        auto& book = pb::book();
+        const std::string key = sessions_view_ ? summaries_[static_cast<std::size_t>(selected_)].session->key : key_;
+        const auto* r = book.rival(key);
+        if (!r) return;
+        const std::string player = r->player;
+        book.remove_rival(key);
+        const bool saved = book.save();
+        if (links.sound) links.sound("FE_SOUND_CORE_A_BUTTON");
+        say(saved ? "No longer comparing with " + player : "Stopped, but the PB file could not be written");
+        refresh();
+        if (!sessions_view_ && ranked_.empty() && from_sessions_) show_sessions();
     }
 
     static std::string join(std::initializer_list<std::string> parts) {
@@ -786,7 +814,8 @@ public: // (==== tournament ==== its screen draws the same buttons)
     void draw_run_row(CeListKit& k, int i, pb::Kind kind, float x0, float y0, float x1, bool sel) {
         using Rgba = CeListKit::Rgba;
         constexpr Rgba ink{.22f, .333f, .44f, 1.f}, lit{.439f, .733f, 1.f, 1.f}, lit_value{.216f, .647f, 1.f, 1.f}, soft{.55f, .66f, .76f, 1.f};
-        const auto& run = pb::book().run(ranked_[static_cast<std::size_t>(i)]);
+        const auto& run = pb::book().run(run_at(i));
+        if (rival_ && i > rival_at_) --i; // (a rival's row has no place)
         // the place: 1 is the PB
         const std::string place = std::to_string(i + 1);
         const float place_w = 46.f;
@@ -818,27 +847,57 @@ public: // (==== tournament ==== its screen draws the same buttons)
             k.text(t, tx + 8.f, y0 + 20.f, 15.f, Rgba{.07f, .09f, .12f, 1.f}, false);
         }
     }
+    // ==== compare against ==== another player's run among the player's own: orange, "VS" where they have a place, how far it is from the PB
+    void draw_rival_row(CeListKit& k, pb::Kind kind, float x0, float y0, float x1, bool sel) {
+        using Rgba = CeListKit::Rgba;
+        constexpr Rgba ink{.78f, .47f, .16f, 1.f}, lit{1.f, .72f, .36f, 1.f}, dark{.07f, .09f, .12f, 1.f};
+        k.round_box(x0, y0, x0 + 4.f, y0 + 58.f, 2.f, Rgba{1.f, .6f, .2f, .95f});
+        const auto& c = sel ? lit : ink;
+        k.text("VS", x0 + 8.f + .5f * (46.f - k.advance("VS", 24.f)), y0 + 16.f, 24.f, c, false);
+        const float sx = x0 + 66.f;
+        const std::string score = pb::score_text(kind, *rival_);
+        if (sel) k.glow_text(score, sx, y0 + 4.f, 28.f, Rgba{1.f, .5f, .1f, .9f});
+        k.text(score, sx, y0 + 4.f, 28.f, lit, false);
+        std::string sub = rival_->player + "   ";
+        if (ranked_.empty()) sub += "no run of yours here yet";
+        else {
+            const auto& best = pb::book().run(ranked_.front());
+            pb::Run gap;
+            gap.value = std::abs(rival_->value - best.value);
+            gap.fvalue = std::abs(rival_->fvalue - best.fvalue);
+            sub += pb::better(kind, *rival_, best) ? pb::score_text(kind, gap) + " ahead of your PB" : pb::better(kind, best, *rival_) ? "your PB is " + pb::score_text(kind, gap) + " ahead" : std::string("level with your PB");
+        }
+        const std::string tag = "COMPARE";
+        const float w = k.advance(tag, 15.f) + 16.f, tx = x1 - 14.f - w;
+        k.text(k.fitted(sub, 16.f, tx - sx - 12.f), sx, y0 + 34.f, 16.f, c, false);
+        k.round_box(tx, y0 + 17.f, tx + w, y0 + 41.f, 5.f, Rgba{1.f, .6f, .2f, sel ? .95f : .75f});
+        k.text(tag, tx + 8.f, y0 + 20.f, 15.f, dark, false);
+    }
     void draw_session_row(CeListKit& k, const pb::Book::Summary& m, float x0, float y0, float x1, bool sel) {
         using Rgba = CeListKit::Rgba;
         constexpr Rgba ink{.22f, .333f, .44f, 1.f}, lit{.439f, .733f, 1.f, 1.f}, lit_value{.216f, .647f, 1.f, 1.f}, soft{.55f, .66f, .76f, 1.f};
         const auto& s = *m.session;
-        const std::string score = pb::score_text(s.kind, pb::book().run(m.best));
+        const auto* against = pb::book().rival(s.key); // ==== compare against ==== (no run of the player's: that run's score)
+        const std::string score = pb::score_text(s.kind, m.count ? pb::book().run(m.best) : *against);
         const float score_w = k.advance(score, 26.f);
         const float tx = x0 + 16.f;
         const std::string title = k.fitted(s.title.empty() ? s.key : s.title, 24.f, x1 - tx - score_w - 40.f);
         if (sel) k.glow_text(title, tx, y0 + 5.f, 24.f, Rgba{.0f, .8f, 1.f, .95f});
         k.text(title, tx, y0 + 5.f, 24.f, sel ? lit : soft, false);
         std::string sub = join({s.type, map_name(s.map), s.mode == "online" ? "Online" : "Party Play"});
-        sub += "   " + std::to_string(m.count) + (m.count == 1 ? " run" : " runs");
+        sub += "   " + (m.count ? std::to_string(m.count) : std::string("no")) + (m.count == 1 ? " run" : " runs");
         if (m.demos) sub += ", " + std::to_string(m.demos) + (m.demos == 1 ? " demo" : " demos");
+        if (against) sub += ", vs " + against->player;
         k.text(k.fitted(sub, 16.f, x1 - tx - 120.f), tx, y0 + 34.f, 16.f, sel ? lit_value : ink, false);
-        k.text("PB", x1 - 16.f - score_w - 32.f, y0 + 12.f, 18.f, Rgba{.86f, .83f, .74f, .7f}, false);
+        k.text(m.count ? "PB" : "VS", x1 - 16.f - score_w - 32.f, y0 + 12.f, 18.f, m.count ? Rgba{.86f, .83f, .74f, .7f} : Rgba{1.f, .6f, .2f, .9f}, false);
         k.text(score, x1 - 16.f - score_w, y0 + 7.f, 26.f, sel ? lit : soft, false);
     }
 
     bool open_ = false, sessions_view_ = false, from_sessions_ = false;
     std::string key_;
     std::vector<std::size_t> ranked_;
+    std::optional<pb::Run> rival_; // ==== compare against ==== the open session's, and its row in the list
+    int rival_at_ = 0;
     std::vector<pb::Book::Summary> summaries_;
     int selected_ = 0, scroll_ = 0;
     bool scroll_by_mouse_ = false;

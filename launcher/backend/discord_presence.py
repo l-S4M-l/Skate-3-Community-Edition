@@ -11,12 +11,16 @@ message is a frame: opcode (uint32, little-endian), JSON length (uint32), UTF-8 
 READY; 1 FRAME {"cmd":"SET_ACTIVITY",...}; 2 CLOSE; 3 PING -> 4 PONG with the same payload. Discord clears the activity when
 the pipe closes. A background thread connects, sets the activity, answers pings and tries again every 15 s while Discord is not
 running (or after it restarts); the window only says whether the game runs.
+
+==== discord invites ==== (user, 2026-12-26) a friend's invite accepted while the launcher is open and the game closed: Discord sends
+the join (ACTIVITY_JOIN, its secret from the friend's game) to the launcher, which starts the game with --discord-join SECRET.
 """
 from __future__ import annotations
 
 import json
 import logging
 import os
+import re
 import struct
 import threading
 import time
@@ -32,6 +36,7 @@ PLAYTEST_LABEL = "Join the playtest Discord"  # Discord allows 32 characters
 DETAILS = "In the launcher"
 OP_HANDSHAKE, OP_FRAME, OP_CLOSE, OP_PING, OP_PONG = 0, 1, 2, 3, 4
 RETRY_SECONDS = 15.0
+INVITE = re.compile(r"s3ce:\d{1,10}:\d{1,6}")  # the game's join secret (discord_presence.hpp invite_secret); it goes on a command line
 ENABLED_SECONDS = 5.0  # config.ini's discord_status is read again at most this often while the status is up
 
 
@@ -112,8 +117,9 @@ class DiscordPresence:
     """The launcher's status. `enabled()` (the game's discord_status) and `build_id()` are read each time it connects."""
 
     def __init__(self, enabled: Callable[[], bool], build_id: Callable[[], str], connect: Callable[[], Pipe | None] = connect_discord,
-                 clock: Callable[[], float] = time.time, retry: float = RETRY_SECONDS):
+                 clock: Callable[[], float] = time.time, retry: float = RETRY_SECONDS, on_join: Callable[[str], None] | None = None):
         self._enabled, self._build_id, self._connect, self._retry, self._clock = enabled, build_id, connect, retry, clock
+        self._on_join = on_join  # an invite accepted in Discord: its secret (called on the worker's thread)
         self._start = int(clock())
         self._on, self._recheck, self._checked = False, True, 0.0  # discord_status, read again every ENABLED_SECONDS or on refresh
         self._game_running = False
@@ -193,6 +199,8 @@ class DiscordPresence:
             raise OSError(f"Discord refused the status: {reply.get('data')}")
         self.shown = True
         log.info("Discord status: %s", activity.get("details"))
+        self._nonce += 1
+        pipe.write(encode_frame(OP_FRAME, {"cmd": "SUBSCRIBE", "args": {}, "evt": "ACTIVITY_JOIN", "nonce": str(self._nonce)}))
 
     def _read(self) -> tuple[int, dict]:
         assert self._pipe is not None
@@ -207,12 +215,18 @@ class DiscordPresence:
         return opcode, payload if isinstance(payload, dict) else {}
 
     def _pump(self) -> None:
-        """Answers Discord's pings and drops what else it sends; an OSError when the pipe broke (Discord quit)."""
+        """Answers Discord's pings, takes a join and drops what else it sends; an OSError when the pipe broke (Discord quit)."""
         assert self._pipe is not None
         while self._pipe.available() >= 8:
             opcode, payload = self._read()
             if opcode == OP_PING:
                 self._pipe.write(encode_frame(OP_PONG, payload))
+            elif payload.get("cmd") == "DISPATCH" and payload.get("evt") == "ACTIVITY_JOIN" and self._on_join:
+                secret = str((payload.get("data") or {}).get("secret"))
+                if INVITE.fullmatch(secret):
+                    self._on_join(secret)
+                else:
+                    log.warning("Discord: that invite is not one of this game's")
 
     def _close(self) -> None:
         if self._pipe is not None:
