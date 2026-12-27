@@ -51,8 +51,8 @@ SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-p
   in the middle of a jump on foot, and a map trip. ctest 296 of 297: `mods_builtin` missed its Random Weather odds by one roll (snow 72, rain 143; it draws without a seed), 3 of 3 alone.
   On da31a3cd: demos of every set bit for bit (6 of 6; without their line refused), 12 straight falls on the older sets end normally.
 - CE main 8be08494 (after playtest 463451) is joined, the face and hand tattoos with it: Edit Skater's Other Physics moved to rows 147 to 151 and menu 45, behind the tattoos' 136 to 146 and 42 to 44.
-- Getting off while rolling can end in a fall on Skate 2 (request 29: a foot on the board, a wheel down, 0.1 s after leaving it). Wispp's port does the same: 0 of 12 on a flat road, 7 of 32 at a wall and on a bank
-  (`research/PHYSICS_THREE_GAMES_MEASURED.md`). How often ours does in the same rides is not measured yet.
+- Getting off while rolling can end in a fall on Skate 2, as often as in Wispp's port: 7 of the same 32 rides at a wall and on a bank by request 29 in both, none on a flat road. Request 27 beside a wall is the game's own rule too, the port
+  falls by it from a start 6 cm further along. The quarter pipe, rolled, stays 2 to 6 cm higher than in the port, cause unknown, and one landing on a bank lost 1.88 against 1.84 m/s (`research/PHYSICS_THREE_GAMES_MEASURED.md`, 2026-12-27).
 - Closed as no fault of the sets: the ordinary push is weaker than the mongo push (the port and stock too); a standing skater turns on a joint of two road triangles (stock too).
 - Open: jumping over a movable object earns nothing on any set; stock Skate 3's own lean fault (TU3 82BD8D98) waits for the user's word. Left out: Hall of Meat rules, the older games' HUD looks,
   slow motion, pedestrians, skitching, rumble.
@@ -86,8 +86,7 @@ SKATE 2 OFF THE BOARD: WORKS IN THE GAME (2026-12-25, branch `s12-skate2`, workt
   on level ground are the same tick for tick; getting on and off 24 of 24 without a fall.
 - To look at by eye: when he starts to walk his body is over the first foot within one tick, 0.15 m from standing, 0.2 to 0.9 m when he lets go of an object and walks on. The first foot and the numbers are Skate 2's; whether it
   looks like this there is OPEN.
-- Falls while getting off rolling (request 29, 4 of 8): the rule and all its inputs are Skate 2's, read again; the board scrapes a wall or a steep slope each time. Open until the port's numbers for the same
-  get-off are in: `research/SKATE2_PHYSICS.md`, step 4, "Reason 29".
+- Falls while getting off rolling (request 29): the rule and all its inputs are Skate 2's, read again; the board scrapes a wall or a steep slope each time. Closed: the port falls as often (the entry above).
 - State: all of it is merged into `skate1-2-physics` by the coordinating session and tested there (its entry above). Not pushed.
 EDIT SKATER > OTHER PHYSICS: SKATE 2'S AND SKATE 1'S OWN TRUCKS AND WHEELS (2026-12-25, branch `s12-edit-skater`, merged into `skate1-2-physics`;
   user: "make so in edit skater you have a other physics tab where you can set other options for skate 1 and 2")
@@ -1387,8 +1386,11 @@ SKATE 1 / 2 / 3 PHYSICS: MEASURED ON b5eac86a (2026-12-25, branch `s12-refs`, wo
 - The landing offset CE leaves out: up to 29 cm on the animated board, yet 19 flat landings stay within 1.1 mm and 0.8 degrees of the port.
 - Without a saved record the skater is goofy and A pushes mongo. `measure.py` runs `feet-regular-A`, `feet-goofy-X` (ordinary), `feet-regular-X`, `feet-goofy-A` (mongo) set the stance themselves. The ordinary push
   is weaker (2.18, not 3.17 m/s) in the port and in stock too. Regular and goofy differ because all three games swap their two push tables for a regular skater: theirs, so it stays.
-- Getting off while rolling: fall reason 29 beside a wall and on a bank is in the port too (7 of 32 rides, none of 12 on flat road), and so is the board's loss of speed in that tick. HELD by the coordinator
-  (2026-12-25, playtest build first): the port's last 4 rides and all 48 of the set (`measure.py --only off-`); then the quarter pipe from its four starts on an exe with 3bc35de4.
+- Getting off while rolling: fall reason 29 beside a wall and on a bank is in the port too, and as often: 7 of the 32 rides both have, in the port and in the set (exe `eb587a78`, 2026-12-27); so is the board's
+  loss of speed in that tick. Reason 27 (2 of the set's 18 wall rides) is no fault either: same formula, same hip turn (53.9 degrees), and the port falls by it too
+  from a start 6 cm further along (it reads 122, allowed are 120; 1 of the port's 10 rides, 3 of the set's 10). Which ride falls hangs on the tick he meets the wall.
+- The landing fix 3bc35de4 runs, but leaves the quarter pipe as it was: eight rides from four starts and five landings in the curve the same bit for bit, a landing on a 26 degree bank 2 mm higher.
+  On that bank the impact takes 1.88 m/s against the port's 1.84 (one pair); how far he rides on scatters too much in both. The first mongo push there is 3.05 against 3.17 m/s: the known dropped rest of the clip.
 - A standing skater who turns on the spot: a back wheel on the joint of two road triangles, in stock and the port as well. The Skate 1 set's slow 0.26 degrees a second is Skate 1's own.
 - The Skate 2 set on `d5127991` ends in a straight fall with its own camera; fixed by 92877a01 (merged).
 - Next, if wanted: the first goofy X push a few ticks later (2.045 against 2.09 to 2.12 in the port); the Skate 1 carve at 0.3; wipeouts, footplants, reverts, wall rides, stairs and fakie next to the port.
