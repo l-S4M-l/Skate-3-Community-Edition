@@ -151,13 +151,20 @@ public:
     // Returns the Air 442 / 128 launch publication of a grind pop.
     std::optional<V> fill(std::uint32_t state) {
         output_ = gr::GrindOutputFields{};
-        if (!is_grind_state(state)) return std::nullopt;
-        if (!observation_) throw std::runtime_error("Grind Fill requires completed manager observation");
-        const auto fx = runtime_.fill(*observation_, output_);
-        // HOST: the Wipeout16 impulse (boardslide rail exit) has no wipeout owner here.
-        return fx.air_jump_velocity_128;
+        std::optional<V> pop;
+        if (is_grind_state(state)) {
+            if (!observation_) throw std::runtime_error("Grind Fill requires completed manager observation");
+            pop = runtime_.fill(*observation_, output_).air_jump_velocity_128;
+            // HOST: the Wipeout16 impulse (boardslide rail exit) has no wipeout owner here.
+        }
+        // ==== skate 1 / 2 physics ==== the camera's point (82DF0640) needs this fill only, and Skate 2's camera reads it before condition() runs
+        auto seen = output_;
+        seen.grinding_316 = grinds() ? 1 : 0;
+        camera_.condition_fields(seen);
+        output_.camera_target_96 = seen.camera_target_96;
+        return pop;
     }
-    // ---- after the solve (82DB7948 grinding 316, chromosome 82DEE508, camera 82DF0640) ----
+    // ---- after the solve (82DB7948 grinding 316, chromosome 82DEE508) ----
     struct CompletedPose {
         V deck_right{}, deck_forward{}, deck_position{}, effective_forward{}, deck_com{};
         std::array<V, 2> feet{}; // physical record parts 19 / 15, column 0
@@ -166,7 +173,7 @@ public:
     };
     void condition(std::uint32_t state, const CompletedPose& pose) {
         auto& out = output_;
-        out.grinding_316 = (out.words_136_140[1] == 1 || out.words_136_140[1] == 2) ? 1 : 0;
+        out.grinding_316 = grinds() ? 1 : 0;
         std::optional<gr::Family> family;
         if (out.words_136_140[0] <= 5) family = static_cast<gr::Family>(out.words_136_140[0]);
         if (out.grinding_316 != 0 && !family) throw std::runtime_error("Active grind has an invalid native family");
@@ -189,7 +196,6 @@ public:
         in.across = out.across_48;
         chromosome_.initialize_host_fakie(in.fakie_155);
         if (const auto p = chromosome_.update(in)) gr::publish_chromosome(*p, out);
-        camera_.condition_fields(out);
     }
     const gr::GrindOutputFields& output() const { return output_; }
     void publish(graph_skater::PhysicalPublication& p, bool air_443, bool targeting_grind_213) const {
@@ -218,6 +224,7 @@ public:
         return s;
     }
 private:
+    bool grinds() const { return output_.words_136_140[1] == 1 || output_.words_136_140[1] == 2; }
     gr::StaticProvider provider_;
     std::vector<gr::PlacedSplines> placed_objects_, placed_pieces_;
     const tr::TrajectoryWorld* world_;
