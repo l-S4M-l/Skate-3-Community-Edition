@@ -62,6 +62,7 @@ AptValue HudCentralScreen::get(const AptValue& object, std::string_view member) 
         if (member == "mColour_OffWhite") return AptValue::of(0xFFFEEC);
         if (member == "mColour_Red") return AptValue::of(0x97230B);
         if (member == "mColour_White") return AptValue::of(0xFFFFFF);
+        if (member == "mColour_Green") return AptValue::of(0x82BE19); // (Skate 2's, the only movie that asks for it)
     }
     return AptHost::get(object, member);
 }
@@ -71,7 +72,7 @@ AptValue HudCentralScreen::invoke(const AptValue& object, std::string_view metho
     if (object.text == "_global.HUDComponents") {
         if (method == "Central_GetMessageData" || method == "Central_GetModifiedMessageData") {
             const auto& m = message(method == "Central_GetMessageData" ? in_plain_ : Line::modified);
-            return AptValue::of(AptScript::make_array({AptValue::of(m.text), AptValue::of(m.team >= 0 ? 0 : m.colour)})); // (a banner's `colour` is its type)
+            return AptValue::of(AptScript::make_array({AptValue::of(m.text), AptValue::of(m.team >= 0 ? 0 : m.colour), AptValue::of(0), AptValue::of(0)})); // (a banner's `colour` is its type)
         }
         if (method == "Central_GetTeamMessageData") return AptValue::of(AptScript::make_array({AptValue::of(message(Line::team).text), AptValue::of(message(Line::team).team)}));
         if (method == "Central_GetAudioHook") { // the movie's own constant, so the comparison in ShowMessage matches

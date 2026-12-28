@@ -4,6 +4,8 @@
 #   bhop    First Person Bhop: first person, Source movement, Half-Life 2 / Portal or CS:GO bunny hopping (Bhop.sce)
 #   tournaments    Tournaments: shows a host's Start a Tournament, whose code is the game's (Tournaments.sce)
 #   mirrored-world    Mirrored World: the switch of the mirrored world, whose code is the game's (MirroredWorld.sce)
+#   chowder    Chowder: the switch of the Chowder look, whose code is the game's (Chowder.sce)
 add_subdirectory(bhop)
 add_subdirectory(tournaments)
 add_subdirectory(mirrored-world)
+add_subdirectory(chowder)

@@ -382,7 +382,10 @@ int main(int argc, char** argv) try {
         bridge.advance(1.f / 60.f);
         while (const auto central = bridge.take_central()) {
             ++centrals;
-            std::cout << "CHALLENGE_BRIDGE [" << frame << "] central message " << central->key << " colour " << central->colour << " audio " << central->audio << (central->modified ? " (modified)" : "") << '\n';
+            std::cout << "CHALLENGE_BRIDGE [" << frame << "] central message " << central->key << " colour " << central->colour << " audio " << central->audio
+                      << (central->modified ? central->key.empty() ? " (modified, cleared)" : central->stays ? " (modified, stays)" : " (modified)" : central->team < 0 ? "" : central->team ? " (blue team)" : " (red team)");
+            for (const auto& arg : central->args) std::cout << " [" << arg << ']';
+            std::cout << '\n';
         }
         if (const auto dialog = bridge.take_end_dialog()) {
             ++dialogs;

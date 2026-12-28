@@ -202,7 +202,10 @@ inline Vec3 bend_centre(const studio::SubjectTrack& subjects, double t) {
     return {here.x, height / weight - .95f, here.z};
 }
 inline void apply_bend(viewer::DebugViewer& viewer, const studio::SubjectTrack& subjects, double t) {
-    if (replay_bend() && !subjects.empty()) viewer.set_map_bend(render::map_bend(*replay_bend(), bend_centre(subjects, t)));
+    if (!replay_bend() || subjects.empty()) return;
+    auto bend = render::map_bend(*replay_bend(), bend_centre(subjects, t));
+    bend.scroll = std::fmod(replay_bend()->scroll * static_cast<float>(t), render::map_bend_scroll_wrap);
+    viewer.set_map_bend(bend);
 }
 
 // This frame's look: the replay_fx pass (skipped while neutral) and the game's bloom.

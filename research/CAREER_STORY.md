@@ -1326,6 +1326,7 @@ for natives whose effect the player would see. These are now acted on (each chec
 * **`--mission-leader-cam` on races** (8fd1411): with no follow leader the camera takes challenge rider 1.
 * **`HUD2.ShowTeamCentralMessage`** (0403850): the args are s1..s4 (the team names, `#` stripped; the fallback is the
   team's own name), so the banner no longer shows a raw `{0:s}`. **`HUD2.ShowCustomTeamCentralMessage`** (d28d20b) too.
+  Since 2026-12-28 every message stands where TU3 has it, a team's in its own banner: ONLINE.md "Message lines".
 * **SessionMarker overrides** (02c467e): `Disable/EnableSetSessionMarker` and `Disable/EnableUseSessionMarker`
   (0x82D4E4E0 / 488, 0x82D4E590 / 538: the challenge teleport manager's per-activity overrides) block the player's own
   marker set / use while on; `SetSessionMarker` (0x82D4E3D8) sets one at the player; `ClearSessionMarker` (0x82D4E400)

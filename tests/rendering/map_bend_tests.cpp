@@ -28,9 +28,9 @@ int main() {
     { // while playing: nothing while off; what a video is told is what is picked, and it draws what play settles on
         viewer::map_bend_play::State play, video;
         check(!play.frame(false, true, {}, .016f).on(), "off is off");
-        play.pick("shape", 2), play.pick("amount", 7), play.pick("direction", 3), play.pick("size", 1);
+        play.pick("shape", 2), play.pick("strength", 5), play.pick("scroll", 3), play.pick("direction", 3), play.pick("size", 1);
         const auto told = viewer::map_bend_play::State::from_text(viewer::map_bend_play::State::text(play.picked()));
-        check(told && *told == play.picked() && told->amount < 0.f, "a video is told what is picked");
+        check(told && *told == play.picked() && told->amount == -2.5f && told->scroll == .4f, "a video is told what is picked");
         check(!viewer::map_bend_play::State::from_text("roll 1"), "not a bend");
         const Vec3 here{10.f, 5.f, -3.f};
         MapBend live;
@@ -51,7 +51,7 @@ int main() {
         }
     }
     for (const int shape : {MapBendSettings::roll, MapBendSettings::fold})
-        for (const float amount : {-1.f, -0.35f, 0.02f, 0.5f, 1.f})
+        for (const float amount : {-3.f, -1.f, -0.35f, 0.02f, 0.5f, 1.f, 3.f})
             for (const float direction : {0.f, 40.f, 200.f}) {
                 const MapBend b = map_bend(settings(shape, amount, direction), centre);
                 const Vec3 across{b.across[0], 0.f, b.across[1]}, along{-b.across[1], 0.f, b.across[0]};
@@ -173,42 +173,6 @@ int main() {
         check(std::abs(m.uv[0] - m.position[0]) < 1e-3f && std::abs(m.lightmap_uv[1] - m.position[2] / 400.f) < 1e-5f, "the coordinates go along");
         const BendMesh kept = split_for_bend(vertices, indices, static_cast<std::uint32_t>(vertices.size()), limits, [](std::uint32_t) { return true; }, whole);
         check(kept.added.empty() && kept.indices == indices, "a material kept whole is not split");
-    }
-    { // the spikes: a building on a hillside is found (the hill is ground), its roof is drawn out into a point overhead, and stays as it is near by
-        std::vector<Vec3> corners;
-        const auto hill = [](float x) { return 0.2f * x; };
-        for (int x = -100; x <= 100; ++x) for (int z = -100; z <= 100; ++z) corners.push_back({3.f * static_cast<float>(x), hill(3.f * static_cast<float>(x)), 3.f * static_cast<float>(z)});
-        const auto block = [&](float x0, float z0, float height) { // 30 m square
-            for (float x = x0; x <= x0 + 30.f; x += 3.f) for (float z = z0; z <= z0 + 30.f; z += 3.f) corners.push_back({x, hill(x0) + height, z});
-        };
-        block(200.f, 40.f, 20.f), block(-20.f, -60.f, 30.f), block(100.f, 0.f, 4.f);
-        const BendSpikes found = bend_spikes({}, corners.size(), [&](std::size_t k) { return &corners[k].x; });
-        check(found.buildings == 2, "two tall blocks, two points: neither the hill nor the low block");
-        check(found.any({200.f, 40.f, 40.f}, {230.f, 60.f, 70.f}) && !found.any({0.f, 0.f, 150.f}, {30.f, 60.f, 180.f}) && !found.any({200.f, 20.f, 40.f}, {230.f, 30.f, 70.f}), "each where it stands");
-        MapBendSettings s = settings(MapBendSettings::roll, 1.f, 0.f, 30.f, 150.f);
-        s.spikes = 1.f;
-        const MapBend b = map_bend(s, {});
-        const float roof = hill(200.f) + 20.f;
-        float highest = roof, at_edge = roof;
-        for (float x = 200.f; x <= 230.f; x += 1.f) for (float z = 40.f; z <= 70.f; z += 1.f) highest = std::max(highest, spiked(b, found, {x, roof, z}).y);
-        for (float z = 40.f; z <= 70.f; z += 1.f) at_edge = std::max(at_edge, spiked(b, found, {200.f, roof, z}).y);
-        check(highest > roof + 30.f && highest <= 0.85f * 150.f, "its roof runs out into a long point, short of the tube's middle");
-        check(at_edge < roof + 0.35f * (highest - roof), "its edges hardly move");
-        const Vec3 foot{215.f, hill(200.f) - 3.f, 55.f}, near_roof{-5.f, hill(-20.f) + 30.f, -45.f};
-        check(distance(spiked(b, found, foot), foot) == 0.f && distance(spiked(b, found, near_roof), near_roof) == 0.f, "its foot stays, and so does a building in the flat part");
-        for (float x = 150.f; x < 260.f; x += 0.5f) { // no tear: a small step makes a small difference
-            const float a = spiked(b, found, {x, roof, 55.f}).y, c = spiked(b, found, {x + 0.05f, roof, 55.f}).y;
-            check(std::abs(a - c) < 1.5f, "side by side moves alike");
-        }
-        Vec3 lo, hi;
-        check(bent_box(b, {200.f, hill(200.f), 40.f}, {230.f, roof, 70.f}, lo, hi, true), "its box is drawn");
-        for (float x = 200.f; x <= 230.f; x += 2.f) for (float z = 40.f; z <= 70.f; z += 2.f) {
-            const Vec3 q = bent(b, spiked(b, found, {x, roof, z}));
-            check(q.x >= lo.x && q.y >= lo.y && q.z >= lo.z && q.x <= hi.x && q.y <= hi.y && q.z <= hi.z, "and holds the point");
-        }
-        const auto words = found.words();
-        const std::size_t k = static_cast<std::size_t>((55.f - found.origin[1]) / 5.f) * BendSpikes::side + static_cast<std::size_t>((215.f - found.origin[0]) / 5.f);
-        check(found.cells[k] && words[2 + k / 4][k % 4] == found.cells[k], "the table reads back");
     }
     std::printf(failures ? "map_bend: %d failures\n" : "map_bend: ok\n", failures);
     return failures ? 1 : 0;

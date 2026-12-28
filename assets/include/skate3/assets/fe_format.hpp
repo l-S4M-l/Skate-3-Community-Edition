@@ -5,8 +5,11 @@
 // {1:points} pts", "Round {0:s}"). A "points" / "d" argument is read as atoi reads it and printed grouped (FormatNumber, English
 // "," every three digits): ProcessPoints 0x8255a468 / FormatStringExplicit's integer token, as the Skate 2 Rust port's localizer
 // (marker_ui/localizer.rs format_int) recovered them. So such an argument must be the plain number: a grouped "15,902" reads as
-// 15 (the online score bar showed "15,902 / 15", 2026-11-17). An argument that is missing prints nothing.
+// 15 (the online score bar showed "15,902 / 15", 2026-11-17). An argument that is missing prints nothing. "time" (0x824FE900,
+// "+{0:time} added!"): seconds with their unit.
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -52,6 +55,7 @@ inline std::string fe_format(std::string_view text, const std::vector<std::strin
                     if (index < args.size()) {
                         std::string a = args[index];
                         if (type == "points" || type == "d") a = fe_group_int(fe_atoi(a));
+                        else if (type == "time") { char b[32]; std::snprintf(b, sizeof b, "%.1f s", std::strtod(a.c_str(), nullptr)); a = b; }
                         out += a;
                     }
                     i = close;

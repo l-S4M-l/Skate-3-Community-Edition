@@ -576,6 +576,20 @@ void synthetic() {
         if (p.source == CosmeticSource::skate1 && p.slot == cac::belt) belt_part = &p;
     check(belt_part && db.gender(*belt_part) == cac::PartDb::unisex && belt_part->thumbnail == "belt/belts_canvas_belts_canvas_yl01_material",
           "a Skate 1 belt is a Belt part for anyone (Edit Skater's Belts list in Accessories)");
+    if (belt_part) { // ==== multi-select ==== a belt and a chain worn together, kept in the readable record
+        auto two = db;
+        auto chain = *belt_part;
+        chain.material = "00000000c4a1c4a1";
+        two.add_part(chain);
+        const std::vector<int> both{belt_part->index, two.parts.back().index};
+        cac::Record worn, back;
+        worn.set_worn(cac::belt, both);
+        const auto file = std::filesystem::temp_directory_path() / "skate3_two_belts_record.txt";
+        worn.save(file, two);
+        check(back.load(file, two) && back.worn(cac::belt) == both, "two belts are worn together and saved");
+        std::error_code ec;
+        std::filesystem::remove(file, ec);
+    }
     // Skate 1's decks: the shop's clean deck names its worn twin (FE.inGameMatVar); in Skate 3's words the worn one is used in game (no
     // list shows it) and each names the other, so each deck is listed once, clean, and ridden worn (user 2026-12-21)
     const cac::Part *worn_deck = nullptr, *clean_deck = nullptr, *single_deck = nullptr;
@@ -1262,6 +1276,20 @@ void synthetic() {
             check(nearest(worn_low.model.vertices) > 0.150f && nearest(worn(worn_low, 1.f, 0.f)) > 0.160f && nearest(worn(worn_low, 0.f, 1.f)) > 0.140f && farthest(worn_low.model.vertices, 0, 0.f, 2.f) < 0.156f,
                   "belt_on: just outside them there, at both ends of Body Shape too");
             check(share(worn_low, 0, "LTHIGH") > 0.99f, "belt_on: and it moves with them");
+            auto second = belt; // ==== multi-select ==== another one put on over it (CasLiveSkater)
+            belt_on(second, low_jeans);
+            const CasPartGeometry* first[] = {&worn_low};
+            fit_garment_layered(second, first, 0.04f, 0.09f);
+            for (const auto& [fat, thin] : {std::pair{0.f, 0.f}, std::pair{1.f, 0.f}, std::pair{0.f, 1.f}})
+                check(nearest(worn(second, fat, thin)) > farthest(worn(worn_low, fat, thin), 0, 0.f, 2.f) - 0.0005f, "a second belt lies outside the first, at both ends of Body Shape too");
+            { // and under a tight top, where each is pressed in 3 mm further than the one over it
+                const auto tee = tube(0.90f, 1.30f, 8, 0.152f, "SPINE1", 0.01f, -0.01f);
+                const CasPartGeometry* tops[] = {&tee, nullptr};
+                auto under = worn_low, over = second;
+                check(press_under(under, tops, nullptr, 0.005f) > 0 && press_under(over, tops, nullptr, 0.002f) > 0, "two belts under a tight top are both pressed in");
+                for (const auto& [fat, thin] : {std::pair{0.f, 0.f}, std::pair{1.f, 0.f}, std::pair{0.f, 1.f}})
+                    check(nearest(worn(over, fat, thin)) > farthest(worn(under, fat, thin), 0, 0.f, 2.f) + 0.001f, "two belts under a tight top: the second stays outside the first");
+            }
             const auto tall = tube(0.50f, 1.06f, 56, 0.150f, "HIPS", 0.f, 0.f);
             auto up = belt, stays = belt;
             belt_on(up, tall);

@@ -239,4 +239,17 @@ inline std::vector<std::uint32_t> trim_spirv(std::span<const std::uint32_t> in, 
     return out;
 }
 
+// ==== chowder ==== The shader with its false-by-default bool constant `constant_id` true by default (as it came when it has none).
+inline std::vector<std::uint32_t> spirv_with_constant_on(std::span<const std::uint32_t> code, std::uint32_t constant_id) {
+    std::vector<std::uint32_t> out(code.begin(), code.end());
+    constexpr std::uint32_t op_spec_true = 48, op_spec_false = 49, op_decorate = 71, spec_id = 1;
+    std::uint32_t constant = 0;
+    for (std::size_t i = 5; i + 3 < out.size() && (out[i] >> 16); i += out[i] >> 16) {
+        const std::uint32_t op = out[i] & 0xffffu;
+        if (op == op_decorate && out[i + 2] == spec_id && out[i + 3] == constant_id) constant = out[i + 1];
+        if (op == op_spec_false && out[i + 2] == constant) { out[i] = (out[i] & 0xffff0000u) | op_spec_true; break; }
+    }
+    return out;
+}
+
 } // namespace skate3::render

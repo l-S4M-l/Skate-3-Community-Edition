@@ -38,7 +38,7 @@ int main() try {
 
     // MenuId and option numbers of assets/src/create_skater.cpp
     constexpr int grid = 10, tattoo_grid = 11, brand_grid = 13, edit_clothing = 30, logo_grid = 37, remove = -2;
-    constexpr int body_mods = 0, merchandise = 1, accessories = 2, hats = 4, rings = 44, props = 123, upper_tattoo = 19, left_arm = 29, add_graphic = 103, brands = 101, logos = 115;
+    constexpr int body_mods = 0, merchandise = 1, accessories = 2, hats = 4, rings = 44, props = 123, upper_tattoo = 19, left_arm = 29, add_graphic = 103, brands = 101, logos = 115, custom_texture = 133;
     auto& db = cas.parts;
     auto& r = cas.record;
     auto& fe = cas.fe;
@@ -94,6 +94,18 @@ int main() try {
         std::erase_if(again, [&](int i) { return i == b || i == want[2]; });
         again.insert(again.begin(), {want[2], b});
         check(menu() == grid && fe.parts == again, "opened again: the two that are on now");
+    }
+    { // ---- X on a prop (user's log, 2026-12-28: no way out but closing the game): Custom Texture is its only row, and A only opens that
+        open({merchandise, accessories, props});
+        const auto camera = cas.camera_key, body = cas.body_key;
+        press(FeInput::option);
+        check(menu() == edit_clothing && fe.menus[edit_clothing].options == std::vector<int>{custom_texture}, "X on a prop: Edit Clothing, with Custom Texture alone");
+        press(FeInput::select);
+        check(menu() == logo_grid, "A: the pictures");
+        press(FeInput::back);
+        check(menu() == edit_clothing, "B: Edit Clothing again");
+        press(FeInput::back);
+        check(menu() == grid && cas.camera_key == camera && cas.body_key == body, "B: the Props grid again, seen as before");
     }
     { // ---- rings: the remove entry stays the first
         open({merchandise, accessories, rings});
@@ -157,7 +169,7 @@ int main() try {
         check(menu() == logo_grid && fe.local_graphics == std::vector<std::string>{"local-png:b.png", "local-png:a.png"}, "Custom Logos: the picture on the hat first");
 
         // ---- several graphics on it (user 2026-12-26: "put multi logo on everything like you can with tatoos"): A on / off, X Adjust
-        constexpr int hat_adjust = 36, texture_adjust = 41, custom_texture = 133, custom_textures = 135, remove_textures = 134;
+        constexpr int hat_adjust = 36, texture_adjust = 41, custom_textures = 135, remove_textures = 134;
         const auto others = [&] { return std::count_if(r.tattoos.begin(), r.tattoos.end(), [](const auto& t) { return t.zone == 4; }); };
         const auto shown = r.placements[4];
         tile(1);

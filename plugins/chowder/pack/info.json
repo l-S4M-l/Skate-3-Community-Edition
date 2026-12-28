@@ -1,0 +1,9 @@
+{
+  "id": "chowder",
+  "name": "Chowder",
+  "version": "1.0.0",
+  "type": "plugin",
+  "author": "Skate 3 Community Edition",
+  "description": "Like the cartoon: the patterns stand still on your screen while everything moves through them, your skater, your board and the whole map. Switch it on in Game Settings > Mods and close the menu: the map loads again where you stand. Only you see it, online too.",
+  "tags": ["fun", "visual"]
+}

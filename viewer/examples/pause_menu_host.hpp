@@ -303,7 +303,8 @@ public:
     // team logo image name ("" when none), and the native font of a text layer (TU3 827E41C0: word1 2 = futuraoverprint,
     // else futuraheavy; 3 = the debug font, which the port does not have: futuraheavy stands in).
     const assets::SkateTexture* fe_image_pixels(std::string_view name)const{const auto* binding=fe_image(name);return binding?ui_texture(binding->slot):nullptr;}
-    std::string player_team_logo()const{return end_teams_&&end_teams_->team_logo?end_teams_->team_logo(0,std::string{}):std::string{};}
+    std::string career_team_logo(int team,const std::string& name)const{return end_teams_&&end_teams_->team_logo?end_teams_->team_logo(team,name):std::string{};}
+    std::string player_team_logo()const{return career_team_logo(0,{});}
     const assets::AptFontBinding* magazine_font(std::uint32_t word1)const{
         const auto bank=pause_fonts.find(word1==2?"Futura Overprint":"Futura Std Medium");
         if(bank==pause_fonts.end())return nullptr;
@@ -738,6 +739,15 @@ public:
     }
     assets::TrickDisplayScreen* trick_display_screen()const{return trick_display.get();}
     assets::HudCentralScreen* hud_central_screen()const{return hud_central.get();}
+    // One of a challenge's messages (HUD2.Show*CentralMessage; m.text the id, `audio` its HUD2.eMessageAudioHook) on the central HUD, with
+    // the script's values in its text; returns the line. A plain one is the caller's to hide, after 180 updates of the game (3 s).
+    std::string show_central_message(assets::HudCentralMessage m,int audio,const std::vector<std::string>& args){
+        static constexpr const char* hooks[]={"kAUDIOHOOK_DEFAULT","kAUDIOHOOK_FAIL","kAUDIOHOOK_SUCCESS","kAUDIOHOOK_OWNED"};
+        const auto line=assets::fe_format(m.text.starts_with('#')?m.text.substr(1):localize_utf8(m.text),args); // ("#": a literal of the script's)
+        m.text="#"+line;
+        if(!m.modified&&m.team<0)m.audio_hook=hooks[std::clamp(audio,0,3)];
+        if(hud_central)hud_central->show(std::move(m),false);
+        return line;}
     // ==== team mode ==== an unranked team's logo in the session of this number: TU3 takes the list's entry number % count for both teams
     std::string unranked_team_logo(int team,std::uint32_t session)const{
         const auto& logos=unranked_logos_[team==1];
@@ -770,7 +780,8 @@ public:
         else if(throwdown&&end_throwdown_&&!tables.empty()){screen=end_throwdown_.get();end_throwdown_->set_tables(std::move(tables));end_throwdown_->set_throwdown(throwdown);}
         else if(won&&end_table_&&!tables.empty()&&tables.front().rows.size()>=2){screen=end_table_.get();end_table_->set_tables(std::move(tables));}
         if(!screen)return false;
-        if(hud_central){hud_central->hide();hud_central->hide(assets::HudCentralScreen::Line::team);} // EndChallengeOptions::OnEnter 825F0CE8 ends the central HUD's message and a team's banner
+        if(hud_central){using Line=assets::HudCentralScreen::Line; // EndChallengeOptions::OnEnter 825F0CE8 ends the central HUD's message and a team's banner, its update 0x82664550 a lower one that is not to stay
+            hud_central->hide();hud_central->hide(Line::team);if(!hud_central->message(Line::modified).stays)hud_central->hide(Line::modified);}
         screen->setup(std::move(slots),won,killed_it);screen->open();return true;}
     assets::EndChallengeScreen* open_end_screen()const{
         if(end_challenge_&&end_challenge_->is_open())return end_challenge_.get();

@@ -65,33 +65,9 @@ layout(location = 12) out vec2 tree_noise_uv;
 // (research/WORLD_MATERIALS_DECAL2.md), else 0.
 layout(location = 13) out vec2 decal2_uv;
 
-// ==== map bend ==== render/map_bend.hpp spiked, the same maths: the roofs of the buildings that have gone overhead drawn out into long points. host_bend[2].zw: the
-// buildings' table, after the materials (BendSpikes::words), and how much of it.
-vec3 s3_spiked(vec3 p) {
-    const vec4 b0 = s3_frame.host_bend[0], b1 = s3_frame.host_bend[1], b2 = s3_frame.host_bend[2];
-    const float u = dot(p.xz - b0.xz, b1.xy), turned = clamp((min((abs(u) - b1.z) * abs(b0.w), b1.w) - 0.4) / 1.2, 0.0, 1.0);
-    if (turned <= 0.0 || (b2.x != 0.0 && u <= 0.0)) return p;
-    const uint table = floatBitsToUint(b2.z);
-    const uvec4 head = materials[table];
-    const vec2 g = (p.xz - uintBitsToFloat(head.xy)) * uintBitsToFloat(head.z) - 0.5, low = floor(g), f = g - low;
-    if (any(lessThan(low, vec2(0.0))) || any(greaterThanEqual(low, vec2(float(head.w) - 1.0)))) return p;
-    float pointed = 0.0;
-    uint building = 0u;
-    for (uint k = 0u; k < 4u; ++k) {
-        const uint i = (uint(low.y) + (k >> 1u)) * head.w + uint(low.x) + (k & 1u), c = materials[table + 2u + (i >> 2u)][i & 3u];
-        pointed += float(c & 1023u) / 1023.0 * ((k & 1u) != 0u ? f.x : 1.0 - f.x) * ((k >> 1u) != 0u ? f.y : 1.0 - f.y);
-        if ((c & 1023u) > (building & 1023u)) building = c;
-    }
-    const float ground = uintBitsToFloat(materials[table + 1u].x) + 0.25 * float(building >> 20u), tall = 0.25 * float((building >> 10u) & 1023u), above = p.y - ground;
-    if (building == 0u || above <= 0.0) return p;
-    const float radius = 1.0 / abs(b0.w), much = b2.w * turned * turned * (3.0 - 2.0 * turned);
-    const float longer = max(min(max(3.5 * tall, 0.6 * radius), 0.85 * radius - (ground - b0.y)) - tall, 0.0);
-    return vec3(p.x, p.y + min(above / tall, 1.0) * pointed * sqrt(pointed) * much * longer, p.z);
-}
 // ==== map bend ==== where the frame draws a world point (host_bend[0].w == 0, the bend off: where it is)
 vec3 s3_bent(vec3 p) {
     if (s3_frame.host_bend[0].w == 0.0) return p;
-    if (s3_frame.host_bend[2].w != 0.0 && (materials[3u * in_material + 1u].w & (256u | 4096u)) == 0u) p = s3_spiked(p); // (not the trees)
     vec2 turned;
     return s3_map_bend(p, s3_frame.host_bend[0], s3_frame.host_bend[1], s3_frame.host_bend[2], turned);
 }
@@ -104,6 +80,9 @@ void main() {
     gl_Position = pc.view_projection * vec4(position, 1.0);
     if (s3_frame.host_bend[0].w != 0.0) gl_Position = pc.view_projection * vec4(s3_bent(position), 1.0); // ==== map bend ====
     uv = in_uv;                        // writer's V flip and row flip cancel: sample as stored
+    // ==== map bend ==== MapBend::scroll: the map's textures slide (not the skater's and the actors' 8 / 32, the skies' 128 / 16384, the trees' 256 / 4096, signs that
+    // scroll by themselves 2048, the water's 2^27, decals 32768 / 2^29, nor what is cut out of its texture: leaves, wire)
+    if (s3_frame.host_bend[2].z != 0.0 && (materials[3u * in_material + 1u].w & 0x2800D9A8u) == 0u && materials[3u * in_material].z == 0u) uv.y += s3_frame.host_bend[2].z;
     lightmap_uv = abs(in_lightmap_uv); // sign bits carry frame data (pipeline convention)
     native_uv2 = in_lightmap_uv;       // character UV1: preserve signed authored coordinates
     decal_uv = in_decal_uv;            // third UV set (decal role)

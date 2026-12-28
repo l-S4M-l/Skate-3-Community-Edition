@@ -93,7 +93,7 @@ def early_gradients(name, code):
             if set(changed) & set(of[0][1]):
                 raise ValueError(f'{name}: a texture read at a UV the program changed')
         return f's3_{m[1]}_tex({m[2]}, {m[3]}, s3_uv_dx.{of[0][1]}, s3_uv_dy.{of[0][1]})'
-    return re.sub(r's3_(texture|diffuse|decal|projected)_tex\((sampler2D\(\w+, \w+\)), (_\d+), _\d+, _\d+\)', ahead, code)
+    return re.sub(r's3_(texture|diffuse|decal|decal2|alpha|projected)_tex\((sampler2D\(\w+, \w+\)), (_\d+), _\d+, _\d+\)', ahead, code)
 
 
 def adapt(name, meta, source, bank_meta=None):
@@ -123,7 +123,9 @@ def adapt(name, meta, source, bank_meta=None):
     projected_rewrites = []
     for tf, role in {t['fetch']: t['name'] for t in meta['textures']}.items():
         # ==== squeeze ==== the shadow maps have one level: s3_shadow_grad (map.frag) fetches it without the gradients
+        # ==== chowder ==== an alpha map and a second decal by themselves too: the Chowder mod reads the rest by the screen (map.frag s3_by_screen)
         bridge = {'skateparkProjectedLightmap': 's3_projected', 'i_diffuse': 's3_diffuse', 'i_decal': 's3_decal', 'shadowAtlasDepth': 's3_shadow',
+                  'i_alpha': 's3_alpha', 'i_decal2': 's3_decal2',
                   'shadowWorld': 's3_shadow', 'shadowAtlasExponential': 's3_shadow'}.get(role)
         if not bridge:
             continue

@@ -869,7 +869,16 @@ a run cost ten minutes of simulation before its first frame.
   the same but for moving scenery. The five minute one took 15 to 18 s in all instead of 39 to 47 s (the graphics card was busy).
 - How the next leftover would show: "comes out otherwise" in a render's log. Record a run with the move before AND after a marker
   return, compare the per-tick state after the mark in a render and a Validate; the online clip above found the grinds that way.
-- Not tried: hand plants, Skate 1 / 2 / It maps, custom maps. A Party Play clip renders the whole run, by design.
+- Not tried: hand plants, Skate 1 / 2 / It maps, custom maps.
+- **Party Play videos** (2026-12-28, branch party-render-start; before: the whole run): the video shows the party's own screens, which the file does not
+  hold (the spot's arrows, a ready screen, end screens), so a party has to run. It plays the file from the load until the first run is on, then goes on one
+  second before the last mark that is also an LB + Up reset (`clean_start(file, true)`). That reset restarts the whole event, so the party opened a
+  moment ago is where the recorded one was. Events and teleports in between are put in at once; a reset the party cannot take there renders from the load.
+  The whole run-up stays for 1-Up (its reset is the player's run alone, and the rounds, best score and letters before it are in no file) and for two or
+  more players (Spot Battle draws who begins from `Random.GetRandomNumber`, so an event restarted fewer times can begin with another player).
+  Checked on two solo Session Spot clips, each rendered both ways (30 s, 1,704 frames, all 1,742 checksums as recorded): score, timer, trick text, spot list and skater
+  are the same picture by picture. Only the first 10 frames differ (the attempt before fades out a little differently). The later clip took 40 s instead of 139 s.
+  The trick text of the attempt before stays about a second in both: the game does that.
 
 ## Validate checks the clip (2026-12-26, branch verify-run-only; user: "make verify verify the section that is the run instead of the whole demo")
 - **What decides**: the clip's ticks (all of them have a checksum). Before the clip a difference is logged ("DEMO differs from tick N ..., before the
@@ -880,7 +889,7 @@ a run cost ten minutes of simulation before its first frame.
   without marks). All five differed on the clip's first ticks, so nothing starts there.
 - **Marks in Party Play**: the party's teleports (each turn, each LB + Up) are marked and wiped as any other since this change. A check that starts at one
   runs NO party (`demo_started_at`): the file has the round's teleports, holds, rules, bounds and set as events, as for an online round. The re-run
-  party of a run from the load wipes at the same teleports (the mark's tick). A party's render still starts at the load: the video shows the party.
+  party of a run from the load wipes at the same teleports (the mark's tick). A party's render runs one: see "Party Play videos" above.
 - **The false "not verified" at tick 179** ("Vari - Kube Bowl", user: "i know this isnt cheated"): Better Party Play's Cutscenes switch was Off on the
   checking PC and On in the file. `party->cutscenes` was the player's switch AND the file's, so the round skipped its intro, its first teleport came
   140 ticks early and the next checksum was tick 179. `party_cutscenes` is pinned now like the other switches (`demo_party_flags`), and so is Barrier Break

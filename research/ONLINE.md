@@ -3325,8 +3325,20 @@ and winning banners hide themselves after 1.3 s (their clips run to the end), th
 
 **Message lines.** The central HUD has three, each with its own clip and clock (its update 0x82664550, 60 a second): the plain message (180 updates), the modified
 one lower on the screen ("Round 1", "Gate Passed!": 180 updates, or until `HUD2.ClearModifiedCentralMessage` when its last argument is true, S.K.A.T.E.'s "It's
-X's turn") and a team's banner (120). They stand together: a turn's banner and "Round 1" come in one tick. `HudCentralScreen::Line`; Party Play, every online
-round and a demo's HUD show them so. Until 2026-12-28 one line held them all: the last message of a tick won, and a banner under a later message never went.
+X's turn") and a team's banner (120). They stand together: a turn's banner and "Round 1" come in one tick. `HudCentralScreen::Line`; the career's challenges,
+Party Play, every online round and a demo's HUD show them so. Until 2026-12-28 one line held them all: the last message of a tick won, and a banner under a
+later message never went.
+
+One function shows a script's message for all three (`PauseMenuHost::show_central_message`), with what the script says about it:
+- **Colour.** `HUD2.eMessageColour` Green is no colour. Skate 3's movie shows the text in its big glowing banner (`ShowCelebratory`, moved by the message data's
+  values 2 and 3) in the plain message's place: "One-Upped!", "X Wins!", "Round Over", a spot owned, "New Personal Best". Skate 2's movie (HUD Style) has no
+  such banner and writes them in green, 0x82BE19 of its screenmanager.apt. Until 2026-12-28 they were plain white.
+- **Sound**, by `HUD2.eMessageAudioHook`: Default `FE_SOUND_CENTRAL_MESSAGE_DEFAULT` (was left out), Fail `FE_SOUND_CHALLENGE_FAILED`, Owned
+  `FE_SOUND_OWNED_DOM_MESSAGE` (the career had Success for it), Success `FE_SOUND_CHALLENGE_SUCCESS`, a name the game's sound data does not have: silent in TU3
+  too. The lower message and a team's banner have none, the movie asks for none. NOT KNOWN: the game keeps one setting for a plain message and a banner (central
+  HUD +640, both sent to the movie in the script's order, 0x82663F38 / 0x826642C8), so when a spot owned also takes the lead it may play Default; here it is Owned.
+- **Values.** "+{0:time} added!" is "+5.0 s added!" (0x824FE900: seconds with their unit; INFERRED: one digit).
+- `HUD2.ShowChallengeFailedMessage` (0x82850E28) sends the movie SetState 7, a state it does not have: a lost race shows no red line, here neither.
 
 **A team race's "Position" box** belongs to the race manager: with teams on the leaderboard it writes this player's place and the number of racers at every update
 (0x82560468). The script only sets it up.

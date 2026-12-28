@@ -642,8 +642,8 @@ other game's `createacharacter.big` is read in place (an extracted folder or the
   taken with the game's cosmetic picture tool (`--cosmetic-thumbnail` + `--cosmetic-thumbnail-retail <names>`, Graphics Overhaul off, the frame cap off: a hidden
   window counts as background, 30 fps) and kept as 128 px PNGs in `assets/art/skate1_cas_icons` (`tools/render_skate1_icons.py` takes them again). The exe
   packs them as `RCDATA` resources `S1_<model>_<variant>` (`tools/deck_viewer/CMakeLists.txt`), and `load_foreign_cosmetic_thumbnail` shows the one named by
-  the picture path's tail (`decode_image_resource`, WIC from memory) before falling back to the diffuse map. Belts, wrist items, trucks and wheels keep the
-  diffuse-map picture (the tool frames them on nothing useful).
+  the picture path's tail (`decode_image_resource`, WIC from memory) before falling back to the diffuse map. Wrist items, trucks and wheels keep the
+  diffuse-map picture (the tool frames them on nothing useful). The belts have pictures since 2026-12-28 ("Several belts at once" below).
 - H (items Skate 3 has no list for; user 2026-12-01: "if a skate 1/2 thing isn't in skate 3 like I think skate 1 has belts put a new category together where U
   think it makes sense like belts in accessories"): Skate 1's belts (6 models) are offered in a new **Belts** list in the Accessories menu (after Rings): Skate 3's
   part table has the Belt slot (PARTSLOT 19) and no menu for it, so the list is a HOST option (kOptions 121 "#Belts", filter `f_belts`, the legs' camera), the slot
@@ -840,6 +840,17 @@ the Props row (create_skater.cpp option 123). Test: `skate3_foreign_cosmetics_te
   reweighted to the body under them, the bag given the top's body-shape targets. On a woman in a tee the strap went from 34 to 13 mm off
   on median, the bag from 22 to 12 mm; posed (the picture pose, exported), the strap's points stand 1 - 2.5 cm off the tee and arm
   vertices. HOST diagnostics SKATE3_NO_BACKPACK_FIT=1, SKATE3_PREVIEW_GENDER=male|female.
+- H (**Several belts at once**, user 2026-12-28: "make it so you can wear multiple belts cause otherwise you cant wear the chains alongside otherstuff also add
+  proper thumbnails for them"): Belts is a multi-select list too (`multi_slot`). A pack's wallet chain is a Belt part, so it took the belt's place before. In the order put on,
+  each stiff belt is laid on the trousers (`belt_on`), pressed under the top (`press_under`, 3 mm further in for each belt over it: pressed to one outline the first showed
+  through the second), then put outside the one before it (`fit_garment_layered`, 4 cm wide: at its default the buckle crumpled; before the press, a buckle came
+  through under a tight tee); a chain
+  (cloth or over_clothes) is draped over the clothes and the belts. All worn belts share colour slot 21, as rings share theirs: a belt's colour colours the chain with it.
+  Two stiff belts sit at the same height, so the last one hides the one under it. A strap end or buckle of the first can still show in a small spot.
+  Three get thick enough to come through a tight tee.
+  Pictures: a bare stomach (user: "render with the stomach out"), the arms up out of the way, blue jeans (`+0xd92b14a037b78985:0x2c7f38170017358e@10/0`; black belts are lost on the
+  default dark ones), frame .385 to .525 of the skater's height (`cosmetic_thumbnail_band`). A pack's
+  chain: `@90/0` and `--cosmetic-thumbnail-frame .375,.575,1`, the women's on dark jeans (`+0xb6cd59496b0a17ed:0x2c7f381700460000`; on light ones it is hard to see).
 - P (user 2026-12-02: "make wrist items available for multiselect"): Wrist Items is a multi-select list too (multi_slot), as rings,
   necklaces and props: a wristband on each wrist, a watch with them.
 - P (item codes, user 2026-12-02): with the launcher's developer mode the game gets `--developer-mode`; over an item list Edit Skater

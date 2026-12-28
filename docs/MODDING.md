@@ -583,7 +583,7 @@ Props), `belt` (Accessories > Belts), `piercing` (Back Alley Pete's > Piercings)
 `model` then only lends the skeleton binds, the body-shape sliders and the gender: a head for what the head wears (piercings
 follow the face sliders), jeans for something on the hips. A piercing names its place with `"location"`: `ear_left`,
 `ear_right`, `brow_left`, `brow_right`, `nose_left`, `nose_middle`, `nose_right` or `lip` (its row under Piercings; left is the
-skater's left). Piercings, props, rings, necklaces and wrist items can be worn several at once. `"style_of"` makes an entry a
+skater's left). Piercings, props, rings, necklaces, wrist items and belts can be worn several at once. `"style_of"` makes an entry a
 wear style of another entry of the pack (its `id`): the grid shows that item once and Edit Clothing's wear style row (X in a
 multi-select list) switches between them, e.g. headphones on the head or round the neck. `"rope": true` makes the cloth a chain's
 or a wire's: every point keeps its place in its link or the wire's round, the pieces hold each other, and it is stiff (2.5 cm
@@ -1105,6 +1105,19 @@ sound comes from, Skate 1, Skate 2, Skate It, custom maps and your park. Good to
 - A demo or video recorded in it plays in it, with or without the pack. Export to Blender writes the normal world and a mirrored skater.
 - The Challenge Map's pictures are the normal ones. Everybody else is part of the world, so the other skaters are mirrored too.
 
+## Chowder (`chowder`, Chowder.sce)
+
+The look of the cartoon Chowder: the patterns stand still on your screen while everything moves through them. Your skater, your board, the
+ground, the houses and the trees take their colours from where they are on the screen, not from their own shape. A plugin (above), off as it
+comes: with `Chowder.sce` installed, switch it on at Game Settings > Mods > Chowder. When you close the menu the map loads again where you
+stand (the first time it compiles its own shaders). In a challenge or Party Play it waits until you leave.
+
+- A pattern keeps the size the game gives it: paving stays paving, a big wall picture stays big (four metres of the world to the height of the
+  screen, near or far).
+- Light, shadows, folds in clothes and the shapes of fences, leaves and hair stay where they are. The sky, the glow of lamps, the menus and the HUD stay normal,
+  and so do Edit Skater and the photos.
+- Only you see it. It works online, in the Replay Editor and in rendered videos, on every map, and changes nothing in how the game plays.
+
 ## First Person Bhop (`first-person-bhop`, Bhop.sce)
 
 A fun mod, a plugin (above): with `Bhop.sce` installed, Game Settings > Mods > First Person Bhop. Switch it on and you leave your board and
@@ -1141,8 +1154,8 @@ Their hair is in Body Mods > Hair's Style row, after Skate 3's cuts (named "Afro
 hat the game's own cut for hats is worn. They are read from your own copy while you play (nothing is converted or copied),
 wear and save like any other item, and keep their own wear styles. A saved skater that wears one still loads without that game set up: the slot
 then wears its default item. Skate 2's items have the pictures and names Skate 2 gave them. Skate 1 has no pictures for its items, so the game carries
-its own: pictures of Skate 1's tops, pants, hats, glasses, shoes and decks as they look worn in this game (shown only when your Skate 1 is set up);
-belts, wrist items, trucks and wheels show their texture. Skate 1's clothes follow the body-shape slider, and Skate 1 and Skate 2 tops are fitted
+its own: pictures of Skate 1's tops, pants, hats, glasses, belts, shoes and decks as they look in this game (shown only when your Skate 1 is set up);
+wrist items, trucks and wheels show their texture. Skate 1's clothes follow the body-shape slider, and Skate 1 and Skate 2 tops are fitted
 over Skate 3's body (undershirt, arms, jeans) at every body shape, bend with the arms under them, and the arm under a sleeve is cut away, so skin
 no longer shows at the collar or through a sleeve. Skate 2's women were built broader in the shoulder than Skate 3's, so a Skate 2 women's
 top is first reshaped from Skate 2's body to Skate 3's (it no longer sits high on the shoulders).
@@ -1187,7 +1200,8 @@ needs them; without those files they are simply not there. In the Y filter they 
 opened without that game's files, anyone who can't build one sees the slot's default item instead. A few are left out because they
 only look right on their own character (mostly Skate 1 haircuts, painted on that pro's head); the game's log names each one.
 
-**Wrist items** can be worn several at once too (a wristband on each wrist, a watch with them), as rings, necklaces and props are.
+**Wrist items** can be worn several at once too (a wristband on each wrist, a watch with them), as rings, necklaces and props are. So can
+**belts**: a wallet chain with a belt, or two belts, the second over the first. They share one colour, as rings do.
 
 **Face and hand tattoos.** Body Mods has two more rows under Lower Body Tattoo: **Face Tattoo** (forehead, left or right cheek, under the left
 or right eye) and **Hand Tattoo** (left or right hand, left or right knuckles). Left and right are your skater's own. Pick a place and the
@@ -1219,7 +1233,8 @@ version of the game drops them the next time it saves your skater.
   main.cpp, `ModManager::add_pack_mod`), `launcher/backend/plugins.py` + `plugin_signing.py`, `tools/sign_plugin.py`, launcher
   `tests/test_plugins.py`, ctest `mods_builtin`, `research/modding/PLUGINS.md`. First Person Bhop: `plugins/bhop` (ctest `bhop_movement`),
   `research/modding/FIRST_PERSON_BHOP.md`. Mirrored World: `plugins/mirrored-world` (the switch), `tools/deck_viewer/mirror_world.hpp`
-  (how it works), `assets::mirror_model`, the renderer's `record_flip`, ctest `mirror_world`.
+  (how it works), `assets::mirror_model`, the renderer's `record_flip`, ctest `mirror_world`. Chowder: `plugins/chowder` (the switch),
+  `renderer/shaders/map.frag` `s3_chowder` (the look), ctest `spirv_trim`.
 - Custom cosmetics: `assets/include/skate3/assets/custom_cosmetics.hpp` (the game), `launcher/backend/cosmetics.py` (the
   launcher), ctest `custom_cosmetics`, launcher `tests/test_cosmetics.py`, `research/modding/CUSTOM_COSMETICS.md`. A new alias
   goes in both alias lists (a launcher test keeps them equal) and the table in the research note.

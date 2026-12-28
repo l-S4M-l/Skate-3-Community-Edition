@@ -6,7 +6,7 @@ while playing, when the switch `bend-map` is on.
 
 ## 1. What a bend is (`renderer/include/skate3/render/map_bend.hpp`)
 
-- `MapBendSettings` is what the player sets: shape (Roll: both sides curl round the skater; Fold: one side hinges over), amount (-1 .. 1),
+- `MapBendSettings` is what the player sets: shape (Roll: both sides curl round the skater; Fold: one side hinges over), amount (-3 .. 3; past 1 the tube is tighter),
   direction (degrees), start (metres kept flat each side of the centre), size (the full tube's radius; the fold's crease), and the centre
   (follows the skater, or pinned).
 - `map_bend(settings, follow)` makes one frame's `MapBend`: a point `over` metres past the flat part goes round by `over x curve` radians
@@ -58,21 +58,11 @@ that holds 96 % of the map). A small planet (amount below 0) keeps all of it.
 Seen from overhead the maps show what players were never meant to see: retail has gaps under some roofs and behind rocks, and foam lines on the
 sea round old shorelines. They are in the unbent map too (looked at from above, University and Industrial).
 
-## 5. Spikes
+## 5. Sliding textures
 
-`MapBendSettings::spikes` (0 .. 1, 0.6 by default):
-the roofs of the buildings overhead are drawn out into long points, like stalactites: 3.5 times the building's height or 0.6 of the radius, whichever is
-more, never past 0.85 of the radius (the tube's middle stays free). It starts at 0.4 radians of turn and is all there at 1.6; near the skater
-nothing changes.
-
-- `bend_spikes` finds the buildings when the map is split: the highest surface in every 5 m cell of a 3.2 km square, and under it the ground, the
-  highest surface that nowhere climbs steeper than 35 % (so hills are ground, and a basement is not). Cells over 6 m tall that touch are one
-  building, its tip where it is thickest (one every 45 m of a large one). Each cell holds how much of the point it is: 0 at the edge, all of it at the tip.
-- `s3_spiked` (map.vert; `spiked` in the header is its twin) lifts a vertex by that, blended between the four cells round it, times its height over the
-  ground: what lies side by side moves alike, so nothing tears. (Two earlier versions pulled whole buildings sideways to a point: neighbours, trees
-  and canopies came apart.) Trees stay as they are.
-- The table goes after the materials in `map_materials`, a buffer `map.vert` reads anyway: no new binding.
-- The light is still that of the building as it stands.
+`MapBendSettings::scroll` (repeats of the texture a second; 0: off): `map.vert` adds `MapBend::scroll`, how far they have slid, to the first UV's v of the map's plain materials. Not the
+skater, actors, skies, trees, water, decals, signs that scroll by themselves, nor what is cut out of its texture (leaves, wire). Lightmaps stay. In a
+recording it is a function of the clip's time, so a video slides as the editor shows it.
 
 ## 6. While playing
 
@@ -81,7 +71,7 @@ step a frame on the drawing thread, and swapped in when it is whole. The map sho
 (`DebugViewer::map_bend_ready`), then `map_bend_play` lets the city curl up. Without `live` a frame waits for the split.
 
 A recording in the Replay Editors is shown with the same bend (`studio_play::replay_bend`, round the recorded skater), so Quick Export has it. Render Video's
-copy of the game is told it (`--map-bend "SHAPE AMOUNT DIRECTION START SIZE SPIKES"`) and bends round the skater it runs again.
+copy of the game is told it (`--map-bend "SHAPE AMOUNT DIRECTION START SIZE SCROLL"`) and bends round the skater it runs again.
 
-HOST diagnostic: `SKATE3_MAP_BEND=<shape 0 roll / 1 fold>,<amount>,<direction>,<start>,<size>,<spikes>` bends every frame round the skater.
+HOST diagnostic: `SKATE3_MAP_BEND=<shape 0 roll / 1 fold>,<amount>,<direction>,<start>,<size>,<scroll>` bends every frame round the skater.
 Several of them, `;` between, with `SKATE3_MAP_BEND_SHOTS=<folder>`: a picture of each in one hidden run.

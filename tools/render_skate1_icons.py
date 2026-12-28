@@ -6,7 +6,7 @@ draws them at that size or smaller).
 
 A picture name is the tail of the part's thumbnail path: <model>_<material variant>, lower case (the names of the PNGs
 already in the folder). By default the tool renders those again; --names picks others (a comma list or a file of names,
-one per line or a JSON list). Belts, wrist items, trucks and wheels keep the texture picture the game makes for them.
+one per line or a JSON list). Wrist items, trucks and wheels keep the texture picture the game makes for them.
 
 Needs Pillow (on this machine: the recomp's package-venv python), a built deck viewer, and your own game files: SKATE3_FILES
 and SKATE1_DATA (the Skate 1 ISO or its extracted folder) in the environment or through --skate3-files / --skate1-data.

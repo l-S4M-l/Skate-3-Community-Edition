@@ -86,6 +86,17 @@ int main(int count, char** paths) {
             check(wrong.empty(), std::string(paths[i]) + " try " + std::to_string(n) + ": " + wrong);
         }
         std::printf("%s: %zu words, cut to %zu at the least\n", paths[i], map.size(), smallest);
+        if (map.empty()) continue;
+        // ==== chowder ==== its lookups are gone from the shader the game runs without the mod, and there with it
+        const auto lookups = [&](const Words& w) {
+            int n = 0;
+            for (std::size_t k = 5; k < w.size(); k += w[k] >> 16) n += (w[k] & 0xffffu) == 87 || (w[k] & 0xffffu) == 88;
+            return n;
+        };
+        const auto without = skate3::render::trim_spirv(map, Constants{}), with = skate3::render::trim_spirv(skate3::render::spirv_with_constant_on(map, 12), Constants{});
+        check(wrong_shape(with).empty(), std::string(paths[i]) + " Chowder: " + wrong_shape(with));
+        check(lookups(without) < lookups(with), std::string(paths[i]) + ": Chowder's lookups are not switched");
+        std::printf("%s: %d texture lookups, %d with Chowder\n", paths[i], lookups(without), lookups(with));
     }
     if (failures) { std::printf("%d shader cut checks failed\n", failures); return 1; }
     std::printf("shader cuts: all checks passed\n");

@@ -418,12 +418,17 @@ int main() {
             auto* central = host->hud_central_screen();
             check(central != nullptr, std::string(assets::hud_game_name(game)) + "'s central messages");
             using Line = assets::HudCentralScreen::Line;
+            bool celebrated = false, green = false; // in the big glowing banner, in green letters
             const auto after = [&](double seconds) { // the texts seen after that long, with their height on the 720 line screen
                 for (int i = 0; i < static_cast<int>(seconds * 60. + .5); ++i) central->update(1. / 60.);
                 std::vector<std::pair<std::u16string, std::size_t>> drawn_from;
                 std::vector<render::UiVertex> v; std::vector<render::UiBatch> b;
+                celebrated = green = false;
                 assets::set_apt_draw_trace([&](const assets::AptDrawTraceItem& drawn) {
-                    if (drawn.text && drawn.rgba[3] > .02f && !drawn.instance->text().empty()) drawn_from.emplace_back(drawn.instance->text(), v.size());
+                    if (!drawn.text || drawn.rgba[3] <= .02f || drawn.instance->text().empty()) return;
+                    drawn_from.emplace_back(drawn.instance->text(), v.size());
+                    for (const auto* up = drawn.instance; up; up = up->parent()) celebrated |= up->name() == "mCelebratory";
+                    green |= drawn.rgba[1] > drawn.rgba[0] + .1f && drawn.rgba[1] > drawn.rgba[2] + .1f;
                 });
                 central->render(v, b);
                 assets::set_apt_draw_trace({});
@@ -464,6 +469,27 @@ int main() {
             check(after(.05).empty() && after(1.).empty(), "and none is left");
             central->show({.text = "#Red Team Wins!", .colour = 2, .team = 0}, false);
             check(after(1.).contains(u"Red Team Wins!") && after(2.5).empty(), "a winner's banner is seen and goes");
+            // the challenges' own way in (career, Party Play, online): the game's text with the script's values, its colour and its sound
+            const bool skate3 = game == assets::HudGame::skate3;
+            const auto played = [&] { return std::exchange(central->sounds, {}); };
+            using Cues = std::vector<std::string>;
+            played();
+            check(host->show_central_message({.text = "ID_CONTEST_CENTRALMESSAGE_ROUNDNUMBER"}, 0, {"2"}) == "Round 2" && after(1.).contains(u"Round 2") && !celebrated && !green &&
+                      played() == Cues{"FE_SOUND_CENTRAL_MESSAGE_DEFAULT"}, "a white message has the default sound");
+            host->show_central_message({.text = "ID_CHALLENGE_CENTRAL_MESSAGE_1UP_WINS", .colour = 2}, 0, {"Ann"}); // HUD2.eMessageColour.Green
+            check(after(1.).contains(u"Ann Wins!") && celebrated == skate3 && green != skate3 && played() == Cues{"FE_SOUND_CENTRAL_MESSAGE_DEFAULT"},
+                  "a green one is Skate 3's glowing banner, Skate 2's green letters");
+            central->hide();
+            check(after(1.).empty(), "and goes");
+            check(host->show_central_message({.text = "ID_RACE_SECONDS_ADDED"}, 0, {"5"}) == "+5.0 s added!", "seconds with their unit");
+            played();
+            host->show_central_message({.text = "#You own this spot"}, 3, {});
+            check(played() == (skate3 ? Cues{"FE_SOUND_OWNED_DOM_MESSAGE"} : Cues{}), "the sound of a spot owned (Skate 2's movie has none for it)");
+            host->show_central_message({.text = "#Red Team, your turn!", .team = 0}, 0, {});
+            host->show_central_message({.text = "#Round 1", .modified = true}, 0, {});
+            check(played().empty(), "a team's banner and the lower line are silent");
+            central->hide();
+            check(after(4.).empty(), "all gone");
         }
         assets::set_hud_style(assets::HudGame::skate3);
         assets::set_apt_hud_palette({});

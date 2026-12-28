@@ -67,7 +67,7 @@ launcher, a Replay Editor with video export, and a long list of quality-of-life 
 - **Skate 1 and Skate 2 clothes, hair and board parts**, marked S1 / S2, plus a Body picker (Skate 3, 2 or 1) and a
   filter (Y) by game.
 - **Pro (marquee) items** and props (phone, camera, backpack and more).
-- Undershirts under open jackets, several rings, necklaces and wrist items at once, griptape colour and graphic, eyebrow
+- Undershirts under open jackets, several rings, necklaces, wrist items and belts at once, griptape colour and graphic, eyebrow
   colour, 24 more facial hair styles.
 - Switching gender keeps the other gender's outfit.
 - **Custom Logos**: your own PNG, JPEG, GIF or MP4 pictures (GIFs and MP4s play) on your clothes, deck and grip, and

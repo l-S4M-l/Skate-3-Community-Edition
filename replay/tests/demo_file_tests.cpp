@@ -335,6 +335,12 @@ int main() {
             const auto from = [&](std::uint64_t first) { f.header.clip = std::make_pair(first, std::uint64_t{3000}); return demo::clean_start(f); };
             check(from(1300) == 900u && from(1200) == 900u && from(1199) == 500u, "the last start with 5 s before the clip");
             check(!from(399) && from(400) == 100u, "none early enough, or none with a second of pad before it: from the load");
+            const auto party = [&](std::string spot, std::string players = "c:player") { f.header.set("spot", std::move(spot)); f.header.set("party_play", std::move(players)); f.header.clip = std::make_pair(std::uint64_t{1300}, std::uint64_t{3000}); return demo::clean_start(f, true); };
+            check(!party("party|c|Session Spot|Pit|"), "a Party Play video: a start that is no LB + Up reset is none");
+            f.notes.push_back({500, "party_reset", ""}), f.notes.push_back({1250, "party_reset", ""});
+            check(party("party|c|Session Spot|Pit|") == 500u && demo::clean_start(f) == 900u, "the last reset with 5 s before the clip; the check's start stays the last of all");
+            check(!party("party|c|1-Up|Pit|"), "a 1-Up reset keeps the rounds before it: from the load");
+            check(!party("party|c|Spot Battle|Pit|", "c:player,default"), "two players: who begins is drawn at random: from the load");
             using Props = std::map<std::string, std::string>;
             check(demo::start_props(f, 40).empty() && demo::start_props(f, 500) == Props{{"a", "1,2"}, {"b", "3"}} && demo::start_props(f, 900) == Props{{"a", "4"}, {"b", "3"}},
                   "a start's moved props: where each was last");

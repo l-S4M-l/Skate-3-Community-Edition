@@ -359,6 +359,12 @@ struct GameRendererScope {
 };
 inline bool host_performance_mode() { return !host_game_renderer() && host_performance_mode_storage().load(std::memory_order_relaxed); }
 inline void set_host_performance_mode(bool on) { host_performance_mode_storage().store(on, std::memory_order_relaxed); }
+// ==== chowder ==== the Chowder mod (plugins/chowder; map.frag s3_chowder), set before a map loads: the renderer compiles its map shaders with it
+// or without it (vk_renderer.cpp map_chowder). In a menu's scene (`menu`: Edit Skater, the pickers) and in a picture (GameRendererScope) the
+// clothes are drawn as they are.
+inline std::atomic<bool>& host_chowder_storage() { static std::atomic<bool> on{false}; return on; }
+inline std::atomic<bool>& host_chowder_menu_storage() { static std::atomic<bool> menu{false}; return menu; }
+inline void set_host_chowder(bool on, bool menu) { host_chowder_storage() = on; host_chowder_menu_storage() = menu; }
 // Performance Mode's render distance: world clusters whose box is farther from the camera than this are not drawn (the sky, water and
 // boxes over 250 m across are: visibility.hpp DrawCluster::keep_far).
 inline constexpr float performance_draw_distance = 300.f;

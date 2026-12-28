@@ -5409,7 +5409,7 @@ struct DebugViewer::Impl {
             q.bloom.medium = params.bloom.medium * host_bloom_medium;
             q.bloom.fine = params.bloom.fine * host_bloom_fine;
         }
-        // HOST diagnostic (hidden test runs): SKATE3_MAP_BEND=<shape>,<amount>,<direction>,<start>,<size>,<spikes> bends every frame round the skater.
+        // HOST diagnostic (hidden test runs): SKATE3_MAP_BEND=<shape>,<amount>,<direction>,<start>,<size>,<scroll> bends every frame round the skater.
         // Several of them (';' between) with SKATE3_MAP_BEND_SHOTS=<folder>: from the map's frame 600 on, 30 frames each, its picture in <folder>/<k>.png
         static const std::vector<render::MapBendSettings> forced_bends = [] {
             std::vector<render::MapBendSettings> out;
@@ -5417,7 +5417,7 @@ struct DebugViewer::Impl {
             if (_dupenv_s(&v, &n, "SKATE3_MAP_BEND") == 0 && v) {
                 std::istringstream list(v);
                 for (std::string one; std::getline(list, one, ';');)
-                    if (render::MapBendSettings b; sscanf_s(one.c_str(), "%d,%f,%f,%f,%f,%f", &b.shape, &b.amount, &b.direction, &b.start, &b.size, &b.spikes) >= 2) out.push_back(b);
+                    if (render::MapBendSettings b; sscanf_s(one.c_str(), "%d,%f,%f,%f,%f,%f", &b.shape, &b.amount, &b.direction, &b.start, &b.size, &b.scroll) >= 2) out.push_back(b);
             }
             std::free(v);
             return out;

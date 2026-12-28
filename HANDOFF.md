@@ -153,6 +153,87 @@ SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (202
 - The option in the running game passes every point (hidden, own profile, local server and test names only): `research/PHYSICS_SET_OPTION.md` "Checked in the running game".
 - Open, on every set: CE gives the score no movable objects, so a jump over a bin earns nothing (Skate 2 and Skate 3 give points for it).
 - State: committed on `s12-option` with `skate1-2-physics` ced70d74 merged in ; merged into `skate1-2-physics`, not pushed.
+THE CURLED CITY BENDS TIGHTER AND ITS TEXTURES SLIDE; THE POINTS ON THE ROOFS ARE GONE (2026-12-28, by Drifty, joined on the user's "Merge it"; side session; user: "add scrolling uvs make the map
+  bending stronger and get rid off the spike", then "Push it"). research/MAP_BEND.md 1, 5.
+- Up to three times as tight a tube. The first UV of the map's plain materials slides (map.vert, `MapBend::scroll`); the roofs' code is deleted.
+- Checked: all targets; ctest 295 (collar_fit, waist_fit skipped); hidden runs on DownTown at 200 and 300 %, 0 validation messages.
+- NOT checked: the sliding in replays and videos, on Skate 1 / 2 maps, its frame rate, a real controller.
+
+EDIT SKATER: NO WAY OUT OF EDIT CLOTHING ON A PROP (2026-12-28, MERGED into CE main (user: "Merge it"), not pushed; branch `edit-clothing-back`; a player's log sent as "crash from a user").
+- The game had not crashed: X on a prop opened Edit Clothing with one row, Custom Texture. A only opened the pictures, B did nothing there (retail's menu
+  has no B), so the player closed the game. Since the Custom Texture row (2026-12-23): v.0.5.2 and V.0.5.3 have it.
+- Fix: Edit Clothing has B Back, to the grid it was opened from, with that grid's camera and pose (`CreateSkaterScreen::pop`; A from a multi-select list uses it too).
+- Test: `picked_first`, the player's presses on the real movie; it fails without the fix.
+- NOT checked: by hand in the game.
+
+SEVERAL BELTS AT ONCE, AND PICTURES OF THE BELTS (2026-12-28, MERGED into CE main (user: "Merge it"), not pushed; branch `multi-belts` on top of `party-render-start`; worktree
+  `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session CE New Mods; user: "make it so you can wear multiple belts cause otherwise you cant wear the chains alongside
+  otherstuff also add proper thumbnails for them", "render with the stomach out")
+- Edit Skater's Belts list takes several, like rings and wrist items. A second belt lies outside the first, a wallet chain hangs over them.
+  (`multi_slot` in create_skater.hpp, the belts in cas_live_skater.hpp; research/CREATE_A_SKATER.md "Several belts at once".)
+- Skate 1's seven belts have pictures (assets/art/skate1_cas_icons). The wallet chains' pictures are in the user's CE Props pack, now 1.0.1
+  (`Custom textures\items\ce_props.sce`, not in the repo): it has to be imported again to show them.
+- Open: a belt's colour also colours the chain worn with it (one colour for the list, as rings). Two stiff belts sit at one height, so the last one hides the first (a strap
+  end or buckle of it can show in a small spot); three get thick enough to come through a tight tee.
+- Checked: ctest 302 of 302 with both discs. Hidden pictures of every belt and chain, a belt with a chain, two belts, two belts with a chain; two
+  belts under tight, loose and no tops and on a fat skater drawn by the processor (`waist_fit --belt canvas,doubleleather --sheet`; the first red, the others yellow).
+- Seen in the running game (hidden): a chain and two belts picked in the list, one taken off again, the list left and opened again.
+- NOT checked: two belts seen by another player online (they go the way rings do), saved with Finish and loaded again (the record is tested).
+
+PARTY PLAY VIDEOS START AT THE LAST RETRY (2026-12-28, MERGED into CE main (user: "Merge it"), not pushed; branch `party-render-start`; worktree
+  `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session CE New Mods; user: "Yes, do it", when asked "Make Party Play renders start from the last restart too?")
+- Rendering a Party Play clip played the whole session first. Now it plays the opening until the first run is on, then goes on one second before the last
+  LB + Up retry at least 5 s before the clip. The party runs as before, so its own screens are drawn by the same code (`replay::demo::clean_start(file, true)`,
+  `demo_begin_at` in main.cpp; research/DEMO_FILES.md "Party Play videos").
+- The whole run-up stays for 1-Up, for two or more players, for demos without marks (before build 373976), and when a clip comes out otherwise.
+- The user's marked clips are all solo Session Spots: 6 to 20 s of run-up instead of up to 5,999 s.
+- Checked: ctest 302 of 302 with both discs; `demo_file_tests` has the rule.
+- Checked with real renders: two clips, the short video against the whole one, the same picture by picture except the first 10 frames (the attempt before fades out).
+- NOT checked: a clip on a Skate 1 or 2 map, and any game but Session Spot (no such marked clip here).
+
+CHOWDER MOD: THE TEXTURES STAND STILL ON THE SCREEN (2026-12-28, MERGED into CE main (user: "merge it into main when the tests pass"), not pushed; branch
+  `chowder`, worktree `.CLAUDE WORKSPACES\skate3-ce-chowder`,
+  side session of the Main Session; user: "chowder mod, basically instead of using skate 3s normal uv coords everything uses camera coords so it looks
+  like the cartoon chowder where the camera doesnt follow the textures", "it should be a sce mod btw").
+- `Chowder.sce` (`plugins/chowder`: the switch alone, off as it comes; the user's own picture as its thumbnail). The look is `renderer/shaders/map.frag`
+  `s3_chowder`, constant_id 12: the world's colours, normal and gloss maps by the pixel's place, a skater's colours alone (folds and muscles are shape);
+  alpha, baked light and shadows at the surface's own coordinates. The sky, lamp glows, reflection cubes, Edit Skater and photos stay normal.
+- Size (user: "make a a change that takes into a account skate 3s scaling on the UVS so it still scaled properly"): `s3_chowder_at` reads from each
+  fetch's gradients how often a metre of the surface repeats the picture, across and up, and draws it so with 4 m to the height of the screen, never
+  larger than the screen. It is the same from every side and distance, so the pattern stands still. In steps (1/2 a power of two; characters a whole
+  one, both ways alike), as the raw value shakes; the pixel's step comes from its depth, `world_position` is too coarse far out.
+- With the mod off the game's own trimmer drops the code before the driver sees it. Switching it loads the map again on the spot, as Mirrored World.
+  With it on the later maps' shader sets are not compiled ahead.
+- Checked: ctest 303 / 303 with Skate 1's and Skate 2's data, 305 / 305 joined with team mode (`spirv_trim` counts the mod's lookups: none without it). Mod off against main's own
+  shaders, tick-paced stills: 0 px in University, Performance Mode, San Vanelona (Skate 1 and Skate 2). Seen on in hidden runs: University, DownTown,
+  Industrial, both San Vanelonas, Skate It's Barcelona, Zen Plaza, Performance Mode (the scale itself: University, DownTown, Skate 2). Switched on
+  and off in the Mods menu: the map loads again on the spot.
+- Known: a face is patchy from the front (its picture is read from the screen too; the user was told).
+- NOT checked: played by hand, online, the Replay Editor, a rendered video, an AMD or Intel card, frame time with the mod on.
+
+A CHALLENGE'S MESSAGES AS SKATE 3 SHOWS THEM: THE GLOWING BANNER, THE SOUNDS, SINGLE-PLAYER CHALLENGES TOO (2026-12-28, MERGED into CE main 9967b691 (user: "Merge
+  it"), not pushed; branch `message-lines`, worktree `.CLAUDE WORKSPACES\skate3-ce-team-mode`, online session; user: "Fix them too", on the messages in career
+  challenges and skate 3 cpp's Party Play).
+- What a player sees and hears, in Party Play and online: a message the scripts call "Green" ("One-Upped!", "X Wins!", "Round Over", a spot owned, "New Personal
+  Best") stands in Skate 3's big glowing banner, on Skate 2's HUD in green letters; it was plain white. Every plain message has the game's sound for it (most had
+  none, the lower one and a team's banner are silent in the game too). "+5.0 s added!" in a race, it was "+5 added!".
+- One function does it for all three ways in (`PauseMenuHost::show_central_message`: Party Play, online rounds, single-player challenges). Rules and TU3's addresses:
+  research/ONLINE.md "Message lines".
+- Single-player challenges (viewer/examples/challenge_bridge.hpp): the three lines, a team's banner with its logo, a message that stays until the script clears it.
+  THE CE HAS NO STORY, SO NOBODY CAN START ONE IN THIS GAME: tested headless alone.
+- skate 3 cpp has the same for its career challenges and its Party Play in branch `story-audit` (2d55053b, not merged into its main). What it missed, two messages in
+  one Party Play tick, went to that session as a patch (its session notes, `party-two-messages-in-one-tick.patch`; compiled against that branch, not run).
+- Checked: full build without a warning; ctest 305 of 307 (collar_fit and waist_fit skipped: no Skate 1 / 2 discs), new `challenge_bridge_messages` and
+  `challenge_bridge_team_banner`; tests/rendering/hud_colour_check.cpp on both games' movies (line, banner, colour, sound, values); all 555 single-player challenges
+  run headless to the same end as before, line by line (`skate3_challenge_bridge_check <data> --all --tsv`, 25 s).
+- Seen in the real game (hidden, 2026-12-28, no error in any run): Party Play 1-Up, two rounds ("Score Set: 110" in the glowing banner), and a whole Spot Battle;
+  online on a local server, the same states on both sides: a team Domination (both teams' banners) and nine turns of S.K.A.T.E. each, where "HostTest, you are the
+  leader" and "Set the trick" now stand together and "AwayTest is the leader" stays in the lower line until the turn ends.
+- NOT seen there: "Has set" and "Copy the trick" (a trick counts from the marked spot on alone, the test skaters stood beside it).
+- No server change: only what your own game draws and plays. NOT checked: the sounds by ear (the hidden runs are silent; the names the movie asks for are tested),
+  Skate 2's HUD style in the running game.
+- Commit 7668d927; main had not moved, so the merged code is the tested code. Not pushed.
+
 TEAM MODE: SKATE 3'S RED TEAM AGAINST BLUE TEAM (2026-12-28, MERGED into CE main (user: "After the test"), not pushed; branch `team-mode`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-team-mode`, online session; user: "were missing all of skate 3s team mode, could you add that").
 - Online Challenge Map > Team, the first tab as in retail: Join Team Lobby, Quick Match, Spot Battle, Hall of Meat, Street Contests, Tranny Contests,
@@ -185,10 +266,8 @@ TEAM MODE: SKATE 3'S RED TEAM AGAINST BLUE TEAM (2026-12-28, MERGED into CE main
   research/ONLINE.md "Message lines"). So "Round 1" took the first turn's banner away, a banner could stay up for a whole race, and in S.K.A.T.E. "Set the trick!"
   took "You are the new leader" away. Messages such as "Round 1" and "Bailed!" now stand about 75 lines lower, where the game has them. A team race's Position box
   follows the race (TU3 0x82560468); it read 1 all the time. On Skate 2's HUD (HUD Style) a celebration never showed: its movie has none, so that text, and a
-  banner's, stands in its plain message now. Still with one line: single-player challenges
-  (main.cpp, `challenge_bridge->take_central`) and skate 3 cpp's Party Play.
-- NOT checked: a round between real players over the internet; the three message lines in the running game in S.K.A.T.E. and Party Play (seen on the movie alone,
-  tests/rendering/hud_colour_check.cpp).
+  banner's, stands in its plain message now. Single-player challenges and the messages' colour and sound: the entry above.
+- NOT checked: a round between real players over the internet.
 
 SKATE 1'S HD TEXTURE PACK FINISHED (2026-12-28, MERGED into CE main, not pushed; branch `hd-textures-skate12`, worktree `.CLAUDE WORKSPACES\skate3-ce-hd-textures`; user: "start, im
   heading out again", "Merge it").
@@ -287,8 +366,11 @@ CLASSIC LOOK (PULL REQUEST 8) AND CLASSIC EFFECTS IN VIDEO SETTINGS (2026-12-27,
   Its camera is safe for demos: a tick that reads the camera's direction keeps it in the demo.
 - Checked: full build; ctest 302 of 302 with SKATE1_DATA and SKATE2_DATA set, none skipped (the pull request's joint_pass_candidate, game_volume and video_writer_tests
   failures on the author's PC do not happen here); the launcher's test_game_settings.py 13 of 13. classic_look, other_settings, mods_builtin have the switch's own checks.
-- Not checked yet: the switch in the running game (on / off pictures on both old maps, the graphics card's time): hidden runs wait for the user's game to close. AMD /
-  Intel cards, online and Skate 2's DLC maps are not checked by anyone (the author says so too).
+- Seen in the running game (hidden runs, the user's picture settings, RTX card): the row in Video Settings, switched live and saved, on Skate 1's and Skate 2's maps; no
+  validation message. Graphics card at 2560x1440: Skate 1's map 1.13 -> 1.52 ms, Skate 2's 1.11 -> 1.08 ms (no cost). A skater who stands still on Skate 1's map looks nearly
+  grey: that is the disc's own value (near greyscale 0.85 at intensity 0, 0.06 at 1 m/s, 0 from about 3 m/s), and riding brings the colours back.
+- To picture that row in a hidden run: `screen=GameSettings`, then down / select as a player; `host=core:video/graphics` opens the page without drawing it.
+- Not checked by anyone: AMD / Intel cards, online, Skate 2's DLC maps; the bail effects and HDR were not looked at here.
 HD TEXTURE PACKS FOR SKATE 1 AND SKATE 2, SKATE 2'S FINISHED (2026-12-27, MERGED into CE main, not pushed; branch `hd-textures-skate12`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-hd-textures`; user: "start on skate 1 and skate 2 make a separate sce files", "do the rest", "Yes, finish Skate 2", "Merge it")
 - One .sce per game, each opened by that game's own files alone; Skate 3's pack is as it was. City textures 4x, clothes, boards and heads 2x.
@@ -1251,7 +1333,7 @@ CUSTOM ITEMS SHADOWBAN: A MARKED PLAYER'S CUSTOM STUFF REACHES NO ONE (2026-12-2
 - Upstream's code is versioned 0.3.9 now, not released yet (2026-12-23; latest release 0.3.8). Its servers will turn this game away until
   `_online_release_default` (online/CMakeLists.txt) says 0.3.9 too.
 - Merged into CE main (2026-12-24, user: "Merge and pr"); main had not moved, so the merged code is the tested code. Not pushed.
-- The server part is pushed to the fork and open to Wispp as https://github.com/skate6743/skate2-rust-port/pull/52.
+- The server part: https://github.com/skate6743/skate2-rust-port/pull/52, merged by Wispp on 2026-12-24, in server release 0.3.9.
 
 SKATE 1'S S.K.A.T.E. GAMES IN PARTY PLAY AND ONLINE (2026-12-23, branch `skate1-skate` from CE main 0e7c24f8, worktree
   `.CLAUDE WORKSPACES\skate3-ce-tournament`; online session; user: "add the skate 1 skate challenges")

@@ -15,7 +15,8 @@ namespace skate3::assets {
 // the message data layout are read from the movie bytecode (private/hud-data/actions/..._hudcentral.txt, research/FTL_LEADER.md):
 // SetState(4) ShowMessage(mcMessageText, Central_GetMessageData(), "center", true, Central_GetAudioHook());
 // SetState(17) ShowCelebratory(Central_GetMessageData(), Central_GetAudioHook()); SetState(5) hides both.
-// Message data: [0] text (an ID_ key or "#" literal), [1] colour (0 off-white, 1 red, 2 = celebratory banner).
+// Message data: [0] text (an ID_ key or "#" literal), [1] colour (0 off-white, 1 red, 2 = celebratory banner; Skate 2's movie: green), [2] / [3]
+// how far that banner is moved right and down.
 // ==== team mode ==== the movie's own team banners (HUD2.ShowTeamCentralMessage 0x826642C8): SetState 13 / 15 ShowTeamMessage
 // (mTeamMessage / mTeamAssignment), 16 ShowTeamCelebratory (mTeamWinning, the crown), 14 hides mTeamMessage; Central_GetTeamMessageData
 // = [0] text, [1] the team (0 red, 1 blue: the banner's art and the logo, Game.ImageRenderer_LoadTeamLogo). It also asks
@@ -25,8 +26,8 @@ namespace skate3::assets {
 // 88 on HUD2.ClearModifiedCentralMessage) and a team's banner (14 after 120 updates).
 struct HudCentralMessage {
     std::string text;            // localisation key, or "#literal"
-    int colour = 0;
-    std::string audio_hook = "kAUDIOHOOK_NONE"; // a hudcentral.kAUDIOHOOK_* name; the movie plays the matching FE sound
+    int colour = 0;              // HUD2.eMessageColour: 0 White, 1 Red, 2 Green
+    std::string audio_hook = "kAUDIOHOOK_NONE"; // a hudcentral.kAUDIOHOOK_* name; the movie plays the matching FE sound (a modified message and a team's banner have none)
     int team = -1;               // ==== team mode ==== 0 red / 1 blue: a team banner, `colour` its HUD2.eTeamMessageType (0 Normal, 1 Assignment, 2 Winning)
     std::string logo{};          // ==== team mode ==== the image of that team's logo ("teamlogo:<asset>", `textures` finds it); "" none
     bool modified = false;       // a modified message

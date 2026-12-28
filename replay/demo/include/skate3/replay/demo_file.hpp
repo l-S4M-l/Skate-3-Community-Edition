@@ -65,6 +65,7 @@
 // brake), the camera basis only on a tick that read it (the off-board and bail stick remap), the checksum only where kept
 // (demo_file.cpp encode_rows). Version 1 files (text ticks) are still read.
 #include "skate3/io/long_path.hpp"
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cstdint>
@@ -150,13 +151,19 @@ struct File {
 // ==== demo start ==== (user 2026-12-24: "when rendering we start from the last teleport") the tick a render can begin from instead of the
 // map load: the last teleport with a "start" event (the game wiped what the run before it left behind) that has `start_settle` ticks to
 // put the skater down and let the trick text of the run before it go before the clip. nullopt: none, the whole run-up it is.
+// `party`: a Party Play video, which shows the party's own screens: the last one that is an LB + Up reset too. That restarts the whole
+// event, so a party started afresh goes on from there as the recorded one did. shortcut: the whole run-up for 1-Up, whose reset is the
+// player's run alone (its rounds, best score and letters stay), and for two or more players, whose first is drawn at random; keep those in
+// the file if such videos take too long.
 constexpr std::uint64_t start_warm = 60;    // the pad's second before the teleport: held buttons and flicks under way
 constexpr std::uint64_t start_settle = 300;
-inline std::optional<std::uint64_t> clean_start(const File& file) {
+inline std::optional<std::uint64_t> clean_start(const File& file, bool party = false) {
+    const auto reset = [&](std::uint64_t tick) { return std::any_of(file.notes.begin(), file.notes.end(), [&](const auto& n) { return n.tick == tick && n.kind == "party_reset"; }); };
+    const auto *spot = file.header.setting("spot"), *players = file.header.setting("party_play"); // "party|<challenge>|<kind>|<title>|"; "<challenge>:<player>,<player>"
     std::optional<std::uint64_t> at;
-    if (file.header.clip)
+    if (file.header.clip && (!party || (spot && players && spot->find("|1-Up|") == std::string::npos && players->find(',') == std::string::npos)))
         for (const auto& n : file.notes)
-            if (n.kind == "start" && n.tick > start_warm && n.tick + start_settle <= file.header.clip->first) at = n.tick;
+            if (n.kind == "start" && n.tick > start_warm && n.tick + start_settle <= file.header.clip->first && (!party || reset(n.tick))) at = n.tick;
     return at;
 }
 // The street props the run had moved by a start: locator id -> its place, as the header's "record" lines write them (a "start_prop"

@@ -42,7 +42,9 @@ const char* slot_name(int slot);
 // wrist items available for multiselect") the wrist items (a wristband on each wrist, a watch with them)
 // ==== props ==== (HOST, user 2026-12-04) and the piercings (a pack's: ear studs, a brow bar, a septum ring and a lip ring at once;
 // each place's row lists its own)
-constexpr bool multi_slot(int slot) { return slot == accessory || slot == jewellery || slot == equipment || slot == wrist_item || slot == piercings; }
+// ==== foreign cosmetics ==== (HOST, user 2026-12-28: "make it so you can wear multiple belts cause otherwise you cant wear the chains
+// alongside otherstuff") and the belts
+constexpr bool multi_slot(int slot) { return slot == accessory || slot == jewellery || slot == equipment || slot == wrist_item || slot == piercings || slot == belt; }
 std::string extra_slot_name(int slot, std::size_t k);
 // ==== hex colours ==== (HOST, user 2026-11-28: "have proper hex selector instead of just preset colours") A record colour may be
 // "#RRGGBB" instead of a cac_colour name: picked with Edit Skater's Colour sliders or typed.

@@ -171,9 +171,14 @@ def adapt(name,meta,source,game=''):
         # coloured by the baked light's colour)
         chroma = game=='skate2_' and role=='i_chromaticity'
         # ==== squeeze ==== and the lightmap (bank word 33): Dynamic Lighting's white one is not worth its fetches
-        light = (SKATE1_ROLES.get(role,role) if game=='skate1_' else role)=='i_lightmap'
-        if not chroma and not light and role not in ('shadowAtlasBlurred','shadowAtlasDepth','shadowWorld','shadowAtlasExponential','shadowTexture_CSM0','shadowTexture_World'): continue
-        bridge = 's2chroma' if chroma else 'lightmap' if light else 's2csm' if role=='shadowTexture_CSM0' else 'csm' if role=='shadowAtlasBlurred' else 'atlas'
+        shared = SKATE1_ROLES.get(role,role) if game=='skate1_' else role
+        light = shared=='i_lightmap'
+        # ==== chowder ==== (map.frag s3_by_screen) the Chowder mod reads a colour by the screen but its alpha; these whole (their channels belong
+        # together); and never these: Skate 1's light ramp, the park's light and the trees' noise
+        whole = shared in ('i_normal','i_specular','i_detail','i_macrooverlay','i_normal2','i_specular2')
+        own = not chroma and shared in ('i_chromaticity','skateparkProjectedLightmap','i_noise')
+        if not chroma and not light and not whole and not own and role not in ('shadowAtlasBlurred','shadowAtlasDepth','shadowWorld','shadowAtlasExponential','shadowTexture_CSM0','shadowTexture_World'): continue
+        bridge = 's2chroma' if chroma else 'lightmap' if light else 'whole' if whole else 'own' if own else 's2csm' if role=='shadowTexture_CSM0' else 'csm' if role=='shadowAtlasBlurred' else 'atlas'
         for token in dict.fromkeys(re.findall(r'\bxe_texture'+str(tf)+r'_\w+',body)):
             for op in ('grad','lod'):
                 old=f's3_world_{op}(sampler2D({token},'

@@ -11,7 +11,7 @@ namespace skate3::render {
 MapBend map_bend(const MapBendSettings& s, Vec3 follow) {
     MapBend b;
     constexpr float pi = 3.14159265358979f;
-    const float amount = std::clamp(s.amount, -1.f, 1.f), size = std::clamp(s.size, map_bend_min_size, map_bend_max_size);
+    const float amount = std::clamp(s.amount, -map_bend_max_amount, map_bend_max_amount), size = std::clamp(s.size, map_bend_min_size, map_bend_max_size);
     if (!(std::abs(amount) >= 1e-4f)) return b; // (NaN too)
     b.centre = s.pinned ? s.pin : follow;
     const float turned = s.direction * pi / 180.f;
@@ -20,21 +20,19 @@ MapBend map_bend(const MapBendSettings& s, Vec3 follow) {
     b.start = std::clamp(s.start, map_bend_min_start, map_bend_max_start);
     if (s.shape == MapBendSettings::fold) {
         b.one_side = true;
-        b.turn = pi * std::abs(amount);
-        b.curve = (amount < 0.f ? -1.f : 1.f) / size;
+        b.turn = pi * std::min(std::abs(amount), 1.f);
+        b.curve = (amount < 0.f ? std::min(amount, -1.f) : std::max(amount, 1.f)) / size;
     } else {
         b.closed = true;
         b.turn = pi;
         b.curve = amount / size;
     }
-    b.spikes = s.spikes > 0.f ? std::min(s.spikes, 1.f) : 0.f;
     return b;
 }
 
-bool bent_box(const MapBend& b, Vec3 lo, Vec3 hi, Vec3& out_lo, Vec3& out_hi, bool spikes) {
+bool bent_box(const MapBend& b, Vec3 lo, Vec3 hi, Vec3& out_lo, Vec3& out_hi) {
     out_lo = lo, out_hi = hi;
     if (!b.on()) return true;
-    if (b.spikes > 0.f && spikes) hi.y = std::max(hi.y, b.centre.y + bend_spike_reach / std::abs(b.curve)); // (as long as a point can get)
     const Vec3 c{(lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (lo.z + hi.z) * 0.5f}, e{hi.x - c.x, hi.y - c.y, hi.z - c.z};
     const float u = (c.x - b.centre.x) * b.across[0] + (c.z - b.centre.z) * b.across[1];
     const float reach = e.x * std::abs(b.across[0]) + e.z * std::abs(b.across[1]);
@@ -161,121 +159,6 @@ struct Splitter {
     }
 };
 } // namespace
-
-std::vector<std::array<std::uint32_t, 4>> BendSpikes::words() const {
-    std::vector<std::array<std::uint32_t, 4>> out(2 + (cells.size() + 3) / 4);
-    out[0] = {std::bit_cast<std::uint32_t>(origin[0]), std::bit_cast<std::uint32_t>(origin[1]), std::bit_cast<std::uint32_t>(1.f / cell), side};
-    out[1][0] = std::bit_cast<std::uint32_t>(lowest);
-    for (std::size_t k = 0; k < cells.size(); ++k) out[2 + k / 4][k % 4] = cells[k];
-    return out;
-}
-
-bool BendSpikes::any(Vec3 lo, Vec3 hi) const {
-    const auto at = [&](float v, int axis) { return std::clamp(static_cast<int>(std::floor((v - origin[axis]) / cell)), 0, static_cast<int>(side) - 1); };
-    for (int z = at(lo.z, 1) - 0; z <= at(hi.z, 1); ++z)
-        for (int x = at(lo.x, 0); x <= at(hi.x, 0); ++x)
-            if (const std::uint32_t c = cells.empty() ? 0u : cells[static_cast<std::size_t>(z) * side + static_cast<std::size_t>(x)]; c && hi.y > lowest + 0.25f * static_cast<float>(c >> 20)) return true;
-    return false;
-}
-
-Vec3 spiked(const MapBend& b, const BendSpikes& m, Vec3 p) {
-    const float u = (p.x - b.centre.x) * b.across[0] + (p.z - b.centre.z) * b.across[1];
-    const float turned_by = std::clamp((std::min((std::abs(u) - b.start) * std::abs(b.curve), b.turn) - 0.4f) / 1.2f, 0.f, 1.f);
-    if (!(b.spikes > 0.f) || turned_by <= 0.f || (b.one_side && u <= 0.f)) return p;
-    const float gx = (p.x - m.origin[0]) / BendSpikes::cell - 0.5f, gz = (p.z - m.origin[1]) / BendSpikes::cell - 0.5f, x = std::floor(gx), z = std::floor(gz);
-    if (x < 0.f || z < 0.f || x >= BendSpikes::side - 1.f || z >= BendSpikes::side - 1.f) return p;
-    float pointed = 0.f;
-    std::uint32_t building = 0;
-    for (int k = 0; k < 4; ++k) {
-        const std::uint32_t c = m.cells[(static_cast<std::size_t>(z) + static_cast<std::size_t>(k >> 1)) * BendSpikes::side + static_cast<std::size_t>(x) + static_cast<std::size_t>(k & 1)];
-        pointed += static_cast<float>(c & 1023u) / 1023.f * (k & 1 ? gx - x : 1.f - gx + x) * (k >> 1 ? gz - z : 1.f - gz + z);
-        if ((c & 1023u) > (building & 1023u)) building = c;
-    }
-    const float ground = m.lowest + 0.25f * static_cast<float>(building >> 20), tall = 0.25f * static_cast<float>((building >> 10) & 1023u), above = p.y - ground;
-    if (!building || above <= 0.f) return p;
-    const float radius = 1.f / std::abs(b.curve), much = b.spikes * turned_by * turned_by * (3.f - 2.f * turned_by);
-    const float longer = std::max(std::min(std::max(3.5f * tall, 0.6f * radius), bend_spike_reach * radius - (ground - b.centre.y)) - tall, 0.f);
-    return {p.x, p.y + std::min(above / tall, 1.f) * pointed * std::sqrt(pointed) * much * longer, p.z};
-}
-
-BendSpikes bend_spikes(Vec3 centre, std::size_t count, const std::function<const float*(std::size_t)>& at) {
-    constexpr int side = static_cast<int>(BendSpikes::side);
-    constexpr float cell = BendSpikes::cell, none = INFINITY;
-    BendSpikes out;
-    out.origin[0] = std::floor(centre.x / cell - side / 2) * cell, out.origin[1] = std::floor(centre.z / cell - side / 2) * cell;
-    out.cells.assign(static_cast<std::size_t>(side) * side, 0);
-    const auto index = [](int x, int z) { return static_cast<std::size_t>(z) * side + static_cast<std::size_t>(x); };
-    std::vector<float> top(out.cells.size(), -none);
-    for (std::size_t k = 0; k < count; ++k)
-        if (const float* p = at(k)) {
-            const float x = std::floor((p[0] - out.origin[0]) / cell), z = std::floor((p[2] - out.origin[1]) / cell);
-            if (x >= 0.f && z >= 0.f && x < side && z < side) { float& t = top[index(static_cast<int>(x), static_cast<int>(z))]; t = std::max(t, p[1]); }
-        }
-    // the ground: two sweeps carry each cell's height out over its neighbours, 35 % higher a metre
-    std::vector<float> ground(top);
-    for (float& g : ground) if (g == -none) g = none; // (no surface there: it holds nothing down)
-    constexpr float step = 0.35f * cell, across = step * 1.41421356f;
-    const auto low = [&](int x, int z, int dx, int dz, float rise) { return x + dx < 0 || z + dz < 0 || x + dx >= side || z + dz >= side ? none : ground[index(x + dx, z + dz)] + rise; };
-    for (int z = 0; z < side; ++z) for (int x = 0; x < side; ++x)
-        ground[index(x, z)] = std::min({ground[index(x, z)], low(x, z, -1, 0, step), low(x, z, 0, -1, step), low(x, z, -1, -1, across), low(x, z, 1, -1, across)});
-    for (int z = side; z-- > 0;) for (int x = side; x-- > 0;)
-        ground[index(x, z)] = std::min({ground[index(x, z)], low(x, z, 1, 0, step), low(x, z, 0, 1, step), low(x, z, 1, 1, across), low(x, z, -1, 1, across)});
-    const auto tall = [&](std::size_t k) { return top[k] == -none ? 0.f : std::max(top[k] - ground[k], 0.f); };
-    // how far each tall cell is from its building's edge (cells; two sweeps again)
-    std::vector<float> inside(top.size(), 0.f);
-    for (std::size_t k = 0; k < top.size(); ++k) if (tall(k) >= 6.f) inside[k] = none;
-    const auto edge = [&](int x, int z, int dx, int dz, float away) { return x + dx < 0 || z + dz < 0 || x + dx >= side || z + dz >= side ? away : inside[index(x + dx, z + dz)] + away; };
-    for (int z = 0; z < side; ++z) for (int x = 0; x < side; ++x)
-        inside[index(x, z)] = std::min({inside[index(x, z)], edge(x, z, -1, 0, 1.f), edge(x, z, 0, -1, 1.f), edge(x, z, -1, -1, 1.414f), edge(x, z, 1, -1, 1.414f)});
-    for (int z = side; z-- > 0;) for (int x = side; x-- > 0;)
-        inside[index(x, z)] = std::min({inside[index(x, z)], edge(x, z, 1, 0, 1.f), edge(x, z, 0, 1, 1.f), edge(x, z, 1, 1, 1.414f), edge(x, z, -1, 1, 1.414f)});
-    // each building: its tips where it is thickest, 45 m apart; a cell is as much of the point as it is nearer the tip than the edge (its own
-    // share's too, so two tips meet low between them)
-    out.lowest = none;
-    for (std::size_t k = 0; k < top.size(); ++k) if (inside[k] > 0.f) out.lowest = std::min(out.lowest, ground[k]);
-    std::vector<std::uint8_t> seen(top.size(), 0);
-    std::vector<std::uint32_t> found;
-    std::vector<std::array<float, 2>> tips;
-    for (std::uint32_t first = 0; first < top.size(); ++first) {
-        if (seen[first] || inside[first] <= 0.f) continue;
-        found.assign(1, first), seen[first] = 1;
-        for (std::size_t next = 0; next < found.size(); ++next) {
-            const int x = static_cast<int>(found[next] % BendSpikes::side), z = static_cast<int>(found[next] / BendSpikes::side);
-            for (int dz = -1; dz <= 1; ++dz) for (int dx = -1; dx <= 1; ++dx)
-                if (x + dx >= 0 && z + dz >= 0 && x + dx < side && z + dz < side)
-                    if (const std::size_t k = index(x + dx, z + dz); !seen[k] && inside[k] > 0.f) seen[k] = 1, found.push_back(static_cast<std::uint32_t>(k));
-        }
-        if (found.size() < 4) continue;
-        const auto place = [](std::uint32_t k) { return std::array<float, 2>{static_cast<float>(k % BendSpikes::side), static_cast<float>(k / BendSpikes::side)}; };
-        std::stable_sort(found.begin(), found.end(), [&](std::uint32_t i, std::uint32_t j) { return inside[i] > inside[j]; });
-        tips.clear();
-        for (const std::uint32_t k : found) {
-            const auto q = place(k);
-            if (std::none_of(tips.begin(), tips.end(), [&](const auto& t) { return std::hypot(t[0] - q[0], t[1] - q[1]) < 45.f / cell; })) tips.push_back(q);
-        }
-        out.buildings += static_cast<std::uint32_t>(tips.size());
-        std::vector<std::array<float, 2>> of(tips.size(), {none, 0.f}); // each tip's share: its ground, its top over it
-        std::vector<std::pair<std::uint32_t, float>> share(found.size());
-        for (std::size_t n = 0; n < found.size(); ++n) {
-            const auto q = place(found[n]);
-            float d0 = none, d1 = none;
-            for (std::uint32_t t = 0; t < tips.size(); ++t)
-                if (const float d = std::hypot(tips[t][0] - q[0], tips[t][1] - q[1]); d < d0) d1 = d0, d0 = d, share[n].first = t;
-                else d1 = std::min(d1, d);
-            const float rim = std::min(inside[found[n]], 0.5f * (d1 - d0) + 0.25f); // (the line between two tips is an edge as well)
-            share[n].second = std::max(rim, 0.f) / std::max(rim + d0, 1e-3f);
-            of[share[n].first][0] = std::min(of[share[n].first][0], ground[found[n]]);
-        }
-        for (std::size_t n = 0; n < found.size(); ++n) of[share[n].first][1] = std::max(of[share[n].first][1], top[found[n]] - of[share[n].first][0]);
-        for (std::size_t n = 0; n < found.size(); ++n) {
-            const auto [base, height] = of[share[n].first];
-            const auto part = static_cast<std::uint32_t>(std::lround(std::clamp(share[n].second, 0.f, 1.f) * 1023.f));
-            if (part) out.cells[found[n]] = part | static_cast<std::uint32_t>(std::clamp(height * 4.f, 1.f, 1023.f)) << 10 | static_cast<std::uint32_t>(std::clamp((base - out.lowest) * 4.f, 0.f, 4095.f)) << 20;
-        }
-    }
-    if (out.lowest == none) out.lowest = 0.f;
-    return out;
-}
 
 BendMesh split_for_bend(std::span<const assets::SkateVertex> vertices, std::span<const std::uint32_t> indices, std::uint32_t first_new_vertex,
                         const BendMeshLimits& limits, const std::function<bool(std::uint32_t)>& keep, const std::function<bool(std::uint32_t)>& halves) {

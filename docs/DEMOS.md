@@ -174,7 +174,9 @@ the left stick / the right stick), place cameras as in the editor in the game. O
   editor's cameras, with the game's sound. The screen is black meanwhile, with a progress bar and a list of what it is doing
   (loading the map, playing up to the clip, drawing the video, saving it) and when each step began; your game waits, quiet,
   exactly as it is. **Esc**, or **B** / **Back** on the pad, cancels: nothing is kept. Then you are back in the editor where
-  you were and it says "Video saved: <name>.mp4".
+  you were and it says "Video saved: <name>.mp4". A clip from deep in a session does not play the whole session first: it starts at
+  the last teleport at least 5 seconds before the clip (your session marker, a Party Play retry). In Party Play that needs a game on
+  your own that is not 1-Up; the others, and demos from before teleports were marked (December 2026), play up to the clip from the start.
 
 **Show** has Everything, No HUD, World Only, Skater Only and HUD Only. The last three are for video editors: the video holds that part
 alone, and two mask videos of the same frames are written beside it, one of the skater and one of the HUD: white where it is, black

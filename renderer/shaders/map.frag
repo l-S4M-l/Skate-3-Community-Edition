@@ -219,6 +219,44 @@ const uint S3_NO_PLAIN_CHARACTERS = 1073741824u, S3_NO_PARK_CHARACTERS = 2147483
 // 1, the characters (mp_char_slim): the materials on their game's own program without a pack item's PBR maps (visual_map.hpp
 // plain_character_material), in the same frames.
 layout(constant_id = 11) const uint s3_slim = 0u;
+// ==== chowder ==== (the Chowder mod; user 2026-12-28: "instead of using skate 3s normal uv coords everything uses camera coords so it looks like
+// the cartoon chowder where the camera doesnt follow the textures") a surface reads its pictures at its place on the screen: the pattern
+// stands still and the shapes slide over it. A picture's alpha (cut-outs, decals) and all light stay at the surface's own coordinates. A
+// constant (vk_renderer.cpp map_world_frag): with the mod off the driver gets none of this.
+layout(constant_id = 12) const bool s3_chowder = false;
+const float S3_CHOWDER_METRES = 4.0; // how much of the world the height of the screen shows, for the size of a pattern
+float s3_chowder_share = 0.0; // main(): 1, or 0 for what keeps its own coordinates
+vec2 s3_chowder_place = vec2(0.0); // the pixel's, the height of the screen = 1
+float s3_chowder_step = 0.0; // of it a pixel
+vec3 s3_chowder_px = vec3(0.0), s3_chowder_py = vec3(0.0); // a pixel's step right and up on the surface, in metres
+vec2 s3_chowder_dx = vec2(0.0), s3_chowder_dy = vec2(0.0); // and in its own coordinate `uv`
+vec2 s3_chowder_gx = vec2(0.0), s3_chowder_gy = vec2(0.0); // s3_chowder_at's: the fetch's gradients (the mip is the screen's)
+// Where on a picture the pixel is. Its size is the game's own (user: "takes into a account skate 3s scaling on the UVS"): how often a metre of the
+// surface repeats it, across and up, from the coordinate's gradients: the same from every side, so the pattern stands still. In steps
+// (half a power of two), or their last bits would shake it.
+vec2 s3_chowder_at(vec2 dx, vec2 dy) {
+    const float area = max(length(cross(s3_chowder_px, s3_chowder_py)), 1e-20);
+    vec2 metre = vec2(length(dx.x * s3_chowder_py - dy.x * s3_chowder_px), length(dx.y * s3_chowder_py - dy.y * s3_chowder_px)) / area;
+    float steps = 2.0;
+#ifdef SKATE3_NATIVE_CHARACTER // a body's triangles each have a stretch of their own: one size both ways in coarser steps, or the pattern tears
+    metre = vec2(sqrt(metre.x * metre.y)); steps = 1.0;
+#endif
+    const vec2 repeats = exp2(clamp(round(log2(max(metre * S3_CHOWDER_METRES, vec2(1e-6))) * steps) / steps, 0.0, 6.0)); // (never larger than the screen)
+    s3_chowder_gx = vec2(s3_chowder_step * repeats.x, 0.0);
+    s3_chowder_gy = vec2(0.0, s3_chowder_step * repeats.y);
+    return fract(s3_chowder_place * repeats);
+}
+vec4 s3_chowder_colour(vec4 own, vec4 there) { return s3_chowder ? vec4(mix(own.rgb, there.rgb, s3_chowder_share), own.a) : own; }
+vec4 s3_chowder_whole(vec4 own, vec4 there) { return s3_chowder ? mix(own, there, s3_chowder_share) : own; }
+#define s3_chowder_texel(image, dx, dy) (s3_chowder ? textureGrad(image, s3_chowder_at(dx, dy), s3_chowder_gx, s3_chowder_gy) : vec4(0.0))
+#define s3_by_screen(image, own, dx, dy) s3_chowder_colour(own, s3_chowder_texel(image, dx, dy))
+#ifdef SKATE3_NATIVE_CHARACTER
+#define s3_whole_by_screen(image, own, dx, dy) (own) // folds and muscles are the body's shape: only its colours stand still
+#else
+#define s3_whole_by_screen(image, own, dx, dy) s3_chowder_whole(own, s3_chowder_texel(image, dx, dy)) // a normal or gloss map: its channels belong together
+#endif
+#define s3_map_by_screen(id, own, dx, dy) s3_by_screen(sampler2D(textures[nonuniformEXT(id)], samplers[0]), own, dx, dy)
+#define s3_whole_map_by_screen(id, own, dx, dy) s3_whole_by_screen(sampler2D(textures[nonuniformEXT(id)], samplers[0]), own, dx, dy)
 #ifdef SKATE3_NATIVE_WORLD
 #define s3_plain_world (s3_slim == 1u)
 #else
@@ -354,9 +392,9 @@ vec4 s3_native_constant(uint id,int guest){
 // Decoded single-layer 2D assets share the existing texture descriptors. Only
 // the array layer (always0 for these shader fetches) is removed, not PS math.
 // (s3_<...>_tex: ==== squeeze ==== a fetch whose gradients are its own coordinate's, tools/shader_fold.py name_idioms)
-#define s3_texture_grad(image,p,dx,dy) textureGrad(image,(p).xy,dx,dy)
+#define s3_texture_grad(image,p,dx,dy) s3_whole_by_screen(image,textureGrad(image,(p).xy,dx,dy),dx,dy)
 #define s3_texture_tex s3_texture_grad
-#define s3_texture_lod(image,p,lod) textureLod(image,(p).xy,lod)
+#define s3_texture_lod(image,p,lod) s3_whole_by_screen(image,textureLod(image,(p).xy,lod),s3_chowder_dx,s3_chowder_dy)
 // ==== squeeze ==== a shadow map: one level, one point (no anisotropy), so the fetch needs none of the gradients the console's had
 #define s3_shadow_grad(image,p,dx,dy) textureLod(image,(p).xy,0.0)
 #define s3_shadow_lod(image,p,lod) textureLod(image,(p).xy,0.0)
@@ -378,11 +416,18 @@ vec2 s3_projected_dx = vec2(0.0), s3_projected_dy = vec2(0.0); // of the park's 
 #define s3_projected_tex s3_projected_grad
 #define s3_diffuse_tex s3_diffuse_grad
 #define s3_decal_tex s3_decal_grad
+// ==== chowder ==== an alpha map is a cut-out, a second decal a colour (tools/generate_character_shader.py)
+#define s3_alpha_grad(image,p,dx,dy) textureGrad(image,(p).xy,dx,dy)
+#define s3_alpha_lod(image,p,lod) textureLod(image,(p).xy,lod)
+#define s3_alpha_tex s3_alpha_grad
+#define s3_decal2_grad(image,p,dx,dy) s3_by_screen(image,textureGrad(image,(p).xy,dx,dy),dx,dy)
+#define s3_decal2_lod(image,p,lod) s3_by_screen(image,textureLod(image,(p).xy,lod),s3_chowder_dx,s3_chowder_dy)
+#define s3_decal2_tex s3_decal2_grad
 // ==== hex colours ==== (HOST) the diffuse map's fetches (tools/generate_character_shader.py) times the part's whole-item tint:
 // bank word 14 (assets native_bank_tint_word: RGBA8, A 255 = on), set by main() before the program runs; white otherwise.
 vec4 s3_host_diffuse_tint = vec4(1.0);
-#define s3_diffuse_grad(image,p,dx,dy) (textureGrad(image,(p).xy,dx,dy)*s3_host_diffuse_tint)
-#define s3_diffuse_lod(image,p,lod) (textureLod(image,(p).xy,lod)*s3_host_diffuse_tint)
+#define s3_diffuse_grad(image,p,dx,dy) (s3_by_screen(image,textureGrad(image,(p).xy,dx,dy),dx,dy)*s3_host_diffuse_tint)
+#define s3_diffuse_lod(image,p,lod) (s3_by_screen(image,textureLod(image,(p).xy,lod),s3_chowder_dx,s3_chowder_dy)*s3_host_diffuse_tint)
 // ==== tattoos ==== (HOST, user 2026-12-03: "allow multi tattoo") the i_decal fetches (tools/generate_character_shader.py) with the
 // part's other tattoos: cacstamp_skin multiplies the skin by lerp(1, decal.rgb, decal.a), and the part's tattoo ink chart (bank word
 // 15, assets::cas_tattoo_chart: the second-UV square, the others' multiplier, white where none is) at this fragment's second UV
@@ -413,8 +458,8 @@ vec4 s3_with_tattoos(vec4 decal){
 // the fetch is clear there, as the tattoo chart's sampling already is (assets::cas_tattoo_chart). Retail sheets fetch as before.
 bool s3_host_stamp_outside = false;
 vec4 s3_stamp_texel(vec4 decal){return s3_host_stamp_outside?vec4(0.0):decal;}
-#define s3_decal_grad(image,p,dx,dy) s3_with_tattoos(s3_stamp_texel(textureGrad(image,(p).xy,dx,dy)))
-#define s3_decal_lod(image,p,lod) s3_with_tattoos(s3_stamp_texel(textureLod(image,(p).xy,lod)))
+#define s3_decal_grad(image,p,dx,dy) s3_with_tattoos(s3_stamp_texel(s3_by_screen(image,textureGrad(image,(p).xy,dx,dy),dx,dy)))
+#define s3_decal_lod(image,p,lod) s3_with_tattoos(s3_stamp_texel(s3_by_screen(image,textureLod(image,(p).xy,lod),s3_chowder_dx,s3_chowder_dy)))
 #include "character_native.glsl"
 // ==== face / hand tattoos ==== (HOST) the part's skin ink chart (assets::cas_ink_chart; bank word 26: what it multiplies the skin by, 27:
 // the player's pictures' colours) at this fragment, `none` where there is no ink. It covers a window of the diffuse's UVs (words 28..31:
@@ -434,23 +479,30 @@ vec4 s3_skin_ink(uint bank,int word,vec4 none){
 #ifdef SKATE3_NATIVE_WORLD
 float s3_world_footprint = 1.0;
 float s3_live_cube_weight = 1.0;
-#define s3_world_grad(image,p,dx,dy) textureGrad(image,vec2((p).x,1.0-(p).y),vec2((dx).x,-(dx).y)*s3_world_footprint,vec2((dy).x,-(dy).y)*s3_world_footprint)
-#define s3_world_lod(image,p,lod) textureLod(image,vec2((p).x,1.0-(p).y),lod)
+#define s3_world_own_grad(image,p,dx,dy) textureGrad(image,vec2((p).x,1.0-(p).y),vec2((dx).x,-(dx).y)*s3_world_footprint,vec2((dy).x,-(dy).y)*s3_world_footprint)
+#define s3_world_own_lod(image,p,lod) textureLod(image,vec2((p).x,1.0-(p).y),lod)
+// ==== chowder ==== (tools/generate_world_shader.py: which map goes by which) a colour, a map whose channels belong together, and `own`: light
+#define s3_world_grad(image,p,dx,dy) s3_by_screen(image,s3_world_own_grad(image,p,dx,dy),dx,dy)
+#define s3_world_lod(image,p,lod) s3_by_screen(image,s3_world_own_lod(image,p,lod),s3_chowder_dx,s3_chowder_dy)
+#define s3_world_tex(image,p,dx,dy) s3_by_screen(image,s3_world_own_tex(image,p,dx,dy),dx,dy)
+#define s3_world_whole_grad(image,p,dx,dy) s3_whole_by_screen(image,s3_world_own_grad(image,p,dx,dy),dx,dy)
+#define s3_world_whole_lod(image,p,lod) s3_whole_by_screen(image,s3_world_own_lod(image,p,lod),s3_chowder_dx,s3_chowder_dy)
+#define s3_world_whole_tex(image,p,dx,dy) s3_whole_by_screen(image,s3_world_own_tex(image,p,dx,dy),dx,dy)
 #define s3_world_atlas_grad(image,p,dx,dy) textureLod(image,(p).xy,0.0) // (the shadow maps have one level)
 #define s3_world_atlas_lod(image,p,lod) textureLod(image,(p).xy,lod)
 #ifdef SKATE3_PC_MATH
 float s3_world_bias = 0.0; // log2(s3_world_footprint)
-#define s3_world_tex(image,p,dx,dy) texture(image,vec2((p).x,1.0-(p).y),s3_world_bias)
+#define s3_world_own_tex(image,p,dx,dy) texture(image,vec2((p).x,1.0-(p).y),s3_world_bias)
 #define s3_world_cube_tex(image,p,dx,dy) s3_host_cube(s3_host_live_reflect ? vec4(0.0) : texture(image,p), s3_host_reflect_dir(p), s3_live_cube_weight)
 // (Dynamic Lighting's lightmap is white: bank word 33 below. No fetch for it.)
 #define s3_world_lightmap_tex(image,p,dx,dy) s3_world_lightmap_lod(image,p,0.0)
 #define s3_world_lightmap_grad(image,p,dx,dy) s3_world_lightmap_lod(image,p,0.0)
 #define s3_world_lightmap_lod(image,p,lod) (s3_host_dynamic_lighting ? vec4(1.0) : textureLod(image,vec2((p).x,1.0-(p).y),0.0))
 #else
-#define s3_world_tex s3_world_grad
-#define s3_world_lightmap_tex s3_world_grad
-#define s3_world_lightmap_grad s3_world_grad
-#define s3_world_lightmap_lod s3_world_lod
+#define s3_world_own_tex s3_world_own_grad
+#define s3_world_lightmap_tex s3_world_own_grad
+#define s3_world_lightmap_grad s3_world_own_grad
+#define s3_world_lightmap_lod s3_world_own_lod
 #define s3_world_cube_tex s3_world_cube_grad
 #endif
 #define s3_world_atlas_tex s3_world_atlas_grad
@@ -507,9 +559,9 @@ float s3_environment_csm(vec3 p);
 // the baked light's colour: the shade's blue under any sky, and its level. The programs' chromaticity fetch (tools/
 // generate_world_shader.py: i_chromaticity) reads the colour that makes that product 1 instead, so the live light alone lights
 // them, as it did on the path that drew these materials before they had programs. Its alpha as stored.
-#define s3_world_s2chroma_grad(image,p,dx,dy) (s3_host_dynamic_lighting ? vec4(vec3(1.0 / 4.5), s3_world_grad(image,p,dx,dy).a) : s3_world_grad(image,p,dx,dy))
-#define s3_world_s2chroma_lod(image,p,lod) (s3_host_dynamic_lighting ? vec4(vec3(1.0 / 4.5), s3_world_lod(image,p,lod).a) : s3_world_lod(image,p,lod))
-#define s3_world_s2chroma_tex(image,p,dx,dy) (s3_host_dynamic_lighting ? vec4(vec3(1.0 / 4.5), s3_world_tex(image,p,dx,dy).a) : s3_world_tex(image,p,dx,dy))
+#define s3_world_s2chroma_grad(image,p,dx,dy) (s3_host_dynamic_lighting ? vec4(vec3(1.0 / 4.5), s3_world_own_grad(image,p,dx,dy).a) : s3_world_own_grad(image,p,dx,dy))
+#define s3_world_s2chroma_lod(image,p,lod) (s3_host_dynamic_lighting ? vec4(vec3(1.0 / 4.5), s3_world_own_lod(image,p,lod).a) : s3_world_own_lod(image,p,lod))
+#define s3_world_s2chroma_tex(image,p,dx,dy) (s3_host_dynamic_lighting ? vec4(vec3(1.0 / 4.5), s3_world_own_tex(image,p,dx,dy).a) : s3_world_own_tex(image,p,dx,dy))
 #include "world_native.glsl"
 #undef pc
 // ==== performance mode ==== (render/host_sky.hpp) the translated world programs Performance Mode keeps: the sky's and the water's
@@ -2363,6 +2415,21 @@ void main() {
             detail_uv = mix(prev, cur, clamp(above / max(above - under, 1e-5), 0.0, 1.0));
         }
     }
+    if (s3_chowder) { // ==== chowder ==== (pc.extra.x: the picture's height x 16 / 9; its rows run upward, as every stored picture's)
+        const float height = float(pc.extra.x) * 9.0 / 16.0;
+        s3_chowder_step = 1.0 / height;
+        s3_chowder_place = vec2(gl_FragCoord.x, -gl_FragCoord.y) * s3_chowder_step;
+        // the surface's place before the camera, from the pixel and its depth: world_position is too coarse far from the map's middle
+        const vec2 lens = vec2(length(vec3(pc.view_projection[0].x, pc.view_projection[1].x, pc.view_projection[2].x)),
+                               length(vec3(pc.view_projection[0].y, pc.view_projection[1].y, pc.view_projection[2].y)));
+        const vec3 before = pc.camera_position.w != 0.0 ? world_position // (a reflection: another picture's corner)
+                          : vec3((2.0 * gl_FragCoord.xy - height * vec2(lens.y / lens.x, 1.0)) * s3_chowder_step / lens.y, 1.0) / gl_FragCoord.w;
+        s3_chowder_px = dFdx(before); s3_chowder_py = dFdy(before);
+        s3_chowder_dx = dFdx(uv); s3_chowder_dy = dFdy(uv);
+        // not the sky, a light's glow, a reflection cube's faces, nor what is drawn for a menu (host_water.w bit 1)
+        s3_chowder_share = sky_pixel || (m2.w & FLAG_SKATE2_SKY) != 0u || (m3.x >= 41u && m3.x <= 43u) || m3.x == 46u ||
+                           pc.camera_position.w == 1.0 || (s3_frame.host_water.w & 2u) != 0u ? 0.0 : 1.0;
+    }
     vec4 albedo = vec4(0.0), decal = vec4(0.0);
     vec3 lightmap = vec3(0.0), masks = vec3(0.0), normal_texel = vec3(0.0), char_n = vec3(0.0), cube = vec3(0.0);
     // HOST (Custom Cosmetics PBR): the surface's tangent frame (T = dP/du, B = dP/dv) and the uv gradients, from the uniform block
@@ -2393,6 +2460,7 @@ void main() {
     // Sample before any discard so implicit derivatives stay in uniform control flow.
     albedo = host_detail ? textureGrad(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), detail_uv, detail_du1, detail_du2)
                          : texture(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), uv); // id 0 = white
+    albedo = host_detail ? s3_map_by_screen(m.x, albedo, detail_du1, detail_du2) : s3_map_by_screen(m.x, albedo, s3_chowder_dx, s3_chowder_dy);
     // ==== performance mode ==== a character on the plain path gets Edit Skater's look the cheap way (user 2026-12-14: "Cheap"): the
     // part's own diffuse from its bank (role 0, the texture its program reads: the skin tone's, the item's; the mesh's material
     // texture is the default's), then below the program's dye i_modulateColor1 (skin, hair, clothes; the programs multiply it after
@@ -2403,7 +2471,7 @@ void main() {
     const vec2 uv_dx = dFdx(uv), uv_dy = dFdy(uv); // (here, in uniform control flow: the part's own fetch below is in a branch)
     if (plain_character) {
         const uint own = s3_native_texture(m3.w, 0);
-        if (own != 0u) albedo.rgb = textureGrad(sampler2D(textures[nonuniformEXT(own)], samplers[0]), uv, uv_dx, uv_dy).rgb; // (the alpha stays the material's: hair's cut)
+        if (own != 0u) albedo.rgb = s3_map_by_screen(own, textureGrad(sampler2D(textures[nonuniformEXT(own)], samplers[0]), uv, uv_dx, uv_dy), uv_dx, uv_dy).rgb; // (the alpha stays the material's: hair's cut)
         const int dye = s3_native_dye_register(s3_native_word(m3.w, 7));
         if (dye >= 0) albedo.rgb *= sqrt(max(s3_native_row(m3.w, dye).rgb, vec3(0.0))); // (the dye at full strength: darker than the programs)
         const vec4 whole = unpackUnorm4x8(s3_native_word(m3.w, 14));
@@ -2421,10 +2489,10 @@ void main() {
     // specular and shadow terms of its programs are not ported; the rest of this path is the diagnostic stand-in.
     if ((m2.w & FLAG_SKATE2_LIGHTMAP) != 0u && (m2.w & FLAG_DYNAMIC_LIT) == 0u) lightmap = host_foreign_lightmap(m.y, m3.z, lightmap_uv);
     vec2 duv = (m2.w & FLAG_DECAL_CLAMP) != 0u ? clamp(decal_uv, 0.0, 1.0) : decal_uv;
-    decal = texture(sampler2D(textures[nonuniformEXT(m2.x)], samplers[0]), duv);
-    if (s3_slim == 0u) masks = texture(sampler2D(textures[nonuniformEXT(m2.z)], samplers[0]), uv).rgb;
+    decal = s3_map_by_screen(m2.x, texture(sampler2D(textures[nonuniformEXT(m2.x)], samplers[0]), duv), dFdx(decal_uv), dFdy(decal_uv));
+    if (s3_slim == 0u) masks = s3_whole_map_by_screen(m2.z, texture(sampler2D(textures[nonuniformEXT(m2.z)], samplers[0]), uv), s3_chowder_dx, s3_chowder_dy).rgb;
     // Skater/board maps (dynamic path): slot 0 is white, so absence is handled by the ids.
-    normal_texel = texture(sampler2D(textures[nonuniformEXT(m2.y)], samplers[0]), uv).rgb;
+    normal_texel = s3_whole_map_by_screen(m2.y, texture(sampler2D(textures[nonuniformEXT(m2.y)], samplers[0]), uv), s3_chowder_dx, s3_chowder_dy).rgb;
 #ifdef SKATE3_NATIVE_WORLD
     { // ==== skate it world ==== the water's TEV colour as its albedo (family 44); a video screen's frame (45), as its `dif` TEV shows
       // it: the frame before was written after bloom.frag's gain, which takes it back
@@ -2468,13 +2536,13 @@ void main() {
         const uint normal2_id = s2_bank_word(bank, material, 14u);
         // explicit gradients: this branch is per material (non-uniform), the derivatives come from the uniform block above
         const vec2 uv2 = uv * uv2_scale;
-        const vec3 d1 = textureGrad(sampler2D(textures[nonuniformEXT(diffuse2_id)], samplers[0]), uv2, pbr_uv_dx * uv2_scale, pbr_uv_dy * uv2_scale).rgb;
+        const vec3 d1 = s3_map_by_screen(diffuse2_id, textureGrad(sampler2D(textures[nonuniformEXT(diffuse2_id)], samplers[0]), uv2, pbr_uv_dx * uv2_scale, pbr_uv_dy * uv2_scale), pbr_uv_dx * uv2_scale, pbr_uv_dy * uv2_scale).rgb;
         const vec3 n0t = m2.y != 0u ? normal_texel * 2.0 - 1.0 : vec3(0.0, 0.0, 1.0);
         const vec3 n1t = normal2_id != 0u
-            ? textureGrad(sampler2D(textures[nonuniformEXT(normal2_id)], samplers[0]), uv2, pbr_uv_dx * uv2_scale, pbr_uv_dy * uv2_scale).rgb * 2.0 - 1.0
+            ? s3_whole_map_by_screen(normal2_id, textureGrad(sampler2D(textures[nonuniformEXT(normal2_id)], samplers[0]), uv2, pbr_uv_dx * uv2_scale, pbr_uv_dy * uv2_scale), pbr_uv_dx * uv2_scale, pbr_uv_dy * uv2_scale).rgb * 2.0 - 1.0
             : vec3(0.0, 0.0, 1.0);
-        const vec3 ov = textureGrad(sampler2D(textures[nonuniformEXT(overlay_id)], samplers[0]), uv * overlay_scale, pbr_uv_dx * overlay_scale,
-                                    pbr_uv_dy * overlay_scale).rgb;
+        const vec3 ov = s3_whole_map_by_screen(overlay_id, textureGrad(sampler2D(textures[nonuniformEXT(overlay_id)], samplers[0]), uv * overlay_scale, pbr_uv_dx * overlay_scale,
+                                    pbr_uv_dy * overlay_scale), pbr_uv_dx * overlay_scale, pbr_uv_dy * overlay_scale).rgb;
         const vec3 overlay = clamp((ov - vec3(0.5)) * overlay_contrast + vec3(0.5), vec3(0.0), vec3(1.0));
         const vec3 vn = normalize(world_normal);
         const float normal_blend = 1.0 - abs(pow(abs(vn.y), p1.x) - p1.y);
@@ -2589,13 +2657,13 @@ void main() {
         float detail_ao = 1.0, detail_smooth = 0.0, detail_metal = 0.0;
         if (host_detail) {
             if (m2.y != 0u && dot(detail_gu, detail_gu) > 0.0 && dot(detail_gv, detail_gv) > 0.0) {
-                const vec4 t = textureGrad(sampler2D(textures[nonuniformEXT(m2.y)], samplers[0]), detail_uv, detail_du1, detail_du2);
+                const vec4 t = s3_whole_map_by_screen(m2.y, textureGrad(sampler2D(textures[nonuniformEXT(m2.y)], samplers[0]), detail_uv, detail_du1, detail_du2), detail_du1, detail_du2);
                 const vec2 xy = vec2(t.r * t.a, t.g) * 2.0 - 1.0;
                 const float z = sqrt(clamp(1.0 - dot(xy, xy), 0.0, 1.0));
                 hn = normalize(xy.x * normalize(detail_gu) + xy.y * normalize(detail_gv) + z * hn);
             }
             if (m2.z != 0u) {
-                const vec4 k = textureGrad(sampler2D(textures[nonuniformEXT(m2.z)], samplers[0]), detail_uv, detail_du1, detail_du2);
+                const vec4 k = s3_whole_map_by_screen(m2.z, textureGrad(sampler2D(textures[nonuniformEXT(m2.z)], samplers[0]), detail_uv, detail_du1, detail_du2), detail_du1, detail_du2);
                 const bool graph = (m3.z & HOST_DETAIL_GRAPH_BIT) != 0u;
                 detail_ao = graph ? k.b : k.g;
                 detail_smooth = graph ? 1.0 - k.r : k.a;
@@ -2904,7 +2972,7 @@ void main() {
         if(stamp_zone!=0u&&stamp_zone<=5u&&(s3_native_word(m3.w,13)&1u)!=0u&&!s3_host_stamp_outside){
             // Native lighting can clip the decal's channels independently. Keep
             // its visible brightness and restore the imported RGB proportions.
-            const vec4 ink=textureGrad(sampler2D(textures[nonuniformEXT(s3_native_texture(m3.w,4))],samplers[0]),inputs[0].zw,s3_uv_dx.zw,s3_uv_dy.zw);
+            const vec4 ink=s3_map_by_screen(s3_native_texture(m3.w,4), textureGrad(sampler2D(textures[nonuniformEXT(s3_native_texture(m3.w,4))],samplers[0]),inputs[0].zw,s3_uv_dx.zw,s3_uv_dy.zw), s3_uv_dx.zw, s3_uv_dy.zw);
             const float ink_peak=max(ink.r,max(ink.g,ink.b));
             const float brightness=clamp(max(result.r,max(result.g,result.b)),0.0,1.0);
             if(ink_peak>0.0)result.rgb=mix(result.rgb,(ink.rgb/ink_peak)*brightness,ink.a);
@@ -2985,7 +3053,7 @@ void main() {
         const uint emissive_local = s3_pbr_word(m3.z, 2);
         if ((pbr_flags & 8u) != 0u && emissive_local != 0u) {
             const uint emissive_id = m3.z - s3_pbr_word(m3.z, 3) + emissive_local;
-            const vec3 e = textureGrad(sampler2D(textures[nonuniformEXT(emissive_id)], samplers[0]), uv, pbr_uv_dx, pbr_uv_dy).rgb;
+            const vec3 e = s3_map_by_screen(emissive_id, textureGrad(sampler2D(textures[nonuniformEXT(emissive_id)], samplers[0]), uv, pbr_uv_dx, pbr_uv_dy), pbr_uv_dx, pbr_uv_dy).rgb;
             pbr_emissive = e * e * uintBitsToFloat(s3_pbr_word(m3.z, 4));
         }
         character = true;
@@ -3308,8 +3376,8 @@ void main() {
                     const vec4 direct = s3_native_row(m3.w, registers.x);
                     const uint normal_map = s3_native_texture(m3.w, 1);
                     if (normal_map != 0u) {
-                        const vec2 xy = textureGrad(sampler2D(textures[nonuniformEXT(normal_map)], samplers[0]),
-                                                    uv, lamp_uv_dx, lamp_uv_dy).ag * 2.0 - 1.0;
+                        const vec2 xy = s3_whole_map_by_screen(normal_map, textureGrad(sampler2D(textures[nonuniformEXT(normal_map)], samplers[0]),
+                                                    uv, lamp_uv_dx, lamp_uv_dy), lamp_uv_dx, lamp_uv_dy).ag * 2.0 - 1.0;
                         const vec3 mapped = native_t * xy.x + native_b * xy.y +
                                             native_n * sqrt(max(1.0 - dot(xy, xy), 0.0));
                         if (dot(mapped, mapped) > 1e-8)
@@ -3319,8 +3387,8 @@ void main() {
                     // diffuse alpha. Skin uses a separate specular texture's red channel. Both masks are squared.
                     const bool has_specular_map = (s3_native_word(m3.w, 10) & (1u << 2)) != 0u;
                     const uint map_id = s3_native_texture(m3.w, has_specular_map ? 2 : 0);
-                    const vec4 material_texel = textureGrad(sampler2D(textures[nonuniformEXT(map_id)], samplers[0]),
-                                                          uv, lamp_uv_dx, lamp_uv_dy);
+                    const vec4 material_texel = s3_whole_map_by_screen(map_id, textureGrad(sampler2D(textures[nonuniformEXT(map_id)], samplers[0]),
+                                                          uv, lamp_uv_dx, lamp_uv_dy), lamp_uv_dx, lamp_uv_dy);
                     if (registers.y >= 0) {
                         const vec3 tint = s3_native_row(m3.w, registers.y).rgb;
                         specular = vec4(tint * material_texel.rgb * material_texel.rgb, direct.w);
@@ -3510,7 +3578,7 @@ void main() {
     // Dynamic Lighting or the shadows did to them; grey lettering and the black backing stay lit as the world is. HOST display choice.
     if (s3_lit_view && (m2.w & FLAG_COLORIZE) == 0u && (m2.w & FLAG_HOST_NEON_PAGE) != 0u) {
         // the page's own texel (the native world programs never fill `albedo`), with explicit gradients as apply_painted_glow does
-        const vec3 page = textureGrad(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), uv, dFdx(uv), dFdy(uv)).rgb;
+        const vec3 page = s3_map_by_screen(m.x, textureGrad(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), uv, dFdx(uv), dFdy(uv)), dFdx(uv), dFdy(uv)).rgb;
         const float peak = max(page.r, max(page.g, page.b));
         const float chroma = peak - min(page.r, min(page.g, page.b));
         const float tube = smoothstep(0.18, 0.40, chroma) * smoothstep(0.22, 0.45, peak);

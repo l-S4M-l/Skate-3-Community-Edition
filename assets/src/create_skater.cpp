@@ -927,7 +927,8 @@ const std::array<MenuDef, CasSession::FeState::menu_count> kMenus{{
     {"Mouth", "ID_CAC_MOUTH_TITLE", 3, 2, 2, 0, {90, 92, 93, 96}},
     {"Chin", "ID_CAC_CHIN_TITLE", 3, 2, 2, 0, {94, 96}},
     {"Presets", "ID_CAC_PRESETS_TITLE", 3, 2, 2, 0, {95}},
-    {"WearStyles", "ID_CAC_WEAR_STYLES_TITLE", 3, 1, 2, 0, {98, 99}},
+    // retail B type 0: A on its rows leaves it. ==== item textures ==== (HOST) B Back: A on Custom Texture opens the pictures, and a prop has no other row
+    {"WearStyles", "ID_CAC_WEAR_STYLES_TITLE", 3, 1, 2, 2, {98, 99}},
     {"Filters", "ID_CAC_FILTERS_TITLE", 0, 1, 1, 2, {}},
     {"BrandFilters", "ID_CAC_BRAND_FILTERS_TITLE", 0, 1, 1, 2, {}},
     {"ShirtGraphicLocation", "ID_CAC_SHIRT_GRAPHIC_LOCATION", 0, 1, 1, 0, {111, 112, 113, 114}},
@@ -3248,6 +3249,9 @@ void CreateSkaterScreen::pop() {
     if (from != m_shirt_adjust && from != m_board_adjust && from != m_hat_adjust && from != m_tattoo_upper_adjust && from != m_tattoo_lower_adjust &&
         from != m_ink_adjust && from != m_brand_graphics && from != m_team_graphics && from != m_custom_logos && from != m_tattoo_thumbs && from != m_grip_adjust)
         s_.body_key = kStanding;
+    if (from == m_wear_styles && top() == m_part_thumbs) // the list's own camera and body are given back (the ring list raises the hand)
+        for (const auto& option : kOptions)
+            if (option.filter == part_filter_ && option.sub == m_part_thumbs) { s_.camera_key = option.camera_key; s_.body_key = option.body_key; }
     set_screen_state(top());
 }
 void CreateSkaterScreen::changed(bool appearance, bool swap) { // revision: the built skater differs
@@ -5096,14 +5100,8 @@ void CreateSkaterScreen::select(int index) { // OnMenuSelect 0x825FE3C0
     case m_eyes: case m_brow: case m_nose: case m_jaw: case m_mouth: case m_chin: pop_to(m_face_mod); return;
     case m_griptape: case m_other_physics: pop(); return; // ==== griptape ==== ==== skate 1 / 2 physics ====
     case m_wear_styles: // ==== multi-select ==== (HOST) Edit Clothing opened from a ring / necklace list goes back to it
-        if (current_part_ >= 0 && multi_slot(s_.parts.parts[static_cast<std::size_t>(current_part_)].slot) && stack_.size() >= 2 && stack_[stack_.size() - 2] == m_part_thumbs) {
-            pop();
-            // pop stands the skater up; the list's own camera and body (the ring list raises the hand) are given back
-            const int sl = s_.parts.parts[static_cast<std::size_t>(current_part_)].slot;
-            const int want = sl == accessory ? f_accessories : sl == equipment ? f_props : sl == wrist_item ? f_wrist : f_jewellery;
-            for (const auto& option : kOptions)
-                if (option.filter == want && option.sub == m_part_thumbs) { s_.camera_key = option.camera_key; s_.body_key = option.body_key; }
-        } else pop_to(m_slappys);
+        if (current_part_ >= 0 && multi_slot(s_.parts.parts[static_cast<std::size_t>(current_part_)].slot) && stack_.size() >= 2 && stack_[stack_.size() - 2] == m_part_thumbs) pop();
+        else pop_to(m_slappys);
         return;
     default: return;
     }
