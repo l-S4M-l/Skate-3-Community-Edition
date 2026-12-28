@@ -32,7 +32,7 @@ TickIntents InputListener::tick(ActionMap& map, const ListenerContext& context) 
     }
     for (const auto& i : produce_grind(controller_, context.physics_set)) publish(i);
     if (context.walk)
-        for (const auto& i : produce_walk(controller_, *context.walk)) publish(i);
+        for (const auto& i : produce_walk(controller_, *context.walk, walk_turn_)) publish(i);
     else if (context.offboard_observation)
         for (const auto& i : produce_offboard_analog(controller_, *context.offboard_observation)) publish(i);
     for (const auto& i : produce_offboard_discrete(controller_, context.actor_flags, context.air_reckoning_active,

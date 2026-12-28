@@ -16,6 +16,7 @@
 #include <numbers>
 #include <set>
 #include <string>
+#include <tuple>
 
 using namespace skate3::anim::input;
 
@@ -602,26 +603,54 @@ void reaches(const std::vector<std::pair<std::uint32_t, float>>& overrides, std:
     const auto got = added(overrides);
     for (const auto n : expected) check(got.contains(n), what);
 }
-// ---- ==== skate 1 / 2 physics ==== Skate 2's sticks on foot (824E57C0..824E5B60; 3400 cases against its own code, research/SKATE2_PHYSICS.md) ----
+// ---- ==== skate 1 / 2 physics ==== Skate 2's stick on foot, 1.02 (the cases of Wispp's port, action_graph_input_fill_tests.rs) ----
 void walk_sticks() {
-    WalkCurves curves;
-    const auto line = [](auto& c) { for (std::size_t i = 0; i < c.x.size(); ++i) c.x[i] = c.y[i] = -1.0f + 2.0f * static_cast<float>(i) / static_cast<float>(c.x.size() - 1); };
-    line(curves.turn); line(curves.turn_right); line(curves.amount); line(curves.walk_turn); line(curves.walk_turn_right); line(curves.walk);
-    curves.held = 0.2f;
-    const auto run = [&](std::initializer_list<std::pair<std::size_t, float>> set) {
+    const auto near = [](float a, float b) { return std::fabs(a - b) < 1e-3f; };
+    const auto stick = [](float x, float y, float b = 0.0f, float a = 0.0f) {
         Words w{};
-        for (const auto& [slot, value] : set) w[slot] = word(value);
-        return produce_walk(derived(w), curves);
+        for (const auto& [slot, value] : {std::pair<std::size_t, float>{7, x}, {8, y}, {20, a}, {21, b}}) w[slot] = word(value);
+        return derived(w);
     };
-    const auto near = [](float a, float b) { return std::fabs(a - b) < 1e-5f; };
-    const auto ahead = run({{8, 1.0f}}), right = run({{7, 1.0f}}), left = run({{7, -1.0f}}), back = run({{8, -1.0f}});
-    check(ahead.size() == 4 && ahead[0].name == "OB_Steer" && ahead[1].name == "OBL_Steer" && ahead[2].name == "OB_Mag" && ahead[3].name == "OBL_Mag",
-          "Skate 2 on foot: its four wishes");
-    check(near(ahead[2].value, -1.0f) && near(back[2].value, 1.0f), "Skate 2 on foot: ahead and back are the two ends of a curve");
-    check(near(right[2].value, 0.0f) && near(left[2].value, 0.0f), "Skate 2 on foot: a side is its middle");
-    const auto half = run({{7, 0.5f}, {8, 0.5f}}), other = run({{7, -0.5f}, {8, 0.5f}});
-    check(half[0].value != 0.0f && near(half[0].value, -other[0].value), "Skate 2 on foot: left and right turn alike");
-    check(near(run({{8, 1.0f}, {21, 0.1f}})[3].value, -1.0f) && run({{24, 0.3f}}).back().name == "OB_MagHeld", "Skate 2 on foot: a button stops him, a held stick counts");
+    const auto value = [](const std::vector<Intent>& v, std::string_view name) { const auto* i = find(v, name); return i ? i->value : 1e9f; };
+    const auto steps = [](const std::vector<Intent>& v) { return std::ranges::count_if(v, [](const Intent& i) { return i.name.starts_with("Step"); }); };
+    const Skate2Walk stands{true, false, {0.0f, 0.0f, 1.0f, 0.0f}}, runs{false, true, stands.effective_z};
+
+    // Where the camera sees it. His x is his left.
+    const StickFrame ahead{{{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}}}, to_the_left{{{0.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f}, {1.0f, 0.0f, 0.0f}}};
+    const auto same = [&](std::array<float, 2> v, float x, float y) { return near(v[0], x) && near(v[1], y); };
+    check(same(skate2_walk_stick({0.5f, 0.0f}, ahead, ahead), -1.0f, 0.0f), "Skate 2 on foot: right of the camera is his right, at full length");
+    check(same(skate2_walk_stick({0.0f, 1.0f}, to_the_left, ahead), 1.0f, 0.0f), "Skate 2 on foot: away from a camera that looks to his left is his left");
+    check(same(skate2_walk_stick({0.0f, 1.0f}, ahead, to_the_left), -1.0f, 0.0f), "Skate 2 on foot: he faces left of it: it is on his right");
+    const StickFrame down{{{1.0f, 0.0f, 0.0f}, {0.0f, 0.6f, 0.8f}, {0.0f, -0.8f, 0.6f}}};
+    check(same(skate2_walk_stick({0.0f, 0.2f}, down, ahead), 0.0f, 1.0f), "Skate 2 on foot: a camera from above changes nothing");
+    check(same(skate2_walk_stick({}, ahead, ahead), 0.0f, 0.0f), "Skate 2 on foot: no stick, no way");
+
+    // B held: eight steps, never a turn.
+    for (const auto& [x, y, step] : {std::tuple<float, float, std::string_view>{0.0f, 1.0f, "StepForward"}, {0.7f, 0.7f, "StepForwardLeft"}, {1.0f, 0.0f, "StepLeft"}, {0.7f, -0.7f, "StepBackLeft"},
+                                     {0.0f, -1.0f, "StepBackward"}, {-0.7f, -0.7f, "StepBackRight"}, {-1.0f, 0.0f, "StepRight"}, {-0.7f, 0.7f, "StepForwardRight"}}) {
+        WalkTurn turn{{1.0f, 0.0f, 0.0f}, true};
+        const auto out = produce_walk(stick(x, y, 0.1f), stands, turn);
+        check(out[0].name == step && steps(out) == 1, "Skate 2 on foot: B and a stick is one step");
+        check(value(out, "OB_Steer") == 0.0f && value(out, "OBL_Mag") == -1.0f && !turn.on, "Skate 2 on foot: and no turn");
+    }
+    WalkTurn none;
+    check(steps(produce_walk(stick(0.1f, 0.1f, 0.1f), stands, none)) == 0, "Skate 2 on foot: a resting stick is no step");
+    check(steps(produce_walk(stick(0.0f, 1.0f, 0.1f), runs, none)) == 0, "Skate 2 on foot: a running skater does not step");
+    check(steps(produce_walk(stick(0.0f, 1.0f), stands, none)) == 0, "Skate 2 on foot: without B neither");
+
+    // A turn on the spot goes on after the stick is let go, until he faces where it pointed.
+    WalkTurn turn;
+    check(near(value(produce_walk(stick(-1.0f, 0.0f), stands, turn), "OB_Steer"), 1.0f) && turn.on, "Skate 2 on foot: the stick on his right turns him right");
+    const auto released = produce_walk(stick(0.0f, 0.0f), stands, turn);
+    check(near(value(released, "OB_Steer"), 1.0f) && value(released, "OB_Mag") == 1.0f && find(released, "OB_MagHeld") && turn.on, "Skate 2 on foot: let go he turns on");
+    const Skate2Walk faced{true, false, {-1.0f, 0.0f, 0.0f, 0.0f}};
+    check(std::fabs(value(produce_walk(stick(0.0f, 0.0f), faced, turn), "OB_Steer")) < 0.2f && !turn.on, "Skate 2 on foot: until he faces it");
+    check(!find(produce_walk(stick(0.0f, 0.0f), faced, turn), "OB_MagHeld"), "Skate 2 on foot: then he stands");
+
+    // He starts to run past 0.7 of the way ahead, at once when he sprints or runs already.
+    const auto run = [&](float y, const Skate2Walk& how, float a = 0.0f) { WalkTurn t; return value(produce_walk(stick(0.0f, y, 0.0f, a), how, t), "OBL_Mag"); };
+    check(run(0.7f, stands) == 0.0f && near(run(1.0f, stands), 1.0f) && near(run(0.85f, stands), 0.425f), "Skate 2 on foot: standing he starts past 0.7");
+    check(near(run(0.5f, runs), 0.5f) && near(run(0.5f, stands, 0.1f), 0.5f), "Skate 2 on foot: running or sprinting the stick is his speed");
 }
 // ---- TU3 8259C4B0 object-move intents (no Rust reference producer; values follow the listing) ----
 void object_move() {

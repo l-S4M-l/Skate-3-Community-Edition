@@ -37,7 +37,7 @@ struct ListenerContext {
     // inputlistener/default's object-pushing curves: with them the listener publishes TU3's OB_ObjectMvZ / X / Rot
     // (8259C4B0). The Rust reference has no such producer, so its parity contexts leave this empty.
     std::optional<ObjectMoveCurves> object_move;
-    std::optional<WalkCurves> walk;         // Skate 2: its on-foot sticks instead of Skate 3's
+    std::optional<Skate2Walk> walk;         // Skate 2: its on-foot stick instead of Skate 3's
     std::uint32_t gesture_difficulty{};     // physics mode passed to 826972B8
     std::uint32_t physical_state{};         // filtered state (state_16)
     // PROVISIONAL host convention of the Rust reference (PC bail steering):
@@ -60,6 +60,7 @@ public:
     // for the PlayerUI off-board remap).
     TickIntents tick(ActionMap& map, const ListenerContext& context);
     const DerivedControllerInput& controller() const { return controller_; }
+    void forget_walk_turn() { walk_turn_ = {}; } // ==== skate 1 / 2 physics ==== a fresh start
     const std::optional<GestureInput>& gestures() const { return gestures_; }
     std::optional<GestureInput>& gestures() { return gestures_; } // ==== trick packs ==== (set_pack)
     // ==== bug-scan ==== produce_trick's TU3 Fill rules (Tweak pair, DarkCatch actor gate and per-button edge, native
@@ -70,6 +71,7 @@ private:
     DerivedControllerInput controller_;
     std::optional<GestureInput> gestures_;
     bool rust_reference_trick_ = false;
+    WalkTurn walk_turn_; // ==== skate 1 / 2 physics ====
 };
 
 // Platform half (skate-game input/controllers.rs collect/publish_actions):

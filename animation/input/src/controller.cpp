@@ -299,6 +299,31 @@ std::array<float, 2> offboard_camera_axes(std::array<float, 2> stick, const std:
     return {positive_x - negative_x, positive_z - negative_z};
 }
 
+// ==== skate 1 / 2 physics ====
+StickFrame facing_frame(const std::array<float, 4>& ahead) {
+    const std::array<float, 3> z{ahead[0], ahead[1], ahead[2]};
+    const auto x = normalize_camera_axis(cross_camera_axis({0.0f, 1.0f, 0.0f}, z));
+    return {x, normalize_camera_axis(cross_camera_axis(z, x)), z};
+}
+
+std::array<float, 3> in_frame(const StickFrame& frame, const std::array<float, 3>& world) {
+    const auto& [x, y, z] = frame;
+    const auto dot = [](const auto& a, const auto& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+    const auto across = cross_camera_axis(y, z);
+    const float determinant = dot(x, across);
+    return {dot(world, across) / determinant, dot(world, cross_camera_axis(z, x)) / determinant, dot(world, cross_camera_axis(x, y)) / determinant};
+}
+
+std::array<float, 2> skate2_walk_stick(std::array<float, 2> stick, const StickFrame& camera, const StickFrame& skater) {
+    const float x = camera[0][0] * -stick[0] + camera[2][0] * stick[1], z = camera[0][2] * -stick[0] + camera[2][2] * stick[1];
+    const float length = std::sqrt(x * x + z * z);
+    if (!(length > bits(0x358637bd))) return {}; // NormalizeSafe, as safe_unit in intentions.cpp
+    const auto local = in_frame(skater, {x / length, 0.0f, z / length});
+    // The line goes on to the player's command, whose sticks are seven bits and a sign.
+    const auto packed = [](float v) { return static_cast<float>(static_cast<std::int8_t>(std::clamp(v, -1.0f, 1.0f) * 127.0f)) * bits(0x3C010204u); };
+    return {packed(local[0]), packed(local[2])};
+}
+
 float OffboardActionMap::value(std::uint32_t action) {
     if (axes_) {
         if (action == 64) return (*axes_)[0];

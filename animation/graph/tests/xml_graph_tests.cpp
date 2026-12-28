@@ -3,6 +3,7 @@
 // Usage: skate3_anim_xml_graph_tests [ASSET_ROOT]
 #include "skate3/anim/xml_graph.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cstdio>
 #include <filesystem>
@@ -72,6 +73,44 @@ void skate1() {
     check(older.elements[2].attributes[0].text == "DisallowPumping" && older.elements[3].attributes[1].text == "B_ANTIC_OUT", "under the names Skate 3 uses");
 }
 
+// Skate 2's last update in the disc's graph: eight steps in place of two, and earlier turns.
+void skate2() {
+    const std::string turn = "<state name=\"Still\"><expression><condition name=\"HasIntent\" intent=\"OB_Steer\" lessEqual=\"0.2\"/><condition name=\"HasIntent\" intent=\"OB_Steer\" "
+                             "greaterEqual=\"-0.2\"/><condition name=\"Time\" greater=\"0.2\"/></expression></state>";
+    const std::string before = "<state name=\"Root\"><state name=\"OffBoard\"><state name=\"OBGround\"><state name=\"Mount\"/><state name=\"Locomotion\"><state name=\"RunAround\"/>"
+                               "<state name=\"MovingObject\"/><state name=\"Idle\"><state name=\"Standing\">" + turn;
+    const std::string after = "<transition target=\"RunAround\"/></state><state name=\"StepForward\"/><state name=\"StepBackward\"/><state name=\"ToStepForward\"/></state></state></state></state></state>";
+    auto g = read({{"a.xml", before + "<transition target=\"StepForward\"/><transition target=\"StepBackward\"/>" + after}});
+    update_skate2(g);
+    const auto text = [&](std::size_t id, std::string_view key) {
+        for (const auto& a : g.elements[id].attributes) if (a.name == key) return a.text;
+        return std::string();
+    };
+    const auto names = [&](std::size_t id, std::string_view key) {
+        std::string out;
+        for (const auto c : g.elements[id].children) if (const auto name = text(c, key); !name.empty()) out += name + " ";
+        return out;
+    };
+    const std::string steps = "StepForward StepForwardRight StepRight StepBackRight StepBackward StepBackLeft StepLeft StepForwardLeft ";
+    const auto idle = static_cast<std::size_t>(std::ranges::find_if(g.elements, [](const GraphElement& e) { return !e.attributes.empty() && e.attributes[0].text == "Idle"; }) - g.elements.begin());
+    const auto standing = g.elements[idle].children[0], right = g.elements[idle].children[3];
+    check(names(idle, "name") == "Standing " + steps + "ToStepForward ", "eight steps where the two were");
+    check(names(standing, "target") == steps + "RunAround ", "and a way to each");
+    check(names(right, "target") == "Standing RunAround Mount MovingObject " + steps, "from each to the next");
+    const auto clip = g.elements[right].children[2];
+    check(text(clip, "anim") == "OFB_STEP_BRD_90" && g.elements[clip].attributes.back().float_bits == std::bit_cast<std::uint32_t>(1.5f), "right is a quarter turn, at the update's pace");
+    const auto either = g.elements[right].children[0];
+    const auto intent = [&](std::size_t n) { return text(g.elements[g.elements[either].children[n]].children[0], "intent"); };
+    check(intent(0) == "StepRight" && intent(1) == "StepLeft", "a mirrored skater steps with the other side's clip");
+    const auto& turns = g.elements[g.elements[g.elements[standing].children[0]].children[0]].children;
+    check(text(turns[0], "lessEqual") == "0.05" && text(turns[1], "greaterEqual") == "-0.05" && g.elements[turns[1]].attributes[2].float_bits == std::bit_cast<std::uint32_t>(-0.05f)
+          && text(turns[2], "greater") == "0.2", "he turns from a twentieth of the stick on");
+    auto other = read({{"a.xml", before + after}});
+    bool refused = false;
+    try { update_skate2(other); } catch (const GraphError&) { refused = true; }
+    check(refused, "a graph without the two steps is no Skate 2 graph");
+}
+
 void stock(const std::filesystem::path& state) {
     for (const char* name : {"ActionGraph_OnBoard", "MotionGraph_OnBoard"}) {
         const auto xml = graph_from_xml(std::string(name) + ".xml", [&](const std::string& file) -> std::optional<std::string> {
@@ -95,6 +134,7 @@ int main(int argc, char** argv) {
     try {
         synthetic();
         skate1();
+        skate2();
         const auto state = argc > 1 ? std::filesystem::path(argv[1]) / "private/stock/data/state" : std::filesystem::path{};
         if (std::filesystem::exists(state / "MotionGraph_OnBoard.xml") && std::filesystem::exists(state / "MotionGraph_OnBoard.stategraph")) stock(state);
         else std::printf("no Skate 3 graphs here: synthetic cases only\n");

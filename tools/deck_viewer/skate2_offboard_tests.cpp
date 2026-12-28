@@ -116,7 +116,7 @@ bool said(const Seen& s, const char* name) {
 struct Stand {
     SkeletonRootFrames roots;
     foot_ik::FootIkState ik;
-    skate2_offboard::Owner owner{[] { skate2_offboard::Settings s; s.turn_rate = 135.f; s.fastest = 11.f; return s; }(),
+    skate2_offboard::Owner owner{[] { skate2_offboard::Settings s; s.fastest = 11.f; return s; }(),
                                  {world_of([](float) { return 0.f; }), {}}};
     std::array<bool, 2> ground{true, true};
     std::optional<V4> wall;
@@ -160,7 +160,7 @@ void standing() {
     check(high.owner.feet_down() == std::array<bool, 2>{true, true}, "with both feet down");
     high.turn = 1.f;
     high.run(1);
-    check(std::fabs(std::fabs(std::atan2(high.root()[2][0], high.root()[2][2])) - 135.f * 0.0174532925f / 60.f) < 1e-4f, "he turns on the spot at the game's rate");
+    check(std::fabs(std::fabs(std::atan2(high.root()[2][0], high.root()[2][2])) - 500.f * 0.0174532925f / 60.f) < 1e-4f, "he turns on the spot at the game's rate");
 
     Stand lost(0.f);
     lost.enter(500, 100);
@@ -407,14 +407,14 @@ void starting_afresh() {
     obo::Owner owner(offboard::settings::Settings{}, offboard::ground_lifecycle::CollisionSettings{}, offboard::ground_geometry::State{}, offboard::board_manager::Owner{},
                      offboard::board_manager::runtime::LiveState{});
     skate2_offboard::Settings settings;
-    settings.turn_rate = 135.f;
+    settings.fastest = 11.f;
     owner.skate2 = std::make_unique<skate2_offboard::Owner>(settings, skate2_offboard::World{});
     const auto* walker = owner.skate2.get();
     owner.landing.manager.skate2 = true;
     owner.skate2->state = owner.skate2->left = 504;
     owner.skate2->walk.on = owner.skate2->fast = true;
     owner.start_clean();
-    check(owner.landing.manager.skate2 && owner.skate2.get() == walker && walker->settings.turn_rate == 135.f, "a fresh start keeps the set's own rules");
+    check(owner.landing.manager.skate2 && owner.skate2.get() == walker && walker->settings.fastest == 11.f, "a fresh start keeps the set's own rules");
     check(walker->state == 0 && walker->left == 0 && !walker->walk.on && !walker->fast, "and nothing of the last walk");
 }
 // 82B69E04..69EC4: what he moves must not be driven by his legs, only the capsule round his middle and his hands' force meet it.

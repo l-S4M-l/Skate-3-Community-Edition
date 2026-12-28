@@ -201,6 +201,13 @@ private:
 // (category 500, no grabbed object, state != 503; the caller decides).
 std::array<float, 2> offboard_camera_axes(std::array<float, 2> stick, const std::array<std::array<float, 3>, 3>& camera);
 
+// ==== skate 1 / 2 physics ====
+using StickFrame = std::array<std::array<float, 3>, 3>; // x (to the left), up, ahead
+// Skate 2 1.02 826F7668: the left stick of a skater of Skate 2 on foot, where `camera` sees it pointing, in his own frame and at full length.
+std::array<float, 2> skate2_walk_stick(std::array<float, 2> stick, const StickFrame& camera, const StickFrame& skater);
+StickFrame facing_frame(const std::array<float, 4>& ahead);                                // 829B0790: `ahead` as it is, the other two from it
+std::array<float, 3> in_frame(const StickFrame& frame, const std::array<float, 3>& world); // through the adjugate, 824E63D0..6488
+
 // Borrowed action map whose left-stick pair (64/65) is replaced by remapped
 // off-board axes (skate-game SimulationActions). Without axes it forwards.
 class OffboardActionMap final : public ActionMap {

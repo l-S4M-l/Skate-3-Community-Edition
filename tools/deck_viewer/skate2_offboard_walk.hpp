@@ -4,7 +4,7 @@
 // Skate 2, SkaterAnim: planning 82A96E28, the second step 823A0400, the found steps 82A952F0, the body 8234BE40, on and
 // off 82A94A90, pushed off a wall 82A98338 and 82A985D0, turned to a step 82A98528, what a step is 82A94EE8.
 // Locomotion::Trajectory: 82A9A050..82A9B5C0, 82A930B8. Read with Wispp's Skate 2 port (actor_animation_locomotion_*);
-// numbers and rules are those of the player's version of the game (the port follows a later one: turn and hard braking).
+// the numbers are those of the player's copy, the turn (82A9B224..B374) and the hard braking (82A9A0EC) those of the game's last update, 1.02.
 #include "skate2_offboard_steps.hpp"
 #include "skate3/anim/playback_tree.hpp"
 
@@ -366,7 +366,7 @@ struct Walk {
                     foot_now = foot;
                     float stick = 0.f;
                     for (const auto& w : wishes) if (w.name == kTurn) stick = w.value;
-                    turn = tuning.turn.evaluate(unit(std::fabs(stick))) * kDegree * (stick > 0.f ? -1.f : 1.f) * dt * 1.5f;
+                    turn = tuning.turn.evaluate(unit(std::fabs(stick))) * kDegree * (stick > 0.f ? -1.f : 1.f) * dt * (desired <= 0.85f ? 3.2f : 2.4f);
                 }
                 if (moved) {
                     turn = turn_from_wall(axes[2], before == kJump || before == kAutoJump);
@@ -634,7 +634,7 @@ private:
                 float wanted = desired;
                 if (ease && (action == kRun || action == kInclineDown)) {
                     if (desired > speed) { if (!(desired - going < 0.2f)) wanted = going + 0.2f; }
-                    else if (desired < -0.1f) wanted = going - 1.f;
+                    else if (desired <= 0.f) wanted = going - 1.f;
                     else if (!(going - desired < 0.15f)) wanted = going - 0.15f;
                 }
                 going = unit(wanted);

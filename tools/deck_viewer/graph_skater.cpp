@@ -212,7 +212,6 @@ struct Profile {
     float magnitude_threshold{};          // inputlistener/default StickMagnitudeMinToCountHeld
     // ==== moving object ==== inputlistener/default object-pushing curves read by TU3 8259C4B0 (OB_ObjectMvZ / X / Rot)
     input::ObjectMoveCurves object_move{};
-    std::optional<input::WalkCurves> walk; // ==== skate 1 / 2 physics ==== Skate 2's sticks on foot
 };
 
 } // namespace
@@ -573,7 +572,6 @@ std::unique_ptr<GraphSkater> GraphSkater::load(const Paths& paths, const researc
             curve(impl->profile.object_move.x, "0x1A1A7AC37A72DF87");
             curve(impl->profile.object_move.z, "0x05BA8B52C23B3481");
         }
-        if (paths.physics_set == PhysicsSet::skate2) impl->profile.walk = walk_curves(collections.own()); // ==== skate 1 / 2 physics ====
         impl->adjust_on_prepare = collections.boolean("physics_jump", "default", "AdjustOnPrepare"); // ==== pulldowns ==== 82BDC5B0 byte 452
         // Same slot-292 (INFERRED anim_motion/jumping) and physics_mode +76
         // inputs the old ollie path used, from the S3DECK03/04 profile (the
@@ -601,6 +599,7 @@ void GraphSkater::start_clean(bool all) {
     I.score_landing_wait = 0;
     I.score_landing_spin = 0.f;
     I.time_since_input = 0.f;
+    I.listener.forget_walk_turn(); // ==== skate 1 / 2 physics ====
     I.takeoff_plane_y = 0.f;
     if (I.reckoning) I.reckoning.emplace(I.orientation_settings);
     I.frames = {};
@@ -1762,7 +1761,8 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     context.physical_state = state_16;
     context.reverse_wipeout_control_x = false; // TU3 native (the reference's PC bail convention is off)
     context.object_move = I.profile.object_move; // ==== moving object ==== TU3 8259C4B0 (the Rust reference has no producer)
-    context.walk = I.profile.walk; // ==== skate 1 / 2 physics ====
+    const bool walks_as_skate2 = context.physics_set == PhysicsSet::skate2; // ==== skate 1 / 2 physics ====
+    if (walks_as_skate2) context.walk = input::Skate2Walk{state_16 == 500u && !I.walking, I.walking, root_z};
     // PlayerUI 82898D20 off-board remap (skate-game physics/controls.rs update_for_physics): with the
     // completed tick in category 500, not grabbing an object (OffBoard 304) and not LandingOnDeck 503, the
     // left stick (actions 64 / 65) becomes the camera-relative world X / Z the off-board intents publish as
@@ -1770,12 +1770,16 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     // ==== bails ==== 82898B80..8BE0: with State75 clear the remap runs on State+83 instead (the Wipeout300 Fill,
     // 82D3EF84, and the FootPlant Fill's 626 || 627, 82D7112C), so the bail's WipeoutControlX / Y (Processed2824 /
     // 2828, read as world X / Z by 82D3C3F8 / 82D3CB50 / 82D3DD40 / 82D3E678) are camera-relative too.
-    // Skate 2's PlayerUI::Update 8232F588 has no such step: a bail and a footplant get the stick as it is, so a fall is steered
-    // from the direction of flight, and on foot he turns from where he faces.
-    const bool remap = context.physics_set != PhysicsSet::skate2 &&
-                       (graph_offboard ? !offboard.flag_304 && state_16 != 503u : publication && publication->state_83);
+    // Skate 2's PlayerUI::Update has it for the walk only (826F7668, from its last update on): a bail and a footplant get the stick
+    // as it is, so a fall is steered from the direction of flight.
+    const bool remap = graph_offboard ? !offboard.flag_304 && state_16 != 503u : !walks_as_skate2 && publication && publication->state_83;
     std::optional<std::array<float, 2>> offboard_axes;
-    if (remap && I.camera_basis) {
+    if (remap && walks_as_skate2) { // ==== skate 1 / 2 physics ==== without a camera: one behind him
+        const auto row = [](const V4& v) { return std::array<float, 3>{v[0], v[1], v[2]}; };
+        const input::StickFrame frame{row(root_x), row(I.skeleton_root ? (*I.skeleton_root)[1] : deck_y), row(root_z)};
+        offboard_axes = input::skate2_walk_stick({actions.value(64), actions.value(65)}, I.camera_basis.value_or(frame), frame);
+        I.camera_basis_read |= I.camera_basis.has_value();
+    } else if (remap && I.camera_basis) {
         offboard_axes = input::offboard_camera_axes({actions.value(64), actions.value(65)}, *I.camera_basis);
         I.camera_basis_read = true;
     }

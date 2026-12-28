@@ -2,6 +2,7 @@
 #include "skate3/anim/xml_graph.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <charconv>
 #include <initializer_list>
@@ -176,6 +177,79 @@ void prepare_skate1(StateGraph& stock, StateGraph& older) {
             if (*clip == "S_GR_DSMNT_CHRIST_BS_0_MED_OUT") *clip = "S_GR_DSMNT_CHRIST_BS_MED_OUT";
         }
     }
+}
+
+// ---- Skate 2's last update ----
+namespace {
+constexpr std::array<std::string_view, 8> kSteps{"StepForward", "StepForwardRight", "StepRight", "StepBackRight", "StepBackward", "StepBackLeft", "StepLeft", "StepForwardLeft"};
+// $OTHER$: the same step for a mirrored skater.
+constexpr std::string_view kStep = R"(<state name="$STEP$" interruptable="false">
+  <expression op="or">
+    <expression op="and"><condition name="HasIntent" intent="$STEP$" mask="precond"/><expression op="not"><condition name="IsMirrored"/></expression></expression>
+    <expression op="and"><condition name="HasIntent" intent="$OTHER$" mask="precond"/><condition name="IsMirrored"/></expression>
+    <condition name="LastState" state="To$STEP$"/>
+  </expression>
+  <behaviour name="CreateAttribute" attName="OB_TRAJ"/>
+  <behaviour name="PlayAnimation" transType="blend" anim="OFB_STEP_BRD_$ANGLE$" time="0.1" playBackSpeed="1.5"/>
+  <transition target="Standing"><expression><condition name="WillExpire" inTime="0.1"/></expression></transition>
+  <transition target="RunAround"><expression><condition name="HasIntent" intent="OB_SteerMagnitudeHeld"/></expression></transition>
+  <transition target="Mount"/>
+  <transition target="MovingObject"/>
+  <include filename="next"/>
+</state>)";
+} // namespace
+
+void update_skate2(StateGraph& motion) {
+    const auto text = [&](std::size_t id, std::string_view key) -> std::string_view {
+        const auto& a = motion.elements[id].attributes;
+        const auto at = std::ranges::find(a, key, &GraphAttribute::name);
+        return at == a.end() ? std::string_view{} : std::string_view(at->text);
+    };
+    const auto place = [&](std::size_t parent, std::string_view tag, std::string_view key, std::string_view name) {
+        const auto& kids = motion.elements[parent].children;
+        const auto at = std::ranges::find_if(kids, [&](std::size_t c) { return motion.elements[c].tag == tag && text(c, key) == name; });
+        if (at == kids.end()) throw GraphError("Skate 2's motion graph has no " + std::string(name));
+        return at - kids.begin();
+    };
+    const auto state = [&](std::size_t parent, std::string_view name) { return motion.elements[parent].children[static_cast<std::size_t>(place(parent, "state", "name", name))]; };
+    std::size_t idle = 0;
+    for (const auto* name : {"OffBoard", "OBGround", "Locomotion", "Idle"}) idle = state(idle, name);
+    const auto standing = state(idle, "Standing");
+
+    std::string states, now, next; // the steps; the ways to them from standing, and from a step when it ends
+    for (std::size_t i = 0; i < kSteps.size(); ++i) {
+        const std::string step(kSteps[i]);
+        states += "<include filename=\"step\" STEP=\"" + step + "\" OTHER=\"" + std::string(kSteps[(8 - i) % 8]) + "\" ANGLE=\"" + std::to_string(45 * i) + "\"/>";
+        now += "<transition target=\"" + step + "\"/>";
+        next += "<transition target=\"" + step + "\"><expression><condition name=\"WillExpire\" inTime=\"0.1\"/></expression></transition>";
+    }
+    const auto added = graph_from_xml("steps", [&](const std::string& name) -> std::optional<std::string> {
+        return name == "step" ? std::string(kStep) : name == "next" ? next : "<steps>" + states + now + "</steps>";
+    });
+    const auto first = motion.elements.size();
+    for (auto e : added.elements) {
+        for (auto& c : e.children) c += first;
+        motion.elements.push_back(std::move(e));
+    }
+    const auto all = motion.elements[first].children; // eight states, eight transitions
+    const auto replace = [&](std::size_t parent, std::string_view tag, std::string_view key, std::size_t from) {
+        const auto at = place(parent, tag, key, "StepForward");
+        (void)place(parent, tag, key, "StepBackward");
+        auto& kids = motion.elements[parent].children;
+        std::erase_if(kids, [&](std::size_t c) { return motion.elements[c].tag == tag && (text(c, key) == "StepForward" || text(c, key) == "StepBackward"); });
+        const auto begin = all.begin() + static_cast<std::ptrdiff_t>(from);
+        kids.insert(kids.begin() + at, begin, begin + 8);
+    };
+    replace(idle, "state", "name", 0);
+    replace(standing, "transition", "target", 8);
+
+    const auto turns = [&](const auto& self, std::size_t id) -> void {
+        if (motion.elements[id].tag == "condition" && text(id, "intent") == "OB_Steer")
+            for (auto& a : motion.elements[id].attributes)
+                if (a.text == "0.2" || a.text == "-0.2") a = {a.name, a.text[0] == '-' ? "-0.05" : "0.05", std::bit_cast<std::uint32_t>(a.text[0] == '-' ? -0.05f : 0.05f), 0};
+        for (const auto c : motion.elements[id].children) self(self, c);
+    };
+    turns(turns, standing);
 }
 
 } // namespace skate3::anim::graph

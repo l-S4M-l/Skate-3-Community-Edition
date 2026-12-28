@@ -38,19 +38,21 @@ struct OnFoot {
     std::array<std::size_t, 4> bones{}; // ankle and toe, left and right
     std::size_t hips{};
     std::uint32_t state = 100;
-    float in_state{}, toggle{}, stick_time{};
+    float in_state{}, toggle{};
     bool jump{}; // the button
     bool board{}; // the button that throws the board and calls it back
     int thrown{}, called{}; // ticks the clips have asked for that
     std::optional<std::array<float, 2>> object; // an object in his hands, and how it goes: across, ahead (m/s)
     std::array<float, 2> stick{}; // the left one: right, up
-    input::WalkCurves sticks;
+    bool steps{}; // B
+    input::StickFrame camera{}; // behind()
+    input::WalkTurn turning;
     V4 middle{}, velocity{};
     bool stands{}, walks{}, held = true;
     float rolling{}; // the board's speed under him
     OnFoot(const std::shared_ptr<const StockAnimation>& source, const StockGraphs& g, const StockCollections& data)
         : skater(source, g, data, motion::load_motion_settings(data, source->metadata()), ""), graphs(g),
-          owner(skate2_offboard::Settings::load(data.own()), level()), sticks(viewer::walk_curves(data.own())) {
+          owner(skate2_offboard::Settings::load(data.own()), level()) {
         const auto bone = [&](std::string_view name) {
             const auto& names = source->frames().bone_names;
             const auto at = std::ranges::find(names, name);
@@ -64,6 +66,12 @@ struct OnFoot {
         skater.motion.walker = &owner;
         skater.action.walker = &owner;
     }
+    input::StickFrame frame() const { // his own: left, up, ahead
+        input::StickFrame out;
+        for (std::size_t i = 0; i < 3; ++i) for (std::size_t k = 0; k < 3; ++k) out[i][k] = roots.animation_to_world[i][k] * (i != 1 && skater.state.mirrored() ? -1.f : 1.f);
+        return out;
+    }
+    void behind() { camera = frame(); } // the camera, from now on
     static skate2_offboard::World level() {
         using namespace viewer::reference;
         skate2_offboard::World w;
@@ -178,14 +186,15 @@ struct OnFoot {
         }
         if (std::exchange(jump, false)) intents.insert("OB_Jump", 1.f);
         if (std::exchange(board, false)) for (const char* const name : {"OB_ThrowBoard", "OB_RetrieveBoard"}) intents.insert(name, 1.f);
-        intents.insert("OB_ObjectMvZ", stick[1]);
-        intents.insert("OB_ObjectMvX", stick[0]);
+        const auto his = frame();
+        const auto way = off && !object ? input::skate2_walk_stick(stick, camera, his) : stick;
+        intents.insert("OB_ObjectMvZ", way[1]);
+        intents.insert("OB_ObjectMvX", way[0]);
         std::array<std::uint32_t, 26> words{};
-        words[7] = std::bit_cast<std::uint32_t>(stick[0]);
-        words[8] = std::bit_cast<std::uint32_t>(stick[1]);
-        stick_time = stick == std::array<float, 2>{} ? 0.f : stick_time + 1.f / 60.f;
-        words[24] = std::bit_cast<std::uint32_t>(stick_time);
-        for (const auto& i : input::produce_walk(input::DerivedControllerInput(words), sticks)) intents.insert(i.name, i.value);
+        words[7] = std::bit_cast<std::uint32_t>(way[0]);
+        words[8] = std::bit_cast<std::uint32_t>(way[1]);
+        words[21] = std::bit_cast<std::uint32_t>(steps ? 1.f : 0.f);
+        for (const auto& i : input::produce_walk(input::DerivedControllerInput(words), {state == 500, state == 504, {his[2][0], his[2][1], his[2][2], 0.f}}, turning)) intents.insert(i.name, i.value);
         AdditionalResetFields reset{};
         skater.advance(graphs, 1.f / 60.f, intents, physical, reset);
         toggle = 0.f;
@@ -209,7 +218,7 @@ struct OnFoot {
             if (a.name == encode_name("OB_ThrowBoard")) held = false, ++thrown;
             if (a.name == encode_name("OB_RetrieveBoard")) held = true, ++called;
             if (a.name == encode_name("JumpAboutToTakeOff")) winds_up = true;
-            if (a.name == encode_name("OB_JumpX")) sideways = value;
+            if (a.name == encode_name("OB_JumpX")) sideways = -value;
             if (a.name == encode_name("OB_JumpZ")) ahead = value;
             if (a.name == encode_name("OB_Turn")) turn = -value;
             if (a.name == encode_name("OBL_SteerMagnitude")) steered = value > 0.2f;
@@ -297,6 +306,7 @@ void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGra
     // His left is +x where he faces +z.
     const auto facing = [&] { return std::atan2(-ahead() * s.roots.animation_to_world[2][0], ahead() * s.roots.animation_to_world[2][2]) * 57.29578f; };
     const auto pace = [&] { return length(skate2_ground::flat(s.velocity)); };
+    s.behind();
     run(20);
     check(s.state == 100 && s.skater.state.mirrored() == mirrored, "he rolls");
     s.toggle = 1.f;
@@ -319,18 +329,51 @@ void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGra
     s.stick = {};
     run(120);
     check(s.state == 500 && pace() < 0.2f, "he stops");
+    const auto off_by = [&](float way) { return std::fabs(std::remainder(facing() - way, 360.f)); };
+    s.behind();
     const float before = facing();
     s.stick = {1.f, 0.f};
-    run(30);
-    check(std::remainder(facing() - before, 360.f) > 5.f, "he turns on the spot");
+    run(6);
     s.stick = {};
     run(60);
+    check(s.state == 500 && off_by(before + 90.f) < 8.f, "a tap to the right of the camera turns him there on the spot");
+    s.stick = {0.f, 1.f};
+    run(4);
+    s.stick = {};
+    run(60);
+    check(s.state == 500 && off_by(before) < 8.f, "one ahead back again");
+    // B held: eight steps round him, facing the same way all the time.
+    s.behind();
+    s.steps = true;
+    for (int i = 0; i < 8; ++i) {
+        const float way = 45.f * static_cast<float>(i) * 0.0174532925f, faced = facing();
+        const Frame from = s.roots.animation_to_world;
+        s.stick = {std::sin(way), std::cos(way)};
+        const std::string clip = "2:OFB_STEP_BRD_" + std::to_string(45 * (mirrored ? (8 - i) % 8 : i));
+        int plays = 0;
+        for (int n = 0; n < 60; ++n) {
+            run(1);
+            plays += s.skater.motion.animation.current_name() == clip;
+        }
+        const V4 gone = skate2_ground::flat(sub(s.roots.animation_to_world[3], from[3]));
+        const float right = -(gone[0] * s.camera[0][0] + gone[2] * s.camera[0][2]), forward = gone[0] * s.camera[2][0] + gone[2] * s.camera[2][2];
+        const float off = std::fabs(std::remainder(std::atan2(right, forward) - way, 6.2831853f)) * 57.29578f;
+        if (print) std::printf("step %d: %s for %d of 60 ticks, %.2f m, %.1f degrees off the stick, turned %.1f\n", 45 * i, clip.c_str(), plays, length(gone), off, off_by(faced));
+        check(s.state == 500 && plays > 40, "with B held he steps where the stick points");
+        check(length(gone) > 0.3f && off < 20.f, "and gets there");
+        check(off_by(faced) < 5.f, "without turning");
+    }
+    s.stick = {};
+    run(60);
+    check(s.skater.motion.animation.current_name() == "2:OFB_IDLE_0_CYC", "and stands again when he lets go");
+    s.steps = false;
     s.toggle = 1.f;
     run(120);
     check(s.state == 100 && s.motion_state().find("OnBoard.") != std::string::npos, "he gets back on");
     s.rolling = 6.f;
     run(30);
     s.toggle = 1.f;
+    s.behind();
     s.stick = {0.f, 1.f};
     run(1);
     check(s.motion_state().find("RunDismount") != std::string::npos, "off a rolling board he jumps into a run");
@@ -394,6 +437,7 @@ void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGra
     for (V4* at : {&s.roots.animation_to_world[3], &s.middle}) (*at)[1] += drop;
     s.roots.world_to_animation = inverse_rigid(s.roots.animation_to_world);
     drop = 1.5f;
+    s.behind();
     s.stick = {0.f, 1.f};
     bool leaps = false;
     for (int i = 0; i < 240; ++i) {

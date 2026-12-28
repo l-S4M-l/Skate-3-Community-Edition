@@ -1059,7 +1059,7 @@ inline skate2_offboard::Tick skate2_tick(const Owner& o, const Context& c) {
     t.runs_out = (p.flags_2480 & 0x80u) != 0 && p.category_2516 != 200 && p.state_2504 != 503;
     t.reverting = (p.attributes.packet_flags_10932 & 0x1000'0000u) != 0;
     t.winds_up = (p.flags_2484 & 0x4000'0000u) != 0;
-    t.sideways = -p.attributes.offboard_jump[0]; // kept turned round, as Skate 3 has it
+    t.sideways = p.attributes.offboard_jump[0]; // turned round, as the stick on foot is his own left (Skate 2 1.02 8299525C)
     t.ahead = p.attributes.offboard_jump[1];
     t.deck = p.toolkit_deck_64[3];
     return t;

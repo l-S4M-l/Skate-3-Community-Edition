@@ -368,26 +368,47 @@ std::array<Intent, 3> produce_object_move(const DerivedControllerInput& controll
     return {Intent{"OB_ObjectMvZ", z}, Intent{"OB_ObjectMvX", x}, Intent{"OB_ObjectMvRot", rotation}};
 }
 
-std::vector<Intent> produce_walk(const DerivedControllerInput& controller, const WalkCurves& curves) {
-    struct Stick { float length, sign, away; };
-    const auto stick = [&](std::size_t x_slot, std::size_t y_slot) {
-        const float x = axis(controller, x_slot), y = axis(controller, y_slot);
-        if (x == 0.0f && y == 0.0f) return Stick{0.0f, -1.0f, 1.0f};
-        const float angle = left_stick_angle(x, y);
-        return Stick{magnitude(std::fma(y, y, x * x)), angle > 0.0f ? 1.0f : -1.0f, -std::fma(std::fabs(angle) * bits(0x3ea2f983), 2.0f, -1.0f)};
-    };
-    const Stick left = stick(7, 8), right = stick(9, 10);
-    const auto turn = [&](const auto& a, const auto& b) {
-        const float sum = std::fma(b.evaluate(right.away) * right.sign, right.length, a.evaluate(left.away) * left.sign * left.length);
-        const float lower = -1.0f - sum >= 0.0f ? -1.0f : sum;
-        return 1.0f - lower >= 0.0f ? lower : 1.0f;
-    };
-    const auto time = [&](std::size_t slot) { return bits(controller.words()[slot]); };
-    std::vector<Intent> output{{"OB_Steer", turn(curves.turn, curves.turn_right)},
-                               {"OBL_Steer", turn(curves.walk_turn, curves.walk_turn_right)},
-                               {"OB_Mag", curves.amount.evaluate(left.away) * left.length},
-                               {"OBL_Mag", time(21) > 0.0f ? -1.0f : curves.walk.evaluate(left.away) * left.length}}; // B held: stop
-    if (time(24) > curves.held || time(25) > curves.held) output.push_back({"OB_MagHeld", 1.0f});
+// ==== skate 1 / 2 physics ====
+namespace {
+std::string_view step_towards(float angle) { // 824E53B8 PickOffBoardWalkDirection: eighths of a turn from straight back
+    if (angle < bits(0x3ec90fdb) || angle >= bits(0x40bc7edd)) return "StepBackward";
+    for (const auto& [end, step] : {std::pair<std::uint32_t, std::string_view>{0x3f96cbe4, "StepBackLeft"}, {0x3ffb53d2, "StepLeft"}, {0x402fede0, "StepForwardLeft"},
+                                    {0x406231d6, "StepForward"}, {0x408a3ae7, "StepForwardRight"}, {0x40a35ce2, "StepRight"}})
+        if (!(angle >= bits(end))) return step;
+    return "StepBackRight";
+}
+} // namespace
+
+std::vector<Intent> produce_walk(const DerivedControllerInput& controller, const Skate2Walk& walk, WalkTurn& turn) {
+    const float x = axis(controller, 7), y = axis(controller, 8), right = axis(controller, 9);
+    const float held_a = bits(controller.words()[20]), held_b = bits(controller.words()[21]);
+    const float length = magnitude(std::fma(x, x, y * y));
+    const auto facing = facing_frame(walk.effective_z);
+    std::array<float, 3> to{x, 0.0f, y};
+    if (bits(0x38d1b717) > x * x + y * y && turn.on) to = in_frame(facing, turn.to); // let go: on to where it pointed
+    float side = (to[2] < 0.0f ? (-to[0] <= 0.0f ? -1.0f : 1.0f) : -to[0]) * 1.75f;
+    if (!turn.on) side *= std::fabs(side);
+    const auto unit = [](float v) { return std::fmin(std::fmax(v, -1.0f), 1.0f); };
+    float steer = unit(std::fma(right, 0.3f, side));
+    float amount = to[2] < 0.3f ? 0.0f : length * ((to[2] - 0.3f) * bits(0x3fb6db6e));
+    std::vector<Intent> output;
+    if (held_b > 0.0f && walk.stands) {
+        if (!(length <= 0.2f)) output.push_back({step_towards(left_stick_angle(-x, -y) + pi), 1.0f});
+        turn = {};
+        steer = 0.0f;
+    }
+    if (!walk.stands) turn.on = false;
+    if (turn.on) amount = 1.0f;
+    if (!(std::fabs(steer) >= 0.2f)) turn.on = false;
+    else if (!turn.on) {
+        turn.on = true;
+        for (std::size_t i = 0; i < 3; ++i) turn.to[i] = facing[0][i] * x + facing[2][i] * y;
+    }
+    const bool sprints = !(held_b > 0.0f) && held_a > 0.0f;
+    const float run = sprints || walk.runs ? length : y <= 0.7f ? 0.0f : (y - 0.7f) * length * bits(0x40555555);
+    output.insert(output.end(), {{"OB_Steer", steer}, {"OBL_Steer", std::fma(right, 2.0f, side)}, {"OB_Mag", amount},
+                                 {"OBL_Mag", held_b > 0.0f ? -1.0f : run}}); // B held: stop
+    if (amount > 0.0f) output.push_back({"OB_MagHeld", 1.0f});
     return output;
 }
 

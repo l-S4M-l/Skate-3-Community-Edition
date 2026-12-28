@@ -22,7 +22,6 @@ struct Settings {
     skate2_jump::Settings jump;
     skate2_object::Settings object;
     std::array<float, 2> run_mount{}, sprint_mount{}; // on to the board: ahead and up, m/s
-    float turn_rate{}; // on the spot, degrees a second
     float fastest{};   // over it he does not stay on his feet
 
     static Settings load(const anim::StockCollections& skate2) {
@@ -34,7 +33,6 @@ struct Settings {
         s.walk.speed = curve("Hash_9A266DA3B97D0018");
         s.walk.turn = curve("Hash_E8C68CDBC3A35230");
         s.walk.step_turn = curve("Hash_24E76E2CAF7A90F8");
-        s.turn_rate = skate2.real("physics_state_offboard", "default", "Hash_9BF48A8551975CEF");
         s.fastest = skate2.real("physics_wipeout", "default", "Hash_F784AC3BA4422FFD");
         const auto on = [&](const char* name) { return skate2.real("physics_airstates", "default", name); };
         s.run_mount = {on("Hash_BAC43A7A1C428AAF"), on("Hash_F92BFCF1F71C9361")};
@@ -246,7 +244,6 @@ struct Owner final : anim::motion::skate2_walk::Walker {
             s.off_bad_ground = feet.push;
             s.height = feet.height;
             s.turn = t.turn;
-            s.turn_rate = settings.turn_rate;
             s.time = t.time;
             s.mounting = t.mounting;
             s.steered = t.steered;

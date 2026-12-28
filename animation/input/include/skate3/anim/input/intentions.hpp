@@ -101,14 +101,18 @@ std::array<Intent, 3> produce_object_move(const DerivedControllerInput& controll
 std::vector<Intent> produce_offboard_discrete(const DerivedControllerInput& controller, std::uint32_t actor_flags,
                                               bool air_reckoning_active, const ObjectMoveCurves* object_move = nullptr);
 
-// ==== skate 1 / 2 physics ==== How Skate 2 reads the sticks on foot (Fill 824E57C0..824E5B60, always written: 824E6594..824E664C):
-// from the skater, not from the camera. Curves over how far the stick points away from him, 1 towards him and -1 ahead.
-struct WalkCurves { // inputlistener/default of the player's Skate 2
-    PointGraph<8> turn, turn_right, amount;          // standing: OB_Steer from the left and the right stick, OB_Mag
-    PointGraph<16> walk_turn, walk_turn_right, walk; // walking: OBL_Steer, OBL_Mag
-    float held{};                                    // seconds a stick is held to count: OB_MagHeld
+// ==== skate 1 / 2 physics ==== Skate 2's left stick on foot, as its last update (1.02) reads it: where the camera sees it pointing, in the
+// skater's own frame (skate2_walk_stick, controller.hpp). The disc's version steered by curves from the skater and had no side steps.
+struct Skate2Walk {
+    bool stands{}, runs{};                 // Skate 2's states 500 and 504, of the last tick
+    std::array<float, 4> effective_z{};    // the way he faces (PhysOutSkeleton+0)
 };
-std::vector<Intent> produce_walk(const DerivedControllerInput& controller, const WalkCurves& curves);
+struct WalkTurn { // a turn on the spot goes on to where the stick pointed, until he faces it
+    std::array<float, 3> to{};
+    bool on{};
+};
+// 824E6314..68F4: OB_Steer, OBL_Steer, OB_Mag, OBL_Mag and OB_MagHeld. Standing with B held: one of eight steps instead of a turn.
+std::vector<Intent> produce_walk(const DerivedControllerInput& controller, const Skate2Walk& walk, WalkTurn& turn);
 
 // Completed physical publication read by 825999F0 for the analog off-board
 // movement inputs.

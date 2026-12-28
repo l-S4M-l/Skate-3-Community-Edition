@@ -72,7 +72,7 @@ struct StandInput {
     V4 step{};           // the clip's own movement this tick
     V4 push{};           // out of a wall
     V4 off_bad_ground{}; // the feet's
-    float height{}, turn{}, turn_rate{}, time{}; // the feet's; -OB_Turn; degrees a second; since the state began
+    float height{}, turn{}, time{}; // the feet's; -OB_Turn; since the state began
     bool mounting{};
     bool steered{};      // OBL_SteerMagnitude over 0.2
     V4 ground{}, ahead{};
@@ -107,7 +107,7 @@ struct Standing {
         if (in.steered) room = look_for_room(in.ground, in.ahead, world);
         else may_walk = false;
         const float turn = std::fabs(in.turn) < 0.01f ? along_wall + in.turn : in.turn;
-        out.turn = in.turn_rate * bits(0x3C8EFA35u) * turn * (1.f / 60.f);
+        out.turn = turn * bits(0x3E14EF4Du); // 500 degrees a second
         if (in.time < kSlide) out.speed = flat(scale(scale(slide, kSlide - in.time), wipeout::math::reciprocal(kSlide)));
         out.upright = !too_fast && !leans;
         out.push = in.push;

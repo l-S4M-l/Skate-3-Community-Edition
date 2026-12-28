@@ -201,7 +201,10 @@ static StockGraphs joined_graphs(const std::filesystem::path& asset_root, bool o
 StockGraphs StockGraphs::load(const std::filesystem::path& asset_root, std::span<const std::uint8_t> older_action,
                               std::span<const std::uint8_t> older_motion) {
     return joined_graphs(asset_root, true, [&](const std::string& name, graph::StateGraph&) {
-        return graph::StateGraph::decode(name.starts_with("Action") ? older_action : older_motion);
+        if (name.starts_with("Action")) return graph::StateGraph::decode(older_action);
+        auto motion = graph::StateGraph::decode(older_motion);
+        graph::update_skate2(motion);
+        return motion;
     });
 }
 StockGraphs StockGraphs::load(const std::filesystem::path& asset_root, const graph::ReadGraphText& skate1) {

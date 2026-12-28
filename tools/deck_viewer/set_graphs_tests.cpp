@@ -160,6 +160,7 @@ int main(int argc, char** argv) {
             check(state(motion, there).has_value(), there);
         // One of Skate 2's own numbers per kind of change.
         check(number(motion, "OnBoard.OnGround.RidingIdle.Riding.KickTurn.Left", "PlayAnimation", "playBackSpeed") == 1.3f, "kickturn at 1.3");
+        check(number(motion, "OffBoard.OBGround.Locomotion.Idle.StepBackLeft", "PlayAnimation", "playBackSpeed") == 1.5f, "side steps, from the last update");
         check(number(motion, "OnBoard.Land.Normal.Sketchy", "ChooseRandomLanding", "numlandings") == 5.0f, "sketchy landings: one of 5");
 
         const auto collections = StockCollections::load(db);
