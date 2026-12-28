@@ -17,6 +17,9 @@ struct PhoneListModel {
     // rows (text0..5 / mButton0..5, its "3".."6" layouts); the open world uses five, so the sixth takes it. Not in a skate
     // park world, where the Y "Reset All Props" row already fills the sixth.
     bool play_pause = false, music_playing = false;
+    // ==== online ==== HOST: LB + B watches the next player in an online free skate, where there is no object dropper: the B row
+    // says so. The original has no free skate spectating and only greys the row there.
+    bool spectate = false;
 };
 
 // Runs the original movie. TU3 drives it through JuiceToFE events = SetState(n): 1 opens the quick menu (mcQuickMenu
@@ -47,6 +50,7 @@ public:
 private:
     void set_state(int state);
     void label_play_pause_row();
+    void label_row(int n, std::string_view label, const char* button = nullptr);
     std::shared_ptr<const AptMovieContext> movie_;
     PhoneListModel& model_;
     std::unique_ptr<AptPlayer> player_;

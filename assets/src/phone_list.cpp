@@ -23,26 +23,28 @@ void PhoneListScreen::set_state(int state) {
     player_->call_method(screen_, "SetState", args);
     player_->flush_actions();
     if (state != kClosed && play_pause_row()) label_play_pause_row();
+    if (state != kClosed && model_.spectate) label_row(2, "#Spectate Player"); // its glyph is B already
+}
+// One of the movie's rows with other words (a string id, or "#" and the words) and, if given, another button.
+void PhoneListScreen::label_row(int n, std::string_view label, const char* button) {
+    auto* rows = player_->root().find("mcQuickMenu.mQuickOpen");
+    if (!rows) return;
+    if (auto* text = rows->find("text" + std::to_string(n) + ".labelText")) {
+        std::u16string wide(label.begin(), label.end());
+        text->set_field_text(label, wide, "script");
+    }
+    if (auto* glyph = button ? rows->child("mButton" + std::to_string(n)) : nullptr) {
+        const AptValue args[] = {AptValue::of(button)};
+        player_->call_method(AptValue::of(glyph), "SetButtonType", args);
+    }
 }
 // ==== Media Controls mod ==== HOST: the A row. The movie is told a sixth row shows (GetPhoneListCanResetAllObjectsOption, so
 // UpdateMainMenu lays out its "6" rows: Y reset in row 3, the music in 4 and 5); then rows 3..5 are relabelled as the music
 // rows and the A row, with the movie's own label fields and button glyphs (mButton.SetButtonType).
 void PhoneListScreen::label_play_pause_row() {
-    auto* rows = player_->root().find("mcQuickMenu.mQuickOpen");
-    if (!rows) return;
-    const auto row = [&](int n, std::string_view label, const char* button) {
-        if (auto* text = rows->find("text" + std::to_string(n) + ".labelText")) {
-            std::u16string wide(label.begin(), label.end());
-            text->set_field_text(label, wide, "script");
-        }
-        if (auto* glyph = rows->child("mButton" + std::to_string(n))) {
-            const AptValue args[] = {AptValue::of(button)};
-            player_->call_method(AptValue::of(glyph), "SetButtonType", args);
-        }
-    };
-    row(3, "ID_SESSIONMARKER_PREVTRACK", "DPad_Left_hud");
-    row(4, "ID_SESSIONMARKER_NEXTTRACK", "DPad_Right_hud");
-    row(5, model_.music_playing ? "#Pause Music" : "#Play Music", "A_hud");
+    label_row(3, "ID_SESSIONMARKER_PREVTRACK", "DPad_Left_hud");
+    label_row(4, "ID_SESSIONMARKER_NEXTTRACK", "DPad_Right_hud");
+    label_row(5, model_.music_playing ? "#Pause Music" : "#Play Music", "A_hud");
     player_->flush_actions();
 }
 void PhoneListScreen::open() {
@@ -83,7 +85,7 @@ AptValue PhoneListScreen::invoke(const AptValue& object, std::string_view method
         if (method == "CanPlaceSessionMarker") return AptValue::of(model_.can_place_marker);
     }
     if (object.text == "_global.HUDComponents") {
-        if (method == "GetPhoneListCanShowObjectDropperOption") return AptValue::of(model_.object_dropper);
+        if (method == "GetPhoneListCanShowObjectDropperOption") return AptValue::of(model_.object_dropper || model_.spectate);
         if (method == "GetPhoneListCanShowPhotographerOption") return AptValue::of(model_.photographer);
         if (method == "GetPhoneListCanResetAllObjectsOption") return AptValue::of(model_.reset_all_objects || play_pause_row());
         if (method == "GetPhoneListCanShowMusicOption") return AptValue::of(model_.music);

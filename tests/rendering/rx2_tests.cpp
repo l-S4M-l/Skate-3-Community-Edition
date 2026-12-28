@@ -411,6 +411,16 @@ void world_scope_tests() {
             "legacy world: every cell in the archive");
     require(legacy.table("Pres").table_id == 0xA, "legacy world: unique .xst by bare name");
     rejects([&] { (void)legacy.for_each_asset("Sim", 0, [](const StreamAsset&) {}); }, "legacy world: ambiguous cell name throws");
+
+    // The archive's index is kept between streams, but not past a change of the file.
+    {
+        const Bytes big = make_big({items[1], items[2]});
+        std::ofstream out(archive, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(big.data()), static_cast<std::streamsize>(big.size()));
+    }
+    rejects([&] { WorldArchive gone(WorldStreamLocation{archive, "DIST_B"}); }, "scoped world: a replaced archive is read again");
+    require(text(WorldArchive(WorldStreamLocation{archive, "DIST_A"}).load_cell("cPres_0_0_high")[0].data) == "AAAAAAAAAA",
+            "scoped world: and its streams read from the new file");
 }
 
 // ---------------------------------------------------------------- real data (optional)

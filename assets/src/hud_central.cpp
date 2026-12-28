@@ -17,6 +17,8 @@ HudCentralScreen::HudCentralScreen(std::shared_ptr<const AptMovieContext> movie)
     player_->flush_actions();
     if (screen_.is_undefined()) screen_ = player_->variable(player_->root(), "screen");
     if (screen_.is_undefined()) throw std::runtime_error("Original hudcentral controller missing");
+    const auto cls = player_->global_member("hudcentral");
+    skate3_movie_ = cls.object && cls.object->props.contains("kTEAM_RED");
 }
 HudCentralScreen::~HudCentralScreen() = default;
 void HudCentralScreen::state(int n) {
@@ -25,25 +27,31 @@ void HudCentralScreen::state(int n) {
     player_->flush_actions();
 }
 void HudCentralScreen::show(HudCentralMessage message, bool celebratory) {
-    message_ = std::move(message);
-    ++serial_; celebratory_ = celebratory; // ==== demo files v2 ====
+    const Line line = message.team >= 0 ? Line::team : message.modified ? Line::modified : Line::plain;
+    if (line == Line::plain) celebratory_ = celebratory;
+    auto& shown = shown_[static_cast<std::size_t>(line)];
+    shown = {std::move(message), true, line == Line::team ? kTeamSeconds : kModifiedSeconds, shown.serial + 1};
+    if (line != Line::modified) in_plain_ = line;
     state(1); // Show(true)
-    state(celebratory ? 17 : 4);
-    showing_ = true;
+    state(line == Line::modified ? 10 : !skate3_movie_ ? 4 : line == Line::team ? (shown.message.colour == 1 ? 15 : shown.message.colour == 2 ? 16 : 13) : celebratory ? 17 : 4);
 }
-void HudCentralScreen::hide() {
-    if (!showing_) return;
-    state(5);
-    showing_ = false;
+void HudCentralScreen::hide(Line line) {
+    auto& shown = shown_[static_cast<std::size_t>(line)];
+    if (!shown.on) return;
+    shown.on = false;
+    if (!skate3_movie_ && line != Line::modified && line != in_plain_) return; // the other's text has taken its place
+    state(line == Line::modified ? 88 : line == Line::team && skate3_movie_ ? 14 : 5);
 }
 void HudCentralScreen::update(double seconds) {
+    for (const auto line : {Line::modified, Line::team})
+        if (auto& shown = shown_[static_cast<std::size_t>(line)]; shown.on && !shown.message.stays && (shown.left -= seconds) <= 0.) hide(line);
     const auto step = std::max(1u, player_->milliseconds_per_frame()) / 1000.;
     clock_ += std::max(0., seconds);
     for (int n = 0; clock_ >= step && n < 16; ++n) { clock_ -= step; player_->advance(); }
 }
 void HudCentralScreen::render(std::vector<render::UiVertex>& v, std::vector<render::UiBatch>& b) const { player_->render(v, b); }
 AptValue HudCentralScreen::global(std::string_view name) {
-    for (const char* object : {"ScreenManager", "HUDComponents", "Audio", "Mission", "FELanguage"}) if (name == object) return AptValue::path("_global." + std::string(name));
+    for (const char* object : {"ScreenManager", "HUDComponents", "Audio", "Mission", "FELanguage", "Game"}) if (name == object) return AptValue::path("_global." + std::string(name));
     if (name == "Screen_EdgeOffset") return AptValue::of(apt_hud_edge_offset());
     if (name.starts_with("FE_SOUND_")) return AptValue::of(std::string(name)); // the cue name, as challenge_map.cpp (INFERRED)
     return {};
@@ -61,15 +69,27 @@ AptValue HudCentralScreen::invoke(const AptValue& object, std::string_view metho
     if (object.text == "_global.ScreenManager" && method == "OnLoaded") { if (args.size() > 1) screen_ = args[1]; return {}; }
     if (object.text == "_global.FELanguage" && method == "GetLanguage") return AptValue::of(apt_language());
     if (object.text == "_global.HUDComponents") {
-        if (method == "Central_GetMessageData" || method == "Central_GetModifiedMessageData")
-            return AptValue::of(AptScript::make_array({AptValue::of(message_.text), AptValue::of(message_.colour)}));
+        if (method == "Central_GetMessageData" || method == "Central_GetModifiedMessageData") {
+            const auto& m = message(method == "Central_GetMessageData" ? in_plain_ : Line::modified);
+            return AptValue::of(AptScript::make_array({AptValue::of(m.text), AptValue::of(m.team >= 0 ? 0 : m.colour)})); // (a banner's `colour` is its type)
+        }
+        if (method == "Central_GetTeamMessageData") return AptValue::of(AptScript::make_array({AptValue::of(message(Line::team).text), AptValue::of(message(Line::team).team)}));
         if (method == "Central_GetAudioHook") { // the movie's own constant, so the comparison in ShowMessage matches
             const auto cls = player_->global_member("hudcentral");
-            if (cls.object) if (const auto i = cls.object->props.find(message_.audio_hook); i != cls.object->props.end()) return i->second;
+            if (cls.object) if (const auto i = cls.object->props.find(message(in_plain_).audio_hook); i != cls.object->props.end()) return i->second;
             return {};
         }
     }
     if (object.text == "_global.Audio" && method == "PlaySound") { if (!args.empty()) sounds.push_back(args[0].to_string()); return {}; }
+    if (object.text == "_global.Game") { // ==== team mode ==== the banner's logo loader (controls/image_renderer: Init, Unload, LoadTeamLogoTexture)
+        if (method == "ImageRenderer_ReserveNextFreeIndex") return AptValue::of(next_image_++);
+        if (method == "ImageRenderer_Unload" && !args.empty()) { images_.erase(AptScript::number_to_string(args[0].to_number())); return {}; }
+        if (method == "ImageRenderer_LoadTeamLogo" && args.size() > 1) {
+            const auto& logo = message(Line::team).logo;
+            images_[AptScript::number_to_string(args[1].to_number())] = textures && !logo.empty() ? textures(logo) : nullptr;
+            return {};
+        }
+    }
     missing_.insert(object.text + "." + std::string(method));
     return {};
 }

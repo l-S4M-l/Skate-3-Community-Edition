@@ -474,7 +474,7 @@ std::vector<PredicateResult> ObjectiveGroupRuntime::update(const Frame& frame){
     // (a teleport-sized jump is not swept). The native overlap is the physics trigger's (TriggerEnterMsg 0x82C74290).
     const Point from=[&]{if(!im.previous_position)return frame.position;const auto& p=*im.previous_position;
         const float d0=p[0]-frame.position[0],d1=p[1]-frame.position[1],d2=p[2]-frame.position[2];return d0*d0+d1*d1+d2*d2>4.f*4.f?frame.position:p;}();
-    for(const auto& v:im.definition.volumes)if(v.supported&&v.overlaps(from,frame.position,0.3f,0.5f,1.5f)){inside.insert(v.id);if(!im.previous.contains(v.id))entered.insert(v.id);}
+    for(const auto& v:im.definition.volumes)if(v.supported&&(frame.inside?frame.inside->contains(v.id):v.overlaps(from,frame.position,0.3f,0.5f,1.5f))){inside.insert(v.id);if(!im.previous.contains(v.id))entered.insert(v.id);}
     im.previous_position=frame.position;
     const bool sequence=frame.in_sequence.value_or(false)||frame.sequence_completed.value_or(false);
     const bool in_sequence=frame.in_sequence.value_or(false);
@@ -542,7 +542,7 @@ std::vector<PredicateResult> ObjectiveGroupRuntime::update(const Frame& frame){
         // pass of OnSequenceComplete 0x82C6DB50. Polled every tick it would complete at once and again after every reset, so here
         // it counts on the tick a sequence is landed, in the challenges whose graph groups the list itself (INFERRED: the objective's own trigger set is not read from the data).
         const bool done=r.error.empty()&&r.value.value_or(false)&&
-            (!(im.definition.graph_group&&always_true(objective.source))||(frame.sequence_completed.value_or(false)&&!frame.wiping_out.value_or(false)));
+            (!(objective.landing_only||(im.definition.graph_group&&always_true(objective.source)))||(frame.sequence_completed.value_or(false)&&!frame.wiping_out.value_or(false)));
         results.push_back(std::move(r));
         if(im.apply_flow_changes())break;
         if(!is_live(i))continue;

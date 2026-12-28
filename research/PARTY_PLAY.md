@@ -81,7 +81,7 @@ tried without it).
 | Waiting players' ghosts | main.cpp `party_ghosts` (extra actors), DebugViewer `swap_with_extra_actors`; solid / knocked over: party_ghost_body.hpp | R look, P one simulated skater (section 8); R rules, H split simulation (section 12) |
 | Countdown pin (AI.PinAI / UnpinAI) | party_play_host.hpp `pin_player`, main.cpp `control_tick` | R message, I neutral pad |
 | Ready screen | `PartyPlayStartScreen` (pause_submenus.cpp), FE blur (normal floors) behind it | R natives, I A -> hudcomplete, I blur request |
-| Central messages / timer | hud2/hudcentral, hud2/hudtimer (existing hosts) | R movies |
+| Central messages / timer | hud2/hudcentral (three lines, each with its own clock: ONLINE.md "Message lines"), hud2/hudtimer (existing hosts) | R movies |
 | 3-2-1-GO | hud2/hudcountdown, `HudCountdownScreen` (hud_countdown.cpp) | R movie / native, I count = whole seconds left |
 | Leaderboard (scores, ranks, letters, turn) | hud2/leaderboardhud, `HudLeaderboardScreen` (hud_leaderboard.cpp), `ChallengeHud::Leaderboard` | R data / natives, I SetState order (section 6) |
 | No career challenges in a party scene | main.cpp: no MissionHost with `--party-play` | I (GM_PartyPlay) |

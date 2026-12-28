@@ -247,6 +247,9 @@ ignored and local; no commits/uploads without explicit instruction.
 - S.K.A.T.E., Spot Battle and Hall of Meat games shared with the Rust port run SKATE 2'S graph (grafted at run time from the user's Skate 2
   db.big), behind `skate2_graph` / `skate2_rules` switches so TU3's own graphs (Party Play, the port's own online games, 1-Up) do not
   change; everything the script sees must come out the way the Rust port computes it, however odd.
+- Team games (`<game>~team`, `tools/deck_viewer/online_teams.hpp`): the servers know no teams, so each player's pick travels between the
+  games and all split the players alike at tick 0. The teams then stand: nothing may bring a player into a running team round
+  (research/ONLINE.md "Team mode").
 - The Rust port's release key is private (see AGENTS.md): read only at build time, only the derived secret reaches the exe.
 - Everything in a received recipe comes from strangers: check counts before allocating, never put a received name in a path before it is
   checked against this game's own archive.

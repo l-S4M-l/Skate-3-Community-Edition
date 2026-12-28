@@ -334,6 +334,9 @@ int s3_host_shine_register = -1;
 float s3_host_shine = 1.0;
 #endif
 vec4 s3_native_constant(uint id,int guest){
+#ifdef SKATE3_NATIVE_CHARACTER
+    if(guest==0||guest==4||guest==9) // the rows a character program's light direction can be in (generate_character_shader.py checks), as below
+#endif
     if(s3_host_light_register!=0u&&uint(guest)+1u==s3_host_light_register)return vec4(s3_host_light_dir,0.0);
     vec4 value = s3_native_row(id,guest);
 #ifdef SKATE3_NATIVE_CHARACTER
@@ -2807,7 +2810,8 @@ void main() {
         const uint program=park_technique!=0u?s3_world_technique_program(material_program,park_technique):material_program;
         park_highlight_in_program=park_technique==1u&&program!=material_program;
         dmo_ghost_program=dmo_ghost&&program!=material_program; // dynamicobject_ghostPS (5 -> 83084A30); alphatest: none (I: keeps `default`)
-        vec4 result=performance_world?s3_performance_world_program(program,m3.w,material,inputs):s3_native_world_program(s3_only_program!=0u?s3_only_program:program,m3.w,material,inputs);
+        // (asked of the set, not of the frame as performance_world: only Performance Mode's sets hold its copy of the sky's and water's programs)
+        vec4 result=!s3_on(OFF_PROGRAMS)?s3_performance_world_program(program,m3.w,material,inputs):s3_native_world_program(s3_only_program!=0u?s3_only_program:program,m3.w,material,inputs);
         // ==== skate 2 programs ==== PROVISIONAL (HOST): x 1.41 on their output. Skate 2's exposure (its PostFX auto exposure,
         // research/SKATE2_WORLD.md 3b) is not run; San Vanelona was set up by eye on the stand-in paths, whose tone_out carries Skate 3's
         // postfx gain once more than a program's output does (x 1.41 there and again in bloom.frag). The same gain here, so Skate 2's
@@ -2882,8 +2886,9 @@ void main() {
                 s3_host_sun_colour_registers = registers.y >= 0 ? ivec2(registers.y, -1) : ivec2(registers.x - 1, registers.x);
         }
 #endif
-        vec4 result=s3_frame.park_flags.x!=0u?s3_native_character_program(s3_native_character_skatepark(s3_native_word(m3.w,7)),m3.w,inputs)
-                                             :s3_native_character(m3.w,inputs);
+        // One call for both: a call on each side of the ?: put every program in the shader twice.
+        const uint character_program=s3_native_word(m3.w,7);
+        vec4 result=s3_native_character_program(s3_frame.park_flags.x!=0u?s3_native_character_skatepark(character_program):character_program,m3.w,inputs);
         if(s3_host_tattoo_colours!=0u){ // ==== tattoos ==== the player's pictures among the others: their colours, as for the zone's own below
             const vec4 ink=textureGrad(sampler2D(textures[nonuniformEXT(s3_host_tattoo_colours)],samplers[0]),native_uv2,s3_host_tattoo_dx,s3_host_tattoo_dy);
             const float ink_peak=max(ink.r,max(ink.g,ink.b));

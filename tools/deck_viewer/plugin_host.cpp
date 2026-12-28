@@ -12,6 +12,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <iterator>
 #include <sstream>
@@ -69,16 +70,47 @@ int sweep(void*, const float a[3], const float b[3], float radius, S3PluginHit* 
 
 } // namespace
 
+S3PluginSkater& skater() { static S3PluginSkater s{}; return s; }
+
 struct Plugin::Impl {
     HMODULE module = nullptr;
     const S3PluginApi* api = nullptr;
     void* instance = nullptr;
-    S3PluginHost host{};
+    S3PluginHostHud host{};
     std::string id, pack_dir, data_dir, test;
+    assets::HudDrawing drawing;
 
     static void log(void* context, const char* line) {
         const auto* self = static_cast<const Impl*>(context);
         std::cout << "PLUGIN " << (self ? self->id : std::string("?")) << ": " << (line ? line : "") << '\n';
+    }
+    static void read_skater(void*, S3PluginSkater* out, std::uint32_t size) {
+        if (!out) return;
+        S3PluginSkater now = skater();
+        if (!now.animation) now.animation = "";
+        std::memcpy(out, &now, std::min<std::size_t>(size, sizeof now));
+    }
+    static void draw(void* context, const S3PluginVertex* vertices, std::uint32_t vertex_count, const S3PluginText* texts,
+                     std::uint32_t text_count, const char* hud_element) {
+        auto* self = static_cast<Impl*>(context);
+        if (!self) return;
+        auto& d = self->drawing;
+        d = {};
+        // (a plugin's mistake must not reach the renderer: whole triangles, sane counts, finite numbers)
+        const auto finite = [](const float* v, int n) { return std::all_of(v, v + n, [](float f) { return std::isfinite(f); }); };
+        if (vertices && vertex_count <= 30000u)
+            for (std::uint32_t i = 0; i + 2 < vertex_count; i += 3) {
+                const auto* t = vertices + i;
+                if (!std::all_of(t, t + 3, [&](const S3PluginVertex& v) { return finite(&v.x, 2) && finite(v.colour, 4); })) continue;
+                for (int k = 0; k < 3; ++k) d.corners.push_back({t[k].x, t[k].y, {t[k].colour[0], t[k].colour[1], t[k].colour[2], t[k].colour[3]}});
+            }
+        if (texts)
+            for (std::uint32_t i = 0; i < std::min(text_count, 64u); ++i) {
+                const auto& t = texts[i];
+                if (!t.text || !finite(&t.x, 3) || !finite(t.colour, 4) || t.size <= 0.f) continue;
+                d.texts.push_back({t.x, t.y, t.size, {t.colour[0], t.colour[1], t.colour[2], t.colour[3]}, std::string(t.text, strnlen(t.text, 256))});
+            }
+        if (hud_element) d.element = hud_element;
     }
 };
 
@@ -92,10 +124,13 @@ void Plugin::set_setting(const std::string& key, int index) {
 }
 S3PluginOutput Plugin::frame(const S3PluginFrame& in) {
     S3PluginOutput out{};
+    impl_->drawing = {};
     if (impl_->api && impl_->instance && impl_->api->frame) impl_->api->frame(impl_->instance, &in, &out);
     out.hud[sizeof out.hud - 1] = 0;
     return out;
 }
+
+const assets::HudDrawing& Plugin::drawing() const { return impl_->drawing; }
 
 std::vector<std::filesystem::path> roots(const std::vector<std::filesystem::path>& given, const std::filesystem::path& exe_dir) {
     if (!given.empty()) return given;
@@ -142,15 +177,18 @@ std::unique_ptr<Plugin> open(const std::filesystem::path& folder, const std::fil
         if (_dupenv_s(&e, &n, "SKATE3_PLUGIN_TEST") == 0 && e) impl->test = e;
         std::free(e);
     }
-    impl->host.abi_version = S3PLUGIN_ABI_VERSION;
-    impl->host.size = sizeof(S3PluginHost);
-    impl->host.context = impl.get();
-    impl->host.log = &Plugin::Impl::log;
-    impl->host.sweep = &sweep;
-    impl->host.pack_dir = impl->pack_dir.c_str();
-    impl->host.data_dir = impl->data_dir.c_str();
-    impl->host.test = impl->test.c_str();
-    impl->instance = impl->api->create(&impl->host);
+    auto& host = impl->host.host;
+    host.abi_version = S3PLUGIN_ABI_VERSION;
+    host.size = sizeof(S3PluginHostHud);
+    host.context = impl.get();
+    host.log = &Plugin::Impl::log;
+    host.sweep = &sweep;
+    host.pack_dir = impl->pack_dir.c_str();
+    host.data_dir = impl->data_dir.c_str();
+    host.test = impl->test.c_str();
+    impl->host.skater = &Plugin::Impl::read_skater;
+    impl->host.draw = &Plugin::Impl::draw;
+    impl->instance = impl->api->create(&host);
     if (!impl->instance) {
         FreeLibrary(impl->module);
         impl->module = nullptr;
@@ -178,6 +216,7 @@ std::unique_ptr<Plugin> open(const std::filesystem::path& folder, const std::fil
     plugin->author = info.string("author", "Unknown");
     plugin->description = info.string("description");
     plugin->default_on = info.boolean("default_on", false);
+    plugin->on_screen_help = info.boolean("on_screen_help", false);
     plugin->folder = folder;
     plugin->settings = std::move(settings);
     return plugin;

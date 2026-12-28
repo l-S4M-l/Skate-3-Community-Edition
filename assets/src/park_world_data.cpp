@@ -604,6 +604,31 @@ MissionSpatialIndex load_mission_spatial_index(const std::filesystem::path& cont
     return out;
 }
 
+void add_global_locators(MissionSpatialIndex& index, const std::filesystem::path& content_dir, const std::vector<std::filesystem::path>& dlc_bigs) {
+    const auto add = [&](const std::string& source, std::span<const std::uint8_t> arena) {
+        try {
+            for (auto& l : parse_arena_locations(arena)) index.locations.try_emplace(l.name, std::move(l));
+        } catch (const std::exception& x) {
+            index.warnings.push_back(source + ": " + x.what());
+        }
+    };
+    std::error_code ec;
+    for (auto it = io::recursive_directory_iterator(content_dir / "global_locators", ec); !ec && it != io::recursive_directory_iterator(); it.increment(ec)) {
+        if (!it->is_regular_file() || lower(it->path().extension().string()) != ".rx2") continue;
+        io::ifstream in(it->path(), std::ios::binary);
+        add(it->path().filename().string(), io::read_rest(in));
+    }
+    for (const auto& archive : dlc_bigs) {
+        try {
+            const BigArchive big(archive);
+            for (const auto& e : big.entries())
+                if (const auto path = lower(e.path); path.starts_with("data/content/global_locators/") && path.ends_with(".rx2")) add(e.path, big.read(e));
+        } catch (const std::exception& x) {
+            index.warnings.push_back(archive.string() + ": " + x.what());
+        }
+    }
+}
+
 std::vector<ParkLocation> load_group_locations(const std::filesystem::path& content_dir, std::string_view group) {
     std::vector<ParkLocation> out;
     try {

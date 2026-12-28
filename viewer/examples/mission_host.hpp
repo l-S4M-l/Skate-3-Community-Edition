@@ -835,8 +835,9 @@ public:
         // ==== challenge proposals ==== the session takes challenge proposals now (online_play.hpp Session::propose_offered: its
         // server has them and its challenge is not on): the places' Propose
         bool propose=false;
+        std::string team_here; // ==== team mode ==== the map's own team lobby (online_play.hpp team_lobby): the Freeskate tab's Join Team Lobby Here
         // Versus: Unranked rows, in TU3's order; net_type: Sk8::Net::ChallengeType (Spot Battle 0, 1-Up 4, S.K.A.T.E. 5, Death Race 6,
-        // Hall of Meat 7), how the other worlds' places find their type
+        // Hall of Meat 7), how the other worlds' places find their type (the games only teams play have numbers of their own: online_teams.hpp list_type)
         struct Type{std::string id,label,helper;std::vector<std::string> challenges;int net_type=-1;};
         std::vector<Type> types;
         std::vector<std::string> session_spots; // the retail Spot Battles that are Session Spots (CumulativeScoring): their own heading
@@ -916,7 +917,9 @@ public:
         const auto at=std::find(games.begin(),games.end(),online_game_filter);
         online_game_filter=games.size()<2?0:at==games.end()||std::next(at)==games.end()?games.front():*std::next(at);
     }
-    void populate_online_map(assets::ChallengeMapModel& model,const OnlineMap& online)const{
+    // ==== team mode ==== `team`: TU3's Team tab, before the others: its games' own types / session_spots / custom / skate1 / packs ("<game>~team",
+    // type ids "<type>~team"), listed as the Versus tab's (research/ONLINE.md "Team mode"); without types there is no such tab.
+    void populate_online_map(assets::ChallengeMapModel& model,const OnlineMap& online,const OnlineMap& team={})const{
         const auto text=[](const std::string& value){
             const int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,value.data(),static_cast<int>(value.size()),nullptr,0);
             std::wstring out(static_cast<std::size_t>(n),L'\0');
@@ -1007,6 +1010,7 @@ public:
                 if(!online.in_session||filtering){
                     listing.items.push_back(header("ID_MAP_COMMAND_FREESKATE_OPTIONS"));
                     if(!online.in_session)listing.items.push_back(command("solo","ID_MAP_COMMAND_SOLO_FREESKATE_HERE","ID_MAPCOMMAND_HELPER_FREESKATE_SOLO"));
+                    if(!online.in_session&&!online.team_here.empty())listing.items.push_back(command("free:"+online.team_here,"ID_MAP_COMMAND_TEAM_FREESKATE_HERE","ID_MAPCOMMAND_HELPER_FREESKATE_TEAM"));
                     if(filtering)listing.items.push_back(filter_row());
                 }
                 listing.items.push_back(header("ID_MAP_COMMAND_FREESKATE_LOCATIONS"));
@@ -1142,15 +1146,20 @@ public:
                 first_row(listing);
                 model.super_categories.push_back(u"ID_FREESKATEOPTION_START");model.listings.push_back(std::move(listing));
             }
-            { // ---- Versus ----
+            // ---- Versus, Team ---- `games`: the tab's own lists; `suffix`: what its games' names end in ("~team", online_teams.hpp)
+            const auto challenges_tab=[&](const OnlineMap& games,const std::string& suffix){
+                const bool teams=!suffix.empty(); // ==== team mode ====
                 assets::ChallengeMapModel::Listing listing;
-                listing.items.push_back(header("ID_MAP_COMMAND_UNRANKED_VERSUS"));
-                if(!online.in_session)listing.items.push_back(command("quick","ID_MAP_COMMAND_QUICKMATCH","ID_MAPCOMMAND_HELPER_VERSUS_ALL_QUICK"));
+                if(teams&&!online.in_session){
+                    listing.items.push_back(header("ID_MAP_HEADER_TEAM_OPTIONS"));
+                    listing.items.push_back(command("quick:lobby"+suffix,"ID_MAP_COMMAND_JOIN_TEAM_FREESKATE","ID_MAPCOMMAND_HELPER_FREESKATE_JOIN"));}
+                listing.items.push_back(header(teams?"ID_MAP_COMMAND_UNRANKEDTEAM":"ID_MAP_COMMAND_UNRANKED_VERSUS"));
+                if(!online.in_session)listing.items.push_back(command(teams?"quick:"+suffix:"quick","ID_MAP_COMMAND_QUICKMATCH",teams?"ID_MAPCOMMAND_HELPER_TEAM_ALL_QUICK":"ID_MAPCOMMAND_HELPER_VERSUS_ALL_QUICK"));
                 // a type's own headings: TU3's map_category of its challenges (db.big; Session Spots = the Spot Battles scored
                 // cumulatively, as the retail list and the career map split them)
                 const auto heading=[](std::string_view id)->std::string{
-                    return id=="spot"?"ID_PATH_NAME_SPOT_BATTLE":id=="hom"?"ID_PATH_NAME_HOM":id=="race"?"ID_PATH_NAME_RACE":
-                           id=="skate"?"ID_MAP_FILTER_CHALLENGETYPES_SKATE":id=="1up"?"ID_MAP_FILTER_CHALLENGETYPES_1UP":std::string();};
+                    return id=="spot"?"ID_PATH_NAME_SPOT_BATTLE":id=="hom"?"ID_PATH_NAME_HOM":id=="race"?"ID_PATH_NAME_RACE":id=="street"?"ID_PATH_NAME_STREET":id=="vert"?"ID_PATH_NAME_VERT":
+                           id=="domination"?"ID_MAP_FILTER_CHALLENGETYPES_DOMINATION":id=="skate"?"ID_MAP_FILTER_CHALLENGETYPES_SKATE":id=="1up"?"ID_MAP_FILTER_CHALLENGETYPES_1UP":std::string();};
                 const auto part=[&](Item& category,const std::string& title,std::vector<Item> rows){ // a heading and its rows, sorted by title
                     if(rows.empty())return;
                     std::stable_sort(rows.begin(),rows.end(),[&](const Item& a,const Item& b){return by_title(a.text,b.text);});
@@ -1158,27 +1167,28 @@ public:
                     category.listed+=static_cast<int>(rows.size());
                     for(auto& row:rows)category.children.push_back(std::move(row));
                 };
-                for(const auto& type:online.types){
+                for(const auto& type:games.types){
+                    const std::string kind_id=type.id.substr(0,type.id.size()-suffix.size()); // "spot"
                     Item category;category.text=text(type.label);category.helper=text(type.helper);category.listed=0;
                     // ==== Select Random ==== the type's places in every game (the popup's choices: online_random_places_), and its
                     // row after Quick Match: out of a session, or the session's host's (Move to Challenge; the others do not move it)
                     auto& random_places=online_random_places_[type.id];random_places.clear();
-                    {const bool spot=type.id=="spot";
+                    {const bool spot=kind_id=="spot";
                      const auto kind=[spot](bool session){return std::string(!spot?"":session?"Session Spots":"Spot Battles");};
                      for(const auto& name:type.challenges)if(const auto* m=catalog_.find(name.substr(0,name.find('~')))){
                          std::string title=m->title.empty()?name:m->title; // as the row titles it (Rock Blocks' two rows below)
-                         if(name.find('~')!=std::string::npos)title+=" (Manual)";
-                         else if(std::find(type.challenges.begin(),type.challenges.end(),name+"~manual")!=type.challenges.end())title+=" (Revert)";
-                         random_places.push_back({name,kind(std::find(online.session_spots.begin(),online.session_spots.end(),name)!=online.session_spots.end()),"Skate 3",title});}
+                         if(name.find("~manual")!=std::string::npos)title+=" (Manual)";
+                         else if(std::find(type.challenges.begin(),type.challenges.end(),name.substr(0,name.find('~'))+"~manual"+suffix)!=type.challenges.end())title+=" (Revert)";
+                         random_places.push_back({name,kind(std::find(games.session_spots.begin(),games.session_spots.end(),name)!=games.session_spots.end()),"Skate 3",title});}
                      // (==== skate 2 session spots ==== Skate 2's spot games are Session Spots, as the list heads them)
-                     if(online.skate2_available)for(const auto& p:online.skate2)if(p.net_type==type.net_type&&p.net_type!=8)random_places.push_back({p.name,kind(true),"Skate 2",p.title});
-                     for(const auto& p:online.skate1)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(false),"Skate 1",p.title});
-                     for(const auto& p:online.custom)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),"Custom Maps",p.title.empty()?p.name:p.title});
-                     for(const auto& p:online.packs)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),pack_filter(p.group)==7?"Skate It":"Challenge Packs",p.title.empty()?p.name:p.title});}
+                     if(games.skate2_available)for(const auto& p:games.skate2)if(p.net_type==type.net_type&&p.net_type!=8)random_places.push_back({p.name,kind(true),"Skate 2",p.title});
+                     for(const auto& p:games.skate1)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(false),"Skate 1",p.title});
+                     for(const auto& p:games.custom)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),"Custom Maps",p.title.empty()?p.name:p.title});
+                     for(const auto& p:games.packs)if(p.net_type==type.net_type)random_places.push_back({p.name,kind(p.session),pack_filter(p.group)==7?"Skate It":"Challenge Packs",p.title.empty()?p.name:p.title});}
                     const bool random_row=!random_places.empty()&&(!online.in_session||online.host||online.propose); // ==== challenge proposals ==== (a member's: Propose)
                     if(!online.in_session||random_row||filtering){
-                        category.children.push_back(header("ID_MAP_HEADER_VERSUS_OPTIONS"));
-                        if(!online.in_session)category.children.push_back(command("quick:"+type.id,"ID_MAP_COMMAND_QUICKMATCH","ID_MAPCOMMAND_HELPER_VERSUS_TYPE_QUICK"));
+                        category.children.push_back(header(teams?"ID_MAP_HEADER_TEAM_OPTIONS":"ID_MAP_HEADER_VERSUS_OPTIONS"));
+                        if(!online.in_session)category.children.push_back(command("quick:"+type.id,"ID_MAP_COMMAND_QUICKMATCH",teams?"ID_MAPCOMMAND_HELPER_TEAM_TYPE_QUICK":"ID_MAPCOMMAND_HELPER_VERSUS_TYPE_QUICK"));
                         if(random_row)category.children.push_back(command("random:"+type.id,"Select Random","A random challenge of this type, from the kinds and games you choose."));
                         if(filtering)category.children.push_back(filter_row()); // ==== game filter ====
                     }
@@ -1192,25 +1202,25 @@ public:
                         const auto* m=catalog_.find(base);
                         if(!m)continue;
                         std::string title=m->title.empty()?name:m->title;
-                        if(base!=name)title+=" (Manual)";
-                        else if(std::find(type.challenges.begin(),type.challenges.end(),name+"~manual")!=type.challenges.end())title+=" (Revert)";
+                        if(name.find("~manual")!=std::string::npos)title+=" (Manual)";
+                        else if(std::find(type.challenges.begin(),type.challenges.end(),name.substr(0,name.find('~'))+"~manual"+suffix)!=type.challenges.end())title+=" (Revert)";
                         Item row;row.mission_id="online:"+name;row.text=text(title);row.description=text(m->description);
                         if(m->start)row.map_offset=map_offset(m->district,(*m->start)[12],(*m->start)[14]);
                         place(row);
-                        const bool session=std::find(online.session_spots.begin(),online.session_spots.end(),name)!=online.session_spots.end();
-                        const bool shared=std::find(online.shared_spots.begin(),online.shared_spots.end(),name)!=online.shared_spots.end();
+                        const bool session=std::find(games.session_spots.begin(),games.session_spots.end(),name)!=games.session_spots.end();
+                        const bool shared=std::find(games.shared_spots.begin(),games.shared_spots.end(),name)!=games.shared_spots.end();
                         (shared?shared_rows:session?session_rows:rows).push_back(std::move(row));
                     }
                     places_all+=rows.size()+session_rows.size()+shared_rows.size();
                     if(shown(3)){
-                        part(category,heading(type.id),std::move(rows));
+                        part(category,heading(kind_id),std::move(rows));
                         part(category,"ID_PATH_NAME_SESSION_SPOT_BATTLE",std::move(session_rows));
                         part(category,"Hall of Meat Spots: Shared with Skate 2 PC",std::move(shared_rows));
                     }
                     { // ==== skate 2 world ==== New San Van: Skate 2's own challenges of this type
                         std::vector<Item> skate2_rows;
                         std::vector<std::pair<std::string,std::vector<Item>>> dlc_parts; // ==== skate 2 dlc ==== (the world's title, its rows)
-                        if(online.skate2_available)for(const auto& p:online.skate2){
+                        if(games.skate2_available)for(const auto& p:games.skate2){
                             if(p.net_type!=type.net_type||p.net_type==8)continue;
                             Item row;row.mission_id="online:"+p.name;row.text=text(p.title);
                             if(!p.world.empty()){
@@ -1225,14 +1235,14 @@ public:
                         places_all+=skate2_rows.size();
                         // ==== skate 2 session spots ==== (user 2026-12-12: "make it so all skate 2 challenges show up as session spots as they
                         // are what skate 3 would call session spots") the Spot Battle list's Skate 2 games under "<world> Session Spots"
-                        const std::string s2_heading=type.id=="spot"?" Session Spots":"";
+                        const std::string s2_heading=kind_id=="spot"?" Session Spots":"";
                         if(shown(2))part(category,std::string(kNewSanVan)+s2_heading,std::move(skate2_rows));
                         std::stable_sort(dlc_parts.begin(),dlc_parts.end(),[&](const auto& a,const auto& b){return by_title(text(a.first),text(b.first));});
                         if(shown(2))for(auto& [dlc_title,dlc_rows]:dlc_parts)part(category,dlc_title+s2_heading,std::move(dlc_rows));
                     }
                     { // ==== Skate 1 Spot Battles ==== San Van: Skate 1's own Spot Battles and S.K.A.T.E. games
                         std::vector<Item> skate1_rows;
-                        for(const auto& p:online.skate1){
+                        for(const auto& p:games.skate1){
                             if(p.net_type!=type.net_type)continue;
                             Item row;row.mission_id="online:"+p.name;row.text=text(p.title);
                             row.description=text("San Van (Skate 1). Skate 1's own challenge at this spot: only Community Edition players with Skate 1 can join.");
@@ -1245,7 +1255,7 @@ public:
                       // seperate tab for custom maps just put whatever challenge in its catagory"): a heading a map (its own title, not its
                       // file name), its Session Spots under "<map> Session Spots", after San Van
                         std::vector<const OnlineMap::CustomPlace*> places;
-                        for(const auto& p:online.custom)if(p.net_type==type.net_type)places.push_back(&p);
+                        for(const auto& p:games.custom)if(p.net_type==type.net_type)places.push_back(&p);
                         const auto map_title=[](const OnlineMap::CustomPlace& p){return p.map_title.empty()?p.map:p.map_title;};
                         std::stable_sort(places.begin(),places.end(),[&](const auto* a,const auto* b){return by_title(text(map_title(*a)),text(map_title(*b)));});
                         places_all+=places.size();
@@ -1267,7 +1277,7 @@ public:
                       // packs' order), the Game filter by their world, after the custom maps (as the Party Play map lists them)
                         struct Group{std::string title;std::vector<Item> battles,sessions;};
                         std::vector<Group> groups;
-                        for(const auto& p:online.packs){
+                        for(const auto& p:games.packs){
                             if(p.net_type!=type.net_type)continue;
                             ++places_all;
                             if(!shown(p.game)&&filter!=pack_filter(p.group))continue;
@@ -1290,8 +1300,13 @@ public:
                     listing.items.push_back(std::move(category));
                 }
                 first_row(listing);
-                model.super_categories.push_back(u"ID_MAP_FILTER_VERSUS");model.listings.push_back(std::move(listing));
-            }
+                return listing;
+            };
+            model.super_categories.push_back(u"ID_MAP_FILTER_VERSUS");model.listings.push_back(challenges_tab(online,""));
+            if(!team.types.empty()){ // ==== team mode ==== TU3's first tab; the map opens on Freeskate as before
+                model.super_categories.insert(model.super_categories.begin(),u"ID_MAP_FILTER_ONLINE_TEAM");
+                model.listings.insert(model.listings.begin(),challenges_tab(team,"~team"));
+                model.super_category=1;}
             if(!online.in_session){ // ---- Sessions: the server's games ----
                 assets::ChallengeMapModel::Listing listing;
                 listing.items.push_back(header("Online Sessions ("+std::to_string(online.sessions.size())+")"));
@@ -1318,7 +1333,8 @@ public:
             }
             // (no Custom Maps tab since 2026-12-09: a custom map's boxes are in their type's list, its free skate under Freeskate Locations)
         }
-        model.items=model.listings[0].items;model.selected=model.listings[0].selected;model.sub_listing=false;model.teleport_request.clear();model.signup_request=false;model.option_request=0;model.stuff_title.clear();
+        const auto& opened=model.listings[static_cast<std::size_t>(model.super_category)];
+        model.items=opened.items;model.selected=opened.selected;model.sub_listing=false;model.teleport_request.clear();model.signup_request=false;model.option_request=0;model.stuff_title.clear();
     }
 
     // ==== Party Play setup ==== a Party Play row's details on its map (PauseMenuHost::fill_party_map, the Versus layout): the

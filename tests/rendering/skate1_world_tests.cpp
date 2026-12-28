@@ -213,6 +213,10 @@ unsigned run_skate1_world_tests() {
         check(stats.cells == 3 && stats.slots == 8 && stats.far_cells == 1 && stats.far_models_skipped == 1 && stats.far_textures_skipped == 1 && stats.unique_assets == 5,
               "the far copy is counted");
         check(visited(root / "levels", true, stats).size() == 7 && stats.far_models_skipped == 0, "far_detail reads every asset");
+        std::vector<std::uint64_t> simulation;
+        visit_skate1_world(root / "levels", [&](const AtocRecord& record, std::span<const std::uint8_t>) { simulation.push_back(record.asset_id); }, true, nullptr, "BAM",
+                           [](const AtocRecord& record) { return record.asset_type == kAtocSimulation; });
+        check(simulation == std::vector<std::uint64_t>{kNearSim, kFarSim}, "only the wanted assets are read");
         write_bam(root / "no-table", false);
         check(visited(root / "no-table", false, stats).size() == 7 && stats.far_cells == 0, "without BAM.xss every cell is read");
         write_bam(root / "two-near", true, 0);

@@ -50,6 +50,8 @@ launcher, a Replay Editor with video export, and a long list of quality-of-life 
 - Sign in from the pause menu or Options and skate with others on the Skate 2 PC port community servers.
 - Public and private free skates, whole-map "All of" free skates, Skate School and Skate 1 San Van free skates.
 - 1-Up, S.K.A.T.E., Spot Battle and Hall of Meat, shared with Skate 2 PC port players when you have Skate 2 set up.
+- **Team games** between CE players, the red team against the blue: Spot Battle, Hall of Meat, Deathrace, 1-Up, Domination, Street and
+  Tranny Contests.
 - Lobby codes: the host gets a 6-digit code and friends use **Join By Code**.
 - Custom maps, custom challenges, custom pictures and custom items work between CE players. The **Player List** switches
   other players' custom textures off, for everyone or for one player.

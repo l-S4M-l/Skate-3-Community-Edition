@@ -75,18 +75,21 @@ ChallengeValue scalar(const sa::AttribDatabase& db, const std::string& type, std
 // ==== Death Race ==== TU3 stores a race's heats, legs, branches, groups, gates and music paces as RefSpecs to records, and its
 // binding indexes the referenced record by its class's fields (challenge/src/lua_values.cpp type_rules, accessor 0x8283A748;
 // ref_index: push_field by schema). RaceHeats[] -> Legs[] -> Gates[] / Branches[] -> ... is a few records deep.
+// ==== team mode ==== A contest's rounds (ContestRounds[]) are such records too.
 constexpr int kRaceRecordDepth = 6;
 bool race_record_type(std::string_view t) {
     for (const char* n : {"Sk8::Challenge::tRaceHeatDefinition", "Sk8::Challenge::tRaceLegDefinition", "Sk8::Challenge::tRaceBranchDefinition",
-                          "Sk8::Challenge::tRaceGroupDefinition", "Sk8::Challenge::tRaceGateDefinition", "Sk8::Challenge::tRaceMusicPaceDefinition"})
+                          "Sk8::Challenge::tRaceGroupDefinition", "Sk8::Challenge::tRaceGateDefinition", "Sk8::Challenge::tRaceMusicPaceDefinition",
+                          "Sk8::Challenge::tContestRoundDefinition"})
         if (t == n) return true;
     return false;
 }
-// The race's enums (accessor 0x82DA0CB8: the int32 value). Only these: the other graphs' enum fields stay as they were, so the games
+// The race's and the contests' enums (accessor 0x82DA0CB8: the int32 value). Only these: the other graphs' enum fields stay as they were, so the games
 // shared with the Skate 2 port (1-Up on Skate 3's graph) read what they read before.
 bool race_enum_type(std::string_view t) {
     return t == "Sk8::Challenge::eRaceType" || t == "Sk8::Challenge::eRaceGateAudio" || t == "Sk8::Challenge::eRaceMusicProgress" ||
-           t == "Sk8::Challenge::eSk8ChallengeIndicators"; // a gate's IndicatorType
+           t == "Sk8::Challenge::eSk8ChallengeIndicators" || // a gate's IndicatorType
+           t == "Sk8::Challenge::eContestType" || t == "Sk8::Challenge::eRunType"; // a contest round's ContestVariant and RunType
 }
 // A field no collection in the chain sets reads as its type's default (an empty array has Count 0): the accessor binds by schema.
 ChallengeValue default_value(const sa::AttribDatabase& db, const sa::AttribFieldDef& def, int depth) {
@@ -162,6 +165,8 @@ ChallengeValue scalar(const sa::AttribDatabase& db, const std::string& type, std
             o.set("Text12", ChallengeValue::string(heap_str(heap, be32(b, 12))));
             o.set("Text16", ChallengeValue::string(heap_str(heap, be32(b, 16))));
         }
+    } else if (t == "Sk8::Challenge::tRequiredChallengeHull") { // a missions.big group's name
+        o.set("Name", ChallengeValue::string(heap_str(heap, be32(b, 0))));
     } else if (t == "Sk8::Challenge::tVisualEditorData" && b.size() >= 28) {
         o.set("Locator", ChallengeValue::string(heap_str(heap, be32(b, 24)))); // TU3 AddVisualIndicator 0x82D4F7C4 reads +0x18
     } else if (t == "Sk8::tNISPlaybackDefinition" && b.size() >= 6) {
@@ -304,8 +309,11 @@ ChallengeGraphCode ChallengeDatabase::graph(const Challenge& ch) const {
 namespace {
 class AttribProvider final : public ChallengeDataProvider {
 public:
-    AttribProvider(const sa::AttribDatabase& db, std::vector<const sa::AttribCollection*> sources) : db_(db), sources_(std::move(sources)) {}
+    AttribProvider(const sa::AttribDatabase& db, std::vector<const sa::AttribCollection*> sources, int type) : db_(db), sources_(std::move(sources)), type_(type) {}
     std::optional<ChallengeValue> field(std::string_view name) const override {
+        // ==== team mode ==== contest_shared asks its challenge whether it is a Street (8) or a Tranny (15) contest; the other graphs'
+        // ChallengeType stays unread as it was (race_enum_type)
+        if ((type_ == 8 || type_ == 15) && name == "ChallengeType") return ChallengeValue::number(type_);
         const auto key = field_key(name);
         for (const auto* c : sources_)
             if (const auto* v = resolve(db_, *c, key)) return challenge_value_from_attrib(db_, *v);
@@ -322,6 +330,7 @@ public:
 private:
     const sa::AttribDatabase& db_;
     std::vector<const sa::AttribCollection*> sources_;
+    int type_ = -1;
 };
 } // namespace
 
@@ -335,7 +344,7 @@ std::shared_ptr<const ChallengeDataProvider> ChallengeDatabase::data(const Chall
         if (const auto* gd = db_->find_collection(kGlobalData, ch.key)) sources.push_back(gd);
         sources.push_back(c);
     }
-    return std::make_shared<AttribProvider>(*db_, std::move(sources));
+    return std::make_shared<AttribProvider>(*db_, std::move(sources), ch.type);
 }
 
 std::optional<ChallengeValue> ChallengeDatabase::set_field(const Challenge& ch, std::string_view field) const {

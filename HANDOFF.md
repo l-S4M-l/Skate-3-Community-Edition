@@ -153,6 +153,90 @@ SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (202
 - The option in the running game passes every point (hidden, own profile, local server and test names only): `research/PHYSICS_SET_OPTION.md` "Checked in the running game".
 - Open, on every set: CE gives the score no movable objects, so a jump over a bin earns nothing (Skate 2 and Skate 3 give points for it).
 - State: committed on `s12-option` with `skate1-2-physics` ced70d74 merged in ; merged into `skate1-2-physics`, not pushed.
+TEAM MODE: SKATE 3'S RED TEAM AGAINST BLUE TEAM (2026-12-28, MERGED into CE main (user: "After the test"), not pushed; branch `team-mode`, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-team-mode`, online session; user: "were missing all of skate 3s team mode, could you add that").
+- Online Challenge Map > Team, the first tab as in retail: Join Team Lobby, Quick Match, Spot Battle, Hall of Meat, Street Contests, Tranny Contests,
+  Deathrace, Domination, 1-Up (TU3 has no team S.K.A.T.E.). Pause > Switch Team in a team challenge's lobby. Team banners, standings and result screen are the
+  game's own. Domination and the two contests are new to CE online, as team games only. Skate 1, custom map and challenge pack games have team games too.
+- No server change: a team game is a challenge of its own (`<game>~team`, own key), so only builds that have it meet in it. A player's pick travels in two free
+  bits of the lobby frames and a note on the round's first facts. Contests and Domination go as a Death Race, the only server type that fits them.
+- All of it, with TU3's rules and what is a choice of ours (HOST): research/ONLINE.md "Team mode". Pause row: docs/rendering/PAUSE_MENU.md "Switch Team".
+  Code: tools/deck_viewer/online_teams.hpp (new), online_challenge.hpp, online_play.hpp, main.cpp, missions/src/challenge_natives.cpp, assets/src/{challenge_map,
+  crossbar_menu,end_challenge,hud_central,hud_leaderboard,hud_party}.cpp.
+- Left out: ranked matches, lasting teams with a name and records and lobby against lobby (the servers know no teams), Own the Lot (its activities are not ported),
+  the minimap's spots in Domination, the teams' intro and outro scenes. The Versus tab still has no contests and no Domination.
+- Checked: full build without a warning; ctest 303 of 305 (collar_fit and waist_fit skipped: no Skate 1 / 2 discs), new `online_team_games` and
+  `online_team_leaver`; all 116 team games of the disc played to their end headless with 2, 3, 5 and 8 players; two round hosts side by side on every contest and
+  Domination map; console players over a local server (no game window; session notes `team-netplay\`), 36 cases, compared on all games: teams, states, lines, spots,
+  tables and results, with Switch Team, leavers, latecomers, AFK, second rounds and a host who moves everybody from type to type; pictures of the Team tab, pause
+  lists, banners, standings and results drawn on the processor.
+- Found with them and fixed: a latecomer restarted a running team round; a race went on to its time limit when its last racer on the track left (`Race.IsInRace` was
+  missing, so in every online race before this too); a leaver whose score does not count read "(D_RACE_DNF)" in the result.
+- Seen in the real game (two hidden games on a local server, 2026-12-28; the same states on both sides in every run, no error): the Team tab with its seven kinds,
+  Join Team Lobby (none there: the question, No, again and Yes, then the other player joins it), a host who moves the lobby to a game on another map and then to the
+  next, Switch Team with its question, the two boxes, the banners with their logos, and one whole round each of team 1-Up, Spot Battle, Hall of Meat, a Street and a
+  Tranny contest (ramps and fences on the map, tricks that count on its spot only, the table between two rounds), Deathrace and Domination (arrows over the free
+  spots, a crown in the owner's colour over a taken one, "Red Team Jacked Your Spot!"), with the result screens. "Score" and "Points" touch in Domination's result:
+  the game's own movie puts them there. A tied Spot Battle or Hall of Meat says "Red Team Wins!" before the result screen's DRAW: the game's own script.
+- Found there and fixed: a team game's lobby left everybody where the map had put them, not at the game's place; Domination moved nobody to its start
+  (`dom_*_locator` is one of the world's own locators, `assets::add_global_locators`); the names over the heads take the team's colour (TU3 0x824FF8A8); both
+  questions list Yes first with Yes picked, and B does nothing (TU3's popups 0xB5 and 0x2E; they had No first).
+- Also found there and fixed, for Party Play and every online round: the challenge HUD had ONE message line, Skate 3 has three (plain, a lower one, a team's banner:
+  research/ONLINE.md "Message lines"). So "Round 1" took the first turn's banner away, a banner could stay up for a whole race, and in S.K.A.T.E. "Set the trick!"
+  took "You are the new leader" away. Messages such as "Round 1" and "Bailed!" now stand about 75 lines lower, where the game has them. A team race's Position box
+  follows the race (TU3 0x82560468); it read 1 all the time. On Skate 2's HUD (HUD Style) a celebration never showed: its movie has none, so that text, and a
+  banner's, stands in its plain message now. Still with one line: single-player challenges
+  (main.cpp, `challenge_bridge->take_central`) and skate 3 cpp's Party Play.
+- NOT checked: a round between real players over the internet; the three message lines in the running game in S.K.A.T.E. and Party Play (seen on the movie alone,
+  tests/rendering/hud_colour_check.cpp).
+
+SKATE 1'S HD TEXTURE PACK FINISHED (2026-12-28, MERGED into CE main, not pushed; branch `hd-textures-skate12`, worktree `.CLAUDE WORKSPACES\skate3-ce-hd-textures`; user: "start, im
+  heading out again", "Merge it").
+- `Skate1HD textures.sce`, 4.9 GB, in Distributable mods: the city (1,127 pictures, 968 MB) and the clothes (2,962 pictures, 3,937 MB). Opened by your
+  own Skate 1 files alone. It needs a build from CE main b84804f2 or later, as Skate 2's does. No game code changed for it.
+- Checked: all 2,974 clothes against the game's own, the 119 oddest by eye, 12 left out (whitish grain on folds, made-up glints and wrinkles on skin; in
+  `SOFT` of tools/hd_textures/upscale.py); the .sce installed, on and off through the launcher's own code; upscale.py self-check. Skate 2's clothes were
+  seen on a skater in the game (one outfit in San Vanelona, hidden run): right, +0.4 GB of video memory, +0.1 ms a frame.
+- NOT checked: Skate 1's finished clothes on a skater in the game (only a green test pack was), by hand, online, a card with little memory.
+- Merged: the 12 left out ids and the docs, no game code, so nothing was rebuilt. The .sce does not need them.
+
+DAYTRYAN'S PULL REQUESTS 9 TO 20: FASTER STARTS AND LOADS, SMALLER SHADERS, FIVE FIXES (2026-12-28, branch `daytryan-prs-dec28` on CE main 61bc01ee,
+  worktree `.CLAUDE WORKSPACES\skate3-ce-pb-rounds`, session "bug shi"; user: "look at daytryan PRs and check all the code hes doing then merge if it
+  looks good, dont half ass it check it all yk").
+- Each one merged with its own commits (--no-ff). All read in full; nothing in them changed but one name in 11's own test (it hid another: an error here).
+- Fixes: 9 the player list no longer stays on screen after leaving an online free skate in which Edit Skater was opened. 10 the LB menu's B row says
+  Spectate Player online while somebody can be watched. 11 Skate 1's HUD no longer plays a replay's tricks on after the editor. 12 On Screen Help leaves
+  the screen with the rest of the HUD (new ctest `help_overlay`). 13 the launcher's own refresh keeps what is being typed and the place in the Mods list.
+- Speed: 14 the DLC and Skate 2 mission archives are read once (shorter freeze at the start of online rounds and on Skate 2 map loads). 15 the skater part
+  list. 16 Skate 1's map on several threads. 17 first start and start after an update: hardly any wait for the stand-in shaders. 18 Edit Skater compiles no
+  character shader again. 19, 20 smaller character and world shaders (Performance Mode's programs only in its own sets).
+- 17's price: a PC that needs more than 45 s of compiling at a first start plays meanwhile without lamp light, custom sky, fog and live sun light, but gets
+  in sooner.
+- Checked: full build without a warning; ctest 303 of 303 with SKATE1_DATA and SKATE2_DATA set, none skipped; launcher tests 355 passed.
+  Old and new readers give the same bytes: the missions of Skate 2 (8.7 s to 0.9 s) and Skate 3, the part lists of both (2 s to 0.03 s), nine DLC packs,
+  Skate 1's 61 battles and its whole map (4.6 s to 2.0 s, with 1 to 16 threads). The 28 character programs of 19 have the same text.
+  Hidden runs of the old and the new game side by side, 26 stills on five maps, a custom map and Edit Skater, with and without the graphics overhaul,
+  weather and Performance Mode, the stand-in shaders held on for two of them: the same pictures (23 without one changed pixel, one with 30 off by 2 levels
+  at most, Edit Skater's two as near as two runs of one game). Every scene ended 1 to 8 s sooner.
+  A lobby of two on this PC: Spectate Player in the LB menu where the old game has a grey Object Dropper, the list gone after Quit Session (9 itself by its
+  own test only). Six demos re-run bit for bit.
+- NOT checked: an AMD or Intel graphics card, a slow PC's first start (17), a real controller.
+- State: MERGED into CE main as 4045b99a (user: "merge if it looks good"), not pushed. GitHub shows the twelve as merged once main is pushed.
+
+LEADERBOARDS: EASY, NORMAL AND HARDCORE BOARDS (2026-12-27, MERGED into CE main (user: "Merge it"), not pushed; branch `records-difficulty`, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-tournament`, online session; user: "Add them", when asked whether the game should get the site's new boards).
+- SKATE.RECORDS has Skate 3's physics as three since today: `skate-3` (Easy, every score so far), `skate-3-normal` and `skate-3-hardcore`.
+  X on the page goes through all three by the site's names, also while one has no score yet, and a Skate 1 or 2 spot has all its boards
+  on each (`RecordsPage::kSkate3`, `relist`, `categories` in viewer/examples/records_page.hpp; docs/rendering/PAUSE_MENU.md).
+- V.0.5.3 and older show such scores too, but as "Skate 3-hardcore Physics", in no fixed order, and a Skate 1 / 2 spot's Overall only.
+- The site picks a demo's board from its `physics` line (the difficulty at the start of the recording; one switched midway makes the demo
+  unverifiable). Tell the comp website session before that line changes.
+- Checked: the page's boards are the site's on all 20 pairs of game and physics; ctest `records_page_units`; pictures of the real menu drawn on
+  the processor, 16:9 and 4:3, with made-up Normal and Hardcore scores. Full build without a warning,
+  ctest 300 of 302 (collar_fit and waist_fit skipped: no Skate 1 / 2 discs).
+- Seen in the running game after the merge (2026-12-28, hidden, 0 validation messages; the same made-up scores): X by the pad and the menu, a 1-Up,
+  a Skate 2 spot's Classic on Hardcore, no X on the Skate 1 tab. NOT checked: a real Normal or Hardcore score (the site has none yet).
+
 AFK IN ONLINE LOBBIES, BY HAND OR AFTER 10 MINUTES (2026-12-27, MERGED into CE main (user: "Merge it"), not pushed; branch `online-afk`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-tournament`, online session; user: "add a way to set yourself to afk so when you set it you never join the challenge, and if you
   sit still for like 10 mins it marks you as afk and leaves the challenge only").
@@ -211,7 +295,7 @@ HD TEXTURE PACKS FOR SKATE 1 AND SKATE 2, SKATE 2'S FINISHED (2026-12-27, MERGED
 - Code (60c4b98c): Skate 1's sky goes through the packs; another game's clothes are found by the picture the game makes of them
   (`hd::best_picture`, cas_originals.cpp); the builder reads both disc images and makes those pictures with the game's own code (`worn`).
 - Skate 2: `Skate2HD textures.sce`, 4.1 GB (2,203 city pictures, 1,899 clothes, 2,019 MB of it), in Distributable mods. It needs a build from this main.
-- Skate 1: city done (1,127 pictures, 968 MB), clothes 596 of 2,974. The rest is about 2 to 3 hours on the graphics card, only on the user's word.
+- Skate 1: city done (1,127 pictures, 968 MB), the clothes the day after (entry above).
 - Checked: full build with main 6b7b28c3, ctest 295 of 295 (collar_fit and waist_fit ran), launcher tests 345 of 345; every Skate 2 picture against its original, the oddest by eye, 14 left out;
   New San Van, San Van and all five DLC worlds in hidden runs (1 to 2 % of the frame rate, 0.3 / 0.9 GB more video memory); the Skate 2 .sce
   through the launcher's own code. How it is made, numbers: research/modding/HD_TEXTURES.md "Skate 1 and Skate 2".

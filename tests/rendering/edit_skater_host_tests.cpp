@@ -68,7 +68,9 @@ int main() try {
         check(true, std::to_string(before.size()) + " frames drawn the same");
         carried->create_skater()->finish_now();
         check(carried->take_cas_exit() && carried->can_reuse_for(o), "Finish: the host goes back to the world");
+        carried->hud_leaderboard_screen()->show(true); // an online game's player list, up as the scene is left
         carried->prepare_mode("Career");
+        check(!carried->hud_leaderboard_screen()->showing(), "the player list does not stay up on the carried host");
     }
     std::filesystem::remove_all(tmp);
     return 0;

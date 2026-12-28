@@ -29,7 +29,9 @@
 #include "party_play_host.hpp"
 #include "online_facts_frame.hpp"
 #include "online_one_up_carry.hpp" // ==== online 0.3.7 1-Up join ====
+#include "online_teams.hpp" // ==== team mode ====
 #include "online_trigger_overlap.hpp"
+#include "skate3/missions/runtime.hpp" // ==== team mode ==== Domination's spots
 #include "skate3/missions/skate2_challenge.hpp"
 #include "skate3/online/facts.hpp"
 #include "skate3/online/protocol.hpp"
@@ -39,6 +41,7 @@
 #include <cstdlib>
 #include <deque>
 #include <limits>
+#include <regex>
 #include <set>
 
 namespace online_challenge {
@@ -235,8 +238,8 @@ public:
     // Photo, BestTrick, MegaRamp, CreateASpot, which are not played online), on for the rest. A TU3 graph (0x82761548 outside a
     // contest) reads the challenge's own setting (key 0xCB837EEF50958FBB): false in the 1-Ups' data (the Rust port's reading
     // of it), and the user's retail capture of a Session Spot Spot Battle shows no multiplier through an 11 trick sequence.
-    // HOST: the setting itself is not read; Spot Battle (53) and 1-Up (32) are off, every other type on.
-    bool multiplier_active() const { return challenge_.type != 53 && challenge_.type != 9 && challenge_.type != 32; } // ==== skate 2 world ==== 9: Skate 2's own Own the Spot
+    // HOST: the setting itself is not read; Spot Battle (53), 1-Up (32) and Domination (51, false in its data too) are off, every other type on.
+    bool multiplier_active() const { return challenge_.type != 53 && challenge_.type != 9 && challenge_.type != 32 && challenge_.type != 51; } // ==== skate 2 world ==== 9: Skate 2's own Own the Spot
     // ==== online ==== The wipeout cap of an online round: the Rust port's TURN_BAIL_LIMIT 5.0 s for S.K.A.T.E. (4) and
     // SPOT_BATTLE_BAIL_LIMIT 4.0 s for Spot Battle (53 Skate 3's, 9 Skate 2's own Own the Spot), none for the other types
     // (Hall of Meat, 1-Up). That port sets it by the game's type whichever graph runs the round (online_challenge.rs:
@@ -266,6 +269,7 @@ public:
             }
             challenge_ = *found;
             index_ = sa::load_mission_spatial_index(content_dir, dlc_bigs);
+            sa::add_global_locators(index_, content_dir, dlc_bigs); // ==== team mode ==== (Domination's start)
             missions_big_ = content_dir / "missions.big";
             self_ = db_->data(challenge_);
             cumulative_ = cumulative_of(self_); // ==== demo files v2 ====
@@ -432,18 +436,58 @@ public:
         }
     }
     bool loaded() const { return loaded_; }
-    const std::string& loaded_challenge() const { return challenge_.name; }
+    std::string loaded_challenge() const { return team_game_ ? challenge_.name + std::string(online_teams::kSuffix) : challenge_.name; } // (as the reset names it)
+    // ==== team mode ==== (online_teams.hpp) Before the load: the round is the challenge's team game (the loaders get its name without
+    // the suffix). Each game's first facts carry its player's pick of a team, so every game splits the players alike at tick 0, before
+    // the script asks for a team. `names`: the teams' names in this game's language.
+    void set_team_game(bool team, int pick, std::array<std::string, 2> names) {
+        team_game_ = team;
+        team_pick_ = pick;
+        team_names_ = std::move(names);
+    }
+    bool team_game() const { return team_game_; }
+    const std::optional<online_teams::Report>& team_report() const { return team_report_; } // both teams' result, once the script reports it
     // ==== skate 2 world ==== the round's RequiredChallengeHull groups (a Skate 2 challenge's own set, or the Skate 3 hulls a
     // shared game names), lower case and cut to 30 characters (the missions.big group folders): main.cpp shows the loaded ones while
     // the round runs, as Skate 2's cChallengeAssetManager loads them with the challenge (challenge/assets.rs).
+    // ==== team mode ==== A contest's: its own sets, and its running round's (round_hull).
     std::vector<std::string> required_hulls() const {
         std::vector<std::string> out;
-        if (skate2_challenge_)
-            for (std::string h : skate2_challenge_->hulls) {
+        const auto add = [&](const std::vector<std::string>& sets) {
+            for (std::string h : sets) {
                 h = h.substr(0, 30);
                 for (auto& c : h) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
                 if (!h.empty()) out.push_back(std::move(h));
             }
+        };
+        if (skate2_challenge_) add(skate2_challenge_->hulls);
+        add(own_sets_);
+        add(round_sets_);
+        return out;
+    }
+    // ==== team mode ==== The table between a contest's rounds while the script has it up (FrontEnd.Open / CloseOnlineContinueRetryDialog):
+    // the teams' points of the round and the rounds they won, then each team's players by points. Type 11's are metres: `distance` writes them.
+    std::optional<sa::EndChallengeTeams> round_results(const std::function<std::string(double)>& distance) const {
+        if (!context_ || !context_->results.online_open) return std::nullopt;
+        const auto& r = context_->results;
+        const auto points = [&](double v) {
+            return r.menu_type == 11 ? "#" + distance(v) : sa::leaderboard_hud_value(0, static_cast<int>(v), 0.f);
+        };
+        sa::EndChallengeTeams out;
+        out.type = r.menu_type;
+        for (std::size_t t = 0; t < 2; ++t) {
+            auto& team = out.teams[t];
+            team.name = "#" + team_names_[t];
+            team.place = r.teams[t].place;
+            team.score = points(r.teams[t].score);
+            team.second = "#" + std::to_string(r.teams[t].wins);
+            const std::size_t cell = r.menu_type == 11 ? 2 : 1; // (the second list's points rows end at the points)
+            for (const auto& row : t == 0 ? r.rows : r.second_rows) {
+                if (row.values.size() <= cell) continue;
+                if (row.player == local_) out.local_team = static_cast<int>(t), out.local_row = static_cast<int>(team.rows.size());
+                team.rows.push_back({"#" + std::to_string(static_cast<int>(row.values[0].n)), "#" + row.name, points(row.values[cell].n)});
+            }
+        }
         return out;
     }
     // ==== online facts ==== What the round's challenge reads of another player (facts.hpp FactsScope; the Rust port:
@@ -500,9 +544,13 @@ public:
                     for (const auto& i : v->items)
                         if (i.kind == V::Kind::String && i.s != "0000000000000000") volumes_.insert(i.s);
                 }
+            if (challenge_.type == 51) make_spots(); // ==== team mode ==== Domination
             // ==== Death Race ==== the heats' volumes (a leg's SplitTimeTriggers, its gates' GateVolume, the heat's
             // RaceTerminateVolumes ...): every trigger volume id anywhere in the joined heat records.
-            if (const auto heats = self_->field("RaceHeats")) {
+            // ==== team mode ==== A contest's rounds' too (their spots, their boundary, the end of a timed run).
+            for (const char* records : {"RaceHeats", "ContestRounds"}) {
+                const auto heats = self_->field(records);
+                if (!heats) continue;
                 const std::function<void(const V&, int)> gather = [&](const V& v, int depth) {
                     if (v.kind == V::Kind::String) {
                         if (v.s.size() == 16 && v.s != "0000000000000000" && v.s.find_first_not_of("0123456789abcdef") == std::string::npos &&
@@ -546,6 +594,12 @@ public:
             spawn_on_board_ = !(off && off->truthy());
             // Turn-based: S.K.A.T.E. 4, Spot Battle 53 (and Own the Spot 9), Hall of Meat 31 / 33, 1-Up 32.
             turn_based_ = challenge_.type == 4 || challenge_.type == 9 || challenge_.type == 53 || challenge_.type == 31 || challenge_.type == 33 || challenge_.type == 32;
+            own_sets_.clear();
+            round_sets_.clear();
+            if (online_teams::is_contest(challenge_.type)) // ==== team mode ==== its props (0x876BF0819AA58858, tRequiredChallengeHull[])
+                if (const auto sets = self_->field("Hash_876BF0819AA58858"))
+                    for (const auto& set : sets->items)
+                        if (const V* name = set.get("Name")) own_sets_.push_back(name->s);
             one_up_ = challenge_.type == 32; // ==== CE 1-Up time limits ====
             facts_.respawn_is_teleport = challenge_.type == 4; // ==== border tricks ==== S.K.A.T.E.: a respawn is no bail
             // ==== skate copy ==== A S.K.A.T.E. on TU3's graph is this port's own game (the Skate 2 port never plays one), and not all
@@ -580,7 +634,7 @@ public:
                 log.push_back(cut_at_timer ? std::string("ONLINE_CHALLENGE a challenge pack's game: every run ends at its timer (no 2 s)")
                                            : std::string("ONLINE_CHALLENGE the last run's 2 s after the timer: ") + (sm::last_run_window() ? "on" : "off ([dev] last_run_window)"));
             }
-            infinite_rounds_ = spot_battle_join_ && option_infinite_rounds_;
+            infinite_rounds_ = spot_battle_join_ && option_infinite_rounds_ && !team_game_; // (==== team mode ==== TU3's rounds)
             ended_ = end_pending_ = end_due_ = end_taken_ = parked_ = false;
             carry_out_.reset();
             restore_.reset();
@@ -605,6 +659,7 @@ public:
                     }
                 }
             }
+            if (team_game_) spot_battle_join_ = one_up_join_ = false; // ==== team mode ==== nobody enters in play: the teams stay as the start made them (TU3)
             carry_wanted_ = (spot_battle_join_ || one_up_join_) && join_wanted_;
             if (one_up_join_ && !carry_bytes_.empty()) { // ==== online 0.3.7 1-Up join ==== (start_online_round: a 1-Up's carry)
                 if (const auto carry = net::decode_one_up_carry(carry_bytes_, users_)) {
@@ -665,7 +720,7 @@ public:
             runtime_->set_receiver([this](const std::string& message, const V& fields) { received(message, fields); });
             runtime_->start("initial", false);
             log.push_back("ONLINE_CHALLENGE started " + challenge_.name + " (graph " + challenge_.graph + ", type " + std::to_string(challenge_.type) + ") with " + std::to_string(seats_.size()) +
-                          " players, local index " + std::to_string(local_) + ", seed " + std::to_string(seed) + (turn_based_ ? ", turn based" : "") +
+                          " players, local index " + std::to_string(local_) + ", seed " + std::to_string(seed) + (turn_based_ ? ", turn based" : "") + (team_game_ ? ", teams" : "") +
                           (skate2_graph_ ? ", Skate 2 graph" : "") + (manuals_connect_ ? ", manuals keep a combo going" : ", manuals do not keep"));
             return true;
         } catch (const std::exception& e) {
@@ -852,13 +907,17 @@ public:
     // another player, the game shows that player's own camera (the frames carry it): spectating.
     int view_player() const { return view_player_ < 0 ? local_ : view_player_; }
     // ==== run end at real time ==== whether the turn in play is this game's own (main.cpp's game clock: the end of a run)
-    bool local_turn() const { return turn_based_ && turn_ == local_; }
+    bool local_turn() const { return (turn_players() >> local_) & 1; }
     // ==== online pose rate ==== (Wispp, SKATE3_ONLINE_POSE_RATE_FIX.md) the Rust port's Round::local_plays: this game's skater plays the
     // round now (its facts pace it), and Round::local_followed: Online.SwitchCamera last named this game's own player, so the others watch it.
     bool local_plays() const { return runtime_ && !sync_round_ && paces(local_); }
     bool local_followed() const { return camera_player_ == local_; }
     void set_active_player(int) override {}
     bool online() const override { return true; }
+    // ==== team mode ====
+    bool team_challenge() const override { return team_game_; }
+    int player_team(int id) const override { return id >= 0 && id < static_cast<int>(teams_.size()) ? teams_[static_cast<std::size_t>(id)] : 0; }
+    std::string team_name(int team) const override { return team_names_[team == 1 ? 1 : 0]; }
     int local_player() const override { return tick_local_; }
     bool player_disconnected(int id) const override { return id >= 0 && id < player_count() && seats_[static_cast<std::size_t>(id)].disconnected; }
     // Entity.DoesSkaterExist: a player with facts this tick (a disconnected one has none).
@@ -891,7 +950,7 @@ public:
                 if (row.items.size() >= 4 && static_cast<int>(number(row.items[0])) == local_) {
                     r.ranking = static_cast<int>(number(row.items[1]));
                     r.score = static_cast<int>(number(row.items[2]));
-                    r.time = static_cast<float>(number(row.items[3]));
+                    if (challenge_.type != 51) r.time = static_cast<float>(number(row.items[3])); // (==== team mode ==== Domination's fourth is the trick score)
                     if (row.items.size() >= 7 && row.items[6].kind == V::Kind::Number) r.finish_reason = std::max(0, static_cast<int>(row.items[6].n));
                     break;
                 }
@@ -912,6 +971,20 @@ public:
             if (a.size() > 2) r.time = static_cast<float>(number(a[2]));
         }
         if (!completed_) result_ = r;
+        if (team_game_ && !completed_ && a.size() >= 2 && a[0].kind == V::Kind::Table && a[1].kind == V::Kind::Table) { // ==== team mode ==== the second table: { rank, score } a team
+            online_teams::Report report;
+            for (const auto& row : a[0].items)
+                if (row.items.size() >= 4) {
+                    const auto& board = context_->hud.leaderboard.rows; // (by player: which scores counted)
+                    const int i = static_cast<int>(number(row.items[0]));
+                    report.players.push_back({i, static_cast<int>(number(row.items[2])), static_cast<float>(number(row.items[3])), i >= 0 && i < std::ssize(board) && board[static_cast<std::size_t>(i)].ignored});
+                }
+            for (std::size_t t = 0; t < std::min(report.teams.size(), a[1].items.size()); ++t)
+                if (const V& row = a[1].items[t]; row.items.size() >= 2) report.teams[t] = {static_cast<int>(number(row.items[0])), static_cast<int>(number(row.items[1]))};
+            log.push_back("ONLINE_CHALLENGE teams: " + team_names_[0] + " rank " + std::to_string(report.teams[0].rank) + " score " + std::to_string(report.teams[0].score) + ", " +
+                          team_names_[1] + " rank " + std::to_string(report.teams[1].rank) + " score " + std::to_string(report.teams[1].score));
+            team_report_ = std::move(report);
+        }
         completed_ = true;
         log.push_back("ONLINE_CHALLENGE complete: ranking " + std::to_string(r.ranking) + ", score " + std::to_string(r.score) + " (" +
                       (!a.empty() && a[0].kind == V::Kind::Table ? std::to_string(a[0].items.size()) + " rows" : std::to_string(a.size()) + " arguments") +
@@ -1065,6 +1138,15 @@ public:
         it->second.erase(n.type == 1 ? std::to_string(n.spline) : n.locator);
     }
     void indicator_group_delete(int group) override { indicator_groups_.erase(group); }
+    void indicator_style(int group, const V& item, std::uint64_t ribbon, std::uint64_t colour) override { // ==== team mode ====
+        Indicator n;
+        const auto it = indicator_groups_.find(group);
+        if (it == indicator_groups_.end() || !party_play::Host::decode_indicator(item, n) || n.type != 0) return;
+        const auto node = it->second.find(n.locator);
+        if (node == it->second.end()) return;
+        if (ribbon) node->second.ribbon_indicator = ribbon;
+        if (colour) node->second.colour = colour;
+    }
     // The scripts pin and unpin vars.LocalPlayerID: each game its own skater.
     void pin_player(int id, bool pin) override {
         if (id != local_ || pinned_ == pin) return;
@@ -1119,6 +1201,17 @@ public:
     int hom_score(int id) const override { return seat(id) ? seat(id)->hom : 0; }
     int completed_air_180s(int id) const override { return seat(id) ? seat(id)->spins : 0; }
     double completed_sequence_score(int id) const override { return seat(id) ? seat(id)->sequence : 0.0; }
+    // ==== team mode ==== what a contest's rounds ask of the line and the air that just ended, and the round's own set
+    int completed_trick_types(int id, int type) const override {
+        const Seat* s = seat(id);
+        return s && type >= 0 && type < static_cast<int>(s->line_types.size()) ? s->line_types[static_cast<std::size_t>(type)] : 0;
+    }
+    CompletedAir completed_air(int id) const override { return seat(id) ? seat(id)->air : CompletedAir{}; }
+    void round_hull(const std::string& group, bool load) override {
+        std::erase(round_sets_, group);
+        if (load) round_sets_.push_back(group);
+        log.push_back("ONLINE_CHALLENGE round set " + group + (load ? " up" : " away"));
+    }
     bool in_air_with_valid_launch(int id) const override {
         const Seat* s = seat(id);
         return s && s->in_air && s->air_first >= 0 && (trick_type(s->air_first) == 1 || trick_type(s->air_first) == 2);
@@ -1234,6 +1327,14 @@ public:
     void hud_clock_started() override {
         if (own_turn_rules()) turn_restart_ = true;
     }
+    // ==== team mode ==== a team 1-Up's countdown marks every player of the team on turn (LeaderboardSetTurn's exclusive false): they
+    // skate at once, so they all are the turn player above.
+    void hud_turn_marked(int player, bool on) override {
+        if (!team_game_ || !own_turn_rules() || player < 0 || player >= static_cast<int>(net::MAX_PLAYERS)) return;
+        const auto bit = static_cast<std::uint8_t>(1u << player);
+        team_turn_ = static_cast<std::uint8_t>(on ? team_turn_ | bit : team_turn_ & ~bit);
+        turn_restart_ = true;
+    }
 
 private:
     // AI.RepositionAI of a Skate 2 graph (the Rust port's natives.rs ai_reposition + teleport.rs): every call marks the player
@@ -1274,6 +1375,14 @@ private:
         net::MissionFrame frame;
         net::FactsNotes notes;
     };
+    // ==== team mode ==== Domination: a player's nine spots, judged on the shared ticks' facts by the career's own checker, so every
+    // game finds the same winner.
+    struct Spots {
+        sm::ObjectiveRuntime runtime;
+        std::set<std::uint64_t> inside; // the spots' volumes the player is in
+        float longest_grind = 0.f;      // of the line so far, 0 without one
+        std::vector<int> won;           // the spots this tick's line won (ObjectiveIndex)
+    };
     struct Seat {
         std::string name;
         bool disconnected = false, left = false, teleporting = false, decode_failed = false;
@@ -1290,6 +1399,9 @@ private:
         double sequence = 0.0, line_start = 0.0; // line_start: Time.GetVisualGameTick as the line began (sequencecomplete's StartTick)
         bool in_air = false, almost_over = false;
         std::optional<net::MissionFrame> now; // ==== online ==== its frame of the tick being run (Skate 2 natives, S.K.A.T.E.)
+        std::optional<Spots> spots;           // ==== team mode ==== Domination
+        std::array<std::uint8_t, 14> line_types{}; // ==== team mode ==== its last line's tricks by Trick.eTrickType, and its last air (contests)
+        CompletedAir air;
     };
 
     const Seat* seat(int id) const { return id >= 0 && id < player_count() ? &seats_[static_cast<std::size_t>(id)] : nullptr; }
@@ -1356,7 +1468,7 @@ private:
             std::erase_if(s.frames, [&](const auto& entry) { return entry.first.second < base; });
             s.syncing.reset();
         }
-        runtime_->post("onlinesynccomplete", V::table());
+        runtime_->post("onlinesynccomplete", runtime_->activity_fields());
         log.push_back("ONLINE_CHALLENGE sync point " + std::to_string(round) + " released: ticks from " + std::to_string(base));
     }
     bool paces(int index) const { return ((contributors_ >> index) & 1) != 0; }
@@ -1446,13 +1558,17 @@ private:
             if (wiped && wiped->truthy()) return;
             if (const V* marker = fields.get("UsedSessionMarker"); marker && marker->truthy()) return; // OnSequenceComplete: nor a line a teleport ended
             const int player = number("PlayerID");
+            const Seat* s = seat(player);
+            const std::vector<int> won = s && s->spots ? s->spots->won : std::vector<int>{0}; // ==== team mode ==== Domination: the spots it won
             for (const auto& [id, group] : context_->objective_groups) {
                 if (group.player != player || !group.enabled) continue;
-                V o = V::table();
-                o.set("ObjectiveGroup", V::number(id));
-                o.set("ObjectiveIndex", V::number(0));
-                o.set("PlayerID", V::number(player));
-                runtime_->post("objectivecomplete", o);
+                for (const int index : won) {
+                    V o = V::table();
+                    o.set("ObjectiveGroup", V::number(id));
+                    o.set("ObjectiveIndex", V::number(index));
+                    o.set("PlayerID", V::number(player));
+                    runtime_->post("objectivecomplete", o);
+                }
             }
         }
     }
@@ -1505,6 +1621,7 @@ private:
         }
         for (const auto& [voter, score] : pending_votes_) // ==== online ==== every pending vote, ascending voter
             if (out.notes.votes.size() < 8) out.notes.votes.emplace_back(voter, score);
+        if (team_game_ && produced_ == 0) out.notes.votes.emplace_back(static_cast<std::uint8_t>(local_), online_teams::kVote + team_pick_); // ==== team mode ====
         out.notes.ended = end_pending_; // ==== online 0.3.6 ==== the host's end, until a tick counts it
         out.data = local_coder_.encode(shared);
         local_notes_[produced_] = out.notes;
@@ -1613,6 +1730,16 @@ private:
         for (const auto& n : notes)
             for (const std::uint8_t left : n.left)
                 if (left < seats_.size() && !seats_[left].disconnected && std::find(disconnects.begin(), disconnects.end(), int(left)) == disconnects.end()) disconnects.push_back(left);
+        if (team_game_ && tick == 0) { // ==== team mode ==== every player paces tick 0, so its notes hold every pick
+            std::vector<int> picks(seats_.size());
+            for (const auto& n : notes)
+                for (const auto& [voter, score] : n.votes)
+                    if (voter < picks.size()) picks[voter] = online_teams::pick_of_vote(score);
+            teams_ = online_teams::teams_of(picks);
+            std::string line = "ONLINE_CHALLENGE teams:";
+            for (std::size_t i = 0; i < teams_.size(); ++i) line += " " + std::to_string(i + 1) + (teams_[i] ? " blue" : " red") + (picks[i] ? " (picked)" : "");
+            log.push_back(std::move(line));
+        }
         // ==== online 0.3.6 ==== the host's end of an Infinite Rounds battle: every console takes it at the tick of the first facts
         // that name it (Round::next_tick)
         for (const auto& n : notes)
@@ -1671,7 +1798,10 @@ private:
         tick_local_ = local_;
         for (const auto& n : notes)
             for (const auto& event : n.presented) deliver_presented(event);
-        for (const auto& f : frames) messages(f);
+        for (const auto& f : frames) {
+            messages(f);
+            judge_spots(f); // ==== team mode ==== (Domination; its winners go out with the line: received())
+        }
         runtime_->advance_timers();
         if (skate2_graph_) // voting::update (system.update: after the timers and objectives, before the effects)
             for (const auto& f : frames)
@@ -1710,20 +1840,28 @@ private:
         return true;
     }
 
+    // Whose turn it is, a bit a connected player (==== team mode ==== the team's in a team 1-Up); 0: nobody's yet, or no turn-based game.
+    std::uint8_t turn_players() const {
+        if (!turn_based_) return 0;
+        std::uint8_t turn = team_turn_ ? team_turn_ : turn_ >= 0 && turn_ < player_count() ? static_cast<std::uint8_t>(1u << turn_) : std::uint8_t(0);
+        for (int i = 0; i < player_count(); ++i)
+            if (seats_[static_cast<std::size_t>(i)].disconnected) turn &= static_cast<std::uint8_t>(~(1u << i));
+        return turn;
+    }
     // After a tick: who paces the next one. A player who begins to pace again starts a new stint; the local one produces
     // from the tick the others wait at.
     void set_contributors() {
-        const bool turn = turn_based_ && turn_ >= 0 && turn_ < player_count() && !seats_[static_cast<std::size_t>(turn_)].disconnected;
+        const std::uint8_t turn = turn_players();
         // ==== online 1-Up turn ==== the turn player whose turn, countdown or run began at this tick (taken every tick)
-        const int restart = std::exchange(turn_restart_, false) && turn_based_ && turn_ >= 0 && turn_ < static_cast<int>(net::MAX_PLAYERS) ? turn_ : -1;
+        const std::uint8_t restart = std::exchange(turn_restart_, false) ? turn : std::uint8_t(0);
         std::uint8_t next = 0;
         for (int i = 0; i < player_count(); ++i) {
             const Seat& s = seats_[static_cast<std::size_t>(i)];
-            if (!s.disconnected && (!turn || i == turn_ || s.teleporting)) next |= static_cast<std::uint8_t>(1u << i);
+            if (!s.disconnected && (!turn || ((turn >> i) & 1) || s.teleporting)) next |= static_cast<std::uint8_t>(1u << i);
         }
         for (int i = 0; i < player_count(); ++i)
-            if (((next >> i) & 1) && (!((contributors_ >> i) & 1) || i == restart)) {
-                if (i == restart && ((contributors_ >> i) & 1))
+            if (((next >> i) & 1) && (!((contributors_ >> i) & 1) || ((restart >> i) & 1))) {
+                if (((restart >> i) & 1) && ((contributors_ >> i) & 1))
                     log.push_back("ONLINE_CHALLENGE tick " + std::to_string(processed_) + ": player " + std::to_string(i + 1) + "'s facts start afresh" +
                                   (i == local_ ? ", " + std::to_string(produced_ - std::min(produced_, processed_)) + " sent ahead" : std::string()));
                 ++seats_[static_cast<std::size_t>(i)].stint;
@@ -1813,6 +1951,72 @@ private:
             }
         s.inside = std::move(now);
     }
+    // ==== team mode ==== Domination's spots (`self.Objectives`, in the order the script numbers them) as a checker for every player,
+    // and their ScoringBoundary volumes (the spot's panel). A spot is won by its own condition: 98 of the 129 are tested as a line
+    // lands (ObjectiveActivation mode 5, trigger SequenceComplete), the others every tick, with vars of their own.
+    void make_spots() {
+        sm::Mission m;
+        m.id = challenge_.name;
+        const auto list = self_->field("Objectives");
+        for (const V& spot : list ? list->items : std::vector<V>{}) {
+            const auto bytes = [&](const char* name) { const V* v = spot.get(name); return v ? v->raw : std::vector<std::uint8_t>{}; };
+            sm::Objective o;
+            if (const V* v = spot.get("Name")) o.name = v->s;
+            if (const V* v = spot.get("Hash_E13D9C326E4D98D5"); v && v->get("Source")) o.source = v->get("Source")->s; // tObjectiveDefinition
+            if (const auto mode = bytes("Hash_D7332063BE5CC0EB"); mode.size() >= 4) o.trigger_activation_mode = mode[3]; // eTriggerActivationMode (0..5)
+            const auto on = bytes("Hash_D4965ED3BD43EC44"); // tObjectiveTriggers: +1 SequenceComplete, +12 ContinuousStandard
+            o.landing_only = on.size() > 12 && on[1] && !on[12];
+            static const std::regex id("\"([0-9]+)\""); // the volumes its condition names, as decimal text
+            for (std::sregex_iterator it(o.source.begin(), o.source.end(), id), end; it != end; ++it) {
+                sm::Volume v;
+                v.id = std::stoull((*it)[1].str());
+                v.supported = index_.volumes.contains(v.id);
+                if (!v.supported) log.push_back("ONLINE_CHALLENGE " + o.name + ": no volume " + (*it)[1].str());
+                m.volumes.push_back(std::move(v));
+            }
+            if (const V* v = spot.get("ScoringBoundary"); v && v->kind == V::Kind::String && v->s != "0000000000000000") volumes_.insert(v->s);
+            m.owned_objectives.push_back(static_cast<std::uint32_t>(m.objectives.size()));
+            m.objectives.push_back(std::move(o));
+        }
+        for (Seat& s : seats_) s.spots.emplace(Spots{sm::ObjectiveRuntime(m)});
+        log.push_back("ONLINE_CHALLENGE " + std::to_string(m.objectives.size()) + " spots to own");
+    }
+    // The spots a player's tick wins, while the script has the player's objectives evaluated (TU3 cChallengeObjectiveGroup:
+    // OnSequenceBegin 0x82C6DA68, OnSequenceComplete 0x82C6DB50; the natives the conditions ask: 0x82C64230 .. 0x82C69998).
+    void judge_spots(const net::MissionFrame& f) {
+        Seat& s = seats_[static_cast<std::size_t>(f.player)];
+        if (!s.spots) return;
+        Spots& spots = *s.spots;
+        spots.won.clear();
+        if (std::none_of(context_->objective_groups.begin(), context_->objective_groups.end(), [&](const auto& g) { return g.second.player == f.player && g.second.enabled; })) return;
+        if (f.sequence_begun) spots.longest_grind = 0.f;
+        if (f.finished_grind && !f.teleporting) spots.longest_grind = std::max(spots.longest_grind, f.finished_grind->length);
+        const auto& m = spots.runtime.mission();
+        if (f.tester_valid) {
+            spots.inside.clear();
+            for (const auto& v : m.volumes)
+                if (v.supported && tester_overlaps(index_.volumes.at(v.id), f)) spots.inside.insert(v.id);
+        }
+        sm::Frame frame;
+        frame.inside = spots.inside;
+        frame.in_sequence = f.in_sequence;
+        frame.sequence_completed = f.sequence_completed && f.sequence_completed->successfully && !f.teleporting;
+        frame.wiping_out = f.wiping_out;
+        frame.went_off_board = f.is_offboard_and_not_hippy_jumping && !f.was_offboard_and_not_hippy_jumping;
+        frame.used_session_marker = f.teleporting;
+        frame.values = {{"Grind.IsGrinding", f.filtered_grinding}, {"Manual.IsManualing", f.manual_length > 0.f}, {"Grind.GetMaxGrindLengthInSequence", spots.longest_grind}};
+        frame.booleans = {"Grind.IsGrinding", "Manual.IsManualing"};
+        frame.trick_groups.emplace();
+        if (spots.longest_grind > 0.f) frame.trick_groups->insert("grinds");
+        for (const auto& r : spots.runtime.update(frame))
+            if (!r.error.empty() && spot_errors_.insert(r.objective).second) log.push_back("ONLINE_CHALLENGE " + r.objective + " cannot be won: " + r.error);
+        for (std::size_t i = 0; i < m.objectives.size(); ++i) {
+            if (spots.runtime.status(i) != sm::ObjectiveStatus::complete) continue;
+            spots.won.push_back(static_cast<int>(i));
+            spots.runtime.reset_objective(i); // (Objectives.ResetObjective: the script's, for every spot it hears of)
+            log.push_back("ONLINE_CHALLENGE player " + std::to_string(f.player + 1) + " won " + m.objectives[i].name);
+        }
+    }
     // PhysOutModule_MissionSystem::GenerateScoringMessages on the player's frame (Party Play's mapping, per player).
     void messages(const net::MissionFrame& f) {
         const int id = f.player;
@@ -1825,7 +2029,11 @@ private:
         // Posted as the Skate 2 Rust port posts it. S.K.A.T.E.'s and Spot Battle's scripts do not read it (the trick is set, the line
         // counts); contest_shared's and the objectives (received()) leave such an air or line out.
         const V marker = V::boolean(f.teleporting);
+        if (!skate2_graph_ && f.finished_grind) // ==== team mode ==== (a contest's Longest Grind)
+            post_now("grindcompleted", {{"PlayerID", pid}, {"GrindLength", V::number(f.finished_grind->length)}, {"Wipedout", V::number(0)}, {"UsedSessionMarker", marker}});
         if (f.finished_air) {
+            const auto& a = *f.finished_air;
+            s.air = {a.height_to_peak, a.horizontal_distance, a.grab_time, a.in_air_frames / 60.0, 180.0 * a.player_spin180_count, static_cast<double>(a.player_num_flips)};
             s.spins = std::abs(f.finished_air->player_spin180_count);
             post_now("aircompleted", {{"PlayerID", pid}, {"FirstScorableId", V::number(f.finished_air->first_scorable_id)}, {"Wipedout", V::number(f.finished_air->landed_successfully ? 0 : 1)}, {"UsedSessionMarker", marker}});
         }
@@ -1839,6 +2047,7 @@ private:
             // Trick.GetCompletedSequenceScore reads the frame's finished sequence score; the objectives hear the message
             // as the queue delivers it (received()).
             s.sequence = static_cast<double>(f.finished_sequence_score ? f.finished_sequence_score : f.sequence_completed->score);
+            s.line_types = f.trick_types_in_completed_sequence;
             log.push_back("ONLINE_CHALLENGE player " + std::to_string(id + 1) + " line " + std::to_string(f.sequence_completed->score));
             post_now("sequencecomplete", {{"PlayerID", pid}, {"SequenceScore", V::number(static_cast<double>(f.sequence_completed->score))}, {"Wipedout", V::boolean(false)}, {"UsedSessionMarker", marker}, {"StartTick", V::number(s.line_start)}});
         }
@@ -1875,6 +2084,15 @@ private:
     std::vector<Seat> seats_;
     int local_ = 0, turn_ = -1, camera_player_ = -1, view_player_ = -1; // camera_player_: none until Online.SwitchCamera
     bool turn_restart_ = false; // ==== online 1-Up turn ==== (own_turn_rules) the turn player's facts begin a new run after this tick
+    std::vector<std::string> own_sets_, round_sets_; // ==== team mode ==== a contest's props groups (required_hulls)
+    // ==== team mode ==== (set_team_game) the players' teams (0 red, 1 blue), resolved at tick 0, and the team on turn in a 1-Up
+    bool team_game_ = false;
+    int team_pick_ = 0;
+    std::array<std::string, 2> team_names_{"Red Team", "Blue Team"};
+    std::vector<int> teams_;
+    std::uint8_t team_turn_ = 0;
+    std::optional<online_teams::Report> team_report_;
+    std::set<std::string> spot_errors_; // the spots whose condition failed to run, each told once
     int run_lead_max_ = 0;      // the most display_lead() was while the local skater was unpinned (for the log)
     std::map<int, std::map<std::string, Indicator>> indicator_groups_; // VisualIndicators groups by CreateGroup id
     int tick_local_ = 0;             // Online.GetLocalPlayerID this tick (see set_input_player)

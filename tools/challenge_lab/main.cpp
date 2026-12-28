@@ -19,6 +19,7 @@
 
 #include <fstream>
 #include <iostream>
+#include <set>
 #include <sstream>
 
 using namespace skate3::missions;
@@ -52,6 +53,8 @@ int main(int argc, char** argv) {
     bool list = false, trace = false, auto_play = false, all_fields = false, manuals = false;
     std::string strings;
     bool online = false; int game_mode = 2; // ==== online ==== --online: the Online natives answer as in a network game; --game-mode N
+    bool teams = false; // ==== team mode ==== --teams (with --online): a team challenge
+    int leave = -1; // --leave N (with --online): the last player does nothing and leaves at frame N
     std::string fields, script, spatial;
     std::string skate2_db; bool skate2_games = false, skate2_all = false, skate2_own = false; // ==== online ====
     bool one_up_online = false; // ==== online 1-Up turn ====
@@ -67,6 +70,8 @@ int main(int argc, char** argv) {
         else if (a == "--manuals") manuals = true;
         else if (a == "--auto") auto_play = true;
         else if (a == "--online") online = true;
+        else if (a == "--teams") teams = true;
+        else if (a == "--leave" && i + 1 < argc) leave = std::stoi(argv[++i]);
         else if (a == "--strings" && i + 1 < argc) strings = argv[++i]; // "state:message": the handler chunk's text constants
         else if (a == "--game-mode" && i + 1 < argc) game_mode = std::stoi(argv[++i]);
         else if (a == "--spatial" && i + 1 < argc) spatial = argv[++i];
@@ -229,11 +234,19 @@ int main(int argc, char** argv) {
             const auto& attrib = db.attrib();
             const auto world_class = skate3::assets::attrib_hash64("world"), stream_field = skate3::assets::attrib_hash64("WorldStream");
             int played = 0, failed = 0;
+            // with --spatial <content folder>: every locator a script moves a player to must be in the game's data (as the online round host reads it)
+            skate3::assets::MissionSpatialIndex index;
+            if (!spatial.empty()) {
+                index = skate3::assets::load_mission_spatial_index(spatial, dlc);
+                skate3::assets::add_global_locators(index, spatial, dlc);
+            }
             for (const auto& c : db.challenges()) {
                 // ==== Death Race ==== with --online the online races too (type 19, race_shared: those AvailableOnline, as the online list)
                 const bool race = online && c.type == 19 && c.graph != "dummy"; // (race_ind_01: a placeholder, not listed online)
-                if (c.type != 53 && c.type != 4 && c.type != 33 && c.type != 32 && !race) continue;
-                if (race) {
+                // ==== team mode ==== with --online --teams the games only teams play: contests (8, 15) and Domination (51), those with a start
+                const bool team_only = online && teams && (c.type == 8 || c.type == 15 || (c.type == 51 && c.name.starts_with("dom_"))) && !c.start_locator.empty();
+                if (c.type != 53 && c.type != 4 && c.type != 33 && c.type != 32 && !race && !team_only) continue;
+                if (race || team_only) {
                     const auto self = db.data(c);
                     const auto flag = self ? self->field("AvailableOnline") : std::nullopt;
                     if (!flag || !flag->truthy()) continue;
@@ -251,6 +264,8 @@ int main(int argc, char** argv) {
                     game.auto_play = true;
                     game.self = self;
                     game.online_mode = online; // ==== online ==== --party-all N --online [--game-mode 5]: every one as a network game
+                    game.teams = teams;
+                    game.leave_at = leave;
                     ChallengeRuntime rt(graph, self, c.key);
                     ChallengeContext ctx;
                     ctx.game_mode = game_mode;
@@ -260,11 +275,16 @@ int main(int argc, char** argv) {
                     register_challenge_natives(rt, game, ctx);
                     rt.start();
                     int errors = 0, end = -1;
+                    std::set<std::string> no_place;
                     for (int fr = 0; fr < frames && end < 0; ++fr) {
                         game.frame(rt, fr);
                         rt.tick();
                         for (const auto& l : rt.take_log()) if (l.starts_with("ERROR") || l.starts_with("MISSING")) { ++errors; if (errors < 3) std::cout << "  " << c.name << ": " << l << '\n'; }
-                        game.take_log();
+                        for (const auto& l : game.take_log())
+                            if (const auto to = l.find(" -> "); !spatial.empty() && l.starts_with("teleport player ") && to != std::string::npos) {
+                                const auto locator = l.substr(to + 4, l.find(" (", to) - to - 4);
+                                if (!index.locations.contains(locator) && no_place.insert(locator).second) { ++errors; std::cout << "  " << c.name << ": no locator " << locator << '\n'; }
+                            }
                         if (game.finished()) end = fr;
                     }
                     result = end >= 0 && errors == 0 && !rt.failed() ? "FINISHED at frame " + std::to_string(end) : "NOT FINISHED (state " + rt.state() + ", " + std::to_string(errors) + " errors)";
@@ -803,6 +823,8 @@ int main(int argc, char** argv) {
         game.rematches = rematches;
         game.self = self;
         game.online_mode = online;
+        game.teams = teams;
+        game.leave_at = leave;
         if (!script.empty()) {
             std::ifstream in(script);
             std::string line;

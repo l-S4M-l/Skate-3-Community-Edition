@@ -29,6 +29,7 @@
 #include <limits>
 #include <map>
 #include <mutex>
+#include <semaphore>
 #include <set>
 #include <stdexcept>
 #include <thread>
@@ -1035,7 +1036,7 @@ static District load_district_impl(WorldArchive* world, const std::filesystem::p
     std::vector<AtocRecord> skate1_records;
     const auto process = [&](std::span<const std::uint8_t> data, const AtocRecord& rec, bool sim, bool model, bool texture) {
         const auto layout = world ? Rx2Layout::retail : Rx2Layout::skate1;
-        if (options.on_asset) options.on_asset(sim && !model ? "Sim" : "Pres", rec, data);
+        if (options.on_asset && world) options.on_asset(sim && !model ? "Sim" : "Pres", rec, data);
         // ==== skate 1 unlocks ==== this asset's objects of hidden env instances (a locked area's gates and doors)
         const auto hidden = layout == Rx2Layout::skate1 && options.skate1_hidden_instances && (sim || model)
                                 ? skate1_hidden_objects(data, *options.skate1_hidden_instances) : Skate1Hidden{};
@@ -1125,6 +1126,8 @@ static District load_district_impl(WorldArchive* world, const std::filesystem::p
         district.notes.push_back(summary);
     } else if (!world) {
         std::unordered_map<std::uint64_t, std::vector<std::string>> skate1_cells; // ==== skate 1 lods ==== every cell of each asset
+        std::counting_semaphore<> room(64); // assets waiting or being decoded: the reader does not run ahead of the workers
+        Pool pool(options.workers);
         const auto result = visit_skate1_world(skate1_data, [&](const AtocRecord& rec, std::span<const std::uint8_t> bytes) {
             skate1_records.push_back(rec);
             const bool model = rec.asset_type == kAtocModel;
@@ -1135,12 +1138,28 @@ static District load_district_impl(WorldArchive* world, const std::filesystem::p
                                   std::all_of(cells->second.begin(), cells->second.end(), [](const std::string& c) { return c.ends_with("_low"); });
             const bool sim = options.collision && (rec.asset_type == kAtocSimulation || (model && !far_only));
             first_cell.emplace(rec.asset_id, "BAM.xsf");
+            const auto failed = [&errors, &mutex, id = rec.asset_id](const std::exception& e) {
+                std::lock_guard l(mutex);
+                errors.push_back(hex_upper(id) + ": " + e.what());
+            };
+            const bool drawn = model && options.models, texture = rec.asset_type == kAtocTexture && options.textures;
             try {
-                process(bytes, rec, sim, model && options.models, rec.asset_type == kAtocTexture && options.textures);
+                if (options.on_asset) options.on_asset(sim && !drawn ? "Sim" : "Pres", rec, bytes); // here, in file order: what it keeps depends on the order
             } catch (const std::exception& e) {
-                errors.push_back(hex_upper(rec.asset_id) + ": " + e.what());
+                return failed(e);
             }
+            if (!sim && !drawn && !texture) return;
+            room.acquire();
+            pool.push([&process, &room, failed, sim, drawn, texture, rec, data = std::vector<std::uint8_t>(bytes.begin(), bytes.end())] {
+                try {
+                    process(data, rec, sim, drawn, texture);
+                } catch (const std::exception& e) {
+                    failed(e);
+                }
+                room.release();
+            });
         }, options.skate1_far_cells, options.skate1_far_cells ? &skate1_cells : nullptr);
+        pool.finish();
         if (options.skate1_far_cells) district.asset_cells = std::move(skate1_cells);
         // ==== skate 1 proxy world ==== the far city (research/SKATE1_WORLD.md "Far city"): with the BAM stream retail loads the loose
         // data\content/world/models/DIST_ProxyWorld.rx2 (gameload.cpp LooseAssetHelper; gamemodule.cpp mLoadProxyWorld) and draws it
@@ -1153,6 +1172,7 @@ static District load_district_impl(WorldArchive* world, const std::filesystem::p
                     if (rec.asset_type != kAtocTexture || textures.contains(rec.asset_id)) return;
                     skate1_records.push_back(rec);
                     first_cell.emplace(rec.asset_id, "DIST_ProxyHulls.xsf");
+                    if (options.on_asset) options.on_asset("Pres", rec, bytes);
                     process(bytes, rec, false, false, true);
                 }, true, nullptr, "DIST_ProxyHulls");
             const auto path = skate1_data / "content" / "world" / "models" / "DIST_ProxyWorld.rx2";

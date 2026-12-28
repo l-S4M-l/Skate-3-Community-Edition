@@ -140,6 +140,12 @@ public:
     const std::string& state() const { return current_; }
     std::uint64_t state_entries() const { return state_entries_; } // counts every state change (a re-entered state is a new entry)
     std::uint64_t activity_key() const { return activity_key_; }
+    // The fields of a message sent to this activity alone: its ActivityKey, which contest_shared compares with vars.kActivityID.
+    ChallengeValue activity_fields() const {
+        ChallengeValue m = ChallengeValue::table();
+        m.set("ActivityKey", ChallengeValue::number(static_cast<double>(activity_key_ & 0xFFFFFFFFull)));
+        return m;
+    }
     bool failed() const { return !error_.empty(); }
     const std::string& error() const { return error_; }
     std::vector<std::string> take_log();

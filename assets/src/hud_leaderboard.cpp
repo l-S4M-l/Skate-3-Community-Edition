@@ -2,7 +2,8 @@
 // Original hud2/leaderboardhud APT script API (see hud_leaderboard.hpp). The movie draws everything.
 #include "skate3/assets/hud_leaderboard.hpp"
 #include "skate3/assets/apt_script.hpp"
-#include "skate3/assets/hud_party.hpp" // time_text
+#include "skate3/assets/fe_format.hpp"
+#include "skate3/assets/hud_party.hpp" // time_text, distance_text
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -34,7 +35,15 @@ void HudLeaderboardScreen::state(int n) {
 std::vector<std::string> HudLeaderboardScreen::names_by_rank() const {
     std::vector<std::string> names;
     for (int rank = 1; rank <= data_.count; ++rank) names.push_back(by_rank(rank).name);
+    if (data_.teams) { // the boxes' names and sizes come from SetupScreen too
+        for (const auto& t : data_.team) names.push_back(t.name);
+        names.push_back(std::to_string(top_rows()) + (data_.show_players ? "" : " hidden"));
+    }
     return names;
+}
+int HudLeaderboardScreen::top_rows() const {
+    const auto n = std::min<std::ptrdiff_t>(data_.count, std::ssize(data_.rows));
+    return static_cast<int>(std::count_if(data_.rows.begin(), data_.rows.begin() + n, [](const Row& r) { return r.team == 0; }));
 }
 void HudLeaderboardScreen::set(const Data& data) {
     if (data == data_) return;
@@ -82,7 +91,7 @@ void HudLeaderboardScreen::render(std::vector<render::UiVertex>& v, std::vector<
     player_->colour_overrides.clear();
     if (!data_.party_play) {
         const auto boxes = apt_hud_palette().name_boxes;
-        int top = 0, bottom = 0;
+        int top = 0, bottom = top_rows();
         for (int rank = 1; rank <= data_.count; ++rank) {
             const auto& r = by_rank(rank);
             const int position = data_.teams ? (r.team != 0 ? bottom++ : top++) : rank - 1;
@@ -108,11 +117,14 @@ const HudLeaderboardScreen::Row& HudLeaderboardScreen::by_rank(int rank) const {
 }
 std::string HudLeaderboardScreen::value_text(const Row& r) const {
     // 0x8265DFD8, switch on (unsigned)(layout - 4): 0 RankNameTime -> the time 0x8265DDF8 (row+20); 2 RankNameFloatscore,
-    // 5 / 6 RankName(Float)Distance -> 0x8265DF38 "%.1f" + ID_COMMON_DISTANCE (row+16); every other layout (IntStringInt,
-    // ThrowDown, IntString, RankNameScore, Skate ...) FormatNumber(row+4). 0x8265DCF0: an ignored row shows ID_SCORE_NOT_COUNTED.
-    if (r.ignored) return localize ? "#" + localize("ID_SCORE_NOT_COUNTED") : std::string("#--");
+    // 5 / 6 RankName(Float)Distance -> the distance 0x8265DF38 (row+16); every other layout (IntStringInt,
+    // ThrowDown, IntString, RankNameScore, Skate ...) FormatNumber(row+4).
+    if (r.ignored && localize) { // 0x8265DCF0: a score that does not count for its team goes into ID_SCORE_NOT_COUNTED, "({0:s})"
+        auto counted = r;
+        counted.ignored = false;
+        return "#" + fe_format(localize("ID_SCORE_NOT_COUNTED"), {value_text(counted).substr(1)});
+    }
     const unsigned k = static_cast<unsigned>(data_.layout - 4);
-    char text[64];
     if (k == 0) {
         // RECOVERED (8265E158..8265E1A0): a finished racer (row+59) its time; the leader "#--"; another the gap to the leader with its
         // sign (BuildTimeFormatString's flag 2), ID_RACE_LEADER while level (|gap| <= 1.19e-7, 0x8265DDF8).
@@ -121,10 +133,7 @@ std::string HudLeaderboardScreen::value_text(const Row& r) const {
         if (std::fabs(r.fvalue2) <= 1.1920929e-7) return "ID_RACE_LEADER";
         return "#+" + HudHomScoringScreen::time_text(r.fvalue2);
     }
-    if (k == 2 || k == 5 || k == 6) {
-        std::snprintf(text, sizeof text, "%.1f", std::max(0.0, r.fvalue));
-        return "#" + std::string(text) + (localize ? " " + localize("ID_COMMON_DISTANCE") : std::string()); // PROVISIONAL join
-    }
+    if (k == 2 || k == 5 || k == 6) return "#" + HudHomScoringScreen::distance_text(r.fvalue, imperial && imperial(), localize);
     return "#" + format_number(r.value);
 }
 AptValue HudLeaderboardScreen::global(std::string_view name) {
@@ -149,14 +158,13 @@ AptValue HudLeaderboardScreen::invoke(const AptValue& object, std::string_view m
         // "ID_COMMON_UNKNOWN", which copies the literal "#Unknown" (0x821F5A90); the movie's SetupScreen hides the variant line only
         // for "#Unknown" / "ID_COMMON_UNKNOWN" (RECOVERED). A bare "#" showed an empty line (Spot Battle without CumulativeScoring, HOM).
         if (method == "Leaderboard_GetSetupDataBlock")
-            return array({AptValue::of(data_.count), AptValue::of(0), AptValue::of(data_.layout),
+            return array({AptValue::of(data_.count), AptValue::of(data_.teams ? top_rows() : 0), AptValue::of(data_.layout),
                           AptValue::of(data_.variant.empty() ? std::string("#Unknown") : "#" + data_.variant),
                           AptValue::of(data_.teams), AptValue::of(data_.online), AptValue::of(data_.show_players)});
         if (method == "Leaderboard_GetLeaderboardNameBlock") { // 0x8265E510: names in rank order, then the two team names
             std::vector<AptValue> items;
             for (int rank = 1; rank <= data_.count; ++rank) items.push_back(AptValue::of(by_rank(rank).name));
-            items.push_back(AptValue::of(std::string("#")));
-            items.push_back(AptValue::of(std::string("#")));
+            for (const auto& t : data_.team) items.push_back(AptValue::of("#" + (data_.teams ? t.name : std::string())));
             return array(std::move(items));
         }
         // ==== HUD Style ==== Skate 2's leaderboardhud asks for the setup one by one (Skate 3 folds them into GetSetupDataBlock: the same
@@ -180,7 +188,7 @@ AptValue HudLeaderboardScreen::invoke(const AptValue& object, std::string_view m
         }
         if (method == "Leaderboard_GetLeaderboardDataBlock") { // 0x8265DFD8
             std::vector<AptValue> items;
-            int top = 0, bottom = 0;
+            int top = 0, bottom = top_rows(); // the display index counts inside the team's box (as LeaderboardHudScreen, hud_leaderboard_contest.cpp)
             for (int rank = 1; rank <= data_.count; ++rank) {
                 const auto& r = by_rank(rank);
                 items.push_back(AptValue::of(r.rank));
@@ -192,10 +200,10 @@ AptValue HudLeaderboardScreen::invoke(const AptValue& object, std::string_view m
                 items.push_back(AptValue::of(data_.teams ? (r.team != 0 ? bottom++ : top++) : rank - 1));
                 items.push_back(AptValue::of(r.index));
             }
-            for (int t = 0; t < 2; ++t) { // the team blocks: score text (+376), +372, +388
-                items.push_back(AptValue::of(std::string("#0")));
-                items.push_back(AptValue::of(1));
-                items.push_back(AptValue::of(false));
+            for (const auto& t : data_.team) { // the team blocks: score text (+376, layout 6 the distance +380), rank (+372), highlight (+388)
+                items.push_back(AptValue::of("#" + (data_.layout == 6 ? HudHomScoringScreen::distance_text(t.number, imperial && imperial(), localize) : format_number(t.value))));
+                items.push_back(AptValue::of(t.rank));
+                items.push_back(AptValue::of(t.highlight));
             }
             return array(std::move(items));
         }

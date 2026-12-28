@@ -249,16 +249,14 @@ std::vector<Skate1SpotBattle> load_skate1_spot_battles(const std::filesystem::pa
         for (auto& volume : parse_arena_trigger_volumes(bytes))
             mission_volumes.try_emplace(volume.instance_id, std::move(volume), entry.path);
     }
-    // ==== CE merge ==== main's visit_skate1_world has no asset-type filter: only the simulation and model assets are read here, and
-    // far_detail visits the far cells' copies too (the branch's visitor read every cell's records)
-    visit_skate1_world(data_dir, [&](const AtocRecord& record, std::span<const std::uint8_t> bytes) {
-        if (record.asset_type != kAtocSimulation && record.asset_type != kAtocModel) return;
+    // Only the simulation and model assets (this runs at every start with online on). far_detail: the far cells' copies too.
+    visit_skate1_world(data_dir, [&](const AtocRecord&, std::span<const std::uint8_t> bytes) {
         add_locations(bytes, "Skate 1 BAM.xsf");
         // The released game also stores Spot Battle volumes in the BAM cells.
         if (retail)
             for (auto& volume : parse_arena_trigger_volumes(bytes))
                 mission_volumes.try_emplace(volume.instance_id, std::move(volume), "BAM.xsf");
-    }, true);
+    }, true, nullptr, "BAM", [](const AtocRecord& record) { return record.asset_type == kAtocSimulation || record.asset_type == kAtocModel; });
     const auto bind_volumes = [&](const AttribValue* field) {
         auto result = volumes(field);
         for (auto& v : result) {

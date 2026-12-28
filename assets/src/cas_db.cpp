@@ -54,7 +54,8 @@ void read_attributes(std::string_view xml, std::size_t at, std::size_t end, std:
     const auto ud = xml.find("<ud", at);
     if (ud == std::string_view::npos || ud >= end) return;
     const auto ud_end = std::min(end_of(xml, "ud", ud), end);
-    for (auto tag = xml.find("<cas.", ud); tag != std::string_view::npos && tag < ud_end; tag = xml.find("<cas.", tag + 1)) {
+    xml = xml.substr(0, ud_end); // else a name the block lacks is searched for to the end of the file
+    for (auto tag = xml.find("<cas.", ud); tag != std::string_view::npos; tag = xml.find("<cas.", tag + 1)) {
         const auto close = xml.find('>', tag);
         if (close == std::string_view::npos) break;
         const auto text = xml.substr(tag, close - tag + 1);
@@ -62,7 +63,7 @@ void read_attributes(std::string_view xml, std::size_t at, std::size_t end, std:
         out.emplace(std::string(text.substr(5, name_end - 5)), std::string(attribute(text, "value")));
     }
     // ==== foreign cosmetics ==== Skate 1's <FE.Name value="..."/> (kept with the "FE." prefix)
-    for (auto tag = xml.find("<FE.", ud); tag != std::string_view::npos && tag < ud_end; tag = xml.find("<FE.", tag + 1)) {
+    for (auto tag = xml.find("<FE.", ud); tag != std::string_view::npos; tag = xml.find("<FE.", tag + 1)) {
         const auto close = xml.find('>', tag);
         if (close == std::string_view::npos) break;
         const auto text = xml.substr(tag, close - tag + 1);

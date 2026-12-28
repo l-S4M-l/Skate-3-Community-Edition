@@ -11,7 +11,9 @@
 #include "skate3/assets/attrib_vlt.hpp"
 #include "skate3/assets/big_archive.hpp"
 #include "skate3/assets/cas_sources.hpp"
+#include "skate3/assets/park_world_data.hpp"
 #include "skate3/challenge/retail_catalog.hpp"
+#include "skate3/missions/challenge_data.hpp"
 
 #include <iostream>
 #include <set>
@@ -34,7 +36,7 @@ int main(int argc, char** argv) try {
     op::each_location([&](const op::District& district, std::string_view name) {
         const auto key = op::free_skate_key(district, name, &assets::attrib_hash64);
         const bool own_map = district.map_stem == "skateschool" || district.map_stem == "sanvanelonaskate1";
-        const bool own = own_map || name == district.whole // ==== whole-map free skates ==== this port's own places
+        const bool own = own_map || name == district.whole || name == district.team // ==== whole-map free skates ==== this port's own places
                          || op::shares_san_vanelona_name(district, name);
         check(district.own_key == own_map, std::string(name) + ": only the places the Skate 2 port lacks have a key of this port's own");
         if (name == district.whole) {
@@ -45,6 +47,11 @@ int main(int argc, char** argv) try {
         check(keys.insert(key).second, std::string(name) + ": a key of its own");
         check(!op::world_of(district.map_stem).empty(), std::string(district.map_stem) + ": its world");
         ++places;
+        if (name == district.team) { // ==== team mode ==== the map's team lobby: its whole map, under a key of its own
+            check(online_teams::is_team(name) && op::whole_district(name) == &district && op::whole_anchor(name) == op::whole_anchor(district.whole) &&
+                      op::free_skate_title(name) == op::free_skate_title(district.whole) && op::team_lobby(district.map_stem) == name, std::string(name) + ": the map's team lobby");
+            return;
+        }
         if (name == district.whole) online.whole.push_back({std::string(name), op::world_of(district.map_stem), op::free_skate_title(name)});
         else if (name.starts_with(op::skate1_free_prefix)) {
             ++skate1;
@@ -125,6 +132,43 @@ int main(int argc, char** argv) try {
         check(op::world_of("maloofmoneycup") == "DIST_MaloofMoneyCup" && op::free_skate_title("freeskate_dlc_maloof") == "Maloof Money Cup", "a DLC world's travel and title");
         op::set_skate3_dlc_free_skates({});
         check(op::world_of("maloofmoneycup").empty() && !op::skate3_dlc_free_skate("freeskate_dlc_maloof"), "no Skate 3 DLC free skates once they are gone");
+    }
+
+    { // ==== team mode ==== who is on which team, the pick's way to the other games, the team games' list and the result screen
+        namespace ot = online_teams;
+        using Ints = std::vector<int>;
+        check(ot::teams_of({0, 0, 0}) == Ints{0, 1, 0} && ot::teams_of({2, 0}) == Ints{1, 0} && ot::teams_of({1, 1, 0, 0}) == Ints{0, 0, 1, 1} && ot::teams_of({0}) == Ints{0} && ot::teams_of({}).empty(),
+              "a pick is kept, the others fill the smaller team");
+        check(ot::teams_of({1, 1}) == Ints{0, 1} && ot::teams_of({2, 2, 2}) == Ints{1, 1, 0}, "neither team is empty with two players or more");
+        for (const int pick : {0, 1, 2}) check(ot::pick_of_flags(0xFFFFFCFFu | ot::pick_flags(pick)) == pick && ot::pick_of_vote(ot::kVote + pick) == pick, "a pick arrives as it was sent");
+        check(ot::pick_of_vote(1) == 0 && ot::pick_of_vote(0) == 0 && ot::without_team("ots_a~manual~team") == "ots_a~manual" && !ot::is_team("ots_a~manual"), "no other vote or name is a team's");
+        namespace nc = op::net::challenge;
+        const auto game = [](const char* name, std::uint64_t key, std::uint8_t net_type) { return op::ChallengeInfo{name, key, net_type}; };
+        auto custom = game("park_box", 21, nc::OWN_THE_SPOT), shared = game("race", 31, nc::DEATH_RACE);
+        custom.custom = true;
+        const auto teams = op::team_games({game("race", 1, nc::DEATH_RACE), game("letters", 2, nc::SKATE), game("one_up", 3, nc::ONE_UP)}, {shared, custom, game("one_up", 3, nc::ONE_UP)}, &assets::attrib_hash64);
+        check(teams.size() == 3 && teams[0].name == "race~team" && teams[1].name == "one_up~team" && teams[2].name == "park_box~team" && teams[0].key == assets::attrib_hash64("skate3-native/team/1") &&
+                  teams[2].key == assets::attrib_hash64("skate3-native/team/21") && teams[2].custom, "each game on Skate 3's own graph has a team game (S.K.A.T.E. has none)");
+        ot::Report report; // 0 and 2 red, 1 and 3 blue; 1 and 2 are level
+        report.players = {{0, 100, -1.f, true}, {1, 300}, {2, 300}, {3, 500}};
+        report.teams = {{{2, 400}, {1, 800}}};
+        const auto screen = ot::result_screen(report, 2, 0, false, [](int i) { return i % 2; }, [](int i) { return "P" + std::to_string(i); }, {"Red Team", "Blue Team"});
+        const auto rows = [&](int t) { std::string out; for (const auto& r : screen.teams[static_cast<std::size_t>(t)].rows) out += r[0] + r[1] + r[2] + ";"; return out; };
+        check(rows(0) == "#2#P2#300;#4#P0#(100);" && rows(1) == "#1#P3#500;#2#P1#300;", "the team result's rows: " + rows(0) + " / " + rows(1));
+        check(screen.local_team == 0 && screen.local_row == 0 && screen.teams[0].place == 2 && screen.teams[1].name == "#Blue Team" && screen.teams[1].score == "#800", "the team result's own player and teams");
+        auto left = report;
+        left.players[0] = {0, -1, -1.f, true};
+        const auto gone = ot::result_screen(left, 2, 0, false, [](int i) { return i % 2; }, [](int i) { return "P" + std::to_string(i); }, {"Red Team", "Blue Team"});
+        check(gone.teams[0].rows.back() == std::vector<std::string>{"#4", "#P0", "ID_RACE_DNF", "ID_RACE_DNF"}, "a player who left, their score not counted: no brackets around the text");
+        check(ot::own_game("dom_univ_01~team")->type == ot::kDomination && ot::own_game("street_univ_01~team")->type == 8 && ot::own_game("vert_univ_01~team")->type == 15 && !ot::own_game("race_univ_01~team"),
+              "Domination and the contests are told from a race by their names");
+        for (const auto& own : ot::kOwnGames) check(op::challenge_net_type(own.type) == nc::DEATH_RACE && own.list_type() >= nc::COUNT, "a game only teams play goes to the server as a Death Race and is listed under a type of its own");
+        check(ot::list_type("street_univ_01~team", nc::DEATH_RACE) == ot::kOwnGames[0].list_type() && ot::list_type("race_univ_01~team", nc::DEATH_RACE) == nc::DEATH_RACE, "the lists' types");
+        report.players = {{0, 5, 1200.f}, {1, 4, 2500.f}};
+        const auto spots = ot::result_screen(report, 0, 14, false, [](int i) { return i % 2; }, [](int i) { return "P" + std::to_string(i); }, {"Red Team", "Blue Team"});
+        check(spots.type == 14 && spots.teams[0].rows[0] == std::vector<std::string>{"#1", "#P0", "#5", "#1,200"} && spots.teams[1].rows[0] == std::vector<std::string>{"#2", "#P1", "#4", "#2,500"}, "Domination's rows: the spots held, then the trick score");
+        const auto contest = ot::result_screen(report, 0, 13, false, [](int i) { return i % 2; }, [](int i) { return "P" + std::to_string(i); }, {"Red Team", "Blue Team"});
+        check(contest.teams[1].rows[0] == std::vector<std::string>{"#2", "#P1"} && contest.teams[1].score == "#800", "a contest's rows: the names alone, the team's score the rounds it won");
     }
 
     { // ==== Skate 1 S.K.A.T.E. ==== a Skate 1 game over the retail S.K.A.T.E. record: its own place, none of the retail one's left
@@ -219,6 +263,23 @@ int main(int argc, char** argv) try {
             }
         check(starts > 5 && !area.polygons.empty(), "Skate School's starts");
     }
+    // ==== team mode ==== the games only teams play: a lobby's start in the world, and Domination's own start locator, which no challenge
+    // group holds (nobody was moved to it before 2026-12-28)
+    assets::MissionSpatialIndex worlds;
+    assets::add_global_locators(worlds, data / "content", packs);
+    std::size_t dominations = 0, contests = 0;
+    for (const auto& c : missions::ChallengeDatabase(data / "big" / "db.big", packs).challenges()) {
+        const bool domination = c.type == 51 && c.name.starts_with("dom_");
+        const auto* m = (domination || c.type == 8 || c.type == 15) && !c.start_locator.empty() ? catalog.find(c.name) : nullptr; // (none: no archive ships its world)
+        if (!m || !online_teams::own_game(c.name)) continue;
+        ++(domination ? dominations : contests);
+        // (vert_skp5_01 is played in the Mega Park, its Location is the career's sign-up spot in University: the lobby stays at the park's start)
+        check(m->start.has_value() || c.name == "vert_skp5_01", c.name + " has a start for its lobby");
+        if (!domination) continue;
+        const auto at = worlds.locations.find(c.start_locator);
+        check(at != worlds.locations.end() && at->second.spawn_slots.size() == 6, c.name + " starts at its world's locator, six places");
+    }
+    check(dominations >= 13 && contests >= 21, "Domination and contests of the disc: " + std::to_string(dominations) + ", " + std::to_string(contests));
     viewer::host::MissionHost host(std::move(catalog), {}, "", "DIST_University", true, true);
     // ==== custom challenges online ==== the packs' games in the Spot Battle list, a group a header (Session Spots under the group's own
     // header), sorted by title; the Game filter by their world
@@ -318,6 +379,37 @@ int main(int argc, char** argv) try {
         check(univ, "a base game's Spot Battle is a row");
         if (dlc_catalogued) check(artg, "a Skate 3 DLC pack's Spot Battle is a row beside the base game's");
         else std::cout << "online_places_tests: no DLC pack found, the DLC Spot Battle row not checked\n";
+    }
+    { // ==== team mode ==== TU3's Team tab: before the others, its games in its types' lists; the map opens on Freeskate
+        viewer::host::MissionHost::OnlineMap team;
+        team.types = {{"spot~team", "ID_MAP_FILTER_CHALLENGETYPES_SPOTBATTLE", "ID_MAP_HELPER_OL_COMP_SPOTBATTLE", {"ots_univ_01_ol~team", "ots_univ_02_ol~manual~team", "ots_univ_02_ol~team"}, op::net::challenge::OWN_THE_SPOT},
+                      {"race~team", "ID_MAP_FILTER_CHALLENGETYPES_DEATHRACE", "ID_MAP_HELPER_CHALLENGE_DEATHRACE", {}, op::net::challenge::DEATH_RACE}};
+        team.custom = {{"box~team", "Box", "park", op::net::challenge::OWN_THE_SPOT, false, "Park"}};
+        for (const bool in_session : {false, true}) {
+            auto map = online;
+            map.in_session = in_session, map.team_here = "whole_university~team";
+            assets::ChallengeMapModel model;
+            host.populate_online_map(model, map, team);
+            check(model.super_categories.size() == (in_session ? 3u : 4u) && model.super_categories[0] == u"ID_MAP_FILTER_ONLINE_TEAM" && model.super_category == 1 && model.super_categories[1] == u"ID_FREESKATEOPTION_START",
+                  "the Team tab is first, the map opens on Freeskate");
+            std::string ids, places_in, manuals;
+            for (const auto& row : model.listings.at(0).items) {
+                if (!row.mission_id.empty()) ids += row.mission_id + ";";
+                for (const auto& place : row.children) {
+                    if (place.mission_id.starts_with("online:quick") || place.mission_id.starts_with("online:random")) ids += place.mission_id + ";";
+                    else if (!place.mission_id.empty()) places_in += place.mission_id + ";";
+                    if (place.text.ends_with(u"(Manual)") || place.text.ends_with(u"(Revert)")) manuals += place.mission_id + ";";
+                }
+            }
+            check(ids == (in_session ? "" : "online:quick:lobby~team;online:quick:~team;online:quick:spot~team;online:random:spot~team;"), "the Team tab's own rows: " + ids);
+            check(places_in.find("online:ots_univ_01_ol~team;") != std::string::npos && places_in.ends_with("online:box~team;"), "the Team tab's places: " + places_in);
+            check(manuals.find("online:ots_univ_02_ol~manual~team;") != std::string::npos && manuals.find("online:ots_univ_02_ol~team;") != std::string::npos && manuals.find("01_ol") == std::string::npos,
+                  "a game with a manual row has a revert one: " + manuals);
+            bool here = false;
+            for (const auto& row : model.listings.at(1).items) here = here || row.mission_id == "online:free:whole_university~team";
+            check(here != in_session, "Join Team Lobby Here out of a session");
+            check(host.online_random_places_["spot~team"].size() == 4, "the Team tab's Select Random has its own places");
+        }
     }
     online.types.clear();
     // ==== skate 3 dlc free skates ==== the DLC worlds' places: each world a list of its own (as the Challenge Map's Locations), no

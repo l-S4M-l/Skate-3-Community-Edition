@@ -75,11 +75,13 @@ struct EndChallengeTeams {
         std::string name;                          // '#'-literal team name (Teams.SetName; TU3 formats "#%s")
         int place = 1;                             // 1 the winner, 2 the loser, equal = draw (final: the Results_SetPlayerData place)
         std::string score, second;                 // '#'-literals; round results: round score, rounds won
-        std::vector<std::vector<std::string>> rows; // member rows: the cells of the type's columns ({rank, name, score} for 10 / 11, {name} for 13)
+        std::vector<std::vector<std::string>> rows; // member rows: the cells of the type's columns ({rank, name, score} for 10 / 11, {name} for 13, {rank, name, score, time} for 6)
+        std::string logo;                          // ==== team mode ==== the image of its logo; "" = `team_logo` below
     };
     bool final_results = false; // Results_SetIsFinalResults
     int type = 10;              // eResultsLBType of the active block: 10 TeamChallengeInt, 11 TeamChallengeFloat, 13 Name (final)
     int local_team = 0, local_row = 0;
+    int throwdown = 0;          // ==== team mode ==== 1: a 1-Up (names alone, a team's score its letters)
     std::array<Team, 2> teams;  // 0 = red (the player's team), 1 = blue
 };
 
@@ -93,8 +95,9 @@ public:
     // The 1-Up / S.K.A.T.E. result movie challenge/throwdownresults (screen 24): Mission.GetEndMissionThrowDownType 1 / 2;
     // its rows are the tables' rows, the score column being the number of letters.
     void set_throwdown(int type) { throwdown_ = type; }
-    // The team result movie hudComponents/endchallenge_teams (screen 35), name "EndChallengeTeams".
-    void set_team_results(EndChallengeTeams teams) { teams_ = std::move(teams); has_teams_ = true; }
+    // The team result movie hudComponents/endchallenge_teams (screen 35), name "EndChallengeTeams". Loaded afresh for every result:
+    // kept, it drew a second result over the first one's rows, titles and winner.
+    void set_team_results(EndChallengeTeams teams) { teams_ = std::move(teams); has_teams_ = rebuild_each_open_ = true; }
     // The image a team's logo loads (Game.ImageRenderer_LoadTeamLogo(team, slot) -> ImageRenderer_Load(image, slot)): the
     // host's image name for that team ("teamlogo:<asset>"), "" for none.
     // `name`: that team's name as the screen shows it ('#'-literal).

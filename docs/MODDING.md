@@ -923,7 +923,8 @@ Install the .sce in the launcher and keep it enabled; switch it off there and th
 
 The pictures are locked to your game: each one opens only with the texture it stands for, read from your own files of that game when a map
 loads. Without those files, or with a changed one, the game uses its own texture and carries on. Skate 3's pack takes 7.2 GB of disk
-space and up to 0.9 GB more video memory than the plain game, Skate 2's 4.1 GB and about 0.3 GB. Skate 1's is not finished yet.
+space and up to 0.9 GB more video memory than the plain game, Skate 2's 4.1 GB and about 0.4 GB,
+Skate 1's 4.9 GB and about 0.9 GB.
 
     info.json, thumb.png
     mod/*.s3hd                      one or more pack files (made with skate3_hd_textures and tools/hd_textures/upscale.py)

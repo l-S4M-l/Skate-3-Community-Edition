@@ -122,7 +122,7 @@ std::optional<AptValue> EndChallengeScreen::native(std::string_view object, std:
         // sMethod 825BD5A8 (mislabelled UnlockCmdTranslator::sMethod_Character_GetUnlockedList): 17 values, see EndChallengeTeams
         if (method == "GetTeamResultsDataBlock") {
             const auto& t = teams_;
-            std::vector<AptValue> data{AptValue::of(false), AptValue::of(0), AptValue::of(std::string("#")), AptValue::of(t.final_results),
+            std::vector<AptValue> data{AptValue::of(false), AptValue::of(t.throwdown), AptValue::of(std::string("#")), AptValue::of(t.final_results),
                                        AptValue::of(t.local_team), AptValue::of(t.local_row), AptValue::of(t.type)};
             for (const auto& team : t.teams) {
                 data.push_back(AptValue::of(team.name));
@@ -193,10 +193,11 @@ std::optional<AptValue> EndChallengeScreen::native(std::string_view object, std:
         std::string a; for (const auto& v : args) a += v.to_string() + ",";
         events.push_back("LOGO ImageRenderer_LoadTeamLogo(" + a + ")");
         // the team's logo into the loader's image slot, as the team screens load a logo asset (ImageRenderer_Load(name, slot))
-        if (team_logo && !args.empty()) {
+        if (!args.empty()) {
             const int team = static_cast<int>(args[0].number);
             const bool known = has_teams_ && team >= 0 && team < static_cast<int>(teams_.teams.size());
-            const auto image = team_logo(team, known ? teams_.teams[static_cast<std::size_t>(team)].name : std::string());
+            auto image = known ? teams_.teams[static_cast<std::size_t>(team)].logo : std::string();
+            if (image.empty() && team_logo) image = team_logo(team, known ? teams_.teams[static_cast<std::size_t>(team)].name : std::string());
             if (!image.empty()) return invoke(AptValue::of("Game"), "ImageRenderer_Load", std::array{AptValue::of(image), args.size() > 1 ? args[1] : AptValue{}});
         }
         return AptValue{};

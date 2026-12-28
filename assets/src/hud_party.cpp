@@ -87,6 +87,12 @@ void HudHomScoringScreen::set(Data d) {
     data_ = std::move(d);
     if (shown_ && is_open()) set_state(3); // 0x82667498: UpdateScoring while shown
 }
+std::string HudHomScoringScreen::distance_text(double metres, bool feet, const std::function<std::string(std::string_view)>& localize) {
+    char text[32];
+    std::snprintf(text, sizeof text, "%.1f", std::max(0.0, metres));
+    const std::string_view unit = feet ? "ID_COMMON_METRIC_NEW_FEET" : "ID_COMMON_METRIC_DISTANCE";
+    return number_text(std::atof(text) * (feet ? 3.0 : 1.0), 1) + " " + (localize ? localize(unit) : std::string(unit));
+}
 // BuildTimeFormatString 0x8290EB38 as GetLocalizedTime 0x825AAC08 calls it (R): the seconds (clamped at 0) split into hours, minutes,
 // seconds and hundredths (the fraction x 100, truncated); a field prints when it is non-zero or after a printed field, at max(its
 // width, its digits) when it leads and at 2 after a printed field; the hundredths follow the seconds (without hours) after their

@@ -23,6 +23,9 @@
 namespace skate3::missions {
 
 std::uint32_t tu3_hash32(std::string_view text); // GetHashValue32 (HUD group names, location names)
+// The words of a contest round's kind under the standings (HUD2.LeaderboardHUDSetVariantType: Contest.eContestType; `normal` false: every
+// line of the round counts, "_JAM"), "" for one without.
+std::string contest_variant_id(int type, bool normal);
 
 struct ChallengeHud {
     struct Group {
@@ -38,10 +41,11 @@ struct ChallengeHud {
         int type = 0;                   // the int argument (HUD2.eMessageColour / message kind)
         std::array<std::string, 4> args;
         int audio = 0;                  // ShowCentralMessage's last int / Modified's bool
+        int team = -1;                  // ==== team mode ==== ShowTeamCentralMessage's team (0 red, 1 blue); `type` is then HUD2.eTeamMessageType
         enum class Kind { Plain, Modified, Custom } kind = Kind::Plain;
         int serial = 0;                 // bumps on every new message
         bool operator==(const Central&) const = default;
-    } central;
+    } central, modified, team_banner; // TU3 keeps the three apart, each with its own clock (0x82664550): Plain / Custom, Modified, a team's banner
     bool modified_visible = false;      // ShowModifiedCentralMessage until ClearModifiedCentralMessage
     struct Countdown { int value = 0; bool on = false; int serial = 0; bool operator==(const Countdown&) const = default; } countdown; // HUD2.StartCountdown -> "countdown"
     // HUD2.StartTimer 0x82850540 (R): the group's "timer" data follows the timer id and the instance becomes visible (+8 = 1);
@@ -69,9 +73,20 @@ struct ChallengeHud {
         bool show_players = true;       // +563
         std::vector<Row> rows;          // one per player id (six in TU3)
         std::string variant;            // LeaderboardHUDSetVariantString (+424)
+        // ==== team mode ==== the two team blocks (20 bytes each, 0x82851230 / 0x82851330 / 0x82851BB0: rank, int, float, -, highlight)
+        // and the teams' names (Teams.GetName), [0] red / the top box, [1] blue
+        struct Team {
+            std::string name;
+            int value = 0;
+            double fvalue = 0;
+            int rank = 1;
+            bool highlight = false;
+            bool operator==(const Team&) const = default;
+        };
+        std::array<Team, 2> team;
         int serial = 0;                 // bumped on every change (TU3's +560 dirty byte)
         void reset() { // 0x8266A5D0
-            count = 0; teams = false; show_players = true; variant.clear();
+            count = 0; teams = false; show_players = true; variant.clear(); team = {};
             rows.assign(6, {});
             for (int i = 0; i < 6; ++i) { rows[static_cast<std::size_t>(i)].rank = i + 1; rows[static_cast<std::size_t>(i)].index = i; }
             ++serial;
@@ -113,8 +128,15 @@ struct ChallengeResults {               // FrontEnd.Results_* (the challenge res
     std::string title;
     std::vector<std::string> columns;
     // ==== Death Race ==== status: Results_SetPlayerStatus (ID_CHALLENG_RESULT_STATUS_WON ...); time: Results_SetPlayerTime (-1 unset)
-    struct Row { std::string name; std::vector<ChallengeValue> values; bool ignored = false; std::string status; float time = -1.f; };
+    struct Row { std::string name; std::vector<ChallengeValue> values; bool ignored = false; std::string status; float time = -1.f; int player = -1; };
     std::vector<Row> rows;
+    // ==== team mode ==== the blue team's list (Results_SetSecondLBPlayerData; its values as Row::values: place, score, the float), a
+    // contest's two teams (a place, the round's score, the rounds won) and whether the online results are up between two rounds
+    // (Open / CloseOnlineContinueRetryDialog)
+    std::vector<Row> second_rows;
+    struct Team { int place = 1, wins = 0; double score = 0.0; };
+    std::array<Team, 2> teams;
+    bool online_open = false;
     std::vector<int> end_options;       // FrontEnd.SetEndChallengeOption (eSk8BEEndMissionOptions)
     std::string dialog;                 // OpenContinueRetryDialog / OpenPressADialog: "continue_retry" / "press_a"
     int press_a_player = 0, press_a_round = 0; // OpenPressADialog(player + 1, round): FE state 32 +60 / +64 (partyplay_start)
@@ -219,6 +241,9 @@ public:
     virtual void indicator_add(int, const ChallengeValue&) {}
     virtual void indicator_remove(int, const ChallengeValue&) {}
     virtual void indicator_group_delete(int) {}
+    // ==== team mode ==== ChangeRibbonIndicator 0x82D50208 / ChangeIndicatorColour 0x82D50148 (Domination: a spot won): a location item's
+    // node takes another ribbon_indicator / ribbon_spline_colour record. 0: that one stays.
+    virtual void indicator_style(int, const ChallengeValue&, std::uint64_t /*ribbon*/, std::uint64_t /*colour*/) {}
     // Challenge.GetTeleportFadeInProgress 0x828402D0: the teleport manager's transition flag (+52).
     virtual bool teleport_fade_in_progress() const { return false; }
     // Presentations / NIS / highlight reels: the game posts presentationeventgroupfinished, nischallengenotify and
@@ -257,6 +282,14 @@ public:
     virtual bool online() const { return false; }                 // Online.IsOnline 0x82846248
     virtual int local_player() const { return input_player(); }   // Online.GetLocalPlayerID 0x828466C8
     virtual bool player_disconnected(int) const { return false; } // Online.IsPlayerDisconnected 0x82847208
+    // ==== team mode ==== Online.IsTeamChallenge 0x82846340 (the network game's team attribute) and the players table's team
+    // (+112: 0 red, 1 blue; Online.GetTeam 0x828463D8 gives it plus one, and takes the player's index). team_name: the progression
+    // manager's team names (Teams.GetName 0x828383B8), in an unranked game ID_UNRANKEDNAME_TEAM1 / _TEAM2.
+    virtual bool team_challenge() const { return false; }
+    virtual int player_team(int /*id*/) const { return 0; }
+    virtual std::string team_name(int team) const { return team == 1 ? "Blue Team" : "Red Team"; }
+    // HUD2.LeaderboardSetTurn for one row and not the others (a team 1-Up names every player of the team whose run it is, on and off).
+    virtual void hud_turn_marked(int /*player*/, bool /*on*/) {}
     // Online.OnlineChallengeRoundSyncPoint 0x82846E58 (round, location): every game waits there for the others; once all are
     // there each game's own skater goes to the location's spawn point for its player (the Rust port's sync teleport).
     virtual void online_round_sync_point(ChallengeRuntime&, int /*round*/, const std::string& /*location*/) {}
@@ -304,6 +337,13 @@ public:
     virtual std::optional<std::array<float, 3>> location_position(const std::string& /*locator*/) const { return std::nullopt; }
     // and the frame facts Trick.GetCompletedGrindDistance / IsDoingTrick / IsSkaterInAir read.
     virtual double completed_grind_distance(int /*id*/) const { return 0.0; }
+    // ==== team mode ==== the contests: how many tricks of a Trick.eTrickType the player's finished line holds (Trick.GetNumTrickType), the
+    // air it finished (Trick.GetCompletedAir...: metres, seconds, degrees), and a round's own set, a missions.big group shown or put away
+    // (ChallengeAsset.Load / UnloadAdditionalChallengeHull).
+    struct CompletedAir { double height = 0.0, distance = 0.0, grab_time = 0.0, seconds = 0.0, spin = 0.0, flips = 0.0; };
+    virtual int completed_trick_types(int /*id*/, int /*type*/) const { return 0; }
+    virtual CompletedAir completed_air(int /*id*/) const { return {}; }
+    virtual void round_hull(const std::string& /*group*/, bool /*load*/) {}
     virtual bool doing_trick(int /*id*/) const { return false; }
     virtual bool skater_in_air(int /*id*/) const { return false; }
     virtual double visual_game_tick() const { return 0.0; } // Time.GetVisualGameTick: Simulation::mTick
@@ -389,6 +429,8 @@ public:
     // every trick and the others miss.
     bool auto_play = false;
     bool online_mode = false; // ==== online ==== the lab's --online: the Online natives answer as in a network game (player 0 local)
+    bool teams = false;       // ==== team mode ==== the lab's --teams: a team challenge, the players red and blue by turns
+    int leave_at = -1;        // the lab's --leave N: the last player does nothing and leaves at frame N
     int rematches = 0;  // the end dialog answers Retry / Rematch (hudretry) this many times before Continue
     std::shared_ptr<const ChallengeDataProvider> self;
     void frame(ChallengeRuntime&, int frame);
@@ -412,6 +454,9 @@ public:
     void play_highlights(ChallengeRuntime&, int group) override;
     int hom_score(int id) const override;
     int completed_air_180s(int) const override { return 0; }
+    // ==== team mode ==== auto-play's contests: a line holds every trick type; player 0's airs are the biggest
+    int completed_trick_types(int, int) const override { return 1; }
+    CompletedAir completed_air(int id) const override { return {4.0 - 0.25 * id, 12.0 - id, 1.0, 1.0, 360.0, 1.0}; }
     double completed_sequence_score(int id) const override { const auto it = seq_.find(id); return it == seq_.end() ? 0 : it->second; }
     bool in_air_with_valid_launch(int) const override { return false; }
     int trick_type(int scorable) const override;
@@ -428,7 +473,11 @@ public:
     int clock_starts = 0;
     void hud_turn_named(int player) override { turns_named.push_back(player); }
     void hud_clock_started() override { ++clock_starts; }
-    void online_round_sync_point(ChallengeRuntime&, int, const std::string&) override { delayed_.push_back({1, {"onlinesynccomplete", ChallengeValue::table()}}); }
+    bool team_challenge() const override { return online_mode && teams; }
+    bool player_disconnected(int id) const override { return idle(id) && frame_ >= leave_at; }
+    int player_team(int id) const override { return teams ? id % 2 : 0; }
+    void hud_turn_marked(int player, bool on) override { if (on) marked_.insert(player); else marked_.erase(player); }
+    void online_round_sync_point(ChallengeRuntime& rt, int, const std::string&) override { delayed_.push_back({1, {"onlinesynccomplete", rt.activity_fields()}}); }
     int min_players_for_voting() const override { return online_mode ? 99 : 3; } // as the online host: no voting
     // ==== Death Race ==== the lab logs what a script reports (Online.OnlineChallengeComplete's arguments, its rows as written)
     void online_challenge_complete(ChallengeRuntime&, std::span<const ChallengeValue> arguments) override;
@@ -467,15 +516,17 @@ private:
     bool finished_ = false;
     int frame_ = 0;
     std::vector<std::string> log_;
-    int last_central_ = 0;
+    std::array<int, 3> last_central_{};
     int dialog_frames_ = 0;
     std::map<int, double> seq_;
+    std::set<int> marked_;    // teams: the players whose run it is (HUD2.LeaderboardSetTurn, not exclusive)
     std::set<int> air_now_;   // skate2_mode: players whose air finished this frame
     int pattern_ = -1;        // skate2_mode: the armed trick pattern
     double last_hom_ = 0;     // skate2_mode: HOM.GetHOMScore
     std::string policy_state_;
     int policy_frames_ = 0, set_trick_ = 10;
     int race_heat_ = 0, race_gates_ = 0;       // ==== Death Race ==== the heat run_heat plays (counted at each entry)
+    bool idle(int id) const { return leave_at >= 0 && id == players_ - 1; }
     void policy(ChallengeRuntime&);
 };
 

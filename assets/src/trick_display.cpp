@@ -64,9 +64,12 @@ void TrickDisplayScreen::publish(TrickDisplayInput next,TrickDisplayEvents event
         // played: the published state does not say which ends are bails.
         if(previous.available!=input_.available){const AptValue args[]={AptValue::of(input_.available)};player_->call_method(screen_,"Show",args);player_->flush_actions();}
         if(!input_.available)return;
+        // CloseTrickDisplay = Show(false), then shown again: the movie queues every new trick and plays them one by one, and what is still
+        // queued goes with it (a replay wound back can queue hundreds).
+        if(events.close_tricks){for(const bool on:{false,true}){const AptValue args[]={AptValue::of(on)};player_->call_method(screen_,"Show",args);}player_->flush_actions();bank_seconds_=0.0;}
         if(events.new_trick||events.modified_trick){new_trick_=events.new_trick;bank_seconds_=0.0;call("UpdateDisplay");new_trick_=false;}
         if(previous.available&&previous.stance!=input_.stance)call("UpdateStance");
-        if(previous.available&&previous.sequence_score>0&&input_.sequence_score==0){
+        if(previous.available&&!events.close_tricks&&previous.sequence_score>0&&input_.sequence_score==0){
             bank_score_=previous.sequence_score;bank_seconds_=kSkate1BankSeconds;call("ActivateTrickScoring");}
         return;
     }
@@ -81,6 +84,13 @@ void TrickDisplayScreen::publish(TrickDisplayInput next,TrickDisplayEvents event
     // Original SetState event 11. Do not re-seek the timer at every render tick:
     // its gotoAndPlay must advance between changes of the integer timer sample.
     if(!previous.available||std::trunc(previous.line_time)!=std::trunc(input_.line_time)||previous.line_score!=input_.line_score)call("UpdateLineDisplay");
+}
+// The movie queues every new trick, so a jump gives it only the trick it ends in, and not again while the movie shows that name: it does
+// until the sequence ends (its score back at 0). A trick older than the records a jump reads has no name in them: the shown one stays.
+void TrickDisplayScreen::jump(TrickDisplayInput next){
+    const bool gone=input_.sequence_score==0&&next.sequence_score>0;
+    const bool named=!next.localized_trick_name.empty(),other=named&&(gone||next.localized_trick_name!=input_.localized_trick_name);
+    publish(std::move(next),{.new_trick=other,.modified_trick=named&&!other,.close_tricks=other});
 }
 std::string TrickDisplayScreen::localize(std::string_view key)const{
     if(movie_&&movie_->localization)if(auto s=movie_->localization->find(key)){std::string out;for(char16_t c:*s)out.push_back(c<128?static_cast<char>(c):'?');return out;}

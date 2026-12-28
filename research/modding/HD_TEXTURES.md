@@ -174,7 +174,10 @@ The gain on their ground is small, most of its detail is in the bump texture, wh
 Averages did not show the model's worst fault here, light flakes and smears on soft folds of plain cloth, so a second check looked for places
 where the enlarged picture is brighter or darker than anything within two texels while the game's own is nearly flat: the 48 with most of it
 were looked at by eye, 6 are left out (in `SOFT` too; `run` skips those). The rest of the folds came out sharper than the game's.
-The package: 4.1 GB, installed, on and off through the launcher's own code. Skate 1's clothes: 596 of 2,974 enlarged, no package yet.
+The package: 4.1 GB, installed, on and off through the launcher's own code.
+Skate 1 (2026-12-28): 2,962 pictures, 3,937 MB (median 1.2 of 255 per texel, 1.35 over a wider area). All compared the same two ways, the 119
+oddest looked at by eye, 12 left out: whitish grain on dark folds, made-up glints and wrinkles on skin. The package: 4.9 GB, installed, on and off
+the same way.
 
 Left out: hair of Skate 1 (its strands are laid out in the game), the marquee decks, tinted or painted items, Skate It, and 454 Skate 1 textures
 whose material does not say what they are.

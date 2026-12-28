@@ -4,6 +4,7 @@
 // ==== merge career-story ==== the contest / 1-Up standings box of the story (LeaderboardHudScreen + LeaderboardHudModel) lives in
 // hud_leaderboard_contest.hpp; this file keeps Party Play's HudLeaderboardScreen (both drive hud2/leaderboardhud; to be unified).
 #include "skate3/assets/hud_leaderboard_contest.hpp"
+#include <array>
 #include <functional>
 #include <set>
 #include <string>
@@ -37,6 +38,7 @@ public:
         bool online = false;                  // Leaderboard_GetSetupDataBlock [5] (mIsOnlineMission)
         std::string variant, title;           // +424 (localized text; empty = TU3's "#Unknown", no variant line), Mission.GetTitle (a HAL id or "#literal")
         std::vector<Row> rows;                // by player id
+        std::array<LeaderboardHudModel::Team, 2> team; // ==== team mode ==== the red (top) and the blue box, read while `teams`
         bool operator==(const Data&) const = default;
     };
     explicit HudLeaderboardScreen(std::shared_ptr<const AptMovieContext>);
@@ -47,7 +49,8 @@ public:
     bool showing() const { return shown_; }
     void update(double seconds);
     void render(std::vector<render::UiVertex>&, std::vector<render::UiBatch>&) const;
-    std::function<std::string(std::string_view id)> localize; // HAL text for ID_SCORE_NOT_COUNTED / ID_COMMON_DISTANCE (UTF-8)
+    std::function<std::string(std::string_view id)> localize; // HAL text for ID_SCORE_NOT_COUNTED and a distance's unit (UTF-8)
+    std::function<bool()> imperial;                            // Game Settings' units, as TrickDisplayScreen's
     const std::set<std::string>& missing() const { return missing_; }
     AptValue global(std::string_view) override;
     AptValue get(const AptValue&, std::string_view) override;
@@ -57,7 +60,8 @@ public:
 private:
     void state(int);
     const Row& by_rank(int rank) const;
-    std::vector<std::string> names_by_rank() const; // the name block's player names (what SetupScreen puts in mNameArray)
+    std::vector<std::string> names_by_rank() const; // the name block's player names (what SetupScreen puts in mNameArray), then the teams' lines
+    int top_rows() const;                           // the rows of the top box (team 0): the setup block's [1], where the bottom box's row clips start
     std::string value_text(const Row&) const;
     std::shared_ptr<const AptMovieContext> movie_;
     std::unique_ptr<AptPlayer> player_;

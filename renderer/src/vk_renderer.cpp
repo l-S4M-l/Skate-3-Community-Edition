@@ -12498,9 +12498,11 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // task below), so another map's census never compiles it again. (Its pipelines still find it by fragment_spec, the
         // thread's specialisation: make_pipeline.)
         // ==== fast compile ==== The base and the stand-in set draw for seconds, until the frame's own set is in: never the probes in them;
-        // nor, in the stand-in, water (0x200, 0x800 .. 0x20000), live reflections (0x400) and weather (0x380000).
+        // nor, in the stand-in, water (0x200, 0x800 .. 0x20000), live reflections (0x400) and weather (0x380000). The loading screen normally
+        // stays until the map's own set is in. So the stand-in leaves out every block but its glass (2), and a first start hardly waits for
+        // it; not in Performance Mode, whose look it is.
         const std::uint32_t base_off = ((base_set || stand_in) && (compile_cuts & cut_probes) ? off_probes | off_probe_picture : 0u) |
-                                       (stand_in && (compile_cuts & cut_stand_in) ? 0x3BFE00u : 0u);
+                                       (stand_in && (compile_cuts & cut_stand_in) ? host_performance_mode() ? 0x3BFE00u : 0x3BFFFDu : 0u);
         std::array<std::uint32_t, 10> spec_words{spec_off | base_off | (stand_in ? performance_variant : 0u), only_program};
         std::array<VkSpecializationMapEntry, 10> spec_entries{off_entry};
         std::uint32_t spec_count = 1;
@@ -12516,7 +12518,9 @@ struct VulkanRenderer::Impl : VulkanCompat { // ==== vulkan 1.2 ==== (its functi
         // alone reads them): its mask always has both game bits, so the first map of another game links the character library the
         // cache already holds (their run: 14 s of a thread for Skate 1's first set, 13 s again for its next mask)
         std::array<std::uint32_t, 10> character_words = spec_words;
-        if (!stand_in) character_words[0] |= map_game_bits;
+        // Nor painted glow (64) and Surface Detail (1), which follow the map too, so Edit Skater compiled both character libraries again: the
+        // glow stays in, behind its own test of the frame, and the detail stays out, which only a custom map's own surfaces have.
+        if (!stand_in) character_words[0] = (character_words[0] | map_game_bits | 1u) & ~64u;
         const VkSpecializationInfo character_spec{character_count, spec_entries.data(), sizeof character_words, character_words.data()};
         const VkSpecializationInfo* const fragment_spec = spec_words[0] || only_program || programs ? &off_spec : nullptr;
         const VkSpecializationInfo* const character_fragment_spec = character_words[0] || only_program ? &character_spec : nullptr;

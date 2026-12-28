@@ -79,6 +79,32 @@ C only (the plugin has its own runtime and heap). `S3PluginHost` (log, sweep, pa
 size, version, setting_count / settings, create, destroy, set_setting, frame). The instance lives for the process; `S3PluginFrame::scene`
 changes on every map load / travel (start over). A new capability means a new ABI version (or new fields at the end, with `size`).
 
+### The HUD and the player's skater (2026-12-25, `S3PluginHostHud`)
+
+For any plugin. The table given to `create()` is the front of a bigger one: when `host->size >=
+sizeof(S3PluginHostHud)`, cast the pointer; an older game's is smaller, and the plugin says so in the log and returns NULL. ABI version 1
+still. It is a table of its own, not new members of S3PluginHost / Frame / Output, because plugins compare `size` with `sizeof` of those:
+with the header grown, a rebuilt Bhop.sce would refuse older games and need a new signature. As it is its DLL comes out the same, byte for byte.
+
+- `skater(context, out, size)`: S3PluginSkater, the player's own skater as the last tick left him (main.cpp fills `plugins::skater()` each
+  graph tick while a plugin is installed): the state number and animation graph state, the left stick as the game reads it, the stick of
+  the last PrepareJump and a count of those, a count of pops, the board's velocity and the way he faces on it (deck Z x the control sign
+  2620, the direction 82D93618 pushes along). `jump_velocity` (2026-12-27; at the struct's end, so an older plugin's shorter
+  struct still fills): the velocity the last pop launched the board with, the game's own (what 82D93618 returned and the launch set, written
+  where `jumps` counts it): the board's own velocity is no use in the air, a trick throws the board about under him (2.7 .. 7.2 m/s over
+  one kickflip at a steady 4.8). `jump_push` (after it): what the left stick gave of that, 82D93618 run again on the same inputs with the
+  stick at rest and taken away (pure, nothing of the pop changes). A mod that wants to know what a pop's stick gave reads this one:
+  the launch against the speed before it also counts the hill, a bump or a wall (a perfect pop up a bank read -2.8 m/s that way).
+- `draw(...)`: triangles in flat colours and lines of text for this frame, in the HUD's units (x 0..1280 the middle 16:9, y 0..720),
+  copied and checked (whole triangles, finite, at most 30000 corners and 64 lines); one call a frame. Drawn right after the On Screen Help
+  overlays, under the same rules (pause_menu_host.hpp render_plugin_drawings: not with the HUD off, a menu, a cutscene, a replay or a demo
+  playing). `hud_element`: the Movable HUD part it moves and sizes with.
+- info.json `"on_screen_help": true`: the mod's switch is also a line of the pause menu's Learn > On Screen Help, under the game's two
+  ("<name> On" / "<name> Off", the menu closes as for those). core_menu's list has 5 lines, so at most three mods show. Party Play's
+  Learn column has only the Trick Guide in TU3: while a mod has a line, On Screen Help is listed under it there too.
+
+With no plugin installed none of it runs.
+
 ## Building one
 
 `plugins/<name>/CMakeLists.txt`: a SHARED library named `plugin` with MSVC_RUNTIME_LIBRARY MultiThreaded and /Brepro, its tests, and a

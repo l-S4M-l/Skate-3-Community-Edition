@@ -34,7 +34,10 @@ SOFT = {"3aec13f1f17788e2", "23d37e0857e41e01", "77e8e712fb542a98",  # soft ligh
         "4f4ac32e2930896a", "07c59c36c6fad850", "5ddd87d577330786", "120991a3b7cbc4dc", "3c14ed2d7ab53585", "ebb26dcab7a362fc", "fccd8c7bdedab1f5",
         "facabdcb2d9a4402",
         # Skate 2's clothes: flakes and smears on soft folds
-        "d21ab9843e3a358f", "e0d7dd3adf64cb87", "76be33f8ee8b57af", "e9ca73631994a2fa", "28e3fefa8b85a437", "e6053443b5eede6c"}
+        "d21ab9843e3a358f", "e0d7dd3adf64cb87", "76be33f8ee8b57af", "e9ca73631994a2fa", "28e3fefa8b85a437", "e6053443b5eede6c",
+        # Skate 1's clothes: the same, and made-up glints and wrinkles on skin
+        "1fd74420222853af", "2d9497cefb30e116", "52ab4712efd3fe73", "48f315ffa6a88514", "5f173680d9d0d844", "aa8dabc93da80a11", "9e8dce194f50fe21",
+        "d0c2b6497a8397ad", "ace10c3443826529", "ef171cd7ff1c9ff2", "c1c987b0c3a2efac", "106c7c22e18da5a1"}
 PAD = 16
 TILE = 560  # (a 512 texture and its padding in one piece)
 

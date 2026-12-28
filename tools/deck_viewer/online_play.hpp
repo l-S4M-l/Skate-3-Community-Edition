@@ -24,6 +24,7 @@
 #include "skate3/assets/skate_it_world.hpp" // ==== skate it world ==== world_of
 #include "online_hud_record.hpp"
 #include "online_items.hpp" // ==== online ==== custom items between players
+#include "online_teams.hpp" // ==== team mode ====
 #include "skate3/render/camera.hpp"
 #include "presentation_helpers.hpp"
 
@@ -79,7 +80,7 @@ struct Settings {
 
 // A challenge this game can play online (online_challenge.hpp runs it), listed from the retail challenge bank.
 struct ChallengeInfo {
-    std::string name;           // its `challenges` collection
+    std::string name;           // its `challenges` collection (==== team mode ==== "<it>~team": its team game, online_teams.hpp)
     std::uint64_t key = 0;      // what the server knows it by (challenge_wire_key)
     std::uint8_t net_type = 0;  // Sk8::Net::ChallengeType
     std::string map;            // the map it is on (lower-case stem)
@@ -132,17 +133,37 @@ inline std::vector<ChallengeInfo> challenges_before_039(const std::vector<Challe
     return list;
 }
 
+// ==== team mode ==== The team games: each game of `own` (the retail ones on Skate 3's own graphs) and of `all`'s custom map, Skate 1 and
+// challenge pack games, for the types TU3's Team tab has (Spot Battle, Hall of Meat, Street and Tranny contests, Deathrace, Domination,
+// 1-Up), "<game>~team" under a key of its own.
+inline std::vector<ChallengeInfo> team_games(const std::vector<ChallengeInfo>& own, const std::vector<ChallengeInfo>& all, std::uint64_t (*hash)(std::string_view)) {
+    std::vector<ChallengeInfo> list;
+    const auto add = [&](ChallengeInfo c) {
+        if (c.net_type == net::challenge::SKATE) return;
+        c.name += online_teams::kSuffix;
+        c.key = hash("skate3-native/team/" + std::to_string(c.key));
+        list.push_back(std::move(c));
+    };
+    for (const ChallengeInfo& c : own) add(c);
+    for (const ChallengeInfo& c : all)
+        if (c.custom || c.skate1 || c.pack) add(c);
+    return list;
+}
+
 // The challenge types the port runs (TU3's own graphs, as Party Play runs them) and their type on the wire; nullopt for
 // any other. eChallengeTypes: 32 1-Up, 4 S.K.A.T.E., 53 Spot Battle, 33 Hall of Meat (battle), 19 Death Race (race_shared: its
 // online branch, research/ONLINE_HOM_DEATHRACE.md; this port's own key: with Skate 2's data the race shared with the Rust port, on
-// Skate 2's graph, takes its place).
+// Skate 2's graph, takes its place), 51 Domination, 8 Street and 15 Tranny contests (online_teams::kOwnGames: as a Death Race).
 inline std::optional<std::uint8_t> challenge_net_type(int game_type) {
     switch (game_type) {
     case 32: return net::challenge::ONE_UP;
     case 4: return net::challenge::SKATE;
     case 53: return net::challenge::OWN_THE_SPOT;
     case 33: return net::challenge::HALL_OF_MEAT;
-    case 19: return net::challenge::DEATH_RACE;
+    case 19:
+    case online_teams::kDomination:
+    case 8:
+    case 15: return net::challenge::DEATH_RACE;
     default: return std::nullopt;
     }
 }
@@ -632,12 +653,13 @@ struct District {
     // all of it online same with like industrial district") the place that is all of this map: no play area (miscload.big has no
     // boundary of its name), players put at the map's first location (whole_anchor), a key of this port's own (free_skate_key)
     std::string_view whole{};
+    std::string_view team{}; // ==== team mode ==== that map's team lobby: the same place under a key of its own
 };
 
 inline constexpr std::array<District, 6> districts{{
-    {"university", {"freeskate_university_central", "freeskate_university_east", "freeskate_university_south", "freeskate_university_west", "freeskate_university_megapark", ""}, false, {}, "whole_university"},
-    {"downtown", {"freeskate_downtown_central", "freeskate_downtown_commercial", "freeskate_downtown_memorial", "freeskate_downtown_north", "freeskate_downtown_south", "freeskate_downtown_west"}, false, {}, "whole_downtown"},
-    {"industrial", {"freeskate_industrial_docks", "freeskate_industrial_east", "freeskate_industrial_north", "freeskate_industrial_south", "freeskate_industrial_spillway", ""}, false, {}, "whole_industrial"},
+    {"university", {"freeskate_university_central", "freeskate_university_east", "freeskate_university_south", "freeskate_university_west", "freeskate_university_megapark", ""}, false, {}, "whole_university", "whole_university~team"},
+    {"downtown", {"freeskate_downtown_central", "freeskate_downtown_commercial", "freeskate_downtown_memorial", "freeskate_downtown_north", "freeskate_downtown_south", "freeskate_downtown_west"}, false, {}, "whole_downtown", "whole_downtown~team"},
+    {"industrial", {"freeskate_industrial_docks", "freeskate_industrial_east", "freeskate_industrial_north", "freeskate_industrial_south", "freeskate_industrial_spillway", ""}, false, {}, "whole_industrial", "whole_industrial~team"},
     // ==== skate 2 world ==== Skate 2's own online free skates in San Vanelona (research/SKATE2_WORLD.md "Online"): its challenge bank's
     // type 22 online challenges (the Rust port's FreeskateMatch locations, net type 8, key = StringHash64 of the name), CHECKED
     // 2026-11-17 against Skate 2's db.big; their locations are in the world's BAM_Sim.loc. freeskate_training is left out (its
@@ -645,7 +667,7 @@ inline constexpr std::array<District, 6> districts{{
     {"sanvanelona", {"freeskate_waterfront", "freeskate_downtown_east", "freeskate_downtown_west", "freeskate_lighthousepark", "freeskate_lower_svm",
                      "freeskate_megapark", "freeskate_oldspillway", "freeskate_oldtown", "freeskate_projects", "freeskate_projects_skatepark",
                      "freeskate_slappys", "freeskate_soho", "freeskate_soho_west", "freeskate_stadium", "freeskate_upper_svm", "freeskate_urbanres",
-                     "freeskate_urbanres_upper"}, false, {}, "whole_sanvanelona"},
+                     "freeskate_urbanres_upper"}, false, {}, "whole_sanvanelona", "whole_sanvanelona~team"},
     // ==== Skate School ==== TU3's own free skate there (type 22, title "skate.School"). The Skate 2 port offers the three districts
     // only, so it is a place of this port's own.
     {"skateschool", {"freeskate_sksc_hub"}, true},
@@ -654,7 +676,7 @@ inline constexpr std::array<District, 6> districts{{
     {"sanvanelonaskate1", {"skate1_free_z_community", "skate1_free_z_artgallery", "skate1_free_z_cathedral", "skate1_free_z_cityhall", "skate1_free_z_diypark", "skate1_free_z_dyrdek",
                            "skate1_free_z_joel", "skate1_free_z_library", "skate1_free_z_matrix", "skate1_free_z_megapark", "skate1_free_z_monument", "skate1_free_z_parkade",
                            "skate1_free_z_pjmansion", "skate1_free_z_planb", "skate1_free_z_regs", "skate1_free_z_school", "skate1_free_z_skateplaza", "skate1_free_z_slappys",
-                           "skate1_free_z_urbanrestop", "skate1_free_z_warehouse", "skate1_free_z_xgames", "skate1_free_z_zen"}, true, {}, "whole_sanvanelonaskate1"},
+                           "skate1_free_z_urbanrestop", "skate1_free_z_warehouse", "skate1_free_z_xgames", "skate1_free_z_zen"}, true, {}, "whole_sanvanelonaskate1", "whole_sanvanelonaskate1~team"},
 }};
 // Whether this install has the place: San Vanelona needs the user's Skate 2 world (assets/skate2_world.hpp), San Van the user's Skate 1;
 // the server offers, and this game lists, only the places it can go to.
@@ -680,7 +702,7 @@ inline bool shares_san_vanelona_name(const District& district, std::string_view 
 // own where that port has no such place (or San Vanelona has one of the name). The server offers a player only the keys its build
 // listed (Content), so neither Skate 2 port players nor older Community Edition builds are offered those games.
 inline std::uint64_t free_skate_key(const District& district, std::string_view name, std::uint64_t (*hash)(std::string_view)) {
-    const bool own = district.own_key || (!district.whole.empty() && name == district.whole) // ==== whole-map free skates ====
+    const bool own = district.own_key || (!district.whole.empty() && (name == district.whole || name == district.team)) // ==== whole-map free skates ==== (==== team mode ==== the team lobby)
                      || shares_san_vanelona_name(district, name);
     return own ? hash("skate3-native/" + std::string(name) + std::string(district.key_suffix)) : hash(name);
 }
@@ -818,6 +840,7 @@ void each_location(Visit&& visit) {
         for (const std::string_view name : district.locations)
             if (location_available(district, name)) any = true, visit(district, name);
         if (any && !district.whole.empty()) visit(district, district.whole); // ==== whole-map free skates ==== with a place of the map
+        if (any && !district.team.empty()) visit(district, district.team);     // ==== team mode ====
     };
     for (const District& district : districts) one(district);
     for (const District& district : skate2_dlc_districts()) one(district); // ==== skate 2 dlc ====
@@ -825,13 +848,21 @@ void each_location(Visit&& visit) {
     for (const District& district : custom_free_districts()) visit(district, district.locations[0]); // ==== custom map free skates ====
     for (const District& district : skate_it_free_districts()) visit(district, district.locations[0]); // ==== skate it world ====
 }
-// ==== whole-map free skates ==== the district a whole-map place covers; nullptr when the name is not one
+// ==== whole-map free skates ==== the district a whole-map place (its team lobby too) covers; nullptr when the name is not one
 inline const District* whole_district(std::string_view name) {
     for (const District& district : districts)
-        if (!district.whole.empty() && district.whole == name) return &district;
+        if (!district.whole.empty() && (district.whole == name || district.team == name)) return &district;
     for (const District& district : skate2_dlc_districts()) // ==== skate 2 dlc ====
         if (!district.whole.empty() && district.whole == name) return &district;
     return nullptr;
+}
+// ==== team mode ==== the team lobby of a map (its stem, lower case) this install has; empty when that map has none
+inline std::string team_lobby(std::string_view map_stem) {
+    std::string lobby;
+    each_location([&](const District& district, std::string_view name) {
+        if (online_teams::is_team(name) && district.map_stem == map_stem) lobby = name;
+    });
+    return lobby;
 }
 // where a whole-map place's game puts its players: the map's first location this install has (its slots as that place lays them out);
 // the name itself when it is no whole-map place
@@ -843,6 +874,7 @@ inline std::string whole_anchor(std::string_view name) {
 }
 // A location's title where TU3's strings have none, or one that is only drawn right in its own font (Skate School's logo letter).
 inline std::string free_skate_title(std::string_view name) {
+    name = online_teams::without_team(name);
     if (name == "freeskate_sksc_hub") return "Skate School";
     if (const auto* place = skate1_free_skate(name)) return place->title;
     if (const auto* place = custom_free_skate(name)) return place->title; // ==== custom map free skates ==== the map's title
@@ -1101,6 +1133,7 @@ struct Remote {
     std::uint8_t slot = 0;
     std::string name;
     bool afk = false; // ==== AFK ==== its newest frame says so (Afk::FLAG)
+    int team_pick = 0; // ==== team mode ==== the same: 0 none, 1 red, 2 blue
     std::map<std::uint32_t, net::NetFrame> frames; // by tick (ticks of one stream never wrap in a session's lifetime here)
     std::optional<std::uint32_t> newest;
     Playout playout;           // when its frames are shown
@@ -1515,7 +1548,7 @@ public:
         if (!is_host() || !challenge_game() || round_busy() || moving_ || tournament_) return 0; // (==== tournament ==== a match's setting has the round lock, the rest is stock)
         const ChallengeInfo* c = challenge_of(game_type_, location_);
         if (!c) return 0;
-        if (game_type_ == net::challenge::OWN_THE_SPOT) return net::option::INFINITE_ROUNDS;
+        if (game_type_ == net::challenge::OWN_THE_SPOT) return online_teams::is_team(c->name) ? std::uint8_t(0) : net::option::INFINITE_ROUNDS; // (==== team mode ==== TU3's rounds)
         if (game_type_ == net::challenge::ONE_UP && c->rounds > 0) return net::option::ROUND_LOCK;
         return 0;
     }
@@ -1529,8 +1562,9 @@ public:
     // the Spot Battle that still plays (Leave Challenge, or the server took it out), waits in its lobby at the game's place and has
     // not yet asked to enter it again. A Spot Battle alone takes a player in during it, and not once its host has ended it or
     // every participant has completed it. The server checks the same (Server::enter_challenge) and ignores any other request.
+    // (==== team mode ==== A team battle carries no state: nobody enters it in play.)
     bool enter_challenge_offered() const {
-        return in_game_ && !tournament_ && game_type_ == net::challenge::OWN_THE_SPOT && left_challenge_ && !entering_ && !round_busy() && !moving_ && !in_scene_ &&
+        return in_game_ && !tournament_ && !team_game() && game_type_ == net::challenge::OWN_THE_SPOT && left_challenge_ && !entering_ && !round_busy() && !moving_ && !in_scene_ &&
                game_challenge_ && !challenge_ended_ && !game_all_complete_ && challenge_of(game_type_, location_) != nullptr;
     }
     // ==== lobby codes ==== (0.3.7) The game's lobby code while this player hosts it (0: none).
@@ -1625,8 +1659,10 @@ public:
         for (const auto& [id, remote] : remotes_) ready += remote.newest && !remote.afk ? 1 : 0;
         return ready;
     }
+    // The fewest skaters the game's challenge starts with (==== team mode ==== one a team).
+    std::size_t min_players() const { return std::max<std::size_t>(team_game() ? 2 : 1, challenge_min_players(game_type_)); }
     // Enough skaters are in for the host's Start Challenge.
-    bool enough_players() const { return in_game_ && ready_players() >= challenge_min_players(game_type_); }
+    bool enough_players() const { return in_game_ && ready_players() >= min_players(); }
     // Once each: Coach Frank hints of the session's own events, as HAL ids (TU3: the session went public 826E8878, this
     // player became the host 8270D8C0).
     std::vector<std::string> take_hints() { return std::exchange(hints_, {}); }
@@ -1637,14 +1673,43 @@ public:
         bool local = false, host = false;
         std::uint64_t user_id = 0;
         bool afk = false;
+        int team_pick = 0, team = -1; // ==== team mode ==== the team in a round started now: 0 red, 1 blue (-1: no team game, or AFK)
     };
     std::vector<LobbyPlayer> lobby_players() const {
         std::vector<LobbyPlayer> players;
         if (!in_game_) return players;
-        players.push_back({nickname_, slot_, true, host_ == user_id_, user_id_, afk()});
-        for (const auto& [id, remote] : remotes_) players.push_back({remote.name, remote.slot, false, remote.user_id == host_, remote.user_id, remote.afk});
+        players.push_back({nickname_, slot_, true, host_ == user_id_, user_id_, afk(), team_pick_});
+        for (const auto& [id, remote] : remotes_) players.push_back({remote.name, remote.slot, false, remote.user_id == host_, remote.user_id, remote.afk, remote.team_pick});
         std::sort(players.begin(), players.end(), [](const LobbyPlayer& a, const LobbyPlayer& b) { return a.slot < b.slot; });
+        if (team_game()) { // ==== team mode ==== (a round's players are the lobby's by slot, without the AFK ones)
+            std::vector<int> picks;
+            for (const LobbyPlayer& p : players)
+                if (!p.afk) picks.push_back(p.team_pick);
+            const std::vector<int> teams = online_teams::teams_of(picks);
+            std::size_t next = 0;
+            for (LobbyPlayer& p : players)
+                if (!p.afk) p.team = teams[next++];
+        }
         return players;
+    }
+    // ==== team mode ==== (online_teams.hpp) The game is a team challenge or a team lobby; this player's pick of a team (0 none, 1 red,
+    // 2 blue); TU3's Switch Team, its pause menu's row in a team challenge's lobby: over to the other team, unless that empties this one.
+    bool team_game() const { return online_teams::is_team(game_place()); }
+    int team_pick() const { return team_pick_; }
+    bool switch_team_offered() const { return challenge_game() && team_game() && !game_challenge_ && !round_busy() && !afk() && !tournament_; }
+    void switch_team() {
+        if (!switch_team_offered()) return say(afk() ? "You are AFK" : "You can't switch teams now");
+        const auto team = [&] {
+            const auto players = lobby_players();
+            return std::find_if(players.begin(), players.end(), [](const LobbyPlayer& p) { return p.local; })->team;
+        };
+        const int from = team(), pick = std::exchange(team_pick_, 2 - from);
+        if (team() == from) {
+            team_pick_ = pick;
+            say("Each team needs a skater");
+        } else {
+            switched_team(nickname_, 1 - from);
+        }
     }
     // Everyone in the game, this player first, then by slot.
     std::vector<std::string> player_names() const {
@@ -1717,7 +1782,7 @@ public:
     // FE::OnlineEventLog): a retail event (key = its string id, name = its {0:s}) or a chat line (name = who said it, text = the
     // line, slot = their player slot; this player's own too: the server sends a line back to its sender). text is the line
     // without the game's strings.
-    struct Event { std::string key, name, text; bool chat = false; int slot = -1; };
+    struct Event { std::string key, name, text; bool chat = false; int slot = -1; int team = -1; }; // team: {1:s}, 0 red / 1 blue (==== team mode ====)
     std::vector<Event> take_events() { return std::exchange(events_, {}); }
     double seconds_in_game() const { return in_game_ ? now_ - joined_at_ : 0.0; }
     // The Player List's host actions (the server's KICK_PLAYER / MAKE_HOST requests, by user id).
@@ -1878,8 +1943,8 @@ public:
         if (!client_ || !in_game_ || host_ != user_id_ || game_type_ == net::challenge::ONLINE_FREE_SKATE || round_loading_ || round_running_ || tournament_) return false;
         if (remotes_.empty() && afk()) set_afk(false); // alone, it is for this player (whose Player List, with the switch, does not open then)
         const std::size_t ready = ready_players();
-        if (ready < challenge_min_players(game_type_)) {
-            say("Waiting for more skaters: this challenge needs " + std::to_string(challenge_min_players(game_type_)));
+        if (ready < min_players()) {
+            say("Waiting for more skaters: this challenge needs " + std::to_string(min_players()));
             return false;
         }
         std::cout << "ONLINE the host starts the challenge (" << ready << " skaters)\n";
@@ -2007,7 +2072,7 @@ public:
                 frame.tick = ++wire_tick_;
                 run_tick_ = wire_tick_;
                 frame.header[net::SPEED_WORD] = float_bits(0.f);
-                frame.header[48] = 0xC000u | (afk() ? Afk::FLAG : 0u); // local, collidable, not teleported
+                frame.header[48] = 0xC000u | player_flags(); // local, collidable, not teleported
                 const bool ends = wire_tick_ % net::INTERVAL == 0 || run_.size() + 1 >= net::MAX_RUN;
                 if (!ends) {
                     frame.pose.reset();
@@ -2092,7 +2157,7 @@ public:
             frame.audio_words = std::move(words);
         }
         frame.header[47] = 0x0000FF00u;                                // player 0, opaque
-        frame.header[48] = 0xC000u | (teleported ? 0x1000u : 0u) | (afk() ? Afk::FLAG : 0u); // local, collidable, teleported
+        frame.header[48] = 0xC000u | (teleported ? 0x1000u : 0u) | player_flags(); // local, collidable, teleported
         // A run ends in a sample (the tick that carries the pose): every third tick (every second while this skater plays a round),
         // and a teleport and the tick after. While the others watch it, every tick is a sample.
         const std::uint32_t interval = local_plays_ ? net::PLAYING_INTERVAL : net::INTERVAL;
@@ -2342,6 +2407,13 @@ private:
         end_round();
     }
 
+    std::uint32_t player_flags() const { return (afk() ? Afk::FLAG : 0u) | online_teams::pick_flags(team_pick_); }
+    void switched_team(const std::string& name, int team) { // TU3's line "{0:s} has switched to {1:s}"
+        Event event{"ID_ONLINE_EVENT_SWITCHED_TEAMS", name, name + " has switched to " + (team ? "Blue Team" : "Red Team")};
+        event.team = team;
+        if (team_game()) events_.push_back(std::move(event));
+    }
+
     // ---- challenges ----
     const ChallengeInfo* challenge_of(std::uint8_t net_type, std::uint64_t key) const {
         for (const ChallengeInfo& c : challenges_)
@@ -2405,7 +2477,7 @@ private:
         }
         std::size_t ready = local_started_ ? 1 : 0;
         for (const auto& [id, remote] : remotes_) ready += remote.newest ? 1 : 0;
-        const std::size_t needed = settings_.start_alone ? challenge_min_players(game_type_) : std::max<std::size_t>(2, challenge_min_players(game_type_));
+        const std::size_t needed = settings_.start_alone ? min_players() : std::max<std::size_t>(2, min_players());
         // A countdown once announced runs on while someone's frames lapse (a skater loading, a moment's loss): it used to
         // start over and announce itself again each time, which flashed "The challenge starts in 15 seconds" over and over.
         if (ready_players() < needed || ready != remotes_.size() + 1) return;
@@ -2534,7 +2606,8 @@ private:
         if (lobbies_)
             for (const net::LobbyInfo& lobby : *lobbies_) {
                 if (lobby.challenge_type != net::challenge::ONLINE_FREE_SKATE || lobby.players >= lobby.max_players) continue;
-                if (std::find(location_keys_.begin(), location_keys_.end(), lobby.challenge_key) == location_keys_.end()) continue;
+                const auto at = std::find(location_keys_.begin(), location_keys_.end(), lobby.challenge_key);
+                if (at == location_keys_.end() || online_teams::is_team(location_names_[static_cast<std::size_t>(at - location_keys_.begin())])) continue;
                 if (!best || lobby.players > best->players) best = lobby;
             }
         lobbies_.reset();
@@ -2724,9 +2797,11 @@ private:
                     from->audio_following = false;
                 }
                 if (!from->newest || *from->newest < tick) {
-                    from->newest = tick;
+                    const bool first = !std::exchange(from->newest, tick);
                     if (const bool away = (event.frame.header[48] & Afk::FLAG) != 0; away != std::exchange(from->afk, away)) // ==== AFK ====
                         events_.push_back({"", from->name, from->name + (away ? " is AFK." : " is back.")});
+                    if (const int pick = online_teams::pick_of_flags(event.frame.header[48]); pick != std::exchange(from->team_pick, pick) && !first && pick) // ==== team mode ====
+                        switched_team(from->name, pick - 1);
                 }
                 if (frame_log()) // diagnostic SKATE3_ONLINE_FRAME_LOG: every frame received, as it came
                     std::cout << "ONLINE_FRAME in " << from->name << " tick " << tick << " at " << playout_ticks() << " root "
@@ -2863,6 +2938,7 @@ private:
             joined_at_ = now_;
             afk_ = {}; // ==== AFK ==== the player has just picked this game
             afk_.last_input = now_;
+            team_pick_ = 0; // ==== team mode ====
             game_ = m.game;
             slot_ = m.slot;
             host_ = m.host;
@@ -3560,6 +3636,7 @@ private:
     std::optional<Listing> pending_join_;
     double joined_at_ = 0.0;
     Afk afk_; // ==== AFK ====
+    int team_pick_ = 0; // ==== team mode ==== Switch Team's choice, this game's
     bool input_seen_ = false;
     std::uint64_t user_id_ = 0, host_ = 0, location_ = 0;
     std::uint8_t game_type_ = net::challenge::ONLINE_FREE_SKATE;

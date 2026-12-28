@@ -388,7 +388,7 @@ public:
 private:
     std::string district_;
     std::string stream_dir_; // "" = legacy mode
-    std::unique_ptr<BigArchive> big_;
+    std::shared_ptr<const BigArchive> big_;
     // Lookup key of a stream-directory file: the full archive path in scoped mode, else the bare name.
     std::string entry_key(std::string_view file_name) const;
     std::map<std::string, AtocTable, std::less<>> tables_;

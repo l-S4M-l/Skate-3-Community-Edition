@@ -69,6 +69,15 @@ class CharacterAdapterTests(unittest.TestCase):
         self.assertIn(f'case {program_id("dyed_defaultPS")}u:return 23;', text)
         self.assertNotIn(f'case {program_id("plain_defaultPS")}u:return 4;', text)
 
+    def test_programs_that_are_the_same_share_one_call(self):
+        from generate_character_shader import shared_bodies
+        def program(name, token, resource, row):
+            return (f'#define {token} {resource} // note\nvec4 s3_ps_{name}(uint profile, vec4 inputs[16]) {{\n    vec4 c[1];\n'
+                    f'    c[0]=s3_native_constant(profile, {row})*texture({token},inputs[0].xy);\n    return c[0];\n}}\n#undef {token}\n')
+        same = shared_bodies([program('a', 'xe_texture1_2d_u', 'textures[3]', 4), program('b', 'xe_texture2_2d_u', 'textures[3]', 4),
+                              program('other_row', 'xe_texture1_2d_u', 'textures[3]', 5), program('other_map', 'xe_texture1_2d_u', 'textures[4]', 4)])
+        self.assertEqual(same, {'a': 'a', 'b': 'a', 'other_row': 'other_row', 'other_map': 'other_map'})
+
     def test_diffuse_fetch_takes_the_tint_bridge(self):
         # ==== hex colours ==== the diffuse map's fetch goes through s3_diffuse_grad (map.frag: times the host whole-item tint);
         # another map's does not, and the equation body still round-trips exactly.

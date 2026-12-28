@@ -51,7 +51,10 @@ struct Objective { std::string id, name, label_hint, source, source_record; bool
     std::vector<HintObjective> hints;                // S3MIS020: hint callbacks (ECAEB8E619A68AF3)
     // S3MIS020: FailureObjectives (40D40861DD9A6CC6): inline handlers; `text` = the failure HAL id (slot 12), often empty.
     struct Failure { std::string name, source, text; };
-    std::vector<Failure> failures; };
+    std::vector<Failure> failures;
+    // ==== team mode ==== TU3 tests it on SequenceComplete alone (its tObjectiveTriggers; EvaluateObjectiveTrigger 0x82C6FBB8): its
+    // predicate counts on the tick a line is landed. Most of Domination's spots; the career's catalogue does not set it.
+    bool landing_only{}; };
 struct Mission {
     std::string id, title, description, family, district;
     std::optional<float> follow_max_distance_meters;
@@ -224,6 +227,8 @@ struct Frame {
     // Host natives with arguments, by "Module.Function" (DMOs / Dmo / ObjectDropper / Terrain / WorldScripting /
     // Grind.IsGrindingGUID): the value, or nullopt when the host has no producer (missing telemetry, the predicate errors).
     std::function<std::optional<NativeValue>(std::string_view, const std::vector<NativeValue>&)> host;
+    // The volumes the player is in, when the host tests them itself (an online round's trigger tester); unset: the capsule at `position`.
+    std::optional<std::set<std::uint64_t>> inside;
 };
 struct PredicateResult {
     std::string objective;

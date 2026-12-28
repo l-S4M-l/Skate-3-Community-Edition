@@ -26,6 +26,7 @@ public:
     explicit TrickDisplayScreen(std::shared_ptr<const AptMovieContext>);
     ~TrickDisplayScreen() override;
     void publish(TrickDisplayInput,TrickDisplayEvents={});
+    void jump(TrickDisplayInput next); // HOST: a replay was wound to another tick (Skate 1's movie only)
     void update(double seconds);
     void render(std::vector<render::UiVertex>&,std::vector<render::UiBatch>&)const;
     AptPlayer* player()const{return player_.get();}

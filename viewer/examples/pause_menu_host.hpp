@@ -635,12 +635,12 @@ public:
             trick_display=std::make_unique<assets::TrickDisplayScreen>(m);trick_display->imperial=[this]{return settings_.units!=0;};});
         retire(killed_it_);hud_screen("source/screens/challenge/killedit","KILLED_IT",[&](const Movie& m){killed_it_=std::make_unique<assets::KilledItScreen>(m);});
         retire(owned_it_);hud_screen("source/screens/challenge/ownthespot","OWNED_IT",[&](const Movie& m){owned_it_=std::make_unique<assets::KilledItScreen>(m,"ownthespot");});
-        retire(hud_central);hud_screen("source/screens/hud2/hudcentral","HUD_CENTRAL",[&](const Movie& m){hud_central=std::make_unique<assets::HudCentralScreen>(m);});
+        retire(hud_central);hud_screen("source/screens/hud2/hudcentral","HUD_CENTRAL",[&](const Movie& m){hud_central=std::make_unique<assets::HudCentralScreen>(m);hud_central->textures=images;});
         retire(hud_tutorial_);hud_screen("source/screens/hud2/hudtutorial","HUD_TUTORIAL",[&](const Movie& m){hud_tutorial_=std::make_unique<assets::HudTutorialScreen>(m);hud_tutorial_->textures=images;});
         retire(hud_objective);hud_screen("source/screens/hud2/hudobjective2","HUD_OBJECTIVE",[&](const Movie& m){hud_objective=std::make_unique<assets::HudObjectiveScreen>(m);});
         retire(hud_distance);hud_screen("source/screens/hud2/huddistance","HUD_DISTANCE",[&](const Movie& m){hud_distance=std::make_unique<assets::HudDistanceScreen>(m);});
         retire(hud_leaderboard_);hud_screen("source/screens/hud2/leaderboardhud","HUD Leaderboard",[&](const Movie& m){ // ==== Party Play ====
-            hud_leaderboard_=std::make_unique<assets::HudLeaderboardScreen>(m);hud_leaderboard_->localize=[this](std::string_view id){return localize_utf8(id);};});
+            hud_leaderboard_=std::make_unique<assets::HudLeaderboardScreen>(m);hud_leaderboard_->localize=[this](std::string_view id){return localize_utf8(id);};hud_leaderboard_->imperial=[this]{return settings_.units!=0;};});
         retire(hud_abd_);hud_screen("source/screens/hud2/hudabd","HUD ABD",[&](const Movie& m){ // ==== Party Play ==== S.K.A.T.E.
             hud_abd_=std::make_unique<assets::HudAbdScreen>(m);configure_screen(*hud_abd_);hud_abd_->open();});
         // ==== Party Play ==== the S.K.A.T.E. / 1-Up letters, 1-Up's score to beat, Hall of Meat's bail score (research/PARTY_PLAY.md 15)
@@ -738,6 +738,10 @@ public:
     }
     assets::TrickDisplayScreen* trick_display_screen()const{return trick_display.get();}
     assets::HudCentralScreen* hud_central_screen()const{return hud_central.get();}
+    // ==== team mode ==== an unranked team's logo in the session of this number: TU3 takes the list's entry number % count for both teams
+    std::string unranked_team_logo(int team,std::uint32_t session)const{
+        const auto& logos=unranked_logos_[team==1];
+        return logos.empty()?std::string():logos[session%logos.size()];}
     assets::KilledItScreen* killed_it_screen()const{return killed_it_.get();} // ==== career chain ==== KilledItHUD (screens/challenge/killedit)
     assets::KilledItScreen* owned_it_screen()const{return owned_it_.get();}   // ==== career story ==== OwnedItHUD (screens/challenge/ownthespot)
     assets::KilledItScreen* photo_treatment_screen()const{return photo_treatment_.get();} // ==== career story ==== hudComponents/phototreatment
@@ -766,7 +770,7 @@ public:
         else if(throwdown&&end_throwdown_&&!tables.empty()){screen=end_throwdown_.get();end_throwdown_->set_tables(std::move(tables));end_throwdown_->set_throwdown(throwdown);}
         else if(won&&end_table_&&!tables.empty()&&tables.front().rows.size()>=2){screen=end_table_.get();end_table_->set_tables(std::move(tables));}
         if(!screen)return false;
-        if(hud_central&&hud_central->showing())hud_central->hide(); // EndChallengeOptions::OnEnter 825F0CE8 clears the central HUD (SetState 5)
+        if(hud_central){hud_central->hide();hud_central->hide(assets::HudCentralScreen::Line::team);} // EndChallengeOptions::OnEnter 825F0CE8 ends the central HUD's message and a team's banner
         screen->setup(std::move(slots),won,killed_it);screen->open();return true;}
     assets::EndChallengeScreen* open_end_screen()const{
         if(end_challenge_&&end_challenge_->is_open())return end_challenge_.get();
@@ -1144,11 +1148,13 @@ public:
     // (row 48, 0x8261C5AC) opens WARNING / ID_QUIT_GAME_MESSAGE_NO_DATA_LOSS, Restart Challenge (row 6, 0x8261C0E4) popup 0x10C WARNING /
     // ID_OPTIONS_MENU_RETRY_CHALLENGE, both No / Yes over the crossbar. No (or B) closes the popup and the crossbar is back; Yes (option
     // 1) runs the row's action and then sub_8261AFA0 unpauses and pops the crossbar: here the front end closes, then `yes` runs.
-    void confirm_crossbar_row(std::string description,std::function<void()> yes){
-        show_park_popup(std::move(description),{"ID_COMMON_NO","ID_COMMON_YES"},0,[this,yes=std::move(yes)](int i){
-            if(i!=1)return;
+    // yes_first: TU3's popup 0xB5 (Switch Team) lists Yes, No, and B does nothing.
+    void confirm_crossbar_row(std::string description,std::function<void()> yes,bool yes_first=false){
+        std::vector<std::string> options{"ID_COMMON_NO","ID_COMMON_YES"};if(yes_first)std::swap(options[0],options[1]);
+        show_park_popup(std::move(description),std::move(options),0,[this,yes=std::move(yes),yes_first](int i){
+            if(i!=(yes_first?0:1))return;
             if(pause_fe->active()&&!pause_fe->closed())pause_fe->toggle();
-            if(yes)yes();},"ID_COMMON_WARNING_TITLE",assets::PopupWait{true});
+            if(yes)yes();},"ID_COMMON_WARNING_TITLE",assets::PopupWait{!yes_first});
     }
     // 0x8270A398 event 0: the duplicate-name check, then sub_82511FC0 (new file or overwrite) with TU3's popups.
     void save_park_checked(){
@@ -2156,7 +2162,10 @@ public:
     bool open_online_random(const std::string& type,std::vector<RandomPlace> places,const std::vector<std::pair<std::string,int>>& actions){
         if(!options_||places.empty()||actions.empty())return false;
         random_choices();
+        constexpr std::string_view team="~team"; // ==== team mode ==== (online_teams.hpp kSuffix) a place's own choices stand for its team game
+        online_random_suffix_=type.ends_with(team)?team:std::string_view{};
         online_random_places_=std::move(places);
+        for(auto& p:online_random_places_)if(p.name.ends_with(online_random_suffix_))p.name.resize(p.name.size()-online_random_suffix_.size());
         std::vector<std::string> kinds,games;
         const auto has=[this](std::string RandomPlace::*field,std::string_view value){
             return std::any_of(online_random_places_.begin(),online_random_places_.end(),[&](const RandomPlace& p){return p.*field==value;});};
@@ -2184,7 +2193,7 @@ public:
         if(matches.empty()){std::cout<<"ONLINE_RANDOM nothing to pick from\n";return;}
         static std::mt19937 rng{std::random_device{}()};
         const auto& p=online_random_places_[matches[std::uniform_int_distribution<std::size_t>(0,matches.size()-1)(rng)]];
-        challenge_map_model.teleport_request="online:"+p.name;challenge_map_model.option_request=option;challenge_map_model.signup_request=false;
+        challenge_map_model.teleport_request="online:"+p.name+std::string(online_random_suffix_);challenge_map_model.option_request=option;challenge_map_model.signup_request=false;
         std::cout<<"ONLINE_RANDOM picked "<<p.name<<" ("<<p.game<<(p.kind.empty()?std::string():", "+p.kind)<<", option "<<option<<", 1 of "<<matches.size()<<")\n";}
     // A localization key as UTF-8 (the base strings, then the DLC packs'); the key itself when nothing has it.
     std::string localize_utf8(std::string_view key)const{const auto t=crossbar_model->localize(key);return t.empty()?std::string(key):assets::fe_utf8(t);}
@@ -2593,6 +2602,7 @@ public:
         loading_outro=false;previous_buttons=0;
         trick_display_hidden_=false;if(hud_abd_)hud_abd_->show(false); // ==== Party Play ==== a party's HUD switches end with its scene
         if(hud_throwmes_)hud_throwmes_->reset();if(hud_dpo_)hud_dpo_->show(false);if(hud_homscoring_)hud_homscoring_->show(false);
+        if(hud_leaderboard_)hud_leaderboard_->show(false); // the next scene shows its own list; one left up stayed on screen after the online game
     }
     assets::SpawnSkaterScreen* spawn_skater_screen()const{return spawn_skater.get();}
     assets::SpawnSkaterModel& spawn_skater_model(){return spawn_model;}
@@ -2668,7 +2678,7 @@ public:
         std::cout<<"REPLAY_EDITOR closed by the game (an online round is loading)\n";
         return true;
     }
-    void set_online_mode(std::string_view mode,bool host,bool round,bool is_private=false,bool can_leave=false){ // can_leave: the Leave Challenge row
+    void set_online_mode(std::string_view mode,bool host,bool round,bool is_private=false,bool can_leave=false,bool team=false){ // can_leave: the Leave Challenge row; team: ==== team mode ====
         if(pause_fe->active()&&!pause_fe->closed())return;
         crossbar_model->facts.online_private=is_private;
         const bool online_now=!crossbar_model->mode().variants.empty();
@@ -2682,8 +2692,8 @@ public:
             crossbar_model->set_mode(mode);
             std::cout<<"FE crossbar mode "<<crossbar_model->mode().key<<" (online)\n";
         }
-        if(crossbar_model->facts.online_host!=host||crossbar_model->facts.online_round!=round||crossbar_model->facts.online_leave!=can_leave){
-            crossbar_model->facts.online_host=host;crossbar_model->facts.online_round=round;crossbar_model->facts.online_leave=can_leave;
+        if(crossbar_model->facts.online_host!=host||crossbar_model->facts.online_round!=round||crossbar_model->facts.online_leave!=can_leave||crossbar_model->facts.online_team!=team){
+            crossbar_model->facts.online_host=host;crossbar_model->facts.online_round=round;crossbar_model->facts.online_leave=can_leave;crossbar_model->facts.online_team=team;
             crossbar_model->set_mode(mode); // the rows changed: back to the first row
         }
     }
@@ -2712,6 +2722,9 @@ public:
         crossbar_model->facts.online_enter=enter;
         if(!crossbar_model->mode().variants.empty()){const std::string mode=crossbar_model->mode().key;crossbar_model->set_mode(mode);} // the rows changed
     }
+    // ==== plugins ==== the mods with a line under Learn > On Screen Help (main.cpp, every frame), and A on one: its switch
+    void set_help_mods(std::vector<assets::CrossbarFacts::HelpMod> mods){crossbar_model->facts.help_mods=std::move(mods);}
+    std::optional<std::pair<std::string,bool>> take_help_mod_switch(){return std::exchange(help_mod_switch_,std::nullopt);}
     // ==== tournament ==== Host Actions' Start a Tournament (offered) and the Tournament row (the game is one)
     void set_tournament_rows(bool offered,bool on){
         if(pause_fe->active()&&!pause_fe->closed())return;
@@ -3239,8 +3252,9 @@ public:
             const bool flag=overlay==manual_meter_.get()?settings_.manual_meter:settings_.trick_analyzer;
             if(overlay==manual_meter_.get())manual_meter_->set_enabled(flag&&hud);else trick_analyzer_->set_enabled(flag&&hud);
             overlay->update(dt);
-            if(!pause_fe->active()&&!loading_outro&&flag&&hud)overlay->render(pause_vertices,pause_batches);
+            if(!pause_fe->active()&&!hud_off&&!loading_outro&&flag&&hud)overlay->render(pause_vertices,pause_batches);
         }
+        if(hud&&!hud_off&&!editor_hud&&!replay_active()&&!demo_playing_&&!loading_outro)render_plugin_drawings(); // ==== plugins ==== the mods' own HUD parts
         if(phone_list){if(pause_fe->active())phone_list->close();else if(!loading_outro){phone_list->update(dt);phone_list->render(pause_vertices,pause_batches);}}
         // (the sign-up prompt stays under the reward screens: not drawn while one is open)
         if(entry_screen){entry_screen->update(dt);if(!pause_fe->active()&&!reward_summary_active()&&!milestone_unlock_active()&&
@@ -4645,6 +4659,15 @@ private:
                         fe_images[std::string("teamlogo:")+asset]={static_cast<std::uint32_t>(pause_textures.size()),rx2.textures.front().width,rx2.textures.front().height};
                         pause_textures.push_back(std::move(decoded.front()));
                         retail_logos_.push_back({name,asset});}
+                    // ==== team mode ==== the logos of an unranked red and blue team (TU3 825A5B20): two collections of challenge_team_logos,
+                    // each a list of RefSpecs (class, key, 8 bytes) to the logos above
+                    for(std::size_t team=0;team<2;++team)
+                        if(const auto* list=logo_db->find_collection(predefined->class_key,team?0x1451646FCF25D71Bull:0x157AEF9F329766D2ull))
+                            if(const auto field=logo_db->resolve_field(*list,0x2F70CDB9142BC09Bull);field&&field->value&&field->value->array)
+                                for(const auto& item:field->value->array->items){
+                                    if(item.size()<16)continue;
+                                    std::uint64_t key=0;for(const auto byte:item.subspan(8,8))key=key<<8|byte;
+                                    for(const auto& [name,asset]:retail_logos_)if(name==logo_db->name(key))unranked_logos_[team].push_back("teamlogo:"+asset);}
                     std::size_t brands=0; // the opposing teams' brand logos (the team result screen)
                     constexpr std::string_view kBrand="data/fe/cas/logos/logo_object_team_brand_logo_";
                     for(const auto& entry:frontend.entries()){
@@ -4656,7 +4679,7 @@ private:
                         if(decoded.empty()||rx2.textures.empty())continue;
                         fe_images["teamlogo:brand_"+brand]={static_cast<std::uint32_t>(pause_textures.size()),rx2.textures.front().width,rx2.textures.front().height};
                         pause_textures.push_back(std::move(decoded.front()));++brands;}
-                    if(!retail_logos_.empty()){std::cout<<"TEAM_LOGOS "<<retail_logos_.size()<<" logos + "<<brands<<" brand logos from db.big + fedynamic.big\n";if(team_)team_->set_logos(retail_logos_);}}
+                    if(!retail_logos_.empty()){std::cout<<"TEAM_LOGOS "<<retail_logos_.size()<<" logos + "<<brands<<" brand logos from db.big + fedynamic.big (unranked teams: "<<unranked_logos_[0].size()<<" red, "<<unranked_logos_[1].size()<<" blue)\n";if(team_)team_->set_logos(retail_logos_);}}
             }catch(const std::exception& e){std::cout<<"TEAM_LOGOS not read from the game ("<<e.what()<<"): the converted list\n";retail_logos_.clear();}
             skate3::io::ifstream logos(retail_logos_.empty()?resolve_demo_asset("private/menu/teamlogos.txt"):std::filesystem::path{});
             const auto logo_dir=resolve_demo_asset("private/menu/teamlogos");
@@ -4720,6 +4743,10 @@ private:
             if(item.sub_option_kind==4){
                 if(sub==0){settings_.trick_analyzer=!settings_.trick_analyzer;if(settings_.trick_analyzer)settings_.manual_meter=false;}
                 else if(sub==1){settings_.manual_meter=!settings_.manual_meter;if(settings_.manual_meter)settings_.trick_analyzer=false;}
+                else if(const auto* mod=crossbar_model->help_mod(sub)){ // ==== plugins ==== a mod's line: its switch (main.cpp), the menu closes as for TU3's two
+                    std::cout<<"ON_SCREEN_HELP "<<mod->id<<(mod->on?" off":" on")<<'\n';
+                    help_mod_switch_=std::pair(mod->id,!mod->on);
+                    return true;}
                 std::cout<<"ON_SCREEN_HELP trick_analyzer="<<settings_.trick_analyzer<<" manual_meter="<<settings_.manual_meter<<'\n';
                 return true;
             }
@@ -5733,12 +5760,16 @@ private:
     // the middle of the screen, in the HUD's font; "" / false: nothing (main.cpp sets them every frame)
 public:
     void set_plugin_overlay(std::string text, bool crosshair) { plugin_text_ = std::move(text); plugin_crosshair_ = crosshair; }
+    // What the plugin mods drew this frame (S3PluginHostHud::draw): their HUD parts, drawn with the On Screen Help overlays.
+    void set_plugin_drawings(std::vector<assets::HudDrawing> drawings) { plugin_drawings_ = std::move(drawings); }
     // ==== location photos ==== (user 2026-12-16: "show the name of the map in the top left") the row being framed; UI, so never in
     // the photo (taken without it). "": nothing (main.cpp)
     std::string photo_label;
 private:
     std::string plugin_text_;
     bool plugin_crosshair_ = false;
+    std::vector<assets::HudDrawing> plugin_drawings_;
+    std::optional<std::pair<std::string,bool>> help_mod_switch_;
     // ==== PB Leaderboard ==== the overlay, the session being played (main.cpp), the mod's on, the Party Play map's PBs pick (a session's
     // key; "" every session)
     PbOverlay pb_;
@@ -5791,6 +5822,29 @@ private:
         kit.grain_texture = mod_grain_;
         kit.grain_tile = static_cast<float>(kModGrainSize);
         pb_.render(kit, [this](std::string_view letter) { return button_picture(letter); });
+    }
+    void render_plugin_drawings() { // ==== plugins ==== flat shapes and text in HUD units, the 16:9 stage centred as the game's HUD movies
+        const float width = assets::hud_view_width(), left = (width - 1280.f) * .5f;
+        for (const auto& d : plugin_drawings_) {
+            const auto first = pause_vertices.size();
+            for (const auto& p : d.corners) {
+                render::UiVertex v;
+                v.position[0] = 2.f * (p.x + left) / width - 1.f;
+                v.position[1] = p.y / 360.f - 1.f;
+                v.uv[0] = v.uv[1] = .5f;
+                std::copy(p.colour.begin(), p.colour.end(), v.colour);
+                v.texture = 0xffffffffu; // plain white
+                pause_vertices.push_back(v);
+            }
+            if (!d.corners.empty()) pause_batches.push_back(render::UiBatch{static_cast<std::uint32_t>(first), static_cast<std::uint32_t>(d.corners.size()), false});
+            for (const auto& t : d.texts) {
+                const auto glyphs = pause_vertices.size();
+                draw_hud_label(t.text, t.x + left - hud_label_width(t.text, t.size) * .5f, t.y, t.size, true, t.colour[3]);
+                for (std::size_t i = glyphs; i < pause_vertices.size(); ++i) // (its shadow is black and stays so)
+                    for (int c = 0; c < 3; ++c) pause_vertices[i].colour[c] *= t.colour[static_cast<std::size_t>(c)];
+            }
+            if (const auto element = assets::hud_element_by_key(d.element)) assets::place_hud_vertices(*element, pause_vertices, first);
+        }
     }
     void render_plugin_overlay() {
         if (plugin_text_.empty() && !plugin_crosshair_) return;
@@ -6220,7 +6274,7 @@ private:
     int party_game_filter_=0;std::vector<int> party_filter_games_{0}; // ==== game filter ==== the Party Play map's Game row (fill_party_map)
     int party_random_event_=-1;std::set<std::string> party_random_off_; // ==== Party Play random ==== the popup's type and the kinds / games switched off
     RandomPicker random_picker_; // ==== Custom Selection ====
-    std::vector<RandomPlace> online_random_places_;std::set<std::string> online_random_off_; // ==== Select Random ==== the Online Challenge Map's popup
+    std::vector<RandomPlace> online_random_places_;std::string_view online_random_suffix_;std::set<std::string> online_random_off_; // ==== Select Random ==== the Online Challenge Map's popup
     bool random_choices_read_=false; // ==== Select Random ==== the saved choices read into the two sets (random_choices)
     std::unique_ptr<assets::CommonBrowserScreen> my_parks_;
     std::array<assets::AptTextureBinding,8> park_thumb_bindings_{}; // My Parks thumbnails (memcard_texture)
@@ -6607,6 +6661,7 @@ private:
     assets::ParkEditModel park_edit_;
     bool dropper_was_open_=false;
     std::vector<std::pair<std::string,std::string>> retail_logos_; // ==== career story ==== (logo name, asset id text) read from the game
+    std::array<std::vector<std::string>,2> unranked_logos_;        // ==== team mode ==== the image names of the red and the blue team's logos
     replay::EditorHost replay_editor_; // ==== replay ==== the recording, the editor's screens and its frames (replay/editor)
     bool render_over_editor_=false; // ==== demo render ==== the Render Video settings are open over the editor
     std::optional<ParkRequest> park_request_;

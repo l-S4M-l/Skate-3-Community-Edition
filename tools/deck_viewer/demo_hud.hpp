@@ -64,7 +64,9 @@ struct Screens {
 };
 
 // The kinds, in the order the Player applies them.
-inline constexpr std::array<std::string_view, 10> kKinds{"hud_dpo", "hud_board", "hud_timer", "hud_central", "hud_count", "hud_letters", "hud_banner", "hud_hom", "hud_trickhide", "hud_fade"};
+inline constexpr std::array<std::string_view, 12> kKinds{"hud_dpo", "hud_board", "hud_timer", "hud_central", "hud_modified", "hud_team", "hud_count", "hud_letters", "hud_banner", "hud_hom", "hud_trickhide", "hud_fade"};
+// The central HUD's three messages, by HudCentralScreen::Line (a demo from before 2026-12-28 has them all in "hud_central")
+inline constexpr std::array<std::string_view, 3> kCentral{"hud_central", "hud_modified", "hud_team"};
 inline constexpr std::uint64_t kLetterTicks = 90; // a letter is shown when its note is this close before the tick (the movie hides itself)
 
 // A list of fields as one value: '|' between them, '\' escapes ('\\', '\p' = '|', '\n', '\r').
@@ -114,6 +116,8 @@ inline std::string board_value(const sa::HudLeaderboardScreen& s) {
         f.insert(f.end(), {r.name, std::to_string(r.rank), std::to_string(r.value), std::to_string(r.team), std::to_string(r.index), number(r.fvalue), number(r.fvalue2)});
         f.push_back(std::string() + (r.highlight ? 'h' : '-') + (r.ignored ? 'i' : '-') + (r.turn ? 't' : '-') + (r.flag ? 'f' : '-'));
     }
+    if (d.teams) // ==== team mode ==== the two team lines, after the rows
+        for (const auto& t : d.team) f.insert(f.end(), {t.name, std::to_string(t.value), number(t.number), std::to_string(t.rank), t.highlight ? "1" : "0"});
     return join(f);
 }
 inline std::string hom_value(const sa::HudHomScoringScreen& s) {
@@ -148,15 +152,17 @@ public:
             const auto q = [](float v) { char b[16]; std::snprintf(b, sizeof b, "%.2f", std::clamp(v, 0.f, 1.f)); return std::string(b); };
             put("hud_fade", f[0] < 0.005f && f[1] < 0.005f ? std::string("-") : join({q(f[0]), q(f[1])}));
         }
-        if (s.central) { // a show is an event (its serial), a hide a state
-            if (!central_seen_) { central_seen_ = true; central_serial_ = s.central->serial(); }
-            if (s.central->serial() != central_serial_ && s.central->showing()) {
-                central_serial_ = s.central->serial();
-                const auto& m = s.central->message();
-                std::string value = join({"c", s.central->celebratory() ? "1" : "0", std::to_string(m.colour), m.audio_hook, m.text, std::to_string(central_serial_)});
-                last_["hud_central"] = value;
-                note("hud_central", std::move(value));
-            } else if (!s.central->showing()) put("hud_central", "-");
+        for (std::size_t k = 0; s.central && k < kCentral.size(); ++k) { // a show is an event (its serial), a hide a state
+            const auto line = static_cast<sa::HudCentralScreen::Line>(k);
+            const auto serial = s.central->serial(line);
+            if (!central_seen_[k]) { central_seen_[k] = true; central_serial_[k] = serial; }
+            if (serial != central_serial_[k] && s.central->showing(line)) {
+                central_serial_[k] = serial;
+                const auto& m = s.central->message(line);
+                std::string value = join({"c", k == 0 && s.central->celebratory() ? "1" : "0", std::to_string(m.colour), m.audio_hook, m.text, std::to_string(serial), std::to_string(m.team), m.logo});
+                last_[std::string(kCentral[k])] = value;
+                note(std::string(kCentral[k]), std::move(value));
+            } else if (!s.central->showing(line)) put(kCentral[k].data(), "-");
         }
         if (s.letters) { // an event: the movie hides itself
             if (!letters_seen_) { letters_seen_ = true; letters_serial_ = s.letters->serial(); }
@@ -216,8 +222,10 @@ private:
     }
     struct Anchor { std::uint64_t tick = 0; float left = 0.f; bool running = true, red = false; };
     std::map<std::string, std::string> last_;
-    bool central_seen_ = false, letters_seen_ = false;
-    std::uint32_t central_serial_ = 0, letters_serial_ = 0;
+    bool letters_seen_ = false;
+    std::uint32_t letters_serial_ = 0;
+    std::array<bool, 3> central_seen_{};
+    std::array<std::uint32_t, 3> central_serial_{};
     std::optional<Anchor> anchor_;
     std::optional<float> prev_;
     std::uint64_t prev_tick_ = 0;
@@ -300,12 +308,19 @@ private:
                     row.turn = flags.find('t') != std::string::npos; row.flag = flags.find('f') != std::string::npos;
                     d.rows.push_back(std::move(row));
                 }
+                if (d.teams)
+                    for (std::size_t t = 0; t < 2; ++t) { // ==== team mode ====
+                        const std::size_t b = 10 + static_cast<std::size_t>(rows) * 8 + t * 5;
+                        d.team[t] = {to_int(f, b + 1), static_cast<float>(to_double(f, b + 2)), to_int(f, b + 3), field(f, b + 4) == "1", field(f, b)};
+                    }
                 s.board->set(d);
             }
             if (on != s.board->showing()) s.board->show(on);
-        } else if (kind == "hud_central" && s.central) {
-            if (on && field(f, 0) == "c") s.central->show(sa::HudCentralMessage{field(f, 4), to_int(f, 2), field(f, 3).empty() ? std::string("kAUDIOHOOK_NONE") : field(f, 3)}, field(f, 1) == "1");
-            else if (!on) s.central->hide();
+        } else if (const auto line = std::find(kCentral.begin(), kCentral.end(), kind); line != kCentral.end() && s.central) {
+            const auto which = static_cast<sa::HudCentralScreen::Line>(line - kCentral.begin());
+            const bool modified = which == sa::HudCentralScreen::Line::modified, until_hidden = which != sa::HudCentralScreen::Line::plain; // the notes end them, not their clocks
+            if (on && field(f, 0) == "c") s.central->show(sa::HudCentralMessage{field(f, 4), to_int(f, 2), field(f, 3).empty() ? std::string("kAUDIOHOOK_NONE") : field(f, 3), f.size() > 6 ? to_int(f, 6) : -1, field(f, 7), modified, until_hidden}, field(f, 1) == "1");
+            else if (!on) s.central->hide(which);
         } else if (kind == "hud_count" && s.countdown) {
             if (on) s.countdown->show(to_int(f, 0));
             else if (s.countdown->showing()) s.countdown->hide();

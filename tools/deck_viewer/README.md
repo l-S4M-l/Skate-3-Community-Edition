@@ -2558,7 +2558,8 @@ TU3 functions, the quick-menu movie API and what is still HOST: research/SESSION
 The pause crossbar rows open the game's own screens (research/PAUSE_SUBMENUS.md lists each one with its TU3 evidence):
 - **Learn > Trick Guide**: categories, tricks, descriptions and the stick gestures / buttons for each trick.
 - **Learn > On Screen Help**: A opens the two options; *Enable Trick Analyzer* shows the gesture of each trick you land,
-  *Manual Meter On* shows the manual balance meter (right stick). Picking one turns the other off and closes the menu.
+  *Manual Meter On* shows the manual balance meter (right stick). Picking one turns the other off and closes the menu. A mod may have
+  a line of its own under them (a plugin whose info.json says `on_screen_help`): its switch.
 - **SinglePlayer > skate.Profile: Career**: progression, stats and personal bests (LB / RB tabs). No career save yet, so the
   numbers are zero.
 - **Options > Game Settings**: Difficulty (Play Mode), Audio, Video (with Video Calibration), Control and Online settings.

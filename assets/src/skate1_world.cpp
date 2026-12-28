@@ -14,6 +14,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
+#include <future>
 #include <iterator>
 #include <set>
 #include <stdexcept>
@@ -91,7 +93,8 @@ std::optional<std::filesystem::path> find_skate1_data() {
 
 Skate1WorldStats visit_skate1_world(const std::filesystem::path& data_dir,
     const std::function<void(const AtocRecord&, std::span<const std::uint8_t>)>& visit, bool far_detail,
-    std::unordered_map<std::uint64_t, std::vector<std::string>>* asset_cells, std::string_view stem) {
+    std::unordered_map<std::uint64_t, std::vector<std::string>>* asset_cells, std::string_view stem,
+    const std::function<bool(const AtocRecord&)>& wanted) {
     const std::string s(stem);
     const auto dir = data_dir / "content" / "world" / "stream";
     const auto atoc = read_table(dir / (s + ".xst"));
@@ -165,7 +168,16 @@ Skate1WorldStats visit_skate1_world(const std::filesystem::path& data_dir,
     }
     std::unordered_set<std::uint64_t> seen;
     seen.reserve(records.size());
-    std::vector<std::uint8_t> compressed;
+    // Unpacked on workers a few assets ahead; the cells are noted and the assets visited here, in file order.
+    struct Slot { std::uint64_t asset_id; const std::string* cell; const AtocRecord* record; std::future<std::vector<std::uint8_t>> bytes; }; // record: nullptr = no visit
+    std::deque<Slot> pending;
+    constexpr std::size_t ahead = 32;
+    const auto visit_next = [&] {
+        auto slot = std::move(pending.front());
+        pending.pop_front();
+        if (slot.cell) (*asset_cells)[slot.asset_id].push_back(*slot.cell);
+        if (slot.record) visit(*slot.record, slot.bytes.get());
+    };
     { // the cells' ranges, checked once in file order
         std::uint64_t previous_end = slot_header_size;
         for (std::size_t cell = 0; cell < stats.cells; ++cell) {
@@ -203,29 +215,30 @@ Skate1WorldStats visit_skate1_world(const std::filesystem::path& data_dir,
                 fail("invalid SFIL slot size");
             cursor += stride;
             ++stats.slots;
-            if (cell_name) (*asset_cells)[asset_id].push_back(*cell_name);
-            if (seen.insert(asset_id).second) {
+            Slot next{asset_id, cell_name, nullptr, {}};
+            if ((!wanted || wanted(*record->second)) && seen.insert(asset_id).second) {
                 const auto& metadata = *record->second;
                 if (pass == 1 && !far_detail && (metadata.asset_type == kAtocModel || metadata.asset_type == kAtocTexture)) {
                     ++(metadata.asset_type == kAtocModel ? stats.far_models_skipped : stats.far_textures_skipped);
-                    continue; // only the far copy has it: not drawn while the near copy is
-                }
-                compressed.resize(stored);
-                read_exact(in, compressed);
-                stats.bytes_read += compressed.size();
-                const auto compression = be32(metadata.raw.data() + 28);
-                if (compression == 1) {
-                    const auto bytes = refpack_decompress(compressed, metadata.total_size);
-                    visit(metadata, bytes);
-                } else if (compression == 0 && stored == metadata.total_size) {
-                    visit(metadata, compressed);
+                    // only the far copy has it: not drawn while the near copy is
                 } else {
-                    fail("unsupported ATOC compression");
+                    std::vector<std::uint8_t> packed(stored);
+                    read_exact(in, packed);
+                    stats.bytes_read += packed.size();
+                    const auto compression = be32(metadata.raw.data() + 28);
+                    if (compression != 1 && (compression != 0 || stored != metadata.total_size)) fail("unsupported ATOC compression");
+                    next.record = &metadata;
+                    next.bytes = std::async(std::launch::async, [packed = std::move(packed), compression, size = metadata.total_size]() mutable {
+                        return compression == 1 ? refpack_decompress(packed, size) : std::move(packed);
+                    });
                 }
             }
+            pending.push_back(std::move(next));
+            if (pending.size() > ahead) visit_next();
         }
         if (cursor != end) fail("SFIL slots do not cover their CMAP cell");
     }
+    while (!pending.empty()) visit_next();
     stats.unique_assets = seen.size() - stats.far_models_skipped - stats.far_textures_skipped;
     return stats;
 }

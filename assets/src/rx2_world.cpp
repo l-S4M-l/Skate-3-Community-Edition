@@ -20,6 +20,8 @@
 #include <deque>
 #include <fstream>
 #include <future>
+#include <map>
+#include <mutex>
 #include <stdexcept>
 
 namespace skate3::assets {
@@ -672,12 +674,28 @@ bool directly_in_ci(std::string_view path, std::string_view dir) {
     if (path.find('/', dir.size() + 1) != std::string_view::npos) return false;
     return equal_ci(path.substr(0, dir.size()), dir);
 }
+// An archive's index, read once and kept while the file stays the same: hundreds of small streams share one archive (missions.big holds
+// every mission group), and reading its index again for each took seconds at every online round and Skate 2 map load.
+std::shared_ptr<const BigArchive> shared_big(const std::filesystem::path& path) {
+    struct Kept { std::uintmax_t size; std::filesystem::file_time_type written; std::shared_ptr<const BigArchive> big; };
+    static std::mutex mutex;
+    static std::map<std::filesystem::path, Kept> kept;
+    std::error_code size_error, time_error;
+    const auto size = skate3::io::file_size(path, size_error);
+    const auto written = skate3::io::last_write_time(path, time_error);
+    if (size_error || time_error) return std::make_shared<const BigArchive>(path);
+    const std::lock_guard lock(mutex);
+    if (const auto it = kept.find(path); it != kept.end() && it->second.size == size && it->second.written == written) return it->second.big;
+    auto big = std::make_shared<const BigArchive>(path);
+    kept.insert_or_assign(path, Kept{size, written, big});
+    return big;
+}
 } // namespace
 
 WorldArchive::WorldArchive(const std::filesystem::path& data_dir, std::string_view district) {
     district_ = district.starts_with("DIST_") ? std::string(district) : "DIST_" + std::string(district);
     std::filesystem::path p = data_dir / "content" / ("world" + district_ + ".big");
-    big_ = std::make_unique<BigArchive>(p);
+    big_ = std::make_shared<const BigArchive>(p);
 }
 
 WorldArchive::WorldArchive(const WorldStreamLocation& location) {
@@ -687,7 +705,7 @@ WorldArchive::WorldArchive(const WorldStreamLocation& location) {
     while (!dir.empty() && dir.front() == '/') dir.erase(dir.begin());
     if (dir.empty()) throw std::runtime_error("World: empty stream directory");
     if (dir.find('/') == std::string::npos) dir = "data/content/world/stream/" + dir;
-    big_ = std::make_unique<BigArchive>(location.archive);
+    big_ = shared_big(location.archive);
     // Take the directory's spelling from the archive so district() matches the .xst file names.
     for (const auto& e : big_->entries()) {
         const auto slash = e.path.find_last_of('/');

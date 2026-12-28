@@ -76,15 +76,16 @@ TU3 opened EA's leaderboard web page here. The port shows SKATE.RECORDS (easkate
   are read at run time when the menu is made; without them flat shapes are drawn. `viewer/examples/records_page.hpp`; ctest `records_page_units`.
 - List: tabs = Skate 3 / 2 / 1 / It, left / right = the kind of spot, rows = spot, record holder, score. A opens the spot's boards:
   tabs = Overall / Classic / Vert, left / right = the next spot, rows = rank, name, score, date. X = the physics, only for a game
-  with runs on more than one. B: the list, then out. Mouse: rows, tabs, arrows, prompts (`note_host_drawn`). The own row uses the online name.
+  with more than one: Skate 3's are Easy, Normal and Hardcore there (2026-12-27, `RecordsPage::kSkate3`; always all three, `skate-3`
+  is Easy), the others when the game has runs on them. B: the list, then out. Mouse: rows, tabs, arrows, prompts (`note_host_drawn`). The own row uses the online name.
 - Rounds (2026-12-27): the site has boards for each round of a 1-Up ("Aletown 1-Up (Round 2)") and shows them as one; so does the
   list (`split_round`). The rounds stand under the name, Y goes to the next one and keeps the board. In the list Y picks the round
   whose records it shows, "No Round 4" where a 1-Up has fewer.
 - From: on the site a spot's best run is the 1st in its Overall too, whichever board it is from (2026-12-27). "From Classic (3 tricking)"
   after the name says which: the spot's other boards with that player's same score (`RecordRun::from`, the rule of the site's own page).
   The page shows a run only on the boards `/api/game` lists it on, so the site lists such a run twice; without that Overall starts at 2nd.
-- A Skate 1 or 2 spot has only its Overall board on those games' physics and every board on Skate 3 physics; Skate 3 and Skate It spots
-  have every board on every physics (`RecordsPage::categories`; the same as the site's `/api/maps?game=&physics=`, 2026-12-26). The names are the site's; where they do not fit in even tabs each tab is as wide as its name, and seven
+- A Skate 1 or 2 spot has only its Overall board on those games' physics and every board on Skate 3's three; Skate 3 and Skate It spots
+  have every board on every physics (`RecordsPage::categories`; the same as the site's `/api/maps?game=&physics=`, all 20 pairs 2026-12-27). The names are the site's; where they do not fit in even tabs each tab is as wide as its name, and seven
   boards (Megapark) get smaller words.
 - Data: `GET https://easkaterecords.com/api/game?id=<skate-3|skate-2|skate-1|skate-it>` answers a game's spots and runs with their
   ranks in one go (54 KB packed); nothing of the player's goes out. main.cpp `fill_records` asks on a worker while the page is up and
@@ -101,6 +102,14 @@ TU3 opened EA's leaderboard web page here. The port shows SKATE.RECORDS (easkate
 The Online Team row (EA's teams: nothing answers it) is renamed Join By Code (`CrossbarMenuModel::option_name`): the game signs in
 first when it has to, then asks for the friend's six digits over the crossbar and joins (`PauseMenuHost::open_lobby_code`, the same
 entry the Online Challenge Map's Sessions tab has). research/ONLINE.md "Lobby codes and the session list".
+
+## Switch Team (a team challenge's lobby; Community Edition, 2026-12-28)
+
+TU3's ONLINE_CHALLENGE chooser has two lists of its own for a team challenge's lobby, the host's (Start Challenge, Online Challenge
+Map, Player List, Switch Team, Host Actions, Edit Skaters, Quit Session) and a guest's: `CrossbarMenuModel` takes them while the
+session's game is a team game (`PauseMenuHost::set_online_mode`'s last argument), with the title "Online Team Challenge > Xbox
+LIVE". Switch Team asks first (TU3's popup 0xB5 `ID_ONLINE_CONFIRM_SWITCH_TEAM`: Yes first, B does nothing), then `online_play::Session::switch_team`. During a round the plain
+list stands, as in the other games. research/ONLINE.md "Team mode"; ctest `asset_loading` (crossbar_tests.cpp).
 
 ## skate.Feed (Career > skate.Feed; Community Edition, 2026-12-24)
 

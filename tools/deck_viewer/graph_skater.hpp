@@ -310,6 +310,7 @@ struct TickOutput {
     // ==== trick analyzer ==== GameInputManager 82696030 / UpdateInput 826962D8 for the On Screen Help analyzer: the right stick
     // as the recognisers saw it this tick (Y negated, dead zone) and the right-stick patterns they matched (FindMatch).
     std::array<float, 2> right_stick_sample{};
+    std::array<float, 2> left_stick{}; // ==== plugins ==== cInputMap 64 / 65 of this tick, clamped as PrepareJump's cache (S3PluginSkater::stick)
     std::vector<std::string> right_stick_matches;
     std::vector<std::string> intents;            // AG intents published this tick (name=value)
     std::string state, tree;                     // MotionGraph current state path and current tree

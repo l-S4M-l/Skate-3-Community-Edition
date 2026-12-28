@@ -123,6 +123,9 @@ struct MissionSpatialIndex {
     std::vector<std::string> warnings;
 };
 MissionSpatialIndex load_mission_spatial_index(const std::filesystem::path& content_dir, const std::vector<std::filesystem::path>& dlc_bigs);
+// ==== team mode ==== the worlds' own locators (<content>/global_locators/**/*.rx2, the packs' data/content/global_locators), which TU3
+// has loaded whatever challenge runs, into `index` behind the groups': Domination's starts (dom_*_locator, six places) are only there.
+void add_global_locators(MissionSpatialIndex& index, const std::filesystem::path& content_dir, const std::vector<std::filesystem::path>& dlc_bigs);
 
 // What a loader looked at and could not find (for the log / tests).
 struct ParkWorldReport {

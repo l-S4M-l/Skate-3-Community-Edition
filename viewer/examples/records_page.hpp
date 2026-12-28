@@ -116,6 +116,8 @@ class RecordsPage {
 public:
     struct Tab { const char *id, *title, *physics; }; // the site's games; physics: the ones a spot of that game is skated on there
     static constexpr std::array<Tab, 4> kGames{{{"skate-3", "Skate 3", "skate-3"}, {"skate-2", "Skate 2", "skate-2"}, {"skate-1", "Skate 1", "skate-1"}, {"skate-it", "Skate It", "skate-3"}}};
+    // Skate 3's physics are one a difficulty there (user, 2026-12-27: "Add them"), in X's order and the site's words; "skate-3" is Easy
+    static constexpr std::array<std::array<const char*, 2>, 3> kSkate3{{{"skate-3", "Skate 3 Easy"}, {"skate-3-normal", "Skate 3 Normal"}, {"skate-3-hardcore", "Skate 3 Hardcore"}}};
     static constexpr int kRows = 10; // (the retail page's: ten 34 px rows)
 
     std::function<std::string()> player; // the name whose run the bottom row shows (the online name)
@@ -447,8 +449,9 @@ private:
         if (type == "Session") return "Session Spots";
         return type == "1-UP" ? "1-Up" : type;
     }
-    std::string physics_title(int after = 0) const { // "skate-3" -> "Skate 3 Physics"
+    std::string physics_title(int after = 0) const { // "skate-2" -> "Skate 2 Physics"; Skate 3's by difficulty
         const std::string id = physics_list_.empty() ? std::string(kGames[tab_].physics) : physics_list_[static_cast<std::size_t>(wrapped(physics_ + after, static_cast<int>(physics_list_.size())))];
+        for (const auto& [physics, title] : kSkate3) if (id == physics) return title;
         return "Skate " + id.substr(std::min<std::size_t>(6, id.size())) + " Physics";
     }
     const RecordSpot* spot(int row) const { // the chosen round of a 1-Up; null when it has no such round
@@ -469,7 +472,7 @@ private:
     std::vector<int> categories() const { // the open spot's boards; the site has a Skate 1 / 2 spot's on those games' physics as Overall only
         std::vector<int> out;
         const std::string_view id = game();
-        const bool all = (id != "skate-1" && id != "skate-2") || physics_list_.empty() || physics_list_[static_cast<std::size_t>(physics_)] == "skate-3";
+        const bool all = (id != "skate-1" && id != "skate-2") || physics_list_.empty() || physics_list_[static_cast<std::size_t>(physics_)].starts_with("skate-3");
         if (spot()) for (std::size_t i = 0; i < spot()->boards.size(); ++i)
             if (all || spot()->boards[i].category == "Overall") out.push_back(static_cast<int>(i));
         return out;
@@ -488,13 +491,18 @@ private:
     void relist() { // the open tab's kinds of spot, the ones of the chosen kind, and the physics it has runs on
         types_.clear();
         rows_.clear();
-        physics_list_ = {kGames[tab_].physics};
+        physics_list_.clear();
+        const auto add = [&](const std::string& physics) {
+            const auto push = [&](const std::string& id) { if (std::find(physics_list_.begin(), physics_list_.end(), id) == physics_list_.end()) physics_list_.push_back(id); };
+            if (physics.starts_with("skate-3")) for (const auto& difficulty : kSkate3) push(difficulty[0]); // (all three, also one without a run yet)
+            push(physics);
+        };
+        add(kGames[tab_].physics);
         if (list_) {
             for (const auto& s : list_->spots) {
                 if (std::find(types_.begin(), types_.end(), s.type) == types_.end()) types_.push_back(s.type);
                 for (const auto& b : s.boards)
-                    for (const auto& [physics, list] : b.runs)
-                        if (std::find(physics_list_.begin(), physics_list_.end(), physics) == physics_list_.end()) physics_list_.push_back(physics);
+                    for (const auto& [physics, list] : b.runs) add(physics);
             }
             type_ = std::clamp(type_, 0, std::max(0, static_cast<int>(types_.size()) - 1));
             for (std::size_t i = 0; i < list_->spots.size(); ++i) {

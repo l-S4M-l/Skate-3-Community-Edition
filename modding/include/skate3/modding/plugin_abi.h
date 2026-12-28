@@ -45,6 +45,52 @@ typedef struct S3PluginHost {
     const char* test;     /* test aid: the env SKATE3_PLUGIN_TEST ("" when unset) */
 } S3PluginHost;
 
+/* ---- The HUD and the player's skater (since 2026-12-25). In a game that has them, the S3PluginHost given to create() is the front of an
+ * S3PluginHostHud: host->size >= sizeof(S3PluginHostHud), then cast it. A table of its own rather than new members in the ones above, so
+ * a plugin made before stays the same DLL, byte for byte, when it is built again (its signature holds). */
+
+/* A corner of a shape on the HUD. Places are in the game's own HUD units: x 0..1280 is the middle 16:9 of the screen, y 0..720 from the
+ * top. Colours 0..1, the last one the opacity. */
+typedef struct S3PluginVertex {
+    float x, y;
+    float colour[4];
+} S3PluginVertex;
+
+/* A line of text in the HUD's font with a soft shadow, `x` its middle, `y` its top, `size` its line height. */
+typedef struct S3PluginText {
+    float x, y, size;
+    float colour[4];
+    const char* text;
+} S3PluginText;
+
+/* The player's own skater as the game's last tick left him (60 a second); all zero while there is none. */
+typedef struct S3PluginSkater {
+    uint32_t tick;           /* counts the scene's ticks */
+    uint32_t physical_state; /* TU3's state number: 100 rolling, 103 taking off, 201 in the air, 500 and up off the board */
+    const char* animation;   /* his animation graph's state, names with '.' between: "Motion.OnBoard.OnGround ... Anticipation ..." while
+                                a pop is loaded, "... Manual.TailManual ..." in a manual, "Motion.OnBoard.Trick ..." ("" = none; valid
+                                until the plugin's call returns) */
+    float stick[2];          /* the left stick as the game reads it: x right, y up, -1..1, its dead zone taken out */
+    float jump_stick[2];     /* the same the last time the game read it for a pop (PrepareJump): what pushes the board */
+    uint32_t jump_reads;     /* counts those reads */
+    uint32_t jumps;          /* counts the pops that left the ground */
+    float velocity[3];       /* the board's, metres a second */
+    float facing[3];         /* unit: the way he faces on the board (a pop pushes along it for a stick held forward) */
+    float jump_velocity[3];  /* the velocity the last of those pops launched the board with (the game's own, set as `jumps` counts it) */
+    float jump_push[3];      /* of that, what the left stick gave: the same pop less the one a stick at rest would have got */
+} S3PluginSkater;
+
+typedef struct S3PluginHostHud {
+    S3PluginHost host;
+    /* Fills the first `size` bytes of *out (sizeof(S3PluginSkater)). */
+    void (*skater)(void* context, S3PluginSkater* out, uint32_t size);
+    /* Draws on the HUD this frame, from within frame(): `vertex_count` corners, three to a triangle, then the lines of text over them (all
+     * copied). Shown when the game's own On Screen Help is: not over a menu, a cutscene or a replay, nor with Game Settings > HUD off.
+     * `hud_element`: the Movable HUD part it moves and sizes with, by its key ("manual_meter"), or NULL. One drawing a frame. */
+    void (*draw)(void* context, const S3PluginVertex* vertices, uint32_t vertex_count, const S3PluginText* texts, uint32_t text_count,
+                 const char* hud_element);
+} S3PluginHostHud;
+
 /* One row of the mod's page on Game Settings > Mods: a choice between named values (left / right step through them). The game keeps
  * the picked index in the mod's storage under `key` and tells the plugin (set_setting) before the first frame and on every change. */
 typedef struct S3PluginSetting {

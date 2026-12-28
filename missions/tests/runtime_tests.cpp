@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "skate3/missions/challenge_natives.hpp"
 #include "skate3/missions/challenge_race.hpp"
 #include "skate3/missions/runtime.hpp"
 #include <algorithm>
@@ -28,8 +29,22 @@ void death_race(){
     run();
     require(rows[0].finished&&near(*rows[0].time,8)&&!rows[1].finished&&near(*rows[1].time,90.f/9.f+2.f),"race gap after the leader's finish wrong");
 }
+// ==== team mode ==== a team race's "Position" box follows this player's place at every update (TU3 0x82560468); no other race touches it.
+void position_box(){
+    HeadlessPartyGame game(2);game.online_mode=true; // (player 0 is this game's)
+    ChallengeContext c;ChallengeRuntime rt({},nullptr,0);register_challenge_natives(rt,game,c);
+    c.race.tu3=true;c.race.add_player(0);c.race.add_player(1);c.race.start_race({0,0,0},{{{90,0,0}}});
+    c.race.players[0].estimated_time_to_finish=2;c.race.players[1].estimated_time_to_finish=1; // (this game knows no positions: they stay)
+    rt.after_timers();
+    require(c.hud.dpo.params_serial==0,"a race without teams wrote the Position box");
+    c.hud.leaderboard.teams=true;rt.after_timers();
+    require(c.hud.dpo.a==2&&c.hud.dpo.b==2,"the Position box does not show this player's place");
+    c.race.players[0].estimated_time_to_finish=.5f;rt.after_timers();
+    require(c.hud.dpo.a==1&&c.hud.dpo.b==2,"the Position box does not follow the race");
+}
 int main(int argc, char** argv){try{
     death_race();
+    position_box();
     {
         // Alternative groups may share the same objective record while requiring different scores.
         Mission m=synthetic("return true");
@@ -52,6 +67,22 @@ int main(int argc, char** argv){try{
         require(!r.group_complete()&&!r.killed_it_complete(),"restart kept the old group result");
         r.update(f);
         require(!r.group_complete()&&!r.killed_it_complete(),"restart kept the old group score");
+    }
+    {
+        // ==== team mode ==== a Domination spot: tested as a line lands (landing_only), on the volumes the host tested (Frame::inside)
+        Mission m=synthetic("return ObjectiveTrigger.EnteredVolume(\"7\",\"spot\")");
+        Volume spot;spot.id=7;spot.supported=true;m.volumes.push_back(spot);
+        m.objectives[0].trigger_activation_mode=5;m.objectives[0].landing_only=true;m.owned_objectives={0};
+        ObjectiveRuntime r(m);
+        const auto tick=[&](bool in_line,bool landed,bool over){
+            auto f=known();f.in_sequence=in_line;f.sequence_completed=landed;f.inside.emplace();if(over)f.inside->insert(7);
+            for(const auto& x:r.update(f))require(x.error.empty(),"the spot's condition did not run");
+            return r.status(0)==ObjectiveStatus::complete;};
+        require(!tick(true,false,false)&&!tick(true,false,true)&&!tick(true,false,false),"a spot was won before its line landed");
+        require(!tick(false,false,false)&&!tick(true,false,false)&&!tick(false,true,false),"a lost line's spot counted for the next line");
+        require(!tick(true,false,true)&&tick(false,true,false),"a landed line over the spot did not win it");
+        r.reset_objective(0);
+        require(!tick(false,false,true)&&!tick(true,false,true)&&tick(false,true,true),"a spot won once was not open again");
     }
     {
         Mission m=synthetic("return true");

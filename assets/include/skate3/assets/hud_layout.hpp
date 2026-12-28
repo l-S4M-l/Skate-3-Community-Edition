@@ -100,6 +100,17 @@ struct HudDrawn {
 };
 std::optional<HudDrawn> hud_drawn(HudElement); // nullopt: not drawn since the game started
 
+// ==== plugins ==== a mod's own HUD part (S3PluginHostHud::draw, skate3/modding/plugin_abi.h): flat shapes with text over them, x 0..1280 the
+// middle 16:9 of the screen, y 0..720
+struct HudDrawing {
+    struct Corner { float x, y; std::array<float, 4> colour; };
+    struct Text { float x, y, size; std::array<float, 4> colour; std::string text; }; // x: its middle, y: its top
+    std::vector<Corner> corners; // three to a triangle
+    std::vector<Text> texts;
+    std::string element; // the element it is placed with, by its key ("" none)
+    bool empty() const { return corners.empty() && texts.empty(); }
+};
+
 // ==== the layout editor ==== (the mod's Edit Layout): what the host draws over the held game, and the game holds itself while it is open
 struct HudEditorBox {
     std::array<float, 4> box; // UI units, as placed

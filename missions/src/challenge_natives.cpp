@@ -43,6 +43,12 @@ V handle(const char* type, int id) {
                             : std::string_view(type) == "indicators"   ? 3 : 4;
     return V::handle((tag << 24) | static_cast<std::uint64_t>(id & 0xFFFFFF));
 }
+// A RefSpec argument's record: its raw class and key (the value's own `key` comes back from Lua with 48 bits).
+std::uint64_t record_key(Args a, std::size_t i) {
+    std::uint64_t key = 0;
+    if (i < a.size() && a[i].raw.size() >= 16) for (std::size_t b = 8; b < 16; ++b) key = key << 8 | a[i].raw[b];
+    return key;
+}
 int handle_id(Args a, std::size_t i) { return i < a.size() && a[i].kind == V::Kind::Handle ? static_cast<int>(a[i].key & 0xFFFFFF) : -1; }
 std::string locator_of(Args a, std::size_t i) {
     if (i >= a.size()) return {};
@@ -128,12 +134,12 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
 
     // ---------------------------------------------------------------- Online (offline answers: IsNetworkGame() == 0)
     add("Online", "IsOnline", [&g](ChallengeRuntime&, Args) -> Out { return {boolean(g.online())}; }); // 0x82846248
-    add("Online", "IsTeamChallenge", ret_false);          // 0x82846340
+    add("Online", "IsTeamChallenge", [&g](ChallengeRuntime&, Args) -> Out { return {boolean(g.team_challenge())}; }); // 0x82846340
     add("Online", "IsPlayerDisconnected", [&g](ChallengeRuntime&, Args a) -> Out { return {boolean(g.player_disconnected(geti(a, 0)))}; }); // 0x82847208
     add("Online", "GetLocalPlayerID", [&g](ChallengeRuntime&, Args) -> Out { return {num(g.local_player())}; }); // 0x828466C8
     add("Online", "GetNumOnlineSkaters", [&g](ChallengeRuntime&, Args) -> Out { return {num(g.player_count())}; }); // 0x82846778
     add("Online", "GetSkaterName", [&g](ChallengeRuntime&, Args a) -> Out { return {V::string(g.player_name(geti(a, 0)))}; }); // 0x828464C8
-    add("Online", "GetTeam", [](ChallengeRuntime&, Args) -> Out { return {num(1)}; }); // 0x828463D8: players[+112] + 1 (team 0)
+    add("Online", "GetTeam", [&g](ChallengeRuntime&, Args a) -> Out { return {num(g.player_team(geti(a, 0)) + 1)}; }); // 0x828463D8: players[+112] + 1 (team 0)
     add("Online", "GetGhostID", [](ChallengeRuntime&, Args) -> Out { return {num(6)}; }); // 0x82847998
     add("Online", "SwitchCamera", [&g](ChallengeRuntime&, Args a) -> Out { g.set_input_player(geti(a, 0)); return {}; }); // 0x82844960
     add("Online", "OnlineChallengeRoundSyncPoint", [&g, trace](ChallengeRuntime& r, Args a) -> Out { // 0x82846E58: network game only
@@ -272,16 +278,19 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
         hud_changed();
         return {};
     });
-    const auto central = [&c, hud_changed](ChallengeHud::Central::Kind kind, Args a) {
-        auto& m = c.hud.central;
+    // ==== team mode ==== `team`: the team message natives, whose second argument is the team (the colour / type and the rest follow it)
+    const auto central = [&c, hud_changed](ChallengeHud::Central::Kind kind, Args a, bool team = false) {
+        auto& m = team ? c.hud.team_banner : kind == ChallengeHud::Central::Kind::Modified ? c.hud.modified : c.hud.central;
         m.kind = kind;
         m.id = gets(a, 0);
-        m.type = geti(a, 1, 0);
+        m.team = team ? std::clamp(geti(a, 1), 0, 1) : -1;
+        const std::size_t at = team ? 2 : 1;
+        m.type = geti(a, at, 0);
         m.args = {};
         if (kind == ChallengeHud::Central::Kind::Custom) {
             // 0x82850968 -> 0x82664038: the third argument is one parameter string, handed to the localizer's formatter
             // (0x8290C9A0) with the message id; INFERRED: a comma-separated list (the graphs build it with '%s,%d').
-            const std::string list = is_string(a, 2) ? gets(a, 2) : std::string();
+            const std::string list = is_string(a, at + 1) ? gets(a, at + 1) : std::string();
             std::size_t from = 0;
             for (std::size_t i = 0; i < m.args.size(); ++i) {
                 const auto comma = i + 1 < m.args.size() ? list.find(',', from) : std::string::npos;
@@ -289,12 +298,12 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
                 if (comma == std::string::npos) break;
                 from = comma + 1;
             }
-            m.audio = geti(a, 3, 0);
+            m.audio = geti(a, at + 2, 0);
         } else {
-            for (std::size_t i = 0; i < 4; ++i) m.args[i] = is_string(a, 2 + i) ? gets(a, 2 + i) : std::string();
-            m.audio = kind == ChallengeHud::Central::Kind::Modified ? (getb(a, 6, false) ? 1 : 0) : geti(a, 6, 0);
+            for (std::size_t i = 0; i < 4; ++i) m.args[i] = is_string(a, at + 1 + i) ? gets(a, at + 1 + i) : std::string();
+            m.audio = kind == ChallengeHud::Central::Kind::Modified ? (getb(a, at + 5, false) ? 1 : 0) : geti(a, at + 5, 0);
         }
-        ++m.serial;
+        m.serial = 1 + std::max({c.hud.central.serial, c.hud.modified.serial, c.hud.team_banner.serial}); // one count: the order they were sent in
         if (kind == ChallengeHud::Central::Kind::Modified) c.hud.modified_visible = true;
         hud_changed();
     };
@@ -304,9 +313,9 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
         return {};
     });
     add("HUD2", "ShowCustomCentralMessage", [central](ChallengeRuntime&, Args a) -> Out { central(ChallengeHud::Central::Kind::Custom, a); return {}; }); // 0x82850968
-    // Team messages: teams are online only (Online.IsTeamChallenge is false offline); shown like the plain message.
-    add("HUD2", "ShowTeamCentralMessage", [central](ChallengeRuntime&, Args a) -> Out { central(ChallengeHud::Central::Kind::Plain, a); return {}; });
-    add("HUD2", "ShowCustomTeamCentralMessage", [central](ChallengeRuntime&, Args a) -> Out { central(ChallengeHud::Central::Kind::Custom, a); return {}; });
+    // ==== team mode ==== (message, team, HUD2.eTeamMessageType, then as the two above): the movie's own team banners
+    add("HUD2", "ShowTeamCentralMessage", [central](ChallengeRuntime&, Args a) -> Out { central(ChallengeHud::Central::Kind::Plain, a, true); return {}; });        // 0x82850AF0
+    add("HUD2", "ShowCustomTeamCentralMessage", [central](ChallengeRuntime&, Args a) -> Out { central(ChallengeHud::Central::Kind::Custom, a, true); return {}; }); // 0x82850C58
     add("HUD2", "ClearModifiedCentralMessage", [&c, hud_changed](ChallengeRuntime&, Args) -> Out { c.hud.modified_visible = false; hud_changed(); return {}; }); // 0x828508E0
     add("HUD2", "StartCountdown", [&c, &g, hud_changed](ChallengeRuntime&, Args a) -> Out { // 0x82850468: "countdown" value, shown
         g.hud_clock_started(); // ==== online 1-Up turn ==== before the group is looked up, as the Rust port's start_countdown
@@ -365,8 +374,9 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
             auto& r = lb.rows[static_cast<std::size_t>(i)];
             r.name = "#" + g.player_name(i); // "#%s" of the PlayersBackEnd name
             r.highlight = i == local;        // row+56
-            r.team = 0;                      // INFERRED: the players table's team (+0x70), 0 offline
+            r.team = lb.teams ? g.player_team(i) : 0; // INFERRED: the players table's team (+0x70), 0 offline
         }
+        if (lb.teams) for (int t = 0; t < 2; ++t) lb.team[static_cast<std::size_t>(t)].name = g.team_name(t);
         dirty();
         return {};
     });
@@ -377,13 +387,23 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
     add("HUD2", "LeaderboardHUDSetPlayerHighlight", [row, dirty](ChallengeRuntime&, Args a) -> Out { if (auto* r = row(geti(a, 1, 0))) r->highlight = getb(a, 2, true); dirty(); return {}; });
     add("HUD2", "LeaderboardHUDSetIgnoreStatus", [row, dirty](ChallengeRuntime&, Args a) -> Out { if (auto* r = row(geti(a, 1))) r->ignored = getb(a, 2, false); dirty(); return {}; });
     add("HUD2", "LeaderboardHUDSetVariantString", [&c, dirty](ChallengeRuntime&, Args a) -> Out { c.hud.leaderboard.variant = gets(a, 1); dirty(); return {}; }); // 0x82851AA0 -> +424
-    add("HUD2", "LeaderboardHUDSetTeamRank", none);  // teams: online only
-    add("HUD2", "LeaderboardHUDSetTeamScore", none);
+    // ==== team mode ==== (group, team 1 / 2, ...): 0x82851330 rank, 0x82851230 the score as an int and a float, 0x82851BB0 highlight
+    const auto team_block = [&c](int team) -> ChallengeHud::Leaderboard::Team* {
+        return team == 1 || team == 2 ? &c.hud.leaderboard.team[static_cast<std::size_t>(team - 1)] : nullptr;
+    };
+    add("HUD2", "LeaderboardHUDSetTeamRank", [team_block, dirty](ChallengeRuntime&, Args a) -> Out { if (auto* t = team_block(geti(a, 1))) t->rank = geti(a, 2); dirty(); return {}; });
+    add("HUD2", "LeaderboardHUDSetTeamScore", [team_block, dirty](ChallengeRuntime&, Args a) -> Out {
+        if (auto* t = team_block(geti(a, 1))) { t->value = geti(a, 2); t->fvalue = getf(a, 2); }
+        dirty();
+        return {};
+    });
+    add("HUD2", "LeaderboardHUDSetTeamHighlight", [team_block, dirty](ChallengeRuntime&, Args a) -> Out { if (auto* t = team_block(geti(a, 1, 0))) t->highlight = getb(a, 2, true); dirty(); return {}; });
+    add("HUD2", "LeaderboardHUDSetShowPlayers", [&c, dirty](ChallengeRuntime&, Args a) -> Out { c.hud.leaderboard.show_players = getb(a, 1, true); dirty(); return {}; }); // +563
     add("HUD2", "LeaderboardSetTurn", [&c, &g, row, dirty](ChallengeRuntime&, Args a) -> Out { // 0x828513C8
         const int id = geti(a, 1);
         const bool on = getb(a, 2, true), only = getb(a, 3, on);
         if (on && only) g.hud_turn_named(id); // ==== online 1-Up turn ==== (the Rust port: is_turn && exclusive, both true by default)
-        if (!only) { if (auto* r = row(id)) r->turn = on; }
+        if (!only) { if (auto* r = row(id)) r->turn = on; g.hud_turn_marked(id, on); }
         else for (int i = 0; i < c.hud.leaderboard.count; ++i) c.hud.leaderboard.rows[static_cast<std::size_t>(i)].turn = (i == id) && on;
         dirty();
         return {};
@@ -461,14 +481,20 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
     });
     add("FrontEnd", "Results_SetResultsMenuType", [&c](ChallengeRuntime&, Args a) -> Out { c.results.menu_type = geti(a, 0); return {}; });
     add("FrontEnd", "Results_SetActiveResultsMenu", [&c](ChallengeRuntime&, Args a) -> Out { c.results.active_menu = geti(a, 0, 0); return {}; });
-    // Results_SetPlayerData 0x82854CD8 (index, ...): the row's values as passed (place, name / player id, ints, the float).
+    // Results_SetPlayerData 0x82854CD8 (player, ...): the row's values as passed (place, score, the float, bonus); the 6th argument is
+    // the list's row, the player's index by default (a team's own list: 0, 1, ...).
     add("FrontEnd", "Results_SetPlayerData", [&c, &g](ChallengeRuntime&, Args a) -> Out {
-        const int i = geti(a, 0);
+        const int player = geti(a, 0), i = geti(a, 5, player);
+        if (c.results.menu_type == 8) { // ==== team mode ==== eResultsLBType TeamChallengeResults: (team, place, the round's score, -, -, -, rounds won)
+            if (player == 0 || player == 1) c.results.teams[static_cast<std::size_t>(player)] = {geti(a, 1), geti(a, 6), getf(a, 2)};
+            return {};
+        }
         if (i < 0 || i > 15) return {};
         if (static_cast<int>(c.results.rows.size()) <= i) c.results.rows.resize(static_cast<std::size_t>(i) + 1);
         auto& r = c.results.rows[static_cast<std::size_t>(i)];
         r.values.assign(a.begin() + 1, a.end());
-        r.name = g.player_name(geti(a, 5, i)); // the 6th argument defaults to the row index: the player whose name shows
+        r.name = g.player_name(player);
+        r.player = player;
         return {};
     });
     add("FrontEnd", "Results_SetPlayerScoreIgnored", [&c](ChallengeRuntime&, Args a) -> Out {
@@ -476,7 +502,28 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
         if (i >= 0 && i < static_cast<int>(c.results.rows.size())) c.results.rows[static_cast<std::size_t>(i)].ignored = getb(a, 1, false);
         return {};
     });
-    add("FrontEnd", "Results_SetSecondLBPlayerScoreIgnored", none);
+    // ==== team mode ==== the blue team's list. An online game's final result fills both lists from Online.OnlineChallengeComplete's
+    // tables instead (TU3 8270CDC8), and so does this game (main.cpp); a contest shows these two between its rounds.
+    for (const char* n : {"Results_SetSecondLBColTitle", "Results_SetSecondLBPlayerTime", "Results_SetSecondLBPlayerScoreIgnored", "Results_SetOnlineTimerID",
+                          "Results_SetIsFinalResults", "Results_SetOnlineIsResultsForLastRound"})
+        add("FrontEnd", n, none);
+    add("FrontEnd", "Results_SetSecondLBNumPlayers", [&c](ChallengeRuntime&, Args a) -> Out { c.results.second_rows.resize(static_cast<std::size_t>(std::clamp(geti(a, 0), 0, 16))); return {}; });
+    add("FrontEnd", "Results_SetSecondLBPlayerData", [&c, &g](ChallengeRuntime&, Args a) -> Out { // (player, row, place, score, the float)
+        const int i = geti(a, 1, -1);
+        if (i < 0 || i > 15 || a.size() < 3) return {};
+        if (static_cast<int>(c.results.second_rows.size()) <= i) c.results.second_rows.resize(static_cast<std::size_t>(i) + 1);
+        auto& r = c.results.second_rows[static_cast<std::size_t>(i)];
+        r.values.assign(a.begin() + 2, a.end());
+        r.player = geti(a, 0);
+        r.name = g.player_name(r.player);
+        return {};
+    });
+    for (const bool open : {true, false})
+        add("FrontEnd", open ? "OpenOnlineContinueRetryDialog" : "CloseOnlineContinueRetryDialog", [&c, &g, open](ChallengeRuntime&, Args) -> Out {
+            c.results.online_open = open;
+            g.hud_changed();
+            return {};
+        });
     add("FrontEnd", "SetEndChallengeOption", [&c](ChallengeRuntime&, Args a) -> Out { // 0x82855548: slot Int -> option
         const int slot = geti(a, 0);
         if (slot >= 0 && slot < 8) { if (static_cast<int>(c.results.end_options.size()) <= slot) c.results.end_options.resize(static_cast<std::size_t>(slot) + 1, -1); c.results.end_options[static_cast<std::size_t>(slot)] = geti(a, 1); }
@@ -615,7 +662,7 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
     add("Random", "GetRandomNumberRange", [&g](ChallengeRuntime&, Args a) -> Out { // 0x82847AB8: (int)GetRandom(lo, hi + 1)
         return {num(static_cast<int>(g.random(geti(a, 0), static_cast<double>(geti(a, 1) + 1))))};
     });
-    add("Teams", "GetName", [](ChallengeRuntime&, Args a) -> Out { return {V::string("Team " + std::to_string(geti(a, 0)))}; }); // 0x828383B8 (online teams)
+    add("Teams", "GetName", [&g](ChallengeRuntime&, Args a) -> Out { return {V::string(g.team_name(geti(a, 0) - 1))}; }); // 0x828383B8 (online teams)
     add("Pause", "DisablePauseMenuAndBackpack", [&c](ChallengeRuntime&, Args) -> Out { c.pause_disabled = true; return {}; });  // 0x82840A28
     add("Pause", "EnablePauseMenuAndBackpack", [&c](ChallengeRuntime&, Args) -> Out { c.pause_disabled = false; return {}; }); // 0x82840A58
     add("Progression", "LockForPresentation", none);
@@ -629,8 +676,9 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
     add("Telemetry", "RoundFinished", none);
     add("Telemetry", "SendAttempt", none);
     add("Transition", "EndTransition", none);
-    add("Trigger", "ResetTriggerVolumeState", [&g](ChallengeRuntime&, Args a) -> Out { // ==== online ==== Skate 2: SC:3313
-        if (g.skate2_graph() && !a.empty()) g.reset_trigger_volume(a[0]);
+    add("Trigger", "ResetTriggerVolumeState", [&c, &g](ChallengeRuntime&, Args a) -> Out { // ==== online ==== Skate 2: SC:3313
+        // (==== team mode ==== a contest's round: who starts inside a spot's volume enters it as the round begins)
+        if ((g.skate2_graph() || c.challenge_type == 8 || c.challenge_type == 15) && !a.empty()) g.reset_trigger_volume(a[0]);
         return {};
     });
     add("HOM", "EnableHOMVisuals", [&c, &g](ChallengeRuntime&, Args a) -> Out { // 0x82856BE8 -> +0x2C: Hall of Meat's bone-break presentation
@@ -729,6 +777,7 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
         return {};
     });
     add("Race", "StopRaceStats", [&c](ChallengeRuntime&, Args) -> Out { c.race.tracking = false; return {}; });                 // 0x82894440
+    add("Race", "IsInRace", [&c](ChallengeRuntime&, Args) -> Out { return {boolean(c.race.tracking)}; });                       // TU3 0x82856918: the last racer on the track left, the heat is over
     add("Race", "GetEstimatedTimeToFinish", [&c](ChallengeRuntime&, Args a) -> Out { return {num(c.race.estimated_time_to_finish(geti(a, 0)))}; }); // 0x828944C0
     add("Race", "GetRank", [&c](ChallengeRuntime&, Args a) -> Out { return {num(c.race.rank(geti(a, 0)))}; });                 // 0x82894548
     add("Race", "GetRacerDistance", [&g](ChallengeRuntime&, Args a) -> Out {                                                    // 0x8288EA60
@@ -741,6 +790,12 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
     rt.after_timers = [&rt, &c, &g] {
         const auto rows = c.race.update([&g](int id) { return g.tester_base(id); },
                                         [&rt](int id) { const auto f = rt.timer_frames(id); return f ? static_cast<float>(*f) * 0.016666668f : -1.0f; });
+        // ==== team mode ==== a team race's "Position" box: this game's own place of all the racers, at every update (TU3 0x82560468)
+        if (c.race.tu3 && c.race.tracking && c.hud.leaderboard.teams)
+            if (const int place = c.race.rank(g.online() ? g.network_local_player() : g.input_player()); c.hud.dpo.a != place) {
+                c.hud.dpo.a = place; c.hud.dpo.b = static_cast<double>(c.race.players.size()); ++c.hud.dpo.params_serial;
+                g.hud_changed();
+            }
         if (rows.empty()) return;
         for (const auto& row : rows) {
             if (row.player < 0 || static_cast<std::size_t>(row.player) >= c.hud.leaderboard.rows.size()) continue;
@@ -872,6 +927,61 @@ void register_challenge_natives(ChallengeRuntime& rt, ChallengeGame& g, Challeng
         return {};
     });
     add("Objectives", "GetObjectiveHALText", [](ChallengeRuntime&, Args) -> Out { return {V::string("")}; });
+    // ---------------------------------------------------------------- ==== team mode ==== Domination (the graph `domination`)
+    add("VisualIndicators", "ChangeRibbonIndicator", [&g](ChallengeRuntime&, Args a) -> Out { if (a.size() > 2) g.indicator_style(handle_id(a, 0), a[1], record_key(a, 2), 0); return {}; });
+    add("VisualIndicators", "ChangeIndicatorColour", [&g](ChallengeRuntime&, Args a) -> Out { if (a.size() > 2) g.indicator_style(handle_id(a, 0), a[1], 0, record_key(a, 2)); return {}; });
+    add("HUD2", "DPOSetStatus", none); // 0x82852C68: the script only sets 0 (eDPOStatus None), the bar's own state
+    for (const char* n : {"DominationSpeedRounds", "DominationVITest"}) add("GameMode", n, ret_false); // 0x82839358
+    add("AI", "ClearTeleports", none); // 0x8284AA50
+    // The spots' icons on the minimap: the port has none (0x82849DE8 answers nil, and the script then colours none)
+    for (const char* n : {"AddObjectiveVisualIndicatorToMap", "RemoveObjectiveVisualIndicatorFromMap"}) add("Map", n, none);
+    // ---------------------------------------------------------------- ==== team mode ==== Street and Tranny contests (the graph `contest_shared`)
+    add("Trick", "GetNumTrickType", [&g](ChallengeRuntime&, Args a) -> Out { return {num(g.completed_trick_types(geti(a, 0), geti(a, 1)))}; });
+    const auto air = [&](const char* n, double ChallengeGame::CompletedAir::*of) {
+        add("Trick", n, [&g, of](ChallengeRuntime&, Args a) -> Out { return {num(g.completed_air(geti(a, 0)).*of)}; });
+    };
+    air("GetCompletedAirHeight", &ChallengeGame::CompletedAir::height);
+    air("GetCompletedAirHorizontalDistance", &ChallengeGame::CompletedAir::distance);
+    air("GetCompletedAirGrabTime", &ChallengeGame::CompletedAir::grab_time);
+    air("GetCompletedAirTime", &ChallengeGame::CompletedAir::seconds);
+    air("GetCompletedAirDegreesOfSpin", &ChallengeGame::CompletedAir::spin);
+    air("GetCompletedAirNumFlips", &ChallengeGame::CompletedAir::flips);
+    // A round's own set: every one the challenge names is read with the world, so the game only shows it and the answer comes at once.
+    for (const bool load : {true, false})
+        add("ChallengeAsset", load ? "LoadAdditionalChallengeHull" : "UnloadAdditionalChallengeHull", [&g, load](ChallengeRuntime& r, Args a) -> Out {
+            if (const V* name = a.empty() ? nullptr : a[0].get("Name")) g.round_hull(name->s, load);
+            r.post(load ? "additionalhullloadcomplete" : "additionalhullunloadcomplete", r.activity_fields());
+            return {};
+        });
+    // INFERRED from the script: a round's end puts the group's components away, and the next round shows its own again one by one
+    add("HUD2", "ShowGroup", [&c, hud_changed](ChallengeRuntime&, Args a) -> Out {
+        if (auto it = c.hud.groups.find(gets(a, 0)); it != c.hud.groups.end())
+            for (const int component : it->second.components) it->second.shown[component] = getb(a, 1, true);
+        hud_changed();
+        return {};
+    });
+    add("HUD2", "LeaderboardHUDSetVariantType", [&c, dirty](ChallengeRuntime&, Args a) -> Out { c.hud.leaderboard.variant = contest_variant_id(geti(a, 1, -1), getb(a, 2, true)); dirty(); return {}; });
+    for (const char* n : {"ContestSpeedRounds", "ContestLongRounds", "ContestPlayerScoreCheat", "ContestAISkaterScoreCheat", "ContestDebugAIScoreAdjustmentEnabled"})
+        add("GameMode", n, ret_false); // 0x82839358
+    add("ChallengePresentation", "ActivityHasSignupPresentationEvents", ret_false); // (the single player's)
+    // Sound, speech, the crowd, the trick call-outs of the demos, the rules of the variants no contest uses: nothing behind them here
+    add("ChallengeSFX", "PlayChallengeSFX", none);
+    add("SequenceConnector", "SetContestRound", none);
+    add("AI", "SetAIRespawnBehaviour", none);
+    add("DMO", "RunDMOOperations", none);
+    add("HUD2", "ObjectiveSetModifiedPosition", none);
+    for (const char* n : {"ForceCullLivingWorld", "ActivateSpectatorWaypoint", "DeactivateSpectatorWaypoint"}) add("LivingWorld", n, none);
+    for (const char* n : {"ResetTrickTypeScoring", "DisableAllTrickTypes", "EnableTrickType"}) add("ChallengeManager", n, none);
+    for (const char* n : {"SendContestPointsEarnedMsg", "PlayAnnouncerSpeech", "PlayNPCSpeechUsingAttributeAndSkaterIndex"}) add("ChallengeSpeech", n, none);
+    for (const char* n : {"SetupCalloutHUDData", "RegisterPlayer", "UnregisterPlayer", "SetPlayerLeading", "TriggerCallout", "ClearCallouts", "ClearTriggers", "StartTimers", "StopTimers"})
+        add("Callouts", n, none);
+}
+
+std::string contest_variant_id(int type, bool normal) { // TU3 0x828519E8, the tables from 0x83025D30
+    static constexpr std::array<const char*, 13> kTypes{"SEQUENCE", "SEQUENCE_GRAB", "SEQUENCE_GRIND", "SEQUENCE_FLIP", "SEQUENCE_FOOTPLANT", "SEQUENCE_HANDPLANT",
+                                                        "SEQUENCE_HIPPYJUMP", "GRIND_LENGTH", "SPEED", "AIR_DISTANCE", "AIR_GRAB_TIME", "AIR_HEIGHT", "AIR_SPIN"};
+    if (type < 0 || type >= static_cast<int>(kTypes.size())) return {};
+    return std::string("ID_CONTEST_VARIANT_") + kTypes[static_cast<std::size_t>(type)] + (normal ? "" : "_JAM");
 }
 
 void challenge_sequence_complete(ChallengeRuntime& rt, ChallengeContext& c, int player, double score, bool wipedout, double start_tick) {
@@ -1070,9 +1180,10 @@ double HeadlessPartyGame::random(double lo, double hi) {
     return lo + (hi - lo) * ((seed_ >> 8) / 16777216.0);
 }
 void HeadlessPartyGame::hud_changed() {
-    if (context && context->hud.central.serial != last_central_) {
-        last_central_ = context->hud.central.serial;
-        const auto& m = context->hud.central;
+    for (std::size_t k = 0; context && k < last_central_.size(); ++k) {
+        const auto& m = k == 0 ? context->hud.central : k == 1 ? context->hud.modified : context->hud.team_banner;
+        if (m.serial == last_central_[k]) continue;
+        last_central_[k] = m.serial;
         std::string s = "central " + m.id;
         for (const auto& x : m.args) if (!x.empty()) s += " [" + x + "]";
         log_.push_back(s);
@@ -1123,7 +1234,7 @@ void HeadlessPartyGame::policy(ChallengeRuntime& rt) {
                         for (const auto& v : splits->items) if (v.kind == V::Kind::String) course.push_back(v.s);
                 }
         for (int racer = 0; racer < players_; ++racer)
-            for (std::size_t k = 0; k < course.size(); ++k) {
+            for (std::size_t k = 0; k < course.size() && !idle(racer); ++k) {
                 const int at = 40 + static_cast<int>(k) * 45 + racer * 10;
                 const auto message = [&](const char* name) {
                     V m = V::table();
@@ -1138,6 +1249,52 @@ void HeadlessPartyGame::policy(ChallengeRuntime& rt) {
             }
         return;
     }
+    // ==== team mode ==== contests and Domination: everybody skates at once. A contest's player enters the round's volumes, then lands a line,
+    // a grind and an air (the script takes what its round counts); in Domination each player wins a spot of
+    // its own, then the next player's.
+    if (context && ((st == "run_round" && (context->challenge_type == 8 || context->challenge_type == 15)) || (st == "run_challenge" && context->challenge_type == 51))) {
+        const auto message = [&](const char* name, int player, std::vector<std::pair<std::string, V>> fields) {
+            V m = V::table();
+            m.set("PlayerID", V::number(player));
+            for (auto& [k, v] : fields) m.set(k, v);
+            rt.post(name, m);
+        };
+        for (int q = 0; q < players_; ++q) {
+            if (idle(q)) continue;
+            const double score = std::max(500.0, 5000.0 - 1500.0 * q);
+            if (context->challenge_type == 51) {
+                if (f != 60 + 30 * q && f != 900 + 30 * q) continue;
+                const int spot = (q + (f >= 900 ? 1 : 0)) % 9; // the second time the next player's, with more points than won it
+                seq_[q] = (f >= 900 ? 5000.0 : 1000.0) + 100.0 * q;
+                for (const auto& [id, group] : context->objective_groups)
+                    if (group.player == q) message("objectivecomplete", q, {{"ObjectiveGroup", V::number(id)}, {"ObjectiveIndex", V::number(spot)}});
+                log_.push_back("auto spot " + std::to_string(spot + 1) + " (player " + std::to_string(q) + ")");
+                continue;
+            }
+            const auto cross = [&](const char* field, const char* name) {
+                if (const auto rounds = self ? self->field("ContestRounds") : std::nullopt)
+                    for (const auto& round : rounds->items)
+                        if (const V* at = round.get(field)) {
+                            if (at->kind == V::Kind::String) message(name, q, {{"VolumeID", *at}});
+                            for (const auto& v : at->items) if (v.kind == V::Kind::String) message(name, q, {{"VolumeID", v}});
+                        }
+            };
+            if (f == 10 + q) cross("SpotVolumes", "triggerentercollision");
+            if (f == 12 + q) cross("RoundBoundary", "triggerexitcollision");
+            if (f == 25 + q) cross("RoundBoundary", "triggerentercollision");
+            if (f == 200 + q) cross("PathEndVolume", "triggerentercollision");
+            if (f == 30 + q) message("sequencebegin", q, {});
+            if (f == 90 + 5 * q) {
+                seq_[q] = score;
+                log_.push_back("auto line " + std::to_string(static_cast<int>(score)) + " (player " + std::to_string(q) + ")");
+                challenge_sequence_complete(rt, *context, q, score, false);
+                message("grindcompleted", q, {{"GrindLength", V::number(20.0 - q)}, {"Wipedout", V::number(0)}, {"UsedSessionMarker", V::boolean(false)}});
+                message("aircompleted", q, {{"FirstScorableId", V::number(10)}, {"Wipedout", V::number(0)}, {"UsedSessionMarker", V::boolean(false)}});
+            }
+        }
+        return;
+    }
+    if (st != "perform_run" && idle(p)) return;
     if (st == "wait_for_scoring" || st == "wait_for_copy" || st == "perform_run" || st == "challenge_running") at_[p].clear(); // skating off
     // Hall of Meat bails: types 31 / 33 (TU3's type 33 battles carry no ScoringBoundary), or a TU3 record shaped like one
     const bool hom = (context && (context->challenge_type == 31 || context->challenge_type == 33)) ||
@@ -1159,11 +1316,14 @@ void HeadlessPartyGame::policy(ChallengeRuntime& rt) {
             if (!v.empty()) post("triggerentercollision", {{"VolumeID", V::string(v[0])}, {"PlayerID", V::number(p)}});
             post("sequencebegin", {{"PlayerID", V::number(p)}});
         }
-        if (f == 60 && context) {
-            seq_[p] = skill_score;
-            log_.push_back("auto line " + std::to_string(static_cast<int>(skill_score)) + " (player " + std::to_string(p) + ")");
-            challenge_sequence_complete(rt, *context, p, skill_score, false);
-        }
+        if (f == 60 && context)
+            for (const int q : st == "perform_run" && !marked_.empty() ? marked_ : std::set<int>{p}) { // (a team 1-Up: the whole team skates)
+                if (idle(q)) continue;
+                const double score = 5000.0 - 1500.0 * q;
+                seq_[q] = score;
+                log_.push_back("auto line " + std::to_string(static_cast<int>(score)) + " (player " + std::to_string(q) + ")");
+                challenge_sequence_complete(rt, *context, q, score, false);
+            }
     } else if (st == "challenge_running") { // hall_of_meat
         if (f == 20) {
             hom_[p] = static_cast<int>(skill_score);
@@ -1211,6 +1371,12 @@ void HeadlessPartyGame::frame(ChallengeRuntime& rt, int frame) {
     frame_ = frame;
     if (skate2_mode) rt.skate2_rules = true;
     air_now_.clear();
+    if (frame == leave_at) {
+        V left = V::table();
+        left.set("PlayerIndex", V::number(players_ - 1));
+        left.set("PlayerID", V::number(players_ - 1));
+        rt.post("playerdisconnected", left);
+    }
     fades_.update([&rt](const std::string& message, V fields) { rt.post(message, std::move(fields)); });
     for (auto it = delayed_.begin(); it != delayed_.end();) {
         if (--it->first <= 0) { rt.post(it->second.first, it->second.second); it = delayed_.erase(it); }

@@ -9,6 +9,7 @@
 //   else <exe folder>\plugins, local\plugins   a dev run (the build puts its plugins beside the exe)
 // Each folder there (and a folder that is itself a pack) whose info.json says "type": "plugin" is loaded once a process, in folder
 // order; a second pack with an id already loaded is skipped.
+#include "skate3/assets/hud_layout.hpp"
 #include "skate3/modding/plugin_abi.h"
 
 #include <array>
@@ -38,12 +39,15 @@ public:
 
     std::string id, name, version, author, description;
     bool default_on = false;
+    bool on_screen_help = false; // info.json "on_screen_help": its switch is a line of the pause menu's Learn > On Screen Help too
     std::filesystem::path folder;
     std::vector<Setting> settings;
 
     void set_setting(const std::string& key, int index);
     // One frame: the plugin's answer (all zero when it wants nothing).
     S3PluginOutput frame(const S3PluginFrame& in);
+    // What it drew on the HUD in the last frame() (S3PluginHostHud::draw), checked and copied.
+    const assets::HudDrawing& drawing() const;
 
     struct Impl;
     explicit Plugin(std::unique_ptr<Impl>);
@@ -57,6 +61,8 @@ std::vector<std::filesystem::path> roots(const std::vector<std::filesystem::path
 const std::vector<std::unique_ptr<Plugin>>& load(const std::vector<std::filesystem::path>& folders, const std::filesystem::path& data_root);
 // The world the plugins' sweeps go through (this scene's collision; nullptr: none, every way is free).
 void set_world(const CollisionWorld* world);
+// The player's skater for the plugins (S3PluginHostHud::skater), kept by main.cpp every tick; `animation` points into the caller's string.
+S3PluginSkater& skater();
 
 // The mouse held for a plugin (S3PluginOutput::capture_mouse): the cursor hidden and kept in the middle of the window, its motion read
 // each frame. Let go when not wanted or when the window is not in front.

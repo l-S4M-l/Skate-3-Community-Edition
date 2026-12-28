@@ -2712,7 +2712,8 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
       // each through the fsel clamp to [-1, 1]. Suffix 82BDC5B0..C620: AdjustOnPrepare (stock true) publishes that cache,
       // otherwise cInputMap 64 / 68 (8255E010, right stick Y) of this tick. All RECOVERED in the TU3 listing.
       const auto clamp_control = [](float v) { const float lower = -1.f - v >= 0.f ? -1.f : v; return 1.f - lower >= 0.f ? lower : 1.f; };
-      if (out.jump.prepare_jump) I.prepared_jump_controls = {clamp_control(actions.value(64)), clamp_control(actions.value(65))};
+      out.left_stick = {clamp_control(actions.value(64)), clamp_control(actions.value(65))};
+      if (out.jump.prepare_jump) I.prepared_jump_controls = out.left_stick;
       if (I.adjust_on_prepare) {
           out.jump.jump_control_x = I.prepared_jump_controls[0];
           out.jump.jump_control_z = I.prepared_jump_controls[1];

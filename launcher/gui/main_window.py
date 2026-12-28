@@ -551,7 +551,9 @@ class MainWindow(QMainWindow):
         self.ui.statusLabel.setText("●  READY" if valid else "●  NOT READY"); self.ui.statusLabel.setStyleSheet("color:#73d895" if valid else "color:#f08b65")
         builtin = self._builtin_mods(); builtin_on = sum(1 for m in builtin if m.value.lower() == "on")
         self.ui.profileStatusLabel.setText(f"Profile: {profile.name}"); self.ui.modsCountLabel.setText(f"{len(profile.enabled_mods) + builtin_on} enabled / {len(mods) + len(builtin)} installed")
-        self.ui.exePathLabel.setToolTip(settings["game"]["executable"]); self._show_exe_path(); self.exe_edit.setText(settings["game"]["executable"]); self.args_edit.setText(settings["game"]["launch_arguments"])
+        self.ui.exePathLabel.setToolTip(settings["game"]["executable"]); self._show_exe_path()
+        for box, saved in ((self.exe_edit, settings["game"]["executable"]), (self.args_edit, settings["game"]["launch_arguments"])):
+            if not box.isModified() and box.text() != saved: box.setText(saved)  # (the data folder's watcher refreshes while you type)
         self.ui.profileCombo.blockSignals(True); self.ui.profileCombo.clear()
         chosen = self._selected_profile(); self.ui.profilesList.clear(); played = self._show_play_time(profile)
         for p in profiles:
@@ -568,7 +570,9 @@ class MainWindow(QMainWindow):
         self.game_settings.set_file(config_for(settings["game"]["executable"])); self.testing_settings.set_file(config_for(settings["game"]["executable"]))
         self.ui.activityList.clear()
         for event in self.services.activity.list(10): self.ui.activityList.addItem(f"{event['message']}   ·   {event['timestamp'][:16].replace('T', ' ')}")
-        self.refresh_mods()
+        self.ui.modList.setAutoScroll(False)  # (the watcher again: the list stays where you scrolled it, not back at the open mod's card)
+        try: self.refresh_mods()
+        finally: self.ui.modList.setAutoScroll(True)
         if self.settings_search.text(): self._search_settings(self.settings_search.text())  # (another config.ini: other tabs may hold it now)
 
     def _show_exe_path(self) -> None:
@@ -915,7 +919,8 @@ class MainWindow(QMainWindow):
         if path: self.exe_edit.setText(path); self.save_launch_settings(); self.verify_async()
 
     def save_launch_settings(self) -> None:
-        settings = self.services.settings.load(); settings["game"].update(executable=self.exe_edit.text().strip(), launch_arguments=self.args_edit.text().strip()); self.services.settings.save(settings); self.refresh()
+        settings = self.services.settings.load(); settings["game"].update(executable=self.exe_edit.text().strip(), launch_arguments=self.args_edit.text().strip()); self.services.settings.save(settings)
+        self.exe_edit.setModified(False); self.args_edit.setModified(False); self.refresh()
 
     def _work(self, function: object, success: object, failure: object | None = None) -> None:
         worker = Worker(function); worker.signals.result.connect(success); worker.signals.error.connect(failure or (lambda exc: QMessageBox.critical(self, "Operation failed", str(exc)))); self.pool.start(worker)

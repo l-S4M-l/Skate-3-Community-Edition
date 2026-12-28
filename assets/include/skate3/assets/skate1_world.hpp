@@ -48,9 +48,11 @@ struct Skate1WorldStats {
 // asset_cells (optional): every cell holding each asset (all its slots, not only the visited copy), by the cell's collection name
 // ("c<x>_<z>_high" / "c<x>_<z>_low" as Skate 1 names it, Skate1StreamLods; "BAM_Global" for a cell BAM.xss does not name), for the
 // per-cell levels of detail (far_detail true: both copies are in the map and the draw picks one per cell).
+// wanted (optional): only the assets it is true for are read, unpacked and visited (textures are most of the bytes).
 Skate1WorldStats visit_skate1_world(const std::filesystem::path& data_dir,
     const std::function<void(const AtocRecord&, std::span<const std::uint8_t>)>& visit, bool far_detail = false,
-    std::unordered_map<std::uint64_t, std::vector<std::string>>* asset_cells = nullptr, std::string_view stem = "BAM");
+    std::unordered_map<std::uint64_t, std::vector<std::string>>* asset_cells = nullptr, std::string_view stem = "BAM",
+    const std::function<bool(const AtocRecord&)>& wanted = {});
 
 // ==== skate 1 lods ==== Skate 1's own level-of-detail rule (research/SKATE1_WORLD.md "Detail levels", RECOVERED from the disc and the
 // Skate 1 source's cAssetStreamSystem, sk8/code/assets/assetstreamsystem.cpp). Every 200 m cell is two collections: "c<x>_<z>_high" (the

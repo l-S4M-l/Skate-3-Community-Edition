@@ -40,6 +40,7 @@ int main() {
         {"id":2,"score":1234567,"rank":1,"physics":"skate-3","map_id":1,"player":"Bob\u0007","date":"2025-01-28","demo":true},
         {"id":3,"score":10,"rank":null,"physics":"skate-3","map_id":1,"player":"Bob","date":null},
         {"id":4,"score":50,"rank":1,"physics":"skate-2","map_id":1,"player":"Zoe","date":null},
+        {"id":12,"score":640,"rank":1,"physics":"skate-3-normal","map_id":4,"player":"Kim","date":null},
         {"id":5,"score":77,"rank":1,"physics":"skate-3","map_id":2,"player":"Mia","date":null},
         {"id":2,"score":1234567,"rank":1,"physics":"skate-3","map_id":4,"player":"Bob","date":"2025-01-28","demo":true},
         {"id":8,"score":1234567,"rank":1,"physics":"skate-3","map_id":5,"player":"Bob","date":"2025-01-28"},
@@ -87,18 +88,22 @@ int main() {
     check(page.describe() == "Skate 3 | Loading ..." && !page.select() && !page.move(1) && !page.turn(1) && rows() == 0, "nothing to pick while it loads");
     page.show(game, "");
     draw("the list");
-    check(page.describe() == "Skate 3 | Spot Battles | Skate 3 Physics | Clocktower 1/21 | #1 Bob 1,234,567", "the list opens on the first spot: " + page.describe());
+    check(page.describe() == "Skate 3 | Spot Battles | Skate 3 Easy | Clocktower 1/21 | #1 Bob 1,234,567", "the list opens on the first spot: " + page.describe());
     check(rows() == RecordsPage::kRows, "ten rows");
     check(page.move(-1) == false && page.move(100) && !page.move(1), "the ends stop");
     draw("the list's end");
     check(page.describe().find("Spot 19 21/21") != std::string::npos, "the last spot");
-    check(page.move(-100) && page.next_physics() && page.describe().ends_with("Skate 2 Physics | Clocktower 1/21 | #1 Zoe 50"), "the other physics: " + page.describe());
+    // ==== physics ==== X: Skate 3's three difficulties, also one without a run, then the others the game has runs on
+    check(page.move(-100) && page.next_physics() && page.describe().ends_with("Skate 3 Normal | Clocktower 1/21"), "Normal: " + page.describe());
+    check(page.next_physics() && page.describe().ends_with("Skate 3 Hardcore | Clocktower 1/21"), "Hardcore: " + page.describe());
+    draw("no run on Hardcore");
+    check(page.next_physics() && page.describe().ends_with("Skate 2 Physics | Clocktower 1/21 | #1 Zoe 50"), "the other physics: " + page.describe());
     check(page.next_physics(), "and back");
 
     // a board: its categories on the tabs, left / right to the next spot
     check(page.select() && !page.select(), "a board opens once");
     draw("a board");
-    check(page.describe() == "Skate 3 | Spot Battles | Skate 3 Physics | Clocktower 1/21 | Overall | 2 runs at 1 | #1 Bob 1,234,567", "the board: " + page.describe());
+    check(page.describe() == "Skate 3 | Spot Battles | Skate 3 Easy | Clocktower 1/21 | Overall | 2 runs at 1 | #1 Bob 1,234,567", "the board: " + page.describe());
     // ==== demos ==== A on a run that has one is the host's; one without has no prompt
     int picked = 0;
     check(page.lit_run() && page.lit_run()->id == 2, "the lit run");
@@ -112,7 +117,7 @@ int main() {
     page.note.clear();
     check(rows() == 2 && page.move(1) && !page.move(1), "its rows");
     check(page.step_tab(1) && page.describe().find("Vert | 1 runs at 1") != std::string::npos, "the next category");
-    check(page.step_tab(1) && page.describe().find("| Classic (3 tricking) |") != std::string::npos && page.next_physics() &&
+    check(page.step_tab(1) && page.next_physics() && page.describe().ends_with("Skate 3 Normal | Clocktower 1/21 | Classic (3 tricking) | 1 runs at 1 | #1 Kim 640") && page.next_physics() && page.next_physics() &&
               page.describe().find("Skate 2 Physics | Clocktower 1/21 | Classic (3 tricking) |") != std::string::npos && page.step_tab(-1) && page.describe().find("| Vert |") != std::string::npos && page.next_physics(),
           "a Skate 3 spot has every board on every physics: " + page.describe());
     draw("four tabs");
@@ -128,7 +133,7 @@ int main() {
     check(page.describe().ends_with("nothing") && !page.back(), "an empty list closes the board");
     page.show(game, "");
     check(!page.next_round(), "a spot battle has no rounds");
-    check(page.turn(1) && page.describe().find("1-Up | Skate 3 Physics | Aletown 1-Up (Round 1) 1/2") != std::string::npos, "the next kind of spot: " + page.describe());
+    check(page.turn(1) && page.describe().find("1-Up | Skate 3 Easy | Aletown 1-Up (Round 1) 1/2") != std::string::npos, "the next kind of spot: " + page.describe());
     draw("the 1-Ups");
     check(rows() == 2, "a 1-Up is one row");
     check(page.select() && page.back() && !page.back(), "B: the list, then out");
@@ -149,8 +154,10 @@ int main() {
     check(page.step_tab(-1) && page.step_tab(-1) && std::string(page.game()) == "skate-2", "Skate 2");
     page.show(game, "");
     check(page.select() && page.describe().find("Skate 2 Physics | Clocktower 1/21 | Overall |") != std::string::npos && !page.step_tab(1), "a Skate 2 spot has Overall only on Skate 2 physics: " + page.describe());
-    check(page.next_physics() && page.step_tab(1) && page.describe().find("Skate 3 Physics | Clocktower 1/21 | Vert |") != std::string::npos && page.next_physics() &&
-              page.describe().find("| Overall |") != std::string::npos, "and every board on Skate 3 physics: " + page.describe());
+    check(page.next_physics() && page.step_tab(1) && page.describe().find("Skate 3 Easy | Clocktower 1/21 | Vert |") != std::string::npos && page.next_physics() && page.next_physics() &&
+              page.describe().find("Skate 3 Hardcore | Clocktower 1/21 | Vert |") != std::string::npos && page.next_physics() && page.describe().find("Skate 2 Physics | Clocktower 1/21 | Overall |") != std::string::npos,
+          "and every board on Skate 3's three: " + page.describe());
+    check(page.back() && page.step_tab(1) && std::string(page.game()) == "skate-1" && !page.next_physics(), "a game with runs on its own physics only has no X");
 
     std::cout << (failures ? "records_page FAILED\n" : "records_page ok\n");
     return failures ? 1 : 0;

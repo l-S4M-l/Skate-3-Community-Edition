@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace skate3::assets {
@@ -83,6 +84,9 @@ public:
     int units = 0;                      // Game Settings' units (ProfileBackEnd +0xA8): 0 metric, else imperial (the metric rows' text)
     // FELanguage.GetLocalizedTime (LanguageCmdTranslator 0x825AAC08 -> BuildTimeFormatString 0x8290EB38), for the metric rows
     static std::string time_text(double seconds);
+    // A distance as the standings and the result tables write it (0x8265DF38, 0x825BCC10): "%.1f" through ID_COMMON_DISTANCE, which
+    // FEBackEnd::ProcessDistance 0x824FE848 turns into metres or feet (x 3.0) with the unit's word, "21.6 ft"
+    static std::string distance_text(double metres, bool feet, const std::function<std::string(std::string_view id)>& localize);
 protected:
     std::optional<AptValue> native(std::string_view object, std::string_view method, std::span<const AptValue> args) override;
 private:

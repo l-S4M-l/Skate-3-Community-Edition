@@ -75,6 +75,7 @@ if(BUILD_TESTING)
     get_filename_component(_party_db "${CMAKE_SOURCE_DIR}/../skate 3 data/game/data/big/db.big" ABSOLUTE)
   endif()
   if(EXISTS "${_party_db}")
+    get_filename_component(_party_content "${_party_db}/../../content" ABSOLUTE)
     foreach(_party_challenge skate_dwtn_01 ots_univ_01_ol hom_univ_01 1up_univ_01)
       add_test(NAME party_play_${_party_challenge} COMMAND skate3_challenge_lab "${_party_db}" ${_party_challenge} --party 3 --auto --frames 120000)
       set_tests_properties(party_play_${_party_challenge} PROPERTIES PASS_REGULAR_EXPRESSION "FINISHED at frame" FAIL_REGULAR_EXPRESSION "\\] ERROR|\\] MISSING")
@@ -90,7 +91,7 @@ if(BUILD_TESTING)
     # ==== online ==== every placed challenge of the four graphs as a network game (the Online natives answer for one, game
     # mode OnlineChallenge, the sync points released): each runs to its end with two players. With them the online Death Races
     # (race_shared, research/ONLINE_HOM_DEATHRACE.md), every racer riding the gates to the finish.
-    add_test(NAME online_challenges_lab COMMAND skate3_challenge_lab "${_party_db}" x --party-all 2 --online --game-mode 5)
+    add_test(NAME online_challenges_lab COMMAND skate3_challenge_lab "${_party_db}" x --party-all 2 --online --game-mode 5 --spatial "${_party_content}")
     set_tests_properties(online_challenges_lab PROPERTIES PASS_REGULAR_EXPRESSION "PARTY_ALL [0-9]+ challenges, 0 not finished")
     # ==== Death Race ==== an online race of eight (the server's most; TU3's online start scenes stop at six racers, the script takes the sixth's)
     add_test(NAME online_death_race_eight COMMAND skate3_challenge_lab "${_party_db}" race_univ_02 --party 8 --online --game-mode 5 --auto --frames 120000)
@@ -100,6 +101,11 @@ if(BUILD_TESTING)
     # ==== Hall of Meat ==== TU3's online battle (type 33): each turn's bail scores, and the result rows carry those points
     add_test(NAME online_hall_of_meat COMMAND skate3_challenge_lab "${_party_db}" hom_univ_01 --party 2 --online --game-mode 5 --auto --frames 60000)
     set_tests_properties(online_hall_of_meat PROPERTIES PASS_REGULAR_EXPRESSION "online complete \\{\\{0, 1, 5000, .*\\{1, 2, 3500, " FAIL_REGULAR_EXPRESSION "\\] ERROR|\\] MISSING|NOT FINISHED")
+    # ==== team mode ==== every one of them as a team challenge (Online.IsTeamChallenge), three against two: each runs to its end
+    add_test(NAME online_team_games COMMAND skate3_challenge_lab "${_party_db}" x --party-all 5 --online --game-mode 5 --teams --spatial "${_party_content}")
+    # the same with one opponent, who stands idle and leaves (a race: as its last racer on the track)
+    add_test(NAME online_team_leaver COMMAND skate3_challenge_lab "${_party_db}" x --party-all 2 --online --game-mode 5 --teams --leave 4000 --spatial "${_party_content}")
+    set_tests_properties(online_team_games online_team_leaver PROPERTIES PASS_REGULAR_EXPRESSION "PARTY_ALL [0-9]+ challenges, 0 not finished")
     # ==== Better Party Play ==== the mod's changes on the retail graphs, headless (tools/deck_viewer/party_play_tweaks_tests.cpp:
     # the 3-2-1 removed or kept, the round reset and its spawn hold, 1-Up's turn reload, the rounds). Built by hand until
     # 2026-12-07 (skate 3 cpp build/better-party-play/*.cmd).

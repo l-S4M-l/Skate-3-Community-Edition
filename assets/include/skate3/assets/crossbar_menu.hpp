@@ -76,10 +76,14 @@ struct CrossbarFacts {
     bool demo = false;               // GetIsDemo: hides the DLC panel
     // On Screen Help labels (GetSubOptionName 0x8261DE88 swaps ON -> OFF): settings +0x9F / +0xA1.
     bool trick_analyzer = false, manual_meter = false;
+    // ==== plugins ==== mods with a line of their own there, under TU3's two (a plugin whose info.json says "on_screen_help")
+    struct HelpMod { std::string id, name; bool on = false; bool operator==(const HelpMod&) const = default; };
+    std::vector<HelpMod> help_mods;
     // HOST: in a running challenge, the SinglePlayer tab uses the mission pause rows.
     bool challenge_active = false;
     // ==== online ==== the online modes (ONLINE_FREESKATE / ONLINE_CHALLENGE): this player hosts the game; a round is under way.
     bool online_host = false, online_round = false;
+    bool online_team = false; // ==== team mode ==== the game is a team challenge or a team lobby: Switch Team in the challenge's lobby, the team title
     // ==== replay editor online ==== Mods > Other "Online Replay Editor": Create > Replay Editor is on in online free roam (not in a round).
     bool online_replay_editor = false;
     // ==== online ==== Host Actions' label: the game is private (Make Session Public) or public (Make Session Private).
@@ -150,6 +154,8 @@ public:
     int sub_option() const { return sub_option_; }
     int sub_option_kind() const;   // the current item's kind, -1 without sub-options
     int num_sub_options() const;
+    // ==== plugins ==== the mod whose On Screen Help line `sub_option` of the current item is (nullptr: not one)
+    const CrossbarFacts::HelpMod* help_mod(int sub_option) const;
     std::u16string sub_option_name(int index) const;
     void open_sub_options() { level_ = 2; sub_option_ = 0; }  // 0x8261DA58
     void close_sub_options() { level_ = 1; }
