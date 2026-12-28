@@ -158,7 +158,13 @@ struct Join {
     std::size_t whole(std::size_t i, std::size_t stock_root, std::size_t older_root, std::optional<std::size_t> o) {
         if (i == stock_root) return on_board(older_root, stock_root);
         const auto id = add(stock.elements[i]);
+        // Skate 3 leaves OnBoardGeneral for the air as soon as he is off his board there, Skate 2 only when he runs out of a fall.
+        const bool their_ways = off_board && text(stock.elements[i], "name") == "OnBoardGeneral";
+        if (their_ways)
+            for (const auto c : older.elements[o.value()].children)
+                if (is(older.elements[c], "transition")) child(id, copy(older, c));
         for (const auto c : stock.elements[i].children) {
+            if (their_ways && is(stock.elements[c], "transition")) continue;
             const auto name = is(stock.elements[c], "state") ? text(stock.elements[c], "name") : std::string_view{};
             const auto same = find(older, o, "state", name);
             if (off_board && one_of(name, {"Mount", "Dismount"})) continue; // Skate 2 has these below OffBoard

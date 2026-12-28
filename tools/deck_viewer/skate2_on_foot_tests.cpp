@@ -413,6 +413,20 @@ void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGra
     };
     const float far_away = jumps({});
     check(far_away > 0.4f && far_away < 1.2f, "a little ahead");
+    // Y in the jump makes it a jump on to the board (Descent's JumpingIntoMount).
+    s.jump = true;
+    run(16);
+    s.toggle = 1.f;
+    bool into_mount = false;
+    for (int i = 0; i < 60; ++i) {
+        run(1);
+        into_mount |= s.motion_state().find("StandingJump.JumpingIntoMount") != std::string::npos;
+    }
+    run(60);
+    check(into_mount && s.state == 100, "Y in a jump on the spot puts him on the board in the air");
+    s.toggle = 1.f;
+    run(120);
+    check(s.state == 500, "and he gets off again");
     s.board = true;
     run(60);
     check(s.thrown > 0 && !s.held && s.called == 0, "he throws the board");
