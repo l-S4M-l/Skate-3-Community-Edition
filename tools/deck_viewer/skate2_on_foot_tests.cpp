@@ -348,7 +348,7 @@ void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGra
     for (int i = 0; i < 8; ++i) {
         const float way = 45.f * static_cast<float>(i) * 0.0174532925f, faced = facing();
         const Frame from = s.roots.animation_to_world;
-        s.stick = {std::sin(way), std::cos(way)};
+        s.stick = {std::sin(way), std::cos(way)}; // a step plays to its end before the next one
         const std::string clip = "2:OFB_STEP_BRD_" + std::to_string(45 * (mirrored ? (8 - i) % 8 : i));
         int plays = 0;
         for (int n = 0; n < 60; ++n) {
@@ -356,12 +356,14 @@ void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGra
             plays += s.skater.motion.animation.current_name() == clip;
         }
         const V4 gone = skate2_ground::flat(sub(s.roots.animation_to_world[3], from[3]));
-        const float right = -(gone[0] * s.camera[0][0] + gone[2] * s.camera[0][2]), forward = gone[0] * s.camera[2][0] + gone[2] * s.camera[2][2];
-        const float off = std::fabs(std::remainder(std::atan2(right, forward) - way, 6.2831853f)) * 57.29578f;
+        const float aside = -(gone[0] * s.camera[0][0] + gone[2] * s.camera[0][2]), forward = gone[0] * s.camera[2][0] + gone[2] * s.camera[2][2];
+        const float off = std::fabs(std::remainder(std::atan2(aside, forward) - way, 6.2831853f)) * 57.29578f;
         if (print) std::printf("step %d: %s for %d of 60 ticks, %.2f m, %.1f degrees off the stick, turned %.1f\n", 45 * i, clip.c_str(), plays, length(gone), off, off_by(faced));
         check(s.state == 500 && plays > 40, "with B held he steps where the stick points");
         check(length(gone) > 0.3f && off < 20.f, "and gets there");
         check(off_by(faced) < 5.f, "without turning");
+        s.stick = {};
+        run(60);
     }
     s.stick = {};
     run(60);
@@ -378,7 +380,7 @@ void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGra
     run(1);
     check(s.motion_state().find("RunDismount") != std::string::npos, "off a rolling board he jumps into a run");
     run(60);
-    check(s.state == 504 && pace() > 3.f && s.velocity[2] > 2.f, "and runs on, the way he came");
+    check(s.state == 504 && pace() > 3.f && ahead() * (s.velocity[0] * s.roots.animation_to_world[2][0] + s.velocity[2] * s.roots.animation_to_world[2][2]) > 2.f, "and runs on, the way he came");
     s.toggle = 1.f;
     run(150);
     check(s.state == 100 && s.motion_state().find("OnBoard.") != std::string::npos, "and back onto it out of the run");
