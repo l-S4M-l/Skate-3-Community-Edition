@@ -11,7 +11,7 @@
 //   Enter / Exit  grind 82D3F318 / 82D3F430, Nonspecific 82D42D80
 //   Update        common 82D3F4E8 (substate 82D40AF8) / Nonspecific 82D42DF0
 //   publication   ProcessOutput reset 82DE3518, grind Fill 82D40EA0, then after
-//                 the solve the chromosome 82DEE508 and contact conditioner
+//                 the solve the chromosome 82DEE508, the camera's point and the contact conditioner
 //                 82DF0640 (run by the next tick before its graphs).
 // The lab adapters (forces, hook, velocity, drag, materials, feet collision)
 // are supplied by main.cpp as a GrindBoard.
