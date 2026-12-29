@@ -31,7 +31,10 @@ SKATE 2 SET: OFF THE BOARD OUT OF A GRAB, THE LEG FOR THE GROUND, SKATE 2'S OWN 
 - **Gesture Set**, Edit Skater > Style, under Stance: Skate 3 (default) or Skate 2, on every physics set. Skate 2's 35 gestures by its own rules (82AAB840, 82AAC4A0; section 8), clips from the player's own copy; without one
   there is no such row. Each set keeps its own four picks. In the record, Quick Change and the demo header (`skate2_gestures`). `--skate2-gestures U,D,L,R` for a test. This closes "D-pad gestures" in the entry below.
 - Checked: full build of all of it on CE main 41e7baef, ctest 326 of 326. Before that merge 22 hidden rides on foot and off the board against the Rust port: the same states on the same ticks, but for one tick of a dismount in a roll.
-- NOT checked: the stock gate on this build, the other 101 rides, the gesture menu and the gestures in the running game, demos and online with them. The PC is in use; they run as soon as it is free.
+- Checked on the merged build: `stock_gate.py` 18 of 18 identical (reference e8eed522; the three demos are not on this PC), and 17 hidden rides against the Rust port: off the board standing, rolling, in the air and in the three
+  grabs, a jump on foot, and the gestures on the board (each D-pad side, held, in a grab, in a crouch) and on foot. Same states on the same ticks, but for that one tick of the dismount in a roll.
+- NOT checked: the gesture menu in the running game, the other 106 rides on this build, demos and online with a gesture set. Open: `off-roll` (left foot 23 to 50 mm low) and the landing of a jump on the spot (his hips change
+  speed by 4.7 m/s in a tick here, by 10 in the port). The port's test may ride with a fall's weight there; being measured, so do not change the landing for it yet.
 SKATE 1 AND SKATE 2 PHYSICS: START HERE TO WORK ON IT (2026-12-29, branch `skate1-2-physics`; user: "push this branch to github please, wispp wants to work on it")
 - State: on GitHub since 2026-12-29 and kept up to date there (user: "keep that live branch updated btw so wispp is working with live shi on his claude too and moniter it for anything he does"), not merged into
   CE main. CE main 41e7baef is joined. Playable: Skate 3, Skate 2 and Skate 1 physics, each older one with its own riding, tricks, falls, scoring and camera,
