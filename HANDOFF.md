@@ -52,10 +52,11 @@ SKATE 1 AND SKATE 2 PHYSICS: START HERE TO WORK ON IT (2026-12-29, branch `skate
 - Checked with all of it on CE main 671472dc: full build 0 warnings, ctest 319 of 320 (the one left out, `world_query_candidate`, is stopped by a virus scanner on the PC here). NOT ridden on it yet: the stock gate,
   demos, falls and marker rides were last run on 47f70559 (all passed, next entry). They follow as soon as the PC is free.
 - Open, worst first; the pages' own "Open" and "Only close" parts have the rest:
-  - The coffin launch out of a jump on foot (user's clip, entry below) goes through the Rust port's states tick for tick, and from getting off until he flies back to the board his body stays within 2 mm of the port's
-    when both start at the same place. What differs is the landing. Goofy he is thrown at 17 to 86 m/s here and 44 to 68 in the port, regular at 5 to 9 in both. Known: in the last tick before the fall ours puts
-    feet and hands back on the board after the engine's step (`foot_ik.hpp` `post_physics_update`, state 201, board on the ground) and the next step throws the front toe 0.8 to 35 m; in the port it moves 0.1 m.
-    The session here is reading that step in the game (8298DF00, feet 829A4770, hands 829A4C68).
+  - The coffin launch out of a jump on foot (user's clip, entry below) goes through the Rust port's states tick for tick, and from getting off until the board is back at his hand his body stays within 4 mm of the
+    port's when both start at the same place. What differs is the landing. Goofy he is thrown at 17 to 86 m/s here and 44 to 68 in the port, regular at 5 to 9 in both. NOT the cause: the step that puts feet and
+    hands back on the board after the engine's step; ours is the game's (8298DF00, feet 829A4770, hands 829A4C68) and the port's. The cause found so far lies 33 ticks earlier, when the board comes back: the arm
+    that reaches for it is blended by the way to the board (`angle_36`, clips `OFB_RETRIEVE_*`), and ours measures that way after the engine's step, one tick ahead. The game takes the board where the tick found
+    it (823A08A0; Skate 3 82D76D20 the same). The fix (`publish` in `offboard_owner.hpp`) is written here and waits for its build and its rides: please do not do it twice.
   - Light objects (a box of 15 kg, a bin of 25 kg) tip over while he pushes them and he falls over them in 3 of 4 rides: Skate 2's rules on Skate 3's objects.
   - The first tick of a walk puts his body over the first foot at once, 0.15 to 0.9 m. The port does the same (0.16 to 0.21 m there, 0.17 to 0.22 here, same presses); the real game was not watched for it.
   - Skate 1: a pop out of a revert ends in a fall at two of three timings, never compared with the real game. How he settles after a landing is only close.
