@@ -5,7 +5,7 @@ import logging
 import os
 import sys
 
-from PyQt5.QtCore import QLockFile, Qt
+from PyQt5.QtCore import QLockFile, QThreadPool, Qt
 from PyQt5.QtGui import QIcon
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
 from PyQt5.QtWidgets import QApplication
@@ -117,13 +117,14 @@ def main() -> int:
         if play_after: window.update_and_play(play_after)  # ==== update check ==== the game's Check for Updates > Yes
         elif updated_from and "--play" in sys.argv[1:]: window.launch_game()  # (the new launcher, after that update: back into the game)
         else: window.start_update_check(after_update=bool(updated_from))  # Settings > Launch > Automatic updates (gui/update_dialog.py)
-    try: return app.exec_()
-    except Exception: logging.exception("Unhandled GUI failure"); return 1
+    try: code = app.exec_()
+    except Exception: logging.exception("Unhandled GUI failure"); code = 1
+    # Everything is closed and saved. The process ends here: Qt and Python taking the window and the threads down could crash or hang
+    QThreadPool.globalInstance().waitForDone(); lock.unlock(); logging.shutdown(); os._exit(code)
 
 
 if __name__ == "__main__":
     try: code = main()
     except Exception:
         logging.exception("Fatal launcher startup failure"); raise
-    logging.shutdown()
-    os._exit(code)  # Python's own shutdown can crash or hang after a video was played (sip); main() has closed everything by now
+    raise SystemExit(code)

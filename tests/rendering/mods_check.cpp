@@ -1209,12 +1209,13 @@ int main() {
         press(assets::FeInput::right); // On
         check(render::host_lighting().weather.fade, "Weather Fade On again");
         press(assets::FeInput::up); // Random Every
-        { // a long run of it: a change every 1.2 to 2.8 minutes, never the same twice running, snow rarely
+        { // a long run of it: a change every 1.2 to 2.8 minutes, never the same twice running, snow rarely (the draws are not seeded: over
+          // a quarter of this time snow came up more than half as often as rain by chance in 1 run of 57)
             std::array<int, render::weather_kinds> picks{};
             int changes = 0, last = render::host_lighting().weather.kind;
             bool repeat = false;
             double longest = 0, since = 0;
-            for (int f = 0; f < 120000; ++f) {
+            for (int f = 0; f < 480000; ++f) {
                 mm.frame(1.0, {});
                 since += 1.0;
                 for (const auto& line : mm.take_log())
@@ -1228,9 +1229,9 @@ int main() {
                         last = now;
                     }
             }
-            std::cout << "    random weather over 120000 s: " << changes << " changes; clear " << picks[0] << ", snow " << picks[1] << ", rain "
+            std::cout << "    random weather over 480000 s: " << changes << " changes; clear " << picks[0] << ", snow " << picks[1] << ", rain "
                       << picks[2] << ", storm " << picks[3] << ", cloudy " << picks[4] << ", sunny " << picks[5] << ", after rain " << picks[6] << ", light snow " << picks[7] << '\n';
-            check(changes > 700 && changes < 1700 && longest <= 2.8 * 60 + 1 && !repeat, "Random Weather changes every 1.2 to 2.8 minutes, never to the same");
+            check(changes > 2800 && changes < 6800 && longest <= 2.8 * 60 + 1 && !repeat, "Random Weather changes every 1.2 to 2.8 minutes, never to the same");
             check(std::all_of(picks.begin(), picks.end(), [](int n) { return n > 0; }) && picks[1] * 100 < changes * 10 &&
                       picks[1] * 2 < picks[2],
                   "every weather comes up, snow rarely (under a tenth of the changes, under half as often as rain)");

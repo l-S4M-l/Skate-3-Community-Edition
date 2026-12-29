@@ -198,6 +198,24 @@ SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (202
 - Open, on every set: CE gives the score no movable objects, so a jump over a bin earns nothing (Skate 2 and Skate 3 give points for it).
 - State: committed on `s12-option` with `skate1-2-physics` ced70d74 merged in ; merged into `skate1-2-physics`, not pushed.
 
+THREE TESTS THAT FAILED NOW AND THEN, AND A HANG WHEN A VIDEO ENDS (2026-12-29, branch `flaky-tests` on CE main 5fc0db2e, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-flaky-tests`, side session of the CE main session; merged into CE main 2026-12-29)
+- `video_writer_tests` (crashed twice, 12-20 and 12-28): a fault in the game's own video writer (Render Video, Quick Export). After each video it called
+  MFShutdown and CoUninitialize while Windows' and NVIDIA's threads could still be finishing that video. Seen: a hang, every thread waiting, MFShutdown
+  on one side and the encoder's callbacks on the other. Now Media Foundation starts once and stays; a cancelled or dropped video waits for the encoder
+  (Finalize) before its file is deleted. The test takes 6 s instead of 14 to 25: the encoder is no longer loaded again for each video.
+- The crash itself was never reproduced (about 1,350 card videos and 2,900 software ones on the old code), so that this was its cause is likely, not proven.
+- `mods_builtin`: two causes, both in the test. One fixed folder in %TEMP%, wiped by another worktree's run (8 of 8 failed); and the Random Weather check
+  missed its limit by chance in 1 run of 57 (now four times as long). ctest now gives every build its own folder, %TEMP%\skate3-tests-<build>, for
+  all tests (CMakeLists.txt, test_temp.cmake): no need to set TEMP by hand any more. The shared `local\` junction was not a cause.
+- `discord_presence`: "stops at once" allowed 1 s, too short on a busy PC. The wait it must not sit out is an hour now, and the test's own limit (2 minutes)
+  catches it; a client changed to sit it out still fails.
+- Checked: full build; ctest 308 of 308 (-E world_query_candidate, ten at a time, plain TEMP, SKATE1_DATA and SKATE2_DATA set). Repeated under the loads that broke them: mods_builtin 8 of 8 beside
+  another copy in the same TEMP, discord_presence 28 of 28 starved, video_writer_tests 20 of 20 (four at a time, processor load beside them).
+- A real export with the merged code (1fc2c17d, hidden, an 11.6 s ride, 1080p60 with sound, the card's encoder): done in 15 s, the file plays through, a clean exit.
+- NOT checked: a cancelled export in the game itself; the hang again on the card with the fix. The runs that caused it were stopped: during them the NVIDIA
+  driver reset (OBS's replay buffer stopped) and the PC stood still for 12 minutes. Details, stacks and tools: side-session note `ce-flaky-tests.md`.
+
 ONLINE: ONLY 0.3.9 SERVERS (2026-12-29, branch `online-no-fallback` from CE main 5fc0db2e, worktree `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, the CE
   main session; user: "close up and open issues")
 - The switch-over code of V.0.5.3 and playtest 951463 is out: no second sign-in as 0.3.8, no 0.3.8 challenge list, no plain chat letters. The official
@@ -232,11 +250,21 @@ THE LAUNCHER PLAYS YOUR VIDEOS ITSELF (2026-12-29, branch `reel-videos` on top o
   player. It pauses on another page or when the launcher hides, and Back frees the file at once (rename / delete right after).
 - launcher/gui/video_player.py: Qt's player, in the exe already, on Windows' own Media Foundation (its default, DirectShow, reads no .mp4). Qt draws the frames. Do not go back to a
   Python video surface: it hung or crashed the launcher in about one close in three. The colours are put back to full range (Media Foundation hands out 16 to 235).
-- launcher/main.py ends the process at once when all is closed, as the updater did already: Python's own shutdown could crash or hang there.
+- launcher/main.py ends the process at once when all is closed, as the updater did already: Qt's and Python's own shutdown could crash or hang there.
 - Checked: all 417 launcher tests; the whole player in the real window, unseen; inside a packed one-file exe; a real Export Video from the button (a 6 s demo in 53 s, listed at once,
   then played), which the entry below had left open.
-- Open: in 2 of 67 starts in the full launcher the video stayed on its first frame. Both came while the user's game was running and the PC was very busy; not reproduced after (45
-  starts, also with six launchers at once). Not found why. The sound was never listened to (tests run at volume 0).
+- The "video stuck on its first frame" (2 of 67 starts) was neither a frame nor stuck: it still said "Loading..." after 8 s. Qt asks for the OpenGL and Direct3D 9 drivers in the
+  window's thread at the first video, and on a busy PC that takes long, with the window frozen; every load finished in the end. Now `load_drivers` gets them on another thread
+  first. Longest freeze at the first video, before / after: 0.8 to 1.1 / 0.35 to 0.5 s, and 18 to 33 / 0.5 to 0.9 s on a PC starved on purpose. After 5 s the picture says "Still
+  loading: your PC is busy."; Back works meanwhile. No retry: it would start the wait again. The first video may start 0.2 to 0.4 s later than before.
+- Closing the launcher right after Play: main() ends the process itself, before Qt is taken down (15 of 15 clean closes through the real main(), 50 to 1500 ms after Play). It ended
+  one step later before, and drivers still loading crashed it there.
+- A real Export Video again, with the game built from 0ba0ca5d: 44 s, listed at once with its picture, played.
+- Open: the graphics driver itself stood still for everybody twice while this was tested beside other sessions' games (11:59, with a driver reset in Windows' log, and 12:03 to 12:15):
+  the launcher waits then like any program. The sound was never listened to (tests run at volume 0).
+- Seen once, not from this and not fixed: a crash in tests/test_controllers.py, in the main window's folder watcher (gui/main_window.py `directoryChanged`, a lambda called while its
+  window was going away). 24 more runs of that file were clean.
+- State of these fixes: committed on `reel-videos`, not merged yet. The player before them:
 - State: merged into CE main 2026-12-29 (user: "Merge it"), not pushed.
 
 THE LAUNCHER'S REEL SHOWS YOUR VIDEOS, AND EXPORTS THEM (2026-12-29, branch `reel-videos` from CE main 906660bf, worktree `.CLAUDE WORKSPACES\skate3-ce-reel-videos`, a side

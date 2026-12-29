@@ -366,12 +366,26 @@ def test_a_finished_export_is_listed_and_a_refresh_keeps_the_place(qtbot, folder
         page.close()
 
 
+def test_a_video_waits_for_the_graphics_drivers_off_the_windows_thread(qtbot, tmp_path: Path) -> None:
+    from PyQt5.QtCore import Qt
+    from gui import video_player
+    path = write(tmp_path / "line.mp4", VIDEO, 0); jobs: list[tuple] = []
+    player = video_player.VideoPlayer(lambda *job: jobs.append(job)); qtbot.addWidget(player); player.volume.setValue(0)
+    player.setAttribute(Qt.WA_DontShowOnScreen, True); player.show(); player.open(path, "line")
+    assert jobs[0][0] is video_player.load_drivers and player.player is None and player.picture.text.text() == "Loading…"
+    player.slow.timeout.emit(); assert "busy" in player.picture.text.text()
+    player.back_button.click(); jobs[0][1](None); assert player.player is None  # Back while it loads: nothing starts after
+    player.open(path, "line"); player.hide(); jobs[1][2](OSError()); assert player.player is not None  # it failed: Qt still tries
+    assert player.player.state() != player.player.PlayingState and player.pause_button.text() == "Play"  # hidden meanwhile: no sound
+    player.close_video()
+
+
 @pytest.mark.skipif(os.name != "nt", reason="Windows' Media Foundation")
 def test_the_launcher_plays_a_video_and_frees_its_file(qtbot, tmp_path: Path, monkeypatch) -> None:
     from PyQt5.QtCore import Qt
     from gui import video_player
     path = write(tmp_path / "line.mp4", VIDEO, 0)  # (it has no sound)
-    player = video_player.VideoPlayer(); qtbot.addWidget(player); player.volume.setValue(0)
+    player = video_player.VideoPlayer(at_once); qtbot.addWidget(player); player.volume.setValue(0)
     player.setAttribute(Qt.WA_DontShowOnScreen, True); player.resize(800, 520); player.show()
     player.open(path, "line")
     assert player.time.text() == "0:00 / 0:00" and player.bar.value() == 0  # (Qt's position is any number until the video is loaded)

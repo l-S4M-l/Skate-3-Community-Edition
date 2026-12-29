@@ -84,7 +84,7 @@ class ReelPage(QWidget):
         self.last_folder = Path.home()
         self.frames: dict[tuple[Path, float], tuple[QIcon, QIcon]] = {}  # the videos' pictures so far, by file and when it was written
         self.framing = False  # one is being made
-        lists = QWidget(); self.player = VideoPlayer(); self.player.closed.connect(lambda: self.stack.setCurrentIndex(0))
+        lists = QWidget(); self.player = VideoPlayer(in_background); self.player.closed.connect(lambda: self.stack.setCurrentIndex(0))
         self.stack = QStackedLayout(self); self.stack.addWidget(lists); self.stack.addWidget(self.player)
         layout = QVBoxLayout(lists); layout.setContentsMargins(30, 26, 30, 26); layout.setSpacing(8)
         title = QLabel("Reel"); title.setStyleSheet("font-size: 22px; font-weight: 700;")

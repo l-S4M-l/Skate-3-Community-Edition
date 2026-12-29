@@ -73,48 +73,38 @@ struct MediaFoundation final : Writer::Backend {
     DWORD stream = 0, audio_stream = 0;
     std::uint32_t width = 0, height = 0, fps = 0;
     std::uint64_t index = 0, audio_index = 0;
-    bool com = false, started = false;
 
     MediaFoundation(const Settings& s, std::uint32_t w, std::uint32_t h, const GUID& codec, bool allow_hardware) : width(w), height(h), fps(s.fps) {
         // (both load on first use in the game: tools/deck_viewer/CMakeLists.txt)
         if (!LoadLibraryExW(L"mfplat.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32) || !LoadLibraryExW(L"mfreadwrite.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32))
             throw std::runtime_error("this Windows has no Media Foundation (a Windows N edition): install its Media Feature Pack from Settings > Optional features");
-        const HRESULT apartment = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-        com = SUCCEEDED(apartment);
-        if (FAILED(apartment) && apartment != RPC_E_CHANGED_MODE) check(apartment, "CoInitializeEx"); // the game's thread may already have its own apartment
-        try {
-            check(MFStartup(MF_VERSION), "Media Foundation (MFStartup)");
-            started = true;
-            const auto attempt = [&](bool with_sound) {
-                if (s.megabits > 0.0) open(s, codec, allow_hardware, false, with_sound);
-                else try { // by quality; an encoder that refuses its settings is asked again with a rate
-                    open(s, codec, allow_hardware, true, with_sound);
-                } catch (const std::exception&) {
-                    writer.Reset();
-                    { std::error_code gone; skate3::io::remove(s.file, gone); }
-                    open(s, codec, allow_hardware, false, with_sound);
-                }
-            };
-            if (!s.sound) attempt(false);
-            else try {
-                attempt(true);
-            } catch (const std::exception& e) { // the picture alone, if that is what the encoder takes (a PC without the AAC encoder)
+        // Started once and never stopped: MFShutdown at the end of a video waited for the encoder's threads while they waited for it (a hang
+        // on a busy PC), and the last CoUninitialize unloaded the graphics card's encoder and driver under threads that could still be in them.
+        static const HRESULT running = [] {
+            CO_MTA_USAGE_COOKIE keep{};
+            const HRESULT com = CoIncrementMTAUsage(&keep);
+            return FAILED(com) ? com : MFStartup(MF_VERSION);
+        }();
+        check(running, "Media Foundation (MFStartup)");
+        const auto attempt = [&](bool with_sound) {
+            if (s.megabits > 0.0) open(s, codec, allow_hardware, false, with_sound);
+            else try { // by quality; an encoder that refuses its settings is asked again with a rate
+                open(s, codec, allow_hardware, true, with_sound);
+            } catch (const std::exception&) {
                 writer.Reset();
                 { std::error_code gone; skate3::io::remove(s.file, gone); }
-                attempt(false);
-                sound_note = std::string("Windows' AAC encoder refused the sound: ") + e.what();
+                open(s, codec, allow_hardware, false, with_sound);
             }
-        } catch (...) {
-            release();
-            throw;
+        };
+        if (!s.sound) attempt(false);
+        else try {
+            attempt(true);
+        } catch (const std::exception& e) { // the picture alone, if that is what the encoder takes (a PC without the AAC encoder)
+            writer.Reset();
+            { std::error_code gone; skate3::io::remove(s.file, gone); }
+            attempt(false);
+            sound_note = std::string("Windows' AAC encoder refused the sound: ") + e.what();
         }
-    }
-    ~MediaFoundation() override { release(); }
-
-    void release() {
-        writer.Reset();
-        if (std::exchange(started, false)) MFShutdown();
-        if (std::exchange(com, false)) CoUninitialize();
     }
 
     void open(const Settings& s, const GUID& codec, bool allow_hardware, bool by_quality, bool with_sound) {
@@ -266,7 +256,10 @@ struct MediaFoundation final : Writer::Backend {
         writer.Reset();
         check(hr, "finishing the file (Finalize)");
     }
-    void abandon() override { writer.Reset(); } // (no Finalize: the sink writer lets go of the file)
+    void abandon() override {
+        if (writer) writer->Finalize(); // the one call that waits for the encoder: until it is done its threads hold the file the caller deletes
+        writer.Reset();
+    }
 };
 
 std::filesystem::path find_ffmpeg() {

@@ -387,3 +387,15 @@ endfunction()
 if(BUILD_TESTING AND SKATE3_HAVE_GAME_FILES)
   skate3_tests_use_game_files("${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
+
+# ==== a temp folder per build ==== Many tests write fixed names into %TEMP%, so two worktrees testing at once wiped each other's
+# files (mods_builtin failed at another check every time). ctest reads this file before it starts the tests, which inherit its TEMP.
+if(BUILD_TESTING AND WIN32)
+  string(MD5 _build_id "${CMAKE_BINARY_DIR}")
+  string(SUBSTRING "${_build_id}" 0 8 _build_id)
+  file(WRITE "${CMAKE_BINARY_DIR}/test_temp.cmake" "set(ENV{TEMP} \"\$ENV{TEMP}\\\\skate3-tests-${_build_id}\")
+set(ENV{TMP} \"\$ENV{TEMP}\")
+file(MAKE_DIRECTORY \"\$ENV{TEMP}\")
+")
+  set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${CMAKE_BINARY_DIR}/test_temp.cmake")
+endif()
