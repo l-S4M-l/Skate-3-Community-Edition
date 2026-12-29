@@ -39,7 +39,8 @@ SKATE 2 SET: ON / OFF NO LONGER SPINS HIM, HIS TOES, THE OBJECTS' OWN NUMBERS, J
   the port's from the pop to the landing. The user's test build (863349) with the user's own skater: 113 degrees at most, back on the board and rolling; side steps, launch and grind camera work in it too.
 - The Gesture Set row works in the running menu (hidden run, pictures): it steps Skate 3 / Skate 2, the four rows above change with it, and the picks are there when the page is opened again.
 - Skate 2's own clips brought more than looks: the fastest tick upwards of a pop or a flip, 1 to 4 % off the port's before, is the port's to 0.05 % now, in the turned landings too. A pass over all rides of `measure.py` is under way.
-- NOT checked on the joined code yet, the PC is in use: the objects' numbers, the launch beside the port, falls, the first walk, a street object over a switch, demos (also one with a gesture set), the quarter pipe.
+- NOT checked on the joined code yet, the PC is in use: an on / off without a grab (right before the join, both stances), the objects' numbers, the launch beside the port, falls, the first walk, a street object over a
+  switch, demos (also one with a gesture set), the quarter pipe.
 SKATE 2 SET: OFF THE BOARD OUT OF A GRAB, THE LEG FOR THE GROUND, SKATE 2'S OWN CLIPS, GESTURE SET (2026-12-29, branch `skate1-2-physics`; Wispp's session; user: "quite literally like our s2 rewrite", "Gesture Set")
 - Off the board in a grab: Y in a two-hand, mute or stale grab was dropped on this set. The two air states ask only whether the clip wants off (82BA282C, 82BA296C; row 59). `state_selector.hpp`, `main.cpp`.
 - The air on foot now tells the clips that a landing is found (82B6D560, read at 824E1CE0; row 60), so he stretches the leg. Before, he touched 5 ticks late and his hips jumped 0.45 m in one tick. `publish_skate2_air` in
@@ -85,7 +86,7 @@ SKATE 1 AND SKATE 2 PHYSICS: START HERE TO WORK ON IT (2026-12-29, branch `skate
 - **Hidden test rides could ride as another skater** (style, stance, trucks): the game takes the one that the last Edit Skater test left in the shared `private/cas/record.txt`. `ce_run.py` gives every copy of the exe an empty
   `private/cas` of its own now; a ride whose log says `CAS_RECORD player equipment` with a style is not one to compare.
 - Checked with all of it on CE main 41e7baef (2026-12-29, 20:20, both entries above joined): full build, ctest 325 of 325 (all but `world_query_candidate`, which a virus scanner on the PC here stops), launcher tests 419 of
-  419. The stock gate passed 21 of 21 on 8c2b2762, before CE main was joined. NOT ridden on it yet, the PC is in use: the stock gate, the launch with the new arm; demos, falls and marker rides were last run on 47f70559
+  419. The stock gate passes 21 of 21 on it (against a build of CE main 9c832fff). NOT ridden on it yet, the PC is in use: the launch with the new arm; demos, falls and marker rides were last run on 47f70559
   (all passed).
 - Open, worst first; the pages' own "Open" and "Only close" parts have the rest:
   - The coffin launch out of a jump on foot (user's clip, entry below) goes through the Rust port's states tick for tick, and when both start at the same place his body stays within 0.6 mm of the port's from getting off
