@@ -757,7 +757,9 @@ over a 2 m ledge, lands and stands, and runs off a 1.5 m ledge. That is not a fa
 **Off and on again in the air** (2026-12-29, a clip from the user: "reg on off is buggy it like spins you around lol"). An ollie, a trigger from 9 to 22 ticks after the flick, Y at 16 and at 34. Skate 3's rule kept him on
 the board while the clip out of the frontside grab turned him, and turned him there: once round, 372 degrees (a62a8727). With rows 59 and 60 and no turn in KnownAir ten such rides (both stances, Y at 14 and 16 and
 again at 20, 22 and 34, no grab, one hand, both hands, with and without the left stick) go through the Rust port's states on the same ticks in nine; with both triggers held he falls two ticks later than there. With his
-toes in place (section 4, 11) the board stays within 0.30 m of the port's in the air, 0.46 without. (Ridden before both sides' work was joined, on a version of its own of the same two rules.) With the left stick held
+toes in place (section 4, 11) the board stays within 0.30 m of the port's in the air, 0.46 without. (Ridden before both sides' work was joined, on a version of its own of the same two rules.) On the joined code (0cffe497) six of them again, on Skate 2's own clips now: the port's states on every tick, he turns as
+far as there to 2 degrees (164 / 166, 114 / 113, 38 / 38, -142 / -141), and rolls away the same way. When both roll in alike (one push, our start turned by the 0.68 degrees that the port's skater turns when he is set down),
+hips and board stay within 35 mm of the port's from the pop to the landing and he faces the same way to 0.1 degrees; after two pushes, which scatter in both programs, within 76 to 254 mm. With the left stick held
 after Y both turn him by the same rule: he lines up with the way he flies (82D8BBD0 in 1.02) and the stick does nothing, unless he already flies there to within about 0.02 degrees: then the stick spins him, in both at
 the same speed to four digits (0.9929, 1.9523, 2.878 rad/s in the first three ticks). Skate 1's set has no way off the board, so Y does nothing there.
 
