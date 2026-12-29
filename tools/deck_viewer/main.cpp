@@ -3283,6 +3283,17 @@ static const PresentationSkeleton& presentation_skeleton(const std::filesystem::
     std::cout<<"SKIN_ANCESTRY no SkaterPresentationDB.abin: the skin's stored joint parents are used\n";
     return *skeleton;
 }
+// ==== skate 2 gestures ==== the same of Skate 2 (anim.big of the player's own copy; the first 66 bones are Skate 3's), kept while it is the last asked for
+static const viewer::host::CasBank* skate2_gesture_bank(const std::string& stem){
+    static std::mutex mutex;static std::string held;static std::unique_ptr<viewer::host::CasBank> bank;
+    std::lock_guard lock(mutex);
+    if(held==stem)return bank.get();
+    held=stem;bank.reset();
+    try{viewer::with_skate2_archive("anim.big",[&](const auto& read){
+            bank=std::make_unique<viewer::host::CasBank>(viewer::host::CasBank::parse(read(("data/anim/gesture/"+stem+".abin").c_str()),stem+".abin"));});}
+    catch(const std::exception& e){std::cout<<"CAS_ANIM Skate 2's "<<stem<<".abin: "<<e.what()<<'\n';}
+    return bank.get();
+}
 static const viewer::host::CasBank* cas_gesture_bank(const std::string& stem,const std::optional<std::filesystem::path>& game_big_dir){
     static std::mutex mutex;static std::map<std::string,std::unique_ptr<viewer::host::CasBank>> banks;static std::unique_ptr<assets::BigArchive> misc;static bool opened=false;
     std::lock_guard lock(mutex);
@@ -3884,7 +3895,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         unsigned pos_trace=0; // --pos-trace N: print the deck position, velocity and forward every N ticks
         skate3::viewer::tu3_words::Probe tu3_probe; // --tu3-words / --tu3-force: the board bodies around the step against a TU3 recording
         bool state_hash=false; // --state-hash: one HASH line per tick, a checksum of every physical body's words (replay / determinism checks)
-        bool parts_trace=false;std::optional<std::array<std::uint32_t,4>> gesture_override; // --parts-trace / --gesture-selections
+        bool parts_trace=false;std::optional<std::array<std::uint32_t,4>> gesture_override,skate2_gesture_override; // --parts-trace / --gesture-selections / --skate2-gestures
         std::vector<std::string> cheat_cli; // ==== cheat codes ==== --cheat CODE (HOST test hook): entered once per process, as typed in Extras
         bool teleport_trace=false; // --teleport-trace: a TP_TRACE line per tick for 90 ticks after each respawn teleport (HOST diagnostic)
         bool ground_trace=false; // --ground-trace: the per-tick GROUND line while Balance / Spin is held in live play (always on in --script-input runs)
@@ -4359,6 +4370,10 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 std::string t=argv[++i];std::replace(t.begin(),t.end(),',',' ');std::istringstream in(t);std::array<std::uint32_t,4> g{};
                 if(!(in>>g[0]>>g[1]>>g[2]>>g[3])||g[0]>36||g[1]>36||g[2]>36||g[3]>36)throw std::runtime_error("--gesture-selections U,D,L,R (0..36)");
                 gesture_override=g;continue;}
+            if(arg=="--skate2-gestures"&&i+1<argc){ // ==== skate 2 gestures ==== HOST diagnostic: the Skate 2 Gesture Set with these picks (0..34)
+                std::string t=argv[++i];std::replace(t.begin(),t.end(),',',' ');std::istringstream in(t);std::array<std::uint32_t,4> g{};
+                if(!(in>>g[0]>>g[1]>>g[2]>>g[3])||std::ranges::any_of(g,[](auto v){return v>34;}))throw std::runtime_error("--skate2-gestures U,D,L,R (0..34)");
+                skate2_gesture_override=g;continue;}
             if(arg=="--hands-trace"){hands_trace=true;continue;} // ==== hands ==== bind check per joint, hand streams per tick
             if(arg=="--host-helpers"){host_helpers=true;continue;} // ==== helpers ==== twist / helper skin joints rigid on their physical part (the old look)
             if(arg=="--host-hands"){host_hands=true;continue;} // ==== hands ==== the old HOST relaxed curl instead of the retail finger animation
@@ -8724,8 +8739,18 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // ==== demo files ==== the set-up this run applies, in one place: a played demo brings its own (the header's "set" lines:
         // what the recording applied) and takes nothing of the local profile's; a recording writes it into its header. MEASURED:
         // without it a demo recorded with a saved skater differed from tick 130 on a PC with another profile.
-        struct SkaterSetup{bool record=false,custom=false;float truck=0.7f,wheel=0.7f;bool regular=true;int style=0,animation_style=0,posture=0;std::array<int,4> gestures{0,1,2,3};};
+        struct SkaterSetup{bool record=false,custom=false;float truck=0.7f,wheel=0.7f;bool regular=true;int style=0,animation_style=0,posture=0;std::array<int,4> gestures{0,1,2,3};
+            std::optional<std::array<std::uint32_t,4>> skate2_gestures;}; // ==== skate 2 gestures ==== the Gesture Set is Skate 2: its picks
         SkaterSetup skater_setup;
+        const auto apply_gestures=[&]{ // ==== skate 2 gestures ==== the set-up's D-pad gestures to the skater
+            std::array<std::uint32_t,4> picks{};for(std::size_t k=0;k<4;++k)picks[k]=static_cast<std::uint32_t>(std::clamp(skater_setup.gestures[k],0,36));
+            graph->set_gesture_selections(picks);
+            std::string why;if(!graph->set_skate2_gestures(skater_setup.skate2_gestures,why))std::cout<<"GESTURE_SET Skate 3's gestures play: "<<why<<'\n';
+            else if(const auto& s=skater_setup.skate2_gestures)std::cout<<"GESTURE_SET Skate 2: "<<(*s)[0]<<' '<<(*s)[1]<<' '<<(*s)[2]<<' '<<(*s)[3]<<'\n';};
+        const auto set_gestures=[&](const auto& record){ // ... from the player's record
+            for(std::size_t k=0;k<4;++k)skater_setup.gestures[k]=std::clamp(record.gestures[k],0,36);
+            skater_setup.skate2_gestures.reset();
+            if(record.gesture_set==1){auto& s=skater_setup.skate2_gestures.emplace();for(std::size_t k=0;k<4;++k)s[k]=static_cast<std::uint32_t>(std::clamp(record.skate2_gestures[k],0,34));}};
         if(demo_play_path)realistic_from_file=true; // ==== Realistic Mod ==== a playback runs with the file's tuning (stock unless it says)
         if(!std::exchange(g_demo_again,false))g_demo_option_search={}; // ==== demo mod options ==== (kept only from a play to its next one)
         if(demo_play_path)try{ // the header again (deck_viewer_main read it for the launch): its set-up comes before the skater's
@@ -8739,6 +8764,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             skater_setup.regular=setup_text("stance")!="goofy";skater_setup.style=setup_number("style",0);skater_setup.animation_style=setup_number("animation_style",skater_setup.style);
             skater_setup.posture=setup_number("posture",0);
             {std::istringstream gesture_text(setup_text("gestures"));for(auto& chosen:skater_setup.gestures)if(!(gesture_text>>chosen))break;}
+            {std::istringstream gesture_text(setup_text("skate2_gestures"));std::array<std::uint32_t,4> s{}; // ==== skate 2 gestures ==== the line stands for the set
+                if(gesture_text>>s[0]>>s[1]>>s[2]>>s[3]&&std::ranges::all_of(s,[](auto g){return g<35;}))skater_setup.skate2_gestures=s;}
             // the host settings that change physics: the recording's, not this PC's config.ini
             if(!setup_text("v10_bounce_pop").empty())v10_bounce_pop=setup_number("v10_bounce_pop",0)!=0;
             demo_options_kept=demo_header->setting("mod_options")!=nullptr; // ==== demo mod options ==== (its changes: the round events)
@@ -8783,15 +8810,14 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 {char* e=nullptr;std::size_t n=0;if(_dupenv_s(&e,&n,"SKATE3_TEST_STYLE")==0&&e&&*e){skater_setup.animation_style=std::atoi(e);std::cout<<"CAS_RECORD test style "<<skater_setup.animation_style<<" (SKATE3_TEST_STYLE)\n";}std::free(e);}
                 {char* e=nullptr;std::size_t n=0; // ==== nate pop ==== SKATE3_TEST_POSTURE=N forces posture N (HOST test switch)
                     if(_dupenv_s(&e,&n,"SKATE3_TEST_POSTURE")==0&&e&&*e){skater_setup.posture=cas_test_posture=std::atoi(e);std::cout<<"CAS_RECORD test posture "<<skater_setup.posture<<" (SKATE3_TEST_POSTURE)\n";}std::free(e);}
-                for(std::size_t k=0;k<4;++k)skater_setup.gestures[k]=std::clamp(cas.record.gestures[k],0,36);
+                set_gestures(cas.record);
             }}
         if(skater_setup.record){
             cas_equipment={skater_setup.truck,skater_setup.wheel};
             if(graph){graph->set_truck_tightness(skater_setup.truck);
                 if(skater_setup.custom){graph->set_customisation(skater_setup.regular,skater_setup.animation_style);
                     graph->set_posture(skater_setup.posture);cas_custom_skater=true;cas_applied_posture=skater_setup.posture; // ==== skate3-phys ====
-                    std::array<std::uint32_t,4> gestures{};for(std::size_t k=0;k<4;++k)gestures[k]=static_cast<std::uint32_t>(std::clamp(skater_setup.gestures[k],0,36));
-                    graph->set_gesture_selections(gestures);}} // a pro keeps GestureSet::Reset's {0, 1, 2, 3}
+                    apply_gestures();}} // a pro keeps GestureSet::Reset's {0, 1, 2, 3}
             if(demo_header)cas_test_posture=skater_setup.posture; // a played demo keeps the file's posture: the local profile's never comes in (the per-tick check)
             std::cout<<"CAS_RECORD player equipment"<<(demo_header?" (the demo's)":"")<<": truck tightness "<<skater_setup.truck<<", wheel hardness "<<skater_setup.wheel
                      <<(skater_setup.custom?", stance "+std::string(skater_setup.regular?"regular":"goofy")+", style "+std::to_string(skater_setup.style)
@@ -8806,6 +8832,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             graph->set_speed_wobble_tuning(speed_wobble_strength,speed_wobble_start);
             std::cout<<"SPEED_WOBBLE tuning: strength x"<<speed_wobble_strength<<", start "<<(speed_wobble_start>=0.f?"+":"")<<speed_wobble_start<<" m/s (1 / +0 = TU3)\n";}
         if(graph&&gesture_override){graph->set_gesture_selections(*gesture_override);std::cout<<"GESTURE_SELECTIONS "<<(*gesture_override)[0]<<','<<(*gesture_override)[1]<<','<<(*gesture_override)[2]<<','<<(*gesture_override)[3]<<" (--gesture-selections)\n";}
+        if(graph&&skate2_gesture_override){skater_setup.skate2_gestures=skate2_gesture_override;apply_gestures();}
         if(graph&&!scene_picker&&session.active&&session.regular_stance)graph->set_natural_stance(*session.regular_stance);
         if(graph&&natural_stance_override){graph->set_natural_stance(*natural_stance_override);std::cout<<"NATURAL_STANCE "<<(*natural_stance_override?"regular":"goofy")<<" (--natural-stance)\n";} // ==== trick analyzer ==== test
         if(graph&&mirror_world)graph->set_natural_stance(graph->natural_checkpoint_stance()!=1); // ==== mirrored world ==== the other foot forward: the picture turns it back
@@ -11925,6 +11952,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // ==== end wipeout ====
             selector.v10_known_air=v10_bounce_pop; // ==== v10 bounce pop ==== 1.0 KnownAir selection (82D5FF10) when on
             selector.skate2=graph->collections().physics_set()!=PhysicsSet::skate3; // ==== skate 1 / 2 physics ==== S1 8269D020
+            selector.waits_for_the_turn=graph->collections().physics_set()!=PhysicsSet::skate2;
             if(offboard&&offboard->skate2)obo::skate2_mask(state,offboard_p,si.processed.flags_2476); // ==== skate 1 / 2 physics ====
             PS requested=selector.calculate(state,si);
             // ==== skate 1 / 2 physics ==== 500 and 504 are one state here. A teleport comes first in every state (S2 82BA233C): the marker, the map, a respawn
@@ -11952,7 +11980,6 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 update_roots(out,true); // place this tick's targets at the dropped deck
                 place_skater();return;
             }
-            selector.waits_for_the_turn=graph->collections().physics_set()!=PhysicsSet::skate2;
             if(!supported(requested)){
                 ++unsupported_requests;
                 std::cout<<"STATE tick "<<lab.ticks()<<": selector requested "<<rf::state_value(requested)<<" (not run by the viewer); HOST keeps "<<rf::state_value(state)<<'\n';
@@ -12900,12 +12927,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 quick_change_respawn=quick_change_respawn||r.style!=skater_setup.style||r.posture!=skater_setup.posture;
                 skater_setup.record=skater_setup.custom=true;skater_setup.truck=r.truck_of(ride_set);skater_setup.wheel=r.wheel_of(ride_set);skater_setup.regular=r.stance==1;
                 skater_setup.style=skater_setup.animation_style=r.style;skater_setup.posture=r.posture;
-                std::array<std::uint32_t,4> gestures{};for(std::size_t k=0;k<4;++k)gestures[k]=static_cast<std::uint32_t>(skater_setup.gestures[k]=std::clamp(r.gestures[k],0,36));
+                set_gestures(r);
                 cas_equipment={skater_setup.truck,skater_setup.wheel};wheel_hardness_2764=skater_setup.wheel;graph->set_truck_tightness(skater_setup.truck);
-                graph->set_customisation(skater_setup.regular!=mirror_world,skater_setup.style);graph->set_gesture_selections(gestures);
+                graph->set_customisation(skater_setup.regular!=mirror_world,skater_setup.style);apply_gestures();
                 cas_custom_skater=true;cas_test_posture=-1; // the posture: the latch below (the next Play Begin)
                 std::cout<<"QUICK_CHANGE applied: truck tightness "<<skater_setup.truck<<", wheel hardness "<<skater_setup.wheel<<", stance "<<(skater_setup.regular?"regular":"goofy")
-                         <<", style "<<r.style<<", posture "<<r.posture<<", gestures "<<gestures[0]<<' '<<gestures[1]<<' '<<gestures[2]<<' '<<gestures[3]<<'\n';}
+                         <<", style "<<r.style<<", posture "<<r.posture<<", gestures "<<r.gestures[0]<<' '<<r.gestures[1]<<' '<<r.gestures[2]<<' '<<r.gestures[3]<<'\n';}
             if(graph&&cas_custom_skater){ // ==== skate3-phys ==== a posture changed in Edit Skater applies to the next Play Begin
                 const int p=cas_test_posture>=0?cas_test_posture:viewer::host::PauseMenuHost::cas_session().record.posture;
                 if(p!=cas_applied_posture){graph->set_posture(p);cas_applied_posture=p;std::cout<<"CAS_RECORD posture "<<p<<" (1 stiff, 2 slouch, 3 buff)\n";}}
@@ -17438,7 +17465,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 if(skater_setup.record){h.set("truck",setup_hex(skater_setup.truck));h.set("wheel",setup_hex(skater_setup.wheel));h.set("custom",skater_setup.custom?"1":"0");
                     if(skater_setup.custom){h.set("stance",skater_setup.regular?"regular":"goofy");h.set("style",std::to_string(skater_setup.style));
                         h.set("animation_style",std::to_string(skater_setup.animation_style));h.set("posture",std::to_string(skater_setup.posture));
-                        h.set("gestures",std::to_string(skater_setup.gestures[0])+' '+std::to_string(skater_setup.gestures[1])+' '+std::to_string(skater_setup.gestures[2])+' '+std::to_string(skater_setup.gestures[3]));}}
+                        h.set("gestures",std::to_string(skater_setup.gestures[0])+' '+std::to_string(skater_setup.gestures[1])+' '+std::to_string(skater_setup.gestures[2])+' '+std::to_string(skater_setup.gestures[3]));
+                        if(const auto& s=skater_setup.skate2_gestures)h.set("skate2_gestures",std::to_string((*s)[0])+' '+std::to_string((*s)[1])+' '+std::to_string((*s)[2])+' '+std::to_string((*s)[3]));}} // ==== skate 2 gestures ====
                 h.set("world_dmos",world_dmos::enabled?"1":"0"); // ==== demo files v2 ==== the street props are part of the world a run hits
                 { // ==== demo files ==== the joint table the recorded frames pose the skater in (demo_recorded_joint_names: Load Demo maps them
                   // by name onto another skater's)
@@ -23257,13 +23285,17 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     const auto cas_now=std::chrono::steady_clock::now();
                     if(cas.gesture_request>=0){ // PlayGestureAnimation: the requested gesture in the skater's gender (cac_<gender>_<clip>)
                         const auto g=static_cast<std::size_t>(cas.gesture_request);cas.gesture_request=-1;
-                        if(g<cas.gestures().size()){
-                            const auto& clip=cas.gestures()[g].clip;
+                        const bool of_skate2=cas.gesture_request_set==1; // ==== skate 2 gestures ====
+                        if(g<(of_skate2?cas.skate2_gestures().size():cas.gestures().size())){
+                            const auto& clip=of_skate2?cas.skate2_gestures()[g].clip:cas.gestures()[g].clip;
                             // miscload.big data/anim/gesture/cac_<gender>_<clip>.abin decoded at run time (cas_bank.hpp): its clip, bound to
                             // CAC_MALE / CAC_FEMALE (the axe files carry no clip: nothing plays)
                             cas_gesture.playing=false;
-                            if(const auto* bank=cas_gesture_bank(std::string("cac_")+(cas.record.male?"male":"female")+"_"+clip,options.game_big_dir))try{
-                                const auto names=bank->clip_names();
+                            const std::string stem=std::string("cac_")+(cas.record.male?"male":"female")+"_"+clip;
+                            if(const auto* bank=of_skate2?skate2_gesture_bank(stem):cas_gesture_bank(stem,options.game_big_dir))try{
+                                auto names=bank->clip_names();
+                                // Skate 2's files hold the bind poses as clips too: the one of the file's own name (skate2_gestures) is the gesture
+                                if(of_skate2)std::erase_if(names,[&](std::string_view n){return anim::abin::to_ascii_upper(n)!=anim::abin::to_ascii_upper(stem);});
                                 const auto bind=bank->pose_named(cas.record.male?"CAC_MALE":"CAC_FEMALE",true);
                                 if(!names.empty()&&bind){
                                     auto a=bank->clip(names.front(),*bind);

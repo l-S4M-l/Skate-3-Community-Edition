@@ -227,6 +227,11 @@ struct Record {
     // sub_82DDE700; sub_82519538 sets no stance after it)
     int stance = 0, style = 3, posture = 0;
     std::array<int, 4> gestures{0, 1, 2, 3};           // +8220..+8232 (gesture table indices)
+    // ==== skate 2 gestures ==== (HOST) Edit Skater > Style > Gesture Set: whose D-pad gestures the skater plays (0 Skate 3's, 1 Skate 2's) and
+    // the picks of the Skate 2 set (CasSession::skate2_gestures indices, Up, Down, Left, Right; its creator starts on the first four too). Each
+    // set keeps its own picks. The readable record and the host text carry them where they differ from this; the profile save has no field.
+    int gesture_set = 0;
+    std::array<int, 4> skate2_gestures{0, 1, 2, 3};
     std::array<float, 21> morphs{};                    // raw morph values per MORPH_ZONE (cac_morph_params range)
     // COLOURIZED_SLOT (0..12) -> cac_colour name ("" = the zone default), or a hex colour "#RRGGBB" (HOST, hex_colour); 13..20: the
     // shoes, glasses, wrist item, trucks, wheels, necklace, ring and piercing (HOST: no zone, kept in the readable record, the
@@ -331,6 +336,7 @@ struct CasSession {
     float rotation = 0.f;                   // skater turn (LT / RT, sub_82536818)
     float camera_pan = 0.f;                 // ==== griptape ==== (HOST) the camera moved this far to its right (metres), onto the turned skater's board
     int gesture_request = -1;               // PlayGestureAnimation (gesture table index)
+    int gesture_request_set = 0;            // ==== skate 2 gestures ==== (HOST) the table that index is of (Record::gesture_set)
     std::uint64_t revision = 0;             // bumped whenever the built skater would differ
     // ==== foreign cosmetics ==== (HOST, user 2026-11-30: "a filter popup ... lets you toggle off types so you can just show skate 3/2/1
     // or only custom cosmetics") The sources whose items the part lists show (the Y popup's rows), for the session and config.ini. `has`:
@@ -441,6 +447,9 @@ struct CasSession {
     void keep_face_colours();
     struct Gesture { const char* label; std::uint64_t animation; const char* clip; };
     static const std::array<Gesture, 37>& gestures(); // FrontEndState_CaC+6192 (ctor 0x825F4B98)
+    // ==== skate 2 gestures ==== (HOST) Skate 2's own table (retail 1.00 82680054: its order is the record's number there). The names both
+    // games have are Skate 3's texts; seven gestures are Skate 2's alone. `clip`: its files data/anim/gesture/cac_<gender>_<clip>.abin (anim.big)
+    static const std::array<Gesture, 35>& skate2_gestures();
     // FrontEndState_CaC's own fields, kept here so a reload of the set (a rebuilt skater) resumes the screen where it was.
     struct FeState {
         // `first`: ==== picked first ==== (HOST) a grid's entries that were on when it was opened, which lead it until it is opened again
@@ -492,6 +501,8 @@ struct CasSession {
         const char* undershirt_title = "";                                                   // its filter, title and highlight
         int wear_index = 0, selector_index = 0;  // +6060, +6152
         std::array<int, 4> gesture_slots{};      // +6156..+6168
+        std::array<int, 4> skate2_slots{};       // ==== skate 2 gestures ==== (HOST) the same for the Skate 2 set
+        bool skate2_gestures = false;            // ==== skate 2 gestures ==== (HOST) the player's Skate 2 is here: the Gesture Set row shows
         std::vector<int> gesture_list;           // +6172
         int preset = 0;                          // the preset instance (+7200) number: 0 custom
         // ==== menu search ==== (HOST) the words in force on an item list (CreateSkaterScreen::set_search), the list menu they
@@ -737,6 +748,12 @@ private:
     int& wear_index_ = s_.fe.wear_index;
     int& selector_index_ = s_.fe.selector_index;
     std::array<int, 4>& gesture_slots_ = s_.fe.gesture_slots;
+    // ==== skate 2 gestures ==== (HOST) the four gesture rows (options 49 .. 52) of the chosen set
+    bool shows_skate2_gestures() const { return s_.fe.skate2_gestures && s_.record.gesture_set == 1; }
+    int& gesture_slot(int option) const;           // the pick a row changes
+    std::string gesture_label(int option) const;   // its name
+    void request_gesture(int option);              // PlayGestureAnimation: the room's skater plays it
+    void keep_gesture_slots();                     // both sets' picks into the record
     std::vector<int>& gesture_list_ = s_.fe.gesture_list;
     int& preset_ = s_.fe.preset;
     bool preview_pending_ = false; double preview_timer_ = 0.0; // +7232 / +7236

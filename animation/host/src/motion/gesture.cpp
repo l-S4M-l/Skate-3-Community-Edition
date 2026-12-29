@@ -1,6 +1,7 @@
 // Gesture family (input/gesture_catalog.rs, motion_character_gesture.rs).
 #include "skate3/anim/motion/gesture.hpp"
 #include "skate3/anim/motion_host.hpp"
+#include "skate3/anim/stock_animation.hpp" // kOlderClips
 #include <bit>
 #include <string>
 
@@ -277,6 +278,70 @@ void CharacterGesture::clear_active() {
     hands = -1;
 }
 
+// ==== skate 2 gestures ====
+namespace skate2 {
+namespace {
+constexpr std::array<std::string_view, kMoves> names{
+    "SKY",       "WHAT",     "SNAP",      "THMB_DWN",    "PUMP_HI",   "FONZ",         "BRUCE",       "SHRUG",     "PUMP_LO",
+    "DEVIL",     "FU",       "THROWARMS", "DOUBLE_GUN",  "PEACE",     "SHAKA",        "SPOCK",       "AIRGUITAR", "AIRPLANE",
+    "BICEPFLEX", "BOXING",   "CLOTHESLINE", "COM_PAPER", "COM_ROCK",  "COM_SCISSORS", "DUNNO",       "FINGERPOINT", "FINGERWAG",
+    "FISTS",     "FLIPTABLE", "FREEDOM",  "GETOUTTAHERE", "PUSH",     "RAISEROOF",    "WINGS",       "AXE_SPRAY",
+};
+constexpr const char *kBoth = "GestureBoth", *kLeft = "GestureLeft", *kRight = "GestureRight";
+} // namespace
+
+std::string clip_name(std::uint32_t move, Hands hands) {
+    if (move >= names.size()) throw std::runtime_error("Invalid Skate 2 gesture " + std::to_string(move));
+    const auto name = names[move];
+    // Three moves are one hand's: with both free it is the left one.
+    if (hands == Hands::Both && (name == "SNAP" || name == "PUMP_LO" || name == "FU")) hands = Hands::Left;
+    return std::string(kOlderClips) + "B_GSTR_" + std::string(name) + (hands == Hands::Both ? "_BOTH" : hands == Hands::Left ? "_LEFT" : "_RIGHT");
+}
+
+std::optional<GesturePublication> update(MotionAnimation& animation, const CharacterGestureInputs& input) {
+    // Skate 2's GestureDown is written on the press alone, which Skate 3 calls GestureDownStart. The last one there wins.
+    std::optional<std::size_t> pressed;
+    for (const auto& [name, slot] : {std::pair<std::string_view, std::size_t>{"GestureDownStart", 1}, {"GestureLeftStart", 2}, {"GestureRightStart", 3}, {"GestureUpStart", 0}})
+        if (has(input.motion_intents, name)) pressed = slot;
+    const bool both = animation.channels.has(kBoth);
+    const bool left = both || animation.channels.has(kLeft);
+    bool right = both || animation.channels.has(kRight);
+    bool may_both = !left && !right, may_left = !left, may_right = !right;
+    if ((input.filtered_state == 6 || input.filtered_state == 7) && !input.ground321) { // on foot, not in a hippy jump
+        if (input.board_held311) { // the right hand has the board
+            may_both = may_right = false;
+            if (right) {
+                animation.channels.end(kRight);
+                animation.channels.end(kBoth);
+                right = false;
+            }
+        }
+    } else {
+        may_both = may_both && input.busy_hands[0] == 0 && input.busy_hands[1] == 0;
+        may_left = may_left && input.busy_hands[1] == 0;
+        may_right = may_right && input.busy_hands[0] == 0;
+    }
+    bool started = false;
+    const std::uint32_t move = pressed ? require(input.selections, "CharacterGesture needs the actual skater gesture selections")[*pressed] : kMoves;
+    if (pressed && (may_both || may_left || may_right)) {
+        constexpr float fade = std::bit_cast<float>(0x3E99999Au); // 0.3 s
+        ChannelSettings settings;
+        settings.blend_in = settings.blend_out = fade;
+        const Hands hands = may_both ? Hands::Both : may_left ? Hands::Left : Hands::Right;
+        animation.new_channel(may_both ? kBoth : may_left ? kLeft : kRight, clip_name(move, hands), settings);
+        started = true;
+    }
+    if (left || right || pressed) set_parameter(animation, encode_name("GstrDistToCog"), input.state_offboard75 ? 1.f : input.distance_to_cog);
+    if (!left && !right && !started) return std::nullopt;
+    return GesturePublication{started ? move : kMoves, false};
+}
+
+void end(MotionAnimation& animation, bool frontside) {
+    animation.channels.end(frontside ? kRight : kLeft);
+    animation.channels.end(kBoth);
+}
+} // namespace skate2
+
 void execute_character_gesture(MotionHost& host, CharacterGesture& state, Phase phase) {
     // motion_execute_leaf.rs: only Update has an effect (Begin/End are empty).
     if (phase != update_phase) return;
@@ -297,6 +362,11 @@ void execute_character_gesture(MotionHost& host, CharacterGesture& state, Phase 
         physical.force_brake_bypass,
     };
     // An inactive CharacterGesture must retire the previous publication.
+    if (physical.skate2) { // ==== skate 2 gestures ====
+        if (state.active) state.end(host.animation); // the player has just changed the set
+        host.gesture_publication = skate2::update(host.animation, inputs);
+        return;
+    }
     host.gesture_publication = state.update(host.animation, inputs);
 }
 

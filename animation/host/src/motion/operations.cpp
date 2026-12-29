@@ -96,7 +96,7 @@ std::optional<MotionOperation> MotionFactory::create(graph::OperationKind kind, 
         } else if (name == "ScoringTrick") operation = native::parse_scoring_trick(a);
         else if (name == "SetBumpCoefficients") operation = op::SetBumpCoefficients{name_attribute(a, "X", "BumpX"), name_attribute(a, "Y", "BumpY")};
         else if (name == "CharacterGesture") operation = op::CharacterGesture{};
-        else if (name == "EndGesture") operation = op::EndGesture{};
+        else if (name == "EndGesture") operation = op::EndGesture{a.text("hand").value_or("bs") != "bs"};
         else if (name == "DisallowPumping") operation = op::DisallowPumping{};
         else if (name == "FakieHeadChannel") operation = op::FakieHeadChannel{};
         else if (name == "SetSpeed") operation = op::SetSpeed{name_attribute(a, "attribute", ""), optional_float(a, "setToValue")};

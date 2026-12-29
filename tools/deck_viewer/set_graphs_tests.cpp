@@ -5,6 +5,7 @@
 #include "riding_reference.hpp"
 #include "set_graphs.hpp"
 #include "skate1_ground.hpp"
+#include "skate3/anim/motion/gesture.hpp"
 
 #include <algorithm>
 #include <array>
@@ -327,6 +328,21 @@ int main(int argc, char** argv) {
                 }
         check(of_skate2 > 200, "the states on the board play Skate 2's clips");
         std::printf("skate 2 set: %zu clips named on the board, %zu single ones are Skate 2's\n", on_board, of_skate2);
+        // Its gestures: each move with both hands and with either, in sound poses over any riding clip (the arms, the head, half the chest).
+        for (std::uint32_t move = 0; move < motion::gesture::skate2::kMoves; ++move)
+            for (const auto hands : {motion::gesture::skate2::Hands::Both, motion::gesture::skate2::Hands::Left, motion::gesture::skate2::Hands::Right}) {
+                const auto name = motion::gesture::skate2::clip_name(move, hands);
+                try {
+                    auto tree = source->tree_factory()(name, {});
+                    const SettableAttribute low{encode_name("GstrDistToCog"), .6f, false, -1};
+                    tree.set_attributes(std::span(&low, 1));
+                    std::vector<PoseCommand> commands;
+                    check(tree.evaluate({.update_history = true}, true, commands) && !commands.empty(), name.c_str());
+                } catch (const std::exception& e) {
+                    ++failures;
+                    std::printf("FAIL %s: %s\n", name.c_str(), e.what());
+                }
+            }
 
         // A limp body settles into the pose nearest by lean and twist alike; Skate 3 counts the lean three times.
         const auto settles = [&](PhysicsSet set) {

@@ -70,9 +70,9 @@ void execute_leaf(MotionHost& host, BehaviorId behavior, const MotionOperation& 
                 if (!state) invalid_instance(operation);
                 gesture::execute_character_gesture(host, *state, phase);
             },
-            [&](const op::EndGesture&) {
+            [&](const op::EndGesture& op) {
                 // EndGesture has no instance; it tears down the persistent owner.
-                if (phase == begin_phase) host.end_gesture_channels();
+                if (phase == begin_phase) host.end_gesture_channels(op.frontside);
             },
             [&](const native::Operation& op) {
                 switch (op.kind) {

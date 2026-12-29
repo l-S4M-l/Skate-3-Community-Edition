@@ -153,7 +153,6 @@ Skate 2 has the same operation (82ABC008) for its own clip off the board, sectio
 | Online, props are a second ground for the skater: the ground job takes the map and the prop pool (82642E50, 82643914 to 82643920), without a limit | A job of its own with a limit (8276434C, 827643A0) | Community Edition's props have no limit in either; that it is one job makes no difference that was found |
 | Holding on to a car, five functions (82B711F0, 82B6F210, 82B70CF8, 82B6FDF8, 82ABD768) | 82D4B500, 82D49580, 82D4AFB8, 82D4A0C0, 82BBC390 | Community Edition has no holding on to cars |
 | A skater the game steers has truck tightness 0.3 (823863D0) | 0.7 (82593640) | Community Edition's player uses their own setting, as in both games |
-| A gesture on the D-pad is one move per press (`GestureDown`, `Left`, `Right`, `Up`) | A start and a held part (`...Start`, `...Held`) | Looks only |
 
 ## 3. Proven the same
 
@@ -380,10 +379,10 @@ Places where Community Edition's Skate 3 is not what TU3's code does. Stock has 
 
 8. **The clip's own movement** (`Skeleton`+12176) goes back to nothing at the end of the skeleton's update in nearly every state (82BDDA10 to 82BDFA88); here only while he rolls, slides and
    reverts (`next_trajectory`). What the other states leave comes all at once with his first tick on foot. On the Skate 2 set it is right ("The first steps off the board").
+
 9. **Nobody tells the clips that a landing on foot is found** (row 60). `graph_skater.cpp` hands `offboard.flag_319` to the question whether he is about to land, and nothing in Community Edition writes it, so on
    foot a jump or a fall off a ledge always lands with the bent leg. Found by listing every field of the two publications to the graphs that is read but never written: it is the only one. Where TU3 writes it is not
    read yet. On the Skate 2 set it is right.
-
 
 ## 5. Measured in the game (2026-12-24, build of 618a7656)
 
@@ -849,6 +848,7 @@ Proof: 10,000 made-up cases through the game's own machine code (throw, letting 
 | Open | What is known |
 |---|---|
 | Getting on with the board in his hand | Read and measured, not ridden. RECOVERED: Skate 2 does not move the board to the clip first. While he holds it, every tick puts the hook on the root x the clip's board (82993210, 82993420, 829936B8, 829941F8, only with 2256 bit 0x40000; 8297EEB8 smooths it as 82C041C0 does), with the springs of 8297F410: 5000 / 141.42 / 1800 along, 20000 / 282.84 / 36000 turning. CE has the same target, smoothing and springs. MEASURED without the game (his clips, the walk and the real board on its hook, both stances, on the level, no body and no hand joint): 0.10 m and 9 degrees at most while he gets on, 0.025 m from standing and up to 0.05 m out of a run in the tick that counts; never refused. Not measured: out of the run-out (502), and along a wall, which can hold the board back. A fall there in a ride is the first thing to compare with this |
+| The hands on Skate 3's set | CE measures from body parts 3 and 7; the game reads 4 and 8 (82D763D0). Left alone, Skate 3 stays as it is |
 
 ## 8. Gestures
 
@@ -867,4 +867,3 @@ any physics. The row shows when the player's own Skate 2 is found. Each set keep
 
 Kept in the skater's record (`gesture_set`, `skate2_gestures`, only when changed) and in a demo's header (`skate2_gestures`), so a demo plays the gestures it was recorded with. Tests: `anim_motion_family_air` (the rules),
 `set_graphs_tests` (all 105 clips give sound poses), `cas_dlc_tests` (the record). Any run: `--skate2-gestures U,D,L,R` (0 to 34).
-| The hands on Skate 3's set | CE measures from body parts 3 and 7; the game reads 4 and 8 (82D763D0). Left alone, Skate 3 stays as it is |

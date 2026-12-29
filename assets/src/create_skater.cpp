@@ -21,6 +21,7 @@
 #include "skate3/assets/profile_save.hpp"
 #include "skate3/assets/save_cac_recipe.hpp"
 #include "skate3/assets/save_icon_state.hpp"
+#include "skate3/assets/skate2_world.hpp"
 #include "skate3/assets/pause_submenus.hpp"
 #include <algorithm>
 #include <bit>
@@ -607,6 +608,13 @@ std::string AttribDb::field(const Collection& c, std::string_view name) const {
 namespace {
 constexpr std::array<std::string_view, 4> kOlderKeys{"skate2_truck", "skate2_wheel", "skate1_truck", "skate1_wheel"};
 bool older_key(std::string_view key) { return std::find(kOlderKeys.begin(), kOlderKeys.end(), key) != kOlderKeys.end(); }
+// ==== skate 2 gestures ==== "gesture_set 0|1" and "skate2_gestures up down left right" (a number the table does not have is left out)
+bool gesture_set_key(std::string_view key) { return key == "gesture_set" || key == "skate2_gestures"; }
+void read_gesture_set(Record& r, const std::vector<std::string>& c) {
+    if (c[0] == "gesture_set") { r.gesture_set = std::atoi(c[1].c_str()) == 1 ? 1 : 0; return; }
+    for (std::size_t k = 0; k < r.skate2_gestures.size() && k + 1 < c.size(); ++k)
+        if (const int g = std::atoi(c[k + 1].c_str()); g >= 0 && g < static_cast<int>(CasSession::skate2_gestures().size())) r.skate2_gestures[k] = g;
+}
 void read_older(Record& r, std::string_view key, const std::string& value) { // (a value outside 0..1 is left out)
     const float v = static_cast<float>(std::atof(value.c_str()));
     if (v >= 0.f && v <= 1.f) r.older[static_cast<std::size_t>(std::find(kOlderKeys.begin(), kOlderKeys.end(), key) - kOlderKeys.begin())] = v;
@@ -623,6 +631,8 @@ bool Record::load(const std::filesystem::path& file, const PartDb& db) {
     smoke = true; // ==== cigarette smoke ==== a record without the line smokes
     character.clear(); // ==== full characters ====
     older = older_new; // ==== skate 1 / 2 physics ====
+    gesture_set = 0; // ==== skate 2 gestures ====
+    skate2_gestures = Record{}.skate2_gestures;
     std::string line;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -654,6 +664,7 @@ bool Record::load(const std::filesystem::path& file, const PartDb& db) {
         else if (c[0] == "character" && c.size() >= 2 && full_character_hex(c[1])) character = c[1]; // ==== full characters ==== (HOST)
         else if (c[0] == "body" && c.size() >= 2) body = c[1];
         else if (c.size() >= 2 && older_key(c[0])) read_older(*this, c[0], c[1]); // ==== skate 1 / 2 physics ====
+        else if (c.size() >= 2 && gesture_set_key(c[0])) read_gesture_set(*this, c); // ==== skate 2 gestures ====
         else if (c[0] == "tattoo" && c.size() >= 9 && stamp_zone_text(c[1])) // ==== tattoos ==== (HOST) zone, location, placement, material, path
             tattoos.push_back({static_cast<int>(num(1)), static_cast<int>(num(2)), {static_cast<float>(num(3)), static_cast<float>(num(4)), static_cast<float>(num(5)), static_cast<float>(num(6))}, c[8], c[7]});
         else if (c[0] == "tattoo") add_ink_tattoo(tattoos, c); // ==== face / hand tattoos ==== (HOST)
@@ -682,6 +693,8 @@ void Record::save(const std::filesystem::path& file, const PartDb& db) const {
     if (!smoke) out << "smoke\t0\n"; // ==== cigarette smoke ==== (HOST) only when switched off: the default needs no line
     for (std::size_t k = 0; k < older.size(); ++k) // ==== skate 1 / 2 physics ==== (HOST) only the changed ones
         if (older[k] != older_new[k]) out << kOlderKeys[k] << '\t' << older[k] << '\n';
+    if (gesture_set != 0) out << "gesture_set\t" << gesture_set << '\n'; // ==== skate 2 gestures ==== (HOST) only when changed
+    if (const auto& g = skate2_gestures; g != Record{}.skate2_gestures) out << "skate2_gestures\t" << g[0] << '\t' << g[1] << '\t' << g[2] << '\t' << g[3] << '\n';
     if (!character.empty()) out << "character\t" << character << '\n'; // ==== full characters ==== (HOST)
     out << "body\t" << body << '\n';
     for (const auto& t : tattoos) // ==== tattoos ==== (HOST)
@@ -895,6 +908,8 @@ constexpr OptionDef kOptions[] = {
     {"#Skate 2 Wheels", "ID_CAC_LABEL_WHEEL_DESC", -1, f_none, "slider", 0, 0, 0}, // 149 HOST
     {"#Skate 1 Trucks", "ID_CAC_LABEL_TRUCK_DESC", -1, f_none, "slider", 0, 0, 0}, // 150 HOST
     {"#Skate 1 Wheels", "ID_CAC_LABEL_WHEEL_DESC", -1, f_none, "slider", 0, 0, 0}, // 151 HOST
+    // ==== skate 2 gestures ==== (HOST) Style > Gesture Set, after Stance: shown when the player's Skate 2 is here (set_screen_state m_style)
+    {"#Gesture Set", "#Which game's gestures the D-pad plays", -1, f_none, "selector", 0, 0, 0}, // 152 HOST
 };
 // the value of a truck or wheel row (47, 48, 148..151)
 float& ride_value(cac::Record& r, int o) { return o == 47 ? r.truck : o == 48 ? r.wheel : r.older[static_cast<std::size_t>(o - 148)]; }
@@ -1650,6 +1665,28 @@ const std::array<CasSession::Gesture, 37>& CasSession::gestures() {
         {"ID_GESTURE_YARDSALE", 0xBD81B91A70FB59B1ull, "yardsale"}}};
     return table;
 }
+const std::array<CasSession::Gesture, 35>& CasSession::skate2_gestures() { // ==== skate 2 gestures ==== (HOST, create_skater.hpp)
+    static const std::array<Gesture, 35> table{{
+        {"ID_GESTURE_SKY", 0x55A60F8BF2E662E8ull, "sky"}, {"#What?!", 0xB27DEAF46386B288ull, "what"},
+        {"ID_GESTURE_SNAP", 0xEAA19B768D9B222Full, "snap"}, {"ID_GESTURE_THMB_DWN", 0x81C7C64D5290E218ull, "thumbsdown"},
+        {"ID_GESTURE_PUMP_HI", 0xB0742355DC5B5C9Bull, "pumphigh"}, {"ID_GESTURE_FONZ", 0xD1396FDCA3740CF8ull, "fonz"},
+        {"ID_GESTURE_BRUCE", 0x6D66EA0B63A7440Eull, "bruce"}, {"ID_GESTURE_SHRUG", 0x04883DF1614F6CA0ull, "shrug"},
+        {"ID_GESTURE_PUMP_LO", 0xA93DD26DE9C84EA6ull, "pumplow"}, {"ID_GESTURE_DEVIL", 0xD5DEF8F55620FB08ull, "devil"},
+        {"ID_GESTURE_FU", 0x9A1F454A38F70280ull, "fu"}, {"ID_GESTURE_THROWARMS", 0x130FF44033181BB6ull, "throwarms"},
+        {"ID_GESTURE_DOUBLE_GUN", 0xAD17A9A2283DD9CAull, "doublegun"}, {"ID_GESTURE_PEACE", 0x362C06C263B593BDull, "peace"},
+        {"ID_GESTURE_SHAKA", 0x79027F8466FFA848ull, "shaka"}, {"ID_GESTURE_SPOCK", 0x1EF1DE28802EA038ull, "spock"},
+        {"ID_GESTURE_AIRGUITAR", 0xBCACFFAA652FAC9Bull, "airguitar"}, {"ID_GESTURE_AIRPLANE", 0xB4689C41B8329176ull, "airplane"},
+        {"ID_GESTURE_BICEPFLEX", 0x151E783EEA2F0CBEull, "flex"}, {"ID_GESTURE_BOXING", 0x55C88E3F1634398Full, "boxing"},
+        {"#Clothesline", 0x5F72C4925A3B33A5ull, "clothesline"}, {"#Paper", 0x45EF058BC984C7E8ull, "paper"},
+        {"#Rock", 0xBA902CF0210F14AFull, "rock"}, {"#Scissors", 0x9FAAD84BF3571754ull, "scissors"},
+        {"ID_GESTURE_DUNNO", 0xB0DC570164161DF6ull, "dunno"}, {"ID_GESTURE_FINGERPOINT", 0x7138813FCD93E42Dull, "fingerpoint"},
+        {"ID_GESTURE_FINGERWAG", 0xCF3D7CDC67C109EAull, "fingerwag"}, {"ID_GESTURE_FISTS", 0xE0A914A40BF94EF2ull, "fists"},
+        {"ID_GESTURE_FLIPTABLE", 0x60C67224E6FDCC28ull, "fliptable"}, {"ID_GESTURE_FREEDOM", 0xD85E25F874803D8Bull, "freedom"},
+        {"ID_GESTURE_GETOUTTAHERE", 0x6C53A0716D15EFE2ull, "getoutahere"}, {"#Push", 0x06110C5BD81CDF44ull, "push"},
+        {"ID_GESTURE_RAISEROOF", 0xE6A8E1C2514E0095ull, "raisetheroof"}, {"ID_GESTURE_WINGS", 0xCB97CA0E1DDBDF14ull, "wings"},
+        {"#Axe", 0xBF20555843FAA417ull, "axe"}}};
+    return table;
+}
 
 // ==== saves ==== cac::Record <-> CACRecord (create_skater.hpp; research/SAVE_SKATER_TEAM_GRAPHICS.md section 3)
 namespace {
@@ -1968,7 +2005,7 @@ std::string host_overlay_text(const PartDb& parts, const std::string& record_txt
         bool keep = (c.size() >= 3 && c[0] == "colour") || (c.size() >= 9 && c[0] == "tattoo") ||
                     (c.size() == 4 && c[0] == "stamp" && (c[1] == "3" || c[1] == "4" ||
                         (stamp_zone_text(c[1]) && record_txt.find("\ntattoo\t" + std::to_string(kKeyZone[c[1][0] - '0']) + '\t') != std::string::npos))) || (c.size() >= 2 && c[0] == "smoke") ||
-                    (c.size() >= 2 && (c[0] == "character" || older_key(c[0]))); // ==== full characters ==== ==== skate 1 / 2 physics ====
+                    (c.size() >= 2 && (c[0] == "character" || older_key(c[0]) || gesture_set_key(c[0]))); // ==== full characters ==== ==== skate 1 / 2 physics ==== ==== skate 2 gestures ====
         if (c.size() >= 4 && (c[0] == "part" || c[0] == "extra")) {
             const auto* p = parts.find(c[2], c[3]);
             keep = p && multi_slot(p->slot);
@@ -2014,6 +2051,7 @@ void apply_host_overlay(Record& record, const PartDb& parts, const AttribDb& att
         }
         if (c.size() >= 2 && c[0] == "smoke") { record.smoke = std::atoi(c[1].c_str()) != 0; continue; } // ==== cigarette smoke ====
         if (c.size() >= 2 && older_key(c[0])) { read_older(record, c[0], c[1]); continue; } // ==== skate 1 / 2 physics ====
+        if (c.size() >= 2 && gesture_set_key(c[0])) { read_gesture_set(record, c); continue; } // ==== skate 2 gestures ====
         if (c.size() >= 2 && c[0] == "character") { if (full_character_hex(c[1])) record.character = c[1]; continue; } // ==== full characters ====
         if (c.size() < 3 || c[0] != "colour") continue;
         const int z = std::atoi(c[1].c_str());
@@ -3269,7 +3307,7 @@ void CreateSkaterScreen::pop() {
         s_.camera_key = kTopsCamera;
     }
     if (from == m_griptape) leave_griptape();
-    if (from == m_style) s_.record.gestures = gesture_slots_;
+    if (from == m_style) keep_gesture_slots();
     if (from == m_tattoo_categories) dress_again(); // ==== tattoos ==== (HOST) leaving the tattoo screens: the shirt / pants back on, as A in the adjust screen did
     if (from != m_shirt_adjust && from != m_board_adjust && from != m_hat_adjust && from != m_tattoo_upper_adjust && from != m_tattoo_lower_adjust &&
         from != m_ink_adjust && from != m_brand_graphics && from != m_team_graphics && from != m_custom_logos && from != m_tattoo_thumbs && from != m_grip_adjust)
@@ -3833,8 +3871,12 @@ void CreateSkaterScreen::set_screen_state(int menu) { // SetScreenState 0x82600A
         break;
     case m_style:
         gesture_slots_ = s_.record.gestures;
+        s_.fe.skate2_slots = s_.record.skate2_gestures; // ==== skate 2 gestures ==== (HOST) the row, and the list of the set it stands on
+        s_.fe.skate2_gestures = skate2_animations().has_value();
+        options = kMenus[menu].options;
+        if (s_.fe.skate2_gestures) options.insert(std::find(options.begin(), options.end(), 55) + 1, 152);
         gesture_list_.clear();
-        for (int g = 0; g < 37; ++g) gesture_list_.push_back(g); // unlocked gestures (every gesture: HOST unlock policy)
+        for (int g = 0; g < (shows_skate2_gestures() ? 35 : 37); ++g) gesture_list_.push_back(g); // unlocked gestures (every gesture: HOST unlock policy)
         break;
     case m_wear_styles: {
         options.clear();
@@ -4057,6 +4099,26 @@ void CreateSkaterScreen::set_screen_state(int menu) { // SetScreenState 0x82600A
     queue_state(kMenus[menu].layout);
 }
 
+int& CreateSkaterScreen::gesture_slot(int o) const {
+    auto& slots = shows_skate2_gestures() ? s_.fe.skate2_slots : gesture_slots_;
+    return slots[static_cast<std::size_t>(o == 49 ? 0 : o == 50 ? 3 : o == 51 ? 2 : 1)];
+}
+std::string CreateSkaterScreen::gesture_label(int o) const {
+    const int g = gesture_slot(o);
+    if (g < 0) return "#";
+    const auto at = static_cast<std::size_t>(g);
+    if (shows_skate2_gestures()) return at < CasSession::skate2_gestures().size() ? CasSession::skate2_gestures()[at].label : "#";
+    return at < CasSession::gestures().size() ? CasSession::gestures()[at].label : "#";
+}
+void CreateSkaterScreen::request_gesture(int o) {
+    s_.gesture_request = gesture_slot(o);
+    s_.gesture_request_set = shows_skate2_gestures() ? 1 : 0;
+}
+void CreateSkaterScreen::keep_gesture_slots() {
+    s_.record.gestures = gesture_slots_;
+    s_.record.skate2_gestures = s_.fe.skate2_slots;
+}
+
 std::string CreateSkaterScreen::item_text(int index) const { // GetItemText 0x825FF018
     const int menu = top();
     if (menu == m_brand_filters) { // the sponsor's halId
@@ -4065,10 +4127,7 @@ std::string CreateSkaterScreen::item_text(int index) const { // GetItemText 0x82
     }
     const int o = option_at(menu, index);
     if (o == 56) return s_.record.male ? "ID_CAC_CHOOSE_GENDER_MALE" : "ID_CAC_CHOOSE_GENDER_FEMALE";
-    if (o >= 49 && o <= 52) { // the gesture rows' title is the gesture of that direction (UpdateGestureButtons)
-        const int g = gesture_slots_[static_cast<std::size_t>(o == 49 ? 0 : o == 50 ? 3 : o == 51 ? 2 : 1)];
-        return g >= 0 && g < 37 ? CasSession::gestures()[static_cast<std::size_t>(g)].label : "#";
-    }
+    if (o >= 49 && o <= 52) return gesture_label(o); // the gesture rows' title is the gesture of that direction (UpdateGestureButtons)
     if (o == 95) return string_value(index);
     return o >= 0 && kOptions[o].title ? kOptions[o].title : "#";
 }
@@ -4702,10 +4761,8 @@ std::string CreateSkaterScreen::string_value(int index) const { // GetStringValu
     case 48: case 149: case 151: {
         const float v = ride_value(s_.record, o);
         return v < .35f ? "ID_CAC_EDIT_WHEELS_SOFT" : v <= .75f ? "ID_CAC_EDIT_WHEELS_MEDIUM" : "ID_CAC_EDIT_WHEELS_HARD"; }
-    case 49: case 50: case 51: case 52: {
-        const int g = gesture_slots_[static_cast<std::size_t>(o == 49 ? 0 : o == 50 ? 3 : o == 51 ? 2 : 1)];
-        return g >= 0 && g < 37 ? CasSession::gestures()[static_cast<std::size_t>(g)].label : "#";
-    }
+    case 49: case 50: case 51: case 52: return gesture_label(o);
+    case 152: return s_.record.gesture_set == 1 ? "#Skate 2" : "#Skate 3"; // ==== skate 2 gestures ==== (HOST)
     case 53: { static constexpr std::array<const char*, 4> k{"ID_CAC_LABEL_POSTURE_1", "ID_CAC_LABEL_POSTURE_2", "ID_CAC_LABEL_POSTURE_3", "ID_CAC_LABEL_POSTURE_4"};
                return s_.record.posture >= 0 && s_.record.posture < 4 ? k[static_cast<std::size_t>(s_.record.posture)] : "#"; }
     case 54: { static constexpr std::array<const char*, 4> k{"ID_CAC_LABEL_STYLE_NORMAL", "ID_CAC_LABEL_STYLE_LOOSE", "ID_CAC_LABEL_STYLE_GONZO", "ID_CAC_LABEL_STYLE_AGGRESSIVE"};
@@ -4827,16 +4884,22 @@ void CreateSkaterScreen::step_value(int o, int dir) { // ReceiveInput 0x825FC7E8
         auto& v = ride_value(r, o);
         v = std::clamp(v + .1f * static_cast<float>(dir), 0.f, 1.f); changed(false); break; }
     case 49: case 50: case 51: case 52: {
-        auto& slot = gesture_slots_[static_cast<std::size_t>(o == 49 ? 0 : o == 50 ? 3 : o == 51 ? 2 : 1)];
+        auto& slot = gesture_slot(o);
         if (gesture_list_.empty()) break;
         auto at = std::find(gesture_list_.begin(), gesture_list_.end(), slot);
         int i = at == gesture_list_.end() ? 0 : static_cast<int>(at - gesture_list_.begin());
         const int n = static_cast<int>(gesture_list_.size());
         i = ((i + dir) % n + n) % n;
         slot = gesture_list_[static_cast<std::size_t>(i)];
-        s_.gesture_request = slot; // PlayGestureAnimation
+        request_gesture(o); // PlayGestureAnimation
         break;
     }
+    case 152: // ==== skate 2 gestures ==== (HOST) the other game's gestures, on the picks they were left on: the four rows' names change with it
+        keep_gesture_slots();
+        r.gesture_set = r.gesture_set == 1 ? 0 : 1;
+        changed(false);
+        set_screen_state(top());
+        break;
     case 53: r.posture = ((r.posture + dir) % 4 + 4) % 4; changed(false); break; // posture (sub_82539688 re-poses)
     case 54: r.style = ((r.style + dir) % 4 + 4) % 4; changed(false); break;
     case 55: r.stance = r.stance == 0 ? 1 : 0; changed(false); break;
@@ -5123,7 +5186,7 @@ void CreateSkaterScreen::select(int index) { // OnMenuSelect 0x825FE3C0
     }
     // A on a value / morph menu accepts it (the end of OnMenuSelect): back to the menu above
     switch (menu) {
-    case m_style: s_.record.gestures = gesture_slots_; changed(false); back(); return;
+    case m_style: keep_gesture_slots(); changed(false); back(); return;
     case m_skin: case m_body_shape: case m_hair: case m_facial_hair: case m_presets: pop_to(m_body_mods); return;
     case m_eyes: case m_brow: case m_nose: case m_jaw: case m_mouth: case m_chin: pop_to(m_face_mod); return;
     case m_griptape: case m_other_physics: pop(); return; // ==== griptape ==== ==== skate 1 / 2 physics ====
@@ -6080,7 +6143,7 @@ std::optional<AptValue> CreateSkaterScreen::native(std::string_view object, std:
             preview_timer_ = 0.0;
         } else if (menu == m_style) {
             const int o = option_at(menu, i);
-            if (o >= 49 && o <= 52) s_.gesture_request = gesture_slots_[static_cast<std::size_t>(o == 49 ? 0 : o == 50 ? 3 : o == 51 ? 2 : 1)];
+            if (o >= 49 && o <= 52) request_gesture(o);
         }
         return AptValue{};
     }

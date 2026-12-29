@@ -105,8 +105,9 @@ public:
     // animation.evaluate_pose once the actor applied the stance events.
     void advance_animation(float dt, float phase);
 
-    // EndGesture: the graph-wide gesture channel owner (all CharacterGesture instances).
-    void end_gesture_channels();
+    // EndGesture: the graph-wide gesture channel owner (all CharacterGesture instances). `frontside`: the hand that is needed; only a move of
+    // Skate 2 goes on with the other one.
+    void end_gesture_channels(bool frontside);
 
     // ---------------------------------------------------------------- ControllerHost
     std::uint32_t condition_activation(graph::ConditionId condition, const Frame& frame) override;
