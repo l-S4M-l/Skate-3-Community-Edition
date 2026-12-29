@@ -70,6 +70,9 @@ int main(int argc,char**argv){try{
     require(touch1[0]>0&&touch1[1]>0&&touch1_online[0]==0&&touch1_online[1]>0,"Skate 1 online: the other way round"); // 82628D48; 82681750, 82681C60
     const auto touch2=touches(false,false,true);require(touch2[0]>0&&touch2[1]>0&&touch2[2]>0,"Skate 2 alone: the same bodies touch as in Skate 3, both ways round"); // 826531BC
     require(touches(false,true,true)==std::array<unsigned,3>{},"Skate 2 online: no two bodies touch"); // 823A5700, 82645474
+    const auto weight_after_a_step=[&](bool skate1){auto q=p;q.skate1_solver=skate1;DeckLab fallen(q);fallen.reset({0,5,0});
+        fallen.attach_skater(SkaterAssembly(s,r,t,carrier(fallen.body(),0),p.simulation,cull_all_skater_pairs()));auto& hips=fallen.skater()->state.parts[23];hips.inertia[4]=u(.5f);fallen.tick(world);return hips.body[31]==u(.5f);};
+    require(weight_after_a_step(true)&&!weight_after_a_step(false),"Skate 1's step takes a body's weight from its record anew, the later games keep the one it was set down with"); // 82B381F4, S2 8293E0A4
     const auto highest=[&](bool skate2){int best=-1;for(int cm=0;cm<60;++cm){auto q=p;q.skate2_solver=skate2;DeckLab fallen(q);fallen.reset({0,5,0}); // how far over the deck a part still gets a contact with it
         fallen.attach_skater(SkaterAssembly(s,r,t,carrier(fallen.body(),0),p.simulation,cull_all_skater_pairs()));fallen.skater()->assembly_group=6;auto& part=fallen.skater()->state.parts[13].body;
         std::copy_n(fallen.body().begin()+4,3,part.begin()+4);part[5]=u(f(part[5])+.01f*cm);fallen.tick(world);for(const auto& c:fallen.last_contacts())if(c.body_a<8&&c.body_b==8+13)best=cm;}return best;};

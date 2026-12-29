@@ -108,6 +108,7 @@ inline std::shared_ptr<const anim::ClipRoots> load_set_roots(PhysicsSet set, con
         const auto bank = anim::abin::Bank::parse(std::move(bytes));
         auto roots = std::make_shared<anim::ClipRoots>();
         if (set == PhysicsSet::skate1) roots->sampling = anim::KeySampling::Decoded; // it blends every two frames
+        else roots->raised = .089f; // the board's height in RIG_TPOSE: 1,768 of the 1,778 riding clips both games have, not the hippy jump's and no off-board clip
         for (const auto& record : bank.records()) {
             const auto* clip = std::get_if<anim::abin::Clip>(&record.data);
             const auto same = stock.clips().find(record.header.name);

@@ -316,8 +316,8 @@ void MotionHost::execute(BehaviorId behavior, const Frame& frame, Phase phase) {
     if (const auto* land = std::get_if<landing::Operation>(&operation)) {
         if (behavior >= instances.size()) throw std::runtime_error("Unallocated landing behavior");
         auto& state = expect<landing::State>(instances[behavior], "Landing operation/instance mismatch");
-        // Skate 1's SetLandingData (827FE6F8) has no Update: the lower stance SetDistComToBoard gives a hard landing (827FF378) stays.
-        if (settings.physics_set == PhysicsSet::skate1 && land->kind == landing::Operation::Kind::SetLandingData && phase == update_phase) return;
+        // SetLandingData has no Update in Skate 1 (827FE6F8) and Skate 2 (S2 82AB20D8, then two empty): the lower stance SetDistComToBoard gives a hard landing (827FF378, S2 82AB2388) stays.
+        if (settings.physics_set != PhysicsSet::skate3 && land->kind == landing::Operation::Kind::SetLandingData && phase == update_phase) return;
         // StoreLandingData can update C54 earlier in this same graph traversal.
         std::optional<landing::Physical> observation = landing_physical;
         if (observation) observation->last_good_landing_velocity = riding.last_good_landing_velocity;

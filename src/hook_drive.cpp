@@ -72,14 +72,14 @@ void hook_enable_angular_soft(HookDrive& h, JointBuildOps ops) {
 }
 void hook_enable_animation_soft(HookDrive& h, JointBuildOps ops) {
     validate(ops); listing::Machine m{ops}; auto b = to_board(h); auto c = to_controller(h);
-    run_82C04708(m, c, b); from_board(h, b); h.animated = animated_of(c);
+    run_82C04708(m, c, b); from_board(h, b); h.animated = animated_of(c); h.held = true;
 }
 void hook_enable_angular_only(HookDrive& h, JointBuildOps ops) {
     validate(ops); listing::Machine m{ops}; auto b = to_board(h); auto c = to_controller(h);
     run_82C05658(m, c, b); from_board(h, b); h.animated = animated_of(c);
 }
 void hook_disable_animation(HookDrive& h) {
-    h.animated = false;
+    h.animated = h.held = false;
     h.dynamics = {0, 0, 0, 2, 0, 0, 0, 2};
 }
 }

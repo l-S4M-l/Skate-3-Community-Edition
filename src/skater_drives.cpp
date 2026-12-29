@@ -125,7 +125,7 @@ void update_skater_drives(SkaterDrives& d,const std::array<PoseWords,24>& pose,b
     const auto strong=hard(hard_velocity,hard_strength);std::copy(strong.begin(),strong.end(),d.target_parameters[0].begin());
     for(unsigned part=1;part<23;++part){auto& b=d.bones[part-1];const bool selected=!partial||(part<=5||(part>=7&&part<=9));
         if(!(f(collision_weight)>=1.f)&&selected){b.dynamics.mode=3;
-            for(unsigned channel=0;channel<2;++channel){const auto c=d.settings.collision_strength[part][channel];b.dynamics.strengths[channel]=m.fmuls(m.fmadds(m.fsubs(one,c),collision_weight,c),d.settings.strength[channel]);}}
+            for(unsigned channel=0;channel<2;++channel){const auto c=d.settings.collision_strength[part][channel];b.dynamics.strengths[channel]=m.fmuls(m.fmuls(m.fmadds(m.fsubs(one,c),collision_weight,c),u(partial?d.settings.partial_strength:1.f)),d.settings.strength[channel]);}}
         else{b.dynamics.mode=0;b.dynamics.strengths=d.settings.enabled?d.settings.strength:std::array<std::uint32_t,2>{0,0};}
         for(unsigned channel=0;channel<2;++channel)if(b.active[channel]){
             if(b.parent[channel]>=24)throw std::invalid_argument("Drive parent outside physical pose");

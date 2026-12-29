@@ -56,6 +56,7 @@ public:
     std::span<const std::int32_t> parents() const override { return frames_->parents; }
     std::span<const std::int32_t> mirror_indices() const override { return frames_->mirror_indices; }
     bool has_trajectory() const override { return frames_->has_trajectory; }
+    bool root_on_board(const std::string& clip) const override; // all but the OffBoard bank's and the hippy jump's
     const std::vector<BlendPoseTrack>& blend_pose_tracks(const std::string& clip) const override;
 
 private:

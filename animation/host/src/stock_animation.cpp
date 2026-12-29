@@ -316,6 +316,10 @@ const std::vector<BlendPoseTrack>& StockAnimation::blend_pose_tracks(const std::
     return tracks_.emplace(name, std::move(tracks)).first->second;
 }
 
+bool StockAnimation::root_on_board(const std::string& name) const {
+    return !name.starts_with(kOlderClips) && !name.starts_with("T_HIPPYJUMP") && banks_->banks.size() > 1 && !banks_->banks[1]->clip(name);
+}
+
 const std::vector<SqtWords>& StockAnimation::named_pose(const std::string& name) const { return frames_->named_pose(name).samples; }
 
 } // namespace skate3::anim

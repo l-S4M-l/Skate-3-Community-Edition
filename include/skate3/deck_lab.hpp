@@ -47,6 +47,8 @@ class DeckLab {
 public:
     explicit DeckLab(DeckProfile);
     void reset(Vec3 position,Vec3 velocity={},Vec3 angular_velocity={});
+    // ==== skate 1 / 2 physics ==== S2 82980D18: only the board, its parts in their rest shape at `position` and the hook off. The skater and the drags stay.
+    void reset_board(Vec3 position,Vec3 velocity={},Vec3 angular_velocity={});
     void tick(const CollisionWorld&);
     bool debug_actor_world_contacts=false; // ==== skate3-phys ==== diagnostic: ACTOR_WORLD lines (the part's GP when it touches the world)
     bool host_volume_box=false; // ==== skate3-phys ==== diagnostic: the old HOST per-volume query box instead of 82777E70
@@ -198,6 +200,9 @@ public:
     void hook_enable_animation_soft();  // 82C04708
     void enter_air();                   // air enter: 82C05658 hook angular-only
     void enter_ground();                // ground enter: inline 82D375D0 disable
+    // ==== skate 1 / 2 physics ==== The owner puts a broken body back (wipeout_owner.hpp body_lost); without it tick() throws.
+    void set_broken_allowed(bool allowed){broken_allowed_=allowed;}
+    void hook_off();                    // a fall: both drives off, the marks stay (82D3B678, S2 82B62360)
     // ==== plants ==== Boneless Enter 82D4C900: animated, linear words (Globals12/912 HardDrive) then 82C0D5C0 angular soft.
     void hook_enable_linear_and_angular_soft(const std::array<std::uint32_t,4>& linear);
     // 82D33E30 jump branch: 82D93618; if active, 82C04168 on all seven parts
@@ -299,6 +304,7 @@ private:
     bool grind_materials_{};
     std::uint32_t board_group_{4};
     bool settled_{true}; // ==== skate 1 physics ====
+    bool broken_allowed_{}; // ==== skate 1 / 2 physics ====
     bool online_{}; // ==== online physics ==== set_online
     std::optional<ContactMaterialWords> board_material_override_;
     SolvedContacts solved_;

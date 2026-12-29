@@ -346,6 +346,40 @@ int board_in_hand(char** argv) {
     check(worst < 0.1f, "which is not his error");
     std::printf("feet on the board: riding %d ticks, on foot %d\n", riding, on_foot);
     check(riding == 0 && lab.collision_group() == 4 && on_foot > 0, "on foot his feet touch the board he let go of, riding they do not");
+    // The checks straight after the engine step, and the board put back alone.
+    const auto word = [](float x) { return std::bit_cast<std::uint32_t>(x); };
+    auto& hips = actor.state.parts[23].body;
+    hips[8] = hips[10] = 0u;
+    hips[9] = word(70.f);
+    check(!wpo::body_lost(owner.s, actor), "hips at 70 m/s go on");
+    hips[9] = word(71.f);
+    check(wpo::body_lost(owner.s, actor), "at 71 m/s he is put back");
+    hips[9] = 0u;
+    const auto spin = actor.state.parts[7].body[13];
+    actor.state.parts[7].body[13] = word(std::numeric_limits<float>::quiet_NaN());
+    check(wpo::body_lost(owner.s, actor), "and with no number in a spin");
+    actor.state.parts[7].body[13] = spin;
+    const auto before = actor.state.parts[7].body;
+    lab.hook_enable_animation_soft();
+    lab.set_angular_drag(6, 0.5f);
+    lab.set_part_linear_velocity(6, {0.f, 30.f, 0.f});
+    lab.reset_board({1.f, 2.f, 3.f});
+    check(rf::bits(lab.body()[9]) == 0.f && std::abs(rf::bits(lab.body()[4]) - 1.f) < 0.2f && !lab.hook().held && lab.angular_drag(6) == 0.5f && actor.state.parts[7].body == before,
+          "the board is put back at rest, the hook off; the drags and the skater stay");
+    // His weights in a fall: Skate 3 hands the light ones to the solver at once, the older games only change the record.
+    const auto& record = actor.state.parts[23].inertia;
+    const auto riding_weight = hips[31], light = actor.definition.parts[23].inverse_mass_ragdoll;
+    check(riding_weight == actor.definition.parts[23].inverse_mass_animated && light != riding_weight, "his hips ride with their riding weight");
+    wpo::apply_ragdoll_properties(owner, actor);
+    check(record[4] == light && hips[31] == riding_weight, "S2 8299AF70: a fall starts with his riding weights");
+    lab.tick(world);
+    check(hips[31] == riding_weight, "S2 8293DE40: and goes on with them");
+    wpo::restore_normal(owner, actor);
+    owner.s.skate2 = false;
+    wpo::apply_ragdoll_properties(owner, actor);
+    check(hips[31] == light, "82BE6FB4: Skate 3's falls are light from the first tick");
+    wpo::restore_normal(owner, actor);
+    check(hips[31] == riding_weight, "82BE7448: and over at once");
     if (failures) return 1;
     std::printf("board in hand: ok\n");
     return 0;
@@ -371,6 +405,7 @@ int main(int argc, char** argv) {
         skate_2_gets_up_by_the_clock_alone();
         the_lean_depends_on_what_it_is_measured_against();
         a_bail_from_a_ledge_keeps_two_metres_a_second_upward();
+        check(wpo::board_shot_up(4.9f, 25.1f) && !wpo::board_shot_up(5.f, 30.f) && !wpo::board_shot_up(0.f, 25.f), "a board is thrown up over 25 m/s in one tick, from under 5"); // S2 8297A020
 #if defined(SKATE3_HAS_SKATER_DRIVES)
         ragdoll_inverse_mass_reaches_the_solver_word();
         skeleton_culling_tables();

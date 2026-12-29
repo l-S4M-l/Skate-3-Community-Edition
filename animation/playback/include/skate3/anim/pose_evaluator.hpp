@@ -25,6 +25,8 @@ public:
     virtual std::span<const std::int32_t> parents() const = 0;
     virtual std::span<const std::int32_t> mirror_indices() const = 0;
     virtual bool has_trajectory() const = 0;
+    // ==== skate 1 / 2 physics ==== Skate 3's own clips for riding keep the root at the resting board's height, all others on the ground.
+    virtual bool root_on_board(const std::string&) const { return false; }
 };
 
 // VERIFIED in the TU3 listing (research/ANIMATION_GRAPH.md): 82D1E0C0..E0 takes
@@ -35,9 +37,11 @@ public:
 enum class KeySampling { Decoded, VbrBlockBoundary };
 
 // ==== skate 1 / 2 physics ==== Bone 0 (the root) alone of a bank's clips, by the clip's name there, and how that game blends two keys.
+// `raised`: how much higher the clips with root_on_board keep the root than that game does; in a pose the root then lies that much lower.
 struct ClipRoots {
     std::map<std::string, ClipSamples, std::less<>> clips;
     KeySampling sampling{KeySampling::VbrBlockBoundary};
+    float raised{};
 };
 
 // How the ACS receives the command inputs (research/ANIMATION_GRAPH.md, "TU3

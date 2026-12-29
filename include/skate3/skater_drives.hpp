@@ -14,6 +14,7 @@ struct SkaterDriveSettings {
     std::array<std::uint32_t,2> strength{};
     std::array<std::array<std::uint32_t,2>,24> collision_strength{};
     float skate1_tick{}; // above 0: modes 3 and 4 give way as in Skate 1 (skate1_drives.hpp); the length of a tick
+    float partial_strength{1.f}; // on foot, a limb that gives way: Skate 2 holds it twice as hard (S2 8299F93C)
 };
 SkaterDriveSettings skater_drive_settings(const SkaterProfile&, const SkaterSpawnOps&);
 struct SkaterBoneDriveDynamics {

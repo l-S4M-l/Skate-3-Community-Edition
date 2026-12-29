@@ -9658,6 +9658,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             {char* e=nullptr;std::size_t n=0;if(_dupenv_s(&e,&n,"SKATE3_TEST_OWN_CLOSING")==0&&e&&*e=='0'){wipeout->board_ground.test_skip_own_entity_closing=true;std::cout<<"WIPEOUT test: the rider's own records give no closing velocity (SKATE3_TEST_OWN_CLOSING=0)\n";}std::free(e);} // ==== nate pop ==== HOST test switch
             wpo::verify_normal_limits(*wipeout,*lab.skater());
             if(wipeout->s.skate1)lab.skater()->drives.settings.skate1_tick=lab.timestep(); // ==== skate 1 / 2 physics ==== S1 82685AD8
+            else if(wipeout->s.skate2)lab.skater()->drives.settings.partial_strength=2.f; // S2 8299F93C
+            lab.set_broken_allowed(wipeout->s.skate2); // both older games put him back
             const auto& ws=wipeout->s;
             std::cout<<"WIPEOUT owner: requests (MaxSpeedIntoGround "<<ws.requests.air.max_landing_speed<<" m/s, MaxAngularDeckError "
                      <<ws.requests.ground.max_deck_error<<" rad, GroundMaxSquash "<<ws.requests.ground.max_squash<<", bad landing "
@@ -11264,11 +11266,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         // the COM frame (HOST: the targets' weighted COM with the hips basis, as target_clip_skater builds it); then the record /
         // COM publication re-seeded (SkeletonState::Reset 82BEBBB0): board_frames.centre_of_mass = previous = the reset COM,
         // com_velocity 0 (the publication history starts at the new pose instead of the seeded hips).
-        const auto reset_skater_to_animation=[&](const gs::TickOutput& out,const char* which){
 #if defined(SKATE3_HAS_SKATER_DRIVES)
+        const auto reset_skater_to_pose=[&](const std::array<PoseWords,24>& pose){
             auto& actor=*lab.skater();const auto ops=reference_skater_spawn_candidate();
-            const auto carrier=words_of(rf::compose_affine(roots.animation_to_world,frame_of(out.parts[0])));
-            const auto pose=actor.animation_world_pose(out.parts,carrier);
             auto com_frame=pose[23]; // the COM frame of the targets (target_clip_skater: hips basis, weighted part translations)
             for(unsigned k=0;k<3;++k){float sum=0;for(unsigned i=0;i<24;++i)sum+=f(actor.weights.fractional[i])*f(pose[i][12+k]);com_frame[12+k]=std::bit_cast<std::uint32_t>(sum);}
             for(unsigned i=0;i<26;++i){set_part_transform(actor.state.parts[i],i<24?pose[i]:com_frame,ops);auto& b=actor.state.parts[i].body;
@@ -11277,6 +11277,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             for(unsigned k=0;k<2;++k)update_physical_record(actor.record,skater_part_transform(actor.state.parts[0].local_mass_frame,actor.state.parts[0].body,ops),
                                                              actor.state,actor.weights,ops);
             actor.com.centre_of_mass=actor.com.previous=actor.record.centre_of_mass;actor.com.velocity={};
+        };
+#endif
+        const auto reset_skater_to_animation=[&](const gs::TickOutput& out,const char* which){
+#if defined(SKATE3_HAS_SKATER_DRIVES)
+            const auto carrier=words_of(rf::compose_affine(roots.animation_to_world,frame_of(out.parts[0])));
+            reset_skater_to_pose(lab.skater()->animation_world_pose(out.parts,carrier));
             std::cout<<"RESPAWN tick "<<lab.ticks()<<": physical skater reset to "<<which<<" ("<<out.state<<")\n";
             if(std::string_view(which).starts_with("this tick"))teleport_trace_tick=0u;
 #else
@@ -11853,6 +11859,11 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                         std::cout<<"RESPAWN tick "<<lab.ticks()<<": teleport places the deck at "<<deck[3][0]<<','<<deck[3][1]<<','<<deck[3][2]
                                  <<" heading "<<std::atan2(deck[2][0],deck[2][2])*57.29578f<<" deg\n";
                     }
+                    // ==== skate 2 physics ==== The teleport sets him down with a fall's weights (82BBF318) and SetUpNormal 8299B4B0 changes the record alone,
+                    // so the solver gets his riding weights only if the next tick sets him down again: more than 1 m away (UpdateHooks 829920A0).
+                    bool stays_light=false;
+                    if(respawn_deck&&wipeout&&wipeout->is_ragdoll&&graph->collections().physics_set()==PhysicsSet::skate2){float squared=0.f;
+                        for(unsigned k=0;k<3;++k){const float d=(*respawn_deck)[3][k]-f(lab.body()[4+k]);squared+=d*d;}stays_light=!(squared>1.f);}
                     teleport_player_state();lab.restore_linear_drag();
                     if(respawn_deck)drop_at(*respawn_deck);else drop();
                     graph->reset_host_trackers();camera_force_reset=true;
@@ -11895,6 +11906,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     // new board on the teleport tick itself (RECOVERED, 82DB8D38..8D6C). The port used to wait for the next tick's graph
                     // pose and drew one tick of SkaterAssembly::reset's default (T-like) pose at the new spot meanwhile.
                     if(respawn_deck&&lab.skater())reset_skater_to_animation(out,"this tick's pose (TeleportPlayerNow ResetSkeleton)");
+                    if(stays_light&&lab.skater())for(unsigned i=1;i<24;++i)lab.skater()->state.parts[i].body[31]=lab.skater()->definition.parts[i].inverse_mass_ragdoll; // ==== skate 2 physics ====
 #endif
                     teleport_drives_702=respawn_deck.has_value();place_skater();teleport_drives_702=false; // ==== teleport-respawn ====
                     teleport_restart_line_tests=teleport_post_ik_702=respawn_deck.has_value();
@@ -12197,7 +12209,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             if(offboard&&lab.skater()&&!is_offboard(state)&&state!=PS::WipeoutGround&&state!=PS::Teleporting)
                 offboard->com_lift.update(roots.animation_to_world,wpo::vec_of(lab.skater()->com.centre_of_mass),0.f);
 #endif
-            if(!is_grind_state(state)&&state!=PS::WipeoutGround&&state!=PS::Teleporting&&!is_plant(state)&&!is_offboard(state))place_skater(); // ==== plants / offboard: placed by their update ====
+            // ==== skate 1 / 2 physics ==== PhysicsAir on the COM trajectory places him in its own update below; placing him here too stepped the legs' and hands' blends twice in that tick
+            const bool own_placement=state==PS::PhysicsAir&&physics_air.use_centre_of_mass_velocity()&&!skater_on_deck&&!host_physics_air_board&&graph&&graph->collections().physics_set()!=PhysicsSet::skate3;
+            if(!own_placement&&!is_grind_state(state)&&state!=PS::WipeoutGround&&state!=PS::Teleporting&&!is_plant(state)&&!is_offboard(state))place_skater(); // ==== plants / offboard: placed by their update ====
             // ---- The selected state's update.
             launched_442=false;
             if(grind&&is_grind_state(state)){
@@ -13556,8 +13570,33 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                          <<(graph&&graph->online_blend()?", the 0.1 animation blend cut-off":"")<<'\n';}}
             if(tu3_probe.on())tu3_probe.before(lab,rf::state_value(state),truck_targets_applied);
             lab.set_settled(state==rf::PhysicalStateId::PhysicsGround||state==rf::PhysicalStateId::WipeoutGround); // ==== skate 1 physics ==== 82666950
+            bool board_put_back=false; // ==== skate 1 / 2 physics ====
+#if defined(SKATE3_HAS_SKATER_DRIVES)
+            const auto deck_before=obo::board_pose::body_matrix(lab.body());
+#endif
             {const skate3::viewer::frame_profile::Scope tick_scope(skate3::viewer::frame_profile::lab_tick);lab.tick(world);}
             if(tu3_probe.on())tu3_probe.after(lab);
+#if defined(SKATE3_HAS_SKATER_DRIVES)
+            if(wipeout&&wipeout->s.skate2&&lab.skater()){ // ==== skate 1 / 2 physics ==== what the step threw apart goes back to where the tick began (wipeout_owner.hpp board_shot_up, body_lost)
+                const auto want_respawn=[&](const char* what){
+                    std::cout<<"PUT_BACK tick "<<lab.ticks()<<" state "<<rf::state_value(state)<<": "<<what<<", a respawn"<<std::endl;air_teleport_69=true;
+                    if(state!=PS::WipeoutGround){physics_respawn_active=true;physics_respawn_teleporting=false;physics_respawn_ticks=0; // a fall is a bail for a round already
+                        std::cout<<"ROUND_RESPAWN tick "<<lab.ticks()<<": put back by the physics (a bail for a round)"<<std::endl;}};
+                const bool no_board=wpo::not_numbers(lab.body());
+                if(no_board||(!lab.hook().held&&wpo::board_shot_up(processed_400[1],f(lab.body()[9])))){ // S2 8297A13C; Skate 1 asks for no `held`, but without a hand or a boneless its board never is
+                    if(!no_board)std::cout<<"PUT_BACK tick "<<lab.ticks()<<" state "<<rf::state_value(state)<<": the board shot up from "<<processed_400[1]<<" to "<<f(lab.body()[9])<<" m/s"<<std::endl;
+                    lab.reset_board({});obo::board_pose::set_board_transform(lab,deck_before);
+                    if(riding){riding->reset_board_toolkit();riding->reset_for_teleport();}
+                    board_put_back=true;
+                    if(no_board)want_respawn("the board was nowhere");else if(rf::state_category(state)!=500u)wipeout->requests.request(22,0.f);
+                }
+                if(wpo::body_lost(wipeout->s,*lab.skater())){ // S2 829964C0: his parts as the animation has them, at rest
+                    std::array<PoseWords,24> pose;for(unsigned i=0;i<24;++i)pose[i]=words_of(rf::compose_affine(roots.animation_to_world,wipeout_drive_frames[i]));
+                    reset_skater_to_pose(pose);if(foot_ik)foot_ik->state=fik::FootIkState{};
+                    want_respawn("his body was thrown away");
+                }
+            }
+#endif
             publish_motion(); // for what reads it before the next tick's ProcessInput
 #if defined(SKATE3_HAS_SKATER_DRIVES)
             if(wipeout_trace&&lab.skater()){ // ==== bail physics ==== after the solve: the skater's mass centre, speed, spin and energy, and the contact rows that pushed hardest
@@ -14291,7 +14330,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // the wheel angular drag (82C08634: inertia+36 of wheels 0..3) and, for the next graph tick, the wheel
             // normal (Ground96 / 80 -> Processed464) and overall normal (Collision+32).
             if(riding&&graph){
-                if(wallride_in.valid)
+                if(wallride_in.valid&&!board_put_back)
                     riding->probe.prepare({rf::state_value(state),wallride_in.normal_464,wallride_in.up_544,wallride_in.deck_112,wallride_in.time_2752});
                 const auto& solved=lab.solved_contacts();
                 const auto bodies=lab.bodies();
@@ -14311,7 +14350,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 for(std::size_t i=0;i<7&&i<bodies.size();++i)velocities[i]={f(bodies[i][8]),f(bodies[i][9]),f(bodies[i][10]),0.f};
                 // ==== DMO physics ==== the board's +0x20C0 bit 0x40 / +0x414 (the possession alignment and its flag_1044) for 82C07D20's group-12 case
                 const bool aligned=offboard&&offboard->live.alignment_active,aligned_1044=offboard&&offboard->live.alignment.flag_1044;
-                riding->finish_post_physics(reports,wallride_in.up_544 /* Reckoning1152 */,velocities,wipeout&&wipeout->board_wiping_out,aligned,aligned_1044);
+                if(!board_put_back)riding->finish_post_physics(reports,wallride_in.up_544 /* Reckoning1152 */,velocities,wipeout&&wipeout->board_wiping_out,aligned,aligned_1044);
                 { static std::uint32_t dmo_flags=0; // ==== DMO physics ==== 82C07D20's other-entity group flags (entry_exit.md 5.16 / 5.17), logged when they change
                     const auto now=riding->ground.collision_flags&0x3C00'0000u;
                     if(now!=dmo_flags){std::cout<<"BOARD_GROUND tick "<<lab.ticks()<<": DMO collision flags 0x"<<std::hex<<now<<std::dec<<" (0x10000000 group 12, 0x4000000 group 12 into the held board, 0x20000000 group 13 / 14, 0x8000000 group 11 pedestrian; 82C07D20)\n";dmo_flags=now;}}
@@ -14528,7 +14567,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                     if(!host_state83)publication.state_83=true; // ==== bails ==== 82D3EF84: State+83 = 1 (the left stick goes camera-relative)
                     publication.collision_3483=w.imminent_surface_twelve_3483;publication.collision_predicted_64_y=w.predicted_position_64[1]; // ==== surfaces ==== read by 82DB8120
                     if(w.request_teleport_69)std::cout<<"WIPEOUT tick "<<lab.ticks()<<": recovery requests the teleport (State69) after "<<o.state.time<<" s (over "<<w.over_599<<")\n";
-                    wipeout_teleport_pending=w.request_teleport_69;
+                    wipeout_teleport_pending=wipeout_teleport_pending||w.request_teleport_69;
                     wipeout_reset_armed_604=w.teleport_pending_604; // ==== session marker ==== IsSafeToUseSessionMarker reads it
                 }
                 correction_pending=correction_pending||(state!=PS::WipeoutGround&&state!=PS::Teleporting&&!is_plant(state)&&!is_offboard(state)

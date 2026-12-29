@@ -160,6 +160,16 @@ Pose PoseEvaluator::evaluate(std::span<const PoseCommand> commands) const {
                 for (std::size_t i = 0; i < 3; ++i) loop.translation[i] = std::bit_cast<float>(root->loop_translation_bits[i]);
                 pose[0] = trajectory_delta(pose[0], previous, command.loops != 0 ? &loop : nullptr);
             }
+            if (roots && roots->raised != 0.f && source_.root_on_board(command.name)) { // ==== skate 1 / 2 physics ==== all that hangs on the root
+                const auto& rest = source_.named_pose("RIG_TPOSE"); // the pose a clip's keys lie in (AddBindPose 82B98118)
+                for (std::size_t b = 0; b < pose.size(); ++b) {
+                    if (source_.parents()[b] != 0) continue;
+                    auto back = sqt_from_words(rest[b]).rotation;
+                    back[3] = -back[3];
+                    const auto up = rotate(back, {0.f, roots->raised, 0.f});
+                    for (std::size_t i = 0; i < 3; ++i) pose[b].translation[i] += up[i];
+                }
+            }
             stack.push_back(std::move(pose));
             break;
         }

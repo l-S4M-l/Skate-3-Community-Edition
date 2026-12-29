@@ -217,24 +217,41 @@ int main(int argc, char** argv) {
         check(roots && roots->clips.size() > 1000, "Skate 2's roots");
         PoseEvaluator plain(*source), older(*source);
         older.roots = roots;
-        const auto step = [&](const PoseEvaluator& e, float from, float to) {
-            PoseCommand c{.kind = PoseCommand::Kind::Clip};
-            c.name = "R_PUSHLSP_HSTR_MONGO_0_CYC1";
-            c.previous_time = from / 60.f;
-            c.time = to / 60.f;
-            return e.evaluate(std::span<const PoseCommand>(&c, 1));
+        const auto on_rest_pose = [](const PoseEvaluator& e, const std::string& clip, float from, float to) {
+            std::array<PoseCommand, 3> c;
+            c[0].kind = PoseCommand::Kind::Clip;
+            c[0].name = clip;
+            c[0].previous_time = from / 60.f;
+            c[0].time = to / 60.f;
+            c[1].kind = PoseCommand::Kind::Pose;
+            c[1].name = "RIG_TPOSE";
+            c[2].kind = PoseCommand::Kind::Add;
+            c[2].flag = true;
+            return e.evaluate(c);
         };
+        const auto step = [&](const PoseEvaluator& e, float from, float to) { return on_rest_pose(e, "R_PUSHLSP_HSTR_MONGO_0_CYC1", from, to); };
         const auto stock_first = step(plain, 0.f, 1.f), older_first = step(older, 0.f, 1.f);
         check(older_first[0].translation[2] > 4.f * stock_first[0].translation[2], "the push starts at once");
-        const auto other_bones_stay = [&](const Pose& pose) {
-            return std::equal(pose.begin() + 1, pose.end(), stock_first.begin() + 1,
-                              [](const Sqt& a, const Sqt& b) { return a.rotation == b.rotation && a.translation == b.translation && a.scale == b.scale; });
+        const auto parents = source->parents();
+        // Skate 3's riding clips keep the root at the board's height, Skate 2's on the ground like all others: what hangs on the root lies
+        // that much higher over it. The hippy jump's are the same in both.
+        const auto lifted = [&](const Pose& from, const Pose& to, float up) {
+            for (std::size_t b = 1; b < from.size(); ++b)
+                for (std::size_t i = 0; i < 4; ++i)
+                    if (from[b].rotation[i] != to[b].rotation[i] || from[b].scale[i] != to[b].scale[i] ||
+                        std::abs(from[b].translation[i] + (i == 1 && parents[b] == 0 ? up : 0.f) - to[b].translation[i]) > 1e-5f) return false;
+            return true;
         };
-        check(other_bones_stay(older_first), "the other bones stay");
+        const auto first_pose = [&](const PoseEvaluator& e, const std::string& name) { return on_rest_pose(e, name, 0.f, 0.f); };
+        check(lifted(stock_first, older_first, .089f), "a push's other bones stay, over a root on the ground");
+        for (const char* name : {"T_HIPPYJUMP_HIGH_N_0_INTO", "T_HIPPYJUMP_LOW_N_0_ANTIC"})
+            check(lifted(first_pose(plain, name), first_pose(older, name), 0.f), "a hippy jump lies as it is");
         check(std::abs(step(older, 0.f, 8.f)[0].translation[2] - step(plain, 0.f, 8.f)[0].translation[2]) < 0.02f, "the push is as long as before");
 
         // Skate 2's running, on its own clips: two rounds of six steps, each picked from 14 kinds; Skate 3's names stay Skate 3's.
         viewer::add_set_clips(PhysicsSet::skate2, *source);
+        const std::string in_air = std::string(kOlderClips) + "OFB_MOUNT_AIR_JRF_BS";
+        check(lifted(first_pose(plain, in_air), first_pose(older, in_air), 0.f), "Skate 2's own clip lies as it is");
         std::size_t off_board = 0;
         for (const auto& element : motion.source.elements)
             for (const char* key : {"anim", "noBoardAnim"})
@@ -328,7 +345,7 @@ int main(int argc, char** argv) {
             for (float f = 2.f; f < 8.f; ++f)
                 check(gain > 0.f && std::abs(way(first, f, f + 1.f) - way(first, f - 1.f, f) - gain) < 1e-4f, "Skate 1's push speeds up evenly");
             check(way(plain, 5.f, 6.f) < way(plain, 4.f, 5.f), "Skate 3's does not");
-            check(other_bones_stay(step(first, 0.f, 1.f)), "the other bones stay with Skate 1's roots");
+            check(lifted(stock_first, step(first, 0.f, 1.f), 0.f), "the other bones stay with Skate 1's roots");
             check(std::abs(way(first, 0.f, 8.f) - way(plain, 0.f, 8.f)) < 0.02f, "Skate 1's push is as long");
             // 7 to 8 is the edge of a block of the later games' packing, which holds the second key; Skate 1 blends there too.
             check(way(first, 7.f, 8.f) > 0.01f && std::abs(2.f * way(first, 7.f, 7.5f) - way(first, 7.f, 8.f)) < 1e-4f, "Skate 1 blends every two frames");

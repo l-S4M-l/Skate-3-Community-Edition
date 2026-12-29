@@ -14,6 +14,7 @@ struct HookDrive {
     std::array<std::uint32_t, 16> frames{};
     std::array<std::uint32_t, 8> dynamics{};
     bool animated{};
+    bool held{}; // Skate 2's byte +258: `animated`, but the air's angular-only drive leaves it as it is (S2 82980420)
 };
 // 82C0D330 data part: identity rows (.rdata 82139A10/20/30) through 82C00940
 // (child) and 82C00AF0 (parent), translations zero, both halves (0,0,0,2).

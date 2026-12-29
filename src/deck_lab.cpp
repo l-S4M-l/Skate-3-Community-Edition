@@ -122,8 +122,16 @@ void DeckLab::attach_skater(SkaterAssembly skater){
 }
 #endif
 void DeckLab::reset(Vec3 position,Vec3 velocity,Vec3 angular){
+    for(std::size_t i=0;i<body_count_;++i)inertias_[i]=i==deck_index_?profile_.inertia:board_->parts[i].inertia;
+    reset_board(position,velocity,angular);
+#if defined(SKATE3_HAS_SKATER_DRIVES)
+    if(skater_){PoseWords pose{one,0,0,0,0,one,0,0,0,0,one,0,u(position.x),u(position.y),u(position.z),0};skater_->reset(pose,profile_.simulation);}
+#endif
+    ticks_=contacts_=0;last_contacts_.clear();last_solve_={};
+}
+void DeckLab::reset_board(Vec3 position,Vec3 velocity,Vec3 angular){
     for(auto& body:bodies_)body.fill(0);
-    for(std::size_t i=0;i<body_count_;++i){auto& body=bodies_[i];inertias_[i]=i==deck_index_?profile_.inertia:board_->parts[i].inertia;
+    for(std::size_t i=0;i<body_count_;++i){auto& body=bodies_[i];
         const auto pose=board_?board_->parts[i].pose:BoardPose{V{one,0,0,0},V{0,one,0,0},V{0,0,one,0},V{}};
         store(body,0,board_?board_->parts[i].orientation:V{0,0,0,one});
         const Ops op{reference_feature_candidate()};store(body,4,op.vadd(vec(position),pose[3]));body[7]=static_cast<std::uint32_t>(i);
@@ -135,11 +143,7 @@ void DeckLab::reset(Vec3 position,Vec3 velocity,Vec3 angular){
         auto& h=hook_->body;h.fill(0);h[3]=one;store(h,4,vec(position));h[7]=static_cast<std::uint32_t>(body_count_);
         h[16]=h[21]=h[26]=one;h[35]=static_body_state;
         hook_->drive=create_hook_drive(reference_joint_build_candidate());}
-#if defined(SKATE3_HAS_SKATER_DRIVES)
-    if(skater_){PoseWords pose{one,0,0,0,0,one,0,0,0,0,one,0,u(position.x),u(position.y),u(position.z),0};skater_->reset(pose,profile_.simulation);}
-#endif
-    truck_targets_={0,0};ticks_=contacts_=0;last_contacts_.clear();last_solve_={};
-    force_count_=0; // board reset 82C05F50 clears the force queue
+    truck_targets_={0,0};force_count_=0; // board reset 82C05F50 clears the force queue
 }
 // ==== living world ==== one dynamic capsule body per external capsule: local Z along the segment (the
 // CapsuleVolume axis), the 82AE7228 per-unit-mass moments for its mass as the board's capsule parts (mass_inertia),
@@ -505,10 +509,11 @@ void DeckLab::tick(const CollisionWorld& world){
     solved_.pool_base=pool_base;solved_.pool_bodies.clear();solved_.pool_groups.clear(); // ==== DMO physics ====
     if(pool_size){solved_.pool_bodies=pool_->body_words();solved_.pool_groups=pool_->groups();}
     for(std::size_t i=0;i<body_count_;++i){auto& body=bodies_[i];dynamic_update_candidate(body,reactions[i],profile_.simulation,inertias_[i],reference_body_candidate());
-        for(unsigned j=0;j<44;++j)if(j!=7&&j!=19&&j!=23&&j!=27&&j!=31&&j!=35&&j!=43&&!std::isfinite(f(body[j])))throw std::runtime_error("Nonfinite board body state");}
+        for(unsigned j=0;j<44;++j)if(j!=7&&j!=19&&j!=23&&j!=27&&j!=31&&j!=35&&j!=43&&!broken_allowed_&&!std::isfinite(f(body[j])))throw std::runtime_error("Nonfinite board body state");}
 #if defined(SKATE3_HAS_SKATER_DRIVES)
-    if(skater_)for(unsigned i=0;i<26;++i){auto& part=skater_->state.parts[i];dynamic_update_candidate(part.body,reactions[actor_base+i],profile_.simulation,part.inertia,reference_body_candidate());
-        for(unsigned k=0;k<44;++k)if(k!=7&&k!=19&&k!=23&&k!=27&&k!=31&&k!=35&&k!=43&&!std::isfinite(f(part.body[k])))throw std::runtime_error("Nonfinite shared skater body state");}
+    if(skater_)for(unsigned i=0;i<26;++i){auto& part=skater_->state.parts[i];if(profile_.skate1_solver)part.body[31]=part.inertia[4]; // ==== skate 1 physics ==== 82B381F4: each step takes the weight from the record anew
+        dynamic_update_candidate(part.body,reactions[actor_base+i],profile_.simulation,part.inertia,reference_body_candidate());
+        for(unsigned k=0;k<44;++k)if(k!=7&&k!=19&&k!=23&&k!=27&&k!=31&&k!=35&&k!=43&&!broken_allowed_&&!std::isfinite(f(part.body[k])))throw std::runtime_error("Nonfinite shared skater body state");}
 #endif
     if(pool_size)pool_->integrate(std::span(reactions).subspan(pool_base,pool_size)); // ==== DMO physics ==== DynamicUpdate + FreezeIfNecessary of the pool
 #if defined(SKATE3_HAS_SKATER_DRIVES)
@@ -527,9 +532,10 @@ void DeckLab::set_hook_target(const VectorWords& q,const BoardPose& pose){
 void DeckLab::hook_enable_animation_soft(){if(!hook_)throw std::logic_error("No hook drive on this lab");::skate3::research::hook_enable_animation_soft(hook_->drive,reference_joint_build_candidate());}
 void DeckLab::enter_air(){if(!hook_)throw std::logic_error("No hook drive on this lab");hook_enable_angular_only(hook_->drive,reference_joint_build_candidate());}
 void DeckLab::enter_ground(){if(!hook_)throw std::logic_error("No hook drive on this lab");hook_disable_animation(hook_->drive);}
+void DeckLab::hook_off(){if(!hook_)throw std::logic_error("No hook drive on this lab");hook_->drive.dynamics={0,0,0,2,0,0,0,2};}
 // ==== plants ==== Boneless Enter 82D4C900 (boneless.rs enter): the animated byte, the linear half, then 82C0D5C0.
 void DeckLab::hook_enable_linear_and_angular_soft(const std::array<std::uint32_t,4>& linear){if(!hook_)throw std::logic_error("No hook drive on this lab");
-    hook_->drive.animated=true;std::copy(linear.begin(),linear.end(),hook_->drive.dynamics.begin());hook_enable_angular_soft(hook_->drive,reference_joint_build_candidate());}
+    hook_->drive.animated=hook_->drive.held=true;std::copy(linear.begin(),linear.end(),hook_->drive.dynamics.begin());hook_enable_angular_soft(hook_->drive,reference_joint_build_candidate());}
 GroundJumpInputs DeckLab::jump_inputs(std::size_t mode)const{
     if(!profile_.jump||mode>=5)throw std::invalid_argument("Jump inputs need an S3DECK03 profile and a mode index 0..4");
     GroundJumpInputs in;place_physics_jump(in.settings,profile_.jump->physics_jump);in.mode=profile_.jump->modes[mode];return in;

@@ -70,6 +70,7 @@ struct StockSettings {
     fb::FeedbackSettings feedback;        // skeleton_body_collision_settings.rs
     float maximum_ground_angle_degrees{}; // physics_reckoning MaxAllowedGroundNormalFromUp (BoardGround 82C07D20)
     float air_falling_min_up_y_260{}, air_falling_max_angle_264{}; // KnownAir upside-down check
+    float lost_speed{}; // Skate 1 and 2: his hips faster than this after the engine step, and he is put back (`body_lost`)
 
     static StockSettings load(const anim::StockCollections& d, const BoneInputs& bones) {
         StockSettings s;
@@ -231,6 +232,7 @@ struct StockSettings {
         s.maximum_ground_angle_degrees = d.real("physics_reckoning", "default", "MaxAllowedGroundNormalFromUp");
         s.air_falling_min_up_y_260 = w("Wipeout_AirFallingMinUpY");
         s.air_falling_max_angle_264 = w("Wipeout_AirFallingMaxAngle");
+        s.lost_speed = d.real("physics_skeleton", "default", "MaxVelOfHipsBeforeRespawn"); // 5000 in all three games, against the square of the speed
         return s;
     }
 };
@@ -317,7 +319,7 @@ inline wo::Skeleton read_skeleton(const research::SkaterAssembly& a) {
         const auto& p = a.state.parts[i];
         s.linear_velocity[i] = {rf::bits(p.body[8]), rf::bits(p.body[9]), rf::bits(p.body[10]), 0.f};
         s.force_acceleration[i] = {rf::bits(p.body[36]), rf::bits(p.body[37]), rf::bits(p.body[38]), 0.f};
-        s.inverse_mass[i] = rf::bits(p.inertia[4]);
+        s.inverse_mass[i] = rf::bits(p.body[31]); // 82BE77E4, S2 8299B7DC: the body's own copy
         s.linear_drag[i] = rf::bits(p.inertia[8]);
         s.angular_drag[i] = rf::bits(p.inertia[9]);
         s.pose[i] = frame_of(a.record.pose[i]);
@@ -337,7 +339,6 @@ inline void write_skeleton(research::SkaterAssembly& a, const wo::Skeleton& s) {
             p.body[36 + k] = std::bit_cast<std::uint32_t>(s.force_acceleration[i][k]);
         }
         if (s.cool_down_cleared[i]) p.body[43] = 0u;
-        p.inertia[4] = std::bit_cast<std::uint32_t>(s.inverse_mass[i]);
         p.inertia[8] = std::bit_cast<std::uint32_t>(s.linear_drag[i]);
         p.inertia[9] = std::bit_cast<std::uint32_t>(s.angular_drag[i]);
     }
@@ -464,7 +465,10 @@ inline void apply_ragdoll_properties(Owner& o, research::SkaterAssembly& a) {
             for (std::size_t k = 0; k < 3; ++k) p.inertia[k] = authored.ragdoll_inverse_inertia[k];
             p.inertia[5] = spherical_word(p.inertia);
         }
-        refresh_world_inverse_inertia(p.body, p.inertia);
+        // ==== skate 1 / 2 physics ==== S1 82D9C0F0 and S2 8299AF70 change the record alone, so a fall's first tick is solved with his riding
+        // weights. The step turns the new tensor into place; the body's own weight comes with it only in Skate 1 (DeckLab::tick): in
+        // Skate 2 it is written where a body is set down (82978DF0) and nowhere else, so he falls with his riding weights to the end.
+        if (!o.s.skate2) refresh_world_inverse_inertia(p.body, p.inertia);
     }
     o.is_ragdoll = true;
 }
@@ -537,7 +541,7 @@ inline void restore_normal(Owner& o, research::SkaterAssembly& a) {
             p.inertia[4] = authored.inverse_mass_animated;
             for (std::size_t k = 0; k < 3; ++k) p.inertia[k] = authored.inertia[k];
             p.inertia[5] = spherical_word(p.inertia);
-            refresh_world_inverse_inertia(p.body, p.inertia);
+            if (!o.s.skate2) refresh_world_inverse_inertia(p.body, p.inertia); // S1 82DA5338, S2 8299B4B0: the record alone, as above
             a.material_override[part].reset();
         }
     }
@@ -730,7 +734,7 @@ inline void observe_contacts(Owner& o, const research::SkaterAssembly& actor, co
     const auto contact_body = [&](std::uint32_t id) {
         if (id >= solved.actor_base && id < solved.actor_base + 26) {
             const auto& part = actor.state.parts[id - solved.actor_base];
-            return fb::ContactBody{part.body[35], rf::bits(part.inertia[4]), body_v4(part.body, 8)};
+            return fb::ContactBody{part.body[35], rf::bits(part.body[31]), body_v4(part.body, 8)};
         }
         if (const auto k = external(id)) { const auto& b = solved.external_bodies[*k]; return fb::ContactBody{b[35], rf::bits(b[31]), body_v4(b, 8)}; } // ==== living world ====
         if (const auto k = pool(id)) { const auto& b = solved.pool_bodies[*k]; return fb::ContactBody{b[35], rf::bits(b[31]), body_v4(b, 8)}; } // ==== DMO physics ====
@@ -810,6 +814,20 @@ inline void observe_contacts(Owner& o, const research::SkaterAssembly& actor, co
     o.collision_extra_errors = response.extra; // ==== offboard ====
 }
 
+// ==== skate 1 / 2 physics ==== Straight after the engine step both older games look whether it threw the board or the body apart (S2 8297A020, 8299AC50; S1 826580D0,
+// 8267FA40). Skate 3 does too (82C02138, 82BE6B78), the port of it does not. `before` = the deck's upward speed when the tick began. HOST: infinite counts as no number.
+inline bool board_shot_up(float before, float after) { return after > 25.f && before < 5.f; }
+inline bool not_numbers(const research::BodyWords& b) {
+    for (std::size_t i = 4; i < 28; ++i)
+        if (i % 4 != 3 && !std::isfinite(rf::bits(b[i]))) return true;
+    return false;
+}
+inline bool body_lost(const StockSettings& s, const research::SkaterAssembly& a) {
+    const auto& hips = a.state.parts[23].body;
+    const V v{rf::bits(hips[8]), rf::bits(hips[9]), rf::bits(hips[10]), 0.f};
+    return wo::math::dot(v, v) > s.lost_speed || std::any_of(a.state.parts.begin(), a.state.parts.begin() + 24, [](const auto& p) { return not_numbers(p.body); });
+}
+
 // ============================================================ WipeoutGround 300 (wipeout_states/*.rs)
 inline void set_target_drive(research::SkaterAssembly& a, std::size_t offset, const wo::DriveParams& params) {
     for (std::size_t k = 0; k < 3; ++k) a.drives.target_parameters[0][offset + k] = std::bit_cast<std::uint32_t>(params[k]);
@@ -847,7 +865,7 @@ inline void enter(Owner& o, EnterContext& c) {
     const fb::ContactMaterial board{o.s.board_friction, o.s.board_friction, o.s.board_restitution};
     lab.set_board_material_override(material_words(board));
     lab.set_truck_targets({0u, 0u}); // ground steering targets = 0 (the graph skater's are zeroed by the caller)
-    lab.enter_ground();              // the hook's angular and linear drives disabled
+    lab.hook_off();                  // the hook's angular and linear drives disabled
     if (c.foot_ik) { // the limb ownership flags and target history survive
         for (auto& limb : c.foot_ik->state.limbs) { limb.board_blend = 0.f; limb.external_blend = 0.f; limb.mode = rf::foot_ik::Mode::disabled; }
         c.foot_ik->enable_feet(false);
@@ -863,8 +881,7 @@ inline void enter(Owner& o, EnterContext& c) {
     // bit 30 and the unit vector pedestrian -> skater -> AnimOutPhysIn+0x2900 / +0x28F0 -> ProcessAnimOut 82DB5C50): part 12
     // (PART_SPINE2) is displaced by that direction x physics_wipeout LivingWorldPushForce (0.01). Its producer is the zombie
     // takedown (tools/deck_viewer/living_world_system.hpp zombie_chase).
-    const auto pushed = [&] { if ((p.flags_2468 & 4u) != 0u) sk.apply_part_displacement(12, wo::math::scale(p.living_world_push_1520, o.s.push_force)); };
-    if (!o.s.skate1) pushed();
+    if ((p.flags_2468 & 4u) != 0u) sk.apply_part_displacement(12, wo::math::scale(p.living_world_push_1520, o.s.push_force));
     if (o.requests.reasons[6]) { // a landing too fast into the ground
         const V normal = p.up_544;
         wo::body::remove_normal_velocity(sk, normal);
@@ -877,7 +894,6 @@ inline void enter(Owner& o, EnterContext& c) {
         if (!o.s.skate2) lab.set_deck_angular_velocity({0.f, 0.f, 0.f});
     }
     wo::body::limit_velocity(sk, 20.f);
-    if (o.s.skate1) pushed(); // S1 8268E138: after the limit
     if (o.s.skate2) wo::enter_skate2(o.state);
     o.state.special_surface = !o.s.skate2 && (p.flags_2488 & 0x4000'0000u) != 0u; // ==== surfaces ==== REF Collision3481 (never set with --host-surfaces)
     o.state.surface_height = p.collision_scalar_2924;

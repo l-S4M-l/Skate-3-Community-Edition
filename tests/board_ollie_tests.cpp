@@ -36,6 +36,9 @@ void hook_routines() {
     auto air = h; hook_enable_angular_only(air, ops);
     require(air.dynamics[0] == 0 && air.dynamics[3] == 2 && air.dynamics[4] == soft.dynamics[4] && air.dynamics[7] == 1 && air.animated,
             "82C05658 angular soft, linear (0,0,0,2)");
+    require(soft.held && !air.held, "Skate 2's mark: the hand sets it, the air does not");
+    hook_enable_angular_only(soft, ops); require(soft.held, "nor does the air clear it");
+    hook_disable_animation(soft); require(!soft.held, "the ground does");
     hook_disable_animation(air);
     require(air.dynamics == h.dynamics && !air.animated, "Ground enter disables both halves");
 }

@@ -80,6 +80,10 @@ void assembly(){
     std::array<PoseWords,24> pose;pose.fill(identity());
     update_skater_drives(drives,pose,true,u(.25f),ops);
     require(drives.bones[0].dynamics.mode==3&&drives.bones[5].dynamics.mode==0&&drives.bones[6].dynamics.mode==3,"Partial collision-selection mask preserves native order");
+    {auto twice=drives;twice.settings.partial_strength=2.f;update_skater_drives(twice,pose,true,u(.25f),ops); // Skate 2 on foot
+     require(f(twice.bones[0].dynamics.strengths[0])==2.f*f(drives.bones[0].dynamics.strengths[0])&&twice.bones[5].dynamics.strengths==drives.bones[5].dynamics.strengths,"On foot Skate 2 holds a soft limb twice as hard, the others as before");
+     update_skater_drives(twice,pose,false,u(.25f),ops);auto once=drives;update_skater_drives(once,pose,false,u(.25f),ops);
+     require(twice.bones[0].dynamics.strengths==once.bones[0].dynamics.strengths,"On the board Skate 2 holds a soft limb as Skate 3");}
     drives.settings.enabled=false;update_skater_drives(drives,pose,false,one,ops);require(drives.bones[1].dynamics.strengths[0]==0,"Disabled owner publishes zero base strengths");
     top.parents[1]=1;rejects([&]{build_skater_drives(rig,top,skater,identity(),sim,settings(),ops);},"Cyclic drive hierarchy refused");
 }
