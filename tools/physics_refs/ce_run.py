@@ -9,7 +9,7 @@ BODY, PART = 44, 16
 WORD_NAMES = {4: "position", 8: "velocity", 12: "spin", 16: "right", 20: "up", 24: "forward"}
 
 
-PLAYED = ("skate 3.exe", "skate3_deck_viewer.exe")  # started without --hidden, one of these is the user's game
+PLAYED = ("skate 3.exe", "skate.3.exe", "skate3_deck_viewer.exe")  # started without --hidden, one of these is the user's game ("skate.3.exe": the release as GitHub names it)
 TESTS = ("skate3_pop_lab.exe", "skate3.exe")  # test programs only: the pop runner, and the real game in unattended runs
 # CE_RUN_WHILE_PLAYING=1, only on the user's own word: one run at a time next to their game, on the Intel chip, few compile threads.
 BESIDE = os.environ.get("CE_RUN_WHILE_PLAYING") == "1"
