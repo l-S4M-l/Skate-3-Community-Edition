@@ -167,6 +167,13 @@ SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (202
 - Open, on every set: CE gives the score no movable objects, so a jump over a bin earns nothing (Skate 2 and Skate 3 give points for it).
 - State: committed on `s12-option` with `skate1-2-physics` ced70d74 merged in ; merged into `skate1-2-physics`, not pushed.
 
+ONLINE: ONLY 0.3.9 SERVERS (2026-12-29, branch `online-no-fallback` from CE main 5fc0db2e, worktree `.CLAUDE WORKSPACES\skate3-ce-online-hardening`, the CE
+  main session; user: "close up and open issues")
+- The switch-over code of V.0.5.3 and playtest 951463 is out: no second sign-in as 0.3.8, no 0.3.8 challenge list, no plain chat letters. The official
+  server runs 0.3.9 (the user's own run of 2026-12-28). A 0.3.8 server now refuses the game with the usual message.
+- Nothing changes on a 0.3.9 server. How it worked: research/ONLINE.md "The switch-over build".
+- Checked: skate3_online_probe against local servers: 0.3.9 signs in, 0.3.8 refuses (code 4); full build and all 308 tests. NOT checked: the game itself on a real 0.3.9 server.
+
 QUICK EXPORT: EVERY FRAME RATE, AND A NAME FOR THE VIDEO (2026-12-29, branch `quick-export-names` on CE main 5514beb5, worktree
   `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, session "bug shi"; user: "allow to quick export to rename it, and also allow quick export to be all
   the fps values not just 30 60")
@@ -185,7 +192,7 @@ QUICK EXPORT: EVERY FRAME RATE, AND A NAME FOR THE VIDEO (2026-12-29, branch `qu
   rate, the ride's length and its sound, and no frame repeats another. The 240 fps one is H.265.
 - NOT checked: a real pad and window, 4K, a PC without an H.265 encoder (it says which rates work), a hand-typed name in another alphabet.
 - Main moved on after that (the controller hotkeys, the white on clothes, the launcher's Reel: 5514beb5). Only HANDOFF.md and docs/DEMOS.md in
-  common; the joined code is not built.
+  common; the joined code (0ba0ca5d) is built and passes all 308 tests.
 - State: merged into CE main (user: "Merge it"), not pushed. Community Edition only (skate 3 cpp has no Quick Export).
 
 THE LAUNCHER PLAYS YOUR VIDEOS ITSELF (2026-12-29, branch `reel-videos` on top of CE main 0ba0ca5d, worktree `.CLAUDE WORKSPACES\skate3-ce-reel-videos`, a side session of the
@@ -264,7 +271,7 @@ PLAYTEST 951463 (2026-12-28, CE main b8a11eb8; user: "make sure everything is ma
 - Everything merged after 373976: the entries between this one and PLAYTEST 373976. Notes since V.0.5.3: build-dist\discord-951463.md.
 - Not in it: `skate1-2-physics` with its s12 branches, `linux-support`, `quick-pop-research`. GitHub main had nothing newer.
 - Joins 0.3.9 and 0.3.8 servers, as 373976. The official server took 0.3.9 at once in the user's own run of 2026-12-28, so
-  SKATE3_ONLINE_FALLBACK_RELEASE_VERSION and what names it can go now.
+  the 0.3.8 fallback went out of the code on 2026-12-29 (entry ONLINE: ONLY 0.3.9 SERVERS).
 - build-dist\playtest refreshed in place, signed (build-dist\sce-release-951463.sig). Not zipped, nothing pushed.
 - Checked: full build and ctest 308 of 308 on this code (online session), the exe's hash, the signature on both exes; a hidden run of the playtest's own exe loads University and draws it (not waited for its end). NOT checked: by hand, launcher.exe on a real screen, online with other people.
 
