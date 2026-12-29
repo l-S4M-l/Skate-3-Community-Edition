@@ -124,6 +124,8 @@ struct Settings {
     float dmo_dmo_padding = .15f;                     // DmoDmoCollisionPipeline Params additionalPadding (82764FE8 -> 8277AB70 job +0x24), RECOVERED
     std::array<float, 3> skater_dmo{.5f, .999f, .01f}; // 8277DA38 ConstantData: separation limit, edge-cos bend, convexity epsilon, RECOVERED
     unsigned skater_dmo_rows = 80;                    // SkaterDMOCollisionJob ContactCache rows (8277DBD0: min(job +28, 80)), RECOVERED (I: the job word)
+    bool thins_ground_contacts = true;                // 82763EE0: DmoGround #1 Run r8 = 1 (job +0x2D -> TempContactBuffer +0x328D, 8277C690);
+                                                      // ==== skate 1 / 2 physics ==== Skate 2's job 82655058 has no such mark: it keeps every one
     bool ready = false;
 };
 inline Settings settings;
@@ -233,6 +235,12 @@ inline const sa::AttribCollection* characteristics(const sa::AttribDatabase& db,
     if (o.characteristics_key)
         if (const auto* c = db.find_collection(cls, o.characteristics_key)) return c;
     return db.find_collection("livingworld_dynamicobject_characteristics", "default");
+}
+// ==== skate 1 / 2 physics ==== whose numbers an object has: `older`'s (Skate 2's own records, on its set) when that game knows the object, else
+// Skate 3's. The class, the keys and what is made of them are the same (S2 82B15F78: group by 5.5 kg, material, masses), and Skate 2's groups
+// 14 / 16 touch what 12 / 14 touch here (82644080).
+inline const sa::AttribDatabase* numbers_of(const sa::DropperObject& o, const sa::AttribDatabase* older, const sa::AttribDatabase* stock) {
+    return older && older->find_collection(sa::attrib_hash64("livingworld_dynamicobject_characteristics"), o.characteristics_key) ? older : stock;
 }
 inline float characteristic(const sa::AttribDatabase& db, const sa::AttribCollection& c, std::uint64_t field, float fallback) {
     const auto f = db.resolve_field(c, field);
@@ -832,7 +840,7 @@ inline rs::DeckLab::PoolContacts generate(const skate3::CollisionWorld& world, s
     buffer.capacity = std::numeric_limits<std::uint32_t>::max();
     buffer.distance_squared_threshold = uw(-1.f);
     buffer.allow_flush = 1;
-    buffer.deferred_reduction = 1; // 82763EE0: DmoGround #1 Run r8 = 1 (job +0x2D -> TempContactBuffer +0x328D, 8277C690)
+    buffer.deferred_reduction = settings.thins_ground_contacts ? 1 : 0;
     const rs::ContactSink sink = [&](std::span<const rs::UncompiledContact> records) { for (const auto& c : records) keep(c); };
     // The box entries as moving volumes: padding = VolumeData +112 (82DC4588: kHighFreqOffset 0.05), the part's group and material.
     const auto moving_of = [&](std::size_t i) {

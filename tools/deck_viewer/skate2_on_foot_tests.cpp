@@ -2,9 +2,12 @@
 // ==== skate 1 / 2 physics ==== Skate 2 off the board from the player's own files: its graphs, clips and numbers with the walk that steers
 // them (skate2_offboard_owner.hpp), without the game. Skips without the files.
 // Usage: skate3_skate2_on_foot_tests ASSET_ROOT GAME_DATA_DIR [print]
+#include "../../viewer/examples/dmo_physics.hpp"
 #include "set_graphs.hpp"
 #include "skate2_offboard_owner.hpp"
 #include "skate3/anim/input/controller.hpp"
+#include "skate3/assets/game_data.hpp"
+#include "skate3/deck_lab.hpp"
 #include "skate3/physics_data.hpp"
 
 #include <algorithm>
@@ -463,6 +466,41 @@ void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGra
     }
     check(leaps && s.state == 504 && s.roots.animation_to_world[3][1] < -1.2f && pace() > 2.f, "it leaps, looks for a deck under it and runs on below");
 }
+// An object weighs and grips as in Skate 2 where Skate 2 has it; one that only Skate 3 has keeps Skate 3's numbers.
+void objects_of_the_set(const assets::AttribDatabase& skate2, const assets::AttribDatabase& skate3) {
+    const auto is = [&](const char* name, const assets::AttribDatabase* older, float mass, float rest, float sliding, std::uint32_t group) {
+        assets::DropperObject o;
+        o.characteristics_key = assets::attrib_hash64(name);
+        o.hull.push_back({4u, {{{1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}, {0.f, 0.f, 1.f}, {}}}, {.5f, .5f, .5f}, 0.f, true, false});
+        const auto s = dmo_physics::make_shape(o, dmo_physics::numbers_of(o, older, &skate3));
+        return s && s->mass == mass && dmo_physics::fw(s->material.static_friction) == rest && dmo_physics::fw(s->material.dynamic_friction) == sliding && s->group == group;
+    };
+    check(is("industrialbin", nullptr, 20.f, .6f, .4f, 12u), "a bin on Skate 3's set: 20 kg");
+    check(is("industrialbin", &skate2, 5.f, .8f, .6f, 14u), "the bin on Skate 2's: 5 kg, and one of the light objects");
+    check(is("wedgeramp_medium", &skate2, 200.f, .75f, .7f, 12u), "a ramp on Skate 2's is heavier and slides less");
+    check(is("domino", nullptr, 300.f, .8f, .6f, 12u) && is("domino", &skate2, 300.f, .8f, .6f, 12u), "an object that only Skate 3 has is the same on both");
+}
+// A box standing across two triangles of a floor: Skate 3 keeps four of its contacts, Skate 2 every one.
+void objects_on_the_ground(const std::filesystem::path& board_profile) {
+    dmo_physics::configure(research::read_deck_profile(board_profile), nullptr);
+    CollisionAsset floor;
+    for (const float side : {1.f, -1.f}) {
+        Triangle t;
+        t.points = {Vec3{-2.f * side, 0.f, -2.f * side}, Vec3{-2.f * side, 0.f, 2.f * side}, Vec3{2.f * side, 0.f, -2.f * side}};
+        floor.triangles.push_back(t);
+    }
+    const CollisionWorld world(std::move(floor));
+    assets::DropperObject o;
+    o.hull.push_back({4u, {{{1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}, {0.f, 0.f, 1.f}, {}}}, {.5f, .5f, .5f}, 0.f, true, false});
+    dmo_physics::add(1, "box", {{{1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}, {0.f, 0.f, 1.f}, {0.f, .499f, 0.f}}}, dmo_physics::make_shape(o, nullptr).value());
+    const auto contacts = [&](bool thinned) {
+        dmo_physics::settings.thins_ground_contacts = thinned;
+        return dmo_physics::generate(world, 0u, 1u, nullptr).pool.size();
+    };
+    const auto every = contacts(false), four = contacts(true);
+    check(four == 4 && every > 4, "Skate 2 keeps every ground contact of an object, Skate 3 four of a face");
+    dmo_physics::bodies.clear();
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -479,6 +517,8 @@ int main(int argc, char** argv) {
         viewer::add_set_clips(PhysicsSet::skate2, *source);
         const StockCollections data(numbers.values, PhysicsSet::skate2, numbers.own);
         for (const bool mirrored : {false, true}) on_foot(source, graphs, data, argc > 3, mirrored);
+        objects_of_the_set(*numbers.own, assets::load_attrib_database(db));
+        objects_on_the_ground(root.parent_path() / "board-v4.s3deck");
     } catch (const std::exception& e) {
         std::printf("FAIL %s\n", e.what());
         return 1;

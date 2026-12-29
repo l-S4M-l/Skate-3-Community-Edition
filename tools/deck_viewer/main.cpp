@@ -1848,7 +1848,10 @@ inline std::vector<PlacedSplines> placed_pieces(const skate3::viewer::DebugViewe
 // rows follow the body). HOST: the world copies (off-board / respawn BoardWorld, grind rails, grab splines) and the HOST layout are
 // synced when a body freezes > 5 mm from where they had it; the copies leave out props whose bodies are awake (resting_asset).
 inline const skate3::assets::AttribDatabase* physics_db=nullptr;
+inline std::shared_ptr<const skate3::assets::AttribDatabase> older_db; // ==== skate 1 / 2 physics ==== Skate 2's own records on its set (Skate 1 has no such objects)
 inline std::map<std::string,std::optional<dmo_physics::Shape>> shapes; // catalogue name -> its body (nullopt: no hull boxes)
+inline void take_older(std::shared_ptr<const skate3::assets::AttribDatabase> db){if(db!=older_db)shapes.clear();dmo_physics::settings.thins_ground_contacts=!db;older_db=std::move(db);}
+inline const skate3::assets::AttribDatabase* numbers_of(const skate3::assets::DropperObject& o){return dmo_physics::numbers_of(o,older_db.get(),physics_db);}
 inline std::uint64_t next_body=1;
 inline constexpr std::uint64_t park_body=1ull<<63;                     // a skate.Park object's body key: park_body | serial
 inline std::set<std::uint32_t> park_falling;                           // park object serials that are falling
@@ -1856,7 +1859,7 @@ inline double physics_clock=0.0;
 inline const dmo_physics::Shape* shape(const std::string& name){
     auto it=shapes.find(name);
     if(it==shapes.end()){std::optional<dmo_physics::Shape> s;
-        if(const auto o=objects.find(name);o!=objects.end())s=dmo_physics::make_shape(*o->second,physics_db);
+        if(const auto o=objects.find(name);o!=objects.end())s=dmo_physics::make_shape(*o->second,numbers_of(*o->second));
         if(!s)std::cout<<"DMO_PHYSICS no body for "<<name<<" (no hull boxes): PROVISIONAL straight fall\n";
         it=shapes.emplace(name,std::move(s)).first;}
     return it->second?&*it->second:nullptr;
@@ -5111,10 +5114,12 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
         const auto stock_profiles=std::make_tuple(profile,steer_degrees,skater_profile,camera_profile_path); // Skate 3's
         const auto take_physics_set=[&]{
         auto set_of_load=physics_set_wanted();std::tie(profile,steer_degrees,skater_profile,camera_profile_path)=stock_profiles;skate1_camera_files.reset();
+        std::shared_ptr<const assets::AttribDatabase> older_objects; // Skate 2's movable objects, on its set
         if(set_of_load!=PhysicsSet::skate3)try{ // its board, skater and camera numbers from the player's own copy (GraphSkater::load reads the rest); files named on the command line stay
             if(!retail_cache)throw std::runtime_error(physics_choice::name(set_of_load)+" physics need the game's own Skate 3 files too");
             const auto own=skate3::physics_data::ensure(set_of_load,*located_big_dir,retail_cache_dir,std::cout);
             if(set_of_load==PhysicsSet::skate1)skate1_camera_files=viewer::skate1::CameraFiles::read();
+            if(set_of_load==PhysicsSet::skate2)older_objects=assets::skate2_vault(assets::find_skate2_data().value());
             if(profile_arg=="retail"){
                 const auto twist=[&]{return profile.board?profile.board->truck_twist_angle_degrees:0.f;};const float stock_twist=twist();
                 profile=skate2_deck(read_deck_profile(own.board_profile)); // (Skate 1's deck too: no balls under it, 82661EA8)
@@ -5128,7 +5133,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             std::cout<<"PHYSICS_SET "<<to_text(set_of_load)<<" cannot be used, Skate 3's instead: "<<e.what()<<'\n';
             g_physics_trouble[static_cast<std::size_t>(set_of_load)]=e.what();set_of_load=PhysicsSet::skate3;
         }
-        physics_set=set_of_load;records_kept=physics_set==PhysicsSet::skate3;
+        physics_set=set_of_load;records_kept=physics_set==PhysicsSet::skate3;dropper_live::take_older(std::move(older_objects));
         ride_set=viewer::host::PauseMenuHost::cas_session().physics_set=static_cast<int>(physics_set);
         std::cout<<"PHYSICS_SET "<<to_text(physics_set)<<(physics_set==physics_own?std::string():" (the player's choice is "+std::string(to_text(physics_own))+")")
             <<(physics_choice::in_this_build(physics_set)?"":" (test switch: not offered to players yet)")<<'\n';
@@ -16327,9 +16332,9 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             pushing->update_hold_point(effective[3][1]);
             pushing_skeleton_input=PushingSkeletonInput{pushing->world_position_delta,pushing->hold_point,pushing->align_angle};
             if(pool&&skate2){ // ==== skate 1 / 2 physics ====
-                const auto* own=dropper_live::physics_db?dmo_physics::characteristics(*dropper_live::physics_db,*it->second):nullptr;
+                const auto* numbers=dropper_live::numbers_of(*it->second);const auto* own=numbers?dmo_physics::characteristics(*numbers,*it->second):nullptr;
                 dmo_physics::push_at(push_live.pool,{force.force[0],force.force[1],force.force[2]},{force.position[0],force.position[1],force.position[2]},
-                                     {force.torque[0],force.torque[1],force.torque[2]},own?dmo_physics::characteristic(*dropper_live::physics_db,*own,0x116FCEB308561152ull,0.f):0.f);
+                                     {force.torque[0],force.torque[1],force.torque[2]},own?dmo_physics::characteristic(*numbers,*own,0x116FCEB308561152ull,0.f):0.f);
             }else if(pool)dmo_physics::push(push_live.pool,{force.force[0],force.force[1],force.force[2]},{force.torque[0],force.torque[1],force.torque[2]}); // the prop follows its body (physics_tick)
             else{ // PROVISIONAL stand-in
                 push_live.body.apply(force,1.f/60.f);
