@@ -954,7 +954,8 @@ const std::array<MenuDef, CasSession::FeState::menu_count> kMenus{{
     {"WearStyles", "ID_CAC_WEAR_STYLES_TITLE", 3, 1, 2, 2, {98, 99}},
     {"Filters", "ID_CAC_FILTERS_TITLE", 0, 1, 1, 2, {}},
     {"BrandFilters", "ID_CAC_BRAND_FILTERS_TITLE", 0, 1, 1, 2, {}},
-    {"ShirtGraphicLocation", "ID_CAC_SHIRT_GRAPHIC_LOCATION", 0, 1, 1, 0, {111, 112, 113, 114}},
+    // retail B type 0: A in the adjust screen left for Merchandise. ==== several graphics ==== (HOST) B Back: A goes back to the list, so this is the way out
+    {"ShirtGraphicLocation", "ID_CAC_SHIRT_GRAPHIC_LOCATION", 0, 1, 1, 2, {111, 112, 113, 114}},
     {"ShirtGraphicAdjust", "ID_CAC_GRAPHIC_ADJUST", 4, 1, 2, 3, {}},
     {"BoardGraphicAdjust", "ID_CAC_GRAPHIC_ADJUST", 4, 1, 2, 3, {}},
     {"HatGraphicAdjust", "ID_CAC_GRAPHIC_ADJUST", 4, 1, 2, 3, {}},
@@ -3312,7 +3313,7 @@ void CreateSkaterScreen::pop() {
     if (from != m_shirt_adjust && from != m_board_adjust && from != m_hat_adjust && from != m_tattoo_upper_adjust && from != m_tattoo_lower_adjust &&
         from != m_ink_adjust && from != m_brand_graphics && from != m_team_graphics && from != m_custom_logos && from != m_tattoo_thumbs && from != m_grip_adjust)
         s_.body_key = kStanding;
-    if (from == m_wear_styles && top() == m_part_thumbs) // the list's own camera and body are given back (the ring list raises the hand)
+    if ((from == m_wear_styles && top() == m_part_thumbs) || from == m_shirt_location) // the list's own camera and body are given back (the ring list raises the hand)
         for (const auto& option : kOptions)
             if (option.filter == part_filter_ && option.sub == m_part_thumbs) { s_.camera_key = option.camera_key; s_.body_key = option.body_key; }
     set_screen_state(top());

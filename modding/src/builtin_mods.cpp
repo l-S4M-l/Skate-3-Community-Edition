@@ -479,7 +479,10 @@ class GraphicsOverhaul final : public Mod {
         double lamp_hue = -1, lamp_saturation = 1, lamp_value = 1; // the lamps' picked colour (hold A on Lamp Temperature); hue < 0 = the Kelvin
         bool lamp_editor = false;    // not saved: off at every start
         std::string fog = "light";   // "off", "light", "medium" or "heavy"
-        double bloom = 5;            // the halo around lit lamps at night: 0 (off) .. 10, 5 = the default
+        double bloom = 5;            // Light Halos: the halo around lit lamps at night: 0 (off) .. 10, 5 = the default
+        // ==== picture bloom ==== Bloom (HostLighting::picture_bloom): off by default; strength 1..10, 5 = the default
+        bool picture_bloom = false;
+        double picture_bloom_strength = 5;
         // Fog's look (render/host_sky.hpp HostLighting::FogLook; user 2026-12-11: "make more fog settings for like darker fog"): density and
         // brightness in percent of the fog's own, its start in metres, a tint (host_fog_tints, 0 = the fog's own colour). Fog Style sets
         // them all (kFogStyles); each can be changed after (the style reads Custom). Default = the fog exactly as before.
@@ -493,6 +496,9 @@ class GraphicsOverhaul final : public Mod {
         // God Rays (HostLighting::god_rays): the same scale
         bool god_rays = false;
         double god_ray_strength = 5;
+        // ==== ray tracing ==== (HostLighting::Rays; research/RAY_TRACING.md): off by default, not in presets
+        bool ray_shadows = false, ray_lamps = false, ray_occlusion = false, ray_reflections = false, ray_glow = false, ray_path = false;
+        int ray_quality = 1; // 0 low, 1 medium, 2 high
         bool dof = false, dof_near = false;
         int dof_focus = 0;
         double dof_distance = 10, dof_strength = 4, dof_range = 4;
@@ -670,6 +676,7 @@ class GraphicsOverhaul final : public Mod {
         file.set("fog_tint", static_cast<double>(cfg_.fog_tint));
         file.set("sun_rays", cfg_.sun_rays); file.set("sun_ray_strength", cfg_.sun_ray_strength); // (optional too)
         file.set("god_rays", cfg_.god_rays); file.set("god_ray_strength", cfg_.god_ray_strength); // (optional too)
+        file.set("picture_bloom", cfg_.picture_bloom); file.set("picture_bloom_strength", cfg_.picture_bloom_strength); // (optional too)
         file.set("subsurface_skin", cfg_.skin);
         file.set("neon_indicators", cfg_.neon);
         file.set("scene_refinements", cfg_.scene_refinements);
@@ -710,6 +717,8 @@ class GraphicsOverhaul final : public Mod {
         cfg_.sun_ray_strength = std::clamp(number("sun_ray_strength", 5), 1.0, 10.0);
         cfg_.god_rays = file.flag("god_rays", false);
         cfg_.god_ray_strength = std::clamp(number("god_ray_strength", 5), 1.0, 10.0);
+        cfg_.picture_bloom = file.flag("picture_bloom", cfg_.picture_bloom); // ==== picture bloom ==== a preset that says nothing of it leaves it as the player has it
+        cfg_.picture_bloom_strength = std::clamp(number("picture_bloom_strength", cfg_.picture_bloom_strength), 1.0, 10.0);
         cfg_.skin = file.flag("subsurface_skin", true);
         cfg_.neon = file.flag("neon_indicators", true);
         cfg_.scene_refinements = file.flag("scene_refinements", true);
@@ -730,6 +739,7 @@ class GraphicsOverhaul final : public Mod {
         storage.set("dof", cfg_.dof); storage.set("dof_focus", static_cast<double>(cfg_.dof_focus)); // not in presets either
         storage.set("dof_distance", cfg_.dof_distance); storage.set("dof_strength", cfg_.dof_strength);
         storage.set("dof_range", cfg_.dof_range); storage.set("dof_near", cfg_.dof_near);
+        storage.set("ray_shadows", cfg_.ray_shadows); storage.set("ray_lamp_shadows", cfg_.ray_lamps); storage.set("ray_occlusion", cfg_.ray_occlusion); storage.set("ray_reflections", cfg_.ray_reflections); storage.set("ray_emissive", cfg_.ray_glow); storage.set("path_tracing", cfg_.ray_path); storage.set("ray_quality", static_cast<double>(cfg_.ray_quality)); // nor these
         storage.save();
     }
 
@@ -763,7 +773,58 @@ class GraphicsOverhaul final : public Mod {
             load_preset_row.activate = [this] { load_preset(); };
             page.rows.push_back(std::move(load_preset_row));
         }
+        page.rows.push_back(ray_tracing_row());
         return page;
+    }
+
+    // ==== ray tracing ==== (user 2026-12-29: "re work all the current presets in order to make them look good with rtx on and off but make it a toggle in
+    // the presets ray tracing on or off") Traced paths light a scene themselves, so a preset's own tuning is not theirs: its lines that begin with rt_ take
+    // the place of the ordinary ones while Path Tracing is on. The toggle switches all of ray tracing, and a preset that is shown goes on in its other look.
+    bool traced() const { return cfg_.ray_path && render::host_ray_tracing_missing().empty(); }
+    static Storage laid(Storage preset, bool traced) {
+        const auto lines = preset.values;
+        for (const auto& [key, value] : lines)
+            if (key.rfind("rt_", 0) == 0) {
+                preset.values.erase(key);
+                if (traced && key != "rt_sky") preset.values[key.substr(3)] = value; // (open_preset brings in one sky)
+            }
+        return preset;
+    }
+    // The settings as they would be with the paths traced (`to`) or not, where they are what the last loaded preset made them with `from`: a value the
+    // player has changed since stays the player's.
+    Storage other_look(bool from, bool to) {
+        Storage now;
+        write_appearance(now);
+        const auto base = std::find_if(presets_.begin(), presets_.end(), [&](const SavedPreset& p) { return p.name == storage.text("preset", ""); });
+        if (from == to || base == presets_.end()) return now;
+        Storage preset;
+        preset.file = base->file;
+        preset.load();
+        const auto own = cfg_;
+        const auto look = [&](bool with) {
+            Storage its;
+            read_appearance(laid(preset, with));
+            write_appearance(its);
+            cfg_ = own;
+            return its.values;
+        };
+        const auto was = look(from), wanted = look(to);
+        for (auto& [key, value] : now.values)
+            if (const auto old = was.find(key), next = wanted.find(key); old != was.end() && next != wanted.end() && value == old->second) value = next->second;
+        return now;
+    }
+    void set_rays(const std::function<void()>& change) {
+        const bool before = traced();
+        change();
+        read_appearance(other_look(before, traced()));
+        save();
+        apply();
+    }
+    assets::HostSettingRow ray_tracing_row() {
+        auto row = toggle_row("Ray Tracing", [this] { return cfg_.ray_shadows || cfg_.ray_lamps || cfg_.ray_occlusion || cfg_.ray_reflections || cfg_.ray_glow || cfg_.ray_path; },
+                              [this](bool on) { set_rays([&] { cfg_.ray_shadows = cfg_.ray_lamps = cfg_.ray_occlusion = cfg_.ray_reflections = cfg_.ray_glow = cfg_.ray_path = on; }); });
+        row.enabled = [] { return render::host_ray_tracing_missing().empty(); };
+        return row;
     }
 
     void read_presets(const fs::path& select = {}) {
@@ -820,11 +881,16 @@ class GraphicsOverhaul final : public Mod {
         try {
             Storage preset;
             preset.file = path;
-            write_appearance(preset);
+            // both looks, whichever is shown
+            preset.values = other_look(traced(), false).values;
+            for (const auto& [item, value] : other_look(traced(), true).values)
+                if (preset.values[item] != value) preset.values["rt_" + item] = value;
             preset.set("format", 1.0);
             preset.set("name", name);
             preset.save_atomic();
             read_presets(path);
+            storage.set("preset", name);
+            storage.save();
             preset_status_ = "Saved";
             refresh_preset_menu();
         } catch (const std::exception& e) {
@@ -841,7 +907,7 @@ class GraphicsOverhaul final : public Mod {
         write_appearance(expected);
         if (preset.number("format", 0.0) != 1.0 ||
             !std::all_of(expected.values.begin(), expected.values.end(), [&](const auto& entry) {
-                return entry.first == "water_shader" || entry.first.rfind("fog_", 0) == 0 || entry.first.rfind("sun_ray", 0) == 0 || entry.first.rfind("god_ray", 0) == 0 || preset.find(entry.first, entry.second.front()) != nullptr ||
+                return entry.first == "water_shader" || entry.first.rfind("fog_", 0) == 0 || entry.first.rfind("sun_ray", 0) == 0 || entry.first.rfind("god_ray", 0) == 0 || entry.first.rfind("picture_bloom", 0) == 0 || preset.find(entry.first, entry.second.front()) != nullptr ||
                        (entry.first == "reflections" && preset.find("live_reflections", 'b') != nullptr); // a preset from before the three sources (read_appearance maps it)
             })) {
             return "Invalid preset";
@@ -878,10 +944,12 @@ public:
         preset.file = found->file;
         fs::path sky;
         if (auto why = open_preset(preset, sky); !why.empty()) return why;
-        read_appearance(preset);
+        cfg_.picture_bloom = g.picture_bloom > 0.f; // ==== picture bloom ==== a preset that says nothing of it leaves it
+        if (cfg_.picture_bloom) cfg_.picture_bloom_strength = g.picture_bloom * 5.0;
+        read_appearance(laid(preset, g.rays.path && render::host_ray_tracing_missing().empty()));
         if (!sky.empty()) cfg_.sky = to_utf8(sky);
         auto look = looks(g);
-        look.surface_detail = g.surface_detail; look.ambient_occlusion = g.ambient_occlusion; look.dof = g.dof; look.debug_camera = g.debug_camera;
+        look.surface_detail = g.surface_detail; look.ambient_occlusion = g.ambient_occlusion; look.dof = g.dof; look.rays = g.rays; look.debug_camera = g.debug_camera;
         g = std::move(look);
         return {};
     }
@@ -898,10 +966,11 @@ private:
             return;
         }
         const auto previous = cfg_;
-        read_appearance(preset);
+        read_appearance(laid(preset, traced()));
         if (!sky.empty()) cfg_.sky = to_utf8(sky);
         auto updated = storage;
         write_appearance(updated);
+        updated.set("preset", presets_[selected_preset_].name); // (whose other look Ray Tracing goes to)
         try {
             updated.save_atomic();
         } catch (const std::exception& e) {
@@ -943,6 +1012,7 @@ private:
         g.water_whitecaps = cfg_.water_whitecaps;
         g.water_crest_light = cfg_.water_crest;
         g.light_bloom = static_cast<float>(std::clamp(cfg_.bloom / 5.0, 0.0, 2.0));
+        g.picture_bloom = cfg_.picture_bloom ? static_cast<float>(cfg_.picture_bloom_strength / 5.0) : 0.f; // ==== picture bloom ====
         g.fog = index_of(kFogModes, cfg_.fog, g.fog);
         g.fog_look.density = static_cast<float>(cfg_.fog_density / 100.0);
         g.fog_look.start = static_cast<float>(cfg_.fog_start);
@@ -950,6 +1020,7 @@ private:
         g.fog_look.tint = cfg_.fog_tint;
         g.sun_rays = cfg_.sun_rays ? static_cast<float>(cfg_.sun_ray_strength / 5.0) : 0.f;
         g.god_rays = cfg_.god_rays ? static_cast<float>(cfg_.god_ray_strength / 5.0) : 0.f;
+        g.rays = {cfg_.ray_shadows, cfg_.ray_lamps, cfg_.ray_occlusion, cfg_.ray_reflections, cfg_.ray_glow, cfg_.ray_path, cfg_.ray_quality};
         g.dof.on = cfg_.dof;
         g.dof.focus = cfg_.dof_focus;
         g.dof.distance = static_cast<float>(cfg_.dof_distance);
@@ -2045,7 +2116,15 @@ public:
         cfg_.dof_strength = std::clamp(storage.number("dof_strength", 4), 1.0, 10.0);
         cfg_.dof_range = std::clamp(storage.number("dof_range", 4), 0.0, 50.0);
         cfg_.dof_near = storage.flag("dof_near", false);
+        cfg_.ray_shadows = storage.flag("ray_shadows", false);
+        cfg_.ray_lamps = storage.flag("ray_lamp_shadows", false);
+        cfg_.ray_occlusion = storage.flag("ray_occlusion", false);
+        cfg_.ray_reflections = storage.flag("ray_reflections", false);
+        cfg_.ray_glow = storage.flag("ray_emissive", false);
+        cfg_.ray_path = storage.flag("path_tracing", false);
+        cfg_.ray_quality = static_cast<int>(std::clamp(storage.number("ray_quality", 1), 0.0, 2.0));
         read_presets();
+        if (cfg_.ray_path && !traced()) read_appearance(other_look(true, false)); // (a profile from a card with ray tracing)
         render::set_automatic_sign_glow_enabled(true);
         apply();
 
@@ -2058,10 +2137,12 @@ public:
             submenu_row("Presets", "presets"),
             submenu_row("Sun & Shadows", "lighting"),
             submenu_row("Light Rays", "rays"),
+            submenu_row("Ray Tracing", "ray_tracing"),
             submenu_row("Street Lamps", "lamps"),
             submenu_row("Sky", "sky"),
             submenu_row("Fog", "fog"),
             submenu_row("Water", "water"),
+            submenu_row("Bloom", "bloom"), // ==== picture bloom ====
             submenu_row("Depth of Field", "dof"),
             submenu_row("Enhancements", "enhancements"),
             submenu_row("Editing Tools", "tools"),
@@ -2075,7 +2156,7 @@ public:
             mode_row("Street Lamps", &Settings::lamps, kLampModes, {"Auto", "On", "Off"}),
             slider_row("Lamp Brightness", 0, 10, 1, [this] { return cfg_.lamp_level; }, [this](double n) { cfg_.lamp_level = n; save(); apply(); }),
             lamp_temperature_row(),
-            slider_row("Light Bloom", 0, 10, 1, [this] { return cfg_.bloom; }, [this](double n) { cfg_.bloom = n; save(); apply(); }),
+            slider_row("Light Halos", 0, 10, 1, [this] { return cfg_.bloom; }, [this](double n) { cfg_.bloom = n; save(); apply(); }),
         }));
         screens.push_back(screen("sky", "Sky", {
             selector_row("Sky", // "Retail" then each installed sky
@@ -2110,6 +2191,42 @@ public:
             toggle("God Rays", &Settings::god_rays),
             slider_row("God Ray Strength", 1, 10, 1, [this] { return cfg_.god_ray_strength; }, [this](double n) { cfg_.god_ray_strength = n; save(); apply(); }),
         }));
+        // ==== ray tracing ==== (user 2026-12-29: "i want you to work on ray tracing in the graphics overhaul"): grey, with the reason under
+        // them, where the card or the driver has none
+        {
+            const auto ray_row = [this](const char* title, bool Settings::*field) {
+                auto row = toggle(title, field);
+                row.enabled = [] { return render::host_ray_tracing_missing().empty(); };
+                return row;
+            };
+            auto quality = selector_row("Ray Quality", [] { return std::vector<std::string>{"Low", "Medium", "High"}; }, [this] { return cfg_.ray_quality + 1; },
+                                        [this](int i) { cfg_.ray_quality = std::clamp(i - 1, 0, 2); save(); apply(); });
+            quality.enabled = [] { return render::host_ray_tracing_missing().empty(); };
+            auto path = toggle_row("Path Tracing", [this] { return cfg_.ray_path; }, [this](bool on) { set_rays([&] { cfg_.ray_path = on; }); });
+            path.enabled = quality.enabled;
+            assets::HostSettingRow note;
+            note.label = true;
+            note.title = "Lowers the frame rate";
+            note.title_now = [this] {
+                const auto why = render::host_ray_tracing_missing();
+                return !why.empty() ? why : std::string(cfg_.ray_path && !cfg_.lighting ? "Path Tracing needs Dynamic Lighting" : (cfg_.ray_shadows || cfg_.ray_lamps) && !cfg_.shadows ? "Shadows need Dynamic Shadows" : "Lowers the frame rate");
+            };
+            // (one row must stay for the cursor: the game's list looks for the next enabled row without end when none is)
+            auto sun = ray_row("Sun Shadows", &Settings::ray_shadows);
+            sun.enabled = {};
+            sun.text = [shown = sun.text] { return render::host_ray_tracing_missing().empty() ? shown() : std::string("Not Available"); };
+            sun.change = [step = sun.change](int direction) { if (render::host_ray_tracing_missing().empty()) step(direction); };
+            screens.push_back(screen("ray_tracing", "Ray Tracing", {
+                sun,
+                ray_row("Lamp Shadows", &Settings::ray_lamps),
+                ray_row("Ambient Occlusion", &Settings::ray_occlusion),
+                ray_row("Reflections", &Settings::ray_reflections),
+                ray_row("Emissive Lights", &Settings::ray_glow), // (signs, neon, Christmas lights, the arrows)
+                path, // (all but the reflections, and the light from surface to surface; map.frag reads it with Dynamic Lighting)
+                quality,
+                note,
+            }));
+        }
         // Depth of Field (user 2026-12-11: "could u add dof settings"): off by default. Focus Skater follows the player (the replay camera
         // too); Focus Distance is used with Focus Distance chosen.
         screens.push_back(screen("dof", "Depth of Field", {
@@ -2128,6 +2245,12 @@ public:
                                   return best + 1; },
                          [this](int i) { cfg_.dof_range = kDofRanges[std::clamp(i - 1, 0, static_cast<int>(std::size(kDofRanges)) - 1)]; save(); apply(); }),
             toggle("Blur In Front", &Settings::dof_near),
+        }));
+        // ==== picture bloom ==== (user 2026-12-29: "also pls add a bloom effect to the graphics overhaul"): off by default. The lamps' own halos
+        // (Street Lamps) were called Light Bloom until then: Light Halos, so the two are not taken for each other.
+        screens.push_back(screen("bloom", "Bloom", {
+            toggle("Bloom", &Settings::picture_bloom),
+            slider_row("Bloom Strength", 1, 10, 1, [this] { return cfg_.picture_bloom_strength; }, [this](double n) { cfg_.picture_bloom_strength = n; save(); apply(); }),
         }));
         // Water (the sea's shader, research/WATER.md 7c): it draws with Reflections on Live (the same row as in Enhancements).
         // Water Shader off (Water Quality Off): the game's own water, whatever the rest of the page and Live Reflections say.
@@ -2180,8 +2303,9 @@ public:
         g.live_reflections = retail.live_reflections; g.subsurface_skin = retail.subsurface_skin; g.neon_indicators = retail.neon_indicators;
         g.baked_reflections = retail.baked_reflections;
         g.surface_detail = retail.surface_detail; g.ambient_occlusion = retail.ambient_occlusion;
-        g.fog = retail.fog; g.light_bloom = retail.light_bloom; g.fog_look = retail.fog_look; g.dof = retail.dof; g.sun_rays = retail.sun_rays; g.god_rays = retail.god_rays;
+        g.fog = retail.fog; g.light_bloom = retail.light_bloom; g.fog_look = retail.fog_look; g.dof = retail.dof; g.sun_rays = retail.sun_rays; g.god_rays = retail.god_rays; g.rays = retail.rays;
         g.weather_off = true; // ==== weather ==== the Weather mod draws nothing without the overhaul (none left drying or melting either)
+        g.picture_bloom = retail.picture_bloom; // ==== picture bloom ====
         g.scene_refinements = retail.scene_refinements; g.foliage_season = retail.foliage_season;
         g.debug_camera = false;
         assets::set_host_graphics(g);
@@ -2317,6 +2441,10 @@ public:
                                   [this](bool on) { storage.load(); storage.set("countdown", on); storage.save(); }));
         rows.push_back(toggle_row("Press A to Start", [this] { storage.load(); return storage.flag("press_a", true); },
                                   [this](bool on) { storage.load(); storage.set("press_a", on); storage.save(); }));
+        // the spot's online play area in Party Play too: static near its edge, sent back outside (online_boundary_files.hpp). HOST; user
+        // 2026-12-28: "add it to party play". Read as a game starts
+        rows.push_back(toggle_row("Play Area Edge", [this] { storage.load(); return storage.flag("edge", true); },
+                                  [this](bool on) { storage.load(); storage.set("edge", on); storage.save(); }));
         // a Spot Battle's own scoring boxes drawn in the world, Party Play and online rounds (scoring_boxes.hpp; display only, at once).
         // User 2026-12-07; online too 2026-12-10
         rows.push_back(toggle_row("Scoring Boxes", [this] { storage.load(); return storage.flag("show_boxes", false); },
@@ -3820,7 +3948,7 @@ const std::vector<Entry>& entries() {
         add("graphics-overhaul", "graphics_overhaul", "Graphics Overhaul", "1.13.0",
             "Dynamic lighting and shadows, custom HDRI skies (drop an .hdr or .exr on the game), street lamps that light up at night, live "
             "reflections, a sea shader for the harbours, skin that scatters light, challenge arrows as glowing neon tubes, a street lamp "
-            "and spotlight editor, and fog and light bloom. Game Settings > Mods > Graphics Overhaul. The Weather mod needs it on.",
+            "and spotlight editor, fog, and bloom. Game Settings > Mods > Graphics Overhaul. The Weather mod needs it on.",
             make_mod<GraphicsOverhaul>);
         add("hud-colours", "hud_colours", "HUD Colours", "1.0.0",
             "Recolour the HUD and every menu: text colour, glow colour (a preset, or A to type a hex code) and glow strength (Game Settings > Mods > HUD Colours).", make_mod<HudColours>);

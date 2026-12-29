@@ -190,7 +190,8 @@ material there (the skatepark-based `highlight` / 0x14D5E4F4 programs read the c
 90 m (livingworld_models/dynamicobjects) in two passes after the world. Not ported: `environmentparkwater`, TU3's black-tint /
 terrain_no_tint_models palette substitution (index source not decoded) (the
 `*_skatepark` techniques of world materials: ported in round 13, below). A world with no projected lightmap
-(University) keeps park pieces on the diagnostic path.
+(University) draws park pieces (the city layer's) on the same programs since 2026-12-28, HOST: a white projected lightmap and, through the
+exposure, the light a lightmap would hold there (bank word 26 = 3, map.frag `city_piece`; research/CITY_PARK_EDITOR.md).
 
 Also fixed: a merged park object made `load_world_frames` reject the district's
 .s3frames sidecar (vertex count / fingerprint), which disabled every native world

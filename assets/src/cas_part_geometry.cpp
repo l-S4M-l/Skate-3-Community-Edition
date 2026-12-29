@@ -401,7 +401,11 @@ CasPartGeometry read_cas_part_geometry(std::span<const std::uint8_t> rx2, std::s
         for (std::uint32_t i = 0; i < count; ++i) {
             auto& v = out.model.vertices[i];
             const auto& b = binormals.v[i];
-            const auto& uv2 = uvs2.width ? uvs2.v[i] : uvs.v[i]; // single-UV parts reuse UV0 (secondary_uvs)
+            // single-UV parts reuse UV0 (secondary_uvs). ==== Skate 1 / 2 pros ==== So does Skate 1's hair: its second pair is not a place on a
+            // map but how much of its two tints a point takes (hair2uv.vsh UV2 -> hairspec.psh In.UV.z), and Skate 3's hair programs read
+            // the cut-out there (docs/rendering/HAIR_UVS.md): the cut came out see-through
+            const auto& uv2 = uvs2.width && !(skate1 && slot == "Hair") ? uvs2.v[i] : uvs.v[i];
+            if (uvs2.width && skate1 && slot == "Hair") out.hair_blend.push_back(static_cast<float>(uvs2.v[i][0]));
             const float bz = static_cast<float>(b[2]);
             for (unsigned k = 0; k < 3; ++k) {
                 v.position[k] = static_cast<float>(positions.v[i][k]);

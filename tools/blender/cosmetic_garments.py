@@ -630,7 +630,7 @@ MODEL in the collection "Garment": one mesh object named exactly "{name}" (delet
    tight fit); the game moves it with the bones, nothing simulates it.
  - UV unwrap it; the colour image is textures/{name}.png (paint it, or replace it at the same name). Light, white-ish colours
    take Edit Skater's colour rows best (the colour multiplies the image).
- - Give the cloth some thickness or an inside (a second, flipped layer): the game draws one side of each face.
+ - A single sheet will do: the game draws clothes from both sides. Thickness only where an edge should look thick.
  - Don't weight paint, don't parent it: `finish` weights it to Skate3Rig and exports it.
 {rules}
 The collection "Body (reference)" is the female body from your game (locked: click the arrow in the outliner to edit); "Replaces"
@@ -839,7 +839,7 @@ def adopt(src, template, out, tris=2400, top=1.022, clearance=0.009):
     """`template` (a skirt file `setup` wrote) with its garment replaced by the downloaded `src` (.glb): its meshes joined, in metres
     (a millimetre / centimetre export recognised by its size), seams welded, faces turned out, reduced to about `tris` triangles,
     its waistband fitted round the body's hips with the top at game height `top`, kept 9 mm off the body and thighs, an inside
-    layer (a Solidify modifier: the game draws one side of a face), its UVs (the pattern pieces) scaled into the image, and a
+    layer (a Solidify modifier: 1.5 mm of thickness at the hem), its UVs (the pattern pieces) scaled into the image, and a
     light tartan drawn for them. Written to `out` (the template is not changed)."""
     import numpy as np
     from mathutils.bvhtree import BVHTree
@@ -984,7 +984,7 @@ def adopt(src, template, out, tris=2400, top=1.022, clearance=0.009):
     bm.free()
     for p in me.polygons:
         p.use_smooth = True
-    # the inside: the game draws one side of each face (Solidify, applied by `finish`)
+    # the inside, 1.5 mm in: a hem with some thickness (Solidify, applied by `finish`)
     sol = obj.modifiers.new("inside", "SOLIDIFY")
     sol.thickness = 0.0015
     sol.offset = -1.0
@@ -1040,7 +1040,7 @@ MODEL in the collection "Garment": the mesh object "{name}" (it starts as {start
  - KEEP ITS UVs: don't unwrap it again or move its UVs; every print is laid out on them (textures/{base}.png shows one).
    Faces you add (a hem turned in, a wider neckline) need UVs on the print too: copy them from the faces beside them.
  - Cut, move, stretch and reshape as you like; delete what goes (a cropped hem, a bare shoulder).
- - Metres, the skater as she stands in the game (front = Blender -Y). The game draws one side of each face: keep the inside layer.
+ - Metres, the skater as she stands in the game (front = Blender -Y). Keep the inside layer: it gives the hem its thickness.
  - Don't weight paint, don't parent it: the game moves each point with the nearest point of {base}.
 {rules}
 The collection "Body (reference)" is the female body from your game (locked); "Replaces ({base})" is the item as a wireframe.

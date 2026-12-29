@@ -112,7 +112,7 @@ assets::SkateTexture colour_lut_from_tiled_cube(std::span<const std::uint8_t> by
 static void log_left(const assets::SkateMap& map,std::size_t i,std::string_view game,std::string_view effect); // (below)
 static std::uint32_t solid_texture(assets::SkateMap& map,std::string_view name,std::array<std::uint8_t,4> rgba,std::uint32_t faces=1); // (below)
 RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std::filesystem::path& big,std::string_view location,const assets::WorldSky* native_sky,
-                                                const std::filesystem::path& water_tables){
+                                                const std::filesystem::path& water_tables,float city_piece_light){
     // ==== retail direct ==== the frames come with the world stream's RX2 geometry; the converted private\<map>.s3frames sidecar of
     // the old .skate maps is no longer read (research/RETAIL_DIRECT.md).
     if(map.frames_applied)std::cout<<"NATIVE_WORLD_FRAMES from the world stream (RX2 frames read with the geometry)\n";
@@ -238,8 +238,8 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std:
     // material, so a world without park pieces (University) is untouched. The projected lightmap texture follows the bank.
     std::optional<assets::SkateTexture> park_texture;
     std::array<float,4> park_row0{},park_row1{},park_exp_bias{};
-    int park_state=0; // 0 not tried, 1 ready, -1 unavailable (the pieces keep the diagnostic path)
-    std::size_t park_materials=0,park_black=0;
+    int park_state=0; // 0 not tried, 1 ready, -1 unavailable (city_piece below)
+    std::size_t park_materials=0,park_black=0,city_pieces=0;
     std::size_t dmo_default=0,dmo_park_only=0,dmo_unsupported=0; // DMO materials: with the `default` program, `skatepark` only, neither
     std::size_t ocean_materials=0,ocean_reflections=0,ocean_unsupported=0; // the world's water model (ocean / oceanreflection)
     std::size_t world_skatepark=0; // static world materials whose effect has a `skatepark` program (0x82791CC0, round 13)
@@ -300,7 +300,7 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std:
                 std::lock_guard lock(lookup_mutex);lookups[lookup_key]=plm;
                 std::cout<<"NATIVE_PARK projected lightmap lookup "<<std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-lookup_began).count()<<" ms ("<<dlc.size()<<" DLC packs)\n";
             }
-            if(!plm){std::cout<<"NATIVE_PARK "<<map.name<<" has no projected lightmap (not a park world); park pieces keep the diagnostic path"<<(looked_up?" (looked up by an earlier load)":"")<<"\n";return false;}
+            if(!plm){std::cout<<"NATIVE_PARK "<<map.name<<" has no projected lightmap (not a park world); park pieces take the city's light"<<(looked_up?" (looked up by an earlier load)":"")<<"\n";return false;}
             // TU3 loads the asset through every mounted archive (base boot data, then the DLC packs: dlcbig:).
             const auto path="data/content/textures/"+plm->name+".rx2";
             std::vector<std::filesystem::path> archives{big/"miscboot.big"};archives.insert(archives.end(),dlc.begin(),dlc.end());
@@ -308,7 +308,7 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std:
             for(const auto& a:archives){
                 try{const assets::BigArchive b(a);if(const auto* e=b.find(path)){rx2=b.read(*e);from=a;break;}}catch(const std::exception&){}
             }
-            if(rx2.empty()){std::cout<<"NATIVE_PARK "<<path<<" is in no archive; park pieces keep the diagnostic path\n";return false;}
+            if(rx2.empty()){std::cout<<"NATIVE_PARK "<<path<<" is in no archive; park pieces take the city's light\n";return false;}
             auto t=assets::decode_cas_texture(rx2,plm->name+".Texture");
             // Stored like the package's textures (rows flipped): the translated fetch flips V back (s3_world_grad).
             const std::size_t pitch=std::size_t(t.width)*4;
@@ -367,6 +367,10 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std:
             return true;
         }catch(const std::exception& e){std::cout<<"NATIVE_DMO default projected lightmap unavailable (white slot): "<<e.what()<<'\n';return false;}
     };
+    // ==== city layer ==== HOST: a park piece's row in a world without a projected lightmap (TU3 draws the pieces in a skate.Park only). Word 26 = 3:
+    // map.frag gives it the light this world's lightmaps would hold there (word 20 their scale); its own lightmap is the white slot. Not one of
+    // park_materials: those bring the park's texture along.
+    const auto city_piece=[&](std::size_t row){word(row,41,0);number(row,20,city_piece_light);word(row,26,3u);++city_pieces;};
     for(std::size_t i=0;i<map.materials.size();++i){
         auto& m=map.materials[i];if(!m.retail)continue;const auto& r=*m.retail;
         // ==== skate 1 sun ==== no Skate 3 program: word 31 'S1PG' and word 30 = 3 are what map.vert's card step reads
@@ -488,13 +492,15 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std:
             for(const char* role:{"diffuse","normal","normal2","specular"})if(const auto* b=r.binding(role);!b||!b->texture)complete=false;
             if(const auto* b=r.binding("environment");!b||!b->texture||b->texture>map.textures.size())complete=false;
             else{const auto& t=map.textures[b->texture-1];if(!t.width||t.height!=6*t.width)complete=false;}
-            if(!complete||!park_ready())continue; // explicit unsupported input set; retains the diagnostic path
+            if(!complete)continue; // explicit unsupported input set; retains the diagnostic path
+            const bool projected=park_ready();
             four(i,0,material->m_params[0]);for(unsigned row=1;row<4;++row)four(i,44+row*4,material->m_params[row]);
             four(i,4,globals[2]);four(i,8,sun);four(i,12,std::array<float,4>{0,0,1,0});four(i,16,std::array<float,4>{0,0,0,0});
             for(unsigned k=0;k<9;++k){const auto* b=r.binding(roles[k]);word(i,32+k,b?b->texture:0);}
             word(i,41,bank_id+1);word(i,42,0);
             four(i,64,park_row0);four(i,68,park_row1);four(i,72,park_exp_bias);four(i,76,park_shadow_colour);four(i,80,park_shadow_colour);
-            word(i,25,1u);word(i,24,program_id(program));word(i,31,0x53335732u);selected.push_back(i);++park_materials;
+            word(i,25,1u);word(i,24,program_id(program));word(i,31,0x53335732u);selected.push_back(i);
+            if(projected)++park_materials;else city_piece(i);
             continue;
         }
         if(park){
@@ -509,7 +515,8 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std:
             const auto* detail_scale=r.parameter("detailNormalUVScale");
             if((decal||alphatest)&&(!detail_scale||detail_scale->values.empty()))inputs_complete=false;
             if(alphatest&&material->m_params.size()<2)inputs_complete=false;
-            if(!inputs_complete||!park_ready())continue; // explicit unsupported input set; retains the diagnostic path
+            if(!inputs_complete)continue; // explicit unsupported input set; retains the diagnostic path
+            const bool projected=park_ready();
             four(i,0,material->m_params[0]);four(i,4,globals[2]);four(i,8,sun);
             four(i,12,std::array<float,4>{0,0,1,0});four(i,16,std::array<float,4>{0,0,0,0});
             for(unsigned k=0;k<9;++k){const auto* b=r.binding(roles[k]);word(i,32+k,b?b->texture:0);}
@@ -527,7 +534,8 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std:
             if(tint[0]==0.f&&tint[1]==0.f&&tint[2]==0.f)++park_black;
             four(i,84,std::array<float,4>{tint[0],tint[1],tint[2],1.f});
             word(i,25,decal?2u:alphatest?4u:3u); // map.frag: the park VS interpolator layout
-            word(i,24,program_id(program));word(i,31,0x53335732u);selected.push_back(i);++park_materials;
+            word(i,24,program_id(program));word(i,31,0x53335732u);selected.push_back(i);
+            if(projected)++park_materials;else city_piece(i);
             continue;
         }
         if(program=="ocean_defaultPS"||program=="oceanreflection_defaultPS"){
@@ -727,6 +735,7 @@ RetailWorldLighting load_retail_world_materials(assets::SkateMap& map,const std:
         lighting.projected_texture=static_cast<std::uint32_t>(bank_id+1);lighting.projected_rows={park_row0,park_row1};
         std::cout<<"NATIVE_PARK projected lightmap for characters: texture "<<bank_id+1<<" [TheProjectedLightMapManager 8280FDC0; skatepark programs]\n";
     }
+    if(city_pieces)std::cout<<"NATIVE_PARK "<<city_pieces<<" park piece materials with the city's light (x "<<city_piece_light<<") [HOST]\n"; // ==== city layer ====
     if(park_materials){
         std::cout<<"NATIVE_PARK materials="<<park_materials<<" projected_lightmap="<<bank_id+1<<" [tint, projected lightmap, CSM; world (exponential) shadow inert]\n";
         // RECOVERED (sub_828662B8 82866514..8286664C): TU3 replaces a black tint (the vector at 830BD5C0, (0, 0, 0, 1)), and the tint of

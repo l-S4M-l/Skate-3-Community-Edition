@@ -503,9 +503,24 @@ std::size_t cut_marquee_piece(CasPartGeometry& g, std::string_view piece) {
     return g.model.indices.size() / 3;
 }
 
+namespace {
+// A Skate 1 outfit that is two meshes only because one draw holds too few bones (Eric's, Mike's: a leg each, one picture): both as one.
+CasPartGeometry read_both_halves(std::span<const std::uint8_t> bytes, std::string_view slot) {
+    auto g = read_cas_part_geometry(bytes, slot, false, 0);
+    const auto other = read_cas_part_geometry(bytes, slot, false, 1);
+    if (!g.model.skin || !other.model.skin || g.model.skin->joint_names != other.model.skin->joint_names) throw std::runtime_error("the outfit's two meshes have other joints");
+    const auto first = static_cast<std::uint32_t>(g.model.vertices.size());
+    const auto add = [](auto& to, const auto& from) { to.insert(to.end(), from.begin(), from.end()); };
+    add(g.model.vertices, other.model.vertices), add(g.model.skin->joints, other.model.skin->joints), add(g.model.skin->weights, other.model.skin->weights);
+    add(g.coord_index, other.coord_index), add(g.authored_normal, other.authored_normal);
+    for (const auto i : other.model.indices) g.model.indices.push_back(first + i);
+    return g;
+}
+} // namespace
+
 CasPartGeometry read_model_geometry(std::span<const std::uint8_t> bytes, const CasDbModel& model, std::string_view slot, bool hair_uv2) {
     const auto mesh = model.attribute("MarqueeMesh");
-    auto g = read_cas_part_geometry(bytes, slot, hair_uv2, mesh.empty() ? std::optional<std::size_t>{} : std::optional<std::size_t>{static_cast<std::size_t>(std::atoi(mesh.c_str()))});
+    auto g = mesh == "both" ? read_both_halves(bytes, slot) : read_cas_part_geometry(bytes, slot, hair_uv2, mesh.empty() ? std::optional<std::size_t>{} : std::optional<std::size_t>{static_cast<std::size_t>(std::atoi(mesh.c_str()))});
     if (const auto piece = model.attribute("MarqueePiece"); !piece.empty() && !cut_marquee_piece(g, piece)) throw std::runtime_error("no " + piece + " in the mesh");
     if (const auto source = foreign_model_source(model.asset_id);
         (source == CosmeticSource::skate2 || source == CosmeticSource::skate1) && !g.coord_index.empty())
@@ -673,7 +688,7 @@ std::optional<ForeignCas> open_marquee_cas(CasDb& into, const std::filesystem::p
             // `materials` what it wears, `mesh` / `piece`: one mesh of the file, one piece of a Skate 1 outfit (cut_marquee_piece)
             const auto offer = [&](const CasDbModel& from, const std::string& comp, std::string slot, const std::string& word,
                                    const std::vector<std::pair<std::uint64_t, std::string>>& materials, const std::string& top_type,
-                                   const std::string& top_arms, const std::string& leg_type, int mesh, const char* piece) {
+                                   const std::string& top_arms, const std::string& leg_type, int mesh, const char* piece, bool both = false) {
                 const std::uint64_t first = materials.front().first;
                 if (std::any_of(materials.begin(), materials.end(),
                                 [&](const auto& v) { return into.materials.contains(v.first) && !seen.contains("material " + std::to_string(v.first)); })) {
@@ -703,7 +718,7 @@ std::optional<ForeignCas> open_marquee_cas(CasDb& into, const std::filesystem::p
                 auto& a = m.attributes;
                 a["Marquee"] = name;
                 a["MarqueeGender"] = gender;
-                if (mesh >= 0) a["MarqueeMesh"] = std::to_string(mesh);
+                if (mesh >= 0) a["MarqueeMesh"] = both ? "both" : std::to_string(mesh);
                 if (piece) a["MarqueePiece"] = piece;
                 const bool mask = slot == "Equipment" && comp == "Hair";
                 if ((slot == "Hat" || slot == "Hair" || mask) && !head_file.empty()) a["MarqueeHead"] = skate3 ? head_file : f.prefix + head_file.substr(std::string_view("data/content/marquee/").size());
@@ -838,14 +853,24 @@ std::optional<ForeignCas> open_marquee_cas(CasDb& into, const std::filesystem::p
                                 if (const auto n = cut_marquee_piece(g, piece); n > most) best = k, most = n, cut = std::move(g);
                             }
                             if (most < 100) continue;
-                            float left = 9.f, right = 9.f; // each side's lowest point
                             bool shin = false;
-                            for (const auto& v : cut.model.vertices) {
-                                auto& side = v.position[0] < 0.f ? left : right;
-                                side = std::min(side, v.position[1]);
-                                shin = shin || (v.position[1] > 0.30f && v.position[1] < 0.40f);
+                            const auto one_side = [&] {
+                                float left = 9.f, right = 9.f; // each side's lowest point
+                                for (const auto& v : cut.model.vertices) {
+                                    auto& side = v.position[0] < 0.f ? left : right;
+                                    side = std::min(side, v.position[1]);
+                                    shin = shin || (v.position[1] > 0.30f && v.position[1] < 0.40f);
+                                }
+                                return piece != std::string_view("hat") && (left > 8.f || right > 8.f || std::abs(left - right) > 0.1f);
+                            };
+                            bool both = false; // (a leg in each of two meshes)
+                            if (one_side() && meshes.size() == 2) {
+                                try {
+                                    cut = read_both_halves(big.read(*file), slot);
+                                    both = cut_marquee_piece(cut, piece) != 0;
+                                } catch (const std::exception&) {} // (left out below)
                             }
-                            if (piece != std::string_view("hat") && (left > 8.f || right > 8.f || std::abs(left - right) > 0.1f)) {
+                            if (one_side()) {
                                 std::cout << "MARQUEE_CAS " << name << " " << piece << " left out: one side only\n";
                                 ++broken;
                                 continue;
@@ -858,7 +883,7 @@ std::optional<ForeignCas> open_marquee_cas(CasDb& into, const std::filesystem::p
                                 if (piece == std::string_view("pants")) std::cout << "MARQUEE_CAS " << name << " outfit: its colour " << own[1].second << " left out, a shoe's picture only\n";
                                 own.resize(1);
                             }
-                            offer(m, comp, slot, piece, own, {}, {}, slot == std::string_view("Pants") && !shin ? "knee" : "", static_cast<int>(best), piece);
+                            offer(m, comp, slot, piece, own, {}, {}, slot == std::string_view("Pants") && !shin ? "knee" : "", static_cast<int>(best), piece, both);
                         }
                     }
                     continue;
@@ -3902,6 +3927,71 @@ void skate1_gloss_to_diffuse_alpha(SkateTexture& diffuse, const SkateTexture& sp
             const std::size_t at = (std::size_t(y) * diffuse.width + x) * 4 + 3;
             if (at < diffuse.rgba.size()) diffuse.rgba[at] = static_cast<std::uint8_t>(std::clamp(std::lround(r * gloss_scale), 0l, 255l));
         }
+}
+
+// Skate 1's own shaders: "skate 1 codebase\Skate 1 Shaders\Source\xbox2", charactercloth.psh / hairnormalspec.psh. Its RGB normal map is
+// repacked as Skate 3's .ag; its cloth gloss, the specular map's red (two Blinn lobes there), made the diffuse alpha Skate 3's cloth reads
+// as gloss (Skate 1's diffuse alpha is 255: read as gloss it made every Skate 1 part shiny). The specular map stays for the variants that
+// sample one (skin: its red, as Skate 3's skin).
+void skate1_maps_to_skate3(std::vector<std::pair<std::string, SkateTexture>>& textures, Skate1Maps kind, bool own_colour) {
+    for (auto& [channel, t] : textures)
+        if (channel == "normal") skate1_normal_to_skate3(t);
+    const auto find = [&](std::string_view channel) { return std::find_if(textures.begin(), textures.end(), [&](const auto& t) { return t.first == channel; }); };
+    const auto spec = find("specular");
+    const std::optional<SkateTexture> gloss = spec != textures.end() ? std::optional<SkateTexture>(spec->second) : std::nullopt;
+    if (kind == Skate1Maps::hair) {
+        // Skate 1's hair is a coloured diffuse whose alpha is the cut-out ("transparency" names that same map; a marquee cut has only that
+        // one). Skate 3's hair is a grey diffuse (the Hair screen's colour tints it; its alpha a dim shine, 0..111) and an "alpha" map whose
+        // RGB is the cut-out: made so
+        if (find("diffuse") == textures.end())
+            if (const auto strands = find("transparency"); strands != textures.end()) strands->first = "diffuse";
+        std::erase_if(textures, [](const auto& t) { return t.first == "transparency" || t.first == "alpha"; });
+        const auto d = find("diffuse");
+        if (d == textures.end()) return;
+        auto& diffuse = d->second;
+        SkateTexture mask;
+        mask.name = diffuse.name + "_cutout";
+        mask.width = diffuse.width;
+        mask.height = diffuse.height;
+        mask.rgba.resize(diffuse.rgba.size());
+        std::vector<std::uint8_t> cut_out(diffuse.rgba.size() / 4);
+        for (std::size_t i = 0; i + 3 < diffuse.rgba.size(); i += 4) {
+            const auto a = diffuse.rgba[i + 3];
+            cut_out[i / 4] = a;
+            // Skate 1 blends its hair (hairnormalspec.psh: out alpha = the diffuse alpha); Skate 3 cuts its alpha map at a threshold: the
+            // soft edges are strengthened (x 2.5) so a fringe stays hair
+            const auto cut = static_cast<std::uint8_t>(std::min(255u, a * 5u / 2u));
+            mask.rgba[i] = mask.rgba[i + 1] = mask.rgba[i + 2] = cut;
+            mask.rgba[i + 3] = 255;
+            const auto grey = static_cast<std::uint8_t>((diffuse.rgba[i] * 77u + diffuse.rgba[i + 1] * 150u + diffuse.rgba[i + 2] * 29u) >> 8);
+            if (!own_colour) diffuse.rgba[i] = diffuse.rgba[i + 1] = diffuse.rgba[i + 2] = grey;
+            diffuse.rgba[i + 3] = static_cast<std::uint8_t>(a * 111u / 255u);
+        }
+        // the hair's shine: Skate 1's specular mask (its anisotropic lobes' weight) where there is hair, not a flat one
+        if (gloss) {
+            skate1_gloss_to_diffuse_alpha(diffuse, *gloss);
+            for (std::size_t i = 0; i + 3 < diffuse.rgba.size(); i += 4)
+                diffuse.rgba[i + 3] = static_cast<std::uint8_t>(diffuse.rgba[i + 3] * cut_out[i / 4] / 255u);
+        }
+        textures.emplace_back("alpha", std::move(mask));
+    } else if (kind == Skate1Maps::cloth) {
+        // a cloth's gloss: Skate 1's specular mask (no map: Skate 3's cloth average, 34 of 255)
+        for (auto& [channel, t] : textures)
+            if (channel == "diffuse") skate1_cloth_gloss(t, gloss ? &*gloss : nullptr);
+    }
+}
+
+void skate2_skin_to_skate3(std::vector<std::pair<std::string, SkateTexture>>& textures) {
+    if (std::any_of(textures.begin(), textures.end(), [](const auto& t) { return t.first == "specular"; })) return;
+    const auto d = std::find_if(textures.begin(), textures.end(), [](const auto& t) { return t.first == "diffuse"; });
+    if (d == textures.end()) return;
+    SkateTexture shine = d->second;
+    shine.name += "_shine";
+    for (std::size_t i = 0; i + 3 < shine.rgba.size(); i += 4) {
+        shine.rgba[i] = shine.rgba[i + 1] = shine.rgba[i + 2] = shine.rgba[i + 3];
+        shine.rgba[i + 3] = d->second.rgba[i + 3] = 255;
+    }
+    textures.emplace_back("specular", std::move(shine));
 }
 
 std::optional<SkateTexture> load_foreign_cosmetic_thumbnail(std::string_view key, std::uint32_t width, std::uint32_t height) {

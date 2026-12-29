@@ -66,7 +66,12 @@ struct DecorationPart {
     bool caster = false; // casts into the shadow cascades (the trees)
     // the indices it casts with (a lighter copy of the part: christmas_pack.hpp Decor::tree_shadow_indices); 0 = casts with first / count
     std::uint32_t shadow_first = 0, shadow_count = 0;
+    bool culls_back = false; // ==== city layer ==== its shadow pass: FRONT culled (else two-sided, alpha-tested); upload_static_pieces sets it from the material
 };
+
+// ==== ray tracing ==== some of a decoration's little lights as one (set_decoration_lights): their middle, linear colour, and how much light a
+// surface square on to them gets 1 m off (a sunlit floor has 0.45). Drawn as cards by the host; the Emissive Lights' rays light the world with them.
+struct DecorationLight { std::array<float, 3> at{}, colour{}; float light = 0.f; };
 
 // Full-screen FE blur applied to the 3D scene before the UI (retail render manager
 // blur: radius in i_BlurRadius units, tint multiplied in by each of the two passes).
@@ -131,7 +136,10 @@ struct ParkShadowParams {
     std::array<std::array<float, 4>, 2> projected_rows{};
 };
 
-struct BloomParams {bool enabled=false;bool native_output=false;bool colour_grade=false;float threshold{},saturation{},medium{},fine{};};
+struct BloomParams {bool enabled=false;bool native_output=false;bool colour_grade=false;float threshold{},saturation{},medium{},fine{};
+    // ==== picture bloom ==== under the Graphics Overhaul's Bloom (HostLighting::picture_bloom): what of the game's own still counts (0..1; a cut's
+    // white flash is made with it), and x the overhaul's (the replay look's Bloom)
+    float flash=0.f,look=1.f;};
 
 // TU3 post-effect set 286 (research/park_editor/remaining.md 6.2.4): PostFX 0x827F4D28 picks it while RenderMan+0x34786
 // (park_items.skatepark, the world's IsSkatePark) is set and then clears its 0x10 bit at 0x827F4FFC: bloom (4), effect 0x100
@@ -472,6 +480,7 @@ public:
     // Rewrites vertices [first, first + n) of the last upload_dynamic_props in place (same indices, ranges and casters), copied at the
     // start of the next frame's command buffer behind pipeline barriers: no device wait, no reallocation (the skate.Park editor's held
     // items moving). False (nothing queued) when the range is outside that upload or too much is queued: upload again instead.
+    void set_decoration_lights(std::span<const DecorationLight> lights); // the ones the decorations have now
     bool update_dynamic_prop_vertices(std::uint32_t first, std::span<const assets::SkateVertex>);
     // ==== christmas ==== The Christmas decorations of the world (tools/deck_viewer/christmas_pack.hpp): opaque world geometry like the
     // dynamic props (map pipeline, the visual map's materials, drawn after the props), in a buffer of their own so the dropper's frequent
@@ -479,6 +488,9 @@ public:
     // its bulbs) is drawn only when its bounds are in the view, and a caster part (a tree) casts only into the near shadow tiles its
     // bounds touch (as the living-world instances: frame culling on).
     void upload_decorations(std::span<const assets::SkateVertex>, std::span<const std::uint32_t> indices, std::span<const DecorationPart> parts);
+    // ==== city layer ==== HOST: the pieces the player built on a map that is no skate.Park, in a second such buffer: the street objects' uploads
+    // (every census, every prop that moves) never copy them, and only those in view are drawn. One part a piece; it casts by its materials.
+    void upload_static_pieces(std::span<const assets::SkateVertex>, std::span<const std::uint32_t> indices, std::span<const DecorationPart> parts);
     // Uploads visual map geometry, materials and RGBA8 mip-0 textures; mips are
     // generated on the GPU with a box filter (approximation: original mips are
     // not in the .skate intermediate). Texture ids are one-based; slot 0 = white.

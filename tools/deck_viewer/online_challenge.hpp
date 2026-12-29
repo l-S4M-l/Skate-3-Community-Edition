@@ -271,6 +271,7 @@ public:
             }
             challenge_ = *found;
             index_ = sa::load_mission_spatial_index(content_dir, dlc_bigs);
+            sa::prefer_group_locations(index_, content_dir, base);
             sa::add_global_locators(index_, content_dir, dlc_bigs); // ==== team mode ==== (Domination's start)
             missions_big_ = content_dir / "missions.big";
             self_ = db_->data(challenge_);

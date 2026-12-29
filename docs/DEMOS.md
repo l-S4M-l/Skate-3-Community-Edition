@@ -55,6 +55,8 @@ saying why. Not for `--demo-record`'s file.
   round holding you through its intro and 3-2-1, its teleports, its wipeout limit, a Skate 2 round's set pieces, the play area,
   the street props an online game takes away), so an online run plays back, renders and verifies like any other. A file saved
   by an older build says "not verifiable: an online game".
+- The edge of the play area is in the demo, online and in Party Play: which spot's edge was on, and every time it sent you back.
+  A demo from before Party Play had an edge plays without one.
 - Party Play runs re-run too (since 2026-12-06): the demo keeps the party's set-up (the event, the players, Better Party Play's
   switches) and when it started, each ready screen, cutscene skip, LB + Up reset and end choice; playing it starts the same party
   and the waiting players stand and get knocked over exactly as they did. A file saved by an older build says "not verifiable:

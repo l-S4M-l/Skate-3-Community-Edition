@@ -380,7 +380,11 @@ Places where Community Edition's Skate 3 is not what TU3's code does. Stock has 
 8. **The clip's own movement** (`Skeleton`+12176) goes back to nothing at the end of the skeleton's update in nearly every state (82BDDA10 to 82BDFA88); here only while he rolls, slides and
    reverts (`next_trajectory`). What the other states leave comes all at once with his first tick on foot. On the Skate 2 set it is right ("The first steps off the board").
 
-9. **Nobody tells the clips that a landing on foot is found** (row 60). `graph_skater.cpp` hands `offboard.flag_319` to the question whether he is about to land, and nothing in Community Edition writes it, so on
+9. **The way to the board that the graphs are told** (`angle_36`: it blends the arm that catches the board, clips `OFB_RETRIEVE_*`) starts from the board as the tick found it, in both games
+   (`Processed`+112: 823A08F4 to 823A0924 / 82D76DB8 to 82D76DFC). Community Edition's Skate 3 takes the board after the engine's step, one tick ahead. On the Skate 2 set it is right (`publish` in
+   `offboard_owner.hpp`). `board_in_place` next to it (823948F8) really reads the board after the step.
+
+10. **Nobody tells the clips that a landing on foot is found** (row 60). `graph_skater.cpp` hands `offboard.flag_319` to the question whether he is about to land, and nothing in Community Edition writes it, so on
    foot a jump or a fall off a ledge always lands with the bent leg. Found by listing every field of the two publications to the graphs that is read but never written: it is the only one. Where TU3 writes it is not
    read yet. On the Skate 2 set it is right.
 
@@ -838,6 +842,11 @@ button means drop, throw or call back (824E5210..824E52A8) are the same code. Wh
 | Coming back | Whatever his hand touches | A hand that touches something drops it | 82B984EC |
 | Asking for it back | Always possible | Not while it is blocked | 82AAA5D0, 82AAA8C0 (Skate 3 82BA8FE8, 82BA9310) |
 | Clips | Skate 2's, same eight names | Skate 3's | `toggle_board` |
+
+The way to the board (823A08A0) is the one part of "what the graphs are told" that was wrong here: it was measured after the engine's step, one tick ahead, so the arm that catches the board was blended a
+tick early. Since 2026-12-29 it starts from the board as the tick found it (`publish`; test `skate2_board_in_hand`). **How hard he throws scatters by itself**: the push takes his own speed off the wanted one
+and divides by a small angle, and that speed is a difference of two places far from the map's middle, so it comes in steps of 0.0018 m/s. In 21 throws of the port the steps differ (-0.0018 to 0.0073 m/s) and the push
+with them, 894.8 to 906.0 N forwards, 1.3 %. Ours is one step beside that, 1.1 % less than the port's in the matched ride: no rule, rounding.
 
 For Skate 2's camera (`camera_tick` in `main.cpp`): "running out" is the walk's own answer (82342928; the walk's 823A6A38 and 823A6A88), and the jump on the spot counts neither as on foot nor as air (823D1930).
 

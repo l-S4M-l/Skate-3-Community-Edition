@@ -518,7 +518,7 @@ void GodHand::enter(const GodHandEnterParams& p) {
     cam_ceiling_ = false;
     cam_.eye = cursor_;
     V3 eye = p.saved_eye;
-    if (!any_greater(p.saved_eye, kFltEpsilon)) eye = add(cursor_, kEnterFallbackEyeOffset);
+    if (!any_abs_greater(p.saved_eye, kFltEpsilon)) eye = add(cursor_, kEnterFallbackEyeOffset); // |v| <= eps: none (entry_exit.md 2.7)
     if (!volumes_.empty() && !inside_volumes(eye, V3{-kEnterEyeMargin, -kEnterEyeMargin, -kEnterEyeMargin}))
         eye = nearest_in_volumes(p.saved_eye, kEnterEyeMargin);
     cam_.eye = eye;

@@ -78,5 +78,6 @@ void main() {
         if (texture(sampler2D(textures[nonuniformEXT(m.x)], samplers[0]), uv).a < cutoff) discard;
         return;
     }
-    if (m.z != 0u || park_item || sky || water || look) discard;
+    // (==== city layer ==== the built pieces come unculled: a back face the world pass drops must leave no depth)
+    if (m.z != 0u || park_item || sky || water || look || ((m2.w & FLAG_CULL_BACK) != 0u && !gl_FrontFacing)) discard;
 }

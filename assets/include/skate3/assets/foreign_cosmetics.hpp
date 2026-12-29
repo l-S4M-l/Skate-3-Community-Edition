@@ -28,6 +28,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace skate3::assets {
@@ -133,7 +134,7 @@ std::optional<ForeignCas> open_marquee_cas(CasDb& into, const std::filesystem::p
 // undershirts) taken out, the vertices packed. Told apart by where they sit: shoes end below 16 cm, hats start above 1.5 m, pants reach
 // within 25 cm of the middle and end at the waist (a shorts piece sewn to a top is cut at 1.1 m). Returns the triangles kept.
 std::size_t cut_marquee_piece(CasPartGeometry& geometry, std::string_view piece);
-// A part of `model` from its file (`bytes`): the one mesh of it the model names ("MarqueeMesh"), cut to its piece ("MarqueePiece").
+// A part of `model` from its file (`bytes`): the one mesh of it the model names ("MarqueeMesh"; "both": its two halves as one), cut to its piece ("MarqueePiece").
 // Throws as read_cas_part_geometry does.
 // A Skate 2 / Skate 1 marquee part of `f` with cloth: its model_key made its effect's id there (f.cloth_keys). Skate 2's key is the
 // model header's id, as Skate 3's; a Skate 1 part file has no such header: its key is the first 8-aligned value in its first 4 KB
@@ -393,5 +394,13 @@ void marquee_hair_to_grey(SkateTexture& diffuse);
 void skate1_gloss_to_diffuse_alpha(SkateTexture& diffuse, const SkateTexture& specular, float gloss_scale = 1.f);
 // The same for a part that may have no specular map (null: Skate 3's cloth average, 34 of 255). HD packs hold the picture this makes.
 void skate1_cloth_gloss(SkateTexture& diffuse, const SkateTexture* specular);
+// A Skate 1 material's maps in Skate 3's terms (channel, decoded), for what draws it: cloth (boards too), skin (Skate 3's skin program
+// reads its shine from the specular map alone, its diffuse alpha is 255), or hair (gets an "alpha" map; `own_colour`: the cut keeps
+// its colours, else it is made grey for the hair colour to tint).
+enum class Skate1Maps { cloth, skin, hair };
+void skate1_maps_to_skate3(std::vector<std::pair<std::string, SkateTexture>>& textures, Skate1Maps kind, bool own_colour = false);
+// Skate 2's skin has no specular map: its diffuse alpha is the shine Skate 3's skin reads from one (INFERRED: the same head in both games,
+// Skate 2's alpha follows Skate 3's specular map, correlation 0.6 to 0.7 over three pros; research/SKATE1_SKATE2_PROS.md).
+void skate2_skin_to_skate3(std::vector<std::pair<std::string, SkateTexture>>& textures);
 
 } // namespace skate3::assets

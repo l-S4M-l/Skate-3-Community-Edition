@@ -630,6 +630,28 @@ int run() {
     hits = p.query({9.f, 0.f, 2.5f}, {11.f, 3.f, 5.5f}); // box centre z 4: object 15.9 m away
     expect(hits.size() == 2, "object gate at 15 m");
     expect(p.primitives()[0].start[2] == 19.9f, "move_object recomputes in place");
+    p.move_object(0, {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {10, 1, 4, 1}}});
+    p.set_placed({object}, {piece, post}, true);
+    hits = p.query({9.f, 0.f, 2.5f}, {11.f, 3.f, 5.5f});
+    expect(hits.size() == 3 && hits[0] == 2 && hits[1] == 0 && hits[2] == 1, "pieces first in the list, the same answer");
+    // ==== city layer ==== the objects alone replaced: the pieces keep their indices, the answers are those of a new layer
+    const auto pieces_before = std::vector<Primitive>(p.primitives().begin(), p.primitives().begin() + 2);
+    PlacedSplines second = object;
+    second.model = 10;
+    second.rows[3] = {10.5f, 1, 4, 1};
+    p.set_objects({second, object});
+    StaticProvider fresh;
+    fresh.set_placed({second, object}, {piece, post}, true);
+    expect(p.primitives().size() == 4 && p.placed_object_count() == 2 && p.placed_piece_count() == 2, "set_objects replaces the objects only");
+    for (std::size_t i = 0; i < 4; ++i) {
+        const auto &a = p.primitives()[i], &b = fresh.primitives()[i];
+        expect(a.start == b.start && a.end == b.end && p.metadata(i)->flags == fresh.metadata(i)->flags, "the layer is the one set_placed makes");
+        if (i < 2) expect(a.start == pieces_before[i].start && a.end == pieces_before[i].end && a.owner == pieces_before[i].owner, "a piece's edge stays where it was");
+    }
+    hits = p.query({9.f, 0.f, 2.5f}, {11.f, 3.f, 5.5f});
+    expect(hits == std::vector<std::size_t>({2, 3, 0, 1}) && hits == fresh.query({9.f, 0.f, 2.5f}, {11.f, 3.f, 5.5f}), "the new objects, then the pieces");
+    p.set_objects({});
+    expect(p.primitives().size() == 2 && p.query({9.f, 0.f, 2.5f}, {11.f, 3.f, 5.5f}).size() == 2, "no objects left: the pieces still answer");
     // the forty-result cap
     p.set_placed({}, {PlacedSplines{3, {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}}, {0, 0, 0}, {5, 0, 0}, &many}});
     expect(p.query({-1.f, -1.f, -1.f}, {6.f, 1.f, 1.f}).size() == 40, "at most forty");

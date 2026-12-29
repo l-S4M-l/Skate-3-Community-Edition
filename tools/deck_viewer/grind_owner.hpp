@@ -17,6 +17,7 @@
 // are supplied by main.cpp as a GrindBoard.
 #include "grind_state.hpp"
 #include "graph_skater.hpp"
+#include <algorithm>
 #include <iostream>
 #include <memory>
 
@@ -41,29 +42,40 @@ public:
     // pointing at provider_). HOST: call only while no grind is active.
     void rebuild_provider(const std::vector<assets::SkateRail>& rails, const std::vector<assets::SkateExtension>& extensions) {
         provider_ = gr::StaticProvider::from_map(rails, extensions);
-        provider_.set_placed(placed_objects_, placed_pieces_);
+        provider_.set_placed(placed_objects_, placed_pieces_, city);
     }
     // ==== park grinds ==== the placed objects (LWDynamicObjectMan 82C4C4E0) and skate.Park terrain pieces (terrain manager
     // 82868860) that GrindData::BoxTest 82C1EAD8 queries after the static records. set_placed replaces them (HOST: only while no
     // grind is active, as rebuild_provider); move_object updates one object's matrix in place.
+    bool city = false; // ==== city layer ==== a map with what the player built: the pieces stay in place when the props around him change
     void set_placed(std::vector<gr::PlacedSplines> objects, std::vector<gr::PlacedSplines> pieces) {
+        const bool by_edge = city && (!placed_pieces_.empty() || !pieces.empty()); // (nothing built: as ever, so that old demos repeat)
+        const auto edges = by_edge ? nearby_edges() : std::vector<gr::Primitive>{};
         placed_objects_ = std::move(objects);
         placed_pieces_ = std::move(pieces);
-        provider_.set_placed(placed_objects_, placed_pieces_);
+        provider_.set_placed(placed_objects_, placed_pieces_, city);
         // HOST: the retained 82D69D68 result holds provider indices (TU3 keeps copies): drop the ones past the new layer.
-        std::erase_if(evaluator_->nearby, [n = provider_.primitives().size()](std::size_t i) { return i >= n; });
+        if (by_edge) find_nearby(edges);
+        else std::erase_if(evaluator_->nearby, [n = provider_.primitives().size()](std::size_t i) { return i >= n; });
     }
     void move_object(std::size_t object, const std::array<std::array<float, 4>, 4>& rows) {
         if (object < placed_objects_.size()) placed_objects_[object].rows = rows;
         provider_.move_object(object, rows);
     }
     // Each tick before PreUpdate: the objects' current matrices (82C4C4E0 reads the entity matrix per query). The same set (models
-    // in order) moves in place; a changed set is placed again with the current pieces.
+    // in order) moves in place; a changed set is placed again with the current pieces (in a city these stay).
     void sync_objects(std::vector<gr::PlacedSplines> objects) {
         bool same = objects.size() == placed_objects_.size();
         for (std::size_t i = 0; same && i < objects.size(); ++i)
             same = objects[i].model == placed_objects_[i].model && objects[i].rails == placed_objects_[i].rails;
-        if (!same) { set_placed(std::move(objects), placed_pieces_); return; }
+        if (!same) {
+            if (!city || placed_pieces_.empty()) { set_placed(std::move(objects), placed_pieces_); return; }
+            const auto edges = nearby_edges();
+            placed_objects_ = std::move(objects);
+            provider_.set_objects(placed_objects_);
+            find_nearby(edges);
+            return;
+        }
         for (std::size_t i = 0; i < objects.size(); ++i)
             if (objects[i].rows != placed_objects_[i].rows) move_object(i, objects[i].rows);
     }
@@ -225,6 +237,25 @@ public:
     }
 private:
     bool grinds() const { return output_.words_136_140[1] == 1 || output_.words_136_140[1] == 2; }
+    // ==== city layer ==== HOST: the retained 82D69D68 result holds provider indices (TU3 keeps copies of the edges). nearby_edges takes those
+    // edges before the placed layer changes; find_nearby then looks each one up: in its old place, else where it is now, else it goes.
+    std::vector<gr::Primitive> nearby_edges() const {
+        std::vector<gr::Primitive> edges;
+        for (const std::size_t i : evaluator_->nearby) edges.push_back(provider_.primitives()[i]);
+        return edges;
+    }
+    void find_nearby(const std::vector<gr::Primitive>& edges) {
+        auto& nearby = evaluator_->nearby;
+        const auto& now = provider_.primitives();
+        std::vector<std::size_t> found;
+        for (std::size_t k = 0; k < edges.size(); ++k) {
+            const auto same_edge = [&e = edges[k]](const gr::Primitive& p) { return p.owner == e.owner && p.start == e.start && p.end == e.end; };
+            if (nearby[k] < now.size() && same_edge(now[nearby[k]])) { found.push_back(nearby[k]); continue; }
+            const auto it = std::find_if(now.begin() + static_cast<std::ptrdiff_t>(provider_.static_count()), now.end(), same_edge);
+            if (it != now.end()) found.push_back(static_cast<std::size_t>(it - now.begin()));
+        }
+        nearby = std::move(found);
+    }
     gr::StaticProvider provider_;
     std::vector<gr::PlacedSplines> placed_objects_, placed_pieces_;
     const tr::TrajectoryWorld* world_;

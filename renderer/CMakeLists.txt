@@ -33,9 +33,10 @@ set(SKATE3_SHADER_SOURCES
   shaders/blur.vert shaders/blur.frag shaders/bloom.frag shaders/paint_emission.frag shaders/present.frag
   shaders/park_mask.frag shaders/park_edge.frag shaders/blur_masked.frag shaders/fisheye.frag shaders/replay_fx.frag
   shaders/skate2_post.frag shaders/skate1_post.frag
+  shaders/picture_bloom.frag # ==== picture bloom ====
   shaders/park_postfx.frag shaders/park_char_mark.frag shaders/ambient_occlusion.frag shaders/depth_of_field.frag shaders/sun_rays.frag shaders/god_rays.frag shaders/lamp_rays.frag shaders/lamp_volume.frag shaders/lamp_volume.vert shaders/map_depth.frag
   shaders/shadow_caster_alpha.vert shaders/shadow_caster_alpha.frag
-  shaders/hom_bones.vert shaders/hom_bones.frag shaders/hdr_output.frag)
+  shaders/hom_bones.vert shaders/hom_bones.frag shaders/hdr_output.frag shaders/ray_light.frag shaders/ray_blur.frag shaders/ray_bounce.frag shaders/ray_smooth.frag shaders/ray_mirror.frag shaders/ray_glow.frag shaders/ray_history.frag)
 set(SKATE3_SHADER_OUT "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 set(SKATE3_PAINT_GLSL "${CMAKE_CURRENT_SOURCE_DIR}/shaders/paint_glow.glsl")
 # the frame block and the lamps' light, shared by map.frag and lamp_volume.frag (==== lamp volume ====)
@@ -162,11 +163,17 @@ foreach(shader IN LISTS SKATE3_SHADER_SOURCES)
   if(name STREQUAL "paint_emission.frag")
     list(APPEND _shader_dependencies "${SKATE3_PAINT_GLSL}")
   endif()
-  if(name MATCHES "^(lamp_volume.frag|map.vert)$")
+  if(name MATCHES "^(lamp_volume.frag|map.vert|ray_light.frag|ray_bounce.frag|ray_mirror.frag|ray_glow.frag)$")
     list(APPEND _shader_dependencies ${SKATE3_FRAME_GLSL})
+  endif()
+  if(name MATCHES "^ray_(light|bounce|mirror|glow).frag$") # ==== ray tracing ====
+    list(APPEND _shader_dependencies "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ray_scene.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ray_shade.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ray_emitters.glsl")
   endif()
   if(name MATCHES "^(bloom|park_postfx|hdr_output|skate1_post)\\.frag$") # ==== hdr ====
     list(APPEND _shader_dependencies "${CMAKE_CURRENT_SOURCE_DIR}/shaders/hdr_math.glsl")
+  endif()
+  if(name STREQUAL "picture_bloom.frag") # ==== picture bloom ====
+    list(APPEND _shader_dependencies "${CMAKE_CURRENT_SOURCE_DIR}/shaders/picture_bloom.glsl")
   endif()
   add_custom_command(
     OUTPUT "${out}"

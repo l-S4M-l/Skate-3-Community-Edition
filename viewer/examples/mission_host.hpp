@@ -145,6 +145,7 @@ public:
     const Door* take_door(){return std::exchange(door_taken_,nullptr);}
     // Every door is shut while something else has the player (a round, a played demo, a spectated player: the viewer calls it each frame).
     void set_doors_open(bool on){doors_open_=on;}
+    void set_park_teleports_open(bool on){park_teleports_open_=on;} // ==== city layer ==== a built teleporter outside a park: none in a challenge, none while the layer is off the map
     // Where the door he is at leads (nullptr: at none).
     const std::array<float,16>* door_exit()const{return teleport_nearby_?&teleport_nearby_->teleport->transform:door_nearby_?&door_nearby_->exits.front().at:nullptr;}
     // A door's floating sign shows.
@@ -170,7 +171,7 @@ private:
         }
         if(teleport_nearby_!=was&&teleport_nearby_)std::cout<<"TELEPORT nearby "<<teleport_nearby_->id<<" ("<<teleport_nearby_->title<<")\n";
         const auto park_was=park_teleport_nearby_;park_teleport_nearby_.reset();
-        if(!modal())for(std::size_t i=0;i<park_teleports_.size()&&!park_teleport_nearby_;++i){ // inside the oriented 2 x 2 x 2 box (free skate too)
+        if(!modal()&&park_teleports_open_)for(std::size_t i=0;i<park_teleports_.size()&&!park_teleport_nearby_;++i){ // inside the oriented 2 x 2 x 2 box (free skate too)
             const auto& s=park_teleports_[i].start;const float d[3]{point[0]-s[12],point[1]-s[13],point[2]-s[14]};bool inside=true;
             for(int a=0;a<3;++a)inside=inside&&std::fabs(d[0]*s[4*a]+d[1]*s[4*a+1]+d[2]*s[4*a+2])<=2.f;
             if(inside)park_teleport_nearby_=i;}
@@ -198,7 +199,7 @@ private:
         model.view=assets::MissionEntryModel::View::nearby;
         return true;
     }
-    std::vector<ParkTeleport> park_teleports_;std::optional<std::size_t> park_teleport_nearby_;bool park_teleport_taken_=false;
+    std::vector<ParkTeleport> park_teleports_;std::optional<std::size_t> park_teleport_nearby_;bool park_teleport_taken_=false,park_teleports_open_=true;
     std::map<std::string,std::filesystem::path> custom_maps_; // ==== custom maps ==== district -> its .blend
     // A map location: an fe_locations row ("fe:") or a skate.Park world row ("park:<world>").
     static bool location_id(std::string_view id){return id.starts_with("fe:")||id.starts_with("park:");}

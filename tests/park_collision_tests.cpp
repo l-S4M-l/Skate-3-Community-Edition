@@ -148,6 +148,40 @@ int main() {
             }
         }
         expect(seam_edges == 2, "both top triangles at the seam found");
+        // ==== city layer ==== own_ground: a piece standing anywhere is baked as one on the park's floor (y = 0).
+        {
+            using Rows = std::array<std::array<float, 3>, 4>;
+            const auto bake = [&](const Rows& rows, bool own) { return fuse_park_collision(std::vector<ParkFusePiece>{{mesh, rows, own}}); };
+            const auto same_bytes = [](const std::vector<Triangle>& a, const std::vector<Triangle>& b) {
+                return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](const Triangle& s, const Triangle& t) { return s.edges == t.edges; });
+            };
+            const Rows floor{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0, 0, 0}}}, street{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {1500, 37.5f, -900}}};
+            const auto park = bake(floor, false);
+            expect(park.size() == 12 && same_bytes(park, bake(floor, true)), "own_ground changes nothing at y = 0");
+            expect(same_bytes(park, bake(street, true)), "the same edge bytes far away and high up");
+            expect(!same_bytes(park, bake(street, false)), "the park's plane does not reach that box");
+            // The convex edges along the side it stands on (`down`: that side's place on local axis `axis`), over every triangle
+            const auto sharp_feet = [&](const Rows& r, bool own, std::size_t axis, float down) {
+                int feet = 0, sharp = 0;
+                for (const auto& t : bake(r, own))
+                    for (std::size_t k = 0; k < 3; ++k) {
+                        const auto on = [&](const Vec3& p) {
+                            return std::fabs((p.x - r[3][0]) * r[axis][0] + (p.y - r[3][1]) * r[axis][1] + (p.z - r[3][2]) * r[axis][2] - down) < 1e-2f; };
+                        const auto &a = t.points[k], &b = t.points[(k + 1) % 3], &c = t.points[(k + 2) % 3];
+                        if (!on(a) || !on(b)) continue;
+                        const bool side = !on(c), rim = side || std::fabs((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z) - 1.f) < 1e-2f;
+                        if (!rim) continue; // the diagonal of the underside
+                        ++feet;
+                        sharp += (t.edges[k] & 0x20) != 0;
+                    }
+                expect(feet == 8, "four foot edges, each in a side and in the underside");
+                return sharp;
+            };
+            const float c = std::cos(0.2f), s = std::sin(0.2f);
+            const Rows sloped{{{c, s, 0}, {-s, c, 0}, {0, 0, 1}, {1500, 37.5f, -900}}}, pitched{{{1, 0, 0}, {0, 0, 1}, {0, -1, 0}, {-1200, 12, 640}}};
+            expect(sharp_feet(sloped, false, 1, 0.f) == 8 && sharp_feet(sloped, true, 1, 0.f) == 0, "a box snapped to a sloped street");
+            expect(sharp_feet(pitched, false, 2, 1.f) == 8 && sharp_feet(pitched, true, 2, 1.f) == 0, "a box pitched by 90 degrees stands on another side");
+        }
         // park_fuse_weld = the builder's weld as the bake ran it (reference_weld): every representative identical.
         {
             const std::array<Vec3, 6> extents{{{40, 4, 40}, {200, 20, 200}, {3, 3, 3}, {500, 0.5f, 30}, {0.3f, 0.3f, 0.3f}, {60, 0, 60}}};

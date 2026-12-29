@@ -2,9 +2,9 @@ bloom_level	n:7
 dynamic_lighting	b:1
 dynamic_shadows	b:1
 fog	s:heavy
-fog_brightness	n:90
+fog_brightness	n:130
 fog_density	n:100
-fog_start	n:20
+fog_start	n:15
 fog_tint	n:4
 foliage_season	s:original
 format	n:1
@@ -20,7 +20,7 @@ name	s:Purple Night
 neon_indicators	b:1
 scene_refinements	b:1
 sky	s:Purple Night.exr
-sky_brightness	n:-5
+sky_brightness	n:-4
 sky_lighting	b:1
 sky_rotation	n:0
 street_lamps	s:auto

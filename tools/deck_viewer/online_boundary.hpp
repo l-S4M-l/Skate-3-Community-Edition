@@ -2,7 +2,7 @@
 // ==== online ==== Sk8::Challenge::InvisibleBoundaryManager (challengeinvisibleboundary.cpp): the play-area polygons an online game
 // keeps its skaters in. Skate 2's executable as the Skate 2 Rust port follows it (crates/skate2-core/src/challenge/
 // invisible_boundary.rs: LoadBoundary 0x82db0e78, Update 0x82da72f0, IsPositionOk 0x82da4d30, DistanceSquared 0x82da3110,
-// IsInside 0x82da3220); TU3 ships the same files (miscload.big data/boundary/<challenge or free skate location>.xml, 822 of
+// IsInside 0x82da3220); TU3 ships the same files (miscload.big data/boundary/<challenge or free skate location>.xml, 561 of
 // them: every online challenge and free skate place of Skate 3, Skate 2's too) and posts the same cMsgOutOfBoundaryAmount
 // 0xA5BE2E3B to the teleport static's noise pass (research/SESSION_MARKER.md). INFERRED: TU3's manager is Skate 2's (the
 // thresholds and rules below are Skate 2's; TU3's code was not traced).

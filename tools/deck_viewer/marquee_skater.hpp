@@ -11,9 +11,14 @@
 // Replaces the converted private/npcs/pros_f bundles and the private/npcs/native-inputs material sidecars (tools/cas/
 // convert_fingers.py, export_pro_materials.py). The result is a runtime cache (AGENTS.md: caches built from the retail files at run
 // time are fine): <dir>/<recipe>.s3skater + .native.s3matx + an empty .materials.s3matx, rebuilt when marquee.big changes.
+// ==== Skate 1 / 2 pros ==== (assets/foreign_pros.hpp) a recipe of theirs ("s2_mike_carroll", "s1_ip_eric") is built the same way from that
+// game's own marquee.big, its maps and joints put in Skate 3's terms (research/SKATE1_SKATE2_PROS.md).
 // PROVISIONAL: modulate colours white (no recipe colour record recovered; tools/cas/export_pro_materials.py did the same); no CAS
 // morphs (a marquee part's morph targets are not applied; TU3's CASMorph runs on Create-A-Skater records).
 #include "skate3/assets/big_archive.hpp"
+#include "skate3/assets/bc_encode.hpp"
+#include "skate3/assets/cas_sources.hpp"
+#include "skate3/assets/foreign_pros.hpp"
 #include "skate3/assets/ropa.hpp"
 #include "skate3/io/long_path.hpp"
 #include "skate3/assets/cas_parts.hpp"
@@ -31,6 +36,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace skate3::viewer::host {
@@ -163,12 +169,45 @@ inline std::string marquee_id_path(std::string_view folder, std::uint64_t id) {
     return std::string(folder) + hex + ".rx2";
 }
 
+// ==== Skate 1 / 2 pros ==== Skate 3's inverse bind of each joint (upper-case name), from the parts of its own Mike Carroll: every pro of
+// Skate 3 binds the body's joints alike, and each has every joint a Skate 1 character uses (measured over all 72 and 44).
+inline std::unordered_map<std::string, std::array<float, 16>> skate3_marquee_binds(const assets::BigArchive& skate3) {
+    const std::string name = "mike_carroll";
+    const auto* recipe = skate3.find("data/content/recipe/marquee/" + name + ".xml");
+    if (!recipe) throw std::runtime_error("Skate 3's marquee.big has no " + name + " to take the joints from");
+    const auto xml = skate3.read(*recipe);
+    const auto db = assets::parse_cas_db(std::string_view(reinterpret_cast<const char*>(xml.data()), xml.size()));
+    std::unordered_map<std::string, std::array<float, 16>> out;
+    for (const auto asset : db.model_order) {
+        const auto& m = db.models.at(asset);
+        const auto* part = m.lod0_arena && !marquee_board_slot(m.slot) ? skate3.find(marquee_id_path("data/content/marquee/model/" + name + "/" + m.slot + "/", m.lod0_arena)) : nullptr;
+        if (!part) continue;
+        const auto skin = assets::read_rx2_model_skin(skate3.read(*part));
+        for (std::size_t j = 0; j < skin.bones.size(); ++j) {
+            auto joint = skin.bones[j];
+            for (auto& c : joint) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            out.emplace(std::move(joint), skin.inverse_bind[j]);
+        }
+    }
+    return out;
+}
+
 // The recipe built in memory. Throws when the recipe is missing or no part can be read. `category`: the recipe folder and content
 // root, "marquee" (marquee.big) or "livingworld" (livingworld.big: pedestrians and the cutscene props, zprop_*; TU3
 // Character::GetRecipeFileName 82C21F40 builds data/content/recipe/<category>/<name>, the same composite-asset layout).
+// ==== Skate 1 / 2 pros ==== `marquee`: his own game's archive, `skate3`: Skate 3's marquee.big (a Skate 1 pro's joints).
 inline MarqueeSkater build_marquee_skater(const assets::BigArchive& marquee, std::string_view recipe, const assets::CasBankContext& banks,
-                                          std::string_view category = "marquee") {
+                                          std::string_view category = "marquee", const assets::BigArchive* skate3 = nullptr) {
     const std::string root = "data/content/" + std::string(category) + "/";
+    const auto* pro = category == "marquee" ? assets::find_foreign_pro(recipe) : nullptr;
+    const bool skate1 = pro && pro->game() == assets::CosmeticSource::skate1;
+    if (pro) recipe = pro->source_recipe();
+    if (skate1 && !skate3) throw std::runtime_error("no Skate 3 marquee.big to take a Skate 1 pro's joints from");
+    const auto binds = skate1 ? skate3_marquee_binds(*skate3) : std::unordered_map<std::string, std::array<float, 16>>{};
+    // his game's cloth effects, as its items in Edit Skater have them (nullptr: rigid clothes)
+    const auto sources = pro ? assets::cas_sources() : nullptr;
+    const assets::ForeignCas* own_game = nullptr;
+    if (sources) for (const auto& f : sources->foreign) if (f.marquee && f.source == pro->game()) own_game = &f;
     const auto read = [&](const std::string& path) {
         const auto* entry = marquee.find(path);
         if (!entry) throw std::runtime_error(std::string(category) + ".big has no " + path);
@@ -182,6 +221,7 @@ inline MarqueeSkater build_marquee_skater(const assets::BigArchive& marquee, std
     std::vector<std::pair<std::string, assets::SkateTexture>> albedo;
     std::vector<std::string> masked; // Retail_<slot> whose material binds an alpha map: MASK at 0.5 (as CasLiveSkater)
     std::vector<std::pair<std::string, std::string>> types; // ==== living world ==== Retail_<slot> -> its recipe material type
+    std::vector<std::string> slots; // ==== Skate 1 / 2 pros ==== the slot names taken
     auto order = db.model_order;     // slot-name order, as Edit Skater composes (the joint table follows it)
     std::stable_sort(order.begin(), order.end(), [&](std::uint64_t a, std::uint64_t b) { return db.models.at(a).slot < db.models.at(b).slot; });
     for (const auto asset : order) {
@@ -193,18 +233,50 @@ inline MarqueeSkater build_marquee_skater(const assets::BigArchive& marquee, std
         catch (const std::exception& e) { out.notes.push_back(model.slot + ": " + e.what()); continue; }
         // ==== classic worlds ==== a part of several meshes (a Skate 1 car body: two) is read mesh by mesh, each its own part
         // ("<Slot>_<n>" after the first) with the n-th <matinst>'s first material (the last <matinst>'s when it has fewer)
-        const std::size_t meshes = category == "marquee" ? 1 : std::max<std::size_t>(1, assets::cas_part_mesh_count(rx2));
+        // (==== Skate 1 / 2 pros ==== and a Skate 1 pro's outfit: the clothes, and the bare arms and neck in them)
+        const std::size_t meshes = category == "marquee" && !skate1 ? 1 : std::max<std::size_t>(1, assets::cas_part_mesh_count(rx2));
         for (std::size_t mesh = 0; mesh < meshes; ++mesh) {
         auto m = model;
-        if (mesh) m.slot += "_" + std::to_string(mesh);
-        assets::CasPartGeometry g;
-        try { g = assets::read_cas_part_geometry(rx2, m.slot, false, meshes > 1 ? std::optional<std::size_t>(mesh) : std::nullopt); }
-        catch (const std::exception& e) { out.notes.push_back(m.slot + ": " + e.what()); continue; }
-        g.morphs.clear();
         const assets::CasDbMaterial* material = nullptr;
         const auto& loop = m.material_loops; // one per <matinst>: mesh n takes the n-th
         if (!loop.empty() && !loop[std::min(mesh, loop.size() - 1)].empty())
             if (const auto it = db.materials.find(loop[std::min(mesh, loop.size() - 1)].front()); it != db.materials.end()) material = &it->second;
+        bool hair = false, skin = false;
+        if (pro) { // (his slots in Skate 3's words, each once: a part's maps go by its slot's name)
+            const auto has = [&](std::string_view channel) { return material && std::any_of(material->textures.begin(), material->textures.end(), [&](const auto& t) { return t.first == channel; }); };
+            if (skate1 && m.slot == "Equipment") m.slot = "SkateBoard"; // (Skate 1's props are the skateboard alone)
+            hair = skate1 && m.slot == "Hair" && has("transparency");
+            if (skate1 && m.slot == "Hair" && !hair) m.slot = "Hat"; // a cap among the hair: it has a colour picture and no cut-out
+            if (m.slot == "Hat" && m.name.find("wristband") != std::string::npos) m.slot = "WristItem"; // (Skate 2's Cole; a hat is drawn on its own)
+            skin = material && !marquee_board_slot(m.slot) && (material->shader.find("skin") != std::string::npos || material->shader.find("Skin") != std::string::npos);
+            const auto slot = m.slot;
+            for (int n = 1; std::find(slots.begin(), slots.end(), m.slot) != slots.end(); ++n) m.slot = slot + "_" + std::to_string(n);
+            slots.push_back(m.slot);
+        } else if (mesh) m.slot += "_" + std::to_string(mesh);
+        assets::CasPartGeometry g;
+        try { g = assets::read_cas_part_geometry(rx2, hair ? std::string_view("Hair") : std::string_view(m.slot), false, meshes > 1 ? std::optional<std::size_t>(mesh) : std::nullopt); }
+        catch (const std::exception& e) { out.notes.push_back(m.slot + ": " + e.what()); continue; }
+        g.morphs.clear();
+        bool cloth = material && material->shader.size() > 5 && material->shader.ends_with("_ropa");
+        if (pro) {
+            g.slot = m.slot;
+            for (auto& mat : g.model.materials) mat.name = "Retail_" + m.slot;
+            if (hair) g.shader_variant = "default_hair"; // the programs Skate 3's own pros are drawn with
+            else if (skate1 && skin) g.shader_variant = "default_skin";
+            else if (!skate1 && m.slot == "SkateBoard") g.shader_variant = "default_skateboard"; // (Skate 2 draws the same material as skin)
+            // Skate 1's skeleton stands otherwise in the same body (its twist and right hand joints turned half round, the shoulders 3 cm
+            // lower): the mesh stays as it is and hangs on Skate 3's joints
+            for (std::size_t j = 0; skate1 && !marquee_board_slot(m.slot) && j < g.model.skin->joint_names.size(); ++j) {
+                auto joint = g.model.skin->joint_names[j];
+                for (auto& c : joint) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+                if (const auto bind = binds.find(joint); bind != binds.end()) g.model.skin->inverse_bind[j] = bind->second;
+                else out.notes.push_back(m.slot + ": Skate 3 has no joint " + joint);
+            }
+            // his cloth is his own game's (ropa2.big): a part whose effect is not there stays rigid, never on Skate 3's of the same id
+            cloth = cloth || (material && material->shader.find("ROPA") != std::string::npos);
+            if (cloth && own_game) assets::marquee_cloth_key(*own_game, rx2, g);
+            cloth = cloth && own_game && own_game->cloth_keys.contains(g.model_key);
+        }
         if (material) types.emplace_back("Retail_" + m.slot, material->shader);
         if (material) {
             assets::CasPartMaterialInput in;
@@ -212,17 +284,33 @@ inline MarqueeSkater build_marquee_skater(const assets::BigArchive& marquee, std
             in.shader_variant = g.shader_variant;
             const assets::SkateTexture* diffuse = nullptr;
             for (const auto& [channel, id] : material->textures) {
-                if (channel != "diffuse" && channel != "normal" && channel != "specular" && channel != "alpha" && channel != "decal" && channel != "decal2") continue;
+                if (channel != "diffuse" && channel != "normal" && channel != "specular" && channel != "alpha" && channel != "decal" && channel != "decal2" &&
+                    !(hair && channel == "transparency")) continue;
                 const auto* entry = marquee.find(marquee_id_path(root + "texture/", id));
                 if (!entry) { out.notes.push_back(m.slot + " " + channel + ": texture not in " + std::string(category) + ".big"); continue; }
                 in.textures.emplace_back(channel, assets::decode_cas_texture(marquee.read(*entry), "Retail_" + m.slot + "_" + channel));
                 if (channel == "alpha") masked.push_back("Retail_" + m.slot);
+            }
+            if (pro) { // ==== Skate 1 / 2 pros ==== his maps in Skate 3's terms (foreign_cosmetics.hpp)
+                if (skate1) assets::skate1_maps_to_skate3(in.textures, hair ? assets::Skate1Maps::hair : skin ? assets::Skate1Maps::skin : assets::Skate1Maps::cloth, true);
+                else if (skin && g.shader_variant == "default_skin") assets::skate2_skin_to_skate3(in.textures);
+                if (hair) {
+                    masked.push_back("Retail_" + m.slot);
+                    for (auto& [channel, texture] : in.textures) if (channel == "diffuse") assets::paint_skate1_hair(texture, g, assets::skate1_hair_tints(rx2));
+                }
+                assets::fill_missing_maps(in, banks);
             }
             for (const auto& [channel, texture] : in.textures) if (channel == "diffuse") diffuse = &texture;
             auto& base_colour = marquee_board_slot(m.slot) ? out.board_albedo : albedo;
             try {
                 auto built = assets::build_cas_part_material(in, banks);
                 out.maps.insert(out.maps.end(), built.maps.begin(), built.maps.end());
+                // ==== Skate 1 / 2 pros ==== the approximate path's copy at Skate 3's size (a Skate 1 outfit is 1024 across, twice in memory)
+                while (pro && built.albedo.width > 512 && built.albedo.height > 1) {
+                    std::uint32_t w = 0, h = 0;
+                    built.albedo.rgba = assets::bc::half(built.albedo.rgba.data(), built.albedo.width, built.albedo.height, w, h);
+                    built.albedo.width = w, built.albedo.height = h;
+                }
                 base_colour.emplace_back("Retail_" + m.slot, std::move(built.albedo));
                 ++out.banks;
             } catch (const std::exception& e) {
@@ -233,7 +321,7 @@ inline MarqueeSkater build_marquee_skater(const assets::BigArchive& marquee, std
         if (marquee_board_slot(m.slot)) out.board.push_back(std::move(g));
         else {
             parts.push_back(std::move(g));
-            ropa.push_back(material && material->shader.size() > 5 && material->shader.ends_with("_ropa"));
+            ropa.push_back(cloth);
         }
         }
     }
@@ -246,6 +334,15 @@ inline MarqueeSkater build_marquee_skater(const assets::BigArchive& marquee, std
     for (const auto& p : parts) raw.push_back(&p);
     out.model = assets::compose_cas_skater(raw, assets::CasMorphValues{}, {}, ropa);
     out.parts = parts.size();
+    // ==== Skate 1 / 2 pros ==== Skate 2's hair rig (Rattray's and Hsu's long hair) is not in Skate 3's skeleton: a joint with no ancestor
+    // would stay where the physics skater is, so it rides on the head
+    if (pro) {
+        auto& skin = *out.model.skin;
+        const auto head = std::find(skin.joint_names.begin(), skin.joint_names.end(), "Head");
+        for (std::size_t j = 0; head != skin.joint_names.end() && j < skin.joint_names.size(); ++j)
+            if (skin.joint_parents[j] < 0 && skin.joint_names[j].find("Hair") != std::string::npos)
+                skin.joint_parents[j] = static_cast<std::int32_t>(head - skin.joint_names.begin());
+    }
     for (auto& mat : out.model.materials)
         if (std::find(masked.begin(), masked.end(), mat.name) != masked.end()) { mat.alpha_mode = 1; mat.alpha_cutoff = .5f; }
     for (auto& [name, texture] : albedo) // the approximate path's base colour (the native path reads the banks)
@@ -269,11 +366,11 @@ inline MarqueeSkater build_marquee_skater(const assets::BigArchive& marquee, std
 // The cached skater for `recipe`: <dir>/<recipe>.s3skater (+ .native.s3matx, an empty .materials.s3matx so the shared default-part
 // maps never land on it, .board.s3skater = his own board when the recipe has one and `board_settings` is given, and .key = what it
 // was built from). Built when missing or when marquee.big changed. nullopt (logged) when the build fails. `banks` is only called
-// when a build is needed.
+// when a build is needed. ==== Skate 1 / 2 pros ==== `skate3_big`: Skate 3's marquee.big, for one of theirs (`marquee_big` is his game's).
 template <class Banks>
 std::optional<std::filesystem::path> marquee_skater_cached(const std::string& recipe, const std::filesystem::path& marquee_big, Banks&& banks,
                                                            const std::filesystem::path& dir, const std::optional<std::array<float, 4>>& board_settings,
-                                                           std::string_view category = "marquee") {
+                                                           std::string_view category = "marquee", const std::filesystem::path& skate3_big = {}) {
     std::error_code ec;
     const auto model = dir / (recipe + ".s3skater");
     const auto base = (dir / recipe).string();
@@ -281,6 +378,8 @@ std::optional<std::filesystem::path> marquee_skater_cached(const std::string& re
     key << "marquee_skater 3\n" << std::filesystem::absolute(marquee_big, ec).string() << '\n' << skate3::io::file_size(marquee_big, ec) << '\n'
         << skate3::io::last_write_time(marquee_big, ec).time_since_epoch().count() << '\n' << (board_settings ? "board\n" : "no board\n");
     if (category != "marquee") key << category << " typed\n"; // (a marquee build's key is unchanged: its caches stay valid; typed: material names carry the recipe type)
+    const auto* pro = category == "marquee" ? assets::find_foreign_pro(recipe) : nullptr;
+    if (pro) key << "foreign pro 2\n";
     {
         skate3::io::ifstream in(base + ".key", std::ios::binary);
         std::stringstream had;
@@ -293,8 +392,10 @@ std::optional<std::filesystem::path> marquee_skater_cached(const std::string& re
         const auto began = std::chrono::steady_clock::now();
         const assets::CasBankContext* context = banks();
         if (!context) throw std::runtime_error("no native bank inputs (db.big + shaders_final.big)");
-        const assets::BigArchive big(marquee_big);
-        const auto built = build_marquee_skater(big, recipe, *context, category);
+        const assets::BigArchive big(marquee_big, !pro);
+        std::optional<assets::BigArchive> skate3;
+        if (pro && !skate3_big.empty()) skate3.emplace(skate3_big);
+        const auto built = build_marquee_skater(big, recipe, *context, category, skate3 ? &*skate3 : nullptr);
         skate3::io::create_directories(dir, ec);
         assets::save_skater_model(built.model, model);
         assets::ropa::save_cloth_sidecar(built.model, model); // ==== cloth / hair ==== its ROPA parts (ropa.hpp)

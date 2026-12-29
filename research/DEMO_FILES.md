@@ -324,7 +324,8 @@ Built (main.cpp, demo_file.hpp / .cpp):
 - The HISTORY: from the run's first tick (`history_begin`), every tick's row is kept in memory (`history_rows`, the events in
   `history_events`); its header is how the run started (map, mode, spawn, skater and set-up, the pinned settings, the
   population's sliders and cheats `set lw_settings p,t,ai,zombie,mini,hover`, and the props the run starts with as `world`
-  lines: the catalogue props in the live list and the street props' records). A run that cannot be described keeps none
+  lines: the catalogue props in the live list and the street props' records; what the player had built on a map that is no
+  skate.Park: "What the player built" below). A run that cannot be described keeps none
   (a scene, Party Play, a played demo). The camera basis is kept only for a tick that read it (`GraphSkater::
   take_camera_basis_read`: the off-board / bail remap).
 - Taints (`history_watch`): the first tick a re-run cannot repeat (an online game, a challenge, F5, the population's sliders
@@ -628,6 +629,8 @@ What a round does to the local skater (main.cpp), now kept as round events (`rep
 | `bail_limit <hex>/-` | the round's wipeout limit (wipeout_owner turn_bail_limit) | as the tick starts (the wipeout reads it before the round steps) | before the tick |
 | `round_set <challenge>/<hulls>` or `-` | a Skate 2 round's set objects (dropper props) and its hull geometry (mission hulls) | where the round's set is read | the same two places |
 | `bounds <place>/-` | the online play area: the out-of-bounds return (State69) and the respawn position filter | as the tick starts (the frame's) | before the tick (`online_bounds_load`, `RespawnOwner::play_bounds`) |
+| `bounds_wait 1/0` (2026-12-28) | the play area is a Party Play game's ("Play Area Edge"): put outside by a round's teleport, he is not sent back until he was inside. A check from a teleport runs no party, so the file says it | as the tick starts | before the tick |
+| `sent_back <x> <z>` (2026-12-28) | the edge sent him back on this tick, from there | after the tick | nothing: the playback works the send-back out from the area again |
 | `online 1/0` | in an online game: no street props on a Skate 3 map (world_dmo_census), no career challenges | after the tick (the props' census reads the frame's) | the census, mission_host |
 
 And the round's teleports themselves were noted on the wrong tick: a round asks for one INSIDE a tick (online_host->sim_tick,
@@ -851,6 +854,16 @@ a run cost ten minutes of simulation before its first frame.
   happened (off the map, in water) could put him where he skated before the teleport. Now the marker is the oldest spot he can come back at.
 - **The moved props**: before the mark, `e <tick> start_prop <locator id> <12 float words>` for every street object that is not where
   the last mark (or the header) had it. The short start puts them there as the header's `record` lines do.
+- **What the player built** (2026-12-28, the Park Editor outside the parks, `CITY_PARK_EDITOR.md`): one more `world` line, `city<tab><hex>`, only
+  when something is built: the bytes of the map's layer file (`tools/deck_viewer/city_layer.hpp`) as the run's map load read them. The bytes and not
+  the park written out again: that is not a round trip (rotations go through a quaternion, over 708 pieces the order changes), and the piece order
+  decides the baked mesh. From it a playback takes the pieces, the teleporters and the street objects he moved or took away; his props are `prop`
+  lines with locator 0, where they were. No such line (every older demo): nothing is built; the viewer's own file is never read in a
+  playback. Older builds skip the line and play such a demo on the bare map. The verdict (Validate, `DEMO VERIFIED ...`) counts what was built while it
+  stood on the map during the clip, and says when a content pack for it is missing.
+  Building in the middle of a run taints it, as opening the editor always did. The clip's `world` lines are then the map as it was at the clip's end
+  (`History::change_world`), so that the Replay Editor, which draws a loaded demo's layer in place of the viewer's (`show_demo_layer`, drawing
+  only), shows the right one; a render re-runs from the load and can still differ.
 - **No mark** when what is around the skater could not be put back: pedestrians or traffic on, a prop still on the move or in
   his hands, a placed prop or a skate.Park piece that moved, a run that is already "not verifiable".
 - **The short start** (`replay::demo::clean_start`, renders and since 2026-12-26 Validate): the last mark at least 5 s before the clip (the trick text of the run

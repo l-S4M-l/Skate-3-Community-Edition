@@ -3,6 +3,7 @@
 //   --stock DB.BIG PROFILE.s3skel   the stock settings load (StockCollections)
 //   --board-in-hand DB BOARD PROFILE RIG PARENTS   a real body and a board on the Skate 2 set, off the board
 //   --vs-rust TRACE DB PROFILE      the private Rust differential trace (wipeout_vs_rust.cpp)
+#include "offboard_owner.hpp" // the way to the board (823A08A0)
 #include "wipeout_owner.hpp"
 #include "skate3/skater_profile.hpp"
 #include <cstdio>
@@ -346,6 +347,21 @@ int board_in_hand(char** argv) {
     check(worst < 0.1f, "which is not his error");
     std::printf("feet on the board: riding %d ticks, on foot %d\n", riding, on_foot);
     check(riding == 0 && lab.collision_group() == 4 && on_foot > 0, "on foot his feet touch the board he let go of, riding they do not");
+    // 823A08A0: which way the board is from him, for the graphs: as this tick found it, not where the step has put it since.
+    namespace obo = skate3::viewer::offboard_owner;
+    namespace ob = rf::offboard;
+    obo::Owner feet(ob::settings::Settings{}, ob::ground_lifecycle::CollisionSettings{}, ob::ground_geometry::State{}, ob::board_manager::Owner{},
+                    ob::board_manager::runtime::LiveState{});
+    feet.skate2 = std::make_unique<rf::skate2_offboard::Owner>(rf::skate2_offboard::Settings{}, rf::skate2_offboard::World{});
+    rf::SkeletonRootFrames roots;
+    obo::Context c;
+    c.lab = &lab;
+    c.actor = &actor;
+    c.roots = &roots;
+    c.wipeout = &owner;
+    c.p.effective_192 = c.p.toolkit_deck_64 = deck();
+    c.p.toolkit_deck_64[3] = rf::add(c.p.toolkit_deck_64[3], rf::V4{1.f, 0.f, 1.f, 0.f});
+    check(std::abs(obo::publish(feet, c, rf::PhysicalStateId::BipedAir).angle_36 - 0.7853982f) < 1e-4f, "he reaches for the board where the tick found it");
     // The checks straight after the engine step, and the board put back alone.
     const auto word = [](float x) { return std::bit_cast<std::uint32_t>(x); };
     auto& hips = actor.state.parts[23].body;

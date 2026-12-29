@@ -350,6 +350,24 @@ int main() {
                   "every set is played once, the best one again at the end");
         }
 
+        { // ==== city layer ==== the player built during the run: a clip shows the map its last tick was skated on
+            using Lines = std::vector<std::string>;
+            demo::Header start;
+            start.world = {"prop\tbin", "city\t01"};
+            demo::History h;
+            h.begin(start);
+            for (int i = 0; i < 30; ++i) h.record(demo::Row{});
+            const auto world = [&](std::uint64_t from, std::uint64_t to) { return h.copy_clip(from, to)->header.world; };
+            check(world(0, 30) == start.world && h.world() == start.world, "nothing built since the load: the header's lines");
+            h.change_world(10, {"city\t02"});
+            h.change_world(20, {});
+            check(world(0, 10) == start.world && world(0, 11) == Lines{"city\t02"} && world(15, 20) == Lines{"city\t02"}, "from the tick of a change on, its lines");
+            check(world(5, 21).empty() && h.world().empty() && h.header().world == start.world, "the last change counts, and the run's own start is kept");
+            h.begin(start);
+            h.record(demo::Row{});
+            check(world(0, 1) == start.world, "a new run starts without the last one's changes");
+        }
+
         { // ==== demo start ==== the last marked teleport that leaves the skater time to land before the clip
             demo::File f;
             f.notes = {{40, "start", "1"}, {100, "start_prop", "a 1,2"}, {100, "start", "1"}, {100, "hold", "1"}, {500, "start_prop", "b 3"}, {500, "start", "1"},

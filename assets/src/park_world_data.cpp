@@ -640,4 +640,10 @@ std::vector<ParkLocation> load_group_locations(const std::filesystem::path& cont
     } catch (const std::exception&) {}
     return out;
 }
+
+void prefer_group_locations(MissionSpatialIndex& index, const std::filesystem::path& content_dir, std::string_view group) {
+    std::unordered_set<std::string> own; // (the first of a name within the group, as load_mission_spatial_index)
+    for (auto& l : load_group_locations(content_dir, group))
+        if (own.insert(l.name).second) index.locations.insert_or_assign(l.name, std::move(l));
+}
 } // namespace skate3::assets

@@ -21,6 +21,10 @@ Proof on the unchanged code (2026-12-23, `stock_gate.py --prove`): the same buil
 demos), and one stick value changed from full to 0.9 in one line is found, at the first tick it can act on. A line's ticks after the end of its script are
 not compared: they belong to the few frames shown in real time.
 
+**Who rides** (2026-12-29): a hidden run takes the skater that the last Edit Skater test left in the shared `private/cas/record.txt`, found upward from the exe's folder: another style, stance, truck tightness. Then its log
+says `CAS_RECORD player equipment: ... style N`. Pushes, carves and everything after them come out differently. `ce_run.install()` gives every copy of the exe an empty `private/cas` of its own, so all rides of these
+tools have the default skater (goofy unless the run names a stance, trucks 0.7). The numbers in this file are from such rides.
+
 ## 2. Worked out from the sources (WORKED OUT)
 
 `python tools/physics_refs/worked_out.py SKATE1.iso SKATE2/data/db/db.big`. It reads both from the player's copy; nothing is stored.

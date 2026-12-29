@@ -154,4 +154,8 @@ layout(set = 1, binding = 0, std140) uniform ShadowFrame { // set 1: the frame b
     uvec4 host_lamp_far;
     // ==== map bend ==== (map_bend.glsl; map.vert reads it at its offset) [0].w == 0: off
     vec4 host_bend[3];
+    // ==== ray tracing ==== (ray_light.frag; map.frag s3_rays) x what the rays give this frame: 1 the sun's shadows, 2 the lamps',
+    // 4 the ambient occlusion, 8 the bounced light (host_ray_bounce), 16 the reflections (host_ray_mirror), 32 the glowing
+    // things' light (host_ray_glow), 64 the lightning's shadows in the sun's place, 128 the sun's rays look for what moves alone; 0 none
+    uvec4 host_rays;
 } s3_frame;

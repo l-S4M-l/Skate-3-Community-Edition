@@ -82,6 +82,15 @@ std::vector<CullRun> cull_runs(const VisualMapData& data, std::uint32_t first, s
     return runs;
 }
 
+// HOST (user 2026-12-29: "make clothing not do backface culling"): what a skater wears is drawn from both sides, so a hem, a cuff or a skirt
+// shows its inside; the game culls it (research/CULLING.md). `slot`: a CAS slot's name, or an extra one's ("Belt_1"). Not the body, the skin a
+// shaped top leaves bare ("OuterTorsoSkin"), the board, nor the glasses: blended unsorted, their lenses would be laid over themselves.
+static bool both_sides(std::string_view slot) {
+    static constexpr std::string_view worn[] = {"OuterTorso", "InnerTorso", "Pants", "Underwear", "Feet", "Sock", "Hat", "Belt", "WristItem",
+                                                "Equipment", "Accessory", "Jewellery"};
+    return !slot.ends_with("Skin") && std::any_of(std::begin(worn), std::end(worn), [&](std::string_view w) { return slot.starts_with(w); });
+}
+
 namespace {
 // The skater model's part of a visual map (the board, the character, the extra actors): its materials after `material_base` map
 // materials (texture ids after `texture_base` map textures), its vertices as ids from `vertex_base`, its triangles sorted into out's
@@ -118,8 +127,9 @@ void append_skater(VisualMapData& out, const assets::SkaterModel& skater, std::u
         // character_skin, defaultcharacter*) culls back faces in its default technique. Hair keeps its own two-pass route and
         // any other hair stays two-sided (the hair effects' pass 0 culls front faces). Bundles not named after the retail CAS slots
         // ("Retail_<slot>": living-world pedestrians and vehicles) stay unculled: their recipe material -> collection mapping is
-        // not recovered (the pedestrians' livingworld_stamp effect is unculled in TU3).
-        if (!source.hair_passes && source.name.starts_with("Retail_") && source.name.find("Hair") == std::string::npos)
+        // not recovered (the pedestrians' livingworld_stamp effect is unculled in TU3). What he wears: both_sides() above.
+        if (!source.hair_passes && source.name.starts_with("Retail_") && source.name.find("Hair") == std::string::npos &&
+            !both_sides(std::string_view(source.name).substr(7)))
             material.flags |= visual_material_flags::culls_back;
         out.materials[material_base + static_cast<std::uint32_t>(i) + 1] = material;
     }

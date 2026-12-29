@@ -33,6 +33,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace park_session {
@@ -62,9 +63,13 @@ inline const sa::AttribDatabase* database(const std::optional<std::filesystem::p
 // A saved park's template id -> (world stream, title id) of its world; set once the world table is read.
 inline std::function<std::pair<std::string, std::string>(std::uint64_t)> world_lookup;
 
+// ==== city layer ==== HOST frame rate: by an index of the ids (the first row of an id, as a search from the front finds it). Every tick
+// of the editor asks for each piece several times, a held piece's snap rays once per ray and piece. `recipes` is filled once.
 inline const sa::DropperCatalogItem* recipe(std::uint64_t id) {
-    for (const auto& r : recipes) if (r.id == id) return &r;
-    return nullptr;
+    static std::unordered_map<std::uint64_t, const sa::DropperCatalogItem*> index;
+    if (index.empty()) for (const auto& r : recipes) index.try_emplace(r.id, &r);
+    const auto it = index.find(id);
+    return it == index.end() ? nullptr : it->second;
 }
 inline std::vector<std::unique_ptr<sa::BigArchive>> open(const std::vector<std::filesystem::path>& paths) {
     std::vector<std::unique_ptr<sa::BigArchive>> out;
@@ -250,8 +255,15 @@ template <class Worlds> std::string world_of_template(const Worlds& worlds, std:
 
 // ---- the live park (park worlds): pieces drawn through the dynamic props, collision fused here ----
 inline bool live = false;                                   // this world's pieces are the live park (not static map geometry)
+// ==== city layer ==== the live park is what the player built on a map that is no skate.Park (tools/deck_viewer/city_layer.hpp): no .park
+// template, start marker, park volumes or Save Park; its file is written with every change. Only meaningful while `live`.
+inline bool city = false;
+inline bool in_city() { return live && city; }
+// The Replay Editor shows a loaded demo: its player's layer is drawn in place of `park` (main.cpp show_demo_layer); nothing else reads it.
+inline std::optional<sa::ParkState> shown_instead;
 inline std::map<std::uint64_t, std::vector<std::vector<std::uint8_t>>> mesh_cache; // model -> its ClusteredMesh objects
 inline std::vector<skate3::Triangle> collision;             // the fused park + own-mesh pieces / objects (world space)
+inline std::uint64_t collision_version = 0;                 // ==== city layer ==== counts its rebuilds (a body moved in place is none: the world has it too)
 inline std::function<bool(std::uint32_t serial)> is_hidden; // pieces held in the editor: neither drawn nor solid here
 // ==== DMO physics ==== object serial -> its [begin, end) in `collision`: every committed DMO, falling or not (TU3's line batches see
 // the DMOPool, 82764AB0 flag 2); the host moves a range in place while the object's body moves (main.cpp dropper_live::place_triangles).
@@ -453,7 +465,7 @@ inline bool no_fuse(const sa::DropperCatalogItem* r, std::uint64_t id) {
 // form (a park load, leaving the editor). The fuse is a pure function of its input (the pieces' meshes and rows in view order), so
 // an input already fused (the current or the previous result) is installed without fusing again.
 struct FusePiece {
-    std::uint64_t arena = 0; std::size_t mesh = 0; sa::ParkRows rows{};
+    std::uint64_t arena = 0; std::size_t mesh = 0; sa::ParkRows rows{}; bool own_ground = false; // ==== city layer ==== ParkFusePiece::own_ground
     bool operator==(const FusePiece&) const = default;
 };
 struct FuseResult { std::vector<FusePiece> input; std::vector<skate3::Triangle> triangles; skate3::ParkFuseStats stats; std::size_t terrain_only = 0; double ms = 0; bool valid = false;
@@ -480,7 +492,7 @@ inline std::vector<FusePiece> terrain_input(std::size_t& terrain_only) {
         const auto* r = recipe(p.id);
         if (no_fuse(r, p.id)) { ++terrain_only; continue; } // TerrainPool only (see above): IgnoreFuser pieces and the markers
         const auto& meshes = meshes_of(arena);
-        for (std::size_t m = 0; m < meshes.size(); ++m) input.push_back({arena, m, p.rows});
+        for (std::size_t m = 0; m < meshes.size(); ++m) input.push_back({arena, m, p.rows, in_city()});
     }
     return input;
 }
@@ -501,7 +513,7 @@ inline std::function<FuseResult()> fuse_task(std::vector<FusePiece> input, std::
         const auto began = std::chrono::steady_clock::now();
         std::vector<skate3::ParkFusePiece> pieces;
         pieces.reserve(shared_input->size());
-        for (std::size_t k = 0; k < shared_input->size(); ++k) pieces.push_back({(*bytes)[of[k]], (*shared_input)[k].rows});
+        for (std::size_t k = 0; k < shared_input->size(); ++k) pieces.push_back({(*bytes)[of[k]], (*shared_input)[k].rows, (*shared_input)[k].own_ground});
         FuseResult r;
         r.triangles = skate3::fuse_park_collision(pieces, 0.02f, &r.stats);
         if (!r.triangles.empty()) try { r.tree = std::make_shared<const skate3::CollisionWorld::PrebuiltTree>(skate3::CollisionWorld::build_dynamic_tree(r.triangles, first)); }
@@ -543,6 +555,7 @@ inline bool rebuild_objects(bool force) {
     }
     collision.assign(fused.triangles.begin(), fused.triangles.end());
     collision.insert(collision.end(), own.begin(), own.end());
+    ++collision_version;
     objects_built = std::move(input);
     objects_valid = true;
     return true;
@@ -567,12 +580,14 @@ inline bool take_known(const std::vector<FusePiece>& input) { // the input fused
     if (previous_fused.valid && previous_fused.input == input) { std::swap(fused, previous_fused); rebuild_objects(true); return true; }
     return false;
 }
-inline void discard_job() { if (fuse_job.valid()) fuse_job.wait(); fuse_job = {}; fuse_job_input.clear(); }
 inline void rebuild_collision() {
     const auto began = std::chrono::steady_clock::now();
-    discard_job();
     std::size_t terrain_only = 0;
     auto input = terrain_input(terrain_only);
+    if (fuse_job.valid()) { // ==== city layer ==== the editor closed right after an edit: the running job is mostly this very fuse
+        if (fuse_job_input == input) previous_fused = fuse_job.get(); else fuse_job.wait();
+        fuse_job = {}; fuse_job_input.clear();
+    }
     if (take_known(input)) { fused.terrain_only = terrain_only; rebuild_objects(true); log_collision(" (already fused)"); return; }
     install_fused(fuse_task(std::move(input), terrain_only)());
     log_collision("");
@@ -691,14 +706,47 @@ inline const skate3::assets::SkateMap* append_item_vertices(skate3::viewer::Debu
 inline std::uint32_t ghost_vertex_first = 0, ghost_vertex_end = 0;
 inline std::vector<sa::ParkPiece> ghosts_drawn;
 inline bool ghosts_uploaded = false; // the last dynamic props upload came from append_geometry
-// HOST (frame rate, dmo-frame-drops 2026-11-17): each placed object's vertex range in the last upload, the technique it was drawn with,
+// HOST (frame rate, dmo-frame-drops 2026-11-17): each placed object's (and piece's) vertex range in the last upload, the technique it was drawn with,
 // and the viewer it went to. A park object whose DMO body moves (rocking under the skater, pushed, falling) is redrawn by rewriting
 // only its vertices (move_objects_in_place) instead of a full upload of the park and every prop.
 struct ObjectDrawn { std::uint32_t first{}, end{}; ItemTechnique technique{}; };
 inline std::map<std::uint32_t, ObjectDrawn> objects_drawn;
 inline const void* objects_drawn_viewer = nullptr;
+// ==== city layer ==== HOST (frame rate): the built pieces in a buffer of their own (DebugViewer::set_static_pieces), sent again only when they are others
+// than the last ones: a city uploads its props all the time (the census, the distance fade, a pushed bin), and there only what is in view is drawn.
+inline std::vector<sa::ParkPiece> city_pieces_sent; // what the viewer holds (a new viewer: nothing)
+inline void send_city_pieces(skate3::viewer::DebugViewer& viewer, std::span<const sa::ParkPiece> pieces) {
+    if (std::equal(pieces.begin(), pieces.end(), city_pieces_sent.begin(), city_pieces_sent.end(),
+                   [](const auto& a, const auto& b) { return a.id == b.id && a.rows == b.rows && a.tint == b.tint; })) return;
+    std::vector<sa::SkateVertex> vertices;
+    std::vector<std::uint32_t> indices;
+    std::vector<skate3::render::DecorationPart> parts;
+    for (const auto& p : pieces) {
+        const auto first = static_cast<std::uint32_t>(vertices.size());
+        const auto* model = append_item_vertices(viewer, vertices, p.id, p.rows, p.tint, ItemTechnique::normal);
+        if (!model || vertices.size() == first) continue;
+        skate3::render::DecorationPart part;
+        part.first = static_cast<std::uint32_t>(indices.size());
+        part.count = static_cast<std::uint32_t>(model->geometry.indices.size());
+        for (const auto i : model->geometry.indices) indices.push_back(first + i);
+        for (std::size_t k = 0; k < 3; ++k) {
+            part.minimum[k] = part.maximum[k] = vertices[first].position[k];
+            for (auto v = vertices.begin() + first; v != vertices.end(); ++v) {
+                part.minimum[k] = std::min(part.minimum[k], v->position[k]);
+                part.maximum[k] = std::max(part.maximum[k], v->position[k]);
+            }
+        }
+        part.caster = true;
+        parts.push_back(part);
+    }
+    std::cout << "CITY_LAYER " << parts.size() << " of " << pieces.size() << " pieces drawn from their own buffer: " << vertices.size() << " vertices, " << indices.size() / 3 << " triangles\n";
+    viewer.set_static_pieces(std::move(vertices), std::move(indices), std::move(parts));
+    city_pieces_sent.assign(pieces.begin(), pieces.end());
+}
+// `fading`: ==== DMO ghost ==== the props' indices that belong in the `ghost` range (an open world's, main.cpp rebuild): they go between the default
+// range and the item states'. `pieces_apart`: ==== city layer ==== the pieces are drawn from their own buffer (send_city_pieces), not from this one.
 inline std::size_t append_geometry(skate3::viewer::DebugViewer& viewer, std::vector<sa::SkateVertex>& vertices, std::vector<std::uint32_t>& indices,
-                                   std::span<const sa::ParkPiece> ghosts = {}) {
+                                   std::span<const sa::ParkPiece> ghosts = {}, std::span<const std::uint32_t> fading = {}, bool pieces_apart = false) {
     std::size_t drawn = 0;
     std::array<std::vector<std::uint32_t>, 5> by_technique; // ItemTechnique order: the draw ranges' order
     const auto add = [&](std::uint64_t id, const sa::ParkRows& r, std::array<float, 3> tint, ItemTechnique technique) {
@@ -713,13 +761,19 @@ inline std::size_t append_geometry(skate3::viewer::DebugViewer& viewer, std::vec
         const auto it = item_techniques.find(serial);
         return it == item_techniques.end() ? ItemTechnique::normal : it->second;
     };
-    for (const auto& p : park.pieces) if (!(is_hidden && is_hidden(p.serial))) add(p.id, p.rows, p.tint, technique(p.serial));
+    const auto& shown = shown_instead ? *shown_instead : park;
+    send_city_pieces(viewer, pieces_apart ? std::span<const sa::ParkPiece>(shown.pieces) : std::span<const sa::ParkPiece>{});
     objects_drawn.clear();
+    if (!pieces_apart) for (const auto& p : shown.pieces) if (!(is_hidden && is_hidden(p.serial))) {
+        const auto first = static_cast<std::uint32_t>(vertices.size());
+        add(p.id, p.rows, p.tint, technique(p.serial));
+        if (vertices.size() > first && !shown_instead) objects_drawn[p.serial] = {first, static_cast<std::uint32_t>(vertices.size()), technique(p.serial)};
+    }
     objects_drawn_viewer = &viewer;
-    for (const auto& o : park.objects) if (!(is_hidden && is_hidden(o.serial))) {
+    for (const auto& o : shown.objects) if (!(is_hidden && is_hidden(o.serial))) {
         const auto first = static_cast<std::uint32_t>(vertices.size());
         add(o.id, o.rows, {1.f, 1.f, 1.f}, technique(o.serial));
-        if (vertices.size() > first) objects_drawn[o.serial] = {first, static_cast<std::uint32_t>(vertices.size()), technique(o.serial)};
+        if (vertices.size() > first && !shown_instead) objects_drawn[o.serial] = {first, static_cast<std::uint32_t>(vertices.size()), technique(o.serial)};
     }
     ghost_vertex_first = static_cast<std::uint32_t>(vertices.size());
     for (const auto& g : ghosts) add(g.id, g.rows, g.tint, ghost_technique);
@@ -730,6 +784,10 @@ inline std::size_t append_geometry(skate3::viewer::DebugViewer& viewer, std::vec
     std::array<std::uint32_t*, 5> starts{nullptr, &ranges.highlight_first, &ranges.outline_first, &ranges.foreground_first,
                                          &ranges.foreground_stencil_first};
     for (std::size_t t = 0; t < by_technique.size(); ++t) {
+        if (t == 1 && !fading.empty()) {
+            ranges.ghost_first = static_cast<std::uint32_t>(indices.size());
+            indices.insert(indices.end(), fading.begin(), fading.end());
+        }
         if (starts[t]) *starts[t] = static_cast<std::uint32_t>(indices.size());
         indices.insert(indices.end(), by_technique[t].begin(), by_technique[t].end());
     }
@@ -769,6 +827,28 @@ inline bool move_objects_in_place(skate3::viewer::DebugViewer& viewer, std::span
         if (!append_item_vertices(viewer, vertices, o->id, o->rows, {1.f, 1.f, 1.f}, technique)) return false;
         if (vertices.size() != drawn->second.end - drawn->second.first) return false;
         if (!viewer.update_dynamic_prop_vertices(drawn->second.first, vertices)) return false;
+    }
+    return true;
+}
+// ==== city layer ==== HOST (frame rate): the cursor came onto an item or left it: normal and highlight are drawn alike (vk_renderer.cpp, the props'
+// ranges), the technique is in the vertex, so only those items' vertices are written again and not the several hundred objects of the
+// map. False: a full upload is needed (another technique, or as in move_objects_in_place).
+inline bool highlight_in_place(skate3::viewer::DebugViewer& viewer, const std::map<std::uint32_t, ItemTechnique>& were) {
+    if (!ghosts_uploaded || objects_drawn_viewer != &viewer) return false;
+    std::vector<sa::SkateVertex> vertices;
+    for (const auto* list : {&were, &std::as_const(item_techniques)}) for (const auto& entry : *list) {
+        const auto drawn = objects_drawn.find(entry.first);
+        if (drawn == objects_drawn.end()) return false;
+        const auto now = item_techniques.find(entry.first);
+        const auto technique = now == item_techniques.end() ? ItemTechnique::normal : now->second;
+        if (technique == drawn->second.technique) continue;
+        if (technique > ItemTechnique::highlight || drawn->second.technique > ItemTechnique::highlight) return false;
+        const auto* p = park.piece(entry.first);
+        const auto* o = park.object(entry.first);
+        vertices.clear();
+        if (!(p ? append_item_vertices(viewer, vertices, p->id, p->rows, p->tint, technique) : o ? append_item_vertices(viewer, vertices, o->id, o->rows, {1.f, 1.f, 1.f}, technique) : nullptr)) return false;
+        if (vertices.size() != drawn->second.end - drawn->second.first || !viewer.update_dynamic_prop_vertices(drawn->second.first, vertices)) return false;
+        drawn->second.technique = technique;
     }
     return true;
 }

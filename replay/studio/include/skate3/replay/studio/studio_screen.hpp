@@ -64,6 +64,7 @@ struct StudioLinks {
     std::function<std::vector<std::string>()> overhaul_presets;
     std::function<std::string(const std::string& name, OverhaulSettings&)> overhaul_preset;
     std::filesystem::path skies_dir;
+    std::string ray_tracing_missing; // why this PC has no ray tracing (render::host_ray_tracing_missing); "" = it has
 };
 
 // Export Video: the trim drawn frame by frame at a fixed rate (the speed track's slow motion as more frames) into an .mp4.

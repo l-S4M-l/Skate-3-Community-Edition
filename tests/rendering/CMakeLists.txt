@@ -326,3 +326,7 @@ endforeach()
 add_executable(skate3_hdr_tests hdr_tests.cpp)
 target_include_directories(skate3_hdr_tests PRIVATE "${SKATE3_REPO_ROOT}/renderer/include")
 add_test(NAME hdr_output COMMAND skate3_hdr_tests)
+# ==== picture bloom ==== render/picture_bloom.hpp (the chain of the overhaul's Bloom) and picture_bloom.glsl as C++; no GPU
+add_executable(skate3_picture_bloom_tests picture_bloom_tests.cpp)
+target_include_directories(skate3_picture_bloom_tests PRIVATE "${SKATE3_REPO_ROOT}/renderer/include")
+add_test(NAME picture_bloom COMMAND skate3_picture_bloom_tests)

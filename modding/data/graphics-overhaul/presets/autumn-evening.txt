@@ -1,14 +1,14 @@
-bloom_level	n:6
+bloom_level	n:4
 dynamic_lighting	b:1
 dynamic_shadows	b:1
 fog	s:medium
-fog_brightness	n:90
-fog_density	n:90
-fog_start	n:50
+fog_brightness	n:80
+fog_density	n:130
+fog_start	n:30
 fog_tint	n:5
 foliage_season	s:autumn
 format	n:1
-god_ray_strength	n:7
+god_ray_strength	n:6
 god_rays	b:1
 lamp_brightness	n:5
 lamp_colour_hue	n:-1
@@ -20,14 +20,14 @@ name	s:Autumn Evening
 neon_indicators	b:1
 scene_refinements	b:1
 sky	s:Autumn Evening.exr
-sky_brightness	n:-1
+sky_brightness	n:-2
 sky_lighting	b:1
-sky_rotation	n:150
+sky_rotation	n:210
 street_lamps	s:auto
 subsurface_skin	b:1
 sun_ray_strength	n:4
 sun_rays	b:0
-sun_temperature_kelvin	n:3500
+sun_temperature_kelvin	n:4200
 water_caustics	b:1
 water_crest_light	b:1
 water_fine_waves	b:1
