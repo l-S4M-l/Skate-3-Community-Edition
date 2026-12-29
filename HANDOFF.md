@@ -53,7 +53,6 @@ SKATE 1 AND SKATE 2 PHYSICS: START HERE TO WORK ON IT (2026-12-29, branch `skate
   - Skate 1: a pop out of a revert ends in a fall at two of three timings, never compared with the real game. How he settles after a landing is only close.
   - Never tried: an online challenge between two sets, a marker trip in the middle of a jump on foot, a map trip on foot.
   - Left out: Hall of Meat rules, the older games' HUD looks and D-pad gestures, slow motion, pedestrians, skitching, rumble.
-  - The server's rule for the set (which records a run may enter) is written on a branch `physics-set` 944aa8c of the user's copy of the Rust repository; it is not pushed, ask for it.
 SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-physics`, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-physics`; coordinating session; user: "add
   skate 1 and 2 phyics", then "i mean off board and camera not just like how the game works ... it should be skate 1 game playwise same with skate 2")
 - One choice, Game Settings > Difficulty Settings > Physics (Skate 3 / Skate 2 / Skate 1); it changes on the spot. A set brings that game's riding, falls, tricks, scoring and camera (Skate 1: Camera
@@ -101,7 +100,7 @@ SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-p
 - Closed as no fault of the sets: the ordinary push is weaker than the mongo push (the port and stock too); a standing skater turns on a joint of two road triangles (stock too).
 - Open: jumping over a movable object earns nothing on any set; stock Skate 3's own lean fault (TU3 82BD8D98) waits for the user's word. Left out: Hall of Meat rules, the older games' HUD looks,
   slow motion, pedestrians, skitching, rumble.
-- The server's rule for the set is on the Rust branch `physics-set` 944aa8c (`cargo test -p skate2-net` 221 passed, release build), not proposed to Wispp yet. Not merged into CE main; on GitHub since 2026-12-29 (the entry above).
+- The server needs no change for the sets: everyone skates on their own pick (since 2026-12-26). Not merged into CE main; on GitHub since 2026-12-29 (the entry above).
 SKATE 2 OFF THE BOARD: WORKS IN THE GAME (2026-12-25, branch `s12-skate2`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; user: "if you switch to skate 1 physics on the skate 1 map essentially it should be skate 1 game playwise same with skate 2";
   the coordinating session merges)
