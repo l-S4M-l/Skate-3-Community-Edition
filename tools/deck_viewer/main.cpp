@@ -11952,6 +11952,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 update_roots(out,true); // place this tick's targets at the dropped deck
                 place_skater();return;
             }
+            selector.waits_for_the_turn=graph->collections().physics_set()!=PhysicsSet::skate2;
             if(!supported(requested)){
                 ++unsupported_requests;
                 std::cout<<"STATE tick "<<lab.ticks()<<": selector requested "<<rf::state_value(requested)<<" (not run by the viewer); HOST keeps "<<rf::state_value(state)<<'\n';
@@ -12178,7 +12179,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
                 } else if(!skater_on_deck){
                     // 82BDE8F4..9D0: AnimOut 10932 bit 28 (AirDismounting) turns the heading by pi / AnimOut 10800 a tick,
                     // positive under Processed2476 bit 2.
-                    const bool revert=(out.offboard.packet_flags_10932&0x1000'0000u)!=0u;
+                    // Skate 2's 82993A40 has no such step: the clip itself turns him, off the board (skate2_offboard_air.hpp).
+                    const bool revert=(out.offboard.packet_flags_10932&0x1000'0000u)!=0u&&graph->collections().physics_set()!=PhysicsSet::skate2;
                     roots.update_known_air(out.reckoning_system,known_air.target_com_position_160,
                                            {f(out.com[0]),f(out.com[1]),f(out.com[2]),0.f},revert,
                                            static_cast<std::uint32_t>(out.offboard.air_dismount_revert_frames_10800),(flags_2476&4u)!=0u);

@@ -433,6 +433,22 @@ void pushed_on_his_first_tick() {
     c.foot_ik = &feet;
     check(!body.feedback.flags.has_impulse && obo::skate2_tick(owner, c).push[1] == 0.1573f, "the push counts without an impulse");
 }
+// 82B6D560: in the air the clips hear that the landing is found, in a jump on the spot they do not (82B748A0 leaves it).
+void tells_of_the_landing() {
+    namespace obo = viewer::offboard_owner;
+    obo::Owner owner(offboard::settings::Settings{}, offboard::ground_lifecycle::CollisionSettings{}, offboard::ground_geometry::State{}, offboard::board_manager::Owner{},
+                     offboard::board_manager::runtime::LiveState{});
+    owner.skate2 = std::make_unique<skate2_offboard::Owner>(skate2_offboard::Settings{}, skate2_offboard::World{});
+    const auto told = [&](std::uint32_t state, bool known) {
+        owner.skate2->state = state;
+        owner.skate2->air.path.known = known;
+        viewer::graph_skater::OffboardPublication out;
+        obo::publish_skate2_air(owner, out);
+        return out.flag_319;
+    };
+    check(!told(502, false) && told(502, true), "he gets ready to land as soon as the way down is known");
+    check(!told(503, true), "but not in a jump on the spot");
+}
 // 82B69E04..69EC4: what he moves must not be driven by his legs, only the capsule round his middle and his hands' force meet it.
 void legs_off_the_object() {
     const auto policy = viewer::offboard_owner::skate2_policy(3);
@@ -658,6 +674,7 @@ int main() {
     keeping_hold();
     starting_afresh();
     pushed_on_his_first_tick();
+    tells_of_the_landing();
     legs_off_the_object();
     moving_an_object();
     standing();

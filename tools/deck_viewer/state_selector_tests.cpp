@@ -217,6 +217,8 @@ void offboard_tests() {
             expect(s.calculate(current, offboard(board_on_ground, 0x80u, 0)), State::BipedAir, "dismount allowed");
             require(s.calculate(current, offboard(0x01000000u | board_on_ground, 0x80u, 0)) != State::BipedAir, "dismount blocked");
         }
+        s.waits_for_the_turn = false; // Skate 2's 82BA282C, 82BA296C
+        expect(s.calculate(current, offboard(0x01000000u, 0x80u, 0)), State::BipedAir, "Skate 2: off the board while the clip turns him round");
     }
 }
 

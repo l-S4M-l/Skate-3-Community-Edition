@@ -134,6 +134,8 @@ Both functions read for every row, and a second reader who did not know my reaso
 | 56 | **He falls with his riding weights.** A fall changes the weights in each part's own record alone (8299AF70), and so does getting up (8299B4B0). The solver, a push and the contacts read the body's copy, and that is only written where a part is set down (82978DF0: 829791E8, 829794D4); the step keeps it (8293DE40: 8293E0A4) and only turns the new inertia into place. So he falls with 192 kg, hips 100 kg, not 33 and 3 | The fall writes the copy too (82BE6D60: 82BE6FA4 to 82BE6FB8), and so does getting up (82BE7280: 82BE7438 to 82BE744C) | A fall in Skate 2 is heavier: he is thrown less by a knock, and pushes things and his board harder | `apply_ragdoll_properties`, `restore_normal`, `read_skeleton` and `write_skeleton` in `wipeout_owner.hpp`. Measured in Wispp's port too (its own copy of the weights printed each tick): 192.1 kg riding and in the fall, 180.8 and 169.4 once the leg solve sets single parts down |
 | 57 | **After a fall he may stay light.** The respawn sets his parts down while the records still hold the fall's weights (82BBF318), then only the records go back (82BBF3AC). The next tick sets him down again, with his riding weights, only if his hips moved more than 1 m (829920A0) | Always his riding weights | Put back within a metre of where the board lay, he skates on with 56 kg instead of 192 until he is set down again: a knock moves him more | `stays_light` in `main.cpp`. Measured in the port: 24 m away the riding weights at once, 0.66 m away the light ones to the end of the ride |
 | 58 | **The up he leans to is this tick's.** The board works it out from its wheels and its own acceleration right after the engine's step (8297A268, called at 8297A23C), its output step hands it on in the same tick (8238B290: 8238BB5C, 8238BB60), and the lean of the next update of the state reads it (82BA46D8) | The same order (82C02388, called at 82C0234C; 82C02A80: 82C032F0, 82C032F4). Community Edition's Skate 3 works it out after the lean has read it, one tick late; section 4 | Where the ground bends he starts to lean a tick sooner. Rolled up a quarter pipe he comes 1.30 to 1.34 m high (port 1.29 to 1.33, before 1.33 to 1.35) | `update_dynamic_normal` in `graph_skater.cpp` |
+| 59 | **Off the board in the air, out of a grab too.** The predicted and the free air ask one thing before they hand him to the air on foot: does the clip want off (State+2476 bit 0x80)? 82BA282C, 82BA296C | Not while the clip turns him round (`AirDismounting`, +2484 bit 0x01000000): only then may he leave | Y in a two-hand, mute or stale grab gets him off. Before, the wish was dropped and he landed on the board | `leaves_in_air` in `state_selector.hpp`, `state_selector_tests.cpp` |
+| 60 | **He stretches a leg for the ground.** The air on foot tells the clips that its landing is found (output +0x44, 82B6D560); from 1.2 s before it (0x8216BEE0) `ControlAirLegExtension` goes from its bent leg to the long one (824E1CE0) | Its clips ask the same question (`near_landing` in `air.cpp`); where TU3 writes the answer is not read yet | The feet are down where the ground is. Without it the leg stayed bent, he touched 5 ticks late and his hips jumped 0.45 m in one tick | `publish_skate2_air` in `offboard_owner.hpp`; `skate2_offboard_tests`, `skate2_on_foot_tests`. Community Edition's Skate 3 reads `flag_319` and nothing writes it either: section 4 |
 
 ### What Skate 2 does not have
 
@@ -378,6 +380,10 @@ Places where Community Edition's Skate 3 is not what TU3's code does. Stock has 
 
 8. **The clip's own movement** (`Skeleton`+12176) goes back to nothing at the end of the skeleton's update in nearly every state (82BDDA10 to 82BDFA88); here only while he rolls, slides and
    reverts (`next_trajectory`). What the other states leave comes all at once with his first tick on foot. On the Skate 2 set it is right ("The first steps off the board").
+9. **Nobody tells the clips that a landing on foot is found** (row 60). `graph_skater.cpp` hands `offboard.flag_319` to the question whether he is about to land, and nothing in Community Edition writes it, so on
+   foot a jump or a fall off a ledge always lands with the bent leg. Found by listing every field of the two publications to the graphs that is read but never written: it is the only one. Where TU3 writes it is not
+   read yet. On the Skate 2 set it is right.
+
 
 ## 5. Measured in the game (2026-12-24, build of 618a7656)
 
@@ -651,7 +657,7 @@ misses, both stances), the whole state after each of 42,000 calls and every numb
 
 | Open | What is known |
 |---|---|
-| Later version | The turn of a walk (82A9B224..B374) and its hard braking (82A9A0EC) are 1.02's, like the stick and the side steps; the other numbers are read from the player's file (the disc's version, no title update). Other differences between the two versions on foot: not searched for |
+| Later version | The turn of a walk (82A9B224..B374) and its hard braking (82A9A0EC) are 1.02's, like the stick and the side steps; the other numbers are read from the player's file (the disc's version, no title update). Searched for on 2026-12-29 against Wispp's port of 1.02: what else 1.02 changed on foot (the turn's 0.05, braking, the stick in a jump, 500 degrees a second) is in here already |
 | Reused memory | A search candidate that hits nothing keeps the path of an older search in the game's shared memory; here that of the search before |
 | World | The queries for paths, ground and edges are handed in; step 3 connects them |
 
@@ -697,7 +703,7 @@ that gets off where and how the port's does every part of his body stays within 
 | Open | What is known |
 |---|---|
 | First tick of a walk | **The port does the same** (2026-12-29, the same presses in both: his hips move 163 to 213 mm in that tick there, 171 to 218 here, and 118 mm five ticks later in both), so it is the game's own as far as the port shows it. The body goes over the foot the first step starts from, about 0.2 m to the side of where it stood. The numbers are the game's (82995588 puts the pose's middle on the walk's body at once, without a blend). Seen in rides: the whole body is there within one tick, 0.15 m after standing, 0.2 to 0.9 m when he lets go of an object and walks on with that foot still behind him. It is always the first foot (left, mirrored right): leaving the walk takes StartSequenceID away (82A94A90), the path starts at 0 (82A99FE8) and MovingObject goes to LocoNew without a hook |
-| Shove | The wish to push somebody (state flag 86) is not given on this set: not read in Skate 2 yet |
+| Shove | Closed: neither of Skate 2's graphs has a state or an intent for it, so the wish (state flag 86) is rightly never given on this set |
 | A rider of the story | Has no walk (`Nobody`): he stays as he is when the graph asks for it |
 
 **The way on to the board in the air, and the launch out of it** (2026-12-28, two clips of the user's). Y in a jump on the spot: `StandingJump.JumpingIntoMount`, the board flies to his hand, he

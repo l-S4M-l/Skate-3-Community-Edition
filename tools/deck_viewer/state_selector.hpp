@@ -174,6 +174,10 @@ struct StateSelector {
     // ==== skate 1 / 2 physics ==== Skate 2's CalcSuggestedState 82BA2178: 400 ticks in the air before the respawn, no gates for a late
     // dismount, and a predicted landing always starts as riding (the clip's own state follows a tick later if the clip still moves the board).
     bool skate2{};
+    // Skate 3 gets off in the air only when the clip has turned him round (AirDismounting). Skate 2 has no such gate (82BA282C, 82BA296C): there
+    // the clip turns him off the board. Skate 1's set gets off with Skate 3's clips, so it keeps the gate.
+    bool waits_for_the_turn = true;
+    bool leaves_in_air(const ProcessedStateInput& p) const { return p.has_2476(0x80u) && !(waits_for_the_turn && p.has_2484(0x01000000u)); }
 
     bool operator==(const StateSelector&) const = default;
 
@@ -358,7 +362,7 @@ private:
         if (facts.wipeout) return S::WipeoutGround;
         if (p.has_2476(0x8000u)) return S::BipedGround;
         // 82D8B490 lbz 2484 reads the high byte of the big-endian flag word.
-        if (p.has_2476(0x80u) && !p.has_2484(0x01000000u)) return S::BipedAir;
+        if (leaves_in_air(p)) return S::BipedAir;
         if (facts.force_known_air) {
             if (facts.colliding || p.has_2468(0x8000u)) return S::WipeoutGround;
             return p.has_2468(0x400u) ? S::KnownAir : current;
@@ -384,7 +388,7 @@ private:
             (p.has_2476(0x80u) || p.has_2476(0x8000u)))
             return S::WipeoutGround;
         // 82D8B5F0 uses the same byte load for the off-board dismount gate.
-        if (p.has_2476(0x80u) && !p.has_2484(0x01000000u)) return S::BipedAir;
+        if (leaves_in_air(p)) return S::BipedAir;
         if (p.has_2476(0x8000u)) return S::BipedGround;
         if (facts.wipeout) return S::WipeoutGround;
         if (facts.force_known_air) return facts.colliding || p.has_2468(0x8000u) ? S::WipeoutGround : current;
