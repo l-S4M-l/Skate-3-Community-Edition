@@ -278,6 +278,17 @@ int main(int argc, char** argv) {
         check(name_of(both_have) == both_have && name_of(std::string(kOlderClips) + both_have) == std::string(kOlderClips) + both_have, "a name of both games is two clips");
         check(&source->clip(both_have) != &source->clip(std::string(kOlderClips) + both_have), "with a motion each");
 
+        // A limp body settles into the pose nearest by lean and twist alike; Skate 3 counts the lean three times.
+        const auto settles = [&](PhysicsSet set) {
+            auto tree = source->tree_factory(set)("SS_WIPEOUT_RECOVER", {});
+            const std::array lying{SettableAttribute{encode_name("Twist"), -1.85f, false, -1}, SettableAttribute{encode_name("Lean"), 1.65f, false, -1}};
+            tree.set_attributes(lying);
+            return std::get<ClipNode>(std::get<SelectionSpace>(tree.node).current()->node).name;
+        };
+        check(settles(PhysicsSet::skate2) == "W_RECOVERY_ONLEFT_N_0_N" && settles(PhysicsSet::skate3) == "W_RECOVERY_ONBACKLGUT_N_0_N", "the pose after a fall");
+        const auto settle_time = [](const graph::LoadedGraph& g) { return number(g, "WipeOut.RestAndRecover", "PlayAnimation", "time"); };
+        check(settle_time(motion) == 1.f && settle_time(stock.motion) == 0.4f, "it takes a second, in Skate 3 0.4");
+
         const float with_skater = lean_up_a_wall(collections, true), with_deck = lean_up_a_wall(collections, false);
         check(with_skater > with_deck + 2.f && with_skater < 40.f, "the skater leans into a wall sooner by his own frame than by the deck's");
         // Ten seconds without input: he brakes by himself.
@@ -291,6 +302,7 @@ int main(int argc, char** argv) {
             check(ways_off_the_board(skate1.motion) == 0 && ways_off_the_board(skate1.action) == 0, "Skate 1's skater cannot leave his board");
             check(ways_off_the_board(skate2.motion) > 0 && ways_off_the_board(skate2.action) > 0, "Skate 2's can");
             check(number(skate1.motion, "WipeOut", "Wipeout", "blendLean") == 0.075f, "and follows the body as fast as its own");
+            check(settle_time(skate1.motion) == 1.f, "and settles as slowly");
             auto own1 = on_board_operations(graph::graph_from_xml("MotionGraph_OnBoard.xml", viewer::skate1_states()));
             own1["ChooseRandomLanding"] = std::exchange(own1["ChooseRandomSketchyLanding"], 0);
             own1["DisallowPumping"] = std::exchange(own1["EndPumping"], 0);

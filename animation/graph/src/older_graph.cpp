@@ -185,6 +185,12 @@ StateGraph with_older_on_board(const StateGraph& stock, const StateGraph& older,
     Join join{stock, older, off_board, {}};
     join.out.elements.reserve(stock.elements.size());
     (void)join.whole(0, on_board_root(stock), on_board_root(older), 0);
+    // After a fall the limp body settles into its pose as slowly as the older game says; the clips are the same.
+    for (const auto& e : older.elements)
+        if (text(e, "name") == "PlayWipeoutRecoverAnim")
+            if (const auto* time = Attributes(e.attributes).get("transTime"))
+                for (auto& mine : join.out.elements)
+                    if (text(mine, "anim") == "SS_WIPEOUT_RECOVER") set(mine, "time", time->text, std::bit_cast<float>(time->float_bits));
     return std::move(join.out);
 }
 

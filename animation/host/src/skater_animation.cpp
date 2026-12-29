@@ -235,7 +235,7 @@ SkaterAnimation::SkaterAnimation(std::shared_ptr<const StockAnimation> source_, 
           try {
               return motion::MotionHost::from_graph(
                   graphs.motion, std::move(settings), std::make_shared<const AnimationMetadata>(source->metadata()),
-                  PlaybackContext{initial.switch_stance(), initial.mirrored(), std::nullopt, encode_name(pro_skater), std::nullopt}, source->tree_factory());
+                  PlaybackContext{initial.switch_stance(), initial.mirrored(), std::nullopt, encode_name(pro_skater), std::nullopt}, source->tree_factory(data.physics_set()));
           } catch (const std::exception& error) {
               throw std::runtime_error(std::string("Stock MotionGraph initialization: ") + error.what());
           }

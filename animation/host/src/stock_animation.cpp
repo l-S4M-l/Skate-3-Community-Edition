@@ -205,14 +205,19 @@ const StockAnimation* StockAnimation::older(std::string_view name) const {
     return older_.get(); // never replaced
 }
 
-TreeFactory StockAnimation::tree_factory() const {
-    return [this](const std::string& name, std::span<const std::pair<AttributeName, AttributeName>> construction) {
+TreeFactory StockAnimation::tree_factory(PhysicsSet set) const {
+    return [this, set](const std::string& name, std::span<const std::pair<AttributeName, AttributeName>> construction) {
         if (const auto* source = older(name)) {
             auto tree = build_stock_tree(source->metadata_, name.substr(kOlderClips.size()), construction);
             each_clip(tree, [](ClipNode& c) { c.name.insert(0, kOlderClips); });
             return tree;
         }
-        return build_stock_tree(metadata_, name, construction);
+        auto tree = build_stock_tree(metadata_, name, construction);
+        // ==== skate 1 / 2 physics ==== The older games settle a limp body into the pose nearest by lean and twist alike (S2 82AB08B8,
+        // S1 822661B8); Skate 3 counts the lean three times.
+        if (set != PhysicsSet::skate3 && name == "SS_WIPEOUT_RECOVER")
+            for (auto& p : std::get<SelectionSpace>(tree.node).parameters) p.weight = 1.f;
+        return tree;
     };
 }
 

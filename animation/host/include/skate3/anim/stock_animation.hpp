@@ -8,6 +8,7 @@
 #include "skate3/anim/blend_pose.hpp"
 #include "skate3/anim/playback.hpp"
 #include "skate3/anim/pose_evaluator.hpp"
+#include "skate3/physics_set.hpp"
 #include <filesystem>
 #include <memory>
 #include <mutex>
@@ -41,7 +42,7 @@ public:
     static std::shared_ptr<const StockAnimation> shared(const std::filesystem::path& asset_root);
     const AnimationMetadata& metadata() const { return metadata_; }
     const AnimationFrames& frames() const { return *frames_; }
-    TreeFactory tree_factory() const;
+    TreeFactory tree_factory(PhysicsSet set = PhysicsSet::skate3) const;
     // ==== skate 1 / 2 physics ==== HOST: one more bank beside the stock ones (`file` = Skate 2's data/anim/OffBoard.abin from the player's own
     // copy, `name` for messages). Both games have clips of one name with other motion, so its trees and clips go by kOlderClips + name; the
     // stock names stay what they are. The first call decides: a later one keeps the bank. Throws when it is damaged or has other bones.

@@ -31,9 +31,21 @@ So the two files are joined when the skater is loaded (`animation/graph/src/olde
 from the player's Skate 2 file, and since section 7 also `OffBoard`. Skate 3's own parts stay for bails (on Skate 1's set also for getting off and on). What the join does:
 
 - Skate 1's set: a transition that leaves the board (`OffBoard...`, Skate 3 `Dismount...`) is Skate 3's, at the place where the older game had its own.
-- What the scoring and Skate 3's physics need from a state (`ScoringTrick`, `IsDoingTrick`, `FootPlanting`, ...) is added to Skate 2's state.
-- Skate 3's own features are not: underflips, darkslides and dark catches, four extra late flips, the shove, the one-foot and body tweak intents,
-  the higher pop out of a manual, the push-off after a bail.
+- **A state on the board does what its own game's file says, nothing of Skate 3's** (since 2026-12-29; `set_graphs_tests` counts every operation on the discs). Before,
+  what Skate 3's state of the same name has and the older one lacks was added. Looked at one by one, most of it did nothing, and this did what Skate 2 does not do:
+  - `AirDismounting` and `TransitioningOnOffBoard` in `DBLGrab`, `MuteGrab` and `StaleGrab` `.ToOffBoard`: half round when he got off in the air out of a two-hand,
+    mute or stale grab, and the camera went to its off-board picture too early;
+  - `DangerZone` in eight `Footplant.Into` states;
+  - Skate 3's plain grind name in 88 `.Into` / `.Out` states of grabs in a grind: Skate 2 names the grab from the reach to the let-go.
+- The time without input (`NoInput`) is counted where the older games count it: on the board and while he brakes by himself (`ForceBrake`). Skate 3 counts it
+  everywhere, so after some seconds of hands off on foot or in a fall the roll-out's friction (3 s) and the brake (10 s) started as soon as he was back on the board.
+- Skate 1's states get four operations, the stick in a grind and in a spin (`PhysGrindTranslation`, `PhysGrindStabilityNudge`, `PhysGrindUpDown`, `PhysBodySpin`): the
+  physics here reads them and Skate 1's graph does not hand them on. Skate 2's has them itself.
+- The states of a fall are Skate 3's, but the limp body settles as in the older games (`PlayWipeoutRecoverAnim`): over the second their file says
+  (`transTime` 1.0; Skate 3 0.4) and into the pose nearest by lean and twist alike (S2 82AB08B8, its points 82A91BA8; S1 827FB380, 822661B8). The points are
+  the same to the bit in Skate 2 and 3; Skate 3's `SS_WIPEOUT_RECOVER` counts the lean three times, which picks another pose for one way of lying in six.
+  Only close on Skate 1's set: three of its own clips lie 7 to 14 degrees otherwise than Skate 3's, which are the ones played and measured here, so about one way
+  of lying in seventeen settles into another pose than in Skate 1.
 - `DroppingIn` stays, because Skate 3's way of getting on the board leads there.
 
 What this changes on the board (Skate 2 / Skate 3), from the two files:
@@ -122,7 +134,7 @@ Darkslides (state 405) and grind tricks (state 202) start from two marks the tri
 program or graph, so with Skate 2's trick flow (section 1) they cannot start here either. No code needed.
 
 Turning the body half round while jumping off the board in the air (`AirDismounting`, 82BDE8F8; Skate 2's 82993A40 has no such step on the board):
-Skate 2 has the same operation (82ABC008) for its own clip off the board, section 7.
+Skate 2 has the same operation (82ABC008) for its own clip off the board, section 7. (Until 2026-12-29 the join put it into three grabs' way off: section 1.)
 
 ### Different, and not built
 
@@ -138,6 +150,7 @@ Skate 2 has the same operation (82ABC008) for its own clip off the board, sectio
 | Going back to a normal body, the new weights turn into place with the next step (8299B4B0) | At once (82BE7280) | One tick after a fall or a teleport, with the body set down on its pose |
 | A skater the game steers has truck tightness 0.3 (823863D0) | 0.7 (82593640) | Community Edition's player uses their own setting, as in both games |
 | The board out of the hands (82B98298): lets go when a fall or the off-board state asks | May also let go again while it is coming back (82D75F00) | Off the board only |
+| A gesture on the D-pad is one move per press (`GestureDown`, `Left`, `Right`, `Up`) | A start and a held part (`...Start`, `...Held`) | Looks only |
 
 ## 3. Proven the same
 
@@ -475,8 +488,7 @@ input. `com_to_deck` at the end of `vert pump` is only here (the port's value of
 
 Both games' trick graphs brake a rolling skater after 10 s without input (`NoInputBrake`: `TimeSinceLastInput` over 10). The port does (last button at tick
 466, brake at 1066, stopped 10.75 s into the roll-out). Community Edition never does, **on stock Skate 3 either** (31.8 s): `graph_skater.cpp` hands
-the graph a fixed 0. Since then the Skate 2 set gets the real time (S2 82394CCC, read in 82AA39C8; `time_since_input` in `graph_skater.cpp`; NOT BUILT yet).
-For stock Skate 3 the user has said yes; that is on the branch `idle-brake`, not here.
+the graph a fixed 0. Built since, for every set (`idle-brake`, `GraphSkater::set_idle_brake`; S2 82394CCC, read in 82AA39C8). Where the time is counted: section 1.
 
 ### Not measured
 

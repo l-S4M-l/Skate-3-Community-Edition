@@ -37,6 +37,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | `animation/input/include/skate3/anim/input/skate1_turning.hpp`, `tools/deck_viewer/skate1_turning.hpp` | smoothing of the steering for the body, and its numbers |
 | `animation/input/include/skate3/anim/input/skate1_gestures.hpp` | its flick files, and what a flick turns into |
 | `animation/graph/src/xml_graph.cpp` | reads the XML form of the state graphs, the only one Skate 1 ships, and closes the ways off the board |
+| `animation/graph/src/older_graph.cpp` | puts Skate 1's states on the board into Skate 3's graph: they do what Skate 1's files say, plus the stick in a grind and in a spin (`SKATE2_PHYSICS.md` section 1) |
 
 ## 1. Differences
 
@@ -319,6 +320,7 @@ from both sides. Four of its 270 clip names are not in Skate 3's bank; three hav
   poses are Skate 3's, so the exact path of hands and feet, and how long such a clip lasts, are too.
 - **The state of a fall in the graph** stays Skate 3's; what the body does in it is Skate 1's (rows 43 to 47, 88, 89). Skate 1 has one pose for it, 14 clips
   `W_PREPCON_*` that Skate 3's bank lacks; its bracing pose is shown instead, all the way. The row's shares are read from Skate 1's `wipeout.xml`.
+  How the limp body settles afterwards is Skate 1's (`SKATE2_PHYSICS.md` section 1).
 - **The other skaters** (`physical_leader.hpp`) have Skate 1's ground, air spin and fall, but in the planned air they still hang the board under the body (row 16).
 
 **Open, and it changes the skating**
