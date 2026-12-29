@@ -281,7 +281,9 @@ void SkaterAnimation::set_natural_stance(std::uint32_t natural) {
 void SkaterAnimation::set_customisation(std::uint32_t natural, std::uint32_t style) {
     set_natural_stance(natural);
     // GetCACSettings 82590D20..D84: 0 = null, 1 = Loose, 2 = Gonzo, 3 = Aggressive.
-    const std::string_view name = style == 1 ? "Loose" : style == 2 ? "Gonzo" : style == 3 ? "Aggressive" : "";
+    // Skate 2's graph and trees have the same moves under the name of the pro they are from.
+    const std::string_view name = style == 1 ? "Loose" : style == 2 ? (motion.settings.physics_set == PhysicsSet::skate2 ? "MarkGonzales" : "Gonzo")
+                                  : style == 3 ? "Aggressive" : "";
     motion.playback_context.pro_skater = encode_name(name);
 }
 

@@ -141,10 +141,16 @@ inline std::shared_ptr<const anim::ClipRoots> load_set_roots(PhysicsSet set, con
     return with_skate2_archive("anim.big", [&](const auto& read) { return collect(read("data/anim/OnBoard.abin")); });
 }
 
-// The clips the set plays off the board: Skate 2's own beside the stock ones, under anim::kOlderClips + name. Throws as load_set_graphs does.
+// Skate 2's own clips beside the stock ones, under anim::kOlderClips + name (StockAnimation::add_older). Throws as load_set_graphs does.
+inline void add_skate2_clips(const anim::StockAnimation& source) {
+    if (source.has_older()) return;
+    with_skate2_archive("anim.big", [&](const auto& read) {
+        source.add_older({read("data/anim/OnBoard.abin"), "Skate 2 OnBoard.abin"}, {read("data/anim/OffBoard.abin"), "Skate 2 OffBoard.abin"});
+    });
+}
+// The clips the set plays beside or instead of the stock ones. Throws as load_set_graphs does.
 inline void add_set_clips(PhysicsSet set, const anim::StockAnimation& source) {
-    if (set != PhysicsSet::skate2) return;
-    with_skate2_archive("anim.big", [&](const auto& read) { source.add_older(read("data/anim/OffBoard.abin"), "Skate 2 OffBoard.abin"); });
+    if (set == PhysicsSet::skate2) add_skate2_clips(source);
 }
 
 } // namespace skate3::viewer

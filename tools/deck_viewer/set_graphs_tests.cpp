@@ -295,6 +295,39 @@ int main(int argc, char** argv) {
         check(name_of(both_have) == both_have && name_of(std::string(kOlderClips) + both_have) == std::string(kOlderClips) + both_have, "a name of both games is two clips");
         check(&source->clip(both_have) != &source->clip(std::string(kOlderClips) + both_have), "with a motion each");
 
+        // On the board: a clip both games name is Skate 2's own on its set (384 of the 1,778 are another animation there), and Skate 3's stays
+        // on Skate 3's. Every clip the joined graph plays is there.
+        const auto first_clip = [&](PhysicsSet set, const std::string& name) {
+            auto tree = source->tree_factory(set)(name, {});
+            const auto find = [](const auto& self, const PlaybackTree& t) -> std::string {
+                if (const auto* clip = std::get_if<ClipNode>(&t.node)) return clip->name;
+                if (const auto* bind = std::get_if<BindPose>(&t.node)) return self(self, *bind->motion);
+                return "";
+            };
+            return find(find, tree);
+        };
+        const std::string grind = "G_50_BS_HI_0_CYC";
+        check(first_clip(PhysicsSet::skate2, grind) == std::string(kOlderClips) + grind, "a grind on Skate 2's set is Skate 2's");
+        check(first_clip(PhysicsSet::skate3, grind) == grind && first_clip(PhysicsSet::skate1, grind) == grind, "and Skate 3's on the others");
+        check(source->clip(grind).frames.size() != source->clip(std::string(kOlderClips) + grind).frames.size(), "with another length");
+        std::size_t on_board = 0, of_skate2 = 0;
+        for (const auto& element : motion.source.elements)
+            for (const char* key : {"anim", "noBoardAnim"})
+                // (a condition's "anim" is a stage of a handplant. Skate 2 has no B_NOCOMPLY_L_G either: its pad never asks for a no comply)
+                if (const auto clip = graph::Attributes(element.attributes).text(key);
+                    element.tag == "behaviour" && clip && !clip->empty() && !clip->starts_with(kOlderClips) && *clip != "B_NOCOMPLY_L_G") {
+                    ++on_board;
+                    try {
+                        (void)source->tree_factory(PhysicsSet::skate2)(std::string(*clip), {});
+                        of_skate2 += first_clip(PhysicsSet::skate2, std::string(*clip)).starts_with(kOlderClips);
+                    } catch (const std::exception& e) {
+                        ++failures;
+                        std::printf("FAIL %s: %s\n", std::string(*clip).c_str(), e.what());
+                    }
+                }
+        check(of_skate2 > 200, "the states on the board play Skate 2's clips");
+        std::printf("skate 2 set: %zu clips named on the board, %zu single ones are Skate 2's\n", on_board, of_skate2);
+
         // A limp body settles into the pose nearest by lean and twist alike; Skate 3 counts the lean three times.
         const auto settles = [&](PhysicsSet set) {
             auto tree = source->tree_factory(set)("SS_WIPEOUT_RECOVER", {});

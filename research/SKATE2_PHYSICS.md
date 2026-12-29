@@ -22,10 +22,10 @@ trick may be left, how fast a clip plays. Question: can Community Edition run Sk
 
 | Part | Answer | Why |
 |---|---|---|
-| Clips (`OnBoard.abin`): the poses | **No, keep Skate 3's** | The same animation. Same 36 bones, and the clips the games share are the same moves within packing noise. Skate 3 only stores the root 0.089 higher and takes it out of the hips and board again. Where a clip of Skate 2 is laid over one of Skate 3's (the board taken back into the hand, landing off a jump on to it), that 0.089 is taken out again (`ClipRoots::raised`) Skate 2's bank lacks the three posture poses the runtime needs |
+| Clips (`OnBoard.abin`): the poses | **Yes, Skate 2's own** (since 2026-12-29) | Same bones, but 384 of the 1,778 clips both banks name are another animation: some joint over 3 cm apart, or another length (the 50-50 cycles, catches, grabs, landings). Until then Skate 3's were played, measured on clips that happen to be the same. A clip the trick graph names is now looked for in Skate 2's `OnBoard.abin` first (`StockAnimation::tree_factory`, under `kOlderClips` + name); what it lacks is Skate 3's, so are the falls and the three posture poses the runtime needs. Skate 3 stores the root 0.089 higher and takes it out of the hips and board again, so Skate 2's are lifted by that in the clip (`FrameSource::root_on_board`, `ClipRoots::raised`) |
 | Clips: how far the root moves per tick | **Yes, Skate 2's own** | The same noise is not small for a speed, and the push reads one from it: row 48 |
 | Whole Skate 2 graphs | **On the board and off it** | Getting off the board, walking and getting back on is another system in Skate 2, with its own physics states: section 7. The bails stay Skate 3's |
-| Skate 2's **on-board** part | **Yes** | It uses the same operations. The one it has alone, `ChooseRandomSketchyLanding` (S2 82AB2250: a random number modulo 5), is Skate 3's `ChooseRandomLanding numlandings=5` (S3 82BB0398). Every clip it names is in Skate 3's bank |
+| Skate 2's **on-board** part | **Yes** | It uses the same operations. The one it has alone, `ChooseRandomSketchyLanding` (S2 82AB2250: a random number modulo 5), is Skate 3's `ChooseRandomLanding numlandings=5` (S3 82BB0398) |
 
 So the two files are joined when the skater is loaded (`animation/graph/src/older_graph.cpp`): Skate 3's graph, with everything below `OnBoard` taken
 from the player's Skate 2 file, and since section 7 also `OffBoard`. Skate 3's own parts stay for bails (on Skate 1's set also for getting off and on). What the join does:
@@ -849,4 +849,22 @@ Proof: 10,000 made-up cases through the game's own machine code (throw, letting 
 | Open | What is known |
 |---|---|
 | Getting on with the board in his hand | Read and measured, not ridden. RECOVERED: Skate 2 does not move the board to the clip first. While he holds it, every tick puts the hook on the root x the clip's board (82993210, 82993420, 829936B8, 829941F8, only with 2256 bit 0x40000; 8297EEB8 smooths it as 82C041C0 does), with the springs of 8297F410: 5000 / 141.42 / 1800 along, 20000 / 282.84 / 36000 turning. CE has the same target, smoothing and springs. MEASURED without the game (his clips, the walk and the real board on its hook, both stances, on the level, no body and no hand joint): 0.10 m and 9 degrees at most while he gets on, 0.025 m from standing and up to 0.05 m out of a run in the tick that counts; never refused. Not measured: out of the run-out (502), and along a wall, which can hold the board back. A fall there in a ride is the first thing to compare with this |
+
+## 8. Gestures
+
+Edit Skater > Style > **Gesture Set** (Skate 3 / Skate 2) picks whose gestures the D-pad plays. It is an option of ours, not of either game: the two games' gestures are two systems, and players of Skate 2 want theirs on
+any physics. The row shows when the player's own Skate 2 is found. Each set keeps its own four picks.
+
+| Part | Skate 2 | Skate 3 | Skate 2 / code here |
+|---|---|---|---|
+| One press | One move, played once from start to end. Holding does nothing more | A way in, a loop while the button is held, a way out | 82AAB840; `gesture::skate2::update` |
+| Moves | 35 | 37 | The table at 82680054; `CasSession::skate2_gestures`, `gesture::skate2::clip_name` |
+| Which hands | Both free: the move for two hands. One of them holds the board or takes part in a grab: the other one's version. `SNAP`, `PUMP_LO` and `FU` are one hand's, the left if both are free | The same idea, by its own channels | 82AAB840 |
+| On foot | Both hands, or the left one alone while the right one carries the board. Taking the board ends what the right hand does | Its own | 82AAB840 |
+| Blends | 0.3 s in and out | From the clip graph | 82AAB840 (0x3E99999A) |
+| A hand reaches for the board | That hand's gesture and the two-hand one end | The same | 82AAC4A0; `gesture::skate2::end` |
+| Clips | `B_GSTR_<move>_BOTH`, `_LEFT`, `_RIGHT` in its `OnBoard.abin`; in Edit Skater `data/anim/gesture/cac_<gender>_<move>.abin` | Its own | Read at run time from the player's `anim.big` |
+
+Kept in the skater's record (`gesture_set`, `skate2_gestures`, only when changed) and in a demo's header (`skate2_gestures`), so a demo plays the gestures it was recorded with. Tests: `anim_motion_family_air` (the rules),
+`set_graphs_tests` (all 105 clips give sound poses), `cas_dlc_tests` (the record). Any run: `--skate2-gestures U,D,L,R` (0 to 34).
 | The hands on Skate 3's set | CE measures from body parts 3 and 7; the game reads 4 and 8 (82D763D0). Left alone, Skate 3 stays as it is |
