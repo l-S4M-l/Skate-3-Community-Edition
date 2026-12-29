@@ -5,6 +5,10 @@
 using namespace skate3;
 void check(bool v,const char* message){if(!v)throw std::runtime_error(message);}
 int main(){try{
+    // ==== Skate 1 / 2 pros ==== the lists as they are without the other games first; with them (when they are set up here) at the end
+    const auto setting=[](const char* name){char* v=nullptr;std::size_t n=0;std::string out;if(_dupenv_s(&v,&n,name)==0&&v)out=v;std::free(v);return out;};
+    const std::string skate2=setting("SKATE2_DATA"),skate1=setting("SKATE1_DATA");
+    _putenv_s("SKATE2_DATA","");_putenv_s("SKATE1_DATA","");
     auto resources=viewer::host::PauseMenuHost::load({});check(bool(resources),"Frontend unavailable");
     const auto& starter=resources->spawn_skater_model().rows;
     check(starter.size()==6,"New profile must contain player plus three native starter recipes and two headers");
@@ -220,6 +224,32 @@ int main(){try{
             }
             std::cout<<"CALL_SKATER_ROUTE ok\n";
         }
+    }
+    // ==== Skate 1 / 2 pros ==== with the other games set up: after Skate 3's own rows, which stay as they are, under a heading of their
+    // game; none of a game that is switched off (Edit Skater's Y filter); a menu built with other lists is not kept
+    {
+        const auto plain=viewer::host::PauseMenuHost::load({});const auto own=plain->spawn_skater_model().rows;
+        _putenv_s("SKATE2_DATA",skate2.c_str());_putenv_s("SKATE1_DATA",skate1.c_str());
+        auto& shown=viewer::host::PauseMenuHost::cas_session().shown;const auto before=shown;
+        for(const auto game:{assets::CosmeticSource::skate2,assets::CosmeticSource::skate1}){
+            const std::string title=assets::cosmetic_source_title(game);
+            if(!assets::foreign_marquee(game)){std::cout<<"FOREIGN_PROS SKIP: "<<title<<" is not set up\n";continue;}
+            shown=before;
+            check(!plain->can_reuse_for({}),"A menu without the other game's pros must not be kept once they are there");
+            const auto host=viewer::host::PauseMenuHost::load({});const auto& rows=host->spawn_skater_model().rows;
+            check(rows.size()>own.size()&&std::equal(own.begin(),own.end(),rows.begin(),[](const auto& a,const auto& b){return a.recipe==b.recipe&&a.name==b.name&&a.header==b.header;}),"Skate 3's own rows must stay first and unchanged");
+            const auto is_his=[&](const auto& r){const auto* p=assets::find_foreign_pro(r.recipe);return p&&p->game()==game;};
+            const auto first=std::find_if(rows.begin(),rows.end(),is_his);
+            check(first!=rows.end()&&first!=rows.begin()&&(first-1)->header&&(first-1)->name==std::u16string(title.begin(),title.end())+u" Pros:"&&first->enabled,"The other game's pros need a heading that names it");
+            check(host->marquee_regular_stance(first->recipe)==first->regular_stance,"His stance must be the row's");
+            const auto& called=host->skate_with_model().rows;
+            check(std::count_if(called.begin(),called.end(),is_his)==std::count_if(rows.begin(),rows.end(),is_his),"Call Skater must list them too");
+            shown.set(game,false);
+            check(!host->can_reuse_for({}),"Switching a game off must build the lists again");
+            const auto off=viewer::host::PauseMenuHost::load({});const auto& less=off->spawn_skater_model().rows;
+            check(std::none_of(less.begin(),less.end(),is_his),"A game that is switched off must stay off");
+        }
+        shown=before;
     }
     std::cout<<"PASS original freeskate options host\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

@@ -18,6 +18,7 @@ lamp_temperature_kelvin	n:2500
 live_reflections	b:1
 name	s:Driiftys Look
 neon_indicators	b:1
+rt_fog_brightness	n:120
 scene_refinements	b:1
 sky	s:Moonlit Night.exr
 sky_brightness	n:-7

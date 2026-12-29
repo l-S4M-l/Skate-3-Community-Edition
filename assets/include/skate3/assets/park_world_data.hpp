@@ -123,6 +123,9 @@ struct MissionSpatialIndex {
     std::vector<std::string> warnings;
 };
 MissionSpatialIndex load_mission_spatial_index(const std::filesystem::path& content_dir, const std::vector<std::filesystem::path>& dlc_bigs);
+// The locations of `group` (the challenge that runs: its group has its name) in place of another group's of the same name: a career
+// challenge and its online twin name their spots alike (hom_indu_02 / hom_indu_02_ol), and TU3 has the running one's streamed in.
+void prefer_group_locations(MissionSpatialIndex& index, const std::filesystem::path& content_dir, std::string_view group);
 // ==== team mode ==== the worlds' own locators (<content>/global_locators/**/*.rx2, the packs' data/content/global_locators), which TU3
 // has loaded whatever challenge runs, into `index` behind the groups': Domination's starts (dom_*_locator, six places) are only there.
 void add_global_locators(MissionSpatialIndex& index, const std::filesystem::path& content_dir, const std::vector<std::filesystem::path>& dlc_bigs);

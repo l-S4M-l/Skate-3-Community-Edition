@@ -2,8 +2,8 @@ bloom_level	n:6
 dynamic_lighting	b:1
 dynamic_shadows	b:1
 fog	s:heavy
-fog_brightness	n:100
-fog_density	n:160
+fog_brightness	n:150
+fog_density	n:200
 fog_start	n:10
 fog_tint	n:0
 foliage_season	s:original

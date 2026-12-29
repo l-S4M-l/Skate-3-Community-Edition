@@ -144,6 +144,39 @@ int main() {
             const auto top2 = refused.debug_raycast({-1,60,-1},{0,-1,0},20);
             require(top2 && top2->triangle == 11 && top2->distance == 10,"Nor one for other points");
         }
+        { // ==== city layer ==== set_dynamic_tail: the props after a kept part replaced, the same answers as a full set_dynamic
+            const auto at = [](float height, float x) { auto t = ground(height); for (auto& p : t.points) p.x += x; return t; };
+            std::vector<Triangle> kept; for (int i = 0; i < 60; ++i) kept.push_back(at(1.f + 0.05f * static_cast<float>(i), static_cast<float>(i % 7)));
+            const std::vector<Triangle> old_tail{at(9,0),at(10,1)}, new_tail{at(8,2),at(11,0),at(7,3)};
+            const auto whole = [&](const std::vector<Triangle>& tail) { auto v = kept; v.insert(v.end(),tail.begin(),tail.end()); return v; };
+            const std::vector<std::pair<std::uint32_t,std::uint32_t>> old_bodies{{59u,60u},{60u,61u},{61u,62u}}, new_bodies{{61u,63u},{59u,60u},{60u,61u}}; // 59: a body in the kept part
+            CollisionAsset a; a.triangles = {ground(0)}; CollisionWorld full(std::move(a));
+            CollisionAsset b; b.triangles = {ground(0)}; CollisionWorld tailed(std::move(b));
+            full.set_dynamic(whole(old_tail),old_bodies); tailed.set_dynamic(whole(old_tail),old_bodies);
+            const auto generation = tailed.generation();
+            require(!tailed.set_dynamic_tail(30,new_tail,{{30u,33u}}),"Not where the tree reaches past the kept part");
+            require(!tailed.set_dynamic_tail(60,new_tail,{{59u,60u},{60u,62u}}) && !tailed.set_dynamic_tail(60,new_tail,{{60u,63u}}),"Not with a triangle in neither the tree nor a body");
+            require(!tailed.set_dynamic_tail(60,new_tail,{{58u,60u},{61u,63u}}) && !tailed.set_dynamic_tail(63,new_tail,{{59u,60u},{60u,66u}}),"Not over a tree triangle, nor past the end");
+            require(tailed.generation() == generation && tailed.asset().triangles.size() == 63,"A refused tail changes nothing");
+            full.set_dynamic(whole(new_tail),new_bodies);
+            require(tailed.set_dynamic_tail(60,new_tail,new_bodies) && tailed.generation() == generation + 1,"The tail replaced");
+            const auto agree = [&](const char* label) {
+                require(collision_fingerprint(full.asset().triangles) == collision_fingerprint(tailed.asset().triangles),label);
+                for (int x = -12; x <= 12; ++x) for (const float y : {12.f,9.f,6.f,3.f}) {
+                    const Vec3 o{static_cast<float>(x),y,-1};
+                    const auto p = full.debug_raycast(o,{0,-1,0},20), q = tailed.debug_raycast(o,{0,-1,0},20);
+                    require(p.has_value() == q.has_value() && (!p || (p->triangle == q->triangle && p->distance == q->distance)),label);
+                    require(full.query_bounds({o.x,y - 3.f,-1},{o.x + 1.f,y,1}) == tailed.query_bounds({o.x,y - 3.f,-1},{o.x + 1.f,y,1}),label);
+                    require(full.sphere_cast(o,{0,-1,0},20,0.1f,false) == tailed.sphere_cast(o,{0,-1,0},20,0.1f,false),label);
+                }
+            };
+            agree("The tail answers as a full set_dynamic");
+            const std::vector<Triangle> lifted_pair{at(13,0),at(14,1)};
+            require(full.move_dynamic(62,lifted_pair) && tailed.move_dynamic(62,lifted_pair),"A tail body moves in place");
+            agree("Moved bodies answer the same");
+            require(tailed.set_dynamic_tail(60,{},{{59u,60u}}),"No props left"); full.set_dynamic(kept,{{59u,60u}});
+            agree("An empty tail answers as the kept part alone");
+        }
         { // No Invisible Walls: an upright out-of-bounds box is left out of every query while the switch is on; a floor of that surface stays
             const auto box = [](Vec3 lo, Vec3 hi, std::uint16_t surface) {
                 const auto at = [&](int c) { return Vec3{c & 1 ? hi.x : lo.x, c & 2 ? hi.y : lo.y, c & 4 ? hi.z : lo.z}; };

@@ -36,6 +36,7 @@ public:
         events_.clear();
         notes_.clear();
         taint_.reset();
+        world_changes_.clear();
         clip_from_.reset();
         on_ = true;
     }
@@ -66,6 +67,11 @@ public:
         return true;
     }
     const std::optional<std::pair<std::uint64_t, std::string>>& tainted() const { return taint_; }
+
+    // ==== city layer ==== The player changed what is built on the map: the header's "world" lines as they are from this tick on. A clip that
+    // reaches it takes them, so that the Replay Editor shows the map he skated (a re-run from the load cannot: the caller taints the run).
+    void change_world(std::uint64_t tick, std::vector<std::string> lines) { world_changes_.emplace_back(tick, std::move(lines)); }
+    const std::vector<std::string>& world() const { return world_changes_.empty() ? header_.world : world_changes_.back().second; }
 
     // F9's clip: open from a tick (--demo-record: from the first), and closed once saved.
     void open_clip(std::uint64_t from) { clip_from_ = from; }
@@ -108,6 +114,7 @@ public:
         }
         c.header.clip = std::make_pair(from, to);
         if (taint_ && taint_->first < to) c.header.unverifiable = taint_->second;
+        for (const auto& [tick, lines] : world_changes_) if (tick < to) c.header.world = lines;
         return c;
     }
     // `track`: the clip's recorded frames (track.hpp), for the Replay Editor to play it at once; `sound`: what they sounded like (File::sound).
@@ -192,6 +199,7 @@ private:
     std::vector<Teleport> events_;
     std::vector<Note> notes_;
     std::optional<std::pair<std::uint64_t, std::string>> taint_;
+    std::vector<std::pair<std::uint64_t, std::vector<std::string>>> world_changes_; // in tick order
     std::optional<std::uint64_t> clip_from_;
 };
 

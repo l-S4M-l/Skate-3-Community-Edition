@@ -268,6 +268,27 @@ inline void snapshot() {
 // undo never brings back another park's (or an unloaded world's) pieces. The port also runs it where a load replaces the park
 // (My Parks, a world's template), and drops the clone source of the last place with it.
 inline void reset_history() { undo.clear(); redo.clear(); last_committed.clear(); }
+// ==== city layer ==== `park_session::park` holds a map's built layer while the player is outside the parks: the skate.Park he left (unsaved
+// edits, its undo history) waits here and is there again, as before, when he goes back to it.
+struct Aside { sa::ParkState park; std::string world; std::deque<Snapshot> undo, redo; std::vector<Committed> last_committed; };
+inline std::optional<Aside> aside;
+inline void enter_city() {
+    if (!aside) aside = Aside{std::move(park_session::park), std::move(park_session::park_world), std::move(undo), std::move(redo), std::move(last_committed)};
+    park_session::park = {};
+    park_session::park_world.clear();
+    reset_history();
+    park_session::city = true;
+}
+inline void leave_city() {
+    park_session::city = false;
+    if (!aside) return;
+    park_session::park = std::move(aside->park);
+    park_session::park_world = std::move(aside->world);
+    undo = std::move(aside->undo);
+    redo = std::move(aside->redo);
+    last_committed = std::move(aside->last_committed);
+    aside.reset();
+}
 inline void apply(Snapshot s) {
     park_session::park.pieces = std::move(s.pieces);
     park_session::park.objects = std::move(s.objects);
@@ -320,6 +341,9 @@ inline void load_budget(const sa::AttribDatabase* db) {
     } catch (const std::exception& e) { std::cout << "PARK_EDITOR budget unavailable: " << e.what() << '\n'; }
 }
 // ParkBudgetInput over the park and `extra` (the new items: catalogue spawns / clones / pastes; a moved item costs nothing new).
+// ==== city layer ==== a map's own street objects are in the editor with the player's props (main.cpp city_out) but are no part of what he
+// built: TU3's DmoSim set, which the budget counts, never holds a world object either (entry_exit.md 5.16).
+inline std::function<bool(std::uint32_t serial)> street_object;
 inline sa::ParkBudget park_budget_of(const std::vector<std::uint64_t>& selection);
 inline sa::ParkBudget park_budget(std::span<const sa::GodHandItem> extra, std::optional<bool> can_place_only = std::nullopt) {
     (void)can_place_only;
@@ -333,12 +357,13 @@ inline sa::ParkBudget park_budget_of(const std::vector<std::uint64_t>& selection
     models.clear();
     std::uint32_t tris = 0;
     for (const auto& p : park_session::park.pieces) { models.push_back(p.id); tris += static_cast<std::uint32_t>(piece_triangles(p.id)); }
-    for (const auto& o : park_session::park.objects) models.push_back(o.id);
+    std::uint32_t props = 0;
+    for (const auto& o : park_session::park.objects) if (!(street_object && street_object(o.serial))) { models.push_back(o.id); ++props; }
     sa::ParkBudgetInput in;
     in.limits = budget_data.limits;
     in.park_models = models;
     in.selection = selection;
-    in.dmo_count = static_cast<std::uint32_t>(park_session::park.objects.size());
+    in.dmo_count = props;
     in.movable_dmo_models = 0; // PROVISIONAL: the DMO model map's movable entries (vt+176 == 0) are not modelled
     in.triangle_total = tris;
     in.piece_count = static_cast<std::uint32_t>(park_session::park.pieces.size());
@@ -872,7 +897,7 @@ inline const TerrainVi* marker_of(std::uint64_t recipe) {
 // ONE camera-facing door at its start, drawn like any challenge's sign-up emblem (the user, from retail: "the end ... dont render
 // in park just the starts"); an end, or a start without its end, shows nothing. The marker pieces' own ribbons (0x82866AD8) are
 // what the editor shows.
-struct TeleportDoor { std::uint64_t spline = 0; RibbonSettings ribbon; std::array<float, 3> offset{}; bool valid = false; };
+struct TeleportDoor { std::uint64_t spline = 0, indicator = 0; RibbonSettings ribbon; std::array<float, 3> offset{}; bool valid = false; };
 inline TeleportDoor teleport_door;
 inline void load_teleport_door(const sa::AttribDatabase& db) {
     teleport_door = {};
@@ -890,6 +915,7 @@ inline void load_teleport_door(const sa::AttribDatabase& db) {
     }
     const auto* indicator = db.find_collection(0x3297556BECB605E2ull, indicator_key);
     if (!indicator) { std::cout << "PARK_EDITOR teleport door: ribbon_indicator " << std::hex << indicator_key << std::dec << " not found\n"; return; }
+    teleport_door.indicator = indicator_key;
     teleport_door.ribbon = ribbon_settings_of(db, *indicator);
     if (const auto spline_key = refspec(*indicator, 0x8D090C8B5931547Aull))
         if (const auto* spline = db.find_collection(0xFB5FDAB5DC2BD228ull, spline_key))
@@ -1122,11 +1148,23 @@ inline void ensure(skate3::viewer::DebugViewer& viewer, const std::optional<std:
         std::optional<sa::GodHandPick> best;
         const auto test = [&](sa::GodHandHandle h, std::uint64_t recipe, const sa::ParkRows& rows) {
             if (hidden.count(h)) return;
+            const auto* model = park_session::validity_model(park_session::arena_of(recipe));
             const auto* local = park_session::local_collision(park_session::arena_of(recipe));
-            if (!local) return;
+            if (!model || !local) return;
             const float rel[3]{o[0] - rows[3][0], o[1] - rows[3][1], o[2] - rows[3][2]};
             const auto dot = [](const float* a, const std::array<float, 3>& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
             const skate3::Vec3 lo{dot(rel, rows[0]), dot(rel, rows[1]), dot(rel, rows[2])}, ld{dot(d.data(), rows[0]), dot(d.data(), rows[1]), dot(d.data(), rows[2])};
+            // ==== city layer ==== HOST frame rate: a sweep that misses the model's box, or meets it behind the best hit, finds nothing
+            // (sphere_cast tries every triangle in the box around the whole 200 m)
+            const float from[3]{lo.x, lo.y, lo.z}, along[3]{ld.x, ld.y, ld.z}, grow = radius + 0.01f;
+            float enter = 0.f, leave = best ? best->distance : length;
+            for (std::size_t a = 0; a < 3; ++a) {
+                const float low = model->triangles_min[a] - grow - from[a], high = model->triangles_max[a] + grow - from[a];
+                if (along[a] == 0.f) { if (low > 0.f || high < 0.f) return; continue; }
+                enter = std::max(enter, std::min(low / along[a], high / along[a]));
+                leave = std::min(leave, std::max(low / along[a], high / along[a]));
+            }
+            if (enter > leave) return;
             const auto t = local->sphere_cast(lo, ld, length, radius);
             if (t && (!best || *t < best->distance)) best = sa::GodHandPick{item_of(viewer, h, kind, recipe, rows), *t};
         };
@@ -1274,6 +1312,8 @@ inline void load_world_data(const sa::AttribDatabase* db, const std::optional<st
                   << (report.missing.empty() ? std::string() : ", " + std::to_string(report.missing.size()) + " not found") << '\n';
     } catch (const std::exception& e) { std::cout << "PARK world data unavailable: " << e.what() << '\n'; }
 }
+// ==== city layer ==== a map that is no skate.Park: build anywhere on it, no camera ceiling, no Save Park picture. The next park reads its own.
+inline void clear_world_data() { volumes.clear(); viewports.clear(); world_data_for.clear(); camera_ceiling = 0.f; }
 // 0x82516598: the Save Park screenshot camera (first viewport whose 20 m / 1.5 m cast along its z is clear, else the least obstructed).
 inline std::optional<sa::ParkRows> screenshot_camera(const skate3::viewer::DebugViewer& viewer) {
     if (viewports.empty()) return std::nullopt;
@@ -1389,8 +1429,10 @@ inline std::array<float, 16> leave_editor(const skate3::viewer::DebugViewer& vie
     if (const auto t = park_session::terrain_only_raycast(origin, forward, hit ? hit->distance : 200.f); t && (!hit || t->distance < hit->distance)) hit = t;
     if (hit) {
         const unsigned category = (hit->surface >> 7) & 31u;
-        if (category != 6 && category != 9) {
+        const bool city = park_session::in_city(); // ==== city layer ==== a city has water and house walls: no place to come back to (the respawn's rule), in front of the wall
+        if (category != 6 && category != 9 && !(city && (category == 5 || category == 12 || category == 13))) {
             w = {hit->point.x, hit->point.y, hit->point.z};
+            if (city && hit->normal.y < 0.5f) for (std::size_t k = 0; k < 3; ++k) w[k] -= 0.5f * cam.z_axis[k];
             ok = volumes.empty() || sa::park_point_in_volumes(volumes, w, {0.f, 0.f, 0.f});
             if (ok) {
                 std::vector<sa::ParkValidityPiece> pool;

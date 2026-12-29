@@ -7,6 +7,8 @@ had before (Skate 3's, its DLC packs', its marquee characters', Skate 2's and Sk
 "Already there" = the same picture (64 x 64 mean colour difference under 1 of 255) on a mesh of the same size (vertex
 count within 10 %, box within 3 cm).
 
+(The characters themselves, as whole skaters: SKATE1_SKATE2_PROS.md.)
+
 ## Where they are
 - Skate 2: `marquee.big` on the disc, 63 recipes, the same layout as Skate 3's. Scene props (`z_*`), the skeleton
   (`dem_bones`) and a guard (`security_03`) are not wardrobe (as for Skate 3).

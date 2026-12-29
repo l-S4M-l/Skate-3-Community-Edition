@@ -128,7 +128,7 @@ struct Header {
     std::optional<std::pair<std::uint64_t, std::uint64_t>> clip; // v2: the ticks shown, [from, to)
     std::uint64_t checks_every = 60;                              // v2: a kept checksum every n ticks outside the clip
     std::string unverifiable;                                     // v2: why a re-run cannot check it (empty: it can)
-    std::vector<std::string> world;                               // v2: "world <text>" lines: the props the run started with (main.cpp)
+    std::vector<std::string> world;                               // v2: "world <text>" lines: the props the run started with, what its player had built (main.cpp)
     std::vector<std::pair<std::string, std::string>> settings; // the "set" lines, in order
     std::vector<std::uint8_t> thumb;                              // ==== skate.Reel ==== "thumb <hex>": a JPEG of the clip (empty: none)
     std::vector<std::uint8_t> owner;                              // ==== demo owner ==== "owner <hex>": who recorded it, sealed (online/demo_owner.hpp)

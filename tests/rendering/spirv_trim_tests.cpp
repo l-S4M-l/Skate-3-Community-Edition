@@ -97,6 +97,15 @@ int main(int count, char** paths) {
         check(wrong_shape(with).empty(), std::string(paths[i]) + " Chowder: " + wrong_shape(with));
         check(lookups(without) < lookups(with), std::string(paths[i]) + ": Chowder's lookups are not switched");
         std::printf("%s: %d texture lookups, %d with Chowder\n", paths[i], lookups(without), lookups(with));
+        // ==== ray tracing ==== likewise what reads the rays' pictures
+        const auto rays = skate3::render::trim_spirv(skate3::render::spirv_with_constant_on(map, 13), Constants{});
+        const auto fetches = [](const Words& w) {
+            int n = 0;
+            for (std::size_t k = 5; k < w.size(); k += w[k] >> 16) n += (w[k] & 0xffffu) == 95; // OpImageFetch
+            return n;
+        };
+        check(wrong_shape(rays).empty(), std::string(paths[i]) + " Ray Tracing: " + wrong_shape(rays));
+        check(fetches(without) < fetches(rays), std::string(paths[i]) + ": the rays' pictures are not switched");
     }
     if (failures) { std::printf("%d shader cut checks failed\n", failures); return 1; }
     std::printf("shader cuts: all checks passed\n");

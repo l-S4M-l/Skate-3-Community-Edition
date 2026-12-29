@@ -1425,7 +1425,7 @@ void test_visual_model_update() {
             map.geometry.vertices.push_back(vertex);
         }
     assets::SkaterModel model;
-    model.materials.push_back({"Retail_OuterTorso", 1, 0, .5f});
+    model.materials.push_back({"Retail_Arm", 1, 0, .5f});
     model.materials.push_back({"Retail_Hair", 2, 1, .5f});
     model.materials.push_back({"Retail_Hat", 0, 0, .5f});
     model.materials.push_back({"Retail_Glasses", 0, 2, .5f});
@@ -1542,10 +1542,11 @@ void test_tu3_cull_state() {
             map.geometry.vertices.push_back(vertex);
         }
     assets::SkaterModel model;
-    model.materials.push_back({"Retail_OuterTorso", 0, 0, .5f});
+    model.materials.push_back({"Retail_Arm", 0, 0, .5f});
     model.materials.push_back({"Retail_Hair", 0, 1, .5f});
     model.materials.push_back({"Rostral:pedestrian_high_stamp", 0, 0, .5f});
     model.materials.push_back({"Retail_SkateBoard", 0, 0, .5f});
+    for (const char* name : {"Retail_OuterTorso", "Retail_Belt_1", "Retail_OuterTorsoSkin", "Retail_Glasses"}) model.materials.push_back({name, 0, 0, .5f});
     model.vertices.resize(12);
     model.indices = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
     for (unsigned i = 0; i < 12; ++i) model.vertices[i].material = i / 3 + 1;
@@ -1553,6 +1554,7 @@ void test_tu3_cull_state() {
     const auto culls = [&](std::size_t m) { return (data.materials[m].flags & visual_material_flags::culls_back) != 0; };
     require(culls(1) && !culls(2) && culls(3), "Map materials take TU3's cull state");
     require(culls(4) && !culls(5) && !culls(6) && culls(7), "CAS and board materials cull; hair and living-world bundles do not");
+    require(!culls(8) && !culls(9) && culls(10) && culls(11), "What a skater wears is drawn from both sides; bare skin and glasses are not");
     require(std::vector<std::uint32_t>(data.opaque_indices.begin(), data.opaque_indices.begin() + data.map_opaque_count) ==
                 std::vector<std::uint32_t>{0, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 6, 7, 8},
             "Map opaque triangles: culled first, then two-sided, each in source order");
@@ -1561,7 +1563,7 @@ void test_tu3_cull_state() {
             runs[1].count == 3 && !runs[1].cull_back, "The map's opaque range is two cull runs");
     std::vector<std::uint32_t> mixed{data.opaque_indices.begin() + data.actor_opaque_first,
                                      data.opaque_indices.begin() + data.actor_opaque_first + data.actor_opaque_count};
-    require(mixed.size() == 9, "Actor range holds the torso, hair and pedestrian triangles in source order");
+    require(mixed.size() == 9, "Actor range holds the arm, hair and pedestrian triangles in source order");
     const auto actor = cull_runs(data, data.actor_opaque_first, data.actor_opaque_count);
     require(actor.size() == 2 && actor[0].first == data.actor_opaque_first && actor[0].cull_back && !actor[1].cull_back,
             "Actor runs start at the actor range");
@@ -1570,7 +1572,7 @@ void test_tu3_cull_state() {
         own.materials[4].flags |= visual_material_flags::dynamic_lit;
         own.materials[4].reserved[1] = 9;
         const auto split = cull_runs(own, data.actor_opaque_first, data.actor_opaque_count);
-        require(split.size() == 2 && split[0].plain && !split[1].plain && !actor[0].plain, "The torso's run is plain, the others' is not");
+        require(split.size() == 2 && split[0].plain && !split[1].plain && !actor[0].plain, "The arm's run is plain, the others' is not");
         own.materials[4].flags |= visual_material_flags::host_pbr;
         require(!cull_runs(own, data.actor_opaque_first, data.actor_opaque_count)[0].plain, "A pack item with its own maps is not plain");
     }

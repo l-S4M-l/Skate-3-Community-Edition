@@ -263,6 +263,30 @@ void CollisionWorld::set_dynamic(std::vector<Triangle> triangles, std::vector<st
     dynamic_tree_.order = dynamic_tree_input_;
     if (!dynamic_tree_.order.empty()) build_tree(dynamic_tree_);
 }
+bool CollisionWorld::set_dynamic_tail(std::uint32_t keep, std::span<const Triangle> tail, std::vector<std::pair<std::uint32_t, std::uint32_t>> bodies) {
+    const auto base = static_cast<std::uint32_t>(static_count_), count = keep + static_cast<std::uint32_t>(tail.size());
+    const auto& in_tree = dynamic_tree_input_;
+    if (asset_.triangles.size() < static_count_ + keep || (!in_tree.empty() && in_tree.back() >= base + keep)) return false;
+    std::sort(bodies.begin(), bodies.end());
+    std::size_t covered = in_tree.size(); // every triangle must be in the kept tree or in one body, or no query would find it
+    for (std::size_t i = 0; i < bodies.size(); ++i) {
+        const auto [first, end] = bodies[i];
+        if (first > end || end > count || (i > 0 && first < bodies[i - 1].second)) return false;
+        const auto it = std::lower_bound(in_tree.begin(), in_tree.end(), base + first);
+        if (it != in_tree.end() && *it < base + end) return false;
+        covered += end - first;
+    }
+    if (covered != count) return false;
+    for (const auto& t : tail) for (const auto point : t.points)
+        if (!finite(point)) throw std::runtime_error("Nonfinite dynamic collision triangle");
+    ++generation_;
+    asset_.triangles.resize(static_count_ + keep);
+    asset_.triangles.insert(asset_.triangles.end(), tail.begin(), tail.end());
+    bodies_.clear();
+    for (const auto& [first, end] : bodies)
+        if (first != end) bodies_.push_back({base + first, base + end, bounds_of(base + first, base + end)});
+    return true;
+}
 bool CollisionWorld::move_dynamic(std::uint32_t first, std::span<const Triangle> triangles) {
     const auto it = std::lower_bound(bodies_.begin(), bodies_.end(), first, [](const Body& b, std::uint32_t f) { return b.first < f; });
     if (it == bodies_.end() || it->first != first || it->end - it->first != triangles.size()) return false;

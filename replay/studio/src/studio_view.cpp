@@ -462,6 +462,7 @@ void StudioScreen::inspector_graphics(ui::Rect& r) {
             r.take_top(4.f);
         };
         r.take_top(4.f);
+        bool preset_shown = false;
         if (links.overhaul_presets && links.overhaul_preset) {
             section(r, "PRESET");
             if (presets_.empty() || clock_ - skies_scanned_ > 3.0) presets_ = links.overhaul_presets();
@@ -478,6 +479,7 @@ void StudioScreen::inspector_graphics(ui::Rect& r) {
                 preset_name_ = name;
             };
             const bool is_it = !preset_name_.empty() && s == preset_look_;
+            preset_shown = is_it;
             if (button("gfx-preset-prev", row.take_left(28.f), "<", false, count > 0)) step_preset(-1);
             if (button("gfx-preset-next", row.take_right(28.f), ">", false, count > 0)) step_preset(1);
             canvas_.text_fit(is_it ? std::string_view(preset_name_) : std::string_view("Custom"), row.x + row.w * .5f, row.y + (row.h - theme::text_size) * .5f, theme::text_size,
@@ -494,6 +496,16 @@ void StudioScreen::inspector_graphics(ui::Rect& r) {
         kelvin("gfx-sunk", "Sun Colour", s.sun_kelvin);
         amount("gfx-sunrays", "Sun Rays", x.sun_rays, 0.f, 2.f, .2f, 0.f, x.sun_rays <= 0.f ? "Off" : "%.1f");
         amount("gfx-godrays", "God Rays", x.god_rays, 0.f, 2.f, .2f, 0.f, x.god_rays <= 0.f ? "Off" : "%.1f");
+        section(r, "RAY TRACING");
+        if (links.ray_tracing_missing.empty()) {
+            toggles("gfx-rays", "Sun Shadows", x.ray_shadows, "Lamp Shadows", &x.ray_lamps);
+            toggles("gfx-raysao", "Occlusion", x.ray_occlusion, "Reflections", &x.ray_reflections);
+            toggles("gfx-raysglow", "Emissive Lights", x.ray_glow, "Path Tracing", s.dynamic_lighting ? &x.ray_path : nullptr);
+            if (const int pick = choices("gfx-raysquality", "Ray Quality", {"Low", "Medium", "High"}, x.ray_quality); pick >= 0 && pick != x.ray_quality) {
+                edit();
+                x.ray_quality = pick;
+            }
+        } else note(links.ray_tracing_missing, theme::text_faint);
         section(r, "SKY");
         if (clock_ - skies_scanned_ > 3.0) { // the mod's skies folder (a sky dropped on the window lands there)
             skies_scanned_ = clock_;
@@ -549,7 +561,7 @@ void StudioScreen::inspector_graphics(ui::Rect& r) {
             amount("gfx-lampsat", "Its Saturation", x.lamp_saturation, 0.f, 1.f, .05f, 1.f, "%.2f");
             amount("gfx-lampval", "Its Brightness", x.lamp_value, 0.f, 1.f, .05f, 1.f, "%.2f");
         }
-        if (slider("gfx-bloom", r.take_top(theme::row), "Light Bloom", bloom, 0.f, 2.f, .1f, 1.f, "%.1f")) { slid(); s.light_bloom = bloom; }
+        if (slider("gfx-bloom", r.take_top(theme::row), "Light Halos", bloom, 0.f, 2.f, .1f, 1.f, "%.1f")) { slid(); s.light_bloom = bloom; }
         r.take_top(4.f);
         section(r, "ATMOSPHERE");
         if (const int pick = choices("gfx-fog", "Fog", {"Off", "Light", "Medium", "Heavy"}, s.fog); pick >= 0 && pick != s.fog) { edit(); s.fog = pick; }
@@ -570,6 +582,8 @@ void StudioScreen::inspector_graphics(ui::Rect& r) {
             amount("gfx-dofs", "Blur Strength", x.dof_strength, .15f, 1.5f, .15f, .6f, "%.2f");
             amount("gfx-dofr", "Sharp Range", x.dof_range, 0.f, 32.f, 1.f, 4.f, "%.0f m");
         }
+        section(r, "BLOOM"); // ==== picture bloom ====
+        amount("gfx-picturebloom", "Bloom", x.picture_bloom, 0.f, 2.f, .2f, 0.f, x.picture_bloom <= 0.f ? "Off" : "%.1f");
         section(r, "WATER");
         toggles("gfx-water", "Water Shader", x.water_shader, "Ocean", x.water_shader ? &x.water_ocean : nullptr);
         if (x.water_shader) {
@@ -583,6 +597,8 @@ void StudioScreen::inspector_graphics(ui::Rect& r) {
         toggles("gfx-skin", "Subsurface Skin", s.subsurface_skin, "Surface Detail", &s.surface_detail);
         toggles("gfx-neon", "Neon Indicators", s.neon_indicators, "Scene Refinements", &s.scene_refinements);
         if (!(x == x_before)) s.more = x;
+        if (preset_shown && x.ray_path != x_before.ray_path) // ==== ray tracing ==== a preset has a look of its own for traced paths
+            if (auto look = s; links.overhaul_preset(preset_name_, look).empty()) s = preset_look_ = look;
         {
             ui::Rect row = r.take_top(theme::row);
             r.take_top(4.f);

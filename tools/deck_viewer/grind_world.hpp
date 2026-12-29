@@ -20,6 +20,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -105,7 +106,11 @@ public:
     std::size_t asset_count() const { return assets_.size(); }
     // ==== park grinds ==== replaces the placed layer (the static primitives are kept). Each segment's world primitive is computed
     // here as TU3 computes it per query (the host calls move_object when an object's matrix changes).
-    void set_placed(std::vector<PlacedSplines> objects, std::vector<PlacedSplines> pieces);
+    // pieces_first (==== city layer ====): the pieces' primitives come before the objects' (else after, as ever: a skate.Park's old demos repeat).
+    void set_placed(std::vector<PlacedSplines> objects, std::vector<PlacedSplines> pieces, bool pieces_first = false);
+    // ==== city layer ==== after a set_placed with pieces_first: the objects alone replaced; the pieces' primitives and their indices stay (a
+    // city's props come and go around the skater while hundreds of pieces stand still).
+    void set_objects(std::vector<PlacedSplines> objects);
     // A placed object's new matrix: its primitives are recomputed in place (indices are kept, as an active grind needs).
     void move_object(std::size_t object, const std::array<std::array<float, 4>, 4>& rows);
     std::size_t static_count() const { return static_count_; }
@@ -128,13 +133,14 @@ private:
         std::size_t first{}, count{};          // its range in primitives_
         std::vector<OctBounds> segment_bounds; // each segment's AABB (segment +0x50) through the rows
     };
+    void add_placed(std::vector<Placed>& out, PlacedSplines source, bool piece);
     void place(Placed& p);
     std::vector<Primitive> primitives_;
     std::vector<PrimitiveMetadata> metadata_;
     std::vector<Asset> assets_;
     std::size_t static_count_{};
     std::vector<Placed> objects_, pieces_;
-    std::vector<std::pair<std::pair<std::uint64_t, std::size_t>, std::uint64_t>> placed_owners_; // (model, rail) -> owner
+    std::map<std::pair<std::uint64_t, std::size_t>, std::uint64_t> placed_owners_; // (model, rail) -> owner
 };
 
 } // namespace skate3::viewer::reference::grind

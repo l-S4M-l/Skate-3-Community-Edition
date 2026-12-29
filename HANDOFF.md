@@ -206,6 +206,87 @@ SKATE 1'S AND SKATE 2'S OWN SCORING; THE PHYSICS OPTION CHECKED IN THE GAME (202
 - The option in the running game passes every point (hidden, own profile, local server and test names only): `research/PHYSICS_SET_OPTION.md` "Checked in the running game".
 - Open, on every set: CE gives the score no movable objects, so a jump over a bin earns nothing (Skate 2 and Skate 3 give points for it).
 - State: committed on `s12-option` with `skate1-2-physics` ced70d74 merged in ; merged into `skate1-2-physics`, not pushed.
+THE PARK EDITOR ON EVERY MAP (2026-12-29, branch `claude/park-editor-anywhere-95b464`, worktree `.claude\worktrees\park-editor-anywhere-95b464`, side session of Core: S3CE;
+  user: "make it so da park edita is the objekt droppa now in out of parks", 2026-12-29: "push"). research/CITY_PARK_EDITOR.md.
+- LB + B outside a park opens the whole skate.Park editor (catalogue, free camera, snapping, sizes, styles, colours, groups), not the props-only dropper. What is built is kept per
+  map in `<profile>/CITY_PARKS/<map>.city`; skate.Park saves and the maps themselves are never written. LB + Y resets all of it, with the game's own question.
+- Off the map in online games and Party Play, back afterwards. A demo carries what stood on its map (`city` line, research/DEMO_FILES.md).
+- NOT BUILT since main V.0.5.4's follow-ups came in (ray tracing 4cf775ce; bloom, online edges, the pros 06df6c07): the merged code has not been compiled. Built pieces in ray
+  tracing (shadows, reflections, the rays' light) are written and read over by a second session only.
+- Checked before those merges, on V.0.5.4 code, hidden runs in University: the editor opens, a piece is picked, placed, saved and there after a restart; day, rain and Dynamic
+  Lighting look right; seven test programs of the parts touched pass.
+- NOT checked: riding and grinding on a built piece, a placed prop, reset, the session marker, park and back, demos with and without pieces, online, Party Play, challenges, every
+  other map (Skate 1 / 2 too), speed and memory with many pieces, all tests.
+- Next: the build and those checks wait in this PC's queue (scratch scripts batchA.sh, batchB.sh), then fixes on top of main.
+
+THE PROS OF SKATE 1 AND SKATE 2 AS WHOLE SKATERS (2026-12-29, branch `claude/s1-s2-pros-68dcf9`, side session; user: "Can u port the marquee and
+  pros from skate 1 and 2", "can u port there marquee cosmetics too"). research/SKATE1_SKATE2_PROS.md.
+- 36 of Skate 2's and 28 of Skate 1's in Free Play, Call Skater and Party Play, after Skate 3's, built at run time from the player's own discs.
+- Checked on 6f1cfe74: full build, 309 of 309 tests, all 64 looked at in the picker (front, back, side, face), ten ridden, day and night, Party Play, a
+  demo, online with and without the files. The one fault seen, white streaks in Skate 1 hair, is fixed in 40270c38.
+- NOT checked: the merge with ray tracing and bloom is not built (read through only); 40270c38 itself was built and its three related tests pass. The hair fix
+  and the whole trousers and shoes of Eric and Mike in Edit Skater (new with it) were not looked at in the game yet.
+- Next, as soon as the PC is free: build the merge, look at both, then list the left-out Skate 1 haircuts that look right (`kSkate1LeftOut`).
+- State: on main, pushed 2026-12-29 (user: "push it").
+
+ONLINE EDGES ON EVERY COMPETITION MAP, AND IN PARTY PLAY (2026-12-29, branch `claude/comp-map-boundaries-02ff1b`, a side session of "Core: S3CE"; user: "need
+  to do online fuzzing boundries on all comp maps", "add it to party play", "i dont want you to make boundries for maps that dont have them", "push what u got")
+- Every online place has the edge the original games have for it: static from 13 m, sent back outside. New: all 35 Skate 1 games, 19 San Van free skates, the
+  (Manual) row, Black Box Park's 1-Up; New San Vanelona's Downtown West had Skate 3's Downtown edge. None is made up or lent. Table: research/ONLINE_EDGES.csv;
+  rules, versions together and oddities: research/ONLINE.md "Edges on every competition map"; code: tools/deck_viewer/online_boundary_files.hpp.
+- Party Play: Better Party Play > "Play Area Edge", on by default. Demos carry the edge and mark each send-back (research/DEMO_FILES.md).
+- `hom_indu_02_ol` starts at its own spot, not its career twin's 93 m outside the edge. Spawn on Player refuses somebody past this game's edge.
+- Checked, all on the code before main's ray tracing came in: the game builds; ride after ride over every edge without rendering, no fault in any edge (the run failed on
+  one start field no round reads; the check is corrected, not run since); hidden games: right edge loaded in five places, static in Park 'N Play, "Play Area
+  Edge" off and Free Roam take it away, a skater put outside in the Hall of Meat round is sent back, that round starts inside.
+- PUSHED ON THE USER'S WORD BEFORE IT WAS FINISHED (their game was open, so nothing could be built). NOT built: the merge with 4cf775ce, the test aid
+  `cross=`, the Spawn on Player line. NOT checked: a skater RIDING out over an edge in the game, playback of demos with an edge and of old PB demos, ctest,
+  mods_check, V.0.5.4 and this version in one session (read in the code only), by hand. The jobs for these wait in the shared queue.
+
+B LEAVES THE SHIRT'S GRAPHIC PLACES IN EDIT SKATER (2026-12-29, branch `claude/shirt-graphics-stuck-5ec8ad`; user: "when putting graphics onto a shirt you
+  always get stuck on the adding graphics menu and u cant exit it", then "push the fix")
+- Shirt Graphic Location (Front, Back, Left Arm, Right Arm) has no B in the real game: there A on Adjust Graphic leaves for Merchandise. Since 2026-12-26 A
+  goes back to the graphics list, so every way from that menu led back to it. It has B Back now, to Edit Clothing with the list's own camera.
+  assets/src/create_skater.cpp; research/CREATE_A_SKATER.md "Several graphics on everything".
+- NOT built and NOT run when it was pushed (the user's game was open): from the code alone. A test that walks every graphics menu in and out
+  (`picked_first`) is on the branch, on this PC only, until it has been built.
+
+BLOOM IN THE GRAPHICS OVERHAUL (2026-12-29, on main; branch `claude/overhaul-bloom-5d340b`, worktree `.claude\worktrees\overhaul-bloom-5d340b`, side session of Core: S3CE; user:
+  "also pls add a bloom effect to the graphics overhaul", then "push"). Design, the numbers and how they were found: research/OVERHAUL_BLOOM.md.
+- Game Settings > Mods > Graphics Overhaul > Bloom: Bloom (off by default) and Bloom Strength 1 to 10; the Replay Editor's Graphics tab has it too. Everything bright in the picture
+  glows softly; it takes the place of the game's own small bloom while it is on. Presets without the setting leave it as the player has it. The old "Light Bloom" row (the lamps'
+  halos) is called Light Halos now, same setting.
+- Pushed at the user's word BEFORE it was built with ray tracing's main in it and with the last strength. Built and run before that (ea9c76c1): University, DownTown, Industrial and the
+  Skate 1 and 2 maps with Bloom on, three of them with the Vulkan validation layers and no message; `mods_builtin` and `picture_bloom` passed.
+- NOT checked yet, queued on the branch: a build of this state; its tests, `replay_studio_tests` too; that the picture with Bloom off is the same as before; the new strength in the game
+  (tuned on saved pictures only); ray tracing with it; HDR, Classic Look, the Vulkan 1.2 mode, 4:3 and ultrawide; the cost at 2560 x 1440.
+- NOT checked and not queued: AMD and Intel cards, custom maps, Render Video, by hand.
+
+RAY TRACING IN THE GRAPHICS OVERHAUL (2026-12-29, on main; branch `claude/ray-tracing-7eb622`, worktree `.claude\worktrees\ray-tracing-7eb622`, side session of Core: S3CE; user: "i want
+  you to work on ray tracing in the graphics overhaul", then path tracing, everything made to glow gives light, the weather, "allow low med high for raycount ect", "re work all the current
+  presets ... make it a toggle in the presets", more presets; after playing it: "its good", "just push it to main"). Design, passes, numbers, test aids: research/RAY_TRACING.md.
+- Game Settings > Mods > Graphics Overhaul > Ray Tracing: Sun Shadows, Lamp Shadows, Ambient Occlusion, Reflections, Emissive Lights, Path Tracing, Ray Quality; all off by default. The
+  replay's Graphics tab has them too. Grey with the reason on a card without ray tracing and in the Vulkan 1.2 mode. Presets page: Ray Tracing switches all of it, and a preset may have
+  `rt_<key>` lines for that look. Twenty-five presets, ten of them new; Blue Night and Green Night skies.
+- Checked: full build; every test passes (`mods_builtin` again after the last menu fix); hidden runs with the Vulkan validation layers and every ray on, by day, in rain, snow and storm: no
+  messages; University, DownTown, San Vanelona by day and night; the user's own runs on an RTX 3070. Cost there at 2560 x 1440, all rays: + 9 ms Low, + 11 to 13 Medium, + 18 to 22 High,
+  measured before the last speed-up.
+- NOT checked: AMD and Intel cards, Skate 1 maps, custom maps, HDR, Party Play, videos rendered with rays, the Vulkan 1.2 mode by hand; the picture and speed with every ray off against
+  the build before, side by side.
+- Next, on the branch, not built yet: the presets after a second round of judging, softer sun shadows under a closed cloudy sky, docs/MODDING.md.
+
+CLOTHES ARE DRAWN FROM BOTH SIDES (2026-12-29, branch `clothes-both-sides` on CE main 671472dc, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`, session
+  "performance bugs"; user: "make clothing not do backface culling ples"; merged into CE main 2026-12-29: "it looks good merge it")
+- What a skater wears (tops, trousers, shoes, socks, hats, belts, wrist items, props, rings) shows its inside at a neck hole, a sleeve end, a hem or a skirt
+  instead of the background: `both_sides`, renderer/src/visual_map.cpp. On purpose unlike the game, which culls it all (research/CULLING.md section 5), so
+  this one is not a retail fix for skate 3 cpp. No switch.
+- As before: the body, the skin a shaped top leaves bare, hair, beard, piercings, board, glasses, full custom characters.
+- An inside face is lit with its normal turned round. One closer than 35 cm to the camera is left out: the Advanced Editor's Head Cam sits in the head.
+- Skate 1 and 2 clothes and loose hems gain the most; many of Skate 3's own have modelled edges and look the same.
+- docs/MODDING.md and the Blender cosmetics kit say it too: a single sheet will do.
+- Checked at ab33ecca: full build; ctest 307 of 307 (-E world_query_candidate, SKATE1_DATA and SKATE2_DATA set); 199 clothes photographed before and
+  after: gaps filled, nothing lost.
+- NOT checked yet (waits for the graphics card): the 35 cm rule (82ee4184) in the Head Cam, the clothes in the sun and in motion, the women's pack, speed.
 
 THREE TESTS THAT FAILED NOW AND THEN, AND A HANG WHEN A VIDEO ENDS (2026-12-29, branch `flaky-tests` on CE main 5fc0db2e, worktree
   `.CLAUDE WORKSPACES\skate3-ce-flaky-tests`, side session of the CE main session; merged into CE main 2026-12-29)

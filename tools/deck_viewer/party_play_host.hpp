@@ -425,7 +425,10 @@ public:
             out.db = std::make_unique<sm::ChallengeDatabase>(db_big, dlc_bigs);
             out.big_dir = db_big.parent_path();
             if (std::string_view(challenge).starts_with(skate2::prefix)) out.skate2 = skate2::prepare(std::string_view(challenge).substr(skate2::prefix.size()));
-            else out.index = sa::load_mission_spatial_index(content_dir, dlc_bigs);
+            else {
+                out.index = sa::load_mission_spatial_index(content_dir, dlc_bigs);
+                sa::prefer_group_locations(out.index, content_dir, base_challenge(challenge));
+            }
         } catch (const std::exception& e) { out.error = e.what(); out.db.reset(); }
         return out;
     }

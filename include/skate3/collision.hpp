@@ -87,6 +87,10 @@ public:
     struct PrebuiltTree { std::uint32_t first{}; std::vector<std::array<Vec3, 3>> points; Tree tree; };
     static PrebuiltTree build_dynamic_tree(std::vector<Triangle> triangles, std::uint32_t first);
     void set_dynamic(std::vector<Triangle> triangles, std::vector<std::pair<std::uint32_t, std::uint32_t>> bodies, const PrebuiltTree* prebuilt);
+    // ==== city layer ==== HOST frame rate: set_dynamic when the first `keep` dynamic triangles stay as they are: only the ones after them
+    // are replaced by `tail`, the tree is kept (a city's props come and go around the skater; the pieces built there stay). `bodies` = every
+    // body range, the kept part's too. False, and nothing changed: the tree or the body ranges do not allow it (call set_dynamic).
+    bool set_dynamic_tail(std::uint32_t keep, std::span<const Triangle> tail, std::vector<std::pair<std::uint32_t, std::uint32_t>> bodies);
     // Replaces the triangles of the body range that starts at index `first` (static_count() + its begin) with `triangles` (the same
     // count, in the same order) and refits that body's box. False, and nothing changed, when no body range starts there or the
     // count differs.
@@ -95,7 +99,7 @@ public:
     // HOST check (research/PERFORMANCE.md): rebuilds the static tree with the one-thread recursive build and compares every node and
     // the triangle order with the tree the constructor built (in parallel when large). True when identical.
     bool static_tree_matches_serial_build() const;
-    // Counts set_dynamic / move_dynamic calls: a copy of asset() taken on another thread is still current while it is unchanged.
+    // Counts set_dynamic / set_dynamic_tail / move_dynamic calls: a copy of asset() taken on another thread is still current while it is unchanged.
     std::uint64_t generation() const { return generation_; }
 private:
     std::uint64_t generation_ = 0;

@@ -227,6 +227,10 @@ int main() {
                 if (at >= 0) for (const auto& r : all.screens[static_cast<std::size_t>(at)].rows) if (r.title == title) return r;
                 throw std::runtime_error(std::string("no ") + title + " row on Better Party Play's page");
             };
+            check(row("Play Area Edge").text() == "On", "Better Party Play: Play Area Edge is on with nothing saved");
+            row("Play Area Edge").change(1);
+            check(read(priv / "mod-data" / "party-play-plus" / "storage.txt").find("edge\tb:0") != std::string::npos, "switched off, it is saved as the mod's flag");
+            row("Play Area Edge").change(1);
             check(row("Bounding Box Walls").text() == "Off", "Better Party Play: Bounding Box Walls is off with nothing saved");
             check(row("Wall Opacity").text() == "30%", "Wall Opacity starts at 30%");
             row("Wall Opacity").change(-1); row("Wall Opacity").change(-1); row("Wall Opacity").change(-1);
@@ -1007,7 +1011,7 @@ int main() {
         pump();
         check(!modding::realistic_request().on && !modding::realistic_control().running(),
               "the Realistic Mod switched off from the check again: stock asked, the window sees it off");
-        enum class GraphicsSection { presets, lighting, rays, lamps, sky, fog, water, dof, enhancements, tools }; // the page's order
+        enum class GraphicsSection { presets, lighting, rays, ray_tracing, lamps, sky, fog, water, bloom, dof, enhancements, tools }; // the page's order
         auto open_graphics_section = [&](GraphicsSection section) {
             open_mod("Graphics Overhaul");
             for (int k = 0; k < kOwnRows + static_cast<int>(section); ++k) press(assets::FeInput::down);
@@ -1055,7 +1059,7 @@ int main() {
                   warm_light.sun_temperature[0] > warm_light.sun_temperature[2] && warm_light.lamp_temperature[3] == 0.f,
               "Sun Temperature warms sunlight independently of the lamps");
         open_graphics_section(GraphicsSection::lamps); // the cursor starts on Street Lamps
-        check(has(u"Lamp Brightness") && has(u"Lamp Temperature") && has(u"Light Bloom") && graphics_panel_fits(),
+        check(has(u"Lamp Brightness") && has(u"Lamp Temperature") && has(u"Light Halos") && graphics_panel_fits(),
               "Street Lamps groups the lamp controls within the viewport");
         check(has(u"Auto") && assets::host_graphics().street_lamps == 1, "Street Lamps starts on Auto");
         press(assets::FeInput::right);
@@ -1135,6 +1139,40 @@ int main() {
         check(render::host_lighting().god_rays == 1.f, "Right on God Rays turns them on at the default strength");
         press(assets::FeInput::left);
         check(render::host_lighting().god_rays == 0.f, "Left turns God Rays off again");
+        // ==== ray tracing ==== off by default; grey, with the reason, where the card has none
+        render::set_host_ray_tracing_missing("");
+        check(!render::host_lighting().rays.any(), "Ray tracing starts off");
+        open_graphics_section(GraphicsSection::ray_tracing);
+        check(has(u"Sun Shadows") && has(u"Lamp Shadows") && has(u"Ambient Occlusion") && has(u"Lowers the frame rate") && graphics_panel_fits(), "Ray Tracing lists its rows within the viewport");
+        press(assets::FeInput::right);
+        check(render::host_lighting().rays.shadows && !render::host_lighting().rays.lamps, "Right on Sun Shadows turns them on alone");
+        press(assets::FeInput::left);
+        check(!render::host_lighting().rays.any(), "Left turns them off again");
+        check(render::host_lighting().rays.quality == 1 && has(u"Ray Quality") && has(u"Medium"), "Ray Quality starts at Medium");
+        for (int i = 0; i < 6; ++i) press(assets::FeInput::down);
+        press(assets::FeInput::right);
+        check(render::host_lighting().rays.quality == 2 && has(u"High") && !render::host_lighting().rays.any(), "Right on Ray Quality picks High and turns nothing on");
+        press(assets::FeInput::left);
+        check(render::host_lighting().rays.quality == 1, "Left picks Medium again");
+        render::set_host_ray_tracing_missing("Not on this graphics card or driver");
+        open_graphics_section(GraphicsSection::ray_tracing);
+        press(assets::FeInput::right);
+        check(!render::host_lighting().rays.any() && has(u"Not on this graphics card or driver"), "On a card without ray tracing the rows do nothing and the page says why");
+        render::set_host_ray_tracing_missing("");
+
+        // ==== picture bloom ==== off by default, a page of its own; a preset that says nothing of it leaves it (below, with the presets)
+        check(render::host_lighting().picture_bloom == 0.f, "Bloom starts off");
+        open_graphics_section(GraphicsSection::bloom); // (the cursor starts on Bloom)
+        check(has(u"Bloom") && has(u"Bloom Strength") && !has(u"Light Halos") && graphics_panel_fits(), "Bloom lists its rows within the viewport");
+        press(assets::FeInput::right);
+        check(render::host_lighting().picture_bloom == 1.f, "Right on Bloom turns it on at the default strength");
+        press(assets::FeInput::down);
+        press(assets::FeInput::right);
+        check(std::abs(render::host_lighting().picture_bloom - 1.2f) < 1e-4f, "Right on Bloom Strength: 6 of 10");
+        press(assets::FeInput::left);
+        press(assets::FeInput::up);
+        press(assets::FeInput::left);
+        check(render::host_lighting().picture_bloom == 0.f, "Left turns Bloom off again");
 
         // Depth of Field (user 2026-12-11: "could u add dof settings"): off by default; its page turns it on in the renderer
         check(!render::host_lighting().dof.on, "Depth of Field starts off");
@@ -2466,7 +2504,7 @@ int main() {
             tick(90);
         };
         open_graphics_section(GraphicsSection::presets);
-        check(has(u"Save New Preset") && has(u"Saved Preset") && has(u"Autumn Evening") && has(u"Load Preset") && graphics_panel_fits(),
+        check(has(u"Save New Preset") && has(u"Saved Preset") && has(u"Autumn Evening") && has(u"Load Preset") && has(u"Ray Tracing") && graphics_panel_fits(),
               "A fresh profile shows Save New Preset and the shipped looks (Autumn Evening first)");
         const auto pick_preset = [&](std::u16string_view name) { // on the Saved Preset row
             for (int i = 0; i < 32 && !has(name); ++i) press(assets::FeInput::right);
@@ -2522,13 +2560,16 @@ int main() {
         // every shipped look (modding/data/graphics-overhaul, the post-build copy next to the exe), loaded from the menu: its sky is copied
         // into skies/ and decodes, Dynamic Lighting and God Rays on, Sun Rays off (user, 2026-12-23: "keep sunrays but dont use any of them
         // in the presets"), Street Lamps Auto (On stayed with the next sky picked), which lights the night looks only
-        struct Look { std::u16string_view name; const char* sky; bool night; };
+        struct Look { std::u16string_view name; const char* sky; int lamps; }; // 0 off, 1 coming on at dusk, 2 lit
         static constexpr Look kLooks[] = {
-            {u"Autumn Evening", "Autumn Evening.exr", false}, {u"Big Sky", "Big Sky.exr", false}, {u"Blue Hour", "Blue Hour.exr", true},
-            {u"Bright Morning", "Bright Morning.exr", false}, {u"Cherry Blossom", "Sunny Day.exr", false}, {u"Driiftys Look", "Moonlit Night.exr", true},
-            {u"Golden Hour", "Golden Hour.exr", false}, {u"Misty Dawn", "Misty Dawn.exr", false}, {u"Moonlit Night", "Moonlit Night.exr", true},
-            {u"Overcast", "Overcast.exr", false}, {u"Purple Night", "Purple Night.exr", true}, {u"Red Night", "Red Night.exr", true},
-            {u"Summer Haze", "Sunny Day.exr", false}, {u"Sunny Day", "Sunny Day.exr", false}, {u"Winter Day", "Big Sky.exr", false},
+            {u"Autumn Evening", "Autumn Evening.exr", 0}, {u"Big Sky", "Big Sky.exr", 0}, {u"Blue Hour", "Blue Hour.exr", 2},
+            {u"Bright Morning", "Bright Morning.exr", 0}, {u"Cherry Blossom", "Sunny Day.exr", 0}, {u"Driiftys Look", "Moonlit Night.exr", 2},
+            {u"Golden Hour", "Golden Hour.exr", 0}, {u"Misty Dawn", "Misty Dawn.exr", 0}, {u"Moonlit Night", "Blue Night.exr", 2},
+            {u"Overcast", "Overcast.exr", 0}, {u"Purple Night", "Purple Night.exr", 2}, {u"Red Night", "Red Night.exr", 2},
+            {u"Summer Haze", "Sunny Day.exr", 0}, {u"Sunny Day", "Sunny Day.exr", 0}, {u"Winter Day", "Big Sky.exr", 0},
+            {u"City Dusk", "Golden Hour.exr", 1}, {u"First Light", "Misty Dawn.exr", 1}, {u"Foggy Night", "Overcast.exr", 2}, {u"Frozen Night", "Blue Night.exr", 1},
+            {u"Full Moon", "Sunny Day.exr", 2}, {u"Harvest Gold", "Big Sky.exr", 0}, {u"Neon Night", "Purple Night.exr", 2}, {u"Old Street Lamps", "Autumn Evening.exr", 2},
+            {u"Spring Morning", "Bright Morning.exr", 0}, {u"Toxic Green", "Green Night.exr", 2},
         };
         open_graphics_section(GraphicsSection::presets);
         press(assets::FeInput::down); // Saved Preset
@@ -2541,19 +2582,24 @@ int main() {
             assets::host_graphics_settle();
             const auto g = assets::host_graphics();
             const auto lighting = render::host_lighting();
+            const float lit = render::host_lamp_strength(lighting, true);
             check(has(look.name) && has(u"Loaded") && fs::is_regular_file(graphics_data / "skies" / look.sky) && g.sky.ends_with(look.sky) &&
                       assets::host_sky_status() == "ready" && lighting.sky,
                   "the shipped " + name + " loads, its sky copied into skies/ and decoded");
             check(g.dynamic_lighting && g.god_rays > 0.f && g.sun_rays == 0.f && g.street_lamps == 1 &&
-                      render::host_lamp_strength(lighting, true) == (look.night ? 1.f : 0.f),
-                  name + ": Dynamic Lighting and God Rays on, Sun Rays off, Street Lamps Auto, " + (look.night ? "lit" : "off"));
+                      (look.lamps == 1 ? lit > 0.f && lit < 1.f : lit == (look.lamps ? 1.f : 0.f)),
+                  name + ": Dynamic Lighting and God Rays on, Sun Rays off, Street Lamps Auto, " + (look.lamps == 1 ? "coming on" : look.lamps ? "lit" : "off"));
             // ==== replay studio ==== the Advanced Editor's Graphics tab: the same preset picked there is the same look, every setting of it,
             // whatever the game itself shows; an edit from before the newer settings leaves those the game's
             namespace play = replay::studio_play;
             using replay::studio::OverhaulMode;
             assets::HostGraphics laid = g, plain;
+            laid.rays.lamps = true; // (ray tracing is the player's own: no preset touches it)
             laid.sky.clear(); laid.fog = 0; laid.god_rays = 0.f; laid.dynamic_lighting = false; laid.fog_look = {}; laid.sun_temperature_kelvin = 9000;
-            check(modding::graphics_preset(name, laid, priv).empty() && laid == g, name + ": the Replay Editor's preset is the menu's, setting for setting");
+            const bool rays_kept = modding::graphics_preset(name, laid, priv).empty() && laid.rays.lamps && !laid.rays.shadows;
+            check(rays_kept, name + ": the player's ray tracing switches stay");
+            laid.rays = g.rays;
+            check(laid == g, name + ": the Replay Editor's preset is the menu's, setting for setting");
             const auto edit = play::overhaul_settings_of(g);
             plain.mouse_lock = g.mouse_lock; plain.weather = g.weather; plain.weather_intensity = g.weather_intensity; plain.weather_wetness = g.weather_wetness;
             plain.weather_fade = g.weather_fade; plain.weather_mod_off = g.weather_mod_off; plain.weather_off = true;
@@ -2563,6 +2609,19 @@ int main() {
             const auto with_older = play::host_graphics_for({OverhaulMode::on, older, {}}, plain);
             check(with_older.god_rays == plain.god_rays && with_older.fog_look == plain.fog_look && with_older.dof == plain.dof && with_older.weather_off && with_older.sky == g.sky,
                   name + ": an older edit keeps the game's rays, fog look and depth of field");
+            // ==== ray tracing ==== the page's own switch: all of it on, the preset in its traced look, and back to the very same settings
+            press(assets::FeInput::down); // Ray Tracing
+            press(assets::FeInput::right);
+            const auto traced = assets::host_graphics();
+            check(traced.rays.shadows && traced.rays.lamps && traced.rays.occlusion && traced.rays.reflections && traced.rays.glow && traced.rays.path && traced.sky == g.sky,
+                  name + ": Ray Tracing turns every ray on under the same sky");
+            assets::HostGraphics picked = traced;
+            picked.sky.clear(); picked.fog = 0; picked.fog_look = {}; picked.lamp_brightness = 0.f; picked.dynamic_lighting = false;
+            check(modding::graphics_preset(name, picked, priv).empty() && picked == traced, name + ": the Replay Editor's preset with Path Tracing on is that look too");
+            if (look.name == u"Old Street Lamps") check(traced.lamp_brightness < g.lamp_brightness, "Old Street Lamps has its own lamps for traced paths (its rt_ line)");
+            press(assets::FeInput::left);
+            check(assets::host_graphics() == g, name + ": Ray Tracing off again is the preset as it was");
+            press(assets::FeInput::up); // Load Preset
             press(assets::FeInput::up); // Saved Preset
         }
         {   // none shipped that the list above leaves out
@@ -2582,6 +2641,17 @@ int main() {
             assets::HostGraphics untouched;
             check(!modding::graphics_preset("No Such Look", untouched, priv).empty() && untouched == assets::HostGraphics{}, "an unknown preset changes nothing");
         }
+        // ==== picture bloom ==== a preset that says nothing of Bloom (the shipped ones, any older one) leaves it as the player has it
+        open_graphics_section(GraphicsSection::bloom);
+        press(assets::FeInput::right);
+        open_graphics_section(GraphicsSection::presets);
+        press(assets::FeInput::down); // Saved Preset
+        pick_preset(u"Overcast");
+        press(assets::FeInput::down); // Load Preset
+        press(assets::FeInput::select);
+        assets::host_graphics_settle();
+        check(assets::host_graphics().sky.ends_with("Overcast.exr") && assets::host_graphics().picture_bloom == 1.f, "a shipped look loads with the player's Bloom still on");
+        press(assets::FeInput::up); // Saved Preset
         pick_preset(u"Campus Night"); // back to it for the checks below
         press(assets::FeInput::down); // Load Preset
         press(assets::FeInput::select);

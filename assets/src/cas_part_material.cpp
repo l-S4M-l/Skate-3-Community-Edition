@@ -509,6 +509,20 @@ std::vector<std::string> cas_part_missing_channels(const CasPartMaterialInput& i
     return out;
 }
 
+std::vector<std::string> fill_missing_maps(CasPartMaterialInput& in, const CasBankContext& ctx) {
+    auto missing = cas_part_missing_channels(in, ctx);
+    for (const auto& channel : missing) {
+        SkateTexture flat;
+        flat.name = "Retail_" + in.slot + "_" + channel;
+        flat.width = flat.height = 1;
+        if (channel == "normal") flat.rgba = {128, 128, 255, 128};
+        else if (channel == "alpha") flat.rgba = {255, 255, 255, 255};
+        else flat.rgba = {38, 38, 38, 255};
+        in.textures.emplace_back(channel, std::move(flat));
+    }
+    return missing;
+}
+
 CasPartMaterial build_cas_part_material(const CasPartMaterialInput& in, const CasBankContext& ctx) {
     // part_profiles: the RX2's character.<variant> -> VLT effect, m_params; the effect's translated program.
     const auto variant = ctx.variants.find(attrib_hash64(in.shader_variant));

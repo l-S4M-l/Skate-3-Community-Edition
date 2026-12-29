@@ -715,46 +715,52 @@ void StaticProvider::place(Placed& p) {
     }
 }
 
-void StaticProvider::set_placed(std::vector<PlacedSplines> objects, std::vector<PlacedSplines> pieces) {
+void StaticProvider::add_placed(std::vector<Placed>& out, PlacedSplines source, bool piece) {
+    if (!source.rails) return;
+    Placed p;
+    p.vertical_flag = piece;
+    p.first = primitives_.size();
+    for (std::size_t r = 0; r < source.rails->size(); ++r) {
+        const auto& rail = (*source.rails)[r];
+        if (rail.native.size() < 28 || (rail.native.size() - 28) % 120 != 0) fail("Placed grind rail " + rail.name + " is not a native rail");
+        const std::uint64_t next_owner = 0x100000000ull + placed_owners_.size(); // HOST: TU3's header pointer
+        const std::uint64_t owner = placed_owners_.try_emplace({source.model, r}, next_owner).first->second;
+        const std::size_t segments = (rail.native.size() - 28) / 120;
+        const auto word = [&](std::size_t at) {
+            std::uint32_t w = 0;
+            for (std::size_t k = 0; k < 4; ++k) w |= std::uint32_t(rail.native[at + k]) << (8 * k);
+            return w;
+        };
+        for (std::size_t s = 0; s < segments; ++s) {
+            primitives_.push_back(Primitive{{}, {}, owner});
+            PrimitiveMetadata m;
+            // the header's u64 words as the static blob reads them (low / high stored little endian)
+            m.spline_guids = {(std::uint64_t(word(4)) << 32) | word(0), (std::uint64_t(word(12)) << 32) | word(8)};
+            m.segment_index = static_cast<std::uint32_t>(s);
+            metadata_.push_back(m);
+        }
+    }
+    p.count = primitives_.size() - p.first;
+    p.segment_bounds.resize(p.count);
+    p.source = std::move(source);
+    place(p);
+    out.push_back(std::move(p));
+}
+void StaticProvider::set_placed(std::vector<PlacedSplines> objects, std::vector<PlacedSplines> pieces, bool pieces_first) {
     primitives_.resize(static_count_);
     metadata_.resize(static_count_);
     objects_.clear();
     pieces_.clear();
-    const auto add = [&](std::vector<Placed>& out, PlacedSplines source, bool piece) {
-        if (!source.rails) return;
-        Placed p;
-        p.vertical_flag = piece;
-        p.first = primitives_.size();
-        for (std::size_t r = 0; r < source.rails->size(); ++r) {
-            const auto& rail = (*source.rails)[r];
-            if (rail.native.size() < 28 || (rail.native.size() - 28) % 120 != 0) fail("Placed grind rail " + rail.name + " is not a native rail");
-            const std::pair<std::uint64_t, std::size_t> key{source.model, r};
-            std::uint64_t owner = 0;
-            for (const auto& [k, v] : placed_owners_) if (k == key) { owner = v; break; }
-            if (!owner) { owner = 0x100000000ull + placed_owners_.size(); placed_owners_.push_back({key, owner}); } // HOST: TU3's header pointer
-            const std::size_t segments = (rail.native.size() - 28) / 120;
-            const auto word = [&](std::size_t at) {
-                std::uint32_t w = 0;
-                for (std::size_t k = 0; k < 4; ++k) w |= std::uint32_t(rail.native[at + k]) << (8 * k);
-                return w;
-            };
-            for (std::size_t s = 0; s < segments; ++s) {
-                primitives_.push_back(Primitive{{}, {}, owner});
-                PrimitiveMetadata m;
-                // the header's u64 words as the static blob reads them (low / high stored little endian)
-                m.spline_guids = {(std::uint64_t(word(4)) << 32) | word(0), (std::uint64_t(word(12)) << 32) | word(8)};
-                m.segment_index = static_cast<std::uint32_t>(s);
-                metadata_.push_back(m);
-            }
-        }
-        p.count = primitives_.size() - p.first;
-        p.segment_bounds.resize(p.count);
-        p.source = std::move(source);
-        place(p);
-        out.push_back(std::move(p));
-    };
-    for (auto& o : objects) add(objects_, std::move(o), false);
-    for (auto& p : pieces) add(pieces_, std::move(p), true);
+    if (!pieces_first) for (auto& o : objects) add_placed(objects_, std::move(o), false);
+    for (auto& p : pieces) add_placed(pieces_, std::move(p), true);
+    if (pieces_first) set_objects(std::move(objects));
+}
+void StaticProvider::set_objects(std::vector<PlacedSplines> objects) {
+    const std::size_t kept = pieces_.empty() ? static_count_ : pieces_.back().first + pieces_.back().count;
+    primitives_.resize(kept);
+    metadata_.resize(kept);
+    objects_.clear();
+    for (auto& o : objects) add_placed(objects_, std::move(o), false);
 }
 
 void StaticProvider::move_object(std::size_t object, const std::array<std::array<float, 4>, 4>& rows) {

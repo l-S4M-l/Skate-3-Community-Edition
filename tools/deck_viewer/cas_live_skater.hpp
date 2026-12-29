@@ -14,6 +14,7 @@
 #include "skate3/assets/custom_cosmetics.hpp"
 #include "skate3/assets/full_character.hpp"
 #include "skate3/assets/foreign_cosmetics.hpp"
+#include "skate3/assets/foreign_pros.hpp"
 #include "skate3/assets/griptape.hpp"
 #include "skate3/assets/item_texture.hpp"
 #include "skate3/assets/ropa.hpp"
@@ -648,6 +649,7 @@ private:
         // Skater's preview never finished). Skate 3's own hair keeps the check (every retail cut has the stream).
         // (a marquee item may be one mesh of its file, or one piece of a Skate 1 outfit: assets::read_model_geometry)
         auto g = std::make_shared<assets::CasPartGeometry>(assets::read_model_geometry(bytes, model->second, p.slot, source == assets::CosmeticSource::skate3));
+        if (!g->hair_blend.empty()) g->hair_tints = assets::skate1_hair_tints(bytes); // ==== marquee items ==== a Skate 1 pro's own cut
         const bool skate1_body = p.body == assets::CosmeticSource::skate1;
         // ==== body base ==== (HOST) a Skate 1 part is bound with Skate 3's joints (its own inverse binds orient the arm and forearm twist
         // joints up to 180 degrees apart, the spine and neck 0.1 - 0.2: foreign_cosmetics_tests "INFO BIND"). Each part keeps its bind-pose
@@ -1539,53 +1541,12 @@ private:
         // ==== foreign cosmetics ==== (HOST, as skate2_skater.hpp does for a Skate 2 player's parts) a map Skate 3's effect for this
         // variant samples and the other game's material does not have (Skate 2's cloth has no specular map): a flat 1 x 1 stand-in (a dim
         // specular, a flat normal, an opaque alpha) keeps the part on its native bank, lit and shadowed like the rest
-        // Skate 1's maps put in Skate 3's terms (foreign_cosmetics.hpp; Skate 1's own shaders: "skate 1 codebase\Skate 1 Shaders\Source\
-        // xbox2", charactercloth.psh / hairnormalspec.psh): its RGB normal map repacked as Skate 3's .ag; its cloth gloss, the specular map's
-        // red (two Blinn lobes there), made the diffuse alpha Skate 3's cloth reads as gloss (Skate 1's diffuse alpha is 255: read as gloss it
-        // made every Skate 1 part shiny). The specular map stays for the variants that sample one (skin: its red, as Skate 3's skin).
-        if (assets::foreign_model_source(p.asset) == assets::CosmeticSource::skate1) {
+        if (assets::foreign_model_source(p.asset) == assets::CosmeticSource::skate1) // (its maps in Skate 3's terms: foreign_cosmetics.hpp)
+            assets::skate1_maps_to_skate3(in.textures, p.slot == "Hair" ? assets::Skate1Maps::hair : assets::Skate1Maps::cloth, marquee);
+        // ==== marquee items ==== a Skate 1 pro's own cut: its fringe without shine, in his colours (the one picked for it: greyed, tinted later)
+        if (marquee && p.slot == "Hair" && !g.hair_blend.empty())
             for (auto& [channel, t] : in.textures)
-                if (channel == "normal") assets::skate1_normal_to_skate3(t);
-            const auto spec = std::find_if(in.textures.begin(), in.textures.end(), [](const auto& t) { return t.first == "specular"; });
-            const std::optional<assets::SkateTexture> gloss = spec != in.textures.end() ? std::optional<assets::SkateTexture>(spec->second) : std::nullopt;
-            if (p.slot == "Hair") {
-                // Skate 1's hair is a coloured diffuse whose alpha is the cut-out ("transparency" names that same map). Skate 3's hair is a grey
-                // diffuse (the Hair screen's colour tints it; its alpha a dim shine, 0..111) and an "alpha" map whose RGB is the cut-out: made so
-                std::erase_if(in.textures, [](const auto& t) { return t.first == "transparency" || t.first == "alpha"; });
-                const auto d = std::find_if(in.textures.begin(), in.textures.end(), [](const auto& t) { return t.first == "diffuse"; });
-                if (d != in.textures.end()) {
-                    auto& diffuse = d->second;
-                    assets::SkateTexture mask;
-                    mask.name = diffuse.name + "_cutout";
-                    mask.width = diffuse.width;
-                    mask.height = diffuse.height;
-                    mask.rgba.resize(diffuse.rgba.size());
-                    std::vector<std::uint8_t> cut_out(diffuse.rgba.size() / 4);
-                    for (std::size_t i = 0; i + 3 < diffuse.rgba.size(); i += 4) {
-                        const auto a = diffuse.rgba[i + 3];
-                        cut_out[i / 4] = a;
-                        // Skate 1 blends its hair (hairnormalspec.psh: out alpha = the diffuse alpha); Skate 3 cuts its alpha map at a threshold: the
-                        // soft edges are strengthened (x 2.5) so a fringe stays hair
-                        const auto cut = static_cast<std::uint8_t>(std::min(255u, a * 5u / 2u));
-                        mask.rgba[i] = mask.rgba[i + 1] = mask.rgba[i + 2] = cut;
-                        mask.rgba[i + 3] = 255;
-                        const auto grey = static_cast<std::uint8_t>((diffuse.rgba[i] * 77u + diffuse.rgba[i + 1] * 150u + diffuse.rgba[i + 2] * 29u) >> 8);
-                        if (!marquee) diffuse.rgba[i] = diffuse.rgba[i + 1] = diffuse.rgba[i + 2] = grey; // (a marquee cut keeps its own colour)
-                        diffuse.rgba[i + 3] = static_cast<std::uint8_t>(a * 111u / 255u);
-                    }
-                    // the hair's shine: Skate 1's specular mask (its anisotropic lobes' weight) where there is hair, not a flat one
-                    if (gloss) {
-                        assets::skate1_gloss_to_diffuse_alpha(diffuse, *gloss);
-                        for (std::size_t i = 0; i + 3 < diffuse.rgba.size(); i += 4)
-                            diffuse.rgba[i + 3] = static_cast<std::uint8_t>(diffuse.rgba[i + 3] * cut_out[i / 4] / 255u);
-                    }
-                    in.textures.emplace_back("alpha", std::move(mask));
-                }
-            } else {
-                for (auto& [channel, t] : in.textures)
-                    if (channel == "diffuse") assets::skate1_cloth_gloss(t, gloss ? &*gloss : nullptr);
-            }
-        }
+                if (channel == "diffuse") assets::paint_skate1_hair(t, g, greyed ? assets::CasPartGeometry{}.hair_tints : g.hair_tints);
         // ==== marquee items ==== a marquee deck's atlas (deck, trucks and wheels of one mesh) laid out as Skate 3's deck map for the board
         // the skater rides (Skate 3's deck mesh; assets::marquee_deck_texture), its normal map Skate 3's deck's (the atlas's is laid out for
         // the marquee mesh). The board's own trucks and wheels stay the ones picked.
@@ -1607,17 +1568,7 @@ private:
                         t = std::move(normal);
                     }
                 }
-        if (assets::foreign_model_source(p.asset) != assets::CosmeticSource::skate3)
-            for (const auto& channel : assets::cas_part_missing_channels(in, *banks_)) {
-                assets::SkateTexture flat;
-                flat.name = "Retail_" + p.slot + "_" + channel;
-                flat.width = flat.height = 1;
-                if (channel == "normal") flat.rgba = {128, 128, 255, 128};
-                else if (channel == "alpha") flat.rgba = {255, 255, 255, 255};
-                else if (channel == "decal") flat.rgba = {0, 0, 0, 0}; // ==== body base ==== a Skate 1 head's face is all in its diffuse: no decal over it
-                else flat.rgba = {38, 38, 38, 255};
-                in.textures.emplace_back(channel, std::move(flat));
-            }
+        if (assets::foreign_model_source(p.asset) != assets::CosmeticSource::skate3) assets::fill_missing_maps(in, *banks_);
         std::shared_ptr<const assets::CasPartMaterial> built;
         try {
             built = std::make_shared<const assets::CasPartMaterial>(assets::build_cas_part_material(in, *banks_));

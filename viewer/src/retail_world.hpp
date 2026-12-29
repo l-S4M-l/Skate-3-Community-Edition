@@ -15,8 +15,10 @@ struct RetailWorldLighting {std::array<float,4> direction{},response{};float vie
   // g_fAnimationTime.y: db.big rendering / tree field 0xA5EBB314832D0BBB (WorldPresentation +0x1D4, 0x82791628; research/TREE_ANIMATION.md).
   float animation_time_y=0.f;};
 // `native_sky`: the world sky read from the game data (assets::load_world_sky); else private/retail-sky/<map>.s3skater when present.
+// `city_piece_light`: ==== city layer ==== HOST, the light of this world's lightmaps over Skate 3's, for the skate.Park pieces in a world without
+// a park's lightmap (Skate 1's and 2's are brighter: map.frag host_foreign_baked_scale).
 RetailWorldLighting load_retail_world_materials(assets::SkateMap&,const std::filesystem::path&,std::string_view,const assets::WorldSky* native_sky=nullptr,
-                                                const std::filesystem::path& water_tables={});
+                                                const std::filesystem::path& water_tables={},float city_piece_light=1.f);
 // ==== skate 2 world ==== Skate 2's terrain materials (effects baseterrain / decalterrain, Rust terrain_material.wgsl): their second
 // layer, macro overlay and blend parameters (Skate 2's skater.vlt material_baseterrain m_params) into the material bank, so map.frag's
 // Skate 2 path blends the layers by slope (research/SKATE2_WORLD.md "Terrain"). `skate2_data`: <Skate 2 data>/data. Returns how many

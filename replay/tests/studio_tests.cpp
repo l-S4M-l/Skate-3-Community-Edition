@@ -426,13 +426,14 @@ void graphics() {
     // once it is saved again; an edit that has them keeps every one
     CHECK(!back.graphics.settings.more && json::write(project_json(p)).find("\"more\"") == std::string::npos);
     {
-        OverhaulExtras x{true, .6f, .5f, .4f, 1.5f, 20.f, .3f, 3, .4f, 1.8f, true, 1, 25.f, .9f, 8.f, true, false, false, 1, false, false, false, false, false, false};
+        OverhaulExtras x{true, .6f, .5f, .4f, 1.5f, 20.f, .3f, 3, .4f, 1.8f, true, false, true, false, true, false, 2, true, 1, 25.f, .9f, 8.f, true, false, false, 1, false, false, false, false, false, false, 1.4f};
         auto newer = p;
         newer.graphics.settings.more = x;
         CHECK(project_from_json(json::parse(json::write(project_json(newer)))).graphics == newer.graphics);
         newer.graphics.settings.more = OverhaulExtras{};
         CHECK(project_from_json(json::parse(json::write(project_json(newer)))).graphics == newer.graphics);
-        const auto odd = graphics_from_json(json::parse(R"({"overhaul": "on", "settings": {"more": {"god_rays": 9, "fog_tint": 40, "lamp_hue": 3, "dof_distance": -4, "water_reflection_detail": 8}}})"));
+        const auto odd = graphics_from_json(json::parse(R"({"overhaul": "on", "settings": {"more": {"god_rays": 9, "fog_tint": 40, "lamp_hue": 3, "dof_distance": -4, "water_reflection_detail": 8, "picture_bloom": 7}}})"));
+        CHECK(odd.settings.more && close(odd.settings.more->picture_bloom, 2.f) && OverhaulExtras{}.picture_bloom == 0.f); // ==== picture bloom ====
         CHECK(odd.settings.more && close(odd.settings.more->god_rays, 2.f) && odd.settings.more->fog_tint == 7 && odd.settings.more->lamp_hue < 1.f);
         CHECK(odd.settings.more && close(odd.settings.more->dof_distance, 1.f) && odd.settings.more->water_reflection_detail == 3 && odd.settings.more->sun_rays == 0.f);
     }

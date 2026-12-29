@@ -51,6 +51,7 @@ add_library(skate3_assets STATIC
   src/full_character.cpp
   src/asset_export.cpp
   src/foreign_cosmetics.cpp
+  src/foreign_pros.cpp
   src/face_hair.cpp
   src/griptape.cpp
   src/item_texture.cpp
@@ -402,6 +403,13 @@ if(MSVC)
   target_compile_options(skate3_foreign_cosmetics_tests PRIVATE /W4 /WX /permissive-)
 endif()
 add_test(NAME foreign_cosmetics COMMAND skate3_foreign_cosmetics_tests "${_cas_game_data}")
+# ==== Skate 1 / 2 pros ==== (foreign_pros.hpp) the list, and nothing without the other games' files; with SKATE2_DATA / SKATE1_DATA each is in his game
+add_executable(skate3_foreign_pros_tests tests/foreign_pros_tests.cpp)
+target_link_libraries(skate3_foreign_pros_tests PRIVATE skate3_assets)
+if(MSVC)
+  target_compile_options(skate3_foreign_pros_tests PRIVATE /W4 /WX /permissive-)
+endif()
+add_test(NAME foreign_pros COMMAND skate3_foreign_pros_tests)
 
 # ==== Custom Font ==== font files drawn into atlases (font_raster.hpp): Windows' own Arial as .ttf and wrapped as a .woff, a .ttc,
 # a file that is not a font, the extensions taken

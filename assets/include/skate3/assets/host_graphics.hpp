@@ -44,11 +44,13 @@ struct HostGraphics {
     bool baked_reflections = false;
     int fog = 0;                   // 0 off, 1 light, 2 medium, 3 heavy
     float light_bloom = 0.f;       // halos around lit lights: 0 off, 1 default, up to 2
+    float picture_bloom = 0.f;     // ==== picture bloom ==== everything bright in the picture glows: 0 off, 1 default, up to 2 (HostLighting::picture_bloom)
     // Fog's look and depth of field (render/host_sky.hpp HostLighting::FogLook / DepthOfField; the defaults = the fog as before, no DOF)
     render::HostLighting::FogLook fog_look;
     render::HostLighting::DepthOfField dof;
     float sun_rays = 0.f;          // light shafts from the sun: 0 off, 1 default, up to 2 (render/host_sky.hpp HostLighting::sun_rays)
     float god_rays = 0.f;          // shafts of sunlight in the air (trees, buildings): 0 off, 1 default, up to 2 (HostLighting::god_rays)
+    render::HostLighting::Rays rays; // ==== ray tracing ==== (research/RAY_TRACING.md): each off by default
     bool subsurface_skin = false;  // the skater's skin scatters light (render/host_sky.hpp HostLighting::skin_scatter)
     bool surface_detail = false;   // custom maps' normal, mask and height maps (render/host_sky.hpp HostLighting::surface_detail)
     bool ambient_occlusion = false; // the Skater XL maps' screen-space ambient occlusion (render/host_sky.hpp HostLighting::ambient_occlusion)

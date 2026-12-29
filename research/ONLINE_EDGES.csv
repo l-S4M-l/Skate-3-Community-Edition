@@ -1,0 +1,365 @@
+kind,map,place,edge_before,edge_file_now,points,nearest_start_m_inside,nearest_scoring_corner_m_inside
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot01,none,ol_fp_u1_ownspot01,6,112,107
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot02,none,ol_fp_u1_ownspot02,4,85,106
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot03,none,ol_fp_u1_ownspot03,9,79,55
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot08,none,ol_fp_u1_ownspot08,8,156,165
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot10,none,ol_fp_u1_ownspot10,7,130,126
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot11,none,ol_fp_u1_ownspot11,11,99,77
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot12,none,ol_fp_u1_ownspot12,6,25,42
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot13,none,ol_fp_u1_ownspot13,6,146,117
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot14,none,ol_fp_u1_ownspot14,9,86,84
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot15,none,ol_fp_u1_ownspot15,6,204,200
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot19,none,ol_fp_u1_ownspot19,4,50,82
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot_04,none,ol_fp_u1_ownspot_04,5,111,142
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot_05,none,ol_fp_u1_ownspot_05,4,63,76
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot_06,none,ol_fp_u1_ownspot_06,7,89,92
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot_07,none,ol_fp_u1_ownspot_07,9,106,61
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot_09,none,ol_fp_u1_ownspot09,11,102,139
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot_16,none,ol_fp_u1_ownspot_16,9,188,141
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot_17,none,ol_fp_u1_ownspot_17,7,186,140
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot_18,none,ol_fp_u1_ownspot_18,12,100,90
+Skate 1 game,sanvanelonaskate1,skate1_mp_fp_u1_ownspot_20,none,ol_fp_u1_ownspot_20,6,73,60
+Skate 1 game,sanvanelonaskate1,skate1_mp_he_a1_skate02,none,ol_he_a1_skate02,4,115,113
+Skate 1 game,sanvanelonaskate1,skate1_mp_skate_financial_library,none,skate_financial_library,9,132,130
+Skate 1 game,sanvanelonaskate1,skate1_mp_skate_financial_matrix,none,skate_financial_matrix,6,116,116
+Skate 1 game,sanvanelonaskate1,skate1_mp_skate_financial_parkade,none,skate_financial_parkade,4,150,151
+Skate 1 game,sanvanelonaskate1,skate1_mp_skate_financial_xgames,none,skate_financial_xgames,4,153,156
+Skate 1 game,sanvanelonaskate1,skate1_mp_skate_suburbs_communitycenter,none,skate_suburbs_communitycenter,4,180,194
+Skate 1 game,sanvanelonaskate1,skate1_mp_skate_suburbs_mansion,none,skate_suburbs_mansion,4,136,135
+Skate 1 game,sanvanelonaskate1,skate1_mp_skate_suburbs_school,none,skate_suburbs_school,4,71,67
+Skate 1 game,sanvanelonaskate1,skate1_mp_skate_urbanres_artgallery,none,skate_urbanres_artgallery,4,130,123
+Skate 1 game,sanvanelonaskate1,skate1_mp_spotbattle_financial_matrixrail,none,ol_spotbattle_financial_matrixrail,6,106,104
+Skate 1 game,sanvanelonaskate1,skate1_mp_spotbattle_financial_xgames,none,spotbattle_financial_xgames,4,65,21
+Skate 1 game,sanvanelonaskate1,skate1_mp_spotbattle_oldtown_warehouststeps,none,ol_spotbattle_oldtown_warehouststeps,6,100,75
+Skate 1 game,sanvanelonaskate1,skate1_mp_spotbattle_outskirts_megapark,none,spotbattle_outskirts_megapark,6,161,68
+Skate 1 game,sanvanelonaskate1,skate1_mp_spotbattle_suburbs_dumpsters,none,ol_spotbattle_suburbs_dumpsters,4,60,41
+Skate 1 game,sanvanelonaskate1,skate1_mp_spotbattle_urbanres_minimega,none,ol_spotbattle_urbanres_minimega,7,106,52
+Skate 2 free skate,dlc_community_center,freeskate_dlc_ccenter,none,none,,,
+Skate 2 free skate,dlc_maloofmoneycup,freeskate_dlc_maloof,none,none,,,
+Skate 2 free skate,dlc_parkade,freeskate_dlc_parkade,none,none,,,
+Skate 2 free skate,dlc_rob_fantasy_plaza,freeskate_dlc_dyrdek,none,none,,,
+Skate 2 free skate,dlc_school,freeskate_dlc_school,none,none,,,
+Skate 2 free skate,sanvanelona,freeskate_downtown_east,yes,freeskate_downtown_east,22,118,
+Skate 2 free skate,sanvanelona,freeskate_downtown_west,wrong (Skate 3 Downtown's),freeskate_downtown_west,18,117,
+Skate 2 free skate,sanvanelona,freeskate_lighthousepark,yes,freeskate_lighthousepark,18,123,
+Skate 2 free skate,sanvanelona,freeskate_lower_svm,yes,freeskate_lower_svm,22,57,
+Skate 2 free skate,sanvanelona,freeskate_megapark,yes,freeskate_megapark,8,90,
+Skate 2 free skate,sanvanelona,freeskate_oldspillway,yes,freeskate_oldspillway,8,70,
+Skate 2 free skate,sanvanelona,freeskate_oldtown,yes,freeskate_oldtown,19,102,
+Skate 2 free skate,sanvanelona,freeskate_projects,yes,freeskate_projects,16,66,
+Skate 2 free skate,sanvanelona,freeskate_projects_skatepark,yes,freeskate_projects_skatepark,22,77,
+Skate 2 free skate,sanvanelona,freeskate_slappys,yes,freeskate_slappys,4,75,
+Skate 2 free skate,sanvanelona,freeskate_soho,yes,freeskate_soho,12,131,
+Skate 2 free skate,sanvanelona,freeskate_soho_west,yes,freeskate_soho_west,12,117,
+Skate 2 free skate,sanvanelona,freeskate_stadium,yes,freeskate_stadium,7,142,
+Skate 2 free skate,sanvanelona,freeskate_upper_svm,yes,freeskate_upper_svm,11,100,
+Skate 2 free skate,sanvanelona,freeskate_urbanres,yes,freeskate_urbanres,14,125,
+Skate 2 free skate,sanvanelona,freeskate_urbanres_upper,yes,freeskate_urbanres_upper,26,65,
+Skate 2 free skate,sanvanelona,freeskate_waterfront,yes,freeskate_waterfront,15,138,
+Skate 2 game,dlc_community_center,f_1x_41_ots_comm_pool_ol,none,none,,,
+Skate 2 game,dlc_community_center,f_1x_42_ots_comm_subway_ol,none,none,,,
+Skate 2 game,dlc_community_center,f_1x_43_ots_comm_planter_ol,none,none,,,
+Skate 2 game,dlc_community_center,f_1x_44_ots_comm_redrails_ol,none,none,,,
+Skate 2 game,dlc_community_center,f_1x_45_ots_comm_sideset_ol,none,none,,,
+Skate 2 game,dlc_community_center,ol_1x_41_hom_ccenter_dlc,none,none,,,
+Skate 2 game,dlc_parkade,f_1x_01_ots_parkaderoof_dlc_ol,none,none,,,
+Skate 2 game,dlc_parkade,f_1x_02_ots_highhubba_dlc_ol,none,none,,,
+Skate 2 game,dlc_parkade,f_1x_03_ots_triplestair_dlc_ol,none,none,,,
+Skate 2 game,dlc_parkade,f_1x_04_ots_funkyledge_dlc_ol,none,none,,,
+Skate 2 game,dlc_parkade,f_1x_05_ots_embcorner_dlc_ol,none,none,,,
+Skate 2 game,dlc_parkade,ol_1x_01_hom_parkade_dlc,none,none,,,
+Skate 2 game,dlc_rob_fantasy_plaza,f_2x_01_ots_rdfp_curve_ol,none,none,,,
+Skate 2 game,dlc_rob_fantasy_plaza,f_2x_02_ots_rdfp_doublestep_ol,none,none,,,
+Skate 2 game,dlc_rob_fantasy_plaza,f_2x_03_ots_rdfp_roofrails_ol,none,none,,,
+Skate 2 game,dlc_rob_fantasy_plaza,f_2x_04_ots_rdfp_updown_ol,none,none,,,
+Skate 2 game,dlc_rob_fantasy_plaza,f_2x_05_ots_rdfp_funblock_ol,none,none,,,
+Skate 2 game,dlc_rob_fantasy_plaza,ol_2x_01_hom_dyrdek_dlc,none,none,,,
+Skate 2 game,dlc_school,f_1x_21_ots_sch_front_dlc_ol,none,none,,,
+Skate 2 game,dlc_school,f_1x_22_ots_sch_fence_dlc_ol,none,none,,,
+Skate 2 game,dlc_school,f_1x_23_ots_sch_lotledge_dlc_ol,none,none,,,
+Skate 2 game,dlc_school,f_1x_24_ots_sch_halfpipe_dlc_ol,none,none,,,
+Skate 2 game,dlc_school,f_1x_25_ots_sch_bank_dlc_ol,none,none,,,
+Skate 2 game,dlc_school,ol_1x_21_hom_school_dlc,none,none,,,
+Skate 2 game,dlc_school,t_1x_02_skate_school_dlc,none,none,,,
+Skate 2 game,sanvanelona,f_1a_01_ots_pj01_books,yes,f_1a_01_ots_pj01_books,4,91,62
+Skate 2 game,sanvanelona,f_1a_02_ots_wf01_artstructure_ol,yes,f_1a_02_ots_wf01_artstructure_ol,4,96,92
+Skate 2 game,sanvanelona,f_1a_03_ots_ur07_wall_ol,yes,f_1a_03_ots_ur07_wall_ol,4,32,71
+Skate 2 game,sanvanelona,f_1a_04_ots_pj01_hubbas_ol,yes,f_1a_04_ots_pj01_hubbas_ol,4,145,113
+Skate 2 game,sanvanelona,f_1a_05_ots_pj05_alphabet_ol,yes,f_1a_05_ots_pj05_alphabet_ol,5,88,80
+Skate 2 game,sanvanelona,f_1a_06_ots_ot08_cathedral_ol,yes,f_1a_06_ots_ot08_cathedral_ol,4,34,-3
+Skate 2 game,sanvanelona,f_1a_07_ots_wf02_lilypads_ol,yes,f_1a_07_ots_wf02_lilypads_ol,4,47,8
+Skate 2 game,sanvanelona,f_1a_08_ots_ot12_outskirts_ol,yes,f_1a_08_ots_ot12_outskirts_ol,8,45,29
+Skate 2 game,sanvanelona,f_1a_09_ots_ur06_curves_ol,yes,f_1a_09_ots_ur06_curves_ol,4,60,62
+Skate 2 game,sanvanelona,f_1a_10_ots_dt22_statue_ol,yes,f_1a_10_ots_dt22_statue_ol,4,100,47
+Skate 2 game,sanvanelona,f_1a_11_ots_dt17_fountain_ol,yes,f_1a_11_ots_dt17_fountain_ol,8,63,47
+Skate 2 game,sanvanelona,f_1a_13_ots_pj06_sewer_ol,yes,f_1a_13_ots_pj06_sewer_ol,8,36,14
+Skate 2 game,sanvanelona,f_1a_14_ots_sh05_claustrophobia_ol,yes,f_1a_14_ots_sh05_claustrophobia_ol,8,81,73
+Skate 2 game,sanvanelona,f_1a_15_ots_sh01_busstop,yes,f_1a_15_ots_sh01_busstop,4,55,48
+Skate 2 game,sanvanelona,f_1a_16_ots_ur09_minimega_ol,yes,f_1a_16_ots_ur09_minimega_ol,4,23,8
+Skate 2 game,sanvanelona,f_1a_17_ots_wf2_waterstatue_ol,yes,f_1a_17_ots_wf2_waterstatue_ol,4,76,46
+Skate 2 game,sanvanelona,f_1a_18_ots_svm14_spillway_ol,yes,f_1a_18_ots_svm14_spillway_ol,4,27,-24
+Skate 2 game,sanvanelona,f_1a_19_ots_sh03_wingedbench_ol,yes,f_1a_19_ots_sh03_wingedbench_ol,4,44,60
+Skate 2 game,sanvanelona,f_1a_20_ots_svm09_campground_ol,yes,f_1a_20_ots_svm09_campground_ol,8,111,64
+Skate 2 game,sanvanelona,f_1a_21_ots_wf1_boatpool_ol,yes,f_1a_21_ots_wf1_boatpool_ol,4,26,17
+Skate 2 game,sanvanelona,f_1a_24_ots_svm13_rockgap_ol,yes,f_1a_24_ots_svm13_rockgap_ol,4,38,33
+Skate 2 game,sanvanelona,f_1a_25_ots_ot13_tech_ol,yes,f_1a_25_ots_ot13_tech_ol,4,64,27
+Skate 2 game,sanvanelona,f_1a_26_ots_svm05_megapark_ol,yes,f_1a_26_ots_svm05_megapark_ol,4,41,-149
+Skate 2 game,sanvanelona,f_1a_27_ots_wf04_stadium_ol,yes,f_1a_27_ots_wf04_stadium_ol,4,120,67
+Skate 2 game,sanvanelona,f_1a_28_ots_svm05_funpark_ol,yes,f_1a_28_ots_svm05_funpark_ol,4,138,-216
+Skate 2 game,sanvanelona,f_1a_29_ots_ot6_bythebridge_ol,yes,f_1a_29_ots_ot6_bythebridge_ol,7,42,46
+Skate 2 game,sanvanelona,f_1a_30_ots_svm09_snakebowl_ol,yes,f_1a_30_ots_svm09_snakebowl_ol,4,26,16
+Skate 2 game,sanvanelona,f_1a_31_ots_ur05_communal_ol,yes,f_1a_31_ots_ur05_communal_ol,4,20,17
+Skate 2 game,sanvanelona,f_1a_32_ots_ur06_permission_ol,yes,f_1a_32_ots_ur06_permission_ol,4,27,32
+Skate 2 game,sanvanelona,f_1a_33_ots_ur13_pinkmotel_ol,yes,f_1a_33_ots_ur13_pinkmotel_ol,4,83,64
+Skate 2 game,sanvanelona,f_1a_34_ots_ot10_plazafountain_ol,yes,f_1a_34_ots_ot10_plazafountain_ol,4,23,30
+Skate 2 game,sanvanelona,f_1a_35_ots_ur16_navarette_ol,yes,f_1a_35_ots_ur16_navarette_ol,6,30,21
+Skate 2 game,sanvanelona,f_1a_36_ots_wf08_stairset_ol,yes,f_1a_36_ots_wf08_stairset_ol,4,66,43
+Skate 2 game,sanvanelona,m_4a_01_skate_carroll_koston_ol,yes,m_4a_01_skate_carroll_koston_ol,5,23,30
+Skate 2 game,sanvanelona,ol_hom_01_pj05_fence,yes,ol_hom_01_pj05_fence,6,25,
+Skate 2 game,sanvanelona,ol_hom_02_wf03_spiresteps,yes,ol_hom_02_wf03_spiresteps,4,32,
+Skate 2 game,sanvanelona,ol_hom_03_pj_04_drop,yes,ol_hom_03_pj_04_drop,6,79,107
+Skate 2 game,sanvanelona,ol_hom_04_wf03_rockdrop,yes,ol_hom_04_wf03_rockdrop,4,40,
+Skate 2 game,sanvanelona,ol_hom_05_sh02_classicpark,yes,ol_hom_05_sh02_classicpark,4,46,
+Skate 2 game,sanvanelona,ol_hom_06_ot14_bailout,yes,ol_hom_06_ot14_bailout,6,52,
+Skate 2 game,sanvanelona,ol_hom_08_svm03_dam,yes,ol_hom_08_svm03_dam,7,45,
+Skate 2 game,sanvanelona,ol_hom_09_svm04_spillway,yes,ol_hom_09_svm04_spillway,5,24,
+Skate 2 game,sanvanelona,ol_hom_11_ot13_knoll,yes,ol_hom_11_ot13_knoll,5,36,
+Skate 2 game,sanvanelona,ol_hom_12_ur_09_minimega,yes,ol_hom_12_ur_09_minimega,4,9,
+Skate 2 game,sanvanelona,ol_hom_13_ur_07_walldrop,yes,ol_hom_13_ur_07_walldrop,4,60,81
+Skate 2 game,sanvanelona,ol_hom_14_ur_05_alley,yes,ol_hom_14_ur_05_alley,5,26,
+Skate 2 game,sanvanelona,ol_hom_15_wf_01_sail,yes,ol_hom_15_wf_01_sail,4,133,
+Skate 2 game,sanvanelona,ol_hom_16_wf_01_boat,yes,ol_hom_16_wf_01_boat,4,24,52
+Skate 2 game,sanvanelona,ol_hom_17_svm03_underbridge,yes,ol_hom_17_svm03_underbridge,6,12,
+Skate 2 game,sanvanelona,ol_hom_18_wf_bigevent,yes,ol_hom_18_wf_bigevent,4,118,
+Skate 2 game,sanvanelona,ol_hom_19_svm06_tunnel,yes,ol_hom_19_svm06_tunnel,6,21,
+Skate 2 game,sanvanelona,ol_hom_20_svm05_megacompound,yes,ol_hom_20_svm05_megacompound,4,25,
+Skate 2 game,sanvanelona,ol_hom_21_svm12_vistacruise,yes,ol_hom_21_svm12_vistacruise,5,27,
+Skate 2 game,sanvanelona,ol_hom_22_svm05_funpark,yes,ol_hom_22_svm05_funpark,4,12,
+Skate 2 game,sanvanelona,ol_skate_01_ot_plazastairs,yes,ol_skate_01_ot_plazastairs,5,25,38
+Skate 2 game,sanvanelona,ol_skate_02_ur_easycurvegap,yes,ol_skate_02_ur_easycurvegap,4,43,25
+Skate 2 game,sanvanelona,ol_skate_03_svm_fancymtgrind,yes,ol_skate_03_svm_fancymtgrind,4,30,42
+Skate 2 game,sanvanelona,ol_skate_04_dt_bigstreetdrop,yes,ol_skate_04_dt_bigstreetdrop,5,38,22
+Skate 2 game,sanvanelona,r_1_1_fabio_mem1_ol,yes,r_1_1_fabio_mem1_ol,5,179,
+Skate 2 game,sanvanelona,r_1_2_fabio_mem2_ol,yes,r_1_2_fabio_mem2_ol,15,12,
+Skate 2 game,sanvanelona,r_1_2_fabio_mem_2a_ol,yes,r_1_2_fabio_mem_2a_ol,12,33,
+Skate 2 game,sanvanelona,r_1_2_fabio_mem_2b_ol,yes,r_1_2_fabio_mem_2b_ol,11,25,
+Skate 2 game,sanvanelona,r_1_2_fabio_mem_2c_ol,yes,r_1_2_fabio_mem_2c_ol,11,34,
+Skate 2 game,sanvanelona,r_1_3_fabio_mem3_ol,yes,r_1_3_fabio_mem3_ol,11,19,
+Skate 2 game,sanvanelona,r_2_04_deathrace_sp_series_1_ol,yes,r_2_04_deathrace_sp_series_1_ol,4,42,
+Skate 2 game,sanvanelona,r_2_1_dr_ur_01_ol,yes,r_2_1_dr_ur_01_ol,23,76,
+Skate 2 game,sanvanelona,r_2_2_dr_ur_02_ol,yes,r_2_2_dr_ur_02_ol,10,80,
+Skate 2 game,sanvanelona,r_2_3_dr_ur_03_ol,yes,r_2_3_dr_ur_03_ol,26,51,
+Skate 2 game,sanvanelona,r_3_1_deathrace_kotm_1_ol,yes,r_3_1_deathrace_kotm_1_ol,17,32,
+Skate 2 game,sanvanelona,r_3_2_deathrace_kotm_2_ol,yes,r_3_2_deathrace_kotm_2_ol,17,94,
+Skate 2 game,sanvanelona,r_3_3_deathrace_kotm_3a_ol,yes,r_3_3_deathrace_kotm_3a_ol,4,165,
+Skate 2 game,sanvanelona,r_3_3_deathrace_kotm_3b_ol,yes,r_3_3_deathrace_kotm_3b_ol,16,25,
+Skate 2 game,sanvanelona,r_3_4_deathrace_kotm_4_ol,yes,r_3_4_deathrace_kotm_4_ol,20,64,
+Skate 2 game,sanvanelona,r_3_5_deathrace_kotm_5a_ol,yes,r_3_5_deathrace_kotm_5a_ol,8,45,
+Skate 2 game,sanvanelona,r_3_5_deathrace_kotm_5b_ol,yes,r_3_5_deathrace_kotm_5b_ol,15,52,
+Skate 2 game,sanvanelona,r_3_5_deathrace_kotm_5c_ol,yes,r_3_5_deathrace_kotm_5c_ol,15,36,
+Skate 2 game,sanvanelona,t_1b_01_skate_alphabet,yes,t_1b_01_skate_alphabet,4,124,94
+Skate 2 game,sanvanelona,t_2b_01_skate_waterfront,yes,t_2b_01_skate_waterfront,4,121,123
+Skate 2 game,sanvanelona,t_3b_01_skate_library,yes,t_3b_01_skate_library,5,74,69
+Skate 2 game,sanvanelona,t_4b_01_skate_classic,yes,t_4b_01_skate_classic,5,58,90
+Skate 2 game,sanvanelona,t_5b_01_skate_snakes,yes,t_5b_01_skate_snakes,6,28,42
+Skate 3 game,agpark,1up_artg_01,yes,1up_artg_01,4,11,
+Skate 3 game,agpark,dom_artg_01,yes,dom_artg_01,6,98,
+Skate 3 game,agpark,ots_artg_01_ol,yes,ots_artg_01_ol,4,89,79
+Skate 3 game,agpark,ots_artg_02_ol,yes,ots_artg_02_ol,4,96,90
+Skate 3 game,agpark,ots_artg_03_ol,yes,ots_artg_03_ol,4,75,-18
+Skate 3 game,agpark,ots_artg_04_ol,yes,ots_artg_04_ol,4,96,-85
+Skate 3 game,agpark,skate_artg_01,yes,skate_artg_01,4,29,34
+Skate 3 game,blackboxpark,1up_bbpk_01,none,1up_bbx_01,4,56,
+Skate 3 game,dlc_dw_megacompund,1up_dwmc_01,yes,1up_dwmc_01,11,30,
+Skate 3 game,dlc_dw_megacompund,dom_dwmc_01,yes,dom_dwmc_01,4,47,
+Skate 3 game,dlc_dw_megacompund,ots_dwmc_01_ol,yes,ots_dwmc_01_ol,5,25,14
+Skate 3 game,dlc_dw_megacompund,ots_dwmc_02_ol,yes,ots_dwmc_02_ol,4,38,25
+Skate 3 game,dlc_dw_megacompund,vert_dwmc_01,yes,vert_dwmc_01,6,30,
+Skate 3 game,downtown,1up_dwtn_02,yes,1up_dwtn_02,4,38,
+Skate 3 game,downtown,1up_dwtn_03,yes,1up_dwtn_03,6,34,
+Skate 3 game,downtown,1up_dwtn_04,yes,1up_dwtn_04,4,32,
+Skate 3 game,downtown,dom_dwtn_01,yes,dom_dwtn_01,7,54,
+Skate 3 game,downtown,dom_dwtn_02,yes,dom_dwtn_02,4,32,
+Skate 3 game,downtown,dom_dwtn_03,yes,dom_dwtn_03,4,70,
+Skate 3 game,downtown,dom_dwtn_04,yes,dom_dwtn_04,4,43,
+Skate 3 game,downtown,dom_dwtn_05,yes,dom_dwtn_05,4,77,
+Skate 3 game,downtown,hom_dwtn_01,yes,hom_dwtn_01,6,126,
+Skate 3 game,downtown,hom_dwtn_02,yes,hom_dwtn_02,4,91,
+Skate 3 game,downtown,hom_dwtn_03,yes,hom_dwtn_03,7,59,
+Skate 3 game,downtown,hom_dwtn_04,yes,hom_dwtn_04,5,103,
+Skate 3 game,downtown,hom_dwtn_05,yes,hom_dwtn_05,4,64,
+Skate 3 game,downtown,ots_dwtn_01_ol,yes,ots_dwtn_01_ol,4,-306,57
+Skate 3 game,downtown,ots_dwtn_02_ol,yes,ots_dwtn_02_ol,4,29,28
+Skate 3 game,downtown,ots_dwtn_03_ol,yes,ots_dwtn_03_ol,4,57,60
+Skate 3 game,downtown,ots_dwtn_04_ol,yes,ots_dwtn_04_ol,4,36,38
+Skate 3 game,downtown,ots_dwtn_05_ol,yes,ots_dwtn_05_ol,6,30,12
+Skate 3 game,downtown,ots_dwtn_06_ol,yes,ots_dwtn_06_ol,6,76,61
+Skate 3 game,downtown,ots_dwtn_10_ol,yes,ots_dwtn_10_ol,4,65,51
+Skate 3 game,downtown,ots_dwtn_11_ol,yes,ots_dwtn_11_ol,4,45,37
+Skate 3 game,downtown,ots_dwtn_12_ol,yes,ots_dwtn_12_ol,12,47,-168
+Skate 3 game,downtown,ots_dwtn_13_ol,yes,ots_dwtn_13_ol,4,49,43
+Skate 3 game,downtown,ots_dwtn_14_ol,yes,ots_dwtn_14_ol,4,36,21
+Skate 3 game,downtown,race_dwtn_01_ol,yes,race_dwtn_01_ol,15,53,
+Skate 3 game,downtown,race_dwtn_02,yes,race_dwtn_02,8,30,
+Skate 3 game,downtown,race_dwtn_03_ol,yes,race_dwtn_03_ol,25,24,
+Skate 3 game,downtown,skate_dwtn_02,yes,skate_dwtn_02,4,89,84
+Skate 3 game,downtown,skate_dwtn_03,yes,skate_dwtn_03,4,68,73
+Skate 3 game,downtown,skate_dwtn_04,yes,skate_dwtn_04,7,52,55
+Skate 3 game,downtown,street_dwtn_01,yes,street_dwtn_01,10,126,
+Skate 3 game,downtown,street_dwtn_02,yes,street_dwtn_02,5,64,
+Skate 3 game,downtown,street_dwtn_03,yes,street_dwtn_03,6,77,
+Skate 3 game,downtown,vert_dwtn_01,yes,vert_dwtn_01,4,73,
+Skate 3 game,downtown,vert_dwtn_02,yes,vert_dwtn_02,4,81,
+Skate 3 game,downtown,vert_dwtn_03,yes,vert_dwtn_03,4,82,
+Skate 3 game,industrial,1up_indu_01,yes,1up_indu_01,4,35,
+Skate 3 game,industrial,1up_indu_02,yes,1up_indu_02,10,21,
+Skate 3 game,industrial,1up_indu_03,yes,1up_indu_03,11,21,
+Skate 3 game,industrial,1up_indu_04,yes,1up_indu_04,26,30,
+Skate 3 game,industrial,dom_indu_01,yes,dom_indu_01,8,58,
+Skate 3 game,industrial,dom_indu_02,yes,dom_indu_02,5,92,
+Skate 3 game,industrial,dom_indu_03,yes,dom_indu_03,8,79,
+Skate 3 game,industrial,dom_indu_04,yes,dom_indu_04,11,61,
+Skate 3 game,industrial,hom_indu_01_ol,yes,hom_indu_01_ol,4,23,
+Skate 3 game,industrial,hom_indu_02_ol,yes,hom_indu_02_ol,5,47,
+Skate 3 game,industrial,hom_indu_03_ol,yes,hom_indu_03_ol,5,90,
+Skate 3 game,industrial,hom_indu_04_ol,yes,hom_indu_04_ol,10,73,
+Skate 3 game,industrial,hom_indu_05_ol,yes,hom_indu_05_ol,10,100,
+Skate 3 game,industrial,ots_indu_01_ol,yes,ots_indu_01_ol,4,123,113
+Skate 3 game,industrial,ots_indu_02_ol,yes,ots_indu_02_ol,18,37,5
+Skate 3 game,industrial,ots_indu_02_ol~manual,none,ots_indu_02_ol,18,37,5
+Skate 3 game,industrial,ots_indu_03_ol,yes,ots_indu_03_ol,9,47,51
+Skate 3 game,industrial,ots_indu_04_ol,yes,ots_indu_04_ol,6,93,69
+Skate 3 game,industrial,ots_indu_05_ol,yes,ots_indu_05_ol,10,64,62
+Skate 3 game,industrial,ots_indu_06_ol,yes,ots_indu_06_ol,10,26,-18
+Skate 3 game,industrial,ots_indu_07_ol,yes,ots_indu_07_ol,12,88,13
+Skate 3 game,industrial,ots_indu_08_ol,yes,ots_indu_08_ol,6,75,9
+Skate 3 game,industrial,ots_indu_09_ol,yes,ots_indu_09_ol,9,85,-71
+Skate 3 game,industrial,ots_indu_10_ol,yes,ots_indu_10_ol,10,78,-28
+Skate 3 game,industrial,ots_indu_11_ol,yes,ots_indu_11_ol,17,29,-107
+Skate 3 game,industrial,race_indu_01,yes,race_indu_01,11,7,
+Skate 3 game,industrial,race_indu_02,yes,race_indu_02,8,14,
+Skate 3 game,industrial,race_indu_03,yes,race_indu_03,19,41,
+Skate 3 game,industrial,skate_indu_01,yes,skate_indu_01,4,59,64
+Skate 3 game,industrial,skate_indu_02,yes,skate_indu_02,4,40,44
+Skate 3 game,industrial,skate_indu_03,yes,skate_indu_03,5,73,68
+Skate 3 game,industrial,street_indu_01,yes,street_indu_01,6,63,
+Skate 3 game,industrial,street_indu_02,yes,street_indu_02,11,67,
+Skate 3 game,industrial,street_indu_03,yes,street_indu_03,4,70,
+Skate 3 game,industrial,vert_indu_01,yes,vert_indu_01,6,42,
+Skate 3 game,industrial,vert_indu_02,yes,vert_indu_02,4,45,
+Skate 3 game,industrial,vert_indu_03,yes,vert_indu_03,11,49,
+Skate 3 game,maloofmoneycup,street_mmcp_01,yes,street_mmcp_01,4,76,
+Skate 3 game,maloofmoneycup,vert_mmcp_01,yes,vert_mmcp_01,4,53,
+Skate 3 game,maloofmoneycupdlc,1up_mmcn_01,yes,1up_mmcn_01,4,61,
+Skate 3 game,maloofmoneycupdlc,dom_mmcn_01,yes,dom_mmcn_01,4,45,
+Skate 3 game,maloofmoneycupdlc,ots_mmcn_01_ol,yes,ots_mmcn_01_ol,4,36,23
+Skate 3 game,maloofmoneycupdlc,ots_mmcn_02_ol,yes,ots_mmcn_02_ol,4,41,26
+Skate 3 game,maloofmoneycupdlc,street_mmcn_01,yes,street_mmcn_01,4,47,
+Skate 3 game,megapark,vert_skp5_01,none,none,,,
+Skate 3 game,sanitariumdlc,1up_dark_01,yes,1up_dark_01,7,41,
+Skate 3 game,sanitariumdlc,dom_dark_01,yes,dom_dark_01,4,69,
+Skate 3 game,sanitariumdlc,ots_dark_01_ol,yes,ots_dark_01_ol,4,29,33
+Skate 3 game,sanitariumdlc,ots_dark_02_ol,yes,ots_dark_02_ol,4,67,28
+Skate 3 game,university,1up_univ_02,yes,1up_univ_02,10,72,
+Skate 3 game,university,1up_univ_03,yes,1up_univ_03,8,35,
+Skate 3 game,university,1up_univ_04,yes,1up_univ_04,6,56,
+Skate 3 game,university,dom_univ_01,yes,dom_univ_01,4,44,
+Skate 3 game,university,dom_univ_02,yes,dom_univ_02,4,60,
+Skate 3 game,university,dom_univ_03,yes,dom_univ_03,4,83,
+Skate 3 game,university,dom_univ_04,yes,dom_univ_04,4,83,
+Skate 3 game,university,domination_test_01,none,none,,,
+Skate 3 game,university,hom_univ_00,yes,hom_univ_00,6,107,
+Skate 3 game,university,hom_univ_01,yes,hom_univ_01,4,110,
+Skate 3 game,university,hom_univ_02,yes,hom_univ_02,4,112,
+Skate 3 game,university,hom_univ_03,yes,hom_univ_03,10,68,
+Skate 3 game,university,hom_univ_04,yes,hom_univ_04,10,101,
+Skate 3 game,university,hom_univ_05,yes,hom_univ_05,4,78,
+Skate 3 game,university,ots_univ_01_ol,yes,ots_univ_01_ol,8,43,51
+Skate 3 game,university,ots_univ_02_ol,yes,ots_univ_02_ol,4,111,46
+Skate 3 game,university,ots_univ_03_ol,yes,ots_univ_03_ol,5,54,40
+Skate 3 game,university,ots_univ_04_ol,yes,ots_univ_04_ol,8,49,36
+Skate 3 game,university,ots_univ_05_ol,yes,ots_univ_05_ol,6,73,64
+Skate 3 game,university,ots_univ_10_ol,yes,ots_univ_10_ol,4,57,-9
+Skate 3 game,university,ots_univ_11_ol,yes,ots_univ_11_ol,4,37,16
+Skate 3 game,university,ots_univ_12_ol,yes,ots_univ_12_ol,4,15,7
+Skate 3 game,university,ots_univ_13_ol,yes,ots_univ_13_ol,5,17,-3
+Skate 3 game,university,ots_univ_14_ol,yes,ots_univ_14_ol,8,48,-216
+Skate 3 game,university,race_univ_01,yes,race_univ_01,14,15,
+Skate 3 game,university,race_univ_02,yes,race_univ_02,18,69,
+Skate 3 game,university,race_univ_03,yes,race_univ_03,19,57,
+Skate 3 game,university,race_univ_04,yes,race_univ_04,14,32,
+Skate 3 game,university,skate_univ_01,yes,skate_univ_01,4,93,100
+Skate 3 game,university,skate_univ_02,yes,skate_univ_02,4,66,69
+Skate 3 game,university,skate_univ_03,yes,skate_univ_03,4,101,113
+Skate 3 game,university,street_univ_01,yes,street_univ_01,4,59,
+Skate 3 game,university,street_univ_02,yes,street_univ_02,8,49,
+Skate 3 game,university,street_univ_03,yes,street_univ_03,14,83,
+Skate 3 game,university,vert_univ_01,yes,vert_univ_01,4,66,
+Skate 3 game,university,vert_univ_02,yes,vert_univ_02,4,66,
+Skate 3 game,university,vert_univ_03,yes,vert_univ_03,11,32,
+free skate,agpark,freeskate_dlc_artgallery,yes,freeskate_dlc_artgallery,15,136,
+free skate,backlotparkdlc,freeskate_dlc_backlotpark,none,none,,,
+free skate,backlotparkdlc,freeskate_dlc_backlotpark_empty,none,none,,,
+free skate,blackboxpark,freeskate_dlc_blackbox,yes,freeskate_dlc_blackbox,4,80,
+free skate,dlc_community_center,whole_dlc_community_center,none,none (whole map),,,
+free skate,dlc_dw_megacompund,freeskate_dlc_dwmc,yes,freeskate_dlc_dwmc,8,147,
+free skate,dlc_maloofmoneycup,whole_dlc_maloofmoneycup,none,none (whole map),,,
+free skate,dlc_parkade,whole_dlc_parkade,none,none (whole map),,,
+free skate,dlc_rob_fantasy_plaza,whole_dlc_rob_fantasy_plaza,none,none (whole map),,,
+free skate,dlc_school,whole_dlc_school,none,none (whole map),,,
+free skate,downtown,freeskate_downtown_central,yes,freeskate_downtown_central,14,42,
+free skate,downtown,freeskate_downtown_commercial,yes,freeskate_downtown_commercial,11,86,
+free skate,downtown,freeskate_downtown_memorial,yes,freeskate_downtown_memorial,8,32,
+free skate,downtown,freeskate_downtown_north,yes,freeskate_downtown_north,6,96,
+free skate,downtown,freeskate_downtown_south,yes,freeskate_downtown_south,16,56,
+free skate,downtown,freeskate_downtown_west,yes,freeskate_downtown_west,12,121,
+free skate,downtown,whole_downtown,none,none (whole map),,,
+free skate,downtown,whole_downtown~team,none,none (whole map),,,
+free skate,downtownskateparknightdlc,freeskate_dlc_dtpark_night,none,none,,,
+free skate,downtownskateparknightdlc,freeskate_dlc_dtpark_night_empty,none,none,,,
+free skate,industrial,freeskate_industrial_docks,yes,freeskate_industrial_docks,12,87,
+free skate,industrial,freeskate_industrial_east,yes,freeskate_industrial_east,18,58,
+free skate,industrial,freeskate_industrial_north,yes,freeskate_industrial_north,14,33,
+free skate,industrial,freeskate_industrial_south,yes,freeskate_industrial_south,10,110,
+free skate,industrial,freeskate_industrial_spillway,yes,freeskate_industrial_spillway,15,14,
+free skate,industrial,whole_industrial,none,none (whole map),,,
+free skate,industrial,whole_industrial~team,none,none (whole map),,,
+free skate,maloofmoneycup,freeskate_dlc_maloof,none,none,,,
+free skate,maloofmoneycupdlc,freeskate_dlc_maloof_nyc,yes,freeskate_dlc_maloof_nyc,15,80,
+free skate,sanitariumdlc,freeskate_afterdark_sanitarium,yes,freeskate_afterdark_sanitarium,11,144,
+free skate,sanvanelona,whole_sanvanelona,none,none (whole map),,,
+free skate,sanvanelona,whole_sanvanelona~team,none,none (whole map),,,
+free skate,sanvanelonaskate1,skate1_free_z_artgallery,none,dist_urbanres_freeskate,18,51,
+free skate,sanvanelonaskate1,skate1_free_z_cathedral,none,oldtown_freeskate_cityhall,15,88,
+free skate,sanvanelonaskate1,skate1_free_z_cityhall,none,oldtown_freeskate_cityhall,15,102,
+free skate,sanvanelonaskate1,skate1_free_z_community,none,freeskate_suburbs_communitycenter,5,152,
+free skate,sanvanelonaskate1,skate1_free_z_diypark,none,none,,,
+free skate,sanvanelonaskate1,skate1_free_z_dyrdek,none,freeskate_financial_matrix,8,203,
+free skate,sanvanelonaskate1,skate1_free_z_joel,none,freeskate_regs_skatepark,4,173,
+free skate,sanvanelonaskate1,skate1_free_z_library,none,library_freeskate,10,250,
+free skate,sanvanelonaskate1,skate1_free_z_matrix,none,freeskate_financial_matrix,8,137,
+free skate,sanvanelonaskate1,skate1_free_z_megapark,none,outskirts_megapark_freeskate,7,206,
+free skate,sanvanelonaskate1,skate1_free_z_monument,none,none,,,
+free skate,sanvanelonaskate1,skate1_free_z_parkade,none,freeskate_parkade,8,173,
+free skate,sanvanelonaskate1,skate1_free_z_pjmansion,none,freeskate_suburbs_mansion,10,146,
+free skate,sanvanelonaskate1,skate1_free_z_planb,none,freeskate_planb,4,60,
+free skate,sanvanelonaskate1,skate1_free_z_regs,none,freeskate_regs_skatepark,4,116,
+free skate,sanvanelonaskate1,skate1_free_z_school,none,elementaryschool_freeskate,6,151,
+free skate,sanvanelonaskate1,skate1_free_z_skateplaza,none,oldtown_freeskate_marketplace,12,90,
+free skate,sanvanelonaskate1,skate1_free_z_slappys,none,oldtown_freeskate_diy,11,148,
+free skate,sanvanelonaskate1,skate1_free_z_urbanrestop,none,none,,,
+free skate,sanvanelonaskate1,skate1_free_z_warehouse,none,oldtown_freeskate_industrial_warehouse,8,144,
+free skate,sanvanelonaskate1,skate1_free_z_xgames,none,freeskate_financial_xgames,4,113,
+free skate,sanvanelonaskate1,skate1_free_z_zen,none,zen_freeskate,4,254,
+free skate,sanvanelonaskate1,whole_sanvanelonaskate1,none,none (whole map),,,
+free skate,sanvanelonaskate1,whole_sanvanelonaskate1~team,none,none (whole map),,,
+free skate,skateschool,freeskate_sksc_hub,yes,freeskate_sksc_hub,88,53,
+free skate,university,freeskate_university_central,yes,freeskate_university_central,16,97,
+free skate,university,freeskate_university_east,yes,freeskate_university_east,20,57,
+free skate,university,freeskate_university_megapark,yes,freeskate_university_megapark,6,39,
+free skate,university,freeskate_university_south,yes,freeskate_university_south,14,72,
+free skate,university,freeskate_university_west,yes,freeskate_university_west,17,73,
+free skate,university,whole_university,none,none (whole map),,,
+free skate,university,whole_university~team,none,none (whole map),,,
+free skate,zen,freeskate_dlc_zenplaza_empty,none,none,,,
+free skate,zen,freeskate_dlc_zenplaza_full,none,none,,,

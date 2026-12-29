@@ -17,6 +17,10 @@ namespace skate3 {
 struct ParkFusePiece {
     std::span<const std::uint8_t> clustered_mesh;   // one rw::collision::ClusteredMesh, big-endian, as stored in the RX2
     std::array<std::array<float, 3>, 4> rows{};     // x, y, z axis rows and position (p' = x*row0 + y*row1 + z*row2 + row3)
+    // ==== city layer ==== HOST: the piece stands in a city, not on a skate.Park's floor (y = 0): the ground plane stage takes the plane
+    // of the piece's own side that faces down most, at any height and tilt. (TU3's AddPlane 0x82776348 gives a bake such planes too, for
+    // the challenge hulls.) Without it the foot of a ramp stays a sharp convex edge, which can stop a wheel.
+    bool own_ground = false;
 };
 struct ParkFuseStats {
     std::size_t vertices{}, welded{}, triangles{}, degenerate{}, coincident{}, matched_edges{}, unmatched_edges{};
@@ -24,7 +28,7 @@ struct ParkFuseStats {
 };
 // The welded mesh's triangles in the builder's (stable) triangle order: welded positions, edge bytes as 0x82AC2438 / 0x82875200
 // encode them (has_edges), the source units' 16-bit surface ids, one-sided (mesh flag 0x10), group 0 (groupIDSize 0). Includes the
-// ground-plane stage (0x82874248, the park's one default plane y = 0) and the underside stage (0x82873EA0 / 0x82890E20) with the
+// ground-plane stage (0x82874248, the park's one default plane y = 0, or ParkFusePiece::own_ground) and the underside stage (0x82873EA0 / 0x82890E20) with the
 // Simulation+0x128 constants (0.05 / 0.01 / 0.1 / 0.005). Not reproduced: the KD / cluster partition (triangle order is the builder's
 // stable order, not the KD leaf order) and the VMX acos / log2 / rsqrt estimate bits at exact code boundaries (INFERRED).
 std::vector<Triangle> fuse_park_collision(std::span<const ParkFusePiece> pieces, float weld_tolerance = 0.02f, ParkFuseStats* stats = nullptr);

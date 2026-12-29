@@ -136,16 +136,8 @@ inline Skate2Skater build_skate2_skater(const skate3::online::Skate2Look& look, 
             // A map Skate 3's effect for this variant samples and Skate 2's material does not have (its skin has no specular
             // map). PROVISIONAL: a flat one stands in (a dim specular, a flat normal, an opaque alpha), so the part keeps
             // its native bank, lit and shadowed like the rest, instead of falling to the approximate path.
-            for (const auto& channel : assets::cas_part_missing_channels(in, banks)) {
-                assets::SkateTexture flat;
-                flat.name = "Retail_" + slot + "_" + channel;
-                flat.width = flat.height = 1;
-                if (channel == "normal") flat.rgba = {128, 128, 255, 128};
-                else if (channel == "alpha") flat.rgba = {255, 255, 255, 255};
-                else flat.rgba = {38, 38, 38, 255};
-                in.textures.emplace_back(channel, std::move(flat));
+            for (const auto& channel : assets::fill_missing_maps(in, banks))
                 out.notes.push_back(slot + ": no " + channel + " map in Skate 2's material (a flat one stands in)");
-            }
             const assets::SkateTexture* diffuse = nullptr;
             for (const auto& [channel, texture] : in.textures)
                 if (channel == "diffuse") diffuse = &texture;
