@@ -10,6 +10,7 @@ followed to the end. **OPEN** = not proved; nobody may fill it in by feel.
 - Read twice: once by a Python reader made for this, once by the port's own C++ reader. All 31,491 values the two could compare are the same, bit for bit.
   The constants were looked up a second time by a separate search; every one agrees.
 - These tables are for reading. The game never reads them: it reads the player's own copy at run time.
+- Not in them: the numbers of the movable objects (`livingworld_dynamicobject_characteristics`, Skate 2 and 3). The Skate 2 set reads that class straight from the player's Skate 2: [SKATE2_PHYSICS.md](SKATE2_PHYSICS.md), step 6a.
 
 ## 1. The short answer
 

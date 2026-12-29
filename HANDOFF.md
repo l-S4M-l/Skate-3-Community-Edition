@@ -22,6 +22,18 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 2 SET: ON / OFF NO LONGER SPINS HIM, HIS TOES, THE OBJECTS' OWN NUMBERS, JOINED WITH THE NEXT ENTRY (2026-12-29 evening, branch `skate1-2-physics`; user with a clip: "reg on off is buggy it like spins you around lol")
+- The clip: Y in the air out of a one-hand frontside grab. He stayed on the board while the clip turned him and went once round (372 degrees in our ride of it), Skate 3's rule. The next entry found the same two causes at the
+  same time; its code is the one that stays (`leaves_in_air`, no turn in KnownAir, `publish_skate2_air`), mine is dropped. How such a ride compares with the Rust port: `research/SKATE2_PHYSICS.md`, section 7, step 4.
+- His toes: the height his legs start from in the air on foot, and the foot a walk starts from, were taken with the offset of the part after the toe (`physical_toe_positions` in `foot_ik.hpp`). TU3's code and the Rust port of
+  Skate 2 take the toe's own. Right on the Skate 2 set now; CE's Skate 3 has the same slip, 26 mm: a follow-up there, not touched (section 4, 11). It may be what the next entry's `off-roll` shows (left foot 23 to 50 mm low): not ridden again yet.
+- Movable objects on the Skate 2 set weigh, grip, bounce and turn as in Skate 2 where that game has them (122 of 230, 34 with other numbers; a bin 5 kg instead of 20), read from the player's own copy, and keep every contact
+  with the ground (`numbers_of` and `thins_ground_contacts` in `viewer/examples/dmo_physics.hpp`; step 6a of section 7).
+- For the weights that the next entry is measuring: rows 56 and 57 have them for riding, for a fall and for the respawn, printed by the Rust port from its own copy each tick: 192.1 kg riding and in the fall, 180.8 and 169.4
+  once the leg solve sets single parts down, 56 to the end of the ride if he is put back less than a metre away. A jump on foot was not measured.
+- Checked on the joined code (0cffe497): full build, one warning (a test of CE main's, `old_city_emitters_tests.cpp`); ctest 325 of 325, all but `world_query_candidate`. The next entry's gate compared with e8eed522, which is
+  this branch and not CE main; a little later, on 8c2b2762, the gate passed 21 of 21 against a build of CE main.
+- NOT checked on the joined code, the PC is in use: every ride in the running game. The on / off rides, the stock gate against CE main, the objects, the launch, a street object over a switch, demos.
 SKATE 2 SET: OFF THE BOARD OUT OF A GRAB, THE LEG FOR THE GROUND, SKATE 2'S OWN CLIPS, GESTURE SET (2026-12-29, branch `skate1-2-physics`; Wispp's session; user: "quite literally like our s2 rewrite", "Gesture Set")
 - Off the board in a grab: Y in a two-hand, mute or stale grab was dropped on this set. The two air states ask only whether the clip wants off (82BA282C, 82BA296C; row 59). `state_selector.hpp`, `main.cpp`.
 - The air on foot now tells the clips that a landing is found (82B6D560, read at 824E1CE0; row 60), so he stretches the leg. Before, he touched 5 ticks late and his hips jumped 0.45 m in one tick. `publish_skate2_air` in
@@ -66,15 +78,17 @@ SKATE 1 AND SKATE 2 PHYSICS: START HERE TO WORK ON IT (2026-12-29, branch `skate
   823A08A0, Skate 3 82D76D20 the same: a follow-up there, section 4, 9). A street object that the player took away in the Park Editor stays away when the physics change on the spot.
 - **Hidden test rides could ride as another skater** (style, stance, trucks): the game takes the one that the last Edit Skater test left in the shared `private/cas/record.txt`. `ce_run.py` gives every copy of the exe an empty
   `private/cas` of its own now; a ride whose log says `CAS_RECORD player equipment` with a style is not one to compare.
-- Checked with all of it on CE main 41e7baef (2026-12-29, 17:35): full build 0 warnings, ctest 325 of 325 (all but `world_query_candidate`, which a virus scanner on the PC here stops), launcher tests 419 of 419. The
-  stock gate passed 21 of 21 on 8c2b2762, before this merge. NOT ridden on it yet, the PC is in use: the stock gate, the launch with the new arm; demos, falls and marker rides were last run on 47f70559 (all passed, next entry).
+- Checked with all of it on CE main 41e7baef (2026-12-29, 20:20, both entries above joined): full build, ctest 325 of 325 (all but `world_query_candidate`, which a virus scanner on the PC here stops), launcher tests 419 of
+  419. The stock gate passed 21 of 21 on 8c2b2762, before CE main was joined. NOT ridden on it yet, the PC is in use: the stock gate, the launch with the new arm; demos, falls and marker rides were last run on 47f70559
+  (all passed).
 - Open, worst first; the pages' own "Open" and "Only close" parts have the rest:
   - The coffin launch out of a jump on foot (user's clip, entry below) goes through the Rust port's states tick for tick, and when both start at the same place his body stays within 0.6 mm of the port's from getting off
     until the board is back at his hand. What differs is the landing: goofy he was thrown at 15 to 88 m/s here and 44 to 68 in the port, regular at 6 to 9 in both. Two causes are known. The arm that catches the board
     (`angle_36`, clips `OFB_RETRIEVE_*`) was blended a tick early: fixed in 80bcf577, its test passes, NOT ridden yet. And the throw scatters by itself in both programs: his speed in it is a difference of two places far
     from the map's middle, in steps of 0.0018 m/s, up to 1.3 % of the push, so the board waits for him a few centimetres aside. NOT a cause: the step that puts feet and hands back on the board after the engine's
     step; ours is the game's (8298DF00, feet 829A4770, hands 829A4C68).
-  - Light objects (a box of 15 kg, a bin of 25 kg) tip over while he pushes them and he falls over them in 3 of 4 rides: Skate 2's rules on Skate 3's objects.
+  - Light objects (a box of 15 kg, a bin) tip over while he pushes them and he fell over them in 3 of 4 rides. Since the evening of 2026-12-29 an object has Skate 2's own weight, grip, bounce and turning limit on that
+    set (`numbers_of` in `viewer/examples/dmo_physics.hpp`; the bin 5 kg instead of 20) and keeps every contact with the ground. NOT ridden with them yet.
   - The first tick of a walk puts his body over the first foot at once, 0.15 to 0.9 m. The port does the same (0.16 to 0.21 m there, 0.17 to 0.22 here, same presses); the real game was not watched for it.
   - Skate 1: a pop out of a revert ends in a fall at two of three timings, never compared with the real game. How he settles after a landing is only close.
   - Never tried: an online challenge between two sets, a marker trip in the middle of a jump on foot, a map trip on foot.

@@ -142,8 +142,9 @@ Both functions read for every row, and a second reader who did not know my reaso
 Darkslides (state 405) and grind tricks (state 202) start from two marks the trick graph sets, `IsDark` and `GrindTrick`. Neither word is in Skate 2's
 program or graph, so with Skate 2's trick flow (section 1) they cannot start here either. No code needed.
 
-Turning the body half round while jumping off the board in the air (`AirDismounting`, 82BDE8F8; Skate 2's 82993A40 has no such step on the board):
-Skate 2 has the same operation (82ABC008) for its own clip off the board, section 7. (Until 2026-12-29 the join put it into three grabs' way off: section 1.)
+Turning the body half round **while he is still on the board** when he jumps off in the air (`AirDismounting`, 82BDE8F8; Skate 2's 82993A40 has no such step): Skate 2 has the same operation
+(82ABC008) and its own graph asks for it in `FSGrab.ToOffBoard`, `BSGrab.ToOffBoard` and `OffBoard.OBAir.Dismount`, but he leaves the board at once (row 59) and is turned on foot: section 7,
+step 4. (Until 2026-12-29 the join put the operation into three more grabs' way off, section 1, and the turn ran on the board here too.)
 
 ### Different, and not built
 
@@ -387,6 +388,11 @@ Places where Community Edition's Skate 3 is not what TU3's code does. Stock has 
 10. **Nobody tells the clips that a landing on foot is found** (row 60). `graph_skater.cpp` hands `offboard.flag_319` to the question whether he is about to land, and nothing in Community Edition writes it, so on
    foot a jump or a fall off a ledge always lands with the bent leg. Found by listing every field of the two publications to the graphs that is read but never written: it is the only one. Where TU3 writes it is not
    read yet. On the Skate 2 set it is right.
+
+11. **Where his toes are** (`physical_toe_positions` in `foot_ik.hpp`: the height his legs start from in the air on foot, and the foot a walk starts from) is each toe's frame times that toe's own offset to
+   its bone. TU3's 82BE1D98 reads 2560 and 2816 of a table that starts 1600 into the skeleton (82BD7DA8 hands `SkeletonData` the address +64, 82BD6E0C fills its +1536): parts 15 and 19. Community
+   Edition's Skate 3 counts from 1536 and takes the parts after them, 16 and 20, so his legs start 26 mm too low in the air on foot (0.507 m against the port's 0.533 in one ride). On the Skate 2 set it is
+   right since 2026-12-29 (the Rust port reads the same in 1.02: 82B58684, 82B586F0).
 
 ## 5. Measured in the game (2026-12-24, build of 618a7656)
 
@@ -728,6 +734,7 @@ the only copy and has a `skate2` switch. Reached on foot over a ledge, off a rol
 | Start | The body's own speed. A standing jump: 0.7 m high and a metre ahead on the way. A run-out: 0.9 of the speed and at least 2.8 m/s up, but not out of the air or off the deck | A launch packet with a cone of paths | 82B6CB38; `Air::enter` |
 | Path | **One** search ahead, a ball of 0.1 m from (0, -0.82, 0.4) of the body and two ticks along. From the second tick on he eases over to the path it found, within 0.2 s | Several, picked and looked for again | 82B90868, 82B90668, 82B909D8, 82B90E10; `Path` |
 | Turning | He turns to face the way he flies: a fifth of the angle or what the time left needs, whichever is less, at most 0.16 rad a tick and 0.02 more than the tick before. The twist his hips left the board with is undone in the first 0.2 s | The biped's cadence and orientation | 82B6D1B0; `Air::steer` |
+| The half round of a clip | `OFB_DISMOUNT_AIR_FS_TO_JRFMIR` out of a frontside grab turns his body and swaps his stance; his root is turned back half a round, pi / the clip's ticks at a time, on foot only | On the board (82BDE920) and on foot (82BE09B4) | 82994D60, the count (+10784) read at 82994EC0; `place_body`, not in KnownAir |
 | Goes wrong (reason 27) | Over 120 degrees off his way (not while the clip turns him round itself); over 55 when he lands; no ground found after 0.1 s, unless he is getting on; falling over 10 m/s; leaning over. From then on he falls freely and keeps his lean | Other rules | 82B6CE38 |
 | Other falls | A foot against the board, in his hand or thrown, while a wheel touches the world, more than 0.1 s after he left the ground (29); a hit, as in Skate 3, but a squashed body always counts | No such rule; only where the physics mode says so | 82B6D420, 8298B390, 829829C0 |
 | Body for the world | As on foot, but his own board can hit him | Riding group | 82BA8CEC; `skate2_policy(4)` |
@@ -746,6 +753,13 @@ Proof against the game's own machine code, the same made-up cases in both, no di
 speeds), the deck 33,554 steps of 660 landings, the next state all 24,576 mixes for the six states. On the player's own files, without the game: `skate2_on_foot_tests` jumps off a rolling board
 over a 2 m ledge, lands and stands, and runs off a 1.5 m ledge. That is not a fall there: the walk itself plans the step down and leaps. Rules alone: `skate2_offboard_tests`.
 **Seen in the running game** (28696c02, 48f82127): getting on from standing, walking and in the air, the run-out, the kick-out, ledges (step 3's table).
+
+**Off and on again in the air** (2026-12-29, a clip from the user: "reg on off is buggy it like spins you around lol"). An ollie, a trigger from 9 to 22 ticks after the flick, Y at 16 and at 34. Skate 3's rule kept him on
+the board while the clip out of the frontside grab turned him, and turned him there: once round, 372 degrees (a62a8727). With rows 59 and 60 and no turn in KnownAir ten such rides (both stances, Y at 14 and 16 and
+again at 20, 22 and 34, no grab, one hand, both hands, with and without the left stick) go through the Rust port's states on the same ticks in nine; with both triggers held he falls two ticks later than there. With his
+toes in place (section 4, 11) the board stays within 0.30 m of the port's in the air, 0.46 without. (Ridden before both sides' work was joined, on a version of its own of the same two rules.) With the left stick held
+after Y both turn him by the same rule: he lines up with the way he flies (82D8BBD0 in 1.02) and the stick does nothing, unless he already flies there to within about 0.02 degrees: then the stick spins him, in both at
+the same speed to four digits (0.9929, 1.9523, 2.878 rad/s in the first three ticks). Skate 1's set has no way off the board, so Y does nothing there.
 
 | Open | What is known |
 |---|---|
@@ -814,14 +828,37 @@ player's own files `skate2_on_foot_tests` takes hold, pushes, pulls and lets go 
 | Dumpster, 125 kg: push, pull, turn both ways, stand, let go, walk off | No fall. Held for 607 ticks, as long as the button is down; he walks 6.2 m with it, 4.3 m back and 4 m sideways, both hands at the edge |
 | Long flat rail, 125 kg, the same | No fall. Held for 588 ticks; 5.2 m, 4.3 m back, 3.8 to 4.1 m sideways |
 | Newspaper box, 15 kg, and dumpster: push and let go, walking on | No fall. 6.0 to 6.4 m, 7.4 m |
-| Newspaper box, the whole ride | Stick let go at 3 m/s: it tips over away from him. Where he stands goes with the edge he holds, so he walks on, his body pushes it, he gets up on to it (0.5 m) and falls, both stances (tick 506 and 513, reason 25: 82B6C6A8 reads the feet's falls, 82B99788). Every rule in that chain is Skate 2's; the box is Skate 3's. OPEN: whether Skate 2's own box tips like this |
+| Newspaper box, the whole ride | Stick let go at 3 m/s: it tips over away from him. Where he stands goes with the edge he holds, so he walks on, his body pushes it, he gets up on to it (0.5 m) and falls, both stances (tick 506 and 513, reason 25: 82B6C6A8 reads the feet's falls, 82B99788). Every rule in that chain is Skate 2's. Skate 2's own box weighs the same 15 kg and grips the ground more, so it tips at least as easily; the real game was not watched |
 | Bin, 25 kg | It tips over at once and gets out of his reach, he takes it again. Regular no fall; goofy he falls at tick 396, standing on it (reason 25) |
 
 Before 0abf733f he let go of everything after 0.4 s: the clock for a weakened body ran on the body's mode. Before 215459ef his running legs drove a tipped box away at 4 m/s while he pulled it back.
 
+**What an object weighs** (RECOVERED, 2026-12-29). On this set an object has Skate 2's own weight, grip, bounce and turning limit where Skate 2 has the object: `dmo_physics::numbers_of`, read from the
+player's Skate 2 as the rest is. Both games keep them in the class `livingworld_dynamicobject_characteristics` under the same keys. All 122 records of Skate 2 are in Skate 3 too, under the same names, and 34 of
+them differ in at least one number. The other 108 objects exist only in Skate 3 and keep its numbers. What is made of the numbers is the same: 82B15F78 reads the weight (+108), the grip at rest and sliding
+(+116, +120) and the bounce (+92), and calls an object heavy from 5.5 kg on, as 82C4E7B8 does. Heavy and light touch the same things in both games: groups 14 and 16 here, 12 and 14 there (the tables 82644080 and
+82765EF0, both worked out from the code; Skate 3's came out as CE has it). The step settings are the same as well: gravity, 25 or 50 passes, asleep after 2 ticks under 0.00001. The models with their edges are
+Skate 3's on every set. Skate 1 has no such class, so its set keeps Skate 3's objects.
+
+| Number | Skate 2 / Skate 3 |
+|---|---|
+| Weight, kg (25 objects) | the seven `long_*` rails and `rainbow_up` 180 / 125; ramps: `quarterpipe_large` 400 / 350, `quarterpipe_medium` 300 / 250 (with deck 350 / 300), `wedgeramp_large` 300 / 200, `wedgeramp_medium` 200 / 150; `dumpstergrunge` 300 / 150; `picnictable_wood` 190 / 150, `picnictable_broken` 190 / 125; `barcelonabench` 100 / 175; `ur_mailbox` 25 / 100; `construction_barrier` 30 / 50; `traffic_barrier` 11 / 45; **light in Skate 2 only**: `industrialbin` and `ad_garbagebin` 5 / 20, `wooden_palette` 5 / 10, `tintrashcan` 3 / 10, `patio_chair` 2.5 / 15, `constructionsign_sign` 1 / 20 |
+| Grip at rest (16) | the rails 0.51 / 0.6, `rainbow_down` 0.51 / 0.8, `industrialbin` and `shopping_cart` 0.8 / 0.6, `newspaper_box` 0.8 / 0.7, `loadingramp` 0.7 / 0.9, `patio_chair` 0.5 / 0.8, `ur_mailbox` 0.7 / 0.8, `beachball` 0.85 / 0.9 |
+| Grip sliding (21) | the rails 0.5 / 0.4, quarter pipes 0.85 / 0.7, `wedgeramp_large` 0.8 / 0.4, `wedgeramp_medium` 0.7 / 0.4, `dumpstergrunge` 0.85 / 0.4, `newspaper_box` 0.75 / 0.5, `industrialbin` and the picnic tables 0.6 / 0.4, `patio_chair` 0.4 / 0.6, `rainbow_down` 0.5 / 0.6 |
+| Bounce (7) | `dumpster` and `dumpstergrunge` 0.5 / 0.3, `wooden_palette` 0.6 / 0.45, `woodcrate` 0.5 / 0.4, `patio_chair` 0.4 / 0.3, `rainbow_down` 0.35 / 0.5, `ur_mailbox` 0.2 / 0.5 |
+| Turning limit (2) | `ur_mailbox` 30 / 10, `industrialbin` 10 / 20 |
+
+**The contacts of an object** (RECOVERED, 2026-12-29), compared function by function (Skate 2 / Skate 3): the ground job 82655058 / 8277C5D8 with its corner and edge rules 8292D550 / 82AD3130, object against object
+82653700, 826530E0 / 8277AB70, 8277A508, the skater against an object 82656548, 826563A0, 82655E00 / 8277DBD0, 8277DA38, 8277D4A8, and falling asleep 82312ED0 / 82DC3130. All the same, reach, limits and constants
+included, with one exception: Skate 2's contact buffer has no mark for thinning out (row 30 of the table), so an object keeps every contact with the ground, where Skate 3 runs that job with the mark (82763EE0) and keeps four of
+a face: `dmo_physics::settings.thins_ground_contacts`. Online Skate 2 does not move objects at all (8239F5D8 steps them in game mode 3, alone, only), so there is nothing of its own to copy there: Skate 3's stays.
+
+**NOT ridden with these numbers yet** (2026-12-29, the PC was in use). Tests: `skate2_on_foot`: a bin, a ramp and an object that only Skate 3 has, on both sets; a box across two triangles of a floor keeps
+four contacts on Skate 3's set and every one on Skate 2's.
+
 | Open | What is known |
 |---|---|
-| Objects | CE's movable objects are Skate 3's, with their edges, masses and limits, on every set |
+| Objects | Their models and edges are Skate 3's on every set; the numbers are Skate 2's where it has the object (above) |
 | A bent edge | The place nearest to him is taken on the line between its ends, as CE does for Skate 3 |
 | An object that is reset in his hands | He lets go; the game would still look for another edge |
 
