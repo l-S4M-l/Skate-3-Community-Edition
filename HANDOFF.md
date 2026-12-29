@@ -24,7 +24,7 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 ENTRIES, NEWEST FIRST
 SKATE 1 AND SKATE 2 PHYSICS: START HERE TO WORK ON IT (2026-12-29, branch `skate1-2-physics`; user: "push this branch to github please, wispp wants to work on it")
 - State: on GitHub since 2026-12-29 and kept up to date there (user: "keep that live branch updated btw so wispp is working with live shi on his claude too and moniter it for anything he does"), not merged into
-  CE main. CE main 671472dc is joined. Playable: Skate 3, Skate 2 and Skate 1 physics, each older one with its own riding, tricks, falls, scoring and camera,
+  CE main. CE main 41e7baef is joined. Playable: Skate 3, Skate 2 and Skate 1 physics, each older one with its own riding, tricks, falls, scoring and camera,
   Skate 2 also with its own off board. What was done when, and each check, is in the entries below this one; this one is only what you need to start.
 - Set up as any clone (README "Developer setup from a fresh clone", `docs/TEAM_SETUP.md`). An older set needs your own copy of that game: the launcher's settings, or `SKATE1_DATA` = the disc image and
   `SKATE2_DATA` = the disc image or the folder with `data/`. Its graphs, clips and numbers are read from there when you play; nothing of them is in the repo, and that must stay so (it is public).
@@ -48,15 +48,19 @@ SKATE 1 AND SKATE 2 PHYSICS: START HERE TO WORK ON IT (2026-12-29, branch `skate
   twice: a follow-up there), and a board or a body that the engine step threw apart is put back.
 - New the same afternoon: getting off the board on Skate 2 no longer sets him 24 mm to the side (the clip's movement goes back to nothing in every state, and the push of his capsule always counts on foot): his first
   steps are the port's to 0.5 mm. On both older sets he leans by this tick's ground, not the last one's (`update_dynamic_normal` in `graph_skater.cpp`): rolled up a quarter pipe he comes 1.30 to 1.34 m high, port
-  1.29 to 1.33, before 1.33 to 1.35. CE's Skate 3 is a tick late there too: a follow-up, not touched (`SKATE2_PHYSICS.md`, section 4, 7 and 8).
-- Checked with all of it on CE main 671472dc: full build 0 warnings, ctest 319 of 320 (the one left out, `world_query_candidate`, is stopped by a virus scanner on the PC here). NOT ridden on it yet: the stock gate,
-  demos, falls and marker rides were last run on 47f70559 (all passed, next entry). They follow as soon as the PC is free.
+  1.29 to 1.33, before 1.33 to 1.35 (ridden as the wrong skater, two points on: they will be ridden again). CE's Skate 3 is a tick late there too: a follow-up, not touched (`SKATE2_PHYSICS.md`, section 4, 7 and 8).
+- New the same evening: on Skate 2 the arm that catches the board out of the air reaches for it where the tick found it, not where the engine's step has put it since (`publish` in `offboard_owner.hpp`; Skate 2
+  823A08A0, Skate 3 82D76D20 the same: a follow-up there, section 4, 9). A street object that the player took away in the Park Editor stays away when the physics change on the spot.
+- **Hidden test rides could ride as another skater** (style, stance, trucks): the game takes the one that the last Edit Skater test left in the shared `private/cas/record.txt`. `ce_run.py` gives every copy of the exe an empty
+  `private/cas` of its own now; a ride whose log says `CAS_RECORD player equipment` with a style is not one to compare.
+- Checked with all of it on CE main 41e7baef (2026-12-29, 17:35): full build 0 warnings, ctest 325 of 325 (all but `world_query_candidate`, which a virus scanner on the PC here stops), launcher tests 419 of 419. The
+  stock gate passed 21 of 21 on 8c2b2762, before this merge. NOT ridden on it yet, the PC is in use: the stock gate, the launch with the new arm; demos, falls and marker rides were last run on 47f70559 (all passed, next entry).
 - Open, worst first; the pages' own "Open" and "Only close" parts have the rest:
-  - The coffin launch out of a jump on foot (user's clip, entry below) goes through the Rust port's states tick for tick, and from getting off until the board is back at his hand his body stays within 4 mm of the
-    port's when both start at the same place. What differs is the landing. Goofy he is thrown at 17 to 86 m/s here and 44 to 68 in the port, regular at 5 to 9 in both. NOT the cause: the step that puts feet and
-    hands back on the board after the engine's step; ours is the game's (8298DF00, feet 829A4770, hands 829A4C68) and the port's. The cause found so far lies 33 ticks earlier, when the board comes back: the arm
-    that reaches for it is blended by the way to the board (`angle_36`, clips `OFB_RETRIEVE_*`), and ours measures that way after the engine's step, one tick ahead. The game takes the board where the tick found
-    it (823A08A0; Skate 3 82D76D20 the same). The fix (`publish` in `offboard_owner.hpp`) is written here and waits for its build and its rides: please do not do it twice.
+  - The coffin launch out of a jump on foot (user's clip, entry below) goes through the Rust port's states tick for tick, and when both start at the same place his body stays within 0.6 mm of the port's from getting off
+    until the board is back at his hand. What differs is the landing: goofy he was thrown at 15 to 88 m/s here and 44 to 68 in the port, regular at 6 to 9 in both. Two causes are known. The arm that catches the board
+    (`angle_36`, clips `OFB_RETRIEVE_*`) was blended a tick early: fixed in 80bcf577, its test passes, NOT ridden yet. And the throw scatters by itself in both programs: his speed in it is a difference of two places far
+    from the map's middle, in steps of 0.0018 m/s, up to 1.3 % of the push, so the board waits for him a few centimetres aside. NOT a cause: the step that puts feet and hands back on the board after the engine's
+    step; ours is the game's (8298DF00, feet 829A4770, hands 829A4C68).
   - Light objects (a box of 15 kg, a bin of 25 kg) tip over while he pushes them and he falls over them in 3 of 4 rides: Skate 2's rules on Skate 3's objects.
   - The first tick of a walk puts his body over the first foot at once, 0.15 to 0.9 m. The port does the same (0.16 to 0.21 m there, 0.17 to 0.22 here, same presses); the real game was not watched for it.
   - Skate 1: a pop out of a revert ends in a fall at two of three timings, never compared with the real game. How he settles after a landing is only close.

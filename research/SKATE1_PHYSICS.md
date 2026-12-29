@@ -485,6 +485,8 @@ line to look for is `PHYSICS_SET skate1`; with an unusable copy the game skates 
 - The same input gives the Skate 1 set less speed in the carve, grind and pipe runs (slower first pushes), so those rows do not compare the games at one speed.
 - 502 deg/s in an ollie is what Skate 1's own curve gives (501).
 - Five presses 70 ticks apart: 2.0, 3.7, 5.2, 7.3, 8.5 m/s, each one a push. On Skate 3's clips the fourth was lost (row 55: a press during a push does not count).
+  Ridden again on 2026-12-29 (8c2b2762): 2.0, 3.7, 5.4, 7.4, and the fifth is lost by one tick. The third push scatters by itself (5.21 to 5.40 m/s with other pauses, `PHYSICS_THREE_GAMES_MEASURED.md`); the faster he
+  is the longer the push lasts, and the fourth now ends on the very tick of the fifth press. No fault, but do not read 8.5 m/s into this script.
 
 ### The board turns by itself, and so it does on Skate 1's own code
 
