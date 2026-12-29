@@ -451,6 +451,22 @@ int stock_settings(const std::filesystem::path& db) {
 
 int vs_rust(const std::filesystem::path& trace); // foot_ik_vs_rust.cpp
 
+// Skeleton Fill 82BE1D98 takes each toe's own translation (Skate 2's set does); stock Skate 3 here still takes the next part's.
+void a_toe_lies_where_its_own_frame_puts_it() {
+    std::array<int, 24> parents{};
+    parents.fill(-1);
+    std::array<Frame, 24> frames{}, record{};
+    for (std::size_t i = 0; i < 24; ++i) {
+        frames[i] = record[i] = ref::kIdentity;
+        frames[i][3][0] = static_cast<float>(i);
+    }
+    ik::FootIk feet;
+    feet.geometry = ik::Geometry::make(parents, frames);
+    const auto own = feet.physical_toe_positions(record, true), next = feet.physical_toe_positions(record, false);
+    CHECK(std::fabs(own[0][0] + 19.f) < 1e-4f && std::fabs(own[1][0] + 15.f) < 1e-4f);
+    CHECK(std::fabs(next[0][0] + 20.f) < 1e-4f && std::fabs(next[1][0] + 16.f) < 1e-4f);
+}
+
 int main(int argc, char** argv) {
     if (argc >= 3 && std::string(argv[1]) == "--stock") return stock_settings(argv[2]);
     if (argc >= 3 && std::string(argv[1]) == "--vs-rust") return vs_rust(argv[2]);
@@ -467,6 +483,7 @@ int main(int argc, char** argv) {
     a_planted_foot_out_of_reach_is_drawn_on_the_deck();
     feet_deck_box_follows_82BF22A0();
     foot_queries_start_raised_and_sweep_down();
+    a_toe_lies_where_its_own_frame_puts_it();
     if (failures) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

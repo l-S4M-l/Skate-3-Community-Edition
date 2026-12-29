@@ -1399,9 +1399,12 @@ struct FootIk {
     // Skeleton Fill 82BE1D98..1E00: each physical toe frame applied to the
     // adjacent authored inverse-part translation, not its volume COM. Returns
     // {right toe, left toe}.
-    std::array<V4, 2> physical_toe_positions(const std::array<Frame, 24>& record) const {
-        return {transform_point(record[19], geometry.inverse_part_frames[20][3]),
-                transform_point(record[15], geometry.inverse_part_frames[16][3])};
+    // ==== skate 1 / 2 physics ==== `own`: the toe's own translation, as the real games take it. The table starts at Skeleton+1600
+    // (82BD7DA8 hands SkeletonData the address +64, 82BD6E0C fills +1536), so 2816 and 2560 are parts 19 and 15; Skate 2 the same.
+    std::array<V4, 2> physical_toe_positions(const std::array<Frame, 24>& record, bool own) const {
+        const std::size_t next = own ? 0 : 1;
+        return {transform_point(record[19], geometry.inverse_part_frames[19 + next][3]),
+                transform_point(record[15], geometry.inverse_part_frames[15 + next][3])};
     }
 
     // Physical observations from the processed state and the body owner.

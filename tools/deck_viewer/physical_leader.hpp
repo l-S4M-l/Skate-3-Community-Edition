@@ -1497,7 +1497,7 @@ private:
         }
         gs::FootIkObservation o;
         o.support_failed_this_update = foot_ik_->state.contacts.support_failed_this_update;
-        const auto toes = foot_ik_->physical_toe_positions(physical_record());
+        const auto toes = foot_ik_->physical_toe_positions(physical_record(), graph_->collections().physics_set() == PhysicsSet::skate2);
         o.toes = {toes[0], toes[1]};
         graph_->set_foot_ik(o);
 #endif

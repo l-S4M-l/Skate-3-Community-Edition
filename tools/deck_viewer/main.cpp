@@ -15062,7 +15062,7 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             }
             if(graph&&foot_ik&&lab.skater()){ // the next graph tick's foot IK observations
                 gs::FootIkObservation o;o.support_failed_this_update=foot_ik->state.contacts.support_failed_this_update;
-                const auto toes=foot_ik->physical_toe_positions(physical_record());o.toes={toes[0],toes[1]};
+                const auto toes=foot_ik->physical_toe_positions(physical_record(),graph->collections().physics_set()==PhysicsSet::skate2);o.toes={toes[0],toes[1]};
                 if(offboard&&offboard->skate2)offboard->skate2->seen.toes=toes; // ==== skate 1 / 2 physics ====
                 graph->set_foot_ik(o);
             }
