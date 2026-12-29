@@ -7,9 +7,11 @@
 #include "skate3/assets/stfs_package.hpp"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <thread>
 
 namespace skate3::assets {
 namespace {
@@ -31,6 +33,44 @@ std::size_t table_index(std::uint32_t tag) {
     const auto at = std::find_if(table.begin(), table.end(), [&](const SaveComponentInfo& c) { return c.tag == tag; });
     return static_cast<std::size_t>(at - table.begin());
 }
+// The save in `source`. Throws when it does not read.
+MemcardSave read_save(const std::filesystem::path& source) {
+    skate3::io::ifstream in(source, std::ios::binary);
+    for (int waited = 0; !in.is_open() && waited < 20; ++waited) { // (a virus scanner or a sync program may hold it for a moment)
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        in.open(source, std::ios::binary);
+    }
+    if (!in.is_open()) throw std::runtime_error("it cannot be opened, another program may hold it");
+    return decode_memcard_save(unwrap_xbox_save(skate3::io::read_rest(in)));
+}
+// The same with its component groups in the game's registry order.
+MemcardSave read_profile(const std::filesystem::path& source) {
+    MemcardSave save = read_save(source);
+    save.wrapped = true; // the port writes the Xbox layout whatever it read (a PS3 SKATER.P is the same payload)
+    // the game's loader matches the groups in registry order, lock step: a save missing one (hand-made, or written by an
+    // older port) is laid out again, each group in its place, before anything is written back
+    auto& top = save.root.children;
+    bool ordered = top.size() == kSaveRegistry.size() + 1 && is_version_group(top[0]);
+    for (std::size_t i = 0; ordered && i < kSaveRegistry.size(); ++i) ordered = top[i + 1].tag == kSaveRegistry[i];
+    if (!ordered) {
+        auto fixed = make_profile_skeleton();
+        auto& slots = fixed.root.children;
+        std::vector<MemcardChunk> extra;
+        for (auto& g : top) {
+            if (is_version_group(g)) { slots[0] = std::move(g); continue; }
+            const auto r = registry_index(g.tag);
+            if (g.group() && r < kSaveRegistry.size() && slots[r + 1].children.empty()) slots[r + 1] = std::move(g);
+            else extra.push_back(std::move(g));
+        }
+        for (auto& g : extra) slots.push_back(std::move(g));
+        save.root.children = std::move(slots);
+        std::cout << "PROFILE_SAVE " << source.string() << ": component groups put back in the game's registry order\n";
+    }
+    std::cout << "PROFILE_SAVE " << source.string() << " (" << save.root.children.size() << " component groups)\n";
+    return save;
+}
+bool reads(const std::filesystem::path& source) { try { read_save(source); return true; } catch (const std::exception&) { return false; } }
+std::filesystem::path beside(std::filesystem::path file, const std::string& ending) { return file += ending; }
 } // namespace
 
 MemcardSave make_profile_skeleton() {
@@ -51,43 +91,23 @@ void ProfileSave::open(const std::filesystem::path& dir) {
     dir_ = dir;
     path_ = dir / "SKATER.P";
     save_ = make_profile_skeleton();
-    from_file_ = dirty_ = write_aside_ = false;
+    from_file_ = dirty_ = damaged_ = kept_ = false;
     problem_.clear();
     std::error_code ec;
     std::filesystem::path source = path_;
     if (!skate3::io::exists(source, ec)) source = dir / "ALIAS_SKATER";
     if (!skate3::io::exists(source, ec)) { stats_.load(*this); return; }
     try {
-        skate3::io::ifstream in(source, std::ios::binary);
-        std::vector<std::uint8_t> bytes = skate3::io::read_rest(in);
-        save_ = decode_memcard_save(unwrap_xbox_save(std::move(bytes)));
-        save_.wrapped = true; // the port writes the Xbox layout whatever it read (a PS3 SKATER.P is the same payload)
+        save_ = read_profile(source);
         from_file_ = true;
-        // the game's loader matches the groups in registry order, lock step: a save missing one (hand-made, or written by an
-        // older port) is laid out again, each group in its place, before anything is written back
-        auto& top = save_.root.children;
-        bool ordered = top.size() == kSaveRegistry.size() + 1 && is_version_group(top[0]);
-        for (std::size_t i = 0; ordered && i < kSaveRegistry.size(); ++i) ordered = top[i + 1].tag == kSaveRegistry[i];
-        if (!ordered) {
-            auto fixed = make_profile_skeleton();
-            auto& slots = fixed.root.children;
-            std::vector<MemcardChunk> extra;
-            for (auto& g : top) {
-                if (is_version_group(g)) { slots[0] = std::move(g); continue; }
-                const auto r = registry_index(g.tag);
-                if (g.group() && r < kSaveRegistry.size() && slots[r + 1].children.empty()) slots[r + 1] = std::move(g);
-                else extra.push_back(std::move(g));
-            }
-            for (auto& g : extra) slots.push_back(std::move(g));
-            save_.root.children = std::move(slots);
-            std::cout << "PROFILE_SAVE " << source.string() << ": component groups put back in the game's registry order\n";
-        }
-        std::cout << "PROFILE_SAVE " << source.string() << " (" << save_.root.children.size() << " component groups)\n";
     } catch (const std::exception& e) {
         problem_ = e.what();
-        write_aside_ = source == path_; // never overwrite a save the port could not read
-        save_ = make_profile_skeleton();
+        damaged_ = source == path_;
         std::cout << "PROFILE_SAVE " << source.string() << " not used: " << problem_ << '\n';
+        if (damaged_) for (const char* ending : {".bak", ".port-new"}) { // the save as the session before found it, or what an older build wrote aside
+            if (from_file_ || !skate3::io::exists(beside(path_, ending), ec)) continue;
+            try { save_ = read_profile(beside(path_, ending)); from_file_ = true; } catch (const std::exception&) {}
+        }
     }
     stats_.load(*this);
 }
@@ -168,6 +188,7 @@ std::function<void(ProfileSave&)>& before_write_hook() { static std::function<vo
 std::atomic<bool> g_frozen{false};
 std::uint64_t ProfileSave::write_count() { return g_writes.load(); }
 void ProfileSave::set_frozen(bool frozen) { g_frozen.store(frozen); }
+bool ProfileSave::frozen() { return g_frozen.load(); }
 void ProfileSave::set_before_write(std::function<void(ProfileSave&)> hook) { before_write_hook() = std::move(hook); }
 
 bool ProfileSave::write() {
@@ -175,16 +196,24 @@ bool ProfileSave::write() {
     if (const auto& hook = before_write_hook()) hook(*this); // the savables' SaveData (TU3 825244D0)
     stats_.collect(*this);
     if (!dirty_) return false;
-    auto target = path_;
-    if (write_aside_) target += ".port-new";
-    write_memcard_save(target, save_);
+    std::error_code ec;
+    if (!kept_ && skate3::io::exists(path_, ec)) { // a session's first write: the save it replaces is kept
+        if (!reads(path_)) skate3::io::keep_copy(path_, ".bad"); // (when it cannot be, this throws: nothing is written over it)
+        else if (damaged_) path_ += ".port-new"; // it was only held by another program until now: it stays, this session's goes beside it
+        else try {
+            skate3::io::ifstream in(path_, std::ios::binary);
+            write_file_atomic(beside(path_, ".bak"), skate3::io::read_rest(in));
+        } catch (const std::exception&) {} // (no room for a copy is no reason not to save)
+    }
+    kept_ = true;
+    write_memcard_save(path_, save_);
     ++g_writes;
     // No save icon here: TU3 only writes the profile (and shows the icon) for the saves its FE states and the progression ask
     // for (cMsgInitAutosave after a challenge's rewards, Edit Skater's Finish with a change, leaving Options / Music Player /
     // the team screen with a change, a cheat code); the port's other writes keep the file current and stay silent. The
     // callers of those TU3 saves call save_icon::notify_write() (research/BUGFIX_NOV20B.md 5).
     dirty_ = false;
-    std::cout << "PROFILE_SAVE written " << target.string() << '\n';
+    std::cout << "PROFILE_SAVE written " << path_.string() << '\n';
     return true;
 }
 

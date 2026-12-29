@@ -84,6 +84,8 @@ struct DecodedLook {
 };
 // Never throws. Empty: no bytes. Unknown: neither sender's format, or a blob that fails a check (error says which).
 DecodedLook decode_look(ByteSpan bytes);
+// The bytes of a base64 text; throws for anything else.
+Bytes unbase64(std::string_view text);
 
 // ---- this port's skater in the Skate 2 Rust port's format ----
 // HOST (user 2026-11-29: Skate 2 players "see me im just the default skater"): a Skate 2 game builds a player's skater only from

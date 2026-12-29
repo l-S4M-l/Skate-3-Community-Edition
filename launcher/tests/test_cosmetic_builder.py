@@ -85,6 +85,23 @@ def test_a_project_and_an_opened_pack_round_trip(tmp_path: Path) -> None:
     assert {k: v for k, v in again.items() if k != "cosmetic_data"} == {k: v for k, v in cb.info_json(pack).items() if k != "cosmetic_data"}
 
 
+def test_a_shared_pack_stays_in_its_folder(tmp_path: Path) -> None:
+    """Opening a pack somebody shared writes only into the work folder, and takes only the pack's own files for its pictures."""
+    sce = cb.export_sce(tee_pack(tmp_path), tmp_path / "tees.sce")
+    for name in ("M:gamedata/plugins/x/mod/plugin.dll", "../out.txt"):
+        bad = tmp_path / "bad.sce"; bad.write_bytes(sce.read_bytes())
+        with zipfile.ZipFile(bad, "a") as archive: archive.writestr(name, b"x")
+        with pytest.raises(ValidationError, match="Unsafe"):
+            cb.open_pack(bad, tmp_path / "work")
+    assert not (tmp_path / "out.txt").exists() and not (tmp_path / "work" / "out.txt").exists()
+    mine = tmp_path / "mine.png"; mine.write_bytes((cb.stage(tee_pack(tmp_path), tmp_path / "staged") / "mod" / "deck.png").read_bytes())
+    info = json.loads((tmp_path / "staged" / "info.json").read_text(encoding="utf-8"))
+    for name in (str(mine), "../../mine.png", "\\\\server\\share\\deck.png"):
+        info["cosmetic_data"][1]["image_file"] = name
+        (tmp_path / "staged" / "info.json").write_text(json.dumps(info), encoding="utf-8")
+        assert "image" not in cb.open_pack(tmp_path / "staged", tmp_path / "work").items[1].images
+
+
 def test_an_example_pack_opens_with_its_maps_found_by_name(tmp_path: Path) -> None:
     example = Path(__file__).resolve().parents[1] / "examples" / "example_pbr_cosmetics"
     opened = cb.open_pack(example, tmp_path)

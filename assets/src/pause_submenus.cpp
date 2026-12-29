@@ -1697,6 +1697,11 @@ void TeamManagementScreen::update(double seconds) {
     RetailScreen::update(seconds);
     fit_edit_menu();
     if (name_popup && name_popup->is_open()) name_popup->update(seconds);
+    else if (auto name = online_name && RetailScreen::is_open() ? online_name() : std::string(); !name.empty() && name != player_name) { // HOST: the online server refused the new one
+        player_name = std::move(name);
+        save();
+        queue_state(team_update_teammate);
+    }
 }
 // ==== quick change ==== HOST (user 2026-12-15, a photo of the team box: "Remove this box and shift the skater boxes up to make room"):
 // the team header (mContent.mHeader: the team logo box and the team name) is hidden and the player cards (mContent.mPlayerCards, with

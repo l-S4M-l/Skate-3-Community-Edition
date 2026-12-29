@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import runpy
+import shutil
 import zipfile
 from pathlib import Path
 
@@ -54,10 +55,11 @@ def test_entries_the_game_cannot_play_are_warnings() -> None:
         {"id": "car_park", "world": "w", "start": {"position": [0, 0, 0]}},
         {"id": "race", "type": "race", "world": "w", "start": {"position": [0, 0, 0]}},
         {"id": "nowhere", "start": {"position": [0, 0, 0]}},
+        {"id": "elsewhere", "world": "//server/w", "start": {"position": [0, 0, 0]}},
         {"id": "no_start", "world": "w"}]}]}
     result = count_challenges(doc)
     assert result.challenges == 2 and result.groups == 1 and result.worlds == ("DIST_University", "SanVanelona")
-    assert len(result.warnings) == 5 and all("leaves it out" in w for w in result.warnings)
+    assert len(result.warnings) == 6 and all("leaves it out" in w for w in result.warnings)
     assert any("nothing" in w or "no challenge" in w for w in count_challenges({"format": 1, "groups": []}).warnings)
 
 
@@ -104,3 +106,8 @@ def test_a_launch_puts_the_enabled_pack_in_the_games_challenges_folder(tmp_path:
     sync_challenges(game, mods, [])
     assert not (folder / "smokeys-challenges").exists()
     assert (folder / "my-challenges" / "info.json").is_file()
+    # nor made by a pack of that name, which the next launch would replace or remove with the player's challenges in it
+    shutil.copytree(mods / "smokeys-challenges", mods / "my-challenges")
+    shutil.rmtree(folder / "my-challenges")
+    assert sync_challenges(game, mods, [("my-challenges", "1.0.0")]).blocked == ("my-challenges",)
+    assert not (folder / "my-challenges").exists()

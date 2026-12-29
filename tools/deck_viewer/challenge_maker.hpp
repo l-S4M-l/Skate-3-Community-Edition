@@ -140,8 +140,15 @@ inline bool write_file(const std::filesystem::path& file, const std::string& tex
 
 inline bool write(const std::filesystem::path& dir, const std::vector<ModChallenge>& all) {
     if (dir.empty()) return false;
-    std::error_code ec;
-    if (!skate3::io::is_regular_file(dir / "info.json", ec)) {
+    const auto file = dir / "mod" / "challenges.json";
+    std::string problem;
+    const auto before = cp::read(dir, problem);
+    if (std::error_code ec; skate3::io::exists(file, ec) && (!before || !before->problems.empty())) {
+        // a slip made in it by hand: `all` lacks what did not read, so the file as it was stays beside the new one
+        try { skate3::io::keep_copy(file, ".bak"); } catch (const std::exception&) { return false; }
+        std::cout << "CHALLENGE_MAKER challenges.json did not read whole (" << (before ? before->problems.front() : problem) << "): kept as challenges.json.bak\n";
+    }
+    if (!before) {
         auto info = json::Value::object();
         info.set("id", kFolder);
         info.set("name", kName);
@@ -150,7 +157,7 @@ inline bool write(const std::filesystem::path& dir, const std::vector<ModChallen
         info.set("description", "Challenges made in the game's Challenge Maker.");
         if (!detail::write_file(dir / "info.json", json::write(info))) return false;
     }
-    return detail::write_file(dir / "mod" / "challenges.json", file_text(all));
+    return detail::write_file(file, file_text(all));
 }
 
 // Saves `m` (a new one gets an id; an id saved before is replaced in place). Returns its id, empty when it is not saved (no name, no

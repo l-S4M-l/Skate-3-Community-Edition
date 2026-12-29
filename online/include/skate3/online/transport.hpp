@@ -114,6 +114,7 @@ private:
     std::uint32_t expected_ = 0;
     std::map<std::uint32_t, Received> reordered_;
     Bytes assembling_;
+    bool skipping_ = false; // the rest of a message longer than any (receive_fragment)
     std::deque<Bytes> reliable_in_;
     std::deque<Bytes> unreliable_out_;
     std::deque<Bytes> deferred_out_; // unreliable messages that ride on the next datagram sent

@@ -187,7 +187,12 @@ bool Endpoint::receive_fragment(std::uint32_t id, bool last, Bytes data) {
         Received received = std::move(it->second);
         reordered_.erase(it);
         ++expected_;
-        if (assembling_.size() + received.data.size() > largest_message) return false;
+        // A message longer than any is left out whole, and the ones after it still come (it can be another player's, sent on by the server).
+        if (skipping_ || assembling_.size() + received.data.size() > largest_message) {
+            assembling_.clear();
+            skipping_ = !received.last;
+            continue;
+        }
         assembling_.insert(assembling_.end(), received.data.begin(), received.data.end());
         if (received.last) {
             reliable_in_.push_back(std::move(assembling_));

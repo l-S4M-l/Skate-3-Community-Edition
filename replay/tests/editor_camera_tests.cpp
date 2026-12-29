@@ -543,9 +543,13 @@ void check_quick_export() {
     int row = quick_row();
     expect(row >= 0, "the editor menu has Quick Export");
     answer(row);
-    expect(popup.is_open() && popup.options == std::vector<std::string>{"#30 fps", "#60 fps", "#Quality: Normal", "#Cancel"}, "the Quick Export popup");
-    answer(2);
-    expect(popup.is_open() && popup.options[2] == "#Quality: High", "the quality row toggles");
+    expect(popup.is_open() && popup.options == std::vector<std::string>{"#Export", "#Frame Rate: 60 fps", "#Quality: Normal", "#Cancel"}, "the Quick Export popup");
+    std::string rates;
+    for (int i = 0; i < 6; ++i) { expect(popup.change(1, 1), "Frame Rate steps in place"); rates += popup.options[1].substr(13) + ";"; }
+    expect(rates == "120 fps;144 fps;240 fps;24 fps;30 fps;60 fps;", "right: every rate, round the list's end");
+    expect(popup.change(1, -1) && popup.options[1] == "#Frame Rate: 30 fps", "left: the one before");
+    expect(popup.change(2, 1) && popup.options[2] == "#Quality: High", "the quality row toggles");
+    expect(!popup.change(0, 1) && !popup.change(3, 1), "Export and Cancel are picked, not stepped");
     answer(0);
     expect(asked == std::vector<std::pair<int, int>>{{30, 85}} && editor.exporting() && !editor.export_ready(), "30 fps, High asked of the host");
     step(); // the screen without the editor's menus
@@ -571,8 +575,9 @@ void check_quick_export() {
 
     row = quick_row(); // a second one right after the first
     answer(row);
-    expect(popup.options[0] == "#30 fps  (last used)" && popup.options[2] == "#Quality: High", "the last choice is remembered");
-    answer(1);
+    expect(popup.options[1] == "#Frame Rate: 30 fps" && popup.options[2] == "#Quality: High", "the last choice is remembered");
+    popup.change(1, 1);
+    answer(0);
     expect(asked.back() == std::pair{60, 85} && editor.exporting(), "60 fps asked");
     for (int i = 0; i < 40; ++i) step();
     press(0x2000);
@@ -607,8 +612,74 @@ void check_quick_export() {
     step();
     pending = false;
 
+    // Name Video: the naming box on the finished video's name, then its line
+    assets::TextEntryPopup naming(movie);
+    editor.name_popup = &naming;
+    std::string typed;
+    model.rename_video = [&](const std::string& name) { typed += name + ";"; return "Video saved: " + name; };
+    const auto finish = [&](const std::string& line, const std::string& saved) { // one export, and what the host says at its end
+        answer(quick_row());
+        answer(0);
+        step();
+        editor.end_export(line, saved);
+    };
+    const auto close_box = [&] { // its outro, then the frame that says the line
+        naming.close();
+        naming.update(1.0);
+        editor.update(0.1);
+    };
+    finish({}, {});
+    expect(!naming.is_open() && !popup.is_open(), "cancelled: nothing to name");
+    finish("The video could not be written", {});
+    expect(!naming.is_open() && popup.description == "#The video could not be written", "no file: why, and nothing to name");
+    answer(0);
+    finish("Video saved: replay-1", "replay-1");
+    expect(naming.is_open() && !popup.is_open() && naming.title_id == "#Name Video" && naming.edit().text() == "replay-1", "the naming box opens on the video's name");
+    close_box();
+    expect(typed.empty() && popup.is_open() && popup.description == "#Video saved: replay-1", "B keeps the name and says where it is");
+    answer(0);
+    finish("Video saved: replay-1", "replay-1");
+    naming.accepted("My Line");
+    close_box();
+    expect(typed == "My Line;" && popup.is_open() && popup.description == "#Video saved: My Line", "A names it");
+    answer(0);
+    // under the Advanced Editor: the box works, and every line is left for that editor (a popup of this screen would not be drawn)
+    int lines = 0;
+    model.take_message = [&] { ++lines; return std::string("The sound is ready"); };
+    editor.set_suppressed(true);
+    editor.name_video("Video saved: replay-1", "replay-1");
+    expect(naming.is_open() && editor.take_name_line().empty(), "under the Advanced Editor: the box, no line yet");
+    naming.accepted("Another");
+    close_box();
+    expect(!popup.is_open() && lines == 0, "under the Advanced Editor: no popup, the game's line not taken");
+    expect(editor.take_name_line() == "Video saved: Another" && editor.take_name_line().empty(), "the Advanced Editor gets the line, once");
+    editor.set_suppressed(false);
+    editor.update(0.1);
+    expect(popup.is_open() && popup.description == "#The sound is ready", "back in this editor: its popup");
+    model.take_message = nullptr;
+    answer(0);
+
     load(0.5, 0.505); // 0.05 s: nothing to export
     expect(quick_row() < 0, "no Quick Export row for an empty trim");
+
+    // the Advanced Editor's own (Ctrl+E): a button for every rate
+    replay::studio::StudioScreen studio;
+    studio.links.videos_dir = std::filesystem::temp_directory_path() / "skate3_editor_quick_export";
+    studio.set_recording(1, 10.0);
+    studio.open();
+    replay::studio::ui::Input box, down, up, enter;
+    box.ctrl = box.pressed['E'] = enter.pressed[0x0D] = true;
+    down.left = down.left_pressed = up.left_released = true;
+    rates.clear();
+    for (int i = 0; i < 6; ++i) {
+        down.pointer = up.pointer = {589.f + 50.f * static_cast<float>(i), 319.f};
+        for (const auto* input : {&box, &down, &up, &enter}) studio.frame(*input, {}, 1.0 / 60.0);
+        const auto start = studio.take_export_start();
+        rates += (start ? std::to_string(start->fps) : std::string("none")) + ";";
+        studio.export_done({});
+    }
+    std::filesystem::remove_all(studio.links.videos_dir);
+    expect(rates == "24;30;60;120;144;240;", "Advanced Editor: every rate has its button");
 }
 // ==== save demo ==== the row under Save Replay in Save..., the naming box on the new file, the line; a ride that cannot be saved says why
 void check_save_demo() {

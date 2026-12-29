@@ -105,6 +105,7 @@ std::vector<Row> decode_rows(std::span<const std::uint8_t> raw) {
     Reader in{raw};
     Row prev;
     while (in.at < raw.size()) {
+        if (rows.size() == most_ticks) throw std::runtime_error("demo file: the run is longer than any recording");
         Row r = prev;
         r.camera.reset();
         r.hash = 0;
@@ -161,6 +162,7 @@ bool save(const std::filesystem::path& path, const Header& header, std::span<con
         const auto raw = encode_rows(rows, header.clip, header.checks_every);
         const auto packed = pack(raw);
         std::vector<std::uint8_t> track_packed;
+        if (track.size() > most_unpacked) track = {}; // (read() would refuse the file)
         if (!track.empty()) track_packed = pack(track);
         std::error_code ec;
         if (const auto dir = path.parent_path(); !dir.empty()) skate3::io::create_directories(dir, ec);

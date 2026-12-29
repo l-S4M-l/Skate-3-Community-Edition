@@ -91,6 +91,8 @@ void yaml_tests() {
     CHECK(!yaml::parse("A:\n  - item\n", &error));
     CHECK(!yaml::parse("A: \"open\n", &error));
     CHECK(!yaml::parse("A: 1\nA: 2\n", &error));
+    CHECK(!yaml::parse("A: \"\\U00110000\"\n", &error)); // (no such characters)
+    CHECK(!yaml::parse("A: \"\\ud800\"\n", &error));
     CHECK(yaml::quote_if_needed("Null") == "\"Null\"");
     CHECK(yaml::quote_if_needed("") == "\"\"");
     CHECK(yaml::quote_if_needed("LS X-") == "LS X-");

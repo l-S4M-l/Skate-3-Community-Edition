@@ -569,6 +569,7 @@ public:
     // the last map (a shared_ptr<void> as share_renderer() gives it) has the level a request for `requested` samples means on this GPU.
     void set_max_frame_rate(float fps);
     float max_frame_rate() const;
+    void toggle_frame_cap(); // ==== hotkeys ==== the game's frame-rate cap key (main.cpp); with debug_controls on the viewer reads F3 itself
     // ==== vsync switch ==== the renderer's present mode from the next frame on (VulkanRenderer::set_vsync).
     void set_vsync(bool on);
     bool vsync() const;

@@ -417,6 +417,11 @@ void graphics() {
     p.graphics.quality = {3, 8, 16, 12, 270.f};
     const auto back = project_from_json(json::parse(json::write(project_json(p))));
     CHECK(back.graphics == p.graphics);
+    {
+        auto elsewhere = p;
+        elsewhere.graphics.settings.sky = "\\\\server\\share\\dusk.hdr";
+        CHECK(project_from_json(json::parse(json::write(project_json(elsewhere)))).graphics.settings.sky.empty());
+    }
     // the settings the tab got later (2026-12-24): an edit file from before them (the one above) says nothing about them, and still does not
     // once it is saved again; an edit that has them keeps every one
     CHECK(!back.graphics.settings.more && json::write(project_json(p)).find("\"more\"") == std::string::npos);

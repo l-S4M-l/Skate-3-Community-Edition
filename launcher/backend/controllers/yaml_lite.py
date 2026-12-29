@@ -48,7 +48,7 @@ def _trim(s: str) -> str:
 
 
 def _scalar(s: str, is_key: bool) -> tuple[str, str] | None:
-    """(the scalar starting at s[0], what follows it); None on an unterminated quote."""
+    """(the scalar starting at s[0], what follows it); None on an unterminated quote or a character that does not exist."""
     if s.startswith('"'):
         out: list[str] = []
         i = 1
@@ -72,7 +72,10 @@ def _scalar(s: str, is_key: bool) -> tuple[str, str] | None:
                 hexdigits = s[i + 1:i + 1 + digits]
                 if not all(h in "0123456789abcdefABCDEF" for h in hexdigits):
                     return None
-                out.append(chr(int(hexdigits, 16)))
+                code = int(hexdigits, 16)
+                if code > 0x10FFFF or 0xD800 <= code < 0xE000:
+                    return None
+                out.append(chr(code))
                 i += digits
             else:
                 out.append(e)

@@ -135,7 +135,7 @@ The `PROFILE_SAVE`, `CAS_SAVE`, `SAVE_ICON` and `SAVE_HOOK` console lines show e
 ### Where the files live
 `<profile dir>` = `--profile-dir` (default `private/profile`, through `resolve_demo_asset`): `SKATER.P` (or an Xbox `ALIAS_SKATER`
 package dropped in as is; the port then writes `SKATER.P` beside it) and the content containers (`SPARK_SKATER` package, or PS3
-`BLUS30464-*_SKATER` folders). A save the port cannot decode is never overwritten: writes go to `SKATER.P.port-new`.
+`BLUS30464-*_SKATER` folders). A save the port cannot decode is kept as `SKATER.P.bad`; the game goes on from `SKATER.P.bak`, the save as the session before found it. One it can read again by its first write (another program held it) stays, and that session goes to `SKATER.P.port-new`.
 `private/cas/record.txt` stays a readable mirror of the skater; `private/cas/custom.s3skater` is the built skater and
 `private/cas/profile.txt` the profile text it was built from (a launch rebuilds when they differ).
 

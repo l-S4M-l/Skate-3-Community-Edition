@@ -8,6 +8,7 @@
 // port: BoardRollingAudio's remote board), so both games hear each other's skaters. The field order is the Rust port's
 // `visit`; a record of another layout (fewer values) does not decode.
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -274,10 +275,13 @@ inline SkaterAudioRecord relative_to_root(SkaterAudioRecord record, const std::a
     return record;
 }
 
-// relative_to_root's offsets as world positions again, about the root position shown.
+// relative_to_root's offsets as world positions again, about the root position shown: at most 10 m from it (a player is heard where they are).
 inline SkaterAudioRecord at_root(SkaterAudioRecord record, const std::array<float, 3>& root) {
-    for (Lanes* position : audio_record_detail::positions(record))
-        for (std::size_t axis = 0; axis < 3; ++axis) (*position)[axis] += root[axis];
+    for (Lanes* position : audio_record_detail::positions(record)) {
+        Lanes& p = *position;
+        const float away = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+        for (std::size_t axis = 0; axis < 3; ++axis) p[axis] = (away > 10.f ? p[axis] * 10.f / away : p[axis]) + root[axis];
+    }
     return record;
 }
 

@@ -1674,7 +1674,7 @@ nothing waits for it any more. The swap itself
   grip; under a moving grip it is its first frame.
 - On top of the item's texture, not instead of it (2026-12-24; user: "why does it just swap the texture ... move it around the exisiting
   texture"). A drop or a pick starts it on the item's front at half the item's size and opens Adjust Graphic at once (a list item not
-  worn is put on first; no popup): right stick moves, left stick up / down sizes, LB / RB turn, A keeps, B Change Graphic (Custom Logos),
+  worn is put on first; no popup): right stick moves, left stick up / down sizes, LB / RB turn, A keeps, B Cancel (2026-12-28, below),
   Y Reset, X whole item / placed. Edit Clothing and Hair: Custom Texture, or Custom Textures + Remove Custom Textures; with more than nine rows
   Colour Code goes first, then the colour presets row.
 - `item_texture_frame` finds the front middle on the UV map from the item's mesh (the surface seen from the front; a deck from below; one
@@ -1722,6 +1722,11 @@ Edit Skater's last row opens four sliders: Skate 2 Trucks, Skate 2 Wheels, Skate
 - Griptape: `grip_graphics_text`, the entries with "||" between; one entry is written as before. A line each, painted in order.
 - Limits: of several moving pictures the top one plays and the rest show their first frame (one map plays one picture); a peer is sent 24
   pictures of a player at most.
+- B in every Adjust Graphic screen, the tattoos' too (2026-12-28; user: "allow the user to backout of a logo adding on a item by pressing B
+  when you do that cancels the thing they were placing"). R: B is Change Graphic, back to the list with the graphic still on. H: Cancel
+  (ID_COMMON_CANCEL): the graphics as they were before the A, X or drop that opened the screen (`FeState::before_placing`), so a new one
+  comes off again and one that was on goes back where it was. The clothes X takes off or puts on stay. A dropped picture goes back to the menu
+  it was dropped on (several dropped at once: all of them go).
 
 ## What is on comes first (HOST, 2026-12-25; user: "make it so the edit skater selection thats picked always shows first if its multiselection like props show em all that are selected at the top")
 

@@ -113,7 +113,9 @@ def write_pack(work, out_path):
                     full = os.path.join(root, fn)
                     z.write(full, os.path.relpath(full, work).replace(os.sep, "/"))
     else:
-        if os.path.isdir(out_path):
+        if os.path.isdir(out_path):  # emptied for the new pack: only ever an older pack's folder
+            if os.listdir(out_path) and not os.path.isfile(os.path.join(out_path, "info.json")):
+                raise ValueError(f"{out_path} holds other files: choose an empty folder, or name a new one")
             shutil.rmtree(out_path)
         shutil.copytree(work, out_path)
     return out_path

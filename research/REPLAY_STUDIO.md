@@ -176,16 +176,25 @@ the whole edit (not keyed), saved in the edit (`"graphics"` in the edit JSON, `s
 
 ## 8. Quick Export
 
-- Quick Export (top bar, Ctrl+E): 24 / 30 / 60 frames a second, Normal / High quality, into `videos` beside the edits folder (the
+- Quick Export (top bar, Ctrl+E): 24 / 30 / 60 / 120 / 144 / 240 frames a second (`demo::render_rates`: one list for both editors and
+  Render Video, all six since 2026-12-29), Normal / High quality, into `videos` beside the edits folder (the
   playtest: `gamedata\videos`, as Render Video; the dev viewer: `local\videos`). The editor steps its playhead one video frame at a
   time from the in point to the out point (`advance`: the speed track's slow motion becomes more frames, each a blend of the two
   recorded ticks around it) and `EditorHost::studio_export` writes each drawn frame's scene without the UI
   (`DebugViewer::set_offline_render(1 / fps, sink, without_ui)`: fixed frame time, textures waited for) through `replay::video::Writer`
   (Media Foundation / ffmpeg). Esc cancels (nothing is left). Sound (2026-12-24): section 10.
 - The retail editor's Render Video (a demo re-run by a headless copy, with sound) is still there with `replay_editor = classic`.
+- **Name Video** (2026-12-29; user: "allow to quick export to rename it"): once the file is closed the game's naming box opens on its
+  name, as Name Replay does after Save Replay; A / Enter renames it (`EditorModel::rename_video`, `History::rename_clip`: a demo's rules,
+  the file's own ending kept, never over another video), B / Esc keeps the date name, then a line says where it is. The Advanced
+  Editor has no text field of its own, so it is the same box there: `EditorScreen` draws it and reads the pad although it is
+  suppressed, the Advanced Editor is covered meanwhile (no panels, no input), and the line is that editor's message
+  (`take_name_line`). Lines the game has for the player (a loaded ride's sound is ready) are left for the Advanced Editor too while it
+  is open: the regular editor under it took them into a popup nobody saw.
 - **The regular editor has it too** (2026-12-24; user: "add quick export to the regular replay editor"): the menu row **Quick
-  Export** (by Render Video; only listed with at least 0.1 s between the heads) opens 30 fps / 60 fps / Quality: Normal or High /
-  Cancel (the last choice kept while the game runs). One writer for both (`EditorHost::export_begin` / `export_end`); only the
+  Export** (by Render Video; only listed with at least 0.1 s between the heads) opens Export / Frame Rate / Quality / Cancel (since
+  2026-12-29; left / right or A step the two values in place, the last choice kept while the game runs; before: 30 fps / 60 fps /
+  Quality / Cancel). One writer for both (`EditorHost::export_begin` / `export_end`); only the
   clock differs. `EditorScreen` steps `take().param` as RB plays it (`speed_at / length / fps` a video frame, start head to end
   head), so trim, camera clips, speeds, shake, colour channels and the overhaul are playback's own code. The first pad step keeps
   the start frame up (the screen composed before it still had the menu), so the video starts one game frame later.

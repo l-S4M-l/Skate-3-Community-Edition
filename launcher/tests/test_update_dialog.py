@@ -1,9 +1,11 @@
 """The update prompt, its progress window and the Settings rows (gui/update_dialog.py, MainWindow ==== updates ====)."""
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import QSize, Qt, QUrl
+from PyQt5.QtGui import QImage, QTextDocument
 from PyQt5.QtWidgets import QLabel, QTextBrowser, QWidget
 
 from backend.release_signing import GAME_NAME, LAUNCHER_NAME
@@ -32,6 +34,18 @@ def test_prompt_buttons_and_notes(qtbot):
     assert "build 222222 (v.0.2.0) is out" in head and "You have build 111111" in head
     unknown = UpdatePromptDialog(result("unknown")); qtbot.addWidget(unknown)
     assert "not a GitHub release" in unknown.findChild(QLabel).text()
+
+
+def test_a_release_shows_no_pictures_and_only_words_in_its_name(qtbot, tmp_path):
+    """The notes and the name come before the signature is checked: neither may make the launcher open a picture."""
+    picture = QImage(64, 64, QImage.Format_RGB32); picture.fill(Qt.red); picture.save(str(tmp_path / "a.png"))
+    address = QUrl.fromLocalFile(str(tmp_path / "a.png"))
+    found = result()
+    release = replace(found.latest, build_id="", name=f'<img src="{address.toString()}">', notes=f"![x]({address.toString()}) [page](https://example.com) notes")
+    dialog = UpdatePromptDialog(replace(found, latest=release)); qtbot.addWidget(dialog)
+    notes = dialog.findChild(QTextBrowser)
+    assert notes.loadResource(QTextDocument.ImageResource, address).size() == QSize(1, 1) and "notes" in notes.toPlainText()
+    assert notes.document().idealWidth() < 200 and "&lt;img" in dialog.findChild(QLabel).text()
 
 
 def test_progress_cancel(qtbot):

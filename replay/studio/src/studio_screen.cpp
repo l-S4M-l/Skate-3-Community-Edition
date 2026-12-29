@@ -726,7 +726,8 @@ std::string StudioScreen::open_project_file(const std::filesystem::path& file) {
         if (!edit) throw std::runtime_error("it has no edit");
         auto p = project_from_json(*edit);
         // what it carries goes beside the projects: <edits>/.open/<name>/ (its packs: a pack this game has is used instead)
-        const auto dir = links.edits_dir / ".open" / (skate3::io::plain_name(file.stem()) ? file.stem() : std::filesystem::path("project"));
+        // (emptied first: a file named "...s3replay" would name the projects' own folder)
+        const auto dir = links.edits_dir / ".open" / (skate3::io::plain_name(file.stem()) && skate3::io::single_name(file.stem().string()) ? file.stem() : std::filesystem::path("project"));
         std::error_code ec;
         skate3::io::remove_all(dir, ec);
         for (const auto& [name, bytes] : b.files) {

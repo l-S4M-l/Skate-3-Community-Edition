@@ -3,6 +3,7 @@
 #include "realistic_screen.hpp"
 
 #include "skate3/assets/apt_renderer.hpp"
+#include "skate3/assets/hotkeys.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -562,7 +563,7 @@ void RealisticScreen::draw_footer() {
     const bool show_message = !message_.empty() && clock_ < message_until_;
     const std::string line = show_message ? message_ : hint_;
     canvas_.text_fit(line, f.x + 12.f, f.y + 8.f, kSmall, f.w - 24.f, show_message ? (message_warn_ ? kWarning : kGood) : kTextDim);
-    canvas_.text_fit("F12 or Esc closes    right click: Skate 3's value    wheel: a step", f.x + 12.f, f.y + 27.f, kTiny, f.w - 24.f, kTextFaint);
+    canvas_.text_fit(assets::hotkey_name(assets::Hotkey::realistic_window) + " or Esc closes    right click: Skate 3's value    wheel: a step", f.x + 12.f, f.y + 27.f, kTiny, f.w - 24.f, kTextFaint);
 }
 
 // ------------------------------------------------------------------ presets

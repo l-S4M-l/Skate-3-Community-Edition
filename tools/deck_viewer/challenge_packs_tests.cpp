@@ -76,6 +76,10 @@ int main(int argc, char** argv) {
               "area: \"anywhere\" is wider than any world, [x, y, z] its half sizes, none the 16 x 12 x 16 m box");
         check(by["cc_untitled_group"]->group == "Pack" && by["cc_untitled_group"]->title == "untitled_group",
               "a group without a title is listed under the pack's name; a challenge without a title by its id");
+        std::vector<std::string> elsewhere;
+        check(cp::parse(R"({"format": 1, "groups": [{"challenges": [{"id": "a", "world": "\\\\server\\share\\x", "start": {"position": [0, 0, 0]}},
+            {"id": "b", "world": "../x", "start": {"position": [0, 0, 0]}}]}]})", "P", elsewhere).empty() && elsewhere.size() == 2,
+              "a world that is a path elsewhere is left out");
         std::vector<std::string> bad;
         check(cp::parse("{\"format\": 2, \"groups\": []}", "P", bad).empty() && bad.size() == 1 && cp::parse("not json", "P", bad).empty() && bad.size() == 2,
               "another format, or a file that is not JSON, gives nothing and says why");
@@ -162,6 +166,28 @@ int main(int argc, char** argv) {
                   back.type == "skate" && back.waits[0] && back.waits[1] && near((*back.waits[1])[0], 12.f) && !back.waits[2] &&
                   with_seats[0].challenges[0].waits.empty(),
               "waiting spots by seat: the placed ones in order as \"waits\" (\"wait\" = the first); one or none writes no \"waits\"");
+        { // a slip made by hand in either file: what did not read is kept beside the new one, once, and the next saves go on
+            const auto slipped = mk::folder({root / "slip"});
+            const auto file = slipped / "mod" / "challenges.json", kept = slipped / "mod" / "challenges.json.bak";
+            const auto text = [](const std::filesystem::path& p) { std::ifstream f(p, std::ios::binary); return std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()); };
+            auto c = one;
+            c.id.clear();
+            const auto titled = [&](const char* title) { c.title = title; return mk::save(slipped, c, why); };
+            titled("First");
+            titled("Second");
+            check(!std::filesystem::exists(kept) && mk::list(slipped).size() == 2, "no copy while all is well");
+            const auto broken = text(file) + "}";
+            std::ofstream(file, std::ios::binary | std::ios::trunc) << broken;
+            check(mk::list(slipped).empty() && !titled("Third").empty() && mk::list(slipped).size() == 1 && text(kept) == broken, "a slip in challenges.json: the file is kept");
+            titled("Fourth");
+            check(mk::list(slipped).size() == 2 && text(kept) == broken, "and stays kept through the next save");
+            const auto good = text(file);
+            std::ofstream(slipped / "info.json", std::ios::binary | std::ios::trunc) << "{";
+            titled("Fifth");
+            titled("Sixth");
+            check(mk::list(slipped).size() == 2 && text(kept) == broken && text(slipped / "mod" / "challenges.json.bak2") == good,
+                  "a slip in info.json: the same, beside the one kept before, and info.json is written again");
+        }
         std::string pack_why;
         const auto sce = mk::pack_sce(dir, "Rail Spots!", pack_why);
         std::ifstream in(sce, std::ios::binary);

@@ -20,6 +20,7 @@
 #include "pb_book.hpp"
 
 #include "skate3/assets/apt_renderer.hpp"
+#include "skate3/assets/hotkeys.hpp"
 #include "skate3/render/ui.hpp"
 
 #include <algorithm>
@@ -424,7 +425,7 @@ public:
             }
             {
                 const auto& demo = on_rival(selected_) ? rival_->demo : pb::book().run(run_at(selected_)).demo;
-                if (demo.empty()) { say("No demo of this run: F10 right after a run saves it"); return; }
+                if (demo.empty()) { say("No demo of this run: " + assets::hotkey_name(assets::Hotkey::save_last_run) + " right after a run saves it"); return; }
                 play(pb::text_path(demo), false);
             }
             return;
@@ -641,7 +642,7 @@ public:
         for (const auto& h : hints) total += disc + 6.f + k.advance(h.label, label_size) + gap;
         float x = right - pad - 4.f - (total - gap);
         if (!message_.empty()) k.text(k.fitted(message_, 15.f, x - left - pad - 16.f), left + pad + 4.f, fy + 2.f, 15.f, lit_value, false);
-        else if (!sessions_view_ && count > 0) k.text("Tab or B to close", left + pad + 4.f, fy + 2.f, 15.f, ink, false);
+        else if (!sessions_view_ && count > 0) k.text(assets::hotkey_name(assets::Hotkey::pb_leaderboard) + " or B to close", left + pad + 4.f, fy + 2.f, 15.f, ink, false);
         for (const auto& h : hints) {
             const float x_start = x;
             const float drawn = draw_button(k, button, h.letter, x, fy, disc);

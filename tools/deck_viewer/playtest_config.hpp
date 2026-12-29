@@ -227,6 +227,7 @@ struct Config {
     std::optional<bool> online_free_roam;          // ==== online free roam ==== no play area in an online free skate
     std::optional<bool> online_replay_editor;      // ==== replay editor online ==== the Replay Editor in online free roam (never during a round)
     std::optional<bool> spectate_notice;           // ==== online ==== the "Watching <name>" line when spectating starts (config only; unset = off)
+    std::optional<std::string> hotkeys;            // ==== hotkeys ==== the changed keys, "chat:Y record_clip:R" (assets/hotkeys.hpp reads it); unset / empty = the defaults
     std::optional<bool> road_camera;               // ==== road camera ==== TU3's Road camera states on a road; unset = off (config.ini only)
     std::optional<std::string> skate2_data;        // ==== online ==== the user's Skate 2 data folder (holds data/db/db.big); empty = look beside the game's folders
     std::optional<std::string> skate_it_data;      // ==== skate it world ==== the user's Skate It: a decrypted Wii disc image or a Dolphin extract; empty = no Skate It
@@ -572,6 +573,12 @@ inline const char* default_text =
     "# says who you are watching and that B stops. Off: no line; B and LB + B still work. Only here, not in the game's menus.\n"
     "spectate_notice = off\n"
     "\n"
+    "# Hotkeys: the keyboard keys and controller buttons you changed, as action:key with a space between two (chat:Y\n"
+    "# pad_restart:RB+X). Empty = the game's own. The launcher sets them in Settings > Game > Hotkeys. The keys: free_camera,\n"
+    "# record_clip, save_last_run, chat, pb_leaderboard, online_games, realistic_window, controller_setup, bounce_pop, frame_cap,\n"
+    "# brighter, darker. On a controller: pad_free_camera, pad_restart, pad_watch_next, pad_spawn_on.\n"
+    "hotkeys =\n"
+    "\n"
     "# Controllers. Xbox pads work as always. PlayStation pads (DualShock 4, DualSense, DualShock 3 with the DsHidMini\n"
     "# driver) work too, with RPCS3's default layout. To use your RPCS3 controller settings, copy what is inside RPCS3's\n"
     "# config\\input_configs folder into gamedata\\input_configs, or press F8 in the game to set them up (the game picks\n"
@@ -835,6 +842,8 @@ inline Config load(const std::filesystem::path& path) {
         } else if (key == "online_free_roam") { // ==== online free roam ====
             config.online_free_roam = parse_bool(value);
             if (!config.online_free_roam) std::cout << "CONFIG line " << number << ": online_free_roam needs on or off, got \"" << value << "\"\n";
+        } else if (key == "hotkeys") { // ==== hotkeys ====
+            config.hotkeys = value;
         } else if (key == "spectate_notice") { // ==== online ==== the "Watching <name>" line
             config.spectate_notice = parse_bool(value);
             if (!config.spectate_notice) std::cout << "CONFIG line " << number << ": spectate_notice needs on or off, got \"" << value << "\"\n";
@@ -976,6 +985,7 @@ inline Config load(const std::filesystem::path& path) {
               << ", online_challenge " << (config.online_challenge && !config.online_challenge->empty() ? *config.online_challenge : "(unset: free skate)")
               << ", pad_poll_hz " << (config.pad_poll_hz ? std::to_string(*config.pad_poll_hz) : "(unset: 60)")
               << ", startup_sequence " << (config.startup_sequence ? (*config.startup_sequence ? "on" : "off") : "(unset)")
+              << ", hotkeys " << (config.hotkeys && !config.hotkeys->empty() ? *config.hotkeys : "(unset: the defaults)")
               << ", last_run_window " << (config.last_run_window ? (*config.last_run_window ? "on" : "off") : "(unset: on)") << '\n';
     return config;
 }

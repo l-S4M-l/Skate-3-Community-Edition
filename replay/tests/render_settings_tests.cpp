@@ -35,6 +35,11 @@ int main() {
     row("Frame Rate").change(1);
     row("Frame Rate").change(1);
     expect(c.fps == 144, "right twice: 144 fps");
+    row("Frame Rate").change(1);
+    row("Frame Rate").change(1);
+    expect(c.fps == 24, "past the last: 24 fps");
+    row("Frame Rate").change(-1);
+    expect(c.fps == 240, "left from the first: 240 fps");
     expect(row("Quality").slider && row("Quality").number() == 6, "quality 60 shows as 6 of 10");
     for (int i = 0; i < 9; ++i) row("Quality").change(1);
     expect(c.quality == 100, "quality stops at 100");

@@ -24,7 +24,7 @@ void append_utf8(std::string& out, unsigned code) {
     }
 }
 
-// Reads a scalar starting at s[0]; `rest` gets what follows it. Returns nullopt on an unterminated quote.
+// Reads a scalar starting at s[0]; `rest` gets what follows it. Returns nullopt on an unterminated quote or a character that does not exist.
 std::optional<std::string> scalar(std::string_view s, std::string_view& rest, bool is_key) {
     if (!s.empty() && s.front() == '"') {
         std::string out;
@@ -50,6 +50,7 @@ std::optional<std::string> scalar(std::string_view s, std::string_view& rest, bo
                     if (!std::isxdigit(static_cast<unsigned char>(h))) return std::nullopt;
                     code = code * 16 + static_cast<unsigned>(std::isdigit(static_cast<unsigned char>(h)) ? h - '0' : (std::tolower(h) - 'a' + 10));
                 }
+                if (code > 0x10FFFF || (code >= 0xD800 && code < 0xE000)) return std::nullopt;
                 i += digits;
                 append_utf8(out, code);
                 break;

@@ -5,6 +5,7 @@
 
 #include "skate3/io/long_path.hpp"
 #include "skate3/io/plain_name.hpp"
+#include "skate3/replay/render_settings.hpp" // Quick Export's frame rates
 
 #include "theme.hpp"
 
@@ -1314,8 +1315,9 @@ void StudioScreen::draw_popup() {
             ui::Rect row = r.take_top(28.f);
             canvas_.text("Frames a second", row.x, row.y + 6.f, theme::text_size, theme::text);
             row.take_left(150.f);
-            for (const int fps : {24, 30, 60}) {
-                if (button("exp-fps" + std::to_string(fps), row.take_left(60.f), std::to_string(fps), export_settings_.fps == fps)) export_settings_.fps = fps;
+            for (const auto rate : demo::render_rates()) {
+                const int fps = static_cast<int>(rate);
+                if (button("exp-fps" + std::to_string(fps), row.take_left(46.f), std::to_string(fps), export_settings_.fps == fps)) export_settings_.fps = fps;
                 row.take_left(4.f);
             }
             r.take_top(8.f);

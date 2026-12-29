@@ -130,7 +130,10 @@ void crnd_fail(const char* pExp, const char* pFile, unsigned line);
 namespace crnd {
 void crnd_assert(const char* pExp, const char* pFile, unsigned line);
 
-#ifdef NDEBUG
+// Skate 3 Community Edition: a file that defines CRND_ASSERT before it includes this header keeps its own.
+#ifdef CRND_ASSERT
+#define CRND_ASSERTS_ENABLED
+#elif defined(NDEBUG)
 #define CRND_ASSERT(x) ((void)0)
 #undef CRND_ASSERTS_ENABLED
 #else
@@ -1772,6 +1775,7 @@ bool decoder_tables::init(uint32 num_syms, const uint8* pCodesizes, uint32 table
   }
 
   m_total_used_syms = total_used_syms;
+  CRND_ASSERT(total_used_syms);  // Skate 3 Community Edition
 
   if (total_used_syms > m_cur_sorted_symbol_order_size) {
     m_cur_sorted_symbol_order_size = total_used_syms;
@@ -2662,6 +2666,7 @@ uint32 symbol_codec::get_bits(uint32 num_bits) {
 
 uint32 symbol_codec::decode(const static_huffman_data_model& model) {
   const prefix_coding::decoder_tables* pTables = model.m_pDecode_tables;
+  CRND_ASSERT(pTables);  // Skate 3 Community Edition
 
   if (m_bit_count < 24) {
     if (m_bit_count < 16) {
@@ -3178,7 +3183,8 @@ class crn_unpacker {
     const bool has_subblocks = m_pHeader->m_format == cCRNFmtETC1 || m_pHeader->m_format == cCRNFmtETC2 || m_pHeader->m_format == cCRNFmtETC2A;
     m_codec.start_decoding(m_pData + m_pHeader->m_color_selectors.m_ofs, m_pHeader->m_color_selectors.m_size);
     static_huffman_data_model dm;
-    m_codec.decode_receive_static_data_model(dm);
+    if (!m_codec.decode_receive_static_data_model(dm))  // Skate 3 Community Edition: the result was not looked at
+      return false;
     m_color_selectors.resize(m_pHeader->m_color_selectors.m_num << (has_subblocks ? 1 : 0));
     for (uint32 s = 0, i = 0; i < m_pHeader->m_color_selectors.m_num; i++) {
       for (uint32 j = 0; j < 32; j += 4)
@@ -3232,7 +3238,8 @@ class crn_unpacker {
   bool decode_alpha_selectors() {
     m_codec.start_decoding(m_pData + m_pHeader->m_alpha_selectors.m_ofs, m_pHeader->m_alpha_selectors.m_size);
     static_huffman_data_model dm;
-    m_codec.decode_receive_static_data_model(dm);
+    if (!m_codec.decode_receive_static_data_model(dm))  // Skate 3 Community Edition: the result was not looked at
+      return false;
     m_alpha_selectors.resize(m_pHeader->m_alpha_selectors.m_num * 3);
     uint8 dxt5_from_linear[64];
     for (uint32 i = 0; i < 64; i++)

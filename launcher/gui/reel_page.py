@@ -1,6 +1,7 @@
-"""The Reel page: the game's demos and saved replays (as skate.Reel > My Replays lists them), demos marked with the red recording dot;
-one exported as a .s3demo, renamed, removed (to the Recycle Bin, after asking) or rendered to a video by the game, hidden. As a list or a
-grid of cards, all of them or only the PBs, searched, and filtered by map and (PBs) by challenge.
+"""The Reel page: the game's demos and saved replays (as skate.Reel > My Replays lists them), demos marked with the red recording dot, and
+the videos exported from them, marked with a play sign. A demo or replay is exported as a video (rendered by the game, hidden) or as a
+.s3demo; a video is played here (gui/video_player.py) or copied; each is renamed or removed (to the Recycle Bin, after asking). As a list or a
+grid of cards, all of them, only the PBs or only the videos, searched, and filtered by map and (PBs) by challenge.
 backend/reel.py."""
 from __future__ import annotations
 
@@ -8,31 +9,38 @@ import datetime
 from pathlib import Path
 from typing import Callable
 
-from PyQt5.QtCore import QFile, QPoint, QProcess, QRect, QSize, Qt
+from PyQt5.QtCore import QFile, QPoint, QPointF, QProcess, QRect, QSize, Qt
 from PyQt5.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
 from PyQt5.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
-                             QLineEdit, QListView, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+                             QLineEdit, QListView, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QStackedLayout, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
                              QWidget)
 
-from backend import reel
+from backend import hotkeys, reel
 from backend.errors import LauncherError
 from .icons import icon
-from .widgets import start_hidden_game
+from .video_frame import video_frame
+from .video_player import VideoPlayer
+from .widgets import read_picture, start_hidden_game
 
 
 THUMB = QSize(96, 54)  # the game's 320 x 180 picture, shrunk
 CARD_THUMB, CARD, CELL = QSize(208, 117), QSize(224, 192), QSize(234, 202)  # the grid's
 
 
-def demo_icon(size: int = 16, demo: bool = True, thumb: bytes = b"", box: QSize = THUMB) -> QIcon:
-    """The item's picture (the frame the game grabbed when it saved it; a dark tile without one) with the game's My Replays mark for a
-    demo in its top left corner (reel_card_texture): a red dot in a white ring. `size`: the dot's."""
+def item_icon(entry: reel.ReelItem, picture: QImage, size: int = 16, box: QSize = THUMB) -> QIcon:
+    """The item's picture (the frame the game grabbed when it saved it, or one of the video's; a dark tile without one) with the game's My
+    Replays mark for a demo in its top left corner (reel_card_texture), a red dot in a white ring, or a play sign for a video. `size`: the
+    mark's."""
     pixmap = QPixmap(box * 2); pixmap.setDevicePixelRatio(2); pixmap.fill(QColor(29, 32, 38))  # (sharp at any Windows scaling)
-    picture = QImage.fromData(thumb, "JPG") if thumb else QImage()
     painter = QPainter(pixmap); painter.setRenderHint(QPainter.Antialiasing); painter.setRenderHint(QPainter.SmoothPixmapTransform)
     if not picture.isNull():
-        painter.drawImage(QRect(QPoint(0, 0), box), picture)
-    if demo:
+        place = QRect(QPoint(0, 0), picture.size().scaled(box, Qt.KeepAspectRatio)); place.moveCenter(QRect(QPoint(0, 0), box).center())
+        painter.drawImage(place, picture)
+    if entry.video:
+        painter.setPen(Qt.NoPen); painter.setBrush(QColor(20, 24, 27, 200)); painter.drawEllipse(4, 4, size, size)
+        painter.setBrush(QColor(255, 255, 255))
+        painter.drawPolygon(*(QPointF(4 + x * size, 4 + y * size) for x, y in ((0.36, 0.24), (0.36, 0.76), (0.8, 0.5))))
+    if entry.demo:
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(255, 255, 255)); painter.drawEllipse(4, 4, size - 2, size - 2)
         inset = round(size * 0.2)
@@ -53,32 +61,48 @@ def segments(name: str, *texts: str) -> tuple[QFrame, list[QPushButton]]:
     return box, made
 
 
+def item_icons(entry: reel.ReelItem, picture: QImage) -> tuple[QIcon, QIcon]:
+    """(the list's, the grid's)"""
+    return item_icon(entry, picture), item_icon(entry, picture, 20, CARD_THUMB)
+
+
+ABOUT = ("Your demos (F9 / F10 in the game), saved replays (the Replay Editor's Save Replay) and videos, newest first. Demos have the red "
+         "dot, videos the play sign. Export Video makes a video of a demo or replay: the game draws it out of sight into "
+         "gamedata\\videos, and it shows up here. Export Demo saves the demo file, to share it.")
+NO_VIDEOS = "No videos yet. Under All, pick a demo or saved replay and press Export Video."
+
+
 class ReelPage(QWidget):
-    def __init__(self, executable: Callable[[], str], work: Path, view: str = "list", save_view: Callable[[str], None] = lambda view: None):
+    def __init__(self, executable: Callable[[], str], work: Path, in_background: Callable, view: str = "list",
+                 save_view: Callable[[str], None] = lambda view: None):
+        """`in_background`: MainWindow._work (function, success, failure), which runs the function off the window's thread."""
         super().__init__()
-        self.executable = executable; self.work = work; self.save_view = save_view
+        self.executable = executable; self.work = work; self.in_background = in_background; self.save_view = save_view
         self.items: list[reel.ReelItem] = []  # row for row what both views hold (what the filters leave out is hidden there)
         self.process: QProcess | None = None; self.run: reel.RenderRun | None = None
         self.rendering: reel.ReelItem | None = None; self.output = ""; self.cancelled = False
         self.last_folder = Path.home()
-        layout = QVBoxLayout(self); layout.setContentsMargins(30, 26, 30, 26); layout.setSpacing(8)
+        self.frames: dict[tuple[Path, float], tuple[QIcon, QIcon]] = {}  # the videos' pictures so far, by file and when it was written
+        self.framing = False  # one is being made
+        lists = QWidget(); self.player = VideoPlayer(); self.player.closed.connect(lambda: self.stack.setCurrentIndex(0))
+        self.stack = QStackedLayout(self); self.stack.addWidget(lists); self.stack.addWidget(self.player)
+        layout = QVBoxLayout(lists); layout.setContentsMargins(30, 26, 30, 26); layout.setSpacing(8)
         title = QLabel("Reel"); title.setStyleSheet("font-size: 22px; font-weight: 700;")
-        about = QLabel("Your demos (F9 / F10 in the game) and saved replays (the Replay Editor's Save Replay), newest first, as the game's "
-                       "Create > skate.Reel > My Replays shows them. Demos have the red dot. Export a demo to share it, rename or remove one "
-                       "(to the Recycle Bin), or render one to a video: the game draws it out of sight into gamedata\\videos.")
+        self.about = about = QLabel(ABOUT)
         about.setWordWrap(True); about.setObjectName("settingDescription")
         layout.addWidget(title); layout.addWidget(about); layout.addSpacing(8)
         # ==== filters ==== (user, 2026-12-26: "add a grid view and a way to only show pbs, add a search and also if you in all reels then
         # allow to filter by map and if you in pbs also allow filter by challenge")
-        show, (self.all_button, self.pbs_button) = segments("modFilters", "All", "PBs")
+        show, (self.all_button, self.pbs_button, self.videos_button) = segments("modFilters", "All", "PBs", "Videos")
         views, (self.grid_button, self.list_button) = segments("modViews", "Grid", "List")
         self.search = QLineEdit(); self.search.setPlaceholderText("Search"); self.search.setClearButtonEnabled(True)
         self.search.addAction(icon("search", "#a6b0b6"), QLineEdit.LeadingPosition); self.search.textChanged.connect(self._filter)
         self.map_box, self.challenge_box = QComboBox(), QComboBox()
-        for box, name in ((self.map_box, "Map"), (self.challenge_box, "Challenge")):
+        for box, name, least in ((self.map_box, "Map", 130), (self.challenge_box, "Challenge", 153)):
             box.setAccessibleName(name); box.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); box.setMinimumContentsLength(13)
+            box.setMinimumWidth(least)  # (all of the row fits the smallest window)
             box.currentIndexChanged.connect(self._filter)
-        for button in (self.all_button, self.pbs_button): button.clicked.connect(self._filter)
+        for button in (self.all_button, self.pbs_button, self.videos_button): button.clicked.connect(self._filter)
         self.grid_button.clicked.connect(lambda: self.set_view("grid")); self.list_button.clicked.connect(lambda: self.set_view("list"))
         filters = QHBoxLayout(); filters.setSpacing(8)
         for widget in (show, self.search, self.map_box, self.challenge_box, views): filters.addWidget(widget, int(widget is self.search))
@@ -92,15 +116,18 @@ class ReelPage(QWidget):
         self.grid = QListWidget(); self.grid.setObjectName("reelGrid"); self.grid.setViewMode(QListView.IconMode); self.grid.setResizeMode(QListView.Adjust)
         self.grid.setMovement(QListView.Static); self.grid.setIconSize(CARD_THUMB); self.grid.setGridSize(CELL); self.grid.setUniformItemSizes(True)
         self.grid.setVerticalScrollMode(QListView.ScrollPerPixel); self.grid.itemSelectionChanged.connect(self._selection)
-        self.none = QLabel("Nothing here matches."); self.none.setAlignment(Qt.AlignCenter); self.none.setObjectName("settingDescription"); self.none.hide()
+        self.none = QLabel(); self.none.setWordWrap(True); self.none.setAlignment(Qt.AlignCenter); self.none.setObjectName("settingDescription"); self.none.hide()
+        for rows in (self.list, self.grid): rows.itemDoubleClicked.connect(self.play)
         layout.addWidget(self.list, 1); layout.addWidget(self.grid, 1); layout.addWidget(self.none, 1)
+        self.play_button = QPushButton("Play"); self.play_button.clicked.connect(self.play)
+        self.render_button = QPushButton("Export Video"); self.render_button.clicked.connect(self.render_or_cancel)
+        self.render_button.setToolTip(f"The game draws it out of sight into gamedata\\videos ({reel.RENDER_SIZE}, {reel.RENDER_FPS} fps).")
         self.export_button = QPushButton("Export Demo…"); self.export_button.clicked.connect(self.choose_export)
         self.rename_button = QPushButton("Rename…"); self.rename_button.clicked.connect(self.choose_rename)
         self.delete_button = QPushButton("Delete…"); self.delete_button.clicked.connect(self.choose_delete)
-        self.render_button = QPushButton("Render"); self.render_button.clicked.connect(self.render_or_cancel)
         self.refresh_button = QPushButton("Refresh"); self.refresh_button.clicked.connect(self.refresh)
         buttons = QHBoxLayout()
-        for button in (self.export_button, self.rename_button, self.delete_button, self.render_button): buttons.addWidget(button)
+        for button in (self.play_button, self.render_button, self.export_button, self.rename_button, self.delete_button): buttons.addWidget(button)
         buttons.addStretch(1); buttons.addWidget(self.refresh_button)
         layout.addLayout(buttons)
         self.status = QLabel(""); self.status.setWordWrap(True); self.status.setObjectName("settingDescription")
@@ -114,22 +141,39 @@ class ReelPage(QWidget):
 
     def refresh(self) -> None:
         selected = self._selected().path if self._selected() else None
+        bar = self.view.verticalScrollBar(); place = bar.value()
+        keys = hotkeys.of_game(self.executable()); self.about.setText(hotkeys.in_text(ABOUT, keys))
         self.list.clear(); self.grid.clear()
-        self.items = items = reel.list_items(*reel.folders(Path(self.executable()))[:2]) if self.executable() else []
+        self.items = items = reel.list_items(*reel.folders(Path(self.executable()))) if self.executable() else []
         for entry in items:
             saved = datetime.datetime.fromtimestamp(entry.written).strftime("%Y-%m-%d %H:%M")
             row = QTreeWidgetItem([entry.name, entry.map or "-", reel.length_text(entry.seconds) or "-", saved])
-            row.setIcon(0, demo_icon(16, entry.demo, entry.thumb)); row.setData(0, Qt.UserRole, entry)
-            kind = "Demo" if entry.demo else "Saved replay"
-            row.setToolTip(0, f"{kind}: {entry.path}" + (f" (in {entry.folder})" if entry.folder else ""))
+            small, large = self.frames.get((entry.path, entry.written)) or item_icons(entry, read_picture(entry.thumb, b"jpg"))
+            row.setIcon(0, small); row.setData(0, Qt.UserRole, entry)
+            row.setToolTip(0, f"{entry.kind.capitalize()}: {entry.path}" + (f" (in {entry.folder})" if entry.folder else ""))
             self.list.addTopLevelItem(row)
             line = "  ·  ".join(part for part in (entry.map, reel.length_text(entry.seconds)) if part)
-            card = QListWidgetItem(demo_icon(20, entry.demo, entry.thumb, CARD_THUMB), f"{entry.name}\n{line or '-'}\n{saved}")
+            card = QListWidgetItem(large, f"{entry.name}\n{line or '-'}\n{saved}")
             card.setData(Qt.UserRole, entry); card.setToolTip(row.toolTip(0)); card.setSizeHint(CARD); self.grid.addItem(card)
         self._pick(selected)
         if not items and not self.status.text():
-            self.status.setText("No demos or saved replays yet: press F9 / F10 while skating, or Save Replay in the Replay Editor.")
+            self.status.setText(hotkeys.in_text("No demos or saved replays yet: press F9 / F10 while skating, or Save Replay in the Replay Editor.", keys))
         self._filter()
+        self.view.doItemsLayout(); bar.setValue(place)
+        self._next_frame()
+
+    def _next_frame(self) -> None:
+        """The picture of the newest video still without one, made off the window's thread, then the next one's."""
+        entry = next((e for e in self.items if e.video and (e.path, e.written) not in self.frames), None)
+        if entry is None or self.framing: return
+        self.framing = True
+        def done(picture: QImage) -> None:
+            self.framing = False
+            small, large = self.frames[entry.path, entry.written] = item_icons(entry, picture)
+            if entry in self.items:  # (the list may be another one by now)
+                i = self.items.index(entry); self.list.topLevelItem(i).setIcon(0, small); self.grid.item(i).setIcon(large)
+            self._next_frame()
+        self.in_background(lambda: video_frame(entry.path, CARD_THUMB * 2), done, lambda exc: done(QImage()))
 
     def set_view(self, view: str, save: bool = True) -> None:
         picked = self._selected()
@@ -141,7 +185,9 @@ class ReelPage(QWidget):
     def _filter(self, *_: object) -> None:
         """Hides what the buttons, the boxes and the search leave out."""
         pbs = self.pbs_button.isChecked(); self.challenge_box.setVisible(pbs)
-        shown = [e for e in self.items if not pbs or e.folder == reel.PBS]
+        videos = self.videos_button.isChecked(); self.map_box.setVisible(not videos); self.list.setColumnHidden(1, videos)  # (a video names no map)
+        shown = [e for e in self.items if (not pbs or e.folder == reel.PBS) and (not videos or e.video)]
+        self.none.setText("Nothing here matches." if shown or not videos else NO_VIDEOS)
         place = self._choices(self.map_box, "All maps", {e.map for e in shown})
         shown = [e for e in shown if not place or e.map == place]
         challenge = self._choices(self.challenge_box, "All challenges", {e.challenge for e in shown}) if pbs else ""
@@ -174,26 +220,34 @@ class ReelPage(QWidget):
         return (rows[0].data(Qt.UserRole) if self.view is self.grid else rows[0].data(0, Qt.UserRole)) if rows else None
 
     def _selection(self) -> None:
-        picked = self._selected() is not None
+        entry = self._selected(); video = entry is not None and entry.video
         busy = self.process is not None
-        for button in (self.export_button, self.rename_button, self.delete_button): button.setEnabled(picked and not busy)
-        self.render_button.setEnabled(busy or picked)
-        self.render_button.setText("Cancel Render" if busy else "Render")
+        for button in (self.export_button, self.rename_button, self.delete_button): button.setEnabled(entry is not None and not busy)
+        self.play_button.setVisible(video); self.render_button.setVisible(busy or not video)
+        self.render_button.setEnabled(busy or entry is not None)
+        self.render_button.setText("Cancel Export" if busy else "Export Video")
+        self.export_button.setText("Export Copy…" if video else "Export Demo…")
 
-    # ---- export: the demo itself, or a saved replay's ride (its clip.s3demo)
+    def play(self, *_: object) -> None:
+        """The picked video, in the lists' place."""
+        entry = self._selected()
+        if entry is None or not entry.video: return
+        self.stack.setCurrentWidget(self.player); self.player.open(entry.path, entry.name)
+
+    # ---- export: a copy of the video, the demo itself, or a saved replay's ride (its clip.s3demo)
     def choose_export(self) -> None:
         entry = self._selected()
         if entry is None: return
-        path, _ = QFileDialog.getSaveFileName(self, "Export a demo", str(self.last_folder / f"{entry.name}{reel.DEMO}"), f"Demos (*{reel.DEMO})")
+        title, suffix, kinds = ("Export a copy of the video", reel.VIDEO, "Videos") if entry.video else ("Export a demo", reel.DEMO, "Demos")
+        path, _ = QFileDialog.getSaveFileName(self, title, str(self.last_folder / f"{entry.name}{suffix}"), f"{kinds} (*{suffix})")
         if path: self.export_to(entry, Path(path))
 
     def export_to(self, entry: reel.ReelItem, out: Path) -> None:
         self.last_folder = out.parent
-        try:
-            written = reel.export_demo(entry, out)
-        except (LauncherError, OSError) as exc:
-            self.status.setText(f"Not exported: {exc}"); return
-        self.status.setText(f"Exported {entry.name} to {written}" + ("" if entry.demo else " (the saved replay's demo)."))
+        self.status.setText(f"Exporting {entry.name}…")  # (a long video to a slow disk takes a while)
+        note = " (the saved replay's demo)." if entry.kind == "saved replay" else ""
+        self.in_background(lambda: reel.export(entry, out), lambda written: self.status.setText(f"Exported {entry.name} to {written}{note}"),
+                           lambda exc: self.status.setText(f"Not exported: {exc}"))
 
     # ---- rename: the game's Rename Demo rule (backend/reel.py clean_name)
     def choose_rename(self) -> None:
@@ -216,8 +270,7 @@ class ReelPage(QWidget):
     def choose_delete(self) -> None:
         entry = self._selected()
         if entry is None: return
-        kind = "demo" if entry.demo else "saved replay"
-        if QMessageBox.question(self, "Delete", f"Delete the {kind} {entry.name}?\n\nIt goes to the Recycle Bin.",
+        if QMessageBox.question(self, "Delete", f"Delete the {entry.kind} {entry.name}?\n\nIt goes to the Recycle Bin.",
                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes: return
         self.delete(entry)
 
@@ -234,11 +287,11 @@ class ReelPage(QWidget):
             text = f"Not deleted: {exc}"
         self.status.setText(text); self.refresh()
 
-    # ---- render: the game, hidden, draws the video (Render Video's defaults); its progress lines drive the status, Cancel stops it
+    # ---- export a video: the game, hidden, draws it (Render Video's defaults); its progress lines drive the status, Cancel stops it
     def render_or_cancel(self) -> None:
         if self.process is not None:
             self.cancelled = True; self.process.write(b"cancel\n")
-            self.status.setText(f"Cancelling the render of {self.rendering.name if self.rendering else 'the video'}…"); return
+            self.status.setText(f"Cancelling the export of {self.rendering.name if self.rendering else 'the video'}…"); return
         entry = self._selected()
         if entry is not None: self.render(entry)
 
@@ -246,9 +299,9 @@ class ReelPage(QWidget):
         try:
             run = reel.render_run(Path(self.executable()), entry, self.work)
         except (LauncherError, OSError) as exc:
-            self.status.setText(f"Not rendered: {exc}"); return
+            self.status.setText(f"Not exported: {exc}"); return
         self.run = run; self.rendering = entry; self.output = ""; self.cancelled = False
-        self.status.setText(f"Rendering {entry.name} ({reel.RENDER_SIZE} at {reel.RENDER_FPS} fps)… the game is starting, out of sight.")
+        self.status.setText(f"Exporting a video of {entry.name} ({reel.RENDER_SIZE} at {reel.RENDER_FPS} fps)… the game is starting, out of sight.")
         self.process = QProcess(self); self.process.setProcessChannelMode(QProcess.MergedChannels)
         self.process.readyReadStandardOutput.connect(self._output)
         start_hidden_game(self.process, run, self._finished, self.status)
@@ -259,7 +312,7 @@ class ReelPage(QWidget):
         self.output += bytes(self.process.readAllStandardOutput()).decode("utf-8", "replace")
         lines = self.output.splitlines()
         done = next((p for p in map(reel.progress, reversed(lines)) if p is not None), None)
-        if done is not None and not self.cancelled: self.status.setText(f"Rendering {self.rendering.name}… {done} %")
+        if done is not None and not self.cancelled: self.status.setText(f"Exporting a video of {self.rendering.name}… {done} %")
         self.output = "\n".join(lines[-20:]) + "\n"  # (only the last lines matter)
 
     def _finished(self, code: int) -> None:
@@ -269,9 +322,9 @@ class ReelPage(QWidget):
         if run is None or entry is None: return
         reel.finish(run)
         if self.cancelled:
-            text = f"Render of {entry.name} cancelled: nothing was kept."
+            text = f"Video of {entry.name} cancelled: nothing was kept."
         elif code == 0 and run.video.is_file():
             text = f"Video saved: {run.video}"
         else:
-            text = f"Not rendered (the game ended with code {code}). Its log is gamedata\\last_run.log beside skate 3.exe."
-        self.status.setText(text); self._selection()
+            text = f"Not exported (the game ended with code {code}). Its log is gamedata\\last_run.log beside skate 3.exe."
+        self.status.setText(text); self.refresh()  # (the new video)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import zipfile
 from pathlib import Path
 
@@ -337,9 +338,12 @@ def test_uninstalling_removes_it_from_the_game(services: Services, tmp_path: Pat
     _enable(services, tmp_path)
     game = make_game(tmp_path / "game")
     services.runtime.prepare(game, "default", KIND_COMMUNITY)
+    folder = game.parent / "cosmetics"
+    for name in ("my_decks - Copy", ".my_decks.stage-0123"):  # the player's own copy of the pack, and what a launch that was cut off left
+        shutil.copytree(folder / "my_decks", folder / name)
     services.mods.remove("my_decks", confirmed=True)
     services.runtime.prepare(game, "default", KIND_COMMUNITY)
-    assert not (game.parent / "cosmetics" / "my_decks").exists()
+    assert [p.name for p in folder.iterdir()] == ["my_decks - Copy"]
 
 
 def test_a_new_pack_held_for_a_moment_is_still_copied(services: Services, tmp_path: Path, hold_renames) -> None:

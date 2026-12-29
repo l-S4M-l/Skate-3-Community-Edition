@@ -9,7 +9,7 @@
 // reserved (the default skater), each under its name. With a challenge chosen (Settings::challenge) it joins or makes
 // that challenge's game instead and plays its rounds: the server's round flow is here, the round itself (the challenge
 // script on every player's facts) in online_challenge.hpp, and main.cpp carries the facts between the two. Freeskate
-// activities are not played: a proposed activity is accepted and left as it loads, so the others can still play it.
+// activities are not played: a proposed one is accepted, the host asked first, and left as it loads, so the others can still play it.
 //
 // The session is one per process (Session::instance()): run_viewer is entered again for every map load and the connection
 // has to outlive it. Off unless config.ini says `online = on` (or --online); never in a --hidden run without --online.
@@ -20,6 +20,7 @@
 #include "skate3/io/long_path.hpp"
 #include "skate1_free_skate.hpp" // ==== Skate 1 free skates ==== location_available
 #include "custom_free_skate.hpp" // ==== custom map free skates ==== each_location's custom maps
+#include "skate3/assets/hotkeys.hpp"
 #include "skate3/assets/skate2_world.hpp" // ==== skate 2 world ==== location_available
 #include "skate3/assets/skate_it_world.hpp" // ==== skate it world ==== world_of
 #include "online_hud_record.hpp"
@@ -27,6 +28,7 @@
 #include "online_teams.hpp" // ==== team mode ====
 #include "skate3/render/camera.hpp"
 #include "presentation_helpers.hpp"
+#include "steady.hpp" // ==== steady ==== keep_steady
 
 #include <algorithm>
 #include <array>
@@ -596,6 +598,8 @@ struct PuppetPose {
     bool board_hidden = false; // ==== Bhop online ==== the board came at scale 0 (a T-posing plugin player's): not drawn
 };
 
+inline bool scaled_away(const net::Bone& b) { return std::fabs(b[0]) < 0.25f && std::fabs(b[1]) < 0.25f && std::fabs(b[2]) < 0.25f; } // a hidden board (tpose_wire)
+
 inline PuppetPose to_puppet(const Rig& rig, const SkinBinding& skin, const Mat4& root, const std::vector<net::Bone>& pose) {
     PuppetPose out;
     const std::size_t count = rig.names.size();
@@ -607,7 +611,13 @@ inline PuppetPose to_puppet(const Rig& rig, const SkinBinding& skin, const Mat4&
         const net::Bone& in = pose[static_cast<std::size_t>(wire)];
         const Quat q = normalized({in[4], in[5], in[6], in[7]});
         local[b].rotation = {q.x, q.y, q.z, q.w};
-        if (std::isfinite(in[8]) && std::isfinite(in[9]) && std::isfinite(in[10])) local[b].translation = {in[8], in[9], in[10], 1.f};
+        if (std::isfinite(in[8]) && std::isfinite(in[9]) && std::isfinite(in[10])) {
+            // within half a metre of its place under its parent (21 cm in recorded rides, bails included): only the hips and the board go about
+            const auto rest = local[b].translation;
+            const float off = std::hypot(in[8] - rest[0], in[9] - rest[1], in[10] - rest[2]);
+            const bool goes = off <= .5f || static_cast<int>(b) == rig.hips || static_cast<int>(b) == rig.board;
+            for (std::size_t k = 0; k < 3; ++k) local[b].translation[k] = goes ? in[8 + k] : rest[k] + (in[8 + k] - rest[k]) * .5f / off;
+        }
         local[b].scale = {1.f, 1.f, 1.f, 1.f};
     }
     // The twist and helper bones from their drivers, as every game makes its own (the wire's are not the posed ones).
@@ -622,10 +632,8 @@ inline PuppetPose to_puppet(const Rig& rig, const SkinBinding& skin, const Mat4&
     for (std::size_t k = 0; k < 2; ++k)
         if (const int truck = rig.truck[k]; truck >= 0)
             out.trucks[k] = mul(local_matrix(local[static_cast<std::size_t>(truck)]), inverse_affine(local_matrix(rig.bind[static_cast<std::size_t>(truck)])));
-    if (rig.board >= 0 && rig.wire[static_cast<std::size_t>(rig.board)] >= 0) { // ==== Bhop online ==== (tpose_wire)
-        const net::Bone& board = pose[static_cast<std::size_t>(rig.wire[static_cast<std::size_t>(rig.board)])];
-        out.board_hidden = std::fabs(board[0]) < 0.25f && std::fabs(board[1]) < 0.25f && std::fabs(board[2]) < 0.25f;
-    }
+    if (rig.board >= 0 && rig.wire[static_cast<std::size_t>(rig.board)] >= 0) // ==== Bhop online ==== (tpose_wire)
+        out.board_hidden = scaled_away(pose[static_cast<std::size_t>(rig.wire[static_cast<std::size_t>(rig.board)])]);
     const std::size_t joints = skin.joint_bone.size();
     out.palette.assign(joints, identity());
     for (std::size_t j = 0; j < joints; ++j)
@@ -1128,12 +1136,51 @@ struct Afk {
     }
 };
 
+// ==== live rename ==== (user 2026-12-28: "make change name on the edit skater, make it like live update cause atm you gotta disconnect from
+// ea nation") The server takes a player's name at the sign-in and has no message for another one. So a new name signs in on a second
+// connection, joins the same game beside the old self, is handed the game when that one hosts it, and only then takes over
+// (Session::rename_step): a name the server refuses or a game without room costs the player nothing. What the second connection has said:
+struct Rename {
+    enum class Next { wait, join, ask_host, done, refused, failed };
+    std::string name;
+    std::uint32_t game = 0;              // the game to join (0: none)
+    std::uint64_t user_id = 0;           // who the player is under the new name, once signed in
+    double until = 0.0;                  // given up after this
+    bool handing = false;                // the game is being handed over: no turning back, another player would host it
+    std::vector<net::ClientEvent> heard; // the session's own once the new name takes over
+    // `old_self`: the player's user id on the connection in use.
+    Next hear(net::ClientEvent event, std::uint64_t old_self) {
+        using Kind = net::ClientEvent::Kind;
+        using Message = net::ServerMessage::Kind;
+        const net::ServerMessage& m = event.message;
+        Next next = Next::wait;
+        if (event.kind == Kind::Disconnected) {
+            return event.disconnect.kind == net::Disconnect::Kind::Closed && event.disconnect.code == net::leave::KICKED_FOR_NICKNAME ? Next::refused : Next::failed;
+        } else if (event.kind == Kind::SignedIn) {
+            user_id = event.user_id;
+            next = game ? Next::join : Next::done;
+        } else if (event.kind == Kind::Message) {
+            if (m.kind == Message::PlayNowResult && m.code != net::play_now::JOINED) return Next::failed;
+            if (m.kind == Message::GameJoined) next = (handing = m.host == old_self) ? Next::ask_host : Next::done;
+            if (m.kind == Message::HostChanged && m.user_id == user_id) next = Next::done;
+        }
+        heard.push_back(std::move(event));
+        return next;
+    }
+};
+
 struct Remote {
     std::uint64_t user_id = 0;
     std::uint8_t slot = 0;
     std::string name;
     bool afk = false; // ==== AFK ==== its newest frame says so (Afk::FLAG)
     int team_pick = 0; // ==== team mode ==== the same: 0 none, 1 red, 2 blue
+    double told_at = -2.0; // when either changed last
+    // Whether to take what its newest frame says of the two now: a line tells everyone, so one change every two seconds, as the server lets five chat lines through in ten.
+    bool takes(std::uint32_t flags, double now) {
+        const bool changed = ((flags & Afk::FLAG) != 0) != afk || online_teams::pick_of_flags(flags) != team_pick;
+        return changed && now >= told_at + 2.0 && (told_at = now, true);
+    }
     std::map<std::uint32_t, net::NetFrame> frames; // by tick (ticks of one stream never wrap in a session's lifetime here)
     std::optional<std::uint32_t> newest;
     Playout playout;           // when its frames are shown
@@ -1147,6 +1194,8 @@ struct Remote {
     // The audio records passed so far (Session::sample): the tick they are followed to.
     bool audio_following = false;
     std::uint32_t audio_tick = 0;
+    std::array<Steady, 4> steady; // its skater's place, its board's, its camera's from the skater and the camera's aim (keep_steady)
+    Steady head{10}; // its skater's head: a fast flip or a hard bail swings it to and fro eight times a second
 };
 
 // What the game draws for one remote this frame.
@@ -1163,6 +1212,7 @@ struct RemoteView {
     std::uint8_t slot = 0;
     Mat4 root = identity();
     std::vector<net::Bone> pose; // empty: nothing to show yet
+    bool held = false;           // ==== steady ==== there, but its skater or camera is not shown just now (keep_steady)
     int round_index = -1;        // the player's index in the round under way (-1: not in it)
     // The player's own game camera at the moment on show (the frames carry it on sample ticks: the Rust port's
     // remote_skater.rs camera_at): the camera matrix (rows X = up x at, up, at; then the position) and the camera
@@ -1177,6 +1227,43 @@ struct RemoteView {
     // since the last frame drawn; none before one arrived or from a game that sends none. The game's remote board plays it.
     std::optional<net::SkaterAudioRecord> audio;
 };
+
+// ==== steady ==== What would flash on this screen is not shown (steady.hpp): another player's skater while it, its head or its board goes to
+// and fro or comes and goes, and the view through its camera while that does. The camera stays within 15 m of its skater, its field of view
+// what a game has. (160,000 recorded frames, bails included: five turns a second at most, 4.2 m away and 60 to 77 degrees.)
+inline void keep_steady(Remote& remote, RemoteView& view, double now) {
+    const bool posed = view.pose.size() == wire_bones, drawn = posed && !view.turn_wait;
+    const auto place = [&](std::size_t first, std::size_t last) { // of the wire's bones, each under the one before it, as to_puppet has them
+        Mat4 m = identity();
+        const auto under = [&](std::size_t k) { const net::Bone& b = view.pose[k]; m = mul(m, rigid(normalized({b[4], b[5], b[6], b[7]}), b[8], b[9], b[10])); };
+        if (posed) { m = view.root; under(0); for (std::size_t k = first; k <= last; ++k) under(k); }
+        return std::array<float, 3>{m[12], m[13], m[14]};
+    };
+    const auto body = place(1, 1), head = place(1, 8), board = place(25, 25); // the hips, the head by way of spine and neck, the board
+    const auto seen = [](bool there, const std::array<float, 3>& at) { return there ? std::vector<float>{at[0] * 4.f, at[1] * 4.f, at[2] * 4.f} : std::vector<float>{0.f, -1e6f, 0.f}; };
+    const bool body_steady = remote.steady[0](seen(drawn, body), now);
+    const bool head_steady = remote.head(seen(drawn, head), now);
+    const bool board_steady = remote.steady[1](seen(drawn && !scaled_away(view.pose[25]), board), now);
+    if (!posed) view.camera.reset(); // (not a skater's pose: never drawn, to_puppet)
+    if (view.camera) {
+        Mat4& c = *view.camera;
+        std::array<float, 3> off{c[12] - body[0], c[13] - body[1], c[14] - body[2]};
+        const float away = std::hypot(off[0], off[1], off[2]);
+        for (std::size_t k = 0; k < 3; ++k) {
+            if (away > 15.f) off[k] *= 15.f / away;
+            c[12 + k] = body[k] + off[k];
+        }
+        view.camera_fov = view.camera_fov > 1.f ? std::clamp(view.camera_fov, 30.f, 110.f) : 60.f;
+        const bool place_steady = remote.steady[2]({off[0] / .3f, off[1] / .3f, off[2] / .3f}, now);
+        constexpr float turn = 9.55f; // six degrees of one are a step
+        const bool aim_steady = remote.steady[3]({c[4] * turn, c[5] * turn, c[6] * turn, c[8] * turn, c[9] * turn, c[10] * turn, view.camera_fov / 6.f}, now);
+        view.held = !place_steady || !aim_steady;
+        if (view.held) view.camera.reset(); // (who watches it has their own camera until then)
+    }
+    const bool still = body_steady && head_steady && board_steady;
+    view.held |= !still;
+    if (!posed || !still) view.pose.clear();
+}
 
 class Session {
 public:
@@ -1285,8 +1372,17 @@ public:
             location_names_.emplace_back(name);
         });
     }
-    // Edit Skaters' Change Name (main.cpp): the name the next sign-in uses; a session signed in now keeps the old one until then
-    void rename(std::string name) { settings_.name = std::move(name); }
+    // Edit Skaters' Change Name (main.cpp): the name of the next sign-in, and of a session signed in now (==== live rename ==== rename_step),
+    // at once or as soon as its game allows it, which a player who has to wait is told.
+    void rename(std::string name) {
+        settings_.name = std::move(name);
+        rename_at_ = 0.0;
+        if (!in_game_ || !rename_due() || rename_ready()) return;
+        if (round_busy() || game_challenge_ || tournament_) sign_in_notice_ = std::string("#Other players will see your new name once the ") + (tournament_ ? "tournament" : "challenge") + " is over.";
+        else if (!rename_room()) sign_in_notice_ = "#Other players will see your new name once you leave this session.";
+    }
+    // The server took none of it: the player is still nickname(), which main.cpp gives back to config.ini and to rename().
+    bool name_refused() const { return rename_at_ == never; }
     void configure(const Settings& config, std::string_view map_stem, Hash64 hash, bool scene = false) {
         // ==== EA Nation sign-in ==== an online row the player picked in a --no-online run went online for this run (sign_in):
         // it stays on across map loads.
@@ -1379,6 +1475,11 @@ public:
         if (!facts_waiting_) facts_since_ = now_;
         facts_waiting_ = true;
         client_->queue(net::client_message::facts(tick, stint, notes, data));
+    }
+    // ==== round pace ==== the round waits at `tick` for player `index`'s facts (online_challenge::Host::take_held_by).
+    void send_stalled(int index, std::uint32_t tick) {
+        if (client_ && round_running_ && index >= 0 && index < static_cast<int>(round_users_.size()))
+            client_->send(net::client_message::stalled(round_users_[static_cast<std::size_t>(index)], tick));
     }
     // Once a displayed frame, after the frame's facts: the run of replay frames that ended in it takes them along, one
     // datagram for both as the Rust port sends them (two a tick before: up to 90 a second on this player's turn, 30 now).
@@ -1578,7 +1679,7 @@ public:
         }
         wish_ = Wish(); // this game and no other
         pending_join_.reset();
-        code_join_ = true;
+        code_join_ = code;
         std::cout << "ONLINE joining by lobby code\n";
         client_->send(net::client_message::join_by_code(code));
         return true;
@@ -1873,6 +1974,7 @@ public:
         bool local = false;       // this game proposed it
         bool voted = false;       // this game accepted or declined it (its proposer accepted by proposing)
         double deadline = 0.0;    // when the vote ends, on wall_clock()
+        bool activity = false;    // a free skate activity (Kind::GameProposal), `key` its own: for the others, this game cannot play it
         bool known() const { return !name.empty(); }
     };
     const Proposal* proposal() const { return proposal_ ? &*proposal_ : nullptr; }
@@ -1886,8 +1988,9 @@ public:
         namespace kind = net::challenge_proposal;
         if (!client_ || !proposal_vote_open() || (accept && !proposal_->known())) return false;
         proposal_->voted = true;
-        std::cout << "ONLINE " << (accept ? "accepting" : "declining") << " the proposed challenge (proposal " << proposal_->id << ")\n";
-        client_->send(net::client_message::challenge_proposal(accept ? kind::ACCEPT : kind::DECLINE, proposal_->id, proposal_->net_type, proposal_->key));
+        std::cout << "ONLINE " << (accept ? "accepting" : "declining") << " the proposed " << (proposal_->activity ? "activity" : "challenge") << " (proposal " << proposal_->id << ")\n";
+        if (!proposal_->activity) client_->send(net::client_message::challenge_proposal(accept ? kind::ACCEPT : kind::DECLINE, proposal_->id, proposal_->net_type, proposal_->key));
+        else if (accept) client_->send(net::client_message::game_proposal(net::proposal::ACCEPT, proposal_->key)); // (it has no decline: its time runs out)
         return true;
     }
     // Why a proposal went nowhere, a popup with OK each, oldest first: a string id, or "#" and literal text (TU3's popups 177,
@@ -2014,6 +2117,7 @@ public:
             handle(event);
         }
         if (!client_) return;
+        rename_step();
         send_round_tick(); // what the last displayed frame left (it had no round of its own to send it from)
         if (in_game_) { // ==== AFK ==== (a tournament's wait is no idling)
             switch (afk_.step(now, std::exchange(input_seen_, false) || tournament_, afk_seconds())) {
@@ -2261,6 +2365,7 @@ public:
                 remote.hud_following = false; // frames stopped for three seconds: gone until they come again
                 if (tournament_ && now_ - remote.last_arrival > 3.0) remote.puppet = view.puppet = -1; // ==== tournament ==== its puppet for another (Kind::Frame)
             }
+            keep_steady(remote, view, playout_ticks() / 60.0);
             views.push_back(std::move(view));
         }
         return views;
@@ -2368,7 +2473,53 @@ private:
         list_requested_ = joined_requested_ = false;
     }
 
+    // ==== live rename ==== (Rename) The name signed in with is not the player's any more; a second connection has room in the game for a
+    // moment and may join it (a private one by its code: its host has that, and who joined by it); nothing under way would lose the player.
+    bool rename_due() const { return settings_.name != nickname_ && net::valid_nickname(settings_.name); }
+    bool rename_room() const { return static_cast<int>(players()) < attributes_.max_players && (!attributes_.is_private || lobby_code_ != 0); }
+    bool rename_ready() const {
+        if (!signed_in_ || joining() || code_join_ || in_scene_ || held_still_) return false;
+        return !in_game_ || (!round_busy() && !game_challenge_ && !tournament_ && !moving_ && !proposal_ && rename_room());
+    }
+    void rename_step() {
+        if (rename_client_ && !rename_.handing && (!rename_ready() || rename_.game != game() || rename_.name != settings_.name)) { // something else came up: after that
+            rename_client_.reset();
+            rename_at_ = 0.0;
+        }
+        if (!rename_client_) {
+            if (!rename_due() || !rename_ready() || now_ < rename_at_) return;
+            rename_ = {settings_.name, game()};
+            rename_.until = now_ + 15.0;
+            rename_at_ = now_ + 60.0; // the next try, should this one fail
+            std::cout << "ONLINE signing in as " << rename_.name << " beside " << nickname_ << (rename_.game ? ", into the same game" : "") << '\n';
+            rename_client_ = std::make_unique<net::Client>(server_, rename_.name, std::string(net::game_version()), net::release_build(), ask_items(), net::fallback_build());
+            return;
+        }
+        Rename::Next next = now_ >= rename_.until ? Rename::Next::failed : Rename::Next::wait;
+        for (net::ClientEvent& event : rename_client_->poll()) {
+            const Rename::Next asked = rename_.hear(std::move(event), user_id_);
+            if (asked == Rename::Next::join) rename_client_->send(attributes_.is_private ? net::client_message::join_by_code(lobby_code_) : net::client_message::join_lobby(game_));
+            else if (asked == Rename::Next::ask_host) client_->send(net::client_message::game_request(net::request::MAKE_HOST, rename_.user_id));
+            else if (asked != Rename::Next::wait) next = asked;
+        }
+        if (next == Rename::Next::wait) return;
+        if (next != Rename::Next::done) {
+            std::cout << "ONLINE not signed in as " << rename_.name << ": still " << nickname_ << '\n';
+            rename_client_.reset();
+            if (next == Rename::Next::failed) return;
+            sign_in_notice_ = "#Nickname not permitted.";
+            rename_at_ = never; // until the player types another
+            return;
+        }
+        old_self_ = user_id_;
+        nickname_ = rename_.name;
+        client_ = std::move(rename_client_); // (the old connection says goodbye as it closes)
+        recipe_sent_at_ = -10.0; // (the server has no look from this one: it takes one now)
+        for (net::ClientEvent& event : std::exchange(rename_.heard, {})) handle(event);
+    }
+
     void stop() {
+        rename_client_.reset();
         client_.reset(); // tells the server and joins the thread
         items_granted_ = tournaments_granted_ = false;
         tournament_.reset();
@@ -2645,7 +2796,7 @@ private:
     }
 
     void add_remote(const net::PlayerInfo& player) {
-        if (player.user_id == user_id_) return;
+        if (player.user_id == user_id_ || player.user_id == old_self_ || remotes_.contains(player.user_id)) return;
         Remote& remote = remotes_[player.user_id];
         remote = Remote();
         remote.user_id = player.user_id;
@@ -2798,10 +2949,12 @@ private:
                 }
                 if (!from->newest || *from->newest < tick) {
                     const bool first = !std::exchange(from->newest, tick);
-                    if (const bool away = (event.frame.header[48] & Afk::FLAG) != 0; away != std::exchange(from->afk, away)) // ==== AFK ====
-                        events_.push_back({"", from->name, from->name + (away ? " is AFK." : " is back.")});
-                    if (const int pick = online_teams::pick_of_flags(event.frame.header[48]); pick != std::exchange(from->team_pick, pick) && !first && pick) // ==== team mode ====
-                        switched_team(from->name, pick - 1);
+                    if (const std::uint32_t flags = event.frame.header[48]; from->takes(flags, now_)) {
+                        if (const bool away = (flags & Afk::FLAG) != 0; away != std::exchange(from->afk, away)) // ==== AFK ====
+                            events_.push_back({"", from->name, from->name + (away ? " is AFK." : " is back.")});
+                        if (const int pick = online_teams::pick_of_flags(flags); pick != std::exchange(from->team_pick, pick) && !first && pick) // ==== team mode ====
+                            switched_team(from->name, pick - 1);
+                    }
                 }
                 if (frame_log()) // diagnostic SKATE3_ONLINE_FRAME_LOG: every frame received, as it came
                     std::cout << "ONLINE_FRAME in " << from->name << " tick " << tick << " at " << playout_ticks() << " root "
@@ -2844,7 +2997,7 @@ private:
         using K = net::items::ServerItemMessage::Kind;
         switch (m.kind) {
         case K::Manifest:
-            if (m.user_id != user_id_) {
+            if (m.user_id != user_id_ && m.user_id != old_self_) {
                 std::cout << "ONLINE custom items of " << name_of(m.user_id) << ": " << m.items.size() << '\n';
                 items_.manifest(m.user_id, m.items);
                 refresh_look(m.user_id); // ==== custom items shadowban ==== the items it lists no longer, or ones already here
@@ -2906,7 +3059,7 @@ private:
         case Kind::PlayNowResult:
             if (m.code != net::play_now::JOINED) {
                 std::cout << "ONLINE matchmaking result " << int(m.code) << '\n';
-                if (std::exchange(code_join_, false)) // ==== lobby codes ==== the Rust port's texts (online_menu.rs code_join_text)
+                if (std::exchange(code_join_, 0u)) // ==== lobby codes ==== the Rust port's texts (online_menu.rs code_join_text)
                     say(m.code == net::play_now::NO_MATCH         ? "No lobby has that code. Check the code and try again."
                         : m.code == net::play_now::FULL           ? "That lobby is full."
                         : m.code == net::play_now::REFUSED        ? "That lobby plays another version of the game, or content your game doesn't have."
@@ -2920,33 +3073,39 @@ private:
             }
             break;
         case Kind::GameJoined: {
+            // ==== live rename ==== the game the player is in, under their new name: what they chose there stands, the skater and the others stay
+            // where they are, and what the server says of the game it says again
+            const bool renamed = in_game_ && m.game == game_ && m.attributes.challenge_key == location_ && m.attributes.challenge_type == game_type_;
             in_game_ = true;
             items_.new_game(); // ==== online ==== custom items: the new game's manifests come after it
             items_manifest_at_ = -10.0;
-            infinite_rounds_ = false; // ==== online 0.3.6 ==== the server says the game's options after GameJoined
-            custom_physics_ = custom_physics_known_ = false;
+            if (!renamed) {
+                infinite_rounds_ = false; // ==== online 0.3.6 ==== the server says the game's options after GameJoined
+                custom_physics_ = custom_physics_known_ = false;
+                round_lock_ = 0;
+                lobby_code_ = code_join_; // ==== lobby codes ==== the host hears it after this
+                joined_at_ = now_;
+                afk_ = {}; // ==== AFK ==== the player has just picked this game
+                afk_.last_input = now_;
+                team_pick_ = 0; // ==== team mode ====
+                remotes_.clear();
+                looks_.clear();
+            }
             // ==== Enter Challenge ==== the new game's phase; what this game left was another game's
             game_challenge_ = m.phase == net::Phase::LoadingChallenge || m.phase == net::Phase::Challenge;
             game_all_complete_ = left_challenge_ = entering_ = false;
-            lobby_code_ = 0; // ==== lobby codes ==== the host hears it after this
             tournament_.reset(); // ==== tournament ==== the server sends its state after this
-            code_join_ = false;
-            round_lock_ = 0;
+            code_join_ = 0;
             reset_proposals(); // ==== challenge proposals ==== the server says whether the new game has them after GameJoined
             chat_enabled_ = false; // the server says ChatEnabled once this player's skater is in the new game's world
             pending_join_.reset();
-            joined_at_ = now_;
-            afk_ = {}; // ==== AFK ==== the player has just picked this game
-            afk_.last_input = now_;
-            team_pick_ = 0; // ==== team mode ====
             game_ = m.game;
             slot_ = m.slot;
-            host_ = m.host;
+            host_ = m.host == old_self_ ? user_id_ : m.host;
             location_ = m.attributes.challenge_key;
             game_type_ = m.attributes.challenge_type;
             attributes_ = m.attributes;
-            remotes_.clear();
-            looks_.clear();
+            std::erase_if(remotes_, [&](const auto& other) { return std::none_of(m.players.begin(), m.players.end(), [&](const net::PlayerInfo& p) { return p.user_id == other.first; }); });
             reset_local();
             end_round();
             for (const net::PlayerInfo& player : m.players) add_remote(player);
@@ -2958,6 +3117,7 @@ private:
                 std::cout << "ONLINE " << (challenge ? "online challenge " + challenge->name : std::string("online free skate")) << ": " << remotes_.size() + 1 << " skater(s)\n";
             }
             moving_.reset();
+            if (renamed) break;
             if (place_known(game_type_, location_)) {
                 arrive();
             } else if (const std::string to = map_of(game_type_, location_); !to.empty()) {
@@ -2969,7 +3129,7 @@ private:
             break;
         }
         case Kind::PlayerJoin:
-            if (!m.players.empty()) {
+            if (!m.players.empty() && !(rename_client_ && m.players[0].user_id == rename_.user_id)) {
                 add_remote(m.players[0]);
                 std::cout << "ONLINE " << m.players[0].name << " has joined\n";
                 // The Rust port's log: one who joins during the local player's round waits in the pre-game lobby (its own line).
@@ -3056,7 +3216,7 @@ private:
         case Kind::Tournament: { // ==== tournament ==== the whole of it, at each change
             const auto before = std::exchange(tournament_, m.tournament);
             tournament_at_ = now_;
-            if (!before) events_.push_back({"", "", "This lobby is a tournament: the bracket is in the pause menu, or Tab."});
+            if (!before) events_.push_back({"", "", "This lobby is a tournament: the bracket is in the pause menu, or " + skate3::assets::hotkey_name(skate3::assets::Hotkey::pb_leaderboard) + "."});
             const auto* match = tournament_->playing();
             std::cout << "ONLINE tournament: phase " << int(tournament_->phase) << " stage " << int(tournament_->stage) << (tournament_->hold ? " held" : "") << ", "
                       << tournament_->people.size() << " people, " << tournament_->matches.size() << " matches, current "
@@ -3089,6 +3249,10 @@ private:
             }
             break;
         case Kind::HostChanged:
+            if (rename_client_ && m.user_id == rename_.user_id) { // ==== live rename ==== the player's own new self
+                host_ = m.user_id;
+                break;
+            }
             if (m.user_id == user_id_ && host_ != user_id_) hints_.push_back("ID_ONLINE_CHALLENGE_YOU_ARE_HOST");
             // The log names a new host (the Rust port's ID_ONLINE_EVENT_HOST_CHANGE; TU3's string: "{0:s} is now the host").
             if (in_game_ && host_ != m.user_id) events_.push_back({"ID_ONLINE_EVENT_ADMIN_TRANSFER", name_of(m.user_id), name_of(m.user_id) + " is now the host"});
@@ -3127,6 +3291,7 @@ private:
             move_ = std::move(move);
             std::cout << "ONLINE the game is moving (type " << int(m.challenge_type) << ", map " << to << ")\n";
             if (to != map_) travel_ = to;
+            else travel_.reset(); // (back again before this game had set out)
             break;
         }
         case Kind::GameAttributes: {
@@ -3170,17 +3335,30 @@ private:
             std::cout << "ONLINE the session is " << (m.is_private ? "private (only its lobby code joins it)" : "public") << '\n';
             break;
         case Kind::GameProposal:
-            // A freeskate activity: this game cannot play one, and a proposal waits for every skater in the world, so it
-            // is accepted here and left as it loads (GameReset below) for the others to play.
-            if (m.code == net::proposal::BROADCAST && m.user_id != user_id_) {
+            // A freeskate activity waits for every skater in the world. This game cannot play one and leaves it as it loads (GameReset
+            // below) for the others to play, and until they are done the lobby stays where it is: so a host is asked, on the
+            // challenge proposals' bar and poster (TU3's one overlay for both).
+            if (m.code == net::proposal::BROADCAST && m.user_id != user_id_ && (!is_host() || afk())) {
                 client_->send(net::client_message::game_proposal(net::proposal::ACCEPT, m.activity));
+            } else if (m.code == net::proposal::BROADCAST && m.user_id != user_id_ && !proposal_) {
+                Proposal asked;
+                asked.activity = true;
+                asked.id = static_cast<std::uint32_t>(m.activity) | 1u;
+                asked.key = m.activity;
+                asked.name = "an activity";
+                asked.title_id = "ID_CHALLENGE_FREESKATEACTIVITY_ACTIVITYPROPOSED";
+                asked.proposer = name_of(m.user_id);
+                asked.deadline = now_ + static_cast<double>(std::min(m.timeout, net::challenge_proposal::VOTE_MS)) / 1000.0;
+                proposal_ = std::move(asked);
                 say(name_of(m.user_id) + " proposed an activity");
-            }
+            } else if ((m.code == net::proposal::TIMEOUT || m.code == net::proposal::MISSED) && proposal_ && proposal_->activity) proposal_.reset();
             break;
         case Kind::Recipe: // another player's look; it can come before that player's join line, so it is kept by user id
-            if (m.user_id != user_id_) {
+            if (m.user_id != user_id_ && m.user_id != old_self_) {
+                if (const auto had = looks_.find(m.user_id); had != looks_.end() && had->second.bytes == m.data) break; // (told again: ==== live rename ====)
                 looks_[m.user_id] = Look{m.data, ++look_serial_};
                 std::cout << "ONLINE look of " << name_of(m.user_id) << ": " << m.data.size() << " bytes" << std::endl;
+#ifndef SKATE3_PLAYTEST_BUILD
                 // test aid (HOST): SKATE3_ONLINE_RECIPE_DUMP=<folder> keeps every received Recipe as <serial>-<name>.bin (a
                 // Skate 2 game's real character for the decoder's and the builder's tests)
 #pragma warning(suppress : 4996)
@@ -3191,6 +3369,7 @@ private:
                     skate3::io::ofstream out(std::filesystem::path(dump) / (std::to_string(look_serial_) + "-" + who + ".bin"), std::ios::binary);
                     out.write(reinterpret_cast<const char*>(m.data.data()), static_cast<std::streamsize>(m.data.size()));
                 }
+#endif
             }
             break;
         case Kind::GameReset: game_reset(m); break;
@@ -3625,13 +3804,13 @@ private:
     double frame_clock_ = 0.0; // the sum of this game's frame times (frame_time): the playout's clock
     bool signed_in_ = false, in_game_ = false, list_requested_ = false, joined_requested_ = false, loading_ = false;
     std::optional<std::vector<net::LobbyInfo>> lobbies_;
-    std::uint32_t lobby_code_ = 0; // 0.3.7: this game's lobby code while this console hosts it (ServerMessage LobbyCode)
+    std::uint32_t lobby_code_ = 0; // 0.3.7: this game's lobby code, when this console hosts it (ServerMessage LobbyCode) or joined it by its code
     // The lobby browser.
     bool browse_requested_ = false, browse_by_player_ = false;
     std::optional<Listings> listings_;
     std::vector<Listing> sessions_; // the Online Challenge Map's session list
     std::uint32_t sessions_heard_ = 0;
-    bool code_join_ = false; // ==== lobby codes ==== a Join By Code is on its way
+    std::uint32_t code_join_ = 0; // ==== lobby codes ==== the code of a Join By Code on its way
     double sessions_asked_ = -10.0;
     std::optional<Listing> pending_join_;
     double joined_at_ = 0.0;
@@ -3696,6 +3875,12 @@ private:
     bool player_signs_in_ = false; // an interactive game: signs in only when the player picks something online (wait_for_player)
     bool asked_online_ = false; // the player picked an online row in a --no-online run (sign_in)
     bool name_wanted_ = false;  // ==== default name ==== sign_in waits for the player's name
+    // ==== live rename ==== the second connection and what it said; no try before then; who the player was before the last one
+    std::unique_ptr<net::Client> rename_client_;
+    Rename rename_;
+    static constexpr double never = 1e12;
+    double rename_at_ = 0.0;
+    std::uint64_t old_self_ = 0;
     std::optional<std::string> sign_in_notice_;
     bool infinite_rounds_ = false, challenge_ended_ = false, joining_wanted_ = false; // 0.3.6 (ChallengeOption / Ended / Joining)
     std::uint32_t round_lock_ = 0;

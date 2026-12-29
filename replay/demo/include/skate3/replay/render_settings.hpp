@@ -38,9 +38,17 @@ inline const std::vector<std::array<std::uint32_t, 2>>& render_sizes() {
     static const std::vector<std::array<std::uint32_t, 2>> sizes{{1280, 720}, {1920, 1080}, {2560, 1440}, {3840, 2160}};
     return sizes;
 }
-inline const std::vector<std::uint32_t>& render_rates() {
-    static const std::vector<std::uint32_t> rates{30, 60, 120, 144, 240};
+inline const std::vector<std::uint32_t>& render_rates() { // (both replay editors' Quick Export offers these too)
+    static const std::vector<std::uint32_t> rates{24, 30, 60, 120, 144, 240};
     return rates;
+}
+// The choice after `now` (`direction` > 0) or before it, round the list's ends.
+template <class T>
+T step_choice(const std::vector<T>& list, const T& now, int direction) {
+    std::size_t i = 0;
+    while (i < list.size() && !(list[i] == now)) ++i;
+    if (i == list.size()) return list[direction > 0 ? 0 : list.size() - 1];
+    return list[(i + list.size() + (direction > 0 ? 1 : list.size() - 1)) % list.size()];
 }
 
 // The characters a typed file name keeps (letters, digits, space and - _ . ( ) [ ]), trimmed, without trailing dots or spaces
@@ -99,21 +107,15 @@ inline assets::HostSettingsScreen render_settings_screen(RenderChoice& c, std::f
     s.id = "render";
     s.title = "Render Video";
     s.listed = listed;
-    const auto step = [](auto& list, auto now, int direction) {
-        std::size_t i = 0;
-        while (i < list.size() && !(list[i] == now)) ++i;
-        if (i == list.size()) return list[direction > 0 ? 0 : list.size() - 1];
-        return list[(i + list.size() + (direction > 0 ? 1 : list.size() - 1)) % list.size()];
-    };
     assets::HostSettingRow size;
     size.title = "Resolution";
     size.text = [&c] { return std::to_string(c.width) + " x " + std::to_string(c.height); };
-    size.change = [&c, step](int d) { const auto v = step(render_sizes(), std::array<std::uint32_t, 2>{c.width, c.height}, d); c.width = v[0]; c.height = v[1]; };
+    size.change = [&c](int d) { const auto v = step_choice(render_sizes(), std::array<std::uint32_t, 2>{c.width, c.height}, d); c.width = v[0]; c.height = v[1]; };
     s.rows.push_back(size);
     assets::HostSettingRow rate;
     rate.title = "Frame Rate";
     rate.text = [&c] { return std::to_string(c.fps) + " fps"; };
-    rate.change = [&c, step](int d) { c.fps = step(render_rates(), c.fps, d); };
+    rate.change = [&c](int d) { c.fps = step_choice(render_rates(), c.fps, d); };
     s.rows.push_back(rate);
     assets::HostSettingRow quality;
     quality.title = "Quality";

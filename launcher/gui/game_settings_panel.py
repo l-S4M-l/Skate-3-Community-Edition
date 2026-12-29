@@ -12,14 +12,18 @@ The player's settings come in categories (CATEGORIES), one at a time beside a li
 """
 from __future__ import annotations
 
+import math
 import re
 from pathlib import Path
 
-from PyQt5.QtCore import QFileSystemWatcher, QRegularExpression, Qt, QTimer, pyqtSignal
+from PyQt5.QtCore import QElapsedTimer, QEvent, QFileSystemWatcher, QRegularExpression, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QRegularExpressionValidator
 from PyQt5.QtWidgets import (QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton, QScrollArea,
                              QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
 
+from backend import hotkeys
+from backend.controllers.devices import DeviceManager
+from backend.controllers.editor import GAME_SLOTS, BindingCapture, Editor
 from backend.game_settings import GameSettings, Setting, _kind
 from .widgets import (GutterScrollArea, SettingsCard, ShortText, ToggleSwitch, filter_setting_rows,
                       section_title, setting_row)
@@ -53,7 +57,10 @@ GAME_KEYS_ADDED = [("verbose_log", "off", ("Verbose logging (on / off): on = mor
                    ("vulkan", "auto", ("Vulkan version: auto = 1.3 on a graphics card that has it and 1.2 on an older one, vulkan_1_3 = ask for 1.3 (a card without",
                                        "it still gets 1.2), vulkan_1_2 = the way older cards are drawn, on any card. Leave it on auto unless the game does not start",
                                        "or picks the wrong card."),
-                    ("verbose_log", "fullscreen", "vsync", "max_fps"))]
+                    ("verbose_log", "fullscreen", "vsync", "max_fps")),
+                   ("hotkeys", "", ("Hotkeys: the keyboard keys and controller buttons you changed, as action:key with a space between two (chat:Y",
+                                    "pad_restart:RB+X). Empty = the game's own. The launcher sets them in Settings > Game > Hotkeys."),
+                    ("spectate_notice", "verbose_log", "fullscreen", "vsync", "max_fps"))]
 NUMBER_WIDTH, CHOICE_WIDTH, TEXT_WIDTH, PICK_WIDTH = 120, 180, 296, 78  # one width a kind: the controls make one column
 # ==== categories ==== what the player looks for, not where the file has it: name -> config.ini keys, in the order shown. A key that is
 # in none of them (a newer game's) is in OTHER, or in the category its section belongs to.
@@ -65,6 +72,7 @@ CATEGORIES = (
                  "no_invisible_walls", "skate_out_of_bounds", "skate_barrier_break")),
     ("Online", ("online_name", "online_server", "online_challenge", "online_free_roam", "online_replay_editor", "spectate_notice", "discord_status")),
     ("Controllers", ("button_prompts", "controller_profile", "ps3_files", "pad_trace")),
+    ("Hotkeys", ("hotkeys",)),
     ("Maps and games", ("skate2_data", "skate1_data", "skate_it_data", "cosmetics_sources", "blender", "skaterxl_maps")),
     (OTHER, ("safe_mode", "replay_editor", "verbose_log")),
 )
@@ -136,6 +144,84 @@ def _number(value: float, decimals: int) -> str:
     """0.50 -> '0.5', 1.00 -> '1' (as the game writes its numbers)."""
     text = f"{value:.{decimals}f}"
     return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+class HotkeyButton(QPushButton):
+    """One hotkey: it shows the key; a click waits for the new one. Esc, or going somewhere else, keeps the old."""
+    picked = pyqtSignal(object)  # the Windows virtual key pressed
+    waiting = False
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedWidth(NUMBER_WIDTH)
+        self.clicked.connect(self._wait)
+
+    def show_key(self, key: str) -> None:
+        self.key, self.waiting = key, False
+        self.setText(key)
+
+    def _wait(self) -> None:
+        self.waiting = True
+        self.setText("Press a key…")
+        self.setFocus()
+
+    def event(self, event: QEvent) -> bool:  # (not keyPressEvent: Tab never gets that far)
+        if self.waiting and event.type() == QEvent.KeyPress:
+            self._key_pressed(event)
+            return True
+        if self.waiting and event.type() == QEvent.FocusOut:
+            self.show_key(self.key)
+        return super().event(event)
+
+    def _key_pressed(self, event: QEvent) -> None:
+        self.show_key(self.key)
+        if event.key() != Qt.Key_Escape:
+            self.picked.emit(event.nativeVirtualKey())
+
+
+class PadHotkeyButton(HotkeyButton):
+    """A controller hotkey: a click reads the pads until the buttons held together are let go. `picked` has their names ([]: none in 5 s)."""
+
+    def __init__(self, input_configs: Path):
+        super().__init__()
+        self.setFixedWidth(CHOICE_WIDTH)
+        self._input_configs = input_configs
+        self._devices = DeviceManager()
+        self.destroyed.connect(self._devices.stop)  # (config.ini read again while it waits)
+        self._clock = QElapsedTimer()
+        self._timer = QTimer(self)
+        self._timer.setInterval(16)
+        self._timer.timeout.connect(self._read)
+
+    def show_key(self, key: str) -> None:
+        super().show_key(key)
+        self._timer.stop()
+        self._devices.stop()
+
+    def _wait(self) -> None:
+        super()._wait()
+        self._devices.start()
+        self._players = [Editor(self._devices, self._input_configs) for _ in range(GAME_SLOTS)]  # the game's pads, with the Controllers page's layout
+        for slot, player in enumerate(self._players):
+            player.set_player(slot)
+        self._capture = BindingCapture("", False)
+        self._clock.start()
+        self._timer.start()
+        self._read()
+
+    def _read(self) -> None:
+        seconds = self._clock.restart() / 1000
+        for player in self._players:
+            player.update(seconds)
+        step = self._capture.update([b for player in self._players for b in hotkeys.held(player.live.game)], seconds)
+        self.setText(f"Hold the buttons… {max(1, math.ceil(self._capture.remaining))}")
+        if step != BindingCapture.WAITING:
+            self.show_key(self.key)
+            self.picked.emit(self._capture.held)
+
+    def _key_pressed(self, event: QEvent) -> None:  # (another key can be a button: a keyboard set up as a controller)
+        if event.key() == Qt.Key_Escape:
+            self.show_key(self.key)
 
 
 class GameSettingsPanel(QWidget):
@@ -316,6 +402,8 @@ class GameSettingsPanel(QWidget):
         layout.setContentsMargins(0, 0, 6, 8)
         layout.setSpacing(8)
         self._groups, self._borrowed = [], {}
+        self._hotkey_buttons: dict[str, HotkeyButton] = {}
+        self._texts: list[tuple[ShortText, str]] = []  # what the rows say, as config.ini has it (it names the game's own keys)
         if self.settings is None:
             self.note.setText("Choose skate 3.exe in Settings > Launch first." if self.path is None else
                               f"No config.ini at {self.path} yet: start the game once to make it.")
@@ -328,9 +416,16 @@ class GameSettingsPanel(QWidget):
                 for w in widgets:
                     layout.addWidget(w)
                 for setting in settings:
+                    if setting.key == "hotkeys":
+                        self._add_hotkeys(widgets[-1], setting)
+                        continue
                     name, text = _title_and_text(setting)
-                    widgets[-1].add_row(setting_row(name, text or TEXTS.get(setting.key) or self._borrowed.get(setting.key, ""), self._editor(setting), tooltip=setting.key))
+                    text = text or TEXTS.get(setting.key) or self._borrowed.get(setting.key, "")
+                    row = widgets[-1].add_row(setting_row(name, text, self._editor(setting), tooltip=setting.key))
+                    if text:
+                        self._texts.append((row.findChild(ShortText), text))
                 self._groups.append((title, widgets))
+            self._show_hotkeys()
         self.categories.blockSignals(True)
         self.categories.clear()
         self.categories.addItems([name for name, _ in self._groups])
@@ -344,6 +439,42 @@ class GameSettingsPanel(QWidget):
         self.show_category()
         bar = self.scroll.verticalScrollBar()
         QTimer.singleShot(0, lambda: _set_value(bar, scrolled))  # a reload keeps the place (once the new body is laid out)
+
+    # ==== hotkeys ==== (user, 2026-12-28: "add a way to customize hotkeys in settings in the launcher") config.ini's one line, a row a key;
+    # ==== controller hotkeys ==== (user, 2026-12-29: "add the controller binds too like debug cam and fast restart for party play")
+    def _add_hotkeys(self, card: SettingsCard, setting: Setting) -> None:
+        gamedata = self.path.parent if self.path.parent.name.lower() == "gamedata" else self.path.parent / "gamedata"
+        for h in hotkeys.HOTKEYS + hotkeys.PAD_HOTKEYS:
+            button = self._hotkey_buttons[h.id] = PadHotkeyButton(gamedata / "input_configs") if h.id in hotkeys.PADS else HotkeyButton()
+            button.picked.connect(lambda pressed, h=h: self._pick_hotkey(setting, h, pressed))
+            card.add_row(setting_row(h.title, h.text, button, tooltip=setting.key))
+        reset = QPushButton("Reset")
+        reset.setObjectName("resetHotkeys")
+        reset.setFixedWidth(NUMBER_WIDTH)
+        reset.clicked.connect(lambda: self._save_hotkeys(setting, hotkeys.DEFAULTS, "All hotkeys are back to the game's own."))
+        card.add_row(setting_row("Default hotkeys", "Puts everything above back.", reset, tooltip=setting.key))
+
+    def _pick_hotkey(self, setting: Setting, hotkey: hotkeys.Hotkey, pressed: int | list[str]) -> None:
+        keys = hotkeys.read(setting.value)
+        try:
+            keys[hotkey.id] = (hotkeys.pick_buttons if hotkey.id in hotkeys.PADS else hotkeys.pick)(keys, hotkey.id, pressed)
+        except ValueError as exc:
+            self.note.setText(f"Not changed. {exc}")
+            return
+        self._save_hotkeys(setting, keys, f"{hotkey.title} saved: {hotkeys.label(hotkey.id, keys[hotkey.id])}.")
+
+    def _save_hotkeys(self, setting: Setting, keys: dict[str, str], said: str) -> None:
+        self.note.setText(said)  # (the key it had already: nothing to write)
+        self._write(setting, hotkeys.write(keys), said)
+        self._show_hotkeys()
+
+    def _show_hotkeys(self) -> None:
+        """The player's keys on the buttons, and in the rows whose text names one."""
+        keys = hotkeys.of_config(self.settings)
+        for action, button in self._hotkey_buttons.items():
+            button.show_key(hotkeys.label(action, keys[action]))
+        for label, text in self._texts:
+            label.setText(hotkeys.in_text(text, keys))
 
     def _editor(self, s: Setting) -> QWidget:
         if s.kind == "switch" and s.key not in FIXED_CHOICES:
@@ -422,7 +553,7 @@ class GameSettingsPanel(QWidget):
             edit.setText(chosen)
             self._write(setting, chosen)
 
-    def _write(self, setting: Setting, value: str) -> None:
+    def _write(self, setting: Setting, value: str, said: str = "") -> None:
         if self.settings is None or setting.value == value:
             return
         try:
@@ -434,7 +565,7 @@ class GameSettingsPanel(QWidget):
             self._own_write = True
             fresh.save()
             shown = CHOICE_NAMES.get(value, value) if setting.kind in ("choice", "switch") or setting.key in FIXED_CHOICES else value + SUFFIXES.get(setting.key, "")
-            self.note.setText(f"{_title_and_text(setting)[0]} saved: {shown or 'empty'}. The game reads it when it starts.")
+            self.note.setText((said or f"{_title_and_text(setting)[0]} saved: {shown or 'empty'}.") + " The game reads it when it starts.")
         except OSError as exc:
             self._own_write = False
             self.note.setText(f"Could not save {self.path}: {exc}")

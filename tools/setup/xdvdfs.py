@@ -88,7 +88,7 @@ class XdvdfsImage:
             if left == 0xFFFF and right == 0xFFFF:
                 continue  # sector padding
             name = bytes(self._map[base + rel + 14:base + rel + 14 + name_len]).decode("latin-1")
-            if not name or "/" in name or "\\" in name or name in (".", ".."):
+            if not name or set(name) & set("/\\:") or name[-1] in ". ":  # (Windows drops a dot or a space at the end)
                 raise XdvdfsError(f"unsafe or empty name in directory at sector {sector}")
             path = f"{prefix}{name}"
             if attrs & ATTR_DIRECTORY:

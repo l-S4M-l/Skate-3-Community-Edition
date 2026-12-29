@@ -4,13 +4,16 @@
 
 #include "skate3/assets/big_archive.hpp"
 #include "skate3/assets/create_skater.hpp" // ConfirmPopup
+#include "skate3/assets/hotkeys.hpp"
 #include "skate3/assets/pause_submenus.hpp" // TextEntryPopup
+#include "skate3/replay/render_settings.hpp" // Quick Export's frame rates
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <utility>
 
 namespace skate3::replay {
 using namespace skate3::assets; // the retail screen framework the editor is a screen of
@@ -1239,7 +1242,7 @@ void EditorScreen::quit_or_menu() { // 0x82614E58
 }
 void EditorScreen::demo_list_popup(int page) { // HOST: Load Demo (EditorModel::demo_list / load_demo), five files a page
     const auto labels = model_.demo_list ? model_.demo_list() : std::vector<std::string>{};
-    if (labels.empty()) { open_popup({"ID_COMMON_OK"}, "#No demos yet. F9 starts and saves one, F10 saves the last two minutes.", nullptr, false); return; }
+    if (labels.empty()) { open_popup({"ID_COMMON_OK"}, "#No demos yet. " + assets::hotkey_name(assets::Hotkey::record_clip) + " starts and saves one, " + assets::hotkey_name(assets::Hotkey::save_last_run) + " saves the last two minutes.", nullptr, false); return; }
     constexpr int kPage = 5;
     const int count = static_cast<int>(labels.size()), pages = (count + kPage - 1) / kPage;
     page = ((page % pages) + pages) % pages;
@@ -1321,6 +1324,10 @@ void EditorScreen::save_and_name(const char* prompt, const std::function<std::st
                                  const std::function<std::string(const std::string&)>& rename) {
     saved.clear();
     const std::string line = save();
+    name_saved(prompt, line, saved, rename);
+}
+void EditorScreen::name_saved(const char* prompt, const std::string& line, const std::string& saved,
+                              const std::function<std::string(const std::string&)>& rename) {
     // the naming box on the saved file's name, as a demo's Rename Demo: A / Enter names it, B / Esc keeps it; the line once it closes
     if (name_popup && rename && !saved.empty()) {
         name_line_ = line;
@@ -1333,14 +1340,18 @@ void EditorScreen::save_and_name(const char* prompt, const std::function<std::st
 }
 
 void EditorScreen::export_popup() {
-    const auto row = [](int fps) { return "#" + std::to_string(fps) + " fps" + (export_last_fps_ == fps ? "  (last used)" : ""); };
-    open_popup({row(30), row(60), std::string("#Quality: ") + (export_quality_ ? "High" : "Normal"), "#Cancel"}, "#Quick Export", [this](int picked) {
-        if (picked == 0 || picked == 1) start_export(picked == 0 ? 30 : 60);
-        else if (picked == 2) { export_quality_ = export_quality_ ? 0 : 85; export_popup(); } // (85: the Advanced Editor's High)
-    }, true);
+    const auto rows = [] {
+        return std::vector<std::string>{"#Export", "#Frame Rate: " + std::to_string(export_last_fps_) + " fps", std::string("#Quality: ") + (export_quality_ ? "High" : "Normal"), "#Cancel"};
+    };
+    open_popup(rows(), "#Quick Export", [this](int picked) { if (picked == 0) start_export(export_last_fps_); }, true, [this, rows](int row, int step) {
+        if (row == 1) export_last_fps_ = static_cast<int>(demo::step_choice(demo::render_rates(), static_cast<std::uint32_t>(export_last_fps_), step));
+        else if (row == 2) export_quality_ = export_quality_ ? 0 : 85; // (85: the Advanced Editor's High)
+        else return false;
+        popup_screen->options = rows();
+        return true;
+    });
 }
 void EditorScreen::start_export(int fps) {
-    export_last_fps_ = fps;
     if (model_.sound_pending && model_.sound_pending() && !export_silent_ok_) {
         export_silent_ok_ = true;
         open_popup({"ID_COMMON_OK"}, "#This replay's sound is still being made. Export again now for a video without it, or wait until it says ready.", nullptr, false);
@@ -1366,7 +1377,7 @@ double EditorScreen::export_next_param() const { return take_.param + speed_at(t
 double EditorScreen::export_progress() const {
     return std::clamp((take_.param - take_.start_head) / std::max(take_.end_head - take_.start_head, 1e-9), 0.0, 1.0);
 }
-void EditorScreen::end_export(const std::string& line) {
+void EditorScreen::end_export(const std::string& line, const std::string& saved) {
     if (!exporting()) return;
     export_fps_ = 0;
     export_lead_ = export_complete_ = export_cancelled_ = false;
@@ -1374,8 +1385,10 @@ void EditorScreen::end_export(const std::string& line) {
     collide_first_ = true;
     if (!is_open()) return;
     refresh_cursor();
-    if (!line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
+    name_video(line, saved);
 }
+void EditorScreen::name_video(const std::string& line, const std::string& saved) { name_saved("#Name Video", line, saved, model_.rename_video); }
+std::string EditorScreen::take_name_line() { return name_popup && name_popup->is_open() ? std::string() : std::exchange(name_line_, {}); }
 
 void EditorScreen::editor_menu() { // 0x82614F38 (title ID_REPLAYEDITOR_TITLE, description "#", cancellable, callback 0x82616270)
     // Option ids (dword_830672C0; labels 0x8302732C..): 1 Upload / 2 Save Replay need a signed-in saved profile (CanSaveMedia; the
@@ -1733,11 +1746,12 @@ void EditorScreen::tick(const Pad& p) {
 
 void EditorScreen::update(double seconds) {
     RetailScreen::update(seconds);
-    // HOST: the game's line for the player (a check's verdict, a video saved), once no popup is up
-    const bool naming = name_popup && name_popup->is_open();
+    // HOST: the game's line for the player (a check's verdict, a video saved), once no popup is up. ==== replay studio ==== The Advanced
+    // Editor over it shows these lines itself: a popup of this screen would not be drawn, and the line lost.
+    const bool naming = name_popup && name_popup->is_open(), says = !suppressed_ && !naming && popup_screen;
     if (naming) name_popup->update(seconds);
-    else if (!name_line_.empty() && popup_screen && !popup_screen->is_open()) open_popup({"ID_COMMON_OK"}, "#" + std::exchange(name_line_, {}), nullptr, false);
-    if (model_.take_message && popup_screen && !popup_screen->is_open() && !naming && !exporting()) // (a line waits for the export's end)
+    if (says && !popup_screen->is_open() && !name_line_.empty()) open_popup({"ID_COMMON_OK"}, "#" + std::exchange(name_line_, {}), nullptr, false);
+    if (says && !popup_screen->is_open() && model_.take_message && !exporting()) // (a line waits for the export's end)
         if (auto line = model_.take_message(); !line.empty()) open_popup({"ID_COMMON_OK"}, "#" + line, nullptr, false);
     if (popup_screen && popup_screen->is_open()) popup_screen->update(seconds);
     if (help_screen && help_screen->is_open()) help_screen->update(seconds);
@@ -1747,7 +1761,11 @@ void EditorScreen::update(double seconds) {
 }
 
 void EditorScreen::render(std::vector<render::UiVertex>& v, std::vector<render::UiBatch>& b) const {
-    if (suppressed_ || exporting()) return; // ==== replay studio ==== the Advanced Editor is over it (editor_host.hpp); ==== quick export ==== no menus in the video
+    if (exporting()) return; // ==== quick export ==== no menus in the video
+    if (suppressed_) { // ==== replay studio ==== the Advanced Editor is over it (editor_host.hpp), but not over the box that names its video
+        if (name_popup && name_popup->is_open()) name_popup->render(v, b);
+        return;
+    }
     std::array<AptInstance*, 2> hidden_clips{};
     if (clean_overlay_hidden() && player()) {
         auto& root = player()->root();

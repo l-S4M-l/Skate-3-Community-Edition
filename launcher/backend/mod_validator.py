@@ -83,7 +83,9 @@ def validate_metadata(raw: Any) -> ModMetadata:
 def _safe_name(info: zipfile.ZipInfo) -> str:
     name = info.filename.replace("\\", "/")
     path = PurePosixPath(name)
-    if not name or path.is_absolute() or ".." in path.parts or re.match(r"^[A-Za-z]:", name):
+    # an empty or "." part, and on Windows a dot or a space at a part's end, drop out on the way to the disk: such an entry would land on
+    # another one that was checked ("thumb.png." on thumb.png). A colon is a drive, or a hidden part of another file
+    if name.rstrip("/") != path.as_posix() or path.is_absolute() or ":" in name or any(part[-1] in ". " for part in path.parts):
         raise ValidationError(f"Unsafe archive path: {name!r}")
     mode = info.external_attr >> 16
     if stat.S_ISLNK(mode):

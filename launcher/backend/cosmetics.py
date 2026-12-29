@@ -498,6 +498,9 @@ def items_of(metadata_extra: dict[str, Any], installed: Path | None = None) -> l
 
 
 # ------------------------------------------------------------------ the game's cosmetics folder
+OWN_CHALLENGES = "my-challenges"  # the game's Challenge Maker keeps the player's own challenges in a folder of this name: no mod's
+
+
 @dataclass(frozen=True)
 class CosmeticsSync:
     staged: tuple[str, ...] = ()     # enabled cosmetics mods now in the game's cosmetics folder
@@ -540,11 +543,14 @@ def sync_pack_folder(target: Path, mods_root: Path, enabled: Iterable[tuple[str,
     """A game folder of unpacked packs (`target`: the cosmetics folder, the Replay Editor's FX packs, backend/replay_fx.py) made to
     hold exactly the enabled mods; see sync_cosmetics."""
     wanted = dict(enabled)
-    staged, copied, removed, blocked = [], [], [], []
+    staged, copied, removed = [], [], []
+    blocked = [OWN_CHALLENGES] if wanted.pop(OWN_CHALLENGES, None) is not None else []
     if target.is_dir():
-        for folder in sorted(p for p in target.iterdir() if p.is_dir()):
+        for folder in sorted(p for p in target.iterdir() if p.is_dir() and p.name.casefold() != OWN_CHALLENGES):
             marker = _marker(folder)
-            if marker is not None and marker.get("mod") not in wanted:
+            mod = marker.get("mod") if marker is not None else None
+            # (by its own name, or a stage / old folder of a launch that was cut off: a copy the player made of a pack has the marker too)
+            if mod is not None and mod not in wanted and (folder.name == mod or folder.name.startswith(f".{mod}.")):
                 shutil.rmtree(folder, ignore_errors=True)
                 removed.append(folder.name)
     for mod_id, version in sorted(wanted.items()):

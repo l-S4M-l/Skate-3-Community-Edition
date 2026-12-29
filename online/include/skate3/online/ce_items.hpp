@@ -126,6 +126,10 @@ struct Item {
 };
 inline constexpr std::size_t MAX_STRING_PACK = 64, MAX_STRING_KEY = 128, MAX_STRING_NAME = 64, MAX_STRING_SLOT = 32, MAX_JOINT_NAME = 48;
 inline constexpr std::size_t MAX_TEXTURES = 6, MAX_MESHES = 2, MAX_TEXTURE_SIDE = 1024, MAX_VERTICES = 65535, MAX_INDICES = 196608;
+// What a mesh costs those who see it, in fitting it to a skater and in drawing it: how far its points are from the middle (m), its
+// triangles' surface in all (m2) and the 2 cm cubes they lie in, a large one counted as 1024. The most of 171 real items: 1.5, 1 and 33,000
+inline constexpr float MAX_REACH = 2.5f;
+inline constexpr double MAX_SURFACE = 20, MAX_CUBES = 300'000;
 // The bytes a texture of this size and format has (BC1 8, BC3 16 per 4 x 4 block); 0 for a size or format not allowed.
 std::size_t texture_bytes(std::uint8_t format, std::uint16_t width, std::uint16_t height);
 // Throws std::invalid_argument naming the rule an item breaks (the same rules decode_item holds).

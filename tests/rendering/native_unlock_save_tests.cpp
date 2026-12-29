@@ -62,6 +62,9 @@ unsigned run_native_unlock_save_tests(){
     auto modified=decoded;
     check(!modified.unlock(1,0x12345678u));check(!modified.unlock(13,123));
     check(modified.unlock(1,native_unlock_name_hash("terry_kennedy"))&&modified.active_count==2&&modified.records[1].flag==1);
+    auto full_list=modified;
+    for(std::uint32_t i=1;full_list.active_count<NativeUnlockChunk::capacity;++i)check(full_list.unlock(2,i));
+    check(!full_list.unlock(2,0xffffffffu)&&full_list.active_count==NativeUnlockChunk::capacity); // Nothing more fits: skipped.
     const auto path=std::filesystem::temp_directory_path()/"skate3-native-unlocks-regression.chunk";
     write_native_unlock_chunk(path,modified);write_native_unlock_chunk(path,decoded);
     check(read_native_unlock_chunk(path).records==decoded.records);std::filesystem::remove(path);

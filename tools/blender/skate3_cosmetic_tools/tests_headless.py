@@ -281,6 +281,14 @@ def run(out_dir, tool=None):
         check(False, "a bone not linked to the skeleton is refused")
     except ValueError as e:
         check("LooseBone" in str(e), "a bone not linked to the skeleton is refused, named (%s)" % e)
+    keep = os.path.join(out_dir, "not_a_pack")
+    os.makedirs(keep, exist_ok=True)
+    open(os.path.join(keep, "mine.txt"), "w").close()
+    try:
+        export.write_pack(keep, keep)
+        check(False, "a folder with other files in it is not emptied for a pack")
+    except ValueError:
+        check(os.path.isfile(os.path.join(keep, "mine.txt")), "a folder with other files in it is not emptied for a pack")
     if tool:
         folder = os.path.join(out_dir, "kit_test")
         if os.path.isdir(folder):

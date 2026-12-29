@@ -491,6 +491,104 @@ Key32 x25519_base(const Key32& scalar) {
     return x25519(scalar, base);
 }
 
+namespace {
+
+// A point of edwards25519 (X, Y, Z, T) and its arithmetic (TweetNaCl's, public domain). Only public values pass here: a
+// signature and the key it is checked with.
+using Point = std::array<Field, 4>;
+constexpr Field ONE{1};
+constexpr Field ED_D{0x78a3, 0x1359, 0x4dca, 0x75eb, 0xd8ab, 0x4141, 0x0a4d, 0x0070, 0xe898, 0x7779, 0x4079, 0x8cc7, 0xfe73, 0x2b6f, 0x6cee, 0x5203};
+constexpr Field ED_2D{0xf159, 0x26b2, 0x9b94, 0xebd6, 0xb156, 0x8283, 0x149a, 0x00e0, 0xd130, 0xeef3, 0x80f2, 0x198e, 0xfce7, 0x56df, 0xd9dc, 0x2406};
+constexpr Field ED_BASE_X{0xd51a, 0x8f25, 0x2d60, 0xc956, 0xa7b2, 0x9525, 0xc760, 0x692c, 0xdc5c, 0xfdd6, 0xe231, 0xc0a4, 0x53fe, 0xcd6e, 0x36d3, 0x2169};
+constexpr Field ED_BASE_Y{0x6658, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666, 0x6666};
+constexpr Field ROOT_OF_MINUS_1{0xa0b0, 0x4a0e, 0x1b27, 0xc4ee, 0xe478, 0xad2f, 0x1806, 0x2f43, 0xd7a7, 0x3dfb, 0x0099, 0x2b4d, 0xdf0b, 0x4fc1, 0x2480, 0x2b83};
+
+Key32 packed(const Field& n) {
+    Key32 out;
+    pack(out.data(), n);
+    return out;
+}
+
+Point add(const Point& p, const Point& q) {
+    const Field a = mul(sub(p[1], p[0]), sub(q[1], q[0]));
+    const Field b = mul(add(p[0], p[1]), add(q[0], q[1]));
+    const Field c = mul(mul(p[3], q[3]), ED_2D);
+    const Field z = mul(p[2], q[2]), d = add(z, z);
+    const Field e = sub(b, a), f = sub(d, c), g = add(d, c), h = add(b, a);
+    return {mul(e, f), mul(h, g), mul(g, f), mul(e, h)};
+}
+
+// `n` (little-endian) times `q`
+Point times(ByteSpan n, const Point& q) {
+    Point p{Field{}, ONE, ONE, Field{}};
+    for (std::size_t bit = n.size() * 8; bit-- > 0;) {
+        p = add(p, p);
+        if ((n[bit / 8] >> (bit % 8)) & 1) p = add(p, q);
+    }
+    return p;
+}
+
+Key32 packed(const Point& p) {
+    const Field z = invert(p[2]);
+    Key32 out = packed(mul(p[1], z));
+    out[31] ^= std::uint8_t((packed(mul(p[0], z))[0] & 1) << 7);
+    return out;
+}
+
+// The negative of a key's point; nullopt for bytes that are no point of the curve.
+std::optional<Point> negated(const Key32& key) {
+    const Field y = unpack(key.data()), y2 = mul(y, y);
+    const Field num = sub(y2, ONE), den = add(ONE, mul(y2, ED_D)); // x^2 = num / den
+    const Field den2 = mul(den, den), den4 = mul(den2, den2);
+    const Field start = mul(mul(mul(den4, den2), num), den);
+    Field t = start; // to the power (p - 5) / 8
+    for (int a = 250; a >= 0; --a) {
+        t = mul(t, t);
+        if (a != 1) t = mul(t, start);
+    }
+    Field x = mul(mul(mul(t, num), den2), den);
+    const auto fits = [&] { return packed(mul(mul(x, x), den)) == packed(num); };
+    if (!fits()) x = mul(x, ROOT_OF_MINUS_1);
+    if (!fits()) return std::nullopt;
+    if ((packed(x)[0] & 1) == (key[31] >> 7)) x = sub(Field{}, x);
+    return Point{x, y, ONE, mul(x, y)};
+}
+
+// SHA-512 of the parts in a row (Windows' own: nothing else here needs it); nullopt when it fails.
+std::optional<std::array<std::uint8_t, 64>> sha512(std::initializer_list<ByteSpan> parts) {
+#ifdef _WIN32
+    BCRYPT_ALG_HANDLE algorithm = nullptr;
+    BCRYPT_HASH_HANDLE hash = nullptr;
+    std::array<std::uint8_t, 64> out{};
+    bool ok = BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA512_ALGORITHM, nullptr, 0) >= 0 && BCryptCreateHash(algorithm, &hash, nullptr, 0, nullptr, 0, 0) >= 0;
+    for (const ByteSpan part : parts) ok = ok && BCryptHashData(hash, const_cast<PUCHAR>(part.data()), static_cast<ULONG>(part.size()), 0) >= 0;
+    ok = ok && BCryptFinishHash(hash, out.data(), static_cast<ULONG>(out.size()), 0) >= 0;
+    if (hash) BCryptDestroyHash(hash);
+    if (algorithm) BCryptCloseAlgorithmProvider(algorithm, 0);
+    if (ok) return out;
+#else
+    (void)parts;
+#endif
+    return std::nullopt;
+}
+
+} // namespace
+
+bool ed25519_verify(const Key32& key, ByteSpan message, ByteSpan signature) {
+    // the group's order: a signature's second half is a number below it
+    static constexpr Key32 ORDER{0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14,
+                                 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10};
+    if (signature.size() != 64) return false;
+    const ByteSpan r = signature.first(32), s = signature.subspan(32);
+    if (!std::lexicographical_compare(s.rbegin(), s.rend(), ORDER.rbegin(), ORDER.rend())) return false;
+    const auto minus_key = negated(key);
+    const auto hash = sha512({r, key, message});
+    if (!minus_key || !hash) return false;
+    const Point base{ED_BASE_X, ED_BASE_Y, ONE, mul(ED_BASE_X, ED_BASE_Y)};
+    const Key32 found = packed(add(times(s, base), times(*hash, *minus_key)));
+    return std::equal(r.begin(), r.end(), found.begin());
+}
+
 bool random_bytes(std::span<std::uint8_t> out) {
 #ifdef _WIN32
     return BCryptGenRandom(nullptr, out.data(), static_cast<ULONG>(out.size()), BCRYPT_USE_SYSTEM_PREFERRED_RNG) >= 0;

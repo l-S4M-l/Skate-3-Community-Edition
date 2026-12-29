@@ -1136,6 +1136,7 @@ def render_preview(size=512):
     render.image_settings.file_format = "PNG"
     render.image_settings.color_mode = "RGBA"
     render.use_file_extension = True
+    render.use_compositing = render.use_sequencer = False  # the scene's own nodes can write files anywhere, and a map can come from anybody
     try:
         scene.view_settings.view_transform = "Standard"
     except TypeError:

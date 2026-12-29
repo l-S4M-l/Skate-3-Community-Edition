@@ -128,6 +128,8 @@ private:
 // Whether `file` starts with the UnityFS signature (a cheap check: 8 bytes are read).
 bool is_unityfs(const std::filesystem::path& file);
 
+constexpr std::uint32_t kMaxTextureSize = 16384; // Unity 2019's largest texture side: a file that names a larger one is damaged
+
 // A "Crunched" texture's data (Texture2D formats 28 / 29: a .crn file) back to plain DXT blocks, every stored mip, rows as
 // stored. Unity's crunch transcoder (third_party/crunch, zlib licence). nullopt for data it cannot read.
 struct CrunchTexture {

@@ -1,7 +1,10 @@
 """The update prompt and its progress window (backend/updater.py; MainWindow.check_updates)."""
 from __future__ import annotations
 
-from PyQt5.QtCore import QObject, Qt, pyqtSignal
+import html
+
+from PyQt5.QtCore import QObject, Qt, QUrl, pyqtSignal
+from PyQt5.QtGui import QDesktopServices, QImage
 from PyQt5.QtWidgets import QDialog, QHBoxLayout, QLabel, QProgressBar, QPushButton, QTextBrowser, QVBoxLayout
 
 from backend.release_signing import strip_signature
@@ -14,6 +17,23 @@ def _mb(size: int) -> str:
 
 class UpdateSignals(QObject):
     progress = pyqtSignal(str, int, int)  # file, bytes done, bytes in all (from the download thread)
+
+
+class ReleaseNotes(QTextBrowser):
+    """A release's notes: words and links to web pages. They are shown before the release's signature is checked, so no pictures: Qt would
+    open whatever file they name (it does so itself when loadResource gives nothing)."""
+
+    def __init__(self, notes: str):
+        super().__init__()
+        self.setOpenLinks(False); self.anchorClicked.connect(self.open_page)
+        self.setMarkdown(notes)
+
+    def loadResource(self, kind: int, name: QUrl) -> QImage:  # noqa: N802 (Qt)
+        blank = QImage(1, 1, QImage.Format_ARGB32); blank.fill(Qt.transparent)
+        return blank
+
+    def open_page(self, url: QUrl) -> None:
+        if url.scheme() in ("http", "https"): QDesktopServices.openUrl(url)
 
 
 class UpdatePromptDialog(QDialog):
@@ -31,11 +51,10 @@ class UpdatePromptDialog(QDialog):
         else:
             now = f" You have {installed.label()}." if installed is not None and installed is not release else ""
             head = f"{release.label()} is out.{now}"
-        top = QLabel(f"<b>{head}</b><br>Updates {what}: {_mb(release.download_size(result.files))} to download. "
+        top = QLabel(f"<b>{html.escape(head, quote=False)}</b><br>Updates {what}: {_mb(release.download_size(result.files))} to download. "
                      f"Your settings, saves, mods and game files stay as they are.")
-        top.setWordWrap(True)
-        notes = QTextBrowser(); notes.setOpenExternalLinks(True)
-        notes.setMarkdown(strip_signature(release.notes) or "No release notes.")
+        top.setTextFormat(Qt.RichText); top.setWordWrap(True)
+        notes = ReleaseNotes(strip_signature(release.notes) or "No release notes.")
         self.update_button = QPushButton("Update"); self.update_button.setDefault(True)
         self.later_button = QPushButton("Later"); self.skip_button = QPushButton("Skip this version")
         for button, choice in ((self.update_button, "update"), (self.later_button, "later"), (self.skip_button, "skip")):

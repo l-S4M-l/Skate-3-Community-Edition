@@ -84,7 +84,7 @@ def test_game_tab_and_developer_tab_split_the_file(qtbot, tmp_path: Path) -> Non
     for panel in (game, dev):
         qtbot.addWidget(panel); panel.set_file(path)
     # verbose_log: an older file gets the Verbose logging switch among the game's own settings (GAME_KEYS_ADDED): Settings > Game
-    assert _keys(game) == {"max_fps", "online_speed", "hdr", "hdr_white", "exposure_ev", "button_prompts", "verbose_log", "vulkan"}
+    assert _keys(game) == {"max_fps", "online_speed", "hdr", "hdr_white", "exposure_ev", "button_prompts", "verbose_log", "vulkan", "hotkeys"}
     # gpu_limit_on: an older [dev] section gets the GPU limit switch added (game_settings_panel.DEV_KEYS_ADDED)
     assert _keys(dev) == {"speed_wobble_strength", "input_delay_ms", "gpu_limit_on"}
     assert "max_fps = 300\n# Verbose logging" in path.read_text(encoding="utf-8") and path.read_text(encoding="utf-8").count("verbose_log") == 1
@@ -105,7 +105,7 @@ def test_config_only_keys_have_no_switch(qtbot, tmp_path: Path) -> None:
     assert GameSettings(path).load().find("", "road_camera").value == "off"
     game = GameSettingsPanel()
     qtbot.addWidget(game); game.set_file(path)
-    assert _keys(game) == {"max_fps", "online_speed", "hdr", "hdr_white", "exposure_ev", "button_prompts", "verbose_log", "vulkan"}  # (verbose_log: added to an older file, GAME_KEYS_ADDED)
+    assert _keys(game) == {"max_fps", "online_speed", "hdr", "hdr_white", "exposure_ev", "button_prompts", "verbose_log", "vulkan", "hotkeys"}  # (verbose_log: added to an older file, GAME_KEYS_ADDED)
 
 
 def test_vulkan_version_is_a_choice(qtbot, tmp_path: Path) -> None:
@@ -202,7 +202,7 @@ def test_settings_search_hides_what_does_not_match(qtbot, tmp_path: Path) -> Non
     assert filter_setting_rows(panel, "no such setting") == 0 and not shown()
     panel.search = "brightness"
     panel._reload()
-    assert shown() == {"exposure_ev", "hdr_white"}
+    assert shown() == {"exposure_ev", "hdr_white", "hotkeys"}  # (Brightness up / down)
     panel.search = ""
     filter_setting_rows(panel, "")
     panel.show_category()
@@ -215,6 +215,7 @@ def test_every_setting_is_in_one_category(qtbot, tmp_path: Path) -> None:
     """User, 2026-12-25: "settings is too cluttered ... it should be categorized": one short category at a time, none left out, also a
     key this launcher does not know yet."""
     from PyQt5.QtWidgets import QLabel
+    from backend.hotkeys import DEFAULTS
     from gui.game_settings_panel import CATEGORIES, GameSettingsPanel, _shown
     keys = [key for _, keys in CATEGORIES for key in keys]
     assert len(keys) == len(set(keys))
@@ -228,7 +229,8 @@ def test_every_setting_is_in_one_category(qtbot, tmp_path: Path) -> None:
         panel.categories.setCurrentRow(row)
         seen += [label.toolTip() for label in panel.findChildren(QLabel) if label.objectName() == "settingName" and label.isVisibleTo(panel)]
     wanted = [s.key for section in panel.settings.sections if not section.developer for s in section.settings if _shown(s)]
-    assert sorted(seen) == sorted(wanted) and "brand_new" in seen
+    assert seen.count("hotkeys") == len(DEFAULTS) + 1  # (one key of the file, a row a hotkey and Reset)
+    assert sorted([key for key in seen if key != "hotkeys"] + ["hotkeys"]) == sorted(wanted) and "brand_new" in seen
 
 
 def test_a_long_explanation_is_one_line_until_it_is_clicked(qtbot) -> None:

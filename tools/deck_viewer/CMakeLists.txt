@@ -380,6 +380,10 @@ add_executable(skate3_item_texture_skater_tests item_texture_skater_tests.cpp)
 target_link_libraries(skate3_item_texture_skater_tests PRIVATE skate3_assets)
 if(_cas_bank_data)
   add_test(NAME item_texture_skater COMMAND skate3_item_texture_skater_tests "${_cas_bank_data}" "${CMAKE_SOURCE_DIR}")
+  # the same with next to no room for what was built before (CasLiveSkater::trim_caches)
+  add_test(NAME item_texture_skater_small_cache COMMAND skate3_item_texture_skater_tests "${_cas_bank_data}" "${CMAKE_SOURCE_DIR}")
+  set_tests_properties(item_texture_skater_small_cache PROPERTIES ENVIRONMENT SKATE3_CAS_CACHE_MB=1)
+  set_tests_properties(item_texture_skater item_texture_skater_small_cache PROPERTIES RESOURCE_LOCK item_texture_skater) # (one work folder)
 endif()
 # ==== waists ==== Skate 1's / Skate 2's trousers under every kind of top (SKATE1_DATA / SKATE2_DATA; skipped without them)
 add_executable(skate3_waist_fit_tests waist_fit_tests.cpp)
@@ -429,6 +433,7 @@ add_test(NAME skate1_camera COMMAND skate3_skate1_camera_tests)
 # ==== exposure ==== config.ini exposure_ev: read, clamp, and the Up / Down write-back (playtest_config.hpp).
 add_executable(skate3_playtest_config_tests playtest_config_tests.cpp)
 target_compile_features(skate3_playtest_config_tests PRIVATE cxx_std_20)
+target_link_libraries(skate3_playtest_config_tests PRIVATE skate3_assets skate3_pad_input) # ==== hotkeys ==== hotkeys.hpp, the key names
 add_test(NAME playtest_config_exposure COMMAND skate3_playtest_config_tests)
 # ==== Game Settings > Mods > Other ==== the page's widgets and value lists (other_settings.hpp) and config.ini's msaa key.
 add_executable(skate3_other_settings_tests other_settings_tests.cpp)

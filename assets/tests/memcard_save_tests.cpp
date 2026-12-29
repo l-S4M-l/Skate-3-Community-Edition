@@ -16,6 +16,7 @@
 #include "skate3/assets/save_components.hpp"
 #include "skate3/assets/save_hooks.hpp"
 #include "skate3/assets/stfs_package.hpp"
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <cstdio>
@@ -24,7 +25,11 @@
 #include <iterator>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
+#if defined(_WIN32)
+#include <share.h>
+#endif
 
 using namespace skate3::assets;
 
@@ -196,6 +201,89 @@ void check_typed_components(MemcardSave& save) {
                 throw std::runtime_error("CAC slot 0 edit did not survive");
         }
     }
+}
+// A save that does not read costs what the last session added at most, and the file itself is kept.
+void check_damaged_save() {
+    const auto dir = std::filesystem::temp_directory_path() / "skate3_damaged_save_test";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    const auto text = [&](const char* name) {
+        std::ifstream in(dir / name, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    };
+    const auto damage = [&](const char* with) { std::ofstream(dir / "SKATER.P", std::ios::binary | std::ios::trunc) << with; };
+    const auto session = [&](const char* name) { // the save read, the player's name changed and written twice: the name it found, and whether all was well
+        ProfileSave save;
+        save.open(dir);
+        auto p = save_hooks::read_startup_profile(save);
+        const std::pair found{p.player_name, save.problem().empty()};
+        for (const char* now : {"between", name}) {
+            p.player_name = now;
+            save_hooks::write_startup_profile(p, save);
+            if (!save.write()) throw std::runtime_error("damaged save: not written");
+        }
+        return found;
+    };
+    using Found = std::pair<std::string, bool>;
+    const auto expect = [](const Found& got, const Found& want, const char* what) {
+        if (got != want) throw std::runtime_error(std::string("damaged save: ") + what + " (found \"" + got.first + "\")");
+    };
+    expect(session("Ann"), {"", true}, "a new profile");
+    expect(session("Ben"), {"Ann", true}, "the next session");
+    expect(session("Cat"), {"Ben", true}, "and the next");
+    damage("cut off");
+    expect(session("Dan"), {"Ben", false}, "a file that does not read: the save as the session before found it");
+    if (text("SKATER.P.bad") != "cut off") throw std::runtime_error("damaged save: the file that did not read is not kept");
+    expect(session("Eve"), {"Dan", true}, "the session after goes on from there");
+    std::filesystem::remove(dir / "SKATER.P.bak");
+    damage("again");
+    expect(session("Fay"), {"", false}, "with no save from before: a new profile");
+    if (text("SKATER.P.bad") != "cut off" || text("SKATER.P.bad2") != "again") throw std::runtime_error("damaged save: a second file wrote over the first");
+    expect(session("Gil"), {"Fay", true}, "and that one is read again");
+    std::filesystem::copy_file(dir / "SKATER.P", dir / "SKATER.P.port-new");
+    damage("both");
+    std::ofstream(dir / "SKATER.P.bak", std::ios::binary | std::ios::trunc) << "both";
+    expect(session("Hal"), {"Gil", false}, "the kept one does not read either: the one an older build wrote beside it");
+    std::filesystem::remove(dir / "SKATER.P.port-new");
+    damage("and gone");
+    {
+        ProfileSave save;
+        save.open(dir);
+        std::filesystem::remove(dir / "SKATER.P"); // (the player, who has read the message)
+        save.mark_dirty();
+        if (save.problem().empty() || !save.write() || !std::filesystem::exists(dir / "SKATER.P")) throw std::runtime_error("damaged save: not written after the damaged one was deleted");
+    }
+#if defined(_WIN32)
+    session("Ida");
+    session("Joe"); // (SKATER.P.bak is Ida's)
+    const auto held = [&] { return _wfsopen((dir / "SKATER.P").c_str(), L"rb", _SH_DENYRW); }; // as a virus scanner may
+    {
+        std::FILE* scanner = held();
+        std::thread done([&] { std::this_thread::sleep_for(std::chrono::milliseconds(400)); std::fclose(scanner); });
+        const auto found = session("Kim");
+        done.join();
+        expect(found, {"Joe", true}, "a file held for a moment is waited for");
+    }
+    {
+        std::FILE* scanner = held();
+        const auto whole = std::filesystem::file_size(dir / "SKATER.P");
+        ProfileSave save;
+        save.open(dir);
+        std::fclose(scanner);
+        save.mark_dirty();
+        if (save.problem().empty() || !save.write() || std::filesystem::file_size(dir / "SKATER.P.port-new") != whole) throw std::runtime_error("damaged save: a session beside a held file is not written beside it");
+        expect(session("Lee"), {"Kim", true}, "a file held longer is not written over");
+    }
+#endif
+    ProfileSave::set_frozen(true);
+    const auto before = text("SKATER.P");
+    ProfileSave demo;
+    demo.open(dir);
+    demo.mark_dirty();
+    const bool written = demo.write();
+    ProfileSave::set_frozen(false);
+    if (written || text("SKATER.P") != before) throw std::runtime_error("damaged save: written while a demo played");
+    std::filesystem::remove_all(dir);
 }
 // A profile written from scratch has the layout the game's loader requires and its components land in loader order.
 void check_skeleton() {
@@ -517,6 +605,7 @@ void check_cas_session(const std::filesystem::path& cas_dir, const std::vector<s
 static int run(int argc, char** argv) {
     std::size_t files = 0, failures = 0, packages = 0;
     try { check_skeleton(); } catch (const std::exception& e) { ++failures; std::printf("FAIL skeleton: %s\n", e.what()); }
+    try { check_damaged_save(); } catch (const std::exception& e) { ++failures; std::printf("FAIL %s\n", e.what()); }
     cac::PartDb parts;
     cac::AttribDb attrib;
     std::filesystem::path cas_dir;

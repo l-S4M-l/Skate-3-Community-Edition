@@ -451,8 +451,9 @@ private:
         if (!person) return;
         std::optional<Role> role;
         if (on.kind == Kind::group) role = static_cast<Role>(on.a);
-        else if (on.kind == Kind::person) role = state_->person(static_cast<std::uint8_t>(on.a))->role;
-        else if (on.kind == Kind::seat && from < 0) role = Role::Player; // (the server seats them)
+        else if (on.kind == Kind::person) {
+            if (const auto* there = state_->person(static_cast<std::uint8_t>(on.a))) role = there->role; // (they may have left)
+        } else if (on.kind == Kind::seat && from < 0) role = Role::Player; // (the server seats them)
         if (role && *role != person->role) send(online::tournament::set_role(person->user_id, *role));
         else if (on.kind == Kind::seat && from >= 0 && on.a != from) send(online::tournament::swap(static_cast<std::uint8_t>(from), static_cast<std::uint8_t>(on.a)));
         else cue("FE_SOUND_CORE_B_BUTTON");
@@ -701,7 +702,7 @@ private:
             const std::uint8_t last = g < t::LOSERS ? t::LOSERS : t::GRAND_FINAL;
             const bool final_of_side = g + 1 == last || !count[g + 1];
             const int to = first[final_of_side ? t::GRAND_FINAL : g + 1] + (final_of_side ? 0 : count[g + 1] == count[g] ? n : n / 2);
-            if (to < 0) continue;
+            if (to < 0 || static_cast<std::size_t>(to) >= at.size()) continue;
             const float x0 = ox + at[i][0] + column, y0 = oy + at[i][1] + strip_h + seat_h, x1 = ox + at[static_cast<std::size_t>(to)][0],
                         y1 = oy + at[static_cast<std::size_t>(to)][1] + strip_h + seat_h, bend = x1 - .5f * gap;
             const Rgba line{.44f, .74f, 1.f, s.matches[i].winner == t::NONE ? .22f : .5f};

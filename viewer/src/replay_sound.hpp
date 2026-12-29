@@ -203,9 +203,9 @@ public:
         return {ticks >= 60.0 ? (b->at - a->at) * 60.0 / (kRate * ticks) : 1.0, here->sfx};
     }
     // `frames` stereo frames into `lr` from clock position `from` on, `step` clock frames apart (between two of them, blended), times
-    // `gain`; silence where the ring holds nothing. Faster than it was recorded (a step of 1.5 and more): the frames stepped over are
-    // averaged in, not dropped (they would come back as false tones).
-    void read(double from, double step, float gain, std::int16_t* lr, std::size_t frames) const {
+    // `gain`, no louder than `most`; silence where the ring holds nothing. Faster than it was recorded (a step of 1.5 and more): the frames
+    // stepped over are averaged in, not dropped (they would come back as false tones).
+    void read(double from, double step, float gain, std::int16_t* lr, std::size_t frames, float most = 32768.f) const {
         const std::int64_t span = static_cast<std::int64_t>(span_), low = (std::max)(hi_ - span, std::int64_t{0});
         const auto at = [&](std::int64_t p, std::size_t side) { return ring_.empty() || p < low || p >= hi_ ? 0.f : static_cast<float>(ring_[static_cast<std::size_t>(p % span) * 2 + side]); };
         const int taps = std::clamp(static_cast<int>(std::lround(step)), 1, 8);
@@ -217,7 +217,7 @@ public:
                 const float f = static_cast<float>(place - static_cast<double>(p));
                 for (std::size_t side = 0; side < 2; ++side) sum[side] += at(p, side) * (1.f - f) + at(p + 1, side) * f;
             }
-            for (std::size_t side = 0; side < 2; ++side) lr[i * 2 + side] = add(0, sum[side] / static_cast<float>(taps) * gain);
+            for (std::size_t side = 0; side < 2; ++side) lr[i * 2 + side] = add(0, std::clamp(sum[side] / static_cast<float>(taps) * gain, -most, most));
         }
     }
     void clear() { marks_.clear(); streams_.clear(); last_mark_.reset(); clock_ = 0; hi_ = 0; std::fill(ring_.begin(), ring_.end(), std::int16_t{0}); }
@@ -283,6 +283,7 @@ public:
         const auto from = moves && speed > 0.0 ? place(*tick, speed, sfx) : std::nullopt;
         if (from) {
             gain_ = from->gain;
+            most_ = from->most;
             const double want = from->at + static_cast<double>(kOutAhead) * from->step;
             if (!playing_ || std::abs(read_ - want) > kLoose * (std::max)(from->step, .5)) { read_ = want; late_ = 0.0; }
             // a smaller error (the sound device's clock, a stall) goes within seconds, by a speed at most 2 % off; the frames' jitter is averaged out
@@ -296,7 +297,7 @@ public:
     void pull(std::int16_t* lr, std::size_t frames) {
         std::lock_guard lock(mutex_);
         if (!playing_) { std::fill(lr, lr + frames * 2, std::int16_t{0}); return; }
-        shown().read(read_, step_, gain_, lr, frames);
+        shown().read(read_, step_, gain_, lr, frames, most_);
         read_ += static_cast<double>(frames) * step_;
     }
     // Quick Export: the sound of a video frame that runs from tick `from` to `to`, as `frames` samples: from the one's place to the other's,
@@ -305,7 +306,7 @@ public:
         std::lock_guard lock(mutex_);
         const auto a = to > from && frames ? place(from, 1.0, sfx) : std::nullopt, b = a ? place(to, 1.0, sfx) : std::nullopt;
         if (!b || b->at <= a->at) { std::fill(lr, lr + frames * 2, std::int16_t{0}); return false; }
-        shown().read(a->at, (b->at - a->at) / static_cast<double>(frames), a->gain, lr, frames);
+        shown().read(a->at, (b->at - a->at) / static_cast<double>(frames), a->gain, lr, frames, a->most);
         return true;
     }
 
@@ -318,19 +319,20 @@ private:
     static constexpr double kLoose = 0.08 * ReplaySoundTrack::kRate; // how far (in heard frames) the sound may be off its place before it is put there
     std::optional<double> last_tick_;
     double read_{}, step_{1.0}, late_{}; // late_: how far read_ is behind its place, averaged
-    float gain_{1.f};
+    float gain_{1.f}, most_{32768.f};
     bool playing_{};
 
     const ReplaySoundTrack& shown() const { return show_loaded_ && loaded_ ? *loaded_ : track_; }
     // Where the shown recording's sound of a tick is, how far a heard frame steps through it at `speed` and the gain (recorded at the
-    // slider of then: its samples have it in them). None where there is no sound, or it was not recorded at the game's pace.
-    struct Place { double at, step; float gain; };
+    // slider of then: its samples have it in them). None where there is no sound, or it was not recorded at the game's pace. A file's sound
+    // is never louder than the slider's own level, whatever slider it says it was made at (recorded rides: 0.69 of theirs at most).
+    struct Place { double at, step; float gain, most; };
     std::optional<Place> place(double tick, double speed, float sfx) const {
         if (show_loaded_ && !loaded_) return std::nullopt;
         const auto here = shown().smooth_at(tick);
         const auto around = shown().around(tick);
         if (!here || !(speed > 0.0) || around.pace <= 0.8 || around.pace >= 1.25) return std::nullopt;
-        return Place{here->at, here->per_tick * 60.0 / ReplaySoundTrack::kRate * speed, around.sfx > 0.f ? (std::min)(sfx / around.sfx, 8.f) : 1.f};
+        return Place{here->at, here->per_tick * 60.0 / ReplaySoundTrack::kRate * speed, around.sfx > 0.f ? (std::min)(sfx / around.sfx, 8.f) : 1.f, show_loaded_ ? sfx * 32768.f : 32768.f};
     }
     double seconds() const { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0_).count(); }
 };

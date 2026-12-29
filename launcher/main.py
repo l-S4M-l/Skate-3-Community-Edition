@@ -125,4 +125,5 @@ if __name__ == "__main__":
     try: code = main()
     except Exception:
         logging.exception("Fatal launcher startup failure"); raise
-    raise SystemExit(code)
+    logging.shutdown()
+    os._exit(code)  # Python's own shutdown can crash or hang after a video was played (sip); main() has closed everything by now

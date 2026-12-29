@@ -83,14 +83,15 @@ public:
         if (!open_ && !feed) return;
         k.face_flags = 0; // the chat's own colours, not HUD Colours' text swatch
         const float room = kWidth - 2.f * kPad;
-        struct Row { std::string text; std::size_t name_chars = 0; Rgba name{}; bool system = false; float alpha = 1.f; };
+        constexpr float kSetIn = 14.f; // a line's further rows: none of them can pass for a line of its own
+        struct Row { std::string text; std::size_t name_chars = 0; Rgba name{}; bool system = false; float alpha = 1.f; float set_in = 0.f; };
         std::vector<Row> rows;
         for (const auto& l : lines_) {
             if (!open_ && l.age >= kShown) continue;
             const float alpha = open_ ? 1.f : static_cast<float>(std::clamp((kShown - l.age) / kFade, 0.0, 1.0));
-            auto wrapped = wrap(k, (l.system ? std::string() : l.name + ": ") + l.text, room);
+            auto wrapped = wrap(k, (l.system ? std::string() : l.name + ": ") + l.text, room - kSetIn);
             for (std::size_t i = 0; i < wrapped.size(); ++i) {
-                Row r{std::move(wrapped[i]), 0, name_colour(l.slot), l.system, alpha};
+                Row r{std::move(wrapped[i]), 0, name_colour(l.slot), l.system, alpha, i ? kSetIn : 0.f};
                 if (i == 0 && !l.system) r.name_chars = std::min(l.name.size() + 1, r.text.size()); // the name and its colon
                 rows.push_back(std::move(r));
             }
@@ -114,7 +115,7 @@ public:
         for (int i = first; i < last; ++i) {
             const auto& r = rows[static_cast<std::size_t>(i)];
             const float y = kTop + kPad + static_cast<float>(i - first) * kRow;
-            float x = kLeft + kPad;
+            float x = kLeft + kPad + r.set_in;
             if (r.name_chars) {
                 const std::string head = r.text.substr(0, r.name_chars);
                 k.text(head, x, y, kSize, {r.name[0], r.name[1], r.name[2], r.alpha}, true);
@@ -155,6 +156,7 @@ public:
             if (j == std::string::npos) j = s.size();
             std::string word = s.substr(i, j - i);
             i = j + 1;
+            if (word.empty()) continue; // (a run of spaces is one)
             std::string longer = row.empty() ? word : row + ' ' + word;
             if (k.advance(longer, size) <= room) { row = std::move(longer); continue; }
             if (k.advance(word, size) <= room) { rows.push_back(std::exchange(row, std::move(word))); continue; }

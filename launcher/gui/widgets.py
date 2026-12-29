@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import html
+import textwrap
 from typing import Callable
 
-from PyQt5.QtCore import QEasingCurve, QEvent, QObject, QPoint, QProcess, QRectF, QSize, QTimer, Qt, QVariantAnimation
-from PyQt5.QtGui import QColor, QFocusEvent, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap
+from PyQt5.QtCore import QBuffer, QEasingCurve, QEvent, QIODevice, QObject, QPoint, QProcess, QRectF, QSize, QTimer, Qt, QVariantAnimation
+from PyQt5.QtGui import QColor, QFocusEvent, QImage, QImageReader, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap
 from PyQt5.QtWidgets import (QAbstractItemView, QAbstractScrollArea, QAbstractSlider, QAbstractSpinBox, QApplication, QCheckBox,
                              QComboBox, QFrame, QHBoxLayout, QLabel, QScrollArea, QScrollBar, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
@@ -136,7 +136,7 @@ class ShortText(QLabel):
     def resizeEvent(self, event: object) -> None:  # noqa: N802 (Qt)
         super().resizeEvent(event)
         more = self.open or self._cut()
-        self.setToolTip("" if self.open or not more else f"<p>{html.escape(self.text())}</p>")
+        self.setToolTip("" if self.open or not more else textwrap.fill(self.text(), 90))
         self.setCursor(Qt.PointingHandCursor if more else Qt.ArrowCursor)
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt)
@@ -301,8 +301,26 @@ def filter_setting_rows(root: QWidget, query: str) -> int:
     return matched
 
 
+def read_picture(source: str | bytes, *formats: bytes) -> QImage:
+    """A picture out of a file somebody shared (its path or its bytes), read as one of `formats` only; a null one when it is none of them.
+    Left to itself Qt goes by the content whatever the file is called, and some of its readers (WebP) are old ones with known holes."""
+    for fmt in formats:
+        device = QBuffer()
+        if isinstance(source, bytes):
+            device.setData(source); device.open(QIODevice.ReadOnly)
+        reader = QImageReader(device, fmt) if isinstance(source, bytes) else QImageReader(source, fmt)
+        reader.setAutoDetectImageFormat(False)
+        size = reader.size()
+        if size.isValid() and size.width() * size.height() <= 8192 * 8192:  # (the game's largest texture)
+            return reader.read()
+    return QImage()
+
+
 class WheelGuard(QObject):
-    """App-wide wheel handling (main.py installs it on the QApplication).
+    """App-wide wheel handling, and plain words in every label (main.py installs it on the QApplication).
+
+    - A label, a message box or a tooltip that does not say it holds markup shows its text as it is. Qt would read any text with a tag in it
+      as a web page and open the pictures it names, on whatever computer, and names out of files people share end up in many of them.
 
     - A number box, drop-down or slider takes the mouse wheel only while it has the keyboard focus (it was clicked into), so
       scrolling a page never changes a setting on the way (it set the game's exposure_ev to +3: user report, 2026-11-23).
@@ -320,6 +338,8 @@ class WheelGuard(QObject):
     _BOXES = (QAbstractSpinBox, QComboBox, QAbstractSlider)
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:  # noqa: N802 (Qt)
+        if event.type() == QEvent.Polish and isinstance(obj, QLabel) and obj.textFormat() == Qt.AutoText:  # (before its text is laid out)
+            obj.setTextFormat(Qt.PlainText)
         if event.type() != QEvent.Wheel or not isinstance(obj, QWidget) or event.modifiers() & Qt.ControlModifier:
             return False
         box = self._box_of(obj)

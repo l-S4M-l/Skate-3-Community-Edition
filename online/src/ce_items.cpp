@@ -123,12 +123,25 @@ void check_shape(const Item::Shape& m, const Fail& fail) {
     if (m.joints.empty() ? (!m.joint_index.empty() || !m.weights.empty()) : (m.joint_index.size() != v || m.weights.size() != v))
         fail("a mesh's skin arrays");
     if (m.indices.size() < 3 || m.indices.size() > MAX_INDICES || m.indices.size() % 3) fail("a mesh's index count");
-    for (const auto& p : m.positions) for (float c : p) if (!within(c, 8.f)) fail("a position out of range");
+    for (const auto& p : m.positions) for (float c : p) if (!within(c, MAX_REACH)) fail("a position out of range");
     for (const auto& n : m.normals) for (float c : n) if (!within(c, 2.f)) fail("a normal out of range");
     for (const auto& t : m.uvs) for (float c : t) if (!within(c, 64.f)) fail("a uv out of range");
     for (const auto& j : m.joint_index) for (auto c : j) if (c >= m.joints.size()) fail("a joint index past the joints");
     for (const auto& w : m.weights) for (float c : w) if (!std::isfinite(c) || c < 0.f || c > 1.f) fail("a weight out of range");
     for (auto i : m.indices) if (i >= v) fail("an index past the vertices");
+    double surface = 0, cubes = 0;
+    for (std::size_t t = 0; t < m.indices.size(); t += 3) {
+        const auto &a = m.positions[m.indices[t]], &b = m.positions[m.indices[t + 1]], &c = m.positions[m.indices[t + 2]];
+        std::array<double, 3> u{}, w{};
+        double filled = 1;
+        for (std::size_t k = 0; k < 3; ++k) {
+            u[k] = double(b[k]) - a[k], w[k] = double(c[k]) - a[k];
+            filled *= std::floor(std::max({a[k], b[k], c[k]}) * 50.) - std::floor(std::min({a[k], b[k], c[k]}) * 50.) + 1;
+        }
+        surface += .5 * std::hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]);
+        cubes += std::min(filled, 1024.);
+    }
+    if (surface > MAX_SURFACE || cubes > MAX_CUBES) fail("a mesh's surface");
 }
 
 void check_whole(const Item& item, const Fail& fail) {

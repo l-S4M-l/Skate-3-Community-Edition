@@ -136,6 +136,12 @@ An item is a retail model with the pack's image as its `diffuse` texture, added 
     (`#B8703A`, a copper, was a dark red). The exact pick is remembered together with which of the two it was. The record keeps ONE tint
     per slot: going from a cut of one kind to one of the other with a picked colour on keeps the tint, so the seen colour and the code
     shown change with it. A colour picked for such a hair since 41535ed0 stays as dark as it was stored: pick it again.
+  - White clothing is white (user, 2026-12-29: "when adjusting colors bright white is actually not fully white"; `cac::clothing_tint`). R: the
+    clothing presets' tints go above 1 (`white_clothing` 2.5, `yellow_clothing` 2.69): the clothes with a colour mask are painted grey. A picked
+    white stopped at 1, seen at 63 % of the preset's. HOST: a hex colour on such a hat, top, socks or pants is tinted with x / sqrt(1 - .84 m^2)
+    (m its brightest channel): 1.03 times at a tint of .25, 1.13 at .5, 2.5 at 1, so `#FFFFFF` gives the preset's own tint line. Only that line
+    changes (record_profile_text): the record, the save and the code shown stay as picked, and online peers get the brighter tint from the sender.
+    The sliders start from a preset at the place that draws the same colour. An item tinted whole can't get whiter than its own picture.
 - **Meshes** (user, 2026-11-29: "were gonna add new clothing today like skirts and a different style of shirt at least", "also
   want a off shoulder thing", then "set me up with a blender file for each ill make em and then you reweight and make em work in
   the game", "allow me to edit the torso too"). R (the game data, `skate3_cosmetics_tool list` now prints them): the female

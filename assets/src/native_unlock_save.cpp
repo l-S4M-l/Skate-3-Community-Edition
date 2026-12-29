@@ -90,8 +90,7 @@ std::size_t NativeUnlockChunk::clear_new(std::uint32_t category){
     return changed;
 }
 bool NativeUnlockChunk::unlock(std::uint32_t category,std::uint32_t name_hash){
-    if(category>=13||contains(category,name_hash))return false;
-    if(active_count==capacity)throw std::runtime_error("Native unlock chunk: native capacity exhausted");
+    if(category>=13||contains(category,name_hash)||active_count==capacity)return false; // (full: a save can come full, and the game goes on with it)
     records[active_count++]={category,name_hash,1}; //82503C30: persistent grant sets this byte.
     return true;
 }

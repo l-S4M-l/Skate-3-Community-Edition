@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import setup as setup_module  # noqa: E402
 from stfs import StfsPackage  # noqa: E402
-from xdvdfs import SECTOR, XdvdfsImage  # noqa: E402
+from xdvdfs import SECTOR, XdvdfsError, XdvdfsImage  # noqa: E402
 
 FAILS = []
 
@@ -69,6 +69,14 @@ def test_xiso(tmp: Path) -> None:
             img.copy_to(files["data/big/db.big"], dest)
             check(dest.read_bytes() == bytes((i * 7) & 255 for i in range(5000)), f"xdvdfs copies a file unchanged (offset {offset:#x})")
             check(img.read(files["default.xex"])[:4] == b"XEX2", f"xdvdfs reads default.xex (offset {offset:#x})")
+    for name in (b"d:ta", b"..\\a", b"../a", b"da..", b"dat "):
+        iso.write_bytes(make_xiso().replace(b"data", name))
+        with XdvdfsImage(iso) as img:
+            try:
+                img.files()
+                check(False, f"xdvdfs refuses the name {name!r}")
+            except XdvdfsError:
+                check(True, f"xdvdfs refuses the name {name!r}")
 
 
 def make_stfs() -> tuple[bytes, bytes, bytes]:

@@ -50,7 +50,7 @@ def test_yaml() -> None:
     assert root.find("A").find("E").scalar == "\u00e9\t"
     assert root.find("F").is_map and not root.find("F").items
     assert yaml.emit(yaml.parse(yaml.emit(root))) == yaml.emit(root)
-    for bad in ("A:\n\tB: 1\n", "A:\n  - item\n", "A: \"open\n", "A: 1\nA: 2\n"):
+    for bad in ("A:\n\tB: 1\n", "A:\n  - item\n", "A: \"open\n", "A: 1\nA: 2\n", "A: \"\\U00110000\"\n", "A: \"\\ud800\"\n"):
         with pytest.raises(yaml.YamlError):
             yaml.parse(bad)
     assert yaml.quote_if_needed("Null") == '"Null"' and yaml.quote_if_needed("") == '""'

@@ -2,7 +2,8 @@
 render from the launcher").
 
 The same list as the game's Create > skate.Reel > My Replays (replay/studio/reel.hpp): the demos (gamedata\\demos\\*.s3demo and its
-subfolders, e.g. PBs) and the Replay Editor's saved replays (gamedata\\replay-edits\\*.s3replay), newest first.
+subfolders, e.g. PBs) and the Replay Editor's saved replays (gamedata\\replay-edits\\*.s3replay), newest first; and, only here, the videos
+exported from them (gamedata\\videos\\*.mp4).
 - A demo is text up to its ticks: "S3DEMO n", then "key value" lines ("map University.skate", "clip FROM TO": the ticks it shows, 60 a
   second; "thumb HEX": a 320 x 180 JPEG of it, since 2026-12-19) until "ticks" / "data" (replay/demo/include/skate3/replay/demo_file.hpp).
 - A saved replay is "S3REPLAY 1", "manifest N" and N bytes of JSON (format, name, map, seconds, edit, thumb), then its files, each "file NAME N"
@@ -18,11 +19,12 @@ import struct
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from typing import BinaryIO
 
 from backend.errors import ValidationError
 from backend.game_folder import game_file
 
-DEMO, REPLAY = ".s3demo", ".s3replay"
+DEMO, REPLAY, VIDEO = ".s3demo", ".s3replay", ".mp4"
 PBS = "PBs"  # the demos subfolder the game saves personal bests in
 RENDER_SIZE, RENDER_FPS = "1920x1080", 60  # Render Video's defaults
 _BAD = set('\\/:*?"<>|')
@@ -33,13 +35,18 @@ _DEVICE = re.compile(r"(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])", re.IGNORECASE)
 class ReelItem:
     demo: bool
     path: Path
-    name: str            # the file's name without .s3demo / .s3replay
+    name: str            # the file's name without .s3demo / .s3replay / .mp4
     map: str             # "University", "" when the file does not say
     seconds: float | None
     written: float       # the file's modification time
     folder: str = ""     # a demos subfolder ("PBs"), "" for the demos folder itself
     thumb: bytes = b""   # a JPEG of it (the game grabs one when it saves), b"" for none
     challenge: str = ""  # the challenge it was skated in ("Megapark"), "" for none
+    video: bool = False  # an exported video
+
+    @property
+    def kind(self) -> str:
+        return "video" if self.video else "demo" if self.demo else "saved replay"
 
 
 def folders(executable: Path) -> tuple[Path, Path, Path]:
@@ -94,8 +101,15 @@ def clip_ticks(header: dict[str, str]) -> tuple[int, int] | None:
     return (start, end) if end > start else None
 
 
+def _safe_name(name: str) -> bool:
+    """The game's rule for a file name inside a saved replay (safe_bundle_name, replay/studio bundle.cpp): it stays in the folder the replay
+    is unpacked into."""
+    return (0 < len(name.encode("utf-8")) <= 240 and not any(c in "\\:" or ord(c) < 0x20 for c in name)
+            and all(part not in ("", ".", "..") and part[0] != " " for part in name.split("/")))
+
+
 def read_bundle(path: Path, manifest_only: bool = False) -> tuple[dict, dict[str, bytes]]:
-    """A saved replay's manifest and files. Raises ValidationError for a file that is not one or is cut short."""
+    """A saved replay's manifest and files. Raises ValidationError for a file that is not one, is cut short or names a file outside itself."""
     with open(path, "rb") as f:
         def line() -> str:
             raw = f.readline(512)
@@ -126,6 +140,8 @@ def read_bundle(path: Path, manifest_only: bool = False) -> tuple[dict, dict[str
                     break
             elif kind == "file" and rest.rpartition(" ")[2].isdigit():
                 name, _, size = rest.rpartition(" ")
+                if not _safe_name(name):
+                    raise ValidationError(f"{path.name} holds a file with a name that is not allowed.")
                 files[name] = block(int(size))
             else:
                 raise ValidationError(f"{path.name}: an unknown line (made by a newer game?).")
@@ -149,8 +165,36 @@ def _demos(folder: Path, sub: str) -> list[ReelItem]:
     return out
 
 
-def list_items(demos: Path, replays: Path) -> list[ReelItem]:
-    """Every readable demo and saved replay, newest first (as the game's My Replays)."""
+def _boxes(f: BinaryIO, at: int, end: int) -> dict[bytes, tuple[int, int]]:
+    """The boxes an .mp4 is made of, from `at` to `end`: {type: (where its contents start, where it ends)}."""
+    boxes = {}
+    while at < end:
+        f.seek(at); head = f.read(16).ljust(16, b"\0")
+        size, start = int.from_bytes(head[:4], "big"), at + 8
+        if size == 1: size, start = int.from_bytes(head[8:], "big"), at + 16
+        elif size == 0: size = end - at  # (to the end)
+        if not start <= at + size <= end:
+            raise ValidationError("The video is cut short or damaged.")
+        boxes[head[4:8]] = (start, at + size)
+        at += size
+    return boxes
+
+
+def video_seconds(path: Path) -> float | None:
+    """An .mp4's length. Raises ValidationError for a file that is not a whole one: its header ("moov") is written last, so a video a
+    render is still writing, or never finished, has none."""
+    with open(path, "rb") as f:
+        boxes = _boxes(f, 0, f.seek(0, 2))
+        if b"moov" not in boxes:
+            raise ValidationError(f"{path.name} is not a finished video.")
+        start, end = _boxes(f, *boxes[b"moov"]).get(b"mvhd", (0, 0))
+        f.seek(start); header = f.read(min(end - start, 32)).ljust(32, b"\0")
+    scale, ticks = struct.unpack_from(">IQ", header, 20) if header[0] == 1 else struct.unpack_from(">II", header, 12)
+    return ticks / scale if scale and ticks else None
+
+
+def list_items(demos: Path, replays: Path, videos: Path | None = None) -> list[ReelItem]:
+    """Every readable demo and saved replay, newest first (as the game's My Replays), and the finished videos in `videos`."""
     items = _demos(demos, "") if demos.is_dir() else []
     if demos.is_dir():
         for sub in sorted(p for p in demos.iterdir() if p.is_dir() and p.suffix.lower() != DEMO):
@@ -164,6 +208,11 @@ def list_items(demos: Path, replays: Path) -> list[ReelItem]:
         items.append(ReelItem(False, path, path.stem, Path(str(manifest.get("map", ""))).stem,
                               float(seconds) if isinstance(seconds, (int, float)) and seconds >= 0 else None, path.stat().st_mtime,
                               thumb=thumb_of(manifest.get("thumb"))))
+    for path in (videos.glob(f"*{VIDEO}") if videos is not None and videos.is_dir() else []):
+        try:
+            items.append(ReelItem(False, path, path.stem, "", video_seconds(path), path.stat().st_mtime, video=True))
+        except (OSError, ValidationError):
+            continue
     return sorted(items, key=lambda item: item.written, reverse=True)
 
 
@@ -194,8 +243,7 @@ def rename(item: ReelItem, typed: str) -> Path:
     name = clean_name(typed)
     target = item.path.with_name(name + item.path.suffix)
     if target.exists() and target.resolve() != item.path.resolve():
-        demo_or_replay = "demo" if item.demo else "saved replay"
-        raise ValidationError(f"Another {demo_or_replay} is already called {name}.")
+        raise ValidationError(f"Another {item.kind} is already called {name}.")
     item.path.rename(target)
     return target
 
@@ -210,14 +258,16 @@ def demo_bytes(item: ReelItem) -> bytes:
     return clip
 
 
-def export_demo(item: ReelItem, out: Path) -> Path:
-    """Writes the item's demo as `out` (.s3demo added when missing), through a temporary file beside it."""
-    if out.suffix.lower() != DEMO:
-        out = out.with_name(out.name + DEMO)
-    data = demo_bytes(item)
+def export(item: ReelItem, out: Path) -> Path:
+    """Writes the item's demo, or a copy of the video, as `out` (.s3demo / .mp4 added when missing), through a temporary file beside it."""
+    suffix = VIDEO if item.video else DEMO
+    if out.suffix.lower() != suffix:
+        out = out.with_name(out.name + suffix)
+    data = b"" if item.video else demo_bytes(item)
     temp = out.with_name(f".{out.name}.{uuid.uuid4().hex[:8]}.tmp")
     try:
-        temp.write_bytes(data)
+        if item.video: shutil.copyfile(item.path, temp)  # (a big file: never whole in memory)
+        else: temp.write_bytes(data)
         temp.replace(out)
     finally:
         temp.unlink(missing_ok=True)

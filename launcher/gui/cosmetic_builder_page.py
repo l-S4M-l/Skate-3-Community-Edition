@@ -18,7 +18,7 @@ from backend import cosmetic_builder as cb
 from backend.cosmetics import IMAGE_SUFFIXES
 from backend.errors import LauncherError
 from .controllers_page import _flow  # boxes that wrap onto the next line (the Controllers page's FlowLayout)
-from .widgets import start_hidden_game
+from .widgets import read_picture, start_hidden_game
 
 IMAGE_FILTER = "Images (*.png *.jpg *.jpeg)"
 log = logging.getLogger(__name__)
@@ -49,8 +49,8 @@ class ImageSlot(QFrame):
         self.path = path
         self.setProperty("filled", bool(path)); self.style().unpolish(self); self.style().polish(self)
         self.clear_button.setVisible(bool(path))
-        if path and (pixmap := QPixmap(path)) and not pixmap.isNull():
-            self.picture.setPixmap(pixmap.scaled(self.picture.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        if path and not (picture := read_picture(path, b"png", b"jpg")).isNull():
+            self.picture.setPixmap(QPixmap.fromImage(picture).scaled(self.picture.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
             self.name.setText(Path(path).name); self.name.setToolTip(path)
         else:
             self.picture.setPixmap(QPixmap()); self.picture.setText("drop image" if not path else "unreadable"); self.name.setText("")

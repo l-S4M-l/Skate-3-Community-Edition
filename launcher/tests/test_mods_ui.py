@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import base64
+import html
 import threading
+from dataclasses import replace
 
 from PyQt5.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
-from PyQt5.QtGui import QDragEnterEvent, QDropEvent
-from PyQt5.QtWidgets import QFileDialog
+from PyQt5.QtGui import QDragEnterEvent, QDropEvent, QImage
+from PyQt5.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox, QToolTip
 
-from conftest import make_sce
+from conftest import PNG, make_sce
 from gui.main_window import MainWindow
+from gui.widgets import WheelGuard, read_picture
 
 
 def test_import_takes_several_packages_at_once(qtbot, services, tmp_path, monkeypatch) -> None:
@@ -55,6 +59,42 @@ def _installed_window(qtbot, services, tmp_path) -> MainWindow:
     window = MainWindow(services)
     qtbot.addWidget(window)
     return window
+
+
+def test_a_mods_website_is_a_link_only_to_a_web_page(qtbot, services, tmp_path, monkeypatch) -> None:
+    window = _installed_window(qtbot, services, tmp_path)
+    mod, card = services.mods.get("quick_toggle"), next(i for i in map(window.ui.modList.item, range(window.ui.modList.count())) if i.data(Qt.UserRole) == "quick_toggle")
+    for website, link in (("https://example.com/a?b=1&c", True), ("file:///C:/Windows/notepad.exe", False), ("mod/run.exe", False), ("\\\\server\\x.exe", False)):
+        monkeypatch.setattr(services.mods, "get", lambda mod_id, website=website: replace(mod, website=website))
+        window.show_mod(card)
+        text = window.ui.detailInfo.text()
+        assert html.escape(website) in text and ("href" in text) == link
+
+
+def test_a_shared_picture_is_read_as_its_own_kind_only(tmp_path) -> None:
+    """Qt goes by the content whatever a file is called: a WebP picture named thumb.png reached its old WebP reader."""
+    webp = base64.b64decode("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")
+    named_png = tmp_path / "thumb.png"; named_png.write_bytes(webp)
+    good = tmp_path / "good.png"; good.write_bytes(PNG)
+    assert not QImage(str(named_png)).isNull()  # (Qt alone takes it)
+    assert read_picture(str(named_png), b"png", b"jpg").isNull() and read_picture(webp, b"jpg").isNull() and read_picture(b"", b"jpg").isNull()
+    assert not read_picture(str(good), b"jpg", b"png").isNull() and not read_picture(PNG, b"png").isNull()
+
+
+def test_words_out_of_a_shared_file_stay_words(qtbot, tmp_path) -> None:
+    """A label, a message box and a tooltip show a name with a tag in it as it is: Qt opened the picture it names."""
+    picture = QImage(300, 300, QImage.Format_RGB32); picture.fill(Qt.red); picture.save(str(tmp_path / "a.png"))
+    text = f'<img src="{QUrl.fromLocalFile(str(tmp_path / "a.png")).toString()}">'
+    guard = WheelGuard(); QApplication.instance().installEventFilter(guard)
+    try:
+        label = QLabel(text); box = QMessageBox(QMessageBox.Warning, "x", text); marked = QLabel("<b>x</b>"); marked.setTextFormat(Qt.RichText)
+        qtbot.addWidget(label); qtbot.addWidget(box); qtbot.addWidget(marked)
+        for widget in (label, marked, box.findChild(QLabel, "qt_msgbox_label")): widget.ensurePolished()  # (as when shown: a box cannot be, offscreen)
+        assert label.textFormat() == box.textFormat() == Qt.PlainText and label.sizeHint().height() < 100 and marked.textFormat() == Qt.RichText
+        QToolTip.showText(label.mapToGlobal(QPoint(1, 1)), text, label)
+        assert [w.textFormat() for w in QApplication.topLevelWidgets() if w.inherits("QTipLabel")] == [Qt.PlainText]
+    finally:
+        QToolTip.hideText(); QApplication.instance().removeEventFilter(guard)
 
 
 def test_mod_card_checkbox_toggles_the_mod(qtbot, services, tmp_path) -> None:

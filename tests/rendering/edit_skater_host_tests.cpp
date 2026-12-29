@@ -72,6 +72,16 @@ int main() try {
         carried->prepare_mode("Career");
         check(!carried->hud_leaderboard_screen()->showing(), "the player list does not stay up on the carried host");
     }
+    // ==== live rename ==== the online server refused a new name: the open card goes back to the one the player keeps
+    std::string name = "Typed";
+    auto& team = *carried->team_screen();
+    team.save_path = tmp / "team.txt";
+    carried->online_name = [&] { return name; };
+    check(carried->open_screen("MyCareerTeam") && team.player_name == "Typed", "Edit Skaters shows the online name");
+    for (int i = 0; i < 120; ++i) carried->update_for_test(1.0 / 60.0);
+    name = "Kept";
+    carried->update_for_test(1.0 / 60.0);
+    check(team.player_name == "Kept" && std::filesystem::exists(team.save_path), "and follows it while it is open, saved");
     std::filesystem::remove_all(tmp);
     return 0;
 } catch (const std::exception& e) {

@@ -152,9 +152,12 @@ Render Video has its own choice (Show, below).
 
 Every Replay Editor's menu also has **Quick Export** (under **Export...** when there is more to export to): the clip between the two heads, played once inside the game and written
 into `videos\` as an .mp4, as you see it when you play it (your cameras, speeds, shake and effects; the HUD and the controller
-as their switches say; no menus), with the ride's sound. Pick 30 or 60 frames a second (and Normal or High quality); the screen
-shows how far it is, **B** / **Esc** cancels, and at the end it says the file's name. Slow motion is real extra frames. A
-replay loaded from a file may still be making its sound: the editor says so, and picking again exports without it.
+as their switches say; no menus), with the ride's sound. Left and right change **Frame Rate** (24, 30, 60, 120, 144 or 240 frames a
+second) and **Quality** (Normal or High); **Export** starts it. The screen shows how far it is, and **B** / **Esc** cancels. At the
+end **Name Video** opens on the file's name (the date and time): type your own and press **Enter** or **A**, or keep it with
+**Esc** or **B**; then the editor says where the video is. The Advanced Editor's Quick Export (**Ctrl+E**) has the same rates and
+asks for a name too. Slow motion is real extra frames. A replay loaded from a file may still be making its sound: the editor says
+so, and picking again exports without it.
 
 Every Replay Editor's menu also has **Controller: Off / Xbox / PlayStation**, the controller cam: a
 controller in the bottom right corner showing what was pressed at the moment on screen (buttons and bumpers light up,
@@ -220,14 +223,19 @@ by its file's name, so a replay named in Name Replay (after Save Replay) or rena
 plays the ride again out of sight: that takes from 20 seconds to minutes. Older versions of the game open the new files as before.
 
 **In the launcher**: the **Reel** page (sidebar) lists the same demos and saved replays with their pictures (the red dot in the
-corner of a demo's), map, length and date. For the one picked:
+corner of a demo's), map, length and date, and with them your videos: every finished `.mp4` in `gamedata\videos`, from Render Video, Quick
+Export or the launcher (a play sign in the corner of its picture, which is a frame of it). **All**, **PBs** and **Videos** pick what is shown.
+For a demo or saved replay:
+- **Export Video**: the game, out of sight, draws it into `gamedata\videos\<name>.mp4` at 1920x1080 and 60 frames a second (Render
+  Video's defaults), with its sound; the page shows the progress, **Cancel Export** stops it (nothing is kept), and the finished video is
+  listed at once. A saved replay renders its ride through its edit: the Advanced Editor's when it has one, else the normal editor's take
+  and trim.
 - **Export Demo...**: a copy of the demo anywhere (a saved replay's ride, as a `.s3demo`);
 - **Rename...**: by the game's Rename Demo rule (no `\ / : * ? " < > |`, no CON / NUL ..., not a name another one has);
-- **Delete...**: after asking, to the Recycle Bin;
-- **Render**: the game, out of sight, draws it into `gamedata\videos\<name>.mp4` at 1920x1080 and 60 frames a second (Render
-  Video's defaults), with its sound; the page shows the progress and where the video went, and **Cancel Render** stops it (nothing
-  is kept). A saved replay renders its ride through its edit: the Advanced Editor's when it has one, else the normal editor's take
-  and trim.
+- **Delete...**: after asking, to the Recycle Bin.
+
+For a video: **Play** (or a double click) plays it right there in the launcher, with **Pause** (Space), a bar to jump along, its volume,
+**Open in Player** (your PC's own video player) and **Back** (Esc); **Export Copy...** (a copy of it anywhere), **Rename...** and **Delete...** as above.
 
 Renaming or deleting a demo in `demos\PBs` from the launcher leaves the PB Leaderboard's run without its demo.
 

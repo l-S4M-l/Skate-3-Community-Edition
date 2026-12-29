@@ -28,6 +28,7 @@
 #include "skate3/assets/skate2_world.hpp" // ==== skate 2 world ==== skate2_world_location
 #include "party_play_host.hpp"
 #include "online_facts_frame.hpp"
+#include "online_round_pace.hpp" // ==== round pace ====
 #include "online_one_up_carry.hpp" // ==== online 0.3.7 1-Up join ====
 #include "online_teams.hpp" // ==== team mode ====
 #include "online_trigger_overlap.hpp"
@@ -36,6 +37,7 @@
 #include "skate3/online/facts.hpp"
 #include "skate3/online/protocol.hpp"
 
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -780,7 +782,10 @@ public:
     }
     const std::string& player_name_of(int index) const { return seats_[static_cast<std::size_t>(index)].name; }
 
-    std::vector<OutFacts> take_outgoing() { return std::exchange(outgoing_, {}); }
+    std::vector<OutFacts> take_outgoing() {
+        if (!runtime_) looked_ = std::chrono::steady_clock::now(); // ==== round pace ==== (every frame: a freeze as the round starts counts as lost)
+        return std::exchange(outgoing_, {});
+    }
     // Once per sync point the script reached (Online.OnlineChallengeRoundSyncPoint): its round, for the server. The round
     // waits there until the server says every game arrived (sync_released).
     std::optional<std::uint32_t> take_sync_point() {
@@ -804,8 +809,10 @@ public:
             seat.decode_failed = true;
             return;
         }
+        if (!seat.order.next(stint, tick, notes.syncing)) return;
         if (notes.syncing) seat.syncing = std::make_pair(stint, tick);
-        seat.frames[{stint, tick}] = Facts{std::move(*frame), notes};
+        Facts& facts = seat.frames[{stint, tick}] = Facts{std::move(*frame), notes};
+        if (team_game_) std::erase_if(facts.notes.votes, [&](const auto& vote) { return vote.first != index; }); // ==== team mode ==== a player picks a team for themself alone
         while (seat.frames.size() > 1800) seat.frames.erase(std::prev(seat.frames.end())); // the furthest ahead goes first
     }
 
@@ -820,6 +827,8 @@ public:
     // One simulation tick of the local game: its skater's facts go out while it paces, and the round runs every tick
     // whose facts are in (at most four, catching up).
     void sim_tick(const party_play::Tick& t) {
+        const auto now = std::chrono::steady_clock::now(); // ==== round pace ====
+        own_pace_.tick(std::chrono::duration<double>(now - std::exchange(looked_, now)).count());
         if (!runtime_ || stopped_) return;
         ++sim_count_; // the test aid's clock (turn_trick)
         if (pinned_) unpinned_ticks_ = -1;
@@ -856,13 +865,18 @@ public:
             // HOST: a game that fell behind the others (a hitch, a slower clock) would hold every later tick back by that
             // much for the rest of the round, so it catches up: while every other pacing player's facts are well past its
             // own, its skater stands for one more tick (the same facts without their events).
-            for (int extra = 0; extra < 3 && behind(); ++extra) produce(net::standing_frame(shared));
+            for (int extra = 0; extra < 3 && behind() && own_pace_.hurry(); ++extra) produce(net::standing_frame(shared));
         }
         int ran = 0;
         while (ran < 4 && !sync_round_ && next_tick()) ++ran;
         if (!pinned_) run_lead_max_ = std::max(run_lead_max_, display_lead());
         waiting_ = ran ? 0 : waiting_ + 1;
         if (waiting_ == 240) log.push_back("ONLINE_CHALLENGE waiting at tick " + std::to_string(processed_) + " for another player's facts");
+        // ==== round pace ==== How long the round has waited for each player, less what it has run since: past the stall limit the server is
+        // told, every second it still waits. It takes a player out once every other one's game says so at the same tick (0.3.9: in S.K.A.T.E.).
+        for (auto& s : seats_) s.held = std::max(0, s.held - ran);
+        if (const auto p = ran ? std::nullopt : awaited())
+            if (Seat& s = seats_[static_cast<std::size_t>(*p)]; ++s.held >= kStallLimitTicks && s.held % 60 == 0) held_by_ = std::pair(*p, processed_);
         // ==== CE 1-Up time limits ==== a 1-Up stuck on one player's facts goes on without them (kStallLimitTicks): taken as
         // having left, the player is disconnected at this tick (next_tick) and the script hears playerdisconnected.
         if (one_up_ && waiting_ >= kStallLimitTicks)
@@ -892,6 +906,8 @@ public:
     }
     // The players the stall limit took out since the last call (their names), for the game's notice.
     std::vector<std::string> take_stalled_out() { return std::exchange(stalled_out_, {}); }
+    // ==== round pace ==== Once a report: the player who holds the round, and the tick it waits at (ClientMessage::Stalled).
+    std::optional<std::pair<int, std::uint32_t>> take_held_by() { return std::exchange(held_by_, std::nullopt); }
 
     // ---- sm::ChallengeGame
     int player_count() const override { return static_cast<int>(seats_.size()); }
@@ -1388,6 +1404,8 @@ private:
         bool disconnected = false, left = false, teleporting = false, decode_failed = false;
         std::uint32_t stint = 0;
         net::FactsCoder coder; // this player's facts as they arrive
+        FactsOrder order;      // ==== round pace ====
+        int held = 0;          // ==== round pace ==== simulation ticks the round has waited for them, less those it ran since
         std::map<std::pair<std::uint32_t, std::uint32_t>, Facts> frames; // by (stint, tick)
         std::optional<net::MissionFrame> standing;
         std::optional<std::pair<std::uint32_t, std::uint32_t>> syncing;
@@ -1575,17 +1593,16 @@ private:
     // A scene's or speech line's end as another game announced it (FactsNotes.presented, the Rust port's presentation
     // leader): each once, in its kind's order. This game plays no scenes and announces none.
     void deliver_presented(const net::Presented& event) {
+        std::uint32_t& delivered = event.speech ? speech_delivered_[{event.character, event.id}] : nis_delivered_;
+        // ==== round pace ==== (they count up one by one: a number far ahead would make every true end after it an old one)
+        if (event.seq <= delivered || event.seq - delivered > 16) return;
+        delivered = event.seq;
         if (event.speech) {
-            std::uint32_t& delivered = speech_delivered_[{event.character, event.id}];
-            if (event.seq <= delivered) return;
-            delivered = event.seq;
             V f = V::table();
             f.set("id", V::number(event.id));
             runtime_->post("speechended", f);
             return;
         }
-        if (event.seq <= nis_delivered_) return;
-        nis_delivered_ = event.seq;
         std::erase_if(nis_log_, [this](const NisLog& entry) { return entry.seq <= nis_delivered_; });
         V f = V::table();
         f.set("NotificationID", V::number(event.notification));
@@ -2246,6 +2263,10 @@ private:
     std::map<std::uint8_t, std::int32_t> pending_votes_; // votes to send until a consumed note carries them
     std::uint8_t contributors_ = 0xff;
     std::uint32_t processed_ = 0, produced_ = 0, syncs_ = 0;
+    // ==== round pace ==== what this game may make up, the time of its last tick (or frame before the round), and who holds the round (take_held_by)
+    OwnPace own_pace_;
+    std::chrono::steady_clock::time_point looked_ = std::chrono::steady_clock::now();
+    std::optional<std::pair<int, std::uint32_t>> held_by_;
     std::optional<std::uint32_t> sync_round_; // the sync point this game waits at
     std::string sync_location_;               // its location (each game's skater goes to its spawn point there when released)
     std::string skate1_waiting_;              // ==== Skate 1 Spot Battles ==== the battle's waiting locator (resume_sync), else empty

@@ -225,6 +225,30 @@ int main() {
             audio::full_volume(same, 0.f);
             expect(same == std::vector<std::int16_t>{200, -200, 20000, -20000}, "a slider at 100 % or 0 changes nothing");
         }
+        { // a file as loud as samples go that says it was made at a slider of 1 %: at the player's 5 % it plays at 5 %
+            audio::ReplaySoundTrack loudest(48000u * 2u);
+            const std::vector<std::int16_t> full(48000u * 2u, 32767);
+            loudest.append(full.data(), full.size() / 2);
+            for (std::uint64_t t = 0; t <= 60; ++t) loudest.mark_at(t, static_cast<double>(t) * 800.0, 0.01f);
+            std::stringstream sent(std::ios::in | std::ios::out | std::ios::binary);
+            loudest.save(sent);
+            sound.set_loaded(audio::ReplaySoundTrack::load(sent));
+            std::int16_t heard[2]{};
+            expect(sound.between(20.0, 21.0, 0.05f, heard, 1) && std::abs(heard[0] - 1638) <= 1, "a file's sound is never above the player's own slider (got " + std::to_string(heard[0]) + " of 1638)");
+        }
+        { // recorded at full volume, then with the slider at 20 %: at full volume again the second half is as loud as the first
+            audio::ReplaySoundTrack turned(48000u * 4u);
+            std::vector<std::int16_t> halves(48000u * 4u, 20000);
+            std::fill(halves.begin() + 48000 * 2, halves.end(), std::int16_t{4000});
+            turned.append(halves.data(), halves.size() / 2);
+            for (std::uint64_t t = 0; t <= 120; ++t) turned.mark_at(t, static_cast<double>(t) * 800.0, t < 60 ? 1.f : .2f);
+            std::stringstream sent(std::ios::in | std::ios::out | std::ios::binary);
+            turned.save(sent);
+            sound.set_loaded(audio::ReplaySoundTrack::load(sent));
+            std::int16_t first[2]{}, second[2]{};
+            expect(sound.between(20.0, 21.0, 1.f, first, 1) && sound.between(100.0, 101.0, 1.f, second, 1) && first[0] == 20000 && std::abs(second[0] - 20000) <= 1,
+                   "a quiet part of a file is brought up to it (got " + std::to_string(first[0]) + " and " + std::to_string(second[0]) + ")");
+        }
         std::int16_t none[4]{1, 1, 1, 1};
         expect(!sound.between(5000.0, 5001.0, 1.f, none, 2) && none[0] == 0 && none[3] == 0, "outside the recording an export is silent, and says so");
         sound.set_loaded(std::nullopt);

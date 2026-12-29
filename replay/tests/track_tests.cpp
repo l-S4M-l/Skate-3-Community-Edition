@@ -67,6 +67,11 @@ int main() {
     bool refused = false;
     try { (void)decode_track(std::span<const std::uint8_t>(bytes.data(), bytes.size() / 2)); } catch (const std::exception&) { refused = true; }
     check(refused, "a track cut short is refused");
+    auto endless = bytes;
+    for (std::size_t i = 6; i < 10; ++i) endless[i] = 0xff; // the count of its frames
+    refused = false;
+    try { (void)decode_track(endless); } catch (const std::runtime_error&) { refused = true; }
+    check(refused, "a track of four thousand million frames is refused");
     if (failures == 0) std::printf("track_tests: all passed\n");
     return failures == 0 ? 0 : 1;
 }

@@ -295,7 +295,7 @@ private:
         } else if (kind == "hud_board" && s.board) {
             if (on) {
                 sa::HudLeaderboardScreen::Data d;
-                d.layout = to_int(f, 1); d.count = to_int(f, 2); d.teams = field(f, 3) == "1"; d.show_players = field(f, 4) == "1";
+                d.layout = to_int(f, 1); d.count = std::clamp(to_int(f, 2), 0, 64); d.teams = field(f, 3) == "1"; d.show_players = field(f, 4) == "1";
                 d.party_play = field(f, 5) == "1"; d.online = field(f, 6) == "1"; d.variant = field(f, 7); d.title = field(f, 8);
                 const int rows = std::clamp(to_int(f, 9), 0, 64);
                 for (int r = 0; r < rows; ++r) {

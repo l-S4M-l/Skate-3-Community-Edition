@@ -82,7 +82,8 @@ The build prints the build id (`online: release 0.3.4, build 6342bfb2`); the ser
   each as the skater its player sent ("Other players' skaters" below) under its name in its player colour; hidden after
   three seconds without frames.
 - Joins, leaves, chat lines and connection notices show as hudcentral messages.
-- Freeskate activities are not played. A proposed activity is accepted and left as it loads (`LeaveChallenge`),
+- Freeskate activities are not played. A proposed activity is accepted and left as it loads (`LeaveChallenge`); a host
+  is asked first, on the challenge proposals' bar (not one who is AFK),
   because a proposal waits for every skater in the game's world: the other players can still play it and this game
   watches from the lobby.
 - Challenges: see "Challenges" below.
@@ -137,6 +138,12 @@ the same tick order, so turns, scores and results come out of the shared run.
   needs 3 players for it); presentations, scenes and highlight reels are not played and complete on the next tick;
   while the simulation does not step (pause menu) the skater stands and its facts still go out; a game that fell
   behind sends up to three standing ticks more per tick to catch up.
+- What a round believes (2026-12-28, `online_round_pace.hpp`): a player's facts only in the order a true game makes them (every
+  game gets the same ones in the same order, so all leave out the same); a game catches up only what its own clock lost, a freeze as
+  the round starts too, and five seconds; a scene's end only with a number at most 16 past the last one's. A player the round has waited for 15 s in all,
+  less what it ran since, is named to the server every second it still waits (`ClientMessage::Stalled`, as the Rust port does after
+  4 s, there in S.K.A.T.E. alone): the server takes them out of a S.K.A.T.E. once every other player's game, two at least, names them
+  at the same tick.
 
 **Which games the Rust port's players share: free skate and 1-Up (and, with the user's Skate 2 data, the other three:
 see "S.K.A.T.E., Spot Battle and Hall of Meat with the Skate 2 port's players" below, which replaces what this
@@ -893,7 +900,8 @@ the other client; the real Rust game joining this game's lobby with its default 
 the user's Skate 2 save), each drawn from Skate 2's data; the Rust game's trace for this game's player. `online_net` tests
 cover both formats (synthetic vectors, limits, truncations, hostile names and texts, the two captured blobs when present).
 Test aids: `--menu-input F:shot=NAME` (PNG into `SKATE3_ONLINE_SHOTS`), `SKATE3_ONLINE_TEST_LOOK=<file>` (send a file as this
-game's Recipe), `SKATE3_ONLINE_RECIPE_DUMP=<folder>` (keep received Recipes).
+game's Recipe), `SKATE3_ONLINE_RECIPE_DUMP=<folder>` (keep received Recipes). Both in developer builds only, as `--online-turn-trick`,
+`--online-race-gates` and `SKATE3_ONLINE_TEST_BAIL` are.
 Also RUN: three clients, the second and third arriving together (one swap of two puppets, 0.46 s); hostile Recipes through the
 wire (noise under version 1, a real character with a component count of 0xFFFFFFF0, a "../.." recipe name, 128 KiB of
 0xFF: each refused with its reason, the puppet shows the stock skater, nothing written); Party Play's turn swap after the
@@ -1383,6 +1391,19 @@ each with OK. No "Signed in as" line.
   connection closed, offline until asked) and `ID_ONLINE_DISCONNECT_BY_USER` "You have signed out of EA Nation." with OK.
   INFERRED: when TU3's row shows which label (the strings are the game's own; found by decoding english-global.bin against
   the ID names in the TU3 image).
+- Change Name while signed in (HOST, 2026-12-28, the user: "make change name on the edit skater, make it like live update cause atm
+  you gotta disconnect from ea nation cause we got rid of the button"; the row above is Check for Updates since 2026-12-19): the
+  server knows a player's name from `Hello` alone and ignores a second one (0.3.8, 0.3.9 and the port's main). So the new name
+  signs in on a second connection beside the old one (`Session::rename`, `rename_step`, `Rename`), joins the same game
+  (`join_lobby`, a private one by its lobby code), is handed it with MAKE_HOST when the old self hosts it, and takes over once that
+  is heard; the old connection closes. `GameJoined` for the game the player is in (`renamed`) leaves what they chose there, the
+  other skaters and the skater's place alone. The others read "<new> joined.", "<new> is now the host" and "<old> left.", and
+  their games build the skater again for the new player. No server change.
+  It waits for the end of a round or the game's challenge, a tournament, a move or a proposal, and until the player is back from
+  Edit Skater's set or the Replay Editor; the session needs room for one more, and a private one's code (its host and who joined
+  by it have that). A popup tells the player who waits for a challenge, a tournament or for leaving the session. A name the
+  server refuses: "Nickname not permitted.", and the old one is back in config.ini (`name_refused`) and on Edit Skaters' card. No
+  answer, or a session that takes nobody in: still the old one, tried again a minute later.
 - Session `wait_for_player` / `sign_in` / `cancel_sign_in` / `sign_out` / `signing_in` / `take_sign_in_notice`, main.cpp's
   online block. Test hook: `SKATE3_TEST_SIGNIN_POPUP=1` makes a hidden run wait for the player and show the popups.
 
@@ -2226,8 +2247,8 @@ and leaves the challenge only". DESIGN, this port's own (`online_play::Afk`):
   the server starts the round without them; they stay in the session. No server change: 0.3.8 does the same. A host's Start Challenge counts
   the AFK players out ("Waiting for more skaters"), since the server would call a load off that too few finish.
 - **What the others see.** Bit 0x0400 of the frames' flags word (`Afk::FLAG`; 0x0800 beside it is the turn wait): "(AFK)" after the name in the lobby panel and
-  the Player List, "X is AFK." / "X is back." in the chat box. Older builds and the Rust port do not read the bit, and the server passes the
-  word on as it is.
+  the Player List, "X is AFK." / "X is back." in the chat box (one change in two seconds at most, team picks too: `Remote::takes`). Older builds
+  and the Rust port do not read the bit, and the server passes the word on as it is.
 - **Never in a tournament**: its players wait long for their match, and the server starts it.
 - A load given up before its round began (called off, gone on without this game, the session left) now ends as a round does, in `end_round` for every
   way out: the round made ready used to stay, and hid the lobby panel until the next one.
@@ -3317,7 +3338,7 @@ the spot's marker takes the owner's colour (`Map` / `VisualIndicators` calls, re
 **Results.** `Online.OnlineChallengeComplete(rows, teams)` gives both tables; `result_screen` builds the movie's from them. The place comes from the first number
 alone (825BCE90): players level on it share a place. HOST: TU3's script marks the scores that do not count by player number, so its mark lands on another
 row when the teams' players alternate; here it is on the player's. The team logo is TU3's (825A5B20): class `challenge_team_logos`, eight for each colour, by the session's
-number.
+number; the picture is the logo's own cut-out texture (CAREER_STORY.md 32).
 
 **As TU3 has it, though it looks odd.** A tied Spot Battle or Hall of Meat says "Red Team Wins!", then the result screen says DRAW: the scripts' `challenge_finished`
 takes team 1 unless team 2 ranks first, and a tie ranks both second. With teams on, a race's standings have no times (the movie's own rule). The assignment

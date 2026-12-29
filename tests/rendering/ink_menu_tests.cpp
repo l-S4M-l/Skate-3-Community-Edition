@@ -228,6 +228,11 @@ int main() try {
         if (screen.popup) press(FeInput::select, 60); // ("Added mine.png")
         press(FeInput::select);
         check(menu() == adjust && r.tattoos.size() == 2 && r.tattoos[1] == Tattoo{5, 0, start(5, 0), "local-png:mine.png", "01678c4862139059"}, "A puts it on"); // (kCacInvalidPart: no part of the game's)
+        press(FeInput::option);
+        press(FeInput::back);
+        check(menu() == list && r.tattoos.size() == 1 && r.tattoos[0].location == 2 && r.installed[hat] == cap, "B: it is off again, the hat X put back on stays on");
+        press(FeInput::select);
+        press(FeInput::select);
         for (int i = 0; i < 5 && menu() != body_mods; ++i) press(FeInput::back);
         check(menu() == body_mods && dressed(), "back in Body Mods with everything on");
     }
@@ -397,6 +402,7 @@ int main() try {
             tile(1);
             press(FeInput::select);
             check(menu() == adjust && r.tattoos.back().zone == zone && r.tattoos.back().location == location && r.tattoos.back().placement == start(zone, location), "a tattoo of hers");
+            press(FeInput::select);
             for (int i = 0; i < 5 && menu() != body_mods; ++i) press(FeInput::back);
             check(r.installed[hat] == beanie && r.installed[wrist_item] == glove && r.installed[outer_torso] == her_top && !r.topless, "her hat, top and gloves on");
         }

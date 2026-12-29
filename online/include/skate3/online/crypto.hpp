@@ -4,8 +4,8 @@
 // (X25519); the build's secret keys the handshake's proofs (HMAC-SHA256) and salts the key derivation (HKDF-SHA256);
 // every datagram after the handshake is sealed with ChaCha20-Poly1305.
 //
-// The primitives are written out here (SHA-256, HMAC, HKDF, ChaCha20, Poly1305, X25519: RFC 6234, 2104, 5869, 8439,
-// 7748) so the game needs no crypto library; online_net_tests checks each against its RFC's test vectors.
+// The primitives are written out here (SHA-256, HMAC, HKDF, ChaCha20, Poly1305, X25519, Ed25519: RFC 6234, 2104, 5869,
+// 8439, 7748, 8032) so the game needs no crypto library; online_net_tests checks each against its RFC's test vectors.
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -55,6 +55,8 @@ bool aead_open(const Key32& key, const std::array<std::uint8_t, 12>& nonce, Byte
 // X25519 (RFC 7748): `scalar` (clamped here) times `point`.
 Key32 x25519(const Key32& scalar, const Key32& point);
 Key32 x25519_base(const Key32& scalar);
+// Ed25519 (RFC 8032): whether `signature` (64 bytes) is `key`'s owner's over `message`.
+bool ed25519_verify(const Key32& key, ByteSpan message, ByteSpan signature);
 // Bytes from the system's random source; false when it fails.
 bool random_bytes(std::span<std::uint8_t> out);
 

@@ -20,6 +20,7 @@
 #include "skate3/assets/local_cas_graphics.hpp" // ==== custom pictures online ====
 #include "skate3/io/long_path.hpp"
 #include "skate3/online/ce_items.hpp"
+#include "steady.hpp" // ==== steady ==== flashes
 
 #include <algorithm>
 #include <cctype>
@@ -129,7 +130,7 @@ inline std::optional<items::Item::Shape> encode_shape(const std::filesystem::pat
     // a joint name the wire cannot carry is none of the game's (theirs are letters and digits): it stays a joint no game joint matches
     for (std::size_t j = 0; j < m.joints.size(); ++j) s.joints.push_back(fine(m.joints[j]) ? m.joints[j] : "unknown_" + std::to_string(j));
     const auto finite_within = [](float v, float limit) { return std::isfinite(v) && v >= -limit && v <= limit; };
-    for (const auto& p : m.positions) for (float c : p) if (!finite_within(c, 8.f)) { why = "its mesh " + file.filename().string() + " reaches past 8 m"; return std::nullopt; }
+    for (const auto& p : m.positions) for (float c : p) if (!finite_within(c, items::MAX_REACH)) { why = "its mesh " + file.filename().string() + " reaches past 2.5 m"; return std::nullopt; }
     for (const auto& t : m.uvs) for (float c : t) if (!finite_within(c, 64.f)) { why = "its mesh " + file.filename().string() + " has UVs past 64"; return std::nullopt; }
     s.positions = m.positions;
     s.uvs = m.uvs;
@@ -492,7 +493,7 @@ inline std::optional<std::vector<std::pair<std::uint64_t, net::Bytes>>> make_cha
                     auto [it, fresh] = point.emplace(std::pair{tris[t].first, v}, static_cast<std::uint32_t>(s.positions.size()));
                     if (fresh) {
                         if (s.positions.size() >= items::MAX_VERTICES) { why = "a material has more than 65535 points in one part"; return std::nullopt; }
-                        for (const float x : prim.positions[v]) if (!(std::abs(x) <= 8.f)) { why = "it reaches past 8 m"; return std::nullopt; }
+                        for (const float x : prim.positions[v]) if (!(std::abs(x) <= items::MAX_REACH)) { why = "it reaches past 2.5 m"; return std::nullopt; }
                         for (const float x : prim.uvs[v]) if (!(std::abs(x) <= 64.f)) { why = "it has UVs past 64"; return std::nullopt; }
                         s.positions.push_back(prim.positions[v]);
                         s.normals.push_back(prim.has_normals ? prim.normals[v] : std::array<float, 3>{0, 0, 0});
@@ -751,6 +752,32 @@ inline std::optional<net::Bytes> make_picture_item(const WornPicture& p, std::st
         return std::nullopt;
     }
 }
+// ==== steady ==== Does a moving picture flash as it plays (steady.hpp): a quarter of its 8 x 8 parts' colours by a tenth of full light, or a
+// sixteenth of the picture by a third? (152 pieces of ordinary skate clips: of the 64 it takes one has 56, the others 23 at most; of the 12, 4.)
+// shortcut: stripes finer than an eighth of the picture that swap places are not seen, 32 parts a side sees them (and stops a clip of stairs)
+inline bool flashes(const assets::StreamedCasGraphic& picture) {
+    constexpr std::size_t cells = 8;
+    static const auto light = [] { std::array<float, 256> t{}; for (std::size_t i = 0; i < t.size(); ++i) t[i] = std::pow(static_cast<float>(i) / 255.f, 2.2f) * 10.f; return t; }();
+    std::vector<std::vector<float>> frames; // the mean red, green, blue and cover of each of 8 x 8 parts, in tenths
+    for (const auto& f : picture.frames) {
+        std::vector<float> parts(cells * cells * 4);
+        const float share = static_cast<float>(cells * cells) / static_cast<float>(std::size_t(f->width) * f->height);
+        for (std::size_t y = 0; y < f->height; ++y)
+            for (std::size_t x = 0; x < f->width; ++x) {
+                const std::uint8_t* p = f->rgba.data() + (y * f->width + x) * 4;
+                float* part = parts.data() + (y * cells / f->height * cells + x * cells / f->width) * 4;
+                const float cover = static_cast<float>(p[3]) / 255.f * share;
+                for (std::size_t c = 0; c < 3; ++c) part[c] += light[p[c]] * cover;
+                part[3] += cover * 10.f;
+            }
+        frames.push_back(std::move(parts));
+    }
+    Steady wide{6, 64}, strong{6, 12, 3.33f};
+    const double each = picture.frame_ms / 1000.;
+    for (std::size_t i = 0; i < std::max(frames.size() * 2, static_cast<std::size_t>(2. / each)); ++i) // twice through, two seconds at least
+        if (const auto& frame = frames[i % frames.size()]; !wide(frame, static_cast<double>(i) * each) || !strong(frame, static_cast<double>(i) * each)) return true;
+    return false;
+}
 // A received picture's frames (its item checked by decode_item), each its own sheet; none (and `why`) when anything is not as a sender of
 // this build makes it: another slot or key, a frame count, size, interval or page count out of range, pages that are not 1024 square.
 struct PictureFrames { assets::StreamedCasGraphic graphic; bool moving = false; };
@@ -796,6 +823,10 @@ inline std::optional<PictureFrames> picture_frames(const items::Item& item, std:
                 std::copy_n(sheet->rgba.data() + ((y0 + y) * picture_page + x0) * 4, std::size_t(side) * 4, frame->rgba.data() + std::size_t(y) * side * 4);
             out.graphic.frames.push_back(std::move(frame));
         }
+    }
+    if (flashes(out.graphic)) { // shown as its first frame
+        out.graphic.frames.resize(1);
+        out.moving = false;
     }
     return out;
 }

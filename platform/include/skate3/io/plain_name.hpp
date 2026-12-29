@@ -5,6 +5,7 @@
 #include <exception>
 #include <filesystem>
 #include <string>
+#include <string_view>
 
 namespace skate3::io {
 
@@ -17,6 +18,20 @@ inline std::string name_text(const std::filesystem::path& p) {
     if (plain_name(p)) return p.string();
     const auto u = p.u8string();
     return {u.begin(), u.end()};
+}
+
+// ==== shared files ==== names and paths out of a file somebody else may have made (a demo, a replay, a challenge pack, a config):
+// Whether a name is one name, which stays in the folder it is looked up in.
+inline bool single_name(std::string_view name) {
+    return name.find_first_of("\\/:") == std::string_view::npos && name.find_first_not_of(". ") != std::string_view::npos;
+}
+// Whether a path (std::string or std::wstring) is on another computer, or a device: \\server\share. Only looking for such a file makes
+// Windows sign in there. \\?\C:\... is this PC.
+template <class Text>
+bool on_another_pc(const Text& path) {
+    const auto slash = [&](std::size_t i) { return i < path.size() && (path[i] == '\\' || path[i] == '/'); };
+    if (slash(0) && slash(1)) return !(path.size() > 5 && path[2] == '?' && slash(3) && path[5] == ':');
+    return slash(0) && path.size() > 2 && path[1] == '?' && path[2] == '?';
 }
 
 } // namespace skate3::io

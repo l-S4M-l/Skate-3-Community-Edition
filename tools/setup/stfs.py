@@ -146,7 +146,7 @@ class StfsPackage:
                 block = self.next_block(block)
         files = []
         for e in raw:
-            if "/" in e["name"] or "\\" in e["name"] or e["name"] in (".", ".."):
+            if not e["name"] or set(e["name"]) & set("/\\:") or e["name"][-1] in ". ":  # (Windows drops a dot or a space at the end)
                 raise StfsError(f"{self.path}: unsafe file name {e['name']!r}")
             parts, p, guard = [e["name"]], e["parent"], 0
             while p not in (-1, 0xFFFF) and 0 <= p < len(raw) and guard < 64:

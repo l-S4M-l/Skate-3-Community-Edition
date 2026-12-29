@@ -32,10 +32,11 @@ MemcardSave make_profile_skeleton();
 class ProfileSave {
 public:
     // Reads <dir>/SKATER.P, else an Xbox package <dir>/ALIAS_SKATER (its SKATER.P is unwrapped; the port writes SKATER.P next
-    // to it). Neither: the skeleton. A file that does not decode is reported and left untouched (the profile starts from the
-    // skeleton and its first write goes to SKATER.P.port-new instead of over it).
+    // to it). Neither: the skeleton. A SKATER.P that does not decode is reported (problem()): the profile starts from
+    // SKATER.P.bak, the save as the session before found it, else from the skeleton, and its first write keeps the file as
+    // SKATER.P.bad. One that reads by then (another program held it) stays, and this session is written to SKATER.P.port-new.
     void open(const std::filesystem::path& dir);
-    bool from_file() const { return from_file_; }       // a real save was read
+    bool from_file() const { return from_file_; }       // a real save was read (with a problem(): the one kept from before)
     const std::filesystem::path& path() const { return path_; }
     const std::string& problem() const { return problem_; } // why the save on disk was not used ("" when fine)
 
@@ -65,7 +66,8 @@ public:
     void mark_dirty() { dirty_ = true; }
     bool dirty() const { return dirty_; }
     // Writes SKATER.P (Xbox layout: the MC02 wrapper, like the game's own Xbox saves) atomically, if anything changed. The
-    // before-write hook runs first (it may change components and mark the save dirty).
+    // before-write hook runs first (it may change components and mark the save dirty). The first write since open() keeps the
+    // file it replaces as SKATER.P.bak.
     bool write();
     // TU3 runs every savable's SaveData in each profile save (SaveLoadManager::SaveCommands 825244D0, the profile case): e.g.
     // DynamicObjectsBackEnd::SaveData 82510698 writes the live persistence table of the open world's props at that moment. The
@@ -74,6 +76,7 @@ public:
     // ==== demo files ==== while frozen, write() writes nothing (and reports false): a demo being played is somebody's
     // recorded run, not the player's session, and must leave the player's save as it is.
     static void set_frozen(bool frozen);
+    static bool frozen();
     // Profile writes so far in this process (any ProfileSave). Each write also calls save_icon::notify_write(), which the host
     // turns into the game's save icon (assets/save_icon_state.hpp, assets/save_indicator.hpp).
     static std::uint64_t write_count();
@@ -83,7 +86,8 @@ private:
     StatsBackend stats_;
     std::filesystem::path dir_, path_;
     std::string problem_;
-    bool from_file_ = false, dirty_ = false, write_aside_ = false;
+    bool from_file_ = false, dirty_ = false;
+    bool damaged_ = false, kept_ = false; // the file at path_ did not read; what the first write replaces was kept
 };
 
 } // namespace skate3::assets

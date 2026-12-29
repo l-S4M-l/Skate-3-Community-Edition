@@ -521,9 +521,19 @@ struct LocalCasVideo::Impl {
             return std::make_shared<const SkateTexture>(scale_cas_sheet(*f, width, height));
         };
         if (movie.frames.size() == 1) { store(frame(0)); wake.wait(lock, stop, [] { return false; }); return; }
+        // The other players' pictures are painted one at a time, each with twice as long a rest after it: a third of the processor at most,
+        // however many they wear (they play slower then).
+        static std::timed_mutex painting;
         auto due = Clock::now();
         for (std::size_t i = 0; !stop.stop_requested(); i = (i + 1) % movie.frames.size()) {
-            if (auto f = frame(i)) store(std::move(f));
+            if (auto f = frame(i)) {
+                std::unique_lock turn(painting, std::defer_lock);
+                while (painter && !turn.try_lock_for(std::chrono::milliseconds(20)))
+                    if (stop.stop_requested()) return;
+                const auto began = Clock::now();
+                store(std::move(f));
+                if (painter) wake.wait_for(lock, stop, (Clock::now() - began) * 2, [] { return false; });
+            }
             due += std::chrono::milliseconds(std::clamp<std::uint32_t>(movie.frame_ms, 20, 1000));
             if (due < Clock::now()) due = Clock::now(); // (behind: no catching up)
             wake.wait_until(lock, stop, due, [] { return false; });

@@ -270,6 +270,7 @@ struct Cursor {
     std::span<const std::uint8_t> d;
     std::size_t p = 0;
     bool big = false;
+    std::size_t values = 0; // read so far (read_node)
     void need(std::size_t n) const {
         if (n > d.size() || p > d.size() - n) fail("data ends early");
     }
@@ -375,7 +376,7 @@ Bundle::Bundle(const std::filesystem::path& path) : impl_(std::make_unique<Impl>
         n.size = t.get<std::uint64_t>();
         n.flags = t.get<std::uint32_t>();
         n.path = t.cstr();
-        if (n.offset + n.size > unpacked_) fail("bundle node " + n.path + " lies outside the data");
+        if (n.size > unpacked_ || n.offset > unpacked_ - n.size) fail("bundle node " + n.path + " lies outside the data");
         nodes_.push_back(std::move(n));
     }
 }
@@ -384,7 +385,7 @@ Bundle::~Bundle() = default;
 
 void Bundle::read(std::uint64_t offset, std::span<std::uint8_t> out) const {
     if (out.empty()) return;
-    if (offset + out.size() > unpacked_) fail("read outside the bundle");
+    if (out.size() > unpacked_ || offset > unpacked_ - out.size()) fail("read outside the bundle");
     auto it = std::upper_bound(blocks_.begin(), blocks_.end(), offset, [](std::uint64_t v, const Block& b) { return v < b.unpacked_offset; });
     std::size_t k = static_cast<std::size_t>(it - blocks_.begin()) - 1;
     std::size_t done = 0;
@@ -432,6 +433,7 @@ void Bundle::read(std::uint64_t offset, std::span<std::uint8_t> out) const {
 }
 
 std::vector<std::uint8_t> Bundle::read(std::uint64_t offset, std::size_t size) const {
+    if (size > unpacked_) fail("read outside the bundle");
     std::vector<std::uint8_t> out(size);
     read(offset, out);
     return out;
@@ -496,6 +498,8 @@ Value read_primitive(const std::string& t, std::uint32_t size, Cursor& c) {
     return v;
 }
 
+constexpr std::size_t kValuesPerByte = 4; // (more than any object of the 100 maps this was tried on: 0.58 at most)
+
 Value read_node(const TypeNode& n, Cursor& c);
 
 Value read_array(const TypeNode& arr, Cursor& c) {
@@ -517,12 +521,14 @@ Value read_array(const TypeNode& arr, Cursor& c) {
         }
     }
     v.kind = Value::Kind::list;
-    v.items.reserve(static_cast<std::size_t>(std::min(count, 1 << 20)));
+    v.items.reserve(static_cast<std::size_t>(std::min(count, 1 << 12))); // (a made-up file nests lists that all claim millions)
     for (std::int32_t i = 0; i < count; ++i) v.items.push_back(read_node(el, c));
     return v;
 }
 
 Value read_node(const TypeNode& n, Cursor& c) {
+    // (some types take no bytes: a small object could ask for any number of them)
+    if (++c.values > kValuesPerByte * c.d.size() + 10000) fail("an object holds more values than its bytes can");
     Value v;
     if (n.children.empty()) {
         if (const auto size = primitive_size(n.type)) v = read_primitive(n.type, size, c);
@@ -631,6 +637,7 @@ SerializedFile::SerializedFile(const Bundle& bundle, const Bundle::Node& node) :
         const auto node_count = c.get<std::int32_t>();
         const auto string_size = c.get<std::int32_t>();
         struct Raw { std::uint16_t version; std::uint8_t level, flags; std::uint32_t type, name; std::int32_t size, index; std::uint32_t meta; };
+        c.need(static_cast<std::size_t>(node_count) * 24);
         std::vector<Raw> raws(static_cast<std::size_t>(node_count));
         for (auto& r : raws) {
             r.version = c.get<std::uint16_t>();
@@ -649,7 +656,7 @@ SerializedFile::SerializedFile(const Bundle& bundle, const Bundle::Node& node) :
         const auto text = [&](std::uint32_t off) -> std::string {
             if (off & 0x80000000u) return common_string(off & 0x7FFFFFFFu);
             if (off >= strings.size()) return {};
-            return std::string(strings.c_str() + off);
+            return std::string(strings.c_str() + off, strnlen(strings.c_str() + off, 1000)); // (every node has its own copy)
         };
         if (!raws.empty()) {
             std::vector<TypeNode*> stack;
@@ -682,6 +689,7 @@ SerializedFile::SerializedFile(const Bundle& bundle, const Bundle::Node& node) :
         types_.push_back(std::move(t));
     }
     const auto object_count = c.get<std::int32_t>();
+    c.need(static_cast<std::size_t>(std::max(object_count, 0)) * 20);
     objects_.reserve(static_cast<std::size_t>(std::max(object_count, 0)));
     for (std::int32_t i = 0; i < object_count; ++i) {
         c.align4();

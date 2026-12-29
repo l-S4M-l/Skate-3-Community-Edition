@@ -6,6 +6,7 @@
 #include "skate3/collision.hpp"
 #include "skate3/io/long_path.hpp"
 #include "skate3/io/plain_name.hpp"
+#include "skate3/online/plugin_signature.hpp"
 #include "skate3/replay/studio/json.hpp"
 
 #include <algorithm>
@@ -141,6 +142,28 @@ std::vector<std::filesystem::path> roots(const std::vector<std::filesystem::path
 }
 
 namespace {
+std::string read(const std::filesystem::path& file) {
+    skate3::io::ifstream in(file, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+// Why the pack's code may not run (empty: it may). A plugin runs with the player's rights, so a public build runs only code signed with
+// the Community Edition release key (its public half: launcher/backend/release_signing.py), or, for a developer, what the launcher's own
+// switch lets in (SCE_ALLOW_UNSIGNED_PLUGINS=1). A checkout's build also runs its own plugins, built without the key.
+std::string refused(const std::filesystem::path& dll) {
+    const auto key = online::key_from_hex("58a61a7a4a49d7d2ddadda6602ca1d6895516675bdc1fe8fb794e6ba49dccf33");
+    const auto why = online::plugin_signature_problem(read(dll), read(std::filesystem::path(dll) += ".sig"), *key);
+#ifdef SKATE3_PLAYTEST_BUILD
+    char* e = nullptr;
+    std::size_t n = 0;
+    const bool allowed = _dupenv_s(&e, &n, "SCE_ALLOW_UNSIGNED_PLUGINS") == 0 && e && std::string_view(e) == "1";
+    std::free(e);
+    if (!allowed) return why;
+#endif
+    if (!why.empty()) std::cout << "PLUGIN " << dll.string() << " is run unsigned: " << why << '\n';
+    return {};
+}
+
 std::unique_ptr<Plugin> open(const std::filesystem::path& folder, const std::filesystem::path& data_root, std::string& problem) {
     namespace json = skate3::replay::studio::json;
     std::error_code ec;
@@ -148,17 +171,17 @@ std::unique_ptr<Plugin> open(const std::filesystem::path& folder, const std::fil
     if (!skate3::io::is_regular_file(info_path, ec)) return nullptr;
     json::Value info;
     try {
-        skate3::io::ifstream in(info_path, std::ios::binary);
-        info = json::parse(std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()));
+        info = json::parse(read(info_path));
     } catch (const std::exception& e) { problem = std::string("info.json: ") + e.what(); return nullptr; }
     if (!info.is_object() || info.string("type") != "plugin") return nullptr; // (not a plugin pack)
     auto impl = std::make_unique<Plugin::Impl>();
     impl->id = info.string("id");
     if (!valid_id(impl->id)) { problem = "info.json has no usable id (2-64 of a-z 0-9 - _ .)"; return nullptr; }
-    const auto dll = folder / "mod" / "plugin.dll";
+    const auto dll = std::filesystem::absolute(folder / "mod" / "plugin.dll", ec);
     if (!skate3::io::is_regular_file(dll, ec)) { problem = "no mod/plugin.dll"; return nullptr; }
-    // the DLL's own folder and System32 only (never the working folder: no planted DLLs)
-    impl->module = LoadLibraryExW(dll.wstring().c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (const auto why = refused(dll); !why.empty()) { problem = "mod/plugin.dll: " + why; return nullptr; }
+    // what it needs comes from System32 only: the signature is this one file's, not another DLL's beside it (or in the working folder)
+    impl->module = LoadLibraryExW(dll.wstring().c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!impl->module) { problem = "mod/plugin.dll did not load (Windows error " + std::to_string(GetLastError()) + ")"; return nullptr; }
     const auto entry = reinterpret_cast<S3PluginGetApi>(reinterpret_cast<void*>(GetProcAddress(impl->module, S3PLUGIN_ENTRY)));
     impl->api = entry ? entry(S3PLUGIN_ABI_VERSION) : nullptr;

@@ -12,7 +12,7 @@ from PyQt5.QtGui import QColor, QFont, QFontMetrics, QLinearGradient, QPainter, 
 from PyQt5.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
 from .icons import pixmap
-from .widgets import paint_switch
+from .widgets import paint_switch, read_picture
 
 ROLE_ID = Qt.UserRole            # the mod's id; "builtin:<key>" for the game's own (config.ini [mods])
 ROLE_SUBTITLE = Qt.UserRole + 1  # the line under the name
@@ -46,7 +46,7 @@ def _shade(p: QPainter, rect, builtin: bool) -> None:
 def picture_for(path: str, name: str) -> QPixmap:
     """An installed mod's thumb.png as its card shows it: a see-through picture (a cut-out item) over the dark shade, and a
     missing or placeholder one (1 x 1, as the examples ship) as the initials tile."""
-    picture = QPixmap(path) if path else QPixmap()
+    picture = QPixmap.fromImage(read_picture(path, b"png")) if path else QPixmap()
     if picture.isNull() or min(picture.width(), picture.height()) < 16:
         return tile(name, False)
     if not picture.hasAlphaChannel():

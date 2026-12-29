@@ -161,7 +161,7 @@ inline std::vector<Challenge> parse(const std::string& text, const std::string& 
             ch.session = c.string("type") == "session_spot";
             ch.manual = c.string("type") == "manual_spot";
             ch.world = c.string("world");
-            if (ch.world.empty()) { why("no world"); continue; }
+            if (!skate3::io::single_name(ch.world)) { why(ch.world.empty() ? "no world" : "its world is not a map's name"); continue; }
             const auto start = detail::spot(c.get("start"));
             if (!start) { why("no start position"); continue; }
             ch.start = *start;

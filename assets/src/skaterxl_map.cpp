@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cctype>
 #include <array>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -127,7 +128,12 @@ Affine trs(const Value& t) {
     return a;
 }
 // Unity (left handed) to the game (right handed): z negated.
-std::array<float, 3> game(const V3& u) { return {static_cast<float>(u[0]), static_cast<float>(u[1]), static_cast<float>(-u[2])}; }
+// (1000 km out at most, and 0 for what is no number: the loops over the map's cells below would not end on more. A map's maker may put away
+// an object at 1,000,000 km: it stays out of sight)
+std::array<float, 3> game(const V3& u) {
+    const auto at = [](double v) { return std::isfinite(v) ? static_cast<float>(std::clamp(v, -1e6, 1e6)) : 0.f; };
+    return {at(u[0]), at(u[1]), at(-u[2])};
+}
 V3 normalized(V3 v) {
     const double n = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
     if (n > 1e-12) for (auto& c : v) c /= n;
@@ -182,13 +188,18 @@ DecodedMesh decode_mesh(const Value& mesh) {
     const auto& data = vd["m_DataSize"].bytes;
     if (mesh["m_MeshCompression"].as_int() != 0) fail("compressed meshes are not supported");
     if (count && data.empty()) fail("a mesh keeps its vertices outside the bundle's scene (streamed): not supported");
+    if (count > data.size()) fail("a mesh has more vertices than data");
     struct Channel { unsigned stream, offset, format, dimension; };
     std::vector<Channel> channels;
     for (const auto& c : vd["m_Channels"].items)
         channels.push_back({static_cast<unsigned>(c["stream"].as_int()), static_cast<unsigned>(c["offset"].as_int()),
                             static_cast<unsigned>(c["format"].as_int()), static_cast<unsigned>(c["dimension"].as_int()) & 0xFu});
     unsigned streams = 0;
-    for (const auto& c : channels) if (c.dimension) streams = std::max(streams, c.stream + 1);
+    for (const auto& c : channels)
+        if (c.dimension) {
+            if (c.stream > 3) fail("a mesh's vertices are in a stream Unity does not have");
+            streams = std::max(streams, c.stream + 1);
+        }
     std::vector<std::size_t> stream_offset(streams), stride(streams);
     std::size_t at = 0;
     for (unsigned s = 0; s < streams; ++s) {
@@ -199,8 +210,8 @@ DecodedMesh decode_mesh(const Value& mesh) {
     }
     const auto read = [&](std::size_t channel, std::size_t v, std::size_t comp) -> float {
         const auto& c = channels[channel];
-        const std::size_t off = stream_offset[c.stream] + v * stride[c.stream] + c.offset + comp * vertex_format_size(c.format);
-        if (off + vertex_format_size(c.format) > data.size()) return 0.f;
+        const std::size_t size = vertex_format_size(c.format), off = stream_offset[c.stream] + v * stride[c.stream] + c.offset + comp * size;
+        if (off > data.size() || size > data.size() - off) return 0.f;
         return vertex_component(c.format, data.data() + off);
     };
     const auto has = [&](std::size_t channel) { return channel < channels.size() && channels[channel].dimension > 0; };
@@ -221,6 +232,7 @@ DecodedMesh decode_mesh(const Value& mesh) {
     }
     const bool wide = mesh["m_IndexFormat"].as_int() == 1;
     const auto& ib = mesh["m_IndexBuffer"].bytes;
+    std::size_t taken = 0;
     for (const auto& sm : mesh["m_SubMeshes"].items) {
         std::vector<std::uint32_t> tris;
         if (sm["topology"].as_int() == 0) {
@@ -228,7 +240,8 @@ DecodedMesh decode_mesh(const Value& mesh) {
             const std::size_t n = static_cast<std::size_t>(sm["indexCount"].as_int());
             const std::uint32_t base = static_cast<std::uint32_t>(sm["baseVertex"].as_int());
             const std::size_t isize = wide ? 4 : 2;
-            if (first + n * isize <= ib.size()) {
+            if (n <= ib.size() / isize && first <= ib.size() - n * isize) {
+                if ((taken += n) > 16 * (ib.size() / isize)) fail("a mesh's submeshes take the same triangles over and over");
                 tris.resize(n - n % 3);
                 for (std::size_t i = 0; i < tris.size(); ++i) {
                     std::uint32_t v = 0;
@@ -575,6 +588,13 @@ custom_map::File load_map(const std::filesystem::path& path, const LoadOptions& 
     };
 
     // ---- the scene graph
+    // One object further into it. Nested deeper than any scene's, the objects would use up the stack.
+    int nesting = 0;
+    struct Deeper {
+        int& depth;
+        explicit Deeper(int& d) : depth(d) { if (depth >= 256) fail("its objects are nested more than 256 deep"); ++depth; }
+        ~Deeper() { --depth; }
+    };
     std::map<Key, Affine> world_of;           // transform -> world matrix
     std::map<Key, Key> transform_of_object;   // game object -> its transform
     std::map<Key, bool> active_of;            // game object -> active in the hierarchy
@@ -608,6 +628,7 @@ custom_map::File load_map(const std::filesystem::path& path, const LoadOptions& 
     const auto ref_of = [&](const Key& k) { return Ref{k.first, k.first->find(k.second)}; };
     std::function<const Affine&(const Key&)> world = [&](const Key& t) -> const Affine& {
         if (const auto it = world_of.find(t); it != world_of.end()) return it->second;
+        const Deeper deeper(nesting);
         world_of[t] = Affine{}; // (a cycle ends at identity)
         const Ref tr = ref_of(t);
         const Value& tv = value(tr);
@@ -618,6 +639,7 @@ custom_map::File load_map(const std::filesystem::path& path, const LoadOptions& 
     };
     std::function<bool(const Key&)> active = [&](const Key& go) -> bool {
         if (const auto it = active_of.find(go); it != active_of.end()) return it->second;
+        const Deeper deeper(nesting);
         active_of[go] = false;
         const Ref g = ref_of(go);
         if (!g) return false;
@@ -693,7 +715,8 @@ custom_map::File load_map(const std::filesystem::path& path, const LoadOptions& 
             const Value t = r.file->read(*r.info);
             const auto unity_format = t["m_TextureFormat"].as_int();
             const std::uint32_t width = static_cast<std::uint32_t>(t["m_Width"].as_int()), height = static_cast<std::uint32_t>(t["m_Height"].as_int());
-            const std::uint32_t mips = static_cast<std::uint32_t>(std::max<std::int64_t>(1, t["m_MipCount"].as_int(1)));
+            if (width > unity::kMaxTextureSize || height > unity::kMaxTextureSize) fail("a texture is larger than Unity's largest");
+            const auto mips = static_cast<std::uint32_t>(std::max<std::int64_t>(1, std::min<std::int64_t>(t["m_MipCount"].as_int(1), std::bit_width(std::max(width, height)))));
             std::vector<std::uint8_t> data = pixel_data(t);
             custom_map::Texture out;
             out.name = t["m_Name"].as_string();
@@ -1612,8 +1635,8 @@ custom_map::File load_map(const std::filesystem::path& path, const LoadOptions& 
             const std::uint32_t c = res - 1;
             return !holes.empty() && (transposed ? holes[std::size_t(x) * c + z] : holes[std::size_t(z) * c + x]) == 0;
         }
-        double at_uv(double u, double v) const { // normalised height, bilinear, u / v in 0 .. 1 over the terrain
-            const double x = std::clamp(u, 0.0, 1.0) * (res - 1), z = std::clamp(v, 0.0, 1.0) * (res - 1);
+        double at_uv(double u, double v) const { // normalised height, bilinear, u / v in 0 .. 1 over the terrain (0 when not a number)
+            const double x = (u > 0.0 ? std::min(u, 1.0) : 0.0) * (res - 1), z = (v > 0.0 ? std::min(v, 1.0) : 0.0) * (res - 1);
             const auto x0 = static_cast<std::uint32_t>(std::min<double>(std::floor(x), res - 2)), z0 = static_cast<std::uint32_t>(std::min<double>(std::floor(z), res - 2));
             const double fx = x - x0, fz = z - z0;
             return (at(x0, z0) * (1 - fx) + at(x0 + 1, z0) * fx) * (1 - fz) + (at(x0, z0 + 1) * (1 - fx) + at(x0 + 1, z0 + 1) * fx) * fz;
@@ -1634,7 +1657,7 @@ custom_map::File load_map(const std::filesystem::path& path, const LoadOptions& 
             t->scale = vec3(hm["m_Scale"], {1, 1, 1});
             const auto& raw = hm["m_Heights"];
             const std::size_t n = std::size_t{t->res} * t->res;
-            if (t->res < 2 || raw.element_size != 2 || raw.bytes.size() < n * 2) {
+            if (t->res < 2 || raw.element_size != 2 || raw.bytes.size() / 2 < n) {
                 say("terrain '" + t->name + "': no height map it can read (resolution " + std::to_string(t->res) + ", " + std::to_string(raw.bytes.size()) + " bytes)");
                 return terrain_infos[data.key()] = nullptr;
             }
@@ -1862,7 +1885,10 @@ custom_map::File load_map(const std::filesystem::path& path, const LoadOptions& 
         if (!root || root.info->class_id != kGameObject) return parts;
         std::set<Key> wanted; // the chosen LOD level, else every renderer
         bool lod = false;
+        std::set<Key> looked_at, walked; // (an object that is its own child further down ends there)
         std::function<void(const Key&)> find_lod = [&](const Key& go) {
+            if (!looked_at.insert(go).second) return;
+            const Deeper deeper(nesting);
             if (const Ref g = component_of(ref_of(go), kLODGroup)) {
                 const Value lg = g.file->read(*g.info);
                 std::vector<std::set<Key>> levels;
@@ -1882,6 +1908,8 @@ custom_map::File load_map(const std::filesystem::path& path, const LoadOptions& 
         };
         find_lod(root.key());
         std::function<void(const Key&, const Affine&)> walk = [&](const Key& go, const Affine& at) {
+            if (!walked.insert(go).second) return;
+            const Deeper deeper(nesting);
             const Ref g = ref_of(go);
             if (!g || value(g)["m_IsActive"].as_int(1) == 0) return;
             if (const Ref r = component_of(g, kMeshRenderer); r && (!lod || wanted.count(r.key()))) {
@@ -2193,6 +2221,7 @@ custom_map::File load_map(const std::filesystem::path& path, const LoadOptions& 
     phase("collision");
     // ---- grinds
     std::set<std::vector<std::array<std::int32_t, 3>>> seen_rails;
+    double rail_metres = 0;
     std::vector<std::string> rail_surface; // per file.rails entry: the surface a collision box under it gets (fit_rails_to_collision)
     // the surface a grind object's tag (Grind_Metal ...) or name says; metal when neither says (a bare grind line is mostly a bar)
     const auto rail_surface_of = [&](const Value& gv) {
@@ -2217,6 +2246,9 @@ custom_map::File load_map(const std::filesystem::path& path, const LoadOptions& 
             key.push_back({static_cast<std::int32_t>(std::lround(g[0] * 100)), static_cast<std::int32_t>(std::lround(g[1] * 100)), static_cast<std::int32_t>(std::lround(g[2] * 100))});
         }
         if (rail.points.size() < 2 || !seen_rails.insert(key).second) return;
+        for (std::size_t i = 1; i < rail.points.size(); ++i)
+            rail_metres += std::hypot(rail.points[i][0] - rail.points[i - 1][0], rail.points[i][1] - rail.points[i - 1][1], rail.points[i][2] - rail.points[i - 1][2]);
+        if (rail_metres > 1e5) return; // (100 km of lines and more: they are walked in steps of 25 cm)
         file.rails.push_back(std::move(rail));
         rail_surface.push_back(std::move(surface));
     };
@@ -2515,7 +2547,7 @@ custom_map::File load_map(const std::filesystem::path& path, const LoadOptions& 
             if (t.flags & 1u) continue;
             double lo[2]{1e300, 1e300}, hi[2]{-1e300, -1e300};
             for (const auto& q : t.points) { lo[0] = std::min<double>(lo[0], q[0]); hi[0] = std::max<double>(hi[0], q[0]); lo[1] = std::min<double>(lo[1], q[2]); hi[1] = std::max<double>(hi[1], q[2]); }
-            if ((hi[0] - lo[0]) / cell * (hi[1] - lo[1]) / cell > 4096) continue; // (a face over a whole terrain: not indexed)
+            if ((hi[0] - lo[0]) / cell * (hi[1] - lo[1]) / cell > 4096 || std::max(hi[0] - lo[0], hi[1] - lo[1]) / cell > 4096) continue; // (a face over a whole terrain: not indexed)
             for (auto gx = static_cast<long long>(std::floor(lo[0] / cell)); gx <= static_cast<long long>(std::floor(hi[0] / cell)); ++gx)
                 for (auto gz = static_cast<long long>(std::floor(lo[1] / cell)); gz <= static_cast<long long>(std::floor(hi[1] / cell)); ++gz) grid[key(gx, gz)].push_back(i);
             const V3 a{t.points[0][0], t.points[0][1], t.points[0][2]}, b{t.points[1][0], t.points[1][1], t.points[1][2]}, c{t.points[2][0], t.points[2][1], t.points[2][2]};
@@ -2675,11 +2707,15 @@ custom_map::File load_map(const std::filesystem::path& path, const LoadOptions& 
         std::vector<Source> sources;
         for (std::size_t i = 0; i < lightmap_texture.size(); ++i) if (lightmap_texture[i] >= 0) sources.push_back({i});
         const unsigned workers = std::max(1u, std::min(16u, std::thread::hardware_concurrency())); // (each holds one drawn lightmap: 16 MB at 2048)
-        const auto parallel = [&](const std::function<void(std::size_t)>& job) {
+        std::atomic<std::size_t> unreadable{0};
+        const auto parallel = [&](const std::function<void(std::size_t)>& job) { // (a lightmap whose job fails, for want of memory say, counts as not readable)
             std::atomic<std::size_t> next{0};
             std::vector<std::thread> pool;
             for (unsigned k = 0; k < workers; ++k)
-                pool.emplace_back([&] { for (std::size_t i = next++; i < sources.size(); i = next++) job(i); });
+                pool.emplace_back([&] {
+                    for (std::size_t i = next++; i < sources.size(); i = next++)
+                        try { job(i); } catch (const std::exception&) { ++unreadable; sources[i].w = 0; }
+                });
             for (auto& t : pool) t.join();
         };
         // one texel's luminance at block (bx, by), texel t (0..15); false when the format is not one this reads
@@ -2718,18 +2754,16 @@ custom_map::File load_map(const std::filesystem::path& path, const LoadOptions& 
         constexpr int kBins = 512;
         std::vector<std::uint64_t> histogram(kBins, 0);
         std::mutex histogram_lock;
-        std::atomic<std::size_t> unreadable{0};
         parallel([&](std::size_t i) {
             auto& s = sources[i];
             const Ref r = lightmap_refs[s.index];
-            try {
-                const Value t = r.file->read(*r.info);
-                s.format = t["m_TextureFormat"].as_int();
-                s.w = static_cast<std::uint32_t>(t["m_Width"].as_int());
-                s.h = static_cast<std::uint32_t>(t["m_Height"].as_int());
-                if ((s.format != 24 && s.format != 17 && s.format != 20) || !s.w || !s.h) { ++unreadable; s.w = 0; return; }
-                s.data = pixel_data(t);
-            } catch (const std::exception&) { ++unreadable; s.w = 0; return; }
+            const Value t = r.file->read(*r.info);
+            s.format = t["m_TextureFormat"].as_int();
+            s.w = static_cast<std::uint32_t>(t["m_Width"].as_int());
+            s.h = static_cast<std::uint32_t>(t["m_Height"].as_int());
+            if ((s.format != 24 && s.format != 17 && s.format != 20) || !s.w || !s.h || s.w > unity::kMaxTextureSize || s.h > unity::kMaxTextureSize) fail("not a lightmap this reads");
+            s.data = pixel_data(t);
+            if (s.data.size() < (s.format == 24 ? std::size_t{(s.w + 3) / 4} * ((s.h + 3) / 4) * 16 : std::size_t{s.w} * s.h * (s.format == 17 ? 8 : 16))) fail("a lightmap with less data than its size");
             std::vector<std::uint64_t> local(kBins, 0);
             float l[16];
             for (std::uint32_t by = 0; by < (s.h + 3) / 4; by += 2)

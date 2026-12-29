@@ -504,9 +504,10 @@ Bytes game_proposal(std::uint8_t kind, std::uint64_t activity) {
 
 Bytes content(const std::vector<std::uint64_t>& challenges) {
     Writer w;
+    const std::size_t count = std::min(challenges.size(), MAX_CONTENT); // (the server hangs up on a longer list)
     w.u8(23);
-    w.varint(challenges.size());
-    for (const std::uint64_t key : challenges) w.u64(key);
+    w.varint(count);
+    for (std::size_t i = 0; i < count; ++i) w.u64(challenges[i]);
     return w.take();
 }
 

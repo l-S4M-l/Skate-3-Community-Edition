@@ -492,6 +492,17 @@ int main() {
             check(after(4.).empty(), "all gone");
         }
         assets::set_hud_style(assets::HudGame::skate3);
+        // ==== team mode ==== the teams' logos are the game's own pictures, 2 : 1 and cut out; Edit Skater's thumbnails have them on a dark tile
+        for (const int team : {0, 1}) {
+            int cut_out = 0;
+            for (std::uint32_t session = 0; session < 8; ++session)
+                if (const auto* logo = host->fe_image_pixels(host->unranked_team_logo(team, session)); logo && logo->width == 2 * logo->height) {
+                    std::size_t clear = 0;
+                    for (std::size_t i = 3; i < logo->rgba.size(); i += 4) clear += logo->rgba[i] == 0;
+                    cut_out += clear * 12 > logo->rgba.size(); // over a third of it is see-through
+                }
+            check(cut_out == 8, std::string(team ? "blue" : "red") + " team: eight cut-out logos, no dark tile");
+        }
         assets::set_apt_hud_palette({});
         std::cout << "PASS hud colour check\n";
         return 0;

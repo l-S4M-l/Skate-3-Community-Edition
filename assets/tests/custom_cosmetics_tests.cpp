@@ -295,6 +295,22 @@ int main(int argc, char** argv) {
             std::set<std::int16_t> welded(cloth_g.coord_index.begin(), cloth_g.coord_index.end());
             check(welded.size() < 9, "cloth welds the points within 2 mm (a thin wire's round would be one point)");
         }
+        { // items made to take minutes (another player's): tens of thousands of points in one place, one triangle metres wide
+            CasPartGeometry heap;
+            heap.model.vertices.resize(60000);
+            heap.model.indices = {0, 1, 2};
+            check(!attach_custom_cosmetic_cloth(heap, 0xCE5F000000000104ull, 0.03f), "60,000 points in one place: it hangs still");
+            const auto triangle = [](std::initializer_list<std::array<float, 3>> corners) {
+                CasPartGeometry g;
+                for (const auto& c : corners) { SkateVertex v{}; for (std::size_t k = 0; k < 3; ++k) v.position[k] = c[k]; g.model.vertices.push_back(v); }
+                g.model.indices = {0, 1, 2};
+                return g;
+            };
+            const auto skin = triangle({{0.f, 1.f, 0.f}, {0.01f, 1.f, 0.f}, {0.f, 1.01f, 0.f}});
+            check(trim_custom_cosmetic_covered(skin, triangle({{-2.4f, -2.4f, 0.01f}, {2.4f, -2.4f, 0.01f}, {0.f, 2.4f, 0.01f}})).model.indices.empty() &&
+                      trim_custom_cosmetic_covered(skin, triangle({{-2.4f, -2.4f, 0.1f}, {2.4f, -2.4f, 0.1f}, {0.f, 2.4f, 0.1f}})).model.indices.size() == 3,
+                  "a triangle metres wide covers the skin 1 cm under it, not 10 cm");
+        }
         { // ==== props ==== (user 2026-12-12: "why do the chains go like bubbly ... same with the headphones, its when i wiggle it") a
           // 2 mm wire (rings of 8 points every 1 cm, 16 cm long) shaken 3 cm side to side at 3 Hz: as a rope every ring stays round
           // while the wire swings; with TU3's driver rule (a particle never behind its driver's plane) the rings blew up into blobs
@@ -457,6 +473,18 @@ int main(int argc, char** argv) {
             }
             const auto grey = cac::seen_colour({.1f, .1f, .1f}); // (grey_hair's base)
             check(grey[0] > .31f && grey[0] < .32f, "picked colour: the grey preset's tint is seen as mid grey, not near black");
+            // on clothing: full brightness is the game's own white (2.5), dark picks hardly change, never darker for a brighter pick, and back
+            const auto grey_tint = [](float v) { return cac::clothing_tint({v, v, v})[0]; };
+            check(std::abs(grey_tint(1.f) - 2.5f) < 1e-3f && grey_tint(0.f) == 0.f && grey_tint(.25f) < .26f, "clothing colour: white is 2.5, a dark grey stays");
+            bool rises = true, returns = true;
+            for (int v = 0; v <= 255; ++v) {
+                const float x = static_cast<float>(v) / 255.f;
+                rises = rises && (v == 0 || grey_tint(x) > grey_tint(x - 1.f / 255.f));
+                const std::array<float, 3> pick{x, x * .5f, x * .2f};
+                const auto back = cac::picked_clothing_tint(cac::clothing_tint(pick));
+                for (std::size_t k = 0; k < 3; ++k) returns = returns && std::abs(back[k] - pick[k]) < 1e-3f;
+            }
+            check(rises && returns, "clothing colour: brighter picks are brighter, and the tint goes back to the pick");
         }
         // ---- 2. the game data
         const auto cac = game / "content" / "createacharacter.big";
@@ -714,6 +742,25 @@ int main(int argc, char** argv) {
                     bool same = true;
                     for (std::size_t k = 0; k < 6; ++k) same = same && std::abs(blond[k] - as_hex[k]) < .006f;
                     check(same, "hair colour: a preset's own tint as a hex colour keeps its two tones");
+                    // clothing with a colour mask: a picked white is the game's own white, a graphic tee (tinted whole) keeps the colour as picked
+                    const auto top = [&](bool masked, const std::string& colour) {
+                        s.new_player(true);
+                        const auto& tops = s.parts.by_slot[cac::outer_torso];
+                        const auto i = std::find_if(tops.begin(), tops.end(), [&](int k) {
+                            const auto& p = s.parts.parts[static_cast<std::size_t>(k)];
+                            return p.source == CosmeticSource::skate3 && !p.flag(cac::is_skinned) && p.flag(cac::is_colourizable) == masked && !custom_cosmetic_by_material(p.material);
+                        });
+                        check(i != tops.end(), "clothing colour: a top");
+                        if (i == tops.end()) return std::string();
+                        s.record.installed[cac::outer_torso] = *i;
+                        s.record.colours[9] = colour;
+                        const auto text = s.profile_text();
+                        const auto at = text.find("tint\tOuterTorso\t");
+                        return at == std::string::npos ? std::string() : text.substr(at, text.find('\n', at) - at);
+                    };
+                    const auto white = top(true, "white_clothing");
+                    check(white == "tint\tOuterTorso\t2.5,2.5,2.5\t0,0,0" && top(true, "#FFFFFF") == white, "clothing colour: a picked white is the game's own white: " + top(true, "#FFFFFF"));
+                    check(top(false, "#FFFFFF").starts_with("tint\tOuterTorso\t1,1,1\t"), "clothing colour: a top tinted whole keeps its picture's own white");
                     // which hair takes a pick as the programs' tint: the game's own; not a marquee cut (tinted whole) or one with its own PBR maps
                     const auto cut = [&](CosmeticSource from) {
                         const auto& hairs = s.parts.by_slot[cac::hair];

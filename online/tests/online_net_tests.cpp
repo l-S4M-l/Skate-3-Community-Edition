@@ -10,6 +10,7 @@
 #include "skate3/online/demo_owner.hpp"
 #include "skate3/online/facts.hpp"
 #include "skate3/online/frames.hpp"
+#include "skate3/online/plugin_signature.hpp"
 #include "skate3/online/protocol.hpp"
 #include "skate3/online/range.hpp"
 #include "skate3/online/remote_look.hpp"
@@ -111,6 +112,43 @@ void crypto_vectors() {
         const Key32 scalar = key32("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4");
         const Key32 point = key32("e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c");
         check(to_hex(x25519(scalar, point)) == "c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552", "X25519 RFC 7748 5.2 vector 1");
+    }
+    { // Ed25519, RFC 8032 7.1: tests 1 to 3
+        const std::string_view vectors[][3] = {
+            {"d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a", "",
+             "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"},
+            {"3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c", "72",
+             "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"},
+            {"fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025", "af82",
+             "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a"}};
+        for (const auto& [public_key, message, good] : vectors) {
+            const Key32 key = key32(public_key);
+            const Bytes said = unhex(message), signature = unhex(good);
+            check(ed25519_verify(key, said, signature), "Ed25519 RFC 8032 takes a good signature");
+            for (std::size_t bit = 0; bit < 512; bit += 7) {
+                Bytes altered = signature;
+                altered[bit / 8] ^= std::uint8_t(1 << (bit % 8));
+                check(!ed25519_verify(key, said, altered), "Ed25519 refuses an altered signature");
+            }
+            Key32 other = key;
+            other[3] ^= 1;
+            Bytes longer = said;
+            longer.push_back(0);
+            check(!ed25519_verify(other, said, signature) && !ed25519_verify(key, longer, signature) && !ed25519_verify(key, said, ByteSpan(signature).first(63)), "Ed25519 refuses another key, message or length");
+            // the same signature with the group's order added to its second half is not one (RFC 8032 5.1.7)
+            const Key32 order = key32("edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010");
+            Bytes wrapped = signature;
+            for (unsigned i = 0, carried = 0; i < 32; ++i) { carried += unsigned(wrapped[32 + i]) + order[i]; wrapped[32 + i] = std::uint8_t(carried); carried >>= 8; }
+            check(!ed25519_verify(key, said, wrapped), "Ed25519 refuses a second half past the order");
+        }
+        // a plugin's signature as tools/sign_plugin.py writes it, by a key made up for this test
+        const Key32 key = key32("03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8");
+        const std::string file = "sce-plugin-signature 1\nplugin.dll 873b9b406699812cf18b24ee02ac7257773115e88e27d7e2eb9b14d29daf33da\n"
+                                 "sig mZ4YsjP3M91NKL4znJINxEjfmdlAqc6O2B+GUo6+PP4p58wu3wUBUR3BgGxXxUISGDe7OLZyS1MfV0tU41PiAQ==\n";
+        check(plugin_signature_problem("MZ a plugin", file, key).empty(), "a signed plugin");
+        check(!plugin_signature_problem("MZ a plugin.", file, key).empty() && !plugin_signature_problem("MZ a plugin", "", key).empty() &&
+              !plugin_signature_problem("MZ a plugin", file + "more", key).empty() && !plugin_signature_problem("MZ a plugin", file, Key32{}).empty() &&
+              !plugin_signature_problem("MZ a plugin", file.substr(0, file.size() - 3), key).empty(), "a plugin changed, unsigned or signed by another key");
     }
 }
 
@@ -405,6 +443,23 @@ void transport() {
     check(!broken, "datagrams open");
     check(received == messages && a.unacknowledged() == 0, "reliable messages arrive once, in order, under loss");
 
+    {   // a message longer than any this game knows: left out, and the connection goes on with the ones after it
+        Endpoint from(3, Session(one, two), start), to(3, Session(two, one), start);
+        const Bytes before(500, 1), after(3000, 2);
+        from.send_reliable(before);
+        from.send_reliable(Bytes(MAX_RECIPE * 2, 9));
+        from.send_reliable(after);
+        std::vector<Bytes> came;
+        bool stays = true;
+        for (int step = 0; step < 2000 && (came.size() < 2 || from.unacknowledged()); ++step) {
+            const TimePoint now = start + std::chrono::milliseconds(step * 10);
+            for (const Bytes& datagram : from.poll(now)) stays = stays && to.receive_datagram(datagram, now) == Endpoint::Receive::Taken;
+            for (const Bytes& datagram : to.poll(now)) stays = stays && from.receive_datagram(datagram, now) == Endpoint::Receive::Taken;
+            while (auto message = to.take_reliable()) came.push_back(std::move(*message));
+        }
+        check(stays && came == std::vector<Bytes>{before, after}, "a message longer than any is left out, the ones around it arrive");
+    }
+
     Endpoint c(1, Session(one, two), start);
     Endpoint d(1, Session(two, one), start);
     for (std::uint8_t i = 0; i < 20; ++i) check(c.send_unreliable(Bytes(200, i)), "an unreliable message queues");
@@ -445,6 +500,8 @@ void protocol() {
     run.payload = {5, 6, 7};
     check(client_message::frames(run) == Bytes({13, 70, 3, 4, 5, 0, 10, 5, 6, 7}), "Frames");
     check(client_message::frame_acks({{1, 500, 0xffff}}) == Bytes({14, 1, 1, 0xf4, 0x03, 0xff, 0xff, 0, 0}), "FrameAcks");
+    check(client_message::content({7}) == Bytes({23, 1, 7, 0, 0, 0, 0, 0, 0, 0}), "Content");
+    check(client_message::content(std::vector<std::uint64_t>(5000, 7)) == client_message::content(std::vector<std::uint64_t>(MAX_CONTENT, 7)), "no more games than the server takes");
     const auto welcome = decode_server_message(Bytes({0, 5, 0, 0, 0, 0, 0, 0, 0}));
     check(welcome && welcome->kind == ServerMessage::Kind::Welcome && welcome->user_id == 5, "Welcome");
     const auto remote = decode_server_message(Bytes({18, 5, 9, 1, 0, 0, 1, 3}));
@@ -1324,10 +1381,13 @@ void audio_records() {
     check(unflatten(floats, words) == record, "audio record round trip");
     check(!unflatten(std::vector<float>(floats.begin(), floats.begin() + 10), words), "a short audio record is refused");
     check(!unflatten(floats, std::vector<std::uint32_t>(words.begin(), words.begin() + 3)), "an audio record without its words is refused");
-    const std::array<float, 3> root{100.f, -40.f, 900.f};
+    const std::array<float, 3> root{2.f, -1.f, 4.f};
     const auto relative = relative_to_root(record, root);
-    check(relative.wheel_pos[3] == Lanes{-104.f, 45.5f, -894.f, 1.f}, "audio record positions about the root");
+    check(relative.wheel_pos[3] == Lanes{-6.f, 6.5f, 2.f, 1.f}, "audio record positions about the root");
     check(at_root(relative, root) == record, "audio record positions back at the root");
+    SkaterAudioRecord elsewhere = relative;
+    elsewhere.deck_position = {0.f, 0.f, -900.f, 1.f};
+    check(at_root(elsewhere, root).deck_position == Lanes{2.f, -1.f, -6.f, 1.f}, "a board said to be 900 m from its skater is heard 10 m from them");
     // This port's own flag (the board dark side up) rides in the top bit of the last flag word: the layout's counts stay Skate
     // 2's, every flag Skate 2 reads is untouched, and a record without the bit (a Skate 2 game's) reads it false.
     SkaterAudioRecord dark = record;
@@ -1430,7 +1490,20 @@ void custom_items() {
     { auto i = test_item(false); i.textures[0].role = Item::Normal; refused(i, "no image"); }
     { auto i = test_item(true); i.flags |= Item::WearStyle; i.meshes[0].role = Item::SkinMesh; refused(i, "wear style without its mesh"); }
     { auto i = test_item(true); i.meshes[0].positions[1][0] = INFINITY; refused(i, "infinite position"); }
-    { auto i = test_item(true); i.meshes[0].positions[1][1] = 9.f; refused(i, "position past 8"); }
+    { auto i = test_item(true); i.meshes[0].positions[1][1] = 3.f; refused(i, "position past 2.5"); }
+    { // the same 8 m2 triangle three times over, and hundreds of thin ones across the whole skater; two large ones are fine (a cape)
+        auto i = test_item(true);
+        auto& m = i.meshes[0];
+        m.positions = {{-2.f, -2.f, 0.f}, {2.f, -2.f, 0.f}, {0.f, 2.f, 0.f}, {0.f, 2.f, 0.01f}};
+        m.indices = {0, 1, 2, 0, 1, 3};
+        check(items::decode_item(items::encode_item(i)) == i, "a mesh of 16 m2");
+        m.indices = {0, 1, 2, 0, 1, 2, 0, 1, 2};
+        refused(i, "surface past 20 m2");
+        m.positions = {{-1.f, -1.f, -1.f}, {1.f, 1.f, 1.f}, {1.f, 1.f, 1.001f}, {0.f, 0.f, 0.f}};
+        m.indices.clear();
+        for (int k = 0; k < 400; ++k) m.indices.insert(m.indices.end(), {0, 1, 2});
+        refused(i, "triangles through too many cubes");
+    }
     { auto i = test_item(true); i.meshes[0].normals[0][2] = 3.f; refused(i, "normal past 2"); }
     { auto i = test_item(true); i.meshes[0].uvs[0][0] = 100.f; refused(i, "uv past 64"); }
     { auto i = test_item(true); i.meshes[0].joint_index[2][0] = 2; refused(i, "joint index past the joints"); }
@@ -1661,16 +1734,6 @@ void spectate_cycle() {
     check(next_watch({10}, 10) == 10 && next_watch({10}, 0) == 10, "one player: stay on them");
     check(next_watch({}, 0) == 0 && next_watch({}, 10) == 0, "nobody to watch");
     check(next_watch(three, 25) == 30 && next_watch(three, 40) == 10, "the watched player gone: the next one");
-    skate3::online::SpectateCombo combo;
-    check(!combo.update(true, false, true) && !combo.held, "LB alone");
-    check(combo.update(true, true, true) && combo.held, "LB + B presses");
-    check(!combo.update(true, true, true) && combo.held, "once a press");
-    check(!combo.update(false, true, false) && combo.held, "LB let go first: the B is still the combo's");
-    check(!combo.update(false, false, true) && !combo.held, "B let go");
-    check(!combo.update(false, true, true) && !combo.held, "B alone is the game's");
-    check(!combo.update(true, true, true) && !combo.held, "LB after B is not the combo");
-    combo.update(true, false, true);
-    check(!combo.update(true, true, false) && !combo.held, "not allowed: B passes");
 }
 
 } // namespace

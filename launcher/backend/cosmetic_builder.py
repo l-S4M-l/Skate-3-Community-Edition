@@ -19,7 +19,7 @@ from typing import Any, Iterable
 
 from .cosmetics import COSMETICS_TYPE, IMAGE_SUFFIXES, MAP_FIELDS, MODEL_ALIASES, CosmeticsCheck, check_cosmetics
 from .errors import ValidationError
-from .mod_validator import ID_RE, validate_metadata
+from .mod_validator import ID_RE, MAX_EXPANDED, safe_extract, validate_metadata
 
 MAP_KINDS = tuple(MAP_FIELDS)                     # normal, roughness, metallic, ao, emissive
 IMAGE_KINDS = ("image", *MAP_KINDS, "thumbnail")   # an item's picture slots, in the form's order
@@ -216,13 +216,9 @@ def open_pack(source: Path, work: Path) -> BuilderPack:
             raise ValidationError(f"{source.name} is damaged or not a cosmetics pack.")
         folder = work / f"{source.stem}-{uuid.uuid4().hex[:8]}"
         with zipfile.ZipFile(source) as archive:
-            for info in archive.infolist():
-                name = PurePosixPath(info.filename)
-                if info.is_dir() or name.is_absolute() or ".." in name.parts:
-                    continue
-                target = folder.joinpath(*name.parts)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(archive.read(info))
+            if sum(info.file_size for info in archive.infolist()) > MAX_EXPANDED:
+                raise ValidationError(f"{source.name} unpacks to more than 1 GiB: not a cosmetics pack.")
+        safe_extract(source, folder)
         source = folder
     info_path = source / "info.json"
     if not info_path.is_file():
@@ -232,6 +228,8 @@ def open_pack(source: Path, work: Path) -> BuilderPack:
         raise ValidationError(f"{source.name} is not a cosmetics pack (type {info.get('type')!r}).")
 
     def find(name: str) -> str:
+        if ":" in name or name.startswith(("/", "\\")) or ".." in PurePosixPath(name.replace("\\", "/")).parts:
+            return ""  # a pack's pictures are its own files: never one of the player's, or one on another computer
         for base in (source / "mod", source):
             if name and (base / name).is_file():
                 return str(base / name)

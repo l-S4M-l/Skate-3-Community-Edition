@@ -354,6 +354,12 @@ inline bool copy_file(const fs::path& from, const fs::path& to, fs::copy_options
 }
 inline bool copy_file(const fs::path& from, const fs::path& to) { return skate3::io::copy_file(from, to, fs::copy_options::none); }
 inline bool copy_file(const fs::path& from, const fs::path& to, std::error_code& ec) { return skate3::io::copy_file(from, to, fs::copy_options::none, ec); }
+// Keeps `file` as `file` + `ending`, a number after it when that is taken: no copy kept before is written over. Throws when it cannot.
+inline void keep_copy(const fs::path& file, const std::string& ending) {
+    auto copy = fs::path(file) += ending;
+    for (int n = 2; skate3::io::exists(copy); ++n) copy = fs::path(file) += ending + std::to_string(n);
+    skate3::io::copy_file(file, copy);
+}
 inline bool equivalent(const fs::path& a, const fs::path& b, std::error_code& ec) {
     if (detail::is_virtual(a) || detail::is_virtual(b)) {
         ec.clear();

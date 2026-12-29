@@ -162,6 +162,10 @@ something else. You can also update by hand: download the new `launcher.exe` and
 | F9 / F10 | Record a clip / save your last run |
 | F12 | Realistic Mod settings window |
 
+Change these and more (online chat, PB Leaderboard, brightness, ...) in the launcher: **Settings > Game > Hotkeys**. The
+controller's own are there too (free camera, Party Play fast restart, watching players online): click one and hold the
+buttons you want.
+
 ---
 
 ## Building it yourself

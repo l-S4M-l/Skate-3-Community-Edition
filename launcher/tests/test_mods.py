@@ -16,7 +16,8 @@ def test_metadata_and_malformed_archive(tmp_path: Path) -> None:
     with pytest.raises(ValidationError): inspect_package(bad)
 
 
-@pytest.mark.parametrize("name", ["../escape", "/absolute", "C:/absolute"])
+@pytest.mark.parametrize("name", ["../escape", "/absolute", "C:/absolute", "C:relative", "mod/payload.bin:hidden",
+                                  "thumb.png.", "thumb.png ", "./thumb.png", "mod//payload.bin"])  # (each would land on a checked file)
 def test_zip_traversal(tmp_path: Path, name: str) -> None:
     package = make_sce(tmp_path / "unsafe.sce", unsafe=name)
     with pytest.raises(ValidationError): inspect_package(package)

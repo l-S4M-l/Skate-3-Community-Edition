@@ -31,11 +31,12 @@ carry over.
 
 With a mod off, the part of the game it touches is as the original.
 
-**Debug Camera** is not a mod (it was the Graphics Overhaul's until 2026-12-03): Game Settings > Control Settings > Debug
-Camera, with every mod on or off. When On, F2 or D-pad Left + right stick click (pressed together) flies the free camera: left
-stick flies, hold RT to go faster, right stick looks, D-pad Up / Down rises and sinks, D-pad Left / Right zooms; B or Esc puts
-you on your board there, F2 again goes back without moving you. It is `debug_camera` in `config.ini`. An On saved by the
-Graphics Overhaul's old row carries over the first time the mod starts.
+**Debug Camera** is not a mod (it was the Graphics Overhaul's until 2026-12-03): Game Settings > Control Settings >
+Debug Camera, with every mod on or off. When On, F2 or D-pad Left + right stick click (pressed together; both can be
+changed in the launcher's Settings > Game > Hotkeys) flies the free camera: left stick flies, hold RT to go faster,
+right stick looks, D-pad Up / Down rises and sinks, D-pad Left / Right zooms; B or Esc puts you on your board there, F2
+again goes back without moving you. It is `debug_camera` in `config.ini`. An On saved by the Graphics Overhaul's old row
+carries over the first time the mod starts.
 
 ## Switching a mod on or off
 
@@ -534,7 +535,8 @@ those games are set up).
 <a id="custom-textures"></a>**A picture on one item, without a pack.** With Custom Logos on, drop a PNG, JPEG, GIF or MP4 on an item in one of Edit Skater's
 lists (beside the thumbnails: on the highlighted one), or on the window while its Edit Clothing or Hair is open. The picture goes on top of
 the item's own texture, on its front at half its size, and Adjust Graphic opens (an item you are not wearing is put on first): right
-stick moves it, left stick up / down sizes it, LB / RB turn it, A keeps it, B picks another graphic, Y resets, and X switches between
+stick moves it, left stick up / down sizes it, LB / RB turn it, A keeps it, B cancels (a new picture comes off again, one that was on goes
+back where it was), Y resets, and X switches between
 covering the whole item and placing it. The item's folds, shine, cut-outs and logos stay, and where the picture is clear the item shows.
 Edit Clothing and Hair have Custom Texture to pick one already in Custom Logos. An item takes up to 16 pictures, a later one over the
 earlier: drop another, or pick it in the list (Custom Textures once there is one), where A puts a picture on or takes it off and X
@@ -1077,7 +1079,7 @@ Game Settings > Mods). Install the `.sce` in the launcher (Import SCE) and keep 
 own page with Enabled, its settings, Version and By.
 
 A plugin runs code on your PC, so the launcher installs only plugins signed by the Community Edition (`mod/plugin.dll.sig`); a changed or
-unsigned one is refused. A checkout's game reads `plugins` beside the exe (the build puts its plugins there) and `local\plugins`, or
+unsigned one is refused, by the game too. A checkout's game reads `plugins` beside the exe (the build puts its plugins there) and `local\plugins`, or
 `--plugins-dir DIR`. Making one: research/modding/PLUGINS.md.
 
     info.json ("type": "plugin"), thumb.png

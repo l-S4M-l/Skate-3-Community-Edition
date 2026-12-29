@@ -2439,13 +2439,14 @@ HairUnderHatFit fit_hair_under_hat(CasPartGeometry& hair, const CasPartGeometry&
     const auto sample = [&](const CasPartGeometry& g, std::vector<float>& into, bool nearest) {
         const auto& gv = g.model.vertices;
         const auto& gi = g.model.indices;
+        const int most = std::clamp(static_cast<int>(std::sqrt(4e7f / static_cast<float>(gi.size() / 3 + 1))), 1, 96); // (a hat of tens of thousands of long triangles: coarser, not half a minute)
         for (std::size_t t = 0; t + 2 < gi.size(); t += 3) {
             if (gi[t] >= gv.size() || gi[t + 1] >= gv.size() || gi[t + 2] >= gv.size()) continue;
             const V3 a{gv[gi[t]].position[0], gv[gi[t]].position[1], gv[gi[t]].position[2]};
             const V3 b{gv[gi[t + 1]].position[0], gv[gi[t + 1]].position[1], gv[gi[t + 1]].position[2]};
             const V3 c{gv[gi[t + 2]].position[0], gv[gi[t + 2]].position[1], gv[gi[t + 2]].position[2]};
             const float longest = std::sqrt(std::max({dot(sub(b, a), sub(b, a)), dot(sub(c, b), sub(c, b)), dot(sub(a, c), sub(a, c))}));
-            const int n = std::clamp(static_cast<int>(std::ceil(longest / 0.0015f)), 1, 96);
+            const int n = std::clamp(static_cast<int>(std::ceil(longest / 0.0015f)), 1, most);
             for (int i = 0; i <= n; ++i)
                 for (int j = 0; i + j <= n; ++j) {
                     const float s = static_cast<float>(i) / static_cast<float>(n), q = static_cast<float>(j) / static_cast<float>(n);

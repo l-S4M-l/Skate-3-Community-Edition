@@ -57,7 +57,8 @@ private:
 };
 
 std::vector<std::filesystem::path> roots(const std::vector<std::filesystem::path>& given, const std::filesystem::path& exe_dir);
-// Finds and loads the plugins once a process (the first call's folders count; data_root: local\, for each plugin's mod-data).
+// Finds and loads the plugins once a process (the first call's folders count; data_root: local\, for each plugin's mod-data). In a
+// public build one whose code is not signed is left out.
 const std::vector<std::unique_ptr<Plugin>>& load(const std::vector<std::filesystem::path>& folders, const std::filesystem::path& data_root);
 // The world the plugins' sweeps go through (this scene's collision; nullptr: none, every way is free).
 void set_world(const CollisionWorld* world);

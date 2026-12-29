@@ -7,12 +7,15 @@
 // rest of what it did for the editor.
 #include "skate3/replay/capture.hpp"
 #include "skate3/replay/editor_screen.hpp"
+#include "skate3/replay/history.hpp"               // ==== quick export ==== a file named by a demo's rules
 #include "skate3/replay/studio/studio_screen.hpp" // ==== replay studio ==== the Advanced Editor
 #include "skate3/replay/studio_play.hpp"           // ==== replay studio ==== its camera, look and the skater's path in the game
 #include "skate3/replay/video_writer.hpp"            // ==== replay studio ==== Export Video
 
 #include "skate3/assets/create_skater.hpp" // ConfirmPopup
+#include "skate3/assets/pause_submenus.hpp" // TextEntryPopup
 #include "skate3/camera_sweep.hpp"
+#include "skate3/io/plain_name.hpp"
 #include "skate3/viewer/debug_viewer.hpp"
 
 #include <algorithm>
@@ -26,6 +29,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace skate3::replay {
@@ -186,6 +190,12 @@ public:
             normal_export_ = s;
             return {};
         };
+        model.rename_video = [this](const std::string& typed) -> std::string { // ==== quick export ==== Name Video, after either editor's
+            std::string problem;
+            std::tie(saved_video_, problem) = demo::History::rename_clip(saved_video_, typed, "video");
+            std::cout << "REPLAY video " << (problem.empty() ? "named " + io::name_text(saved_video_.filename()) : "keeps its name: " + problem) << '\n';
+            return (problem.empty() ? std::string() : problem + ". ") + saved_line();
+        };
         model.sound_pending = [this] { return sound_pending && sound_pending(); };
         if (studio) model.open_advanced = [this] { to_advanced_ = true; };
         if (studio) {
@@ -196,7 +206,10 @@ public:
             studio->links.subject = [this](double t, float smoothing) { return subjects_.subject(t, smoothing); };
             studio->links.exit = [this] { exit_ = true; };
             studio->links.normal_editor = [this] { to_normal_ = true; };
-            studio->links.host_message = [this]() -> std::string { return model.take_message ? model.take_message() : std::string(); };
+            studio->links.host_message = [this]() -> std::string {
+                if (auto line = screen->take_name_line(); !line.empty()) return line; // ==== quick export ==== Name Video has closed
+                return model.take_message ? model.take_message() : std::string();
+            };
             studio->links.game_overhaul = [this] { return studio_play::game_overhaul_settings(graphics_.game()); };
         }
     }
@@ -303,7 +316,9 @@ public:
         if (recorder.empty()) return false;
         subjects();
         st.set_recording(recording_id(), recorder.seconds());
-        st.set_covered(covered);
+        // ==== quick export ==== Name Video (the game's naming box, EditorScreen draws it) is over this editor: no panels, the pad is the box's
+        const bool naming = screen->name_popup && screen->name_popup->is_open();
+        st.set_covered(covered || naming);
         // this frame's input: the viewer's mouse and keys (UI units), the pad
         const auto mouse = viewer.mouse_input();
         studio::ui::Input in;
@@ -331,8 +346,10 @@ public:
         const studio::PadState p{pad.buttons, pad.left_trigger, pad.right_trigger, pad.lx, pad.ly, pad.rx, pad.ry};
         if (!pad_seeded_) { st.hold_pad(p); pad_seeded_ = true; in.left_pressed = in.right_pressed = in.middle_pressed = false; in.pressed.fill(false); }
         mouse_prev_ = mouse;
-        st.frame(in, p, seconds);
-        studio_export(viewer);
+        if (naming) screen->pad(pad, seconds);
+        st.frame(in, naming ? studio::PadState{} : p, seconds);
+        if (naming) st.hold_pad(p); // (the A or B that answers the box is no press in this editor)
+        studio_export(viewer, pad);
         if (exit_) { exit_ = false; recorder.restore(); model.seconds = recorder.seconds(); viewer.set_replay_fx(std::nullopt); graphics_.restore(); st.close(); screen->set_suppressed(false); return true; }
         const double t = st.time();
         const auto s = recorder.sample(recorder.first() + t);
@@ -380,6 +397,12 @@ private:
     std::uint64_t export_written_ = 0;
     bool export_heard_ = false; // some of it had sound
     std::optional<studio::ExportSettings> normal_export_; // the regular editor asked for one
+    std::filesystem::path saved_video_; // the last export's file ("" = it made none), for the player's line and Name Video
+    std::string saved_line() const {
+        std::error_code ec;
+        return "Video saved: " + io::name_text(saved_video_.filename()) + " in " + io::name_text(std::filesystem::absolute(saved_video_, ec).parent_path()) +
+               (export_heard_ ? "" : ". No sound: this ride's is not there or not ready yet.");
+    }
     void export_begin(viewer::DebugViewer& viewer, const studio::ExportSettings& settings, std::function<std::pair<double, double>()> span, bool without_ui) {
         export_now_ = settings;
         export_span_ = std::move(span);
@@ -418,20 +441,21 @@ private:
     // Ends the export: finishes the file, or removes it (cancelled, or it could not be written). What to tell the player.
     std::string export_end(bool cancelled) {
         export_viewer_->set_offline_render(0.0, {});
+        saved_video_.clear();
         std::string line;
         try {
             if (!export_error_.empty()) { if (export_writer_) export_writer_->abandon(); line = "The video could not be written: " + export_error_; }
             else if (cancelled) { if (export_writer_) export_writer_->abandon(); line = "Export cancelled"; }
-            else if (export_writer_) { export_writer_->close(); line = "Saved " + export_now_->file.string() + " (" + std::to_string(export_written_) + " frames" + (export_heard_ ? ")" : ", no sound: this ride's is not there or not ready yet)"); }
+            else if (export_writer_) { export_writer_->close(); saved_video_ = export_now_->file; line = saved_line(); }
             else line = "No frame was drawn: nothing exported";
         } catch (const std::exception& e) { line = std::string("The video could not be finished: ") + e.what(); }
-        std::cout << "REPLAY export done: " << line << '\n';
+        std::cout << "REPLAY export done: " << line << " (" << export_written_ << " frames)\n";
         export_writer_.reset();
         export_now_.reset();
         export_span_ = {};
         return line;
     }
-    void studio_export(viewer::DebugViewer& viewer) {
+    void studio_export(viewer::DebugViewer& viewer, const Pad& pad) {
         auto& st = *studio;
         if (auto start = st.take_export_start()) {
             export_begin(viewer, *start, [this] {
@@ -440,7 +464,12 @@ private:
             }, true);
             return;
         }
-        if (export_now_ && (st.export_cancelled() || st.export_complete() || !export_error_.empty())) st.export_done(export_end(st.export_cancelled()));
+        if (!export_now_ || !(st.export_cancelled() || st.export_complete() || !export_error_.empty())) return;
+        const std::string line = export_end(st.export_cancelled());
+        st.export_done(line);
+        if (saved_video_.empty() || !screen->name_popup) return;
+        screen->hold_buttons(pad); // (a button that is down now does not answer the box)
+        screen->name_video(line, io::name_text(saved_video_.stem()));
     }
     // The regular editor's Quick Export: the take as it plays it (EditorScreen steps it one video frame at a time). Without the menus:
     // the editor draws nothing meanwhile, and what is drawn in playback itself (the HUD row, the controller overlay) is kept.
@@ -459,15 +488,8 @@ private:
         if (!screen->exporting() || !export_now_) return;
         if (!screen->export_complete() && !screen->export_cancelled() && export_error_.empty()) return;
         const bool cancelled = screen->export_cancelled();
-        const auto file = export_now_->file;
-        std::error_code ec;
-        const auto folder = std::filesystem::absolute(file, ec).parent_path().string();
-        const bool heard = export_heard_;
-        std::string line = export_end(cancelled);
-        if (cancelled) line.clear(); // back in the editor, nothing to say
-        else if (line.starts_with("Saved "))
-            line = "Video saved: " + file.filename().string() + " in " + folder + (heard ? "" : ". No sound: this ride's is not there or not ready yet.");
-        screen->end_export(line);
+        const std::string line = export_end(cancelled);
+        screen->end_export(cancelled ? std::string() : line, io::name_text(saved_video_.stem())); // (cancelled: back in the editor, nothing to say)
     }
 public:
     // The editor or the game closes under an export: the half file goes (it would not open), and the editor is as before.

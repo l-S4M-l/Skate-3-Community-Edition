@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // ==== replay studio ==== The edit's graphics: the Graphics Overhaul's settings for the edit and Render Video's quality. HOST.
 #include "skate3/replay/studio/graphics.hpp"
+#include "skate3/io/plain_name.hpp"
 
 #include <algorithm>
 #include <array>
@@ -142,6 +143,7 @@ Graphics graphics_from_json(const json::Value& root) {
         s.neon_indicators = o->boolean("neon_indicators", d.neon_indicators);
         s.scene_refinements = o->boolean("scene_refinements", d.scene_refinements);
         s.sky = o->string("sky");
+        if (skate3::io::on_another_pc(s.sky)) s.sky.clear(); // (an edit can come from anybody)
         s.sky_rotation = ((static_cast<int>(std::lround(o->number("sky_rotation", 0.0))) % 360) + 360) % 360;
         s.sky_brightness = std::clamp(static_cast<int>(std::lround(o->number("sky_brightness", 0.0))), -10, 4);
         s.street_lamps = std::clamp(static_cast<int>(std::lround(o->number("street_lamps", d.street_lamps))), 0, 2);

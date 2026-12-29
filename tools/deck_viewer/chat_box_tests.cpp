@@ -35,6 +35,7 @@ int main() {
     check(long_word.size() == 3 && long_word[0] == "Ann: xxxxx" && long_word[1] == std::string(10, 'x') && long_word[2] == std::string(10, 'x'),
           "a word wider than a row goes on from the name's row, broken where each row ends");
     check(ChatBox::wrap(kit, "", 100.f).size() == 1, "an empty line is one row");
+    check(ChatBox::wrap(kit, "Ann: hi" + std::string(150, ' ') + "Bob: bye", 160.f) == std::vector<std::string>{"Ann: hi Bob: bye"}, "a run of spaces is one: no row of its own after it");
     std::string letters;
     for (int i = 0; i < 25; ++i) letters += "\xC3\xA4";
     const auto letter_rows = ChatBox::wrap(kit, "Ann: " + letters, 100.f);
@@ -90,6 +91,21 @@ int main() {
     chat.open();
     chat.render(kit, false);
     check(!v.empty(), "open, the history shows (with the HUD off too)");
+
+    ChatBox long_line; // a line of two rows: the second stands further in, so it is not taken for another player's
+    long_line.add("Ann", std::string(static_cast<std::size_t>(ChatBox::kWidth / 10.f) - 10, 'x') + " Bob: bye", 0, false);
+    v.clear();
+    b.clear();
+    long_line.render(kit, true);
+    render::UiVertex second, in; // where the second row begins, and ten units further in
+    kit.to_clip(0.f, ChatBox::kTop + ChatBox::kPad + ChatBox::kRow, second);
+    kit.to_clip(10.f, 0.f, in);
+    float left[2]{9.f, 9.f};
+    for (const auto& corner : v) {
+        float& edge = left[corner.position[1] >= second.position[1] ? 1 : 0];
+        edge = std::min(edge, corner.position[0]);
+    }
+    check(left[1] < 9.f && left[1] - left[0] > in.position[0] - second.position[0], "a line's further rows are set in");
 
     check(ChatBox::name_colour(-1)[2] == 1.f && ChatBox::name_colour(0)[0] > .9f, "colours: a slot's own, light blue for no slot");
     if (failures) { std::cout << failures << " failure(s)\n"; return 1; }

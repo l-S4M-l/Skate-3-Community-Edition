@@ -34,16 +34,17 @@ is signed with the Community Edition release key (the same Ed25519 key as releas
 SCE_RELEASE_SIGNING_KEY; never printed). The build signs each plugin when it finds the key (`--if-key`: without it the pack is built
 unsigned and the build says so). The launcher checks: an x64 PE, the signature good for those exact bytes against its built-in public key
 (backend/plugin_signing.py); refused otherwise, at import and again at every launch (a changed DLL is left out and logged). The env
-`SCE_ALLOW_UNSIGNED_PLUGINS=1` lets a developer install their own unsigned build (with a warning). The game itself does not check
-signatures: it loads what is in the folders it is given (a folder put there by hand is the player's own choice, like any exe).
+`SCE_ALLOW_UNSIGNED_PLUGINS=1` lets a developer install their own unsigned build (with a warning). The game checks the signature again
+before it loads the DLL (online/include/skate3/online/plugin_signature.hpp, ctest `online_net`): a public build (SKATE3_PLAYTEST_BUILD)
+runs an unsigned one only with that env set; a checkout's build runs it and says so in the log.
 The DLL is built with its own static C runtime (no Visual C++ redistributable needed) and `/Brepro`, so the same source gives the same
 bytes and a rebuild does not need a new signature.
 
 ## The game's side (tools/deck_viewer/plugin_host.hpp / .cpp)
 
 - Found once a process: every folder of the given roots (and a root that is itself a pack) whose info.json says `plugin`, in folder
-  order; a second pack with an id already loaded is skipped. `LoadLibraryExW` with `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR |
-  LOAD_LIBRARY_SEARCH_SYSTEM32` (no DLL from the working folder); `s3_plugin_api(S3PLUGIN_ABI_VERSION)` must return a table of that ABI.
+  order; a second pack with an id already loaded is skipped. `LoadLibraryExW` with `LOAD_LIBRARY_SEARCH_SYSTEM32`: a plugin is one DLL
+  that needs only Windows' own (the signature covers no other); `s3_plugin_api(S3PLUGIN_ABI_VERSION)` must return a table of that ABI.
   Log lines: `PLUGIN "<name>" <version> (<id>) from <folder>, N settings`, `PLUGIN pack <folder> not loaded: <why>`, `PLUGIN none installed`,
   and the plugin's own `PLUGIN <id>: ...`.
 - Each one becomes a mod on Game Settings > Mods: `ModManager::add_pack_mod` (modding/include/skate3/modding/mod_manager.hpp), listed

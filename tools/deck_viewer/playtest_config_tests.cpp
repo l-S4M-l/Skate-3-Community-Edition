@@ -2,6 +2,8 @@
 // save_exposure_ev (the Up / Down write-back: only that line changes, comments / other keys / CRLF stay, a missing key is added
 // before the first [section]), and a saved value read back by load as the next launch does.
 #include "playtest_config.hpp"
+#include "skate3/assets/hotkeys.hpp"
+#include "skate3/input/pad_mapping.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -430,6 +432,68 @@ int main() {
             write_bytes(old_file, custom);
             require(!pc::load(old_file).online_speed_percent_legacy && !pc::upgrade_legacy_online_speed(old_file) && read_bytes(old_file) == custom,
                     "3.17 is the player's: untouched");
+        }
+
+        { // ==== hotkeys ==== config.ini `hotkeys` and the keys the game makes of it
+            namespace as = skate3::assets;
+            namespace pad = skate3::input::pad;
+            const auto& keyboard = pad::key_table(pad::Handler::keyboard);
+            const auto code = [&](const std::string& name) { const int at = pad::find_key(keyboard, name); return at < 0 ? 0 : static_cast<int>(keyboard.keys[static_cast<std::size_t>(at)].native); };
+            const auto keys = [&](const std::string& text) { // each action's key, in Hotkey's order, as a game started on that file has them
+                const auto file = dir / "hotkeys.ini";
+                write_bytes(file, "max_fps = 60\nhotkeys = " + text + "\n");
+                std::string out;
+                const auto all = as::parse_hotkeys(*pc::load(file).hotkeys, code);
+                for (std::size_t i = 0; i < as::first_pad_hotkey; ++i) out += (out.empty() ? "" : " ") + all[i].name;
+                return out;
+            };
+            const auto pads = [&](const std::string& text) { // the controller's, the same way
+                std::string out;
+                const auto all = as::parse_hotkeys(text, code);
+                for (std::size_t i = as::first_pad_hotkey; i < all.size(); ++i) out += (out.empty() ? "" : ", ") + all[i].name;
+                return out;
+            };
+            const std::string stock = "F2 F9 F10 T Tab F6 F12 F8 F5 F3 Up Down";
+            const auto start = pc::load(dir / "hotkeys_fresh.ini");
+            require(start.hotkeys && start.hotkeys->empty() && keys("") == stock, "default file: no hotkey changed");
+            for (const auto& k : as::default_hotkeys()) {
+                require(lf(read_bytes(dir / "hotkeys_fresh.ini")).find(k.id) != std::string::npos, "config.ini's comment names " + k.id);
+                if (k.id.starts_with("pad_")) { require(as::pad_buttons_name(k.key) == k.name, "the default buttons " + k.name + " are the ones their name says"); continue; }
+                require(code(k.name) == k.key, "the default key " + k.name + " is the one its name says");
+                require(std::find(as::fixed_keys.begin(), as::fixed_keys.end(), k.key) == as::fixed_keys.end(), "the default key " + k.name + " can be picked");
+            }
+            require(keys("chat:Y record_clip:Num++") == "F2 Num++ F10 Y Tab F6 F12 F8 F5 F3 Up Down", "changed keys");
+            require(keys("record_clip:F10 save_last_run:F9") == "F2 F10 F9 T Tab F6 F12 F8 F5 F3 Up Down", "two actions that swap keys");
+            for (const char* bad : {"chat", "chat:", ":Y", "chat:Nope", "dance:Y", "chat:F4", "chat:Esc", "chat:Shift", "chat:Wheel Up", "chat:1", "chat = Y"})
+                require(keys(bad) == stock, std::string("nothing changes for \"") + bad + '"');
+            require(keys("chat:Nope brighter:R") == "F2 F9 F10 T Tab F6 F12 F8 F5 F3 R Down", "a bad word leaves the others");
+            require(keys("chat:F9") == stock, "a key another action has by default");
+            require(keys("chat:Y brighter:Y") == "F2 F9 F10 T Tab F6 F12 F8 F5 F3 Y Down", "one key picked twice: one action has it");
+            require(keys("chat:F9 record_clip:F10") == stock, "an action put back takes its key back from the next one");
+
+            // ==== controller hotkeys ====
+            const std::string pad_stock = "D-pad Left + RS, LB + D-pad Up, LB + B, LB + X";
+            require(pads("") == pad_stock, "the controller's own buttons");
+            require(pads("chat:Y pad_restart:X+RB pad_free_camera:LT+RT+Down") == "LT + RT + D-pad Down, RB + X, LB + B, LB + X", "changed buttons, in one order");
+            for (const char* bad : {"pad_restart", "pad_restart:", "pad_restart:X", "pad_restart:X+X", "pad_restart:X+", "pad_restart:RB+Start", "pad_restart:T", "pad_restart:LB+Down",
+                                    "pad_restart:LB+RB+A", "chat:RB+X", "pad_restart:LB+X", "pad_restart:LB+RB+X", "pad_restart:Left+RS+A"})
+                require(pads(bad) == pad_stock && keys(bad) == stock, std::string("nothing changes for \"") + bad + '"');
+            require(pads("pad_spawn_on:RB+X pad_restart:LB+X") == "D-pad Left + RS, LB + X, LB + B, RB + X", "buttons another action has left");
+            constexpr int lb = 0x100, up = 0x1, left = 0x4, rs = 0x80, a = 0x1000, b = 0x2000;
+            const auto pressed = [](int buttons, int now, int before) { return as::pad_buttons_pressed(buttons, now, before); };
+            require(pressed(left | rs, left | rs, 0) && pressed(left | rs, left | rs, left) && pressed(left | rs, left | rs, rs), "the second of the two sets it off");
+            require(pressed(left | rs, left | rs | a, a), "other buttons held do not matter");
+            require(!pressed(left | rs, left | rs, left | rs) && !pressed(left | rs, rs, 0), "once a press, and not one alone");
+            require(pressed(lb | up, lb | up, lb) && !pressed(lb | up, lb | up, up), "LB goes first");
+            as::PadCombo combo;
+            require(!combo.update(lb | b, lb, true) && !combo.held, "LB alone");
+            require(combo.update(lb | b, lb | b, true) && combo.held == b, "LB + B: the B is kept, LB is not");
+            require(!combo.update(lb | b, lb | b, true) && combo.held == b, "once a press");
+            require(!combo.update(lb | b, b, false) && combo.held == b, "LB let go first: the B is still the hotkey's");
+            require(!combo.update(lb | b, 0, true) && !combo.held, "B let go");
+            require(!combo.update(lb | b, b, true) && !combo.update(lb | b, lb | b, true) && !combo.held, "LB after B is not the hotkey");
+            combo.update(lb | b, lb, true);
+            require(!combo.update(lb | b, lb | b, false) && !combo.held, "not allowed: B passes");
         }
 
         std::filesystem::remove_all(dir);

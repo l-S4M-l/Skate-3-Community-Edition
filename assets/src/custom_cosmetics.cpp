@@ -2394,12 +2394,15 @@ bool attach_custom_cosmetic_cloth(CasPartGeometry& g, std::uint64_t key, float s
     const auto cell = [&](float v) { return static_cast<std::int64_t>(std::floor(v / kWeld)); };
     const auto key3 = [&](std::int64_t x, std::int64_t y, std::int64_t z) { return (x & 0x1FFFFF) | ((y & 0x1FFFFF) << 21) | ((z & 0x1FFFFF) << 42); };
     std::unordered_map<std::int64_t, std::vector<std::uint32_t>> grid;
+    std::size_t looked = 0; // (tens of thousands of points in one place would take seconds: it hangs still. Real items: under a million)
+    constexpr std::size_t looks_most = 50'000'000;
     for (std::uint32_t i = 0; i < vs.size(); ++i) grid[key3(cell(vs[i].position[0]), cell(vs[i].position[1]), cell(vs[i].position[2]))].push_back(i);
     for (std::uint32_t i = 0; i < vs.size(); ++i) {
         const auto cx = cell(vs[i].position[0]), cy = cell(vs[i].position[1]), cz = cell(vs[i].position[2]);
         for (int dx = -1; dx <= 1; ++dx) for (int dy = -1; dy <= 1; ++dy) for (int dz = -1; dz <= 1; ++dz) {
             const auto it = grid.find(key3(cx + dx, cy + dy, cz + dz));
             if (it == grid.end()) continue;
+            if ((looked += it->second.size()) > looks_most) return false;
             for (const auto j : it->second) {
                 if (j <= i) continue;
                 float d2 = 0;
@@ -2471,6 +2474,7 @@ bool attach_custom_cosmetic_cloth(CasPartGeometry& g, std::uint64_t key, float s
             for (int dx = -1; dx <= 1; ++dx) for (int dy = -1; dy <= 1; ++dy) for (int dz = -1; dz <= 1; ++dz) {
                 const auto it = in_cell.find(key3(cx + dx, cy + dy, cz + dz));
                 if (it == in_cell.end()) continue;
+                if ((looked += it->second.size()) > looks_most) return false;
                 for (const auto q : it->second) {
                     const auto a = piece_of(static_cast<std::int32_t>(p)), b = piece_of(q);
                     if (a >= b) continue; // (each pair of pieces once, from its lower piece)
@@ -2502,6 +2506,7 @@ bool attach_custom_cosmetic_cloth(CasPartGeometry& g, std::uint64_t key, float s
             return true;
         });
         if (at == open.end()) {
+            if (open.size() > 4096) return false; // (one point in thousands of links)
             at = open.insert(at, e->distance.size());
             e->distance.emplace_back();
         }
@@ -2554,12 +2559,15 @@ public:
         const auto id = static_cast<std::uint32_t>(tris_.size());
         tris_.push_back(t);
         std::array<int, 3> lo{}, hi{};
+        double cubes = 1;
         for (int k = 0; k < 3; ++k) {
             const float mn = std::min({t.a[std::size_t(k)], t.b[std::size_t(k)], t.c[std::size_t(k)]});
             const float mx = std::max({t.a[std::size_t(k)], t.b[std::size_t(k)], t.c[std::size_t(k)]});
             lo[std::size_t(k)] = cell_of(mn);
             hi[std::size_t(k)] = cell_of(mx);
+            cubes *= double(hi[std::size_t(k)]) - lo[std::size_t(k)] + 1;
         }
+        if (cubes > 1024) { large_.push_back(id); return; } // (metres wide it would fill millions: looked at every time)
         for (int x = lo[0]; x <= hi[0]; ++x) for (int y = lo[1]; y <= hi[1]; ++y) for (int z = lo[2]; z <= hi[2]; ++z) cells_[key(x, y, z)].push_back(id);
     }
     // the triangles in the cubes within `reach` of p
@@ -2570,12 +2578,14 @@ public:
         for (int x = cx - r; x <= cx + r; ++x) for (int y = cy - r; y <= cy + r; ++y) for (int z = cz - r; z <= cz + r; ++z)
             if (const auto it = cells_.find(key(x, y, z)); it != cells_.end())
                 for (const auto id : it->second) if (!seen_[id]) { seen_[id] = true; f(tris_[id]); }
+        for (const auto id : large_) f(tris_[id]);
     }
 private:
     int cell_of(float v) const { return static_cast<int>(std::floor(v / cell_)); }
     static std::int64_t key(int x, int y, int z) { return (std::int64_t(x) & 0x1FFFFF) | ((std::int64_t(y) & 0x1FFFFF) << 21) | ((std::int64_t(z) & 0x1FFFFF) << 42); }
     float cell_;
     std::vector<Tri> tris_;
+    std::vector<std::uint32_t> large_;
     std::unordered_map<std::int64_t, std::vector<std::uint32_t>> cells_;
     mutable std::vector<bool> seen_;
 };
@@ -2652,8 +2662,7 @@ CasPartGeometry build_custom_cosmetic_skin(const CasPartGeometry& bare, const Ca
     // cloth where the tee hangs loose in front of the armpit: it goes too. Near an edge the 1.5 cm rule stays (a lifted hem shows
     // what is under it). The open edges: the garment's edges with one face once its points are welded (its UV seams are not edges).
     constexpr float kDeep = 0.06f, kEdgeClear = 0.04f;
-    struct Segment { V3s a, b; };
-    std::vector<Segment> open_edges;
+    TriGrid open_edges(kEdgeClear); // (each edge a to b as the triangle a, b, b)
     {
         const auto& gm = garment.model;
         std::map<std::array<std::int64_t, 3>, std::uint32_t> weld;
@@ -2674,18 +2683,20 @@ CasPartGeometry build_custom_cosmetic_skin(const CasPartGeometry& bare, const Ca
         for (const auto& [key, e] : edges)
             if (e.first == 1) {
                 const auto i = gm.indices[e.second], j = gm.indices[e.second - e.second % 3 + (e.second % 3 + 1) % 3];
-                open_edges.push_back({s_pos(gm.vertices[i]), s_pos(gm.vertices[j])});
+                open_edges.add({s_pos(gm.vertices[i]), s_pos(gm.vertices[j]), s_pos(gm.vertices[j])});
             }
     }
     const auto near_open_edge = [&](const V3s& p) {
-        for (const auto& s : open_edges) {
+        bool close = false;
+        open_edges.around(p, kEdgeClear, [&](const Tri& s) {
+            if (close) return;
             const auto ab = s_sub(s.b, s.a);
             const float l2 = s_dot(ab, ab);
             const float u = l2 > 0 ? std::clamp(s_dot(s_sub(p, s.a), ab) / l2, 0.f, 1.f) : 0.f;
             const auto d = s_sub(p, s_add(s.a, s_mul(ab, u)));
-            if (s_dot(d, d) < kEdgeClear * kEdgeClear) return true;
-        }
-        return false;
+            close = s_dot(d, d) < kEdgeClear * kEdgeClear;
+        });
+        return close;
     };
     for (const auto* o : others) // not hair, glasses or eyes: they are partly see-through (or inside the head), never in place of skin
         if (o && o != &bare && o != &garment && o->slot != "Hair" && o->slot != "Glasses" && o->slot != "Organ") add(lying, *o, false);

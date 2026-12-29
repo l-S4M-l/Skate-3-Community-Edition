@@ -294,6 +294,7 @@ std::string base64(ByteSpan bytes) {
     }
     return out;
 }
+} // namespace
 Bytes unbase64(std::string_view text) {
     if (text.size() % 4) throw LookError("embedded look encoding");
     Bytes out;
@@ -317,6 +318,7 @@ Bytes unbase64(std::string_view text) {
     }
     return out;
 }
+namespace {
 
 // Where a v7 recipe's has-customizations byte is: its header and parts walked as read_recipe walks them (`out`: the parts).
 std::size_t recipe_parts_end(ByteSpan recipe, std::vector<Skate2Look::Component>* out = nullptr, std::string* schema = nullptr) {

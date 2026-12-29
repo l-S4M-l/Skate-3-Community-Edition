@@ -7,6 +7,7 @@
 #include "skate3/assets/item_texture.hpp"
 #include <cstring>
 #include <iostream>
+#include <set>
 #include <thread>
 
 using skate3::viewer::host::CasLiveSkater;
@@ -167,6 +168,32 @@ int main(int argc, char** argv) try {
     if (top) for (int i = 0; i < 20; ++i) assets::set_cas_video_painter("cas-painted:filler-" + std::to_string(i), top);
     const auto again = build(moving);
     check(painter(again, "OuterTorso") && painter(again, "SkateBoard"), "they still play after many newer ones");
+    // a face tattoo moved: painted again in place, or on a whole new skater when the part shapes were dropped meanwhile (the second run)
+    const auto tattoo = [&](const char* turn) {
+        const auto b = build(plain + "stamp_png\tTattooFace\t0000000000000001\t" + turn + "\t1\t0\t0\t0\tlocal-png:half.png\t1\n");
+        if (b.repaint) for (const auto& patch : *b.repaint) if (patch.kind == 18 && patch.image) return patch.image->rgba;
+        for (const auto& m : b.maps) if (m.kind == 18) return m.texture.rgba;
+        return std::vector<std::uint8_t>{};
+    };
+    const auto upright = tattoo("0"), turned = tattoo("1");
+    check(!upright.empty() && !turned.empty() && upright != turned, "a face tattoo turned");
+    // ==== look limits ==== a look past what Edit Skater can make is held to the limits, and a skater is still built
+    std::string wild = plain + "scalar\tmorphs.fat\t1000000\nscalar\tmorphs.thin\tnan\ntint\tPants\t1e30,nan,-5\t0,0,2\n";
+    for (int i = 0; i < 300; ++i) {
+        const auto n = std::to_string(i);
+        wild += "select\tPants\td92b14a037b78985\t2c7f3817001719cd\nselect\tMadeUp" + n + "\td92b14a037b78985\t2c7f3817001719cd\nselect\tAccessory_" + n + "\t1\t1\n" + graphic;
+    }
+    const auto look = CasLiveSkater::parse(wild);
+    std::set<std::string> slots;
+    for (const auto& p : look.parts) slots.insert(p.slot);
+    check(look.parts.size() == CasLiveSkater::parts_most && slots.size() == look.parts.size() && slots.contains("Accessory_1") && !slots.contains("Accessory_0") && !slots.contains("MadeUp0"),
+          "a part a slot, the game's own slots, not more than the most");
+    check(look.tattoos.at("SkateBoard").size() + 1 == assets::item_pictures_most, "not more graphics on a part than Edit Skater puts there");
+    const std::array<float, 3> most{8.f, 0.f, 0.f}, blue{0.f, 0.f, 2.f};
+    check(look.morphs.fat == 2.f && look.morphs.thin == -1.f && look.tints.at("Pants")[0] == most && look.tints.at("Pants")[1] == blue, "its shape and colours within bounds");
+    const auto crowded = build(wild);
+    check(crowded.model.vertices.size() == before.model.vertices.size() && charts(crowded) == 2, "and its skater is built");
+    check(CasLiveSkater::surface(before.model) > 1 && CasLiveSkater::surface(before.model) < 5, "a skater's surface in square metres");
     fs::current_path(home);
     fs::remove_all(dir, ec);
     std::cout << (failures ? "FAILED\n" : "ALL PASSED\n");

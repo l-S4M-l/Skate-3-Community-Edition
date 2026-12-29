@@ -65,6 +65,7 @@
 // brake), the camera basis only on a tick that read it (the off-board and bail stick remap), the checksum only where kept
 // (demo_file.cpp encode_rows). Version 1 files (text ticks) are still read.
 #include "skate3/io/long_path.hpp"
+#include "skate3/io/plain_name.hpp"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -86,6 +87,10 @@ namespace skate3::replay::demo {
 inline constexpr int format_version = 2;      // what save() writes
 inline constexpr int text_format_version = 1; // what Writer writes (the ticks as text lines)
 inline constexpr int physics_format_version = 3; // what both write for a run with a "physics_set" line
+// What a file can ask for (it can come from anybody, and a few bytes must not take all the memory there is): well past what the game saves.
+inline constexpr std::size_t most_settings = 1000;               // "set" lines (the game writes about 30)
+inline constexpr std::size_t most_ticks = 2 * 24 * 60 * 60 * 60; // two days
+inline constexpr std::uint64_t most_unpacked = 1ull << 30;       // a packed part (five minutes with twenty people around: 0.6 GB)
 using Basis = std::array<std::array<float, 3>, 3>; // the camera's right, up, at
 
 struct Row {
@@ -356,6 +361,7 @@ inline File read(const std::filesystem::path& path, bool header_only = false) {
     bool in_ticks = false;
     std::optional<std::pair<std::uint64_t, std::uint64_t>> packed_ticks; // v2: the "data" line's raw and packed sizes
     std::vector<std::string> v2_events;
+    std::size_t settings = 0;
     while (!in_ticks && next()) {
         const auto space = line.find(' ');
         const std::string key = line.substr(0, space), value = space == std::string::npos ? std::string() : line.substr(space + 1);
@@ -377,12 +383,16 @@ inline File read(const std::filesystem::path& path, bool header_only = false) {
         else if (key == "thumb") file.header.thumb = from_hex(value);
         else if (key == "owner") file.header.owner = from_hex(value);
         else if (key == "build") file.header.build = value;
-        else if (key == "map") file.header.map = value;
+        else if (key == "map") {
+            if (!skate3::io::single_name(value)) fail(number, "its map is not a map's name");
+            file.header.map = value;
+        }
         else if (key == "physics") file.header.physics = value;
         else if (key == "living_world") file.header.living_world = value == "1";
         else if (key == "spawn") file.header.spawn = value;
         else if (key == "yaw") file.header.yaw = value;
         else if (key == "set") {
+            if (++settings > most_settings) fail(number, "it has too many settings");
             const auto split = value.find(' ');
             file.header.set(value.substr(0, split), split == std::string::npos ? std::string() : value.substr(split + 1));
         }
@@ -398,6 +408,11 @@ inline File read(const std::filesystem::path& path, bool header_only = false) {
     if (!in_ticks) fail(number, "no ticks section");
     if (header_only) return file;
     const auto read_blob = [&](std::uint64_t raw_size, std::uint64_t packed_size) {
+        const auto here = in.tellg();
+        const auto left = static_cast<std::uint64_t>(in.seekg(0, std::ios::end).tellg() - here);
+        in.seekg(here);
+        if (packed_size > left) fail(number, "the file is cut short");
+        if (raw_size > std::min(most_unpacked, (packed_size << 10) + (64u << 20))) fail(number, "a part is larger than any recording"); // (no recording packs to a 1000th)
         std::vector<std::uint8_t> packed(static_cast<std::size_t>(packed_size));
         in.read(reinterpret_cast<char*>(packed.data()), static_cast<std::streamsize>(packed.size()));
         if (static_cast<std::uint64_t>(in.gcount()) != packed_size) fail(number, "the file is cut short");

@@ -69,6 +69,8 @@ def count_challenges(doc: Any) -> ChallengesCheck:
                 why = f"type {entry.get('type')} is not a Party Play game"
             elif not entry.get("world"):
                 why = "no world"
+            elif re.search(r"[\\/:]", str(entry["world"])):
+                why = "its world is not a map's name"
             elif not _spot(entry.get("start")):
                 why = "no start position"
             if why:

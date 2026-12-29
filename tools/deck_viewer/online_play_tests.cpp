@@ -4,6 +4,7 @@
 // goes to the wire and back onto a puppet of the same skin unchanged, directly and through the frame codec (the
 // quantized run a server relays).
 #include "online_play.hpp"
+#include "online_round_pace.hpp"
 
 #include "skate3/anim/animation_banks.hpp"
 #include "skate3/anim/animation_frames.hpp"
@@ -165,6 +166,140 @@ void picture_tests() {
     check(two.size() == 3 && two[0].still && !two[1].still && !two[2].still, "each picture for itself; a PNG is a still anyway");
 }
 
+// ==== steady ==== What goes to and fro many times a second is not shown, and what rides, falls and cameras do is (steady.hpp, keep_steady, flashes).
+void steady_tests() {
+    const auto hidden = [](const auto& at) { // frames of five seconds not shown, at 60 a second
+        Steady steady;
+        int count = 0;
+        for (int frame = 0; frame < 300; ++frame) count += steady(at(frame), frame / 60.) ? 0 : 1;
+        return count;
+    };
+    const auto swing = [](double hz, double steps) { return [=](int frame) { return std::vector<float>{static_cast<float>(steps * std::sin(frame / 60. * hz * 6.283185)), 0.f}; }; };
+    check(hidden(swing(2., 40.)) == 0 && hidden(swing(20., .4)) == 0, "a swing twice a second is shown, and one smaller than a step");
+    check(hidden(swing(5., 4.)) > 200 && hidden(swing(12., 40.)) > 240, "one five or twelve times a second is not");
+    Steady lenient{10};
+    int lenient_hidden = 0;
+    for (int frame = 0; frame < 300; ++frame) lenient_hidden += lenient({static_cast<float>(4. * std::sin(frame / 60. * 4.5 * 6.283185))}, frame / 60.) ? 0 : 1;
+    check(lenient_hidden == 0, "nine turns a second are shown where ten are");
+    check(hidden([](int frame) { return std::vector<float>{(frame / 3 % 2 ? 1.f : -1.f) * (4.f + frame), 0.f}; }) > 240, "nor one that grows");
+    check(hidden([](int frame) { return std::vector<float>{frame * 6.f, 0.f}; }) == 0, "a ride at 90 m/s is shown");
+    check(hidden([](int frame) { return std::vector<float>{frame / 3 * 40.f, 0.f}; }) > 240, "jumps ahead of 10 m, twenty a second, are not");
+    check(hidden([](int frame) { return std::vector<float>{frame / 20 % 2 * 400.f, 0.f}; }) == 0 && hidden([](int frame) { return std::vector<float>{frame / 12 % 2 * 400.f, 0.f}; }) == 0,
+          "three returns to a marker a second are shown, five jumps too");
+    for (const std::size_t way : {0, 1, 2}) { // on a ride of ten seconds, after coming from nowhere: to and fro along it, up and down, and across
+        check(hidden([way](int frame) {
+            std::vector<float> at{100.f + frame * .8f, frame < 5 ? -4e6f : 20.f, 300.f};
+            if (frame >= 60) at[way] += frame / 3 % 2 * 8.f;
+            return at;
+        }) > 200, "nor to and fro on a ride, whichever way (" + std::to_string(way) + ")");
+    }
+    const auto rings = [](int frames) { return [=](int frame) { const double a = 6.283185 * frame / frames; return std::vector<float>{static_cast<float>(frame * .8 + 4. * std::cos(a)), static_cast<float>(4. * std::sin(a))}; }; };
+    check(hidden(rings(30)) == 0 && hidden(rings(10)) > 200 && hidden(rings(5)) > 200 && hidden(rings(3)) > 200, "rings are shown twice a second, not six times and more");
+    Steady steady;
+    int back_at = 0;
+    for (int frame = 0; frame < 400; ++frame) {
+        const bool shown = steady({frame < 120 && frame / 3 % 2 ? 40.f : 0.f}, frame / 60.);
+        if (shown && frame > 120 && !back_at) back_at = frame;
+    }
+    check(back_at > 220 && back_at < 250, "two seconds after it stops it is shown again (frame " + std::to_string(back_at) + ")");
+
+    // a skater and its camera in play: the skater rides, and one thing at a time goes to and fro twenty times a second
+    int held = 0;
+    const auto watch = [&held](const auto& change) { // the frames of the last second of three with the skater, and with its camera
+        op::Remote remote;
+        std::pair<int, int> seen;
+        held = 0;
+        for (int frame = 0; frame < 180; ++frame) {
+            op::RemoteView view;
+            const float along = frame * .2f;
+            view.root = op::rigid({}, along, 0.f, 0.f);
+            view.pose.assign(op::wire_bones, online::Bone{1.f, 1.f, 1.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f});
+            for (std::size_t k = 2; k <= 8; ++k) view.pose[k][9] = .1f; // (spine and neck: the head is 70 cm over the hips)
+            view.camera = op::rigid({}, along - 3.f, 1.5f, 0.f);
+            view.camera_fov = 60.f;
+            change(view, frame / 3 % 2 == 1);
+            op::keep_steady(remote, view, frame / 60.);
+            if (frame >= 120) { seen.first += !view.pose.empty(); seen.second += !view.pose.empty() && view.camera; held += view.held; }
+        }
+        return seen;
+    };
+    using Seen = std::pair<int, int>;
+    check(watch([](op::RemoteView&, bool) {}) == Seen{60, 60} && !held, "a rider and their camera are shown");
+    check(watch([](op::RemoteView& v, bool) { v.pose.clear(); }) == Seen{0, 0} && !held, "one who is gone is not held");
+    check(watch([](op::RemoteView& v, bool odd) { v.pose[1][9] = odd ? 2.f : 0.f; }) == Seen{0, 0} && held == 60, "a skater going up and down is not shown, but held");
+    check(watch([](op::RemoteView& v, bool odd) { v.pose[1][10] = odd ? 1.f : 0.f; }) == Seen{0, 0}, "nor one going from side to side");
+    check(watch([](op::RemoteView& v, bool odd) { v.pose[25][9] = odd ? 2.f : 0.f; }) == Seen{0, 0}, "nor one whose board does");
+    check(watch([](op::RemoteView& v, bool odd) { if (odd) v.pose[2][8] = .5f; }) == Seen{0, 0}, "nor one whose upper body does");
+    check(watch([](op::RemoteView& v, bool odd) { if (odd) { v.pose[1][6] = 1.f; v.pose[1][7] = 0.f; } }) == Seen{0, 0}, "nor one turned over and back");
+    const auto no_board = [](op::RemoteView& v) { v.pose[25][0] = v.pose[25][1] = v.pose[25][2] = 0.f; };
+    check(watch([&](op::RemoteView& v, bool odd) { if (odd) no_board(v); }) == Seen{0, 0}, "nor one whose board blinks");
+    check(watch([&](op::RemoteView& v, bool) { no_board(v); }) == Seen{60, 60}, "one who has none is shown");
+    check(watch([](op::RemoteView& v, bool odd) { if (odd) v.pose.clear(); }) == Seen{0, 0} && watch([](op::RemoteView& v, bool odd) { v.turn_wait = odd; }) == Seen{0, 0}, "nor one who comes and goes");
+    check(watch([](op::RemoteView& v, bool odd) { if (odd) (*v.camera)[13] = 4.f; }) == Seen{60, 0} && held == 60, "a camera going up and down is not used, its skater is shown");
+    check(watch([](op::RemoteView& v, bool odd) { if (odd) *v.camera = op::rigid({0.f, 1.f, 0.f, 0.f}, (*v.camera)[12], 1.5f, 0.f); }) == Seen{60, 0}, "nor one looking to and fro");
+    check(watch([](op::RemoteView& v, bool) { v.pose.resize(1); }) == Seen{0, 0}, "and none of a skater without a skater's bones");
+    op::Remote remote;
+    op::RemoteView view;
+    view.pose.assign(op::wire_bones, online::Bone{1.f, 1.f, 1.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f});
+    view.camera = op::rigid({}, 0.f, 900.f, 0.f);
+    view.camera_fov = 170.f;
+    op::keep_steady(remote, view, 0.);
+    check(view.camera && std::fabs((*view.camera)[13] - 15.f) < 1e-3f && view.camera_fov == 110.f, "a camera stays within 15 m of its skater and a field of view a game has");
+
+    // moving pictures
+    const auto picture = [](std::uint32_t ms, std::size_t count, const auto& colour) { // `count` frames of 16 x 16
+        assets::StreamedCasGraphic out;
+        out.frame_ms = ms;
+        for (std::size_t f = 0; f < count; ++f) {
+            auto t = std::make_shared<assets::SkateTexture>();
+            t->width = t->height = 16;
+            for (std::size_t p = 0; p < 256; ++p)
+                for (const int c : std::array<int, 4>(colour(f, p % 16, p / 16))) t->rgba.push_back(static_cast<std::uint8_t>(c));
+            out.frames.push_back(std::move(t));
+        }
+        return out;
+    };
+    using Rgba = std::array<int, 4>;
+    const auto blink = [](Rgba a, Rgba b) { return [=](std::size_t f, std::size_t, std::size_t) { return f % 2 ? a : b; }; };
+    check(online_items::flashes(picture(50, 2, blink({255, 255, 255, 255}, {0, 0, 0, 255}))) && online_items::flashes(picture(80, 2, blink({255, 0, 0, 255}, {0, 0, 255, 255}))) &&
+          online_items::flashes(picture(80, 2, blink({0, 0, 0, 255}, {0, 0, 0, 0}))), "a picture that blinks in black and white, in colours or away and back flashes");
+    check(!online_items::flashes(picture(400, 2, blink({255, 255, 255, 255}, {0, 0, 0, 255}))) && !online_items::flashes(picture(50, 2, blink({128, 128, 128, 255}, {120, 120, 120, 255}))), "slowly or faintly it does not");
+    check(!online_items::flashes(picture(80, 16, [](std::size_t f, std::size_t x, std::size_t y) { return (x + 16 - f) % 16 < 4 && y > 5 && y < 10 ? Rgba{255, 255, 255, 255} : Rgba{0, 0, 0, 255}; })), "nor something that moves through it");
+    check(online_items::flashes(picture(42, 24, [](std::size_t f, std::size_t x, std::size_t) { const int v = f < 3 ? 0 : (f + x / 8) % 2 ? 210 : 160; return Rgba{v, v, v, 255}; })), "halves that swap after a black start flash");
+    const auto corner = [](std::size_t side, int light) { return [=](std::size_t f, std::size_t x, std::size_t y) { const int v = f % 2 && x < side && y < side ? light : 100; return Rgba{v, v, v, 255}; }; };
+    check(online_items::flashes(picture(42, 2, corner(4, 255))) && !online_items::flashes(picture(42, 2, corner(4, 150))) && !online_items::flashes(picture(42, 2, corner(2, 255))), "a corner does when it is bright and not tiny");
+}
+
+// ==== round pace ==== What a round takes of the other players' facts, and when it hurries (online_round_pace.hpp).
+void round_pace_tests() {
+    constexpr std::uint32_t second = 1u << 20; // the first tick after the first sync point
+    FactsOrder honest;
+    check(honest.next(0, 0, false) && honest.next(0, 1, false) && honest.next(0, 400, false) && honest.next(0, 401, true) && honest.next(0, second, false) && honest.next(1, second, false) &&
+          honest.next(1, second + 1, false) && honest.next(4, 7, false), "facts tick by tick, after a stall, a sync point and in a new run are taken");
+    FactsOrder order;
+    check(order.next(1, 10, false) && !order.next(1, 10, false) && !order.next(1, 9, false) && !order.next(0, 500, false) && order.next(1, 11, false), "a tick sent twice, an earlier one and an ended run's are not");
+    check(order.next(1, 12, true) && !order.next(1, 13, false) && !order.next(1, 13, true) && order.next(1, second, false), "nor one after the last before a sync point");
+    const auto ran = [](double hung, int fps) { // the ticks a game makes in a minute that is told all the time that the others are ahead
+        OwnPace pace;
+        int made = 0;
+        double last = 0.;
+        for (int frame = 1; frame <= 60 * fps; ++frame) {
+            const double now = double(frame) / fps;
+            if (now < hung) continue;
+            for (int step = 0; step < 60 / fps; ++step) {
+                pace.tick(now - std::exchange(last, now));
+                ++made;
+                for (int extra = 0; extra < 3 && pace.hurry(); ++extra) ++made;
+            }
+        }
+        return made;
+    };
+    for (const int fps : {60, 30, 20, 10}) {
+        check(ran(0., fps) <= 4090, "nobody's word makes a minute more than 68 seconds long");
+        check(ran(20., fps) >= 3600 && ran(20., fps) <= 4090, "a game that hung for twenty seconds, before the round or in it, catches up");
+    }
+}
+
 // ==== custom textures ==== a player whose custom things are switched off is not asked for them; switched on again, they are asked for.
 void textures_off_tests() {
     online_items::Exchange exchange;
@@ -178,6 +313,38 @@ void textures_off_tests() {
     off.clear();
     exchange.manifest(7, std::vector(*exchange.worn_by(7)));
     check(exchange.take_requests().size() == 1, "switched on again: asked for now");
+}
+
+// ==== live rename ==== when the second connection, under the new name, takes over from the player's old self (user 7).
+void rename_tests() {
+    using Next = op::Rename::Next;
+    using Kind = online::ServerMessage::Kind;
+    const auto signed_in = [] { online::ClientEvent e; e.kind = online::ClientEvent::Kind::SignedIn; e.user_id = 8; return e; };
+    const auto said = [](Kind kind, std::uint64_t who, std::uint8_t code = 0) {
+        online::ClientEvent e;
+        e.message.kind = kind;
+        e.message.code = code;
+        e.message.user_id = e.message.host = who;
+        return e;
+    };
+    const auto closed = [](online::Disconnect::Kind kind, std::uint8_t code) {
+        online::ClientEvent e;
+        e.kind = online::ClientEvent::Kind::Disconnected;
+        e.disconnect = {kind, code, {}};
+        return e;
+    };
+    op::Rename free{"New", 0};
+    check(free.hear(signed_in(), 7) == Next::done && free.user_id == 8, "in no game: once signed in");
+    op::Rename member{"New", 3};
+    check(member.hear(signed_in(), 7) == Next::join && member.hear(said(Kind::PlayNowResult, 0, online::play_now::JOINED), 7) == Next::wait && member.hear(said(Kind::GameJoined, 5), 7) == Next::done &&
+          !member.handing && member.heard.size() == 3, "in another player's game: once in it, with all it was told");
+    op::Rename host{"New", 3};
+    host.hear(signed_in(), 7);
+    check(host.hear(said(Kind::GameJoined, 7), 7) == Next::ask_host && host.handing && host.hear(said(Kind::HostChanged, 5), 7) == Next::wait && host.hear(said(Kind::HostChanged, 8), 7) == Next::done,
+          "in the player's own game: once it hosts that");
+    check(op::Rename{"New", 3}.hear(said(Kind::PlayNowResult, 0, online::play_now::FULL), 7) == Next::failed && op::Rename{"New"}.hear(closed(online::Disconnect::Kind::Unreachable, 0), 7) == Next::failed,
+          "a full game or no answer: the old name stays");
+    check(op::Rename{"New"}.hear(closed(online::Disconnect::Kind::Closed, online::leave::KICKED_FOR_NICKNAME), 7) == Next::refused, "and so it does when the server refuses the new one");
 }
 
 // ==== AFK ==== ten minutes without input, a warning before; the next input ends it, but never one set by hand.
@@ -195,6 +362,12 @@ void afk_tests() {
     check(afk.step(5003.0, true) == Event::none && afk.on() && afk.step(9000.0, false) == Event::none && afk.on(), "one set by hand stays, whatever the player does");
     afk.by_hand = false;
     check(afk.step(9001.0, true) == Event::none && !afk.on(), "until it is turned off");
+    op::Remote other;
+    int taken = 0;
+    for (int frame = 0; frame < 600; ++frame) // AFK, back, AFK ... in every frame for ten seconds
+        if (const std::uint32_t flags = frame % 2 ? 0u : op::Afk::FLAG; other.takes(flags, frame / 60.0)) other.afk = flags != 0, ++taken;
+    check(taken == 5, "a player's changes are told five times in ten seconds at most: " + std::to_string(taken));
+    check(!other.takes(other.afk ? op::Afk::FLAG : 0u, 20.0) && other.takes((other.afk ? op::Afk::FLAG : 0u) | online_teams::pick_flags(1), 20.0), "one that stays is not told, the next one is");
 }
 
 } // namespace
@@ -208,8 +381,11 @@ int main(int argc, char** argv) {
         playout_tests();
         item_cache();
         picture_tests();
+        steady_tests();
+        round_pace_tests();
         textures_off_tests();
         afk_tests();
+        rename_tests();
         auto bank = std::make_shared<anim::abin::Bank>(anim::abin::Bank::load(argv[1]));
         bank->validate_positional_parts();
         const auto pres = anim::AnimationFrames::from_banks(anim::AnimationBanks{{bank}, {"SkaterPresentationDB"}});
@@ -278,6 +454,16 @@ int main(int argc, char** argv) {
         const float direct_error = worst_difference(direct.palette, palette, &where);
         check(direct_error < 2e-3f, "the palette survives the wire (worst " + std::to_string(direct_error) + " at " + rig.names[where] + ")");
         check(std::fabs(direct.board[12] - board[12]) < 1e-3f && std::fabs(direct.board[13] - board[13]) < 1e-3f, "the board comes back where it was");
+        { // a bone sent far from its place is held half a metre from it; the hips and the board go where they are sent
+            std::vector<online::Bone> stretched = wire;
+            stretched[8][9] += 2000.f;
+            stretched[25][9] += 3.f;
+            const op::PuppetPose held = op::to_puppet(rig, skin, root, stretched);
+            const auto head = static_cast<std::size_t>(rig.find("HEAD"));
+            const op::Mat4 now = op::mul(held.palette[head], bind_world[head]);
+            const float off = std::hypot(now[12] - world[head][12], now[13] - world[head][13], now[14] - world[head][14]);
+            check(off > .4f && off < .6f && std::fabs(held.board[13] - board[13] - 3.f) < 1e-3f, "a stretched neck is held to half a metre (" + std::to_string(off) + " m)");
+        }
 
         check(worst_difference({direct.trucks[0], direct.trucks[1]}, {trucks[0], trucks[1]}, &where) < 2e-3f, "the trucks' lean survives the wire");
         { // the player's own skin has no truck joints: the lean goes out all the same, and level trucks go out at their bind

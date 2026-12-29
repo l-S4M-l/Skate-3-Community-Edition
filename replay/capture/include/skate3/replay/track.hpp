@@ -286,10 +286,16 @@ inline std::vector<Sample> decode_track(std::span<const std::uint8_t> bytes) {
     for (auto& c : magic) c = r.get<char>();
     if (std::string_view(magic, 6) != "S3TRK4") throw std::runtime_error("not a track this build reads");
     const auto count = r.get<std::uint32_t>();
+    if (count > (1u << 19)) throw std::runtime_error("the track is longer than any recording"); // (two hours; the game keeps five minutes)
     std::vector<Sample> out;
     out.reserve(count);
     Memory memory;
-    for (std::uint32_t f = 0; f < count; ++f) out.push_back(decode_frame(r, memory));
+    std::size_t looks = 0; // looks kept from the frame before cost the track nothing, and memory all the same
+    for (std::uint32_t f = 0; f < count; ++f) {
+        out.push_back(decode_frame(r, memory));
+        looks += out.back().actors.looks.size();
+        if (looks > (1u << 24)) throw std::runtime_error("the track has more people than any recording");
+    }
     if (r.at != bytes.size()) throw std::runtime_error("the track has bytes left over");
     return out;
 }
