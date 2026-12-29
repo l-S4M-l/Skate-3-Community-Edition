@@ -23,7 +23,8 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 
 ENTRIES, NEWEST FIRST
 SKATE 1 AND SKATE 2 PHYSICS: START HERE TO WORK ON IT (2026-12-29, branch `skate1-2-physics`; user: "push this branch to github please, wispp wants to work on it")
-- State: on GitHub since 2026-12-29, not merged into CE main. CE main 849e2623 is joined. Playable: Skate 3, Skate 2 and Skate 1 physics, each older one with its own riding, tricks, falls, scoring and camera,
+- State: on GitHub since 2026-12-29 and kept up to date there (user: "keep that live branch updated btw so wispp is working with live shi on his claude too and moniter it for anything he does"), not merged into
+  CE main. CE main 671472dc is joined. Playable: Skate 3, Skate 2 and Skate 1 physics, each older one with its own riding, tricks, falls, scoring and camera,
   Skate 2 also with its own off board. What was done when, and each check, is in the entries below this one; this one is only what you need to start.
 - Set up as any clone (README "Developer setup from a fresh clone", `docs/TEAM_SETUP.md`). An older set needs your own copy of that game: the launcher's settings, or `SKATE1_DATA` = the disc image and
   `SKATE2_DATA` = the disc image or the folder with `data/`. Its graphs, clips and numbers are read from there when you play; nothing of them is in the repo, and that must stay so (it is public).
@@ -40,16 +41,23 @@ SKATE 1 AND SKATE 2 PHYSICS: START HERE TO WORK ON IT (2026-12-29, branch `skate
   `--offboard-trace`, `--wipeout-trace`, `--foot-ik-trace`; `SKATE3_TRACE_CLIP=_` prints every clip he plays.
 - Rules that hold: Skate 3 is the default and stays to the bit. A rule comes from the game's data or code, never from feel or video; what is not proven is called open. The demo header line `set physics_set` and the names in
   it never change (old demos). Party Play always rides Skate 3's. The Claude session on this branch fetches before each push and never forces; please do the same, or work on a branch of your own from it.
-- New on 2026-12-29, all read from the games' code (rows 52 to 57 of `research/SKATE2_PHYSICS.md`, rows 66 and 128 of `research/SKATE1_PHYSICS.md`): on Skate 2 he falls with his riding weights, and after a respawn less
-  than a metre away he stays light until the end of that ride; Skate 2's riding clips keep the root on the ground, Skate 3's 0.089 m above it, so they are lifted in the clip (`FrameSource::root_on_board`); on foot the
-  drives hold twice as hard; the height he lands for is worked out once; on both older sets he is placed once a tick on his own arc in the air (CE's Skate 3 does it twice: a follow-up there), and a board or a body that
-  the engine step threw apart is put back. Checked on 1460ca14: 0 warnings, ctest 319 of 319. NOT ridden yet: the stock gate, demos, falls and marker rides were last run on 47f70559 (all passed, next entry).
+  It watches GitHub and joins what others push here, usually within minutes: small commits help, and a line in the message on what was checked and what was not.
+- New on 2026-12-29, all read from the games' code (rows 52 to 58 of `research/SKATE2_PHYSICS.md`, rows 66, 128 and 129 of `research/SKATE1_PHYSICS.md`): on Skate 2 he falls with his riding weights, and after a
+  respawn less than a metre away he stays light until the end of that ride; Skate 2's riding clips keep the root on the ground, Skate 3's 0.089 m above it, so they are lifted in the clip
+  (`FrameSource::root_on_board`); on foot the drives hold twice as hard; the height he lands for is worked out once; on both older sets he is placed once a tick on his own arc in the air (CE's Skate 3 does it
+  twice: a follow-up there), and a board or a body that the engine step threw apart is put back.
+- New the same afternoon: getting off the board on Skate 2 no longer sets him 24 mm to the side (the clip's movement goes back to nothing in every state, and the push of his capsule always counts on foot): his first
+  steps are the port's to 0.5 mm. On both older sets he leans by this tick's ground, not the last one's (`update_dynamic_normal` in `graph_skater.cpp`): rolled up a quarter pipe he comes 1.30 to 1.34 m high, port
+  1.29 to 1.33, before 1.33 to 1.35. CE's Skate 3 is a tick late there too: a follow-up, not touched (`SKATE2_PHYSICS.md`, section 4, 7 and 8).
+- Checked with all of it on CE main 671472dc: full build 0 warnings, ctest 319 of 320 (the one left out, `world_query_candidate`, is stopped by a virus scanner on the PC here). NOT ridden on it yet: the stock gate,
+  demos, falls and marker rides were last run on 47f70559 (all passed, next entry). They follow as soon as the PC is free.
 - Open, worst first; the pages' own "Open" and "Only close" parts have the rest:
-  - The coffin launch out of a jump on foot (user's clip, entry below) goes through the Rust port's states tick for tick, but how hard he is thrown differs: 7 to 57 m/s here and over 400
-    in three of sixteen rides, where Skate 2's own check then puts him back; 5 to 69 m/s in the port. Known so far: he is set down 2 cm to the side when he gets off (the clip's movement piles up while he rides,
-    `next_trajectory`; Skate 2 clears it after every tick, 82992E48 to 829946B8), and the thrown board rolls another way. The session here is on it.
+  - The coffin launch out of a jump on foot (user's clip, entry below) goes through the Rust port's states tick for tick, and from getting off until he flies back to the board his body stays within 2 mm of the port's
+    when both start at the same place. What differs is the landing. Goofy he is thrown at 17 to 86 m/s here and 44 to 68 in the port, regular at 5 to 9 in both. Known: in the last tick before the fall ours puts
+    feet and hands back on the board after the engine's step (`foot_ik.hpp` `post_physics_update`, state 201, board on the ground) and the next step throws the front toe 0.8 to 35 m; in the port it moves 0.1 m.
+    The session here is reading that step in the game (8298DF00, feet 829A4770, hands 829A4C68).
   - Light objects (a box of 15 kg, a bin of 25 kg) tip over while he pushes them and he falls over them in 3 of 4 rides: Skate 2's rules on Skate 3's objects.
-  - Rolling up a quarter pipe he gets 2 to 6 cm higher than in the port, cause unknown. The first tick of a walk puts his body over the first foot at once, 0.15 to 0.9 m; whether Skate 2 looks like that is not known.
+  - The first tick of a walk puts his body over the first foot at once, 0.15 to 0.9 m. The port does the same (0.16 to 0.21 m there, 0.17 to 0.22 here, same presses); the real game was not watched for it.
   - Skate 1: a pop out of a revert ends in a fall at two of three timings, never compared with the real game. How he settles after a landing is only close.
   - Never tried: an online challenge between two sets, a marker trip in the middle of a jump on foot, a map trip on foot.
   - Left out: Hall of Meat rules, the older games' HUD looks and D-pad gestures, slow motion, pedestrians, skitching, rumble.

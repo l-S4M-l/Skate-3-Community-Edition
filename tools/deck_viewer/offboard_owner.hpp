@@ -1042,7 +1042,7 @@ inline skate2_offboard::Tick skate2_tick(const Owner& o, const Context& c) {
     t.trajectory = o.next_trajectory;
     t.effective = p.effective_192;
     t.velocity = p.velocity_608;
-    if (c.wipeout && c.wipeout->feedback.flags.has_impulse) t.push = c.wipeout->collision_pose_error;
+    if (c.wipeout) t.push = c.wipeout->collision_pose_error; // whatever he did the tick before (82990280, 82990288, 829959A8)
     t.middle = p.animation_com_10960;
     t.body = p.position_592;
     t.up = p.effective_192[1][1];

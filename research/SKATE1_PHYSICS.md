@@ -92,6 +92,7 @@ used ("row N" = row N of `SKATE2_PHYSICS.md`). What is Skate 1's alone is in new
 | 83 | **A foot or hand is put where the board has it, also when the leg or arm does not get there**, before and after the physics. 8267C328 and 82671128; 82670984, 82670CA4, 82670D9C (the solver's answer is not looked at) | It is asked for at most 0.8 and 1.0 m from hip and shoulder and moved by what is missing; after the physics it stays where it is. 82BF0198, 82BF0FA8, 82BF0A08, 82BF0BA8, 82BF0D38 | Feet stay on the deck when the legs are stretched | no |
 | 92 | The bones of a leg or arm take the shortest turn from their old line to the new one; a turn of 0.001 or less moves the bone not at all. 82671838 | They turn about the knee's own axis, 82BF1F20, and are made square again | The knee points a little elsewhere when a foot moves sideways | no |
 | 93 | A foot lifted out of the deck takes the leg the whole way with it, also sideways, 82670D94; and a foot with its own place on the ground gets no correction after the physics, 826704F8 | Only along the board's up, 82BF0B98; a pass of its own, 82BEDC10 | Small | no |
+| 129 | **The up he leans to is this tick's**: the board works it out right after the engine's step (826580D0: 82658328, called at 82658224) and hands it on in the same tick (826589F0, called at 826308CC: 826590B0, 826590B4) | The same order (82C0234C, 82C032F0). Community Edition's Skate 3 is one tick late there (`SKATE2_PHYSICS.md`, section 4) | Where the ground bends he starts to lean a tick sooner | row 58 |
 
 ### Leaving the ground and the air
 
@@ -365,6 +366,7 @@ or carries a value that is Skate 3's unless a `load` sets it. `own()` = the play
 | 5 | `main.cpp` `own_feet`, `ground_riding.hpp` `GroundForceFrame::own`, `slide_revert.hpp` | `skate1::foot_forces`; the body's part only when riding (8268C628; not 8268D6A0, 826883E4) |
 | 6 | `graph_skater.cpp` `Impl::pump` | `skate1::Pumping`; the board's target is placed first, as in Skate 2 |
 | 7, 67 | `ground_riding.hpp` `halve_on_one_pair`, `body_torque` | |
+| 129 | `graph_skater.cpp` `update_dynamic_normal` | `!= skate3` |
 | 102, 103 | `skeleton_feedback.hpp` `BoardGround::skate1`, set by `RidingOutputs::load` and `wipeout_owner::Owner` | Test: `wallride_tests` `board_ground_skate1` |
 | 8 | `wallride.hpp` | `!= skate3`; no test of how he stands |
 | 9, 10, 62 | `ground_riding.hpp` `Settings::load` | `!= skate3` |

@@ -139,8 +139,8 @@ Measured 2026-12-25:
 | Drop of 3.2 m | **the fall matches** ("When a fall is planned", below), and so does the time in the air of 20 of 21 jumps, to the tick. A run that begins in the air ends 2 ticks earlier than in the port, 44 against 46, from 3, 6 and 9 m alike: that is how such a run starts, not how he falls | the rule matches: 44 ticks |
 | Landings across the way he rides | **matches**: six landings, 11 to 73 degrees across, at most 0.2 degrees off | **matches**: up to 71 degrees across, no fall; the formula has none below 9 m/s |
 | Kerb grind | **matches**: 50-50 for 2.05 s in both, 3.15 against 3.13 m/s lost a second; starts at 6.78 against 6.73 m/s. **Which jump locks matches** too, by the distance to the kerb where he takes off: up to 0.85 m, not from 0.97 m on, against 0.91 and 1.05 m ("Which jump finds the kerb", below) | not known: 50-50 at 0.8 and 1.1 m, 5-0 at 1.4 m, 1.33 s, 2.7 m/s lost a second |
-| Quarter pipe, rolled | **only close**: 1.33 to 1.35 m high against 1.29 to 1.32 m, gains 2.50 to 2.57 against 2.29 to 2.47 m/s; lean and board now right (below) | not known: 0.72 m, gains 1.71 m/s |
-| Quarter pipe, pumped | **only close**: 1.63 to 1.72 m high against 1.63 to 1.68 m, gains 2.89 to 3.19 against 2.89 to 3.43 m/s: three of four rides lie in the port's range | not known: 1.01 m, gains 2.52 m/s |
+| Quarter pipe, rolled | **matches** within the port's own scatter, since 2026-12-29: 1.30 to 1.34 m high against 1.29 to 1.33 m, gains 2.39 to 2.54 against 2.29 to 2.52 m/s; on average 1 cm higher (below) | not known: 0.72 m, gains 1.71 m/s |
+| Quarter pipe, pumped | **matches** within the port's own scatter: 1.63 to 1.70 m high against 1.63 to 1.68 m, gains 3.06 to 3.39 against 2.89 to 3.43 m/s; three of four rides lie in the port's range | not known: 1.01 m, gains 2.52 m/s |
 | Ollie into the curve | not settled: rides on to 0.90 to 1.53 m against 1.15 to 1.40 m; both scatter (below) | not measured |
 | Pop out of a revert (the glitch, `SKATE2_PHYSICS.md` row 44b) | **matches**, since 2026-12-26: 2.75, 1.88 and 0.51 m at three timings against 2.66, 1.85 and 0.51 m, the time in the air to one tick; a player's own clip, its sticks read off the video: 3.23 m and 82 ticks against 3.17 m and 81 | not known: the rule is Skate 1's own; he falls at two of the timings and pops 0.45 m at the third |
 | Ollie onto a 26 degree bank | the impact is close: 1.88 against 1.84 m/s lost where both touch down at the same spot (one ride each). How far he rides on is not settled, 0.78 to 0.90 against 0.38 to 0.91 m: the flights scatter (below) | not measured |
@@ -336,9 +336,23 @@ apart, and where he reached the wall some ticks sooner (he rolls off a small ste
 | gain, pumped | 3.11 to 3.36 m/s | 2.89 to 3.19 m/s | 2.89 to 3.43 m/s |
 
 So row 49 puts the skater and the board right, but the height hardly moves: rolled he still comes 2 to 6 cm higher than in the port, pumped the two ranges overlap. The
-"1.53 m against 1.43 m" of earlier notes came from another release of the crouch and one ride each. What is left of the rolled height is OPEN.
+"1.53 m against 1.43 m" of earlier notes came from another release of the crouch and one ride each. What is left of the rolled height was one tick in the lean, found on 2026-12-29:
 
-**The landing fix (`3bc35de4`) does not take it away** (2026-12-27, exe `eb587a78`): all eight rides from the four starts are the same bit for bit as in "Now". It cannot reach the height: the fix works in
+**The lean one tick late** (row 58 of `SKATE2_PHYSICS.md`). The up he leans to was the board's of the tick before. In order, metres high / m/s gained, by start:
+
+| Start | Rolled, set | Rolled, port | Pumped, set | Pumped, port |
+| --- | --- | --- | --- | --- |
+| -1 cm | 1.336 / 2.507 | 1.298 / 2.384 | 1.703 / 3.055 | 1.681 / 3.087 |
+| 0 cm | 1.328 / 2.541 | 1.297 / 2.348 | 1.671 / 3.348 | 1.645 / 2.956 |
+| +1 cm | 1.309 / 2.416 | 1.314 / 2.453 | 1.664 / 3.385 | 1.661 / 2.992 |
+| +2 cm | 1.315 / 2.513 | 1.288 / 2.287 | 1.630 / 3.263 | 1.629 / 2.890 |
+| +3 cm | 1.317 / 2.497 | 1.306 / 2.448 | | |
+| +4 cm | 1.307 / 2.390 | 1.316, 1.327 / 2.454, 2.524 | | |
+| +5 cm | 1.296 / 2.412 | 1.307 / 2.465 | | |
+
+The port is not the same to the bit from one ride to the next (+4 cm twice), and the start decides more than the program: the same start is not the same place at the wall. What is left on average, 1 cm, is less than that.
+
+**The landing fix (`3bc35de4`) had not taken it away** (2026-12-27, exe `eb587a78`, before row 58): all eight rides from the four starts are the same bit for bit as in "Now". It cannot reach the height: the fix works in
 planned flights (state 201), and up to the highest point he is on his wheels in every ride, in the port too. By start, metres high / m/s gained:
 
 | Start | Rolled, set | Rolled, port | Pumped, set | Pumped, port |

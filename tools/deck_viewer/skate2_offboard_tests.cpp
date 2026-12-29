@@ -417,6 +417,22 @@ void starting_afresh() {
     check(owner.landing.manager.skate2 && owner.skate2.get() == walker && walker->settings.fastest == 11.f, "a fresh start keeps the set's own rules");
     check(walker->state == 0 && walker->left == 0 && !walker->walk.on && !walker->fast, "and nothing of the last walk");
 }
+// 82990280, 829959A8: how far the step threw his capsule off counts while he stands, also in his first tick on foot, when no impulse is told yet.
+void pushed_on_his_first_tick() {
+    namespace obo = viewer::offboard_owner;
+    namespace wpo = viewer::wipeout_owner;
+    const obo::Owner owner(offboard::settings::Settings{}, offboard::ground_lifecycle::CollisionSettings{}, offboard::ground_geometry::State{}, offboard::board_manager::Owner{},
+                           offboard::board_manager::runtime::LiveState{});
+    wpo::Owner body{wpo::StockSettings{}};
+    body.collision_pose_error = {0.f, 0.1573f, 0.f, 0.f};
+    SkeletonRootFrames roots;
+    foot_ik::FootIk feet;
+    obo::Context c;
+    c.wipeout = &body;
+    c.roots = &roots;
+    c.foot_ik = &feet;
+    check(!body.feedback.flags.has_impulse && obo::skate2_tick(owner, c).push[1] == 0.1573f, "the push counts without an impulse");
+}
 // 82B69E04..69EC4: what he moves must not be driven by his legs, only the capsule round his middle and his hands' force meet it.
 void legs_off_the_object() {
     const auto policy = viewer::offboard_owner::skate2_policy(3);
@@ -641,6 +657,7 @@ int main() {
     taking_hold();
     keeping_hold();
     starting_afresh();
+    pushed_on_his_first_tick();
     legs_off_the_object();
     moving_an_object();
     standing();

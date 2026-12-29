@@ -1451,6 +1451,16 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
         // Board-only mode: the animation COM placed on the deck by the same carrier (HOST).
         if (!physical_com) com = ref::add(deck_position, com_to_deck);
     }
+    // REF BoardDynamicNormal 82C02388 after physics (Ground64 for the next reckoning).
+    const auto update_dynamic_normal = [&] {
+        I.dynamic_normal.update(wheel_count, {part_contact[0], part_contact[1], part_contact[2]},
+                                {accelerations[0], accelerations[1], accelerations[2]}, gravity, I.previous_ground_speed,
+                                I.dynamic_normal_settings);
+    };
+    // ==== skate 1 / 2 physics ==== The games work it out right after the physics step and hand it on in the same tick (S1 82658224, 826590B0;
+    // S2 8297A23C, 8238BB5C), so the reckoning below reads this tick's. TU3 too (82C0234C, 82C032F0): stock here is a tick late and stays so.
+    const bool dynamic_normal_first = I.collections->physics_set() != PhysicsSet::skate3;
+    if (dynamic_normal_first) update_dynamic_normal();
     // REF BoardMotionOutput speeds (82C02A80).
     const float speed_160 = length(deck_velocity);
     const float forward_speed = dot3(deck_velocity, effective_z);
@@ -1608,10 +1618,7 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     const V4 update_up = update_held ? ground_before->first.up : reckoning.up;
     const auto update_ground = update_held ? ground_before->second.ground : I.frames.ground;
     const V4 up = reckoning.up; // Reckoning1152 -> PhysOutSystemReckoning96
-    // REF BoardDynamicNormal 82C02388 after physics (Ground64 for the next reckoning).
-    I.dynamic_normal.update(wheel_count, {part_contact[0], part_contact[1], part_contact[2]},
-                            {accelerations[0], accelerations[1], accelerations[2]}, gravity, I.previous_ground_speed,
-                            I.dynamic_normal_settings);
+    if (!dynamic_normal_first) update_dynamic_normal();
     // REF ground speed: velocity rejected against the Reckoning ground normal.
     const float normal_speed = dot3(deck_velocity, reckoning.ground_normal);
     const float ground_speed = length(sub(deck_velocity, scale(reckoning.ground_normal, normal_speed)));

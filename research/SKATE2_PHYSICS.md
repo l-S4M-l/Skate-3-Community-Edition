@@ -133,6 +133,7 @@ Both functions read for every row, and a second reader who did not know my reaso
 | 55 | **On foot**, with only part of the body on the drives, the bones pull **twice as hard** (8299F928, 8299F93C) | Once as hard (82BEB6F8) | He keeps his pose better when something pushes him while he walks | `partial_strength` in `skater_drives.hpp` |
 | 56 | **He falls with his riding weights.** A fall changes the weights in each part's own record alone (8299AF70), and so does getting up (8299B4B0). The solver, a push and the contacts read the body's copy, and that is only written where a part is set down (82978DF0: 829791E8, 829794D4); the step keeps it (8293DE40: 8293E0A4) and only turns the new inertia into place. So he falls with 192 kg, hips 100 kg, not 33 and 3 | The fall writes the copy too (82BE6D60: 82BE6FA4 to 82BE6FB8), and so does getting up (82BE7280: 82BE7438 to 82BE744C) | A fall in Skate 2 is heavier: he is thrown less by a knock, and pushes things and his board harder | `apply_ragdoll_properties`, `restore_normal`, `read_skeleton` and `write_skeleton` in `wipeout_owner.hpp`. Measured in Wispp's port too (its own copy of the weights printed each tick): 192.1 kg riding and in the fall, 180.8 and 169.4 once the leg solve sets single parts down |
 | 57 | **After a fall he may stay light.** The respawn sets his parts down while the records still hold the fall's weights (82BBF318), then only the records go back (82BBF3AC). The next tick sets him down again, with his riding weights, only if his hips moved more than 1 m (829920A0) | Always his riding weights | Put back within a metre of where the board lay, he skates on with 56 kg instead of 192 until he is set down again: a knock moves him more | `stays_light` in `main.cpp`. Measured in the port: 24 m away the riding weights at once, 0.66 m away the light ones to the end of the ride |
+| 58 | **The up he leans to is this tick's.** The board works it out from its wheels and its own acceleration right after the engine's step (8297A268, called at 8297A23C), its output step hands it on in the same tick (8238B290: 8238BB5C, 8238BB60), and the lean of the next update of the state reads it (82BA46D8) | The same order (82C02388, called at 82C0234C; 82C02A80: 82C032F0, 82C032F4). Community Edition's Skate 3 works it out after the lean has read it, one tick late; section 4 | Where the ground bends he starts to lean a tick sooner. Rolled up a quarter pipe he comes 1.30 to 1.34 m high (port 1.29 to 1.33, before 1.33 to 1.35) | `update_dynamic_normal` in `graph_skater.cpp` |
 
 ### What Skate 2 does not have
 
@@ -372,6 +373,12 @@ Places where Community Edition's Skate 3 is not what TU3's code does. Stock has 
    alone. Skate 2's set has the boxes now (`in_reach` in `DeckLab::tick`). Only in a fall: in the test a part held over
    the deck touches it from 9 cm further away without them (26 against 17 cm from its middle). How much a fall changes is not measured.
 
+7. **The up he leans to** (row 58) is worked out after the lean has read it, so Community Edition's Skate 3 leans by the tick before. TU3 hands it on in the same tick (82C0234C, 82C032F0).
+   On both older sets it is right. What it changes in a stock ride is not measured; the recordings of the real Skate 3 that hold the game's own objects could show it.
+
+8. **The clip's own movement** (`Skeleton`+12176) goes back to nothing at the end of the skeleton's update in nearly every state (82BDDA10 to 82BDFA88); here only while he rolls, slides and
+   reverts (`next_trajectory`). What the other states leave comes all at once with his first tick on foot. On the Skate 2 set it is right ("The first steps off the board").
+
 ## 5. Measured in the game (2026-12-24, build of 618a7656)
 
 24 short pad runs of `tools/physics_refs/measure.py` (branch `s12-refs`) on San Vanelona's road, kerb and quarter pipe, with `--physics-set skate2`.
@@ -404,8 +411,8 @@ kept traces with one version of the tool (the saved Skate 3 and port tables are 
 | Push held: first push; time to 95 % | 4.71 m/s; 1.63 s; first push 3.67 on 206721c9 | 3.67 m/s; 2.58 s | Row 48. The Skate 3 set: 4.90 m/s, 1.63 s |
 | Carve, half stick: turn | 24.4 deg/s | 27.9 | The skater's gear, not the physics: truck tightness 0.7 here (the skater's own), 0.3 in the port. `SteeringScalar_TightTrucks` 0.7 makes that 0.79 against 0.91 = 1.152 times; 24.4 becomes 28.2 |
 | Carve, full stick: radius | 3.98 m | 3.74 m | Mostly the same: the deck leans 16.1 deg here, 18.1 in the port |
-| Quarter pipe, pumped: height | 1.58 m; 1.53 on 206721c9 | 1.43 m | Row 49, found after both runs: not the pump, the skater leans in late. Not measured again yet |
-| Quarter pipe, rolled: height | 1.35 m; 1.34 on 206721c9 | 1.31 m | Row 49, as above |
+| Quarter pipe, pumped: height | 1.63 to 1.70 m from four starts (one ride before rows 49 and 58: 1.58, 1.53) | 1.63 to 1.68 m from the same four | Was: he leaned in late, rows 49 and 58. Now within what the port's own rides differ by; tables in `PHYSICS_THREE_GAMES_MEASURED.md` |
+| Quarter pipe, rolled: height | 1.30 to 1.34 m from seven starts (before: 1.35, 1.34) | 1.29 to 1.33 m from the same seven | As above; on average 1 cm higher |
 | Drop from 3.2 m: ticks, fastest fall | 44, 10.33 m/s | 46, 10.54 | INFERRED: the two programs start the fall differently; the Skate 3 set gives the same numbers as the Skate 2 set |
 | Fastest upward speed in a quick ollie, kickflip, shuvit | 2.12, 3.84, 4.44 m/s | 2.04, 3.94, 4.53 | OPEN. One tick's peak; the rise itself matches |
 | Kerb grind: speed at the start | 6.84 m/s; 6.78 on 206721c9 | 6.73 m/s | 0.03 of the 0.05 left is there after the three pushes (7.35 against 7.32); the rest is OPEN |
@@ -448,7 +455,7 @@ The same rule works in every later push. PROVEN by switching it (s12-refs, 2026-
 7.352; the ordinary push gives 2.178, 3.118, 4.068, ours 2.182, 3.118, 4.071. Only a goofy skater's first push with X still differs, 2.045 here against 2.094 to 2.119; the saved runs point to
 the same rule, INFERRED. "Which foot pushes" in `PHYSICS_THREE_GAMES_MEASURED.md` has the table.
 
-### The quarter pipe: the skater leans in late (row 49)
+### The quarter pipe: the skater leaned in late (rows 49 and 58)
 
 He never leaves the ground: he turns round at 1.4 to 1.5 m on a wall of 3.2 m, so the lip, the pop, the leg spring and the body in the air play no part. The rolled ride
 has the same fault, so it is not the pump either. The first value that differs is the skater's up (pumped, degrees from upright, by ticks after the foot):
@@ -465,6 +472,10 @@ from the port's kept ride and our body height. From tick 28 to 44 the last row r
 the code: with the inputs the port logged itself (`com_to_deck`, dynamic up, ground normal) our reckoning gives the port's up to 0.01 degrees until tick 26 and to 0.1 after it,
 and the rolled pipe exactly. What a real run still has to show is therefore in the inputs: the body's place over the board, the board's way up the wall.
 From there on: back wheels 107 mm off the wall against 62 (rolled 91 against 26), the board 3 to 5 degrees flatter.
+
+**The rest was one tick** (2026-12-29, row 58). With row 49 he still came 2 to 6 cm higher when he rolled up. Two rides that reach the wall 5 mm apart, ours and the port's, value by value: speed, board, crouch and
+the body's place agree, but the up he should lean to was the port's of the tick before. Since that is in order the first three targets are 1.010, 1.412 and 1.761 degrees against 1.007, 1.409 and 1.758, his up is the
+port's to 0.003 degrees for five ticks and to 0.41 up the whole wall, his crouch to 0.002 and the body's height over the deck to 1.3 mm.
 
 ### The pumped quarter pipe: what the next run must print
 
@@ -676,9 +687,16 @@ for the five states on foot, the walk again 1521 ticks: no difference over 0.000
 | Run and walk off 0.86, 2.86, 5.5 and 6.2 m with the board in his hand (14) | No fall. He lands on his feet and walks on, from 6.2 m at 11.3 m/s downward too: the limit of 11 m/s counts the speed along the ground only (82B68D1C sets the height to 0) |
 | The same edges running, Y in the air, soon and late (16) | On the board and rolling from 0.86, 2.86 and 5.5 m. From 6.2 m he falls, by Skate 2's rules: Y soon, the board lands at 11.4 m/s (reason 6, its limit is 11.2); Y late, he already falls faster than 10 m/s (reason 27, 82B6CE38) |
 
+**The first steps off the board** (2026-12-29, one ride tick by tick beside the port). Up to the last tick on the board both skaters stood within 5 to 9 mm; then ours was set down 24 mm to the side and stayed there. Two
+faults of ours, both in every get-off. The clip's own movement (`Skeleton`+11904) goes back to nothing at the end of the skeleton's update in every state (82992E48, 82993210, 82993420, 829936B8, 82993CE0, 82994050, 829941F8,
+82994468, 829946B8) but the free flight (201, and 200 on the body's own arc: 829938C0 leaves it); ours did that only while rolling, sliding and reverting, so the six ticks of the ride off the board (103) came all at once with
+the first one on foot. And the push (`Skeleton`+15744), worked out after every physics step (82990280, 82990288), is always followed while he stands (829959A8, 82B67E28): in his first tick on foot the capsule comes up from the
+board and overshoots by 0.31 m, half of that counts, a fifth of it lifts him 31 mm in the second tick. Ours left that one out. `main.cpp` after the state's update, `skate2_tick`. Now the first twelve places of his root on foot are the port's to 0.5 mm in both stances, and in a ride
+that gets off where and how the port's does every part of his body stays within 2.2 mm of it until the board leaves his hand 160 ticks later, and within 0.6 mm for the 170 ticks after that.
+
 | Open | What is known |
 |---|---|
-| First tick of a walk | The body goes over the foot the first step starts from, about 0.2 m to the side of where it stood. The numbers are the game's (82995588 puts the pose's middle on the walk's body at once, without a blend). Seen in rides: the whole body is there within one tick, 0.15 m after standing, 0.2 to 0.9 m when he lets go of an object and walks on with that foot still behind him. It is always the first foot (left, mirrored right): leaving the walk takes StartSequenceID away (82A94A90), the path starts at 0 (82A99FE8) and MovingObject goes to LocoNew without a hook. Whether it looks like this in Skate 2 itself is OPEN |
+| First tick of a walk | **The port does the same** (2026-12-29, the same presses in both: his hips move 163 to 213 mm in that tick there, 171 to 218 here, and 118 mm five ticks later in both), so it is the game's own as far as the port shows it. The body goes over the foot the first step starts from, about 0.2 m to the side of where it stood. The numbers are the game's (82995588 puts the pose's middle on the walk's body at once, without a blend). Seen in rides: the whole body is there within one tick, 0.15 m after standing, 0.2 to 0.9 m when he lets go of an object and walks on with that foot still behind him. It is always the first foot (left, mirrored right): leaving the walk takes StartSequenceID away (82A94A90), the path starts at 0 (82A99FE8) and MovingObject goes to LocoNew without a hook |
 | Shove | The wish to push somebody (state flag 86) is not given on this set: not read in Skate 2 yet |
 | A rider of the story | Has no walk (`Nobody`): he stays as he is when the graph asks for it |
 

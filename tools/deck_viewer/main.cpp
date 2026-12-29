@@ -12751,6 +12751,8 @@ int run_viewer(int argc,char** argv,FreePlaySession& session,std::optional<MapTr
             // hand drives for this tick's solve ====
 #if defined(SKATE3_HAS_SKATER_DRIVES)
             if(offboard&&lab.skater()){
+                // ==== skate 1 / 2 physics ==== Skate 2: the skeleton update of every state ends with it (82992E48 .. 829946B8), only the free flight's does not (829938C0)
+                if(physics_set==PhysicsSet::skate2&&state!=PS::KnownAir&&!(state==PS::PhysicsAir&&physics_air.use_centre_of_mass_velocity()))offboard->next_trajectory=rf::kIdentity;
                 if(!is_offboard(state)&&state!=PS::WipeoutGround&&state!=PS::Teleporting){
                     float inverse=1.f/dt;for(int k=0;k<2;++k)inverse=std::fma(inverse,std::fma(-inverse,dt,1.f),inverse);
                     for(unsigned k=0;k<4;++k)offboard->root_velocity[k]=(roots.animation_to_world[3][k]-offboard->previous_root_position[k])*inverse;
