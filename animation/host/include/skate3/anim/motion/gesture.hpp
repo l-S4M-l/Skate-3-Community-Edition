@@ -48,6 +48,19 @@ struct CharacterGestureInputs {
     bool force_brake_bypass{};
 };
 
+// ==== skate 2 gestures ==== HOST: the player may pick Skate 2's moves instead (Edit Skater > Gesture Set), on any physics. One press plays a
+// move once from start to end; Skate 3 has a way in, a loop while the button is held and a way out. Rules of Skate 2's own CharacterGesture
+// (S2 82AAB840) and EndGesture (S2 82AAC4A0); names: its table of 35 (via the Skate 2 Rust port).
+namespace skate2 {
+enum class Hands : std::uint8_t { Both, Left, Right };
+inline constexpr std::uint32_t kMoves = 35;
+// The move's tree in Skate 2's bank, under anim::kOlderClips. Throws for a move there is not.
+std::string clip_name(std::uint32_t move, Hands hands);
+// input.selections: Up, Down, Left, Right, each a move. The publication has move 35 while one goes on that this update did not start.
+std::optional<GesturePublication> update(MotionAnimation& animation, const CharacterGestureInputs& input);
+void end(MotionAnimation& animation, bool frontside); // a hand reaches for the board
+} // namespace skate2
+
 // Allocation 82BAAE70/7C/88/8C: no channel is owned until a gesture starts.
 struct CharacterGesture {
     bool active{};

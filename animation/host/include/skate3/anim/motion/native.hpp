@@ -21,6 +21,7 @@ struct GesturePhysical {
     std::optional<std::array<std::uint32_t, 4>> selections; // host gesture preferences
     bool suppress_up{};
     bool force_brake_bypass{};
+    bool skate2{}; // ==== skate 2 gestures ==== the selections are moves of Skate 2 (gesture::skate2)
 };
 
 struct Operation {

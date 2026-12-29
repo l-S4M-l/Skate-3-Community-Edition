@@ -353,6 +353,92 @@ void character_gesture_tests() {
           "CharacterGesture: invalid catalog index");
 }
 
+// ==== skate 2 gestures ==== one press, one move from start to end
+void skate2_gesture_tests() {
+    namespace s2 = gesture::skate2;
+    const auto press = [](std::initializer_list<const char*> names) {
+        IntentMap m;
+        for (const char* n : names) m.insert(n, 1.f);
+        return m;
+    };
+    const IntentMap none;
+    const auto plays = [](MotionAnimation& a, const char* channel) {
+        const auto* c = find_channel(a, channel);
+        return c ? channel_clip(*c) : std::string();
+    };
+    // the inputs above: Up, Down, Left, Right = FONZ, BRUCE, SHRUG, PUMP_LO
+    auto a = test_animation();
+    check(!s2::update(a, gesture_inputs(none)), "Skate 2 gesture: nothing pressed, nothing played");
+    check(!s2::update(a, gesture_inputs(press({"GestureLeftHeld"}))), "Skate 2 gesture: a held button starts none");
+    const auto left = press({"GestureLeftStart"});
+    check(s2::update(a, gesture_inputs(left)) == gesture::GesturePublication{7u, false}, "Skate 2 gesture: a press plays its slot's move");
+    check(plays(a, "GestureBoth") == "2:B_GSTR_SHRUG_BOTH", "Skate 2 gesture: with both hands, from Skate 2's bank");
+    check(a.pending_parameter(encode_name("GstrDistToCog")) == 0.42f, "Skate 2 gesture: how low he rides picks the pose");
+    check(s2::update(a, gesture_inputs(press({"GestureUpStart"}))) == gesture::GesturePublication{35u, false} && plays(a, "GestureBoth") == "2:B_GSTR_SHRUG_BOTH",
+          "Skate 2 gesture: a press during a move changes nothing");
+    int ticks = 0;
+    for (; ticks < 120 && s2::update(a, gesture_inputs(press({"GestureLeftHeld"}))); ++ticks) a.advance(1.f / 60.f, 0.f);
+    check(ticks > 30 && ticks < 90, "Skate 2 gesture: it ends by itself, the button held or not");
+
+    const auto once = [&](gesture::CharacterGestureInputs in, const char* channel, const std::string& clip, const char* what) {
+        auto fresh = test_animation();
+        check(s2::update(fresh, in).has_value() != clip.empty(), what);
+        check(plays(fresh, channel) == clip, what);
+        for (const char* other : {"GestureBoth", "GestureLeft", "GestureRight"})
+            if (std::string_view(other) != channel) check(plays(fresh, other).empty(), what);
+    };
+    const auto all = press({"GestureDownStart", "GestureLeftStart", "GestureRightStart", "GestureUpStart"}), right = press({"GestureRightStart"});
+    once(gesture_inputs(all), "GestureBoth", "2:B_GSTR_FONZ_BOTH", "Skate 2 gesture: Up wins over the others");
+    once(gesture_inputs(right), "GestureBoth", "2:B_GSTR_PUMP_LO_LEFT", "Skate 2 gesture: a move of one hand is the left one's");
+    auto in = gesture_inputs(left);
+    in.busy_hands = {1u, 0u};
+    once(in, "GestureLeft", "2:B_GSTR_SHRUG_LEFT", "Skate 2 gesture: the right hand is busy");
+    in.busy_hands = {0u, 1u};
+    once(in, "GestureRight", "2:B_GSTR_SHRUG_RIGHT", "Skate 2 gesture: the left hand is busy");
+    in.busy_hands = {1u, 1u};
+    once(in, "GestureBoth", "", "Skate 2 gesture: both hands are busy");
+    in.filtered_state = 6u; // on foot; busy hands are the board's business there
+    in.ground321 = in.board_held311 = false;
+    once(in, "GestureBoth", "2:B_GSTR_SHRUG_BOTH", "Skate 2 gesture: on foot without the board");
+    in.board_held311 = true;
+    once(in, "GestureLeft", "2:B_GSTR_SHRUG_LEFT", "Skate 2 gesture: on foot the right hand has the board");
+    in.filtered_state = 7u;
+    once(in, "GestureLeft", "2:B_GSTR_SHRUG_LEFT", "Skate 2 gesture: and in the air");
+
+    // the board taken into the hand during a move of both ends it
+    auto on_foot = test_animation();
+    auto free_hands = gesture_inputs(left);
+    free_hands.filtered_state = 6u;
+    free_hands.ground321 = free_hands.board_held311 = false;
+    (void)s2::update(on_foot, free_hands);
+    auto held = gesture_inputs(none);
+    held.filtered_state = 6u;
+    held.ground321 = false;
+    held.board_held311 = true;
+    (void)s2::update(on_foot, held);
+    const auto* ending = find_channel(on_foot, "GestureBoth");
+    for (int i = 0; i < 30 && ending; ++i) {
+        on_foot.advance(1.f / 60.f, 0.f);
+        ending = find_channel(on_foot, "GestureBoth");
+    }
+    check(!ending, "Skate 2 gesture: the board in the hand ends a move of both");
+
+    // a grab ends the move of the hand that reaches for the board
+    const auto after_grab = [&](std::array<std::uint32_t, 2> busy, bool frontside, const char* channel) {
+        auto fresh = test_animation();
+        auto with = gesture_inputs(left);
+        with.busy_hands = busy;
+        (void)s2::update(fresh, with);
+        s2::end(fresh, frontside);
+        for (int i = 0; i < 30; ++i) fresh.advance(1.f / 60.f, 0.f);
+        return find_channel(fresh, channel) != nullptr;
+    };
+    check(after_grab({1u, 0u}, true, "GestureLeft") && !after_grab({1u, 0u}, false, "GestureLeft"), "Skate 2 gesture: a backside grab takes the left hand");
+    check(after_grab({0u, 1u}, false, "GestureRight") && !after_grab({0u, 1u}, true, "GestureRight"), "Skate 2 gesture: a frontside grab takes the right hand");
+    check(!after_grab({0u, 0u}, true, "GestureBoth") && !after_grab({0u, 0u}, false, "GestureBoth"), "Skate 2 gesture: either takes both");
+    check(thrown([&] { (void)s2::clip_name(35u, s2::Hands::Both); }) == "Invalid Skate 2 gesture 35", "Skate 2 gesture: there are 35");
+}
+
 // ---------------------------------------------------------------- data-gated: settings vs listing
 // Keyed by numeric_name of class/key/field, so a plain name and its Hash_
 // spelling (the retail vault omits some names) resolve to the same entry.
@@ -612,6 +698,7 @@ int main(int argc, char** argv) {
         air_leg_tests();
         body_spin_tests();
         character_gesture_tests();
+        skate2_gesture_tests();
         const std::filesystem::path root = argc > 1 ? argv[1] : "";
         const std::filesystem::path game_data = argc > 2 ? argv[2] : "";
         const std::filesystem::path listing =

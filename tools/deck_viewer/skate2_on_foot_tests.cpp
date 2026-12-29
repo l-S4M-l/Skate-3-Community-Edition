@@ -147,7 +147,12 @@ struct OnFoot {
         m.wipeout_physical.emplace();
         m.landing_physical.emplace();
         m.prelanding_physical.emplace();
+        m.prelanding_physical->com_velocity_y = velocity[1];
+        m.prelanding_physical->offboard_319 = owner.state == 502 && owner.air.path.known;
+        m.prelanding_physical->offboard_time_32 = owner.state == 502 ? owner.air.now.time_to_land : 0.f;
         m.air_leg_physical.emplace();
+        m.air_leg_physical->com_velocity = velocity;
+        m.air_leg_physical->system_up = {0.f, 1.f, 0.f, 0.f};
         skater.action.physical_conditions.emplace();
         skater.action.physical_conditions->state = shown;
         m.gameplay_conditions.emplace();
@@ -395,7 +400,13 @@ void on_foot(const std::shared_ptr<const StockAnimation>& source, const StockGra
     s.toggle = 1.f;
     run(35);
     check(s.state == 502 && s.owner.air.now.lands && !s.owner.air.falls, "off the board over a ledge he is in the air and knows where he lands");
-    run(45);
+    float longest = 0.f;
+    for (int i = 0; i < 45; ++i) {
+        if (s.state == 502)
+            if (const auto leg = s.skater.motion.animation.last_attribute(encode_name("disttocog"))) longest = std::max(longest, std::bit_cast<float>(leg->payload[0].value_or(0u)));
+        run(1);
+    }
+    check(longest > 0.9f, "he stretches a leg for the ground");
     check((s.state == 504 || s.state == 500) && s.roots.animation_to_world[3][1] < -1.7f, "lands below it on his feet");
     run(120);
     check(s.state == 500 && std::fabs(s.roots.animation_to_world[3][1] + drop) < 0.05f, "and stands there");

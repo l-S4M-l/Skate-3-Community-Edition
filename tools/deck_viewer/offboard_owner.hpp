@@ -1528,6 +1528,18 @@ inline void post_landing(Owner& o, Context& c, const rf::wipeout::Frame* frame, 
     rf::wipeout::check_air_collision(c.wipeout->requests, c.wipeout->s.requests, *mode, *frame);
 }
 
+// ==== skate 1 / 2 physics ==== What Skate 2 tells the graphs in the air and in the jump on the spot: 82B6D4E0, 82B748A0.
+inline void publish_skate2_air(const Owner& o, graph_skater::OffboardPublication& out) {
+    const auto& air = o.skate2->air;
+    const auto& jump = o.skate2->jump;
+    const bool jumps = o.skate2->state == 503;
+    out.scalar_32 = jumps ? jump.left : air.now.time_to_land;
+    out.flag_316 = o.landing.fill().can_land_316;
+    out.flag_320 = jumps ? jump.landed : air.stands_after();
+    // 82B6D560: the landing is found. Read at 824E1CE0: from 1.2 s before it on he stretches a leg for the ground.
+    out.trajectory_valid_331 = out.flag_319 = !jumps && air.path.known;
+    out.flags_306_307 = o.skate2->feet_down();
+}
 // The completed tick's off-board PhysOut (player_state/publication.rs: board_manager::runtime::publish,
 // the common 82DB7218..7258 Biped fields, BipedGround Fill / publish_fields and the state flags).
 inline graph_skater::OffboardPublication publish(Owner& o, Context& c, rf::PhysicalStateId state) {
@@ -1619,15 +1631,8 @@ inline graph_skater::OffboardPublication publish(Owner& o, Context& c, rf::Physi
     // Fill 82D4DFC8: only the fields each Fill writes (the rest keep the ProcessOutput reset, all zero for
     // OffBoard). The vectors 160..240 / scalars 152..156, the Ground 312 / 322 / 323 and the collision 48 /
     // 3482 writes are computed but read by no viewer consumer (==== surfaces ====: 144 / 148 / 306 / 307 feed 82DB8120).
-    if (o.skate2 && state == rf::PhysicalStateId::BipedAir) { // ==== skate 1 / 2 physics ==== 82B6D4E0, 82B748A0
-        const auto& air = o.skate2->air;
-        const auto& jump = o.skate2->jump;
-        const bool jumps = o.skate2->state == 503;
-        out.scalar_32 = jumps ? jump.left : air.now.time_to_land;
-        out.flag_316 = o.landing.fill().can_land_316;
-        out.flag_320 = jumps ? jump.landed : air.stands_after();
-        out.trajectory_valid_331 = !jumps && air.path.known;
-        out.flags_306_307 = o.skate2->feet_down();
+    if (o.skate2 && state == rf::PhysicalStateId::BipedAir) {
+        publish_skate2_air(o, out);
     } else if (state == rf::PhysicalStateId::BipedAir || state == rf::PhysicalStateId::LandingOnDeck) {
         ob::OffBoardFields f{};
         ob::GroundFields ground{};

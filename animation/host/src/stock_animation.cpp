@@ -173,7 +173,13 @@ template <class Change> void each_clip(PlaybackTree& tree, const Change& change)
 
 void use_twin_clips(PlaybackTree& tree, std::string_view tag, const AnimationMetadata& metadata) {
     each_clip(tree, [&](ClipNode& c) {
-        std::string twin = std::string(tag) + "_" + c.name;
+        std::string_view name = c.name;
+        if (name.starts_with(kOlderClips)) { // ==== skate 1 / 2 physics ==== a trick of Skate 2 has the twin of the same trick; its off-board clips are others
+            name.remove_prefix(kOlderClips.size());
+            const auto* bank = metadata.source_for(name);
+            if (!bank || bank->source_bank != "OnBoard.abin") return;
+        }
+        std::string twin = std::string(tag) + "_" + std::string(name);
         if (twin.size() <= 36 && metadata.source_for(twin)) c = clip_node(metadata.clip(twin)); // its own events and length too
     });
 }
@@ -183,19 +189,28 @@ StockAnimation::StockAnimation(const std::filesystem::path& asset_root)
       frames_(std::make_unique<AnimationFrames>(AnimationFrames::from_banks(*banks_))), metadata_(banks_->metadata()) {}
 
 // ==== skate 1 / 2 physics ====
-StockAnimation::StockAnimation(std::shared_ptr<const abin::Bank> bank, std::string name)
-    : banks_(std::make_unique<AnimationBanks>(AnimationBanks{{bank}, {sha256_hex(bank->bytes())}})),
-      frames_(std::make_unique<AnimationFrames>(AnimationFrames::from_banks(*banks_))),
-      metadata_(AnimationMetadata::from_bank(*bank, std::move(name), banks_->identities[0])) {}
+StockAnimation::StockAnimation(AnimationBanks banks)
+    : banks_(std::make_unique<AnimationBanks>(std::move(banks))), frames_(std::make_unique<AnimationFrames>(AnimationFrames::from_banks(*banks_))),
+      metadata_(banks_->metadata()) {}
 
-void StockAnimation::add_older(std::vector<std::uint8_t> file, std::string name) const {
+void StockAnimation::add_older(BankFile on_board, BankFile off_board) const {
     std::lock_guard lock(mutex_);
     if (older_) return;
-    auto bank = std::make_shared<abin::Bank>(abin::Bank::parse(std::move(file)));
-    bank->validate_positional_parts();
-    if (!bank->hierarchy() || !banks_->banks[0]->hierarchy()->compatible_with(*bank->hierarchy())) throw std::runtime_error(name + ": other bones");
-    older_.reset(new StockAnimation(std::move(bank), std::move(name)));
+    AnimationBanks banks;
+    for (auto* file : {&on_board, &off_board}) {
+        auto bank = std::make_shared<abin::Bank>(abin::Bank::parse(std::move(file->bytes)));
+        bank->validate_positional_parts();
+        if (!bank->hierarchy() || !banks_->banks[0]->hierarchy()->compatible_with(*bank->hierarchy())) throw std::runtime_error(file->name + ": other bones");
+        banks.identities.push_back(sha256_hex(bank->bytes()));
+        banks.banks.push_back(std::move(bank));
+    }
+    older_.reset(new StockAnimation(std::move(banks)));
     if (warming_) older_->start_warming();
+}
+
+bool StockAnimation::has_older() const {
+    std::lock_guard lock(mutex_);
+    return older_ != nullptr;
 }
 
 const StockAnimation* StockAnimation::older(std::string_view name) const {
@@ -205,12 +220,24 @@ const StockAnimation* StockAnimation::older(std::string_view name) const {
     return older_.get(); // never replaced
 }
 
+PlaybackTree StockAnimation::older_tree(const StockAnimation& source, const std::string& name,
+                                        std::span<const std::pair<AttributeName, AttributeName>> construction) const {
+    auto tree = build_stock_tree(source.metadata_, name, construction);
+    each_clip(tree, [](ClipNode& c) { c.name.insert(0, kOlderClips); });
+    return tree;
+}
+
 TreeFactory StockAnimation::tree_factory(PhysicsSet set) const {
     return [this, set](const std::string& name, std::span<const std::pair<AttributeName, AttributeName>> construction) {
-        if (const auto* source = older(name)) {
-            auto tree = build_stock_tree(source->metadata_, name.substr(kOlderClips.size()), construction);
-            each_clip(tree, [](ClipNode& c) { c.name.insert(0, kOlderClips); });
-            return tree;
+        if (const auto* source = older(name)) return older_tree(*source, name.substr(kOlderClips.size()), construction);
+        if (set == PhysicsSet::skate2) {
+            const StockAnimation* source = nullptr;
+            {
+                std::lock_guard lock(mutex_);
+                source = older_.get(); // never replaced
+            }
+            const auto* bank = source && name.size() <= 36 ? source->metadata_.source_for(name) : nullptr;
+            if (bank && bank->source_bank == "OnBoard.abin") return older_tree(*source, name, construction);
         }
         auto tree = build_stock_tree(metadata_, name, construction);
         // ==== skate 1 / 2 physics ==== The older games settle a limp body into the pose nearest by lean and twist alike (S2 82AB08B8,

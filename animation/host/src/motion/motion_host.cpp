@@ -68,7 +68,11 @@ void MotionHost::accept_action_graph(MotionGraphInput input) {
     action.motion_effects.apply_to(animation.motion_intents); // MotionAnimation::accept_action_graph
 }
 
-void MotionHost::end_gesture_channels() {
+void MotionHost::end_gesture_channels(bool frontside) {
+    if (gesture_physical && gesture_physical->skate2) { // ==== skate 2 gestures ==== the publication goes with the next update
+        gesture::skate2::end(animation, frontside);
+        return;
+    }
     // EndGesture nodes share the graph-wide gesture channel owner.
     for (auto& slot : instances)
         if (auto* state = std::get_if<gesture::CharacterGesture>(&slot)) state->end(animation);

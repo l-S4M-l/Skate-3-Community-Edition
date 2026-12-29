@@ -286,6 +286,7 @@ struct GraphSkater::Impl {
     // ==== Create-A-Skater ==== the D-pad gestures {Up, Down, Left, Right} (record +8220..+8232 -> SkaterAnim +15228, read by
     // CharacterGesture::Update 0x82BAA320 through ISkaterAnim +56); GestureSet::Reset 0x824FA730 gives {0, 1, 2, 3}
     std::array<std::uint32_t, 4> gesture_selections{0u, 1u, 2u, 3u};
+    std::optional<std::array<std::uint32_t, 4>> skate2_gestures; // ==== skate 2 gestures ==== played instead of them
     std::size_t physics_mode = 1; // AnimationProfile physics_mode index (Paths::physics_mode)
     // PhysicsGround UpdateSkateboard's steering prefix (ground_riding.hpp steer): SpeedWobble
     // 82C0DBE8 between the tilt and the truck targets, its stock settings (physics_speed_wobble,
@@ -815,6 +816,18 @@ std::optional<std::pair<std::string, std::string>> GraphSkater::take_random_flip
 }
 float GraphSkater::realistic_flick_strength() const { return impl_->realistic_flick_strength; }
 void GraphSkater::set_gesture_selections(const std::array<std::uint32_t, 4>& up_down_left_right) { impl_->gesture_selections = up_down_left_right; }
+bool GraphSkater::set_skate2_gestures(const std::optional<std::array<std::uint32_t, 4>>& up_down_left_right, std::string& why) { // ==== skate 2 gestures ====
+    impl_->skate2_gestures.reset();
+    if (!up_down_left_right) return true;
+    try {
+        add_skate2_clips(*impl_->source);
+    } catch (const std::exception& e) {
+        why = e.what();
+        return false;
+    }
+    impl_->skate2_gestures = up_down_left_right;
+    return true;
+}
 std::uint32_t GraphSkater::checkpoint_stance() const { return impl_->skater ? impl_->skater->checkpoint_stance() : 0u; } // a stopped graph has no skater
 std::uint32_t GraphSkater::natural_checkpoint_stance() const { return impl_->skater ? impl_->skater->natural_checkpoint_stance() : 1u; }
 void GraphSkater::request_checkpoint_stance(std::uint32_t foot) { if (impl_->skater) impl_->skater->request_checkpoint_stance(foot); }
@@ -1984,9 +1997,10 @@ TickOutput GraphSkater::tick(const research::DeckLab& lab, PhysicalPhase phase, 
     m.gesture_physical = motion::native::GesturePhysical{
         offboard.owner && (I.previous_offboard_2480 & 0x1000u) != 0u, // REF 82DB74D8 Processed2480 bit 12 (HippyJumping; HOST false with --host-offboard) ==== offboard ====
         graph_offboard,                              // REF category_12 == 500 (skate3-phys: or the manual target) ==== offboard ====
-        I.gesture_selections,                        // REF AnimationProfile gesture selections (the record's)
+        I.skate2_gestures.value_or(I.gesture_selections), // REF AnimationProfile gesture selections (the record's)
         false,                                       // REF suppress_up: a HUD claiming D-pad Up (sub_82B988B8; none shown)
-        true};                                       // REF force_brake_bypass: !FE state 55 / 27 on the stack (sub_82594AA8), true in play
+        true,                                        // REF force_brake_bypass: !FE state 55 / 27 on the stack (sub_82594AA8), true in play
+        I.skate2_gestures.has_value()};              // ==== skate 2 gestures ====
     motion::hand::ShovePhysical shove{
         false,          // interaction trigger (Processed probe 1792 found && GrabWorld), below
         {},             // REF zero without a trigger

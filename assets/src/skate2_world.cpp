@@ -88,6 +88,13 @@ std::optional<std::filesystem::path> find_skate2_data() {
     return std::nullopt;
 }
 
+std::optional<std::filesystem::path> skate2_animations() {
+    const auto data = find_skate2_data();
+    std::error_code ec;
+    if (!data || !skate3::io::is_regular_file(*data / "big" / "anim.big", ec)) return std::nullopt;
+    return *data / "big" / "anim.big";
+}
+
 WorldStreamLocation skate2_world_location(const std::filesystem::path& data) {
     const auto archive = data / "content" / "worldbam.big";
     std::error_code ec;

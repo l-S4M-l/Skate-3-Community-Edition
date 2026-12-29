@@ -45,7 +45,7 @@ struct Wipeout {
     std::array<float, 2> blend{0.1f, 0.1f}; // only Skate 1's graph has them: blendLean, blendTwist (0.1: its constructor's default)
 };
 struct CharacterGesture {};
-struct EndGesture {};
+struct EndGesture { bool frontside{}; }; // the hand that reaches for the board (anything but "bs" is the front one, as in HandBusy)
 struct ResetAnimation { offboard::ResetOperation operation{}; };
 struct UpdateRidingFakie { riding::riding_fakie::Settings settings; };
 struct SetSpeed { AttributeName name{}; std::optional<float> value; }; // attribute, setToValue

@@ -578,6 +578,18 @@ int main(int argc, char** argv) {
                             check(s5.saved_host_text() == host + "skate2_truck\t0.8\nskate1_wheel\t0.1\n", "other physics: record.txt keeps the changed ones only");
                             check(s5.swap_in(*data, host) && s5.record.older == cac::Record::older_new && s5.saved_host_text() == host,
                                   "other physics: a setup without the lines has the older games' own values");
+                            // ==== skate 2 gestures ==== Style > Gesture Set: the set and its own picks, beside Skate 3's
+                            const auto gestures3 = s5.record.gestures;
+                            check(s5.record.gesture_set == 0 && s5.record.skate2_gestures == std::array{0, 1, 2, 3}, "gesture set: Skate 3's until changed");
+                            const std::string own_gestures = host + "gesture_set\t1\nskate2_gestures\t20\t34\t0\t5\n";
+                            check(s5.swap_in(*data, own_gestures) && s5.record.gesture_set == 1 && s5.record.skate2_gestures == std::array{20, 34, 0, 5} &&
+                                      s5.record.gestures == gestures3 && s5.saved_host_text() == own_gestures,
+                                  "gesture set: a setup brings Skate 2's gestures, record.txt keeps them, Skate 3's picks stay");
+                            check(s5.swap_in(*data, host + "gesture_set\t7\nskate2_gestures\t35\t-1\t4\n") && s5.record.gesture_set == 0 &&
+                                      s5.record.skate2_gestures == std::array{0, 1, 4, 3},
+                                  "gesture set: what the game does not have is left out");
+                            check(s5.swap_in(*data, host) && s5.record.skate2_gestures == std::array{0, 1, 2, 3} && s5.saved_host_text() == host,
+                                  "gesture set: a setup without the lines has Skate 3's");
                             ProfileSave again5;
                             again5.open(dir);
                             CasSession s6;

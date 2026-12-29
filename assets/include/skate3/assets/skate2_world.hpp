@@ -36,6 +36,8 @@ bool is_skate2_world(std::string_view map_stem); // case-insensitive kSkate2Worl
 // SKATE2_DATA (that folder, its parent, or db.big itself; the deck viewer sets it from config.ini skate2_data), else a
 // "skate 2 data\data" folder beside the working folder or one of its parents. nullopt when none holds data/db/db.big.
 std::optional<std::filesystem::path> find_skate2_data();
+// ==== skate 2 gestures ==== the animation archive of it (<data>/big/anim.big): Skate 2's skater animations and creator gestures
+std::optional<std::filesystem::path> skate2_animations();
 // The world stream of a Skate 2 data folder (content/worldbam.big, directory BAM). Throws when the archive is missing.
 WorldStreamLocation skate2_world_location(const std::filesystem::path& data);
 bool skate2_world_available(); // find_skate2_data() and its content/worldbam.big

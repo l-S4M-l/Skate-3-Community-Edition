@@ -717,6 +717,10 @@ public:
     // The pack tag of the skater's last gesture trick ("" for a stock one): its HUD names.
     std::string trick_pack_tag() const;
     void set_gesture_selections(const std::array<std::uint32_t, 4>& up_down_left_right); // the record's D-pad gestures (+8220..+8232)
+    // ==== skate 2 gestures ==== HOST (Edit Skater > Style > Gesture Set): Skate 2's gestures on the D-pad, by its own numbers and rules
+    // (anim::motion::gesture::skate2), on every physics set; nullopt = Skate 3's, the selections above. The first time it reads Skate 2's clips
+    // from the player's own copy. False (`why`) when that copy is missing or damaged: Skate 3's stay.
+    bool set_skate2_gestures(const std::optional<std::array<std::uint32_t, 4>>& up_down_left_right, std::string& why);
     std::uint32_t checkpoint_stance() const;
     std::uint32_t natural_checkpoint_stance() const; // ==== Party Play ==== the natural stance's leading foot (1 regular, 0 goofy)
     void request_checkpoint_stance(std::uint32_t foot);

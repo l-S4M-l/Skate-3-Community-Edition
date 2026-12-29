@@ -31,6 +31,11 @@ void use_twin_clips(PlaybackTree& tree, std::string_view tag, const AnimationMet
 
 // ==== skate 1 / 2 physics ==== What a name of an older game's clip or tree starts with (no name of the banks has a colon).
 inline constexpr std::string_view kOlderClips = "2:";
+// An animation bank file, and its name for messages.
+struct BankFile {
+    std::vector<std::uint8_t> bytes;
+    std::string name;
+};
 
 // Both stock skater banks (OnBoard, OffBoard), their merged metadata and frames.
 // Also the clips' authored blend-pose streams (Clip::EvalBlendPose 82D26010).
@@ -42,11 +47,13 @@ public:
     static std::shared_ptr<const StockAnimation> shared(const std::filesystem::path& asset_root);
     const AnimationMetadata& metadata() const { return metadata_; }
     const AnimationFrames& frames() const { return *frames_; }
+    // skate2: a name Skate 2's OnBoard bank has is that bank's tree (add_older first), any other the stock one.
     TreeFactory tree_factory(PhysicsSet set = PhysicsSet::skate3) const;
-    // ==== skate 1 / 2 physics ==== HOST: one more bank beside the stock ones (`file` = Skate 2's data/anim/OffBoard.abin from the player's own
-    // copy, `name` for messages). Both games have clips of one name with other motion, so its trees and clips go by kOlderClips + name; the
-    // stock names stay what they are. The first call decides: a later one keeps the bank. Throws when it is damaged or has other bones.
-    void add_older(std::vector<std::uint8_t> file, std::string name) const;
+    // ==== skate 1 / 2 physics ==== HOST: Skate 2's two banks beside the stock ones, from the player's own copy. Both games have clips of one
+    // name with other motion, so its trees and clips go by kOlderClips + name; the stock names stay what they are. The first call decides: a
+    // later one keeps the banks. Throws when one is damaged or has other bones.
+    void add_older(BankFile on_board, BankFile off_board) const;
+    bool has_older() const;
 
     const ClipSamples& clip(const std::string& name) const override;
     // HOST performance (research/PERFORMANCE.md): prepares every clip on a low-priority worker. A clip's first use decoded it
@@ -60,8 +67,9 @@ public:
     const std::vector<BlendPoseTrack>& blend_pose_tracks(const std::string& clip) const override;
 
 private:
-    StockAnimation(std::shared_ptr<const abin::Bank> bank, std::string name);
+    explicit StockAnimation(AnimationBanks banks);
     const StockAnimation* older(std::string_view name) const; // the older game's clips for a name of theirs, otherwise null
+    PlaybackTree older_tree(const StockAnimation& source, const std::string& name, std::span<const std::pair<AttributeName, AttributeName>> construction) const;
     std::unique_ptr<AnimationBanks> banks_;
     std::unique_ptr<AnimationFrames> frames_;
     AnimationMetadata metadata_;
