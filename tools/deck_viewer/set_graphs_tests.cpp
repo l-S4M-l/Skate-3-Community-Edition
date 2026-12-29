@@ -11,9 +11,11 @@
 #include <bit>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 using namespace skate3;
 using namespace skate3::anim;
@@ -45,6 +47,29 @@ std::optional<float> number(const graph::LoadedGraph& g, std::string_view path, 
             if (const auto& op = g.binding.operations[id]; op.name == name)
                 if (const auto* a = graph::Attributes(g.source.elements[op.element].attributes).get(key)) return std::bit_cast<float>(a->float_bits);
     return std::nullopt;
+}
+// How often each operation stands in the states on the board: nothing of Skate 3's may slip into the older game's. Two states that nothing
+// leads to on Skate 1's set are Skate 3's whole.
+std::map<std::string, int> on_board_operations(const graph::StateGraph& g, bool skate1 = false) {
+    std::map<std::string, int> out;
+    const auto name = [&](std::size_t i) { return std::string(graph::Attributes(g.elements[i].attributes).text("name").value_or("")); };
+    const auto count = [&](const auto& self, std::size_t i) -> void {
+        for (const auto c : g.elements[i].children) {
+            if (g.elements[c].tag == "behaviour") ++out[name(c)];
+            if (g.elements[c].tag == "state" && !(skate1 && (name(c) == "ToOffBoard" || name(c) == "DroppingIn"))) self(self, c);
+        }
+    };
+    for (const auto c : g.elements[0].children)
+        if (g.elements[c].tag == "state" && name(c) == "OnBoard") count(count, c);
+    return out;
+}
+// The states that note whether the player gives no input: what counts towards rolling out and the brake after ten seconds.
+std::string notes_no_input(const graph::LoadedGraph& g) {
+    std::string out;
+    for (const auto& s : g.binding.states)
+        for (const auto id : s.behaviors)
+            if (graph::Attributes(g.source.elements[g.binding.operations[id].element].attributes).text("attr") == "NoInput") out += s.name + " ";
+    return out;
 }
 // How many transitions lead from a state on the board (riding, tricks, falls, the way back after one) to one off it.
 int ways_off_the_board(const graph::LoadedGraph& g) {
@@ -162,6 +187,13 @@ int main(int argc, char** argv) {
         check(number(motion, "OnBoard.OnGround.RidingIdle.Riding.KickTurn.Left", "PlayAnimation", "playBackSpeed") == 1.3f, "kickturn at 1.3");
         check(number(motion, "OffBoard.OBGround.Locomotion.Idle.StepBackLeft", "PlayAnimation", "playBackSpeed") == 1.5f, "side steps, from the last update");
         check(number(motion, "OnBoard.Land.Normal.Sketchy", "ChooseRandomLanding", "numlandings") == 5.0f, "sketchy landings: one of 5");
+        auto own = on_board_operations(viewer::with_skate2_archive("miscload.big", [](const auto& read) {
+            return graph::StateGraph::decode(read("data/state/MotionGraph_OnBoard.stategraph"));
+        }));
+        own["ChooseRandomLanding"] = std::exchange(own["ChooseRandomSketchyLanding"], 0); // under Skate 3's name
+        std::erase_if(own, [](const auto& x) { return x.second == 0; });
+        check(own.size() > 50 && on_board_operations(motion.source) == own, "on the board only Skate 2's own operations");
+        check(notes_no_input(motion) == "ForceBrake OnBoard " && notes_no_input(stock.motion) == "Motion ", "no input is counted on the board, in Skate 3 everywhere");
 
         const auto collections = StockCollections::load(db);
         const auto source = std::make_shared<const StockAnimation>(root);
@@ -259,6 +291,13 @@ int main(int argc, char** argv) {
             check(ways_off_the_board(skate1.motion) == 0 && ways_off_the_board(skate1.action) == 0, "Skate 1's skater cannot leave his board");
             check(ways_off_the_board(skate2.motion) > 0 && ways_off_the_board(skate2.action) > 0, "Skate 2's can");
             check(number(skate1.motion, "WipeOut", "Wipeout", "blendLean") == 0.075f, "and follows the body as fast as its own");
+            auto own1 = on_board_operations(graph::graph_from_xml("MotionGraph_OnBoard.xml", viewer::skate1_states()));
+            own1["ChooseRandomLanding"] = std::exchange(own1["ChooseRandomSketchyLanding"], 0);
+            own1["DisallowPumping"] = std::exchange(own1["EndPumping"], 0);
+            own1["AttachIntent"] += 4; // the stick in a grind and a spin
+            std::erase_if(own1, [](const auto& x) { return x.second == 0; });
+            check(own1.size() > 40 && on_board_operations(skate1.motion.source, true) == own1, "on the board only Skate 1's own operations");
+            check(notes_no_input(skate1.motion) == "ForceBrake OnBoard ", "Skate 1 counts no input on the board too");
             for (const auto& name : unknown(skate1))
                 if (std::ranges::find(before, name) == before.end()) {
                     ++failures;

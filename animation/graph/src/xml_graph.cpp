@@ -148,8 +148,7 @@ void prepare_skate1(StateGraph& stock, StateGraph& older) {
     const auto walk = [&](const auto& self, std::size_t id) -> void {
         std::erase_if(stock.elements[id].children, [&](std::size_t c) {
             auto& e = stock.elements[c];
-            return e.tag == "transition" ? is(e, "target", {"Dismount", "OffBoard"})
-                                         : e.tag == "behaviour" && (is(e, "name", {"IsDoingTrick"}) || is(e, "attr", {"OB_Dismount", "OB_Toggle", "GrabWorld"}));
+            return e.tag == "transition" && is(e, "target", {"Dismount", "OffBoard"});
         });
         for (const auto c : stock.elements[id].children) self(self, c);
     };

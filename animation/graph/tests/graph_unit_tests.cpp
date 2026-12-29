@@ -728,6 +728,7 @@ std::string outline(const StateGraph& g, std::size_t i = 0) {
     const Attributes a(g.elements[i].attributes);
     std::string out(a.text(g.elements[i].tag == "transition" ? "target" : "name").value_or("?"));
     if (const auto posture = a.text("applyPosture")) out += "/" + std::string(*posture);
+    if (const auto attr = a.text("attr")) out += "/" + std::string(*attr);
     if (g.elements[i].children.empty()) return out;
     out += "(";
     for (const auto c : g.elements[i].children) out += outline(g, c) + " ";
@@ -736,40 +737,47 @@ std::string outline(const StateGraph& g, std::size_t i = 0) {
 }
 void older_states_on_the_board_inside_skate_3s_graph() {
     const auto posture = [](const char* text) { return std::vector<GraphAttribute>{battr("applyPosture", text, *text == 't')}; };
+    const auto attach = [](const char* text) { return Node3{"behaviour", "Attach", {battr("attr", text, 0)}, {}}; };
     StateGraph stock, older;
     plant(stock, {"state", "Root", {}, {
+        attach("NoInput"),
+        attach("Other"),
         {"state", "Dismount", {}, {{"transition", "OnBoard.Air.DroppingIn", {}, {}}}},
         {"state", "OffBoard", {}, {}},
+        {"state", "ForceBrake", {}, {}},
         {"state", "OnBoard", {}, {
             {"state", "Air", {}, {
                 {"transition", "Dismount", {}, {}},
                 {"behaviour", "PlayAnimation", posture("true"), {}},
                 {"behaviour", "ScoringTrick", {}, {}},
-                {"behaviour", "MonitorUnderflip", {}, {}},
+                attach("PhysBodySpin"),
+                attach("PhysGrindUpDown"),
                 {"behaviour", "ChooseRandomLanding", {}, {}},
                 {"state", "Underflip", {}, {}},
                 {"state", "DroppingIn", {}, {}},
                 {"state", "ToOffBoard", {}, {{"transition", "Dismount", {}, {}}}}}}}}}});
     plant(older, {"state", "Root", {}, {
         {"state", "OffBoard", {}, {}},
+        {"state", "ForceBrake", {}, {attach("NoInput")}},
         {"state", "OnBoard", {}, {
             {"state", "Air", {}, {
                 {"behaviour", "PlayAnimation", {}, {}},
+                attach("PhysGrindUpDown"),
                 {"transition", "Dismount.Out", {}, {}},
                 {"transition", "OffBoard", {}, {}},
                 {"behaviour", "ChooseRandomSketchyLanding", {}, {}},
                 {"state", "Dismount", {}, {{"state", "Out", {}, {{"behaviour", "PlayAnimation", {}, {}}}}}},
                 {"state", "ToOffBoard", {}, {{"transition", "OffBoard", {}, {}}}}}}}}}});
     const auto joined = with_older_on_board(stock, older);
-    require(outline(joined) == "Root(Dismount(OnBoard.Air.DroppingIn) OffBoard OnBoard(Air(PlayAnimation/true BoardDismount.Out Dismount ChooseRandomLanding "
-                               "BoardDismount(Out(PlayAnimation/false)) ToOffBoard(Dismount) ScoringTrick DroppingIn)))", outline(joined));
+    require(outline(joined) == "Root(Attach/Other Dismount(OnBoard.Air.DroppingIn) OffBoard ForceBrake(Attach/NoInput) OnBoard(Air(PlayAnimation/true Attach/PhysGrindUpDown "
+                               "BoardDismount.Out Dismount ChooseRandomLanding BoardDismount(Out(PlayAnimation/false)) ToOffBoard(Dismount) Attach/PhysBodySpin DroppingIn)))", outline(joined));
     (void)load_graph(joined, "joined"); // every transition has its target
     const auto clip = [](const char* text) { return std::vector<GraphAttribute>{battr("anim", text, 0)}; };
     older.elements[1].children = {plant(older, {"behaviour", "PlayAnimation", clip("OFB_IDLE_0_CYC"), {}}), plant(older, {"behaviour", "PlayAnimation", clip("B_SWITCH"), {}})};
     const auto both = with_older_on_board(stock, older, true); // Skate 2: its own ways off the board and its own walk
-    require(outline(both) == "Root(OffBoard(PlayAnimation PlayAnimation) OnBoard(Air(PlayAnimation/true Dismount.Out OffBoard ChooseRandomLanding Dismount(Out(PlayAnimation/false)) "
-                             "ToOffBoard(OffBoard) ScoringTrick)))", outline(both));
-    const auto played = [&](std::size_t n) { return std::string(Attributes(both.elements[both.elements[1].children[n]].attributes).text("anim").value_or("?")); };
+    require(outline(both) == "Root(Attach/Other OffBoard(PlayAnimation PlayAnimation) ForceBrake(Attach/NoInput) OnBoard(Air(PlayAnimation/true Attach/PhysGrindUpDown Dismount.Out "
+                             "OffBoard ChooseRandomLanding Dismount(Out(PlayAnimation/false)) ToOffBoard(OffBoard) Attach/PhysBodySpin)))", outline(both));
+    const auto played = [&](std::size_t n) { return std::string(Attributes(both.elements[both.elements[both.elements[0].children[1]].children[n]].attributes).text("anim").value_or("?")); };
     require(played(0) == "2:OFB_IDLE_0_CYC" && played(1) == "B_SWITCH", "only the clips of Skate 2's own off-board bank are asked for there");
     require(contains(expect_throw<GraphError>([&] { (void)with_older_on_board(stock, {}); }, "empty graph"), "empty"), "an empty file is refused");
 }

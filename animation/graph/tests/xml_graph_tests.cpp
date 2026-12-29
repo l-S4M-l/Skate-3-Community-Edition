@@ -60,16 +60,16 @@ void synthetic() {
 }
 
 void skate1() {
-    auto stock = read({{"a.xml", "<state name=\"OnBoard\"><behaviour name=\"AttachIntent\" attr=\"OB_Toggle\"/><behaviour name=\"IsDoingTrick\"/>"
+    auto stock = read({{"a.xml", "<state name=\"OnBoard\"><behaviour name=\"IsDoingTrick\"/>"
                                  "<state name=\"Air\"><transition target=\"Dismount.Jump\"/><transition target=\"BoardDismount.Into\"/></state>"
                                  "<behaviour name=\"Wipeout\"/></state>"}});
     auto older = read({{"a.xml", "<state name=\"OnBoard\"><behaviour name=\"IsDoingTrick\"/><behaviour name=\"EndPumping\"/>"
                                  "<behaviour name=\"PlayAnimation\" anim=\"B_ANTIC_OUT2\"/><transition target=\"Dismount.Into\"/>"
                                  "<behaviour name=\"Wipeout\" cycle=\"true\" blendLean=\"0.075\"/></state>"}});
     prepare_skate1(stock, older);
-    check(stock.elements[0].children == std::vector<std::size_t>{3, 6} && stock.elements[3].children == std::vector<std::size_t>{5}, "Skate 3's ways off the board are gone");
+    check(stock.elements[0].children == std::vector<std::size_t>{1, 2, 5} && stock.elements[2].children == std::vector<std::size_t>{4}, "Skate 3's ways off the board are gone");
     check(older.elements[0].children.size() == 5, "all of Skate 1's own stays");
-    check(stock.elements[6].attributes.size() == 2 && stock.elements[6].attributes[1].float_bits == std::bit_cast<std::uint32_t>(0.075f), "the pose of a fall follows as fast as Skate 1's");
+    check(stock.elements[5].attributes.size() == 2 && stock.elements[5].attributes[1].float_bits == std::bit_cast<std::uint32_t>(0.075f), "the pose of a fall follows as fast as Skate 1's");
     check(older.elements[2].attributes[0].text == "DisallowPumping" && older.elements[3].attributes[1].text == "B_ANTIC_OUT", "under the names Skate 3 uses");
 }
 

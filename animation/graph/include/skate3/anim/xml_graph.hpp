@@ -18,8 +18,7 @@ using ReadGraphText = std::function<std::optional<std::string>(const std::string
 StateGraph graph_from_xml(const std::string& name, const ReadGraphText& read);
 
 // Both graphs before with_older_on_board(stock, older) puts Skate 1's OnBoard state into Skate 3's graph. Skate 3's loses its ways off
-// the board, its hold on the world, and the trick flag it keeps up for a whole flip; in Skate 1's what only changed its name since gets
-// Skate 3's. Throws GraphError when Skate 3's has no OnBoard state.
+// the board; in Skate 1's what only changed its name since gets Skate 3's. Throws GraphError when Skate 3's has no OnBoard state.
 void prepare_skate1(StateGraph& stock, StateGraph& older);
 
 // Skate 2's MotionGraph as its last update (1.02) has it compiled in: standing with B held he steps in eight directions round him (the disc

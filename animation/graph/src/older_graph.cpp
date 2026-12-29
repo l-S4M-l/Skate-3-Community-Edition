@@ -2,7 +2,6 @@
 #include "skate3/anim/older_graph.hpp"
 
 #include <algorithm>
-#include <array>
 #include <bit>
 #include <initializer_list>
 #include <optional>
@@ -51,12 +50,9 @@ void rename_dismount(GraphElement& e, std::string_view key) {
 // States that are part of getting off or on the board, so Skate 3's whole.
 bool stays_stock(std::string_view state) { return one_of(state, {"ToOffBoard", "DroppingIn"}); }
 
-// Behaviours for things the older games do not have, or (the last one) do in their own graph.
-bool skate3_only(const GraphElement& behaviour) {
-    const auto name = text(behaviour, "name");
-    return one_of(name, {"MonitorUnderflip", "Shove", "CreateMGIntentFromAGIntent", "ChooseRandomLanding"}) ||
-           (name == "CreateAttribute" && text(behaviour, "attName") == "TrickFromManual") ||
-           (name == "AttachIntent" && one_of(text(behaviour, "attr"), {"BodyAdjustX", "BodyAdjustZ", "OneFootIntent", "InManualZone"}));
+// All an older state gets from Skate 3's: the stick in a grind and a spin, which the physics here reads and Skate 1's graph does not hand on.
+bool stick_input(const GraphElement& behaviour) {
+    return one_of(text(behaviour, "attr"), {"PhysGrindTranslation", "PhysGrindStabilityNudge", "PhysGrindUpDown", "PhysBodySpin"});
 }
 
 // Clips of Skate 2's OffBoard bank go by their own prefix (kOlderClips): Skate 3 has some of the names with other motion.
@@ -137,17 +133,11 @@ struct Join {
         }
         leave();
         if (!s) return id;
-        const auto same_operation = [&](const GraphElement& e) {
-            return std::ranges::any_of(older.elements[o].children, [&](std::size_t c) {
-                const auto& x = older.elements[c];
-                return is(x, "behaviour") && std::ranges::all_of(std::array{"name", "attName", "attr", "intent"},
-                                                                 [&](const char* key) { return text(x, key) == text(e, key); });
-            });
-        };
         for (const auto c : stock.elements[*s].children) {
             const auto& e = stock.elements[c];
             const auto name = text(e, "name");
-            if (is(e, "behaviour") ? name != "PlayAnimation" && !skate3_only(e) && !same_operation(e)
+            const auto same = [&](std::size_t mine) { return text(older.elements[mine], "attr") == text(e, "attr"); };
+            if (is(e, "behaviour") ? stick_input(e) && std::ranges::none_of(older.elements[o].children, same)
                                    : is(e, "state") && stays_stock(name) && !off_board && !find(older, o, "state", name))
                 child(id, copy(stock, c));
         }
@@ -165,11 +155,14 @@ struct Join {
                 if (is(older.elements[c], "transition")) child(id, copy(older, c));
         for (const auto c : stock.elements[i].children) {
             if (their_ways && is(stock.elements[c], "transition")) continue;
+            // The time without input: Skate 3 counts it everywhere, the older games only on the board and in their own ForceBrake.
+            if (i == 0 && text(stock.elements[c], "attr") == "NoInput") continue;
             const auto name = is(stock.elements[c], "state") ? text(stock.elements[c], "name") : std::string_view{};
             const auto same = find(older, o, "state", name);
             if (off_board && one_of(name, {"Mount", "Dismount"})) continue; // Skate 2 has these below OffBoard
-            const bool theirs = off_board && one_of(name, {"OffBoard", "TeleportOffBoard", "TransToOffBoard", "TransitioningToOffBoard",
-                                                           "TransToOnBoard", "TransitioningToOnBoard"});
+            const bool theirs = (i == 0 && name == "ForceBrake") ||
+                                (off_board && one_of(name, {"OffBoard", "TeleportOffBoard", "TransToOffBoard", "TransitioningToOffBoard",
+                                                            "TransToOnBoard", "TransitioningToOnBoard"}));
             if (theirs && !same) throw GraphError("a graph has no " + std::string(name) + " state");
             child(id, theirs ? copy(older, *same) : whole(c, stock_root, older_root, same));
         }
