@@ -22,6 +22,16 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 2 SET: OFF THE BOARD OUT OF A GRAB, THE LEG FOR THE GROUND, SKATE 2'S OWN CLIPS, GESTURE SET (2026-12-29, branch `skate1-2-physics`; Wispp's session; user: "quite literally like our s2 rewrite", "Gesture Set")
+- Off the board in a grab: Y in a two-hand, mute or stale grab was dropped on this set. The two air states ask only whether the clip wants off (82BA282C, 82BA296C; row 59). `state_selector.hpp`, `main.cpp`.
+- The air on foot now tells the clips that a landing is found (82B6D560, read at 824E1CE0; row 60), so he stretches the leg. Before, he touched 5 ticks late and his hips jumped 0.45 m in one tick. `publish_skate2_air` in
+  `offboard_owner.hpp`. CE's Skate 3 never tells them either: a follow-up there, not touched (`SKATE2_PHYSICS.md`, section 4, 10).
+- 384 of the 1,778 clips that both games name in OnBoard.abin are another animation in Skate 2 (50-50s, catches, grabs, landings). The set played Skate 3's; it looks in the player's Skate 2 bank first now (`stock_animation.cpp`,
+  `set_graphs.hpp`). Falls and the posture poses stay Skate 3's.
+- **Gesture Set**, Edit Skater > Style, under Stance: Skate 3 (default) or Skate 2, on every physics set. Skate 2's 35 gestures by its own rules (82AAB840, 82AAC4A0; section 8), clips from the player's own copy; without one
+  there is no such row. Each set keeps its own four picks. In the record, Quick Change and the demo header (`skate2_gestures`). `--skate2-gestures U,D,L,R` for a test. This closes "D-pad gestures" in the entry below.
+- Checked: full build of all of it on CE main 41e7baef, ctest 326 of 326. Before that merge 22 hidden rides on foot and off the board against the Rust port: the same states on the same ticks, but for one tick of a dismount in a roll.
+- NOT checked: the stock gate on this build, the other 101 rides, the gesture menu and the gestures in the running game, demos and online with them. The PC is in use; they run as soon as it is free.
 SKATE 1 AND SKATE 2 PHYSICS: START HERE TO WORK ON IT (2026-12-29, branch `skate1-2-physics`; user: "push this branch to github please, wispp wants to work on it")
 - State: on GitHub since 2026-12-29 and kept up to date there (user: "keep that live branch updated btw so wispp is working with live shi on his claude too and moniter it for anything he does"), not merged into
   CE main. CE main 41e7baef is joined. Playable: Skate 3, Skate 2 and Skate 1 physics, each older one with its own riding, tricks, falls, scoring and camera,
