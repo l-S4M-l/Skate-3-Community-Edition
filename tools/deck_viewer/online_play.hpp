@@ -2325,7 +2325,7 @@ public:
     // ==== online ==== custom items between players (online_items.hpp): the game sets its own items and what it has, and takes what came.
     online_items::Exchange& items() { return items_; }
     bool items_granted() const { return items_granted_; }
-    // SKATE3_ONLINE_NO_ITEMS=1 asks the server for nothing (a connection as every build's before them).
+    // SKATE3_ONLINE_NO_ITEMS=1 does not ask the server for them (a connection as every build's before them).
     static bool ask_items() {
         static const bool no = [] { char* e = nullptr; std::size_t n = 0; const bool v = _dupenv_s(&e, &n, "SKATE3_ONLINE_NO_ITEMS") == 0 && e && *e == '1'; std::free(e); return v; }();
         return !no;
@@ -2465,9 +2465,7 @@ private:
         server_ = settings_.server.empty() ? std::string(net::default_server()) : settings_.server;
         const net::Build build = net::release_build();
         std::cout << "ONLINE connecting to " << server_ << " as " << nickname_ << " (build " << build.id() << (build.is_development() ? ", no release key: a release server will refuse it" : "") << ")\n";
-        client_ = std::make_unique<net::Client>(server_, nickname_, std::string(net::game_version()), build,
-            !ask_items() ? 0u : net::items::FEATURE_ITEMS | net::items::FEATURE_TOURNAMENT,
-            net::fallback_build());
+        client_ = std::make_unique<net::Client>(server_, nickname_, std::string(net::game_version()), build, ask_items(), net::fallback_build());
         items_granted_ = false;
         signed_in_ = in_game_ = false;
         list_requested_ = joined_requested_ = false;

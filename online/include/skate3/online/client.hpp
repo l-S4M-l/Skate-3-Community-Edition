@@ -56,10 +56,10 @@ struct ClientEvent {
 // The client's logic over datagrams.
 class ClientCore {
 public:
-    // ask: what to ask the server for at connect (ce_items.hpp FEATURE_ bits: custom items, ...), 0 the plain connect; a server without them ignores the ask.
+    // ask_items: ask the server for custom items (ce_items.hpp) at connect; a server without them ignores the ask.
     // hardware: the IDs the sign-in carries (hardware::local() for a real connection; a 0.3.8 server takes none without).
     ClientCore(std::uint64_t nonce, std::string_view nickname, std::string_view game_version, std::span<const hardware::HardwareId> hardware,
-               const Build& build, TimePoint now, std::uint32_t ask = 0);
+               const Build& build, TimePoint now, bool ask_items = false);
 
     bool closed() const { return state_ == State::Closed; }
     bool connected() const { return state_ == State::Connected; }
@@ -108,7 +108,7 @@ private:
     std::optional<Duration> rtt_;
     bool signed_in_ = false;
     // ==== custom items ====
-    std::uint32_t ask_ = 0;
+    bool ask_items_ = false;
     std::optional<items::Grant> grant_;
     struct Upload { items::Hash hash{}; std::shared_ptr<const Bytes> data; std::size_t offset = 0; };
     std::deque<Upload> uploads_;
@@ -137,8 +137,8 @@ private:
 class Client {
 public:
     // Starts connecting to `server` ("host:port", or a host at the default port) as `nickname`.
-    // ask: what to ask for at connect (ClientCore).
-    Client(std::string server, std::string nickname, std::string game_version, const Build& build, std::uint32_t ask = 0,
+    // ask_items: ask for custom items at connect (ClientCore).
+    Client(std::string server, std::string nickname, std::string game_version, const Build& build, bool ask_items = false,
            std::optional<Build> fallback = std::nullopt);
     ~Client(); // tells the server and joins the thread
     Client(const Client&) = delete;

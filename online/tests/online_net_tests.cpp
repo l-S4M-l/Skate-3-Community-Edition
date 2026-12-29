@@ -1631,8 +1631,7 @@ void custom_items_client() {
     const std::uint32_t connection = 9;
     struct Run { ClientCore core; std::unique_ptr<Endpoint> server; };
     // a client, its connect, and the server's accept (with `grant` after the proof when given)
-    constexpr std::uint32_t asked = items::FEATURE_ITEMS | items::FEATURE_TOURNAMENT;
-    const auto start = [&](std::uint32_t ask, std::optional<items::Grant> grant, TimePoint now, Bytes& connect) {
+    const auto start = [&](bool ask, std::optional<items::Grant> grant, TimePoint now, Bytes& connect) {
         Run run{ClientCore(77, "Tester", "v", {}, build, now, ask), nullptr};
         run.core.update(now);
         const auto out = run.core.take_outgoing();
@@ -1660,7 +1659,7 @@ void custom_items_client() {
     {   // not asked: the connect is the one every build sends, a grant is not taken, an item tag is an unknown message
         TimePoint now = Clock::now();
         Bytes connect;
-        auto run = start(0, grant, now, connect);
+        auto run = start(false, grant, now, connect);
         check(connect.size() == 4 + 8 + KEY_BYTES + PROOF_BYTES, "a client not asking for items sends the plain connect");
         check(run.core.connected() && !run.core.grant(), "a grant is not taken unasked");
         Writer welcome; welcome.u8(0); welcome.u64(5);
@@ -1672,8 +1671,8 @@ void custom_items_client() {
     {   // asked, from an older server: no grant, and the connection is as any
         TimePoint now = Clock::now();
         Bytes connect;
-        auto run = start(asked, std::nullopt, now, connect);
-        const Bytes ask = items::connect_extension(asked);
+        auto run = start(true, std::nullopt, now, connect);
+        const Bytes ask = items::connect_extension(items::FEATURE_ITEMS | items::FEATURE_TOURNAMENT);
         check(connect.size() == 4 + 8 + KEY_BYTES + PROOF_BYTES + ask.size() && std::equal(ask.begin(), ask.end(), connect.end() - std::ptrdiff_t(ask.size())),
               "a client asking for items adds the extension after the proof");
         check(run.core.connected() && !run.core.grant(), "an accept without a grant leaves items off");
@@ -1681,7 +1680,7 @@ void custom_items_client() {
     {   // ==== tournament ==== a server with its item cache off grants tournaments alone: item messages stay unknown
         TimePoint now = Clock::now();
         Bytes connect;
-        auto run = start(asked, items::Grant{items::FEATURE_TOURNAMENT, items::MAX_ITEM, 32u << 20, items::CHUNK}, now, connect);
+        auto run = start(true, items::Grant{items::FEATURE_TOURNAMENT, items::MAX_ITEM, 32u << 20, items::CHUNK}, now, connect);
         check(run.core.grant() && run.core.grant()->tournaments() && !run.core.grant()->items(), "tournaments are granted without items");
         run.server->send_reliable(items::encode_server_item_message({items::ServerItemMessage::Kind::Upload, 0, {}, sha256(text("x"))}));
         pump(run, now, 10);
@@ -1690,7 +1689,7 @@ void custom_items_client() {
     {   // asked and granted: the grant comes with the sign-in, item messages are events, an upload goes out in order and paced
         TimePoint now = Clock::now();
         Bytes connect;
-        auto run = start(asked, grant, now, connect);
+        auto run = start(true, grant, now, connect);
         check(run.core.connected() && run.core.grant() && run.core.grant()->items(), "the grant is read after the accept's proof");
         Writer welcome; welcome.u8(0); welcome.u64(5);
         run.server->send_reliable(welcome.data());
