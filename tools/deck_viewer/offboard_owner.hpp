@@ -1548,7 +1548,9 @@ inline graph_skater::OffboardPublication publish(Owner& o, Context& c, rf::Physi
     std::uint32_t& flags_872 = c.wipeout ? c.wipeout->board_ground.collision_flags : o.alignment_flags_872;
     if (!c.wipeout) o.alignment_flags_872 &= 0x01FF'FFFFu; // BoardGround 82C07D20 clears the high bits each post-physics
     ob::board_manager::runtime::OffBoardPublication fill{};
-    (void)ob::board_manager::runtime::publish(o.live, flags_872, parts, o.fields, o.possession, observe_input(o, c), o.drive_frames[11], fill);
+    auto seen = observe_input(o, c);
+    if (o.skate2) seen.toolkit_deck = c.p.toolkit_deck_64; // 823A08F4..924 (S3 82D76DB8..DFC the same, not in CE): the way to the board as this tick found it, not after the step
+    (void)ob::board_manager::runtime::publish(o.live, flags_872, parts, o.fields, o.possession, seen, o.drive_frames[11], fill);
     out.angle_36 = fill.angle_36;
     out.angle_40 = fill.angle_40;
     out.flag_311 = fill.flag_311 != 0;

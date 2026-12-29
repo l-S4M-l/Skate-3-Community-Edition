@@ -105,6 +105,7 @@ def install(exe):
         part = target.with_suffix(".part")
         part.write_bytes(data)
         part.replace(target)
+    (home / "private" / "cas").mkdir(parents=True, exist_ok=True)  # his own, empty: else he rides as the skater somebody's Edit Skater run left in the shared private/cas/record.txt
     return target
 
 
