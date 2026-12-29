@@ -640,7 +640,7 @@ the old join. CE keeps one state number, `BipedGround` (500), for Skate 2's 500 
 | Part | Skate 2 | Skate 3 | Skate 2 / code here |
 |---|---|---|---|
 | Sticks | As the last update (1.02) reads them, also on a copy of the disc: where the camera sees the stick pointing, in the skater's own frame and at full length. A turn on the spot goes on after the stick is let go, until he faces where it pointed. He starts to run past 0.7 of the way ahead. A stick counts as held after 0.2 s. (The disc's version steered by curves from the skater and had no side steps) | From the camera | 1.02 826F7668, 824E6314..824E68F4; `skate2_walk_stick`, `produce_walk` |
-| Side steps | Standing with **B** held: one of eight steps where the stick points, 0.5 to 0.8 m each, without turning. The clips (`OFB_STEP_BRD_0` to `_315`) are on the disc, the eight states came with 1.02 and are built here. A step plays to its end before the next | None | 1.02 824E53B8 (`step_towards`), `update_skate2` |
+| Side steps | Standing with **B** held: one of eight steps where the stick points, 0.44 to 0.70 m each (hidden rides, both stances), without turning. The clips (`OFB_STEP_BRD_0` to `_315`) are on the disc, the eight states came with 1.02 and are built here. A step plays to its end before the next | None | 1.02 824E53B8 (`step_towards`), `update_skate2` |
 | Order of a tick | The walk moves its clip and takes the pose before the graphs run, plans the next step after them | Graphs, then the clip | 82A9BE90, 82A992F0; `SkaterAnimation::advance` |
 | May he walk | Yes, but in 500 only with a stick over 0.2 and room ahead: three round lines (0.165 m) 0.55 m ahead and a path to ground of a normal over 0.8. Not within 0.5 s of the last walk. The walk is ready from the start | No such test | 82B9C100, 82B9C438, 82B684D8, 82336498, 82A932B0, 82A93D44 |
 | Standing (500) | The body follows the clip, is lifted or lowered a fifth of the way to the feet a tick, turns by 135 degrees a second, and along a wall by itself; speed he came with is gone after 1/6 s | One controller for both | 82B67860, 82B67E28, 82B67D08, 829957A0 |
@@ -674,8 +674,9 @@ for the five states on foot, the walk again 1521 ticks: no difference over 0.000
 rides away. Ours lost the wish at the first tick in the air and he just landed: the joined action graph had kept Skate 3's transitions of `OnBoardGeneral`, whose first leaves for `OBAir.Dismount`
 as soon as he is off his board in the air. Skate 2's own there waits for a run-out (`AccidentalDismount`, `PhysicsWantsRunout`). Now `older_graph.cpp` takes Skate 2's. With both
 triggers, X and A held in that jump he goes into the coffin (DBLGrab, then Coffin) in the air and lands lying in the ground, which throws him up. The presses of the clip, tick for tick (X at 0,
-RT at 8 to 20, Y at 17, RT 30, X 31, LT 32, A 33): the same states as in Wispp's port on every tick (500 x26, 502 x26, 200, 201 x26, 100, 300). How far he flies is chance: 2 to 9 m
-here, 2 to 150 m in the port. Skate 1 has no way off the board and no coffin, so no such launch; Skate 3 keeps its own graph.
+RT at 8 to 20, Y at 17, RT 30, X 31, LT 32, A 33): the same states as in Wispp's port on every tick (500 x26, 502 x26, 200, 201 x26, 100, 300). The same skater and presses give the
+same flight to the bit, and a demo of it plays back; the smallest difference gives another one: the board 1.6 to 70 m up here (other stance, other trucks), up to 150 m for the body in the port.
+Skate 1 has no way off the board and no coffin, so no such launch; Skate 3 keeps its own graph.
 
 ### Step 4: the air, the deck, the run-out
 

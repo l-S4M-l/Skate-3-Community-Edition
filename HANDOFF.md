@@ -26,6 +26,19 @@ SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-p
   skate 1 and 2 phyics", then "i mean off board and camera not just like how the game works ... it should be skate 1 game playwise same with skate 2")
 - One choice, Game Settings > Difficulty Settings > Physics (Skate 3 / Skate 2 / Skate 1), one set per map load. A set brings that game's riding, falls, tricks, scoring and camera (Skate 1: Camera
   Angle Low; High stays Skate 3's) and, on Skate 2, its off board; on Skate 1 nobody gets off. Numbers come from the player's own copy at run time. The entries below are the pieces.
+- 2026-12-28, user: "were missing side steps btw like holding be and moving side to side and forward n shi", "its skate 2 only": on the Skate 2 set, standing on foot with B held, the left stick takes one of
+  eight steps without turning. They came with Skate 2's last update (1.02); the clips are on the disc, the states are built here. With them the walk's stick is 1.02's: from the camera, and he runs sooner.
+  Rides: all eight, both stances, 0.44 to 0.70 m each; a demo of them bit for bit.
+- 2026-12-28, user, with a clip: "also grind camera is bugged in skate 2 phys": in a grind the Skate 2 camera looked at the middle of the map (the grind's point was filled after the camera had read it).
+  Same kerb grind before and after: the view swung to -143 degrees, now it stays within 20 of the rail, on Camera Angle High within 7. `grind_owner.hpp`.
+- 2026-12-28, user, two clips: "skate 1 and 2 phys are missing this bug thats in the video", "another bug thats also in skate 2": jump on foot, throw the board, Y in the air, then both triggers + X + A: he gets on in
+  mid-air, goes into a coffin and the landing throws him. Works on the Skate 2 set: the joined graph had kept Skate 3's way out of `OnBoardGeneral` (`older_graph.cpp`). The clip's presses give the port's states
+  tick for tick; the same presses and skater give the same flight to the bit (a demo of it verifies), another stance or other trucks another one (the board up to 70 m here, he up to 150 in the port).
+  With it comes the plain Skate 2 move: jump on foot, Y, on the board in the air. The first clip's recording froze and shows no jump press: the same trick is INFERRED there. Not on the Skate 1 set: Skate 1 has
+  no way off the board and no coffin.
+- CE main a4397a30 (2026-12-28 evening) is joined, with e5c99150 and 668db61c before it. Checked on it (47f70559): 0 warnings, ctest 318 of 318, launcher 356 of 356, stock gate 21 of 21; Classic Look on or off
+  leaves the rides of all three sets and the two older games' cameras as they are, tick for tick (9,273 ticks); demos of every set bit for bit (6 of 6; without their line refused), 22 of 22 checks from a marker,
+  marker rides on foot 8 of 8, 12 falls. It is the user's test build since 2026-12-29 11:00 (stamp 458404). CE main has gone on since (7c2e27e6 on 2026-12-29): join it and build again before a merge.
 - CE main d27291ad (2026-12-26 evening) is joined. `object_legs` is main's rule for his legs against an object he moves; the Skate 2 set always has it. New with it: main's demo checks start at the last teleport and wipe
   the skating before it (`start_clean`), so the Skate 2 walk is wiped there too and keeps its rules (`offboard_owner.hpp`, test `starting_afresh`). The launcher has `physics_set` under Skating.
   Checked on 3fce0497: 0 warnings, ctest 304 of 304, launcher 344 of 344; stock gate 21 of 21 against main's own build of 9c832fff (the reference in this worktree's `local/physics-refs`); demos of every set bit for bit,
@@ -40,7 +53,7 @@ SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-p
   12 straight falls on the older sets end normally, where d5127991 closed the game.
 - After it: 48f82127 (8b6da70e: a foot on a thrown board counts; on foot his legs touch the board) and eb587a78 (0abf733f, 215459ef: moving objects; 3bc35de4: landing on a wall): ctest 291 of 291 each.
 - Newest build, 3447d7ba (2026-12-26 12:07): 0 warnings, ctest 297 of 297, stock gate 21 of 21, demos of every set bit for bit (without their line refused), 12 straight falls end normally, 22 of the 24
-  off-board rides without a fall (`runout` goofy at a wall and `ledge3`, no real test, as before), Other Physics seen in the menu. The user's test build (`.TESTING BUILDS\Skate 3 Community Edition - Skate 1 and 2 Physics`) was this one, then da31a3cd (the marker fix) and 9ccf1c6f; since 2026-12-27 11:29 it is df6c08cc, one hidden start on each older set.
+  off-board rides without a fall (`runout` goofy at a wall and `ledge3`, no real test, as before), Other Physics seen in the menu. The user's test build (`.TESTING BUILDS\Skate 3 Community Edition - Skate 1 and 2 Physics`) was this one, then da31a3cd (the marker fix) and 9ccf1c6f; since 2026-12-27 11:29 it was df6c08cc, one hidden start on each older set; now see above.
 - 2026-12-26 afternoon, user's clip: "this is a glitch in skate 2 that doesnt work in our physics": a pop out of a revert now throws him up to 3.2 m on the Skate 2 set, as in Skate 2. One rule: the older games
   end a revert only by its own angle or time, Skate 3 also when its clip is gone (`flags_2472` in `main.cpp`; `SKATE2_PHYSICS.md` row 44b, `SKATE1_PHYSICS.md` row 61b; rides `revert-pop-*` in `measure.py`).
   Same day, user: "online allow users to have watever physics set they want": the host's pick is gone (entry of the option below).

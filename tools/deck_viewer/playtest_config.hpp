@@ -286,7 +286,7 @@ inline constexpr const char* no_board_magnetism_description =
 // ==== skate 1 / 2 physics ==== written when the player first picks one (not in default_text: no key = Skate 3)
 inline constexpr const char* physics_set_description =
     "Physics: skate3 = this game's own, skate2 = Skate 2's, skate1 = Skate 1's (each needs your own copy of that game, below). Also in "
-    "Game Settings > Difficulty Settings > Physics. Party Play always plays Skate 3's, an online game what its host picked.";
+    "Game Settings > Difficulty Settings > Physics. Party Play always plays Skate 3's; online everyone skates on their own pick.";
 inline constexpr const char* online_physics_description =
     "Online physics (on / off): in an online game or Party Play your skater uses the real game's online physics: fewer solver "
     "passes, your own arms and legs never hit each other, skaters pass through each other, and off your board you pass through a "
