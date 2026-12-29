@@ -22,9 +22,41 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+SKATE 1 AND SKATE 2 PHYSICS: START HERE TO WORK ON IT (2026-12-29, branch `skate1-2-physics`; user: "push this branch to github please, wispp wants to work on it")
+- State: on GitHub since 2026-12-29, not merged into CE main. CE main 849e2623 is joined. Playable: Skate 3, Skate 2 and Skate 1 physics, each older one with its own riding, tricks, falls, scoring and camera,
+  Skate 2 also with its own off board. What was done when, and each check, is in the entries below this one; this one is only what you need to start.
+- Set up as any clone (README "Developer setup from a fresh clone", `docs/TEAM_SETUP.md`). An older set needs your own copy of that game: the launcher's settings, or `SKATE1_DATA` = the disc image and
+  `SKATE2_DATA` = the disc image or the folder with `data/`. Its graphs, clips and numbers are read from there when you play; nothing of them is in the repo, and that must stay so (it is public).
+- Pick a set: Game Settings > Difficulty Settings > Physics, or `physics_set = skate2` in config.ini, or `--physics-set skate2`. It changes on the spot. `--physics-switch-at TICK:SET` does it in a run.
+- Where the code is. `include/skate3/physics_set.hpp`: the three names. `tools/retail_cache/physics_data.cpp`: the older games' numbers from the player's copy. `animation/graph/src/older_graph.cpp`: their graphs joined
+  with Skate 3's. `tools/deck_viewer/set_graphs.hpp`: which clips and roots a set rides on. `skate1_*.hpp` and `skate2_offboard_*.hpp` there: rules that Skate 3 has nothing like. Rules both have, with other numbers or
+  another order, sit beside Skate 3's in the same file, marked `==== skate 1 / 2 physics ====`. A set hangs on `physics_set()` of its numbers; in the fall's code `s.skate2` means both older sets, `s.skate1` Skate 1 alone.
+- Where the proof is. `research/SKATE2_PHYSICS.md` and `research/SKATE1_PHYSICS.md`: every rule that differs, with the address in the game, our file, and whether it is read (RECOVERED) or a guess (INFERRED, OPEN). Addresses are
+  the disc versions', not update 1.02's, which the Rust port uses; the side steps are the one part taken from 1.02. `research/PHYSICS_SET_OPTION.md`: what the choice does to demos, records, online, Party Play, replays.
+  `research/SKATE2_RIDES_VS_PORT.md` and `PHYSICS_THREE_GAMES_MEASURED.md`: the same presses here and in the Rust port.
+- Before you push a change: a full build, ctest with `SKATE1_DATA`, `SKATE2_DATA` and `SKATE3_FILES` set (without them the tests of the older sets skip and say so), and `tools/physics_refs/stock_gate.py EXE`:
+  Skate 3 must stay the same to the bit in all 21 rides. Its reference is a build of CE main itself, made once (`--set-base`); the one used so far is 9c832fff.
+- To compare with the Rust port: `tools/physics_refs/measure.py --port TEST_EXE` and `--ce EXE --set skate2` ride one list of presses in both. For one ride: `--script-input`, `--physical-skater`, and the logs
+  `--offboard-trace`, `--wipeout-trace`, `--foot-ik-trace`; `SKATE3_TRACE_CLIP=_` prints every clip he plays.
+- Rules that hold: Skate 3 is the default and stays to the bit. A rule comes from the game's data or code, never from feel or video; what is not proven is called open. The demo header line `set physics_set` and the names in
+  it never change (old demos). Party Play always rides Skate 3's. The Claude session on this branch fetches before each push and never forces; please do the same, or work on a branch of your own from it.
+- New on 2026-12-29, all read from the games' code (rows 52 to 57 of `research/SKATE2_PHYSICS.md`, rows 66 and 128 of `research/SKATE1_PHYSICS.md`): on Skate 2 he falls with his riding weights, and after a respawn less
+  than a metre away he stays light until the end of that ride; Skate 2's riding clips keep the root on the ground, Skate 3's 0.089 m above it, so they are lifted in the clip (`FrameSource::root_on_board`); on foot the
+  drives hold twice as hard; the height he lands for is worked out once; on both older sets he is placed once a tick on his own arc in the air (CE's Skate 3 does it twice: a follow-up there), and a board or a body that
+  the engine step threw apart is put back. Checked on 1460ca14: 0 warnings, ctest 319 of 319. NOT ridden yet: the stock gate, demos, falls and marker rides were last run on 47f70559 (all passed, next entry).
+- Open, worst first; the pages' own "Open" and "Only close" parts have the rest:
+  - The coffin launch out of a jump on foot (user's clip, entry below) goes through the Rust port's states tick for tick, but how hard he is thrown differs: 7 to 57 m/s here and over 400
+    in three of sixteen rides, where Skate 2's own check then puts him back; 5 to 69 m/s in the port. Known so far: he is set down 2 cm to the side when he gets off (the clip's movement piles up while he rides,
+    `next_trajectory`; Skate 2 clears it after every tick, 82992E48 to 829946B8), and the thrown board rolls another way. The session here is on it.
+  - Light objects (a box of 15 kg, a bin of 25 kg) tip over while he pushes them and he falls over them in 3 of 4 rides: Skate 2's rules on Skate 3's objects.
+  - Rolling up a quarter pipe he gets 2 to 6 cm higher than in the port, cause unknown. The first tick of a walk puts his body over the first foot at once, 0.15 to 0.9 m; whether Skate 2 looks like that is not known.
+  - Skate 1: a pop out of a revert ends in a fall at two of three timings, never compared with the real game. How he settles after a landing is only close.
+  - Never tried: an online challenge between two sets, a marker trip in the middle of a jump on foot, a map trip on foot.
+  - Left out: Hall of Meat rules, the older games' HUD looks and D-pad gestures, slow motion, pedestrians, skitching, rumble.
+  - The server's rule for the set (which records a run may enter) is written on a branch `physics-set` 944aa8c of the user's copy of the Rust repository; it is not pushed, ask for it.
 SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-physics`, worktree `.CLAUDE WORKSPACES\skate3-ce-s12-physics`; coordinating session; user: "add
   skate 1 and 2 phyics", then "i mean off board and camera not just like how the game works ... it should be skate 1 game playwise same with skate 2")
-- One choice, Game Settings > Difficulty Settings > Physics (Skate 3 / Skate 2 / Skate 1), one set per map load. A set brings that game's riding, falls, tricks, scoring and camera (Skate 1: Camera
+- One choice, Game Settings > Difficulty Settings > Physics (Skate 3 / Skate 2 / Skate 1); it changes on the spot. A set brings that game's riding, falls, tricks, scoring and camera (Skate 1: Camera
   Angle Low; High stays Skate 3's) and, on Skate 2, its off board; on Skate 1 nobody gets off. Numbers come from the player's own copy at run time. The entries below are the pieces.
 - 2026-12-28, user: "were missing side steps btw like holding be and moving side to side and forward n shi", "its skate 2 only": on the Skate 2 set, standing on foot with B held, the left stick takes one of
   eight steps without turning. They came with Skate 2's last update (1.02); the clips are on the disc, the states are built here. With them the walk's stick is 1.02's: from the camera, and he runs sooner.
@@ -38,7 +70,7 @@ SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-p
   no way off the board and no coffin.
 - CE main a4397a30 (2026-12-28 evening) is joined, with e5c99150 and 668db61c before it. Checked on it (47f70559): 0 warnings, ctest 318 of 318, launcher 356 of 356, stock gate 21 of 21; Classic Look on or off
   leaves the rides of all three sets and the two older games' cameras as they are, tick for tick (9,273 ticks); demos of every set bit for bit (6 of 6; without their line refused), 22 of 22 checks from a marker,
-  marker rides on foot 8 of 8, 12 falls. It is the user's test build since 2026-12-29 11:00 (stamp 458404). CE main has gone on since (7c2e27e6 on 2026-12-29): join it and build again before a merge.
+  marker rides on foot 8 of 8, 12 falls. It is the user's test build since 2026-12-29 11:00 (stamp 458404). Since 7680fa04 CE main 849e2623 (2026-12-29 morning) is joined too: 0 warnings, ctest 319 of 319.
 - CE main d27291ad (2026-12-26 evening) is joined. `object_legs` is main's rule for his legs against an object he moves; the Skate 2 set always has it. New with it: main's demo checks start at the last teleport and wipe
   the skating before it (`start_clean`), so the Skate 2 walk is wiped there too and keeps its rules (`offboard_owner.hpp`, test `starting_afresh`). The launcher has `physics_set` under Skating.
   Checked on 3fce0497: 0 warnings, ctest 304 of 304, launcher 344 of 344; stock gate 21 of 21 against main's own build of 9c832fff (the reference in this worktree's `local/physics-refs`); demos of every set bit for bit,
@@ -69,7 +101,7 @@ SKATE 1 AND SKATE 2 PHYSICS, ALL PIECES TOGETHER (2026-12-25, branch `skate1-2-p
 - Closed as no fault of the sets: the ordinary push is weaker than the mongo push (the port and stock too); a standing skater turns on a joint of two road triangles (stock too).
 - Open: jumping over a movable object earns nothing on any set; stock Skate 3's own lean fault (TU3 82BD8D98) waits for the user's word. Left out: Hall of Meat rules, the older games' HUD looks,
   slow motion, pedestrians, skitching, rumble.
-- The server's rule for the set is on the Rust branch `physics-set` 944aa8c (`cargo test -p skate2-net` 221 passed, release build), not proposed to Wispp yet. Not merged into CE main, not pushed.
+- The server's rule for the set is on the Rust branch `physics-set` 944aa8c (`cargo test -p skate2-net` 221 passed, release build), not proposed to Wispp yet. Not merged into CE main; on GitHub since 2026-12-29 (the entry above).
 SKATE 2 OFF THE BOARD: WORKS IN THE GAME (2026-12-25, branch `s12-skate2`, worktree
   `.CLAUDE WORKSPACES\skate3-ce-s12-skate2`; user: "if you switch to skate 1 physics on the skate 1 map essentially it should be skate 1 game playwise same with skate 2";
   the coordinating session merges)
@@ -100,7 +132,7 @@ SKATE 2 OFF THE BOARD: WORKS IN THE GAME (2026-12-25, branch `s12-skate2`, workt
 - To look at by eye: when he starts to walk his body is over the first foot within one tick, 0.15 m from standing, 0.2 to 0.9 m when he lets go of an object and walks on. The first foot and the numbers are Skate 2's; whether it
   looks like this there is OPEN.
 - Falls while getting off rolling (request 29): the rule and all its inputs are Skate 2's, read again; the board scrapes a wall or a steep slope each time. Closed: the port falls as often (the entry above).
-- State: all of it is merged into `skate1-2-physics` by the coordinating session and tested there (its entry above). Not pushed.
+- State: all of it is merged into `skate1-2-physics` by the coordinating session and tested there (its entry above), and on GitHub with it.
 EDIT SKATER > OTHER PHYSICS: SKATE 2'S AND SKATE 1'S OWN TRUCKS AND WHEELS (2026-12-25, branch `s12-edit-skater`, merged into `skate1-2-physics`;
   user: "make so in edit skater you have a other physics tab where you can set other options for skate 1 and 2")
 - Edit Skater's last row opens four sliders. They start at the older games' own 0.3 trucks and 0.7 wheels; the Skate 3 rows are as they were. Kept in record.txt and in skater setups
