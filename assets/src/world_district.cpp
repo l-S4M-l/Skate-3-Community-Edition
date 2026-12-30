@@ -1103,11 +1103,11 @@ static District load_district_impl(WorldArchive* world, const std::filesystem::p
                     if (pres && options.textures) {
                         TextureOut t;
                         for (auto& tex : read_skate_it_textures(bytes)) {
-                            auto g = std::make_shared<GpuTexture>(std::move(tex.texture));
+                            t.dims.push_back({tex.texture.width, tex.texture.height, 1}); // the game's own size, whatever the packs have
+                            auto g = hd::best(std::move(tex.texture));
                             if (options.flip_rows) flip_texture_rows(*g);
                             char n[24];
                             std::snprintf(n, sizeof n, "0x%016llx", static_cast<unsigned long long>(tex.guid));
-                            t.dims.push_back({g->width, g->height, 1});
                             t.textures.emplace_back(n, std::move(g));
                             t.guids.push_back(tex.guid);
                         }

@@ -28,6 +28,40 @@ NO PLAYER NAMES IN THE REPLAY EDITOR (2026-12-30, branch `replay-editor-names` o
   HUD row says. All back as it closes. A round's scoreboard in a loaded demo stays (the HUD row turns that off). research/REPLAY_EDITOR.md section 8.
 - NOT checked yet: the build, the tests and the pictures are waiting for their turn (calm mode).
 
+THE LAUNCHER CAN BE RESIZED FROM ANY EDGE OR CORNER (2026-12-30, branch `launcher-resize` on CE main bc3e7854, worktree
+  `.CLAUDE WORKSPACES\skate3-ce-replay-cam`, session CE New Mods; user: "allow the launcher to be resized btw"; merged into CE main 2026-12-30, "Merge it"; not pushed)
+- The window draws its own frame. It could be resized before, but no arrow ever showed, and a press only counted where it reached the window itself (not over a list or button).
+  Now it answers Windows' question where the border is (`MainWindow.nativeEvent`, `_border_at`: 7 px in, corners 16 px along), so Windows shows the arrows and does the
+  resizing. `begin_edge_resize` is gone. Smallest size 960x620 as before; the size is kept for the next start as before.
+- Home's scroll bar in a very short window lies on that border: there the bar keeps the mouse.
+- Not done: Windows' own snapping (Win + arrows, dragging to a screen's edge) still does nothing; it needs a window with a Windows frame.
+- Checked: on a private desktop, never on the user's screen (session notes, launcher-resize\drag.py): every edge, corner and arrow on all 11 pages, real drags out and
+  back in to the smallest size, maximised, a window on a screen left of the main one; pictures of all pages at 960x620 and 1900x1200. Launcher tests: all pass, except
+  the crash below.
+- NOT checked: with a real mouse; at 125 % and more display scaling (only the numbers).
+- FOUND, not fixed, on main too: the launcher crashes when config.ini changes just as its settings panel is closed (game_settings_panel.py, `watcher.fileChanged.connect(lambda ...)`:
+  the lambda is called after Python cleared it). It made two of about 15 test runs die here (0xC0000005); launcher-resize\stale2.py forces it on main 3 of 3 times.
+
+BLENDER ADD-ONS WITHOUT THIS PC'S PATHS (2026-12-30, on CE main bc3e7854; user: "Clean both")
+- The skater files inside both add-ons' zips (`data/skater.blend`, `data/skaters.blend`) held the folders they were made in, user folder included. New
+  `tools/blender/drop_paths.py`, run by `build_cosmetic_kit.ps1`, cuts every path under a user's folder to its file name and fails if one is left.
+- Remade: `build-dist\blender plugins\` (both), `build-dist\skate3_map_tools.zip`, `.TESTING BUILDS\skate3_map_tools.zip`; the main checkout's
+  `tools/blender/skate3_map_tools/data/skater.blend`, which the next playtest packs. The cosmetics zip there was from 2026-12-08: now main's code.
+- Checked: pictures and meshes the same as before; from the zips, map add-on 20 of 20 and cosmetics add-on 85 of 85 in Blender 4.2 and 5.2.
+- NOT checked: build_cosmetic_kit.ps1 from start to end (only the new step).
+
+HD TEXTURES FOR SKATE IT'S 14 MAPS (2026-12-30, branch `hd-textures-skate-it` on CE main accb1d0f, worktree `.CLAUDE WORKSPACES\skate3-ce-hd-skate-it`;
+  user: "Start"; merged into CE main 2026-12-30, "Merge it"; not pushed)
+- `Skate It HD textures.sce`, 283 MB, in build-dist\Distributable mods\other: 1,015 colour textures of the maps at 4x, opened by the player's own Skate It files alone. It
+  needs a build with this branch: before it the game did not look for larger pictures on these maps.
+- Code: the Skate It loader asks the packs (`hd::best`, world_district.cpp); `skate3_hd_textures` list / dump / pack read the decrypted image or the folder; the upscaler waits for
+  `skate.3.exe` too (the release's name), not only `skate 3.exe`.
+- Checked: all pictures against their originals; ctest 295 of 295 (the three that need discs, and `skate_it_world` with the real disc, run on their own); launcher tests 430; `upscale.py self-check`;
+  the .sce installed, on and off through the launcher's own code; all 14 maps load with the pack at their spawn; three maps with and without; four 22 s rides in Paris, about 1000 fps both ways.
+- NOT checked: riding around by hand, away from the spawns; travel between maps; online; a card with little memory. One Plan B run took 63 s to close (its first frame came at 11 s);
+  two more took 12 and 14 s, the cause was not found. One run of the upscaler died by itself (python, 0xc000070a) and went on after a restart.
+- How it is made, numbers: research/modding/HD_TEXTURES.md "Skate It".
+
 NO MORE STUTTER WHEN ANOTHER PLAYER'S SKATER COMES IN (2026-12-30, on CE main f61944e0, from the Skate 2 Rust port's side)
 - Before: about a second after "<name> has joined pre-game lobby" the joiner's skater was put into the scene in one frame, 86 to 181 ms in a player's log,
   again for each item of his that came later. Now a worker makes it ready while the game goes on and the frames copy its textures; the swap costs the game

@@ -1,0 +1,13 @@
+{
+  "id": "hd-textures-skate-it",
+  "name": "HD Textures: Skate It",
+  "version": "1.0.0",
+  "type": "hd_textures",
+  "author": "Skate 3 Community Edition",
+  "description": "Sharper textures for Skate It's 14 maps. Opened by your own Skate It game files; without them the game's own textures are used.",
+  "tags": [
+    "textures",
+    "graphics",
+    "skate it"
+  ]
+}

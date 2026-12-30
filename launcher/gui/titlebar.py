@@ -81,9 +81,6 @@ class TitleBar(QWidget):
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 (Qt)
         if event.button() == Qt.LeftButton:
-            begin_resize = getattr(self.window_ref, "begin_edge_resize", None)
-            if begin_resize is not None and begin_resize(event.globalPos()):  # the window's top / right edge: resize
-                return
             if hasattr(self.window_ref.windowHandle(), "startSystemMove") and self.window_ref.windowHandle().startSystemMove():
                 return
             self._drag_offset = event.globalPos() - self.window_ref.frameGeometry().topLeft()

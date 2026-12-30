@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from PyQt5.QtCore import QPoint, QSize, Qt
-from PyQt5.QtWidgets import QStyledItemDelegate
+from PyQt5.QtWidgets import QApplication, QStyledItemDelegate
 
 from backend.controllers.pad_config import Handler
 from backend.services import Services
@@ -158,3 +158,25 @@ def test_the_page_lines_up_with_the_other_pages_and_itself(qtbot, window, monkey
     page._show_model()
     page._show_model()
     assert page.ui.handlerCombo.isEditable() and isinstance(page.ui.handlerCombo.itemDelegate(), QStyledItemDelegate)
+
+
+def test_the_window_can_be_resized_from_every_edge_and_corner(qtbot, window) -> None:
+    """User, 2026-12-30: "allow the launcher to be resized". Windows asks a window without a frame where its border is."""
+    import ctypes
+    from ctypes import wintypes
+    w = window
+    w.resize(1200, 750); w.show(); w.navigate(0); _settle(qtbot, w)
+    # Windows' names: left 10, right 11, top 12, top left 13, top right 14, bottom 15, bottom left 16, bottom right 17
+    places = {(3, 300): 10, (1196, 300): 11, (600, 3): 12, (3, 12): 13, (12, 3): 13, (1196, 12): 14, (600, 746): 15, (12, 746): 16, (1190, 746): 17,
+              (600, 300): 0, (12, 12): 0, (w.titlebar.close.mapTo(w, w.titlebar.close.rect().topRight()).x(), 9): 0}  # inside: the page, the close button
+    assert {at: w._border_at(*at, 1200, 750) for at in places} == places
+    assert w._border_at(10, 300, 1800, 1125, 1.5) == 10 and w._border_at(11, 300, 1800, 1125, 1.5) == 0  # 150 % display scaling: 10.5 pixels
+
+    def ask(x: int, y: int):  # as Windows does, in screen pixels
+        r = wintypes.RECT(); ctypes.windll.user32.GetWindowRect(wintypes.HWND(int(w.winId())), ctypes.byref(r))
+        msg = wintypes.MSG(int(w.winId()), 0x0084, 0, ((r.top + y) & 0xFFFF) << 16 | (r.left + x) & 0xFFFF)
+        return w.nativeEvent(b"windows_generic_MSG", ctypes.addressof(msg))
+    if QApplication.platformName() != "windows": return  # (offscreen has no real window to ask about)
+    assert ask(3, 300) == (True, 10) and ask(600, 300)[0] is False
+    w.showMaximized()
+    assert ask(3, 300)[0] is False
