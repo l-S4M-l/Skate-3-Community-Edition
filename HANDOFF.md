@@ -22,6 +22,19 @@ CURRENT STATE (2026-12-16; trimmed by the CE main session, user: "clean up the c
 - Releases: v.0.3.1 = playtest 280748 (GitHub release by the user, 2026-12-15); tag V.0.3.2 on 3a60ee2d. Tag V.0.3.4 on f27379b2. Playtest 671478 (2026-12-18). `shader-rewrite` merged 2026-12-17 (entry below); no held branch.
 
 ENTRIES, NEWEST FIRST
+RAY-TRACED REFLECTIONS FOLLOW THE SURFACE (2026-12-30, branch `ray-reflection-bumps` on CE main a2281e36, worktree `.CLAUDE WORKSPACES\skate3-ce-clothes`, session "performance bugs";
+  user: "issues lighting reflections are innacurate too shiny, its like it doesnt take the normal into account so its just like a perfect mirror, it looks super unrealistic";
+  merged into CE main 2026-12-30, "looks good merge it")
+- Reflections (Graphics Overhaul > Ray Tracing) sent one ray off the flat triangle: every glossy surface and all wet ground was a sharp mirror. Now the rays go off the material's own
+  normal and gloss maps, as the game bumps its reflections, and weaker square on than at a glancing angle; on wet ground they go off the rain's rings and small waves, and the screen
+  trace (the last picture as one sharp mirror) is not used with them. Street lamps have a soft glint in wet ground. The trees in a reflection have the Foliage Season's colours.
+- Also without ray tracing: grass and earth get darker in the rain but hold no puddles and mirror nothing.
+- What the game does, causes, strengths, test aids: research/RAY_TRACING.md 4 and 7; WEATHER.md, FOLIAGE_SEASON.md.
+- Checked: full build, all 294 tests; hidden runs with the user's own settings, old and new, looked at side by side: his spot at University in the storm by day and by night, the plaza's
+  glass and lamps, Downtown at night, Community Center by day. Reflections off, dry: the same picture as before (1 of 3.7 million pixels differs, by 2); in the storm only the lawns, and what
+  mirrors them, differ. The camera moved by half a millimetre: the wet road changes less than before.
+- NOT checked: the frame time (the PC runs in calm mode), AMD and Intel cards, Skate 1 and custom maps, videos, by hand.
+
 PB DEMOS GO ON A SECOND LONGER (2026-12-30, branch `pb-demo-tail` on CE main 381b03a4, worktree `.CLAUDE WORKSPACES\skate3-ce-old-city-doors`, session "bug shi";
   user: "if they land at the exact tick the run ends you dont see the final score ... if its got the 2s record 3s")
 - Auto Save PB Demos: 3 s after the run instead of 2 for 1-Ups, challenge packs and Skate 2 spots; 1 s instead of none for every other spot, whose run already

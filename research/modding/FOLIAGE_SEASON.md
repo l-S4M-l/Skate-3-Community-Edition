@@ -36,7 +36,8 @@ winter trees".
 - **Tried and left out: bare winter trees.** The leaf cards have no branches painted behind the leaves, so taking leaves away leaves crumbs in the
   air, and a higher alpha cut-out takes almost nothing away (the alpha is nearly on / off). A bare tree would need another texture
   (`sur_Foliage_Branch_02_D` is one) on the crown's cards.
-- Baked Cube Maps' pictures were taken with the original trees: glass that shows them keeps those.
+- Baked Cube Maps' pictures were taken with the original trees: glass that shows them keeps those. Ray-traced reflections have the season's
+  leaves (without the snow on them): the leaf's mask and its colours are in `host_outdoors.glsl`, for map.frag and ray_shade.glsl.
 
 ## Cherry Blossom (5), 2026-12-16
 

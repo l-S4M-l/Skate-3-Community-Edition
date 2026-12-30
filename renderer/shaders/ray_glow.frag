@@ -57,9 +57,8 @@ void main() {
     vec3 n = normalize(cross(dot(down, down) < dot(up, up) ? down : up, dot(right, right) < dot(left, left) ? right : left));
     if (dot(n, p) > 0.0) n = -n;
 
-    const int order[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
     const ivec2 own = ivec2(gl_FragCoord.xy);
-    const float turn = float(order[(own.y & 3) * 4 + (own.x & 3)]);
+    const float turn = ray_turn(own);
     // one pass over them all, for each of the picks: a light takes it from the ones before with its share of the light so far. Another pick every frame.
     const int picks = clamp(int(pc.what.z), 1, 4);
     const float begin = turn + fract(52.9829189 * fract(dot(vec2(own >> 2), vec2(0.06711056, 0.00583715)))) + 9.8885438 * float(pc.what.y & 1023u); // (16 x the golden ratio's part)

@@ -224,6 +224,9 @@ set now.
   patches the floor is still reflective"): the reflection is scaled by smoothstep(0.35, 0.75) of how soaked the pixel is, so damp ground
   (a slope's dry spots, ground soaking in or drying) is darker but matte; and a part cover (a canopy's or a roof's edge) stays dry: the
   wetness takes smoothstep(0.35, 0.85) of how open the pixel is.
+- **Grass and earth** (2026-12-30, user: "reflections are innacurate too shiny ... just like a perfect mirror"): the rain soaks in, so they get
+  darker but hold no puddles and mirror nothing (`visual_material_flags::soft_ground`, by the diffuse map's name: grass, lawn, dirt, soil,
+  mulch). The wheels' and feet's drops (WeatherSystem, on the CPU) do not know it: in After Rain they can fly where the field has a puddle.
 - **Wet ground** (map.frag): darker (x0.45 where soaked, walls a little), standing water in the low patches of a noise on flat open
   ground (more of it the wetter), rain rings in the water (0.5 m cells, each its own beat), a little unevenness elsewhere. The
   reflection is **screen-space**: host_weather_ssr marches the reflected ray through the PREVIOUS frame's depth with that frame's
@@ -232,7 +235,8 @@ set now.
   multisampled) into map bindings 21 / 22 after each scene pass while the ground is wet (the copies are made at the internal size the
   first time the ground is wet: 16 x 16 placeholders until then). Where the ray leaves the picture: the Live Reflections cube, else the
   clouds. Schlick's Fresnel (F0 0.02), raised so a skater's viewing angle reads as shiny (wet 0.18 + 0.6 F, standing water 0.4 .. 1).
-  The skater, people and everything drawn in the scene pass reflect (one frame late).
+  The skater, people and everything drawn in the scene pass reflect (one frame late). With ray-traced Reflections on, none of this
+  march: the rays (../RAY_TRACING.md 4 and 7).
 - **Rain / snow falling** (weather_fall.vert / .frag): no vertex buffer; 6000 + 18000 x intensity raindrops (5000 + 17000 flakes),
   each a quad at a hashed place in a box of world space wrapped round the camera (48 x 24 m rain, 44 x 20 m snow), falling (9 m/s,
   10.5 m/s and windier in a storm; snow 1.1 m/s swaying) on the weather's clock. Rain: a streak along the fall (the path over 45 ms,

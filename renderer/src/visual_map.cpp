@@ -68,6 +68,13 @@ Plant plant_kind(std::string_view diffuse, bool card, bool tree_effect) {
     return evergreen ? Plant::evergreen : Plant::leafy;
 }
 
+bool soft_ground(std::string_view diffuse) {
+    std::string name(diffuse);
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (const auto dirt = name.find("dirt"); dirt != std::string::npos && name.compare(dirt, 5, "dirty") != 0) return true;
+    return name.find("grass") != std::string::npos || name.find("lawn") != std::string::npos || name.find("soil") != std::string::npos || name.find("mulch") != std::string::npos;
+}
+
 std::vector<CullRun> cull_runs(const VisualMapData& data, std::uint32_t first, std::uint32_t count, std::uint32_t vertex_base, bool solid_only) {
     if (std::size_t{first} + count > data.opaque_indices.size() || count % 3) throw std::invalid_argument("Cull runs outside the opaque indices");
     std::vector<CullRun> runs;
@@ -306,6 +313,7 @@ VisualMapData build_visual_map(const assets::SkateMap& map, const assets::Skater
                     if (p.name == role && !p.values.empty() && !p.values.front().empty()) name = p.values.front();
             const bool tree_effect = v.family == 9u || v.family == 10u;
             v.flags |= static_cast<std::uint32_t>(plant_kind(name, tree_effect || v.alpha_mode != 0u, tree_effect)) << visual_material_flags::plant_shift;
+            if (soft_ground(name)) v.flags |= visual_material_flags::soft_ground; // ==== weather ====
         }
         // REFERENCE state: Skate 2 simple_materials.wgsl foliage_colour; S3 native state pending.
         if(v.family==9u||v.family==10u||m.retail->shader=="environmentsimple.alphatest")v.alpha_cutoff=30.f/255.f;
@@ -912,7 +920,7 @@ void finish_clusters(const VisualMapData& data, const std::vector<std::uint32_t>
 bool plain_world_material(const VisualMaterial& v, std::span<const std::uint32_t> row) {
     namespace f = visual_material_flags;
     constexpr std::uint32_t allowed = f::decal_clamp | f::decal_shader | f::two_sided | f::native_frame | f::native_world | f::culls_back | f::skate2_lightmap |
-                                      f::decal2_uv | f::tree_animate | f::plant_mask | 256u; // (256: a tree's inputs, build_visual_map)
+                                      f::decal2_uv | f::tree_animate | f::plant_mask | f::soft_ground | 256u; // (256: a tree's inputs, build_visual_map)
     if (row.size() < 96 || v.alpha_mode > 1u || !v.lightmap || !(v.flags & f::native_world) || (v.flags & ~allowed) || !v.reserved[1]) return false;
     // the families map.frag treats on their own: glass, water, the sea's fake reflections, the sky and its cards, the HOST ones
     if (v.family == 13u || v.family == 16u || v.family == 30u || v.family == 32u || (v.family >= 40u && v.family <= 46u)) return false;

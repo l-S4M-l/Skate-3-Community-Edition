@@ -41,7 +41,7 @@ set(SKATE3_SHADER_OUT "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 set(SKATE3_PAINT_GLSL "${CMAKE_CURRENT_SOURCE_DIR}/shaders/paint_glow.glsl")
 # the frame block and the lamps' light, shared by map.frag and lamp_volume.frag (==== lamp volume ====)
 set(SKATE3_FRAME_GLSL "${CMAKE_CURRENT_SOURCE_DIR}/shaders/frame_block.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/host_lamp_reach.glsl"
-    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/map_bend.glsl") # ==== map bend ====: map.vert too
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/map_bend.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/host_outdoors.glsl") # ==== map bend ====: map.vert too
 set(SKATE3_SHADER_HEADERS)
 # Native shader equations (game-derived GLSL that map.frag / shadow_post.frag include; never committed).
 # World, shadow and character: the build makes them from your own shaders_final.big (tools/setup/generate_native_shaders.py,

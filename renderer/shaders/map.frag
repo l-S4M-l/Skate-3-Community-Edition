@@ -44,6 +44,7 @@ layout(set = 0, binding = 9) uniform sampler board_sampler;          // bilinear
 #include "frame_block.glsl"
 #include "map_bend.glsl"
 #include "host_lamp_reach.glsl"
+#include "host_outdoors.glsl"
 // ==== skate 1 exposure ==== what Skate 1's programs and sky multiply their colour by besides the material's exposure.x: the
 // frame's exposure (`pushed` = pc.extra.z x pc.extra.y, the caller's push block). Their colours are display values, so the HOST
 // user exposure in it (a scale of light, host_exposure.x) counts by its square root (.y), as on this shader's other gamma-space
@@ -312,7 +313,8 @@ layout(set = 0, binding = 30) uniform texture2D host_ray_bounce;
 layout(set = 0, binding = 31) uniform texture2D host_ray_mirror;
 layout(set = 0, binding = 32) uniform texture2D host_ray_glow;
 vec4 s3_ray_glow = vec4(0.0); // the light of what glows round here (signs, Christmas lights, the arrows: host_neon_light's too), a 1: known here
-vec4 s3_ray_mirror = vec4(0.0); // what this surface reflects (display values), a 1: known here
+vec4 s3_ray_mirror = vec4(0.0); // what this surface reflects (display values) but for the sky, the game's own reflection: a how little of that is left
+bool s3_ray_polish = false; // Reflections on, and this program has no Fresnel of its own (s3_host_cube)
 vec3 s3_ray = vec3(-1.0);
 float s3_ray_flash = 1.0; // ==== weather ==== how much of the lightning's light reaches this pixel
 vec4 s3_ray_bounce = vec4(0.0); // the light from everywhere but the sun and the lamps (Path Tracing), a 1: known here
@@ -320,6 +322,20 @@ bool s3_ray_sun() { return s3_rays && s3_ray.x >= 0.0; }
 bool s3_ray_sun_whole() { return s3_ray_sun() && (s3_frame.host_rays.x & 128u) == 0u; } // (not what moves alone, beside the lightmap's own shadows)
 bool s3_ray_lamps() { return s3_rays && s3_ray.y >= 0.0; }
 float s3_ray_open() { return s3_ray.z >= 0.0 ? s3_ray.z : 1.0; }
+// The reflections' picture over a block of 4 x 4, `apart` pixels from each to the next (odd: every one of the sixteen ways once), where it is of this surface: the mean of what the rays saw, a
+// the share of those that met something. (The others, r below 0, met the sky: only what the lamps add.) `here`: this surface's distance, below 0 for the water on wet ground.
+vec4 s3_ray_block(ivec2 at, int apart, float here, float slack) {
+    const ivec2 last = textureSize(sampler2D(host_ray_mirror, samplers[0]), 0) - 1;
+    vec4 sum = vec4(0.0);
+    float all = 0.0;
+    for (int k = 0; k < 16; ++k) {
+        const vec4 ray = texelFetch(sampler2D(host_ray_mirror, samplers[0]), clamp(at + apart * (ivec2(k & 3, k >> 2) - 1), ivec2(0), last), 0);
+        if (ray.a == 0.0 || abs(ray.a - here) > slack) continue;
+        all += 1.0;
+        sum += ray.r < 0.0 ? vec4(-1.0 - ray.rgb, 0.0) : vec4(ray.rgb, 1.0);
+    }
+    return sum / max(all, 1.0);
+}
 // The rays' picture holds the pre-pass's distance: a pixel of something else (glass, a moved object, an edge's other side) looks at the four beside
 // it, then does without. Only the scene's own pass reads it (camera_position.w: the reflections' own passes).
 void s3_read_rays() {
@@ -330,14 +346,10 @@ void s3_read_rays() {
     if (s3_on(OFF_WEATHER) && s3_on(OFF_WEATHER_SNOW)) return; // (nobody is in the pre-pass while snow lies: vk_renderer.cpp perf_actor_depth)
 #else
     if ((s3_frame.host_rays.x & 16u) != 0u) {
-        // (one ray a pixel: leaves and wire in it are single specks, so the mean of the pixels round this one)
-        vec4 sum = vec4(0.0);
-        for (int k = 0; k < 9; ++k) {
-            const vec4 mirror = texelFetch(sampler2D(host_ray_mirror, samplers[0]), clamp(ivec2(gl_FragCoord.xy) + ivec2(k % 3, k / 3) - 1, ivec2(0), last), 0);
-            if (k == 4 && (mirror.a <= 0.0 || abs(mirror.a - here) > slack)) { sum = vec4(0.0); break; }
-            if (mirror.a > 0.0 && abs(mirror.a - here) <= 2.0 * slack) sum += vec4(mirror.rgb, 1.0) * (k == 4 ? 4.0 : (k & 1) == 1 ? 2.0 : 1.0);
-        }
-        if (sum.a > 3.5) s3_ray_mirror = vec4(sum.rgb / sum.a, 1.0);
+        s3_ray_polish = (materials[3u * material + 1u].w & FLAG_WATER_SURFACE) == 0u && (materials[3u * material + 2u].z & 536870912u) == 0u; // (no ray meets water; SKATE1_RAMP_BIT: Skate 1's programs have one, fresnel_exponent)
+        // one ray a pixel, each of a 4 x 4 block another way within the surface's grain (ray_mirror.frag): the block's mean
+        const float own = texelFetch(sampler2D(host_ray_mirror, samplers[0]), ivec2(gl_FragCoord.xy), 0).a;
+        if (own > 0.0 && abs(own - here) <= slack) s3_ray_mirror = s3_ray_block(ivec2(gl_FragCoord.xy), 1, here, 2.0 * slack);
     }
 #endif
     const ivec2 beside[5] = ivec2[5](ivec2(0), ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
@@ -390,6 +402,7 @@ const uint FLAG_COLORIZE = 512u; // visual_material_flags::colorize; bits 16..23
 const uint FLAG_CULL_BACK = 1024u; // visual_material_flags::culls_back (TU3 effect rasterizer state, research/CULLING.md)
 const uint FLAG_HOST_EMISSIVE = 67108864u; // visual_material_flags::host_emissive, bit 26 (custom maps: a Principled emission keeps its own light)
 const uint FLAG_HOST_NEON_PAGE = 8388608u; // visual_material_flags::host_neon_page, bit 23 (in the look-slot byte; only without FLAG_COLORIZE)
+const uint FLAG_SOFT_GROUND = 262144u; // visual_material_flags::soft_ground, bit 18 (weather: grass, earth)
 const uint FLAG_HOST_SUN_LIT = 33554432u; // visual_material_flags::host_sun_lit, bit 25 (custom maps: lit live whatever Dynamic Lighting says)
 const uint FLAG_HOST_DETAIL = 2147483648u;     // visual_material_flags::host_detail, bit 31 (custom maps' surface detail: m2.y normal, m2.z mask, m3.z height)
 const uint HOST_DETAIL_GRAPH_BIT = 2147483648u; // visual_material_flags::host_detail_graph_mask, m3.z's bit 31 (the mask is R roughness, G metallic, B occlusion)
@@ -1291,31 +1304,6 @@ float host_fog_amount_own(vec3 view) {
     return most * (1.0 - exp(-optical_depth));
 }
 // ==== weather ==== (render/host_sky.hpp HostWeatherFrame; research/modding/WEATHER.md). HOST display choices throughout, not retail data.
-// Hashes without sine (D. Hoskins), value noise and a four-octave fbm, in world metres.
-float wx_hash(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
-}
-vec2 wx_hash2(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.xx + p3.yz) * p3.zy);
-}
-float wx_noise(vec2 p) {
-    const vec2 i = floor(p), f = fract(p);
-    const vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(wx_hash(i), wx_hash(i + vec2(1.0, 0.0)), u.x), mix(wx_hash(i + vec2(0.0, 1.0)), wx_hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-float wx_fbm(vec2 p) {
-    float sum = 0.0, amplitude = 0.5;
-    for (int i = 0; i < 4; ++i) {
-        sum += amplitude * wx_noise(p);
-        p = mat2(1.6, 1.2, -1.2, 1.6) * p + vec2(17.3, -9.1);
-        amplitude *= 0.5;
-    }
-    return sum / 0.9375;
-}
 // ---- Foliage Season (host_glow_params.z; research/modding/FOLIAGE_SEASON.md): HOST display choices throughout, not retail data.
 // What a world material grows (visual_map.cpp plant_kind, by its texture's name): bits 16..17 of its flags.
 const uint PLANT_LEAFY = 1u, PLANT_EVERGREEN = 2u, PLANT_WOOD = 3u;
@@ -1326,21 +1314,8 @@ vec3 host_season(vec3 colour, int season, uint plant, bool card, vec4 texel, uin
     const float lum = dot(colour, luma), own = dot(texel.rgb, luma);
     // the light on it (snow takes it): what the program made of the texel, over the texel's own albedo
     const float light = dot(host_tone_in(colour), luma) / max(dot(texel.rgb * texel.rgb, luma), 0.004);
-    // the leaves, not the bark painted beside them: how far the texel's green stands over the mean of its red and blue (measured on the
-    // three games' textures: bark at most 0.09, brown and grey alike; leaves 0.13 and up, olive and dark ones too)
-    const float leaf = plant == PLANT_WOOD ? 0.0 : smoothstep(0.05, 0.14, (texel.g - 0.5 * (texel.r + texel.b)) / max(texel.g, 0.03));
-    if (leaf > 0.0) {
-        // the shade of this tree against the next (by its place, so every level of detail of it agrees), and a little of each branch's
-        const float grove = clamp(wx_noise(p.xz * 0.13) + 0.3 * (wx_noise(p.xz * 0.9 + p.y * 0.8) - 0.5), 0.0, 1.0);
-        const bool leafy = plant == PLANT_LEAFY;
-        vec3 tint;
-        if (season == 1) tint = leafy ? mix(vec3(0.98, 1.22, 0.50), vec3(1.18, 1.29, 0.55), grove) : vec3(0.90, 1.12, 0.68);
-        else if (season == 2) tint = leafy ? mix(vec3(0.50, 0.79, 0.36), vec3(0.61, 0.86, 0.38), grove) : vec3(0.64, 0.92, 0.56);
-        else if (season == 3) tint = !leafy ? vec3(0.96, 1.02, 0.62)
-                                   : mix(mix(vec3(1.62, 1.14, 0.34), vec3(1.66, 0.80, 0.28), smoothstep(0.22, 0.45, grove)), vec3(1.42, 0.50, 0.30), smoothstep(0.55, 0.75, grove));
-        else tint = leafy ? vec3(0.86, 0.76, 0.62) : vec3(0.66, 0.86, 0.76); // winter: withered, and the evergreens' cold green
-        colour = mix(colour, lum * tint, leaf * 0.92);
-    }
+    const float leaf = plant == PLANT_WOOD ? 0.0 : host_leaf(texel.rgb);
+    if (leaf > 0.0) colour = mix(colour, lum * host_leaf_tint(season, plant == PLANT_LEAFY, p), leaf * 0.92);
     if (season != 4) return colour;
     // ---- winter's snow, on the upper side of what is there. It hangs on the texture and on the world, so it stays where it lies.
     vec3 face = cross(dp1, dp2); // (the surface's own: a trunk's stored normal can point straight up)
@@ -1525,25 +1500,6 @@ bool host_snow_buries(vec3 p, float pixel) {
     return (1.0 - hit) * (depth / down) > along + 0.002; // the surface lies before p (2 mm: no speckle where they meet)
 }
 #endif
-// Raindrops landing in standing water: rings spreading from random points in 0.5 m cells, each cell its own beat. Returns the slope (xz)
-// the rings give the water's surface.
-vec2 host_rain_ripples(vec2 xz, float t, float rate) {
-    vec2 slope = vec2(0.0);
-    const vec2 cell = floor(xz * 2.0);
-    for (int j = -1; j <= 1; ++j)
-        for (int i = -1; i <= 1; ++i) {
-            const vec2 c = cell + vec2(float(i), float(j));
-            const vec2 h = wx_hash2(c);
-            const vec2 d = xz - (c + h) * 0.5;
-            const float r = length(d);
-            if (r > 0.5) continue; // (its rings never reach here: most of the nine cells, skipped before the sine and the exponential)
-            const float phase = fract(t * (0.8 + 0.6 * h.y) * rate + h.x * 7.13);
-            const float x = (r - phase * 0.42) * 38.0;
-            const float fade = (1.0 - phase) * (1.0 - phase);
-            slope += d / max(r, 1e-4) * (sin(x) * exp(-0.05 * x * x) * fade);
-        }
-    return slope * 0.12;
-}
 // The previous frame's picture along the reflected ray r from p (world): marched through its own depth with its own view-projection
 // (vk_renderer.cpp copies both after each scene pass), refined by bisection. found 0..1: fades at the screen's edges and with the
 // distance. spread > 0: a rough surface, the reflection blurred more the further it travelled. steps (at most 16) of growing length
@@ -1985,10 +1941,14 @@ float host_probe_reach(vec3 p) { return 1.0 - smoothstep(45.0, 70.0, distance(p,
 vec3 s3_probe_kept_r = vec3(0.0), s3_probe_kept_hit, s3_probe_kept_from;
 float s3_probe_kept_layer, s3_probe_kept_cover = -1.0;
 vec4 s3_host_cube(vec4 game, vec3 r, float live_weight) {
-    if (s3_rays && s3_ray_mirror.a > 0.0) return vec4(s3_ray_mirror.rgb, 1.0) * (s3_host_live_reflect ? live_weight : 1.0); // ==== ray tracing ====
-    if (!s3_host_live_reflect && !s3_host_baked_reflect) return game;
+    if (!s3_rays && !s3_host_live_reflect && !s3_host_baked_reflect) return game;
     r = normalize(r);
-    const bool probes = s3_on(OFF_PROBES) && s3_frame.host_probe_grid.w != 0.0;
+    // ==== ray tracing ==== The game reflects as strongly square on as at a glancing angle: its small blurred cubes hide that, a ray's sharp picture turns every window into a chrome plate.
+    // HOST: glass's and polish's own way with the angle between the view and the bumped surface, over the game's strength.
+    float weight = s3_host_live_reflect ? live_weight : 1.0;
+    if (s3_rays && s3_ray_polish) weight *= mix(0.4, 1.0, pow(1.0 - sqrt(clamp(0.5 + 0.5 * dot(r, normalize(s3_eye - world_position)), 0.0, 1.0)), 5.0));
+    if (s3_rays && s3_ray_mirror.a >= 1.0) return vec4(s3_ray_mirror.rgb, 1.0) * weight;
+    const bool probes = (!s3_rays || s3_host_live_reflect || s3_host_baked_reflect) && s3_on(OFF_PROBES) && s3_frame.host_probe_grid.w != 0.0;
     if (probes && (s3_probe_kept_cover < 0.0 || dot(r, s3_probe_kept_r) < 0.9999)) {
         s3_probe_kept_r = r;
         float cover;
@@ -2002,7 +1962,8 @@ vec4 s3_host_cube(vec4 game, vec3 r, float live_weight) {
         seen = textureLod(samplerCube(host_reflect_map, samplers[2]),
                           covered && !picture ? mix(r, normalize(s3_probe_kept_hit - s3_eye), s3_probe_kept_cover) : r, 0.0);
     if (picture) seen = mix(seen, vec4(host_probe_lit(s3_probe_kept_hit, s3_probe_kept_from, s3_probe_kept_layer, 0.0), 1.0), s3_probe_kept_cover);
-    return s3_host_live_reflect ? seen * live_weight : seen;
+    if (s3_rays) seen = seen * (1.0 - s3_ray_mirror.a) + s3_ray_mirror;
+    return s3_rays || s3_host_live_reflect ? seen * weight : seen;
 }
 #ifdef SKATE3_NATIVE_WORLD
 // HOST water appearance, deliberately layered over the retail material. Use
@@ -3377,13 +3338,7 @@ void main() {
     if (s3_lit_view && foliage && season == 5) {
         // Keep bark and baked lighting. Recolour the green portion of the
         // native result, before night lighting, so it also appears in mirrors.
-        const float lum = dot(colour, vec3(0.2126, 0.7152, 0.0722));
-        const float leaf = smoothstep(0.01, 0.21, (colour.g - colour.r) / max(colour.g, 0.035));
-        const float green = clamp((colour.g - colour.b) / max(colour.g, 0.035), 0.0, 1.0);
-        // Cherry Blossom: pale-to-mid pink, a smooth per-place shade so neighbouring trees differ, lifted so blossom reads lighter than leaves.
-        const float shade = 0.5 + 0.5 * sin(dot(world_position.xz, vec2(0.173, 0.119))) * sin(dot(world_position.xz, vec2(-0.091, 0.157)) + 1.3);
-        const vec3 pink = mix(mix(vec3(1.78, 0.74, 1.04), vec3(1.56, 1.10, 1.22), shade), vec3(1.40, 1.16, 1.22), green * 0.3);
-        colour = mix(colour, (lum * 1.5 + 0.05) * pink, leaf * 0.9);
+        colour = host_blossom(colour, world_position);
     }
 #endif
     // ==== skate 2 world ==== Skate 2's sky (effect `sky`, RECOVERED: Rust environment_shading.rs SKY_PS from sky_defaultPS.updb):
@@ -3850,16 +3805,16 @@ void main() {
                     soak = wet * mix(1.0, 0.15 + 0.85 * spots, tilt);
                 }
                 const float flat_up = smoothstep(0.975, 0.995, wn.y);
-                // the puddle field (render/weather.hpp WeatherSystem::puddle_field has the same numbers, for the spray: keep them in step);
-                // read only where it can show (flat_up, After Rain's damp edges from 0.965): ==== weather ==== cost, walls and slopes skip it
-                const float field = wn.y > 0.965 && (s3_frame.host_weather_parts.x & 4096u) == 0u ? wx_fbm(world_position.xz * 0.16) + 0.25 * wx_noise(world_position.xz * 1.3) : 0.0;
-                float puddle = flat_up * smoothstep(0.64, 0.71, field + 0.22 * (s3_frame.host_weather_ground.y - 1.0) + 0.1 * s3_frame.host_weather_ground.w) * wet;
+                // the puddle field: read only where it can show (flat_up, After Rain's damp edges from 0.965): ==== weather ==== cost, walls and slopes skip it
+                const bool soft = (m2.w & FLAG_SOFT_GROUND) != 0u; // grass and earth drink the rain: darker, but no water stands on them and they mirror nothing
+                const float field = !soft && wn.y > 0.965 && (s3_frame.host_weather_parts.x & 4096u) == 0u ? host_puddle_field(world_position.xz) : 0.0;
+                float puddle = flat_up * host_puddle(field) * wet;
                 if (pools > 0.0) {
                     // After Rain's: where the field passes the Wetness's level (WeatherSystem::puddle_threshold / puddle_at: about 2 % of
                     // flat open ground at Wetness 1, 5 % at 3, 9 % at 5, 20 % at 10), fading in and out below 0.1; round each a damp edge
                     // (wider the wetter), darker and still a film of water next to the puddle (it reflects), matte further out
                     const float amount = clamp(s3_frame.host_weather_extra.w, 0.0, 1.0);
-                    const float stands = 0.75 + 0.2 * pow(1.0 - amount, 1.5); // the field's level where water stands
+                    const float stands = host_puddle_stands();
                     const float fade = min(1.0, amount / 0.1) * shelter;
                     puddle = max(puddle, flat_up * smoothstep(stands - 0.015, stands + 0.015, field) * fade);
                     const float margin = 0.05 + 0.05 * amount;
@@ -3871,7 +3826,7 @@ void main() {
                 // drying) is darker but matte (user, 2026-12-05: "in dry patches the floor is still reflective"). The reflection's
                 // strength is film x (Fresnel's share, at most 0.85): where that cannot pass 0.03 (walls, damp spots) none of the
                 // reflection is worked out (==== weather ==== cost: the same picture).
-                const float film = soak * up * smoothstep(0.35, 0.75, soak);
+                const float film = soft ? 0.0 : soak * up * smoothstep(0.35, 0.75, soak);
                 if (film * 0.85 > 0.03) {
                     // the reflecting surface: rain rings in the water, a little unevenness on the rest
                     vec3 rn = wn;
@@ -3892,12 +3847,14 @@ void main() {
                     float strength = film * mix(0.12 + 0.45 * fresnel, mix(0.32, 0.85, fresnel), puddle);
                     // ==== ray tracing ==== all of the street stands in the water then, not what the screen has of it: nearer to water's own strength
                     // (user, 2026-12-29: "the reflections are too strong")
-                    if (s3_rays && (s3_frame.host_rays.x & 16u) != 0u) strength = film * mix(0.07 + 0.42 * fresnel, 0.16 + 0.7 * fresnel, puddle);
+                    const bool rays = s3_rays && (s3_frame.host_rays.x & 16u) != 0u && pc.camera_position.w == 0.0;
+                    if (rays) strength = film * mix(0.05 + 0.4 * fresnel, 0.08 + 0.75 * fresnel, puddle);
                     if (strength > 0.03) {
                         float found = 0.0;
                         vec3 seen = vec3(0.0);
                         // (==== reflection source ==== Game Cube Maps, host_weather_parts 65536: no screen trace, the sky alone)
-                        if (pc.camera_position.w == 0.0 && (s3_frame.host_weather_parts.x & 65536u) == 0u) {
+                        // (==== ray tracing ==== nor with rays: the last picture is one sharp mirror, the rays go off the bumps, the rings and the waves)
+                        if (!rays && pc.camera_position.w == 0.0 && (s3_frame.host_weather_parts.x & 65536u) == 0u) {
                             const bool water = puddle > 0.5;
                             seen = host_weather_ssr(world_position + wn * 0.02, r, water ? 0.0 : mix(0.03, 0.0, puddle), water ? 16 : 10, water ? 1.28 : 1.45, found);
                         }
@@ -3929,19 +3886,11 @@ void main() {
                                 away = s3_host_live_reflect ? textureLod(samplerCube(host_reflect_map, samplers[2]), r, 1.0 + 3.0 * (1.0 - puddle)).rgb
                                                             : host_weather_clouds(s3_frame.host_weather_fog.rgb, r);
                             if (baked) away = mix(away, probe.rgb, probe.a);
-                            // ==== ray tracing ==== what the rays found there instead (the picture itself first, it has everything in it): moved with the water's
-                            // rings, softer on damp ground than in a puddle
-                            if (s3_rays && (s3_frame.host_rays.x & 16u) != 0u && pc.camera_position.w == 0.0) {
-                                const ivec2 size = textureSize(sampler2D(host_ray_mirror, samplers[0]), 0);
-                                const float here = 1.0 / gl_FragCoord.w, soft = 5.0 * (1.0 - puddle);
-                                const vec2 moved = gl_FragCoord.xy + clamp((rn.xz - wn.xz) * float(size.y) * 0.4, vec2(-40.0), vec2(40.0));
-                                vec4 mirror = vec4(0.0);
-                                for (int k = 0; k < 4; ++k) {
-                                    const vec2 at = moved + soft * vec2(k == 0 ? 1.0 : k == 1 ? -1.0 : 0.3, k == 2 ? 1.0 : k == 3 ? -1.0 : 0.3);
-                                    const vec4 t = texelFetch(sampler2D(host_ray_mirror, samplers[0]), clamp(ivec2(at), ivec2(0), size - 1), 0);
-                                    if (t.a > 0.0 && abs(t.a - here) < 0.15 * here + 0.3) mirror += vec4(t.rgb, 1.0);
-                                }
-                                if (mirror.a > 0.0) away = mix(away, mirror.rgb / mirror.a, mirror.a * 0.25);
+                            // ==== ray tracing ==== what the rays found there instead, softer on damp ground than in a puddle
+                            if (rays) {
+                                const float here = 1.0 / gl_FragCoord.w;
+                                const vec4 mirror = s3_ray_block(ivec2(gl_FragCoord.xy), puddle > 0.5 ? 1 : 3, -here, 0.15 * here + 0.3);
+                                away = away * (1.0 - mirror.a) + mirror.rgb;
                             }
                         }
                         lin = mix(lin, host_tone_in(mix(away, seen, found)), clamp(strength, 0.0, 1.0));

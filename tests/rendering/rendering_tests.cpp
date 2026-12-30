@@ -1055,6 +1055,8 @@ void test_foliage_season_plants() {
     for (const auto name : {"obj_railsfences_sp_un_greygate_01_d", "obj_light_sp_un_lmppstslv_01_d", "HydroTrellis_crossWiring_d", "sidewalk_treegrating01_d", "obj_other_sp_dt_treepot_01_d", "tree_shadow"})
         require(plant_kind(name, true, true) == Plant::none, "What only shares a tree's effect or name is no plant");
     require(plant_kind("sur_Grass_GL_UN_TFnicegrass_01_D", false, false) == Plant::none, "The lawn is ground");
+    require(soft_ground("sur_Grass_GL_UN_TFnicegrass_01_D") && soft_ground("ter_dirt_01_d") && !soft_ground("sur_concrete_dirty_01_d") && !soft_ground("sidewalk_treegrating01_d"),
+            "The rain stands on neither grass nor earth, but on dirty concrete it does");
     require(plant_kind("sur_rock_cliffsidetrees_01_dt_d_proxy", false, false) == Plant::none, "Skate 2's mountains with trees painted on them are rock");
     require(plant_kind("", true, true) == Plant::leafy && plant_kind("", true, false) == Plant::none, "An unnamed texture on a tree's effect is a tree");
     assets::SkateMap map;map.materials.resize(2);map.textures.resize(3);
@@ -1899,6 +1901,8 @@ void test_frustum_cull() {
         }
         v.alpha_mode = 1, v.family = 10, v.flags |= visual_material_flags::tree_animate | 256u;
         require(plain_world_material(v, row), "A tree is (its alpha test is the pre-pass's)");
+        v.flags |= visual_material_flags::soft_ground;
+        require(plain_world_material(v, row), "So is grass");
         v.alpha_mode = 0, v.family = 13, v.flags &= ~(visual_material_flags::tree_animate | 256u);
         require(!plain_world_material(v, row), "Glass is not");
     }
